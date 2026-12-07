@@ -114,10 +114,12 @@ For Google Antigravity, use Project → MCP plugin → Google Antigravity → Co
 | `continue_task(task_id, op_id, text)` | A follow-up in the same worker conversation (D-063): a done or failed task here or on another computer of the network (D-113), or an interrupted task of this computer once its worker is certainly gone (D-108). |
 | `note_task(task_id, op_id, text)` | A note to a working worker here or on another computer that runs 0.67 or newer and is in contact (T-114, D-122). The worker reads it when its current run ends. |
 | `archive_task(task_id, archive_version)` | Archive a finished coordinator task and keep its conversation. Read `archive_version` from `tasks`. |
+| `shared_task_cards(offset?, limit?)` | List the current project's cards from other computers, including saved cards. The reported state of a saved card is its last known state. Continue with `next_offset` when present. |
+| `hide_task(task_id, peer_id?)` | Remove a finished coordinator task from the regular list and keep its conversation. Pass both IDs from `shared_task_cards` to hide only that card on this computer. |
 | `task_images(task_id)` | Read available pictures attached to worker reports and questions. |
 | `task_output(task_id, run?, offset?)` | The worker's full last message of a run (up to 60,000 characters, 20,000 per call; T-087). |
 | `task_messages(task_id, last?)` | The last messages of a task's feed, as the window shows them (default 20, at most 100; T-112). Read only. |
-| `cancel(task_id)` | `CancelTask`. |
+| `cancel(task_id)` | Request a stop or cancellation for a task issued from this computer in the current project. Continue following its state until the stop is confirmed. A saved card from another source can be hidden locally with `hide_task`. |
 | `report_feedback(text)` | Records a remark about Messenger in this computer's feedback journal (D-117). Nothing is sent anywhere. |
 | `export_feedback()` | Writes this project's remarks no earlier export had (all of the project's remarks when none is new) to one zip file, marks them exported and returns its path. |
 | `clear_feedback()` | Deletes this project's exported remarks, keeping any written after the export. Only when the owner asks, after passing the file on. |

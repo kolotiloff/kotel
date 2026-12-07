@@ -1567,3 +1567,5 @@ After revoking inherited receipts and before starting the queue, the supervisor 
 ## D-371 — Refresh the status of retained shared task cards (T-441)
 
 The authenticated retained chat access check carries the source task state, finish time and task revision. The reader merges newer status into its saved card summary and invalidates the project view when the displayed state changes. A retained running card without live worker evidence shows an unconfirmed status. Evidence for workers on the source travels with the access reply and expires 90 seconds after receipt. The reader can hide an unconfirmed or finished retained card through the context menu. A local hide records a visibility flag and preserves the saved conversation. Existing grant checks still govern access to shared history.
+
+The coordinator can list its project's shared cards and hide them locally by source and task ID. Finished coordinator tasks can be hidden from the regular list. Cancellation and archiving use the existing task controls, including in opted-in coordinator chats. Viewing a shared card grants no control over its remote execution.

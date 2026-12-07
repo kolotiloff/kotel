@@ -8,6 +8,8 @@ Codex extended the existing retained chat access check to return the source's cu
 
 [T-441 pull request](https://github.com/kolotiloff/kotel/pulls?q=is%3Apr+head%3Acodex%2Ft-441-refresh-retained-task-status)
 
+The coordinator now lists and hides shared cards in its project. Opted-in coordinator chats also expose cancellation and archiving for coordinator tasks. Saved cards remain separate from task execution and keep their conversations after hiding.
+
 ## 2026-12-05 — T-440 — Retire proven stale task reservations
 
 Codex added a startup check that matches ordinary task reservations to recorded runs and checks the worker's process evidence. The macOS race fixture confirms explicit continuation in both storage layouts. Linux and Windows amd64 and arm64 binaries compile. Same-boot Windows jobs with uncertain identity are retained. Acceptance on the affected laptops is pending.
