@@ -47,15 +47,25 @@ func recordSharedChatPage(tx *sql.Tx, broker, self, peer, task, boundary string,
 	if page.State == "unavailable" || page.State == "unsupported" {
 		return forgetSharedChat(tx, peer, task)
 	}
+	if page.State == "authorized" && page.Retained && page.Status != nil {
+		return recordRetainedChatStatus(tx, broker, peer, task, *page.Status)
+	}
 	if page.State != "ready" {
 		return nil
 	}
 	row, err := publishedPeerTask(tx, peer, task)
-	if row.ID == "" && err == nil {
-		row, err = retainedChat(tx, broker, peer, task)
-	}
-	if err != nil || !row.Chat {
+	if err != nil {
 		return err
+	}
+	saved, err := retainedChat(tx, broker, peer, task)
+	if err != nil {
+		return err
+	}
+	if row.ID == "" {
+		row = saved.NetTask
+	}
+	if !row.Chat {
+		return nil
 	}
 	if page.Retained {
 		var hidden bool
@@ -64,7 +74,12 @@ func recordSharedChatPage(tx *sql.Tx, broker, self, peer, task, boundary string,
 		}
 		row.ChatWrite = false
 		row.Edit = nil
-		raw, err := json.Marshal(row)
+		if saved.StatusRevision > 0 {
+			row.State, row.FinishedAt = saved.State, saved.FinishedAt
+			row.PendingLaunch, row.WaitsForLock = saved.PendingLaunch, saved.WaitsForLock
+		}
+		saved.NetTask = row
+		raw, err := json.Marshal(saved)
 		if err != nil {
 			return err
 		}

@@ -2,6 +2,12 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-07 — T-441 — Refresh retained shared task status
+
+Codex extended the existing retained chat access check to return the source's current task status and revision. The window identifies retained running cards without live worker evidence and lets the reader hide those cards and retained finished cards locally. A two-store fixture checked that hiding preserves the stored pages and the source conversation. Chromium and WebKit checked the status and the context-menu action.
+
+[T-441 pull request](https://github.com/kolotiloff/kotel/pulls?q=is%3Apr+head%3Acodex%2Ft-441-refresh-retained-task-status)
+
 ## 2026-12-05 — T-440 — Retire proven stale task reservations
 
 Codex added a startup check that matches ordinary task reservations to recorded runs and checks the worker's process evidence. The macOS race fixture confirms explicit continuation in both storage layouts. Linux and Windows amd64 and arm64 binaries compile. Same-boot Windows jobs with uncertain identity are retained. Acceptance on the affected laptops is pending.

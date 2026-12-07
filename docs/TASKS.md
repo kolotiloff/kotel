@@ -49,6 +49,7 @@ Order set by the owner (2026-11-08): design first (T-061 agent cards and setting
 
 | ID | Task | Owner | Branch / notes |
 |---|---|---|---|
+| T-441 | Refresh retained shared task status and let readers hide stale cards locally. | network / window | D-371. Two-store and Chromium/WebKit regressions passed. Pending release. |
 | T-438 | Rename the network from any paired desktop. | network / window | D-368. Shared name with conflict detection and host-name fallback. Target 1.0.29 with T-437. |
 | T-437 | Disconnect the whole network from any paired computer. | network / window | D-367. Shared confirmation and host-validated departure. Target 1.0.29. |
 | T-436 | Show overlapping commands with their names, status and elapsed time. | window | D-366. Tested matching late ends and the timer in Chromium and WebKit. Pending release. |

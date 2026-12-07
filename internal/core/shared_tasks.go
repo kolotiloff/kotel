@@ -90,6 +90,9 @@ type NetPeerTasks struct {
 	Name  string    `json:"name"`
 	Age   int       `json:"age"`
 	Tasks []NetTask `json:"tasks"`
+	// RetainedTasks maps fallback card IDs to whether the source recently
+	// confirmed a live worker.
+	RetainedTasks map[string]bool `json:"retained_tasks,omitempty"`
 }
 
 // SharedTasks lists the tasks this computer started since the given time,
@@ -256,9 +259,6 @@ func (s *Store) HideNetTask(peer, task string) error {
 		return errors.New("task not specified")
 	}
 	return s.tx(func(tx *sql.Tx) error {
-		if err := forgetSharedChat(tx, peer, task); err != nil {
-			return err
-		}
 		_, err := tx.Exec(`INSERT INTO net_tasks_hidden(peer,task,at) VALUES (?,?,?) ON CONFLICT(peer,task) DO NOTHING`, peer, task, now())
 		return err
 	})

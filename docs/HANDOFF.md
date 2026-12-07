@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-441 refreshes the status of previously opened shared tasks after they age out of publication. A retained running card without live worker evidence shows an unconfirmed status and can be hidden from its context menu. Hiding preserves the conversation and affects only the current computer. A two-store fixture and the Chromium and WebKit window fixtures cover status, stale replies and local hiding. Pending release. See D-371.
+
 [Kotel 1.0.31, build 260](https://github.com/kolotiloff/kotel/releases/tag/v1.0.31) published T-440 from [PR #361](https://github.com/kolotiloff/kotel/pull/361) at `5f86c9ff24c65997951bb049486e1e591736fec2`. The [release workflow](https://github.com/kolotiloff/kotel/actions/runs/47508105827) verified signed upgrades from 1.0.30 and the public update channel on all five targets.
 
 T-440 retires proven stale ordinary task reservations during supervisor startup. It preserves interrupted task history and explicit continuation. Windows keeps same-boot reservations when the former job cannot be identified after restart. The macOS race fixture covers both storage layouts and explicit continuation. Acceptance on the affected laptops is pending.

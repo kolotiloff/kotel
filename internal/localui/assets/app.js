@@ -675,21 +675,25 @@
       const since=p.age>=0?stamp(new Date(Date.now()-p.age*1000).toISOString()):'';
       return [tr('Связь потеряна'),'am-muted',since?'«'+p.name+tr('» не на связи с ')+since:'«'+p.name+tr('» больше нет в сети')];
     }
-    return taskStatus(sharedDisplayTask(t));
+    if(sharedStatusUnknown(t,p))return [tr('Статус не подтверждён'),'am-muted'];
+    return taskStatus(sharedDisplayTask(t,p));
   }
   // T-131: a task leaves the list only when it no longer runs; a running
   // one is stopped first. Another computer's task can also go when that
   // computer is out of contact, since its last state is stale.
   const finishedStates=['done','failed','cancelled'];
   const isArchiveTask=task=>!!task&&(task.archived||finishedStates.includes(task.state)&&!task.keep_open);
-  function sharedLost(t,p){return activeStates.includes(t.state)&&!peerFresh(p)&&!sharedWorkerRunning(t);}
-  function sharedWorkerRunning(t){
-    if(t.state!=='running'||!t.runs_on_peer)return false;
-    const executor=server?.peers?.find(p=>p.id===t.runs_on_peer);
+  function sharedLost(t,p){return activeStates.includes(t.state)&&!peerFresh(p)&&!sharedWorkerRunning(t,p);}
+  function isRetainedSharedTask(t,p){return !!p?.retained_tasks&&Object.hasOwn(p.retained_tasks,t.id);}
+  function sharedStatusUnknown(t,p){return t.state==='running'&&isRetainedSharedTask(t,p)&&!sharedWorkerRunning(t,p);}
+  function sharedWorkerRunning(t,p){
+    if(t.state!=='running')return false;
+    if(isRetainedSharedTask(t,p)&&p.retained_tasks[t.id]&&peerFresh(p))return true;
+    const executor=server?.peers?.find(peer=>peer.id===t.runs_on_peer);
     return !!executor&&peerFresh(executor)&&!!executor.workers?.runs?.some(r=>r.task===t.id);
   }
-  function sharedDisplayTask(t){
-    return sharedWorkerRunning(t)?{...t,pending_launch:false,worker_observed:true}:t;
+  function sharedDisplayTask(t,p){
+    return sharedWorkerRunning(t,p)?{...t,pending_launch:false,worker_observed:true}:t;
   }
   const taskPanes=new Map(),filePanes=new Map(),taskWindows=new Map();
   const workspacePane=id=>taskPanes.get(id)||filePanes.get(id);
@@ -1352,7 +1356,8 @@
     if(!p&&(interrupted||taskUnreachable(t))){
       entries.push({text:tr('Закрыть задачу'),pick:()=>closeHere(t,name)});
     }
-    if(p&&interrupted){
+    const hideShared=p&&(interrupted||isRetainedSharedTask(t,p)&&(finishedStates.includes(t.state)||sharedStatusUnknown(t,p)));
+    if(hideShared){
       entries.push({text:tr('Скрыть на этом компьютере'),pick:()=>askRemoveTask(t,p,name)});
     }
     if((target||(!p&&!t.remote?.from))&&finishedStates.includes(t.state)&&(!target||target.finishedAt)){
@@ -1362,7 +1367,7 @@
           askConfirm(tr('Убрать задачу из архива?'),tr('Карточка исчезнет из списков после синхронизации. Переписка, файлы и статистика сохранятся.'),tr('Убрать из архива'),()=>changeTaskArchive(t,name,'remove'));
         }});
       }else entries.push({text:tr('Отправить в архив'),pick:()=>changeTaskArchive(t,name,'archive',target)});
-    }else if(!t.archived&&(finishedStates.includes(t.state)||(p&&!interrupted&&sharedLost(t,p)))){
+    }else if(!hideShared&&!t.archived&&(finishedStates.includes(t.state)||(p&&sharedLost(t,p)))){
       entries.push({text:tr('Удалить из списка'),pick:()=>askRemoveTask(t,p,name)});
     }
     if(taskSidebarPreview&&!p&&!taskIsOpen(t.id)){
@@ -1471,9 +1476,9 @@
     });
   }
   function askRemoveTask(t,p,name){
-    const text=p?tr('Задача пропадёт из списка на этом компьютере. У других она останется, пока её не удалят на компьютере «')+p.name+'».'
+    const text=p?tr('Карточка исчезнет из списка на этом компьютере. Переписка сохранится.')
       :tr('Задача пропадёт из списка на всех компьютерах сети. Её история останется в базе этого компьютера.');
-    askConfirm(tr('Удалить задачу из списка?'),text,tr('Удалить'),async()=>{
+    askConfirm(p?tr('Скрыть на этом компьютере?'):tr('Удалить задачу из списка?'),text,p?tr('Скрыть'):tr('Удалить'),async()=>{
       await postAPI('/api/task-hide',{peer:p?.peer||'',task:t.id});
       if(p){if(selectedShared?.peer===p.peer&&selectedShared?.id===t.id)selectedShared=null;}
       else{
@@ -2021,8 +2026,8 @@
     for(const task of snapshot.tasks||[])add(task,taskComputer(task));
     for(const peer of snapshot.shared||[]){
       for(const task of peer.tasks||[]){
-        if(!activeStates.includes(task.state)||sharedLost(task,peer))continue;
-        add({...sharedDisplayTask(task),shared:true},sharedRunsOn(task,peer));
+        if(!activeStates.includes(task.state)||sharedLost(task,peer)||sharedStatusUnknown(task,peer))continue;
+        add({...sharedDisplayTask(task,peer),shared:true},sharedRunsOn(task,peer));
       }
     }
     return byComputer;
@@ -2571,7 +2576,7 @@
       meta.append(providerIcon(t.agent),details);
       if(isCoordinatorChat(t)){
         const coordinating=online&&color==='am-status-run'&&!taskUnreachable(t)&&!t.quiet?.final_at&&
-          !!(t.started_at||t.worker_observed||t.remote?.worker==='running'||peer&&sharedWorkerRunning(t));
+          !!(t.started_at||t.worker_observed||t.remote?.worker==='running'||peer&&sharedWorkerRunning(t,peer));
         const heading=el('span',undefined,'am-sidebar-coordinator-heading');
         heading.classList.toggle('am-coordinator-running',coordinating);
         const mark=el('span',undefined,'am-provider-icon am-session-coordinator');
@@ -3090,7 +3095,7 @@
     const groups={active:[],planned:[],attention:[],done:[]};
     for(const it of items){
       if(needsDecision(it))groups.attention.push(it);
-      else if(it.t.state==='running'&&!it.t.started_at&&(it.t.pending_launch||it.t.remote?.unaccepted)&&!(it.peer&&sharedWorkerRunning(it.t)))groups.planned.push(it);
+      else if(it.t.state==='running'&&!it.t.started_at&&(it.t.pending_launch||it.t.remote?.unaccepted)&&!(it.peer&&sharedWorkerRunning(it.t,it.peer)))groups.planned.push(it);
       else if(activeStates.includes(it.t.state)||it.t.keep_open&&finishedStates.includes(it.t.state))groups.active.push(it);
       else groups.done.push(it);
     }
@@ -3103,7 +3108,7 @@
     // Blocked and interrupted tasks hold their computer (it will not update)
     // until someone closes them (D-120).
     if((!it.peer||taskSidebarPreview)&&(it.t.state==='blocked'||it.t.state==='interrupted'))return true;
-    if(it.peer)return sharedLost(it.t,it.peer);
+    if(it.peer)return sharedLost(it.t,it.peer)||sharedStatusUnknown(it.t,it.peer);
     const r=it.t.remote;
     return !!r&&!r.from&&activeStates.includes(it.t.state)&&!!(r.lost||r.silent);
   }
@@ -4476,7 +4481,7 @@
   // Another computer's task (T-111): the window has only what that computer
   // shares, so the card shows it and says where the full history is.
   function renderSharedTask(t,p){
-    t=sharedDisplayTask(t);
+    t=sharedDisplayTask(t,p);
     const thread=$('thread'),head=$('task-head');
     if(taskSidebarPreview&&!paneHost&&!paneBoard)showPrimaryTaskTab(t,false);
     else head.replaceChildren(taskSidebarPreview?conversationTitle(t.title):sharedTaskHeader(t,p));
@@ -8493,7 +8498,7 @@
     try{
       const next=pairedSetup?await api('/api/server?team=1',20000):await api('/api/server');
       if(gen===serverGen&&!serverBusy){
-        const sharedRuns=()=>JSON.stringify([view,taskListView(passiveProject())].flatMap(snapshot=>(snapshot?.shared||[]).flatMap(p=>p.tasks.filter(t=>(!t.started_at||t.pending_launch||!peerFresh(p))&&sharedWorkerRunning(t)).map(t=>t.id))));
+        const sharedRuns=()=>JSON.stringify([view,taskListView(passiveProject())].flatMap(snapshot=>(snapshot?.shared||[]).flatMap(p=>p.tasks.filter(t=>(isRetainedSharedTask(t,p)||!t.started_at||t.pending_launch||!peerFresh(p))&&sharedWorkerRunning(t,p)).map(t=>t.id))));
         const previous=sharedRuns(),previousPeers=welcomePeerCount(),wasHosting=!!server?.host?.running;
         server=next;
         if(selectedTaskRow())answerControls();

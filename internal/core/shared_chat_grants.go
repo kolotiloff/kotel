@@ -4,15 +4,22 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"time"
 )
 
-func retainedChat(tx *sql.Tx, broker, peer, task string) (NetTask, error) {
+type retainedChatSummary struct {
+	NetTask
+	StatusRevision int64 `json:"status_revision,omitempty"`
+	WorkerSeenAt   int64 `json:"worker_seen_at,omitempty"`
+}
+
+func retainedChat(tx *sql.Tx, broker, peer, task string) (retainedChatSummary, error) {
+	var row retainedChatSummary
 	var raw string
 	err := tx.QueryRow(`SELECT summary FROM shared_chat_catalog WHERE broker=? AND peer=? AND task=?`, broker, peer, task).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
-		return NetTask{}, nil
+		return row, nil
 	}
-	var row NetTask
 	if err == nil {
 		err = json.Unmarshal([]byte(raw), &row)
 	}
@@ -42,12 +49,15 @@ func appendRetainedChats(tx *sql.Tx, project, routes string, peers *[]NetPeerTas
 	for i, p := range *peers {
 		indices[p.Peer] = i
 	}
+	// Normal access checks recur after 30 seconds. The worker evidence
+	// expires after three intervals when a source stops confirming it.
+	workerCutoff := time.Now().Add(-90 * time.Second).Unix()
 	for rows.Next() {
 		var peer, name, raw string
 		if err := rows.Scan(&peer, &name, &raw); err != nil {
 			return err
 		}
-		var t NetTask
+		var t retainedChatSummary
 		if err := json.Unmarshal([]byte(raw), &t); err != nil {
 			return err
 		}
@@ -57,9 +67,50 @@ func appendRetainedChats(tx *sql.Tx, project, routes string, peers *[]NetPeerTas
 			indices[peer] = i
 			*peers = append(*peers, NetPeerTasks{Peer: peer, Name: name, Age: -1})
 		}
-		(*peers)[i].Tasks = append((*peers)[i].Tasks, t)
+		p := &(*peers)[i]
+		p.Tasks = append(p.Tasks, t.NetTask)
+		if p.RetainedTasks == nil {
+			p.RetainedTasks = map[string]bool{}
+		}
+		p.RetainedTasks[t.ID] = t.WorkerSeenAt > workerCutoff
 	}
 	return rows.Err()
+}
+
+func recordRetainedChatStatus(tx *sql.Tx, broker, peer, task string, status SharedChatStatus) error {
+	row, err := retainedChat(tx, broker, peer, task)
+	if err != nil || row.ID == "" || status.Revision <= 0 || status.Revision < row.StatusRevision {
+		return err
+	}
+	switch status.State {
+	case "running", "waiting_coordinator", "waiting_owner", "interrupted", "blocked", "done", "failed", "cancelled":
+	default:
+		return nil
+	}
+	var observed int64
+	if status.State == "running" && status.WorkerSeen {
+		observed = time.Now().Unix()
+	}
+	changed := row.State != status.State || row.FinishedAt != status.FinishedAt || row.WorkerSeenAt != observed
+	if !changed && row.StatusRevision == status.Revision {
+		return nil
+	}
+	row.State, row.FinishedAt, row.StatusRevision = status.State, status.FinishedAt, status.Revision
+	row.WorkerSeenAt = observed
+	if row.State != "running" {
+		row.PendingLaunch, row.WaitsForLock = false, ""
+	}
+	raw, err := json.Marshal(row)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE shared_chat_catalog SET summary=? WHERE broker=? AND peer=? AND task=?`,
+		string(raw), broker, peer, task); err != nil || !changed {
+		return err
+	}
+	_, err = tx.Exec(`INSERT INTO window_revisions(scope,item,revision) VALUES('project',?,1)
+ ON CONFLICT(scope,item) DO UPDATE SET revision=revision+1`, row.Project)
+	return err
 }
 
 // SharedChatAccessCheck asks a compatible source to verify an existing read
