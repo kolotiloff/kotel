@@ -8,7 +8,7 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-T-443 combines T-441 and T-442 for the next pilot. Read-only stale cards display an unconfirmed state, while removal is confined to Archive. Coordinator readiness includes the remote launcher-disabled signal. Live Windows and Linux upgrade and network task lifecycle acceptance remain pending. See the recovery rollout in RELEASE_PLAN.md for T-444 through T-446.
+T-443 combines T-441 and T-442 for the next pilot. Read-only stale cards display an unconfirmed state, while removal is confined to Archive. Coordinator readiness includes the remote launcher-disabled signal. Live Windows and Linux upgrade and network task lifecycle acceptance remain pending. See the recovery rollout in RELEASE_PLAN.md for T-444 through T-446. The coordinator skill explains the limits of the existing update command while remote restart is pending.
 
 T-442 reports a disabled task launcher to peers and explains it on pending cards. It reads incoming control messages before flushing outbound progress, distinguishes a broker accepting cancellation from executor confirmation, and uses network reachability for the local roster entry. Windows binaries identify the product as Kotel while keeping upgrade, shortcut and firewall paths compatible. Windows and Linux icons use the approved master with less surrounding transparency. This change requires release deployment and native desktop acceptance.
 

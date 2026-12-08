@@ -4,7 +4,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-12-08 — T-443 — Prepare the recovery integration and rollout
 
-Codex integrated the retained task status and task launch/cancellation fixes, resolved the archive menu conflict, and surfaced remote disabled launchers in coordinator readiness. Added the signed pilot checklist and tracked bounded diagnostics, remote restart, and executable naming as separate implementation items.
+Codex integrated the retained task status and task launch/cancellation fixes, resolved the archive menu conflict, and surfaced remote disabled launchers in coordinator readiness. Added the signed pilot checklist and tracked bounded diagnostics, remote restart, and executable naming as separate implementation items. The full integrated suite found a translation wrapper that its static check could not recognize. Each action now has an explicit wrapper. Updated the coordinator skill to describe current restart availability.
 
 ## 2026-12-08 — T-442 — Explain waiting tasks and align desktop branding
 

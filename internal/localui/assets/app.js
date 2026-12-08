@@ -1372,7 +1372,7 @@
         }});
       }else entries.push({text:tr('Отправить в архив'),pick:()=>changeTaskArchive(t,name,'archive',target)});
     }else if(inArchive&&finishedStates.includes(t.state)&&(p||!t.archived)){
-      entries.push({text:tr(p?'Скрыть на этом компьютере':'Удалить из списка'),pick:()=>askRemoveTask(t,p,name)});
+      entries.push({text:p?tr('Скрыть на этом компьютере'):tr('Удалить из списка'),pick:()=>askRemoveTask(t,p,name)});
     }
     if(taskSidebarPreview&&!p&&!taskIsOpen(t.id)){
       if(entries.length)entries.push({separator:true});

@@ -31,3 +31,4 @@ In Antigravity, project tools may be loaded on demand. Use `call_mcp_tool` with 
 
 - Use `report_feedback` for a Kotel problem. Use `export_feedback` when the owner requests the journal and `clear_feedback` only when they ask after passing on the export.
 - On your own network, `update_messenger` queues a Windows or Linux Kotel update until the computer has finished its tasks. macOS updates from the app. Follow the `messenger_update` event and use `cancel_messenger_update` to cancel a queued update at the owner's request.
+- If a computer stops responding, use `list_agents` and `tasks` to check the last reported state. Remote restart is currently unavailable through Kotel MCP. An update request is only for installing a newer version. Report the missing contact and leave uncertain tasks open.
