@@ -142,8 +142,9 @@ const reconnectGrace = 15 * time.Minute
 // NetReady says whether a computer runs tasks from other computers and for
 // which projects it has a folder.
 type NetReady struct {
-	Accept   bool     `json:"accept"`
-	Projects []string `json:"projects"`
+	Accept           bool     `json:"accept"`
+	Projects         []string `json:"projects"`
+	LauncherDisabled bool     `json:"launcher_disabled,omitempty"`
 }
 
 // NetOutgoing is one message waiting to be sent.

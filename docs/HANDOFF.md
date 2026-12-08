@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+T-442 reports a disabled task launcher to peers and explains it on pending cards. It reads incoming control messages before flushing outbound progress, distinguishes a broker accepting cancellation from executor confirmation, and uses network reachability for the local roster entry. Windows binaries identify the product as Kotel while keeping upgrade, shortcut and firewall paths compatible. Windows and Linux icons use the approved master with less surrounding transparency. This change requires release deployment and native desktop acceptance.
+
 [Kotel 1.0.31, build 260](https://github.com/kolotiloff/kotel/releases/tag/v1.0.31) published T-440 from [PR #361](https://github.com/kolotiloff/kotel/pull/361) at `5f86c9ff24c65997951bb049486e1e591736fec2`. The [release workflow](https://github.com/kolotiloff/kotel/actions/runs/47508105827) verified signed upgrades from 1.0.30 and the public update channel on all five targets.
 
 T-440 retires proven stale ordinary task reservations during supervisor startup. It preserves interrupted task history and explicit continuation. Windows keeps same-boot reservations when the former job cannot be identified after restart. The macOS race fixture covers both storage layouts and explicit continuation. Acceptance on the affected laptops is pending.

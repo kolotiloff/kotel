@@ -306,7 +306,11 @@ func (s *Supervisor) presence() (broker.Presence, error) {
 	// be read, so the others see it as unknown rather than wrong.
 	if accept, err := s.store.NetAccept(); err == nil {
 		if projects, err := s.store.Projects(); err == nil {
-			ready := &broker.PresenceReady{Accept: accept, Projects: []string{}}
+			launcher, canLaunch := s.currentLauncher().(TaskLauncher)
+			ready := &broker.PresenceReady{
+				Accept: accept, Projects: []string{},
+				LauncherDisabled: !canLaunch || !launcher.TasksEnabled(),
+			}
 			for _, pr := range projects {
 				if pr.Folder != "" && len(ready.Projects) < 64 && len([]rune(pr.Name)) <= broker.MaxDeviceName {
 					ready.Projects = append(ready.Projects, pr.Name)

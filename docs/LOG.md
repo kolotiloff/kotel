@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-08 — T-442 — Explain waiting tasks and align desktop branding
+
+Codex distinguished a disabled launcher from a pending worker start, moved inbox handling ahead of the outbound queue, and clarified the cancellation and network indicators. Windows identifies the product as Kotel. Windows and Linux icon exports enlarge the Mac master's artwork within the platform icon slot. Native desktop and production server acceptance remain pending.
+
 ## 2026-12-05 — T-440 — Retire proven stale task reservations
 
 Codex added a startup check that matches ordinary task reservations to recorded runs and checks the worker's process evidence. The macOS race fixture confirms explicit continuation in both storage layouts. Linux and Windows amd64 and arm64 binaries compile. Same-boot Windows jobs with uncertain identity are retained. Acceptance on the affected laptops is pending.

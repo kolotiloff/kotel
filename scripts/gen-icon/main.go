@@ -4,12 +4,13 @@
 // window then show it. Only the standard library is used; edges are
 // smoothed by averaging source pixels.
 //
-//	go run ./scripts/gen-icon cmd/messenger
+//	go run ./scripts/gen-icon cmd/messenger internal/localui/assets/icon.svg
 package main
 
 import (
 	"bytes"
 	_ "embed"
+	"encoding/base64"
 	"encoding/binary"
 	"fmt"
 	"image"
@@ -17,6 +18,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"unicode/utf16"
 )
 
 // The approved 1024 px master is shared with the Mac package.
@@ -36,7 +38,10 @@ var master = func() image.Image {
 // corners stay transparent on both the Windows taskbar and the Start menu.
 func draw(size int) *image.NRGBA {
 	img := image.NewNRGBA(image.Rect(0, 0, size, size))
-	side := master.Bounds().Dx()
+	// Desktop shells already leave room around each icon. Trim most of
+	// the Mac app icon's transparent border while keeping its rounded corners.
+	source := master.Bounds().Inset(64)
+	side := source.Dx()
 	for y := 0; y < size; y++ {
 		for x := 0; x < size; x++ {
 			x0, x1 := x*side/size, (x+1)*side/size
@@ -45,7 +50,7 @@ func draw(size int) *image.NRGBA {
 			var red, green, blue, alpha uint64
 			for sy := y0; sy < y1; sy++ {
 				for sx := x0; sx < x1; sx++ {
-					r, g, b, a := master.At(sx, sy).RGBA()
+					r, g, b, a := master.At(source.Min.X+sx, source.Min.Y+sy).RGBA()
 					red += uint64(r)
 					green += uint64(g)
 					blue += uint64(b)
@@ -108,8 +113,7 @@ func iconImage(size int) []byte {
 	return buf.Bytes()
 }
 
-// resources builds the .rsrc section: RT_ICON (3) entries 1..n and one
-// RT_GROUP_ICON (14) entry. It returns the section and the offsets of the
+// resources builds the .rsrc section with the icon group and version information. It returns the section and the offsets of the
 // data entries' address fields, which need ADDR32NB relocations.
 func resources() ([]byte, []uint32) {
 	images := make([][]byte, len(iconSizes))
@@ -137,7 +141,7 @@ func resources() ([]byte, []uint32) {
 	for i, data := range images {
 		leaves = append(leaves, leaf{3, uint16(i + 1), data})
 	}
-	leaves = append(leaves, leaf{14, IconID, group.Bytes()})
+	leaves = append(leaves, leaf{14, IconID, group.Bytes()}, leaf{16, 1, versionInfo()})
 
 	const lang = 0x0409
 	dirSize := func(entries int) int { return 16 + 8*entries }
@@ -145,11 +149,15 @@ func resources() ([]byte, []uint32) {
 	// data entries, then the data.
 	root := 0
 	typeDirs := map[uint16]int{}
-	off := dirSize(2)
-	typeDirs[3] = off
-	off += dirSize(len(images))
-	typeDirs[14] = off
-	off += dirSize(1)
+	types := []struct {
+		id    uint16
+		count int
+	}{{3, len(images)}, {14, 1}, {16, 1}}
+	off := dirSize(len(types))
+	for _, typ := range types {
+		typeDirs[typ.id] = off
+		off += dirSize(typ.count)
+	}
 	nameDirs := make([]int, len(leaves))
 	for i := range leaves {
 		nameDirs[i] = off
@@ -179,20 +187,16 @@ func resources() ([]byte, []uint32) {
 		}
 		put32(e+4, v)
 	}
-	dir(root, 2)
-	entry(root, 0, 3, typeDirs[3], true)
-	entry(root, 1, 14, typeDirs[14], true)
-	dir(typeDirs[3], len(images))
-	dir(typeDirs[14], 1)
+	dir(root, len(types))
+	for i, typ := range types {
+		entry(root, i, uint32(typ.id), typeDirs[typ.id], true)
+		dir(typeDirs[typ.id], typ.count)
+	}
 	var relocs []uint32
-	n3 := 0
+	index := map[uint16]int{}
 	for i, l := range leaves {
-		if l.typ == 3 {
-			entry(typeDirs[3], n3, uint32(l.id), nameDirs[i], true)
-			n3++
-		} else {
-			entry(typeDirs[14], 0, uint32(l.id), nameDirs[i], true)
-		}
+		entry(typeDirs[l.typ], index[l.typ], uint32(l.id), nameDirs[i], true)
+		index[l.typ]++
 		dir(nameDirs[i], 1)
 		entry(nameDirs[i], 0, lang, dataEntries[i], false)
 		put32(dataEntries[i], uint32(dataAt[i])) // RVA once relocated
@@ -201,6 +205,49 @@ func resources() ([]byte, []uint32) {
 		copy(out[dataAt[i]:], l.data)
 	}
 	return out, relocs
+}
+
+// versionInfo provides the product and process description displayed by Windows.
+// The executable paths remain stable across upgrades.
+func versionInfo() []byte {
+	fixed := make([]byte, 13*4)
+	binary.LittleEndian.PutUint32(fixed[0:], 0xfeef04bd)  // signature
+	binary.LittleEndian.PutUint32(fixed[4:], 0x00010000)  // structure version
+	binary.LittleEndian.PutUint32(fixed[32:], 0x00040004) // Win32
+	binary.LittleEndian.PutUint32(fixed[36:], 1)          // application
+	description := utf16Bytes("Kotel")
+	names := versionBlock("040904B0", nil, true,
+		versionBlock("FileDescription", description, true),
+		versionBlock("ProductName", description, true))
+	translation := []byte{0x09, 0x04, 0xb0, 0x04} // en-US, Unicode
+	return versionBlock("VS_VERSION_INFO", fixed, false,
+		versionBlock("StringFileInfo", nil, true, names),
+		versionBlock("VarFileInfo", nil, true, versionBlock("Translation", translation, false)))
+}
+
+func utf16Bytes(value string) []byte {
+	var b bytes.Buffer
+	_ = binary.Write(&b, binary.LittleEndian, utf16.Encode([]rune(value+"\x00")))
+	return b.Bytes()
+}
+
+func versionBlock(key string, value []byte, text bool, children ...[]byte) []byte {
+	data := append(make([]byte, 6), utf16Bytes(key)...)
+	pad := func() { data = append(data, make([]byte, -len(data)&3)...) }
+	pad()
+	data = append(data, value...)
+	for _, child := range children {
+		pad()
+		data = append(data, child...)
+	}
+	binary.LittleEndian.PutUint16(data[0:], uint16(len(data)))
+	length := len(value)
+	if text {
+		binary.LittleEndian.PutUint16(data[4:], 1)
+		length /= 2
+	}
+	binary.LittleEndian.PutUint16(data[2:], uint16(length))
+	return data
 }
 
 // syso wraps the section in a COFF object with one section symbol.
@@ -245,8 +292,8 @@ func syso(machine uint16, relocType uint16) []byte {
 }
 
 func main() {
-	if len(os.Args) != 2 {
-		fmt.Fprintln(os.Stderr, "usage: gen-icon <dir>")
+	if len(os.Args) < 2 || len(os.Args) > 3 {
+		fmt.Fprintln(os.Stderr, "usage: gen-icon <dir> [linux.svg]")
 		os.Exit(2)
 	}
 	for name, data := range map[string][]byte{
@@ -254,6 +301,18 @@ func main() {
 		"rsrc_windows_arm64.syso": syso(0xAA64, 0x0002), // IMAGE_REL_ARM64_ADDR32NB
 	} {
 		if err := os.WriteFile(filepath.Join(os.Args[1], name), data, 0o644); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+	}
+	if len(os.Args) == 3 {
+		data := &bytes.Buffer{}
+		fmt.Fprintf(data, `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="256" height="256" viewBox="0 0 256 256">
+  <title>Kotel</title>
+  <image width="256" height="256" xlink:href="data:image/png;base64,%s"/>
+</svg>
+`, base64.StdEncoding.EncodeToString(iconImage(256)))
+		if err := os.WriteFile(os.Args[2], data.Bytes(), 0o644); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}

@@ -114,7 +114,8 @@ type Service struct {
 	settings Settings
 	// readySkip is until when reports leave out readiness, after the host
 	// refused it (an older host, T-070).
-	readySkip time.Time
+	readySkip            time.Time
+	launcherDisabledSkip time.Time
 	// versionSkip is the same for the program version (T-078).
 	versionSkip time.Time
 	// computerSkip is the same for the computer's lasting id (T-132).
@@ -830,6 +831,7 @@ func (s *Service) ReportPresence(ctx context.Context) {
 	}
 	s.mu.Lock()
 	skipReady := time.Now().Before(s.readySkip)
+	skipLauncherDisabled := time.Now().Before(s.launcherDisabledSkip)
 	if time.Now().Before(s.versionSkip) {
 		p.Version = ""
 	}
@@ -870,8 +872,24 @@ func (s *Service) ReportPresence(ctx context.Context) {
 	s.mu.Unlock()
 	if skipReady {
 		p.Ready = nil
+	} else if skipLauncherDisabled && p.Ready != nil {
+		ready := *p.Ready
+		ready.LauncherDisabled = false
+		p.Ready = &ready
 	}
 	peers, err := Report(call, *c, p)
+	if errors.Is(err, errPresenceRefused) && p.Ready != nil && p.Ready.LauncherDisabled {
+		// A server before T-442 still understands the rest of readiness.
+		ready := *p.Ready
+		ready.LauncherDisabled = false
+		p.Ready = &ready
+		peers, err = Report(call, *c, p)
+		if err == nil {
+			s.mu.Lock()
+			s.launcherDisabledSkip = time.Now().Add(readyRetry)
+			s.mu.Unlock()
+		}
+	}
 	if errors.Is(err, errPresenceRefused) && hasAgentAuthentication(p.Agents) {
 		// Preserve existing limit windows when a host only lacks auth status.
 		s.mu.Lock()
