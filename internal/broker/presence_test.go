@@ -181,7 +181,7 @@ func TestPresenceReadiness(t *testing.T) {
 	if err := member.Connect(ctx(t), code.Code, "Ноутбук"); err != nil {
 		t.Fatal(err)
 	}
-	ready := &PresenceReady{Accept: true, Projects: []string{"Game"}}
+	ready := &PresenceReady{Accept: true, Projects: []string{"Game"}, LauncherDisabled: true}
 	member.SetPresence(func() (Presence, error) {
 		return Presence{Agents: []PresenceAgent{{Agent: "codex"}}, Ready: ready}, nil
 	})
@@ -190,9 +190,19 @@ func TestPresenceReadiness(t *testing.T) {
 		t.Fatalf("host sees %+v", peers)
 	}
 
+	// A host that understands readiness but predates the reason still sees
+	// normal project information.
+	olderHost = func(p Presence) bool { return p.Ready != nil && p.Ready.LauncherDisabled }
+	t.Cleanup(func() { olderHost = nil })
+	member.ReportPresence(ctx(t))
+	wantLegacy := *ready
+	wantLegacy.LauncherDisabled = false
+	if peers := host.Status().Peers; len(peers) != 1 || !reflect.DeepEqual(peers[0].Ready, &wantLegacy) || !ready.LauncherDisabled {
+		t.Fatalf("host without launcher status sees %+v", peers)
+	}
+
 	// An older host refuses the field; the member still reports its agents.
 	olderHost = func(p Presence) bool { return p.Ready != nil }
-	t.Cleanup(func() { olderHost = nil })
 	member.SetPresence(func() (Presence, error) {
 		return Presence{Agents: []PresenceAgent{{Agent: "codex", Running: 1}}, Ready: ready}, nil
 	})

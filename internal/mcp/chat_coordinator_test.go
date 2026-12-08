@@ -126,7 +126,12 @@ func TestChatCoordinatorReceivesRemoteReport(t *testing.T) {
 			for _, tool := range frame["result"].(map[string]any)["tools"].([]any) {
 				names = append(names, tool.(map[string]any)["name"].(string))
 			}
-			if !slices.Contains(names, "start_task") || !slices.Contains(names, "read_task") || slices.Contains(names, "update_messenger") {
+			for _, required := range []string{"start_task", "read_task", "cancel", "archive_task", "shared_task_cards", "hide_task"} {
+				if !slices.Contains(names, required) {
+					t.Fatalf("chat is missing %q in %v", required, names)
+				}
+			}
+			if slices.Contains(names, "update_messenger") {
 				t.Fatalf("chat tools = %v", names)
 			}
 			if _, ok := client.tool("list_agents", nil, nil); ok {
@@ -141,6 +146,9 @@ func TestChatCoordinatorReceivesRemoteReport(t *testing.T) {
 			var brief core.TaskBrief
 			if msg, ok := client.tool("read_task", nil, &brief); !ok || brief.TaskID != id {
 				t.Fatalf("read_task: %s", msg)
+			}
+			if _, ok := client.tool("cancel", map[string]any{"task_id": id}, nil); ok {
+				t.Fatal("opted-in coordination cancelled its own conversation")
 			}
 			var before waitResult
 			if msg, ok := client.tool("tasks", nil, &before); !ok {

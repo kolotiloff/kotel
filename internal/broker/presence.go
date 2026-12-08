@@ -164,8 +164,9 @@ func (l *PresenceLimit) valid() bool {
 // for which projects it has a folder (T-070). A host before it refuses a
 // report that carries it; the client then reports without it.
 type PresenceReady struct {
-	Accept   bool     `json:"accept"`
-	Projects []string `json:"projects"`
+	Accept           bool     `json:"accept"`
+	Projects         []string `json:"projects"`
+	LauncherDisabled bool     `json:"launcher_disabled,omitempty"`
 }
 
 func (r *PresenceReady) valid() bool {

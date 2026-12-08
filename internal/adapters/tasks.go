@@ -33,7 +33,7 @@ func isTaskServer(name string) bool {
 var TaskToolNames = []string{"read_task", "report", "ask", "ask_owner"}
 
 // ChatCoordinatorToolNames is the project workflow exposed to an opted-in chat.
-var ChatCoordinatorToolNames = []string{"list_agents", "tasks", "start_task", "wait", "answer", "task_messages", "task_output", "task_images"}
+var ChatCoordinatorToolNames = []string{"list_agents", "tasks", "start_task", "wait", "answer", "task_messages", "task_output", "task_images", "cancel", "archive_task", "shared_task_cards", "hide_task"}
 
 // Keep coordination actions in the transcript of an owner-started chat
 // using the built-in server. Worker reporting tools have their own verified

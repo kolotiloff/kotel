@@ -1563,3 +1563,18 @@ In the Team tab, a failed or pending status read on a paired desktop does not bl
 ## D-370 — Retire proven stale task reservations at startup (T-440)
 
 After revoking inherited receipts and before starting the queue, the supervisor may retire an ordinary task reservation in its own data directory. The registry ID, task run ID and full process observation must agree with an interrupted, blocked or terminal run. Linux compares boot UUIDs, Windows requires an advancing OS boot counter, and macOS requires the same host with a different versioned boot session UUID. On the same boot, Unix checks the PID's recorded start token and confirms absence of the process group with the kernel. Windows retains same-boot reservations because a historic job may have lost its name or the name may refer to a newer job. Unknown or mismatched evidence retains the reservation. Write the updated registry through the existing locked, atomic path. Task state, history, follow-up rules and persistent CLI recovery keep their existing behavior.
+
+## D-371 — Refresh the status of retained shared task cards (T-441)
+
+The authenticated retained chat access check carries the source task state, finish time and task revision. The reader merges newer status into its saved card summary and invalidates the project view when the displayed state changes. A retained running card without live worker evidence shows an unconfirmed status. Evidence for workers on the source travels with the access reply and expires 90 seconds after receipt. The reader can hide an unconfirmed or finished retained card through the context menu. A local hide records a visibility flag and preserves the saved conversation. Existing grant checks still govern access to shared history.
+
+The coordinator can list its project's shared cards and hide them locally by source and task ID. Finished coordinator tasks can be hidden from the regular list. Cancellation and archiving use the existing task controls, including in opted-in coordinator chats. Viewing a shared card grants no control over its remote execution.
+
+## D-372 — Explain disabled task launching and network cancellation delivery (T-442)
+
+An explicitly restricted desktop launcher can preserve pending tasks, but the local window and current peers show why it cannot launch them. Older servers can receive the existing readiness payload without the added flag. The receiving supervisor services the inbox before outbound progress and leaves per-recipient message order intact. Broker acceptance and executor confirmation of cancellation remain distinct. Local removal is offered only inside the archive. Task cancellation and archiving continue through the authoritative task record. The computer's network roster entry uses the broker reachability signal when paired. Use the approved icon master with reduced transparent padding on Windows and Linux. The Windows application description and product name are Kotel, with existing installed and runtime paths retained for upgrade, shortcut, and firewall continuity (D-118).
+
+
+## D-373 — Recovery rollout and coordinator readiness (T-443)
+
+Apply D-372's archive menu rule to the retained card UI introduced by D-371. Read-only active cards still display an unconfirmed state when worker evidence expires. The coordinator can query a fresh peer's launcher-disabled signal, and idle computer recommendations omit that peer. Keep a signed in-place pilot gate for the combined changes and track diagnostic access, maintenance authorization, and the executable migration separately.

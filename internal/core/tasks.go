@@ -2993,6 +2993,8 @@ type ComputerSummary struct {
 	// reported it (T-070); left out when it did not report them.
 	AcceptsTasks *bool `json:"accepts_tasks,omitempty"`
 	HasProject   *bool `json:"has_project,omitempty"`
+	// LauncherDisabled is reported by a reachable peer that cannot start workers.
+	LauncherDisabled bool `json:"launcher_disabled,omitempty"`
 	// OutboxDelayed: the computer's oldest unsent message has waited this
 	// many minutes (T-150).
 	OutboxDelayed int `json:"outbox_delayed_minutes,omitempty"`
@@ -3141,7 +3143,10 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 			}
 			accept := r.Accept
 			o.AcceptsTasks, o.HasProject = &accept, &has
+			o.LauncherDisabled = o.Online && r.LauncherDisabled
 			switch {
+			case o.LauncherDisabled:
+				o.Note = "task launching is disabled on this computer: queued tasks cannot start while it stays disabled"
 			case !accept:
 				o.Note = "its owner turned off tasks from other computers: a task started there fails"
 			case !has:
@@ -3204,7 +3209,7 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 func idleComputers(list []ComputerSummary) []string {
 	var out []string
 	for _, c := range list {
-		if !c.Online || c.Reconnecting || c.UpdatePending || (c.This && c.Folder == "") ||
+		if !c.Online || c.Reconnecting || c.UpdatePending || c.LauncherDisabled || (c.This && c.Folder == "") ||
 			(c.AcceptsTasks != nil && !*c.AcceptsTasks) || (c.HasProject != nil && !*c.HasProject) || len(c.Agents) == 0 {
 			continue
 		}

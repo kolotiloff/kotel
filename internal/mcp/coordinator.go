@@ -90,6 +90,7 @@ const coordinatorInstructions = `Kotel: start tasks for worker agents in this pr
 - worker_quiet: the Codex worker is still alive and has sent no output for at least ten minutes, with no known running command. Tell the owner what was observed. This event does not complete or stop a task.
 - not_accepted: a task sent to another computer on your own network was not accepted within 5 minutes; the event gives the likely reason (offline, not in the network, an earlier network). Nothing is retried. When the reason says the computer is online but has not answered, the task may be running there with its replies lost: do not start it again; ask the owner to look at that computer. Tell the owner; cancelling it closes it here at once, and a new start_task is the owner's call. A team task can still be awaiting the receiving owner's approval and has no five-minute not_accepted event; report the pending state and keep the existing task.
 - idle_computers in a wait result names the computers where a task just stopped and nothing of this project runs now: give them the next task if the plan has one, or tell the owner.
+- launcher_disabled in list_agents means this computer reported it cannot launch queued tasks. Use another eligible computer or tell the owner.
 - idle_computers in list_agents names the online computers that can take this project's tasks and have no known running task for this project. This is a project workload hint without a guarantee that shared resources are free.
 - messenger_updating: this Mac is restarting Kotel for an update. A short network interruption is expected. Keep waiting for task events without alarming the owner unless a network_lost event follows.
 - network_lost: this computer lost contact with every other computer of the network at once (usually the server's computer stopped). Open tasks there may still run; their outcome is unknown until contact is back. Nothing is retried or cancelled. Do not start the same work again or cancel those tasks because of it; tell the owner, who can start Kotel on the server computer again. network_back follows once contact returns: then read tasks before deciding anything.
@@ -149,7 +150,7 @@ type coordinator struct {
 }
 
 // acting tools make this chat the project's coordinator (T-090).
-var actingTools = map[string]bool{"start_task": true, "answer": true, "continue_task": true, "note_task": true, "archive_task": true, "cancel": true, "update_messenger": true, "cancel_messenger_update": true}
+var actingTools = map[string]bool{"start_task": true, "answer": true, "continue_task": true, "note_task": true, "archive_task": true, "hide_task": true, "cancel": true, "update_messenger": true, "cancel_messenger_update": true}
 
 // claim makes this chat the active coordinator of its project. The new chat
 // is told it replaced another only while that chat's process still runs:
@@ -491,6 +492,16 @@ func coordinatorTools() []map[string]any {
 				"task_id":         str("task id"),
 				"archive_version": map[string]any{"type": "integer", "minimum": 0},
 			}, "task_id", "archive_version")},
+		{"name": "shared_task_cards", "description": "List the shared task cards this computer shows in the current project, including saved cards. Shared cards can be hidden locally with hide_task. The reported state of a saved card is its last known state.",
+			"inputSchema": obj(map[string]any{
+				"offset": map[string]any{"type": "integer", "minimum": 0, "description": "next_offset from a previous page"},
+				"limit":  map[string]any{"type": "integer", "minimum": 1, "maximum": coordinatorTaskMax},
+			})},
+		{"name": "hide_task", "description": "Remove a finished coordinator task from the regular list while keeping its conversation. To hide a shared card on this computer only, pass peer_id and task_id from shared_task_cards. Hiding leaves the worker's execution alone. To stop a task you issued, use cancel.",
+			"inputSchema": obj(map[string]any{
+				"task_id": str("task id"),
+				"peer_id": str("optional: the shared card's source computer"),
+			}, "task_id")},
 		{"name": "note_task", "description": "Write to a worker while its task runs, on this computer or another computer in your own network, without stopping it: it reads your text only when its current run ends and goes on in the same conversation. A worker CLI takes no input while it works, so this can be many minutes; to stop a worker now, use cancel. A report it was about to send waits until it has read your text. For a worker that asked you, use answer instead. Repeating with the same op_id is safe.",
 			"inputSchema": obj(map[string]any{
 				"task_id":           str("task id"),
@@ -513,7 +524,7 @@ func coordinatorTools() []map[string]any {
 				"task_id": str("task id"),
 				"last":    map[string]any{"type": "integer", "minimum": 1, "maximum": coordinatorMessagesMax, "description": fmt.Sprintf("how many last messages; default %d", coordinatorMessagesDefault)},
 			}, "task_id")},
-		{"name": "cancel", "description": "Request task cancellation and return the current cancellation state. Check tasks or wait for the outcome before reassigning the work.",
+		{"name": "cancel", "description": "Stop a running task or cancel a queued task this computer issued in this project, including tasks sent to another computer. Close an interrupted or blocked task once the executor can verify its worker is gone. Check tasks or wait for the final outcome before reassigning the work.",
 			"inputSchema": obj(map[string]any{"task_id": str("task id")}, "task_id")},
 		{"name": "report_feedback", "description": "Record a remark about Kotel itself on this computer: a bug, an unclear error, a missing feature, something the owner dislikes. It goes into the program's feedback journal next to the owner's own remarks; nothing is sent anywhere.",
 			"inputSchema": obj(map[string]any{
@@ -798,6 +809,78 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 			return nil, err
 		}
 		return map[string]bool{"archived": true}, nil
+	case "shared_task_cards":
+		var a struct {
+			Offset int `json:"offset"`
+			Limit  int `json:"limit"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		if a.Offset < 0 {
+			return nil, errors.New("offset must be non-negative")
+		}
+		limit := a.Limit
+		if limit <= 0 {
+			limit = coordinatorTaskLimit
+		}
+		limit = min(limit, coordinatorTaskMax)
+		peers, err := c.store.ProjectSharedTasks(c.project)
+		if err != nil {
+			return nil, err
+		}
+		type card struct {
+			PeerID   string `json:"peer_id"`
+			Computer string `json:"computer"`
+			TaskID   string `json:"task_id"`
+			Title    string `json:"title"`
+			State    string `json:"state"`
+			Retained bool   `json:"retained,omitempty"`
+		}
+		cards := []card{}
+		skip := a.Offset
+		for _, peer := range peers {
+			for _, task := range peer.Tasks {
+				if skip > 0 {
+					skip--
+					continue
+				}
+				if len(cards) == limit {
+					return map[string]any{"cards": cards, "next_offset": a.Offset + len(cards)}, nil
+				}
+				_, retained := peer.RetainedTasks[task.ID]
+				cards = append(cards, card{PeerID: peer.Peer, Computer: peer.Name, TaskID: task.ID, Title: task.Title, State: task.State, Retained: retained})
+			}
+		}
+		return map[string]any{"cards": cards}, nil
+	case "hide_task":
+		var a struct {
+			TaskID string `json:"task_id"`
+			PeerID string `json:"peer_id"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		if a.PeerID != "" {
+			if err := c.store.HideProjectSharedTask(c.project, a.PeerID, a.TaskID); err != nil {
+				return nil, err
+			}
+			return map[string]any{"hidden": true, "scope": "this_computer"}, nil
+		}
+		if err := c.ownTask(a.TaskID); err != nil {
+			return nil, err
+		}
+		task, err := c.store.TaskByID(a.TaskID)
+		if err != nil {
+			return nil, err
+		}
+		if task.SenderAgent == core.AudienceOwner {
+			return nil, errors.New("the owner hides personal chats in the window")
+		}
+		if err := c.store.HideTask(a.TaskID); err != nil {
+			return nil, err
+		}
+		return map[string]any{"hidden": true, "scope": "shared_lists"}, nil
 	case "note_task":
 		var a struct {
 			TaskID      string `json:"task_id"`
@@ -824,6 +907,15 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 		}
 		if err := c.ownTask(a.TaskID); err != nil {
 			return nil, err
+		}
+		if c.task != nil {
+			task, err := c.store.TaskByID(a.TaskID)
+			if err != nil {
+				return nil, err
+			}
+			if task.SenderAgent == core.AudienceOwner {
+				return nil, errors.New("the owner stops personal chats in the window")
+			}
 		}
 		state, err := c.store.CancelTask(a.TaskID)
 		if err != nil {

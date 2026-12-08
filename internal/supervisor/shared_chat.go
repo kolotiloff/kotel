@@ -261,6 +261,9 @@ func (s *Supervisor) handleSharedChat(ctx context.Context, network broker.Networ
 			if err == nil && fresh {
 				delete(r.pending, body.ID)
 				read.reply <- body
+				if body.Page.State == "authorized" && body.Page.Status != nil {
+					s.notifyWindowChanges()
+				}
 				if body.Page.State == "unavailable" || body.Page.State == "unsupported" {
 					for id, other := range r.pending {
 						if other.kind == read.kind && other.broker == read.broker && other.peer == read.peer && other.task == read.task {
@@ -408,6 +411,9 @@ func (s *Supervisor) serveSharedChatPage(ctx context.Context, network broker.Net
 		if err != nil {
 			journal.Printf("shared chat: could not read the requested transcript")
 			page = core.SharedChatPage{State: "busy"}
+		}
+		if page.Status != nil && page.Status.State == "running" {
+			_, page.Status.WorkerSeen = s.tasks.workers()[body.Task]
 		}
 		if page.State == "unchanged" && deadline != nil {
 			select {

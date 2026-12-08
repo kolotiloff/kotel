@@ -90,6 +90,9 @@ type NetPeerTasks struct {
 	Name  string    `json:"name"`
 	Age   int       `json:"age"`
 	Tasks []NetTask `json:"tasks"`
+	// RetainedTasks maps fallback card IDs to whether the source recently
+	// confirmed a live worker.
+	RetainedTasks map[string]bool `json:"retained_tasks,omitempty"`
 }
 
 // SharedTasks lists the tasks this computer started since the given time,
@@ -256,11 +259,63 @@ func (s *Store) HideNetTask(peer, task string) error {
 		return errors.New("task not specified")
 	}
 	return s.tx(func(tx *sql.Tx) error {
-		if err := forgetSharedChat(tx, peer, task); err != nil {
+		return hideNetTask(tx, peer, task)
+	})
+}
+
+func hideNetTask(tx *sql.Tx, peer, task string) error {
+	result, err := tx.Exec(`INSERT INTO net_tasks_hidden(peer,task,at) VALUES (?,?,?) ON CONFLICT(peer,task) DO NOTHING`, peer, task, now())
+	if err != nil {
+		return err
+	}
+	changed, err := result.RowsAffected()
+	if err != nil || changed == 0 {
+		return err
+	}
+	_, err = tx.Exec(`INSERT INTO window_revisions(scope,item,revision) VALUES('window','',1)
+ ON CONFLICT(scope,item) DO UPDATE SET revision=revision+1`)
+	return err
+}
+
+// ProjectSharedTasks is the same list of shared cards the project window shows.
+func (s *Store) ProjectSharedTasks(project string) ([]NetPeerTasks, error) {
+	var peers []NetPeerTasks
+	err := s.tx(func(tx *sql.Tx) error {
+		var err error
+		peers, err = projectNetTasks(tx, project, s.split != nil, nil)
+		return err
+	})
+	return peers, err
+}
+
+// HideProjectSharedTask only changes visibility of a known card in the
+// coordinator's project. Its remote task and cached conversation stay intact.
+func (s *Store) HideProjectSharedTask(project, peer, task string) error {
+	unknown := fmt.Errorf("%w: unknown shared card in this project", ErrRejected)
+	if project == "" || !netRef.MatchString(peer) || !netRef.MatchString(task) {
+		return unknown
+	}
+	return s.tx(func(tx *sql.Tx) error {
+		broker, err := currentBroker(tx)
+		if err != nil {
 			return err
 		}
-		_, err := tx.Exec(`INSERT INTO net_tasks_hidden(peer,task,at) VALUES (?,?,?) ON CONFLICT(peer,task) DO NOTHING`, peer, task, now())
-		return err
+		if broker == "" {
+			return unknown
+		}
+		row, err := publishedPeerTask(tx, peer, task)
+		if row.ID == "" && err == nil {
+			var saved retainedChatSummary
+			saved, err = retainedChat(tx, broker, peer, task)
+			row = saved.NetTask
+		}
+		if err != nil {
+			return err
+		}
+		if row.ID == "" || row.Project != project {
+			return unknown
+		}
+		return hideNetTask(tx, peer, task)
 	})
 }
 

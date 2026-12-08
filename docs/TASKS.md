@@ -49,6 +49,12 @@ Order set by the owner (2026-11-08): design first (T-061 agent cards and setting
 
 | ID | Task | Owner | Branch / notes |
 |---|---|---|---|
+| T-443 | Integrate task and network fixes and verify an in-place pilot update. | network / window / MCP | Combined candidate locally. See the [rollout plan](RELEASE_PLAN.md#task-and-network-recovery-rollout-t-443t-446). |
+| T-444 | Expose bounded device and broker diagnostics to authorized callers. | diagnostics / network / MCP | Planned. Extend the existing status and diagnostic APIs. |
+| T-445 | Allow normal and emergency remote restarts on enrolled computers. | network / desktop / MCP | Planned. Emergency restart needs a separate platform helper. |
+| T-446 | Complete signed executable and service renaming. | packaging | Planned. Preserve firewall and profile continuity. |
+| T-441 | Refresh retained shared task status and let readers and coordinators hide stale cards locally. | network / window / MCP | D-371. Two-store and Chromium/WebKit regressions passed. Pending release. |
+| T-442 | Explain tasks awaiting a disabled launcher and cancellation delivery, and align Windows and Linux desktop branding. | network / window / packaging | D-372. Native desktop and production server acceptance pending. |
 | T-438 | Rename the network from any paired desktop. | network / window | D-368. Shared name with conflict detection and host-name fallback. Target 1.0.29 with T-437. |
 | T-437 | Disconnect the whole network from any paired computer. | network / window | D-367. Shared confirmation and host-validated departure. Target 1.0.29. |
 | T-436 | Show overlapping commands with their names, status and elapsed time. | window | D-366. Tested matching late ends and the timer in Chromium and WebKit. Pending release. |
