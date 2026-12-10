@@ -431,16 +431,19 @@
 <dialog id="local-presets-dialog" class="am-session-dialog" aria-labelledby="local-presets-title">
   <div class="am-dialog-header">
     <h3 id="local-presets-title">Уровни размышления</h3>
-    <button id="local-ep-preset-add" class="am-icon-btn am-card-icon" type="button" aria-label="Добавить уровень" title="Добавить уровень (например, Extra High)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></button>
+    <button id="local-presets-close" class="am-icon-btn am-close-x" type="button" aria-label="Закрыть" title="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
   <div class="am-dialog-body am-setup-body">
     <p class="am-small am-muted">Настройте названия уровней, лимит шагов и обязательные проверки перед отчётом.</p>
     <div class="am-field">
       <div id="local-ep-presets" class="am-local-presets"></div>
     </div>
-    <div class="am-actions am-end-actions">
-      <button id="local-presets-cancel" type="button">Отмена</button>
-      <button id="local-presets-save" class="am-primary" type="button">Сохранить</button>
+    <div class="am-local-presets-footer">
+      <button id="local-ep-preset-add" type="button">Добавить уровень</button>
+      <div class="am-actions">
+        <button id="local-presets-cancel" type="button">Отмена</button>
+        <button id="local-presets-save" class="am-primary" type="button">Сохранить</button>
+      </div>
     </div>
   </div>
 </dialog>

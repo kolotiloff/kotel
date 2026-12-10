@@ -864,6 +864,7 @@
       btn.setAttribute('aria-checked', String(btn.getAttribute('aria-checked') !== 'true'));
     });
     $('local-ep-presets-open')?.addEventListener('click', openPresetsDialog);
+    $('local-presets-close')?.addEventListener('click', () => $('local-presets-dialog')?.close());
     $('local-presets-cancel')?.addEventListener('click', () => $('local-presets-dialog')?.close());
     $('local-presets-save')?.addEventListener('click', savePresetsDialog);
     $('local-ep-preset-add')?.addEventListener('click', () => addEffortPresetRow({ id: '', name: '', max_steps: 200, step_timeout_s: 240, require_tests: true, require_diff_review: true }));
