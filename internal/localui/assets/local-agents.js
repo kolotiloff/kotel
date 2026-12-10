@@ -6,6 +6,7 @@
   const busyEndpoints = new Set();
   const busyEngines = new Set();
   let dialogMode = 'managed';
+  let currentPresets = defaultEffortPresets();
 
   function bridge() {
     return window.__kotelLocalAPI || null;
@@ -43,6 +44,26 @@
 
   function slugifyPreset(name) {
     return String(name || '').toLowerCase().trim().replace(/[^a-z0-9а-яё]+/gi, '_').replace(/^_+|_+$/g, '') || 'custom';
+  }
+
+  function updatePresetsSummary() {
+    const el = $('local-ep-presets-summary');
+    if (!el) return;
+    const list = (Array.isArray(currentPresets) && currentPresets.length) ? currentPresets : defaultEffortPresets();
+    el.textContent = list.map((p) => p.name || p.id).join(', ');
+  }
+
+  function openPresetsDialog() {
+    const dlg = $('local-presets-dialog');
+    if (!dlg) return;
+    renderEffortPresets(currentPresets);
+    dlg.showModal();
+  }
+
+  function savePresetsDialog() {
+    currentPresets = readEffortPresets();
+    updatePresetsSummary();
+    $('local-presets-dialog')?.close();
   }
 
   function renderEffortPresets(presets) {
@@ -589,7 +610,7 @@
       model: ($('local-ep-model').value || '').trim(),
       context_window: parseInt($('local-ep-ctx').value, 10) || 32768,
       memory_mode: $('local-ep-mem').value || 'vram',
-      effort_presets: readEffortPresets(),
+      effort_presets: currentPresets,
       allow_text_tool_calls: Boolean($('local-ep-text-tools').checked),
     };
     if (ep.mode === 'managed' && !ep.model && ep.model_path) {
@@ -613,7 +634,10 @@
     $('local-ep-model').value = ep ? (ep.model || '') : '';
     $('local-ep-ctx').value = ep && ep.context_window ? String(ep.context_window) : '32768';
     $('local-ep-mem').value = ep && ep.memory_mode ? ep.memory_mode : 'vram';
-    renderEffortPresets(ep && ep.effort_presets);
+    currentPresets = (ep && Array.isArray(ep.effort_presets) && ep.effort_presets.length)
+      ? ep.effort_presets.map((p) => Object.assign({}, p))
+      : defaultEffortPresets();
+    updatePresetsSummary();
     $('local-ep-text-tools').checked = Boolean(ep && ep.allow_text_tool_calls);
     setDialogMode(ep ? (ep.mode || (ep.model_path ? 'managed' : 'remote')) : 'managed');
     setStatus($('local-ep-status'), '', false);
@@ -834,6 +858,9 @@
     $('local-ep-tab-managed')?.addEventListener('click', () => setDialogMode('managed'));
     $('local-ep-tab-remote')?.addEventListener('click', () => setDialogMode('remote'));
     $('local-ep-model-pick')?.addEventListener('click', pickModelFile);
+    $('local-ep-presets-open')?.addEventListener('click', openPresetsDialog);
+    $('local-presets-cancel')?.addEventListener('click', () => $('local-presets-dialog')?.close());
+    $('local-presets-save')?.addEventListener('click', savePresetsDialog);
     $('local-ep-preset-add')?.addEventListener('click', () => addEffortPresetRow({ id: '', name: '', max_steps: 200, step_timeout_s: 240, require_tests: true, require_diff_review: true }));
     $('local-ep-probe')?.addEventListener('click', probeEndpoint);
     $('local-ep-bench')?.addEventListener('click', benchmarkEndpoint);

@@ -380,18 +380,36 @@
       <label class="am-field" for="local-ep-ctx">Контекст (токенов)<input id="local-ep-ctx" type="number" min="2048" max="262144" step="1024" value="32768"></label>
       <label class="am-field" for="local-ep-mem">Размещение<select id="local-ep-mem"><option value="vram">Только VRAM</option><option value="vram+ram">VRAM и RAM</option></select></label>
     </div>
-    <div class="am-field">
-      <div class="am-local-presets-head">
-        <span>Уровни размышления (шаги)</span>
-        <button id="local-ep-preset-add" class="am-icon-btn am-card-icon" type="button" aria-label="Добавить уровень размышления" title="Добавить уровень (например, Extra High)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></button>
+    <div class="am-setting-row">
+      <div class="am-access-text">
+        <span>Уровни размышления</span>
+        <p id="local-ep-presets-summary" class="am-access-note">Low, Medium, High</p>
       </div>
-      <div id="local-ep-presets" class="am-local-presets"></div>
+      <div class="am-actions">
+        <button id="local-ep-presets-open" type="button" aria-haspopup="dialog">Изменить</button>
+      </div>
     </div>
     <p id="local-ep-status" class="am-small am-muted" role="status" aria-live="polite"></p>
     <div class="am-actions am-end-actions">
       <button id="local-ep-probe" type="button">Проверить</button>
       <button id="local-ep-bench" type="button">Измерить</button>
       <button id="local-ep-save" class="am-primary" type="button">Сохранить</button>
+    </div>
+  </div>
+</dialog>
+<dialog id="local-presets-dialog" class="am-session-dialog" aria-labelledby="local-presets-title">
+  <div class="am-dialog-header">
+    <h3 id="local-presets-title">Уровни размышления</h3>
+    <button id="local-ep-preset-add" class="am-icon-btn am-card-icon" type="button" aria-label="Добавить уровень" title="Добавить уровень (например, Extra High)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></button>
+  </div>
+  <div class="am-dialog-body am-setup-body">
+    <p class="am-small am-muted">Настройте названия уровней, лимит шагов и обязательные проверки перед отчётом.</p>
+    <div class="am-field">
+      <div id="local-ep-presets" class="am-local-presets"></div>
+    </div>
+    <div class="am-actions am-end-actions">
+      <button id="local-presets-cancel" type="button">Отмена</button>
+      <button id="local-presets-save" class="am-primary" type="button">Сохранить</button>
     </div>
   </div>
 </dialog>
