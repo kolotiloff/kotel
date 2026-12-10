@@ -1873,6 +1873,9 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
 #am-concept .am-local-presets-head { display:flex; align-items:center; justify-content:space-between; gap:var(--am-gap-control); }
 #am-concept .am-local-presets { display:flex; flex-direction:column; gap:var(--am-space-1); }
 #am-concept .am-local-preset-row { display:grid; grid-template-columns:minmax(0,1fr) 78px auto auto var(--am-control-compact); gap:var(--am-space-2); align-items:center; }
-#am-concept .am-local-preset-flag { display:inline-flex; align-items:center; gap:4px; font-size:var(--am-text-xs); color:var(--am-muted); white-space:nowrap; cursor:pointer; }
+#am-concept .am-local-preset-flag { display:inline-flex; align-items:center; gap:6px; font-size:var(--am-text-xs); color:var(--am-muted); white-space:nowrap; cursor:pointer; }
+#am-concept :is(.am-local-preset-flag, .am-local-check) input[type="checkbox"] {
+  width:15px; height:15px; min-width:15px; min-height:15px; margin:0; padding:0; border:0; background:transparent; flex:none; cursor:pointer;
+}
 #am-concept .am-local-check { display:flex; align-items:center; gap:var(--am-space-2, 8px); font-size:var(--am-text-xs); cursor:pointer; }
 #am-concept #local-agents-status:empty, #am-concept #local-ep-status:empty, #am-concept #local-ag-status:empty { display:none; }

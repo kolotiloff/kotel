@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -254,8 +255,12 @@ func TestLocalAgentsRoutesAndPreview(t *testing.T) {
 		}
 	}
 
-	if os.Getenv("KOTEL_UI_PREVIEW_WAIT") == "1" {
+	if waitVal := strings.TrimSpace(os.Getenv("KOTEL_UI_PREVIEW_WAIT")); waitVal != "" {
+		waitSec := 90
+		if n, err := strconv.Atoi(waitVal); err == nil && n > 1 {
+			waitSec = n
+		}
 		fmt.Printf("PREVIEW_URL=http://%s/#%s\n", host, token)
-		time.Sleep(90 * time.Second)
+		time.Sleep(time.Duration(waitSec) * time.Second)
 	}
 }
