@@ -369,8 +369,11 @@
         <select id="local-ep-engine"><option value="llama.cpp">llama.cpp</option><option value="qwen4_fast">qwen4_fast (NInfer)</option><option value="strata">Strata</option><option value="ollama">Ollama</option><option value="custom">Другой OpenAI-совместимый</option></select>
       </div>
       <div class="am-setting-row">
-        <label class="am-access-text" for="local-ep-ctx">Контекст (токенов)</label>
-        <input id="local-ep-ctx" type="number" min="2048" max="262144" step="1024" value="32768">
+        <div class="am-access-text">
+          <label for="local-ep-ctx">Контекст (токенов)</label>
+          <p id="local-ep-ctx-note" class="am-access-note">Подставится после выбора файла модели</p>
+        </div>
+        <input id="local-ep-ctx" type="number" min="2048" max="1048576" step="1024" placeholder="Авто">
       </div>
       <div class="am-setting-row">
         <label class="am-access-text" for="local-ep-mem">Размещение</label>

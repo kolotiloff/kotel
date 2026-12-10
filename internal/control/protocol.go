@@ -1205,6 +1205,22 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 			return Response{OK: false, Error: err.Error()}
 		}
 		return Response{OK: true, Overview: raw}
+	case "local-model-inspect":
+		h, ok := handler.(interface {
+			InspectLocalModel(string) (any, error)
+		})
+		if !ok {
+			return Response{OK: false, Error: "unsupported"}
+		}
+		data, err := h.InspectLocalModel(request.Alias)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
 	case "local-model-load":
 		h, ok := handler.(interface {
 			LoadLocalModel(context.Context, string) (any, error)

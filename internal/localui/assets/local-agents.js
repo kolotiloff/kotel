@@ -579,6 +579,12 @@
     const hasLiveURL = Boolean(($('local-ep-url').value || '').trim());
     if (probeBtn) probeBtn.hidden = isManaged && !hasLiveURL;
     if (benchBtn) benchBtn.hidden = isManaged && !hasLiveURL;
+    const ctxNote = $('local-ep-ctx-note');
+    if (ctxNote && !ctxNote.textContent.startsWith('Максимум модели:')) {
+      ctxNote.textContent = isManaged
+        ? 'Подставится после выбора файла модели'
+        : 'Оставьте пустым для контекста сервера';
+    }
   }
 
   function syncEngineOptions() {
@@ -610,7 +616,7 @@
       base_url: dialogMode === 'remote' ? ($('local-ep-url').value || '').trim() : ($('local-ep-url').value || '').trim(),
       api_key: dialogMode === 'remote' ? ($('local-ep-key').value || '').trim() : '',
       model: ($('local-ep-model').value || '').trim(),
-      context_window: parseInt($('local-ep-ctx').value, 10) || 32768,
+      context_window: parseInt($('local-ep-ctx').value, 10) || 0,
       memory_mode: $('local-ep-mem').value || 'vram',
       effort_presets: currentPresets,
       allow_text_tool_calls: $('local-ep-text-tools')?.getAttribute('aria-checked') === 'true',
@@ -634,7 +640,13 @@
     $('local-ep-key').value = '';
     $('local-ep-key').placeholder = ep && ep.has_api_key ? 'Ключ сохранён (введите новый для замены)' : 'Оставьте пустым для локального сервера';
     $('local-ep-model').value = ep ? (ep.model || '') : '';
-    $('local-ep-ctx').value = ep && ep.context_window ? String(ep.context_window) : '32768';
+    $('local-ep-ctx').value = ep && ep.context_window ? String(ep.context_window) : '';
+    const ctxNote = $('local-ep-ctx-note');
+    if (ctxNote) {
+      ctxNote.textContent = (ep && ep.mode === 'remote')
+        ? 'Оставьте пустым, чтобы использовать контекст сервера'
+        : 'Подставится после выбора файла модели';
+    }
     $('local-ep-mem').value = ep && ep.memory_mode ? ep.memory_mode : 'vram';
     currentPresets = (ep && Array.isArray(ep.effort_presets) && ep.effort_presets.length)
       ? ep.effort_presets.map((p) => Object.assign({}, p))
@@ -644,6 +656,34 @@
     setDialogMode(ep ? (ep.mode || (ep.model_path ? 'managed' : 'remote')) : 'managed');
     setStatus($('local-ep-status'), '', false);
     dlg.showModal();
+    if (ep && ep.mode === 'managed' && ep.model_path) {
+      inspectModelFile(ep.model_path, false);
+    }
+  }
+
+  async function inspectModelFile(path, applyValues) {
+    const b = bridge();
+    const clean = String(path || '').trim();
+    const ctxNote = $('local-ep-ctx-note');
+    if (!b || !clean) return;
+    try {
+      const res = await b.postAPI('/api/local-model-inspect', { path: clean }, 5000);
+      const info = res && res.result;
+      if (!info) return;
+      if (info.context_length > 0) {
+        if (applyValues || !$('local-ep-ctx').value.trim()) {
+          $('local-ep-ctx').value = String(info.context_length);
+        }
+        if (ctxNote) {
+          ctxNote.textContent = 'Максимум модели: ' + info.context_length.toLocaleString('ru-RU');
+        }
+      }
+      if (applyValues && info.name && !$('local-ep-name').value.trim()) {
+        $('local-ep-name').value = info.name;
+      }
+    } catch (_) {
+      // Keep quiet if file cannot be inspected yet (e.g. path still being typed).
+    }
   }
 
   async function pickModelFile() {
@@ -659,6 +699,7 @@
           $('local-ep-name').value = fileBaseName(res.path);
         }
         setStatus(status, '', false);
+        inspectModelFile(res.path, true);
       } else if (res && res.detail) {
         setStatus(status, res.detail, true);
       }
@@ -863,6 +904,7 @@
     $('local-ep-tab-managed')?.addEventListener('click', () => setDialogMode('managed'));
     $('local-ep-tab-remote')?.addEventListener('click', () => setDialogMode('remote'));
     $('local-ep-model-pick')?.addEventListener('click', pickModelFile);
+    $('local-ep-model-path')?.addEventListener('change', (ev) => inspectModelFile(ev.target.value, true));
     $('local-ep-text-tools')?.addEventListener('click', () => {
       const btn = $('local-ep-text-tools');
       if (!btn) return;

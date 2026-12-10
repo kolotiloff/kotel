@@ -171,6 +171,14 @@ func TestLocalAgentsRoutesAndPreview(t *testing.T) {
 				}
 			}
 			return control.Response{OK: true, Overview: stateJSON()}, nil
+		case "local-model-inspect":
+			raw, _ := json.Marshal(map[string]any{
+				"path":           req.Alias,
+				"name":           "Qwen3 4B Instruct",
+				"architecture":   "qwen3",
+				"context_length": 40960,
+			})
+			return control.Response{OK: true, Overview: raw}, nil
 		case "local-model-load":
 			for _, ep := range endpoints {
 				if ep["id"] == req.Alias {
@@ -239,6 +247,7 @@ func TestLocalAgentsRoutesAndPreview(t *testing.T) {
 	}{
 		{"/api/local-engine-install", `{"id":"llama.cpp"}`},
 		{"/api/local-engine-check-updates", `{}`},
+		{"/api/local-model-inspect", `{"path":"/tmp/Qwen3-4B.gguf"}`},
 		{"/api/local-model-load", `{"id":"ep-mac"}`},
 		{"/api/local-model-unload", `{"id":"ep-mac"}`},
 	} {
