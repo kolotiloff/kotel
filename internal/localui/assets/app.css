@@ -1527,7 +1527,7 @@ body.am-mac-titlebar #am-concept .am-tabs, body.am-mac-titlebar #am-concept .am-
 #am-concept .am-stats-reports { min-width:0; }
 #am-concept .am-stats-dialog > .am-screen:not([hidden]) { display:flex; flex-direction:column; overflow:hidden; scrollbar-gutter:auto; padding-inline:var(--am-pane-inset); }
 #am-concept .am-stats-dialog .am-stats { flex:1; min-height:0; }
-#am-concept .am-stats-dialog .am-stats-reports { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-gutter:stable; margin-inline-end:calc(-1 * var(--am-gutter, 0px)); }
+#am-concept .am-stats-dialog .am-stats-reports { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-gutter:stable; margin-inline-end:calc(-1 * var(--am-pane-inset)); padding-inline-end:calc(var(--am-pane-inset) - var(--am-gutter, 0px)); }
 #am-concept .am-stats-periods { display:flex; flex-wrap:wrap; gap:var(--am-gap-control); }
 /* T-076: the period tabs and the chosen computer share one row. */
 #am-concept .am-stats-head { display:flex; flex-wrap:wrap; align-items:center; gap:var(--am-gap-control); }
