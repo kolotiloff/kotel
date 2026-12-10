@@ -651,6 +651,22 @@
     }
   }
 
+  function syncEndpointActionButtons() {
+    const probeBtn = $('local-ep-probe');
+    const benchBtn = $('local-ep-bench');
+    const isSaved = Boolean(($('local-ep-id')?.value || '').trim());
+    const hasLiveURL = Boolean(($('local-ep-url')?.value || '').trim());
+    const ready = isSaved && hasLiveURL;
+    if (probeBtn) {
+      probeBtn.hidden = false;
+      probeBtn.disabled = !ready;
+    }
+    if (benchBtn) {
+      benchBtn.hidden = false;
+      benchBtn.disabled = !ready;
+    }
+  }
+
   function setDialogMode(mode) {
     dialogMode = mode === 'remote' ? 'remote' : 'managed';
     const isManaged = dialogMode === 'managed';
@@ -670,11 +686,7 @@
     const remoteFields = $('local-ep-remote-fields');
     if (managedFields) managedFields.hidden = !isManaged;
     if (remoteFields) remoteFields.hidden = isManaged;
-    const probeBtn = $('local-ep-probe');
-    const benchBtn = $('local-ep-bench');
-    const hasLiveURL = Boolean(($('local-ep-url').value || '').trim());
-    if (probeBtn) probeBtn.hidden = isManaged && !hasLiveURL;
-    if (benchBtn) benchBtn.hidden = isManaged && !hasLiveURL;
+    syncEndpointActionButtons();
     const ctxNote = $('local-ep-ctx-note');
     if (ctxNote && !ctxNote.textContent.startsWith('Максимум модели:')) {
       ctxNote.textContent = isManaged
@@ -1042,6 +1054,7 @@
     $('local-ep-probe')?.addEventListener('click', probeEndpoint);
     $('local-ep-bench')?.addEventListener('click', benchmarkEndpoint);
     $('local-ep-save')?.addEventListener('click', saveEndpoint);
+    $('local-ep-url')?.addEventListener('input', syncEndpointActionButtons);
 
     $('local-agent-add')?.addEventListener('click', () => openAgentDialog(null));
     $('local-agent-close')?.addEventListener('click', () => $('local-agent-dialog')?.close());
