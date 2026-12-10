@@ -456,15 +456,15 @@
   // the next action succeeds; the 2 s refresh does not hide it.
   let actionError=null;
   function showError(error){actionError=error?{text:error.message,command:error.command||'',hint:error.hint||''}:null;renderToasts();}
-  // Use the chat footer for conversation actions and the floating notification
-  // layer elsewhere. Agent setup keeps its own action feedback in the dialog.
+  // Use the chat footer for task-level notices and the floating notification
+  // layer elsewhere. Never inject global toasts into settings/agent forms.
   function renderToasts(){
     const box=$('toasts');
-    if($('agent-setup').open)$('agent-setup').querySelector('.am-dialog-body').prepend(box);
-    else if(tab==='tasks')root.querySelector('.am-chat-footer').prepend(box);
+    const inTasks=tab==='tasks';
+    if(inTasks)root.querySelector('.am-chat-footer').prepend(box);
     else $('notices').append(box);
     box.replaceChildren();
-    const taskNotice=taskEditNotices.find(edit=>edit.state!=='pending')||taskEditNotices[0];
+    const taskNotice=inTasks?(taskEditNotices.find(edit=>edit.state!=='pending')||taskEditNotices[0]):null;
     box.hidden=!actionError&&!taskNotice;
     if(taskNotice){
       const text=taskNotice.state==='committed'?tr('Изменение задачи подтверждено')
@@ -8392,17 +8392,37 @@
       dialog.returnValue='';dialog.showModal();
     }
   }
+  function setTeamJoinAlert(text,isError=true){
+    const alert=teamJoin?.querySelector('[role=alert]');
+    if(!alert)return;
+    alert.hidden=!text;
+    alert.textContent=text||'';
+    alert.classList.toggle('am-bad-text',Boolean(text&&isError));
+    alert.classList.toggle('am-muted',Boolean(text&&!isError));
+  }
   async function teamAction(fields){
     if(serverBusy)return false;
     if(server?.member.connected&&(fields.action==='team-create'||fields.action==='team-join')){
       fields={...fields,broker:server.member.broker_id,device:server.member.device_id};
     }
-    serverBusy=true;serverGen++;$('team-status').textContent='';
+    const isJoin=fields.action==='team-join';
+    serverBusy=true;serverGen++;
+    const status=$('team-status');
+    status.textContent='';status.classList.remove('am-bad');
+    if(isJoin)setTeamJoinAlert(tr('Подключаемся к команде…'),false);
     renderServer();
     try{
       const answer=await postAPI('/api/server-action',fields,28000);
-      server=answer.result;editingGrant=false;return true;
-    }catch(error){if(fields.action==='team-paired-policy'||fields.action==='team-policy')editingGrant=false;$('team-status').textContent=tr(error.message);return false;}
+      server=answer.result;editingGrant=false;
+      if(isJoin)setTeamJoinAlert('');
+      return true;
+    }catch(error){
+      if(fields.action==='team-paired-policy'||fields.action==='team-policy')editingGrant=false;
+      const msg=tr(error.message);
+      if(isJoin){setTeamJoinAlert(msg,true);}
+      else{status.textContent=msg;status.classList.add('am-bad');}
+      return false;
+    }
     finally{serverBusy=false;serverGen++;renderServer();if(draftOpen)renderTaskDraft();}
   }
   function saveTeamGrant(){
@@ -8458,6 +8478,7 @@
     }
   };
   teamJoin.oninput=()=>{
+    setTeamJoinAlert('');
     const preview=teamJoin.querySelector('[data-team-invite-preview]');
     let name='';
     try{
@@ -8472,7 +8493,9 @@
   };
   teamJoin.onsubmit=async event=>{
     event.preventDefault();
-    if(await teamAction({action:'team-join',code:teamJoin.elements.invitation.value})){teamJoin.reset();teamJoin.oninput();}
+    const code=teamJoin.elements.invitation.value.trim();
+    if(!code){setTeamJoinAlert(tr('Вставьте ссылку-приглашение команды.'),true);return;}
+    if(await teamAction({action:'team-join',code})){teamJoin.reset();teamJoin.oninput();}
   };
   const teamCopy=root.querySelector('[data-team-copy]');
   const teamCopyStatus=root.querySelector('[data-team-copy-status]');

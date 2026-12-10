@@ -1387,6 +1387,10 @@
   'Результат переноса сервера на «':'The server transfer to «',
   '» не подтверждён. Автоматического повтора нет — проверьте состояние обоих компьютеров.':'» could not be confirmed. No automatic retry will run — check the state of both computers.',
   'Не удалось перенести сервер на «':'Could not transfer server to «',
+  'Подключаемся к команде…':'Connecting to team…',
+  'Вставьте ссылку-приглашение команды.':'Paste the team invitation link.',
+  'Проверьте приглашение команды: ссылка неполная или повреждена.':'Check the team invitation: the link is incomplete or corrupted.',
+  'Это приглашение вашей собственной сети.':'This invitation belongs to your own network.',
   };
   window.amLang=lang;
   // Read a sample in the voice language, even when the interface uses another one.

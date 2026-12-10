@@ -201,3 +201,40 @@ func TestTeamSyncFallsBackWithoutComputerVersion(t *testing.T) {
 		t.Fatalf("compatibility retry dropped the wrong fields: first=%+v, retry=%+v", first, retry)
 	}
 }
+
+func TestStandaloneComputerCanJoinTeamWithoutEnablingServer(t *testing.T) {
+	creator := newService(t, t.TempDir())
+	if err := creator.Enable(ScopeLocal, freePort(t)); err != nil {
+		t.Fatal(err)
+	}
+	if err := creator.EnrollTeam(ctx(t), "", "Design Team", ""); err != nil {
+		t.Fatalf("create team: %v", err)
+	}
+	conn, err := creator.TeamConnection()
+	if err != nil || conn.Link() == "" {
+		t.Fatalf("creator team link: %+v, %v", conn, err)
+	}
+
+	// Joiner has not enabled "My Server" yet.
+	joiner := newService(t, t.TempDir())
+	joiner.mu.Lock()
+	joiner.settings.Port = freePort(t)
+	joiner.mu.Unlock()
+
+	// Invalid link must fail cleanly without leaving a server enabled.
+	if err := joiner.EnrollTeam(ctx(t), "", "", "https://example.invalid/not-a-team"); err == nil {
+		t.Fatal("expected invalid link to fail")
+	}
+	if joiner.Status().Host.Running {
+		t.Fatal("invalid link should not leave local server running")
+	}
+
+	// Valid link auto-enables local broker and joins the team.
+	if err := joiner.EnrollTeam(ctx(t), "", "", conn.Link()); err != nil {
+		t.Fatalf("standalone joiner EnrollTeam: %v", err)
+	}
+	joined, err := joiner.TeamConnection()
+	if err != nil || joined.Name != "Design Team" || joined.Key == "" {
+		t.Fatalf("unexpected joined connection: %+v, %v", joined, err)
+	}
+}
