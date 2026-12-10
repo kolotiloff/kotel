@@ -360,20 +360,22 @@
   </div>
   <div class="am-dialog-body am-setup-body">
     <input id="local-ep-id" type="hidden">
-    <div class="am-segmented-tabs" role="tablist" aria-label="Способ подключения" data-animated>
-      <button id="local-ep-tab-managed" type="button" role="tab" aria-selected="true">Файл на этом компьютере</button>
-      <button id="local-ep-tab-remote" type="button" role="tab" aria-selected="false" tabindex="-1">Внешний сервер</button>
-    </div>
-    <div id="local-ep-managed-fields" class="am-sub">
-      <div class="am-field"><span>Файл модели</span><div class="am-folder-pick"><input id="local-ep-model-path" type="text" autocomplete="off" spellcheck="false" placeholder="Полный путь к файлу .gguf"><button id="local-ep-model-pick" type="button">Выбрать</button></div></div>
-    </div>
     <label class="am-field" for="local-ep-name">Название<input id="local-ep-name" type="text" maxlength="64" autocomplete="off" placeholder="Например, Qwen3 4B или RTX 4090 Qwen4"></label>
     <label class="am-field" for="local-ep-engine">Движок<select id="local-ep-engine"><option value="llama.cpp">llama.cpp</option><option value="qwen4_fast">qwen4_fast (NInfer)</option><option value="strata">Strata</option><option value="ollama">Ollama</option><option value="custom">Другой OpenAI-совместимый</option></select></label>
-    <div id="local-ep-remote-fields" class="am-sub" hidden>
-      <label class="am-field" for="local-ep-url">Адрес API<input id="local-ep-url" type="url" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:8080"></label>
-      <label class="am-field" for="local-ep-key">API-ключ (необязательно)<input id="local-ep-key" type="password" autocomplete="off" spellcheck="false" placeholder="Оставьте пустым для локального сервера"></label>
-      <label class="am-field" for="local-ep-model">Модель<input id="local-ep-model" type="text" autocomplete="off" spellcheck="false" placeholder="Определяется при проверке или укажите вручную"></label>
-      <label class="am-local-check"><input id="local-ep-text-tools" type="checkbox"><span>Разрешить текстовый разбор тегов tool_call</span></label>
+    <div class="am-local-source-box">
+      <div class="am-segmented-tabs" role="tablist" aria-label="Способ подключения" data-animated>
+        <button id="local-ep-tab-managed" type="button" role="tab" aria-selected="true">Файл на этом компьютере</button>
+        <button id="local-ep-tab-remote" type="button" role="tab" aria-selected="false" tabindex="-1">Внешний сервер</button>
+      </div>
+      <div id="local-ep-managed-fields" class="am-sub">
+        <div class="am-field"><span>Файл модели</span><div class="am-folder-pick"><input id="local-ep-model-path" type="text" autocomplete="off" spellcheck="false" placeholder="Полный путь к файлу .gguf"><button id="local-ep-model-pick" type="button">Выбрать</button></div></div>
+      </div>
+      <div id="local-ep-remote-fields" class="am-sub" hidden>
+        <label class="am-field" for="local-ep-url">Адрес API<input id="local-ep-url" type="url" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:8080"></label>
+        <label class="am-field" for="local-ep-key">API-ключ (необязательно)<input id="local-ep-key" type="password" autocomplete="off" spellcheck="false" placeholder="Оставьте пустым для локального сервера"></label>
+        <label class="am-field" for="local-ep-model">Модель<input id="local-ep-model" type="text" autocomplete="off" spellcheck="false" placeholder="Определяется при проверке или укажите вручную"></label>
+        <label class="am-local-check"><input id="local-ep-text-tools" type="checkbox"><span>Разрешить текстовый разбор тегов tool_call</span></label>
+      </div>
     </div>
     <div class="am-local-grid">
       <label class="am-field" for="local-ep-ctx">Контекст (токенов)<input id="local-ep-ctx" type="number" min="2048" max="262144" step="1024" value="32768"></label>

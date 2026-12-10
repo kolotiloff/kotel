@@ -1868,6 +1868,7 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
   justify-content:space-between;
   gap:var(--am-gap-control);
 }
+#am-concept .am-local-source-box { display:flex; flex-direction:column; gap:var(--am-gap-control); padding:var(--am-gap-content); border:1px solid var(--am-line); border-radius:var(--am-radius-m); }
 #am-concept .am-local-grid { display:grid; grid-template-columns:1fr 1fr; gap:var(--am-gap-control); }
 #am-concept .am-local-presets-head { display:flex; align-items:center; justify-content:space-between; gap:var(--am-gap-control); }
 #am-concept .am-local-presets { display:flex; flex-direction:column; gap:var(--am-space-1); }
