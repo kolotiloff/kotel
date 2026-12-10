@@ -1419,7 +1419,7 @@ hidden_at=CASE WHEN archive_state='removed' THEN COALESCE(hidden_at,?) ELSE hidd
 
 // Failure reasons a run can report (T-034). They match the adapters'
 // classes; anything else is stored as "other".
-var failureReasons = map[string]bool{"usage_limit": true, "rate_limit": true, "overload": true, "sign_in": true, "other": true}
+var failureReasons = map[string]bool{"usage_limit": true, "rate_limit": true, "overload": true, "sign_in": true, "invalid_model": true, "other": true}
 
 // failedRunWhy says in plain words why a run that ended was not accepted
 // (T-091), so the owner knows what to do; the raw evidence follows it.
@@ -1427,16 +1427,20 @@ func failedRunWhy(ev RunEvidence, identity bool, disposition string) string {
 	switch {
 	case ev.Reason == "sign_in":
 		return "the agent is not signed in on this computer"
+	case ev.Reason == "invalid_model":
+		return "the selected model is not available for this agent"
 	case ev.Reason == "overload":
 		return "the model provider was overloaded before confirming the worker's turn"
 	case ev.Reason == "usage_limit" || ev.Reason == "rate_limit":
 		return "the agent stopped at a provider limit"
 	case !ev.ExitObserved:
 		return "the agent program's exit was not observed"
-	case !identity:
+	case !identity && (ev.ExitCode == 0 || disposition != "" || strings.Contains(ev.Detail, "two conversation")):
 		return "the agent answered in a different conversation than the one Messenger started, so its result cannot be trusted"
 	case ev.ExitCode != 0:
 		return fmt.Sprintf("the agent program stopped with an error (exit code %d)", ev.ExitCode)
+	case !identity:
+		return "the agent answered in a different conversation than the one Messenger started, so its result cannot be trusted"
 	case !ev.ProviderOK:
 		return "the agent did not report a successful end of its work; it may have crashed or been stopped"
 	case disposition == "":
@@ -1460,6 +1464,8 @@ func failureNote(reason, reset string) string {
 		return "Reason: the provider is overloaded. Tell the owner; do not start this task again by yourself."
 	case "sign_in":
 		return "Reason: the agent CLI is not signed in on this computer. Ask the owner to sign in."
+	case "invalid_model":
+		return "Reason: the selected model was rejected by the agent CLI. Choose an available model before starting again."
 	}
 	return ""
 }

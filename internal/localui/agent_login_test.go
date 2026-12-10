@@ -29,6 +29,10 @@ func TestTerminalCommands(t *testing.T) {
 	if err != nil || mac.Path != "/usr/bin/osascript" || strings.Contains(strings.Join(mac.Args, " "), "/opt/a b") {
 		t.Fatalf("mac %v %v", mac, err)
 	}
+	script := strings.Join(mac.Args, " ")
+	if !strings.Contains(script, "wasRunning") || !strings.Contains(script, "do script c in front window") {
+		t.Fatalf("mac script does not reuse fresh Terminal window: %s", script)
+	}
 	if !hasEnv(mac.Env, "AM_LOGIN="+shellLine(argv, env)) {
 		t.Fatal("mac command line not in the environment")
 	}

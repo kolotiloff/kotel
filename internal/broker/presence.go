@@ -365,9 +365,12 @@ type Peer struct {
 
 // rosterResponse answers a presence report.
 type rosterResponse struct {
-	BrokerID string `json:"broker_id"`
-	DeviceID string `json:"device_id"`
-	Peers    []Peer `json:"peers"`
+	BrokerID     string          `json:"broker_id"`
+	DeviceID     string          `json:"device_id"`
+	Peers        []Peer          `json:"peers"`
+	AssignedName string          `json:"assigned_name,omitempty"`
+	Transfer     *ServerTransfer `json:"transfer,omitempty"`
+	Redirect     *ServerRedirect `json:"redirect,omitempty"`
 }
 
 // publishable keeps a report the server can store. A long or unreadable
@@ -496,11 +499,12 @@ func (b *Broker) Roster(seen map[string]string) ([]Peer, error) {
 func (b *Broker) roster() ([]Peer, error) {
 	now := b.now().UTC()
 	out := []Peer{}
+	hostPeer := b.HostPeerID()
 	var report, at string
-	err := b.db.QueryRow(`SELECT report,reported_at FROM presence WHERE peer=?`, HostPeer).Scan(&report, &at)
+	err := b.db.QueryRow(`SELECT report,reported_at FROM presence WHERE peer=?`, hostPeer).Scan(&report, &at)
 	switch {
 	case err == nil:
-		peer := Peer{ID: HostPeer, Host: true, LastSeen: at}
+		peer := Peer{ID: hostPeer, Host: true, LastSeen: at}
 		fill(&peer, report, at, now)
 		if peer.Name == "" {
 			peer.Name = hostName
@@ -604,18 +608,21 @@ const hostName = "Сервер"
 // the host's name or the name of an active device other than id.
 func (b *Broker) nameTaken(id, name string) (bool, error) {
 	same := func(other string) bool { return strings.EqualFold(strings.TrimSpace(other), name) }
-	host := hostName
-	var report string
-	err := b.db.QueryRow(`SELECT report FROM presence WHERE peer=?`, HostPeer).Scan(&report)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return false, err
-	}
-	var p Presence
-	if report != "" && json.Unmarshal([]byte(report), &p) == nil && p.Name != "" {
-		host = p.Name
-	}
-	if same(host) {
-		return true, nil
+	hostPeer := b.HostPeerID()
+	if id != hostPeer {
+		host := hostName
+		var report string
+		err := b.db.QueryRow(`SELECT report FROM presence WHERE peer=?`, hostPeer).Scan(&report)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return false, err
+		}
+		var p Presence
+		if report != "" && json.Unmarshal([]byte(report), &p) == nil && p.Name != "" {
+			host = p.Name
+		}
+		if same(host) {
+			return true, nil
+		}
 	}
 	rows, err := b.db.Query(`SELECT name FROM devices WHERE revoked_at IS NULL AND id<>?`, id)
 	if err != nil {
@@ -654,9 +661,17 @@ func (b *Broker) handlePresence(w http.ResponseWriter, r *http.Request) {
 	}
 	// A device may rename itself: the owner changes the name on that
 	// computer, and every computer of the network sees the new one (D-061).
-	// A name the host or another computer already has is not taken: the
-	// report is kept with the old name, which the roster shows the device.
-	if name := strings.TrimSpace(in.Name); name != "" && name != d.Name {
+	// If another computer renamed this device remotely (T-450), keep the
+	// broker-assigned name until the device reports it back.
+	assignedName := ""
+	var pendingRename string
+	if err := b.db.QueryRow(`SELECT name FROM device_renames WHERE device_id=?`, d.ID).Scan(&pendingRename); err == nil && pendingRename != "" {
+		if strings.TrimSpace(in.Name) == pendingRename {
+			_, _ = b.db.Exec(`DELETE FROM device_renames WHERE device_id=?`, d.ID)
+		} else {
+			assignedName = pendingRename
+		}
+	} else if name := strings.TrimSpace(in.Name); name != "" && name != d.Name {
 		taken, err := b.nameTaken(d.ID, name)
 		if err == nil && !taken {
 			_, err = b.db.Exec(`UPDATE devices SET name=? WHERE id=? AND revoked_at IS NULL`, name, d.ID)
@@ -678,7 +693,21 @@ func (b *Broker) handlePresence(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "unavailable"})
 		return
 	}
-	writeJSON(w, http.StatusOK, rosterResponse{BrokerID: b.id, DeviceID: d.ID, Peers: peers})
+	resp := rosterResponse{BrokerID: b.id, DeviceID: d.ID, Peers: peers, AssignedName: assignedName}
+	if tr, err := b.ServerTransferStatus(); err == nil && tr != nil {
+		if tr.State == transferStatePreparing && tr.Target == d.ID {
+			resp.Transfer = tr
+		}
+		if tr.State == transferStateRedirecting && tr.Address != "" && tr.Fingerprint != "" {
+			resp.Redirect = &ServerRedirect{
+				BrokerID:    b.id,
+				Address:     tr.Address,
+				Fingerprint: tr.Fingerprint,
+				TransferID:  tr.ID,
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func validModelSelection(value string) bool {

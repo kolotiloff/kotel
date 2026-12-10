@@ -77,6 +77,10 @@ const coordinatorInstructions = `Kotel: start tasks for worker agents in this pr
 - A new chat starts from the current state, not from the history: first call tasks, which gives the open tasks, their open questions and the event cursor, then wait with after = that cursor. Never wait from 0 in a new chat: it replays every old event of the project. Agreements of an earlier coordinator chat that are not in the project's rules or files are not known here; ask the owner when it matters.
 - wait returns the events of this project's tasks after the cursor: a report, a question for you, a failure, an interruption, a block or a cancellation; with none, it blocks until one comes or timeout_seconds pass (default 60, at most 120). Always pass after = the cursor from the previous wait. When it returns events, act on them (answer questions with answer, tell the owner about reports). If it says more: true, more events are ready: call wait again at once with the new cursor.
 - agent_version checks one registered agent CLI on this computer or another computer in your own network. It runs only the CLI version query, with no worker or model call. If it returns waiting, pass only the same request_id to read the answer without starting another check. A missing reply can mean the other computer has older Kotel or is unreachable.
+- rename_computer renames this computer or another computer in My Network while preserving its computer ID and tasks.
+- network_invite returns a one-time invitation to add a computer to My Network (from the server or any paired computer). It is separate from Team gateway invitations.
+- remove_computer removes a paired computer from My Network, and transfer_network_server moves the My Network server to a chosen online computer. Both are consequential operations: explain the impact to the owner and get explicit confirmation before calling them with confirm: true. Never retry transfer_network_server automatically on uncertain or failed outcomes.
+- install_agent_cli installs a supported agent CLI (claude, codex, grok-build, antigravity) on this computer or another online computer in My Network and registers it in Kotel. If it returns waiting or running, pass only request_id to poll status without starting another install. After installation, always share the returned local sign_in_steps with the owner — Kotel never automates interactive OAuth/login.
 - start_task takes an optional model. Prefer an explicit selection from that agent's models in list_agents when the list has a suitable option. model_options explains the suggested work, from small edits to hard investigations. Copy selections such as gpt-6.2-astra[effort=high] unchanged. Omit model to use the executor's CLI default in your own network or the first offered model for a team assignment. Never invent IDs, guess effort, retry or switch automatically on rejection. The executor must have CLI account access to the selection.
 - start_task and tasks distinguish requested_model and requested_reasoning_effort from ran_model and reasoning_effort. model_selection is default or explicit. The first call usually only confirms the task was queued. Read tasks for the executor's model when it becomes available. A missing reported field means Kotel could not confirm it.
 - A report or question that ends with «[N picture(s) attached: read them with task_images]» has pictures from the worker (a screenshot, a chart): look at them with task_images before you judge the result.
@@ -542,6 +546,32 @@ func coordinatorTools() []map[string]any {
 			"inputSchema": obj(map[string]any{
 				"computer": str("computer id from list_agents in your own network"),
 			}, "computer")},
+		{"name": "rename_computer", "description": "Rename this computer or another computer in My Network while preserving its computer ID and tasks.",
+			"inputSchema": obj(map[string]any{
+				"computer": str("computer id from list_agents in your own network; omit for this computer"),
+				"name":     map[string]any{"type": "string", "minLength": 1, "maxLength": 64, "description": "new display name for the computer"},
+			}, "name")},
+		{"name": "network_invite", "description": "Obtain a one-time invitation to add a new computer to My Network, from either the server or any paired computer. Separate from Team gateway invitations.",
+			"inputSchema": obj(map[string]any{
+				"address": str("optional server address when called on the server computer; omit on paired computers or for the default address"),
+			})},
+		{"name": "remove_computer", "description": "Remove a paired computer from My Network, revoking its access until it joins again with a new invitation. Consequential action: ask the owner for explicit confirmation first, then pass confirm: true.",
+			"inputSchema": obj(map[string]any{
+				"computer": str("paired computer id from list_agents in your own network"),
+				"confirm":  map[string]any{"type": "boolean", "description": "must be true only after the owner explicitly confirmed removing this computer"},
+			}, "computer")},
+		{"name": "transfer_network_server", "description": "Transfer the My Network server role to a chosen online paired computer (preserving membership, tasks, and pending messages), check transfer status, or cancel an in-progress transfer before cutover. Starting a transfer is consequential: ask the owner for explicit confirmation first, then pass confirm: true. Never retry automatically on uncertain or failed outcomes.",
+			"inputSchema": obj(map[string]any{
+				"action":   map[string]any{"type": "string", "enum": []string{"start", "status", "cancel"}, "description": "start (default when computer is given), status (default otherwise), or cancel"},
+				"computer": str("target online paired computer id from list_agents (required for action: start)"),
+				"confirm":  map[string]any{"type": "boolean", "description": "must be true for action: start only after the owner explicitly confirmed the server transfer"},
+			})},
+		{"name": "install_agent_cli", "description": "Install a supported agent CLI (claude, codex, grok-build, antigravity) on this computer or another online computer in My Network using its official installer and register it in Kotel. If waiting or running, pass only request_id to poll status without starting another install. Returns explicit local sign_in_steps for the owner after installation (Kotel never automates login/OAuth).",
+			"inputSchema": obj(map[string]any{
+				"agent":      agent,
+				"computer":   str("computer id from list_agents in your own network; omit for this computer"),
+				"request_id": str("id of an in-progress install request; pass without agent or computer"),
+			})},
 	}
 }
 
@@ -986,6 +1016,52 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 		}
 		return map[string]any{"request_id": id, "computer": a.Computer, "state": core.UpdateWaiting,
 			"next": "Call wait for the messenger_update event. The cancellation has not been confirmed yet."}, nil
+	case "rename_computer":
+		var a struct {
+			Computer string `json:"computer"`
+			Name     string `json:"name"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		return c.renameComputer(ctx, a.Computer, a.Name)
+	case "network_invite":
+		var a struct {
+			Address string `json:"address"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		return c.networkInvite(ctx, a.Address)
+	case "remove_computer":
+		var a struct {
+			Computer string `json:"computer"`
+			Confirm  bool   `json:"confirm"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		return c.removeComputer(ctx, a.Computer, a.Confirm)
+	case "transfer_network_server":
+		var a struct {
+			Action   string `json:"action"`
+			Computer string `json:"computer"`
+			Confirm  bool   `json:"confirm"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		return c.transferNetworkServer(ctx, a.Action, a.Computer, a.Confirm)
+	case "install_agent_cli":
+		var a struct {
+			Agent     string `json:"agent"`
+			Computer  string `json:"computer"`
+			RequestID string `json:"request_id"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		return c.installAgentCLI(ctx, a.Computer, adapters.ProviderID(a.Agent), a.RequestID)
 	}
 	return nil, fmt.Errorf("unknown tool %q", p.Name)
 }

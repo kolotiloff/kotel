@@ -114,7 +114,7 @@ CREATE INDEX IF NOT EXISTS messages_recipient ON messages(recipient, seq);`)
 // member reports whether peer is a computer of the broker: the hosting
 // computer or a device that is not revoked.
 func (b *Broker) member(peer string) (bool, error) {
-	if peer == HostPeer {
+	if peer == b.HostPeerID() {
 		return true, nil
 	}
 	var n int
@@ -136,9 +136,10 @@ func (b *Broker) Send(from, to, opID string, body []byte) error {
 	// Authorization at HTTP entry precedes this transaction. Serialize the
 	// final membership check with revocation so a queued batch cannot put a
 	// message back after either device has been removed.
+	hostPeer := b.HostPeerID()
 	var recipient, revoked bool
 	if err := tx.QueryRow(`SELECT (?=? OR EXISTS(SELECT 1 FROM devices WHERE id=? AND revoked_at IS NULL)),
- EXISTS(SELECT 1 FROM devices WHERE id=? AND revoked_at IS NOT NULL)`, to, HostPeer, to, from).Scan(&recipient, &revoked); err != nil {
+ EXISTS(SELECT 1 FROM devices WHERE id=? AND revoked_at IS NOT NULL)`, to, hostPeer, to, from).Scan(&recipient, &revoked); err != nil {
 		return err
 	}
 	if revoked {

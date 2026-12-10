@@ -73,9 +73,14 @@ Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList @('-N
 		return cmd, nil
 	case "darwin":
 		script := `set c to system attribute "AM_LOGIN"
+set wasRunning to application "Terminal" is running
 tell application "Terminal"
 	activate
-	do script c
+	if not wasRunning and (count of windows) > 0 then
+		do script c in front window
+	else
+		do script c
+	end if
 end tell`
 		cmd := exec.Command("/usr/bin/osascript", "-e", script)
 		cmd.Env = append(os.Environ(), "AM_LOGIN="+shellLine(argv, env))

@@ -121,9 +121,28 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 			return nil, err
 		}
 	case "invite":
-		return s.server.Invite(in.Address)
+		reply, err := s.server.ManageNetwork(ctx, broker.NetworkManageRequest{Action: "invite", Address: in.Address})
+		if err != nil {
+			return nil, err
+		}
+		if reply.Invite == nil {
+			return nil, errors.New("сервер не выдал приглашение")
+		}
+		return *reply.Invite, nil
 	case "revoke":
-		if err := s.server.Revoke(in.Device); err != nil {
+		if _, err := s.server.ManageNetwork(ctx, broker.NetworkManageRequest{Action: "device-remove", Device: in.Device}); err != nil {
+			return nil, err
+		}
+	case "rename-device":
+		if _, err := s.server.ManageNetwork(ctx, broker.NetworkManageRequest{Action: "device-rename", Device: in.Device, Name: in.Name}); err != nil {
+			return nil, err
+		}
+	case "server-transfer":
+		if _, err := s.server.ManageNetwork(ctx, broker.NetworkManageRequest{Action: "server-transfer", Device: in.Device}); err != nil {
+			return nil, err
+		}
+	case "server-transfer-cancel":
+		if _, err := s.server.ManageNetwork(ctx, broker.NetworkManageRequest{Action: "server-transfer-cancel"}); err != nil {
 			return nil, err
 		}
 	case "connect":

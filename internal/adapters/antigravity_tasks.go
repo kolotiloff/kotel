@@ -4,10 +4,42 @@ import (
 	"errors"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/kolotiloff/agent-messenger/internal/modelcatalog"
 )
+
+var antigravityEffortFamilies = []string{
+	"gemini-4-hydrogen",
+	"gemini-4-carbon",
+	"gemini-4-neon",
+	"claude-sonnet-5-5",
+	"claude-opus-5-5",
+}
+
+var antigravityEffortLevels = []string{"low", "medium", "high", "xhigh", "max"}
+
+// splitAntigravityModelEffort translates catalog IDs that bake the reasoning
+// effort into the suffix (such as "gemini-4-hydrogen-low") into the CLI's
+// separate --model and --effort flags.
+func splitAntigravityModelEffort(model, effort string) (string, string) {
+	if model == "" || effort != "" {
+		return model, effort
+	}
+	for _, family := range antigravityEffortFamilies {
+		if !strings.HasPrefix(model, family+"-") {
+			continue
+		}
+		suffix := strings.TrimPrefix(model, family+"-")
+		for _, level := range antigravityEffortLevels {
+			if suffix == level {
+				return family, level
+			}
+		}
+	}
+	return model, effort
+}
 
 func antigravityTaskArgs(s TaskRunSpec) ([]string, error) {
 	if s.Profile != ProfileWorker {
@@ -23,6 +55,7 @@ func antigravityTaskArgs(s TaskRunSpec) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	model, effort = splitAntigravityModelEffort(model, effort)
 	args := []string{s.CLI, "--output-format", "stream-json", "--disable-slash-commands"}
 	if !s.FullAccess {
 		args = append(args, "--sandbox")
@@ -107,6 +140,7 @@ func parseAntigravityEvent(e map[string]any, r *TaskEventResult, note func(strin
 		}
 		r.Failure = "Antigravity did not confirm a successful result for the worker conversation"
 		if detail, _ := result["error"].(string); detail != "" {
+			r.Failure = withErrorText("Antigravity error", detail)
 			r.noteFailure(detail, taskNow())
 		}
 	}

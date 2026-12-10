@@ -1710,12 +1710,48 @@
     item.onclick=()=>{menu.hidePopover();pick();};
     return item;
   }
+  function canManageNetwork(){
+    return Boolean((server?.host?.running&&server.host.scope!=='local')||(server?.member?.connected&&server.member.reachable));
+  }
+  function networkActionSection(){return server?.host?.running?'host':'member';}
+  function renamePeerComputer(peer){
+    const field=el('input');
+    field.type='text';field.value=peer.name||'';field.maxLength=64;
+    field.setAttribute('aria-label',tr('Имя компьютера'));
+    askConfirm(tr('Переименовать компьютер'),tr('Идентификатор компьютера и его задачи сохранятся.'),tr('Сохранить'),async()=>{
+      const next=field.value.trim();
+      if(!next||next===peer.name)return;
+      await serverAction({action:'rename-device',device:peer.id,name:next},networkActionSection(),tr('Имя компьютера обновлено.'));
+    },true);
+    $('confirm-text').append(field);field.select();
+    field.addEventListener('keydown',event=>{
+      if(event.key==='Enter'&&!event.isComposing&&field.value.trim())$('confirm-go').click();
+    });
+  }
+  function confirmRemovePeer(peer){
+    const label=peer.name||peer.id;
+    askConfirm(tr('Удалить компьютер из сети?'),label+': '+tr('Доступ компьютера к моей сети будет отозван. Чтобы вернуть его позже, понадобится новое приглашение. История выполненных задач сохранится.'),tr('Удалить из сети'),async()=>{
+      await serverAction({action:'revoke',device:peer.id},networkActionSection(),tr('Компьютер удалён из сети.'));
+    });
+  }
+  function confirmTransferServer(peer){
+    const label=peer.name||peer.id;
+    askConfirm(tr('Перенести сервер моей сети?'),tr('Сервер сети перейдёт на компьютер «')+label+tr('». Состав сети, задачи и ожидающие сообщения сохранятся; подключённые компьютеры переподключатся к новому серверу, а устройства не в сети подключатся, когда снова появятся. При сбое или неопределённом результате автоматического повтора не будет — перенос остановится безопасно.'),tr('Перенести сервер'),async()=>{
+      await serverAction({action:'server-transfer',device:peer.id},networkActionSection(),'');
+    });
+  }
   function deviceMenu(d,x,y,can){
     const peer=(server?.peers||[]).find(other=>other.id===d.id);
     if(!peer)return;
     const items=[];
     const add=(text,pick)=>items.push({text,pick});
-    if(can.revoke)add(tr('Отозвать устройство'),()=>{revokeAsk=d.id;clearTimeout(revokeTimer);revokeTimer=setTimeout(()=>{revokeAsk='';renderMachines();},8000);renderMachines();$('machines').querySelector('[data-key="'+CSS.escape('revoke-yes-'+d.id)+'"]')?.focus();});
+    if(canManageNetwork()){
+      add(tr('Переименовать компьютер'),()=>renamePeerComputer(peer));
+      if(!peer.host&&peerConnected(peer))add(tr('Перенести сервер сюда'),()=>confirmTransferServer(peer));
+      if(!peer.host)add(tr('Удалить из сети'),()=>confirmRemovePeer(peer));
+    }else if(can?.revoke){
+      add(tr('Удалить из сети'),()=>confirmRemovePeer(peer));
+    }
     popMenu(x,y,items,null,peer.id);
   }
   function renderDeviceMenuFooter(footer=$('device-menu')?.matches(':popover-open')?$('device-menu').querySelector('.am-context-device'):null){
@@ -6764,6 +6800,7 @@
     text=text||'';const code=text.match(/stopped with an error \(exit code (\d+)\)/);
     if(capacityFailure(text))return tr('Модель перегружена. Провайдер не подтвердил завершение хода.');
     if(/not signed in/.test(text))return tr('Агент не вошёл в аккаунт на этом компьютере. Войдите на вкладке «Агенты».');
+    if(/selected model is not available/.test(text))return tr('Выбранная модель недоступна для этого агента. Выберите другую модель.');
     if(/stopped at a provider limit/.test(text))return tr('Агент упёрся в лимит.');
     if(/different conversation/.test(text))return tr('Агент ответил не в той сессии, которую запустил Kotel; результату нельзя доверять.');
     if(code)return tr('Программа агента завершилась с ошибкой, код ')+code[1]+'.';
@@ -8222,6 +8259,23 @@
     versionCell.append(versionGroup);
     row.append(cell,versionCell,el('td',available?tr('В сети'):tr('Не в сети'),'am-small '+(available?'am-status-good':'am-muted')));
     row.dataset.device=device;
+    if(device!=='local'){
+      row.tabIndex=0;
+      row.title=tr('Щёлкните правой кнопкой мыши, чтобы открыть меню');
+      row.addEventListener('contextmenu',event=>{
+        event.preventDefault();
+        const peer=(server?.peers||[]).find(p=>p.id===device);
+        if(peer)deviceMenu(peer,event.clientX,event.clientY,{revoke:Boolean(server?.host?.running&&!peer.host)});
+      });
+      row.addEventListener('keydown',event=>{
+        if(event.target!==row||!(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10')))return;
+        event.preventDefault();
+        const peer=(server?.peers||[]).find(p=>p.id===device);
+        if(!peer)return;
+        const r=row.getBoundingClientRect();
+        deviceMenu(peer,r.left+16,r.top+24,{revoke:Boolean(server?.host?.running&&!peer.host)});
+      });
+    }
     return row;
   }
   function networkCheckAvailable(){
@@ -8598,7 +8652,26 @@
       if(h.addresses.includes(current))select.value=current;
     }
     // A used or expired invitation is spent: the server no longer lists it.
-    if(invitation&&(!h.running||!(h.open_invitations||[]).includes(invitation.id)))hideInvitation();
+    if(invitation&&!invitation.paired&&(!h.running||!(h.open_invitations||[]).includes(invitation.id)))hideInvitation();
+    const transfer=server.transfer||null;
+    const transferBox=$('network-transfer-box'),transferText=$('network-transfer-text'),transferCancel=$('network-transfer-cancel');
+    if(transferBox&&transferText&&transferCancel){
+      const activeTransfer=Boolean(transfer&&transfer.state);
+      transferBox.hidden=!activeTransfer;
+      if(activeTransfer){
+        const target=transfer.target_name||transfer.target_device_id||tr('выбранный компьютер');
+        let msg='';
+        if(transfer.state==='preparing')msg=tr('Подготовка переноса сервера на «')+target+'»…';
+        else if(transfer.state==='copying')msg=tr('Передача данных сети на «')+target+'»…';
+        else if(transfer.state==='redirecting')msg=tr('Сервер сети перенесён на «')+target+tr('». Компьютеры переподключаются.');
+        else if(transfer.state==='uncertain')msg=tr('Результат переноса сервера на «')+target+tr('» не подтверждён. Автоматического повтора нет — проверьте состояние обоих компьютеров.');
+        else if(transfer.state==='failed')msg=tr('Не удалось перенести сервер на «')+target+'».'+(transfer.error?' '+transfer.error:'');
+        else msg=transfer.error||transfer.state;
+        transferText.textContent=msg;
+        transferText.classList.toggle('am-bad',transfer.state==='failed'||transfer.state==='uncertain');
+        transferCancel.hidden=!(transfer.state==='preparing'||transfer.state==='copying');
+      }
+    }
     // Devices that joined this server are listed in the sidebar.
     renderMachines();
     if(taskSidebarPreview&&tab==='agents')renderAgents();
@@ -8621,6 +8694,8 @@
     const buttons=root.querySelectorAll('[data-screen=server] button');buttons.forEach(b=>b.disabled=serverBusy);
     if(!serverBusy){
       $('host-invite').disabled=!h.addresses.length;
+      const memberInvite=$('member-invite');
+      if(memberInvite)memberInvite.disabled=!m.connected||!m.reachable;
       $('team-grant-save').disabled=$('team-policy').disabled;
       const paired=server.paired_team;
       root.querySelector('[data-team-open=leave]').disabled=m.connected&&!paired?.membership;
@@ -8669,9 +8744,12 @@
     }
   }
   async function invite(){
-    const code=await serverAction({action:'invite',address:$('host-address').value},'host','');
+    const paired=!server?.host?.running&&Boolean(server?.member?.connected);
+    const section=paired?'member':'host';
+    const payload=paired?{action:'invite'}:{action:'invite',address:$('host-address').value};
+    const code=await serverAction(payload,section,'');
     if(!code)return;
-    note('host','');invitation=code;
+    note(section,'');invitation={...code,paired};
     $('invite-code').textContent=code.code;copyState('');
     // The 6-digit code for a computer on the same network (T-052).
     $('invite-short').hidden=!code.short&&!code.short_unavailable;
@@ -8687,7 +8765,7 @@
     tick();inviteTimer=setInterval(tick,15000);
     $('invite-dialog').showModal();$('invite-copy').focus();
     // The invitation is not in the status yet; show it until the next poll.
-    server.host.open_invitations=[...(server.host.open_invitations||[]),code.id];
+    if(!paired)server.host.open_invitations=[...(server.host.open_invitations||[]),code.id];
   }
   async function connectServer(){
     // The computer joins under its one name, «Имя в сети».
@@ -10060,6 +10138,8 @@
   $('host-enable').addEventListener('click',enableServer);
   $('host-disable').addEventListener('click',()=>serverAction({action:'disable'},'host','').then(r=>{if(r){serverEdited=false;hideInvitation();renderServer();}}));
   $('host-invite').addEventListener('click',invite);
+  $('member-invite')?.addEventListener('click',invite);
+  $('network-transfer-cancel')?.addEventListener('click',()=>serverAction({action:'server-transfer-cancel'},networkActionSection(),tr('Перенос сервера отменён.')));
   // The copy icon turns into a check mark once the code is on the clipboard.
   function copyState(state){const b=$('invite-copy');b.toggleAttribute('data-copied',state==='done');
     const label=state==='done'?tr('Скопировано'):state==='failed'?tr('Не удалось скопировать — выделите код вручную'):tr('Скопировать');

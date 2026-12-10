@@ -88,7 +88,11 @@ type Connection struct {
 
 // Valid reports whether a stored connection is well formed.
 func (c Connection) Valid() bool {
-	return validAddress(c.Address) == nil && brokerID.MatchString(c.BrokerID) && hexKey.MatchString(c.Fingerprint) && deviceID.MatchString(c.DeviceID) && hexKey.MatchString(c.DeviceKey)
+	return validAddress(c.Address) == nil && brokerID.MatchString(c.BrokerID) && hexKey.MatchString(c.Fingerprint) && validMemberID(c.DeviceID) && hexKey.MatchString(c.DeviceKey)
+}
+
+func validMemberID(id string) bool {
+	return id == HostPeer || deviceID.MatchString(id)
 }
 
 // pinnedClient trusts exactly one certificate: the one whose SHA-256 is
@@ -286,24 +290,32 @@ func Leave(ctx context.Context, c Connection) error {
 var errPresenceRefused = errors.New("сервер не принял сведения об агентах (код 400)")
 
 func Report(ctx context.Context, c Connection, p Presence) ([]Peer, error) {
-	var out rosterResponse
-	code, err := call(ctx, pinnedClient(c.Fingerprint), http.MethodPost, c.Address, "/v1/presence", c.DeviceKey, p, &out)
+	out, err := reportRoster(ctx, c, p)
 	if err != nil {
 		return nil, err
 	}
+	return out.Peers, nil
+}
+
+func reportRoster(ctx context.Context, c Connection, p Presence) (rosterResponse, error) {
+	var out rosterResponse
+	code, err := call(ctx, pinnedClient(c.Fingerprint), http.MethodPost, c.Address, "/v1/presence", c.DeviceKey, p, &out)
+	if err != nil {
+		return rosterResponse{}, err
+	}
 	if code == http.StatusUnauthorized {
-		return nil, ErrRevoked
+		return rosterResponse{}, ErrRevoked
 	}
 	if code == http.StatusBadRequest {
-		return nil, errPresenceRefused
+		return rosterResponse{}, errPresenceRefused
 	}
 	if code != http.StatusOK || out.BrokerID != c.BrokerID || out.DeviceID != c.DeviceID {
-		return nil, fmt.Errorf("сервер не принял сведения об агентах (код %d)", code)
+		return rosterResponse{}, fmt.Errorf("сервер не принял сведения об агентах (код %d)", code)
 	}
 	if out.Peers == nil {
 		out.Peers = []Peer{}
 	}
-	return out.Peers, nil
+	return out, nil
 }
 
 // SendMessage stores a message for another computer of the broker. It is

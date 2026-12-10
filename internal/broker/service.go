@@ -54,6 +54,7 @@ type HostStatus struct {
 	// OpenInvitations are the IDs of invitations not used yet and not
 	// expired, so the window can hide a code once it is spent.
 	OpenInvitations []string `json:"open_invitations"`
+	HostPeer        string   `json:"host_peer,omitempty"`
 	Error           string   `json:"error,omitempty"`
 	DiscoveryError  string   `json:"discovery_error,omitempty"`
 }
@@ -88,7 +89,8 @@ type Status struct {
 	LogShare bool `json:"log_share"`
 	// Network is the last problem with sending or reading task messages,
 	// if any; the client fills it in.
-	Network string `json:"network_error,omitempty"`
+	Network  string          `json:"network_error,omitempty"`
+	Transfer *ServerTransfer `json:"transfer,omitempty"`
 }
 
 // Service runs the broker hosted by the background client and keeps this
@@ -161,6 +163,8 @@ type Service struct {
 	teamRename      func(string, string) error
 	teamLeave       func(context.Context, string) error
 	teamPolicy      func(string, *TeamPolicySelection) (*TeamPolicySelection, error)
+	hostRename      func(string) error
+	assignedName    func(string) error
 	presence        func() (Presence, error)
 	presenceWake    chan struct{}
 	peers           []Peer
@@ -294,6 +298,38 @@ func (s *Service) startLocked() error {
 	b.teamLeave = s.teamLeave
 	b.teamNetworkName = s.teamNetworkName
 	b.teamRename = s.teamRename
+	b.hostRename = s.hostRename
+	b.manageInviteAddr = func() string {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.defaultInviteAddressLocked()
+	}
+	b.transferComplete = func(redir ServerRedirect, oldHostPeer, oldHostKey string) error {
+		conn := Connection{
+			Address:     redir.Address,
+			BrokerID:    redir.BrokerID,
+			Fingerprint: redir.Fingerprint,
+			DeviceID:    oldHostPeer,
+			DeviceKey:   oldHostKey,
+			DeviceName:  b.currentHostName(),
+			ConnectedAt: time.Now().UTC().Format(time.RFC3339),
+		}
+		raw, err := json.Marshal(conn)
+		if err != nil {
+			return err
+		}
+		if err := writeFile(s.connectionPath(), raw); err != nil {
+			return err
+		}
+		s.mu.Lock()
+		s.member = &conn
+		s.reachable = true
+		s.memberErr = ""
+		s.settings.Enabled = false
+		_ = s.saveSettingsLocked()
+		s.mu.Unlock()
+		return nil
+	}
 	b.teamAddress = func() string {
 		s.mu.Lock()
 		defer s.mu.Unlock()
@@ -668,9 +704,10 @@ func (s *Service) Status() Status {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	h := HostStatus{Enabled: s.settings.Enabled, Running: s.broker != nil, Scope: s.settings.Scope, Port: s.settings.Port, PublicAddress: s.settings.PublicAddress, Devices: []Device{}, OpenInvitations: []string{}, Error: s.hostErr, DiscoveryError: s.discoveryErr}
+	var transfer *ServerTransfer
 	if s.broker != nil {
 		h.Addresses = s.addressesLocked()
-		h.BrokerID, h.Fingerprint = s.broker.ID(), s.broker.Fingerprint()
+		h.BrokerID, h.Fingerprint, h.HostPeer = s.broker.ID(), s.broker.Fingerprint(), s.broker.HostPeerID()
 		if devices, err := s.broker.Devices(); err == nil {
 			h.Devices = devices
 		} else if h.Error == "" {
@@ -678,6 +715,9 @@ func (s *Service) Status() Status {
 		}
 		if open, err := s.broker.OpenInvitations(); err == nil {
 			h.OpenInvitations = open
+		}
+		if tr, err := s.broker.ServerTransferStatus(); err == nil {
+			transfer = tr
 		}
 	}
 	if h.Addresses == nil {
@@ -689,10 +729,11 @@ func (s *Service) Status() Status {
 	}
 	peers := []Peer{}
 	if s.broker != nil {
+		hostPeer := s.broker.HostPeerID()
 		if roster, err := s.broker.Roster(nil); err == nil {
 			for _, p := range roster {
 				// A computer that joined its own server is not its own peer.
-				if p.ID != HostPeer && (s.member == nil || p.ID != s.member.DeviceID) && !s.formerLocked(s.broker.ID(), p.ID) {
+				if p.ID != hostPeer && (s.member == nil || p.ID != s.member.DeviceID) && !s.formerLocked(s.broker.ID(), p.ID) {
 					peers = append(peers, p)
 				}
 			}
@@ -717,7 +758,7 @@ func (s *Service) Status() Status {
 			}
 		}
 	}
-	return Status{Host: h, Member: m, Peers: peers}
+	return Status{Host: h, Member: m, Peers: peers, Transfer: transfer}
 }
 
 // Summary is the one-word server state for the status command:
@@ -811,7 +852,7 @@ func (s *Service) ReportPresence(ctx context.Context) {
 	}
 	s.mu.Lock()
 	if s.broker != nil {
-		_ = s.broker.Report(HostPeer, p)
+		_ = s.broker.Report(s.broker.HostPeerID(), p)
 	}
 	var c *Connection
 	if s.member != nil {
@@ -877,13 +918,15 @@ func (s *Service) ReportPresence(ctx context.Context) {
 		ready.LauncherDisabled = false
 		p.Ready = &ready
 	}
-	peers, err := Report(call, *c, p)
+	resp, err := reportRoster(call, *c, p)
+	peers := resp.Peers
 	if errors.Is(err, errPresenceRefused) && p.Ready != nil && p.Ready.LauncherDisabled {
 		// A server before T-442 still understands the rest of readiness.
 		ready := *p.Ready
 		ready.LauncherDisabled = false
 		p.Ready = &ready
-		peers, err = Report(call, *c, p)
+		resp, err = reportRoster(call, *c, p)
+		peers = resp.Peers
 		if err == nil {
 			s.mu.Lock()
 			s.launcherDisabledSkip = time.Now().Add(readyRetry)
@@ -1027,6 +1070,22 @@ func (s *Service) ReportPresence(ctx context.Context) {
 			_ = writeFile(s.connectionPath(), raw)
 		}
 	}
+	assignedName := resp.AssignedName
+	assignedFn := s.assignedName
+	transfer := resp.Transfer
+	redirect := resp.Redirect
+	memberCopy := *s.member
+	s.mu.Unlock()
+	if assignedName != "" && assignedFn != nil && validDeviceName(assignedName) {
+		_ = assignedFn(assignedName)
+		s.NotifyPresence()
+	}
+	if transfer != nil && transfer.State == transferStatePreparing && transfer.Target == memberCopy.DeviceID {
+		s.acceptServerTransfer(ctx, memberCopy, *transfer)
+	} else if redirect != nil {
+		s.followServerRedirect(ctx, memberCopy, *redirect)
+	}
+	s.mu.Lock()
 }
 
 // Network is the network this computer exchanges tasks in: the broker it
@@ -1049,7 +1108,7 @@ func (s *Service) Network() (Network, bool) {
 
 func (s *Service) networkLocked() (Network, bool) {
 	if s.broker != nil {
-		return Network{BrokerID: s.broker.ID(), Self: HostPeer}, true
+		return Network{BrokerID: s.broker.ID(), Self: s.broker.HostPeerID()}, true
 	}
 	if s.member != nil {
 		return Network{BrokerID: s.member.BrokerID, Self: s.member.DeviceID}, true
@@ -1068,7 +1127,7 @@ func (s *Service) Send(ctx context.Context, n Network, to, opID string, body []b
 	if s.broker != nil {
 		b := s.broker
 		s.mu.Unlock()
-		return b.Send(HostPeer, to, opID, body)
+		return b.Send(b.HostPeerID(), to, opID, body)
 	}
 	c := *s.member
 	s.mu.Unlock()
@@ -1089,7 +1148,7 @@ func (s *Service) Inbox(ctx context.Context, n Network, after int64) ([]Message,
 	if s.broker != nil {
 		b := s.broker
 		s.mu.Unlock()
-		return b.Inbox(HostPeer, after)
+		return b.Inbox(b.HostPeerID(), after)
 	}
 	c := *s.member
 	s.mu.Unlock()
