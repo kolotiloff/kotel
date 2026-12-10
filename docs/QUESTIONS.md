@@ -121,3 +121,7 @@ Proposal version 3 in [RETHINK.md](RETHINK.md): the coordinator is the owner's o
 ### Q-018: Logs of other computers
 
 The owner suggested fetching any computer's Messenger log over the network for debugging. The careful variant until answered: only a computer's own owner-approved coordinator can ask; the log is shortened (last N lines), paths and task texts stay, session IDs and tokens are removed; nothing is sent without the computer's switch «Отдавать журнал по сети» on. Open: should the switch be on by default, and how many lines? **Built (2026-11-08, D-083):** off by default; 200 lines unless the coordinator asks for more, at most 1000 and 64 KB. The owner can say if it should be on by default.
+
+### Q-019: Prefer LAN over internet with automatic failover for My Network?
+
+The owner asked whether computers in the same local network as an internet-enabled My Network server can automatically use the local (LAN) address first—so internet outages or blips do not interrupt work—and fall back to the public internet address when outside the LAN, using a single invitation and pairing. **Proposed design:** keep one `broker_id`, `device_id`, `fingerprint`, and `device_key`, store both LAN and public candidate addresses in the invitation/connection (and refresh LAN addresses via presence), probe LAN with a short connect timeout first, and fall back to the external address when LAN is unreachable. **Status:** open discussion for future implementation (no code changes yet).
