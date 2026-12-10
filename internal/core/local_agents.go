@@ -10,6 +10,14 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
 )
 
+const taskLocalTelemetrySchema = `
+CREATE TABLE IF NOT EXISTS task_local_telemetry (
+ task_id TEXT PRIMARY KEY,
+ telemetry_json TEXT NOT NULL,
+ updated_at TEXT NOT NULL
+);
+`
+
 const localAgentsSchema = `
 CREATE TABLE IF NOT EXISTS local_endpoints (
  id TEXT PRIMARY KEY,
@@ -48,12 +56,7 @@ CREATE TABLE IF NOT EXISTS task_local_snapshots (
  snapshot_json TEXT NOT NULL,
  created_at TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS task_local_telemetry (
- task_id TEXT PRIMARY KEY,
- telemetry_json TEXT NOT NULL,
- updated_at TEXT NOT NULL
-);
-`
+` + taskLocalTelemetrySchema
 
 // SaveLocalEndpoint inserts or updates a local or remote OpenAI-compatible model endpoint.
 func (s *Store) SaveLocalEndpoint(ep localagent.EndpointConfig) error {
