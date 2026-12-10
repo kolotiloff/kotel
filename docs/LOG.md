@@ -2,6 +2,14 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-10 — T-456 — Fix coordinator MCP relay stdout deadlock on >16 MiB lines
+
+Replaced `bufio.Scanner` with unbounded `bufio.Reader` (`readRelayLine` via `ReadBytes('\n')`) in `internal/mcp/relay.go` for both stdin and child stdout, and ensured non-EOF read errors close pipes and kill the child before `cmd.Wait()` so a blocked child write can never deadlock the relay. Added regression tests (`TestRelayForwardsResponseOver16MiB` and `TestRelayReadErrorTerminatesChildWithoutDeadlock`) in `internal/mcp/relay_test.go` and verified with `go test -race ./internal/mcp`.
+
+## 2026-12-10 — T-455 — Built-in local agent harness, engines, network VRAM control, and live session telemetry
+
+Antigravity implemented Stages 1–5 of the local agent architecture (D-379): Go harness (`internal/localagent`), one-click engine manager (`llama.cpp`, `qwen4_fast`/NInfer, `Strata`, `Ollama`), GGUF metadata reader, `SKILL.md` discovery, broker streaming model proxy, remote VRAM load/unload + coordinator MCP tools, native Settings -> Agents (`Облачные / Локальные`) UI, fixed-height live chat telemetry popover, and upgraded `Статистика` screen. Combined with T-454 and T-456 on `antigravity/t-454-t-455-t-456-release` for local macOS preview verification and PR review.
+
 ## 2026-12-10 — T-454 — Fix Antigravity `kotel_task` config updates and headless MCP permissions
 
 Antigravity fixed two Antigravity worker blockers on branch `antigravity/t-454-agy-mcp-config-and-permissions` (D-378): recognized older Kotel-managed `kotel_task` entries in `~/.gemini/config/mcp_config.json` across runtime-path and eager-tool list updates (while keeping foreign/custom entries protected), and added `--settings '{"permissions":{"allow":["mcp(kotel_task/*)"]}}'` (sandboxed) / `--dangerously-skip-permissions` (full access) to `antigravityTaskArgs` so headless `agy -p` runs do not soft-deny `kotel_task` MCP calls. Live Antigravity worker acceptance remains pending.
