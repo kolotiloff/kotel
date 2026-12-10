@@ -55,6 +55,7 @@ type LocalModelRuntimeStatus struct {
 type managedEngineProc struct {
 	endpointID string
 	engine     string
+	binPath    string
 	modelPath  string
 	baseURL    string
 	cmd        *exec.Cmd
@@ -63,6 +64,7 @@ type managedEngineProc struct {
 	state      string
 	errMsg     string
 	done       chan struct{}
+	exitErr    error
 	stderrTail *cappedBuffer
 }
 
@@ -106,7 +108,7 @@ func (c *cappedBuffer) String() string {
 
 // Release API URLs can be overridden in tests.
 var (
-	llamaReleaseAPIURL     = "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest"
+	llamaReleaseAPIURL     = "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=10"
 	qwen4FastReleaseAPIURL = "https://api.github.com/repos/iamwavecut/ninfer-all/releases/latest"
 	strataReleaseAPIURL    = "https://api.github.com/repos/Niko1221/Strata/releases/latest"
 	ollamaReleaseAPIURL    = "https://api.github.com/repos/ollama/ollama/releases/latest"
@@ -152,16 +154,16 @@ func (s *Supervisor) DiscoverLocalEngines() []LocalEngineInfo {
 			name:        "qwen4_fast (NInfer)",
 			desc:        "Максимальная скорость для Qwen4 на NVIDIA GPU",
 			dirName:     "qwen4-fast",
-			binNames:    exeNames("ninfer-server", "ninfer", "llama-server", "qwen4_fast"),
+			binNames:    exeNames("ninfer-serve", "ninfer-server", "ninfer", "llama-server", "qwen4_fast"),
 			canInstall:  true,
 			downloadURL: "https://github.com/iamwavecut/ninfer-all/releases",
 		},
 		{
 			id:          localagent.EngineStrata,
 			name:        "Strata",
-			desc:        "Крупные MoE-модели с гибридным VRAM и RAM",
+			desc:        "Крупные MoE-модели и Qwen4 с гибридным VRAM и RAM",
 			dirName:     "strata",
-			binNames:    exeNames("strata-q4-lite", "strata-server", "strata", "llama-server"),
+			binNames:    exeNames("strata", "strata-control", "strata-server"),
 			canInstall:  true,
 			downloadURL: "https://github.com/Niko1221/Strata/releases",
 		},
@@ -330,13 +332,13 @@ func (s *Supervisor) InstallLocalEngine(ctx context.Context, engineID string) (a
 	var err error
 	switch engineID {
 	case localagent.EngineLlamaCpp:
-		tag, err = installGitHubEngine(ctx, filepath.Join(s.root, "engines", "llama-cpp"), llamaReleaseAPIURL, exeNames("llama-server"), pickLlamaAsset)
+		tag, err = installGitHubEngine(ctx, filepath.Join(s.root, "engines", "llama-cpp"), llamaReleaseAPIURL, exeNames("llama-server"), pickLlamaAsset, pickLlamaCompanionAsset)
 	case localagent.EngineQwen4Fast:
-		tag, err = installGitHubEngine(ctx, filepath.Join(s.root, "engines", "qwen4-fast"), qwen4FastReleaseAPIURL, exeNames("ninfer-server", "ninfer", "llama-server", "qwen4_fast"), pickQwen4FastAsset)
+		tag, err = installGitHubEngine(ctx, filepath.Join(s.root, "engines", "qwen4-fast"), qwen4FastReleaseAPIURL, exeNames("ninfer-serve", "ninfer-server", "ninfer", "llama-server", "qwen4_fast"), pickQwen4FastAsset, nil)
 	case localagent.EngineStrata:
-		tag, err = installGitHubEngine(ctx, filepath.Join(s.root, "engines", "strata"), strataReleaseAPIURL, exeNames("strata-q4-lite", "strata-server", "strata", "llama-server"), pickStrataAsset)
+		tag, err = installGitHubEngine(ctx, filepath.Join(s.root, "engines", "strata"), strataReleaseAPIURL, exeNames("strata", "strata-control", "strata-server"), pickStrataAsset, nil)
 	case localagent.EngineOllama:
-		tag, err = installGitHubEngine(ctx, filepath.Join(s.root, "engines", "ollama"), ollamaReleaseAPIURL, exeNames("ollama"), pickOllamaAsset)
+		tag, err = installGitHubEngine(ctx, filepath.Join(s.root, "engines", "ollama"), ollamaReleaseAPIURL, exeNames("ollama"), pickOllamaAsset, nil)
 	}
 
 	s.localRT.mu.Lock()
@@ -421,11 +423,121 @@ func fetchGitHubRelease(ctx context.Context, apiURL string) (ghRelease, error) {
 	if resp.StatusCode != http.StatusOK {
 		return ghRelease{}, fmt.Errorf("GitHub вернул статус %d при поиске релиза", resp.StatusCode)
 	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return ghRelease{}, fmt.Errorf("ошибка чтения ответа GitHub API: %w", err)
+	}
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) > 0 && trimmed[0] == '[' {
+		var list []ghRelease
+		if err := json.Unmarshal(trimmed, &list); err != nil {
+			return ghRelease{}, fmt.Errorf("некорректный ответ GitHub API: %w", err)
+		}
+		for _, r := range list {
+			if len(r.Assets) > 0 {
+				return r, nil
+			}
+		}
+		if len(list) > 0 {
+			return list[0], nil
+		}
+		return ghRelease{}, errors.New("список релизов GitHub пуст")
+	}
 	var release ghRelease
-	if err := json.NewDecoder(resp.Body).Decode(&release); err != nil {
+	if err := json.Unmarshal(trimmed, &release); err != nil {
 		return ghRelease{}, fmt.Errorf("некорректный ответ GitHub API: %w", err)
 	}
 	return release, nil
+}
+
+func downloadAndExtractAsset(ctx context.Context, assetURL, assetName, tmpDir, destDir string) error {
+	dlReq, err := http.NewRequestWithContext(ctx, http.MethodGet, assetURL, nil)
+	if err != nil {
+		return err
+	}
+	dlReq.Header.Set("User-Agent", "Kotel")
+	dlClient := &http.Client{Timeout: 15 * time.Minute}
+	dlResp, err := dlClient.Do(dlReq)
+	if err != nil {
+		return fmt.Errorf("не удалось скачать %s: %w", assetName, err)
+	}
+	defer dlResp.Body.Close()
+	if dlResp.StatusCode != http.StatusOK {
+		return fmt.Errorf("ошибка скачивания %s: статус %d", assetName, dlResp.StatusCode)
+	}
+
+	tmpArchive, err := os.CreateTemp(tmpDir, "engine-dl-*")
+	if err != nil {
+		return err
+	}
+	tmpPath := tmpArchive.Name()
+	defer os.Remove(tmpPath)
+	if _, err := io.Copy(tmpArchive, dlResp.Body); err != nil {
+		tmpArchive.Close()
+		return fmt.Errorf("ошибка записи архива: %w", err)
+	}
+	if err := tmpArchive.Close(); err != nil {
+		return err
+	}
+
+	low := strings.ToLower(assetName)
+	switch {
+	case strings.HasSuffix(low, ".zip"):
+		err = extractZip(tmpPath, destDir)
+	case strings.HasSuffix(low, ".tar.gz"), strings.HasSuffix(low, ".tgz"), strings.HasSuffix(low, ".tar.gz.001"):
+		err = extractTarGz(tmpPath, destDir)
+	case strings.HasSuffix(low, ".7z"), strings.HasSuffix(low, ".7z.001"):
+		err = extract7zArchive(ctx, tmpPath, destDir)
+	case strings.HasSuffix(low, ".tar.zst"):
+		err = extractTarZstArchive(ctx, tmpPath, destDir)
+	default:
+		err = extractTarGz(tmpPath, destDir)
+	}
+	if err != nil {
+		return fmt.Errorf("не удалось распаковать %s: %w", assetName, err)
+	}
+	return nil
+}
+
+func extract7zArchive(ctx context.Context, archivePath, destDir string) error {
+	for _, bin := range []string{"7z", "7zz", "7za"} {
+		if p, err := exec.LookPath(bin); err == nil && p != "" {
+			cmd := exec.CommandContext(ctx, p, "x", "-y", "-o"+destDir, archivePath)
+			platform.HideConsole(cmd)
+			if out, err := cmd.CombinedOutput(); err == nil {
+				return nil
+			} else if len(out) > 0 {
+				// Fall through to system tar if 7z failed.
+				_ = out
+			}
+		}
+	}
+	if p, err := exec.LookPath("tar"); err == nil && p != "" {
+		cmd := exec.CommandContext(ctx, p, "-xf", archivePath, "-C", destDir)
+		platform.HideConsole(cmd)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			return fmt.Errorf("%w (%s)", err, strings.TrimSpace(string(out)))
+		}
+		return nil
+	}
+	return errors.New("для распаковки .7z нужен 7-Zip или системный tar")
+}
+
+func extractTarZstArchive(ctx context.Context, archivePath, destDir string) error {
+	if p, err := exec.LookPath("tar"); err == nil && p != "" {
+		cmd := exec.CommandContext(ctx, p, "--zstd", "-xf", archivePath, "-C", destDir)
+		platform.HideConsole(cmd)
+		if _, err := cmd.CombinedOutput(); err == nil {
+			return nil
+		}
+		cmd2 := exec.CommandContext(ctx, p, "-xf", archivePath, "-C", destDir)
+		platform.HideConsole(cmd2)
+		if out, err := cmd2.CombinedOutput(); err != nil {
+			return fmt.Errorf("%w (%s)", err, strings.TrimSpace(string(out)))
+		}
+		return nil
+	}
+	return errors.New("для распаковки .tar.zst нужен tar с поддержкой zstd")
 }
 
 func installGitHubEngine(
@@ -434,6 +546,7 @@ func installGitHubEngine(
 	apiURL string,
 	binNames []string,
 	picker func([]ghReleaseAsset, string, string) (string, string),
+	companionPicker func([]ghReleaseAsset, string, string, string) (string, string),
 ) (string, error) {
 	release, err := fetchGitHubRelease(ctx, apiURL)
 	if err != nil {
@@ -444,51 +557,25 @@ func installGitHubEngine(
 		return "", fmt.Errorf("не найдена готовая сборка для %s/%s", runtime.GOOS, runtime.GOARCH)
 	}
 
-	dlReq, err := http.NewRequestWithContext(ctx, http.MethodGet, assetURL, nil)
-	if err != nil {
-		return "", err
-	}
-	dlReq.Header.Set("User-Agent", "Kotel")
-	dlClient := &http.Client{Timeout: 10 * time.Minute}
-	dlResp, err := dlClient.Do(dlReq)
-	if err != nil {
-		return "", fmt.Errorf("не удалось скачать %s: %w", assetName, err)
-	}
-	defer dlResp.Body.Close()
-	if dlResp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("ошибка скачивания %s: статус %d", assetName, dlResp.StatusCode)
-	}
-
 	if err := os.MkdirAll(filepath.Dir(destDir), 0o755); err != nil {
 		return "", err
 	}
-	tmpArchive, err := os.CreateTemp(filepath.Dir(destDir), "engine-dl-*")
-	if err != nil {
-		return "", err
-	}
-	tmpPath := tmpArchive.Name()
-	defer os.Remove(tmpPath)
-	if _, err := io.Copy(tmpArchive, dlResp.Body); err != nil {
-		tmpArchive.Close()
-		return "", fmt.Errorf("ошибка записи архива: %w", err)
-	}
-	if err := tmpArchive.Close(); err != nil {
-		return "", err
-	}
-
 	tmpExtract := destDir + ".tmp"
 	_ = os.RemoveAll(tmpExtract)
 	if err := os.MkdirAll(tmpExtract, 0o755); err != nil {
 		return "", err
 	}
-	if strings.HasSuffix(strings.ToLower(assetName), ".zip") {
-		err = extractZip(tmpPath, tmpExtract)
-	} else {
-		err = extractTarGz(tmpPath, tmpExtract)
-	}
-	if err != nil {
+	if err := downloadAndExtractAsset(ctx, assetURL, assetName, filepath.Dir(destDir), tmpExtract); err != nil {
 		_ = os.RemoveAll(tmpExtract)
-		return "", fmt.Errorf("не удалось распаковать %s: %w", assetName, err)
+		return "", err
+	}
+	if companionPicker != nil {
+		if compURL, compName := companionPicker(release.Assets, runtime.GOOS, runtime.GOARCH, assetName); compURL != "" {
+			if err := downloadAndExtractAsset(ctx, compURL, compName, filepath.Dir(destDir), tmpExtract); err != nil {
+				_ = os.RemoveAll(tmpExtract)
+				return "", err
+			}
+		}
 	}
 	if p := searchBinaryInDir(tmpExtract, binNames); p == "" {
 		_ = os.RemoveAll(tmpExtract)
@@ -524,11 +611,28 @@ func pickLlamaAsset(assets []ghReleaseAsset, goos, goarch string) (string, strin
 			patterns = []string{"bin-ubuntu-x64.tar.gz", "bin-ubuntu-x64.zip"}
 		}
 	case "windows":
-		patterns = []string{"bin-win-vulkan-x64.zip", "bin-win-cpu-x64.zip"}
+		if goarch == "arm64" {
+			patterns = []string{"bin-win-vulkan-arm64.zip", "bin-win-cpu-arm64.zip"}
+		} else {
+			// Prefer CUDA builds for NVIDIA GPUs (e.g. RTX 4090), then Vulkan/CPU.
+			for _, cuda := range []string{"-bin-win-cuda-12.", "-bin-win-cuda-13."} {
+				for _, a := range assets {
+					low := strings.ToLower(a.Name)
+					if strings.HasPrefix(low, "llama-") && strings.Contains(low, cuda) && strings.HasSuffix(low, "-x64.zip") {
+						return a.BrowserDownloadURL, a.Name
+					}
+				}
+			}
+			patterns = []string{"bin-win-vulkan-x64.zip", "bin-win-cpu-x64.zip"}
+		}
 	}
 	for _, pat := range patterns {
 		for _, a := range assets {
-			if strings.HasSuffix(strings.ToLower(a.Name), pat) {
+			low := strings.ToLower(a.Name)
+			if strings.HasPrefix(low, "cudart-") {
+				continue
+			}
+			if strings.HasSuffix(low, pat) {
 				return a.BrowserDownloadURL, a.Name
 			}
 		}
@@ -536,52 +640,52 @@ func pickLlamaAsset(assets []ghReleaseAsset, goos, goarch string) (string, strin
 	return "", ""
 }
 
-func pickQwen4FastAsset(assets []ghReleaseAsset, goos, goarch string) (string, string) {
+func pickLlamaCompanionAsset(assets []ghReleaseAsset, goos, goarch, primaryName string) (string, string) {
+	if goos != "windows" {
+		return "", ""
+	}
+	lowPrimary := strings.ToLower(primaryName)
+	idx := strings.Index(lowPrimary, "-bin-win-cuda-")
+	if idx < 0 {
+		return "", ""
+	}
+	// e.g. llama-b13146-bin-win-cuda-12.4-x64.zip -> cudart-llama-bin-win-cuda-12.4-x64.zip
+	wantSuffix := lowPrimary[idx:] // "-bin-win-cuda-12.4-x64.zip"
 	for _, a := range assets {
 		low := strings.ToLower(a.Name)
-		if !strings.HasSuffix(low, ".zip") && !strings.HasSuffix(low, ".tar.gz") && !strings.HasSuffix(low, ".tgz") {
-			continue
-		}
-		if goos == "windows" && (strings.Contains(low, "win") || strings.Contains(low, "windows")) {
-			return a.BrowserDownloadURL, a.Name
-		}
-		if goos == "linux" && (strings.Contains(low, "linux") || strings.Contains(low, "ubuntu")) {
+		if strings.HasPrefix(low, "cudart-llama") && strings.HasSuffix(low, wantSuffix) {
 			return a.BrowserDownloadURL, a.Name
 		}
 	}
 	return "", ""
 }
 
-func pickStrataAsset(assets []ghReleaseAsset, goos, goarch string) (string, string) {
+func pickQwen4FastAsset(assets []ghReleaseAsset, goos, goarch string) (string, string) {
 	var patterns [][]string
 	switch goos {
-	case "darwin":
-		if goarch == "arm64" {
-			patterns = [][]string{{"strata-q4-lite", "macos-arm64"}, {"strata-control", "macos-arm64"}}
-		}
 	case "windows":
 		patterns = [][]string{
-			{"strata-q4-lite", "windows-x86_64", "cuda12"},
-			{"strata-q4-lite", "windows-x86_64", "cuda13"},
-			{"strata-q4-lite", "windows-x86_64", "sycl"},
-			{"strata-q4-lite", "windows"},
+			{"windows-x64", "cuda12.9-13.4", ".7z"},
+			{"windows-x64", "cuda12", ".7z"},
+			{"windows-x64", "cuda13", ".7z"},
+			{"windows", ".zip"},
+			{"win", ".7z"},
+			{"win", ".zip"},
 		}
 	case "linux":
-		if goarch == "arm64" {
-			patterns = [][]string{{"strata-q4-lite", "linux-aarch64"}}
-		} else {
-			patterns = [][]string{
-				{"strata-q4-lite", "linux-x86_64", "cuda12"},
-				{"strata-q4-lite", "linux-x86_64", "cuda13"},
-				{"strata-q4-lite", "linux-x86_64", "sycl"},
-				{"strata-q4-lite", "linux-x86_64"},
-			}
+		patterns = [][]string{
+			{"linux-x64", "cuda12.9-13.4", ".tar.gz"},
+			{"linux-x64", "cuda12", ".tar.gz"},
+			{"linux-x64", "cuda13", ".tar.gz"},
+			{"linux", ".tar.gz"},
+			{"linux", ".tgz"},
+			{"linux", ".zip"},
 		}
 	}
 	for _, parts := range patterns {
 		for _, a := range assets {
 			low := strings.ToLower(a.Name)
-			if !strings.HasSuffix(low, ".zip") && !strings.HasSuffix(low, ".tar.gz") && !strings.HasSuffix(low, ".tgz") {
+			if strings.HasPrefix(low, "sha256") || strings.HasSuffix(low, ".txt") || strings.HasSuffix(low, ".sig") {
 				continue
 			}
 			ok := true
@@ -594,6 +698,49 @@ func pickStrataAsset(assets []ghReleaseAsset, goos, goarch string) (string, stri
 			if ok {
 				return a.BrowserDownloadURL, a.Name
 			}
+		}
+	}
+	return "", ""
+}
+
+func pickStrataAsset(assets []ghReleaseAsset, goos, goarch string) (string, string) {
+	var patterns [][]string
+	switch goos {
+	case "darwin":
+		if goarch == "arm64" {
+			patterns = [][]string{{"strata-control", "macos-arm64"}}
+		}
+	case "windows":
+		patterns = [][]string{{"strata-control", "windows-x86_64"}}
+	case "linux":
+		if goarch == "arm64" {
+			patterns = [][]string{{"strata-control", "linux-aarch64"}}
+		} else {
+			patterns = [][]string{{"strata-control", "linux-x86_64"}}
+		}
+	}
+	for _, parts := range patterns {
+		var bestURL, bestName string
+		for _, a := range assets {
+			low := strings.ToLower(a.Name)
+			if !strings.HasSuffix(low, ".zip") && !strings.HasSuffix(low, ".tar.gz") && !strings.HasSuffix(low, ".tgz") {
+				continue
+			}
+			ok := true
+			for _, p := range parts {
+				if !strings.Contains(low, p) {
+					ok = false
+					break
+				}
+			}
+			// Pick lexicographically highest version (e.g. strata-control-0.1.78 over 0.1.77).
+			if ok && (bestName == "" || a.Name > bestName) {
+				bestURL = a.BrowserDownloadURL
+				bestName = a.Name
+			}
+		}
+		if bestURL != "" {
+			return bestURL, bestName
 		}
 	}
 	return "", ""
@@ -800,6 +947,9 @@ func (s *Supervisor) LoadLocalModel(ctx context.Context, endpointID string) (any
 	args := buildEngineArgs(ep, port)
 	cmd := exec.Command(binPath, args...)
 	cmd.Dir = filepath.Dir(binPath)
+	if ep.Engine == localagent.EngineOllama {
+		cmd.Env = append(os.Environ(), fmt.Sprintf("OLLAMA_HOST=127.0.0.1:%d", port))
+	}
 	platform.HideConsole(cmd)
 	if err := platform.SetNewGroup(cmd); err != nil {
 		s.localRT.mu.Unlock()
@@ -817,6 +967,7 @@ func (s *Supervisor) LoadLocalModel(ctx context.Context, endpointID string) (any
 	proc := &managedEngineProc{
 		endpointID: endpointID,
 		engine:     ep.Engine,
+		binPath:    binPath,
 		modelPath:  ep.ModelPath,
 		baseURL:    baseURL,
 		cmd:        cmd,
@@ -835,6 +986,13 @@ func (s *Supervisor) LoadLocalModel(ctx context.Context, endpointID string) (any
 	go func() {
 		waitErr := cmd.Wait()
 		s.localRT.mu.Lock()
+		proc.exitErr = waitErr
+		// Strata `launch --no-tui` daemonizes its server and returns 0.
+		if ep.Engine == localagent.EngineStrata && waitErr == nil {
+			s.localRT.mu.Unlock()
+			close(proc.done)
+			return
+		}
 		if s.localRT.procs[endpointID] == proc {
 			if proc.state != "unloading" {
 				proc.state = "unloaded"
@@ -849,8 +1007,13 @@ func (s *Supervisor) LoadLocalModel(ctx context.Context, endpointID string) (any
 		close(proc.done)
 	}()
 
-	if err := waitForEngineHealth(ctx, baseURL, proc.done); err != nil {
+	if err := waitForEngineHealth(ctx, ep.Engine, baseURL, proc); err != nil {
 		_ = stopManagedProc(proc)
+		s.localRT.mu.Lock()
+		if s.localRT.procs[endpointID] == proc {
+			delete(s.localRT.procs, endpointID)
+		}
+		s.localRT.mu.Unlock()
 		detail := tail.String()
 		if detail != "" && len(detail) > 240 {
 			detail = detail[len(detail)-240:]
@@ -900,6 +1063,11 @@ func (s *Supervisor) UnloadLocalModel(ctx context.Context, endpointID string, fo
 		if err := stopManagedProc(proc); err != nil {
 			return nil, fmt.Errorf("не удалось выгрузить модель: %w", err)
 		}
+		s.localRT.mu.Lock()
+		if s.localRT.procs[endpointID] == proc {
+			delete(s.localRT.procs, endpointID)
+		}
+		s.localRT.mu.Unlock()
 	}
 	if err := s.store.SetLocalEndpointAutoLoadBlocked(ep.ID, true); err != nil {
 		return nil, err
@@ -922,8 +1090,23 @@ func (s *Supervisor) ShutdownLocalModels() {
 }
 
 func stopManagedProc(proc *managedEngineProc) error {
-	if proc == nil || proc.cmd == nil || proc.cmd.Process == nil {
+	if proc == nil {
 		return nil
+	}
+	if proc.engine == localagent.EngineStrata && proc.binPath != "" {
+		stopCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		stopCmd := exec.CommandContext(stopCtx, proc.binPath, "launch", "--stop")
+		platform.HideConsole(stopCmd)
+		_ = stopCmd.Run()
+		cancel()
+	}
+	if proc.cmd == nil || proc.cmd.Process == nil {
+		return nil
+	}
+	select {
+	case <-proc.done:
+		return nil
+	default:
 	}
 	_ = platform.SignalGroup(proc.pgid)
 	select {
@@ -945,17 +1128,46 @@ func buildEngineArgs(ep localagent.EndpointConfig, port int) []string {
 	if ctxLen <= 0 {
 		ctxLen = 32768
 	}
-	ngl := "99"
-	if ep.MemoryMode == "vram+ram" {
-		ngl = "24"
-	}
-	return []string{
-		"-m", ep.ModelPath,
-		"--host", "127.0.0.1",
-		"--port", strconv.Itoa(port),
-		"-c", strconv.Itoa(ctxLen),
-		"-ngl", ngl,
-		"--jinja",
+	switch ep.Engine {
+	case localagent.EngineQwen4Fast:
+		// NInfer (ninfer-serve) takes positional artifact path + --max-context / --kv-capacity.
+		return []string{
+			ep.ModelPath,
+			"--host", "127.0.0.1",
+			"--port", strconv.Itoa(port),
+			"--max-context", strconv.Itoa(ctxLen),
+			"--kv-capacity", strconv.Itoa(ctxLen),
+		}
+	case localagent.EngineStrata:
+		// Strata CLI (`strata launch`) manages VRAM/RAM/SSD placement and serves OpenAI API.
+		return []string{
+			"launch",
+			"--model-path", ep.ModelPath,
+			"--context", strconv.Itoa(ctxLen),
+			"--access", "local",
+			"--port", strconv.Itoa(port),
+			"--no-api-key",
+			"--tune", "skip",
+			"--restart",
+			"--yes",
+			"--no-tui",
+		}
+	case localagent.EngineOllama:
+		return []string{"serve"}
+	default:
+		// llama.cpp (llama-server) and compatible servers.
+		ngl := "99"
+		if ep.MemoryMode == "vram+ram" {
+			ngl = "24"
+		}
+		return []string{
+			"-m", ep.ModelPath,
+			"--host", "127.0.0.1",
+			"--port", strconv.Itoa(port),
+			"-c", strconv.Itoa(ctxLen),
+			"-ngl", ngl,
+			"--jinja",
+		}
 	}
 }
 
@@ -969,14 +1181,34 @@ func pickFreeLocalPort() (int, error) {
 	return port, nil
 }
 
-func waitForEngineHealth(ctx context.Context, baseURL string, done <-chan struct{}) error {
-	deadline := time.Now().Add(90 * time.Second)
+func waitForEngineHealth(ctx context.Context, engine, baseURL string, proc *managedEngineProc) error {
+	timeout := 90 * time.Second
+	if engine == localagent.EngineStrata {
+		// First Strata launch may download its GPU backend pack.
+		timeout = 180 * time.Second
+	}
+	deadline := time.Now().Add(timeout)
 	client := &http.Client{Timeout: 2 * time.Second}
-	healthURL := strings.TrimRight(baseURL, "/") + "/health"
+	healthPath := "/health"
+	if engine == localagent.EngineOllama {
+		healthPath = "/api/tags"
+	}
+	healthURL := strings.TrimRight(baseURL, "/") + healthPath
 	for {
 		select {
-		case <-done:
-			return errors.New("процесс движка завершился до готовности")
+		case <-proc.done:
+			if engine == localagent.EngineStrata && proc.exitErr == nil {
+				// Strata launch --no-tui exits 0 once its background server is ready.
+				req, _ := http.NewRequestWithContext(ctx, http.MethodGet, healthURL, nil)
+				if resp, err := client.Do(req); err == nil {
+					_ = resp.Body.Close()
+					if resp.StatusCode == http.StatusOK {
+						return nil
+					}
+				}
+			} else {
+				return errors.New("процесс движка завершился до готовности")
+			}
 		case <-ctx.Done():
 			return ctx.Err()
 		default:
@@ -993,8 +1225,6 @@ func waitForEngineHealth(ctx context.Context, baseURL string, done <-chan struct
 			}
 		}
 		select {
-		case <-done:
-			return errors.New("процесс движка завершился до готовности")
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-time.After(300 * time.Millisecond):

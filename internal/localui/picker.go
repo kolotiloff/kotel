@@ -55,7 +55,7 @@ if($d.ShowDialog($owner) -eq 'OK'){[Console]::Out.Write($d.SelectedPath)}`
 			if attach {
 				script += "$d.Filter='Все файлы (*.*)|*.*'\n"
 			} else if kind == "model" {
-				script += "$d.Filter='Модели (*.gguf)|*.gguf|Все файлы (*.*)|*.*'\n"
+				script += "$d.Filter='Модели (*.gguf;*.ninfer;*.strata)|*.gguf;*.ninfer;*.strata|Все файлы (*.*)|*.*'\n"
 			} else {
 				script += "$d.Filter='Программы (*.exe)|*.exe|Все файлы (*.*)|*.*'\n"
 			}

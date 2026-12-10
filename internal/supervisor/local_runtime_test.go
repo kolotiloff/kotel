@@ -1,0 +1,123 @@
+package supervisor
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"testing"
+
+	"github.com/kolotiloff/agent-messenger/internal/localagent"
+)
+
+func TestPickEngineAssetsRealReleaseShapes(t *testing.T) {
+	llamaAssets := []ghReleaseAsset{
+		{Name: "cudart-llama-bin-win-cuda-12.4-x64.zip", BrowserDownloadURL: "https://example/cudart-12.4.zip"},
+		{Name: "cudart-llama-bin-win-cuda-13.5-x64.zip", BrowserDownloadURL: "https://example/cudart-13.5.zip"},
+		{Name: "llama-b13146-bin-win-cuda-12.4-x64.zip", BrowserDownloadURL: "https://example/llama-cuda-12.4.zip"},
+		{Name: "llama-b13146-bin-win-vulkan-x64.zip", BrowserDownloadURL: "https://example/llama-vulkan.zip"},
+		{Name: "llama-b13146-bin-macos-arm64.tar.gz", BrowserDownloadURL: "https://example/llama-mac.tar.gz"},
+		{Name: "llama-b13146-bin-ubuntu-x64.tar.gz", BrowserDownloadURL: "https://example/llama-linux.tar.gz"},
+	}
+	u, n := pickLlamaAsset(llamaAssets, "windows", "amd64")
+	if n != "llama-b13146-bin-win-cuda-12.4-x64.zip" || u == "" {
+		t.Fatalf("pickLlamaAsset windows = (%q, %q)", u, n)
+	}
+	cu, cn := pickLlamaCompanionAsset(llamaAssets, "windows", "amd64", n)
+	if cn != "cudart-llama-bin-win-cuda-12.4-x64.zip" || cu == "" {
+		t.Fatalf("pickLlamaCompanionAsset windows = (%q, %q)", cu, cn)
+	}
+	if _, n := pickLlamaAsset(llamaAssets, "darwin", "arm64"); n != "llama-b13146-bin-macos-arm64.tar.gz" {
+		t.Fatalf("pickLlamaAsset darwin = %q", n)
+	}
+
+	ninferAssets := []ghReleaseAsset{
+		{Name: "SHA256SUMS-ninfer-windows-x64-cuda12.9-13.4-99d0b5.txt", BrowserDownloadURL: "https://example/sha.txt"},
+		{Name: "ninfer-windows-x64-cuda12.9-sm60-89-99d0b5.7z.001", BrowserDownloadURL: "https://example/win-12.7z.001"},
+		{Name: "ninfer-windows-x64-cuda12.9-13.4-99d0b5.7z.001", BrowserDownloadURL: "https://example/win-dual.7z.001"},
+		{Name: "ninfer-linux-x64-cuda12.9-13.4-99d0b5.tar.gz.001", BrowserDownloadURL: "https://example/lin-dual.tar.gz.001"},
+	}
+	if _, n := pickQwen4FastAsset(ninferAssets, "windows", "amd64"); n != "ninfer-windows-x64-cuda12.9-13.4-99d0b5.7z.001" {
+		t.Fatalf("pickQwen4FastAsset windows = %q", n)
+	}
+	if _, n := pickQwen4FastAsset(ninferAssets, "linux", "amd64"); n != "ninfer-linux-x64-cuda12.9-13.4-99d0b5.tar.gz.001" {
+		t.Fatalf("pickQwen4FastAsset linux = %q", n)
+	}
+
+	strataAssets := []ghReleaseAsset{
+		{Name: "strata-q4-lite-0.1.77-windows-x86_64-cuda-cuda12.tar.gz", BrowserDownloadURL: "https://example/q4.tar.gz"},
+		{Name: "strata-control-0.1.77-windows-x86_64.zip", BrowserDownloadURL: "https://example/ctrl-77.zip"},
+		{Name: "strata-control-0.1.78-windows-x86_64.zip", BrowserDownloadURL: "https://example/ctrl-78.zip"},
+		{Name: "strata-control-0.1.77-macos-arm64.tar.gz", BrowserDownloadURL: "https://example/ctrl-mac.tar.gz"},
+		{Name: "strata-control-0.1.78-linux-x86_64.tar.gz", BrowserDownloadURL: "https://example/ctrl-lin.tar.gz"},
+	}
+	if _, n := pickStrataAsset(strataAssets, "windows", "amd64"); n != "strata-control-0.1.78-windows-x86_64.zip" {
+		t.Fatalf("pickStrataAsset windows = %q", n)
+	}
+	if _, n := pickStrataAsset(strataAssets, "darwin", "arm64"); n != "strata-control-0.1.77-macos-arm64.tar.gz" {
+		t.Fatalf("pickStrataAsset darwin = %q", n)
+	}
+	if _, n := pickStrataAsset(strataAssets, "linux", "amd64"); n != "strata-control-0.1.78-linux-x86_64.tar.gz" {
+		t.Fatalf("pickStrataAsset linux = %q", n)
+	}
+}
+
+func TestBuildEngineArgsPerEngine(t *testing.T) {
+	llamaArgs := buildEngineArgs(localagent.EndpointConfig{
+		Engine:        localagent.EngineLlamaCpp,
+		ModelPath:     "/models/qwen.gguf",
+		ContextWindow: 65536,
+		MemoryMode:    "vram",
+	}, 18080)
+	wantLlama := []string{"-m", "/models/qwen.gguf", "--host", "127.0.0.1", "--port", "18080", "-c", "65536", "-ngl", "99", "--jinja"}
+	if !reflect.DeepEqual(llamaArgs, wantLlama) {
+		t.Fatalf("llama args = %v, want %v", llamaArgs, wantLlama)
+	}
+
+	ninferArgs := buildEngineArgs(localagent.EndpointConfig{
+		Engine:        localagent.EngineQwen4Fast,
+		ModelPath:     "D:\\Models\\qwen4.ninfer",
+		ContextWindow: 131072,
+	}, 18081)
+	wantNinfer := []string{"D:\\Models\\qwen4.ninfer", "--host", "127.0.0.1", "--port", "18081", "--max-context", "131072", "--kv-capacity", "131072"}
+	if !reflect.DeepEqual(ninferArgs, wantNinfer) {
+		t.Fatalf("ninfer args = %v, want %v", ninferArgs, wantNinfer)
+	}
+
+	strataArgs := buildEngineArgs(localagent.EndpointConfig{
+		Engine:        localagent.EngineStrata,
+		ModelPath:     "D:\\Models\\Qwen4-35B-A3B.gguf",
+		ContextWindow: 131072,
+	}, 18082)
+	wantStrata := []string{"launch", "--model-path", "D:\\Models\\Qwen4-35B-A3B.gguf", "--context", "131072", "--access", "local", "--port", "18082", "--no-api-key", "--tune", "skip", "--restart", "--yes", "--no-tui"}
+	if !reflect.DeepEqual(strataArgs, wantStrata) {
+		t.Fatalf("strata args = %v, want %v", strataArgs, wantStrata)
+	}
+
+	ollamaArgs := buildEngineArgs(localagent.EndpointConfig{
+		Engine: localagent.EngineOllama,
+	}, 18083)
+	if !reflect.DeepEqual(ollamaArgs, []string{"serve"}) {
+		t.Fatalf("ollama args = %v", ollamaArgs)
+	}
+}
+
+func TestFetchGitHubReleaseHandlesArrayAndObject(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/list" {
+			_, _ = w.Write([]byte(`[{"tag_name":"v1.1.1","assets":[]},{"tag_name":"b13146","assets":[{"name":"llama-b13146-bin-macos-arm64.tar.gz","browser_download_url":"https://example/a.tar.gz"}]}]`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"tag_name":"v0.2.29","assets":[{"name":"strata-control-0.1.78-windows-x86_64.zip","browser_download_url":"https://example/s.zip"}]}`))
+	}))
+	defer srv.Close()
+
+	rel, err := fetchGitHubRelease(context.Background(), srv.URL+"/list")
+	if err != nil || rel.TagName != "b13146" || len(rel.Assets) != 1 {
+		t.Fatalf("array release = %+v, err=%v", rel, err)
+	}
+	rel2, err := fetchGitHubRelease(context.Background(), srv.URL+"/latest")
+	if err != nil || rel2.TagName != "v0.2.29" || len(rel2.Assets) != 1 {
+		t.Fatalf("object release = %+v, err=%v", rel2, err)
+	}
+}
