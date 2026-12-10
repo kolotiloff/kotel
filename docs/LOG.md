@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-10 — T-456 — Record coordinator MCP relay deadlock bug
+
+Antigravity diagnosed a live coordinator MCP 3-minute timeout (`context deadline exceeded`) as a pipe deadlock in `internal/mcp/relay.go` (`coordinatorRelay.read`): `bufio.Scanner` exited with `bufio.ErrTooLong` on a >16 MiB JSON-RPC line from `coordinator-serve` and called `c.cmd.Wait()` while the child stayed blocked in `write()` on a full stdout pipe. Logged `T-456` in `docs/TASKS.md` for the next fix/release pass.
+
 ## 2026-12-10 — T-447–T-453 — Implement GitHub issue #366 on top of T-443
 
 Antigravity implemented all seven tasks from GitHub issue #366 on branch `antigravity/t-447-t-453-issue-366` (branched from `origin/codex/t-443-kotel-recovery`, which integrates PRs #363 and #364): Antigravity effort-suffixed model splitting and startup error diagnosis (T-447), macOS single-window Terminal setup/sign-in fix (T-448), safe My Network server transfer (T-449), remote computer rename (T-450), paired and coordinator My Network invitations (T-451), confirmation-gated computer removal and management (T-452), and coordinator capability inventory (`docs/COORDINATOR_ACCESS.md`) plus remote agent CLI installation with explicit local sign-in steps (T-453). Live multi-device and native desktop acceptance remain pending.
