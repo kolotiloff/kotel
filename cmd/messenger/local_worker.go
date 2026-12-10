@@ -116,6 +116,31 @@ func runLocalWorker(args []string) error {
 					_ = mStore.Close()
 				}
 			}
+			// Enforce live AutoLoadBlocked and pick up live managed BaseURL if reloaded.
+			if snap.Endpoint.ID != "" {
+				checkStore := store
+				var closeCheck func()
+				if machineDBPath != "" && machineDBPath != dbPath {
+					if mStore, mErr := core.Open(machineDBPath); mErr == nil {
+						checkStore = mStore
+						closeCheck = func() { _ = mStore.Close() }
+					}
+				}
+				if liveEP, ok, lErr := checkStore.LocalEndpoint(snap.Endpoint.ID); lErr == nil && ok {
+					if liveEP.AutoLoadBlocked {
+						if closeCheck != nil {
+							closeCheck()
+						}
+						return fmt.Errorf("локальная модель %q выгружена для освобождения VRAM (автозагрузка приостановлена)", liveEP.Name)
+					}
+					if liveEP.BaseURL != "" {
+						snap.Endpoint.BaseURL = liveEP.BaseURL
+					}
+				}
+				if closeCheck != nil {
+					closeCheck()
+				}
+			}
 		}
 		if sessionID == "" {
 			sessionID = "local-" + runID

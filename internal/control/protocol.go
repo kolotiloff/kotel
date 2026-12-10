@@ -1205,6 +1205,54 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 			return Response{OK: false, Error: err.Error()}
 		}
 		return Response{OK: true, Overview: raw}
+	case "local-models-network":
+		h, ok := handler.(interface {
+			ListNetworkLocalModelsControl(string) (any, error)
+		})
+		if !ok {
+			return Response{OK: false, Error: "unsupported"}
+		}
+		data, err := h.ListNetworkLocalModelsControl(request.Alias)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
+	case "local-model-remote-load":
+		h, ok := handler.(interface {
+			RemoteLoadLocalModelControl(context.Context, json.RawMessage) (any, error)
+		})
+		if !ok {
+			return Response{OK: false, Error: "unsupported"}
+		}
+		data, err := h.RemoteLoadLocalModelControl(ctx, request.Payload)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
+	case "local-model-remote-unload":
+		h, ok := handler.(interface {
+			RemoteUnloadLocalModelControl(context.Context, json.RawMessage) (any, error)
+		})
+		if !ok {
+			return Response{OK: false, Error: "unsupported"}
+		}
+		data, err := h.RemoteUnloadLocalModelControl(ctx, request.Payload)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
 	case "local-model-inspect":
 		h, ok := handler.(interface {
 			InspectLocalModel(string) (any, error)

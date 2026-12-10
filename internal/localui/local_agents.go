@@ -27,8 +27,11 @@ func isLocalAgentMutation(path string) bool {
 		"/api/local-engine-uninstall",
 		"/api/local-engine-check-updates",
 		"/api/local-model-inspect",
+		"/api/local-models-network",
 		"/api/local-model-load",
-		"/api/local-model-unload":
+		"/api/local-model-unload",
+		"/api/local-model-remote-load",
+		"/api/local-model-remote-unload":
 		return true
 	}
 	return false
@@ -138,6 +141,22 @@ func serveLocalAgentRoute(w http.ResponseWriter, r *http.Request, call caller) {
 			return
 		}
 		req = control.Request{Cmd: "local-model-inspect", Alias: strings.TrimSpace(in.Path)}
+	case "/api/local-models-network":
+		var in struct {
+			Computer string `json:"computer"`
+		}
+		_ = json.Unmarshal(body, &in)
+		req = control.Request{Cmd: "local-models-network", Alias: strings.TrimSpace(in.Computer)}
+	case "/api/local-model-remote-load":
+		deadline = 105 * time.Second
+		rc := http.NewResponseController(w)
+		_ = rc.SetWriteDeadline(time.Now().Add(110 * time.Second))
+		req = control.Request{Cmd: "local-model-remote-load", Payload: body}
+	case "/api/local-model-remote-unload":
+		deadline = 55 * time.Second
+		rc := http.NewResponseController(w)
+		_ = rc.SetWriteDeadline(time.Now().Add(60 * time.Second))
+		req = control.Request{Cmd: "local-model-remote-unload", Payload: body}
 	case "/api/local-model-load":
 		var in struct {
 			ID string `json:"id"`

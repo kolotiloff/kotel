@@ -2,7 +2,7 @@
   'use strict';
 
   const $ = (id) => document.getElementById(id);
-  const state = { engines: [], endpoints: [], agents: [], loaded: false };
+  const state = { engines: [], endpoints: [], network_models: [], agents: [], loaded: false };
   const busyEndpoints = new Set();
   const busyEngines = new Set();
   let dialogMode = 'managed';
@@ -195,6 +195,7 @@
     if (!result) return;
     if (Array.isArray(result.engines)) state.engines = result.engines;
     if (Array.isArray(result.endpoints)) state.endpoints = result.endpoints;
+    if (Array.isArray(result.network_models)) state.network_models = result.network_models;
     if (Array.isArray(result.agents)) state.agents = result.agents;
     state.loaded = true;
     render();
@@ -329,7 +330,7 @@
     if (!epList || !agList) return;
 
     clearRosterCards(epList);
-    if (!state.endpoints.length) {
+    if (!state.endpoints.length && !state.network_models.length) {
       const card = document.createElement('article');
       card.className = 'am-card am-agent-card';
       const head = document.createElement('div');
@@ -368,8 +369,10 @@
           let stateText = 'Выгружена';
           if (isBusy) stateText = 'Загрузка…';
           else if (isLoaded) stateText = 'Загружена';
+          else if (ep.auto_load_blocked) stateText = 'Выгружена, автозагрузка приостановлена';
           else if (ep.runtime_state === 'error' && ep.runtime_error) stateText = 'Ошибка: ' + ep.runtime_error;
           const parts = [engineLabel(ep.engine), stateText];
+          if (ep.shared_with_network) parts.push('Доступна сети');
           if (ep.model_path) parts.push(fileBaseName(ep.model_path));
           note.textContent = parts.join(', ');
         } else {
@@ -399,6 +402,56 @@
         gearBtn.setAttribute('aria-haspopup', 'dialog');
         controls.append(gearBtn);
 
+        head.append(details, controls);
+        card.append(head);
+        epList.append(card);
+      }
+      for (const nm of state.network_models) {
+        const key = nm.computer + ':' + nm.id;
+        const isBusy = busyEndpoints.has(key) || nm.state === 'loading';
+        const isLoaded = nm.state === 'loaded';
+        const isManaged = nm.mode === 'managed';
+
+        const card = document.createElement('article');
+        card.className = 'am-card am-agent-card';
+        const head = document.createElement('div');
+        head.className = 'am-agent-head';
+
+        const details = document.createElement('div');
+        details.className = 'am-access-text';
+        const heading = document.createElement('h4');
+        heading.className = 'am-provider-heading';
+        const titleSpan = document.createElement('span');
+        titleSpan.textContent = (nm.name || nm.model || nm.id) + ' (' + (nm.computer_name || nm.computer) + ')';
+        heading.append(titleSpan);
+
+        const note = document.createElement('p');
+        note.className = 'am-access-note';
+        let stateText = 'Выгружена';
+        if (!nm.online) stateText = 'Не в сети';
+        else if (isBusy) stateText = 'Загрузка…';
+        else if (isLoaded) stateText = 'Загружена';
+        else if (nm.auto_load_blocked) stateText = 'Выгружена, автозагрузка приостановлена';
+        const parts = [engineLabel(nm.engine), stateText];
+        if (nm.active_tasks > 0) parts.push('Активных задач: ' + nm.active_tasks);
+        if (nm.busy_queue > 0) parts.push('В очереди: ' + nm.busy_queue);
+        note.textContent = parts.join(', ');
+        details.append(heading, note);
+
+        const controls = document.createElement('div');
+        controls.className = 'am-agent-roster-actions';
+        if (isManaged) {
+          const sw = document.createElement('button');
+          sw.type = 'button';
+          sw.className = 'am-switch';
+          sw.setAttribute('role', 'switch');
+          sw.setAttribute('aria-checked', String(isLoaded));
+          sw.setAttribute('aria-label', (nm.name || nm.id) + ' на ' + (nm.computer_name || nm.computer) + ': загружена в VRAM');
+          sw.title = isLoaded ? 'Выгрузить модель и освободить VRAM на ' + (nm.computer_name || nm.computer) : 'Загрузить модель на ' + (nm.computer_name || nm.computer);
+          if (isBusy || !nm.online) sw.disabled = true;
+          sw.addEventListener('click', () => toggleRemoteNetworkModel(nm, !isLoaded));
+          controls.append(sw);
+        }
         head.append(details, controls);
         card.append(head);
         epList.append(card);
@@ -535,6 +588,26 @@
     }
   }
 
+  async function toggleRemoteNetworkModel(nm, wantLoad) {
+    const b = bridge();
+    if (!b) return;
+    const key = nm.computer + ':' + nm.id;
+    busyEndpoints.add(key);
+    render();
+    try {
+      const route = wantLoad ? '/api/local-model-remote-load' : '/api/local-model-remote-unload';
+      const timeout = wantLoad ? 105000 : 55000;
+      await b.postAPI(route, { computer: nm.computer, model_id: nm.id, force: false }, timeout);
+      busyEndpoints.delete(key);
+      if (b.showError) b.showError(null);
+      await refresh();
+    } catch (err) {
+      busyEndpoints.delete(key);
+      if (b.showError) b.showError(err);
+      render();
+    }
+  }
+
   async function toggleManagedModel(ep, wantLoad) {
     const b = bridge();
     if (!b) return;
@@ -619,6 +692,7 @@
       context_window: parseInt($('local-ep-ctx').value, 10) || 0,
       memory_mode: $('local-ep-mem').value || 'vram',
       effort_presets: currentPresets,
+      shared_with_network: dialogMode === 'managed' && $('local-ep-shared')?.getAttribute('aria-checked') === 'true',
       allow_text_tool_calls: $('local-ep-text-tools')?.getAttribute('aria-checked') === 'true',
     };
     if (ep.mode === 'managed' && !ep.model && ep.model_path) {
@@ -652,6 +726,7 @@
       ? ep.effort_presets.map((p) => Object.assign({}, p))
       : defaultEffortPresets();
     updatePresetsSummary();
+    $('local-ep-shared')?.setAttribute('aria-checked', String(Boolean(ep && ep.shared_with_network)));
     $('local-ep-text-tools')?.setAttribute('aria-checked', String(Boolean(ep && ep.allow_text_tool_calls)));
     setDialogMode(ep ? (ep.mode || (ep.model_path ? 'managed' : 'remote')) : 'managed');
     setStatus($('local-ep-status'), '', false);
@@ -905,6 +980,11 @@
     $('local-ep-tab-remote')?.addEventListener('click', () => setDialogMode('remote'));
     $('local-ep-model-pick')?.addEventListener('click', pickModelFile);
     $('local-ep-model-path')?.addEventListener('change', (ev) => inspectModelFile(ev.target.value, true));
+    $('local-ep-shared')?.addEventListener('click', () => {
+      const btn = $('local-ep-shared');
+      if (!btn) return;
+      btn.setAttribute('aria-checked', String(btn.getAttribute('aria-checked') !== 'true'));
+    });
     $('local-ep-text-tools')?.addEventListener('click', () => {
       const btn = $('local-ep-text-tools');
       if (!btn) return;

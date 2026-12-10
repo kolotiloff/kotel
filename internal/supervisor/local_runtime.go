@@ -108,6 +108,7 @@ func (c *cappedBuffer) String() string {
 var (
 	llamaReleaseAPIURL     = "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest"
 	qwen4FastReleaseAPIURL = "https://api.github.com/repos/iamwavecut/ninfer-all/releases/latest"
+	strataReleaseAPIURL    = "https://api.github.com/repos/Niko1221/Strata/releases/latest"
 	ollamaReleaseAPIURL    = "https://api.github.com/repos/ollama/ollama/releases/latest"
 )
 
@@ -154,6 +155,15 @@ func (s *Supervisor) DiscoverLocalEngines() []LocalEngineInfo {
 			binNames:    exeNames("ninfer-server", "ninfer", "llama-server", "qwen4_fast"),
 			canInstall:  true,
 			downloadURL: "https://github.com/iamwavecut/ninfer-all/releases",
+		},
+		{
+			id:          localagent.EngineStrata,
+			name:        "Strata",
+			desc:        "Крупные MoE-модели с гибридным VRAM и RAM",
+			dirName:     "strata",
+			binNames:    exeNames("strata-q4-lite", "strata-server", "strata", "llama-server"),
+			canInstall:  true,
+			downloadURL: "https://github.com/Niko1221/Strata/releases",
 		},
 		{
 			id:          localagent.EngineOllama,
@@ -267,6 +277,7 @@ func (s *Supervisor) CheckLocalEngineUpdates(ctx context.Context) (any, error) {
 	}{
 		{localagent.EngineLlamaCpp, llamaReleaseAPIURL},
 		{localagent.EngineQwen4Fast, qwen4FastReleaseAPIURL},
+		{localagent.EngineStrata, strataReleaseAPIURL},
 		{localagent.EngineOllama, ollamaReleaseAPIURL},
 	}
 	found := map[string]string{}
@@ -290,8 +301,8 @@ func (s *Supervisor) CheckLocalEngineUpdates(ctx context.Context) (any, error) {
 // inference engine into <root>/engines/<engine>/.
 func (s *Supervisor) InstallLocalEngine(ctx context.Context, engineID string) (any, error) {
 	engineID = strings.TrimSpace(engineID)
-	if engineID != localagent.EngineLlamaCpp && engineID != localagent.EngineQwen4Fast && engineID != localagent.EngineOllama {
-		return nil, fmt.Errorf("автоматическая установка поддерживается для llama.cpp, qwen4_fast и Ollama")
+	if engineID != localagent.EngineLlamaCpp && engineID != localagent.EngineQwen4Fast && engineID != localagent.EngineStrata && engineID != localagent.EngineOllama {
+		return nil, fmt.Errorf("автоматическая установка поддерживается для llama.cpp, qwen4_fast, Strata и Ollama")
 	}
 
 	s.localRT.mu.Lock()
@@ -322,6 +333,8 @@ func (s *Supervisor) InstallLocalEngine(ctx context.Context, engineID string) (a
 		tag, err = installGitHubEngine(ctx, filepath.Join(s.root, "engines", "llama-cpp"), llamaReleaseAPIURL, exeNames("llama-server"), pickLlamaAsset)
 	case localagent.EngineQwen4Fast:
 		tag, err = installGitHubEngine(ctx, filepath.Join(s.root, "engines", "qwen4-fast"), qwen4FastReleaseAPIURL, exeNames("ninfer-server", "ninfer", "llama-server", "qwen4_fast"), pickQwen4FastAsset)
+	case localagent.EngineStrata:
+		tag, err = installGitHubEngine(ctx, filepath.Join(s.root, "engines", "strata"), strataReleaseAPIURL, exeNames("strata-q4-lite", "strata-server", "strata", "llama-server"), pickStrataAsset)
 	case localagent.EngineOllama:
 		tag, err = installGitHubEngine(ctx, filepath.Join(s.root, "engines", "ollama"), ollamaReleaseAPIURL, exeNames("ollama"), pickOllamaAsset)
 	}
@@ -534,6 +547,53 @@ func pickQwen4FastAsset(assets []ghReleaseAsset, goos, goarch string) (string, s
 		}
 		if goos == "linux" && (strings.Contains(low, "linux") || strings.Contains(low, "ubuntu")) {
 			return a.BrowserDownloadURL, a.Name
+		}
+	}
+	return "", ""
+}
+
+func pickStrataAsset(assets []ghReleaseAsset, goos, goarch string) (string, string) {
+	var patterns [][]string
+	switch goos {
+	case "darwin":
+		if goarch == "arm64" {
+			patterns = [][]string{{"strata-q4-lite", "macos-arm64"}, {"strata-control", "macos-arm64"}}
+		}
+	case "windows":
+		patterns = [][]string{
+			{"strata-q4-lite", "windows-x86_64", "cuda12"},
+			{"strata-q4-lite", "windows-x86_64", "cuda13"},
+			{"strata-q4-lite", "windows-x86_64", "sycl"},
+			{"strata-q4-lite", "windows"},
+		}
+	case "linux":
+		if goarch == "arm64" {
+			patterns = [][]string{{"strata-q4-lite", "linux-aarch64"}}
+		} else {
+			patterns = [][]string{
+				{"strata-q4-lite", "linux-x86_64", "cuda12"},
+				{"strata-q4-lite", "linux-x86_64", "cuda13"},
+				{"strata-q4-lite", "linux-x86_64", "sycl"},
+				{"strata-q4-lite", "linux-x86_64"},
+			}
+		}
+	}
+	for _, parts := range patterns {
+		for _, a := range assets {
+			low := strings.ToLower(a.Name)
+			if !strings.HasSuffix(low, ".zip") && !strings.HasSuffix(low, ".tar.gz") && !strings.HasSuffix(low, ".tgz") {
+				continue
+			}
+			ok := true
+			for _, p := range parts {
+				if !strings.Contains(low, p) {
+					ok = false
+					break
+				}
+			}
+			if ok {
+				return a.BrowserDownloadURL, a.Name
+			}
 		}
 	}
 	return "", ""

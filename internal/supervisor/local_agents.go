@@ -35,9 +35,10 @@ type LocalEndpointView struct {
 
 // LocalAgentsStateView returns all saved model endpoints, engines, and named local agents.
 type LocalAgentsStateView struct {
-	Engines   []LocalEngineInfo        `json:"engines"`
-	Endpoints []LocalEndpointView      `json:"endpoints"`
-	Agents    []localagent.AgentConfig `json:"agents"`
+	Engines       []LocalEngineInfo        `json:"engines"`
+	Endpoints     []LocalEndpointView      `json:"endpoints"`
+	NetworkModels []NetworkLocalModel      `json:"network_models,omitempty"`
+	Agents        []localagent.AgentConfig `json:"agents"`
 }
 
 func (s *Supervisor) endpointToView(ep localagent.EndpointConfig) LocalEndpointView {
@@ -95,6 +96,13 @@ func (s *Supervisor) LocalAgentsState() (any, error) {
 	}
 	for _, ep := range eps {
 		out.Endpoints = append(out.Endpoints, s.endpointToView(ep))
+	}
+	if netModels, nErr := s.ListNetworkLocalModels(""); nErr == nil {
+		for _, nm := range netModels {
+			if !nm.IsSelf {
+				out.NetworkModels = append(out.NetworkModels, nm)
+			}
+		}
 	}
 	out.Agents = append(out.Agents, agents...)
 	return out, nil

@@ -27,6 +27,7 @@ const HostPeer = "host"
 const (
 	maxPresenceAgents      = 16
 	maxPresenceLocalAgents = 32
+	maxPresenceLocalModels = 32
 	maxAgentCount          = 9999
 	maxPresenceBody        = 128 << 10
 	maxPresenceModels      = 12
@@ -73,6 +74,23 @@ type PresenceLocalAgent struct {
 	Effort   string `json:"effort,omitempty"`
 	Running  int    `json:"running,omitempty"`
 	Waiting  int    `json:"waiting_owner,omitempty"`
+}
+
+// PresenceLocalModel describes one local model configured on a computer (T-455).
+// It advertises runtime VRAM state, sharing status, and active task count so any
+// paired computer or coordinator can inspect models and request Load/Unload.
+type PresenceLocalModel struct {
+	ID              string   `json:"id"`
+	Name            string   `json:"name"`
+	Engine          string   `json:"engine,omitempty"`
+	Model           string   `json:"model,omitempty"`
+	Mode            string   `json:"mode,omitempty"`
+	State           string   `json:"state,omitempty"`
+	AutoLoadBlocked bool     `json:"auto_load_blocked,omitempty"`
+	Shared          bool     `json:"shared,omitempty"`
+	ActiveTasks     int      `json:"active_tasks,omitempty"`
+	BusyQueue       int      `json:"busy_queue,omitempty"`
+	AgentIDs        []string `json:"agent_ids,omitempty"`
 }
 
 // PresenceLimit mirrors core.AgentLimit.
@@ -310,6 +328,7 @@ type Presence struct {
 	Name        string               `json:"name,omitempty"`
 	Agents      []PresenceAgent      `json:"agents"`
 	LocalAgents []PresenceLocalAgent `json:"local_agents,omitempty"`
+	LocalModels []PresenceLocalModel `json:"local_models,omitempty"`
 	Coordinator string               `json:"coordinator,omitempty"`
 	Ready       *PresenceReady       `json:"ready,omitempty"`
 	// Usage is sent only when it changed since the last report, or rarely
@@ -357,6 +376,7 @@ type Peer struct {
 	Age         int                  `json:"age"`
 	Agents      []PresenceAgent      `json:"agents"`
 	LocalAgents []PresenceLocalAgent `json:"local_agents,omitempty"`
+	LocalModels []PresenceLocalModel `json:"local_models,omitempty"`
 	Coordinator string               `json:"coordinator,omitempty"`
 	Ready       *PresenceReady       `json:"ready,omitempty"`
 	// Usage is the computer's token usage of the last days; nil if it
@@ -411,7 +431,7 @@ func (p Presence) valid() bool {
 	if p.UpdateRequestID != "" && (!p.UpdatePending || len(p.UpdateRequestID) > 80 || !messageOp.MatchString(p.UpdateRequestID)) {
 		return false
 	}
-	if len(p.Agents) > maxPresenceAgents || len(p.LocalAgents) > maxPresenceLocalAgents || len(p.Coordinator) > 64 || (p.Name != "" && !validDeviceName(p.Name)) || !p.Ready.valid() || !p.Usage.valid() || len(p.UsageSeen) > maxUsageSeen || (p.Version != "" && !versionName.MatchString(p.Version)) || (p.Computer != "" && !versionName.MatchString(p.Computer)) || !p.Outbox.valid() || !p.Workers.valid() {
+	if len(p.Agents) > maxPresenceAgents || len(p.LocalAgents) > maxPresenceLocalAgents || len(p.LocalModels) > maxPresenceLocalModels || len(p.Coordinator) > 64 || (p.Name != "" && !validDeviceName(p.Name)) || !p.Ready.valid() || !p.Usage.valid() || len(p.UsageSeen) > maxUsageSeen || (p.Version != "" && !versionName.MatchString(p.Version)) || (p.Computer != "" && !versionName.MatchString(p.Computer)) || !p.Outbox.valid() || !p.Workers.valid() {
 		return false
 	}
 	for peer, hash := range p.UsageSeen {
@@ -446,6 +466,13 @@ func (p Presence) valid() bool {
 			return false
 		}
 		seenLocal[la.ID] = true
+	}
+	seenModels := map[string]bool{}
+	for _, lm := range p.LocalModels {
+		if strings.TrimSpace(lm.ID) == "" || len(lm.ID) > 64 || seenModels[lm.ID] || strings.TrimSpace(lm.Name) == "" || len([]rune(lm.Name)) > 64 || len(lm.Engine) > 32 || len(lm.Model) > 128 || len(lm.Mode) > 16 || len(lm.State) > 16 || lm.ActiveTasks < 0 || lm.BusyQueue < 0 || lm.ActiveTasks > maxAgentCount || lm.BusyQueue > maxAgentCount || len(lm.AgentIDs) > maxPresenceLocalAgents {
+			return false
+		}
+		seenModels[lm.ID] = true
 	}
 	return true
 }
@@ -608,6 +635,9 @@ func fill(peer *Peer, report, at string, now time.Time) {
 	}
 	if len(p.LocalAgents) > 0 {
 		peer.LocalAgents = p.LocalAgents
+	}
+	if len(p.LocalModels) > 0 {
+		peer.LocalModels = p.LocalModels
 	}
 	peer.Age = max(0, int(now.Sub(when)/time.Second))
 }

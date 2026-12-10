@@ -492,3 +492,44 @@ func saveTaskLocalSnapshotTx(tx *sql.Tx, taskID string, snap localagent.TaskSnap
 	`, strings.TrimSpace(taskID), strings.TrimSpace(snap.Agent.ID), string(raw), now())
 	return err
 }
+
+// LocalModelTaskRef identifies an active task currently using a local model endpoint.
+type LocalModelTaskRef struct {
+	TaskID  string `json:"task_id"`
+	Title   string `json:"title"`
+	Status  string `json:"status"`
+	AgentID string `json:"agent_id"`
+}
+
+// ActiveTasksForLocalEndpoint returns active tasks on this computer whose local
+// snapshot points to endpointID (used before unloading VRAM to show affected tasks).
+func (s *Store) ActiveTasksForLocalEndpoint(endpointID string) ([]LocalModelTaskRef, error) {
+	endpointID = strings.TrimSpace(endpointID)
+	if endpointID == "" {
+		return nil, nil
+	}
+	rows, err := s.db.Query(`
+		SELECT t.id, t.title, t.status, s.agent_id, s.snapshot_json
+		FROM task_local_snapshots s
+		JOIN tasks t ON t.id = s.task_id
+		WHERE t.status IN ('queued', 'running')
+		ORDER BY t.created_at ASC
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []LocalModelTaskRef
+	for rows.Next() {
+		var ref LocalModelTaskRef
+		var snapRaw string
+		if err := rows.Scan(&ref.TaskID, &ref.Title, &ref.Status, &ref.AgentID, &snapRaw); err != nil {
+			return nil, err
+		}
+		var snap localagent.TaskSnapshot
+		if json.Unmarshal([]byte(snapRaw), &snap) == nil && snap.Endpoint.ID == endpointID {
+			out = append(out, ref)
+		}
+	}
+	return out, rows.Err()
+}

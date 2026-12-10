@@ -108,6 +108,7 @@ type Supervisor struct {
 	windowMu             sync.Mutex
 	windowChanged        chan struct{}
 	sharedChat           sharedChatReads
+	remoteModels         remoteLocalModelState
 	preparingTranscripts atomic.Bool
 	projectStorage       bool
 	server               *broker.Service

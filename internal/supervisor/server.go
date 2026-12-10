@@ -312,6 +312,9 @@ func (s *Supervisor) presence() (broker.Presence, error) {
 			})
 		}
 	}
+	if localModels := s.buildPresenceLocalModels(); len(localModels) > 0 {
+		p.LocalModels = localModels
+	}
 	// A computer that joined before its window kept the joining name takes
 	// it now, instead of reporting the system's name over it (D-061).
 	if s.server != nil {

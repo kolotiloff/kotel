@@ -34,6 +34,13 @@ func TestLocalAgentsRoutesAndPreview(t *testing.T) {
 			"can_install": true,
 		},
 		{
+			"id":          "strata",
+			"name":        "Strata",
+			"description": "Крупные MoE-модели с гибридным VRAM и RAM",
+			"state":       "not_installed",
+			"can_install": true,
+		},
+		{
 			"id":          "ollama",
 			"name":        "Ollama",
 			"description": "Локальный сервер моделей",
@@ -91,11 +98,30 @@ func TestLocalAgentsRoutesAndPreview(t *testing.T) {
 		},
 	}
 
+	networkModels := []map[string]any{
+		{
+			"computer":          "dev-gpu-pc",
+			"computer_name":     "GPU-PC",
+			"is_self":           false,
+			"online":            true,
+			"id":                "ep-qwen4",
+			"name":              "Qwen4-35B-A3B",
+			"engine":            "qwen4_fast",
+			"model":             "Qwen4-35B-A3B",
+			"mode":              "managed",
+			"state":             "loaded",
+			"auto_load_blocked": false,
+			"shared":            true,
+			"active_tasks":      0,
+		},
+	}
+
 	stateJSON := func() json.RawMessage {
 		raw, _ := json.Marshal(map[string]any{
-			"engines":   engines,
-			"endpoints": endpoints,
-			"agents":    agents,
+			"engines":        engines,
+			"endpoints":      endpoints,
+			"network_models": networkModels,
+			"agents":         agents,
 		})
 		return raw
 	}
@@ -190,9 +216,22 @@ func TestLocalAgentsRoutesAndPreview(t *testing.T) {
 			for _, ep := range endpoints {
 				if ep["id"] == req.Alias {
 					ep["runtime_state"] = "unloaded"
+					ep["auto_load_blocked"] = true
 				}
 			}
 			return control.Response{OK: true, Overview: stateJSON()}, nil
+		case "local-model-remote-load":
+			for _, nm := range networkModels {
+				nm["state"] = "loaded"
+				nm["auto_load_blocked"] = false
+			}
+			return control.Response{OK: true, Overview: json.RawMessage(`{"ok":true,"loaded":true}`)}, nil
+		case "local-model-remote-unload":
+			for _, nm := range networkModels {
+				nm["state"] = "unloaded"
+				nm["auto_load_blocked"] = true
+			}
+			return control.Response{OK: true, Overview: json.RawMessage(`{"ok":true,"unloaded":true,"auto_load_blocked":true}`)}, nil
 		case "local-endpoint-save", "local-endpoint-delete", "local-agent-save", "local-agent-delete":
 			return control.Response{OK: true, Overview: stateJSON()}, nil
 		default:
@@ -250,6 +289,8 @@ func TestLocalAgentsRoutesAndPreview(t *testing.T) {
 		{"/api/local-model-inspect", `{"path":"/tmp/Qwen3-4B.gguf"}`},
 		{"/api/local-model-load", `{"id":"ep-mac"}`},
 		{"/api/local-model-unload", `{"id":"ep-mac"}`},
+		{"/api/local-model-remote-unload", `{"computer":"dev-gpu-pc","model_id":"ep-qwen4"}`},
+		{"/api/local-model-remote-load", `{"computer":"dev-gpu-pc","model_id":"ep-qwen4"}`},
 	} {
 		r, _ := http.NewRequest(http.MethodPost, srv.URL+tc.path, strings.NewReader(tc.body))
 		r.Header.Set("Authorization", "Bearer "+token)

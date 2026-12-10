@@ -400,6 +400,13 @@
           <label class="am-access-text" for="local-ep-model-path">Файл модели</label>
           <div class="am-folder-pick"><input id="local-ep-model-path" type="text" autocomplete="off" spellcheck="false" placeholder="Полный путь к файлу .gguf"><button id="local-ep-model-pick" type="button">Выбрать</button></div>
         </div>
+        <div class="am-setting-row">
+          <div class="am-access-text">
+            <span id="local-ep-shared-label">Предоставить моей сети Котла</span>
+            <p class="am-access-note">Другие спаренные компьютеры смогут обращаться к этой модели через сервер Котла</p>
+          </div>
+          <button id="local-ep-shared" class="am-switch" type="button" role="switch" aria-checked="false" aria-labelledby="local-ep-shared-label"></button>
+        </div>
       </div>
       <div id="local-ep-remote-fields" class="am-local-mode-rows" hidden>
         <div class="am-setting-row">
