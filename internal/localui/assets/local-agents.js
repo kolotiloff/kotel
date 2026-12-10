@@ -611,7 +611,7 @@
       context_window: parseInt($('local-ep-ctx').value, 10) || 32768,
       memory_mode: $('local-ep-mem').value || 'vram',
       effort_presets: currentPresets,
-      allow_text_tool_calls: Boolean($('local-ep-text-tools').checked),
+      allow_text_tool_calls: $('local-ep-text-tools')?.getAttribute('aria-checked') === 'true',
     };
     if (ep.mode === 'managed' && !ep.model && ep.model_path) {
       ep.model = fileBaseName(ep.model_path);
@@ -638,7 +638,7 @@
       ? ep.effort_presets.map((p) => Object.assign({}, p))
       : defaultEffortPresets();
     updatePresetsSummary();
-    $('local-ep-text-tools').checked = Boolean(ep && ep.allow_text_tool_calls);
+    $('local-ep-text-tools')?.setAttribute('aria-checked', String(Boolean(ep && ep.allow_text_tool_calls)));
     setDialogMode(ep ? (ep.mode || (ep.model_path ? 'managed' : 'remote')) : 'managed');
     setStatus($('local-ep-status'), '', false);
     dlg.showModal();
@@ -858,6 +858,11 @@
     $('local-ep-tab-managed')?.addEventListener('click', () => setDialogMode('managed'));
     $('local-ep-tab-remote')?.addEventListener('click', () => setDialogMode('remote'));
     $('local-ep-model-pick')?.addEventListener('click', pickModelFile);
+    $('local-ep-text-tools')?.addEventListener('click', () => {
+      const btn = $('local-ep-text-tools');
+      if (!btn) return;
+      btn.setAttribute('aria-checked', String(btn.getAttribute('aria-checked') !== 'true'));
+    });
     $('local-ep-presets-open')?.addEventListener('click', openPresetsDialog);
     $('local-presets-cancel')?.addEventListener('click', () => $('local-presets-dialog')?.close());
     $('local-presets-save')?.addEventListener('click', savePresetsDialog);
