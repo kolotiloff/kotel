@@ -1,0 +1,40 @@
+# Coordinator Capability Inventory and Access Policy
+
+This document inventories Kotel application functions and defines which capabilities are exposed to the project coordinator (via MCP), which consequential operations require explicit human confirmation, and which remain restricted to the local owner UI.
+
+Related tasks: T-449, T-450, T-451, T-452, T-453.
+
+## 1. Allowed Directly for the Coordinator
+
+### Inspection and Read-Only State
+- `list_agents` — list this project's computers (local, My Network, eligible Team executors), project folder, agent models, running/waiting counts, usage limits, and Kotel versions.
+- `agent_version` — check the installed CLI version of a registered agent on this computer or another online computer in My Network.
+- `tasks` — list open or historical tasks for this project with cursor and version.
+- `wait` — wait for project task events after a cursor.
+- `task_messages`, `task_output`, `task_images`, `shared_task_cards` — read worker progress, full final messages, attached images, and shared cards.
+- `transfer_network_server` (`action: "status"`) — inspect My Network server host/member/transfer state.
+
+### Routine Task and Feedback Operations
+- `start_task`, `answer`, `continue_task`, `note_task`, `cancel`, `archive_task`, `hide_task` — manage project tasks within existing safety rules (never auto-retry failed/interrupted/blocked runs; never bypass reservations).
+- `report_feedback`, `export_feedback`, `clear_feedback` — manage the local feedback journal (`clear_feedback` only when the owner asks).
+
+### Non-Destructive My Network Management and Software Maintenance
+- `rename_computer` (T-450) — rename this computer or any computer in My Network while preserving its computer ID and tasks.
+- `network_invite` (T-451) — obtain a one-time My Network computer invitation from either the server or any paired computer. Strictly scoped to adding a computer to My Network (separate from Team gateway invitations).
+- `update_messenger`, `cancel_messenger_update` — request or cancel queued Kotel updates on Windows/Linux (macOS updates stay in the app UI).
+- `install_agent_cli` (T-453) — initiate or poll non-interactive installation of a supported agent CLI (`claude`, `codex`, `grok-build`, `antigravity`) on this computer or another online computer in My Network using the fixed official installer, then register it in Kotel. Claimed once before execution so interrupted installs are never retried automatically. Always returns explicit local `sign_in_steps` for the human owner.
+
+## 2. Consequential Operations — Explicit Human Confirmation Required
+
+These operations are exposed both in the window (with a modal warning and explicit confirmation dialog) and to the coordinator (with a mandatory `confirm: true` gate that refuses execution until the owner explicitly confirms):
+
+- `remove_computer` (T-452) — revokes a paired computer's access to My Network. Refuses without `confirm: true`, and refuses to remove the active server. Completed task history is preserved; a new invitation is required to rejoin.
+- `transfer_network_server` (`action: "start"`, T-449) — transfers the My Network server role to a chosen online paired computer while preserving membership, tasks, and pending messages. Refuses without `confirm: true`, refuses if another transfer is in progress, and stops safely without automatic retries on failure or uncertain outcome. `action: "cancel"` cancels a transfer only before cutover (`preparing` or `copying`).
+
+## 3. Restricted to Local Owner UI Only (Not Exposed to Coordinator)
+
+The coordinator must never execute or bypass the following local owner-controlled actions:
+- **Interactive sign-in, OAuth, API keys, sign-out, and folder trust** (`agent-login`, `agent-logout`, trusting a workspace folder): always performed locally by the human owner on the target computer.
+- **Security and execution-permission toggles**: full access for agents, full access for network tasks, accepting remote tasks (`accept`), sharing logs over the network (`log_share`), and Team task policy (`deny` / `ask` / `allow`).
+- **Network topology bootstrap and Team gateway administration**: enabling/disabling the local My Network server (`enable`/`disable`), joining/disconnecting from a My Network server (`connect`/`disconnect`), creating/joining/leaving a Team gateway, and generating Team gateway invitations.
+- **Destructive local management**: deleting projects, clearing task archives, uninstalling agent CLIs, and changing local window/sleep/notification preferences.

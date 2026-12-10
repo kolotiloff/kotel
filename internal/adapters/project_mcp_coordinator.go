@@ -43,7 +43,7 @@ func AntigravityCoordinatorLink(path, messenger, root, project string) (state, s
 
 func EnsureAntigravityCoordinator(path, messenger, root, project string) error {
 	return ensureJSONCoordinator(path, messenger, root, project, map[string]json.RawMessage{
-		"tools": json.RawMessage(`{"tasks":{"eager":true},"wait":{"eager":true}}`),
+		"tools": json.RawMessage(`{"tasks":{"eager":true},"wait":{"eager":true},"cancel":{"eager":true},"archive_task":{"eager":true},"shared_task_cards":{"eager":true},"hide_task":{"eager":true}}`),
 	}, antigravityCoordinatorNames(project)...)
 }
 

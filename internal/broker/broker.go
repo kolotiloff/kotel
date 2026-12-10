@@ -109,6 +109,12 @@ type Broker struct {
 	teamLeave       func(context.Context, string) error
 	teamPolicy      func(string, *TeamPolicySelection) (*TeamPolicySelection, error)
 
+	hostRename       func(string) error
+	manageInviteAddr func() string
+	transferMu       sync.Mutex
+	transferHostKey  string
+	transferComplete func(ServerRedirect, string, string) error
+
 	limit    sync.Mutex
 	failedAt map[string][]time.Time
 
@@ -158,6 +164,7 @@ func (b *Broker) init() error {
 	if _, err := b.db.Exec(`
 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS devices(id TEXT PRIMARY KEY, name TEXT NOT NULL, key_hash TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, last_seen TEXT, revoked_at TEXT);
+CREATE TABLE IF NOT EXISTS device_renames(device_id TEXT PRIMARY KEY, name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS invitations(secret_hash TEXT PRIMARY KEY, created_at TEXT NOT NULL, expires_at TEXT NOT NULL, used_at TEXT, device_id TEXT);`); err != nil {
 		return err
 	}
@@ -818,6 +825,8 @@ func (b *Broker) Handler() http.Handler {
 	mux.HandleFunc("/v1/pair/finish", b.handlePairFinish)
 	mux.HandleFunc("/v1/team", b.teamHTTP)
 	mux.HandleFunc(networkTeamPath, b.networkTeamHTTP)
+	mux.HandleFunc(networkManagePath, b.handleNetworkManage)
+	mux.HandleFunc(networkTransferPath, b.handleNetworkTransfer)
 	mux.HandleFunc("/v1/presence", b.handlePresence)
 	mux.HandleFunc("/v1/tasks", b.handleSharedTasks)
 	mux.HandleFunc("/v1/send", b.handleSend)

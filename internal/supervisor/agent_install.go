@@ -1,0 +1,226 @@
+package supervisor
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/kolotiloff/agent-messenger/internal/cliprobe"
+	"github.com/kolotiloff/agent-messenger/internal/core"
+	"github.com/kolotiloff/agent-messenger/internal/journal"
+)
+
+const agentInstallTimeout = 5 * time.Minute
+
+// runAgentInstallerFunc is overridden in tests so remote/local install flows
+// are verified without network calls or mutating the host machine.
+var runAgentInstallerFunc = runOfficialAgentInstaller
+
+// runAgentInstalls polls for claimed local or remote CLI installation requests
+// serially outside the mailbox loop so a slow installer never blocks tasks.
+func (s *Supervisor) runAgentInstalls(ctx context.Context) {
+	ticker := time.NewTicker(networkInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			brokerID := ""
+			if net, ok := s.server.Network(); ok {
+				brokerID = net.BrokerID
+			}
+			s.answerAgentInstall(ctx, brokerID)
+		}
+	}
+}
+
+func (s *Supervisor) answerAgentInstall(ctx context.Context, brokerID string) {
+	r, err := s.store.ClaimAgentInstallRequest(brokerID)
+	if err != nil {
+		journal.Printf("agent install request could not be read")
+		return
+	}
+	if r.ID == "" {
+		return
+	}
+	// Check if the CLI is already registered and present.
+	if version, _, err := cliprobe.RegisteredVersion(ctx, s.store, r.Agent); err == nil && version != "" {
+		_ = s.store.ReplyAgentInstall(r, "already_installed", version, "")
+		return
+	}
+	// Check if the CLI is already installed on PATH or known user install dirs.
+	if cli := findInstalledAgentCLI(r.Agent); cli != "" {
+		if err := s.RegisterAgent(r.Agent, cli); err != nil {
+			_ = s.store.ReplyAgentInstall(r, "failed", "", "registration_failed")
+			return
+		}
+		version, _, _ := cliprobe.RegisteredVersion(ctx, s.store, r.Agent)
+		_ = s.store.ReplyAgentInstall(r, "already_installed", version, "")
+		return
+	}
+
+	_ = s.store.ReplyAgentInstall(r, "running", "", "")
+	installCtx, cancel := context.WithTimeout(ctx, agentInstallTimeout)
+	defer cancel()
+
+	cli, reason := runAgentInstallerFunc(installCtx, r.Agent, s.root)
+	if reason != "" {
+		_ = s.store.ReplyAgentInstall(r, "failed", "", reason)
+		return
+	}
+	if cli == "" {
+		cli = findInstalledAgentCLI(r.Agent)
+	}
+	if cli == "" {
+		_ = s.store.ReplyAgentInstall(r, "failed", "", "not_found_after_install")
+		return
+	}
+	if err := s.RegisterAgent(r.Agent, cli); err != nil {
+		_ = s.store.ReplyAgentInstall(r, "failed", "", "registration_failed")
+		return
+	}
+	version, _, _ := cliprobe.RegisteredVersion(ctx, s.store, r.Agent)
+	_ = s.store.ReplyAgentInstall(r, "installed", version, "")
+}
+
+func agentBinaryName(provider string) string {
+	switch provider {
+	case "claude":
+		return "claude"
+	case "codex":
+		return "codex"
+	case "cursor":
+		return "cursor-agent"
+	case "antigravity":
+		return "agy"
+	default:
+		return ""
+	}
+}
+
+func resolveCLIPath(path string) string {
+	path = strings.TrimSpace(path)
+	if path == "" || !filepath.IsAbs(path) {
+		return ""
+	}
+	info, err := os.Stat(path)
+	if err != nil || info.IsDir() {
+		return ""
+	}
+	if runtime.GOOS != "windows" && info.Mode()&0o111 == 0 {
+		return ""
+	}
+	return path
+}
+
+func findInstalledAgentCLI(provider string) string {
+	bin := agentBinaryName(provider)
+	if bin == "" {
+		return ""
+	}
+	if found, err := exec.LookPath(bin); err == nil {
+		if resolved := resolveCLIPath(found); resolved != "" {
+			return resolved
+		}
+	}
+	home, _ := os.UserHomeDir()
+	var candidates []string
+	if home != "" {
+		candidates = append(candidates,
+			filepath.Join(home, ".local", "bin", bin),
+			filepath.Join(home, ".claude", "local", bin),
+		)
+	}
+	if runtime.GOOS == "windows" {
+		if localApp := os.Getenv("LOCALAPPDATA"); localApp != "" {
+			switch provider {
+			case "cursor":
+				candidates = append(candidates,
+					filepath.Join(localApp, "cursor-agent", "cursor-agent.exe"),
+					filepath.Join(localApp, "cursor-agent", "cursor-agent.cmd"),
+					filepath.Join(localApp, "cursor-agent", "agent.exe"),
+				)
+			case "codex":
+				candidates = append(candidates,
+					filepath.Join(localApp, "Programs", "OpenAI", "Codex", "bin", "codex.exe"),
+				)
+			case "antigravity":
+				candidates = append(candidates,
+					filepath.Join(localApp, "agy", "bin", "agy.exe"),
+					filepath.Join(localApp, "agy", "bin", "agy.cmd"),
+				)
+			}
+		}
+	}
+	for _, c := range candidates {
+		if resolved := resolveCLIPath(c); resolved != "" {
+			return resolved
+		}
+	}
+	return ""
+}
+
+func runOfficialAgentInstaller(ctx context.Context, provider, root string) (string, string) {
+	if !core.TaskProviders[provider] {
+		return "", "unsupported_os"
+	}
+	if root == "" {
+		return "", "installer_failed"
+	}
+	dir := filepath.Join(root, "agent-setup", "remote-"+provider)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return "", "installer_failed"
+	}
+	if runtime.GOOS == "windows" {
+		urls := map[string]string{
+			"claude":      "https://claude.ai/install.ps1",
+			"codex":       "https://chatgpt.com/codex/install.ps1",
+			"cursor":      "https://cursor.com/install?win32=true",
+			"antigravity": "https://antigravity.google/cli/install.ps1",
+		}
+		scriptPath := filepath.Join(dir, "installer.ps1")
+		dl := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-Command",
+			"Invoke-WebRequest -UseBasicParsing -Uri '"+urls[provider]+"' -OutFile '"+strings.ReplaceAll(scriptPath, "'", "''")+"'")
+		if err := dl.Run(); err != nil {
+			if ctx.Err() != nil {
+				return "", "timeout_or_cancelled"
+			}
+			return "", "download_failed"
+		}
+		run := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", scriptPath)
+		if err := run.Run(); err != nil {
+			if ctx.Err() != nil {
+				return "", "timeout_or_cancelled"
+			}
+			return "", "installer_failed"
+		}
+		return findInstalledAgentCLI(provider), ""
+	}
+	urls := map[string]string{
+		"claude":      "https://claude.ai/install.sh",
+		"codex":       "https://chatgpt.com/codex/install.sh",
+		"cursor":      "https://cursor.com/install",
+		"antigravity": "https://antigravity.google/cli/install.sh",
+	}
+	scriptPath := filepath.Join(dir, "installer.sh")
+	dl := exec.CommandContext(ctx, "curl", "-fsSL", urls[provider], "-o", scriptPath)
+	if err := dl.Run(); err != nil {
+		if ctx.Err() != nil {
+			return "", "timeout_or_cancelled"
+		}
+		return "", "download_failed"
+	}
+	run := exec.CommandContext(ctx, "bash", scriptPath)
+	if err := run.Run(); err != nil {
+		if ctx.Err() != nil {
+			return "", "timeout_or_cancelled"
+		}
+		return "", "installer_failed"
+	}
+	return findInstalledAgentCLI(provider), ""
+}

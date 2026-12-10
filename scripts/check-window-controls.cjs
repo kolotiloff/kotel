@@ -901,6 +901,7 @@ const iconSize = icon => icon.evaluate(node => {
       let runnerAgents = [{agent:'cursor',running:1},{agent:'claude',waiting_owner:1},{agent:'codex',running:1,waiting_owner:1}];
       let runnerWorkers = [];
       let runnerAge = 0, runnerContactAge, sharedPending = false;
+      let localTasksEnabled = true, networkReachable = true, runnerLauncherDisabled = false, giverAge = 1;
       const ownerNotes = [];
       const update = {state: 'found', version: '0.0.0-preview.99'};
       const updates = [];
@@ -913,18 +914,18 @@ const iconSize = icon => icon.evaluate(node => {
         if (pathname === '/api/feedback-clear') { clears.push(true); return route.fulfill({json: {ok: true, result: {deleted: 2, left: 0}}}); }
         if (pathname === '/api/window' && project === 'Site' && delaySiteView) {
           await siteView;
-          return route.fulfill({json: {projects: [{name: 'Frame'}, {name: 'Site'}], project: 'Site', agents: [], coordinator: {connected: false}, tasks: [siteTask], shared: []}});
+          return route.fulfill({json: {projects: [{name: 'Frame'}, {name: 'Site'}], project: 'Site', agents: [], tasks_enabled: localTasksEnabled, coordinator: {connected: false}, tasks: [siteTask], shared: []}});
         }
         if (pathname === '/api/window') return route.fulfill({json: {projects: [{name: 'Frame'}, {name: 'Site'}], project, folder: '/fictional/frame',
-          agents: [{agent:'codex',running:1,project_running:project==='Frame'?1:0}], coordinator: {connected: false}, computer_name: 'Ёж и Йога', tasks_enabled: true, feedback_count: 5, feedback_new: 2, tasks:project==='Frame'?[localRow,remoteRow,waitingTask]:[],
-          shared: project==='Frame'?[{peer: 'host', name: 'Giver', age: 1, tasks: [
+          agents: [{agent:'codex',running:1,project_running:project==='Frame'?1:0}], coordinator: {connected: false}, computer_name: 'Ёж и Йога', tasks_enabled: localTasksEnabled, feedback_count: 5, feedback_new: 2, tasks:project==='Frame'?[localRow,remoteRow,waitingTask]:[],
+          shared: project==='Frame'?[{peer: 'host', name: 'Giver', age: giverAge, tasks: [
             {id: 'sent', project: 'Frame', title: 'Sent task', agent: 'cursor', state: 'running', created_at: began, started_at: sharedPending?undefined:began, pending_launch:sharedPending, waits_for_lock:sharedPending?'shared-cache':undefined, model: 'composer-2.5[effort=medium]', runs_on_peer: 'dev-1', runs_on: 'Old name'},
             ...(codexWaiting?[{id:'codex-waiting',project:'Frame',title:'Queued answer',agent:'codex',model:waitingCodexModel,state:'waiting_coordinator',created_at:began,runs_on_peer:'dev-1'}]:[]),
             ...(thirdCodexTask?[{id:'third-codex',project:'Frame',title:'Third task',agent:'codex',state:'running',created_at:began,model:'gpt-6.2-sol[effort=high]',runs_on_peer:'dev-1'}]:[]),
             {id: 'own', project: 'Frame', title: 'Own task', agent: 'codex', state: 'running', created_at: '2026-11-15T09:00:00Z'},
             {id: 'old-1', project: 'Frame', title: 'Old 1', agent: 'codex', state: 'done', created_at: '2026-11-14T09:00:00Z', finished_at: ended},
             {id: 'old-2', project: 'Frame', title: 'Old 2', agent: 'codex', state: 'failed', created_at: '2026-11-14T08:00:00Z', finished_at: '2026-11-14T08:30:00Z'}]}]:[]}});
-        if (pathname === '/api/server') return route.fulfill({json: {host: {running: false, enabled: false, addresses: []}, member: {connected: true, reachable: true, address:'203.0.113.7:47100', connected_at:began}, peers: [{id: 'host', name: 'Giver', age: 0, agents: []}, {id: 'dev-1', name: 'Runner', age: runnerAge, contact_age:runnerContactAge, version:'0.0.0-preview.97', agents: runnerAgents, workers:{runs:runnerWorkers}}], updates: [], accept: true}});
+        if (pathname === '/api/server') return route.fulfill({json: {host: {running: false, enabled: false, addresses: []}, member: {connected: true, reachable: networkReachable, address:'203.0.113.7:47100', connected_at:began}, peers: [{id: 'host', name: 'Giver', age: 0, agents: []}, {id: 'dev-1', name: 'Runner', age: runnerAge, contact_age:runnerContactAge, version:'0.0.0-preview.97', agents: runnerAgents, ready:{accept:true, launcher_disabled:runnerLauncherDisabled}, workers:{runs:runnerWorkers}}], updates: [], accept: true}});
         if (pathname === '/api/usage-export') {
           exportedStats=route.request().postDataJSON();
           return route.fulfill({json:{ok:true,result:{path:'/fictional/messenger-statistics.json',tasks:125}}});
@@ -1209,6 +1210,12 @@ const iconSize = icon => icon.evaluate(node => {
         assert.equal(await page.locator('#member-unreachable').isVisible(),false);
         assert.equal(await page.locator('#host-panel').isVisible(),false);
       }
+      const thisComputer = page.locator('#team-local-roster [data-device=local]');
+      await thisComputer.getByText('В сети',{exact:true}).waitFor();
+      networkReachable = false;
+      await thisComputer.getByText('Не в сети',{exact:true}).waitFor({timeout:10000});
+      networkReachable = true;
+      await thisComputer.getByText('В сети',{exact:true}).waitFor({timeout:10000});
       await page.setViewportSize({width: 1100, height: 600});
       if (process.env.SCREENSHOT_DIR) {
         await page.emulateMedia({colorScheme:'dark'});
@@ -1564,6 +1571,17 @@ const iconSize = icon => icon.evaluate(node => {
       remoteRow=remoteTask;
       await remoteHead.getByText(/Работает/).waitFor();
       await remoteList.locator('.am-task-status').getByText(/^Работает/).waitFor();
+      remoteRow = {...remoteRow,pending_launch:true,started_at:undefined};
+      runnerLauncherDisabled = true;
+      await loadRoster();
+      await page.evaluate(() => window.messengerRefresh());
+      await remoteList.locator('.am-task-status').getByText(/^Запуск задач отключён/).waitFor();
+      assert.doesNotMatch(await remoteHead.innerText(), /начата в/);
+      runnerLauncherDisabled = false;
+      remoteRow = {...remoteRow,pending_launch:false,started_at:began};
+      await page.evaluate(() => window.messengerRefresh());
+      await remoteList.locator('.am-task-status').getByText(/^Работает/).waitFor();
+
       // Stop another task from its row without selecting it. The chat button
       // shares the pending guard through both queuing and broker acceptance.
       const stopButton=page.locator('#task-stop'),stopStatus=page.locator('#task-stop-status');
@@ -1585,6 +1603,14 @@ const iconSize = icon => icon.evaluate(node => {
       await readOnlyRow.click({button:'right'});
       assert.equal(await page.locator('#device-menu:popover-open').count(),0);
       assert.deepEqual(stopRequests,[]);
+      giverAge=90;
+      await page.evaluate(() => window.messengerRefresh());
+      const unreachableRow=page.locator('.am-task-shared').filter({hasText:'Own task'});
+      await unreachableRow.getByText('Связь потеряна',{exact:true}).waitFor();
+      await unreachableRow.click({button:'right'});
+      assert.equal(await page.locator('#device-menu:popover-open').count(),0,'an unreachable shared task has no local removal in the active list');
+      giverAge=1;
+      await page.evaluate(() => window.messengerRefresh());
       await remoteList.click({button:'right'});
       assert.equal(await removeAction.count(),0);
       await stopAction.click();
@@ -1607,10 +1633,10 @@ const iconSize = icon => icon.evaluate(node => {
       await remoteList.click({button:'right'});
       await menu.getByText(/в очереди/).waitFor();
       remoteRow={...remoteTask,remote:{...remoteTask.remote,cancel_state:'sent'}};
-      await stopStatus.getByText('Запрос на остановку отправлен, ждём завершения задачи',{exact:true}).waitFor();
+      await stopStatus.getByText('Сервер принял отмену. Ждём подтверждения от исполнителя',{exact:true}).waitFor();
       assert.match(await remoteList.locator('.am-task-status').innerText(),/Остановка запрошена/);
       assert.equal(await stopButton.isVisible(),false);
-      await menu.getByText('Запрос на остановку отправлен, ждём завершения задачи',{exact:true}).waitFor();
+      await menu.getByText('Сервер принял отмену. Ждём подтверждения от исполнителя',{exact:true}).waitFor();
       assert.equal(await menu.getByRole('menuitem').count(),0);
       await page.keyboard.press('Escape');
       await page.keyboard.press('Escape');
@@ -1641,7 +1667,7 @@ const iconSize = icon => icon.evaluate(node => {
       await page.locator('#task-list').getByText(localTask.title,{exact:true}).click();
       await page.locator('#task-head h3').getByText(localTask.title,{exact:true}).waitFor();
       await stopButton.click();
-      await stopStatus.getByText('Запрос на остановку отправлен, ждём завершения задачи',{exact:true}).waitFor();
+      await stopStatus.getByText('Остановка запрошена. Ждём завершения задачи',{exact:true}).waitFor();
       await reply.fill('Draft without a saved session');
       assert.equal(await page.locator('#answer-send').isDisabled(),true);
       localRow={...localTask,state:'cancelled',finished_at:new Date().toISOString()};
@@ -1665,7 +1691,7 @@ const iconSize = icon => icon.evaluate(node => {
       remoteRow=remoteTask;
       // Owner, 2026-11-15: one button removes every finished task from the list.
       await page.locator('.am-task-shared',{hasText:'Old 1'}).click({button:'right'});
-      await removeAction.waitFor();
+      await menu.getByRole('menuitem',{name:'Скрыть на этом компьютере',exact:true}).waitFor();
       await page.keyboard.press('Escape');
       await page.locator('.am-task-section', {hasText: 'Завершённые'}).locator('.am-task-section-action').click();
       await page.locator('#confirm-go').click();
@@ -1725,6 +1751,12 @@ const iconSize = icon => icon.evaluate(node => {
       assert.equal(await taskSection(siteTask.title),'Активные');
       assert.equal(await page.locator('.am-task-section',{hasText:'Запланированные'}).count(),0);
       siteTask={...siteTask,pending_launch:true};
+      await page.locator('#task-head').getByText('Ждёт запуска',{exact:true}).waitFor();
+      localTasksEnabled=false;
+      await page.evaluate(() => window.messengerRefresh());
+      await page.locator('#task-head').getByText('Запуск задач отключён',{exact:true}).waitFor();
+      localTasksEnabled=true;
+      await page.evaluate(() => window.messengerRefresh());
       await page.locator('#task-head').getByText('Ждёт запуска',{exact:true}).waitFor();
       assert.equal(await taskSection(siteTask.title),'Активные');
       // One update button: the dialog follows the download, the install and

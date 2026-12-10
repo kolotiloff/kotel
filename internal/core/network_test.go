@@ -534,6 +534,10 @@ func TestNetPeersAndAcceptSetting(t *testing.T) {
 	if on, _ := p.b.st.NetAccept(); on {
 		t.Fatal("still accepting after turning it off")
 	}
+	peers[0].Ready = &NetReady{Accept: true, Projects: []string{"Game"}, LauncherDisabled: true}
+	if err := p.a.st.SetNetwork(testBroker, HostPeerID, peers); err != nil {
+		t.Fatal(err)
+	}
 	agents, err := p.a.st.ProjectAgents("Game")
 	if err != nil {
 		t.Fatal(err)
@@ -541,6 +545,14 @@ func TestNetPeersAndAcceptSetting(t *testing.T) {
 	list := agents["computers"].([]ComputerSummary)
 	if len(list) != 2 || list[1].Computer != "dev-b" || list[1].This || !list[1].Online {
 		t.Fatalf("list_agents %+v", list)
+	}
+	if !list[1].LauncherDisabled || !strings.Contains(list[1].Note, "task launching is disabled") {
+		t.Fatalf("disabled launcher missing from coordinator view: %+v", list[1])
+	}
+	for _, name := range idleComputers(list) {
+		if name == list[1].Name {
+			t.Fatalf("disabled computer listed as idle: %+v", list[1])
+		}
 	}
 }
 

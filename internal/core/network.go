@@ -142,8 +142,9 @@ const reconnectGrace = 15 * time.Minute
 // NetReady says whether a computer runs tasks from other computers and for
 // which projects it has a folder.
 type NetReady struct {
-	Accept   bool     `json:"accept"`
-	Projects []string `json:"projects"`
+	Accept           bool     `json:"accept"`
+	Projects         []string `json:"projects"`
+	LauncherDisabled bool     `json:"launcher_disabled,omitempty"`
 }
 
 // NetOutgoing is one message waiting to be sent.
@@ -1253,6 +1254,9 @@ func (s *Store) netUndeliverable(seq int64, opID, broker, recipient string) erro
 		if kind == "agent_version_request" || kind == "agent_version" {
 			return agentVersionUndeliverable(tx, kind, task)
 		}
+		if kind == "agent_install_request" || kind == "agent_install" {
+			return agentInstallUndeliverable(tx, kind, task)
+		}
 		if kind == "update_request" || kind == "update" {
 			return updateUndeliverable(tx, kind, task)
 		}
@@ -1364,6 +1368,10 @@ func (s *Store) ApplyNet(broker string, m NetIncoming) error {
 			return applyAgentVersionRequest(tx, from, b)
 		case "agent_version":
 			return applyAgentVersionReply(tx, from, b)
+		case "agent_install_request":
+			return applyAgentInstallRequest(tx, from, b)
+		case "agent_install":
+			return applyAgentInstallReply(tx, from, b)
 		case "update_request":
 			return applyUpdateRequest(tx, from, b)
 		case "update":
@@ -1408,6 +1416,10 @@ func (s *Store) applySplitNet(broker string, m NetIncoming) error {
 				err = applyAgentVersionRequest(tx, from, body)
 			case "agent_version":
 				err = applyAgentVersionReply(tx, from, body)
+			case "agent_install_request":
+				err = applyAgentInstallRequest(tx, from, body)
+			case "agent_install":
+				err = applyAgentInstallReply(tx, from, body)
 			case "update_request":
 				err = applyUpdateRequest(tx, from, body)
 			case "update":

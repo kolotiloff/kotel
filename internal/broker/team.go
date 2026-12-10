@@ -447,6 +447,35 @@ func (s *Service) EnrollTeam(ctx context.Context, address, name, link string) er
 	defer s.op.Unlock()
 	s.mu.Lock()
 	b := s.broker
+	member := s.member
+	damaged := s.damaged
+	autoStarted := false
+	previous := s.settings
+	if b == nil && link != "" && member == nil && !damaged {
+		// Validate the invitation before starting a local broker for this standalone computer.
+		if _, err := parseTeamLink(link); err != nil {
+			s.mu.Unlock()
+			return errors.New("Проверьте приглашение команды: ссылка неполная или повреждена.")
+		}
+		port := s.settings.Port
+		if !validPort(port) {
+			port = DefaultPort
+		}
+		s.settings = Settings{Enabled: true, Scope: ScopeLocal, Port: port}
+		if err := s.startLocked(); err != nil {
+			s.settings = previous
+			s.mu.Unlock()
+			return fmt.Errorf("Не удалось подготовить локальный сервер для входа в команду: %w", err)
+		}
+		if err := s.saveSettingsLocked(); err != nil {
+			s.stopLocked()
+			s.settings = previous
+			s.mu.Unlock()
+			return err
+		}
+		b = s.broker
+		autoStarted = true
+	}
 	s.mu.Unlock()
 	if b == nil {
 		return errors.New("Откройте настройки команды на компьютере, где запущен сервер вашей сети.")
@@ -454,7 +483,15 @@ func (s *Service) EnrollTeam(ctx context.Context, address, name, link string) er
 	if link == "" && address == "" && b.teamAddress != nil {
 		address = b.teamAddress()
 	}
-	return b.enrollTeam(ctx, address, name, link)
+	err := b.enrollTeam(ctx, address, name, link)
+	if err != nil && autoStarted {
+		s.mu.Lock()
+		s.stopLocked()
+		s.settings = previous
+		_ = s.saveSettingsLocked()
+		s.mu.Unlock()
+	}
+	return err
 }
 
 func (b *Broker) enrollTeam(ctx context.Context, address, name, link string) error {
@@ -504,6 +541,9 @@ func (b *Broker) enrollTeam(ctx context.Context, address, name, link string) err
 		return err
 	}
 	if err := identify(ctx, pinnedClient(c.Fingerprint), c.Address, c.BrokerID); err != nil {
+		if link != "" {
+			return fmt.Errorf("Не удалось связаться со шлюзом команды (%s). Проверьте, что сервер создателя команды запущен и доступен по сети.", c.Address)
+		}
 		return err
 	}
 	tx, err := b.db.Begin()
@@ -529,11 +569,11 @@ func (b *Broker) enrollTeam(ctx context.Context, address, name, link string) err
 		}
 	} else {
 		if c.BrokerID == b.id {
-			return errTeam
+			return errors.New("Это приглашение вашей собственной сети.")
 		}
 		reply, e := c.Call(ctx, TeamCall{Action: "join"})
 		if e != nil {
-			return e
+			return fmt.Errorf("Шлюз команды не подтвердил подключение (%s): %w", c.Address, e)
 		}
 		if reply.Name != c.Name {
 			return errTeam

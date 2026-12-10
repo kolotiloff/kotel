@@ -1193,10 +1193,11 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
   width:min(900px, 84vw);
   height:min(640px, 80dvh);
   max-height:none;
-  overflow:hidden;
+  overflow:visible;
 }
-#am-concept .am-settings-dialog.am-settings-wide { overflow:clip; }
-#am-concept .am-settings-layout { flex:1; min-height:0; display:grid; grid-template-columns:minmax(var(--am-settings-nav-width),max-content) minmax(0,1fr); }
+#am-concept .am-settings-dialog.am-settings-wide > .am-dialog-header,
+#am-concept .am-stats-dialog > .am-dialog-header { border-radius:var(--am-radius-l) var(--am-radius-l) 0 0; }
+#am-concept .am-settings-layout { flex:1; min-height:0; overflow:hidden; border-radius:0 0 var(--am-radius-l) var(--am-radius-l); display:grid; grid-template-columns:minmax(var(--am-settings-nav-width),max-content) minmax(0,1fr); }
 #am-concept .am-settings-nav { display:flex; flex-direction:column; gap:var(--am-space-1); padding:var(--am-gap-content); border-inline-end:1px solid var(--am-line); overflow:auto; }
 #am-concept .am-settings-nav-divider { flex:none; align-self:stretch; margin:var(--am-space-1) var(--am-gap-control); border:0; border-block-start:1px solid var(--am-line); }
 #am-concept .am-settings-nav > .am-tab { justify-content:flex-start; gap:var(--am-gap-control); }

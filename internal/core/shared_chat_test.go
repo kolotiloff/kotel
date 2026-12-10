@@ -192,6 +192,116 @@ func TestRetainedChatAfterPublicationExpires(t *testing.T) {
 	}
 }
 
+func TestRetainedChatRefreshesStatusAndKeepsHistoryWhenHidden(t *testing.T) {
+	source, reader := newTaskFixture(t), newTaskFixture(t)
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(source.st.SetNetwork("broker", "source", []NetPeer{{ID: "reader"}, {ID: "other"}}))
+	check(reader.st.SetNetwork("broker", "reader", []NetPeer{{ID: "source"}}))
+	id := source.start(t, "retained-status", "codex", "Opening")
+	run := source.launch(t, id, "019a0000-0000-7000-8000-000000000001")
+	tasks, err := source.st.SharedTasks(time.Now().Add(-time.Hour))
+	check(err)
+	check(source.st.RecordSharedTaskEdits("broker", tasks))
+	publication := []NetPeerTasks{{Peer: "source", Tasks: tasks}}
+	check(reader.st.SetNetTasks(publication))
+	page, err := source.st.ReadSharedChat("broker", "reader", id, "", "", "")
+	check(err)
+	if page.State != "ready" || !page.Retained {
+		t.Fatalf("opening the shared task failed: %+v", page)
+	}
+	check(reader.st.RecordSharedChatPage("broker", "reader", "source", id, "", page))
+	check(source.st.RecordSharedTaskEdits("broker", nil))
+	check(reader.st.SetNetTasks(nil))
+	running, err := source.st.ReadSharedChat("broker", "reader", id, "", SharedChatAccessCheck, "")
+	check(err)
+	if running.Status == nil || running.Status.State != "running" {
+		t.Fatalf("running status missing: %+v", running)
+	}
+	running.Status.WorkerSeen = true
+	check(reader.st.RecordSharedChatPage("broker", "reader", "source", id, "", running))
+	window, err := reader.st.WindowView("Game", "")
+	check(err)
+	if len(window.Shared) != 1 || len(window.Shared[0].Tasks) != 1 ||
+		!window.Shared[0].RetainedTasks[id] || window.Shared[0].Tasks[0].State != "running" {
+		t.Fatalf("expected a retained running card: %+v", window.Shared)
+	}
+	_, err = reader.st.db.Exec(`UPDATE shared_chat_catalog SET summary=json_set(summary,'$.worker_seen_at',unixepoch()-120) WHERE task=?`, id)
+	check(err)
+	window, err = reader.st.WindowView("Game", "")
+	check(err)
+	if window.Shared[0].RetainedTasks[id] {
+		t.Fatal("old worker evidence still marked the card as running")
+	}
+	before, err := reader.st.WindowChanges(context.Background(), "Game", "")
+	check(err)
+
+	source.dispose(t, run, DispositionReport, "Verified")
+	_, err = source.st.FinishTaskRun(run.ID, cleanExit)
+	check(err)
+	denied, err := source.st.ReadSharedChat("broker", "other", id, "", SharedChatAccessCheck, "")
+	check(err)
+	if denied.State != "unavailable" || denied.Status != nil {
+		t.Fatalf("status was disclosed without a grant: %+v", denied)
+	}
+	done, err := source.st.ReadSharedChat("broker", "reader", id, "", SharedChatAccessCheck, "")
+	check(err)
+	if done.State != "authorized" || done.Status == nil || done.Status.State != "done" || done.Status.FinishedAt == "" {
+		t.Fatalf("source did not report the finished task: %+v", done)
+	}
+	fresh, err := reader.st.ConsumeSharedChatPage("broker", "reader", "source", id, "", 1, done)
+	check(err)
+	if !fresh {
+		t.Fatal("reader did not consume the status reply")
+	}
+	after, err := reader.st.WindowChanges(context.Background(), "Game", "")
+	check(err)
+	if before.Window == after.Window {
+		t.Fatal("status update did not invalidate the window")
+	}
+	check(reader.st.RecordSharedChatPage("broker", "reader", "source", id, "", running))
+	check(reader.st.SetNetTasks(publication))
+	check(reader.st.RecordSharedChatPage("broker", "reader", "source", id, "", page))
+	check(reader.st.SetNetTasks(nil))
+	window, err = reader.st.WindowView("Game", "")
+	check(err)
+	if len(window.Shared) != 1 || len(window.Shared[0].Tasks) != 1 {
+		t.Fatalf("status update did not reach the window: %+v", window.Shared)
+	}
+	card := window.Shared[0].Tasks[0]
+	workerSeen, retained := window.Shared[0].RetainedTasks[id]
+	if !retained || workerSeen || card.State != "done" || card.FinishedAt != done.Status.FinishedAt {
+		t.Fatalf("stale data replaced the finished status: %+v", card)
+	}
+
+	cachedHistory := func() (summary, transcript string) {
+		check(reader.st.db.QueryRow(`SELECT summary FROM shared_chat_catalog WHERE peer='source' AND task=?`, id).Scan(&summary))
+		check(reader.st.db.QueryRow(`SELECT page FROM shared_chat_pages WHERE peer='source' AND task=? AND boundary=''`, id).Scan(&transcript))
+		return summary, transcript
+	}
+	summary, transcript := cachedHistory()
+	check(reader.st.HideNetTask("source", id))
+	window, err = reader.st.WindowView("Game", "")
+	check(err)
+	if len(window.Shared) != 0 {
+		t.Fatalf("hidden card remained in the window: %+v", window.Shared)
+	}
+	if gotSummary, gotTranscript := cachedHistory(); gotSummary != summary || gotTranscript != transcript {
+		t.Fatal("local hide altered the saved summary or transcript")
+	}
+	current, err := source.st.ReadSharedChat("broker", "reader", id, "", "", "")
+	check(err)
+	if current.State != "ready" || !slices.ContainsFunc(current.Parts, func(p SharedChatPart) bool {
+		return p.Item.Kind == "report" && p.Item.Text == "Verified"
+	}) {
+		t.Fatalf("local hide affected the source report: %+v", current)
+	}
+}
+
 func TestPreparedTranscriptKeepsAccessAndCanonicalPages(t *testing.T) {
 	f := newTaskFixture(t)
 	st := f.st

@@ -456,15 +456,15 @@
   // the next action succeeds; the 2 s refresh does not hide it.
   let actionError=null;
   function showError(error){actionError=error?{text:error.message,command:error.command||'',hint:error.hint||''}:null;renderToasts();}
-  // Use the chat footer for conversation actions and the floating notification
-  // layer elsewhere. Agent setup keeps its own action feedback in the dialog.
+  // Use the chat footer for task-level notices and the floating notification
+  // layer elsewhere. Never inject global toasts into settings/agent forms.
   function renderToasts(){
     const box=$('toasts');
-    if($('agent-setup').open)$('agent-setup').querySelector('.am-dialog-body').prepend(box);
-    else if(tab==='tasks')root.querySelector('.am-chat-footer').prepend(box);
+    const inTasks=tab==='tasks';
+    if(inTasks)root.querySelector('.am-chat-footer').prepend(box);
     else $('notices').append(box);
     box.replaceChildren();
-    const taskNotice=taskEditNotices.find(edit=>edit.state!=='pending')||taskEditNotices[0];
+    const taskNotice=inTasks?(taskEditNotices.find(edit=>edit.state!=='pending')||taskEditNotices[0]):null;
     box.hidden=!actionError&&!taskNotice;
     if(taskNotice){
       const text=taskNotice.state==='committed'?tr('Изменение задачи подтверждено')
@@ -637,14 +637,14 @@
     if(comma)piece.append(el('span',',','am-task-comma'));
     return piece;
   }
-  function taskStatus(t){
+  function taskStatus(t,sharedSource){
     const end=t.finished_at||t.updated_at,from=taskStart(t);
     // T-126: an open task on a computer this one lost contact with.
     if(t.remote?.lost&&!t.remote.from&&activeStates.includes(t.state))
       return [tr('Связь потеряна'),'am-muted',t.remote.last_seen?'«'+t.remote.name+tr('» не на связи с ')+stamp(t.remote.last_seen):'«'+t.remote.name+tr('» больше нет в сети')];
     if(activeStates.includes(t.state)&&stopProgress(t)){
-      if(t.remote?.silent)return [tr('Остановка не подтверждена'),'am-status-wait'];
-      return [tr('Остановка запрошена'),'am-status-wait'];
+      if(t.remote?.silent)return [tr('Остановка не подтверждена'),'am-status-wait',stopMessage(stopProgress(t),t)];
+      return [tr('Остановка запрошена'),'am-status-wait',stopMessage(stopProgress(t),t)];
     }
     // T-137: sent to another computer that has not said it took the task.
     // It may run there with its replies lost, so neither «Работает» nor
@@ -655,7 +655,15 @@
     }
     switch(t.state){
       case 'running':
-        if(t.pending_launch)return t.waits_for_lock?[tr('Ожидает ресурс'),'am-status-wait',t.waits_for_lock]:[tr('Ждёт запуска'),'am-status-wait'];
+        if(t.pending_launch){
+          const executor=t.remote&&!t.remote.from?t.remote.id:(t.runs_on_peer||sharedSource);
+          const peer=executor?server?.peers?.find(p=>p.id===executor):null;
+          const local=!executor&&!t.shared;
+          if((local&&view?.tasks_enabled===false)||(peer&&peerFresh(peer)&&peer.ready?.launcher_disabled))
+            return [tr('Запуск задач отключён'),'am-status-wait'];
+          if(local&&view?.paused)return [tr('Обработка на паузе'),'am-status-wait'];
+          return t.waits_for_lock?[tr('Ожидает ресурс'),'am-status-wait',t.waits_for_lock]:[tr('Ждёт запуска'),'am-status-wait'];
+        }
         return waitingForStartTime(t)?[tr('Работает'),'am-status-run']:[tr('Работает ')+minutes(from),'am-status-run','',from];
       case 'waiting_owner':return [tr('Ждёт вашего ответа'),'am-status-wait'];
       case 'waiting_coordinator':return [tr('Ждёт ответа координатора'),'am-status-wait'];
@@ -675,21 +683,25 @@
       const since=p.age>=0?stamp(new Date(Date.now()-p.age*1000).toISOString()):'';
       return [tr('Связь потеряна'),'am-muted',since?'«'+p.name+tr('» не на связи с ')+since:'«'+p.name+tr('» больше нет в сети')];
     }
-    return taskStatus(sharedDisplayTask(t));
+    if(sharedStatusUnknown(t,p))return [tr('Статус не подтверждён'),'am-muted'];
+    return taskStatus(sharedDisplayTask(t,p),p.peer);
   }
   // T-131: a task leaves the list only when it no longer runs; a running
   // one is stopped first. Another computer's task can also go when that
   // computer is out of contact, since its last state is stale.
   const finishedStates=['done','failed','cancelled'];
   const isArchiveTask=task=>!!task&&(task.archived||finishedStates.includes(task.state)&&!task.keep_open);
-  function sharedLost(t,p){return activeStates.includes(t.state)&&!peerFresh(p)&&!sharedWorkerRunning(t);}
-  function sharedWorkerRunning(t){
-    if(t.state!=='running'||!t.runs_on_peer)return false;
-    const executor=server?.peers?.find(p=>p.id===t.runs_on_peer);
+  function sharedLost(t,p){return activeStates.includes(t.state)&&!peerFresh(p)&&!sharedWorkerRunning(t,p);}
+  function isRetainedSharedTask(t,p){return !!p?.retained_tasks&&Object.hasOwn(p.retained_tasks,t.id);}
+  function sharedStatusUnknown(t,p){return t.state==='running'&&isRetainedSharedTask(t,p)&&!sharedWorkerRunning(t,p);}
+  function sharedWorkerRunning(t,p){
+    if(t.state!=='running')return false;
+    if(isRetainedSharedTask(t,p)&&p.retained_tasks[t.id]&&peerFresh(p))return true;
+    const executor=server?.peers?.find(peer=>peer.id===t.runs_on_peer);
     return !!executor&&peerFresh(executor)&&!!executor.workers?.runs?.some(r=>r.task===t.id);
   }
-  function sharedDisplayTask(t){
-    return sharedWorkerRunning(t)?{...t,pending_launch:false,worker_observed:true}:t;
+  function sharedDisplayTask(t,p){
+    return sharedWorkerRunning(t,p)?{...t,pending_launch:false,worker_observed:true}:t;
   }
   const taskPanes=new Map(),filePanes=new Map(),taskWindows=new Map();
   const workspacePane=id=>taskPanes.get(id)||filePanes.get(id);
@@ -1343,7 +1355,7 @@
     if(!p&&canStopTask(t)){
       const progress=stopProgress(t);
       if(progress){
-        popMenu(event.clientX,event.clientY,[],{task:t.id,text:stopMessage(progress)});
+        popMenu(event.clientX,event.clientY,[],{task:t.id,text:stopMessage(progress,t)});
         return;
       }
       entries.push({text:tr('Остановить задачу'),pick:()=>stopTask(t,name)});
@@ -1352,9 +1364,6 @@
     if(!p&&(interrupted||taskUnreachable(t))){
       entries.push({text:tr('Закрыть задачу'),pick:()=>closeHere(t,name)});
     }
-    if(p&&interrupted){
-      entries.push({text:tr('Скрыть на этом компьютере'),pick:()=>askRemoveTask(t,p,name)});
-    }
     if((target||(!p&&!t.remote?.from))&&finishedStates.includes(t.state)&&(!target||target.finishedAt)){
       if(t.archived){
         entries.push({text:tr('Восстановить из архива'),pick:()=>changeTaskArchive(t,name,'restore',target)});
@@ -1362,8 +1371,8 @@
           askConfirm(tr('Убрать задачу из архива?'),tr('Карточка исчезнет из списков после синхронизации. Переписка, файлы и статистика сохранятся.'),tr('Убрать из архива'),()=>changeTaskArchive(t,name,'remove'));
         }});
       }else entries.push({text:tr('Отправить в архив'),pick:()=>changeTaskArchive(t,name,'archive',target)});
-    }else if(!t.archived&&(finishedStates.includes(t.state)||(p&&!interrupted&&sharedLost(t,p)))){
-      entries.push({text:tr('Удалить из списка'),pick:()=>askRemoveTask(t,p,name)});
+    }else if(inArchive&&finishedStates.includes(t.state)&&(p||!t.archived)){
+      entries.push({text:p?tr('Скрыть на этом компьютере'):tr('Удалить из списка'),pick:()=>askRemoveTask(t,p,name)});
     }
     if(taskSidebarPreview&&!p&&!taskIsOpen(t.id)){
       if(entries.length)entries.push({separator:true});
@@ -1471,9 +1480,9 @@
     });
   }
   function askRemoveTask(t,p,name){
-    const text=p?tr('Задача пропадёт из списка на этом компьютере. У других она останется, пока её не удалят на компьютере «')+p.name+'».'
+    const text=p?tr('Карточка исчезнет из списка на этом компьютере. Переписка сохранится.')
       :tr('Задача пропадёт из списка на всех компьютерах сети. Её история останется в базе этого компьютера.');
-    askConfirm(tr('Удалить задачу из списка?'),text,tr('Удалить'),async()=>{
+    askConfirm(p?tr('Скрыть на этом компьютере?'):tr('Удалить задачу из списка?'),text,p?tr('Скрыть'):tr('Удалить'),async()=>{
       await postAPI('/api/task-hide',{peer:p?.peer||'',task:t.id});
       if(p){if(selectedShared?.peer===p.peer&&selectedShared?.id===t.id)selectedShared=null;}
       else{
@@ -1701,12 +1710,48 @@
     item.onclick=()=>{menu.hidePopover();pick();};
     return item;
   }
+  function canManageNetwork(){
+    return Boolean((server?.host?.running&&server.host.scope!=='local')||(server?.member?.connected&&server.member.reachable));
+  }
+  function networkActionSection(){return server?.host?.running?'host':'member';}
+  function renamePeerComputer(peer){
+    const field=el('input');
+    field.type='text';field.value=peer.name||'';field.maxLength=64;
+    field.setAttribute('aria-label',tr('Имя компьютера'));
+    askConfirm(tr('Переименовать компьютер'),tr('Идентификатор компьютера и его задачи сохранятся.'),tr('Сохранить'),async()=>{
+      const next=field.value.trim();
+      if(!next||next===peer.name)return;
+      await serverAction({action:'rename-device',device:peer.id,name:next},networkActionSection(),tr('Имя компьютера обновлено.'));
+    },true);
+    $('confirm-text').append(field);field.select();
+    field.addEventListener('keydown',event=>{
+      if(event.key==='Enter'&&!event.isComposing&&field.value.trim())$('confirm-go').click();
+    });
+  }
+  function confirmRemovePeer(peer){
+    const label=peer.name||peer.id;
+    askConfirm(tr('Удалить компьютер из сети?'),label+': '+tr('Доступ компьютера к моей сети будет отозван. Чтобы вернуть его позже, понадобится новое приглашение. История выполненных задач сохранится.'),tr('Удалить из сети'),async()=>{
+      await serverAction({action:'revoke',device:peer.id},networkActionSection(),tr('Компьютер удалён из сети.'));
+    });
+  }
+  function confirmTransferServer(peer){
+    const label=peer.name||peer.id;
+    askConfirm(tr('Перенести сервер моей сети?'),tr('Сервер сети перейдёт на компьютер «')+label+tr('». Состав сети, задачи и ожидающие сообщения сохранятся; подключённые компьютеры переподключатся к новому серверу, а устройства не в сети подключатся, когда снова появятся. При сбое или неопределённом результате автоматического повтора не будет — перенос остановится безопасно.'),tr('Перенести сервер'),async()=>{
+      await serverAction({action:'server-transfer',device:peer.id},networkActionSection(),'');
+    });
+  }
   function deviceMenu(d,x,y,can){
     const peer=(server?.peers||[]).find(other=>other.id===d.id);
     if(!peer)return;
     const items=[];
     const add=(text,pick)=>items.push({text,pick});
-    if(can.revoke)add(tr('Отозвать устройство'),()=>{revokeAsk=d.id;clearTimeout(revokeTimer);revokeTimer=setTimeout(()=>{revokeAsk='';renderMachines();},8000);renderMachines();$('machines').querySelector('[data-key="'+CSS.escape('revoke-yes-'+d.id)+'"]')?.focus();});
+    if(canManageNetwork()){
+      add(tr('Переименовать компьютер'),()=>renamePeerComputer(peer));
+      if(!peer.host&&peerConnected(peer))add(tr('Перенести сервер сюда'),()=>confirmTransferServer(peer));
+      if(!peer.host)add(tr('Удалить из сети'),()=>confirmRemovePeer(peer));
+    }else if(can?.revoke){
+      add(tr('Удалить из сети'),()=>confirmRemovePeer(peer));
+    }
     popMenu(x,y,items,null,peer.id);
   }
   function renderDeviceMenuFooter(footer=$('device-menu')?.matches(':popover-open')?$('device-menu').querySelector('.am-context-device'):null){
@@ -2021,8 +2066,8 @@
     for(const task of snapshot.tasks||[])add(task,taskComputer(task));
     for(const peer of snapshot.shared||[]){
       for(const task of peer.tasks||[]){
-        if(!activeStates.includes(task.state)||sharedLost(task,peer))continue;
-        add({...sharedDisplayTask(task),shared:true},sharedRunsOn(task,peer));
+        if(!activeStates.includes(task.state)||sharedLost(task,peer)||sharedStatusUnknown(task,peer))continue;
+        add({...sharedDisplayTask(task,peer),shared:true},sharedRunsOn(task,peer));
       }
     }
     return byComputer;
@@ -2571,7 +2616,7 @@
       meta.append(providerIcon(t.agent),details);
       if(isCoordinatorChat(t)){
         const coordinating=online&&color==='am-status-run'&&!taskUnreachable(t)&&!t.quiet?.final_at&&
-          !!(t.started_at||t.worker_observed||t.remote?.worker==='running'||peer&&sharedWorkerRunning(t));
+          !!(t.started_at||t.worker_observed||t.remote?.worker==='running'||peer&&sharedWorkerRunning(t,peer));
         const heading=el('span',undefined,'am-sidebar-coordinator-heading');
         heading.classList.toggle('am-coordinator-running',coordinating);
         const mark=el('span',undefined,'am-provider-icon am-session-coordinator');
@@ -3090,7 +3135,7 @@
     const groups={active:[],planned:[],attention:[],done:[]};
     for(const it of items){
       if(needsDecision(it))groups.attention.push(it);
-      else if(it.t.state==='running'&&!it.t.started_at&&(it.t.pending_launch||it.t.remote?.unaccepted)&&!(it.peer&&sharedWorkerRunning(it.t)))groups.planned.push(it);
+      else if(it.t.state==='running'&&!it.t.started_at&&(it.t.pending_launch||it.t.remote?.unaccepted)&&!(it.peer&&sharedWorkerRunning(it.t,it.peer)))groups.planned.push(it);
       else if(activeStates.includes(it.t.state)||it.t.keep_open&&finishedStates.includes(it.t.state))groups.active.push(it);
       else groups.done.push(it);
     }
@@ -3103,7 +3148,7 @@
     // Blocked and interrupted tasks hold their computer (it will not update)
     // until someone closes them (D-120).
     if((!it.peer||taskSidebarPreview)&&(it.t.state==='blocked'||it.t.state==='interrupted'))return true;
-    if(it.peer)return sharedLost(it.t,it.peer);
+    if(it.peer)return sharedLost(it.t,it.peer)||sharedStatusUnknown(it.t,it.peer);
     const r=it.t.remote;
     return !!r&&!r.from&&activeStates.includes(it.t.state)&&!!(r.lost||r.silent);
   }
@@ -3248,12 +3293,12 @@
     if(!taskSidebarPreview)$('task-count').textContent=ownTasks.length+snapshots.reduce((n,snapshot)=>n+(snapshot.shared||[]).reduce((count,p)=>count+p.tasks.length,0),0)||'';
     if(menu?.dataset.stopTask&&menu.matches(':popover-open')){
       const task=ownTasks.find(t=>t.id===menu.dataset.stopTask);
-      const text=task&&canStopTask(task)?stopMessage(stopProgress(task)):'';
+      const text=task&&canStopTask(task)?stopMessage(stopProgress(task),task):'';
       if(!text)menu.hidePopover();
       else if(menu.firstElementChild.textContent!==text)menu.firstElementChild.textContent=text;
     }
     // Another computer's task is read-only and says which computer gave it.
-    const ownRow=(t,name)=>{
+    const ownRow=(t,name,inArchive=false)=>{
       const selected=paneActive?name===paneActive.project&&t.id===paneActive.id:name===project&&t.id===selectedTask;
       const row=el('button',undefined,'am-task');row.type='button';row.setAttribute('aria-pressed',String(!draftOpen&&selected));
       if(taskSidebarPreview){
@@ -3285,10 +3330,10 @@
         taskWorkspaceCleared=false;
         selectedTask=t.id;selectedShared=null;feedSignature='';renderTaskList();renderThread();loadFeed();if(taskSidebarPreview)renderMachines();
       });
-      row.addEventListener('contextmenu',e=>taskMenu(e,t,null,name,taskSidebarPreview));
+      row.addEventListener('contextmenu',e=>taskMenu(e,t,null,name,inArchive));
       return row;
     };
-    const sharedRow=(t,p,name)=>{
+    const sharedRow=(t,p,name,inArchive=false)=>{
       const row=el('button',undefined,'am-task am-task-shared');row.type='button';row.title=tr('Задачу дал компьютер «')+p.name+'»';
       row.setAttribute('aria-pressed',String(!draftOpen&&name===project&&selectedShared?.peer===p.peer&&selectedShared?.id===t.id));
       // T-111: another computer's task opens as a read-only card.
@@ -3296,7 +3341,7 @@
         const selection={peer:p.peer,id:t.id};
         selectProject(name,'','',selection,t.title);
       });
-      row.addEventListener('contextmenu',e=>taskMenu(e,t,p,name));
+      row.addEventListener('contextmenu',e=>taskMenu(e,t,p,name,inArchive));
       if(taskSidebarPreview)appendArchiveTask(row,t,name,sharedComputer(t,p),sharedStatus(t,p),p);
       else{
         // T-186: like an own task, it says where it runs; the giver is in the
@@ -3319,14 +3364,14 @@
       }
       return row;
     };
-    const section=(target,name,label,items,action)=>{
+    const section=(target,name,label,items,action,inArchive=false)=>{
       if(!items.length)return;
       if(label){
         const head=el('div',undefined,'am-label am-task-section');head.append(el('span',label));
         if(action)head.append(action);
         target.append(head);
       }
-      for(const it of items)target.append(it.peer?sharedRow(it.t,it.peer,name):ownRow(it.t,name));
+      for(const it of items)target.append(it.peer?sharedRow(it.t,it.peer,name,inArchive):ownRow(it.t,name,inArchive));
     };
     function appendHistoryButton(target,pages){
       const loading=pages.some(page=>page.loading);
@@ -3382,7 +3427,7 @@
         const closableItems=groups.attention.filter(closable);
         section(target,name,tr('Требуют решения'),groups.attention,actions(closableItems,tr('Закрыть все'),()=>askCloseAll(closableItems)));
         const clearable=groups.done.filter(({t})=>!t.archived);
-        section(target,name,tr('Завершённые'),groups.done,actions(clearable.length>1?clearable:[],tr('Убрать все'),()=>askClearDone([{items:clearable,snapshot}])));
+        section(target,name,tr('Завершённые'),groups.done,actions(clearable.length>1?clearable:[],tr('Убрать все'),()=>askClearDone([{items:clearable,snapshot}])),true);
       }
       if(snapshot.history_paged&&(name!==project||windowHistoryScope===taskWindowQuery())&&(history?history.next:snapshot.history_next)){
         if(taskSidebarPreview)archivePages.push({name,loading:!!history?.loading});
@@ -3393,7 +3438,7 @@
     if(taskSidebarPreview){
       // Project cursors are independent. Add each fetched batch below the rows already shown.
       archiveItems.sort((a,b)=>a.batch-b.batch||b.ended-a.ended);
-      for(const {t,peer,name} of archiveItems)box.append(peer?sharedRow(t,peer,name):ownRow(t,name));
+      for(const {t,peer,name} of archiveItems)box.append(peer?sharedRow(t,peer,name,true):ownRow(t,name,true));
       box.append(...archivePending);
       if(archivePages.length)appendHistoryButton(box,archivePages);
       $('task-count').textContent=archiveItems.length||'';
@@ -3616,7 +3661,7 @@
   function taskDraftComputers(name){
     const local={id:'',name:view?.computer_name||tr('Этот компьютер'),agents:view?.agents||[]};
     return [...((view?.projects||[]).find(p=>p.name===name)?.folder&&!['queued','updating'].includes(view.local_update?.state)?[local]:[]),
-      ...(server?.peers||[]).filter(p=>peerFresh(p)&&!p.update_pending&&p.ready?.accept!==false&&
+      ...(server?.peers||[]).filter(p=>peerFresh(p)&&!p.update_pending&&p.ready?.accept!==false&&!p.ready?.launcher_disabled&&
         (!Array.isArray(p.ready?.projects)||p.ready.projects.includes(name))),
       ...teamPeers().filter(p=>teamOnline(p)&&(p.project===name||p.projects?.includes(name))&&p.models?.length)
         .map(p=>({...p,agents:[{agent:'claude',models:p.models}]}))].filter(p=>p.agents?.some(a=>!a.paused));
@@ -4465,7 +4510,7 @@
     const title=el('div',undefined,'am-task-head');title.append(el('h3',t.title));
     title.append(el('p',(names[t.agent]||t.agent)+(t.model?' ('+modelName(t.model)+')':'')+tr(' на «')+sharedComputer(t,p)+tr('», задачу дал компьютер «')+p.name+'»','am-small am-muted'));
     const [statusText,statusCls,statusTip,from]=sharedStatus(t,p);
-    const when=waitingForStartTime(t)?'':t.finished_at?', '+clock(taskStart(t))+'–'+clock(t.finished_at):tr(', начата в ')+clock(taskStart(t));
+    const when=t.pending_launch||waitingForStartTime(t)?'':t.finished_at?', '+clock(taskStart(t))+'–'+clock(t.finished_at):tr(', начата в ')+clock(taskStart(t));
     const line=el('p',undefined,'am-small');line.append(statusLabel(statusText,statusCls,from),el('span',when,'am-muted'));
     if(statusTip)line.append(el('span',', '+statusTip,'am-muted'));
     if(t.tokens)line.append(el('span',', '+tokensText(t.tokens)+tr(' токенов'),'am-muted'));
@@ -4476,7 +4521,7 @@
   // Another computer's task (T-111): the window has only what that computer
   // shares, so the card shows it and says where the full history is.
   function renderSharedTask(t,p){
-    t=sharedDisplayTask(t);
+    t=sharedDisplayTask(t,p);
     const thread=$('thread'),head=$('task-head');
     if(taskSidebarPreview&&!paneHost&&!paneBoard)showPrimaryTaskTab(t,false);
     else head.replaceChildren(taskSidebarPreview?conversationTitle(t.title):sharedTaskHeader(t,p));
@@ -5274,17 +5319,17 @@
   }
   function canStopTask(t){return activeStates.includes(t.state)&&!taskUnreachable(t);}
   function stopProgress(t){return activeStates.includes(t.state)?t.remote?.cancel_state||stopSubmissions.get(t.id):'';}
-  function stopMessage(progress){
+  function stopMessage(progress,t){
     return {
       sending:tr('Отправляем запрос на остановку…'),
-      queued:tr('Запрос на остановку в очереди, ждём завершения задачи…'),
-      sent:tr('Запрос на остановку отправлен, ждём завершения задачи'),
+      queued:tr('Отмена в очереди на отправку'),
+      sent:t.remote&&!t.remote.from?tr('Сервер принял отмену. Ждём подтверждения от исполнителя'):tr('Остановка запрошена. Ждём завершения задачи'),
     }[progress]||'';
   }
   function renderStopControls(t){
     const status=$('task-stop-status');
     const canStop=canStopTask(t),progress=canStop?stopProgress(t):'';
-    const text=stopMessage(progress);
+    const text=stopMessage(progress,t);
     if(status.textContent!==text)status.textContent=text;
     answerControls();
   }
@@ -5572,7 +5617,7 @@
     const where=t.remote&&!t.remote.from?tr(' на компьютере «')+t.remote.name+'»':tr(' на ')+(view.computer_name||tr('этом компьютере'))+(t.remote?.from?tr(', по заданию компьютера «')+t.remote.name+'»':'');
     title.append(el('p',(names[t.agent]||t.agent)+(displayModel?' ('+displayModel+')':'')+where+tr(', папка ')+(t.folder||tr('ещё не известна'))+(t.remote&&!t.remote.from?'':t.full_access?tr(', любые команды разрешены'):tr(', без «Любых команд»')),'am-small am-muted'));
     const [statusText,statusCls,statusTip,from]=taskStatus(t);
-    const when=waitingForStartTime(t)?'':t.finished_at?', '+clock(taskStart(t))+'–'+clock(t.finished_at):tr(', начата в ')+clock(taskStart(t));
+    const when=t.pending_launch||waitingForStartTime(t)?'':t.finished_at?', '+clock(taskStart(t))+'–'+clock(t.finished_at):tr(', начата в ')+clock(taskStart(t));
     const line=el('p',undefined,'am-small');line.append(statusLabel(statusText,statusCls,from),el('span',when,'am-muted'));
     if(statusTip)line.append(el('span',', '+statusTip,'am-muted'));
     if(t.usage){const used=el('span',', '+usageShort(t.usage),'am-muted');used.title=usageLong(t.usage);line.append(used);}
@@ -6139,7 +6184,8 @@
     const thread=$('thread'),head=$('task-head');
     // The coordinator writes from the task origin, even when the worker is remote.
     const coordinatorComputer=t.remote?.from?t.remote.name:view?.computer_name;
-    const signature=JSON.stringify([t,feed.task.created_at,feed.task.started_at,feed.history_version?[feed.history_version,feed.history_before]:feed.items,online,coordinatorComputer]);if(signature===feedSignature)return;
+    const pendingStatus=t.pending_launch?taskStatus(t)[0]:'';
+    const signature=JSON.stringify([t,feed.task.created_at,feed.task.started_at,feed.history_version?[feed.history_version,feed.history_before]:feed.items,online,coordinatorComputer,pendingStatus]);if(signature===feedSignature)return;
     const raw=feed.items||[];
     const queuedNotes=raw.filter(item=>inAnswerQueue(item)&&!recallInProgress(item));
     const items=visibleFeedItems(raw).filter(item=>!recallInProgress(item)&&!inAnswerQueue(item));
@@ -6754,6 +6800,7 @@
     text=text||'';const code=text.match(/stopped with an error \(exit code (\d+)\)/);
     if(capacityFailure(text))return tr('Модель перегружена. Провайдер не подтвердил завершение хода.');
     if(/not signed in/.test(text))return tr('Агент не вошёл в аккаунт на этом компьютере. Войдите на вкладке «Агенты».');
+    if(/selected model is not available/.test(text))return tr('Выбранная модель недоступна для этого агента. Выберите другую модель.');
     if(/stopped at a provider limit/.test(text))return tr('Агент упёрся в лимит.');
     if(/different conversation/.test(text))return tr('Агент ответил не в той сессии, которую запустил Kotel; результату нельзя доверять.');
     if(code)return tr('Программа агента завершилась с ошибкой, код ')+code[1]+'.';
@@ -8225,7 +8272,7 @@
     const roster=$('team-local-roster'),nextRoster=roster.cloneNode(false);
     const installedHere=localInstalledVersion||clientInfo?.window_version;
     const localOffer=localUpdateAvailable(knownUpdate);
-    nextRoster.append(networkComputerRow('local',view?.computer_name||tr('Этот компьютер'),online,localHost,installedHere,
+    nextRoster.append(networkComputerRow('local',view?.computer_name||tr('Этот компьютер'),server.member.connected?server.member.reachable:(localHost||online),localHost,installedHere,
       localOffer?rosterUpdateButton(checkedLocalUpdate,startCheckedLocalUpdate):null),
       ...(server.peers||[]).map(p=>{
         const installed=peerInstalledVersion(p);
@@ -8328,17 +8375,37 @@
       dialog.returnValue='';dialog.showModal();
     }
   }
+  function setTeamJoinAlert(text,isError=true){
+    const alert=teamJoin?.querySelector('[role=alert]');
+    if(!alert)return;
+    alert.hidden=!text;
+    alert.textContent=text||'';
+    alert.classList.toggle('am-bad-text',Boolean(text&&isError));
+    alert.classList.toggle('am-muted',Boolean(text&&!isError));
+  }
   async function teamAction(fields){
     if(serverBusy)return false;
     if(server?.member.connected&&(fields.action==='team-create'||fields.action==='team-join')){
       fields={...fields,broker:server.member.broker_id,device:server.member.device_id};
     }
-    serverBusy=true;serverGen++;$('team-status').textContent='';
+    const isJoin=fields.action==='team-join';
+    serverBusy=true;serverGen++;
+    const status=$('team-status');
+    status.textContent='';status.classList.remove('am-bad');
+    if(isJoin)setTeamJoinAlert(tr('Подключаемся к команде…'),false);
     renderServer();
     try{
       const answer=await postAPI('/api/server-action',fields,28000);
-      server=answer.result;editingGrant=false;return true;
-    }catch(error){if(fields.action==='team-paired-policy'||fields.action==='team-policy')editingGrant=false;$('team-status').textContent=tr(error.message);return false;}
+      server=answer.result;editingGrant=false;
+      if(isJoin)setTeamJoinAlert('');
+      return true;
+    }catch(error){
+      if(fields.action==='team-paired-policy'||fields.action==='team-policy')editingGrant=false;
+      const msg=tr(error.message);
+      if(isJoin){setTeamJoinAlert(msg,true);}
+      else{status.textContent=msg;status.classList.add('am-bad');}
+      return false;
+    }
     finally{serverBusy=false;serverGen++;renderServer();if(draftOpen)renderTaskDraft();}
   }
   function saveTeamGrant(){
@@ -8394,6 +8461,7 @@
     }
   };
   teamJoin.oninput=()=>{
+    setTeamJoinAlert('');
     const preview=teamJoin.querySelector('[data-team-invite-preview]');
     let name='';
     try{
@@ -8408,7 +8476,9 @@
   };
   teamJoin.onsubmit=async event=>{
     event.preventDefault();
-    if(await teamAction({action:'team-join',code:teamJoin.elements.invitation.value})){teamJoin.reset();teamJoin.oninput();}
+    const code=teamJoin.elements.invitation.value.trim();
+    if(!code){setTeamJoinAlert(tr('Вставьте ссылку-приглашение команды.'),true);return;}
+    if(await teamAction({action:'team-join',code})){teamJoin.reset();teamJoin.oninput();}
   };
   const teamCopy=root.querySelector('[data-team-copy]');
   const teamCopyStatus=root.querySelector('[data-team-copy-status]');
@@ -8493,8 +8563,9 @@
     try{
       const next=pairedSetup?await api('/api/server?team=1',20000):await api('/api/server');
       if(gen===serverGen&&!serverBusy){
-        const sharedRuns=()=>JSON.stringify([view,taskListView(passiveProject())].flatMap(snapshot=>(snapshot?.shared||[]).flatMap(p=>p.tasks.filter(t=>(!t.started_at||t.pending_launch||!peerFresh(p))&&sharedWorkerRunning(t)).map(t=>t.id))));
-        const previous=sharedRuns(),previousPeers=welcomePeerCount(),wasHosting=!!server?.host?.running;
+        const sharedRuns=()=>JSON.stringify([view,taskListView(passiveProject())].flatMap(snapshot=>(snapshot?.shared||[]).flatMap(p=>p.tasks.filter(t=>(isRetainedSharedTask(t,p)||!t.started_at||t.pending_launch||!peerFresh(p))&&sharedWorkerRunning(t,p)).map(t=>t.id))));
+        const disabledLaunchers=()=>JSON.stringify((server?.peers||[]).filter(p=>peerFresh(p)&&p.ready?.launcher_disabled).map(p=>p.id).sort());
+        const previous=sharedRuns(),previousLaunchers=disabledLaunchers(),previousPeers=welcomePeerCount(),wasHosting=!!server?.host?.running;
         server=next;
         if(selectedTaskRow())answerControls();
         forEachPaneWindow(child=>child.messengerPaneServerChanged?.());
@@ -8508,9 +8579,10 @@
           if(state!=='sending'&&updateCancelAttempts.get(key)===state&&(next.update_cancellations||state==='unknown'))updateCancelAttempts.delete(key);
         }
         renderServer();
-        if(previous!==sharedRuns()){
+        const launcherChanged=previousLaunchers!==disabledLaunchers();
+        if(previous!==sharedRuns()||launcherChanged){
           renderTaskList();
-          if(selectedShared)renderThread();
+          if(selectedShared||(launcherChanged&&selectedTaskRow()))renderThread();
         }
         return true;
       }
@@ -8586,7 +8658,26 @@
       if(h.addresses.includes(current))select.value=current;
     }
     // A used or expired invitation is spent: the server no longer lists it.
-    if(invitation&&(!h.running||!(h.open_invitations||[]).includes(invitation.id)))hideInvitation();
+    if(invitation&&!invitation.paired&&(!h.running||!(h.open_invitations||[]).includes(invitation.id)))hideInvitation();
+    const transfer=server.transfer||null;
+    const transferBox=$('network-transfer-box'),transferText=$('network-transfer-text'),transferCancel=$('network-transfer-cancel');
+    if(transferBox&&transferText&&transferCancel){
+      const activeTransfer=Boolean(transfer&&transfer.state);
+      transferBox.hidden=!activeTransfer;
+      if(activeTransfer){
+        const target=transfer.target_name||transfer.target_device_id||tr('выбранный компьютер');
+        let msg='';
+        if(transfer.state==='preparing')msg=tr('Подготовка переноса сервера на «')+target+'»…';
+        else if(transfer.state==='copying')msg=tr('Передача данных сети на «')+target+'»…';
+        else if(transfer.state==='redirecting')msg=tr('Сервер сети перенесён на «')+target+tr('». Компьютеры переподключаются.');
+        else if(transfer.state==='uncertain')msg=tr('Результат переноса сервера на «')+target+tr('» не подтверждён. Автоматического повтора нет — проверьте состояние обоих компьютеров.');
+        else if(transfer.state==='failed')msg=tr('Не удалось перенести сервер на «')+target+'».'+(transfer.error?' '+transfer.error:'');
+        else msg=transfer.error||transfer.state;
+        transferText.textContent=msg;
+        transferText.classList.toggle('am-bad',transfer.state==='failed'||transfer.state==='uncertain');
+        transferCancel.hidden=!(transfer.state==='preparing'||transfer.state==='copying');
+      }
+    }
     // Devices that joined this server are listed in the sidebar.
     renderMachines();
     if(taskSidebarPreview&&tab==='agents')renderAgents();
@@ -8609,6 +8700,8 @@
     const buttons=root.querySelectorAll('[data-screen=server] button');buttons.forEach(b=>b.disabled=serverBusy);
     if(!serverBusy){
       $('host-invite').disabled=!h.addresses.length;
+      const memberInvite=$('member-invite');
+      if(memberInvite)memberInvite.disabled=!m.connected||!m.reachable;
       $('team-grant-save').disabled=$('team-policy').disabled;
       const paired=server.paired_team;
       root.querySelector('[data-team-open=leave]').disabled=m.connected&&!paired?.membership;
@@ -8657,9 +8750,12 @@
     }
   }
   async function invite(){
-    const code=await serverAction({action:'invite',address:$('host-address').value},'host','');
+    const paired=!server?.host?.running&&Boolean(server?.member?.connected);
+    const section=paired?'member':'host';
+    const payload=paired?{action:'invite'}:{action:'invite',address:$('host-address').value};
+    const code=await serverAction(payload,section,'');
     if(!code)return;
-    note('host','');invitation=code;
+    note(section,'');invitation={...code,paired};
     $('invite-code').textContent=code.code;copyState('');
     // The 6-digit code for a computer on the same network (T-052).
     $('invite-short').hidden=!code.short&&!code.short_unavailable;
@@ -8675,7 +8771,7 @@
     tick();inviteTimer=setInterval(tick,15000);
     $('invite-dialog').showModal();$('invite-copy').focus();
     // The invitation is not in the status yet; show it until the next poll.
-    server.host.open_invitations=[...(server.host.open_invitations||[]),code.id];
+    if(!paired)server.host.open_invitations=[...(server.host.open_invitations||[]),code.id];
   }
   async function connectServer(){
     // The computer joins under its one name, «Имя в сети».
@@ -10048,6 +10144,8 @@
   $('host-enable').addEventListener('click',enableServer);
   $('host-disable').addEventListener('click',()=>serverAction({action:'disable'},'host','').then(r=>{if(r){serverEdited=false;hideInvitation();renderServer();}}));
   $('host-invite').addEventListener('click',invite);
+  $('member-invite')?.addEventListener('click',invite);
+  $('network-transfer-cancel')?.addEventListener('click',()=>serverAction({action:'server-transfer-cancel'},networkActionSection(),tr('Перенос сервера отменён.')));
   // The copy icon turns into a check mark once the code is on the clipboard.
   function copyState(state){const b=$('invite-copy');b.toggleAttribute('data-copied',state==='done');
     const label=state==='done'?tr('Скопировано'):state==='failed'?tr('Не удалось скопировать — выделите код вручную'):tr('Скопировать');

@@ -242,6 +242,16 @@ func RunWithOptions(parent context.Context, root string, launcher Launcher, opti
 	server.SetTeamPolicyHandler(sup.pairedTeamPolicy)
 	server.SetTeamLeaveHandler(sup.leaveTeam)
 	server.SetTeamNetworkName(sup.teamNetworkName, sup.renameTeamNetwork)
+	server.SetHostRenameHandler(func(name string) error {
+		if err := store.SetComputerName(name); err != nil {
+			return err
+		}
+		server.NotifyPresence()
+		return nil
+	})
+	server.SetAssignedNameHandler(func(name string) error {
+		return store.SetComputerName(name)
+	})
 	defer server.Close()
 	ln, err := control.Listen(socketRoot)
 	if err != nil {
@@ -345,6 +355,11 @@ func RunWithOptions(parent context.Context, root string, launcher Launcher, opti
 	go func() {
 		defer wg.Done()
 		sup.runAgentVersionChecks(ctx)
+	}()
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		sup.runAgentInstalls(ctx)
 	}()
 	wg.Add(1)
 	go func() {

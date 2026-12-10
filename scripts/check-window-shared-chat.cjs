@@ -24,7 +24,12 @@ const shots = process.env.SCREENSHOT_DIR;
     const empty = {...task, id: 'empty', title: 'Пустая переписка'};
     const shortArchive = {...task, id: 'short-archive', title: 'Короткий общий архив', state: 'done', archived: true, finished_at: at};
     const longArchive = {...shortArchive, id: 'long-archive', title: 'Длинный общий архив'};
-    const peer = {peer: 'origin', name: 'ПК-2', age: 0, tasks: [task, legacy, legacyEmpty, empty, shortArchive, longArchive]};
+    const retained = {...task, id: 'retained', title: 'Сохранённая карточка', started_at: at};
+    const retainedWorker = {...retained, id: 'retained-worker', title: 'Сохранённая карточка с исполнителем'};
+    const retainedDone = {...retained, id: 'retained-done', title: 'Сохранённая после завершения', state: 'done', finished_at: at, keep_open: true};
+    const peer = {peer: 'origin', name: 'ПК-2', age: 0,
+      retained_tasks: {[retained.id]: false, [retainedWorker.id]: true, [retainedDone.id]: false},
+      tasks: [task, legacy, legacyEmpty, empty, shortArchive, longArchive, retained, retainedWorker, retainedDone]};
     const lost = {...legacy, id: 'lost', title: 'Задача другого компьютера'};
     const offline = {peer: 'offline', name: 'ПК-3', age: -1, tasks: [lost]};
     const ownLost = {...lost, id: 'own-lost', title: 'Моя задача на другом компьютере',
@@ -33,7 +38,7 @@ const shots = process.env.SCREENSHOT_DIR;
       item: {kind: 'text', author: 'worker', text, at}});
     const parts = (start, end) => Array.from({length: end - start}, (_, i) => part(start + i));
     let updated = false, failOlder = true, failInitial = true, sourceOffline = false;
-    const requests = [], cacheRequests = [], submissions = [];
+    const requests = [], cacheRequests = [], submissions = [], hidden = [];
     let releaseInitial;
     const initial = new Promise(resolve => { releaseInitial = resolve; });
     let gap = false, missingBoundary = true, staleBoundary = true, archiveOffline = true;
@@ -48,6 +53,14 @@ const shots = process.env.SCREENSHOT_DIR;
     await context.route('http://127.0.0.1:18735/**', async route => {
       const url = new URL(route.request().url());
       const pathname = url.pathname;
+      if (pathname === '/api/task-hide') {
+        assert.equal(route.request().method(), 'POST');
+        const data = route.request().postDataJSON();
+        hidden.push(data);
+        peer.tasks = peer.tasks.filter(task => task.id !== data.task);
+        delete peer.retained_tasks[data.task];
+        return route.fulfill({json: {ok: true}});
+      }
       if (pathname === '/api/shared-task-note') {
         assert.equal(route.request().method(), 'POST');
         const note = route.request().postDataJSON();
@@ -180,6 +193,15 @@ const shots = process.env.SCREENSHOT_DIR;
     const lostLabel = title => row(title).getByText('Связь потеряна', {exact: true});
     assert.match(await lostLabel(ownLost.title).getAttribute('title'), /^«ПК-3» не на связи с /);
     assert.equal(await lostLabel(lost.title).getAttribute('title'), '«ПК-3» больше нет в сети');
+    const retainedRow = row('Сохранённая карточка').filter({hasText: 'Статус не подтверждён'});
+    await retainedRow.getByText('Статус не подтверждён', {exact: true}).waitFor();
+    await row(retainedWorker.title).locator('.am-status-run').waitFor();
+    await row(retainedDone.title).getByText(/^Работал /).waitFor();
+    for (const savedRow of [row(retainedDone.title), retainedRow]) {
+      await savedRow.click({button: 'right'});
+      assert.equal(await page.getByText('Скрыть на этом компьютере', {exact: true}).isVisible(), false);
+    }
+    assert.deepEqual(hidden, []);
     await row(task.title).click();
     const thread = page.locator('#thread');
     const message = text => thread.getByText(text, {exact: true});
@@ -392,7 +414,7 @@ const shots = process.env.SCREENSHOT_DIR;
       await row(task.title, english).getByText('Contact lost', {exact: true}).waitFor();
     }
     assert.deepEqual(errors, []);
-    console.log(engine + ': shared archive opening, anchored pagination, boundary recovery, retry, and shared chat regressions');
+    console.log(engine + ': retained task status and hiding, shared archive opening, anchored pagination, boundary recovery, and retry');
   } finally {
     await browser.close();
   }

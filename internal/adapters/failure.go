@@ -10,10 +10,11 @@ import (
 // Failure reasons of a worker run (T-034). They only explain a failure to the
 // owner and the coordinator; nothing is ever retried because of them.
 const (
-	ReasonUsageLimit = "usage_limit" // the account's usage or plan limit
-	ReasonRateLimit  = "rate_limit"  // too many requests for now
-	ReasonOverload   = "overload"    // the provider is overloaded
-	ReasonSignIn     = "sign_in"     // the CLI is not signed in
+	ReasonUsageLimit = "usage_limit"   // the account's usage or plan limit
+	ReasonRateLimit  = "rate_limit"    // too many requests for now
+	ReasonOverload   = "overload"      // the provider is overloaded
+	ReasonSignIn     = "sign_in"       // the CLI is not signed in
+	ReasonModel      = "invalid_model" // the selected model was rejected by the CLI
 	ReasonOther      = "other"
 )
 
@@ -55,6 +56,8 @@ func classifyFailure(text string) string {
 		return ReasonOverload
 	case has("not logged in", "please log in", "please run /login", "sign in again", "authentication", "unauthorized", "invalid api key", "oauth token") || code == "401":
 		return ReasonSignIn
+	case has("invalid model selection", "unknown model", "is not recognized as a known model", "model not found", "does not support effort"):
+		return ReasonModel
 	}
 	return ReasonOther
 }

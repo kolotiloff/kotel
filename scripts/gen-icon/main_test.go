@@ -51,16 +51,20 @@ func TestSysoUpToDate(t *testing.T) {
 // the group lists all sizes.
 func TestResourceDirectory(t *testing.T) {
 	section, relocs := resources()
-	if len(relocs) != len(iconSizes)+1 {
+	if len(relocs) != len(iconSizes)+2 {
 		t.Fatalf("%d relocations", len(relocs))
 	}
 	first := binary.LittleEndian.Uint32(section[relocs[0]:])
 	if !bytes.HasPrefix(section[first:], []byte("\x89PNG")) {
 		t.Fatal("first icon is not the PNG")
 	}
-	group := binary.LittleEndian.Uint32(section[relocs[len(relocs)-1]:])
+	group := binary.LittleEndian.Uint32(section[relocs[len(iconSizes)]:])
 	if n := binary.LittleEndian.Uint16(section[group+4:]); int(n) != len(iconSizes) {
 		t.Fatalf("group lists %d images", n)
+	}
+	version := binary.LittleEndian.Uint32(section[relocs[len(iconSizes)+1]:])
+	if !bytes.Contains(section[version:], utf16Bytes("FileDescription")) || !bytes.Contains(section[version:], utf16Bytes("Kotel")) {
+		t.Fatal("Windows file description is missing")
 	}
 	small := binary.LittleEndian.Uint32(section[relocs[len(iconSizes)-1]:])
 	if h := binary.LittleEndian.Uint32(section[small+8:]); h != 32 {

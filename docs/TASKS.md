@@ -49,6 +49,19 @@ Order set by the owner (2026-11-08): design first (T-061 agent cards and setting
 
 | ID | Task | Owner | Branch / notes |
 |---|---|---|---|
+| T-447 | Fix Antigravity worker effort-suffixed model selection and startup failure diagnosis (issue #366). | agent | `antigravity/t-447-t-453-issue-366`, D-374. Splits effort-suffixed catalog IDs to `--model`/`--effort`, preserves `result.error`, maps `invalid_model`, and reports startup exit errors accurately. |
+| T-448 | Prevent two Terminal windows from opening on macOS during agent CLI install or sign-in (issue #366). | agent | `antigravity/t-447-t-453-issue-366`, D-375. Reuses Terminal's initial window when freshly launched. |
+| T-449 | Transfer the My Network server to a chosen online computer with confirmation and safe failure handling (issue #366). | agent | `antigravity/t-447-t-453-issue-366`, D-376. Preserves membership, tasks, and pending mailbox messages; reconnects peers; stops safely on failure/uncertain result without retries. |
+| T-450 | Allow remote renaming of My Network computers from the window and coordinator while preserving ID and tasks (issue #366). | agent | `antigravity/t-447-t-453-issue-366`, D-376. Added `device-rename` broker endpoint, context menu dialog, and `rename_computer` MCP tool. |
+| T-451 | Allow obtaining a My Network computer invitation from any paired computer and through the coordinator (issue #366). | agent | `antigravity/t-447-t-453-issue-366`, D-376. Separate from Team gateway invitations; added paired UI button and `network_invite` MCP tool. |
+| T-452 | Provide My Network computer management commands, including removal, with modal warnings and explicit confirmation (issue #366). | agent | `antigravity/t-447-t-453-issue-366`, D-376. Uses shared confirmation dialog for removal and server transfer, and `confirm: true` in `remove_computer` / `transfer_network_server`. |
+| T-453 | Inventory Kotel functions for coordinator access and add coordinator-initiated remote agent CLI installation with local sign-in steps (issue #366). | agent | `antigravity/t-447-t-453-issue-366`, D-377. Documented in [COORDINATOR_ACCESS.md](COORDINATOR_ACCESS.md); added `install_agent_cli` MCP tool and mailbox handler. |
+| T-443 | Integrate task and network fixes and verify an in-place pilot update. | network / window / MCP | Combined candidate locally. See the [rollout plan](RELEASE_PLAN.md#task-and-network-recovery-rollout-t-443t-446). |
+| T-444 | Expose bounded device and broker diagnostics to authorized callers. | diagnostics / network / MCP | Planned. Extend the existing status and diagnostic APIs. |
+| T-445 | Allow normal and emergency remote restarts on enrolled computers. | network / desktop / MCP | Planned. Emergency restart needs a separate platform helper. |
+| T-446 | Complete signed executable and service renaming. | packaging | Planned. Preserve firewall and profile continuity. |
+| T-441 | Refresh retained shared task status and let readers and coordinators hide stale cards locally. | network / window / MCP | D-371. Two-store and Chromium/WebKit regressions passed. Pending release. |
+| T-442 | Explain tasks awaiting a disabled launcher and cancellation delivery, and align Windows and Linux desktop branding. | network / window / packaging | D-372. Native desktop and production server acceptance pending. |
 | T-438 | Rename the network from any paired desktop. | network / window | D-368. Shared name with conflict detection and host-name fallback. Target 1.0.29 with T-437. |
 | T-437 | Disconnect the whole network from any paired computer. | network / window | D-367. Shared confirmation and host-validated departure. Target 1.0.29. |
 | T-436 | Show overlapping commands with their names, status and elapsed time. | window | D-366. Tested matching late ends and the timer in Chromium and WebKit. Pending release. |

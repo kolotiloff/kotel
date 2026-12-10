@@ -19,6 +19,12 @@ func TestAntigravityTaskResume(t *testing.T) {
 	if err != nil || slices.Contains(args, "--conversation") || !slices.Contains(args, "--sandbox") {
 		t.Fatalf("new run argv = %q, error = %v", args, err)
 	}
+	if i := slices.Index(args, "--model"); i < 0 || i+1 >= len(args) || args[i+1] != "gemini-4-neon" {
+		t.Fatalf("expected base --model gemini-4-neon, got %q", args)
+	}
+	if i := slices.Index(args, "--effort"); i < 0 || i+1 >= len(args) || args[i+1] != "high" {
+		t.Fatalf("expected --effort high, got %q", args)
+	}
 	s.Resume = true
 	if _, err := TaskArgs(s); err == nil {
 		t.Fatal("a resumed task accepted a missing conversation")
@@ -60,6 +66,48 @@ func TestAntigravityTaskStream(t *testing.T) {
 	ParseTaskEvent("antigravity", []byte(`{"event":"result","result":{"conversation_id":"10000000-0000-4000-8000-000000000002","status":"SUCCESS"}}`), &wrongID)
 	if wrongID.Completed || !wrongID.Conflicting {
 		t.Fatalf("mismatched result = %+v", wrongID)
+	}
+	var badModel TaskEventResult
+	ParseTaskEvent("antigravity", []byte(`{"event":"result","result":{"conversation_id":"","status":"ERROR","error":"invalid model selection (--model \"gemini-4-hydrogen-low\" --effort \"\"): unknown model"}}`), &badModel)
+	if badModel.Completed || badModel.Reason != ReasonModel || badModel.Failure == "" {
+		t.Fatalf("bad model result = %+v", badModel)
+	}
+}
+
+func TestAntigravityModelEffortSplit(t *testing.T) {
+	cases := []struct {
+		in, model, effort string
+	}{
+		{"gemini-4-hydrogen-low", "gemini-4-hydrogen", "low"},
+		{"gemini-4-hydrogen-xhigh", "gemini-4-hydrogen", "xhigh"},
+		{"gemini-4-carbon-medium", "gemini-4-carbon", "medium"},
+		{"claude-sonnet-5-5-high", "claude-sonnet-5-5", "high"},
+		{"gemini-4-hydrogen[effort=low]", "gemini-4-hydrogen", "low"},
+		{"gemini-pro-orchestrator-neon", "gemini-pro-orchestrator-neon", ""},
+		{"custom-model-low", "custom-model-low", ""},
+	}
+	for _, tc := range cases {
+		s := TaskRunSpec{
+			Provider: "antigravity", CLI: "agy", Messenger: "messenger", DB: "test.db",
+			RunID: "test-run", Receipt: "test-receipt", Profile: ProfileWorker,
+			Model: tc.in,
+		}
+		args, err := TaskArgs(s)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.in, err)
+		}
+		mi := slices.Index(args, "--model")
+		if mi < 0 || args[mi+1] != tc.model {
+			t.Fatalf("%s: got args %q, want --model %q", tc.in, args, tc.model)
+		}
+		ei := slices.Index(args, "--effort")
+		if tc.effort == "" {
+			if ei >= 0 {
+				t.Fatalf("%s: unexpected --effort in %q", tc.in, args)
+			}
+		} else if ei < 0 || args[ei+1] != tc.effort {
+			t.Fatalf("%s: got args %q, want --effort %q", tc.in, args, tc.effort)
+		}
 	}
 }
 

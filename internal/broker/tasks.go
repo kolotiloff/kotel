@@ -151,8 +151,9 @@ func (b *Broker) ShareTasks(peer string, tasks []SharedTask) ([]PeerTasks, error
 			}
 		}
 	}
+	hostPeer := b.HostPeerID()
 	rows, err := b.db.Query(`SELECT s.peer,COALESCE(d.name,''),s.tasks,s.posted_at FROM shared_tasks s LEFT JOIN devices d ON d.id=s.peer
- WHERE s.peer<>? AND (s.peer=? OR (d.id IS NOT NULL AND d.revoked_at IS NULL)) ORDER BY s.peer=? DESC, d.created_at, s.peer`, peer, HostPeer, HostPeer)
+ WHERE s.peer<>? AND (s.peer=? OR (d.id IS NOT NULL AND d.revoked_at IS NULL)) ORDER BY s.peer=? DESC, d.created_at, s.peer`, peer, hostPeer, hostPeer)
 	if err != nil {
 		return nil, err
 	}
@@ -165,7 +166,7 @@ func (b *Broker) ShareTasks(peer string, tasks []SharedTask) ([]PeerTasks, error
 		if err := rows.Scan(&pt.Peer, &pt.Name, &list, &at); err != nil {
 			return nil, err
 		}
-		if pt.Peer == HostPeer {
+		if pt.Peer == hostPeer {
 			pt.Name = hostName
 		}
 		when, err := time.Parse(time.RFC3339, at)
@@ -330,7 +331,7 @@ func (s *Service) ShareTasks(ctx context.Context, n Network, tasks []SharedTask)
 	if s.broker != nil {
 		b := s.broker
 		s.mu.Unlock()
-		return b.ShareTasks(HostPeer, tasks)
+		return b.ShareTasks(b.HostPeerID(), tasks)
 	}
 	c := *s.member
 	s.mu.Unlock()

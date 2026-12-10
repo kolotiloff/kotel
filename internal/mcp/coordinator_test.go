@@ -292,7 +292,7 @@ func TestCoordinatorHandshakeAndTools(t *testing.T) {
 	for _, tool := range resp["result"].(map[string]any)["tools"].([]any) {
 		names = append(names, tool.(map[string]any)["name"].(string))
 	}
-	if strings.Join(names, ",") != "list_agents,agent_version,start_task,wait,tasks,answer,continue_task,archive_task,note_task,task_images,task_output,task_messages,cancel,report_feedback,export_feedback,clear_feedback,update_messenger,cancel_messenger_update" {
+	if strings.Join(names, ",") != "list_agents,agent_version,start_task,wait,tasks,answer,continue_task,archive_task,shared_task_cards,hide_task,note_task,task_images,task_output,task_messages,cancel,report_feedback,export_feedback,clear_feedback,update_messenger,cancel_messenger_update,rename_computer,network_invite,remove_computer,transfer_network_server,install_agent_cli" {
 		t.Fatalf("tools %v", names)
 	}
 	var agents struct {
@@ -334,6 +334,70 @@ func TestCoordinatorArchivesItsFinishedTasks(t *testing.T) {
 	finishRun(t, st, personal, core.DispositionReport, "Reply")
 	if _, ok := c.tool("archive_task", map[string]any{"task_id": personal, "archive_version": 0}, nil); ok {
 		t.Fatal("coordinator archived a personal chat")
+	}
+}
+
+func TestCoordinatorHidesCardsAndOnlyCancelsItsOwnTasks(t *testing.T) {
+	st := newCoordinatorStore(t)
+	c := startCoordinator(t, st, "Game")
+	id := startTasks(t, c, 1, "hide")[0]
+	if _, ok := c.tool("hide_task", map[string]any{"task_id": id}, nil); ok {
+		t.Fatal("hid an unfinished coordinator task")
+	}
+	finishRun(t, st, id, core.DispositionReport, "Done")
+	if msg, ok := c.tool("hide_task", map[string]any{"task_id": id}, nil); !ok {
+		t.Fatal(msg)
+	}
+	if saved, err := st.TaskByID(id); err != nil || saved.State != "done" {
+		t.Fatalf("hide changed the task: %+v, %v", saved, err)
+	}
+	queued := startTasks(t, c, 1, "queued-cancel")[0]
+	var cancelled struct{ State string }
+	if msg, ok := c.tool("cancel", map[string]any{"task_id": queued}, &cancelled); !ok || cancelled.State != "cancelled" {
+		t.Fatalf("cancel did not close a queued task: %+v, %s", cancelled, msg)
+	}
+	if err := st.SetNetwork("broker", "self", []core.NetPeer{{ID: "peer"}}); err != nil {
+		t.Fatal(err)
+	}
+	peers := []core.NetPeerTasks{{Peer: "peer", Name: "Source", Tasks: []core.NetTask{
+		{ID: "stale", Project: "Game", Title: "Saved", State: "running", Chat: true},
+		{ID: "other-project", Project: "Other", Title: "Private project"},
+	}}}
+	if err := st.SetNetTasks(peers); err != nil {
+		t.Fatal(err)
+	}
+	page := core.SharedChatPage{State: "ready", Retained: true, Parts: []core.SharedChatPart{{Key: "saved"}}}
+	if err := st.RecordSharedChatPage("broker", "self", "peer", "stale", "", page); err != nil {
+		t.Fatal(err)
+	}
+	peers[0].Tasks = peers[0].Tasks[1:]
+	if err := st.SetNetTasks(peers); err != nil {
+		t.Fatal(err)
+	}
+	var listing struct {
+		Cards []struct {
+			PeerID   string `json:"peer_id"`
+			TaskID   string `json:"task_id"`
+			Retained bool
+		}
+	}
+	if msg, ok := c.tool("shared_task_cards", map[string]any{}, &listing); !ok || len(listing.Cards) != 1 ||
+		listing.Cards[0].PeerID != "peer" || listing.Cards[0].TaskID != "stale" || !listing.Cards[0].Retained {
+		t.Fatalf("unexpected project cards: %+v, %s", listing, msg)
+	}
+	if _, ok := c.tool("cancel", map[string]any{"task_id": "stale"}, nil); ok {
+		t.Fatal("cancelled a third-party card")
+	}
+	if _, ok := c.tool("hide_task", map[string]any{"peer_id": "peer", "task_id": "other-project"}, nil); ok {
+		t.Fatal("hid a card from another project")
+	}
+	for i := 0; i < 2; i++ {
+		if msg, ok := c.tool("hide_task", map[string]any{"peer_id": "peer", "task_id": "stale"}, nil); !ok {
+			t.Fatalf("hide %d: %s", i, msg)
+		}
+	}
+	if msg, ok := c.tool("shared_task_cards", map[string]any{}, &listing); !ok || len(listing.Cards) != 0 {
+		t.Fatalf("hidden card was still listed: %+v, %s", listing, msg)
 	}
 }
 

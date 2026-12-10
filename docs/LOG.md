@@ -2,6 +2,26 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-10 — T-447–T-453 — Implement GitHub issue #366 on top of T-443
+
+Antigravity implemented all seven tasks from GitHub issue #366 on branch `antigravity/t-447-t-453-issue-366` (branched from `origin/codex/t-443-kotel-recovery`, which integrates PRs #363 and #364): Antigravity effort-suffixed model splitting and startup error diagnosis (T-447), macOS single-window Terminal setup/sign-in fix (T-448), safe My Network server transfer (T-449), remote computer rename (T-450), paired and coordinator My Network invitations (T-451), confirmation-gated computer removal and management (T-452), and coordinator capability inventory (`docs/COORDINATOR_ACCESS.md`) plus remote agent CLI installation with explicit local sign-in steps (T-453). Live multi-device and native desktop acceptance remain pending.
+
+## 2026-12-08 — T-443 — Prepare the recovery integration and rollout
+
+Codex integrated the retained task status and task launch/cancellation fixes, resolved the archive menu conflict, and surfaced remote disabled launchers in coordinator readiness. Added the signed pilot checklist and tracked bounded diagnostics, remote restart, and executable naming as separate implementation items. The full integrated suite found a translation wrapper that its static check could not recognize. Each action now has an explicit wrapper. Updated the coordinator skill to describe current restart availability.
+
+## 2026-12-08 — T-442 — Explain waiting tasks and align desktop branding
+
+Codex distinguished a disabled launcher from a pending worker start, moved inbox handling ahead of the outbound queue, and clarified the cancellation and network indicators. Windows identifies the product as Kotel. Windows and Linux icon exports enlarge the Mac master's artwork within the platform icon slot. Native desktop and production server acceptance remain pending.
+
+## 2026-12-07 — T-441 — Refresh retained shared task status
+
+Codex extended the existing retained chat access check to return the source's current task status and revision. The window identifies retained running cards without live worker evidence and lets the reader hide those cards and retained finished cards locally. A two-store fixture checked that hiding preserves the stored pages and the source conversation. Chromium and WebKit checked the status and the context-menu action.
+
+[T-441 pull request](https://github.com/kolotiloff/kotel/pulls?q=is%3Apr+head%3Acodex%2Ft-441-refresh-retained-task-status)
+
+The coordinator now lists and hides shared cards in its project. Opted-in coordinator chats also expose cancellation and archiving for coordinator tasks. Saved cards remain separate from task execution and keep their conversations after hiding.
+
 ## 2026-12-05 — T-440 — Retire proven stale task reservations
 
 Codex added a startup check that matches ordinary task reservations to recorded runs and checks the worker's process evidence. The macOS race fixture confirms explicit continuation in both storage layouts. Linux and Windows amd64 and arm64 binaries compile. Same-boot Windows jobs with uncertain identity are retained. Acceptance on the affected laptops is pending.

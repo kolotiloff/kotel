@@ -1563,3 +1563,39 @@ In the Team tab, a failed or pending status read on a paired desktop does not bl
 ## D-370 — Retire proven stale task reservations at startup (T-440)
 
 After revoking inherited receipts and before starting the queue, the supervisor may retire an ordinary task reservation in its own data directory. The registry ID, task run ID and full process observation must agree with an interrupted, blocked or terminal run. Linux compares boot UUIDs, Windows requires an advancing OS boot counter, and macOS requires the same host with a different versioned boot session UUID. On the same boot, Unix checks the PID's recorded start token and confirms absence of the process group with the kernel. Windows retains same-boot reservations because a historic job may have lost its name or the name may refer to a newer job. Unknown or mismatched evidence retains the reservation. Write the updated registry through the existing locked, atomic path. Task state, history, follow-up rules and persistent CLI recovery keep their existing behavior.
+
+## D-371 — Refresh the status of retained shared task cards (T-441)
+
+The authenticated retained chat access check carries the source task state, finish time and task revision. The reader merges newer status into its saved card summary and invalidates the project view when the displayed state changes. A retained running card without live worker evidence shows an unconfirmed status. Evidence for workers on the source travels with the access reply and expires 90 seconds after receipt. The reader can hide an unconfirmed or finished retained card through the context menu. A local hide records a visibility flag and preserves the saved conversation. Existing grant checks still govern access to shared history.
+
+The coordinator can list its project's shared cards and hide them locally by source and task ID. Finished coordinator tasks can be hidden from the regular list. Cancellation and archiving use the existing task controls, including in opted-in coordinator chats. Viewing a shared card grants no control over its remote execution.
+
+## D-372 — Explain disabled task launching and network cancellation delivery (T-442)
+
+An explicitly restricted desktop launcher can preserve pending tasks, but the local window and current peers show why it cannot launch them. Older servers can receive the existing readiness payload without the added flag. The receiving supervisor services the inbox before outbound progress and leaves per-recipient message order intact. Broker acceptance and executor confirmation of cancellation remain distinct. Local removal is offered only inside the archive. Task cancellation and archiving continue through the authoritative task record. The computer's network roster entry uses the broker reachability signal when paired. Use the approved icon master with reduced transparent padding on Windows and Linux. The Windows application description and product name are Kotel, with existing installed and runtime paths retained for upgrade, shortcut, and firewall continuity (D-118).
+
+
+## D-373 — Recovery rollout and coordinator readiness (T-443)
+
+Apply D-372's archive menu rule to the retained card UI introduced by D-371. Read-only active cards still display an unconfirmed state when worker evidence expires. The coordinator can query a fresh peer's launcher-disabled signal, and idle computer recommendations omit that peer. Keep a signed in-place pilot gate for the combined changes and track diagnostic access, maintenance authorization, and the executable migration separately.
+
+## D-374 — Split Antigravity effort-suffixed catalog IDs and report startup exit errors accurately (T-447)
+
+When invoking `agy`, known Antigravity catalog model IDs that embed an effort suffix (such as `gemini-4-hydrogen-low`) and have an empty explicit effort are split into `--model <base> --effort <level>` so the CLI accepts them. `parseAntigravityEvent` preserves `result.error`, and model-rejection errors map to `invalid_model` (`ReasonModel`). Startup failures with non-zero exit code, no observed identity, and empty disposition report the exit error instead of falsely claiming an untrusted/different conversation.
+
+## D-375 — Avoid opening a second Terminal window on macOS CLI setup and sign-in (T-448)
+
+On macOS, `startTerminal` checks whether `Terminal.app` was already running before issuing `do script`. When Terminal was launched fresh and already opened its default empty window, the command runs in `front window` instead of spawning a second window.
+
+## D-376 — My Network management, invitations, and safe server transfer (T-449, T-450, T-451, T-452)
+
+Any authenticated member of My Network (the server or a paired computer) can rename a network computer (preserving its computer ID and tasks), obtain a one-time My Network computer invitation (strictly separate from Team gateway invitations), remove a paired computer, or initiate a My Network server transfer. Consequential actions (removing a computer and transferring the server) require a modal warning and explicit confirmation in the window, and an explicit `confirm: true` gate in the coordinator MCP tools.
+
+Server transfer preserves `broker_id`, all peer IDs (including offline devices), tasks, pending mailbox messages, and pending renames. The current host snapshots state to the chosen online successor, verifies successor reachability before switching to `redirecting`, and notifies peers to reconnect to the new server. Failures or uncertain results stop safely without automatic retries or destructive cleanup.
+
+## D-377 — Coordinator capability inventory and remote agent CLI installation (T-453)
+
+[COORDINATOR_ACCESS.md](COORDINATOR_ACCESS.md) inventories Kotel application functions into directly allowed coordinator tools, confirmation-gated consequential tools (`remove_computer`, `transfer_network_server`), and owner-UI-only controls (interactive login/OAuth, security/access toggles, network bootstrap, Team administration, destructive local management).
+
+`install_agent_cli` allows the coordinator to initiate and poll non-interactive installation of a supported agent CLI (`claude`, `codex`, `grok-build`, `antigravity`) on this computer or another online computer in My Network using the fixed official installer, claim-once semantics (no automatic retry on restart), and automatic Kotel registration. It always returns explicit local `sign_in_steps` for the human owner and never automates OAuth or login.
+
