@@ -1599,3 +1599,10 @@ Server transfer preserves `broker_id`, all peer IDs (including offline devices),
 
 `install_agent_cli` allows the coordinator to initiate and poll non-interactive installation of a supported agent CLI (`claude`, `codex`, `grok-build`, `antigravity`) on this computer or another online computer in My Network using the fixed official installer, claim-once semantics (no automatic retry on restart), and automatic Kotel registration. It always returns explicit local `sign_in_steps` for the human owner and never automates OAuth or login.
 
+## D-378 — Update older managed Antigravity `kotel_task` entries and allow `kotel_task` MCP tools in headless runs (T-454)
+
+`EnsureAntigravityTaskServer` recognizes any existing `kotel_task` entry in `~/.gemini/config/mcp_config.json` that has an absolute `command`, `args: ["task-mcp", "--from-env"]`, and only the managed keys (`command`, `args`, optional `tools` boolean map) as Kotel-managed, so runtime path upgrades and eager-tool list additions update the entry in place instead of failing with `MCP server kotel_task is already configured`. Foreign or customized entries (different args, extra keys such as `disabled` or `env`, relative command) continue to be rejected without modifying the file.
+
+Because `agy` headless (`-p`) mode enforces MCP tool permissions (including eager tools) and soft-denies unapproved MCP calls while exiting `0`, `antigravityTaskArgs` now passes `--settings '{"permissions":{"allow":["mcp(kotel_task/*)"]}}'` alongside `--sandbox` for standard worker runs, and `--dangerously-skip-permissions` when `FullAccess` is enabled. This matches the pre-approval behavior of Claude (`--allowedTools`), Codex (`default_tools_approval_mode="approve"`), and Grok Build (`--approve-mcps`) without modifying `~/.gemini/antigravity-cli/settings.json`.
+
+

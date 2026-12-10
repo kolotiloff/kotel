@@ -65,10 +65,12 @@ func EnsureCursorTaskServer(path, messenger string) error {
 	if !filepath.IsAbs(path) || !filepath.IsAbs(messenger) {
 		return errors.New("cursor mcp.json and messenger need absolute paths")
 	}
-	return ensureWorkerMCPConfig(path, messenger, cursorTaskEntry, true)
+	return ensureWorkerMCPConfig(path, messenger, cursorTaskEntry, func(raw json.RawMessage) bool {
+		return managedTaskEntry(raw, cursorTaskEntry)
+	}, true)
 }
 
-func ensureWorkerMCPConfig(path, messenger string, entry func(string) map[string]any, migrateLegacy bool) error {
+func ensureWorkerMCPConfig(path, messenger string, entry func(string) map[string]any, managed func(json.RawMessage) bool, migrateLegacy bool) error {
 	top := map[string]json.RawMessage{}
 	raw, err := os.ReadFile(path)
 	switch {
@@ -93,10 +95,10 @@ func ensureWorkerMCPConfig(path, messenger string, entry func(string) map[string
 	}
 	want, _ := json.Marshal(entry(messenger))
 	current, exists := servers[TaskServerName]
-	if exists && !managedTaskEntry(current, entry) {
+	if exists && !managed(current) {
 		return fmt.Errorf("%s: MCP server %s is already configured", path, TaskServerName)
 	}
-	migrate := migrateLegacy && managedTaskEntry(servers[legacyTaskServerName], entry)
+	migrate := migrateLegacy && managed(servers[legacyTaskServerName])
 	if exists && !migrate && sameJSON(current, want) {
 		return nil
 	}

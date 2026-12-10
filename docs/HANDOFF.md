@@ -8,6 +8,10 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+Branch `antigravity/t-454-agy-mcp-config-and-permissions` (based on `main`) implements T-454 (D-378):
+- `EnsureAntigravityTaskServer` now recognizes older Kotel-managed `kotel_task` entries in `~/.gemini/config/mcp_config.json` across runtime-path and `tools`-map changes and updates them in place, while still rejecting foreign or customized entries untouched.
+- `antigravityTaskArgs` now passes `--settings '{"permissions":{"allow":["mcp(kotel_task/*)"]}}'` with `--sandbox` for standard runs and `--dangerously-skip-permissions` for full-access runs, preventing `agy` headless print mode from soft-denying `kotel_task` MCP calls (`read_task`, `report`, etc.). Live Antigravity worker acceptance remains pending.
+
 Branch `antigravity/t-447-t-453-issue-366` (based on `origin/codex/t-443-kotel-recovery` / PR #365, which already integrates PR #363 and PR #364) implements all seven tasks from GitHub issue #366, reconciled as T-447 through T-453 (since T-444–T-446 are already reserved in `TASKS.md` for recovery rollout items):
 - T-447 (D-374): Splits known Antigravity effort-suffixed catalog IDs into `--model <base> --effort <level>`, preserves `result.error`, classifies `invalid_model`, and reports startup exit errors instead of falsely blaming untrusted conversations.
 - T-448 (D-375): Prevents macOS CLI install/sign-in from opening a second empty Terminal window by running `do script` in `front window` when `Terminal.app` was freshly launched.

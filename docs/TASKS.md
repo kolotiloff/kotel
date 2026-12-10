@@ -49,6 +49,7 @@ Order set by the owner (2026-11-08): design first (T-061 agent cards and setting
 
 | ID | Task | Owner | Branch / notes |
 |---|---|---|---|
+| T-454 | Update older managed Antigravity `kotel_task` entries in `mcp_config.json` and pre-approve `kotel_task` MCP tools in headless `agy` runs. | agent | `antigravity/t-454-agy-mcp-config-and-permissions`, D-378. Fixes `MCP server kotel_task is already configured` on tool-list/runtime upgrades and headless soft-denial of `kotel_task` tools. Live Antigravity worker acceptance pending. |
 | T-447 | Fix Antigravity worker effort-suffixed model selection and startup failure diagnosis (issue #366). | agent | `antigravity/t-447-t-453-issue-366`, D-374. Splits effort-suffixed catalog IDs to `--model`/`--effort`, preserves `result.error`, maps `invalid_model`, and reports startup exit errors accurately. |
 | T-448 | Prevent two Terminal windows from opening on macOS during agent CLI install or sign-in (issue #366). | agent | `antigravity/t-447-t-453-issue-366`, D-375. Reuses Terminal's initial window when freshly launched. |
 | T-449 | Transfer the My Network server to a chosen online computer with confirmation and safe failure handling (issue #366). | agent | `antigravity/t-447-t-453-issue-366`, D-376. Preserves membership, tasks, and pending mailbox messages; reconnects peers; stops safely on failure/uncertain result without retries. |

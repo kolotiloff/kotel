@@ -1,8 +1,10 @@
 package adapters
 
 import (
+	"encoding/json"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -57,8 +59,15 @@ func antigravityTaskArgs(s TaskRunSpec) ([]string, error) {
 	}
 	model, effort = splitAntigravityModelEffort(model, effort)
 	args := []string{s.CLI, "--output-format", "stream-json", "--disable-slash-commands"}
-	if !s.FullAccess {
-		args = append(args, "--sandbox")
+	if s.FullAccess {
+		args = append(args, "--dangerously-skip-permissions")
+	} else {
+		settings, _ := json.Marshal(map[string]any{
+			"permissions": map[string]any{
+				"allow": []string{"mcp(" + TaskServerName + "/*)"},
+			},
+		})
+		args = append(args, "--sandbox", "--settings", string(settings))
 	}
 	if model != "" {
 		args = append(args, "--model", model)
@@ -82,7 +91,30 @@ func EnsureAntigravityTaskServer(profile, messenger string) error {
 	}
 	antigravityConfigMu.Lock()
 	defer antigravityConfigMu.Unlock()
-	return ensureWorkerMCPConfig(filepath.Join(profile, "config", "mcp_config.json"), messenger, antigravityTaskEntry, false)
+	return ensureWorkerMCPConfig(filepath.Join(profile, "config", "mcp_config.json"), messenger, antigravityTaskEntry, isManagedAntigravityTaskEntry, false)
+}
+
+func isManagedAntigravityTaskEntry(raw json.RawMessage) bool {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(raw, &fields) != nil {
+		return false
+	}
+	for key := range fields {
+		switch key {
+		case "command", "args", "tools":
+		default:
+			return false
+		}
+	}
+	var entry struct {
+		Command string                     `json:"command"`
+		Args    []string                   `json:"args"`
+		Tools   map[string]map[string]bool `json:"tools"`
+	}
+	if json.Unmarshal(raw, &entry) != nil || !filepath.IsAbs(entry.Command) {
+		return false
+	}
+	return slices.Equal(entry.Args, []string{"task-mcp", "--from-env"})
 }
 
 func antigravityTaskEntry(messenger string) map[string]any {
