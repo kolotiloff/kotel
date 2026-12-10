@@ -260,16 +260,55 @@ func (u *UsageMetrics) Add(other UsageMetrics) {
 	}
 }
 
+// ContextBreakdown estimates how the current context window is split by category.
+type ContextBreakdown struct {
+	Tools     int64 `json:"tools,omitempty"`
+	Assistant int64 `json:"assistant,omitempty"`
+	Skills    int64 `json:"skills,omitempty"`
+	System    int64 `json:"system,omitempty"`
+	User      int64 `json:"user,omitempty"`
+}
+
+// StepTelemetry records speed, latency, and token metrics for one model call.
+type StepTelemetry struct {
+	Step            int     `json:"step"`
+	Action          string  `json:"action"`
+	TokensPerSec    float64 `json:"tokens_per_sec,omitempty"`
+	TTFTMs          int64   `json:"ttft_ms,omitempty"`
+	PromptTokens    int64   `json:"prompt_tokens,omitempty"`
+	CachedTokens    int64   `json:"cached_tokens,omitempty"`
+	OutputTokens    int64   `json:"output_tokens,omitempty"`
+	CacheHitPercent float64 `json:"cache_hit_percent,omitempty"`
+}
+
+// TaskTelemetry holds live and final per-session speed, usage, context breakdown,
+// and per-step metrics for a single task.
+type TaskTelemetry struct {
+	TokensPerSec    float64           `json:"tokens_per_sec,omitempty"`
+	AvgTokensPerSec float64           `json:"avg_tokens_per_sec,omitempty"`
+	TTFTMs          int64             `json:"ttft_ms,omitempty"`
+	CacheHitPercent float64           `json:"cache_hit_percent,omitempty"`
+	Calls           int               `json:"calls,omitempty"`
+	PromptTokens    int64             `json:"prompt_tokens,omitempty"`
+	CachedTokens    int64             `json:"cached_tokens,omitempty"`
+	OutputTokens    int64             `json:"output_tokens,omitempty"`
+	ContextUsed     int64             `json:"context_used,omitempty"`
+	ContextCapacity int64             `json:"context_capacity,omitempty"`
+	Breakdown       *ContextBreakdown `json:"breakdown,omitempty"`
+	Steps           []StepTelemetry   `json:"steps,omitempty"`
+}
+
 // Event is a JSON line emitted by the local worker to Kotel's supervisor.
 type Event struct {
-	Type        string        `json:"type"`
-	SessionID   string        `json:"session_id,omitempty"`
-	Model       string        `json:"model,omitempty"`
-	Title       string        `json:"title,omitempty"`
-	Text        string        `json:"text,omitempty"`
-	Description string        `json:"description,omitempty"`
-	Usage       *UsageMetrics `json:"usage,omitempty"`
-	Failure     string        `json:"failure,omitempty"`
+	Type        string         `json:"type"`
+	SessionID   string         `json:"session_id,omitempty"`
+	Model       string         `json:"model,omitempty"`
+	Title       string         `json:"title,omitempty"`
+	Text        string         `json:"text,omitempty"`
+	Description string         `json:"description,omitempty"`
+	Usage       *UsageMetrics  `json:"usage,omitempty"`
+	Telemetry   *TaskTelemetry `json:"telemetry,omitempty"`
+	Failure     string         `json:"failure,omitempty"`
 }
 
 // ProbeResult reports the outcome of testing a model server connection and

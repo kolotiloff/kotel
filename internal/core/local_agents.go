@@ -48,6 +48,11 @@ CREATE TABLE IF NOT EXISTS task_local_snapshots (
  snapshot_json TEXT NOT NULL,
  created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS task_local_telemetry (
+ task_id TEXT PRIMARY KEY,
+ telemetry_json TEXT NOT NULL,
+ updated_at TEXT NOT NULL
+);
 `
 
 // SaveLocalEndpoint inserts or updates a local or remote OpenAI-compatible model endpoint.
@@ -532,4 +537,45 @@ func (s *Store) ActiveTasksForLocalEndpoint(endpointID string) ([]LocalModelTask
 		}
 	}
 	return out, rows.Err()
+}
+
+// SaveTaskTelemetry stores the latest live per-session telemetry for one task.
+func (s *Store) SaveTaskTelemetry(taskID string, t *localagent.TaskTelemetry) error {
+	taskID = strings.TrimSpace(taskID)
+	if taskID == "" || t == nil {
+		return nil
+	}
+	raw, err := json.Marshal(t)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`
+		INSERT INTO task_local_telemetry (task_id, telemetry_json, updated_at)
+		VALUES (?, ?, ?)
+		ON CONFLICT(task_id) DO UPDATE SET
+			telemetry_json = excluded.telemetry_json,
+			updated_at = excluded.updated_at
+	`, taskID, string(raw), now())
+	return err
+}
+
+// TaskTelemetry returns the stored per-session telemetry for one task, if any.
+func (s *Store) TaskTelemetry(taskID string) (*localagent.TaskTelemetry, error) {
+	taskID = strings.TrimSpace(taskID)
+	if taskID == "" {
+		return nil, nil
+	}
+	var raw string
+	err := s.db.QueryRow(`SELECT telemetry_json FROM task_local_telemetry WHERE task_id = ?`, taskID).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var t localagent.TaskTelemetry
+	if err := json.Unmarshal([]byte(raw), &t); err != nil {
+		return nil, nil
+	}
+	return &t, nil
 }

@@ -154,6 +154,17 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	var finalText string
 	var lastErrSig string
 	var lastPromptTokens int64
+	var speedSum float64
+	var speedCount int
+	var stepTelemetry []StepTelemetry
+	skillsChars := 0
+	if !opts.Messenger {
+		roots := opts.SkillRoots
+		if len(roots) == 0 {
+			roots = DefaultSkillRoots(opts.Workspace)
+		}
+		skillsChars = len(FormatSkillsPrompt(DiscoverSkills(roots...)))
+	}
 	repeatErrs := 0
 	compactions := 0
 	reviewer := newReviewTracker(opts, profile)
@@ -217,7 +228,6 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 		if turnRes.Usage.PromptTokens > 0 {
 			lastPromptTokens = turnRes.Usage.PromptTokens
 		}
-		emit(Event{Type: "usage", Model: model, Usage: &turnRes.Usage})
 
 		parsed := ParseAssistantOutput(
 			turnRes.Text,
@@ -226,6 +236,49 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 			known,
 			opts.Snapshot.Endpoint.AllowTextToolCalls,
 		)
+
+		if turnRes.Usage.TokensPerSec > 0 {
+			speedSum += turnRes.Usage.TokensPerSec
+			speedCount++
+		}
+		var stepCachePct float64
+		if turnRes.Usage.PromptTokens > 0 {
+			stepCachePct = float64(turnRes.Usage.CachedTokens) * 100 / float64(turnRes.Usage.PromptTokens)
+		}
+		stepTelemetry = append(stepTelemetry, StepTelemetry{
+			Step:            step,
+			Action:          summarizeStepAction(parsed.ToolCalls),
+			TokensPerSec:    turnRes.Usage.TokensPerSec,
+			TTFTMs:          turnRes.Usage.TTFTMs,
+			PromptTokens:    turnRes.Usage.PromptTokens,
+			CachedTokens:    turnRes.Usage.CachedTokens,
+			OutputTokens:    turnRes.Usage.CompletionTokens,
+			CacheHitPercent: stepCachePct,
+		})
+		var avgSpeed float64
+		if speedCount > 0 {
+			avgSpeed = speedSum / float64(speedCount)
+		}
+		var totalCachePct float64
+		if totalUsage.PromptTokens > 0 {
+			totalCachePct = float64(totalUsage.CachedTokens) * 100 / float64(totalUsage.PromptTokens)
+		}
+		ctxUsed := lastPromptTokens + turnRes.Usage.CompletionTokens
+		telemetrySnap := &TaskTelemetry{
+			TokensPerSec:    turnRes.Usage.TokensPerSec,
+			AvgTokensPerSec: avgSpeed,
+			TTFTMs:          turnRes.Usage.TTFTMs,
+			CacheHitPercent: totalCachePct,
+			Calls:           len(stepTelemetry),
+			PromptTokens:    totalUsage.PromptTokens,
+			CachedTokens:    totalUsage.CachedTokens,
+			OutputTokens:    totalUsage.CompletionTokens,
+			ContextUsed:     ctxUsed,
+			ContextCapacity: int64(opts.Snapshot.Endpoint.ContextWindow),
+			Breakdown:       estimateContextBreakdown(history, skillsChars, ctxUsed),
+			Steps:           append([]StepTelemetry(nil), stepTelemetry...),
+		}
+		emit(Event{Type: "usage", Model: model, Usage: &turnRes.Usage, Telemetry: telemetrySnap})
 
 		assistantMsg := Message{
 			Role:      "assistant",
@@ -389,4 +442,68 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 		ReviewReminders: reviewer.remindersSent,
 		Failure:         "max_steps",
 	}, errors.New(msg)
+}
+
+func summarizeStepAction(calls []ToolCall) string {
+	if len(calls) == 0 {
+		return "Ответ модели"
+	}
+	tc := calls[0]
+	name := tc.Function.Name
+	if len(calls) > 1 {
+		return fmt.Sprintf("%s (+%d)", name, len(calls)-1)
+	}
+	return name
+}
+
+func estimateContextBreakdown(history []Message, skillsChars int, totalTokens int64) *ContextBreakdown {
+	var toolsC, assistantC, skillsC, systemC, userC int64
+	for _, m := range history {
+		n := int64(len(m.Content))
+		for _, tc := range m.ToolCalls {
+			n += int64(len(tc.Function.Name) + len(tc.Function.Arguments))
+		}
+		switch m.Role {
+		case "tool":
+			toolsC += n
+		case "assistant":
+			assistantC += n
+		case "system":
+			if int64(skillsChars) > 0 && int64(skillsChars) < n {
+				skillsC += int64(skillsChars)
+				systemC += n - int64(skillsChars)
+			} else {
+				systemC += n
+			}
+		default:
+			userC += n
+		}
+	}
+	sumC := toolsC + assistantC + skillsC + systemC + userC
+	if sumC <= 0 {
+		return nil
+	}
+	if totalTokens <= 0 {
+		totalTokens = sumC / 4
+		if totalTokens < 1 {
+			totalTokens = 1
+		}
+	}
+	scale := func(c int64) int64 {
+		if c <= 0 {
+			return 0
+		}
+		v := (c * totalTokens) / sumC
+		if v == 0 {
+			v = 1
+		}
+		return v
+	}
+	return &ContextBreakdown{
+		Tools:     scale(toolsC),
+		Assistant: scale(assistantC),
+		Skills:    scale(skillsC),
+		System:    scale(systemC),
+		User:      scale(userC),
+	}
 }

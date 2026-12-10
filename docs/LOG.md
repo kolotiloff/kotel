@@ -2745,3 +2745,12 @@ Added automatic context compaction (`internal/localagent/compaction.go` + journa
 
 Wired `provider="local"` through `core.TaskProviders`, automatic `task_local_snapshots` freezing on `StartTask`, `--machine-db` propagation for split project DBs, `supervisor/local_agents.go`, `Presence.LocalAgents`, `control/protocol.go`, and `/api/local-*` routes in `localui/local_agents.go`. Added native Settings -> Agents sections ("Локальные модели" and "Локальные агенты") matching `.am-agent-roster` / `.am-settings-roster` with `+`, trash, switch, and gear controls, plus Connect Server (Probe & Benchmark) and New Local Agent dialogs. Verified with race tests and live browser screenshots at `1200x860`. Remaining: skills integration, engine installer, and Stage 4 (network model proxy + remote VRAM load/unload).
 
+
+## 2026-12-10 · T-455 · Stages 4–5 network model sharing, remote VRAM controls, Strata engine, chat telemetry, and upgraded Stats screen
+
+Completed Stages 4 and 5 on `antigravity/t-455-local-agent-harness` (D-379):
+- Added automatic `SKILL.md` skills discovery, one-click engine install/update/uninstall (`llama.cpp`, `qwen4_fast`/NInfer, `Strata`, `Ollama`), pure-Go GGUF header metadata reader (`context_length` + model name auto-fill), customizable per-model effort presets dialog, and native `Облачные / Локальные` Agents UI with horizontal setting rows and top-right `#notices` toast routing.
+- Added streaming OpenAI model proxy through Kotel's TLS broker (`internal/broker/model_proxy.go`), `Presence.LocalModels`, remote VRAM unload/load across any paired computer in My Network (`internal/supervisor/remote_local_model.go`) with drain-by-default, explicit `force: true` cancel, and `auto_load_blocked` enforcement in `local_worker.go`, plus coordinator MCP tools (`list_local_models`, `unload_local_model`, `load_local_model`) and UI switches.
+- Added live per-session telemetry (`TaskTelemetry`) emitted by `localagent.Run`, persisted in `task_local_telemetry`, and rendered in the task chat composer as a unified `tok/s` + context ring button opening a fixed-height (`322px`) 3-tab popover (`Обзор`, `Расход`, `Шаги`).
+- Upgraded the `Статистика` screen with a spend breakdown block (cache hit %, new input / cache read / output + 3-color bar), smooth SVG trend chart with peak badge and hover tooltips, `По моделям` breakdown card, and `Локальный агент` filter.
+- Verified with race tests and live browser previews (`1280x900`, zero console/CSP errors). Multi-machine GPU acceptance remains for real-device testing.
