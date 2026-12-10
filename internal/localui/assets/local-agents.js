@@ -116,22 +116,21 @@
     stepsIn.title = 'Максимум шагов (итераций)';
     stepsIn.setAttribute('aria-label', 'Максимум шагов');
 
-    const makeToggle = (label, title, initial, flagName) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'am-tab am-local-preset-toggle';
-      btn.textContent = label;
-      btn.title = title;
-      btn.dataset.flag = flagName;
-      btn.setAttribute('aria-pressed', String(Boolean(initial)));
-      btn.addEventListener('click', () => {
-        btn.setAttribute('aria-pressed', String(btn.getAttribute('aria-pressed') !== 'true'));
-      });
-      return btn;
+    const makeCheck = (label, title, initial, flagName) => {
+      const lbl = document.createElement('label');
+      lbl.className = 'am-local-preset-flag';
+      lbl.title = title;
+      const inp = document.createElement('input');
+      inp.type = 'checkbox';
+      inp.className = 'am-checkbox';
+      inp.dataset.flag = flagName;
+      inp.checked = Boolean(initial);
+      lbl.append(inp, document.createTextNode(label));
+      return lbl;
     };
 
-    const testsBtn = makeToggle('Тесты', 'Запускать тесты перед отчётом', pr ? pr.require_tests : true, 'tests');
-    const diffBtn = makeToggle('Diff', 'Перепроверять git diff перед отчётом', pr ? pr.require_diff_review : true, 'diff');
+    const testsLbl = makeCheck('Тесты', 'Запускать тесты перед отчётом', pr ? pr.require_tests : true, 'tests');
+    const diffLbl = makeCheck('Diff', 'Перепроверять git diff перед отчётом', pr ? pr.require_diff_review : true, 'diff');
 
     const delBtn = makeIconBtn('Удалить уровень', 'archive-clear', () => {
       if (box.querySelectorAll('.am-local-preset-row').length > 1) {
@@ -139,7 +138,7 @@
       }
     });
 
-    row.append(nameIn, stepsIn, testsBtn, diffBtn, delBtn);
+    row.append(nameIn, stepsIn, testsLbl, diffLbl, delBtn);
     box.append(row);
   }
 
@@ -149,8 +148,8 @@
     const out = [];
     for (const row of Array.from(box.querySelectorAll('.am-local-preset-row'))) {
       const textInputs = row.querySelectorAll('input[type="text"], input[type="number"]');
-      const testsBtn = row.querySelector('[data-flag="tests"]');
-      const diffBtn = row.querySelector('[data-flag="diff"]');
+      const testsIn = row.querySelector('input[data-flag="tests"]');
+      const diffIn = row.querySelector('input[data-flag="diff"]');
       const name = (textInputs[0]?.value || '').trim();
       const steps = parseInt(textInputs[1]?.value, 10) || 50;
       if (!name) continue;
@@ -160,8 +159,8 @@
         name,
         max_steps: Math.max(1, Math.min(500, steps)),
         step_timeout_s: parseInt(row.dataset.timeout, 10) || 120,
-        require_tests: testsBtn ? testsBtn.getAttribute('aria-pressed') === 'true' : false,
-        require_diff_review: diffBtn ? diffBtn.getAttribute('aria-pressed') === 'true' : false,
+        require_tests: Boolean(testsIn?.checked),
+        require_diff_review: Boolean(diffIn?.checked),
       });
     }
     return out.length ? out : defaultEffortPresets();
