@@ -458,14 +458,11 @@
     if (!b) return;
     const btn = $('local-engines-check-updates');
     if (btn) btn.disabled = true;
-    setStatus($('local-agents-status'), 'Проверяем обновления движков…', false);
     try {
       const res = await b.postAPI('/api/local-engine-check-updates', {}, 20000);
       if (res && res.result) applyState(res.result);
-      const hasUpd = (state.engines || []).some((e) => e.update_available);
-      setStatus($('local-agents-status'), hasUpd ? 'Найдены обновления движков.' : 'Все движки актуальны.', false);
-    } catch (err) {
-      setStatus($('local-agents-status'), err.message || 'Не удалось проверить обновления', true);
+    } catch (_) {
+      // Keep UI quiet; per-engine errors appear in each row.
     } finally {
       if (btn) btn.disabled = false;
     }
@@ -475,17 +472,16 @@
     const b = bridge();
     if (!b) return;
     busyEngines.add(eng.id);
+    eng.error = '';
     render();
-    setStatus($('local-agents-status'), 'Загружаем ' + (eng.name || eng.id) + '…', false);
     try {
       const res = await b.postAPI('/api/local-engine-install', { id: eng.id }, 600000);
       busyEngines.delete(eng.id);
       if (res && res.result) applyState(res.result);
-      setStatus($('local-agents-status'), (eng.name || eng.id) + ' установлен.', false);
     } catch (err) {
       busyEngines.delete(eng.id);
+      eng.error = err.message || 'Не удалось установить движок';
       render();
-      setStatus($('local-agents-status'), err.message || 'Не удалось установить движок', true);
     }
   }
 
@@ -495,9 +491,9 @@
     try {
       const res = await b.postAPI('/api/local-engine-uninstall', { id: eng.id }, 10000);
       if (res && res.result) applyState(res.result);
-      setStatus($('local-agents-status'), (eng.name || eng.id) + ' удалён.', false);
     } catch (err) {
-      setStatus($('local-agents-status'), err.message || 'Не удалось удалить движок', true);
+      eng.error = err.message || 'Не удалось удалить движок';
+      render();
     }
   }
 
@@ -505,19 +501,19 @@
     const b = bridge();
     if (!b) return;
     busyEndpoints.add(ep.id);
+    ep.runtime_error = '';
     render();
-    setStatus($('local-agents-status'), wantLoad ? ('Загружаем ' + ep.name + ' в память…') : ('Выгружаем ' + ep.name + ' и освобождаем VRAM…'), false);
     try {
       const route = wantLoad ? '/api/local-model-load' : '/api/local-model-unload';
       const timeout = wantLoad ? 95000 : 15000;
       const res = await b.postAPI(route, { id: ep.id }, timeout);
       busyEndpoints.delete(ep.id);
       if (res && res.result) applyState(res.result);
-      setStatus($('local-agents-status'), wantLoad ? (ep.name + ' загружена.') : (ep.name + ' выгружена, VRAM освобождена.'), false);
     } catch (err) {
       busyEndpoints.delete(ep.id);
+      ep.runtime_state = 'error';
+      ep.runtime_error = err.message || 'Не удалось изменить состояние модели';
       render();
-      setStatus($('local-agents-status'), err.message || 'Не удалось изменить состояние модели', true);
     }
   }
 
@@ -715,7 +711,6 @@
       const res = await b.postAPI('/api/local-endpoint-save', ep, 6000);
       if (res && res.result) applyState(res.result);
       $('local-endpoint-dialog').close();
-      setStatus($('local-agents-status'), 'Модель сохранена.', false);
     } catch (err) {
       setStatus(status, err.message || 'Не удалось сохранить модель', true);
     }
@@ -727,9 +722,7 @@
     try {
       const res = await b.postAPI('/api/local-endpoint-delete', { id: ep.id }, 6000);
       if (res && res.result) applyState(res.result);
-      setStatus($('local-agents-status'), 'Модель удалена.', false);
-    } catch (err) {
-      setStatus($('local-agents-status'), err.message || 'Не удалось удалить модель', true);
+    } catch (_) {
     }
   }
 
@@ -780,7 +773,6 @@
       const res = await b.postAPI('/api/local-agent-save', payload, 6000);
       if (res && res.result) applyState(res.result);
       $('local-agent-dialog').close();
-      setStatus($('local-agents-status'), 'Локальный агент сохранён.', false);
     } catch (err) {
       setStatus(status, err.message || 'Не удалось сохранить агента', true);
     }
@@ -792,9 +784,7 @@
     try {
       const res = await b.postAPI('/api/local-agent-delete', { id: ag.id }, 6000);
       if (res && res.result) applyState(res.result);
-      setStatus($('local-agents-status'), 'Локальный агент удалён.', false);
-    } catch (err) {
-      setStatus($('local-agents-status'), err.message || 'Не удалось удалить агента', true);
+    } catch (_) {
     }
   }
 

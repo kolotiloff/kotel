@@ -139,7 +139,52 @@ func TestLocalAgentsRoutesAndPreview(t *testing.T) {
 				"task_duration_ms":  4820,
 			})
 			return control.Response{OK: true, Overview: raw}, nil
-		case "local-endpoint-save", "local-endpoint-delete", "local-agent-save", "local-agent-delete", "local-engine-install", "local-engine-uninstall", "local-engine-check-updates", "local-model-load", "local-model-unload":
+		case "local-engine-install":
+			for _, eng := range engines {
+				if eng["id"] == req.Alias {
+					eng["state"] = "installed"
+					eng["managed"] = true
+					eng["update_available"] = false
+					if eng["latest_version"] != nil {
+						eng["version"] = eng["latest_version"]
+					} else if eng["version"] == nil {
+						eng["version"] = "latest"
+					}
+				}
+			}
+			return control.Response{OK: true, Overview: stateJSON()}, nil
+		case "local-engine-uninstall":
+			for _, eng := range engines {
+				if eng["id"] == req.Alias {
+					eng["state"] = "not_installed"
+					eng["managed"] = false
+					eng["update_available"] = false
+				}
+			}
+			return control.Response{OK: true, Overview: stateJSON()}, nil
+		case "local-engine-check-updates":
+			for _, eng := range engines {
+				if eng["id"] == "llama.cpp" && eng["state"] == "installed" {
+					eng["latest_version"] = "b13200"
+					eng["update_available"] = eng["version"] != "b13200"
+				}
+			}
+			return control.Response{OK: true, Overview: stateJSON()}, nil
+		case "local-model-load":
+			for _, ep := range endpoints {
+				if ep["id"] == req.Alias {
+					ep["runtime_state"] = "loaded"
+				}
+			}
+			return control.Response{OK: true, Overview: stateJSON()}, nil
+		case "local-model-unload":
+			for _, ep := range endpoints {
+				if ep["id"] == req.Alias {
+					ep["runtime_state"] = "unloaded"
+				}
+			}
+			return control.Response{OK: true, Overview: stateJSON()}, nil
+		case "local-endpoint-save", "local-endpoint-delete", "local-agent-save", "local-agent-delete":
 			return control.Response{OK: true, Overview: stateJSON()}, nil
 		default:
 			return control.Response{OK: true, Overview: json.RawMessage(`{}`)}, nil
