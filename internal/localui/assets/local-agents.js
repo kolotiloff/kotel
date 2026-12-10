@@ -170,7 +170,7 @@
     const clean = String(path || '').replace(/[\\/]+$/, '');
     const parts = clean.split(/[\\/]/);
     const file = parts[parts.length - 1] || '';
-    return file.replace(/\.gguf$/i, '');
+    return file.replace(/\.(gguf|ninfer|strata)$/i, '');
   }
 
   function makeSVG(paths) {
