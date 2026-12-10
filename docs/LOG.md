@@ -2732,3 +2732,8 @@ Reports for each step are in [reports/](reports/). The handoff is in [HANDOFF.md
 Keep Send now visible and reveal Copy and the existing recall icon on hover or keyboard focus. Use the compact text size and center all actions vertically. Hide the timestamp until delivery and keep the existing rules for read aloud. See D-326.
 
 Align all owner note statuses beneath their bubbles. Offer Copy while the status is visible, and keep the timestamp for the ordinary delivered row. Place the recall cross before the queue caption and shorten the unconfirmed-recall caption.
+
+## 2026-12-10 · T-455 · Stage 1 built-in local agent harness and named local agents (WIP)
+
+Implemented the Stage 1 foundation on `antigravity/t-455-local-agent-harness` (D-379): `internal/localagent` (OpenAI SSE client, live tool-call `ProbeEndpoint`, safe parser, crash-safe `intent → exec → result` journal, 6 workspace + 4 Kotel tools, strict `read-only` blocking `run_command`, KV-cache-friendly deterministic prefix runner), SQLite `local_endpoints`/`local_agents`/`task_local_snapshots`, `Presence.LocalAgents`, `adapters/local_tasks.go`, and `kotel local-worker`. Verified with unit/race tests and a live Mac acceptance run on `llama-server` + `Qwen3-4B-Q4_K_M.gguf` (100% prefix KV-cache hit on step 2, ~58–61 tok/s). Stages 2–4 (compaction, UI/supervisor wiring, engine installer, network model proxy, remote VRAM load/unload) remain.
+

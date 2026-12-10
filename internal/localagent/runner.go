@@ -1,0 +1,317 @@
+package localagent
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+)
+
+// RunOptions configures one execution of Kotel's built-in local harness.
+type RunOptions struct {
+	SessionID   string
+	Snapshot    TaskSnapshot
+	Workspace   string
+	FullAccess  bool
+	OwnerChat   bool
+	Messenger   bool
+	InitialUser string
+	JournalPath string
+	Client      LLMClient
+	Sink        TaskSink
+	Emit        func(Event)
+}
+
+// RunResult summarizes the outcome of one harness run.
+type RunResult struct {
+	SessionID string
+	Model     string
+	Usage     UsageMetrics
+	FinalText string
+	Steps     int
+	Completed bool
+	Failure   string
+}
+
+// BuildSystemPrompt returns a deterministic, KV-cache-friendly system prompt
+// with no dynamic timestamps so prefix caching hits across every step.
+func BuildSystemPrompt(opts RunOptions, profile EffortProfile) string {
+	var b strings.Builder
+	if opts.Messenger {
+		b.WriteString("You are a Kotel test worker. Use ONLY the Kotel tools: call read_task first, then call exactly one of report, ask or ask_owner, then stop.")
+		return b.String()
+	}
+	if opts.OwnerChat {
+		b.WriteString("You are a local coding agent replying directly to the owner inside Kotel. ")
+		if opts.Sink != nil {
+			b.WriteString("First call read_task to read the request and project rules. ")
+		}
+		b.WriteString("Use the available tools carefully and answer in the owner's language.")
+	} else {
+		b.WriteString("You are a local coding agent started by Kotel for one task in this project folder. ")
+		if opts.Sink != nil {
+			b.WriteString("First call read_task to get your task brief and project rules. ")
+		}
+		b.WriteString("Explore only the files you need, read files before editing, and verify code changes with project tests when available. ")
+		if opts.Sink != nil {
+			b.WriteString("Finish with exactly one of report, ask, or ask_owner, then stop.")
+		}
+	}
+	if opts.Snapshot.Agent.ReadOnly {
+		b.WriteString("\nYou are running in strict read-only mode: do not attempt to modify files or run shell commands.")
+	} else if profile.RequireDiffRev {
+		b.WriteString("\nBefore calling report after code changes, review git diff and verify relevant tests pass. If tests were already failing before your edit, report that evidence clearly.")
+	} else if profile.RequireTests {
+		b.WriteString("\nAfter editing code, run relevant project tests before reporting.")
+	}
+	if extra := strings.TrimSpace(opts.Snapshot.Agent.Instructions); extra != "" {
+		b.WriteString("\n\nAgent instructions:\n")
+		b.WriteString(extra)
+	}
+	return b.String()
+}
+
+// Run executes the local agent loop until completion, cancellation, unresolved
+// crash intent, loop limit, or step limit.
+func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
+	emit := opts.Emit
+	if emit == nil {
+		emit = func(Event) {}
+	}
+	model := opts.Snapshot.EffectiveModel()
+	if model == "" {
+		return RunResult{Failure: "missing_model"}, errors.New("local agent model is required")
+	}
+	client := opts.Client
+	if client == nil {
+		client = NewOpenAIClient(opts.Snapshot.Endpoint)
+	}
+	sessionID := strings.TrimSpace(opts.SessionID)
+	if sessionID == "" {
+		sessionID = "local-session"
+	}
+
+	profile := ProfileForEffort(opts.Snapshot.Agent.Effort, opts.Snapshot.Agent.MaxSteps, opts.Snapshot.Agent.StepTimeoutS)
+	journal, err := OpenJournal(opts.JournalPath)
+	if err != nil {
+		return RunResult{SessionID: sessionID, Model: model, Failure: "journal_error"}, err
+	}
+
+	emit(Event{Type: "session_init", SessionID: sessionID, Model: model})
+
+	history, unresolved, err := journal.Load()
+	if err != nil {
+		emit(Event{Type: "failed", Failure: "journal_error", Text: err.Error()})
+		return RunResult{SessionID: sessionID, Model: model, Failure: "journal_error"}, err
+	}
+	if unresolved != nil {
+		msg := unresolved.Error()
+		emit(Event{Type: "failed", Failure: "uncertain_tool_outcome", Text: msg})
+		return RunResult{SessionID: sessionID, Model: model, Failure: "uncertain_tool_outcome"}, unresolved
+	}
+
+	toolbox := NewToolbox(opts.Workspace, opts.Snapshot.Agent.ReadOnly, opts.FullAccess, opts.Messenger, opts.Sink, profile.StepTimeout)
+	tools := toolbox.Definitions()
+	known := toolbox.KnownToolMap()
+
+	// Initialize append-only history on first run, keeping a fixed prefix.
+	if len(history) == 0 {
+		sysMsg := Message{Role: "system", Content: BuildSystemPrompt(opts, profile)}
+		if err := journal.AppendMessage(sysMsg); err != nil {
+			return RunResult{SessionID: sessionID, Model: model, Failure: "journal_error"}, err
+		}
+		history = append(history, sysMsg)
+	}
+	initialUser := strings.TrimSpace(opts.InitialUser)
+	if initialUser == "" {
+		initialUser = "Begin by calling read_task."
+	}
+	userMsg := Message{Role: "user", Content: initialUser}
+	if err := journal.AppendMessage(userMsg); err != nil {
+		return RunResult{SessionID: sessionID, Model: model, Failure: "journal_error"}, err
+	}
+	history = append(history, userMsg)
+
+	var totalUsage UsageMetrics
+	var finalText string
+	var lastErrSig string
+	repeatErrs := 0
+
+	for step := 1; step <= profile.MaxSteps; step++ {
+		if ctx.Err() != nil {
+			emit(Event{Type: "failed", Failure: "cancelled", Text: ctx.Err().Error()})
+			return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step - 1, Failure: "cancelled"}, ctx.Err()
+		}
+
+		thinkingOpen := false
+		turnRes, err := client.StreamChat(ctx, ChatRequest{
+			Model:           model,
+			Messages:        history,
+			Tools:           tools,
+			ReasoningEffort: profile.Effort,
+		}, StreamCallbacks{
+			OnReasoningDelta: func(delta string) {
+				if !thinkingOpen {
+					thinkingOpen = true
+					emit(Event{Type: "thinking_start", Title: fmt.Sprintf("step-%d", step)})
+				}
+			},
+			OnTextDelta: func(delta string) {
+				if thinkingOpen {
+					thinkingOpen = false
+					emit(Event{Type: "thinking_end", Title: fmt.Sprintf("step-%d", step)})
+				}
+				emit(Event{Type: "text_delta", Text: delta})
+			},
+		})
+		if thinkingOpen {
+			emit(Event{Type: "thinking_end", Title: fmt.Sprintf("step-%d", step)})
+		}
+		if err != nil {
+			failure := "provider_error"
+			if ctx.Err() != nil {
+				failure = "cancelled"
+			}
+			emit(Event{Type: "failed", Failure: failure, Text: err.Error()})
+			return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Failure: failure}, err
+		}
+
+		totalUsage.Add(turnRes.Usage)
+		emit(Event{Type: "usage", Model: model, Usage: &turnRes.Usage})
+
+		parsed := ParseAssistantOutput(
+			turnRes.Text,
+			turnRes.Reasoning,
+			turnRes.ToolCalls,
+			known,
+			opts.Snapshot.Endpoint.AllowTextToolCalls,
+		)
+
+		assistantMsg := Message{
+			Role:      "assistant",
+			Content:   parsed.Text,
+			ToolCalls: parsed.ToolCalls,
+		}
+		if err := journal.AppendMessage(assistantMsg); err != nil {
+			return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Failure: "journal_error"}, err
+		}
+		history = append(history, assistantMsg)
+
+		if parsed.Text != "" {
+			finalText = parsed.Text
+		}
+
+		if len(parsed.ToolCalls) == 0 {
+			if len(parsed.Rejected) > 0 {
+				note := "Your previous tool call was rejected (" + strings.Join(parsed.Rejected, "; ") + "). Use only allowed tools with valid JSON arguments."
+				errMsg := Message{Role: "user", Content: note}
+				_ = journal.AppendMessage(errMsg)
+				history = append(history, errMsg)
+				continue
+			}
+			// Direct final answer without tool calls completes the turn.
+			emit(Event{Type: "completed", Model: model, Text: finalText, Usage: &totalUsage})
+			return RunResult{
+				SessionID: sessionID,
+				Model:     model,
+				Usage:     totalUsage,
+				FinalText: finalText,
+				Steps:     step,
+				Completed: true,
+			}, nil
+		}
+
+		for _, tc := range parsed.ToolCalls {
+			if ctx.Err() != nil {
+				emit(Event{Type: "failed", Failure: "cancelled", Text: ctx.Err().Error()})
+				return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Failure: "cancelled"}, ctx.Err()
+			}
+
+			mutating := IsMutating(tc.Function.Name)
+			if mutating {
+				if err := journal.RecordIntent(tc.ID, tc.Function.Name, tc.Function.Arguments); err != nil {
+					emit(Event{Type: "failed", Failure: "journal_error", Text: err.Error()})
+					return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Failure: "journal_error"}, err
+				}
+			}
+
+			if !isKotelOp(tc.Function.Name) {
+				emit(Event{Type: "command_start", Title: tc.ID, Text: tc.Function.Name, Description: tc.Function.Arguments})
+			}
+
+			outcome := toolbox.Execute(ctx, tc)
+
+			if mutating {
+				errText := ""
+				if outcome.IsError {
+					errText = outcome.Output
+				}
+				if err := journal.RecordResult(tc.ID, tc.Function.Name, outcome.Output, errText); err != nil {
+					emit(Event{Type: "failed", Failure: "journal_error", Text: err.Error()})
+					return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Failure: "journal_error"}, err
+				}
+			}
+
+			if !isKotelOp(tc.Function.Name) {
+				emit(Event{Type: "command_end", Title: tc.ID, Text: outcome.Summary})
+			}
+
+			toolMsg := Message{
+				Role:       "tool",
+				ToolCallID: tc.ID,
+				Name:       tc.Function.Name,
+				Content:    outcome.Output,
+			}
+			if err := journal.AppendMessage(toolMsg); err != nil {
+				return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Failure: "journal_error"}, err
+			}
+			history = append(history, toolMsg)
+
+			if outcome.Terminal {
+				emit(Event{Type: "completed", Model: model, Text: finalText, Usage: &totalUsage})
+				return RunResult{
+					SessionID: sessionID,
+					Model:     model,
+					Usage:     totalUsage,
+					FinalText: finalText,
+					Steps:     step,
+					Completed: true,
+				}, nil
+			}
+
+			if outcome.IsError {
+				sig := tc.Function.Name + ":" + outcome.Output
+				if sig == lastErrSig {
+					repeatErrs++
+				} else {
+					lastErrSig = sig
+					repeatErrs = 1
+				}
+				if repeatErrs >= profile.MaxRepeats {
+					msg := fmt.Sprintf("stopped after %d identical tool errors (%s)", repeatErrs, tc.Function.Name)
+					emit(Event{Type: "failed", Failure: "loop_detected", Text: msg})
+					return RunResult{
+						SessionID: sessionID,
+						Model:     model,
+						Usage:     totalUsage,
+						Steps:     step,
+						Failure:   "loop_detected",
+					}, errors.New(msg)
+				}
+			} else {
+				lastErrSig = ""
+				repeatErrs = 0
+			}
+		}
+	}
+
+	msg := fmt.Sprintf("reached step limit (%d steps)", profile.MaxSteps)
+	emit(Event{Type: "failed", Failure: "max_steps", Text: msg})
+	return RunResult{
+		SessionID: sessionID,
+		Model:     model,
+		Usage:     totalUsage,
+		Steps:     profile.MaxSteps,
+		Failure:   "max_steps",
+	}, errors.New(msg)
+}

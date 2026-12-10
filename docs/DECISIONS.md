@@ -1599,3 +1599,18 @@ Server transfer preserves `broker_id`, all peer IDs (including offline devices),
 
 `install_agent_cli` allows the coordinator to initiate and poll non-interactive installation of a supported agent CLI (`claude`, `codex`, `grok-build`, `antigravity`) on this computer or another online computer in My Network using the fixed official installer, claim-once semantics (no automatic retry on restart), and automatic Kotel registration. It always returns explicit local `sign_in_steps` for the human owner and never automates OAuth or login.
 
+## D-379 — Built-in Go local agent harness, named local agents, and pluggable OpenAI-compatible engines (T-455)
+
+Kotel provides a built-in Go agent harness (`internal/localagent`) invoked via the `kotel local-worker` subcommand so local model tasks inherit Kotel's process-group lifecycle, cancellation, and D-021/reservation invariants. Inference engines (`llama.cpp`, `qwen4_fast`/`NInfer`, `Strata`, `Ollama`, or any OpenAI-compatible server) remain external and pluggable rather than embedded in the Kotel binary.
+
+Multiple named local agents share `provider = "local"` with a permanent `agent_id`, display name, endpoint binding, optional `read_only` mode, `effort` (`low`, `medium`, `high`), and custom instructions. Storage uses dedicated `local_endpoints`, `local_agents`, and immutable `task_local_snapshots` tables so existing `(computer, provider)` registrations stay backward-compatible and running tasks remain reproducible if an agent is renamed or retargeted. Network presence advertises named local agents via optional `Presence.LocalAgents` with unique IDs per computer.
+
+Safety and performance invariants:
+- `ProbeEndpoint` verifies both `/v1/models` and a live tool-call round-trip (`kotel_probe_ping`).
+- Strict `read-only` mode blocks all mutating tools, including `run_command`.
+- Text-tag `<tool_call>` parsing is opt-in and ignores tags inside `<think>...</think>` blocks and fenced code blocks.
+- Every tool execution records an fsynced `intent` before running and `tool_result` after; resuming a session with an unresolved intent refuses automatic retry and stops with an explanation.
+- System prompt and tool definitions stay deterministic and append-only (no dynamic timestamps in the prefix) to maximize server-side KV-cache reuse.
+- Planned Stage 4 adds remote model load/unload (`Загрузить модель` / `Выгрузить модель и освободить VRAM`) from any paired computer or authorized coordinator, draining active requests by default, reporting affected tasks with an explicit cancel option, confirming VRAM release, and blocking auto-reload while the GPU is reserved for another workload (such as Unity).
+
+
