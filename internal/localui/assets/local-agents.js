@@ -61,8 +61,6 @@
     const row = document.createElement('div');
     row.className = 'am-local-preset-row';
     row.dataset.id = pr?.id || '';
-    row.dataset.requireTests = String(pr?.require_tests ?? true);
-    row.dataset.requireDiff = String(pr?.require_diff_review ?? true);
     row.dataset.timeout = String(pr?.step_timeout_s || 180);
 
     const nameIn = document.createElement('input');
@@ -81,13 +79,29 @@
     stepsIn.title = 'Максимум шагов (итераций)';
     stepsIn.setAttribute('aria-label', 'Максимум шагов');
 
+    const testsLbl = document.createElement('label');
+    testsLbl.className = 'am-local-preset-flag';
+    testsLbl.title = 'Запускать тесты перед отчётом';
+    const testsIn = document.createElement('input');
+    testsIn.type = 'checkbox';
+    testsIn.checked = pr ? Boolean(pr.require_tests) : true;
+    testsLbl.append(testsIn, document.createTextNode('Тесты'));
+
+    const diffLbl = document.createElement('label');
+    diffLbl.className = 'am-local-preset-flag';
+    diffLbl.title = 'Перепроверять git diff перед отчётом';
+    const diffIn = document.createElement('input');
+    diffIn.type = 'checkbox';
+    diffIn.checked = pr ? Boolean(pr.require_diff_review) : true;
+    diffLbl.append(diffIn, document.createTextNode('Diff'));
+
     const delBtn = makeIconBtn('Удалить уровень', 'archive-clear', () => {
       if (box.querySelectorAll('.am-local-preset-row').length > 1) {
         row.remove();
       }
     });
 
-    row.append(nameIn, stepsIn, delBtn);
+    row.append(nameIn, stepsIn, testsLbl, diffLbl, delBtn);
     box.append(row);
   }
 
@@ -96,9 +110,10 @@
     if (!box) return defaultEffortPresets();
     const out = [];
     for (const row of Array.from(box.querySelectorAll('.am-local-preset-row'))) {
-      const inputs = row.querySelectorAll('input');
-      const name = (inputs[0]?.value || '').trim();
-      const steps = parseInt(inputs[1]?.value, 10) || 50;
+      const textInputs = row.querySelectorAll('input[type="text"], input[type="number"]');
+      const checks = row.querySelectorAll('input[type="checkbox"]');
+      const name = (textInputs[0]?.value || '').trim();
+      const steps = parseInt(textInputs[1]?.value, 10) || 50;
       if (!name) continue;
       const id = row.dataset.id || slugifyPreset(name);
       out.push({
@@ -106,8 +121,8 @@
         name,
         max_steps: Math.max(1, Math.min(500, steps)),
         step_timeout_s: parseInt(row.dataset.timeout, 10) || 120,
-        require_tests: row.dataset.requireTests !== 'false',
-        require_diff_review: row.dataset.requireDiff === 'true',
+        require_tests: Boolean(checks[0]?.checked),
+        require_diff_review: Boolean(checks[1]?.checked),
       });
     }
     return out.length ? out : defaultEffortPresets();
