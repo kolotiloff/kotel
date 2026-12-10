@@ -494,8 +494,9 @@
     try {
       const res = await b.postAPI('/api/local-engine-check-updates', {}, 20000);
       if (res && res.result) applyState(res.result);
-    } catch (_) {
-      // Keep UI quiet; per-engine errors appear in each row.
+      if (b.showError) b.showError(null);
+    } catch (err) {
+      if (b.showError) b.showError(err);
     } finally {
       if (btn) btn.disabled = false;
     }
@@ -524,9 +525,13 @@
     try {
       const res = await b.postAPI('/api/local-engine-uninstall', { id: eng.id }, 10000);
       if (res && res.result) applyState(res.result);
+      if (b.showError) b.showError(null);
     } catch (err) {
-      eng.error = err.message || 'Не удалось удалить движок';
-      render();
+      if (b.showError) b.showError(err);
+      else {
+        eng.error = err.message || 'Не удалось удалить движок';
+        render();
+      }
     }
   }
 
@@ -758,7 +763,9 @@
     try {
       const res = await b.postAPI('/api/local-endpoint-delete', { id: ep.id }, 6000);
       if (res && res.result) applyState(res.result);
-    } catch (_) {
+      if (b.showError) b.showError(null);
+    } catch (err) {
+      if (b.showError) b.showError(err);
     }
   }
 
@@ -819,7 +826,9 @@
     try {
       const res = await b.postAPI('/api/local-agent-delete', { id: ag.id }, 6000);
       if (res && res.result) applyState(res.result);
-    } catch (_) {
+      if (b.showError) b.showError(null);
+    } catch (err) {
+      if (b.showError) b.showError(err);
     }
   }
 

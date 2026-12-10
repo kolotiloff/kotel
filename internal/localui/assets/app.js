@@ -531,7 +531,7 @@
     if(response.status===400)throw Error(tr('Проверьте введённые данные.'));
     throw Error(tr('Действие не подтверждено. Проверьте состояние и повторите.'));
   }
-  window.__kotelLocalAPI={api,postAPI};
+  window.__kotelLocalAPI={api,postAPI,showError};
   function minutes(from,to,now=Date.now()){
     const a=Date.parse(from),b=to?Date.parse(to):now;
     if(isNaN(a)||isNaN(b))return '';
