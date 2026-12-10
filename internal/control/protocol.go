@@ -1157,6 +1157,79 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 			return Response{OK: false, Error: err.Error()}
 		}
 		return Response{OK: true, Overview: raw}
+	case "local-engine-install":
+		h, ok := handler.(interface {
+			InstallLocalEngine(context.Context, string) (any, error)
+		})
+		if !ok {
+			return Response{OK: false, Error: "unsupported"}
+		}
+		data, err := h.InstallLocalEngine(ctx, request.Alias)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
+	case "local-engine-uninstall":
+		h, ok := handler.(interface {
+			UninstallLocalEngine(string) (any, error)
+		})
+		if !ok {
+			return Response{OK: false, Error: "unsupported"}
+		}
+		data, err := h.UninstallLocalEngine(request.Alias)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
+	case "local-model-load":
+		h, ok := handler.(interface {
+			LoadLocalModel(context.Context, string) (any, error)
+		})
+		if !ok {
+			return Response{OK: false, Error: "unsupported"}
+		}
+		data, err := h.LoadLocalModel(ctx, request.Alias)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
+	case "local-model-unload":
+		h, ok := handler.(interface {
+			UnloadLocalModel(context.Context, string, bool) (any, error)
+		})
+		if !ok {
+			return Response{OK: false, Error: "unsupported"}
+		}
+		var in struct {
+			ID    string `json:"id"`
+			Force bool   `json:"force"`
+		}
+		_ = json.Unmarshal(request.Payload, &in)
+		id := strings.TrimSpace(in.ID)
+		if id == "" {
+			id = request.Alias
+		}
+		data, err := h.UnloadLocalModel(ctx, id, in.Force)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
 	default:
 		return Response{OK: false, Error: "неизвестная команда"}
 	}

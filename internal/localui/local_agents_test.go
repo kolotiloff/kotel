@@ -15,24 +15,62 @@ import (
 )
 
 func TestLocalAgentsRoutesAndPreview(t *testing.T) {
-	endpoints := []map[string]any{
+	engines := []map[string]any{
 		{
-			"id":             "ep-4090",
-			"name":           "RTX 4090 Qwen4",
-			"base_url":       "http://127.0.0.1:8080",
-			"model":          "Qwen4-35B-A3B",
-			"engine":         "qwen4_fast",
-			"context_window": 65536,
-			"memory_mode":    "vram",
+			"id":          "llama.cpp",
+			"name":        "llama.cpp",
+			"description": "Универсальный движок для GGUF на macOS, Windows и Linux",
+			"state":       "installed",
+			"managed":     true,
+			"can_install": true,
 		},
 		{
+			"id":           "qwen4_fast",
+			"name":         "qwen4_fast (NInfer)",
+			"description":  "Максимальная скорость для Qwen4 на NVIDIA GPU",
+			"state":        "not_installed",
+			"can_install":  false,
+			"download_url": "https://github.com/iamwavecut/ninfer-all/releases",
+		},
+		{
+			"id":           "strata",
+			"name":         "Strata",
+			"description":  "Высокая скорость генерации и длинный контекст",
+			"state":        "not_installed",
+			"can_install":  false,
+			"download_url": "https://github.com/ggml-org/llama.cpp/releases",
+		},
+		{
+			"id":           "ollama",
+			"name":         "Ollama",
+			"description":  "Локальный сервер моделей с простой установкой",
+			"state":        "not_installed",
+			"can_install":  false,
+			"download_url": "https://ollama.com/download",
+		},
+	}
+	endpoints := []map[string]any{
+		{
 			"id":             "ep-mac",
-			"name":           "MacBook локально",
+			"name":           "Qwen3 4B",
+			"mode":           "managed",
+			"model_path":     "/Users/demo/Models/Qwen3-4B-Q4_K_M.gguf",
 			"base_url":       "http://127.0.0.1:18089",
 			"model":          "Qwen3-4B-Q4_K_M",
 			"engine":         "llama.cpp",
 			"context_window": 32768,
 			"memory_mode":    "vram+ram",
+			"runtime_state":  "loaded",
+		},
+		{
+			"id":             "ep-4090",
+			"name":           "RTX 4090 Qwen4",
+			"mode":           "remote",
+			"base_url":       "http://127.0.0.1:8080",
+			"model":          "Qwen4-35B-A3B",
+			"engine":         "qwen4_fast",
+			"context_window": 65536,
+			"memory_mode":    "vram",
 		},
 	}
 	agents := []map[string]any{
@@ -63,6 +101,7 @@ func TestLocalAgentsRoutesAndPreview(t *testing.T) {
 
 	stateJSON := func() json.RawMessage {
 		raw, _ := json.Marshal(map[string]any{
+			"engines":   engines,
 			"endpoints": endpoints,
 			"agents":    agents,
 		})
@@ -109,7 +148,7 @@ func TestLocalAgentsRoutesAndPreview(t *testing.T) {
 				"task_duration_ms":  4820,
 			})
 			return control.Response{OK: true, Overview: raw}, nil
-		case "local-endpoint-save", "local-endpoint-delete", "local-agent-save", "local-agent-delete":
+		case "local-endpoint-save", "local-endpoint-delete", "local-agent-save", "local-agent-delete", "local-engine-install", "local-engine-uninstall", "local-model-load", "local-model-unload":
 			return control.Response{OK: true, Overview: stateJSON()}, nil
 		default:
 			return control.Response{OK: true, Overview: json.RawMessage(`{}`)}, nil
@@ -155,6 +194,27 @@ func TestLocalAgentsRoutesAndPreview(t *testing.T) {
 	benchResp.Body.Close()
 	if benchResp.StatusCode != http.StatusOK {
 		t.Fatalf("expected 200 for POST /api/local-endpoint-benchmark, got %d", benchResp.StatusCode)
+	}
+
+	for _, tc := range []struct {
+		path string
+		body string
+	}{
+		{"/api/local-engine-install", `{"id":"llama.cpp"}`},
+		{"/api/local-model-load", `{"id":"ep-mac"}`},
+		{"/api/local-model-unload", `{"id":"ep-mac"}`},
+	} {
+		r, _ := http.NewRequest(http.MethodPost, srv.URL+tc.path, strings.NewReader(tc.body))
+		r.Header.Set("Authorization", "Bearer "+token)
+		r.Header.Set("Content-Type", "application/json")
+		resp, err := http.DefaultClient.Do(r)
+		if err != nil {
+			t.Fatalf("POST %s: %v", tc.path, err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("expected 200 for POST %s, got %d", tc.path, resp.StatusCode)
+		}
 	}
 
 	if os.Getenv("KOTEL_UI_PREVIEW_WAIT") == "1" {

@@ -159,12 +159,23 @@
   </div>
 </form></div></div></div>
 <aside class="am-queue-panel" id="task-panel" aria-label="Задачи"><div class="am-queue-header"><div class="am-task-list-head"><h3><span id="task-list-heading">Задачи</span> <span class="am-queue-count" id="task-count"></span></h3><button id="archive-clear" class="am-icon-btn am-chrome-icon" type="button" aria-label="Очистить архив" title="Очистить архив" aria-haspopup="dialog" aria-controls="confirm-dialog" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6m4-6v6"/></svg></button><span id="archive-agent-name" class="am-small am-muted" hidden></span><div class="am-task-filter"><label for="agent-filter" class="am-visually-hidden">Агент</label><select id="agent-filter"><option value="">Все агенты</option><option value="claude" data-provider="claude">Claude Code</option><option value="codex" data-provider="codex">Codex</option><option value="cursor" data-provider="cursor">Grok Build</option><option value="antigravity" data-provider="antigravity">Google Antigravity</option></select></div></div></div><div class="am-queue-list am-task-list" id="task-list"></div></aside></div></section>
-<section data-screen="agents" class="am-screen" hidden><h2 id="agents-settings-title">Агенты</h2><div id="access-bar" class="am-access-bar" hidden><div class="am-access-row"><div class="am-access-text"><p id="access-title" class="am-access-title">Полный доступ для агентов</p><p class="am-access-note">Разрешает агентам этого компьютера работать с файлами и сетью без подтверждения.</p></div><button id="access-toggle" class="am-switch" type="button" role="switch" aria-checked="false" aria-labelledby="access-title"></button></div><div class="am-access-row am-setting-row"><div class="am-access-text"><p id="net-full-title" class="am-access-title">Полный доступ для задач из сети</p><p class="am-access-note">Если выключить, задачи с других компьютеров всегда выполняются с ограничениями.</p></div><button id="net-full-toggle" class="am-switch" type="button" role="switch" aria-checked="true" aria-labelledby="net-full-title"></button></div></div><div id="agents" class="am-cards"></div>
-<div id="local-agents-section" class="am-local-section">
+<section data-screen="agents" class="am-screen" hidden><h2 id="agents-settings-title">Агенты</h2>
+<div class="am-segmented-tabs am-agents-scope-tabs" role="tablist" aria-label="Тип агентов" data-animated>
+  <button id="agents-tab-cloud" type="button" role="tab" aria-controls="agents-cloud-panel" aria-selected="true">Облачные</button>
+  <button id="agents-tab-local" type="button" role="tab" aria-controls="local-agents-section" aria-selected="false" tabindex="-1">Локальные</button>
+</div>
+<div id="agents-cloud-panel" role="tabpanel" aria-labelledby="agents-tab-cloud">
+<div id="access-bar" class="am-access-bar" hidden><div class="am-access-row"><div class="am-access-text"><p id="access-title" class="am-access-title">Полный доступ для агентов</p><p class="am-access-note">Разрешает агентам этого компьютера работать с файлами и сетью без подтверждения.</p></div><button id="access-toggle" class="am-switch" type="button" role="switch" aria-checked="false" aria-labelledby="access-title"></button></div><div class="am-access-row am-setting-row"><div class="am-access-text"><p id="net-full-title" class="am-access-title">Полный доступ для задач из сети</p><p class="am-access-note">Если выключить, задачи с других компьютеров всегда выполняются с ограничениями.</p></div><button id="net-full-toggle" class="am-switch" type="button" role="switch" aria-checked="true" aria-labelledby="net-full-title"></button></div></div><div id="agents" class="am-cards"></div>
+</div>
+<div id="local-agents-section" class="am-local-section" role="tabpanel" aria-labelledby="agents-tab-local" hidden>
+  <section id="local-engines-roster" class="am-settings-roster" aria-labelledby="local-engines-title">
+    <h3 id="local-engines-title" class="am-settings-card-title">Движки</h3>
+    <div id="local-engines-list"></div>
+  </section>
   <section id="local-endpoints-roster" class="am-agent-roster am-settings-roster" aria-labelledby="local-models-title">
     <h3 id="local-models-title" class="am-settings-card-title am-local-roster-title">
       <span>Локальные модели</span>
-      <button id="local-endpoint-add" class="am-icon-btn am-card-icon" type="button" aria-label="Подключить сервер" title="Подключить сервер"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></button>
+      <button id="local-endpoint-add" class="am-icon-btn am-card-icon" type="button" aria-label="Добавить модель" title="Добавить модель"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></button>
     </h3>
   </section>
   <section id="local-agents-roster" class="am-agent-roster am-settings-roster" aria-labelledby="local-agents-title">
@@ -341,16 +352,25 @@
 </div></dialog>
 <dialog id="local-endpoint-dialog" class="am-session-dialog" aria-labelledby="local-endpoint-title">
   <div class="am-dialog-header">
-    <h3 id="local-endpoint-title">Подключить сервер модели</h3>
+    <h3 id="local-endpoint-title">Добавить модель</h3>
     <button id="local-endpoint-close" class="am-icon-btn am-close-x" type="button" aria-label="Закрыть" title="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
   <div class="am-dialog-body am-setup-body">
     <input id="local-ep-id" type="hidden">
-    <label class="am-field" for="local-ep-name">Название<input id="local-ep-name" type="text" maxlength="64" autocomplete="off" placeholder="Например, RTX 4090 Qwen4"></label>
+    <div class="am-segmented-tabs" role="tablist" aria-label="Способ подключения" data-animated>
+      <button id="local-ep-tab-managed" type="button" role="tab" aria-selected="true">Файл на этом компьютере</button>
+      <button id="local-ep-tab-remote" type="button" role="tab" aria-selected="false" tabindex="-1">Внешний сервер</button>
+    </div>
+    <div id="local-ep-managed-fields" class="am-sub">
+      <div class="am-field"><span>Файл модели</span><div class="am-folder-pick"><input id="local-ep-model-path" type="text" autocomplete="off" spellcheck="false" placeholder="Полный путь к файлу .gguf"><button id="local-ep-model-pick" type="button">Выбрать</button></div></div>
+    </div>
+    <label class="am-field" for="local-ep-name">Название<input id="local-ep-name" type="text" maxlength="64" autocomplete="off" placeholder="Например, Qwen3 4B или RTX 4090 Qwen4"></label>
     <label class="am-field" for="local-ep-engine">Движок<select id="local-ep-engine"><option value="llama.cpp">llama.cpp</option><option value="qwen4_fast">qwen4_fast (NInfer)</option><option value="strata">Strata</option><option value="ollama">Ollama</option><option value="custom">Другой OpenAI-совместимый</option></select></label>
-    <label class="am-field" for="local-ep-url">Адрес API<input id="local-ep-url" type="url" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:8080"></label>
-    <label class="am-field" for="local-ep-key">API-ключ (необязательно)<input id="local-ep-key" type="password" autocomplete="off" spellcheck="false" placeholder="Оставьте пустым для локального сервера"></label>
-    <label class="am-field" for="local-ep-model">Модель<input id="local-ep-model" type="text" autocomplete="off" spellcheck="false" placeholder="Определяется при проверке или укажите вручную"></label>
+    <div id="local-ep-remote-fields" class="am-sub" hidden>
+      <label class="am-field" for="local-ep-url">Адрес API<input id="local-ep-url" type="url" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:8080"></label>
+      <label class="am-field" for="local-ep-key">API-ключ (необязательно)<input id="local-ep-key" type="password" autocomplete="off" spellcheck="false" placeholder="Оставьте пустым для локального сервера"></label>
+      <label class="am-field" for="local-ep-model">Модель<input id="local-ep-model" type="text" autocomplete="off" spellcheck="false" placeholder="Определяется при проверке или укажите вручную"></label>
+    </div>
     <div class="am-local-grid">
       <label class="am-field" for="local-ep-ctx">Контекст (токенов)<input id="local-ep-ctx" type="number" min="2048" max="262144" step="1024" value="32768"></label>
       <label class="am-field" for="local-ep-mem">Размещение<select id="local-ep-mem"><option value="vram">Только VRAM</option><option value="vram+ram">VRAM и RAM</option></select></label>

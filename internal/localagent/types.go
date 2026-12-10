@@ -22,20 +22,27 @@ const (
 
 	MemoryVRAM    = "vram"
 	MemoryVRAMRAM = "vram+ram"
+
+	EndpointModeManaged = "managed"
+	EndpointModeRemote  = "remote"
 )
 
 // EndpointConfig describes one local or remote OpenAI-compatible model server.
 type EndpointConfig struct {
 	ID                 string `json:"id"`
 	Name               string `json:"name"`
-	BaseURL            string `json:"base_url"`
+	Mode               string `json:"mode,omitempty"` // "managed" (local file) or "remote" (external API URL)
+	BaseURL            string `json:"base_url,omitempty"`
 	APIKey             string `json:"api_key,omitempty"`
-	Model              string `json:"model"`
+	Model              string `json:"model,omitempty"`
+	ModelPath          string `json:"model_path,omitempty"`
 	Engine             string `json:"engine"`
+	EnginePath         string `json:"engine_path,omitempty"`
 	AllowTextToolCalls bool   `json:"allow_text_tool_calls,omitempty"`
 	ContextWindow      int    `json:"context_window,omitempty"`
 	MemoryMode         string `json:"memory_mode,omitempty"`
 	SharedWithNetwork  bool   `json:"shared_with_network,omitempty"`
+	AutoLoadBlocked    bool   `json:"auto_load_blocked,omitempty"`
 	Computer           string `json:"computer,omitempty"`
 }
 

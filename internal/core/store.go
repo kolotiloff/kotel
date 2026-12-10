@@ -166,6 +166,10 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
+	if err := ensureLocalEndpointColumns(db); err != nil {
+		db.Close()
+		return nil, err
+	}
 	if err := ensureColumn(db, "verifications", "provider_ok", "INTEGER NOT NULL DEFAULT 0"); err != nil {
 		db.Close()
 		return nil, err

@@ -14,14 +14,18 @@ const localAgentsSchema = `
 CREATE TABLE IF NOT EXISTS local_endpoints (
  id TEXT PRIMARY KEY,
  name TEXT NOT NULL,
- base_url TEXT NOT NULL,
+ mode TEXT NOT NULL DEFAULT 'remote',
+ base_url TEXT NOT NULL DEFAULT '',
  api_key TEXT NOT NULL DEFAULT '',
  model TEXT NOT NULL DEFAULT '',
+ model_path TEXT NOT NULL DEFAULT '',
  engine TEXT NOT NULL DEFAULT 'custom',
+ engine_path TEXT NOT NULL DEFAULT '',
  allow_text_tool_calls INTEGER NOT NULL DEFAULT 0,
  context_window INTEGER NOT NULL DEFAULT 0,
  memory_mode TEXT NOT NULL DEFAULT '',
  shared_with_network INTEGER NOT NULL DEFAULT 0,
+ auto_load_blocked INTEGER NOT NULL DEFAULT 0,
  computer TEXT NOT NULL DEFAULT '',
  updated_at TEXT NOT NULL
 );
@@ -50,48 +54,73 @@ func (s *Store) SaveLocalEndpoint(ep localagent.EndpointConfig) error {
 	ep.ID = strings.TrimSpace(ep.ID)
 	ep.Name = strings.TrimSpace(ep.Name)
 	ep.BaseURL = strings.TrimRight(strings.TrimSpace(ep.BaseURL), "/")
-	if ep.ID == "" || ep.Name == "" || ep.BaseURL == "" {
-		return errors.New("local endpoint requires id, name and base_url")
+	ep.ModelPath = strings.TrimSpace(ep.ModelPath)
+	ep.EnginePath = strings.TrimSpace(ep.EnginePath)
+	ep.Mode = strings.TrimSpace(ep.Mode)
+	if ep.Mode == "" {
+		if ep.ModelPath != "" {
+			ep.Mode = localagent.EndpointModeManaged
+		} else {
+			ep.Mode = localagent.EndpointModeRemote
+		}
+	}
+	if ep.ID == "" || ep.Name == "" {
+		return errors.New("local endpoint requires id and name")
+	}
+	if ep.Mode == localagent.EndpointModeManaged {
+		if ep.ModelPath == "" {
+			return errors.New("managed local model requires model_path")
+		}
+	} else if ep.BaseURL == "" {
+		return errors.New("remote model endpoint requires base_url")
 	}
 	if strings.TrimSpace(ep.Engine) == "" {
-		ep.Engine = localagent.EngineCustom
+		if ep.Mode == localagent.EndpointModeManaged {
+			ep.Engine = localagent.EngineLlamaCpp
+		} else {
+			ep.Engine = localagent.EngineCustom
+		}
 	}
 	_, err := s.db.Exec(`
 		INSERT INTO local_endpoints (
-			id, name, base_url, api_key, model, engine,
+			id, name, mode, base_url, api_key, model, model_path, engine, engine_path,
 			allow_text_tool_calls, context_window, memory_mode,
-			shared_with_network, computer, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			shared_with_network, auto_load_blocked, computer, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			name = excluded.name,
+			mode = excluded.mode,
 			base_url = excluded.base_url,
 			api_key = excluded.api_key,
 			model = excluded.model,
+			model_path = excluded.model_path,
 			engine = excluded.engine,
+			engine_path = excluded.engine_path,
 			allow_text_tool_calls = excluded.allow_text_tool_calls,
 			context_window = excluded.context_window,
 			memory_mode = excluded.memory_mode,
 			shared_with_network = excluded.shared_with_network,
+			auto_load_blocked = excluded.auto_load_blocked,
 			computer = excluded.computer,
 			updated_at = excluded.updated_at
-	`, ep.ID, ep.Name, ep.BaseURL, ep.APIKey, strings.TrimSpace(ep.Model), ep.Engine,
+	`, ep.ID, ep.Name, ep.Mode, ep.BaseURL, ep.APIKey, strings.TrimSpace(ep.Model), ep.ModelPath, ep.Engine, ep.EnginePath,
 		boolInt(ep.AllowTextToolCalls), ep.ContextWindow, ep.MemoryMode,
-		boolInt(ep.SharedWithNetwork), strings.TrimSpace(ep.Computer), now())
+		boolInt(ep.SharedWithNetwork), boolInt(ep.AutoLoadBlocked), strings.TrimSpace(ep.Computer), now())
 	return err
 }
 
 // LocalEndpoint loads one endpoint by ID.
 func (s *Store) LocalEndpoint(id string) (localagent.EndpointConfig, bool, error) {
 	var ep localagent.EndpointConfig
-	var allowText, shared int
+	var allowText, shared, blocked int
 	err := s.db.QueryRow(`
-		SELECT id, name, base_url, api_key, model, engine,
+		SELECT id, name, mode, base_url, api_key, model, model_path, engine, engine_path,
 		       allow_text_tool_calls, context_window, memory_mode,
-		       shared_with_network, computer
+		       shared_with_network, auto_load_blocked, computer
 		FROM local_endpoints WHERE id = ?
 	`, strings.TrimSpace(id)).Scan(
-		&ep.ID, &ep.Name, &ep.BaseURL, &ep.APIKey, &ep.Model, &ep.Engine,
-		&allowText, &ep.ContextWindow, &ep.MemoryMode, &shared, &ep.Computer,
+		&ep.ID, &ep.Name, &ep.Mode, &ep.BaseURL, &ep.APIKey, &ep.Model, &ep.ModelPath, &ep.Engine, &ep.EnginePath,
+		&allowText, &ep.ContextWindow, &ep.MemoryMode, &shared, &blocked, &ep.Computer,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return localagent.EndpointConfig{}, false, nil
@@ -101,15 +130,16 @@ func (s *Store) LocalEndpoint(id string) (localagent.EndpointConfig, bool, error
 	}
 	ep.AllowTextToolCalls = allowText != 0
 	ep.SharedWithNetwork = shared != 0
+	ep.AutoLoadBlocked = blocked != 0
 	return ep, true, nil
 }
 
 // ListLocalEndpoints returns all configured local/remote model endpoints.
 func (s *Store) ListLocalEndpoints() ([]localagent.EndpointConfig, error) {
 	rows, err := s.db.Query(`
-		SELECT id, name, base_url, api_key, model, engine,
+		SELECT id, name, mode, base_url, api_key, model, model_path, engine, engine_path,
 		       allow_text_tool_calls, context_window, memory_mode,
-		       shared_with_network, computer
+		       shared_with_network, auto_load_blocked, computer
 		FROM local_endpoints ORDER BY name, id
 	`)
 	if err != nil {
@@ -119,15 +149,16 @@ func (s *Store) ListLocalEndpoints() ([]localagent.EndpointConfig, error) {
 	var out []localagent.EndpointConfig
 	for rows.Next() {
 		var ep localagent.EndpointConfig
-		var allowText, shared int
+		var allowText, shared, blocked int
 		if err := rows.Scan(
-			&ep.ID, &ep.Name, &ep.BaseURL, &ep.APIKey, &ep.Model, &ep.Engine,
-			&allowText, &ep.ContextWindow, &ep.MemoryMode, &shared, &ep.Computer,
+			&ep.ID, &ep.Name, &ep.Mode, &ep.BaseURL, &ep.APIKey, &ep.Model, &ep.ModelPath, &ep.Engine, &ep.EnginePath,
+			&allowText, &ep.ContextWindow, &ep.MemoryMode, &shared, &blocked, &ep.Computer,
 		); err != nil {
 			return nil, err
 		}
 		ep.AllowTextToolCalls = allowText != 0
 		ep.SharedWithNetwork = shared != 0
+		ep.AutoLoadBlocked = blocked != 0
 		out = append(out, ep)
 	}
 	return out, rows.Err()
@@ -137,6 +168,34 @@ func (s *Store) ListLocalEndpoints() ([]localagent.EndpointConfig, error) {
 func (s *Store) DeleteLocalEndpoint(id string) error {
 	_, err := s.db.Exec(`DELETE FROM local_endpoints WHERE id = ?`, strings.TrimSpace(id))
 	return err
+}
+
+// SetLocalEndpointAutoLoadBlocked persists whether automatic loading is blocked
+// for a managed model endpoint (e.g. after explicit VRAM unload for Unity).
+func (s *Store) SetLocalEndpointAutoLoadBlocked(id string, blocked bool) error {
+	_, err := s.db.Exec(
+		`UPDATE local_endpoints SET auto_load_blocked = ?, updated_at = ? WHERE id = ?`,
+		boolInt(blocked), now(), strings.TrimSpace(id),
+	)
+	return err
+}
+
+func ensureLocalEndpointColumns(db *sql.DB) error {
+	cols := []struct {
+		name string
+		def  string
+	}{
+		{"mode", "TEXT NOT NULL DEFAULT 'remote'"},
+		{"model_path", "TEXT NOT NULL DEFAULT ''"},
+		{"engine_path", "TEXT NOT NULL DEFAULT ''"},
+		{"auto_load_blocked", "INTEGER NOT NULL DEFAULT 0"},
+	}
+	for _, c := range cols {
+		if err := ensureColumn(db, "local_endpoints", c.name, c.def); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // SaveLocalAgent inserts or updates a named local agent bound to an endpoint.
@@ -354,13 +413,13 @@ func buildLocalSnapshotTx(tx *sql.Tx, agentID string) (localagent.TaskSnapshot, 
 	a.ReadOnly = readOnly != 0
 
 	var ep localagent.EndpointConfig
-	var allowText, shared int
+	var allowText, shared, blocked int
 	err = tx.QueryRow(`
-		SELECT id, name, base_url, api_key, model, engine, allow_text_tool_calls, context_window, memory_mode, shared_with_network, computer
+		SELECT id, name, mode, base_url, api_key, model, model_path, engine, engine_path, allow_text_tool_calls, context_window, memory_mode, shared_with_network, auto_load_blocked, computer
 		FROM local_endpoints WHERE id = ?
 	`, a.EndpointID).Scan(
-		&ep.ID, &ep.Name, &ep.BaseURL, &ep.APIKey, &ep.Model, &ep.Engine,
-		&allowText, &ep.ContextWindow, &ep.MemoryMode, &shared, &ep.Computer,
+		&ep.ID, &ep.Name, &ep.Mode, &ep.BaseURL, &ep.APIKey, &ep.Model, &ep.ModelPath, &ep.Engine, &ep.EnginePath,
+		&allowText, &ep.ContextWindow, &ep.MemoryMode, &shared, &blocked, &ep.Computer,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return localagent.TaskSnapshot{}, fmt.Errorf("%w: model endpoint %q for local agent %q not found", ErrRejected, a.EndpointID, a.Name)
@@ -370,6 +429,7 @@ func buildLocalSnapshotTx(tx *sql.Tx, agentID string) (localagent.TaskSnapshot, 
 	}
 	ep.AllowTextToolCalls = allowText != 0
 	ep.SharedWithNetwork = shared != 0
+	ep.AutoLoadBlocked = blocked != 0
 	return localagent.TaskSnapshot{Agent: a, Endpoint: ep}, nil
 }
 

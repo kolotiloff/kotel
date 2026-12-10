@@ -22,7 +22,11 @@ func isLocalAgentMutation(path string) bool {
 		"/api/local-endpoint-probe",
 		"/api/local-endpoint-benchmark",
 		"/api/local-agent-save",
-		"/api/local-agent-delete":
+		"/api/local-agent-delete",
+		"/api/local-engine-install",
+		"/api/local-engine-uninstall",
+		"/api/local-model-load",
+		"/api/local-model-unload":
 		return true
 	}
 	return false
@@ -99,6 +103,50 @@ func serveLocalAgentRoute(w http.ResponseWriter, r *http.Request, call caller) {
 			return
 		}
 		req = control.Request{Cmd: "local-agent-delete", Alias: strings.TrimSpace(in.ID)}
+	case "/api/local-engine-install":
+		var in struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(body, &in); err != nil || strings.TrimSpace(in.ID) == "" {
+			http.Error(w, "id is required", http.StatusBadRequest)
+			return
+		}
+		deadline = 10 * time.Minute
+		rc := http.NewResponseController(w)
+		_ = rc.SetWriteDeadline(time.Now().Add(10*time.Minute + 15*time.Second))
+		req = control.Request{Cmd: "local-engine-install", Alias: strings.TrimSpace(in.ID)}
+	case "/api/local-engine-uninstall":
+		var in struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(body, &in); err != nil || strings.TrimSpace(in.ID) == "" {
+			http.Error(w, "id is required", http.StatusBadRequest)
+			return
+		}
+		req = control.Request{Cmd: "local-engine-uninstall", Alias: strings.TrimSpace(in.ID)}
+	case "/api/local-model-load":
+		var in struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(body, &in); err != nil || strings.TrimSpace(in.ID) == "" {
+			http.Error(w, "id is required", http.StatusBadRequest)
+			return
+		}
+		deadline = 95 * time.Second
+		rc := http.NewResponseController(w)
+		_ = rc.SetWriteDeadline(time.Now().Add(100 * time.Second))
+		req = control.Request{Cmd: "local-model-load", Alias: strings.TrimSpace(in.ID)}
+	case "/api/local-model-unload":
+		var in struct {
+			ID    string `json:"id"`
+			Force bool   `json:"force"`
+		}
+		if err := json.Unmarshal(body, &in); err != nil || strings.TrimSpace(in.ID) == "" {
+			http.Error(w, "id is required", http.StatusBadRequest)
+			return
+		}
+		deadline = 15 * time.Second
+		req = control.Request{Cmd: "local-model-unload", Alias: strings.TrimSpace(in.ID), Payload: body}
 	default:
 		http.NotFound(w, r)
 		return

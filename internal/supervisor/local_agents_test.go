@@ -1,6 +1,7 @@
 package supervisor
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -133,5 +134,83 @@ func TestLocalAgentsLifecyclePresenceAndTaskSnapshot(t *testing.T) {
 	}
 	if snapAfter.Agent.Name != "Qwen разработчик" || snapAfter.Agent.Effort != "high" || snapAfter.Agent.ReadOnly {
 		t.Fatalf("frozen snapshot was mutated: %+v", snapAfter)
+	}
+}
+
+func TestLocalManagedEndpointAndEngines(t *testing.T) {
+	dir := t.TempDir()
+	store, err := core.Open(filepath.Join(dir, "queue.sqlite"))
+	if err != nil {
+		t.Fatalf("core.Open: %v", err)
+	}
+	defer store.Close()
+
+	sup := &Supervisor{root: dir, store: store}
+	defer sup.ShutdownLocalModels()
+
+	engines := sup.DiscoverLocalEngines()
+	if len(engines) < 4 {
+		t.Fatalf("expected at least 4 known engines, got %d", len(engines))
+	}
+
+	modelFile := filepath.Join(dir, "demo.gguf")
+	if err := os.WriteFile(modelFile, []byte("stub"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rawPayload, _ := json.Marshal(map[string]any{
+		"id":         "ep-managed-1",
+		"name":       "Demo Local",
+		"mode":       "managed",
+		"model_path": modelFile,
+		"engine":     "llama.cpp",
+	})
+	stateAny, err := sup.SaveLocalEndpoint(rawPayload)
+	if err != nil {
+		t.Fatalf("SaveLocalEndpoint managed: %v", err)
+	}
+	st := stateAny.(LocalAgentsStateView)
+	if len(st.Endpoints) != 1 || st.Endpoints[0].Mode != "managed" || st.Endpoints[0].RuntimeState != "unloaded" {
+		t.Fatalf("unexpected managed endpoint view: %+v", st.Endpoints)
+	}
+
+	if _, err := sup.UnloadLocalModel(context.Background(), "ep-managed-1", false); err != nil {
+		t.Fatalf("UnloadLocalModel: %v", err)
+	}
+	ep, ok, err := store.LocalEndpoint("ep-managed-1")
+	if err != nil || !ok || !ep.AutoLoadBlocked {
+		t.Fatalf("expected AutoLoadBlocked=true after unload, got ok=%v blocked=%v err=%v", ok, ep.AutoLoadBlocked, err)
+	}
+
+	if liveModel := os.Getenv("KOTEL_LIVE_MODEL_PATH"); liveModel != "" {
+		livePayload, _ := json.Marshal(map[string]any{
+			"id":             "ep-live-qwen3",
+			"name":           "Qwen3 4B Live",
+			"mode":           "managed",
+			"model_path":     liveModel,
+			"engine":         "llama.cpp",
+			"engine_path":    os.Getenv("KOTEL_LIVE_ENGINE_PATH"),
+			"context_window": 16384,
+			"memory_mode":    "vram",
+		})
+		if _, err := sup.SaveLocalEndpoint(livePayload); err != nil {
+			t.Fatalf("SaveLocalEndpoint live: %v", err)
+		}
+		loadedAny, err := sup.LoadLocalModel(context.Background(), "ep-live-qwen3")
+		if err != nil {
+			t.Fatalf("LoadLocalModel live: %v", err)
+		}
+		loaded := loadedAny.(LocalAgentsStateView)
+		var found LocalEndpointView
+		for _, e := range loaded.Endpoints {
+			if e.ID == "ep-live-qwen3" {
+				found = e
+			}
+		}
+		if found.RuntimeState != "loaded" || found.BaseURL == "" {
+			t.Fatalf("expected loaded live endpoint with BaseURL, got %+v", found)
+		}
+		if _, err := sup.UnloadLocalModel(context.Background(), "ep-live-qwen3", false); err != nil {
+			t.Fatalf("UnloadLocalModel live: %v", err)
+		}
 	}
 }

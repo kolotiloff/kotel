@@ -15,40 +15,68 @@ import (
 type LocalEndpointView struct {
 	ID                 string `json:"id"`
 	Name               string `json:"name"`
+	Mode               string `json:"mode"`
 	BaseURL            string `json:"base_url"`
 	HasAPIKey          bool   `json:"has_api_key,omitempty"`
 	Model              string `json:"model"`
+	ModelPath          string `json:"model_path,omitempty"`
 	Engine             string `json:"engine"`
+	EnginePath         string `json:"engine_path,omitempty"`
 	AllowTextToolCalls bool   `json:"allow_text_tool_calls,omitempty"`
 	ContextWindow      int    `json:"context_window,omitempty"`
 	MemoryMode         string `json:"memory_mode,omitempty"`
 	SharedWithNetwork  bool   `json:"shared_with_network,omitempty"`
+	AutoLoadBlocked    bool   `json:"auto_load_blocked,omitempty"`
 	Computer           string `json:"computer,omitempty"`
+	RuntimeState       string `json:"runtime_state,omitempty"`
+	RuntimeError       string `json:"runtime_error,omitempty"`
 }
 
-// LocalAgentsStateView returns all saved model endpoints and named local agents.
+// LocalAgentsStateView returns all saved model endpoints, engines, and named local agents.
 type LocalAgentsStateView struct {
+	Engines   []LocalEngineInfo        `json:"engines"`
 	Endpoints []LocalEndpointView      `json:"endpoints"`
 	Agents    []localagent.AgentConfig `json:"agents"`
 }
 
-func endpointToView(ep localagent.EndpointConfig) LocalEndpointView {
-	return LocalEndpointView{
+func (s *Supervisor) endpointToView(ep localagent.EndpointConfig) LocalEndpointView {
+	mode := ep.Mode
+	if mode == "" {
+		if ep.ModelPath != "" {
+			mode = localagent.EndpointModeManaged
+		} else {
+			mode = localagent.EndpointModeRemote
+		}
+	}
+	view := LocalEndpointView{
 		ID:                 ep.ID,
 		Name:               ep.Name,
+		Mode:               mode,
 		BaseURL:            ep.BaseURL,
 		HasAPIKey:          strings.TrimSpace(ep.APIKey) != "",
 		Model:              ep.Model,
+		ModelPath:          ep.ModelPath,
 		Engine:             ep.Engine,
+		EnginePath:         ep.EnginePath,
 		AllowTextToolCalls: ep.AllowTextToolCalls,
 		ContextWindow:      ep.ContextWindow,
 		MemoryMode:         ep.MemoryMode,
 		SharedWithNetwork:  ep.SharedWithNetwork,
+		AutoLoadBlocked:    ep.AutoLoadBlocked,
 		Computer:           ep.Computer,
 	}
+	if mode == localagent.EndpointModeManaged {
+		rt := s.LocalModelRuntime(ep)
+		view.RuntimeState = rt.State
+		view.RuntimeError = rt.Error
+		if rt.BaseURL != "" {
+			view.BaseURL = rt.BaseURL
+		}
+	}
+	return view
 }
 
-// LocalAgentsState returns the saved local endpoints and named local agents.
+// LocalAgentsState returns the discovered engines, saved local endpoints and named local agents.
 func (s *Supervisor) LocalAgentsState() (any, error) {
 	eps, err := s.store.ListLocalEndpoints()
 	if err != nil {
@@ -59,11 +87,12 @@ func (s *Supervisor) LocalAgentsState() (any, error) {
 		return nil, err
 	}
 	out := LocalAgentsStateView{
+		Engines:   s.DiscoverLocalEngines(),
 		Endpoints: make([]LocalEndpointView, 0, len(eps)),
 		Agents:    make([]localagent.AgentConfig, 0, len(agents)),
 	}
 	for _, ep := range eps {
-		out.Endpoints = append(out.Endpoints, endpointToView(ep))
+		out.Endpoints = append(out.Endpoints, s.endpointToView(ep))
 	}
 	out.Agents = append(out.Agents, agents...)
 	return out, nil
@@ -81,9 +110,14 @@ func (s *Supervisor) SaveLocalEndpoint(payload json.RawMessage) (any, error) {
 		return nil, errors.New("некорректные настройки подключения")
 	}
 	ep := in.EndpointConfig
-	if ep.ID != "" && strings.TrimSpace(ep.APIKey) == "" && !in.ClearAPIKey {
+	if ep.ID != "" {
 		if prev, ok, err := s.store.LocalEndpoint(ep.ID); err == nil && ok {
-			ep.APIKey = prev.APIKey
+			if strings.TrimSpace(ep.APIKey) == "" && !in.ClearAPIKey {
+				ep.APIKey = prev.APIKey
+			}
+			if ep.Mode == localagent.EndpointModeManaged && strings.TrimSpace(ep.BaseURL) == "" {
+				ep.BaseURL = prev.BaseURL
+			}
 		}
 	}
 	if err := s.store.SaveLocalEndpoint(ep); err != nil {
@@ -97,6 +131,15 @@ func (s *Supervisor) DeleteLocalEndpoint(id string) (any, error) {
 	id = strings.TrimSpace(id)
 	if id == "" {
 		return nil, errors.New("не указан идентификатор подключения")
+	}
+	s.localRT.mu.Lock()
+	proc := s.localRT.procs[id]
+	if proc != nil {
+		proc.state = "unloading"
+	}
+	s.localRT.mu.Unlock()
+	if proc != nil {
+		_ = stopManagedProc(proc)
 	}
 	if err := s.store.DeleteLocalEndpoint(id); err != nil {
 		return nil, err

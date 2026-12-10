@@ -54,6 +54,8 @@ if($d.ShowDialog($owner) -eq 'OK'){[Console]::Out.Write($d.SelectedPath)}`
 `
 			if attach {
 				script += "$d.Filter='Все файлы (*.*)|*.*'\n"
+			} else if kind == "model" {
+				script += "$d.Filter='Модели (*.gguf)|*.gguf|Все файлы (*.*)|*.*'\n"
 			} else {
 				script += "$d.Filter='Программы (*.exe)|*.exe|Все файлы (*.*)|*.*'\n"
 			}
@@ -156,7 +158,7 @@ func servePick(w http.ResponseWriter, r *http.Request, decoder *json.Decoder, pi
 	var req pickRequest
 	err := decoder.Decode(&req)
 	kind, attach := strings.CutPrefix(req.Kind, "attach-")
-	if err != nil || (kind != "file" && kind != "folder") || len(req.Current) > 4096 {
+	if err != nil || (kind != "file" && kind != "folder" && kind != "model") || len(req.Current) > 4096 {
 		http.Error(w, "invalid request", 400)
 		return
 	}
