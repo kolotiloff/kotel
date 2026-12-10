@@ -23,7 +23,7 @@ func TestWindowNamesEveryTaskAgent(t *testing.T) {
 			t.Fatalf("%s not found", list)
 		}
 		for provider := range core.TaskProviders {
-			entry := regexp.MustCompile(provider + `:'([^']+)'`).FindStringSubmatch(m[1])
+			entry := regexp.MustCompile(provider + `:(?:tr\()?'([^']+)'\)?`).FindStringSubmatch(m[1])
 			if entry == nil {
 				t.Errorf("%s has no name for %s", list, provider)
 				continue
