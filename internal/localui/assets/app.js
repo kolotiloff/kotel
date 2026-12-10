@@ -394,9 +394,9 @@
   // talks to the coordinator in the Claude app. Its only actions are creating
   // a project, changing the project folder, connecting an agent program and
   // answering a worker's question to the owner.
-  const names={claude:'Claude Code',codex:'Codex',cursor:'Grok Build',antigravity:'Google Antigravity',local:'Локальный агент'};
+  const names={claude:'Claude Code',codex:'Codex',cursor:'Grok Build',antigravity:'Google Antigravity',local:tr('Локальный агент')};
   const antigravityName='Google Antigravity';
-  const shortNames={claude:'Claude',codex:'Codex',cursor:'Grok Build',antigravity:'Google Antigravity',local:'Локальный'};
+  const shortNames={claude:'Claude',codex:'Codex',cursor:'Grok Build',antigravity:'Google Antigravity',local:tr('Локальный')};
   function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
   function providerIcon(provider){
     const wrap=el('span',undefined,'am-provider-icon');wrap.setAttribute('aria-hidden','true');
@@ -4290,7 +4290,7 @@
   }
   function formatTTFT(ms){
     if(!(ms>0))return '—';
-    return ms>=1000?(ms/1000).toFixed(2)+' с':Math.round(ms)+' мс';
+    return ms>=1000?(ms/1000).toFixed(2)+tr(' с'):Math.round(ms)+tr(' мс');
   }
   function formatTokRate(v){
     if(!(v>0))return '—';
