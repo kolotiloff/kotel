@@ -1,0 +1,581 @@
+package core
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/kolotiloff/agent-messenger/internal/localagent"
+)
+
+const localAgentsSchema = `
+CREATE TABLE IF NOT EXISTS local_endpoints (
+ id TEXT PRIMARY KEY,
+ name TEXT NOT NULL,
+ mode TEXT NOT NULL DEFAULT 'remote',
+ base_url TEXT NOT NULL DEFAULT '',
+ api_key TEXT NOT NULL DEFAULT '',
+ model TEXT NOT NULL DEFAULT '',
+ model_path TEXT NOT NULL DEFAULT '',
+ engine TEXT NOT NULL DEFAULT 'custom',
+ engine_path TEXT NOT NULL DEFAULT '',
+ allow_text_tool_calls INTEGER NOT NULL DEFAULT 0,
+ context_window INTEGER NOT NULL DEFAULT 0,
+ memory_mode TEXT NOT NULL DEFAULT '',
+ effort_presets_json TEXT NOT NULL DEFAULT '',
+ shared_with_network INTEGER NOT NULL DEFAULT 0,
+ auto_load_blocked INTEGER NOT NULL DEFAULT 0,
+ computer TEXT NOT NULL DEFAULT '',
+ updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS local_agents (
+ id TEXT PRIMARY KEY,
+ name TEXT NOT NULL,
+ endpoint_id TEXT NOT NULL REFERENCES local_endpoints(id),
+ model TEXT NOT NULL DEFAULT '',
+ read_only INTEGER NOT NULL DEFAULT 0,
+ effort TEXT NOT NULL DEFAULT 'medium',
+ instructions TEXT NOT NULL DEFAULT '',
+ max_steps INTEGER NOT NULL DEFAULT 0,
+ step_timeout_s INTEGER NOT NULL DEFAULT 0,
+ updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS task_local_snapshots (
+ task_id TEXT PRIMARY KEY REFERENCES tasks(id),
+ agent_id TEXT NOT NULL,
+ snapshot_json TEXT NOT NULL,
+ created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS task_local_telemetry (
+ task_id TEXT PRIMARY KEY,
+ telemetry_json TEXT NOT NULL,
+ updated_at TEXT NOT NULL
+);
+`
+
+// SaveLocalEndpoint inserts or updates a local or remote OpenAI-compatible model endpoint.
+func (s *Store) SaveLocalEndpoint(ep localagent.EndpointConfig) error {
+	ep.ID = strings.TrimSpace(ep.ID)
+	ep.Name = strings.TrimSpace(ep.Name)
+	ep.BaseURL = strings.TrimRight(strings.TrimSpace(ep.BaseURL), "/")
+	ep.ModelPath = strings.TrimSpace(ep.ModelPath)
+	ep.EnginePath = strings.TrimSpace(ep.EnginePath)
+	ep.Mode = strings.TrimSpace(ep.Mode)
+	if ep.Mode == "" {
+		if ep.ModelPath != "" {
+			ep.Mode = localagent.EndpointModeManaged
+		} else {
+			ep.Mode = localagent.EndpointModeRemote
+		}
+	}
+	if ep.ID == "" || ep.Name == "" {
+		return errors.New("local endpoint requires id and name")
+	}
+	if ep.Mode == localagent.EndpointModeManaged {
+		if ep.ModelPath == "" {
+			return errors.New("managed local model requires model_path")
+		}
+	} else if ep.BaseURL == "" {
+		return errors.New("remote model endpoint requires base_url")
+	}
+	if strings.TrimSpace(ep.Engine) == "" {
+		if ep.Mode == localagent.EndpointModeManaged {
+			ep.Engine = localagent.EngineLlamaCpp
+		} else {
+			ep.Engine = localagent.EngineCustom
+		}
+	}
+	presets := ep.EffortPresets
+	if len(presets) == 0 {
+		presets = localagent.DefaultEffortPresets()
+	}
+	presetsRaw, err := json.Marshal(presets)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`
+		INSERT INTO local_endpoints (
+			id, name, mode, base_url, api_key, model, model_path, engine, engine_path,
+			allow_text_tool_calls, context_window, memory_mode, effort_presets_json,
+			shared_with_network, auto_load_blocked, computer, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(id) DO UPDATE SET
+			name = excluded.name,
+			mode = excluded.mode,
+			base_url = excluded.base_url,
+			api_key = excluded.api_key,
+			model = excluded.model,
+			model_path = excluded.model_path,
+			engine = excluded.engine,
+			engine_path = excluded.engine_path,
+			allow_text_tool_calls = excluded.allow_text_tool_calls,
+			context_window = excluded.context_window,
+			memory_mode = excluded.memory_mode,
+			effort_presets_json = excluded.effort_presets_json,
+			shared_with_network = excluded.shared_with_network,
+			auto_load_blocked = excluded.auto_load_blocked,
+			computer = excluded.computer,
+			updated_at = excluded.updated_at
+	`, ep.ID, ep.Name, ep.Mode, ep.BaseURL, ep.APIKey, strings.TrimSpace(ep.Model), ep.ModelPath, ep.Engine, ep.EnginePath,
+		boolInt(ep.AllowTextToolCalls), ep.ContextWindow, ep.MemoryMode, string(presetsRaw),
+		boolInt(ep.SharedWithNetwork), boolInt(ep.AutoLoadBlocked), strings.TrimSpace(ep.Computer), now())
+	return err
+}
+
+// LocalEndpoint loads one endpoint by ID.
+func (s *Store) LocalEndpoint(id string) (localagent.EndpointConfig, bool, error) {
+	var ep localagent.EndpointConfig
+	var allowText, shared, blocked int
+	var presetsRaw string
+	err := s.db.QueryRow(`
+		SELECT id, name, mode, base_url, api_key, model, model_path, engine, engine_path,
+		       allow_text_tool_calls, context_window, memory_mode, effort_presets_json,
+		       shared_with_network, auto_load_blocked, computer
+		FROM local_endpoints WHERE id = ?
+	`, strings.TrimSpace(id)).Scan(
+		&ep.ID, &ep.Name, &ep.Mode, &ep.BaseURL, &ep.APIKey, &ep.Model, &ep.ModelPath, &ep.Engine, &ep.EnginePath,
+		&allowText, &ep.ContextWindow, &ep.MemoryMode, &presetsRaw, &shared, &blocked, &ep.Computer,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return localagent.EndpointConfig{}, false, nil
+	}
+	if err != nil {
+		return localagent.EndpointConfig{}, false, err
+	}
+	ep.AllowTextToolCalls = allowText != 0
+	ep.SharedWithNetwork = shared != 0
+	ep.AutoLoadBlocked = blocked != 0
+	ep.EffortPresets = decodeEffortPresets(presetsRaw)
+	return ep, true, nil
+}
+
+// ListLocalEndpoints returns all configured local/remote model endpoints.
+func (s *Store) ListLocalEndpoints() ([]localagent.EndpointConfig, error) {
+	rows, err := s.db.Query(`
+		SELECT id, name, mode, base_url, api_key, model, model_path, engine, engine_path,
+		       allow_text_tool_calls, context_window, memory_mode, effort_presets_json,
+		       shared_with_network, auto_load_blocked, computer
+		FROM local_endpoints ORDER BY name, id
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []localagent.EndpointConfig
+	for rows.Next() {
+		var ep localagent.EndpointConfig
+		var allowText, shared, blocked int
+		var presetsRaw string
+		if err := rows.Scan(
+			&ep.ID, &ep.Name, &ep.Mode, &ep.BaseURL, &ep.APIKey, &ep.Model, &ep.ModelPath, &ep.Engine, &ep.EnginePath,
+			&allowText, &ep.ContextWindow, &ep.MemoryMode, &presetsRaw, &shared, &blocked, &ep.Computer,
+		); err != nil {
+			return nil, err
+		}
+		ep.AllowTextToolCalls = allowText != 0
+		ep.SharedWithNetwork = shared != 0
+		ep.AutoLoadBlocked = blocked != 0
+		ep.EffortPresets = decodeEffortPresets(presetsRaw)
+		out = append(out, ep)
+	}
+	return out, rows.Err()
+}
+
+// DeleteLocalEndpoint removes an endpoint if no local agent references it.
+func (s *Store) DeleteLocalEndpoint(id string) error {
+	_, err := s.db.Exec(`DELETE FROM local_endpoints WHERE id = ?`, strings.TrimSpace(id))
+	return err
+}
+
+// SetLocalEndpointAutoLoadBlocked persists whether automatic loading is blocked
+// for a managed model endpoint (e.g. after explicit VRAM unload for Unity).
+func (s *Store) SetLocalEndpointAutoLoadBlocked(id string, blocked bool) error {
+	_, err := s.db.Exec(
+		`UPDATE local_endpoints SET auto_load_blocked = ?, updated_at = ? WHERE id = ?`,
+		boolInt(blocked), now(), strings.TrimSpace(id),
+	)
+	return err
+}
+
+func ensureLocalEndpointColumns(db *sql.DB) error {
+	cols := []struct {
+		name string
+		def  string
+	}{
+		{"mode", "TEXT NOT NULL DEFAULT 'remote'"},
+		{"model_path", "TEXT NOT NULL DEFAULT ''"},
+		{"engine_path", "TEXT NOT NULL DEFAULT ''"},
+		{"effort_presets_json", "TEXT NOT NULL DEFAULT ''"},
+		{"auto_load_blocked", "INTEGER NOT NULL DEFAULT 0"},
+	}
+	for _, c := range cols {
+		if err := ensureColumn(db, "local_endpoints", c.name, c.def); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func decodeEffortPresets(raw string) []localagent.EffortPreset {
+	raw = strings.TrimSpace(raw)
+	if raw != "" {
+		var presets []localagent.EffortPreset
+		if err := json.Unmarshal([]byte(raw), &presets); err == nil && len(presets) > 0 {
+			return presets
+		}
+	}
+	return localagent.DefaultEffortPresets()
+}
+
+// SaveLocalAgent inserts or updates a named local agent bound to an endpoint.
+func (s *Store) SaveLocalAgent(agent localagent.AgentConfig) error {
+	agent.ID = strings.TrimSpace(agent.ID)
+	agent.Name = strings.TrimSpace(agent.Name)
+	agent.EndpointID = strings.TrimSpace(agent.EndpointID)
+	if agent.ID == "" || agent.Name == "" || agent.EndpointID == "" {
+		return errors.New("local agent requires id, name and endpoint_id")
+	}
+	agent.Effort = localagent.NormalizeEffort(agent.Effort)
+	_, err := s.db.Exec(`
+		INSERT INTO local_agents (
+			id, name, endpoint_id, model, read_only, effort,
+			instructions, max_steps, step_timeout_s, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(id) DO UPDATE SET
+			name = excluded.name,
+			endpoint_id = excluded.endpoint_id,
+			model = excluded.model,
+			read_only = excluded.read_only,
+			effort = excluded.effort,
+			instructions = excluded.instructions,
+			max_steps = excluded.max_steps,
+			step_timeout_s = excluded.step_timeout_s,
+			updated_at = excluded.updated_at
+	`, agent.ID, agent.Name, agent.EndpointID, strings.TrimSpace(agent.Model),
+		boolInt(agent.ReadOnly), agent.Effort, agent.Instructions,
+		agent.MaxSteps, agent.StepTimeoutS, now())
+	return err
+}
+
+// LocalAgent loads one named local agent by its permanent ID.
+func (s *Store) LocalAgent(id string) (localagent.AgentConfig, bool, error) {
+	var a localagent.AgentConfig
+	var readOnly int
+	err := s.db.QueryRow(`
+		SELECT id, name, endpoint_id, model, read_only, effort,
+		       instructions, max_steps, step_timeout_s
+		FROM local_agents WHERE id = ?
+	`, strings.TrimSpace(id)).Scan(
+		&a.ID, &a.Name, &a.EndpointID, &a.Model, &readOnly,
+		&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepTimeoutS,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return localagent.AgentConfig{}, false, nil
+	}
+	if err != nil {
+		return localagent.AgentConfig{}, false, err
+	}
+	a.ReadOnly = readOnly != 0
+	return a, true, nil
+}
+
+// ListLocalAgents returns all named local agents ordered by name.
+func (s *Store) ListLocalAgents() ([]localagent.AgentConfig, error) {
+	rows, err := s.db.Query(`
+		SELECT id, name, endpoint_id, model, read_only, effort,
+		       instructions, max_steps, step_timeout_s
+		FROM local_agents ORDER BY name, id
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []localagent.AgentConfig
+	for rows.Next() {
+		var a localagent.AgentConfig
+		var readOnly int
+		if err := rows.Scan(
+			&a.ID, &a.Name, &a.EndpointID, &a.Model, &readOnly,
+			&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepTimeoutS,
+		); err != nil {
+			return nil, err
+		}
+		a.ReadOnly = readOnly != 0
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// DeleteLocalAgent removes a named local agent by ID.
+func (s *Store) DeleteLocalAgent(id string) error {
+	_, err := s.db.Exec(`DELETE FROM local_agents WHERE id = ?`, strings.TrimSpace(id))
+	return err
+}
+
+// BuildLocalSnapshot resolves agentID and its endpoint into an immutable snapshot.
+func (s *Store) BuildLocalSnapshot(agentID string) (localagent.TaskSnapshot, error) {
+	agent, ok, err := s.LocalAgent(agentID)
+	if err != nil {
+		return localagent.TaskSnapshot{}, err
+	}
+	if !ok {
+		return localagent.TaskSnapshot{}, errors.New("local agent not found: " + agentID)
+	}
+	ep, ok, err := s.LocalEndpoint(agent.EndpointID)
+	if err != nil {
+		return localagent.TaskSnapshot{}, err
+	}
+	if !ok {
+		return localagent.TaskSnapshot{}, errors.New("local endpoint not found: " + agent.EndpointID)
+	}
+	return localagent.TaskSnapshot{Agent: agent, Endpoint: ep}, nil
+}
+
+// SaveTaskLocalSnapshot freezes the agent and endpoint snapshot for taskID.
+func (s *Store) SaveTaskLocalSnapshot(taskID string, snap localagent.TaskSnapshot) error {
+	raw, err := json.Marshal(snap)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`
+		INSERT INTO task_local_snapshots (task_id, agent_id, snapshot_json, created_at)
+		VALUES (?, ?, ?, ?)
+		ON CONFLICT(task_id) DO NOTHING
+	`, strings.TrimSpace(taskID), strings.TrimSpace(snap.Agent.ID), string(raw), now())
+	return err
+}
+
+// TaskLocalSnapshot returns the frozen local agent snapshot recorded for taskID.
+func (s *Store) TaskLocalSnapshot(taskID string) (localagent.TaskSnapshot, bool, error) {
+	var raw string
+	err := s.db.QueryRow(`SELECT snapshot_json FROM task_local_snapshots WHERE task_id = ?`, strings.TrimSpace(taskID)).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return localagent.TaskSnapshot{}, false, nil
+	}
+	if err != nil {
+		return localagent.TaskSnapshot{}, false, err
+	}
+	var snap localagent.TaskSnapshot
+	if err := json.Unmarshal([]byte(raw), &snap); err != nil {
+		return localagent.TaskSnapshot{}, false, err
+	}
+	return snap, true, nil
+}
+
+// TaskRunMeta returns the task ID and project folder for a task run.
+func (s *Store) TaskRunMeta(runID string) (taskID, folder string, err error) {
+	err = s.db.QueryRow(`
+		SELECT t.id, t.folder
+		FROM task_runs r
+		JOIN tasks t ON t.id = r.task_id
+		WHERE r.id = ?
+	`, strings.TrimSpace(runID)).Scan(&taskID, &folder)
+	return taskID, folder, err
+}
+
+// SyncLocalProvider ensures provider="local" is registered in computer_agents
+// whenever at least one named local agent exists, and keeps its model list in
+// sync with the saved local agent IDs.
+func (s *Store) SyncLocalProvider(cliPath string) error {
+	agents, err := s.ListLocalAgents()
+	if err != nil {
+		return err
+	}
+	endpoints, err := s.ListLocalEndpoints()
+	if err != nil {
+		return err
+	}
+	epByID := make(map[string]localagent.EndpointConfig, len(endpoints))
+	for _, ep := range endpoints {
+		epByID[ep.ID] = ep
+	}
+	ids := make([]string, 0, len(agents)*3)
+	for _, a := range agents {
+		presets := localagent.DefaultEffortPresets()
+		if ep, ok := epByID[a.EndpointID]; ok && len(ep.EffortPresets) > 0 {
+			presets = ep.EffortPresets
+		}
+		for _, pr := range presets {
+			if strings.TrimSpace(pr.ID) != "" {
+				ids = append(ids, fmt.Sprintf("%s[effort=%s]", a.ID, strings.TrimSpace(pr.ID)))
+			}
+		}
+	}
+	models := strings.Join(ids, ",")
+	if strings.TrimSpace(cliPath) == "" {
+		cliPath = "local-worker"
+	}
+	return s.tx(func(tx *sql.Tx) error {
+		computer, err := localComputer(tx)
+		if err != nil {
+			return err
+		}
+		if len(ids) == 0 {
+			_, err := tx.Exec(`UPDATE computer_agents SET models='', updated_at=? WHERE computer=? AND provider='local'`, now(), computer)
+			return err
+		}
+		ts := now()
+		_, err = tx.Exec(`
+			INSERT INTO computer_agents(computer, provider, cli_path, environment, profile, models, full_access, paused, updated_at)
+			VALUES (?, 'local', ?, '', 'worker', ?, 1, 0, ?)
+			ON CONFLICT(computer, provider) DO UPDATE SET
+				cli_path=excluded.cli_path,
+				models=excluded.models,
+				updated_at=excluded.updated_at
+		`, computer, cliPath, models, ts)
+		return err
+	})
+}
+
+func buildLocalSnapshotTx(tx *sql.Tx, agentSelector string) (localagent.TaskSnapshot, error) {
+	agentID, effortOverride := localagent.ParseAgentEffortSelector(agentSelector)
+	var a localagent.AgentConfig
+	var readOnly int
+	var err error
+	if agentID != "" {
+		err = tx.QueryRow(`
+			SELECT id, name, endpoint_id, model, read_only, effort, instructions, max_steps, step_timeout_s
+			FROM local_agents WHERE id = ?
+		`, agentID).Scan(
+			&a.ID, &a.Name, &a.EndpointID, &a.Model, &readOnly,
+			&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepTimeoutS,
+		)
+	} else {
+		err = tx.QueryRow(`
+			SELECT id, name, endpoint_id, model, read_only, effort, instructions, max_steps, step_timeout_s
+			FROM local_agents ORDER BY name COLLATE NOCASE ASC LIMIT 1
+		`).Scan(
+			&a.ID, &a.Name, &a.EndpointID, &a.Model, &readOnly,
+			&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepTimeoutS,
+		)
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return localagent.TaskSnapshot{}, fmt.Errorf("%w: local agent %q not found", ErrRejected, agentID)
+	}
+	if err != nil {
+		return localagent.TaskSnapshot{}, err
+	}
+	a.ReadOnly = readOnly != 0
+	if effortOverride != "" {
+		a.Effort = localagent.NormalizeEffort(effortOverride)
+	}
+
+	var ep localagent.EndpointConfig
+	var allowText, shared, blocked int
+	var presetsRaw string
+	err = tx.QueryRow(`
+		SELECT id, name, mode, base_url, api_key, model, model_path, engine, engine_path, allow_text_tool_calls, context_window, memory_mode, effort_presets_json, shared_with_network, auto_load_blocked, computer
+		FROM local_endpoints WHERE id = ?
+	`, a.EndpointID).Scan(
+		&ep.ID, &ep.Name, &ep.Mode, &ep.BaseURL, &ep.APIKey, &ep.Model, &ep.ModelPath, &ep.Engine, &ep.EnginePath,
+		&allowText, &ep.ContextWindow, &ep.MemoryMode, &presetsRaw, &shared, &blocked, &ep.Computer,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return localagent.TaskSnapshot{}, fmt.Errorf("%w: model endpoint %q for local agent %q not found", ErrRejected, a.EndpointID, a.Name)
+	}
+	if err != nil {
+		return localagent.TaskSnapshot{}, err
+	}
+	ep.AllowTextToolCalls = allowText != 0
+	ep.SharedWithNetwork = shared != 0
+	ep.AutoLoadBlocked = blocked != 0
+	ep.EffortPresets = decodeEffortPresets(presetsRaw)
+	return localagent.TaskSnapshot{Agent: a, Endpoint: ep}, nil
+}
+
+func saveTaskLocalSnapshotTx(tx *sql.Tx, taskID string, snap localagent.TaskSnapshot) error {
+	raw, err := json.Marshal(snap)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(`
+		INSERT INTO task_local_snapshots (task_id, agent_id, snapshot_json, created_at)
+		VALUES (?, ?, ?, ?)
+		ON CONFLICT(task_id) DO NOTHING
+	`, strings.TrimSpace(taskID), strings.TrimSpace(snap.Agent.ID), string(raw), now())
+	return err
+}
+
+// LocalModelTaskRef identifies an active task currently using a local model endpoint.
+type LocalModelTaskRef struct {
+	TaskID  string `json:"task_id"`
+	Title   string `json:"title"`
+	Status  string `json:"status"`
+	AgentID string `json:"agent_id"`
+}
+
+// ActiveTasksForLocalEndpoint returns active tasks on this computer whose local
+// snapshot points to endpointID (used before unloading VRAM to show affected tasks).
+func (s *Store) ActiveTasksForLocalEndpoint(endpointID string) ([]LocalModelTaskRef, error) {
+	endpointID = strings.TrimSpace(endpointID)
+	if endpointID == "" {
+		return nil, nil
+	}
+	rows, err := s.db.Query(`
+		SELECT t.id, t.title, t.status, s.agent_id, s.snapshot_json
+		FROM task_local_snapshots s
+		JOIN tasks t ON t.id = s.task_id
+		WHERE t.status IN ('queued', 'running')
+		ORDER BY t.created_at ASC
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []LocalModelTaskRef
+	for rows.Next() {
+		var ref LocalModelTaskRef
+		var snapRaw string
+		if err := rows.Scan(&ref.TaskID, &ref.Title, &ref.Status, &ref.AgentID, &snapRaw); err != nil {
+			return nil, err
+		}
+		var snap localagent.TaskSnapshot
+		if json.Unmarshal([]byte(snapRaw), &snap) == nil && snap.Endpoint.ID == endpointID {
+			out = append(out, ref)
+		}
+	}
+	return out, rows.Err()
+}
+
+// SaveTaskTelemetry stores the latest live per-session telemetry for one task.
+func (s *Store) SaveTaskTelemetry(taskID string, t *localagent.TaskTelemetry) error {
+	taskID = strings.TrimSpace(taskID)
+	if taskID == "" || t == nil {
+		return nil
+	}
+	raw, err := json.Marshal(t)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`
+		INSERT INTO task_local_telemetry (task_id, telemetry_json, updated_at)
+		VALUES (?, ?, ?)
+		ON CONFLICT(task_id) DO UPDATE SET
+			telemetry_json = excluded.telemetry_json,
+			updated_at = excluded.updated_at
+	`, taskID, string(raw), now())
+	return err
+}
+
+// TaskTelemetry returns the stored per-session telemetry for one task, if any.
+func (s *Store) TaskTelemetry(taskID string) (*localagent.TaskTelemetry, error) {
+	taskID = strings.TrimSpace(taskID)
+	if taskID == "" {
+		return nil, nil
+	}
+	var raw string
+	err := s.db.QueryRow(`SELECT telemetry_json FROM task_local_telemetry WHERE task_id = ?`, taskID).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var t localagent.TaskTelemetry
+	if err := json.Unmarshal([]byte(raw), &t); err != nil {
+		return nil, nil
+	}
+	return &t, nil
+}

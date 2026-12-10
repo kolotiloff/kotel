@@ -57,6 +57,8 @@ type Request struct {
 	ArchiveVersion int64  `json:"archive_version,omitempty"`
 	// Data is a base64 picture attached to a remark (T-135).
 	Data string `json:"data,omitempty"`
+	// Payload carries structured JSON for local agent management commands (T-455).
+	Payload json.RawMessage `json:"payload,omitempty"`
 }
 
 type Status struct {
@@ -191,7 +193,7 @@ func ServeDuringStartup(ln net.Listener, handler Handler, startup func(Request) 
 					return
 				}
 			}
-			if request.Cmd == "wait-coordinator-event" || request.Cmd == "window-changes" || request.Cmd == "shared-task-chat" || request.Cmd == "shared-task-note" || request.Cmd == "usage-export" || request.Cmd == "codex-composer-commands" {
+			if request.Cmd == "wait-coordinator-event" || request.Cmd == "window-changes" || request.Cmd == "shared-task-chat" || request.Cmd == "shared-task-note" || request.Cmd == "usage-export" || request.Cmd == "codex-composer-commands" || request.Cmd == "local-endpoint-probe" || request.Cmd == "local-endpoint-benchmark" {
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
 				go func() {
@@ -1045,6 +1047,269 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 			return Response{OK: false, Error: err.Error()}
 		}
 		return Response{OK: true, Status: &Status{Detail: key}}
+	case "local-agents-state":
+		h, ok := handler.(interface{ LocalAgentsState() (any, error) })
+		if !ok {
+			return Response{OK: false, Error: "unsupported"}
+		}
+		data, err := h.LocalAgentsState()
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
+	case "local-endpoint-save":
+		h, ok := handler.(interface {
+			SaveLocalEndpoint(json.RawMessage) (any, error)
+		})
+		if !ok {
+			return Response{OK: false, Error: "unsupported"}
+		}
+		data, err := h.SaveLocalEndpoint(request.Payload)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
+	case "local-endpoint-delete":
+		h, ok := handler.(interface {
+			DeleteLocalEndpoint(string) (any, error)
+		})
+		if !ok {
+			return Response{OK: false, Error: "unsupported"}
+		}
+		data, err := h.DeleteLocalEndpoint(request.Alias)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
+	case "local-endpoint-probe":
+		h, ok := handler.(interface {
+			ProbeLocalEndpoint(context.Context, json.RawMessage) (any, error)
+		})
+		if !ok {
+			return Response{OK: false, Error: "unsupported"}
+		}
+		data, err := h.ProbeLocalEndpoint(ctx, request.Payload)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
+	case "local-endpoint-benchmark":
+		h, ok := handler.(interface {
+			BenchmarkLocalEndpoint(context.Context, json.RawMessage) (any, error)
+		})
+		if !ok {
+			return Response{OK: false, Error: "unsupported"}
+		}
+		data, err := h.BenchmarkLocalEndpoint(ctx, request.Payload)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
+	case "local-agent-save":
+		h, ok := handler.(interface {
+			SaveLocalAgent(json.RawMessage) (any, error)
+		})
+		if !ok {
+			return Response{OK: false, Error: "unsupported"}
+		}
+		data, err := h.SaveLocalAgent(request.Payload)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
+	case "local-agent-delete":
+		h, ok := handler.(interface {
+			DeleteLocalAgent(string) (any, error)
+		})
+		if !ok {
+			return Response{OK: false, Error: "unsupported"}
+		}
+		data, err := h.DeleteLocalAgent(request.Alias)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
+	case "local-engine-install":
+		h, ok := handler.(interface {
+			InstallLocalEngine(context.Context, string) (any, error)
+		})
+		if !ok {
+			return Response{OK: false, Error: "unsupported"}
+		}
+		data, err := h.InstallLocalEngine(ctx, request.Alias)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
+	case "local-engine-check-updates":
+		h, ok := handler.(interface {
+			CheckLocalEngineUpdates(context.Context) (any, error)
+		})
+		if !ok {
+			return Response{OK: false, Error: "unsupported"}
+		}
+		data, err := h.CheckLocalEngineUpdates(ctx)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
+	case "local-engine-uninstall":
+		h, ok := handler.(interface {
+			UninstallLocalEngine(string) (any, error)
+		})
+		if !ok {
+			return Response{OK: false, Error: "unsupported"}
+		}
+		data, err := h.UninstallLocalEngine(request.Alias)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
+	case "local-models-network":
+		h, ok := handler.(interface {
+			ListNetworkLocalModelsControl(string) (any, error)
+		})
+		if !ok {
+			return Response{OK: false, Error: "unsupported"}
+		}
+		data, err := h.ListNetworkLocalModelsControl(request.Alias)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
+	case "local-model-remote-load":
+		h, ok := handler.(interface {
+			RemoteLoadLocalModelControl(context.Context, json.RawMessage) (any, error)
+		})
+		if !ok {
+			return Response{OK: false, Error: "unsupported"}
+		}
+		data, err := h.RemoteLoadLocalModelControl(ctx, request.Payload)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
+	case "local-model-remote-unload":
+		h, ok := handler.(interface {
+			RemoteUnloadLocalModelControl(context.Context, json.RawMessage) (any, error)
+		})
+		if !ok {
+			return Response{OK: false, Error: "unsupported"}
+		}
+		data, err := h.RemoteUnloadLocalModelControl(ctx, request.Payload)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
+	case "local-model-inspect":
+		h, ok := handler.(interface {
+			InspectLocalModel(string) (any, error)
+		})
+		if !ok {
+			return Response{OK: false, Error: "unsupported"}
+		}
+		data, err := h.InspectLocalModel(request.Alias)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
+	case "local-model-load":
+		h, ok := handler.(interface {
+			LoadLocalModel(context.Context, string) (any, error)
+		})
+		if !ok {
+			return Response{OK: false, Error: "unsupported"}
+		}
+		data, err := h.LoadLocalModel(ctx, request.Alias)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
+	case "local-model-unload":
+		h, ok := handler.(interface {
+			UnloadLocalModel(context.Context, string, bool) (any, error)
+		})
+		if !ok {
+			return Response{OK: false, Error: "unsupported"}
+		}
+		var in struct {
+			ID    string `json:"id"`
+			Force bool   `json:"force"`
+		}
+		_ = json.Unmarshal(request.Payload, &in)
+		id := strings.TrimSpace(in.ID)
+		if id == "" {
+			id = request.Alias
+		}
+		data, err := h.UnloadLocalModel(ctx, id, in.Force)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
 	default:
 		return Response{OK: false, Error: "неизвестная команда"}
 	}

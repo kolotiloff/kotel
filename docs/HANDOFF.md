@@ -8,6 +8,11 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+Branch `antigravity/t-454-t-455-t-456-release` (based on `origin/main` at `280f55b`) combines T-454 (D-378), T-455 Stages 1–5 (D-379), and T-456:
+- T-455 Stages 1–5 (D-379): built-in Go local agent harness (`internal/localagent`), one-click engine manager (`llama.cpp`, `qwen4_fast`/NInfer, `Strata`, `Ollama`), pure-Go GGUF header metadata reader, automatic `SKILL.md` skills discovery, customizable effort presets, native Settings -> Agents (`Облачные / Локальные`) UI, broker streaming model proxy (`internal/broker/model_proxy.go`), remote VRAM load/unload across My Network (`internal/supervisor/remote_local_model.go`) + MCP tools (`list_local_models`, `unload_local_model`, `load_local_model`), live chat telemetry popover (`248 tok/s ◯` + fixed-height `Обзор`/`Расход`/`Шаги`), and upgraded `Статистика` screen (spend breakdown, smooth SVG trend chart, `По моделям`, `Локальный агент` filter).
+- T-454 (D-378): `EnsureAntigravityTaskServer` updates older managed `kotel_task` entries in place and `antigravityTaskArgs` pre-approves `mcp(kotel_task/*)` in headless runs.
+- T-456: `internal/mcp/relay.go` replaces fixed-limit `bufio.Scanner` with unbounded `bufio.Reader` (`readRelayLine`) and terminates the child before `cmd.Wait()` on non-EOF read errors, fixing the >16 MiB stdout pipe deadlock.
+
 Branch `antigravity/t-447-t-453-issue-366` (based on `origin/codex/t-443-kotel-recovery` / PR #365, which already integrates PR #363 and PR #364) implements all seven tasks from GitHub issue #366, reconciled as T-447 through T-453 (since T-444–T-446 are already reserved in `TASKS.md` for recovery rollout items):
 - T-447 (D-374): Splits known Antigravity effort-suffixed catalog IDs into `--model <base> --effort <level>`, preserves `result.error`, classifies `invalid_model`, and reports startup exit errors instead of falsely blaming untrusted conversations.
 - T-448 (D-375): Prevents macOS CLI install/sign-in from opening a second empty Terminal window by running `do script` in `front window` when `Terminal.app` was freshly launched.

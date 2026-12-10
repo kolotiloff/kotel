@@ -1,0 +1,1077 @@
+(() => {
+  'use strict';
+
+  const $ = (id) => document.getElementById(id);
+  const state = { engines: [], endpoints: [], network_models: [], agents: [], loaded: false, unavailable: false };
+  const busyEndpoints = new Set();
+  const busyEngines = new Set();
+  let dialogMode = 'managed';
+  let currentPresets = defaultEffortPresets();
+
+  function bridge() {
+    return window.__kotelLocalAPI || null;
+  }
+
+  function markInvalid(el) {
+    if (!el) return;
+    const target = (el.tagName === 'SELECT' && el.nextElementSibling && el.nextElementSibling.classList.contains('am-select-trigger'))
+      ? el.nextElementSibling
+      : el;
+    target.classList.add('am-field-invalid');
+    target.focus();
+    const clear = () => target.classList.remove('am-field-invalid');
+    el.addEventListener('input', clear, { once: true });
+    el.addEventListener('change', clear, { once: true });
+    if (target !== el) target.addEventListener('click', clear, { once: true });
+  }
+
+  function clearInvalid(container) {
+    if (!container) return;
+    container.querySelectorAll('.am-field-invalid').forEach((n) => n.classList.remove('am-field-invalid'));
+  }
+
+  function notifyMessage(text) {
+    const b = bridge();
+    if (b && b.showError) b.showError(text ? { message: text } : null);
+  }
+
+  function makeID(prefix) {
+    const rand = Math.random().toString(36).slice(2, 10);
+    return prefix + '-' + Date.now().toString(36) + '-' + rand;
+  }
+
+  function engineLabel(engine) {
+    switch (engine) {
+      case 'llama.cpp': return 'llama.cpp';
+      case 'qwen4_fast': return 'qwen4_fast';
+      case 'strata': return 'Strata';
+      case 'ollama': return 'Ollama';
+      default: return 'OpenAI API';
+    }
+  }
+
+  function defaultEffortPresets() {
+    return [
+      { id: 'low', name: 'Low', max_steps: 20, step_timeout_s: 60, require_tests: false, require_diff_review: false },
+      { id: 'medium', name: 'Medium', max_steps: 50, step_timeout_s: 120, require_tests: true, require_diff_review: false },
+      { id: 'high', name: 'High', max_steps: 100, step_timeout_s: 180, require_tests: true, require_diff_review: true },
+    ];
+  }
+
+  function slugifyPreset(name) {
+    return String(name || '').toLowerCase().trim().replace(/[^a-z0-9а-яё]+/gi, '_').replace(/^_+|_+$/g, '') || 'custom';
+  }
+
+  function updatePresetsSummary() {
+    const el = $('local-ep-presets-summary');
+    if (!el) return;
+    const list = (Array.isArray(currentPresets) && currentPresets.length) ? currentPresets : defaultEffortPresets();
+    el.textContent = list.map((p) => p.name || p.id).join(', ');
+  }
+
+  function openPresetsDialog() {
+    const dlg = $('local-presets-dialog');
+    if (!dlg) return;
+    renderEffortPresets(currentPresets);
+    dlg.showModal();
+  }
+
+  function savePresetsDialog() {
+    currentPresets = readEffortPresets();
+    updatePresetsSummary();
+    $('local-presets-dialog')?.close();
+  }
+
+  function renderEffortPresets(presets) {
+    const box = $('local-ep-presets');
+    if (!box) return;
+    box.textContent = '';
+    const list = (Array.isArray(presets) && presets.length) ? presets : defaultEffortPresets();
+    for (const pr of list) {
+      addEffortPresetRow(pr);
+    }
+  }
+
+  function addEffortPresetRow(pr) {
+    const box = $('local-ep-presets');
+    if (!box) return;
+    const row = document.createElement('div');
+    row.className = 'am-local-preset-row';
+    row.dataset.id = pr?.id || '';
+    row.dataset.timeout = String(pr?.step_timeout_s || 180);
+
+    const nameIn = document.createElement('input');
+    nameIn.type = 'text';
+    nameIn.maxLength = 32;
+    nameIn.placeholder = 'Например, Extra High';
+    nameIn.value = pr?.name || '';
+    nameIn.setAttribute('aria-label', 'Название уровня');
+
+    const stepsIn = document.createElement('input');
+    stepsIn.type = 'number';
+    stepsIn.min = '1';
+    stepsIn.max = '500';
+    stepsIn.step = '5';
+    stepsIn.value = String(pr?.max_steps || 150);
+    stepsIn.title = 'Максимум шагов (итераций)';
+    stepsIn.setAttribute('aria-label', 'Максимум шагов');
+
+    const makeCheck = (label, title, initial, flagName) => {
+      const lbl = document.createElement('label');
+      lbl.className = 'am-local-preset-flag';
+      lbl.title = title;
+      const inp = document.createElement('input');
+      inp.type = 'checkbox';
+      inp.className = 'am-checkbox';
+      inp.dataset.flag = flagName;
+      inp.checked = Boolean(initial);
+      lbl.append(inp, document.createTextNode(label));
+      return lbl;
+    };
+
+    const testsLbl = makeCheck('Тесты', 'Запускать тесты перед отчётом', pr ? pr.require_tests : true, 'tests');
+    const diffLbl = makeCheck('Diff', 'Перепроверять git diff перед отчётом', pr ? pr.require_diff_review : true, 'diff');
+
+    const delBtn = makeIconBtn('Удалить уровень', 'archive-clear', () => {
+      if (box.querySelectorAll('.am-local-preset-row').length > 1) {
+        row.remove();
+      }
+    });
+
+    row.append(nameIn, stepsIn, testsLbl, diffLbl, delBtn);
+    box.append(row);
+  }
+
+  function readEffortPresets() {
+    const box = $('local-ep-presets');
+    if (!box) return defaultEffortPresets();
+    const out = [];
+    for (const row of Array.from(box.querySelectorAll('.am-local-preset-row'))) {
+      const textInputs = row.querySelectorAll('input[type="text"], input[type="number"]');
+      const testsIn = row.querySelector('input[data-flag="tests"]');
+      const diffIn = row.querySelector('input[data-flag="diff"]');
+      const name = (textInputs[0]?.value || '').trim();
+      const steps = parseInt(textInputs[1]?.value, 10) || 50;
+      if (!name) continue;
+      const id = row.dataset.id || slugifyPreset(name);
+      out.push({
+        id,
+        name,
+        max_steps: Math.max(1, Math.min(500, steps)),
+        step_timeout_s: parseInt(row.dataset.timeout, 10) || 120,
+        require_tests: Boolean(testsIn?.checked),
+        require_diff_review: Boolean(diffIn?.checked),
+      });
+    }
+    return out.length ? out : defaultEffortPresets();
+  }
+
+  function fileBaseName(path) {
+    const clean = String(path || '').replace(/[\\/]+$/, '');
+    const parts = clean.split(/[\\/]/);
+    const file = parts[parts.length - 1] || '';
+    return file.replace(/\.gguf$/i, '');
+  }
+
+  function makeSVG(paths) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    for (const d of paths) {
+      const p = document.createElementNS(ns, 'path');
+      p.setAttribute('d', d);
+      svg.append(p);
+    }
+    return svg;
+  }
+
+  function makeIconBtn(label, sourceId, onClick) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'am-icon-btn am-card-icon';
+    btn.setAttribute('aria-label', label);
+    btn.title = label;
+    const srcSvg = $(sourceId)?.querySelector('svg');
+    if (srcSvg) {
+      btn.append(srcSvg.cloneNode(true));
+    } else {
+      btn.textContent = label;
+    }
+    btn.addEventListener('click', onClick);
+    return btn;
+  }
+
+  function clearRosterCards(roster) {
+    for (const old of Array.from(roster.querySelectorAll(':scope > .am-agent-card'))) {
+      old.remove();
+    }
+  }
+
+  function applyState(result) {
+    if (!result) return;
+    if (Array.isArray(result.engines)) state.engines = result.engines;
+    if (Array.isArray(result.endpoints)) state.endpoints = result.endpoints;
+    if (Array.isArray(result.network_models)) state.network_models = result.network_models;
+    if (Array.isArray(result.agents)) state.agents = result.agents;
+    state.loaded = true;
+    state.unavailable = false;
+    render();
+  }
+
+  function renderEngines() {
+    const list = $('local-engines-list');
+    if (!list) return;
+    list.textContent = '';
+    const engines = state.engines || [];
+    if (!engines.length) {
+      const row = document.createElement('div');
+      row.className = 'am-setting-row';
+      const details = document.createElement('div');
+      details.className = 'am-access-text';
+      const note = document.createElement('p');
+      note.className = 'am-access-note';
+      note.textContent = state.unavailable
+        ? 'Фоновый клиент ещё старой версии — обновите и перезапустите Котёл, чтобы появились движки.'
+        : 'Проверяем доступные движки…';
+      details.append(note);
+      row.append(details);
+      list.append(row);
+      return;
+    }
+
+    for (const eng of engines) {
+      const row = document.createElement('div');
+      row.className = 'am-setting-row';
+
+      const details = document.createElement('div');
+      details.className = 'am-access-text am-voice-model-details';
+      const title = document.createElement('p');
+      title.className = 'am-access-title';
+      title.textContent = eng.name || eng.id;
+      if (eng.description) {
+        const desc = document.createElement('span');
+        desc.className = 'am-muted';
+        desc.textContent = ' — ' + eng.description;
+        title.append(desc);
+      }
+      const note = document.createElement('p');
+      note.className = 'am-access-note';
+      const downloading = eng.state === 'downloading' || busyEngines.has(eng.id);
+      if (downloading) {
+        note.textContent = 'Загрузка…';
+      } else if (eng.state === 'installed') {
+        if (eng.update_available && eng.latest_version) {
+          note.textContent = 'Доступно обновление: ' + eng.latest_version + (eng.version ? ' (сейчас ' + eng.version + ')' : '');
+        } else {
+          const base = eng.managed ? 'Установлен' : 'Найден на компьютере';
+          note.textContent = eng.version ? (base + ', ' + eng.version) : base;
+        }
+      } else if (eng.error) {
+        note.textContent = eng.error;
+        note.classList.add('am-bad');
+      } else {
+        note.textContent = 'Не установлен';
+      }
+      details.append(title, note);
+
+      const actions = document.createElement('div');
+      actions.className = 'am-agent-roster-actions';
+      if (downloading) {
+        const busyBtn = document.createElement('button');
+        busyBtn.type = 'button';
+        busyBtn.className = 'am-icon-btn am-card-icon';
+        busyBtn.disabled = true;
+        busyBtn.setAttribute('aria-label', 'Загрузка ' + (eng.name || eng.id));
+        busyBtn.title = 'Загрузка…';
+        busyBtn.append(makeSVG(['M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4']));
+        actions.append(busyBtn);
+      } else if (eng.state === 'installed' && eng.managed) {
+        if (eng.can_install && eng.update_available) {
+          const updBtn = document.createElement('button');
+          updBtn.type = 'button';
+          updBtn.className = 'am-icon-btn am-card-icon';
+          updBtn.setAttribute('aria-label', 'Обновить ' + (eng.name || eng.id));
+          updBtn.title = eng.latest_version ? ('Обновить до ' + eng.latest_version) : 'Обновить';
+          updBtn.append(makeSVG(['M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4']));
+          updBtn.addEventListener('click', () => installEngine(eng));
+          actions.append(updBtn);
+        }
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'am-icon-btn am-card-icon';
+        delBtn.setAttribute('aria-label', 'Удалить ' + (eng.name || eng.id));
+        delBtn.title = 'Удалить';
+        const trashSvg = $('archive-clear')?.querySelector('svg');
+        if (trashSvg) delBtn.append(trashSvg.cloneNode(true));
+        delBtn.addEventListener('click', () => uninstallEngine(eng));
+        actions.append(delBtn);
+      } else if (eng.state === 'installed') {
+        const okBtn = document.createElement('button');
+        okBtn.type = 'button';
+        okBtn.className = 'am-icon-btn am-card-icon';
+        okBtn.disabled = true;
+        okBtn.setAttribute('aria-label', 'Установлен на компьютере');
+        okBtn.title = eng.path || 'Найден на компьютере';
+        okBtn.append(makeSVG(['M5 12.5l4.5 4.5L19 7.5']));
+        actions.append(okBtn);
+      } else if (eng.can_install) {
+        const dlBtn = document.createElement('button');
+        dlBtn.type = 'button';
+        dlBtn.className = 'am-icon-btn am-card-icon';
+        dlBtn.setAttribute('aria-label', 'Загрузить ' + (eng.name || eng.id));
+        dlBtn.title = 'Загрузить';
+        dlBtn.append(makeSVG(['M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4']));
+        dlBtn.addEventListener('click', () => installEngine(eng));
+        actions.append(dlBtn);
+      } else {
+        const linkBtn = document.createElement('button');
+        linkBtn.type = 'button';
+        linkBtn.className = 'am-icon-btn am-card-icon';
+        linkBtn.setAttribute('aria-label', 'Открыть страницу загрузки ' + (eng.name || eng.id));
+        linkBtn.title = 'Открыть страницу загрузки';
+        linkBtn.append(makeSVG(['M14 4h6v6', 'M10 14 20 4', 'M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5']));
+        linkBtn.addEventListener('click', () => {
+          if (eng.download_url) window.open(eng.download_url, '_blank', 'noopener');
+        });
+        actions.append(linkBtn);
+      }
+
+      row.append(details, actions);
+      list.append(row);
+    }
+  }
+
+  function render() {
+    renderEngines();
+
+    const epList = $('local-endpoints-roster');
+    const agList = $('local-agents-roster');
+    if (!epList || !agList) return;
+
+    clearRosterCards(epList);
+    if (!state.endpoints.length && !state.network_models.length) {
+      const card = document.createElement('article');
+      card.className = 'am-card am-agent-card';
+      const head = document.createElement('div');
+      head.className = 'am-agent-head';
+      const details = document.createElement('div');
+      details.className = 'am-access-text';
+      const note = document.createElement('p');
+      note.className = 'am-access-note';
+      note.textContent = 'Моделей пока нет. Нажмите +, чтобы выбрать файл модели на этом компьютере или подключить внешний сервер.';
+      details.append(note);
+      head.append(details);
+      card.append(head);
+      epList.append(card);
+    } else {
+      for (const ep of state.endpoints) {
+        const isManaged = ep.mode === 'managed';
+        const isBusy = busyEndpoints.has(ep.id) || ep.runtime_state === 'loading';
+        const isLoaded = ep.runtime_state === 'loaded';
+
+        const card = document.createElement('article');
+        card.className = 'am-card am-agent-card';
+        const head = document.createElement('div');
+        head.className = 'am-agent-head';
+
+        const details = document.createElement('div');
+        details.className = 'am-access-text';
+        const heading = document.createElement('h4');
+        heading.className = 'am-provider-heading';
+        const titleSpan = document.createElement('span');
+        titleSpan.textContent = ep.name || fileBaseName(ep.model_path) || ep.base_url;
+        heading.append(titleSpan);
+
+        const note = document.createElement('p');
+        note.className = 'am-access-note';
+        if (isManaged) {
+          let stateText = 'Выгружена';
+          if (isBusy) stateText = 'Загрузка…';
+          else if (isLoaded) stateText = 'Загружена';
+          else if (ep.auto_load_blocked) stateText = 'Выгружена, автозагрузка приостановлена';
+          else if (ep.runtime_state === 'error' && ep.runtime_error) stateText = 'Ошибка: ' + ep.runtime_error;
+          const parts = [engineLabel(ep.engine), stateText];
+          if (ep.shared_with_network) parts.push('Доступна сети');
+          if (ep.model_path) parts.push(fileBaseName(ep.model_path));
+          note.textContent = parts.join(', ');
+        } else {
+          note.textContent = [engineLabel(ep.engine), ep.model || 'Модель не указана', ep.base_url].join(', ');
+        }
+        details.append(heading, note);
+
+        const controls = document.createElement('div');
+        controls.className = 'am-agent-roster-actions';
+        const delBtn = makeIconBtn('Удалить', 'archive-clear', () => deleteEndpoint(ep));
+        controls.append(delBtn);
+
+        if (isManaged) {
+          const sw = document.createElement('button');
+          sw.type = 'button';
+          sw.className = 'am-switch';
+          sw.setAttribute('role', 'switch');
+          sw.setAttribute('aria-checked', String(isLoaded));
+          sw.setAttribute('aria-label', (ep.name || 'Модель') + ': загружена в память');
+          sw.title = isLoaded ? 'Выгрузить модель и освободить VRAM' : 'Загрузить модель в память';
+          if (isBusy) sw.disabled = true;
+          sw.addEventListener('click', () => toggleManagedModel(ep, !isLoaded));
+          controls.append(sw);
+        }
+
+        const gearBtn = makeIconBtn('Настройки', 'settings-open', () => openEndpointDialog(ep));
+        gearBtn.setAttribute('aria-haspopup', 'dialog');
+        controls.append(gearBtn);
+
+        head.append(details, controls);
+        card.append(head);
+        epList.append(card);
+      }
+      for (const nm of state.network_models) {
+        const key = nm.computer + ':' + nm.id;
+        const isBusy = busyEndpoints.has(key) || nm.state === 'loading';
+        const isLoaded = nm.state === 'loaded';
+        const isManaged = nm.mode === 'managed';
+
+        const card = document.createElement('article');
+        card.className = 'am-card am-agent-card';
+        const head = document.createElement('div');
+        head.className = 'am-agent-head';
+
+        const details = document.createElement('div');
+        details.className = 'am-access-text';
+        const heading = document.createElement('h4');
+        heading.className = 'am-provider-heading';
+        const titleSpan = document.createElement('span');
+        titleSpan.textContent = (nm.name || nm.model || nm.id) + ' (' + (nm.computer_name || nm.computer) + ')';
+        heading.append(titleSpan);
+
+        const note = document.createElement('p');
+        note.className = 'am-access-note';
+        let stateText = 'Выгружена';
+        if (!nm.online) stateText = 'Не в сети';
+        else if (isBusy) stateText = 'Загрузка…';
+        else if (isLoaded) stateText = 'Загружена';
+        else if (nm.auto_load_blocked) stateText = 'Выгружена, автозагрузка приостановлена';
+        const parts = [engineLabel(nm.engine), stateText];
+        if (nm.active_tasks > 0) parts.push('Активных задач: ' + nm.active_tasks);
+        if (nm.busy_queue > 0) parts.push('В очереди: ' + nm.busy_queue);
+        note.textContent = parts.join(', ');
+        details.append(heading, note);
+
+        const controls = document.createElement('div');
+        controls.className = 'am-agent-roster-actions';
+        if (isManaged) {
+          const sw = document.createElement('button');
+          sw.type = 'button';
+          sw.className = 'am-switch';
+          sw.setAttribute('role', 'switch');
+          sw.setAttribute('aria-checked', String(isLoaded));
+          sw.setAttribute('aria-label', (nm.name || nm.id) + ' на ' + (nm.computer_name || nm.computer) + ': загружена в VRAM');
+          sw.title = isLoaded ? 'Выгрузить модель и освободить VRAM на ' + (nm.computer_name || nm.computer) : 'Загрузить модель на ' + (nm.computer_name || nm.computer);
+          if (isBusy || !nm.online) sw.disabled = true;
+          sw.addEventListener('click', () => toggleRemoteNetworkModel(nm, !isLoaded));
+          controls.append(sw);
+        }
+        head.append(details, controls);
+        card.append(head);
+        epList.append(card);
+      }
+    }
+
+    clearRosterCards(agList);
+    const epByID = new Map(state.endpoints.map((e) => [e.id, e]));
+    if (!state.agents.length) {
+      const card = document.createElement('article');
+      card.className = 'am-card am-agent-card';
+      const head = document.createElement('div');
+      head.className = 'am-agent-head';
+      const details = document.createElement('div');
+      details.className = 'am-access-text';
+      const note = document.createElement('p');
+      note.className = 'am-access-note';
+      note.textContent = 'Агентов пока нет. Нажмите +, чтобы добавить агента и выбирать его при создании задачи.';
+      details.append(note);
+      head.append(details);
+      card.append(head);
+      agList.append(card);
+    } else {
+      for (const ag of state.agents) {
+        const enabled = ag.enabled !== false;
+        const card = document.createElement('article');
+        card.className = 'am-card am-agent-card' + (enabled ? '' : ' am-agent-off');
+        const head = document.createElement('div');
+        head.className = 'am-agent-head';
+
+        const details = document.createElement('div');
+        details.className = 'am-access-text';
+        const heading = document.createElement('h4');
+        heading.className = 'am-provider-heading';
+        const titleSpan = document.createElement('span');
+        titleSpan.textContent = ag.name || ag.id;
+        heading.append(titleSpan);
+        const ep = epByID.get(ag.endpoint_id);
+        const note = document.createElement('p');
+        note.className = 'am-access-note';
+        note.textContent = ep ? (ep.name || fileBaseName(ep.model_path) || ep.base_url) : 'Модель не найдена';
+        details.append(heading, note);
+
+        const controls = document.createElement('div');
+        controls.className = 'am-agent-roster-actions';
+        const delBtn = makeIconBtn('Удалить', 'archive-clear', () => deleteAgent(ag));
+        const sw = document.createElement('button');
+        sw.type = 'button';
+        sw.className = 'am-switch';
+        sw.setAttribute('role', 'switch');
+        sw.setAttribute('aria-checked', String(enabled));
+        sw.setAttribute('aria-label', (ag.name || ag.id) + ': включён');
+        sw.title = enabled ? 'Агент включён' : 'Агент выключен';
+        sw.addEventListener('click', () => {
+          ag.enabled = !enabled;
+          render();
+        });
+        const gearBtn = makeIconBtn('Настройки', 'settings-open', () => openAgentDialog(ag));
+        gearBtn.setAttribute('aria-haspopup', 'dialog');
+        controls.append(delBtn, sw, gearBtn);
+
+        head.append(details, controls);
+        card.append(head);
+        agList.append(card);
+      }
+    }
+
+    const addAgentBtn = $('local-agent-add');
+    if (addAgentBtn) {
+      addAgentBtn.disabled = state.endpoints.length === 0;
+      addAgentBtn.title = state.endpoints.length === 0 ? 'Сначала добавьте хотя бы одну модель' : 'Добавить агента';
+    }
+  }
+
+  async function refresh() {
+    const b = bridge();
+    if (!b) return;
+    try {
+      const res = await b.api('/api/local-agents', 5000);
+      if (res && res.ok && res.result) {
+        applyState(res.result);
+      } else {
+        state.unavailable = true;
+        render();
+      }
+    } catch (_) {
+      state.unavailable = true;
+      render();
+    }
+  }
+
+  async function checkEngineUpdates() {
+    const b = bridge();
+    if (!b) return;
+    const btn = $('local-engines-check-updates');
+    if (btn) btn.disabled = true;
+    try {
+      const res = await b.postAPI('/api/local-engine-check-updates', {}, 20000);
+      if (res && res.result) applyState(res.result);
+      if (b.showError) b.showError(null);
+    } catch (err) {
+      if (b.showError) b.showError(err);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function installEngine(eng) {
+    const b = bridge();
+    if (!b) return;
+    busyEngines.add(eng.id);
+    eng.error = '';
+    render();
+    try {
+      const res = await b.postAPI('/api/local-engine-install', { id: eng.id }, 600000);
+      busyEngines.delete(eng.id);
+      if (res && res.result) applyState(res.result);
+    } catch (err) {
+      busyEngines.delete(eng.id);
+      eng.error = err.message || 'Не удалось установить движок';
+      render();
+    }
+  }
+
+  async function uninstallEngine(eng) {
+    const b = bridge();
+    if (!b) return;
+    try {
+      const res = await b.postAPI('/api/local-engine-uninstall', { id: eng.id }, 10000);
+      if (res && res.result) applyState(res.result);
+      if (b.showError) b.showError(null);
+    } catch (err) {
+      if (b.showError) b.showError(err);
+      else {
+        eng.error = err.message || 'Не удалось удалить движок';
+        render();
+      }
+    }
+  }
+
+  async function toggleRemoteNetworkModel(nm, wantLoad) {
+    const b = bridge();
+    if (!b) return;
+    const key = nm.computer + ':' + nm.id;
+    busyEndpoints.add(key);
+    render();
+    try {
+      const route = wantLoad ? '/api/local-model-remote-load' : '/api/local-model-remote-unload';
+      const timeout = wantLoad ? 105000 : 55000;
+      await b.postAPI(route, { computer: nm.computer, model_id: nm.id, force: false }, timeout);
+      busyEndpoints.delete(key);
+      if (b.showError) b.showError(null);
+      await refresh();
+    } catch (err) {
+      busyEndpoints.delete(key);
+      if (b.showError) b.showError(err);
+      render();
+    }
+  }
+
+  async function toggleManagedModel(ep, wantLoad) {
+    const b = bridge();
+    if (!b) return;
+    busyEndpoints.add(ep.id);
+    ep.runtime_error = '';
+    render();
+    try {
+      const route = wantLoad ? '/api/local-model-load' : '/api/local-model-unload';
+      const timeout = wantLoad ? 95000 : 15000;
+      const res = await b.postAPI(route, { id: ep.id }, timeout);
+      busyEndpoints.delete(ep.id);
+      if (res && res.result) applyState(res.result);
+    } catch (err) {
+      busyEndpoints.delete(ep.id);
+      ep.runtime_state = 'error';
+      ep.runtime_error = err.message || 'Не удалось изменить состояние модели';
+      render();
+    }
+  }
+
+  function syncEndpointActionButtons() {
+    const probeBtn = $('local-ep-probe');
+    const benchBtn = $('local-ep-bench');
+    const isSaved = Boolean(($('local-ep-id')?.value || '').trim());
+    const hasLiveURL = Boolean(($('local-ep-url')?.value || '').trim());
+    const ready = isSaved && hasLiveURL;
+    if (probeBtn) {
+      probeBtn.hidden = false;
+      probeBtn.disabled = !ready;
+    }
+    if (benchBtn) {
+      benchBtn.hidden = false;
+      benchBtn.disabled = !ready;
+    }
+  }
+
+  function setDialogMode(mode) {
+    dialogMode = mode === 'remote' ? 'remote' : 'managed';
+    const isManaged = dialogMode === 'managed';
+    const tabManaged = $('local-ep-tab-managed');
+    const tabRemote = $('local-ep-tab-remote');
+    const tablist = tabManaged?.parentElement;
+    if (tablist) tablist.style.setProperty('--am-selected-segment', isManaged ? '0' : '1');
+    if (tabManaged) {
+      tabManaged.setAttribute('aria-selected', String(isManaged));
+      tabManaged.tabIndex = isManaged ? 0 : -1;
+    }
+    if (tabRemote) {
+      tabRemote.setAttribute('aria-selected', String(!isManaged));
+      tabRemote.tabIndex = isManaged ? -1 : 0;
+    }
+    const managedFields = $('local-ep-managed-fields');
+    const remoteFields = $('local-ep-remote-fields');
+    if (managedFields) managedFields.hidden = !isManaged;
+    if (remoteFields) remoteFields.hidden = isManaged;
+    syncEndpointActionButtons();
+    const ctxNote = $('local-ep-ctx-note');
+    if (ctxNote && !ctxNote.textContent.startsWith('Максимум модели:')) {
+      ctxNote.textContent = isManaged
+        ? 'Подставится после выбора файла модели'
+        : 'Оставьте пустым для контекста сервера';
+    }
+  }
+
+  function syncEngineOptions() {
+    const select = $('local-ep-engine');
+    if (!select) return;
+    const installed = new Set((state.engines || []).filter((e) => e.state === 'installed').map((e) => e.id));
+    const labels = {
+      'llama.cpp': 'llama.cpp',
+      'qwen4_fast': 'qwen4_fast (NInfer)',
+      'strata': 'Strata',
+      'ollama': 'Ollama',
+      'custom': 'Другой OpenAI-совместимый',
+    };
+    for (const opt of Array.from(select.options)) {
+      const base = labels[opt.value] || opt.value;
+      opt.textContent = installed.has(opt.value) ? (base + ' (установлен)') : base;
+    }
+  }
+
+  function readEndpointForm() {
+    const id = ($('local-ep-id').value || '').trim() || makeID('ep');
+    const modelPath = ($('local-ep-model-path').value || '').trim();
+    const ep = {
+      id,
+      name: ($('local-ep-name').value || '').trim(),
+      mode: dialogMode,
+      engine: $('local-ep-engine').value || 'llama.cpp',
+      model_path: dialogMode === 'managed' ? modelPath : '',
+      base_url: dialogMode === 'remote' ? ($('local-ep-url').value || '').trim() : ($('local-ep-url').value || '').trim(),
+      api_key: dialogMode === 'remote' ? ($('local-ep-key').value || '').trim() : '',
+      model: ($('local-ep-model').value || '').trim(),
+      context_window: parseInt($('local-ep-ctx').value, 10) || 0,
+      memory_mode: $('local-ep-mem').value || 'vram',
+      effort_presets: currentPresets,
+      shared_with_network: dialogMode === 'managed' && $('local-ep-shared')?.getAttribute('aria-checked') === 'true',
+      allow_text_tool_calls: $('local-ep-text-tools')?.getAttribute('aria-checked') === 'true',
+    };
+    if (ep.mode === 'managed' && !ep.model && ep.model_path) {
+      ep.model = fileBaseName(ep.model_path);
+    }
+    return ep;
+  }
+
+  function openEndpointDialog(ep) {
+    const dlg = $('local-endpoint-dialog');
+    if (!dlg) return;
+    syncEngineOptions();
+    $('local-endpoint-title').textContent = ep ? 'Настроить модель' : 'Добавить модель';
+    $('local-ep-id').value = ep ? ep.id : '';
+    $('local-ep-name').value = ep ? (ep.name || '') : '';
+    $('local-ep-engine').value = ep ? (ep.engine || 'llama.cpp') : 'llama.cpp';
+    $('local-ep-model-path').value = ep ? (ep.model_path || '') : '';
+    $('local-ep-url').value = ep ? (ep.base_url || '') : '';
+    $('local-ep-key').value = '';
+    $('local-ep-key').placeholder = ep && ep.has_api_key ? 'Ключ сохранён (введите новый для замены)' : 'Оставьте пустым для локального сервера';
+    $('local-ep-model').value = ep ? (ep.model || '') : '';
+    $('local-ep-ctx').value = ep && ep.context_window ? String(ep.context_window) : '';
+    const ctxNote = $('local-ep-ctx-note');
+    if (ctxNote) {
+      ctxNote.textContent = (ep && ep.mode === 'remote')
+        ? 'Оставьте пустым, чтобы использовать контекст сервера'
+        : 'Подставится после выбора файла модели';
+    }
+    $('local-ep-mem').value = ep && ep.memory_mode ? ep.memory_mode : 'vram';
+    currentPresets = (ep && Array.isArray(ep.effort_presets) && ep.effort_presets.length)
+      ? ep.effort_presets.map((p) => Object.assign({}, p))
+      : defaultEffortPresets();
+    updatePresetsSummary();
+    $('local-ep-shared')?.setAttribute('aria-checked', String(Boolean(ep && ep.shared_with_network)));
+    $('local-ep-text-tools')?.setAttribute('aria-checked', String(Boolean(ep && ep.allow_text_tool_calls)));
+    setDialogMode(ep ? (ep.mode || (ep.model_path ? 'managed' : 'remote')) : 'managed');
+    clearInvalid(dlg);
+    bridge()?.syncSelects?.();
+    dlg.showModal();
+    if (ep && ep.mode === 'managed' && ep.model_path) {
+      inspectModelFile(ep.model_path, false);
+    }
+  }
+
+  async function inspectModelFile(path, applyValues) {
+    const b = bridge();
+    const clean = String(path || '').trim();
+    const ctxNote = $('local-ep-ctx-note');
+    if (!b || !clean) return;
+    try {
+      const res = await b.postAPI('/api/local-model-inspect', { path: clean }, 5000);
+      const info = res && res.result;
+      if (!info) return;
+      if (info.context_length > 0) {
+        if (applyValues || !$('local-ep-ctx').value.trim()) {
+          $('local-ep-ctx').value = String(info.context_length);
+        }
+        if (ctxNote) {
+          ctxNote.textContent = 'Максимум модели: ' + info.context_length.toLocaleString('ru-RU');
+        }
+      }
+      if (applyValues && info.name && !$('local-ep-name').value.trim()) {
+        $('local-ep-name').value = info.name;
+      }
+    } catch (_) {
+      // Keep quiet if file cannot be inspected yet (e.g. path still being typed).
+    }
+  }
+
+  async function pickModelFile() {
+    const b = bridge();
+    if (!b) return;
+    const input = $('local-ep-model-path');
+    try {
+      const res = await b.postAPI('/api/pick', { kind: 'model', current: (input.value || '').trim() }, 600000);
+      if (res && res.ok && res.path) {
+        input.value = res.path;
+        input.classList.remove('am-field-invalid');
+        if (!$('local-ep-name').value.trim()) {
+          $('local-ep-name').value = fileBaseName(res.path);
+        }
+        inspectModelFile(res.path, true);
+      } else if (res && res.detail) {
+        notifyMessage(res.detail);
+      }
+    } catch (err) {
+      if (b.showError) b.showError(err);
+    }
+  }
+
+  async function probeEndpoint() {
+    const b = bridge();
+    if (!b) return;
+    const ep = readEndpointForm();
+    if (!ep.base_url) {
+      if (ep.mode === 'remote') {
+        markInvalid($('local-ep-url'));
+      } else if (!ep.model_path) {
+        markInvalid($('local-ep-model-path'));
+      } else {
+        notifyMessage('Сначала загрузите модель.');
+      }
+      return;
+    }
+    const btn = $('local-ep-probe');
+    if (btn) btn.disabled = true;
+    try {
+      const res = await b.postAPI('/api/local-endpoint-probe', ep, 22000);
+      const r = res.result || {};
+      if (r.selected_model && !$('local-ep-model').value.trim()) {
+        $('local-ep-model').value = r.selected_model;
+      }
+      if (r.ok) {
+        const parts = ['Подключение и инструменты работают'];
+        if (r.ttft_ms) parts.push('TTFT ' + r.ttft_ms + ' мс');
+        if (r.tokens_per_sec) parts.push(r.tokens_per_sec.toFixed(1) + ' tok/s');
+        notifyMessage(parts.join(', '));
+      } else {
+        notifyMessage(r.error || 'Проверка не пройдена');
+      }
+    } catch (err) {
+      if (b.showError) b.showError(err);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function benchmarkEndpoint() {
+    const b = bridge();
+    if (!b) return;
+    const ep = readEndpointForm();
+    if (!ep.base_url) {
+      if (ep.mode === 'remote') {
+        markInvalid($('local-ep-url'));
+      } else if (!ep.model_path) {
+        markInvalid($('local-ep-model-path'));
+      } else {
+        notifyMessage('Сначала загрузите модель.');
+      }
+      return;
+    }
+    const btn = $('local-ep-bench');
+    if (btn) btn.disabled = true;
+    try {
+      const res = await b.postAPI('/api/local-endpoint-benchmark', ep, 95000);
+      const r = res.result || {};
+      if (r.model && !$('local-ep-model').value.trim()) {
+        $('local-ep-model').value = r.model;
+      }
+      if (r.ok) {
+        const parts = ['Мини-задача пройдена'];
+        if (r.tokens_per_sec) parts.push(r.tokens_per_sec.toFixed(1) + ' tok/s');
+        if (r.ttft_ms) {
+          parts.push(r.warm_ttft_ms ? ('TTFT ' + r.ttft_ms + ' -> ' + r.warm_ttft_ms + ' мс') : ('TTFT ' + r.ttft_ms + ' мс'));
+        }
+        if (r.cache_hit_percent) parts.push('KV-кэш ' + Math.round(r.cache_hit_percent) + '%');
+        if (r.task_duration_ms) parts.push((r.task_duration_ms / 1000).toFixed(1) + ' с');
+        notifyMessage(parts.join(', '));
+      } else {
+        notifyMessage(r.error || 'Замер не пройден');
+      }
+    } catch (err) {
+      if (b.showError) b.showError(err);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function saveEndpoint() {
+    const b = bridge();
+    if (!b) return;
+    const ep = readEndpointForm();
+    if (ep.mode === 'managed') {
+      if (!ep.model_path) {
+        markInvalid($('local-ep-model-path'));
+        return;
+      }
+      if (!ep.name) ep.name = fileBaseName(ep.model_path);
+    } else {
+      if (!ep.base_url) {
+        markInvalid($('local-ep-url'));
+        return;
+      }
+      if (!ep.name) ep.name = ep.model || ep.base_url;
+    }
+    const btn = $('local-ep-save');
+    if (btn) btn.disabled = true;
+    try {
+      const res = await b.postAPI('/api/local-endpoint-save', ep, 6000);
+      if (res && res.result) applyState(res.result);
+      $('local-endpoint-dialog').close();
+    } catch (err) {
+      if (b.showError) b.showError(err);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function deleteEndpoint(ep) {
+    const b = bridge();
+    if (!b) return;
+    try {
+      const res = await b.postAPI('/api/local-endpoint-delete', { id: ep.id }, 6000);
+      if (res && res.result) applyState(res.result);
+      if (b.showError) b.showError(null);
+    } catch (err) {
+      if (b.showError) b.showError(err);
+    }
+  }
+
+  function openAgentDialog(ag) {
+    const dlg = $('local-agent-dialog');
+    if (!dlg) return;
+    const select = $('local-ag-ep');
+    select.textContent = '';
+    for (const ep of state.endpoints) {
+      const opt = document.createElement('option');
+      opt.value = ep.id;
+      opt.textContent = ep.name || fileBaseName(ep.model_path) || ep.base_url;
+      select.append(opt);
+    }
+    $('local-agent-title').textContent = ag ? 'Настроить агента' : 'Добавить агента';
+    $('local-ag-id').value = ag ? ag.id : '';
+    $('local-ag-name').value = ag ? (ag.name || '') : '';
+    if (ag && ag.endpoint_id) select.value = ag.endpoint_id;
+    $('local-ag-instructions').value = ag ? (ag.instructions || '') : '';
+    clearInvalid(dlg);
+    bridge()?.syncSelects?.();
+    dlg.showModal();
+  }
+
+  async function saveAgent() {
+    const b = bridge();
+    if (!b) return;
+    const name = ($('local-ag-name').value || '').trim();
+    const endpointID = $('local-ag-ep').value || '';
+    if (!name) {
+      markInvalid($('local-ag-name'));
+      return;
+    }
+    if (!endpointID) {
+      markInvalid($('local-ag-ep'));
+      return;
+    }
+    const payload = {
+      id: ($('local-ag-id').value || '').trim() || makeID('la'),
+      name,
+      endpoint_id: endpointID,
+      read_only: false,
+      instructions: ($('local-ag-instructions').value || '').trim(),
+    };
+    const btn = $('local-ag-save');
+    if (btn) btn.disabled = true;
+    try {
+      const res = await b.postAPI('/api/local-agent-save', payload, 6000);
+      if (res && res.result) applyState(res.result);
+      $('local-agent-dialog').close();
+    } catch (err) {
+      if (b.showError) b.showError(err);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function deleteAgent(ag) {
+    const b = bridge();
+    if (!b) return;
+    try {
+      const res = await b.postAPI('/api/local-agent-delete', { id: ag.id }, 6000);
+      if (res && res.result) applyState(res.result);
+      if (b.showError) b.showError(null);
+    } catch (err) {
+      if (b.showError) b.showError(err);
+    }
+  }
+
+  function setAgentsTab(tab) {
+    const isLocal = tab === 'local';
+    const cloudTab = $('agents-tab-cloud');
+    const localTab = $('agents-tab-local');
+    const tablist = cloudTab?.parentElement;
+    if (tablist) tablist.style.setProperty('--am-selected-segment', isLocal ? '1' : '0');
+    const cloudPanel = $('agents-cloud-panel');
+    const localPanel = $('local-agents-section');
+    if (cloudTab) {
+      cloudTab.setAttribute('aria-selected', String(!isLocal));
+      cloudTab.tabIndex = isLocal ? -1 : 0;
+    }
+    if (localTab) {
+      localTab.setAttribute('aria-selected', String(isLocal));
+      localTab.tabIndex = isLocal ? 0 : -1;
+    }
+    if (cloudPanel) cloudPanel.hidden = isLocal;
+    if (localPanel) localPanel.hidden = !isLocal;
+    if (isLocal) refresh();
+  }
+
+  function init() {
+    if (!$('local-agents-section')) return;
+    $('agents-tab-cloud')?.addEventListener('click', () => setAgentsTab('cloud'));
+    $('agents-tab-local')?.addEventListener('click', () => setAgentsTab('local'));
+    $('local-engines-check-updates')?.addEventListener('click', checkEngineUpdates);
+    $('local-endpoint-add')?.addEventListener('click', () => openEndpointDialog(null));
+    $('local-endpoint-close')?.addEventListener('click', () => $('local-endpoint-dialog')?.close());
+    $('local-ep-tab-managed')?.addEventListener('click', () => setDialogMode('managed'));
+    $('local-ep-tab-remote')?.addEventListener('click', () => setDialogMode('remote'));
+    $('local-ep-model-pick')?.addEventListener('click', pickModelFile);
+    $('local-ep-model-path')?.addEventListener('change', (ev) => inspectModelFile(ev.target.value, true));
+    $('local-ep-shared')?.addEventListener('click', () => {
+      const btn = $('local-ep-shared');
+      if (!btn) return;
+      btn.setAttribute('aria-checked', String(btn.getAttribute('aria-checked') !== 'true'));
+    });
+    $('local-ep-text-tools')?.addEventListener('click', () => {
+      const btn = $('local-ep-text-tools');
+      if (!btn) return;
+      btn.setAttribute('aria-checked', String(btn.getAttribute('aria-checked') !== 'true'));
+    });
+    $('local-ep-presets-open')?.addEventListener('click', openPresetsDialog);
+    $('local-presets-close')?.addEventListener('click', () => $('local-presets-dialog')?.close());
+    $('local-presets-cancel')?.addEventListener('click', () => $('local-presets-dialog')?.close());
+    $('local-presets-save')?.addEventListener('click', savePresetsDialog);
+    $('local-ep-preset-add')?.addEventListener('click', () => addEffortPresetRow({ id: '', name: '', max_steps: 200, step_timeout_s: 240, require_tests: true, require_diff_review: true }));
+    $('local-ep-probe')?.addEventListener('click', probeEndpoint);
+    $('local-ep-bench')?.addEventListener('click', benchmarkEndpoint);
+    $('local-ep-save')?.addEventListener('click', saveEndpoint);
+    $('local-ep-url')?.addEventListener('input', syncEndpointActionButtons);
+
+    $('local-agent-add')?.addEventListener('click', () => openAgentDialog(null));
+    $('local-agent-close')?.addEventListener('click', () => $('local-agent-dialog')?.close());
+    $('local-ag-cancel')?.addEventListener('click', () => $('local-agent-dialog')?.close());
+    $('local-ag-save')?.addEventListener('click', saveAgent);
+
+    document.addEventListener('click', (ev) => {
+      const tab = ev.target && ev.target.closest && ev.target.closest('[data-tab="agents"]');
+      if (tab) refresh();
+    });
+    setTimeout(refresh, 400);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();

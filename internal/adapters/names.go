@@ -12,6 +12,8 @@ func ProviderTitle(provider string) string {
 		return "Google Antigravity"
 	case "cursor":
 		return "Grok Build"
+	case "local":
+		return "Локальный агент"
 	}
 	return provider
 }

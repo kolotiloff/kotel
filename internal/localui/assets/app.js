@@ -335,6 +335,7 @@
   const providerPaths = {"claude":["m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"],"cursor":["M11.503.131 1.891 5.678a.84.84 0 0 0-.42.726v11.188c0 .3.162.575.42.724l9.609 5.55a1 1 0 0 0 .998 0l9.61-5.55a.84.84 0 0 0 .42-.724V6.404a.84.84 0 0 0-.42-.726L12.497.131a1.01 1.01 0 0 0-.996 0M2.657 6.338h18.55c.263 0 .43.287.297.515L12.23 22.918c-.062.107-.229.064-.229-.06V12.335a.59.59 0 0 0-.295-.51l-9.11-5.257c-.109-.063-.064-.23.061-.23"],"codex":["M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z"]};
   // One-color Antigravity mark from Google's press assets.
   providerPaths.antigravity=['M144.248 149.062C151.748 154.688 162.998 150.938 152.685 140.625C121.748 110.625 128.31 28.125 89.8727 28.125C51.4352 28.125 57.9977 110.625 27.0602 140.625C15.8102 151.875 27.9977 154.688 35.4977 149.062C64.5602 129.375 62.6852 94.6875 89.8727 94.6875C117.06 94.6875 115.185 129.375 144.248 149.062Z'];
+  providerPaths.local=['M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zm0 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-4z'];
   // Fonts place their capitals differently inside the line box, so a fixed
   // top padding centres control text in one font and not in another. Measure
   // the font in use and set the padding that puts the capitals in the middle.
@@ -393,9 +394,9 @@
   // talks to the coordinator in the Claude app. Its only actions are creating
   // a project, changing the project folder, connecting an agent program and
   // answering a worker's question to the owner.
-  const names={claude:'Claude Code',codex:'Codex',cursor:'Grok Build',antigravity:'Google Antigravity'};
+  const names={claude:'Claude Code',codex:'Codex',cursor:'Grok Build',antigravity:'Google Antigravity',local:'Локальный агент'};
   const antigravityName='Google Antigravity';
-  const shortNames={claude:'Claude',codex:'Codex',cursor:'Grok Build',antigravity:'Google Antigravity'};
+  const shortNames={claude:'Claude',codex:'Codex',cursor:'Grok Build',antigravity:'Google Antigravity',local:'Локальный'};
   function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
   function providerIcon(provider){
     const wrap=el('span',undefined,'am-provider-icon');wrap.setAttribute('aria-hidden','true');
@@ -530,6 +531,7 @@
     if(response.status===400)throw Error(tr('Проверьте введённые данные.'));
     throw Error(tr('Действие не подтверждено. Проверьте состояние и повторите.'));
   }
+  window.__kotelLocalAPI={api,postAPI,showError,syncSelects};
   function minutes(from,to,now=Date.now()){
     const a=Date.parse(from),b=to?Date.parse(to):now;
     if(isNaN(a)||isNaN(b))return '';
@@ -4103,13 +4105,39 @@
     }
     return items;
   }
+  let composerTelemetryTab='overview';
+  function setComposerTelemetryTab(name,reposition=true){
+    const tabs=$('answer-telemetry-tabs');
+    const buttons=[...tabs.querySelectorAll('[data-telemetry-tab]')];
+    const target=buttons.find(b=>b.dataset.telemetryTab===name&&!b.hidden)?name:'overview';
+    composerTelemetryTab=target;
+    const visible=buttons.filter(b=>!b.hidden);
+    const activeIdx=Math.max(0,visible.findIndex(b=>b.dataset.telemetryTab===target));
+    tabs.style.setProperty('--am-segment-count',String(Math.max(visible.length,1)));
+    tabs.style.setProperty('--am-selected-segment',String(activeIdx));
+    for(const btn of buttons){
+      const active=btn.dataset.telemetryTab===target;
+      btn.setAttribute('aria-selected',String(active));
+      btn.tabIndex=active?0:-1;
+    }
+    $('answer-telemetry-overview').hidden=target!=='overview';
+    $('answer-telemetry-usage').hidden=target!=='usage';
+    $('answer-telemetry-steps').hidden=target!=='steps';
+    const menu=$('answer-token-menu'),trigger=$('answer-tokens');
+    if(reposition&&menu.matches(':popover-open'))positionPopover(menu,trigger,null,true);
+  }
   function setupComposerTokens(){
-    const trigger=$('answer-tokens'),menu=$('answer-token-menu');
+    const trigger=$('answer-tokens'),menu=$('answer-token-menu'),tabs=$('answer-telemetry-tabs');
     trigger.addEventListener('click',()=>{
       if(menu.matches(':popover-open')){menu.hidePopover();return;}
       menu.showPopover({source:trigger});
       positionPopover(menu,trigger,null,true);
       menu.focus({preventScroll:true});
+    });
+    tabs.addEventListener('click',event=>{
+      const btn=event.target.closest('button[data-telemetry-tab]');
+      if(!btn||btn.hidden)return;
+      setComposerTelemetryTab(btn.dataset.telemetryTab,true);
     });
     menu.addEventListener('toggle',()=>trigger.setAttribute('aria-expanded',String(menu.matches(':popover-open'))));
     menu.addEventListener('keydown',event=>{
@@ -4260,16 +4288,61 @@
       }
     }catch(error){showError(error);}
   }
+  function formatTTFT(ms){
+    if(!(ms>0))return '—';
+    return ms>=1000?(ms/1000).toFixed(2)+' с':Math.round(ms)+' мс';
+  }
+  function formatTokRate(v){
+    if(!(v>0))return '—';
+    return (v>=100?Math.round(v):v.toFixed(1))+' tok/s';
+  }
+  function renderTelemetryBar(container,parts){
+    const total=parts.reduce((sum,p)=>sum+(p.value>0?p.value:0),0);
+    if(!(total>0)){container.replaceChildren();container.hidden=true;return;}
+    container.hidden=false;
+    container.replaceChildren(...parts.filter(p=>p.value>0).map(p=>{
+      const seg=el('span',undefined,'am-telemetry-seg');
+      seg.style.flexGrow=String(p.value);
+      seg.style.background=p.color;
+      seg.title=p.label+': '+tokensText(p.value);
+      return seg;
+    }));
+  }
   function renderComposerTokens(task,model,available){
-    const trigger=$('answer-tokens'),menu=$('answer-token-menu');
+    const trigger=$('answer-tokens'),menu=$('answer-token-menu'),speedEl=$('answer-token-speed');
     const current=task.state==='running'?task.quiet?.live_tokens:null;
+    const tel=task.telemetry??null;
     const {used_tokens:used,capacity_tokens:capacity}=task.context_window??{};
     const hasContext=Number.isSafeInteger(used)&&used>=0&&Number.isSafeInteger(capacity)&&capacity>0;
-    const hidden=!available||(!model&&!hasContext&&current==null&&!task.usage);
-    if(trigger.dataset.task!==task.id||hidden)menu.hidePopover();
+    const liveSpeed=tel?(tel.tokens_per_sec||tel.avg_tokens_per_sec||0):0;
+    const hasSpeed=liveSpeed>0;
+    const hasSteps=Array.isArray(tel?.steps)&&tel.steps.length>0;
+    const usageIn=tel?.prompt_tokens||task.usage?.input_tokens||0;
+    const usageCache=tel?.cached_tokens||task.usage?.cached_tokens||task.usage?.cache_read_tokens||0;
+    const usageOut=tel?.output_tokens||task.usage?.output_tokens||0;
+    const hasUsage=(usageIn+usageOut)>0;
+    const hasRich=Boolean(tel||hasUsage);
+    const hidden=!available||(!model&&!hasContext&&current==null&&!task.usage&&!tel);
+    if(trigger.dataset.task!==task.id||hidden){
+      menu.hidePopover();
+      composerTelemetryTab='overview';
+    }
     trigger.dataset.task=task.id;
     trigger.hidden=hidden;
     trigger.toggleAttribute('data-context-known',hasContext);
+    trigger.classList.toggle('has-speed',hasSpeed);
+    speedEl.hidden=!hasSpeed;
+    speedEl.textContent=hasSpeed?formatTokRate(liveSpeed):'';
+    menu.classList.toggle('has-rich',hasRich);
+
+    const tabs=$('answer-telemetry-tabs');
+    tabs.hidden=!hasRich;
+    const usageTabBtn=tabs.querySelector('[data-telemetry-tab="usage"]');
+    const stepsTabBtn=tabs.querySelector('[data-telemetry-tab="steps"]');
+    if(usageTabBtn)usageTabBtn.hidden=!hasUsage;
+    if(stepsTabBtn)stepsTabBtn.hidden=!hasSteps;
+    setComposerTelemetryTab(hasRich?composerTelemetryTab:'overview',false);
+
     const progress=$('answer-context-progress');
     progress.toggleAttribute('hidden',!hasContext);
     let occupancy=tr('нет данных'),count='';
@@ -4278,18 +4351,108 @@
       const percent=fraction.toLocaleString(amLocale,{style:'percent'});
       progress.setAttribute('stroke-dasharray',fraction*100+' 100');
       occupancy=tr('{percent} заполнено').replace('{percent}',percent);
-      count=tr('{used} / {capacity} токенов').replace('{used}',tokensText(used)).replace('{capacity}',tokensText(capacity));
+      count=hasRich
+        ?(tokensText(used)+' / '+tokensText(capacity)+' ('+percent+')')
+        :tr('{used} / {capacity} токенов').replace('{used}',tokensText(used)).replace('{capacity}',tokensText(capacity));
     }else if(current!=null){
       count=tr('{tokens} за текущий ход').replace('{tokens}',tokensFull(current));
     }
-    $('answer-context-summary').textContent=tr('Контекстное окно')+' '+occupancy;
+    $('answer-context-summary').textContent=hasRich?tr('Окно контекста'):(tr('Контекстное окно')+' '+occupancy);
     if(task.agent==='cursor'&&!hasContext)$('answer-context-summary').textContent=tr('Grok Build не передал замер контекстного окна.');
     const spent=$('answer-task-total');
-    spent.hidden=!task.usage;
+    spent.hidden=hasRich||!task.usage;
     spent.textContent=spent.hidden?'':tr('{tokens} по задаче').replace('{tokens}',tokensFull(task.usage.input_tokens+task.usage.output_tokens));
     const details=$('answer-context-count');
-    details.textContent=count;
-    details.hidden=!count;
+    details.textContent=count||(hasRich?occupancy:'');
+    details.hidden=!details.textContent;
+
+    const kpis=$('answer-telemetry-kpis');
+    kpis.hidden=!tel;
+    if(tel){
+      $('answer-kpi-speed').textContent=formatTokRate(tel.tokens_per_sec);
+      $('answer-kpi-avg').textContent=formatTokRate(tel.avg_tokens_per_sec||tel.tokens_per_sec);
+      $('answer-kpi-ttft').textContent=formatTTFT(tel.ttft_ms);
+      $('answer-kpi-cache').textContent=tel.prompt_tokens>0?Math.round(tel.cache_hit_percent)+'%':'—';
+    }
+
+    const bd=tel?.breakdown;
+    const bdBox=$('answer-context-breakdown');
+    const ctxBar=$('answer-context-bar');
+    if(bd){
+      const items=[
+        {label:tr('Инструменты'),value:bd.tools||0,color:'#2ea07b'},
+        {label:tr('Модель'),value:bd.assistant||0,color:'#4c8bf5'},
+        {label:tr('Навыки'),value:bd.skills||0,color:'#34a853'},
+        {label:tr('Промпт'),value:bd.system||0,color:'#8e8ea0'},
+        {label:tr('Задача'),value:bd.user||0,color:'#9b6df0'}
+      ].filter(i=>i.value>0);
+      renderTelemetryBar(ctxBar,items);
+      bdBox.hidden=!items.length;
+      bdBox.replaceChildren(...items.map(i=>{
+        const row=el('div',undefined,'am-telemetry-row');
+        const left=el('span',undefined,'am-telemetry-row-label');
+        const dot=el('span',undefined,'am-telemetry-dot');
+        dot.style.background=i.color;
+        left.append(dot,el('span',i.label));
+        row.append(left,el('span',tokensText(i.value),'am-telemetry-row-val'));
+        return row;
+      }));
+    }else if(hasContext&&hasRich){
+      renderTelemetryBar(ctxBar,[
+        {label:tr('Заполнено'),value:used,color:'#4c8bf5'},
+        {label:tr('Свободно'),value:Math.max(capacity-used,0),color:'transparent'}
+      ]);
+      bdBox.replaceChildren();
+      bdBox.hidden=true;
+    }else{
+      ctxBar.replaceChildren();ctxBar.hidden=true;
+      bdBox.replaceChildren();bdBox.hidden=true;
+    }
+
+    if(hasUsage){
+      const totalTok=usageIn+usageOut;
+      const newIn=Math.max(usageIn-usageCache,0);
+      const cachePct=usageIn>0?(usageCache*100/usageIn):0;
+      $('answer-usage-total').textContent=tokensText(totalTok);
+      const calls=tel?.calls||(hasSteps?tel.steps.length:0);
+      $('answer-usage-calls').textContent=calls>0?(calls+' '+tr('выз.')):'';
+      $('answer-usage-cache-pct').textContent=usageIn>0?(cachePct.toFixed(1)+'%'):'—';
+      $('answer-usage-cache-sub').textContent=usageCache>0?(tr('Кэш')+' '+tokensText(usageCache)):'';
+      const uParts=[
+        {label:tr('Новый ввод'),value:newIn,color:'#e67e22'},
+        {label:tr('Чтение кэша'),value:usageCache,color:'#4c8bf5'},
+        {label:tr('Вывод'),value:usageOut,color:'#2ea07b'}
+      ];
+      renderTelemetryBar($('answer-usage-bar'),uParts);
+      $('answer-usage-rows').replaceChildren(...uParts.map(p=>{
+        const pct=totalTok>0?(p.value*100/totalTok).toFixed(1)+'%':'0%';
+        const row=el('div',undefined,'am-telemetry-row');
+        const left=el('span',undefined,'am-telemetry-row-label');
+        const dot=el('span',undefined,'am-telemetry-dot');
+        dot.style.background=p.color;
+        left.append(dot,el('span',p.label));
+        row.append(left,el('span',tokensText(p.value)+' ('+pct+')','am-telemetry-row-val'));
+        return row;
+      }));
+    }
+
+    const stepsBody=$('answer-steps-body');
+    if(hasSteps){
+      stepsBody.replaceChildren(...tel.steps.map(s=>{
+        const trRow=el('tr');
+        trRow.append(
+          el('td',String(s.step)),
+          el('td',s.action||'—'),
+          el('td',formatTokRate(s.tokens_per_sec)),
+          el('td',formatTTFT(s.ttft_ms)),
+          el('td',s.prompt_tokens>0?(Math.round(s.cache_hit_percent)+'%'):'—')
+        );
+        return trRow;
+      }));
+    }else{
+      stepsBody.replaceChildren();
+    }
+
     if(menu.matches(':popover-open'))positionPopover(menu,trigger,null,true);
   }
   async function sendTaskDraft(event){
@@ -4415,7 +4578,7 @@
       }
       return;
     }
-    if(task){renderFeed({...task,quiet:feed.task.quiet,context_window:feed.task.context_window},prependHistory);restoreRecalledNotes();return;}
+    if(task){renderFeed({...task,quiet:feed.task.quiet,context_window:feed.task.context_window,telemetry:feed.task.telemetry},prependHistory);restoreRecalledNotes();return;}
     $('answer-token-menu').hidePopover();
     $('compose').hidden=true;$('lost-bar').hidden=true;feedSignature='';$('to-bottom').hidden=true;
     feedShown='';feedNeedsPosition=false;
@@ -7444,6 +7607,7 @@
     }
     roster.firstElementChild.textContent=tr('Доступные агенты');
     for(const provider of Object.keys(names)){
+      if(provider==='local')continue;
       const a=(view?.agents||[]).find(x=>x.agent===provider);
       const found=discovery.find(d=>d.provider===provider);
       const {cli,environment}=agentPaths(provider);
@@ -7932,6 +8096,7 @@
     try{
       const d=await api('/api/discovery',8000);discovery=d.agents||[];discoveryLoaded=true;
       for(const provider of Object.keys(names)){
+      if(provider==='local')continue;
         const selection=agentPaths(provider);
         if(autoChecked&&selection.cli&&previous.get(provider)!==JSON.stringify(selection)){
           agentChecks.delete(provider);checkCard(provider,true);
@@ -8092,23 +8257,90 @@
   function statsDays(box,days){
     box.replaceChildren();box.hidden=days.length<2;if(box.hidden)return;
     const max=Math.max(1,...days.map(d=>d.tokens));
-    const plot=el('div',undefined,'am-stats-plot');plot.setAttribute('role','img');
-    plot.setAttribute('aria-label',tr('Токены по дням, наибольшее за день ')+tokensText(max));
-    const tip=el('div','','am-stats-tip');tip.hidden=true;
-    for(const d of days){
-      const col=el('button',undefined,'am-stats-col');col.type='button';
-      const text=statsDay(d.day)+': '+(d.tokens?tokensFull(d.tokens)+', '+tasksWord(d.tasks):tr('нет задач'));
-      col.setAttribute('aria-label',text);
-      const bar=el('span');bar.style.height=(d.tokens?Math.max(2,100*d.tokens/max):0)+'%';col.append(bar);
-      const showTip=()=>{tip.textContent=text;tip.hidden=false;const c=col.offsetLeft+col.offsetWidth/2,w=tip.offsetWidth;tip.style.left=Math.min(Math.max(0,c-w/2),plot.clientWidth-w)+'px';};
-      col.addEventListener('mouseenter',showTip);col.addEventListener('focus',showTip);
-      col.addEventListener('mouseleave',()=>tip.hidden=true);col.addEventListener('blur',()=>tip.hidden=true);
-      plot.append(col);
+    let peak=days[0];
+    for(const d of days){if(d.tokens>peak.tokens)peak=d;}
+    const head=el('div',undefined,'am-stats-curve-head');
+    head.append(
+      el('span',tr('Динамика расхода'),'am-stats-curve-title'),
+      el('span',tr('Пик ')+statsDay(peak.day)+': '+tokensText(peak.tokens),'am-stats-curve-peak')
+    );
+    const wrap=el('div',undefined,'am-stats-curve-wrap');
+    const W=600,H=132,padX=10,padTop=14,padBot=10;
+    const pts=days.map((d,i)=>{
+      const x=padX+(days.length>1?(i/(days.length-1))*(W-2*padX):(W-2*padX)/2);
+      const y=padTop+(1-(d.tokens/max))*(H-padTop-padBot);
+      return {x,y,d};
+    });
+    const smoothPath=points=>{
+      if(points.length<2)return '';
+      let path=`M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
+      for(let i=0;i<points.length-1;i++){
+        const p0=points[Math.max(0,i-1)],p1=points[i],p2=points[i+1],p3=points[Math.min(points.length-1,i+2)];
+        const cp1x=p1.x+(p2.x-p0.x)/6,cp1y=Math.max(padTop,Math.min(H-padBot,p1.y+(p2.y-p0.y)/6));
+        const cp2x=p2.x-(p3.x-p1.x)/6,cp2y=Math.max(padTop,Math.min(H-padBot,p2.y-(p3.y-p1.y)/6));
+        path+=` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+      }
+      return path;
+    };
+    const ns='http://www.w3.org/2000/svg';
+    const svg=document.createElementNS(ns,'svg');
+    svg.setAttribute('class','am-stats-curve-svg');
+    svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+    svg.setAttribute('preserveAspectRatio','none');
+    svg.setAttribute('role','img');
+    svg.setAttribute('aria-label',tr('Динамика расхода по дням, пик ')+tokensText(max));
+    const defs=document.createElementNS(ns,'defs');
+    const grad=document.createElementNS(ns,'linearGradient');
+    const gradID='am-stats-grad-'+Math.random().toString(36).slice(2,8);
+    grad.setAttribute('id',gradID);grad.setAttribute('x1','0');grad.setAttribute('y1','0');grad.setAttribute('x2','0');grad.setAttribute('y2','1');
+    const s1=document.createElementNS(ns,'stop');s1.setAttribute('offset','0%');s1.setAttribute('stop-color','#4c8bf5');s1.setAttribute('stop-opacity','0.24');
+    const s2=document.createElementNS(ns,'stop');s2.setAttribute('offset','100%');s2.setAttribute('stop-color','#4c8bf5');s2.setAttribute('stop-opacity','0.02');
+    grad.append(s1,s2);defs.append(grad);svg.append(defs);
+    for(const f of [0.25,0.5,0.75,1]){
+      const y=padTop+f*(H-padTop-padBot);
+      const line=document.createElementNS(ns,'line');
+      line.setAttribute('class','am-stats-curve-grid');
+      line.setAttribute('x1',String(padX));line.setAttribute('x2',String(W-padX));
+      line.setAttribute('y1',y.toFixed(1));line.setAttribute('y2',y.toFixed(1));
+      svg.append(line);
     }
-    plot.append(tip);
+    const lineD=smoothPath(pts);
+    const areaD=`${lineD} L ${pts[pts.length-1].x.toFixed(1)} ${(H-padBot).toFixed(1)} L ${pts[0].x.toFixed(1)} ${(H-padBot).toFixed(1)} Z`;
+    const area=document.createElementNS(ns,'path');
+    area.setAttribute('d',areaD);area.setAttribute('fill',`url(#${gradID})`);
+    const stroke=document.createElementNS(ns,'path');
+    stroke.setAttribute('class','am-stats-curve-line');stroke.setAttribute('d',lineD);
+    svg.append(area,stroke);
+    const tip=el('div','','am-stats-tip');tip.hidden=true;
+    const colW=(W-2*padX)/Math.max(days.length-1,1);
+    const dots=[];
+    for(const pt of pts){
+      const dot=document.createElementNS(ns,'circle');
+      dot.setAttribute('class','am-stats-curve-dot');
+      dot.setAttribute('cx',pt.x.toFixed(1));dot.setAttribute('cy',pt.y.toFixed(1));dot.setAttribute('r','4.5');
+      svg.append(dot);dots.push(dot);
+      const hit=document.createElementNS(ns,'rect');
+      hit.setAttribute('class','am-stats-curve-hit');
+      hit.setAttribute('x',Math.max(0,pt.x-colW/2).toFixed(1));hit.setAttribute('y','0');
+      hit.setAttribute('width',Math.max(12,colW).toFixed(1));hit.setAttribute('height',String(H));
+      const text=statsDay(pt.d.day)+': '+(pt.d.tokens?tokensFull(pt.d.tokens)+', '+tasksWord(pt.d.tasks):tr('нет задач'));
+      const showTip=()=>{
+        dots.forEach(c=>c.classList.remove('active'));
+        dot.classList.add('active');
+        tip.textContent=text;tip.hidden=false;
+        const frac=pt.x/W;
+        const c=frac*wrap.clientWidth,w=tip.offsetWidth;
+        tip.style.left=Math.min(Math.max(0,c-w/2),Math.max(0,wrap.clientWidth-w))+'px';
+      };
+      const hideTip=()=>{dot.classList.remove('active');tip.hidden=true;};
+      hit.addEventListener('mouseenter',showTip);
+      hit.addEventListener('mouseleave',hideTip);
+      svg.append(hit);
+    }
+    wrap.append(svg,tip);
     const axis=el('div',undefined,'am-stats-axis am-small am-muted');
-    axis.append(el('span',statsDay(days[0].day)),el('span',tr('до ')+tokensText(max)+tr(' в день')),el('span',statsDay(days[days.length-1].day)));
-    box.append(plot,axis);
+    axis.append(el('span',statsDay(days[0].day)),el('span',statsDay(days[Math.floor(days.length/2)].day)),el('span',statsDay(days[days.length-1].day)));
+    box.append(head,wrap,axis);
   }
   function renderStats(){
     $('stats-export').disabled=!project||statsExporting;
@@ -8150,14 +8382,17 @@
     if(!stats){
       $('stats-total-title').textContent=statsPending?tr('Загрузка статистики…'):tr('Выберите проект, чтобы увидеть статистику.');
       $('stats-total-note').textContent='';
+      $('stats-spend').hidden=true;
       const days=$('stats-days');
       days.replaceChildren();
       days.hidden=!statsPending||statsPeriod==='day';
       if(statsPending){
         $('stats-agents').replaceChildren();
+        $('stats-models').replaceChildren();
         $('stats-computers').replaceChildren();
       }else{
         statsBars($('stats-agents'),[],0,true);
+        statsBars($('stats-models'),[],0);
         statsBars($('stats-computers'),[],0);
       }
       $('stats-top').replaceChildren();
@@ -8169,9 +8404,33 @@
     const t=stats.total;
     const shownPeriod=stats.forPeriod;
     $('stats-total-title').textContent=t.tasks?tokensFull(t.tokens)+' '+periodWords[shownPeriod]:tr('Нет задач с расходом ')+periodWords[shownPeriod];
-    $('stats-total-note').textContent=t.tasks?tasksWord(t.tasks)+tr(', на входе ')+t.input_tokens.toLocaleString(amLocale)+(t.cached_tokens?tr(' (из кэша ')+t.cached_tokens.toLocaleString(amLocale)+')':'')+tr(', на выходе ')+t.output_tokens.toLocaleString(amLocale):tr('Агент сообщает расход, когда задача заканчивается.');
+    $('stats-total-note').textContent=t.tasks?tasksWord(t.tasks):tr('Агент сообщает расход, когда задача заканчивается.');
+    const spendBox=$('stats-spend');
+    const totalIn=t.input_tokens||0,totalCache=t.cached_tokens||0,totalOut=t.output_tokens||0;
+    const totalAll=totalIn+totalOut;
+    spendBox.hidden=!(t.tasks&&totalAll>0);
+    if(!spendBox.hidden){
+      const newIn=Math.max(totalIn-totalCache,0);
+      const cachePct=totalIn>0?(totalCache*100/totalIn):0;
+      $('stats-cache-pct').textContent=totalIn>0?(cachePct.toFixed(1)+'%'):'—';
+      $('stats-cache-sub').textContent=totalCache>0?(tr('Кэш ')+tokensText(totalCache)):'';
+      $('stats-new-in').textContent=tokensText(newIn);
+      $('stats-new-in-pct').textContent=(newIn*100/totalAll).toFixed(1)+'%';
+      $('stats-cache-read').textContent=tokensText(totalCache);
+      $('stats-cache-read-pct').textContent=(totalCache*100/totalAll).toFixed(1)+'%';
+      $('stats-output').textContent=tokensText(totalOut);
+      $('stats-output-pct').textContent=(totalOut*100/totalAll).toFixed(1)+'%';
+      renderTelemetryBar($('stats-spend-bar'),[
+        {label:tr('Новый ввод'),value:newIn,color:'#e67e22'},
+        {label:tr('Чтение кэша'),value:totalCache,color:'#4c8bf5'},
+        {label:tr('Вывод'),value:totalOut,color:'#2ea07b'}
+      ]);
+    }
     statsDays($('stats-days'),shownPeriod==='day'?[]:stats.days);
     statsBars($('stats-agents'),stats.agents,t.tokens,true);
+    const modelGroups=(stats.models||[]).map(m=>({...m,name:modelName(m.key)}));
+    $('stats-models-card').hidden=!modelGroups.length;
+    statsBars($('stats-models'),modelGroups,t.tokens);
     statsBars($('stats-computers'),stats.computers,t.tokens);
     const list=statsSort==='recent'?(stats.recent||[]):statsSort==='tokens'?(stats.top||[]):stats.ranked?.[statsSort];
     const top=$('stats-top');top.replaceChildren();
@@ -9187,7 +9446,8 @@
   // show the version and login without a click.
   function autoCheck(){
     if(autoChecked||!view||!discoveryLoaded)return;autoChecked=true;
-    for(const provider of Object.keys(names)){const s=agentPaths(provider);if(s.cli&&!agentChecks.has(provider))checkCard(provider,true);}
+    for(const provider of Object.keys(names)){
+      if(provider==='local')continue;const s=agentPaths(provider);if(s.cli&&!agentChecks.has(provider))checkCard(provider,true);}
   }
   // «Подключить» on a card: the found program and profile, then a check.
   async function connectAgent(provider){
@@ -10190,6 +10450,9 @@
     groupSelect.addEventListener('change',()=>{remember('kotel-sidebar-group',groupSelect.value);renderMachines();});
   }
   $('lang-select').value=amLang;enhanceSelect($('lang-select'));enhanceSelect($('theme-select'));enhanceSelect($('project-select'),false,sidebarFilterIcon);enhanceSelect($('project-select-second'));enhanceSelect($('agent-filter'),false,sidebarFilterIcon);enhanceSelect($('stats-project'));enhanceSelect($('stats-agent'));enhanceSelect($('stats-model'));enhanceSelect($('host-scope'));enhanceSelect($('host-address'));
+  if($('local-ep-engine'))enhanceSelect($('local-ep-engine'));
+  if($('local-ep-mem'))enhanceSelect($('local-ep-mem'));
+  if($('local-ag-ep'))enhanceSelect($('local-ag-ep'));
   enhanceSelect($('team-policy'));
   enhanceSelect($('project-settings-select'),false,null,$('project-name-control'));
   if(taskSidebarPreview){

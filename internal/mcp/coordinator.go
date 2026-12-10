@@ -572,6 +572,21 @@ func coordinatorTools() []map[string]any {
 				"computer":   str("computer id from list_agents in your own network; omit for this computer"),
 				"request_id": str("id of an in-progress install request; pass without agent or computer"),
 			})},
+		{"name": "list_local_models", "description": "List local models across this computer and paired computers in My Network, showing VRAM state (loaded/unloaded), auto_load_blocked status, shared status, agents, and active tasks.",
+			"inputSchema": obj(map[string]any{
+				"computer": str("optional computer id or name from list_agents; omit to list across all computers in My Network"),
+			})},
+		{"name": "unload_local_model", "description": "Unload a local model and free GPU VRAM on this computer or any paired computer in My Network. Sets auto_load_blocked=true so new tasks do not reload the model while another GPU workload (such as Unity) runs. By default waits for active tasks to finish (drain); pass force: true only after explicit confirmation to cancel active tasks.",
+			"inputSchema": obj(map[string]any{
+				"computer": str("computer id or name from list_local_models; omit for this computer"),
+				"model_id": str("model id from list_local_models"),
+				"force":    map[string]any{"type": "boolean", "description": "cancel active tasks using this model instead of waiting for them to finish"},
+			}, "model_id")},
+		{"name": "load_local_model", "description": "Clear auto_load_blocked and load a managed local model back into VRAM on this computer or any paired computer in My Network.",
+			"inputSchema": obj(map[string]any{
+				"computer": str("computer id or name from list_local_models; omit for this computer"),
+				"model_id": str("model id from list_local_models"),
+			}, "model_id")},
 	}
 }
 
@@ -1052,6 +1067,33 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 			return nil, err
 		}
 		return c.transferNetworkServer(ctx, a.Action, a.Computer, a.Confirm)
+	case "list_local_models":
+		var a struct {
+			Computer string `json:"computer"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		return c.listLocalModels(ctx, a.Computer)
+	case "unload_local_model":
+		var a struct {
+			Computer string `json:"computer"`
+			ModelID  string `json:"model_id"`
+			Force    bool   `json:"force"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		return c.unloadLocalModel(ctx, a.Computer, a.ModelID, a.Force)
+	case "load_local_model":
+		var a struct {
+			Computer string `json:"computer"`
+			ModelID  string `json:"model_id"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		return c.loadLocalModel(ctx, a.Computer, a.ModelID)
 	case "install_agent_cli":
 		var a struct {
 			Agent     string `json:"agent"`

@@ -104,12 +104,21 @@ func runCoordinatorRelay(program string, args []string, in io.Reader, out io.Wri
 	lines := make(chan []byte)
 	readErr := make(chan error, 1)
 	go func() {
-		scanner := bufio.NewScanner(in)
-		scanner.Buffer(make([]byte, 64*1024), 4*1024*1024)
-		for scanner.Scan() {
-			lines <- append([]byte(nil), scanner.Bytes()...)
+		reader := bufio.NewReaderSize(in, 64*1024)
+		for {
+			line, err := readRelayLine(reader)
+			if len(line) > 0 {
+				lines <- line
+			}
+			if err != nil {
+				if !errors.Is(err, io.EOF) {
+					readErr <- err
+				} else {
+					readErr <- nil
+				}
+				break
+			}
 		}
-		readErr <- scanner.Err()
 		close(lines)
 	}()
 	for {
@@ -198,37 +207,68 @@ func (r *coordinatorRelay) start() (*relayChild, error) {
 	return c, nil
 }
 
+// readRelayLine reads one newline-delimited JSON-RPC line without a fixed
+// maximum token size (T-456), stripping trailing \n and \r.
+func readRelayLine(r *bufio.Reader) ([]byte, error) {
+	line, err := r.ReadBytes('\n')
+	if len(line) > 0 {
+		line = bytes.TrimSuffix(line, []byte{'\n'})
+		line = bytes.TrimSuffix(line, []byte{'\r'})
+	}
+	return line, err
+}
+
 // read passes a program's lines to Claude, except the answer to the relay's
 // own initialize of a new program.
 func (r *coordinatorRelay) read(c *relayChild, stdout io.Reader) {
-	scanner := bufio.NewScanner(stdout)
-	scanner.Buffer(make([]byte, 64*1024), 16*1024*1024)
-	for scanner.Scan() {
-		line := scanner.Bytes()
-		var h rpcHead
-		_ = json.Unmarshal(line, &h)
-		if h.Method == "" && hasID(h.ID) && strings.HasPrefix(string(h.ID), `"am-relay-`) {
-			select {
-			case c.init <- append(json.RawMessage(nil), line...):
-			default:
+	reader := bufio.NewReaderSize(stdout, 64*1024)
+	var readErr error
+	for {
+		line, err := readRelayLine(reader)
+		if len(line) > 0 {
+			var h rpcHead
+			_ = json.Unmarshal(line, &h)
+			if h.Method == "" && hasID(h.ID) && strings.HasPrefix(string(h.ID), `"am-relay-`) {
+				select {
+				case c.init <- append(json.RawMessage(nil), line...):
+				default:
+				}
+			} else {
+				r.mu.Lock()
+				current := c == r.current
+				if h.Method == "" && hasID(h.ID) {
+					delete(c.pending, string(h.ID))
+				}
+				r.mu.Unlock()
+				if h.Method == "" || current {
+					r.toClaude(line)
+				}
+				r.mu.Lock()
+				if c.closing && len(c.pending) == 0 {
+					_ = c.in.Close()
+				}
+				r.mu.Unlock()
 			}
-			continue
 		}
-		r.mu.Lock()
-		current := c == r.current
-		if h.Method == "" && hasID(h.ID) {
-			delete(c.pending, string(h.ID))
+		if err != nil {
+			if !errors.Is(err, io.EOF) {
+				readErr = err
+			}
+			break
 		}
-		r.mu.Unlock()
-		if h.Method != "" && !current {
-			continue // only the current program speaks for itself
+	}
+	if readErr != nil {
+		// Never block in Wait() while the child may still be blocked writing
+		// to stdout: close pipes and terminate the child first (T-456).
+		if closer, ok := stdout.(io.Closer); ok {
+			_ = closer.Close()
 		}
-		r.toClaude(line)
-		r.mu.Lock()
-		if c.closing && len(c.pending) == 0 {
+		if c.in != nil {
 			_ = c.in.Close()
 		}
-		r.mu.Unlock()
+		if c.cmd != nil && c.cmd.Process != nil {
+			_ = c.cmd.Process.Kill()
+		}
 	}
 	_ = c.cmd.Wait()
 	close(c.done)

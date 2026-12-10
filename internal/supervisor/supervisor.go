@@ -100,6 +100,7 @@ type Supervisor struct {
 	stopping             atomic.Bool
 	starting             atomic.Bool
 	codex                codexOwners
+	localRT              localEngineManager
 	tasks                taskRuns
 	taskWake             chan struct{}
 	networkWake          chan struct{}
@@ -107,6 +108,7 @@ type Supervisor struct {
 	windowMu             sync.Mutex
 	windowChanged        chan struct{}
 	sharedChat           sharedChatReads
+	remoteModels         remoteLocalModelState
 	preparingTranscripts atomic.Bool
 	projectStorage       bool
 	server               *broker.Service
@@ -819,6 +821,7 @@ func (s *Supervisor) Shutdown() error {
 		}
 	}
 	s.dispatch.Unlock()
+	s.ShutdownLocalModels()
 	// Delay only long enough for the command response to be written.
 	// It is not a timer that proves a CLI process has stopped.
 	go func() {

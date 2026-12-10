@@ -54,6 +54,13 @@ func main() {
 		}
 		return
 	}
+	if args[0] == "local-worker" {
+		if err := runLocalWorker(args[1:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if args[0] == "mcp" {
 		if err := mcp.Main(args[1:]); err != nil {
 			fmt.Fprintln(os.Stderr, err)

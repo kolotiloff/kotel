@@ -158,11 +158,15 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	if _, err := db.Exec(schema + transcriptPageSchema + streamSchema + streamRecoverySchema + uiOutboxSchema + codexSetupSchema + taskSchema + taskRunItemsSchema + taskOutputSchema + networkSchema + netTasksSchema + taskEditRequestsSchema + taskEditReceiptsSchema + taskSharedNotesSchema + netLogsSchema + netAgentVersionsSchema + netAgentInstallsSchema + netUpdatesSchema + feedbackSchema + taskImagesSchema + taskAttachmentsSchema + messageAttachmentsSchema); err != nil {
+	if _, err := db.Exec(schema + transcriptPageSchema + streamSchema + streamRecoverySchema + uiOutboxSchema + codexSetupSchema + taskSchema + localAgentsSchema + taskRunItemsSchema + taskOutputSchema + networkSchema + netTasksSchema + taskEditRequestsSchema + taskEditReceiptsSchema + taskSharedNotesSchema + netLogsSchema + netAgentVersionsSchema + netAgentInstallsSchema + netUpdatesSchema + feedbackSchema + taskImagesSchema + taskAttachmentsSchema + messageAttachmentsSchema); err != nil {
 		db.Close()
 		return nil, err
 	}
 	if err := ensureSessionColumns(db); err != nil {
+		db.Close()
+		return nil, err
+	}
+	if err := ensureLocalEndpointColumns(db); err != nil {
 		db.Close()
 		return nil, err
 	}

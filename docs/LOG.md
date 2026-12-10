@@ -2,6 +2,18 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-10 — T-456 — Fix coordinator MCP relay stdout deadlock on >16 MiB lines
+
+Replaced `bufio.Scanner` with unbounded `bufio.Reader` (`readRelayLine` via `ReadBytes('\n')`) in `internal/mcp/relay.go` for both stdin and child stdout, and ensured non-EOF read errors close pipes and kill the child before `cmd.Wait()` so a blocked child write can never deadlock the relay. Added regression tests (`TestRelayForwardsResponseOver16MiB` and `TestRelayReadErrorTerminatesChildWithoutDeadlock`) in `internal/mcp/relay_test.go` and verified with `go test -race ./internal/mcp`.
+
+## 2026-12-10 — T-455 — Built-in local agent harness, engines, network VRAM control, and live session telemetry
+
+Antigravity implemented Stages 1–5 of the local agent architecture (D-379): Go harness (`internal/localagent`), one-click engine manager (`llama.cpp`, `qwen4_fast`/NInfer, `Strata`, `Ollama`), GGUF metadata reader, `SKILL.md` discovery, broker streaming model proxy, remote VRAM load/unload + coordinator MCP tools, native Settings -> Agents (`Облачные / Локальные`) UI, fixed-height live chat telemetry popover, and upgraded `Статистика` screen. Combined with T-454 and T-456 on `antigravity/t-454-t-455-t-456-release` for local macOS preview verification and PR review.
+
+## 2026-12-10 — T-454 — Fix Antigravity `kotel_task` config updates and headless MCP permissions
+
+Antigravity fixed two Antigravity worker blockers on branch `antigravity/t-454-agy-mcp-config-and-permissions` (D-378): recognized older Kotel-managed `kotel_task` entries in `~/.gemini/config/mcp_config.json` across runtime-path and eager-tool list updates (while keeping foreign/custom entries protected), and added `--settings '{"permissions":{"allow":["mcp(kotel_task/*)"]}}'` (sandboxed) / `--dangerously-skip-permissions` (full access) to `antigravityTaskArgs` so headless `agy -p` runs do not soft-deny `kotel_task` MCP calls. Live Antigravity worker acceptance remains pending.
+
 ## 2026-12-10 — T-447–T-453 — Implement GitHub issue #366 on top of T-443
 
 Antigravity implemented all seven tasks from GitHub issue #366 on branch `antigravity/t-447-t-453-issue-366` (branched from `origin/codex/t-443-kotel-recovery`, which integrates PRs #363 and #364): Antigravity effort-suffixed model splitting and startup error diagnosis (T-447), macOS single-window Terminal setup/sign-in fix (T-448), safe My Network server transfer (T-449), remote computer rename (T-450), paired and coordinator My Network invitations (T-451), confirmation-gated computer removal and management (T-452), and coordinator capability inventory (`docs/COORDINATOR_ACCESS.md`) plus remote agent CLI installation with explicit local sign-in steps (T-453). Live multi-device and native desktop acceptance remain pending.
@@ -2732,3 +2744,25 @@ Reports for each step are in [reports/](reports/). The handoff is in [HANDOFF.md
 Keep Send now visible and reveal Copy and the existing recall icon on hover or keyboard focus. Use the compact text size and center all actions vertically. Hide the timestamp until delivery and keep the existing rules for read aloud. See D-326.
 
 Align all owner note statuses beneath their bubbles. Offer Copy while the status is visible, and keep the timestamp for the ordinary delivered row. Place the recall cross before the queue caption and shorten the unconfirmed-recall caption.
+
+## 2026-12-10 · T-455 · Stage 1 built-in local agent harness and named local agents (WIP)
+
+Implemented the Stage 1 foundation on `antigravity/t-455-local-agent-harness` (D-379): `internal/localagent` (OpenAI SSE client, live tool-call `ProbeEndpoint`, safe parser, crash-safe `intent → exec → result` journal, 6 workspace + 4 Kotel tools, strict `read-only` blocking `run_command`, KV-cache-friendly deterministic prefix runner), SQLite `local_endpoints`/`local_agents`/`task_local_snapshots`, `Presence.LocalAgents`, `adapters/local_tasks.go`, and `kotel local-worker`. Verified with unit/race tests and a live Mac acceptance run on `llama-server` + `Qwen3-4B-Q4_K_M.gguf` (100% prefix KV-cache hit on step 2, ~58–61 tok/s). Stages 2–4 (compaction, UI/supervisor wiring, engine installer, network model proxy, remote VRAM load/unload) remain.
+
+## 2026-12-10 · T-455 · Stage 2 compaction, self-review gate, and endpoint benchmark (WIP)
+
+Added automatic context compaction (`internal/localagent/compaction.go` + journal `compaction` record), bounded `medium`/`high` self-review & test gate (`internal/localagent/review.go` wired into `runner.go`), and `BenchmarkEndpoint` (`internal/localagent/benchmark.go` + `kotel local-worker --benchmark`). Verified with `go test -race ./internal/localagent/...` (8/8) and a live Mac benchmark against `llama-server` + `Qwen3-4B-Q4_K_M.gguf` (`tool_calling_ok: true`, `task_passed: true`, TTFT `1395ms -> 397ms`, `80.8%` cache hit, `56.8 tok/s`). Stages 3–4 remain.
+
+## 2026-12-10 · T-455 · Stage 3 supervisor wiring, local agents HTTP API, and Settings -> Agents UI (WIP)
+
+Wired `provider="local"` through `core.TaskProviders`, automatic `task_local_snapshots` freezing on `StartTask`, `--machine-db` propagation for split project DBs, `supervisor/local_agents.go`, `Presence.LocalAgents`, `control/protocol.go`, and `/api/local-*` routes in `localui/local_agents.go`. Added native Settings -> Agents sections ("Локальные модели" and "Локальные агенты") matching `.am-agent-roster` / `.am-settings-roster` with `+`, trash, switch, and gear controls, plus Connect Server (Probe & Benchmark) and New Local Agent dialogs. Verified with race tests and live browser screenshots at `1200x860`. Remaining: skills integration, engine installer, and Stage 4 (network model proxy + remote VRAM load/unload).
+
+
+## 2026-12-10 · T-455 · Stages 4–5 network model sharing, remote VRAM controls, Strata engine, chat telemetry, and upgraded Stats screen
+
+Completed Stages 4 and 5 on `antigravity/t-455-local-agent-harness` (D-379):
+- Added automatic `SKILL.md` skills discovery, one-click engine install/update/uninstall (`llama.cpp`, `qwen4_fast`/NInfer, `Strata`, `Ollama`), pure-Go GGUF header metadata reader (`context_length` + model name auto-fill), customizable per-model effort presets dialog, and native `Облачные / Локальные` Agents UI with horizontal setting rows and top-right `#notices` toast routing.
+- Added streaming OpenAI model proxy through Kotel's TLS broker (`internal/broker/model_proxy.go`), `Presence.LocalModels`, remote VRAM unload/load across any paired computer in My Network (`internal/supervisor/remote_local_model.go`) with drain-by-default, explicit `force: true` cancel, and `auto_load_blocked` enforcement in `local_worker.go`, plus coordinator MCP tools (`list_local_models`, `unload_local_model`, `load_local_model`) and UI switches.
+- Added live per-session telemetry (`TaskTelemetry`) emitted by `localagent.Run`, persisted in `task_local_telemetry`, and rendered in the task chat composer as a unified `tok/s` + context ring button opening a fixed-height (`322px`) 3-tab popover (`Обзор`, `Расход`, `Шаги`).
+- Upgraded the `Статистика` screen with a spend breakdown block (cache hit %, new input / cache read / output + 3-color bar), smooth SVG trend chart with peak badge and hover tooltips, `По моделям` breakdown card, and `Локальный агент` filter.
+- Verified with race tests and live browser previews (`1280x900`, zero console/CSP errors). Multi-machine GPU acceptance remains for real-device testing.

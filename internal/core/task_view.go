@@ -13,6 +13,7 @@ import (
 
 	"github.com/kolotiloff/agent-messenger/internal/broker"
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
+	"github.com/kolotiloff/agent-messenger/internal/localagent"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
 )
 
@@ -186,6 +187,8 @@ type WindowTask struct {
 	Remote *RemoteComputer `json:"remote,omitempty"`
 	// Usage is what the task's runs spent so far (T-058).
 	Usage *TaskUsage `json:"usage,omitempty"`
+	// Telemetry holds live per-session speed, cache, context breakdown and steps for local runs.
+	Telemetry *localagent.TaskTelemetry `json:"telemetry,omitempty"`
 	// FullAccess: the worker runs with «Любые команды» (T-115). Only for
 	// tasks that run on this computer.
 	FullAccess bool `json:"full_access,omitempty"`
@@ -748,6 +751,15 @@ func (s *Store) taskFeedHeader(id string) (TaskFeed, Task, error) {
 	f.Task.CanContinue = canWindowContinue(f.Task, t)
 	if f.Task.Usage, err = s.taskUsage(t.ID); err != nil {
 		return f, t, err
+	}
+	if f.Task.Telemetry, err = s.TaskTelemetry(t.ID); err != nil {
+		return f, t, err
+	}
+	if f.Task.ContextWindow == nil && f.Task.Telemetry != nil && f.Task.Telemetry.ContextCapacity > 0 {
+		f.Task.ContextWindow = &ContextWindow{
+			UsedTokens:     f.Task.Telemetry.ContextUsed,
+			CapacityTokens: f.Task.Telemetry.ContextCapacity,
+		}
 	}
 	return f, t, nil
 }

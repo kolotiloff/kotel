@@ -122,6 +122,7 @@ type Broker struct {
 	updates      updateSignal
 	pair         pairState
 	inboxWaiters inboxWaiters
+	modelProxy   *modelProxyHub
 }
 
 // Device is a registered device.
@@ -152,7 +153,7 @@ func Open(dir string) (*Broker, error) {
 	if err != nil {
 		return nil, err
 	}
-	b := &Broker{dir: dir, db: db, now: time.Now}
+	b := &Broker{dir: dir, db: db, now: time.Now, modelProxy: newModelProxyHub()}
 	if err := b.init(); err != nil {
 		db.Close()
 		return nil, err
@@ -834,6 +835,9 @@ func (b *Broker) Handler() http.Handler {
 	mux.HandleFunc("/v1/update-watch", b.handleUpdateWatch)
 	mux.HandleFunc("/v1/inbox", b.handleInbox)
 	mux.HandleFunc("/v1/inbox-watch", b.handleInboxWatch)
+	mux.HandleFunc(modelProxyPrefix, b.handleModelProxy)
+	mux.HandleFunc(modelHostPollPath, b.handleModelHostPoll)
+	mux.HandleFunc(modelHostStreamPref, b.handleModelHostStream)
 	return mux
 }
 

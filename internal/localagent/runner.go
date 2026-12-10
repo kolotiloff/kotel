@@ -1,0 +1,509 @@
+package localagent
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+)
+
+// RunOptions configures one execution of Kotel's built-in local harness.
+type RunOptions struct {
+	SessionID   string
+	Snapshot    TaskSnapshot
+	Workspace   string
+	FullAccess  bool
+	OwnerChat   bool
+	Messenger   bool
+	SkillRoots  []string // optional override; defaults to <workspace>/.agents/skills + ~/.agents/skills
+	InitialUser string
+	JournalPath string
+	Client      LLMClient
+	Sink        TaskSink
+	Emit        func(Event)
+}
+
+// RunResult summarizes the outcome of one harness run.
+type RunResult struct {
+	SessionID       string
+	Model           string
+	Usage           UsageMetrics
+	FinalText       string
+	Steps           int
+	Compactions     int
+	ReviewReminders int
+	Completed       bool
+	Failure         string
+}
+
+// BuildSystemPrompt returns a deterministic, KV-cache-friendly system prompt
+// with no dynamic timestamps so prefix caching hits across every step.
+func BuildSystemPrompt(opts RunOptions, profile EffortProfile) string {
+	var b strings.Builder
+	if opts.Messenger {
+		b.WriteString("You are a Kotel test worker. Use ONLY the Kotel tools: call read_task first, then call exactly one of report, ask or ask_owner, then stop.")
+		return b.String()
+	}
+	if opts.OwnerChat {
+		b.WriteString("You are a local coding agent replying directly to the owner inside Kotel. ")
+		if opts.Sink != nil {
+			b.WriteString("First call read_task to read the request and project rules. ")
+		}
+		b.WriteString("Use the available tools carefully and answer in the owner's language.")
+	} else {
+		b.WriteString("You are a local coding agent started by Kotel for one task in this project folder. ")
+		if opts.Sink != nil {
+			b.WriteString("First call read_task to get your task brief and project rules. ")
+		}
+		b.WriteString("Explore only the files you need, read files before editing, and verify code changes with project tests when available. ")
+		if opts.Sink != nil {
+			b.WriteString("Finish with exactly one of report, ask, or ask_owner, then stop.")
+		}
+	}
+	if opts.Snapshot.Agent.ReadOnly {
+		b.WriteString("\nYou are running in strict read-only mode: do not attempt to modify files or run shell commands.")
+	} else if profile.RequireDiffRev {
+		b.WriteString("\nBefore calling report after code changes, review git diff and verify relevant tests pass. If tests were already failing before your edit, report that evidence clearly.")
+	} else if profile.RequireTests {
+		b.WriteString("\nAfter editing code, run relevant project tests before reporting.")
+	}
+	if extra := strings.TrimSpace(opts.Snapshot.Agent.Instructions); extra != "" {
+		b.WriteString("\n\nAgent instructions:\n")
+		b.WriteString(extra)
+	}
+	roots := opts.SkillRoots
+	if len(roots) == 0 {
+		roots = DefaultSkillRoots(opts.Workspace)
+	}
+	if skillsBlock := FormatSkillsPrompt(DiscoverSkills(roots...)); skillsBlock != "" {
+		b.WriteString("\n\n")
+		b.WriteString(skillsBlock)
+	}
+	return b.String()
+}
+
+// Run executes the local agent loop until completion, cancellation, unresolved
+// crash intent, loop limit, or step limit.
+func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
+	emit := opts.Emit
+	if emit == nil {
+		emit = func(Event) {}
+	}
+	model := opts.Snapshot.EffectiveModel()
+	if model == "" {
+		return RunResult{Failure: "missing_model"}, errors.New("local agent model is required")
+	}
+	client := opts.Client
+	if client == nil {
+		client = NewOpenAIClient(opts.Snapshot.Endpoint)
+	}
+	sessionID := strings.TrimSpace(opts.SessionID)
+	if sessionID == "" {
+		sessionID = "local-session"
+	}
+
+	profile := ResolveEffortProfile(opts.Snapshot)
+	journal, err := OpenJournal(opts.JournalPath)
+	if err != nil {
+		return RunResult{SessionID: sessionID, Model: model, Failure: "journal_error"}, err
+	}
+
+	emit(Event{Type: "session_init", SessionID: sessionID, Model: model})
+
+	history, unresolved, err := journal.Load()
+	if err != nil {
+		emit(Event{Type: "failed", Failure: "journal_error", Text: err.Error()})
+		return RunResult{SessionID: sessionID, Model: model, Failure: "journal_error"}, err
+	}
+	if unresolved != nil {
+		msg := unresolved.Error()
+		emit(Event{Type: "failed", Failure: "uncertain_tool_outcome", Text: msg})
+		return RunResult{SessionID: sessionID, Model: model, Failure: "uncertain_tool_outcome"}, unresolved
+	}
+
+	toolbox := NewToolbox(opts.Workspace, opts.Snapshot.Agent.ReadOnly, opts.FullAccess, opts.Messenger, opts.Sink, profile.StepTimeout)
+	if !opts.Messenger {
+		roots := opts.SkillRoots
+		if len(roots) == 0 {
+			roots = DefaultSkillRoots(opts.Workspace)
+		}
+		toolbox.ExtraReadRoots = roots
+	}
+	tools := toolbox.Definitions()
+	known := toolbox.KnownToolMap()
+
+	// Initialize append-only history on first run, keeping a fixed prefix.
+	if len(history) == 0 {
+		sysMsg := Message{Role: "system", Content: BuildSystemPrompt(opts, profile)}
+		if err := journal.AppendMessage(sysMsg); err != nil {
+			return RunResult{SessionID: sessionID, Model: model, Failure: "journal_error"}, err
+		}
+		history = append(history, sysMsg)
+	}
+	initialUser := strings.TrimSpace(opts.InitialUser)
+	if initialUser == "" {
+		initialUser = "Begin by calling read_task."
+	}
+	userMsg := Message{Role: "user", Content: initialUser}
+	if err := journal.AppendMessage(userMsg); err != nil {
+		return RunResult{SessionID: sessionID, Model: model, Failure: "journal_error"}, err
+	}
+	history = append(history, userMsg)
+
+	var totalUsage UsageMetrics
+	var finalText string
+	var lastErrSig string
+	var lastPromptTokens int64
+	var speedSum float64
+	var speedCount int
+	var stepTelemetry []StepTelemetry
+	skillsChars := 0
+	if !opts.Messenger {
+		roots := opts.SkillRoots
+		if len(roots) == 0 {
+			roots = DefaultSkillRoots(opts.Workspace)
+		}
+		skillsChars = len(FormatSkillsPrompt(DiscoverSkills(roots...)))
+	}
+	repeatErrs := 0
+	compactions := 0
+	reviewer := newReviewTracker(opts, profile)
+
+	for step := 1; step <= profile.MaxSteps; step++ {
+		if ctx.Err() != nil {
+			emit(Event{Type: "failed", Failure: "cancelled", Text: ctx.Err().Error()})
+			return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step - 1, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "cancelled"}, ctx.Err()
+		}
+
+		// Compact older middle steps if approaching the endpoint's context window,
+		// preserving the deterministic system prefix and recent tool pairs.
+		if ShouldCompact(history, lastPromptTokens, opts.Snapshot.Endpoint.ContextWindow) {
+			compacted, summary, ok := CompactHistory(ctx, client, model, history, DefaultCompactionKeepTail)
+			if ok {
+				if err := journal.RecordCompaction(compacted); err != nil {
+					emit(Event{Type: "failed", Failure: "journal_error", Text: err.Error()})
+					return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step - 1, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "journal_error"}, err
+				}
+				history = compacted
+				compactions++
+				lastPromptTokens = 0
+				emit(Event{Type: "compaction", Model: model, Text: summary})
+			}
+		}
+
+		thinkingOpen := false
+		turnRes, err := client.StreamChat(ctx, ChatRequest{
+			Model:           model,
+			Messages:        history,
+			Tools:           tools,
+			ReasoningEffort: profile.Effort,
+		}, StreamCallbacks{
+			OnReasoningDelta: func(delta string) {
+				if !thinkingOpen {
+					thinkingOpen = true
+					emit(Event{Type: "thinking_start", Title: fmt.Sprintf("step-%d", step)})
+				}
+			},
+			OnTextDelta: func(delta string) {
+				if thinkingOpen {
+					thinkingOpen = false
+					emit(Event{Type: "thinking_end", Title: fmt.Sprintf("step-%d", step)})
+				}
+				emit(Event{Type: "text_delta", Text: delta})
+			},
+		})
+		if thinkingOpen {
+			emit(Event{Type: "thinking_end", Title: fmt.Sprintf("step-%d", step)})
+		}
+		if err != nil {
+			failure := "provider_error"
+			if ctx.Err() != nil {
+				failure = "cancelled"
+			}
+			emit(Event{Type: "failed", Failure: failure, Text: err.Error()})
+			return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Failure: failure}, err
+		}
+
+		totalUsage.Add(turnRes.Usage)
+		if turnRes.Usage.PromptTokens > 0 {
+			lastPromptTokens = turnRes.Usage.PromptTokens
+		}
+
+		parsed := ParseAssistantOutput(
+			turnRes.Text,
+			turnRes.Reasoning,
+			turnRes.ToolCalls,
+			known,
+			opts.Snapshot.Endpoint.AllowTextToolCalls,
+		)
+
+		if turnRes.Usage.TokensPerSec > 0 {
+			speedSum += turnRes.Usage.TokensPerSec
+			speedCount++
+		}
+		var stepCachePct float64
+		if turnRes.Usage.PromptTokens > 0 {
+			stepCachePct = float64(turnRes.Usage.CachedTokens) * 100 / float64(turnRes.Usage.PromptTokens)
+		}
+		stepTelemetry = append(stepTelemetry, StepTelemetry{
+			Step:            step,
+			Action:          summarizeStepAction(parsed.ToolCalls),
+			TokensPerSec:    turnRes.Usage.TokensPerSec,
+			TTFTMs:          turnRes.Usage.TTFTMs,
+			PromptTokens:    turnRes.Usage.PromptTokens,
+			CachedTokens:    turnRes.Usage.CachedTokens,
+			OutputTokens:    turnRes.Usage.CompletionTokens,
+			CacheHitPercent: stepCachePct,
+		})
+		var avgSpeed float64
+		if speedCount > 0 {
+			avgSpeed = speedSum / float64(speedCount)
+		}
+		var totalCachePct float64
+		if totalUsage.PromptTokens > 0 {
+			totalCachePct = float64(totalUsage.CachedTokens) * 100 / float64(totalUsage.PromptTokens)
+		}
+		ctxUsed := lastPromptTokens + turnRes.Usage.CompletionTokens
+		telemetrySnap := &TaskTelemetry{
+			TokensPerSec:    turnRes.Usage.TokensPerSec,
+			AvgTokensPerSec: avgSpeed,
+			TTFTMs:          turnRes.Usage.TTFTMs,
+			CacheHitPercent: totalCachePct,
+			Calls:           len(stepTelemetry),
+			PromptTokens:    totalUsage.PromptTokens,
+			CachedTokens:    totalUsage.CachedTokens,
+			OutputTokens:    totalUsage.CompletionTokens,
+			ContextUsed:     ctxUsed,
+			ContextCapacity: int64(opts.Snapshot.Endpoint.ContextWindow),
+			Breakdown:       estimateContextBreakdown(history, skillsChars, ctxUsed),
+			Steps:           append([]StepTelemetry(nil), stepTelemetry...),
+		}
+		emit(Event{Type: "usage", Model: model, Usage: &turnRes.Usage, Telemetry: telemetrySnap})
+
+		assistantMsg := Message{
+			Role:      "assistant",
+			Content:   parsed.Text,
+			ToolCalls: parsed.ToolCalls,
+		}
+		if err := journal.AppendMessage(assistantMsg); err != nil {
+			return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Failure: "journal_error"}, err
+		}
+		history = append(history, assistantMsg)
+
+		if parsed.Text != "" {
+			finalText = parsed.Text
+		}
+
+		if len(parsed.ToolCalls) == 0 {
+			if len(parsed.Rejected) > 0 {
+				note := "Your previous tool call was rejected (" + strings.Join(parsed.Rejected, "; ") + "). Use only allowed tools with valid JSON arguments."
+				errMsg := Message{Role: "user", Content: note}
+				_ = journal.AppendMessage(errMsg)
+				history = append(history, errMsg)
+				continue
+			}
+			if reminder, ok := reviewer.NeedsVerification(); ok && step < profile.MaxSteps {
+				emit(Event{Type: "self_review", Model: model, Text: reminder})
+				remMsg := Message{Role: "user", Content: reminder}
+				_ = journal.AppendMessage(remMsg)
+				history = append(history, remMsg)
+				continue
+			}
+			// Direct final answer without tool calls completes the turn.
+			emit(Event{Type: "completed", Model: model, Text: finalText, Usage: &totalUsage})
+			return RunResult{
+				SessionID:       sessionID,
+				Model:           model,
+				Usage:           totalUsage,
+				FinalText:       finalText,
+				Steps:           step,
+				Compactions:     compactions,
+				ReviewReminders: reviewer.remindersSent,
+				Completed:       true,
+			}, nil
+		}
+
+		for _, tc := range parsed.ToolCalls {
+			if ctx.Err() != nil {
+				emit(Event{Type: "failed", Failure: "cancelled", Text: ctx.Err().Error()})
+				return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "cancelled"}, ctx.Err()
+			}
+
+			// Gate Kotel's terminal report call when medium/high effort requires
+			// verification after code edits.
+			if tc.Function.Name == "report" && step < profile.MaxSteps {
+				if reminder, ok := reviewer.NeedsVerification(); ok {
+					emit(Event{Type: "self_review", Model: model, Text: reminder})
+					toolMsg := Message{
+						Role:       "tool",
+						ToolCallID: tc.ID,
+						Name:       tc.Function.Name,
+						Content:    reminder,
+					}
+					if err := journal.AppendMessage(toolMsg); err != nil {
+						return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "journal_error"}, err
+					}
+					history = append(history, toolMsg)
+					continue
+				}
+			}
+
+			mutating := IsMutating(tc.Function.Name)
+			if mutating {
+				if err := journal.RecordIntent(tc.ID, tc.Function.Name, tc.Function.Arguments); err != nil {
+					emit(Event{Type: "failed", Failure: "journal_error", Text: err.Error()})
+					return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "journal_error"}, err
+				}
+			}
+
+			if !isKotelOp(tc.Function.Name) {
+				emit(Event{Type: "command_start", Title: tc.ID, Text: tc.Function.Name, Description: tc.Function.Arguments})
+			}
+
+			outcome := toolbox.Execute(ctx, tc)
+			reviewer.ObserveTool(tc.Function.Name, tc.Function.Arguments, outcome)
+
+			if mutating {
+				errText := ""
+				if outcome.IsError {
+					errText = outcome.Output
+				}
+				if err := journal.RecordResult(tc.ID, tc.Function.Name, outcome.Output, errText); err != nil {
+					emit(Event{Type: "failed", Failure: "journal_error", Text: err.Error()})
+					return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "journal_error"}, err
+				}
+			}
+
+			if !isKotelOp(tc.Function.Name) {
+				emit(Event{Type: "command_end", Title: tc.ID, Text: outcome.Summary})
+			}
+
+			toolMsg := Message{
+				Role:       "tool",
+				ToolCallID: tc.ID,
+				Name:       tc.Function.Name,
+				Content:    outcome.Output,
+			}
+			if err := journal.AppendMessage(toolMsg); err != nil {
+				return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "journal_error"}, err
+			}
+			history = append(history, toolMsg)
+
+			if outcome.Terminal {
+				emit(Event{Type: "completed", Model: model, Text: finalText, Usage: &totalUsage})
+				return RunResult{
+					SessionID:       sessionID,
+					Model:           model,
+					Usage:           totalUsage,
+					FinalText:       finalText,
+					Steps:           step,
+					Compactions:     compactions,
+					ReviewReminders: reviewer.remindersSent,
+					Completed:       true,
+				}, nil
+			}
+
+			if outcome.IsError {
+				sig := tc.Function.Name + ":" + outcome.Output
+				if sig == lastErrSig {
+					repeatErrs++
+				} else {
+					lastErrSig = sig
+					repeatErrs = 1
+				}
+				if repeatErrs >= profile.MaxRepeats {
+					msg := fmt.Sprintf("stopped after %d identical tool errors (%s)", repeatErrs, tc.Function.Name)
+					emit(Event{Type: "failed", Failure: "loop_detected", Text: msg})
+					return RunResult{
+						SessionID:       sessionID,
+						Model:           model,
+						Usage:           totalUsage,
+						Steps:           step,
+						Compactions:     compactions,
+						ReviewReminders: reviewer.remindersSent,
+						Failure:         "loop_detected",
+					}, errors.New(msg)
+				}
+			} else {
+				lastErrSig = ""
+				repeatErrs = 0
+			}
+		}
+	}
+
+	msg := fmt.Sprintf("reached step limit (%d steps)", profile.MaxSteps)
+	emit(Event{Type: "failed", Failure: "max_steps", Text: msg})
+	return RunResult{
+		SessionID:       sessionID,
+		Model:           model,
+		Usage:           totalUsage,
+		Steps:           profile.MaxSteps,
+		Compactions:     compactions,
+		ReviewReminders: reviewer.remindersSent,
+		Failure:         "max_steps",
+	}, errors.New(msg)
+}
+
+func summarizeStepAction(calls []ToolCall) string {
+	if len(calls) == 0 {
+		return "Ответ модели"
+	}
+	tc := calls[0]
+	name := tc.Function.Name
+	if len(calls) > 1 {
+		return fmt.Sprintf("%s (+%d)", name, len(calls)-1)
+	}
+	return name
+}
+
+func estimateContextBreakdown(history []Message, skillsChars int, totalTokens int64) *ContextBreakdown {
+	var toolsC, assistantC, skillsC, systemC, userC int64
+	for _, m := range history {
+		n := int64(len(m.Content))
+		for _, tc := range m.ToolCalls {
+			n += int64(len(tc.Function.Name) + len(tc.Function.Arguments))
+		}
+		switch m.Role {
+		case "tool":
+			toolsC += n
+		case "assistant":
+			assistantC += n
+		case "system":
+			if int64(skillsChars) > 0 && int64(skillsChars) < n {
+				skillsC += int64(skillsChars)
+				systemC += n - int64(skillsChars)
+			} else {
+				systemC += n
+			}
+		default:
+			userC += n
+		}
+	}
+	sumC := toolsC + assistantC + skillsC + systemC + userC
+	if sumC <= 0 {
+		return nil
+	}
+	if totalTokens <= 0 {
+		totalTokens = sumC / 4
+		if totalTokens < 1 {
+			totalTokens = 1
+		}
+	}
+	scale := func(c int64) int64 {
+		if c <= 0 {
+			return 0
+		}
+		v := (c * totalTokens) / sumC
+		if v == 0 {
+			v = 1
+		}
+		return v
+	}
+	return &ContextBreakdown{
+		Tools:     scale(toolsC),
+		Assistant: scale(assistantC),
+		Skills:    scale(skillsC),
+		System:    scale(systemC),
+		User:      scale(userC),
+	}
+}

@@ -1,0 +1,450 @@
+package localagent
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"sort"
+	"strings"
+	"time"
+)
+
+// ChatRequest is one turn sent to an OpenAI-compatible chat completions server.
+type ChatRequest struct {
+	Model           string    `json:"model"`
+	Messages        []Message `json:"messages"`
+	Tools           []ToolDef `json:"tools,omitempty"`
+	Stream          bool      `json:"stream"`
+	ReasoningEffort string    `json:"reasoning_effort,omitempty"`
+	StreamOptions   *struct {
+		IncludeUsage bool `json:"include_usage"`
+	} `json:"stream_options,omitempty"`
+}
+
+// StreamCallbacks receives incremental chunks while a model turn is streaming.
+type StreamCallbacks struct {
+	OnTextDelta      func(delta string)
+	OnReasoningDelta func(delta string)
+}
+
+// ChatResult is the completed response from one StreamChat call.
+type ChatResult struct {
+	Text      string
+	Reasoning string
+	ToolCalls []ToolCall
+	Usage     UsageMetrics
+	Model     string
+}
+
+// LLMClient abstracts the model transport so the harness is decoupled from
+// llama.cpp, qwen4_fast, Strata, Ollama or broker proxying.
+type LLMClient interface {
+	StreamChat(ctx context.Context, req ChatRequest, cb StreamCallbacks) (ChatResult, error)
+	ListModels(ctx context.Context) ([]string, error)
+}
+
+// OpenAIClient talks to any OpenAI-compatible /v1/chat/completions server.
+type OpenAIClient struct {
+	BaseURL    string
+	APIKey     string
+	HTTPClient *http.Client
+}
+
+// NewOpenAIClient creates an OpenAI-compatible client for endpoint.
+func NewOpenAIClient(endpoint EndpointConfig) *OpenAIClient {
+	return &OpenAIClient{
+		BaseURL: strings.TrimRight(strings.TrimSpace(endpoint.BaseURL), "/"),
+		APIKey:  strings.TrimSpace(endpoint.APIKey),
+		HTTPClient: &http.Client{
+			// No total client timeout so long streaming responses are controlled
+			// strictly by ctx cancellation and step deadlines.
+			Transport: http.DefaultTransport,
+		},
+	}
+}
+
+func (c *OpenAIClient) httpClient() *http.Client {
+	if c.HTTPClient != nil {
+		return c.HTTPClient
+	}
+	return http.DefaultClient
+}
+
+func (c *OpenAIClient) applyHeaders(req *http.Request) {
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "text/event-stream, application/json")
+	if c.APIKey != "" {
+		req.Header.Set("Authorization", "Bearer "+c.APIKey)
+	}
+}
+
+// ListModels queries GET {BaseURL}/models and returns sorted model IDs.
+func (c *OpenAIClient) ListModels(ctx context.Context) ([]string, error) {
+	if c.BaseURL == "" {
+		return nil, errors.New("empty endpoint base_url")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+"/models", nil)
+	if err != nil {
+		return nil, err
+	}
+	c.applyHeaders(req)
+	resp, err := c.httpClient().Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("models endpoint returned %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+	}
+	var parsed struct {
+		Data []struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(body, &parsed); err != nil {
+		return nil, fmt.Errorf("invalid models response: %w", err)
+	}
+	models := make([]string, 0, len(parsed.Data))
+	for _, m := range parsed.Data {
+		if id := strings.TrimSpace(m.ID); id != "" {
+			models = append(models, id)
+		}
+	}
+	sort.Strings(models)
+	return models, nil
+}
+
+// StreamChat sends a streaming chat completion request and accumulates text,
+// reasoning, structured tool calls, and token/speed telemetry.
+func (c *OpenAIClient) StreamChat(ctx context.Context, req ChatRequest, cb StreamCallbacks) (ChatResult, error) {
+	if c.BaseURL == "" {
+		return ChatResult{}, errors.New("empty endpoint base_url")
+	}
+	req.Stream = true
+	req.StreamOptions = &struct {
+		IncludeUsage bool `json:"include_usage"`
+	}{IncludeUsage: true}
+
+	payload, err := json.Marshal(req)
+	if err != nil {
+		return ChatResult{}, err
+	}
+
+	started := time.Now()
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/chat/completions", bytes.NewReader(payload))
+	if err != nil {
+		return ChatResult{}, err
+	}
+	c.applyHeaders(httpReq)
+
+	resp, err := c.httpClient().Do(httpReq)
+	if err != nil {
+		return ChatResult{}, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+		return ChatResult{}, fmt.Errorf("chat completions returned %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+	}
+
+	ct := strings.ToLower(resp.Header.Get("Content-Type"))
+	if strings.Contains(ct, "application/json") && !strings.Contains(ct, "event-stream") {
+		return decodeNonStreamingResponse(resp.Body, started, cb)
+	}
+	return decodeSSEStream(resp.Body, started, cb)
+}
+
+type sseChunk struct {
+	Model   string `json:"model"`
+	Choices []struct {
+		Delta struct {
+			Content          string `json:"content"`
+			ReasoningContent string `json:"reasoning_content"`
+			Reasoning        string `json:"reasoning"`
+			ToolCalls        []struct {
+				Index    int    `json:"index"`
+				ID       string `json:"id"`
+				Type     string `json:"type"`
+				Function struct {
+					Name      string `json:"name"`
+					Arguments string `json:"arguments"`
+				} `json:"function"`
+			} `json:"tool_calls"`
+		} `json:"delta"`
+		Message struct {
+			Content          string     `json:"content"`
+			ReasoningContent string     `json:"reasoning_content"`
+			ToolCalls        []ToolCall `json:"tool_calls"`
+		} `json:"message"`
+	} `json:"choices"`
+	Usage *struct {
+		PromptTokens        int64 `json:"prompt_tokens"`
+		CompletionTokens    int64 `json:"completion_tokens"`
+		PromptTokensDetails *struct {
+			CachedTokens int64 `json:"cached_tokens"`
+		} `json:"prompt_tokens_details"`
+		CacheReadInputTokens int64 `json:"cache_read_input_tokens"`
+	} `json:"usage"`
+	Timings *struct {
+		PredictedPerSecond float64 `json:"predicted_per_second"`
+		CacheN             int64   `json:"cache_n"`
+	} `json:"timings"`
+}
+
+func decodeNonStreamingResponse(r io.Reader, started time.Time, cb StreamCallbacks) (ChatResult, error) {
+	body, err := io.ReadAll(io.LimitReader(r, 8<<20))
+	if err != nil {
+		return ChatResult{}, err
+	}
+	var chunk sseChunk
+	if err := json.Unmarshal(body, &chunk); err != nil {
+		return ChatResult{}, err
+	}
+	var res ChatResult
+	res.Model = chunk.Model
+	res.Usage.TTFTMs = time.Since(started).Milliseconds()
+	if len(chunk.Choices) > 0 {
+		msg := chunk.Choices[0].Message
+		res.Text = msg.Content
+		res.Reasoning = msg.ReasoningContent
+		res.ToolCalls = msg.ToolCalls
+		if res.Reasoning != "" && cb.OnReasoningDelta != nil {
+			cb.OnReasoningDelta(res.Reasoning)
+		}
+		if res.Text != "" && cb.OnTextDelta != nil {
+			cb.OnTextDelta(res.Text)
+		}
+	}
+	applyChunkUsage(&res.Usage, &chunk, started, time.Now())
+	return res, nil
+}
+
+func decodeSSEStream(r io.Reader, started time.Time, cb StreamCallbacks) (ChatResult, error) {
+	scanner := bufio.NewScanner(r)
+	scanner.Buffer(make([]byte, 64<<10), 4<<20)
+
+	var res ChatResult
+	var textBuf, reasonBuf strings.Builder
+	type callAcc struct {
+		id   string
+		name strings.Builder
+		args strings.Builder
+	}
+	callsByIndex := map[int]*callAcc{}
+	var firstTokenAt time.Time
+
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" || strings.HasPrefix(line, ":") {
+			continue
+		}
+		if !strings.HasPrefix(line, "data:") {
+			continue
+		}
+		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+		if data == "" || data == "[DONE]" {
+			continue
+		}
+		var chunk sseChunk
+		if err := json.Unmarshal([]byte(data), &chunk); err != nil {
+			continue
+		}
+		if chunk.Model != "" && res.Model == "" {
+			res.Model = chunk.Model
+		}
+		if len(chunk.Choices) > 0 {
+			delta := chunk.Choices[0].Delta
+			rDelta := delta.ReasoningContent
+			if rDelta == "" {
+				rDelta = delta.Reasoning
+			}
+			if rDelta != "" {
+				if firstTokenAt.IsZero() {
+					firstTokenAt = time.Now()
+				}
+				reasonBuf.WriteString(rDelta)
+				if cb.OnReasoningDelta != nil {
+					cb.OnReasoningDelta(rDelta)
+				}
+			}
+			if delta.Content != "" {
+				if firstTokenAt.IsZero() {
+					firstTokenAt = time.Now()
+				}
+				textBuf.WriteString(delta.Content)
+				if cb.OnTextDelta != nil {
+					cb.OnTextDelta(delta.Content)
+				}
+			}
+			for _, tc := range delta.ToolCalls {
+				if firstTokenAt.IsZero() {
+					firstTokenAt = time.Now()
+				}
+				acc := callsByIndex[tc.Index]
+				if acc == nil {
+					acc = &callAcc{}
+					callsByIndex[tc.Index] = acc
+				}
+				if tc.ID != "" {
+					acc.id = tc.ID
+				}
+				if tc.Function.Name != "" {
+					acc.name.WriteString(tc.Function.Name)
+				}
+				if tc.Function.Arguments != "" {
+					acc.args.WriteString(tc.Function.Arguments)
+				}
+			}
+		}
+		applyChunkUsage(&res.Usage, &chunk, started, firstTokenAt)
+	}
+	if err := scanner.Err(); err != nil {
+		return ChatResult{}, err
+	}
+
+	res.Text = textBuf.String()
+	res.Reasoning = reasonBuf.String()
+	if !firstTokenAt.IsZero() {
+		res.Usage.TTFTMs = firstTokenAt.Sub(started).Milliseconds()
+	}
+	if res.Usage.TokensPerSec == 0 && res.Usage.CompletionTokens > 0 {
+		genStart := firstTokenAt
+		if genStart.IsZero() {
+			genStart = started
+		}
+		if sec := time.Since(genStart).Seconds(); sec > 0.001 {
+			res.Usage.TokensPerSec = float64(res.Usage.CompletionTokens) / sec
+		}
+	}
+
+	if len(callsByIndex) > 0 {
+		indices := make([]int, 0, len(callsByIndex))
+		for idx := range callsByIndex {
+			indices = append(indices, idx)
+		}
+		sort.Ints(indices)
+		for _, idx := range indices {
+			acc := callsByIndex[idx]
+			res.ToolCalls = append(res.ToolCalls, ToolCall{
+				ID:   acc.id,
+				Type: "function",
+				Function: ToolFunction{
+					Name:      acc.name.String(),
+					Arguments: acc.args.String(),
+				},
+			})
+		}
+	}
+	return res, nil
+}
+
+func applyChunkUsage(u *UsageMetrics, chunk *sseChunk, started, firstTokenAt time.Time) {
+	if chunk.Usage != nil {
+		if chunk.Usage.PromptTokens > 0 {
+			u.PromptTokens = chunk.Usage.PromptTokens
+		}
+		if chunk.Usage.CompletionTokens > 0 {
+			u.CompletionTokens = chunk.Usage.CompletionTokens
+		}
+		if chunk.Usage.PromptTokensDetails != nil && chunk.Usage.PromptTokensDetails.CachedTokens > 0 {
+			u.CachedTokens = chunk.Usage.PromptTokensDetails.CachedTokens
+		} else if chunk.Usage.CacheReadInputTokens > 0 {
+			u.CachedTokens = chunk.Usage.CacheReadInputTokens
+		}
+	}
+	if chunk.Timings != nil {
+		if chunk.Timings.PredictedPerSecond > 0 {
+			u.TokensPerSec = chunk.Timings.PredictedPerSecond
+		}
+		if chunk.Timings.CacheN > 0 && u.CachedTokens == 0 {
+			u.CachedTokens = chunk.Timings.CacheN
+		}
+	}
+	if !firstTokenAt.IsZero() && u.TTFTMs == 0 {
+		u.TTFTMs = firstTokenAt.Sub(started).Milliseconds()
+	}
+}
+
+// ProbeEndpoint checks /v1/models and runs a short tool-call round-trip probe
+// to verify that the endpoint + model can actually invoke tools.
+func ProbeEndpoint(ctx context.Context, endpoint EndpointConfig) ProbeResult {
+	client := NewOpenAIClient(endpoint)
+	models, err := client.ListModels(ctx)
+	if err != nil {
+		return ProbeResult{Error: err.Error()}
+	}
+	model := strings.TrimSpace(endpoint.Model)
+	if model == "" && len(models) > 0 {
+		model = models[0]
+	}
+	res := ProbeResult{
+		OK:            true,
+		Models:        models,
+		SelectedModel: model,
+	}
+	if model == "" {
+		res.Error = "server returned no models"
+		return res
+	}
+
+	probeTool := ToolDef{
+		Type: "function",
+		Function: ToolFunctionDef{
+			Name:        "kotel_probe_ping",
+			Description: "Return a short pong token to confirm tool calling works.",
+			Parameters:  json.RawMessage(`{"type":"object","properties":{"value":{"type":"string"}},"required":["value"],"additionalProperties":false}`),
+		},
+	}
+	known := map[string]bool{"kotel_probe_ping": true}
+
+	msgs := []Message{
+		{Role: "system", Content: "You are a connection probe. Call the tool kotel_probe_ping with value \"ok\" immediately."},
+		{Role: "user", Content: "Run the probe now."},
+	}
+	turn1, err := client.StreamChat(ctx, ChatRequest{
+		Model:    model,
+		Messages: msgs,
+		Tools:    []ToolDef{probeTool},
+	}, StreamCallbacks{})
+	if err != nil {
+		res.Error = err.Error()
+		return res
+	}
+	res.TTFTMs = turn1.Usage.TTFTMs
+	res.TokensPerSec = turn1.Usage.TokensPerSec
+
+	parsed := ParseAssistantOutput(turn1.Text, turn1.Reasoning, turn1.ToolCalls, known, endpoint.AllowTextToolCalls)
+	if len(parsed.ToolCalls) == 0 {
+		res.ToolCallingOK = false
+		return res
+	}
+	tc := parsed.ToolCalls[0]
+	msgs = append(msgs,
+		Message{Role: "assistant", Content: parsed.Text, ToolCalls: []ToolCall{tc}},
+		Message{Role: "tool", ToolCallID: tc.ID, Name: tc.Function.Name, Content: `{"pong":"ok"}`},
+	)
+	turn2, err := client.StreamChat(ctx, ChatRequest{
+		Model:    model,
+		Messages: msgs,
+		Tools:    []ToolDef{probeTool},
+	}, StreamCallbacks{})
+	if err != nil {
+		res.Error = err.Error()
+		return res
+	}
+	if turn2.Usage.TokensPerSec > 0 {
+		res.TokensPerSec = turn2.Usage.TokensPerSec
+	}
+	res.ToolCallingOK = strings.TrimSpace(turn2.Text) != "" || len(turn2.ToolCalls) == 0
+	return res
+}
