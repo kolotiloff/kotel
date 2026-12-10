@@ -15,6 +15,7 @@ type RunOptions struct {
 	FullAccess  bool
 	OwnerChat   bool
 	Messenger   bool
+	SkillRoots  []string // optional override; defaults to <workspace>/.agents/skills + ~/.agents/skills
 	InitialUser string
 	JournalPath string
 	Client      LLMClient
@@ -70,6 +71,14 @@ func BuildSystemPrompt(opts RunOptions, profile EffortProfile) string {
 		b.WriteString("\n\nAgent instructions:\n")
 		b.WriteString(extra)
 	}
+	roots := opts.SkillRoots
+	if len(roots) == 0 {
+		roots = DefaultSkillRoots(opts.Workspace)
+	}
+	if skillsBlock := FormatSkillsPrompt(DiscoverSkills(roots...)); skillsBlock != "" {
+		b.WriteString("\n\n")
+		b.WriteString(skillsBlock)
+	}
 	return b.String()
 }
 
@@ -113,6 +122,13 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	}
 
 	toolbox := NewToolbox(opts.Workspace, opts.Snapshot.Agent.ReadOnly, opts.FullAccess, opts.Messenger, opts.Sink, profile.StepTimeout)
+	if !opts.Messenger {
+		roots := opts.SkillRoots
+		if len(roots) == 0 {
+			roots = DefaultSkillRoots(opts.Workspace)
+		}
+		toolbox.ExtraReadRoots = roots
+	}
 	tools := toolbox.Definitions()
 	known := toolbox.KnownToolMap()
 

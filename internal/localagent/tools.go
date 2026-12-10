@@ -47,12 +47,13 @@ type ToolOutcome struct {
 
 // Toolbox holds workspace state and enforces read-only and path policies.
 type Toolbox struct {
-	Workspace     string
-	ReadOnly      bool
-	FullAccess    bool
-	MessengerOnly bool
-	Sink          TaskSink
-	StepTimeout   time.Duration
+	Workspace      string
+	ReadOnly       bool
+	FullAccess     bool
+	MessengerOnly  bool
+	ExtraReadRoots []string
+	Sink           TaskSink
+	StepTimeout    time.Duration
 
 	readFiles map[string]bool
 }
@@ -269,6 +270,34 @@ func (t *Toolbox) resolvePath(rel string) (string, error) {
 	return target, nil
 }
 
+// resolveReadPath allows reading files inside Workspace or any explicitly
+// permitted read-only root (such as discovered ~/.agents/skills directories).
+func (t *Toolbox) resolveReadPath(rel string) (string, error) {
+	if target, err := t.resolvePath(rel); err == nil {
+		return target, nil
+	}
+	cleaned := strings.TrimSpace(rel)
+	if cleaned == "" || !filepath.IsAbs(cleaned) {
+		return t.resolvePath(rel)
+	}
+	target := filepath.Clean(cleaned)
+	for _, extra := range t.ExtraReadRoots {
+		extra = strings.TrimSpace(extra)
+		if extra == "" {
+			continue
+		}
+		absExtra, err := filepath.Abs(extra)
+		if err != nil {
+			continue
+		}
+		relCheck, err := filepath.Rel(absExtra, target)
+		if err == nil && relCheck != ".." && !strings.HasPrefix(relCheck, ".."+string(filepath.Separator)) {
+			return target, nil
+		}
+	}
+	return "", fmt.Errorf("path %q escapes workspace", rel)
+}
+
 func (t *Toolbox) execReadTask(raw string) ToolOutcome {
 	if t.Sink == nil {
 		return ToolOutcome{Output: "task sink unavailable", IsError: true}
@@ -334,7 +363,7 @@ func (t *Toolbox) execListFiles(raw string) ToolOutcome {
 		MaxEntries int    `json:"max_entries"`
 	}
 	_ = json.Unmarshal([]byte(raw), &in)
-	target, err := t.resolvePath(in.Path)
+	target, err := t.resolveReadPath(in.Path)
 	if err != nil {
 		return ToolOutcome{Output: err.Error(), IsError: true}
 	}
@@ -394,7 +423,7 @@ func (t *Toolbox) execGrep(raw string) ToolOutcome {
 	if err != nil {
 		return ToolOutcome{Output: "invalid regex: " + err.Error(), IsError: true}
 	}
-	target, err := t.resolvePath(in.Path)
+	target, err := t.resolveReadPath(in.Path)
 	if err != nil {
 		return ToolOutcome{Output: err.Error(), IsError: true}
 	}
@@ -467,7 +496,7 @@ func (t *Toolbox) execReadFile(raw string) ToolOutcome {
 	if err := json.Unmarshal([]byte(raw), &in); err != nil || strings.TrimSpace(in.Path) == "" {
 		return ToolOutcome{Output: "path is required", IsError: true}
 	}
-	target, err := t.resolvePath(in.Path)
+	target, err := t.resolveReadPath(in.Path)
 	if err != nil {
 		return ToolOutcome{Output: err.Error(), IsError: true}
 	}

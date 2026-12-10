@@ -271,3 +271,77 @@ func TestEndToEndRunnerKVCachePrefixAndProbe(t *testing.T) {
 		}
 	}
 }
+
+func TestSkillsDiscoveryPromptAndReadOnlyAccess(t *testing.T) {
+	ws := t.TempDir()
+	globalSkills := t.TempDir()
+
+	// Create a global skill and a project skill that overrides the same name.
+	globalBlender := filepath.Join(globalSkills, "blender-modeler")
+	if err := os.MkdirAll(globalBlender, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	globalSkillPath := filepath.Join(globalBlender, "SKILL.md")
+	if err := os.WriteFile(globalSkillPath, []byte("---\nname: blender-modeler\ndescription: Global Blender skill\n---\n# Global\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	globalUnity := filepath.Join(globalSkills, "unity-export")
+	if err := os.MkdirAll(globalUnity, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	unitySkillPath := filepath.Join(globalUnity, "SKILL.md")
+	if err := os.WriteFile(unitySkillPath, []byte("---\nname: unity-export\ndescription: Unity FBX export rules\n---\n# Unity Export\nUse FBX scale 1.0.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	projSkills := filepath.Join(ws, ".agents", "skills")
+	projBlender := filepath.Join(projSkills, "blender-modeler")
+	if err := os.MkdirAll(projBlender, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(projBlender, "SKILL.md"), []byte("---\nname: blender-modeler\ndescription: Project Blender override\n---\n# Project\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	skills := DiscoverSkills(projSkills, globalSkills)
+	if len(skills) != 2 {
+		t.Fatalf("expected 2 deduplicated skills, got %+v", skills)
+	}
+	if skills[0].Name != "blender-modeler" || skills[0].Description != "Project Blender override" {
+		t.Fatalf("expected project skill override first, got %+v", skills[0])
+	}
+	if skills[1].Name != "unity-export" || skills[1].Path != unitySkillPath {
+		t.Fatalf("expected global unity-export skill second, got %+v", skills[1])
+	}
+
+	prompt := BuildSystemPrompt(RunOptions{
+		Workspace:  ws,
+		SkillRoots: []string{projSkills, globalSkills},
+	}, ProfileForEffort("medium", 0, 0))
+	if !strings.Contains(prompt, "blender-modeler") || !strings.Contains(prompt, "unity-export") {
+		t.Fatalf("expected skills in system prompt, got:\n%s", prompt)
+	}
+
+	// Verify read_file can read the external global SKILL.md when FullAccess=false,
+	// while write_file is strictly rejected outside Workspace.
+	tb := NewToolbox(ws, false, false, false, nil, 0)
+	tb.ExtraReadRoots = []string{projSkills, globalSkills}
+
+	readArgs, _ := json.Marshal(map[string]any{"path": unitySkillPath})
+	readRes := tb.Execute(context.Background(), ToolCall{
+		ID:       "call-read-skill",
+		Function: ToolFunction{Name: "read_file", Arguments: string(readArgs)},
+	})
+	if readRes.IsError || !strings.Contains(readRes.Output, "Use FBX scale 1.0.") {
+		t.Fatalf("expected read_file to read global SKILL.md, got isErr=%v out=%q", readRes.IsError, readRes.Output)
+	}
+
+	writeArgs, _ := json.Marshal(map[string]any{"path": unitySkillPath, "content": "hacked"})
+	writeRes := tb.Execute(context.Background(), ToolCall{
+		ID:       "call-write-skill",
+		Function: ToolFunction{Name: "write_file", Arguments: string(writeArgs)},
+	})
+	if !writeRes.IsError {
+		t.Fatalf("expected write_file outside workspace to be rejected, got out=%q", writeRes.Output)
+	}
+}
