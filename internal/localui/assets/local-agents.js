@@ -158,13 +158,13 @@
         busyBtn.append(makeSVG(['M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4']));
         actions.append(busyBtn);
       } else if (eng.state === 'installed' && eng.managed) {
-        if (eng.can_install) {
+        if (eng.can_install && eng.update_available) {
           const updBtn = document.createElement('button');
           updBtn.type = 'button';
           updBtn.className = 'am-icon-btn am-card-icon';
           updBtn.setAttribute('aria-label', 'Обновить ' + (eng.name || eng.id));
-          updBtn.title = eng.update_available && eng.latest_version ? ('Обновить до ' + eng.latest_version) : 'Обновить';
-          updBtn.append(makeSVG(['M20 4v6h-6m6 0a8 8 0 1 0 0 4']));
+          updBtn.title = eng.latest_version ? ('Обновить до ' + eng.latest_version) : 'Обновить';
+          updBtn.append(makeSVG(['M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4']));
           updBtn.addEventListener('click', () => installEngine(eng));
           actions.append(updBtn);
         }
