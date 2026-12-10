@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -47,6 +48,14 @@ func relayHelper() {
 		}
 		if h.Method == "tools/call" {
 			go func() { time.Sleep(700 * time.Millisecond); answer() }()
+			continue
+		}
+		if h.Method == "big/response" {
+			// T-456: emit a single JSON-RPC line exceeding the old 16 MiB scanner cap.
+			payload := strings.Repeat("A", 17*1024*1024)
+			raw, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": h.ID, "result": map[string]any{
+				"generation": string(gen), "blob": payload}})
+			_, _ = os.Stdout.Write(append(raw, '\n'))
 			continue
 		}
 		answer()
@@ -220,4 +229,143 @@ func TestRelayKeepsTheOldProgramWhenTheNewOneIsBroken(t *testing.T) {
 	if a := read(); string(a.ID) != "2" || a.Result.Generation != "1" {
 		t.Fatalf("answer = %+v", a)
 	}
+}
+
+func TestRelayForwardsResponseOver16MiB(t *testing.T) {
+	t.Setenv(relayHelperVariable, "1")
+	program := filepath.Join(t.TempDir(), "messenger")
+	if runtime.GOOS == "windows" {
+		program += ".exe"
+	}
+	copyProgram(t, program, "1")
+	toRelay, claudeIn := io.Pipe()
+	claudeOut, fromRelay := io.Pipe()
+	done := make(chan error, 1)
+	go func() { done <- runCoordinatorRelay(program, []string{"coordinator-serve"}, toRelay, fromRelay) }()
+
+	reader := bufio.NewReaderSize(claudeOut, 64*1024)
+	readLine := func() []byte {
+		ch := make(chan []byte, 1)
+		errCh := make(chan error, 1)
+		go func() {
+			l, err := readRelayLine(reader)
+			if err != nil && len(l) == 0 {
+				errCh <- err
+				return
+			}
+			ch <- l
+		}()
+		select {
+		case l := <-ch:
+			return l
+		case err := <-errCh:
+			t.Fatalf("unexpected read error: %v", err)
+		case <-time.After(20 * time.Second):
+			t.Fatal("relay deadlocked or timed out waiting for >16 MiB response")
+		}
+		return nil
+	}
+
+	if _, err := io.WriteString(claudeIn, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`+"\n"); err != nil {
+		t.Fatal(err)
+	}
+	_ = readLine()
+	if _, err := io.WriteString(claudeIn, `{"jsonrpc":"2.0","method":"notifications/initialized"}`+"\n"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.WriteString(claudeIn, `{"jsonrpc":"2.0","id":2,"method":"big/response"}`+"\n"); err != nil {
+		t.Fatal(err)
+	}
+	bigLine := readLine()
+	if len(bigLine) <= 16*1024*1024 {
+		t.Fatalf("expected forwarded line > 16 MiB, got %d bytes", len(bigLine))
+	}
+	var parsed struct {
+		ID     json.RawMessage `json:"id"`
+		Result struct {
+			Blob string `json:"blob"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(bigLine, &parsed); err != nil {
+		t.Fatalf("failed to parse >16 MiB forwarded JSON-RPC response: %v", err)
+	}
+	if string(parsed.ID) != "2" || len(parsed.Result.Blob) != 17*1024*1024 {
+		t.Fatalf("unexpected big response id=%s blob_len=%d", string(parsed.ID), len(parsed.Result.Blob))
+	}
+	// Verify the relay stays healthy for subsequent requests after the large response.
+	if _, err := io.WriteString(claudeIn, `{"jsonrpc":"2.0","id":3,"method":"tools/list"}`+"\n"); err != nil {
+		t.Fatal(err)
+	}
+	nextLine := readLine()
+	var next relayAnswer
+	if err := json.Unmarshal(nextLine, &next); err != nil || string(next.ID) != "3" {
+		t.Fatalf("expected follow-up answer id=3, got %q (err=%v)", string(nextLine), err)
+	}
+	_ = claudeIn.Close()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("relay exited with error: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("relay did not exit cleanly after stdin closed")
+	}
+}
+
+type failingReader struct {
+	err error
+}
+
+func (f failingReader) Read([]byte) (int, error) { return 0, f.err }
+
+func TestRelayReadErrorTerminatesChildWithoutDeadlock(t *testing.T) {
+	t.Setenv(relayHelperVariable, "1")
+	program := filepath.Join(t.TempDir(), "messenger")
+	if runtime.GOOS == "windows" {
+		program += ".exe"
+	}
+	copyProgram(t, program, "1")
+
+	r := &coordinatorRelay{
+		program: program,
+		args:    []string{"coordinator-serve"},
+		chat:    "chat-0123456789abcdef",
+		out:     io.Discard,
+		failed:  make(chan struct{}),
+	}
+	c, err := r.start()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Start a second child manually whose stdout reader immediately errors while
+	// the child process stays alive waiting on stdin; read() must terminate it
+	// instead of deadlocking in cmd.Wait().
+	cmd := exec.Command(program, "coordinator-serve")
+	inPipe, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	c2 := &relayChild{
+		cmd:     cmd,
+		in:      inPipe,
+		pending: map[string]bool{},
+		init:    make(chan json.RawMessage, 1),
+		done:    make(chan struct{}),
+	}
+	r.mu.Lock()
+	r.alive = append(r.alive, c2)
+	r.mu.Unlock()
+
+	go r.read(c2, failingReader{err: io.ErrUnexpectedEOF})
+	select {
+	case <-c2.done:
+	case <-time.After(5 * time.Second):
+		_ = cmd.Process.Kill()
+		t.Fatal("read() deadlocked in Wait() after non-EOF stdout read error")
+	}
+	r.shutdown()
+	<-c.done
 }

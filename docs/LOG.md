@@ -2,9 +2,9 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
-## 2026-12-10 — T-456 — Record coordinator MCP relay deadlock bug
+## 2026-12-10 — T-456 — Fix coordinator MCP relay stdout deadlock on >16 MiB lines
 
-Antigravity diagnosed a live coordinator MCP 3-minute timeout (`context deadline exceeded`) as a pipe deadlock in `internal/mcp/relay.go` (`coordinatorRelay.read`): `bufio.Scanner` exited with `bufio.ErrTooLong` on a >16 MiB JSON-RPC line from `coordinator-serve` and called `c.cmd.Wait()` while the child stayed blocked in `write()` on a full stdout pipe. Logged `T-456` in `docs/TASKS.md` for the next fix/release pass.
+Replaced `bufio.Scanner` with unbounded `bufio.Reader` (`readRelayLine` via `ReadBytes('\n')`) in `internal/mcp/relay.go` for both stdin and child stdout, and ensured non-EOF read errors close pipes and kill the child before `cmd.Wait()` so a blocked child write can never deadlock the relay. Added regression tests (`TestRelayForwardsResponseOver16MiB` and `TestRelayReadErrorTerminatesChildWithoutDeadlock`) in `internal/mcp/relay_test.go` and verified with `go test -race ./internal/mcp`.
 
 ## 2026-12-10 — T-447–T-453 — Implement GitHub issue #366 on top of T-443
 
