@@ -58,12 +58,13 @@ func (s *storeTaskSink) AskOwner(text string) error {
 
 func runLocalWorker(args []string) error {
 	fs := flag.NewFlagSet("local-worker", flag.ContinueOnError)
-	var dbPath, runID, receipt, sessionID, modelOverride string
+	var dbPath, machineDBPath, runID, receipt, sessionID, modelOverride string
 	var endpointURL, apiKey, workspace, promptText, engine string
 	var resume, fullAccess, ownerChat, messengerOnly, readOnly, allowTextCalls, benchmark bool
 	var effort string
 
 	fs.StringVar(&dbPath, "db", "", "path to Kotel SQLite database")
+	fs.StringVar(&machineDBPath, "machine-db", "", "optional machine-level Kotel SQLite database for local snapshots")
 	fs.StringVar(&runID, "run", "", "task run ID")
 	fs.StringVar(&receipt, "receipt", "", "task run receipt")
 	fs.StringVar(&sessionID, "session", "", "session ID")
@@ -107,6 +108,13 @@ func runLocalWorker(args []string) error {
 			}
 			if storedSnap, ok, err := store.TaskLocalSnapshot(taskID); err == nil && ok {
 				snap = storedSnap
+			} else if machineDBPath != "" && machineDBPath != dbPath {
+				if mStore, mErr := core.Open(machineDBPath); mErr == nil {
+					if mSnap, ok, sErr := mStore.TaskLocalSnapshot(taskID); sErr == nil && ok {
+						snap = mSnap
+					}
+					_ = mStore.Close()
+				}
 			}
 		}
 		if sessionID == "" {

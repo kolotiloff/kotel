@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
@@ -282,4 +283,105 @@ func (s *Store) TaskRunMeta(runID string) (taskID, folder string, err error) {
 		WHERE r.id = ?
 	`, strings.TrimSpace(runID)).Scan(&taskID, &folder)
 	return taskID, folder, err
+}
+
+// SyncLocalProvider ensures provider="local" is registered in computer_agents
+// whenever at least one named local agent exists, and keeps its model list in
+// sync with the saved local agent IDs.
+func (s *Store) SyncLocalProvider(cliPath string) error {
+	agents, err := s.ListLocalAgents()
+	if err != nil {
+		return err
+	}
+	ids := make([]string, 0, len(agents))
+	for _, a := range agents {
+		ids = append(ids, a.ID)
+	}
+	models := strings.Join(ids, ",")
+	if strings.TrimSpace(cliPath) == "" {
+		cliPath = "local-worker"
+	}
+	return s.tx(func(tx *sql.Tx) error {
+		computer, err := localComputer(tx)
+		if err != nil {
+			return err
+		}
+		if len(ids) == 0 {
+			_, err := tx.Exec(`UPDATE computer_agents SET models='', updated_at=? WHERE computer=? AND provider='local'`, now(), computer)
+			return err
+		}
+		ts := now()
+		_, err = tx.Exec(`
+			INSERT INTO computer_agents(computer, provider, cli_path, environment, profile, models, full_access, paused, updated_at)
+			VALUES (?, 'local', ?, '', 'worker', ?, 1, 0, ?)
+			ON CONFLICT(computer, provider) DO UPDATE SET
+				cli_path=excluded.cli_path,
+				models=excluded.models,
+				updated_at=excluded.updated_at
+		`, computer, cliPath, models, ts)
+		return err
+	})
+}
+
+func buildLocalSnapshotTx(tx *sql.Tx, agentID string) (localagent.TaskSnapshot, error) {
+	agentID = strings.TrimSpace(agentID)
+	var a localagent.AgentConfig
+	var readOnly int
+	var err error
+	if agentID != "" {
+		err = tx.QueryRow(`
+			SELECT id, name, endpoint_id, model, read_only, effort, instructions, max_steps, step_timeout_s
+			FROM local_agents WHERE id = ?
+		`, agentID).Scan(
+			&a.ID, &a.Name, &a.EndpointID, &a.Model, &readOnly,
+			&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepTimeoutS,
+		)
+	} else {
+		err = tx.QueryRow(`
+			SELECT id, name, endpoint_id, model, read_only, effort, instructions, max_steps, step_timeout_s
+			FROM local_agents ORDER BY name COLLATE NOCASE ASC LIMIT 1
+		`).Scan(
+			&a.ID, &a.Name, &a.EndpointID, &a.Model, &readOnly,
+			&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepTimeoutS,
+		)
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return localagent.TaskSnapshot{}, fmt.Errorf("%w: local agent %q not found", ErrRejected, agentID)
+	}
+	if err != nil {
+		return localagent.TaskSnapshot{}, err
+	}
+	a.ReadOnly = readOnly != 0
+
+	var ep localagent.EndpointConfig
+	var allowText, shared int
+	err = tx.QueryRow(`
+		SELECT id, name, base_url, api_key, model, engine, allow_text_tool_calls, context_window, memory_mode, shared_with_network, computer
+		FROM local_endpoints WHERE id = ?
+	`, a.EndpointID).Scan(
+		&ep.ID, &ep.Name, &ep.BaseURL, &ep.APIKey, &ep.Model, &ep.Engine,
+		&allowText, &ep.ContextWindow, &ep.MemoryMode, &shared, &ep.Computer,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return localagent.TaskSnapshot{}, fmt.Errorf("%w: model endpoint %q for local agent %q not found", ErrRejected, a.EndpointID, a.Name)
+	}
+	if err != nil {
+		return localagent.TaskSnapshot{}, err
+	}
+	ep.AllowTextToolCalls = allowText != 0
+	ep.SharedWithNetwork = shared != 0
+	return localagent.TaskSnapshot{Agent: a, Endpoint: ep}, nil
+}
+
+func saveTaskLocalSnapshotTx(tx *sql.Tx, taskID string, snap localagent.TaskSnapshot) error {
+	raw, err := json.Marshal(snap)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(`
+		INSERT INTO task_local_snapshots (task_id, agent_id, snapshot_json, created_at)
+		VALUES (?, ?, ?, ?)
+		ON CONFLICT(task_id) DO NOTHING
+	`, strings.TrimSpace(taskID), strings.TrimSpace(snap.Agent.ID), string(raw), now())
+	return err
 }

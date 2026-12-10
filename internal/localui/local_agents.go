@@ -1,0 +1,121 @@
+package localui
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/kolotiloff/agent-messenger/internal/control"
+)
+
+func isLocalAgentRoute(path string) bool {
+	return path == "/api/local-agents" || isLocalAgentMutation(path)
+}
+
+func isLocalAgentMutation(path string) bool {
+	switch path {
+	case "/api/local-endpoint-save",
+		"/api/local-endpoint-delete",
+		"/api/local-endpoint-probe",
+		"/api/local-endpoint-benchmark",
+		"/api/local-agent-save",
+		"/api/local-agent-delete":
+		return true
+	}
+	return false
+}
+
+func serveLocalAgentRoute(w http.ResponseWriter, r *http.Request, call caller) {
+	if r.URL.Path == "/api/local-agents" {
+		if r.Method != http.MethodGet {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		defer cancel()
+		resp, err := call(ctx, control.Request{Cmd: "local-agents-state"})
+		if err != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		if !resp.OK {
+			w.WriteHeader(http.StatusConflict)
+			writeJSON(w, map[string]any{"ok": false, "error": resp.Error})
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true, "result": resp.Overview})
+		return
+	}
+
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, 256<<10))
+	if err != nil {
+		http.Error(w, "invalid request body", http.StatusBadRequest)
+		return
+	}
+	var check any
+	if err := json.Unmarshal(body, &check); err != nil {
+		http.Error(w, "invalid JSON", http.StatusBadRequest)
+		return
+	}
+
+	deadline := 5 * time.Second
+	var req control.Request
+	switch r.URL.Path {
+	case "/api/local-endpoint-save":
+		req = control.Request{Cmd: "local-endpoint-save", Payload: body}
+	case "/api/local-endpoint-delete":
+		var in struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(body, &in); err != nil || strings.TrimSpace(in.ID) == "" {
+			http.Error(w, "id is required", http.StatusBadRequest)
+			return
+		}
+		req = control.Request{Cmd: "local-endpoint-delete", Alias: strings.TrimSpace(in.ID)}
+	case "/api/local-endpoint-probe":
+		deadline = 22 * time.Second
+		req = control.Request{Cmd: "local-endpoint-probe", Payload: body}
+	case "/api/local-endpoint-benchmark":
+		deadline = 95 * time.Second
+		rc := http.NewResponseController(w)
+		_ = rc.SetWriteDeadline(time.Now().Add(100 * time.Second))
+		req = control.Request{Cmd: "local-endpoint-benchmark", Payload: body}
+	case "/api/local-agent-save":
+		req = control.Request{Cmd: "local-agent-save", Payload: body}
+	case "/api/local-agent-delete":
+		var in struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(body, &in); err != nil || strings.TrimSpace(in.ID) == "" {
+			http.Error(w, "id is required", http.StatusBadRequest)
+			return
+		}
+		req = control.Request{Cmd: "local-agent-delete", Alias: strings.TrimSpace(in.ID)}
+	default:
+		http.NotFound(w, r)
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), deadline)
+	defer cancel()
+	resp, err := call(ctx, req)
+	if err != nil {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	if !resp.OK {
+		w.WriteHeader(http.StatusConflict)
+		writeJSON(w, map[string]any{"ok": false, "error": resp.Error})
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true, "result": resp.Overview})
+}

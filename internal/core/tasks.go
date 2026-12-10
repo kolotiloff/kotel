@@ -18,6 +18,7 @@ import (
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
+	"github.com/kolotiloff/agent-messenger/internal/localagent"
 	"github.com/kolotiloff/agent-messenger/internal/modelcatalog"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
 )
@@ -193,7 +194,7 @@ const (
 )
 
 // TaskProviders are the agents a task can run.
-var TaskProviders = map[string]bool{"claude": true, "codex": true, "cursor": true, "antigravity": true}
+var TaskProviders = map[string]bool{"claude": true, "codex": true, "cursor": true, "antigravity": true, "local": true}
 
 var projectNamePattern = regexp.MustCompile(`^[\p{L}\p{N}][\p{L}\p{N} ._-]*$`)
 
@@ -1006,6 +1007,7 @@ type localTaskConfig struct {
 	folder     string
 	agent      ComputerAgent
 	fullAccess bool
+	localSnap  *localagent.TaskSnapshot
 }
 
 func prepareLocalTask(tx *sql.Tx, r StartTaskRequest, computer string, fromNetwork, coordinatorModel bool) (localTaskConfig, error) {
@@ -1048,7 +1050,13 @@ func prepareLocalTask(tx *sql.Tx, r StartTaskRequest, computer string, fromNetwo
 	if r.teamCheckout != "" {
 		cfg.agent.Profile = "messenger-only"
 	}
-	if coordinatorModel {
+	if r.Provider == "local" {
+		snap, err := buildLocalSnapshotTx(tx, r.Model)
+		if err != nil {
+			return cfg, err
+		}
+		cfg.localSnap = &snap
+	} else if coordinatorModel {
 		if _, _, err := modelcatalog.Resolve(r.Provider, r.Model); err != nil {
 			return cfg, fmt.Errorf("%w: %v", ErrRejected, err)
 		}
@@ -1091,6 +1099,11 @@ func recordLocalTask(tx *sql.Tx, r StartTaskRequest, computer string, origin *ne
 	}
 	if cfg.fullAccess {
 		if _, err := tx.Exec(`UPDATE tasks SET full_access=1 WHERE id=?`, id); err != nil {
+			return "", err
+		}
+	}
+	if cfg.localSnap != nil {
+		if err := saveTaskLocalSnapshotTx(tx, id, *cfg.localSnap); err != nil {
 			return "", err
 		}
 	}

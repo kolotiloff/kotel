@@ -113,6 +113,7 @@ type TaskRunSpec struct {
 	Provider  string
 	CLI       string
 	Messenger string // absolute path of the messenger executable
+	MachineDB string // optional machine-level DB for local agent snapshots
 	DB        string
 	// CoordinatorDB is the computer's database entry point for an opted-in chat.
 	CoordinatorDB string

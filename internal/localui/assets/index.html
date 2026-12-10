@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>Kotel</title><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/app.css"><script src="/i18n.js" defer></script><link rel="stylesheet" href="/file-viewer.css"><script src="/file-viewer.js" defer></script><script src="/app.js" defer></script></head>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>Kotel</title><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/app.css"><script src="/i18n.js" defer></script><link rel="stylesheet" href="/file-viewer.css"><script src="/file-viewer.js" defer></script><script src="/app.js" defer></script><script src="/local-agents.js" defer></script></head>
 <body><div id="am-concept" data-chat-font="inter" data-window-setup="off"><div class="am-window"><div id="boot-cover" class="am-boot" role="status" aria-live="polite"><span class="am-activity-mark" aria-hidden="true"></span><p class="am-boot-title">Kotel</p><p id="boot-text" class="am-boot-text">Запуск…</p></div>
 <template id="closed-folder-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 20Q2 20 2 17V7Q2 4 5 4h3.4c1.8 0 2.8 2.5 4.6 2.5h6q3 0 3 3V17q0 3-3 3Z"/></svg></template>
 <header class="am-titlebar"><div class="am-brand">Kotel</div><span class="am-demo">Локальный клиент, альфа</span></header>
@@ -159,7 +159,23 @@
   </div>
 </form></div></div></div>
 <aside class="am-queue-panel" id="task-panel" aria-label="Задачи"><div class="am-queue-header"><div class="am-task-list-head"><h3><span id="task-list-heading">Задачи</span> <span class="am-queue-count" id="task-count"></span></h3><button id="archive-clear" class="am-icon-btn am-chrome-icon" type="button" aria-label="Очистить архив" title="Очистить архив" aria-haspopup="dialog" aria-controls="confirm-dialog" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6m4-6v6"/></svg></button><span id="archive-agent-name" class="am-small am-muted" hidden></span><div class="am-task-filter"><label for="agent-filter" class="am-visually-hidden">Агент</label><select id="agent-filter"><option value="">Все агенты</option><option value="claude" data-provider="claude">Claude Code</option><option value="codex" data-provider="codex">Codex</option><option value="cursor" data-provider="cursor">Grok Build</option><option value="antigravity" data-provider="antigravity">Google Antigravity</option></select></div></div></div><div class="am-queue-list am-task-list" id="task-list"></div></aside></div></section>
-<section data-screen="agents" class="am-screen" hidden><h2 id="agents-settings-title">Агенты</h2><div id="access-bar" class="am-access-bar" hidden><div class="am-access-row"><div class="am-access-text"><p id="access-title" class="am-access-title">Полный доступ для агентов</p><p class="am-access-note">Разрешает агентам этого компьютера работать с файлами и сетью без подтверждения.</p></div><button id="access-toggle" class="am-switch" type="button" role="switch" aria-checked="false" aria-labelledby="access-title"></button></div><div class="am-access-row am-setting-row"><div class="am-access-text"><p id="net-full-title" class="am-access-title">Полный доступ для задач из сети</p><p class="am-access-note">Если выключить, задачи с других компьютеров всегда выполняются с ограничениями.</p></div><button id="net-full-toggle" class="am-switch" type="button" role="switch" aria-checked="true" aria-labelledby="net-full-title"></button></div></div><div id="agents" class="am-cards"></div></section>
+<section data-screen="agents" class="am-screen" hidden><h2 id="agents-settings-title">Агенты</h2><div id="access-bar" class="am-access-bar" hidden><div class="am-access-row"><div class="am-access-text"><p id="access-title" class="am-access-title">Полный доступ для агентов</p><p class="am-access-note">Разрешает агентам этого компьютера работать с файлами и сетью без подтверждения.</p></div><button id="access-toggle" class="am-switch" type="button" role="switch" aria-checked="false" aria-labelledby="access-title"></button></div><div class="am-access-row am-setting-row"><div class="am-access-text"><p id="net-full-title" class="am-access-title">Полный доступ для задач из сети</p><p class="am-access-note">Если выключить, задачи с других компьютеров всегда выполняются с ограничениями.</p></div><button id="net-full-toggle" class="am-switch" type="button" role="switch" aria-checked="true" aria-labelledby="net-full-title"></button></div></div><div id="agents" class="am-cards"></div>
+<div id="local-agents-section" class="am-local-section">
+  <section id="local-endpoints-roster" class="am-agent-roster am-settings-roster" aria-labelledby="local-models-title">
+    <h3 id="local-models-title" class="am-settings-card-title am-local-roster-title">
+      <span>Локальные модели</span>
+      <button id="local-endpoint-add" class="am-icon-btn am-card-icon" type="button" aria-label="Подключить сервер" title="Подключить сервер"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></button>
+    </h3>
+  </section>
+  <section id="local-agents-roster" class="am-agent-roster am-settings-roster" aria-labelledby="local-agents-title">
+    <h3 id="local-agents-title" class="am-settings-card-title am-local-roster-title">
+      <span>Локальные агенты</span>
+      <button id="local-agent-add" class="am-icon-btn am-card-icon" type="button" aria-label="Добавить агента" title="Добавить агента"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></button>
+    </h3>
+  </section>
+  <p id="local-agents-status" class="am-small am-muted" role="status" aria-live="polite"></p>
+</div>
+</section>
 <section data-screen="project" class="am-screen" hidden><div class="am-settings"><h2 id="project-page-title" tabindex="-1">Проекты</h2>
 <section class="am-card" aria-labelledby="project-page-title">
 <div class="am-field am-inline-setting"><label for="project-page-name">Текущий проект</label><div id="project-name-control" class="am-project-name-control"><input id="project-page-name" type="text" maxlength="64" autocomplete="off" spellcheck="false" aria-describedby="project-page-key" disabled><select id="project-settings-select" aria-label="Выбрать проект" disabled></select></div></div>
@@ -322,4 +338,50 @@
 <p id="agent-model-empty" class="am-small am-muted" role="status" hidden>Модели не найдены</p>
 <p id="agent-model-status" class="am-small am-muted" role="status"></p>
 <div class="am-actions am-model-picker-actions"><button id="agent-model-cancel" type="button">Отмена</button><button id="agent-model-save" class="am-primary" type="button">Сохранить</button></div>
-</div></dialog><dialog id="picture-dialog" class="am-viewer" aria-labelledby="picture-name"><div class="am-viewer-head"><h3 id="picture-name" tabindex="-1" autofocus></h3><span id="picture-count" class="am-muted"></span><button id="picture-zoom-out" class="am-icon-btn am-close-x" type="button" aria-label="Уменьшить" title="Уменьшить"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button><button id="picture-zoom-reset" class="am-viewer-scale" type="button" title="Вписать в окно">100%</button><button id="picture-zoom-in" class="am-icon-btn am-close-x" type="button" aria-label="Увеличить" title="Увеличить"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button><button id="picture-copy" class="am-inline-action" type="button" title="Копировать картинку" disabled>Копировать</button><button id="picture-close" class="am-icon-btn am-close-x" type="button" aria-label="Закрыть" title="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="picture-stage" class="am-viewer-stage"><img id="picture-image" alt="" draggable="false"><button id="picture-prev" class="am-viewer-nav am-close-x" type="button" aria-label="Предыдущая картинка" title="Предыдущая картинка"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button><button id="picture-next" class="am-viewer-nav am-close-x" type="button" aria-label="Следующая картинка" title="Следующая картинка"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><span id="picture-copy-status" class="am-viewer-copy-status" role="status"></span></div></dialog></main></div></div></div></body></html>
+</div></dialog>
+<dialog id="local-endpoint-dialog" class="am-session-dialog" aria-labelledby="local-endpoint-title">
+  <div class="am-dialog-header">
+    <h3 id="local-endpoint-title">Подключить сервер модели</h3>
+    <button id="local-endpoint-close" class="am-icon-btn am-close-x" type="button" aria-label="Закрыть" title="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div class="am-dialog-body am-setup-body">
+    <input id="local-ep-id" type="hidden">
+    <label class="am-field" for="local-ep-name">Название<input id="local-ep-name" type="text" maxlength="64" autocomplete="off" placeholder="Например, RTX 4090 Qwen4"></label>
+    <label class="am-field" for="local-ep-engine">Движок<select id="local-ep-engine"><option value="llama.cpp">llama.cpp</option><option value="qwen4_fast">qwen4_fast (NInfer)</option><option value="strata">Strata</option><option value="ollama">Ollama</option><option value="custom">Другой OpenAI-совместимый</option></select></label>
+    <label class="am-field" for="local-ep-url">Адрес API<input id="local-ep-url" type="url" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:8080"></label>
+    <label class="am-field" for="local-ep-key">API-ключ (необязательно)<input id="local-ep-key" type="password" autocomplete="off" spellcheck="false" placeholder="Оставьте пустым для локального сервера"></label>
+    <label class="am-field" for="local-ep-model">Модель<input id="local-ep-model" type="text" autocomplete="off" spellcheck="false" placeholder="Определяется при проверке или укажите вручную"></label>
+    <div class="am-local-grid">
+      <label class="am-field" for="local-ep-ctx">Контекст (токенов)<input id="local-ep-ctx" type="number" min="2048" max="262144" step="1024" value="32768"></label>
+      <label class="am-field" for="local-ep-mem">Размещение<select id="local-ep-mem"><option value="vram">Только VRAM</option><option value="vram+ram">VRAM и RAM</option></select></label>
+    </div>
+    <label class="am-local-check"><input id="local-ep-text-tools" type="checkbox"><span>Разрешить текстовый разбор тегов tool_call</span></label>
+    <p id="local-ep-status" class="am-small am-muted" role="status" aria-live="polite"></p>
+    <div class="am-actions am-end-actions">
+      <button id="local-ep-probe" type="button">Проверить</button>
+      <button id="local-ep-bench" type="button">Измерить</button>
+      <button id="local-ep-save" class="am-primary" type="button">Сохранить</button>
+    </div>
+  </div>
+</dialog>
+<dialog id="local-agent-dialog" class="am-session-dialog" aria-labelledby="local-agent-title">
+  <div class="am-dialog-header">
+    <h3 id="local-agent-title">Локальный агент</h3>
+    <button id="local-agent-close" class="am-icon-btn am-close-x" type="button" aria-label="Закрыть" title="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div class="am-dialog-body am-setup-body">
+    <input id="local-ag-id" type="hidden">
+    <label class="am-field" for="local-ag-name">Имя агента<input id="local-ag-name" type="text" maxlength="64" autocomplete="off" placeholder="Например, Qwen разработчик"></label>
+    <label class="am-field" for="local-ag-ep">Подключение к модели<select id="local-ag-ep"></select></label>
+    <div class="am-local-grid">
+      <label class="am-field" for="local-ag-effort">Уровень мышления<select id="local-ag-effort"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label>
+      <label class="am-field" for="local-ag-mode">Режим работы<select id="local-ag-mode"><option value="rw">Разработка (чтение и запись)</option><option value="ro">Только чтение (ревью)</option></select></label>
+    </div>
+    <label class="am-field" for="local-ag-instructions">Инструкции агенту (необязательно)<textarea id="local-ag-instructions" rows="3" maxlength="2000" placeholder="Например, отвечай кратко и всегда проверяй diff перед отчётом"></textarea></label>
+    <p id="local-ag-status" class="am-small am-muted" role="status" aria-live="polite"></p>
+    <div class="am-actions am-end-actions">
+      <button id="local-ag-cancel" type="button">Отмена</button>
+      <button id="local-ag-save" class="am-primary" type="button">Сохранить</button>
+    </div>
+  </div>
+</dialog><dialog id="picture-dialog" class="am-viewer" aria-labelledby="picture-name"><div class="am-viewer-head"><h3 id="picture-name" tabindex="-1" autofocus></h3><span id="picture-count" class="am-muted"></span><button id="picture-zoom-out" class="am-icon-btn am-close-x" type="button" aria-label="Уменьшить" title="Уменьшить"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button><button id="picture-zoom-reset" class="am-viewer-scale" type="button" title="Вписать в окно">100%</button><button id="picture-zoom-in" class="am-icon-btn am-close-x" type="button" aria-label="Увеличить" title="Увеличить"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button><button id="picture-copy" class="am-inline-action" type="button" title="Копировать картинку" disabled>Копировать</button><button id="picture-close" class="am-icon-btn am-close-x" type="button" aria-label="Закрыть" title="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="picture-stage" class="am-viewer-stage"><img id="picture-image" alt="" draggable="false"><button id="picture-prev" class="am-viewer-nav am-close-x" type="button" aria-label="Предыдущая картинка" title="Предыдущая картинка"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button><button id="picture-next" class="am-viewer-nav am-close-x" type="button" aria-label="Следующая картинка" title="Следующая картинка"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><span id="picture-copy-status" class="am-viewer-copy-status" role="status"></span></div></dialog></main></div></div></div></body></html>

@@ -1854,3 +1854,16 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
   padding-inline-start:calc(var(--am-space-3) + var(--am-space-6));
 }
 #am-concept #team-status:empty { display:none; }
+#am-concept .am-local-section {
+  display:flex;
+  flex-direction:column;
+  gap:var(--am-gap-section);
+  margin-top:var(--am-gap-section);
+}
+#am-concept .am-settings-roster > .am-local-roster-title {
+  justify-content:space-between;
+  gap:var(--am-gap-control);
+}
+#am-concept .am-local-grid { display:grid; grid-template-columns:1fr 1fr; gap:var(--am-gap-control); }
+#am-concept .am-local-check { display:flex; align-items:center; gap:var(--am-space-2, 8px); font-size:var(--am-text-xs); cursor:pointer; }
+#am-concept #local-agents-status:empty, #am-concept #local-ep-status:empty, #am-concept #local-ag-status:empty { display:none; }

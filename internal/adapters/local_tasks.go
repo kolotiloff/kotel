@@ -20,6 +20,9 @@ func localTaskArgs(s TaskRunSpec) ([]string, error) {
 		"--run", s.RunID,
 		"--receipt", s.Receipt,
 	}
+	if s.MachineDB != "" && s.MachineDB != s.DB {
+		args = append(args, "--machine-db", s.MachineDB)
+	}
 	if s.Session != "" {
 		args = append(args, "--session", s.Session)
 	}

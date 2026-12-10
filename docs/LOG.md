@@ -2741,3 +2741,7 @@ Implemented the Stage 1 foundation on `antigravity/t-455-local-agent-harness` (D
 
 Added automatic context compaction (`internal/localagent/compaction.go` + journal `compaction` record), bounded `medium`/`high` self-review & test gate (`internal/localagent/review.go` wired into `runner.go`), and `BenchmarkEndpoint` (`internal/localagent/benchmark.go` + `kotel local-worker --benchmark`). Verified with `go test -race ./internal/localagent/...` (8/8) and a live Mac benchmark against `llama-server` + `Qwen3-4B-Q4_K_M.gguf` (`tool_calling_ok: true`, `task_passed: true`, TTFT `1395ms -> 397ms`, `80.8%` cache hit, `56.8 tok/s`). Stages 3–4 remain.
 
+## 2026-12-10 · T-455 · Stage 3 supervisor wiring, local agents HTTP API, and Settings -> Agents UI (WIP)
+
+Wired `provider="local"` through `core.TaskProviders`, automatic `task_local_snapshots` freezing on `StartTask`, `--machine-db` propagation for split project DBs, `supervisor/local_agents.go`, `Presence.LocalAgents`, `control/protocol.go`, and `/api/local-*` routes in `localui/local_agents.go`. Added native Settings -> Agents sections ("Локальные модели" and "Локальные агенты") matching `.am-agent-roster` / `.am-settings-roster` with `+`, trash, switch, and gear controls, plus Connect Server (Probe & Benchmark) and New Local Agent dialogs. Verified with race tests and live browser screenshots at `1200x860`. Remaining: skills integration, engine installer, and Stage 4 (network model proxy + remote VRAM load/unload).
+
