@@ -531,7 +531,7 @@
     if(response.status===400)throw Error(tr('Проверьте введённые данные.'));
     throw Error(tr('Действие не подтверждено. Проверьте состояние и повторите.'));
   }
-  window.__kotelLocalAPI={api,postAPI,showError};
+  window.__kotelLocalAPI={api,postAPI,showError,syncSelects};
   function minutes(from,to,now=Date.now()){
     const a=Date.parse(from),b=to?Date.parse(to):now;
     if(isNaN(a)||isNaN(b))return '';
@@ -4318,7 +4318,7 @@
     const hasSpeed=liveSpeed>0;
     const hasSteps=Array.isArray(tel?.steps)&&tel.steps.length>0;
     const usageIn=tel?.prompt_tokens||task.usage?.input_tokens||0;
-    const usageCache=tel?.cached_tokens||task.usage?.cache_read_tokens||0;
+    const usageCache=tel?.cached_tokens||task.usage?.cached_tokens||task.usage?.cache_read_tokens||0;
     const usageOut=tel?.output_tokens||task.usage?.output_tokens||0;
     const hasUsage=(usageIn+usageOut)>0;
     const hasRich=Boolean(tel||hasUsage);
@@ -10450,6 +10450,9 @@
     groupSelect.addEventListener('change',()=>{remember('kotel-sidebar-group',groupSelect.value);renderMachines();});
   }
   $('lang-select').value=amLang;enhanceSelect($('lang-select'));enhanceSelect($('theme-select'));enhanceSelect($('project-select'),false,sidebarFilterIcon);enhanceSelect($('project-select-second'));enhanceSelect($('agent-filter'),false,sidebarFilterIcon);enhanceSelect($('stats-project'));enhanceSelect($('stats-agent'));enhanceSelect($('stats-model'));enhanceSelect($('host-scope'));enhanceSelect($('host-address'));
+  if($('local-ep-engine'))enhanceSelect($('local-ep-engine'));
+  if($('local-ep-mem'))enhanceSelect($('local-ep-mem'));
+  if($('local-ag-ep'))enhanceSelect($('local-ag-ep'));
   enhanceSelect($('team-policy'));
   enhanceSelect($('project-settings-select'),false,null,$('project-name-control'));
   if(taskSidebarPreview){

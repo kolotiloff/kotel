@@ -947,7 +947,8 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-token-popover p + p { margin-block-start:var(--am-space-1); }
 #am-concept .am-telemetry-tabs { display:grid; grid-template-columns:repeat(auto-fit,minmax(0,1fr)); width:100%; margin-block-end:var(--am-space-3); }
 #am-concept .am-telemetry-tabs > button { min-height:28px; padding:4px var(--am-space-2); font-size:var(--am-text-s); }
-#am-concept .am-telemetry-panel { display:flex; flex-direction:column; gap:var(--am-space-3); height:252px; overflow-y:auto; }
+#am-concept .am-telemetry-panel { display:flex; flex-direction:column; gap:var(--am-space-3); }
+#am-concept .am-token-popover.has-rich .am-telemetry-panel { height:252px; overflow-y:auto; }
 #am-concept .am-telemetry-panel[hidden] { display:none; }
 #am-concept .am-telemetry-kpis { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--am-space-2); }
 #am-concept .am-telemetry-usage-summary { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--am-space-2); }
@@ -1575,6 +1576,7 @@ body.am-mac-titlebar #am-concept .am-tabs, body.am-mac-titlebar #am-concept .am-
 #am-concept .am-stats-tip { position:absolute; top:0; padding:var(--am-space-1) var(--am-space-2); border:1px solid var(--am-menu-line); border-radius:var(--am-radius-s); background:var(--am-menu); box-shadow:var(--am-shadow-s); font-size:var(--am-text-s); white-space:nowrap; pointer-events:none; }
 #am-concept .am-stats-axis { display:flex; justify-content:space-between; gap:var(--am-gap-control); }
 #am-concept .am-stats-bars { display:flex; flex-direction:column; gap:var(--am-gap-content); }
+#am-concept .am-stats-pair .am-stats-bars { max-height:256px; overflow-y:auto; overscroll-behavior:contain; padding-inline-end:4px; }
 #am-concept .am-stats-row { display:grid; grid-template-columns:1fr auto; column-gap:var(--am-gap-control); row-gap:var(--am-space-1); align-items:center; }
 #am-concept .am-stats-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #am-concept .am-stats-value { font-variant-numeric:tabular-nums; white-space:nowrap; }
@@ -1925,6 +1927,10 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
   justify-content:space-between;
   gap:var(--am-gap-control);
 }
+#am-concept input[type="number"] { -moz-appearance:textfield; appearance:textfield; }
+#am-concept input[type="number"]::-webkit-inner-spin-button,
+#am-concept input[type="number"]::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
+#am-concept #local-presets-dialog { width:min(480px,calc(100vw - 48px)); }
 #am-concept :is(#local-endpoint-dialog, #local-agent-dialog) .am-setup-body { gap:var(--am-gap-content); padding-inline:var(--am-space-4); }
 #am-concept .am-local-settings-rows > .am-setting-row:first-child { border-top:0; padding-top:0; }
 #am-concept .am-local-settings-rows .am-local-row-top { align-items:flex-start; }
@@ -1935,6 +1941,7 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
   padding:var(--am-text-nudge) var(--am-space-3) 0;
   border:1px solid var(--am-line); border-radius:var(--am-radius-s); background:var(--am-field); outline:none;
 }
+#am-concept .am-local-settings-rows .am-setting-row > .am-select-trigger { padding:0 var(--am-space-3); }
 #am-concept .am-local-settings-rows .am-setting-row > textarea {
   flex:0 1 65%; min-width:0; width:100%; padding:var(--am-space-2) var(--am-space-3);
   border:1px solid var(--am-line); border-radius:var(--am-radius-s); background:var(--am-field); outline:none;
@@ -1944,7 +1951,7 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
 #am-concept .am-local-settings-rows .am-folder-pick { flex:0 1 65%; min-width:0; }
 #am-concept .am-local-presets { display:flex; flex-direction:column; gap:var(--am-space-1); }
 #am-concept .am-local-presets-footer { display:flex; align-items:center; justify-content:space-between; gap:var(--am-gap-control); }
-#am-concept .am-local-preset-row { display:grid; grid-template-columns:minmax(0,1fr) 78px auto auto var(--am-control-compact); gap:var(--am-space-2); align-items:center; }
+#am-concept .am-local-preset-row { display:grid; grid-template-columns:minmax(0,1fr) 64px auto auto var(--am-control-compact); gap:var(--am-space-2); align-items:center; }
 #am-concept .am-local-preset-flag { display:inline-flex; align-items:center; gap:6px; font-size:var(--am-text-xs); color:var(--am-muted); white-space:nowrap; cursor:pointer; }
 #am-concept :is(.am-local-preset-flag, .am-local-check) input[type="checkbox"] {
   width:15px; height:15px; min-width:15px; min-height:15px; margin:0; padding:0; border:0; background:transparent; flex:none; cursor:pointer;

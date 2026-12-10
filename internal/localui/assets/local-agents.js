@@ -2,7 +2,7 @@
   'use strict';
 
   const $ = (id) => document.getElementById(id);
-  const state = { engines: [], endpoints: [], network_models: [], agents: [], loaded: false };
+  const state = { engines: [], endpoints: [], network_models: [], agents: [], loaded: false, unavailable: false };
   const busyEndpoints = new Set();
   const busyEngines = new Set();
   let dialogMode = 'managed';
@@ -198,6 +198,7 @@
     if (Array.isArray(result.network_models)) state.network_models = result.network_models;
     if (Array.isArray(result.agents)) state.agents = result.agents;
     state.loaded = true;
+    state.unavailable = false;
     render();
   }
 
@@ -213,7 +214,9 @@
       details.className = 'am-access-text';
       const note = document.createElement('p');
       note.className = 'am-access-note';
-      note.textContent = 'Проверяем доступные движки…';
+      note.textContent = state.unavailable
+        ? 'Фоновый клиент ещё старой версии — обновите и перезапустите Котёл, чтобы появились движки.'
+        : 'Проверяем доступные движки…';
       details.append(note);
       row.append(details);
       list.append(row);
@@ -533,9 +536,13 @@
       const res = await b.api('/api/local-agents', 5000);
       if (res && res.ok && res.result) {
         applyState(res.result);
+      } else {
+        state.unavailable = true;
+        render();
       }
     } catch (_) {
-      // Keep quiet until explicit action.
+      state.unavailable = true;
+      render();
     }
   }
 
@@ -730,6 +737,7 @@
     $('local-ep-text-tools')?.setAttribute('aria-checked', String(Boolean(ep && ep.allow_text_tool_calls)));
     setDialogMode(ep ? (ep.mode || (ep.model_path ? 'managed' : 'remote')) : 'managed');
     setStatus($('local-ep-status'), '', false);
+    bridge()?.syncSelects?.();
     dlg.showModal();
     if (ep && ep.mode === 'managed' && ep.model_path) {
       inspectModelFile(ep.model_path, false);
@@ -902,6 +910,7 @@
     if (ag && ag.endpoint_id) select.value = ag.endpoint_id;
     $('local-ag-instructions').value = ag ? (ag.instructions || '') : '';
     setStatus($('local-ag-status'), '', false);
+    bridge()?.syncSelects?.();
     dlg.showModal();
   }
 
