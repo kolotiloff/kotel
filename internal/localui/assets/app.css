@@ -1868,8 +1868,9 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
   justify-content:space-between;
   gap:var(--am-gap-control);
 }
-#am-concept #local-endpoint-dialog .am-setup-body { gap:var(--am-gap-content); padding-inline:var(--am-space-4); }
+#am-concept :is(#local-endpoint-dialog, #local-agent-dialog) .am-setup-body { gap:var(--am-gap-content); padding-inline:var(--am-space-4); }
 #am-concept .am-local-settings-rows > .am-setting-row:first-child { border-top:0; padding-top:0; }
+#am-concept .am-local-settings-rows .am-local-row-top { align-items:flex-start; }
 #am-concept .am-local-settings-rows .am-local-mode-rows[hidden] { display:none; }
 #am-concept .am-local-settings-rows .am-local-mode-rows > .am-setting-row { border-top:0; padding-block:var(--am-space-2); }
 #am-concept .am-local-settings-rows .am-setting-row > :is(input, select, .am-select-trigger) {
@@ -1877,7 +1878,12 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
   padding:var(--am-text-nudge) var(--am-space-3) 0;
   border:1px solid var(--am-line); border-radius:var(--am-radius-s); background:var(--am-field); outline:none;
 }
-#am-concept .am-local-settings-rows .am-setting-row > :is(input, select):focus-visible { background:var(--am-field-hover); }
+#am-concept .am-local-settings-rows .am-setting-row > textarea {
+  flex:0 1 65%; min-width:0; width:100%; padding:var(--am-space-2) var(--am-space-3);
+  border:1px solid var(--am-line); border-radius:var(--am-radius-s); background:var(--am-field); outline:none;
+  resize:vertical; font:inherit;
+}
+#am-concept .am-local-settings-rows .am-setting-row > :is(input, select, textarea):focus-visible { background:var(--am-field-hover); }
 #am-concept .am-local-settings-rows .am-folder-pick { flex:0 1 65%; min-width:0; }
 #am-concept .am-local-presets { display:flex; flex-direction:column; gap:var(--am-space-1); }
 #am-concept .am-local-presets-footer { display:flex; align-items:center; justify-content:space-between; gap:var(--am-gap-control); }

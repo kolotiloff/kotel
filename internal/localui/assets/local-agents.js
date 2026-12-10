@@ -439,10 +439,7 @@
         const ep = epByID.get(ag.endpoint_id);
         const note = document.createElement('p');
         note.className = 'am-access-note';
-        note.textContent = [
-          ep ? (ep.name || ep.base_url) : 'Модель не найдена',
-          ag.read_only ? 'Только чтение' : 'Разработка',
-        ].join(', ');
+        note.textContent = ep ? (ep.name || fileBaseName(ep.model_path) || ep.base_url) : 'Модель не найдена';
         details.append(heading, note);
 
         const controls = document.createElement('div');
@@ -776,11 +773,10 @@
       opt.textContent = ep.name || fileBaseName(ep.model_path) || ep.base_url;
       select.append(opt);
     }
-    $('local-agent-title').textContent = ag ? 'Настроить локального агента' : 'Новый локальный агент';
+    $('local-agent-title').textContent = ag ? 'Настроить агента' : 'Добавить агента';
     $('local-ag-id').value = ag ? ag.id : '';
     $('local-ag-name').value = ag ? (ag.name || '') : '';
     if (ag && ag.endpoint_id) select.value = ag.endpoint_id;
-    $('local-ag-mode').value = ag && ag.read_only ? 'ro' : 'rw';
     $('local-ag-instructions').value = ag ? (ag.instructions || '') : '';
     setStatus($('local-ag-status'), '', false);
     dlg.showModal();
@@ -804,7 +800,7 @@
       id: ($('local-ag-id').value || '').trim() || makeID('la'),
       name,
       endpoint_id: endpointID,
-      read_only: $('local-ag-mode').value === 'ro',
+      read_only: false,
       instructions: ($('local-ag-instructions').value || '').trim(),
     };
     setStatus(status, 'Сохраняем…', false);

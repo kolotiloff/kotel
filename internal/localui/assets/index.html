@@ -449,15 +449,28 @@
 </dialog>
 <dialog id="local-agent-dialog" class="am-session-dialog" aria-labelledby="local-agent-title">
   <div class="am-dialog-header">
-    <h3 id="local-agent-title">Локальный агент</h3>
+    <h3 id="local-agent-title">Добавить агента</h3>
     <button id="local-agent-close" class="am-icon-btn am-close-x" type="button" aria-label="Закрыть" title="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
   <div class="am-dialog-body am-setup-body">
     <input id="local-ag-id" type="hidden">
-    <label class="am-field" for="local-ag-name">Имя агента<input id="local-ag-name" type="text" maxlength="64" autocomplete="off" placeholder="Например, Qwen разработчик"></label>
-    <label class="am-field" for="local-ag-ep">Модель<select id="local-ag-ep"></select></label>
-    <label class="am-field" for="local-ag-mode">Режим работы<select id="local-ag-mode"><option value="rw">Разработка (чтение и запись)</option><option value="ro">Только чтение (ревью)</option></select></label>
-    <label class="am-field" for="local-ag-instructions">Инструкции агенту (необязательно)<textarea id="local-ag-instructions" rows="3" maxlength="2000" placeholder="Например, отвечай кратко и всегда проверяй diff перед отчётом"></textarea></label>
+    <div class="am-agent-settings-rows am-local-settings-rows">
+      <div class="am-setting-row">
+        <label class="am-access-text" for="local-ag-name">Имя агента</label>
+        <input id="local-ag-name" type="text" maxlength="64" autocomplete="off" placeholder="Например, Qwen разработчик">
+      </div>
+      <div class="am-setting-row">
+        <label class="am-access-text" for="local-ag-ep">Модель</label>
+        <select id="local-ag-ep"></select>
+      </div>
+      <div class="am-setting-row am-local-row-top">
+        <div class="am-access-text">
+          <label for="local-ag-instructions">Инструкции</label>
+          <p class="am-access-note">Необязательно</p>
+        </div>
+        <textarea id="local-ag-instructions" rows="3" maxlength="2000" placeholder="Например, отвечай кратко и всегда проверяй diff перед отчётом"></textarea>
+      </div>
+    </div>
     <p id="local-ag-status" class="am-small am-muted" role="status" aria-live="polite"></p>
     <div class="am-actions am-end-actions">
       <button id="local-ag-cancel" type="button">Отмена</button>
