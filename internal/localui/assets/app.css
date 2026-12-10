@@ -1926,6 +1926,7 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
 #am-concept .am-settings-roster > .am-local-roster-title {
   justify-content:space-between;
   gap:var(--am-gap-control);
+  padding-inline-end:var(--am-space-2);
 }
 #am-concept input[type="number"] { -moz-appearance:textfield; appearance:textfield; }
 #am-concept input[type="number"]::-webkit-inner-spin-button,
