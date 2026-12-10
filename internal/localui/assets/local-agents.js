@@ -142,13 +142,9 @@
         note.textContent = eng.error;
         note.classList.add('am-bad');
       } else {
-        note.textContent = eng.can_install ? 'Не установлен' : 'Не установлен, скачивается отдельно';
+        note.textContent = 'Не установлен';
       }
       details.append(title, note);
-
-      const badge = document.createElement('span');
-      badge.className = 'am-small am-muted';
-      badge.textContent = eng.state === 'installed' ? (eng.update_available ? 'Обновление' : 'Готов') : '';
 
       const actions = document.createElement('div');
       actions.className = 'am-agent-roster-actions';
@@ -212,7 +208,7 @@
         actions.append(linkBtn);
       }
 
-      row.append(details, badge, actions);
+      row.append(details, actions);
       list.append(row);
     }
   }

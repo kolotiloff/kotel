@@ -149,8 +149,8 @@ func TestLocalManagedEndpointAndEngines(t *testing.T) {
 	defer sup.ShutdownLocalModels()
 
 	engines := sup.DiscoverLocalEngines()
-	if len(engines) < 4 {
-		t.Fatalf("expected at least 4 known engines, got %d", len(engines))
+	if len(engines) < 3 {
+		t.Fatalf("expected at least 3 known engines, got %d", len(engines))
 	}
 
 	modelFile := filepath.Join(dir, "demo.gguf")

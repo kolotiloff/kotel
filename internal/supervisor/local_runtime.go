@@ -108,6 +108,7 @@ func (c *cappedBuffer) String() string {
 var (
 	llamaReleaseAPIURL     = "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest"
 	qwen4FastReleaseAPIURL = "https://api.github.com/repos/iamwavecut/ninfer-all/releases/latest"
+	ollamaReleaseAPIURL    = "https://api.github.com/repos/ollama/ollama/releases/latest"
 )
 
 // DiscoverLocalEngines inspects this computer for installed inference engines.
@@ -151,26 +152,17 @@ func (s *Supervisor) DiscoverLocalEngines() []LocalEngineInfo {
 			desc:        "Максимальная скорость для Qwen4 на NVIDIA GPU",
 			dirName:     "qwen4-fast",
 			binNames:    exeNames("ninfer-server", "ninfer", "llama-server", "qwen4_fast"),
-			canInstall:  runtime.GOOS == "windows" || runtime.GOOS == "linux",
+			canInstall:  true,
 			downloadURL: "https://github.com/iamwavecut/ninfer-all/releases",
-		},
-		{
-			id:          localagent.EngineStrata,
-			name:        "Strata",
-			desc:        "Высокая скорость генерации и длинный контекст",
-			dirName:     "strata",
-			binNames:    exeNames("strata-server", "strata"),
-			canInstall:  false,
-			downloadURL: "https://github.com/ggml-org/llama.cpp/releases",
 		},
 		{
 			id:          localagent.EngineOllama,
 			name:        "Ollama",
-			desc:        "Локальный сервер моделей с простой установкой",
+			desc:        "Локальный сервер моделей",
 			dirName:     "ollama",
 			binNames:    exeNames("ollama"),
-			canInstall:  false,
-			downloadURL: "https://ollama.com/download",
+			canInstall:  true,
+			downloadURL: "https://github.com/ollama/ollama/releases",
 		},
 	}
 
@@ -275,6 +267,7 @@ func (s *Supervisor) CheckLocalEngineUpdates(ctx context.Context) (any, error) {
 	}{
 		{localagent.EngineLlamaCpp, llamaReleaseAPIURL},
 		{localagent.EngineQwen4Fast, qwen4FastReleaseAPIURL},
+		{localagent.EngineOllama, ollamaReleaseAPIURL},
 	}
 	found := map[string]string{}
 	for _, c := range checks {
@@ -297,8 +290,8 @@ func (s *Supervisor) CheckLocalEngineUpdates(ctx context.Context) (any, error) {
 // inference engine into <root>/engines/<engine>/.
 func (s *Supervisor) InstallLocalEngine(ctx context.Context, engineID string) (any, error) {
 	engineID = strings.TrimSpace(engineID)
-	if engineID != localagent.EngineLlamaCpp && engineID != localagent.EngineQwen4Fast {
-		return nil, fmt.Errorf("автоматическая установка поддерживается для llama.cpp и qwen4_fast")
+	if engineID != localagent.EngineLlamaCpp && engineID != localagent.EngineQwen4Fast && engineID != localagent.EngineOllama {
+		return nil, fmt.Errorf("автоматическая установка поддерживается для llama.cpp, qwen4_fast и Ollama")
 	}
 
 	s.localRT.mu.Lock()
@@ -329,6 +322,8 @@ func (s *Supervisor) InstallLocalEngine(ctx context.Context, engineID string) (a
 		tag, err = installGitHubEngine(ctx, filepath.Join(s.root, "engines", "llama-cpp"), llamaReleaseAPIURL, exeNames("llama-server"), pickLlamaAsset)
 	case localagent.EngineQwen4Fast:
 		tag, err = installGitHubEngine(ctx, filepath.Join(s.root, "engines", "qwen4-fast"), qwen4FastReleaseAPIURL, exeNames("ninfer-server", "ninfer", "llama-server", "qwen4_fast"), pickQwen4FastAsset)
+	case localagent.EngineOllama:
+		tag, err = installGitHubEngine(ctx, filepath.Join(s.root, "engines", "ollama"), ollamaReleaseAPIURL, exeNames("ollama"), pickOllamaAsset)
 	}
 
 	s.localRT.mu.Lock()
@@ -531,7 +526,7 @@ func pickLlamaAsset(assets []ghReleaseAsset, goos, goarch string) (string, strin
 func pickQwen4FastAsset(assets []ghReleaseAsset, goos, goarch string) (string, string) {
 	for _, a := range assets {
 		low := strings.ToLower(a.Name)
-		if !strings.HasSuffix(low, ".zip") && !strings.HasSuffix(low, ".tar.gz") {
+		if !strings.HasSuffix(low, ".zip") && !strings.HasSuffix(low, ".tar.gz") && !strings.HasSuffix(low, ".tgz") {
 			continue
 		}
 		if goos == "windows" && (strings.Contains(low, "win") || strings.Contains(low, "windows")) {
@@ -539,6 +534,34 @@ func pickQwen4FastAsset(assets []ghReleaseAsset, goos, goarch string) (string, s
 		}
 		if goos == "linux" && (strings.Contains(low, "linux") || strings.Contains(low, "ubuntu")) {
 			return a.BrowserDownloadURL, a.Name
+		}
+	}
+	return "", ""
+}
+
+func pickOllamaAsset(assets []ghReleaseAsset, goos, goarch string) (string, string) {
+	var patterns []string
+	switch goos {
+	case "darwin":
+		patterns = []string{"ollama-darwin.tgz"}
+	case "windows":
+		if goarch == "arm64" {
+			patterns = []string{"ollama-windows-arm64.zip", "ollama-windows-amd64.zip"}
+		} else {
+			patterns = []string{"ollama-windows-amd64.zip"}
+		}
+	case "linux":
+		if goarch == "arm64" {
+			patterns = []string{"ollama-linux-arm64.tgz", "ollama-linux-arm64.tar.zst"}
+		} else {
+			patterns = []string{"ollama-linux-amd64.tgz", "ollama-linux-amd64.tar.zst"}
+		}
+	}
+	for _, pat := range patterns {
+		for _, a := range assets {
+			if strings.EqualFold(a.Name, pat) {
+				return a.BrowserDownloadURL, a.Name
+			}
 		}
 	}
 	return "", ""

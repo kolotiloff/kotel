@@ -1607,11 +1607,12 @@ body.am-mac-titlebar #am-concept .am-tabs, body.am-mac-titlebar #am-concept .am-
 #am-concept .am-settings-group { display:flex; flex-direction:column; gap:var(--am-gap-section); }
 #am-concept .am-card > .am-setting-row:first-child { padding-top:0; border-top:0; }
 #am-concept .am-voice-model-details > p { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-#am-concept :is(#voice-models,#speech-models,#local-engines-list) { display:grid; grid-template-columns:minmax(0,1fr) max-content max-content; column-gap:var(--am-gap-section); }
+#am-concept :is(#voice-models,#speech-models) { display:grid; grid-template-columns:minmax(0,1fr) max-content max-content; column-gap:var(--am-gap-section); }
+#am-concept #local-engines-list { display:grid; grid-template-columns:minmax(0,1fr) max-content; column-gap:var(--am-gap-section); }
 #am-concept #speech-models { grid-template-columns:minmax(0,1fr) var(--am-control-compact) max-content max-content; }
 #am-concept :is(#voice-models,#speech-models,#local-engines-list) > .am-setting-row { display:grid; grid-column:1 / -1; grid-template-columns:subgrid; margin:0; padding:var(--am-space-2) var(--am-gap-section); }
 #am-concept :is(#voice-models,#speech-models,#local-engines-list) > .am-setting-row:first-child { border-top:0; }
-#am-concept :is(#voice-models,#speech-models,#local-engines-list) .am-setting-row > .am-small { grid-column:-3; text-align:end; }
+#am-concept :is(#voice-models,#speech-models) .am-setting-row > .am-small { grid-column:-3; text-align:end; }
 #am-concept #speech-download-status { padding:var(--am-space-2) var(--am-gap-section); }
 @media (hover:hover) {
   #am-concept #speech-models .am-setting-row:not(:hover):not(:focus-within) .am-voice-preview[data-playback=play] { opacity:0; }
