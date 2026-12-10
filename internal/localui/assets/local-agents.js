@@ -12,11 +12,27 @@
     return window.__kotelLocalAPI || null;
   }
 
-  function setStatus(el, text, isErr) {
+  function markInvalid(el) {
     if (!el) return;
-    el.textContent = text || '';
-    el.classList.toggle('am-bad', Boolean(isErr));
-    el.classList.toggle('am-muted', !isErr);
+    const target = (el.tagName === 'SELECT' && el.nextElementSibling && el.nextElementSibling.classList.contains('am-select-trigger'))
+      ? el.nextElementSibling
+      : el;
+    target.classList.add('am-field-invalid');
+    target.focus();
+    const clear = () => target.classList.remove('am-field-invalid');
+    el.addEventListener('input', clear, { once: true });
+    el.addEventListener('change', clear, { once: true });
+    if (target !== el) target.addEventListener('click', clear, { once: true });
+  }
+
+  function clearInvalid(container) {
+    if (!container) return;
+    container.querySelectorAll('.am-field-invalid').forEach((n) => n.classList.remove('am-field-invalid'));
+  }
+
+  function notifyMessage(text) {
+    const b = bridge();
+    if (b && b.showError) b.showError(text ? { message: text } : null);
   }
 
   function makeID(prefix) {
@@ -736,7 +752,7 @@
     $('local-ep-shared')?.setAttribute('aria-checked', String(Boolean(ep && ep.shared_with_network)));
     $('local-ep-text-tools')?.setAttribute('aria-checked', String(Boolean(ep && ep.allow_text_tool_calls)));
     setDialogMode(ep ? (ep.mode || (ep.model_path ? 'managed' : 'remote')) : 'managed');
-    setStatus($('local-ep-status'), '', false);
+    clearInvalid(dlg);
     bridge()?.syncSelects?.();
     dlg.showModal();
     if (ep && ep.mode === 'managed' && ep.model_path) {
@@ -773,34 +789,39 @@
     const b = bridge();
     if (!b) return;
     const input = $('local-ep-model-path');
-    const status = $('local-ep-status');
     try {
       const res = await b.postAPI('/api/pick', { kind: 'model', current: (input.value || '').trim() }, 600000);
       if (res && res.ok && res.path) {
         input.value = res.path;
+        input.classList.remove('am-field-invalid');
         if (!$('local-ep-name').value.trim()) {
           $('local-ep-name').value = fileBaseName(res.path);
         }
-        setStatus(status, '', false);
         inspectModelFile(res.path, true);
       } else if (res && res.detail) {
-        setStatus(status, res.detail, true);
+        notifyMessage(res.detail);
       }
     } catch (err) {
-      setStatus(status, err.message || 'Не удалось открыть окно выбора файла', true);
+      if (b.showError) b.showError(err);
     }
   }
 
   async function probeEndpoint() {
     const b = bridge();
     if (!b) return;
-    const status = $('local-ep-status');
     const ep = readEndpointForm();
     if (!ep.base_url) {
-      setStatus(status, 'Сначала загрузите модель или укажите адрес API.', true);
+      if (ep.mode === 'remote') {
+        markInvalid($('local-ep-url'));
+      } else if (!ep.model_path) {
+        markInvalid($('local-ep-model-path'));
+      } else {
+        notifyMessage('Сначала загрузите модель.');
+      }
       return;
     }
-    setStatus(status, 'Проверяем связь и вызов инструментов…', false);
+    const btn = $('local-ep-probe');
+    if (btn) btn.disabled = true;
     try {
       const res = await b.postAPI('/api/local-endpoint-probe', ep, 22000);
       const r = res.result || {};
@@ -811,25 +832,33 @@
         const parts = ['Подключение и инструменты работают'];
         if (r.ttft_ms) parts.push('TTFT ' + r.ttft_ms + ' мс');
         if (r.tokens_per_sec) parts.push(r.tokens_per_sec.toFixed(1) + ' tok/s');
-        setStatus(status, parts.join(', '), false);
+        notifyMessage(parts.join(', '));
       } else {
-        setStatus(status, r.error || 'Проверка не пройдена', true);
+        notifyMessage(r.error || 'Проверка не пройдена');
       }
     } catch (err) {
-      setStatus(status, err.message || 'Ошибка проверки', true);
+      if (b.showError) b.showError(err);
+    } finally {
+      if (btn) btn.disabled = false;
     }
   }
 
   async function benchmarkEndpoint() {
     const b = bridge();
     if (!b) return;
-    const status = $('local-ep-status');
     const ep = readEndpointForm();
     if (!ep.base_url) {
-      setStatus(status, 'Сначала загрузите модель или укажите адрес API.', true);
+      if (ep.mode === 'remote') {
+        markInvalid($('local-ep-url'));
+      } else if (!ep.model_path) {
+        markInvalid($('local-ep-model-path'));
+      } else {
+        notifyMessage('Сначала загрузите модель.');
+      }
       return;
     }
-    setStatus(status, 'Выполняем замер скорости и мини-задачу с инструментами…', false);
+    const btn = $('local-ep-bench');
+    if (btn) btn.disabled = true;
     try {
       const res = await b.postAPI('/api/local-endpoint-benchmark', ep, 95000);
       const r = res.result || {};
@@ -844,40 +873,44 @@
         }
         if (r.cache_hit_percent) parts.push('KV-кэш ' + Math.round(r.cache_hit_percent) + '%');
         if (r.task_duration_ms) parts.push((r.task_duration_ms / 1000).toFixed(1) + ' с');
-        setStatus(status, parts.join(', '), false);
+        notifyMessage(parts.join(', '));
       } else {
-        setStatus(status, r.error || 'Замер не пройден', true);
+        notifyMessage(r.error || 'Замер не пройден');
       }
     } catch (err) {
-      setStatus(status, err.message || 'Ошибка замера', true);
+      if (b.showError) b.showError(err);
+    } finally {
+      if (btn) btn.disabled = false;
     }
   }
 
   async function saveEndpoint() {
     const b = bridge();
     if (!b) return;
-    const status = $('local-ep-status');
     const ep = readEndpointForm();
     if (ep.mode === 'managed') {
       if (!ep.model_path) {
-        setStatus(status, 'Выберите файл модели (.gguf).', true);
+        markInvalid($('local-ep-model-path'));
         return;
       }
       if (!ep.name) ep.name = fileBaseName(ep.model_path);
     } else {
       if (!ep.base_url) {
-        setStatus(status, 'Укажите адрес API.', true);
+        markInvalid($('local-ep-url'));
         return;
       }
       if (!ep.name) ep.name = ep.model || ep.base_url;
     }
-    setStatus(status, 'Сохраняем…', false);
+    const btn = $('local-ep-save');
+    if (btn) btn.disabled = true;
     try {
       const res = await b.postAPI('/api/local-endpoint-save', ep, 6000);
       if (res && res.result) applyState(res.result);
       $('local-endpoint-dialog').close();
     } catch (err) {
-      setStatus(status, err.message || 'Не удалось сохранить модель', true);
+      if (b.showError) b.showError(err);
+    } finally {
+      if (btn) btn.disabled = false;
     }
   }
 
@@ -909,7 +942,7 @@
     $('local-ag-name').value = ag ? (ag.name || '') : '';
     if (ag && ag.endpoint_id) select.value = ag.endpoint_id;
     $('local-ag-instructions').value = ag ? (ag.instructions || '') : '';
-    setStatus($('local-ag-status'), '', false);
+    clearInvalid(dlg);
     bridge()?.syncSelects?.();
     dlg.showModal();
   }
@@ -917,15 +950,14 @@
   async function saveAgent() {
     const b = bridge();
     if (!b) return;
-    const status = $('local-ag-status');
     const name = ($('local-ag-name').value || '').trim();
     const endpointID = $('local-ag-ep').value || '';
     if (!name) {
-      setStatus(status, 'Укажите имя агента.', true);
+      markInvalid($('local-ag-name'));
       return;
     }
     if (!endpointID) {
-      setStatus(status, 'Выберите модель.', true);
+      markInvalid($('local-ag-ep'));
       return;
     }
     const payload = {
@@ -935,13 +967,16 @@
       read_only: false,
       instructions: ($('local-ag-instructions').value || '').trim(),
     };
-    setStatus(status, 'Сохраняем…', false);
+    const btn = $('local-ag-save');
+    if (btn) btn.disabled = true;
     try {
       const res = await b.postAPI('/api/local-agent-save', payload, 6000);
       if (res && res.result) applyState(res.result);
       $('local-agent-dialog').close();
     } catch (err) {
-      setStatus(status, err.message || 'Не удалось сохранить агента', true);
+      if (b.showError) b.showError(err);
+    } finally {
+      if (btn) btn.disabled = false;
     }
   }
 
