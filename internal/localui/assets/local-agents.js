@@ -116,21 +116,22 @@
     stepsIn.title = 'Максимум шагов (итераций)';
     stepsIn.setAttribute('aria-label', 'Максимум шагов');
 
-    const testsLbl = document.createElement('label');
-    testsLbl.className = 'am-local-preset-flag';
-    testsLbl.title = 'Запускать тесты перед отчётом';
-    const testsIn = document.createElement('input');
-    testsIn.type = 'checkbox';
-    testsIn.checked = pr ? Boolean(pr.require_tests) : true;
-    testsLbl.append(testsIn, document.createTextNode('Тесты'));
+    const makeToggle = (label, title, initial, flagName) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'am-tab am-local-preset-toggle';
+      btn.textContent = label;
+      btn.title = title;
+      btn.dataset.flag = flagName;
+      btn.setAttribute('aria-pressed', String(Boolean(initial)));
+      btn.addEventListener('click', () => {
+        btn.setAttribute('aria-pressed', String(btn.getAttribute('aria-pressed') !== 'true'));
+      });
+      return btn;
+    };
 
-    const diffLbl = document.createElement('label');
-    diffLbl.className = 'am-local-preset-flag';
-    diffLbl.title = 'Перепроверять git diff перед отчётом';
-    const diffIn = document.createElement('input');
-    diffIn.type = 'checkbox';
-    diffIn.checked = pr ? Boolean(pr.require_diff_review) : true;
-    diffLbl.append(diffIn, document.createTextNode('Diff'));
+    const testsBtn = makeToggle('Тесты', 'Запускать тесты перед отчётом', pr ? pr.require_tests : true, 'tests');
+    const diffBtn = makeToggle('Diff', 'Перепроверять git diff перед отчётом', pr ? pr.require_diff_review : true, 'diff');
 
     const delBtn = makeIconBtn('Удалить уровень', 'archive-clear', () => {
       if (box.querySelectorAll('.am-local-preset-row').length > 1) {
@@ -138,7 +139,7 @@
       }
     });
 
-    row.append(nameIn, stepsIn, testsLbl, diffLbl, delBtn);
+    row.append(nameIn, stepsIn, testsBtn, diffBtn, delBtn);
     box.append(row);
   }
 
@@ -148,7 +149,8 @@
     const out = [];
     for (const row of Array.from(box.querySelectorAll('.am-local-preset-row'))) {
       const textInputs = row.querySelectorAll('input[type="text"], input[type="number"]');
-      const checks = row.querySelectorAll('input[type="checkbox"]');
+      const testsBtn = row.querySelector('[data-flag="tests"]');
+      const diffBtn = row.querySelector('[data-flag="diff"]');
       const name = (textInputs[0]?.value || '').trim();
       const steps = parseInt(textInputs[1]?.value, 10) || 50;
       if (!name) continue;
@@ -158,8 +160,8 @@
         name,
         max_steps: Math.max(1, Math.min(500, steps)),
         step_timeout_s: parseInt(row.dataset.timeout, 10) || 120,
-        require_tests: Boolean(checks[0]?.checked),
-        require_diff_review: Boolean(checks[1]?.checked),
+        require_tests: testsBtn ? testsBtn.getAttribute('aria-pressed') === 'true' : false,
+        require_diff_review: diffBtn ? diffBtn.getAttribute('aria-pressed') === 'true' : false,
       });
     }
     return out.length ? out : defaultEffortPresets();
