@@ -33,12 +33,84 @@
     }
   }
 
-  function effortLabel(effort) {
-    switch (effort) {
-      case 'low': return 'Low';
-      case 'high': return 'High';
-      default: return 'Medium';
+  function defaultEffortPresets() {
+    return [
+      { id: 'low', name: 'Low', max_steps: 20, step_timeout_s: 60, require_tests: false, require_diff_review: false },
+      { id: 'medium', name: 'Medium', max_steps: 50, step_timeout_s: 120, require_tests: true, require_diff_review: false },
+      { id: 'high', name: 'High', max_steps: 100, step_timeout_s: 180, require_tests: true, require_diff_review: true },
+    ];
+  }
+
+  function slugifyPreset(name) {
+    return String(name || '').toLowerCase().trim().replace(/[^a-z0-9а-яё]+/gi, '_').replace(/^_+|_+$/g, '') || 'custom';
+  }
+
+  function renderEffortPresets(presets) {
+    const box = $('local-ep-presets');
+    if (!box) return;
+    box.textContent = '';
+    const list = (Array.isArray(presets) && presets.length) ? presets : defaultEffortPresets();
+    for (const pr of list) {
+      addEffortPresetRow(pr);
     }
+  }
+
+  function addEffortPresetRow(pr) {
+    const box = $('local-ep-presets');
+    if (!box) return;
+    const row = document.createElement('div');
+    row.className = 'am-local-preset-row';
+    row.dataset.id = pr?.id || '';
+    row.dataset.requireTests = String(pr?.require_tests ?? true);
+    row.dataset.requireDiff = String(pr?.require_diff_review ?? true);
+    row.dataset.timeout = String(pr?.step_timeout_s || 180);
+
+    const nameIn = document.createElement('input');
+    nameIn.type = 'text';
+    nameIn.maxLength = 32;
+    nameIn.placeholder = 'Например, Extra High';
+    nameIn.value = pr?.name || '';
+    nameIn.setAttribute('aria-label', 'Название уровня');
+
+    const stepsIn = document.createElement('input');
+    stepsIn.type = 'number';
+    stepsIn.min = '1';
+    stepsIn.max = '500';
+    stepsIn.step = '5';
+    stepsIn.value = String(pr?.max_steps || 150);
+    stepsIn.title = 'Максимум шагов (итераций)';
+    stepsIn.setAttribute('aria-label', 'Максимум шагов');
+
+    const delBtn = makeIconBtn('Удалить уровень', 'archive-clear', () => {
+      if (box.querySelectorAll('.am-local-preset-row').length > 1) {
+        row.remove();
+      }
+    });
+
+    row.append(nameIn, stepsIn, delBtn);
+    box.append(row);
+  }
+
+  function readEffortPresets() {
+    const box = $('local-ep-presets');
+    if (!box) return defaultEffortPresets();
+    const out = [];
+    for (const row of Array.from(box.querySelectorAll('.am-local-preset-row'))) {
+      const inputs = row.querySelectorAll('input');
+      const name = (inputs[0]?.value || '').trim();
+      const steps = parseInt(inputs[1]?.value, 10) || 50;
+      if (!name) continue;
+      const id = row.dataset.id || slugifyPreset(name);
+      out.push({
+        id,
+        name,
+        max_steps: Math.max(1, Math.min(500, steps)),
+        step_timeout_s: parseInt(row.dataset.timeout, 10) || 120,
+        require_tests: row.dataset.requireTests !== 'false',
+        require_diff_review: row.dataset.requireDiff === 'true',
+      });
+    }
+    return out.length ? out : defaultEffortPresets();
   }
 
   function fileBaseName(path) {
@@ -333,7 +405,6 @@
         note.className = 'am-access-note';
         note.textContent = [
           ep ? (ep.name || ep.base_url) : 'Модель не найдена',
-          effortLabel(ag.effort),
           ag.read_only ? 'Только чтение' : 'Разработка',
         ].join(', ');
         details.append(heading, note);
@@ -507,6 +578,7 @@
       model: ($('local-ep-model').value || '').trim(),
       context_window: parseInt($('local-ep-ctx').value, 10) || 32768,
       memory_mode: $('local-ep-mem').value || 'vram',
+      effort_presets: readEffortPresets(),
       allow_text_tool_calls: Boolean($('local-ep-text-tools').checked),
     };
     if (ep.mode === 'managed' && !ep.model && ep.model_path) {
@@ -530,6 +602,7 @@
     $('local-ep-model').value = ep ? (ep.model || '') : '';
     $('local-ep-ctx').value = ep && ep.context_window ? String(ep.context_window) : '32768';
     $('local-ep-mem').value = ep && ep.memory_mode ? ep.memory_mode : 'vram';
+    renderEffortPresets(ep && ep.effort_presets);
     $('local-ep-text-tools').checked = Boolean(ep && ep.allow_text_tool_calls);
     setDialogMode(ep ? (ep.mode || (ep.model_path ? 'managed' : 'remote')) : 'managed');
     setStatus($('local-ep-status'), '', false);
@@ -675,7 +748,6 @@
     $('local-ag-id').value = ag ? ag.id : '';
     $('local-ag-name').value = ag ? (ag.name || '') : '';
     if (ag && ag.endpoint_id) select.value = ag.endpoint_id;
-    $('local-ag-effort').value = ag && ag.effort ? ag.effort : 'medium';
     $('local-ag-mode').value = ag && ag.read_only ? 'ro' : 'rw';
     $('local-ag-instructions').value = ag ? (ag.instructions || '') : '';
     setStatus($('local-ag-status'), '', false);
@@ -700,7 +772,6 @@
       id: ($('local-ag-id').value || '').trim() || makeID('la'),
       name,
       endpoint_id: endpointID,
-      effort: $('local-ag-effort').value || 'medium',
       read_only: $('local-ag-mode').value === 'ro',
       instructions: ($('local-ag-instructions').value || '').trim(),
     };
@@ -758,6 +829,7 @@
     $('local-ep-tab-managed')?.addEventListener('click', () => setDialogMode('managed'));
     $('local-ep-tab-remote')?.addEventListener('click', () => setDialogMode('remote'));
     $('local-ep-model-pick')?.addEventListener('click', pickModelFile);
+    $('local-ep-preset-add')?.addEventListener('click', () => addEffortPresetRow({ id: '', name: '', max_steps: 200, step_timeout_s: 240, require_tests: true, require_diff_review: true }));
     $('local-ep-probe')?.addEventListener('click', probeEndpoint);
     $('local-ep-bench')?.addEventListener('click', benchmarkEndpoint);
     $('local-ep-save')?.addEventListener('click', saveEndpoint);

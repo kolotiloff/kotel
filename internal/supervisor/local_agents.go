@@ -13,23 +13,24 @@ import (
 // LocalEndpointView is the UI-safe projection of a saved model endpoint.
 // It never sends the raw API key back to the browser.
 type LocalEndpointView struct {
-	ID                 string `json:"id"`
-	Name               string `json:"name"`
-	Mode               string `json:"mode"`
-	BaseURL            string `json:"base_url"`
-	HasAPIKey          bool   `json:"has_api_key,omitempty"`
-	Model              string `json:"model"`
-	ModelPath          string `json:"model_path,omitempty"`
-	Engine             string `json:"engine"`
-	EnginePath         string `json:"engine_path,omitempty"`
-	AllowTextToolCalls bool   `json:"allow_text_tool_calls,omitempty"`
-	ContextWindow      int    `json:"context_window,omitempty"`
-	MemoryMode         string `json:"memory_mode,omitempty"`
-	SharedWithNetwork  bool   `json:"shared_with_network,omitempty"`
-	AutoLoadBlocked    bool   `json:"auto_load_blocked,omitempty"`
-	Computer           string `json:"computer,omitempty"`
-	RuntimeState       string `json:"runtime_state,omitempty"`
-	RuntimeError       string `json:"runtime_error,omitempty"`
+	ID                 string                    `json:"id"`
+	Name               string                    `json:"name"`
+	Mode               string                    `json:"mode"`
+	BaseURL            string                    `json:"base_url"`
+	HasAPIKey          bool                      `json:"has_api_key,omitempty"`
+	Model              string                    `json:"model"`
+	ModelPath          string                    `json:"model_path,omitempty"`
+	Engine             string                    `json:"engine"`
+	EnginePath         string                    `json:"engine_path,omitempty"`
+	AllowTextToolCalls bool                      `json:"allow_text_tool_calls,omitempty"`
+	ContextWindow      int                       `json:"context_window,omitempty"`
+	MemoryMode         string                    `json:"memory_mode,omitempty"`
+	EffortPresets      []localagent.EffortPreset `json:"effort_presets,omitempty"`
+	SharedWithNetwork  bool                      `json:"shared_with_network,omitempty"`
+	AutoLoadBlocked    bool                      `json:"auto_load_blocked,omitempty"`
+	Computer           string                    `json:"computer,omitempty"`
+	RuntimeState       string                    `json:"runtime_state,omitempty"`
+	RuntimeError       string                    `json:"runtime_error,omitempty"`
 }
 
 // LocalAgentsStateView returns all saved model endpoints, engines, and named local agents.
@@ -61,6 +62,7 @@ func (s *Supervisor) endpointToView(ep localagent.EndpointConfig) LocalEndpointV
 		AllowTextToolCalls: ep.AllowTextToolCalls,
 		ContextWindow:      ep.ContextWindow,
 		MemoryMode:         ep.MemoryMode,
+		EffortPresets:      ep.EffortPresets,
 		SharedWithNetwork:  ep.SharedWithNetwork,
 		AutoLoadBlocked:    ep.AutoLoadBlocked,
 		Computer:           ep.Computer,

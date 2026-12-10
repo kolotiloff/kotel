@@ -373,12 +373,19 @@
       <label class="am-field" for="local-ep-url">Адрес API<input id="local-ep-url" type="url" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:8080"></label>
       <label class="am-field" for="local-ep-key">API-ключ (необязательно)<input id="local-ep-key" type="password" autocomplete="off" spellcheck="false" placeholder="Оставьте пустым для локального сервера"></label>
       <label class="am-field" for="local-ep-model">Модель<input id="local-ep-model" type="text" autocomplete="off" spellcheck="false" placeholder="Определяется при проверке или укажите вручную"></label>
+      <label class="am-local-check"><input id="local-ep-text-tools" type="checkbox"><span>Разрешить текстовый разбор тегов tool_call</span></label>
     </div>
     <div class="am-local-grid">
       <label class="am-field" for="local-ep-ctx">Контекст (токенов)<input id="local-ep-ctx" type="number" min="2048" max="262144" step="1024" value="32768"></label>
       <label class="am-field" for="local-ep-mem">Размещение<select id="local-ep-mem"><option value="vram">Только VRAM</option><option value="vram+ram">VRAM и RAM</option></select></label>
     </div>
-    <label class="am-local-check"><input id="local-ep-text-tools" type="checkbox"><span>Разрешить текстовый разбор тегов tool_call</span></label>
+    <div class="am-field">
+      <div class="am-local-presets-head">
+        <span>Уровни размышления (шаги)</span>
+        <button id="local-ep-preset-add" class="am-icon-btn am-card-icon" type="button" aria-label="Добавить уровень размышления" title="Добавить уровень (например, Extra High)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></button>
+      </div>
+      <div id="local-ep-presets" class="am-local-presets"></div>
+    </div>
     <p id="local-ep-status" class="am-small am-muted" role="status" aria-live="polite"></p>
     <div class="am-actions am-end-actions">
       <button id="local-ep-probe" type="button">Проверить</button>
@@ -395,11 +402,8 @@
   <div class="am-dialog-body am-setup-body">
     <input id="local-ag-id" type="hidden">
     <label class="am-field" for="local-ag-name">Имя агента<input id="local-ag-name" type="text" maxlength="64" autocomplete="off" placeholder="Например, Qwen разработчик"></label>
-    <label class="am-field" for="local-ag-ep">Подключение к модели<select id="local-ag-ep"></select></label>
-    <div class="am-local-grid">
-      <label class="am-field" for="local-ag-effort">Уровень мышления<select id="local-ag-effort"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label>
-      <label class="am-field" for="local-ag-mode">Режим работы<select id="local-ag-mode"><option value="rw">Разработка (чтение и запись)</option><option value="ro">Только чтение (ревью)</option></select></label>
-    </div>
+    <label class="am-field" for="local-ag-ep">Модель<select id="local-ag-ep"></select></label>
+    <label class="am-field" for="local-ag-mode">Режим работы<select id="local-ag-mode"><option value="rw">Разработка (чтение и запись)</option><option value="ro">Только чтение (ревью)</option></select></label>
     <label class="am-field" for="local-ag-instructions">Инструкции агенту (необязательно)<textarea id="local-ag-instructions" rows="3" maxlength="2000" placeholder="Например, отвечай кратко и всегда проверяй diff перед отчётом"></textarea></label>
     <p id="local-ag-status" class="am-small am-muted" role="status" aria-live="polite"></p>
     <div class="am-actions am-end-actions">

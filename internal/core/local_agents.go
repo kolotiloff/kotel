@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS local_endpoints (
  allow_text_tool_calls INTEGER NOT NULL DEFAULT 0,
  context_window INTEGER NOT NULL DEFAULT 0,
  memory_mode TEXT NOT NULL DEFAULT '',
+ effort_presets_json TEXT NOT NULL DEFAULT '',
  shared_with_network INTEGER NOT NULL DEFAULT 0,
  auto_load_blocked INTEGER NOT NULL DEFAULT 0,
  computer TEXT NOT NULL DEFAULT '',
@@ -81,12 +82,20 @@ func (s *Store) SaveLocalEndpoint(ep localagent.EndpointConfig) error {
 			ep.Engine = localagent.EngineCustom
 		}
 	}
-	_, err := s.db.Exec(`
+	presets := ep.EffortPresets
+	if len(presets) == 0 {
+		presets = localagent.DefaultEffortPresets()
+	}
+	presetsRaw, err := json.Marshal(presets)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`
 		INSERT INTO local_endpoints (
 			id, name, mode, base_url, api_key, model, model_path, engine, engine_path,
-			allow_text_tool_calls, context_window, memory_mode,
+			allow_text_tool_calls, context_window, memory_mode, effort_presets_json,
 			shared_with_network, auto_load_blocked, computer, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			name = excluded.name,
 			mode = excluded.mode,
@@ -99,12 +108,13 @@ func (s *Store) SaveLocalEndpoint(ep localagent.EndpointConfig) error {
 			allow_text_tool_calls = excluded.allow_text_tool_calls,
 			context_window = excluded.context_window,
 			memory_mode = excluded.memory_mode,
+			effort_presets_json = excluded.effort_presets_json,
 			shared_with_network = excluded.shared_with_network,
 			auto_load_blocked = excluded.auto_load_blocked,
 			computer = excluded.computer,
 			updated_at = excluded.updated_at
 	`, ep.ID, ep.Name, ep.Mode, ep.BaseURL, ep.APIKey, strings.TrimSpace(ep.Model), ep.ModelPath, ep.Engine, ep.EnginePath,
-		boolInt(ep.AllowTextToolCalls), ep.ContextWindow, ep.MemoryMode,
+		boolInt(ep.AllowTextToolCalls), ep.ContextWindow, ep.MemoryMode, string(presetsRaw),
 		boolInt(ep.SharedWithNetwork), boolInt(ep.AutoLoadBlocked), strings.TrimSpace(ep.Computer), now())
 	return err
 }
@@ -113,14 +123,15 @@ func (s *Store) SaveLocalEndpoint(ep localagent.EndpointConfig) error {
 func (s *Store) LocalEndpoint(id string) (localagent.EndpointConfig, bool, error) {
 	var ep localagent.EndpointConfig
 	var allowText, shared, blocked int
+	var presetsRaw string
 	err := s.db.QueryRow(`
 		SELECT id, name, mode, base_url, api_key, model, model_path, engine, engine_path,
-		       allow_text_tool_calls, context_window, memory_mode,
+		       allow_text_tool_calls, context_window, memory_mode, effort_presets_json,
 		       shared_with_network, auto_load_blocked, computer
 		FROM local_endpoints WHERE id = ?
 	`, strings.TrimSpace(id)).Scan(
 		&ep.ID, &ep.Name, &ep.Mode, &ep.BaseURL, &ep.APIKey, &ep.Model, &ep.ModelPath, &ep.Engine, &ep.EnginePath,
-		&allowText, &ep.ContextWindow, &ep.MemoryMode, &shared, &blocked, &ep.Computer,
+		&allowText, &ep.ContextWindow, &ep.MemoryMode, &presetsRaw, &shared, &blocked, &ep.Computer,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return localagent.EndpointConfig{}, false, nil
@@ -131,6 +142,7 @@ func (s *Store) LocalEndpoint(id string) (localagent.EndpointConfig, bool, error
 	ep.AllowTextToolCalls = allowText != 0
 	ep.SharedWithNetwork = shared != 0
 	ep.AutoLoadBlocked = blocked != 0
+	ep.EffortPresets = decodeEffortPresets(presetsRaw)
 	return ep, true, nil
 }
 
@@ -138,7 +150,7 @@ func (s *Store) LocalEndpoint(id string) (localagent.EndpointConfig, bool, error
 func (s *Store) ListLocalEndpoints() ([]localagent.EndpointConfig, error) {
 	rows, err := s.db.Query(`
 		SELECT id, name, mode, base_url, api_key, model, model_path, engine, engine_path,
-		       allow_text_tool_calls, context_window, memory_mode,
+		       allow_text_tool_calls, context_window, memory_mode, effort_presets_json,
 		       shared_with_network, auto_load_blocked, computer
 		FROM local_endpoints ORDER BY name, id
 	`)
@@ -150,15 +162,17 @@ func (s *Store) ListLocalEndpoints() ([]localagent.EndpointConfig, error) {
 	for rows.Next() {
 		var ep localagent.EndpointConfig
 		var allowText, shared, blocked int
+		var presetsRaw string
 		if err := rows.Scan(
 			&ep.ID, &ep.Name, &ep.Mode, &ep.BaseURL, &ep.APIKey, &ep.Model, &ep.ModelPath, &ep.Engine, &ep.EnginePath,
-			&allowText, &ep.ContextWindow, &ep.MemoryMode, &shared, &blocked, &ep.Computer,
+			&allowText, &ep.ContextWindow, &ep.MemoryMode, &presetsRaw, &shared, &blocked, &ep.Computer,
 		); err != nil {
 			return nil, err
 		}
 		ep.AllowTextToolCalls = allowText != 0
 		ep.SharedWithNetwork = shared != 0
 		ep.AutoLoadBlocked = blocked != 0
+		ep.EffortPresets = decodeEffortPresets(presetsRaw)
 		out = append(out, ep)
 	}
 	return out, rows.Err()
@@ -188,6 +202,7 @@ func ensureLocalEndpointColumns(db *sql.DB) error {
 		{"mode", "TEXT NOT NULL DEFAULT 'remote'"},
 		{"model_path", "TEXT NOT NULL DEFAULT ''"},
 		{"engine_path", "TEXT NOT NULL DEFAULT ''"},
+		{"effort_presets_json", "TEXT NOT NULL DEFAULT ''"},
 		{"auto_load_blocked", "INTEGER NOT NULL DEFAULT 0"},
 	}
 	for _, c := range cols {
@@ -196,6 +211,17 @@ func ensureLocalEndpointColumns(db *sql.DB) error {
 		}
 	}
 	return nil
+}
+
+func decodeEffortPresets(raw string) []localagent.EffortPreset {
+	raw = strings.TrimSpace(raw)
+	if raw != "" {
+		var presets []localagent.EffortPreset
+		if err := json.Unmarshal([]byte(raw), &presets); err == nil && len(presets) > 0 {
+			return presets
+		}
+	}
+	return localagent.DefaultEffortPresets()
 }
 
 // SaveLocalAgent inserts or updates a named local agent bound to an endpoint.
@@ -352,9 +378,25 @@ func (s *Store) SyncLocalProvider(cliPath string) error {
 	if err != nil {
 		return err
 	}
-	ids := make([]string, 0, len(agents))
+	endpoints, err := s.ListLocalEndpoints()
+	if err != nil {
+		return err
+	}
+	epByID := make(map[string]localagent.EndpointConfig, len(endpoints))
+	for _, ep := range endpoints {
+		epByID[ep.ID] = ep
+	}
+	ids := make([]string, 0, len(agents)*3)
 	for _, a := range agents {
-		ids = append(ids, a.ID)
+		presets := localagent.DefaultEffortPresets()
+		if ep, ok := epByID[a.EndpointID]; ok && len(ep.EffortPresets) > 0 {
+			presets = ep.EffortPresets
+		}
+		for _, pr := range presets {
+			if strings.TrimSpace(pr.ID) != "" {
+				ids = append(ids, fmt.Sprintf("%s[effort=%s]", a.ID, strings.TrimSpace(pr.ID)))
+			}
+		}
 	}
 	models := strings.Join(ids, ",")
 	if strings.TrimSpace(cliPath) == "" {
@@ -382,8 +424,8 @@ func (s *Store) SyncLocalProvider(cliPath string) error {
 	})
 }
 
-func buildLocalSnapshotTx(tx *sql.Tx, agentID string) (localagent.TaskSnapshot, error) {
-	agentID = strings.TrimSpace(agentID)
+func buildLocalSnapshotTx(tx *sql.Tx, agentSelector string) (localagent.TaskSnapshot, error) {
+	agentID, effortOverride := localagent.ParseAgentEffortSelector(agentSelector)
 	var a localagent.AgentConfig
 	var readOnly int
 	var err error
@@ -411,15 +453,19 @@ func buildLocalSnapshotTx(tx *sql.Tx, agentID string) (localagent.TaskSnapshot, 
 		return localagent.TaskSnapshot{}, err
 	}
 	a.ReadOnly = readOnly != 0
+	if effortOverride != "" {
+		a.Effort = localagent.NormalizeEffort(effortOverride)
+	}
 
 	var ep localagent.EndpointConfig
 	var allowText, shared, blocked int
+	var presetsRaw string
 	err = tx.QueryRow(`
-		SELECT id, name, mode, base_url, api_key, model, model_path, engine, engine_path, allow_text_tool_calls, context_window, memory_mode, shared_with_network, auto_load_blocked, computer
+		SELECT id, name, mode, base_url, api_key, model, model_path, engine, engine_path, allow_text_tool_calls, context_window, memory_mode, effort_presets_json, shared_with_network, auto_load_blocked, computer
 		FROM local_endpoints WHERE id = ?
 	`, a.EndpointID).Scan(
 		&ep.ID, &ep.Name, &ep.Mode, &ep.BaseURL, &ep.APIKey, &ep.Model, &ep.ModelPath, &ep.Engine, &ep.EnginePath,
-		&allowText, &ep.ContextWindow, &ep.MemoryMode, &shared, &blocked, &ep.Computer,
+		&allowText, &ep.ContextWindow, &ep.MemoryMode, &presetsRaw, &shared, &blocked, &ep.Computer,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return localagent.TaskSnapshot{}, fmt.Errorf("%w: model endpoint %q for local agent %q not found", ErrRejected, a.EndpointID, a.Name)
@@ -430,6 +476,7 @@ func buildLocalSnapshotTx(tx *sql.Tx, agentID string) (localagent.TaskSnapshot, 
 	ep.AllowTextToolCalls = allowText != 0
 	ep.SharedWithNetwork = shared != 0
 	ep.AutoLoadBlocked = blocked != 0
+	ep.EffortPresets = decodeEffortPresets(presetsRaw)
 	return localagent.TaskSnapshot{Agent: a, Endpoint: ep}, nil
 }
 

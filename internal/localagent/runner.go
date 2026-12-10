@@ -102,7 +102,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 		sessionID = "local-session"
 	}
 
-	profile := ProfileForEffort(opts.Snapshot.Agent.Effort, opts.Snapshot.Agent.MaxSteps, opts.Snapshot.Agent.StepTimeoutS)
+	profile := ResolveEffortProfile(opts.Snapshot)
 	journal, err := OpenJournal(opts.JournalPath)
 	if err != nil {
 		return RunResult{SessionID: sessionID, Model: model, Failure: "journal_error"}, err

@@ -27,23 +27,57 @@ const (
 	EndpointModeRemote  = "remote"
 )
 
+// EffortPreset defines one named reasoning/iteration tier configured on a
+// model (e.g. "low", "medium", "high", or a custom tier like "extra_high").
+type EffortPreset struct {
+	ID             string `json:"id"`
+	Name           string `json:"name"`
+	MaxSteps       int    `json:"max_steps"`
+	StepTimeoutS   int    `json:"step_timeout_s,omitempty"`
+	RequireTests   bool   `json:"require_tests,omitempty"`
+	RequireDiffRev bool   `json:"require_diff_review,omitempty"`
+}
+
+// DefaultEffortPresets returns the built-in low/medium/high tiers for a model.
+func DefaultEffortPresets() []EffortPreset {
+	return []EffortPreset{
+		{ID: EffortLow, Name: "Low", MaxSteps: 20, StepTimeoutS: 60, RequireTests: false, RequireDiffRev: false},
+		{ID: EffortMedium, Name: "Medium", MaxSteps: 50, StepTimeoutS: 120, RequireTests: true, RequireDiffRev: false},
+		{ID: EffortHigh, Name: "High", MaxSteps: 100, StepTimeoutS: 180, RequireTests: true, RequireDiffRev: true},
+	}
+}
+
+// ParseAgentEffortSelector splits "<agentID>[effort=<preset>]" into agentID
+// and preset ID. If no suffix is present, effort is empty.
+func ParseAgentEffortSelector(selector string) (string, string) {
+	selector = strings.TrimSpace(selector)
+	idx := strings.Index(selector, "[effort=")
+	if idx <= 0 || !strings.HasSuffix(selector, "]") {
+		return selector, ""
+	}
+	agentID := strings.TrimSpace(selector[:idx])
+	effort := strings.TrimSpace(selector[idx+len("[effort=") : len(selector)-1])
+	return agentID, effort
+}
+
 // EndpointConfig describes one local or remote OpenAI-compatible model server.
 type EndpointConfig struct {
-	ID                 string `json:"id"`
-	Name               string `json:"name"`
-	Mode               string `json:"mode,omitempty"` // "managed" (local file) or "remote" (external API URL)
-	BaseURL            string `json:"base_url,omitempty"`
-	APIKey             string `json:"api_key,omitempty"`
-	Model              string `json:"model,omitempty"`
-	ModelPath          string `json:"model_path,omitempty"`
-	Engine             string `json:"engine"`
-	EnginePath         string `json:"engine_path,omitempty"`
-	AllowTextToolCalls bool   `json:"allow_text_tool_calls,omitempty"`
-	ContextWindow      int    `json:"context_window,omitempty"`
-	MemoryMode         string `json:"memory_mode,omitempty"`
-	SharedWithNetwork  bool   `json:"shared_with_network,omitempty"`
-	AutoLoadBlocked    bool   `json:"auto_load_blocked,omitempty"`
-	Computer           string `json:"computer,omitempty"`
+	ID                 string         `json:"id"`
+	Name               string         `json:"name"`
+	Mode               string         `json:"mode,omitempty"` // "managed" (local file) or "remote" (external API URL)
+	BaseURL            string         `json:"base_url,omitempty"`
+	APIKey             string         `json:"api_key,omitempty"`
+	Model              string         `json:"model,omitempty"`
+	ModelPath          string         `json:"model_path,omitempty"`
+	Engine             string         `json:"engine"`
+	EnginePath         string         `json:"engine_path,omitempty"`
+	AllowTextToolCalls bool           `json:"allow_text_tool_calls,omitempty"`
+	ContextWindow      int            `json:"context_window,omitempty"`
+	MemoryMode         string         `json:"memory_mode,omitempty"`
+	EffortPresets      []EffortPreset `json:"effort_presets,omitempty"`
+	SharedWithNetwork  bool           `json:"shared_with_network,omitempty"`
+	AutoLoadBlocked    bool           `json:"auto_load_blocked,omitempty"`
+	Computer           string         `json:"computer,omitempty"`
 }
 
 // AgentConfig describes one named local agent backed by a model endpoint.
@@ -84,16 +118,47 @@ type EffortProfile struct {
 	RequireDiffRev bool
 }
 
-// NormalizeEffort returns low, medium or high (defaulting to medium).
+// NormalizeEffort trims and lowercases an effort preset ID (defaulting to medium).
+// Custom preset IDs (e.g. "extra_high") are preserved.
 func NormalizeEffort(v string) string {
-	switch strings.ToLower(strings.TrimSpace(v)) {
-	case EffortLow:
-		return EffortLow
-	case EffortHigh:
-		return EffortHigh
-	default:
+	v = strings.ToLower(strings.TrimSpace(v))
+	if v == "" {
 		return EffortMedium
 	}
+	return v
+}
+
+// ResolveEffortProfile resolves the concrete EffortProfile for a TaskSnapshot,
+// checking custom EffortPresets on the endpoint before falling back to defaults.
+func ResolveEffortProfile(snap TaskSnapshot) EffortProfile {
+	want := NormalizeEffort(snap.Agent.Effort)
+	for _, pr := range snap.Endpoint.EffortPresets {
+		if strings.EqualFold(strings.TrimSpace(pr.ID), want) {
+			steps := pr.MaxSteps
+			if snap.Agent.MaxSteps > 0 {
+				steps = snap.Agent.MaxSteps
+			}
+			if steps <= 0 {
+				steps = 50
+			}
+			timeoutS := pr.StepTimeoutS
+			if snap.Agent.StepTimeoutS > 0 {
+				timeoutS = snap.Agent.StepTimeoutS
+			}
+			if timeoutS <= 0 {
+				timeoutS = 120
+			}
+			return EffortProfile{
+				Effort:         want,
+				MaxSteps:       steps,
+				MaxRepeats:     3,
+				StepTimeout:    time.Duration(timeoutS) * time.Second,
+				RequireTests:   pr.RequireTests,
+				RequireDiffRev: pr.RequireDiffRev,
+			}
+		}
+	}
+	return ProfileForEffort(want, snap.Agent.MaxSteps, snap.Agent.StepTimeoutS)
 }
 
 // ProfileForEffort returns the harness limits for the requested effort level.
