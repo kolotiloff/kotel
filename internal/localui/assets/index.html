@@ -361,6 +361,19 @@
     <input id="local-ep-id" type="hidden">
     <label class="am-field" for="local-ep-name">Название<input id="local-ep-name" type="text" maxlength="64" autocomplete="off" placeholder="Например, Qwen3 4B или RTX 4090 Qwen4"></label>
     <label class="am-field" for="local-ep-engine">Движок<select id="local-ep-engine"><option value="llama.cpp">llama.cpp</option><option value="qwen4_fast">qwen4_fast (NInfer)</option><option value="strata">Strata</option><option value="ollama">Ollama</option><option value="custom">Другой OpenAI-совместимый</option></select></label>
+    <div class="am-local-grid">
+      <label class="am-field" for="local-ep-ctx">Контекст (токенов)<input id="local-ep-ctx" type="number" min="2048" max="262144" step="1024" value="32768"></label>
+      <label class="am-field" for="local-ep-mem">Размещение<select id="local-ep-mem"><option value="vram">Только VRAM</option><option value="vram+ram">VRAM и RAM</option></select></label>
+    </div>
+    <div class="am-setting-row">
+      <div class="am-access-text">
+        <span>Уровни размышления</span>
+        <p id="local-ep-presets-summary" class="am-access-note">Low, Medium, High</p>
+      </div>
+      <div class="am-actions">
+        <button id="local-ep-presets-open" type="button" aria-haspopup="dialog">Изменить</button>
+      </div>
+    </div>
     <div class="am-local-source-box">
       <div class="am-segmented-tabs" role="tablist" aria-label="Способ подключения" data-animated>
         <button id="local-ep-tab-managed" type="button" role="tab" aria-selected="true">Файл на этом компьютере</button>
@@ -374,19 +387,6 @@
         <label class="am-field" for="local-ep-key">API-ключ (необязательно)<input id="local-ep-key" type="password" autocomplete="off" spellcheck="false" placeholder="Оставьте пустым для локального сервера"></label>
         <label class="am-field" for="local-ep-model">Модель (необязательно)<input id="local-ep-model" type="text" autocomplete="off" spellcheck="false" placeholder="Определяется автоматически с сервера"></label>
         <label class="am-local-check"><input id="local-ep-text-tools" type="checkbox"><span>Разрешить текстовый разбор тегов tool_call</span></label>
-      </div>
-    </div>
-    <div class="am-local-grid">
-      <label class="am-field" for="local-ep-ctx">Контекст (токенов)<input id="local-ep-ctx" type="number" min="2048" max="262144" step="1024" value="32768"></label>
-      <label class="am-field" for="local-ep-mem">Размещение<select id="local-ep-mem"><option value="vram">Только VRAM</option><option value="vram+ram">VRAM и RAM</option></select></label>
-    </div>
-    <div class="am-setting-row">
-      <div class="am-access-text">
-        <span>Уровни размышления</span>
-        <p id="local-ep-presets-summary" class="am-access-note">Low, Medium, High</p>
-      </div>
-      <div class="am-actions">
-        <button id="local-ep-presets-open" type="button" aria-haspopup="dialog">Изменить</button>
       </div>
     </div>
     <p id="local-ep-status" class="am-small am-muted" role="status" aria-live="polite"></p>
