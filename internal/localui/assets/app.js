@@ -8259,23 +8259,6 @@
     versionCell.append(versionGroup);
     row.append(cell,versionCell,el('td',available?tr('В сети'):tr('Не в сети'),'am-small '+(available?'am-status-good':'am-muted')));
     row.dataset.device=device;
-    if(device!=='local'){
-      row.tabIndex=0;
-      row.title=tr('Щёлкните правой кнопкой мыши, чтобы открыть меню');
-      row.addEventListener('contextmenu',event=>{
-        event.preventDefault();
-        const peer=(server?.peers||[]).find(p=>p.id===device);
-        if(peer)deviceMenu(peer,event.clientX,event.clientY,{revoke:Boolean(server?.host?.running&&!peer.host)});
-      });
-      row.addEventListener('keydown',event=>{
-        if(event.target!==row||!(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10')))return;
-        event.preventDefault();
-        const peer=(server?.peers||[]).find(p=>p.id===device);
-        if(!peer)return;
-        const r=row.getBoundingClientRect();
-        deviceMenu(peer,r.left+16,r.top+24,{revoke:Boolean(server?.host?.running&&!peer.host)});
-      });
-    }
     return row;
   }
   function networkCheckAvailable(){
