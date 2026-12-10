@@ -132,7 +132,12 @@
       if (downloading) {
         note.textContent = 'Загрузка…';
       } else if (eng.state === 'installed') {
-        note.textContent = eng.managed ? 'Установлен' : 'Найден на компьютере';
+        if (eng.update_available && eng.latest_version) {
+          note.textContent = 'Доступно обновление: ' + eng.latest_version + (eng.version ? ' (сейчас ' + eng.version + ')' : '');
+        } else {
+          const base = eng.managed ? 'Установлен' : 'Найден на компьютере';
+          note.textContent = eng.version ? (base + ', ' + eng.version) : base;
+        }
       } else if (eng.error) {
         note.textContent = eng.error;
         note.classList.add('am-bad');
@@ -143,42 +148,71 @@
 
       const badge = document.createElement('span');
       badge.className = 'am-small am-muted';
-      badge.textContent = eng.state === 'installed' ? 'Готов' : '';
+      badge.textContent = eng.state === 'installed' ? (eng.update_available ? 'Обновление' : 'Готов') : '';
 
-      const actionBtn = document.createElement('button');
-      actionBtn.type = 'button';
-      actionBtn.className = 'am-icon-btn am-card-icon';
+      const actions = document.createElement('div');
+      actions.className = 'am-agent-roster-actions';
       if (downloading) {
-        actionBtn.disabled = true;
-        actionBtn.setAttribute('aria-label', 'Загрузка ' + (eng.name || eng.id));
-        actionBtn.title = 'Загрузка…';
-        actionBtn.append(makeSVG(['M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4']));
+        const busyBtn = document.createElement('button');
+        busyBtn.type = 'button';
+        busyBtn.className = 'am-icon-btn am-card-icon';
+        busyBtn.disabled = true;
+        busyBtn.setAttribute('aria-label', 'Загрузка ' + (eng.name || eng.id));
+        busyBtn.title = 'Загрузка…';
+        busyBtn.append(makeSVG(['M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4']));
+        actions.append(busyBtn);
       } else if (eng.state === 'installed' && eng.managed) {
-        actionBtn.setAttribute('aria-label', 'Удалить ' + (eng.name || eng.id));
-        actionBtn.title = 'Удалить';
+        if (eng.can_install) {
+          const updBtn = document.createElement('button');
+          updBtn.type = 'button';
+          updBtn.className = 'am-icon-btn am-card-icon';
+          updBtn.setAttribute('aria-label', 'Обновить ' + (eng.name || eng.id));
+          updBtn.title = eng.update_available && eng.latest_version ? ('Обновить до ' + eng.latest_version) : 'Обновить';
+          updBtn.append(makeSVG(['M20 4v6h-6m6 0a8 8 0 1 0 0 4']));
+          updBtn.addEventListener('click', () => installEngine(eng));
+          actions.append(updBtn);
+        }
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'am-icon-btn am-card-icon';
+        delBtn.setAttribute('aria-label', 'Удалить ' + (eng.name || eng.id));
+        delBtn.title = 'Удалить';
         const trashSvg = $('archive-clear')?.querySelector('svg');
-        if (trashSvg) actionBtn.append(trashSvg.cloneNode(true));
-        actionBtn.addEventListener('click', () => uninstallEngine(eng));
+        if (trashSvg) delBtn.append(trashSvg.cloneNode(true));
+        delBtn.addEventListener('click', () => uninstallEngine(eng));
+        actions.append(delBtn);
       } else if (eng.state === 'installed') {
-        actionBtn.disabled = true;
-        actionBtn.setAttribute('aria-label', 'Установлен на компьютере');
-        actionBtn.title = eng.path || 'Найден на компьютере';
-        actionBtn.append(makeSVG(['M5 12.5l4.5 4.5L19 7.5']));
+        const okBtn = document.createElement('button');
+        okBtn.type = 'button';
+        okBtn.className = 'am-icon-btn am-card-icon';
+        okBtn.disabled = true;
+        okBtn.setAttribute('aria-label', 'Установлен на компьютере');
+        okBtn.title = eng.path || 'Найден на компьютере';
+        okBtn.append(makeSVG(['M5 12.5l4.5 4.5L19 7.5']));
+        actions.append(okBtn);
       } else if (eng.can_install) {
-        actionBtn.setAttribute('aria-label', 'Загрузить ' + (eng.name || eng.id));
-        actionBtn.title = 'Загрузить';
-        actionBtn.append(makeSVG(['M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4']));
-        actionBtn.addEventListener('click', () => installEngine(eng));
+        const dlBtn = document.createElement('button');
+        dlBtn.type = 'button';
+        dlBtn.className = 'am-icon-btn am-card-icon';
+        dlBtn.setAttribute('aria-label', 'Загрузить ' + (eng.name || eng.id));
+        dlBtn.title = 'Загрузить';
+        dlBtn.append(makeSVG(['M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4']));
+        dlBtn.addEventListener('click', () => installEngine(eng));
+        actions.append(dlBtn);
       } else {
-        actionBtn.setAttribute('aria-label', 'Открыть страницу загрузки ' + (eng.name || eng.id));
-        actionBtn.title = 'Открыть страницу загрузки';
-        actionBtn.append(makeSVG(['M14 4h6v6', 'M10 14 20 4', 'M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5']));
-        actionBtn.addEventListener('click', () => {
+        const linkBtn = document.createElement('button');
+        linkBtn.type = 'button';
+        linkBtn.className = 'am-icon-btn am-card-icon';
+        linkBtn.setAttribute('aria-label', 'Открыть страницу загрузки ' + (eng.name || eng.id));
+        linkBtn.title = 'Открыть страницу загрузки';
+        linkBtn.append(makeSVG(['M14 4h6v6', 'M10 14 20 4', 'M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5']));
+        linkBtn.addEventListener('click', () => {
           if (eng.download_url) window.open(eng.download_url, '_blank', 'noopener');
         });
+        actions.append(linkBtn);
       }
 
-      row.append(details, badge, actionBtn);
+      row.append(details, badge, actions);
       list.append(row);
     }
   }
@@ -349,6 +383,24 @@
       }
     } catch (_) {
       // Keep quiet until explicit action.
+    }
+  }
+
+  async function checkEngineUpdates() {
+    const b = bridge();
+    if (!b) return;
+    const btn = $('local-engines-check-updates');
+    if (btn) btn.disabled = true;
+    setStatus($('local-agents-status'), 'Проверяем обновления движков…', false);
+    try {
+      const res = await b.postAPI('/api/local-engine-check-updates', {}, 20000);
+      if (res && res.result) applyState(res.result);
+      const hasUpd = (state.engines || []).some((e) => e.update_available);
+      setStatus($('local-agents-status'), hasUpd ? 'Найдены обновления движков.' : 'Все движки актуальны.', false);
+    } catch (err) {
+      setStatus($('local-agents-status'), err.message || 'Не удалось проверить обновления', true);
+    } finally {
+      if (btn) btn.disabled = false;
     }
   }
 
@@ -704,6 +756,7 @@
     if (!$('local-agents-section')) return;
     $('agents-tab-cloud')?.addEventListener('click', () => setAgentsTab('cloud'));
     $('agents-tab-local')?.addEventListener('click', () => setAgentsTab('local'));
+    $('local-engines-check-updates')?.addEventListener('click', checkEngineUpdates);
     $('local-endpoint-add')?.addEventListener('click', () => openEndpointDialog(null));
     $('local-endpoint-close')?.addEventListener('click', () => $('local-endpoint-dialog')?.close());
     $('local-ep-tab-managed')?.addEventListener('click', () => setDialogMode('managed'));

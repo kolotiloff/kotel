@@ -169,7 +169,10 @@
 </div>
 <div id="local-agents-section" class="am-local-section" role="tabpanel" aria-labelledby="agents-tab-local" hidden>
   <section id="local-engines-roster" class="am-settings-roster" aria-labelledby="local-engines-title">
-    <h3 id="local-engines-title" class="am-settings-card-title">Доступные движки</h3>
+    <h3 id="local-engines-title" class="am-settings-card-title am-local-roster-title">
+      <span>Доступные движки</span>
+      <button id="local-engines-check-updates" class="am-icon-btn am-card-icon" type="button" aria-label="Проверить обновления движков" title="Проверить обновления"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v6h-6m6 0a8 8 0 1 0 0 4"/></svg></button>
+    </h3>
     <div id="local-engines-list"></div>
   </section>
   <section id="local-endpoints-roster" class="am-agent-roster am-settings-roster" aria-labelledby="local-models-title">

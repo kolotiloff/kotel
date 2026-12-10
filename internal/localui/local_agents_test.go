@@ -148,7 +148,7 @@ func TestLocalAgentsRoutesAndPreview(t *testing.T) {
 				"task_duration_ms":  4820,
 			})
 			return control.Response{OK: true, Overview: raw}, nil
-		case "local-endpoint-save", "local-endpoint-delete", "local-agent-save", "local-agent-delete", "local-engine-install", "local-engine-uninstall", "local-model-load", "local-model-unload":
+		case "local-endpoint-save", "local-endpoint-delete", "local-agent-save", "local-agent-delete", "local-engine-install", "local-engine-uninstall", "local-engine-check-updates", "local-model-load", "local-model-unload":
 			return control.Response{OK: true, Overview: stateJSON()}, nil
 		default:
 			return control.Response{OK: true, Overview: json.RawMessage(`{}`)}, nil
@@ -201,6 +201,7 @@ func TestLocalAgentsRoutesAndPreview(t *testing.T) {
 		body string
 	}{
 		{"/api/local-engine-install", `{"id":"llama.cpp"}`},
+		{"/api/local-engine-check-updates", `{}`},
 		{"/api/local-model-load", `{"id":"ep-mac"}`},
 		{"/api/local-model-unload", `{"id":"ep-mac"}`},
 	} {

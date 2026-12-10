@@ -1173,6 +1173,22 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 			return Response{OK: false, Error: err.Error()}
 		}
 		return Response{OK: true, Overview: raw}
+	case "local-engine-check-updates":
+		h, ok := handler.(interface {
+			CheckLocalEngineUpdates(context.Context) (any, error)
+		})
+		if !ok {
+			return Response{OK: false, Error: "unsupported"}
+		}
+		data, err := h.CheckLocalEngineUpdates(ctx)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
 	case "local-engine-uninstall":
 		h, ok := handler.(interface {
 			UninstallLocalEngine(string) (any, error)

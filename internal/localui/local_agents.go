@@ -25,6 +25,7 @@ func isLocalAgentMutation(path string) bool {
 		"/api/local-agent-delete",
 		"/api/local-engine-install",
 		"/api/local-engine-uninstall",
+		"/api/local-engine-check-updates",
 		"/api/local-model-load",
 		"/api/local-model-unload":
 		return true
@@ -124,6 +125,9 @@ func serveLocalAgentRoute(w http.ResponseWriter, r *http.Request, call caller) {
 			return
 		}
 		req = control.Request{Cmd: "local-engine-uninstall", Alias: strings.TrimSpace(in.ID)}
+	case "/api/local-engine-check-updates":
+		deadline = 20 * time.Second
+		req = control.Request{Cmd: "local-engine-check-updates"}
 	case "/api/local-model-load":
 		var in struct {
 			ID string `json:"id"`

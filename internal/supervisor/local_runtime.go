@@ -27,15 +27,18 @@ import (
 
 // LocalEngineInfo describes an inference engine's availability on this machine.
 type LocalEngineInfo struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	State       string `json:"state"` // "installed", "not_installed", "downloading"
-	Path        string `json:"path,omitempty"`
-	Managed     bool   `json:"managed,omitempty"`
-	CanInstall  bool   `json:"can_install,omitempty"`
-	DownloadURL string `json:"download_url,omitempty"`
-	Error       string `json:"error,omitempty"`
+	ID              string `json:"id"`
+	Name            string `json:"name"`
+	Description     string `json:"description"`
+	State           string `json:"state"` // "installed", "not_installed", "downloading"
+	Path            string `json:"path,omitempty"`
+	Version         string `json:"version,omitempty"`
+	LatestVersion   string `json:"latest_version,omitempty"`
+	UpdateAvailable bool   `json:"update_available,omitempty"`
+	Managed         bool   `json:"managed,omitempty"`
+	CanInstall      bool   `json:"can_install,omitempty"`
+	DownloadURL     string `json:"download_url,omitempty"`
+	Error           string `json:"error,omitempty"`
 }
 
 // LocalModelRuntimeStatus reports the live process/VRAM state of a managed model.
@@ -64,10 +67,11 @@ type managedEngineProc struct {
 }
 
 type localEngineManager struct {
-	mu          sync.Mutex
-	procs       map[string]*managedEngineProc
-	downloading map[string]bool
-	engineErrs  map[string]string
+	mu             sync.Mutex
+	procs          map[string]*managedEngineProc
+	downloading    map[string]bool
+	engineErrs     map[string]string
+	latestVersions map[string]string
 }
 
 type cappedBuffer struct {
@@ -100,8 +104,11 @@ func (c *cappedBuffer) String() string {
 	return strings.TrimSpace(c.buf.String())
 }
 
-// llamaReleaseAPIURL can be overridden in tests.
-var llamaReleaseAPIURL = "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest"
+// Release API URLs can be overridden in tests.
+var (
+	llamaReleaseAPIURL     = "https://api.github.com/repos/ggml-org/llama.cpp/releases/latest"
+	qwen4FastReleaseAPIURL = "https://api.github.com/repos/iamwavecut/ninfer-all/releases/latest"
+)
 
 // DiscoverLocalEngines inspects this computer for installed inference engines.
 func (s *Supervisor) DiscoverLocalEngines() []LocalEngineInfo {
@@ -113,6 +120,10 @@ func (s *Supervisor) DiscoverLocalEngines() []LocalEngineInfo {
 	engineErrs := make(map[string]string, len(s.localRT.engineErrs))
 	for k, v := range s.localRT.engineErrs {
 		engineErrs[k] = v
+	}
+	latestVersions := make(map[string]string, len(s.localRT.latestVersions))
+	for k, v := range s.localRT.latestVersions {
+		latestVersions[k] = v
 	}
 	s.localRT.mu.Unlock()
 
@@ -139,8 +150,8 @@ func (s *Supervisor) DiscoverLocalEngines() []LocalEngineInfo {
 			name:        "qwen4_fast (NInfer)",
 			desc:        "Максимальная скорость для Qwen4 на NVIDIA GPU",
 			dirName:     "qwen4-fast",
-			binNames:    exeNames("ninfer-server", "ninfer", "qwen4_fast"),
-			canInstall:  false,
+			binNames:    exeNames("ninfer-server", "ninfer", "llama-server", "qwen4_fast"),
+			canInstall:  runtime.GOOS == "windows" || runtime.GOOS == "linux",
 			downloadURL: "https://github.com/iamwavecut/ninfer-all/releases",
 		},
 		{
@@ -167,13 +178,14 @@ func (s *Supervisor) DiscoverLocalEngines() []LocalEngineInfo {
 	enginesRoot := filepath.Join(s.root, "engines")
 	for _, sp := range specs {
 		info := LocalEngineInfo{
-			ID:          sp.id,
-			Name:        sp.name,
-			Description: sp.desc,
-			State:       "not_installed",
-			CanInstall:  sp.canInstall,
-			DownloadURL: sp.downloadURL,
-			Error:       engineErrs[sp.id],
+			ID:            sp.id,
+			Name:          sp.name,
+			Description:   sp.desc,
+			State:         "not_installed",
+			LatestVersion: latestVersions[sp.id],
+			CanInstall:    sp.canInstall,
+			DownloadURL:   sp.downloadURL,
+			Error:         engineErrs[sp.id],
 		}
 		if downloading[sp.id] {
 			info.State = "downloading"
@@ -184,6 +196,14 @@ func (s *Supervisor) DiscoverLocalEngines() []LocalEngineInfo {
 			info.State = "installed"
 			info.Path = p
 			info.Managed = managed
+			if managed {
+				if raw, err := os.ReadFile(filepath.Join(enginesRoot, sp.dirName, "version.txt")); err == nil {
+					info.Version = strings.TrimSpace(string(raw))
+				}
+			}
+			if info.LatestVersion != "" && info.Version != "" && info.LatestVersion != info.Version {
+				info.UpdateAvailable = true
+			}
 		}
 		out = append(out, info)
 	}
@@ -246,15 +266,48 @@ func searchBinaryInDir(dir string, binNames []string) string {
 	return found
 }
 
-// InstallLocalEngine downloads and installs a supported inference engine into
-// <root>/engines/<engine>/.
+// CheckLocalEngineUpdates queries GitHub for the latest release tags of
+// supported engines and caches them for display in the Engines block.
+func (s *Supervisor) CheckLocalEngineUpdates(ctx context.Context) (any, error) {
+	checks := []struct {
+		id  string
+		url string
+	}{
+		{localagent.EngineLlamaCpp, llamaReleaseAPIURL},
+		{localagent.EngineQwen4Fast, qwen4FastReleaseAPIURL},
+	}
+	found := map[string]string{}
+	for _, c := range checks {
+		if rel, err := fetchGitHubRelease(ctx, c.url); err == nil && rel.TagName != "" {
+			found[c.id] = rel.TagName
+		}
+	}
+	s.localRT.mu.Lock()
+	if s.localRT.latestVersions == nil {
+		s.localRT.latestVersions = map[string]string{}
+	}
+	for k, v := range found {
+		s.localRT.latestVersions[k] = v
+	}
+	s.localRT.mu.Unlock()
+	return s.LocalAgentsState()
+}
+
+// InstallLocalEngine downloads and installs (or updates in-place) a supported
+// inference engine into <root>/engines/<engine>/.
 func (s *Supervisor) InstallLocalEngine(ctx context.Context, engineID string) (any, error) {
 	engineID = strings.TrimSpace(engineID)
-	if engineID != localagent.EngineLlamaCpp {
-		return nil, fmt.Errorf("автоматическая установка пока поддерживается только для llama.cpp")
+	if engineID != localagent.EngineLlamaCpp && engineID != localagent.EngineQwen4Fast {
+		return nil, fmt.Errorf("автоматическая установка поддерживается для llama.cpp и qwen4_fast")
 	}
 
 	s.localRT.mu.Lock()
+	for _, proc := range s.localRT.procs {
+		if proc.engine == engineID && (proc.state == "loaded" || proc.state == "loading") {
+			s.localRT.mu.Unlock()
+			return nil, errors.New("сначала выгрузите модели, работающие на этом движке")
+		}
+	}
 	if s.localRT.downloading == nil {
 		s.localRT.downloading = map[string]bool{}
 	}
@@ -269,12 +322,24 @@ func (s *Supervisor) InstallLocalEngine(ctx context.Context, engineID string) (a
 	delete(s.localRT.engineErrs, engineID)
 	s.localRT.mu.Unlock()
 
-	err := installLlamaCpp(ctx, filepath.Join(s.root, "engines", "llama-cpp"))
+	var tag string
+	var err error
+	switch engineID {
+	case localagent.EngineLlamaCpp:
+		tag, err = installGitHubEngine(ctx, filepath.Join(s.root, "engines", "llama-cpp"), llamaReleaseAPIURL, exeNames("llama-server"), pickLlamaAsset)
+	case localagent.EngineQwen4Fast:
+		tag, err = installGitHubEngine(ctx, filepath.Join(s.root, "engines", "qwen4-fast"), qwen4FastReleaseAPIURL, exeNames("ninfer-server", "ninfer", "llama-server", "qwen4_fast"), pickQwen4FastAsset)
+	}
 
 	s.localRT.mu.Lock()
 	delete(s.localRT.downloading, engineID)
 	if err != nil {
 		s.localRT.engineErrs[engineID] = err.Error()
+	} else if tag != "" {
+		if s.localRT.latestVersions == nil {
+			s.localRT.latestVersions = map[string]string{}
+		}
+		s.localRT.latestVersions[engineID] = tag
 	}
 	s.localRT.mu.Unlock()
 
@@ -323,72 +388,90 @@ func engineDirName(engineID string) string {
 	}
 }
 
-func installLlamaCpp(ctx context.Context, destDir string) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, llamaReleaseAPIURL, nil)
+type ghReleaseAsset struct {
+	Name               string `json:"name"`
+	BrowserDownloadURL string `json:"browser_download_url"`
+}
+
+type ghRelease struct {
+	TagName string           `json:"tag_name"`
+	Assets  []ghReleaseAsset `json:"assets"`
+}
+
+func fetchGitHubRelease(ctx context.Context, apiURL string) (ghRelease, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
 	if err != nil {
-		return err
+		return ghRelease{}, err
 	}
 	req.Header.Set("User-Agent", "Kotel")
 	client := &http.Client{Timeout: 30 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		return fmt.Errorf("не удалось получить список релизов llama.cpp: %w", err)
+		return ghRelease{}, fmt.Errorf("не удалось получить список релизов: %w", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("GitHub вернул статус %d при поиске релиза llama.cpp", resp.StatusCode)
+		return ghRelease{}, fmt.Errorf("GitHub вернул статус %d при поиске релиза", resp.StatusCode)
 	}
-	var release struct {
-		TagName string `json:"tag_name"`
-		Assets  []struct {
-			Name               string `json:"name"`
-			BrowserDownloadURL string `json:"browser_download_url"`
-		} `json:"assets"`
-	}
+	var release ghRelease
 	if err := json.NewDecoder(resp.Body).Decode(&release); err != nil {
-		return fmt.Errorf("некорректный ответ GitHub API: %w", err)
+		return ghRelease{}, fmt.Errorf("некорректный ответ GitHub API: %w", err)
 	}
-	assetURL, assetName := pickLlamaAsset(release.Assets, runtime.GOOS, runtime.GOARCH)
+	return release, nil
+}
+
+func installGitHubEngine(
+	ctx context.Context,
+	destDir string,
+	apiURL string,
+	binNames []string,
+	picker func([]ghReleaseAsset, string, string) (string, string),
+) (string, error) {
+	release, err := fetchGitHubRelease(ctx, apiURL)
+	if err != nil {
+		return "", err
+	}
+	assetURL, assetName := picker(release.Assets, runtime.GOOS, runtime.GOARCH)
 	if assetURL == "" {
-		return fmt.Errorf("не найдена сборка llama.cpp для %s/%s", runtime.GOOS, runtime.GOARCH)
+		return "", fmt.Errorf("не найдена готовая сборка для %s/%s", runtime.GOOS, runtime.GOARCH)
 	}
 
 	dlReq, err := http.NewRequestWithContext(ctx, http.MethodGet, assetURL, nil)
 	if err != nil {
-		return err
+		return "", err
 	}
 	dlReq.Header.Set("User-Agent", "Kotel")
 	dlClient := &http.Client{Timeout: 10 * time.Minute}
 	dlResp, err := dlClient.Do(dlReq)
 	if err != nil {
-		return fmt.Errorf("не удалось скачать %s: %w", assetName, err)
+		return "", fmt.Errorf("не удалось скачать %s: %w", assetName, err)
 	}
 	defer dlResp.Body.Close()
 	if dlResp.StatusCode != http.StatusOK {
-		return fmt.Errorf("ошибка скачивания %s: статус %d", assetName, dlResp.StatusCode)
+		return "", fmt.Errorf("ошибка скачивания %s: статус %d", assetName, dlResp.StatusCode)
 	}
 
 	if err := os.MkdirAll(filepath.Dir(destDir), 0o755); err != nil {
-		return err
+		return "", err
 	}
-	tmpArchive, err := os.CreateTemp(filepath.Dir(destDir), "llama-dl-*")
+	tmpArchive, err := os.CreateTemp(filepath.Dir(destDir), "engine-dl-*")
 	if err != nil {
-		return err
+		return "", err
 	}
 	tmpPath := tmpArchive.Name()
 	defer os.Remove(tmpPath)
 	if _, err := io.Copy(tmpArchive, dlResp.Body); err != nil {
 		tmpArchive.Close()
-		return fmt.Errorf("ошибка записи архива: %w", err)
+		return "", fmt.Errorf("ошибка записи архива: %w", err)
 	}
 	if err := tmpArchive.Close(); err != nil {
-		return err
+		return "", err
 	}
 
 	tmpExtract := destDir + ".tmp"
 	_ = os.RemoveAll(tmpExtract)
 	if err := os.MkdirAll(tmpExtract, 0o755); err != nil {
-		return err
+		return "", err
 	}
 	if strings.HasSuffix(strings.ToLower(assetName), ".zip") {
 		err = extractZip(tmpPath, tmpExtract)
@@ -397,27 +480,27 @@ func installLlamaCpp(ctx context.Context, destDir string) error {
 	}
 	if err != nil {
 		_ = os.RemoveAll(tmpExtract)
-		return fmt.Errorf("не удалось распаковать %s: %w", assetName, err)
+		return "", fmt.Errorf("не удалось распаковать %s: %w", assetName, err)
 	}
-	if p := searchBinaryInDir(tmpExtract, exeNames("llama-server")); p == "" {
+	if p := searchBinaryInDir(tmpExtract, binNames); p == "" {
 		_ = os.RemoveAll(tmpExtract)
-		return errors.New("в архиве llama.cpp не найден llama-server")
+		return "", errors.New("в архиве не найден исполняемый файл движка")
 	} else if runtime.GOOS != "windows" {
 		_ = os.Chmod(p, 0o755)
+	}
+	if release.TagName != "" {
+		_ = os.WriteFile(filepath.Join(tmpExtract, "version.txt"), []byte(release.TagName+"\n"), 0o644)
 	}
 
 	_ = os.RemoveAll(destDir)
 	if err := os.Rename(tmpExtract, destDir); err != nil {
 		_ = os.RemoveAll(tmpExtract)
-		return err
+		return "", err
 	}
-	return nil
+	return release.TagName, nil
 }
 
-func pickLlamaAsset(assets []struct {
-	Name               string `json:"name"`
-	BrowserDownloadURL string `json:"browser_download_url"`
-}, goos, goarch string) (string, string) {
+func pickLlamaAsset(assets []ghReleaseAsset, goos, goarch string) (string, string) {
 	var patterns []string
 	switch goos {
 	case "darwin":
@@ -440,6 +523,22 @@ func pickLlamaAsset(assets []struct {
 			if strings.HasSuffix(strings.ToLower(a.Name), pat) {
 				return a.BrowserDownloadURL, a.Name
 			}
+		}
+	}
+	return "", ""
+}
+
+func pickQwen4FastAsset(assets []ghReleaseAsset, goos, goarch string) (string, string) {
+	for _, a := range assets {
+		low := strings.ToLower(a.Name)
+		if !strings.HasSuffix(low, ".zip") && !strings.HasSuffix(low, ".tar.gz") {
+			continue
+		}
+		if goos == "windows" && (strings.Contains(low, "win") || strings.Contains(low, "windows")) {
+			return a.BrowserDownloadURL, a.Name
+		}
+		if goos == "linux" && (strings.Contains(low, "linux") || strings.Contains(low, "ubuntu")) {
+			return a.BrowserDownloadURL, a.Name
 		}
 	}
 	return "", ""
