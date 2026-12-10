@@ -16,14 +16,15 @@ import (
 // "tool_result" entry after execution so a crash mid-command leaves an
 // explicit unresolved intent instead of silently re-running side effects.
 type JournalEntry struct {
-	Kind      string   `json:"kind"` // "message", "intent", "tool_result"
-	Timestamp string   `json:"ts"`
-	Message   *Message `json:"message,omitempty"`
-	CallID    string   `json:"call_id,omitempty"`
-	Tool      string   `json:"tool,omitempty"`
-	Args      string   `json:"args,omitempty"`
-	Output    string   `json:"output,omitempty"`
-	Err       string   `json:"err,omitempty"`
+	Kind      string    `json:"kind"` // "message", "intent", "tool_result", "compaction"
+	Timestamp string    `json:"ts"`
+	Message   *Message  `json:"message,omitempty"`
+	Messages  []Message `json:"messages,omitempty"`
+	CallID    string    `json:"call_id,omitempty"`
+	Tool      string    `json:"tool,omitempty"`
+	Args      string    `json:"args,omitempty"`
+	Output    string    `json:"output,omitempty"`
+	Err       string    `json:"err,omitempty"`
 }
 
 // UnresolvedIntent describes a mutating tool call that was recorded before
@@ -101,6 +102,10 @@ func (j *SessionJournal) Load() ([]Message, *UnresolvedIntent, error) {
 			}
 		case "tool_result":
 			delete(pending, entry.CallID)
+		case "compaction":
+			if len(entry.Messages) > 0 {
+				msgs = append([]Message(nil), entry.Messages...)
+			}
 		}
 	}
 	if err := scanner.Err(); err != nil {
@@ -143,6 +148,17 @@ func (j *SessionJournal) RecordResult(callID, tool, output, errText string) erro
 		Tool:      tool,
 		Output:    output,
 		Err:       errText,
+	})
+}
+
+// RecordCompaction durably records a compacted message history snapshot so a
+// resumed run continues from the compacted prefix instead of overflowing context.
+func (j *SessionJournal) RecordCompaction(messages []Message) error {
+	copied := append([]Message(nil), messages...)
+	return j.append(JournalEntry{
+		Kind:      "compaction",
+		Timestamp: time.Now().UTC().Format(time.RFC3339Nano),
+		Messages:  copied,
 	})
 }
 

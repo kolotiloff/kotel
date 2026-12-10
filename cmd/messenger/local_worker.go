@@ -59,8 +59,8 @@ func (s *storeTaskSink) AskOwner(text string) error {
 func runLocalWorker(args []string) error {
 	fs := flag.NewFlagSet("local-worker", flag.ContinueOnError)
 	var dbPath, runID, receipt, sessionID, modelOverride string
-	var endpointURL, apiKey, workspace, promptText string
-	var resume, fullAccess, ownerChat, messengerOnly, readOnly, allowTextCalls bool
+	var endpointURL, apiKey, workspace, promptText, engine string
+	var resume, fullAccess, ownerChat, messengerOnly, readOnly, allowTextCalls, benchmark bool
 	var effort string
 
 	fs.StringVar(&dbPath, "db", "", "path to Kotel SQLite database")
@@ -70,6 +70,7 @@ func runLocalWorker(args []string) error {
 	fs.StringVar(&modelOverride, "model", "", "model override")
 	fs.StringVar(&endpointURL, "endpoint-url", "", "direct OpenAI-compatible base URL (for standalone tests)")
 	fs.StringVar(&apiKey, "api-key", "", "optional Bearer API key")
+	fs.StringVar(&engine, "engine", "", "inference engine label (llama.cpp, qwen4_fast, strata, ollama, custom)")
 	fs.StringVar(&workspace, "workspace", "", "project folder override")
 	fs.StringVar(&promptText, "prompt", "", "initial user prompt (for standalone tests)")
 	fs.StringVar(&effort, "effort", "", "reasoning effort override (low, medium, high)")
@@ -79,6 +80,7 @@ func runLocalWorker(args []string) error {
 	fs.BoolVar(&messengerOnly, "messenger-only", false, "Kotel tools only")
 	fs.BoolVar(&readOnly, "read-only", false, "strict read-only mode")
 	fs.BoolVar(&allowTextCalls, "allow-text-tool-calls", false, "allow opt-in <tool_call> text parsing")
+	fs.BoolVar(&benchmark, "benchmark", false, "run endpoint speed and tool-calling benchmark and print JSON")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -119,8 +121,14 @@ func runLocalWorker(args []string) error {
 	if apiKey != "" {
 		snap.Endpoint.APIKey = apiKey
 	}
+	if engine != "" {
+		snap.Endpoint.Engine = engine
+	}
 	if modelOverride != "" {
 		snap.Agent.Model = modelOverride
+		if snap.Endpoint.Model == "" {
+			snap.Endpoint.Model = modelOverride
+		}
 	}
 	if readOnly {
 		snap.Agent.ReadOnly = true
@@ -130,6 +138,19 @@ func runLocalWorker(args []string) error {
 	}
 	if allowTextCalls {
 		snap.Endpoint.AllowTextToolCalls = true
+	}
+	if benchmark {
+		if snap.Endpoint.BaseURL == "" {
+			return errors.New("local-worker --benchmark requires --endpoint-url")
+		}
+		res := localagent.BenchmarkEndpoint(ctx, snap.Endpoint, nil)
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(res)
+		if !res.OK {
+			return fmt.Errorf("benchmark failed: %s", res.Error)
+		}
+		return nil
 	}
 	if workspace == "" {
 		if cwd, err := os.Getwd(); err == nil {

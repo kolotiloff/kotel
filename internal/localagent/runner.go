@@ -24,13 +24,15 @@ type RunOptions struct {
 
 // RunResult summarizes the outcome of one harness run.
 type RunResult struct {
-	SessionID string
-	Model     string
-	Usage     UsageMetrics
-	FinalText string
-	Steps     int
-	Completed bool
-	Failure   string
+	SessionID       string
+	Model           string
+	Usage           UsageMetrics
+	FinalText       string
+	Steps           int
+	Compactions     int
+	ReviewReminders int
+	Completed       bool
+	Failure         string
 }
 
 // BuildSystemPrompt returns a deterministic, KV-cache-friendly system prompt
@@ -135,12 +137,31 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	var totalUsage UsageMetrics
 	var finalText string
 	var lastErrSig string
+	var lastPromptTokens int64
 	repeatErrs := 0
+	compactions := 0
+	reviewer := newReviewTracker(opts, profile)
 
 	for step := 1; step <= profile.MaxSteps; step++ {
 		if ctx.Err() != nil {
 			emit(Event{Type: "failed", Failure: "cancelled", Text: ctx.Err().Error()})
-			return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step - 1, Failure: "cancelled"}, ctx.Err()
+			return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step - 1, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "cancelled"}, ctx.Err()
+		}
+
+		// Compact older middle steps if approaching the endpoint's context window,
+		// preserving the deterministic system prefix and recent tool pairs.
+		if ShouldCompact(history, lastPromptTokens, opts.Snapshot.Endpoint.ContextWindow) {
+			compacted, summary, ok := CompactHistory(ctx, client, model, history, DefaultCompactionKeepTail)
+			if ok {
+				if err := journal.RecordCompaction(compacted); err != nil {
+					emit(Event{Type: "failed", Failure: "journal_error", Text: err.Error()})
+					return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step - 1, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "journal_error"}, err
+				}
+				history = compacted
+				compactions++
+				lastPromptTokens = 0
+				emit(Event{Type: "compaction", Model: model, Text: summary})
+			}
 		}
 
 		thinkingOpen := false
@@ -177,6 +198,9 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 		}
 
 		totalUsage.Add(turnRes.Usage)
+		if turnRes.Usage.PromptTokens > 0 {
+			lastPromptTokens = turnRes.Usage.PromptTokens
+		}
 		emit(Event{Type: "usage", Model: model, Usage: &turnRes.Usage})
 
 		parsed := ParseAssistantOutput(
@@ -209,29 +233,57 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 				history = append(history, errMsg)
 				continue
 			}
+			if reminder, ok := reviewer.NeedsVerification(); ok && step < profile.MaxSteps {
+				emit(Event{Type: "self_review", Model: model, Text: reminder})
+				remMsg := Message{Role: "user", Content: reminder}
+				_ = journal.AppendMessage(remMsg)
+				history = append(history, remMsg)
+				continue
+			}
 			// Direct final answer without tool calls completes the turn.
 			emit(Event{Type: "completed", Model: model, Text: finalText, Usage: &totalUsage})
 			return RunResult{
-				SessionID: sessionID,
-				Model:     model,
-				Usage:     totalUsage,
-				FinalText: finalText,
-				Steps:     step,
-				Completed: true,
+				SessionID:       sessionID,
+				Model:           model,
+				Usage:           totalUsage,
+				FinalText:       finalText,
+				Steps:           step,
+				Compactions:     compactions,
+				ReviewReminders: reviewer.remindersSent,
+				Completed:       true,
 			}, nil
 		}
 
 		for _, tc := range parsed.ToolCalls {
 			if ctx.Err() != nil {
 				emit(Event{Type: "failed", Failure: "cancelled", Text: ctx.Err().Error()})
-				return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Failure: "cancelled"}, ctx.Err()
+				return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "cancelled"}, ctx.Err()
+			}
+
+			// Gate Kotel's terminal report call when medium/high effort requires
+			// verification after code edits.
+			if tc.Function.Name == "report" && step < profile.MaxSteps {
+				if reminder, ok := reviewer.NeedsVerification(); ok {
+					emit(Event{Type: "self_review", Model: model, Text: reminder})
+					toolMsg := Message{
+						Role:       "tool",
+						ToolCallID: tc.ID,
+						Name:       tc.Function.Name,
+						Content:    reminder,
+					}
+					if err := journal.AppendMessage(toolMsg); err != nil {
+						return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "journal_error"}, err
+					}
+					history = append(history, toolMsg)
+					continue
+				}
 			}
 
 			mutating := IsMutating(tc.Function.Name)
 			if mutating {
 				if err := journal.RecordIntent(tc.ID, tc.Function.Name, tc.Function.Arguments); err != nil {
 					emit(Event{Type: "failed", Failure: "journal_error", Text: err.Error()})
-					return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Failure: "journal_error"}, err
+					return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "journal_error"}, err
 				}
 			}
 
@@ -240,6 +292,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 			}
 
 			outcome := toolbox.Execute(ctx, tc)
+			reviewer.ObserveTool(tc.Function.Name, tc.Function.Arguments, outcome)
 
 			if mutating {
 				errText := ""
@@ -248,7 +301,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 				}
 				if err := journal.RecordResult(tc.ID, tc.Function.Name, outcome.Output, errText); err != nil {
 					emit(Event{Type: "failed", Failure: "journal_error", Text: err.Error()})
-					return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Failure: "journal_error"}, err
+					return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "journal_error"}, err
 				}
 			}
 
@@ -263,19 +316,21 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 				Content:    outcome.Output,
 			}
 			if err := journal.AppendMessage(toolMsg); err != nil {
-				return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Failure: "journal_error"}, err
+				return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "journal_error"}, err
 			}
 			history = append(history, toolMsg)
 
 			if outcome.Terminal {
 				emit(Event{Type: "completed", Model: model, Text: finalText, Usage: &totalUsage})
 				return RunResult{
-					SessionID: sessionID,
-					Model:     model,
-					Usage:     totalUsage,
-					FinalText: finalText,
-					Steps:     step,
-					Completed: true,
+					SessionID:       sessionID,
+					Model:           model,
+					Usage:           totalUsage,
+					FinalText:       finalText,
+					Steps:           step,
+					Compactions:     compactions,
+					ReviewReminders: reviewer.remindersSent,
+					Completed:       true,
 				}, nil
 			}
 
@@ -291,11 +346,13 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 					msg := fmt.Sprintf("stopped after %d identical tool errors (%s)", repeatErrs, tc.Function.Name)
 					emit(Event{Type: "failed", Failure: "loop_detected", Text: msg})
 					return RunResult{
-						SessionID: sessionID,
-						Model:     model,
-						Usage:     totalUsage,
-						Steps:     step,
-						Failure:   "loop_detected",
+						SessionID:       sessionID,
+						Model:           model,
+						Usage:           totalUsage,
+						Steps:           step,
+						Compactions:     compactions,
+						ReviewReminders: reviewer.remindersSent,
+						Failure:         "loop_detected",
 					}, errors.New(msg)
 				}
 			} else {
@@ -308,10 +365,12 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	msg := fmt.Sprintf("reached step limit (%d steps)", profile.MaxSteps)
 	emit(Event{Type: "failed", Failure: "max_steps", Text: msg})
 	return RunResult{
-		SessionID: sessionID,
-		Model:     model,
-		Usage:     totalUsage,
-		Steps:     profile.MaxSteps,
-		Failure:   "max_steps",
+		SessionID:       sessionID,
+		Model:           model,
+		Usage:           totalUsage,
+		Steps:           profile.MaxSteps,
+		Compactions:     compactions,
+		ReviewReminders: reviewer.remindersSent,
+		Failure:         "max_steps",
 	}, errors.New(msg)
 }
