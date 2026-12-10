@@ -145,3 +145,111 @@ func TestAntigravityTaskServerPreservesMCPConfig(t *testing.T) {
 		t.Fatalf("unexpected MCP config: %s", data)
 	}
 }
+
+func TestAntigravityTaskPermissions(t *testing.T) {
+	base := TaskRunSpec{
+		Provider: "antigravity", CLI: "agy", Messenger: "messenger", DB: "test.db",
+		RunID: "test-run", Receipt: "test-receipt", Profile: ProfileWorker,
+	}
+	args, err := TaskArgs(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(args, "--sandbox") || slices.Contains(args, "--dangerously-skip-permissions") {
+		t.Fatalf("sandboxed argv = %q", args)
+	}
+	si := slices.Index(args, "--settings")
+	if si < 0 || si+1 >= len(args) {
+		t.Fatalf("expected --settings in %q", args)
+	}
+	var settings struct {
+		Permissions struct {
+			Allow []string `json:"allow"`
+		} `json:"permissions"`
+	}
+	if err := json.Unmarshal([]byte(args[si+1]), &settings); err != nil {
+		t.Fatalf("invalid --settings json %q: %v", args[si+1], err)
+	}
+	if !slices.Equal(settings.Permissions.Allow, []string{"mcp(" + TaskServerName + "/*)"}) {
+		t.Fatalf("allow rules = %q", settings.Permissions.Allow)
+	}
+
+	full := base
+	full.FullAccess = true
+	args, err = TaskArgs(full)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(args, "--dangerously-skip-permissions") || slices.Contains(args, "--sandbox") || slices.Contains(args, "--settings") {
+		t.Fatalf("full-access argv = %q", args)
+	}
+}
+
+func TestAntigravityTaskServerUpdatesOlderManagedEntry(t *testing.T) {
+	profile := t.TempDir()
+	dir := filepath.Join(profile, "config")
+	path := filepath.Join(dir, "mcp_config.json")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	oldWorker := filepath.Join(profile, "runtimes", "old-hash", "messenger")
+	newWorker := filepath.Join(profile, "runtimes", "new-hash", "messenger")
+
+	// Simulate an older Kotel build with an older runtime path and a smaller tools map.
+	older := map[string]any{
+		"mcpServers": map[string]any{
+			"other": map[string]any{"command": "example"},
+			TaskServerName: map[string]any{
+				"command": oldWorker,
+				"args":    []string{"task-mcp", "--from-env"},
+				"tools": map[string]any{
+					"read_task": map[string]bool{"eager": true},
+					"report":    map[string]bool{"eager": true},
+				},
+			},
+		},
+	}
+	raw, err := json.Marshal(older)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := EnsureAntigravityTaskServer(profile, newWorker); err != nil {
+		t.Fatalf("older managed entry should update in place: %v", err)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg map[string]map[string]json.RawMessage
+	if err := json.Unmarshal(got, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	want, _ := json.Marshal(antigravityTaskEntry(newWorker))
+	if !sameJSON(cfg["mcpServers"][TaskServerName], want) {
+		t.Fatalf("updated entry = %s, want %s", cfg["mcpServers"][TaskServerName], want)
+	}
+	if !sameJSON(cfg["mcpServers"]["other"], []byte(`{"command":"example"}`)) {
+		t.Fatalf("other server changed: %s", cfg["mcpServers"]["other"])
+	}
+
+	// Custom/foreign kotel_task entries must still be preserved and rejected.
+	for _, foreign := range []string{
+		`{"mcpServers":{"kotel_task":{"command":"/custom/bin","args":["serve"]}}}`,
+		`{"mcpServers":{"kotel_task":{"command":"` + oldWorker + `","args":["task-mcp","--from-env"],"disabled":true}}}`,
+		`{"mcpServers":{"kotel_task":{"command":"messenger","args":["task-mcp","--from-env"]}}}`,
+	} {
+		if err := os.WriteFile(path, []byte(foreign), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := EnsureAntigravityTaskServer(profile, newWorker); err == nil {
+			t.Fatalf("expected error for foreign entry %s", foreign)
+		}
+		after, _ := os.ReadFile(path)
+		if string(after) != foreign {
+			t.Fatalf("foreign entry was modified: %s", after)
+		}
+	}
+}
