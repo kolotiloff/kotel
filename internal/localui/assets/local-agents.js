@@ -278,7 +278,7 @@
       details.className = 'am-access-text';
       const note = document.createElement('p');
       note.className = 'am-access-note';
-      note.textContent = 'Локальных агентов пока нет. Добавьте агента, чтобы выбирать его при создании задачи.';
+      note.textContent = 'Агентов пока нет. Нажмите +, чтобы добавить агента и выбирать его при создании задачи.';
       details.append(note);
       head.append(details);
       card.append(head);
@@ -335,7 +335,7 @@
     const addAgentBtn = $('local-agent-add');
     if (addAgentBtn) {
       addAgentBtn.disabled = state.endpoints.length === 0;
-      addAgentBtn.title = state.endpoints.length === 0 ? 'Сначала добавьте хотя бы одну локальную модель' : 'Добавить агента';
+      addAgentBtn.title = state.endpoints.length === 0 ? 'Сначала добавьте хотя бы одну модель' : 'Добавить агента';
     }
   }
 
