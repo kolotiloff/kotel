@@ -10812,7 +10812,7 @@
       const processing=pressed&&event==='processing';
       const label=!ready?unavailable:
         recording||processing?tr('Завершить диктовку'):pressed?tr('Отменить диктовку'):tr('Диктовать');
-      target.button.disabled=processing||!context(target);
+      target.button.disabled=!ready||processing||!context(target);
       if(!ready)target.button.setAttribute('aria-disabled','true');
       else target.button.removeAttribute('aria-disabled');
       target.button.setAttribute('aria-pressed',String(pressed&&!processing));
