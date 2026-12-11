@@ -373,11 +373,11 @@
         <button type="button" role="tab" data-bench-mode="profiles" aria-selected="false" tabindex="-1">Профили</button>
       </div>
       <div class="am-actions">
-        <button id="bench-rerun-btn" type="button" title="Повторить этот же набор на тех же моделях и компьютерах">Повторить</button>
-        <button id="bench-new-btn" class="am-primary" type="button">Запустить</button>
+        <button id="bench-rerun-btn" type="button" title="Повторить этот же набор на тех же моделях и компьютерах" hidden>Повторить</button>
+        <button id="bench-new-btn" class="am-primary" type="button" hidden>Запустить</button>
       </div>
     </div>
-    <div id="bench-toolbar" class="am-bench-bar">
+    <div id="bench-toolbar" class="am-bench-bar" hidden>
       <div id="bench-run-controls" class="am-bench-controls">
         <span id="bench-cat-wrap"><select id="bench-cat-select" aria-label="Категория бенчмарков"></select></span>
         <select id="bench-run-select" aria-label="Замер"></select>
@@ -469,7 +469,7 @@
 <div class="am-dialog-body am-setup-body am-model-picker-body">
 <div class="am-field am-model-search">
 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20 20"/></svg>
-<input id="agent-model-search" type="search" maxlength="80" autocomplete="off" spellcheck="false" aria-label="Поиск моделей" placeholder="Поиск моделей" autofocus>
+<input id="agent-model-search" type="search" maxlength="80" autocomplete="off" spellcheck="false" aria-label="Поиск моделей" placeholder="Поиск или ID новой модели…" autofocus>
 </div>
 <div id="agent-model-options" class="am-model-options"></div>
 <p id="agent-model-empty" class="am-small am-muted" role="status" hidden>Модели не найдены</p>

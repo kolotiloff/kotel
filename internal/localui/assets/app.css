@@ -1637,6 +1637,9 @@ body.am-mac-titlebar #am-concept .am-tabs, body.am-mac-titlebar #am-concept .am-
 #am-concept .am-window { position:relative; }
 #am-concept .am-titlebar { position:relative; z-index:2; }
 #am-concept .am-boot { position:absolute; inset:0; z-index:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:var(--am-space-3); padding:var(--am-space-6); background:var(--am-bg); text-align:center; }
+#am-concept .am-boot .am-activity-mark { inline-size:48px; block-size:48px; }
+#am-concept .am-bench-empty { align-items:center; text-align:center; padding-block:var(--am-space-6); gap:var(--am-space-3); }
+#am-concept .am-bench-empty p { margin:0; max-width:34rem; }
 #am-concept .am-boot-title { margin:0; font-size:var(--am-text-xl); font-weight:400; }
 #am-concept .am-boot-text { margin:0; color:var(--am-muted); font-size:var(--am-text-m); }
 @keyframes am-spin { to { transform:rotate(360deg); } }

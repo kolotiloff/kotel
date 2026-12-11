@@ -1212,6 +1212,8 @@
   'Подключение':'Join a server',
   'Свой сервер':'Host a server',
   'Подключено':'Connected',
+  'Поиск или ID новой модели…':'Search or enter a new model ID…',
+  'Запустить первый бенчмарк':'Run first benchmark',
   ' года':'',
   'Не подключено':'Not connected',
   'Подключение к серверу ':'Connection to server ',
