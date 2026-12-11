@@ -496,3 +496,173 @@ func TestRunAccumulatesStepTelemetryAcrossTurns(t *testing.T) {
 		t.Fatalf("Calls = %d, want 4", lastTel.Calls)
 	}
 }
+
+type identicalLoopClient struct {
+	calls int
+}
+
+func (c *identicalLoopClient) ListModels(_ context.Context) ([]string, error) {
+	return []string{"qwen-test"}, nil
+}
+
+func (c *identicalLoopClient) StreamChat(_ context.Context, req ChatRequest, _ StreamCallbacks) (ChatResult, error) {
+	c.calls++
+	if len(req.Tools) == 0 {
+		return ChatResult{
+			Text:  "В каталоге есть файл notes.txt.",
+			Usage: UsageMetrics{PromptTokens: 80, CompletionTokens: 15, TokensPerSec: 50},
+		}, nil
+	}
+	return ChatResult{
+		ToolCalls: []ToolCall{{
+			ID:       fmt.Sprintf("dup-%d", c.calls),
+			Type:     "function",
+			Function: ToolFunction{Name: "list_files", Arguments: `{}`},
+		}},
+		Usage: UsageMetrics{PromptTokens: 60, CompletionTokens: 10, TokensPerSec: 50},
+	}, nil
+}
+
+func TestRunnerStopsIdenticalToolCallLoopGracefully(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("ok"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	client := &identicalLoopClient{}
+	res, err := Run(context.Background(), RunOptions{
+		SessionID:   "sess-dup-loop",
+		Workspace:   dir,
+		JournalPath: filepath.Join(dir, "session.jsonl"),
+		Client:      client,
+		InitialUser: "List files",
+		Snapshot: TaskSnapshot{
+			Endpoint: EndpointConfig{Model: "qwen-test"},
+			Agent:    AgentConfig{ID: "la-test", MaxSteps: 20},
+		},
+	})
+	if err != nil {
+		t.Fatalf("expected graceful stop on identical loop, got err=%v", err)
+	}
+	if !res.Completed {
+		t.Fatalf("expected Completed=true, got %+v", res)
+	}
+	// Should break at step 4 (2 real executions + 2 blocked duplicates) + 1 tool-free summary = 5 LLM calls, NOT 20!
+	if res.Steps != 4 || client.calls != 5 {
+		t.Fatalf("expected stop at step 4 (5 LLM calls), got steps=%d calls=%d", res.Steps, client.calls)
+	}
+	if !strings.Contains(res.FinalText, "notes.txt") || !strings.Contains(res.FinalText, "повтора одинаковых вызовов") {
+		t.Fatalf("unexpected FinalText: %q", res.FinalText)
+	}
+}
+
+type readEditReadClient struct {
+	step int
+}
+
+func (c *readEditReadClient) ListModels(_ context.Context) ([]string, error) {
+	return []string{"qwen-test"}, nil
+}
+
+func (c *readEditReadClient) StreamChat(_ context.Context, _ ChatRequest, _ StreamCallbacks) (ChatResult, error) {
+	c.step++
+	switch c.step {
+	case 1, 2:
+		return ChatResult{
+			ToolCalls: []ToolCall{{
+				ID:       fmt.Sprintf("r-%d", c.step),
+				Type:     "function",
+				Function: ToolFunction{Name: "read_file", Arguments: `{"path":"a.txt"}`},
+			}},
+		}, nil
+	case 3:
+		return ChatResult{
+			ToolCalls: []ToolCall{{
+				ID:       "w-3",
+				Type:     "function",
+				Function: ToolFunction{Name: "write_file", Arguments: `{"path":"a.txt","content":"updated"}`},
+			}},
+		}, nil
+	case 4, 5:
+		return ChatResult{
+			ToolCalls: []ToolCall{{
+				ID:       fmt.Sprintf("r-%d", c.step),
+				Type:     "function",
+				Function: ToolFunction{Name: "read_file", Arguments: `{"path":"a.txt"}`},
+			}},
+		}, nil
+	default:
+		return ChatResult{Text: "Edited and verified a.txt"}, nil
+	}
+}
+
+func TestRunnerResetsDuplicateCountAfterFileMutation(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("initial"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	client := &readEditReadClient{}
+	res, err := Run(context.Background(), RunOptions{
+		SessionID:   "sess-mut-reset",
+		Workspace:   dir,
+		JournalPath: filepath.Join(dir, "session.jsonl"),
+		Client:      client,
+		InitialUser: "Edit a.txt",
+		Snapshot: TaskSnapshot{
+			Endpoint: EndpointConfig{Model: "qwen-test"},
+			Agent:    AgentConfig{ID: "la-test", MaxSteps: 10, Effort: "low"},
+		},
+	})
+	if err != nil || !res.Completed {
+		t.Fatalf("expected clean completion after mutation reset, res=%+v err=%v", res, err)
+	}
+	if res.Steps != 6 || res.FinalText != "Edited and verified a.txt" {
+		t.Fatalf("unexpected result: steps=%d final=%q", res.Steps, res.FinalText)
+	}
+}
+
+type rejectedToolClient struct {
+	calls int
+}
+
+func (c *rejectedToolClient) ListModels(_ context.Context) ([]string, error) {
+	return []string{"qwen-test"}, nil
+}
+
+func (c *rejectedToolClient) StreamChat(_ context.Context, req ChatRequest, _ StreamCallbacks) (ChatResult, error) {
+	c.calls++
+	if len(req.Tools) == 0 {
+		return ChatResult{Text: "Не удалось вызвать инструмент, отвечаю напрямую."}, nil
+	}
+	return ChatResult{
+		ToolCalls: []ToolCall{{
+			ID:       fmt.Sprintf("bad-%d", c.calls),
+			Type:     "function",
+			Function: ToolFunction{Name: "nonexistent_tool", Arguments: `{}`},
+		}},
+	}, nil
+}
+
+func TestRunnerStopsRepeatedRejectedToolCallsGracefully(t *testing.T) {
+	dir := t.TempDir()
+	client := &rejectedToolClient{}
+	res, err := Run(context.Background(), RunOptions{
+		SessionID:   "sess-bad-tool",
+		Workspace:   dir,
+		JournalPath: filepath.Join(dir, "session.jsonl"),
+		Client:      client,
+		InitialUser: "Do something",
+		Snapshot: TaskSnapshot{
+			Endpoint: EndpointConfig{Model: "qwen-test"},
+			Agent:    AgentConfig{ID: "la-test", MaxSteps: 20},
+		},
+	})
+	if err != nil || !res.Completed {
+		t.Fatalf("expected graceful stop on repeated rejected tools, res=%+v err=%v", res, err)
+	}
+	if res.Steps != 3 || client.calls != 4 {
+		t.Fatalf("expected stop at step 3 (4 LLM calls), got steps=%d calls=%d", res.Steps, client.calls)
+	}
+	if !strings.Contains(res.FinalText, "отвечаю напрямую") {
+		t.Fatalf("unexpected FinalText: %q", res.FinalText)
+	}
+}

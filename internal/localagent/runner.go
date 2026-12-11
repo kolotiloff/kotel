@@ -179,10 +179,17 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 		skillsChars = len(FormatSkillsPrompt(DiscoverSkills(roots...)))
 	}
 	repeatErrs := 0
+	repeatRejects := 0
+	blockedRepeats := 0
+	callCounts := make(map[string]int)
+	loopBreakReason := ""
 	compactions := 0
+	stepsUsed := 0
 	reviewer := newReviewTracker(opts, profile)
 
+stepLoop:
 	for step := 1; step <= profile.MaxSteps; step++ {
+		stepsUsed = step
 		if ctx.Err() != nil {
 			emit(Event{Type: "failed", Failure: "cancelled", Text: ctx.Err().Error()})
 			return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step - 1, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "cancelled"}, ctx.Err()
@@ -314,12 +321,18 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 
 		if len(parsed.ToolCalls) == 0 {
 			if len(parsed.Rejected) > 0 {
+				repeatRejects++
+				if repeatRejects >= 3 {
+					loopBreakReason = "repeated_rejected_tool_calls"
+					break stepLoop
+				}
 				note := "Your previous tool call was rejected (" + strings.Join(parsed.Rejected, "; ") + "). Use only allowed tools with valid JSON arguments."
 				errMsg := Message{Role: "user", Content: note}
 				_ = journal.AppendMessage(errMsg)
 				history = append(history, errMsg)
 				continue
 			}
+			repeatRejects = 0
 			if reminder, ok := reviewer.NeedsVerification(); ok && step < profile.MaxSteps {
 				emit(Event{Type: "self_review", Model: model, Text: reminder})
 				remMsg := Message{Role: "user", Content: reminder}
@@ -341,10 +354,38 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 			}, nil
 		}
 
+		repeatRejects = 0
 		for _, tc := range parsed.ToolCalls {
 			if ctx.Err() != nil {
 				emit(Event{Type: "failed", Failure: "cancelled", Text: ctx.Err().Error()})
 				return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "cancelled"}, ctx.Err()
+			}
+
+			// Guard against identical non-terminal tool calls looping indefinitely
+			// when the workspace has not changed between calls.
+			callSig := tc.Function.Name + "\x00" + strings.TrimSpace(tc.Function.Arguments)
+			isTerminalCall := tc.Function.Name == "report" || tc.Function.Name == "ask" || tc.Function.Name == "ask_owner"
+			if !isTerminalCall {
+				callCounts[callSig]++
+				if callCounts[callSig] >= 3 {
+					blockedRepeats++
+					blockMsg := fmt.Sprintf("Duplicate tool call blocked: you already called %s with these exact arguments %d times without changing any files. Use the results you already have or provide your final answer now.", tc.Function.Name, callCounts[callSig]-1)
+					toolMsg := Message{
+						Role:       "tool",
+						ToolCallID: tc.ID,
+						Name:       tc.Function.Name,
+						Content:    blockMsg,
+					}
+					if err := journal.AppendMessage(toolMsg); err != nil {
+						return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "journal_error"}, err
+					}
+					history = append(history, toolMsg)
+					if blockedRepeats >= 2 {
+						loopBreakReason = "repeated_tool_calls"
+						break stepLoop
+					}
+					continue
+				}
 			}
 
 			// Gate Kotel's terminal report call when medium/high effort requires
@@ -380,6 +421,15 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 
 			outcome := toolbox.Execute(ctx, tc)
 			reviewer.ObserveTool(tc.Function.Name, tc.Function.Arguments, outcome)
+
+			// If a file-mutating tool succeeded, clear duplicate-call history so
+			// subsequent reads/tests reflect the updated workspace.
+			if mutating && tc.Function.Name != "run_command" && !outcome.IsError {
+				clear(callCounts)
+				blockedRepeats = 0
+			} else if !isTerminalCall && !outcome.Terminal && callCounts[callSig] == 2 {
+				outcome.Output += "\n\n[Note: You already ran this exact tool call with no file changes since. Do not repeat it again; use the information you already have or finish your answer.]"
+			}
 
 			if mutating {
 				errText := ""
@@ -449,16 +499,20 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 		}
 	}
 
-	// Reached profile.MaxSteps without finishing: run one final tool-free turn
-	// so the user receives a graceful summary of progress and blockers instead
-	// of an abrupt exit-code-1 failure with no text.
+	// Reached profile.MaxSteps or broke out of a repeated-call loop: run one
+	// final tool-free turn so the user receives a graceful summary instead of
+	// an abrupt exit-code-1 failure with no text.
 	if ctx.Err() == nil {
+		wrapPrompt := fmt.Sprintf(
+			"You reached the step limit (%d steps). Do not call any tools. Summarize clearly what you found or completed so far, and what prevented you from finishing.",
+			profile.MaxSteps,
+		)
+		if loopBreakReason != "" {
+			wrapPrompt = "Tool execution was stopped because you repeated identical or invalid tool calls. Do not call any tools. Using the information you already gathered, provide your clearest final answer now."
+		}
 		wrapMsg := Message{
-			Role: "user",
-			Content: fmt.Sprintf(
-				"You reached the step limit (%d steps). Do not call any tools. Summarize clearly what you found or completed so far, and what prevented you from finishing.",
-				profile.MaxSteps,
-			),
+			Role:    "user",
+			Content: wrapPrompt,
 		}
 		_ = journal.AppendMessage(wrapMsg)
 		history = append(history, wrapMsg)
@@ -495,6 +549,9 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 				summary = strings.TrimSpace(finalText)
 			}
 			limitNote := fmt.Sprintf("Достигнут лимит шагов (%d).", profile.MaxSteps)
+			if loopBreakReason != "" {
+				limitNote = "Остановлено из-за повтора одинаковых вызовов инструментов."
+			}
 			if summary != "" {
 				summary = summary + "\n\n" + limitNote
 			} else {
@@ -507,7 +564,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 				Model:           model,
 				Usage:           totalUsage,
 				FinalText:       summary,
-				Steps:           profile.MaxSteps,
+				Steps:           stepsUsed,
 				Compactions:     compactions,
 				ReviewReminders: reviewer.remindersSent,
 				Completed:       true,

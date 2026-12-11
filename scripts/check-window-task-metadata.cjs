@@ -120,7 +120,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.reload();
     noticesAvailable = false;
     await rename();
-    await page.locator('.am-chat-footer .am-toast').getByText('Ответ не получен, результат неизвестен. Проверьте состояние, прежде чем повторять', {exact: true}).waitFor();
+    await page.locator('#notices .am-toast').getByText('Ответ не получен, результат неизвестен. Проверьте состояние, прежде чем повторять', {exact: true}).waitFor();
     assert.equal(writes.length, 1);
     assert.deepEqual({...writes[0], id: undefined}, {id: undefined, peer: peer.peer, task: task.id,
       action: 'rename', previous: 'Первая задача', title: 'Новое название', version: 0});
