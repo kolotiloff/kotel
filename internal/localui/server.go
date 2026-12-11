@@ -239,6 +239,10 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			serveLocalAgentRoute(w, r, call)
 			return
 		}
+		if isBenchmarkRoute(r.URL.Path) {
+			serveBenchmarkRoute(w, r, call)
+			return
+		}
 		if r.Method == http.MethodGet && r.URL.Path == "/api/model-catalog" {
 			provider := r.URL.Query().Get("provider")
 			if !core.TaskProviders[provider] {

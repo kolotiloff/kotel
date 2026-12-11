@@ -1061,6 +1061,114 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 			return Response{OK: false, Error: err.Error()}
 		}
 		return Response{OK: true, Overview: raw}
+	case "benchmarks-state":
+		h, ok := handler.(interface{ BenchmarksState() (any, error) })
+		if !ok {
+			return Response{OK: false, Error: "unsupported"}
+		}
+		data, err := h.BenchmarksState()
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
+	case "benchmarks-start":
+		h, ok := handler.(interface {
+			BenchmarksStart(json.RawMessage) (any, error)
+		})
+		if !ok {
+			return Response{OK: false, Error: "unsupported"}
+		}
+		data, err := h.BenchmarksStart(request.Payload)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
+	case "benchmarks-cancel":
+		h, ok := handler.(interface{ BenchmarksCancel() (any, error) })
+		if !ok {
+			return Response{OK: false, Error: "unsupported"}
+		}
+		data, err := h.BenchmarksCancel()
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
+	case "benchmarks-profile-save":
+		h, ok := handler.(interface {
+			BenchmarksSaveProfile(json.RawMessage) (any, error)
+		})
+		if !ok {
+			return Response{OK: false, Error: "unsupported"}
+		}
+		data, err := h.BenchmarksSaveProfile(request.Payload)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
+	case "benchmarks-profile-delete":
+		h, ok := handler.(interface {
+			BenchmarksDeleteProfile(string) (any, error)
+		})
+		if !ok {
+			return Response{OK: false, Error: "unsupported"}
+		}
+		data, err := h.BenchmarksDeleteProfile(request.Alias)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
+	case "benchmarks-run-delete":
+		h, ok := handler.(interface {
+			BenchmarksDeleteRun(string) (any, error)
+		})
+		if !ok {
+			return Response{OK: false, Error: "unsupported"}
+		}
+		data, err := h.BenchmarksDeleteRun(request.Alias)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
+	case "benchmarks-run-report":
+		h, ok := handler.(interface {
+			BenchmarksRunReport(string) (any, error)
+		})
+		if !ok {
+			return Response{OK: false, Error: "unsupported"}
+		}
+		data, err := h.BenchmarksRunReport(request.Alias)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
 	case "local-endpoint-save":
 		h, ok := handler.(interface {
 			SaveLocalEndpoint(json.RawMessage) (any, error)

@@ -621,6 +621,9 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 			cost := u.Cost
 			ev.Usage.CostUSD = &cost
 		}
+		if task.Provider != "local" {
+			s.recordCloudTaskTelemetry(task.ID, launched, ev.Usage, result.ContextUsed, result.ContextCapacity)
+		}
 	}
 	ev.ProviderOK = result.Completed && !result.Conflicting && readErr == nil && result.Failure == ""
 	if result.Failure != "" {

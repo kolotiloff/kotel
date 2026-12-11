@@ -1,0 +1,104 @@
+package localui
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/kolotiloff/agent-messenger/internal/control"
+)
+
+func isBenchmarkRoute(path string) bool {
+	switch path {
+	case "/api/benchmarks",
+		"/api/benchmarks/start",
+		"/api/benchmarks/cancel",
+		"/api/benchmarks/profile-save",
+		"/api/benchmarks/profile-delete",
+		"/api/benchmarks/run-delete",
+		"/api/benchmarks/run-report":
+		return true
+	}
+	return false
+}
+
+func serveBenchmarkRoute(w http.ResponseWriter, r *http.Request, call caller) {
+	if r.URL.Path == "/api/benchmarks" || r.URL.Path == "/api/benchmarks/run-report" {
+		if r.Method != http.MethodGet {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		defer cancel()
+		req := control.Request{Cmd: "benchmarks-state"}
+		if r.URL.Path == "/api/benchmarks/run-report" {
+			req = control.Request{Cmd: "benchmarks-run-report", Alias: strings.TrimSpace(r.URL.Query().Get("id"))}
+		}
+		resp, err := call(ctx, req)
+		if err != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		if !resp.OK {
+			w.WriteHeader(http.StatusConflict)
+			writeJSON(w, map[string]any{"ok": false, "error": resp.Error})
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true, "result": resp.Overview})
+		return
+	}
+
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, 256<<10))
+	if err != nil {
+		http.Error(w, "invalid request body", http.StatusBadRequest)
+		return
+	}
+	var req control.Request
+	switch r.URL.Path {
+	case "/api/benchmarks/start":
+		req = control.Request{Cmd: "benchmarks-start", Payload: body}
+	case "/api/benchmarks/cancel":
+		req = control.Request{Cmd: "benchmarks-cancel"}
+	case "/api/benchmarks/profile-save":
+		req = control.Request{Cmd: "benchmarks-profile-save", Payload: body}
+	case "/api/benchmarks/profile-delete", "/api/benchmarks/run-delete":
+		var in struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(body, &in); err != nil || strings.TrimSpace(in.ID) == "" {
+			http.Error(w, "id is required", http.StatusBadRequest)
+			return
+		}
+		cmd := "benchmarks-profile-delete"
+		if r.URL.Path == "/api/benchmarks/run-delete" {
+			cmd = "benchmarks-run-delete"
+		}
+		req = control.Request{Cmd: cmd, Alias: strings.TrimSpace(in.ID)}
+	default:
+		http.NotFound(w, r)
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	resp, err := call(ctx, req)
+	if err != nil {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	if !resp.OK {
+		w.WriteHeader(http.StatusConflict)
+		writeJSON(w, map[string]any{"ok": false, "error": resp.Error})
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true, "result": resp.Overview})
+}

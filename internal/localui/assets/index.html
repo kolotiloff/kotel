@@ -378,8 +378,8 @@
       </div>
     </div>
     <div id="bench-toolbar" class="am-bench-bar">
-      <div id="bench-cat-pills" class="am-bench-pills" role="tablist" aria-label="Категории бенчмарков"></div>
       <div id="bench-run-controls" class="am-bench-controls">
+        <span id="bench-cat-wrap"><select id="bench-cat-select" aria-label="Категория бенчмарков"></select></span>
         <select id="bench-run-select" aria-label="Замер"></select>
         <select id="bench-compare-select" aria-label="Сравнение"></select>
       </div>
@@ -388,7 +388,10 @@
     <div id="bench-live-banner" class="am-card am-bench-live" hidden>
       <div class="am-bench-live-head">
         <span id="bench-live-title">Выполняется бенчмарк…</span>
-        <span id="bench-live-progress" class="am-small am-muted">0 / 12</span>
+        <div class="am-actions">
+          <span id="bench-live-progress" class="am-small am-muted">0 / 0</span>
+          <button id="bench-cancel-btn" type="button">Остановить</button>
+        </div>
       </div>
       <div class="am-update-bar" aria-hidden="true"><span id="bench-live-fill"></span></div>
       <p id="bench-live-detail" class="am-small am-muted"></p>
