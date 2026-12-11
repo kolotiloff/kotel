@@ -28,7 +28,7 @@ func openMemoryTestStore(t *testing.T) *Store {
 	if err := st.CreateProject("Game", folder); err != nil {
 		t.Fatal(err)
 	}
-	cli := filepath.Join(root, "agent")
+	cli := filepath.Join(root, exeName("agent"))
 	if err := os.WriteFile(cli, []byte("#!/bin/sh\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
