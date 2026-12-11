@@ -66,13 +66,10 @@ func BuildSystemPrompt(opts RunOptions, profile EffortProfile) string {
 	}
 	if opts.Snapshot.Agent.ReadOnly {
 		b.WriteString("\nYou are running in strict read-only mode: do not attempt to modify files or run shell commands.")
-	} else {
-		b.WriteString("\nFor version control, use the CLI via run_command (git for .git, or cm such as cm status / cm log for Plastic SCM .plastic — never read internal .plastic metadata files).")
-		if profile.RequireDiffRev {
-			b.WriteString("\nBefore calling report after code changes, review git diff and verify relevant tests pass. If tests were already failing before your edit, report that evidence clearly.")
-		} else if profile.RequireTests {
-			b.WriteString("\nAfter editing code, run relevant project tests before reporting.")
-		}
+	} else if profile.RequireDiffRev {
+		b.WriteString("\nBefore calling report after code changes, review git diff and verify relevant tests pass. If tests were already failing before your edit, report that evidence clearly.")
+	} else if profile.RequireTests {
+		b.WriteString("\nAfter editing code, run relevant project tests before reporting.")
 	}
 	if extra := strings.TrimSpace(opts.Snapshot.Agent.Instructions); extra != "" {
 		b.WriteString("\n\nAgent instructions:\n")
