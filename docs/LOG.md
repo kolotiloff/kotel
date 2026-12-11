@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-11 — Local agent model newline fix, unified row check icon, and `~/KotelTest` rename
+
+Antigravity fixed `Store.SyncLocalProvider` joining `computer_agents.models` with `,` instead of `\n` (which glued all effort levels into one invalid model ID and broke local-agent task launch), added automatic startup repair (`repairLocalProviderModels`) and `provider="local"` validation in `normalizeStartTask`, replaced the modal Probe/Benchmark buttons with a single animated check icon on loaded model cards, and renamed `~/AgentMessengerTest` references to `~/KotelTest` on branch `fix/local-models-newline-and-check-icon` (for **Kotel v1.0.35**).
+
 ## 2026-12-11 — T-457 — Local model 4090 acceptance fixes, broker model sharing, and shared-task meta bar
 
 Antigravity fixed real-world acceptance findings from Kotel v1.0.33 on Windows RTX 4090 + macOS on branch `feat/t-457-local-model-polish-and-sharing`: fixed `local` provider task resolution (`modelcatalog.Resolve`) and remote peer local-agent visibility (`taskDraftModels`), added `ShareScope` (`local`/`my_network`/`team`/`all`) with transparent broker streaming proxy (`internal/supervisor/model_proxy.go`), fixed Strata Windows `bin/strata.cmd` install/launch, added live engine download MB/% progress, added 4 `llama.cpp` memory modes (`vram`, `vram+kv-ram` with `--no-kv-offload`, `vram+ram` with `--fit on`, `ram`) + Flash Attention/Q8 KV-cache defaults + optional `ExtraArgs`, removed Ollama from direct-file managed engines, resolved live managed ports & friendly Russian errors for Probe/Benchmark/OOM, moved transient model statuses to top-right notifications, and added the bottom informational meta bar (`#shared-context`) + watch anti-flicker for shared tasks.

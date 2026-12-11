@@ -252,6 +252,10 @@ func Open(path string) (*Store, error) {
 			return nil, err
 		}
 	}
+	if err := repairLocalProviderModels(db); err != nil {
+		db.Close()
+		return nil, err
+	}
 	if err := ensureRemoteLiveUsage(db); err != nil {
 		db.Close()
 		return nil, err

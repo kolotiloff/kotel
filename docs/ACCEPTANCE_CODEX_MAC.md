@@ -19,11 +19,11 @@ Data stays in the app's normal data directory, so the window shows the Codex ses
 3. Unpack it:
 
 ```bash
-mkdir -p ~/AgentMessengerTest/bin && cd ~/AgentMessengerTest/bin
+mkdir -p ~/KotelTest/bin && cd ~/KotelTest/bin
 unzip -o ~/Downloads/mac-preview-*.zip
 tar -xzf agent-messenger-*-darwin-arm64.tar.gz
-xattr -dr com.apple.quarantine ~/AgentMessengerTest/bin
-M=$(find ~/AgentMessengerTest/bin -name messenger -type f -perm -u+x | head -1); echo "$M"; "$M" version
+xattr -dr com.apple.quarantine ~/KotelTest/bin
+M=$(find ~/KotelTest/bin -name messenger -type f -perm -u+x | head -1); echo "$M"; "$M" version
 ```
 
 `xattr` removes the download quarantine. Without it macOS refuses the unsigned test binary.
@@ -42,9 +42,9 @@ R="$HOME/Library/Application Support/AgentMessenger"
 ## 3. A separate Codex profile with its own login
 
 ```bash
-mkdir -p ~/AgentMessengerTest/codex-profile
-CODEX_HOME=~/AgentMessengerTest/codex-profile codex login -c 'cli_auth_credentials_store="file"'
-CODEX_HOME=~/AgentMessengerTest/codex-profile codex login status -c 'cli_auth_credentials_store="file"'
+mkdir -p ~/KotelTest/codex-profile
+CODEX_HOME=~/KotelTest/codex-profile codex login -c 'cli_auth_credentials_store="file"'
+CODEX_HOME=~/KotelTest/codex-profile codex login status -c 'cli_auth_credentials_store="file"'
 codex --version
 ```
 
@@ -54,7 +54,7 @@ Log in through the browser that opens. The login is stored in that folder only. 
 
 ```bash
 "$M" --root "$R" start --allow-model-calls --claude-stream --only-session codex-test
-"$M" --root "$R" create-codex-session --environment ~/AgentMessengerTest/codex-profile --alias codex-test --cli "$(command -v codex)"
+"$M" --root "$R" create-codex-session --environment ~/KotelTest/codex-profile --alias codex-test --cli "$(command -v codex)"
 ```
 
 The client starts paused. `create-codex-session` checks the Codex config and creates a new thread; it does not call the model. If it reports an uncertain setup, stop here and send the output.
@@ -81,8 +81,8 @@ When the reply is there, send the second message:
 ## 6. Summary
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/kolotiloff/kotel/main/scripts/codex-acceptance-summary.py -o ~/AgentMessengerTest/summary.py
-"$M" --root "$R" inspect | python3 ~/AgentMessengerTest/summary.py codex-test
+curl -fsSL https://raw.githubusercontent.com/kolotiloff/kotel/main/scripts/codex-acceptance-summary.py -o ~/KotelTest/summary.py
+"$M" --root "$R" inspect | python3 ~/KotelTest/summary.py codex-test
 ```
 
 The summary prints states and reply texts only, with no thread IDs or tokens. Send it back.

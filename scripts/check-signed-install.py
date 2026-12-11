@@ -93,7 +93,7 @@ key = (repo / "desktop/macos/update-public-key.txt").read_text().strip()
 system, machine = target.split("-")
 ext = ".exe" if system == "windows" else ""
 assert run("go", "env", "GOOS") == system and run("go", "env", "GOARCH") == machine
-base = Path.home() / "AgentMessengerTest"
+base = Path.home() / "KotelTest"
 base.mkdir(exist_ok=True)
 work = Path(tempfile.mkdtemp(prefix="bridge-", suffix=".noindex" if system == "darwin" else "", dir=base))
 verify = work / ("verify" + ext)

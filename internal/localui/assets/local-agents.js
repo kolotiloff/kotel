@@ -4,6 +4,7 @@
   const $ = (id) => document.getElementById(id);
   const state = { engines: [], endpoints: [], network_models: [], agents: [], loaded: false, unavailable: false };
   const busyEndpoints = new Set();
+  const checkingEndpoints = new Set();
   const busyEngines = new Set();
   let enginePollTimer = null;
   const mbFmt = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
@@ -431,6 +432,21 @@
 
         const controls = document.createElement('div');
         controls.className = 'am-agent-roster-actions';
+        if (!isManaged || isLoaded) {
+          const checking = checkingEndpoints.has(ep.id);
+          const checkBtn = document.createElement('button');
+          checkBtn.type = 'button';
+          checkBtn.className = checking ? 'am-icon-btn am-card-icon am-local-check-spin' : 'am-icon-btn am-card-icon';
+          const checkLabel = checking ? 'Проверяем модель…' : 'Проверить скорость и инструменты';
+          checkBtn.setAttribute('aria-label', checkLabel);
+          checkBtn.title = checkLabel;
+          checkBtn.disabled = checking || isBusy;
+          checkBtn.append(checking
+            ? makeSvg(['M12 2a10 10 0 0 1 10 10'])
+            : makeSvg(['M22 12h-4l-3 9L9 3l-3 9H2']));
+          checkBtn.addEventListener('click', () => checkEndpoint(ep));
+          controls.append(checkBtn);
+        }
         const delBtn = makeIconBtn('Удалить', 'archive-clear', () => deleteEndpoint(ep));
         controls.append(delBtn);
 
@@ -695,31 +711,6 @@
     }
   }
 
-  function syncEndpointActionButtons() {
-    const probeBtn = $('local-ep-probe');
-    const benchBtn = $('local-ep-bench');
-    const id = ($('local-ep-id')?.value || '').trim();
-    const isSaved = Boolean(id);
-    const savedEp = isSaved ? state.endpoints.find((x) => x.id === id) : null;
-    const hasLiveURL = Boolean(($('local-ep-url')?.value || '').trim());
-    const ready = dialogMode === 'managed'
-      ? Boolean(savedEp && savedEp.runtime_state === 'loaded')
-      : (isSaved && hasLiveURL);
-    const disabledTip = !isSaved
-      ? 'Сначала сохраните модель'
-      : (dialogMode === 'managed' ? 'Сначала загрузите модель в память' : 'Укажите адрес сервера');
-    if (probeBtn) {
-      probeBtn.hidden = false;
-      probeBtn.disabled = !ready;
-      probeBtn.title = ready ? '' : disabledTip;
-    }
-    if (benchBtn) {
-      benchBtn.hidden = false;
-      benchBtn.disabled = !ready;
-      benchBtn.title = ready ? '' : disabledTip;
-    }
-  }
-
   function setDialogMode(mode) {
     dialogMode = mode === 'remote' ? 'remote' : 'managed';
     const isManaged = dialogMode === 'managed';
@@ -741,7 +732,6 @@
     if (remoteFields) remoteFields.hidden = isManaged;
     if ($('local-ep-engine-row')) $('local-ep-engine-row').hidden = !isManaged;
     if ($('local-ep-mem-row')) $('local-ep-mem-row').hidden = !isManaged;
-    syncEndpointActionButtons();
     const ctxNote = $('local-ep-ctx-note');
     if (ctxNote && !ctxNote.textContent.startsWith('Максимум модели:')) {
       ctxNote.textContent = isManaged
@@ -883,81 +873,28 @@
     }
   }
 
-  async function probeEndpoint() {
+  async function checkEndpoint(ep) {
     const b = bridge();
-    if (!b) return;
-    const ep = readEndpointForm();
-    if (!ep.base_url) {
-      if (ep.mode === 'remote') {
-        markInvalid($('local-ep-url'));
-      } else if (!ep.model_path) {
-        markInvalid($('local-ep-model-path'));
-      } else {
-        notifyMessage('Сначала загрузите модель.');
-      }
-      return;
-    }
-    const btn = $('local-ep-probe');
-    if (btn) btn.disabled = true;
+    if (!b || !ep || checkingEndpoints.has(ep.id)) return;
+    checkingEndpoints.add(ep.id);
+    render();
     try {
-      const res = await b.postAPI('/api/local-endpoint-probe', ep, 22000);
+      const res = await b.postAPI('/api/local-endpoint-probe', ep, 30000);
       const r = res.result || {};
-      if (r.selected_model && !$('local-ep-model').value.trim()) {
-        $('local-ep-model').value = r.selected_model;
-      }
+      const prefix = ep.name ? (ep.name + ': ') : '';
       if (r.ok) {
-        const parts = ['Подключение и инструменты работают'];
+        const parts = ['подключение и инструменты работают'];
         if (r.ttft_ms) parts.push('TTFT ' + r.ttft_ms + ' мс');
         if (r.tokens_per_sec) parts.push(r.tokens_per_sec.toFixed(1) + ' tok/s');
-        notifyMessage(parts.join(', '));
+        notifyMessage(prefix + parts.join(', '));
       } else {
-        notifyMessage(r.error || 'Проверка не пройдена');
+        notifyMessage(prefix + (r.error || 'проверка не пройдена'));
       }
     } catch (err) {
       if (b.showError) b.showError(err);
     } finally {
-      if (btn) btn.disabled = false;
-    }
-  }
-
-  async function benchmarkEndpoint() {
-    const b = bridge();
-    if (!b) return;
-    const ep = readEndpointForm();
-    if (!ep.base_url) {
-      if (ep.mode === 'remote') {
-        markInvalid($('local-ep-url'));
-      } else if (!ep.model_path) {
-        markInvalid($('local-ep-model-path'));
-      } else {
-        notifyMessage('Сначала загрузите модель.');
-      }
-      return;
-    }
-    const btn = $('local-ep-bench');
-    if (btn) btn.disabled = true;
-    try {
-      const res = await b.postAPI('/api/local-endpoint-benchmark', ep, 95000);
-      const r = res.result || {};
-      if (r.model && !$('local-ep-model').value.trim()) {
-        $('local-ep-model').value = r.model;
-      }
-      if (r.ok) {
-        const parts = ['Мини-задача пройдена'];
-        if (r.tokens_per_sec) parts.push(r.tokens_per_sec.toFixed(1) + ' tok/s');
-        if (r.ttft_ms) {
-          parts.push(r.warm_ttft_ms ? ('TTFT ' + r.ttft_ms + ' -> ' + r.warm_ttft_ms + ' мс') : ('TTFT ' + r.ttft_ms + ' мс'));
-        }
-        if (r.cache_hit_percent) parts.push('KV-кэш ' + Math.round(r.cache_hit_percent) + '%');
-        if (r.task_duration_ms) parts.push((r.task_duration_ms / 1000).toFixed(1) + ' с');
-        notifyMessage(parts.join(', '));
-      } else {
-        notifyMessage(r.error || 'Замер не пройден');
-      }
-    } catch (err) {
-      if (b.showError) b.showError(err);
-    } finally {
-      if (btn) btn.disabled = false;
+      checkingEndpoints.delete(ep.id);
+      render();
     }
   }
 
@@ -1123,10 +1060,7 @@
     $('local-presets-cancel')?.addEventListener('click', () => $('local-presets-dialog')?.close());
     $('local-presets-save')?.addEventListener('click', savePresetsDialog);
     $('local-ep-preset-add')?.addEventListener('click', () => addEffortPresetRow({ id: '', name: '', max_steps: 200, step_timeout_s: 240, require_tests: true, require_diff_review: true }));
-    $('local-ep-probe')?.addEventListener('click', probeEndpoint);
-    $('local-ep-bench')?.addEventListener('click', benchmarkEndpoint);
     $('local-ep-save')?.addEventListener('click', saveEndpoint);
-    $('local-ep-url')?.addEventListener('input', syncEndpointActionButtons);
 
     $('local-agent-add')?.addEventListener('click', () => openAgentDialog(null));
     $('local-agent-close')?.addEventListener('click', () => $('local-agent-dialog')?.close());

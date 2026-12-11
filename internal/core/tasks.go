@@ -944,7 +944,11 @@ func normalizeStartTask(r StartTaskRequest) (StartTaskRequest, error) {
 		return r, fmt.Errorf("%w: unsupported agent %q", ErrRejected, r.Provider)
 	}
 	r.Model = strings.TrimSpace(r.Model)
-	if !ValidTaskModel(r.Model) {
+	if r.Provider == "local" {
+		if _, _, err := modelcatalog.Resolve(r.Provider, r.Model); err != nil {
+			return r, fmt.Errorf("%w: model must be a CLI ID or a selection such as gpt-6-astra[effort=high]", ErrRejected)
+		}
+	} else if !ValidTaskModel(r.Model) {
 		return r, fmt.Errorf("%w: model must be a CLI ID or a selection such as gpt-6-astra[effort=high]", ErrRejected)
 	}
 	lock, ok := normalizeLock(r.Lock)
