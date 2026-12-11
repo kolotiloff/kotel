@@ -9612,8 +9612,11 @@
   const modelPicker=$('agent-model-picker');
   const modelSearch=$('agent-model-search');
   let modelEdit=null;
+  function isCustomModelID(id){
+    return Boolean(id)&&id.length<=80&&!/[\s]/.test(id)&&!id.startsWith('-')&&/^[A-Za-z0-9][A-Za-z0-9._:=[\]-]*$/.test(id);
+  }
   function renderModelOptions(){
-    const list=$('agent-model-options'),query=modelSearch.value.trim().toLowerCase();
+    const list=$('agent-model-options'),rawQuery=modelSearch.value.trim(),query=rawQuery.toLowerCase();
     const previouslyFocused=document.activeElement?.dataset.model;
     const options=new Map(modelEdit.options.map(option=>[option.model,option.name]));
     for(const id of modelEdit.saved)if(!options.has(id))options.set(id,modelName(id));
@@ -9635,7 +9638,22 @@
       row.append(title,toggle);list.append(row);buttons.push(toggle);
     }
     list.hidden=buttons.length===0;
-    $('agent-model-empty').hidden=!modelEdit.catalogLoaded||!query||buttons.length!==0;
+    const addBtn=$('agent-model-add');
+    const canAdd=Boolean(modelEdit.catalogLoaded&&rawQuery&&!options.has(rawQuery)&&isCustomModelID(rawQuery));
+    if(addBtn){
+      addBtn.hidden=!canAdd;
+      if(canAdd){
+        addBtn.textContent=tr('Добавить модель «{model}»').replace('{model}',rawQuery);
+        addBtn.disabled=modelEdit.busy;
+        addBtn.onclick=()=>{
+          if(!enableModel(rawQuery))return;
+          if(!modelEdit.saved.includes(rawQuery))modelEdit.saved.push(rawQuery);
+          modelSearch.value='';
+          renderModelOptions();
+        };
+      }
+    }
+    $('agent-model-empty').hidden=!modelEdit.catalogLoaded||!query||buttons.length!==0||canAdd;
     buttons.find(button=>button.dataset.model===previouslyFocused)?.focus({preventScroll:true});
   }
   function modelStatus(message){
