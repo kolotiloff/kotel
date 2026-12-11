@@ -157,6 +157,19 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	var speedSum float64
 	var speedCount int
 	var stepTelemetry []StepTelemetry
+	var priorPromptTokens, priorCachedTokens, priorOutputTokens int64
+	if prevSteps, sErr := journal.LoadStepTelemetry(); sErr == nil && len(prevSteps) > 0 {
+		stepTelemetry = append(stepTelemetry, prevSteps...)
+		for _, ps := range prevSteps {
+			if ps.TokensPerSec > 0 {
+				speedSum += ps.TokensPerSec
+				speedCount++
+			}
+			priorPromptTokens += ps.PromptTokens
+			priorCachedTokens += ps.CachedTokens
+			priorOutputTokens += ps.OutputTokens
+		}
+	}
 	skillsChars := 0
 	if !opts.Messenger {
 		roots := opts.SkillRoots
@@ -166,10 +179,17 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 		skillsChars = len(FormatSkillsPrompt(DiscoverSkills(roots...)))
 	}
 	repeatErrs := 0
+	repeatRejects := 0
+	blockedRepeats := 0
+	callCounts := make(map[string]int)
+	loopBreakReason := ""
 	compactions := 0
+	stepsUsed := 0
 	reviewer := newReviewTracker(opts, profile)
 
+stepLoop:
 	for step := 1; step <= profile.MaxSteps; step++ {
+		stepsUsed = step
 		if ctx.Err() != nil {
 			emit(Event{Type: "failed", Failure: "cancelled", Text: ctx.Err().Error()})
 			return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step - 1, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "cancelled"}, ctx.Err()
@@ -245,8 +265,8 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 		if turnRes.Usage.PromptTokens > 0 {
 			stepCachePct = float64(turnRes.Usage.CachedTokens) * 100 / float64(turnRes.Usage.PromptTokens)
 		}
-		stepTelemetry = append(stepTelemetry, StepTelemetry{
-			Step:            step,
+		stepEntry := StepTelemetry{
+			Step:            len(stepTelemetry) + 1,
 			Action:          summarizeStepAction(parsed.ToolCalls),
 			TokensPerSec:    turnRes.Usage.TokensPerSec,
 			TTFTMs:          turnRes.Usage.TTFTMs,
@@ -254,14 +274,19 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 			CachedTokens:    turnRes.Usage.CachedTokens,
 			OutputTokens:    turnRes.Usage.CompletionTokens,
 			CacheHitPercent: stepCachePct,
-		})
+		}
+		stepTelemetry = append(stepTelemetry, stepEntry)
+		_ = journal.RecordStepTelemetry(stepEntry)
 		var avgSpeed float64
 		if speedCount > 0 {
 			avgSpeed = speedSum / float64(speedCount)
 		}
+		accPrompt := priorPromptTokens + totalUsage.PromptTokens
+		accCached := priorCachedTokens + totalUsage.CachedTokens
+		accOutput := priorOutputTokens + totalUsage.CompletionTokens
 		var totalCachePct float64
-		if totalUsage.PromptTokens > 0 {
-			totalCachePct = float64(totalUsage.CachedTokens) * 100 / float64(totalUsage.PromptTokens)
+		if accPrompt > 0 {
+			totalCachePct = float64(accCached) * 100 / float64(accPrompt)
 		}
 		ctxUsed := lastPromptTokens + turnRes.Usage.CompletionTokens
 		telemetrySnap := &TaskTelemetry{
@@ -270,9 +295,9 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 			TTFTMs:          turnRes.Usage.TTFTMs,
 			CacheHitPercent: totalCachePct,
 			Calls:           len(stepTelemetry),
-			PromptTokens:    totalUsage.PromptTokens,
-			CachedTokens:    totalUsage.CachedTokens,
-			OutputTokens:    totalUsage.CompletionTokens,
+			PromptTokens:    accPrompt,
+			CachedTokens:    accCached,
+			OutputTokens:    accOutput,
 			ContextUsed:     ctxUsed,
 			ContextCapacity: int64(opts.Snapshot.Endpoint.ContextWindow),
 			Breakdown:       estimateContextBreakdown(history, skillsChars, ctxUsed),
@@ -296,12 +321,18 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 
 		if len(parsed.ToolCalls) == 0 {
 			if len(parsed.Rejected) > 0 {
+				repeatRejects++
+				if repeatRejects >= 3 {
+					loopBreakReason = "repeated_rejected_tool_calls"
+					break stepLoop
+				}
 				note := "Your previous tool call was rejected (" + strings.Join(parsed.Rejected, "; ") + "). Use only allowed tools with valid JSON arguments."
 				errMsg := Message{Role: "user", Content: note}
 				_ = journal.AppendMessage(errMsg)
 				history = append(history, errMsg)
 				continue
 			}
+			repeatRejects = 0
 			if reminder, ok := reviewer.NeedsVerification(); ok && step < profile.MaxSteps {
 				emit(Event{Type: "self_review", Model: model, Text: reminder})
 				remMsg := Message{Role: "user", Content: reminder}
@@ -323,10 +354,38 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 			}, nil
 		}
 
+		repeatRejects = 0
 		for _, tc := range parsed.ToolCalls {
 			if ctx.Err() != nil {
 				emit(Event{Type: "failed", Failure: "cancelled", Text: ctx.Err().Error()})
 				return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "cancelled"}, ctx.Err()
+			}
+
+			// Guard against identical non-terminal tool calls looping indefinitely
+			// when the workspace has not changed between calls.
+			callSig := tc.Function.Name + "\x00" + strings.TrimSpace(tc.Function.Arguments)
+			isTerminalCall := tc.Function.Name == "report" || tc.Function.Name == "ask" || tc.Function.Name == "ask_owner"
+			if !isTerminalCall {
+				callCounts[callSig]++
+				if callCounts[callSig] >= 3 {
+					blockedRepeats++
+					blockMsg := fmt.Sprintf("Duplicate tool call blocked: you already called %s with these exact arguments %d times without changing any files. Use the results you already have or provide your final answer now.", tc.Function.Name, callCounts[callSig]-1)
+					toolMsg := Message{
+						Role:       "tool",
+						ToolCallID: tc.ID,
+						Name:       tc.Function.Name,
+						Content:    blockMsg,
+					}
+					if err := journal.AppendMessage(toolMsg); err != nil {
+						return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "journal_error"}, err
+					}
+					history = append(history, toolMsg)
+					if blockedRepeats >= 2 {
+						loopBreakReason = "repeated_tool_calls"
+						break stepLoop
+					}
+					continue
+				}
 			}
 
 			// Gate Kotel's terminal report call when medium/high effort requires
@@ -362,6 +421,15 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 
 			outcome := toolbox.Execute(ctx, tc)
 			reviewer.ObserveTool(tc.Function.Name, tc.Function.Arguments, outcome)
+
+			// If a file-mutating tool succeeded, clear duplicate-call history so
+			// subsequent reads/tests reflect the updated workspace.
+			if mutating && tc.Function.Name != "run_command" && !outcome.IsError {
+				clear(callCounts)
+				blockedRepeats = 0
+			} else if !isTerminalCall && !outcome.Terminal && callCounts[callSig] == 2 {
+				outcome.Output += "\n\n[Note: You already ran this exact tool call with no file changes since. Do not repeat it again; use the information you already have or finish your answer.]"
+			}
 
 			if mutating {
 				errText := ""
@@ -428,6 +496,79 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 				lastErrSig = ""
 				repeatErrs = 0
 			}
+		}
+	}
+
+	// Reached profile.MaxSteps or broke out of a repeated-call loop: run one
+	// final tool-free turn so the user receives a graceful summary instead of
+	// an abrupt exit-code-1 failure with no text.
+	if ctx.Err() == nil {
+		wrapPrompt := fmt.Sprintf(
+			"You reached the step limit (%d steps). Do not call any tools. Summarize clearly what you found or completed so far, and what prevented you from finishing.",
+			profile.MaxSteps,
+		)
+		if loopBreakReason != "" {
+			wrapPrompt = "Tool execution was stopped because you repeated identical or invalid tool calls. Do not call any tools. Using the information you already gathered, provide your clearest final answer now."
+		}
+		wrapMsg := Message{
+			Role:    "user",
+			Content: wrapPrompt,
+		}
+		_ = journal.AppendMessage(wrapMsg)
+		history = append(history, wrapMsg)
+
+		thinkingOpen := false
+		turnRes, sumErr := client.StreamChat(ctx, ChatRequest{
+			Model:           model,
+			Messages:        history,
+			Tools:           nil,
+			ReasoningEffort: profile.Effort,
+		}, StreamCallbacks{
+			OnReasoningDelta: func(delta string) {
+				if !thinkingOpen {
+					thinkingOpen = true
+					emit(Event{Type: "thinking_start", Title: "final-summary"})
+				}
+			},
+			OnTextDelta: func(delta string) {
+				if thinkingOpen {
+					thinkingOpen = false
+					emit(Event{Type: "thinking_end", Title: "final-summary"})
+				}
+				emit(Event{Type: "text_delta", Text: delta})
+			},
+		})
+		if thinkingOpen {
+			emit(Event{Type: "thinking_end", Title: "final-summary"})
+		}
+		if sumErr == nil {
+			totalUsage.Add(turnRes.Usage)
+			parsed := ParseAssistantOutput(turnRes.Text, turnRes.Reasoning, nil, nil, false)
+			summary := strings.TrimSpace(parsed.Text)
+			if summary == "" {
+				summary = strings.TrimSpace(finalText)
+			}
+			limitNote := fmt.Sprintf("Достигнут лимит шагов (%d).", profile.MaxSteps)
+			if loopBreakReason != "" {
+				limitNote = "Остановлено из-за повтора одинаковых вызовов инструментов."
+			}
+			if summary != "" {
+				summary = summary + "\n\n" + limitNote
+			} else {
+				summary = limitNote
+			}
+			_ = journal.AppendMessage(Message{Role: "assistant", Content: summary})
+			emit(Event{Type: "completed", Model: model, Text: summary, Usage: &totalUsage})
+			return RunResult{
+				SessionID:       sessionID,
+				Model:           model,
+				Usage:           totalUsage,
+				FinalText:       summary,
+				Steps:           stepsUsed,
+				Compactions:     compactions,
+				ReviewReminders: reviewer.remindersSent,
+				Completed:       true,
+			}, nil
 		}
 	}
 

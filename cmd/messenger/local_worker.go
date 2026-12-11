@@ -152,6 +152,9 @@ func runLocalWorker(args []string) error {
 		journalPath = filepath.Join(filepath.Dir(dbPath), "local-sessions", sessionID+".jsonl")
 	}
 
+	if endpointURL == "" {
+		endpointURL = strings.TrimSpace(os.Getenv("KOTEL_LOCAL_ENDPOINT_URL"))
+	}
 	if endpointURL != "" {
 		snap.Endpoint.BaseURL = endpointURL
 	}

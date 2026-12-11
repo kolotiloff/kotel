@@ -399,6 +399,31 @@ func (s *Store) SaveTaskLocalSnapshot(taskID string, snap localagent.TaskSnapsho
 	return err
 }
 
+// UpdateTaskLocalSnapshotEndpointURL refreshes only the runtime BaseURL of an
+// existing frozen task snapshot (for example when a managed local engine was
+// started on a new loopback port) while preserving all other frozen fields.
+func (s *Store) UpdateTaskLocalSnapshotEndpointURL(taskID, baseURL string) error {
+	taskID = strings.TrimSpace(taskID)
+	baseURL = strings.TrimSpace(baseURL)
+	if taskID == "" || baseURL == "" {
+		return nil
+	}
+	snap, ok, err := s.TaskLocalSnapshot(taskID)
+	if err != nil || !ok {
+		return err
+	}
+	if snap.Endpoint.BaseURL == baseURL {
+		return nil
+	}
+	snap.Endpoint.BaseURL = baseURL
+	raw, err := json.Marshal(snap)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`UPDATE task_local_snapshots SET snapshot_json = ? WHERE task_id = ?`, string(raw), taskID)
+	return err
+}
+
 // TaskLocalSnapshot returns the frozen local agent snapshot recorded for taskID.
 func (s *Store) TaskLocalSnapshot(taskID string) (localagent.TaskSnapshot, bool, error) {
 	var raw string

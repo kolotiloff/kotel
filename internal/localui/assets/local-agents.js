@@ -7,6 +7,7 @@
   const checkingEndpoints = new Set();
   const busyEngines = new Set();
   let enginePollTimer = null;
+  let pendingVersionSync = false;
   const mbFmt = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
   const totalMbFmt = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
   let dialogMode = 'managed';
@@ -688,6 +689,12 @@
       b.showNotice?.(null);
       if (b.showError) b.showError(err);
       render();
+      refresh();
+    } finally {
+      if (pendingVersionSync && busyEndpoints.size === 0) {
+        pendingVersionSync = false;
+        refresh();
+      }
     }
   }
 
@@ -709,11 +716,18 @@
       b.showNotice?.(wantLoad ? ('Модель ' + label + ' загружена') : ('Модель ' + label + ' выгружена, автозагрузка приостановлена'), 3500);
     } catch (err) {
       busyEndpoints.delete(ep.id);
-      ep.runtime_state = 'error';
-      ep.runtime_error = err.message || 'Не удалось изменить состояние модели';
+      const cur = state.endpoints.find((e) => e.id === ep.id) || ep;
+      cur.runtime_state = 'error';
+      cur.runtime_error = err.message || 'Не удалось изменить состояние модели';
       b.showNotice?.(null);
       if (b.showError) b.showError(err);
       render();
+      refresh();
+    } finally {
+      if (pendingVersionSync && busyEndpoints.size === 0) {
+        pendingVersionSync = false;
+        refresh();
+      }
     }
   }
 
@@ -1076,6 +1090,17 @@
     document.addEventListener('click', (ev) => {
       const tab = ev.target && ev.target.closest && ev.target.closest('[data-tab="agents"]');
       if (tab) refresh();
+    });
+    bridge()?.setLocalModelsVersionHandler?.(() => {
+      const sec = $('local-agents-section');
+      const screen = sec && sec.closest('[data-screen]');
+      const visible = Boolean(sec && !sec.hidden && (!screen || !screen.hidden));
+      if (!visible) return;
+      if (busyEndpoints.size > 0) {
+        pendingVersionSync = true;
+        return;
+      }
+      refresh();
     });
     setTimeout(refresh, 400);
   }

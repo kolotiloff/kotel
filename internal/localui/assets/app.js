@@ -336,8 +336,12 @@
   const providerPaths = {"claude":["m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"],"cursor":["M11.503.131 1.891 5.678a.84.84 0 0 0-.42.726v11.188c0 .3.162.575.42.724l9.609 5.55a1 1 0 0 0 .998 0l9.61-5.55a.84.84 0 0 0 .42-.724V6.404a.84.84 0 0 0-.42-.726L12.497.131a1.01 1.01 0 0 0-.996 0M2.657 6.338h18.55c.263 0 .43.287.297.515L12.23 22.918c-.062.107-.229.064-.229-.06V12.335a.59.59 0 0 0-.295-.51l-9.11-5.257c-.109-.063-.064-.23.061-.23"],"codex":["M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z"]};
   // One-color Antigravity mark from Google's press assets.
   providerPaths.antigravity=['M144.248 149.062C151.748 154.688 162.998 150.938 152.685 140.625C121.748 110.625 128.31 28.125 89.8727 28.125C51.4352 28.125 57.9977 110.625 27.0602 140.625C15.8102 151.875 27.9977 154.688 35.4977 149.062C64.5602 129.375 62.6852 94.6875 89.8727 94.6875C117.06 94.6875 115.185 129.375 144.248 149.062Z'];
-  // Local GPU / chip mark matching the visual weight of Codex and Grok Build.
-  providerPaths.local=['M9 2a1 1 0 0 1 1 1v2h4V3a1 1 0 1 1 2 0v2h1a2 2 0 0 1 2 2v1h2a1 1 0 1 1 0 2h-2v4h2a1 1 0 1 1 0 2h-2v1a2 2 0 0 1-2 2h-1v2a1 1 0 1 1-2 0v-2h-4v2a1 1 0 1 1-2 0v-2H7a2 2 0 0 1-2-2v-1H3a1 1 0 1 1 0-2h2v-4H3a1 1 0 1 1 0-2h2V7a2 2 0 0 1 2-2h1V3a1 1 0 0 1 1-1zm-2 5v10h10V7H7zm2.5 2.5h5v5h-5v-5z'];
+  // Local GPU / chip mark spanning the full 24x24 viewBox to match Codex, Claude and Grok Build.
+  providerPaths.local=[
+    'M6 3.5h12a2.5 2.5 0 0 1 2.5 2.5v12a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 18V6A2.5 2.5 0 0 1 6 3.5ZM6.5 7.5v9a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-9a1 1 0 0 0-1 1Z',
+    'M9.5 8.5h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1Z',
+    'M7 1.5a1 1 0 0 1 1-1h.5a1 1 0 0 1 1 1v2H7v-2ZM14.5 1.5a1 1 0 0 1 1-1h.5a1 1 0 0 1 1 1v2h-2.5v-2ZM7 20.5h2.5v2a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1v-2ZM14.5 20.5H17v2a1 1 0 0 1-1 1h-.5a1 1 0 0 1-1-1v-2ZM1.5 7h2v2.5h-2a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1ZM1.5 14.5h2V17h-2a1 1 0 0 1-1-1v-.5a1 1 0 0 1 1-1ZM20.5 7h2a1 1 0 0 1 1 1v.5a1 1 0 0 1-1 1h-2V7ZM20.5 14.5h2a1 1 0 0 1 1 1v.5a1 1 0 0 1-1 1h-2v-2.5Z',
+  ];
   // Fonts place their capitals differently inside the line box, so a fixed
   // top padding centres control text in one font and not in another. Measure
   // the font in use and set the padding that puts the capitals in the middle.
@@ -465,13 +469,12 @@
     if(actionNotice&&autoHideMs>0)actionNoticeTimer=setTimeout(()=>{actionNotice=null;renderToasts();},autoHideMs);
     renderToasts();
   }
-  // Use the chat footer for task-level notices and the floating notification
-  // layer elsewhere. Never inject global toasts into settings/agent forms.
+  // Keep global notifications strictly in the top-right floating layer (#notices),
+  // never relocating or duplicating them into .am-chat-footer.
   function renderToasts(){
     const box=$('toasts');
     const inTasks=tab==='tasks';
-    if(inTasks)root.querySelector('.am-chat-footer').prepend(box);
-    else $('notices').append(box);
+    if(box.parentNode!==$('notices'))$('notices').append(box);
     box.replaceChildren();
     const taskNotice=inTasks?(taskEditNotices.find(edit=>edit.state!=='pending')||taskEditNotices[0]):null;
     box.hidden=!actionError&&!actionNotice&&!taskNotice;
@@ -567,7 +570,9 @@
     }
     return '';
   }
-  window.__kotelLocalAPI={api,postAPI,showError,showNotice,syncSelects,setLocalAgentNames};
+  let lastLocalModelsVersion='',onLocalModelsVersion=null;
+  function setLocalModelsVersionHandler(fn){onLocalModelsVersion=typeof fn==='function'?fn:null;}
+  window.__kotelLocalAPI={api,postAPI,showError,showNotice,syncSelects,setLocalAgentNames,setLocalModelsVersionHandler};
   api('/api/local-agents',4000).then(r=>{if(r&&r.ok&&r.result&&Array.isArray(r.result.agents))setLocalAgentNames(r.result.agents);}).catch(()=>{});
   function minutes(from,to,now=Date.now()){
     const a=Date.parse(from),b=to?Date.parse(to):now;
@@ -2118,7 +2123,7 @@
   }
   function sidebarTaskModel(task,requestedModel=''){
     // Shared rows already carry the worker's confirmed model in model.
-    const model=task.shared?task.model:task.ran_model||requestedModel;
+    const model=task.shared?task.model:(task.agent==='local'?(task.model||requestedModel||task.ran_model):(task.ran_model||requestedModel));
     return model?modelName(model).replace(/ Medium$/,' Med'):'';
   }
   function parallelAgentLine(computer,provider,state,running,waiting,name){
@@ -3275,11 +3280,20 @@
     if(/^[a-z][a-z0-9.]*(?:-[a-z0-9.]+)*$/i.test(base))return base.replace(/^cursor-(?=.)/i,'').split('-').map(cap).join(' ')+effort;
     return base+effort;
   }
+  function effectiveTaskModel(t){
+    if(!t)return '';
+    if(t.agent==='local')return t.model||t.ran_model||'';
+    return t.ran_model||t.model||'';
+  }
   function taskModelLabel(t){
-    const model=t.ran_model||t.model;
+    const model=effectiveTaskModel(t);
     return model?modelName(model):tr('по умолчанию');
   }
   function taskModelDetail(t){
+    if(t.agent==='local'&&t.model){
+      const label=modelName(t.model);
+      return t.ran_model&&t.ran_model!==label?label+' ('+t.ran_model+')':tr('Выбранная модель')+': '+label;
+    }
     if(t.ran_model)return tr('Модель исполнителя')+': '+t.ran_model;
     return t.model?tr('Выбранная модель')+': '+t.model:tr('Модель по умолчанию');
   }
@@ -4166,26 +4180,37 @@
     $('answer-telemetry-overview').hidden=target!=='overview';
     $('answer-telemetry-usage').hidden=target!=='usage';
     $('answer-telemetry-steps').hidden=target!=='steps';
-    const menu=$('answer-token-menu'),trigger=$('answer-tokens');
+    const menu=$('answer-token-menu'),trigger=activeTokenTrigger||$('answer-tokens');
     if(reposition&&menu.matches(':popover-open'))positionPopover(menu,trigger,null,true);
   }
+  let activeTokenTrigger=null,sharedTokenTask=null;
   function setupComposerTokens(){
-    const trigger=$('answer-tokens'),menu=$('answer-token-menu'),tabs=$('answer-telemetry-tabs');
-    trigger.addEventListener('click',()=>{
-      if(menu.matches(':popover-open')){menu.hidePopover();return;}
-      menu.showPopover({source:trigger});
-      positionPopover(menu,trigger,null,true);
+    const trigger=$('answer-tokens'),sharedTrigger=$('shared-tokens'),menu=$('answer-token-menu'),tabs=$('answer-telemetry-tabs');
+    const toggleFor=(btn)=>{
+      if(menu.matches(':popover-open')&&activeTokenTrigger===btn){menu.hidePopover();return;}
+      activeTokenTrigger=btn;
+      if(btn===sharedTrigger&&sharedTokenTask){
+        renderComposerTokens(sharedTokenTask,taskModelLabel(sharedTokenTask),true,true);
+      }
+      menu.showPopover({source:btn});
+      positionPopover(menu,btn,null,true);
       menu.focus({preventScroll:true});
-    });
+    };
+    trigger.addEventListener('click',()=>toggleFor(trigger));
+    sharedTrigger?.addEventListener('click',()=>toggleFor(sharedTrigger));
     tabs.addEventListener('click',event=>{
       const btn=event.target.closest('button[data-telemetry-tab]');
       if(!btn||btn.hidden)return;
       setComposerTelemetryTab(btn.dataset.telemetryTab,true);
     });
-    menu.addEventListener('toggle',()=>trigger.setAttribute('aria-expanded',String(menu.matches(':popover-open'))));
+    menu.addEventListener('toggle',()=>{
+      const open=menu.matches(':popover-open');
+      trigger.setAttribute('aria-expanded',String(open&&activeTokenTrigger===trigger));
+      sharedTrigger?.setAttribute('aria-expanded',String(open&&activeTokenTrigger===sharedTrigger));
+    });
     menu.addEventListener('keydown',event=>{
       if(event.key!=='Escape')return;
-      event.preventDefault();event.stopPropagation();menu.hidePopover();trigger.focus();
+      event.preventDefault();event.stopPropagation();menu.hidePopover();(activeTokenTrigger||trigger).focus();
     });
     window.addEventListener('resize',()=>menu.hidePopover());
   }
@@ -4351,7 +4376,7 @@
       return seg;
     }));
   }
-  function renderComposerTokens(task,model,available){
+  function renderComposerTokens(task,model,available,menuOnly=false){
     const trigger=$('answer-tokens'),menu=$('answer-token-menu'),speedEl=$('answer-token-speed');
     const current=task.state==='running'?task.quiet?.live_tokens:null;
     const tel=task.telemetry??null;
@@ -4366,16 +4391,18 @@
     const hasUsage=(usageIn+usageOut)>0;
     const hasRich=Boolean(tel||hasUsage);
     const hidden=!available||(!model&&!hasContext&&current==null&&!task.usage&&!tel);
-    if(trigger.dataset.task!==task.id||hidden){
-      menu.hidePopover();
-      composerTelemetryTab='overview';
+    if(!menuOnly){
+      if(trigger.dataset.task!==task.id||hidden){
+        menu.hidePopover();
+        composerTelemetryTab='overview';
+      }
+      trigger.dataset.task=task.id;
+      trigger.hidden=hidden;
+      trigger.toggleAttribute('data-context-known',hasContext);
+      trigger.classList.toggle('has-speed',hasSpeed);
+      speedEl.hidden=!hasSpeed;
+      speedEl.textContent=hasSpeed?formatTokRate(liveSpeed):'';
     }
-    trigger.dataset.task=task.id;
-    trigger.hidden=hidden;
-    trigger.toggleAttribute('data-context-known',hasContext);
-    trigger.classList.toggle('has-speed',hasSpeed);
-    speedEl.hidden=!hasSpeed;
-    speedEl.textContent=hasSpeed?formatTokRate(liveSpeed):'';
     menu.classList.toggle('has-rich',hasRich);
 
     const tabs=$('answer-telemetry-tabs');
@@ -4621,7 +4648,7 @@
       }
       return;
     }
-    if(task){renderFeed({...task,quiet:feed.task.quiet,context_window:feed.task.context_window,telemetry:feed.task.telemetry},prependHistory);restoreRecalledNotes();return;}
+    if(task){renderFeed({...task,quiet:feed.task.quiet,context_window:feed.task.context_window,telemetry:feed.task.telemetry,usage:feed.task.usage??task.usage},prependHistory);restoreRecalledNotes();return;}
     $('answer-token-menu').hidePopover();
     $('compose').hidden=true;$('lost-bar').hidden=true;feedSignature='';$('to-bottom').hidden=true;
     feedShown='';feedNeedsPosition=false;
@@ -4769,6 +4796,7 @@
   function closeSharedChat(){
     sharedChat?.pending?.abort();
     sharedChat=null;
+    sharedTokenTask=null;
     $('shared-compose').hidden=true;
     $('shared-context').hidden=true;
   }
@@ -4795,12 +4823,26 @@
       modelEl.hidden=false;
     }else modelEl.hidden=true;
     showComposerAccess($('shared-access'),null,compName,true,t.agent);
-    const tokEl=$('shared-tokens');
-    if(t.tokens>0){
-      tokEl.textContent=tokensText(t.tokens)+tr(' т.');
-      tokEl.title=tokensText(t.tokens)+tr(' токенов');
-      tokEl.hidden=false;
-    }else tokEl.hidden=true;
+    const tokBtn=$('shared-tokens'),tokCount=$('shared-token-count');
+    const hasSharedStats=Boolean(t.tokens>0||t.usage||t.telemetry||textLabel);
+    if(hasSharedStats){
+      sharedTokenTask={...t,usage:t.usage||(t.tokens>0?{input_tokens:t.tokens,output_tokens:0}:null)};
+      if(t.tokens>0){
+        tokCount.textContent=tokensText(t.tokens)+tr(' т.');
+        tokCount.hidden=false;
+        tokBtn.classList.add('has-speed');
+        tokBtn.title=tokensText(t.tokens)+tr(' токенов');
+      }else{
+        tokCount.textContent='';
+        tokCount.hidden=true;
+        tokBtn.classList.remove('has-speed');
+        tokBtn.title=tr('Контекстное окно и статистика');
+      }
+      tokBtn.hidden=false;
+    }else{
+      sharedTokenTask=null;
+      tokBtn.hidden=true;
+    }
     field.hidden=!showInput;
     if(!showInput)$('shared-note-status').hidden=true;
     ctx.hidden=false;
@@ -5183,7 +5225,7 @@
           if(!sharedChatCurrent(chat)||chat.queuedHistory)return;
         }
         chat.watchMisses=(chat.watchMisses||0)+1;
-        if(!chat.loaded||!retryable||chat.watchMisses>=2){
+        if(!chat.loaded||!retryable){
           sharedChatStatus(target,tr('Повторить'),()=>loadSharedChat(chat));
           target.prepend(chatStatus(failureMessage));
         }
@@ -7138,10 +7180,11 @@
     const pending=continuationSettings.get(t.id)||{};
     const model=$('answer-model'),access=$('answer-access');
     const editable=canSelectContinuationSettings(t)&&!answering&&!stopProgress(t);
-    const current=t.ran_model||t.model||'';
+    const current=effectiveTaskModel(t);
     const key=t.agent+':'+current;
     const choices=continuationModels(t);
-    const currentChoice=[key,(names[t.agent]||t.agent)+' '+(current?modelName(current):taskModelLabel(t))];
+    const currentLabel=t.agent==='local'?(current?modelName(current):taskModelLabel(t)):((names[t.agent]||t.agent)+' '+(current?modelName(current):taskModelLabel(t)));
+    const currentChoice=[key,currentLabel];
     const modelOptions=choices.some(([id])=>id===key)?choices:[currentChoice,...choices];
     const selectedKey=pending.model?t.agent+':'+pending.model:key;
     if(pending.model&&!modelOptions.some(([id])=>id===selectedKey)){
@@ -7169,7 +7212,7 @@
     const task=selectedTaskRow();
     if(!canSelectContinuationSettings(task))return;
     const model=event.currentTarget.value.slice(task.agent.length+1);
-    setContinuationSetting(task,'model',model===(task.ran_model||task.model||'')?'':model);
+    setContinuationSetting(task,'model',model===effectiveTaskModel(task)?'':model);
   });
   $('answer-access').addEventListener('click',event=>{
     const task=selectedTaskRow(),button=event.currentTarget,rect=button.getBoundingClientRect();
@@ -8136,6 +8179,11 @@
       syncStopSubmissions(v.tasks);
       const previousScope=windowHistoryScope;
       windowHistoryScope=taskWindowQuery();
+      const lmVersion=typeof v.local_models_version==='string'?v.local_models_version:'';
+      if(lmVersion!==lastLocalModelsVersion){
+        lastLocalModelsVersion=lmVersion;
+        onLocalModelsVersion?.(lmVersion);
+      }
       const signature=JSON.stringify(v);
       if(signature!==viewSignature||(v.history_paged&&previousScope!==windowHistoryScope)){
         syncTaskHistory(v);

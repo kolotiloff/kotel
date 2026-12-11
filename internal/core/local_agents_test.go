@@ -151,3 +151,85 @@ func TestSyncLocalProviderNewlineModelsAndRepair(t *testing.T) {
 		t.Fatalf("repaired models = %v, want %v (raw=%q)", got, want, raw)
 	}
 }
+
+func TestRemoteStartTaskLocalProviderSkipsSenderModelList(t *testing.T) {
+	p := newNetPair(t)
+
+	// Peer B has its own local endpoint and local agent la-pc1, and runs a release
+	// version where usesCoordinatorModels(peer.Version) is true.
+	if err := p.b.st.SaveLocalEndpoint(localagent.EndpointConfig{
+		ID:      "ep-pc1",
+		Name:    "Qwen-PC1",
+		Mode:    localagent.EndpointModeRemote,
+		BaseURL: "http://127.0.0.1:18080/v1",
+		Model:   "Qwen4-35B",
+		Engine:  localagent.EngineLlamaCpp,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.b.st.SaveLocalAgent(localagent.AgentConfig{
+		ID:         "la-pc1",
+		Name:       "PC1 Coder",
+		EndpointID: "ep-pc1",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.b.st.SyncLocalProvider("local-worker"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Peer A (sender) has a different local agent (la-mac) and does NOT know la-pc1.
+	if err := p.a.st.SaveLocalEndpoint(localagent.EndpointConfig{
+		ID:      "ep-mac",
+		Name:    "Qwen-Mac",
+		Mode:    localagent.EndpointModeRemote,
+		BaseURL: "http://127.0.0.1:18081/v1",
+		Model:   "Qwen3-4B",
+		Engine:  localagent.EngineLlamaCpp,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.a.st.SaveLocalAgent(localagent.AgentConfig{
+		ID:         "la-mac",
+		Name:       "Mac Coder",
+		EndpointID: "ep-mac",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.a.st.SyncLocalProvider("local-worker"); err != nil {
+		t.Fatal(err)
+	}
+
+	peerAgents := []NetAgent{{Agent: "claude"}, {Agent: "codex"}, {Agent: "local", Models: []string{"la-pc1[effort=low]", "la-pc1[effort=medium]", "la-pc1[effort=high]"}}}
+	if err := p.a.st.SetNetwork(testBroker, HostPeerID, []NetPeer{{ID: "dev-b", Name: "PC-1", Version: "1.0.36", Age: 1, Agents: peerAgents}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.b.st.SetNetwork(testBroker, "dev-b", []NetPeer{{ID: HostPeerID, Name: "Mac", Version: "1.0.36", Host: true, Age: 1, Agents: []NetAgent{{Agent: "local"}}}}); err != nil {
+		t.Fatal(err)
+	}
+
+	id, created, err := p.a.st.StartTask(StartTaskRequest{
+		Project:  "Game",
+		OpID:     "op-remote-local-1",
+		Computer: "dev-b",
+		Provider: "local",
+		Model:    "la-pc1[effort=medium]",
+		Text:     "Run on PC-1 local model",
+	})
+	if err != nil || !created {
+		t.Fatalf("remote StartTask for provider=local failed: created=%v err=%v", created, err)
+	}
+
+	p.carry(t, true)
+	mirror := p.mirror(t, id)
+	if mirror.Provider != "local" {
+		t.Fatalf("mirror provider = %q, want local", mirror.Provider)
+	}
+	snap, ok, err := p.b.st.TaskLocalSnapshot(mirror.ID)
+	if err != nil || !ok {
+		t.Fatalf("TaskLocalSnapshot on receiver missing: ok=%v err=%v", ok, err)
+	}
+	if snap.Agent.ID != "la-pc1" || snap.Endpoint.ID != "ep-pc1" {
+		t.Fatalf("unexpected receiver snapshot: %+v", snap)
+	}
+}
