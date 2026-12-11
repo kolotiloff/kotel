@@ -1482,6 +1482,7 @@
   'Замер':'Run',
   'Сравнение':'Compare',
   'Например: Qwen4 на qwen4_fast vs Codex High':'For example: Qwen4 on qwen4_fast vs Codex High',
+  'Добавить модель «{model}»':'Add model “{model}”',
   };
   window.amLang=lang;
   // Read a sample in the voice language, even when the interface uses another one.

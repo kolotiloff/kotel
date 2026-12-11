@@ -9493,7 +9493,7 @@
   const preferredTaskModels={codex:'gpt-6.2-sol[effort=medium]',claude:'claude-sonnet-5-5[effort=medium]',cursor:'cursor-grok-4.6-medium',antigravity:'gemini-4-neon-medium'};
   // Starting lists, the same as the store's (T-061, T-098); shown for an
   // agent whose list is still empty and saved with the dialog.
-  const defaultModels={claude:['claude-haiku-5-5[effort=low]','claude-sonnet-5-5[effort=medium]','claude-opus-5-5[effort=medium]','claude-fable-5-2[effort=high]'],codex:['gpt-6-luna[effort=high]','gpt-6.2-sol[effort=low]','gpt-6.2-sol[effort=medium]','gpt-6.2-sol[effort=high]','gpt-6.2-astra[effort=medium]','gpt-6.2-astra[effort=high]'],cursor:['composer-2.5','cursor-grok-4.6-medium','grok-4.7-medium','grok-4.7-high'],antigravity:['gemini-4-hydrogen-medium','gemini-4-carbon-medium','gemini-4-neon-medium','gemini-4-neon-high']};
+  const defaultModels={claude:['claude-haiku-5-5[effort=low]','claude-sonnet-5-5[effort=medium]','claude-opus-5-5[effort=medium]','claude-fable-5-2[effort=high]'],codex:['gpt-6-luna[effort=high]','gpt-6.2-sol[effort=low]','gpt-6.2-sol[effort=medium]','gpt-6.2-sol[effort=high]','gpt-6.3-astra[effort=medium]','gpt-6.3-astra[effort=high]'],cursor:['composer-2.5','cursor-grok-4.6-medium','grok-4.7-medium','grok-4.7-high'],antigravity:['gemini-4-hydrogen-medium','gemini-4-carbon-medium','gemini-4-neon-medium','gemini-4-neon-high']};
   function configuredModels(provider){
     const agent=(view?.agents||[]).find(a=>a.agent===provider);
     return view?.coordinator_models?.[provider]??(agent?agent.models||[]:defaultModels[provider]||[]);
@@ -9612,8 +9612,11 @@
   const modelPicker=$('agent-model-picker');
   const modelSearch=$('agent-model-search');
   let modelEdit=null;
+  function isCustomModelID(id){
+    return Boolean(id)&&id.length<=80&&!/[\s]/.test(id)&&!id.startsWith('-')&&/^[A-Za-z0-9][A-Za-z0-9._:=[\]-]*$/.test(id);
+  }
   function renderModelOptions(){
-    const list=$('agent-model-options'),query=modelSearch.value.trim().toLowerCase();
+    const list=$('agent-model-options'),rawQuery=modelSearch.value.trim(),query=rawQuery.toLowerCase();
     const previouslyFocused=document.activeElement?.dataset.model;
     const options=new Map(modelEdit.options.map(option=>[option.model,option.name]));
     for(const id of modelEdit.saved)if(!options.has(id))options.set(id,modelName(id));
@@ -9635,7 +9638,22 @@
       row.append(title,toggle);list.append(row);buttons.push(toggle);
     }
     list.hidden=buttons.length===0;
-    $('agent-model-empty').hidden=!modelEdit.catalogLoaded||!query||buttons.length!==0;
+    const addBtn=$('agent-model-add');
+    const canAdd=Boolean(modelEdit.catalogLoaded&&rawQuery&&!options.has(rawQuery)&&isCustomModelID(rawQuery));
+    if(addBtn){
+      addBtn.hidden=!canAdd;
+      if(canAdd){
+        addBtn.textContent=tr('Добавить модель «{model}»').replace('{model}',rawQuery);
+        addBtn.disabled=modelEdit.busy;
+        addBtn.onclick=()=>{
+          if(!enableModel(rawQuery))return;
+          if(!modelEdit.saved.includes(rawQuery))modelEdit.saved.push(rawQuery);
+          modelSearch.value='';
+          renderModelOptions();
+        };
+      }
+    }
+    $('agent-model-empty').hidden=!modelEdit.catalogLoaded||!query||buttons.length!==0||canAdd;
     buttons.find(button=>button.dataset.model===previouslyFocused)?.focus({preventScroll:true});
   }
   function modelStatus(message){
