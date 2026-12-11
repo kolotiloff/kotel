@@ -172,10 +172,7 @@ func runLocalWorker(args []string) error {
 		snap.Endpoint.Engine = engine
 	}
 	if modelOverride != "" {
-		snap.Agent.Model = modelOverride
-		if snap.Endpoint.Model == "" {
-			snap.Endpoint.Model = modelOverride
-		}
+		effort = applyLocalWorkerModelOverride(&snap, modelOverride, effort)
 	}
 	if readOnly {
 		snap.Agent.ReadOnly = true
@@ -233,4 +230,29 @@ func runLocalWorker(args []string) error {
 		return fmt.Errorf("local-worker failed (%s): %w", res.Failure, err)
 	}
 	return nil
+}
+
+// applyLocalWorkerModelOverride preserves the endpoint's real LLM model name
+// when Kotel passes the local agent+effort selector (e.g. "la-xxx[effort=high]")
+// via --model for a task run, while still allowing direct model overrides in
+// standalone CLI invocations.
+func applyLocalWorkerModelOverride(snap *localagent.TaskSnapshot, modelOverride, effort string) string {
+	modelOverride = strings.TrimSpace(modelOverride)
+	if modelOverride == "" || snap == nil {
+		return effort
+	}
+	if snap.Agent.ID != "" {
+		selAgent, selEffort := localagent.ParseAgentEffortSelector(modelOverride)
+		if selAgent == snap.Agent.ID || strings.HasPrefix(modelOverride, "la-") {
+			if selEffort != "" && effort == "" {
+				return selEffort
+			}
+			return effort
+		}
+	}
+	snap.Agent.Model = modelOverride
+	if snap.Endpoint.Model == "" {
+		snap.Endpoint.Model = modelOverride
+	}
+	return effort
 }
