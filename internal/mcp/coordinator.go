@@ -74,7 +74,8 @@ const coordinatorInstructions = `Kotel: start tasks for worker agents in this pr
 - ` + adapters.CoordinatorRoutingInstructions + `
 - start_task starts one task in a new worker session. Give every task a unique op_id and reuse it only to retry the same call after a lost response.
 - One chat is the project's coordinator at a time: the newest chat that waits or acts. If wait answers superseded: true, another chat took over; stop, do not call wait again, and tell the owner, unless they ask you to take over again.
-- A new chat starts from the current state, not from the history: first call tasks, which gives the open tasks, their open questions and the event cursor, then wait with after = that cursor. Never wait from 0 in a new chat: it replays every old event of the project. Agreements of an earlier coordinator chat that are not in the project's rules or files are not known here; ask the owner when it matters.
+- A new chat starts from the current state, not from the history: first call tasks (which gives the open tasks, their open questions and the event cursor) and project_brief (to see active_holds, goal, current_focus, machine_rules, machine_states, owner_agreements, blockers and next_steps), then wait with after = that cursor. Never wait from 0 in a new chat: it replays every old event of the project. Update project_brief with save_project_context on meaningful changes (goal, focus, agreements, holds, blockers, next_steps — not every turn). Use search_task_archive to look up past finished/archived tasks by keyword, status or file instead of re-reading full history. Use set_machine_state to set or clear computer holds (none, after_current, paused) and tags.
+- Work decomposition & token economy: split large work into atomic 15-45 minute steps with clear acceptance criteria, batch small routine edits into one task, choose model profiles appropriately (light/fast models for small routine edits, default for standard implementation, heavy/high-effort models for architecture and hard investigations), and stop on diminishing returns after 2 low-yield passes.
 - wait returns the events of this project's tasks after the cursor: a report, a question for you, a failure, an interruption, a block or a cancellation; with none, it blocks until one comes or timeout_seconds pass (default 60, at most 120). Always pass after = the cursor from the previous wait. When it returns events, act on them (answer questions with answer, tell the owner about reports). If it says more: true, more events are ready: call wait again at once with the new cursor.
 - agent_version checks one registered agent CLI on this computer or another computer in your own network. It runs only the CLI version query, with no worker or model call. If it returns waiting, pass only the same request_id to read the answer without starting another check. A missing reply can mean the other computer has older Kotel or is unreachable.
 - rename_computer renames this computer or another computer in My Network while preserving its computer ID and tasks.
@@ -455,15 +456,21 @@ func coordinatorTools() []map[string]any {
 			})},
 		{"name": "start_task", "description": "Queue a task in a new worker session in this project's registered folder on the chosen computer. A team executor uses its restricted Claude profile and must admit the task under its network's policy. Returns the task id and known model settings. Read tasks for the reported model if the worker has not started yet. Repeating a call with the same op_id returns the same task.",
 			"inputSchema": obj(map[string]any{
-				"access":            map[string]any{"type": "string", "enum": []string{"standard", "full"}, "description": "Optional. Omit for executor default. Full access requires permission on the executing computer and is unavailable for team assignments."},
-				"op_id":             str("unique id of this operation, for safe retries"),
-				"agent":             agent,
-				"text":              map[string]any{"type": "string", "minLength": 1, "maxLength": core.MaxTaskText, "description": "the task: what to do and what to report"},
-				"title":             map[string]any{"type": "string", "maxLength": core.MaxTaskTitle, "description": "short title shown in the window"},
-				"computer":          str("executor id from list_agents: this computer (the default), another computer on your network, or an eligible team- id"),
-				"model":             map[string]any{"type": "string", "maxLength": 80, "description": "Choose a suitable exact value from this agent's models in list_agents. Copy effort selections unchanged, e.g. gpt-6.2-astra[effort=high]. Omit to use the executor's CLI default on your own network or the first offered model for a team executor. Never guess a model or retry after rejection."},
-				"lock":              map[string]any{"type": "string", "maxLength": core.MaxTaskLock, "description": "optional name of a shared resource, for example shared-device; set it only if another task must not use that same resource at the same time; unavailable for team assignments"},
-				"coordinator_model": map[string]any{"type": "string", "maxLength": 80, "description": "The model of your own coordinator chat, shown in its message header. Include it only when supplied by your client or the owner. Never infer it from the worker model."},
+				"access":             map[string]any{"type": "string", "enum": []string{"standard", "full"}, "description": "Optional. Omit for executor default. Full access requires permission on the executing computer and is unavailable for team assignments."},
+				"op_id":              str("unique id of this operation, for safe retries"),
+				"agent":              agent,
+				"text":               map[string]any{"type": "string", "minLength": 1, "maxLength": core.MaxTaskText, "description": "the task: what to do and what to report"},
+				"title":              map[string]any{"type": "string", "maxLength": core.MaxTaskTitle, "description": "short title shown in the window"},
+				"computer":           str("executor id from list_agents: this computer (the default), another computer on your network, or an eligible team- id"),
+				"model":              map[string]any{"type": "string", "maxLength": 80, "description": "Choose a suitable exact value from this agent's models in list_agents. Copy effort selections unchanged, e.g. gpt-6.2-astra[effort=high]. Omit to use the executor's CLI default on your own network or the first offered model for a team executor. Never guess a model or retry after rejection."},
+				"lock":               map[string]any{"type": "string", "maxLength": core.MaxTaskLock, "description": "optional name of a shared resource, for example shared-device; set it only if another task must not use that same resource at the same time; unavailable for team assignments"},
+				"coordinator_model":  map[string]any{"type": "string", "maxLength": 80, "description": "The model of your own coordinator chat, shown in its message header. Include it only when supplied by your client or the owner. Never infer it from the worker model."},
+				"override_hold":      map[string]any{"type": "boolean", "description": "optional: bypass a paused or after_current hold on the target computer"},
+				"parallel":           map[string]any{"type": "boolean", "description": "optional: allow starting alongside another running task on the same computer without a queued_behind notice"},
+				"soft_budget_min":    map[string]any{"type": "integer", "minimum": 1, "description": "optional soft time budget in minutes (default 60) before budget_warning alerts you"},
+				"soft_budget_tokens": map[string]any{"type": "integer", "minimum": 1, "description": "optional soft token budget (default 40M) before budget_warning alerts you"},
+				"hard_budget_min":    map[string]any{"type": "integer", "minimum": 1, "description": "optional hard time budget in minutes for a stronger budget_warning alert (never auto-kills workers)"},
+				"hard_budget_tokens": map[string]any{"type": "integer", "minimum": 1, "description": "optional hard token budget for a stronger budget_warning alert (never auto-kills workers)"},
 			}, "op_id", "agent", "text")},
 		{"name": "wait", "description": "Return the events of this project's tasks after the cursor; with none, block until one arrives or timeout_seconds pass (default 60, at most 120). Costs no tokens while blocked. Follow the returned waiting instructions: a background shell session alone does not wake an idle chat. Always pass after. Returns a bounded batch; more: true means further events are ready, so call wait again at once with the new cursor.",
 			"inputSchema": obj(map[string]any{
@@ -602,6 +609,32 @@ func coordinatorTools() []map[string]any {
 			"inputSchema": obj(map[string]any{
 				"run_id": str("run id from list_benchmarks or run_benchmark"),
 			}, "run_id")},
+		{"name": "project_brief", "description": "Return a compact 1-screen brief for this project: active_holds first, goal, current_focus, machine_rules, machine_states (holds/tags), owner_agreements, blockers, next_steps, live active tasks summary, and context_stale_events.",
+			"inputSchema": obj(map[string]any{})},
+		{"name": "save_project_context", "description": "Update or clear fields in this project's compact project_brief using a flat merge/replace patch, and reset context_stale_events to 0. Pass empty string or empty array to clear a field.",
+			"inputSchema": obj(map[string]any{
+				"goal":             map[string]any{"type": "string", "maxLength": core.MaxProjectContextText, "description": "project goal (max 500 chars; empty string clears)"},
+				"current_focus":    map[string]any{"type": "string", "maxLength": core.MaxProjectContextText, "description": "current focus (max 500 chars; empty string clears)"},
+				"owner_agreements": map[string]any{"type": "array", "maxItems": core.MaxOwnerAgreements, "items": map[string]any{"type": "string", "maxLength": core.MaxProjectContextListItem}, "description": "standing agreements with the owner (max 20 items; empty array clears)"},
+				"machine_rules":    map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "map of computer name/id to short status/rule; empty string value deletes a key, empty object {} clears all"},
+				"active_holds":     map[string]any{"type": "array", "maxItems": core.MaxActiveHolds, "items": map[string]any{"type": "string", "maxLength": core.MaxProjectContextListItem}, "description": "active project-wide holds such as commit freezes (max 10 items; empty array clears)"},
+				"blockers":         map[string]any{"type": "array", "maxItems": core.MaxBlockers, "items": map[string]any{"type": "string", "maxLength": core.MaxProjectContextListItem}, "description": "current blockers (max 10 items; empty array clears)"},
+				"next_steps":       map[string]any{"type": "array", "maxItems": core.MaxNextSteps, "items": map[string]any{"type": "string", "maxLength": core.MaxProjectContextListItem}, "description": "planned next steps (max 10 items; empty array clears)"},
+			})},
+		{"name": "search_task_archive", "description": "Search finished and archived tasks in this project using full-text search (FTS5) and optional status/file filters.",
+			"inputSchema": obj(map[string]any{
+				"query":  str("search text (matched across title, summary, problems, files, commit_ref)"),
+				"status": str("optional status filter, e.g. done or failed"),
+				"file":   str("optional file path substring filter"),
+				"limit":  map[string]any{"type": "integer", "minimum": 1, "maximum": core.MaxArchiveSearchLimit, "description": fmt.Sprintf("max results (default %d, max %d)", core.DefaultArchiveSearchLimit, core.MaxArchiveSearchLimit)},
+			})},
+		{"name": "set_machine_state", "description": "Set a computer's dispatch hold (none, after_current, paused), reason, and optional tags.",
+			"inputSchema": obj(map[string]any{
+				"computer": str("computer id from list_agents; omit for this computer"),
+				"hold":     map[string]any{"type": "string", "enum": []string{core.MachineHoldNone, core.MachineHoldAfterCurrent, core.MachineHoldPaused}, "description": "dispatch hold mode: none, after_current, or paused"},
+				"reason":   map[string]any{"type": "string", "maxLength": core.MaxMachineReason, "description": "short reason for the hold"},
+				"tags":     map[string]any{"type": "array", "maxItems": core.MaxMachineTags, "items": map[string]any{"type": "string", "maxLength": core.MaxMachineTagLen}, "description": "optional descriptive tags for this computer; omit to keep existing tags, pass [] to clear"},
+			}, "hold")},
 	}
 }
 
@@ -689,15 +722,21 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 		return c.agentVersion(ctx, a.Computer, adapters.ProviderID(a.Agent), a.RequestID)
 	case "start_task":
 		var a struct {
-			Access      string `json:"access"`
-			OpID        string `json:"op_id"`
-			Agent       string `json:"agent"`
-			Text        string `json:"text"`
-			Title       string `json:"title"`
-			Computer    string `json:"computer"`
-			Model       string `json:"model"`
-			SenderModel string `json:"coordinator_model"`
-			Lock        string `json:"lock"`
+			Access           string `json:"access"`
+			OpID             string `json:"op_id"`
+			Agent            string `json:"agent"`
+			Text             string `json:"text"`
+			Title            string `json:"title"`
+			Computer         string `json:"computer"`
+			Model            string `json:"model"`
+			SenderModel      string `json:"coordinator_model"`
+			Lock             string `json:"lock"`
+			OverrideHold     bool   `json:"override_hold"`
+			Parallel         bool   `json:"parallel"`
+			SoftBudgetMin    int    `json:"soft_budget_min"`
+			SoftBudgetTokens int64  `json:"soft_budget_tokens"`
+			HardBudgetMin    int    `json:"hard_budget_min"`
+			HardBudgetTokens int64  `json:"hard_budget_tokens"`
 			// Open coordinator chats may still send these fields from the old schema.
 			LegacyTaskType   json.RawMessage `json:"task_type"`
 			LegacyDifficulty json.RawMessage `json:"difficulty"`
@@ -707,16 +746,28 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 			return nil, err
 		}
 		a.Agent = adapters.ProviderID(a.Agent)
+		queuedBehind, err := c.checkMachineDispatch(a.Computer, a.OverrideHold, a.Parallel)
+		if err != nil {
+			return nil, err
+		}
 		sender := c.messageSender(a.SenderModel)
 		id, created, err := c.store.StartTask(core.StartTaskRequest{Project: c.project, Access: a.Access, OpID: a.OpID, Computer: a.Computer, Provider: a.Agent, Title: a.Title, Text: a.Text, Model: a.Model, Lock: a.Lock, SenderAgent: sender.Agent, SenderModel: sender.Model})
 		if err != nil {
 			return nil, err
+		}
+		if created {
+			if err := c.store.SetTaskBudgets(id, a.SoftBudgetMin, a.SoftBudgetTokens, a.HardBudgetMin, a.HardBudgetTokens); err != nil {
+				return nil, err
+			}
 		}
 		model := describeTaskModel(strings.TrimSpace(a.Model), "")
 		if task, err := c.store.TaskByID(id); err == nil {
 			model = describeTaskModel(task.Model, task.RanModel)
 		}
 		out := map[string]any{"task_id": id, "created": created, "next": "Call wait to receive its report.", "waiting": c.waitingInstructions(), "model_selection": model.ModelSelection}
+		if queuedBehind != "" && queuedBehind != id {
+			out["queued_behind"] = queuedBehind
+		}
 		for key, value := range map[string]string{"requested_model": model.RequestedModel, "requested_reasoning_effort": model.RequestedEffort, "ran_model": model.RanModel, "reasoning_effort": model.ReasoningEffort} {
 			if value != "" {
 				out[key] = value
@@ -1145,6 +1196,40 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 			return nil, err
 		}
 		return c.installAgentCLI(ctx, a.Computer, adapters.ProviderID(a.Agent), a.RequestID)
+	case "project_brief":
+		var a struct{}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		return c.projectBrief()
+	case "save_project_context":
+		var a core.ProjectContextPatch
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		return c.saveProjectContext(a)
+	case "search_task_archive":
+		var a struct {
+			Query  string `json:"query"`
+			Status string `json:"status"`
+			File   string `json:"file"`
+			Limit  int    `json:"limit"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		return c.searchTaskArchive(a.Query, a.Status, a.File, a.Limit)
+	case "set_machine_state":
+		var a struct {
+			Computer string   `json:"computer"`
+			Hold     string   `json:"hold"`
+			Reason   string   `json:"reason"`
+			Tags     []string `json:"tags"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		return c.setMachineState(a.Computer, a.Hold, a.Reason, a.Tags)
 	}
 	return nil, fmt.Errorf("unknown tool %q", p.Name)
 }
@@ -1281,6 +1366,12 @@ type coordinatorTask struct {
 	ActiveCommand               string `json:"active_command,omitempty"`
 	ActiveCommandObservedAt     string `json:"active_command_observed_at,omitempty"`
 	ActiveCommandElapsedSeconds *int   `json:"active_command_elapsed_seconds,omitempty"`
+	// Live elapsed time, token telemetry, and soft/hard budget watchdog warning for running tasks.
+	ElapsedSec     *int64 `json:"elapsed_sec,omitempty"`
+	ElapsedText    string `json:"elapsed_text,omitempty"`
+	LiveTokens     int64  `json:"live_tokens,omitempty"`
+	LiveTokensText string `json:"live_tokens_text,omitempty"`
+	BudgetWarning  string `json:"budget_warning,omitempty"`
 }
 
 func elapsedSince(now time.Time, timestamp string) *int {
@@ -1312,7 +1403,9 @@ func (c *coordinator) tasks(state string, limit int, ifVersion string) (any, err
 		return nil, err
 	}
 	if ifVersion != "" && ifVersion == version {
-		return c.withWatch(map[string]any{"unchanged": true, "version": version, "cursor": cursor}, cursor), nil
+		unchanged := c.withWatch(map[string]any{"unchanged": true, "version": version, "cursor": cursor}, cursor)
+		c.attachProjectMemoryHints(unchanged)
+		return unchanged, nil
 	}
 	tasks, err := c.store.Tasks(c.project, coordinatorTaskMax)
 	if err != nil {
@@ -1359,6 +1452,9 @@ func (c *coordinator) tasks(state string, limit int, ifVersion string) (any, err
 			return nil, err
 		}
 		item.Tokens = a.Tokens
+		if t.State == "running" {
+			item.ElapsedSec, item.ElapsedText, item.LiveTokens, item.LiveTokensText, item.BudgetWarning = computeRunningMetrics(now, t.CreatedAt, a)
+		}
 		if !closedTaskStates[t.State] {
 			item.LastActivity, item.LastActivityAt = a.Last, a.At
 			if item.WaitingForResource, item.WaitingForLock, err = c.store.ProjectTaskLock(c.project, t.ID); err != nil {
@@ -1401,6 +1497,7 @@ func (c *coordinator) tasks(state string, limit int, ifVersion string) (any, err
 	if more {
 		result["more"] = true
 	}
+	c.attachProjectMemoryHints(result)
 	return result, nil
 }
 
@@ -1462,14 +1559,23 @@ func (c *coordinator) wait(ctx context.Context, after int64, timeout time.Durati
 			if idle, err := c.store.IdleComputers(c.project, events); err == nil && len(idle) > 0 {
 				result["idle_computers"] = idle
 			}
+			c.attachProjectMemoryHints(result)
+			if bw := c.runningBudgetWarnings(time.Now()); len(bw) > 0 {
+				result["budget_warnings"] = bw
+			}
 			return c.withWatch(result, cursor), nil
 		}
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		case <-deadline.C:
-			return c.withWatch(map[string]any{"events": []core.TaskEvent{}, "cursor": after, "timed_out": true,
-				"next": fmt.Sprintf("Nothing yet. Call wait again with after=%d.", after)}, after), nil
+			res := map[string]any{"events": []core.TaskEvent{}, "cursor": after, "timed_out": true,
+				"next": fmt.Sprintf("Nothing yet. Call wait again with after=%d.", after)}
+			c.attachProjectMemoryHints(res)
+			if bw := c.runningBudgetWarnings(time.Now()); len(bw) > 0 {
+				res["budget_warnings"] = bw
+			}
+			return c.withWatch(res, after), nil
 		case <-signal:
 			signal = nil
 		case <-tick.C:

@@ -158,7 +158,7 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	if _, err := db.Exec(schema + transcriptPageSchema + streamSchema + streamRecoverySchema + uiOutboxSchema + codexSetupSchema + taskSchema + localAgentsSchema + taskRunItemsSchema + taskOutputSchema + networkSchema + netTasksSchema + taskEditRequestsSchema + taskEditReceiptsSchema + taskSharedNotesSchema + netLogsSchema + netAgentVersionsSchema + netAgentInstallsSchema + netUpdatesSchema + feedbackSchema + taskImagesSchema + taskAttachmentsSchema + messageAttachmentsSchema); err != nil {
+	if _, err := db.Exec(schema + transcriptPageSchema + streamSchema + streamRecoverySchema + uiOutboxSchema + codexSetupSchema + taskSchema + localAgentsSchema + taskRunItemsSchema + taskOutputSchema + networkSchema + netTasksSchema + taskEditRequestsSchema + taskEditReceiptsSchema + taskSharedNotesSchema + netLogsSchema + netAgentVersionsSchema + netAgentInstallsSchema + netUpdatesSchema + feedbackSchema + taskImagesSchema + taskAttachmentsSchema + messageAttachmentsSchema + projectContextSchema + taskArchiveSchema + machineHoldsSchema); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -257,6 +257,10 @@ func Open(path string) (*Store, error) {
 		return nil, err
 	}
 	if err := ensureRemoteLiveUsage(db); err != nil {
+		db.Close()
+		return nil, err
+	}
+	if err := ensureTaskBudgetColumns(db); err != nil {
 		db.Close()
 		return nil, err
 	}

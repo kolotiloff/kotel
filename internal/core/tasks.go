@@ -740,6 +740,14 @@ func insertTaskEventWithChanges(tx *sql.Tx, project, task, audience, kind, text,
 			return err
 		}
 	}
+	if link.origin == nil && (kind == "report" || kind == "failed" || kind == "completed") {
+		if err := incrementProjectContextStaleTx(tx, project); err != nil {
+			return err
+		}
+		if err := indexTaskEventForArchiveTx(tx, project, task, kind, text, changes); err != nil {
+			return err
+		}
+	}
 	// An event of a task another computer started also goes back to it,
 	// in the same transaction (T-037). History events and answers stay
 	// here: the other computer records its own.
@@ -1839,6 +1847,7 @@ type TaskBrief struct {
 	// HeldReport is the report that was not sent because of them.
 	OwnerNotes  string           `json:"owner_notes,omitempty"`
 	HeldReport  string           `json:"held_report,omitempty"`
+	ActiveHolds []string         `json:"active_holds,omitempty"`
 	Attachments []TaskAttachment `json:"-"`
 }
 
@@ -1879,6 +1888,19 @@ func (s *Store) ReadTask(run, receipt string, includeTask bool) (TaskBrief, erro
 		b = TaskBrief{TaskID: t.ID, Project: t.Project, Folder: t.Folder, Title: t.Title, Task: t.Text, Run: r.Ordinal}
 		if err := tx.QueryRow(`SELECT rules FROM tasks WHERE id=?`, t.ID).Scan(&b.Rules); err != nil {
 			return err
+		}
+		if pctx, err := readProjectContextTx(tx, t.Project); err == nil && len(pctx.ActiveHolds) > 0 {
+			b.ActiveHolds = pctx.ActiveHolds
+			var holdLines []string
+			for _, h := range pctx.ActiveHolds {
+				holdLines = append(holdLines, "ACTIVE PROJECT HOLD: "+h)
+			}
+			holdBlock := strings.Join(holdLines, "\n")
+			if strings.TrimSpace(b.Rules) == "" {
+				b.Rules = holdBlock
+			} else {
+				b.Rules = holdBlock + "\n\n" + b.Rules
+			}
 		}
 		// T-212: when no earlier run read the task (the first one failed
 		// before it could), the conversation lacks it: give it in full.

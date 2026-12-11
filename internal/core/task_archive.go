@@ -83,6 +83,11 @@ func setTaskArchiveTx(tx *sql.Tx, id, project, to string, version int64, remote 
 		to, version, to, now(), id); err != nil {
 		return err
 	}
+	if to == archiveStored {
+		if err := indexArchivedTaskTx(tx, project, id); err != nil {
+			return err
+		}
+	}
 	if err := advanceTaskHistoryEdit(tx, project); err != nil || remote == nil {
 		return err
 	}

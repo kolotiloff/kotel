@@ -58,7 +58,11 @@ func openSplitWorkerStore(ctx context.Context, computer *sql.DB, layout, project
 		db.Close()
 		return nil, fmt.Errorf("upgrade project task usage: %w", err)
 	}
-	if _, err := db.Exec(taskSharedNotesSchema + taskLocalTelemetrySchema); err != nil {
+	if err := ensureTaskBudgetColumns(db); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("upgrade project task budgets: %w", err)
+	}
+	if _, err := db.Exec(taskSharedNotesSchema + taskLocalTelemetrySchema + projectContextSchema + taskArchiveSchema); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("upgrade project shared notes: %w", err)
 	}
