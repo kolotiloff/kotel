@@ -459,7 +459,7 @@
   'По компьютерам':'By computer',
   'Все модели':'All models',
   'Экспорт JSON':'Export JSON',
-  'Файл сохранён: ':'File saved: ',
+  'Экспорт завершён: ':'Export complete: ',
   'Модель: ':'Model: ',
   'Модель':'Model',
   'С выбранной моделью считаются только задачи, которые знает этот компьютер: другие компьютеры сообщают расход по агентам, без моделей.':'With a model chosen, only the tasks this computer knows are counted: other computers report usage per agent, without models.',

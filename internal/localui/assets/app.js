@@ -8355,7 +8355,9 @@
     status.textContent='';
     try{
       const {result}=await postAPI('/api/usage-export',statsFilters(),25000);
-      showNotice(tasksWord(result.tasks)+'. '+tr('Файл сохранён: ')+result.path,5000);
+      const cut=Math.max(result.path.lastIndexOf('/'),result.path.lastIndexOf('\\'));
+      const fileName=cut>=0?result.path.slice(cut+1):result.path;
+      showNotice(tr('Экспорт завершён: ')+tasksWord(result.tasks)+(fileName?' ('+fileName+')':''),5000);
     }catch(error){showError(error);}
     finally{statsExporting=false;$('stats-export').disabled=!project;}
   }
