@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/kolotiloff/agent-messenger/internal/adapters"
 )
 
 // RunOptions configures one execution of Kotel's built-in local harness.
@@ -59,6 +61,8 @@ func BuildSystemPrompt(opts RunOptions, profile EffortProfile) string {
 		if opts.Sink != nil {
 			b.WriteString("Finish with exactly one of report, ask, or ask_owner, then stop.")
 		}
+		b.WriteString("\n")
+		b.WriteString(adapters.WorkerProtocolRules)
 	}
 	if opts.Snapshot.Agent.ReadOnly {
 		b.WriteString("\nYou are running in strict read-only mode: do not attempt to modify files or run shell commands.")

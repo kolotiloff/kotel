@@ -267,12 +267,16 @@ type TaskRun struct {
 
 // TaskEvent is one replayable event. Seq is the cursor.
 type TaskEvent struct {
-	Seq        int64  `json:"seq"`
-	TaskID     string `json:"task_id"`
-	Kind       string `json:"kind"`
-	Text       string `json:"text"`
-	QuestionID string `json:"question_id,omitempty"`
-	CreatedAt  string `json:"created_at"`
+	Seq             int64  `json:"seq"`
+	TaskID          string `json:"task_id"`
+	Kind            string `json:"kind"`
+	Text            string `json:"text"`
+	QuestionID      string `json:"question_id,omitempty"`
+	CreatedAt       string `json:"created_at"`
+	DurationSec     *int64 `json:"duration_sec,omitempty"`
+	DurationText    string `json:"duration_text,omitempty"`
+	TotalTokens     *int64 `json:"total_tokens,omitempty"`
+	TotalTokensText string `json:"total_tokens_text,omitempty"`
 }
 
 // ComputerAgent is an agent program registered on a computer.

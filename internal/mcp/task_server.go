@@ -22,7 +22,7 @@ import (
 // provisionally and published only after the run is verified.
 
 const taskInstructions = "Kotel worker tools for one task. Call read_task first. " +
-	"End the run with exactly one of report, ask or ask_owner, then stop."
+	"End the run with exactly one of report, ask or ask_owner (never only stdout; max 4 attached images), then stop."
 
 func taskTools() []map[string]any {
 	images := map[string]any{"type": "array", "maxItems": core.MaxTaskImages, "items": map[string]any{"type": "string", "maxLength": 300},

@@ -666,3 +666,28 @@ func TestRunnerStopsRepeatedRejectedToolCallsGracefully(t *testing.T) {
 		t.Fatalf("unexpected FinalText: %q", res.FinalText)
 	}
 }
+
+func TestBuildSystemPromptIncludesUniversalWorkerRules(t *testing.T) {
+	workerPrompt := BuildSystemPrompt(RunOptions{
+		Workspace: t.TempDir(),
+	}, ProfileForEffort("medium", 0, 0))
+	for _, want := range []string{
+		"max 4 attached images",
+		"never only stdout",
+		"never commit or revert unrelated or unknown working-tree changes",
+		"read large files selectively",
+		"stop and call ask",
+	} {
+		if !strings.Contains(workerPrompt, want) {
+			t.Fatalf("localagent worker prompt lacks %q", want)
+		}
+	}
+
+	testPrompt := BuildSystemPrompt(RunOptions{
+		Workspace: t.TempDir(),
+		Messenger: true,
+	}, ProfileForEffort("medium", 0, 0))
+	if strings.Contains(testPrompt, "VCS hygiene") {
+		t.Fatalf("messenger-only test prompt should stay minimal, got: %s", testPrompt)
+	}
+}
