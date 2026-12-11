@@ -502,7 +502,7 @@
           heading.className = 'am-provider-heading';
           const compSpan = document.createElement('span');
           compSpan.className = 'am-muted';
-          compSpan.textContent = compLabel;
+          compSpan.textContent = compLabel + ',';
           const titleSpan = document.createElement('span');
           titleSpan.textContent = nm.name || nm.model || nm.id;
           heading.append(compSpan, titleSpan);
