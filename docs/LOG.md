@@ -2,9 +2,13 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
-## 2026-12-11 — Local agent model newline fix, unified row check icon, and `~/KotelTest` rename
+## 2026-12-11 — T-459 — Populate ReplyText on successful Antigravity result events
 
-Antigravity fixed `Store.SyncLocalProvider` joining `computer_agents.models` with `,` instead of `\n` (which glued all effort levels into one invalid model ID and broke local-agent task launch), added automatic startup repair (`repairLocalProviderModels`) and `provider="local"` validation in `normalizeStartTask`, replaced the modal Probe/Benchmark buttons with a single animated check icon on loaded model cards, and renamed `~/AgentMessengerTest` references to `~/KotelTest` on branch `fix/local-models-newline-and-check-icon` (for **Kotel v1.0.35**).
+Antigravity fixed `parseAntigravityEvent` in `internal/adapters/antigravity_tasks.go` on branch `fix/t-459-antigravity-reply-text` so `result` events with `status == "SUCCESS"` call `r.noteReply(text)` instead of `r.noteText(text)`. Previously `ReplyText` stayed empty, causing plain owner chats to fail with `"the agent finished without a final reply"` even though the streamed response was shown. Updated `TestAntigravityTaskStream` in `internal/adapters/antigravity_tasks_test.go`.
+
+## 2026-12-11 — Local agent model newline fix, unified row check icon, default `my_network` share, and `~/KotelTest` rename
+
+Antigravity fixed `Store.SyncLocalProvider` joining `computer_agents.models` with `,` instead of `\n` (which glued all effort levels into one invalid model ID and broke local-agent task launch), added automatic startup repair (`repairLocalProviderModels`) and `provider="local"` validation in `normalizeStartTask`, replaced the modal Probe/Benchmark buttons with a single animated check icon on loaded model cards, defaulted new local models to `my_network`, and renamed `~/AgentMessengerTest` references to `~/KotelTest` (PR #374, PR #375, for **Kotel v1.0.35**).
 
 ## 2026-12-11 — T-457 — Local model 4090 acceptance fixes, broker model sharing, and shared-task meta bar
 

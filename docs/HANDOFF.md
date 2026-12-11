@@ -8,9 +8,11 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-Branch `fix/local-models-newline-and-check-icon` (based on `origin/main` at `8bf5f96`, targeting **Kotel v1.0.35**) fixes local agent model list serialization and streamlines model checks:
+Branch `fix/t-459-antigravity-reply-text` (from `origin/main`, targeting **Kotel v1.0.35**) fixes T-459: in `internal/adapters/antigravity_tasks.go`, `parseAntigravityEvent` now calls `r.noteReply(text)` instead of `r.noteText(text)` on `result` events with `status == "SUCCESS"` so `ReplyText` is populated and plain owner chats do not fail with `"the agent finished without a final reply"`. Added `ReplyText` assertions to `TestAntigravityTaskStream` in `internal/adapters/antigravity_tasks_test.go`. Live Antigravity worker acceptance in the installed app remains pending.
+
+PR #374 (`fix/local-models-newline-and-check-icon`) and PR #375 (`fix/default-share-my-network`, merged into `main` for **Kotel v1.0.35**) fix local agent model list serialization and streamline model checks:
 - Local agent model list & task validation: `Store.SyncLocalProvider` now joins `computer_agents.models` with `\n` instead of `,` (fixing garbled dropdown options and `400` validation errors when launching local-agent tasks), `Store.Open` automatically repairs existing comma-joined `provider='local'` rows (`repairLocalProviderModels`), and `normalizeStartTask` validates `provider="local"` models via `modelcatalog.Resolve` so custom effort levels are accepted.
-- Unified model check icon: removed disabled «Проверить» / «Измерить» buttons from `#local-endpoint-dialog` and added a single animated check icon button on loaded (and remote) model rows that probes connection/tools/TTFT/tok/s and shows one top-right notice.
+- Unified model check icon & default share scope: removed disabled «Проверить» / «Измерить» buttons from `#local-endpoint-dialog`, added a single animated check icon button on loaded (and remote) model rows that probes connection/tools/TTFT/tok/s and shows one top-right notice, and defaulted new local models to `my_network` («Моя сеть»).
 - Test directory naming: renamed `~/AgentMessengerTest` references to `~/KotelTest` across `AGENTS.md`, CI, scripts, `local_runtime.go`, and active docs.
 
 Branch `feat/t-457-local-model-polish-and-sharing` (merged and released as **Kotel v1.0.34**) delivers T-457 — real-world Windows RTX 4090 + macOS acceptance fixes for local models, transparent broker model sharing, and shared-task UI polish:
