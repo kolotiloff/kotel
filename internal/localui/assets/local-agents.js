@@ -5,8 +5,36 @@
   const state = { engines: [], endpoints: [], network_models: [], agents: [], loaded: false, unavailable: false };
   const busyEndpoints = new Set();
   const busyEngines = new Set();
+  let enginePollTimer = null;
+  const mbFmt = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
+  const totalMbFmt = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
   let dialogMode = 'managed';
   let currentPresets = defaultEffortPresets();
+
+  function formatEngineDownload(eng) {
+    if (eng.download_phase === 'extracting') return 'Распаковка…';
+    const received = Number(eng.downloaded_bytes) || 0;
+    const total = Number(eng.total_bytes) || 0;
+    if (total > 0) {
+      const clamped = Math.min(total, Math.max(0, received));
+      const pct = Math.floor((100 * clamped) / total);
+      return 'Загрузка, ' + mbFmt.format(clamped / 1e6) + ' из ' + totalMbFmt.format(total / 1e6) + ' МБ (' + pct + ' %)';
+    }
+    if (received > 0) {
+      return 'Загрузка, ' + mbFmt.format(received / 1e6) + ' МБ…';
+    }
+    return 'Загрузка…';
+  }
+
+  function syncEnginePoll() {
+    const active = busyEngines.size > 0 || state.engines.some((e) => e.state === 'downloading');
+    if (active && !enginePollTimer) {
+      enginePollTimer = setInterval(() => { refresh(); }, 500);
+    } else if (!active && enginePollTimer) {
+      clearInterval(enginePollTimer);
+      enginePollTimer = null;
+    }
+  }
 
   function bridge() {
     return window.__kotelLocalAPI || null;
@@ -216,6 +244,8 @@
     if (Array.isArray(result.agents)) state.agents = result.agents;
     state.loaded = true;
     state.unavailable = false;
+    bridge()?.setLocalAgentNames?.(state.agents);
+    syncEnginePoll();
     render();
   }
 
@@ -259,7 +289,7 @@
       note.className = 'am-access-note';
       const downloading = eng.state === 'downloading' || busyEngines.has(eng.id);
       if (downloading) {
-        note.textContent = 'Загрузка…';
+        note.textContent = formatEngineDownload(eng);
       } else if (eng.state === 'installed') {
         if (eng.update_available && eng.latest_version) {
           note.textContent = 'Доступно обновление: ' + eng.latest_version + (eng.version ? ' (сейчас ' + eng.version + ')' : '');
@@ -267,9 +297,6 @@
           const base = eng.managed ? 'Установлен' : 'Найден на компьютере';
           note.textContent = eng.version ? (base + ', ' + eng.version) : base;
         }
-      } else if (eng.error) {
-        note.textContent = eng.error;
-        note.classList.add('am-bad');
       } else {
         note.textContent = 'Не установлен';
       }
@@ -283,8 +310,10 @@
         busyBtn.className = 'am-icon-btn am-card-icon';
         busyBtn.disabled = true;
         busyBtn.setAttribute('aria-label', 'Загрузка ' + (eng.name || eng.id));
-        busyBtn.title = 'Загрузка…';
-        busyBtn.append(makeSVG(['M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4']));
+        busyBtn.title = formatEngineDownload(eng);
+        const animIcon = makeSVG(['M12 3v12m-5-5 5 5 5-5', 'M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4']);
+        animIcon.classList.add('am-update-progress-glyph');
+        busyBtn.append(animIcon);
         actions.append(busyBtn);
       } else if (eng.state === 'installed' && eng.managed) {
         if (eng.can_install && eng.update_available) {
@@ -384,19 +413,19 @@
         heading.append(titleSpan);
 
         const note = document.createElement('p');
-        note.className = 'am-access-note';
+        note.className = 'am-access-note am-local-model-note';
         if (isManaged) {
-          let stateText = 'Выгружена';
-          if (isBusy) stateText = 'Загрузка…';
-          else if (isLoaded) stateText = 'Загружена';
-          else if (ep.auto_load_blocked) stateText = 'Выгружена, автозагрузка приостановлена';
-          else if (ep.runtime_state === 'error' && ep.runtime_error) stateText = 'Ошибка: ' + ep.runtime_error;
-          const parts = [engineLabel(ep.engine), stateText];
-          if (ep.shared_with_network) parts.push('Доступна сети');
+          const parts = [engineLabel(ep.engine)];
           if (ep.model_path) parts.push(fileBaseName(ep.model_path));
+          if (ep.share_scope === 'all') parts.push('Сеть и команда');
+          else if (ep.share_scope === 'team') parts.push('Команда');
+          else if (ep.share_scope === 'my_network' || ep.shared_with_network) parts.push('Моя сеть');
           note.textContent = parts.join(', ');
+          note.title = parts.join(', ');
         } else {
-          note.textContent = [engineLabel(ep.engine), ep.model || 'Модель не указана', ep.base_url].join(', ');
+          const text = [engineLabel(ep.engine), ep.model || 'Модель не указана', ep.base_url].join(', ');
+          note.textContent = text;
+          note.title = text;
         }
         details.append(heading, note);
 
@@ -446,16 +475,13 @@
         heading.append(titleSpan);
 
         const note = document.createElement('p');
-        note.className = 'am-access-note';
-        let stateText = 'Выгружена';
-        if (!nm.online) stateText = 'Не в сети';
-        else if (isBusy) stateText = 'Загрузка…';
-        else if (isLoaded) stateText = 'Загружена';
-        else if (nm.auto_load_blocked) stateText = 'Выгружена, автозагрузка приостановлена';
-        const parts = [engineLabel(nm.engine), stateText];
+        note.className = 'am-access-note am-local-model-note';
+        const parts = [engineLabel(nm.engine)];
+        if (!nm.online) parts.push('Не в сети');
         if (nm.active_tasks > 0) parts.push('Активных задач: ' + nm.active_tasks);
         if (nm.busy_queue > 0) parts.push('В очереди: ' + nm.busy_queue);
         note.textContent = parts.join(', ');
+        note.title = parts.join(', ');
         details.append(heading, note);
 
         const controls = document.createElement('div');
@@ -541,8 +567,10 @@
 
     const addAgentBtn = $('local-agent-add');
     if (addAgentBtn) {
-      addAgentBtn.disabled = state.endpoints.length === 0;
-      addAgentBtn.title = state.endpoints.length === 0 ? 'Сначала добавьте хотя бы одну модель' : 'Добавить агента';
+      const hasSharedNet = state.network_models.some((nm) => nm.shared || (nm.share_scope && nm.share_scope !== 'local'));
+      const canAdd = state.endpoints.length > 0 || hasSharedNet;
+      addAgentBtn.disabled = !canAdd;
+      addAgentBtn.title = !canAdd ? 'Сначала добавьте хотя бы одну модель' : 'Добавить агента';
     }
   }
 
@@ -584,14 +612,19 @@
     if (!b) return;
     busyEngines.add(eng.id);
     eng.error = '';
+    syncEnginePoll();
     render();
     try {
-      const res = await b.postAPI('/api/local-engine-install', { id: eng.id }, 600000);
+      const res = await b.postAPI('/api/local-engine-install', { id: eng.id }, 1200000);
       busyEngines.delete(eng.id);
       if (res && res.result) applyState(res.result);
+      syncEnginePoll();
+      if (b.showError) b.showError(null);
     } catch (err) {
       busyEngines.delete(eng.id);
       eng.error = err.message || 'Не удалось установить движок';
+      syncEnginePoll();
+      if (b.showError) b.showError(err);
       render();
     }
   }
@@ -616,17 +649,21 @@
     const b = bridge();
     if (!b) return;
     const key = nm.computer + ':' + nm.id;
+    const label = nm.name || nm.model || nm.id;
     busyEndpoints.add(key);
+    b.showError?.(null);
+    b.showNotice?.((wantLoad ? 'Загрузка модели ' : 'Выгрузка модели ') + label + '…');
     render();
     try {
       const route = wantLoad ? '/api/local-model-remote-load' : '/api/local-model-remote-unload';
-      const timeout = wantLoad ? 105000 : 55000;
+      const timeout = wantLoad ? 200000 : 55000;
       await b.postAPI(route, { computer: nm.computer, model_id: nm.id, force: false }, timeout);
       busyEndpoints.delete(key);
-      if (b.showError) b.showError(null);
+      b.showNotice?.(wantLoad ? ('Модель ' + label + ' загружена') : ('Модель ' + label + ' выгружена, автозагрузка приостановлена'), 3500);
       await refresh();
     } catch (err) {
       busyEndpoints.delete(key);
+      b.showNotice?.(null);
       if (b.showError) b.showError(err);
       render();
     }
@@ -635,19 +672,25 @@
   async function toggleManagedModel(ep, wantLoad) {
     const b = bridge();
     if (!b) return;
+    const label = ep.name || fileBaseName(ep.model_path) || ep.id;
     busyEndpoints.add(ep.id);
     ep.runtime_error = '';
+    b.showError?.(null);
+    b.showNotice?.((wantLoad ? 'Загрузка модели ' : 'Выгрузка модели ') + label + '…');
     render();
     try {
       const route = wantLoad ? '/api/local-model-load' : '/api/local-model-unload';
-      const timeout = wantLoad ? 95000 : 15000;
+      const timeout = wantLoad ? 195000 : 15000;
       const res = await b.postAPI(route, { id: ep.id }, timeout);
       busyEndpoints.delete(ep.id);
       if (res && res.result) applyState(res.result);
+      b.showNotice?.(wantLoad ? ('Модель ' + label + ' загружена') : ('Модель ' + label + ' выгружена, автозагрузка приостановлена'), 3500);
     } catch (err) {
       busyEndpoints.delete(ep.id);
       ep.runtime_state = 'error';
       ep.runtime_error = err.message || 'Не удалось изменить состояние модели';
+      b.showNotice?.(null);
+      if (b.showError) b.showError(err);
       render();
     }
   }
@@ -655,16 +698,25 @@
   function syncEndpointActionButtons() {
     const probeBtn = $('local-ep-probe');
     const benchBtn = $('local-ep-bench');
-    const isSaved = Boolean(($('local-ep-id')?.value || '').trim());
+    const id = ($('local-ep-id')?.value || '').trim();
+    const isSaved = Boolean(id);
+    const savedEp = isSaved ? state.endpoints.find((x) => x.id === id) : null;
     const hasLiveURL = Boolean(($('local-ep-url')?.value || '').trim());
-    const ready = isSaved && hasLiveURL;
+    const ready = dialogMode === 'managed'
+      ? Boolean(savedEp && savedEp.runtime_state === 'loaded')
+      : (isSaved && hasLiveURL);
+    const disabledTip = !isSaved
+      ? 'Сначала сохраните модель'
+      : (dialogMode === 'managed' ? 'Сначала загрузите модель в память' : 'Укажите адрес сервера');
     if (probeBtn) {
       probeBtn.hidden = false;
       probeBtn.disabled = !ready;
+      probeBtn.title = ready ? '' : disabledTip;
     }
     if (benchBtn) {
       benchBtn.hidden = false;
       benchBtn.disabled = !ready;
+      benchBtn.title = ready ? '' : disabledTip;
     }
   }
 
@@ -687,6 +739,8 @@
     const remoteFields = $('local-ep-remote-fields');
     if (managedFields) managedFields.hidden = !isManaged;
     if (remoteFields) remoteFields.hidden = isManaged;
+    if ($('local-ep-engine-row')) $('local-ep-engine-row').hidden = !isManaged;
+    if ($('local-ep-mem-row')) $('local-ep-mem-row').hidden = !isManaged;
     syncEndpointActionButtons();
     const ctxNote = $('local-ep-ctx-note');
     if (ctxNote && !ctxNote.textContent.startsWith('Максимум модели:')) {
@@ -704,8 +758,6 @@
       'llama.cpp': 'llama.cpp',
       'qwen4_fast': 'qwen4_fast (NInfer)',
       'strata': 'Strata',
-      'ollama': 'Ollama',
-      'custom': 'Другой OpenAI-совместимый',
     };
     for (const opt of Array.from(select.options)) {
       const base = labels[opt.value] || opt.value;
@@ -720,15 +772,17 @@
       id,
       name: ($('local-ep-name').value || '').trim(),
       mode: dialogMode,
-      engine: $('local-ep-engine').value || 'llama.cpp',
+      engine: dialogMode === 'managed' ? ($('local-ep-engine').value || 'llama.cpp') : 'custom',
       model_path: dialogMode === 'managed' ? modelPath : '',
       base_url: dialogMode === 'remote' ? ($('local-ep-url').value || '').trim() : ($('local-ep-url').value || '').trim(),
       api_key: dialogMode === 'remote' ? ($('local-ep-key').value || '').trim() : '',
       model: ($('local-ep-model').value || '').trim(),
       context_window: parseInt($('local-ep-ctx').value, 10) || 0,
       memory_mode: $('local-ep-mem').value || 'vram',
+      extra_args: dialogMode === 'managed' ? ($('local-ep-extra-args')?.value || '').trim() : '',
       effort_presets: currentPresets,
-      shared_with_network: dialogMode === 'managed' && $('local-ep-shared')?.getAttribute('aria-checked') === 'true',
+      share_scope: $('local-ep-share')?.value || 'local',
+      shared_with_network: ($('local-ep-share')?.value || 'local') !== 'local',
       allow_text_tool_calls: $('local-ep-text-tools')?.getAttribute('aria-checked') === 'true',
     };
     if (ep.mode === 'managed' && !ep.model && ep.model_path) {
@@ -758,11 +812,15 @@
         : 'Подставится после выбора файла модели';
     }
     $('local-ep-mem').value = ep && ep.memory_mode ? ep.memory_mode : 'vram';
+    if ($('local-ep-extra-args')) $('local-ep-extra-args').value = ep ? (ep.extra_args || '') : '';
     currentPresets = (ep && Array.isArray(ep.effort_presets) && ep.effort_presets.length)
       ? ep.effort_presets.map((p) => Object.assign({}, p))
       : defaultEffortPresets();
     updatePresetsSummary();
-    $('local-ep-shared')?.setAttribute('aria-checked', String(Boolean(ep && ep.shared_with_network)));
+    const shareSel = $('local-ep-share');
+    if (shareSel) {
+      shareSel.value = ep ? (ep.share_scope || (ep.shared_with_network ? 'my_network' : 'local')) : 'local';
+    }
     $('local-ep-text-tools')?.setAttribute('aria-checked', String(Boolean(ep && ep.allow_text_tool_calls)));
     setDialogMode(ep ? (ep.mode || (ep.model_path ? 'managed' : 'remote')) : 'managed');
     clearInvalid(dlg);
@@ -783,11 +841,17 @@
       const info = res && res.result;
       if (!info) return;
       if (info.context_length > 0) {
+        const defaultMaxCtx = 65536;
+        const suggested = Math.min(info.context_length, defaultMaxCtx);
         if (applyValues || !$('local-ep-ctx').value.trim()) {
-          $('local-ep-ctx').value = String(info.context_length);
+          $('local-ep-ctx').value = String(suggested);
         }
         if (ctxNote) {
-          ctxNote.textContent = 'Максимум модели: ' + info.context_length.toLocaleString('ru-RU');
+          if (info.context_length > defaultMaxCtx) {
+            ctxNote.textContent = 'Максимум модели: ' + info.context_length.toLocaleString('ru-RU') + ' (подставлено ' + suggested.toLocaleString('ru-RU') + ' для экономии VRAM)';
+          } else {
+            ctxNote.textContent = 'Максимум модели: ' + info.context_length.toLocaleString('ru-RU');
+          }
         }
       }
       if (applyValues && info.name && !$('local-ep-name').value.trim()) {
@@ -948,6 +1012,13 @@
       const opt = document.createElement('option');
       opt.value = ep.id;
       opt.textContent = ep.name || fileBaseName(ep.model_path) || ep.base_url;
+      select.append(opt);
+    }
+    for (const nm of state.network_models) {
+      if (!nm.shared && (!nm.share_scope || nm.share_scope === 'local')) continue;
+      const opt = document.createElement('option');
+      opt.value = 'net:' + nm.computer + ':' + nm.id;
+      opt.textContent = (nm.name || nm.model || nm.id) + ' (' + (nm.computer_name || nm.computer) + ')';
       select.append(opt);
     }
     $('local-agent-title').textContent = ag ? 'Настроить агента' : 'Добавить агента';

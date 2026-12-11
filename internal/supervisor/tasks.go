@@ -251,6 +251,11 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Env = append(ProfileEnvironment(os.Environ(), task.Provider, task.Environment), adapters.TaskEnv(spec)...)
 	cmd.Env = append(cmd.Env, adapters.WorkerRunVariable+"="+spec.RunID)
+	if task.Provider == "local" {
+		if proxyURL, proxyTok, pErr := s.EnsureModelProxyLoopback(); pErr == nil && proxyURL != "" {
+			cmd.Env = append(cmd.Env, "KOTEL_MODEL_PROXY_URL="+proxyURL, "KOTEL_MODEL_PROXY_TOKEN="+proxyTok)
+		}
+	}
 	cmd.Dir = task.Folder
 	// Keep only the end of the CLI's error output: it explains a run that
 	// failed before the CLI reported anything (coordinator, 2026-11-12).

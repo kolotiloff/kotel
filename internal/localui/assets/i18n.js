@@ -1457,6 +1457,13 @@
   'Определяется автоматически с сервера':'Detected automatically from the server',
   'Например, Qwen разработчик':'For example, Qwen developer',
   'Например, отвечай кратко и всегда проверяй diff перед отчётом':'For example, reply concisely and always check diff before reporting',
+  'Кто сможет использовать эту модель через Котёл':'Who can use this model through Kotel',
+  'Моя сеть и команда':'My network and team',
+  'Модель в VRAM, контекст в RAM':'Model in VRAM, context in RAM',
+  'Только RAM':'RAM only',
+  'Дополнительные флаги':'Extra flags',
+  'Необязательно, передаются движку при запуске':'Optional, passed to the engine on launch',
+  'Например, -ctk q4_0 -ctv q4_0':'For example, -ctk q4_0 -ctv q4_0',
   };
   window.amLang=lang;
   // Read a sample in the voice language, even when the interface uses another one.

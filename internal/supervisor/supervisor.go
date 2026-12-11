@@ -101,6 +101,7 @@ type Supervisor struct {
 	starting             atomic.Bool
 	codex                codexOwners
 	localRT              localEngineManager
+	modelProxy           modelProxyState
 	tasks                taskRuns
 	taskWake             chan struct{}
 	networkWake          chan struct{}
@@ -343,6 +344,11 @@ func RunWithOptions(parent context.Context, root string, launcher Launcher, opti
 	go func() {
 		defer wg.Done()
 		sup.runNetwork(ctx, networkInterval)
+	}()
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		sup.runModelProxyHost(ctx)
 	}()
 	wg.Add(1)
 	go func() { defer wg.Done(); sup.runTeam(ctx) }()
@@ -822,6 +828,7 @@ func (s *Supervisor) Shutdown() error {
 	}
 	s.dispatch.Unlock()
 	s.ShutdownLocalModels()
+	s.closeModelProxy()
 	// Delay only long enough for the command response to be written.
 	// It is not a timer that proves a CLI process has stopped.
 	go func() {

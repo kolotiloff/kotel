@@ -1,10 +1,13 @@
 package broker
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strconv"
@@ -341,4 +344,207 @@ func (b *Broker) handleModelHostStream(w http.ResponseWriter, r *http.Request) {
 	_ = pw.CloseWithError(copyErr)
 	<-pipe.done
 	w.WriteHeader(http.StatusOK)
+}
+
+func pinnedStreamClient(fingerprint string) *http.Client {
+	c := pinnedClient(fingerprint)
+	if tr, ok := c.Transport.(*http.Transport); ok {
+		tr.ResponseHeaderTimeout = 0
+	}
+	c.Timeout = 0
+	return c
+}
+
+// PollModelProxyJob long-polls the broker for the next queued inference request
+// targeting this computer. Returns (nil, false, nil) on timeout / no pending work.
+func (s *Service) PollModelProxyJob(ctx context.Context, n Network) (*ModelProxyJob, bool, error) {
+	s.mu.Lock()
+	current, ok := s.networkLocked()
+	if !ok || current != n {
+		s.mu.Unlock()
+		return nil, false, ErrNetworkChanged
+	}
+	if s.broker != nil {
+		b := s.broker
+		selfID := b.HostPeerID()
+		s.mu.Unlock()
+		pollCtx, cancel := context.WithTimeout(ctx, modelHostPollTimeout)
+		defer cancel()
+		pending, found := b.modelProxy.waitForJob(pollCtx, selfID)
+		if !found {
+			return nil, false, nil
+		}
+		job := pending.job
+		return &job, true, nil
+	}
+	c := *s.member
+	s.mu.Unlock()
+
+	pollCtx, cancel := context.WithTimeout(ctx, modelHostPollTimeout+5*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(pollCtx, http.MethodPost, "https://"+c.Address+modelHostPollPath, nil)
+	if err != nil {
+		return nil, false, err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.DeviceKey)
+	resp, err := pinnedStreamClient(c.Fingerprint).Do(req)
+	if err != nil {
+		return nil, false, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNoContent {
+		return nil, false, nil
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, false, fmt.Errorf("model host poll status %d", resp.StatusCode)
+	}
+	var job ModelProxyJob
+	if err := json.NewDecoder(io.LimitReader(resp.Body, modelProxyMaxBody+64<<10)).Decode(&job); err != nil {
+		return nil, false, err
+	}
+	return &job, true, nil
+}
+
+// StreamModelProxyReply pipes the local inference server's HTTP response back
+// through the broker to the waiting remote peer.
+func (s *Service) StreamModelProxyReply(ctx context.Context, n Network, requestID string, status int, contentType string, body io.Reader) error {
+	s.mu.Lock()
+	current, ok := s.networkLocked()
+	if !ok || current != n {
+		s.mu.Unlock()
+		return ErrNetworkChanged
+	}
+	if s.broker != nil {
+		b := s.broker
+		s.mu.Unlock()
+		pr, pw := io.Pipe()
+		pipe := &modelStreamPipe{
+			status:      status,
+			contentType: contentType,
+			reader:      pr,
+			done:        make(chan struct{}),
+		}
+		if !b.modelProxy.attachStream(requestID, pipe) {
+			_ = pr.Close()
+			_ = pw.Close()
+			return errors.New("proxy caller disconnected")
+		}
+		if body != nil {
+			_, copyErr := io.Copy(pw, body)
+			_ = pw.CloseWithError(copyErr)
+		} else {
+			_ = pw.Close()
+		}
+		select {
+		case <-pipe.done:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	c := *s.member
+	s.mu.Unlock()
+
+	if body == nil {
+		body = bytes.NewReader(nil)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://"+c.Address+modelHostStreamPref+requestID, body)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.DeviceKey)
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	if status > 0 {
+		req.Header.Set("X-Model-Status", strconv.Itoa(status))
+	}
+	resp, err := pinnedStreamClient(c.Fingerprint).Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusGone {
+		return fmt.Errorf("model host stream status %d", resp.StatusCode)
+	}
+	return nil
+}
+
+// DoModelProxy forwards an OpenAI-compatible HTTP request to a paired peer's
+// shared local model through the broker, returning a streaming *http.Response.
+func (s *Service) DoModelProxy(ctx context.Context, n Network, peer, endpointID, method, subpath string, body []byte) (*http.Response, error) {
+	s.mu.Lock()
+	current, ok := s.networkLocked()
+	if !ok || current != n {
+		s.mu.Unlock()
+		return nil, ErrNetworkChanged
+	}
+	if s.broker != nil {
+		b := s.broker
+		fromPeer := b.HostPeerID()
+		s.mu.Unlock()
+		job := ModelProxyJob{
+			RequestID:  randomProxyID(),
+			FromPeer:   fromPeer,
+			EndpointID: endpointID,
+			Method:     method,
+			Subpath:    subpath,
+		}
+		if len(body) > 0 {
+			job.Body = json.RawMessage(body)
+		}
+		pending, accepted := b.modelProxy.enqueue(peer, job, ctx)
+		if !accepted {
+			return nil, errors.New("очередь модели переполнена")
+		}
+		select {
+		case pipe := <-pending.streamReady:
+			status := pipe.status
+			if status < 100 || status > 599 {
+				status = http.StatusOK
+			}
+			hdr := make(http.Header)
+			if pipe.contentType != "" {
+				hdr.Set("Content-Type", pipe.contentType)
+			}
+			return &http.Response{
+				StatusCode: status,
+				Header:     hdr,
+				Body:       &pipeDoneReadCloser{ReadCloser: pipe.reader, done: pipe.done},
+			}, nil
+		case <-ctx.Done():
+			b.modelProxy.cancelPending(peer, job.RequestID)
+			return nil, ctx.Err()
+		}
+	}
+	c := *s.member
+	s.mu.Unlock()
+
+	sub := strings.TrimPrefix(subpath, "/")
+	url := "https://" + c.Address + modelProxyPrefix + peer + "/" + endpointID + "/" + sub
+	var bodyReader io.Reader
+	if len(body) > 0 {
+		bodyReader = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, url, bodyReader)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.DeviceKey)
+	if len(body) > 0 {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	return pinnedStreamClient(c.Fingerprint).Do(req)
+}
+
+type pipeDoneReadCloser struct {
+	io.ReadCloser
+	done chan struct{}
+	once sync.Once
+}
+
+func (p *pipeDoneReadCloser) Close() error {
+	err := p.ReadCloser.Close()
+	p.once.Do(func() { close(p.done) })
+	return err
 }

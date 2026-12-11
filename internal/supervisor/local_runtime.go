@@ -38,6 +38,9 @@ type LocalEngineInfo struct {
 	Managed         bool   `json:"managed,omitempty"`
 	CanInstall      bool   `json:"can_install,omitempty"`
 	DownloadURL     string `json:"download_url,omitempty"`
+	DownloadedBytes int64  `json:"downloaded_bytes,omitempty"`
+	TotalBytes      int64  `json:"total_bytes,omitempty"`
+	DownloadPhase   string `json:"download_phase,omitempty"`
 	Error           string `json:"error,omitempty"`
 }
 
@@ -68,10 +71,17 @@ type managedEngineProc struct {
 	stderrTail *cappedBuffer
 }
 
+type engineDownloadProgress struct {
+	Downloaded int64
+	Total      int64
+	Phase      string
+}
+
 type localEngineManager struct {
 	mu             sync.Mutex
 	procs          map[string]*managedEngineProc
 	downloading    map[string]bool
+	progress       map[string]engineDownloadProgress
 	engineErrs     map[string]string
 	latestVersions map[string]string
 }
@@ -121,6 +131,10 @@ func (s *Supervisor) DiscoverLocalEngines() []LocalEngineInfo {
 	for k, v := range s.localRT.downloading {
 		downloading[k] = v
 	}
+	progress := make(map[string]engineDownloadProgress, len(s.localRT.progress))
+	for k, v := range s.localRT.progress {
+		progress[k] = v
+	}
 	engineErrs := make(map[string]string, len(s.localRT.engineErrs))
 	for k, v := range s.localRT.engineErrs {
 		engineErrs[k] = v
@@ -163,18 +177,9 @@ func (s *Supervisor) DiscoverLocalEngines() []LocalEngineInfo {
 			name:        "Strata",
 			desc:        "Крупные MoE-модели и Qwen4 с гибридным VRAM и RAM",
 			dirName:     "strata",
-			binNames:    exeNames("strata", "strata-control", "strata-server"),
+			binNames:    strataBinNames(),
 			canInstall:  true,
 			downloadURL: "https://github.com/Niko1221/Strata/releases",
-		},
-		{
-			id:          localagent.EngineOllama,
-			name:        "Ollama",
-			desc:        "Локальный сервер моделей",
-			dirName:     "ollama",
-			binNames:    exeNames("ollama"),
-			canInstall:  true,
-			downloadURL: "https://github.com/ollama/ollama/releases",
 		},
 	}
 
@@ -193,6 +198,11 @@ func (s *Supervisor) DiscoverLocalEngines() []LocalEngineInfo {
 		}
 		if downloading[sp.id] {
 			info.State = "downloading"
+			if p, ok := progress[sp.id]; ok {
+				info.DownloadedBytes = p.Downloaded
+				info.TotalBytes = p.Total
+				info.DownloadPhase = p.Phase
+			}
 			out = append(out, info)
 			continue
 		}
@@ -223,6 +233,29 @@ func exeNames(names ...string) []string {
 		out = append(out, n+".exe", n)
 	}
 	return out
+}
+
+func strataBinNames() []string {
+	if runtime.GOOS == "windows" {
+		return []string{"strata.exe", "strata.cmd", "strata-control.exe", "strata-server.exe", "strata", "strata-control", "strata-server"}
+	}
+	return []string{"strata", "strata-control", "strata-server"}
+}
+
+func execEngineCmd(binPath string, args ...string) *exec.Cmd {
+	if runtime.GOOS == "windows" && strings.HasSuffix(strings.ToLower(binPath), ".cmd") {
+		cmdArgs := append([]string{"/c", binPath}, args...)
+		return exec.Command("cmd.exe", cmdArgs...)
+	}
+	return exec.Command(binPath, args...)
+}
+
+func execEngineCmdContext(ctx context.Context, binPath string, args ...string) *exec.Cmd {
+	if runtime.GOOS == "windows" && strings.HasSuffix(strings.ToLower(binPath), ".cmd") {
+		cmdArgs := append([]string{"/c", binPath}, args...)
+		return exec.CommandContext(ctx, "cmd.exe", cmdArgs...)
+	}
+	return exec.CommandContext(ctx, binPath, args...)
 }
 
 func findEngineBinary(enginesRoot, dirName string, binNames []string) (string, bool) {
@@ -280,7 +313,6 @@ func (s *Supervisor) CheckLocalEngineUpdates(ctx context.Context) (any, error) {
 		{localagent.EngineLlamaCpp, llamaReleaseAPIURL},
 		{localagent.EngineQwen4Fast, qwen4FastReleaseAPIURL},
 		{localagent.EngineStrata, strataReleaseAPIURL},
-		{localagent.EngineOllama, ollamaReleaseAPIURL},
 	}
 	found := map[string]string{}
 	for _, c := range checks {
@@ -317,6 +349,9 @@ func (s *Supervisor) InstallLocalEngine(ctx context.Context, engineID string) (a
 	if s.localRT.downloading == nil {
 		s.localRT.downloading = map[string]bool{}
 	}
+	if s.localRT.progress == nil {
+		s.localRT.progress = map[string]engineDownloadProgress{}
+	}
 	if s.localRT.engineErrs == nil {
 		s.localRT.engineErrs = map[string]string{}
 	}
@@ -325,24 +360,39 @@ func (s *Supervisor) InstallLocalEngine(ctx context.Context, engineID string) (a
 		return s.LocalAgentsState()
 	}
 	s.localRT.downloading[engineID] = true
+	s.localRT.progress[engineID] = engineDownloadProgress{Phase: "downloading"}
 	delete(s.localRT.engineErrs, engineID)
 	s.localRT.mu.Unlock()
+
+	onProgress := func(downloaded, total int64, phase string) {
+		s.localRT.mu.Lock()
+		if s.localRT.progress == nil {
+			s.localRT.progress = map[string]engineDownloadProgress{}
+		}
+		s.localRT.progress[engineID] = engineDownloadProgress{
+			Downloaded: downloaded,
+			Total:      total,
+			Phase:      phase,
+		}
+		s.localRT.mu.Unlock()
+	}
 
 	var tag string
 	var err error
 	switch engineID {
 	case localagent.EngineLlamaCpp:
-		tag, err = installGitHubEngine(ctx, filepath.Join(s.root, "engines", "llama-cpp"), llamaReleaseAPIURL, exeNames("llama-server"), pickLlamaAsset, pickLlamaCompanionAsset)
+		tag, err = installGitHubEngine(ctx, filepath.Join(s.root, "engines", "llama-cpp"), llamaReleaseAPIURL, exeNames("llama-server"), pickLlamaAsset, pickLlamaCompanionAsset, onProgress)
 	case localagent.EngineQwen4Fast:
-		tag, err = installGitHubEngine(ctx, filepath.Join(s.root, "engines", "qwen4-fast"), qwen4FastReleaseAPIURL, exeNames("ninfer-serve", "ninfer-server", "ninfer", "llama-server", "qwen4_fast"), pickQwen4FastAsset, nil)
+		tag, err = installGitHubEngine(ctx, filepath.Join(s.root, "engines", "qwen4-fast"), qwen4FastReleaseAPIURL, exeNames("ninfer-serve", "ninfer-server", "ninfer", "llama-server", "qwen4_fast"), pickQwen4FastAsset, nil, onProgress)
 	case localagent.EngineStrata:
-		tag, err = installGitHubEngine(ctx, filepath.Join(s.root, "engines", "strata"), strataReleaseAPIURL, exeNames("strata", "strata-control", "strata-server"), pickStrataAsset, nil)
+		tag, err = installGitHubEngine(ctx, filepath.Join(s.root, "engines", "strata"), strataReleaseAPIURL, strataBinNames(), pickStrataAsset, nil, onProgress)
 	case localagent.EngineOllama:
-		tag, err = installGitHubEngine(ctx, filepath.Join(s.root, "engines", "ollama"), ollamaReleaseAPIURL, exeNames("ollama"), pickOllamaAsset, nil)
+		tag, err = installGitHubEngine(ctx, filepath.Join(s.root, "engines", "ollama"), ollamaReleaseAPIURL, exeNames("ollama"), pickOllamaAsset, nil, onProgress)
 	}
 
 	s.localRT.mu.Lock()
 	delete(s.localRT.downloading, engineID)
+	delete(s.localRT.progress, engineID)
 	if err != nil {
 		s.localRT.engineErrs[engineID] = err.Error()
 	} else if tag != "" {
@@ -450,7 +500,27 @@ func fetchGitHubRelease(ctx context.Context, apiURL string) (ghRelease, error) {
 	return release, nil
 }
 
-func downloadAndExtractAsset(ctx context.Context, assetURL, assetName, tmpDir, destDir string) error {
+type progressReader struct {
+	r        io.Reader
+	total    int64
+	read     int64
+	lastEmit time.Time
+	onUpdate func(downloaded, total int64)
+}
+
+func (p *progressReader) Read(buf []byte) (int, error) {
+	n, err := p.r.Read(buf)
+	if n > 0 {
+		p.read += int64(n)
+		if p.onUpdate != nil && (err != nil || time.Since(p.lastEmit) >= 120*time.Millisecond) {
+			p.lastEmit = time.Now()
+			p.onUpdate(p.read, p.total)
+		}
+	}
+	return n, err
+}
+
+func downloadAndExtractAsset(ctx context.Context, assetURL, assetName, tmpDir, destDir string, onProgress func(downloaded, total int64, phase string)) error {
 	dlReq, err := http.NewRequestWithContext(ctx, http.MethodGet, assetURL, nil)
 	if err != nil {
 		return err
@@ -466,18 +536,38 @@ func downloadAndExtractAsset(ctx context.Context, assetURL, assetName, tmpDir, d
 		return fmt.Errorf("ошибка скачивания %s: статус %d", assetName, dlResp.StatusCode)
 	}
 
+	totalBytes := dlResp.ContentLength
+	if totalBytes < 0 {
+		totalBytes = 0
+	}
+	if onProgress != nil {
+		onProgress(0, totalBytes, "downloading")
+	}
+
 	tmpArchive, err := os.CreateTemp(tmpDir, "engine-dl-*")
 	if err != nil {
 		return err
 	}
 	tmpPath := tmpArchive.Name()
 	defer os.Remove(tmpPath)
-	if _, err := io.Copy(tmpArchive, dlResp.Body); err != nil {
+	pr := &progressReader{
+		r:     dlResp.Body,
+		total: totalBytes,
+		onUpdate: func(downloaded, total int64) {
+			if onProgress != nil {
+				onProgress(downloaded, total, "downloading")
+			}
+		},
+	}
+	if _, err := io.Copy(tmpArchive, pr); err != nil {
 		tmpArchive.Close()
 		return fmt.Errorf("ошибка записи архива: %w", err)
 	}
 	if err := tmpArchive.Close(); err != nil {
 		return err
+	}
+	if onProgress != nil {
+		onProgress(pr.read, totalBytes, "extracting")
 	}
 
 	low := strings.ToLower(assetName)
@@ -547,6 +637,7 @@ func installGitHubEngine(
 	binNames []string,
 	picker func([]ghReleaseAsset, string, string) (string, string),
 	companionPicker func([]ghReleaseAsset, string, string, string) (string, string),
+	onProgress func(downloaded, total int64, phase string),
 ) (string, error) {
 	release, err := fetchGitHubRelease(ctx, apiURL)
 	if err != nil {
@@ -565,13 +656,13 @@ func installGitHubEngine(
 	if err := os.MkdirAll(tmpExtract, 0o755); err != nil {
 		return "", err
 	}
-	if err := downloadAndExtractAsset(ctx, assetURL, assetName, filepath.Dir(destDir), tmpExtract); err != nil {
+	if err := downloadAndExtractAsset(ctx, assetURL, assetName, filepath.Dir(destDir), tmpExtract, onProgress); err != nil {
 		_ = os.RemoveAll(tmpExtract)
 		return "", err
 	}
 	if companionPicker != nil {
 		if compURL, compName := companionPicker(release.Assets, runtime.GOOS, runtime.GOARCH, assetName); compURL != "" {
-			if err := downloadAndExtractAsset(ctx, compURL, compName, filepath.Dir(destDir), tmpExtract); err != nil {
+			if err := downloadAndExtractAsset(ctx, compURL, compName, filepath.Dir(destDir), tmpExtract, onProgress); err != nil {
 				_ = os.RemoveAll(tmpExtract)
 				return "", err
 			}
@@ -945,7 +1036,7 @@ func (s *Supervisor) LoadLocalModel(ctx context.Context, endpointID string) (any
 	}
 	baseURL := fmt.Sprintf("http://127.0.0.1:%d", port)
 	args := buildEngineArgs(ep, port)
-	cmd := exec.Command(binPath, args...)
+	cmd := execEngineCmd(binPath, args...)
 	cmd.Dir = filepath.Dir(binPath)
 	if ep.Engine == localagent.EngineOllama {
 		cmd.Env = append(os.Environ(), fmt.Sprintf("OLLAMA_HOST=127.0.0.1:%d", port))
@@ -1014,14 +1105,7 @@ func (s *Supervisor) LoadLocalModel(ctx context.Context, endpointID string) (any
 			delete(s.localRT.procs, endpointID)
 		}
 		s.localRT.mu.Unlock()
-		detail := tail.String()
-		if detail != "" && len(detail) > 240 {
-			detail = detail[len(detail)-240:]
-		}
-		if detail != "" {
-			return nil, fmt.Errorf("модель не запустилась: %w (%s)", err, detail)
-		}
-		return nil, fmt.Errorf("модель не запустилась: %w", err)
+		return nil, formatEngineStartError(err, tail.String())
 	}
 
 	s.localRT.mu.Lock()
@@ -1095,7 +1179,7 @@ func stopManagedProc(proc *managedEngineProc) error {
 	}
 	if proc.engine == localagent.EngineStrata && proc.binPath != "" {
 		stopCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		stopCmd := exec.CommandContext(stopCtx, proc.binPath, "launch", "--stop")
+		stopCmd := execEngineCmdContext(stopCtx, proc.binPath, "launch", "--stop")
 		platform.HideConsole(stopCmd)
 		_ = stopCmd.Run()
 		cancel()
@@ -1123,15 +1207,47 @@ func stopManagedProc(proc *managedEngineProc) error {
 	}
 }
 
+func formatEngineStartError(err error, stderr string) error {
+	low := strings.ToLower(stderr)
+	for _, needle := range []string{
+		"out of memory",
+		"cudamalloc",
+		"failed to allocate",
+		"insufficient memory",
+		"not enough memory",
+		"ggml_backend_cuda_buffer_type_alloc_buffer",
+		"vk::outofdevicememory",
+		"metal buffer",
+		"allocate buffer",
+		"cuda error 2",
+	} {
+		if strings.Contains(low, needle) {
+			return errors.New("не хватает видеопамяти (VRAM) для загрузки модели. Освободите видеокарту, уменьшите контекст или переключите размещение на «VRAM и RAM»")
+		}
+	}
+	if strings.Contains(low, "address already in use") {
+		return errors.New("не удалось занять локальный порт для движка, попробуйте загрузить модель ещё раз")
+	}
+	detail := strings.TrimSpace(stderr)
+	if len(detail) > 240 {
+		detail = detail[len(detail)-240:]
+	}
+	if detail != "" {
+		return fmt.Errorf("модель не запустилась: %w (%s)", err, detail)
+	}
+	return fmt.Errorf("модель не запустилась: %w", err)
+}
+
 func buildEngineArgs(ep localagent.EndpointConfig, port int) []string {
 	ctxLen := ep.ContextWindow
 	if ctxLen <= 0 {
 		ctxLen = 32768
 	}
+	var args []string
 	switch ep.Engine {
 	case localagent.EngineQwen4Fast:
 		// NInfer (ninfer-serve) takes positional artifact path + --max-context / --kv-capacity.
-		return []string{
+		args = []string{
 			ep.ModelPath,
 			"--host", "127.0.0.1",
 			"--port", strconv.Itoa(port),
@@ -1140,7 +1256,7 @@ func buildEngineArgs(ep localagent.EndpointConfig, port int) []string {
 		}
 	case localagent.EngineStrata:
 		// Strata CLI (`strata launch`) manages VRAM/RAM/SSD placement and serves OpenAI API.
-		return []string{
+		args = []string{
 			"launch",
 			"--model-path", ep.ModelPath,
 			"--context", strconv.Itoa(ctxLen),
@@ -1153,22 +1269,71 @@ func buildEngineArgs(ep localagent.EndpointConfig, port int) []string {
 			"--no-tui",
 		}
 	case localagent.EngineOllama:
-		return []string{"serve"}
+		args = []string{"serve"}
 	default:
 		// llama.cpp (llama-server) and compatible servers.
+		// Use Flash Attention + Q8_0 KV-cache by default to halve context VRAM usage.
 		ngl := "99"
-		if ep.MemoryMode == "vram+ram" {
-			ngl = "24"
+		if ep.MemoryMode == localagent.MemoryRAM {
+			ngl = "0"
 		}
-		return []string{
+		args = []string{
 			"-m", ep.ModelPath,
 			"--host", "127.0.0.1",
 			"--port", strconv.Itoa(port),
 			"-c", strconv.Itoa(ctxLen),
 			"-ngl", ngl,
+			"-fa", "on",
+			"-ctk", "q8_0",
+			"-ctv", "q8_0",
 			"--jinja",
 		}
+		switch ep.MemoryMode {
+		case localagent.MemoryVRAMKVRAM, localagent.MemoryRAM:
+			args = append(args, "--no-kv-offload")
+		case localagent.MemoryVRAMRAM:
+			args = append(args, "--fit", "on")
+		}
 	}
+	if extra := splitExtraArgs(ep.ExtraArgs); len(extra) > 0 {
+		args = append(args, extra...)
+	}
+	return args
+}
+
+// splitExtraArgs splits a user-entered flag string into CLI arguments,
+// respecting single and double quotes.
+func splitExtraArgs(raw string) []string {
+	var out []string
+	var cur strings.Builder
+	var quote rune
+	inTok := false
+	for _, r := range raw {
+		switch {
+		case quote != 0:
+			if r == quote {
+				quote = 0
+			} else {
+				cur.WriteRune(r)
+			}
+		case r == '"' || r == '\'':
+			quote = r
+			inTok = true
+		case r == ' ' || r == '\t' || r == '\n' || r == '\r':
+			if inTok {
+				out = append(out, cur.String())
+				cur.Reset()
+				inTok = false
+			}
+		default:
+			cur.WriteRune(r)
+			inTok = true
+		}
+	}
+	if inTok {
+		out = append(out, cur.String())
+	}
+	return out
 }
 
 func pickFreeLocalPort() (int, error) {

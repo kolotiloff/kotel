@@ -20,12 +20,72 @@ const (
 	EffortMedium = "medium"
 	EffortHigh   = "high"
 
-	MemoryVRAM    = "vram"
-	MemoryVRAMRAM = "vram+ram"
+	MemoryVRAM      = "vram"
+	MemoryVRAMKVRAM = "vram+kv-ram"
+	MemoryVRAMRAM   = "vram+ram"
+	MemoryRAM       = "ram"
 
-	EndpointModeManaged = "managed"
-	EndpointModeRemote  = "remote"
+	EndpointModeManaged      = "managed"
+	EndpointModeRemote       = "remote"
+	EndpointModeNetworkProxy = "network_proxy"
+
+	ShareScopeLocal     = "local"
+	ShareScopeMyNetwork = "my_network"
+	ShareScopeTeam      = "team"
+	ShareScopeAll       = "all"
 )
+
+// NormalizeShareScope returns a canonical sharing scope, migrating legacy
+// boolean SharedWithNetwork=true to ShareScopeMyNetwork.
+func NormalizeShareScope(scope string, legacyShared bool) string {
+	switch strings.ToLower(strings.TrimSpace(scope)) {
+	case ShareScopeMyNetwork:
+		return ShareScopeMyNetwork
+	case ShareScopeTeam:
+		return ShareScopeTeam
+	case ShareScopeAll:
+		return ShareScopeAll
+	case ShareScopeLocal:
+		return ShareScopeLocal
+	default:
+		if legacyShared {
+			return ShareScopeMyNetwork
+		}
+		return ShareScopeLocal
+	}
+}
+
+// AllowsMyNetwork reports whether a share scope permits access from paired
+// computers in My Network.
+func AllowsMyNetwork(scope string) bool {
+	s := NormalizeShareScope(scope, false)
+	return s == ShareScopeMyNetwork || s == ShareScopeAll
+}
+
+// AllowsTeam reports whether a share scope permits access from Team members.
+func AllowsTeam(scope string) bool {
+	s := NormalizeShareScope(scope, false)
+	return s == ShareScopeTeam || s == ShareScopeAll
+}
+
+// FormatNetworkEndpointID encodes a remote peer and its endpoint ID into a
+// local reference ID used by agents backed by a shared network model.
+func FormatNetworkEndpointID(peer, endpointID string) string {
+	return "net:" + strings.TrimSpace(peer) + ":" + strings.TrimSpace(endpointID)
+}
+
+// ParseNetworkEndpointID decodes "net:<peer>:<endpoint_id>".
+func ParseNetworkEndpointID(id string) (peer, endpointID string, ok bool) {
+	rest, found := strings.CutPrefix(strings.TrimSpace(id), "net:")
+	if !found {
+		return "", "", false
+	}
+	parts := strings.SplitN(rest, ":", 2)
+	if len(parts) != 2 || strings.TrimSpace(parts[0]) == "" || strings.TrimSpace(parts[1]) == "" {
+		return "", "", false
+	}
+	return strings.TrimSpace(parts[0]), strings.TrimSpace(parts[1]), true
+}
 
 // EffortPreset defines one named reasoning/iteration tier configured on a
 // model (e.g. "low", "medium", "high", or a custom tier like "extra_high").
@@ -74,8 +134,10 @@ type EndpointConfig struct {
 	AllowTextToolCalls bool           `json:"allow_text_tool_calls,omitempty"`
 	ContextWindow      int            `json:"context_window,omitempty"`
 	MemoryMode         string         `json:"memory_mode,omitempty"`
+	ExtraArgs          string         `json:"extra_args,omitempty"`
 	EffortPresets      []EffortPreset `json:"effort_presets,omitempty"`
 	SharedWithNetwork  bool           `json:"shared_with_network,omitempty"`
+	ShareScope         string         `json:"share_scope,omitempty"`
 	AutoLoadBlocked    bool           `json:"auto_load_blocked,omitempty"`
 	Computer           string         `json:"computer,omitempty"`
 }

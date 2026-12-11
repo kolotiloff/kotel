@@ -48,12 +48,12 @@ func serveLocalAgentRoute(w http.ResponseWriter, r *http.Request, call caller) {
 		resp, err := call(ctx, control.Request{Cmd: "local-agents-state"})
 		if err != nil {
 			w.WriteHeader(http.StatusServiceUnavailable)
-			writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
+			writeJSON(w, map[string]any{"ok": false, "error": err.Error(), "detail": err.Error()})
 			return
 		}
 		if !resp.OK {
 			w.WriteHeader(http.StatusConflict)
-			writeJSON(w, map[string]any{"ok": false, "error": resp.Error})
+			writeJSON(w, map[string]any{"ok": false, "error": resp.Error, "detail": resp.Error})
 			return
 		}
 		writeJSON(w, map[string]any{"ok": true, "result": resp.Overview})
@@ -116,9 +116,9 @@ func serveLocalAgentRoute(w http.ResponseWriter, r *http.Request, call caller) {
 			http.Error(w, "id is required", http.StatusBadRequest)
 			return
 		}
-		deadline = 10 * time.Minute
+		deadline = 20 * time.Minute
 		rc := http.NewResponseController(w)
-		_ = rc.SetWriteDeadline(time.Now().Add(10*time.Minute + 15*time.Second))
+		_ = rc.SetWriteDeadline(time.Now().Add(20*time.Minute + 15*time.Second))
 		req = control.Request{Cmd: "local-engine-install", Alias: strings.TrimSpace(in.ID)}
 	case "/api/local-engine-uninstall":
 		var in struct {
@@ -148,9 +148,9 @@ func serveLocalAgentRoute(w http.ResponseWriter, r *http.Request, call caller) {
 		_ = json.Unmarshal(body, &in)
 		req = control.Request{Cmd: "local-models-network", Alias: strings.TrimSpace(in.Computer)}
 	case "/api/local-model-remote-load":
-		deadline = 105 * time.Second
+		deadline = 195 * time.Second
 		rc := http.NewResponseController(w)
-		_ = rc.SetWriteDeadline(time.Now().Add(110 * time.Second))
+		_ = rc.SetWriteDeadline(time.Now().Add(200 * time.Second))
 		req = control.Request{Cmd: "local-model-remote-load", Payload: body}
 	case "/api/local-model-remote-unload":
 		deadline = 55 * time.Second
@@ -165,9 +165,9 @@ func serveLocalAgentRoute(w http.ResponseWriter, r *http.Request, call caller) {
 			http.Error(w, "id is required", http.StatusBadRequest)
 			return
 		}
-		deadline = 95 * time.Second
+		deadline = 190 * time.Second
 		rc := http.NewResponseController(w)
-		_ = rc.SetWriteDeadline(time.Now().Add(100 * time.Second))
+		_ = rc.SetWriteDeadline(time.Now().Add(195 * time.Second))
 		req = control.Request{Cmd: "local-model-load", Alias: strings.TrimSpace(in.ID)}
 	case "/api/local-model-unload":
 		var in struct {
@@ -190,12 +190,12 @@ func serveLocalAgentRoute(w http.ResponseWriter, r *http.Request, call caller) {
 	resp, err := call(ctx, req)
 	if err != nil {
 		w.WriteHeader(http.StatusServiceUnavailable)
-		writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
+		writeJSON(w, map[string]any{"ok": false, "error": err.Error(), "detail": err.Error()})
 		return
 	}
 	if !resp.OK {
 		w.WriteHeader(http.StatusConflict)
-		writeJSON(w, map[string]any{"ok": false, "error": resp.Error})
+		writeJSON(w, map[string]any{"ok": false, "error": resp.Error, "detail": resp.Error})
 		return
 	}
 	writeJSON(w, map[string]any{"ok": true, "result": resp.Overview})
