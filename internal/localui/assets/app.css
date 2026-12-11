@@ -1794,7 +1794,8 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
 }
 
 #am-concept .am-model-group { padding-block:var(--am-space-1); }
-#am-concept .am-model-group-title { display:flex; align-items:center; gap:var(--am-gap-control); padding:var(--am-space-1) var(--am-space-3); color:var(--am-muted); font-size:var(--am-text-s); }
+#am-concept .am-model-group-title { display:flex; align-items:center; gap:var(--am-space-2); padding:var(--am-space-1) var(--am-space-3); color:var(--am-muted); font-size:var(--am-text-s); }
+#am-concept .am-model-group-title .am-provider-icon,
 #am-concept .am-model-group-title svg { width:var(--am-space-4); height:var(--am-space-4); }
 #am-concept .am-model-group:not([hidden]) ~ .am-model-group:not([hidden]) { border-block-start:1px solid var(--am-menu-line); }
 #am-concept .am-compose-field > :is(#task-draft-add,#answer-add):not([hidden]) ~ .am-compose-entry { --am-compose-entry-start:0px; }
