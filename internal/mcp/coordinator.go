@@ -587,6 +587,20 @@ func coordinatorTools() []map[string]any {
 				"computer": str("computer id or name from list_local_models; omit for this computer"),
 				"model_id": str("model id from list_local_models"),
 			}, "model_id")},
+		{"name": "list_benchmarks", "description": "List available benchmark suites, testable local and cloud participants, saved profiles, recent benchmark runs, and any currently running benchmark progress from benchmarks.sqlite.",
+			"inputSchema": obj(map[string]any{})},
+		{"name": "run_benchmark", "description": "Start a real isolated benchmark run comparing selected local and/or cloud participants on selected benchmark suites. Results are stored in benchmarks.sqlite.",
+			"inputSchema": obj(map[string]any{
+				"profile_name":    str("optional display name for this run/profile"),
+				"note":            str("optional note explaining what changed before this run"),
+				"save_profile":    map[string]any{"type": "boolean", "description": "save this participant + benchmark selection as a reusable profile"},
+				"participant_ids": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "participant ids from list_benchmarks"},
+				"benchmark_ids":   map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "benchmark suite ids from list_benchmarks"},
+			}, "participant_ids", "benchmark_ids")},
+		{"name": "benchmark_report", "description": "Read the full report (per-benchmark scores, speed/TTFT/tokens/cost metrics, and individual trial results) for a benchmark run from benchmarks.sqlite.",
+			"inputSchema": obj(map[string]any{
+				"run_id": str("run id from list_benchmarks or run_benchmark"),
+			}, "run_id")},
 	}
 }
 
@@ -1094,6 +1108,32 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 			return nil, err
 		}
 		return c.loadLocalModel(ctx, a.Computer, a.ModelID)
+	case "list_benchmarks":
+		var a struct{}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		return c.listBenchmarks(ctx)
+	case "run_benchmark":
+		var a struct {
+			ProfileName    string   `json:"profile_name"`
+			Note           string   `json:"note"`
+			SaveProfile    bool     `json:"save_profile"`
+			ParticipantIDs []string `json:"participant_ids"`
+			BenchmarkIDs   []string `json:"benchmark_ids"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		return c.runBenchmark(ctx, a.ProfileName, a.Note, a.SaveProfile, a.ParticipantIDs, a.BenchmarkIDs)
+	case "benchmark_report":
+		var a struct {
+			RunID string `json:"run_id"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		return c.benchmarkReport(ctx, a.RunID)
 	case "install_agent_cli":
 		var a struct {
 			Agent     string `json:"agent"`

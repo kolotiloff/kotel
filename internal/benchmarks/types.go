@@ -1,0 +1,142 @@
+package benchmarks
+
+import "time"
+
+// Category groups related benchmark suites in the UI and MCP reports.
+type Category struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+}
+
+// SuiteDef describes a selectable benchmark suite in the built-in catalog.
+type SuiteDef struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Desc     string `json:"desc"`
+	Category string `json:"category"` // coding | agents | reasoning | kotel
+}
+
+// Participant identifies one concrete testable configuration:
+// (computer + provider + model + effort + engine).
+type Participant struct {
+	ID         string `json:"id"`
+	Computer   string `json:"computer"`
+	Provider   string `json:"provider"` // local | codex | claude | grok | antigravity | cursor
+	Model      string `json:"model"`    // model selector passed to StartTask
+	Engine     string `json:"engine,omitempty"`
+	Effort     string `json:"effort,omitempty"`
+	Label      string `json:"label"`
+	Sub        string `json:"sub"`
+	Local      bool   `json:"local"`
+	Available  bool   `json:"available"`
+	ContextCap int    `json:"context_cap,omitempty"`
+}
+
+// Profile is a reusable preset of participants and benchmark suites.
+type Profile struct {
+	ID           string   `json:"id"`
+	Name         string   `json:"name"`
+	Participants []string `json:"participants"`
+	Benchmarks   []string `json:"benchmarks"`
+	CreatedAt    string   `json:"created_at"`
+	LastRunAt    string   `json:"last_run_at,omitempty"`
+}
+
+// Trial records the outcome of running one benchmark suite on one participant.
+type Trial struct {
+	ID                string  `json:"id"`
+	RunID             string  `json:"run_id"`
+	ParticipantID     string  `json:"participant_id"`
+	ParticipantLabel  string  `json:"participant_label"`
+	Computer          string  `json:"computer"`
+	Provider          string  `json:"provider"`
+	Model             string  `json:"model"`
+	Engine            string  `json:"engine,omitempty"`
+	Effort            string  `json:"effort,omitempty"`
+	Local             bool    `json:"local"`
+	BenchmarkID       string  `json:"benchmark_id"`
+	Status            string  `json:"status"` // queued | running | passed | failed | error | cancelled
+	Score             float64 `json:"score"`  // 0..100
+	Passed            bool    `json:"passed"`
+	DurationMs        int64   `json:"duration_ms"`
+	TTFTMs            int64   `json:"ttft_ms"`
+	GenTokS           float64 `json:"gen_tok_s"`
+	PromptTokS        float64 `json:"prompt_tok_s"`
+	InputTokens       int64   `json:"input_tokens"`
+	OutputTokens      int64   `json:"output_tokens"`
+	CachedInputTokens int64   `json:"cached_input_tokens"`
+	ContextWindow     int     `json:"context_window"`
+	Steps             int     `json:"steps"`
+	CostUSD           float64 `json:"cost_usd"`
+	VerifierNote      string  `json:"verifier_note,omitempty"`
+	ErrorText         string  `json:"error_text,omitempty"`
+	TaskID            string  `json:"task_id,omitempty"`
+	StartedAt         string  `json:"started_at,omitempty"`
+	FinishedAt        string  `json:"finished_at,omitempty"`
+}
+
+// PerfSummary aggregates speed, token, and cost metrics for one participant in a run.
+type PerfSummary struct {
+	GenTokS        float64 `json:"gen_tok_s"`
+	TTFTMs         int64   `json:"ttft_ms"`
+	PromptTokS     float64 `json:"prompt_tok_s"`
+	MaxCtxK        int     `json:"max_ctx_k"`
+	AvgSec         float64 `json:"avg_sec"`
+	TokensPerTaskK float64 `json:"tokens_per_task_k"`
+	CostPerTaskUSD float64 `json:"cost_per_task_usd"`
+	TrialsCount    int     `json:"trials_count"`
+}
+
+// Run is one timestamped benchmark execution across a set of participants and suites.
+type Run struct {
+	ID           string                        `json:"id"`
+	ProfileID    string                        `json:"profile_id,omitempty"`
+	ProfileName  string                        `json:"profile_name"`
+	Note         string                        `json:"note,omitempty"`
+	KotelVersion string                        `json:"kotel_version"`
+	Status       string                        `json:"status"` // running | completed | failed | cancelled
+	CreatedAt    string                        `json:"created_at"`
+	FinishedAt   string                        `json:"finished_at,omitempty"`
+	Participants []Participant                 `json:"participants"`
+	Benchmarks   []string                      `json:"benchmarks"`
+	Scores       map[string]map[string]float64 `json:"scores"` // benchmark_id -> participant_id -> score (0..100)
+	Perf         map[string]PerfSummary        `json:"perf"`   // participant_id -> aggregated perf
+	Trials       []Trial                       `json:"trials,omitempty"`
+}
+
+// ActiveRunProgress reports live progress for an in-flight benchmark run.
+type ActiveRunProgress struct {
+	RunID        string `json:"run_id"`
+	ProfileName  string `json:"profile_name"`
+	TotalTrials  int    `json:"total_trials"`
+	DoneTrials   int    `json:"done_trials"`
+	CurrentLabel string `json:"current_label,omitempty"`
+	CurrentSuite string `json:"current_suite,omitempty"`
+	StartedAt    string `json:"started_at"`
+}
+
+// StartRunRequest starts a new benchmark run.
+type StartRunRequest struct {
+	ProfileID      string        `json:"profile_id,omitempty"`
+	ProfileName    string        `json:"profile_name,omitempty"`
+	Note           string        `json:"note,omitempty"`
+	SaveProfile    bool          `json:"save_profile,omitempty"`
+	ParticipantIDs []string      `json:"participant_ids"`
+	BenchmarkIDs   []string      `json:"benchmark_ids"`
+	Participants   []Participant `json:"-"` // resolved by supervisor before runner starts
+	KotelVersion   string        `json:"-"`
+}
+
+// StateView is the full payload returned to the Benchmarks UI and MCP tools.
+type StateView struct {
+	Categories   []Category         `json:"categories"`
+	Catalog      []SuiteDef         `json:"catalog"`
+	Participants []Participant      `json:"participants"`
+	Profiles     []Profile          `json:"profiles"`
+	Runs         []Run              `json:"runs"`
+	Active       *ActiveRunProgress `json:"active,omitempty"`
+}
+
+func nowRFC3339() string {
+	return time.Now().UTC().Format(time.RFC3339)
+}

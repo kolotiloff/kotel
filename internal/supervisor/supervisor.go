@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
+	"github.com/kolotiloff/agent-messenger/internal/benchmarks"
 	"github.com/kolotiloff/agent-messenger/internal/broker"
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/control"
@@ -102,6 +103,9 @@ type Supervisor struct {
 	codex                codexOwners
 	localRT              localEngineManager
 	modelProxy           modelProxyState
+	benchMu              sync.Mutex
+	benchStore           *benchmarks.Store
+	benchRunner          *benchmarks.Runner
 	tasks                taskRuns
 	taskWake             chan struct{}
 	networkWake          chan struct{}
@@ -256,6 +260,7 @@ func RunWithOptions(parent context.Context, root string, launcher Launcher, opti
 		return store.SetComputerName(name)
 	})
 	defer server.Close()
+	defer sup.closeBenchmarks()
 	ln, err := control.Listen(socketRoot)
 	if err != nil {
 		return err

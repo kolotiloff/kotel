@@ -1,0 +1,740 @@
+(() => {
+  'use strict';
+
+  const $ = (id) => document.getElementById(id);
+  const bridge = () => window.__kotelLocalAPI || null;
+
+  function ruPlural(n, one, few, many) {
+    const abs = Math.abs(n) % 100;
+    const d = abs % 10;
+    if (abs > 10 && abs < 20) return `${n} ${many}`;
+    if (d === 1) return `${n} ${one}`;
+    if (d >= 2 && d <= 4) return `${n} ${few}`;
+    return `${n} ${many}`;
+  }
+
+  function el(tag, cls, text) {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  const PALETTE = ['#4c8bf5', '#34b38a', '#d68c54', '#9b7be8', '#e06c75', '#56b6c2', '#e5c07b'];
+
+  const PERF_METRICS = [
+    { id: 'gen_tok_s', name: 'Скорость генерации', desc: 'Средняя скорость вывода ответа', unit: 'tok/s', higherBetter: true },
+    { id: 'ttft_ms', name: 'Время до первого токена (TTFT)', desc: 'Отзывчивость модели на старте шага', unit: 'мс', higherBetter: false },
+    { id: 'prompt_tok_s', name: 'Скорость обработки контекста', desc: 'Насколько быстро модель проглатывает файлы проекта', unit: 'tok/s', higherBetter: true },
+    { id: 'max_ctx_k', name: 'Максимальный контекст', desc: 'Доступное окно контекста', unit: 'K', higherBetter: true },
+    { id: 'avg_sec', name: 'Среднее время решения задачи', desc: 'Полное время от промпта до проверки', unit: 'с', higherBetter: false },
+    { id: 'tokens_per_task_k', name: 'Средний расход токенов', desc: 'Вход + выход на одну задачу', unit: 'K', higherBetter: false },
+    { id: 'cost_per_task_usd', name: 'Средняя стоимость задачи', desc: 'Локальные модели = $0', unit: '$', higherBetter: false },
+  ];
+
+  const state = {
+    mode: 'bars', // bars | perf | history | profiles
+    category: 'all',
+    categories: [],
+    catalog: [],
+    participants: [],
+    profiles: [],
+    runs: [],
+    active: null,
+    selectedRunId: '',
+    compareRunId: '',
+    hiddenParticipants: new Set(),
+    pollTimer: null,
+    loaded: false,
+  };
+
+  function formatDate(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    return d.toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  }
+
+  function colorForIndex(idx) {
+    return PALETTE[idx % PALETTE.length];
+  }
+
+  function currentRun() {
+    if (!state.runs.length) return null;
+    return state.runs.find((r) => r.id === state.selectedRunId) || state.runs[0];
+  }
+
+  function compareRun() {
+    if (!state.compareRunId) return null;
+    return state.runs.find((r) => r.id === state.compareRunId) || null;
+  }
+
+  function participantColorMap(run) {
+    const map = new Map();
+    if (!run || !Array.isArray(run.participants)) return map;
+    run.participants.forEach((p, idx) => map.set(p.id, colorForIndex(idx)));
+    return map;
+  }
+
+  function visibleParticipants(run) {
+    if (!run || !Array.isArray(run.participants)) return [];
+    return run.participants.filter((p) => !state.hiddenParticipants.has(p.id));
+  }
+
+  function avgScore(run, pid, category) {
+    if (!run || !run.scores) return null;
+    let sum = 0;
+    let cnt = 0;
+    for (const bid of (run.benchmarks || [])) {
+      const def = state.catalog.find((b) => b.id === bid);
+      if (category && category !== 'all' && (!def || def.category !== category)) continue;
+      const v = run.scores[bid]?.[pid];
+      if (typeof v === 'number') {
+        sum += v;
+        cnt++;
+      }
+    }
+    return cnt ? Math.round(sum / cnt) : null;
+  }
+
+  function suiteDef(id) {
+    return state.catalog.find((b) => b.id === id) || { id, name: id, desc: '', category: 'coding' };
+  }
+
+  function syncSelects() {
+    const catSel = $('bench-cat-select');
+    const runSel = $('bench-run-select');
+    const cmpSel = $('bench-compare-select');
+    if (catSel) {
+      catSel.replaceChildren();
+      for (const cat of state.categories) {
+        const opt = el('option', '', cat.id === 'all' ? 'Все категории' : cat.label);
+        opt.value = cat.id;
+        if (cat.id === state.category) opt.selected = true;
+        catSel.append(opt);
+      }
+    }
+    if (!runSel || !cmpSel) return;
+    runSel.replaceChildren();
+    cmpSel.replaceChildren();
+    const noneOpt = el('option', '', 'Без сравнения');
+    noneOpt.value = '';
+    cmpSel.append(noneOpt);
+    if (!state.runs.length) {
+      const emptyOpt = el('option', '', 'Нет замеров');
+      emptyOpt.value = '';
+      runSel.append(emptyOpt);
+    } else {
+      for (const r of state.runs) {
+        const dt = formatDate(r.created_at);
+        const ver = r.kotel_version ? ` (${r.kotel_version})` : '';
+        const o1 = el('option', '', `${dt}${ver}`);
+        o1.value = r.id;
+        if (r.id === state.selectedRunId) o1.selected = true;
+        runSel.append(o1);
+        if (r.id !== state.selectedRunId) {
+          const o2 = el('option', '', `vs ${dt}`);
+          o2.value = r.id;
+          if (r.id === state.compareRunId) o2.selected = true;
+          cmpSel.append(o2);
+        }
+      }
+    }
+    bridge()?.syncSelects?.();
+  }
+
+  function renderActiveBanner() {
+    const banner = $('bench-live-banner');
+    if (!banner) return;
+    const act = state.active;
+    banner.hidden = !act;
+    if (!act) return;
+    const title = $('bench-live-title');
+    const prog = $('bench-live-progress');
+    const fill = $('bench-live-fill');
+    const detail = $('bench-live-detail');
+    if (title) title.textContent = `Выполняется: ${act.profile_name || 'бенчмарк'}`;
+    if (prog) prog.textContent = `${act.done_trials} / ${act.total_trials}`;
+    const pct = act.total_trials > 0 ? Math.round((act.done_trials / act.total_trials) * 100) : 0;
+    if (fill) fill.style.width = `${pct}%`;
+    if (detail) {
+      detail.textContent = act.current_label && act.current_suite
+        ? `${act.current_label} — ${act.current_suite}`
+        : 'Подготовка изолированной среды и запуск тестов…';
+    }
+  }
+
+  function renderLegend() {
+    const box = $('bench-legend');
+    if (!box) return;
+    box.replaceChildren();
+    const run = currentRun();
+    const show = (state.mode === 'bars' || state.mode === 'perf') && !!run && (run.participants || []).length > 0;
+    box.hidden = !show;
+    if (!show) return;
+    const colors = participantColorMap(run);
+    for (const p of run.participants) {
+      const chip = el('button', 'am-bench-legend-chip');
+      chip.type = 'button';
+      const muted = state.hiddenParticipants.has(p.id);
+      if (muted) chip.dataset.muted = 'true';
+      chip.title = muted ? 'Показать модель на графиках' : 'Скрыть модель с графиков';
+      const dot = el('span', 'am-bench-legend-dot');
+      dot.style.background = colors.get(p.id) || PALETTE[0];
+      chip.append(dot, el('span', '', p.label));
+      chip.addEventListener('click', () => {
+        if (state.hiddenParticipants.has(p.id)) state.hiddenParticipants.delete(p.id);
+        else state.hiddenParticipants.add(p.id);
+        render();
+      });
+      box.append(chip);
+    }
+  }
+
+  function renderEmptyState(host, titleText, descText) {
+    const card = el('div', 'am-card am-bench-chart-card');
+    card.append(el('div', 'am-bench-group-name', titleText), el('p', 'am-small am-muted', descText));
+    host.append(card);
+  }
+
+  function renderBars() {
+    const host = $('bench-panel-bars');
+    if (!host) return;
+    host.replaceChildren();
+    const run = currentRun();
+    if (!run) {
+      renderEmptyState(host, 'Замеров пока нет', 'Нажмите «Запустить», выберите модели и бенчмарки — результаты сохранятся в benchmarks.sqlite.');
+      return;
+    }
+    const cmp = compareRun();
+    const parts = visibleParticipants(run);
+    const colors = participantColorMap(run);
+
+    // 5 summary cards
+    const summaryStrip = el('div', 'am-bench-summary-strip');
+    const bestFor = (cat) => {
+      let best = null;
+      let bestV = -1;
+      for (const p of parts) {
+        const v = avgScore(run, p.id, cat);
+        if (v !== null && v > bestV) {
+          bestV = v;
+          best = p;
+        }
+      }
+      return best ? { p: best, v: bestV } : null;
+    };
+    const addSum = (label, val, sub) => {
+      const c = el('div', 'am-card am-bench-summary-card');
+      c.append(el('span', 'am-bench-summary-label', label), el('span', 'am-bench-summary-val', val), el('span', 'am-bench-summary-sub', sub));
+      summaryStrip.append(c);
+    };
+    const bAll = bestFor('all');
+    const bCode = bestFor('coding');
+    const bKotel = bestFor('kotel');
+    let fastest = null;
+    for (const p of parts) {
+      const v = run.perf?.[p.id]?.gen_tok_s || 0;
+      if (v > 0 && (!fastest || v > fastest.v)) fastest = { p, v };
+    }
+    let bestLocal = null;
+    for (const p of parts.filter((x) => x.local)) {
+      const v = avgScore(run, p.id, 'all');
+      if (v !== null && (!bestLocal || v > bestLocal.v)) bestLocal = { p, v };
+    }
+
+    addSum('Интеллект', bAll ? `${bAll.v}%` : '—', bAll ? bAll.p.label : 'Нет данных');
+    addSum('Программирование', bCode ? `${bCode.v}%` : '—', bCode ? bCode.p.label : 'Нет данных');
+    addSum('Харнес Kotel', bKotel ? `${bKotel.v}%` : '—', bKotel ? bKotel.p.label : 'Нет данных');
+    addSum('Скорость', fastest ? `${fastest.v} tok/s` : '—', fastest ? fastest.p.label : 'Нет данных');
+    addSum('Экономичность', bestLocal ? `${bestLocal.v}% ($0)` : '—', bestLocal ? bestLocal.p.label : 'Нет локальных');
+    host.append(summaryStrip);
+
+    const card = el('div', 'am-card am-bench-chart-card');
+    const benchIds = (run.benchmarks || []).filter((bid) => {
+      if (state.category === 'all') return true;
+      return suiteDef(bid).category === state.category;
+    });
+    if (!benchIds.length) {
+      card.append(el('p', 'am-small am-muted', 'В этом прогоне не были включены бенчмарки из выбранной категории.'));
+    }
+    for (const bid of benchIds) {
+      const def = suiteDef(bid);
+      const group = el('div', 'am-bench-group');
+      const head = el('div', 'am-bench-group-head');
+      head.append(el('span', 'am-bench-group-name', def.name), el('span', 'am-bench-group-desc', def.desc));
+      group.append(head);
+
+      const rows = el('div', 'am-bench-rows');
+      for (const p of parts) {
+        const val = run.scores?.[bid]?.[p.id];
+        if (val === undefined) continue;
+        const row = el('div', 'am-bench-bar-row');
+        const lbl = el('span', 'am-bench-bar-label', p.label);
+        lbl.title = `${p.label} (${p.sub})`;
+        const track = el('div', 'am-bench-bar-track');
+        const fill = el('span', 'am-bench-bar-fill');
+        fill.style.width = `${Math.max(2, Math.min(100, val))}%`;
+        fill.style.background = colors.get(p.id) || PALETTE[0];
+        track.append(fill);
+
+        const valCell = el('span', 'am-bench-bar-val', `${Math.round(val)}%`);
+        if (cmp && cmp.scores?.[bid]?.[p.id] !== undefined) {
+          const d = Math.round(val - cmp.scores[bid][p.id]);
+          if (d !== 0) {
+            valCell.append(el('span', d > 0 ? 'am-bench-delta-up' : 'am-bench-delta-down', d > 0 ? `+${d}` : `${d}`));
+          }
+        }
+        row.append(lbl, track, valCell);
+        rows.append(row);
+      }
+      if (!rows.childNodes.length) {
+        rows.append(el('p', 'am-small am-muted', run.status === 'running' ? 'Замер выполняется…' : 'Нет завершённых результатов'));
+      }
+      group.append(rows);
+      card.append(group);
+    }
+    host.append(card);
+  }
+
+  function renderPerf() {
+    const host = $('bench-panel-perf');
+    if (!host) return;
+    host.replaceChildren();
+    const run = currentRun();
+    if (!run) {
+      renderEmptyState(host, 'Замеров пока нет', 'Запустите первый бенчмарк, чтобы увидеть скорость, TTFT, расход токенов и стоимость.');
+      return;
+    }
+    const cmp = compareRun();
+    const parts = visibleParticipants(run);
+    const colors = participantColorMap(run);
+
+    const card = el('div', 'am-card am-bench-chart-card');
+    for (const metric of PERF_METRICS) {
+      const group = el('div', 'am-bench-group');
+      const head = el('div', 'am-bench-group-head');
+      head.append(el('span', 'am-bench-group-name', metric.name), el('span', 'am-bench-group-desc', metric.desc));
+      group.append(head);
+
+      const vals = parts.map((p) => run.perf?.[p.id]?.[metric.id]).filter((v) => typeof v === 'number' && v > 0);
+      const maxVal = vals.length ? Math.max(...vals) : 1;
+
+      const rows = el('div', 'am-bench-rows');
+      for (const p of parts) {
+        const val = run.perf?.[p.id]?.[metric.id];
+        const row = el('div', 'am-bench-bar-row');
+        const lbl = el('span', 'am-bench-bar-label', p.label);
+        lbl.title = `${p.label} (${p.sub})`;
+        const track = el('div', 'am-bench-bar-track');
+        const fill = el('span', 'am-bench-bar-fill');
+        const hasVal = typeof val === 'number' && (val > 0 || metric.id === 'cost_per_task_usd');
+        const pct = hasVal && maxVal > 0 ? Math.max(3, Math.round((val / maxVal) * 100)) : 0;
+        fill.style.width = metric.id === 'cost_per_task_usd' && val === 0 ? '4%' : `${pct}%`;
+        fill.style.background = colors.get(p.id) || PALETTE[0];
+        track.append(fill);
+
+        let text = '—';
+        if (hasVal) {
+          if (metric.id === 'cost_per_task_usd') text = val === 0 ? '$0' : `$${val.toFixed(3)}`;
+          else text = `${val} ${metric.unit}`;
+        }
+        const valCell = el('span', 'am-bench-bar-val', text);
+        if (hasVal && cmp && typeof cmp.perf?.[p.id]?.[metric.id] === 'number' && cmp.perf[p.id][metric.id] > 0) {
+          const prev = cmp.perf[p.id][metric.id];
+          const diffPct = Math.round(((val - prev) / prev) * 100);
+          if (diffPct !== 0) {
+            const good = metric.higherBetter ? diffPct > 0 : diffPct < 0;
+            valCell.append(el('span', good ? 'am-bench-delta-up' : 'am-bench-delta-down', diffPct > 0 ? `+${diffPct}%` : `${diffPct}%`));
+          }
+        }
+        row.append(lbl, track, valCell);
+        rows.append(row);
+      }
+      group.append(rows);
+      card.append(group);
+    }
+    host.append(card);
+  }
+
+  function renderHistory() {
+    const host = $('bench-panel-history');
+    if (!host) return;
+    host.replaceChildren();
+    if (!state.runs.length) {
+      renderEmptyState(host, 'История пуста', 'Все завершённые прогоны бенчмарков будут храниться здесь по датам.');
+      return;
+    }
+    const list = el('div', 'am-bench-list');
+    for (const r of state.runs) {
+      const card = el('article', 'am-card am-bench-run-row');
+      const info = el('div', 'am-bench-run-info');
+      const title = el('div', 'am-bench-run-title');
+      title.append(
+        el('span', '', r.profile_name || 'Замер'),
+        el('span', 'am-bench-run-meta', formatDate(r.created_at)),
+      );
+      if (r.kotel_version) title.append(el('span', 'am-badge', r.kotel_version));
+      title.append(el('span', 'am-badge', ruPlural((r.benchmarks || []).length, 'бенчмарк', 'бенчмарка', 'бенчмарков')));
+      if (r.status === 'running') title.append(el('span', 'am-badge', 'Выполняется'));
+      else if (r.status === 'cancelled') title.append(el('span', 'am-badge', 'Остановлен'));
+
+      const summary = (r.participants || [])
+        .map((p) => {
+          const s = avgScore(r, p.id, 'all');
+          return s !== null ? `${p.label}: ${s}%` : p.label;
+        })
+        .join(', ');
+      info.append(title);
+      if (r.note) info.append(el('div', 'am-bench-run-meta', r.note));
+      if (summary) info.append(el('div', 'am-bench-run-meta', summary));
+
+      const actions = el('div', 'am-actions');
+      const openBtn = el('button', '', 'Открыть');
+      openBtn.type = 'button';
+      openBtn.addEventListener('click', () => {
+        state.selectedRunId = r.id;
+        setMode('bars');
+      });
+      const rerunBtn = el('button', '', 'Повторить');
+      rerunBtn.type = 'button';
+      rerunBtn.disabled = !!state.active;
+      rerunBtn.addEventListener('click', () => {
+        startRealRun({
+          profile_id: r.profile_id || '',
+          profile_name: r.profile_name,
+          note: `Повтор от ${formatDate(r.created_at)}`,
+          participant_ids: (r.participants || []).map((p) => p.id),
+          benchmark_ids: r.benchmarks || [],
+        });
+      });
+      actions.append(openBtn, rerunBtn);
+      card.append(info, actions);
+      list.append(card);
+    }
+    host.append(list);
+  }
+
+  function renderProfiles() {
+    const host = $('bench-panel-profiles');
+    if (!host) return;
+    host.replaceChildren();
+    if (!state.profiles.length) {
+      renderEmptyState(host, 'Сохранённых профилей нет', 'При запуске нового бенчмарка отметьте «Сохранить как профиль для повторов» — и сможете запускать тот же набор в один клик.');
+      return;
+    }
+    const list = el('div', 'am-bench-list');
+    for (const p of state.profiles) {
+      const card = el('article', 'am-card am-bench-run-row');
+      const info = el('div', 'am-bench-run-info');
+      const title = el('div', 'am-bench-run-title');
+      title.append(
+        el('span', '', p.name),
+        el('span', 'am-badge', ruPlural((p.benchmarks || []).length, 'бенчмарк', 'бенчмарка', 'бенчмарков')),
+        el('span', 'am-badge', ruPlural((p.participants || []).length, 'модель', 'модели', 'моделей')),
+      );
+      const names = (p.participants || [])
+        .map((id) => state.participants.find((x) => x.id === id)?.label || id)
+        .join(', ');
+      const bNames = (p.benchmarks || []).map((id) => suiteDef(id).name).join(', ');
+      info.append(title, el('div', 'am-bench-run-meta', names), el('div', 'am-bench-run-meta', bNames));
+      const actions = el('div', 'am-actions');
+      const runBtn = el('button', '', 'Повторить');
+      runBtn.type = 'button';
+      runBtn.disabled = !!state.active;
+      runBtn.addEventListener('click', () => {
+        startRealRun({
+          profile_id: p.id,
+          profile_name: p.name,
+          note: 'Повтор профиля',
+          participant_ids: p.participants || [],
+          benchmark_ids: p.benchmarks || [],
+        });
+      });
+      actions.append(runBtn);
+      card.append(info, actions);
+      list.append(card);
+    }
+    host.append(list);
+  }
+
+  function setMode(next) {
+    state.mode = next;
+    const order = ['bars', 'perf', 'history', 'profiles'];
+    const idx = Math.max(0, order.indexOf(next));
+    const tablist = document.querySelector('.am-bench-mode-tabs');
+    if (tablist) tablist.style.setProperty('--am-selected-segment', String(idx));
+    document.querySelectorAll('[data-bench-mode]').forEach((btn) => {
+      const active = btn.dataset.benchMode === next;
+      btn.setAttribute('aria-selected', String(active));
+      btn.tabIndex = active ? 0 : -1;
+    });
+    $('bench-panel-bars').hidden = next !== 'bars';
+    $('bench-panel-perf').hidden = next !== 'perf';
+    $('bench-panel-history').hidden = next !== 'history';
+    $('bench-panel-profiles').hidden = next !== 'profiles';
+    $('bench-toolbar').hidden = next !== 'bars' && next !== 'perf';
+    const rerunBtn = $('bench-rerun-btn');
+    if (rerunBtn) rerunBtn.hidden = (next !== 'bars' && next !== 'perf') || !currentRun();
+    const catWrap = $('bench-cat-wrap');
+    if (catWrap) catWrap.hidden = next !== 'bars';
+    render();
+  }
+
+  function render() {
+    syncSelects();
+    renderActiveBanner();
+    renderLegend();
+    const rerunBtn = $('bench-rerun-btn');
+    if (rerunBtn) {
+      rerunBtn.hidden = (state.mode !== 'bars' && state.mode !== 'perf') || !currentRun();
+      rerunBtn.disabled = !!state.active;
+    }
+    const newBtn = $('bench-new-btn');
+    if (newBtn) newBtn.disabled = !!state.active;
+
+    if (state.mode === 'bars') renderBars();
+    else if (state.mode === 'perf') renderPerf();
+    else if (state.mode === 'history') renderHistory();
+    else renderProfiles();
+  }
+
+  function updateCreateSummary() {
+    const mCount = document.querySelectorAll('#bench-create-participants input:checked').length;
+    const bCount = document.querySelectorAll('#bench-create-suites input:checked').length;
+    const sum = $('bench-create-summary');
+    if (sum) sum.textContent = `${ruPlural(mCount, 'модель', 'модели', 'моделей')} × ${ruPlural(bCount, 'бенчмарк', 'бенчмарка', 'бенчмарков')}`;
+    const btn = $('bench-create-start');
+    if (btn) btn.disabled = mCount === 0 || bCount === 0;
+  }
+
+  function renderCreateModal() {
+    const pHost = $('bench-create-participants');
+    if (pHost) {
+      pHost.replaceChildren();
+      if (!state.participants.length) {
+        pHost.append(el('p', 'am-small am-muted', 'Нет настроенных агентов или локальных моделей. Добавьте модель в Настройках → Агенты.'));
+      } else {
+        const byComp = new Map();
+        for (const p of state.participants) {
+          if (!byComp.has(p.computer)) byComp.set(p.computer, []);
+          byComp.get(p.computer).push(p);
+        }
+        let defaultChecked = 0;
+        for (const [comp, items] of byComp) {
+          pHost.append(el('div', 'am-bench-group-title', comp));
+          for (const p of items) {
+            const lbl = el('label', 'am-bench-check-row');
+            const cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.className = 'am-checkbox';
+            cb.value = p.id;
+            cb.disabled = !p.available;
+            if (p.available && defaultChecked < 2) {
+              cb.checked = true;
+              defaultChecked++;
+            }
+            cb.addEventListener('change', updateCreateSummary);
+            lbl.append(cb, el('span', '', p.label), el('span', 'am-bench-check-sub', p.available ? p.sub : `${p.sub}, не в сети`));
+            pHost.append(lbl);
+          }
+        }
+      }
+    }
+
+    const sHost = $('bench-create-suites');
+    if (sHost) {
+      sHost.replaceChildren();
+      for (const cat of state.categories.filter((c) => c.id !== 'all')) {
+        const items = state.catalog.filter((b) => b.category === cat.id);
+        if (!items.length) continue;
+        sHost.append(el('div', 'am-bench-group-title', cat.label));
+        for (const b of items) {
+          const lbl = el('label', 'am-bench-check-row');
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.className = 'am-checkbox';
+          cb.value = b.id;
+          cb.dataset.cat = b.category;
+          cb.checked = b.category === 'kotel';
+          cb.addEventListener('change', updateCreateSummary);
+          lbl.append(cb, el('span', '', b.name));
+          sHost.append(lbl);
+        }
+      }
+    }
+    const noteInput = $('bench-create-note');
+    if (noteInput) noteInput.value = '';
+    updateCreateSummary();
+  }
+
+  function applyServerState(data) {
+    if (!data) return;
+    state.categories = Array.isArray(data.categories) ? data.categories : [];
+    state.catalog = Array.isArray(data.catalog) ? data.catalog : [];
+    state.participants = Array.isArray(data.participants) ? data.participants : [];
+    state.profiles = Array.isArray(data.profiles) ? data.profiles : [];
+    state.runs = Array.isArray(data.runs) ? data.runs : [];
+    state.active = data.active || null;
+    state.loaded = true;
+
+    if (!state.selectedRunId || !state.runs.some((r) => r.id === state.selectedRunId)) {
+      state.selectedRunId = state.runs[0]?.id || '';
+    }
+    if (state.compareRunId && !state.runs.some((r) => r.id === state.compareRunId)) {
+      state.compareRunId = '';
+    }
+    if (!state.compareRunId && state.runs.length >= 2 && state.runs[0].id === state.selectedRunId) {
+      state.compareRunId = state.runs[1].id;
+    }
+
+    if (state.active) startPolling();
+    else stopPolling();
+    render();
+  }
+
+  async function refreshState() {
+    const b = bridge();
+    if (!b || !b.api) return;
+    try {
+      const res = await b.api('/api/benchmarks');
+      if (res && res.result) applyServerState(res.result);
+    } catch (err) {
+      b.showError?.(err);
+    }
+  }
+
+  function startPolling() {
+    if (state.pollTimer) return;
+    state.pollTimer = setInterval(() => {
+      const dlg = $('bench-dialog');
+      if (!dlg || !dlg.open) {
+        stopPolling();
+        return;
+      }
+      refreshState();
+    }, 1500);
+  }
+
+  function stopPolling() {
+    if (state.pollTimer) {
+      clearInterval(state.pollTimer);
+      state.pollTimer = null;
+    }
+  }
+
+  async function startRealRun(payload) {
+    const b = bridge();
+    if (!b || !b.postAPI) return;
+    try {
+      const res = await b.postAPI('/api/benchmarks/start', payload, 15000);
+      if (res && res.result && res.result.run) {
+        state.selectedRunId = res.result.run.id;
+      }
+      b.showNotice?.('Бенчмарк запущен', 2500);
+      await refreshState();
+      startPolling();
+    } catch (err) {
+      b.showError?.(err);
+    }
+  }
+
+  async function cancelRealRun() {
+    const b = bridge();
+    if (!b || !b.postAPI) return;
+    try {
+      await b.postAPI('/api/benchmarks/cancel', {}, 10000);
+      b.showNotice?.('Остановка бенчмарка…', 2500);
+      await refreshState();
+    } catch (err) {
+      b.showError?.(err);
+    }
+  }
+
+  function init() {
+    const openBtn = $('bench-open');
+    const dlg = $('bench-dialog');
+    const createDlg = $('bench-create-dialog');
+    if (!openBtn || !dlg) return;
+
+    openBtn.addEventListener('click', () => {
+      if (!dlg.open) dlg.showModal();
+      refreshState();
+    });
+    $('bench-close')?.addEventListener('click', () => {
+      stopPolling();
+      dlg.close();
+    });
+    dlg.addEventListener('close', stopPolling);
+
+    document.querySelectorAll('[data-bench-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => setMode(btn.dataset.benchMode));
+    });
+
+    $('bench-cat-select')?.addEventListener('change', (e) => {
+      state.category = e.target.value;
+      render();
+    });
+    $('bench-run-select')?.addEventListener('change', (e) => {
+      state.selectedRunId = e.target.value;
+      if (state.compareRunId === state.selectedRunId) state.compareRunId = '';
+      render();
+    });
+    $('bench-compare-select')?.addEventListener('change', (e) => {
+      state.compareRunId = e.target.value;
+      render();
+    });
+    $('bench-rerun-btn')?.addEventListener('click', () => {
+      const r = currentRun();
+      if (!r) return;
+      startRealRun({
+        profile_id: r.profile_id || '',
+        profile_name: r.profile_name,
+        note: `Повтор от ${formatDate(r.created_at)}`,
+        participant_ids: (r.participants || []).map((p) => p.id),
+        benchmark_ids: r.benchmarks || [],
+      });
+    });
+    $('bench-cancel-btn')?.addEventListener('click', cancelRealRun);
+
+    $('bench-new-btn')?.addEventListener('click', async () => {
+      if (!state.loaded) await refreshState();
+      renderCreateModal();
+      if (createDlg && !createDlg.open) createDlg.showModal();
+    });
+    $('bench-create-close')?.addEventListener('click', () => createDlg?.close());
+    $('bench-create-cancel')?.addEventListener('click', () => createDlg?.close());
+
+    document.querySelectorAll('[data-bench-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const preset = btn.dataset.benchPreset;
+        document.querySelectorAll('#bench-create-suites input[type="checkbox"]').forEach((cb) => {
+          if (preset === 'all') cb.checked = true;
+          else if (preset === 'coding') cb.checked = cb.dataset.cat === 'coding';
+          else if (preset === 'kotel') cb.checked = cb.dataset.cat === 'kotel';
+        });
+        updateCreateSummary();
+      });
+    });
+
+    $('bench-create-start')?.addEventListener('click', () => {
+      const note = $('bench-create-note')?.value.trim() || '';
+      const models = Array.from(document.querySelectorAll('#bench-create-participants input:checked')).map((i) => i.value);
+      const benches = Array.from(document.querySelectorAll('#bench-create-suites input:checked')).map((i) => i.value);
+      if (!models.length || !benches.length) return;
+      const profName = note || `${ruPlural(models.length, 'модель', 'модели', 'моделей')}, ${ruPlural(benches.length, 'бенчмарк', 'бенчмарка', 'бенчмарков')}`;
+      const saveProfile = !!$('bench-create-save-profile')?.checked;
+      createDlg?.close();
+      startRealRun({
+        profile_name: profName,
+        note,
+        save_profile: saveProfile,
+        participant_ids: models,
+        benchmark_ids: benches,
+      });
+    });
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
