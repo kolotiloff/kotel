@@ -77,7 +77,7 @@ var catalog = map[string][]Option{
 	},
 	"cursor": {
 		{"composer-2.5", "Composer 2.5", "Quick, focused coding; CLI default effort"},
-		{"cursor-grok-4.6-medium", "Grok 4.6 Medium", "Everyday implementation and tests"},
+		{"grok-4.7-low", "Grok 4.7 Low", "Everyday implementation and tests"},
 		{"grok-4.7-medium", "Grok 4.7 Medium", "Complex features, debugging and refactoring"},
 		{"grok-4.7-high", "Grok 4.7 High", "Hard investigations; higher effort requires a supporting plan"},
 	},
