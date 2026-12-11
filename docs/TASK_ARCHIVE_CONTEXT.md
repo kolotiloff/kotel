@@ -59,6 +59,8 @@ Store one versioned current checkpoint per project, containing independently ide
 
 Project-level fields:
 - `schema_version`, monotonic `revision`, `updated_at`, and internal writer identity;
+- `active_holds`: temporary operational locks or freezes (stable `id`, short reason/scope, release condition, timestamp) such as a check-in freeze while another machine uploads large files;
+- `machine_rules`: compact per-machine map (`computer_id` -> status/constraint, e.g., do not assign to a specific computer, machine busy with a local model, or pre-existing paths not to touch), kept separate from general agreements so a resumed coordinator does not violate host constraints;
 - current project objective and pointers to its plan and standing rules;
 - active workstream IDs and their priority;
 - relevant owner agreements: bounded text, scope, source reference, and active/superseded status;
@@ -76,20 +78,20 @@ Each workstream contains:
 
 Open items have stable IDs, a kind (`question`, `blocker`, `follow_up`, or `risk`), status (`open`, `resolved`, or `superseded`), evidence references, and optional owning task or party. Resolution records what changed and its evidence. Never close an item merely because its source task ended. Reopening preserves the previous resolution in checkpoint history.
 
-Initial bounds: at most 8 active workstreams, 10 open items and 5 next actions per workstream, 10 project agreements, 600 Unicode characters per narrative field, and 16,000 characters for the complete current checkpoint JSON. These are initial design limits to validate against fixtures. Reject oversized writes with field-level feedback; never silently drop an active goal or blocker. Detailed plans remain in referenced artifacts, and the coordinator must compact context deliberately when a limit is reached.
+Initial bounds: at most 8 active workstreams, 10 open items and 5 next actions per workstream, 20 project agreements, 10 active holds, 600 Unicode characters per narrative field, and 16,000 characters for the complete current checkpoint JSON. These are initial design limits to validate against fixtures. Reject oversized writes with field-level feedback; never silently drop an active goal, hold, or blocker. Detailed plans remain in referenced artifacts, and the coordinator must compact context deliberately when a limit is reached.
 
 ### 4.2. Updates, ownership, and recovery
 
 Add `save_project_context(expected_revision, op_id, patch, processed_event_cursor?)`:
 - Use the existing project coordinator authority. Read tools must not silently take ownership; checkpoint writes require the current authorized coordinator. Workers cannot replace project context.
-- Apply an atomic patch keyed by workstream/open-item IDs. Omitted fields and other workstreams are preserved; removals and status changes are explicit.
+- Apply an atomic patch keyed by workstream/open-item/hold/machine IDs. Keep the `patch` JSON schema as flat as practical (minimal nesting, optional fields) so coordinators do not waste turns on strict nested-schema rejections. Omitted fields and other workstreams are preserved; removals and status changes are explicit.
 - Compare `expected_revision` before writing. A stale writer receives a conflict and current revision; it must reread and reconcile. No last-writer-wins overwrite or automatic takeover.
 - Use durable idempotency receipts for ambiguous delivery. Repeating the same `op_id` and payload returns its original result without another revision; reusing the ID with different content is rejected. Receipt retention must be independent of checkpoint history pruning.
 - Save the checkpoint, revision history, and receipt in one transaction. Record checkpoint revisions separately from worker events so saving memory does not create a wake/save loop.
 - Cursor advancement is optional and explicit. It cannot decrease, exceed the observed stream boundary, or skip an unprocessed event in that stream. Numeric gaps caused by audience filtering are not missing events. Saving an owner agreement alone need not advance it. The server checks cursor bounds; instructions and acceptance tests enforce actual processing, which a numeric cursor cannot prove.
 - Keep the current checkpoint and initially the last 20 prior revisions. Pruning revisions must not remove task evidence or the current state of unresolved items. Durable decisions belong in project documentation, not only in expiring checkpoint history.
 
-The coordinator saves after a meaningful change of goal or agreement, dispatching work, handling a result or question, completing verification, and before yielding or stopping. Avoid writes for unchanged context. A crash may lose the latest unsaved interpretation; durable task events and operation receipts support reconciliation from the previous checkpoint.
+The coordinator saves on meaningful state transitions: changing goals, owner agreements, or `machine_rules`; adding or lifting `active_holds`; recording or resolving blockers; changing queue/workstream priorities; completing verification; and before pausing or yielding. Avoid writing on every routine dispatch or worker event — live task state already comes from `tasks` inside `project_brief`. To keep checkpoints from drifting silently, `tasks` and `wait` responses expose a soft staleness counter (`context_stale_events`: coordinator-stream events accumulated since `processed_event_cursor`) that nudges the coordinator to refresh the checkpoint without forcing per-turn writes. A crash may lose the latest unsaved interpretation; durable task events and operation receipts support reconciliation from the previous checkpoint.
 
 On recovery, inspect actual tasks and existing assignment receipts before repeating any action mentioned as planned or in progress. A checkpoint and a task assignment are separate transactions; a crash between them must not create a duplicate assignment on resume.
 
@@ -122,7 +124,7 @@ The task card joins current task state and summarizes the latest known attempt, 
 
 ### 5.2. Capture and publication pipeline
 
-1. Extend worker `report` with optional `summary`, `claimed_outcome`, `decisions`, `problems`, `failed_approaches`, `next_steps`, and `refs`. Reuse existing `changes`, `tests`, and `files`. Derive directory tags when useful; defer worker-authored graph links and tag taxonomy.
+1. Extend worker `report` with optional `summary`, `failed_approaches`, `problems`, `claimed_outcome`, `decisions`, `next_steps`, and `refs`. Reuse existing `changes`, `tests`, and `files`. In worker prompts/instructions, focus guidance on the 3 highest-value fields (when non-empty) — `summary`, `failed_approaches`, and `problems` — rather than bloating worker prompts with all 7 optional fields. Derive directory tags when useful; defer worker-authored graph links and tag taxonomy.
 2. Only `text` remains required. Bound `summary` to 1,200 characters, lists to 5 items each (10 for references), each new item to 400 characters, and total new structured content to 6,000 characters. Omit empty arrays and boilerplate. Keep existing limits for existing fields.
 3. Persist validated structured data alongside the provisional disposition in its transaction, before returning success to the worker. Identical retries include the structured payload in their idempotency check. Preserve it across a restart.
 4. Keep `Compose()` output compatible with existing window rendering and plain-text report transport. A long legacy `text` is not automatically a concise summary: create a bounded, labelled excerpt with a pointer to the full report when `summary` is absent.
@@ -167,16 +169,17 @@ Search supports filters and bounded pagination, groups repeated attempts under a
 | `search_tasks(query?, since?, until?, state?, claimed_outcome?, tags?, files?, agent?, include_superseded?, include_shared?, limit?, page_token?)` | Compact history search; distinguishes observed state from claimed outcome, preserves scope and coverage, and returns matched attempt/evidence references. |
 | `get_task_summary(task_ref, attempt_ref?, page_token?)` | Current card or selected attempt, bounded attempt history, evidence, provenance, and pointers to full messages/output. Scoped references can distinguish local and shared origins. |
 
-`project_brief` is separate from `tasks` to preserve existing behavior and caching. Stage 1A can use bounded existing task reports before Stage 1B provides richer cards.
+`project_brief` is separate from `tasks` to preserve existing behavior and caching. `tasks` and `wait` add only a lightweight `context_stale_events` counter when a checkpoint exists so the coordinator can see how many events have accumulated since `processed_event_cursor`. Stage 1A can use bounded existing task reports before Stage 1B provides richer cards.
 
 ### Brief ordering and budgets
 
 Default target: 8,000 Unicode characters; hard cap: 16,000 characters for the complete serialized response. Measure actual token counts separately, since character count is not a token guarantee. Ordering:
-1. Goal, scope, relevant owner agreements, and the saved stopping point.
-2. Next actions, blockers, pending owner/worker questions, and uncertain outcomes.
-3. Current active task observations and changes since the saved checkpoint.
-4. Relevant active decisions and rejected approaches.
-5. A small selection of recent completed cards and evidence links, only within the remaining budget.
+1. `active_holds` (shown first so an interrupted coordinator immediately sees active freezes) and `machine_rules`.
+2. Goal, scope, relevant owner agreements, and the saved stopping point.
+3. Next actions, blockers, pending owner/worker questions, and uncertain outcomes.
+4. Current active task observations and changes since the saved checkpoint.
+5. Relevant active decisions and rejected approaches.
+6. A small selection of recent completed cards and evidence links, only within the remaining budget.
 
 Reserve capacity for operational unknowns and continuation metadata. Drop recent history before shortening active context. If active context itself exceeds the budget, give a workstream index with visible pending/blocker counts and required continuation pointers; never silently imply completeness or hide all indication of an omitted critical item. Paginate whole records/events and keep ordering stable against a checkpoint revision and event upper bound; if a continuation expires, return an explicit restart requirement.
 
@@ -189,7 +192,7 @@ Update `coordinatorInstructions` and `skills/messenger-coordinator/SKILL.md` tog
 2. Read required continuations and reconcile newer events, pending questions, task states, stale references, and conflicts. Use `tasks`/`wait` where required by the existing ownership and waiting protocol. A read-only brief does not claim the project.
 3. Search relevant history when selecting an approach, resuming a failed task, or encountering a known subsystem problem. Avoid mandatory broad searches for every trivial action.
 4. Before consequential action, verify the relevant live state and existing authorization. Preserve uncertain work as unresolved; never retry from memory alone.
-5. Save material context changes during the existing turn and before yielding. Preserve other workstreams, explicitly close resolved items, and reference completed history instead of accumulating it in the active brief.
+5. Save material context changes (goals, agreements, `machine_rules`, `active_holds`, blockers, priority shifts, or when `context_stale_events` grows large) during the existing turn and before yielding, rather than on every routine dispatch. Preserve other workstreams, explicitly close resolved items and lifted holds, and reference completed history instead of accumulating it in the active brief.
 6. Arm existing monitoring from the cursor whose events have actually been processed, following the server's current ownership/waiting instructions. A newer coordinator superseding this one ends its write authority.
 
 ## 8. Implementation phases and gates
@@ -210,9 +213,9 @@ Update `coordinatorInstructions` and `skills/messenger-coordinator/SKILL.md` tog
 4. Add `search_tasks` and `get_task_summary`; enrich the brief without increasing its default budget.
 5. Gate: relevant earlier failures remain discoverable after continuation; current open issues are not reconstructed by blindly aggregating old reports.
 
-### Stage 2 — Optional semantic retrieval, only after measured need
+### Stage 2 — Optional semantic retrieval, deferred (only after measured need)
 
-Proceed when a fixed multilingual query set shows material misses in Stage 1 search. Reuse the local engine manager and add embeddings only for capable endpoints, with an optional local CPU-capable model, on-demand loading, idle unloading, and explicit resource limits. Choose a model by measured Russian/English/code recall, licensing, latency, and peak memory; do not commit to speculative model sizes in advance.
+Not scheduled for the near term: FTS5 plus file/status filters and `project_brief` cover ~95% of practical coordinator lookups without consuming RAM or VRAM. Proceed only when a fixed multilingual query set shows material misses in Stage 1 search. Reuse the local engine manager and add embeddings only for capable endpoints, with an optional local CPU-capable model, on-demand loading, idle unloading, and explicit resource limits. Choose a model by measured Russian/English/code recall, licensing, latency, and peak memory; do not commit to speculative model sizes in advance.
 
 Compute embeddings asynchronously. Track model identity and source content revision/hash, reject stale results, reindex after model changes, and never compare incompatible vector spaces. Keep FTS5 available during missing models, timeouts, incomplete indexing, or engine failure. Benchmark brute-force cosine before adding another index. Evaluate hybrid rank fusion against the fixed query set; it must improve retrieval without regressing cold-start latency or reliability.
 
@@ -230,6 +233,7 @@ Use deterministic fixtures and fake providers in ordinary tests. Any model-based
 | Scenario | Required result |
 |---|---|
 | Empty new chat after interruption | Recover goal, scope, stopped step, evidence, and next action in the normal one-to-two-call budget |
+| Interruption during active hold / machine constraint | `active_holds` appears first in `project_brief` and `machine_rules` prevents dispatching to restricted hosts |
 | Two independent workstreams | Updating one preserves the other; waiting work remains visible |
 | Old blocker and many recent successes | Blocker remains in the brief; recent history is trimmed first |
 | Problem later resolved or decision replaced | Current view reflects resolution/supersession; historical evidence remains accessible |
