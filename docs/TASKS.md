@@ -434,6 +434,7 @@ Order of the task model (D-021), following the review's first slice ([RETHINK_RE
 
 | ID | Task | PR |
 |---|---|---|
+| T-458 | Revise the coordinator working-memory and archive proposal. | Documentation complete on `docs/t-458-coordinator-working-memory-plan`; [plan](TASK_ARCHIVE_CONTEXT.md). Stage 1A prioritizes checkpoint recovery, Stage 1B adds attempt history/search. Implementation is not included. |
 | T-440 | Retire proven stale ordinary task reservations at startup. | D-370, [PR #361](https://github.com/kolotiloff/kotel/pull/361). Published in Kotel 1.0.31 (build 260). Signed upgrades and the public update channel passed on all five targets. Windows and Linux laptop acceptance is pending. |
 | T-424 | Add Russian Vosk Small and Large to the macOS offline dictation roster. | [PR #337](https://github.com/kolotiloff/kotel/pull/337) (D-353). Apple Silicon native recorded-audio and browser acceptance passed. Physical microphone and Intel Mac acceptance remain open. |
 | T-418 | Show one copy when an executor's question arrives as both public reply text and a recorded owner question from the same run. | [PR #312](https://github.com/kolotiloff/kotel/pull/312). Store, Chromium, and WebKit fixtures verified the duplicate, live and reopened rendering, and the answer path. The active owner question shows “Waiting for a reply” and matches the task row color in both themes. |

@@ -13,6 +13,7 @@ These change all the time. Every tool reads them at the start and updates them a
 | [DECISIONS.md](DECISIONS.md) | Decisions already made, with links to the reasoning | When something is decided; never silently reverse an entry |
 | [QUESTIONS.md](QUESTIONS.md) | Questions for the owner and open discussions | Instead of guessing; when an answer arrives |
 | [LOG.md](LOG.md) | Short work log, one entry per session | At the end of every session |
+| [TASK_ARCHIVE_CONTEXT.md](TASK_ARCHIVE_CONTEXT.md) | Proposal for coordinator working memory, cold-start recovery, and searchable task history; not implemented | When reviewing the design or its implementation gates |
 
 ## Using the program
 
