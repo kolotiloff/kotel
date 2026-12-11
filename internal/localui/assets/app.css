@@ -1907,9 +1907,14 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
   padding-block:var(--am-gap-content);
   gap:var(--am-gap-control);
 }
-#am-concept .am-network-roster-card:has(> table:not([hidden])) {
+#am-concept .am-network-roster-card:has(> table:not([hidden])):not(:has(> #network-updates:not([hidden]))) {
   padding-block-end:calc(var(--am-gap-content) - var(--am-row-pad-block));
 }
+#am-concept .am-network-roster-updates {
+  border-block-start:1px solid var(--am-line);
+  padding-block-start:var(--am-gap-content);
+}
+#am-concept .am-network-roster-updates .am-theme-setting { padding-block:0; }
 #am-concept .am-network-roster-card > h3 { display:flex; align-items:center; min-block-size:var(--am-control-compact); }
 #am-concept .am-network-roster { inline-size:100%; border-spacing:0; text-align:start; }
 #am-concept .am-network-roster :is(th,td) { padding:var(--am-row-pad-block) var(--am-row-pad-inline); }
