@@ -442,8 +442,8 @@
           checkBtn.title = checkLabel;
           checkBtn.disabled = checking || isBusy;
           checkBtn.append(checking
-            ? makeSvg(['M12 2a10 10 0 0 1 10 10'])
-            : makeSvg(['M22 12h-4l-3 9L9 3l-3 9H2']));
+            ? makeSVG(['M12 2a10 10 0 0 1 10 10'])
+            : makeSVG(['M22 12h-4l-3 9L9 3l-3 9H2']));
           checkBtn.addEventListener('click', () => checkEndpoint(ep));
           controls.append(checkBtn);
         }
