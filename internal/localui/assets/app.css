@@ -892,6 +892,12 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
     background:color-mix(in srgb,var(--am-check) 20%,transparent);
   }
 }
+#am-concept .am-compose-field .am-dictation-button[aria-disabled=true] {
+  opacity:.4; cursor:default;
+}
+#am-concept .am-compose-field .am-dictation-button[aria-disabled=true]:is(:hover,:active) {
+  background:transparent;
+}
 #am-concept .am-dictation-status {
   position:absolute; z-index:1; inset-inline-end:0; inset-block-end:calc(100% + var(--am-space-2));
   max-inline-size:100%; margin:0; padding:var(--am-pad-compact);
