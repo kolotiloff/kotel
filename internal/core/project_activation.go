@@ -215,7 +215,7 @@ func syncProjectGeneration(root, generation string) error {
 }
 
 func fenceLegacyQueue(ctx context.Context, tx *sql.Tx) error {
-	rows, err := tx.QueryContext(ctx, `SELECT name FROM sqlite_schema WHERE type='table' AND name NOT GLOB 'sqlite_*'`)
+	rows, err := tx.QueryContext(ctx, `SELECT name FROM sqlite_schema WHERE type='table' AND name NOT GLOB 'sqlite_*' AND COALESCE(sql,'') NOT LIKE 'CREATE VIRTUAL TABLE %'`)
 	if err != nil {
 		return err
 	}

@@ -14,11 +14,17 @@ import (
 // maxActivityText bounds the last action shown to the coordinator.
 const maxActivityText = 300
 
-// TaskActivity is a task's last worker action and its tokens.
+// TaskActivity is a task's last worker action, live/recorded tokens, start time, and budgets.
 type TaskActivity struct {
-	At     string
-	Last   string
-	Tokens int64
+	At               string
+	Last             string
+	Tokens           int64
+	LiveTokens       int64
+	StartedAt        string
+	SoftBudgetMin    int
+	SoftBudgetTokens int64
+	HardBudgetMin    int
+	HardBudgetTokens int64
 }
 
 // RunningTaskCommand is the last observed start without a matching end.
@@ -84,9 +90,25 @@ func (s *Store) TaskActivity(id string) (TaskActivity, error) {
 	}
 	var a TaskActivity
 	err := s.tx(func(tx *sql.Tx) error {
-		if err := tx.QueryRow(`SELECT usage_input+usage_output FROM tasks WHERE id=?`, id).Scan(&a.Tokens); err != nil {
+		var usageCache, remoteLive int64
+		if err := tx.QueryRow(`SELECT usage_input+usage_output,
+ usage_cached+usage_cache_write,
+ COALESCE(remote_live_tokens, 0),
+ COALESCE(soft_budget_min, 0),
+ COALESCE(soft_budget_tokens, 0),
+ COALESCE(hard_budget_min, 0),
+ COALESCE(hard_budget_tokens, 0)
+ FROM tasks WHERE id=?`, id).Scan(
+			&a.Tokens, &usageCache, &remoteLive,
+			&a.SoftBudgetMin, &a.SoftBudgetTokens, &a.HardBudgetMin, &a.HardBudgetTokens); err != nil {
 			return err
 		}
+		var runLive int64
+		_ = tx.QueryRow(`SELECT COALESCE(live_tokens, 0) FROM task_runs WHERE task_id=? AND state='running' ORDER BY ordinal DESC LIMIT 1`, id).Scan(&runLive)
+		a.LiveTokens = max(a.Tokens+usageCache, max(runLive, remoteLive))
+		var started sql.NullString
+		_ = tx.QueryRow(`SELECT MIN(NULLIF(launched_at, '')) FROM task_runs WHERE task_id=?`, id).Scan(&started)
+		a.StartedAt = started.String
 		var at, kind, title, text string
 		err := tx.QueryRow(`SELECT created_at,kind,title,text FROM (
  SELECT i.created_at,i.kind,i.title,i.text,r.ordinal AS o,i.seq AS s FROM task_run_items i JOIN task_runs r ON r.id=i.run_id WHERE r.task_id=?
