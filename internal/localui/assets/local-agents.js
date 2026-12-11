@@ -396,16 +396,6 @@
       card.append(head);
       epList.append(card);
     } else {
-      const hasRemote = state.network_models.length > 0;
-      const appendGroupTitle = (label) => {
-        const group = document.createElement('h4');
-        group.className = 'am-local-group-title';
-        group.textContent = label;
-        epList.append(group);
-      };
-      if (hasRemote && state.endpoints.length) {
-        appendGroupTitle('Этот ПК');
-      }
       for (const ep of state.endpoints) {
         const isManaged = ep.mode === 'managed';
         const isBusy = busyEndpoints.has(ep.id) || ep.runtime_state === 'loading';
@@ -492,7 +482,6 @@
         byComputer.get(compLabel).push(nm);
       }
       for (const [compLabel, items] of byComputer) {
-        appendGroupTitle(compLabel);
         for (const nm of items) {
           const key = nm.computer + ':' + nm.id;
           const isBusy = busyEndpoints.has(key) || nm.state === 'loading';
@@ -511,9 +500,12 @@
           details.className = 'am-access-text';
           const heading = document.createElement('h4');
           heading.className = 'am-provider-heading';
+          const compSpan = document.createElement('span');
+          compSpan.className = 'am-muted';
+          compSpan.textContent = compLabel;
           const titleSpan = document.createElement('span');
           titleSpan.textContent = nm.name || nm.model || nm.id;
-          heading.append(titleSpan);
+          heading.append(compSpan, titleSpan);
 
         const note = document.createElement('p');
         note.className = 'am-access-note am-local-model-note';
