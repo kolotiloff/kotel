@@ -568,6 +568,9 @@
           sHost.append(lbl);
         }
       }
+      if (!sHost.childElementCount) {
+        sHost.append(el('p', 'am-small am-muted', 'Список бенчмарков не загружен.'));
+      }
     }
     const noteInput = $('bench-create-note');
     if (noteInput) noteInput.value = '';
