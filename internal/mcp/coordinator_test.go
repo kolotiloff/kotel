@@ -1499,3 +1499,85 @@ func TestCoordinatorGrokBuildNameAndLegacyID(t *testing.T) {
 		t.Fatal(result)
 	}
 }
+
+func TestCoordinatorWaitEventSummaryAndInstructions(t *testing.T) {
+	st := newCoordinatorStore(t)
+	c := startCoordinator(t, st, "Game")
+	c.send(1, "initialize", map[string]any{"protocolVersion": "2024-11-05"})
+	initResp, _ := c.expect(1, 5*time.Second)
+	resMap, _ := initResp["result"].(map[string]any)
+	instructions, _ := resMap["instructions"].(string)
+	for _, want := range []string{"duration_sec", "duration_text", "total_tokens", "total_tokens_text", "(cs:8300, 21.5M tokens, 45m)", "without an extra tasks call"} {
+		if !strings.Contains(instructions, want) {
+			t.Fatalf("initialize instructions missing %q", want)
+		}
+	}
+
+	taskID, _, err := st.StartTask(core.StartTaskRequest{Project: "Game", OpID: "op-wait-summary", Provider: "claude", Text: "run summary test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs, err := st.NextTaskRunIntents(50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var run core.TaskRun
+	for _, id := range runs {
+		r, _ := st.TaskRun(id)
+		if r.TaskID == taskID {
+			run = r
+			break
+		}
+	}
+	if run.ID == "" {
+		t.Fatalf("no pending run for %s", taskID)
+	}
+	if _, _, err := st.BeginTaskRun(run.ID, "res-wait-summary"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RecordTaskRunProcess(run.ID, platform.Observation{PID: 9, PGID: 9, StartToken: "s", BootID: "b"}); err != nil {
+		t.Fatal(err)
+	}
+	tk, err := st.TaskByID(taskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.BindTaskSession(run.ID, tk.SessionID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.ReadTask(run.ID, run.Receipt, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RecordDisposition(run.ID, run.Receipt, core.DispositionReport, "done"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.FinishTaskRun(run.ID, core.RunEvidence{
+		ExitObserved: true,
+		ExitCode:     0,
+		GroupEmpty:   true,
+		ProviderOK:   true,
+		Usage:        &core.TaskUsage{InputTokens: 20_000_000, CachedTokens: 15_000_000, OutputTokens: 1_500_000},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	var waited struct {
+		Events []core.TaskEvent `json:"events"`
+	}
+	if raw, ok := c.tool("wait", map[string]any{"after": 0, "timeout_seconds": 1}, &waited); !ok {
+		t.Fatalf("wait failed: %s", raw)
+	}
+	if len(waited.Events) != 1 {
+		t.Fatalf("got %d events, want 1", len(waited.Events))
+	}
+	ev := waited.Events[0]
+	if ev.Kind != "report" {
+		t.Fatalf("kind = %q, want report", ev.Kind)
+	}
+	if ev.DurationSec == nil || ev.DurationText == "" {
+		t.Fatalf("missing duration summary on report event: %+v", ev)
+	}
+	if ev.TotalTokens == nil || *ev.TotalTokens != 21_500_000 || ev.TotalTokensText != "21.5M" {
+		t.Fatalf("unexpected token summary on report event: %+v", ev)
+	}
+}

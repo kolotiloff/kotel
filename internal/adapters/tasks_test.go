@@ -408,6 +408,26 @@ func TestWorkerPromptKeepsAFailedCommitOpen(t *testing.T) {
 	}
 }
 
+func TestWorkerPromptIncludesUniversalRules(t *testing.T) {
+	for _, want := range []string{
+		"max 4 attached images",
+		"never only stdout",
+		"3-5 key facts",
+		"never commit or revert unrelated or unknown working-tree changes",
+		"no verified gain",
+		"no commit per task",
+		"read large files selectively",
+		"targeted tests",
+		"never paste large raw logs",
+		"decide technical details within scope autonomously",
+		"stop and call ask",
+	} {
+		if !strings.Contains(TaskWorkerPrompt, want) {
+			t.Fatalf("TaskWorkerPrompt lacks %q", want)
+		}
+	}
+}
+
 // T-087: the last message is kept in full, line breaks included.
 func TestFinalTextIsKeptWhole(t *testing.T) {
 	long := strings.Repeat("line of the audit\n", 200)
