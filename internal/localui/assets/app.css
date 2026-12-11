@@ -1387,6 +1387,13 @@ body.am-native #am-concept .am-panel-toggle { margin-left:auto; }
 }
 #am-concept .am-agent-roster > .am-agent-card { padding:var(--am-space-2) var(--am-space-4); border:0; border-radius:0; background:transparent; }
 #am-concept .am-agent-roster > .am-agent-card + .am-agent-card { border-block-start:1px solid var(--am-line); }
+#am-concept .am-agent-roster > .am-local-group-title {
+  margin:0; padding:var(--am-space-2) var(--am-space-4) var(--am-space-1);
+  border-block-start:1px solid var(--am-line);
+  font-size:var(--am-text-s); font-weight:500; color:var(--am-muted);
+}
+#am-concept .am-agent-roster > .am-settings-card-title + .am-local-group-title { border-block-start:0; }
+#am-concept .am-agent-roster > .am-local-group-title + .am-agent-card { border-block-start:0; padding-block-start:var(--am-space-1); }
 #am-concept .am-agent-roster .am-agent-head { margin:0; flex-wrap:wrap; gap:var(--am-gap-control); }
 #am-concept .am-agent-roster .am-access-text { min-inline-size:min(100%, 10rem); }
 #am-concept .am-agent-version { padding-inline-start:calc(var(--am-space-4) + var(--am-gap-control)); }
