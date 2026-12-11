@@ -363,67 +363,79 @@
   <div class="am-dialog-header">
     <div class="am-bench-title-group">
       <h3 id="bench-dialog-title" tabindex="-1" autofocus>Бенчмарки</h3>
-      <span class="am-badge">Прототип UI · benchmarks.sqlite</span>
+      <div class="am-segmented-tabs am-bench-mode-tabs" role="tablist" aria-label="Режим просмотра" data-animated>
+        <button type="button" role="tab" data-bench-mode="bars" aria-selected="true">Рейтинг</button>
+        <button type="button" role="tab" data-bench-mode="perf" aria-selected="false" tabindex="-1">Скорость и цена</button>
+        <button type="button" role="tab" data-bench-mode="history" aria-selected="false" tabindex="-1">История</button>
+        <button type="button" role="tab" data-bench-mode="profiles" aria-selected="false" tabindex="-1">Профили</button>
+      </div>
     </div>
     <div class="am-actions">
-      <button id="bench-new-btn" class="am-primary" type="button">Новый бенчмарк</button>
+      <button id="bench-rerun-btn" type="button" title="Повторить этот же набор на тех же моделях и компьютерах">Повторить</button>
+      <button id="bench-new-btn" class="am-primary" type="button">Запустить бенчмарк</button>
       <button id="bench-close" class="am-icon-btn am-close-x" type="button" aria-label="Закрыть" title="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>
   </div>
   <div class="am-bench-shell">
-    <div class="am-bench-bar">
-      <div class="am-segmented-tabs am-bench-tabs" role="tablist" aria-label="Разделы бенчмарков" data-animated>
-        <button type="button" role="tab" data-bench-tab="overview" aria-selected="true">Обзор</button>
-        <button type="button" role="tab" data-bench-tab="history" aria-selected="false" tabindex="-1">История</button>
-        <button type="button" role="tab" data-bench-tab="profiles" aria-selected="false" tabindex="-1">Профили</button>
-      </div>
-      <div id="bench-overview-controls" class="am-bench-controls">
+    <div id="bench-toolbar" class="am-bench-bar">
+      <div id="bench-cat-pills" class="am-bench-pills" role="tablist" aria-label="Категории бенчмарков"></div>
+      <div class="am-bench-controls">
         <select id="bench-run-select" aria-label="Выбрать прогон"></select>
         <select id="bench-compare-select" aria-label="Сравнить с прошлым прогоном"></select>
-        <button id="bench-rerun-btn" type="button" title="Повторить этот же набор на тех же компьютерах и моделях">Повторить</button>
       </div>
     </div>
+    <div id="bench-legend" class="am-bench-legend"></div>
     <div id="bench-live-banner" class="am-card am-bench-live" hidden>
       <div class="am-bench-live-head">
         <span id="bench-live-title">Выполняется бенчмарк…</span>
-        <span id="bench-live-progress" class="am-small am-muted">0 / 18</span>
+        <span id="bench-live-progress" class="am-small am-muted">0 / 12</span>
       </div>
       <div class="am-update-bar" aria-hidden="true"><span id="bench-live-fill"></span></div>
       <p id="bench-live-detail" class="am-small am-muted"></p>
     </div>
-    <div id="bench-panel-overview" class="am-bench-scroll" role="tabpanel"></div>
+    <div id="bench-panel-bars" class="am-bench-scroll" role="tabpanel"></div>
+    <div id="bench-panel-perf" class="am-bench-scroll" role="tabpanel" hidden></div>
     <div id="bench-panel-history" class="am-bench-scroll" role="tabpanel" hidden></div>
     <div id="bench-panel-profiles" class="am-bench-scroll" role="tabpanel" hidden></div>
   </div>
 </dialog>
 <dialog id="bench-create-dialog" class="am-session-dialog am-bench-create-dialog" aria-labelledby="bench-create-title">
   <div class="am-dialog-header">
-    <h3 id="bench-create-title">Новый бенчмарк</h3>
+    <h3 id="bench-create-title">Запустить бенчмарк</h3>
     <button id="bench-create-close" class="am-icon-btn am-close-x" type="button" aria-label="Закрыть" title="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
   </div>
   <div class="am-dialog-body am-setup-body">
-    <label class="am-field" for="bench-create-suite">Набор тестов
-      <select id="bench-create-suite">
-        <option value="coding-core-v1">Базовый кодинг v1 (12 задач: SWE + Terminal + Polyglot)</option>
-        <option value="swe-lite-v1">SWE-Lite v1 (6 задач: багфиксы и фичи в репозиториях)</option>
-        <option value="terminal-mini-v1">Terminal-Bench Mini v1 (6 задач: отладка, сборка, CLI)</option>
-        <option value="custom">Своя папка с задачами…</option>
-      </select>
+    <label class="am-field" for="bench-create-note">Название / заметка к замеру
+      <input id="bench-create-note" type="text" maxlength="140" placeholder="Например: Qwen4 на qwen4_fast vs Codex High">
     </label>
-    <label class="am-field" for="bench-create-note">Заметка к прогону
-      <input id="bench-create-note" type="text" maxlength="140" placeholder="Например: qwen4_fast Q4_K_M после правки цикла ошибок">
-    </label>
-    <div class="am-field">
-      <span>Участники (компьютеры и агенты)</span>
-      <div id="bench-create-participants" class="am-card am-bench-participants"></div>
+    <div class="am-bench-create-grid">
+      <div class="am-field">
+        <div class="am-bench-field-head">
+          <span>Модели и компьютеры</span>
+          <span id="bench-create-models-count" class="am-small am-muted"></span>
+        </div>
+        <div id="bench-create-participants" class="am-card am-bench-participants"></div>
+      </div>
+      <div class="am-field">
+        <div class="am-bench-field-head">
+          <span>Какие бенчмарки включить</span>
+          <div class="am-bench-quick-picks">
+            <button type="button" data-bench-preset="coding">Кодинг</button>
+            <button type="button" data-bench-preset="kotel">Kotel</button>
+            <button type="button" data-bench-preset="all">Все</button>
+          </div>
+        </div>
+        <div id="bench-create-suites" class="am-card am-bench-participants"></div>
+      </div>
     </div>
     <label class="am-bench-check-row">
-      <input id="bench-create-save-profile" type="checkbox" checked>
+      <input id="bench-create-save-profile" type="checkbox" class="am-checkbox" checked>
       <span>Сохранить как профиль, чтобы потом повторять в один клик</span>
     </label>
     <div class="am-actions am-alert-actions">
+      <span id="bench-create-summary" class="am-small am-muted" style="margin-inline-end:auto"></span>
       <button id="bench-create-cancel" type="button">Отмена</button>
-      <button id="bench-create-start" class="am-primary" type="button">Запустить измерение</button>
+      <button id="bench-create-start" class="am-primary" type="button">Запустить</button>
     </div>
   </div>
 </dialog>
