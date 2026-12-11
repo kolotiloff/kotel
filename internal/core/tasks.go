@@ -1004,7 +1004,7 @@ func startLocalTask(tx *sql.Tx, r StartTaskRequest, computer string, origin *net
 	if err != nil {
 		return "", err
 	}
-	return recordLocalTask(tx, r, computer, origin, setup)
+	return recordLocalTask(tx, tx, r, computer, origin, setup)
 }
 
 type localTaskConfig struct {
@@ -1079,7 +1079,7 @@ func prepareLocalTask(tx *sql.Tx, r StartTaskRequest, computer string, fromNetwo
 	return cfg, nil
 }
 
-func recordLocalTask(tx *sql.Tx, r StartTaskRequest, computer string, origin *netLink, cfg localTaskConfig) (string, error) {
+func recordLocalTask(tx *sql.Tx, snapshotTx *sql.Tx, r StartTaskRequest, computer string, origin *netLink, cfg localTaskConfig) (string, error) {
 	id, err := randomID()
 	if err != nil {
 		return "", err
@@ -1107,7 +1107,7 @@ func recordLocalTask(tx *sql.Tx, r StartTaskRequest, computer string, origin *ne
 		}
 	}
 	if cfg.localSnap != nil {
-		if err := saveTaskLocalSnapshotTx(tx, id, *cfg.localSnap); err != nil {
+		if err := saveTaskLocalSnapshotTx(snapshotTx, id, *cfg.localSnap); err != nil {
 			return "", err
 		}
 	}
@@ -1771,7 +1771,7 @@ func (s *Store) BindTaskSession(run, session string) error {
 			return fmt.Errorf("%w: a second conversation id was reported", ErrIdentity)
 		}
 		if t.SessionID == "" {
-			if (t.Provider != "codex" && t.Provider != "cursor" && t.Provider != "antigravity") || r.Ordinal != 1 {
+			if (t.Provider != "codex" && t.Provider != "cursor" && t.Provider != "antigravity" && t.Provider != "local") || r.Ordinal != 1 {
 				return fmt.Errorf("%w: no recorded conversation to resume", ErrIdentity)
 			}
 			var other int

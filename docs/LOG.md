@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-11 — Fix local agent session binding, split-store snapshots, and full-stack E2E (Kotel v1.0.36)
+
+Antigravity fixed two end-to-end blockers for local agents on branch `fix/local-agent-bind-session-and-e2e` (following PR #378 `makeSvg` -> `makeSVG` fix on `main`): added `"local"` to `BindTaskSession` (`internal/core/tasks.go`) and `start_task` MCP schema (`internal/mcp/coordinator.go`), and fixed `task_local_snapshots` / `ActiveTasksForLocalEndpoint` for split-store `ProjectStorage` mode (`internal/core/project_layout.go`, `internal/core/local_agents.go`, `internal/core/project_task_runs.go`, `internal/core/project_remote_start.go`). Added `TestLocalAgentFullStackOwnerChatAndResume` in `cmd/messenger/local_worker_test.go` and verified live end-to-end on macOS with `Qwen3-4B-Q4_K_M.gguf` via managed `llama.cpp` (Turn 1 + Turn 2 `--resume`).
+
 ## 2026-12-11 — T-459 — Populate ReplyText on successful Antigravity result events
 
 Antigravity fixed `parseAntigravityEvent` in `internal/adapters/antigravity_tasks.go` on branch `fix/t-459-antigravity-reply-text` so `result` events with `status == "SUCCESS"` call `r.noteReply(text)` instead of `r.noteText(text)`. Previously `ReplyText` stayed empty, causing plain owner chats to fail with `"the agent finished without a final reply"` even though the streamed response was shown. Updated `TestAntigravityTaskStream` in `internal/adapters/antigravity_tasks_test.go`.

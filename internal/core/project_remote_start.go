@@ -159,7 +159,7 @@ func recordSplitRemoteTask(ctx context.Context, common, project *sql.Tx, file st
 			return Task{}, err
 		}
 	}
-	id, err := recordLocalTask(project, r, r.Computer, &from, cfg)
+	id, err := recordLocalTask(project, common, r, r.Computer, &from, cfg)
 	if err != nil {
 		return Task{}, err
 	}

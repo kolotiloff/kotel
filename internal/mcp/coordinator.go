@@ -441,7 +441,7 @@ func coordinatorTools() []map[string]any {
 		}
 		return schema
 	}
-	agent := map[string]any{"type": "string", "enum": []string{"claude", "codex", "grok-build", "antigravity", "cursor"}, "description": "Use grok-build for Grok Build. The legacy cursor ID is also accepted."}
+	agent := map[string]any{"type": "string", "enum": []string{"claude", "codex", "grok-build", "antigravity", "cursor", "local"}, "description": "Use grok-build for Grok Build, local for a configured local agent. The legacy cursor ID is also accepted."}
 	str := func(desc string) map[string]any { return map[string]any{"type": "string", "description": desc} }
 	return []map[string]any{
 		{"name": "list_agents", "description": "List this project's computers (this one, its own network and eligible executors from other team networks), the project folder on this one, and their agents with this project's known running and waiting counts, the model names the owner listed for them and their last known usage limit (Codex: read from its account every 10 minutes, in percent per window). Another computer also shows accepts_tasks and has_project (this project's folder) when it reported them. messenger_version is the Kotel version each computer runs (left out when an older computer did not report it); check it before reporting a problem a newer version may already fix. newest_release is the newest Kotel release this computer has downloaded, with its notes; update_available marks a computer that runs an older version.",

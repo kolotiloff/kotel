@@ -56,7 +56,7 @@ func startSplitTask(ctx context.Context, computer *sql.DB, openProject func(stri
 			if prepareErr != nil {
 				return "", false, prepareErr
 			}
-			id, err = recordLocalTask(project, r, self, nil, cfg)
+			id, err = recordLocalTask(project, common, r, self, nil, cfg)
 		} else {
 			cfg, prepareErr := prepareRemoteTask(common, r)
 			if prepareErr != nil {
