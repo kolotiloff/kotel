@@ -1995,7 +1995,7 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
 #am-concept .am-bench-pill-btn:hover { background:var(--am-list-row-hover); color:var(--am-ink); }
 #am-concept .am-bench-pill-btn[aria-selected="true"] { background:var(--am-surface-2, var(--am-list-row-hover)); color:var(--am-ink); font-weight:500; }
 #am-concept .am-bench-controls { display:flex; flex-wrap:wrap; align-items:center; gap:var(--am-gap-control); }
-#am-concept .am-bench-controls select { max-width:240px; }
+#am-concept .am-bench-controls :is(select, .am-select-trigger) { max-width:15em; }
 #am-concept .am-bench-legend { flex:none; display:flex; flex-wrap:wrap; align-items:center; gap:var(--am-gap-control); }
 #am-concept .am-bench-legend-chip {
   display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:999px;

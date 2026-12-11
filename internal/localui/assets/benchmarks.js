@@ -193,17 +193,18 @@
     noneOpt.value = '';
     cmpSel.append(noneOpt);
     for (const r of state.runs) {
-      const o1 = el('option', '', `${r.date} · ${r.kotelVersion} · ${r.profileName}`);
+      const o1 = el('option', '', `${r.date} (${r.kotelVersion})`);
       o1.value = r.id;
       if (r.id === state.selectedRunId) o1.selected = true;
       runSel.append(o1);
       if (r.id !== state.selectedRunId) {
-        const o2 = el('option', '', `Сравнить: ${r.date} (${r.kotelVersion})`);
+        const o2 = el('option', '', `vs ${r.date}`);
         o2.value = r.id;
         if (r.id === state.compareRunId) o2.selected = true;
         cmpSel.append(o2);
       }
     }
+    window.__kotelLocalAPI?.syncSelects?.();
   }
 
   function renderLegend() {
@@ -451,8 +452,8 @@
     $('bench-panel-perf').hidden = next !== 'perf';
     $('bench-panel-history').hidden = next !== 'history';
     $('bench-panel-profiles').hidden = next !== 'profiles';
-    $('bench-toolbar').hidden = next !== 'bars';
-    $('bench-run-controls').hidden = next !== 'bars' && next !== 'perf';
+    $('bench-toolbar').hidden = next !== 'bars' && next !== 'perf';
+    $('bench-cat-pills').hidden = next !== 'bars';
     render();
   }
 
