@@ -9941,7 +9941,7 @@
     renderNetworkRoster();
     const disabled=!!updateCheckScope||sendingNetworkUpdates||localUpdateRunning()||updateInProgress(updateMark(null));
     const menuCheck=$('settings-menu-update');
-    menuCheck.lastElementChild.textContent=updateCheckScope==='local'?tr('Проверка обновлений…'):tr('Проверить обновления');
+    menuCheck.lastElementChild.textContent=updateCheckScope==='local'?tr('Проверка обновлений…'):tr('Проверить');
     menuCheck.disabled=disabled;
     const available=networkCheckAvailable(),networkCheck=$('network-update-check');
     $('network-updates').hidden=!available;
