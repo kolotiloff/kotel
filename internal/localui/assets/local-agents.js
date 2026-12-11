@@ -3,7 +3,7 @@
 
   const $ = (id) => document.getElementById(id);
   const state = { engines: [], endpoints: [], network_models: [], agents: [], loaded: false, unavailable: false };
-  const busyEndpoints = new Set();
+  const busyEndpoints = new Map();
   const checkingEndpoints = new Set();
   const busyEngines = new Set();
   let enginePollTimer = null;
@@ -399,6 +399,9 @@
         const isManaged = ep.mode === 'managed';
         const isBusy = busyEndpoints.has(ep.id) || ep.runtime_state === 'loading';
         const isLoaded = ep.runtime_state === 'loaded';
+        const switchChecked = busyEndpoints.has(ep.id)
+          ? busyEndpoints.get(ep.id)
+          : (isLoaded || ep.runtime_state === 'loading');
 
         const card = document.createElement('article');
         card.className = 'am-card am-agent-card';
@@ -455,7 +458,7 @@
           sw.type = 'button';
           sw.className = 'am-switch';
           sw.setAttribute('role', 'switch');
-          sw.setAttribute('aria-checked', String(isLoaded));
+          sw.setAttribute('aria-checked', String(switchChecked));
           sw.setAttribute('aria-label', (ep.name || 'Модель') + ': загружена в память');
           sw.title = isLoaded ? 'Выгрузить модель и освободить VRAM' : 'Загрузить модель в память';
           if (isBusy) sw.disabled = true;
@@ -475,6 +478,9 @@
         const key = nm.computer + ':' + nm.id;
         const isBusy = busyEndpoints.has(key) || nm.state === 'loading';
         const isLoaded = nm.state === 'loaded';
+        const switchChecked = busyEndpoints.has(key)
+          ? busyEndpoints.get(key)
+          : (isLoaded || nm.state === 'loading');
         const isManaged = nm.mode === 'managed';
 
         const card = document.createElement('article');
@@ -507,7 +513,7 @@
           sw.type = 'button';
           sw.className = 'am-switch';
           sw.setAttribute('role', 'switch');
-          sw.setAttribute('aria-checked', String(isLoaded));
+          sw.setAttribute('aria-checked', String(switchChecked));
           sw.setAttribute('aria-label', (nm.name || nm.id) + ' на ' + (nm.computer_name || nm.computer) + ': загружена в VRAM');
           sw.title = isLoaded ? 'Выгрузить модель и освободить VRAM на ' + (nm.computer_name || nm.computer) : 'Загрузить модель на ' + (nm.computer_name || nm.computer);
           if (isBusy || !nm.online) sw.disabled = true;
@@ -666,7 +672,7 @@
     if (!b) return;
     const key = nm.computer + ':' + nm.id;
     const label = nm.name || nm.model || nm.id;
-    busyEndpoints.add(key);
+    busyEndpoints.set(key, wantLoad);
     b.showError?.(null);
     b.showNotice?.((wantLoad ? 'Загрузка модели ' : 'Выгрузка модели ') + label + '…');
     render();
@@ -689,7 +695,7 @@
     const b = bridge();
     if (!b) return;
     const label = ep.name || fileBaseName(ep.model_path) || ep.id;
-    busyEndpoints.add(ep.id);
+    busyEndpoints.set(ep.id, wantLoad);
     ep.runtime_error = '';
     b.showError?.(null);
     b.showNotice?.((wantLoad ? 'Загрузка модели ' : 'Выгрузка модели ') + label + '…');

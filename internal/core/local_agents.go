@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS task_local_telemetry (
 );
 `
 
-const localAgentsSchema = `
+const localAgentsComputerSchema = `
 CREATE TABLE IF NOT EXISTS local_endpoints (
  id TEXT PRIMARY KEY,
  name TEXT NOT NULL,
@@ -53,12 +53,44 @@ CREATE TABLE IF NOT EXISTS local_agents (
  updated_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS task_local_snapshots (
- task_id TEXT PRIMARY KEY REFERENCES tasks(id),
+ task_id TEXT PRIMARY KEY,
  agent_id TEXT NOT NULL,
  snapshot_json TEXT NOT NULL,
  created_at TEXT NOT NULL
 );
-` + taskLocalTelemetrySchema
+`
+
+const localAgentsSchema = localAgentsComputerSchema + taskLocalTelemetrySchema
+
+// ensureTaskLocalSnapshotsNoFK removes any legacy REFERENCES tasks(id) foreign key
+// from task_local_snapshots in split-store computer databases, where tasks live in
+// per-project SQLite files rather than main.tasks.
+func ensureTaskLocalSnapshotsNoFK(db *sql.DB) error {
+	var ddl string
+	err := db.QueryRow(`SELECT sql FROM sqlite_master WHERE type='table' AND name='task_local_snapshots'`).Scan(&ddl)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !strings.Contains(strings.ToUpper(ddl), "REFERENCES TASKS") {
+		return nil
+	}
+	_, err = db.Exec(`
+		CREATE TABLE task_local_snapshots_new (
+			task_id TEXT PRIMARY KEY,
+			agent_id TEXT NOT NULL,
+			snapshot_json TEXT NOT NULL,
+			created_at TEXT NOT NULL
+		);
+		INSERT INTO task_local_snapshots_new (task_id, agent_id, snapshot_json, created_at)
+			SELECT task_id, agent_id, snapshot_json, created_at FROM task_local_snapshots;
+		DROP TABLE task_local_snapshots;
+		ALTER TABLE task_local_snapshots_new RENAME TO task_local_snapshots;
+	`)
+	return err
+}
 
 // SaveLocalEndpoint inserts or updates a local or remote OpenAI-compatible model endpoint.
 func (s *Store) SaveLocalEndpoint(ep localagent.EndpointConfig) error {
@@ -535,29 +567,51 @@ func (s *Store) ActiveTasksForLocalEndpoint(endpointID string) ([]LocalModelTask
 		return nil, nil
 	}
 	rows, err := s.db.Query(`
-		SELECT t.id, t.title, t.status, s.agent_id, s.snapshot_json
-		FROM task_local_snapshots s
-		JOIN tasks t ON t.id = s.task_id
-		WHERE t.status IN ('queued', 'running')
-		ORDER BY t.created_at ASC
+		SELECT task_id, agent_id, snapshot_json
+		FROM task_local_snapshots
+		ORDER BY created_at ASC
 	`)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var out []LocalModelTaskRef
+	type candidate struct {
+		taskID  string
+		agentID string
+	}
+	var cands []candidate
 	for rows.Next() {
-		var ref LocalModelTaskRef
-		var snapRaw string
-		if err := rows.Scan(&ref.TaskID, &ref.Title, &ref.Status, &ref.AgentID, &snapRaw); err != nil {
+		var taskID, agentID, snapRaw string
+		if err := rows.Scan(&taskID, &agentID, &snapRaw); err != nil {
+			rows.Close()
 			return nil, err
 		}
 		var snap localagent.TaskSnapshot
 		if json.Unmarshal([]byte(snapRaw), &snap) == nil && snap.Endpoint.ID == endpointID {
-			out = append(out, ref)
+			cands = append(cands, candidate{taskID: taskID, agentID: agentID})
 		}
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+	var out []LocalModelTaskRef
+	for _, c := range cands {
+		tk, err := s.TaskByID(c.taskID)
+		if err != nil {
+			continue
+		}
+		if tk.State != "queued" && tk.State != "running" {
+			continue
+		}
+		out = append(out, LocalModelTaskRef{
+			TaskID:  tk.ID,
+			Title:   tk.Title,
+			Status:  tk.State,
+			AgentID: c.agentID,
+		})
+	}
+	return out, nil
 }
 
 // SaveTaskTelemetry stores the latest live per-session telemetry for one task.
