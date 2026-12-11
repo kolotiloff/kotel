@@ -451,7 +451,8 @@
     $('bench-panel-perf').hidden = next !== 'perf';
     $('bench-panel-history').hidden = next !== 'history';
     $('bench-panel-profiles').hidden = next !== 'profiles';
-    $('bench-toolbar').hidden = next !== 'bars' && next !== 'perf';
+    $('bench-toolbar').hidden = next !== 'bars';
+    $('bench-run-controls').hidden = next !== 'bars' && next !== 'perf';
     render();
   }
 
