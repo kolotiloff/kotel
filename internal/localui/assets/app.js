@@ -9022,8 +9022,10 @@
     if(offlineKey&&offlineKey!==lastMemberOfflineKey){
       lastMemberOfflineKey=offlineKey;
       showError(new Error(tr('Нет связи с сервером ')+memberServerLabel(m)));
-    }else if(!offlineKey&&m?.reachable){
+    }else if(!offlineKey&&m?.reachable&&lastMemberOfflineKey){
       lastMemberOfflineKey='';
+      showError(null);
+      showNotice(tr('Связь с сервером восстановлена: ')+memberServerLabel(m),5000);
     }
     for(const section of ['host','member','accept']){
       const n=$(section+'-status'),own=notes[section],part=section==='accept'?server?.accept_part:server?.[section];

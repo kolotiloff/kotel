@@ -621,6 +621,7 @@
   'Отменена':'Cancelled',
   'Нет связи':'No connection',
   'Нет связи с сервером ':'No connection to server ',
+  'Связь с сервером восстановлена: ':'Connection to server restored: ',
   'Ждёт ответа':'Waiting for a reply',
   'Работает (':'Running (',
   'Работает':'Running',
