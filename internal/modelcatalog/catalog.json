@@ -22,6 +22,12 @@
     {"model": "claude-opus-5-5-high", "name": "Claude Opus 5.5 (High)"}
   ],
   "codex": [
+    {"model": "gpt-6.3-astra", "name": "GPT-6.3 Astra"},
+    {"model": "gpt-6.3-astra[effort=low]", "name": "GPT-6.3 Astra Low"},
+    {"model": "gpt-6.3-astra[effort=medium]", "name": "GPT-6.3 Astra Medium"},
+    {"model": "gpt-6.3-astra[effort=high]", "name": "GPT-6.3 Astra High"},
+    {"model": "gpt-6.3-astra[effort=xhigh]", "name": "GPT-6.3 Astra Extra High"},
+    {"model": "gpt-6.3-astra[effort=max]", "name": "GPT-6.3 Astra Max"},
     {"model": "gpt-6.2-sol", "name": "GPT-6.2 Sol"},
     {"model": "gpt-6.2-sol[effort=low]", "name": "GPT-6.2 Sol Low"},
     {"model": "gpt-6.2-sol[effort=medium]", "name": "GPT-6.2 Sol Medium"},

@@ -3279,7 +3279,10 @@ var (
 	DefaultCursorModels = modelcatalog.Defaults("cursor")
 )
 
-const previousCodexDefaults = "gpt-6-luna[effort=high]\ngpt-6.1-sol[effort=medium]\ngpt-6-astra[effort=medium]\ngpt-6-astra[effort=high]"
+const (
+	previousCodexDefaults   = "gpt-6-luna[effort=high]\ngpt-6.1-sol[effort=medium]\ngpt-6-astra[effort=medium]\ngpt-6-astra[effort=high]"
+	previousCodex62Defaults = "gpt-6-luna[effort=high]\ngpt-6.2-sol[effort=low]\ngpt-6.2-sol[effort=medium]\ngpt-6.2-sol[effort=high]\ngpt-6.2-astra[effort=medium]\ngpt-6.2-astra[effort=high]"
+)
 
 // refreshDefaultModels upgrades only unchanged old starter lists, once.
 // Customized and intentionally empty lists, and recorded tasks, remain untouched.
@@ -3291,7 +3294,10 @@ func refreshDefaultModels(db *sql.DB) error {
 	}); err != nil {
 		return err
 	}
-	return migrateModelDefaults(db, "default_models_t195", map[string]string{"codex": previousCodexDefaults})
+	if err := migrateModelDefaults(db, "default_models_t195", map[string]string{"codex": previousCodexDefaults}); err != nil {
+		return err
+	}
+	return migrateModelDefaults(db, "default_models_astra_63", map[string]string{"codex": previousCodex62Defaults})
 }
 
 func migrateModelDefaults(db *sql.DB, key string, old map[string]string) error {
