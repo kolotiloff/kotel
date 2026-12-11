@@ -9011,13 +9011,17 @@
     renderNotes();
   }
   let lastMemberOfflineKey='';
+  function memberServerLabel(m){
+    const host=(server?.peers||[]).find(p=>p.host);
+    return host?.name||m?.address||'';
+  }
   function renderNotes(){
     if(server)server.accept_part={error:server.network_error||''};
     const m=server?.member;
     const offlineKey=m?.connected&&!m.reachable&&m.checked_at?(m.address||'-'):'';
     if(offlineKey&&offlineKey!==lastMemberOfflineKey){
       lastMemberOfflineKey=offlineKey;
-      showError(new Error(tr('Нет связи с сервером ')+(m.address||'')));
+      showError(new Error(tr('Нет связи с сервером ')+memberServerLabel(m)));
     }else if(!offlineKey&&m?.reachable){
       lastMemberOfflineKey='';
     }
@@ -9115,7 +9119,9 @@
     $('host-panel').querySelector('.am-server-grid').hidden=!hostOn&&m.connected;
     $('member-state').textContent='';
     const cn=$('computer-name');if(view?.computer_name&&document.activeElement!==cn&&!cn.dataset.edited)cn.value=view.computer_name;
-    $('member-address').textContent=m.address||'';
+    const serverAddr=$('member-address');
+    serverAddr.textContent=memberServerLabel(m);
+    serverAddr.title=m.address||'';
     $('member-since').textContent=connectionTimestamp(m.connected_at)||'—';
     const buttons=root.querySelectorAll('[data-screen=server] button');buttons.forEach(b=>b.disabled=serverBusy);
     if(!serverBusy){
