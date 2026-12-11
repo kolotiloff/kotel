@@ -191,16 +191,9 @@
     }
   }
 
-  function renderEmptyState(host, titleText, descText, ctaLabel) {
+  function renderEmptyState(host, titleText, descText) {
     const card = el('div', 'am-card am-bench-chart-card am-bench-empty');
     card.append(el('div', 'am-bench-group-name', titleText), el('p', 'am-small am-muted', descText));
-    if (ctaLabel) {
-      const btn = el('button', 'am-primary', ctaLabel);
-      btn.type = 'button';
-      btn.disabled = !!state.active;
-      btn.addEventListener('click', openCreateDialog);
-      card.append(btn);
-    }
     host.append(card);
   }
 
@@ -210,7 +203,7 @@
     host.replaceChildren();
     const run = currentRun();
     if (!run) {
-      renderEmptyState(host, 'Замеров пока нет', 'Запустите первый бенчмарк, чтобы сравнить качество, скорость и стоимость моделей.', 'Запустить первый бенчмарк');
+      renderEmptyState(host, 'Замеров пока нет', 'Нажмите «Запустить», чтобы провести первый бенчмарк и сравнить качество, скорость и стоимость моделей.');
       return;
     }
     const cmp = compareRun();
@@ -310,7 +303,7 @@
     host.replaceChildren();
     const run = currentRun();
     if (!run) {
-      renderEmptyState(host, 'Замеров пока нет', 'Запустите первый бенчмарк, чтобы увидеть скорость, TTFT, расход токенов и стоимость.', 'Запустить первый бенчмарк');
+      renderEmptyState(host, 'Замеров пока нет', 'Нажмите «Запустить», чтобы увидеть скорость, TTFT, расход токенов и стоимость.');
       return;
     }
     const cmp = compareRun();
@@ -369,7 +362,7 @@
     if (!host) return;
     host.replaceChildren();
     if (!state.runs.length) {
-      renderEmptyState(host, 'История пуста', 'Все завершённые прогоны бенчмарков будут храниться здесь по датам.', 'Запустить первый бенчмарк');
+      renderEmptyState(host, 'История пуста', 'Все завершённые прогоны бенчмарков будут храниться здесь по датам.');
       return;
     }
     const list = el('div', 'am-bench-list');
@@ -427,7 +420,7 @@
     if (!host) return;
     host.replaceChildren();
     if (!state.profiles.length) {
-      renderEmptyState(host, 'Сохранённых профилей нет', 'При запуске нового бенчмарка отметьте «Сохранить как профиль для повторов» — и сможете запускать тот же набор в один клик.', 'Запустить первый бенчмарк');
+      renderEmptyState(host, 'Сохранённых профилей нет', 'При запуске нового бенчмарка отметьте «Сохранить как профиль для повторов» — и сможете запускать тот же набор в один клик.');
       return;
     }
     const list = el('div', 'am-bench-list');
@@ -502,7 +495,7 @@
     }
     const newBtn = $('bench-new-btn');
     if (newBtn) {
-      newBtn.hidden = !state.runs.length && !state.profiles.length && !state.active;
+      newBtn.hidden = false;
       newBtn.disabled = !!state.active;
     }
 
