@@ -252,6 +252,14 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 	cmd.Env = append(ProfileEnvironment(os.Environ(), task.Provider, task.Environment), adapters.TaskEnv(spec)...)
 	cmd.Env = append(cmd.Env, adapters.WorkerRunVariable+"="+spec.RunID)
 	if task.Provider == "local" {
+		liveURL, prepErr := s.prepareManagedLocalTask(ctx, task.ID)
+		if prepErr != nil {
+			s.runNotStarted(runID, task.ID, prepErr.Error())
+			return
+		}
+		if liveURL != "" {
+			cmd.Env = append(cmd.Env, "KOTEL_LOCAL_ENDPOINT_URL="+liveURL)
+		}
 		if proxyURL, proxyTok, pErr := s.EnsureModelProxyLoopback(); pErr == nil && proxyURL != "" {
 			cmd.Env = append(cmd.Env, "KOTEL_MODEL_PROXY_URL="+proxyURL, "KOTEL_MODEL_PROXY_TOKEN="+proxyTok)
 		}

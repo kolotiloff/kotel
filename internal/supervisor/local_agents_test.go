@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/kolotiloff/agent-messenger/internal/core"
+	"github.com/kolotiloff/agent-messenger/internal/localagent"
 )
 
 func TestLocalAgentsLifecyclePresenceAndTaskSnapshot(t *testing.T) {
@@ -212,5 +214,119 @@ func TestLocalManagedEndpointAndEngines(t *testing.T) {
 		if _, err := sup.UnloadLocalModel(context.Background(), "ep-live-qwen3", false); err != nil {
 			t.Fatalf("UnloadLocalModel live: %v", err)
 		}
+	}
+}
+
+func TestPrepareManagedLocalTaskFriendlyErrorAndLiveURL(t *testing.T) {
+	dir := t.TempDir()
+	store, err := core.Open(filepath.Join(dir, "queue.sqlite"))
+	if err != nil {
+		t.Fatalf("core.Open: %v", err)
+	}
+	defer store.Close()
+
+	sup := &Supervisor{root: dir, store: store}
+	defer sup.ShutdownLocalModels()
+
+	modelFile := filepath.Join(dir, "demo.gguf")
+	if err := os.WriteFile(modelFile, []byte("stub"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveLocalEndpoint(localagent.EndpointConfig{
+		ID:              "ep-managed-blocked",
+		Name:            "Demo Managed",
+		Mode:            localagent.EndpointModeManaged,
+		ModelPath:       modelFile,
+		BaseURL:         "http://127.0.0.1:19999", // stale port
+		Engine:          localagent.EngineLlamaCpp,
+		AutoLoadBlocked: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveLocalAgent(localagent.AgentConfig{
+		ID:         "la-managed",
+		Name:       "Managed Coder",
+		EndpointID: "ep-managed-blocked",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SyncLocalProvider("local-worker"); err != nil {
+		t.Fatal(err)
+	}
+	projDir, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("Getwd: %v", err)
+	}
+	if err := store.CreateProject("Demo", projDir); err != nil {
+		t.Fatal(err)
+	}
+	comp, err := store.ComputerID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	taskID, _, err := store.StartTask(core.StartTaskRequest{
+		OpID:     "op-managed-1",
+		Project:  "Demo",
+		Computer: comp,
+		Provider: "local",
+		Model:    "la-managed",
+		Text:     "Test task",
+		ByOwner:  true,
+	})
+	if err != nil {
+		t.Fatalf("StartTask: %v", err)
+	}
+
+	// 1. Unloaded + AutoLoadBlocked => friendly Russian error, not raw TCP dial error.
+	_, err = sup.prepareManagedLocalTask(context.Background(), taskID)
+	if err == nil || !strings.Contains(err.Error(), unloadedManagedModelMsg) {
+		t.Fatalf("expected friendly unloaded model error, got %v", err)
+	}
+
+	// 2. Unloaded + AutoLoadBlocked=false + missing engine binary => friendly Russian error.
+	if err := store.SetLocalEndpointAutoLoadBlocked("ep-managed-blocked", false); err != nil {
+		t.Fatal(err)
+	}
+	// Point to nonexistent model file so LoadLocalModel fails deterministically without launching anything.
+	if err := store.SaveLocalEndpoint(localagent.EndpointConfig{
+		ID:              "ep-managed-blocked",
+		Name:            "Demo Managed",
+		Mode:            localagent.EndpointModeManaged,
+		ModelPath:       filepath.Join(dir, "missing.gguf"),
+		BaseURL:         "http://127.0.0.1:19999",
+		Engine:          localagent.EngineLlamaCpp,
+		AutoLoadBlocked: false,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_, err = sup.prepareManagedLocalTask(context.Background(), taskID)
+	if err == nil || !strings.Contains(err.Error(), unloadedManagedModelMsg) {
+		t.Fatalf("expected friendly error when auto-load fails, got %v", err)
+	}
+
+	// 3. Loaded runtime => returns live BaseURL and updates TaskLocalSnapshot instead of stale port.
+	sup.localRT.mu.Lock()
+	sup.localRT.procs = map[string]*managedEngineProc{
+		"ep-managed-blocked": {
+			endpointID: "ep-managed-blocked",
+			state:      "loaded",
+			baseURL:    "http://127.0.0.1:54321",
+		},
+	}
+	sup.localRT.mu.Unlock()
+
+	liveURL, err := sup.prepareManagedLocalTask(context.Background(), taskID)
+	if err != nil {
+		t.Fatalf("prepareManagedLocalTask loaded: %v", err)
+	}
+	if liveURL != "http://127.0.0.1:54321" {
+		t.Fatalf("liveURL = %q, want http://127.0.0.1:54321", liveURL)
+	}
+	snap, ok, err := store.TaskLocalSnapshot(taskID)
+	if err != nil || !ok {
+		t.Fatalf("TaskLocalSnapshot: ok=%v err=%v", ok, err)
+	}
+	if snap.Endpoint.BaseURL != "http://127.0.0.1:54321" {
+		t.Fatalf("snapshot BaseURL = %q, want http://127.0.0.1:54321", snap.Endpoint.BaseURL)
 	}
 }

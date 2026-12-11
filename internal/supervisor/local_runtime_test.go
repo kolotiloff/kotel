@@ -2,9 +2,13 @@ package supervisor
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
@@ -153,5 +157,51 @@ func TestFetchGitHubReleaseHandlesArrayAndObject(t *testing.T) {
 	rel2, err := fetchGitHubRelease(context.Background(), srv.URL+"/latest")
 	if err != nil || rel2.TagName != "v0.2.29" || len(rel2.Assets) != 1 {
 		t.Fatalf("object release = %+v, err=%v", rel2, err)
+	}
+}
+
+func TestQwen4FastNgramAutoDetectAndErrorHint(t *testing.T) {
+	dir := t.TempDir()
+	modelPath := filepath.Join(dir, "qwen4-35b.ninfer")
+	ngramPath := filepath.Join(dir, "qwen4-35b.ngram.bin")
+	if err := os.WriteFile(modelPath, []byte("model"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ngramPath, []byte("ngram"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	args := buildEngineArgs(localagent.EndpointConfig{
+		Engine:        localagent.EngineQwen4Fast,
+		ModelPath:     modelPath,
+		ContextWindow: 65536,
+	}, 18090)
+	want := []string{modelPath, "--host", "127.0.0.1", "--port", "18090", "--max-context", "65536", "--kv-capacity", "65536", "--ngram-table", ngramPath}
+	if !reflect.DeepEqual(args, want) {
+		t.Fatalf("qwen4_fast args with ngram = %v, want %v", args, want)
+	}
+
+	// Explicit --ngram-table in ExtraArgs should not be duplicated.
+	custom := filepath.Join(dir, "custom.bin")
+	argsCustom := buildEngineArgs(localagent.EndpointConfig{
+		Engine:        localagent.EngineQwen4Fast,
+		ModelPath:     modelPath,
+		ContextWindow: 65536,
+		ExtraArgs:     "--ngram-table " + custom,
+	}, 18090)
+	count := 0
+	for _, a := range argsCustom {
+		if a == "--ngram-table" {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("expected exactly one --ngram-table flag when set in ExtraArgs, got %d in %v", count, argsCustom)
+	}
+
+	// Error hint when ninfer stderr mentions --ngram-table.
+	err := formatEngineStartError(errors.New("exit status 1"), "error: model requires --ngram-table PATH")
+	if err == nil || !strings.Contains(err.Error(), "n-gram") || !strings.Contains(err.Error(), "HuggingFace") {
+		t.Fatalf("expected helpful Russian n-gram hint, got %v", err)
 	}
 }

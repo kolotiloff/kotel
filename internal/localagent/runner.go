@@ -157,6 +157,19 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	var speedSum float64
 	var speedCount int
 	var stepTelemetry []StepTelemetry
+	var priorPromptTokens, priorCachedTokens, priorOutputTokens int64
+	if prevSteps, sErr := journal.LoadStepTelemetry(); sErr == nil && len(prevSteps) > 0 {
+		stepTelemetry = append(stepTelemetry, prevSteps...)
+		for _, ps := range prevSteps {
+			if ps.TokensPerSec > 0 {
+				speedSum += ps.TokensPerSec
+				speedCount++
+			}
+			priorPromptTokens += ps.PromptTokens
+			priorCachedTokens += ps.CachedTokens
+			priorOutputTokens += ps.OutputTokens
+		}
+	}
 	skillsChars := 0
 	if !opts.Messenger {
 		roots := opts.SkillRoots
@@ -245,8 +258,8 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 		if turnRes.Usage.PromptTokens > 0 {
 			stepCachePct = float64(turnRes.Usage.CachedTokens) * 100 / float64(turnRes.Usage.PromptTokens)
 		}
-		stepTelemetry = append(stepTelemetry, StepTelemetry{
-			Step:            step,
+		stepEntry := StepTelemetry{
+			Step:            len(stepTelemetry) + 1,
 			Action:          summarizeStepAction(parsed.ToolCalls),
 			TokensPerSec:    turnRes.Usage.TokensPerSec,
 			TTFTMs:          turnRes.Usage.TTFTMs,
@@ -254,14 +267,19 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 			CachedTokens:    turnRes.Usage.CachedTokens,
 			OutputTokens:    turnRes.Usage.CompletionTokens,
 			CacheHitPercent: stepCachePct,
-		})
+		}
+		stepTelemetry = append(stepTelemetry, stepEntry)
+		_ = journal.RecordStepTelemetry(stepEntry)
 		var avgSpeed float64
 		if speedCount > 0 {
 			avgSpeed = speedSum / float64(speedCount)
 		}
+		accPrompt := priorPromptTokens + totalUsage.PromptTokens
+		accCached := priorCachedTokens + totalUsage.CachedTokens
+		accOutput := priorOutputTokens + totalUsage.CompletionTokens
 		var totalCachePct float64
-		if totalUsage.PromptTokens > 0 {
-			totalCachePct = float64(totalUsage.CachedTokens) * 100 / float64(totalUsage.PromptTokens)
+		if accPrompt > 0 {
+			totalCachePct = float64(accCached) * 100 / float64(accPrompt)
 		}
 		ctxUsed := lastPromptTokens + turnRes.Usage.CompletionTokens
 		telemetrySnap := &TaskTelemetry{
@@ -270,9 +288,9 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 			TTFTMs:          turnRes.Usage.TTFTMs,
 			CacheHitPercent: totalCachePct,
 			Calls:           len(stepTelemetry),
-			PromptTokens:    totalUsage.PromptTokens,
-			CachedTokens:    totalUsage.CachedTokens,
-			OutputTokens:    totalUsage.CompletionTokens,
+			PromptTokens:    accPrompt,
+			CachedTokens:    accCached,
+			OutputTokens:    accOutput,
 			ContextUsed:     ctxUsed,
 			ContextCapacity: int64(opts.Snapshot.Endpoint.ContextWindow),
 			Breakdown:       estimateContextBreakdown(history, skillsChars, ctxUsed),
@@ -428,6 +446,72 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 				lastErrSig = ""
 				repeatErrs = 0
 			}
+		}
+	}
+
+	// Reached profile.MaxSteps without finishing: run one final tool-free turn
+	// so the user receives a graceful summary of progress and blockers instead
+	// of an abrupt exit-code-1 failure with no text.
+	if ctx.Err() == nil {
+		wrapMsg := Message{
+			Role: "user",
+			Content: fmt.Sprintf(
+				"You reached the step limit (%d steps). Do not call any tools. Summarize clearly what you found or completed so far, and what prevented you from finishing.",
+				profile.MaxSteps,
+			),
+		}
+		_ = journal.AppendMessage(wrapMsg)
+		history = append(history, wrapMsg)
+
+		thinkingOpen := false
+		turnRes, sumErr := client.StreamChat(ctx, ChatRequest{
+			Model:           model,
+			Messages:        history,
+			Tools:           nil,
+			ReasoningEffort: profile.Effort,
+		}, StreamCallbacks{
+			OnReasoningDelta: func(delta string) {
+				if !thinkingOpen {
+					thinkingOpen = true
+					emit(Event{Type: "thinking_start", Title: "final-summary"})
+				}
+			},
+			OnTextDelta: func(delta string) {
+				if thinkingOpen {
+					thinkingOpen = false
+					emit(Event{Type: "thinking_end", Title: "final-summary"})
+				}
+				emit(Event{Type: "text_delta", Text: delta})
+			},
+		})
+		if thinkingOpen {
+			emit(Event{Type: "thinking_end", Title: "final-summary"})
+		}
+		if sumErr == nil {
+			totalUsage.Add(turnRes.Usage)
+			parsed := ParseAssistantOutput(turnRes.Text, turnRes.Reasoning, nil, nil, false)
+			summary := strings.TrimSpace(parsed.Text)
+			if summary == "" {
+				summary = strings.TrimSpace(finalText)
+			}
+			limitNote := fmt.Sprintf("Достигнут лимит шагов (%d).", profile.MaxSteps)
+			if summary != "" {
+				summary = summary + "\n\n" + limitNote
+			} else {
+				summary = limitNote
+			}
+			_ = journal.AppendMessage(Message{Role: "assistant", Content: summary})
+			emit(Event{Type: "completed", Model: model, Text: summary, Usage: &totalUsage})
+			return RunResult{
+				SessionID:       sessionID,
+				Model:           model,
+				Usage:           totalUsage,
+				FinalText:       summary,
+				Steps:           profile.MaxSteps,
+				Compactions:     compactions,
+				ReviewReminders: reviewer.remindersSent,
+				Completed:       true,
+			}, nil
 		}
 	}
 

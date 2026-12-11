@@ -16,15 +16,16 @@ import (
 // "tool_result" entry after execution so a crash mid-command leaves an
 // explicit unresolved intent instead of silently re-running side effects.
 type JournalEntry struct {
-	Kind      string    `json:"kind"` // "message", "intent", "tool_result", "compaction"
-	Timestamp string    `json:"ts"`
-	Message   *Message  `json:"message,omitempty"`
-	Messages  []Message `json:"messages,omitempty"`
-	CallID    string    `json:"call_id,omitempty"`
-	Tool      string    `json:"tool,omitempty"`
-	Args      string    `json:"args,omitempty"`
-	Output    string    `json:"output,omitempty"`
-	Err       string    `json:"err,omitempty"`
+	Kind          string         `json:"kind"` // "message", "intent", "tool_result", "compaction", "step_telemetry"
+	Timestamp     string         `json:"ts"`
+	Message       *Message       `json:"message,omitempty"`
+	Messages      []Message      `json:"messages,omitempty"`
+	CallID        string         `json:"call_id,omitempty"`
+	Tool          string         `json:"tool,omitempty"`
+	Args          string         `json:"args,omitempty"`
+	Output        string         `json:"output,omitempty"`
+	Err           string         `json:"err,omitempty"`
+	StepTelemetry *StepTelemetry `json:"step_telemetry,omitempty"`
 }
 
 // UnresolvedIntent describes a mutating tool call that was recorded before
@@ -160,6 +161,51 @@ func (j *SessionJournal) RecordCompaction(messages []Message) error {
 		Timestamp: time.Now().UTC().Format(time.RFC3339Nano),
 		Messages:  copied,
 	})
+}
+
+// RecordStepTelemetry durably records one step's telemetry so resumed turns in
+// the same session accumulate step history instead of resetting to #1.
+func (j *SessionJournal) RecordStepTelemetry(st StepTelemetry) error {
+	cp := st
+	return j.append(JournalEntry{
+		Kind:          "step_telemetry",
+		Timestamp:     time.Now().UTC().Format(time.RFC3339Nano),
+		StepTelemetry: &cp,
+	})
+}
+
+// LoadStepTelemetry returns all step telemetry entries recorded by previous
+// turns in this session journal.
+func (j *SessionJournal) LoadStepTelemetry() ([]StepTelemetry, error) {
+	if j == nil || j.path == "" {
+		return nil, nil
+	}
+	f, err := os.Open(j.path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	defer f.Close()
+
+	var out []StepTelemetry
+	scanner := bufio.NewScanner(f)
+	scanner.Buffer(make([]byte, 64<<10), 8<<20)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" {
+			continue
+		}
+		var entry JournalEntry
+		if err := json.Unmarshal([]byte(line), &entry); err != nil {
+			continue
+		}
+		if entry.Kind == "step_telemetry" && entry.StepTelemetry != nil {
+			out = append(out, *entry.StepTelemetry)
+		}
+	}
+	return out, scanner.Err()
 }
 
 func (j *SessionJournal) append(entry JournalEntry) error {

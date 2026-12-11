@@ -148,7 +148,7 @@ func tasksForSharing(db *sql.DB, since time.Time, broker string) ([]NetTask, err
   (SELECT MIN(launched_at) FROM task_runs WHERE task_id=t.id),''),
  COALESCE(t.state='running' AND launch.kind='launch_queued',0),
  CASE WHEN t.state='running' AND launch.kind='launch_queued' THEN launch.text ELSE '' END,
- COALESCE(t.ran_model,''),t.origin_title_version,t.archive_version,
+ CASE WHEN t.provider='local' AND COALESCE(t.model,'')<>'' THEN t.model ELSE COALESCE(t.ran_model,'') END,t.origin_title_version,t.archive_version,
  COALESCE((SELECT r.disposition_text FROM task_runs r WHERE r.task_id=t.id AND r.disposition='report' ORDER BY r.ordinal DESC LIMIT 1),
   (SELECT i.text FROM remote_task_items i WHERE i.task_id=t.id AND i.kind='report' ORDER BY i.seq DESC LIMIT 1),'')
  FROM tasks t LEFT JOIN task_events launch ON t.remote_peer IS NOT NULL AND launch.seq=(

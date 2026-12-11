@@ -345,3 +345,154 @@ func TestSkillsDiscoveryPromptAndReadOnlyAccess(t *testing.T) {
 		t.Fatalf("expected write_file outside workspace to be rejected, got out=%q", writeRes.Output)
 	}
 }
+
+type maxStepsFakeClient struct {
+	calls int
+	reqs  []ChatRequest
+}
+
+func (c *maxStepsFakeClient) ListModels(_ context.Context) ([]string, error) {
+	return []string{"qwen-test"}, nil
+}
+
+func (c *maxStepsFakeClient) StreamChat(_ context.Context, req ChatRequest, cb StreamCallbacks) (ChatResult, error) {
+	c.calls++
+	c.reqs = append(c.reqs, req)
+	if len(req.Tools) == 0 {
+		text := "Проверил README.md, но не успел дочитать все файлы из-за лимита шагов."
+		if cb.OnTextDelta != nil {
+			cb.OnTextDelta(text)
+		}
+		return ChatResult{Text: text, Usage: UsageMetrics{PromptTokens: 20, CompletionTokens: 15}}, nil
+	}
+	return ChatResult{
+		ToolCalls: []ToolCall{{
+			ID:       fmt.Sprintf("call-%d", c.calls),
+			Type:     "function",
+			Function: ToolFunction{Name: "list_files", Arguments: `{}`},
+		}},
+		Usage: UsageMetrics{PromptTokens: 10, CompletionTokens: 5},
+	}, nil
+}
+
+func TestRunMaxStepsGracefulSummary(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte("hello"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	client := &maxStepsFakeClient{}
+	var events []Event
+	res, err := Run(context.Background(), RunOptions{
+		SessionID:   "sess-max-steps",
+		Workspace:   dir,
+		JournalPath: filepath.Join(dir, "session.jsonl"),
+		Client:      client,
+		InitialUser: "Explore repo",
+		Snapshot: TaskSnapshot{
+			Endpoint: EndpointConfig{Model: "qwen-test"},
+			Agent:    AgentConfig{ID: "la-test", MaxSteps: 2},
+		},
+		Emit: func(ev Event) { events = append(events, ev) },
+	})
+	if err != nil {
+		t.Fatalf("expected graceful completion on max_steps, got err=%v", err)
+	}
+	if !res.Completed {
+		t.Fatalf("expected Completed=true, got %+v", res)
+	}
+	if client.calls != 3 {
+		t.Fatalf("expected 2 tool steps + 1 tool-free summary call, got %d calls", client.calls)
+	}
+	if len(client.reqs[2].Tools) != 0 {
+		t.Fatalf("expected final summary call with Tools=nil, got %d tools", len(client.reqs[2].Tools))
+	}
+	if !strings.Contains(res.FinalText, "Проверил README.md") || !strings.Contains(res.FinalText, "лимит шагов (2)") {
+		t.Fatalf("unexpected FinalText: %q", res.FinalText)
+	}
+	sawCompleted := false
+	for _, ev := range events {
+		if ev.Type == "failed" {
+			t.Fatalf("unexpected failed event: %+v", ev)
+		}
+		if ev.Type == "completed" {
+			sawCompleted = true
+		}
+	}
+	if !sawCompleted {
+		t.Fatalf("expected completed event to be emitted")
+	}
+}
+
+type twoStepClient struct {
+	step int
+}
+
+func (c *twoStepClient) ListModels(_ context.Context) ([]string, error) {
+	return []string{"qwen-test"}, nil
+}
+
+func (c *twoStepClient) StreamChat(_ context.Context, _ ChatRequest, _ StreamCallbacks) (ChatResult, error) {
+	c.step++
+	if c.step%2 == 1 {
+		return ChatResult{
+			ToolCalls: []ToolCall{{
+				ID:       fmt.Sprintf("call-%d", c.step),
+				Type:     "function",
+				Function: ToolFunction{Name: "list_files", Arguments: `{}`},
+			}},
+			Usage: UsageMetrics{PromptTokens: 100, CachedTokens: 50, CompletionTokens: 10, TokensPerSec: 40},
+		}, nil
+	}
+	return ChatResult{
+		Text:  fmt.Sprintf("Done turn %d", c.step/2),
+		Usage: UsageMetrics{PromptTokens: 120, CachedTokens: 80, CompletionTokens: 20, TokensPerSec: 60},
+	}, nil
+}
+
+func TestRunAccumulatesStepTelemetryAcrossTurns(t *testing.T) {
+	dir := t.TempDir()
+	journalPath := filepath.Join(dir, "session.jsonl")
+	client := &twoStepClient{}
+	var lastTel *TaskTelemetry
+
+	runTurn := func(msg string) {
+		t.Helper()
+		res, err := Run(context.Background(), RunOptions{
+			SessionID:   "sess-multi",
+			Workspace:   dir,
+			JournalPath: journalPath,
+			Client:      client,
+			InitialUser: msg,
+			Snapshot: TaskSnapshot{
+				Endpoint: EndpointConfig{Model: "qwen-test", ContextWindow: 32768},
+				Agent:    AgentConfig{ID: "la-test", MaxSteps: 5},
+			},
+			Emit: func(ev Event) {
+				if ev.Telemetry != nil {
+					lastTel = ev.Telemetry
+				}
+			},
+		})
+		if err != nil || !res.Completed {
+			t.Fatalf("turn %q failed: res=%+v err=%v", msg, res, err)
+		}
+	}
+
+	runTurn("First question")
+	if lastTel == nil || len(lastTel.Steps) != 2 || lastTel.Steps[0].Step != 1 || lastTel.Steps[1].Step != 2 {
+		t.Fatalf("after turn 1 expected steps [1,2], got %+v", lastTel)
+	}
+
+	runTurn("Follow-up question")
+	if lastTel == nil || len(lastTel.Steps) != 4 {
+		t.Fatalf("after turn 2 expected 4 accumulated steps, got %+v", lastTel)
+	}
+	for i, s := range lastTel.Steps {
+		if s.Step != i+1 {
+			t.Fatalf("step[%d].Step = %d, want %d", i, s.Step, i+1)
+		}
+	}
+	if lastTel.Calls != 4 {
+		t.Fatalf("Calls = %d, want 4", lastTel.Calls)
+	}
+}

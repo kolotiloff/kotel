@@ -771,7 +771,7 @@ func prepareRemoteTask(tx *sql.Tx, r StartTaskRequest) (remoteTaskConfig, error)
 		return cfg, fmt.Errorf("%w: update the executor to build 120 or later before sending attachments", ErrRejected)
 	}
 	centralModels := usesCoordinatorModels(peer.Version)
-	if centralModels {
+	if centralModels && r.Provider != "local" {
 		self, err := localComputer(tx)
 		if err != nil {
 			return cfg, err

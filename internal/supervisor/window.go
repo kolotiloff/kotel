@@ -2,16 +2,20 @@ package supervisor
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/core"
+	"github.com/kolotiloff/agent-messenger/internal/localagent"
 )
 
 // Window read models and owner actions for the task window (T-029). None of
@@ -50,6 +54,10 @@ type windowView struct {
 	// LocalUpdate is this computer's last update of itself, for the
 	// window notice (T-155).
 	LocalUpdate *core.NetUpdate `json:"local_update,omitempty"`
+	// LocalModelsVersion is a lightweight fingerprint of local and network
+	// local models' runtime states so Settings -> Agents refreshes immediately
+	// without extra polling timers.
+	LocalModelsVersion string `json:"local_models_version,omitempty"`
 }
 
 // WindowView returns the selected project's view with folder trust per agent.
@@ -94,6 +102,7 @@ func (s *Supervisor) WindowViewFiltered(project, agent, computer, version string
 	if u, ok, err := s.store.LocalUpdate(); err == nil && ok {
 		out.LocalUpdate = &u
 	}
+	out.LocalModelsVersion = s.localModelsFingerprint()
 	if v.Project != "" {
 		s.repairStaleCoordinator(v.Project)
 		t, state, ok := s.resolveCoordinatorTarget(target)
@@ -168,6 +177,39 @@ func (s *Supervisor) notifyWindowChanges() {
 	}
 }
 
+func (s *Supervisor) localModelsFingerprint() string {
+	var parts []string
+	if s.store != nil {
+		if eps, err := s.store.ListLocalEndpoints(); err == nil {
+			for _, ep := range eps {
+				if ep.Mode == localagent.EndpointModeNetworkProxy {
+					continue
+				}
+				state := "remote"
+				if ep.Mode == localagent.EndpointModeManaged || (ep.Mode == "" && ep.ModelPath != "") {
+					state = s.LocalModelRuntime(ep).State
+				}
+				parts = append(parts, fmt.Sprintf("self:%s:%s:%t", ep.ID, state, ep.AutoLoadBlocked))
+			}
+		}
+	}
+	if s.server != nil {
+		status := s.server.Status()
+		for _, p := range status.Peers {
+			online := p.Age >= 0 && p.Age < 60
+			for _, lm := range p.LocalModels {
+				parts = append(parts, fmt.Sprintf("peer:%s:%t:%s:%s:%d:%d", p.ID, online, lm.ID, lm.State, lm.ActiveTasks, lm.BusyQueue))
+			}
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	sort.Strings(parts)
+	sum := sha256.Sum256([]byte(strings.Join(parts, "\n")))
+	return hex.EncodeToString(sum[:8])
+}
+
 // WaitWindowChanges holds a lightweight request open until a committed
 // change is visible. Writers may be independent MCP processes.
 func (s *Supervisor) WaitWindowChanges(request context.Context, project, task, window, feed string) (any, error) {
@@ -183,6 +225,11 @@ func (s *Supervisor) WaitWindowChanges(request context.Context, project, task, w
 		change, err := s.store.WindowChanges(ctx, project, task)
 		if ctx.Err() != nil {
 			return current, nil
+		}
+		if err == nil {
+			if fp := s.localModelsFingerprint(); fp != "" {
+				change.Window += ":lm=" + fp
+			}
 		}
 		if err != nil || change.Window != window || change.Feed != feed {
 			return change, err

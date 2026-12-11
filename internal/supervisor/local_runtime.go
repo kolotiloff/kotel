@@ -992,6 +992,66 @@ func (s *Supervisor) LocalModelRuntime(ep localagent.EndpointConfig) LocalModelR
 	return st
 }
 
+const unloadedManagedModelMsg = "Модель не загружена — включите её в Настройках → Модели"
+
+// prepareManagedLocalTask ensures a task targeting a managed local model has a
+// live running engine and uses its current BaseURL (never a stale SQLite port).
+// If the model is not loaded and auto-load is allowed, it attempts to load it;
+// otherwise it returns a clear Russian error instead of letting local-worker
+// fail with a raw TCP connection refused error.
+func (s *Supervisor) prepareManagedLocalTask(ctx context.Context, taskID string) (string, error) {
+	if s.store == nil || taskID == "" {
+		return "", nil
+	}
+	snap, ok, err := s.store.TaskLocalSnapshot(taskID)
+	if err != nil || !ok || snap.Endpoint.ID == "" {
+		return "", nil
+	}
+	ep := snap.Endpoint
+	if liveEP, found, lErr := s.store.LocalEndpoint(snap.Endpoint.ID); lErr == nil && found {
+		ep = liveEP
+	}
+	mode := ep.Mode
+	if mode == "" && ep.ModelPath != "" {
+		mode = localagent.EndpointModeManaged
+	}
+	if mode != localagent.EndpointModeManaged {
+		return "", nil
+	}
+
+	rt := s.LocalModelRuntime(ep)
+	if rt.State == "loading" {
+		deadline := time.Now().Add(90 * time.Second)
+		for rt.State == "loading" && time.Now().Before(deadline) {
+			select {
+			case <-ctx.Done():
+				return "", ctx.Err()
+			case <-time.After(200 * time.Millisecond):
+			}
+			rt = s.LocalModelRuntime(ep)
+		}
+	}
+	if rt.State != "loaded" || rt.BaseURL == "" {
+		if ep.AutoLoadBlocked {
+			return "", errors.New(unloadedManagedModelMsg)
+		}
+		loadCtx, cancel := context.WithTimeout(ctx, 120*time.Second)
+		_, loadErr := s.LoadLocalModel(loadCtx, ep.ID)
+		cancel()
+		if loadErr != nil {
+			return "", fmt.Errorf("%s (%v)", unloadedManagedModelMsg, loadErr)
+		}
+		rt = s.LocalModelRuntime(ep)
+		if rt.State != "loaded" || rt.BaseURL == "" {
+			return "", errors.New(unloadedManagedModelMsg)
+		}
+	}
+	if snap.Endpoint.BaseURL != rt.BaseURL {
+		_ = s.store.UpdateTaskLocalSnapshotEndpointURL(taskID, rt.BaseURL)
+	}
+	return rt.BaseURL, nil
+}
+
 // LoadLocalModel starts the local inference engine process for a managed model
 // file, waits for /health to become ready, and clears AutoLoadBlocked.
 func (s *Supervisor) LoadLocalModel(ctx context.Context, endpointID string) (any, error) {
@@ -1096,6 +1156,10 @@ func (s *Supervisor) LoadLocalModel(ctx context.Context, endpointID string) (any
 		}
 		s.localRT.mu.Unlock()
 		close(proc.done)
+		s.notifyWindowChanges()
+		if s.server != nil {
+			s.server.NotifyPresence()
+		}
 	}()
 
 	if err := waitForEngineHealth(ctx, ep.Engine, baseURL, proc); err != nil {
@@ -1121,6 +1185,10 @@ func (s *Supervisor) LoadLocalModel(ctx context.Context, endpointID string) (any
 		ep.Model = strings.TrimSuffix(filepath.Base(ep.ModelPath), filepath.Ext(ep.ModelPath))
 	}
 	_ = s.store.SaveLocalEndpoint(ep)
+	s.notifyWindowChanges()
+	if s.server != nil {
+		s.server.NotifyPresence()
+	}
 	return s.LocalAgentsState()
 }
 
@@ -1155,6 +1223,10 @@ func (s *Supervisor) UnloadLocalModel(ctx context.Context, endpointID string, fo
 	}
 	if err := s.store.SetLocalEndpointAutoLoadBlocked(ep.ID, true); err != nil {
 		return nil, err
+	}
+	s.notifyWindowChanges()
+	if s.server != nil {
+		s.server.NotifyPresence()
 	}
 	return s.LocalAgentsState()
 }
@@ -1228,6 +1300,9 @@ func formatEngineStartError(err error, stderr string) error {
 	if strings.Contains(low, "address already in use") {
 		return errors.New("не удалось занять локальный порт для движка, попробуйте загрузить модель ещё раз")
 	}
+	if strings.Contains(low, "--ngram-table") {
+		return errors.New("модель не запустилась: требуется файл n-gram таблицы (--ngram-table). Скачайте companion-файл с n-gram таблицей из того же репозитория HuggingFace и положите его в папку рядом с файлом модели")
+	}
 	detail := strings.TrimSpace(stderr)
 	if len(detail) > 240 {
 		detail = detail[len(detail)-240:]
@@ -1253,6 +1328,11 @@ func buildEngineArgs(ep localagent.EndpointConfig, port int) []string {
 			"--port", strconv.Itoa(port),
 			"--max-context", strconv.Itoa(ctxLen),
 			"--kv-capacity", strconv.Itoa(ctxLen),
+		}
+		if !strings.Contains(strings.ToLower(ep.ExtraArgs), "--ngram-table") {
+			if ngramPath := findCompanionNgramTable(ep.ModelPath); ngramPath != "" {
+				args = append(args, "--ngram-table", ngramPath)
+			}
 		}
 	case localagent.EngineStrata:
 		// Strata CLI (`strata launch`) manages VRAM/RAM/SSD placement and serves OpenAI API.
@@ -1299,6 +1379,35 @@ func buildEngineArgs(ep localagent.EndpointConfig, port int) []string {
 		args = append(args, extra...)
 	}
 	return args
+}
+
+// findCompanionNgramTable scans the directory of modelPath for a companion
+// n-gram table file (a non-directory file other than modelPath whose lowercase
+// name contains "ngram").
+func findCompanionNgramTable(modelPath string) string {
+	modelPath = strings.TrimSpace(modelPath)
+	if modelPath == "" {
+		return ""
+	}
+	dir := filepath.Dir(modelPath)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return ""
+	}
+	modelBase := filepath.Base(modelPath)
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		if strings.EqualFold(name, modelBase) {
+			continue
+		}
+		if strings.Contains(strings.ToLower(name), "ngram") {
+			return filepath.Join(dir, name)
+		}
+	}
+	return ""
 }
 
 // splitExtraArgs splits a user-entered flag string into CLI arguments,
