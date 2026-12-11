@@ -1563,14 +1563,14 @@ body.am-mac-titlebar #am-concept .am-tabs, body.am-mac-titlebar #am-concept .am-
 #am-concept .am-stats-hero:focus { outline:none; }
 #am-concept .am-stats-pair { display:grid; grid-template-columns:repeat(auto-fit,minmax(var(--am-agent-card-min),1fr)); gap:var(--am-gap-section); }
 #am-concept .am-stats-pair h3, #am-concept .am-stats h3 { margin:0; }
-#am-concept .am-stats-spend { display:flex; flex-direction:column; gap:var(--am-space-3); margin-block-start:var(--am-space-3); padding-block-start:var(--am-space-3); border-top:1px solid var(--am-line); }
+#am-concept .am-stats-spend { display:flex; flex-direction:column; gap:var(--am-gap-content); padding-block-start:var(--am-gap-content); border-top:1px solid var(--am-line); }
 #am-concept .am-stats-spend[hidden] { display:none; }
 #am-concept .am-stats-spend-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:var(--am-space-2); }
 #am-concept .am-stats-metric { display:flex; flex-direction:column; gap:2px; padding:var(--am-space-2) var(--am-space-3); border-radius:var(--am-radius-m); background:var(--am-soft); border:1px solid var(--am-line); font-variant-numeric:tabular-nums; }
 #am-concept .am-stats-metric-label { display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--am-muted); }
 #am-concept .am-stats-metric-value { font-size:var(--am-text-l); font-weight:600; color:var(--am-text); line-height:1.25; }
 #am-concept .am-stats-accent { color:#4c8bf5; }
-#am-concept .am-stats-days { display:flex; flex-direction:column; gap:var(--am-gap-control); margin-block-start:var(--am-space-3); padding-block-start:var(--am-space-3); border-top:1px solid var(--am-line); }
+#am-concept .am-stats-days { display:flex; flex-direction:column; gap:var(--am-gap-control); padding-block-start:var(--am-gap-content); border-top:1px solid var(--am-line); }
 #am-concept .am-stats-curve-head { display:flex; align-items:center; justify-content:space-between; gap:var(--am-space-2); flex-wrap:wrap; }
 #am-concept .am-stats-curve-title { font-size:var(--am-text-m); font-weight:600; color:var(--am-text); }
 #am-concept .am-stats-curve-peak { font-size:12px; font-weight:500; padding:2px var(--am-space-2); border-radius:var(--am-radius-s); background:var(--am-soft); border:1px solid var(--am-line); color:var(--am-text); font-variant-numeric:tabular-nums; }
