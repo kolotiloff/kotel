@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>Kotel</title><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/app.css"><script src="/i18n.js" defer></script><link rel="stylesheet" href="/file-viewer.css"><script src="/file-viewer.js" defer></script><script src="/app.js" defer></script><script src="/local-agents.js" defer></script></head>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>Kotel</title><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/app.css"><script src="/i18n.js" defer></script><link rel="stylesheet" href="/file-viewer.css"><script src="/file-viewer.js" defer></script><script src="/app.js" defer></script><script src="/local-agents.js" defer></script><script src="/benchmarks.js" defer></script></head>
 <body><div id="am-concept" data-chat-font="inter" data-window-setup="off"><div class="am-window"><div id="boot-cover" class="am-boot" role="status" aria-live="polite"><span class="am-activity-mark" aria-hidden="true"></span><p class="am-boot-title">Kotel</p><p id="boot-text" class="am-boot-text">Запуск…</p></div>
 <template id="closed-folder-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 20Q2 20 2 17V7Q2 4 5 4h3.4c1.8 0 2.8 2.5 4.6 2.5h6q3 0 3 3V17q0 3-3 3Z"/></svg></template>
 <header class="am-titlebar"><div class="am-brand">Kotel</div><span class="am-demo">Локальный клиент, альфа</span></header>
@@ -22,6 +22,7 @@
 <div id="agent-limits-body" class="am-agent-limits-body" tabindex="0" role="region" aria-label="Лимит использования"></div>
 </div>
 <button id="stats-open" class="am-fb-open am-icon-btn am-chrome-icon" type="button" aria-label="Статистика" title="Статистика" aria-haspopup="dialog" aria-controls="stats-dialog" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path stroke-linejoin="round" d="M4 20h16M6 20v-7h3v7m2 0V9h3v11m2 0V4h3v16"/></svg></button>
+<button id="bench-open" class="am-fb-open am-icon-btn am-chrome-icon" type="button" aria-label="Бенчмарки" title="Бенчмарки" aria-haspopup="dialog" aria-controls="bench-dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.6 18.4a9 9 0 1 1 12.8 0"/><path d="M12 14l4-4"/><circle cx="12" cy="14" r="1.4"/><path d="M12 5v2M5 12h2M17 12h2"/></svg></button>
 </div>
 <div class="am-version-row"><p id="app-installed-version" class="am-version" hidden></p><button id="app-update-button" class="am-update-icon" type="button" aria-label="Обновить" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></svg></button></div>
 </div>
@@ -358,6 +359,74 @@
 </div>
 </div></section>
 <dialog id="stats-dialog" class="am-session-dialog am-stats-dialog" aria-labelledby="stats-dialog-title"><div class="am-dialog-header"><h3 id="stats-dialog-title" tabindex="-1" autofocus>Статистика</h3><button id="stats-close" class="am-icon-btn am-close-x" type="button" aria-label="Закрыть" title="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div></dialog>
+<dialog id="bench-dialog" class="am-session-dialog am-stats-dialog am-bench-dialog" aria-labelledby="bench-dialog-title">
+  <div class="am-dialog-header">
+    <div class="am-bench-title-group">
+      <h3 id="bench-dialog-title" tabindex="-1" autofocus>Бенчмарки</h3>
+      <span class="am-badge">Прототип UI · benchmarks.sqlite</span>
+    </div>
+    <div class="am-actions">
+      <button id="bench-new-btn" class="am-primary" type="button">Новый бенчмарк</button>
+      <button id="bench-close" class="am-icon-btn am-close-x" type="button" aria-label="Закрыть" title="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+  </div>
+  <div class="am-bench-shell">
+    <div class="am-bench-bar">
+      <div class="am-segmented-tabs am-bench-tabs" role="tablist" aria-label="Разделы бенчмарков" data-animated>
+        <button type="button" role="tab" data-bench-tab="overview" aria-selected="true">Обзор</button>
+        <button type="button" role="tab" data-bench-tab="history" aria-selected="false" tabindex="-1">История</button>
+        <button type="button" role="tab" data-bench-tab="profiles" aria-selected="false" tabindex="-1">Профили</button>
+      </div>
+      <div id="bench-overview-controls" class="am-bench-controls">
+        <select id="bench-run-select" aria-label="Выбрать прогон"></select>
+        <select id="bench-compare-select" aria-label="Сравнить с прошлым прогоном"></select>
+        <button id="bench-rerun-btn" type="button" title="Повторить этот же набор на тех же компьютерах и моделях">Повторить</button>
+      </div>
+    </div>
+    <div id="bench-live-banner" class="am-card am-bench-live" hidden>
+      <div class="am-bench-live-head">
+        <span id="bench-live-title">Выполняется бенчмарк…</span>
+        <span id="bench-live-progress" class="am-small am-muted">0 / 18</span>
+      </div>
+      <div class="am-update-bar" aria-hidden="true"><span id="bench-live-fill"></span></div>
+      <p id="bench-live-detail" class="am-small am-muted"></p>
+    </div>
+    <div id="bench-panel-overview" class="am-bench-scroll" role="tabpanel"></div>
+    <div id="bench-panel-history" class="am-bench-scroll" role="tabpanel" hidden></div>
+    <div id="bench-panel-profiles" class="am-bench-scroll" role="tabpanel" hidden></div>
+  </div>
+</dialog>
+<dialog id="bench-create-dialog" class="am-session-dialog am-bench-create-dialog" aria-labelledby="bench-create-title">
+  <div class="am-dialog-header">
+    <h3 id="bench-create-title">Новый бенчмарк</h3>
+    <button id="bench-create-close" class="am-icon-btn am-close-x" type="button" aria-label="Закрыть" title="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </div>
+  <div class="am-dialog-body am-setup-body">
+    <label class="am-field" for="bench-create-suite">Набор тестов
+      <select id="bench-create-suite">
+        <option value="coding-core-v1">Базовый кодинг v1 (12 задач: SWE + Terminal + Polyglot)</option>
+        <option value="swe-lite-v1">SWE-Lite v1 (6 задач: багфиксы и фичи в репозиториях)</option>
+        <option value="terminal-mini-v1">Terminal-Bench Mini v1 (6 задач: отладка, сборка, CLI)</option>
+        <option value="custom">Своя папка с задачами…</option>
+      </select>
+    </label>
+    <label class="am-field" for="bench-create-note">Заметка к прогону
+      <input id="bench-create-note" type="text" maxlength="140" placeholder="Например: qwen4_fast Q4_K_M после правки цикла ошибок">
+    </label>
+    <div class="am-field">
+      <span>Участники (компьютеры и агенты)</span>
+      <div id="bench-create-participants" class="am-card am-bench-participants"></div>
+    </div>
+    <label class="am-bench-check-row">
+      <input id="bench-create-save-profile" type="checkbox" checked>
+      <span>Сохранить как профиль, чтобы потом повторять в один клик</span>
+    </label>
+    <div class="am-actions am-alert-actions">
+      <button id="bench-create-cancel" type="button">Отмена</button>
+      <button id="bench-create-start" class="am-primary" type="button">Запустить измерение</button>
+    </div>
+  </div>
+</dialog>
 <dialog id="restart-dialog" class="am-alert" role="alertdialog" aria-modal="true" aria-labelledby="restart-title" aria-describedby="restart-text"><div class="am-restart-head"><h3 id="restart-title" tabindex="-1" autofocus>Нужно перезапустить Kotel</h3><button id="restart-quit" class="am-icon-btn am-close-x" type="button" aria-label="Закрыть окно" title="Закрыть окно, оставив задачи в работе" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><p id="restart-text" class="am-muted"></p><div id="restart-tasks" class="am-restart-tasks" hidden></div><p id="restart-error" class="am-small am-bad-text" role="alert" hidden></p><div class="am-actions am-alert-actions"><button id="restart-copy" type="button" hidden>Скопировать команду</button><button id="restart-cut" class="am-danger" type="button" hidden>Прервать и перезапустить</button><button id="restart-go" class="am-primary" type="button">Перезапустить</button></div></dialog><dialog id="update-dialog" class="am-alert" role="alertdialog" aria-modal="true" aria-labelledby="update-title" aria-describedby="update-step"><h3 id="update-title">Обновление</h3><div class="am-update-bar" aria-hidden="true"><span id="update-bar-fill"></span></div><p id="update-step" class="am-muted" role="status" aria-live="polite"></p><p id="update-error" class="am-small am-bad-text" role="alert" hidden></p><div id="update-actions" class="am-actions am-alert-actions" hidden><button id="update-close" type="button">Закрыть</button><button id="update-retry" class="am-primary" type="button">Повторить</button></div></dialog><dialog id="confirm-dialog" class="am-alert" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text"><h3 id="confirm-title"></h3><p id="confirm-text" class="am-muted"></p><p id="confirm-error" class="am-small am-bad-text" role="alert" hidden></p><div class="am-actions am-alert-actions"><button id="confirm-cancel" type="button">Отмена</button><button id="confirm-go" class="am-danger" type="button"></button></div></dialog><dialog id="invite-dialog" class="am-alert am-invite-dialog" aria-labelledby="invite-dialog-title"><div class="am-restart-head"><h3 id="invite-dialog-title">Приглашение устройства</h3><button id="invite-close" class="am-icon-btn am-close-x" type="button" aria-label="Закрыть" title="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><p class="am-small am-muted">На другом компьютере откройте «Сеть» → «Подключение» и введите код.</p><div id="invite-short" hidden><p id="invite-short-code" class="am-short-code"></p><p id="invite-short-note" class="am-small am-muted"></p><p class="am-small am-muted am-invite-long">Если компьютер в другой сети, вставьте на нём длинный код:</p></div><div class="am-code-wrap"><code id="invite-code" class="am-code-block am-invitation-line"></code><button id="invite-copy" class="am-icon-btn am-copy-btn" type="button" aria-label="Скопировать код" title="Скопировать"><svg class="am-copy-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/></svg><svg class="am-done-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button></div><p id="invite-expiry" class="am-small am-muted"></p></dialog><dialog id="settings-dialog" class="am-session-dialog am-settings-dialog" aria-labelledby="settings-title"><div class="am-dialog-header"><h3 id="settings-title" tabindex="-1" autofocus>Настройки программы</h3><button id="settings-close" class="am-icon-btn am-close-x" type="button" aria-label="Закрыть" title="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="am-dialog-body am-setup-body"><div class="am-prefs"><div class="am-theme-setting"><label for="lang-select">Язык</label><select id="lang-select"><option value="ru">Русский</option><option value="en">English</option></select></div><div class="am-theme-setting"><label for="theme-select">Тема</label><select id="theme-select"><option value="system">Как в системе</option><option value="light">Светлая</option><option value="dark">Тёмная</option></select></div><div class="am-theme-setting"><label for="chat-font-select">Шрифт</label><select id="chat-font-select"><option value="system">Системный</option><option value="system-readable" data-caption="Контрастный">Системный контрастный</option><option value="inter" selected>Inter</option><option value="source-sans">Source Sans 3</option></select></div><div id="auto-update-row" class="am-theme-setting am-auto-update" hidden><div class="am-access-text"><p id="auto-update-title" class="am-access-title">Автообновление</p><p class="am-access-note">Новая версия ставится сама, когда на этом компьютере нет задач. Пока ждёт, компьютер не берёт новых задач.</p></div><button id="auto-update-toggle" class="am-switch" type="button" role="switch" aria-checked="false" aria-labelledby="auto-update-title"></button></div><p id="auto-update-status" class="am-small am-form-status am-bad" role="status" aria-live="polite"></p></div></div></dialog><dialog id="fb-dialog" class="am-session-dialog" aria-labelledby="fb-title"><div class="am-dialog-header"><h3 id="fb-title">Отзыв о программе</h3><button id="fb-close" class="am-icon-btn am-close-x" type="button" aria-label="Закрыть" title="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div class="am-dialog-body am-setup-body">
 <label class="am-field" for="fb-text">Что не так или чего не хватает<textarea id="fb-text" class="am-fb-text" rows="5" maxlength="5000" placeholder="Например: после ответа исполнителю окно уехало вниз"></textarea></label>
 <div id="fb-shot" class="am-fb-shot"><div id="fb-shot-empty" class="am-fb-shot-empty"><span class="am-small am-muted">Снимок окна: вставьте его (⌘V или Ctrl+V) или перетащите сюда</span><button id="fb-pick" type="button">Выбрать файл</button><input id="fb-file" type="file" accept="image/png,image/jpeg,image/webp" hidden></div><div id="fb-shot-full" class="am-fb-shot-full" hidden><img id="fb-thumb" alt="Снимок"><span id="fb-shot-info" class="am-small"></span><button id="fb-shot-remove" class="am-icon-btn am-close-x" type="button" aria-label="Убрать снимок" title="Убрать снимок"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>
