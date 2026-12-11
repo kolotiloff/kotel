@@ -54,7 +54,6 @@ async function setup(browser, native, routeSpeech) {
   });
   await page.goto(endpoint+'/#speech-fixture');
   await page.locator('#settings-open').click();
-  await page.locator('#settings-menu-open').click();
   await page.locator('[data-tab=speech]').click();
   return page;
 }

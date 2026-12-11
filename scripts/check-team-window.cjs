@@ -65,7 +65,6 @@ async function freePort() {
     page.on('pageerror',error=>console.error(error.message));
     await page.goto(String(url).trim());
     await page.locator('#settings-open').click();
-    await page.locator('#settings-menu-open').click();
     await page.getByRole('button',{name:'Сеть',exact:true}).click();
     if(parent){
       const {stdout}=await parent.cli('server','invite');
@@ -272,7 +271,6 @@ async function freePort() {
     assert.equal(await a.page.locator('#task-draft-access').evaluate(button=>button.value),'standard');
     assert(await a.page.locator('#task-draft-add').isDisabled());
     await b.page.locator('#settings-open').click();
-    await b.page.locator('#settings-menu-open').click();
     await b.page.getByRole('button',{name:'Сеть',exact:true}).click();
     await b.page.locator('#team-tab-shared').click();
     await choose(b.page,'team-policy','Не разрешать');
@@ -398,7 +396,6 @@ async function freePort() {
     assert.equal(launches.filter(launch=>launch.worker_run).length,1,'the approved task launches exactly one worker');
     async function openTeam(page){
       await page.locator('#settings-open').click();
-      await page.locator('#settings-menu-open').click();
       await page.getByRole('button',{name:'Сеть',exact:true}).click();
       await page.locator('#team-tab-shared').click();
       await page.locator('#team-tab-join').click();

@@ -1043,7 +1043,6 @@ if (require.main === module) (async()=>{
       await footerCancel.hover();
       assert.deepEqual(await cancelAppearance(footerCancel),settingsAppearance);
       await settingsButton.click();
-      await pendingUpdate.locator('#settings-menu-open').click();
       await pendingUpdate.locator('#settings-dialog [data-tab=server]').click();
       assert.equal(await pendingUpdate.locator('#network-roster').count(),0);
     }finally{await pendingUpdate.close();}
@@ -1348,31 +1347,22 @@ if (require.main === module) (async()=>{
       const settingsDialog=draftPage.getByRole('dialog',{name:'Настройки программы'});
       const settingsOpen=draftPage.locator('#settings-open');
       const settingsNav=settingsDialog.getByRole('navigation',{name:'Разделы'});
-      const settingsMenu=draftPage.locator('#settings-menu');
       const settingsNeutral=()=>draftPage.waitForFunction(()=>{
         const gear=document.getElementById('settings-open');
-        return gear.getAttribute('aria-expanded')==='false'&&
-          !gear.matches(':hover,:focus-visible')&&getComputedStyle(gear).backgroundColor==='rgba(0, 0, 0, 0)';
+        return !gear.matches(':hover,:focus-visible')&&getComputedStyle(gear).backgroundColor==='rgba(0, 0, 0, 0)';
       });
       await settingsOpen.click();
-      await settingsMenu.waitFor();
-      await draftPage.mouse.click(2,2);
-      await settingsMenu.waitFor({state:'hidden'});
-      await settingsNeutral();
-      await settingsOpen.click();
-      await draftPage.locator('#settings-menu-open').click();
       await settingsDialog.waitFor();
       await draftPage.mouse.click(2,2);
       await settingsDialog.waitFor({state:'hidden'});
       await settingsNeutral();
       await settingsOpen.click();
-      await draftPage.locator('#settings-menu-open').click();
       assert.equal(await settingsNav.locator('[aria-pressed=true]').getAttribute('data-tab'),'project');
       await settingsDialog.getByRole('heading',{name:'Проекты',exact:true}).waitFor();
       await settingsNav.locator('[data-tab=settings]').click();
       const general=settingsDialog.locator('#settings-page');
       await general.waitFor();
-      assert.deepEqual(await settingsNav.locator(':scope > *').evaluateAll(items=>items.map(item=>item.dataset.tab||item.localName)),['project','agents','server','hr','settings','voice','speech','notifications']);
+      assert.deepEqual(await settingsNav.locator(':scope > *').evaluateAll(items=>items.map(item=>item.dataset.tab||item.localName)),['project','agents','server','hr','settings','voice','speech','notifications','div']);
       assert.deepEqual(await settingsNav.locator('hr').evaluate(line=>{
         const bounds=line.getBoundingClientRect();
         const button=line.previousElementSibling.getBoundingClientRect();
@@ -1663,7 +1653,6 @@ if (require.main === module) (async()=>{
       assert.equal(await draftPage.locator('#stats-computer').inputValue(),'pc1');
       await standaloneStats.locator('#stats-close').click();
       await settingsOpen.click();
-      await draftPage.locator('#settings-menu-open').click();
       assert.equal(await settingsNav.locator('[aria-pressed=true]').getAttribute('data-tab'),'project');
       await settingsNav.locator('[data-tab=agents]').click();
       assert.equal(await settingsDialog.getByRole('button',{name:'Компьютер',exact:true}).count(),0);
@@ -2802,7 +2791,6 @@ if (require.main === module) (async()=>{
       await compactPreview.locator('#task-draft-text').waitFor();
       await compactPreview.locator('#task-draft-text').fill('Черновик');
       await compactPreview.locator('#settings-open').click();
-      await compactPreview.locator('#settings-menu-open').click();
       await compactPreview.waitForFunction(()=>document.activeElement.id==='settings-title');
       const closeSettings=compactPreview.locator('#settings-close');
       assert.equal(await closeSettings.evaluate(n=>n.matches(':hover,:focus-visible')),false);

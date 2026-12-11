@@ -78,7 +78,6 @@ const line = 'Это проверка русской озвучки. Пауза 
     assert.equal(synthesis, 1, 'resume must not synthesize again');
     await message.locator('[data-playback=play]').waitFor({state:'attached',timeout:30000});
     await page.locator('#settings-open').click();
-    await page.locator('#settings-menu-open').click();
     await page.locator('[data-tab=speech]').click();
     await denis.locator('[data-action=remove]').click();
     await denis.locator('[data-action=download]').waitFor();
