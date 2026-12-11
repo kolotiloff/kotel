@@ -467,9 +467,15 @@
   }
   // Keep global notifications strictly in the top-right floating layer (#notices),
   // never relocating or duplicating them into .am-chat-footer.
+  function placeNoticesLayer(){
+    const box=$('notices');if(!box)return;
+    const layer=['bench-create-dialog','bench-dialog','window-setup-dialog','settings-dialog','stats-dialog'].map($).find(dialog=>dialog?.open)||noticeHome;
+    if(box.parentNode!==layer)layer.prepend(box);
+  }
   function renderToasts(){
     const box=$('toasts');
     const inTasks=tab==='tasks';
+    placeNoticesLayer();
     if(box.parentNode!==$('notices'))$('notices').append(box);
     box.replaceChildren();
     const taskNotice=inTasks?(taskEditNotices.find(edit=>edit.state!=='pending')||taskEditNotices[0]):null;
@@ -2059,8 +2065,7 @@
     const box=$('notices');if(!box)return;
     // Keep notice controls interactive above the modal backdrop. CSS anchors
     // them to the application viewport in either layer.
-    const layer=['window-setup-dialog','settings-dialog','stats-dialog'].map($).find(dialog=>dialog?.open)||noticeHome;
-    if(box.parentNode!==layer)layer.prepend(box);
+    placeNoticesLayer();
     const visible=notices.filter(n=>noticeMode!=='off'||n.key==='manual-update-check'||n.key.startsWith('window-setup-test-'));
     const cards=$('notice-cards');
     cards.replaceChildren();cards.hidden=!visible.length;
@@ -8347,11 +8352,11 @@
     if(!project||statsExporting)return;
     statsExporting=true;$('stats-export').disabled=true;
     const status=$('stats-export-status');
-    status.textContent=tr('Сохраняем…');
+    status.textContent='';
     try{
       const {result}=await postAPI('/api/usage-export',statsFilters(),25000);
-      status.textContent=tasksWord(result.tasks)+'. '+tr('Файл сохранён: ')+result.path;
-    }catch(error){status.textContent=error.message;}
+      showNotice(tasksWord(result.tasks)+'. '+tr('Файл сохранён: ')+result.path,5000);
+    }catch(error){showError(error);}
     finally{statsExporting=false;$('stats-export').disabled=!project;}
   }
   async function loadStats(){
