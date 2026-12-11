@@ -49,7 +49,7 @@ func TestAntigravityTaskStream(t *testing.T) {
 	for _, line := range [][]byte{init, delta, result} {
 		ParseTaskEvent("antigravity", line, &r)
 	}
-	if !r.Completed || r.Conflicting || r.Failure != "" || r.Session != id || r.FinalText != "Done." || r.Model != "gemini-4-neon-high" {
+	if !r.Completed || r.Conflicting || r.Failure != "" || r.Session != id || r.FinalText != "Done." || r.ReplyText != "Done." || r.Model != "gemini-4-neon-high" {
 		t.Fatalf("result = %+v", r)
 	}
 	feed := TaskFeedEntries("antigravity", delta)
@@ -69,7 +69,7 @@ func TestAntigravityTaskStream(t *testing.T) {
 	}
 	var badModel TaskEventResult
 	ParseTaskEvent("antigravity", []byte(`{"event":"result","result":{"conversation_id":"","status":"ERROR","error":"invalid model selection (--model \"gemini-4-hydrogen-low\" --effort \"\"): unknown model"}}`), &badModel)
-	if badModel.Completed || badModel.Reason != ReasonModel || badModel.Failure == "" {
+	if badModel.Completed || badModel.Reason != ReasonModel || badModel.Failure == "" || badModel.ReplyText != "" {
 		t.Fatalf("bad model result = %+v", badModel)
 	}
 }

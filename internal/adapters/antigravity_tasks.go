@@ -165,7 +165,11 @@ func parseAntigravityEvent(e map[string]any, r *TaskEventResult, note func(strin
 			return
 		}
 		text, _ := result["response"].(string)
-		r.noteText(text)
+		if status == "SUCCESS" {
+			r.noteReply(text)
+		} else {
+			r.noteText(text)
+		}
 		if status == "SUCCESS" && r.Session != "" && id == r.Session && r.Failure == "" && !r.Conflicting {
 			r.Completed = true
 			return
