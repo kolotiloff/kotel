@@ -1263,6 +1263,7 @@
   'Обновление':'Update',
   'Версия программы':'Program version',
   'Проверить обновления':'Check for updates',
+  'Проверить, вышла ли новая версия Kotel для этого компьютера.':'Check whether a new version of Kotel is available for this computer.',
   'Проверить':'Check',
   'Обновления':'Updates',
   'Установить обновления':'Install updates',

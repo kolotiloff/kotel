@@ -10338,62 +10338,15 @@
   });
   $('answer-text').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();sendAnswer();}});
   $('project-dialog-close').addEventListener('click',()=>$('project-dialog').close());
-  const settingsTrigger=$('settings-open'),settingsMenu=$('settings-menu');
+  const settingsTrigger=$('settings-open');
   const settingsDialog=$('settings-dialog');
-  let settingsPointerDismissal=false,settingsMenuPointerDismissal=false;
-  const settingsMenuItems=()=>[...settingsMenu.querySelectorAll('button:not(:disabled)')];
-  const positionSettingsMenu=()=>positionPopover(settingsMenu,settingsTrigger,null,false,true);
-  function toggleSettingsMenu(keyboard){
-    settingsMenuPointerDismissal=false;
-    if(settingsMenu.matches(':popover-open')){settingsMenu.hidePopover();return;}
-    settingsMenu.showPopover();
-    positionSettingsMenu();
-    (keyboard?settingsMenuItems()[0]:settingsMenu).focus({preventScroll:true});
-  }
-  settingsMenu.tabIndex=-1;
-  settingsTrigger.addEventListener('click',event=>toggleSettingsMenu(event.detail===0));
-  settingsTrigger.addEventListener('keydown',event=>{
-    if(event.key!=='ArrowDown')return;
-    event.preventDefault();
-    if(!settingsMenu.matches(':popover-open'))toggleSettingsMenu(true);
-  });
-  document.addEventListener('pointerdown',event=>{
-    if(settingsMenu.matches(':popover-open')&&!settingsMenu.contains(event.target)&&!settingsTrigger.contains(event.target)){
-      settingsMenuPointerDismissal=true;
-    }
-  },true);
-  settingsMenu.addEventListener('toggle',()=>{
-    const open=settingsMenu.matches(':popover-open');
-    settingsTrigger.setAttribute('aria-expanded',String(open));
-    if(!open&&settingsMenuPointerDismissal)settingsTrigger.blur();
-  });
-  settingsMenu.addEventListener('keydown',event=>{
-    if(event.key==='Escape'&&!event.isComposing){
-      event.preventDefault();event.stopPropagation();
-      settingsMenuPointerDismissal=false;
-      settingsMenu.hidePopover();settingsTrigger.focus();return;
-    }
-    const direction=event.key==='ArrowDown'?1:event.key==='ArrowUp'?-1:0;
-    if(!direction)return;
-    event.preventDefault();
-    const entries=settingsMenuItems(),index=entries.indexOf(document.activeElement);
-    entries[(index+direction+entries.length)%entries.length].focus();
-  });
-  window.addEventListener('resize',()=>{if(settingsMenu.matches(':popover-open'))positionSettingsMenu();});
-  const openSettingsAction=$('settings-menu-open');
-  openSettingsAction.prepend(settingsTrigger.querySelector('svg').cloneNode(true));
-  function chooseSettingsAction(action){
-    settingsMenuPointerDismissal=false;
-    settingsMenu.hidePopover();
-    settingsTrigger.focus();
-    action();
-  }
-  $('settings-menu-update').addEventListener('click',()=>chooseSettingsAction(()=>void manualUpdateCheck('local')));
-  openSettingsAction.addEventListener('click',()=>chooseSettingsAction(()=>{
+  let settingsPointerDismissal=false;
+  settingsTrigger.addEventListener('click',()=>{
     $('auto-update-status').textContent='';
     if(taskSidebarPreview)show('project');
     else{$('settings-dialog').showModal();renderNotices();loadServer();}
-  }));
+  });
+  $('settings-menu-update').addEventListener('click',()=>void manualUpdateCheck('local'));
   settingsDialog.addEventListener('close',renderNotices);
   settingsDialog.addEventListener('close',()=>{if(tab==='voice')composerDictation?.cancel();});
   settingsDialog.addEventListener('close',()=>{if(settingsPointerDismissal)settingsTrigger.blur();});
@@ -10450,6 +10403,9 @@
       sections.append(button);
       views.append($(section+'-page'));
     }
+    const sectionsBottom=el('div',undefined,'am-settings-nav-bottom');
+    sectionsBottom.append(el('hr',undefined,'am-settings-nav-divider'),$('fb-open'));
+    sections.append(sectionsBottom);
     layout.append(sections,views);
     settingsBody.replaceWith(layout);
     dialog.classList.add('am-settings-wide');
@@ -10482,7 +10438,7 @@
   });
   $('settings-close').addEventListener('click',event=>closeSettings(event.detail!==0));
   setupPictureViewer();
-  $('fb-open').addEventListener('click',()=>chooseSettingsAction(openFeedback));
+  $('fb-open').addEventListener('click',openFeedback);
   $('fb-close').addEventListener('click',()=>$('fb-dialog').close());
   $('fb-save').addEventListener('click',saveFeedback);
   $('fb-export').addEventListener('click',exportFeedback);
@@ -11488,17 +11444,6 @@
     working:tr('Не переходить в режим сна, пока работают агенты'),
     always:tr('Не переходить в режим сна, пока запущен Kotel')
   };
-  const sleepButton=iconButton(tr('Режим сна'),['M21 13.2A9 9 0 1 1 10.8 3 7 7 0 0 0 21 13.2Z'],false,()=>openSleepMenu());
-  sleepButton.id='sleep-open';
-  sleepButton.className='am-fb-open am-icon-btn am-chrome-icon';
-  sleepButton.hidden=true;
-  sleepButton.setAttribute('aria-haspopup','dialog');
-  sleepButton.setAttribute('aria-controls','sleep-menu');
-  sleepButton.setAttribute('aria-expanded','false');
-  const sleepMenu=el('div',undefined,'am-select-menu am-sleep-menu');
-  sleepMenu.id='sleep-menu';sleepMenu.setAttribute('popover','auto');sleepMenu.setAttribute('role','dialog');
-  sleepMenu.setAttribute('aria-label',tr('Режим сна'));sleepMenu.tabIndex=-1;
-  $('limits-open').after(sleepButton,sleepMenu);
   const sleepSetting=el('div',undefined,'am-theme-setting');
   const sleepLabel=el('label',tr('Режим сна'));sleepLabel.htmlFor='sleep-setting';
   const sleepSelect=el('select');sleepSelect.id='sleep-setting';
@@ -11509,29 +11454,8 @@
   let sleepState=null,sleepSaving=false,sleepRead=0;
   function renderSleep(){
     if(!sleepState)return;
-    sleepSetting.hidden=sleepButton.hidden=false;
-    sleepButton.dataset.active=String(sleepState.active);
-    sleepButton.title=sleepHints[sleepState.mode];
+    sleepSetting.hidden=false;
     sleepSelect.value=sleepState.mode;syncSelects();
-    if(!sleepMenu.matches(':popover-open'))return;
-    const status=el('span',sleepState.failed?tr('Системная блокировка сна недоступна.'):
-      sleepState.active?tr('Сон приостановлен'):tr('Сон разрешён'),'am-small am-muted am-sleep-status');
-    status.setAttribute('role','status');
-    const entries=sleepOptions.map(([value,label])=>{
-      const button=el('button',undefined,'am-select-option');button.type='button';
-      button.setAttribute('aria-pressed',String(value===sleepState.mode));
-      button.append(el('span',label));
-      if(value===sleepState.mode){
-        const mark=el('span',undefined,'am-select-check');mark.append(svgIcon(['M5 12l4 4 10-10']));button.append(mark);
-      }
-      button.addEventListener('click',()=>{sleepMenu.hidePopover();sleepButton.focus();saveSleep(value);});
-      return button;
-    });
-    const focused=Array.from(sleepMenu.querySelectorAll('button')).indexOf(document.activeElement);
-    const next=sleepMenu.cloneNode(false);next.append(status,...entries);swapChildren(sleepMenu,next);
-    if(focused>=0&&!sleepMenu.contains(document.activeElement)){
-      sleepMenu.querySelectorAll('button')[focused]?.focus({preventScroll:true});
-    }
   }
   async function loadSleep(){
     if(sleepSaving)return;
@@ -11548,19 +11472,6 @@
     catch(error){showError(error);}
     finally{sleepSaving=false;renderSleep();loadSleep();}
   }
-  function openSleepMenu(){
-    if(sleepMenu.matches(':popover-open')){sleepMenu.hidePopover();return;}
-    sleepMenu.showPopover();renderSleep();
-    positionPopover(sleepMenu,sleepButton,234,false,true);
-    sleepMenu.focus();loadSleep();
-  }
-  sleepMenu.addEventListener('toggle',()=>sleepButton.setAttribute('aria-expanded',String(sleepMenu.matches(':popover-open'))));
-  sleepMenu.addEventListener('keydown',event=>{
-    if(event.key!=='Escape'||event.isComposing)return;
-    event.preventDefault();event.stopPropagation();
-    sleepMenu.hidePopover();sleepButton.focus();
-  });
-  window.addEventListener('resize',()=>{if(sleepMenu.matches(':popover-open'))positionPopover(sleepMenu,sleepButton,234,false,true);});
   sleepSelect.addEventListener('change',()=>saveSleep(sleepSelect.value));
 
   const windowSetupEnabled=root.dataset.windowSetup==='on';
