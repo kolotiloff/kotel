@@ -231,6 +231,13 @@ func ensureLocalEndpointColumns(db *sql.DB) error {
 	return nil
 }
 
+// repairLocalProviderModels fixes legacy comma-joined provider='local' model
+// lists written by earlier builds so each agent/effort entry is on its own line.
+func repairLocalProviderModels(db *sql.DB) error {
+	_, err := db.Exec(`UPDATE computer_agents SET models = REPLACE(models, ',', char(10)) WHERE provider = 'local' AND instr(models, ',') > 0`)
+	return err
+}
+
 func decodeEffortPresets(raw string) []localagent.EffortPreset {
 	raw = strings.TrimSpace(raw)
 	if raw != "" {
@@ -416,7 +423,7 @@ func (s *Store) SyncLocalProvider(cliPath string) error {
 			}
 		}
 	}
-	models := strings.Join(ids, ",")
+	models := strings.Join(ids, "\n")
 	if strings.TrimSpace(cliPath) == "" {
 		cliPath = "local-worker"
 	}

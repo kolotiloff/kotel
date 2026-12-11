@@ -1979,3 +1979,4 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
 #am-concept #shared-project > svg path { stroke-width:var(--am-action-icon-stroke); }
 #am-concept #shared-context .am-compose-access { pointer-events:none; cursor:default; }
 #am-concept #shared-compose:has(> #shared-compose-field[hidden]) { padding-block-start:var(--am-space-2); }
+@media (prefers-reduced-motion:no-preference) { #am-concept .am-local-check-spin > svg { animation:am-spin .9s linear infinite; } }

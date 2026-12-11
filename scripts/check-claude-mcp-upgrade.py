@@ -118,7 +118,7 @@ def main():
     for binary in binaries:
         if not binary.is_file():
             parser.error(f"Executable does not exist: {binary}")
-    fixtures = Path.home() / "AgentMessengerTest"
+    fixtures = Path.home() / "KotelTest"
     fixtures.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="claude-mcp-upgrade-", dir=fixtures) as directory:
         check(*binaries, Path(directory).resolve())

@@ -18,7 +18,7 @@ The permission rules and limitations are described in [launching only the select
 
 Agents → Codex → «Настроить» ("Set up") offers a new Codex test session.
 
-1. **Prepare a profile.** It needs a separate profile, never `~/.codex`. The field suggests `~/AgentMessengerTest/codex-profile`. Log in to it once in Terminal:
+1. **Prepare a profile.** It needs a separate profile, never `~/.codex`. The field suggests `~/KotelTest/codex-profile`. Log in to it once in Terminal:
 
    ```sh
    CODEX_HOME="PROFILE" codex login -c 'cli_auth_credentials_store="file"'

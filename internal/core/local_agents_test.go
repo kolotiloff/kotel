@@ -2,6 +2,8 @@ package core
 
 import (
 	"path/filepath"
+	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
@@ -89,5 +91,63 @@ func TestLocalEndpointsAgentsAndImmutableTaskSnapshot(t *testing.T) {
 	}
 	if frozen.Agent.Name != "Qwen — разработчик" || frozen.EffectiveModel() != "Qwen4-35B-A3B" {
 		t.Fatalf("snapshot mutated unexpectedly: %+v", frozen)
+	}
+}
+
+func TestSyncLocalProviderNewlineModelsAndRepair(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "kotel.sqlite")
+	store, err := Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveLocalEndpoint(localagent.EndpointConfig{
+		ID:      "ep-1",
+		Name:    "Qwen3",
+		Mode:    localagent.EndpointModeRemote,
+		BaseURL: "http://127.0.0.1:8080/v1",
+		Model:   "Qwen3-4B",
+		Engine:  localagent.EngineLlamaCpp,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveLocalAgent(localagent.AgentConfig{
+		ID:         "la-qwen3",
+		Name:       "Qwen-3",
+		EndpointID: "ep-1",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SyncLocalProvider("local-worker"); err != nil {
+		t.Fatal(err)
+	}
+	var raw string
+	if err := store.db.QueryRow(`SELECT models FROM computer_agents WHERE provider='local'`).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(raw, ",") {
+		t.Fatalf("expected newline-separated models, got commas: %q", raw)
+	}
+	got := splitModels(raw)
+	want := []string{"la-qwen3[effort=low]", "la-qwen3[effort=medium]", "la-qwen3[effort=high]"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("models = %v, want %v", got, want)
+	}
+
+	// Simulate legacy comma-separated row written by v1.0.33/v1.0.34 and reopen store.
+	if _, err := store.db.Exec(`UPDATE computer_agents SET models=? WHERE provider='local'`, strings.Join(want, ",")); err != nil {
+		t.Fatal(err)
+	}
+	store.Close()
+
+	reopened, err := Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	if err := reopened.db.QueryRow(`SELECT models FROM computer_agents WHERE provider='local'`).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	if got := splitModels(raw); !reflect.DeepEqual(got, want) {
+		t.Fatalf("repaired models = %v, want %v (raw=%q)", got, want, raw)
 	}
 }

@@ -24,7 +24,7 @@ async function freePort() {
 (async () => {
   const program=process.env.KOTEL_TEST_BINARY, worker=process.env.KOTEL_TEAM_WORKER;
   assert(program && worker, 'supply the Kotel binary and fake worker');
-  const base=path.join(os.homedir(),'AgentMessengerTest');
+  const base=path.join(os.homedir(),'KotelTest');
   await fs.mkdir(base,{recursive:true});
   const run=await fs.mkdtemp(path.join(base,'team-ui-'));
   const children=[];

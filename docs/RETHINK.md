@@ -121,7 +121,7 @@ Estimates from reading the code.
 2. Tasks table and lifecycle on one computer, `messenger-only` profile, fake CLIs: start, report, ask/answer/resume, failed, interrupted, blocked, no automatic retry, no early report.
 3. Coordinator MCP tools and `wait`, tested against fake workers; check the tool-call time limits of the installed Claude Code and Codex.
 4. Worker profile and validators: a real edit or command, partial work then failure, a denied permission.
-5. Mac acceptance with real models in `~/AgentMessengerTest/`, new test sessions only: a coordinator chat in the Claude app (then in Codex) with the skill, two workers (Claude, Codex), a question to the coordinator, a question to the owner, two full tasks.
+5. Mac acceptance with real models in `~/KotelTest/`, new test sessions only: a coordinator chat in the Claude app (then in Codex) with the skill, two workers (Claude, Codex), a question to the coordinator, a question to the owner, two full tasks.
 6. Close or migrate old persistent sessions; remove persistent code.
 7. Broker and Mac ↔ Windows (T-015); Windows process ownership.
 

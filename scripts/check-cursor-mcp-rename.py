@@ -146,7 +146,7 @@ def main():
     for binary in (cursor, kotel, previous):
         if binary and not binary.is_file():
             parser.error(f"executable does not exist: {binary}")
-    fixtures = Path.home() / "AgentMessengerTest"
+    fixtures = Path.home() / "KotelTest"
     fixtures.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="cursor-mcp-rename-", dir=fixtures) as directory:
         check(cursor, kotel, Path(directory), previous)

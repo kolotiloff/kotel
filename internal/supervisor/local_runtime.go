@@ -264,9 +264,9 @@ func findEngineBinary(enginesRoot, dirName string, binNames []string) (string, b
 	if p := searchBinaryInDir(managedDir, binNames); p != "" {
 		return p, true
 	}
-	// 2. Acceptance test directory (~/AgentMessengerTest/local-models/<dirName>).
+	// 2. Acceptance test directory (~/KotelTest/local-models/<dirName>).
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
-		testDir := filepath.Join(home, "AgentMessengerTest", "local-models", dirName)
+		testDir := filepath.Join(home, "KotelTest", "local-models", dirName)
 		if p := searchBinaryInDir(testDir, binNames); p != "" {
 			return p, false
 		}

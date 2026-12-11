@@ -77,7 +77,7 @@ jobs:
       - name: Verify a real voice download and paused playback
         run: |
           export PLAYWRIGHT_MODULE="$RUNNER_TEMP/speech-browser/node_modules/playwright"
-          export KOTEL_SPEECH_TEST_ROOT="$HOME/AgentMessengerTest"
+          export KOTEL_SPEECH_TEST_ROOT="$HOME/KotelTest"
           mkdir -p "$KOTEL_SPEECH_TEST_ROOT"
           export KOTEL_SPEECH_BINARY="$RUNNER_TEMP/kotel-speech"
           if [[ "$RUNNER_OS" == Windows ]]; then
