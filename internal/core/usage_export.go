@@ -110,7 +110,7 @@ func (s *Store) readUsageProject(ctx context.Context, queue, project string, rea
 }
 
 func (s *Store) saveUsageExport(ctx context.Context, queue, dir string, since, at time.Time, computer string, filter UsageFilter) (string, int, error) {
-	file, err := os.CreateTemp(dir, ".messenger-statistics-"+at.Format("20060102-150405")+"-*.tmp")
+	file, err := os.CreateTemp(dir, ".kotel-statistics-"+at.Format("20060102-150405")+"-*.tmp")
 	if err != nil {
 		return "", 0, err
 	}
