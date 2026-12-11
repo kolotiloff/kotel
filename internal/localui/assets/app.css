@@ -2002,6 +2002,7 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
 
 /* Benchmarks UI prototype */
 #am-concept .am-bench-dialog { width:min(980px, 90vw); height:min(720px, 86dvh); }
+#am-concept :is(.am-bench-dialog, .am-bench-create-dialog) > .am-dialog-body { scrollbar-gutter:auto; padding-inline:var(--am-space-4); }
 #am-concept .am-bench-shell { flex:1; min-height:0; display:flex; flex-direction:column; gap:var(--am-gap-content); padding:var(--am-pane-inset); overflow:hidden; }
 #am-concept .am-bench-bar { flex:none; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--am-gap-control); }
 #am-concept .am-bench-mode-tabs {
