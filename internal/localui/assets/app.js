@@ -9025,7 +9025,7 @@
     }else if(!offlineKey&&m?.reachable&&lastMemberOfflineKey){
       lastMemberOfflineKey='';
       showError(null);
-      showNotice(tr('Связь с сервером восстановлена: ')+memberServerLabel(m),5000);
+      showNotice(tr('Связь с сервером ')+memberServerLabel(m)+tr(' восстановлена'),5000);
     }
     for(const section of ['host','member','accept']){
       const n=$(section+'-status'),own=notes[section],part=section==='accept'?server?.accept_part:server?.[section];
