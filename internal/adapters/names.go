@@ -13,7 +13,7 @@ func ProviderTitle(provider string) string {
 	case "cursor":
 		return "Grok Build"
 	case "local":
-		return "Локальный агент"
+		return "Kotel"
 	}
 	return provider
 }
