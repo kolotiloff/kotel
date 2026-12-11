@@ -4863,7 +4863,20 @@
     const showInput=chat.loaded&&chat.task.chat_write&&(running||!!chat.attempt||!!chat.sendStatus||!!input.value);
     const revealed=(form.hidden||field.hidden)&&showInput;
     renderSharedContext(chat.task,chat.peerInfo||sharedSelection()?.p,showInput);
-    if(!showInput)return;
+    if(!showInput){
+      if(chat.loaded){
+        const comp=chat.peerInfo?.name||sharedComputer(chat.task,chat.peerInfo)||tr('другом компьютере');
+        const reason=chat.task.archived
+          ?tr('Задача в архиве на {computer} — продолжить её можно с {computer}.').replaceAll('{computer}',()=>comp)
+          :!chat.task.chat_write
+          ?tr('Чат задачи с {computer} открыт только для чтения.').replaceAll('{computer}',()=>comp)
+          :tr('Задача на {computer} завершена — продолжить её можно с {computer}.').replaceAll('{computer}',()=>comp);
+        form.hidden=false;field.hidden=true;
+        status.hidden=false;status.classList.remove('am-bad-text');
+        status.textContent=statusCaption(reason);
+      }
+      return;
+    }
     form.hidden=false;
     field.hidden=false;
     input.readOnly=!!chat.sending;

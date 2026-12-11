@@ -1483,6 +1483,10 @@
   'Сравнение':'Compare',
   'Например: Qwen4 на qwen4_fast vs Codex High':'For example: Qwen4 on qwen4_fast vs Codex High',
   'Добавить модель «{model}»':'Add model “{model}”',
+  'другом компьютере':'another computer',
+  'Задача в архиве на {computer} — продолжить её можно с {computer}.':'This task is archived on {computer} — you can continue it from {computer}.',
+  'Чат задачи с {computer} открыт только для чтения.':'This task chat from {computer} is read-only.',
+  'Задача на {computer} завершена — продолжить её можно с {computer}.':'This task on {computer} has finished — you can continue it from {computer}.',
   };
   window.amLang=lang;
   // Read a sample in the voice language, even when the interface uses another one.
