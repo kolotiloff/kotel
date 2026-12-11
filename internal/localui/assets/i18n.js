@@ -620,6 +620,7 @@
   'Заблокирована через ':'Blocked after ',
   'Отменена':'Cancelled',
   'Нет связи':'No connection',
+  'Нет связи с сервером ':'No connection to server ',
   'Ждёт ответа':'Waiting for a reply',
   'Работает (':'Running (',
   'Работает':'Running',

@@ -9010,12 +9010,22 @@
     if(text&&fade)noteTimers[section]=setTimeout(()=>{notes[section]=null;renderServer();},6000);
     renderNotes();
   }
+  let lastMemberOfflineKey='';
   function renderNotes(){
     if(server)server.accept_part={error:server.network_error||''};
+    const m=server?.member;
+    const offlineKey=m?.connected&&!m.reachable&&m.checked_at?(m.address||'-'):'';
+    if(offlineKey&&offlineKey!==lastMemberOfflineKey){
+      lastMemberOfflineKey=offlineKey;
+      showError(new Error(tr('Нет связи с сервером ')+(m.address||'')));
+    }else if(!offlineKey&&m?.reachable){
+      lastMemberOfflineKey='';
+    }
     for(const section of ['host','member','accept']){
       const n=$(section+'-status'),own=notes[section],part=section==='accept'?server?.accept_part:server?.[section];
       if(own&&own.bad&&part&&JSON.stringify(part)!==own.state&&!serverBusy)notes[section]=null;
-      const shown=notes[section]||(part?.error?{text:capital(part.error),bad:true}:null);
+      const inlineError=section==='member'&&m?.connected&&!m.reachable?null:part?.error?{text:capital(part.error),bad:true}:null;
+      const shown=notes[section]||inlineError;
       n.textContent=shown?.text||'';n.classList.toggle('am-bad',!!shown?.bad);
     }
   }
@@ -9089,8 +9099,12 @@
     if(taskSidebarPreview&&tab==='agents')renderAgents();
     // The certificate fingerprint travels inside the invitation code and the
     // joining computer checks it itself, so the window does not show it.
-    $('member-since-label').classList.toggle('am-good',!!m.reachable);
-    $('member-unreachable').hidden=m.reachable||!m.checked_at;
+    const offline=!m.reachable&&!!m.checked_at;
+    const sinceLabel=$('member-since-label');
+    sinceLabel.textContent=offline?tr('Нет связи'):tr('Подключено');
+    sinceLabel.classList.toggle('am-good',!!m.reachable);
+    sinceLabel.classList.toggle('am-status-bad',offline);
+    $('member-unreachable').hidden=true;
     // A computer hosts its network or joins another one, not both: the
     // inactive role's panel explains how to switch.
     const hostOn=h.enabled||h.running;
