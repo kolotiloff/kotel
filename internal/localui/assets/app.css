@@ -1576,7 +1576,7 @@ body.am-mac-titlebar #am-concept .am-tabs, body.am-mac-titlebar #am-concept .am-
 #am-concept .am-stats-tip { position:absolute; top:0; padding:var(--am-space-1) var(--am-space-2); border:1px solid var(--am-menu-line); border-radius:var(--am-radius-s); background:var(--am-menu); box-shadow:var(--am-shadow-s); font-size:var(--am-text-s); white-space:nowrap; pointer-events:none; }
 #am-concept .am-stats-axis { display:flex; justify-content:space-between; gap:var(--am-gap-control); }
 #am-concept .am-stats-bars { display:flex; flex-direction:column; gap:var(--am-gap-content); }
-#am-concept .am-stats-pair .am-stats-bars { max-height:256px; overflow-y:auto; overscroll-behavior:contain; padding-inline-end:4px; }
+#am-concept .am-stats-pair .am-stats-bars { max-height:256px; overflow-y:auto; overscroll-behavior:contain; margin-inline-end:calc(-1 * var(--am-gap-content)); padding-inline-end:var(--am-gap-content); }
 #am-concept .am-stats-row { display:grid; grid-template-columns:1fr auto; column-gap:var(--am-gap-control); row-gap:var(--am-space-1); align-items:center; }
 #am-concept .am-stats-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #am-concept .am-stats-value { font-variant-numeric:tabular-nums; white-space:nowrap; }
@@ -1933,6 +1933,7 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
 #am-concept input[type="number"]::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
 #am-concept #local-presets-dialog { width:min(480px,calc(100vw - 48px)); }
 #am-concept :is(#local-endpoint-dialog, #local-agent-dialog) .am-setup-body { gap:var(--am-gap-content); padding-inline:var(--am-space-4); }
+#am-concept #local-ep-ctx-note { min-height:2.6em; }
 #am-concept .am-local-settings-rows > .am-setting-row:first-child { border-top:0; padding-top:0; }
 #am-concept .am-local-settings-rows .am-local-row-top { align-items:flex-start; }
 #am-concept .am-local-settings-rows .am-local-mode-rows[hidden] { display:none; }
@@ -1973,3 +1974,8 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
 #am-concept .am-local-settings-rows .am-folder-pick > input.am-field-invalid {
   border-color:var(--am-bad);
 }
+#am-concept .am-local-section .am-agent-head > .am-access-text { min-width:0; overflow:hidden; }
+#am-concept .am-local-model-note { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#am-concept #shared-project > svg path { stroke-width:var(--am-action-icon-stroke); }
+#am-concept #shared-context .am-compose-access { pointer-events:none; cursor:default; }
+#am-concept #shared-compose:has(> #shared-compose-field[hidden]) { padding-block-start:var(--am-space-2); }

@@ -25,8 +25,10 @@ type LocalEndpointView struct {
 	AllowTextToolCalls bool                      `json:"allow_text_tool_calls,omitempty"`
 	ContextWindow      int                       `json:"context_window,omitempty"`
 	MemoryMode         string                    `json:"memory_mode,omitempty"`
+	ExtraArgs          string                    `json:"extra_args,omitempty"`
 	EffortPresets      []localagent.EffortPreset `json:"effort_presets,omitempty"`
 	SharedWithNetwork  bool                      `json:"shared_with_network,omitempty"`
+	ShareScope         string                    `json:"share_scope,omitempty"`
 	AutoLoadBlocked    bool                      `json:"auto_load_blocked,omitempty"`
 	Computer           string                    `json:"computer,omitempty"`
 	RuntimeState       string                    `json:"runtime_state,omitempty"`
@@ -63,8 +65,10 @@ func (s *Supervisor) endpointToView(ep localagent.EndpointConfig) LocalEndpointV
 		AllowTextToolCalls: ep.AllowTextToolCalls,
 		ContextWindow:      ep.ContextWindow,
 		MemoryMode:         ep.MemoryMode,
+		ExtraArgs:          ep.ExtraArgs,
 		EffortPresets:      ep.EffortPresets,
 		SharedWithNetwork:  ep.SharedWithNetwork,
+		ShareScope:         localagent.NormalizeShareScope(ep.ShareScope, ep.SharedWithNetwork),
 		AutoLoadBlocked:    ep.AutoLoadBlocked,
 		Computer:           ep.Computer,
 	}
@@ -95,6 +99,9 @@ func (s *Supervisor) LocalAgentsState() (any, error) {
 		Agents:    make([]localagent.AgentConfig, 0, len(agents)),
 	}
 	for _, ep := range eps {
+		if ep.Mode == localagent.EndpointModeNetworkProxy {
+			continue
+		}
 		out.Endpoints = append(out.Endpoints, s.endpointToView(ep))
 	}
 	if netModels, nErr := s.ListNetworkLocalModels(""); nErr == nil {
@@ -133,6 +140,10 @@ func (s *Supervisor) SaveLocalEndpoint(payload json.RawMessage) (any, error) {
 	if err := s.store.SaveLocalEndpoint(ep); err != nil {
 		return nil, err
 	}
+	s.wakeModelProxy()
+	if s.server != nil {
+		s.server.NotifyPresence()
+	}
 	return s.LocalAgentsState()
 }
 
@@ -154,7 +165,53 @@ func (s *Supervisor) DeleteLocalEndpoint(id string) (any, error) {
 	if err := s.store.DeleteLocalEndpoint(id); err != nil {
 		return nil, err
 	}
+	s.wakeModelProxy()
+	if s.server != nil {
+		s.server.NotifyPresence()
+	}
 	return s.LocalAgentsState()
+}
+
+func (s *Supervisor) resolveEndpointForCheck(ep localagent.EndpointConfig) (localagent.EndpointConfig, string) {
+	if ep.ID != "" {
+		if prev, ok, err := s.store.LocalEndpoint(ep.ID); err == nil && ok {
+			if strings.TrimSpace(ep.APIKey) == "" {
+				ep.APIKey = prev.APIKey
+			}
+			if strings.TrimSpace(ep.Mode) == "" {
+				ep.Mode = prev.Mode
+			}
+			if strings.TrimSpace(ep.BaseURL) == "" {
+				ep.BaseURL = prev.BaseURL
+			}
+			if strings.TrimSpace(ep.Model) == "" {
+				ep.Model = prev.Model
+			}
+		}
+	}
+	if ep.Mode == localagent.EndpointModeManaged && ep.ID != "" {
+		s.localRT.mu.Lock()
+		proc := s.localRT.procs[ep.ID]
+		var state, liveURL string
+		if proc != nil {
+			state = proc.state
+			liveURL = proc.baseURL
+		}
+		s.localRT.mu.Unlock()
+		if state != "loaded" || liveURL == "" {
+			return ep, "Модель не загружена в память — сначала включите её тумблером."
+		}
+		ep.BaseURL = liveURL
+	}
+	return ep, ""
+}
+
+func friendlyLocalConnectError(msg string) string {
+	low := strings.ToLower(msg)
+	if strings.Contains(low, "actively refused it") || strings.Contains(low, "connection refused") {
+		return "Не удалось подключиться к серверу модели — проверьте, что модель загружена и сервер запущен."
+	}
+	return msg
 }
 
 // ProbeLocalEndpoint tests connectivity, lists models, and runs a real
@@ -164,20 +221,17 @@ func (s *Supervisor) ProbeLocalEndpoint(ctx context.Context, payload json.RawMes
 	if err := json.Unmarshal(payload, &ep); err != nil {
 		return nil, errors.New("некорректные параметры проверки")
 	}
-	if ep.ID != "" && strings.TrimSpace(ep.APIKey) == "" {
-		if prev, ok, err := s.store.LocalEndpoint(ep.ID); err == nil && ok {
-			ep.APIKey = prev.APIKey
-			if strings.TrimSpace(ep.BaseURL) == "" {
-				ep.BaseURL = prev.BaseURL
-			}
-			if strings.TrimSpace(ep.Model) == "" {
-				ep.Model = prev.Model
-			}
-		}
+	ep, notReady := s.resolveEndpointForCheck(ep)
+	if notReady != "" {
+		return localagent.ProbeResult{OK: false, Error: notReady}, nil
 	}
 	probeCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	return localagent.ProbeEndpoint(probeCtx, ep), nil
+	res := localagent.ProbeEndpoint(probeCtx, ep)
+	if !res.OK && res.Error != "" {
+		res.Error = friendlyLocalConnectError(res.Error)
+	}
+	return res, nil
 }
 
 // BenchmarkLocalEndpoint runs a real speed and tool-use benchmark against the
@@ -187,20 +241,17 @@ func (s *Supervisor) BenchmarkLocalEndpoint(ctx context.Context, payload json.Ra
 	if err := json.Unmarshal(payload, &ep); err != nil {
 		return nil, errors.New("некорректные параметры замера")
 	}
-	if ep.ID != "" && strings.TrimSpace(ep.APIKey) == "" {
-		if prev, ok, err := s.store.LocalEndpoint(ep.ID); err == nil && ok {
-			ep.APIKey = prev.APIKey
-			if strings.TrimSpace(ep.BaseURL) == "" {
-				ep.BaseURL = prev.BaseURL
-			}
-			if strings.TrimSpace(ep.Model) == "" {
-				ep.Model = prev.Model
-			}
-		}
+	ep, notReady := s.resolveEndpointForCheck(ep)
+	if notReady != "" {
+		return localagent.BenchmarkResult{OK: false, Error: notReady}, nil
 	}
 	benchCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
-	return localagent.BenchmarkEndpoint(benchCtx, ep, nil), nil
+	res := localagent.BenchmarkEndpoint(benchCtx, ep, nil)
+	if !res.OK && res.Error != "" {
+		res.Error = friendlyLocalConnectError(res.Error)
+	}
+	return res, nil
 }
 
 // SaveLocalAgent validates and persists a named local agent and syncs the
@@ -210,12 +261,42 @@ func (s *Supervisor) SaveLocalAgent(payload json.RawMessage) (any, error) {
 	if err := json.Unmarshal(payload, &ag); err != nil {
 		return nil, errors.New("некорректные настройки локального агента")
 	}
+	if peer, remoteEPID, ok := localagent.ParseNetworkEndpointID(ag.EndpointID); ok {
+		ref := localagent.EndpointConfig{
+			ID:       ag.EndpointID,
+			Name:     ag.Name,
+			Mode:     localagent.EndpointModeNetworkProxy,
+			Computer: peer,
+			Model:    ag.Model,
+			Engine:   localagent.EngineCustom,
+		}
+		if netModels, nErr := s.ListNetworkLocalModels(peer); nErr == nil {
+			for _, nm := range netModels {
+				if nm.ID == remoteEPID {
+					ref.Name = nm.Name + " (" + nm.ComputerName + ")"
+					if nm.Model != "" {
+						ref.Model = nm.Model
+					}
+					if nm.Engine != "" {
+						ref.Engine = nm.Engine
+					}
+					break
+				}
+			}
+		}
+		if err := s.store.SaveLocalEndpoint(ref); err != nil {
+			return nil, err
+		}
+	}
 	if err := s.store.SaveLocalAgent(ag); err != nil {
 		return nil, err
 	}
 	cli, _ := workerProgram()
 	if err := s.store.SyncLocalProvider(cli); err != nil {
 		return nil, err
+	}
+	if s.server != nil {
+		s.server.NotifyPresence()
 	}
 	s.notifyWindowChanges()
 	return s.LocalAgentsState()
@@ -233,6 +314,9 @@ func (s *Supervisor) DeleteLocalAgent(id string) (any, error) {
 	cli, _ := workerProgram()
 	if err := s.store.SyncLocalProvider(cli); err != nil {
 		return nil, err
+	}
+	if s.server != nil {
+		s.server.NotifyPresence()
 	}
 	s.notifyWindowChanges()
 	return s.LocalAgentsState()

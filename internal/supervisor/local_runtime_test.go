@@ -67,11 +67,45 @@ func TestBuildEngineArgsPerEngine(t *testing.T) {
 		Engine:        localagent.EngineLlamaCpp,
 		ModelPath:     "/models/qwen.gguf",
 		ContextWindow: 65536,
-		MemoryMode:    "vram",
+		MemoryMode:    localagent.MemoryVRAM,
 	}, 18080)
-	wantLlama := []string{"-m", "/models/qwen.gguf", "--host", "127.0.0.1", "--port", "18080", "-c", "65536", "-ngl", "99", "--jinja"}
+	wantLlama := []string{"-m", "/models/qwen.gguf", "--host", "127.0.0.1", "--port", "18080", "-c", "65536", "-ngl", "99", "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0", "--jinja"}
 	if !reflect.DeepEqual(llamaArgs, wantLlama) {
 		t.Fatalf("llama args = %v, want %v", llamaArgs, wantLlama)
+	}
+
+	llamaKVRAM := buildEngineArgs(localagent.EndpointConfig{
+		Engine:        localagent.EngineLlamaCpp,
+		ModelPath:     "/models/qwen.gguf",
+		ContextWindow: 262144,
+		MemoryMode:    localagent.MemoryVRAMKVRAM,
+		ExtraArgs:     `-t 16 --parallel 2`,
+	}, 18080)
+	wantKVRAM := []string{"-m", "/models/qwen.gguf", "--host", "127.0.0.1", "--port", "18080", "-c", "262144", "-ngl", "99", "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0", "--jinja", "--no-kv-offload", "-t", "16", "--parallel", "2"}
+	if !reflect.DeepEqual(llamaKVRAM, wantKVRAM) {
+		t.Fatalf("llama vram+kv-ram args = %v, want %v", llamaKVRAM, wantKVRAM)
+	}
+
+	llamaFit := buildEngineArgs(localagent.EndpointConfig{
+		Engine:        localagent.EngineLlamaCpp,
+		ModelPath:     "/models/qwen.gguf",
+		ContextWindow: 262144,
+		MemoryMode:    localagent.MemoryVRAMRAM,
+	}, 18080)
+	wantFit := []string{"-m", "/models/qwen.gguf", "--host", "127.0.0.1", "--port", "18080", "-c", "262144", "-ngl", "99", "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0", "--jinja", "--fit", "on"}
+	if !reflect.DeepEqual(llamaFit, wantFit) {
+		t.Fatalf("llama vram+ram args = %v, want %v", llamaFit, wantFit)
+	}
+
+	llamaRAM := buildEngineArgs(localagent.EndpointConfig{
+		Engine:        localagent.EngineLlamaCpp,
+		ModelPath:     "/models/qwen.gguf",
+		ContextWindow: 65536,
+		MemoryMode:    localagent.MemoryRAM,
+	}, 18080)
+	wantRAM := []string{"-m", "/models/qwen.gguf", "--host", "127.0.0.1", "--port", "18080", "-c", "65536", "-ngl", "0", "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0", "--jinja", "--no-kv-offload"}
+	if !reflect.DeepEqual(llamaRAM, wantRAM) {
+		t.Fatalf("llama ram args = %v, want %v", llamaRAM, wantRAM)
 	}
 
 	ninferArgs := buildEngineArgs(localagent.EndpointConfig{

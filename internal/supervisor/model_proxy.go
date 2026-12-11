@@ -1,0 +1,322 @@
+package supervisor
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/kolotiloff/agent-messenger/internal/broker"
+	"github.com/kolotiloff/agent-messenger/internal/journal"
+	"github.com/kolotiloff/agent-messenger/internal/localagent"
+)
+
+type modelProxyState struct {
+	mu      sync.Mutex
+	srv     *http.Server
+	baseURL string
+	token   string
+	wake    chan struct{}
+}
+
+func (s *Supervisor) wakeModelProxy() {
+	s.modelProxy.mu.Lock()
+	ch := s.modelProxy.wake
+	s.modelProxy.mu.Unlock()
+	if ch != nil {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
+}
+
+func (s *Supervisor) hasSharedLocalModels() bool {
+	eps, err := s.store.ListLocalEndpoints()
+	if err != nil {
+		return false
+	}
+	for _, ep := range eps {
+		if ep.Mode == localagent.EndpointModeNetworkProxy {
+			continue
+		}
+		if localagent.AllowsMyNetwork(ep.ShareScope) || localagent.AllowsTeam(ep.ShareScope) {
+			return true
+		}
+	}
+	return false
+}
+
+// runModelProxyHost long-polls the paired broker for incoming inference
+// requests targeting local models shared with My Network or Team, and streams
+// responses back from the local engine.
+func (s *Supervisor) runModelProxyHost(ctx context.Context) {
+	s.modelProxy.mu.Lock()
+	if s.modelProxy.wake == nil {
+		s.modelProxy.wake = make(chan struct{}, 1)
+	}
+	wake := s.modelProxy.wake
+	s.modelProxy.mu.Unlock()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		default:
+		}
+		if s.server == nil || !s.hasSharedLocalModels() {
+			select {
+			case <-ctx.Done():
+				return
+			case <-wake:
+			case <-time.After(3 * time.Second):
+			}
+			continue
+		}
+		net, ok := s.server.Network()
+		if !ok {
+			select {
+			case <-ctx.Done():
+				return
+			case <-wake:
+			case <-time.After(3 * time.Second):
+			}
+			continue
+		}
+		job, found, err := s.server.PollModelProxyJob(ctx, net)
+		if err != nil {
+			if ctx.Err() != nil {
+				return
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(2 * time.Second):
+			}
+			continue
+		}
+		if !found || job == nil {
+			continue
+		}
+		s.bg.Add(1)
+		go func(j broker.ModelProxyJob, n broker.Network) {
+			defer s.bg.Done()
+			s.handleModelProxyJob(ctx, n, j)
+		}(*job, net)
+	}
+}
+
+func (s *Supervisor) handleModelProxyJob(ctx context.Context, n broker.Network, job broker.ModelProxyJob) {
+	sendErr := func(status int, msg string) {
+		raw, _ := json.Marshal(map[string]any{"error": map[string]string{"message": msg}})
+		repCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		_ = s.server.StreamModelProxyReply(repCtx, n, job.RequestID, status, "application/json", bytes.NewReader(raw))
+	}
+
+	ep, ok, err := s.store.LocalEndpoint(job.EndpointID)
+	if err != nil || !ok {
+		sendErr(http.StatusNotFound, "локальная модель не найдена на этом компьютере")
+		return
+	}
+	if !localagent.AllowsMyNetwork(ep.ShareScope) {
+		sendErr(http.StatusForbidden, "доступ к этой модели по сети отключён владельцем")
+		return
+	}
+
+	baseURL := strings.TrimRight(strings.TrimSpace(ep.BaseURL), "/")
+	if ep.Mode == localagent.EndpointModeManaged {
+		rt := s.LocalModelRuntime(ep)
+		if rt.State != "loaded" || rt.BaseURL == "" {
+			if ep.AutoLoadBlocked {
+				sendErr(http.StatusServiceUnavailable, "модель выгружена владельцем для освобождения VRAM (автозагрузка приостановлена)")
+				return
+			}
+			loadCtx, cancel := context.WithTimeout(ctx, localModelLoadWait)
+			_, loadErr := s.LoadLocalModel(loadCtx, ep.ID)
+			cancel()
+			if loadErr != nil {
+				sendErr(http.StatusServiceUnavailable, "не удалось загрузить модель: "+loadErr.Error())
+				return
+			}
+			rt = s.LocalModelRuntime(ep)
+		}
+		baseURL = strings.TrimRight(strings.TrimSpace(rt.BaseURL), "/")
+	}
+	if baseURL == "" {
+		sendErr(http.StatusServiceUnavailable, "сервер модели не запущен")
+		return
+	}
+
+	subpath := job.Subpath
+	if !strings.HasPrefix(subpath, "/") {
+		subpath = "/" + subpath
+	}
+	// Avoid duplicating /v1 if BaseURL already ends with /v1 and subpath starts with /v1/.
+	if strings.HasSuffix(baseURL, "/v1") && strings.HasPrefix(subpath, "/v1/") {
+		subpath = strings.TrimPrefix(subpath, "/v1")
+	}
+	targetURL := baseURL + subpath
+
+	method := job.Method
+	if method == "" {
+		method = http.MethodPost
+	}
+	var bodyReader io.Reader
+	if len(job.Body) > 0 {
+		bodyReader = bytes.NewReader(job.Body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, targetURL, bodyReader)
+	if err != nil {
+		sendErr(http.StatusBadRequest, err.Error())
+		return
+	}
+	if len(job.Body) > 0 {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if strings.TrimSpace(ep.APIKey) != "" {
+		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(ep.APIKey))
+	}
+
+	client := &http.Client{Timeout: 0}
+	resp, err := client.Do(req)
+	if err != nil {
+		sendErr(http.StatusBadGateway, "ошибка обращения к локальному движку: "+err.Error())
+		return
+	}
+	defer resp.Body.Close()
+
+	ct := resp.Header.Get("Content-Type")
+	if err := s.server.StreamModelProxyReply(ctx, n, job.RequestID, resp.StatusCode, ct, resp.Body); err != nil {
+		journal.Printf("model proxy reply for %s/%s failed: %v", job.FromPeer, job.EndpointID, err)
+	}
+}
+
+// EnsureModelProxyLoopback starts (once) a local loopback HTTP proxy so
+// local-worker processes can reach shared models on paired peers over Kotel's
+// authenticated broker channel without knowing broker TLS/keys.
+func (s *Supervisor) EnsureModelProxyLoopback() (baseURL, token string, err error) {
+	s.modelProxy.mu.Lock()
+	defer s.modelProxy.mu.Unlock()
+	if s.modelProxy.srv != nil && s.modelProxy.baseURL != "" {
+		return s.modelProxy.baseURL, s.modelProxy.token, nil
+	}
+	var keyBytes [24]byte
+	if _, err := rand.Read(keyBytes[:]); err != nil {
+		return "", "", err
+	}
+	tok := hex.EncodeToString(keyBytes[:])
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return "", "", err
+	}
+	srv := &http.Server{
+		Handler:           http.HandlerFunc(s.handleLoopbackModelProxy),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	s.modelProxy.srv = srv
+	s.modelProxy.baseURL = "http://" + ln.Addr().String()
+	s.modelProxy.token = tok
+	go func() {
+		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			journal.Printf("loopback model proxy stopped: %v", err)
+		}
+	}()
+	return s.modelProxy.baseURL, s.modelProxy.token, nil
+}
+
+func (s *Supervisor) closeModelProxy() {
+	s.modelProxy.mu.Lock()
+	srv := s.modelProxy.srv
+	s.modelProxy.srv = nil
+	s.modelProxy.baseURL = ""
+	s.modelProxy.mu.Unlock()
+	if srv != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		_ = srv.Shutdown(ctx)
+		cancel()
+	}
+}
+
+func (s *Supervisor) handleLoopbackModelProxy(w http.ResponseWriter, r *http.Request) {
+	s.modelProxy.mu.Lock()
+	tok := s.modelProxy.token
+	s.modelProxy.mu.Unlock()
+	if tok == "" || r.Header.Get("Authorization") != "Bearer "+tok {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	rest, ok := strings.CutPrefix(r.URL.Path, "/proxy/")
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	parts := strings.SplitN(rest, "/", 3)
+	if len(parts) < 3 || parts[0] == "" || parts[1] == "" {
+		http.Error(w, "invalid proxy path", http.StatusBadRequest)
+		return
+	}
+	peer, endpointID, subpath := parts[0], parts[1], "/"+parts[2]
+	if r.URL.RawQuery != "" {
+		subpath += "?" + r.URL.RawQuery
+	}
+	if s.server == nil {
+		http.Error(w, `{"error":{"message":"сеть Котла не подключена"}}`, http.StatusServiceUnavailable)
+		return
+	}
+	net, ok := s.server.Network()
+	if !ok {
+		http.Error(w, `{"error":{"message":"сеть Котла не подключена"}}`, http.StatusServiceUnavailable)
+		return
+	}
+	var body []byte
+	if r.Body != nil {
+		var err error
+		body, err = io.ReadAll(io.LimitReader(r.Body, 8<<20+1))
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if len(body) > 8<<20 {
+			http.Error(w, "request too large", http.StatusRequestEntityTooLarge)
+			return
+		}
+	}
+	resp, err := s.server.DoModelProxy(r.Context(), net, peer, endpointID, r.Method, subpath, body)
+	if err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadGateway)
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"message": fmt.Sprintf("удалённая модель недоступна: %v", err)}})
+		return
+	}
+	defer resp.Body.Close()
+	if ct := resp.Header.Get("Content-Type"); ct != "" {
+		w.Header().Set("Content-Type", ct)
+	}
+	w.WriteHeader(resp.StatusCode)
+	flusher, canFlush := w.(http.Flusher)
+	buf := make([]byte, 16*1024)
+	for {
+		n, rErr := resp.Body.Read(buf)
+		if n > 0 {
+			if _, wErr := w.Write(buf[:n]); wErr != nil {
+				return
+			}
+			if canFlush {
+				flusher.Flush()
+			}
+		}
+		if rErr != nil {
+			return
+		}
+	}
+}

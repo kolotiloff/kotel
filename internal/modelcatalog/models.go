@@ -7,8 +7,9 @@ import (
 )
 
 var plain = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/\[\]-]{0,79}$`)
-var selection = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._:/-]*)\[effort=(low|medium|high|xhigh|max)\]$`)
-var reportedSelection = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._:/-]*)\[effort=([a-z]{1,16})\]$`)
+var selection = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._:/-]*)\[effort=(minimal|low|medium|high|xhigh|max|ultra)\]$`)
+var localSelection = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._:/-]*)\[effort=([a-z0-9][a-z0-9_-]{0,31})\]$`)
+var reportedSelection = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._:/-]*)\[effort=([a-z0-9_-]{1,32})\]$`)
 
 // Split accepts the legacy model syntax or one explicit Messenger effort suffix.
 // The suffix is translated to CLI arguments, never passed as a Codex/Claude ID.
@@ -35,6 +36,9 @@ func splitModel(value string, suffix *regexp.Regexp) (model, effort string, err 
 }
 
 func Resolve(provider, value string) (model, effort string, err error) {
+	if provider == "local" {
+		return splitModel(value, localSelection)
+	}
 	model, effort, err = Split(value)
 	if err == nil && effort != "" && provider != "codex" && provider != "claude" && provider != "antigravity" {
 		err = fmt.Errorf("%s needs its CLI model ID including the effort level", provider)

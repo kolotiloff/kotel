@@ -155,6 +155,16 @@ func runLocalWorker(args []string) error {
 	if endpointURL != "" {
 		snap.Endpoint.BaseURL = endpointURL
 	}
+	if snap.Endpoint.BaseURL == "" {
+		if peer, remoteEP, ok := localagent.ParseNetworkEndpointID(snap.Endpoint.ID); ok {
+			if proxyURL := strings.TrimRight(strings.TrimSpace(os.Getenv("KOTEL_MODEL_PROXY_URL")), "/"); proxyURL != "" {
+				snap.Endpoint.BaseURL = proxyURL + "/proxy/" + peer + "/" + remoteEP
+				if proxyTok := strings.TrimSpace(os.Getenv("KOTEL_MODEL_PROXY_TOKEN")); proxyTok != "" {
+					snap.Endpoint.APIKey = proxyTok
+				}
+			}
+		}
+	}
 	if apiKey != "" {
 		snap.Endpoint.APIKey = apiKey
 	}

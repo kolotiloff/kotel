@@ -210,11 +210,12 @@
       const fullLabel=option?.textContent||tr('Нет данных');
       const prefix=provider?names[provider]+' ':'';
       const label=prefix&&fullLabel.startsWith(prefix)?fullLabel.slice(prefix.length):fullLabel;
-      const effort=searchable&&option?.value.match(/\[effort=([a-z]+)\]$/)?.[1];
+      const effort=searchable&&option?.value.match(/\[effort=([a-z0-9_-]+)\]$/i)?.[1];
       node.textContent=label;
-      if(effort&&label.toLowerCase().endsWith(' '+effort)){
-        node.textContent=label.slice(0,-effort.length);
-        node.append(el('span',label.slice(-effort.length),'am-muted'));
+      if(effort&&label.toLowerCase().endsWith(' '+effort.replace(/[_-]+/g,' ').toLowerCase())){
+        const shown=effort.replace(/[_-]+/g,' ');
+        node.textContent=label.slice(0,-shown.length);
+        node.append(el('span',label.slice(-shown.length),'am-muted'));
       }
     }
     function sync(){
@@ -335,7 +336,8 @@
   const providerPaths = {"claude":["m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"],"cursor":["M11.503.131 1.891 5.678a.84.84 0 0 0-.42.726v11.188c0 .3.162.575.42.724l9.609 5.55a1 1 0 0 0 .998 0l9.61-5.55a.84.84 0 0 0 .42-.724V6.404a.84.84 0 0 0-.42-.726L12.497.131a1.01 1.01 0 0 0-.996 0M2.657 6.338h18.55c.263 0 .43.287.297.515L12.23 22.918c-.062.107-.229.064-.229-.06V12.335a.59.59 0 0 0-.295-.51l-9.11-5.257c-.109-.063-.064-.23.061-.23"],"codex":["M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z"]};
   // One-color Antigravity mark from Google's press assets.
   providerPaths.antigravity=['M144.248 149.062C151.748 154.688 162.998 150.938 152.685 140.625C121.748 110.625 128.31 28.125 89.8727 28.125C51.4352 28.125 57.9977 110.625 27.0602 140.625C15.8102 151.875 27.9977 154.688 35.4977 149.062C64.5602 129.375 62.6852 94.6875 89.8727 94.6875C117.06 94.6875 115.185 129.375 144.248 149.062Z'];
-  providerPaths.local=['M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zm0 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-4z'];
+  // Local GPU / chip mark matching the visual weight of Codex and Grok Build.
+  providerPaths.local=['M9 2a1 1 0 0 1 1 1v2h4V3a1 1 0 1 1 2 0v2h1a2 2 0 0 1 2 2v1h2a1 1 0 1 1 0 2h-2v4h2a1 1 0 1 1 0 2h-2v1a2 2 0 0 1-2 2h-1v2a1 1 0 1 1-2 0v-2h-4v2a1 1 0 1 1-2 0v-2H7a2 2 0 0 1-2-2v-1H3a1 1 0 1 1 0-2h2v-4H3a1 1 0 1 1 0-2h2V7a2 2 0 0 1 2-2h1V3a1 1 0 0 1 1-1zm-2 5v10h10V7H7zm2.5 2.5h5v5h-5v-5z'];
   // Fonts place their capitals differently inside the line box, so a fixed
   // top padding centres control text in one font and not in another. Measure
   // the font in use and set the padding that puts the capitals in the middle.
@@ -455,8 +457,14 @@
   }
   // An error of the owner's action stays visible until it is closed or
   // the next action succeeds; the 2 s refresh does not hide it.
-  let actionError=null;
+  let actionError=null,actionNotice=null,actionNoticeTimer=0;
   function showError(error){actionError=error?{text:error.message,command:error.command||'',hint:error.hint||''}:null;renderToasts();}
+  function showNotice(text,autoHideMs=0){
+    clearTimeout(actionNoticeTimer);actionNoticeTimer=0;
+    actionNotice=text?String(text):null;
+    if(actionNotice&&autoHideMs>0)actionNoticeTimer=setTimeout(()=>{actionNotice=null;renderToasts();},autoHideMs);
+    renderToasts();
+  }
   // Use the chat footer for task-level notices and the floating notification
   // layer elsewhere. Never inject global toasts into settings/agent forms.
   function renderToasts(){
@@ -466,7 +474,7 @@
     else $('notices').append(box);
     box.replaceChildren();
     const taskNotice=inTasks?(taskEditNotices.find(edit=>edit.state!=='pending')||taskEditNotices[0]):null;
-    box.hidden=!actionError&&!taskNotice;
+    box.hidden=!actionError&&!actionNotice&&!taskNotice;
     if(taskNotice){
       const text=taskNotice.state==='committed'?tr('Изменение задачи подтверждено')
         :taskNotice.state==='pending'?taskEditPendingMessage()
@@ -476,6 +484,13 @@
       chip.title=taskNotice.title;
       chip.append(el('span',statusCaption(text),'am-toast-text'));
       if(taskNotice.state!=='pending')chip.append(toastClose(()=>dismissTaskEditNotice(taskNotice),taskEditAcknowledging));
+      box.append(chip);
+    }
+    if(actionNotice){
+      const chip=el('div',undefined,'am-toast');
+      chip.setAttribute('role','status');
+      chip.append(el('span',statusCaption(actionNotice),'am-toast-text'));
+      chip.append(toastClose(()=>showNotice(null)));
       box.append(chip);
     }
     if(!actionError)return;
@@ -527,11 +542,33 @@
       if(result.state==='unconfirmed'){const error=Error(tr('Ответ не получен, результат неизвестен. Проверьте состояние, прежде чем повторять.'));error.state='unconfirmed';throw error;}
       if(result.state==='rejected'&&result.detail?.startsWith('rejected: '))throw Error(tr(result.detail.slice('rejected: '.length)));
     }
-    if(result.detail){const error=Error(result.detail);error.command=result.command;error.hint=result.hint;throw error;}
+    const errDetail=result.detail||result.error;
+    if(errDetail){const error=Error(errDetail);error.command=result.command;error.hint=result.hint;throw error;}
     if(response.status===400)throw Error(tr('Проверьте введённые данные.'));
     throw Error(tr('Действие не подтверждено. Проверьте состояние и повторите.'));
   }
-  window.__kotelLocalAPI={api,postAPI,showError,syncSelects};
+  const localAgentNames=new Map();
+  function setLocalAgentNames(list){
+    if(!Array.isArray(list))return;
+    for(const ag of list){
+      if(ag&&ag.id&&ag.name)localAgentNames.set(ag.id,ag.name);
+    }
+    syncSelects();
+  }
+  function resolveLocalAgentName(id){
+    if(localAgentNames.has(id))return localAgentNames.get(id);
+    for(const peer of server?.peers||[]){
+      for(const la of peer.local_agents||[]){
+        if(la&&la.id===id&&la.name){
+          localAgentNames.set(la.id,la.name);
+          return la.name;
+        }
+      }
+    }
+    return '';
+  }
+  window.__kotelLocalAPI={api,postAPI,showError,showNotice,syncSelects,setLocalAgentNames};
+  api('/api/local-agents',4000).then(r=>{if(r&&r.ok&&r.result&&Array.isArray(r.result.agents))setLocalAgentNames(r.result.agents);}).catch(()=>{});
   function minutes(from,to,now=Date.now()){
     const a=Date.parse(from),b=to?Date.parse(to):now;
     if(isNaN(a)||isNaN(b))return '';
@@ -3226,8 +3263,10 @@
   // left out. The window shows every model through this one rule; the
   // exact id stays in the details.
   function modelName(value){
-    const m=String(value).match(/^(.*?)(?:\[effort=([a-z]+)\])?$/);
-    let base=m[1];const effort=m[2]?' '+capital(m[2]):'';
+    const m=String(value).match(/^(.*?)(?:\[effort=([a-z0-9_-]+)\])?$/i);
+    let base=m[1];const effort=m[2]?' '+capital(m[2].replace(/[_-]+/g,' ')):'';
+    const localName=resolveLocalAgentName(base);
+    if(localName)return localName+effort;
     const cap=s=>s?s[0].toUpperCase()+s.slice(1):s;
     let g=base.match(/^gpt-(\d+(?:\.\d+)?)-([a-z]+)$/i);
     if(g)return cap(g[2])+' '+g[1]+effort;
@@ -3687,6 +3726,10 @@
       (isStableVersion(computer?.version)||(/^\d+\.\d+\.\d+-preview\.\d+$/.test(computer?.version)&&updateBuildNumber(computer.version)>=82));
     return (computer?.agents||[]).filter(a=>!a.paused).flatMap(a=>{
       const agent=names[a.agent]||a.agent;
+      if(a.agent==='local'){
+        return orderedModels(a.models||[])
+          .map(model=>[a.agent+':'+model,modelName(model)]);
+      }
       const configured=view?.coordinator_models?.[a.agent]??a.models??[];
       const available=computer.id&&!usesCoordinatorModels
         ?configured.filter(id=>a.models?.includes(id)):configured;
@@ -4514,7 +4557,7 @@
       }else await refresh();
       if(composerFocused&&feed?.task.id===id&&!$('compose').hidden)$('answer-text').focus({preventScroll:true});
     }catch(error){
-      if(draftAttempt)draftAttempt.error=error.message;
+      showError(error);
     }finally{
       draftSending=false;
       draftOutgoing=null;
@@ -4699,7 +4742,7 @@
         let draft;
         try{draft=JSON.parse(recall(draftKey));}catch(_){}
         $('shared-note-text').value=draft?.text||'';
-        sharedChat={key,thread,status,list,notice,peerOnline:p.age>=0&&p.age<45,peer:p.peer,task:t,parts:[],nodes:new Map(),start:0,before:'',known:'',due:0,followEnd:true,draftKey,attempt:draft?.attempt};
+        sharedChat={key,thread,status,list,notice,peerOnline:p.age>=0&&p.age<45,peer:p.peer,peerInfo:p,task:t,parts:[],nodes:new Map(),start:0,before:'',known:'',due:0,followEnd:true,draftKey,attempt:draft?.attempt,watchMisses:0};
         if(sharedChat.attempt)sharedChat.sendStatus='unconfirmed';
         thread.replaceChildren(status,list,notice);
         loadSharedChat(sharedChat);
@@ -4707,7 +4750,7 @@
         const peerOnline=p.age>=0&&p.age<45;
         const reconnected=peerOnline&&!sharedChat.peerOnline;
         const resumed=finishedStates.includes(sharedChat.task.state)&&!finishedStates.includes(t.state);
-        sharedChat.task=t;sharedChat.peerOnline=peerOnline;
+        sharedChat.task=t;sharedChat.peerInfo=p;sharedChat.peerOnline=peerOnline;
         if(reconnected||resumed)resumeSharedChatRead();
       }
       renderSharedComposer(sharedChat);
@@ -4721,11 +4764,47 @@
     thread.replaceChildren(...(date?[date,summary]:[summary]));
     setChatOpening();
     $('compose').hidden=true;$('lost-bar').hidden=true;
+    renderSharedContext(t,p,false);
   }
   function closeSharedChat(){
     sharedChat?.pending?.abort();
     sharedChat=null;
     $('shared-compose').hidden=true;
+    $('shared-context').hidden=true;
+  }
+  function renderSharedContext(t,p,showInput){
+    const form=$('shared-compose'),ctx=$('shared-context'),field=$('shared-compose-field');
+    if(!taskSidebarPreview||!t||!p){
+      ctx.hidden=true;
+      if(!showInput)form.hidden=true;
+      return;
+    }
+    const projName=t.project||project;
+    const compName=sharedComputer(t,p);
+    showComposerRoute($('shared-project'),closedProjectFolder,projectTitle(projName),projectTitle(projName));
+    showComposerRoute($('shared-computer'),serverIconPaths,compName);
+    const modelEl=$('shared-model');
+    const agentLabel=names[t.agent]||t.agent||'';
+    const modelLabel=t.model?modelName(t.model):'';
+    const textLabel=t.agent==='local'?(modelLabel||agentLabel):[agentLabel,modelLabel].filter(Boolean).join(' ');
+    modelEl.replaceChildren();
+    if(textLabel){
+      if(t.agent&&shortNames[t.agent])modelEl.append(providerIcon(t.agent));
+      modelEl.append(el('span',textLabel));
+      modelEl.title=textLabel;
+      modelEl.hidden=false;
+    }else modelEl.hidden=true;
+    showComposerAccess($('shared-access'),null,compName,true,t.agent);
+    const tokEl=$('shared-tokens');
+    if(t.tokens>0){
+      tokEl.textContent=tokensText(t.tokens)+tr(' т.');
+      tokEl.title=tokensText(t.tokens)+tr(' токенов');
+      tokEl.hidden=false;
+    }else tokEl.hidden=true;
+    field.hidden=!showInput;
+    if(!showInput)$('shared-note-status').hidden=true;
+    ctx.hidden=false;
+    form.hidden=false;
   }
   function sharedChatCurrent(chat){
     const selected=sharedSelection();
@@ -4733,12 +4812,14 @@
       selected?.t.id===chat.task.id&&selected?.p.peer===chat.peer&&chat.thread.contains(chat.list);
   }
   function renderSharedComposer(chat){
-    const form=$('shared-compose'),status=$('shared-note-status'),input=$('shared-note-text');
+    const form=$('shared-compose'),status=$('shared-note-status'),input=$('shared-note-text'),field=$('shared-compose-field');
     const running=chat.task.state==='running'&&!chat.task.archived;
-    const show=chat.loaded&&chat.task.chat_write&&(running||!!chat.attempt||!!chat.sendStatus||!!input.value);
-    const revealed=form.hidden&&show;
-    form.hidden=!show;
-    if(!show)return;
+    const showInput=chat.loaded&&chat.task.chat_write&&(running||!!chat.attempt||!!chat.sendStatus||!!input.value);
+    const revealed=(form.hidden||field.hidden)&&showInput;
+    renderSharedContext(chat.task,chat.peerInfo||sharedSelection()?.p,showInput);
+    if(!showInput)return;
+    form.hidden=false;
+    field.hidden=false;
     input.readOnly=!!chat.sending;
     const label={
       sending:tr('Отправляем…'),
@@ -5083,6 +5164,7 @@
       if(chat.followEnd)positionSharedEnd(chat);
       if(!older&&!refresh)setChatOpening();
       if(!older)chat.retryDelay=0;
+      chat.watchMisses=0;
       chat.due=finishedStates.includes(chat.task.state)?Infinity:
         page.watch&&!older?0:Date.now()+(activeStates.includes(chat.task.state)?3000:10000);
       if(!chat.due)setTimeout(()=>loadSharedChat(chat),0);
@@ -5100,8 +5182,11 @@
           }catch(_){}
           if(!sharedChatCurrent(chat)||chat.queuedHistory)return;
         }
-        sharedChatStatus(target,tr('Повторить'),()=>loadSharedChat(chat));
-        target.prepend(chatStatus(failureMessage));
+        chat.watchMisses=(chat.watchMisses||0)+1;
+        if(!chat.loaded||!retryable||chat.watchMisses>=2){
+          sharedChatStatus(target,tr('Повторить'),()=>loadSharedChat(chat));
+          target.prepend(chatStatus(failureMessage));
+        }
         if(chat.followEnd)positionSharedEnd(chat);
         setChatOpening();
         const delay=Math.min(30000,2*(chat.retryDelay||500));

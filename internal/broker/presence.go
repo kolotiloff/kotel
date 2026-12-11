@@ -88,6 +88,7 @@ type PresenceLocalModel struct {
 	State           string   `json:"state,omitempty"`
 	AutoLoadBlocked bool     `json:"auto_load_blocked,omitempty"`
 	Shared          bool     `json:"shared,omitempty"`
+	ShareScope      string   `json:"share_scope,omitempty"`
 	ActiveTasks     int      `json:"active_tasks,omitempty"`
 	BusyQueue       int      `json:"busy_queue,omitempty"`
 	AgentIDs        []string `json:"agent_ids,omitempty"`

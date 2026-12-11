@@ -20,7 +20,7 @@ import (
 const (
 	localModelRequestKind = "local_model_request"
 	localModelReplyKind   = "local_model_reply"
-	localModelLoadWait    = 95 * time.Second
+	localModelLoadWait    = 190 * time.Second
 	localModelUnloadWait  = 45 * time.Second
 	localModelDrainWindow = 20 * time.Second
 )
@@ -40,6 +40,7 @@ type NetworkLocalModel struct {
 	State           string                   `json:"state"`
 	AutoLoadBlocked bool                     `json:"auto_load_blocked,omitempty"`
 	Shared          bool                     `json:"shared,omitempty"`
+	ShareScope      string                   `json:"share_scope,omitempty"`
 	ActiveTasks     int                      `json:"active_tasks,omitempty"`
 	BusyQueue       int                      `json:"busy_queue,omitempty"`
 	AgentIDs        []string                 `json:"agent_ids,omitempty"`
@@ -99,12 +100,16 @@ func (s *Supervisor) buildPresenceLocalModels() []broker.PresenceLocalModel {
 		if len(out) >= 32 {
 			break
 		}
+		if ep.Mode == localagent.EndpointModeNetworkProxy {
+			continue
+		}
 		rt := s.LocalModelRuntime(ep)
 		state := rt.State
 		if ep.Mode != localagent.EndpointModeManaged && ep.BaseURL != "" {
 			state = "remote"
 		}
 		active, _ := s.store.ActiveTasksForLocalEndpoint(ep.ID)
+		scope := localagent.NormalizeShareScope(ep.ShareScope, ep.SharedWithNetwork)
 		out = append(out, broker.PresenceLocalModel{
 			ID:              ep.ID,
 			Name:            ep.Name,
@@ -113,7 +118,8 @@ func (s *Supervisor) buildPresenceLocalModels() []broker.PresenceLocalModel {
 			Mode:            ep.Mode,
 			State:           state,
 			AutoLoadBlocked: ep.AutoLoadBlocked,
-			Shared:          ep.SharedWithNetwork,
+			Shared:          scope != localagent.ShareScopeLocal,
+			ShareScope:      scope,
 			ActiveTasks:     len(active),
 			AgentIDs:        agentsByEP[ep.ID],
 		})
@@ -162,12 +168,16 @@ func (s *Supervisor) ListNetworkLocalModels(computerFilter string) ([]NetworkLoc
 			agentsByEP[a.EndpointID] = append(agentsByEP[a.EndpointID], a.ID)
 		}
 		for _, ep := range eps {
+			if ep.Mode == localagent.EndpointModeNetworkProxy {
+				continue
+			}
 			rt := s.LocalModelRuntime(ep)
 			state := rt.State
 			if ep.Mode != localagent.EndpointModeManaged && ep.BaseURL != "" {
 				state = "remote"
 			}
 			active, _ := s.store.ActiveTasksForLocalEndpoint(ep.ID)
+			scope := localagent.NormalizeShareScope(ep.ShareScope, ep.SharedWithNetwork)
 			out = append(out, NetworkLocalModel{
 				Computer:        selfID,
 				ComputerName:    selfName,
@@ -180,7 +190,8 @@ func (s *Supervisor) ListNetworkLocalModels(computerFilter string) ([]NetworkLoc
 				Mode:            ep.Mode,
 				State:           state,
 				AutoLoadBlocked: ep.AutoLoadBlocked,
-				Shared:          ep.SharedWithNetwork,
+				Shared:          scope != localagent.ShareScopeLocal,
+				ShareScope:      scope,
 				ActiveTasks:     len(active),
 				AgentIDs:        agentsByEP[ep.ID],
 				AffectedTasks:   active,
@@ -211,7 +222,8 @@ func (s *Supervisor) ListNetworkLocalModels(computerFilter string) ([]NetworkLoc
 					Mode:            lm.Mode,
 					State:           lm.State,
 					AutoLoadBlocked: lm.AutoLoadBlocked,
-					Shared:          lm.Shared,
+					Shared:          lm.Shared || localagent.AllowsMyNetwork(lm.ShareScope),
+					ShareScope:      localagent.NormalizeShareScope(lm.ShareScope, lm.Shared),
 					ActiveTasks:     lm.ActiveTasks,
 					BusyQueue:       lm.BusyQueue,
 					AgentIDs:        lm.AgentIDs,

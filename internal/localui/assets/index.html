@@ -187,9 +187,13 @@
 <form class="am-compose" id="shared-compose" hidden>
   <label for="shared-note-text">Сообщение исполнителю</label>
   <p id="shared-note-status" class="am-small am-form-status" role="status" hidden></p>
-  <div class="am-compose-field">
+  <div id="shared-compose-field" class="am-compose-field">
     <div class="am-compose-entry"><textarea id="shared-note-text" maxlength="20000" rows="1" placeholder="Написать исполнителю…"></textarea></div>
     <button id="shared-note-send" class="am-send-icon" type="submit" aria-label="Отправить сообщение" title="Отправить сообщение" disabled><svg class="am-composer-primary-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.25V3M5 11l7-8 7 8"/></svg></button>
+  </div>
+  <div id="shared-context" class="am-composer-context am-small am-muted" hidden>
+    <div class="am-composer-route"><span id="shared-project" class="am-composer-route-label"></span><span id="shared-computer" class="am-composer-route-label"></span></div>
+    <div class="am-composer-details"><span id="shared-model" class="am-composer-route-label"></span><span id="shared-access" class="am-compose-access am-icon-btn" hidden></span><span id="shared-tokens" class="am-small am-muted" hidden></span></div>
   </div>
 </form></div></div></div>
 <aside class="am-queue-panel" id="task-panel" aria-label="Задачи"><div class="am-queue-header"><div class="am-task-list-head"><h3><span id="task-list-heading">Задачи</span> <span class="am-queue-count" id="task-count"></span></h3><button id="archive-clear" class="am-icon-btn am-chrome-icon" type="button" aria-label="Очистить архив" title="Очистить архив" aria-haspopup="dialog" aria-controls="confirm-dialog" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6m4-6v6"/></svg></button><span id="archive-agent-name" class="am-small am-muted" hidden></span><div class="am-task-filter"><label for="agent-filter" class="am-visually-hidden">Агент</label><select id="agent-filter"><option value="">Все агенты</option><option value="claude" data-provider="claude">Claude Code</option><option value="codex" data-provider="codex">Codex</option><option value="cursor" data-provider="cursor">Grok Build</option><option value="antigravity" data-provider="antigravity">Google Antigravity</option></select></div></div></div><div class="am-queue-list am-task-list" id="task-list"></div></aside></div></section>
@@ -398,9 +402,9 @@
         <label class="am-access-text" for="local-ep-name">Название</label>
         <input id="local-ep-name" type="text" maxlength="64" autocomplete="off" placeholder="Например, Qwen3 4B или RTX 4090 Qwen4">
       </div>
-      <div class="am-setting-row">
+      <div id="local-ep-engine-row" class="am-setting-row">
         <label class="am-access-text" for="local-ep-engine">Движок</label>
-        <select id="local-ep-engine"><option value="llama.cpp">llama.cpp</option><option value="qwen4_fast">qwen4_fast (NInfer)</option><option value="strata">Strata</option><option value="ollama">Ollama</option><option value="custom">Другой OpenAI-совместимый</option></select>
+        <select id="local-ep-engine"><option value="llama.cpp">llama.cpp</option><option value="qwen4_fast">qwen4_fast (NInfer)</option><option value="strata">Strata</option></select>
       </div>
       <div class="am-setting-row">
         <div class="am-access-text">
@@ -409,9 +413,9 @@
         </div>
         <input id="local-ep-ctx" type="number" min="2048" max="1048576" step="1024" placeholder="Авто">
       </div>
-      <div class="am-setting-row">
+      <div id="local-ep-mem-row" class="am-setting-row">
         <label class="am-access-text" for="local-ep-mem">Размещение</label>
-        <select id="local-ep-mem"><option value="vram">Только VRAM</option><option value="vram+ram">VRAM и RAM</option></select>
+        <select id="local-ep-mem"><option value="vram">Только VRAM</option><option value="vram+kv-ram">Модель в VRAM, контекст в RAM</option><option value="vram+ram">VRAM и RAM</option><option value="ram">Только RAM</option></select>
       </div>
       <div class="am-setting-row">
         <div class="am-access-text">
@@ -421,6 +425,18 @@
         <div class="am-actions">
           <button id="local-ep-presets-open" type="button" aria-haspopup="dialog">Изменить</button>
         </div>
+      </div>
+      <div class="am-setting-row">
+        <div class="am-access-text">
+          <label for="local-ep-share">Доступ</label>
+          <p class="am-access-note">Кто сможет использовать эту модель через Котёл</p>
+        </div>
+        <select id="local-ep-share">
+          <option value="local">Только этот компьютер</option>
+          <option value="my_network">Моя сеть</option>
+          <option value="team">Команда</option>
+          <option value="all">Моя сеть и команда</option>
+        </select>
       </div>
       <div class="am-setting-row">
         <span class="am-access-text" id="local-ep-mode-label">Подключение</span>
@@ -436,10 +452,10 @@
         </div>
         <div class="am-setting-row">
           <div class="am-access-text">
-            <span id="local-ep-shared-label">Предоставить моей сети Котла</span>
-            <p class="am-access-note">Другие спаренные компьютеры смогут обращаться к этой модели через сервер Котла</p>
+            <label for="local-ep-extra-args">Дополнительные флаги</label>
+            <p class="am-access-note">Необязательно, передаются движку при запуске</p>
           </div>
-          <button id="local-ep-shared" class="am-switch" type="button" role="switch" aria-checked="false" aria-labelledby="local-ep-shared-label"></button>
+          <input id="local-ep-extra-args" type="text" maxlength="512" autocomplete="off" spellcheck="false" placeholder="Например, -ctk q4_0 -ctv q4_0">
         </div>
       </div>
       <div id="local-ep-remote-fields" class="am-local-mode-rows" hidden>
