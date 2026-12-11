@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-11 — T-459 — Populate ReplyText on successful Antigravity result events
+
+Antigravity fixed `parseAntigravityEvent` in `internal/adapters/antigravity_tasks.go` on branch `fix/t-459-antigravity-reply-text` so `result` events with `status == "SUCCESS"` call `r.noteReply(text)` instead of `r.noteText(text)`. Previously `ReplyText` stayed empty, causing plain owner chats to fail with `"the agent finished without a final reply"` even though the streamed response was shown. Updated `TestAntigravityTaskStream` in `internal/adapters/antigravity_tasks_test.go`. `go test -race ./internal/adapters/...` passed; `scripts/check.sh` passed all packages except pre-existing `TestSetupClosedTerminalRecordsInterruption` in `internal/localui`.
+
 ## 2026-12-11 — T-457 — Local model 4090 acceptance fixes, broker model sharing, and shared-task meta bar
 
 Antigravity fixed real-world acceptance findings from Kotel v1.0.33 on Windows RTX 4090 + macOS on branch `feat/t-457-local-model-polish-and-sharing`: fixed `local` provider task resolution (`modelcatalog.Resolve`) and remote peer local-agent visibility (`taskDraftModels`), added `ShareScope` (`local`/`my_network`/`team`/`all`) with transparent broker streaming proxy (`internal/supervisor/model_proxy.go`), fixed Strata Windows `bin/strata.cmd` install/launch, added live engine download MB/% progress, added 4 `llama.cpp` memory modes (`vram`, `vram+kv-ram` with `--no-kv-offload`, `vram+ram` with `--fit on`, `ram`) + Flash Attention/Q8 KV-cache defaults + optional `ExtraArgs`, removed Ollama from direct-file managed engines, resolved live managed ports & friendly Russian errors for Probe/Benchmark/OOM, moved transient model statuses to top-right notifications, and added the bottom informational meta bar (`#shared-context`) + watch anti-flicker for shared tasks.
