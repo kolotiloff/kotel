@@ -930,7 +930,9 @@ const iconSize = icon => icon.evaluate(node => {
           return route.fulfill({json:{
             project,total:{tasks:3,tokens:22020000,input_tokens:21100000,output_tokens:920000},agents:[],computers:[],
             days:[{day:'2026-11-18',tokens:21600000,tasks:2},{day:'2026-11-19',tokens:420000,tasks:1}],
-            models:['gpt-6.2-sol[effort=high]','claude-opus-5-5[effort=medium]','opus','grok-4.7-high-fast','cursor-grok-4.6-medium'].map(key=>({key,name:key,tokens:1})),
+            models:['gpt-6.2-sol[effort=high]','claude-opus-5-5[effort=medium]','opus','grok-4.7-high-fast','cursor-grok-4.6-medium'].map(key=>({
+              key,name:key,tasks:1,tokens:1,input_tokens:1,output_tokens:0,
+            })),
             recent:[stat,olderStat,untimedStat],top:[olderStat,untimedStat,stat],
             ranked:{oldest:[untimedStat,olderStat,stat],fewest:[stat,untimedStat,olderStat],longest:[olderStat,stat],shortest:[stat,olderStat]},
           }});
@@ -1309,7 +1311,7 @@ const iconSize = icon => icon.evaluate(node => {
       }
       await page.setViewportSize({width:1100,height:600});
       await exportButton.click();
-      await page.locator('#stats-export-status').getByText(/125 задач.*messenger-statistics\.json/).waitFor();
+      await page.locator('#notices').getByRole('status').getByText(/125 задач.*messenger-statistics\.json/).waitFor();
       assert.deepEqual(exportedStats,{project:'Frame',period:'month',computer:'dev-1',agent:'codex',model:'gpt-6.2-sol[effort=high]'});
       await chooseStatsOption('agent','Все агенты');
       await page.locator('[data-period=week]').click();
