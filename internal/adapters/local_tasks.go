@@ -1,6 +1,7 @@
 package adapters
 
 import (
+	"encoding/json"
 	"errors"
 	"strings"
 )
@@ -90,11 +91,49 @@ func parseLocalTaskEvent(e map[string]any, r *TaskEventResult, note func(string)
 	}
 }
 
+// LocalCommandText exposes only the tool target, never file contents or edit bodies.
+func LocalCommandText(name, arguments string) string {
+	var args struct {
+		Command, Path, Pattern, Query string
+	}
+	if json.Unmarshal([]byte(arguments), &args) != nil {
+		return name
+	}
+	if args.Pattern == "" {
+		args.Pattern = args.Query
+	}
+	if args.Path == "" && (name == "list_files" || name == "grep") {
+		args.Path = "."
+	}
+	target := strings.TrimSpace(args.Pattern + " " + args.Path)
+	if args.Command != "" {
+		target = args.Command
+	}
+	return strings.TrimSpace(name + " " + target)
+}
+
 func localFeedEntries(e map[string]any) []FeedEntry {
 	kind, _ := e["type"].(string)
 	title, _ := e["title"].(string)
 	text, _ := e["text"].(string)
 	desc, _ := e["description"].(string)
+	// Older local workers put the entire arguments object in description.
+	if (kind == "command_start" || kind == "command_end") && strings.HasPrefix(strings.TrimSpace(desc), "{") {
+		text, desc = LocalCommandText(text, desc), ""
+	}
+	if kind == "command_start" && desc == "" {
+		name, target, ok := strings.Cut(text, " ")
+		if ok {
+			switch name {
+			case "read_file":
+				desc = "read:" + target
+			case "list_files":
+				desc = "list:" + target
+			case "grep":
+				desc = "search:" + target
+			}
+		}
+	}
 	switch kind {
 	case "thinking_start", "thinking_end", "text_delta", "text", "command_start", "command_end":
 		return []FeedEntry{{Kind: kind, Title: title, Text: text, Description: desc}}

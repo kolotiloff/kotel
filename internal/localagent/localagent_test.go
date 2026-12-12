@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -229,8 +230,14 @@ func TestEndToEndRunnerKVCachePrefixAndProbe(t *testing.T) {
 
 	sink := &fakeSink{taskText: "Change 'hello old' to 'hello new' in hello.txt"}
 	journalPath := filepath.Join(dir, "run.jsonl")
+	var commands []Event
 	res, err := Run(context.Background(), RunOptions{
 		SessionID: "sess-dev",
+		Emit: func(e Event) {
+			if e.Type == "command_start" || e.Type == "command_end" {
+				commands = append(commands, e)
+			}
+		},
 		Snapshot: TaskSnapshot{
 			Agent: AgentConfig{
 				ID:         "agent-dev",
@@ -246,6 +253,17 @@ func TestEndToEndRunnerKVCachePrefixAndProbe(t *testing.T) {
 	})
 	if err != nil || !res.Completed {
 		t.Fatalf("expected completed run, got res=%+v err=%v", res, err)
+	}
+	if len(commands) != 4 {
+		t.Fatalf("commands: %+v", commands)
+	}
+	for i, name := range []string{"read_file", "edit_file"} {
+		for j, kind := range []string{"command_start", "command_end"} {
+			e := commands[2*i+j]
+			if e.Type != kind || e.Text != name+" hello.txt" || e.Description != "" || e.Title != commands[2*i].Title {
+				t.Fatalf("unexpected public command: %+v", e)
+			}
+		}
 	}
 	if sink.reported != "Updated hello.txt" {
 		t.Fatalf("expected report text, got %q", sink.reported)
@@ -689,5 +707,48 @@ func TestBuildSystemPromptIncludesUniversalWorkerRules(t *testing.T) {
 	}, ProfileForEffort("medium", 0, 0))
 	if strings.Contains(testPrompt, "VCS hygiene") {
 		t.Fatalf("messenger-only test prompt should stay minimal, got: %s", testPrompt)
+	}
+}
+
+func TestChatErrorsInsideSuccessfulHTTPResponse(t *testing.T) {
+	const body = `{"error":{"message":"engine failed"}}`
+	for _, tc := range []struct {
+		payload string
+		decode  func(io.Reader, time.Time, StreamCallbacks) (ChatResult, error)
+	}{
+		{body, decodeNonStreamingResponse},
+		{"data: " + body + "\n\ndata: [DONE]\n\n", decodeSSEStream},
+	} {
+		if _, err := tc.decode(strings.NewReader(tc.payload), time.Now(), StreamCallbacks{}); err == nil || err.Error() != "engine failed" {
+			t.Fatalf("lost model error: %v", err)
+		}
+	}
+}
+
+func TestProbeEndpointChatFailure(t *testing.T) {
+	for _, failAt := range []int{1, 2} {
+		t.Run(fmt.Sprint(failAt), func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if r.URL.Path == "/v1/models" {
+					fmt.Fprint(w, `{"data":[{"id":"fixture"}]}`)
+					return
+				}
+				var req ChatRequest
+				if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+					t.Error(err)
+				}
+				if failAt == 2 && len(req.Messages) == 2 {
+					fmt.Fprint(w, `{"choices":[{"message":{"tool_calls":[{"id":"p","type":"function","function":{"name":"kotel_probe_ping","arguments":"{}"}}]}}]}`)
+					return
+				}
+				http.Error(w, "engine failed", http.StatusServiceUnavailable)
+			}))
+			defer srv.Close()
+			got := ProbeEndpoint(context.Background(), EndpointConfig{BaseURL: srv.URL + "/v1"})
+			if got.OK || got.ToolCallingOK || got.SelectedModel != "fixture" || !strings.Contains(got.Error, "engine failed") {
+				t.Fatalf("false probe result: %+v", got)
+			}
+		})
 	}
 }

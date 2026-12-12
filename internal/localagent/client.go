@@ -165,7 +165,8 @@ func (c *OpenAIClient) StreamChat(ctx context.Context, req ChatRequest, cb Strea
 }
 
 type sseChunk struct {
-	Model   string `json:"model"`
+	Error   json.RawMessage `json:"error"`
+	Model   string          `json:"model"`
 	Choices []struct {
 		Delta struct {
 			Content          string `json:"content"`
@@ -201,6 +202,20 @@ type sseChunk struct {
 	} `json:"timings"`
 }
 
+// Some compatible engines signal a generation failure inside HTTP 200.
+func (chunk sseChunk) chatError() error {
+	if len(chunk.Error) == 0 || string(chunk.Error) == "null" {
+		return nil
+	}
+	var detail struct {
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(chunk.Error, &detail) == nil && detail.Message != "" {
+		return errors.New(detail.Message)
+	}
+	return fmt.Errorf("chat completions: %.1024s", chunk.Error)
+}
+
 func decodeNonStreamingResponse(r io.Reader, started time.Time, cb StreamCallbacks) (ChatResult, error) {
 	body, err := io.ReadAll(io.LimitReader(r, 8<<20))
 	if err != nil {
@@ -208,6 +223,9 @@ func decodeNonStreamingResponse(r io.Reader, started time.Time, cb StreamCallbac
 	}
 	var chunk sseChunk
 	if err := json.Unmarshal(body, &chunk); err != nil {
+		return ChatResult{}, err
+	}
+	if err := chunk.chatError(); err != nil {
 		return ChatResult{}, err
 	}
 	var res ChatResult
@@ -258,6 +276,9 @@ func decodeSSEStream(r io.Reader, started time.Time, cb StreamCallbacks) (ChatRe
 		var chunk sseChunk
 		if err := json.Unmarshal([]byte(data), &chunk); err != nil {
 			continue
+		}
+		if err := chunk.chatError(); err != nil {
+			return ChatResult{}, err
 		}
 		if chunk.Model != "" && res.Model == "" {
 			res.Model = chunk.Model
@@ -388,7 +409,6 @@ func ProbeEndpoint(ctx context.Context, endpoint EndpointConfig) ProbeResult {
 		model = models[0]
 	}
 	res := ProbeResult{
-		OK:            true,
 		Models:        models,
 		SelectedModel: model,
 	}
@@ -425,7 +445,10 @@ func ProbeEndpoint(ctx context.Context, endpoint EndpointConfig) ProbeResult {
 
 	parsed := ParseAssistantOutput(turn1.Text, turn1.Reasoning, turn1.ToolCalls, known, endpoint.AllowTextToolCalls)
 	if len(parsed.ToolCalls) == 0 {
-		res.ToolCallingOK = false
+		res.OK = strings.TrimSpace(turn1.Text) != ""
+		if !res.OK {
+			res.Error = "модель вернула пустой ответ"
+		}
 		return res
 	}
 	tc := parsed.ToolCalls[0]
@@ -445,6 +468,10 @@ func ProbeEndpoint(ctx context.Context, endpoint EndpointConfig) ProbeResult {
 	if turn2.Usage.TokensPerSec > 0 {
 		res.TokensPerSec = turn2.Usage.TokensPerSec
 	}
-	res.ToolCallingOK = strings.TrimSpace(turn2.Text) != "" || len(turn2.ToolCalls) == 0
+	res.OK = strings.TrimSpace(turn2.Text) != "" || len(turn2.ToolCalls) > 0
+	if !res.OK {
+		res.Error = "модель вернула пустой ответ после вызова инструмента"
+	}
+	res.ToolCallingOK = strings.TrimSpace(turn2.Text) != ""
 	return res
 }

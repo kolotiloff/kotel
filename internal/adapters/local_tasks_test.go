@@ -37,7 +37,24 @@ func TestLocalTaskArgsAndEventParsing(t *testing.T) {
 	}
 
 	entries := TaskFeedEntries("local", []byte(`{"type":"command_start","title":"c1","text":"read_file","description":"{\"path\":\"a.go\"}"}`))
-	if len(entries) != 1 || entries[0].Kind != "command_start" || entries[0].Text != "read_file" {
+	if len(entries) != 1 || entries[0].Kind != "command_start" || entries[0].Text != "read_file a.go" || entries[0].Description != "read:a.go" {
 		t.Fatalf("unexpected feed entries: %+v", entries)
+	}
+}
+
+func TestLocalCommandText(t *testing.T) {
+	for _, tc := range []struct{ name, args, want string }{
+		{"list_files", `{}`, "list_files ."},
+		{"list_files", `{"path":"src"}`, "list_files src"},
+		{"grep", `{"pattern":"hello world","path":"src"}`, "grep hello world src"},
+		{"search", `{"query":"find this"}`, "search find this"},
+		{"run_command", `{"command":"go test ./..."}`, "run_command go test ./..."},
+		{"write_file", `{"path":"data.txt","content":"private"}`, "write_file data.txt"},
+		{"edit_file", `{"target":"private","replacement":"private"}`, "edit_file"},
+		{"read_file", `{bad`, "read_file"},
+	} {
+		if got := LocalCommandText(tc.name, tc.args); got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
+		}
 	}
 }

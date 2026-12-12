@@ -645,11 +645,21 @@ func (s *Store) SaveTaskTelemetry(taskID string, t *localagent.TaskTelemetry) er
 	if taskID == "" || t == nil {
 		return nil
 	}
+	st, err := s.storeForTask(taskID)
+	if err != nil {
+		return err
+	}
+	return saveTaskTelemetry(st.db, taskID, t)
+}
+
+func saveTaskTelemetry(q interface {
+	Exec(string, ...any) (sql.Result, error)
+}, taskID string, t *localagent.TaskTelemetry) error {
 	raw, err := json.Marshal(t)
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec(`
+	_, err = q.Exec(`
 		INSERT INTO task_local_telemetry (task_id, telemetry_json, updated_at)
 		VALUES (?, ?, ?)
 		ON CONFLICT(task_id) DO UPDATE SET
@@ -665,8 +675,12 @@ func (s *Store) TaskTelemetry(taskID string) (*localagent.TaskTelemetry, error) 
 	if taskID == "" {
 		return nil, nil
 	}
+	st, err := s.storeForTask(taskID)
+	if err != nil {
+		return nil, err
+	}
 	var raw string
-	err := s.db.QueryRow(`SELECT telemetry_json FROM task_local_telemetry WHERE task_id = ?`, taskID).Scan(&raw)
+	err = st.db.QueryRow(`SELECT telemetry_json FROM task_local_telemetry WHERE task_id = ?`, taskID).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

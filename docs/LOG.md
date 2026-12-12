@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-12 — T-460 — Benchmark and local model fixes for v1.0.38
+
+Codex implemented all seven fixes on `fix/t-460-v1-0-38-fixes`, including live snapshots for delegated tasks and shared chats (D-380). Focused race tests, in-memory model HTTP fixtures, vet, JS smoke checks and four target builds passed. Full socket and browser checks require an unrestricted CI runner. No live model or release run. Recorded the CLI update proposal separately as T-462.
+
 ## 2026-12-11 — Fix local agent session binding, split-store snapshots, and full-stack E2E (Kotel v1.0.36)
 
 Antigravity fixed two end-to-end blockers for local agents on branch `fix/local-agent-bind-session-and-e2e` (following PR #378 `makeSvg` -> `makeSVG` fix on `main`): added `"local"` to `BindTaskSession` (`internal/core/tasks.go`) and `start_task` MCP schema (`internal/mcp/coordinator.go`), and fixed `task_local_snapshots` / `ActiveTasksForLocalEndpoint` for split-store `ProjectStorage` mode (`internal/core/project_layout.go`, `internal/core/local_agents.go`, `internal/core/project_task_runs.go`, `internal/core/project_remote_start.go`). Added `TestLocalAgentFullStackOwnerChatAndResume` in `cmd/messenger/local_worker_test.go` and verified live end-to-end on macOS with `Qwen3-4B-Q4_K_M.gguf` via managed `llama.cpp` (Turn 1 + Turn 2 `--resume`).

@@ -4443,7 +4443,7 @@
       $('answer-kpi-speed').textContent=formatTokRate(tel.tokens_per_sec);
       $('answer-kpi-avg').textContent=formatTokRate(tel.avg_tokens_per_sec||tel.tokens_per_sec);
       $('answer-kpi-ttft').textContent=formatTTFT(tel.ttft_ms);
-      $('answer-kpi-cache').textContent=tel.prompt_tokens>0?Math.round(tel.cache_hit_percent)+'%':'—';
+      $('answer-kpi-cache').textContent=tel.prompt_tokens>0?Math.round(tel.cache_hit_percent||0)+'%':'—';
     }
 
     const bd=tel?.breakdown;
@@ -4516,7 +4516,7 @@
           el('td',s.action||'—'),
           el('td',formatTokRate(s.tokens_per_sec)),
           el('td',formatTTFT(s.ttft_ms)),
-          el('td',s.prompt_tokens>0?(Math.round(s.cache_hit_percent)+'%'):'—')
+          el('td',s.prompt_tokens>0?(Math.round(s.cache_hit_percent||0)+'%'):'—')
         );
         return trRow;
       }));
@@ -4524,7 +4524,7 @@
       stepsBody.replaceChildren();
     }
 
-    if(menu.matches(':popover-open'))positionPopover(menu,trigger,null,true);
+    if(menu.matches(':popover-open'))positionPopover(menu,activeTokenTrigger||trigger,null,true);
   }
   async function sendTaskDraft(event){
     event?.preventDefault();
@@ -4650,7 +4650,9 @@
       return;
     }
     if(task){renderFeed({...task,quiet:feed.task.quiet,context_window:feed.task.context_window,telemetry:feed.task.telemetry,usage:feed.task.usage??task.usage},prependHistory);restoreRecalledNotes();return;}
-    $('answer-token-menu').hidePopover();
+    if(!shared||activeTokenTrigger!==$('shared-tokens')||sharedChat?.peer!==shared.p.peer||sharedChat?.task.id!==shared.t.id){
+      $('answer-token-menu').hidePopover();
+    }
     $('compose').hidden=true;$('lost-bar').hidden=true;feedSignature='';$('to-bottom').hidden=true;
     feedShown='';feedNeedsPosition=false;
     if(shared){renderSharedTask(shared.t,shared.p);return;}
@@ -4779,6 +4781,7 @@
         const reconnected=peerOnline&&!sharedChat.peerOnline;
         const resumed=finishedStates.includes(sharedChat.task.state)&&!finishedStates.includes(t.state);
         sharedChat.task=t;sharedChat.peerInfo=p;sharedChat.peerOnline=peerOnline;
+        if(resumed)sharedChat.metrics=null;
         if(reconnected||resumed)resumeSharedChatRead();
       }
       renderSharedComposer(sharedChat);
@@ -4825,10 +4828,16 @@
     }else modelEl.hidden=true;
     showComposerAccess($('shared-access'),null,compName,true,t.agent);
     const tokBtn=$('shared-tokens'),tokCount=$('shared-token-count');
-    const hasSharedStats=Boolean(t.tokens>0||t.usage||t.telemetry||textLabel);
+    const hasSharedStats=Boolean(t.tokens>0||t.usage||t.telemetry||t.context_window||textLabel);
     if(hasSharedStats){
       sharedTokenTask={...t,usage:t.usage||(t.tokens>0?{input_tokens:t.tokens,output_tokens:0}:null)};
-      if(t.tokens>0){
+      const speed=t.telemetry?.tokens_per_sec||t.telemetry?.avg_tokens_per_sec||0;
+      if(speed>0){
+        tokCount.textContent=formatTokRate(speed);
+        tokCount.hidden=false;
+        tokBtn.classList.add('has-speed');
+        tokBtn.title=tr('Контекстное окно и статистика');
+      }else if(t.tokens>0){
         tokCount.textContent=tokensText(t.tokens)+tr(' т.');
         tokCount.hidden=false;
         tokBtn.classList.add('has-speed');
@@ -4840,6 +4849,9 @@
         tokBtn.title=tr('Контекстное окно и статистика');
       }
       tokBtn.hidden=false;
+      if(activeTokenTrigger===tokBtn&&$('answer-token-menu').matches(':popover-open')){
+        renderComposerTokens(sharedTokenTask,taskModelLabel(sharedTokenTask),true,true);
+      }
     }else{
       sharedTokenTask=null;
       tokBtn.hidden=true;
@@ -4856,10 +4868,15 @@
   }
   function renderSharedComposer(chat){
     const form=$('shared-compose'),status=$('shared-note-status'),input=$('shared-note-text'),field=$('shared-compose-field');
+    if(!chat.loaded&&!chat.metrics){
+      form.hidden=true;
+      sharedTokenTask=null;
+      return;
+    }
     const running=chat.task.state==='running'&&!chat.task.archived;
     const showInput=chat.loaded&&chat.task.chat_write&&(running||!!chat.attempt||!!chat.sendStatus||!!input.value);
     const revealed=(form.hidden||field.hidden)&&showInput;
-    renderSharedContext(chat.task,chat.peerInfo||sharedSelection()?.p,showInput);
+    renderSharedContext({...chat.task,...chat.metrics},chat.peerInfo||sharedSelection()?.p,showInput);
     if(!showInput){
       if(chat.loaded){
         const comp=chat.peerInfo?.name||sharedComputer(chat.task,chat.peerInfo)||tr('другом компьютере');
@@ -5088,6 +5105,7 @@
     chat.nodes=nodes;
   }
   function applySharedChatPage(chat,page,older,snapshot=false){
+    if(!older)chat.metrics={context_window:page.context_window,telemetry:page.telemetry};
     const {thread}=chat;
     const atEnd=chat.followEnd,previousBefore=chat.before;
     const tailBottom=older?chat.list.lastElementChild?.getBoundingClientRect().bottom:undefined;
@@ -5207,7 +5225,7 @@
         return;
       }else{
         if(!older&&!refresh&&['unavailable','unsupported'].includes(page.state)){
-          chat.loaded=false;renderSharedComposer(chat);
+          chat.loaded=false;chat.metrics=null;renderSharedComposer(chat);
           chat.prefixes=[];chat.parts=[];chat.nodes.clear();chat.list.replaceChildren();chat.status.replaceChildren();
           chat.before='';chat.known='';chat.after='';chat.start=0;
         }
@@ -10595,6 +10613,7 @@
   $('lang-select').value=amLang;enhanceSelect($('lang-select'));enhanceSelect($('theme-select'));enhanceSelect($('project-select'),false,sidebarFilterIcon);enhanceSelect($('project-select-second'));enhanceSelect($('agent-filter'),false,sidebarFilterIcon);enhanceSelect($('stats-project'));enhanceSelect($('stats-agent'));enhanceSelect($('stats-model'));enhanceSelect($('host-scope'));enhanceSelect($('host-address'));
   if($('local-ep-engine'))enhanceSelect($('local-ep-engine'));
   if($('local-ep-mem'))enhanceSelect($('local-ep-mem'));
+  if($('local-ep-share'))enhanceSelect($('local-ep-share'));
   if($('local-ag-ep'))enhanceSelect($('local-ag-ep'));
   enhanceSelect($('team-policy'));
   enhanceSelect($('project-settings-select'),false,null,$('project-name-control'));

@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/kolotiloff/agent-messenger/internal/localagent"
 )
 
 const (
@@ -30,16 +32,18 @@ type SharedChatPart struct {
 }
 
 type SharedChatPage struct {
-	State    string            `json:"state"`
-	Retained bool              `json:"retained,omitempty"`
-	Status   *SharedChatStatus `json:"status,omitempty"`
-	Watch    bool              `json:"watch,omitempty"`
-	Known    string            `json:"known,omitempty"`
-	After    string            `json:"after,omitempty"`
-	Before   string            `json:"before,omitempty"`
-	Previous string            `json:"previous,omitempty"`
-	Start    int               `json:"start"`
-	Parts    []SharedChatPart  `json:"parts,omitempty"`
+	ContextWindow *ContextWindow            `json:"context_window,omitempty"`
+	Telemetry     *localagent.TaskTelemetry `json:"telemetry,omitempty"`
+	State         string                    `json:"state"`
+	Retained      bool                      `json:"retained,omitempty"`
+	Status        *SharedChatStatus         `json:"status,omitempty"`
+	Watch         bool                      `json:"watch,omitempty"`
+	Known         string                    `json:"known,omitempty"`
+	After         string                    `json:"after,omitempty"`
+	Before        string                    `json:"before,omitempty"`
+	Previous      string                    `json:"previous,omitempty"`
+	Start         int                       `json:"start"`
+	Parts         []SharedChatPart          `json:"parts,omitempty"`
 }
 
 // SharedChatStatus is the source task's state at an authenticated access check.
@@ -271,6 +275,16 @@ func (scope *Store) buildSharedPage(task, before, after string, position feedPos
 	parts := sharedChatParts(feed.Items)
 	page := sharedChatPage(parts, before, version, "")
 	page.Retained = true
+	// Only the authenticated tail needs the overview. Keep step history
+	// and tool names out of the shared transcript.
+	if before == "" {
+		page.ContextWindow = feed.Task.ContextWindow
+		if tel := feed.Task.Telemetry; tel != nil {
+			overview := *tel
+			overview.Steps = nil
+			page.Telemetry = &overview
+		}
+	}
 	if page.State == "ready" && finishedTask(feed.Task.State) {
 		var pages []transcriptPage
 		p := page
@@ -395,7 +409,7 @@ func sharedChatPage(parts []SharedChatPart, before, version, after string) Share
 		}
 		end = n
 	}
-	start, bytes := end, 512 // reserve space for cursors and the mailbox envelope
+	start, bytes := end, 2048 // reserve space for overview, cursors and mailbox envelope
 	for start > 0 && end-start < sharedChatPageParts {
 		raw, _ := json.Marshal(parts[start-1])
 		if bytes+len(raw)+1 > SharedChatPageBytes {

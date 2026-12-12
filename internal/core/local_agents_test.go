@@ -1,10 +1,13 @@
 package core
 
 import (
+	"context"
+	"database/sql"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
 )
@@ -153,7 +156,11 @@ func TestSyncLocalProviderNewlineModelsAndRepair(t *testing.T) {
 }
 
 func TestRemoteStartTaskLocalProviderSkipsSenderModelList(t *testing.T) {
-	p := newNetPair(t)
+	startRemoteLocalAgent(t, newNetPair(t))
+}
+
+func startRemoteLocalAgent(t *testing.T, p *netPair) (string, Task) {
+	t.Helper()
 
 	// Peer B has its own local endpoint and local agent la-pc1, and runs a release
 	// version where usesCoordinatorModels(peer.Version) is true.
@@ -231,5 +238,123 @@ func TestRemoteStartTaskLocalProviderSkipsSenderModelList(t *testing.T) {
 	}
 	if snap.Agent.ID != "la-pc1" || snap.Endpoint.ID != "ep-pc1" {
 		t.Fatalf("unexpected receiver snapshot: %+v", snap)
+	}
+	return id, mirror
+}
+
+func TestLocalTelemetryReachesOriginAndSharedChat(t *testing.T) {
+	for _, layout := range []string{"legacy", "split"} {
+		t.Run(layout, func(t *testing.T) {
+			p := newNetPair(t)
+			if layout == "split" {
+				for _, side := range []*taskFixture{&p.a, &p.b} {
+					root := filepath.Join(t.TempDir(), "layout")
+					if err := StageProjectMigration(context.Background(), side.path, root); err != nil {
+						t.Fatal(err)
+					}
+					st, err := openSplitStore(context.Background(), root)
+					if err != nil {
+						t.Fatal(err)
+					}
+					t.Cleanup(func() { st.Close() })
+					side.st = st
+				}
+			}
+			checkLocalTelemetry(t, p)
+		})
+	}
+}
+
+func checkLocalTelemetry(t *testing.T, p *netPair) {
+	id, mirror := startRemoteLocalAgent(t, p)
+	p.carry(t, false)
+	run := p.b.launch(t, mirror.ID, "local-test-session")
+	worker := p.b
+	if split := worker.st.split; split != nil {
+		path := filepath.Join(split.root, projectMigrationFile("Game"))
+		st, err := OpenTaskRunStore(context.Background(), path, run.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer st.Close()
+		worker.st = st
+	}
+	tel := localagent.TaskTelemetry{
+		TokensPerSec: 80, AvgTokensPerSec: 75, TTFTMs: 90, CacheHitPercent: 50, Calls: 1,
+		PromptTokens: 100, CachedTokens: 50, OutputTokens: 20, ContextUsed: 120, ContextCapacity: 8192,
+		Breakdown: &localagent.ContextBreakdown{Tools: 60, Assistant: 40, User: 20},
+		Steps:     []localagent.StepTelemetry{{Step: 1, Action: "read_file", TokensPerSec: 80}},
+	}
+	check := func(st *Store, task string) {
+		t.Helper()
+		feed, err := st.TaskFeed(task)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(feed.Task.Telemetry, &tel) || !reflect.DeepEqual(feed.Task.ContextWindow, &ContextWindow{tel.ContextUsed, tel.ContextCapacity}) {
+			t.Fatalf("inconsistent reading on %s: %+v %+v", task, feed.Task.ContextWindow, feed.Task.Telemetry)
+		}
+	}
+	publish := func() {
+		t.Helper()
+		if err := worker.st.NoteTaskTelemetry(run.ID, &tel); err != nil {
+			t.Fatal(err)
+		}
+		p.carry(t, false)
+		check(p.b.st, mirror.ID)
+		check(p.a.st, id)
+	}
+	publish()
+	tasks, err := p.a.st.SharedTasks(time.Now().Add(-time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.a.st.RecordSharedTaskEdits(testBroker, tasks); err != nil {
+		t.Fatal(err)
+	}
+	read := func(known string) string {
+		t.Helper()
+		page, err := p.a.st.ReadSharedChat(testBroker, "dev-b", id, "", known, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		overview := tel
+		overview.Steps = nil
+		if page.State != "ready" || !reflect.DeepEqual(page.Telemetry, &overview) || page.ContextWindow == nil || page.ContextWindow.UsedTokens != tel.ContextUsed {
+			t.Fatalf("shared overview: %s %+v %+v", page.State, page.Telemetry, page.ContextWindow)
+		}
+		return page.Known
+	}
+	known := read("")
+	// Speed and cache can change without changing occupancy.
+	tel.TokensPerSec = 95
+	tel.CacheHitPercent = 60
+	publish()
+	read(known)
+	// A delayed earlier reading must not overwrite either half of the snapshot.
+	project, err := p.a.st.storeForTask(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := project.tx(func(tx *sql.Tx) error {
+		return applyTaskContext(tx, id, contextSnapshot{Ordinal: 1, Sequence: 1, Window: &ContextWindow{1, 2}, Telemetry: &localagent.TaskTelemetry{TokensPerSec: 1}})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	check(p.a.st, id)
+	tel.ContextUsed = 30
+	publish()
+	worker.dispose(t, run, DispositionReport, "Complete")
+	if _, err := p.b.st.FinishTaskRun(run.ID, cleanExit); err != nil {
+		t.Fatal(err)
+	}
+	p.carry(t, false)
+	check(p.a.st, id)
+	if err := p.a.st.ContinueTask(id, "local-continue", "Next", AudienceCoordinator); err != nil {
+		t.Fatal(err)
+	}
+	feed, err := p.a.st.TaskFeed(id)
+	if err != nil || feed.Task.ContextWindow != nil || feed.Task.Telemetry != nil {
+		t.Fatalf("stale reading on continue: %+v %v", feed.Task, err)
 	}
 }

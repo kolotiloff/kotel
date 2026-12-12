@@ -176,8 +176,10 @@ func (s *Supervisor) BenchmarksRunReport(id string) (any, error) {
 
 func (s *Supervisor) discoverBenchmarkParticipants() []benchmarks.Participant {
 	var out []benchmarks.Participant
-	selfName := "This computer"
-	if name, err := s.store.LocalComputer(); err == nil && strings.TrimSpace(name) != "" {
+	// Keep saved participant IDs stable when the owner renames the computer.
+	selfID, _ := s.store.LocalComputer()
+	selfName := "Этот компьютер"
+	if name, err := s.store.ComputerName(); err == nil && strings.TrimSpace(name) != "" {
 		selfName = strings.TrimSpace(name)
 	}
 
@@ -212,7 +214,7 @@ func (s *Supervisor) discoverBenchmarkParticipants() []benchmarks.Participant {
 					effName = effID
 				}
 				out = append(out, benchmarks.Participant{
-					ID:         fmt.Sprintf("local:%s:%s:%s", selfName, ep.ID, effID),
+					ID:         fmt.Sprintf("local:%s:%s:%s", selfID, ep.ID, effID),
 					Computer:   selfName,
 					Provider:   "local",
 					Model:      fmt.Sprintf("%s[effort=%s]", ep.ID, effID),
@@ -283,7 +285,7 @@ func (s *Supervisor) discoverBenchmarkParticipants() []benchmarks.Participant {
 					modelLabel = "default"
 				}
 				out = append(out, benchmarks.Participant{
-					ID:         fmt.Sprintf("cloud:%s:%s:%s", selfName, a.Provider, modelLabel),
+					ID:         fmt.Sprintf("cloud:%s:%s:%s", selfID, a.Provider, modelLabel),
 					Computer:   selfName,
 					Provider:   a.Provider,
 					Model:      m,

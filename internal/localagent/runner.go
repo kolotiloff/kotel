@@ -303,7 +303,7 @@ stepLoop:
 			CachedTokens:    accCached,
 			OutputTokens:    accOutput,
 			ContextUsed:     ctxUsed,
-			ContextCapacity: int64(opts.Snapshot.Endpoint.ContextWindow),
+			ContextCapacity: int64(EffectiveContextWindow(opts.Snapshot.Endpoint.ContextWindow)),
 			Breakdown:       estimateContextBreakdown(history, skillsChars, ctxUsed),
 			Steps:           append([]StepTelemetry(nil), stepTelemetry...),
 		}
@@ -419,8 +419,10 @@ stepLoop:
 				}
 			}
 
+			var command string
 			if !isKotelOp(tc.Function.Name) {
-				emit(Event{Type: "command_start", Title: tc.ID, Text: tc.Function.Name, Description: tc.Function.Arguments})
+				command = adapters.LocalCommandText(tc.Function.Name, tc.Function.Arguments)
+				emit(Event{Type: "command_start", Title: tc.ID, Text: command})
 			}
 
 			outcome := toolbox.Execute(ctx, tc)
@@ -446,8 +448,12 @@ stepLoop:
 				}
 			}
 
-			if !isKotelOp(tc.Function.Name) {
-				emit(Event{Type: "command_end", Title: tc.ID, Text: outcome.Summary})
+			if command != "" {
+				end := Event{Type: "command_end", Title: tc.ID, Text: command}
+				if outcome.IsError {
+					end.Text, end.Description = "failed", command
+				}
+				emit(end)
 			}
 
 			toolMsg := Message{

@@ -1619,4 +1619,6 @@ Safety and performance invariants:
 - System prompt and tool definitions stay deterministic and append-only (no dynamic timestamps in the prefix) to maximize server-side KV-cache reuse.
 - Stage 4 adds remote model load/unload (`Загрузить модель` / `Выгрузить модель и освободить VRAM`) from any paired computer or authorized coordinator, draining active requests by default, reporting affected tasks with an explicit cancel option, confirming VRAM release, and blocking auto-reload while the GPU is reserved for another workload (such as Unity).
 
+## D-380 — Deliver local model telemetry with ordered task context (T-460)
 
+A local worker commits its per-call telemetry, context and pending progress message in the same project transaction. Reuse the existing context snapshot's run ordinal and sequence for the entire reading, including speed or cache changes at constant occupancy. The origin ignores stale deliveries and stores accepted measurements under its own task ID. Keep the entire step history on the worker and send up to 64 recent steps to the origin, with cumulative totals. Other authorized readers get numeric overview data on the latest shared chat page only. Historical pages, general network presence and shared task lists do not carry step details. This requires no broker schema change.

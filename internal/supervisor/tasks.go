@@ -418,7 +418,16 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 				_ = s.store.NoteRunOutput(runID)
 			}
 			model := result.Model
+			previousUsage := result.Usage
 			adapters.ParseTaskEvent(task.Provider, line, &result)
+			// local-worker commits the reading and its outbox entry before emitting usage.
+			if task.Provider == "local" && result.Usage != previousUsage && !result.Completed {
+				if task.FromNetwork {
+					s.wakeTaskOutbox()
+				} else {
+					s.notifyWindowChanges()
+				}
+			}
 			live.turnOK.Store(result.Completed && !result.Conflicting && result.Failure == "")
 			if result.Completed && !finalNoted {
 				// T-172: the worker's turn ended. If its process does not

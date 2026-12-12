@@ -752,10 +752,14 @@ func (s *Store) taskFeedHeader(id string) (TaskFeed, Task, error) {
 	if f.Task.Usage, err = s.taskUsage(t.ID); err != nil {
 		return f, t, err
 	}
+	// Sequence zero marks a continuation awaiting its first measurement.
+	if snapshot.Ordinal > 0 && snapshot.Sequence == 0 && t.Provider == "local" {
+		return f, t, nil
+	}
 	if f.Task.Telemetry, err = s.TaskTelemetry(t.ID); err != nil {
 		return f, t, err
 	}
-	if f.Task.ContextWindow == nil && f.Task.Telemetry != nil && f.Task.Telemetry.ContextCapacity > 0 {
+	if snapshot.Ordinal == 0 && f.Task.Telemetry != nil && f.Task.Telemetry.ContextCapacity > 0 {
 		f.Task.ContextWindow = &ContextWindow{
 			UsedTokens:     f.Task.Telemetry.ContextUsed,
 			CapacityTokens: f.Task.Telemetry.ContextCapacity,

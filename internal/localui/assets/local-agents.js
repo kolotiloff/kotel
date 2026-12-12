@@ -373,6 +373,12 @@
     }
   }
 
+  function modelSwitchTitle(busy, checked, computer) {
+    if (busy) return checked ? 'Идёт загрузка модели…' : 'Идёт выгрузка модели…';
+    if (computer) return (checked ? 'Выгрузить модель и освободить VRAM на ' : 'Загрузить модель на ') + computer;
+    return checked ? 'Выгрузить модель и освободить VRAM' : 'Загрузить модель в память';
+  }
+
   function render() {
     renderEngines();
 
@@ -398,7 +404,7 @@
     } else {
       for (const ep of state.endpoints) {
         const isManaged = ep.mode === 'managed';
-        const isBusy = busyEndpoints.has(ep.id) || ep.runtime_state === 'loading';
+        const isBusy = busyEndpoints.has(ep.id) || ep.runtime_state === 'loading' || ep.runtime_state === 'unloading';
         const isLoaded = ep.runtime_state === 'loaded';
         const switchChecked = busyEndpoints.has(ep.id)
           ? busyEndpoints.get(ep.id)
@@ -461,7 +467,7 @@
           sw.setAttribute('role', 'switch');
           sw.setAttribute('aria-checked', String(switchChecked));
           sw.setAttribute('aria-label', (ep.name || 'Модель') + ': загружена в память');
-          sw.title = isLoaded ? 'Выгрузить модель и освободить VRAM' : 'Загрузить модель в память';
+          sw.title = modelSwitchTitle(isBusy, switchChecked);
           if (isBusy) sw.disabled = true;
           sw.addEventListener('click', () => toggleManagedModel(ep, !isLoaded));
           controls.append(sw);
@@ -484,7 +490,7 @@
       for (const [compLabel, items] of byComputer) {
         for (const nm of items) {
           const key = nm.computer + ':' + nm.id;
-          const isBusy = busyEndpoints.has(key) || nm.state === 'loading';
+          const isBusy = busyEndpoints.has(key) || nm.state === 'loading' || nm.state === 'unloading';
           const isLoaded = nm.state === 'loaded';
           const switchChecked = busyEndpoints.has(key)
             ? busyEndpoints.get(key)
@@ -526,7 +532,7 @@
           sw.setAttribute('role', 'switch');
           sw.setAttribute('aria-checked', String(switchChecked));
           sw.setAttribute('aria-label', (nm.name || nm.id) + ' на ' + (nm.computer_name || nm.computer) + ': загружена в VRAM');
-          sw.title = isLoaded ? 'Выгрузить модель и освободить VRAM на ' + (nm.computer_name || nm.computer) : 'Загрузить модель на ' + (nm.computer_name || nm.computer);
+          sw.title = modelSwitchTitle(isBusy, switchChecked, nm.computer_name || nm.computer);
           if (isBusy || !nm.online) sw.disabled = true;
           sw.addEventListener('click', () => toggleRemoteNetworkModel(nm, !isLoaded));
           controls.append(sw);
@@ -914,7 +920,7 @@
       const r = res.result || {};
       const prefix = ep.name ? (ep.name + ': ') : '';
       if (r.ok) {
-        const parts = ['подключение и инструменты работают'];
+        const parts = [r.tool_calling_ok ? 'подключение и инструменты работают' : 'модель отвечает, вызов инструментов не подтверждён'];
         if (r.ttft_ms) parts.push('TTFT ' + r.ttft_ms + ' мс');
         if (r.tokens_per_sec) parts.push(r.tokens_per_sec.toFixed(1) + ' tok/s');
         notifyMessage(prefix + parts.join(', '));
