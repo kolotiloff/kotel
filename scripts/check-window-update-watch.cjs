@@ -410,7 +410,20 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert(await localGlyph.isVisible()&&await download.isHidden()&&await localUpdate.isDisabled());
     assert.equal(await arrowAnimation(localGlyph),'am-update-arrow-drop');
     downloadProgress={downloading:true,version:'1.0.5-preview.108',done:32,total:100};
-    await page.evaluate(()=>window.messengerUpdateStatus({installedVersion:'1.0.4-preview.107',version:'1.0.5-preview.108',checking:true}));
+    const immediateReads=await page.evaluate(()=>{
+      // Several native status callbacks can arrive before the first read settles.
+      const original=window.fetch;
+      let count=0;
+      window.fetch=(path,options)=>{
+        if(path==='/api/update-progress')count++;
+        return original(path,options);
+      };
+      try{
+        for(let i=0;i<3;i++)window.messengerUpdateStatus({installedVersion:'1.0.4-preview.107',version:'1.0.5-preview.108',checking:true});
+        return count;
+      }finally{window.fetch=original;}
+    });
+    assert(immediateReads<=1,'simultaneous callbacks started '+immediateReads+' progress reads');
     await page.getByText('Загрузка… 32%',{exact:true}).waitFor();
     const bounds=await dialog.boundingBox();
     await page.mouse.click(bounds.x+bounds.width+10,bounds.y+10);

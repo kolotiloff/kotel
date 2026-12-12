@@ -1638,3 +1638,9 @@ The supervisor owns each benchmark from creation to a terminal record. Window vi
 Persist a grading version independently of the application version. Retain old scores and label them as archived. Limit comparisons to completed runs with matching grading version and exercises. Inspect bounded artifacts and a restricted source subset. Never execute submitted programs as part of grading. Report unsupported constructs as unscored.
 
 An explicit desktop shutdown acknowledges the control request before cancelling the listener. Worker receipts, group checks and recovery still follow D-021 and subsequent ownership decisions.
+
+## D-383 — Profile import and pane readiness (T-464)
+
+The main document loads the profile before creating task frames. Embedded frames share that profile and become visible after their own initialization promise settles. Detached windows fetch the profile independently. Keep native and browser source entries intact when import skips a damaged value. Accept the three legacy layout names alongside split trees. Validate ordinary writes as a complete batch.
+
+New windows wait for CLI update status changes only when the supervisor advertises support. Older clients retain a paced status check. Coalesce overlapping download progress reads without resubmitting any operation.

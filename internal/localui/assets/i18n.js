@@ -6,7 +6,10 @@
 window.kotelSettingsReady=(async()=>{
   // The authenticated local server survives changes of the window's port.
   // Resolve the language before translating the static document.
-  if(document.documentElement.dataset.profileSettings){
+  if(location.pathname==='/task-pane'&&window.parent!==window){
+    // The main document finished loading its profile before creating panes.
+    window.kotelSettings=window.parent.kotelSettings;
+  }else if(document.documentElement.dataset.profileSettings){
     try{
       const token=location.hash.slice(1)||sessionStorage.getItem('messenger-ui-token');
       if(token){

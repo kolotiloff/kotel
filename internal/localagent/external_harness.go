@@ -133,7 +133,9 @@ func externalCommand(opts RunOptions, model, bin, home string) (*exec.Cmd, error
 			return nil, err
 		}
 		env = append(env, "OPENCODE_CONFIG_CONTENT="+string(encoded), "OPENCODE_DISABLE_AUTOUPDATE=1", "OPENCODE_DISABLE_PROJECT_CONFIG=1", "OPENCODE_DISABLE_MODELS_FETCH=1")
-		args = append(args, "run", "--format", "json", "--model", "kotel/"+model)
+		// The session is private and discarded. Without a title the runner
+		// requests another inference just to name it.
+		args = append(args, "run", "--format", "json", "--model", "kotel/"+model, "--title", "Kotel")
 	case "qwen-code":
 		env = append(env, "OPENAI_BASE_URL="+base, "OPENAI_MODEL="+model)
 		args = append(args, "--safe-mode", "--auth-type", "openai", "--model", model, "--openai-base-url", base, "--output-format", "stream-json", "--prompt", "Use the request provided on stdin.")

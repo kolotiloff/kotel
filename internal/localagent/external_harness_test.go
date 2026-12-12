@@ -42,6 +42,7 @@ case "$1" in
  */opencode-ai/tool.js)
    case "$OPENCODE_CONFIG_CONTENT" in *localhost:7000/v1*) ;; *) exit 4;; esac
    [ "$2" = run ] && [ "$6" = kotel/local-model ] || exit 5
+   [ "$7" = --title ] && [ "$8" = Kotel ] || exit 8
    echo '{"type":"text","part":{"text":"answer"}}'
    echo '{"type":"step_finish","part":{"tokens":{"input":4,"output":2}}}' ;;
  */qwen-code/tool.js)

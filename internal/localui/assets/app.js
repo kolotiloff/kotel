@@ -1203,9 +1203,13 @@ window.kotelWindowReady=(async () => {
     const pane={id:task.id,project:name,title:task.title,placement,cell,header,node,chat,tab:tabNode,label,close};
     header.append(paneExpandButton(()=>cell));
     cell.dataset.taskPane=task.id;
-    chat.addEventListener('load',()=>{
-      const child=chat.contentWindow;
-      if(child?.messengerPaneAppearance){
+    chat.addEventListener('load',async()=>{
+      // Native load can precede the asynchronous profile and chat setup.
+      const child=chat.contentWindow,ready=child?.kotelWindowReady;
+      if(!ready)return;
+      await ready;
+      if(!chat.isConnected||chat.contentWindow?.kotelWindowReady!==ready)return;
+      if(child.messengerPaneAppearance){
         child.messengerPaneAppearance(document.documentElement.dataset.theme,root.dataset.chatFont);
         chat.dataset.ready='';
       }
@@ -7697,8 +7701,10 @@ window.kotelWindowReady=(async () => {
     cliUpdating.add(provider);renderAgents();
     try{
       let {result}=await postAPI('/api/cli-update',{id:provider});
+      const wait=result.supports_wait===true;
       while(result.request_id&&['waiting','running'].includes(result.state)){
-        ({result}=await postAPI('/api/cli-update-status',{id:result.request_id,wait:true}));
+        if(!wait)await new Promise(resolve=>setTimeout(resolve,1500));
+        ({result}=await postAPI('/api/cli-update-status',{id:result.request_id,wait}));
       }
       const message={
         updated:tr('Обновлено')+' '+result.previous_version+' → '+result.version,
@@ -10044,11 +10050,16 @@ window.kotelWindowReady=(async () => {
   }
   // The download helper writes progress for the dialog. The window checks
   // often while a transfer is visible and rarely otherwise.
-  let updateProgress=null,progressTimer=0;
+  let updateProgress=null,progressTimer=0,progressReading=false,progressRequested=false;
   async function pollUpdateProgress(){
+    // Native callbacks and the dialog share one read and one polling timer.
+    if(progressReading){progressRequested=true;return;}
     clearTimeout(progressTimer);
+    progressReading=true;
+    progressRequested=false;
     let next=null;
     try{const r=await api('/api/update-progress');if(r?.downloading&&r.total>0)next={version:String(r.version||''),done:Number(r.done)||0,total:Number(r.total)};}catch(_){}
+    finally{progressReading=false;}
     const changed=!!next!==!!updateProgress;
     updateProgress=next;
     // The Mac downloads from GitHub before Sparkle installs: the run shows
@@ -10059,7 +10070,7 @@ window.kotelWindowReady=(async () => {
     else renderUpdateDialog();
     // A download that just ended may have made an update ready: ask again.
     if(changed&&!next&&!window.webkit?.messageHandlers?.updates)loadSelfUpdate();
-    progressTimer=setTimeout(pollUpdateProgress,next?400:document.hidden?15000:2500);
+    progressTimer=setTimeout(pollUpdateProgress,progressRequested?0:next?400:document.hidden?15000:2500);
   }
   let macUpdate=null;
   window.messengerUpdateStatus = status => {

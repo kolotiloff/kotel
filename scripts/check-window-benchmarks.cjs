@@ -25,6 +25,7 @@ const errors = [];
     let page=await newWindow();
     await context.addInitScript(()=>{
       window.messengerInitialTheme='light';
+      window.messengerPreferences={'kotel-pane-layout':'grid','kotel-conversation-audio':'{damaged'};
       window.webkit={messageHandlers:{appearance:{postMessage:t=>window.appliedTheme=t}}};
     });
     let downloading=false,active=null,started=0,cancelled=0,historyReads=0;
@@ -110,6 +111,8 @@ const errors = [];
     await page.selectOption('#notice-dismissal','automatic',{force:true});
     await local();
     assert.equal(preferences['messenger-theme'],'dark');
+    assert.equal(preferences['kotel-pane-layout'],'grid');
+    assert.equal(Object.hasOwn(preferences,'kotel-conversation-audio'),false);
     assert.equal(preferences['messenger-notice-dismissal'],'automatic');
     downloading=true;
     await page.setViewportSize({width:760,height:720});

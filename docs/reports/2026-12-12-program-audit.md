@@ -61,6 +61,8 @@ Browser storage depends on origin and can disappear when the port or web view ch
 
 Use an authenticated, per-data-root file with atomic replacement, a key allowlist and serialized batches of changed keys. Read it before language and appearance initialization. Import existing explicit native and browser choices on first use. Keep tokens, draft contents, pending operation IDs and unrelated browser data out. Preserve project settings, installed agents, model and sleep settings in their existing stores. Lost browser data from an already inaccessible origin cannot be reconstructed. Failed reads and saves have visible errors.
 
+A compiled desktop test caught two regressions in the candidate. The window still accepted three older layout names, but the profile endpoint expected JSON and rejected an entire import containing a legacy layout. Accept grid, stack and columns only for that key. Filter damaged legacy entries before merging, preserve the originals and keep strict request validation. The native frame load event could also arrive before the profile promise resolved and leave a ready chat behind a loading mark. Embedded panes now read the main window profile and wait for initialization before presenting their contents. A detached window loads its own profile.
+
 General opens first, followed by supported dictation and speech controls and Notifications. Projects, Agents and Network follow a divider. The download roster shares engine-row spacing, actions, wrapping and cancellation states. Compare normal and narrow layouts in a running preview.
 
 The composer owns message, attachment, recording and playback feedback. The upper corner owns application outcomes and durable notices. Use distinct information, success, warning, error and progress shapes. Temporary notices share eight seconds in automatic mode. Progress, required acknowledgements, copyable recovery commands and persistent form validation keep their individual completion rules. A replaced notice must survive its predecessor's timer. See [UI rules](../UI_STYLE.md).
@@ -70,6 +72,8 @@ The composer owns message, attachment, recording and playback feedback. The uppe
 The real wrapper advertised a placeholder as the entry point when package lifecycle scripts were disabled. Running it as a script failed. Resolve the matching native platform package and version in the staged installation, check executability, use the same entry for probing and execution, and retain script entry support. Keep integrity checks and disabled package scripts. Check independent installed versions concurrently. Bound output, require terminal evidence, and join the child on cancellation.
 
 Both supported external packages were installed and exercised in a private directory with temporary package tooling and a local, deterministic streaming endpoint. Each returned the expected text and usage. The built-in path passed the same exercise. This validates plumbing, without measuring inference or comparing coding quality. The second pass parses stdout while the executable runs. The reader limits the whole stream to 16 MiB, each event to 4 MiB and answer text to 1 MiB. Keep usage across steps and discard intermediate text on a tool call. Malformed output, incomplete termination, over-limit streams and process failures cannot confirm success. External time to first token remains unavailable without provider evidence.
+
+One external runner made two inference requests for a single synthetic answer. The first generated a title for a disposable session. Pass a fixed title at launch. All three repeats then produced a single request, the same answer and the expected input and output counts. Tool calls can still require multiple turns.
 
 ### P1 · T-463 CLI lifecycle
 
@@ -89,11 +93,11 @@ The CSV is a snapshot from the first pass at f618ea8, before moving declarations
 
 | Sites | Effect | Action and validation |
 |---|---|---|
-| 35 | CLI update status waits 1.5 s per check while waiting or running | Removed the client sleep. Wake the local worker at enqueue and wait on a change signal with a three-second fallback. The existing recovery tick remains for incoming work. |
+| 35 | CLI update status waits 1.5 s per check while waiting or running | Wake the local worker at enqueue and wait on a change signal with a three-second fallback. Only a legacy supervisor without wait support requires a 1.5 s client pause to avoid tight polling. |
 | 69–70 | Successful update paths wait 1 s for the UI or response | Replace with an acknowledged handoff and bounded fallback after signed upgrade tests. Keep restart visible. |
 | 113 | Command response has a 50 ms head start before shutdown | Removed the sleep. The control server writes the reply before invoking the stop callback. Tested both shutdown commands with a callback that cannot finish until the caller gets a reply. |
 | 6–7, 82–84, 118 | Other direct sleeps wait for socket closure, OS locks, durable writes or group emptiness | Preserve the evidence check. Measure contention separately. |
-| 52–63, 68, 123 | Main, embedded and server watchers can multiply work by pane count | Avoid overlapping polls and read only endpoint state for the 250 ms fingerprint. Next capture queries, bytes and CPU per idle pane and coalesce work by data revision. |
+| 52–63, 68, 123 | Main, embedded and server watchers can multiply work by pane count | Avoid overlapping polls and read only endpoint state for the 250 ms fingerprint. Measure idle panes below. Instrument query counts and coalesce work by data revision before removing recovery ticks. |
 | 72–77, 86–88, 98–99, 110, 115 | Polling, wakeups and backstop timers affect queue visibility and cancellation | Measure enqueue, broker receipt, worker acknowledgement and first output separately. Retain recovery ticks until loss and reconnect fixtures pass. |
 
 Removed an unconditional 400 ms UI startup delay and a redundant request. Avoid loading full endpoint presets and API keys on each fingerprint or reconstructing local task state for a remote-only view. The history reader replaces a per-run trial query with one compact batch in addition to the run list.
@@ -107,17 +111,33 @@ On Apple M4 Pro, darwin/arm64, Go 1.27.5, use the same BenchmarkHistory fixture 
 
 About 2.6 times faster and 61% fewer bytes allocated per history read. Reproduce with go test ./internal/benchmarks -run '^$' -bench '^BenchmarkHistory$' -cpu=1 -count=6 -benchtime=1s. Measure end-to-end p50 and p95 separately. Do not add together waits on independent goroutines.
 
+### Local desktop observations
+
+Compiled the client at 0264f7d, created 50 legacy runs with 900 synthetic scores and selected dark, Source Sans 3 and automatic notifications against a light OS in WebKit. Replaced the process with the candidate using the same isolated profile, then relaunched with fresh browser storage and conflicting native defaults. All IDs and scores matched, all 50 runs were graded as version 1 and the three preferences survived. Repeated with a legacy stack layout and a malformed audio value. The layout persisted and damaged data stayed out of the profile. Native preferences were simulated. This does not exercise signed installation or platform keychains.
+
+Over 30 sequential reads in that last fixture after warmup, the full response reserialized to 56,590 UTF-8 bytes with a median of 5 ms and p95 of 13 ms. An idle progress response measured 36 bytes, 1 ms median and 2 ms p95. These are different operations. An active response also carries the current step. The closed dialog made one probe at startup and none in the following 60 seconds of idle time.
+
+A second WebKit fixture used four cancelled local tasks in a private project and one or four visible conversations. After settling, observed each for 60 seconds. The CPU and resident memory figures cover the desktop bridge and supervisor only. Summed resident sizes can include shared pages. Request counts measure local HTTP calls, bytes are completed response bodies within the sample. Other tests ran concurrently.
+
+| Visible panes | Local requests | Response bytes | CPU seconds | End RSS (MiB) |
+|---|---:|---:|---:|---:|
+| 1 | 83 | 34,115 | 0.23 | 53.7 |
+| 4 | 101 | 62,996 | 0.37 | 58.0 |
+
+The additional 18 requests were ten window change watches and eight window reads. Neither sample made a benchmark request. Both made 24 update progress reads and 20 metadata notice reads. In a separate regression test three simultaneous updater callbacks started three concurrent reads. Serialize them and merge pending callbacks into one follow-up. Measure renderer CPU, disk I/O, SQL calls and response time under sustained output before changing polling periods.
+
 ## Refactoring and regression checks
 
 - Separated project and agent configuration, readiness, task start, execution, receipts, completion, commands and queries. Split the network inbox, outbox and remote task logic. Isolated release selection and extraction from model lifetime. Separated coordinator schemas, dispatch and task presentation. Verified the same 8,589 non-empty body lines across the four original files and their 21 destinations, excluding package and imports. The comparison supplements the race suite.
 - Moved benchmark transport dispatch into its own module. Shared the desktop startup deadline across platforms. Window preference and notice state now live in a separate asset. Preview and browser fixtures serve the same asset. The notification action passes its click event through to the resume handler.
+- Share scripts/check-window.sh between the local and hosted window suites. Include archive paging and scroll recovery in both engines. The pane fixture delays initialization past the native load event and checks that multiple frames share one profile read.
 - Two previous hosted macOS jobs exposed three fixture timeouts. The network scenario now constructs the three test stores outside the ten-second operation window. The control harness waits for the actual readiness signal and checks its socket. The detached startup test uses the product handshake deadline. The three scenarios passed twice locally with the race detector. Hosted results are separate.
 
 ## Remaining stages and exit criteria
 
 1. **Before release** — complete T-443 and the preference and exit matrix on real desktops. Select dark against a light OS and vice versa, change language, font, notification mode, voice, device, panes, profiles, workstation order and sleep mode. Quit immediately and after idle, upgrade twice, reopen from the old shortcut and compare every persisted field. Check minimize, secondary windows, quit during a download and a running task, process groups, receipts and relaunch. Preserve all profiles on failure.
 2. **Benchmark validity** — expand the corpus of equivalent solutions and unsupported syntax. Validate a larger set of terminal and usage formats. Use fresh authorized acceptance sessions for live provider work. Record model, effort, endpoint, harness version and comparable timings. No automatic replay.
-3. **Lifecycle and latency** — finish the T-463 matrix, then profile a cold start, 60 s idle with 1/4 panes, large archive, active streaming, stalled network and reconnect. Record OS, CPU, RSS, query count, disk writes, frame times and p50/p95 event latency. Change one watcher at a time. Reject a change that loses a wake, repeats a command or worsens interactive p95.
+3. **Lifecycle and latency** — finish the T-463 matrix, then extend the 60 s idle samples to include the renderer. Profile a cold start, large archive, active streaming, stalled network and reconnect. Record OS, CPU, RSS, query count, disk writes, frame times and p50/p95 event latency. Change one watcher at a time. Reject a change that loses a wake, repeats a command or worsens interactive p95.
 4. **Decomposition** — continue with composer and pane ownership behind existing DOM contracts. Keep control/protocol.go wire compatibility. Use contract tests for old clients, cancellation ordering and database recovery before each extraction. A wholesale rewrite has no demonstrated benefit.
 5. **Remaining manual review** — walk every untraced error and migration path in storage, journal, diagnostics, relay, update and installer modules. Record each file, invariant, negative case, result and reviewer. Check accessibility, localization and keyboard navigation with native shells. Close the audit only after the evidence register and device matrix are complete.
 

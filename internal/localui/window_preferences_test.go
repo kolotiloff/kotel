@@ -55,6 +55,28 @@ func TestOnboardingRoutesReuseProjectCreationAndPersistPreferences(t *testing.T)
 	}
 }
 
+func TestLegacyLayoutAndAppearanceImportTogether(t *testing.T) {
+	root := t.TempDir()
+	handler := newDesktopHandler(actionHost, "secret", nil, nil, nil, Desktop{setupRoot: root})
+	for _, layout := range []string{"grid", "columns", "stack"} {
+		body := `{"messenger-theme":"dark","kotel-pane-layout":"` + layout + `"}`
+		if got := postAction(handler, "window-preferences", body); got.Code != http.StatusOK {
+			t.Fatal(got.Code, got.Body.String())
+		}
+		req := httptest.NewRequest("GET", "http://"+actionHost+preferencesRoute, nil)
+		req.Header.Set("Authorization", "Bearer secret")
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		var values map[string]string
+		if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &values) != nil || values["messenger-theme"] != "dark" || values["kotel-pane-layout"] != layout {
+			t.Fatal(w.Code, w.Body.String())
+		}
+	}
+	if validWindowSetting("kotel-pane-layout", "bogus") || validWindowSetting("kotel-task-panes", "grid") {
+		t.Fatal("layout compatibility must not bypass JSON validation")
+	}
+}
+
 func TestPreferencesSurviveWindowReplacement(t *testing.T) {
 	root := t.TempDir()
 	handler := newDesktopHandler(actionHost, "secret", nil, nil, nil, Desktop{setupRoot: root})

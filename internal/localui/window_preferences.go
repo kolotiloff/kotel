@@ -112,7 +112,13 @@ func validWindowSetting(key, value string) bool {
 		return value == "ru" || value == "en"
 	case "messenger-chat-font":
 		return value == "inter" || value == "system" || value == "system-readable" || value == "source-sans"
-	case "kotel-task-panes", "kotel-pane-layout", "kotel-conversation-audio":
+	case "kotel-pane-layout":
+		// Earlier windows stored a layout name before split trees used JSON.
+		if value == "grid" || value == "stack" || value == "columns" {
+			return true
+		}
+		fallthrough
+	case "kotel-task-panes", "kotel-conversation-audio":
 		return value == "" || json.Valid([]byte(value))
 	case "kotel-active-pane", "kotel-sidebar-group", "messenger-notice-dismissal",
 		"messenger-stats-sort", "messenger-stats-agent", "messenger-stats-period",

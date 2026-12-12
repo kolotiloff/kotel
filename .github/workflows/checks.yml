@@ -30,24 +30,7 @@ jobs:
       - name: Check settings and first-run setup with real input
         run: |
           export PLAYWRIGHT_MODULE="$RUNNER_TEMP/window-tests/node_modules/playwright"
-          failures=()
-          checks=(
-            controls composer-commands update-watch switch benchmarks
-            message-queue computer-switch project-split chat-work
-            stability pictures task-files dictation
-            speech-races task-panes task-metadata shared-chat
-          )
-          for engine in chromium webkit; do
-            for check in "${checks[@]}"; do
-              if ! BROWSER_ENGINE="$engine" node "scripts/check-window-$check.cjs"; then
-                failures+=("$engine/$check")
-              fi
-            done
-          done
-          if (( ${#failures[@]} )); then
-            printf 'Failed window checks: %s\n' "${failures[*]}"
-            exit 1
-          fi
+          bash scripts/check-window.sh
 
   desktop-speech:
     name: Download and play speech / ${{ matrix.runner }}

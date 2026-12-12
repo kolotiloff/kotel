@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
+	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
 )
 
@@ -161,7 +162,13 @@ func (s *Supervisor) ComponentAction(ctx context.Context, cmd string, payload js
 			return nil, err
 		}
 		s.wakeCLI()
-		return s.store.AgentInstallStatus(id)
+		status, err := s.store.AgentInstallStatus(id)
+		// Older clients ignore the wait parameter. Advertise it once so a newer
+		// window never spins on immediate replies from an older supervisor.
+		return struct {
+			core.AgentInstall
+			SupportsWait bool `json:"supports_wait"`
+		}{status, true}, err
 	case "cli-update-status":
 		changed := s.windowChangesSignal()
 		status, err := s.store.AgentInstallStatus(in.ID)

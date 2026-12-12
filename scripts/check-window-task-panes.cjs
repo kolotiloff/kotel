@@ -29,6 +29,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const output=process.env.SCREENSHOT_DIR;
     if(output)await fs.mkdir(output,{recursive:true});
     const reads = [], writes = [], errors=[];
+    let profileReads=0;
     const recordPageError = error => {
       if (engine === 'webkit' && /\/api\/[^ ]* due to access control checks\.$/.test(error.message)) return;
       errors.push(error.message);
@@ -61,6 +62,16 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.context().route('http://127.0.0.1:18736/**', async route => {
       const request = route.request();
       const url = new URL(request.url());
+      if(url.pathname==='/api/window-preferences'){
+        if(request.method()==='GET')profileReads++;
+        return route.fulfill({json:{}});
+      }
+      if(url.pathname==='/i18n.js'&&request.frame().parentFrame()){
+        // Delay pane initialization until after native load, as with a slow profile.
+        const body=await fs.readFile(path.join(assets,'i18n.js'),'utf8');
+        return route.fulfill({contentType:'application/javascript',body:body+
+          "\nwindow.kotelSettingsReady=Promise.all([window.kotelSettingsReady,new Promise(resolve=>window.addEventListener('load',()=>setTimeout(resolve,0),{once:true}))]);"});
+      }
       if (url.pathname.startsWith('/api/')) {
         if(url.pathname==='/api/client-info'&&!request.frame().parentFrame())
           return route.fulfill({json:{client:'running',restart:true,outdated:updateBlocked}});
@@ -165,6 +176,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       if (url.pathname === '/' || url.pathname === '/task-pane') {
         if(url.pathname==='/task-pane'&&url.searchParams.get('task')==='game-1')await firstFrame;
         const body = (await fs.readFile(path.join(assets,'index.html'),'utf8'))
+          .replace('<html ','<html data-profile-settings="true" ')
           .replace('id="am-concept"','id="am-concept" class="am-task-sidebar-preview"');
         const ancestors=url.pathname==='/'?"'none'":"'self'";
         const frameSource=url.pathname==='/'?"; frame-src 'self'":"";
@@ -263,6 +275,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     showFirstFrame();
     await content(first).locator('.am-disposition').getByText(/Тесты прошли/).waitFor();
     await frameMark.waitFor({state:'hidden'});
+    assert.equal(profileReads,1,'the embedded pane shares the main window profile');
     const modelTrigger=content(first).locator('#answer-context').getByRole('button',{name:'Модель',exact:true});
     await modelTrigger.click();
     const remoteModels=content(first).locator('#answer-model-menu:popover-open');

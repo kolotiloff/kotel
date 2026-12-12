@@ -43,6 +43,19 @@ window.createWindowPreferences=function({paneLocation,postAPI,showError}){
     return preferenceWrite;
   }
   function recall(key){if(window.kotelSettings?.[key]!=null)return window.kotelSettings[key];if(nativePreferences.has(key)&&window.messengerPreferences?.[key]!=null)return window.messengerPreferences[key];try{return localStorage.getItem(key)||'';}catch(_){return '';}}
+  // A damaged legacy value must not invalidate unrelated choices in the
+  // initial batch. Keep the original browser/native entry intact.
+  function canImport(key,value){
+    if(!value||typeof value!=='string')return false;
+    const large=key==='kotel-task-panes'||key==='kotel-pane-layout';
+    if(new Blob([value]).size>(large?262144:8192))return false;
+    if(key==='kotel-pane-layout'&&['grid','columns','stack'].includes(value))return true;
+    if(large||key==='kotel-conversation-audio'){
+      try{JSON.parse(value);}catch(_){return false;}
+    }
+    const select={'messenger-theme':'theme-select','messenger-chat-font':'chat-font-select','messenger-lang':'lang-select'}[key];
+    return !select||Array.from(document.getElementById(select).options).some(option=>option.value===value);
+  }
   function importPreferences(){
     if(window.kotelSettingsUnavailable)showError(Error(tr('Не удалось прочитать настройки окна')));
     if(window.kotelSettings&&!paneLocation){
@@ -50,7 +63,7 @@ window.createWindowPreferences=function({paneLocation,postAPI,showError}){
       for(const key of profileKeys){
         if(Object.hasOwn(window.kotelSettings,key))continue;
         const value=(key==='messenger-theme'?window.messengerInitialTheme:key==='messenger-chat-font'?window.messengerInitialChatFont:'')||recall(key);
-        if(value)remember(key,value);
+        if(canImport(key,value))remember(key,value);
       }
     }
   }
