@@ -34,6 +34,7 @@ type LocalEngineInfo struct {
 	Path            string `json:"path,omitempty"`
 	Version         string `json:"version,omitempty"`
 	LatestVersion   string `json:"latest_version,omitempty"`
+	UpdateState     string `json:"update_state,omitempty"`
 	UpdateAvailable bool   `json:"update_available,omitempty"`
 	Managed         bool   `json:"managed,omitempty"`
 	CanInstall      bool   `json:"can_install,omitempty"`
@@ -78,6 +79,7 @@ type engineDownloadProgress struct {
 }
 
 type localEngineManager struct {
+	harnessMu      sync.Mutex
 	mu             sync.Mutex
 	procs          map[string]*managedEngineProc
 	downloading    map[string]bool
@@ -215,8 +217,9 @@ func (s *Supervisor) DiscoverLocalEngines() []LocalEngineInfo {
 					info.Version = strings.TrimSpace(string(raw))
 				}
 			}
-			if info.LatestVersion != "" && info.Version != "" && info.LatestVersion != info.Version {
-				info.UpdateAvailable = true
+			if _, checked := latestVersions[sp.id]; checked {
+				info.UpdateState = releaseState(info.Version, info.LatestVersion)
+				info.UpdateAvailable = info.Managed && info.UpdateState == "available"
 			}
 		}
 		out = append(out, info)
@@ -306,28 +309,30 @@ func searchBinaryInDir(dir string, binNames []string) string {
 // CheckLocalEngineUpdates queries GitHub for the latest release tags of
 // supported engines and caches them for display in the Engines block.
 func (s *Supervisor) CheckLocalEngineUpdates(ctx context.Context) (any, error) {
-	checks := []struct {
-		id  string
-		url string
-	}{
-		{localagent.EngineLlamaCpp, llamaReleaseAPIURL},
-		{localagent.EngineQwen4Fast, qwen4FastReleaseAPIURL},
-		{localagent.EngineStrata, strataReleaseAPIURL},
-	}
-	found := map[string]string{}
-	for _, c := range checks {
-		if rel, err := fetchGitHubRelease(ctx, c.url); err == nil && rel.TagName != "" {
-			found[c.id] = rel.TagName
+	urls := map[string]string{localagent.EngineLlamaCpp: llamaReleaseAPIURL, localagent.EngineQwen4Fast: qwen4FastReleaseAPIURL, localagent.EngineStrata: strataReleaseAPIURL, localagent.EngineOllama: ollamaReleaseAPIURL}
+	check, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	var wg sync.WaitGroup
+	for _, engine := range s.DiscoverLocalEngines() {
+		if engine.State != "installed" || urls[engine.ID] == "" {
+			continue
 		}
+		wg.Add(1)
+		go func(id string) {
+			defer wg.Done()
+			rel, err := fetchGitHubRelease(check, urls[id])
+			if err != nil {
+				rel.TagName = ""
+			}
+			s.localRT.mu.Lock()
+			defer s.localRT.mu.Unlock()
+			if s.localRT.latestVersions == nil {
+				s.localRT.latestVersions = map[string]string{}
+			}
+			s.localRT.latestVersions[id] = rel.TagName
+		}(engine.ID)
 	}
-	s.localRT.mu.Lock()
-	if s.localRT.latestVersions == nil {
-		s.localRT.latestVersions = map[string]string{}
-	}
-	for k, v := range found {
-		s.localRT.latestVersions[k] = v
-	}
-	s.localRT.mu.Unlock()
+	wg.Wait()
 	return s.LocalAgentsState()
 }
 

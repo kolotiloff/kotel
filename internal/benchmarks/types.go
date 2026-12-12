@@ -17,19 +17,21 @@ type SuiteDef struct {
 }
 
 // Participant identifies one concrete testable configuration:
-// (computer + provider + model + effort + engine).
+// (computer + provider + model + effort + engine + harness).
 type Participant struct {
-	ID         string `json:"id"`
-	Computer   string `json:"computer"`
-	Provider   string `json:"provider"` // local | codex | claude | grok | antigravity | cursor
-	Model      string `json:"model"`    // model selector passed to StartTask
-	Engine     string `json:"engine,omitempty"`
-	Effort     string `json:"effort,omitempty"`
-	Label      string `json:"label"`
-	Sub        string `json:"sub"`
-	Local      bool   `json:"local"`
-	Available  bool   `json:"available"`
-	ContextCap int    `json:"context_cap,omitempty"`
+	Harness        string `json:"harness,omitempty"`
+	HarnessVersion string `json:"harness_version,omitempty"`
+	ID             string `json:"id"`
+	Computer       string `json:"computer"`
+	Provider       string `json:"provider"` // local | codex | claude | grok | antigravity | cursor
+	Model          string `json:"model"`    // model selector passed to StartTask
+	Engine         string `json:"engine,omitempty"`
+	Effort         string `json:"effort,omitempty"`
+	Label          string `json:"label"`
+	Sub            string `json:"sub"`
+	Local          bool   `json:"local"`
+	Available      bool   `json:"available"`
+	ContextCap     int    `json:"context_cap,omitempty"`
 }
 
 // Profile is a reusable preset of participants and benchmark suites.

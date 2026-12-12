@@ -37,6 +37,7 @@ func TestLocalEndpointsAgentsAndImmutableTaskSnapshot(t *testing.T) {
 
 	dev := localagent.AgentConfig{
 		ID:         "qwen-dev",
+		Harness:    "opencode",
 		Name:       "Qwen — разработчик",
 		EndpointID: ep.ID,
 		Effort:     localagent.EffortHigh,
@@ -83,6 +84,11 @@ func TestLocalEndpointsAgentsAndImmutableTaskSnapshot(t *testing.T) {
 	}
 
 	// Mutate agent name & model after task creation; frozen snapshot must stay unchanged.
+	dev.Harness = "untrusted"
+	if err := store.SaveLocalAgent(dev); err == nil {
+		t.Fatal("accepted unknown harness")
+	}
+	dev.Harness = "kotel"
 	dev.Name = "Renamed Agent"
 	dev.Model = "OtherModel"
 	if err := store.SaveLocalAgent(dev); err != nil {
@@ -92,7 +98,7 @@ func TestLocalEndpointsAgentsAndImmutableTaskSnapshot(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("expected frozen snapshot, ok=%v err=%v", ok, err)
 	}
-	if frozen.Agent.Name != "Qwen — разработчик" || frozen.EffectiveModel() != "Qwen4-35B-A3B" {
+	if frozen.Agent.Harness != "opencode" || frozen.Agent.Name != "Qwen — разработчик" || frozen.EffectiveModel() != "Qwen4-35B-A3B" {
 		t.Fatalf("snapshot mutated unexpectedly: %+v", frozen)
 	}
 }

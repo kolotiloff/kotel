@@ -1,0 +1,95 @@
+package supervisor
+
+import (
+	"context"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/kolotiloff/agent-messenger/internal/core"
+	"github.com/kolotiloff/agent-messenger/internal/localagent"
+)
+
+type harnessRegistry string
+
+func (v harnessRegistry) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.URL.Host != "registry.npmjs.org" || req.URL.Path != "/opencode-ai/latest" {
+		return &http.Response{StatusCode: 404, Body: http.NoBody}, nil
+	}
+	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"version":"` + string(v) + `"}`))}, nil
+}
+
+func TestHarnessInstallUpdateAndBenchmark(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX npm fixture")
+	}
+	root := t.TempDir()
+	store, err := core.Open(filepath.Join(root, dbName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	s := &Supervisor{root: root, store: store}
+	if err := store.SaveLocalEndpoint(localagent.EndpointConfig{ID: "ep", Name: "Model", BaseURL: "http://localhost:7000/v1", Model: "fixture"}); err != nil {
+		t.Fatal(err)
+	}
+	original := http.DefaultTransport
+	defer func() { http.DefaultTransport = original }()
+	t.Setenv("PATH", root)
+	if err := os.WriteFile(filepath.Join(root, "npm"), []byte(`#!/bin/sh
+set -eu
+[ "$1" = install ] && [ "$2" = --prefix ] && [ "$4" = --ignore-scripts ] || exit 9
+for arg in "$@"; do version=${arg#opencode-ai@}; done
+pkg="$3/node_modules/opencode-ai"
+/bin/mkdir -p "$pkg"
+printf '{"name":"opencode-ai","version":"%s","bin":{"opencode":"cli.js"}}' "$version" > "$pkg/package.json"
+: > "$pkg/cli.js"
+`), 0700); err != nil {
+		t.Fatal(err)
+	}
+	node := filepath.Join(root, "node")
+	if err := os.WriteFile(node, []byte("#!/bin/sh\n[ -f \"$1\" ] && [ \"$2\" = --version ]\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	for _, ver := range []string{"1.0.0", "1.1.0"} {
+		http.DefaultTransport = harnessRegistry(ver)
+		if _, err := s.installHarness(ctx, "opencode"); err != nil {
+			t.Fatal(err)
+		}
+		if v, _ := localagent.ResolveHarness(filepath.Join(root, "harnesses"), "opencode", ""); v != ver {
+			t.Fatal(v)
+		}
+	}
+	if v, _ := localagent.ResolveHarness(filepath.Join(root, "harnesses"), "opencode", "1.0.0"); v != "1.0.0" {
+		t.Fatal("lost prior version")
+	}
+	if err := os.WriteFile(node, []byte("#!/bin/sh\nexit 1\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	http.DefaultTransport = harnessRegistry("1.2.0")
+	if _, err := s.installHarness(ctx, "opencode"); err == nil {
+		t.Fatal("activated broken package")
+	}
+	if _, err := s.installHarness(ctx, "../other"); err == nil {
+		t.Fatal("accepted unlisted package")
+	}
+	var builtin, external int
+	for _, p := range s.discoverBenchmarkParticipants() {
+		if p.Provider != "local" {
+			continue
+		}
+		if p.Harness == "" {
+			builtin++
+		} else if p.Harness == "opencode" && p.HarnessVersion == "1.1.0" {
+			external++
+		}
+	}
+	if external == 0 || external != builtin {
+		t.Fatalf("participants %d %d", builtin, external)
+	}
+}

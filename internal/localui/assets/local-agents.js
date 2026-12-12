@@ -3,6 +3,7 @@
 
   const $ = (id) => document.getElementById(id);
   const state = { engines: [], endpoints: [], network_models: [], agents: [], loaded: false, unavailable: false };
+  let harnesses=[], harnessBusy='';
   const busyEndpoints = new Map();
   const checkingEndpoints = new Set();
   const busyEngines = new Set();
@@ -240,6 +241,10 @@
 
   function applyState(result) {
     if (!result) return;
+    if (Array.isArray(result.harnesses)) harnesses = result.harnesses.map(item => {
+      const prior = harnesses.find(h => h.id === item.id && h.version === item.version);
+      return prior || item;
+    });
     if (Array.isArray(result.engines)) state.engines = result.engines;
     if (Array.isArray(result.endpoints)) state.endpoints = result.endpoints;
     if (Array.isArray(result.network_models)) state.network_models = result.network_models;
@@ -298,6 +303,9 @@
         } else {
           const base = eng.managed ? 'Установлен' : 'Найден на компьютере';
           note.textContent = eng.version ? (base + ', ' + eng.version) : base;
+          if (eng.update_state === 'current') note.textContent += ' · последняя версия';
+          if (eng.update_state === 'newer') note.textContent += ' · установленная версия новее';
+          if (eng.update_state === 'unknown') note.textContent += eng.latest_version ? ' · доступная версия ' + eng.latest_version : ' · не удалось проверить обновления';
         }
       } else {
         note.textContent = 'Не установлен';
@@ -379,8 +387,57 @@
     return checked ? 'Выгрузить модель и освободить VRAM' : 'Загрузить модель в память';
   }
 
+  async function harnessAction(id) {
+    if (harnessBusy) return;
+    harnessBusy = id || 'check';
+    renderHarnesses();
+    try {
+      const response = await bridge().postAPI(id ? '/api/harness-install' : '/api/harness-check-updates', id ? {id} : {}, id ? 370000 : 20000);
+      harnesses = response.result;
+    } catch (err) { bridge()?.showError?.(err); }
+    finally { harnessBusy = ''; renderHarnesses(); }
+  }
+
+  function renderHarnesses() {
+    const list = $('local-harness-list');
+    if (!list) return;
+    $('local-harness-roster').hidden = !harnesses.length;
+    $('local-harness-check-updates').disabled = Boolean(harnessBusy);
+    list.replaceChildren();
+    for (const h of harnesses) {
+      const row = document.createElement('div');
+      row.className = 'am-setting-row';
+      const details = document.createElement('div');
+      details.className = 'am-access-text';
+      const title = document.createElement('p');
+      title.className = 'am-access-title';
+      title.textContent = h.name;
+      const note = document.createElement('p');
+      note.className = 'am-access-note';
+      const text = {builtin:'Встроен · обновляется вместе с Котлом', installed:'Установлен', not_installed:'Не установлен · требуется Node.js и npm',
+        current:'Последняя версия', newer:'Установленная версия новее', unknown:'Не удалось проверить обновления', available:'Доступно обновление'};
+      note.textContent = harnessBusy === h.id ? 'Устанавливаем…' : (harnessBusy === 'check' && h.version && h.id !== 'kotel') ? 'Проверяем обновления…' :
+        (text[h.state] || '') + (h.version ? ' · ' + h.version : '') + (h.state === 'available' ? ' → ' + h.latest_version : '');
+      details.append(title,note);
+      row.append(details);
+      if (h.state === 'available' || h.state === 'not_installed') {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'am-icon-btn am-card-icon';
+        button.title = (h.version ? 'Обновить ' : 'Установить ') + h.name;
+        button.setAttribute('aria-label',button.title);
+        button.disabled = Boolean(harnessBusy);
+        button.append(makeSVG(['M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4']));
+        button.addEventListener('click',()=>harnessAction(h.id));
+        row.append(button);
+      }
+      list.append(row);
+    }
+  }
+
   function render() {
     renderEngines();
+    renderHarnesses();
 
     const epList = $('local-endpoints-roster');
     const agList = $('local-agents-roster');
@@ -999,6 +1056,20 @@
     $('local-ag-id').value = ag ? ag.id : '';
     $('local-ag-name').value = ag ? (ag.name || '') : '';
     if (ag && ag.endpoint_id) select.value = ag.endpoint_id;
+    const harness = $('local-ag-harness');
+    harness.replaceChildren(new Option('Kotel Harness','kotel'));
+    for (const h of harnesses) {
+      if (h.id !== 'kotel' && h.version) harness.append(new Option(h.name+' · '+h.version,h.id));
+    }
+    harness.value = ag?.harness || 'kotel';
+    if (!harness.value && ag?.harness) {
+      const missing = new Option(ag.harness+' · не установлен',ag.harness);
+      missing.disabled = true;
+      harness.append(missing);
+      harness.value = ag.harness;
+    }
+    harness.onchange = () => { $('local-harness-note').hidden = harness.value === 'kotel'; };
+    harness.onchange();
     $('local-ag-instructions').value = ag ? (ag.instructions || '') : '';
     clearInvalid(dlg);
     bridge()?.syncSelects?.();
@@ -1022,7 +1093,8 @@
       id: ($('local-ag-id').value || '').trim() || makeID('la'),
       name,
       endpoint_id: endpointID,
-      read_only: false,
+      harness: $('local-ag-harness').value,
+      read_only: Boolean(state.agents.find(a => a.id === $('local-ag-id').value)?.read_only),
       instructions: ($('local-ag-instructions').value || '').trim(),
     };
     const btn = $('local-ag-save');
@@ -1075,6 +1147,7 @@
     if (!$('local-agents-section')) return;
     $('agents-tab-cloud')?.addEventListener('click', () => setAgentsTab('cloud'));
     $('agents-tab-local')?.addEventListener('click', () => setAgentsTab('local'));
+    $('local-harness-check-updates')?.addEventListener('click', () => harnessAction(''));
     $('local-engines-check-updates')?.addEventListener('click', checkEngineUpdates);
     $('local-endpoint-add')?.addEventListener('click', () => openEndpointDialog(null));
     $('local-endpoint-close')?.addEventListener('click', () => $('local-endpoint-dialog')?.close());

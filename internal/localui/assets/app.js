@@ -5489,7 +5489,7 @@
   }
   function isCommandTool(name){return ['bash',"команда",'shell'].includes(name);}
   const coordinatorToolCaptions={
-    list_agents:()=>tr('Список агентов'), agent_version:()=>tr('Версия агента'),
+    list_agents:()=>tr('Список агентов'), update_agent_cli:()=>tr('Обновление CLI'), agent_version:()=>tr('Версия агента'),
     start_task:()=>tr('Запустить задачу'), review_task:()=>tr('Проверить задачу'),
     wait:()=>tr('Ожидание события'), tasks:()=>tr('Список задач'), answer:()=>tr('Ответить исполнителю'),
     continue_task:()=>tr('Продолжить задачу'), archive_task:()=>tr('Архивировать задачу'),
@@ -7748,6 +7748,49 @@
   const agentAccountDoorPath='M9.5 8V5a2.3 2.3 0 0 1 2.3-2.3H19a2.3 2.3 0 0 1 2.3 2.3v14a2.3 2.3 0 0 1-2.3 2.3h-7.2a2.3 2.3 0 0 1-2.3-2.3v-3';
   const agentLoginIconPaths=[agentAccountDoorPath,'M2.7 12H15.8M12.3 8.5l3.5 3.5-3.5 3.5'];
   const agentLogoutIconPaths=[agentAccountDoorPath,'M17 12H2.7m4-4-4 4 4 4'];
+  const cliReleases=new Map(),cliUpdating=new Set();
+  let cliChecking=false;
+  async function checkCLIReleases(){
+    if(cliChecking||cliUpdating.size)return;
+    cliChecking=true;cliReleases.clear();renderAgents();
+    try{
+      const {result}=await postAPI('/api/cli-check-updates',{},20000);
+      for(const item of result||[])cliReleases.set(item.id,item);
+    }catch(error){showError(error);}
+    finally{cliChecking=false;renderAgents();}
+  }
+  async function updateCLI(provider){
+    if(cliChecking||cliUpdating.has(provider))return;
+    cliUpdating.add(provider);renderAgents();
+    try{
+      let {result}=await postAPI('/api/cli-update',{id:provider});
+      while(result.request_id&&['waiting','running'].includes(result.state)){
+        await new Promise(resolve=>setTimeout(resolve,1500));
+        ({result}=await postAPI('/api/cli-update-status',{id:result.request_id}));
+      }
+      const message={
+        updated:tr('Обновлено')+' · '+result.previous_version+' → '+result.version,
+        unchanged:tr('Версия не изменилась')+' · '+result.version,
+        busy:tr('Агент занят. Дождитесь завершения работы.'),
+        not_installed:tr('CLI не найден'),
+        failed:tr('Не удалось обновить CLI')
+      }[result.state]||tr('Результат обновления неизвестен. Проверьте версию.');
+      cliReleases.delete(provider);
+      noteRow(provider+':program',message,15000);
+      if(result.version)await checkCard(provider,true);
+    }catch(error){cliReleases.delete(provider);showError(error);}
+    finally{cliUpdating.delete(provider);renderAgents();}
+  }
+  function cliReleaseNote(item){
+    if(cliChecking)return tr('Проверяем обновления…');
+    if(!item)return '';
+    const version=item.version?item.version+' · ':'';
+    if(item.state==='available')return item.version+' → '+item.latest_version;
+    if(item.state==='current')return version+tr('Установлена последняя версия');
+    if(item.state==='newer')return version+tr('Установленная версия новее');
+    if(item.state==='not_installed')return tr('CLI не найден');
+    return version+tr('Не удалось проверить обновления');
+  }
   function renderAgents(){
     if($('window-setup-dialog')?.open)renderSetupAgent();
     if($('agent-setup').open)renderAgentSetupDetails(setupProvider);
@@ -7758,14 +7801,18 @@
     if(!roster){
       roster=el('section',undefined,'am-agent-roster am-settings-roster');
       roster.dataset.agentGroup='local';
-      const title=el('h3',tr('Доступные агенты'),'am-settings-card-title');
+      const title=el('h3',undefined,'am-settings-card-title am-local-roster-title');
       title.id='agents-roster-title';
+      const check=iconButton(tr('Проверить обновления CLI'),['M20 4v6h-6m6 0a8 8 0 1 0 0 4'],false,checkCLIReleases);
+      check.id='cli-check-updates';
+      title.append(el('span',tr('Доступные агенты')),check);
       roster.setAttribute('aria-labelledby',title.id);
       roster.append(title);
       live.replaceChildren(roster);
       live.dataset.localGroups='';
     }
-    roster.firstElementChild.textContent=tr('Доступные агенты');
+    roster.firstElementChild.firstElementChild.textContent=tr('Доступные агенты');
+    $('cli-check-updates').disabled=cliChecking||cliUpdating.size>0;
     for(const provider of Object.keys(names)){
       if(provider==='local')continue;
       const a=(view?.agents||[]).find(x=>x.agent===provider);
@@ -7778,7 +7825,8 @@
       card.dataset.provider=provider;
       // Paths also identify the action handlers, even when the visible text is unchanged.
       card.dataset.selection=JSON.stringify([cli,environment]);
-      const busy=checking.has(provider);
+      const updating=cliUpdating.has(provider),release=cliReleases.get(provider);
+      const busy=checking.has(provider)||updating;
       card.setAttribute('aria-busy',String(busy));
       const head=el('div',undefined,'am-agent-head');
       const details=el('div',undefined,'am-access-text');
@@ -7788,16 +7836,21 @@
       const version=cli&&check?.version?.state==='reported'?check.version.value:'';
       const programNote=rowNote.get(provider+':program')||
         (!installed&&(setupNotes.get(provider+':find')||setupNotes.get(provider+':program')));
-      const caption=programNote||(installed
+      const caption=(updating?tr('Обновляем CLI…'):'')||programNote||(installed&&cliReleaseNote(release))||(installed
         ?(version?tr('Установлена версия {version}').replace('{version}',()=>version):tr('Установлен'))
         :missing?tr('Не установлен'):tr('Проверяем'));
       const status=el('p',caption,'am-access-note am-agent-version');
       if(programNote)status.setAttribute('role','status');
-      else if(version&&check.tested==='newer')status.title=tr('Kotel проверен с версией ')+check.tested_version+tr('. Если задачи завершаются ошибкой, попробуйте проверенную версию.');
+      else if(version&&check?.tested==='newer')status.title=tr('Kotel проверен с версией ')+check.tested_version+tr('. Если задачи завершаются ошибкой, попробуйте проверенную версию.');
       details.append(heading,status);
       head.append(details);
       const controls=el('div',undefined,'am-agent-roster-actions');
       if(installed){
+        if(release&&['available','unknown'].includes(release.state)&&release.version){
+          const update=iconButton(tr('Обновить')+' '+agentCLIName(provider),downloadIconPaths,false,()=>updateCLI(provider));
+          update.disabled=busy||cliChecking;
+          controls.append(update);
+        }
         const authNote=rowNote.get(provider+':auth');
         if(authNote){
           const note=el('span',authNote,'am-access-note');
@@ -7811,7 +7864,7 @@
           account.disabled=busy;
           controls.append(account);
         }
-        if(cli&&!programNote){
+        if(cli&&!programNote&&!updating){
           const remove=iconButton(tr('Удалить'),[],false,()=>uninstallAgent(provider));
           remove.replaceChildren($('archive-clear').querySelector('svg').cloneNode(true));
           controls.append(remove);
@@ -10615,6 +10668,7 @@
   if($('local-ep-mem'))enhanceSelect($('local-ep-mem'));
   if($('local-ep-share'))enhanceSelect($('local-ep-share'));
   if($('local-ag-ep'))enhanceSelect($('local-ag-ep'));
+  if($('local-ag-harness'))enhanceSelect($('local-ag-harness'));
   enhanceSelect($('team-policy'));
   enhanceSelect($('project-settings-select'),false,null,$('project-name-control'));
   if(taskSidebarPreview){

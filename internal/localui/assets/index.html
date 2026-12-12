@@ -221,6 +221,13 @@
       <button id="local-endpoint-add" class="am-icon-btn am-card-icon" type="button" aria-label="Добавить модель" title="Добавить модель"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></button>
     </h3>
   </section>
+  <section id="local-harness-roster" class="am-settings-roster" aria-labelledby="local-harness-title">
+    <h3 id="local-harness-title" class="am-settings-card-title am-local-roster-title">
+      <span>Harness</span>
+      <button id="local-harness-check-updates" class="am-icon-btn am-card-icon" type="button" aria-label="Проверить обновления harness" title="Проверить обновления"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v6h-6m6 0a8 8 0 1 0 0 4"/></svg></button>
+    </h3>
+    <div id="local-harness-list"></div>
+  </section>
   <section id="local-agents-roster" class="am-agent-roster am-settings-roster" aria-labelledby="local-agents-title">
     <h3 id="local-agents-title" class="am-settings-card-title am-local-roster-title">
       <span>Агенты</span>
@@ -607,6 +614,10 @@
       <div class="am-setting-row">
         <label class="am-access-text" for="local-ag-ep">Модель</label>
         <select id="local-ag-ep"></select>
+      </div>
+      <div class="am-setting-row">
+        <div class="am-access-text"><label for="local-ag-harness">Harness</label><p id="local-harness-note" class="am-access-note" hidden>Внешний harness использует свои инструменты. Требуется полный доступ.</p></div>
+        <select id="local-ag-harness"><option value="kotel">Kotel Harness</option></select>
       </div>
       <div class="am-setting-row am-local-row-top">
         <div class="am-access-text">

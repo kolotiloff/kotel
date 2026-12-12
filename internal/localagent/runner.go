@@ -12,18 +12,19 @@ import (
 
 // RunOptions configures one execution of Kotel's built-in local harness.
 type RunOptions struct {
-	SessionID   string
-	Snapshot    TaskSnapshot
-	Workspace   string
-	FullAccess  bool
-	OwnerChat   bool
-	Messenger   bool
-	SkillRoots  []string // optional override; defaults to <workspace>/.agents/skills + ~/.agents/skills
-	InitialUser string
-	JournalPath string
-	Client      LLMClient
-	Sink        TaskSink
-	Emit        func(Event)
+	HarnessRoot, HarnessVersion string
+	SessionID                   string
+	Snapshot                    TaskSnapshot
+	Workspace                   string
+	FullAccess                  bool
+	OwnerChat                   bool
+	Messenger                   bool
+	SkillRoots                  []string // optional override; defaults to <workspace>/.agents/skills + ~/.agents/skills
+	InitialUser                 string
+	JournalPath                 string
+	Client                      LLMClient
+	Sink                        TaskSink
+	Emit                        func(Event)
 }
 
 // RunResult summarizes the outcome of one harness run.
@@ -140,6 +141,9 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 		return RunResult{SessionID: sessionID, Model: model, Failure: "uncertain_tool_outcome"}, unresolved
 	}
 
+	if h := opts.Snapshot.Agent.Harness; h != "" && h != "kotel" {
+		return runExternalHarness(ctx, opts, journal, history, sessionID, model, emit)
+	}
 	toolbox := NewToolbox(opts.Workspace, opts.Snapshot.Agent.ReadOnly, opts.FullAccess, opts.Messenger, opts.Sink, profile.StepTimeout)
 	if !opts.Messenger {
 		roots := opts.SkillRoots

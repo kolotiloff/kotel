@@ -81,6 +81,7 @@ const coordinatorInstructions = `Kotel: start tasks for worker agents in this pr
 - rename_computer renames this computer or another computer in My Network while preserving its computer ID and tasks.
 - network_invite returns a one-time invitation to add a computer to My Network (from the server or any paired computer). It is separate from Team gateway invitations.
 - remove_computer removes a paired computer from My Network, and transfer_network_server moves the My Network server to a chosen online computer. Both are consequential operations: explain the impact to the owner and get explicit confirmation before calling them with confirm: true. Never retry transfer_network_server automatically on uncertain or failed outcomes.
+- update_agent_cli updates one existing CLI on this computer or a list of My Network computers without launching model tasks. Use computers for a batch and request_ids to poll. Busy machines are skipped. Never retry an uncertain result.
 - install_agent_cli installs a supported agent CLI (claude, codex, grok-build, antigravity) on this computer or another online computer in My Network and registers it in Kotel. If it returns waiting or running, pass only request_id to poll status without starting another install. After installation, always share the returned local sign_in_steps with the owner — Kotel never automates interactive OAuth/login.
 - start_task takes an optional model. Prefer an explicit selection from that agent's models in list_agents when the list has a suitable option. model_options explains the suggested work, from small edits to hard investigations. Copy selections such as gpt-6.2-astra[effort=high] unchanged. Omit model to use the executor's CLI default in your own network or the first offered model for a team assignment. Never invent IDs, guess effort, retry or switch automatically on rejection. The executor must have CLI account access to the selection.
 - start_task and tasks distinguish requested_model and requested_reasoning_effort from ran_model and reasoning_effort. model_selection is default or explicit. The first call usually only confirms the task was queued. Read tasks for the executor's model when it becomes available. A missing reported field means Kotel could not confirm it.
@@ -573,6 +574,14 @@ func coordinatorTools() []map[string]any {
 				"action":   map[string]any{"type": "string", "enum": []string{"start", "status", "cancel"}, "description": "start (default when computer is given), status (default otherwise), or cancel"},
 				"computer": str("target online paired computer id from list_agents (required for action: start)"),
 				"confirm":  map[string]any{"type": "boolean", "description": "must be true for action: start only after the owner explicitly confirmed the server transfer"},
+			})},
+		{"name": "update_agent_cli", "description": "Update an installed CLI using its official updater on each selected My Network computer. Omit computer for this computer. Returns an array with one result per target. Poll waiting/running results using only request_id or request_ids. No login, installation of missing CLIs, or automatic retries.",
+			"inputSchema": obj(map[string]any{
+				"agent":       map[string]any{"type": "string", "enum": []string{"codex", "claude", "grok-build", "antigravity", "cursor"}},
+				"computer":    str("one computer id from list_agents"),
+				"computers":   map[string]any{"type": "array", "items": str("My Network computer id or local"), "minItems": 1, "maxItems": 64, "uniqueItems": true},
+				"request_id":  str("poll one update"),
+				"request_ids": map[string]any{"type": "array", "items": str("update request id"), "minItems": 1, "maxItems": 64},
 			})},
 		{"name": "install_agent_cli", "description": "Install a supported agent CLI (claude, codex, grok-build, antigravity) on this computer or another online computer in My Network using its official installer and register it in Kotel. If waiting or running, pass only request_id to poll status without starting another install. Returns explicit local sign_in_steps for the owner after installation (Kotel never automates login/OAuth).",
 			"inputSchema": obj(map[string]any{
@@ -1186,6 +1195,22 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 			return nil, err
 		}
 		return c.benchmarkReport(ctx, a.RunID)
+	case "update_agent_cli":
+		var a cliUpdateArgs
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		// Explicitly empty/null targets must never default to this computer.
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(p.Arguments, &fields); err != nil {
+			return nil, err
+		}
+		for _, field := range []string{"agent", "computer", "computers", "request_id", "request_ids"} {
+			if val, ok := fields[field]; ok && (string(val) == "null" || string(val) == `""`) {
+				return nil, fmt.Errorf("%w: empty %s", core.ErrRejected, field)
+			}
+		}
+		return c.updateAgentCLI(a)
 	case "install_agent_cli":
 		var a struct {
 			Agent     string `json:"agent"`

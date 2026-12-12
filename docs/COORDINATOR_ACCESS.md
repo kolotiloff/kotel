@@ -2,7 +2,7 @@
 
 This document inventories Kotel application functions and defines which capabilities are exposed to the project coordinator (via MCP), which consequential operations require explicit human confirmation, and which remain restricted to the local owner UI.
 
-Related tasks: T-449, T-450, T-451, T-452, T-453.
+Related tasks: T-449, T-450, T-451, T-452, T-453, T-462.
 
 ## 1. Allowed Directly for the Coordinator
 
@@ -22,6 +22,7 @@ Related tasks: T-449, T-450, T-451, T-452, T-453.
 - `rename_computer` (T-450) — rename this computer or any computer in My Network while preserving its computer ID and tasks.
 - `network_invite` (T-451) — obtain a one-time My Network computer invitation from either the server or any paired computer. Strictly scoped to adding a computer to My Network (separate from Team gateway invitations).
 - `update_messenger`, `cancel_messenger_update` — request or cancel queued Kotel updates on Windows/Linux (macOS updates stay in the app UI).
+- `update_agent_cli` (T-462) — update an installed CLI on one or more selected My Network computers. Each supervisor skips busy providers and probes versions before and after the update. Poll by request ID. See [batch usage and recovery](reports/2026-12-12-t462.md).
 - `install_agent_cli` (T-453) — initiate or poll non-interactive installation of a supported agent CLI (`claude`, `codex`, `grok-build`, `antigravity`) on this computer or another online computer in My Network using the fixed official installer, then register it in Kotel. Claimed once before execution so interrupted installs are never retried automatically. Always returns explicit local `sign_in_steps` for the human owner.
 
 ## 2. Consequential Operations — Explicit Human Confirmation Required

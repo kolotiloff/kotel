@@ -209,8 +209,12 @@ func runLocalWorker(args []string) error {
 		sessionID = "local-standalone"
 	}
 
+	if machineDBPath == "" {
+		machineDBPath = dbPath
+	}
 	enc := json.NewEncoder(os.Stdout)
 	res, err := localagent.Run(ctx, localagent.RunOptions{
+		HarnessRoot: filepath.Join(filepath.Dir(machineDBPath), "harnesses"),
 		SessionID:   sessionID,
 		Snapshot:    snap,
 		Workspace:   workspace,

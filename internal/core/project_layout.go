@@ -47,6 +47,10 @@ func openSplitStore(ctx context.Context, root string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
+	if err := ensureAgentCLIColumns(db); err != nil {
+		db.Close()
+		return nil, err
+	}
 	if err := ensureTaskLocalSnapshotsNoFK(db); err != nil {
 		db.Close()
 		return nil, err
