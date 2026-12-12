@@ -33,10 +33,21 @@ func serveBenchmarkRoute(w http.ResponseWriter, r *http.Request, call caller) {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		peer := r.URL.Query().Get("peer")
+		deadline := 5 * time.Second
+		if peer != "" {
+			if len(peer) > 80 || len(r.URL.Query().Get("before")) > 80 || r.URL.Path != "/api/benchmarks" || r.URL.Query().Has("progress") {
+				http.Error(w, "invalid source", 400)
+				return
+			}
+			deadline = 18 * time.Second
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), deadline)
 		defer cancel()
 		req := control.Request{Cmd: "benchmarks-state"}
-		if r.URL.Path == "/api/benchmarks" && r.URL.Query().Get("progress") == "1" {
+		if peer != "" {
+			req = control.Request{Cmd: "benchmarks-shared", Computer: peer, Before: r.URL.Query().Get("before")}
+		} else if r.URL.Path == "/api/benchmarks" && r.URL.Query().Get("progress") == "1" {
 			req.Cmd = "benchmarks-progress"
 		} else if r.URL.Path == "/api/benchmarks/run-report" {
 			req = control.Request{Cmd: "benchmarks-run-report", Alias: strings.TrimSpace(r.URL.Query().Get("id"))}

@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kolotiloff/agent-messenger/internal/benchmarks"
 	"github.com/kolotiloff/agent-messenger/internal/broker"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/journal"
@@ -26,18 +27,21 @@ const (
 )
 
 type sharedChatMessage struct {
-	Query   *core.SharedHistoryQuery `json:"query,omitempty"`
-	History *core.SharedHistoryPage  `json:"history,omitempty"`
-	Watch   bool                     `json:"watch,omitempty"`
-	Kind    string                   `json:"kind"`
-	Task    string                   `json:"task"`
-	ID      string                   `json:"id"`
-	Before  string                   `json:"before,omitempty"`
-	After   string                   `json:"after,omitempty"`
-	Known   string                   `json:"known,omitempty"`
-	Page    *core.SharedChatPage     `json:"page,omitempty"`
-	Note    *core.SharedNote         `json:"note,omitempty"`
-	Result  *core.SharedNoteResult   `json:"result,omitempty"`
+	UsageQuery *core.SharedUsageQuery   `json:"usage_query,omitempty"`
+	Usage      *core.SharedUsage        `json:"usage,omitempty"`
+	Results    *benchmarks.SharedPage   `json:"results,omitempty"`
+	Query      *core.SharedHistoryQuery `json:"query,omitempty"`
+	History    *core.SharedHistoryPage  `json:"history,omitempty"`
+	Watch      bool                     `json:"watch,omitempty"`
+	Kind       string                   `json:"kind"`
+	Task       string                   `json:"task"`
+	ID         string                   `json:"id"`
+	Before     string                   `json:"before,omitempty"`
+	After      string                   `json:"after,omitempty"`
+	Known      string                   `json:"known,omitempty"`
+	Page       *core.SharedChatPage     `json:"page,omitempty"`
+	Note       *core.SharedNote         `json:"note,omitempty"`
+	Result     *core.SharedNoteResult   `json:"result,omitempty"`
 }
 
 type sharedChatRead struct {
@@ -264,7 +268,7 @@ func (s *Supervisor) exchangeSharedChat(ctx context.Context, network broker.Netw
 
 func (s *Supervisor) handleSharedChat(ctx context.Context, network broker.Network, m broker.Message) (bool, error) {
 	var body sharedChatMessage
-	if json.Unmarshal(m.Body, &body) != nil || (body.Kind != sharedHistoryRequest && body.Kind != sharedHistoryReply && body.Kind != sharedChatRequest && body.Kind != sharedChatReply && body.Kind != sharedNoteRequest && body.Kind != sharedNoteReply) {
+	if json.Unmarshal(m.Body, &body) != nil || (body.Kind != sharedReportRequest && body.Kind != sharedReportReply && body.Kind != sharedHistoryRequest && body.Kind != sharedHistoryReply && body.Kind != sharedChatRequest && body.Kind != sharedChatReply && body.Kind != sharedNoteRequest && body.Kind != sharedNoteReply) {
 		return false, nil
 	}
 	if body.Kind == sharedNoteRequest && len(m.Body) <= broker.MaxMessageBody &&
@@ -315,14 +319,25 @@ func (s *Supervisor) handleSharedChat(ctx context.Context, network broker.Networ
 		return true, err
 	}
 	switch body.Kind {
+	case sharedReportRequest:
+		if len(m.Body) <= 32<<10 && validSharedChatRequest(m, "report-request:", body.ID, sharedChatWait) &&
+			(body.Task == "usage" && body.UsageQuery != nil && body.UsageQuery.Valid() || body.Task == "benchmarks" && len(body.Before) <= 80) {
+			if !s.startSharedChatRead(network, m, body) {
+				s.sendSharedChatBusy(ctx, network, m.From, body)
+			}
+		}
 	case sharedHistoryRequest:
 		if len(m.Body) <= 2048 && body.Query != nil && body.Query.Valid() && body.Query.Project == body.Task && validSharedChatRequest(m, "history-request:", body.ID, sharedChatWait) {
 			if !s.startSharedChatRead(network, m, body) {
 				s.sendSharedChatBusy(ctx, network, m.From, body)
 			}
 		}
-	case sharedHistoryReply:
-		if body.History == nil || m.OpID != "history-reply:"+body.ID || len(m.Body) > core.SharedChatPageBytes {
+	case sharedHistoryReply, sharedReportReply:
+		if body.Kind == sharedReportReply {
+			if m.OpID != "report-reply:"+body.ID || len(m.Body) > broker.MaxMessageBody {
+				return true, nil
+			}
+		} else if body.History == nil || m.OpID != "history-reply:"+body.ID || len(m.Body) > core.SharedChatPageBytes {
 			return true, nil
 		}
 		s.sharedChat.mu.Lock()
@@ -373,6 +388,10 @@ func (s *Supervisor) sendSharedChatBusy(ctx context.Context, n broker.Network, p
 	go func() {
 		defer s.bg.Done()
 		defer func() { r.mu.Lock(); r.busyReply = false; r.mu.Unlock() }()
+		if request.Kind == sharedReportRequest {
+			s.sendSharedChatReply(ctx, n, peer, "report-reply:", sharedChatMessage{Kind: sharedReportReply, Task: request.Task, ID: request.ID})
+			return
+		}
 		if request.Kind == sharedHistoryRequest {
 			s.sendSharedChatReply(ctx, n, peer, "history-reply:", sharedChatMessage{Kind: sharedHistoryReply, Task: request.Task, ID: request.ID, History: &core.SharedHistoryPage{State: "busy"}})
 			return
@@ -391,11 +410,15 @@ func validSharedChatRequest(m broker.Message, prefix, id string, wait time.Durat
 
 func (s *Supervisor) sendSharedChatReply(ctx context.Context, network broker.Network, peer, prefix string, body sharedChatMessage) {
 	raw, err := json.Marshal(body)
-	if err != nil || len(raw) > core.SharedChatPageBytes {
+	limit := core.SharedChatPageBytes
+	if body.Kind == sharedReportReply {
+		limit = broker.MaxMessageBody
+	}
+	if err != nil || len(raw) > limit {
 		return
 	}
 	wait := time.Second
-	if body.Kind == sharedChatReply || body.Kind == sharedHistoryReply {
+	if body.Kind == sharedChatReply || body.Kind == sharedHistoryReply || body.Kind == sharedReportReply {
 		// A network member opens a fresh TLS connection to send the page.
 		wait = sharedChatReplyWait
 	}
@@ -448,6 +471,10 @@ func (s *Supervisor) startSharedChatRead(network broker.Network, msg broker.Mess
 		}
 		ctx, cancel := context.WithTimeout(s.ctx, budget)
 		defer cancel()
+		if body.Kind == sharedReportRequest {
+			s.serveSharedReport(ctx, network, peer, body)
+			return
+		}
 		if body.Kind == sharedHistoryRequest {
 			page, err := s.store.ReadSharedHistory(network.BrokerID, network.Self, peer, *body.Query)
 			if err != nil {

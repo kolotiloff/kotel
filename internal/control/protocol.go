@@ -211,7 +211,7 @@ func ServeDuringStartup(ln net.Listener, handler Handler, startup func(Request) 
 					return
 				}
 			}
-			if request.Cmd == "cli-update-status" || request.Cmd == "wait-coordinator-event" || request.Cmd == "window-changes" || request.Cmd == "shared-task-history" || request.Cmd == "shared-task-chat" || request.Cmd == "shared-task-note" || request.Cmd == "usage-export" || request.Cmd == "codex-composer-commands" || request.Cmd == "local-endpoint-probe" || request.Cmd == "local-endpoint-benchmark" || request.Cmd == "harness-install" {
+			if request.Cmd == "cli-update-status" || request.Cmd == "wait-coordinator-event" || request.Cmd == "window-changes" || request.Cmd == "usage-stats" || request.Cmd == "benchmarks-shared" || request.Cmd == "shared-task-history" || request.Cmd == "shared-task-chat" || request.Cmd == "shared-task-note" || request.Cmd == "usage-export" || request.Cmd == "codex-composer-commands" || request.Cmd == "local-endpoint-probe" || request.Cmd == "local-endpoint-benchmark" || request.Cmd == "harness-install" {
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
 				go func() {
@@ -476,7 +476,11 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 	case "usage-stats":
 		var value any
 		var err error
-		if request.Project != "" || len(request.Projects) != 0 {
+		if h, ok := handler.(interface {
+			UsageStatsForWindow(context.Context, string, []string, string, string, string, string) (any, error)
+		}); ok {
+			value, err = h.UsageStatsForWindow(ctx, request.Project, request.Projects, request.Alias, request.Text, request.Provider, request.Model)
+		} else if request.Project != "" || len(request.Projects) != 0 {
 			h, ok := handler.(interface {
 				UsageStatsForProjects(string, []string, string, string, string, string) (any, error)
 			})
@@ -1118,7 +1122,7 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 			return Response{OK: false, Error: err.Error()}
 		}
 		return Response{OK: true, Overview: raw}
-	case "benchmarks-state",
+	case "benchmarks-state", "benchmarks-shared",
 		"benchmarks-progress",
 		"benchmarks-start",
 		"benchmarks-cancel",
@@ -1126,7 +1130,7 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 		"benchmarks-profile-delete",
 		"benchmarks-run-delete",
 		"benchmarks-run-report":
-		return dispatchBenchmark(handler, request)
+		return dispatchBenchmark(ctx, handler, request)
 	case "local-endpoint-save":
 		h, ok := handler.(interface {
 			SaveLocalEndpoint(json.RawMessage) (any, error)

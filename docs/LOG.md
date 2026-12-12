@@ -2,6 +2,12 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-12 — T-464 / T-443 — Network reports and benchmark selection
+
+Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). Reduced recurring archive data, fixed filtered network totals and added read-only benchmark history on demand. The launch form now selects computers and categories separately and supports multiple effort levels for one model. See [the tenth pass](reports/2026-12-12-program-audit.md#tenth-pass-on-network-reports) and D-399 to D-400.
+
+The macOS race suite passed during this pass. Follow-up checks covered both Go toolchains, six build targets and both window engines. Recheck with separate computers, signed upgrades and account-backed models before rollout.
+
 ## 2026-12-12 — T-464 / T-443 — Shared archive discovery and chat reads
 
 Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). Added on-demand pages of older titles, conditional reads of saved messages and recovery on scroll. Reduced contention with concurrent writers and live watches. See [the ninth pass](reports/2026-12-12-program-audit.md#ninth-pass-on-shared-history) and D-397 to D-398.

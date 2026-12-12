@@ -16,26 +16,38 @@ type SuiteDef struct {
 	Category string `json:"category"` // coding | agents | reasoning | kotel
 }
 
+// PickerChoice is transient. Comparisons, saved profiles and launches keep
+// the exact participant ID, even when several levels share a selection row.
+type PickerChoice struct {
+	Peer       string `json:"peer,omitempty"`
+	Group      string `json:"group"`
+	Name       string `json:"name"`
+	Level      string `json:"level,omitempty"`
+	Runner     string `json:"runner,omitempty"`
+	Additional bool   `json:"additional,omitempty"`
+}
+
 // Participant identifies one concrete testable configuration:
 // (computer + provider + model + effort + engine + harness).
 type Participant struct {
-	Harness           string   `json:"harness,omitempty"`
-	HarnessVersion    string   `json:"harness_version,omitempty"`
-	ID                string   `json:"id"`
-	Computer          string   `json:"computer"`
-	Provider          string   `json:"provider"` // local | codex | claude | grok | antigravity | cursor
-	Model             string   `json:"model"`    // model selector passed to StartTask
-	Engine            string   `json:"engine,omitempty"`
-	Effort            string   `json:"effort,omitempty"`
-	Label             string   `json:"label"`
-	Sub               string   `json:"sub"`
-	Local             bool     `json:"local"`
-	UnavailableReason string   `json:"unavailable_reason,omitempty"`
-	LegacyIDs         []string `json:"-"`
-	RemotePeer        string   `json:"-"`
-	RemoteModel       string   `json:"-"`
-	Available         bool     `json:"available"`
-	ContextCap        int      `json:"context_cap,omitempty"`
+	Choice            *PickerChoice `json:"choice,omitempty"`
+	Harness           string        `json:"harness,omitempty"`
+	HarnessVersion    string        `json:"harness_version,omitempty"`
+	ID                string        `json:"id"`
+	Computer          string        `json:"computer"`
+	Provider          string        `json:"provider"` // local | codex | claude | grok | antigravity | cursor
+	Model             string        `json:"model"`    // model selector passed to StartTask
+	Engine            string        `json:"engine,omitempty"`
+	Effort            string        `json:"effort,omitempty"`
+	Label             string        `json:"label"`
+	Sub               string        `json:"sub"`
+	Local             bool          `json:"local"`
+	UnavailableReason string        `json:"unavailable_reason,omitempty"`
+	LegacyIDs         []string      `json:"-"`
+	RemotePeer        string        `json:"-"`
+	RemoteModel       string        `json:"-"`
+	Available         bool          `json:"available"`
+	ContextCap        int           `json:"context_cap,omitempty"`
 }
 
 // Profile is a reusable preset of participants and benchmark suites.
@@ -137,8 +149,15 @@ type StartRunRequest struct {
 	KotelVersion   string        `json:"-"`
 }
 
+type ReportSource struct {
+	Peer string `json:"peer"`
+	Name string `json:"name"`
+}
+
 // StateView is the full payload returned to the Benchmarks UI and MCP tools.
 type StateView struct {
+	Computers    []ReportSource     `json:"computers,omitempty"`
+	Sources      []ReportSource     `json:"sources,omitempty"`
 	Categories   []Category         `json:"categories"`
 	Catalog      []SuiteDef         `json:"catalog"`
 	Participants []Participant      `json:"participants"`

@@ -920,15 +920,15 @@ const iconSize = icon => icon.evaluate(node => {
         }
         if (pathname === '/api/usage-stats') {
           if (project === 'Site') return route.fulfill({json:{
-            project,total:{tasks:1,tokens:700,input_tokens:600,output_tokens:100},agents:[],computers:[],days:[],
+            project,missing:['Remote'],total:{tasks:1,tokens:700,input_tokens:600,output_tokens:100},agents:[],computers:[],days:[],
             recent:[otherStat],top:[otherStat],ranked:{oldest:[otherStat],fewest:[otherStat],longest:[otherStat],shortest:[otherStat]},
           }});
           if (holdFrameStats) {
-            frameStatsRequested();
+            frameStatsRequested(route.request());
             await holdFrameStats;
           }
           return route.fulfill({json:{
-            project,total:{tasks:3,tokens:22020000,input_tokens:21100000,output_tokens:920000},agents:[],computers:[],
+            project,reported:1,total:{tasks:3,tokens:22020000,input_tokens:21100000,output_tokens:920000},agents:[],computers:[],
             days:[{day:'2026-11-18',tokens:21600000,tasks:2},{day:'2026-11-19',tokens:420000,tasks:1}],
             models:['gpt-6.2-sol[effort=high]','claude-opus-5-5[effort=medium]','opus','grok-4.7-high-fast','cursor-grok-4.6-medium'].map(key=>({
               key,name:key,tasks:1,tokens:1,input_tokens:1,output_tokens:0,
@@ -1227,6 +1227,7 @@ const iconSize = icon => icon.evaluate(node => {
       const chart=page.locator('#stats-days .am-stats-curve-svg');
       await chart.waitFor();
       assert.equal(await chart.locator('.am-stats-curve-dot').count(),2);
+      assert.match(await page.locator('#stats-foot').textContent(),/сводки компьютеров сети/);
       await page.locator('#stats-spend').waitFor();
       const summaryAfter=await statsSummary.boundingBox();
       const reportsAfter=await reportGroup.boundingBox();
@@ -1370,20 +1371,27 @@ const iconSize = icon => icon.evaluate(node => {
       }));
       assert.equal(statsWidth.content,statsWidth.available,'Statistics table overflow at 600 px: '+JSON.stringify(statsWidth));
       await page.setViewportSize({width:1100,height:600});
-            const pendingFrame = new Promise(resolve => { frameStatsRequested = resolve; });
+      const pendingFrame = new Promise(resolve => { frameStatsRequested = resolve; });
       let releaseFrame;
       holdFrameStats = new Promise(resolve => { releaseFrame = resolve; });
       await page.locator('[data-tab=stats]').click();
-      await pendingFrame;
+      const previousStatsRequest = await pendingFrame;
       await chooseProject('Site');
       await page.locator('#stats-top').getByText(otherStat.title,{exact:true}).waitFor();
       assert.match(await page.locator('#stats-total-title').textContent(),/^700 /);
-      const lateFrame = page.waitForResponse(r => new URL(r.url()).pathname==='/api/usage-stats' && new URL(r.url()).searchParams.get('project')==='Frame');
+      await page.locator('#stats-network-note .am-notice-icon').waitFor();
+      assert.match(await page.locator('#stats-network-note').textContent(),/Remote/);
       releaseFrame();holdFrameStats=null;
-      await (await lateFrame).finished();
+      // A cancelled fetch can still finish on the wire. Neither outcome
+      // may replace the selected project's totals or its warning.
+      const lateFrame = await previousStatsRequest.response();
+      if (lateFrame) await lateFrame.finished();
+      else assert.ok(previousStatsRequest.failure());
+      assert.match(await page.locator('#stats-network-note').textContent(),/Remote/);
       assert.equal(await firstTitle(),otherStat.title);
       await chooseProject('Frame');
       await page.locator('#stats-top').getByText(stat.title,{exact:true}).waitFor();
+      assert.equal(await page.locator('#stats-network-note').isVisible(), false);
       await page.locator('[data-tab=tasks]').click();
       await page.locator('.am-task-title',{hasText:localTask.title}).click();
       const sender = page.locator('#thread .am-outgoing .am-meta').first();

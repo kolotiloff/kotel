@@ -400,11 +400,21 @@ func (s *Supervisor) UsageStatsFiltered(period, computer, agent, model string) (
 
 // UsageStatsForProjects scopes the statistics to the projects selected in the window.
 func (s *Supervisor) UsageStatsForProjects(project string, projects []string, period, computer, agent, model string) (any, error) {
-	since, err := usagePeriodStart(period, time.Now())
+	return s.UsageStatsForWindow(context.Background(), project, projects, period, computer, agent, model)
+}
+
+func (s *Supervisor) UsageStatsForWindow(ctx context.Context, project string, projects []string, period, computer, agent, model string) (any, error) {
+	now := time.Now()
+	since, err := usagePeriodStart(period, now)
 	if err != nil {
 		return nil, err
 	}
-	return s.store.UsageStatsFiltered(since, time.Local, computer, core.UsageFilter{Project: project, Projects: projects, Agent: agent, Model: model})
+	if !core.ValidUsageProjects(project, projects, true) {
+		return nil, core.ErrRejected
+	}
+	filter := core.UsageFilter{Project: project, Projects: projects, Agent: agent, Model: model}
+	reports := s.projectReports(ctx, since, now, computer, filter)
+	return s.store.UsageStatsWithReports(since, time.Local, computer, filter, reports)
 }
 
 // ExportUsage writes the selected projects' filtered history to a local JSON file.

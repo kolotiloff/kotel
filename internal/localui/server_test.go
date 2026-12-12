@@ -206,6 +206,7 @@ func TestDesktopBenchmarkRoutes(t *testing.T) {
 	for _, tc := range []struct{ path, method, cmd, alias, payload string }{
 		{"", "GET", "benchmarks-state", "", ""},
 		{"?progress=1", "GET", "benchmarks-progress", "", ""},
+		{"?peer=source&before=prior", "GET", "benchmarks-shared", "", ""},
 		{"/run-report?id=item", "GET", "benchmarks-run-report", "item", ""},
 		{"/start", "POST", "benchmarks-start", "", body},
 		{"/cancel", "POST", "benchmarks-cancel", "", ""},
@@ -217,6 +218,9 @@ func TestDesktopBenchmarkRoutes(t *testing.T) {
 			calls := 0
 			h := newDesktopHandler(host, "secret", func(_ context.Context, req control.Request) (control.Response, error) {
 				calls++
+				if tc.cmd == "benchmarks-shared" && (req.Computer != "source" || req.Before != "prior") {
+					t.Fatalf("shared results lost source or cursor: %+v", req)
+				}
 				if req.Cmd != tc.cmd || req.Alias != tc.alias || string(req.Payload) != tc.payload {
 					t.Fatalf("unexpected request: %+v", req)
 				}

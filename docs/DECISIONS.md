@@ -1712,3 +1712,17 @@ A listed title grants its requesting member read access to that task. It conveys
 Update D-316 for active and archived shared conversations. Display the last saved page for this membership immediately, then check its version without a long poll. Wait for confirmation before enabling input. Reuse an earlier page only at the requested boundary. A confirmed withdrawal clears the visible transcript and stored copy. A temporary outage leaves the saved text readable and schedules reconnection.
 
 Reserve foreground capacity when a live chat is waiting for changes. Retry a transient foreground chat read once, keeping the loading indicator and position. Allow another upward gesture after failure. When the source reports a changed boundary, refresh the tail once and reissue the requested read only if its boundary advanced. Never apply this read retry to sends.
+
+## D-399 — Compact shared cards and project usage on demand (T-464 / T-443)
+
+Refine D-397. Keep the seven-day publication window and the protocol ceiling of 50 cards per computer. Give ongoing and kept-open work priority. Publish at most 20 other finished cards without report text. Older archive pages and transcript reads still use D-397 and D-398.
+
+Keep D-090's daily totals for compatible unfiltered readers. A window showing selected projects asks capable executors for aggregate counts on demand. Count each executor's matching projects once. Use the reader's day boundaries and show missing sources. The detailed task table and export remain local. Do not copy the project archive for statistics.
+
+## D-400 — Read benchmark results and select configurations independently (T-464)
+
+A member of the current network can select a reachable computer advertising shared reports. Return read-only summaries for finished runs. Exclude profiles, notes, raw failures, trial output and launch configuration. Preserve score coverage and the grader version. Closing the window drops the remote view. Selecting a report source grants no right to run or cancel work there.
+
+Start each new comparison on this computer with all suites checked. List all computers first in the menu, followed by this computer and network members. Only the displayed configurations can be submitted. Keep a separate selector for all suites and each populated category. Individual checkboxes can override that selection.
+
+Group effort levels by computer, provider and model. Keep speed variants and external runners distinct. For enabled cloud models offer known additional levels from the same provider's catalog for explicit selection only. The account may reject them. Each selected level retains its own participant ID, result and profile entry. A unique local chat alias can label the corresponding endpoint. A benchmark never imports that agent's private instructions.

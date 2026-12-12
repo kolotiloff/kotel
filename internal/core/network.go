@@ -128,6 +128,7 @@ type NetReady struct {
 	Projects         []string `json:"projects"`
 	LauncherDisabled bool     `json:"launcher_disabled,omitempty"`
 	SharedHistory    bool     `json:"shared_history,omitempty"`
+	SharedReports    bool     `json:"shared_reports,omitempty"`
 }
 
 // NetOutgoing is one message waiting to be sent.
@@ -478,7 +479,7 @@ func (s *Store) SetNetwork(broker, self string, peers []NetPeer) error {
 // now.
 func (s *Store) NetPeers() ([]NetPeer, error) {
 	var out []NetPeer
-	err := s.tx(func(tx *sql.Tx) error {
+	err := s.readTx(func(tx *sql.Tx) error {
 		var err error
 		out, err = netPeers(tx)
 		return err

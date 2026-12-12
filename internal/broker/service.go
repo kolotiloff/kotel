@@ -119,6 +119,7 @@ type Service struct {
 	readySkip            time.Time
 	launcherDisabledSkip time.Time
 	sharedHistorySkip    time.Time
+	sharedReportsSkip    time.Time
 	// versionSkip is the same for the program version (T-078).
 	versionSkip time.Time
 	// computerSkip is the same for the computer's lasting id (T-132).
@@ -874,6 +875,7 @@ func (s *Service) ReportPresence(ctx context.Context) {
 	s.mu.Lock()
 	skipReady := time.Now().Before(s.readySkip)
 	skipLauncherDisabled := time.Now().Before(s.launcherDisabledSkip)
+	skipSharedReports := time.Now().Before(s.sharedReportsSkip)
 	skipSharedHistory := time.Now().Before(s.sharedHistorySkip)
 	if time.Now().Before(s.versionSkip) {
 		p.Version = ""
@@ -920,6 +922,11 @@ func (s *Service) ReportPresence(ctx context.Context) {
 		ready.LauncherDisabled = false
 		p.Ready = &ready
 	}
+	if skipSharedReports && p.Ready != nil {
+		ready := *p.Ready
+		ready.SharedReports = false
+		p.Ready = &ready
+	}
 	if skipSharedHistory && p.Ready != nil {
 		ready := *p.Ready
 		ready.SharedHistory = false
@@ -927,6 +934,19 @@ func (s *Service) ReportPresence(ctx context.Context) {
 	}
 	resp, err := reportRoster(call, *c, p)
 	peers := resp.Peers
+	if errors.Is(err, errPresenceRefused) && p.Ready != nil && p.Ready.SharedReports {
+		// Older brokers reject unknown fields in the readiness report.
+		ready := *p.Ready
+		ready.SharedReports = false
+		p.Ready = &ready
+		resp, err = reportRoster(call, *c, p)
+		peers = resp.Peers
+		if err == nil {
+			s.mu.Lock()
+			s.sharedReportsSkip = time.Now().Add(readyRetry)
+			s.mu.Unlock()
+		}
+	}
 	if errors.Is(err, errPresenceRefused) && p.Ready != nil && p.Ready.SharedHistory {
 		// Older brokers reject unknown fields in the readiness report.
 		ready := *p.Ready

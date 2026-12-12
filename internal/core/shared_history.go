@@ -97,6 +97,13 @@ func (s *Store) SharedHistorySource(broker, self, peer string, q SharedHistoryQu
 	return state, err
 }
 
+func attachedHistoryProject(tx *sql.Tx, project string) (bool, error) {
+	var visible bool
+	err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM projects p JOIN project_folders f ON f.project=p.name
+ WHERE p.name=? AND p.removed_at IS NULL AND f.folder<>'' AND f.computer=(SELECT value FROM meta WHERE key='computer_id'))`, project).Scan(&visible)
+	return visible, err
+}
+
 // Publish only visible completed tasks from this network. A page cannot
 // confer access to an arbitrary ID or allow sending to an old conversation.
 func (s *Store) ReadSharedHistory(broker, self, peer string, q SharedHistoryQuery) (SharedHistoryPage, error) {
@@ -111,10 +118,7 @@ func (s *Store) ReadSharedHistory(broker, self, peer string, q SharedHistoryQuer
 		if err != nil || !ok {
 			return false, err
 		}
-		var visible bool
-		err = tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM projects p JOIN project_folders f ON f.project=p.name
- WHERE p.name=? AND p.removed_at IS NULL AND f.folder<>'' AND f.computer=(SELECT value FROM meta WHERE key='computer_id'))`, q.Project).Scan(&visible)
-		return visible, err
+		return attachedHistoryProject(tx, q.Project)
 	}
 	var allowed bool
 	var published []string

@@ -294,7 +294,7 @@ window.kotelWindowReady=(async () => {
       });
       if(search){search.value='';empty.hidden=options.length>0;}
       menu.showPopover();trigger.setAttribute('aria-expanded','true');
-      positionPopover(menu,anchor||trigger,searchable?276:220,searchable||!!iconPaths);
+      positionPopover(menu,anchor||trigger,searchable?276:220,searchable||!!iconPaths||select.dataset.align==='end');
       if(search){list.scrollTop=0;search.focus({preventScroll:true});}
       else{
         const row=options[select.selectedIndex]||options[0];row?.scrollIntoView({block:'nearest'});
@@ -601,7 +601,7 @@ window.kotelWindowReady=(async () => {
   }
   let lastLocalModelsVersion='',onLocalModelsVersion=null;
   function setLocalModelsVersionHandler(fn){onLocalModelsVersion=typeof fn==='function'?fn:null;}
-  window.__kotelLocalAPI={api,postAPI,modelName,progressNotice,addNotice,placeNoticesLayer,showError,showNotice,inlineNotice,downloadNote,downloadNotice,downloadActionIcon,syncSelects,setLocalAgentNames,setLocalModelsVersionHandler};
+  window.__kotelLocalAPI={api,postAPI,modelName,progressNotice,addNotice,placeNoticesLayer,showError,showNotice,inlineNotice,computerIcon,providerIcon,providerName:id=>names[id]||id,effortRank:id=>effortLevels.indexOf(id.toLowerCase()),downloadNote,downloadNotice,downloadActionIcon,syncSelects,setLocalAgentNames,setLocalModelsVersionHandler};
   function minutes(from,to,now=Date.now()){
     const a=Date.parse(from),b=to?Date.parse(to):now;
     if(isNaN(a)||isNaN(b))return '';
@@ -2409,6 +2409,9 @@ window.kotelWindowReady=(async () => {
     if(head)layoutMachineRoles(head);
   }));
   const serverIconPaths=['M4 3h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM4 14h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2ZM6 7h1M6 18h1'];
+  function computerIcon(){
+    return svgIcon(['M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM12 17v3M8 20h8']);
+  }
   function machinePresence(online,local=false,lastSeen=''){
     const mark=el('span',undefined,'am-machine-presence'+(online?' online':''));
     const lastOnline=!online&&lastSeen?stamp(lastSeen):'';
@@ -2425,8 +2428,7 @@ window.kotelWindowReady=(async () => {
     signal.setAttribute('aria-hidden','true');
     // With the seven-unit round stroke, both diagonals span the 24-unit view box.
     if(!online)signal.append(svgIcon(['M3.5 3.5l17 17M20.5 3.5l-17 17']));
-    const glyph=['M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM12 17v3M8 20h8'];
-    mark.append(svgIcon(glyph),signal);
+    mark.append(computerIcon(),signal);
     return mark;
   }
   function currentTasksByComputer(){
@@ -8596,12 +8598,16 @@ window.kotelWindowReady=(async () => {
     }catch(error){showError(error);}
     finally{statsExporting=false;$('stats-export').disabled=!project;}
   }
+  let statsRead;
   async function loadStats(){
+    statsRead?.abort();
     const gen=++statsGen;
     const filters=statsFilters();
     if(!filters.project&&!filters.projects)return;
+    const read=statsRead=new AbortController();
+    const timer=setTimeout(()=>read.abort(),8000);
     try{
-      const s=await api('/api/usage-stats?'+statsQuery(filters),8000);
+      const s=await api('/api/usage-stats?'+statsQuery(filters),8000,read.signal);
       if(gen!==statsGen)return;
       if(!matchesStatsProject(s,filters)){stats=null;statsPending=false;renderStats();throw Error(tr('Фильтр не применён: обновите фоновый клиент.'));}
       s.forComputer=filters.computer;s.forPeriod=filters.period;stats=s;statsPending=false;renderStats();
@@ -8611,6 +8617,9 @@ window.kotelWindowReady=(async () => {
       if(stats&&!matchesStatsProject(stats,filters))stats=null;
       statsPending=false;renderStats();
       $('stats-total-title').textContent=tr('Статистика недоступна');$('stats-total-note').textContent=error.message;
+    }finally{
+      clearTimeout(timer);
+      if(statsRead===read)statsRead=null;
     }
   }
   // A new period, filter, computer or project keeps the shown numbers until
@@ -8748,6 +8757,11 @@ window.kotelWindowReady=(async () => {
       tr('Учитываются задачи выбранного проекта, известные этому компьютеру. Задача попадает в день, когда закончилась.');
     const changingProjects=!!stats&&!matchesStatsProject(stats,statsProjectScope());
     $('stats-foot').textContent=project?(changingProjects?tr('Загрузка статистики…'):statsNote):'';
+    const missing=!changingProjects&&stats?.missing?.length?stats.missing:[];
+    const note=$('stats-network-note');
+    note.hidden=!missing.length;
+    inlineNotice(note,missing.length?tr('Неполные данные. Нет сводки от {computers}.').replace('{computers}',()=>missing.join(', ')):'','warning');
+    if(!changingProjects&&stats?.reported)$('stats-foot').textContent=tr('Итоги включают сводки компьютеров сети. В таблице и экспорте только задачи, известные этому компьютеру.');
     $('stats-top').inert=changingProjects;
     $('stats-agent').value=statsAgent;
     root.querySelectorAll('[data-stats-sort]').forEach(b=>{
@@ -8819,7 +8833,8 @@ window.kotelWindowReady=(async () => {
     const list=statsSort==='recent'?(stats.recent||[]):statsSort==='tokens'?(stats.top||[]):stats.ranked?.[statsSort];
     const top=$('stats-top');top.replaceChildren();
     if(!list?.length){
-      const empty=el('td',list?tr('Пока пусто'):tr('Обновите фоновый клиент, чтобы использовать эту сортировку.'),'am-small am-muted');
+      const emptyLabel=stats.reported&&t.tasks?tr('На этом компьютере нет подходящих записей для таблицы.'):tr('Пока пусто');
+      const empty=el('td',list?emptyLabel:tr('Обновите фоновый клиент, чтобы использовать эту сортировку.'),'am-small am-muted');
       empty.colSpan=4;
       const row=el('tr');row.append(empty);top.append(row);return;
     }
@@ -10889,7 +10904,7 @@ window.kotelWindowReady=(async () => {
     groupSelect.addEventListener('change',()=>{remember('kotel-sidebar-group',groupSelect.value);renderMachines();});
   }
   $('lang-select').value=amLang;enhanceSelect($('lang-select'));enhanceSelect($('theme-select'));enhanceSelect($('project-select'),false,sidebarFilterIcon);enhanceSelect($('project-select-second'));enhanceSelect($('agent-filter'),false,sidebarFilterIcon);enhanceSelect($('stats-project'));enhanceSelect($('stats-agent'));enhanceSelect($('stats-model'));enhanceSelect($('host-scope'));enhanceSelect($('host-address'));
-  for(const id of ['bench-cat-select','bench-run-select','bench-compare-select'])if($(id))enhanceSelect($(id));
+  for(const id of ['bench-source','bench-cat-select','bench-run-select','bench-compare-select','bench-create-computer','bench-create-preset'])if($(id))enhanceSelect($(id));
   if($('local-ep-engine'))enhanceSelect($('local-ep-engine'));
   if($('local-ep-mem'))enhanceSelect($('local-ep-mem'));
   if($('local-ep-share'))enhanceSelect($('local-ep-share'));
@@ -11684,7 +11699,7 @@ window.kotelWindowReady=(async () => {
       if(target.style.getPropertyValue('--am-gutter')!==value)target.style.setProperty('--am-gutter',value);
     }
   });});
-  root.querySelectorAll('.am-screen:not(.am-settings-views > .am-screen),.am-queue-list,.am-dialog-body:not(#agent-setup > .am-dialog-body),.am-machines,.am-stats-reports,.am-answer-queue > ol').forEach(element=>gutterObserver.observe(element));
+  root.querySelectorAll('.am-screen:not(.am-settings-views > .am-screen),.am-queue-list,.am-dialog-body:not(#agent-setup > .am-dialog-body),.am-machines,.am-stats-reports,.am-bench-participants,.am-answer-queue > ol').forEach(element=>gutterObserver.observe(element));
   function saveFeedPosition(){
     const recent=recentTaskFeeds.get(feedShown);
     if(recent?.snapshot===feed&&feedShown===selectedTask&&!draftOpen&&chatHasLayout()&&

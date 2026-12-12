@@ -44,7 +44,7 @@ func TestSharedTasks(t *testing.T) {
 	if len(mine) != 2 || mine[0].ID != running || mine[1].ID != done {
 		t.Fatalf("shared %+v", mine)
 	}
-	if m := mine[1]; m.Project != "Game" || m.Agent != "codex" || m.State != "done" || m.Tokens != 1200 || m.StartedAt == "" || m.Model != "gpt-6.2-sol[effort=high]" || m.FinishedAt == "" || len([]rune(m.Report)) != MaxSharedReport {
+	if m := mine[1]; m.Project != "Game" || m.Agent != "codex" || m.State != "done" || m.Tokens != 1200 || m.StartedAt == "" || m.Model != "gpt-6.2-sol[effort=high]" || m.FinishedAt == "" || m.Report != "" {
 		t.Fatalf("done task %+v", m)
 	}
 	if m := mine[0]; m.State != "running" || m.Report != "" || m.Title != "Build" {

@@ -138,7 +138,17 @@ echo '{"type":"turn.completed","usage":{"input_tokens":3,"output_tokens":1}}'
 		t.Fatal(eps, e)
 	}
 	var ids []string
+	luna := map[string]string{}
 	for _, p := range s.discoverBenchmarkParticipants() {
+		if p.Provider == "codex" {
+			if p.Choice == nil || p.Choice.Name != "gpt-6-luna" || p.Choice.Additional != (p.Choice.Level != "high") {
+				t.Fatalf("unexpected model option: %+v", p)
+			}
+			luna[p.Choice.Level] = p.ID
+			if p.Choice.Additional {
+				continue
+			}
+		}
 		if p.Provider == "codex" || p.Local && p.Effort == "High" && p.Harness == "" {
 			ids = append(ids, p.ID)
 		}
@@ -159,6 +169,31 @@ echo '{"type":"turn.completed","usage":{"input_tokens":3,"output_tokens":1}}'
 		if trial.Provider == "codex" && trial.Status != "passed" || trial.Local && trial.Status != "failed" {
 			t.Fatalf("%+v", trial)
 		}
+	}
+	if luna["high"] == "" || luna["low"] == "" || luna["medium"] == "" {
+		t.Fatal("missing effort settings", luna)
+	}
+	pair, _ := json.Marshal(benchmarks.StartRunRequest{ParticipantIDs: []string{luna["low"], luna["high"]}, BenchmarkIDs: []string{"ifbench"}, SaveProfile: true})
+	if _, e = s.BenchmarksStart(pair); e != nil {
+		t.Fatal(e)
+	}
+	s.benchRunner.Wait()
+	runs, e = s.benchStore.ListRuns(1, true)
+	if e != nil || len(runs) != 1 || len(runs[0].Trials) != 2 || len(runs[0].Scores["ifbench"]) != 2 {
+		t.Fatal("missing comparison", runs, e)
+	}
+	for _, level := range []string{"low", "high"} {
+		if runs[0].Scores["ifbench"][luna[level]] != 100 {
+			t.Fatal("missing score for", level)
+		}
+	}
+	profiles, e := s.benchStore.ListProfiles()
+	if e != nil || len(profiles) != 1 || strings.Join(profiles[0].Participants, ",") != luna["low"]+","+luna["high"] {
+		t.Fatal("profile lost levels", profiles, e)
+	}
+	agents, e := store.ComputerAgents()
+	if e != nil || len(agents) != 1 || strings.Join(agents[0].Models, ",") != "gpt-6-luna[effort=high]" {
+		t.Fatal("benchmark changed the configured selections")
 	}
 	if e = os.Remove(cli); e != nil {
 		t.Fatal(e)

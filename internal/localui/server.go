@@ -280,6 +280,9 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			return
 		}
 		deadline := 3 * time.Second
+		if r.URL.Path == "/api/usage-stats" {
+			deadline = 7 * time.Second
+		}
 		if r.URL.Path == "/api/agent-login" || r.URL.Path == "/api/agent-logout" || r.URL.Path == "/api/agent-trust" || r.URL.Path == "/api/agent-install" || r.URL.Path == "/api/agent-find" {
 			deadline = 5 * time.Second
 		}

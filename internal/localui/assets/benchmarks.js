@@ -39,8 +39,18 @@
     catalog: [],
     participants: [],
     profiles: [],
-    runs: [],
+    localRuns: [],
+    sources: [],
+    computers: [],
+    source: '',
+    localSelection: '',
+    remoteRuns: [],
+    next: '',
+    loading: false,
+    failed: false,
+    get runs() { return this.source ? this.remoteRuns : this.localRuns; },
     active: null,
+    stopping: '',
     selectedRunId: '',
     compareRunId: '',
     hiddenParticipants: new Set(),
@@ -61,7 +71,7 @@
 
   function displayLabel(label, model) {
     if (!model || !label?.endsWith(model) || !bridge()?.modelName) return label;
-    return label.slice(0, -model.length) + bridge().modelName(model);
+    return label.slice(0, -model.length) + bridge().modelName(model).replace(/\bXhigh(?= Fast$|$)/, 'Extra High');
   }
 
   function currentRun() {
@@ -122,6 +132,13 @@
   }
 
   function syncSelects() {
+    const source = $('bench-source');
+    const options = [{peer: '', name: tr('Этот компьютер')}, ...state.sources];
+    if (source.options.length !== options.length || options.some((p, i) =>
+      source.options[i].value !== p.peer || source.options[i].text !== p.name)) {
+      source.replaceChildren(...options.map(p => new Option(p.name, p.peer)));
+    }
+    source.value = state.source;
     const catSel = $('bench-cat-select');
     const runSel = $('bench-run-select');
     const cmpSel = $('bench-compare-select');
@@ -166,14 +183,16 @@
   function renderActiveBanner() {
     const banner = $('bench-live-banner');
     if (!banner) return;
-    const act = state.active;
+    const act = !state.source && state.active;
     banner.hidden = !act;
     if (!act) return;
     const title = $('bench-live-title');
     const prog = $('bench-live-progress');
     const fill = $('bench-live-fill');
     const detail = $('bench-live-detail');
-    if (title) title.textContent = `Выполняется: ${act.profile_name || 'бенчмарк'}`;
+    const stopping = state.stopping === act.run_id;
+    $('bench-cancel-btn').disabled = stopping;
+    if (title) title.textContent = stopping ? tr('Остановка бенчмарка…') : `Выполняется: ${act.profile_name || 'бенчмарк'}`;
     if (prog) prog.textContent = `${act.done_trials} / ${act.total_trials}`;
     const pct = act.total_trials > 0 ? Math.round((act.done_trials / act.total_trials) * 100) : 0;
     if (fill) fill.style.width = `${pct}%`;
@@ -432,11 +451,18 @@
           benchmark_ids: r.benchmarks || [],
         });
       });
-      actions.append(openBtn, rerunBtn);
+      actions.append(openBtn);
+      if (!state.source) actions.append(rerunBtn);
       card.append(info, actions);
       list.append(card);
     }
     host.append(list);
+    if (state.source && state.next && !state.loading && !state.failed) {
+      const more = el('button', 'am-plain', tr('Показать ещё'));
+      more.type = 'button';
+      more.onclick = () => readSource(state.next);
+      host.append(more);
+    }
   }
 
   function renderProfiles() {
@@ -497,11 +523,7 @@
     $('bench-panel-perf').hidden = next !== 'perf';
     $('bench-panel-history').hidden = next !== 'history';
     $('bench-panel-profiles').hidden = next !== 'profiles';
-    $('bench-toolbar').hidden = (next !== 'bars' && next !== 'perf') || !currentRun();
-    const rerunBtn = $('bench-rerun-btn');
-    if (rerunBtn) rerunBtn.hidden = (next !== 'bars' && next !== 'perf') || !currentRun();
-    const catWrap = $('bench-cat-wrap');
-    if (catWrap) catWrap.hidden = next !== 'bars';
+    if (next === 'profiles' && state.source) selectSource('');
     render();
   }
 
@@ -511,106 +533,274 @@
     renderActiveBanner();
     renderLegend();
     const hasRun = !!currentRun();
-    const toolbar = $('bench-toolbar');
-    if (toolbar) toolbar.hidden = (state.mode !== 'bars' && state.mode !== 'perf') || !hasRun;
+    const controls = (state.mode === 'bars' || state.mode === 'perf') && hasRun;
+    const showSource = state.mode !== 'profiles' && state.sources.length > 0;
+    $('bench-toolbar').hidden = !controls && !showSource;
+    $('bench-source-wrap').hidden = !showSource;
+    $('bench-result-controls').hidden = !controls;
+    $('bench-cat-wrap').hidden = state.mode !== 'bars' || !controls;
     const rerunBtn = $('bench-rerun-btn');
     if (rerunBtn) {
-      rerunBtn.hidden = (state.mode !== 'bars' && state.mode !== 'perf') || !hasRun;
+      rerunBtn.hidden = !controls || !!state.source;
       rerunBtn.disabled = !!state.active;
     }
     const newBtn = $('bench-new-btn');
     if (newBtn) {
-      newBtn.hidden = false;
+      newBtn.hidden = !!state.source;
       newBtn.disabled = !!state.active;
     }
 
-    if (state.mode === 'bars') renderBars();
+    const host = $('bench-panel-' + state.mode);
+    if (state.source && !hasRun) {
+      host.replaceChildren();
+      if (!state.loading && !state.failed) renderEmptyState(host, tr('Замеров пока нет'), tr('На этом компьютере нет завершённых замеров.'));
+    } else if (state.mode === 'bars') renderBars();
     else if (state.mode === 'perf') renderPerf();
     else if (state.mode === 'history') renderHistory();
     else renderProfiles();
+    if (state.source && (state.loading || state.failed) && (!hasRun || state.mode === 'history')) {
+      const row = el('div', 'am-bench-controls');
+      const message = el('p', 'am-small am-muted');
+      message.setAttribute('role', 'status');
+      bridge().inlineNotice(message, state.loading ? tr('Загружаем…') : tr('Не удалось получить результаты бенчмарков'),
+        state.loading ? 'working' : 'warning');
+      row.append(message);
+      if (state.failed) {
+        const retry = el('button', 'am-plain', tr('Повторить'));
+        retry.type = 'button';
+        retry.onclick = () => readSource(state.next);
+        row.append(retry);
+      }
+      host.append(row);
+    }
   }
 
   function updateCreateSummary() {
     const mCount = document.querySelectorAll('#bench-create-participants input:checked').length;
-    const bCount = document.querySelectorAll('#bench-create-suites input:checked').length;
+    const suites = [...document.querySelectorAll('#bench-create-suites input')];
+    const bCount = suites.filter(cb => cb.checked).length;
+    const preset = $('bench-create-preset');
+    const match = [...preset.options].find(opt => opt.value && bCount &&
+      suites.every(cb => cb.checked === (opt.value === 'all' || cb.dataset.cat === opt.value)));
+    const custom = preset.querySelector('option[value=""]');
+    if (!match && !custom) {
+      const label = new Option(tr('Свой набор'), '');
+      label.disabled = true;
+      preset.append(label);
+    } else if (match) custom?.remove();
+    preset.value = match?.value || '';
+    preset.disabled = !suites.length;
+    bridge().syncSelects();
     const sum = $('bench-create-summary');
-    if (sum) sum.textContent = `${ruPlural(mCount, 'модель', 'модели', 'моделей')} × ${ruPlural(bCount, 'бенчмарк', 'бенчмарка', 'бенчмарков')}`;
+    if (sum) sum.textContent = `${ruPlural(mCount, 'вариант', 'варианта', 'вариантов')} × ${ruPlural(bCount, 'бенчмарк', 'бенчмарка', 'бенчмарков')}`;
     const btn = $('bench-create-start');
     if (btn) btn.disabled = mCount === 0 || bCount === 0;
   }
 
+  function createGroup(host, title, icon) {
+    const group = el('div', 'am-bench-choice-group');
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-label', title);
+    const heading = el('div', 'am-bench-choice-group-title');
+    if (icon) heading.append(icon);
+    heading.append(el('span', '', title));
+    group.append(heading);
+    host.append(group);
+    return group;
+  }
+
+  function choiceInput(id, checked, disabled) {
+    const cb = el('input', 'am-checkbox');
+    cb.type = 'checkbox';
+    cb.value = id;
+    cb.checked = checked;
+    cb.disabled = disabled;
+    cb.addEventListener('change', updateCreateSummary);
+    return cb;
+  }
+
+  function createModelRow(group, entries, selected) {
+    const api = bridge();
+    const [first] = entries;
+    const provider = first.local ? 'local' : first.provider;
+    const choice = first.choice;
+    const base = first.local ? choice?.name : choice && api.modelName(choice.name);
+    const title = base ? api.providerName(provider) + ' ' + base : first.label;
+    const single = !choice?.level;
+    const row = el(single ? 'label' : 'div', 'am-bench-model');
+    const heading = el('span', 'am-bench-model-name');
+    if (provider) heading.append(api.providerIcon(provider));
+    const copy = el('span', 'am-bench-check-copy');
+    copy.append(el('span', '', title));
+    if (first.local) {
+      const runner = first.harness ? [choice?.runner || first.harness, first.harness_version].filter(Boolean).join(' ') : 'Kotel Harness';
+      copy.append(el('span', 'am-bench-check-sub', [first.engine, runner].filter(Boolean).join(', ')));
+    }
+    heading.append(copy);
+    row.append(heading);
+    if (single) {
+      const cb = choiceInput(first.id, selected.has(first.id), !first.available);
+      row.append(cb);
+    } else {
+      const levels = el('div', 'am-bench-levels');
+      levels.setAttribute('role', 'group');
+      levels.setAttribute('aria-label', title);
+      if (!first.local) entries.sort((a, b) => api.effortRank(a.choice.level) - api.effortRank(b.choice.level));
+      for (const p of entries) {
+        const value = p.choice.level;
+        const level = value.toLowerCase() === 'xhigh' ? 'Extra High' : p.local ? value : value.charAt(0).toUpperCase() + value.slice(1);
+        const label = el('label', 'am-bench-level');
+        label.title = p.choice.additional ? p.label + '\n' + tr('Дополнительный уровень для сравнения') : p.label;
+        label.append(choiceInput(p.id, selected.has(p.id), !p.available), el('span', '', level));
+        levels.append(label);
+      }
+      row.append(levels);
+    }
+    const warnings = new Set(entries.filter(p => !p.available).map(p => tr(p.unavailable_reason || 'Модель недоступна')));
+    if (warnings.size) {
+      const note = el('span', 'am-bench-check-sub');
+      api.inlineNotice(note, [...warnings].join(', '), 'warning');
+      row.append(note);
+    }
+    group.append(row);
+  }
+
+  function renderComputerPicker() {
+    const picker = $('bench-create-computer');
+    const host = $('bench-create-participants');
+    const local = tr('Этот компьютер');
+    const groups = new Map([['', {name: local, items: []}]]);
+    for (const {peer, name} of state.computers) {
+      if (peer) groups.set(peer, {name: name || peer, items: []});
+    }
+    for (const p of state.participants) {
+      // Older supervisors identified a network endpoint only in its ID.
+      const peer = p.choice?.peer || (p.id.startsWith('netlocal:') ? p.id.split(':')[1] : '');
+      if (!groups.has(peer)) groups.set(peer, {name: p.computer || peer, items: []});
+      const group = groups.get(peer);
+      if (!peer && p.computer) group.name = p.computer;
+      group.items.push(p);
+    }
+    picker.replaceChildren(new Option(tr('Все'), '*'), new Option(local, ''));
+    const names = new Map();
+    for (const [peer, group] of groups) {
+      const n = 1 + (names.get(group.name) || 0);
+      names.set(group.name, n);
+      if (n > 1) group.name += ' (' + n + ')';
+      if (peer) picker.append(new Option(group.name, peer));
+    }
+    picker.value = '';
+    const show = (initial) => {
+      const scope = picker.value;
+      const keep = new Set(initial ? [] : Array.from(host.querySelectorAll('input:checked'), i => i.value));
+      host.replaceChildren();
+      const visible = scope === '*' ? [...groups.values()] : [groups.get(scope)];
+      const selected = new Set();
+      for (const {items} of visible) {
+        for (const p of items) if (keep.has(p.id)) selected.add(p.id);
+      }
+      const defaults = initial || (scope !== '*' && !selected.size);
+      for (const {name, items} of visible) {
+        if (!items.length) continue;
+        const group = createGroup(host, name, bridge().computerIcon());
+        const rows = new Map();
+        for (const p of items) {
+          const manual = p.harness || p.choice?.additional || /^(xhigh|max|ultra)$/i.test(p.choice?.level);
+          if (defaults && p.available && !manual && selected.size < 2) selected.add(p.id);
+          const key = p.choice?.level ? p.choice.group : p.id;
+          if (!rows.has(key)) rows.set(key, []);
+          rows.get(key).push(p);
+        }
+        for (const entries of rows.values()) createModelRow(group, entries, selected);
+      }
+      if (!host.childElementCount) {
+        const message = scope && scope !== '*' ? 'Нет доступных по сети моделей на этом компьютере.'
+          : 'Нет настроенных агентов или локальных моделей. Добавьте модель в Настройках → Агенты.';
+        host.append(el('p', 'am-small am-muted', tr(message)));
+      }
+      host.scrollTop = 0;
+    };
+    picker.onchange = () => {
+      show(false);
+      updateCreateSummary();
+    };
+    show(true);
+  }
+
   function renderCreateModal() {
-    const pHost = $('bench-create-participants');
-    if (pHost) {
-      pHost.replaceChildren();
-      if (!state.participants.length) {
-        pHost.append(el('p', 'am-small am-muted', 'Нет настроенных агентов или локальных моделей. Добавьте модель в Настройках → Агенты.'));
-      } else {
-        const byComp = new Map();
-        for (const p of state.participants) {
-          if (!byComp.has(p.computer)) byComp.set(p.computer, []);
-          byComp.get(p.computer).push(p);
-        }
-        let defaultChecked = 0;
-        for (const [comp, items] of byComp) {
-          pHost.append(el('div', 'am-bench-group-title', comp));
-          for (const p of items) {
-            const lbl = el('label', 'am-bench-check-row');
-            const cb = document.createElement('input');
-            cb.type = 'checkbox';
-            cb.className = 'am-checkbox';
-            cb.value = p.id;
-            cb.disabled = !p.available;
-            if (p.available && !p.harness && defaultChecked < 2) {
-              cb.checked = true;
-              defaultChecked++;
-            }
-            cb.addEventListener('change', updateCreateSummary);
-            lbl.append(cb, el('span', '', p.label), el('span', 'am-bench-check-sub', p.available ? (p.sub || '') : [p.sub, p.unavailable_reason || 'недоступен'].filter(Boolean).join(', ')));
-            pHost.append(lbl);
-          }
-        }
+    renderComputerPicker();
+    const sHost = $('bench-create-suites');
+    sHost.replaceChildren();
+    const preset = $('bench-create-preset');
+    preset.replaceChildren(new Option(tr('Все'), 'all'));
+    for (const cat of state.categories.filter((c) => c.id !== 'all')) {
+      const items = state.catalog.filter((b) => b.category === cat.id);
+      if (!items.length) continue;
+      const label = cat.id === 'kotel' ? 'Kotel' : tr(cat.label);
+      preset.append(new Option(label, cat.id));
+      const group = createGroup(sHost, label);
+      for (const b of items) {
+        const label = el('label', 'am-bench-check-row');
+        const cb = choiceInput(b.id, true, false);
+        cb.dataset.cat = b.category;
+        label.append(cb, el('span', '', b.name));
+        group.append(label);
       }
     }
-
-    const sHost = $('bench-create-suites');
-    if (sHost) {
-      sHost.replaceChildren();
-      for (const cat of state.categories.filter((c) => c.id !== 'all')) {
-        const items = state.catalog.filter((b) => b.category === cat.id);
-        if (!items.length) continue;
-        sHost.append(el('div', 'am-bench-group-title', cat.label));
-        for (const b of items) {
-          const lbl = el('label', 'am-bench-check-row');
-          const cb = document.createElement('input');
-          cb.type = 'checkbox';
-          cb.className = 'am-checkbox';
-          cb.value = b.id;
-          cb.dataset.cat = b.category;
-          cb.checked = b.category === 'kotel';
-          cb.addEventListener('change', updateCreateSummary);
-          lbl.append(cb, el('span', '', b.name));
-          sHost.append(lbl);
-        }
-      }
-      if (!sHost.childElementCount) {
-        sHost.append(el('p', 'am-small am-muted', 'Список бенчмарков не загружен.'));
-      }
+    if (!sHost.childElementCount) {
+      sHost.append(el('p', 'am-small am-muted', 'Список бенчмарков не загружен.'));
     }
     const noteInput = $('bench-create-note');
     if (noteInput) noteInput.value = '';
     updateCreateSummary();
   }
 
-  function applyServerState(data) {
-    if (!data) return;
-    state.categories = Array.isArray(data.categories) ? data.categories : [];
-    state.catalog = Array.isArray(data.catalog) ? data.catalog : [];
-    state.participants = Array.isArray(data.participants) ? data.participants : [];
-    state.profiles = Array.isArray(data.profiles) ? data.profiles : [];
-    state.runs = Array.isArray(data.runs) ? data.runs : [];
+  let sourceRequest;
+  function selectSource(peer) {
+    sourceRequest?.abort();
+    if (!state.source) state.localSelection = state.selectedRunId;
+    state.source = peer;
+    state.selectedRunId = peer ? '' : state.localSelection;
+    state.compareRunId = '';
+    state.hiddenParticipants.clear();
+    state.remoteRuns = [];
+    state.next = '';
+    state.loading = state.failed = false;
+    if (peer) readSource('');
+    showProgress();
+  }
+
+  async function readSource(before) {
+    if (!state.source || state.loading) return;
+    const request = sourceRequest = new AbortController();
+    const params = new URLSearchParams({peer: state.source});
+    if (before) params.set('before', before);
+    state.loading = true;
+    state.failed = false;
+    render();
+    const timeout = setTimeout(() => request.abort(), 18000);
+    try {
+      const res = await bridge().api('/api/benchmarks?' + params, 18000, request.signal);
+      if (request !== sourceRequest || !state.source) return;
+      if (!Array.isArray(res?.result?.runs)) throw Error('missing results');
+      formatParticipants(res.result.runs);
+      state.remoteRuns.push(...res.result.runs);
+      state.next = res.result.next || '';
+      if (!state.selectedRunId) state.selectedRunId = state.remoteRuns[0]?.id || '';
+    } catch (_) {
+      if (request === sourceRequest && state.source) state.failed = true;
+    } finally {
+      clearTimeout(timeout);
+      if (request === sourceRequest && state.source) {
+        state.loading = false;
+        render();
+      }
+    }
+  }
+
+  function formatParticipants(runs) {
     // Older snapshots embedded the harness separator in the display label.
-    for (const run of [state, ...state.runs]) {
+    for (const run of runs) {
       for (const p of run.participants || []) {
         if (!p.local) p.label = displayLabel(p.label, p.model);
         if (p.harness) {
@@ -619,6 +809,19 @@
         }
       }
     }
+  }
+
+  function applyServerState(data) {
+    if (!data) return;
+    state.categories = Array.isArray(data.categories) ? data.categories : [];
+    state.catalog = Array.isArray(data.catalog) ? data.catalog : [];
+    state.participants = Array.isArray(data.participants) ? data.participants : [];
+    state.profiles = Array.isArray(data.profiles) ? data.profiles : [];
+    state.localRuns = Array.isArray(data.runs) ? data.runs : [];
+    state.sources = Array.isArray(data.sources) ? data.sources : [];
+    state.computers = Array.isArray(data.computers) ? data.computers : state.sources;
+    if (state.source && !state.sources.some(p => p.peer === state.source)) selectSource('');
+    formatParticipants([state, ...state.localRuns]);
     trackRun(data.active || null);
     state.loaded = true;
 
@@ -632,6 +835,7 @@
     const dlg = $('bench-dialog');
     if (!dlg.open) dlg.showModal();
     if (id) {
+      if (state.source) selectSource('');
       state.selectedRunId = id;
       state.hiddenParticipants.clear();
       setMode('bars');
@@ -642,11 +846,11 @@
 
   function showProgress(unavailable = false) {
     const a = state.active;
-    const hidden = !a || $('bench-dialog').open;
+    const hidden = !a || ($('bench-dialog').open && !state.source);
     bridge()?.progressNotice?.(hidden ? null : {
       key: 'benchmark-progress-' + a.run_id,
       kind: 'working',
-      title: tr('Идёт бенчмарк'),
+      title: state.stopping === a.run_id ? tr('Остановка бенчмарка…') : tr('Идёт бенчмарк'),
       count: a.done_trials + ' / ' + a.total_trials,
       text: unavailable ? tr('Не удалось обновить прогресс')
         : [a.current_label || a.profile_name, a.current_suite].filter(Boolean).join('\n'),
@@ -655,7 +859,7 @@
   }
 
   function showResult(id) {
-    const run = state.runs.find(r => r.id === id);
+    const run = state.localRuns.find(r => r.id === id);
     const [kind, title] = ({
       completed: ['good', tr('Бенчмарк завершён')],
       partial: ['warning', tr('Бенчмарк завершён частично')],
@@ -670,6 +874,7 @@
   function trackRun(active) {
     const previous = state.active?.run_id;
     state.active = active;
+    if (state.stopping !== active?.run_id) state.stopping = '';
     if (active) active.current_label = displayLabel(active.current_label, active.current_model);
     showProgress();
     if (previous && previous !== active?.run_id) showResult(previous);
@@ -717,7 +922,7 @@
 
   async function startRealRun(payload) {
     const b = bridge();
-    if (!b?.postAPI || starting || state.active) return;
+    if (!b?.postAPI || starting || state.active || state.source) return;
     starting = true;
     try {
       const res = await b.postAPI('/api/benchmarks/start', payload, 15000);
@@ -743,21 +948,30 @@
 
   async function cancelRealRun() {
     const b = bridge();
-    if (!b || !b.postAPI) return;
+    const id = state.active?.run_id;
+    if (!b?.postAPI || !id || state.stopping) return;
+    state.stopping = id;
+    renderActiveBanner();
+    showProgress();
     try {
-      await b.postAPI('/api/benchmarks/cancel', {}, 10000);
-      b.showNotice?.('Остановка бенчмарка…');
-      await refreshState();
+      const reply = await b.postAPI('/api/benchmarks/cancel', {}, 10000);
+      if (reply?.result?.cancelled === false && state.stopping === id) state.stopping = '';
     } catch (err) {
+      if (state.stopping === id) state.stopping = '';
       b.showError?.(err);
     }
+    renderActiveBanner();
+    showProgress();
+    await refreshState();
   }
 
   async function openCreateDialog() {
     const createDlg = $('bench-create-dialog');
+    if (!createDlg) return;
     if (!state.loaded) await refreshState();
     renderCreateModal();
-    if (createDlg && !createDlg.open) createDlg.showModal();
+    if (!createDlg.open) createDlg.showModal();
+    for (const list of createDlg.querySelectorAll('.am-dialog-body, .am-bench-participants')) list.scrollTop = 0;
     bridge()?.placeNoticesLayer?.();
   }
 
@@ -769,7 +983,14 @@
 
     openBtn.addEventListener('click', () => openBenchmark());
     $('bench-close')?.addEventListener('click', () => dlg.close());
-    dlg.addEventListener('close', () => showProgress());
+    dlg.addEventListener('close', () => {
+      if (state.source) selectSource('');
+      else showProgress();
+    });
+    $('bench-source').addEventListener('change', event => {
+      selectSource(event.target.value);
+      if (!state.source) render();
+    });
     createDlg?.addEventListener('close', () => bridge()?.placeNoticesLayer?.());
     refreshState(true);
 
@@ -808,24 +1029,28 @@
     $('bench-create-close')?.addEventListener('click', () => createDlg?.close());
     $('bench-create-cancel')?.addEventListener('click', () => createDlg?.close());
 
-    document.querySelectorAll('[data-bench-preset]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const preset = btn.dataset.benchPreset;
-        document.querySelectorAll('#bench-create-suites input[type="checkbox"]').forEach((cb) => {
-          if (preset === 'all') cb.checked = true;
-          else if (preset === 'coding') cb.checked = cb.dataset.cat === 'coding';
-          else if (preset === 'kotel') cb.checked = cb.dataset.cat === 'kotel';
-        });
-        updateCreateSummary();
-      });
+    $('bench-create-preset').addEventListener('change', event => {
+      const preset = event.target.value;
+      if (!preset) return;
+      const list = $('bench-create-suites');
+      for (const cb of list.querySelectorAll('input')) {
+        cb.checked = preset === 'all' || cb.dataset.cat === preset;
+      }
+      const first = list.querySelector('input:checked')?.closest('[role=group]');
+      if (first && list.scrollHeight > list.clientHeight) {
+        list.scrollTop += first.getBoundingClientRect().top - list.getBoundingClientRect().top - list.clientTop;
+      }
+      updateCreateSummary();
     });
 
     $('bench-create-start')?.addEventListener('click', () => {
       const note = $('bench-create-note')?.value.trim() || '';
       const models = Array.from(document.querySelectorAll('#bench-create-participants input:checked')).map((i) => i.value);
-      const benches = Array.from(document.querySelectorAll('#bench-create-suites input:checked')).map((i) => i.value);
+      // Grouping for display must not change execution order.
+      const selected = new Set(Array.from(document.querySelectorAll('#bench-create-suites input:checked'), cb => cb.value));
+      const benches = state.catalog.filter(b => selected.has(b.id)).map(b => b.id);
       if (!models.length || !benches.length) return;
-      const profName = note || `${ruPlural(models.length, 'модель', 'модели', 'моделей')}, ${ruPlural(benches.length, 'бенчмарк', 'бенчмарка', 'бенчмарков')}`;
+      const profName = note || `${ruPlural(models.length, 'вариант', 'варианта', 'вариантов')}, ${ruPlural(benches.length, 'бенчмарк', 'бенчмарка', 'бенчмарков')}`;
       const saveProfile = !!$('bench-create-save-profile')?.checked;
       createDlg?.close();
       startRealRun({

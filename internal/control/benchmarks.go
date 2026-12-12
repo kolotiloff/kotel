@@ -1,12 +1,23 @@
 package control
 
-import "encoding/json"
+import (
+	"context"
+	"encoding/json"
+)
 
 // Keep command-specific capability checks for partial clients.
-func dispatchBenchmark(handler any, request Request) Response {
+func dispatchBenchmark(ctx context.Context, handler any, request Request) Response {
 	var data any
 	var err error
 	switch request.Cmd {
+	case "benchmarks-shared":
+		h, ok := handler.(interface {
+			SharedBenchmarkResults(context.Context, string, string) (any, error)
+		})
+		if !ok {
+			return Response{Error: "unsupported"}
+		}
+		data, err = h.SharedBenchmarkResults(ctx, request.Computer, request.Before)
 	case "benchmarks-state":
 		h, ok := handler.(interface{ BenchmarksState() (any, error) })
 		if !ok {

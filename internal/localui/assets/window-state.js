@@ -192,9 +192,9 @@ window.createWindowNotices=function({$,el,remember,paneHost,activityMark,updateP
     const box=$('notices');
     if(!box)return;
     const close=box.parentNode?.querySelector(':scope > .am-dialog-header .am-close-x');
-    const card=box.querySelector('.am-notice-working');
-    const rect=card?.getBoundingClientRect(),control=close?.getBoundingClientRect();
-    if(control&&rect&&rect.top<control.bottom&&rect.bottom>control.top&&rect.width){
+    const control=close?.getBoundingClientRect();
+    const rect=control && box.getBoundingClientRect();
+    if(rect&&rect.height&&rect.top<control.bottom&&rect.bottom>control.top){
       box.style.setProperty('--notice-clearance',(innerWidth-control.left)+'px');
     }else box.style.removeProperty('--notice-clearance');
   }

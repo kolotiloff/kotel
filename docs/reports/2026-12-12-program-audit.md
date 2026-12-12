@@ -285,6 +285,33 @@ Chromium and WebKit gave the same counts. Invoked the 500 ms and 2 s callbacks s
 
 **Checks.** The macOS race suite passed during this pass. Follow-up vet, 14 focused race tests and all 62 applicable local UI race tests passed on Go 1.27.5 and 1.22.2. Four Windows-native tests skip on this Mac. Built all six executable targets. All 23 browser scenarios passed per engine, including focused repeats. A delayed second source did not hold up the first source's rows.
 
+### Tenth pass on network reports
+
+**Archive volume.** At a width of 1,280 pixels the two window engines showed 8, 10, 13 and 18 whole rows at heights of 720, 900, 1,080 and 1,440 pixels. The new archive allowance is 20 cards per computer. Active work and tasks the owner kept open come first within the overall 50-card limit. Normal publication no longer reads or sends the report excerpt. Scrolling still asks for ten older titles per project and source. A transcript is read on opening.
+
+**Statistics.** D-090 already exchanged daily totals when they changed. The desktop included a project filter, so those totals could not answer its query. A compatible executor now counts tasks with usage data for the requested attached projects, days, agent and model. Exclude work that it delegated. Replace the reader's known sender counts only for covered projects to avoid double counting. Use the reader's local day boundaries. A regression fixture reproduced a lost first fraction of a second at midnight in UTC string comparisons. The inclusive cutoff now covers that second for statistics, daily totals and export.
+
+The window refreshes on opening, a filter change, visibility recovery and every 15 seconds while visible. Superseded requests are cancelled. Peer reads run concurrently with a four-second budget. Unavailable or older sources on matching projects produce an incomplete-data warning. Keep the detailed task list and JSON export limited to records known locally. No full-archive copy or new persistent totals table.
+
+**Measurements.** Isolated synthetic data on one Mac. Counts include JSON encoding at the source and exclude transport, encryption and rendering. Archive rows in the comparison carried 800-character reports. The grouped report had one model, one agent and one day. Different datasets will have different payloads.
+
+| Measurement | Before | After |
+| --- | ---: | ---: |
+| Recurring publication, archive only | 50 cards, 94,101 bytes | 20 cards, 5,401 bytes |
+| Project counters for 5,000 tasks | unavailable to the scoped reader | 244 bytes, 4.62 ms median |
+| Allocations per local statistics read, 5,000 tasks | 11,333,706 bytes | 3,501,196 bytes |
+| Median local statistics read | 13.02 ms | 12.12 ms |
+
+Each sort order retains only its top ten candidates. Tests check rankings across the full period before limiting. These local measurements exclude network latency.
+
+**Report access.** A paired reader obtained a 50-token total for a task it had never opened and no detailed task row. A local-only filter excluded the peer. The same mailbox returned a benchmark score without opening a benchmark store on the reader. Tests cover missing sources, permission checks, stale responses, twelve results sharing a timestamp, measured zeros and omitted diagnostic text. Each page has up to ten finished runs and a 192 KiB budget for summaries. The remote view supports history, ratings and performance. It does not replicate a results database for offline use.
+
+**Launch form.** The previous cloud selector discarded everything after two configurations per provider. Long names repeated the computer and engine in a competing text column. Now the first selector defaults to the viewing computer, includes all network members and supports cross-computer selection. Changing scope removes hidden choices from submission. The second selector defaults to all 16 tasks across four categories, supports each section and reflects manual edits. The two selectors are independent. Footer controls stay visible on short windows. The notice layer protects the close button when stopping a run.
+
+Per-model effort checkboxes preserve concrete selectors and include extra catalog levels only for the same configured provider and model. The same local endpoint can have several agents, so the short name is used only if unambiguous. The original selector stays in the launch request. All local variants use the same provider icon and short name. Show the engine and runner once underneath. Network endpoints retain their existing Medium and High choices. External runners keep their own budgets. A fake CLI produced distinct Low and High scores and a saved two-entry profile without changing the configured models. The browser also submitted Extra High alongside both levels and a local selection.
+
+**Verification.** The macOS race suite and all 23 window scenarios per engine passed during this pass. A separate concurrent race run exhausted the three-client fixture's 30-second lifetime. Repeating the same checks serially across packages passed with both storage layouts without changing limits. Follow-up vet and race checks included 30 focused tests, eight period and usage checks, twelve benchmark and transport checks, and 62 applicable local UI tests per toolchain (Go 1.27.5 and 1.22.2, overlapping sets). Four native Windows tests skip on macOS. Compiled six targets. Chromium and WebKit repeated the launch flow at 1,120, 780, 640 and 390 pixels, including unavailable computers, selection reset, menu alignment and equal divider insets. Repeat on physical devices with a compatible broker. Signed upgrades, real account access and real model performance remain open.
+
 ## Refactoring and regression checks
 
 - Separated project and agent configuration, readiness, task start, execution, receipts, completion, commands and queries. Split the network inbox, outbox and remote task logic. Isolated release selection and extraction from model lifetime. Separated coordinator schemas, dispatch and task presentation. Verified the same 8,589 non-empty body lines across the four original files and their 21 destinations, excluding package and imports. The comparison supplements the race suite.

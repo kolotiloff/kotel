@@ -106,7 +106,10 @@ func (s *Supervisor) BenchmarksState() (any, error) {
 			}
 		}
 	}
+	computers, sources := s.benchmarkSources()
 	return benchmarks.StateView{
+		Computers:    computers,
+		Sources:      sources,
 		Categories:   benchmarks.Categories(),
 		Catalog:      benchmarks.Catalog(),
 		Participants: participants,
@@ -157,6 +160,7 @@ func (s *Supervisor) BenchmarksStart(payload json.RawMessage) (any, error) {
 		if !p.Available {
 			return nil, fmt.Errorf("%s — %s", p.Label, p.UnavailableReason)
 		}
+		p.Choice = nil
 		req.Participants = append(req.Participants, p)
 	}
 	if len(req.Participants) == 0 {
@@ -265,6 +269,7 @@ func (s *Supervisor) discoverBenchmarkParticipants() []benchmarks.Participant {
 	harnesses := s.harnesses(nil)
 	// 1. Local models configured on this computer (with effort variants).
 	if eps, err := s.store.ListLocalEndpoints(); err == nil {
+		agents, _ := s.store.ListLocalAgents()
 		for _, ep := range eps {
 			if ep.Mode == localagent.EndpointModeNetworkProxy {
 				continue
@@ -288,6 +293,7 @@ func (s *Supervisor) discoverBenchmarkParticipants() []benchmarks.Participant {
 			if ep.Mode == localagent.EndpointModeManaged && ep.AutoLoadBlocked && s.LocalModelRuntime(ep).State != "loaded" {
 				reason = unloadedManagedModelMsg
 			}
+			pickerName := localPickerName(ep, agents, baseName)
 			for _, pr := range presets {
 				effID := strings.TrimSpace(pr.ID)
 				if effID == "" {
@@ -299,6 +305,7 @@ func (s *Supervisor) discoverBenchmarkParticipants() []benchmarks.Participant {
 				}
 				out = append(out, benchmarks.Participant{
 					ID:        fmt.Sprintf("local:%s:%s:%s", selfID, ep.ID, effID),
+					Choice:    &benchmarks.PickerChoice{Group: "local:" + ep.ID, Name: pickerName, Level: effName},
 					Computer:  selfName,
 					Provider:  "local",
 					Model:     fmt.Sprintf("%s[effort=%s]", ep.ID, effID),
@@ -319,6 +326,7 @@ func (s *Supervisor) discoverBenchmarkParticipants() []benchmarks.Participant {
 				}
 				entry := benchmarks.Participant{
 					ID:       fmt.Sprintf("harness:%s:%s:%s", selfID, ep.ID, h.ID),
+					Choice:   &benchmarks.PickerChoice{Group: "local:" + ep.ID, Name: pickerName, Runner: h.Name},
 					Computer: selfName, Provider: "local", Model: ep.ID, Engine: eng,
 					Label: fmt.Sprintf("%s (%s)", baseName, h.Name),
 					Sub:   fmt.Sprintf("%s, %s, %s %s", selfName, eng, h.Name, h.Version),
@@ -359,6 +367,7 @@ func (s *Supervisor) discoverBenchmarkParticipants() []benchmarks.Participant {
 			for _, eff := range []struct{ id, label string }{{"medium", "Medium"}, {"high", "High"}} {
 				out = append(out, benchmarks.Participant{
 					ID:         fmt.Sprintf("netlocal:%s:%s:%s", nm.Computer, nm.ID, eff.id),
+					Choice:     &benchmarks.PickerChoice{Peer: nm.Computer, Group: "netlocal:" + nm.Computer + ":" + nm.ID, Name: name, Level: eff.label},
 					Computer:   compLabel,
 					Provider:   "local",
 					Model:      fmt.Sprintf("%s[effort=%s]", nm.ID, eff.id),
@@ -379,16 +388,12 @@ func (s *Supervisor) discoverBenchmarkParticipants() []benchmarks.Participant {
 			if a.Paused || a.Provider == "local" {
 				continue
 			}
-			models := a.Models
-			if len(models) == 0 {
-				models = []string{""}
-			}
-			// Include up to 2 top models per cloud provider to keep picker compact.
-			if len(models) > 2 {
-				models = models[:2]
-			}
 			cli := resolveCLIPath(a.CLI)
-			for _, m := range models {
+			for i, m := range benchmarkModels(a.Provider, a.Models) {
+				choice := cloudPickerChoice(a.Provider, m)
+				if choice != nil {
+					choice.Additional = i >= len(a.Models)
+				}
 				reason := ""
 				if cli == "" {
 					reason = "не найден исполняемый файл агента"
@@ -401,6 +406,7 @@ func (s *Supervisor) discoverBenchmarkParticipants() []benchmarks.Participant {
 				}
 				out = append(out, benchmarks.Participant{
 					ID:        fmt.Sprintf("cloud:%s:%s:%s", selfID, a.Provider, modelLabel),
+					Choice:    choice,
 					Computer:  selfName,
 					Provider:  a.Provider,
 					Model:     m,

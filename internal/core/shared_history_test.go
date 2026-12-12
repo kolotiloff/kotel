@@ -122,3 +122,21 @@ func TestPagedSharedHistory(t *testing.T) {
 		t.Fatal("late headers crossed membership change")
 	}
 }
+
+func TestSharedCardBudget(t *testing.T) {
+	f := newTaskFixture(t)
+	live := f.start(t, "live", "claude", "Open")
+	for i := 0; i < 24; i++ {
+		id := f.start(t, fmt.Sprintf("arch-%02d", i), "codex", "archive")
+		if _, err := f.st.CancelTask(id); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.st.SetTaskArchive(id, "archive", 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cards, err := f.st.SharedTasks(time.Time{})
+	if err != nil || len(cards) != 21 || cards[20].ID != live {
+		t.Fatalf("expected 20 archive cards plus live work, got %d, %v", len(cards), err)
+	}
+}

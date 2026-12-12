@@ -105,6 +105,9 @@ printf '%s\n' "$version" > "$pkg/cli.js"
 		if p.Harness == "" {
 			builtin++
 		} else if p.Harness == "opencode" && p.HarnessVersion == "1.1.0" {
+			if p.Choice == nil || p.Choice.Group != "local:ep" || p.Choice.Runner == "" || p.Choice.Level != "" {
+				t.Fatal("external runner was not attached to its endpoint")
+			}
 			if p.Effort != "" || p.Model != "ep" || len(p.LegacyIDs) != 3 {
 				t.Fatalf("misleading effort choices: %+v", p)
 			}

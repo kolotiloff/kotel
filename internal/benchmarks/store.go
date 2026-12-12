@@ -321,6 +321,10 @@ func (s *Store) UpsertTrial(t Trial) error {
 
 // ListRuns returns recent runs (newest first) with aggregated Scores and Perf summaries.
 func (s *Store) ListRuns(limit int, includeTrials bool) ([]Run, error) {
+	return s.listRuns(limit, includeTrials, false, "")
+}
+
+func (s *Store) listRuns(limit int, includeTrials, terminalOnly bool, before string) ([]Run, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if limit <= 0 || limit > 200 {
@@ -329,9 +333,11 @@ func (s *Store) ListRuns(limit int, includeTrials bool) ([]Run, error) {
 	rows, err := s.db.Query(`
 		SELECT id, profile_id, profile_name, note, kotel_version, grader_version, status, participants_json, benchmarks_json, created_at, finished_at
 		FROM benchmark_runs
+        WHERE (?=0 OR status<>'running')
+        AND (?='' OR (created_at,rowid)<(SELECT created_at,rowid FROM benchmark_runs WHERE id=?))
 		ORDER BY created_at DESC, rowid DESC
 		LIMIT ?
-	`, limit)
+	`, terminalOnly, before, before, limit)
 	if err != nil {
 		return nil, err
 	}

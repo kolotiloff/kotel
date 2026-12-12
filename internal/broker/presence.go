@@ -202,6 +202,7 @@ type PresenceReady struct {
 	Projects         []string `json:"projects"`
 	LauncherDisabled bool     `json:"launcher_disabled,omitempty"`
 	SharedHistory    bool     `json:"shared_history,omitempty"`
+	SharedReports    bool     `json:"shared_reports,omitempty"`
 }
 
 func (r *PresenceReady) valid() bool {
