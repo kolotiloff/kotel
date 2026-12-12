@@ -40,7 +40,10 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         reads.push(before);
         assert.equal(url.searchParams.get('history'), '1');
         if (before) assert.equal(url.searchParams.get('version'), 'v1');
-        if (before === 'plan') await pendingPlan;
+        if (before === 'plan') {
+          await pendingPlan;
+          if (reads.length === 2) return route.fulfill({status: 503});
+        }
         assert(Object.hasOwn(transcript, before), 'unexpected archive cursor');
         return route.fulfill({json: {task, history_version: 'v1', owner_thread: true, ...transcript[before]}});
       }
@@ -84,7 +87,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     releasePlan();
     await thread.getByText('Earlier visible reply.', {exact: true}).first().waitFor();
     await loader.waitFor({state: 'detached'});
-    assert.deepEqual(reads, ['', 'plan', 'hidden', 'earlier'], 'the gesture advances to the first scrollable page');
+    assert.deepEqual(reads, ['', 'plan', 'plan', 'hidden', 'earlier'], 'the gesture advances to the first scrollable page');
     assert.ok(Math.abs((await latest.boundingBox()).y - y) <= 2, 'prepending keeps the latest reply in place');
     const afterPrepend = await top();
     assert(afterPrepend > 120);
@@ -98,7 +101,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await thread.evaluate(node => { node.scrollTop = 0; });
     await page.mouse.wheel(0, -64);
     await thread.getByText('Opening message.', {exact: true}).waitFor();
-    assert.deepEqual(reads, ['', 'plan', 'hidden', 'earlier', 'start']);
+    assert.deepEqual(reads, ['', 'plan', 'plan', 'hidden', 'earlier', 'start']);
     assert.deepEqual(errors, []);
     console.log(`${engine}: archive scroll continues through invisible pages and preserves the reading position`);
   } finally {

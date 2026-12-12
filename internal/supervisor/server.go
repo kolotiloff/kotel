@@ -365,7 +365,7 @@ func (s *Supervisor) presence() (broker.Presence, error) {
 			launcher, canLaunch := s.currentLauncher().(TaskLauncher)
 			ready := &broker.PresenceReady{
 				Accept: accept, Projects: []string{},
-				LauncherDisabled: !canLaunch || !launcher.TasksEnabled(),
+				LauncherDisabled: !canLaunch || !launcher.TasksEnabled(), SharedHistory: true,
 			}
 			for _, pr := range projects {
 				if pr.Folder != "" && len(ready.Projects) < 64 && len([]rune(pr.Name)) <= broker.MaxDeviceName {

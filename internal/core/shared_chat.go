@@ -77,7 +77,7 @@ func (s *Store) sharedChatSource(broker, peer, task string, write bool) (string,
 	if !netRef.MatchString(task) || !netRef.MatchString(peer) {
 		return state, nil
 	}
-	err := s.tx(func(tx *sql.Tx) error {
+	err := s.readTx(func(tx *sql.Tx) error {
 		current, err := currentBroker(tx)
 		if err != nil || current != broker {
 			return err
@@ -166,8 +166,12 @@ func (s *Store) ReadSharedChat(broker, peer, task, before, known, after string) 
 	if err != nil {
 		return refused, err
 	}
-	var allowed, stalePeer bool
-	err = s.tx(func(tx *sql.Tx) error {
+	// Existing grants are read-only. Check them without competing for a
+	// writer lock with incoming task output. Recheck all conditions in the
+	// write transaction if a first read must record a new grant.
+	var allowed, stalePeer, grant bool
+	checkAccess := func(tx *sql.Tx) error {
+		allowed, stalePeer = false, false
 		current, err := currentBroker(tx)
 		if err != nil || current != broker {
 			return err
@@ -180,6 +184,10 @@ func (s *Store) ReadSharedChat(broker, peer, task, before, known, after string) 
 		if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM shared_chat_readers WHERE broker=? AND peer=? AND task=?)`, broker, peer, task).Scan(&allowed); err != nil || allowed {
 			return err
 		}
+		if !grant {
+			grant = true
+			return nil
+		}
 		ids, err := publishedTaskIDs(tx)
 		if err != nil {
 			return err
@@ -190,7 +198,10 @@ func (s *Store) ReadSharedChat(broker, peer, task, before, known, after string) 
 		}
 		_, err = tx.Exec(`INSERT OR IGNORE INTO shared_chat_readers VALUES(?,?,?)`, broker, peer, task)
 		return err
-	})
+	}
+	if err = s.readTx(checkAccess); err == nil && grant {
+		err = s.tx(checkAccess)
+	}
 	if stalePeer {
 		return SharedChatPage{State: "busy"}, nil
 	}

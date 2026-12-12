@@ -144,6 +144,18 @@ func TestTaskWindowRoutes(t *testing.T) {
 	if code, _ := do("GET", "/api/shared-task-chat?peer=host&task=task-1&before=2.key&known=version", ""); code != 400 {
 		t.Fatalf("mixed shared chat cursors: %d", code)
 	}
+	if code, _ := do("GET", "/api/shared-task-history?peer=host&project=Game&before=task-1&agent=codex&computer=worker", ""); code != 200 {
+		t.Fatalf("shared archive route: %d", code)
+	}
+	req = got[len(got)-1]
+	if req.Cmd != "shared-task-history" || req.Computer != "host" || req.Alias != "Game" || req.Provider != "codex" || req.Text != "worker" || req.Before != "task-1" {
+		t.Fatalf("shared archive request: %+v", req)
+	}
+	for _, query := range []string{"peer=host", "project=Game", "peer=host&project=Game&agent=bad"} {
+		if code, _ := do("GET", "/api/shared-task-history?"+query, ""); code != 400 {
+			t.Fatalf("invalid shared archive query %s: %d", query, code)
+		}
+	}
 	for _, route := range []string{"shared-task-chat", "shared-task-chat-cache"} {
 		code, body := do("GET", "/api/"+route+"?peer=host&task=task-1&before=2.key", "")
 		req := got[len(got)-1]

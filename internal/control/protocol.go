@@ -211,7 +211,7 @@ func ServeDuringStartup(ln net.Listener, handler Handler, startup func(Request) 
 					return
 				}
 			}
-			if request.Cmd == "cli-update-status" || request.Cmd == "wait-coordinator-event" || request.Cmd == "window-changes" || request.Cmd == "shared-task-chat" || request.Cmd == "shared-task-note" || request.Cmd == "usage-export" || request.Cmd == "codex-composer-commands" || request.Cmd == "local-endpoint-probe" || request.Cmd == "local-endpoint-benchmark" || request.Cmd == "harness-install" {
+			if request.Cmd == "cli-update-status" || request.Cmd == "wait-coordinator-event" || request.Cmd == "window-changes" || request.Cmd == "shared-task-history" || request.Cmd == "shared-task-chat" || request.Cmd == "shared-task-note" || request.Cmd == "usage-export" || request.Cmd == "codex-composer-commands" || request.Cmd == "local-endpoint-probe" || request.Cmd == "local-endpoint-benchmark" || request.Cmd == "harness-install" {
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
 				go func() {
@@ -726,6 +726,22 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 			result = core.SharedNoteResult{State: "unconfirmed"}
 		}
 		raw, _ := json.Marshal(result)
+		return Response{OK: true, Overview: raw}
+	case "shared-task-history":
+		h, ok := handler.(interface {
+			SharedTaskHistory(context.Context, string, core.SharedHistoryQuery) (core.SharedHistoryPage, error)
+		})
+		if !ok {
+			return Response{Error: "неизвестная команда"}
+		}
+		page, err := h.SharedTaskHistory(ctx, request.Computer, core.SharedHistoryQuery{Project: request.Alias, Before: request.Before, Agent: request.Provider, Computer: request.Text})
+		if err != nil {
+			return Response{Error: err.Error()}
+		}
+		raw, err := json.Marshal(page)
+		if err != nil {
+			return Response{Error: "view unavailable"}
+		}
 		return Response{OK: true, Overview: raw}
 	case "shared-task-chat-cache":
 		h, ok := handler.(interface {

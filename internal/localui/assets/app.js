@@ -550,7 +550,8 @@ window.kotelWindowReady=(async () => {
       const body=await response.text().catch(()=>'');
       if(body.startsWith('client_outdated'))throw outdatedMessage();
       if(body.startsWith('client_rejected'))throw Error(tr('Клиент Kotel отклонил запрос окна. Подробности: messenger doctor.'));
-      throw Error(tr('Клиент Kotel не запущен или не отвечает. Данные не обновляются.'));
+      throw Object.assign(Error(tr('Клиент Kotel не запущен или не отвечает. Данные не обновляются.')),
+        {retryable:response.status>=500||[408,429].includes(response.status)});
     }
     return response.json();
   }
@@ -1547,7 +1548,10 @@ window.kotelWindowReady=(async () => {
       :tr('Задача пропадёт из списка на всех компьютерах сети. Её история останется в базе этого компьютера.');
     askConfirm(p?tr('Скрыть на этом компьютере?'):tr('Удалить задачу из списка?'),text,p?tr('Скрыть'):tr('Удалить'),async()=>{
       await postAPI('/api/task-hide',{peer:p?.peer||'',task:t.id});
-      if(p){if(selectedShared?.peer===p.peer&&selectedShared?.id===t.id)selectedShared=null;}
+      if(p){
+        taskHistories.get(name)?.peers.get(p.peer)?.rows.delete(t.id);
+        if(selectedShared?.peer===p.peer&&selectedShared?.id===t.id)selectedShared=null;
+      }
       else{
         taskHistories.get(name)?.rows.delete(t.id);
         if(selectedTask===t.id){selectedTask='';feed=null;feedSignature='';}
@@ -3048,7 +3052,24 @@ window.kotelWindowReady=(async () => {
   }
   function syncTaskHistory(snapshot){
     const history=currentTaskHistory(snapshot);
-    if(history&&(history.first!==(snapshot.history_next||'')||history.version!==snapshot.history_version))taskHistories.delete(snapshot.project);
+    if(!history)return;
+    const peers=new Set(historySources(snapshot).map(p=>p.peer));
+    for(const [id,cursor] of history.peers){
+      if(!peers.has(id)){history.peers.delete(id);continue;}
+      // Once the normal catalog takes ownership, a revoked chat must
+      // not reappear from an earlier page of titles.
+      const visible=new Set(snapshot.shared?.find(p=>p.peer===id)?.tasks.map(t=>t.id));
+      for(const [key,row] of cursor.rows){
+        if(visible.has(key))row.listed=true;
+        else if(row.listed)cursor.rows.delete(key);
+      }
+    }
+    if(history.first!==(snapshot.history_next||'')||history.version!==snapshot.history_version){
+      // A changed local page or a switch from sidebar to main view
+      // invalidates only the local cursor.
+      const first=snapshot.history_next||'';
+      taskHistories.set(snapshot.project,{...history,first,next:first,version:snapshot.history_version,rows:new Map(),loading:0});
+    }
   }
   function taskRows(snapshot=view){
     const recent=snapshot?.tasks||[],history=currentTaskHistory(snapshot);
@@ -3057,47 +3078,114 @@ window.kotelWindowReady=(async () => {
     for(const [id,{task}] of history.rows)if(!visible.has(id))visible.set(id,task);
     return [...visible.values()];
   }
-  async function loadOlderTasks(name){
-    const snapshot=taskListView(name),scope=taskWindowQuery(name);
-    if(!snapshot||(name===project&&windowHistoryScope!==scope))return;
-    let history=currentTaskHistory(snapshot);
-    if(!history){
-      const first=snapshot.history_next||'';
-      history={scope,rows:new Map(),first,next:first,version:snapshot.history_version,loading:false};
-      taskHistories.set(name,history);
+  function historySources(snapshot){
+    return computerFilter==='local'?[]:snapshot?.history_peers||[];
+  }
+  function sharedRows(snapshot){
+    const recent=snapshot?.shared||[],history=currentTaskHistory(snapshot);
+    if(!history?.peers.size)return recent;
+    const result=new Map(recent.map(p=>[p.peer,p]));
+    for(const source of historySources(snapshot)){
+      const page=history.peers.get(source.peer);
+      if(!page?.rows.size)continue;
+      const p=result.get(source.peer)||source,tasks=new Map((p.tasks||[]).map(t=>[t.id,t]));
+      for(const [id,{task}] of page.rows)if(!tasks.has(id))tasks.set(id,task);
+      result.set(source.peer,{...p,tasks:[...tasks.values()]});
     }
-    if(history.loading||!history.next)return;
-    history.loading=true;
+    return [...result.values()];
+  }
+  function archiveSources(snapshot,history){
+    const sources=historySources(snapshot).filter(p=>!history?.peers.get(p.peer)?.done);
+    if(history?history.next:snapshot.history_next)sources.unshift(null);
+    return sources;
+  }
+  async function readArchivePage(name,history,source,batch){
+    const cursor=source?history.peers.get(source.peer):history;
+    const q=new URLSearchParams(history.scope);
+    if(cursor.next)q.set('before',cursor.next);
+    if(source)q.set('peer',source.peer);
+    const current=()=>currentTaskHistory(taskListView(name))===history&&
+      (!source||history.peers.get(source.peer)===cursor);
+    if(!current())return;
     try{
-      const q=new URLSearchParams(scope);q.set('before',history.next);
-      const page=await api('/api/task-history?'+q);
-      return {name,history,page};
-    }catch(error){return {name,history,error};}
+      const page=source?await readChatPage('/api/shared-task-history?'+q,current,AbortSignal.timeout(18000)):
+        await api('/api/task-history?'+q);
+      if(!current())return;
+      if(source&&page.state!=='ready'){
+        if(['unavailable','unsupported'].includes(page.state)){
+          cursor.rows.clear();cursor.done=true;
+          return;
+        }
+        throw Error(tr('Нет ответа от {computer}').replace('{computer}',()=>source.name));
+      }
+      for(const row of page.tasks||[]){
+        const task=source?{...row,project:name,chat:true}:row;
+        cursor.rows.set(task.id,{task,batch:cursor.rows.get(task.id)?.batch??batch});
+      }
+      cursor.next=page.next||'';
+      cursor.done=!cursor.next;
+    }catch(error){if(current())showError(error);}
   }
   async function loadOlderTaskPages(names){
-    const pending=names.map(loadOlderTasks);
-    renderTaskList('loading');
-    const results=await Promise.all(pending);
-    const batch=++archivePageOrder;
-    for(const {name,history,page,error} of results.filter(Boolean)){
-      history.loading=false;
-      if(currentTaskHistory(taskListView(name))!==history)continue;
-      try{
-        if(error)throw error;
-        for(const task of page.tasks||[]){
-          history.rows.set(task.id,{task,batch:history.rows.get(task.id)?.batch??batch});
-        }
-        history.next=page.next||'';
-      }catch(error){showError(error);}
+    const batch=++archivePageOrder,pending=[],byPeer=new Map();
+    for(const name of names){
+      const snapshot=taskListView(name),scope=taskWindowQuery(name);
+      if(!snapshot||(name===project&&windowHistoryScope!==scope))continue;
+      let history=currentTaskHistory(snapshot);
+      if(!history){
+        const first=snapshot.history_next||'';
+        history={scope,rows:new Map(),first,next:first,version:snapshot.history_version,peers:new Map(),loading:0};
+        taskHistories.set(name,history);
+      }
+      if(history.loading)continue;
+      for(const source of archiveSources(snapshot,history)){
+        if(source&&!history.peers.has(source.peer))history.peers.set(source.peer,{rows:new Map()});
+        history.loading++;
+        // A single computer can host many projects. Leave its other
+        // mailbox slot free to open a chat while the list is loading.
+        const previous=source&&byPeer.get(source.peer);
+        const read=()=>readArchivePage(name,history,source,batch);
+        const request=previous?previous.then(read):read();
+        if(source)byPeer.set(source.peer,request);
+        pending.push(request.finally(()=>{
+          history.loading--;
+          if(currentTaskHistory(taskListView(name))===history)renderTaskList('loaded');
+        }));
+      }
     }
-    renderTaskList('loaded');
+    if(pending.length)renderTaskList('loading');
+    await Promise.all(pending);
   }
+  // Only a gesture may request a page. Rendering or restoring a scroll
+  // position must never walk the entire archive.
+  const archiveList=$('task-list');
+  let archiveIntent=0,archiveTouch=0;
+  function pullArchive(down){
+    archiveIntent=down?performance.now()+1000:0;
+    if(down)requestAnimationFrame(checkArchiveEdge);
+  }
+  function checkArchiveEdge(){
+    if(!archiveIntent||performance.now()>archiveIntent||archiveList.scrollHeight-archiveList.clientHeight-archiveList.scrollTop>64)return;
+    archiveIntent=0;
+    archiveList.querySelector('.am-archive-more button:enabled')?.click();
+  }
+  archiveList.addEventListener('pointerdown',e=>{
+    if(e.target===archiveList&&e.pointerType==='mouse')archiveIntent=performance.now()+3000;
+  });
+  archiveList.addEventListener('scroll',checkArchiveEdge,{passive:true});
+  archiveList.addEventListener('wheel',e=>pullArchive(!e.ctrlKey&&e.deltaY>0),{passive:true});
+  archiveList.addEventListener('keydown',e=>pullArchive(['ArrowDown','PageDown','End'].includes(e.key)));
+  archiveList.addEventListener('touchstart',e=>{archiveTouch=e.touches[0].clientY;},{passive:true});
+  archiveList.addEventListener('touchmove',e=>{
+    const y=e.touches[0].clientY;
+    pullArchive(y<archiveTouch);archiveTouch=y;
+  },{passive:true});
   // The task list's groups, newest first: own tasks and other computers'
   // tasks of the project together (T-047, T-110).
   function taskGroups(snapshot=view,filtered=true){
     const agentFilter=filtered?$('agent-filter').value:'',computer=filtered?computerFilter:'';
     const items=taskRows(snapshot).filter(t=>(!agentFilter||t.agent===agentFilter)&&(!computer||taskComputer(t)===computer)).map(t=>({t}));
-    for(const p of snapshot?.shared||[]){
+    for(const p of sharedRows(snapshot)){
       for(const t of p.tasks){
         if(computer&&computer!==sharedRunsOn(t,p))continue;
         if(!agentFilter||t.agent===agentFilter)items.push({t,peer:p});
@@ -3273,7 +3361,7 @@ window.kotelWindowReady=(async () => {
     const snapshots=projects.map(taskListView).filter(Boolean);
     const ownTasks=snapshots.flatMap(snapshot=>taskRows(snapshot));
     const archiveItems=[],archiveBatches=[],archivePages=[],archivePending=[];
-    if(!taskSidebarPreview)$('task-count').textContent=ownTasks.length+snapshots.reduce((n,snapshot)=>n+(snapshot.shared||[]).reduce((count,p)=>count+p.tasks.length,0),0)||'';
+    if(!taskSidebarPreview)$('task-count').textContent=ownTasks.length+snapshots.reduce((n,snapshot)=>n+sharedRows(snapshot).reduce((count,p)=>count+p.tasks.length,0),0)||'';
     if(menu?.dataset.stopTask&&menu.matches(':popover-open')){
       const task=ownTasks.find(t=>t.id===menu.dataset.stopTask);
       const text=task&&canStopTask(task)?stopMessage(stopProgress(task),task):'';
@@ -3322,7 +3410,7 @@ window.kotelWindowReady=(async () => {
       // T-111: another computer's task opens as a read-only card.
       row.addEventListener('click',()=>{
         const selection={peer:p.peer,id:t.id};
-        selectProject(name,'','',selection,t.title);
+        selectProject(name,'',computerFilter,selection,t.title);
       });
       row.addEventListener('contextmenu',e=>taskMenu(e,t,p,name,inArchive));
       if(taskSidebarPreview)appendArchiveTask(row,t,name,sharedComputer(t,p),sharedStatus(t,p),p);
@@ -3358,7 +3446,7 @@ window.kotelWindowReady=(async () => {
     };
     function appendHistoryButton(target,pages){
       const loading=pages.some(page=>page.loading);
-      const label=pages.length===1?tr('Показать ещё 10'):tr('Показать ещё');
+      const label=pages.length===1&&pages[0].count===1?tr('Показать ещё 10'):tr('Показать ещё');
       const older=el('button',loading&&!taskSidebarPreview?tr('Загружаем…'):label,'am-task-section-action');
       const names=pages.map(page=>page.name);
       older.type='button';older.disabled=loading;older.dataset.projects=JSON.stringify(names);
@@ -3401,7 +3489,8 @@ window.kotelWindowReady=(async () => {
         const recent=new Set((snapshot.tasks||[]).map(t=>t.id));
         for(const it of done){
           const {t,peer}=it;
-          const batch=peer||recent.has(t.id)?0:history?.rows.get(t.id)?.batch??0;
+          const batch=peer?history?.peers.get(peer.peer)?.rows.get(t.id)?.batch??0:
+            recent.has(t.id)?0:history?.rows.get(t.id)?.batch??0;
           archiveItems.push({...it,name,batch,ended:Date.parse(t.finished_at||t.updated_at||t.created_at)||0});
         }
       }else{
@@ -3412,9 +3501,11 @@ window.kotelWindowReady=(async () => {
         const clearable=groups.done.filter(({t})=>!t.archived);
         section(target,name,tr('Завершённые'),groups.done,actions(clearable.length>1?clearable:[],tr('Убрать все'),()=>askClearDone([{items:clearable,snapshot}])),true);
       }
-      if(snapshot.history_paged&&(name!==project||windowHistoryScope===taskWindowQuery())&&(history?history.next:snapshot.history_next)){
-        if(taskSidebarPreview)archivePages.push({name,loading:!!history?.loading});
-        else appendHistoryButton(target,[{name,loading:!!history?.loading}]);
+      const count=archiveSources(snapshot,history).length;
+      if(snapshot.history_paged&&(name!==project||windowHistoryScope===taskWindowQuery())&&count){
+        const page={name,count,loading:!!history?.loading};
+        if(taskSidebarPreview)archivePages.push(page);
+        else appendHistoryButton(target,[page]);
       }
       if(!taskSidebarPreview&&target.children.length===before)target.append(el('p',name?(combined||computerFilter||$('agent-filter').value?tr('Здесь задач нет'):tr('Задач пока нет. Когда координатор раздаст первые, они появятся здесь.')):'','am-small am-muted'));
     }
@@ -4637,7 +4728,7 @@ window.kotelWindowReady=(async () => {
     if(kind==='welcome')pane=welcome();
     else if(kind==='load-error'){
       pane=el('div',undefined,'am-pane-empty am-chat-open-error');
-      pane.append(el('p',tr('Не удалось загрузить чат.'),'am-muted'));
+      pane.append(chatWarning(tr('Не удалось загрузить чат.')));
       const button=el('button',tr('Повторить'));
       button.type='button';button.onclick=retry;
       pane.append(button);
@@ -4662,8 +4753,13 @@ window.kotelWindowReady=(async () => {
   // The chosen task of another computer, if it is still in the lists.
   function sharedSelection(){
     if(!selectedShared)return null;
-    const p=(view?.shared||[]).find(x=>x.peer===selectedShared.peer),t=p?.tasks.find(x=>x.id===selectedShared.id);
-    return t?{t,p}:null;
+    const {peer,id}=selectedShared;
+    const recent=view?.shared?.find(p=>p.peer===peer);
+    const task=recent?.tasks.find(t=>t.id===id);
+    if(task)return {t:task,p:recent};
+    const source=historySources(view).find(p=>p.peer===peer);
+    const row=source&&currentTaskHistory(view)?.peers.get(peer)?.rows.get(id);
+    return row?{t:row.task,p:recent||source}:null;
   }
   function conversationTitle(title){
     const heading=el('h3',title,'am-conversation-title');
@@ -4945,10 +5041,18 @@ window.kotelWindowReady=(async () => {
     }
     taskThread.scrollTop=top;
   }
+  function chatWarning(text){
+    const warning=chatStatus('');
+    inlineNotice(warning,text,'warning');
+    return warning;
+  }
+  function historyWarning(target,retry){
+    sharedChatStatus(target,tr('Повторить'),retry);
+    target.prepend(chatWarning(tr('Предыдущие сообщения пока недоступны')));
+  }
   function sharedHistoryUnavailable(chat,refresh){
-    chat.olderFailed=true;
-    sharedChatStatus(chat.status,tr('Повторить'),()=>loadSharedChat(chat,!refresh,refresh));
-    chat.status.prepend(chatStatus(tr('Предыдущие сообщения пока недоступны')));
+    chat.olderFailed=refresh?'refresh':'older';
+    historyWarning(chat.status,()=>loadSharedChat(chat,!refresh,refresh));
   }
   function updateSharedHistoryStatus(chat){
     if(chat.before||chat.start===0){
@@ -5105,6 +5209,29 @@ window.kotelWindowReady=(async () => {
     chat.scrollTop=thread.scrollTop;
     toBottomState();
   }
+  // Retry a transient foreground read once within the original deadline.
+  // Never replay sends, permission failures or a superseded selection.
+  async function readChatPage(path,current,signal,foreground=true){
+    try{
+      const page=await api(path,4500,signal);
+      if(!foreground||!['timeout','busy'].includes(page.state))return page;
+    }catch(error){
+      if(!foreground||!(error.retryable||error.name==='TimeoutError'||error instanceof TypeError))throw error;
+    }
+    await new Promise(resolve=>setTimeout(resolve,180));
+    if(!current()||signal?.aborted)throw new DOMException('Cancelled','AbortError');
+    return api(path,4500,signal);
+  }
+  function precedingPage(chat,page){
+    return page.state==='ready'&&page.start>=0&&page.start<chat.start&&
+      page.start+page.parts?.length===chat.start&&page.before!==chat.before;
+  }
+  function clearSharedTranscript(chat){
+    chat.loaded=false;chat.metrics=null;chat.cached=false;
+    chat.prefixes=[];chat.parts=[];chat.nodes.clear();chat.list.replaceChildren();chat.status.replaceChildren();
+    chat.before='';chat.known='';chat.after='';chat.start=0;chat.olderFailed=false;
+    renderSharedComposer(chat);
+  }
   async function loadSharedChat(chat,older=false,refresh=false){
     if(!sharedChatCurrent(chat)||document.hidden||(older&&!chat.before))return;
     if(chat.pending){
@@ -5119,60 +5246,81 @@ window.kotelWindowReady=(async () => {
     const controller=new AbortController();
     const timeout=setTimeout(()=>controller.abort(),20000);
     chat.pending=controller;
-    const target=chat.notice;
-    const computer=sharedSelection().p.name;
-    const stopLoading=older||refresh?showHistoryLoading():null;
-    if(!older&&!refresh&&!chat.loaded&&!chat.parts.length){
+    const current=()=>sharedChatCurrent(chat)&&!chat.queuedHistory;
+    const target=chat.notice,computer=sharedSelection().p.name;
+    const stopLoading=chat.loadingOlder?showHistoryLoading():null;
+    if(!chat.loadingOlder&&!chat.loaded&&!chat.cached){
       target.replaceChildren();
       setChatOpening(tr('Загружаем переписку с {computer}…').replace('{computer}',()=>computer));
     }
-    const params=new URLSearchParams({peer:chat.peer,task:chat.task.id});
+    const base=new URLSearchParams({peer:chat.peer,task:chat.task.id});
+    const params=new URLSearchParams(base);
     if(older)params.set('before',chat.before);
-    else if(!refresh&&(!chat.start||chat.before)){
-      if(chat.known){params.set('known',chat.known);params.set('watch','1');}
-      if(chat.after)params.set('after',chat.after);
-    }
+    const read=q=>readChatPage('/api/shared-task-chat?'+q,current,controller.signal,!chat.loaded||chat.loadingOlder);
     let retryable=true;
     let failureMessage=tr('Переписка недоступна');
     try{
-      if(older){
-        try{
-          const cached=await api('/api/shared-task-chat-cache?'+params,800);
-          if(!sharedChatCurrent(chat)||controller.signal.aborted)return;
-          if(cached.state==='ready'){
-            applySharedChatPage(chat,cached,true);
+      if(older||(!refresh&&!chat.loaded&&!chat.cached)){
+        const saved=await api('/api/shared-task-chat-cache?'+params,800).catch(()=>null);
+        if(!current())return;
+        if(controller.signal.aborted)throw controller.signal.reason;
+        if(saved?.state==='ready'){
+          if(older&&precedingPage(chat,saved)){
+            applySharedChatPage(chat,saved,true);
             return;
           }
-        }catch(_){}
-        if(!sharedChatCurrent(chat)||controller.signal.aborted)return;
+          if(!older){
+            chat.cached=true;
+            applySharedChatPage(chat,saved,false);
+            if(!chat.before&&chat.start>0){chat.olderFailed=false;chat.status.replaceChildren();}
+            setChatOpening();
+            if(chat.followEnd)positionSharedEnd(chat);
+          }
+        }
       }
-      const response=await fetch('/api/shared-task-chat?'+params,{
-        headers:{Authorization:'Bearer '+token},cache:'no-store',signal:controller.signal
-      });
-      if(!response.ok){
-        retryable=response.status>=500||[408,429].includes(response.status);
-        throw Error('chat unavailable');
+      if(!older&&!refresh&&(!chat.start||chat.before)){
+        if(chat.known)params.set('known',chat.known);
+        if(chat.known&&chat.loaded)params.set('watch','1');
+        if(chat.after)params.set('after',chat.after);
       }
-      const page=await response.json();
-      if(!sharedChatCurrent(chat)||chat.queuedHistory)return;
+      let page=await read(params);
+      if(!current())return;
+      if(page.state==='changed'&&older){
+        // Rebase a stale boundary once, without discarding the visible
+        // messages while waiting or appending a mismatched page.
+        const stale=chat.before;
+        page=await read(base);
+        if(!current())return;
+        if(page.state==='ready'){
+          applySharedChatPage(chat,page,false,true);
+          if(!chat.before||chat.before===stale){
+            if(chat.start)sharedHistoryUnavailable(chat,true);
+            return;
+          }
+          params.set('before',chat.before);
+          page=await read(params);
+          if(!current())return;
+        }
+      }
       if(page.state==='ready'){
-        if(!older)chat.loaded=true;
-        applySharedChatPage(chat,page,older,refresh);
-        if(older&&chat.before===params.get('before')){
+        if(older&&!precedingPage(chat,page)){
           sharedHistoryUnavailable(chat,true);
           return;
         }
-      }else if(page.state==='unchanged'&&!older&&!refresh){
+        if(!older)chat.loaded=true;
+        applySharedChatPage(chat,page,older,refresh);
+      }else if(page.state==='unchanged'&&!older&&params.has('known')){
         chat.loaded=true;
         showSharedChatEmpty(chat);
       }else if(page.state==='changed'&&older){
         sharedHistoryUnavailable(chat,true);
         return;
       }else{
-        if(!older&&!refresh&&['unavailable','unsupported'].includes(page.state)){
-          chat.loaded=false;chat.metrics=null;renderSharedComposer(chat);
-          chat.prefixes=[];chat.parts=[];chat.nodes.clear();chat.list.replaceChildren();chat.status.replaceChildren();
-          chat.before='';chat.known='';chat.after='';chat.start=0;
+        if(['unavailable','unsupported'].includes(page.state)){
+          clearSharedTranscript(chat);
+          currentTaskHistory(view)?.peers.get(chat.peer)?.rows.delete(chat.task.id);
+          renderTaskList();
+          older=refresh=false;
         }
         retryable=['timeout','busy','offline'].includes(page.state);
         if(page.state==='timeout'||page.state==='offline')failureMessage=tr('Нет ответа от {computer}').replace('{computer}',()=>computer);
@@ -5182,29 +5330,22 @@ window.kotelWindowReady=(async () => {
       renderSharedComposer(chat);
       if(chat.followEnd)positionSharedEnd(chat);
       if(!older&&!refresh)setChatOpening();
-      if(!older)chat.retryDelay=0;
-      chat.watchMisses=0;
+      if(older)return;
+      chat.retryDelay=0;chat.watchMisses=0;
       chat.due=finishedStates.includes(chat.task.state)?Infinity:
-        page.watch&&!older?0:Date.now()+(activeStates.includes(chat.task.state)?3000:10000);
+        page.watch?0:Date.now()+(activeStates.includes(chat.task.state)?3000:10000);
       if(!chat.due)setTimeout(()=>loadSharedChat(chat),0);
-    }catch(_){
-      if(!sharedChatCurrent(chat)||chat.queuedHistory)return;
+    }catch(error){
+      if(!current())return;
+      if(error.retryable===false)retryable=false;
       if(older||refresh){
         sharedHistoryUnavailable(chat,refresh);
       }else{
-        // Show a saved copy only when the first read from the source fails.
-        if(retryable&&!chat.loaded&&!chat.parts.length&&!chat.triedCache){
-          chat.triedCache=true;
-          try{
-            const saved=await api('/api/shared-task-chat-cache?'+params,800);
-            if(sharedChatCurrent(chat)&&saved.state==='ready')applySharedChatPage(chat,saved,false);
-          }catch(_){}
-          if(!sharedChatCurrent(chat)||chat.queuedHistory)return;
-        }
         chat.watchMisses=(chat.watchMisses||0)+1;
         if(!chat.loaded||!retryable){
-          sharedChatStatus(target,tr('Повторить'),()=>loadSharedChat(chat));
-          target.prepend(chatStatus(failureMessage));
+          target.replaceChildren();
+          if(retryable&&!chat.cached)sharedChatStatus(target,tr('Повторить'),()=>loadSharedChat(chat));
+          target.prepend(chatWarning(failureMessage));
         }
         if(chat.followEnd)positionSharedEnd(chat);
         setChatOpening();
@@ -8088,6 +8229,7 @@ window.kotelWindowReady=(async () => {
     if(!previous?.history_before||localHistory?.matches(previous))return;
     const matches=current=>current?.task.id===previous.task.id&&
       current.history_before===previous.history_before&&current.history_version===previous.history_version;
+    taskThread.querySelector(':scope > .am-shared-chat-status')?.remove();
     const stopLoading=showHistoryLoading(),request={matches};
     const boundaries=new Set();
     localHistory=request;
@@ -8096,7 +8238,7 @@ window.kotelWindowReady=(async () => {
         const before=previous.history_before;
         boundaries.add(before);
         const q=new URLSearchParams({id:previous.task.id,history:'1',version:previous.history_version,before});
-        const page=await api('/api/task?'+q);
+        const page=await readChatPage('/api/task?'+q,()=>localHistory===request&&historyScrollRoute()===previous.task.id&&matches(feed));
         if(localHistory!==request||historyScrollRoute()!==previous.task.id||!matches(feed)||
            (paneHost&&!embeddedChatVisible))return;
         if(page.history_state==='changed'||page.history_version!==previous.history_version){await loadFeed(true);return;}
@@ -8112,7 +8254,11 @@ window.kotelWindowReady=(async () => {
         previous=feed;
       }
     }catch(error){
-      if(localHistory===request&&historyScrollRoute()===previous.task.id&&matches(feed))showError(error);
+      if(localHistory===request&&historyScrollRoute()===previous.task.id&&matches(feed)){
+        const status=el('div',undefined,'am-shared-chat-status');
+        historyWarning(status,loadOlderLocalFeed);
+        taskThread.prepend(status);
+      }
     }finally{
       if(localHistory===request)localHistory=null;
       stopLoading();
@@ -8139,7 +8285,7 @@ window.kotelWindowReady=(async () => {
     startWindowWatch();
     if(shown&&feed!==shown){feed=shown;renderThread();}
     try{
-      const f=await api('/api/task?'+q);
+      const f=await readChatPage('/api/task?'+q,()=>request===feedRequest&&id===selectedTask&&name===project,undefined,!shown);
       if(request!==feedRequest||(paneHost&&!embeddedChatVisible)||id!==selectedTask||name!==project)return;
       if(f?.task?.id!==id)throw Error('unexpected task transcript');
       if(f.history_state==='unchanged'&&previous){
@@ -10397,8 +10543,10 @@ window.kotelWindowReady=(async () => {
     saveFeedPosition();
     taskWorkspaceCleared=false;
     if(draftOpen)closeTaskDraft();
-    if(!taskSidebarPreview&&(!combinedTasks()||computer!==''))taskHistories.clear();
+    if(!shared&&!taskSidebarPreview&&(!combinedTasks()||computer!==''))taskHistories.clear();
+    const filter=$('agent-filter').value;
     setProject(name,computer);remember('messenger-project',name);
+    if(shared)$('agent-filter').value=filter;
     paneActive=shared?null:taskPanes.get(task)||null;
     selectedTask=task;selectedShared=shared;feed=initialFeed;feedSignature='';viewSignature='';topTaskScope='';
     openingChat=title?{project,task,shared,title}:null;
@@ -11582,13 +11730,21 @@ window.kotelWindowReady=(async () => {
     const chat=sharedChat;
     const shared=chat&&sharedChatCurrent(chat);
     if(!route||distance<=0||taskThread.scrollTop>historyLead||historyGestureUsed)return;
-    if(shared?(!chat.before||chat.loadingOlder||chat.olderFailed):(!feed?.history_before||localHistory?.matches(feed)))return;
+    if(shared?((!chat.before&&!chat.olderFailed)||chat.loadingOlder):(!feed?.history_before||localHistory?.matches(feed)))return;
     historyPull+=distance;
     if(!immediate&&historyPull<minimum)return;
     historyPull=0;historyGestureUsed=true;
-    if(shared){chat.followEnd=false;void loadSharedChat(chat,true);}
+    if(shared){
+      chat.followEnd=false;
+      const refresh=chat.olderFailed==='refresh';
+      void loadSharedChat(chat,!refresh,refresh);
+    }
     else void loadOlderLocalFeed();
   }
+  taskThread.addEventListener('pointerdown',event=>{
+    if(event.target===taskThread&&event.pointerType==='mouse'&&taskThread.scrollTop>historyLead)
+      historyEdge={route:historyScrollRoute(),until:performance.now()+3000};
+  });
   taskThread.addEventListener('wheel',event=>{
     if(!event.ctrlKey)pullHistory(-event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?taskThread.clientHeight:1),false,0);
   },{passive:true});

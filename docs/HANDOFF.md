@@ -10,7 +10,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 **T-464 / T-443 / T-463 · WIP** on `fix/t-443-t-463-audit-benchmarks`, from 0264f7d (1.0.38). See the [audit and staged plan](reports/2026-12-12-program-audit.md) and [125 scheduling sites](reports/2026-12-12-timers.csv). No new release.
 
-- [PR #387](https://github.com/kolotiloff/kotel/pull/387) includes the [eighth pass](reports/2026-12-12-program-audit.md#eighth-pass-on-chat-and-pane-lifetime). Verified chat drafts and sends across switches, split restoration, idle reads and playback feedback (D-394 to D-396).
+- [PR #387](https://github.com/kolotiloff/kotel/pull/387) includes the [ninth pass](reports/2026-12-12-program-audit.md#ninth-pass-on-shared-history). Verified paged titles, conditional reads of saved chats, withdrawal and scroll recovery (D-397 and D-398). Test with two physical machines and a compatible broker before rollout.
+- See the [eighth pass](reports/2026-12-12-program-audit.md#eighth-pass-on-chat-and-pane-lifetime). Verified chat drafts and sends across switches, split restoration, idle reads and playback feedback (D-394 to D-396).
 - See the [seventh pass](reports/2026-12-12-program-audit.md#seventh-pass-on-storage-recovery-and-live-reads). Verified storage recovery, concurrent window reads, model activity and explicit edits after an unavailable profile (D-391 to D-393).
 - See the [sixth pass](reports/2026-12-12-program-audit.md#sixth-pass-on-cli-removal-and-remote-execution). Verified removal outcomes, stale registrations, identity checks and immediate remote CLI queue wakes (D-389, D-390). Both engines cover 22 window scenarios.
 - See the [fifth pass](reports/2026-12-12-program-audit.md#fifth-pass-on-benchmark-evidence-harnesses-and-model-settings). Rechecked installed runners with a simulated endpoint and a real file read. Fixed incomplete answers, usage counts, model settings and transfer polling (D-387, D-388).

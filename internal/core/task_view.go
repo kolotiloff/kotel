@@ -440,10 +440,11 @@ type WindowView struct {
 	Agents            []WindowAgent       `json:"agents"`
 	Tasks             []WindowTask        `json:"tasks"`
 	// HistoryNext identifies the last completed row of the first page.
-	HistoryNext      string `json:"history_next,omitempty"`
-	HistoryVersion   string `json:"history_version,omitempty"`
-	HistoryUnchanged bool   `json:"history_unchanged,omitempty"`
-	HistoryPaged     bool   `json:"history_paged,omitempty"`
+	HistoryNext      string        `json:"history_next,omitempty"`
+	HistoryPeers     []HistoryPeer `json:"history_peers,omitempty"`
+	HistoryVersion   string        `json:"history_version,omitempty"`
+	HistoryUnchanged bool          `json:"history_unchanged,omitempty"`
+	HistoryPaged     bool          `json:"history_paged,omitempty"`
 	// Shared are the other computers' tasks of this project (T-047).
 	Shared      []NetPeerTasks            `json:"shared"`
 	MirrorEdits map[string]MirrorTaskEdit `json:"mirror_edits,omitempty"`
@@ -569,6 +570,9 @@ func (s *Store) WindowViewFiltered(project, today, agent, computer, historyVersi
 			return err
 		}
 		v.Shared, err = projectNetTasks(tx, project, s.split != nil, &v.MirrorEdits)
+		if err == nil {
+			v.HistoryPeers, err = historyPeers(tx, project)
+		}
 		return err
 	})
 	if err != nil || !found {

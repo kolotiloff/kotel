@@ -263,6 +263,28 @@ Chromium and WebKit gave the same counts. Invoked the 500 ms and 2 s callbacks s
 
 **Verification.** The macOS race suite passed during this pass. Reran vet, 62 top-level local UI race tests per toolchain (Go 1.27.5 and 1.22.2) and all six cross-builds after the final application edits. Four Windows-only tests skipped per local toolchain. All 23 window scenarios passed on Chromium and WebKit including focused reruns. The pane fixture now pauses the owner poll for tooltip inspection and serves the same task state for identical window queries. The icon comparison samples a live conversation before its frame is retired. One WebKit run timed out switching from a docked file back to chat after dragging. A diagnostic run and both ordinary and titlebar reruns passed. Keep that transition on the native acceptance list.
 
+### Ninth pass on shared history
+
+**Discovery.** A recent list and a retained catalog already existed. Neither could discover a previously unopened archive entry after it left the recent publication. D-397 adds a ten-title page per project and advertising computer, requested by the existing button or a downward gesture at the end. A seek on creation time and row identity works with equal timestamps or a subsequently hidden cursor. No automatic walk of the archive. Each source progresses independently, with reads for several projects on the same source serialized. Ordinary publication remains available through older brokers.
+
+**Waiting.** Two outstanding long polls from one reader could reject an interactive page as busy. The three-client test reproduced the failure with both database layouts. Keep at most one long wait per reader and six in total. Further watches return a snapshot, leaving capacity to open another chat. Route checks and established access grants previously requested a write transaction, reproducing SQLITE_BUSY while task output was being written. Use a read transaction, rechecking the publication and member inside a write transaction for a new grant.
+
+**Reading.** The saved page was requested only after a network failure, potentially after the 15-second mailbox wait. D-398 renders the saved page first and checks the version immediately. A matching version sends no messages. Live updates can then use a watch. The origin must be reachable for the first read. The reader keeps one tail per retained chat and a shared 512-page budget for earlier pages and legacy snapshots. An outage preserves the visible page. A confirmed withdrawal removes it. Unopened titles cannot reintroduce a previously withdrawn retained chat.
+
+**Scrolling.** The first failed read used to disable further upward gestures. A transient read failure now gets one automatic retry with the activity mark still present. The same gesture remains usable after a failed retry. Preserve the anchor when prepending messages, reject overlapping pages, and recheck a changed boundary once. Real errors use the existing inline warning icon and an explicit recovery action where applicable. Notes keep their original submission rules.
+
+**Archive scale.** On this Mac a separate synthetic store had 5,000 completed tasks. Each sample covered the source query, reader grants and JSON encoding, without network or rendering. There were 31 reads at each cursor. All three locations returned ten titles each. The store had 30 distinct grants and zero prepared transcript pages afterwards.
+
+| Page location | Median | p95 | Encoded bytes |
+| --- | ---: | ---: | ---: |
+| First | 0.181 ms | 0.325 ms | 1,666 |
+| Middle | 0.188 ms | 0.427 ms | 1,666 |
+| Last | 0.169 ms | 0.295 ms | 1,647 |
+
+**Network exercise.** Two clients paired through a local broker. Listing an unpublished archived task left its message cache empty. Opening it populated the second client's database, the conditional read returned unchanged with no parts, and removal at the origin made the saved page unavailable. The UI fixtures also held the response while reading a saved page, simulated timeouts, offline reads, a revised cursor and withdrawal. Repeat with separate physical devices and a compatible broker, including disconnect, restart and revocation, before rollout.
+
+**Checks.** The macOS race suite passed during this pass. Follow-up vet, 14 focused race tests and all 62 applicable local UI race tests passed on Go 1.27.5 and 1.22.2. Four Windows-native tests skip on this Mac. Built all six executable targets. All 23 browser scenarios passed per engine, including focused repeats. A delayed second source did not hold up the first source's rows.
+
 ## Refactoring and regression checks
 
 - Separated project and agent configuration, readiness, task start, execution, receipts, completion, commands and queries. Split the network inbox, outbox and remote task logic. Isolated release selection and extraction from model lifetime. Separated coordinator schemas, dispatch and task presentation. Verified the same 8,589 non-empty body lines across the four original files and their 21 destinations, excluding package and imports. The comparison supplements the race suite.

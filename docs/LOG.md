@@ -2,6 +2,12 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-12 — T-464 / T-443 — Shared archive discovery and chat reads
+
+Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). Added on-demand pages of older titles, conditional reads of saved messages and recovery on scroll. Reduced contention with concurrent writers and live watches. See [the ninth pass](reports/2026-12-12-program-audit.md#ninth-pass-on-shared-history) and D-397 to D-398.
+
+The macOS race suite passed. Follow-up vet, focused race checks on both toolchains, six executable targets and 23 window checks per engine passed. The two-client mailbox exercise and three-client contention checks ran locally. Physical device, signed update and live model acceptance remain open.
+
 ## 2026-12-12 — T-464 / T-443 — Chat and pane lifetime
 
 Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). Recovered drafts and pending sends across switches and tab closure. Fixed split restoration and playback error routing. After 16 replacements the embedded chat count fell from 17 to one in both engines. See the [eighth pass](reports/2026-12-12-program-audit.md#eighth-pass-on-chat-and-pane-lifetime) and D-394 through D-396.

@@ -1700,3 +1700,15 @@ Persist tab identities and split geometry after registering the new tab. Exclude
 ## D-396 — Playback feedback (T-464)
 
 Route a failed message playback to its visible task using the last active message identity. Keep voice samples and notification tests in their own settings controls. Use the same semantic icons as other inline messages.
+
+## D-397 — Discover older shared archive titles on demand (T-464 / T-443)
+
+Extend the discovery rule of D-316 for visible, completed archive entries. Keep the normal publication limit of 50 tasks in seven days. An explicit archive gesture or the existing more button requests up to ten additional titles per project and source advertising support. Send the title and card identity, ordering, state and routing fields only. Use an independent cursor for each source, project and filter. Exclude hidden or removed tasks, executor mirrors, tasks routed through another network and open conversations. Keep the existing member checks and require an attached project at the source.
+
+A listed title grants its requesting member read access to that task. It conveys no right to edit or send a note. Keep unopened entries out of normal window snapshots and the recurring validation queue. Opening the conversation promotes it to the retained catalog. If the broker rejects the capability, continue ordinary publication without it.
+
+## D-398 — Open from the saved page and validate at the source (T-464)
+
+Update D-316 for active and archived shared conversations. Display the last saved page for this membership immediately, then check its version without a long poll. Wait for confirmation before enabling input. Reuse an earlier page only at the requested boundary. A confirmed withdrawal clears the visible transcript and stored copy. A temporary outage leaves the saved text readable and schedules reconnection.
+
+Reserve foreground capacity when a live chat is waiting for changes. Retry a transient foreground chat read once, keeping the loading indicator and position. Allow another upward gesture after failure. When the source reports a changed boundary, refresh the tail once and reissue the requested read only if its boundary advanced. Never apply this read retry to sends.

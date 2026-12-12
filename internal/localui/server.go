@@ -324,7 +324,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			// The owner chooses in the system's own dialog.
 			deadline = pickerDeadline
 		}
-		if r.URL.Path == "/api/shared-task-chat" || (r.URL.Path == "/api/server" && r.URL.Query().Get("team") == "1") {
+		if r.URL.Path == "/api/shared-task-history" || r.URL.Path == "/api/shared-task-chat" || (r.URL.Path == "/api/server" && r.URL.Query().Get("team") == "1") {
 			deadline = 18 * time.Second
 		}
 		if r.URL.Path == "/api/shared-task-note" {
@@ -676,6 +676,14 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 				http.Error(w, "invalid picture", 400)
 				return
 			}
+		case "/api/shared-task-history":
+			q := r.URL.Query()
+			req.Cmd, req.Computer, req.Alias = "shared-task-history", q.Get("peer"), q.Get("project")
+			req.Before, req.Provider, req.Text = q.Get("before"), q.Get("agent"), q.Get("computer")
+			if req.Computer == "" || len(req.Computer) > 80 || !core.ValidProjectName(req.Alias) || len(req.Before) > 80 || !validTaskHistoryFilter(req.Provider, req.Text) {
+				http.Error(w, "invalid shared history", 400)
+				return
+			}
 		case "/api/shared-task-chat", "/api/shared-task-chat-cache":
 			q := r.URL.Query()
 			req.Cmd, req.Computer, req.MessageID = "shared-task-chat", q.Get("peer"), q.Get("task")
@@ -769,7 +777,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 				raw = previewAttachmentFeed(ctx, desktop.setupRoot, req.MessageID, raw)
 			}
 			writeRaw(w, raw)
-		case "overview", "window-view", "project-activity", "shared-task-chat-cache", "shared-task-chat", "task-history", "window-changes", "server", "usage-stats":
+		case "overview", "window-view", "project-activity", "shared-task-history", "shared-task-chat-cache", "shared-task-chat", "task-history", "window-changes", "server", "usage-stats":
 			writeRaw(w, response.Overview)
 		case "timeline":
 			writeRaw(w, response.Timeline)

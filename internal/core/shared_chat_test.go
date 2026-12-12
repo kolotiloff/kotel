@@ -377,3 +377,41 @@ func TestPreparedTranscriptKeepsAccessAndCanonicalPages(t *testing.T) {
 		t.Fatal("cache granted access after publication expired")
 	}
 }
+
+func TestSharedChatReadsDuringWrite(t *testing.T) {
+	f := newTaskFixture(t)
+	task := f.start(t, "chat-read", "codex", "committed")
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(f.st.SetNetwork("broker", "origin", []NetPeer{{ID: "reader", Age: 0}}))
+	published, err := f.st.SharedTasks(time.Now().Add(-time.Hour))
+	check(err)
+	check(f.st.RecordSharedTaskEdits("broker", published))
+	check(f.st.SetNetTasks([]NetPeerTasks{{Peer: "reader", Tasks: []NetTask{{ID: "published", Chat: true}}}}))
+	initial, err := f.st.ReadSharedChat("broker", "reader", task, "", "", "")
+	check(err)
+	if initial.State != "ready" {
+		t.Fatal(initial.State)
+	}
+	reader := mustOpen(t, f.path)
+	_, err = reader.db.Exec("PRAGMA busy_timeout=1")
+	check(err)
+	tx, err := f.st.db.Begin()
+	check(err)
+	defer tx.Rollback()
+	_, err = tx.Exec("UPDATE tasks SET text='uncommitted' WHERE id=?", task)
+	check(err)
+	if state, err := reader.SharedChatSource("broker", "reader", "published"); err != nil || state != "ready" {
+		t.Errorf("reader route blocked: %q %v", state, err)
+	}
+	if page, err := reader.ReadSharedChat("broker", "reader", task, "", "", ""); err != nil || page.State != "ready" || len(page.Parts) == 0 || page.Parts[0].Item.Text != "committed" {
+		t.Errorf("granted transcript blocked: %q %v", page.State, err)
+	}
+	if page, err := reader.ReadSharedChat("broker", "reader", task, "", initial.Known, ""); err != nil || page.State != "unchanged" {
+		t.Errorf("watch blocked: %q %v", page.State, err)
+	}
+}

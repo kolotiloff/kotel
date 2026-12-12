@@ -181,7 +181,7 @@ func TestPresenceReadiness(t *testing.T) {
 	if err := member.Connect(ctx(t), code.Code, "Ноутбук"); err != nil {
 		t.Fatal(err)
 	}
-	ready := &PresenceReady{Accept: true, Projects: []string{"Game"}, LauncherDisabled: true}
+	ready := &PresenceReady{Accept: true, Projects: []string{"Game"}, LauncherDisabled: true, SharedHistory: true}
 	member.SetPresence(func() (Presence, error) {
 		return Presence{Agents: []PresenceAgent{{Agent: "codex"}}, Ready: ready}, nil
 	})
@@ -190,12 +190,21 @@ func TestPresenceReadiness(t *testing.T) {
 		t.Fatalf("host sees %+v", peers)
 	}
 
+	// A broker without archive paging still gets the other readiness fields.
+	olderHost = func(p Presence) bool { return p.Ready != nil && p.Ready.SharedHistory }
+	t.Cleanup(func() { olderHost = nil })
+	member.ReportPresence(ctx(t))
+	wantPrior := *ready
+	wantPrior.SharedHistory = false
+	if peers := host.Status().Peers; len(peers) != 1 || !reflect.DeepEqual(peers[0].Ready, &wantPrior) || !ready.SharedHistory {
+		t.Fatalf("host without archive support sees %+v", peers)
+	}
+
 	// A host that understands readiness but predates the reason still sees
 	// normal project information.
 	olderHost = func(p Presence) bool { return p.Ready != nil && p.Ready.LauncherDisabled }
-	t.Cleanup(func() { olderHost = nil })
 	member.ReportPresence(ctx(t))
-	wantLegacy := *ready
+	wantLegacy := wantPrior
 	wantLegacy.LauncherDisabled = false
 	if peers := host.Status().Peers; len(peers) != 1 || !reflect.DeepEqual(peers[0].Ready, &wantLegacy) || !ready.LauncherDisabled {
 		t.Fatalf("host without launcher status sees %+v", peers)
