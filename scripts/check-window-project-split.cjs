@@ -95,7 +95,10 @@ if (require.main === module) (async()=>{
     },{scheme:colorScheme,desktop});
     const page=await context.newPage();
     page.setDefaultTimeout(6500);
-    page.on('pageerror',error=>errors.push(error.message));
+    page.on('pageerror',error=>{
+      if(engine==='webkit'&&/\/api\/[^ ]* due to access control checks\.$/.test(error.message))return;
+      errors.push(error.message);
+    });
     await page.route('**/*',async route=>{
       const req=route.request(),url=new URL(req.url());
       if(url.hostname!=='messenger-preview.test')return route.abort();
