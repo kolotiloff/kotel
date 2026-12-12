@@ -12,7 +12,7 @@ We inventoried 371 source and script files (104,324 lines) across 23 groups. All
 | cmd/package-preview | 1 / 247 | Build and isolation boundary. No signed package was produced. |
 | desktop/macos | 7 / 2,408 | Window delegate, input pipe, preferences, recording and update timers. Typechecked. A native permissions and relaunch run remains. |
 | adapters, cliprobe, modelcatalog | 30 / 6,311 | CLI selection, effort, arguments and terminal events. Live protocol drift remains possible. |
-| benchmarks | 5 / 1,929 | Participant discovery through trial execution, persistence, history, report and rendering. Several built-in graders still rely on text. |
+| benchmarks | 5 / 1,929 | Participant discovery through trial execution, persistence, history, report and rendering. Second pass covers all 16 built-in exercise contracts, new grading rules and history migration. |
 | broker | 19 / 7,916 | Batch receipt, quota, presence, legacy protocol and HTTP failure fixtures. Historical server logs unavailable. |
 | buildinfo, distribution, selfupdate, updatefeed | 11 / 1,759 | Version selection, runtime copies, signature boundary, restart and stall timers. Existing release gates still apply. |
 | control | 1 / 1,492 | Local command dispatch, startup and explicit exit. Keep existing shutdown semantics for restarts. |
@@ -40,7 +40,14 @@ A two-participant run stored as completed had 18 trial slots, five passes, two s
 - The old local trace recorded a loop stop in the first model turn twice. Multiple identical tool errors in a batch were counted as separate attempts before the model received feedback. Count them once per turn. A missing edit field can no longer silently empty a file. Isolate benchmark instructions from the worker report protocol.
 - Query-only replay through both compact and detailed readers agreed on the two rows (5/2/2 and 0/0/9 for positive/zero/error). The original tool arguments are unavailable. There is no evidence to relabel the two scored failures as passes.
 
-The catalog supplies small Kotel exercises. A missing summary artifact and a missing literal FIFO expression were the two negative checks in the sample. A substring check can reject an equivalent implementation or accept a comment. Version the exercises before replacing those predicates with isolated behavioral checks. Keep historical results labeled with the old criteria. Do not claim a public leaderboard score.
+The catalog supplies small Kotel exercises. A missing summary artifact and a missing literal FIFO expression were the two negative checks in the sample. Keep the old evaluation in history. A new grader cannot reconstruct those workspaces.
+
+#### Second pass on grading and progress
+
+- Store a separate grader version. Existing runs migrate as version 1. New version 2 exercises require observable outputs. Compare completed runs only within the same version and set of exercises. Do not compare these percentages to public leaderboard scores.
+- Verify structured outputs, explicit false fields, required keys, duplicates, trailing values, size limits and file type. Check the three source repairs with bounded behavior probes. The Go checks use parsing, type checks and a restricted evaluator. The Python check uses the [parser dependency](../licenses/gpython.txt) and a numeric token bucket evaluator. Neither launches submitted code. Unsupported constructs may remain unscored. These checks cover the stated inputs and supported language subset, with no general correctness guarantee.
+- The supervisor owns the run. Closing the dialog, dismissing a notice and losing the WebView never dispatch cancellation. The main window probes active progress on load. While a job is active and the dialog is hidden it reads only the in-memory snapshot every 1.5 seconds. It reads the final record once on transition and associates it by run ID. A failed read does not cause resubmission. An idle probe creates no SQLite file.
+- Keep the active count and the chat activity mark in the upper corner. Respect reduced motion and notification settings. The action opens the tracked result. Partial, interrupted, stopped and failed runs have distinct feedback. Explicit desktop quit still cancels the job. Losing power or closing the laptop can interrupt it.
 
 ### P0 · API and process lifetime
 
@@ -52,7 +59,7 @@ On owner quit, prevent new dispatch, cancel benchmark work, shut down managed mo
 
 Browser storage depends on origin and can disappear when the port or web view changes. Some settings had a second native store. A dark preference was present in the examined profile, so a specific signed updater deleting that choice has not been demonstrated.
 
-Use an authenticated, per-data-root file with atomic replacement, a key allowlist and serialized per-key writes. Read it before language and appearance initialization. Import existing explicit native and browser choices on first use. Keep tokens, draft contents, pending operation IDs and unrelated browser data out. Preserve project settings, installed agents, model and sleep settings in their existing stores. Lost browser data from an already inaccessible origin cannot be reconstructed. Failed reads and saves have visible errors.
+Use an authenticated, per-data-root file with atomic replacement, a key allowlist and serialized batches of changed keys. Read it before language and appearance initialization. Import existing explicit native and browser choices on first use. Keep tokens, draft contents, pending operation IDs and unrelated browser data out. Preserve project settings, installed agents, model and sleep settings in their existing stores. Lost browser data from an already inaccessible origin cannot be reconstructed. Failed reads and saves have visible errors.
 
 General opens first, followed by supported dictation and speech controls and Notifications. Projects, Agents and Network follow a divider. The download roster shares engine-row spacing, actions, wrapping and cancellation states. Compare normal and narrow layouts in a running preview.
 
@@ -62,11 +69,13 @@ The composer owns message, attachment, recording and playback feedback. The uppe
 
 The real wrapper advertised a placeholder as the entry point when package lifecycle scripts were disabled. Running it as a script failed. Resolve the matching native platform package and version in the staged installation, check executability, use the same entry for probing and execution, and retain script entry support. Keep integrity checks and disabled package scripts. Check independent installed versions concurrently. Bound output, require terminal evidence, and join the child on cancellation.
 
-Both supported external packages were installed and exercised in a private directory with temporary package tooling and a local, deterministic streaming endpoint. Each returned the expected text and usage. The built-in path passed the same exercise. This validates plumbing, without measuring inference or comparing coding quality. The external runner still collects a bounded response before parsing it. Stream events incrementally and distinguish process launch, first model token and tool time before comparing latency. External tools require the configured permission mode and supported runtime prerequisites.
+Both supported external packages were installed and exercised in a private directory with temporary package tooling and a local, deterministic streaming endpoint. Each returned the expected text and usage. The built-in path passed the same exercise. This validates plumbing, without measuring inference or comparing coding quality. The second pass parses stdout while the executable runs. The reader limits the whole stream to 16 MiB, each event to 4 MiB and answer text to 1 MiB. Keep usage across steps and discard intermediate text on a tool call. Malformed output, incomplete termination, over-limit streams and process failures cannot confirm success. External time to first token remains unavailable without provider evidence.
 
 ### P1 · T-463 CLI lifecycle
 
 Stored paths and completed setup operations outlived a removed executable. Recheck availability in the roster and readiness, invalidate the authentication cache on registration, allow an explicit reinstall when a recovered file disappeared, verify a reported version and deduplicate outstanding requests. A stale remote claim becomes unknown. A timeout never grants a second attempt. Remaining matrix includes package-manager removal, custom path relocation, version rollback, remote sign-in, same-network and cross-network updates on all OSes.
+
+The second pass rejects stale timestamped install requests after five minutes in transit. Older unversioned installation messages remain compatible. An update never switches from a missing registered executable to another installation. Verify the post-update version. A downgrade, cancellation or unconfirmed result must not appear as success. Desktop probes, installers and updaters now share the child-group runner.
 
 ### P0 release gate · T-443
 
@@ -76,13 +85,13 @@ The [signed pilot](../RELEASE_PLAN.md#task-and-network-recovery-rollout-t-443t-4
 
 ## Latency and artificial waits
 
-Of 125 direct sites, 67 retain a concrete deadline or interaction purpose, 44 need measurement, six now share notice timing, three have less work or overlapping polling, four are candidates for event-based replacement and one belongs to a test helper. Eight are direct Go sleeps. The count describes code locations, not cumulative delay.
+The CSV is a snapshot from the first pass at f618ea8, before moving declarations. Of 125 direct sites, 67 retain a concrete deadline or interaction purpose, 44 need measurement, six now share notice timing, three have less work or overlapping polling, four are candidates for event-based replacement and one belongs to a test helper. Eight are direct Go sleeps. The count describes code locations, not cumulative delay.
 
 | Sites | Effect | Action and validation |
 |---|---|---|
-| 35 | CLI update status waits 1.5 s per check while waiting or running | Add a status revision to the window watch. Fall back to polling for old clients. Verify cancellation, unknown result and no duplicate updates. |
+| 35 | CLI update status waits 1.5 s per check while waiting or running | Removed the client sleep. Wake the local worker at enqueue and wait on a change signal with a three-second fallback. The existing recovery tick remains for incoming work. |
 | 69–70 | Successful update paths wait 1 s for the UI or response | Replace with an acknowledged handoff and bounded fallback after signed upgrade tests. Keep restart visible. |
-| 113 | Command response has a 50 ms head start before shutdown | Let the control writer signal flush completion. Test blocked and disconnected readers before removing the fallback. |
+| 113 | Command response has a 50 ms head start before shutdown | Removed the sleep. The control server writes the reply before invoking the stop callback. Tested both shutdown commands with a callback that cannot finish until the caller gets a reply. |
 | 6–7, 82–84, 118 | Other direct sleeps wait for socket closure, OS locks, durable writes or group emptiness | Preserve the evidence check. Measure contention separately. |
 | 52–63, 68, 123 | Main, embedded and server watchers can multiply work by pane count | Avoid overlapping polls and read only endpoint state for the 250 ms fingerprint. Next capture queries, bytes and CPU per idle pane and coalesce work by data revision. |
 | 72–77, 86–88, 98–99, 110, 115 | Polling, wakeups and backstop timers affect queue visibility and cancellation | Measure enqueue, broker receipt, worker acknowledgement and first output separately. Retain recovery ticks until loss and reconnect fixtures pass. |
@@ -98,12 +107,18 @@ On Apple M4 Pro, darwin/arm64, Go 1.27.5, use the same BenchmarkHistory fixture 
 
 About 2.6 times faster and 61% fewer bytes allocated per history read. Reproduce with go test ./internal/benchmarks -run '^$' -bench '^BenchmarkHistory$' -cpu=1 -count=6 -benchtime=1s. Measure end-to-end p50 and p95 separately. Do not add together waits on independent goroutines.
 
+## Refactoring and regression checks
+
+- Separated project and agent configuration, readiness, task start, execution, receipts, completion, commands and queries. Split the network inbox, outbox and remote task logic. Isolated release selection and extraction from model lifetime. Separated coordinator schemas, dispatch and task presentation. Verified the same 8,589 non-empty body lines across the four original files and their 21 destinations, excluding package and imports. The comparison supplements the race suite.
+- Moved benchmark transport dispatch into its own module. Shared the desktop startup deadline across platforms. Window preference and notice state now live in a separate asset. Preview and browser fixtures serve the same asset. The notification action passes its click event through to the resume handler.
+- Two previous hosted macOS jobs exposed three fixture timeouts. The network scenario now constructs the three test stores outside the ten-second operation window. The control harness waits for the actual readiness signal and checks its socket. The detached startup test uses the product handshake deadline. The three scenarios passed twice locally with the race detector. Hosted results are separate.
+
 ## Remaining stages and exit criteria
 
 1. **Before release** — complete T-443 and the preference and exit matrix on real desktops. Select dark against a light OS and vice versa, change language, font, notification mode, voice, device, panes, profiles, workstation order and sleep mode. Quit immediately and after idle, upgrade twice, reopen from the old shortcut and compare every persisted field. Check minimize, secondary windows, quit during a download and a running task, process groups, receipts and relaunch. Preserve all profiles on failure.
-2. **Benchmark validity** — version each grader, test equivalent solutions, comments, missing files, invalid terminal output, zero usage and partial data. Keep old reports readable. Use fresh authorized acceptance sessions for live provider work. Record model, effort, endpoint, harness version and comparable timings. No automatic replay.
+2. **Benchmark validity** — expand the corpus of equivalent solutions and unsupported syntax. Validate a larger set of terminal and usage formats. Use fresh authorized acceptance sessions for live provider work. Record model, effort, endpoint, harness version and comparable timings. No automatic replay.
 3. **Lifecycle and latency** — finish the T-463 matrix, then profile a cold start, 60 s idle with 1/4 panes, large archive, active streaming, stalled network and reconnect. Record OS, CPU, RSS, query count, disk writes, frame times and p50/p95 event latency. Change one watcher at a time. Reject a change that loses a wake, repeats a command or worsens interactive p95.
-4. **Decomposition** — split app.js (11,954 lines) by notice state, preferences, composer and pane ownership behind existing DOM contracts. Split core/tasks.go (3,714 lines) by transition, transaction and read model. Keep control/protocol.go wire compatibility. Separate process ownership from model lifecycle in supervisor/local_runtime.go. Use contract tests for old clients, cancellation ordering and database recovery before each extraction. A wholesale rewrite has no demonstrated benefit.
+4. **Decomposition** — continue with composer and pane ownership behind existing DOM contracts. Keep control/protocol.go wire compatibility. Use contract tests for old clients, cancellation ordering and database recovery before each extraction. A wholesale rewrite has no demonstrated benefit.
 5. **Remaining manual review** — walk every untraced error and migration path in storage, journal, diagnostics, relay, update and installer modules. Record each file, invariant, negative case, result and reviewer. Check accessibility, localization and keyboard navigation with native shells. Close the audit only after the evidence register and device matrix are complete.
 
 ## Verification record
@@ -112,4 +127,7 @@ About 2.6 times faster and 61% fewer bytes allocated per history read. Reproduce
 - Three repeated loopback trials for each of the built-in and two real external runners. Package installation, version detection and actual command invocation were exercised outside the working application.
 - Cross-builds for Darwin arm64/amd64, Linux amd64 and Windows amd64 including Go test compilation, plus Linux and Windows arm64 executable builds. Swift typecheck against the installed framework. Builds do not prove native interaction.
 - The first race run exposed a worker prompt regression. Scope the prompt change to benchmark runs only. The full scripts/check.sh rerun passed on macOS. Follow-up go vet and affected race tests passed after the final browser feedback and broker fixture changes. All 19 browser scenarios passed on each of Chromium and WebKit, including a repeat of the first seven on each engine after notice edits.
-- No signed upgrade, model acceptance or fleet rollout was performed.
+- Second pass tested a compiled desktop bridge with an isolated profile and synthetic CLI. A live WebKit document started one exercise, closed the dialog, reloaded mid-run and opened the graded result. An explicit quit stopped the client. A fresh launch retained dark appearance on a light system and automatic dismissal. Browser fixtures also replaced the WebView, dismissed a live card, verified progress-only reads and exercised explicit cancellation. Repeated the three-runner loopback fixture three times each after switching to streaming.
+- A separate explicit quit during the active exercise stopped both the isolated client and its synthetic worker. The stored status was cancelled. This exercised the private desktop command pipe, without clicking controls in the installed app.
+- Second pass ran scripts/check.sh on macOS, then vet and affected race tests for the follow-up edits. All 19 browser scripts passed in both engines after targeted reruns. The targeted Go 1.22.2 suite used the external linker required by the local macOS loader. Cross-builds passed on the four standard targets and both additional arm64 targets.
+- No signed upgrade, live model acceptance or fleet rollout was performed.

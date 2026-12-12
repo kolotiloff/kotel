@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"io"
 	"os"
 	"os/exec"
@@ -14,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/benchmarks"
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
@@ -53,6 +53,21 @@ func (s *Supervisor) closeBenchmarks() {
 	if store != nil {
 		_ = store.Close()
 	}
+}
+
+func (s *Supervisor) activeBenchmark() *benchmarks.ActiveRunProgress {
+	s.benchMu.Lock()
+	runner := s.benchRunner
+	s.benchMu.Unlock()
+	if runner == nil {
+		return nil
+	}
+	return runner.Active()
+}
+
+// BenchmarksProgress never opens the store, enumerates providers or loads history.
+func (s *Supervisor) BenchmarksProgress() (any, error) {
+	return map[string]any{"active": s.activeBenchmark()}, nil
 }
 
 // BenchmarksState returns the benchmark catalog, live discovered participants,
@@ -271,8 +286,8 @@ func (s *Supervisor) discoverBenchmarkParticipants() []benchmarks.Participant {
 					entry := base
 					entry.ID += ":" + h.ID
 					entry.Harness, entry.HarnessVersion = h.ID, h.Version
-					entry.Label += " · " + h.Name
-					entry.Sub += " · " + h.Name + " " + h.Version
+					entry.Label += " (" + h.Name + ")"
+					entry.Sub += ", " + h.Name + " " + h.Version
 					out = append(out, entry)
 				}
 			}

@@ -36,7 +36,9 @@ func serveBenchmarkRoute(w http.ResponseWriter, r *http.Request, call caller) {
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 		defer cancel()
 		req := control.Request{Cmd: "benchmarks-state"}
-		if r.URL.Path == "/api/benchmarks/run-report" {
+		if r.URL.Path == "/api/benchmarks" && r.URL.Query().Get("progress") == "1" {
+			req.Cmd = "benchmarks-progress"
+		} else if r.URL.Path == "/api/benchmarks/run-report" {
 			req = control.Request{Cmd: "benchmarks-run-report", Alias: strings.TrimSpace(r.URL.Query().Get("id"))}
 		}
 		resp, err := call(ctx, req)

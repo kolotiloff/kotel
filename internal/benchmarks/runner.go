@@ -302,6 +302,10 @@ func (r *Runner) runOneTrial(ctx context.Context, runID string, p Participant, s
 	r.mu.Lock()
 	if r.active != nil {
 		r.active.CurrentLabel = p.Label
+		r.active.CurrentModel = ""
+		if !p.Local {
+			r.active.CurrentModel = p.Model
+		}
 		r.active.CurrentSuite = sp.def.Name
 	}
 	r.mu.Unlock()
@@ -368,6 +372,9 @@ func (r *Runner) runOneTrial(ctx context.Context, runID string, p Participant, s
 		trial.ErrorText = out.Err.Error()
 	} else {
 		score, passed, note := sp.verify(workDir, out.Reply)
+		if score == unsupportedScore {
+			return fail(errors.New(note))
+		}
 		trial.Score = score
 		trial.Passed = passed
 		trial.VerifierNote = note

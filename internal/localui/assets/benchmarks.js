@@ -59,14 +59,26 @@
     return PALETTE[idx % PALETTE.length];
   }
 
+  function displayLabel(label, model) {
+    if (!model || !label?.endsWith(model) || !bridge()?.modelName) return label;
+    return label.slice(0, -model.length) + bridge().modelName(model);
+  }
+
   function currentRun() {
     if (!state.runs.length) return null;
     return state.runs.find((r) => r.id === state.selectedRunId) || state.runs[0];
   }
 
+  function comparable(a, b) {
+    return a && b && a.id !== b.id && a.status === 'completed' && b.status === 'completed'
+      && (a.grader_version || 1) === (b.grader_version || 1)
+      && a.benchmarks?.length > 0 && a.benchmarks.length === b.benchmarks?.length
+      && a.benchmarks.every(id => b.benchmarks.includes(id));
+  }
+
   function compareRun() {
     if (!state.compareRunId) return null;
-    return state.runs.find((r) => r.id === state.compareRunId) || null;
+    return state.runs.find((r) => r.id === state.compareRunId && comparable(currentRun(), r)) || null;
   }
 
   function participantColorMap(run) {
@@ -102,7 +114,7 @@
     const ids = run.benchmarks || [];
     const scored = ids.filter(id => Number.isFinite(run.scores?.[id]?.[pid])).length;
     const errors = ids.filter(id => run.errors?.[id]?.[pid]).length;
-    return 'оценено ' + scored + ' из ' + ids.length + (errors ? ' · ошибок ' + errors : '');
+    return 'оценено ' + scored + ' из ' + ids.length + (errors ? ', ошибок ' + errors : '');
   }
 
   function suiteDef(id) {
@@ -136,11 +148,11 @@
       for (const r of state.runs) {
         const dt = formatDate(r.created_at);
         const ver = r.kotel_version ? ` (${r.kotel_version})` : '';
-        const o1 = el('option', '', `${dt}${ver}`);
+        const o1 = el('option', '', dt + ver + (r.grader_version >= 2 ? '' : ' (архив)'));
         o1.value = r.id;
         if (r.id === state.selectedRunId) o1.selected = true;
         runSel.append(o1);
-        if (r.id !== state.selectedRunId) {
+        if (comparable(currentRun(), r)) {
           const o2 = el('option', '', `vs ${dt}`);
           o2.value = r.id;
           if (r.id === state.compareRunId) o2.selected = true;
@@ -189,7 +201,7 @@
       chip.title = muted ? 'Показать модель на графиках' : 'Скрыть модель с графиков';
       const dot = el('span', 'am-bench-legend-dot');
       dot.style.background = colors.get(p.id) || PALETTE[0];
-      chip.append(dot, el('span', '', p.label + ' · ' + coverage(run, p.id)));
+      chip.append(dot, el('span', '', p.label), el('span', 'am-muted', coverage(run, p.id)));
       chip.addEventListener('click', () => {
         if (state.hiddenParticipants.has(p.id)) state.hiddenParticipants.delete(p.id);
         else state.hiddenParticipants.add(p.id);
@@ -221,7 +233,7 @@
     host.append(el('p', 'am-small am-muted', 'Встроенные задания Kotel. Проценты показывают результат проверки каждого задания.'));
     if (run.status !== 'completed') {
       const status = el('p', 'am-small am-bench-status', (statusLabels[run.status] || 'Нет данных') + '. Для рейтинга нужны оценки всех участников по всем заданиям.');
-      bridge()?.inlineNotice?.(status, status.textContent, ({ running: 'updating', failed: 'bad', cancelled: 'info' })[run.status] || 'warning');
+      bridge()?.inlineNotice?.(status, status.textContent, ({ running: 'working', failed: 'bad', cancelled: 'info' })[run.status] || 'warning');
       host.append(status);
     } else {
       renderSummary(host, run, parts);
@@ -252,7 +264,7 @@
         if (!Number.isFinite(val)) {
           const error = run.errors?.[bid]?.[p.id];
           const missing = run.status === 'running' ? 'Ожидание результата' : 'Нет оценки';
-          row.append(lbl, el('span', 'am-small am-bench-missing ' + (error ? 'am-status-bad' : 'am-muted'), error ? 'Ошибка · ' + error : missing));
+          row.append(lbl, el('span', 'am-small am-bench-missing ' + (error ? 'am-status-bad' : 'am-muted'), error ? error : missing));
           rows.append(row);
           continue;
         }
@@ -401,17 +413,18 @@
       );
       if (r.kotel_version) title.append(el('span', 'am-badge', r.kotel_version));
       title.append(el('span', 'am-badge', ruPlural((r.benchmarks || []).length, 'бенчмарк', 'бенчмарка', 'бенчмарков')));
+      title.append(el('span', 'am-badge', r.grader_version >= 2 ? 'Правила ' + r.grader_version : 'Архивная оценка (правила 1)'));
       if (statusLabels[r.status]) title.append(el('span', 'am-badge', statusLabels[r.status]));
 
-      const summary = (r.participants || [])
-        .map((p) => {
-          const s = avgScore(r, p.id, 'all');
-          return p.label + ' · ' + coverage(r, p.id) + (s !== null ? ' · ' + s + '%' : '');
-        })
-        .join(', ');
       info.append(title);
       if (r.note) info.append(el('div', 'am-bench-run-meta', r.note));
-      if (summary) info.append(el('div', 'am-bench-run-meta', summary));
+      for (const p of r.participants || []) {
+        const row = el('div', 'am-bench-run-meta am-bench-controls');
+        const score = avgScore(r, p.id, 'all');
+        row.append(el('span', '', p.label), el('span', '', coverage(r, p.id)));
+        if (score !== null) row.append(el('span', '', score + '%'));
+        info.append(row);
+      }
 
       const actions = el('div', 'am-actions');
       const openBtn = el('button', '', 'Открыть');
@@ -506,6 +519,7 @@
   }
 
   function render() {
+    if (!compareRun()) state.compareRunId = '';
     syncSelects();
     renderActiveBanner();
     renderLegend();
@@ -565,7 +579,7 @@
               defaultChecked++;
             }
             cb.addEventListener('change', updateCreateSummary);
-            lbl.append(cb, el('span', '', p.label), el('span', 'am-bench-check-sub', p.available ? p.sub : p.sub + ' · ' + (p.unavailable_reason || 'недоступен')));
+            lbl.append(cb, el('span', '', p.label), el('span', 'am-bench-check-sub', p.available ? (p.sub || '') : [p.sub, p.unavailable_reason || 'недоступен'].filter(Boolean).join(', ')));
             pHost.append(lbl);
           }
         }
@@ -608,78 +622,131 @@
     state.participants = Array.isArray(data.participants) ? data.participants : [];
     state.profiles = Array.isArray(data.profiles) ? data.profiles : [];
     state.runs = Array.isArray(data.runs) ? data.runs : [];
-    state.active = data.active || null;
+    // Older snapshots embedded the harness separator in the display label.
+    for (const run of [state, ...state.runs]) {
+      for (const p of run.participants || []) {
+        if (!p.local) p.label = displayLabel(p.label, p.model);
+        if (p.harness) {
+          p.label = p.label?.replace(/ \u00b7 /g, ' ');
+          p.sub = p.sub?.replace(/ \u00b7 /g, ' ');
+        }
+      }
+    }
+    trackRun(data.active || null);
     state.loaded = true;
 
     if (!state.selectedRunId || !state.runs.some((r) => r.id === state.selectedRunId)) {
       state.selectedRunId = state.runs[0]?.id || '';
     }
-    if (state.compareRunId && !state.runs.some((r) => r.id === state.compareRunId)) {
-      state.compareRunId = '';
-    }
-    if (!state.compareRunId && state.runs.length >= 2 && state.runs[0].id === state.selectedRunId) {
-      state.compareRunId = state.runs[1].id;
-    }
-
-    if (state.active) startPolling();
-    else stopPolling();
-    render();
+    if ($('bench-dialog').open) render();
   }
 
-  let refreshSequence = 0, refreshing = false;
-  async function refreshState() {
-    const b = bridge();
-    if (!b || !b.api) {
-      render();
-      return;
+  function openBenchmark(id) {
+    const dlg = $('bench-dialog');
+    if (!dlg.open) dlg.showModal();
+    if (id) {
+      state.selectedRunId = id;
+      state.hiddenParticipants.clear();
+      setMode('bars');
+    } else render();
+    showProgress();
+    refreshState();
+  }
+
+  function showProgress(unavailable = false) {
+    const a = state.active;
+    const hidden = !a || $('bench-dialog').open;
+    bridge()?.progressNotice?.(hidden ? null : {
+      key: 'benchmark-progress-' + a.run_id,
+      kind: 'working',
+      title: tr('Идёт бенчмарк'),
+      count: a.done_trials + ' / ' + a.total_trials,
+      text: unavailable ? tr('Не удалось обновить прогресс')
+        : [a.current_label || a.profile_name, a.current_suite].filter(Boolean).join('\n'),
+      action: { label: tr('Открыть'), run: () => openBenchmark(a.run_id) },
+    });
+  }
+
+  function showResult(id) {
+    const run = state.runs.find(r => r.id === id);
+    const [kind, title] = ({
+      completed: ['good', tr('Бенчмарк завершён')],
+      partial: ['warning', tr('Бенчмарк завершён частично')],
+      cancelled: ['info', tr('Бенчмарк остановлен')],
+      failed: ['bad', tr('Бенчмарк без результатов')],
+      interrupted: ['warning', tr('Бенчмарк прерван')],
+    })[run?.status] || ['warning', tr('Результат не подтверждён')];
+    bridge()?.addNotice?.('benchmark-end-' + id, kind, title, run?.profile_name || '',
+      run ? { label: tr('Открыть'), temporary: true, run: () => openBenchmark(id) } : null);
+  }
+
+  function trackRun(active) {
+    const previous = state.active?.run_id;
+    state.active = active;
+    if (active) active.current_label = displayLabel(active.current_label, active.current_model);
+    showProgress();
+    if (previous && previous !== active?.run_id) showResult(previous);
+    if (!active) {
+      clearInterval(state.pollTimer);
+      state.pollTimer = null;
+    } else if (!state.pollTimer) {
+      state.pollTimer = setInterval(() => {
+        if (!refreshing) refreshState(!$('bench-dialog').open);
+      }, 1500);
     }
+  }
+
+  let refreshSequence = 0, refreshing = false, starting = false;
+  async function refreshState(progressOnly = false) {
+    const b = bridge();
+    if (!b?.api) return;
     const seq = ++refreshSequence;
     refreshing = true;
     try {
+      if (progressOnly) {
+        const snapshot = await b.api('/api/benchmarks?progress=1');
+        if (seq !== refreshSequence || !snapshot?.result) return;
+        const active = snapshot.result.active || null;
+        // Only reload history once the tracked run has left the runner.
+        if (!state.active || active?.run_id === state.active.run_id) {
+          trackRun(active);
+          return;
+        }
+      }
       const res = await b.api('/api/benchmarks');
-      if (seq !== refreshSequence) return;
-      if (res && res.result) applyServerState(res.result);
-      else render();
+      if (seq === refreshSequence && res?.result) applyServerState(res.result);
     } catch (err) {
       if (seq !== refreshSequence) return;
-      render();
-      b.showError?.(err);
+      if ($('bench-dialog').open) b.showError?.(err);
+      else if (state.active) showProgress(true);
     } finally {
       if (seq === refreshSequence) refreshing = false;
     }
   }
 
-  function startPolling() {
-    if (state.pollTimer) return;
-    state.pollTimer = setInterval(() => {
-      const dlg = $('bench-dialog');
-      if (!dlg || !dlg.open) {
-        stopPolling();
-        return;
-      }
-      if (!refreshing) refreshState();
-    }, 1500);
-  }
-
-  function stopPolling() {
-    if (state.pollTimer) {
-      clearInterval(state.pollTimer);
-      state.pollTimer = null;
-    }
-  }
-
   async function startRealRun(payload) {
     const b = bridge();
-    if (!b || !b.postAPI) return;
+    if (!b?.postAPI || starting || state.active) return;
+    starting = true;
     try {
       const res = await b.postAPI('/api/benchmarks/start', payload, 15000);
-      if (res && res.result && res.result.run) {
-        state.selectedRunId = res.result.run.id;
+      const run = res?.result?.run;
+      if (run) {
+        state.selectedRunId = run.id;
+        state.hiddenParticipants.clear();
+        trackRun(res.result.active || {
+          run_id: run.id, profile_name: run.profile_name, done_trials: 0,
+          total_trials: payload.participant_ids.length * payload.benchmark_ids.length,
+        });
+        if ($('bench-dialog').open) setMode('bars');
       }
-      b.showNotice?.('Бенчмарк запущен', 'good');
       await refreshState();
     } catch (err) {
       b.showError?.(err);
+      // A lost reply can still mean the run started. Observe, never resubmit.
+      await refreshState(true);
+    } finally {
+      starting = false;
     }
   }
 
@@ -700,24 +767,20 @@
     if (!state.loaded) await refreshState();
     renderCreateModal();
     if (createDlg && !createDlg.open) createDlg.showModal();
+    bridge()?.placeNoticesLayer?.();
   }
 
   function init() {
     const openBtn = $('bench-open');
     const dlg = $('bench-dialog');
     const createDlg = $('bench-create-dialog');
-    if (!openBtn || !dlg) return;
+    if (!openBtn || !dlg || location.pathname === '/task-pane') return;
 
-    openBtn.addEventListener('click', () => {
-      if (!dlg.open) dlg.showModal();
-      render();
-      refreshState();
-    });
-    $('bench-close')?.addEventListener('click', () => {
-      stopPolling();
-      dlg.close();
-    });
-    dlg.addEventListener('close', stopPolling);
+    openBtn.addEventListener('click', () => openBenchmark());
+    $('bench-close')?.addEventListener('click', () => dlg.close());
+    dlg.addEventListener('close', () => showProgress());
+    createDlg?.addEventListener('close', () => bridge()?.placeNoticesLayer?.());
+    refreshState(true);
 
     document.querySelectorAll('[data-bench-mode]').forEach((btn) => {
       btn.addEventListener('click', () => setMode(btn.dataset.benchMode));

@@ -411,28 +411,7 @@ window.kotelWindowReady=(async () => {
   let token=location.hash.slice(1)||root.dataset.previewToken||'';
   try{if(token)sessionStorage.setItem('messenger-ui-token',token);else token=sessionStorage.getItem('messenger-ui-token')||'';}catch(_){}
   if(location.hash)history.replaceState(null,'',location.pathname+location.search);
-  const nativePreferences=new Set(['kotel-task-panes','kotel-active-pane','kotel-pane-layout','messenger-notice-dismissal','kotel-conversation-audio']);
-  const profileKeys=new Set([...nativePreferences,'messenger-theme','messenger-chat-font','messenger-lang',
-    'kotel-sidebar-group','messenger-stats-sort','messenger-stats-agent','messenger-stats-period',
-    'messenger-width-nav','messenger-width-nav-split','messenger-width-queue','voice-mode','voice-language',
-    'voice-silence','messenger-project','messenger-second-project','messenger-welcome-done']);
-  let preferenceWrite=Promise.resolve();
-  function remember(key,value){
-    try{localStorage.setItem(key,value);}catch(_){}
-    if(nativePreferences.has(key)&&window.messengerPreferences&&window.messengerPreferences[key]!==value){
-      window.messengerPreferences[key]=value;
-      window.webkit?.messageHandlers?.windowPreference?.postMessage({key,value});
-    }
-    if(!paneLocation&&window.kotelSettings&&profileKeys.has(key)&&window.kotelSettings[key]!==value){
-      window.kotelSettings[key]=value;
-      preferenceWrite=preferenceWrite.then(()=>postAPI('/api/window-preferences',{[key]:value},4500,new Blob([value]).size<30000)).catch(()=>{
-        if(window.kotelSettings[key]===value)delete window.kotelSettings[key];
-        showError(Error(tr('Не удалось сохранить настройки окна')));
-      });
-    }
-    return preferenceWrite;
-  }
-  function recall(key){if(window.kotelSettings?.[key]!=null)return window.kotelSettings[key];if(nativePreferences.has(key)&&window.messengerPreferences?.[key]!=null)return window.messengerPreferences[key];try{return localStorage.getItem(key)||'';}catch(_){return '';}}
+  const {remember,recall,importPreferences}=window.createWindowPreferences({paneLocation,postAPI,showError});
   let view=null,project=paneLocation?.get('project')||recall('messenger-project'),selectedTask=paneLocation?.get('task')||'',selectedShared=null,feed=null,feedSignature='',viewSignature='';
   // T-133: the task shown last, and whether the feed should go to its end on
   // the next render (a new task opened, or the owner just wrote).
@@ -488,7 +467,7 @@ window.kotelWindowReady=(async () => {
   function scheduleToast(item,type){
     if(!item)return;
     clearTimeout(item.timer);
-    if(noticeMode!=='automatic'||item.command||item.kind==='updating')return;
+    if(noticeMode!=='automatic'||item.command||item.kind==='working'||item.kind==='updating')return;
     item.timer=setTimeout(()=>{
       if(item!==(type==='error'?actionError:actionNotice))return;
       if($('toasts').querySelector('[data-toast="'+type+'"]:is(:hover,:focus-within)'))scheduleToast(item,type);
@@ -510,13 +489,13 @@ window.kotelWindowReady=(async () => {
     node.dataset.kind=kind;
     node.replaceChildren(noticeIcon(kind),el('span',text));
   }
-  // Keep global notifications strictly in the top-right floating layer (#notices),
-  // never relocating or duplicating them into .am-chat-footer.
-  function placeNoticesLayer(){
-    const box=$('notices');if(!box)return;
-    const layer=['bench-create-dialog','bench-dialog','window-setup-dialog','settings-dialog','stats-dialog'].map($).find(dialog=>dialog?.open)||noticeHome;
-    if(box.parentNode!==layer)layer.prepend(box);
-  }
+  const noticePreference='messenger-notice-dismissal';
+  let noticeMode=recall(noticePreference)||'manual';
+  const {addNotice,progressNotice,updateNotice,placeNoticesLayer,noticeIcon,renderNotices,
+    updateNoticeTooltips,setWindowNotice,rescheduleNotices}=window.createWindowNotices({
+    $,el,remember,paneHost,activityMark,updateProgressIcon,noticeDuration,
+    getTab:()=>tab,getMode:()=>noticeMode,closeIcon:()=>svgIcon(closeIconPaths)
+  });
   function renderToasts(){
     const box=$('toasts');
     const inTasks=tab==='tasks';
@@ -618,7 +597,7 @@ window.kotelWindowReady=(async () => {
   }
   let lastLocalModelsVersion='',onLocalModelsVersion=null;
   function setLocalModelsVersionHandler(fn){onLocalModelsVersion=typeof fn==='function'?fn:null;}
-  window.__kotelLocalAPI={api,postAPI,showError,showNotice,inlineNotice,downloadNote,downloadNotice,downloadActionIcon,syncSelects,setLocalAgentNames,setLocalModelsVersionHandler};
+  window.__kotelLocalAPI={api,postAPI,modelName,progressNotice,addNotice,placeNoticesLayer,showError,showNotice,inlineNotice,downloadNote,downloadNotice,downloadActionIcon,syncSelects,setLocalAgentNames,setLocalModelsVersionHandler};
   function minutes(from,to,now=Date.now()){
     const a=Date.parse(from),b=to?Date.parse(to):now;
     if(isNaN(a)||isNaN(b))return '';
@@ -2019,56 +1998,12 @@ window.kotelWindowReady=(async () => {
     b.addEventListener('click',e=>{e.stopPropagation();void cancelUpdate(state);});
     return b;
   }
-  const notices=[],noticeSince=Date.now(),noticeHome=$('notices').parentNode;
-  const noticePreference='messenger-notice-dismissal';
-  let noticeMode=recall(noticePreference)||'manual';
+  const noticeSince=Date.now();
   const waitingUpdateNotices=new Map();
-  function closedNotices(){try{return JSON.parse(localStorage.getItem('messenger-notices-closed')||'{}')||{};}catch(_){return {};}}
-  // T-181: no scroll of their own; at most noticeLimit are shown and a new
-  // one pushes out the oldest, which then counts as closed.
-  const noticeLimit=3;
-  function closeNotice(key){
-    const i=notices.findIndex(n=>n.key===key);
-    if(i>=0){clearTimeout(notices[i].timer);notices.splice(i,1);}
-    const closed=closedNotices(),cut=Date.now()-2*24*3600*1000;closed[key]=Date.now();
-    for(const k of Object.keys(closed))if(closed[k]<cut)delete closed[k];
-    remember('messenger-notices-closed',JSON.stringify(closed));
-    const cards=$('notice-cards');
-    cards.querySelector('[data-key="'+CSS.escape(key)+'"]')?.remove();
-    cards.hidden=!cards.childElementCount;
-  }
-  function scheduleNoticeClose(notice){
-    clearTimeout(notice.timer);
-    if(noticeMode!=='automatic'||notice.kind==='updating'||notice.action)return;
-    notice.timer=setTimeout(()=>{
-      const card=$('notices').querySelector('[data-key="'+CSS.escape(notice.key)+'"]');
-      if(card?.matches(':hover,:focus-within'))scheduleNoticeClose(notice);
-      else closeNotice(notice.key);
-    },noticeDuration);
-  }
-  function addNotice(key,kind,title,text,action=null){
-    if(notices.some(n=>n.key===key)||closedNotices()[key])return;
-    const notice={key,kind,title,text:text||'',action};
-    notices.push(notice);scheduleNoticeClose(notice);
-    while(notices.length>noticeLimit)closeNotice(notices[0].key);
-    renderNotices();
-  }
-  function updateNotice(kind,title,text='',action=null){
-    const key='manual-update-check';
-    const index=notices.findIndex(n=>n.key===key);
-    if(index>=0){clearTimeout(notices[index].timer);notices.splice(index,1);}
-    if(title){
-      const notice={key,kind,title,text,action:action&&{label:tr('Обновить'),run:action}};
-      notices.push(notice);
-      if(kind!=='updating'&&!action)scheduleNoticeClose(notice);
-      if(notices.length>noticeLimit)closeNotice(notices[0].key);
-    }
-    renderNotices();
-  }
   // Progress stays in the settings row. Only a confirmed result gets a card.
   function downloadNotice(id,title,error='',version=''){
     if(paneHost)return;
-    const text=error||tr('Установлено')+(version?' · '+version:'');
+    const text=error||tr('Установлено')+(version?' '+version:'');
     addNotice('download-'+id+'-'+Date.now(),error?'bad':'good',title,text);
   }
   function collectNotices(){
@@ -2094,59 +2029,6 @@ window.kotelWindowReady=(async () => {
     };
     for(const u of server?.updates||[])showUpdate(u,names[u.computer]||tr('Компьютер'),u.computer);
     if(view?.local_update)showUpdate(view.local_update,view.computer_name||tr('Этот компьютер'),'local');
-  }
-  const noticeIcons={warning:'<path d="M12 9v4m0 3h.01M10.4 4a1.85 1.85 0 0 1 3.2 0l8 14A1.85 1.85 0 0 1 20 21H4a1.85 1.85 0 0 1-1.6-3z"/>',good:'<path d="M8 12.5l2.7 2.7L16 9.8"/>',info:'<path d="M12 11v5M12 8h.01"/>',bad:'<path d="M12 7.5v5.5M12 16.5h.01"/>'};
-  function noticeIcon(kind){
-    const icon=kind==='updating'?updateProgressIcon():document.createElementNS('http://www.w3.org/2000/svg','svg');
-    icon.setAttribute('viewBox','0 0 24 24');
-    icon.setAttribute('aria-hidden','true');
-    icon.classList.add('am-notice-icon');
-    if(kind==='warning')icon.innerHTML=noticeIcons.warning;
-    else if(kind!=='updating')icon.innerHTML='<circle cx="12" cy="12" r="9"/>'+noticeIcons[kind];
-    return icon;
-  }
-  function updateNoticeTooltips(){
-    for(const text of $('notices').querySelectorAll('.am-notice-text')){
-      if(text.clientHeight&&text.scrollHeight>text.clientHeight)text.title=text.textContent;
-      else text.removeAttribute('title');
-    }
-  }
-  function renderNotices(){
-    const box=$('notices');if(!box)return;
-    // Keep notice controls interactive above the modal backdrop. CSS anchors
-    // them to the application viewport in either layer.
-    placeNoticesLayer();
-    const visible=notices.filter(n=>noticeMode!=='off'||n.key==='manual-update-check'||n.key.startsWith('window-setup-test-'));
-    const cards=$('notice-cards');
-    cards.replaceChildren();cards.hidden=!visible.length;
-    for(const n of visible){
-      const card=el('div',undefined,'am-notice am-notice-'+n.kind);card.dataset.key=n.key;
-      const icon=noticeIcon(n.kind);
-      const body=el('div',undefined,'am-notice-body');body.append(el('span',n.title,'am-notice-title'));if(n.text)body.append(el('span',n.text,'am-small am-muted am-notice-text'));
-      const close=el('button',undefined,'am-icon-btn am-close-x');close.type='button';
-      close.setAttribute('aria-label',tr('Закрыть'));
-      close.append(svgIcon(closeIconPaths));
-      // A pointer dismissal should not move focus to a viewport overlay outside the dialog.
-      close.addEventListener('mousedown',event=>{if(event.button===0)event.preventDefault();});
-      close.addEventListener('click',()=>{
-        if(document.activeElement===close){
-          const adjacent=card.nextElementSibling||card.previousElementSibling;
-          const check=tab==='server'?$('network-update-check'):close.closest('dialog[open]')?null:$('settings-open');
-          const target=n.key==='manual-update-check'&&check?.offsetWidth&&!check.disabled?check:
-            adjacent?.querySelector('.am-close-x')||card.closest('dialog[open]');
-          target?.focus({preventScroll:true});
-        }
-        closeNotice(n.key);
-      });
-      card.append(icon,body);
-      if(n.action){
-        const button=el('button',n.action.label,'am-notice-action');
-        button.type='button';button.onclick=n.action.run;card.append(button);
-      }
-      card.append(close);
-      cards.append(card);
-    }
-    updateNoticeTooltips();
   }
   // One line per agent program, with its worker state.
   // live is false when the computer cannot be reached.
@@ -3590,7 +3472,7 @@ window.kotelWindowReady=(async () => {
   function askRemoveCoordinator(agent,name){
     if(!name||linkBusy)return;
     const title=agent==='antigravity'?antigravityName:names[agent];
-    askConfirm(tr('Удалить MCP-плагин?'),title+' · '+projectTitle(name)+'\n'+tr('Kotel удалит свою запись MCP для этого проекта.'),tr('Удалить'),async()=>{
+    askConfirm(tr('Удалить MCP-плагин?'),title+' ('+projectTitle(name)+')'+'\n'+tr('Kotel удалит свою запись MCP для этого проекта.'),tr('Удалить'),async()=>{
       if(linkBusy||projectSettingsView()?.project!==name)throw new Error(tr('Откройте настройки нужного проекта.'));
       linkBusy=agent;linkBusyProject=name;linkRemoving=true;
       if(linkFailure?.project===name&&linkFailure?.agent===agent)linkFailure=null;
@@ -7333,7 +7215,7 @@ window.kotelWindowReady=(async () => {
     const dictation=composerDictation?.submissionState(box);
     const sending=!!task&&answering===task.id;
     const status=$('answer-sending'),caption=sending?tr('Отправляем сообщение…'):'';
-    inlineNotice(status,caption,'updating');
+    inlineNotice(status,caption,'working');
     box.readOnly=sending;
     const hasText=!!replyContent(box).text;
     const showStop=!!task&&canStopTask(task)&&!stopProgress(task)&&
@@ -7816,12 +7698,11 @@ window.kotelWindowReady=(async () => {
     try{
       let {result}=await postAPI('/api/cli-update',{id:provider});
       while(result.request_id&&['waiting','running'].includes(result.state)){
-        await new Promise(resolve=>setTimeout(resolve,1500));
-        ({result}=await postAPI('/api/cli-update-status',{id:result.request_id}));
+        ({result}=await postAPI('/api/cli-update-status',{id:result.request_id,wait:true}));
       }
       const message={
-        updated:tr('Обновлено')+' · '+result.previous_version+' → '+result.version,
-        unchanged:tr('Версия не изменилась')+' · '+result.version,
+        updated:tr('Обновлено')+' '+result.previous_version+' → '+result.version,
+        unchanged:tr('Версия не изменилась')+' '+result.version,
         busy:tr('Агент занят. Дождитесь завершения работы.'),
         not_installed:tr('CLI не найден'),
         failed:tr('Не удалось обновить CLI')
@@ -7835,7 +7716,7 @@ window.kotelWindowReady=(async () => {
   function cliReleaseNote(item){
     if(cliChecking)return tr('Проверяем обновления…');
     if(!item)return '';
-    const version=item.version?item.version+' · ':'';
+    const version=item.version?item.version+' ':'';
     if(item.state==='available')return item.version+' → '+item.latest_version;
     if(item.state==='current')return version+tr('Установлена последняя версия');
     if(item.state==='newer')return version+tr('Установленная версия новее');
@@ -8103,19 +7984,6 @@ window.kotelWindowReady=(async () => {
     quit.title=restart.wait?tr('Закрыть'):tr('Закрыть окно, оставив задачи в работе');
     copy.hidden=canRestart||!shutdownCommand();
     if(!dialog.open){dialog.showModal();(go.hidden?quit.hidden?copy:quit:go).focus();}
-  }
-  let windowNoticeKey='',windowNoticeState='',windowNoticeSequence=0;
-  function setWindowNotice(title='',kind='info',detail='',action=null){
-    if(paneHost)return;
-    const state=JSON.stringify([title,kind,detail]);
-    if(state===windowNoticeState)return;
-    const old=notices.findIndex(n=>n.key===windowNoticeKey);
-    if(old>=0){clearTimeout(notices[old].timer);notices.splice(old,1);}
-    windowNoticeState=state;
-    if(title){
-      windowNoticeKey='window-'+noticeSince+'-'+(++windowNoticeSequence);
-      addNotice(windowNoticeKey,kind,title,detail,action);
-    }else if(old>=0)renderNotices();
   }
   function renderWindowNotice(){
     if(view?.pending_launch>0&&!view.tasks_enabled){
@@ -10892,7 +10760,7 @@ window.kotelWindowReady=(async () => {
           removalError||(model.state==='error'?tr('Не удалось загрузить модель'):
             installed?tr('Загружено'):tr('Не загружено')),installing?'verifying':'downloading');
         if(item.button.dataset.action==='cancel-download'&&(installed||model.state==='error')){
-          downloadNotice('dictation-'+model.id,tr('Диктовка')+' · '+model.name,installed?'':status.textContent);
+          downloadNotice('dictation-'+model.id,tr('Диктовка')+' '+model.name,installed?'':status.textContent);
         }
         const action=installed?'remove-model':downloading||installing?'cancel-download':'download';
         const label=installed?tr('Удалить модель'):action==='cancel-download'?tr('Отменить загрузку'):
@@ -11360,7 +11228,7 @@ window.kotelWindowReady=(async () => {
         downloadNote(note,voice.downloading,voice.transferred,voice.size,tr('Загрузка голоса')+' '+voice.name,
           voice.installed?tr('Загружено'):tr('Не загружено'),voice.download_phase);
         if(button.dataset.action==='cancel'&&!voice.downloading&&(voice.installed||payload.download_error)){
-          downloadNotice('speech-'+voice.id,tr('Озвучка')+' · '+voice.name,voice.installed?'':tr('Не удалось загрузить голос'));
+          downloadNotice('speech-'+voice.id,tr('Озвучка')+' '+voice.name,voice.installed?'':tr('Не удалось загрузить голос'));
         }
         const action=voice.downloading?'cancel':voice.installed?'remove':'download';
         const label=voice.downloading?tr('Отменить загрузку'):voice.installed?tr('Удалить голос'):tr('Загрузить');
@@ -11493,7 +11361,7 @@ window.kotelWindowReady=(async () => {
   noticeDismissal.addEventListener('change',()=>{
     noticeMode=noticeDismissal.value;
     remember(noticePreference,noticeMode);
-    notices.forEach(scheduleNoticeClose);scheduleToast(actionNotice,'notice');scheduleToast(actionError,'error');renderNotices();renderToasts();
+    rescheduleNotices();scheduleToast(actionNotice,'notice');scheduleToast(actionError,'error');renderToasts();
   });
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>{if(document.documentElement.dataset.theme==='system')applyTheme('system');});
   $('theme-select').addEventListener('change',()=>applyTheme($('theme-select').value,true));
@@ -11613,7 +11481,6 @@ window.kotelWindowReady=(async () => {
   }));
   chatSizeObserver.observe(chatFooter);
   chatSizeObserver.observe($('thread'));
-  new ResizeObserver(updateNoticeTooltips).observe($('notices'));
   if(taskSidebarPreview&&!paneLocation){
     try{
       for(const saved of JSON.parse(recall('kotel-task-panes')||'[]')){
@@ -11934,15 +11801,7 @@ window.kotelWindowReady=(async () => {
     return;
   }
   window.messengerPaneServer=()=>server;
-  if(window.kotelSettingsUnavailable)showError(Error(tr('Не удалось прочитать настройки окна')));
-  if(window.kotelSettings&&!paneLocation){
-    // Import only existing choices. Never save a system/default value on startup.
-    for(const key of profileKeys){
-      if(Object.hasOwn(window.kotelSettings,key))continue;
-      const value=(key==='messenger-theme'?window.messengerInitialTheme:key==='messenger-chat-font'?window.messengerInitialChatFont:'')||recall(key);
-      if(value)remember(key,value);
-    }
-  }
+  importPreferences();
   loadSleep();setInterval(loadSleep,5000);
   show('tasks');loadMachineOrder();refresh();loadDiscovery();pollSetup();setInterval(()=>{if(setupPending)pollSetup();},2000);
   setInterval(updateTimers,1000);

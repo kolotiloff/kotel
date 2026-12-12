@@ -94,20 +94,21 @@ type PerfSummary struct {
 
 // Run is one timestamped benchmark execution across a set of participants and suites.
 type Run struct {
-	ID           string                        `json:"id"`
-	ProfileID    string                        `json:"profile_id,omitempty"`
-	ProfileName  string                        `json:"profile_name"`
-	Note         string                        `json:"note,omitempty"`
-	KotelVersion string                        `json:"kotel_version"`
-	Status       string                        `json:"status"` // running | completed | partial | failed | cancelled | interrupted
-	CreatedAt    string                        `json:"created_at"`
-	FinishedAt   string                        `json:"finished_at,omitempty"`
-	Participants []Participant                 `json:"participants"`
-	Benchmarks   []string                      `json:"benchmarks"`
-	Scores       map[string]map[string]float64 `json:"scores"`           // benchmark_id -> participant_id -> score (0..100)
-	Errors       map[string]map[string]string  `json:"errors,omitempty"` // unscored execution errors by suite and participant
-	Perf         map[string]PerfSummary        `json:"perf"`             // participant_id -> aggregated perf
-	Trials       []Trial                       `json:"trials,omitempty"`
+	GraderVersion int                           `json:"grader_version"`
+	ID            string                        `json:"id"`
+	ProfileID     string                        `json:"profile_id,omitempty"`
+	ProfileName   string                        `json:"profile_name"`
+	Note          string                        `json:"note,omitempty"`
+	KotelVersion  string                        `json:"kotel_version"`
+	Status        string                        `json:"status"` // running | completed | partial | failed | cancelled | interrupted
+	CreatedAt     string                        `json:"created_at"`
+	FinishedAt    string                        `json:"finished_at,omitempty"`
+	Participants  []Participant                 `json:"participants"`
+	Benchmarks    []string                      `json:"benchmarks"`
+	Scores        map[string]map[string]float64 `json:"scores"`           // benchmark_id -> participant_id -> score (0..100)
+	Errors        map[string]map[string]string  `json:"errors,omitempty"` // unscored execution errors by suite and participant
+	Perf          map[string]PerfSummary        `json:"perf"`             // participant_id -> aggregated perf
+	Trials        []Trial                       `json:"trials,omitempty"`
 }
 
 // ActiveRunProgress reports live progress for an in-flight benchmark run.
@@ -117,6 +118,7 @@ type ActiveRunProgress struct {
 	TotalTrials  int    `json:"total_trials"`
 	DoneTrials   int    `json:"done_trials"`
 	CurrentLabel string `json:"current_label,omitempty"`
+	CurrentModel string `json:"current_model,omitempty"`
 	CurrentSuite string `json:"current_suite,omitempty"`
 	StartedAt    string `json:"started_at"`
 }

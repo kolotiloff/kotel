@@ -137,3 +137,21 @@ func TestNativeHarnessUsesMatchingArchiveWithoutLifecycleScripts(t *testing.T) {
 		}
 	}
 }
+
+func TestHarnessOnlyFinalStepAndBoundedInput(t *testing.T) {
+	stream := `{"type":"text","part":{"text":"draft"}}
+{"type":"step_finish","part":{"reason":"tool-calls","tokens":{"input":12,"output":3}}}
+{"type":"step_start"}
+{"type":"text","part":{"text":"final"}}
+{"type":"step_finish","part":{"reason":"stop","tokens":{"input":9,"output":4}}}
+`
+	answer, usage, err := harnessOutput(strings.NewReader(stream), "opencode")
+	if err != nil || answer != "final" || usage.PromptTokens != 21 || usage.CompletionTokens != 7 {
+		t.Fatal(answer, usage, err)
+	}
+	for _, tail := range []string{"{", strings.Repeat(strings.Repeat(" ", 32767)+"\n", 512)} {
+		if _, _, err := harnessOutput(strings.NewReader(stream+tail), "opencode"); err == nil {
+			t.Fatal("accepted corrupt or excessive output")
+		}
+	}
+}

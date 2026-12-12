@@ -142,6 +142,7 @@ func (s *Supervisor) checkCLIUpdates(ctx context.Context) []componentVersion {
 func (s *Supervisor) ComponentAction(ctx context.Context, cmd string, payload json.RawMessage) (any, error) {
 	var in struct {
 		ID         string `json:"id"`
+		Wait       bool   `json:"wait"`
 		DownloadID string `json:"download_id"`
 	}
 	if err := json.Unmarshal(payload, &in); err != nil {
@@ -159,9 +160,22 @@ func (s *Supervisor) ComponentAction(ctx context.Context, cmd string, payload js
 		if err != nil {
 			return nil, err
 		}
+		s.wakeCLI()
 		return s.store.AgentInstallStatus(id)
 	case "cli-update-status":
+		changed := s.windowChangesSignal()
 		status, err := s.store.AgentInstallStatus(in.ID)
+		if in.Wait && err == nil && status.Update && (status.State == "waiting" || status.State == "running") {
+			timer := time.NewTimer(3 * time.Second)
+			defer timer.Stop()
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-changed:
+			case <-timer.C:
+			}
+			status, err = s.store.AgentInstallStatus(in.ID)
+		}
 		if err == nil && status.Update {
 			return status, nil
 		}

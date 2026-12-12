@@ -1630,3 +1630,11 @@ An explicit primary window close or application quit owns the current desktop cl
 Persist allowlisted UI choices in the active data root, independently of loopback origin and installed bundle. Load them before applying defaults. Import explicit native and browser preferences when a key has no previous value. Exclude credentials, drafts and pending commands.
 
 Rank a benchmark only when every selected participant has an actual score for every selected exercise. A scored failure counts as a score. An execution error, missing slot or interruption does not. Derive historical coverage from trial evidence without rewriting completed records.
+
+## D-382 — Run ownership, scoring and status feedback (T-464)
+
+The supervisor owns each benchmark from creation to a terminal record. Window visibility and notification dismissal do not change execution. An explicit user stop or desktop quit requests cancellation. Use a read-only in-memory progress snapshot while the benchmark dialog is closed and fetch final evidence by run ID. Use the same activity mark as the chat, including reduced motion. Leave download arrows for actual transfers.
+
+Persist a grading version independently of the application version. Retain old scores and label them as archived. Limit comparisons to completed runs with matching grading version and exercises. Inspect bounded artifacts and a restricted source subset. Never execute submitted programs as part of grading. Report unsupported constructs as unscored.
+
+An explicit desktop shutdown acknowledges the control request before cancelling the listener. Worker receipts, group checks and recovery still follow D-021 and subsequent ownership decisions.

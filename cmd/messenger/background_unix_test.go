@@ -14,6 +14,7 @@ import (
 
 	"github.com/kolotiloff/agent-messenger/internal/control"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
+	"github.com/kolotiloff/agent-messenger/internal/supervisor"
 )
 
 func TestMain(m *testing.M) {
@@ -136,7 +137,7 @@ func TestBackgroundParentDisappearsBeforeCommit(t *testing.T) {
 	}
 	defer func() { _ = cmd.Process.Kill() }()
 	child.Close()
-	conn.SetDeadline(time.Now().Add(5 * time.Second))
+	conn.SetDeadline(time.Now().Add(supervisor.StartupTimeout))
 	var ready backgroundReady
 	if err := json.NewDecoder(conn).Decode(&ready); err != nil || ready.PID != cmd.Process.Pid || ready.Error != "" {
 		t.Fatal("readiness", ready, err)

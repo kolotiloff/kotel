@@ -62,6 +62,9 @@ esac
 		}
 		before = after
 	}
+	if state, after, reason := runCLIUpdate(ctx, "codex", bin, "1.0.0"); state != "unknown" || after != "0.170.0" || reason != "unverified_update" {
+		t.Fatal(state, after, reason)
+	}
 }
 
 func TestCLIUpdateReleaseComparison(t *testing.T) {

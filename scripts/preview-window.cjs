@@ -12,6 +12,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
 const previewExamples = process.argv[3] ? fs.readFile(process.argv[3], 'utf8').then(JSON.parse) : Promise.resolve({});
 const files = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
+  ['/window-state.js', ['window-state.js', 'text/javascript; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/i18n.js', ['i18n.js', 'text/javascript; charset=utf-8']],
   ['/app.css', ['app.css', 'text/css; charset=utf-8']],

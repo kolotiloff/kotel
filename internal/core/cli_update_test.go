@@ -6,6 +6,30 @@ import (
 	"time"
 )
 
+func TestExpiredAgentInstallInTransit(t *testing.T) {
+	p := newNetPair(t)
+	if _, err := p.a.st.RequestAgentInstall("dev-b", "codex"); err != nil {
+		t.Fatal(err)
+	}
+	msgs := p.carry(t, true)
+	var b netBody
+	if len(msgs) != 1 || json.Unmarshal(msgs[0].Body, &b) != nil || b.CheckedAt == "" {
+		t.Fatal("missing creation time")
+	}
+	if first, err := p.b.st.ClaimAgentInstallRequest(testBroker); err != nil || first.ID != b.Task {
+		t.Fatal(first, err)
+	}
+	b.Task = "install-expired"
+	b.CheckedAt = time.Now().Add(-6 * time.Minute).UTC().Format(time.RFC3339Nano)
+	raw, _ := json.Marshal(b)
+	if err := p.b.st.ApplyNet(testBroker, NetIncoming{From: HostPeerID, Seq: 55, OpID: b.Task, Body: raw}); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := p.b.st.ClaimAgentInstallRequest(testBroker); err != nil || r.ID != "" {
+		t.Fatal(r, err)
+	}
+}
+
 func TestCLIUpdateMailbox(t *testing.T) {
 	p := newNetPair(t)
 	id, err := p.a.st.RequestAgentUpdate("dev-b", "codex")

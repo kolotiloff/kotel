@@ -26,17 +26,25 @@ var runAgentInstallerFunc = runOfficialAgentInstaller
 func (s *Supervisor) runAgentInstalls(ctx context.Context) {
 	ticker := time.NewTicker(networkInterval)
 	defer ticker.Stop()
-	for {
+	for ctx.Err() == nil {
+		brokerID := ""
+		if net, ok := s.server.Network(); ok {
+			brokerID = net.BrokerID
+		}
+		s.answerAgentInstall(ctx, brokerID)
 		select {
 		case <-ctx.Done():
 			return
+		case <-s.cliWake:
 		case <-ticker.C:
-			brokerID := ""
-			if net, ok := s.server.Network(); ok {
-				brokerID = net.BrokerID
-			}
-			s.answerAgentInstall(ctx, brokerID)
 		}
+	}
+}
+
+func (s *Supervisor) wakeCLI() {
+	select {
+	case s.cliWake <- struct{}{}:
+	default:
 	}
 }
 
@@ -49,6 +57,9 @@ func (s *Supervisor) answerAgentInstall(ctx context.Context, brokerID string) {
 	if r.ID == "" {
 		return
 	}
+	defer s.notifyWindowChanges()
+	// Drain pending work serially, including coalesced wakes.
+	defer s.wakeCLI()
 	if r.Update {
 		s.updateInstalledCLI(ctx, r)
 		return
@@ -75,6 +86,9 @@ func (s *Supervisor) answerAgentInstall(ctx context.Context, brokerID string) {
 		_ = s.store.ReplyAgentInstall(r, "unknown", "", "registry_unavailable")
 		return
 	}
+	if cli == "" {
+		cli = findInstalledAgentCLI(r.Agent)
+	}
 	if cli != "" {
 		confirm(cli, "already_installed")
 		return
@@ -86,6 +100,10 @@ func (s *Supervisor) answerAgentInstall(ctx context.Context, brokerID string) {
 	defer cancel()
 
 	cli, reason := runAgentInstallerFunc(installCtx, r.Agent, s.root)
+	if installCtx.Err() != nil || reason == "timeout_or_cancelled" {
+		_ = s.store.ReplyAgentInstall(r, "unknown", "", "timeout_or_cancelled")
+		return
+	}
 	if reason != "" {
 		_ = s.store.ReplyAgentInstall(r, "failed", "", reason)
 		return
@@ -200,16 +218,16 @@ func runOfficialAgentInstaller(ctx context.Context, provider, root string) (stri
 			"antigravity": "https://antigravity.google/cli/install.ps1",
 		}
 		scriptPath := filepath.Join(dir, "installer.ps1")
-		dl := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-Command",
+		dl := exec.Command("powershell.exe", "-NoProfile", "-Command",
 			"Invoke-WebRequest -UseBasicParsing -Uri '"+urls[provider]+"' -OutFile '"+strings.ReplaceAll(scriptPath, "'", "''")+"'")
-		if err := dl.Run(); err != nil {
+		if err := platform.RunChildGroup(ctx, dl); err != nil {
 			if ctx.Err() != nil {
 				return "", "timeout_or_cancelled"
 			}
 			return "", "download_failed"
 		}
-		run := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", scriptPath)
-		if err := run.Run(); err != nil {
+		run := exec.Command("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", scriptPath)
+		if err := platform.RunChildGroup(ctx, run); err != nil {
 			if ctx.Err() != nil {
 				return "", "timeout_or_cancelled"
 			}
@@ -224,15 +242,15 @@ func runOfficialAgentInstaller(ctx context.Context, provider, root string) (stri
 		"antigravity": "https://antigravity.google/cli/install.sh",
 	}
 	scriptPath := filepath.Join(dir, "installer.sh")
-	dl := exec.CommandContext(ctx, "curl", "-fsSL", urls[provider], "-o", scriptPath)
-	if err := dl.Run(); err != nil {
+	dl := exec.Command("curl", "-fsSL", urls[provider], "-o", scriptPath)
+	if err := platform.RunChildGroup(ctx, dl); err != nil {
 		if ctx.Err() != nil {
 			return "", "timeout_or_cancelled"
 		}
 		return "", "download_failed"
 	}
-	run := exec.CommandContext(ctx, "bash", scriptPath)
-	if err := run.Run(); err != nil {
+	run := exec.Command("bash", scriptPath)
+	if err := platform.RunChildGroup(ctx, run); err != nil {
 		if ctx.Err() != nil {
 			return "", "timeout_or_cancelled"
 		}

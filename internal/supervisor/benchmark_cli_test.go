@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/kolotiloff/agent-messenger/internal/localagent"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -17,7 +16,9 @@ import (
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/benchmarks"
+	"github.com/kolotiloff/agent-messenger/internal/control"
 	"github.com/kolotiloff/agent-messenger/internal/core"
+	"github.com/kolotiloff/agent-messenger/internal/localagent"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
 )
 
@@ -208,5 +209,74 @@ func TestDesktopQuitEscalatesOnlyForObservedGroup(t *testing.T) {
 	}
 	if empty, e := platform.GroupEmpty(obs.PGID); !empty || e != nil {
 		t.Fatal(empty, e)
+	}
+}
+
+// The detached owner survives closing a view. Only the explicit desktop
+// command should stop the supervisor and its private control listener.
+func TestDesktopQuitAcknowledgesAndStopsListener(t *testing.T) {
+	h := newTaskHarness(t, "report", AdapterLauncher{AllowTasks: true})
+	defer h.cancel()
+	r, err := control.Call(h.root, control.Request{Cmd: "benchmarks-progress"})
+	if err != nil || !r.OK || string(r.Overview) != `{"active":null}` {
+		t.Fatal(err, string(r.Overview))
+	}
+	if _, err := os.Stat(filepath.Join(h.root, "benchmarks.sqlite")); !os.IsNotExist(err) {
+		t.Fatal("idle probe created the benchmark database", err)
+	}
+	r, err = control.Call(h.root, control.Request{Cmd: "desktop-quit"})
+	if err != nil || !r.OK {
+		t.Fatal(err, r.Error)
+	}
+	select {
+	case err = <-h.errc:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("client still running")
+	}
+	if socketAccepts(h.root) {
+		t.Fatal("listener still active")
+	}
+}
+
+func TestBenchmarkProgressAfterWindowLeaves(t *testing.T) {
+	root := t.TempDir()
+	store, err := benchmarks.OpenStore(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	finish := make(chan struct{})
+	runner := benchmarks.NewRunner(store, root, func(ctx context.Context, in benchmarks.TrialInput) benchmarks.TrialOutput {
+		select {
+		case <-ctx.Done():
+			return benchmarks.TrialOutput{Err: ctx.Err()}
+		case <-finish:
+		}
+		return benchmarks.TrialOutput{Reply: "no artifact"}
+	})
+	s := &Supervisor{benchStore: store, benchRunner: runner}
+	defer s.closeBenchmarks()
+	run, err := runner.Start(benchmarks.StartRunRequest{Participants: []benchmarks.Participant{{ID: "a"}}, BenchmarkIDs: []string{"ifbench"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	progress := s.activeBenchmark()
+	if progress == nil || progress.RunID != run.ID || progress.TotalTrials != 1 {
+		t.Fatal(progress)
+	}
+	progress.DoneTrials = 15
+	if s.activeBenchmark().DoneTrials != 0 {
+		t.Fatal("reader mutated runner state")
+	}
+	close(finish)
+	runner.Wait()
+	if s.activeBenchmark() != nil {
+		t.Fatal("completed runner remained active")
+	}
+	result, ok, err := store.GetRun(run.ID)
+	if !ok || err != nil || result.Status != "completed" || len(result.Trials) != 1 || result.Trials[0].Status != "failed" {
+		t.Fatal(result, ok, err)
 	}
 }

@@ -109,6 +109,7 @@ type Supervisor struct {
 	benchRunner          *benchmarks.Runner
 	tasks                taskRuns
 	taskWake             chan struct{}
+	cliWake              chan struct{}
 	networkWake          chan struct{}
 	outboxWake           chan struct{}
 	windowMu             sync.Mutex
@@ -141,6 +142,9 @@ type activeJob struct {
 func Run(parent context.Context, root string, launcher Launcher) error {
 	return RunWithOptions(parent, root, launcher, RunOptions{})
 }
+
+// StartupTimeout bounds the initial parent handshake on every desktop.
+const StartupTimeout = 12 * time.Second
 
 // RunOptions controls supervisor startup, never provider recovery. A detached
 // client starts paused and acknowledges readiness before its dispatch loop runs.
@@ -240,7 +244,7 @@ func RunWithOptions(parent context.Context, root string, launcher Launcher, opti
 	defer cancel()
 	sup := &Supervisor{
 		store: store, root: root, launcher: launcher, cancel: cancel, ctx: ctx, startUpdate: options.StartUpdate, findUpdate: options.FindUpdate,
-		networkWake: make(chan struct{}, 1), outboxWake: make(chan struct{}, 1), taskWake: make(chan struct{}, 1), projectStorage: options.ProjectStorage,
+		networkWake: make(chan struct{}, 1), outboxWake: make(chan struct{}, 1), taskWake: make(chan struct{}, 1), cliWake: make(chan struct{}, 1), projectStorage: options.ProjectStorage,
 		awake: initialAwakePolicy(root),
 	}
 	defer sup.bg.Wait()
@@ -842,14 +846,24 @@ func text(value any) string {
 
 // ShutdownDesktop is the explicit owner action. Ordinary shutdown and
 // upgrade handoff keep their existing detach-on-stop contract.
-func (s *Supervisor) ShutdownDesktop() error {
-	s.desktopQuit.Store(true)
-	s.stopping.Store(true)
-	s.closeBenchmarks()
-	return s.Shutdown()
+func (s *Supervisor) ShutdownDesktop() error { return s.shutdown(true) }
+func (s *Supervisor) Shutdown() error        { return s.shutdown(false) }
+func (s *Supervisor) shutdown(desktop bool) error {
+	finish, err := s.PrepareShutdown(desktop)
+	if err == nil {
+		finish()
+	}
+	return err
 }
 
-func (s *Supervisor) Shutdown() error {
+// PrepareShutdown returns a cancellation callback so the control server can
+// finish writing the acknowledgement before stopping its listener.
+func (s *Supervisor) PrepareShutdown(desktop bool) (func(), error) {
+	if desktop {
+		s.desktopQuit.Store(true)
+		s.stopping.Store(true)
+		s.closeBenchmarks()
+	}
 	s.dispatch.Lock()
 	s.stopping.Store(true)
 	for _, job := range s.jobList() {
@@ -860,19 +874,13 @@ func (s *Supervisor) Shutdown() error {
 		job.cancel()
 		if err != nil {
 			s.dispatch.Unlock()
-			return err
+			return nil, err
 		}
 	}
 	s.dispatch.Unlock()
 	s.ShutdownLocalModels()
 	s.closeModelProxy()
-	// Delay only long enough for the command response to be written.
-	// It is not a timer that proves a CLI process has stopped.
-	go func() {
-		time.Sleep(50 * time.Millisecond)
-		s.cancel()
-	}()
-	return nil
+	return s.cancel, nil
 }
 
 func (s *Supervisor) Enqueue(alias, id, sender, text string) (bool, error) {

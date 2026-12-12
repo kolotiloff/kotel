@@ -80,7 +80,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       };
       if (pathname.startsWith('/api/')) return route.fulfill({json: api[pathname] || {ok: true}});
       const filename = pathname === '/' ? 'index.html' : pathname.slice(1);
-      if (!['index.html', 'app.js', 'app.css', 'i18n.js', 'file-viewer.js', 'file-viewer.css'].includes(filename)) {
+      if (!['index.html', 'window-state.js', 'app.js', 'app.css', 'i18n.js', 'file-viewer.js', 'file-viewer.css'].includes(filename)) {
         return route.fulfill({status: 404, body: ''});
       }
       let body = await fs.readFile(path.join(assets, filename), 'utf8');

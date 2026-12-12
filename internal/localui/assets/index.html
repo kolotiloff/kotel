@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>Kotel</title><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/app.css"><script src="/i18n.js" defer></script><link rel="stylesheet" href="/file-viewer.css"><script src="/file-viewer.js" defer></script><script src="/app.js" defer></script><script src="/local-agents.js" defer></script><script src="/benchmarks.js" defer></script></head>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>Kotel</title><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/app.css"><script src="/i18n.js" defer></script><link rel="stylesheet" href="/file-viewer.css"><script src="/file-viewer.js" defer></script><script src="/window-state.js" defer></script><script src="/app.js" defer></script><script src="/local-agents.js" defer></script><script src="/benchmarks.js" defer></script></head>
 <body><div id="am-concept" data-chat-font="inter" data-window-setup="off"><div class="am-window"><div id="boot-cover" class="am-boot" role="status" aria-live="polite"><span class="am-activity-mark" aria-hidden="true"></span><p class="am-boot-title">Kotel</p><p id="boot-text" class="am-boot-text">Запуск…</p></div>
 <template id="closed-folder-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 20Q2 20 2 17V7Q2 4 5 4h3.4c1.8 0 2.8 2.5 4.6 2.5h6q3 0 3 3V17q0 3-3 3Z"/></svg></template>
 <header class="am-titlebar"><div class="am-brand">Kotel</div><span class="am-demo">Локальный клиент, альфа</span></header>
@@ -403,6 +403,7 @@
       </div>
       <div class="am-update-bar" aria-hidden="true"><span id="bench-live-fill"></span></div>
       <p id="bench-live-detail" class="am-small am-muted"></p>
+      <p class="am-small am-muted">Это окно можно закрыть. Бенчмарк продолжится в фоне.</p>
     </div>
     <div id="bench-panel-bars" class="am-bench-scroll" role="tabpanel"></div>
     <div id="bench-panel-perf" class="am-bench-scroll" role="tabpanel" hidden></div>

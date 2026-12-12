@@ -30,7 +30,7 @@
   }
 
   function downloadTitle(item, isHarness) {
-    return (isHarness ? 'Harness' : tr('Движок'))+' · '+(item.name || item.id);
+    return (isHarness ? 'Harness' : tr('Движок'))+' '+(item.name || item.id);
   }
 
   function paintDownload(item, note, button) {
@@ -369,9 +369,9 @@
         } else {
           const base = eng.managed ? 'Установлен' : 'Найден на компьютере';
           note.textContent = eng.version ? (base + ', ' + eng.version) : base;
-          if (eng.update_state === 'current') note.textContent += ' · последняя версия';
-          if (eng.update_state === 'newer') note.textContent += ' · установленная версия новее';
-          if (eng.update_state === 'unknown') note.textContent += eng.latest_version ? ' · доступная версия ' + eng.latest_version : ' · не удалось проверить обновления';
+          if (eng.update_state === 'current') note.textContent += ', последняя версия';
+          if (eng.update_state === 'newer') note.textContent += ', установленная версия новее';
+          if (eng.update_state === 'unknown') note.textContent += eng.latest_version ? ', доступная версия ' + eng.latest_version : ', не удалось проверить обновления';
         }
       } else {
         note.textContent = 'Не установлен';
@@ -473,10 +473,10 @@
       title.textContent = h.name;
       const note = document.createElement('p');
       note.className = 'am-access-note';
-      const text = {builtin:'Встроен · обновляется вместе с Котлом', installed:'Установлен', not_installed:'Не установлен · требуется Node.js и npm',
+      const text = {builtin:'Обновляется вместе с Котлом', installed:'Установлен', not_installed:'Для установки нужны Node.js и npm',
         current:'Последняя версия', newer:'Установленная версия новее', unknown:'Не удалось проверить обновления', available:'Доступно обновление'};
       note.textContent = (harnessBusy === 'check' && h.version && h.id !== 'kotel') ? tr('Проверяем обновления…') :
-        tr(text[h.state] || '') + (h.version ? ' · ' + h.version : '') + (h.state === 'available' ? ' → ' + h.latest_version : '');
+        tr(text[h.state] || '') + (h.version && h.state !== 'builtin' ? ' ' + h.version : '') + (h.state === 'available' ? ' → ' + h.latest_version : '');
       note.title = note.textContent;
       details.append(title,note);
       const actions = document.createElement('div');
@@ -1105,11 +1105,11 @@
     const harness = $('local-ag-harness');
     harness.replaceChildren(new Option('Kotel Harness','kotel'));
     for (const h of harnesses) {
-      if (h.id !== 'kotel' && h.version) harness.append(new Option(h.name+' · '+h.version,h.id));
+      if (h.id !== 'kotel' && h.version) harness.append(new Option(h.name+' '+h.version,h.id));
     }
     harness.value = ag?.harness || 'kotel';
     if (!harness.value && ag?.harness) {
-      const missing = new Option(ag.harness+' · не установлен',ag.harness);
+      const missing = new Option(ag.harness+' (не установлен)',ag.harness);
       missing.disabled = true;
       harness.append(missing);
       harness.value = ag.harness;

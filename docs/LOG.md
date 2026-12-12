@@ -2,6 +2,12 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-12 — T-464 / T-443 / T-463 — Background benchmarks and refactoring
+
+Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). Active progress now survives closing the dialog and replacing the WebView. Notifications use the chat activity mark, reduced motion, readable model labels and a direct action to view the result. Grading v2 checks artifacts and behavior. Older evaluations remain separate. Split the core, coordinator, engine, control and window code by responsibility. Stream external runner output, wake pending CLI work, reject stale installs and confirm control responses before shutdown.
+
+The local race suite passed on macOS. Rechecked affected packages with race detection after follow-up UI, startup and integration changes. Cross-compilation passed on the four standard targets plus two extra arm64 executable builds. All 19 window scenarios passed in both engines after rerunning affected scenarios. The isolated desktop bridge retained preferences, restored an active benchmark after reload and stopped a live synthetic worker on explicit quit. Three runners each passed three loopback trials. See the [audit](reports/2026-12-12-program-audit.md) for coverage and release gates. No deployment or real model calls.
+
 ## 2026-12-12 — T-464 / T-443 / T-463 — Program audit and first fixes
 
 Codex traced the installed benchmark failure, exercised three runners with a loopback fixture and reviewed storage, timers, notices, desktop ownership and agent presence. WIP on `fix/t-443-t-463-audit-benchmarks`. The [audit and staged plan](reports/2026-12-12-program-audit.md) records the fixes, measurements, browser and build checks, and pending signed pilot. No working chats or installs changed.

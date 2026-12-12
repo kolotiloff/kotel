@@ -46,9 +46,9 @@ func (s *Supervisor) installedCLI(agent string) (string, error) {
 	}
 	for _, a := range agents {
 		if a.Provider == agent {
-			if path := resolveCLIPath(a.CLI); path != "" {
-				return path, nil
-			}
+			// An update must target the registered executable, even if another
+			// installation can be discovered on PATH.
+			return resolveCLIPath(a.CLI), nil
 		}
 	}
 	return findInstalledAgentCLI(agent), nil
@@ -127,10 +127,9 @@ func runCLIUpdate(ctx context.Context, agent, path, before string) (string, stri
 	program, env := cliProgram(agent, path)
 	updateCtx, cancel := context.WithTimeout(ctx, agentInstallTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(updateCtx, program[0], append(program[1:], "update")...)
+	cmd := exec.Command(program[0], append(program[1:], "update")...)
 	cmd.Dir, cmd.Env, cmd.WaitDelay = dir, env, time.Second
-	platform.HideConsole(cmd)
-	err = cmd.Run()
+	err = platform.RunChildGroup(updateCtx, cmd)
 	if updateCtx.Err() != nil {
 		return "unknown", "", "timeout_or_cancelled"
 	}
@@ -138,11 +137,11 @@ func runCLIUpdate(ctx context.Context, agent, path, before string) (string, stri
 	if err != nil {
 		return "failed", after, "update_failed"
 	}
-	if after == "" {
-		return "unknown", "", "unverified_update"
-	}
 	if after == before {
 		return "unchanged", after, "no_change"
+	}
+	if releaseState(before, after) != "available" {
+		return "unknown", after, "unverified_update"
 	}
 	return "updated", after, ""
 }

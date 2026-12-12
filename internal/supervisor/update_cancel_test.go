@@ -190,14 +190,17 @@ func TestUpdateQueueDeadline(t *testing.T) {
 }
 
 func TestAllWindowsWatchAndCancelTheSameRemoteUpdate(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
+	// Database initialization is independent of the remote update deadline.
+	lifetime, stop := context.WithCancel(context.Background())
+	defer stop()
 	oldVersion := buildinfo.Version
 	buildinfo.Version = "1.0.0-preview.103"
 	defer func() { buildinfo.Version = oldVersion }()
-	host, _ := netComputer(t, ctx, "host")
-	target, _ := netComputer(t, ctx, "target")
-	observer, _ := netComputer(t, ctx, "observer")
+	host, _ := netComputer(t, lifetime, "host")
+	target, _ := netComputer(t, lifetime, "target")
+	observer, _ := netComputer(t, lifetime, "observer")
+	ctx, cancel := context.WithTimeout(lifetime, 10*time.Second)
+	defer cancel()
 	if err := host.server.Enable(broker.ScopeLocal, freeLocalPort(t)); err != nil {
 		t.Fatal(err)
 	}

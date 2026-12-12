@@ -61,20 +61,24 @@ func (h *codexHarness) start(launcher Launcher) {
 	ctx, cancel := context.WithCancel(context.Background())
 	h.cancel = cancel
 	h.errc = make(chan error, 1)
-	go func() { h.errc <- Run(ctx, h.root, launcher) }()
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		select {
-		case err := <-h.errc:
-			h.t.Fatalf("supervisor exited at startup: %v", err)
-		default:
+	ready := make(chan struct{})
+	errc := h.errc
+	go func() {
+		errc <- RunWithOptions(ctx, h.root, launcher, RunOptions{Ready: func() error { close(ready); return nil }})
+	}()
+	select {
+	case err := <-errc:
+		cancel()
+		h.t.Fatalf("supervisor exited at startup: %v", err)
+	case <-ready:
+		if !socketAccepts(h.root) {
+			cancel()
+			h.t.Fatal("supervisor signalled ready without a control listener")
 		}
-		if socketAccepts(h.root) {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
+	case <-time.After(StartupTimeout):
+		cancel()
+		h.t.Fatal("supervisor did not signal readiness")
 	}
-	h.t.Fatal("command socket was not created")
 }
 
 func (h *codexHarness) stop() {

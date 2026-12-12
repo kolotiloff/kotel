@@ -187,10 +187,7 @@ func (s *Store) requestAgentCLI(computer, agent string, update bool) (string, er
 		if _, err := tx.Exec(`INSERT INTO net_agent_installs(id,broker,peer,agent,state,created_at,is_update) VALUES (?,?,?,?,'waiting',?,?)`, id, broker, computer, agent, ts, update); err != nil {
 			return err
 		}
-		body := netBody{Kind: kind, Task: id, Agent: agent}
-		if update {
-			body.CheckedAt = ts
-		}
+		body := netBody{Kind: kind, Task: id, Agent: agent, CheckedAt: ts}
 		return enqueueNet(tx, broker, computer, id, id, body)
 	})
 	return id, err
@@ -221,6 +218,11 @@ func (s *Store) AgentInstallStatus(id string) (AgentInstall, error) {
 	}
 	if (out.State == "waiting" || out.State == "running") && created < versionRequestCutoff(10*time.Minute) {
 		out.State, out.Reason = "unknown", "no_reply"
+	}
+	if out.State == "updated" {
+		if order, known := buildinfo.CompareVersions(out.PreviousVersion, out.Version); known && order >= 0 {
+			out.State, out.Reason = "unknown", "unverified_update"
+		}
 	}
 	if out.State == "installed" || out.State == "already_installed" {
 		if !agentVersionValue.MatchString(out.Version) {
@@ -278,7 +280,8 @@ func applyAgentInstallRequest(tx *sql.Tx, from netLink, b netBody) error {
 		return nil
 	}
 	created := now()
-	if update {
+	// Older install requests have no timestamp. All new work ages in transit.
+	if update || b.CheckedAt != "" {
 		sent, err := time.Parse(time.RFC3339Nano, b.CheckedAt)
 		if err != nil || time.Since(sent) > 5*time.Minute || time.Until(sent) > time.Minute {
 			return nil

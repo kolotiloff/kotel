@@ -79,6 +79,7 @@ CREATE TABLE IF NOT EXISTS benchmark_runs (
 	profile_name TEXT NOT NULL,
 	note TEXT NOT NULL DEFAULT '',
 	kotel_version TEXT NOT NULL DEFAULT '',
+	grader_version INTEGER NOT NULL DEFAULT 1,
 	status TEXT NOT NULL,
 	participants_json TEXT NOT NULL,
 	benchmarks_json TEXT NOT NULL,
@@ -125,7 +126,15 @@ CREATE INDEX IF NOT EXISTS idx_benchmark_runs_created ON benchmark_runs(created_
 	if err != nil {
 		return fmt.Errorf("benchmarks store: migrate: %w", err)
 	}
-	return nil
+	// Old clients can continue inserting rows using the v1 default.
+	var exists int
+	if err := db.QueryRow("SELECT count(*) FROM pragma_table_info('benchmark_runs') WHERE name='grader_version'").Scan(&exists); err != nil {
+		return err
+	}
+	if exists == 0 {
+		_, err = db.Exec("ALTER TABLE benchmark_runs ADD COLUMN grader_version INTEGER NOT NULL DEFAULT 1")
+	}
+	return err
 }
 
 // SaveProfile inserts or updates a reusable benchmark profile.
@@ -220,6 +229,9 @@ func (s *Store) CreateRun(r Run) (Run, error) {
 	if r.CreatedAt == "" {
 		r.CreatedAt = nowRFC3339()
 	}
+	if r.GraderVersion == 0 {
+		r.GraderVersion = GraderVersion
+	}
 	if r.Status == "" {
 		r.Status = "running"
 	}
@@ -232,9 +244,9 @@ func (s *Store) CreateRun(r Run) (Run, error) {
 		return Run{}, err
 	}
 	_, err = s.db.Exec(`
-		INSERT INTO benchmark_runs (id, profile_id, profile_name, note, kotel_version, status, participants_json, benchmarks_json, created_at, finished_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, r.ID, r.ProfileID, r.ProfileName, r.Note, r.KotelVersion, r.Status, string(pJSON), string(bJSON), r.CreatedAt, r.FinishedAt)
+		INSERT INTO benchmark_runs (id, profile_id, profile_name, note, kotel_version, grader_version, status, participants_json, benchmarks_json, created_at, finished_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, r.ID, r.ProfileID, r.ProfileName, r.Note, r.KotelVersion, r.GraderVersion, r.Status, string(pJSON), string(bJSON), r.CreatedAt, r.FinishedAt)
 	if err != nil {
 		return Run{}, err
 	}
@@ -315,7 +327,7 @@ func (s *Store) ListRuns(limit int, includeTrials bool) ([]Run, error) {
 		limit = 50
 	}
 	rows, err := s.db.Query(`
-		SELECT id, profile_id, profile_name, note, kotel_version, status, participants_json, benchmarks_json, created_at, finished_at
+		SELECT id, profile_id, profile_name, note, kotel_version, grader_version, status, participants_json, benchmarks_json, created_at, finished_at
 		FROM benchmark_runs
 		ORDER BY created_at DESC, rowid DESC
 		LIMIT ?
@@ -327,7 +339,7 @@ func (s *Store) ListRuns(limit int, includeTrials bool) ([]Run, error) {
 	for rows.Next() {
 		var r Run
 		var pJSON, bJSON string
-		if err := rows.Scan(&r.ID, &r.ProfileID, &r.ProfileName, &r.Note, &r.KotelVersion, &r.Status, &pJSON, &bJSON, &r.CreatedAt, &r.FinishedAt); err != nil {
+		if err := rows.Scan(&r.ID, &r.ProfileID, &r.ProfileName, &r.Note, &r.KotelVersion, &r.GraderVersion, &r.Status, &pJSON, &bJSON, &r.CreatedAt, &r.FinishedAt); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -407,9 +419,9 @@ func (s *Store) GetRun(runID string) (Run, bool, error) {
 	var r Run
 	var pJSON, bJSON string
 	err := s.db.QueryRow(`
-		SELECT id, profile_id, profile_name, note, kotel_version, status, participants_json, benchmarks_json, created_at, finished_at
+		SELECT id, profile_id, profile_name, note, kotel_version, grader_version, status, participants_json, benchmarks_json, created_at, finished_at
 		FROM benchmark_runs WHERE id = ?
-	`, strings.TrimSpace(runID)).Scan(&r.ID, &r.ProfileID, &r.ProfileName, &r.Note, &r.KotelVersion, &r.Status, &pJSON, &bJSON, &r.CreatedAt, &r.FinishedAt)
+	`, strings.TrimSpace(runID)).Scan(&r.ID, &r.ProfileID, &r.ProfileName, &r.Note, &r.KotelVersion, &r.GraderVersion, &r.Status, &pJSON, &bJSON, &r.CreatedAt, &r.FinishedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Run{}, false, nil
 	}
