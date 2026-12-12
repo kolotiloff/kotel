@@ -162,7 +162,6 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const history = thread.locator('.am-work-history');
     const openSettings = async () => {
       await page.locator('#settings-open').click();
-      await page.locator('#settings-menu-open').click();
     };
     await thread.getByText('Check the commands.',{exact:true}).waitFor();
     assert.equal(await thread.locator('.am-outgoing .am-meta').count(),0);

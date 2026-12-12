@@ -53,7 +53,6 @@ const shots = process.env.SCREENSHOT_DIR;
     assert.deepEqual(await last(),{action:'models'});
     assert.equal(await mic.isDisabled(),true);
     await page.locator('#settings-open').click();
-    await page.locator('#settings-menu-open').click();
     await page.getByRole('button',{name:'Диктовка',exact:true}).click();
     assert.deepEqual(await last(),{action:'models'});
     const current=page.locator('#voice-model');

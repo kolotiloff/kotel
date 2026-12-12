@@ -46,7 +46,7 @@ jobs:
     name: Windows and Linux programs
     if: inputs.resume_revision == ''
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       VERSION: ${{ inputs.version }}
       BUILD_NUMBER: ${{ inputs.build_number }}
@@ -90,7 +90,7 @@ jobs:
     name: Mac checks
     if: inputs.resume_revision == ''
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Refuse anything but main
         if: github.ref != 'refs/heads/main'

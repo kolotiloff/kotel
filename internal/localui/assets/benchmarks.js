@@ -192,7 +192,7 @@
   }
 
   function renderEmptyState(host, titleText, descText) {
-    const card = el('div', 'am-card am-bench-chart-card');
+    const card = el('div', 'am-card am-bench-chart-card am-bench-empty');
     card.append(el('div', 'am-bench-group-name', titleText), el('p', 'am-small am-muted', descText));
     host.append(card);
   }
@@ -203,7 +203,7 @@
     host.replaceChildren();
     const run = currentRun();
     if (!run) {
-      renderEmptyState(host, 'Замеров пока нет', 'Нажмите «Запустить», выберите модели и бенчмарки — результаты сохранятся в benchmarks.sqlite.');
+      renderEmptyState(host, 'Замеров пока нет', 'Нажмите «Запустить», чтобы провести первый бенчмарк и сравнить качество, скорость и стоимость моделей.');
       return;
     }
     const cmp = compareRun();
@@ -303,7 +303,7 @@
     host.replaceChildren();
     const run = currentRun();
     if (!run) {
-      renderEmptyState(host, 'Замеров пока нет', 'Запустите первый бенчмарк, чтобы увидеть скорость, TTFT, расход токенов и стоимость.');
+      renderEmptyState(host, 'Замеров пока нет', 'Нажмите «Запустить», чтобы увидеть скорость, TTFT, расход токенов и стоимость.');
       return;
     }
     const cmp = compareRun();
@@ -473,7 +473,7 @@
     $('bench-panel-perf').hidden = next !== 'perf';
     $('bench-panel-history').hidden = next !== 'history';
     $('bench-panel-profiles').hidden = next !== 'profiles';
-    $('bench-toolbar').hidden = next !== 'bars' && next !== 'perf';
+    $('bench-toolbar').hidden = (next !== 'bars' && next !== 'perf') || !currentRun();
     const rerunBtn = $('bench-rerun-btn');
     if (rerunBtn) rerunBtn.hidden = (next !== 'bars' && next !== 'perf') || !currentRun();
     const catWrap = $('bench-cat-wrap');
@@ -485,13 +485,19 @@
     syncSelects();
     renderActiveBanner();
     renderLegend();
+    const hasRun = !!currentRun();
+    const toolbar = $('bench-toolbar');
+    if (toolbar) toolbar.hidden = (state.mode !== 'bars' && state.mode !== 'perf') || !hasRun;
     const rerunBtn = $('bench-rerun-btn');
     if (rerunBtn) {
-      rerunBtn.hidden = (state.mode !== 'bars' && state.mode !== 'perf') || !currentRun();
+      rerunBtn.hidden = (state.mode !== 'bars' && state.mode !== 'perf') || !hasRun;
       rerunBtn.disabled = !!state.active;
     }
     const newBtn = $('bench-new-btn');
-    if (newBtn) newBtn.disabled = !!state.active;
+    if (newBtn) {
+      newBtn.hidden = false;
+      newBtn.disabled = !!state.active;
+    }
 
     if (state.mode === 'bars') renderBars();
     else if (state.mode === 'perf') renderPerf();
@@ -562,6 +568,9 @@
           sHost.append(lbl);
         }
       }
+      if (!sHost.childElementCount) {
+        sHost.append(el('p', 'am-small am-muted', 'Список бенчмарков не загружен.'));
+      }
     }
     const noteInput = $('bench-create-note');
     if (noteInput) noteInput.value = '';
@@ -595,11 +604,16 @@
 
   async function refreshState() {
     const b = bridge();
-    if (!b || !b.api) return;
+    if (!b || !b.api) {
+      render();
+      return;
+    }
     try {
       const res = await b.api('/api/benchmarks');
       if (res && res.result) applyServerState(res.result);
+      else render();
     } catch (err) {
+      render();
       b.showError?.(err);
     }
   }
@@ -651,6 +665,13 @@
     }
   }
 
+  async function openCreateDialog() {
+    const createDlg = $('bench-create-dialog');
+    if (!state.loaded) await refreshState();
+    renderCreateModal();
+    if (createDlg && !createDlg.open) createDlg.showModal();
+  }
+
   function init() {
     const openBtn = $('bench-open');
     const dlg = $('bench-dialog');
@@ -659,6 +680,7 @@
 
     openBtn.addEventListener('click', () => {
       if (!dlg.open) dlg.showModal();
+      render();
       refreshState();
     });
     $('bench-close')?.addEventListener('click', () => {
@@ -697,11 +719,7 @@
     });
     $('bench-cancel-btn')?.addEventListener('click', cancelRealRun);
 
-    $('bench-new-btn')?.addEventListener('click', async () => {
-      if (!state.loaded) await refreshState();
-      renderCreateModal();
-      if (createDlg && !createDlg.open) createDlg.showModal();
-    });
+    $('bench-new-btn')?.addEventListener('click', openCreateDialog);
     $('bench-create-close')?.addEventListener('click', () => createDlg?.close());
     $('bench-create-cancel')?.addEventListener('click', () => createDlg?.close());
 

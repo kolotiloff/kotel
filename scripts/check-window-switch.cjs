@@ -922,7 +922,6 @@ async function assertOpening(loader) {
       assert.equal(await sharedRow.getAttribute('aria-pressed'),'false');
 
       await page.locator('#settings-open').click();
-      await page.locator('#settings-menu-open').click();
       const settings = page.locator('#settings-dialog');
       if(shots&&scheme==='dark'){
         await settings.locator('[data-tab=settings]').click();

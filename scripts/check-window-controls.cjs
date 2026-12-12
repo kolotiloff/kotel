@@ -200,7 +200,6 @@ const iconSize = icon => icon.evaluate(node => {
       assert.equal(await wizard.count(), 0, 'a pending first run cannot mount the disabled wizard');
       assert.equal(await settings.isVisible(), false, 'a saved wizard step cannot reopen settings');
       await page.locator('#settings-open').click();
-      await page.locator('#settings-menu-open').click();
       assert.equal(await reopen.count(), 0, 'general settings omit the disabled wizard');
       assert.equal(writes.length, 0, 'disabling setup preserves its saved state');
       await page.evaluate(() => sessionStorage.removeItem('kotel-window-setup-resume'));
@@ -208,7 +207,6 @@ const iconSize = icon => icon.evaluate(node => {
       setupFeature = true;
       await page.reload();
       await page.locator('#settings-open').click();
-      await page.locator('#settings-menu-open').click();
       assert(await reopen.isVisible(), 'existing installations can open setup');
       if (!native) {
         // Exercise a fresh installation, then repeat with the retained opt-out.
@@ -225,7 +223,6 @@ const iconSize = icon => icon.evaluate(node => {
         await setupRead;
         assert.equal(await wizard.isVisible(), false);
         await page.locator('#settings-open').click();
-        await page.locator('#settings-menu-open').click();
         await reopen.click();
         await wizard.locator('[aria-controls="window-setup-language-menu"]').click();
         await wizard.getByRole('option', {name: 'English', exact: true}).click();
@@ -244,7 +241,6 @@ const iconSize = icon => icon.evaluate(node => {
           await page.setViewportSize({width, height});
           for (const [value, label] of [['light', 'Светлая'], ['dark', 'Тёмная']]) {
             await page.locator('#settings-open').click();
-            await page.locator('#settings-menu-open').click();
             await reopen.click();
             const wizardTheme = wizard.locator('[aria-controls="window-setup-theme-menu"]');
             await wizardTheme.click();
@@ -270,7 +266,6 @@ const iconSize = icon => icon.evaluate(node => {
           }
         }
         await page.locator('#settings-open').click();
-        await page.locator('#settings-menu-open').click();
         await reopen.click();
         await next.press('Enter');
         const agent = wizard.locator('[aria-controls="window-setup-agent-menu"]');
@@ -297,7 +292,6 @@ const iconSize = icon => icon.evaluate(node => {
         await page.setViewportSize({width: 1100, height: 850});
         await page.reload();
         await page.locator('#settings-open').click();
-        await page.locator('#settings-menu-open').click();
       }
       await choose('Тёмная');
       assert.equal(await theme(), 'dark');
@@ -313,7 +307,6 @@ const iconSize = icon => icon.evaluate(node => {
         await page.reload();
         assert.equal(await theme(), 'light');
         await page.locator('#settings-open').click();
-        await page.locator('#settings-menu-open').click();
       }
       // Keyboard selection and Escape must work inside the modal as well.
       await trigger.focus();
@@ -336,7 +329,6 @@ const iconSize = icon => icon.evaluate(node => {
       await page.getByRole('option', {name: 'English', exact: true}).click();
       await page.waitForFunction(() => document.documentElement.lang === 'en');
       await page.locator('#settings-open').click();
-      await page.locator('#settings-menu-open').click();
       await page.locator('[aria-controls="lang-select-menu"]').click();
       await page.getByRole('option', {name: 'Русский', exact: true}).click();
       await page.waitForFunction(() => document.documentElement.lang === 'ru');
@@ -345,13 +337,11 @@ const iconSize = icon => icon.evaluate(node => {
       const autoRow = page.locator('#auto-update-row'), autoToggle = page.locator('#auto-update-toggle');
       const serverRead = page.waitForResponse(response => new URL(response.url()).pathname === '/api/server');
       await page.locator('#settings-open').click();
-      await page.locator('#settings-menu-open').click();
       await serverRead;
       assert.equal(await autoRow.isVisible(), false, 'no switch where automatic updates are unavailable');
       await page.locator('#settings-close').click();
       autoSupported = true;
       await page.locator('#settings-open').click();
-      await page.locator('#settings-menu-open').click();
       await autoRow.waitFor();
       assert.equal(await autoToggle.getAttribute('aria-checked'), 'false');
       assert.equal(await page.locator('#auto-update-status').isVisible(), false);
@@ -369,14 +359,12 @@ const iconSize = icon => icon.evaluate(node => {
       await page.waitForFunction(() => document.getElementById('auto-update-toggle').getAttribute('aria-checked') === 'false');
       await page.locator('#settings-close').click();
       await page.locator('#settings-open').click();
-      await page.locator('#settings-menu-open').click();
       assert.equal(await page.locator('#auto-update-status').isVisible(), false, 'an old refusal is gone when settings open again');
       await page.locator('#settings-close').click();
       for (const width of [1100, 600]) {
         await page.setViewportSize({width, height: 850});
         for (const [value, label] of [['light', 'Светлая'], ['dark', 'Тёмная']]) {
           await page.locator('#settings-open').click();
-          await page.locator('#settings-menu-open').click();
           await choose(label);
           assert.equal(await theme(), value);
           if (process.env.SCREENSHOT_DIR && !native) {
@@ -1586,14 +1574,6 @@ const iconSize = icon => icon.evaluate(node => {
       // shares the pending guard through both queuing and broker acceptance.
       const stopButton=page.locator('#task-stop'),stopStatus=page.locator('#task-stop-status');
       await stopButton.waitFor();
-      const sleepButton=page.locator('#sleep-open');
-      const sleepMenu=page.locator('#sleep-menu');
-      await sleepButton.press('Space');
-      await sleepMenu.waitFor();
-      await page.keyboard.press('Escape');
-      await sleepMenu.waitFor({state:'hidden'});
-      assert.equal(await sleepButton.evaluate(button=>button===document.activeElement),true);
-      assert.deepEqual(stopRequests,[],'Escape from the sleep menu must leave the running task alone');
       await page.locator('#task-list').getByText(localTask.title,{exact:true}).click();
       await page.locator('#task-head').getByText(localTask.title,{exact:true}).waitFor();
       const menu=page.locator('#device-menu');
@@ -1699,18 +1679,7 @@ const iconSize = icon => icon.evaluate(node => {
       assert.deepEqual(hides, [{peer: 'host', task: 'old-1'}, {peer: 'host', task: 'old-2'}]);
       // Feedback: the export takes the new remarks, and the exported ones can
       // be cleared once passed on (owner, 2026-11-16).
-      await page.locator('#settings-open').focus();
-      await page.keyboard.press('ArrowDown');
-      await page.locator('#settings-menu').waitFor();
-      assert.deepEqual(await page.locator('#settings-menu button span').allTextContents(),
-        ['Настройки','Проверить обновления','Отзыв о программе']);
-      await page.keyboard.press('Escape');
-      assert.equal(await page.locator('#settings-open').evaluate(node=>node===document.activeElement),true);
       await page.locator('#settings-open').click();
-      const settingsItems=page.locator('#settings-menu button');
-      await settingsItems.nth(1).hover();
-      assert.deepEqual(await settingsItems.evaluateAll(items=>items.map(item=>getComputedStyle(item).backgroundColor==='rgba(0, 0, 0, 0)')),
-        [true,false,true], 'only the hovered settings menu item should have a fill');
       await page.locator('#fb-open').click();
       assert.equal(await page.locator('#fb-export').innerText(), 'Выгрузить новые отзывы (2)');
       await page.locator('#fb-export').click();
@@ -1721,6 +1690,7 @@ const iconSize = icon => icon.evaluate(node => {
       assert.equal(clears.length, 1);
       assert.equal(await page.locator('#fb-export').isDisabled(), true);
       await page.locator('#fb-close').click();
+      await page.locator('#settings-close').click();
       await page.locator('#task-list').getByText(localTask.title,{exact:true}).click();
       const composer = page.locator('#answer-text');
       await composer.fill('Unsent note for Frame');

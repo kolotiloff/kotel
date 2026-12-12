@@ -233,7 +233,7 @@
   }
 
   function clearRosterCards(roster) {
-    for (const old of Array.from(roster.querySelectorAll(':scope > .am-agent-card'))) {
+    for (const old of Array.from(roster.querySelectorAll(':scope > .am-agent-card, :scope > .am-local-group-title'))) {
       old.remove();
     }
   }
@@ -475,27 +475,37 @@
         card.append(head);
         epList.append(card);
       }
+      const byComputer = new Map();
       for (const nm of state.network_models) {
-        const key = nm.computer + ':' + nm.id;
-        const isBusy = busyEndpoints.has(key) || nm.state === 'loading';
-        const isLoaded = nm.state === 'loaded';
-        const switchChecked = busyEndpoints.has(key)
-          ? busyEndpoints.get(key)
-          : (isLoaded || nm.state === 'loading');
-        const isManaged = nm.mode === 'managed';
+        const compLabel = nm.computer_name || nm.computer || 'Другой ПК';
+        if (!byComputer.has(compLabel)) byComputer.set(compLabel, []);
+        byComputer.get(compLabel).push(nm);
+      }
+      for (const [compLabel, items] of byComputer) {
+        for (const nm of items) {
+          const key = nm.computer + ':' + nm.id;
+          const isBusy = busyEndpoints.has(key) || nm.state === 'loading';
+          const isLoaded = nm.state === 'loaded';
+          const switchChecked = busyEndpoints.has(key)
+            ? busyEndpoints.get(key)
+            : (isLoaded || nm.state === 'loading');
+          const isManaged = nm.mode === 'managed';
 
-        const card = document.createElement('article');
-        card.className = 'am-card am-agent-card';
-        const head = document.createElement('div');
-        head.className = 'am-agent-head';
+          const card = document.createElement('article');
+          card.className = 'am-card am-agent-card';
+          const head = document.createElement('div');
+          head.className = 'am-agent-head';
 
-        const details = document.createElement('div');
-        details.className = 'am-access-text';
-        const heading = document.createElement('h4');
-        heading.className = 'am-provider-heading';
-        const titleSpan = document.createElement('span');
-        titleSpan.textContent = (nm.name || nm.model || nm.id) + ' (' + (nm.computer_name || nm.computer) + ')';
-        heading.append(titleSpan);
+          const details = document.createElement('div');
+          details.className = 'am-access-text';
+          const heading = document.createElement('h4');
+          heading.className = 'am-provider-heading';
+          const compSpan = document.createElement('span');
+          compSpan.className = 'am-muted';
+          compSpan.textContent = compLabel + ',';
+          const titleSpan = document.createElement('span');
+          titleSpan.textContent = nm.name || nm.model || nm.id;
+          heading.append(compSpan, titleSpan);
 
         const note = document.createElement('p');
         note.className = 'am-access-note am-local-model-note';
@@ -521,9 +531,10 @@
           sw.addEventListener('click', () => toggleRemoteNetworkModel(nm, !isLoaded));
           controls.append(sw);
         }
-        head.append(details, controls);
-        card.append(head);
-        epList.append(card);
+          head.append(details, controls);
+          card.append(head);
+          epList.append(card);
+        }
       }
     }
 

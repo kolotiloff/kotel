@@ -336,12 +336,8 @@
   const providerPaths = {"claude":["m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"],"cursor":["M11.503.131 1.891 5.678a.84.84 0 0 0-.42.726v11.188c0 .3.162.575.42.724l9.609 5.55a1 1 0 0 0 .998 0l9.61-5.55a.84.84 0 0 0 .42-.724V6.404a.84.84 0 0 0-.42-.726L12.497.131a1.01 1.01 0 0 0-.996 0M2.657 6.338h18.55c.263 0 .43.287.297.515L12.23 22.918c-.062.107-.229.064-.229-.06V12.335a.59.59 0 0 0-.295-.51l-9.11-5.257c-.109-.063-.064-.23.061-.23"],"codex":["M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z"]};
   // One-color Antigravity mark from Google's press assets.
   providerPaths.antigravity=['M144.248 149.062C151.748 154.688 162.998 150.938 152.685 140.625C121.748 110.625 128.31 28.125 89.8727 28.125C51.4352 28.125 57.9977 110.625 27.0602 140.625C15.8102 151.875 27.9977 154.688 35.4977 149.062C64.5602 129.375 62.6852 94.6875 89.8727 94.6875C117.06 94.6875 115.185 129.375 144.248 149.062Z'];
-  // Local GPU / chip mark spanning the full 24x24 viewBox to match Codex, Claude and Grok Build.
-  providerPaths.local=[
-    'M6 3.5h12a2.5 2.5 0 0 1 2.5 2.5v12a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 18V6A2.5 2.5 0 0 1 6 3.5ZM6.5 7.5v9a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-9a1 1 0 0 0-1 1Z',
-    'M9.5 8.5h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1Z',
-    'M7 1.5a1 1 0 0 1 1-1h.5a1 1 0 0 1 1 1v2H7v-2ZM14.5 1.5a1 1 0 0 1 1-1h.5a1 1 0 0 1 1 1v2h-2.5v-2ZM7 20.5h2.5v2a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1v-2ZM14.5 20.5H17v2a1 1 0 0 1-1 1h-.5a1 1 0 0 1-1-1v-2ZM1.5 7h2v2.5h-2a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1ZM1.5 14.5h2V17h-2a1 1 0 0 1-1-1v-.5a1 1 0 0 1 1-1ZM20.5 7h2a1 1 0 0 1 1 1v.5a1 1 0 0 1-1 1h-2V7ZM20.5 14.5h2a1 1 0 0 1 1 1v.5a1 1 0 0 1-1 1h-2v-2.5Z',
-  ];
+  // Kotel spiral mark from scripts/gen-icon/kotel.png.
+  providerPaths.local=['M9.56 1.68L10.85 1.69L12.19 1.98L13.68 2.76L14.82 3.18L16.02 3.89L16.85 4.58L17.84 5.93L18.34 6.92L18.59 7.8L18.8 9.18L18.76 10.49L18.48 11.88L17.91 12.97L17.01 14.02L15.98 14.87L15.35 15.19L14.5 15.44L13.82 15.44L12.69 15.05L11.98 15.05L11.86 15.17L11.93 15.52L12.76 16.25L13.97 16.67L16.09 16.82L16.87 16.64L17.83 16.18L19.05 14.92L20.11 13.22L20.96 11.06L21.1 9.18L21.24 8.69L21.51 8.39L21.83 8.32L22.23 8.65L22.45 9.08L22.55 10.14L22.41 11.73L22.06 12.97L21.35 14.67L20.32 16.09L19.31 17.13L17.93 18.2L17.22 18.45L15.38 18.76L14.35 18.76L13.15 18.48L11.63 17.67L10.3 16.34L9.56 14.96L9.45 13.61L9.66 12.73L10.62 11.17L10.65 10.85L10.53 10.69L10.14 10.65L9.43 11.04L8.28 12.41L7.61 14.46L7.64 15.88L8.18 17.08L9.1 18.22L10.88 19.83L11.73 20.22L13.36 20.64L14.96 21.31L15.15 21.69L14.9 22.08L14.11 22.34L12.73 22.27L10.78 21.74L9.4 21.03L8.16 20.07L7.29 19.06L6.48 17.83L5.77 16.02L5.73 14.82L6.05 13.08L6.48 12.16L7.29 10.92L7.73 10.48L9.01 9.59L10.25 8.99L11.52 8.85L12.8 9.24L13.15 9.24L13.35 9.08L13.35 8.83L12.73 8.25L10.71 7.5L9.5 7.43L7.87 7.79L6.78 8.39L5.55 9.57L4.63 10.99L3.78 12.76L3.29 14.57L2.86 15.59L2.49 15.9L2.17 15.9L1.77 15.56L1.55 15.06L1.45 14.32L1.55 13.22L2.54 10.81L3.36 9.36L4.63 7.84L5.75 6.79L6.71 6.19L7.8 5.77L9.15 5.66L11.03 5.87L12.19 6.26L13.43 6.94L15.05 8.33L15.58 9.22L15.9 10.39L15.75 11.73L15.86 12.23L16.13 12.35L16.53 11.95L16.92 10.71L16.96 9.01L16.53 7.48L15.82 6.25L14.99 5.41L13.43 4.49L11.84 3.89L8.8 3.04L8.28 2.7L8.25 2.42L8.48 2.12L9.04 1.8Z'];
   // Fonts place their capitals differently inside the line box, so a fixed
   // top padding centres control text in one font and not in another. Measure
   // the font in use and set the padding that puts the capitals in the middle.
@@ -400,16 +396,16 @@
   // talks to the coordinator in the Claude app. Its only actions are creating
   // a project, changing the project folder, connecting an agent program and
   // answering a worker's question to the owner.
-  const names={claude:'Claude Code',codex:'Codex',cursor:'Grok Build',antigravity:'Google Antigravity',local:tr('Локальный агент')};
+  const names={claude:'Claude Code',codex:'Codex',cursor:'Grok Build',antigravity:'Google Antigravity',local:'Kotel'};
   const antigravityName='Google Antigravity';
-  const shortNames={claude:'Claude',codex:'Codex',cursor:'Grok Build',antigravity:'Google Antigravity',local:tr('Локальный')};
+  const shortNames={claude:'Claude',codex:'Codex',cursor:'Grok Build',antigravity:'Google Antigravity',local:'Kotel'};
   function el(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;}
   function providerIcon(provider){
     const wrap=el('span',undefined,'am-provider-icon');wrap.setAttribute('aria-hidden','true');
     if(!providerPaths[provider]){wrap.textContent=provider==='owner'?tr('Я'):'→';return wrap;}
     wrap.dataset.provider=provider;
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox',provider==='antigravity'?'20 20 140 140':'0 0 24 24');svg.setAttribute('focusable','false');
-    for(const d of providerPaths[provider]){const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d',d);svg.append(path);}wrap.append(svg);return wrap;
+    for(const item of providerPaths[provider]){const path=document.createElementNS('http://www.w3.org/2000/svg','path');if(typeof item==='string'){path.setAttribute('d',item);}else{path.setAttribute('d',item.d);if(item.transform)path.setAttribute('transform',item.transform);}svg.append(path);}wrap.append(svg);return wrap;
   }
   let token=location.hash.slice(1)||root.dataset.previewToken||'';
   try{if(token)sessionStorage.setItem('messenger-ui-token',token);else token=sessionStorage.getItem('messenger-ui-token')||'';}catch(_){}
@@ -471,9 +467,15 @@
   }
   // Keep global notifications strictly in the top-right floating layer (#notices),
   // never relocating or duplicating them into .am-chat-footer.
+  function placeNoticesLayer(){
+    const box=$('notices');if(!box)return;
+    const layer=['bench-create-dialog','bench-dialog','window-setup-dialog','settings-dialog','stats-dialog'].map($).find(dialog=>dialog?.open)||noticeHome;
+    if(box.parentNode!==layer)layer.prepend(box);
+  }
   function renderToasts(){
     const box=$('toasts');
     const inTasks=tab==='tasks';
+    placeNoticesLayer();
     if(box.parentNode!==$('notices'))$('notices').append(box);
     box.replaceChildren();
     const taskNotice=inTasks?(taskEditNotices.find(edit=>edit.state!=='pending')||taskEditNotices[0]):null;
@@ -2063,8 +2065,7 @@
     const box=$('notices');if(!box)return;
     // Keep notice controls interactive above the modal backdrop. CSS anchors
     // them to the application viewport in either layer.
-    const layer=['window-setup-dialog','settings-dialog','stats-dialog'].map($).find(dialog=>dialog?.open)||noticeHome;
-    if(box.parentNode!==layer)layer.prepend(box);
+    placeNoticesLayer();
     const visible=notices.filter(n=>noticeMode!=='off'||n.key==='manual-update-check'||n.key.startsWith('window-setup-test-'));
     const cards=$('notice-cards');
     cards.replaceChildren();cards.hidden=!visible.length;
@@ -3277,7 +3278,7 @@
     if(g)return cap(g[2])+' '+g[1]+effort;
     g=base.match(/^claude-([a-z]+)-(\d+)-(\d+)$/i);
     if(g)return cap(g[1])+' '+g[2]+'.'+g[3]+effort;
-    if(/^[a-z][a-z0-9.]*(?:-[a-z0-9.]+)*$/i.test(base))return base.replace(/^cursor-(?=.)/i,'').split('-').map(cap).join(' ')+effort;
+    if(/^[a-z][a-z0-9.]*(?:-[a-z0-9.]+)*$/i.test(base))return base.replace(/^(?:cursor|la-local|la)-(?=.)/i,'').split('-').map(cap).join(' ')+effort;
     return base+effort;
   }
   function effectiveTaskModel(t){
@@ -3742,7 +3743,7 @@
       const agent=names[a.agent]||a.agent;
       if(a.agent==='local'){
         return orderedModels(a.models||[])
-          .map(model=>[a.agent+':'+model,modelName(model)]);
+          .map(model=>[a.agent+':'+model,agent+' '+modelName(model)]);
       }
       const configured=view?.coordinator_models?.[a.agent]??a.models??[];
       const available=computer.id&&!usesCoordinatorModels
@@ -4814,7 +4815,7 @@
     const modelEl=$('shared-model');
     const agentLabel=names[t.agent]||t.agent||'';
     const modelLabel=t.model?modelName(t.model):'';
-    const textLabel=t.agent==='local'?(modelLabel||agentLabel):[agentLabel,modelLabel].filter(Boolean).join(' ');
+    const textLabel=[agentLabel,modelLabel].filter(Boolean).join(' ');
     modelEl.replaceChildren();
     if(textLabel){
       if(t.agent&&shortNames[t.agent])modelEl.append(providerIcon(t.agent));
@@ -4859,7 +4860,20 @@
     const showInput=chat.loaded&&chat.task.chat_write&&(running||!!chat.attempt||!!chat.sendStatus||!!input.value);
     const revealed=(form.hidden||field.hidden)&&showInput;
     renderSharedContext(chat.task,chat.peerInfo||sharedSelection()?.p,showInput);
-    if(!showInput)return;
+    if(!showInput){
+      if(chat.loaded){
+        const comp=chat.peerInfo?.name||sharedComputer(chat.task,chat.peerInfo)||tr('другом компьютере');
+        const reason=chat.task.archived
+          ?tr('Задача в архиве на {computer} — продолжить её можно с {computer}.').replaceAll('{computer}',()=>comp)
+          :!chat.task.chat_write
+          ?tr('Чат задачи с {computer} открыт только для чтения.').replaceAll('{computer}',()=>comp)
+          :tr('Задача на {computer} завершена — продолжить её можно с {computer}.').replaceAll('{computer}',()=>comp);
+        form.hidden=false;field.hidden=true;
+        status.hidden=false;status.classList.remove('am-bad-text');
+        status.textContent=statusCaption(reason);
+      }
+      return;
+    }
     form.hidden=false;
     field.hidden=false;
     input.readOnly=!!chat.sending;
@@ -7183,7 +7197,7 @@
     const current=effectiveTaskModel(t);
     const key=t.agent+':'+current;
     const choices=continuationModels(t);
-    const currentLabel=t.agent==='local'?(current?modelName(current):taskModelLabel(t)):((names[t.agent]||t.agent)+' '+(current?modelName(current):taskModelLabel(t)));
+    const currentLabel=(names[t.agent]||t.agent)+' '+(current?modelName(current):taskModelLabel(t));
     const currentChoice=[key,currentLabel];
     const modelOptions=choices.some(([id])=>id===key)?choices:[currentChoice,...choices];
     const selectedKey=pending.model?t.agent+':'+pending.model:key;
@@ -8338,11 +8352,11 @@
     if(!project||statsExporting)return;
     statsExporting=true;$('stats-export').disabled=true;
     const status=$('stats-export-status');
-    status.textContent=tr('Сохраняем…');
+    status.textContent='';
     try{
       const {result}=await postAPI('/api/usage-export',statsFilters(),25000);
-      status.textContent=tasksWord(result.tasks)+'. '+tr('Файл сохранён: ')+result.path;
-    }catch(error){status.textContent=error.message;}
+      showNotice(tr('Экспорт завершён: ')+tasksWord(result.tasks)+' — '+result.path,5000);
+    }catch(error){showError(error);}
     finally{statsExporting=false;$('stats-export').disabled=!project;}
   }
   async function loadStats(){
@@ -8996,12 +9010,28 @@
     if(text&&fade)noteTimers[section]=setTimeout(()=>{notes[section]=null;renderServer();},6000);
     renderNotes();
   }
+  let lastMemberOfflineKey='';
+  function memberServerLabel(m){
+    const host=(server?.peers||[]).find(p=>p.host);
+    return host?.name||m?.address||'';
+  }
   function renderNotes(){
     if(server)server.accept_part={error:server.network_error||''};
+    const m=server?.member;
+    const offlineKey=m?.connected&&!m.reachable&&m.checked_at?(m.address||'-'):'';
+    if(offlineKey&&offlineKey!==lastMemberOfflineKey){
+      lastMemberOfflineKey=offlineKey;
+      showError(new Error(tr('Нет связи с сервером ')+memberServerLabel(m)));
+    }else if(!offlineKey&&m?.reachable&&lastMemberOfflineKey){
+      lastMemberOfflineKey='';
+      showError(null);
+      showNotice(tr('Связь с сервером ')+memberServerLabel(m)+tr(' восстановлена'),5000);
+    }
     for(const section of ['host','member','accept']){
       const n=$(section+'-status'),own=notes[section],part=section==='accept'?server?.accept_part:server?.[section];
       if(own&&own.bad&&part&&JSON.stringify(part)!==own.state&&!serverBusy)notes[section]=null;
-      const shown=notes[section]||(part?.error?{text:capital(part.error),bad:true}:null);
+      const inlineError=section==='member'&&m?.connected&&!m.reachable?null:part?.error?{text:capital(part.error),bad:true}:null;
+      const shown=notes[section]||inlineError;
       n.textContent=shown?.text||'';n.classList.toggle('am-bad',!!shown?.bad);
     }
   }
@@ -9075,8 +9105,12 @@
     if(taskSidebarPreview&&tab==='agents')renderAgents();
     // The certificate fingerprint travels inside the invitation code and the
     // joining computer checks it itself, so the window does not show it.
-    $('member-since-label').classList.toggle('am-good',!!m.reachable);
-    $('member-unreachable').hidden=m.reachable||!m.checked_at;
+    const offline=!m.reachable&&!!m.checked_at;
+    const sinceLabel=$('member-since-label');
+    sinceLabel.textContent=offline?tr('Нет связи'):tr('Подключено');
+    sinceLabel.classList.toggle('am-good',!!m.reachable);
+    sinceLabel.classList.toggle('am-status-bad',offline);
+    $('member-unreachable').hidden=true;
     // A computer hosts its network or joins another one, not both: the
     // inactive role's panel explains how to switch.
     const hostOn=h.enabled||h.running;
@@ -9087,7 +9121,9 @@
     $('host-panel').querySelector('.am-server-grid').hidden=!hostOn&&m.connected;
     $('member-state').textContent='';
     const cn=$('computer-name');if(view?.computer_name&&document.activeElement!==cn&&!cn.dataset.edited)cn.value=view.computer_name;
-    $('member-address').textContent=m.address||'';
+    const serverAddr=$('member-address');
+    serverAddr.textContent=memberServerLabel(m);
+    serverAddr.title=m.address||'';
     $('member-since').textContent=connectionTimestamp(m.connected_at)||'—';
     const buttons=root.querySelectorAll('[data-screen=server] button');buttons.forEach(b=>b.disabled=serverBusy);
     if(!serverBusy){
@@ -9927,7 +9963,7 @@
     renderNetworkRoster();
     const disabled=!!updateCheckScope||sendingNetworkUpdates||localUpdateRunning()||updateInProgress(updateMark(null));
     const menuCheck=$('settings-menu-update');
-    menuCheck.lastElementChild.textContent=updateCheckScope==='local'?tr('Проверка обновлений…'):tr('Проверить обновления');
+    menuCheck.lastElementChild.textContent=updateCheckScope==='local'?tr('Проверка обновлений…'):tr('Проверить');
     menuCheck.disabled=disabled;
     const available=networkCheckAvailable(),networkCheck=$('network-update-check');
     $('network-updates').hidden=!available;
@@ -10324,62 +10360,15 @@
   });
   $('answer-text').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();sendAnswer();}});
   $('project-dialog-close').addEventListener('click',()=>$('project-dialog').close());
-  const settingsTrigger=$('settings-open'),settingsMenu=$('settings-menu');
+  const settingsTrigger=$('settings-open');
   const settingsDialog=$('settings-dialog');
-  let settingsPointerDismissal=false,settingsMenuPointerDismissal=false;
-  const settingsMenuItems=()=>[...settingsMenu.querySelectorAll('button:not(:disabled)')];
-  const positionSettingsMenu=()=>positionPopover(settingsMenu,settingsTrigger,null,false,true);
-  function toggleSettingsMenu(keyboard){
-    settingsMenuPointerDismissal=false;
-    if(settingsMenu.matches(':popover-open')){settingsMenu.hidePopover();return;}
-    settingsMenu.showPopover();
-    positionSettingsMenu();
-    (keyboard?settingsMenuItems()[0]:settingsMenu).focus({preventScroll:true});
-  }
-  settingsMenu.tabIndex=-1;
-  settingsTrigger.addEventListener('click',event=>toggleSettingsMenu(event.detail===0));
-  settingsTrigger.addEventListener('keydown',event=>{
-    if(event.key!=='ArrowDown')return;
-    event.preventDefault();
-    if(!settingsMenu.matches(':popover-open'))toggleSettingsMenu(true);
-  });
-  document.addEventListener('pointerdown',event=>{
-    if(settingsMenu.matches(':popover-open')&&!settingsMenu.contains(event.target)&&!settingsTrigger.contains(event.target)){
-      settingsMenuPointerDismissal=true;
-    }
-  },true);
-  settingsMenu.addEventListener('toggle',()=>{
-    const open=settingsMenu.matches(':popover-open');
-    settingsTrigger.setAttribute('aria-expanded',String(open));
-    if(!open&&settingsMenuPointerDismissal)settingsTrigger.blur();
-  });
-  settingsMenu.addEventListener('keydown',event=>{
-    if(event.key==='Escape'&&!event.isComposing){
-      event.preventDefault();event.stopPropagation();
-      settingsMenuPointerDismissal=false;
-      settingsMenu.hidePopover();settingsTrigger.focus();return;
-    }
-    const direction=event.key==='ArrowDown'?1:event.key==='ArrowUp'?-1:0;
-    if(!direction)return;
-    event.preventDefault();
-    const entries=settingsMenuItems(),index=entries.indexOf(document.activeElement);
-    entries[(index+direction+entries.length)%entries.length].focus();
-  });
-  window.addEventListener('resize',()=>{if(settingsMenu.matches(':popover-open'))positionSettingsMenu();});
-  const openSettingsAction=$('settings-menu-open');
-  openSettingsAction.prepend(settingsTrigger.querySelector('svg').cloneNode(true));
-  function chooseSettingsAction(action){
-    settingsMenuPointerDismissal=false;
-    settingsMenu.hidePopover();
-    settingsTrigger.focus();
-    action();
-  }
-  $('settings-menu-update').addEventListener('click',()=>chooseSettingsAction(()=>void manualUpdateCheck('local')));
-  openSettingsAction.addEventListener('click',()=>chooseSettingsAction(()=>{
+  let settingsPointerDismissal=false;
+  settingsTrigger.addEventListener('click',()=>{
     $('auto-update-status').textContent='';
     if(taskSidebarPreview)show('project');
     else{$('settings-dialog').showModal();renderNotices();loadServer();}
-  }));
+  });
+  $('settings-menu-update').addEventListener('click',()=>void manualUpdateCheck('local'));
   settingsDialog.addEventListener('close',renderNotices);
   settingsDialog.addEventListener('close',()=>{if(tab==='voice')composerDictation?.cancel();});
   settingsDialog.addEventListener('close',()=>{if(settingsPointerDismissal)settingsTrigger.blur();});
@@ -10436,6 +10425,9 @@
       sections.append(button);
       views.append($(section+'-page'));
     }
+    const sectionsBottom=el('div',undefined,'am-settings-nav-bottom');
+    sectionsBottom.append(el('hr',undefined,'am-settings-nav-divider'),$('fb-open'));
+    sections.append(sectionsBottom);
     layout.append(sections,views);
     settingsBody.replaceWith(layout);
     dialog.classList.add('am-settings-wide');
@@ -10468,7 +10460,7 @@
   });
   $('settings-close').addEventListener('click',event=>closeSettings(event.detail!==0));
   setupPictureViewer();
-  $('fb-open').addEventListener('click',()=>chooseSettingsAction(openFeedback));
+  $('fb-open').addEventListener('click',openFeedback);
   $('fb-close').addEventListener('click',()=>$('fb-dialog').close());
   $('fb-save').addEventListener('click',saveFeedback);
   $('fb-export').addEventListener('click',exportFeedback);
@@ -10803,7 +10795,7 @@
       const processing=pressed&&event==='processing';
       const label=!ready?unavailable:
         recording||processing?tr('Завершить диктовку'):pressed?tr('Отменить диктовку'):tr('Диктовать');
-      target.button.disabled=processing||!context(target);
+      target.button.disabled=!ready||processing||!context(target);
       if(!ready)target.button.setAttribute('aria-disabled','true');
       else target.button.removeAttribute('aria-disabled');
       target.button.setAttribute('aria-pressed',String(pressed&&!processing));
@@ -11474,17 +11466,6 @@
     working:tr('Не переходить в режим сна, пока работают агенты'),
     always:tr('Не переходить в режим сна, пока запущен Kotel')
   };
-  const sleepButton=iconButton(tr('Режим сна'),['M21 13.2A9 9 0 1 1 10.8 3 7 7 0 0 0 21 13.2Z'],false,()=>openSleepMenu());
-  sleepButton.id='sleep-open';
-  sleepButton.className='am-fb-open am-icon-btn am-chrome-icon';
-  sleepButton.hidden=true;
-  sleepButton.setAttribute('aria-haspopup','dialog');
-  sleepButton.setAttribute('aria-controls','sleep-menu');
-  sleepButton.setAttribute('aria-expanded','false');
-  const sleepMenu=el('div',undefined,'am-select-menu am-sleep-menu');
-  sleepMenu.id='sleep-menu';sleepMenu.setAttribute('popover','auto');sleepMenu.setAttribute('role','dialog');
-  sleepMenu.setAttribute('aria-label',tr('Режим сна'));sleepMenu.tabIndex=-1;
-  $('limits-open').after(sleepButton,sleepMenu);
   const sleepSetting=el('div',undefined,'am-theme-setting');
   const sleepLabel=el('label',tr('Режим сна'));sleepLabel.htmlFor='sleep-setting';
   const sleepSelect=el('select');sleepSelect.id='sleep-setting';
@@ -11495,29 +11476,8 @@
   let sleepState=null,sleepSaving=false,sleepRead=0;
   function renderSleep(){
     if(!sleepState)return;
-    sleepSetting.hidden=sleepButton.hidden=false;
-    sleepButton.dataset.active=String(sleepState.active);
-    sleepButton.title=sleepHints[sleepState.mode];
+    sleepSetting.hidden=false;
     sleepSelect.value=sleepState.mode;syncSelects();
-    if(!sleepMenu.matches(':popover-open'))return;
-    const status=el('span',sleepState.failed?tr('Системная блокировка сна недоступна.'):
-      sleepState.active?tr('Сон приостановлен'):tr('Сон разрешён'),'am-small am-muted am-sleep-status');
-    status.setAttribute('role','status');
-    const entries=sleepOptions.map(([value,label])=>{
-      const button=el('button',undefined,'am-select-option');button.type='button';
-      button.setAttribute('aria-pressed',String(value===sleepState.mode));
-      button.append(el('span',label));
-      if(value===sleepState.mode){
-        const mark=el('span',undefined,'am-select-check');mark.append(svgIcon(['M5 12l4 4 10-10']));button.append(mark);
-      }
-      button.addEventListener('click',()=>{sleepMenu.hidePopover();sleepButton.focus();saveSleep(value);});
-      return button;
-    });
-    const focused=Array.from(sleepMenu.querySelectorAll('button')).indexOf(document.activeElement);
-    const next=sleepMenu.cloneNode(false);next.append(status,...entries);swapChildren(sleepMenu,next);
-    if(focused>=0&&!sleepMenu.contains(document.activeElement)){
-      sleepMenu.querySelectorAll('button')[focused]?.focus({preventScroll:true});
-    }
   }
   async function loadSleep(){
     if(sleepSaving)return;
@@ -11534,19 +11494,6 @@
     catch(error){showError(error);}
     finally{sleepSaving=false;renderSleep();loadSleep();}
   }
-  function openSleepMenu(){
-    if(sleepMenu.matches(':popover-open')){sleepMenu.hidePopover();return;}
-    sleepMenu.showPopover();renderSleep();
-    positionPopover(sleepMenu,sleepButton,234,false,true);
-    sleepMenu.focus();loadSleep();
-  }
-  sleepMenu.addEventListener('toggle',()=>sleepButton.setAttribute('aria-expanded',String(sleepMenu.matches(':popover-open'))));
-  sleepMenu.addEventListener('keydown',event=>{
-    if(event.key!=='Escape'||event.isComposing)return;
-    event.preventDefault();event.stopPropagation();
-    sleepMenu.hidePopover();sleepButton.focus();
-  });
-  window.addEventListener('resize',()=>{if(sleepMenu.matches(':popover-open'))positionPopover(sleepMenu,sleepButton,234,false,true);});
   sleepSelect.addEventListener('change',()=>saveSleep(sleepSelect.value));
 
   const windowSetupEnabled=root.dataset.windowSetup==='on';
