@@ -90,6 +90,10 @@ func (s *Supervisor) buildPresenceLocalModels() []broker.PresenceLocalModel {
 	if err != nil || len(eps) == 0 {
 		return nil
 	}
+	tasks, err := s.store.ActiveLocalTasksByEndpoint()
+	if err != nil {
+		return nil
+	}
 	agents, _ := s.store.ListLocalAgents()
 	agentsByEP := map[string][]string{}
 	for _, a := range agents {
@@ -108,7 +112,7 @@ func (s *Supervisor) buildPresenceLocalModels() []broker.PresenceLocalModel {
 		if ep.Mode != localagent.EndpointModeManaged && ep.BaseURL != "" {
 			state = "remote"
 		}
-		active, _ := s.store.ActiveTasksForLocalEndpoint(ep.ID)
+		active := tasks[ep.ID]
 		scope := localagent.NormalizeShareScope(ep.ShareScope, ep.SharedWithNetwork)
 		out = append(out, broker.PresenceLocalModel{
 			ID:              ep.ID,
@@ -166,6 +170,13 @@ func (s *Supervisor) networkLocalModels(computerFilter string, includeSelf bool)
 		if err != nil {
 			return nil, err
 		}
+		var tasks map[string][]core.LocalModelTaskRef
+		if len(eps) > 0 {
+			tasks, err = s.store.ActiveLocalTasksByEndpoint()
+			if err != nil {
+				return nil, err
+			}
+		}
 		agents, _ := s.store.ListLocalAgents()
 		agentsByEP := map[string][]string{}
 		for _, a := range agents {
@@ -180,7 +191,7 @@ func (s *Supervisor) networkLocalModels(computerFilter string, includeSelf bool)
 			if ep.Mode != localagent.EndpointModeManaged && ep.BaseURL != "" {
 				state = "remote"
 			}
-			active, _ := s.store.ActiveTasksForLocalEndpoint(ep.ID)
+			active := tasks[ep.ID]
 			scope := localagent.NormalizeShareScope(ep.ShareScope, ep.SharedWithNetwork)
 			out = append(out, NetworkLocalModel{
 				Computer:        selfID,
@@ -317,7 +328,10 @@ func (s *Supervisor) UnloadLocalModelWithDrain(ctx context.Context, endpointID s
 			// Give workers a brief window to observe cancellation and exit cleanly.
 			deadline := time.Now().Add(5 * time.Second)
 			for time.Now().Before(deadline) {
-				rem, _ := s.store.ActiveTasksForLocalEndpoint(ep.ID)
+				rem, err := s.store.ActiveTasksForLocalEndpoint(ep.ID)
+				if err != nil {
+					return LocalModelOpResult{OK: false, EndpointID: ep.ID, AutoLoadBlocked: true, AffectedTasks: affected, Error: err.Error()}, err
+				}
 				if len(rem) == 0 {
 					break
 				}
@@ -333,7 +347,10 @@ func (s *Supervisor) UnloadLocalModelWithDrain(ctx context.Context, endpointID s
 				drainDeadline = dl
 			}
 			for time.Now().Before(drainDeadline) {
-				rem, _ := s.store.ActiveTasksForLocalEndpoint(ep.ID)
+				rem, err := s.store.ActiveTasksForLocalEndpoint(ep.ID)
+				if err != nil {
+					return LocalModelOpResult{OK: false, EndpointID: ep.ID, AutoLoadBlocked: true, AffectedTasks: affected, Error: err.Error()}, err
+				}
 				if len(rem) == 0 {
 					affected = nil
 					break

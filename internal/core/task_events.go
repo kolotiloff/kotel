@@ -15,10 +15,10 @@ import (
 // database. This lets a background watcher open an existing queue while the
 // client holds a write transaction.
 type TaskEventReader struct {
-	db                *sql.DB
-	root              string
-	computer, project *sql.DB
-	generation, name  string
+	db                      *sql.DB
+	root                    string
+	computer, project       *sql.DB
+	generation, name, owner string
 }
 
 func OpenTaskEventReader(path string) (*TaskEventReader, error) {
@@ -60,6 +60,10 @@ func (r *TaskEventReader) TaskEvents(ctx context.Context, project, audience stri
 		if err != nil {
 			return nil, after, err
 		}
+		if err := checkProjectFile(ctx, db, file, r.owner); err != nil {
+			db.Close()
+			return nil, after, err
+		}
 		if r.project != nil {
 			_ = r.project.Close()
 		}
@@ -84,9 +88,24 @@ func (r *TaskEventReader) selectGeneration() error {
 	if err != nil || generation == "" {
 		return err
 	}
-	r.computer, err = openReadOnlyDatabase(filepath.Join(r.root, generation, migrationComputerFile))
-	r.generation = generation
-	return err
+	computer, err := openReadOnlyDatabase(filepath.Join(r.root, generation, migrationComputerFile))
+	if err != nil {
+		return err
+	}
+	if err := checkSchemaVersion(computer); err != nil {
+		computer.Close()
+		return err
+	}
+	owner, err := metaValue(computer, "computer_id")
+	if err != nil || validComputer(owner) == "" {
+		computer.Close()
+		if err != nil {
+			return err
+		}
+		return fmt.Errorf("%w: invalid event catalog owner", ErrRejected)
+	}
+	r.computer, r.generation, r.owner = computer, generation, owner
+	return nil
 }
 
 // CoordinatorOwnsProject checks the active chat without claiming the project.

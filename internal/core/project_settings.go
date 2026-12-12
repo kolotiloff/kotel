@@ -252,25 +252,22 @@ type Project struct {
 
 // Projects lists the projects and their folders on this computer.
 func (s *Store) Projects() ([]Project, error) {
+	computer, err := s.ComputerID()
+	if err != nil {
+		return nil, err
+	}
 	var out []Project
-	err := s.tx(func(tx *sql.Tx) error {
-		computer, err := localComputer(tx)
-		if err != nil {
-			return err
+	rows, err := s.db.Query(`SELECT p.name,CASE WHEN p.title='' THEN p.name ELSE p.title END,COALESCE(f.folder,'') FROM projects p LEFT JOIN project_folders f ON f.project=p.name AND f.computer=? WHERE p.removed_at IS NULL ORDER BY p.created_at,p.name`, computer)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var p Project
+		if err := rows.Scan(&p.Name, &p.Title, &p.Folder); err != nil {
+			return nil, err
 		}
-		rows, err := tx.Query(`SELECT p.name,CASE WHEN p.title='' THEN p.name ELSE p.title END,COALESCE(f.folder,'') FROM projects p LEFT JOIN project_folders f ON f.project=p.name AND f.computer=? WHERE p.removed_at IS NULL ORDER BY p.created_at,p.name`, computer)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var p Project
-			if err := rows.Scan(&p.Name, &p.Title, &p.Folder); err != nil {
-				return err
-			}
-			out = append(out, p)
-		}
-		return rows.Err()
-	})
-	return out, err
+		out = append(out, p)
+	}
+	return out, rows.Err()
 }

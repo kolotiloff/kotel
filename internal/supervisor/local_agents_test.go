@@ -319,6 +319,14 @@ func TestPrepareManagedLocalTaskFriendlyErrorAndLiveURL(t *testing.T) {
 	}
 	sup.localRT.mu.Unlock()
 
+	// The runtime can publish its new port before the task resumes.
+	live, ok, err := store.LocalEndpoint("ep-managed-blocked")
+	if err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	if err := store.RecordLocalModelReady(live, "http://127.0.0.1:54321", "demo"); err != nil {
+		t.Fatal(err)
+	}
 	liveURL, err := sup.prepareManagedLocalTask(context.Background(), taskID)
 	if err != nil {
 		t.Fatalf("prepareManagedLocalTask loaded: %v", err)

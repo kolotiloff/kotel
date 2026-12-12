@@ -85,7 +85,7 @@ func TestPreferencesSurviveWindowReplacement(t *testing.T) {
 			t.Fatal(got.Code, got.Body.String())
 		}
 	}
-	for _, body := range []string{`{"messenger-theme":"red"}`, `{"messenger-ui-token":"x"}`, `{"messenger-theme":"light","unknown":"value"}`} {
+	for _, body := range []string{`{"messenger-theme":"red"}`, `{"messenger-theme":"light","voice-mode":null}`, `{"messenger-ui-token":"x"}`, `{"messenger-theme":"light","unknown":"value"}`} {
 		if got := postAction(handler, "window-preferences", body); got.Code != 400 {
 			t.Fatal(got.Code)
 		}

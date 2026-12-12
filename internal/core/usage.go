@@ -59,7 +59,7 @@ func setTaskUsage(tx *sql.Tx, task string, u *TaskUsage) error {
 }
 
 // taskUsage reads a task's total, or nil when no run reported any.
-func taskUsage(tx *sql.Tx, task string) (*TaskUsage, error) {
+func taskUsage(tx interface{ QueryRow(string, ...any) *sql.Row }, task string) (*TaskUsage, error) {
 	var seen int
 	var u TaskUsage
 	var cost sql.NullFloat64
@@ -77,13 +77,7 @@ func taskUsage(tx *sql.Tx, task string) (*TaskUsage, error) {
 }
 
 func (s *Store) taskUsage(task string) (*TaskUsage, error) {
-	var u *TaskUsage
-	err := s.tx(func(tx *sql.Tx) error {
-		var err error
-		u, err = taskUsage(tx, task)
-		return err
-	})
-	return u, err
+	return taskUsage(s.db, task)
 }
 
 // usageLine is the coordinator's line about what a task spent (T-088): new

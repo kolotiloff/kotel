@@ -110,11 +110,12 @@ func rebindSplitPeer(ctx context.Context, computer *sql.Tx, openProject func(str
 }
 
 func commitSplitPeerRoutes(ctx context.Context, computer *sql.Tx, db *sql.DB, project string, tasks []string, broker string, peer NetPeer) error {
-	tx, err := db.BeginTx(ctx, nil)
+	write, err := beginWrite(ctx, db)
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer write.Rollback()
+	tx := write.Tx
 	if err := checkSplitProject(ctx, tx, project); err != nil {
 		return err
 	}
@@ -150,5 +151,5 @@ func commitSplitPeerRoutes(ctx context.Context, computer *sql.Tx, db *sql.DB, pr
 			return err
 		}
 	}
-	return tx.Commit()
+	return write.Commit()
 }

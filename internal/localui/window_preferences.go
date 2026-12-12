@@ -156,20 +156,20 @@ func servePreferences(w http.ResponseWriter, root string, decoder *json.Decoder)
 		writeJSON(w, visible)
 		return
 	}
-	var changes map[string]string
+	var changes map[string]*string
 	if decoder.Decode(&changes) != nil || decoder.Decode(new(any)) != io.EOF || len(changes) == 0 {
 		http.Error(w, "invalid preferences", 400)
 		return
 	}
 	for k, v := range changes {
-		if !validWindowSetting(k, v) {
+		if v == nil || !validWindowSetting(k, *v) {
 			http.Error(w, "invalid preference", 400)
 			return
 		}
-		values[k], _ = json.Marshal(v) // Strings are always encodable.
+		values[k], _ = json.Marshal(*v) // Strings are always encodable.
 	}
 	raw, err = json.Marshal(values)
-	if err != nil || writeWindowFile(path, raw) != nil {
+	if err != nil || platform.WritePrivateFile(path, raw) != nil {
 		http.Error(w, "preferences could not be saved", 503)
 		return
 	}

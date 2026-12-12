@@ -48,7 +48,7 @@ func (s *Store) projectActivity(project, agent string, withHistory bool) (Projec
 			return out, err
 		}
 	}
-	err = s.tx(func(tx *sql.Tx) error {
+	err = s.readTx(func(tx *sql.Tx) error {
 		var err error
 		if out.Coordinator, err = readWindowCoordinator(tx, project); err != nil {
 			return err

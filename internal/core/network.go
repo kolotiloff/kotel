@@ -65,19 +65,6 @@ CREATE TABLE IF NOT EXISTS net_peers (
 );
 `
 
-// Columns that link a task to another computer.
-var networkTaskColumns = [][3]string{
-	{"tasks", "remote_broker", "TEXT"},
-	{"tasks", "remote_peer", "TEXT"},
-	{"tasks", "remote_task", "TEXT"},
-	{"tasks", "origin_broker", "TEXT"},
-	{"tasks", "origin_peer", "TEXT"},
-	{"tasks", "origin_task", "TEXT"},
-	// T-126: the other computer's name when the task was sent, kept for
-	// when that computer is no longer in the network.
-	{"tasks", "remote_name", "TEXT"},
-}
-
 // PeerFresh is how old, in seconds, a computer's last report may be for it
 // to count as online.
 const PeerFresh = 45

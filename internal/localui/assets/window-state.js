@@ -57,7 +57,13 @@ window.createWindowPreferences=function({paneLocation,postAPI,showError}){
     return !select||Array.from(document.getElementById(select).options).some(option=>option.value===value);
   }
   function importPreferences(){
-    if(window.kotelSettingsUnavailable)showError(Error(tr('Не удалось прочитать настройки окна')));
+    if(window.kotelSettingsUnavailable){
+      showError(Error(tr('Не удалось прочитать настройки окна')));
+      // The server merges edits and refuses malformed profiles. Allow later
+      // changes without importing browser defaults over unread fields.
+      if(!paneLocation)window.kotelSettings={};
+      return;
+    }
     if(window.kotelSettings&&!paneLocation){
       // Import only existing choices. Never save a system/default value on startup.
       for(const key of profileKeys){

@@ -115,7 +115,7 @@ func (s *Store) ComputerAgents() ([]ComputerAgent, error) {
 
 // refreshDefaultModels upgrades only unchanged old starter lists, once.
 // Customized and intentionally empty lists, and recorded tasks, remain untouched.
-func refreshDefaultModels(db *sql.DB) error {
+func refreshDefaultModels(db *sql.Tx) error {
 	if err := migrateModelDefaults(db, "default_models_t171", map[string]string{
 		"claude": "opus\nsonnet\nhaiku",
 		"codex":  "gpt-6-luna\ngpt-6.1-terra\ngpt-6.1-sol\ngpt-6-astra",
@@ -129,14 +129,9 @@ func refreshDefaultModels(db *sql.DB) error {
 	return migrateModelDefaults(db, "default_models_astra_63", map[string]string{"codex": previousCodex62Defaults})
 }
 
-func migrateModelDefaults(db *sql.DB, key string, old map[string]string) error {
-	tx, err := db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
+func migrateModelDefaults(tx *sql.Tx, key string, old map[string]string) error {
 	var done string
-	err = tx.QueryRow(`SELECT value FROM meta WHERE key=?`, key).Scan(&done)
+	err := tx.QueryRow(`SELECT value FROM meta WHERE key=?`, key).Scan(&done)
 	if err == nil {
 		return nil
 	}
@@ -151,20 +146,15 @@ func migrateModelDefaults(db *sql.DB, key string, old map[string]string) error {
 	if _, err := tx.Exec(`INSERT INTO meta(key,value) VALUES (?,'1')`, key); err != nil {
 		return err
 	}
-	return tx.Commit()
+	return nil
 }
 
 // fillDefaultModels gives agents that were set up before T-098 with an
 // empty model list the starting list once (T-109, owner's request). A list
 // the owner empties later stays empty: the meta key marks it done.
-func fillDefaultModels(db *sql.DB) error {
-	tx, err := db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
+func fillDefaultModels(tx *sql.Tx) error {
 	var done string
-	err = tx.QueryRow(`SELECT value FROM meta WHERE key='default_models_filled'`).Scan(&done)
+	err := tx.QueryRow(`SELECT value FROM meta WHERE key='default_models_filled'`).Scan(&done)
 	if err == nil {
 		return nil
 	}
@@ -179,7 +169,7 @@ func fillDefaultModels(db *sql.DB) error {
 	if _, err := tx.Exec(`INSERT INTO meta(key,value) VALUES ('default_models_filled','1')`); err != nil {
 		return err
 	}
-	return tx.Commit()
+	return nil
 }
 
 // errAgentPaused refuses work for an agent the owner turned off on its card.

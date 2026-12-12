@@ -440,13 +440,13 @@ func (s *Supervisor) prepareManagedLocalTask(ctx context.Context, taskID string)
 	if s.store == nil || taskID == "" {
 		return "", nil
 	}
-	snap, ok, err := s.store.TaskLocalSnapshot(taskID)
-	if err != nil || !ok || snap.Endpoint.ID == "" {
-		return "", nil
+	snap, err := s.store.LocalTaskLaunchSettings(taskID)
+	if err != nil {
+		return "", fmt.Errorf("Не удалось прочитать настройки локальной задачи: %w", err)
 	}
 	ep := snap.Endpoint
-	if liveEP, found, lErr := s.store.LocalEndpoint(snap.Endpoint.ID); lErr == nil && found {
-		ep = liveEP
+	if ep.AutoLoadBlocked {
+		return "", errors.New(unloadedManagedModelMsg)
 	}
 	mode := ep.Mode
 	if mode == "" && ep.ModelPath != "" {
@@ -469,9 +469,6 @@ func (s *Supervisor) prepareManagedLocalTask(ctx context.Context, taskID string)
 		}
 	}
 	if rt.State != "loaded" || rt.BaseURL == "" {
-		if ep.AutoLoadBlocked {
-			return "", errors.New(unloadedManagedModelMsg)
-		}
 		loadCtx, cancel := context.WithTimeout(ctx, 120*time.Second)
 		_, loadErr := s.LoadLocalModel(loadCtx, ep.ID)
 		cancel()
@@ -484,7 +481,9 @@ func (s *Supervisor) prepareManagedLocalTask(ctx context.Context, taskID string)
 		}
 	}
 	if snap.Endpoint.BaseURL != rt.BaseURL {
-		_ = s.store.UpdateTaskLocalSnapshotEndpointURL(taskID, rt.BaseURL)
+		if err := s.store.UpdateTaskLocalSnapshotEndpointURL(taskID, rt.BaseURL); err != nil {
+			return "", err
+		}
 	}
 	return rt.BaseURL, nil
 }

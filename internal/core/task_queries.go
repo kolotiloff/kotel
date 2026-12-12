@@ -79,7 +79,7 @@ func (s *Store) Tasks(project string, limit int) ([]Task, error) {
 		return s.splitTasks(limit)
 	}
 	var out []Task
-	err := s.tx(func(tx *sql.Tx) error {
+	err := s.readTx(func(tx *sql.Tx) error {
 		rows, err := tx.Query(`SELECT `+taskColumns+` FROM tasks WHERE (?='' OR project=?) ORDER BY created_at DESC, rowid DESC LIMIT ?`, project, project, limit)
 		if err != nil {
 			return err
@@ -140,23 +140,24 @@ func scanRun(scan func(...any) error) (TaskRun, error) {
 
 // TaskRuns lists a task's runs in order.
 func (s *Store) TaskRuns(task string) ([]TaskRun, error) {
+	scoped, err := s.storeForTask(task)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := scoped.db.Query(`SELECT `+runColumns+` FROM task_runs WHERE task_id=? ORDER BY ordinal`, task)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
 	var out []TaskRun
-	err := s.tx(func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT `+runColumns+` FROM task_runs WHERE task_id=? ORDER BY ordinal`, task)
+	for rows.Next() {
+		r, err := scanRun(rows.Scan)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		defer rows.Close()
-		for rows.Next() {
-			r, err := scanRun(rows.Scan)
-			if err != nil {
-				return err
-			}
-			out = append(out, r)
-		}
-		return rows.Err()
-	})
-	return out, err
+		out = append(out, r)
+	}
+	return out, rows.Err()
 }
 
 // TaskRun reads one run.
@@ -168,13 +169,7 @@ func (s *Store) TaskRun(id string) (TaskRun, error) {
 		}
 		return project.TaskRun(id)
 	}
-	var r TaskRun
-	err := s.tx(func(tx *sql.Tx) error {
-		var err error
-		r, err = scanRun(tx.QueryRow(`SELECT `+runColumns+` FROM task_runs WHERE id=?`, id).Scan)
-		return err
-	})
-	return r, err
+	return scanRun(s.db.QueryRow(`SELECT `+runColumns+` FROM task_runs WHERE id=?`, id).Scan)
 }
 
 // NextTaskRunIntents lists runs that are recorded but not launched, oldest

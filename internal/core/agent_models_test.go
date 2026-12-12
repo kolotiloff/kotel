@@ -258,7 +258,7 @@ func TestDefaultModelUpgradePreservesChoicesAndTasks(t *testing.T) {
 				if _, err := f.st.db.Exec(`DELETE FROM meta WHERE key='default_models_t171'`); err != nil {
 					t.Fatal(err)
 				}
-				if err := refreshDefaultModels(f.st.db); err != nil {
+				if err := f.st.tx(refreshDefaultModels); err != nil {
 					t.Fatal(err)
 				}
 				var got string
@@ -280,7 +280,7 @@ func TestDefaultModelUpgradePreservesChoicesAndTasks(t *testing.T) {
 				if _, err := f.st.db.Exec(`UPDATE computer_agents SET models=? WHERE provider=?`, old, provider); err != nil {
 					t.Fatal(err)
 				}
-				if err := refreshDefaultModels(f.st.db); err != nil {
+				if err := f.st.tx(refreshDefaultModels); err != nil {
 					t.Fatal(err)
 				}
 				if err := f.st.db.QueryRow(`SELECT models FROM computer_agents WHERE provider=?`, provider).Scan(&got); err != nil {
@@ -332,7 +332,7 @@ func TestCodexDefaultsUpgradeFrom81(t *testing.T) {
 	if _, err := f.st.db.Exec(`DELETE FROM meta WHERE key='default_models_t195'`); err != nil {
 		t.Fatal(err)
 	}
-	if err := refreshDefaultModels(f.st.db); err != nil {
+	if err := f.st.tx(refreshDefaultModels); err != nil {
 		t.Fatal(err)
 	}
 	var got string

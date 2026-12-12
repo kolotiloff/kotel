@@ -53,7 +53,9 @@ CREATE TABLE IF NOT EXISTS local_agents (
  step_timeout_s INTEGER NOT NULL DEFAULT 0,
  updated_at TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS task_local_snapshots (
+` + taskSnapshotSchema
+
+const taskSnapshotSchema = `CREATE TABLE IF NOT EXISTS task_local_snapshots (
  task_id TEXT PRIMARY KEY,
  agent_id TEXT NOT NULL,
  snapshot_json TEXT NOT NULL,
@@ -63,33 +65,39 @@ CREATE TABLE IF NOT EXISTS task_local_snapshots (
 
 const localAgentsSchema = localAgentsComputerSchema + taskLocalTelemetrySchema
 
-// ensureTaskLocalSnapshotsNoFK removes any legacy REFERENCES tasks(id) foreign key
-// from task_local_snapshots in split-store computer databases, where tasks live in
-// per-project SQLite files rather than main.tasks.
-func ensureTaskLocalSnapshotsNoFK(db *sql.DB) error {
-	var ddl string
-	err := db.QueryRow(`SELECT sql FROM sqlite_master WHERE type='table' AND name='task_local_snapshots'`).Scan(&ddl)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
+// After a split, tasks live in separate databases. A previous migration
+// could leave the copied rows in task_local_snapshots_new before or after
+// dropping the original. Reconcile only matching or disjoint rows, in the
+// same transaction as the rest of the computer upgrade.
+func ensureTaskLocalSnapshotsNoFK(tx *sql.Tx) error {
+	var legacy, interrupted bool
+	if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM pragma_foreign_key_list('task_local_snapshots') WHERE lower("table")='tasks'),
+ EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='task_local_snapshots_new')`).Scan(&legacy, &interrupted); err != nil {
 		return err
 	}
-	if !strings.Contains(strings.ToUpper(ddl), "REFERENCES TASKS") {
+	if legacy {
+		if _, err := tx.Exec(`ALTER TABLE task_local_snapshots RENAME TO task_local_snapshots_legacy;` + taskSnapshotSchema + `
+ INSERT INTO task_local_snapshots SELECT task_id,agent_id,snapshot_json,created_at FROM task_local_snapshots_legacy;
+ DROP TABLE task_local_snapshots_legacy;`); err != nil {
+			return err
+		}
+	}
+	if !interrupted {
 		return nil
 	}
-	_, err = db.Exec(`
-		CREATE TABLE task_local_snapshots_new (
-			task_id TEXT PRIMARY KEY,
-			agent_id TEXT NOT NULL,
-			snapshot_json TEXT NOT NULL,
-			created_at TEXT NOT NULL
-		);
-		INSERT INTO task_local_snapshots_new (task_id, agent_id, snapshot_json, created_at)
-			SELECT task_id, agent_id, snapshot_json, created_at FROM task_local_snapshots;
-		DROP TABLE task_local_snapshots;
-		ALTER TABLE task_local_snapshots_new RENAME TO task_local_snapshots;
-	`)
+	var conflict bool
+	if err := tx.QueryRow(`SELECT (SELECT count(*) FROM pragma_table_info('task_local_snapshots_new'))<>4 OR EXISTS(
+ SELECT 1 FROM task_local_snapshots_new n JOIN task_local_snapshots s ON s.task_id=n.task_id
+ WHERE n.agent_id IS NOT s.agent_id OR n.snapshot_json IS NOT s.snapshot_json OR n.created_at IS NOT s.created_at)`).Scan(&conflict); err != nil {
+		return err
+	}
+	if conflict {
+		return fmt.Errorf("%w: inconsistent local task snapshot copies", ErrRejected)
+	}
+	_, err := tx.Exec(`INSERT INTO task_local_snapshots
+ SELECT n.task_id,n.agent_id,n.snapshot_json,n.created_at FROM task_local_snapshots_new n
+ WHERE NOT EXISTS(SELECT 1 FROM task_local_snapshots s WHERE s.task_id=n.task_id);
+ DROP TABLE task_local_snapshots_new;`)
 	return err
 }
 
@@ -286,33 +294,9 @@ func (s *Store) SetLocalEndpointAutoLoadBlocked(id string, blocked bool) error {
 	return err
 }
 
-func ensureLocalEndpointColumns(db *sql.DB) error {
-	if err := ensureColumn(db, "local_agents", "harness", "TEXT NOT NULL DEFAULT ''"); err != nil {
-		return err
-	}
-	cols := []struct {
-		name string
-		def  string
-	}{
-		{"mode", "TEXT NOT NULL DEFAULT 'remote'"},
-		{"model_path", "TEXT NOT NULL DEFAULT ''"},
-		{"engine_path", "TEXT NOT NULL DEFAULT ''"},
-		{"extra_args", "TEXT NOT NULL DEFAULT ''"},
-		{"effort_presets_json", "TEXT NOT NULL DEFAULT ''"},
-		{"share_scope", "TEXT NOT NULL DEFAULT ''"},
-		{"auto_load_blocked", "INTEGER NOT NULL DEFAULT 0"},
-	}
-	for _, c := range cols {
-		if err := ensureColumn(db, "local_endpoints", c.name, c.def); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // repairLocalProviderModels fixes legacy comma-joined provider='local' model
 // lists written by earlier builds so each agent/effort entry is on its own line.
-func repairLocalProviderModels(db *sql.DB) error {
+func repairLocalProviderModels(db *sql.Tx) error {
 	_, err := db.Exec(`UPDATE computer_agents SET models = REPLACE(models, ',', char(10)) WHERE provider = 'local' AND instr(models, ',') > 0`)
 	return err
 }
@@ -496,9 +480,46 @@ func (s *Store) TaskLocalSnapshot(taskID string) (localagent.TaskSnapshot, bool,
 	return snap, true, nil
 }
 
+// LocalTaskLaunchSettings keeps the original agent and endpoint binding.
+// The supervisor publishes the active port in the task snapshot before
+// launch. Only the unload policy comes from the editable model profile.
+func (s *Store) LocalTaskLaunchSettings(id string) (localagent.TaskSnapshot, error) {
+	var agent, raw string
+	var blocked sql.NullBool
+	err := s.db.QueryRow(`SELECT t.agent_id,t.snapshot_json,e.auto_load_blocked
+ FROM task_local_snapshots t LEFT JOIN local_endpoints e ON e.id=json_extract(t.snapshot_json,'$.endpoint.id')
+ WHERE t.task_id=?`, strings.TrimSpace(id)).Scan(&agent, &raw, &blocked)
+	if errors.Is(err, sql.ErrNoRows) {
+		return localagent.TaskSnapshot{}, fmt.Errorf("%w: local task settings unavailable", ErrRejected)
+	}
+	if err != nil {
+		return localagent.TaskSnapshot{}, err
+	}
+	snap, err := decodeLocalTaskBinding(agent, raw)
+	if err != nil {
+		return localagent.TaskSnapshot{}, err
+	}
+	if blocked.Valid {
+		snap.Endpoint.AutoLoadBlocked = blocked.Bool
+	}
+	return snap, nil
+}
+
+func decodeLocalTaskBinding(agent, raw string) (localagent.TaskSnapshot, error) {
+	var snap localagent.TaskSnapshot
+	if err := json.Unmarshal([]byte(raw), &snap); err != nil || snap.Endpoint.ID == "" || snap.Agent.ID != agent || agent == "" || snap.Agent.EndpointID != snap.Endpoint.ID {
+		return localagent.TaskSnapshot{}, fmt.Errorf("%w: invalid local task snapshot", ErrRejected)
+	}
+	return snap, nil
+}
+
 // TaskRunMeta returns the task ID and project folder for a task run.
 func (s *Store) TaskRunMeta(runID string) (taskID, folder string, err error) {
-	err = s.db.QueryRow(`
+	scoped, err := s.storeForRun(runID)
+	if err != nil {
+		return "", "", err
+	}
+	err = scoped.db.QueryRow(`
 		SELECT t.id, t.folder
 		FROM task_runs r
 		JOIN tasks t ON t.id = r.task_id
@@ -639,59 +660,82 @@ type LocalModelTaskRef struct {
 	AgentID string `json:"agent_id"`
 }
 
-// ActiveTasksForLocalEndpoint returns active tasks on this computer whose local
-// snapshot points to endpointID (used before unloading VRAM to show affected tasks).
+// ActiveLocalTasksByEndpoint groups the active tasks once per presence
+// report. Look up only their frozen bindings. The history can be large
+// and renamed agents may now point to a different endpoint.
+func (s *Store) ActiveLocalTasksByEndpoint() (map[string][]LocalModelTaskRef, error) {
+	active := make(map[string]LocalModelTaskRef)
+	var ids []string
+	collect := func(project *Store) error {
+		rows, err := project.db.Query(`SELECT id,title,state FROM tasks
+ WHERE state IN ('queued','running') AND provider='local' AND remote_broker IS NULL`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var t LocalModelTaskRef
+			if err := rows.Scan(&t.TaskID, &t.Title, &t.Status); err != nil {
+				return err
+			}
+			active[t.TaskID] = t
+			ids = append(ids, t.TaskID)
+		}
+		return rows.Err()
+	}
+	if s.split != nil {
+		if err := s.eachProjectStore(collect); err != nil {
+			return nil, err
+		}
+	} else if err := collect(s); err != nil {
+		return nil, err
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+
+	// A missing or damaged binding cannot prove that a model is idle.
+	raw, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.Query(`SELECT task_id,agent_id,snapshot_json FROM task_local_snapshots
+ WHERE task_id IN (SELECT value FROM json_each(?)) ORDER BY created_at,task_id`, string(raw))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := make(map[string][]LocalModelTaskRef)
+	for rows.Next() {
+		var id, agent, body string
+		if err := rows.Scan(&id, &agent, &body); err != nil {
+			return nil, err
+		}
+		snap, err := decodeLocalTaskBinding(agent, body)
+		if err != nil {
+			return nil, err
+		}
+		t := active[id]
+		t.AgentID = agent
+		result[snap.Endpoint.ID] = append(result[snap.Endpoint.ID], t)
+		delete(active, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(active) != 0 {
+		return nil, fmt.Errorf("%w: missing local task snapshot", ErrRejected)
+	}
+	return result, nil
+}
+
 func (s *Store) ActiveTasksForLocalEndpoint(endpointID string) ([]LocalModelTaskRef, error) {
 	endpointID = strings.TrimSpace(endpointID)
 	if endpointID == "" {
 		return nil, nil
 	}
-	rows, err := s.db.Query(`
-		SELECT task_id, agent_id, snapshot_json
-		FROM task_local_snapshots
-		ORDER BY created_at ASC
-	`)
-	if err != nil {
-		return nil, err
-	}
-	type candidate struct {
-		taskID  string
-		agentID string
-	}
-	var cands []candidate
-	for rows.Next() {
-		var taskID, agentID, snapRaw string
-		if err := rows.Scan(&taskID, &agentID, &snapRaw); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		var snap localagent.TaskSnapshot
-		if json.Unmarshal([]byte(snapRaw), &snap) == nil && snap.Endpoint.ID == endpointID {
-			cands = append(cands, candidate{taskID: taskID, agentID: agentID})
-		}
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return nil, err
-	}
-	rows.Close()
-	var out []LocalModelTaskRef
-	for _, c := range cands {
-		tk, err := s.TaskByID(c.taskID)
-		if err != nil {
-			continue
-		}
-		if tk.State != "queued" && tk.State != "running" {
-			continue
-		}
-		out = append(out, LocalModelTaskRef{
-			TaskID:  tk.ID,
-			Title:   tk.Title,
-			Status:  tk.State,
-			AgentID: c.agentID,
-		})
-	}
-	return out, nil
+	tasks, err := s.ActiveLocalTasksByEndpoint()
+	return tasks[endpointID], err
 }
 
 // SaveTaskTelemetry stores the latest live per-session telemetry for one task.

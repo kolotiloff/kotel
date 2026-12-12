@@ -12,17 +12,9 @@ const updateCancelMinBuild = 100
 
 // Install on both the legacy queue and the machine database of an already
 // activated generation. The table is created last in the same transaction.
-func ensureUpdateCancellation(db *sql.DB) error {
+func ensureUpdateCancellation(tx *sql.Tx) error {
 	const query = `SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='net_update_cancels' AND type='table')`
 	var installed bool
-	if err := db.QueryRow(query).Scan(&installed); err != nil || installed {
-		return err
-	}
-	tx, err := db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
 	if err := tx.QueryRow(query).Scan(&installed); err != nil || installed {
 		return err
 	}
@@ -41,7 +33,7 @@ CREATE TABLE net_update_cancels (
 );`); err != nil {
 		return err
 	}
-	return tx.Commit()
+	return nil
 }
 
 type UpdateCancellation struct {

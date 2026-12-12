@@ -28,7 +28,10 @@ func MarkFreshWindowSetup(root, queue string) error {
 		return err
 	}
 	_, err = f.WriteString(windowSetupAvailable)
-	return errors.Join(err, f.Close())
+	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
+		return err
+	}
+	return SyncDir(root)
 }
 
 func WindowSetupPending(root string) bool {
@@ -38,7 +41,7 @@ func WindowSetupPending(root string) bool {
 
 // DismissWindowSetup records a lasting opt-out without altering project data.
 func DismissWindowSetup(root string) error {
-	return writeWindowSetupPreference(root, windowSetupFile, "done")
+	return WritePrivateFile(filepath.Join(root, windowSetupFile), []byte("done"))
 }
 
 func WindowDefaultModel(root string) string {
@@ -47,19 +50,5 @@ func WindowDefaultModel(root string) string {
 }
 
 func SetWindowDefaultModel(root, model string) error {
-	return writeWindowSetupPreference(root, windowDefaultModelFile, model)
-}
-
-func writeWindowSetupPreference(root, name, value string) error {
-	f, err := os.CreateTemp(root, "."+name+"-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	_, err = f.WriteString(value)
-	err = errors.Join(err, f.Sync(), f.Close())
-	if err != nil {
-		return err
-	}
-	return ReplaceFile(f.Name(), filepath.Join(root, name))
+	return WritePrivateFile(filepath.Join(root, windowDefaultModelFile), []byte(model))
 }

@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/kolotiloff/agent-messenger/internal/platform"
@@ -16,6 +17,7 @@ import (
 const (
 	projectGenerationKey    = "project_storage_generation"
 	projectGenerationPrefix = "project-storage-"
+	projectSelectorVersion  = 4
 )
 
 var ErrProjectStorageBusy = fmt.Errorf("%w: the legacy queue is still in use", ErrRejected)
@@ -29,14 +31,25 @@ func readProjectGeneration(db projectRouteQuerier) (string, error) {
 	if err := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='meta')`).Scan(&hasMeta); err != nil || !hasMeta {
 		return "", err
 	}
-	var generation string
-	err := db.QueryRowContext(ctx, "SELECT value FROM meta WHERE key=?", projectGenerationKey).Scan(&generation)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", nil
-	}
+	// Read both markers from a single snapshot. Only a sealed queue has
+	// the selector format. Its projects still use the ordinary schema.
+	var selector sql.NullString
+	var version string
+	err := db.QueryRowContext(ctx, `SELECT (SELECT value FROM meta WHERE key=?),
+ COALESCE((SELECT value FROM meta WHERE key='schema_version'),'0')`, projectGenerationKey).Scan(&selector, &version)
 	if err != nil {
 		return "", err
 	}
+	if !selector.Valid {
+		return "", validateSchemaVersion(version, SchemaVersion)
+	}
+	if err := validateSchemaVersion(version, projectSelectorVersion); err != nil {
+		return "", err
+	}
+	if version != strconv.Itoa(projectSelectorVersion) {
+		return "", fmt.Errorf("%w: inconsistent project storage selector", ErrRejected)
+	}
+	generation := selector.String
 	suffix := strings.TrimPrefix(generation, projectGenerationPrefix)
 	if suffix == generation || len(suffix) != 32 || strings.Trim(suffix, "0123456789abcdef") != "" {
 		return "", fmt.Errorf("%w: invalid project storage generation", ErrRejected)
@@ -90,6 +103,8 @@ func activateProjectStorage(ctx context.Context, legacy string) (err error) {
 	defer tx.Rollback()
 	generation, err := readProjectGeneration(tx)
 	if err != nil {
+		// We cannot establish that the legacy queue is still authoritative.
+		selected = true
 		return err
 	}
 	if generation != "" {
@@ -146,7 +161,7 @@ func activateProjectStorage(ctx context.Context, legacy string) (err error) {
 	}
 	// Version 3 cannot understand the selector. Guard its next startup,
 	// and fence connections it might already have held open.
-	if err := setMeta(tx, "schema_version", "4"); err != nil {
+	if err := setMeta(tx, "schema_version", strconv.Itoa(projectSelectorVersion)); err != nil {
 		return err
 	}
 	if err := fenceLegacyQueue(ctx, tx); err != nil {

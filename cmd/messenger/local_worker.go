@@ -94,53 +94,16 @@ func runLocalWorker(args []string) error {
 	var journalPath string
 
 	if dbPath != "" && runID != "" {
-		store, err := core.OpenTaskRunStore(ctx, dbPath, runID)
+		store, cfg, err := core.OpenLocalTaskRun(ctx, dbPath, runID)
 		if err != nil {
 			return err
 		}
 		defer store.Close()
 
 		sink = &storeTaskSink{store: store, run: runID, receipt: receipt}
-		taskID, folder, err := store.TaskRunMeta(runID)
-		if err == nil {
-			if workspace == "" {
-				workspace = folder
-			}
-			if storedSnap, ok, err := store.TaskLocalSnapshot(taskID); err == nil && ok {
-				snap = storedSnap
-			} else if machineDBPath != "" && machineDBPath != dbPath {
-				if mStore, mErr := core.Open(machineDBPath); mErr == nil {
-					if mSnap, ok, sErr := mStore.TaskLocalSnapshot(taskID); sErr == nil && ok {
-						snap = mSnap
-					}
-					_ = mStore.Close()
-				}
-			}
-			// Enforce live AutoLoadBlocked and pick up live managed BaseURL if reloaded.
-			if snap.Endpoint.ID != "" {
-				checkStore := store
-				var closeCheck func()
-				if machineDBPath != "" && machineDBPath != dbPath {
-					if mStore, mErr := core.Open(machineDBPath); mErr == nil {
-						checkStore = mStore
-						closeCheck = func() { _ = mStore.Close() }
-					}
-				}
-				if liveEP, ok, lErr := checkStore.LocalEndpoint(snap.Endpoint.ID); lErr == nil && ok {
-					if liveEP.AutoLoadBlocked {
-						if closeCheck != nil {
-							closeCheck()
-						}
-						return fmt.Errorf("локальная модель %q выгружена для освобождения VRAM (автозагрузка приостановлена)", liveEP.Name)
-					}
-					if liveEP.BaseURL != "" {
-						snap.Endpoint.BaseURL = liveEP.BaseURL
-					}
-				}
-				if closeCheck != nil {
-					closeCheck()
-				}
-			}
+		snap = cfg.Snapshot
+		if workspace == "" {
+			workspace = cfg.Folder
 		}
 		if sessionID == "" {
 			sessionID = "local-" + runID
@@ -148,7 +111,7 @@ func runLocalWorker(args []string) error {
 		journalPath = filepath.Join(filepath.Dir(dbPath), "local-sessions", sessionID+".jsonl")
 	}
 
-	if endpointURL == "" {
+	if endpointURL == "" && sink == nil {
 		endpointURL = strings.TrimSpace(os.Getenv("KOTEL_LOCAL_ENDPOINT_URL"))
 	}
 	if endpointURL != "" {

@@ -1676,3 +1676,15 @@ Use the path from the card only to compare with the CLI discovered by the termin
 ## D-390 — Committed CLI queue notifications (T-463 / T-443)
 
 An independent writer can signal a committed CLI operation through local control. A receiving computer wakes the appropriate worker after committing the request. Wake delivery only after recording the reply. Coalesce signals and drain pending work in order. The durable queue owns execution and deduplication. A missing signal falls back to the periodic check.
+
+## D-391 — Database recovery and compatible storage (T-464 / T-443)
+
+Read the selector together with its format before changing the journal mode or selecting a generation. Verify project ownership and format before upgrades and on first open by a worker or event reader. Apply queue migrations together and computer migrations together. Retain the project-first publication order in D-188. Discard a writer connection on failed commit or rollback. Never replay an operation with an uncertain result. Keep the D-185 exception limited to failure before the transaction started.
+
+## D-392 — Task settings and model activity (T-464)
+
+Resolve the original model and address from the task's saved settings through its verified catalog. Take the unload policy from the current profile. Only the supervisor publishes a new port for a managed engine before launch. Group active local tasks once per report. Unreadable settings on an active task prevent an idle claim and must surface before unload.
+
+## D-393 — Preference edits after a read failure (T-464)
+
+Report an unavailable profile and skip startup import. Permit subsequent edits through the normal per-key merge. Reject null edits and refuse to overwrite a damaged profile. Publish private preference files and the installed harness version through a synced temporary file, replacement and directory sync where supported.

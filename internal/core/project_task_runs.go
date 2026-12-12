@@ -16,11 +16,12 @@ func startSplitTask(ctx context.Context, computer *sql.DB, openProject func(stri
 	if err != nil {
 		return "", false, err
 	}
-	common, err := beginSplitAdmission(ctx, computer)
+	commonWrite, err := beginSplitAdmission(ctx, computer)
 	if err != nil {
 		return "", false, err
 	}
-	defer common.Rollback()
+	defer commonWrite.Rollback()
+	common := commonWrite.Tx
 	self, err := localComputer(common)
 	if err != nil {
 		return "", false, err
@@ -36,11 +37,12 @@ func startSplitTask(ctx context.Context, computer *sql.DB, openProject func(stri
 	if err != nil {
 		return "", false, err
 	}
-	project, err := db.BeginTx(ctx, nil)
+	projectWrite, err := beginWrite(ctx, db)
 	if err != nil {
 		return "", false, err
 	}
-	defer project.Rollback()
+	defer projectWrite.Rollback()
+	project := projectWrite.Tx
 	if err := checkSplitProject(ctx, project, r.Project); err != nil {
 		return "", false, err
 	}
@@ -74,7 +76,7 @@ func startSplitTask(ctx context.Context, computer *sql.DB, openProject func(stri
 	if err := project.QueryRowContext(ctx, `SELECT remote_broker,remote_peer,remote_computer FROM tasks WHERE id=?`, id).Scan(&broker, &peer, &machine); err != nil {
 		return "", false, err
 	}
-	if err := project.Commit(); err != nil {
+	if err := projectWrite.Commit(); err != nil {
 		return "", false, err
 	}
 	if _, err := common.ExecContext(ctx, `INSERT INTO task_storage_routes(id,project,remote_broker,remote_peer,remote_computer)
@@ -89,7 +91,7 @@ func startSplitTask(ctx context.Context, computer *sql.DB, openProject func(stri
 	if !registered {
 		return "", false, fmt.Errorf("%w: registered task does not match the project route", ErrRejected)
 	}
-	if err := common.Commit(); err != nil {
+	if err := commonWrite.Commit(); err != nil {
 		return "", false, err
 	}
 	return id, created, nil
@@ -103,11 +105,12 @@ func startSplitTask(ctx context.Context, computer *sql.DB, openProject func(stri
 func beginSplitLocalRun(ctx context.Context, computer *sql.DB, openProject func(string) (*sql.DB, error), projectName, run, reservation string) (TaskRun, Task, error) {
 	var r TaskRun
 	var t Task
-	common, err := beginSplitAdmission(ctx, computer)
+	commonWrite, err := beginSplitAdmission(ctx, computer)
 	if err != nil {
 		return r, t, err
 	}
-	defer common.Rollback()
+	defer commonWrite.Rollback()
+	common := commonWrite.Tx
 	file, err := splitTaskProjectFile(ctx, common, projectName)
 	if err != nil {
 		return r, t, err
@@ -116,11 +119,12 @@ func beginSplitLocalRun(ctx context.Context, computer *sql.DB, openProject func(
 	if err != nil {
 		return r, t, err
 	}
-	project, err := db.BeginTx(ctx, nil)
+	projectWrite, err := beginWrite(ctx, db)
 	if err != nil {
 		return r, t, err
 	}
-	defer project.Rollback()
+	defer projectWrite.Rollback()
+	project := projectWrite.Tx
 	r, t, err = runTask(project, run)
 	if err != nil {
 		return r, t, err
@@ -158,7 +162,7 @@ func beginSplitLocalRun(ctx context.Context, computer *sql.DB, openProject func(
 	// launching, and the deferred rollback releases the lock. Reporting a
 	// failed computer commit here would leave a launching run nobody
 	// starts (D-188).
-	return r, t, project.Commit()
+	return r, t, projectWrite.Commit()
 }
 
 func checkSplitProject(ctx context.Context, project *sql.Tx, name string) error {
@@ -172,8 +176,8 @@ func checkSplitProject(ctx context.Context, project *sql.Tx, name string) error 
 	return nil
 }
 
-func beginSplitAdmission(ctx context.Context, computer *sql.DB) (*sql.Tx, error) {
-	tx, err := computer.BeginTx(ctx, nil)
+func beginSplitAdmission(ctx context.Context, computer *sql.DB) (*storeWrite, error) {
+	tx, err := beginWrite(ctx, computer)
 	if err != nil {
 		return nil, err
 	}

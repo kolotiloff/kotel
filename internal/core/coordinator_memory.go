@@ -159,20 +159,6 @@ func (s *Store) machineDB() *sql.DB {
 	return s.db
 }
 
-func ensureTaskBudgetColumns(db *sql.DB) error {
-	for _, col := range [][2]string{
-		{"soft_budget_min", "INTEGER NOT NULL DEFAULT 0"},
-		{"soft_budget_tokens", "INTEGER NOT NULL DEFAULT 0"},
-		{"hard_budget_min", "INTEGER NOT NULL DEFAULT 0"},
-		{"hard_budget_tokens", "INTEGER NOT NULL DEFAULT 0"},
-	} {
-		if err := ensureColumn(db, "tasks", col[0], col[1]); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 func capStringList(items []string, maxItems, maxRunes int) []string {
 	if len(items) == 0 {
 		return nil

@@ -15,11 +15,12 @@ func applySplitRemoteStart(ctx context.Context, computer *sql.DB, openProject fu
 	if !valid || (body.Kind != "start" && body.Kind != chatCoordinatorStartKind) {
 		return fmt.Errorf("%w: this delivery is not a remote start", ErrRejected)
 	}
-	common, err := beginSplitAdmission(ctx, computer)
+	commonWrite, err := beginSplitAdmission(ctx, computer)
 	if err != nil {
 		return err
 	}
-	defer common.Rollback()
+	defer commonWrite.Rollback()
+	common := commonWrite.Tx
 	apply, err := claimNetDelivery(common, broker, m)
 	if err != nil {
 		return err
@@ -36,7 +37,7 @@ func applySplitRemoteStart(ctx context.Context, computer *sql.DB, openProject fu
 	if err := advanceNetCursor(common, broker, m.Seq); err != nil {
 		return err
 	}
-	return common.Commit()
+	return commonWrite.Commit()
 }
 
 func applySplitStart(ctx context.Context, common *sql.Tx, openProject func(string) (*sql.DB, error), from netLink, body netBody) error {
@@ -68,11 +69,12 @@ func applySplitStart(ctx context.Context, common *sql.Tx, openProject func(strin
 	if err != nil {
 		return err
 	}
-	project, err := db.BeginTx(ctx, nil)
+	projectWrite, err := beginWrite(ctx, db)
 	if err != nil {
 		return err
 	}
-	defer project.Rollback()
+	defer projectWrite.Rollback()
+	project := projectWrite.Tx
 	if err := checkSplitProject(ctx, project, body.Project); errors.Is(err, ErrRejected) {
 		return refuseSplitStart(common, from, err)
 	} else if err != nil {
@@ -100,7 +102,7 @@ func applySplitStart(ctx context.Context, common *sql.Tx, openProject func(strin
 	if err != nil {
 		return err
 	}
-	if err := project.Commit(); err != nil {
+	if err := projectWrite.Commit(); err != nil {
 		return err
 	}
 	if _, err := common.ExecContext(ctx, `INSERT INTO task_storage_routes(id,project,origin_broker,origin_peer,origin_task,origin_computer)

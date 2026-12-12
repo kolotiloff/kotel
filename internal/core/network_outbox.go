@@ -95,7 +95,7 @@ func acknowledgeNetDelivery(ctx context.Context, db *sql.DB, message NetOutgoing
 		_, err := db.ExecContext(ctx, remove, message.Seq, message.OpID)
 		return err
 	}
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := beginWrite(ctx, db)
 	if err != nil {
 		return err
 	}

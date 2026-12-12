@@ -27,11 +27,12 @@ func (s *Store) FailUnpublishedTasks() (int, error) {
 		return 0, nil
 	}
 	ctx := context.Background()
-	common, err := beginSplitAdmission(ctx, s.db)
+	commonWrite, err := beginSplitAdmission(ctx, s.db)
 	if err != nil {
 		return 0, err
 	}
-	defer common.Rollback()
+	defer commonWrite.Rollback()
+	common := commonWrite.Tx
 	routed := map[string]bool{}
 	rows, err := common.QueryContext(ctx, "SELECT id FROM task_storage_routes")
 	if err != nil {
@@ -65,7 +66,7 @@ func (s *Store) FailUnpublishedTasks() (int, error) {
 			return failed, err
 		}
 	}
-	return failed, common.Commit()
+	return failed, commonWrite.Commit()
 }
 
 type unpublishedTask struct {
@@ -75,11 +76,12 @@ type unpublishedTask struct {
 }
 
 func failUnpublishedInProject(ctx context.Context, common *sql.Tx, db *sql.DB, routed map[string]bool) (int, error) {
-	project, err := db.BeginTx(ctx, nil)
+	projectWrite, err := beginWrite(ctx, db)
 	if err != nil {
 		return 0, err
 	}
-	defer project.Rollback()
+	defer projectWrite.Rollback()
+	project := projectWrite.Tx
 	rows, err := project.QueryContext(ctx, `SELECT id,project,state,remote_broker,remote_peer,remote_computer,
  EXISTS(SELECT 1 FROM task_runs r WHERE r.task_id=t.id AND r.state<>'intent')
  FROM tasks t WHERE COALESCE(origin_broker,'')=''`)
@@ -123,7 +125,7 @@ func failUnpublishedInProject(ctx context.Context, common *sql.Tx, db *sql.DB, r
 		}
 		failed++
 	}
-	if err := project.Commit(); err != nil {
+	if err := projectWrite.Commit(); err != nil {
 		return 0, err
 	}
 	for _, t := range missing {

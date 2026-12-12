@@ -15,6 +15,7 @@ function gate(){
 (async()=>{
   const browser=await playwright[engine].launch();
   const profile=gate(),sleep=gate(),rules=gate();
+  let failRead=false;
   const saved={},modes=[],edits=[],errors=[],updates=[];
   try{
     const page=await browser.newPage({colorScheme:'light'});
@@ -25,7 +26,7 @@ function gate(){
       if(url.hostname!=='127.0.0.1')return route.abort();
       const p=url.pathname;
       if(p==='/api/window-preferences'){
-        if(req.method()==='GET')return route.fulfill({json:saved});
+        if(req.method()==='GET')return failRead?route.fulfill({status:503}):route.fulfill({json:saved});
         const changes=req.postDataJSON();
         if(changes['messenger-theme']==='dark')await profile.waiting;
         Object.assign(saved,changes);
@@ -100,6 +101,24 @@ function gate(){
     assert.equal(saved['messenger-theme'],'dark');
     assert.equal(saved['messenger-chat-font'],'source-sans');
     assert.equal(saved['messenger-notice-dismissal'],'automatic');
+    // An unavailable profile is different from a new empty one. A stale
+    // browser choice must not be imported over an unread server field.
+    failRead=true;
+    saved['messenger-theme']='light';
+    saved['voice-language']='en';
+    await page.addInitScript(()=>localStorage.setItem('voice-language','ru'));
+    await page.goto('http://127.0.0.1:17837/#fixture');
+    await page.locator('#boot-cover').waitFor({state:'hidden'});
+    await page.click('#settings-open');
+    await page.selectOption('#theme-select','dark',{force:true});
+    await page.evaluate(()=>window.messengerFlushPreferences());
+    assert.equal(saved['messenger-theme'],'dark','lost explicit edit after failed profile read');
+    assert.equal(saved['voice-language'],'en','imported stale data over unread profile');
+    failRead=false;
+    await page.goto('http://127.0.0.1:17838/#fixture');
+    await page.locator('#boot-cover').waitFor({state:'hidden'});
+    assert.equal(await page.locator('#theme-select').inputValue(),'dark');
+    assert.equal(await page.locator('#chat-font-select').inputValue(),'source-sans');
     assert.deepEqual(errors,[]);
     console.log(engine+': pending profile, sleep and project writes drained before update and quit');
   }finally{

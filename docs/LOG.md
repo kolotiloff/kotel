@@ -2,6 +2,12 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-12 — T-464 / T-443 — Storage recovery and live reads
+
+Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). Reproduced failed commits, interrupted migrations, blocked reads and lost profile edits. Verified project ownership, task settings and model activity. See the [seventh pass](reports/2026-12-12-program-audit.md#seventh-pass-on-storage-recovery-and-live-reads) for timings and D-391 through D-393.
+
+The full macOS check passed during the pass. Follow-up vet, core tests, 73 focused race checks on each toolchain, 22 scenarios in each browser engine and six executable targets passed. T-443, cross-network and real model acceptance remain open.
+
 ## 2026-12-12 — T-464 / T-463 / T-443 — CLI removal and network delivery
 
 Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). Fixed stale registrations, package selection, terminal outcomes and authentication after replacement. Committed CLI requests and replies now wake their queues. Four local TLS operations with a synthetic CLI took 33–312 ms across two runs, previously 3–6 seconds.

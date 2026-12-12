@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
-	"database/sql/driver"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -15,9 +14,6 @@ import (
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/platform"
-
-	"modernc.org/sqlite"
-	sqlite3 "modernc.org/sqlite/lib"
 )
 
 const schema = `
@@ -150,159 +146,11 @@ func Open(path string) (*Store, error) {
 		}
 		return openSplitStore(context.Background(), filepath.Join(filepath.Dir(path), generation))
 	}
-	if _, err := db.Exec("PRAGMA journal_mode=WAL"); err != nil {
+	if err := enableProjectWAL(context.Background(), db); err != nil {
 		db.Close()
 		return nil, err
 	}
-	if err := checkSchemaVersion(db); err != nil {
-		db.Close()
-		return nil, err
-	}
-	if _, err := db.Exec(schema + transcriptPageSchema + streamSchema + streamRecoverySchema + uiOutboxSchema + codexSetupSchema + taskSchema + localAgentsSchema + taskRunItemsSchema + taskOutputSchema + networkSchema + netTasksSchema + taskEditRequestsSchema + taskEditReceiptsSchema + taskSharedNotesSchema + netLogsSchema + netAgentVersionsSchema + netAgentInstallsSchema + netUpdatesSchema + feedbackSchema + taskImagesSchema + taskAttachmentsSchema + messageAttachmentsSchema + projectContextSchema + taskArchiveSchema + machineHoldsSchema); err != nil {
-		db.Close()
-		return nil, err
-	}
-	if err := ensureAgentCLIColumns(db); err != nil {
-		db.Close()
-		return nil, err
-	}
-	if err := ensureSessionColumns(db); err != nil {
-		db.Close()
-		return nil, err
-	}
-	if err := ensureLocalEndpointColumns(db); err != nil {
-		db.Close()
-		return nil, err
-	}
-	if err := ensureColumn(db, "verifications", "provider_ok", "INTEGER NOT NULL DEFAULT 0"); err != nil {
-		db.Close()
-		return nil, err
-	}
-	if err := ensureColumn(db, "sessions", "start_mode", "TEXT NOT NULL DEFAULT 'resume'"); err != nil {
-		db.Close()
-		return nil, err
-	}
-	for _, c := range [][3]string{
-		{"replies", "held", "INTEGER NOT NULL DEFAULT 0"},
-		{"coordinator_connections", "client", "TEXT"},
-		// The process serving the active coordinator chat, so a takeover can
-		// tell a chat that is still running from one that is gone.
-		{"coordinator_chats", "pid", "INTEGER NOT NULL DEFAULT 0"},
-		{"coordinator_chats", "start_token", "TEXT NOT NULL DEFAULT ''"},
-		{"coordinator_chats", "boot_id", "TEXT NOT NULL DEFAULT ''"},
-		{"task_runs", "launched_at", "TEXT"},
-		{"task_run_items", "description", "TEXT NOT NULL DEFAULT ''"},
-		{"remote_task_items", "description", "TEXT NOT NULL DEFAULT ''"},
-		{"tasks", "model", "TEXT"},
-		{"tasks", "sender_agent", "TEXT NOT NULL DEFAULT ''"},
-		{"tasks", "sender_model", "TEXT NOT NULL DEFAULT ''"},
-		{"task_runs", "sender_agent", "TEXT NOT NULL DEFAULT ''"},
-		{"task_runs", "sender_model", "TEXT NOT NULL DEFAULT ''"},
-		{"task_events", "sender_agent", "TEXT NOT NULL DEFAULT ''"},
-		{"task_events", "sender_model", "TEXT NOT NULL DEFAULT ''"},
-		{"task_owner_notes", "sender_agent", "TEXT NOT NULL DEFAULT ''"},
-		{"task_owner_notes", "sender_model", "TEXT NOT NULL DEFAULT ''"},
-		{"tasks", "ran_model", "TEXT"},
-		{"computer_agents", "models", "TEXT NOT NULL DEFAULT ''"},
-		{"computer_agents", "limit_state", "TEXT NOT NULL DEFAULT ''"},
-		{"computer_agents", "full_access", "INTEGER NOT NULL DEFAULT 0"},
-		{"computer_agents", "paused", "INTEGER NOT NULL DEFAULT 0"},
-		{"projects", "removed_at", "TEXT"},
-		{"tasks", "full_access", "INTEGER NOT NULL DEFAULT 0"},
-		{"tasks", "failure_reason", "TEXT"},
-		{"tasks", "failure_reset", "TEXT"},
-		{"tasks", "usage_seen", "INTEGER NOT NULL DEFAULT 0"},
-		{"tasks", "usage_input", "INTEGER NOT NULL DEFAULT 0"},
-		{"tasks", "usage_cached", "INTEGER NOT NULL DEFAULT 0"},
-		{"tasks", "usage_cache_write", "INTEGER NOT NULL DEFAULT 0"},
-		{"tasks", "usage_output", "INTEGER NOT NULL DEFAULT 0"},
-		{"tasks", "usage_cost", "REAL"},
-		{"tasks", "remote_duration_ms", "INTEGER"},
-		{"requests", "in_reply_to", "TEXT"},
-		{"projects", "worker_rules", "TEXT NOT NULL DEFAULT ''"},
-		{"projects", "title", "TEXT NOT NULL DEFAULT ''"},
-		{"tasks", "rules", "TEXT NOT NULL DEFAULT ''"},
-		{"task_runs", "op_id", "TEXT"},
-		{"requests", "hops", "INTEGER NOT NULL DEFAULT 0"},
-		{"net_peers", "ready", "TEXT NOT NULL DEFAULT ''"},
-		{"net_peers", "usage", "TEXT NOT NULL DEFAULT ''"},
-		{"net_peers", "missing_since", "TEXT NOT NULL DEFAULT ''"},
-		{"net_peers", "version", "TEXT NOT NULL DEFAULT ''"},
-		{"tasks", "resource", "TEXT NOT NULL DEFAULT ''"},
-		{"task_owner_notes", "author", "TEXT NOT NULL DEFAULT 'owner'"},
-		{"tasks", "hidden_at", "TEXT"},
-		{"net_peers", "computer", "TEXT NOT NULL DEFAULT ''"},
-		{"net_peers", "outbox", "TEXT NOT NULL DEFAULT ''"},
-		{"net_peers", "workers", "TEXT NOT NULL DEFAULT ''"},
-		{"net_peers", "contact_age", "INTEGER"},
-		{"net_peers", "update_pending", "INTEGER NOT NULL DEFAULT 0"},
-		{"net_updates", "project", "TEXT NOT NULL DEFAULT ''"},
-		{"net_update_requests", "project", "TEXT NOT NULL DEFAULT ''"},
-		{"tasks", "remote_computer", "TEXT NOT NULL DEFAULT ''"},
-		{"tasks", "origin_computer", "TEXT NOT NULL DEFAULT ''"},
-		{"task_runs", "output_at", "TEXT"},
-		{"task_runs", "final_at", "TEXT"},
-		{"task_runs", "processes", "TEXT"},
-		{"task_runs", "processes_at", "TEXT"},
-		{"task_runs", "live_tokens", "INTEGER"},
-		networkTaskColumns[0], networkTaskColumns[1], networkTaskColumns[2],
-		networkTaskColumns[3], networkTaskColumns[4], networkTaskColumns[5],
-		networkTaskColumns[6],
-		// When a remark went into an export (owner, 2026-11-16).
-		{"feedback", "exported_at", "TEXT NOT NULL DEFAULT ''"},
-	} {
-		if err := ensureColumn(db, c[0], c[1], c[2]); err != nil {
-			db.Close()
-			return nil, err
-		}
-	}
-	if err := repairLocalProviderModels(db); err != nil {
-		db.Close()
-		return nil, err
-	}
-	if err := ensureRemoteLiveUsage(db); err != nil {
-		db.Close()
-		return nil, err
-	}
-	if err := ensureTaskBudgetColumns(db); err != nil {
-		db.Close()
-		return nil, err
-	}
-	for column, decl := range map[string]string{
-		"session_key":          "TEXT REFERENCES sessions(key)",
-		"recovery_fingerprint": "TEXT",
-		"recovery_reservation": "TEXT",
-	} {
-		if err := ensureColumn(db, "codex_setups", column, decl); err != nil {
-			db.Close()
-			return nil, err
-		}
-	}
-	if err := fillDefaultModels(db); err != nil {
-		db.Close()
-		return nil, err
-	}
-	if err := refreshDefaultModels(db); err != nil {
-		db.Close()
-		return nil, err
-	}
-	if err := ensureUpdateCancellation(db); err != nil {
-		db.Close()
-		return nil, err
-	}
-	if err := installWindowChanges(db); err != nil {
-		db.Close()
-		return nil, err
-	}
-	// hidden_at predates the window indexes but is added above for old stores.
-	if _, err := db.Exec(`CREATE INDEX IF NOT EXISTS tasks_window_history ON tasks(project,created_at)
- WHERE hidden_at IS NULL AND state IN ` + finishedWindowStates + `;
- CREATE INDEX IF NOT EXISTS tasks_window_active ON tasks(project,created_at)
- WHERE hidden_at IS NULL AND state NOT IN ` + finishedWindowStates); err != nil {
-		db.Close()
-		return nil, err
-	}
-	if err := recordSchemaVersion(db); err != nil {
+	if err := store.tx(upgradeQueue); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -342,45 +190,6 @@ func dsn(path string) string {
 	q.Add("_pragma", "synchronous(FULL)")
 	q.Add("_txlock", "immediate")
 	return sqliteFileURL(path, q)
-}
-
-func (s *Store) tx(fn func(*sql.Tx) error) error {
-	err, started := s.runTx(fn)
-	if !started && busySnapshot(err) {
-		// BEGIN failed before any operation ran. Use a fresh connection.
-		err, _ = s.runTx(fn)
-	}
-	return err
-}
-
-func busySnapshot(err error) bool {
-	var dbErr *sqlite.Error
-	return errors.As(err, &dbErr) && dbErr.Code() == sqlite3.SQLITE_BUSY_SNAPSHOT
-}
-
-func (s *Store) runTx(fn func(*sql.Tx) error) (err error, started bool) {
-	ctx := context.Background()
-	conn, err := s.db.Conn(ctx)
-	if err != nil {
-		return err, false
-	}
-	defer conn.Close()
-	defer func() {
-		if busySnapshot(err) {
-			// An expired WAL snapshot cannot be promoted. Evict this
-			// connection after rollback so later requests can proceed.
-			_ = conn.Raw(func(any) error { return driver.ErrBadConn })
-		}
-	}()
-	tx, err := conn.BeginTx(ctx, nil)
-	if err != nil {
-		return err, false
-	}
-	defer tx.Rollback()
-	if err := fn(tx); err != nil {
-		return err, true
-	}
-	return tx.Commit(), true
 }
 
 func (s *Store) Register(provider, environment, conversationID, alias string) (string, error) {
@@ -1418,109 +1227,6 @@ func emptyDetail(detail string) string {
 		return "stop is not proven"
 	}
 	return detail
-}
-
-// A selected generation and its worker can open the same project independently.
-// Leave current databases readable without a write lock. Recheck both columns
-// inside the immediate transaction so concurrent upgrades cannot race.
-func ensureRemoteLiveUsage(db *sql.DB) error {
-	var count int
-	if err := db.QueryRow(`SELECT (SELECT count(*) FROM pragma_table_info('tasks')
- WHERE name IN ('remote_live_tokens','remote_live_ordinal','context_snapshot','requested_access','origin_title_version','archive_state','archive_version'))
- + (SELECT count(*) FROM pragma_table_info('task_events') WHERE name='report_file_changes')`).Scan(&count); err != nil || count == 8 {
-		return err
-	}
-	tx, err := db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if err := ensureColumn(tx, "tasks", "remote_live_tokens", "INTEGER"); err != nil {
-		return err
-	}
-	if err := ensureColumn(tx, "tasks", "requested_access", "TEXT NOT NULL DEFAULT ''"); err != nil {
-		return err
-	}
-	if err := ensureColumn(tx, "tasks", "context_snapshot", "TEXT"); err != nil {
-		return err
-	}
-	if err := ensureColumn(tx, "tasks", "remote_live_ordinal", "INTEGER NOT NULL DEFAULT 0"); err != nil {
-		return err
-	}
-	if err := ensureColumn(tx, "tasks", "origin_title_version", "INTEGER NOT NULL DEFAULT 0"); err != nil {
-		return err
-	}
-	if err := ensureColumn(tx, "tasks", "archive_state", "TEXT NOT NULL DEFAULT ''"); err != nil {
-		return err
-	}
-	if err := ensureColumn(tx, "tasks", "archive_version", "INTEGER NOT NULL DEFAULT 0"); err != nil {
-		return err
-	}
-	if err := ensureColumn(tx, "task_events", "report_file_changes", "TEXT NOT NULL DEFAULT ''"); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
-func ensureColumn(db interface {
-	Query(string, ...any) (*sql.Rows, error)
-	Exec(string, ...any) (sql.Result, error)
-}, table, column, decl string) error {
-	rows, err := db.Query(`PRAGMA table_info(` + table + `)`)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var cid, notNull, pk int
-		var name, ctype string
-		var dflt any
-		if err := rows.Scan(&cid, &name, &ctype, &notNull, &dflt, &pk); err != nil {
-			return err
-		}
-		if name == column {
-			return rows.Err()
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	_, err = db.Exec(`ALTER TABLE ` + table + ` ADD COLUMN ` + column + ` ` + decl)
-	return err
-}
-
-func ensureSessionColumns(db *sql.DB) error {
-	rows, err := db.Query(`PRAGMA table_info(sessions)`)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	have := map[string]bool{}
-	for rows.Next() {
-		var cid int
-		var name, ctype string
-		var notNull int
-		var dflt any
-		var pk int
-		if err := rows.Scan(&cid, &name, &ctype, &notNull, &dflt, &pk); err != nil {
-			return err
-		}
-		have[name] = true
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	if !have["cli_path"] {
-		if _, err := db.Exec(`ALTER TABLE sessions ADD COLUMN cli_path TEXT`); err != nil {
-			return err
-		}
-	}
-	if !have["workspace"] {
-		if _, err := db.Exec(`ALTER TABLE sessions ADD COLUMN workspace TEXT`); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func now() string { return time.Now().UTC().Format(time.RFC3339Nano) }

@@ -372,18 +372,19 @@ func applyTaskEditDelivery(machine *sql.Tx, s *Store, broker string, m NetIncomi
 	if err != nil {
 		return err
 	}
-	tx, err := db.BeginTx(ctx, nil)
+	write, err := beginWrite(ctx, db)
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer write.Rollback()
+	tx := write.Tx
 	if err := checkSplitProject(ctx, tx, project); err != nil {
 		return err
 	}
 	if err := commitTaskEdit(tx, broker, r); err != nil {
 		return err
 	}
-	return tx.Commit()
+	return write.Commit()
 }
 
 func commitTaskEdit(tx *sql.Tx, broker string, r TaskEdit) error {

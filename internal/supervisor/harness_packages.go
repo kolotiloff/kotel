@@ -182,14 +182,5 @@ func activateHarness(ctx context.Context, stage, dest, version string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	f, err := os.CreateTemp(dest, ".current-")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	_, err = f.WriteString(version)
-	if err = errors.Join(err, f.Close()); err != nil {
-		return err
-	}
-	return platform.ReplaceFile(f.Name(), filepath.Join(dest, "current"))
+	return platform.WritePrivateFile(filepath.Join(dest, "current"), []byte(version))
 }

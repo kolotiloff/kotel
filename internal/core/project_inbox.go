@@ -80,11 +80,12 @@ func applySplitProjectResponse(ctx context.Context, computer *sql.DB, openProjec
 // lock is held. It only records an intent. Dispatch still verifies it.
 func applySplitProjectMessage(ctx context.Context, computer *sql.DB, openProject func(string) (*sql.DB, error), broker string, m NetIncoming, body netBody, gone WorkerGone) error {
 	request := isProjectRequest(body.Kind)
-	common, err := computer.BeginTx(ctx, nil)
+	commonWrite, err := beginWrite(ctx, computer)
 	if err != nil {
 		return err
 	}
-	defer common.Rollback()
+	defer commonWrite.Rollback()
+	common := commonWrite.Tx
 	apply := true
 	if !taskMetadataUpdate(body.Kind) {
 		apply, err = claimNetDelivery(common, broker, m)
@@ -135,15 +136,16 @@ func applySplitProjectMessage(ctx context.Context, computer *sql.DB, openProject
 	if err := advanceNetCursor(common, broker, m.Seq); err != nil {
 		return err
 	}
-	return common.Commit()
+	return commonWrite.Commit()
 }
 
 func commitProjectDelivery(ctx context.Context, common *sql.Tx, db *sql.DB, task, project string, from netLink, m NetIncoming, body netBody, peer string, gone WorkerGone) error {
-	tx, err := db.BeginTx(ctx, nil)
+	write, err := beginWrite(ctx, db)
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer write.Rollback()
+	tx := write.Tx
 	link := "remote_broker=? AND remote_peer=? AND id=?"
 	if isProjectRequest(body.Kind) {
 		link = "origin_broker=? AND origin_peer=? AND origin_task=?"
@@ -175,5 +177,5 @@ func commitProjectDelivery(ctx context.Context, common *sql.Tx, db *sql.DB, task
 			return err
 		}
 	}
-	return tx.Commit()
+	return write.Commit()
 }

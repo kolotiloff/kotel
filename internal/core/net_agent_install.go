@@ -36,21 +36,6 @@ CREATE TABLE IF NOT EXISTS net_agent_install_requests (
  PRIMARY KEY (broker, peer, id)
 );`
 
-// Both legacy queues and previously activated computer databases receive
-// new mailbox columns. Missing tables otherwise block the entire inbox.
-func ensureAgentCLIColumns(db *sql.DB) error {
-	for _, c := range [][3]string{
-		{"net_agent_installs", "is_update", "INTEGER NOT NULL DEFAULT 0"},
-		{"net_agent_installs", "previous_version", "TEXT NOT NULL DEFAULT ''"},
-		{"net_agent_install_requests", "is_update", "INTEGER NOT NULL DEFAULT 0"},
-	} {
-		if err := ensureColumn(db, c[0], c[1], c[2]); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 type AgentInstall struct {
 	Update          bool     `json:"update,omitempty"`
 	PreviousVersion string   `json:"previous_version,omitempty"`
