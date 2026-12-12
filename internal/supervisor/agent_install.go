@@ -12,6 +12,7 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/cliprobe"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/journal"
+	"github.com/kolotiloff/agent-messenger/internal/platform"
 )
 
 const agentInstallTimeout = 5 * time.Minute
@@ -46,6 +47,10 @@ func (s *Supervisor) answerAgentInstall(ctx context.Context, brokerID string) {
 		return
 	}
 	if r.ID == "" {
+		return
+	}
+	if r.Update {
+		s.updateInstalledCLI(ctx, r)
 		return
 	}
 	// Check if the CLI is already registered and present.
@@ -109,10 +114,7 @@ func resolveCLIPath(path string) string {
 		return ""
 	}
 	info, err := os.Stat(path)
-	if err != nil || info.IsDir() {
-		return ""
-	}
-	if runtime.GOOS != "windows" && info.Mode()&0o111 == 0 {
+	if err != nil || !platform.IsExecutable(path, info) {
 		return ""
 	}
 	return path
@@ -142,7 +144,6 @@ func findInstalledAgentCLI(provider string) string {
 			case "cursor":
 				candidates = append(candidates,
 					filepath.Join(localApp, "cursor-agent", "cursor-agent.exe"),
-					filepath.Join(localApp, "cursor-agent", "cursor-agent.cmd"),
 					filepath.Join(localApp, "cursor-agent", "agent.exe"),
 				)
 			case "codex":
@@ -152,7 +153,6 @@ func findInstalledAgentCLI(provider string) string {
 			case "antigravity":
 				candidates = append(candidates,
 					filepath.Join(localApp, "agy", "bin", "agy.exe"),
-					filepath.Join(localApp, "agy", "bin", "agy.cmd"),
 				)
 			}
 		}

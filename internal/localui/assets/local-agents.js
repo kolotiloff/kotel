@@ -3,38 +3,103 @@
 
   const $ = (id) => document.getElementById(id);
   const state = { engines: [], endpoints: [], network_models: [], agents: [], loaded: false, unavailable: false };
+  let harnesses=[], harnessBusy='';
   const busyEndpoints = new Map();
   const checkingEndpoints = new Set();
   const busyEngines = new Set();
   let enginePollTimer = null;
   let pendingVersionSync = false;
-  const mbFmt = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
-  const totalMbFmt = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
+  let refreshGeneration=0, polling=false;
+  const activeRows=new Map();
   let dialogMode = 'managed';
   let currentPresets = defaultEffortPresets();
 
-  function formatEngineDownload(eng) {
-    if (eng.download_phase === 'extracting') return 'Распаковка…';
-    const received = Number(eng.downloaded_bytes) || 0;
-    const total = Number(eng.total_bytes) || 0;
-    if (total > 0) {
-      const clamped = Math.min(total, Math.max(0, received));
-      const pct = Math.floor((100 * clamped) / total);
-      return 'Загрузка, ' + mbFmt.format(clamped / 1e6) + ' из ' + totalMbFmt.format(total / 1e6) + ' МБ (' + pct + ' %)';
-    }
-    if (received > 0) {
-      return 'Загрузка, ' + mbFmt.format(received / 1e6) + ' МБ…';
-    }
-    return 'Загрузка…';
-  }
-
-  function syncEnginePoll() {
-    const active = busyEngines.size > 0 || state.engines.some((e) => e.state === 'downloading');
+  function syncDownloadPoll() {
+    const active = busyEngines.size || (harnessBusy && harnessBusy !== 'check') ||
+      [...state.engines,...harnesses].some(item=>item.state==='downloading');
     if (active && !enginePollTimer) {
-      enginePollTimer = setInterval(() => { refresh(); }, 500);
+      enginePollTimer = setInterval(async () => {
+        if (polling) return;
+        polling=true;
+        try { await refresh(true); } finally { polling=false; }
+      }, 500);
     } else if (!active && enginePollTimer) {
       clearInterval(enginePollTimer);
       enginePollTimer = null;
+    }
+  }
+
+  function downloadTitle(item, isHarness) {
+    return (isHarness ? 'Harness' : tr('Движок'))+' · '+(item.name || item.id);
+  }
+
+  function paintDownload(item, note, button) {
+    const b=bridge(), name=item.name || item.id;
+    const phase=item.download_phase || (item.state==='downloading'?'downloading':'preparing');
+    b.downloadNote(note,true,item.downloaded_bytes,item.total_bytes,tr('Загрузка')+' '+name,'',phase);
+    const canCancel=item.download_id && !['cancelling','publishing'].includes(phase);
+    b.downloadActionIcon(button,canCancel?'cancel':'wait',canCancel?tr('Отменить загрузку'):note.textContent,name);
+    button.disabled=!canCancel;
+    button.onclick=canCancel?async()=>{
+      button.disabled=true;
+      try { await b.postAPI('/api/component-cancel',{id:item.id,download_id:item.download_id}); }
+      catch (err) { b.showError(err); }
+      await refresh(true);
+    }:null;
+  }
+
+  function downloadButton(item,isHarness,note) {
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='am-icon-btn am-card-icon';
+    activeRows.set(item.id,{isHarness,note,button});
+    paintDownload(item,note,button);
+    return button;
+  }
+
+  // Keep the arrow and cancel target mounted while byte counts advance.
+  function paintProgress(result) {
+    const rows=[...(result.engines||[]),...(result.harnesses||[])].filter(i=>i.state==='downloading');
+    if (!rows.length || rows.length!==activeRows.size || rows.some(i=>!activeRows.has(i.id))) return false;
+    for (const item of rows) {
+      const {isHarness,note,button}=activeRows.get(item.id);
+      paintDownload(item,note,button);
+      const prior=(isHarness?harnesses:state.engines).find(i=>i.id===item.id);
+      if (prior) Object.assign(prior,item);
+    }
+    return true;
+  }
+
+  async function installComponent(item,isHarness) {
+    const b=bridge(), id=item.id, title=downloadTitle(item,isHarness);
+    if (!b || busyEngines.has(id) || (isHarness && harnessBusy)) return;
+    if (isHarness) harnessBusy=id;
+    else busyEngines.add(id);
+    ++refreshGeneration;
+    syncDownloadPoll();
+    render();
+    try {
+      const {result}=await b.postAPI(isHarness?'/api/harness-install':'/api/local-engine-install',{id},isHarness?370000:1200000);
+      if (isHarness) harnesses=result;
+      else if (result) applyState(result);
+      const installed=(isHarness?harnesses:state.engines).find(i=>i.id===id);
+      if (installed?.state==='installed') b.downloadNotice(id,title,'',installed.version);
+      else b.showError(Error(tr('Ответ не получен, результат неизвестен. Проверьте состояние, прежде чем повторять.')));
+    } catch (err) {
+      if (err.message!=='Загрузка отменена') b.downloadNotice(id,title,tr(err.message));
+    } finally {
+      ++refreshGeneration;
+      if (isHarness) harnessBusy='';
+      else busyEngines.delete(id);
+      const current=(isHarness?harnesses:state.engines).find(i=>i.id===id);
+      if (current?.state==='downloading') {
+        current.state=current.version?'installed':'not_installed';
+        delete current.download_id;
+        delete current.download_phase;
+      }
+      render();
+      syncDownloadPoll();
+      await refresh();
     }
   }
 
@@ -240,6 +305,10 @@
 
   function applyState(result) {
     if (!result) return;
+    if (Array.isArray(result.harnesses)) harnesses = result.harnesses.map(item => {
+      const prior = item.state!=='downloading' && harnesses.find(h => h.id === item.id && h.version === item.version && h.state!=='downloading');
+      return prior || item;
+    });
     if (Array.isArray(result.engines)) state.engines = result.engines;
     if (Array.isArray(result.endpoints)) state.endpoints = result.endpoints;
     if (Array.isArray(result.network_models)) state.network_models = result.network_models;
@@ -247,13 +316,14 @@
     state.loaded = true;
     state.unavailable = false;
     bridge()?.setLocalAgentNames?.(state.agents);
-    syncEnginePoll();
+    syncDownloadPoll();
     render();
   }
 
   function renderEngines() {
     const list = $('local-engines-list');
     if (!list) return;
+    for (const [id,row] of activeRows) if (!row.isHarness) activeRows.delete(id);
     list.textContent = '';
     const engines = state.engines || [];
     if (!engines.length) {
@@ -291,13 +361,16 @@
       note.className = 'am-access-note';
       const downloading = eng.state === 'downloading' || busyEngines.has(eng.id);
       if (downloading) {
-        note.textContent = formatEngineDownload(eng);
+        note.textContent = tr('Подготовка…');
       } else if (eng.state === 'installed') {
         if (eng.update_available && eng.latest_version) {
           note.textContent = 'Доступно обновление: ' + eng.latest_version + (eng.version ? ' (сейчас ' + eng.version + ')' : '');
         } else {
           const base = eng.managed ? 'Установлен' : 'Найден на компьютере';
           note.textContent = eng.version ? (base + ', ' + eng.version) : base;
+          if (eng.update_state === 'current') note.textContent += ' · последняя версия';
+          if (eng.update_state === 'newer') note.textContent += ' · установленная версия новее';
+          if (eng.update_state === 'unknown') note.textContent += eng.latest_version ? ' · доступная версия ' + eng.latest_version : ' · не удалось проверить обновления';
         }
       } else {
         note.textContent = 'Не установлен';
@@ -307,16 +380,7 @@
       const actions = document.createElement('div');
       actions.className = 'am-agent-roster-actions';
       if (downloading) {
-        const busyBtn = document.createElement('button');
-        busyBtn.type = 'button';
-        busyBtn.className = 'am-icon-btn am-card-icon';
-        busyBtn.disabled = true;
-        busyBtn.setAttribute('aria-label', 'Загрузка ' + (eng.name || eng.id));
-        busyBtn.title = formatEngineDownload(eng);
-        const animIcon = makeSVG(['M12 3v12m-5-5 5 5 5-5', 'M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4']);
-        animIcon.classList.add('am-update-progress-glyph');
-        busyBtn.append(animIcon);
-        actions.append(busyBtn);
+        actions.append(downloadButton(eng,false,note));
       } else if (eng.state === 'installed' && eng.managed) {
         if (eng.can_install && eng.update_available) {
           const updBtn = document.createElement('button');
@@ -325,7 +389,7 @@
           updBtn.setAttribute('aria-label', 'Обновить ' + (eng.name || eng.id));
           updBtn.title = eng.latest_version ? ('Обновить до ' + eng.latest_version) : 'Обновить';
           updBtn.append(makeSVG(['M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4']));
-          updBtn.addEventListener('click', () => installEngine(eng));
+          updBtn.addEventListener('click', () => installComponent(eng,false));
           actions.append(updBtn);
         }
         const delBtn = document.createElement('button');
@@ -353,7 +417,7 @@
         dlBtn.setAttribute('aria-label', 'Загрузить ' + (eng.name || eng.id));
         dlBtn.title = 'Загрузить';
         dlBtn.append(makeSVG(['M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4']));
-        dlBtn.addEventListener('click', () => installEngine(eng));
+        dlBtn.addEventListener('click', () => installComponent(eng,false));
         actions.append(dlBtn);
       } else {
         const linkBtn = document.createElement('button');
@@ -373,8 +437,67 @@
     }
   }
 
+  function modelSwitchTitle(busy, checked, computer) {
+    if (busy) return checked ? 'Идёт загрузка модели…' : 'Идёт выгрузка модели…';
+    if (computer) return (checked ? 'Выгрузить модель и освободить VRAM на ' : 'Загрузить модель на ') + computer;
+    return checked ? 'Выгрузить модель и освободить VRAM' : 'Загрузить модель в память';
+  }
+
+  async function checkHarnessUpdates() {
+    if (harnessBusy) return;
+    harnessBusy='check';
+    renderHarnesses();
+    try {
+      const response=await bridge().postAPI('/api/harness-check-updates',{},20000);
+      harnesses=response.result;
+    } catch (err) { bridge()?.showError?.(err); }
+    finally { harnessBusy=''; renderHarnesses(); syncDownloadPoll(); }
+  }
+
+  function renderHarnesses() {
+    const list = $('local-harness-list');
+    if (!list) return;
+    for (const [id,row] of activeRows) if (row.isHarness) activeRows.delete(id);
+    $('local-harness-roster').hidden = !harnesses.length;
+    const busy = Boolean(harnessBusy) || harnesses.some(item=>item.state==='downloading');
+    $('local-harness-check-updates').disabled = busy;
+    list.replaceChildren();
+    for (const h of harnesses) {
+      const row = document.createElement('div');
+      row.className = 'am-setting-row';
+      const details = document.createElement('div');
+      details.className = 'am-access-text';
+      const title = document.createElement('p');
+      title.className = 'am-access-title';
+      title.textContent = h.name;
+      const note = document.createElement('p');
+      note.className = 'am-access-note';
+      const text = {builtin:'Встроен · обновляется вместе с Котлом', installed:'Установлен', not_installed:'Не установлен · требуется Node.js и npm',
+        current:'Последняя версия', newer:'Установленная версия новее', unknown:'Не удалось проверить обновления', available:'Доступно обновление'};
+      note.textContent = (harnessBusy === 'check' && h.version && h.id !== 'kotel') ? tr('Проверяем обновления…') :
+        tr(text[h.state] || '') + (h.version ? ' · ' + h.version : '') + (h.state === 'available' ? ' → ' + h.latest_version : '');
+      details.append(title,note);
+      row.append(details);
+      if (harnessBusy===h.id || h.state==='downloading') {
+        row.append(downloadButton(h,true,note));
+      } else if (h.state === 'available' || h.state === 'not_installed') {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'am-icon-btn am-card-icon';
+        button.title = (h.version ? tr('Обновить') : tr('Установить')) + ' ' + h.name;
+        button.setAttribute('aria-label',button.title);
+        button.disabled = busy;
+        button.append(makeSVG(['M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4']));
+        button.addEventListener('click',()=>installComponent(h,true));
+        row.append(button);
+      }
+      list.append(row);
+    }
+  }
+
   function render() {
     renderEngines();
+    renderHarnesses();
 
     const epList = $('local-endpoints-roster');
     const agList = $('local-agents-roster');
@@ -398,7 +521,7 @@
     } else {
       for (const ep of state.endpoints) {
         const isManaged = ep.mode === 'managed';
-        const isBusy = busyEndpoints.has(ep.id) || ep.runtime_state === 'loading';
+        const isBusy = busyEndpoints.has(ep.id) || ep.runtime_state === 'loading' || ep.runtime_state === 'unloading';
         const isLoaded = ep.runtime_state === 'loaded';
         const switchChecked = busyEndpoints.has(ep.id)
           ? busyEndpoints.get(ep.id)
@@ -461,7 +584,7 @@
           sw.setAttribute('role', 'switch');
           sw.setAttribute('aria-checked', String(switchChecked));
           sw.setAttribute('aria-label', (ep.name || 'Модель') + ': загружена в память');
-          sw.title = isLoaded ? 'Выгрузить модель и освободить VRAM' : 'Загрузить модель в память';
+          sw.title = modelSwitchTitle(isBusy, switchChecked);
           if (isBusy) sw.disabled = true;
           sw.addEventListener('click', () => toggleManagedModel(ep, !isLoaded));
           controls.append(sw);
@@ -484,7 +607,7 @@
       for (const [compLabel, items] of byComputer) {
         for (const nm of items) {
           const key = nm.computer + ':' + nm.id;
-          const isBusy = busyEndpoints.has(key) || nm.state === 'loading';
+          const isBusy = busyEndpoints.has(key) || nm.state === 'loading' || nm.state === 'unloading';
           const isLoaded = nm.state === 'loaded';
           const switchChecked = busyEndpoints.has(key)
             ? busyEndpoints.get(key)
@@ -526,7 +649,7 @@
           sw.setAttribute('role', 'switch');
           sw.setAttribute('aria-checked', String(switchChecked));
           sw.setAttribute('aria-label', (nm.name || nm.id) + ' на ' + (nm.computer_name || nm.computer) + ': загружена в VRAM');
-          sw.title = isLoaded ? 'Выгрузить модель и освободить VRAM на ' + (nm.computer_name || nm.computer) : 'Загрузить модель на ' + (nm.computer_name || nm.computer);
+          sw.title = modelSwitchTitle(isBusy, switchChecked, nm.computer_name || nm.computer);
           if (isBusy || !nm.online) sw.disabled = true;
           sw.addEventListener('click', () => toggleRemoteNetworkModel(nm, !isLoaded));
           controls.append(sw);
@@ -608,18 +731,22 @@
     }
   }
 
-  async function refresh() {
+  async function refresh(progressOnly=false) {
+    const generation=refreshGeneration;
     const b = bridge();
     if (!b) return;
     try {
       const res = await b.api('/api/local-agents', 5000);
+      if (generation!==refreshGeneration) return;
       if (res && res.ok && res.result) {
+        if (progressOnly && paintProgress(res.result)) return;
         applyState(res.result);
       } else {
         state.unavailable = true;
         render();
       }
     } catch (_) {
+      if (generation!==refreshGeneration || progressOnly) return;
       state.unavailable = true;
       render();
     }
@@ -638,28 +765,6 @@
       if (b.showError) b.showError(err);
     } finally {
       if (btn) btn.disabled = false;
-    }
-  }
-
-  async function installEngine(eng) {
-    const b = bridge();
-    if (!b) return;
-    busyEngines.add(eng.id);
-    eng.error = '';
-    syncEnginePoll();
-    render();
-    try {
-      const res = await b.postAPI('/api/local-engine-install', { id: eng.id }, 1200000);
-      busyEngines.delete(eng.id);
-      if (res && res.result) applyState(res.result);
-      syncEnginePoll();
-      if (b.showError) b.showError(null);
-    } catch (err) {
-      busyEngines.delete(eng.id);
-      eng.error = err.message || 'Не удалось установить движок';
-      syncEnginePoll();
-      if (b.showError) b.showError(err);
-      render();
     }
   }
 
@@ -914,7 +1019,7 @@
       const r = res.result || {};
       const prefix = ep.name ? (ep.name + ': ') : '';
       if (r.ok) {
-        const parts = ['подключение и инструменты работают'];
+        const parts = [r.tool_calling_ok ? 'подключение и инструменты работают' : 'модель отвечает, вызов инструментов не подтверждён'];
         if (r.ttft_ms) parts.push('TTFT ' + r.ttft_ms + ' мс');
         if (r.tokens_per_sec) parts.push(r.tokens_per_sec.toFixed(1) + ' tok/s');
         notifyMessage(prefix + parts.join(', '));
@@ -993,6 +1098,20 @@
     $('local-ag-id').value = ag ? ag.id : '';
     $('local-ag-name').value = ag ? (ag.name || '') : '';
     if (ag && ag.endpoint_id) select.value = ag.endpoint_id;
+    const harness = $('local-ag-harness');
+    harness.replaceChildren(new Option('Kotel Harness','kotel'));
+    for (const h of harnesses) {
+      if (h.id !== 'kotel' && h.version) harness.append(new Option(h.name+' · '+h.version,h.id));
+    }
+    harness.value = ag?.harness || 'kotel';
+    if (!harness.value && ag?.harness) {
+      const missing = new Option(ag.harness+' · не установлен',ag.harness);
+      missing.disabled = true;
+      harness.append(missing);
+      harness.value = ag.harness;
+    }
+    harness.onchange = () => { $('local-harness-note').hidden = harness.value === 'kotel'; };
+    harness.onchange();
     $('local-ag-instructions').value = ag ? (ag.instructions || '') : '';
     clearInvalid(dlg);
     bridge()?.syncSelects?.();
@@ -1016,7 +1135,8 @@
       id: ($('local-ag-id').value || '').trim() || makeID('la'),
       name,
       endpoint_id: endpointID,
-      read_only: false,
+      harness: $('local-ag-harness').value,
+      read_only: Boolean(state.agents.find(a => a.id === $('local-ag-id').value)?.read_only),
       instructions: ($('local-ag-instructions').value || '').trim(),
     };
     const btn = $('local-ag-save');
@@ -1069,6 +1189,7 @@
     if (!$('local-agents-section')) return;
     $('agents-tab-cloud')?.addEventListener('click', () => setAgentsTab('cloud'));
     $('agents-tab-local')?.addEventListener('click', () => setAgentsTab('local'));
+    $('local-harness-check-updates')?.addEventListener('click', checkHarnessUpdates);
     $('local-engines-check-updates')?.addEventListener('click', checkEngineUpdates);
     $('local-endpoint-add')?.addEventListener('click', () => openEndpointDialog(null));
     $('local-endpoint-close')?.addEventListener('click', () => $('local-endpoint-dialog')?.close());

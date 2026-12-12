@@ -164,6 +164,10 @@ func writeAtomic(path string, raw []byte) error {
 }
 
 func rememberRun(run recordedRun) error {
+	if lock := cliGates[run.Provider]; lock != nil {
+		lock.RLock()
+		defer lock.RUnlock()
+	}
 	runRegistryMu.Lock()
 	defer runRegistryMu.Unlock()
 	runs, err := loadRuns()

@@ -153,7 +153,8 @@ const shots = process.env.SCREENSHOT_DIR;
           if (!updated || q.known === 'v2') return route.fulfill({json: {state: 'unchanged'}});
           assert.equal(q.after, '29.28');
           return route.fulfill({json: {state: 'ready', start: 29, previous: '28', before: '29.28',
-            after: '29.28', known: 'v2', parts: [{...part(29, 'Обновлённый ответ'), key: 'updated'}]}});
+            after: '29.28', known: 'v2', context_window: {used_tokens: 150, capacity_tokens: 800},
+            telemetry: {tokens_per_sec: 95, prompt_tokens: 120}, parts: [{...part(29, 'Обновлённый ответ'), key: 'updated'}]}});
         }
         if (updated) return route.fulfill({json: {state: 'ready', start: 10, previous: '9', before: '10.9',
           after: '29.28', known: 'v2', parts: [...parts(10, 29), {...part(29, 'Обновлённый ответ'), key: 'updated'}]}});
@@ -164,7 +165,9 @@ const shots = process.env.SCREENSHOT_DIR;
           return route.fulfill({json: {state: 'timeout'}});
         }
         return route.fulfill({json: {state: 'ready', start: 10, previous: '9', before: '10.9',
-          after: '29.28', known: 'v1', parts: parts(10, 30)}});
+          after: '29.28', known: 'v1', context_window: {used_tokens: 120, capacity_tokens: 800},
+          telemetry: {tokens_per_sec: 85, prompt_tokens: 100, cached_tokens: 50, cache_hit_percent: 50, breakdown: {tools: 60, user: 60}},
+          parts: parts(10, 30)}});
       }
       const api = {
         '/api/window': {project: 'Game', projects: [{name: 'Game'}], folder: '/fictional/Game',
@@ -243,6 +246,12 @@ const shots = process.env.SCREENSHOT_DIR;
     await message('Сообщение 29').waitFor();
     await opening.waitFor({state:'hidden'});
     await composer.waitFor();
+    assert.equal(await page.locator('#shared-token-count').textContent(), '85.0 tok/s');
+    await page.locator('#shared-tokens').click();
+    await page.locator('#answer-token-menu').waitFor();
+    assert.match(await page.locator('#answer-context-count').textContent(), /120 \/ 800/);
+    assert.equal(await page.locator('#answer-kpi-cache').textContent(), '50%');
+    await page.keyboard.press('Escape');
     const composerStyles = id => page.locator(id + ' .am-compose-field').evaluate(field => {
       const {backgroundColor, borderTopWidth, borderTopLeftRadius, paddingLeft} = getComputedStyle(field);
       return {backgroundColor, borderTopWidth, borderTopLeftRadius, paddingLeft};
@@ -268,6 +277,7 @@ const shots = process.env.SCREENSHOT_DIR;
     assert.equal(await thread.getByRole('button', {name: 'Загрузить предыдущие сообщения'}).count(), 0);
     updated = true;
     await message('Обновлённый ответ').waitFor();
+    assert.equal(await page.locator('#shared-token-count').textContent(), '95.0 tok/s');
     assert.equal(await message('Сообщение 29').count(), 0);
     assert.equal(await message('Сообщение 0').count(), 1);
     assert.ok(await thread.evaluate(node => node.scrollHeight - node.clientHeight - node.scrollTop > 40));

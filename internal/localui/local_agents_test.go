@@ -418,3 +418,34 @@ func TestLocalAgentsRoutesAndPreview(t *testing.T) {
 		time.Sleep(time.Duration(waitSec) * time.Second)
 	}
 }
+
+func TestDesktopComponentRoutes(t *testing.T) {
+	for _, cmd := range []string{"cli-check-updates", "cli-update", "cli-update-status", "harness-check-updates", "harness-install", "component-cancel", "local-engine-check-updates"} {
+		t.Run(cmd, func(t *testing.T) {
+			const host = "127.0.0.1:1234"
+			calls := 0
+			h := newDesktopHandler(host, "secret", func(_ context.Context, req control.Request) (control.Response, error) {
+				calls++
+				if req.Cmd != cmd || (cmd != "local-engine-check-updates" && string(req.Payload) != `{"id":"fixture"}`) {
+					t.Fatalf("request %+v", req)
+				}
+				return control.Response{OK: true, Overview: json.RawMessage(`[]`)}, nil
+			}, nil, nil, Desktop{})
+			for _, test := range []struct {
+				method, key string
+				code        int
+			}{{"GET", "secret", 405}, {"POST", "wrong", 401}, {"POST", "secret", 200}} {
+				req := httptest.NewRequest(test.method, "http://"+host+"/api/"+cmd, strings.NewReader(`{"id":"fixture"}`))
+				req.Header.Set("Authorization", "Bearer "+test.key)
+				w := httptest.NewRecorder()
+				h.ServeHTTP(w, req)
+				if w.Code != test.code {
+					t.Fatalf("response %d", w.Code)
+				}
+			}
+			if calls != 1 {
+				t.Fatal(calls)
+			}
+		})
+	}
+}

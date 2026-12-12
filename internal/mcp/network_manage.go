@@ -181,7 +181,7 @@ func (c *coordinator) installAgentCLI(ctx context.Context, computer, agent, requ
 		}
 		return c.store.AgentInstallStatus(requestID)
 	}
-	if !core.TaskProviders[agent] {
+	if !core.IsAgentCLI(agent) {
 		return nil, fmt.Errorf("%w: agent must be claude, codex, grok-build or antigravity", core.ErrRejected)
 	}
 	id, err := c.store.RequestAgentInstall(computer, agent)

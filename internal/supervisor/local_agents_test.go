@@ -330,3 +330,34 @@ func TestPrepareManagedLocalTaskFriendlyErrorAndLiveURL(t *testing.T) {
 		t.Fatalf("snapshot BaseURL = %q, want http://127.0.0.1:54321", snap.Endpoint.BaseURL)
 	}
 }
+
+func TestBenchmarkComputerNameAndStableID(t *testing.T) {
+	st, err := core.Open(filepath.Join(t.TempDir(), dbName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if err := st.SaveLocalEndpoint(localagent.EndpointConfig{ID: "ep", Name: "Model", BaseURL: "http://localhost:8080", Model: "fixture"}); err != nil {
+		t.Fatal(err)
+	}
+	sup := &Supervisor{store: st}
+	var first string
+	for _, name := range []string{"Home PC", "Office PC"} {
+		if err := st.SetComputerName(name); err != nil {
+			t.Fatal(err)
+		}
+		parts := sup.discoverBenchmarkParticipants()
+		if len(parts) == 0 {
+			t.Fatal("missing local participant")
+		}
+		for _, p := range parts {
+			if p.Computer != name || !strings.Contains(p.Sub, name) {
+				t.Fatalf("wrong display name: %+v", p)
+			}
+		}
+		if first != "" && parts[0].ID != first {
+			t.Fatal("rename invalidated saved participant ID")
+		}
+		first = parts[0].ID
+	}
+}

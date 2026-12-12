@@ -196,7 +196,8 @@ func taskLink(tx *sql.Tx, task string) (taskLinks, error) {
 
 // netBody is the content of a message. Task is always the origin's task ID.
 type netBody struct {
-	FileChanges []ReportFileChange `json:"file_changes,omitempty"`
+	PreviousVersion string             `json:"previous_version,omitempty"`
+	FileChanges     []ReportFileChange `json:"file_changes,omitempty"`
 
 	Attachments      []TaskAttachment `json:"attachments,omitempty"`
 	Access           string           `json:"access,omitempty"`
@@ -1254,7 +1255,7 @@ func (s *Store) netUndeliverable(seq int64, opID, broker, recipient string) erro
 		if kind == "agent_version_request" || kind == "agent_version" {
 			return agentVersionUndeliverable(tx, kind, task)
 		}
-		if kind == "agent_install_request" || kind == "agent_install" {
+		if kind == "agent_install_request" || kind == "agent_install" || kind == "agent_update_request" || kind == "agent_update" {
 			return agentInstallUndeliverable(tx, kind, task)
 		}
 		if kind == "update_request" || kind == "update" {
@@ -1368,9 +1369,9 @@ func (s *Store) ApplyNet(broker string, m NetIncoming) error {
 			return applyAgentVersionRequest(tx, from, b)
 		case "agent_version":
 			return applyAgentVersionReply(tx, from, b)
-		case "agent_install_request":
+		case "agent_install_request", "agent_update_request":
 			return applyAgentInstallRequest(tx, from, b)
-		case "agent_install":
+		case "agent_install", "agent_update":
 			return applyAgentInstallReply(tx, from, b)
 		case "update_request":
 			return applyUpdateRequest(tx, from, b)
@@ -1416,9 +1417,9 @@ func (s *Store) applySplitNet(broker string, m NetIncoming) error {
 				err = applyAgentVersionRequest(tx, from, body)
 			case "agent_version":
 				err = applyAgentVersionReply(tx, from, body)
-			case "agent_install_request":
+			case "agent_install_request", "agent_update_request":
 				err = applyAgentInstallRequest(tx, from, body)
-			case "agent_install":
+			case "agent_install", "agent_update":
 				err = applyAgentInstallReply(tx, from, body)
 			case "update_request":
 				err = applyUpdateRequest(tx, from, body)

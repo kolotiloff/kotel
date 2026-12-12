@@ -536,7 +536,7 @@
             cb.className = 'am-checkbox';
             cb.value = p.id;
             cb.disabled = !p.available;
-            if (p.available && defaultChecked < 2) {
+            if (p.available && !p.harness && defaultChecked < 2) {
               cb.checked = true;
               defaultChecked++;
             }

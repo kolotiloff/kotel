@@ -199,3 +199,48 @@ func TestUIReadFailureNamesItsKind(t *testing.T) {
 		}
 	}
 }
+
+func TestDesktopBenchmarkRoutes(t *testing.T) {
+	const host = "127.0.0.1:1234"
+	const body = `{"id":"item"}`
+	for _, tc := range []struct{ path, method, cmd, alias, payload string }{
+		{"", "GET", "benchmarks-state", "", ""},
+		{"/run-report?id=item", "GET", "benchmarks-run-report", "item", ""},
+		{"/start", "POST", "benchmarks-start", "", body},
+		{"/cancel", "POST", "benchmarks-cancel", "", ""},
+		{"/profile-save", "POST", "benchmarks-profile-save", "", body},
+		{"/profile-delete", "POST", "benchmarks-profile-delete", "item", ""},
+		{"/run-delete", "POST", "benchmarks-run-delete", "item", ""},
+	} {
+		t.Run(tc.cmd, func(t *testing.T) {
+			calls := 0
+			h := newDesktopHandler(host, "secret", func(_ context.Context, req control.Request) (control.Response, error) {
+				calls++
+				if req.Cmd != tc.cmd || req.Alias != tc.alias || string(req.Payload) != tc.payload {
+					t.Fatalf("unexpected request: %+v", req)
+				}
+				return control.Response{OK: true}, nil
+			}, nil, nil, Desktop{})
+			request := func(method, token string, want int) {
+				t.Helper()
+				r := httptest.NewRequest(method, "http://"+host+"/api/benchmarks"+tc.path, strings.NewReader(body))
+				r.Header.Set("Authorization", "Bearer "+token)
+				w := httptest.NewRecorder()
+				h.ServeHTTP(w, r)
+				if w.Code != want {
+					t.Fatalf("%s: got %d, want %d: %s", method, w.Code, want, w.Body)
+				}
+			}
+			wrong := "GET"
+			if tc.method == "GET" {
+				wrong = "POST"
+			}
+			request(wrong, "secret", 405)
+			request(tc.method, "wrong", 401)
+			request(tc.method, "secret", 200)
+			if calls != 1 {
+				t.Fatalf("got %d control calls", calls)
+			}
+		})
+	}
+}

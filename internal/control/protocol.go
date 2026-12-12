@@ -193,7 +193,7 @@ func ServeDuringStartup(ln net.Listener, handler Handler, startup func(Request) 
 					return
 				}
 			}
-			if request.Cmd == "wait-coordinator-event" || request.Cmd == "window-changes" || request.Cmd == "shared-task-chat" || request.Cmd == "shared-task-note" || request.Cmd == "usage-export" || request.Cmd == "codex-composer-commands" || request.Cmd == "local-endpoint-probe" || request.Cmd == "local-endpoint-benchmark" {
+			if request.Cmd == "wait-coordinator-event" || request.Cmd == "window-changes" || request.Cmd == "shared-task-chat" || request.Cmd == "shared-task-note" || request.Cmd == "usage-export" || request.Cmd == "codex-composer-commands" || request.Cmd == "local-endpoint-probe" || request.Cmd == "local-endpoint-benchmark" || request.Cmd == "harness-install" {
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
 				go func() {
@@ -1279,6 +1279,22 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 		raw, err := json.Marshal(data)
 		if err != nil {
 			return Response{OK: false, Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
+	case "cli-check-updates", "cli-update", "cli-update-status", "harness-check-updates", "harness-install", "component-cancel":
+		h, ok := handler.(interface {
+			ComponentAction(context.Context, string, json.RawMessage) (any, error)
+		})
+		if !ok {
+			return Response{Error: "unsupported"}
+		}
+		data, err := h.ComponentAction(ctx, request.Cmd, request.Payload)
+		if err != nil {
+			return Response{Error: err.Error()}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return Response{Error: err.Error()}
 		}
 		return Response{OK: true, Overview: raw}
 	case "local-engine-check-updates":

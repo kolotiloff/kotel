@@ -176,11 +176,14 @@ func (s *Supervisor) BenchmarksRunReport(id string) (any, error) {
 
 func (s *Supervisor) discoverBenchmarkParticipants() []benchmarks.Participant {
 	var out []benchmarks.Participant
-	selfName := "This computer"
-	if name, err := s.store.LocalComputer(); err == nil && strings.TrimSpace(name) != "" {
+	// Keep saved participant IDs stable when the owner renames the computer.
+	selfID, _ := s.store.LocalComputer()
+	selfName := "Этот компьютер"
+	if name, err := s.store.ComputerName(); err == nil && strings.TrimSpace(name) != "" {
 		selfName = strings.TrimSpace(name)
 	}
 
+	harnesses := s.harnesses(nil)
 	// 1. Local models configured on this computer (with effort variants).
 	if eps, err := s.store.ListLocalEndpoints(); err == nil {
 		for _, ep := range eps {
@@ -212,7 +215,7 @@ func (s *Supervisor) discoverBenchmarkParticipants() []benchmarks.Participant {
 					effName = effID
 				}
 				out = append(out, benchmarks.Participant{
-					ID:         fmt.Sprintf("local:%s:%s:%s", selfName, ep.ID, effID),
+					ID:         fmt.Sprintf("local:%s:%s:%s", selfID, ep.ID, effID),
 					Computer:   selfName,
 					Provider:   "local",
 					Model:      fmt.Sprintf("%s[effort=%s]", ep.ID, effID),
@@ -224,6 +227,18 @@ func (s *Supervisor) discoverBenchmarkParticipants() []benchmarks.Participant {
 					Available:  true,
 					ContextCap: ep.ContextWindow,
 				})
+				base := out[len(out)-1]
+				for _, h := range harnesses {
+					if h.ID == "kotel" || h.Version == "" {
+						continue
+					}
+					entry := base
+					entry.ID += ":" + h.ID
+					entry.Harness, entry.HarnessVersion = h.ID, h.Version
+					entry.Label += " · " + h.Name
+					entry.Sub += " · " + h.Name + " " + h.Version
+					out = append(out, entry)
+				}
 			}
 		}
 	}
@@ -283,7 +298,7 @@ func (s *Supervisor) discoverBenchmarkParticipants() []benchmarks.Participant {
 					modelLabel = "default"
 				}
 				out = append(out, benchmarks.Participant{
-					ID:         fmt.Sprintf("cloud:%s:%s:%s", selfName, a.Provider, modelLabel),
+					ID:         fmt.Sprintf("cloud:%s:%s:%s", selfID, a.Provider, modelLabel),
 					Computer:   selfName,
 					Provider:   a.Provider,
 					Model:      m,
@@ -347,6 +362,7 @@ func (s *Supervisor) executeLocalBenchmarkTrial(ctx context.Context, in benchmar
 	snap := localagent.TaskSnapshot{
 		Endpoint: ep,
 		Agent: localagent.AgentConfig{
+			Harness:    in.Participant.Harness,
 			ID:         ep.ID,
 			Name:       ep.Name,
 			EndpointID: ep.ID,
@@ -362,11 +378,13 @@ func (s *Supervisor) executeLocalBenchmarkTrial(ctx context.Context, in benchmar
 	)
 	started := time.Now()
 	res, err := localagent.Run(ctx, localagent.RunOptions{
-		Workspace:   in.Workspace,
-		SessionID:   "bench-" + in.TrialID,
-		InitialUser: in.Prompt,
-		Snapshot:    snap,
-		FullAccess:  true,
+		Workspace:      in.Workspace,
+		HarnessRoot:    filepath.Join(s.root, "harnesses"),
+		HarnessVersion: in.Participant.HarnessVersion,
+		SessionID:      "bench-" + in.TrialID,
+		InitialUser:    in.Prompt,
+		Snapshot:       snap,
+		FullAccess:     true,
 		Emit: func(ev localagent.Event) {
 			if ev.Telemetry != nil {
 				for _, st := range ev.Telemetry.Steps {
@@ -403,6 +421,14 @@ func (s *Supervisor) executeLocalBenchmarkTrial(ctx context.Context, in benchmar
 }
 
 func (s *Supervisor) executeCloudBenchmarkTrial(ctx context.Context, in benchmarks.TrialInput) benchmarks.TrialOutput {
+	provider := in.Participant.Provider
+	if provider == "grok" {
+		provider = "cursor"
+	}
+	if gate := cliGates[provider]; gate != nil {
+		gate.RLock()
+		defer gate.RUnlock()
+	}
 	started := time.Now()
 	var cmd *exec.Cmd
 	switch in.Participant.Provider {

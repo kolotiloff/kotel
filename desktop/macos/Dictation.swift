@@ -191,7 +191,7 @@ final class ComposerDictation: NSObject, URLSessionDownloadDelegate, @unchecked 
             var row: [String: Any] = ["id": model.id, "name": model.name, "size": model.size]
             row["description"] = model.description
             if let job = activeDownloads[model.id] {
-                row["state"] = job.installing && model.recognizer == .vosk ? "installing" : "downloading"
+                row["state"] = job.installing ? "installing" : "downloading"
                 row["bytesDownloaded"] = job.bytesDownloaded
             } else if installedURL(model) != nil {
                 row["state"] = "installed"

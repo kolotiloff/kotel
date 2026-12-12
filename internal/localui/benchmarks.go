@@ -12,14 +12,16 @@ import (
 )
 
 func isBenchmarkRoute(path string) bool {
+	return path == "/api/benchmarks" || path == "/api/benchmarks/run-report" || isBenchmarkMutation(path)
+}
+
+func isBenchmarkMutation(path string) bool {
 	switch path {
-	case "/api/benchmarks",
-		"/api/benchmarks/start",
+	case "/api/benchmarks/start",
 		"/api/benchmarks/cancel",
 		"/api/benchmarks/profile-save",
 		"/api/benchmarks/profile-delete",
-		"/api/benchmarks/run-delete",
-		"/api/benchmarks/run-report":
+		"/api/benchmarks/run-delete":
 		return true
 	}
 	return false

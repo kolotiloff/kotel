@@ -43,7 +43,11 @@ func openSplitStore(ctx context.Context, root string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	if _, err := db.ExecContext(ctx, taskEditRequestsSchema+sharedChatCacheSchema+localAgentsComputerSchema+machineHoldsSchema); err != nil {
+	if _, err := db.ExecContext(ctx, taskEditRequestsSchema+sharedChatCacheSchema+localAgentsComputerSchema+machineHoldsSchema+netAgentVersionsSchema+netAgentInstallsSchema); err != nil {
+		db.Close()
+		return nil, err
+	}
+	if err := ensureAgentCLIColumns(db); err != nil {
 		db.Close()
 		return nil, err
 	}

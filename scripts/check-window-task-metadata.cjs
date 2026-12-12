@@ -97,7 +97,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     };
 
     const pending = page.getByText('Ожидаем подтверждения изменения от компьютера-источника', {exact: true});
-    const confirmed = page.locator('.am-chat-footer .am-toast[role=status]').filter({
+    const confirmed = page.locator('#notices .am-toast[role=status]').filter({
       has: page.getByText('Изменение задачи подтверждено', {exact: true}),
     });
     const acknowledge = async () => {
@@ -168,7 +168,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await rename();
     await pending.waitFor();
     result = 'rejected';
-    const rejected = page.locator('.am-chat-footer .am-toast[role=status]').filter({
+    const rejected = page.locator('#notices .am-toast[role=status]').filter({
       has: page.getByText('Название задачи уже изменилось', {exact: true}),
     });
     await rejected.waitFor();

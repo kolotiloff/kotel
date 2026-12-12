@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS local_agents (
  id TEXT PRIMARY KEY,
  name TEXT NOT NULL,
  endpoint_id TEXT NOT NULL REFERENCES local_endpoints(id),
+ harness TEXT NOT NULL DEFAULT '',
  model TEXT NOT NULL DEFAULT '',
  read_only INTEGER NOT NULL DEFAULT 0,
  effort TEXT NOT NULL DEFAULT 'medium',
@@ -243,6 +244,9 @@ func (s *Store) SetLocalEndpointAutoLoadBlocked(id string, blocked bool) error {
 }
 
 func ensureLocalEndpointColumns(db *sql.DB) error {
+	if err := ensureColumn(db, "local_agents", "harness", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
 	cols := []struct {
 		name string
 		def  string
@@ -289,12 +293,19 @@ func (s *Store) SaveLocalAgent(agent localagent.AgentConfig) error {
 	if agent.ID == "" || agent.Name == "" || agent.EndpointID == "" {
 		return errors.New("local agent requires id, name and endpoint_id")
 	}
+	switch agent.Harness {
+	case "", "kotel":
+		agent.Harness = ""
+	case "opencode", "qwen-code":
+	default:
+		return errors.New("unsupported local harness")
+	}
 	agent.Effort = localagent.NormalizeEffort(agent.Effort)
 	_, err := s.db.Exec(`
 		INSERT INTO local_agents (
 			id, name, endpoint_id, model, read_only, effort,
-			instructions, max_steps, step_timeout_s, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			instructions, max_steps, step_timeout_s, harness, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			name = excluded.name,
 			endpoint_id = excluded.endpoint_id,
@@ -304,10 +315,11 @@ func (s *Store) SaveLocalAgent(agent localagent.AgentConfig) error {
 			instructions = excluded.instructions,
 			max_steps = excluded.max_steps,
 			step_timeout_s = excluded.step_timeout_s,
+			harness = excluded.harness,
 			updated_at = excluded.updated_at
 	`, agent.ID, agent.Name, agent.EndpointID, strings.TrimSpace(agent.Model),
 		boolInt(agent.ReadOnly), agent.Effort, agent.Instructions,
-		agent.MaxSteps, agent.StepTimeoutS, now())
+		agent.MaxSteps, agent.StepTimeoutS, agent.Harness, now())
 	return err
 }
 
@@ -317,11 +329,11 @@ func (s *Store) LocalAgent(id string) (localagent.AgentConfig, bool, error) {
 	var readOnly int
 	err := s.db.QueryRow(`
 		SELECT id, name, endpoint_id, model, read_only, effort,
-		       instructions, max_steps, step_timeout_s
+		       instructions, max_steps, step_timeout_s, harness
 		FROM local_agents WHERE id = ?
 	`, strings.TrimSpace(id)).Scan(
 		&a.ID, &a.Name, &a.EndpointID, &a.Model, &readOnly,
-		&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepTimeoutS,
+		&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepTimeoutS, &a.Harness,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return localagent.AgentConfig{}, false, nil
@@ -337,7 +349,7 @@ func (s *Store) LocalAgent(id string) (localagent.AgentConfig, bool, error) {
 func (s *Store) ListLocalAgents() ([]localagent.AgentConfig, error) {
 	rows, err := s.db.Query(`
 		SELECT id, name, endpoint_id, model, read_only, effort,
-		       instructions, max_steps, step_timeout_s
+		       instructions, max_steps, step_timeout_s, harness
 		FROM local_agents ORDER BY name, id
 	`)
 	if err != nil {
@@ -350,7 +362,7 @@ func (s *Store) ListLocalAgents() ([]localagent.AgentConfig, error) {
 		var readOnly int
 		if err := rows.Scan(
 			&a.ID, &a.Name, &a.EndpointID, &a.Model, &readOnly,
-			&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepTimeoutS,
+			&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepTimeoutS, &a.Harness,
 		); err != nil {
 			return nil, err
 		}
@@ -513,19 +525,19 @@ func buildLocalSnapshotTx(tx *sql.Tx, agentSelector string) (localagent.TaskSnap
 	var err error
 	if agentID != "" {
 		err = tx.QueryRow(`
-			SELECT id, name, endpoint_id, model, read_only, effort, instructions, max_steps, step_timeout_s
+			SELECT id, name, endpoint_id, model, read_only, effort, instructions, max_steps, step_timeout_s, harness
 			FROM local_agents WHERE id = ?
 		`, agentID).Scan(
 			&a.ID, &a.Name, &a.EndpointID, &a.Model, &readOnly,
-			&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepTimeoutS,
+			&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepTimeoutS, &a.Harness,
 		)
 	} else {
 		err = tx.QueryRow(`
-			SELECT id, name, endpoint_id, model, read_only, effort, instructions, max_steps, step_timeout_s
+			SELECT id, name, endpoint_id, model, read_only, effort, instructions, max_steps, step_timeout_s, harness
 			FROM local_agents ORDER BY name COLLATE NOCASE ASC LIMIT 1
 		`).Scan(
 			&a.ID, &a.Name, &a.EndpointID, &a.Model, &readOnly,
-			&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepTimeoutS,
+			&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepTimeoutS, &a.Harness,
 		)
 	}
 	if errors.Is(err, sql.ErrNoRows) {
@@ -645,11 +657,21 @@ func (s *Store) SaveTaskTelemetry(taskID string, t *localagent.TaskTelemetry) er
 	if taskID == "" || t == nil {
 		return nil
 	}
+	st, err := s.storeForTask(taskID)
+	if err != nil {
+		return err
+	}
+	return saveTaskTelemetry(st.db, taskID, t)
+}
+
+func saveTaskTelemetry(q interface {
+	Exec(string, ...any) (sql.Result, error)
+}, taskID string, t *localagent.TaskTelemetry) error {
 	raw, err := json.Marshal(t)
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec(`
+	_, err = q.Exec(`
 		INSERT INTO task_local_telemetry (task_id, telemetry_json, updated_at)
 		VALUES (?, ?, ?)
 		ON CONFLICT(task_id) DO UPDATE SET
@@ -665,8 +687,12 @@ func (s *Store) TaskTelemetry(taskID string) (*localagent.TaskTelemetry, error) 
 	if taskID == "" {
 		return nil, nil
 	}
+	st, err := s.storeForTask(taskID)
+	if err != nil {
+		return nil, err
+	}
 	var raw string
-	err := s.db.QueryRow(`SELECT telemetry_json FROM task_local_telemetry WHERE task_id = ?`, taskID).Scan(&raw)
+	err = st.db.QueryRow(`SELECT telemetry_json FROM task_local_telemetry WHERE task_id = ?`, taskID).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

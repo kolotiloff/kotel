@@ -5,24 +5,26 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
 )
 
 // RunOptions configures one execution of Kotel's built-in local harness.
 type RunOptions struct {
-	SessionID   string
-	Snapshot    TaskSnapshot
-	Workspace   string
-	FullAccess  bool
-	OwnerChat   bool
-	Messenger   bool
-	SkillRoots  []string // optional override; defaults to <workspace>/.agents/skills + ~/.agents/skills
-	InitialUser string
-	JournalPath string
-	Client      LLMClient
-	Sink        TaskSink
-	Emit        func(Event)
+	HarnessRoot, HarnessVersion string
+	SessionID                   string
+	Snapshot                    TaskSnapshot
+	Workspace                   string
+	FullAccess                  bool
+	OwnerChat                   bool
+	Messenger                   bool
+	SkillRoots                  []string // optional override; defaults to <workspace>/.agents/skills + ~/.agents/skills
+	InitialUser                 string
+	JournalPath                 string
+	Client                      LLMClient
+	Sink                        TaskSink
+	Emit                        func(Event)
 }
 
 // RunResult summarizes the outcome of one harness run.
@@ -94,16 +96,30 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 		emit = func(Event) {}
 	}
 	model := opts.Snapshot.EffectiveModel()
-	if model == "" {
-		return RunResult{Failure: "missing_model"}, errors.New("local agent model is required")
-	}
-	client := opts.Client
-	if client == nil {
-		client = NewOpenAIClient(opts.Snapshot.Endpoint)
-	}
 	sessionID := strings.TrimSpace(opts.SessionID)
 	if sessionID == "" {
 		sessionID = "local-session"
+	}
+
+	client := opts.Client
+	if client == nil {
+		client = NewOpenAIClient(opts.Snapshot.Endpoint)
+		if opts.Snapshot.Endpoint.usesNInferRuntime() {
+			// Resolve once per run, including resumes, before sending any chat.
+			listCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+			models, err := client.ListModels(listCtx)
+			cancel()
+			if err == nil {
+				model, err = selectNInferModel(model, models)
+			}
+			if err != nil {
+				emit(Event{Type: "failed", Failure: "provider_error", Text: err.Error()})
+				return RunResult{SessionID: sessionID, Failure: "provider_error"}, err
+			}
+		}
+	}
+	if model == "" {
+		return RunResult{Failure: "missing_model"}, errors.New("local agent model is required")
 	}
 
 	profile := ResolveEffortProfile(opts.Snapshot)
@@ -125,6 +141,9 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 		return RunResult{SessionID: sessionID, Model: model, Failure: "uncertain_tool_outcome"}, unresolved
 	}
 
+	if h := opts.Snapshot.Agent.Harness; h != "" && h != "kotel" {
+		return runExternalHarness(ctx, opts, journal, history, sessionID, model, emit)
+	}
 	toolbox := NewToolbox(opts.Workspace, opts.Snapshot.Agent.ReadOnly, opts.FullAccess, opts.Messenger, opts.Sink, profile.StepTimeout)
 	if !opts.Messenger {
 		roots := opts.SkillRoots
@@ -303,7 +322,7 @@ stepLoop:
 			CachedTokens:    accCached,
 			OutputTokens:    accOutput,
 			ContextUsed:     ctxUsed,
-			ContextCapacity: int64(opts.Snapshot.Endpoint.ContextWindow),
+			ContextCapacity: int64(EffectiveContextWindow(opts.Snapshot.Endpoint.ContextWindow)),
 			Breakdown:       estimateContextBreakdown(history, skillsChars, ctxUsed),
 			Steps:           append([]StepTelemetry(nil), stepTelemetry...),
 		}
@@ -419,8 +438,10 @@ stepLoop:
 				}
 			}
 
+			var command string
 			if !isKotelOp(tc.Function.Name) {
-				emit(Event{Type: "command_start", Title: tc.ID, Text: tc.Function.Name, Description: tc.Function.Arguments})
+				command = adapters.LocalCommandText(tc.Function.Name, tc.Function.Arguments)
+				emit(Event{Type: "command_start", Title: tc.ID, Text: command})
 			}
 
 			outcome := toolbox.Execute(ctx, tc)
@@ -446,8 +467,12 @@ stepLoop:
 				}
 			}
 
-			if !isKotelOp(tc.Function.Name) {
-				emit(Event{Type: "command_end", Title: tc.ID, Text: outcome.Summary})
+			if command != "" {
+				end := Event{Type: "command_end", Title: tc.ID, Text: command}
+				if outcome.IsError {
+					end.Text, end.Description = "failed", command
+				}
+				emit(end)
 			}
 
 			toolMsg := Message{

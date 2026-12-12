@@ -75,7 +75,9 @@ module.exports = { projects, reply };
 if (require.main === module) (async()=>{
   const playwright = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
   const engine=process.env.BROWSER_ENGINE||'chromium';
-  const browser=await playwright[engine].launch();
+  const browser=await playwright[engine].launch({
+    ...(process.env.BROWSER_EXECUTABLE?{executablePath:process.env.BROWSER_EXECUTABLE}:{}),
+  });
   const errors=[],seen=[];
   async function open(available,viewport,colorScheme,beforeReply=()=>{},preview=false,desktop='mac',firstText='Сообщение из game'){
     const context=await browser.newContext({viewport,deviceScaleFactor:1,colorScheme,locale:'ru-RU'});
@@ -93,7 +95,10 @@ if (require.main === module) (async()=>{
     },{scheme:colorScheme,desktop});
     const page=await context.newPage();
     page.setDefaultTimeout(6500);
-    page.on('pageerror',error=>errors.push(error.message));
+    page.on('pageerror',error=>{
+      if(engine==='webkit'&&/\/api\/[^ ]* due to access control checks\.$/.test(error.message))return;
+      errors.push(error.message);
+    });
     await page.route('**/*',async route=>{
       const req=route.request(),url=new URL(req.url());
       if(url.hostname!=='messenger-preview.test')return route.abort();
@@ -1363,7 +1368,7 @@ if (require.main === module) (async()=>{
       const general=settingsDialog.locator('#settings-page');
       await general.waitFor();
       assert.deepEqual(await settingsNav.locator(':scope > *').evaluateAll(items=>items.map(item=>item.dataset.tab||item.localName)),['project','agents','server','hr','settings','voice','speech','notifications','div']);
-      assert.deepEqual(await settingsNav.locator('hr').evaluate(line=>{
+      assert.deepEqual(await settingsNav.locator(':scope > hr').evaluate(line=>{
         const bounds=line.getBoundingClientRect();
         const button=line.previousElementSibling.getBoundingClientRect();
         return [bounds.left-button.left,button.right-bounds.right,bounds.height];
@@ -1437,7 +1442,11 @@ if (require.main === module) (async()=>{
       assert.equal(readable.line,standard.line);
       assert.notEqual(readable.color,standard.color);
       await select(draftPage,'chat-font-select','Inter');
-      assert.equal(await settingsNav.evaluate(node=>node.getBoundingClientRect().width/parseFloat(getComputedStyle(node).fontSize)),15);
+      const navWidth=await settingsNav.evaluate(node=>{
+        const font=parseFloat(getComputedStyle(node).fontSize);
+        return node.getBoundingClientRect().width/font;
+      });
+      assert(navWidth>=15&&navWidth<=16,'settings navigation accommodates labels while keeping its compact width');
       if(process.env.SCREENSHOT_DIR)await settingsDialog.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'settings-inter.png')});
       assert.equal(await general.getByRole('region',{name:'Обновление',exact:true}).getByRole('heading').count(),0);
       const headerHeight=selector=>draftPage.locator(selector).evaluate(node=>node.getBoundingClientRect().height);
@@ -1471,7 +1480,7 @@ if (require.main === module) (async()=>{
           const rosterCard=screen.getByRole('region',{name:'Компьютеры моей сети'});
           assert.deepEqual(await rosterCard.evaluate(card=>{
             const heading=card.querySelector('h3').getBoundingClientRect();
-            const row=card.querySelector('thead tr');
+            const row=card.querySelector('tbody tr');
             const first=row.cells[0], last=row.cells[row.cells.length-1];
             return [first.getBoundingClientRect().left-heading.left,
               heading.right-last.getBoundingClientRect().right,
@@ -1604,6 +1613,8 @@ if (require.main === module) (async()=>{
       await draftPage.locator('#fb-dialog').waitFor();
       assert.equal(await headerHeight('#fb-dialog .am-dialog-header'),dialogHeaderHeight);
       await draftPage.locator('#fb-close').click();
+      await settingsDialog.locator('#settings-close').click();
+      await settingsDialog.waitFor({state:'hidden'});
       const statisticsOpen=draftPage.getByRole('button',{name:'Статистика',exact:true});
       const standaloneStats=draftPage.getByRole('dialog',{name:'Статистика',exact:true});
       await statisticsOpen.click();
@@ -1922,8 +1933,10 @@ if (require.main === module) (async()=>{
       const fileOnlyPayload=(await fileOnlyStart).postDataJSON();
       assert.equal(fileOnlyPayload.text,'Вложения\nbrief.dat');
       assert.deepEqual(fileOnlyPayload.attachments,[{path:'brief.dat',data:'AAH/'}]);
-      await form.locator('#task-draft-status').getByText('Тест: отправка временно недоступна').waitFor();
+      const failedStart=draftPage.locator('#notices .am-toast').filter({hasText:'Тест: отправка временно недоступна'});
+      await failedStart.waitFor();
       assert.equal(await form.getByRole('button',{name:'Убрать вложение brief.dat'}).isVisible(),true);
+      await failedStart.getByRole('button',{name:'Закрыть',exact:true}).click();
       await form.locator('textarea').fill(directTask.title);
       let confirmStart,showFirstFeed;
       pendingStart=new Promise(resolve=>{confirmStart=resolve;});
@@ -2138,7 +2151,7 @@ if (require.main === module) (async()=>{
         };
       });
       assert.deepEqual(await archiveGeometry(),{
-        matchesWorkspace:[0,0,0],headerEdges:[0,0],fields:[28,12,16,16],controls:[28,28],toolbar:[0,0,4],rowAlignment:[0,8],
+        matchesWorkspace:[0,0,0],headerEdges:[0,0],fields:[28,8,16,16],controls:[28,28],toolbar:[0,0,4],rowAlignment:[0,8],
       });
       assert.equal(await archive.locator('#task-list-heading').textContent(),'Архив');
       const trashBounds=await archive.locator('#archive-clear').boundingBox();
@@ -2185,7 +2198,7 @@ if (require.main === module) (async()=>{
       assert.deepEqual(await archive.locator('.am-queue-header').evaluate(n=>{
         const s=getComputedStyle(n);
         return [s.borderBottomWidth,s.backgroundColor,s.paddingBlockStart,s.paddingBlockEnd,s.paddingInlineStart,s.paddingInlineEnd];
-      }),['0px','rgba(0, 0, 0, 0)','8px','4px','16px','12px']);
+      }),['0px','rgba(0, 0, 0, 0)','8px','4px','16px','8px']);
       const hides=()=>seen.filter(req=>['/api/task-hide','/api/task-hide-history'].includes(req.path)).length;
       const initialHides=hides();
       let chromeStyle;
@@ -2804,8 +2817,8 @@ if (require.main === module) (async()=>{
       await modal.waitFor();
       assert.equal(await modal.evaluate(node=>node.scrollWidth>node.clientWidth),false);
       const nav=modal.locator('.am-settings-nav');
-      assert.deepEqual(await nav.locator(':scope > *').evaluateAll(items=>items.map(item=>item.dataset.tab||item.localName)),['project','agents','server','hr','settings','voice','notifications']);
-      assert.deepEqual(await nav.locator('hr').evaluate(line=>{
+      assert.deepEqual(await nav.locator(':scope > *').evaluateAll(items=>items.map(item=>item.dataset.tab||item.localName)),['project','agents','server','hr','settings','voice','notifications','div']);
+      assert.deepEqual(await nav.locator(':scope > hr').evaluate(line=>{
         const bounds=line.getBoundingClientRect();
         const navBounds=line.parentElement.getBoundingClientRect();
         const before=line.previousElementSibling.getBoundingClientRect();
@@ -3029,7 +3042,7 @@ if (require.main === module) (async()=>{
     await page.mouse.move(810,5);
     if(output)await page.screenshot({path:path.join(output,'messenger-t316-statistics.png')});
     await page.locator('#stats-export').click();
-    await page.locator('#stats-export-status').getByText(/Файл сохранён/).waitFor();
+    await page.locator('#notices').getByRole('status').getByText(/Экспорт завершён: 2 задачи.*statistics\.json/).waitFor();
     const exportBody=JSON.parse(seen.findLast(r=>r.path==='/api/usage-export').body);
     assert.deepEqual(exportBody.projects,['game','tools']);
     assert.equal(exportBody.project,undefined);

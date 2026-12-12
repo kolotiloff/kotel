@@ -44,7 +44,7 @@
 #am-concept [data-file-active] > .am-task-toolbar > #list-toggle {
   position:absolute;
   inset-block-start:calc((var(--am-caption-height) - var(--am-control-compact)) / 2);
-  inset-inline-end:var(--am-gap-content);
+  inset-inline-end:var(--am-archive-action-inset,var(--am-space-2));
   z-index:7;
 }
 #am-concept .am-queue-collapsed[data-file-active] .am-file-header:has(.am-file-menu-button:not([hidden])) {

@@ -574,7 +574,7 @@
   }
   let lastLocalModelsVersion='',onLocalModelsVersion=null;
   function setLocalModelsVersionHandler(fn){onLocalModelsVersion=typeof fn==='function'?fn:null;}
-  window.__kotelLocalAPI={api,postAPI,showError,showNotice,syncSelects,setLocalAgentNames,setLocalModelsVersionHandler};
+  window.__kotelLocalAPI={api,postAPI,showError,showNotice,downloadNote,downloadNotice,downloadActionIcon,syncSelects,setLocalAgentNames,setLocalModelsVersionHandler};
   api('/api/local-agents',4000).then(r=>{if(r&&r.ok&&r.result&&Array.isArray(r.result.agents))setLocalAgentNames(r.result.agents);}).catch(()=>{});
   function minutes(from,to,now=Date.now()){
     const a=Date.parse(from),b=to?Date.parse(to):now;
@@ -2021,6 +2021,12 @@
       if(notices.length>noticeLimit)closeNotice(notices[0].key);
     }
     renderNotices();
+  }
+  // Progress stays in the settings row. Only a confirmed result gets a card.
+  function downloadNotice(id,title,error='',version=''){
+    if(paneHost)return;
+    const text=error||tr('Установлено')+(version?' · '+version:'');
+    addNotice('download-'+id+'-'+Date.now(),error?'bad':'good',title,text);
   }
   function collectNotices(){
     // T-129: the background program was started inside an agent's sandbox.
@@ -4443,7 +4449,7 @@
       $('answer-kpi-speed').textContent=formatTokRate(tel.tokens_per_sec);
       $('answer-kpi-avg').textContent=formatTokRate(tel.avg_tokens_per_sec||tel.tokens_per_sec);
       $('answer-kpi-ttft').textContent=formatTTFT(tel.ttft_ms);
-      $('answer-kpi-cache').textContent=tel.prompt_tokens>0?Math.round(tel.cache_hit_percent)+'%':'—';
+      $('answer-kpi-cache').textContent=tel.prompt_tokens>0?Math.round(tel.cache_hit_percent||0)+'%':'—';
     }
 
     const bd=tel?.breakdown;
@@ -4516,7 +4522,7 @@
           el('td',s.action||'—'),
           el('td',formatTokRate(s.tokens_per_sec)),
           el('td',formatTTFT(s.ttft_ms)),
-          el('td',s.prompt_tokens>0?(Math.round(s.cache_hit_percent)+'%'):'—')
+          el('td',s.prompt_tokens>0?(Math.round(s.cache_hit_percent||0)+'%'):'—')
         );
         return trRow;
       }));
@@ -4524,7 +4530,7 @@
       stepsBody.replaceChildren();
     }
 
-    if(menu.matches(':popover-open'))positionPopover(menu,trigger,null,true);
+    if(menu.matches(':popover-open'))positionPopover(menu,activeTokenTrigger||trigger,null,true);
   }
   async function sendTaskDraft(event){
     event?.preventDefault();
@@ -4650,7 +4656,9 @@
       return;
     }
     if(task){renderFeed({...task,quiet:feed.task.quiet,context_window:feed.task.context_window,telemetry:feed.task.telemetry,usage:feed.task.usage??task.usage},prependHistory);restoreRecalledNotes();return;}
-    $('answer-token-menu').hidePopover();
+    if(!shared||activeTokenTrigger!==$('shared-tokens')||sharedChat?.peer!==shared.p.peer||sharedChat?.task.id!==shared.t.id){
+      $('answer-token-menu').hidePopover();
+    }
     $('compose').hidden=true;$('lost-bar').hidden=true;feedSignature='';$('to-bottom').hidden=true;
     feedShown='';feedNeedsPosition=false;
     if(shared){renderSharedTask(shared.t,shared.p);return;}
@@ -4779,6 +4787,7 @@
         const reconnected=peerOnline&&!sharedChat.peerOnline;
         const resumed=finishedStates.includes(sharedChat.task.state)&&!finishedStates.includes(t.state);
         sharedChat.task=t;sharedChat.peerInfo=p;sharedChat.peerOnline=peerOnline;
+        if(resumed)sharedChat.metrics=null;
         if(reconnected||resumed)resumeSharedChatRead();
       }
       renderSharedComposer(sharedChat);
@@ -4825,10 +4834,16 @@
     }else modelEl.hidden=true;
     showComposerAccess($('shared-access'),null,compName,true,t.agent);
     const tokBtn=$('shared-tokens'),tokCount=$('shared-token-count');
-    const hasSharedStats=Boolean(t.tokens>0||t.usage||t.telemetry||textLabel);
+    const hasSharedStats=Boolean(t.tokens>0||t.usage||t.telemetry||t.context_window||textLabel);
     if(hasSharedStats){
       sharedTokenTask={...t,usage:t.usage||(t.tokens>0?{input_tokens:t.tokens,output_tokens:0}:null)};
-      if(t.tokens>0){
+      const speed=t.telemetry?.tokens_per_sec||t.telemetry?.avg_tokens_per_sec||0;
+      if(speed>0){
+        tokCount.textContent=formatTokRate(speed);
+        tokCount.hidden=false;
+        tokBtn.classList.add('has-speed');
+        tokBtn.title=tr('Контекстное окно и статистика');
+      }else if(t.tokens>0){
         tokCount.textContent=tokensText(t.tokens)+tr(' т.');
         tokCount.hidden=false;
         tokBtn.classList.add('has-speed');
@@ -4840,6 +4855,9 @@
         tokBtn.title=tr('Контекстное окно и статистика');
       }
       tokBtn.hidden=false;
+      if(activeTokenTrigger===tokBtn&&$('answer-token-menu').matches(':popover-open')){
+        renderComposerTokens(sharedTokenTask,taskModelLabel(sharedTokenTask),true,true);
+      }
     }else{
       sharedTokenTask=null;
       tokBtn.hidden=true;
@@ -4856,10 +4874,15 @@
   }
   function renderSharedComposer(chat){
     const form=$('shared-compose'),status=$('shared-note-status'),input=$('shared-note-text'),field=$('shared-compose-field');
+    if(!chat.loaded&&!chat.metrics){
+      form.hidden=true;
+      sharedTokenTask=null;
+      return;
+    }
     const running=chat.task.state==='running'&&!chat.task.archived;
     const showInput=chat.loaded&&chat.task.chat_write&&(running||!!chat.attempt||!!chat.sendStatus||!!input.value);
     const revealed=(form.hidden||field.hidden)&&showInput;
-    renderSharedContext(chat.task,chat.peerInfo||sharedSelection()?.p,showInput);
+    renderSharedContext({...chat.task,...chat.metrics},chat.peerInfo||sharedSelection()?.p,showInput);
     if(!showInput){
       if(chat.loaded){
         const comp=chat.peerInfo?.name||sharedComputer(chat.task,chat.peerInfo)||tr('другом компьютере');
@@ -5088,6 +5111,7 @@
     chat.nodes=nodes;
   }
   function applySharedChatPage(chat,page,older,snapshot=false){
+    if(!older)chat.metrics={context_window:page.context_window,telemetry:page.telemetry};
     const {thread}=chat;
     const atEnd=chat.followEnd,previousBefore=chat.before;
     const tailBottom=older?chat.list.lastElementChild?.getBoundingClientRect().bottom:undefined;
@@ -5207,7 +5231,7 @@
         return;
       }else{
         if(!older&&!refresh&&['unavailable','unsupported'].includes(page.state)){
-          chat.loaded=false;renderSharedComposer(chat);
+          chat.loaded=false;chat.metrics=null;renderSharedComposer(chat);
           chat.prefixes=[];chat.parts=[];chat.nodes.clear();chat.list.replaceChildren();chat.status.replaceChildren();
           chat.before='';chat.known='';chat.after='';chat.start=0;
         }
@@ -5471,7 +5495,7 @@
   }
   function isCommandTool(name){return ['bash',"команда",'shell'].includes(name);}
   const coordinatorToolCaptions={
-    list_agents:()=>tr('Список агентов'), agent_version:()=>tr('Версия агента'),
+    list_agents:()=>tr('Список агентов'), update_agent_cli:()=>tr('Обновление CLI'), agent_version:()=>tr('Версия агента'),
     start_task:()=>tr('Запустить задачу'), review_task:()=>tr('Проверить задачу'),
     wait:()=>tr('Ожидание события'), tasks:()=>tr('Список задач'), answer:()=>tr('Ответить исполнителю'),
     continue_task:()=>tr('Продолжить задачу'), archive_task:()=>tr('Архивировать задачу'),
@@ -7730,6 +7754,49 @@
   const agentAccountDoorPath='M9.5 8V5a2.3 2.3 0 0 1 2.3-2.3H19a2.3 2.3 0 0 1 2.3 2.3v14a2.3 2.3 0 0 1-2.3 2.3h-7.2a2.3 2.3 0 0 1-2.3-2.3v-3';
   const agentLoginIconPaths=[agentAccountDoorPath,'M2.7 12H15.8M12.3 8.5l3.5 3.5-3.5 3.5'];
   const agentLogoutIconPaths=[agentAccountDoorPath,'M17 12H2.7m4-4-4 4 4 4'];
+  const cliReleases=new Map(),cliUpdating=new Set();
+  let cliChecking=false;
+  async function checkCLIReleases(){
+    if(cliChecking||cliUpdating.size)return;
+    cliChecking=true;cliReleases.clear();renderAgents();
+    try{
+      const {result}=await postAPI('/api/cli-check-updates',{},20000);
+      for(const item of result||[])cliReleases.set(item.id,item);
+    }catch(error){showError(error);}
+    finally{cliChecking=false;renderAgents();}
+  }
+  async function updateCLI(provider){
+    if(cliChecking||cliUpdating.has(provider))return;
+    cliUpdating.add(provider);renderAgents();
+    try{
+      let {result}=await postAPI('/api/cli-update',{id:provider});
+      while(result.request_id&&['waiting','running'].includes(result.state)){
+        await new Promise(resolve=>setTimeout(resolve,1500));
+        ({result}=await postAPI('/api/cli-update-status',{id:result.request_id}));
+      }
+      const message={
+        updated:tr('Обновлено')+' · '+result.previous_version+' → '+result.version,
+        unchanged:tr('Версия не изменилась')+' · '+result.version,
+        busy:tr('Агент занят. Дождитесь завершения работы.'),
+        not_installed:tr('CLI не найден'),
+        failed:tr('Не удалось обновить CLI')
+      }[result.state]||tr('Результат обновления неизвестен. Проверьте версию.');
+      cliReleases.delete(provider);
+      noteRow(provider+':program',message,15000);
+      if(result.version)await checkCard(provider,true);
+    }catch(error){cliReleases.delete(provider);showError(error);}
+    finally{cliUpdating.delete(provider);renderAgents();}
+  }
+  function cliReleaseNote(item){
+    if(cliChecking)return tr('Проверяем обновления…');
+    if(!item)return '';
+    const version=item.version?item.version+' · ':'';
+    if(item.state==='available')return item.version+' → '+item.latest_version;
+    if(item.state==='current')return version+tr('Установлена последняя версия');
+    if(item.state==='newer')return version+tr('Установленная версия новее');
+    if(item.state==='not_installed')return tr('CLI не найден');
+    return version+tr('Не удалось проверить обновления');
+  }
   function renderAgents(){
     if($('window-setup-dialog')?.open)renderSetupAgent();
     if($('agent-setup').open)renderAgentSetupDetails(setupProvider);
@@ -7740,14 +7807,18 @@
     if(!roster){
       roster=el('section',undefined,'am-agent-roster am-settings-roster');
       roster.dataset.agentGroup='local';
-      const title=el('h3',tr('Доступные агенты'),'am-settings-card-title');
+      const title=el('h3',undefined,'am-settings-card-title am-local-roster-title');
       title.id='agents-roster-title';
+      const check=iconButton(tr('Проверить обновления CLI'),['M20 4v6h-6m6 0a8 8 0 1 0 0 4'],false,checkCLIReleases);
+      check.id='cli-check-updates';
+      title.append(el('span',tr('Доступные агенты')),check);
       roster.setAttribute('aria-labelledby',title.id);
       roster.append(title);
       live.replaceChildren(roster);
       live.dataset.localGroups='';
     }
-    roster.firstElementChild.textContent=tr('Доступные агенты');
+    roster.firstElementChild.firstElementChild.textContent=tr('Доступные агенты');
+    $('cli-check-updates').disabled=cliChecking||cliUpdating.size>0;
     for(const provider of Object.keys(names)){
       if(provider==='local')continue;
       const a=(view?.agents||[]).find(x=>x.agent===provider);
@@ -7760,7 +7831,8 @@
       card.dataset.provider=provider;
       // Paths also identify the action handlers, even when the visible text is unchanged.
       card.dataset.selection=JSON.stringify([cli,environment]);
-      const busy=checking.has(provider);
+      const updating=cliUpdating.has(provider),release=cliReleases.get(provider);
+      const busy=checking.has(provider)||updating;
       card.setAttribute('aria-busy',String(busy));
       const head=el('div',undefined,'am-agent-head');
       const details=el('div',undefined,'am-access-text');
@@ -7770,16 +7842,21 @@
       const version=cli&&check?.version?.state==='reported'?check.version.value:'';
       const programNote=rowNote.get(provider+':program')||
         (!installed&&(setupNotes.get(provider+':find')||setupNotes.get(provider+':program')));
-      const caption=programNote||(installed
+      const caption=(updating?tr('Обновляем CLI…'):'')||programNote||(installed&&cliReleaseNote(release))||(installed
         ?(version?tr('Установлена версия {version}').replace('{version}',()=>version):tr('Установлен'))
         :missing?tr('Не установлен'):tr('Проверяем'));
       const status=el('p',caption,'am-access-note am-agent-version');
       if(programNote)status.setAttribute('role','status');
-      else if(version&&check.tested==='newer')status.title=tr('Kotel проверен с версией ')+check.tested_version+tr('. Если задачи завершаются ошибкой, попробуйте проверенную версию.');
+      else if(version&&check?.tested==='newer')status.title=tr('Kotel проверен с версией ')+check.tested_version+tr('. Если задачи завершаются ошибкой, попробуйте проверенную версию.');
       details.append(heading,status);
       head.append(details);
       const controls=el('div',undefined,'am-agent-roster-actions');
       if(installed){
+        if(release&&['available','unknown'].includes(release.state)&&release.version){
+          const update=iconButton(tr('Обновить')+' '+agentCLIName(provider),downloadIconPaths,false,()=>updateCLI(provider));
+          update.disabled=busy||cliChecking;
+          controls.append(update);
+        }
         const authNote=rowNote.get(provider+':auth');
         if(authNote){
           const note=el('span',authNote,'am-access-note');
@@ -7793,7 +7870,7 @@
           account.disabled=busy;
           controls.append(account);
         }
-        if(cli&&!programNote){
+        if(cli&&!programNote&&!updating){
           const remove=iconButton(tr('Удалить'),[],false,()=>uninstallAgent(provider));
           remove.replaceChildren($('archive-clear').querySelector('svg').cloneNode(true));
           controls.append(remove);
@@ -10595,7 +10672,9 @@
   $('lang-select').value=amLang;enhanceSelect($('lang-select'));enhanceSelect($('theme-select'));enhanceSelect($('project-select'),false,sidebarFilterIcon);enhanceSelect($('project-select-second'));enhanceSelect($('agent-filter'),false,sidebarFilterIcon);enhanceSelect($('stats-project'));enhanceSelect($('stats-agent'));enhanceSelect($('stats-model'));enhanceSelect($('host-scope'));enhanceSelect($('host-address'));
   if($('local-ep-engine'))enhanceSelect($('local-ep-engine'));
   if($('local-ep-mem'))enhanceSelect($('local-ep-mem'));
+  if($('local-ep-share'))enhanceSelect($('local-ep-share'));
   if($('local-ag-ep'))enhanceSelect($('local-ag-ep'));
+  if($('local-ag-harness'))enhanceSelect($('local-ag-harness'));
   enhanceSelect($('team-policy'));
   enhanceSelect($('project-settings-select'),false,null,$('project-name-control'));
   if(taskSidebarPreview){
@@ -10632,19 +10711,26 @@
   }
   const voiceMB=new Intl.NumberFormat(amLocale,{style:'unit',unit:'megabyte',maximumFractionDigits:0});
   const voiceGB=new Intl.NumberFormat(amLocale,{style:'unit',unit:'gigabyte',maximumFractionDigits:2});
+  const downloadKB=new Intl.NumberFormat(amLocale,{style:'unit',unit:'kilobyte',maximumFractionDigits:0});
   const downloadedMB=new Intl.NumberFormat(amLocale,{maximumFractionDigits:0});
   const voicePercent=new Intl.NumberFormat(amLocale,{style:'percent'});
   function voiceSize(bytes){
     return bytes>=1e9?voiceGB.format(bytes/1e9):voiceMB.format(bytes/1e6);
   }
-  function downloadNote(node,active,received,total,label,rest){
+  function downloadNote(node,active,received,total,label,rest,phase='downloading'){
+    const phases={preparing:tr('Подготовка…'),verifying:tr('Проверка файлов…'),extracting:tr('Распаковка…'),
+      installing:tr('Установка…'),publishing:tr('Установка…'),cancelling:tr('Отмена загрузки…')};
+    if(active&&phases[phase]){active=false;rest=phases[phase];}
     let caption=rest;
     if(active){
-      const bytes=Math.min(total,Math.max(0,received||0));
+      const bytes=Math.min(total>0?total:Infinity,Math.max(0,received||0));
+      const small=total>0&&total<1e6;
+      const unit=small?1e3:1e6;
       const percent=total>0?Math.floor(100*bytes/total):0;
       caption=total>0?tr('Загрузка, {downloaded} из {total} ({percent})')
-        .replace('{downloaded}',downloadedMB.format(bytes/1e6)).replace('{total}',voiceMB.format(total/1e6))
-        .replace('{percent}',voicePercent.format(percent/100)):tr('Загрузка…');
+        .replace('{downloaded}',downloadedMB.format(bytes/unit)).replace('{total}',(small?downloadKB:voiceMB).format(total/unit))
+        .replace('{percent}',voicePercent.format(percent/100))
+        :bytes?tr('Загрузка, {size}…').replace('{size}',bytes<1e6?downloadKB.format(bytes/1e3):voiceSize(bytes)):tr('Загрузка…');
       node.setAttribute('role','progressbar');
       node.setAttribute('aria-label',label);
       if(total>0)node.setAttribute('aria-valuenow',String(percent));else node.removeAttribute('aria-valuenow');
@@ -10654,11 +10740,12 @@
     }
     if(node.textContent!==caption){node.textContent=caption;node.dataset.tooltip=caption;}
   }
-  function voiceActionIcon(button,action,label,name){
+  function downloadActionIcon(button,action,label,name){
     if(button.dataset.action!==action){
       const cancel=action==='cancel'||action==='cancel-download';
       button.classList.toggle('am-update-cancel',cancel);
       if(cancel)button.replaceChildren(updateProgressIcon(),svgIcon(closeIconPaths));
+      else if(action==='wait')button.replaceChildren(updateProgressIcon());
       else if(action==='download')button.replaceChildren(svgIcon(downloadIconPaths));
       else button.replaceChildren($('archive-clear').querySelector('svg').cloneNode(true));
       button.dataset.action=action;
@@ -10740,13 +10827,16 @@
           model.removalError?tr('Не удалось удалить модель'):'';
         const status=item.subtitle;
         status.classList.toggle('am-status-bad',model.state==='error'||!!removalError);
-        downloadNote(status,downloading,model.bytesDownloaded,model.size,tr('Загрузка модели')+' '+model.name,
+        downloadNote(status,downloading||installing,model.bytesDownloaded,model.size,tr('Загрузка модели')+' '+model.name,
           removalError||(model.state==='error'?tr('Не удалось загрузить модель'):
-            installing?tr('Проверка файлов…'):installed?tr('Загружено'):tr('Не загружено')));
+            installed?tr('Загружено'):tr('Не загружено')),installing?'verifying':'downloading');
+        if(item.button.dataset.action==='cancel-download'&&(installed||model.state==='error')){
+          downloadNotice('dictation-'+model.id,tr('Диктовка')+' · '+model.name,installed?'':status.textContent);
+        }
         const action=installed?'remove-model':downloading||installing?'cancel-download':'download';
         const label=installed?tr('Удалить модель'):action==='cancel-download'?tr('Отменить загрузку'):
           model.state==='error'?tr('Повторить'):tr('Загрузить');
-        voiceActionIcon(item.button,action,label,model.name);
+        downloadActionIcon(item.button,action,label,model.name);
         item.button.removeAttribute('aria-disabled');
       }
     };
@@ -11197,10 +11287,13 @@
         const bytes=voice.package_size||voice.size;
         size.textContent=bytes?voiceSize(bytes):'';
         downloadNote(note,voice.downloading,voice.transferred,voice.size,tr('Загрузка голоса')+' '+voice.name,
-          voice.installed?tr('Загружено'):tr('Не загружено'));
+          voice.installed?tr('Загружено'):tr('Не загружено'),voice.download_phase);
+        if(button.dataset.action==='cancel'&&!voice.downloading&&(voice.installed||payload.download_error)){
+          downloadNotice('speech-'+voice.id,tr('Озвучка')+' · '+voice.name,voice.installed?'':tr('Не удалось загрузить голос'));
+        }
         const action=voice.downloading?'cancel':voice.installed?'remove':'download';
         const label=voice.downloading?tr('Отменить загрузку'):voice.installed?tr('Удалить голос'):tr('Загрузить');
-        voiceActionIcon(button,action,label,voice.name);
+        downloadActionIcon(button,action,label,voice.name);
         preview.hidden=!voice.installed;
         preview.dataset.language=voice.language;
         paintSample(preview,playing==='sample:'+voice.id,voice.name);

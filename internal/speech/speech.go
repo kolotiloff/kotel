@@ -17,14 +17,15 @@ import (
 )
 
 type voiceState struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Language    string `json:"language"`
-	Size        int64  `json:"size"`
-	PackageSize int64  `json:"package_size"`
-	Transferred int64  `json:"transferred"`
-	Installed   bool   `json:"installed"`
-	Downloading bool   `json:"downloading"`
+	DownloadPhase string `json:"download_phase,omitempty"`
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	Language      string `json:"language"`
+	Size          int64  `json:"size"`
+	PackageSize   int64  `json:"package_size"`
+	Transferred   int64  `json:"transferred"`
+	Installed     bool   `json:"installed"`
+	Downloading   bool   `json:"downloading"`
 }
 
 type State struct {
@@ -98,6 +99,9 @@ func (m *Manager) stateLocked() State {
 		entry := voiceState{ID: v.name, Name: v.label, Language: v.language, Size: v.size, PackageSize: v.size, Installed: runtimeReady && m.voiceReady(v)}
 		if active := m.active; active != nil && active.id == v.name {
 			entry.Downloading, entry.Size, entry.Transferred = true, active.size, active.done.Load()
+			if entry.Transferred >= entry.Size || (active.size > v.size && entry.Transferred == m.engine.size) {
+				entry.DownloadPhase = "verifying"
+			}
 		}
 		if entry.Installed && (state.Selected == "" || string(selected) == v.name) {
 			state.Selected = v.name
@@ -166,6 +170,9 @@ func (m *Manager) start(v voice) {
 	runtimeReady, voiceReady := m.engineReady(), m.voiceReady(v)
 	ctx, cancel := context.WithTimeout(m.ctx, 20*time.Minute)
 	d := &download{id: v.name, cancel: cancel, size: v.size}
+	if voiceReady {
+		d.size = 0
+	}
 	if !runtimeReady {
 		d.size += m.engine.size
 	}

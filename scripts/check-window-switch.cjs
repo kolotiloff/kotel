@@ -347,8 +347,9 @@ async function assertOpening(loader) {
       assert.equal(await draftText.inputValue(), 'Первая задача');
       await draftText.press('Enter');
       rejectDraft();
-      await page.locator('#task-draft-status').getByText('Агент не авторизован', {exact: true}).waitFor();
+      await page.locator('#notices .am-toast').getByText('Агент не авторизован', {exact: true}).waitFor();
       await firstBubble.waitFor({state:'hidden'});
+      await page.locator('#notices .am-toast').getByRole('button',{name:'Закрыть',exact:true}).click();
       assert.equal(draftPosts, 1);
       assert.equal(await sending.count(), 0);
       assert.equal(await draftText.inputValue(), 'Первая задача');
@@ -365,7 +366,7 @@ async function assertOpening(loader) {
       assert.equal(duringRetry[0].width, beforeRetry[0].width);
       assert.equal(await draftSend.isDisabled(), true);
       rejectDraft();
-      await page.locator('#task-draft-status').getByText('Агент не авторизован', {exact: true}).waitFor();
+      await page.locator('#notices .am-toast').getByText('Агент не авторизован', {exact: true}).waitFor();
       assert.equal(await draftText.inputValue(), draftMessage);
       assert.equal((await draftField.boundingBox()).height, beforeRetry[0].height);
       assert.equal(await draftSend.isEnabled(), true);

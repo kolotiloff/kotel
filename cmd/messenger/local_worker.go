@@ -92,8 +92,6 @@ func runLocalWorker(args []string) error {
 	var snap localagent.TaskSnapshot
 	var sink localagent.TaskSink
 	var journalPath string
-	var taskStore *core.Store
-	var activeTaskID string
 
 	if dbPath != "" && runID != "" {
 		store, err := core.OpenTaskRunStore(ctx, dbPath, runID)
@@ -101,12 +99,10 @@ func runLocalWorker(args []string) error {
 			return err
 		}
 		defer store.Close()
-		taskStore = store
 
 		sink = &storeTaskSink{store: store, run: runID, receipt: receipt}
 		taskID, folder, err := store.TaskRunMeta(runID)
 		if err == nil {
-			activeTaskID = taskID
 			if workspace == "" {
 				workspace = folder
 			}
@@ -211,8 +207,12 @@ func runLocalWorker(args []string) error {
 		sessionID = "local-standalone"
 	}
 
+	if machineDBPath == "" {
+		machineDBPath = dbPath
+	}
 	enc := json.NewEncoder(os.Stdout)
 	res, err := localagent.Run(ctx, localagent.RunOptions{
+		HarnessRoot: filepath.Join(filepath.Dir(machineDBPath), "harnesses"),
 		SessionID:   sessionID,
 		Snapshot:    snap,
 		Workspace:   workspace,
@@ -222,12 +222,7 @@ func runLocalWorker(args []string) error {
 		InitialUser: promptText,
 		JournalPath: journalPath,
 		Sink:        sink,
-		Emit: func(ev localagent.Event) {
-			if ev.Telemetry != nil && taskStore != nil && activeTaskID != "" {
-				_ = taskStore.SaveTaskTelemetry(activeTaskID, ev.Telemetry)
-			}
-			_ = enc.Encode(ev)
-		},
+		Emit:        func(ev localagent.Event) { _ = enc.Encode(ev) },
 	})
 	if err != nil {
 		return fmt.Errorf("local-worker failed (%s): %w", res.Failure, err)

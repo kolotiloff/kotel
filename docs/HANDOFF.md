@@ -8,6 +8,20 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+**T-460 implemented on `fix/t-460-v1-0-38-fixes`**, based on `c8f92ad` (v1.0.37), targeting v1.0.38. No package has been released.
+
+1. All five benchmark mutations accept authenticated POST requests. The state and report endpoints remain GET-only. Desktop handler tests cover routing, payloads, wrong methods and bad credentials.
+2. The benchmark picker displays the computer name and keeps existing participant IDs across renames.
+3. Model access uses the same enhanced selector as engine and memory.
+4. Both local and network switches describe pending loads and unloads, including runtime changes initiated elsewhere.
+5. Command events include paths, search terms and shell commands. The feed excludes file bodies and edit payloads.
+6. Each local model call saves and forwards an ordered context and telemetry snapshot (D-380). Readers of shared chats get the overview on the authenticated transcript tail. The popover is accessible outside the hidden local composer.
+7. Endpoint probes propagate failures from either chat request, including error objects inside HTTP 200 responses. A text-only reply no longer claims tool support.
+
+Verification on macOS arm64 passed module verification, vet, focused race tests, legacy and split two-store routing, all four cross-build targets, JS syntax and a Node smoke check of the overview and switch titles. The localagent race suite also passed with an in-memory HTTP transport supplied by a temporary test overlay. The sandbox refused TCP, UDP and Unix socket binds in the full check and prevented browser startup. Re-run the full race suite and browser checks in CI. Installed-window and real multi-device acceptance are pending. No real models were called.
+
+**Next:** T-461 (Windows and Linux dictation) remains queued. T-462 records the owner's request for supervisor-managed updates of installed CLIs across selected computers. Do not duplicate the six updates already in progress.
+
 Branch `fix/local-agent-bind-session-and-e2e` (from `origin/main` `5fac020`, targeting **Kotel v1.0.36**) fixes the remaining blockers preventing local-agent chats from running end-to-end and adds full-stack E2E coverage:
 - `BindTaskSession` (`internal/core/tasks.go`): added `"local"` to the session-binding allowlist so `local-worker`'s first `session_init` event binds cleanly instead of failing with `ErrIdentity` and terminating the worker (`cancelled: context canceled`).
 - Split-store `ProjectStorage` support (`internal/core/project_layout.go`, `internal/core/local_agents.go`, `internal/core/tasks.go`, `internal/core/project_task_runs.go`, `internal/core/project_remote_start.go`): ensured `local_endpoints`, `local_agents`, and `task_local_snapshots` (without legacy `REFERENCES tasks(id)`) exist and migrate cleanly in split-store computer DBs, routed `saveTaskLocalSnapshotTx` to the computer DB transaction (`common`) during split-store local and remote task starts, and fixed `ActiveTasksForLocalEndpoint` to work across split project DBs using `TaskByID` and `state`.

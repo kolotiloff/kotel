@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -37,6 +38,7 @@ type LocalEndpointView struct {
 
 // LocalAgentsStateView returns all saved model endpoints, engines, and named local agents.
 type LocalAgentsStateView struct {
+	Harnesses     []componentVersion       `json:"harnesses"`
 	Engines       []LocalEngineInfo        `json:"engines"`
 	Endpoints     []LocalEndpointView      `json:"endpoints"`
 	NetworkModels []NetworkLocalModel      `json:"network_models,omitempty"`
@@ -94,6 +96,7 @@ func (s *Supervisor) LocalAgentsState() (any, error) {
 		return nil, err
 	}
 	out := LocalAgentsStateView{
+		Harnesses: s.harnesses(nil),
 		Engines:   s.DiscoverLocalEngines(),
 		Endpoints: make([]LocalEndpointView, 0, len(eps)),
 		Agents:    make([]localagent.AgentConfig, 0, len(agents)),
@@ -178,6 +181,9 @@ func (s *Supervisor) resolveEndpointForCheck(ep localagent.EndpointConfig) (loca
 			if strings.TrimSpace(ep.APIKey) == "" {
 				ep.APIKey = prev.APIKey
 			}
+			if strings.TrimSpace(ep.Engine) == "" {
+				ep.Engine = prev.Engine
+			}
 			if strings.TrimSpace(ep.Mode) == "" {
 				ep.Mode = prev.Mode
 			}
@@ -260,6 +266,14 @@ func (s *Supervisor) SaveLocalAgent(payload json.RawMessage) (any, error) {
 	var ag localagent.AgentConfig
 	if err := json.Unmarshal(payload, &ag); err != nil {
 		return nil, errors.New("некорректные настройки локального агента")
+	}
+	if ag.Harness != "" && ag.Harness != "kotel" {
+		if ag.ReadOnly {
+			return nil, errors.New("для режима только чтения выберите Kotel Harness")
+		}
+		if _, path := localagent.ResolveHarness(filepath.Join(s.root, "harnesses"), ag.Harness, ""); path == "" {
+			return nil, errors.New("сначала установите выбранный harness")
+		}
 	}
 	if peer, remoteEPID, ok := localagent.ParseNetworkEndpointID(ag.EndpointID); ok {
 		ref := localagent.EndpointConfig{

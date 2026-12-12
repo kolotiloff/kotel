@@ -34,14 +34,13 @@ type LocalEngineInfo struct {
 	Path            string `json:"path,omitempty"`
 	Version         string `json:"version,omitempty"`
 	LatestVersion   string `json:"latest_version,omitempty"`
+	UpdateState     string `json:"update_state,omitempty"`
 	UpdateAvailable bool   `json:"update_available,omitempty"`
 	Managed         bool   `json:"managed,omitempty"`
 	CanInstall      bool   `json:"can_install,omitempty"`
 	DownloadURL     string `json:"download_url,omitempty"`
-	DownloadedBytes int64  `json:"downloaded_bytes,omitempty"`
-	TotalBytes      int64  `json:"total_bytes,omitempty"`
-	DownloadPhase   string `json:"download_phase,omitempty"`
-	Error           string `json:"error,omitempty"`
+	downloadProgress
+	Error string `json:"error,omitempty"`
 }
 
 // LocalModelRuntimeStatus reports the live process/VRAM state of a managed model.
@@ -71,17 +70,11 @@ type managedEngineProc struct {
 	stderrTail *cappedBuffer
 }
 
-type engineDownloadProgress struct {
-	Downloaded int64
-	Total      int64
-	Phase      string
-}
-
 type localEngineManager struct {
+	harnessMu      sync.Mutex
 	mu             sync.Mutex
 	procs          map[string]*managedEngineProc
-	downloading    map[string]bool
-	progress       map[string]engineDownloadProgress
+	downloads      map[string]*componentDownload
 	engineErrs     map[string]string
 	latestVersions map[string]string
 }
@@ -127,13 +120,9 @@ var (
 // DiscoverLocalEngines inspects this computer for installed inference engines.
 func (s *Supervisor) DiscoverLocalEngines() []LocalEngineInfo {
 	s.localRT.mu.Lock()
-	downloading := make(map[string]bool, len(s.localRT.downloading))
-	for k, v := range s.localRT.downloading {
-		downloading[k] = v
-	}
-	progress := make(map[string]engineDownloadProgress, len(s.localRT.progress))
-	for k, v := range s.localRT.progress {
-		progress[k] = v
+	progress := make(map[string]downloadProgress, len(s.localRT.downloads))
+	for id, d := range s.localRT.downloads {
+		progress[id] = d.downloadProgress
 	}
 	engineErrs := make(map[string]string, len(s.localRT.engineErrs))
 	for k, v := range s.localRT.engineErrs {
@@ -196,13 +185,9 @@ func (s *Supervisor) DiscoverLocalEngines() []LocalEngineInfo {
 			DownloadURL:   sp.downloadURL,
 			Error:         engineErrs[sp.id],
 		}
-		if downloading[sp.id] {
+		if p, active := progress[sp.id]; active {
 			info.State = "downloading"
-			if p, ok := progress[sp.id]; ok {
-				info.DownloadedBytes = p.Downloaded
-				info.TotalBytes = p.Total
-				info.DownloadPhase = p.Phase
-			}
+			info.downloadProgress = p
 			out = append(out, info)
 			continue
 		}
@@ -215,8 +200,9 @@ func (s *Supervisor) DiscoverLocalEngines() []LocalEngineInfo {
 					info.Version = strings.TrimSpace(string(raw))
 				}
 			}
-			if info.LatestVersion != "" && info.Version != "" && info.LatestVersion != info.Version {
-				info.UpdateAvailable = true
+			if _, checked := latestVersions[sp.id]; checked {
+				info.UpdateState = releaseState(info.Version, info.LatestVersion)
+				info.UpdateAvailable = info.Managed && info.UpdateState == "available"
 			}
 		}
 		out = append(out, info)
@@ -306,28 +292,30 @@ func searchBinaryInDir(dir string, binNames []string) string {
 // CheckLocalEngineUpdates queries GitHub for the latest release tags of
 // supported engines and caches them for display in the Engines block.
 func (s *Supervisor) CheckLocalEngineUpdates(ctx context.Context) (any, error) {
-	checks := []struct {
-		id  string
-		url string
-	}{
-		{localagent.EngineLlamaCpp, llamaReleaseAPIURL},
-		{localagent.EngineQwen4Fast, qwen4FastReleaseAPIURL},
-		{localagent.EngineStrata, strataReleaseAPIURL},
-	}
-	found := map[string]string{}
-	for _, c := range checks {
-		if rel, err := fetchGitHubRelease(ctx, c.url); err == nil && rel.TagName != "" {
-			found[c.id] = rel.TagName
+	urls := map[string]string{localagent.EngineLlamaCpp: llamaReleaseAPIURL, localagent.EngineQwen4Fast: qwen4FastReleaseAPIURL, localagent.EngineStrata: strataReleaseAPIURL, localagent.EngineOllama: ollamaReleaseAPIURL}
+	check, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	var wg sync.WaitGroup
+	for _, engine := range s.DiscoverLocalEngines() {
+		if engine.State != "installed" || urls[engine.ID] == "" {
+			continue
 		}
+		wg.Add(1)
+		go func(id string) {
+			defer wg.Done()
+			rel, err := fetchGitHubRelease(check, urls[id])
+			if err != nil {
+				rel.TagName = ""
+			}
+			s.localRT.mu.Lock()
+			defer s.localRT.mu.Unlock()
+			if s.localRT.latestVersions == nil {
+				s.localRT.latestVersions = map[string]string{}
+			}
+			s.localRT.latestVersions[id] = rel.TagName
+		}(engine.ID)
 	}
-	s.localRT.mu.Lock()
-	if s.localRT.latestVersions == nil {
-		s.localRT.latestVersions = map[string]string{}
-	}
-	for k, v := range found {
-		s.localRT.latestVersions[k] = v
-	}
-	s.localRT.mu.Unlock()
+	wg.Wait()
 	return s.LocalAgentsState()
 }
 
@@ -346,39 +334,18 @@ func (s *Supervisor) InstallLocalEngine(ctx context.Context, engineID string) (a
 			return nil, errors.New("сначала выгрузите модели, работающие на этом движке")
 		}
 	}
-	if s.localRT.downloading == nil {
-		s.localRT.downloading = map[string]bool{}
-	}
-	if s.localRT.progress == nil {
-		s.localRT.progress = map[string]engineDownloadProgress{}
+	ctx, err := s.localRT.startDownloadLocked(ctx, engineID)
+	if err != nil {
+		s.localRT.mu.Unlock()
+		return nil, err
 	}
 	if s.localRT.engineErrs == nil {
 		s.localRT.engineErrs = map[string]string{}
 	}
-	if s.localRT.downloading[engineID] {
-		s.localRT.mu.Unlock()
-		return s.LocalAgentsState()
-	}
-	s.localRT.downloading[engineID] = true
-	s.localRT.progress[engineID] = engineDownloadProgress{Phase: "downloading"}
 	delete(s.localRT.engineErrs, engineID)
 	s.localRT.mu.Unlock()
-
-	onProgress := func(downloaded, total int64, phase string) {
-		s.localRT.mu.Lock()
-		if s.localRT.progress == nil {
-			s.localRT.progress = map[string]engineDownloadProgress{}
-		}
-		s.localRT.progress[engineID] = engineDownloadProgress{
-			Downloaded: downloaded,
-			Total:      total,
-			Phase:      phase,
-		}
-		s.localRT.mu.Unlock()
-	}
-
+	onProgress := func(n, total int64, phase string) { s.localRT.reportDownload(engineID, n, total, phase) }
 	var tag string
-	var err error
 	switch engineID {
 	case localagent.EngineLlamaCpp:
 		tag, err = installGitHubEngine(ctx, filepath.Join(s.root, "engines", "llama-cpp"), llamaReleaseAPIURL, exeNames("llama-server"), pickLlamaAsset, pickLlamaCompanionAsset, onProgress)
@@ -391,11 +358,10 @@ func (s *Supervisor) InstallLocalEngine(ctx context.Context, engineID string) (a
 	}
 
 	s.localRT.mu.Lock()
-	delete(s.localRT.downloading, engineID)
-	delete(s.localRT.progress, engineID)
-	if err != nil {
+	err = s.localRT.finishDownloadLocked(engineID, err)
+	if err != nil && !errors.Is(err, errDownloadCancelled) {
 		s.localRT.engineErrs[engineID] = err.Error()
-	} else if tag != "" {
+	} else if err == nil && tag != "" {
 		if s.localRT.latestVersions == nil {
 			s.localRT.latestVersions = map[string]string{}
 		}
@@ -449,6 +415,7 @@ func engineDirName(engineID string) string {
 }
 
 type ghReleaseAsset struct {
+	Size               int64  `json:"size"`
 	Name               string `json:"name"`
 	BrowserDownloadURL string `json:"browser_download_url"`
 }
@@ -656,17 +623,45 @@ func installGitHubEngine(
 	if err := os.MkdirAll(tmpExtract, 0o755); err != nil {
 		return "", err
 	}
-	if err := downloadAndExtractAsset(ctx, assetURL, assetName, filepath.Dir(destDir), tmpExtract, onProgress); err != nil {
-		_ = os.RemoveAll(tmpExtract)
-		return "", err
-	}
+	assets := []ghReleaseAsset{{Name: assetName, BrowserDownloadURL: assetURL}}
 	if companionPicker != nil {
-		if compURL, compName := companionPicker(release.Assets, runtime.GOOS, runtime.GOARCH, assetName); compURL != "" {
-			if err := downloadAndExtractAsset(ctx, compURL, compName, filepath.Dir(destDir), tmpExtract, onProgress); err != nil {
-				_ = os.RemoveAll(tmpExtract)
-				return "", err
+		if u, n := companionPicker(release.Assets, runtime.GOOS, runtime.GOARCH, assetName); u != "" {
+			assets = append(assets, ghReleaseAsset{Name: n, BrowserDownloadURL: u})
+		}
+	}
+	var sum, offset int64
+	for i := range assets {
+		for _, a := range release.Assets {
+			if a.BrowserDownloadURL == assets[i].BrowserDownloadURL {
+				assets[i].Size = a.Size
+				break
 			}
 		}
+		if assets[i].Size <= 0 {
+			sum = 0
+			break
+		}
+		sum += assets[i].Size
+	}
+	for _, asset := range assets {
+		var received int64
+		report := func(n, total int64, phase string) {
+			received = n
+			if len(assets) > 1 || total <= 0 {
+				total = sum
+			}
+			if onProgress != nil {
+				onProgress(offset+n, total, phase)
+			}
+		}
+		if err := downloadAndExtractAsset(ctx, asset.BrowserDownloadURL, asset.Name, filepath.Dir(destDir), tmpExtract, report); err != nil {
+			_ = os.RemoveAll(tmpExtract)
+			return "", err
+		}
+		offset += received
+	}
+	if onProgress != nil {
+		onProgress(offset, sum, "verifying")
 	}
 	if p := searchBinaryInDir(tmpExtract, binNames); p == "" {
 		_ = os.RemoveAll(tmpExtract)
@@ -678,6 +673,13 @@ func installGitHubEngine(
 		_ = os.WriteFile(filepath.Join(tmpExtract, "version.txt"), []byte(release.TagName+"\n"), 0o644)
 	}
 
+	if onProgress != nil {
+		onProgress(offset, sum, "publishing")
+	}
+	if err := ctx.Err(); err != nil {
+		_ = os.RemoveAll(tmpExtract)
+		return "", err
+	}
 	_ = os.RemoveAll(destDir)
 	if err := os.Rename(tmpExtract, destDir); err != nil {
 		_ = os.RemoveAll(tmpExtract)

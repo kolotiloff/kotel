@@ -92,9 +92,11 @@ func TestLocalAgentFullStackOwnerChatAndResume(t *testing.T) {
 				"delta":         map[string]any{"content": reply},
 				"finish_reason": "stop",
 			}},
+			"timings": map[string]any{"predicted_per_second": 87.5},
 			"usage": map[string]any{
-				"prompt_tokens":     120,
-				"completion_tokens": 12,
+				"prompt_tokens":         120,
+				"prompt_tokens_details": map[string]any{"cached_tokens": 60},
+				"completion_tokens":     12,
 			},
 		}
 		b, _ := json.Marshal(chunk)
@@ -223,6 +225,14 @@ func TestLocalAgentFullStackOwnerChatAndResume(t *testing.T) {
 				}
 				if !strings.Contains(joined.String(), wantReply) {
 					t.Fatalf("task events=%q, want substring %q", joined.String(), wantReply)
+				}
+				feed, err := store.TaskFeed(taskID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				tel, window := feed.Task.Telemetry, feed.Task.ContextWindow
+				if tel == nil || tel.TokensPerSec != 87.5 || tel.CacheHitPercent != 50 || tel.Breakdown == nil || window == nil || window.UsedTokens != 132 || window.CapacityTokens != 32768 {
+					t.Fatalf("missing local telemetry on turn %d: %+v %+v", wantTurn, tel, window)
 				}
 				return tk
 			}

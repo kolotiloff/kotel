@@ -129,13 +129,13 @@ async function review(browser, colorScheme, output) {
       return {left,right,width};
     }).sort((first,second)=>first.left-second.left));
     const actionGaps = rects=>rects.slice(1).map((rect,index)=>rect.left-rects[index].right);
-    const sidebarFooter = await actionRects(page.locator('#settings-open, #limits-open, #stats-open'));
-    assert.deepEqual(sidebarFooter.map(rect=>rect.width),[28,28,28]);
-    assert.deepEqual(actionGaps(sidebarFooter),[4,4]);
+    const sidebarFooter = await actionRects(page.locator('#settings-open, #bench-open, #limits-open, #stats-open'));
+    assert.deepEqual(sidebarFooter.map(rect=>rect.width),[28,28,28,28]);
+    assert.deepEqual(actionGaps(sidebarFooter),[4,4,4]);
     const sidebarTop = await actionRects(page.locator('#project-select + button, #sidebar-group + button, #project-new'));
-    assert.deepEqual(actionGaps(sidebarTop),actionGaps(sidebarFooter),'the upper sidebar matches its footer');
+    assert.deepEqual(actionGaps(sidebarTop),[4,4],'the upper sidebar matches its footer');
     const composerFooter = await actionRects(page.locator('#answer-model + button, #answer-access, #answer-tokens'));
-    assert.deepEqual(actionGaps(composerFooter),actionGaps(sidebarFooter),'model, access and usage match the sidebar footer');
+    assert.deepEqual(actionGaps(composerFooter),[4,4],'model, access and usage match the sidebar footer');
     const glyph = locator=>locator.first().evaluate(svg=>{
       const {width,height}=svg.getBoundingClientRect();
       return {width,height,stroke:getComputedStyle(svg).strokeWidth,
@@ -230,8 +230,8 @@ async function review(browser, colorScheme, output) {
       const deleteIcon = row.getByRole('button',{name:'Удалить',exact:true}).locator('svg');
       assert.equal(await iconCenter(deleteIcon),disclosureCenter,'the disclosure and delete icons share a center line');
       const actions = await actionRects(row.getByRole('button'));
-      assert.deepEqual(actions.map(rect=>rect.width),sidebarFooter.map(rect=>rect.width));
-      assert.deepEqual(actionGaps(actions),actionGaps(sidebarFooter),'queue actions match the sidebar footer');
+      assert.deepEqual(actions.map(rect=>rect.width),[28,28,28]);
+      assert.deepEqual(actionGaps(actions),[4,4],'queue actions match the sidebar footer');
     }
     const scrolledDelete = await rows.first().locator('button:last-child > svg').evaluate(icon=>{
       const list=icon.closest('ol');

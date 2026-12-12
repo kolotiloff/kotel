@@ -3,6 +3,7 @@ package supervisor
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -18,6 +19,7 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/journal"
+	"github.com/kolotiloff/agent-messenger/internal/localagent"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
 )
 
@@ -418,7 +420,25 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 				_ = s.store.NoteRunOutput(runID)
 			}
 			model := result.Model
+			previousUsage := result.Usage
 			adapters.ParseTaskEvent(task.Provider, line, &result)
+			// Process readings after RecordTaskRunProcess. A fast reply may
+			// already be buffered in stdout by the time the run is recorded.
+			if task.Provider == "local" && result.Usage != previousUsage && !result.Completed {
+				var usage struct {
+					Telemetry *localagent.TaskTelemetry `json:"telemetry"`
+				}
+				if json.Unmarshal(line, &usage) == nil && usage.Telemetry != nil {
+					if err := s.store.NoteTaskTelemetry(runID, usage.Telemetry); err != nil {
+						journal.Printf("run %s: local telemetry could not be stored: %v", runID, err)
+					}
+				}
+				if task.FromNetwork {
+					s.wakeTaskOutbox()
+				} else {
+					s.notifyWindowChanges()
+				}
+			}
 			live.turnOK.Store(result.Completed && !result.Conflicting && result.Failure == "")
 			if result.Completed && !finalNoted {
 				// T-172: the worker's turn ended. If its process does not

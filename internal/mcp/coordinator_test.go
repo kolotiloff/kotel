@@ -292,7 +292,7 @@ func TestCoordinatorHandshakeAndTools(t *testing.T) {
 	for _, tool := range resp["result"].(map[string]any)["tools"].([]any) {
 		names = append(names, tool.(map[string]any)["name"].(string))
 	}
-	if strings.Join(names, ",") != "list_agents,agent_version,start_task,wait,tasks,answer,continue_task,archive_task,shared_task_cards,hide_task,note_task,task_images,task_output,task_messages,cancel,report_feedback,export_feedback,clear_feedback,update_messenger,cancel_messenger_update,rename_computer,network_invite,remove_computer,transfer_network_server,install_agent_cli,list_local_models,unload_local_model,load_local_model,list_benchmarks,run_benchmark,benchmark_report,project_brief,save_project_context,search_task_archive,set_machine_state" {
+	if strings.Join(names, ",") != "list_agents,agent_version,start_task,wait,tasks,answer,continue_task,archive_task,shared_task_cards,hide_task,note_task,task_images,task_output,task_messages,cancel,report_feedback,export_feedback,clear_feedback,update_messenger,cancel_messenger_update,rename_computer,network_invite,remove_computer,transfer_network_server,update_agent_cli,install_agent_cli,list_local_models,unload_local_model,load_local_model,list_benchmarks,run_benchmark,benchmark_report,project_brief,save_project_context,search_task_archive,set_machine_state" {
 		t.Fatalf("tools %v", names)
 	}
 	var agents struct {
@@ -1579,5 +1579,34 @@ func TestCoordinatorWaitEventSummaryAndInstructions(t *testing.T) {
 	}
 	if ev.TotalTokens == nil || *ev.TotalTokens != 21_500_000 || ev.TotalTokensText != "21.5M" {
 		t.Fatalf("unexpected token summary on report event: %+v", ev)
+	}
+}
+
+func TestCoordinatorCLIUpdateBatch(t *testing.T) {
+	st := newCoordinatorStore(t)
+	c := startCoordinator(t, st, "Game")
+	var got []core.AgentInstall
+	for _, bad := range []map[string]any{
+		{"agent": "local"}, {"agent": "codex", "computers": []string{}}, {"agent": "codex", "computers": []string{"local", "local"}}, {"agent": "codex", "request_id": "bad"}, {"agent": "codex", "args": "anything"},
+	} {
+		if text, ok := c.tool("update_agent_cli", bad, nil); ok {
+			t.Fatalf("accepted %v: %s", bad, text)
+		}
+	}
+	if text, ok := c.tool("update_agent_cli", map[string]any{"agent": "grok-build", "computers": []string{"local", "unpaired"}}, &got); !ok || len(got) != 2 || got[0].Agent != "cursor" || got[0].State != "waiting" || got[1].State != "failed" {
+		t.Fatalf("batch %s %+v", text, got)
+	}
+	req, err := st.ClaimAgentInstallRequest("")
+	if err != nil || !req.Update || req.ID != got[0].ID {
+		t.Fatalf("request %+v %v", req, err)
+	}
+	if err := st.ReplyAgentInstall(req, "busy", "", "agent_busy"); err != nil {
+		t.Fatal(err)
+	}
+	if text, ok := c.tool("update_agent_cli", map[string]any{"request_ids": []string{req.ID, "unknown"}}, &got); !ok || len(got) != 2 || got[0].State != "busy" || got[1].State != "unknown" {
+		t.Fatalf("poll %s %+v", text, got)
+	}
+	if next, err := st.ClaimAgentInstallRequest(""); err != nil || next.ID != "" {
+		t.Fatalf("unexpected update %+v %v", next, err)
 	}
 }
