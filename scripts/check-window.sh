@@ -8,7 +8,7 @@ checks=(
   controls composer-commands update-watch switch benchmarks preferences agent-lifecycle
   message-queue computer-switch project-split chat-work
   stability pictures task-files dictation
-  speech-races task-panes polling task-metadata shared-chat archive-list archive-scroll
+  speech-races task-panes workspace polling task-metadata shared-chat archive-list archive-scroll
 )
 if (( $# == 0 )); then set -- chromium webkit; fi
 for engine in "$@"; do

@@ -118,7 +118,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
           ...json.recent.find(task=>task.project==='game'),id:'game-3',project:'game',title:'Звуки меню'
         });
         if(url.pathname==='/api/window')json.tasks=json.tasks.map(task=>{
-          if(request.frame().parentFrame()&&task.id==='game-1')return {...task,state:'interrupted',can_continue:true,remote:{id:'pc1',name:'Проверочный компьютер'}};
+          // Identical window queries have the same state across documents.
+          if(task.id==='game-1')return {...task,state:'interrupted',can_continue:true,remote:{id:'pc1',name:'Проверочный компьютер'}};
           if(task.id==='game-2')return {...task,remote:undefined,created_at:'',started_at:undefined,owner_question:{id:'fixture-question',text:'Подтвердите проверку'}};
           if(task.id==='game-4'&&remoteCoordinatorStage)return {...task,state:'running',chat_coordinator:remoteCoordinatorStage!=='pending',updated_at:'2026-11-29T12:55:15Z',remote:{id:'pc1',name:'ПК-1',lost:true}};
           if(task.id==='game-4'&&stoppedPrimary)return {...task,state:resumedPrimary?'running':'cancelled',can_continue:!resumedPrimary};
@@ -320,7 +321,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const reportedPath=await checkMissingFile(reportedFiles,reportedMissingPath,false);
     assert.equal(await reportedFiles.getByRole('button').count(),2);
     assert.equal(await reportedFiles.locator('.am-file-counts').count(),0);
-    await reportedPath.evaluate(()=>{window.pauseFixturePolling=true;});
+    await page.evaluate(()=>{window.pauseFixturePolling=true;});
     try {
       await reportedPath.scrollIntoViewIfNeeded();
       await reportedFiles.locator('.am-card-head').hover();
@@ -332,7 +333,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       assert.equal(await pathTooltip.textContent(),'Файл отсутствует на этом компьютере');
       if(output)await reportedFiles.screenshot({path:path.join(output,'missing-file-tooltip-'+engine+'.png'),animations:'disabled'});
     } finally {
-      await reportedPath.evaluate(()=>{window.pauseFixturePolling=false;});
+      await page.evaluate(()=>{window.pauseFixturePolling=false;});
     }
     async function checkFileSpacing(card){
       const measure=()=>card.evaluate(card=>{

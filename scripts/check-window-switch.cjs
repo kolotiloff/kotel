@@ -814,6 +814,7 @@ async function assertOpening(loader) {
       await archiveOpening.waitFor({state:'hidden'});
       await assertAtEnd(own.locator('#thread'), 'the archive pane opens at the end');
       const archiveThread = own.locator('#thread');
+      const readIcon=await own.locator('[data-read-message] svg path').first().getAttribute('d');
       const historyLoader = own.getByRole('status', {name:'Загружаем предыдущие сообщения…'});
       assert.equal(await archiveThread.getByRole('button', {name:'Загрузить предыдущие сообщения'}).count(), 0);
       await archiveThread.evaluate(node => { node.scrollTop = 160; });
@@ -963,7 +964,7 @@ async function assertOpening(loader) {
       const sample=voiceRow.locator('#speech-sample');
       if(shots&&scheme==='dark')await speech.locator('.am-card').first().screenshot({path:path.join(shots,'settings-voice.png')});
       assert.equal(await sample.getAttribute('aria-label'),'Прослушать пример');
-      assert.equal(await sample.locator('path').getAttribute('d'),await own.locator('[data-read-message] svg path').first().getAttribute('d'));
+      assert.equal(await sample.locator('path').getAttribute('d'),readIcon);
       await sample.click();
       assert.equal(await page.evaluate(()=>window.audioActions.at(-1).id),'sample');
       await page.evaluate(()=>window.kotelConversationAudio({playing:'sample',voices:[

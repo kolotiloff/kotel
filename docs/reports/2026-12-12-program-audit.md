@@ -241,6 +241,28 @@ For model activity, a synthetic project held 1,200 task snapshots with eight run
 
 **Verification.** The full macOS race suite passed during this pass. After the follow-up changes, vet, all core tests and the same 73 focused race tests on each of Go 1.27.5 and Go 1.22.2 passed. The older toolchain initially produced a child executable that the local macOS loader rejected. Use the external linker and omit the post-link build ID rewrite on the temporary integration binary. The resulting executable passed signature verification. A compiled supervisor and worker completed a local chat and resumed it against a simulated streaming server on both toolchains. All 22 window scenarios passed in each of Chromium and WebKit. Cross-compiled all six desktop binaries and tests on the four standard targets. A physical storage failure, native Windows and Linux upgrades and live inference remain unverified.
 
+### Eighth pass on chat and pane lifetime
+
+**Replies.** Switching projects erased the old composer. Sending in one chat blocked the next chat and a delayed failure could replace its status. A reply in a closed embedded tab could lose both the draft and its result. The owning window now submits the request and routes the result by task. Keep unsent text, attachments and selection in memory while the window stays open. Roll back pending queue previews before saving. An acknowledgement clears only that task. An unknown outcome keeps the manual retry and its operation ID. The profile contains no new draft or message fields.
+
+**Layout.** Dragging an unopened chat below the current one saved only the original task ID. The tree was trimmed before the child was registered. Keep placement and geometry together in the window state module. Save the active tab, open tabs and their tree after registration. Ignore duplicate tabs, malformed entries and stale leaves when restoring. A vertical split survived a profile reload and a sidebar replacement in both engines.
+
+**Idle work.** Started with one visible embedded chat and a hidden main transcript. Switched the same slot to 16 different running tasks using an isolated endpoint. In a second run, switched again without waiting for the new frames to load. In the latter case Chromium retained 15 frames even after cleanup of fully loaded chats. Holding the pane response reproduced the extra frame deterministically in both engines. The final implementation releases unused loading frames too.
+
+| Measurement after 16 ordinary switches | Before | After |
+|---|---:|---:|
+| Embedded chat documents with a source | 17 | 1 |
+| 500, 1,000 and 2,000 ms interval registrations in those frames | 51 | 0 |
+| Window reads for one fallback tick with matching queries | 2 | 1 |
+| Hidden transcript reads across two ticks | 2 | 0 |
+| Visible transcript reads across the same ticks | 2 | 2 |
+
+Chromium and WebKit gave the same counts. Invoked the 500 ms and 2 s callbacks separately and observed the requests. These counts measure scheduled work. CPU, memory and elapsed time require separate profiling. The main window still schedules live reads. Queries with different filters stay separate. Event-driven reads and detached windows remain independent. A reader away from the end or with unfinished work can still retain a document. When leaving the new-task form, let selection finish before subscribing to a different conversation.
+
+**Messages and notices.** A playback failure appeared in unrelated composers. Use the preceding playback identity to find the visible task when the audio bridge clears its active ID. Keep sample failures in speech settings. Both notification test controls use the shared success, warning and error glyphs. Inspected the rendered states with a simulated native bridge. Native delivery and sound output require separate device checks.
+
+**Verification.** The macOS race suite passed during this pass. Reran vet, 62 top-level local UI race tests per toolchain (Go 1.27.5 and 1.22.2) and all six cross-builds after the final application edits. Four Windows-only tests skipped per local toolchain. All 23 window scenarios passed on Chromium and WebKit including focused reruns. The pane fixture now pauses the owner poll for tooltip inspection and serves the same task state for identical window queries. The icon comparison samples a live conversation before its frame is retired. One WebKit run timed out switching from a docked file back to chat after dragging. A diagnostic run and both ordinary and titlebar reruns passed. Keep that transition on the native acceptance list.
+
 ## Refactoring and regression checks
 
 - Separated project and agent configuration, readiness, task start, execution, receipts, completion, commands and queries. Split the network inbox, outbox and remote task logic. Isolated release selection and extraction from model lifetime. Separated coordinator schemas, dispatch and task presentation. Verified the same 8,589 non-empty body lines across the four original files and their 21 destinations, excluding package and imports. The comparison supplements the race suite.
@@ -253,7 +275,7 @@ For model activity, a synthetic project held 1,200 task snapshots with eight run
 1. **Before release** — complete T-443 and the preference and exit matrix on real desktops. Select dark against a light OS and vice versa, change language, font, notification mode, voice, device, panes, profiles, workstation order and sleep mode. Quit immediately and after idle, upgrade twice, reopen from the old shortcut and compare every persisted field. Check minimize, secondary windows, quit during a download and a running task, process groups, receipts and relaunch. Preserve all profiles on failure.
 2. **Benchmark validity** — expand the corpus of equivalent solutions and unsupported syntax. Validate a larger set of terminal and usage formats. Use fresh authorized acceptance sessions for live provider work. Record model, effort, endpoint, harness version and comparable timings. No automatic replay.
 3. **Lifecycle and latency** — finish the T-463 matrix, then extend the 60 s idle samples to include the renderer. Profile a cold start, large archive, active streaming, stalled network and reconnect. Record OS, CPU, RSS, query count, disk writes, frame times and p50/p95 event latency. Change one watcher at a time. Reject a change that loses a wake, repeats a command or worsens interactive p95.
-4. **Decomposition** — continue with composer and pane ownership behind existing DOM contracts. Keep control/protocol.go wire compatibility. Use contract tests for old clients, cancellation ordering and database recovery before each extraction. A wholesale rewrite has no demonstrated benefit.
+4. **Decomposition** — continue with queued note recovery, attachment selection and panel drag handling behind existing DOM contracts. Keep control/protocol.go wire compatibility. Use contract tests for old clients, cancellation ordering and database recovery before each extraction. A wholesale rewrite has no demonstrated benefit.
 5. **Remaining manual review** — walk every untraced error and migration path in storage, journal, diagnostics, relay, update and installer modules. Record each file, invariant, negative case, result and reviewer. Check accessibility, localization and keyboard navigation with native shells. Close the audit only after the evidence register and device matrix are complete.
 
 ## Verification record

@@ -84,6 +84,95 @@ window.createWindowPreferences=function({paneLocation,postAPI,showError}){
   return {remember,recall,importPreferences,flushPreferences};
 };
 
+// Reply data stays in the owning window. A late response belongs to its
+// task even if the same textarea has since been reused by another chat.
+window.createReplyState=function(){
+  const drafts=new Map(),sending=new Set(),attempts=new Map(),errors=new Map();
+  function save(task,input,attachments){
+    if(!input.value&&!attachments.length){drafts.delete(task);return;}
+    // Keep plain data only. An array from a removed frame can retain it.
+    const files=attachments.length?JSON.parse(JSON.stringify(attachments)):[];
+    drafts.set(task,{text:input.value,attachments:files,start:input.selectionStart,
+      end:input.selectionEnd,direction:input.selectionDirection});
+  }
+  function restore(task,input){
+    const draft=drafts.get(task);
+    drafts.delete(task);
+    input.value=draft?.text||'';
+    if(draft)input.setSelectionRange(draft.start,draft.end,draft.direction);
+    return draft?.attachments||[];
+  }
+  function attachmentOperation(payload){
+    const identity=JSON.stringify(payload);
+    let attempt=attempts.get(payload.task);
+    if(attempt?.identity!==identity){
+      attempt={identity,op:'window-'+crypto.randomUUID()};
+      attempts.set(payload.task,attempt);
+    }
+    return attempt.op;
+  }
+  function accepted(task){
+    drafts.delete(task);
+    errors.delete(task);
+    attempts.delete(task);
+  }
+  return {save,restore,attachmentOperation,accepted,sending,errors};
+};
+
+// A saved workspace contains chat tabs and their split geometry. File
+// previews and displaced documents have no persistent identity here.
+window.createPaneWorkspace=function({recall,remember}){
+  function trimPaneTree(tree,ids){
+    if(typeof tree==='string')return ids.delete(tree)?tree:null;
+    if(!tree||!['x','y'].includes(tree.axis)||!Array.isArray(tree.children))return null;
+    return paneGroup(tree.axis,tree.children.map(child=>trimPaneTree(child,ids)).filter(Boolean));
+  }
+  function paneGroup(axis,children){
+    return children.length>1?{axis,children}:children[0]||null;
+  }
+  function mapPaneTree(tree,target,replacement){
+    if(typeof tree==='string')return tree===target?replacement:tree;
+    return paneGroup(tree.axis,tree.children.map(child=>mapPaneTree(child,target,replacement)));
+  }
+  function readTabs(){
+    let saved;
+    try{saved=JSON.parse(recall('kotel-task-panes')||'[]');}catch(_){return [];}
+    if(!Array.isArray(saved))return [];
+    const ids=new Set();
+    return saved.filter(pane=>{
+      if(![pane?.id,pane?.project,pane?.title].every(value=>typeof value==='string'&&value.trim())||ids.has(pane.id))return false;
+      ids.add(pane.id);
+      return true;
+    });
+  }
+  function save(tabs,active,tree){
+    const entries=tabs.map(({id,project,title,placement})=>({id,project,title,placement}));
+    const layout=trimPaneTree(tree,new Set(entries.map(item=>item.id)));
+    remember('kotel-task-panes',JSON.stringify(entries));
+    remember('kotel-active-pane',active?.id||'');
+    remember('kotel-pane-layout',JSON.stringify(layout));
+  }
+  function geometry(tree){
+    const positions=[];
+    function place(node,left,top,right,bottom){
+      if(typeof node==='string'){positions.push({node,left,top,right,bottom});return;}
+      const {axis,children}=node;
+      const cuts=Array.from({length:children.length+1},(_,i)=>
+        axis==='x'?left+(right-left)*i/children.length:top+(bottom-top)*i/children.length);
+      children.forEach((child,i)=>{
+        if(axis==='x')place(child,cuts[i],top,cuts[i+1],bottom);
+        else place(child,left,cuts[i],right,cuts[i+1]);
+      });
+    }
+    place(tree,0,0,1,1);
+    const edges=(start,end)=>[...new Set(positions.flatMap(position=>[position[start],position[end]]))].sort((a,b)=>a-b);
+    const xs=edges('left','right'),ys=edges('top','bottom');
+    const tracks=stops=>stops.slice(1).map((stop,i)=>`minmax(0,${stop-stops[i]}fr)`).join(' ');
+    return {positions,xs,ys,columns:tracks(xs),rows:tracks(ys)};
+  }
+  return {readTabs,save,geometry,trimPaneTree,paneGroup,mapPaneTree};
+};
+
 // Shared corner notifications. Chat-local messages use the same glyphs
 // and dismissal policy without joining the global stack.
 window.createWindowNotices=function({$,el,remember,paneHost,activityMark,updateProgressIcon,

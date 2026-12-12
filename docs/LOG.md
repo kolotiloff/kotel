@@ -2,6 +2,12 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-12 — T-464 / T-443 — Chat and pane lifetime
+
+Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). Recovered drafts and pending sends across switches and tab closure. Fixed split restoration and playback error routing. After 16 replacements the embedded chat count fell from 17 to one in both engines. See the [eighth pass](reports/2026-12-12-program-audit.md#eighth-pass-on-chat-and-pane-lifetime) and D-394 through D-396.
+
+The macOS race suite, final vet, 62 local UI race tests per toolchain, six executable targets and 23 scenarios per engine passed including focused reruns. One WebKit drag timeout did not recur. Keep native file switching, T-443, cross-network and live model acceptance open.
+
 ## 2026-12-12 — T-464 / T-443 — Storage recovery and live reads
 
 Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). Reproduced failed commits, interrupted migrations, blocked reads and lost profile edits. Verified project ownership, task settings and model activity. See the [seventh pass](reports/2026-12-12-program-audit.md#seventh-pass-on-storage-recovery-and-live-reads) for timings and D-391 through D-393.

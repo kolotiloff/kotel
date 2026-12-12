@@ -1688,3 +1688,15 @@ Resolve the original model and address from the task's saved settings through it
 ## D-393 — Preference edits after a read failure (T-464)
 
 Report an unavailable profile and skip startup import. Permit subsequent edits through the normal per-key merge. Reject null edits and refuse to overwrite a damaged profile. Publish private preference files and the installed harness version through a synced temporary file, replacement and directory sync where supported.
+
+## D-394 — Chat drafts and submission lifetime (T-464)
+
+The owning window holds unsent replies by task in memory and submits messages for embedded chats. Closing a tab can release its document while a reply is in flight. Deliver late results to the current composer for that task. Retain manual retries on uncertain outcomes and clear only the acknowledged reply. Keep draft content outside the preference profile.
+
+## D-395 — Workspace persistence and reads (T-464 / T-443)
+
+Persist tab identities and split geometry after registering the new tab. Exclude displaced chats and transient file panes. Dispose of unused embedded documents on a sidebar replacement and keep reading positions and pending work. Let the owner schedule fallback polling, sharing identical window reads only within one tick. Preserve individual change watches and independent detached windows.
+
+## D-396 — Playback feedback (T-464)
+
+Route a failed message playback to its visible task using the last active message identity. Keep voice samples and notification tests in their own settings controls. Use the same semantic icons as other inline messages.
