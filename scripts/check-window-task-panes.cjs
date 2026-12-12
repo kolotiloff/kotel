@@ -1217,6 +1217,11 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert(clientInfo.ok());
     await clientInfo.finished();
     await tabs.first().waitFor();
+    await page.waitForFunction(titles=>titles.every(title=>{
+      const label=[...document.querySelectorAll('.am-pane-tab [role=tab]')].find(node=>node.textContent===title);
+      const target=label&&document.getElementById(label.getAttribute('aria-controls'));
+      return target?.getAttribute('role')==='tabpanel'&&target.getAttribute('aria-labelledby')===label.id;
+    }),[first,second,third]);
     await verifySplit();
     assert.equal(await tab(first).getAttribute('aria-selected'),'true');
     await panel(first).waitFor();

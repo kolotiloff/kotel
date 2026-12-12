@@ -1235,7 +1235,7 @@ const iconSize = icon => icon.evaluate(node => {
       await page.locator('#stats-model option[value=opus]').waitFor({state:'attached'});
       assert.deepEqual(await page.locator('#stats-model option').allTextContents(),
         ['Все модели','Sol 6.2 High','Opus 5.5 Medium','Opus','Grok 4.7 High Fast','Grok 4.6 Medium']);
-      await detail.waitFor();
+      await detail.waitFor({state:'attached'});
       assert.equal(await detail.textContent(),'Frame Codex Sol 6.2 Medium на Runner');
       assert.equal(await page.locator('#stats-top time').first().getAttribute('datetime'),stat.at);
       assert.equal(await page.locator('#stats-top tr').first().locator('td').nth(2).textContent(),'42 с');

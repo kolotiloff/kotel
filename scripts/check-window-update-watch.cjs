@@ -349,7 +349,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.locator('.am-tabs [data-tab=server]').click();
     const roster=page.getByRole('table',{name:'Компьютеры моей сети'});
     await roster.getByRole('row',{name:/ПК-1/}).getByText('v1.0.7-preview.109',{exact:true}).waitFor();
-    const networkCheck=page.locator('#team-local').getByRole('region',{name:'Обновления',exact:true}).getByRole('button',{name:'Проверить',exact:true});
+    const networkCheck=page.locator('#team-local #network-update-check');
     await networkCheck.waitFor();
     const firstPeer=roster.getByRole('row',{name:/ПК-1/});
     const firstInstalled=firstPeer.getByRole('cell').nth(1);

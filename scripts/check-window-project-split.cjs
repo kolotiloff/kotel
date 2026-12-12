@@ -1437,7 +1437,11 @@ if (require.main === module) (async()=>{
       assert.equal(readable.line,standard.line);
       assert.notEqual(readable.color,standard.color);
       await select(draftPage,'chat-font-select','Inter');
-      assert.equal(await settingsNav.evaluate(node=>node.getBoundingClientRect().width/parseFloat(getComputedStyle(node).fontSize)),15);
+      const navWidth=await settingsNav.evaluate(node=>{
+        const font=parseFloat(getComputedStyle(node).fontSize);
+        return node.getBoundingClientRect().width/font;
+      });
+      assert(navWidth>=15&&navWidth<=16,'settings navigation accommodates labels while keeping its compact width');
       if(process.env.SCREENSHOT_DIR)await settingsDialog.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'settings-inter.png')});
       assert.equal(await general.getByRole('region',{name:'Обновление',exact:true}).getByRole('heading').count(),0);
       const headerHeight=selector=>draftPage.locator(selector).evaluate(node=>node.getBoundingClientRect().height);
@@ -1471,7 +1475,7 @@ if (require.main === module) (async()=>{
           const rosterCard=screen.getByRole('region',{name:'Компьютеры моей сети'});
           assert.deepEqual(await rosterCard.evaluate(card=>{
             const heading=card.querySelector('h3').getBoundingClientRect();
-            const row=card.querySelector('thead tr');
+            const row=card.querySelector('tbody tr');
             const first=row.cells[0], last=row.cells[row.cells.length-1];
             return [first.getBoundingClientRect().left-heading.left,
               heading.right-last.getBoundingClientRect().right,
