@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const MaxBuild = 999999999
@@ -53,4 +54,22 @@ func CompareVersions(a, b string) (order int, known bool) {
 func Older(a, b string) bool {
 	order, known := CompareVersions(a, b)
 	return known && order < 0
+}
+
+var cursorVersionTag = regexp.MustCompile(`^[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[a-f0-9]{7,40}$`)
+
+// CompareComponentVersions also accepts date-stamped CLI builds. A hash
+// identifies a build but does not establish order within the same day.
+func CompareComponentVersions(a, b string) (order int, known bool) {
+	if cursorVersionTag.MatchString(a) && cursorVersionTag.MatchString(b) {
+		if _, err := time.Parse("2006.01.02", a[:10]); err != nil {
+			return 0, false
+		}
+		if _, err := time.Parse("2006.01.02", b[:10]); err != nil {
+			return 0, false
+		}
+		order = strings.Compare(a[:10], b[:10])
+		return order, order != 0 || a == b
+	}
+	return CompareVersions(a, b)
 }

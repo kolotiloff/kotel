@@ -247,6 +247,13 @@ async function assertOpening(loader) {
       readingText='Развёрнутый ответ для проверки позиции. '.repeat(160);
       const firstThread=page.locator('#thread');
       await firstThread.getByText(readingText.trim(),{exact:true}).waitFor();
+      // An unchanged poll replaces the response object while the same
+      // transcript stays on screen. Scrolling afterwards must still be saved.
+      const repeated=await page.waitForResponse(r=>{
+        const url=new URL(r.url());
+        return url.pathname==='/api/task'&&url.searchParams.get('id')==='frame-1';
+      });
+      await repeated.finished();
       const readingPosition=await firstThread.evaluate(async node=>{
         node.scrollTop=120;
         await new Promise(requestAnimationFrame);

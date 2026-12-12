@@ -1650,3 +1650,13 @@ New windows wait for CLI update status changes only when the supervisor advertis
 Keep the private server and the main window alive until pending settings writes settle. Finish inline project edits as on leaving the page. Apply explicit sleep choices in order. A renderer callback can complete a pending native quit only once. After five seconds allow a stalled window to exit without treating the deadline as evidence of persistence or permission to release any reservation. Preserve the separate ownership rules in D-381.
 
 During periodic recovery, share a single snapshot request only for an identical query in the same tick. Give each pane an independent copy. Fall back to individual reads without clone support. Keep change streams, task feeds, manual refreshes and detached windows independent.
+
+## D-385 — Profile continuity during upgrade (T-464 / T-443)
+
+Keep a pending settings write alive through the final update choice. Reuse the bounded renderer handshake from D-384 and preserve D-381 ownership. A relaunch must not send the owner shutdown command. Import explicit native choices only. Preserve unrecognized fields on disk without exposing them to the page. Reject a malformed document and reject an invalid change as a whole.
+
+## D-386 — Executable evidence and network readiness (T-463 / T-443)
+
+An explicit install probes an existing registered file once. Ignore its reported version if its identity changes or it disappears during the probe. Only confirmed absence permits searching for another installation on that request. Require comparable versions in increasing order before accepting an upgrade, including replies from older peers. A different hash for the same date has no defined order.
+
+Publish committed readiness changes through the existing coalescing presence channel. Retain the periodic heartbeat for recovery. Broker acceptance of a stop changes delivery state only. Only the executor can confirm that the remote task stopped.

@@ -141,6 +141,33 @@ Repeated the WebKit fixture above for 60 seconds per case on each build. Measure
 
 The four-pane case transferred about 69% fewer response bytes. CPU time showed no measurable improvement in this sample. No benchmark probes or failed HTTP requests occurred. A separate test with four chats across two projects verified one read per project on a matching tick and only one task feed refresh for a change in that task. Both new scenarios passed three consecutive runs per engine.
 
+### Fourth pass on update handoff, CLI lifecycle and network readiness
+
+**Preferences and restart.** One non-string value in an otherwise valid preferences object caused the entire read to return 503. Decode recognized fields independently and retain unknown fields on disk. Whole-file syntax errors still block writes. A missing native appearance or font no longer injects a fictitious choice during the first import. A profile can recover only values still available from a saved source. This evidence does not identify the cause of every reported reset.
+
+Wait for pending edits before the final native relaunch, including a deferred menu choice. The window and the private HTTP server have separate lifetimes on Windows and Linux. Preserve the distinction between owner shutdown and update handoff. Flush before a browser-initiated update or language reload too. Two quick update requests during a pending write produced a single installation request.
+
+- Two pairs of local macOS updates exercised the actual Sparkle installer under a separate bundle identifier with test signatures, nonpersistent web views and the application’s preference and updater methods. The first retained dark appearance on a light web view, font and dismissal mode. In the second, changing these values at the last moment delayed the deferred handoff by 1.35 seconds for two intentionally delayed writes. The replacement displayed the new choices and its executable matched the staged file.
+- The separate signed-install check used the published arm64 1.0.31 package, its verified signature and a locally signed development candidate. The test seeded all 21 profile keys plus a field unknown to this build, the first-run choice, default model and computer order. Two independent desktop bridges verified the profile, a single edit, retention of unknown data, queue contents, original events, coordinator connection and computer identity. The two-client test observed the expected refusal of a remote update on macOS and retained the device and broker identities. Local inputs came from a verified download and a source archive at its recorded revision. Production signing and the Windows/Linux pilot remain separate gates.
+- A repeat fetch of an identical chat replaced the response object while leaving its cached reference behind. A later scroll could then be lost. Both engines returned to pixel 2044 instead of 120 under a forced repeat fetch. Updating the cached snapshot without redrawing restored 120 in both.
+
+**T-463.** A registered launcher that disappeared while returning a valid version could report already installed. A probe failure could trigger a second invocation. Probe once and verify that the file is still executable with the same identity, size and modification time. Keep an uncertain result unknown. An explicit new request may rediscover or reinstall a confirmed missing launcher. An update remains tied to its registered path. Two local peers with a synthetic installer exercised initial installation, existing detection and removal followed by installation at a new path. The disabled state survived. Check a claimed update against both versions on receipt and on read. A downgrade, an unorderable pair, or different hashes on the same date cannot establish an upgrade.
+
+**T-443.** A TLS fixture dropped the first cancellation connection before the broker committed. Withheld the executor reply to check the intermediate state. Three synthetic workers each launched once and produced 16 ordered fragments. The origin retained the queued stop, recorded broker acceptance and waited for the executor's confirmation before showing cancellation. Worker reservations cleared through normal shutdown. Run the opt-in supervisor test TestRemoteWorkerTiming with KOTEL_REMOTE_TIMING=1 and KOTEL_REMOTE_SCENARIO=offline-cancel.
+
+**Timings.** The reporting loop could wait for the 15-second heartbeat after connection or a change to task acceptance. Wake that loop on committed changes to connectivity, readiness, project folders or agent registration and availability. Keep the existing periodic fallback. In paired local runs the observer actively refreshed the roster. Times measure completion of both client connections to the first visible accepting executor. The simulated transport delays began after readiness.
+
+| Local scenario | Before | After |
+|---|---:|---:|
+| Connected cancellation | 15,203 ms | 9 ms |
+| Cancellation across a lost connection | 15,244 ms | 28 ms |
+| Older broker endpoints | 15,247 ms | 11 ms |
+| Asymmetric delay | 15,174 ms | 8 ms |
+
+The four samples do not include an idle observer's own refresh schedule, a wide-area link or live inference. The older broker still took about 3.1 seconds from submission to worker entry in this run. Keep legacy polling compatible until the old broker path is measured separately.
+
+**Fourth-pass verification.** The full macOS check with the race detector passed. After the final edits, vet and 37 focused race tests passed on the local toolchain, and the same 37 tests passed on Go 1.22.2. All 21 window scenarios passed in each of Chromium and WebKit. Rechecked both cancellation cases, the signed macOS bridge, the standard build matrix and additional Linux and Windows arm64 builds. Cross-compilation does not verify native window behavior.
+
 ## Refactoring and regression checks
 
 - Separated project and agent configuration, readiness, task start, execution, receipts, completion, commands and queries. Split the network inbox, outbox and remote task logic. Isolated release selection and extraction from model lifetime. Separated coordinator schemas, dispatch and task presentation. Verified the same 8,589 non-empty body lines across the four original files and their 21 destinations, excluding package and imports. The comparison supplements the race suite.
@@ -166,4 +193,4 @@ The four-pane case transferred about 69% fewer response bytes. CPU time showed n
 - A separate explicit quit during the active exercise stopped both the isolated client and its synthetic worker. The stored status was cancelled. This exercised the private desktop command pipe, without clicking controls in the installed app.
 - Second pass ran scripts/check.sh on macOS, then vet and affected race tests for the follow-up edits. All 19 browser scripts passed in both engines after targeted reruns. The targeted Go 1.22.2 suite used the external linker required by the local macOS loader. Cross-builds passed on the four standard targets and both additional arm64 targets.
 - Third pass ran scripts/check.sh on macOS and rechecked the affected packages with vet, race detection and Go 1.22.2. Twenty selected checks passed twice with race detection, including lost receipts, cancellation, remote installation, harness updates and a mixed benchmark. Swift typechecking and the six cross-build targets passed. The final scripts/check-window.sh run passed all 21 scenarios separately in Chromium and WebKit.
-- No signed upgrade, live model acceptance or fleet rollout was performed.
+- The fourth pass exercised test-signed installations on macOS as detailed above. No production release, live model acceptance or fleet rollout was performed.

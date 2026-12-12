@@ -8,7 +8,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/cliprobe"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
@@ -39,40 +38,34 @@ func reserveCLIUpdate(provider string, load func() ([]recordedRun, error)) (func
 	return gate.Unlock, ""
 }
 
-func (s *Supervisor) installedCLI(agent string) (string, error) {
+func (s *Supervisor) registeredCLI(agent string) (string, error) {
 	agents, err := s.store.ComputerAgents()
 	if err != nil {
 		return "", err
 	}
 	for _, a := range agents {
 		if a.Provider == agent {
-			// An update must target the registered executable, even if another
-			// installation can be discovered on PATH.
-			return resolveCLIPath(a.CLI), nil
+			return a.CLI, nil
 		}
+	}
+	return "", nil
+}
+
+func (s *Supervisor) installedCLI(agent string) (string, error) {
+	path, err := s.registeredCLI(agent)
+	if err != nil {
+		return "", err
+	}
+	if path != "" {
+		// An update must target the registered executable, even if another
+		// installation can be discovered on PATH.
+		return resolveCLIPath(path), nil
 	}
 	return findInstalledAgentCLI(agent), nil
 }
 
-func cliProgram(agent, path string) ([]string, []string) {
-	env := os.Environ()
-	if agent == "cursor" {
-		return adapters.CursorProgram(path), append(env, adapters.CursorProgramEnv(path)...)
-	}
-	return []string{path}, env
-}
-
 func cliVersion(ctx context.Context, agent, path string) string {
-	if path == "" {
-		return ""
-	}
-	dir, err := os.MkdirTemp("", "kotel-version-*")
-	if err != nil {
-		return ""
-	}
-	defer os.RemoveAll(dir)
-	program, env := cliProgram(agent, path)
-	version, _ := cliprobe.Version(agent, cliprobe.Run(ctx, program[0], dir, env, append(program[1:], "--version")))
+	version, _ := cliprobe.ExecutableVersion(ctx, agent, path)
 	return version
 }
 
@@ -124,7 +117,7 @@ func runCLIUpdate(ctx context.Context, agent, path, before string) (string, stri
 		return "failed", "", "update_failed"
 	}
 	defer os.RemoveAll(dir)
-	program, env := cliProgram(agent, path)
+	program, env := cliprobe.Program(agent, path)
 	updateCtx, cancel := context.WithTimeout(ctx, agentInstallTimeout)
 	defer cancel()
 	cmd := exec.Command(program[0], append(program[1:], "update")...)

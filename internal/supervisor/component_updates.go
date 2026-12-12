@@ -26,7 +26,6 @@ type componentVersion struct {
 	State   string `json:"state"`
 }
 
-var cursorVersionTag = regexp.MustCompile(`^[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[a-f0-9]{7,40}$`)
 var cursorRelease = regexp.MustCompile(`https://downloads\.cursor\.com/[a-z]+/([0-9]{4}\.[0-9]{2}\.[0-9]{2}-[a-f0-9]{7,40})/`)
 var llamaBuild = regexp.MustCompile(`^b([0-9]{1,9})$`)
 
@@ -37,18 +36,13 @@ func releaseState(current, latest string) string {
 	if current == latest {
 		return "current"
 	}
-	order, known := buildinfo.CompareVersions(current, latest)
+	order, known := buildinfo.CompareComponentVersions(current, latest)
 	if !known {
 		a, b := llamaBuild.FindStringSubmatch(current), llamaBuild.FindStringSubmatch(latest)
 		if a != nil && b != nil {
 			x, _ := strconv.Atoi(a[1])
 			y, _ := strconv.Atoi(b[1])
 			order = x - y
-		} else if cursorVersionTag.MatchString(current) && cursorVersionTag.MatchString(latest) {
-			order = strings.Compare(current[:10], latest[:10])
-			if order == 0 {
-				return "unknown"
-			}
 		} else {
 			return "unknown"
 		}

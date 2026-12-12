@@ -219,10 +219,8 @@ func (s *Store) AgentInstallStatus(id string) (AgentInstall, error) {
 	if (out.State == "waiting" || out.State == "running") && created < versionRequestCutoff(10*time.Minute) {
 		out.State, out.Reason = "unknown", "no_reply"
 	}
-	if out.State == "updated" {
-		if order, known := buildinfo.CompareVersions(out.PreviousVersion, out.Version); known && order >= 0 {
-			out.State, out.Reason = "unknown", "unverified_update"
-		}
+	if !verifiedCLIResult(out.State, out.PreviousVersion, out.Version) {
+		out.State, out.Reason = "unknown", "unverified_update"
 	}
 	if out.State == "installed" || out.State == "already_installed" {
 		if !agentVersionValue.MatchString(out.Version) {
@@ -296,6 +294,21 @@ func applyAgentInstallRequest(tx *sql.Tx, from netLink, b netBody) error {
 	return err
 }
 
+// Apply the same evidence rules to new replies and records from older peers.
+func verifiedCLIResult(state, before, after string) bool {
+	if state != "updated" && state != "unchanged" {
+		return true
+	}
+	if !agentVersionValue.MatchString(before) || !agentVersionValue.MatchString(after) {
+		return false
+	}
+	if state == "unchanged" {
+		return before == after
+	}
+	order, known := buildinfo.CompareComponentVersions(before, after)
+	return known && order < 0
+}
+
 func applyAgentInstallReply(tx *sql.Tx, from netLink, b netBody) error {
 	state := b.State
 	switch state {
@@ -318,10 +331,10 @@ func applyAgentInstallReply(tx *sql.Tx, from netLink, b netBody) error {
 	if !agentVersionValue.MatchString(b.PreviousVersion) {
 		b.PreviousVersion = ""
 	}
-	if (state == "updated" || state == "unchanged") && (version == "" || b.PreviousVersion == "" || (state == "updated") == (version == b.PreviousVersion)) {
-		return nil
-	}
 	reason := b.Reason
+	if !verifiedCLIResult(state, b.PreviousVersion, version) {
+		state, reason = "unknown", "unverified_update"
+	}
 	if (state == "installed" || state == "already_installed") && version == "" {
 		state, reason = "unknown", "version_unavailable"
 	}

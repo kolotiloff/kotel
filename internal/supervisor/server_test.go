@@ -128,3 +128,62 @@ func freeTCPPort(t *testing.T) int {
 	defer ln.Close()
 	return ln.Addr().(*net.TCPAddr).Port
 }
+
+func TestPresenceWakesOnSettingsChange(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	s, _ := netComputer(t, ctx, "settings")
+	reports := make(chan broker.Presence, 4)
+	done := make(chan struct{})
+	s.server.SetPresence(func() (broker.Presence, error) {
+		p, err := s.presence()
+		select {
+		case reports <- p:
+		case <-ctx.Done():
+		}
+		return p, err
+	})
+	go func() { defer close(done); s.server.RunPresence(ctx) }()
+	defer func() { cancel(); <-done }()
+	next := func() broker.Presence {
+		t.Helper()
+		select {
+		case p := <-reports:
+			return p
+		case <-time.After(4 * time.Second):
+			t.Fatal("settings change waited for the periodic report")
+		}
+		return broker.Presence{}
+	}
+	first := next()
+	if first.Ready == nil {
+		t.Fatal("missing readiness")
+	}
+	want := !first.Ready.Accept
+	raw, _ := json.Marshal(map[string]bool{"on": want})
+	if _, err := s.Server(ctx, "accept", raw); err != nil {
+		t.Fatal(err)
+	}
+	if got := next(); got.Ready == nil || got.Ready.Accept != want {
+		t.Fatal("accept change was not committed before report")
+	}
+	if err := s.SetAgentPaused("codex", true); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range next().Agents {
+		if a.Agent == "codex" {
+			t.Fatal("paused agent still advertised")
+		}
+	}
+	if err := s.SetAgentPaused("codex", false); err != nil {
+		t.Fatal(err)
+	}
+	if got := next(); len(got.Agents) != 1 || got.Agents[0].Agent != "codex" {
+		t.Fatal("resumed agent missing")
+	}
+	if err := s.RemoveAgent("codex"); err != nil {
+		t.Fatal(err)
+	}
+	if got := next(); len(got.Agents) != 0 {
+		t.Fatal("removed agent still advertised")
+	}
+}

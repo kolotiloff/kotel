@@ -1,10 +1,12 @@
 package supervisor
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -28,6 +30,8 @@ func TestRemoteWorkerTiming(t *testing.T) {
 	scenario := os.Getenv("KOTEL_REMOTE_SCENARIO")
 	workerMode, target := "remote-burst", "done"
 	switch scenario {
+	case "offline-cancel":
+		workerMode, target = "remote-burst-cancelled", "cancelled"
 	case "failed", "cancelled":
 		workerMode += "-" + scenario
 		target = scenario
@@ -45,13 +49,43 @@ func TestRemoteWorkerTiming(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer server.Close()
-			var delayed atomic.Bool
+			var delayed, cut, dropped atomic.Bool
+			resumeReplies := make(chan struct{})
 			var sends atomic.Int32
 			handler := server.Handler()
 			endpoint := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if scenario == "legacy" && (r.URL.Path == "/v1/send-batch" || r.URL.Path == "/v1/inbox-watch") {
 					http.NotFound(w, r)
 					return
+				}
+				if cut.Load() && strings.HasPrefix(r.URL.Path, "/v1/send") {
+					body, err := io.ReadAll(r.Body)
+					if err != nil {
+						return
+					}
+					r.Body = io.NopCloser(bytes.NewReader(body))
+					if bytes.Contains(body, []byte(`"op_id":"cancel.`)) {
+						// Break the TLS connection before the broker can commit.
+						if !dropped.Load() {
+							conn, _, err := w.(http.Hijacker).Hijack()
+							if err != nil {
+								t.Error(err)
+								return
+							}
+							_ = conn.Close()
+							dropped.Store(true)
+							return
+						}
+					} else {
+						// Make the intermediate broker receipt observable even on a fast worker.
+						select {
+						case <-resumeReplies:
+						case <-r.Context().Done():
+							return
+						case <-ctx.Done():
+							return
+						}
+					}
 				}
 				if delayed.Load() {
 					if strings.HasPrefix(r.URL.Path, "/v1/send") {
@@ -137,7 +171,7 @@ func TestRemoteWorkerTiming(t *testing.T) {
 			}
 			origin.WakeTaskQueues()
 			var first, launched time.Duration
-			stopped := false
+			stopped, queued, sent := false, false, false
 			for {
 				if launched == 0 && len(worker.runs()) > 0 {
 					launched = time.Since(start)
@@ -162,14 +196,35 @@ func TestRemoteWorkerTiming(t *testing.T) {
 				if first == 0 && count > 0 {
 					first = time.Since(start)
 				}
-				if scenario == "cancelled" && !stopped && count == 16 {
-					if _, err := origin.store.CancelTask(id); err != nil {
-						t.Fatal(err)
+				if target == "cancelled" && !stopped && count == 16 {
+					cut.Store(scenario == "offline-cancel")
+					if state, err := origin.store.CancelTask(id); err != nil || state != "cancelling" {
+						t.Fatal(state, err)
 					}
 					origin.WakeTaskQueues()
 					stopped = true
 				}
+				if scenario == "offline-cancel" && dropped.Load() && !sent && feed.Task.Remote != nil {
+					switch feed.Task.Remote.CancelState {
+					case "queued":
+						if !queued {
+							queued = true
+							t.Log("stop remains queued after connection loss")
+							origin.WakeTaskQueues()
+						}
+					case "sent":
+						if !queued || feed.Task.State != "running" {
+							t.Fatal("broker receipt skipped queued state or was mistaken for worker confirmation")
+						}
+						sent = true
+						close(resumeReplies)
+						t.Log("stop accepted by broker, waiting for worker confirmation")
+					}
+				}
 				if feed.Task.State == target {
+					if scenario == "offline-cancel" && (!sent || len(worker.runs()) != 1) {
+						t.Fatal("missing stop receipt or duplicate worker launch")
+					}
 					if target == "done" && !verified {
 						t.Fatal("verified worker report missing at origin")
 					}

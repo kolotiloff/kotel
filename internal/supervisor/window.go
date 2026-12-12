@@ -261,14 +261,23 @@ func (s *Supervisor) TaskImage(id string) (any, error) {
 	}{kind, data}, nil
 }
 
+// publishPresenceAfter coalesces notifications on the existing reporting
+// loop. The owner does not wait for the broker to acknowledge a local edit.
+func (s *Supervisor) publishPresenceAfter(err error) error {
+	if err == nil && s.server != nil {
+		s.server.NotifyPresence()
+	}
+	return err
+}
+
 // CreateProject creates a project with its folder on this computer.
 func (s *Supervisor) CreateProject(name, folder string) error {
-	return s.store.CreateProject(name, folder)
+	return s.publishPresenceAfter(s.store.CreateProject(name, folder))
 }
 
 // SetProjectFolder changes the project folder on this computer.
 func (s *Supervisor) SetProjectFolder(name, folder string) error {
-	return s.store.SetProjectFolder(name, folder)
+	return s.publishPresenceAfter(s.store.SetProjectFolder(name, folder))
 }
 
 // OwnerStartTask records an assignment from the window without a coordinator.
@@ -340,19 +349,23 @@ func (s *Supervisor) OwnerMessageWithAttachments(task, question, op, text string
 
 // SetAgent registers an agent program for tasks with the worker profile.
 func (s *Supervisor) SetAgent(provider, cli, environment string) error {
-	return s.store.SetComputerAgent(provider, cli, environment, "worker")
+	return s.afterAgentRegistration(provider, s.store.SetComputerAgent(provider, cli, environment, "worker"))
 }
 
 // RegisterAgent connects a discovered or manually selected executable.
 func (s *Supervisor) RegisterAgent(provider, cli string) error {
 	err := s.store.RegisterComputerAgent(provider, cli, func() (string, error) { return DefaultAgentEnvironment(s.root, provider) })
+	return s.afterAgentRegistration(provider, err)
+}
+
+func (s *Supervisor) afterAgentRegistration(provider string, err error) error {
 	if err == nil {
 		s.agentAuthentication.Lock()
 		delete(s.agentAuthentication.agents, provider)
 		s.agentAuthentication.Unlock()
 		s.wakeNetwork()
 	}
-	return err
+	return s.publishPresenceAfter(err)
 }
 
 // SetProjectWorkerRules stores the owner's rules for a project's workers (T-050).
@@ -367,7 +380,7 @@ func (s *Supervisor) SetProjectTitle(name, title string) error {
 
 // RemoveProject takes a project out of the window (T-055).
 func (s *Supervisor) RemoveProject(name string) error {
-	return s.store.RemoveProject(name)
+	return s.publishPresenceAfter(s.store.RemoveProject(name))
 }
 
 // SetAgentFullAccess turns «Разрешить любые команды» on or off (T-054).
@@ -416,7 +429,7 @@ func usagePeriodStart(period string, at time.Time) (time.Time, error) {
 
 // SetAgentPaused turns an agent off or on from its card (T-061).
 func (s *Supervisor) SetAgentPaused(provider string, paused bool) error {
-	return s.store.SetAgentPaused(provider, paused)
+	return s.publishPresenceAfter(s.store.SetAgentPaused(provider, paused))
 }
 
 func (s *Supervisor) SetAgentFullAccess(provider string, on bool) error {
@@ -428,12 +441,12 @@ func (s *Supervisor) SetAgentFullAccess(provider string, on bool) error {
 
 // SetAgentModels records the model names the owner listed for an agent (T-043).
 func (s *Supervisor) SetAgentModels(provider string, models []string) error {
-	return s.store.SetAgentModels(provider, models)
+	return s.publishPresenceAfter(s.store.SetAgentModels(provider, models))
 }
 
 // RemoveAgent disconnects an agent from the window (T-046).
 func (s *Supervisor) RemoveAgent(provider string) error {
-	return s.store.RemoveComputerAgent(provider)
+	return s.afterAgentRegistration(provider, s.store.RemoveComputerAgent(provider))
 }
 
 func (s *Supervisor) RequestTaskEdit(r core.TaskEdit) (core.TaskEditStatus, error) {

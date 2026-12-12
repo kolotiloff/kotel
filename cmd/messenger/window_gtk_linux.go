@@ -232,6 +232,7 @@ var (
 		window       uintptr
 		closing      bool
 		deleteEvent  uintptr
+		requestClose uintptr
 		pendingClose windowClose
 		destroyed    uintptr
 		quit         uintptr
@@ -296,6 +297,10 @@ func showGTKWindow(ctx context.Context, home string, page windowPage) bool {
 			if !gtkState.closing {
 				gtkState.api.mainQuit()
 			}
+			return 0
+		})
+		gtkState.requestClose = purego.NewCallback(func(win uintptr) uintptr {
+			gtkState.api.closeWindow(win)
 			return 0
 		})
 		gtkState.quit = purego.NewCallback(func(data uintptr) uintptr {
@@ -384,7 +389,7 @@ func showGTKWindow(ctx context.Context, home string, page windowPage) bool {
 	g.showAll(win)
 	// An update or Ctrl+C closes the window too; g_idle_add is the one call
 	// that is safe from another thread.
-	stop := context.AfterFunc(ctx, func() { g.idleAdd(gtkState.quit, 0) })
+	stop := context.AfterFunc(ctx, func() { g.idleAdd(gtkState.requestClose, win) })
 	defer stop()
 	g.main()
 	gtkState.pendingClose.stop()

@@ -65,12 +65,16 @@ func runOpen(root string, args []string, out io.Writer) error {
 		desktop.Speech = speech.New(ctx, home, executable)
 	}
 	channel := &updatefeed.Channel{Directory: filepath.Join(home, "updates"), PublicKey: buildinfo.UpdatePublicKey}
+	// An update asks the window to finish first. Keep the HTTP server
+	// available for pending writes until the renderer has acknowledged.
+	windowCtx, closeWindow := context.WithCancel(ctx)
+	defer closeWindow()
 	var next relaunch
 	if runtime.GOOS == "darwin" {
 		desktop.Channel = channel
 	} else {
 		desktop.CheckChannel = channel
-		desktop.SelfUpdate = windowSelfUpdate(ctx, root, home, cancel, &next)
+		desktop.SelfUpdate = windowSelfUpdate(ctx, root, home, closeWindow, &next)
 	}
 	opener := &windowOpener{root: root, out: out, ready: make(chan windowPage, 1)}
 	served := make(chan error, 1)
@@ -84,7 +88,7 @@ func runOpen(root string, args []string, out io.Writer) error {
 				err = quitDesktopClient(root)
 			}
 		}
-		showWindow(ctx, cancel, home, page, out)
+		showWindow(windowCtx, closeWindow, home, page, out)
 		cancel()
 		err = errors.Join(err, <-served)
 	case err = <-served:

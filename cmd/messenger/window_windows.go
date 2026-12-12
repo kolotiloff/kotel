@@ -49,9 +49,10 @@ func showWindow(ctx context.Context, cancel context.CancelFunc, home string, pag
 	hwnd := windows.HWND(uintptr(w.Window()))
 	_ = w.Bind("amTitleBar", func(dark bool) { w.Dispatch(func() { colorTitleBar(hwnd, dark) }) })
 	var closing windowClose
-	requestWindowClose = func() {
+	beginClose := func() {
 		closing.start(w.Eval, func() { w.Dispatch(w.Terminate) })
 	}
+	requestWindowClose = beginClose
 	defer func() { requestWindowClose = nil; closing.stop() }()
 	_ = w.Bind("amWindow", func(action string) {
 		w.Dispatch(func() {
@@ -70,7 +71,7 @@ func showWindow(ctx context.Context, cancel context.CancelFunc, home string, pag
 	// the calling thread's queue, so it must run on the window's thread:
 	// called from another goroutine it was lost and the window stayed open
 	// after «Обновиться» (T-045).
-	stop := context.AfterFunc(ctx, func() { w.Dispatch(w.Terminate) })
+	stop := context.AfterFunc(ctx, func() { w.Dispatch(beginClose) })
 	defer stop()
 	w.Run()
 	// Gone before the program ends or opens again after an update.

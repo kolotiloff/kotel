@@ -15,7 +15,7 @@ function gate(){
 (async()=>{
   const browser=await playwright[engine].launch();
   const profile=gate(),sleep=gate(),rules=gate();
-  const saved={},modes=[],edits=[],errors=[];
+  const saved={},modes=[],edits=[],errors=[],updates=[];
   try{
     const page=await browser.newPage({colorScheme:'light'});
     page.setDefaultTimeout(6000);
@@ -30,6 +30,10 @@ function gate(){
         if(changes['messenger-theme']==='dark')await profile.waiting;
         Object.assign(saved,changes);
         return route.fulfill({json:{ok:true}});
+      }
+      if(p==='/api/self-update'){
+        if(req.method()==='POST')updates.push(req.postDataJSON());
+        return route.fulfill({json:{state:updates.length?'downloading':'available',version:'1.0.2'}});
       }
       if(p==='/api/sleep-mode'){
         if(req.method()==='POST'){
@@ -69,6 +73,9 @@ function gate(){
     const field=page.locator('#project-page-rules');
     await field.fill('Keep this change');
     await page.evaluate(()=>{
+      // Two requests while settings are pending must launch one update.
+      const button=document.getElementById('app-update-button');
+      button.click();button.click();
       window.closeReady=false;
       window.messengerFlushPreferences().then(()=>{window.closeReady=true;});
     });
@@ -82,7 +89,11 @@ function gate(){
     sleep.open();
     await last;
     assert(await pending(),'project rules must be acknowledged before close');
+    assert.deepEqual(updates,[]);
+    const started=page.waitForResponse(r=>r.url().endsWith('/api/self-update')&&r.request().method()==='POST');
     rules.open();
+    await started;
+    assert.deepEqual(updates,[{action:'update'}]);
     await page.waitForFunction(()=>window.closeReady);
     assert.deepEqual(modes,['working','always']);
     assert.deepEqual(edits,[{name:'game',rules:'Keep this change'}]);
@@ -90,7 +101,7 @@ function gate(){
     assert.equal(saved['messenger-chat-font'],'source-sans');
     assert.equal(saved['messenger-notice-dismissal'],'automatic');
     assert.deepEqual(errors,[]);
-    console.log(engine+': pending profile, sleep and project writes drained before quit');
+    console.log(engine+': pending profile, sleep and project writes drained before update and quit');
   }finally{
     profile.open();sleep.open();rules.open();
     await browser.close();

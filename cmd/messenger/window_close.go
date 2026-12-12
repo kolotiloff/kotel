@@ -6,8 +6,8 @@ import (
 )
 
 // The native window must stay alive while the page drains its profile writes.
-// Only an owner close starts this handshake. Update handoff and failed launches
-// never acquire permission to stop the client through a page callback.
+// The UI controls exit on owner close and on update handoff. A page
+// callback cannot request a client shutdown or initiate a close.
 const flushWindowScript = `void (async () => {
   try {
     await window.kotelWindowReady;

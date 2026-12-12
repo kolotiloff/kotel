@@ -84,3 +84,35 @@ func TestCLIUpdateMailbox(t *testing.T) {
 		t.Fatal("accepted invalid provider")
 	}
 }
+
+func TestCLIUpdateRequiresComparableVersions(t *testing.T) {
+	p := newNetPair(t)
+	for _, tc := range []struct{ agent, before, after, want string }{
+		{"codex", "1.0.2", "1.0.1", "unknown"},
+		{"codex", "1.0.2", "1.0.2", "unknown"},
+		{"codex", "1.1.0-beta.1", "1.1.0-alpha.1", "unknown"},
+		{"cursor", "2026.10.08-abcdef1", "2026.10.07-abcdef2", "unknown"},
+		{"cursor", "2026.10.08-abcdef1", "2026.10.08-abcdef2", "unknown"},
+		{"cursor", "2026.10.08-abcdef1", "2026.10.09-abcdef2", "updated"},
+		{"codex", "1.0.1", "1.0.2", "updated"},
+	} {
+		id, err := p.a.st.RequestAgentUpdate("dev-b", tc.agent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.carry(t, true)
+		r, err := p.b.st.ClaimAgentInstallRequest(testBroker)
+		if err != nil || r.ID != id {
+			t.Fatal(r, err)
+		}
+		r.PreviousVersion = tc.before
+		if err := p.b.st.ReplyAgentInstall(r, "updated", tc.after, ""); err != nil {
+			t.Fatal(err)
+		}
+		p.carry(t, false)
+		got, err := p.a.st.AgentInstallStatus(id)
+		if err != nil || got.State != tc.want || (tc.want == "unknown" && got.Reason != "unverified_update") {
+			t.Errorf("%s to %s: %+v %v", tc.before, tc.after, got, err)
+		}
+	}
+}

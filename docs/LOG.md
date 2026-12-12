@@ -2,6 +2,12 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-12 — T-464 / T-443 / T-463 — Upgrade, CLI evidence and network readiness
+
+Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). Preserved preferences through native relaunch and mixed profile fields. Restored chat scroll position after identical reads. Fixed false installation and update results, duplicate probes and delayed readiness publication.
+
+The full macOS race suite passed. All 21 window checks passed in each of two engines. The test-signed macOS fixture retained all 21 profile fields and the paused queue. Three synthetic workers passed the TLS interruption test. An active local observer saw readiness in 8–28 ms after connection, down from about 15.2 seconds. See the [fourth pass](reports/2026-12-12-program-audit.md#fourth-pass-on-update-handoff-cli-lifecycle-and-network-readiness). Windows and Linux device acceptance remains open. No deployment.
+
 ## 2026-12-12 — T-464 / T-443 / T-463 — Settings on quit and panel reads
 
 Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). Drained pending settings before owner quit, serialized sleep choices and shared identical recovery reads. Rapid exit lost settings in 9 of 12 trials before the fix and none in two repeat batches. Four visible chats issued 4 window reads per minute, down from 16. See the [paired measurements](reports/2026-12-12-program-audit.md#third-pass-on-rapid-exit-and-panel-reads).

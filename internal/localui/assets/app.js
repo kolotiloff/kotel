@@ -6443,7 +6443,14 @@ window.kotelWindowReady=(async () => {
     // The coordinator writes from the task origin, even when the worker is remote.
     const coordinatorComputer=t.remote?.from?t.remote.name:view?.computer_name;
     const pendingStatus=t.pending_launch?taskStatus(t)[0]:'';
-    const signature=JSON.stringify([t,feed.task.created_at,feed.task.started_at,feed.history_version?[feed.history_version,feed.history_before]:feed.items,online,coordinatorComputer,pendingStatus]);if(signature===feedSignature)return;
+    const signature=JSON.stringify([t,feed.task.created_at,feed.task.started_at,feed.history_version?[feed.history_version,feed.history_before]:feed.items,online,coordinatorComputer,pendingStatus]);
+    if(signature===feedSignature){
+      // A poll can replace the response without changing the visible text.
+      // Keep the snapshot current so later scroll events save the position.
+      const recent=recentTaskFeeds.get(t.id);
+      if(recent)recent.snapshot=feed;
+      return;
+    }
     const raw=feed.items||[];
     const queuedNotes=raw.filter(item=>inAnswerQueue(item)&&!recallInProgress(item));
     const items=visibleFeedItems(raw).filter(item=>!recallInProgress(item)&&!inAnswerQueue(item));
@@ -10192,15 +10199,20 @@ window.kotelWindowReady=(async () => {
     updateRunTimer=setTimeout(followUpdate,500);
   }
   async function startUpdate(version='',global=false){
+    if(selfUpdateBusy)return;
+    selfUpdateBusy=true;
     if(!updateRun||global)updateRun={version:version||selfUpdate?.version||'',global};
     Object.assign(updateRun,{error:'',busy:false,back:0});
     if(!updateRun.global&&!$('update-dialog').open)$('update-dialog').showModal();
     renderUpdateDialog();
     try{
+      // A browser-only window has no native callback at relaunch time.
+      await flushWindowPreferences();
       const r=await postAPI('/api/self-update',{action:'update'},15000);
       if(selfUpdate)selfUpdate.state=r.state||'downloading';
       updateRun.busy=true;
     }catch(error){updateRun.error=error.message;renderUpdateDialog();return;}
+    finally{selfUpdateBusy=false;}
     renderSelfUpdate();followUpdate();
   }
   // A Mac: the app's updater does the same steps and reports each one
@@ -11393,7 +11405,11 @@ window.kotelWindowReady=(async () => {
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>{if(document.documentElement.dataset.theme==='system')applyTheme('system');});
   $('theme-select').addEventListener('change',()=>applyTheme($('theme-select').value,true));
   // The language applies on reload: every text is drawn again in it (T-059).
-  $('lang-select').addEventListener('change',()=>{remember('messenger-lang',$('lang-select').value).then(()=>location.reload());});
+  $('lang-select').addEventListener('change',async()=>{
+    remember('messenger-lang',$('lang-select').value);
+    await flushWindowPreferences();
+    location.reload();
+  });
   const gutterObserver=new ResizeObserver(entries=>{requestAnimationFrame(()=>{
     for(const {target} of entries){
       if(!target.getClientRects().length)continue;

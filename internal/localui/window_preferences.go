@@ -137,19 +137,23 @@ func servePreferences(w http.ResponseWriter, root string, decoder *json.Decoder)
 	preferencesMu.Lock()
 	defer preferencesMu.Unlock()
 	path := filepath.Join(root, "window-preferences.json")
-	values := map[string]string{}
+	// A different version may own fields with non-string values. Preserve
+	// them on disk while exposing only recognized choices to the window.
+	values := map[string]json.RawMessage{}
 	raw, err := platform.ReadFile(path)
 	if !errors.Is(err, os.ErrNotExist) && (err != nil || json.Unmarshal(raw, &values) != nil || values == nil) {
 		http.Error(w, "preferences unavailable", 503)
 		return
 	}
 	if decoder == nil {
-		for k, v := range values {
-			if !validWindowSetting(k, v) {
-				delete(values, k)
+		visible := make(map[string]string)
+		for k, field := range values {
+			var value string
+			if len(field) > 0 && field[0] == '"' && json.Unmarshal(field, &value) == nil && validWindowSetting(k, value) {
+				visible[k] = value
 			}
 		}
-		writeJSON(w, values)
+		writeJSON(w, visible)
 		return
 	}
 	var changes map[string]string
@@ -162,7 +166,7 @@ func servePreferences(w http.ResponseWriter, root string, decoder *json.Decoder)
 			http.Error(w, "invalid preference", 400)
 			return
 		}
-		values[k] = v
+		values[k], _ = json.Marshal(v) // Strings are always encodable.
 	}
 	raw, err = json.Marshal(values)
 	if err != nil || writeWindowFile(path, raw) != nil {

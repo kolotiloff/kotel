@@ -106,3 +106,37 @@ func TestPreferencesSurviveWindowReplacement(t *testing.T) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 }
+
+func TestWindowPreferencesPreserveUnrecognizedFields(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "window-preferences.json")
+	seed := `{"messenger-theme":"dark","messenger-chat-font":7,"future":{"size":12},"messenger-ui-token":"private","messenger-project":null}`
+	if err := os.WriteFile(path, []byte(seed), 0600); err != nil {
+		t.Fatal(err)
+	}
+	w := httptest.NewRecorder()
+	servePreferences(w, root, nil)
+	var got map[string]string
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &got) != nil || len(got) != 1 || got["messenger-theme"] != "dark" {
+		t.Fatalf("one incompatible field hid the theme or leaked other fields: %d %s", w.Code, w.Body)
+	}
+	h := newDesktopHandler(actionHost, "secret", nil, nil, nil, Desktop{setupRoot: root})
+	if response := postAction(h, "window-preferences", `{"messenger-chat-font":"inter"}`); response.Code != 200 {
+		t.Fatal(response.Code)
+	}
+	data, err := os.ReadFile(path)
+	var disk map[string]json.RawMessage
+	if err != nil || json.Unmarshal(data, &disk) != nil || string(disk["future"]) != `{"size":12}` || string(disk["messenger-theme"]) != `"dark"` || string(disk["messenger-chat-font"]) != `"inter"` {
+		t.Fatal("editing a supported field lost saved settings", err)
+	}
+	for _, broken := range []string{`{"messenger-theme":`, "null", "[]"} {
+		if err := os.WriteFile(path, []byte(broken), 0600); err != nil {
+			t.Fatal(err)
+		}
+		resp := postAction(h, "window-preferences", `{"messenger-theme":"light"}`)
+		raw, err := os.ReadFile(path)
+		if resp.Code != 503 || err != nil || string(raw) != broken {
+			t.Fatal("unreadable profile overwritten")
+		}
+	}
+}

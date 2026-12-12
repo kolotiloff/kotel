@@ -261,6 +261,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         refreshPageScripts(config.userContentController)
         updates.onStatus = { [weak self] _ in self?.showUpdateStatus() }
         updates.onRun = { [weak self] state in self?.showUpdateRun(state) }
+        updates.prepareRelaunch = { [weak self] done in
+            guard let self else { done(); return }
+            self.drainWindowSettings(done)
+        }
         web = TitlebarWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
         web.uiDelegate = self
@@ -332,19 +336,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     @objc func quitApplication() {
         guard !quitting else { return }
         quitting = true
-        guard let web, origin != nil, child?.isRunning == true else {
-            finishQuit()
-            return
+        drainWindowSettings { [weak self] in self?.finishQuit() }
+    }
+
+    // Both paths need the page and its private HTTP server until the last
+    // settings batch settles. Only an owner quit sends the shutdown command.
+    func drainWindowSettings(_ done: @escaping () -> Void) {
+        guard let web, origin != nil, child?.isRunning == true else { done(); return }
+        var completion: (() -> Void)? = done
+        let finish = {
+            let callback = completion
+            completion = nil
+            callback?()
         }
-        // Keep the page and its private HTTP server alive until the last
-        // settings batch settles. A failed renderer cannot prevent quit.
-        let fallback = DispatchWorkItem { [weak self] in self?.finishQuit() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: fallback)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: finish)
         web.callAsyncJavaScript("await window.kotelWindowReady; await window.messengerFlushPreferences?.();",
-                                arguments: [:], in: nil, in: .page) { [weak self] _ in
-            fallback.cancel()
-            self?.finishQuit()
-        }
+                                arguments: [:], in: nil, in: .page) { _ in finish() }
     }
 
     private var finishingQuit = false
@@ -576,10 +583,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private static let windowPreferenceKeys = ["kotel-task-panes", "kotel-active-pane", "kotel-pane-layout", "messenger-notice-dismissal", "kotel-conversation-audio"]
     func refreshPageScripts(_ controller: WKUserContentController) {
         let defaults = UserDefaults.standard
-        let savedTheme = defaults.string(forKey: "appearance") ?? "system"
-        let theme = ["system", "light", "dark"].contains(savedTheme) ? savedTheme : "system"
-        let savedFont = defaults.string(forKey: "chatFont") ?? "inter"
-        let font = Self.chatFonts.contains(savedFont) ? savedFont : "inter"
+        // Missing native choices must not override an explicit browser choice
+        // during the first import. The page supplies its own display defaults.
+        let savedTheme = defaults.string(forKey: "appearance") ?? ""
+        let theme = ["system", "light", "dark"].contains(savedTheme) ? savedTheme : ""
+        let savedFont = defaults.string(forKey: "chatFont") ?? ""
+        let font = Self.chatFonts.contains(savedFont) ? savedFont : ""
         controller.removeAllUserScripts()
         let source = "window.messengerInitialTheme = '\(theme)'; window.messengerInitialChatFont = '\(font)'; window.amMacTitlebar = true"
         let preferences = defaults.dictionary(forKey: preferencesKey) as? [String: String] ?? [:]

@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kolotiloff/agent-messenger/internal/cliprobe"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/journal"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
@@ -64,33 +63,36 @@ func (s *Supervisor) answerAgentInstall(ctx context.Context, brokerID string) {
 		s.updateInstalledCLI(ctx, r)
 		return
 	}
-	confirm := func(cli, state string) {
-		version := cliVersion(ctx, r.Agent, resolveCLIPath(cli))
+	confirm := func(cli, state string, register bool) {
+		version := cliVersion(ctx, r.Agent, cli)
 		if version == "" {
 			_ = s.store.ReplyAgentInstall(r, "unknown", "", "version_unavailable")
 			return
 		}
-		if err := s.RegisterAgent(r.Agent, cli); err != nil {
-			_ = s.store.ReplyAgentInstall(r, "failed", "", "registration_failed")
-			return
+		if register {
+			if err := s.RegisterAgent(r.Agent, cli); err != nil {
+				_ = s.store.ReplyAgentInstall(r, "failed", "", "registration_failed")
+				return
+			}
 		}
 		_ = s.store.ReplyAgentInstall(r, state, version, "")
 	}
-	// A registered agent retains its profile, enabled state and model list.
-	if version, _, err := cliprobe.RegisteredVersion(ctx, s.store, r.Agent); err == nil && version != "" {
-		_ = s.store.ReplyAgentInstall(r, "already_installed", version, "")
-		return
-	}
-	cli, err := s.installedCLI(r.Agent)
+	// Probe a registered launcher once. Only a confirmed missing file
+	// permits an explicit install to look for a replacement.
+	cli, err := s.registeredCLI(r.Agent)
 	if err != nil {
 		_ = s.store.ReplyAgentInstall(r, "unknown", "", "registry_unavailable")
 		return
 	}
-	if cli == "" {
-		cli = findInstalledAgentCLI(r.Agent)
-	}
 	if cli != "" {
-		confirm(cli, "already_installed")
+		if _, err := os.Stat(cli); !os.IsNotExist(err) {
+			confirm(cli, "already_installed", false)
+			return
+		}
+	}
+	cli = findInstalledAgentCLI(r.Agent)
+	if cli != "" {
+		confirm(cli, "already_installed", true)
 		return
 	}
 	if err := s.store.ReplyAgentInstall(r, "running", "", ""); err != nil {
@@ -115,8 +117,7 @@ func (s *Supervisor) answerAgentInstall(ctx context.Context, brokerID string) {
 		_ = s.store.ReplyAgentInstall(r, "failed", "", "not_found_after_install")
 		return
 	}
-	confirm(cli, "installed")
-
+	confirm(cli, "installed", true)
 }
 
 func agentBinaryName(provider string) string {

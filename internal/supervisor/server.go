@@ -209,10 +209,15 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 			// lifetime and cannot turn this acknowledgement into an error.
 			return struct{}{}, nil
 		}
+	case "accept", "rename":
+		// The committed choice belongs in the next report immediately.
+		s.server.NotifyPresence()
 	case "enable", "disable", "connect", "disconnect":
 		// The last exchange's problem belongs to the network before the
 		// change; the next round reports the new one's.
 		s.setNetworkProblem("")
+		s.server.NotifyPresence()
+		s.wakeNetwork()
 	}
 	st := s.server.Status()
 	if paired != nil && (st.Member.BrokerID != network.BrokerID || st.Member.DeviceID != network.Self) {
