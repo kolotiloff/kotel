@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kolotiloff/agent-messenger/internal/cliprobe"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/journal"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
@@ -40,11 +41,33 @@ func (s *Supervisor) runAgentInstalls(ctx context.Context) {
 	}
 }
 
+// WakeCLIQueues handles a coordinator commit to either the local worker
+// or the durable outbox. It never creates an operation.
+func (s *Supervisor) WakeCLIQueues() {
+	s.wakeCLI()
+	s.wakeTaskOutbox()
+}
+
 func (s *Supervisor) wakeCLI() {
 	select {
 	case s.cliWake <- struct{}{}:
 	default:
 	}
+}
+
+// Wake the sender only after the reply is durable. Local status waiters
+// should also see the transition to running during a long installation.
+func (s *Supervisor) replyAgentCLI(r core.AgentInstallRequest, state, version, reason string) error {
+	if err := s.store.ReplyAgentInstall(r, state, version, reason); err != nil {
+		journal.Printf("agent CLI result could not be recorded")
+		return err
+	}
+	if r.Broker != "" {
+		s.wakeTaskOutbox()
+	} else {
+		s.notifyWindowChanges()
+	}
+	return nil
 }
 
 func (s *Supervisor) answerAgentInstall(ctx context.Context, brokerID string) {
@@ -56,7 +79,6 @@ func (s *Supervisor) answerAgentInstall(ctx context.Context, brokerID string) {
 	if r.ID == "" {
 		return
 	}
-	defer s.notifyWindowChanges()
 	// Drain pending work serially, including coalesced wakes.
 	defer s.wakeCLI()
 	if r.Update {
@@ -66,22 +88,22 @@ func (s *Supervisor) answerAgentInstall(ctx context.Context, brokerID string) {
 	confirm := func(cli, state string, register bool) {
 		version := cliVersion(ctx, r.Agent, cli)
 		if version == "" {
-			_ = s.store.ReplyAgentInstall(r, "unknown", "", "version_unavailable")
+			_ = s.replyAgentCLI(r, "unknown", "", "version_unavailable")
 			return
 		}
 		if register {
 			if err := s.RegisterAgent(r.Agent, cli); err != nil {
-				_ = s.store.ReplyAgentInstall(r, "failed", "", "registration_failed")
+				_ = s.replyAgentCLI(r, "failed", "", "registration_failed")
 				return
 			}
 		}
-		_ = s.store.ReplyAgentInstall(r, state, version, "")
+		_ = s.replyAgentCLI(r, state, version, "")
 	}
 	// Probe a registered launcher once. Only a confirmed missing file
 	// permits an explicit install to look for a replacement.
 	cli, err := s.registeredCLI(r.Agent)
 	if err != nil {
-		_ = s.store.ReplyAgentInstall(r, "unknown", "", "registry_unavailable")
+		_ = s.replyAgentCLI(r, "unknown", "", "registry_unavailable")
 		return
 	}
 	if cli != "" {
@@ -90,12 +112,12 @@ func (s *Supervisor) answerAgentInstall(ctx context.Context, brokerID string) {
 			return
 		}
 	}
-	cli = findInstalledAgentCLI(r.Agent)
+	cli = cliprobe.FindInstallation(r.Agent)
 	if cli != "" {
 		confirm(cli, "already_installed", true)
 		return
 	}
-	if err := s.store.ReplyAgentInstall(r, "running", "", ""); err != nil {
+	if err := s.replyAgentCLI(r, "running", "", ""); err != nil {
 		return
 	}
 	installCtx, cancel := context.WithTimeout(ctx, agentInstallTimeout)
@@ -103,101 +125,25 @@ func (s *Supervisor) answerAgentInstall(ctx context.Context, brokerID string) {
 
 	cli, reason := runAgentInstallerFunc(installCtx, r.Agent, s.root)
 	if installCtx.Err() != nil || reason == "timeout_or_cancelled" {
-		_ = s.store.ReplyAgentInstall(r, "unknown", "", "timeout_or_cancelled")
+		_ = s.replyAgentCLI(r, "unknown", "", "timeout_or_cancelled")
 		return
 	}
 	if reason != "" {
-		_ = s.store.ReplyAgentInstall(r, "failed", "", reason)
+		_ = s.replyAgentCLI(r, "failed", "", reason)
 		return
 	}
 	if cli == "" {
-		cli = findInstalledAgentCLI(r.Agent)
+		cli = cliprobe.FindInstallation(r.Agent)
 	}
 	if cli == "" {
-		_ = s.store.ReplyAgentInstall(r, "failed", "", "not_found_after_install")
+		_ = s.replyAgentCLI(r, "failed", "", "not_found_after_install")
 		return
 	}
 	confirm(cli, "installed", true)
 }
 
-func agentBinaryName(provider string) string {
-	switch provider {
-	case "claude":
-		return "claude"
-	case "codex":
-		return "codex"
-	case "cursor":
-		return "cursor-agent"
-	case "antigravity":
-		return "agy"
-	default:
-		return ""
-	}
-}
-
 func resolveCLIPath(path string) string {
-	path = strings.TrimSpace(path)
-	if path == "" || !filepath.IsAbs(path) {
-		return ""
-	}
-	info, err := os.Stat(path)
-	if err != nil || !platform.IsExecutable(path, info) {
-		return ""
-	}
-	return path
-}
-
-func findInstalledAgentCLI(provider string) string {
-	bin := agentBinaryName(provider)
-	if bin == "" {
-		return ""
-	}
-	if found, err := exec.LookPath(bin); err == nil {
-		if resolved := resolveCLIPath(found); resolved != "" {
-			return resolved
-		}
-	}
-	home, _ := os.UserHomeDir()
-	var candidates []string
-	if provider == "codex" && os.Getenv("CODEX_INSTALL_DIR") != "" {
-		candidates = append(candidates, filepath.Join(os.Getenv("CODEX_INSTALL_DIR"), bin))
-	}
-	if home != "" {
-		candidates = append(candidates,
-			filepath.Join(home, ".local", "bin", bin),
-			filepath.Join(home, ".claude", "local", bin),
-		)
-	}
-	if runtime.GOOS == "windows" {
-		for _, c := range candidates {
-			candidates = append(candidates, c+".exe")
-		}
-		if localApp := os.Getenv("LOCALAPPDATA"); localApp != "" {
-			switch provider {
-			case "cursor":
-				candidates = append(candidates,
-					filepath.Join(localApp, "cursor-agent", "cursor-agent.exe"),
-					filepath.Join(localApp, "cursor-agent", "agent.exe"),
-				)
-			case "codex":
-				candidates = append(candidates,
-					filepath.Join(localApp, "Programs", "OpenAI", "Codex", "bin", "codex.exe"),
-				)
-			case "antigravity":
-				candidates = append(candidates,
-					filepath.Join(localApp, "agy", "bin", "agy.exe"),
-				)
-			}
-		}
-	} else {
-		candidates = append(candidates, filepath.Join("/opt/homebrew/bin", bin), filepath.Join("/usr/local/bin", bin))
-	}
-	for _, c := range candidates {
-		if resolved := resolveCLIPath(c); resolved != "" {
-			return resolved
-		}
-	}
-	return ""
+	return platform.ExecutablePath(path)
 }
 
 func runOfficialAgentInstaller(ctx context.Context, provider, root string) (string, string) {
@@ -234,7 +180,7 @@ func runOfficialAgentInstaller(ctx context.Context, provider, root string) (stri
 			}
 			return "", "installer_failed"
 		}
-		return findInstalledAgentCLI(provider), ""
+		return cliprobe.FindInstallation(provider), ""
 	}
 	urls := map[string]string{
 		"claude":      "https://claude.ai/install.sh",
@@ -257,5 +203,5 @@ func runOfficialAgentInstaller(ctx context.Context, provider, root string) (stri
 		}
 		return "", "installer_failed"
 	}
-	return findInstalledAgentCLI(provider), ""
+	return cliprobe.FindInstallation(provider), ""
 }

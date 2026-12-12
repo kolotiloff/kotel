@@ -3,19 +3,18 @@ package supervisor
 import (
 	"context"
 	"os"
-	"path/filepath"
 	"sync"
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/cliprobe"
 	"github.com/kolotiloff/agent-messenger/internal/core"
-	"github.com/kolotiloff/agent-messenger/internal/platform"
 )
 
 const agentAuthInterval = time.Minute
 
 type agentAuthentication struct {
+	launcher         cliprobe.Launcher
 	cli, environment string
 	expires          time.Time
 }
@@ -29,7 +28,7 @@ func (c *agentAuthenticationCache) confirmed(agent core.AgentPresence, now time.
 	c.RLock()
 	check := c.agents[agent.Agent]
 	c.RUnlock()
-	return now.Before(check.expires) && check.cli == agent.CLI && check.environment == agent.Environment
+	return now.Before(check.expires) && check.cli == agent.CLI && check.environment == agent.Environment && check.launcher.Current()
 }
 
 func (s *Supervisor) checkAgentAuthentication(ctx context.Context) {
@@ -55,10 +54,11 @@ func (s *Supervisor) refreshAgentAuthentication(ctx context.Context) {
 	}
 	confirmed := make(map[string]agentAuthentication)
 	for _, agent := range agents {
-		if !agent.Paused && probeRegisteredAuthentication(ctx, agent) {
-			confirmed[agent.Provider] = agentAuthentication{
-				cli: agent.CLI, environment: agent.Environment, expires: time.Now().Add(2 * agentAuthInterval),
-			}
+		if agent.Paused {
+			continue
+		}
+		if check, ok := probeRegisteredAuthentication(ctx, agent); ok {
+			confirmed[agent.Provider] = check
 		}
 	}
 	s.agentAuthentication.Lock()
@@ -66,35 +66,32 @@ func (s *Supervisor) refreshAgentAuthentication(ctx context.Context) {
 	s.agentAuthentication.Unlock()
 }
 
-func probeRegisteredAuthentication(ctx context.Context, agent core.ComputerAgent) bool {
+func probeRegisteredAuthentication(ctx context.Context, agent core.ComputerAgent) (agentAuthentication, bool) {
 	args := cliprobe.AuthenticationArgs(agent.Provider)
 	if len(args) == 0 || ctx.Err() != nil {
-		return false
+		return agentAuthentication{}, false
 	}
-	path, err := filepath.EvalSymlinks(agent.CLI)
-	if err != nil || !filepath.IsAbs(path) {
-		return false
-	}
-	info, err := os.Stat(path)
-	if err != nil || !platform.IsExecutable(path, info) {
-		return false
+	launcher, ok := cliprobe.InspectLauncher(agent.Provider, agent.CLI)
+	if !ok || !launcher.Executable() {
+		return agentAuthentication{}, false
 	}
 	dir, err := os.MkdirTemp("", "messenger-auth-status-")
 	if err != nil {
-		return false
+		return agentAuthentication{}, false
 	}
 	defer os.RemoveAll(dir)
-	program := []string{path}
+	program := launcher.Program
 	env := ProfileEnvironment(os.Environ(), agent.Provider, agent.Environment)
 	if agent.Provider == "cursor" {
-		program = adapters.CursorProgram(path)
-		env = append(env, adapters.CursorProgramEnv(path)...)
+		env = append(env, adapters.CursorProgramEnv(program[0])...)
 	}
 	version, _ := cliprobe.Version(agent.Provider, cliprobe.Run(ctx, program[0], dir, env, append(program[1:], "--version")))
-	current, err := os.Stat(path)
-	if version == "" || err != nil || !os.SameFile(info, current) || info.Size() != current.Size() || !info.ModTime().Equal(current.ModTime()) {
-		return false
+	if version == "" || !launcher.Current() {
+		return agentAuthentication{}, false
 	}
 	output := cliprobe.Run(ctx, program[0], dir, env, append(program[1:], args...))
-	return cliprobe.ParseAuthentication(agent.Provider, output).State == "authenticated"
+	if cliprobe.ParseAuthentication(agent.Provider, output).State != "authenticated" || !launcher.Current() {
+		return agentAuthentication{}, false
+	}
+	return agentAuthentication{cli: agent.CLI, environment: agent.Environment, launcher: launcher, expires: time.Now().Add(2 * agentAuthInterval)}, true
 }

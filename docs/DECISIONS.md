@@ -1668,3 +1668,11 @@ Require terminal evidence and a usable answer or tool call before accepting a mo
 ## D-388 — Model settings and transfer progress (T-464 / T-443)
 
 An edit preserves omitted settings for the same configuration. An explicit zero or false is an edit. Keep a saved key only for the same server. A ready signal may publish runtime fields only for the matching launch. Use the existing local control channel for in-memory transfer progress. A changed set of transfers requires a roster refresh. Keep cancellation bound to its transfer ID.
+
+## D-389 — Removal and launcher identity (T-463 / T-464)
+
+Use the path from the card only to compare with the CLI discovered by the terminal. Require confirmation, verify the package location and confirm absence before reporting removal. Isolate setup and removal receipts by attempt. A deadline stops polling without inferring an outcome. Preserve registration settings for reinstall. Exclude a missing program from local offers and new task admission. Only reuse version and authentication evidence for the same executable and profile.
+
+## D-390 — Committed CLI queue notifications (T-463 / T-443)
+
+An independent writer can signal a committed CLI operation through local control. A receiving computer wakes the appropriate worker after committing the request. Wake delivery only after recording the reply. Coalesce signals and drain pending work in order. The durable queue owns execution and deduplication. A missing signal falls back to the periodic check.

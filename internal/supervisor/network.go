@@ -589,8 +589,15 @@ func (s *Supervisor) applyInbox(ctx context.Context, n broker.Network, messages 
 		if err := s.store.ApplyNet(n.BrokerID, core.NetIncoming{Seq: m.Seq, From: m.From, OpID: m.OpID, Body: m.Body}); err != nil {
 			return "сообщение сети не применено: " + err.Error()
 		}
-		if core.IsNetSteerRequest(m.Body) {
+		wake := core.CommittedInboxWakes(m.Body)
+		if wake.Steer {
 			s.tasks.wakeSteer("")
+		}
+		if wake.CLI {
+			s.wakeCLI()
+		}
+		if wake.Version {
+			s.wakeAgentVersions()
 		}
 	}
 	if messages[len(messages)-1].Seq > cursor {

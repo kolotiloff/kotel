@@ -563,23 +563,24 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 			return nil, err
 		}
 		return c.benchmarkReport(ctx, a.RunID)
-	case "update_agent_cli":
-		var a cliUpdateArgs
-		if err := strict(&a); err != nil {
-			return nil, err
-		}
-		// Explicitly empty/null targets must never default to this computer.
+	case "update_agent_cli", "install_agent_cli":
+		// An explicitly empty target or request ID must never initiate local work.
 		var fields map[string]json.RawMessage
 		if err := json.Unmarshal(p.Arguments, &fields); err != nil {
 			return nil, err
 		}
-		for _, field := range []string{"agent", "computer", "computers", "request_id", "request_ids"} {
-			if val, ok := fields[field]; ok && (string(val) == "null" || string(val) == `""`) {
+		for field, val := range fields {
+			if string(val) == "null" || string(val) == `""` {
 				return nil, fmt.Errorf("%w: empty %s", core.ErrRejected, field)
 			}
 		}
-		return c.updateAgentCLI(a)
-	case "install_agent_cli":
+		if p.Name == "update_agent_cli" {
+			var a cliUpdateArgs
+			if err := strict(&a); err != nil {
+				return nil, err
+			}
+			return c.updateAgentCLI(a)
+		}
 		var a struct {
 			Agent     string `json:"agent"`
 			Computer  string `json:"computer"`

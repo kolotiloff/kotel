@@ -35,13 +35,15 @@ esac
 		t.Fatal(err)
 	}
 	agent := core.ComputerAgent{Provider: "codex", CLI: cli, Environment: profile}
-	if !probeRegisteredAuthentication(context.Background(), agent) {
+	check, ok := probeRegisteredAuthentication(context.Background(), agent)
+	if !ok {
 		t.Fatal("the registered profile should be authenticated")
 	}
 
 	now := time.Now()
+	check.expires = now.Add(agentAuthInterval)
 	cache := agentAuthenticationCache{agents: map[string]agentAuthentication{
-		agent.Provider: {cli: cli, environment: profile, expires: now.Add(agentAuthInterval)},
+		agent.Provider: check,
 	}}
 	presence := core.AgentPresence{Agent: agent.Provider, CLI: cli, Environment: profile}
 	if !cache.confirmed(presence, now) || cache.confirmed(presence, now.Add(agentAuthInterval)) {
@@ -49,7 +51,17 @@ esac
 	}
 	presence.Environment = t.TempDir()
 	agent.Environment = presence.Environment
-	if cache.confirmed(presence, now) || probeRegisteredAuthentication(context.Background(), agent) {
+	if _, ok := probeRegisteredAuthentication(context.Background(), agent); cache.confirmed(presence, now) || ok {
 		t.Fatal("a different profile should have its own confirmation")
+	}
+	presence.Environment = profile
+	if err := os.Rename(cli, cli+".old"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cli, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if cache.confirmed(presence, now) {
+		t.Fatal("replacement inherited stale login")
 	}
 }

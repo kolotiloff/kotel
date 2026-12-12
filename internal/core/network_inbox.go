@@ -8,6 +8,24 @@ import (
 	"fmt"
 )
 
+// InboxWakes selects queues to check after a durable inbox commit.
+// The claim still validates each request and prevents a second execution.
+type InboxWakes struct{ Steer, CLI, Version bool }
+
+func CommittedInboxWakes(raw []byte) InboxWakes {
+	var body struct {
+		Kind string `json:"kind"`
+	}
+	if json.Unmarshal(raw, &body) != nil {
+		return InboxWakes{}
+	}
+	return InboxWakes{
+		Steer:   body.Kind == steerNoteRequest,
+		CLI:     body.Kind == "agent_install_request" || body.Kind == "agent_update_request",
+		Version: body.Kind == "agent_version_request",
+	}
+}
+
 // NetCursor is the last message applied from the network's broker.
 func (s *Store) NetCursor(broker string) (int64, error) {
 	var c int64

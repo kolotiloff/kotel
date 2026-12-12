@@ -61,7 +61,7 @@ func (s *Supervisor) installedCLI(agent string) (string, error) {
 		// installation can be discovered on PATH.
 		return resolveCLIPath(path), nil
 	}
-	return findInstalledAgentCLI(agent), nil
+	return cliprobe.FindInstallation(agent), nil
 }
 
 func cliVersion(ctx context.Context, agent, path string) string {
@@ -70,7 +70,7 @@ func cliVersion(ctx context.Context, agent, path string) string {
 }
 
 func (s *Supervisor) updateInstalledCLI(ctx context.Context, r core.AgentInstallRequest) {
-	reply := func(state, version, reason string) { _ = s.store.ReplyAgentInstall(r, state, version, reason) }
+	reply := func(state, version, reason string) { _ = s.replyAgentCLI(r, state, version, reason) }
 	release, reason := reserveCLIUpdate(r.Agent, loadRuns)
 	if reason != "" {
 		if reason == "agent_busy" {
@@ -95,12 +95,11 @@ func (s *Supervisor) updateInstalledCLI(ctx context.Context, r core.AgentInstall
 		reply("failed", "", "version_unavailable")
 		return
 	}
-	if err := s.store.ReplyAgentInstall(r, "running", r.PreviousVersion, ""); err != nil {
+	if err := s.replyAgentCLI(r, "running", r.PreviousVersion, ""); err != nil {
 		return
 	}
 	state, version, reason := runCLIUpdate(ctx, r.Agent, path, r.PreviousVersion)
 	reply(state, version, reason)
-	s.notifyWindowChanges()
 	if s.server != nil {
 		s.server.NotifyPresence()
 	}

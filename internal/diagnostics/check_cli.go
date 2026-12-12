@@ -58,15 +58,18 @@ func checkCLI(ctx context.Context, provider, cli, environment, goos string, runn
 	} else if err != nil {
 		return r, fmt.Errorf("каталог профиля должен существовать")
 	}
-	resolved, err := filepath.EvalSymlinks(cli)
-	if err != nil {
+	launcher, ok := cliprobe.InspectLauncher(provider, cli)
+	if !ok {
 		return r, fmt.Errorf("выбранный CLI недоступен")
 	}
-	info, err := os.Stat(resolved)
-	if err != nil || !info.Mode().IsRegular() {
-		return r, fmt.Errorf("выбранный CLI должен быть обычным файлом")
+	program := launcher.Program
+	r.CLI, r.Environment = program[0], canonical
+	changed := func() (CLICheck, error) {
+		r.Version = CheckState{State: "unknown", Reason: "executable_changed"}
+		r.Tested, r.TestedVersion = "", ""
+		r.Authentication = CheckState{State: "not_checked", Reason: "executable_changed"}
+		return r, nil
 	}
-	r.CLI, r.Environment = resolved, canonical
 	// The neutral temporary cwd avoids loading instructions from the caller's
 	// project. Credentials remain in the explicitly selected CLI environment.
 	dir, err := os.MkdirTemp("", "messenger-check-")
@@ -75,9 +78,8 @@ func checkCLI(ctx context.Context, provider, cli, environment, goos string, runn
 	}
 	defer os.RemoveAll(dir)
 	env := supervisor.ProfileEnvironment(os.Environ(), provider, canonical)
-	program := []string{resolved}
 	if provider == "cursor" {
-		program = adapters.CursorProgram(resolved) // node.exe and index.js on Windows (D-052)
+		env = append(env, adapters.CursorProgramEnv(program[0])...)
 	}
 	probe := func(args ...string) cliprobe.Output {
 		return runner(ctx, program[0], dir, env, append(append([]string(nil), program[1:]...), args...))
@@ -95,10 +97,8 @@ func checkCLI(ctx context.Context, provider, cli, environment, goos string, runn
 	// The login request runs for any recognized version (D-051): it only
 	// reads the CLI's own status, and anything but the exact known answer is
 	// reported as unknown.
-	current, err := os.Stat(resolved)
-	if err != nil || !os.SameFile(info, current) || info.Size() != current.Size() || !info.ModTime().Equal(current.ModTime()) {
-		r.Authentication.Reason = "executable_changed"
-		return r, nil
+	if !launcher.Current() {
+		return changed()
 	}
 	if ctx.Err() != nil {
 		r.Authentication.Reason = "timeout_or_cancelled"
@@ -106,5 +106,8 @@ func checkCLI(ctx context.Context, provider, cli, environment, goos string, runn
 	}
 	r.ProbeAttempts++
 	r.Authentication = cliprobe.ParseAuthentication(provider, probe(cliprobe.AuthenticationArgs(provider)...))
+	if !launcher.Current() {
+		return changed()
+	}
 	return r, nil
 }

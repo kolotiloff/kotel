@@ -12,6 +12,7 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
 	"github.com/kolotiloff/agent-messenger/internal/modelcatalog"
+	"github.com/kolotiloff/agent-messenger/internal/platform"
 )
 
 // StartTaskRequest is one start_task call. OpID makes it idempotent: a
@@ -236,6 +237,9 @@ func prepareLocalTask(tx *sql.Tx, r StartTaskRequest, computer string, fromNetwo
 		if _, err := tx.Exec(`UPDATE computer_agents SET cli_path=? WHERE computer=? AND provider=?`, link, computer, r.Provider); err != nil {
 			return cfg, err
 		}
+	}
+	if IsAgentCLI(r.Provider) && platform.ExecutablePath(cfg.agent.CLI) == "" {
+		return cfg, fmt.Errorf("%w: the registered %s program is unavailable on this computer", ErrRejected, adapters.ProviderTitle(r.Provider))
 	}
 	if r.teamCheckout != "" {
 		cfg.agent.Profile = "messenger-only"

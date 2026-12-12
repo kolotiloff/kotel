@@ -2,7 +2,6 @@ package core
 
 import (
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 )
@@ -72,15 +71,6 @@ func requestLocalSteer(tx *sql.Tx, task, op string) error {
 		return errSteerUnavailable
 	}
 	return err
-}
-
-// IsNetSteerRequest identifies a committed inbox message that can wake a
-// live worker. ClaimSteerNote still checks the receipt and run identity.
-func IsNetSteerRequest(raw []byte) bool {
-	var body struct {
-		Kind string `json:"kind"`
-	}
-	return json.Unmarshal(raw, &body) == nil && body.Kind == steerNoteRequest
 }
 
 func applyNoteSteer(tx *sql.Tx, from netLink, b netBody) error {

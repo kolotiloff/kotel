@@ -160,3 +160,109 @@ printf x >> "$PROBE_COUNT"
 		})
 	}
 }
+
+func TestRemoteCLITransitionsWakeWorkerAndDelivery(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX launcher fixture")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("PATH", t.TempDir())
+	t.Setenv("CODEX_INSTALL_DIR", "")
+	host, _ := netComputer(t, ctx, "a")
+	worker, _ := netComputer(t, ctx, "b")
+	worker.cliWake = make(chan struct{}, 1)
+	if err := host.server.Enable(broker.ScopeLocal, freeLocalPort(t)); err != nil {
+		t.Fatal(err)
+	}
+	invite, err := host.server.Invite(host.server.Status().Host.Addresses[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := worker.server.Connect(ctx, invite.Code, "worker"); err != nil {
+		t.Fatal(err)
+	}
+	worker.server.ReportPresence(ctx)
+	host.networkRound(ctx)
+	peers, err := host.store.NetPeers()
+	if err != nil || len(peers) != 1 {
+		t.Fatal(peers, err)
+	}
+	n, ok := worker.server.Network()
+	if !ok {
+		t.Fatal("missing network")
+	}
+	bin := filepath.Join(worker.root, "codex")
+	script := `#!/bin/sh
+case "$1" in
+ --version) if [ -f "$0.updated" ]; then echo codex-cli 1.2.4; else echo codex-cli 1.2.3; fi ;;
+ update) printf x >> "$0.updated" ;;
+ *) exit 8 ;;
+esac
+`
+	if err := os.WriteFile(bin, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	transfer := func(update bool, want, version string) {
+		t.Helper()
+		request := host.store.RequestAgentInstall
+		if update {
+			request = host.store.RequestAgentUpdate
+		}
+		id, err := request(peers[0].ID, "codex")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if again, err := request(peers[0].ID, "codex"); err != nil || id != again {
+			t.Fatal("duplicate queued", err)
+		}
+		host.networkRound(ctx)
+		worker.networkRound(ctx)
+		select {
+		case <-worker.cliWake:
+		default:
+			t.Error("worker still waits for periodic poll")
+		}
+		worker.answerAgentInstall(ctx, n.BrokerID)
+		select {
+		case <-worker.cliWake:
+		default:
+			t.Error("worker did not schedule next claim")
+		}
+		select {
+		case <-worker.outboxWake:
+		default:
+			t.Error("reply still waits for periodic poll")
+		}
+		worker.networkRound(ctx)
+		host.networkRound(ctx)
+		status, err := host.store.AgentInstallStatus(id)
+		if err != nil || status.State != want || status.Version != version || status.Update != update {
+			t.Fatalf("%+v err=%v", status, err)
+		}
+		if next, err := worker.store.ClaimAgentInstallRequest(n.BrokerID); err != nil || next.ID != "" {
+			t.Fatalf("duplicate claim: %+v err=%v", next, err)
+		}
+	}
+	transfer(false, "already_installed", "1.2.3")
+	transfer(true, "updated", "1.2.4")
+	if data, err := os.ReadFile(bin + ".updated"); err != nil || string(data) != "x" {
+		t.Fatal("unexpected number of updates", err)
+	}
+	if err := os.Remove(bin); err != nil {
+		t.Fatal(err)
+	}
+	fallback := filepath.Join(os.Getenv("PATH"), "codex")
+	if err := os.WriteFile(fallback, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	transfer(true, "not_installed", "")
+	if _, err := os.Stat(fallback + ".updated"); !os.IsNotExist(err) {
+		t.Fatal("updated a different program")
+	}
+	transfer(false, "already_installed", "1.2.3")
+	if got, err := worker.registeredCLI("codex"); err != nil || got != fallback {
+		t.Fatalf("registration %s %v", got, err)
+	}
+}

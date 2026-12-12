@@ -131,13 +131,19 @@ func Call(root string, request Request) (Response, error) {
 
 // NotifyTaskQueues is a best-effort wake after an independent writer commits.
 // Older or absent supervisors can still pick up the durable queue later.
-func NotifyTaskQueues(root string) {
+func NotifyTaskQueues(root string) { notifyQueues(root, "task-queue-wake") }
+
+// NotifyCLIQueues hints that an independent writer committed installation,
+// update or version work. The command carries no executable or job payload.
+func NotifyCLIQueues(root string) { notifyQueues(root, "cli-queue-wake") }
+
+func notifyQueues(root, cmd string) {
 	if root == "" {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
-	_, _ = CallContext(ctx, root, Request{Cmd: "task-queue-wake"})
+	_, _ = CallContext(ctx, root, Request{Cmd: cmd})
 }
 
 // CallContext lets diagnostic/front-end callers bound an unresponsive socket.
@@ -236,6 +242,13 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 		if err := h.WaitCoordinatorEvent(ctx, request.Project, request.AfterEvent); err != nil {
 			return Response{Error: err.Error()}
 		}
+		return Response{OK: true}
+	case "cli-queue-wake":
+		h, ok := handler.(interface{ WakeCLIQueues() })
+		if !ok {
+			return Response{Error: "неизвестная команда"}
+		}
+		h.WakeCLIQueues()
 		return Response{OK: true}
 	case "task-queue-wake":
 		h, ok := handler.(interface{ WakeTaskQueues() })

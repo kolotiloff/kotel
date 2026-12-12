@@ -5,36 +5,39 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"sort"
 	"strings"
 
-	"github.com/kolotiloff/agent-messenger/internal/adapters"
+	"github.com/kolotiloff/agent-messenger/internal/cliprobe"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
 )
 
 // ResolveTerminalCLI validates the path reported by the owner's terminal.
 // Windows command shims are resolved to programs we can launch directly.
 func ResolveTerminalCLI(provider, path string) string {
-	if !filepath.IsAbs(path) || strings.ContainsAny(path, "\x00\r\n") {
+	if resolved := platform.ExecutablePath(path); resolved != "" {
+		return resolved
+	}
+	if runtime.GOOS != "windows" || !filepath.IsAbs(path) || strings.ContainsAny(path, "\x00\r\n") {
 		return ""
 	}
-	if info, err := os.Stat(path); err == nil && platform.IsExecutable(path, info) {
-		return path
-	}
-	if runtime.GOOS != "windows" {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".cmd", ".ps1", ".bat":
+	default:
 		return ""
 	}
-	r := Report{Agents: []Agent{{Provider: provider}}}
-	if provider == "codex" {
-		r = npmCodexCandidate(r, filepath.Dir(path))
+	if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
+		return ""
 	}
-	if provider == "cursor" {
-		r = cursorNodeCandidate(r, filepath.Join(filepath.Dir(path), "versions"))
-		if local := os.Getenv("LocalAppData"); filepath.IsAbs(local) {
-			r = cursorNodeCandidate(r, filepath.Join(local, "cursor-agent", "versions"))
+	switch provider {
+	case "codex":
+		return cliprobe.NPMCodex(filepath.Dir(path))
+	case "cursor":
+		if cli := cliprobe.CursorNode(filepath.Join(filepath.Dir(path), "versions")); cli != "" {
+			return cli
 		}
+		return cliprobe.NativePackage(provider)
 	}
-	return r.Agents[0].CLI.Path
+	return ""
 }
 
 // exeSuffix is the file extension of a program started directly. On Windows
@@ -51,27 +54,13 @@ func exeSuffix() string {
 // window opened from the desktop does not inherit the user's interactive
 // PATH. Candidates are never executed by discovery.
 func CollectDesktop(ctx context.Context, root string) Report {
-	r := Collect(ctx, root)
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return r
-	}
-	switch runtime.GOOS {
-	case "darwin":
-		return desktopCandidates(r, []string{filepath.Join(home, ".local", "bin"), "/opt/homebrew/bin", "/usr/local/bin"})
-	case "linux":
-		return desktopCandidates(r, []string{filepath.Join(home, ".local", "bin"), "/usr/local/bin", "/usr/bin"})
-	case "windows":
-		r = desktopCandidates(r, []string{filepath.Join(home, ".local", "bin")})
-		if appData := os.Getenv("AppData"); filepath.IsAbs(appData) {
-			r = npmCodexCandidate(r, filepath.Join(appData, "npm"))
-		}
-		if local := os.Getenv("LocalAppData"); filepath.IsAbs(local) {
-			r = cursorNodeCandidate(r, filepath.Join(local, "cursor-agent", "versions"))
-			r = desktopCandidates(r, []string{filepath.Join(local, "agy", "bin")})
-		}
-	}
-	return r
+	return desktopCandidates(Collect(ctx, root), nil)
+}
+
+// DesktopAgents is the window's passive lookup. It needs neither the
+// controller status socket nor the data directory diagnostics.
+func DesktopAgents() []Agent {
+	return desktopCandidates(Report{Agents: collectPrograms()}, nil).Agents
 }
 
 func desktopCandidates(r Report, directories []string) Report {
@@ -80,79 +69,34 @@ func desktopCandidates(r Report, directories []string) Report {
 		if a.CLI.State == "candidate_found" {
 			continue
 		}
-		for _, dir := range directories {
-			if !filepath.IsAbs(dir) {
+		dirs := directories
+		if dirs == nil {
+			dirs = cliprobe.InstallationDirs(a.Provider)
+		}
+		for _, p := range providers {
+			if p.id != a.Provider {
 				continue
 			}
-			for _, p := range providers {
-				if p.id != a.Provider {
+			for _, dir := range dirs {
+				if !filepath.IsAbs(dir) {
 					continue
 				}
 				for _, command := range p.commands {
-					path := filepath.Join(dir, command+exeSuffix())
-					info, err := os.Stat(path)
-					if err == nil && platform.IsExecutable(path, info) {
+					if path := platform.ExecutablePath(filepath.Join(dir, command+exeSuffix())); path != "" {
 						a.CLI.State, a.CLI.Path, a.CLI.Command, a.CLI.Source = "candidate_found", path, command, "installation_directory"
 						break
 					}
 				}
+				if a.CLI.State == "candidate_found" {
+					break
+				}
 			}
-			if a.CLI.State == "candidate_found" {
-				break
+			if directories == nil && a.CLI.State != "candidate_found" {
+				if path := cliprobe.NativePackage(p.id); path != "" {
+					a.CLI.State, a.CLI.Path, a.CLI.Command, a.CLI.Source = "candidate_found", path, p.commands[0], "installation_directory"
+				}
 			}
-		}
-	}
-	return r
-}
-
-// npmCodexCandidate finds the Codex program an npm installation keeps inside
-// its package on Windows. The npm command itself is a .cmd script, which
-// Messenger does not start; the program it runs is a plain .exe.
-func npmCodexCandidate(r Report, npm string) Report {
-	for i := range r.Agents {
-		a := &r.Agents[i]
-		if a.Provider != "codex" || a.CLI.State == "candidate_found" {
-			continue
-		}
-		modules := filepath.Join(npm, "node_modules", "@openai")
-		var found []string
-		// Older packages keep the program in vendor/<target>/codex, newer
-		// ones in vendor/<target>/bin.
-		var patterns []string
-		for _, folder := range []string{"codex", "bin"} {
-			patterns = append(patterns,
-				filepath.Join(modules, "codex*", "vendor", "*", folder, "codex.exe"),
-				filepath.Join(modules, "codex", "node_modules", "@openai", "codex*", "vendor", "*", folder, "codex.exe"))
-		}
-		for _, pattern := range patterns {
-			matches, _ := filepath.Glob(pattern)
-			found = append(found, matches...)
-		}
-		sort.Strings(found)
-		for _, path := range found {
-			if info, err := os.Stat(path); err == nil && platform.IsExecutable(path, info) {
-				a.CLI.State, a.CLI.Path, a.CLI.Command, a.CLI.Source = "candidate_found", path, "codex", "installation_directory"
-				break
-			}
-		}
-	}
-	return r
-}
-
-// cursorNodeCandidate finds Cursor on Windows: the node.exe of the newest
-// version folder, which Messenger starts with its index.js (D-052). The
-// cursor-agent command itself is a .cmd script.
-func cursorNodeCandidate(r Report, versions string) Report {
-	for i := range r.Agents {
-		a := &r.Agents[i]
-		if a.Provider != "cursor" || a.CLI.State == "candidate_found" {
-			continue
-		}
-		if dir := adapters.LatestCursorVersion(versions); dir != "" {
-			path := filepath.Join(dir, "node.exe")
-			if info, err := os.Stat(path); err == nil && platform.IsExecutable(path, info) {
-				a.CLI.State, a.CLI.Path, a.CLI.Command, a.CLI.Source = "candidate_found", path, "cursor-agent", "installation_directory"
-			}
+			break
 		}
 	}
 	return r

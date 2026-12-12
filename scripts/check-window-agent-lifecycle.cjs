@@ -1,0 +1,117 @@
+// Exercise the real agent cards against isolated terminal and discovery replies.
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const playwright=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const assets=path.resolve(__dirname,'../internal/localui/assets');
+const engine=process.env.BROWSER_ENGINE||'chromium';
+
+(async()=>{
+  const browser=await playwright[engine].launch({headless:true});
+  try {
+    const page=await browser.newPage({viewport:{width:950,height:760}});
+    page.setDefaultTimeout(7500);
+    const errors=[],uninstalls=[],installs=[],finishes=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    const original='/fixture/old/codex',replacement='/fixture/new/codex';
+    let cli=original,missing=false,reads=0,agent={provider:'codex',action:'install',id:'initial',state:'connected',cli};
+    let removal=null;
+    await page.route('**/*',async route=>{
+      const req=route.request(),p=new URL(req.url()).pathname;
+      const send=json=>route.fulfill({json});
+      if(p==='/api/agent-uninstall'){
+        uninstalls.push(req.postDataJSON());
+        removal={ok:true,id:'attempt-'+uninstalls.length,action:'uninstall',provider:'codex',state:'unknown'};
+        return send(removal);
+      }
+      if(p==='/api/agent-setup-status'){
+        reads++;
+        return send(removal?[agent,removal]:[agent]);
+      }
+      if(p==='/api/agent-install'){
+        installs.push(req.postDataJSON());
+        agent={ok:true,id:'next',provider:'codex',action:'install',state:'unknown'};
+        return send(agent);
+      }
+      if(p==='/api/agent-setup-finish'){
+        finishes.push(req.postDataJSON());
+        agent.state='connected';
+        cli=agent.cli;missing=false;
+        return send(agent);
+      }
+      if(p==='/api/check-cli'){
+        const old=req.postDataJSON().cli===original;
+        return send({ok:true,check:{version:{state:'reported',value:old?'1.0.0':'2.0.0'},authentication:{state:old?'authenticated':'not_authenticated'}}});
+      }
+      if(p.startsWith('/api/'))return send({
+        '/api/window':{project:'',projects:[],agents:[{agent:'codex',cli,cli_missing:missing,paused:true}],tasks:[],shared:[],tasks_enabled:true},
+        '/api/discovery':{agents:[missing?{provider:'codex',state:'not_found'}:{provider:'codex',state:'candidate_found',cli}]},
+        '/api/server':{host:{addresses:[],devices:[]},member:{},peers:[]},
+        '/api/sleep-mode':{mode:'off'},'/api/task-metadata-notices':{ok:true,result:[]}
+      }[p]||{ok:true});
+      if(p==='/'){
+        const html=(await fs.readFile(path.join(assets,'index.html'),'utf8')).replace('id="am-concept"','id="am-concept" class="am-task-sidebar-preview"');
+        return route.fulfill({contentType:'text/html; charset=utf-8',body:html});
+      }
+      if(!/^\/(fonts\/)?[a-zA-Z0-9_.-]+$/.test(p))return route.abort();
+      return route.fulfill({path:path.join(assets,p)});
+    });
+    await page.goto('http://127.0.0.1:43283/#fixture');
+    await page.locator('#boot-cover').waitFor({state:'hidden'});
+    await page.click('#settings-open');
+    await page.click('.am-settings-nav [data-tab=agents]');
+    const card=page.locator('#agents article[data-provider=codex]');
+    const action=name=>card.getByRole('button',{name,exact:true});
+    const notices=page.locator('#notice-cards');
+    const focus=()=>page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    const remove=async()=>{
+      await action('Удалить').click();
+      await page.click('#confirm-go');
+      await card.getByText('Терминал удаления открыт').waitFor();
+      assert.deepEqual(uninstalls.at(-1),{provider:'codex',cli:original});
+      assert.equal(await notices.getByText('CLI удалён').count(),0);
+    };
+    await card.getByText('Установлена версия 1.0.0').waitFor();
+    await action('Выйти').waitFor();
+    for(const [state,message] of [
+      ['cancelled','Удаление отменено'],
+      ['changed','Путь к CLI изменился. Ничего не удалено.'],
+      ['failed','Не удалось подтвердить удаление CLI. Проверьте терминал.']
+    ]){
+      await remove();
+      removal.state=state;
+      await focus();
+      await notices.getByText(message).waitFor();
+      await action('Удалить').waitFor();
+      await action('Выйти').waitFor();
+      assert.equal(installs.length,0);
+    }
+    await remove();
+    missing=true;agent.state='removed';delete agent.cli;
+    removal.state='removed';
+    // The terminal can finish without the window regaining focus.
+    await notices.getByText('CLI удалён').waitFor();
+    await card.getByText('Не установлен',{exact:true}).waitFor();
+    await action('Установить').click();
+    await card.getByText(/Дождитесь окончания установки/).waitFor();
+    agent.state='found';agent.cli=replacement;
+    await focus();
+    await card.getByText('Установлена версия 2.0.0').waitFor();
+    await action('Войти').waitFor();
+    assert.equal(await action('Выйти').count(),0);
+    assert.equal(await card.getByRole('switch').getAttribute('aria-checked'),'false');
+    assert.equal(uninstalls.length,4);
+    assert.deepEqual(installs,[{provider:'codex',action:'install'}]);
+    assert.deepEqual(finishes,[{provider:'codex',action:'install',id:'next'}]);
+    const [lastRead]=await Promise.all([
+      page.waitForResponse(response=>response.url().endsWith('/api/agent-setup-status')),
+      focus()
+    ]);
+    await lastRead.finished();
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    assert.equal(await notices.getByText('CLI удалён').count(),1);
+    assert.equal(finishes.length,1);
+    assert.equal(errors.length,0,errors.join('\n'));
+    console.log(engine+': removal, cancellation, changed launcher, failed cleanup and reinstallation passed ('+reads+' setup reads)');
+  } finally {await browser.close();}
+})().catch(err=>{console.error(err);process.exitCode=1;});

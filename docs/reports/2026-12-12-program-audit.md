@@ -196,6 +196,27 @@ Snapshot results use five single-CPU samples of 500 ms each on an Apple M4 Pro w
 
 **Fifth-pass verification.** The full macOS check with the race detector passed during this pass. After the follow-up edits, vet and 62 focused race tests passed on Go 1.27.5 and the same tests passed on Go 1.22.2. Of 21 window scenarios per engine, Chromium initially failed the cancel target check. Reproduced with a delayed response, fixed the refresh and added the focus assertion. The affected scenario then passed three consecutive runs in each engine. The other 20 had passed in both. Verified compilation for both architectures on macOS, Linux and Windows. Native Windows and Linux behavior and live model results remain unverified.
 
+### Sixth pass on CLI removal and remote execution
+
+**Discovery and new tasks.** A desktop scan missed custom installation directories. A saved registration could still appear in the coordinator and accept a new task after the executable disappeared. Reproduced both failures. Shared the directory lookup and native Windows package resolution. The desktop can now list programs without opening the independent doctor status socket (up to 750 ms on a stalled socket). A generic command named `agent` on PATH is insufficient for automatic installation discovery. Local listing and task admission check the registered program on the executing computer. Keep models, profile, pause state and history for an explicit reinstall.
+
+**Version and sign-in.** Replacing the launcher during either probe could report the old version with a valid sign-in. Compare file identity, mode, size and modification time across probes, including the script for a versioned runtime. Check that identity before reusing the two-minute authentication cache. The card uses only the result for its selected CLI and environment.
+
+**Terminal and window.** A simulated npm returned success while leaving the CLI in place. A second Homebrew prefix received the removal command for the first one. Both cases failed before the fixes. Resolve the target independently in the terminal, compare with the selected path, ask for confirmation, verify the package location and check the result on disk. Only the matching attempt can publish an outcome. Separate installation scripts and receipts by attempt, with legacy receipt support. A successful removal refreshes the card even without a focus change. No background retry follows a missing receipt. A five-minute polling budget applies only while awaiting a result. Focus checks still pick up late responses. Removed the permanent two-second timer and a redundant refresh on focus.
+
+**Network.** An incoming CLI request and the outgoing reply could each wait for the next three-second tick. After a successful commit, signal the appropriate worker or sender. Keep periodic recovery and drain coalesced work. Reject malformed commands and mismatched operation IDs. The paired-client test submits each operation twice, verifies a single update and confirms that an update never switches to another installation on PATH. Explicit installation can rediscover that copy.
+
+| Remote operation | Before (ms) | After (ms) | Repeat (ms) |
+|---|---:|---:|---:|
+| Check existing installation | 5,839 | 312 | 274 |
+| Update 1.2.3 to 1.2.4 | 5,997 | 98 | 95 |
+| Reject update of missing registration | 2,983 | 46 | 33 |
+| Discover replacement on explicit install | 6,012 | 262 | 265 |
+
+Timing used two isolated clients on one Mac, a TLS broker on loopback, a synthetic POSIX CLI and the race detector. The worker ran its normal network and install loops. Time runs from the first host flush until the host sees the final status, with 10 ms between host checks. One sample per cell. Internet latency, real package downloads and background host polling are outside this measurement.
+
+**Verification.** The full macOS race check passed during this pass. Follow-up vet and 112 tests with race detection passed on each of Go 1.27.5 and Go 1.22.2. Four Windows-specific tests were skipped on macOS. All 22 window scenarios passed separately in Chromium and WebKit, including cancellation, changed selection, failure, success, notice count and reinstallation with a paused agent. Cross-compiled executables for both architectures on all three operating systems and tests on the four standard targets. Native PowerShell, physical devices and cross-network acceptance remain open.
+
 ## Refactoring and regression checks
 
 - Separated project and agent configuration, readiness, task start, execution, receipts, completion, commands and queries. Split the network inbox, outbox and remote task logic. Isolated release selection and extraction from model lifetime. Separated coordinator schemas, dispatch and task presentation. Verified the same 8,589 non-empty body lines across the four original files and their 21 destinations, excluding package and imports. The comparison supplements the race suite.

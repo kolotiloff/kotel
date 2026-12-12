@@ -39,3 +39,19 @@ func TestDownloadProgressDispatch(t *testing.T) {
 		}
 	}
 }
+
+type cliWakeHandler struct {
+	Handler
+	calls int
+}
+
+func (h *cliWakeHandler) WakeCLIQueues() { h.calls++ }
+func TestCLIQueueWakeDispatch(t *testing.T) {
+	h := &cliWakeHandler{}
+	if !dispatch(h, Request{Cmd: "cli-queue-wake"}).OK || h.calls != 1 {
+		t.Fatal("missed CLI wake")
+	}
+	if dispatch(overviewHandler{}, Request{Cmd: "cli-queue-wake"}).OK {
+		t.Fatal("unsupported wake accepted")
+	}
+}

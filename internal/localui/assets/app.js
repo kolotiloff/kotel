@@ -7681,13 +7681,40 @@ window.kotelWindowReady=(async () => {
     catch(error){showError(error);}
   }
   function agentCLIName(provider){return provider==='claude'?names[provider]:names[provider]+' CLI';}
-  function uninstallAgent(provider){
+  const pendingRemovals=new Map();
+  function uninstallAgent(provider,cli){
     // Like installing, removing runs in a terminal: it shows what it will
     // remove and asks there (owner, 2026-11-15: no web pages).
     askConfirm(tr('Удалить ')+agentCLIName(provider)+'?',tr('Откроется терминал: он покажет, что будет удалено, и спросит подтверждение. Вход в агент и настройки Kotel сохранятся.'),tr('Открыть терминал'),async()=>{
-      try{await postAPI('/api/agent-uninstall',{provider});noteRow(provider+':program',tr('Терминал удаления открыт'),true);}
-      catch(error){showError(error);}
+      if(cli!==agentPaths(provider).cli)throw Error(tr('Путь к CLI изменился. Ничего не удалено.'));
+      const state=await postAPI('/api/agent-uninstall',{provider,cli});
+      noteRow(provider+':program',tr('Терминал удаления открыт'),true);
+      if(state.id){
+        pendingRemovals.set(provider,state.id);
+        pollSetup();
+      }
     });
+  }
+  function finishRemoval({provider,id,state}){
+    if(pendingRemovals.get(provider)!==id)return false;
+    const result={
+      removed:['good',tr('CLI удалён')],
+      absent:['info',tr('CLI не найден')],
+      changed:['warning',tr('Путь к CLI изменился. Ничего не удалено.')],
+      cancelled:['info',tr('Удаление отменено')],
+      failed:['bad',tr('Не удалось подтвердить удаление CLI. Проверьте терминал.')]
+    }[state];
+    if(!result)return false;
+    pendingRemovals.delete(provider);
+    rowNote.delete(provider+':program');
+    if(state!=='cancelled'){
+      agentChecks.delete(provider);
+      cliReleases.delete(provider);
+      authOpened.delete(provider);
+      rowNote.delete(provider+':auth');
+    }
+    addNotice('uninstall-'+id,result[0],agentCLIName(provider),result[1]);
+    return state!=='cancelled';
   }
   const agentAccountDoorPath='M9.5 8V5a2.3 2.3 0 0 1 2.3-2.3H19a2.3 2.3 0 0 1 2.3 2.3v14a2.3 2.3 0 0 1-2.3 2.3h-7.2a2.3 2.3 0 0 1-2.3-2.3v-3';
   const agentLoginIconPaths=[agentAccountDoorPath,'M2.7 12H15.8M12.3 8.5l3.5 3.5-3.5 3.5'];
@@ -7806,7 +7833,7 @@ window.kotelWindowReady=(async () => {
           note.setAttribute('role','status');
           controls.append(note);
         }else if(cli){
-          const signedIn=check?.authentication?.state==='authenticated';
+          const signedIn=check?.selection?.cli===cli&&check.selection.environment===environment&&check.authentication?.state==='authenticated';
           const account=signedIn
             ?iconButton(tr('Выйти'),agentLogoutIconPaths,false,()=>logoutFromCard(provider,cli,environment))
             :iconButton(tr('Войти'),agentLoginIconPaths,false,()=>loginFromCard(provider,cli,environment));
@@ -7814,7 +7841,8 @@ window.kotelWindowReady=(async () => {
           controls.append(account);
         }
         if(cli&&!programNote&&!updating){
-          const remove=iconButton(tr('Удалить'),[],false,()=>uninstallAgent(provider));
+          const remove=iconButton(tr('Удалить'),[],false,()=>uninstallAgent(provider,cli));
+          remove.disabled=busy||cliChecking;
           remove.replaceChildren($('archive-clear').querySelector('svg').cloneNode(true));
           controls.append(remove);
         }
@@ -8258,12 +8286,14 @@ window.kotelWindowReady=(async () => {
     }
     finally{refreshing=false;if(refreshQueued||requestScope!==taskWindowQuery()){refreshQueued=false;refresh();}}
   }
-  let discovering=false;
+  let discoveryGeneration=0;
   async function loadDiscovery(){
-    if(discovering)return;discovering=true;
+    const generation=++discoveryGeneration;
     const previous=new Map(Object.keys(names).map(provider=>[provider,JSON.stringify(agentPaths(provider))]));
     try{
-      const d=await api('/api/discovery',8000);discovery=d.agents||[];discoveryLoaded=true;
+      const d=await api('/api/discovery',8000);
+      if(generation!==discoveryGeneration)return;
+      discovery=d.agents||[];discoveryLoaded=true;
       for(const provider of Object.keys(names)){
       if(provider==='local')continue;
         const selection=agentPaths(provider);
@@ -8273,7 +8303,7 @@ window.kotelWindowReady=(async () => {
         }
       }
       renderAgents();autoCheck();
-    }catch(_){}finally{discovering=false;}
+    }catch(_){}
   }
   function show(next){
     if(next!=='tasks')sharedChat?.pending?.abort();
@@ -9458,19 +9488,39 @@ window.kotelWindowReady=(async () => {
   async function installAgent(provider,action='install'){
     const key=provider+(action==='find'?':find':':program');
     noteRow(key,tr('Открываем терминал…'));
-    try{const state=await postAPI(action==='find'?'/api/agent-find':'/api/agent-install',{provider,action});setupPending=true;setupSeen.delete(state.id);await pollSetup();}
+    try{
+      const state=await postAPI(action==='find'?'/api/agent-find':'/api/agent-install',{provider,action});
+      setupSeen.delete(state.id);
+      await pollSetup();
+    }
     catch(error){rowNote.delete(key);renderAgents();showError(error);}
   }
   const setupSeen=new Map(),setupFinishing=new Set(),setupNotes=new Map();
-  let setupPrograms=new Map(),setupPolling=false,setupPending=false;
-  async function pollSetup(){
-    if(setupPolling)return;setupPolling=true;
+  let setupPrograms=new Map(),setupPolling=false,setupQueued=false,setupTimer;
+  // Poll only while waiting for a terminal. Closing it without a receipt
+  // leaves the outcome unknown. Focus still checks for late replies.
+  let setupDeadline=0;
+  async function pollSetup(recheck=true){
+    if(recheck)setupDeadline=Date.now()+5*60*1000;
+    if(setupPolling){setupQueued=true;return;}
+    clearTimeout(setupTimer);
+    setupPolling=true;
+    let pending=true;
     try{
-      const states=await api('/api/agent-setup-status');if(!Array.isArray(states))return;
-      setupPending=states.some(s=>['running','unknown','found'].includes(s.state));
+      const states=await api('/api/agent-setup-status');
+      if(!Array.isArray(states)){pending=false;return;}
+      pending=false;
+      const rediscover=new Set();
       const programs=new Map();
       for(let state of states){
         const {provider,id}=state;if(!id||state.state==='idle')continue;
+        if(state.action==='uninstall'){
+          if(pendingRemovals.get(provider)!==id)continue;
+          if(state.state==='unknown')pending=true;
+          else if(finishRemoval(state))rediscover.add(provider);
+          continue;
+        }
+        if(['running','unknown','found'].includes(state.state))pending=true;
         const key=provider+(state.action==='find'?':find':':program');
         if(state.state==='found'){
           if(!setupFinishing.has(id)){
@@ -9508,13 +9558,24 @@ window.kotelWindowReady=(async () => {
         }
       }
       const previous=setupPrograms;setupPrograms=programs;
+      if(rediscover.size){
+        viewSignature='';
+        await Promise.all([refresh(),loadDiscovery()]);
+        for(const provider of rediscover){
+          if(!agentChecks.has(provider)&&agentPaths(provider).cli)checkCard(provider,true);
+        }
+      }
       renderAgents();
       for(const [provider,cli] of programs){
         if(previous.get(provider)===cli)continue;
         checkCard(provider,true);
         if(setupProvider===provider&&$('agent-setup').open)openAgentSetup(provider);
       }
-    }catch(_){}finally{setupPolling=false;}
+    }catch(_){}finally{
+      setupPolling=false;
+      if(setupQueued){setupQueued=false;pollSetup(false);}
+      else if(pending&&Date.now()<setupDeadline)setupTimer=setTimeout(()=>pollSetup(false),2000);
+    }
   }
   function trustFolder(provider){
     const folder=view?.folder,selectedProject=view?.project;
@@ -9550,7 +9611,7 @@ window.kotelWindowReady=(async () => {
   }
   window.addEventListener('focus',()=>{
     for(const [provider,at] of authOpened){if(Date.now()-at>=10*60*1000)authOpened.delete(provider);else if(!checking.has(provider))checkCard(provider,true);}
-    if(!paneHost){pollSetup();loadDiscovery();if(tab==='agents')refresh();}
+    if(!paneHost){pollSetup(false);loadDiscovery();}
     viewSignature='';refresh();
   });
 
@@ -11871,7 +11932,7 @@ window.kotelWindowReady=(async () => {
   window.messengerPaneServer=()=>server;
   importPreferences();
   loadSleep();setInterval(loadSleep,5000);
-  show('tasks');loadMachineOrder();refresh();loadDiscovery();pollSetup();setInterval(()=>{if(setupPending)pollSetup();},2000);
+  show('tasks');loadMachineOrder();refresh();loadDiscovery();pollSetup();
   setInterval(updateTimers,1000);
   setInterval(loadProjectActivity,3000);
   setInterval(pollWindowViews,2000);

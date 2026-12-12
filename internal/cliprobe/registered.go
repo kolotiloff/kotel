@@ -3,11 +3,9 @@ package cliprobe
 import (
 	"context"
 	"os"
-	"path/filepath"
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/core"
-	"github.com/kolotiloff/agent-messenger/internal/platform"
 )
 
 // RegisteredVersion runs only --version, using the same registered executable
@@ -30,11 +28,8 @@ func RegisteredVersion(ctx context.Context, store *core.Store, provider string) 
 // ExecutableVersion only accepts a result while the original launcher still
 // identifies the file we probed. An uninstall or symlink swap can race --version.
 func ExecutableVersion(ctx context.Context, provider, cli string) (string, string) {
-	if !filepath.IsAbs(cli) {
-		return "", "executable_unavailable"
-	}
-	before, err := os.Stat(cli)
-	if err != nil || !platform.IsExecutable(cli, before) {
+	launcher, ok := InspectLauncher(provider, cli)
+	if !ok || !launcher.Executable() {
 		return "", "executable_unavailable"
 	}
 	dir, err := os.MkdirTemp("", "messenger-version-")
@@ -42,14 +37,16 @@ func ExecutableVersion(ctx context.Context, provider, cli string) (string, strin
 		return "", "probe_directory_unavailable"
 	}
 	defer os.RemoveAll(dir)
-	program, env := Program(provider, cli)
+	program := launcher.Program
+	env := os.Environ()
+	if provider == "cursor" {
+		env = append(env, adapters.CursorProgramEnv(program[0])...)
+	}
 	version, reason := Version(provider, Run(ctx, program[0], dir, env, append(program[1:], "--version")))
 	if version == "" {
 		return "", reason
 	}
-	after, err := os.Stat(cli)
-	if err != nil || !platform.IsExecutable(cli, after) || !os.SameFile(before, after) ||
-		before.Size() != after.Size() || !before.ModTime().Equal(after.ModTime()) {
+	if !launcher.Current() {
 		return "", "executable_unavailable"
 	}
 	return version, ""

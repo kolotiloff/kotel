@@ -81,7 +81,13 @@ func TestAgentSetupReceiptAndRegistration(t *testing.T) {
 		t.Fatal("window restart repeated installation")
 	}
 	dir := (&agentSetup{root: root}).dir("codex", "install")
+	// A terminal from a previous release can still publish in the old
+	// directory after recovery. Its result must not register this attempt.
 	os.WriteFile(filepath.Join(dir, "result"), []byte("found\n"+cli+"\n"), 0600)
+	if again := begin(); again.State != "unknown" || again.ID != st.ID || launched != 1 {
+		t.Fatal("consumed obsolete result", again)
+	}
+	os.WriteFile(filepath.Join(setupAttempt(dir, st.ID), "result"), []byte("found\n"+cli+"\n"), 0600)
 	body, _ := json.Marshal(setupInput{Provider: "codex", Action: "install", ID: st.ID})
 	for i := 0; i < 2; i++ {
 		w := postAction(h, "agent-setup-finish", string(body))
@@ -95,6 +101,18 @@ func TestAgentSetupReceiptAndRegistration(t *testing.T) {
 	}
 	if registered != 1 {
 		t.Fatal("registration repeated", registered)
+	}
+	if err := os.Remove(cli); err != nil {
+		t.Fatal(err)
+	}
+	if got := (&agentSetup{root: root}).status("codex", "install"); got.State != "removed" || got.CLI != "" {
+		t.Fatalf("old setup still shown: %+v", got)
+	}
+	if err := os.WriteFile(cli, []byte("restored"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if got := (&agentSetup{root: root}).status("codex", "install"); got.State != "connected" {
+		t.Fatal(got)
 	}
 	if fresh := begin(); fresh.ID == st.ID || launched != 2 {
 		t.Fatal("explicit new attempt failed", fresh)
@@ -169,7 +187,7 @@ func TestSetupFindRecoversMissingInstallReceipt(t *testing.T) {
 			if launched != 1 || find.ID == "" {
 				t.Fatal(w.Body.String())
 			}
-			os.WriteFile(filepath.Join(s.dir("codex", "find"), "result"), []byte("found\n"+cli+"\n"), 0600)
+			os.WriteFile(filepath.Join(setupAttempt(s.dir("codex", "find"), find.ID), "result"), []byte("found\n"+cli+"\n"), 0600)
 			body, _ := json.Marshal(setupInput{Provider: "codex", Action: "find", ID: find.ID})
 			postAction(h, "agent-setup-finish", string(body))
 			want := "recovered"

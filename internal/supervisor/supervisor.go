@@ -110,6 +110,7 @@ type Supervisor struct {
 	tasks                taskRuns
 	taskWake             chan struct{}
 	cliWake              chan struct{}
+	versionWake          chan struct{}
 	networkWake          chan struct{}
 	outboxWake           chan struct{}
 	windowMu             sync.Mutex
@@ -244,7 +245,7 @@ func RunWithOptions(parent context.Context, root string, launcher Launcher, opti
 	defer cancel()
 	sup := &Supervisor{
 		store: store, root: root, launcher: launcher, cancel: cancel, ctx: ctx, startUpdate: options.StartUpdate, findUpdate: options.FindUpdate,
-		networkWake: make(chan struct{}, 1), outboxWake: make(chan struct{}, 1), taskWake: make(chan struct{}, 1), cliWake: make(chan struct{}, 1), projectStorage: options.ProjectStorage,
+		networkWake: make(chan struct{}, 1), outboxWake: make(chan struct{}, 1), taskWake: make(chan struct{}, 1), cliWake: make(chan struct{}, 1), versionWake: make(chan struct{}, 1), projectStorage: options.ProjectStorage,
 		awake: initialAwakePolicy(root),
 	}
 	defer sup.bg.Wait()

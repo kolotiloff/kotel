@@ -1600,6 +1600,9 @@ func TestCoordinatorCLIUpdateBatch(t *testing.T) {
 	if err != nil || !req.Update || req.ID != got[0].ID {
 		t.Fatalf("request %+v %v", req, err)
 	}
+	if _, ok := c.tool("install_agent_cli", map[string]any{"request_id": req.ID}, nil); ok {
+		t.Fatal("accepted update as installation")
+	}
 	if err := st.ReplyAgentInstall(req, "busy", "", "agent_busy"); err != nil {
 		t.Fatal(err)
 	}

@@ -11,6 +11,7 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/modelcatalog"
+	"github.com/kolotiloff/agent-messenger/internal/platform"
 )
 
 // AgentSummary is one agent of a computer as list_agents shows it.
@@ -173,16 +174,21 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 				activity[key] = counts
 			}
 		}
-		rows, err := tx.Query(`SELECT a.provider,a.profile,a.models,a.limit_state,a.full_access FROM computer_agents a WHERE a.computer=? AND a.paused=0 ORDER BY a.provider`, computer)
+		rows, err := tx.Query(`SELECT a.provider,a.profile,a.models,a.limit_state,a.full_access,a.cli_path FROM computer_agents a WHERE a.computer=? AND a.paused=0 ORDER BY a.provider`, computer)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var a AgentSummary
-			var models, limit string
-			if err := rows.Scan(&a.Agent, &a.Profile, &models, &limit, &a.FullAccess); err != nil {
+			var models, limit, cli string
+			if err := rows.Scan(&a.Agent, &a.Profile, &models, &limit, &a.FullAccess, &cli); err != nil {
 				return err
+			}
+			// Keep the settings for reinstall, but do not offer an absent
+			// executable for new work. Never stat paths belonging to peers.
+			if IsAgentCLI(a.Agent) && platform.ExecutablePath(grokBuildCLI(a.Agent, cli)) == "" {
+				continue
 			}
 			counts := activity[agentOnComputer{computer, a.Agent}]
 			a.Running, a.Waiting = counts.Running, counts.Waiting

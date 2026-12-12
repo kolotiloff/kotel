@@ -18,6 +18,7 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -76,7 +77,7 @@ func RunWindow(ctx context.Context, root string, port int, out io.Writer, deskto
 	}
 	desktop.setupRoot = root
 	h := newDesktopHandler(host, token, call, func(ctx context.Context) any {
-		r := diagnostics.CollectDesktop(ctx, root)
+		agents := diagnostics.DesktopAgents()
 		// Only selected installation/profile paths reach this authenticated local
 		// setup UI; never credentials, session IDs or the database inspection.
 		type candidate struct {
@@ -87,7 +88,7 @@ func RunWindow(ctx context.Context, root string, port int, out io.Writer, deskto
 			Environment string `json:"environment,omitempty"`
 		}
 		list := []candidate{}
-		for _, a := range r.Agents {
+		for _, a := range agents {
 			profile, err := supervisor.DefaultAgentEnvironment(root, a.Provider)
 			if err != nil {
 				list = append(list, candidate{Provider: a.Provider, Name: a.Name, State: "profile_unavailable"})
@@ -99,7 +100,7 @@ func RunWindow(ctx context.Context, root string, port int, out io.Writer, deskto
 			OS        string      `json:"os"`
 			CheckedAt string      `json:"checked_at"`
 			Agents    []candidate `json:"agents"`
-		}{r.OS, r.CheckedAt, list}
+		}{runtime.GOOS, time.Now().UTC().Format(time.RFC3339Nano), list}
 	}, diagnostics.CheckCLI, desktop)
 	srv := &http.Server{Handler: h, ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 25 * time.Second, IdleTimeout: 20 * time.Second, MaxHeaderBytes: 8192, ErrorLog: log.New(io.Discard, "", 0)}
 	stop := context.AfterFunc(ctx, func() { _ = srv.Close() })

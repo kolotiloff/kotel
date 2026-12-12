@@ -2,6 +2,7 @@ package platform
 
 import (
 	"io/fs"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -19,4 +20,15 @@ func IsExecutable(path string, info fs.FileInfo) bool {
 		return strings.EqualFold(filepath.Ext(path), ".exe")
 	}
 	return info.Mode().Perm()&0o111 != 0
+}
+
+// ExecutablePath returns the launcher, preserving links followed by an updater.
+func ExecutablePath(path string) string {
+	if !filepath.IsAbs(path) || strings.ContainsAny(path, "\x00\r\n") {
+		return ""
+	}
+	if info, err := os.Stat(path); err == nil && IsExecutable(path, info) {
+		return path
+	}
+	return ""
 }

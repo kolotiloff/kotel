@@ -2,6 +2,12 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-12 — T-464 / T-463 / T-443 — CLI removal and network delivery
+
+Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). Fixed stale registrations, package selection, terminal outcomes and authentication after replacement. Committed CLI requests and replies now wake their queues. Four local TLS operations with a synthetic CLI took 33–312 ms across two runs, previously 3–6 seconds.
+
+The full macOS race suite passed. Follow-up race tests passed on both Go versions. All 22 window scenarios passed in each engine. See the [sixth pass](reports/2026-12-12-program-audit.md#sixth-pass-on-cli-removal-and-remote-execution). Real device and cross-network checks remain open. No release.
+
 ## 2026-12-12 — T-464 / T-443 / T-463 — Benchmark completion and model settings
 
 Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). Rejected incomplete model answers, corrected runner settings and usage, verified installed versions and preserved model edits. Reduced progress snapshots from 5,165 to 154 bytes in the local fixture. A late roster read detached the cancel action. It now keeps keyboard focus.

@@ -270,3 +270,37 @@ func TestCheckCLICursorNode(t *testing.T) {
 		t.Fatal(r, err, seen)
 	}
 }
+
+func TestCheckCLIDiscardsStatusForReplacedLauncher(t *testing.T) {
+	for _, step := range []int{1, 2} {
+		t.Run(fmt.Sprint(step), func(t *testing.T) {
+			cli, profile := checkFixture(t)
+			selected := cli
+			if runtime.GOOS != "windows" {
+				selected = filepath.Join(profile, "link")
+				if err := os.Symlink(cli, selected); err != nil {
+					t.Fatal(err)
+				}
+			}
+			calls := 0
+			result, err := checkCLI(context.Background(), "codex", selected, profile, runtime.GOOS, func(context.Context, string, string, []string, []string) cliprobe.Output {
+				calls++
+				if calls == step {
+					if err := os.Remove(selected); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(selected, []byte("new executable"), 0700); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if calls == 1 {
+					return cliprobe.Output{Stdout: []byte("codex-cli 1.0.0")}
+				}
+				return cliprobe.Output{Stderr: []byte("Logged in using ChatGPT\n")}
+			})
+			if err != nil || calls != step || result.Authentication.Reason != "executable_changed" || result.Version.State != "unknown" {
+				t.Fatalf("calls=%d version=%s auth=%s err=%v", calls, result.Version.State, result.Authentication.State, err)
+			}
+		})
+	}
+}

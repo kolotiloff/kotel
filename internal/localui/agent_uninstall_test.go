@@ -1,6 +1,9 @@
 package localui
 
 import (
+	"bytes"
+	"encoding/json"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -56,7 +59,7 @@ func TestUninstallScriptRemovesOnlyTheProgram(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			script, argv := uninstallScript(runtime.GOOS, fixture.provider, dir)
+			script, argv := uninstallScript(runtime.GOOS, fixture.provider, dir, filepath.Join(bin, fixture.command))
 			script = strings.ReplaceAll(script, "/opt/homebrew/bin /usr/local/bin", shellLine([]string{filepath.Join(dir, "no-global-tools")}, nil))
 			if err := os.WriteFile(filepath.Join(dir, "uninstall.sh"), []byte(script), 0o600); err != nil {
 				t.Fatal(err)
@@ -104,7 +107,7 @@ func TestUninstallScriptRemovesOnlyTheProgram(t *testing.T) {
 // The Windows script never opens a web page and asks before removing.
 func TestUninstallScriptWindowsAsks(t *testing.T) {
 	for _, p := range []string{"claude", "codex", "cursor"} {
-		script, _ := uninstallScript("windows", p, `C:\x`)
+		script, _ := uninstallScript("windows", p, `C:\x`, `C:\x\a.exe`)
 		if !strings.Contains(script, "Read-Host") || strings.Contains(script, "Start-Process") || strings.Contains(script, "http") {
 			t.Fatalf("%s: %s", p, script)
 		}
@@ -167,7 +170,7 @@ func TestWindowsUninstallNative(t *testing.T) {
 			if err := os.WriteFile(settings, []byte("{}"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			script, argv := uninstallScript(runtime.GOOS, provider, home)
+			script, argv := uninstallScript(runtime.GOOS, provider, home, filepath.Join(bin, name+extension))
 			if provider == "codex" {
 				cmd := exec.Command(argv[0], "-NoProfile", "-Command", "New-Item -ItemType Junction -Path $env:KOTEL_TEST_JUNCTION -Target $env:KOTEL_TEST_TARGET | Out-Null")
 				cmd.Env = append(os.Environ(), "KOTEL_TEST_JUNCTION="+bin, "KOTEL_TEST_TARGET="+fileDir)
@@ -208,5 +211,179 @@ func TestWindowsUninstallNative(t *testing.T) {
 				t.Fatal("settings touched", err)
 			}
 		})
+	}
+}
+
+// A package manager can exit successfully without removing this copy.
+// Use a private prefix including spaces and a relative launcher symlink.
+func TestUninstallRequiresConfirmedRemoval(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX terminal fixture")
+	}
+	home := t.TempDir()
+	bin := filepath.Join(home, "test prefix", "bin")
+	npm := filepath.Join(home, "test prefix", "lib", "node_modules")
+	program := filepath.Join(npm, "@openai", "codex", "bin", "codex.js")
+	for _, d := range []string{bin, filepath.Dir(program)} {
+		if err := os.MkdirAll(d, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(program, []byte("#!/bin/sh\nexit 9\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	cli := filepath.Join(bin, "codex")
+	if err := os.Symlink("../lib/node_modules/@openai/codex/bin/codex.js", cli); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "npm"), []byte("#!/bin/sh\ncase \"$1\" in root) echo \"$TEST_NPM\";; uninstall) echo called >> \"$HOME/log\";; *) exit 1;;esac\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	script, argv := uninstallScript(runtime.GOOS, "codex", dir, cli)
+	if err := os.WriteFile(filepath.Join(dir, "uninstall.sh"), []byte(script), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Env = []string{"HOME=" + home, "PATH=" + bin + ":/usr/bin:/bin", "TEST_NPM=" + npm}
+	cmd.Stdin = strings.NewReader("y\n")
+	out, err := cmd.CombinedOutput()
+	if calls, _ := os.ReadFile(filepath.Join(home, "log")); string(calls) != "called\n" {
+		t.Fatalf("unexpected uninstall: %s", out)
+	}
+	if err == nil || strings.Contains(string(out), "CLI удалён") {
+		t.Fatalf("reported success for unchanged launcher: %s", out)
+	}
+	if _, err := os.Stat(cli); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestUninstallRequiresMatchingHomebrew(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX terminal fixture")
+	}
+	home := t.TempDir()
+	prefix := filepath.Join(home, "selected prefix")
+	other := filepath.Join(home, "other prefix")
+	bin := filepath.Join(prefix, "bin")
+	target := filepath.Join(prefix, "Caskroom", "codex", "1", "codex")
+	for _, d := range []string{bin, filepath.Dir(target), other} {
+		if err := os.MkdirAll(d, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(target, []byte("#!/bin/sh\nexit 9\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	cli := filepath.Join(bin, "codex")
+	if err := os.Symlink("../Caskroom/codex/1/codex", cli); err != nil {
+		t.Fatal(err)
+	}
+	brew := `#!/bin/sh
+case "$1" in
+ --prefix) echo "$TEST_PREFIX";;
+ uninstall) echo "$2" >> "$HOME/log"; rm -f "$TEST_PREFIX/bin/$2";;
+ *) exit 1;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(bin, "brew"), []byte(brew), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, root := range []string{other, prefix} {
+		dir := t.TempDir()
+		script, argv := uninstallScript(runtime.GOOS, "codex", dir, cli)
+		if err := os.WriteFile(filepath.Join(dir, "uninstall.sh"), []byte(script), 0600); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command(argv[0], argv[1:]...)
+		cmd.Env = []string{"HOME=" + home, "PATH=" + bin + ":/usr/bin:/bin", "TEST_PREFIX=" + root}
+		cmd.Stdin = strings.NewReader("y\n")
+		out, err := cmd.CombinedOutput()
+		calls, _ := os.ReadFile(filepath.Join(home, "log"))
+		result, _ := os.ReadFile(filepath.Join(dir, "result"))
+		if root == other {
+			if err == nil || len(calls) != 0 || string(result) != "changed\n" {
+				t.Fatalf("different prefix: calls=%q result=%q: %s", calls, result, out)
+			}
+		} else if err != nil || string(calls) != "codex\n" || string(result) != "removed\n" {
+			t.Fatalf("matching prefix: calls=%q result=%q: %s", calls, result, out)
+		}
+	}
+}
+
+func TestUninstallTerminalReceiptsMatchSelection(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX CLI fixture")
+	}
+	root := t.TempDir()
+	home := filepath.Join(root, "owner's home")
+	bin := filepath.Join(home, ".local", "bin")
+	if err := os.MkdirAll(bin, 0700); err != nil {
+		t.Fatal(err)
+	}
+	cli := filepath.Join(bin, "codex")
+	other := filepath.Join(root, "another copy", "codex")
+	if err := os.MkdirAll(filepath.Dir(other), 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range []string{cli, other} {
+		if err := os.WriteFile(item, []byte("#!/bin/sh\nexit 8\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var command []string
+	old := startTerminalFunc
+	startTerminalFunc = func(argv, env []string) error { command = argv; return nil }
+	t.Cleanup(func() { startTerminalFunc = old })
+	s := &agentSetup{root: root}
+	attempt := func(selection, want, answer string) string {
+		t.Helper()
+		body, _ := json.Marshal(map[string]string{"provider": "codex", "cli": selection})
+		w := httptest.NewRecorder()
+		s.uninstall(w, json.NewDecoder(bytes.NewReader(body)))
+		var st setupState
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &st) != nil || st.State != "unknown" || st.ID == "" {
+			t.Fatalf("before confirmation %d %+v", w.Code, st)
+		}
+		cmd := exec.Command(command[0], command[1:]...)
+		cmd.Env = []string{"HOME=" + home, "PATH=" + bin + ":/bin:/usr/bin"}
+		cmd.Stdin = strings.NewReader(answer + "\n")
+		out, err := cmd.CombinedOutput()
+		if err != nil && want != "changed" {
+			t.Fatalf("%s %v", out, err)
+		}
+		for _, result := range s.list() {
+			if result.Action == "uninstall" && result.Provider == "codex" {
+				if result.ID != st.ID || result.State != want {
+					t.Fatalf("wrong receipt: %+v %s", result, out)
+				}
+				return st.ID
+			}
+		}
+		t.Fatal("lost removal result")
+		return ""
+	}
+	stale := attempt(other, "changed", "y")
+	attempt(cli, "cancelled", "n")
+	for _, item := range []string{cli, other} {
+		if _, err := os.Stat(item); err != nil {
+			t.Fatal(err)
+		}
+	}
+	last := attempt(cli, "removed", "y")
+	if _, err := os.Stat(cli); !os.IsNotExist(err) {
+		t.Fatal("selected executable still present")
+	}
+	if _, err := os.Stat(other); err != nil {
+		t.Fatal("removed an unrelated copy", err)
+	}
+	if err := os.WriteFile(filepath.Join(s.dir("codex", "uninstall-"+stale), "result"), []byte("failed\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, result := range s.list() {
+		if result.Action == "uninstall" && (result.ID != last || result.State != "removed") {
+			t.Fatal(result)
+		}
 	}
 }

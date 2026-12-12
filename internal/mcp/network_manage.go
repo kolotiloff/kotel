@@ -179,15 +179,26 @@ func (c *coordinator) installAgentCLI(ctx context.Context, computer, agent, requ
 		if computer != "" || agent != "" {
 			return nil, fmt.Errorf("%w: pass only request_id to check an earlier installation request", core.ErrRejected)
 		}
-		return c.store.AgentInstallStatus(requestID)
+		status, err := c.store.AgentInstallStatus(requestID)
+		if err != nil {
+			return nil, err
+		}
+		if status.Update {
+			return nil, fmt.Errorf("%w: expected an installation request", core.ErrRejected)
+		}
+		return status, nil
 	}
 	if !core.IsAgentCLI(agent) {
 		return nil, fmt.Errorf("%w: agent must be claude, codex, grok-build or antigravity", core.ErrRejected)
+	}
+	if computer == "local" {
+		computer = ""
 	}
 	id, err := c.store.RequestAgentInstall(computer, agent)
 	if err != nil {
 		return nil, err
 	}
+	control.NotifyCLIQueues(c.dataRoot)
 	// Wait briefly so already-installed or fast local/remote installs can
 	// report immediately; longer installs return request_id for polling.
 	wait := time.NewTimer(15 * time.Second)
