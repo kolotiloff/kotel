@@ -228,14 +228,16 @@ const gtkStyleApplication = 600
 var (
 	gtkOnce  sync.Once
 	gtkState struct {
-		api        *gtkAPI
-		window     uintptr
-		closing    bool
-		destroyed  uintptr
-		quit       uintptr
-		theme      uintptr
-		action     uintptr
-		windowSize uintptr
+		api          *gtkAPI
+		window       uintptr
+		closing      bool
+		deleteEvent  uintptr
+		pendingClose windowClose
+		destroyed    uintptr
+		quit         uintptr
+		theme        uintptr
+		action       uintptr
+		windowSize   uintptr
 		// T-184: the tray icon, its menu and the window's close.
 		icon     uintptr
 		menu     uintptr
@@ -283,6 +285,13 @@ func showGTKWindow(ctx context.Context, home string, page windowPage) bool {
 			gtkState.api.webRunScript(view, script, 0, 0, 0)
 			return 0
 		})
+		gtkState.deleteEvent = purego.NewCallback(func(win, event, view uintptr) uintptr {
+			gtkState.quitting = true
+			gtkState.pendingClose.start(func(script string) {
+				g.webRunScript(view, script, 0, 0, 0)
+			}, func() { g.idleAdd(gtkState.quit, 0) })
+			return 1 // keep the WebView alive until the main loop exits
+		})
 		gtkState.destroyed = purego.NewCallback(func(widget, data uintptr) uintptr {
 			if !gtkState.closing {
 				gtkState.api.mainQuit()
@@ -327,8 +336,7 @@ func showGTKWindow(ctx context.Context, home string, page windowPage) bool {
 			return 0
 		})
 		gtkState.menuQuit = purego.NewCallback(func(item, data uintptr) uintptr {
-			gtkState.quitting = true
-			gtkState.api.mainQuit()
+			gtkState.api.closeWindow(gtkState.window)
 			return 0
 		})
 	})
@@ -362,6 +370,7 @@ func showGTKWindow(ctx context.Context, home string, page windowPage) bool {
 	}
 	g.addScript(manager, g.userScriptNew(pageScript, webkitTopFrame, webkitDocumentStart, 0, 0))
 	g.containerAdd(win, view)
+	g.signalConnect(win, "delete-event", gtkState.deleteEvent, view, 0, 0)
 	g.signalConnect(win, "destroy", gtkState.destroyed, 0, 0, 0)
 	gtkState.quitting = false
 	if g.tray {
@@ -378,6 +387,7 @@ func showGTKWindow(ctx context.Context, home string, page windowPage) bool {
 	stop := context.AfterFunc(ctx, func() { g.idleAdd(gtkState.quit, 0) })
 	defer stop()
 	g.main()
+	gtkState.pendingClose.stop()
 	if gtkState.icon != 0 {
 		g.statusVisible(gtkState.icon, false)
 	}
@@ -496,6 +506,8 @@ func gtkWindowAction(g *gtkAPI, win uintptr, action string) {
 		}
 	case "close":
 		g.closeWindow(win)
+	case "exit-ready":
+		gtkState.pendingClose.ready()
 	case "drag":
 		var x, y int32
 		if display := g.displayDefault(); display != 0 {

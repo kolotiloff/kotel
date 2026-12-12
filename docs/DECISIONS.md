@@ -1644,3 +1644,9 @@ An explicit desktop shutdown acknowledges the control request before cancelling 
 The main document loads the profile before creating task frames. Embedded frames share that profile and become visible after their own initialization promise settles. Detached windows fetch the profile independently. Keep native and browser source entries intact when import skips a damaged value. Accept the three legacy layout names alongside split trees. Validate ordinary writes as a complete batch.
 
 New windows wait for CLI update status changes only when the supervisor advertises support. Older clients retain a paced status check. Coalesce overlapping download progress reads without resubmitting any operation.
+
+## D-384 — Pending settings on owner quit and pane refresh scope (T-464)
+
+Keep the private server and the main window alive until pending settings writes settle. Finish inline project edits as on leaving the page. Apply explicit sleep choices in order. A renderer callback can complete a pending native quit only once. After five seconds allow a stalled window to exit without treating the deadline as evidence of persistence or permission to release any reservation. Preserve the separate ownership rules in D-381.
+
+During periodic recovery, share a single snapshot request only for an identical query in the same tick. Give each pane an independent copy. Fall back to individual reads without clone support. Keep change streams, task feeds, manual refreshes and detached windows independent.

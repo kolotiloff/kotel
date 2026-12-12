@@ -411,7 +411,7 @@ window.kotelWindowReady=(async () => {
   let token=location.hash.slice(1)||root.dataset.previewToken||'';
   try{if(token)sessionStorage.setItem('messenger-ui-token',token);else token=sessionStorage.getItem('messenger-ui-token')||'';}catch(_){}
   if(location.hash)history.replaceState(null,'',location.pathname+location.search);
-  const {remember,recall,importPreferences}=window.createWindowPreferences({paneLocation,postAPI,showError});
+  const {remember,recall,importPreferences,flushPreferences}=window.createWindowPreferences({paneLocation,postAPI,showError});
   let view=null,project=paneLocation?.get('project')||recall('messenger-project'),selectedTask=paneLocation?.get('task')||'',selectedShared=null,feed=null,feedSignature='',viewSignature='';
   // T-133: the task shown last, and whether the feed should go to its end on
   // the next render (a new task opened, or the owner just wrote).
@@ -8150,7 +8150,22 @@ window.kotelWindowReady=(async () => {
       if(windowWatch===watch){windowWatch=null;startWindowWatch();}
     }
   }
-  async function refresh(pollFeed=!windowWatch){
+  // The recovery poll can be shared across visible chats. Keep watcher
+  // events, task feeds and explicit refreshes independent of this one tick.
+  function pollWindowViews(){
+    const due=Date.now()-15000;
+    const reads=new Map();
+    function snapshot(query){
+      if(typeof structuredClone!=='function')return api('/api/window?'+query);
+      if(!reads.has(query))reads.set(query,api('/api/window?'+query));
+      // Each pane can merge its own history into the response.
+      return reads.get(query).then(data=>structuredClone(data));
+    }
+    if(!windowWatch)refresh();
+    else if(lastWindowRefresh<=due)refresh(false,taskPanes.size?snapshot:undefined);
+    forEachPaneWindow(child=>child.messengerPollPane?.(due,snapshot));
+  }
+  async function refresh(pollFeed=!windowWatch,readSnapshot){
     if(paneHost&&!embeddedChatVisible)return;
     if(refreshing){refreshQueued=true;return;}refreshing=true;
     const requestScope=taskWindowQuery();
@@ -8158,7 +8173,7 @@ window.kotelWindowReady=(async () => {
       let v;
       const q=new URLSearchParams(requestScope);
       if(windowHistoryScope===requestScope&&view?.history_version)q.set('history_version',view.history_version);
-      try{v=await api('/api/window?'+q);}
+      try{v=await (readSnapshot?readSnapshot(q.toString()):api('/api/window?'+q));}
       catch(error){
         if(requestScope!==taskWindowQuery())return;
         if(!paneHost&&Date.now()-clientInfoAt>5000)loadClientInfo();
@@ -8945,7 +8960,7 @@ window.kotelWindowReady=(async () => {
   }
   // Automatic updates are set here only, by the owner, on each computer
   // (T-277): no coordinator or other computer can turn them on.
-  let autoUpdateBusy=false;
+  let autoUpdateBusy=false,autoUpdateSaving;
   function renderAutoUpdate(){
     $('auto-update-row').hidden=!server?.auto_update_supported;
     $('auto-update-toggle').setAttribute('aria-checked',String(!!server?.auto_update));
@@ -10466,7 +10481,7 @@ window.kotelWindowReady=(async () => {
       }
     });
   }
-  $('auto-update-toggle').addEventListener('click',toggleAutoUpdate);
+  $('auto-update-toggle').addEventListener('click',()=>{if(!autoUpdateBusy)autoUpdateSaving=toggleAutoUpdate();});
   function closeSettings(pointer){
     settingsPointerDismissal=pointer;
     settingsDialog.close();
@@ -10542,8 +10557,9 @@ window.kotelWindowReady=(async () => {
   $('restart-go').addEventListener('click',()=>{if(restart.ask){restart.wait=true;renderRestart();restartClient(false);}else restartClient(false);});
   $('restart-cut').addEventListener('click',()=>{restart.wait=false;restartClient(true);});
   $('restart-wait-show').addEventListener('click',()=>{restartWaitDetails=true;renderRestart();});
-  $('restart-quit').addEventListener('click',()=>{
+  $('restart-quit').addEventListener('click',async()=>{
     if(restart.wait){restartWaitDetails=false;renderRestart();return;}
+    await flushWindowPreferences();
     window.webkit?.messageHandlers?.app?.postMessage('quit');
   });
   $('restart-copy').addEventListener('click',async()=>{const b=$('restart-copy');try{await navigator.clipboard.writeText(shutdownCommand());b.textContent=tr('Скопировано');}catch(_){b.textContent=tr('Не удалось скопировать');}setTimeout(()=>b.textContent=tr('Скопировать команду'),2000);});
@@ -11515,7 +11531,7 @@ window.kotelWindowReady=(async () => {
   preferencesPanel.append(sleepSetting);
   projectOptions(sleepSelect,sleepOptions,'off');
   enhanceSelect(sleepSelect);
-  let sleepState=null,sleepSaving=false,sleepRead=0;
+  let sleepState=null,sleepSaving=null,sleepRead=0;
   function renderSleep(){
     if(!sleepState)return;
     sleepSetting.hidden=false;
@@ -11529,14 +11545,31 @@ window.kotelWindowReady=(async () => {
       if(read===sleepRead&&sleepOptions.some(([value])=>value===state?.mode)){sleepState=state;renderSleep();}
     }catch(_){}
   }
-  async function saveSleep(mode){
-    if(sleepSaving)return;
-    sleepSaving=true;++sleepRead;
-    try{sleepState=await postAPI('/api/sleep-mode',{mode});}
-    catch(error){showError(error);}
-    finally{sleepSaving=false;renderSleep();loadSleep();}
+  function saveSleep(mode){
+    // Serialize explicit choices so a slow response cannot undo a newer one.
+    ++sleepRead;
+    const write=(sleepSaving||Promise.resolve()).then(async()=>{
+      try{sleepState=await postAPI('/api/sleep-mode',{mode});}
+      catch(error){showError(error);}
+      if(sleepSaving===write){sleepSaving=null;renderSleep();loadSleep();}
+    });
+    sleepSaving=write;
   }
   sleepSelect.addEventListener('change',()=>saveSleep(sleepSelect.value));
+
+  let defaultModelSaving;
+  async function flushWindowPreferences(){
+    // Finish edits with the same behavior as leaving the project tab.
+    if(tab==='project'){
+      $('project-page-name').blur();
+      $('project-page-folder').blur();
+      flushProjectRules();
+    }
+    // Each writer owns its error reporting. Never resubmit on a lost reply.
+    await Promise.allSettled([projectSaving,machineOrderSave,sleepSaving,autoUpdateSaving,defaultModelSaving]);
+    await flushPreferences();
+  }
+  if(!paneLocation)window.messengerFlushPreferences=flushWindowPreferences;
 
   const windowSetupEnabled=root.dataset.windowSetup==='on';
   const setupDialog=el('dialog',undefined,'am-session-dialog am-window-setup');
@@ -11616,7 +11649,8 @@ window.kotelWindowReady=(async () => {
   const setupModel=setupSelect('window-setup-model',tr('Модель по умолчанию'),async model=>{
     if(!model||setupBusy)return;
     setupBusy=true;renderSetupAgent();
-    try{await saveDefaultTaskModel(model);setupStatus.textContent='';}
+    defaultModelSaving=saveDefaultTaskModel(model);
+    try{await defaultModelSaving;setupStatus.textContent='';}
     catch(error){inlineNotice(setupStatus,error.message,'bad');}
     finally{setupBusy=false;renderSetupAgent();}
   },true);
@@ -11800,7 +11834,14 @@ window.kotelWindowReady=(async () => {
     };
     if(detachedChat)window.messengerPaneVisible(true);
     // Keep explicit selection even when the task is outside the current history page.
-    setInterval(()=>{if(embeddedChatVisible){updateTimers();if(!windowWatch||Date.now()-lastWindowRefresh>=15000)refresh();}},2000);
+    if(paneHost)window.messengerPollPane=(due,snapshot)=>{
+      if(embeddedChatVisible&&windowWatch&&lastWindowRefresh<=due)refresh(false,snapshot);
+    };
+    setInterval(()=>{
+      if(!embeddedChatVisible)return;
+      updateTimers();
+      if(!windowWatch||(detachedChat&&Date.now()-lastWindowRefresh>=15000))refresh();
+    },2000);
     setInterval(pollActiveFeed,500);
     window.addEventListener('storage',event=>{
       if(['voice-mode','voice-language','voice-silence'].includes(event.key)&&event.newValue!=null){
@@ -11817,7 +11858,7 @@ window.kotelWindowReady=(async () => {
   show('tasks');loadMachineOrder();refresh();loadDiscovery();pollSetup();setInterval(()=>{if(setupPending)pollSetup();},2000);
   setInterval(updateTimers,1000);
   setInterval(loadProjectActivity,3000);
-  setInterval(()=>{if(!windowWatch||Date.now()-lastWindowRefresh>=15000)refresh();},2000);
+  setInterval(pollWindowViews,2000);
   setInterval(pollActiveFeed,500);
   setInterval(loadDiscovery,60000);setInterval(()=>{if(tab==='stats'&&!document.hidden)loadStats();},15000);
   document.addEventListener('visibilitychange',()=>{syncTaskPanes();if(document.hidden)return;resumeSharedChatRead();updateTimers();loadServer();loadProjectActivity();if(tab==='stats')loadStats();});

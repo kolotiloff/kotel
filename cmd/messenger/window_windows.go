@@ -48,7 +48,20 @@ func showWindow(ctx context.Context, cancel context.CancelFunc, home string, pag
 	w.Init(`window.amDesktop = "windows"; window.amFrameless = true;`)
 	hwnd := windows.HWND(uintptr(w.Window()))
 	_ = w.Bind("amTitleBar", func(dark bool) { w.Dispatch(func() { colorTitleBar(hwnd, dark) }) })
-	_ = w.Bind("amWindow", func(action string) { w.Dispatch(func() { windowAction(hwnd, action) }) })
+	var closing windowClose
+	requestWindowClose = func() {
+		closing.start(w.Eval, func() { w.Dispatch(w.Terminate) })
+	}
+	defer func() { requestWindowClose = nil; closing.stop() }()
+	_ = w.Bind("amWindow", func(action string) {
+		w.Dispatch(func() {
+			if action == "exit-ready" {
+				closing.ready()
+				return
+			}
+			windowAction(hwnd, action)
+		})
+	})
 	colorTitleBar(hwnd, systemDark())
 	makeFrameless(hwnd)
 	addTray(hwnd)

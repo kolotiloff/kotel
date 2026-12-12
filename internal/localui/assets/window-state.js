@@ -67,7 +67,15 @@ window.createWindowPreferences=function({paneLocation,postAPI,showError}){
       }
     }
   }
-  return {remember,recall,importPreferences};
+  async function flushPreferences(){
+    // A second batch can be queued while the first request is in flight.
+    let pending;
+    do{
+      pending=preferenceWrite;
+      await pending;
+    }while(pending!==preferenceWrite);
+  }
+  return {remember,recall,importPreferences,flushPreferences};
 };
 
 // Shared corner notifications. Chat-local messages use the same glyphs

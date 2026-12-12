@@ -2,6 +2,12 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-12 — T-464 / T-443 / T-463 — Settings on quit and panel reads
+
+Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). Drained pending settings before owner quit, serialized sleep choices and shared identical recovery reads. Rapid exit lost settings in 9 of 12 trials before the fix and none in two repeat batches. Four visible chats issued 4 window reads per minute, down from 16. See the [paired measurements](reports/2026-12-12-program-audit.md#third-pass-on-rapid-exit-and-panel-reads).
+
+Repeated isolated transport, CLI, benchmark and harness tests with race detection. Added two browser scenarios and checked the native close path in an isolated macOS window. Signed upgrades, native Windows and Linux acceptance, live peers and real model runs remain open.
+
 ## 2026-12-12 — T-464 / T-443 / T-463 — Background benchmarks and refactoring
 
 Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). Active progress now survives closing the dialog and replacing the WebView. Notifications use the chat activity mark, reduced motion, readable model labels and a direct action to view the result. Grading v2 checks artifacts and behavior. Older evaluations remain separate. Split the core, coordinator, engine, control and window code by responsibility. Stream external runner output, wake pending CLI work, reject stale installs and confirm control responses before shutdown.

@@ -126,6 +126,21 @@ A second WebKit fixture used four cancelled local tasks in a private project and
 
 The additional 18 requests were ten window change watches and eight window reads. Neither sample made a benchmark request. Both made 24 update progress reads and 20 metadata notice reads. In a separate regression test three simultaneous updater callbacks started three concurrent reads. Serialize them and merge pending callbacks into one follow-up. Measure renderer CPU, disk I/O, SQL calls and response time under sustained output before changing polling periods.
 
+### Third pass on rapid exit and panel reads
+
+In two isolated desktop profiles, alternate dark and light themes, fonts and notice dismissal modes. Request owner quit immediately after the three changes and read the persisted values in a fresh browser context. Before the fix, WebKit lost at least one choice in 6 of 6 trials and Chromium in 3 of 6. The theme itself survived these trials. This reproduces lost trailing changes and does not establish the cause of every theme reset during an update. After draining pending writes, all 12 matched on each of two passes.
+
+The owner window finishes active project edits, waits for settings writers and drains the profile queue before quit. Rapid sleep mode choices now persist in order. A five-second fallback only applies if the renderer fails to finish in time. It cannot guarantee persistence in that case. An isolated AppKit window using the application's close methods and a nonpersistent WebKit view closed four times through the native close action. The three restarts retained all three choices. This covers the close path separately from a signed application update.
+
+Repeated the WebKit fixture above for 60 seconds per case on each build. Measurements include the main window. The main window and visible embedded chats with healthy change streams now share matching recovery reads within one tick. Match the complete query including history version, copy the response for each consumer and discard it after that tick. Change events, task feeds and manual requests remain independent.
+
+| Visible panes | Total requests before → after | Window reads | Change watches | Response bytes | Bridge and supervisor CPU seconds |
+|---|---:|---:|---:|---:|---:|
+| 1 | 83 → 79 | 8 → 4 | 10 → 10 | 34,067 → 19,739 | 0.22 → 0.23 |
+| 4 | 101 → 89 | 16 → 4 | 20 → 20 | 62,979 → 19,731 | 0.30 → 0.30 |
+
+The four-pane case transferred about 69% fewer response bytes. CPU time showed no measurable improvement in this sample. No benchmark probes or failed HTTP requests occurred. A separate test with four chats across two projects verified one read per project on a matching tick and only one task feed refresh for a change in that task. Both new scenarios passed three consecutive runs per engine.
+
 ## Refactoring and regression checks
 
 - Separated project and agent configuration, readiness, task start, execution, receipts, completion, commands and queries. Split the network inbox, outbox and remote task logic. Isolated release selection and extraction from model lifetime. Separated coordinator schemas, dispatch and task presentation. Verified the same 8,589 non-empty body lines across the four original files and their 21 destinations, excluding package and imports. The comparison supplements the race suite.
@@ -150,4 +165,5 @@ The additional 18 requests were ten window change watches and eight window reads
 - Second pass tested a compiled desktop bridge with an isolated profile and synthetic CLI. A live WebKit document started one exercise, closed the dialog, reloaded mid-run and opened the graded result. An explicit quit stopped the client. A fresh launch retained dark appearance on a light system and automatic dismissal. Browser fixtures also replaced the WebView, dismissed a live card, verified progress-only reads and exercised explicit cancellation. Repeated the three-runner loopback fixture three times each after switching to streaming.
 - A separate explicit quit during the active exercise stopped both the isolated client and its synthetic worker. The stored status was cancelled. This exercised the private desktop command pipe, without clicking controls in the installed app.
 - Second pass ran scripts/check.sh on macOS, then vet and affected race tests for the follow-up edits. All 19 browser scripts passed in both engines after targeted reruns. The targeted Go 1.22.2 suite used the external linker required by the local macOS loader. Cross-builds passed on the four standard targets and both additional arm64 targets.
+- Third pass ran scripts/check.sh on macOS and rechecked the affected packages with vet, race detection and Go 1.22.2. Twenty selected checks passed twice with race detection, including lost receipts, cancellation, remote installation, harness updates and a mixed benchmark. Swift typechecking and the six cross-build targets passed. The final scripts/check-window.sh run passed all 21 scenarios separately in Chromium and WebKit.
 - No signed upgrade, live model acceptance or fleet rollout was performed.

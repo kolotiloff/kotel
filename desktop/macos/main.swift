@@ -328,18 +328,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     }
     // Closing a task window never quits the primary instance. A preview
     // borrows the installed client and does not own its lifetime.
+    private var quitting = false
     @objc func quitApplication() {
+        guard !quitting else { return }
+        quitting = true
+        guard let web, origin != nil, child?.isRunning == true else {
+            finishQuit()
+            return
+        }
+        // Keep the page and its private HTTP server alive until the last
+        // settings batch settles. A failed renderer cannot prevent quit.
+        let fallback = DispatchWorkItem { [weak self] in self?.finishQuit() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: fallback)
+        web.callAsyncJavaScript("await window.kotelWindowReady; await window.messengerFlushPreferences?.();",
+                                arguments: [:], in: nil, in: .page) { [weak self] _ in
+            fallback.cancel()
+            self?.finishQuit()
+        }
+    }
+
+    private var finishingQuit = false
+    private func finishQuit() {
+        guard !finishingQuit else { return }
+        finishingQuit = true
         if !localPreview, child?.isRunning == true, let pipe = input?.fileHandleForWriting {
             try? pipe.write(contentsOf: Data([0x51]))
         }
         NSApp.terminate(nil)
     }
 
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard sender === window else { return true }
+        quitApplication()
+        return false
+    }
+
     func windowWillClose(_ notification: Notification) {
         guard let closed = notification.object as? NSWindow else { return }
-        if closed === window {
-            quitApplication()
-        } else if let id = taskWindows.first(where: { $0.value.window === closed })?.key,
+        if let id = taskWindows.first(where: { $0.value.window === closed })?.key,
                   let task = taskWindows.removeValue(forKey: id) {
             cancelDictation(in: task.web)
             task.web.stopLoading()
