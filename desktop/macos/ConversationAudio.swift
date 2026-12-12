@@ -38,6 +38,7 @@ final class ConversationAudio: NSObject, AVSpeechSynthesizerDelegate, AVAudioPla
     private var downloading: Voice?
     private var runtimeTransfer: Int64 = 0
     private var downloadingRuntime = false
+    private var verifyingDownload = false
     private var transferred: Int64 = 0
     private var downloadError = false
     private var playbackError = false
@@ -107,6 +108,7 @@ final class ConversationAudio: NSObject, AVSpeechSynthesizerDelegate, AVAudioPla
                 let modelSize = model(in: directory(voice)) == nil ? voice.bytes : 0
                 return ["id": voice.id, "name": voice.name, "language": voice.language, "size": modelSize + runtimeSize, "package_size": voice.bytes,
                         "installed": installed(voice), "downloading": current,
+                        "download_phase": current && verifyingDownload ? "verifying" : "downloading",
                         "transferred": current ? transferred : 0] as [String: Any]
             }
         ])
@@ -274,6 +276,7 @@ final class ConversationAudio: NSObject, AVSpeechSynthesizerDelegate, AVAudioPla
     }
 
     private func startDownload(_ url: URL) {
+        verifyingDownload = false
         let task = session.downloadTask(with: url)
         download = task
         task.resume()
@@ -309,6 +312,8 @@ final class ConversationAudio: NSObject, AVSpeechSynthesizerDelegate, AVAudioPla
             finishDownload(failed: true)
             return
         }
+        verifyingDownload = true
+        state()
         DispatchQueue.global(qos: .utility).async {
             let verified = Self.unpackArchive(archive, in: stage, checksum: checksum, isRuntime: isRuntime)
             DispatchQueue.main.async { [weak self] in

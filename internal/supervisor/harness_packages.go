@@ -19,7 +19,13 @@ func (s *Supervisor) harnesses(ctx context.Context) []componentVersion {
 	for _, id := range []string{"opencode", "qwen-code"} {
 		v := componentVersion{ID: id, Name: localagent.HarnessPackages[id].Name, State: "not_installed"}
 		v.Version, _ = localagent.ResolveHarness(filepath.Join(s.root, "harnesses"), id, "")
-		if v.Version != "" {
+		s.localRT.mu.Lock()
+		if job := s.localRT.downloads[id]; job != nil {
+			v.downloadProgress = job.downloadProgress
+			v.State = "downloading"
+		}
+		s.localRT.mu.Unlock()
+		if v.State != "downloading" && v.Version != "" {
 			v.State = "installed"
 			if ctx != nil {
 				v.Latest = latestComponent(ctx, id)
@@ -44,28 +50,58 @@ func (s *Supervisor) installHarness(ctx context.Context, id string) (any, error)
 	defer s.localRT.harnessMu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	latest := latestComponent(ctx, id)
-	if latest == "" {
-		return nil, errors.New("не удалось проверить версию " + h.Name)
+	s.localRT.mu.Lock()
+	ctx, err := s.localRT.startDownloadLocked(ctx, id)
+	s.localRT.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	err = s.installHarnessVersion(ctx, id, h.Name, h.Pkg)
+	s.localRT.mu.Lock()
+	err = s.localRT.finishDownloadLocked(id, err)
+	s.localRT.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	return s.harnesses(nil), nil
+}
+
+func (s *Supervisor) installHarnessVersion(ctx context.Context, id, name, pkg string) error {
+	report := func(n, total int64, phase string) { s.localRT.reportDownload(id, n, total, phase) }
+	rel, err := getHarnessRelease(ctx, pkg, "latest")
+	latest := rel.Version
+	if err != nil {
+		return errors.New("не удалось проверить версию " + name)
 	}
 	root := filepath.Join(s.root, "harnesses")
 	dest := filepath.Join(root, id)
 	if old, _ := localagent.ResolveHarness(root, id, ""); old != "" && !buildinfo.Older(old, latest) {
-		return s.harnesses(nil), nil
+		return nil
 	}
 	if err := os.MkdirAll(dest, 0700); err != nil {
-		return nil, err
+		return err
 	}
 	stage, err := os.MkdirTemp(root, ".install-")
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer os.RemoveAll(stage)
-	args := []string{"install", "--prefix", stage, "--ignore-scripts", "--no-fund", "--no-audit", "--no-save", "--registry=https://registry.npmjs.org", h.Pkg + "@" + latest}
+	args := []string{"install", "--prefix", stage, "--ignore-scripts", "--no-fund", "--no-audit", "--no-save", "--registry=https://registry.npmjs.org"}
 	npm, node := localagent.NodeTool("npm"), localagent.NodeTool("node")
 	if npm == "" || node == "" {
-		return nil, errors.New("для установки нужен Node.js с npm")
+		return errors.New("для установки нужен Node.js с npm")
 	}
+	archives, err := os.MkdirTemp(root, ".download-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(archives)
+	paths, err := downloadHarness(ctx, archives, rel, report)
+	if err != nil {
+		return err
+	}
+	args = append(args, paths...)
+	report(0, 0, "installing")
 	if runtime.GOOS == "windows" {
 		dir := filepath.Dir(npm)
 		npm = node
@@ -77,9 +113,10 @@ func (s *Supervisor) installHarness(ctx context.Context, id string) (any, error)
 	cmd.WaitDelay = 2 * time.Second
 	platform.HideConsole(cmd)
 	runErr := cmd.Run()
+	report(0, 0, "verifying")
 	v, entry := localagent.InspectHarness(stage, id)
 	if runErr != nil || v != latest {
-		return nil, errors.New("не удалось установить и проверить " + h.Name + " через npm")
+		return errors.New("не удалось установить и проверить " + name + " через npm")
 	}
 	// The npm wrapper can be present even when the platform binary is missing.
 	probeCtx, stop := context.WithTimeout(ctx, 20*time.Second)
@@ -90,12 +127,16 @@ func (s *Supervisor) installHarness(ctx context.Context, id string) (any, error)
 	probe.WaitDelay = 2 * time.Second
 	platform.HideConsole(probe)
 	if err := probe.Run(); err != nil {
-		return nil, errors.New("не удалось запустить " + h.Name + ". Проверьте совместимость Node.js и операционной системы")
+		return errors.New("не удалось запустить " + name + ". Проверьте совместимость Node.js и операционной системы")
+	}
+	report(0, 0, "publishing")
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	if err := activateHarness(stage, dest, latest); err != nil {
-		return nil, err
+		return err
 	}
-	return s.harnesses(nil), nil
+	return nil
 }
 
 // Retain earlier releases for live workers and pinned benchmark runs.

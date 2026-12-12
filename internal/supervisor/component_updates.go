@@ -17,6 +17,7 @@ import (
 )
 
 type componentVersion struct {
+	downloadProgress
 	ID      string `json:"id"`
 	Name    string `json:"name,omitempty"`
 	Version string `json:"version,omitempty"`
@@ -140,7 +141,8 @@ func (s *Supervisor) checkCLIUpdates(ctx context.Context) []componentVersion {
 
 func (s *Supervisor) ComponentAction(ctx context.Context, cmd string, payload json.RawMessage) (any, error) {
 	var in struct {
-		ID string `json:"id"`
+		ID         string `json:"id"`
+		DownloadID string `json:"download_id"`
 	}
 	if err := json.Unmarshal(payload, &in); err != nil {
 		return nil, err
@@ -148,6 +150,8 @@ func (s *Supervisor) ComponentAction(ctx context.Context, cmd string, payload js
 	checkCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	switch cmd {
+	case "component-cancel":
+		return s.localRT.cancelDownload(in.ID, in.DownloadID), nil
 	case "cli-check-updates":
 		return s.checkCLIUpdates(checkCtx), nil
 	case "cli-update":

@@ -17,7 +17,7 @@ func isLocalAgentRoute(path string) bool {
 
 func isLocalAgentMutation(path string) bool {
 	switch path {
-	case "/api/cli-check-updates", "/api/cli-update", "/api/cli-update-status", "/api/harness-check-updates", "/api/harness-install",
+	case "/api/cli-check-updates", "/api/cli-update", "/api/cli-update-status", "/api/harness-check-updates", "/api/harness-install", "/api/component-cancel",
 		"/api/local-endpoint-save",
 		"/api/local-endpoint-delete",
 		"/api/local-endpoint-probe",
@@ -79,7 +79,7 @@ func serveLocalAgentRoute(w http.ResponseWriter, r *http.Request, call caller) {
 	deadline := 5 * time.Second
 	var req control.Request
 	switch r.URL.Path {
-	case "/api/cli-check-updates", "/api/cli-update", "/api/cli-update-status", "/api/harness-check-updates", "/api/harness-install":
+	case "/api/cli-check-updates", "/api/cli-update", "/api/cli-update-status", "/api/harness-check-updates", "/api/harness-install", "/api/component-cancel":
 		deadline = 20 * time.Second
 		if r.URL.Path == "/api/harness-install" {
 			deadline = 6 * time.Minute

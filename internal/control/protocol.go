@@ -1281,7 +1281,7 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 			return Response{OK: false, Error: err.Error()}
 		}
 		return Response{OK: true, Overview: raw}
-	case "cli-check-updates", "cli-update", "cli-update-status", "harness-check-updates", "harness-install":
+	case "cli-check-updates", "cli-update", "cli-update-status", "harness-check-updates", "harness-install", "component-cancel":
 		h, ok := handler.(interface {
 			ComponentAction(context.Context, string, json.RawMessage) (any, error)
 		})

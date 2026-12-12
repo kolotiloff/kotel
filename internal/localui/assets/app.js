@@ -574,7 +574,7 @@
   }
   let lastLocalModelsVersion='',onLocalModelsVersion=null;
   function setLocalModelsVersionHandler(fn){onLocalModelsVersion=typeof fn==='function'?fn:null;}
-  window.__kotelLocalAPI={api,postAPI,showError,showNotice,syncSelects,setLocalAgentNames,setLocalModelsVersionHandler};
+  window.__kotelLocalAPI={api,postAPI,showError,showNotice,downloadNote,downloadNotice,downloadActionIcon,syncSelects,setLocalAgentNames,setLocalModelsVersionHandler};
   api('/api/local-agents',4000).then(r=>{if(r&&r.ok&&r.result&&Array.isArray(r.result.agents))setLocalAgentNames(r.result.agents);}).catch(()=>{});
   function minutes(from,to,now=Date.now()){
     const a=Date.parse(from),b=to?Date.parse(to):now;
@@ -2021,6 +2021,12 @@
       if(notices.length>noticeLimit)closeNotice(notices[0].key);
     }
     renderNotices();
+  }
+  // Progress stays in the settings row. Only a confirmed result gets a card.
+  function downloadNotice(id,title,error='',version=''){
+    if(paneHost)return;
+    const text=error||tr('Установлено')+(version?' · '+version:'');
+    addNotice('download-'+id+'-'+Date.now(),error?'bad':'good',title,text);
   }
   function collectNotices(){
     // T-129: the background program was started inside an agent's sandbox.
@@ -10705,19 +10711,26 @@
   }
   const voiceMB=new Intl.NumberFormat(amLocale,{style:'unit',unit:'megabyte',maximumFractionDigits:0});
   const voiceGB=new Intl.NumberFormat(amLocale,{style:'unit',unit:'gigabyte',maximumFractionDigits:2});
+  const downloadKB=new Intl.NumberFormat(amLocale,{style:'unit',unit:'kilobyte',maximumFractionDigits:0});
   const downloadedMB=new Intl.NumberFormat(amLocale,{maximumFractionDigits:0});
   const voicePercent=new Intl.NumberFormat(amLocale,{style:'percent'});
   function voiceSize(bytes){
     return bytes>=1e9?voiceGB.format(bytes/1e9):voiceMB.format(bytes/1e6);
   }
-  function downloadNote(node,active,received,total,label,rest){
+  function downloadNote(node,active,received,total,label,rest,phase='downloading'){
+    const phases={preparing:tr('Подготовка…'),verifying:tr('Проверка файлов…'),extracting:tr('Распаковка…'),
+      installing:tr('Установка…'),publishing:tr('Установка…'),cancelling:tr('Отмена загрузки…')};
+    if(active&&phases[phase]){active=false;rest=phases[phase];}
     let caption=rest;
     if(active){
-      const bytes=Math.min(total,Math.max(0,received||0));
+      const bytes=Math.min(total>0?total:Infinity,Math.max(0,received||0));
+      const small=total>0&&total<1e6;
+      const unit=small?1e3:1e6;
       const percent=total>0?Math.floor(100*bytes/total):0;
       caption=total>0?tr('Загрузка, {downloaded} из {total} ({percent})')
-        .replace('{downloaded}',downloadedMB.format(bytes/1e6)).replace('{total}',voiceMB.format(total/1e6))
-        .replace('{percent}',voicePercent.format(percent/100)):tr('Загрузка…');
+        .replace('{downloaded}',downloadedMB.format(bytes/unit)).replace('{total}',(small?downloadKB:voiceMB).format(total/unit))
+        .replace('{percent}',voicePercent.format(percent/100))
+        :bytes?tr('Загрузка, {size}…').replace('{size}',bytes<1e6?downloadKB.format(bytes/1e3):voiceSize(bytes)):tr('Загрузка…');
       node.setAttribute('role','progressbar');
       node.setAttribute('aria-label',label);
       if(total>0)node.setAttribute('aria-valuenow',String(percent));else node.removeAttribute('aria-valuenow');
@@ -10727,11 +10740,12 @@
     }
     if(node.textContent!==caption){node.textContent=caption;node.dataset.tooltip=caption;}
   }
-  function voiceActionIcon(button,action,label,name){
+  function downloadActionIcon(button,action,label,name){
     if(button.dataset.action!==action){
       const cancel=action==='cancel'||action==='cancel-download';
       button.classList.toggle('am-update-cancel',cancel);
       if(cancel)button.replaceChildren(updateProgressIcon(),svgIcon(closeIconPaths));
+      else if(action==='wait')button.replaceChildren(updateProgressIcon());
       else if(action==='download')button.replaceChildren(svgIcon(downloadIconPaths));
       else button.replaceChildren($('archive-clear').querySelector('svg').cloneNode(true));
       button.dataset.action=action;
@@ -10813,13 +10827,16 @@
           model.removalError?tr('Не удалось удалить модель'):'';
         const status=item.subtitle;
         status.classList.toggle('am-status-bad',model.state==='error'||!!removalError);
-        downloadNote(status,downloading,model.bytesDownloaded,model.size,tr('Загрузка модели')+' '+model.name,
+        downloadNote(status,downloading||installing,model.bytesDownloaded,model.size,tr('Загрузка модели')+' '+model.name,
           removalError||(model.state==='error'?tr('Не удалось загрузить модель'):
-            installing?tr('Проверка файлов…'):installed?tr('Загружено'):tr('Не загружено')));
+            installed?tr('Загружено'):tr('Не загружено')),installing?'verifying':'downloading');
+        if(item.button.dataset.action==='cancel-download'&&(installed||model.state==='error')){
+          downloadNotice('dictation-'+model.id,tr('Диктовка')+' · '+model.name,installed?'':status.textContent);
+        }
         const action=installed?'remove-model':downloading||installing?'cancel-download':'download';
         const label=installed?tr('Удалить модель'):action==='cancel-download'?tr('Отменить загрузку'):
           model.state==='error'?tr('Повторить'):tr('Загрузить');
-        voiceActionIcon(item.button,action,label,model.name);
+        downloadActionIcon(item.button,action,label,model.name);
         item.button.removeAttribute('aria-disabled');
       }
     };
@@ -11270,10 +11287,13 @@
         const bytes=voice.package_size||voice.size;
         size.textContent=bytes?voiceSize(bytes):'';
         downloadNote(note,voice.downloading,voice.transferred,voice.size,tr('Загрузка голоса')+' '+voice.name,
-          voice.installed?tr('Загружено'):tr('Не загружено'));
+          voice.installed?tr('Загружено'):tr('Не загружено'),voice.download_phase);
+        if(button.dataset.action==='cancel'&&!voice.downloading&&(voice.installed||payload.download_error)){
+          downloadNotice('speech-'+voice.id,tr('Озвучка')+' · '+voice.name,voice.installed?'':tr('Не удалось загрузить голос'));
+        }
         const action=voice.downloading?'cancel':voice.installed?'remove':'download';
         const label=voice.downloading?tr('Отменить загрузку'):voice.installed?tr('Удалить голос'):tr('Загрузить');
-        voiceActionIcon(button,action,label,voice.name);
+        downloadActionIcon(button,action,label,voice.name);
         preview.hidden=!voice.installed;
         preview.dataset.language=voice.language;
         paintSample(preview,playing==='sample:'+voice.id,voice.name);

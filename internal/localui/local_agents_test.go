@@ -420,7 +420,7 @@ func TestLocalAgentsRoutesAndPreview(t *testing.T) {
 }
 
 func TestDesktopComponentRoutes(t *testing.T) {
-	for _, cmd := range []string{"cli-check-updates", "cli-update", "cli-update-status", "harness-check-updates", "harness-install", "local-engine-check-updates"} {
+	for _, cmd := range []string{"cli-check-updates", "cli-update", "cli-update-status", "harness-check-updates", "harness-install", "component-cancel", "local-engine-check-updates"} {
 		t.Run(cmd, func(t *testing.T) {
 			const host = "127.0.0.1:1234"
 			calls := 0

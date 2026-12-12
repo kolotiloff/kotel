@@ -2,6 +2,9 @@ package supervisor
 
 import (
 	"context"
+	"crypto/sha512"
+	"encoding/base64"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -17,10 +20,15 @@ import (
 type harnessRegistry string
 
 func (v harnessRegistry) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.URL.Host == "registry.npmjs.org" && req.URL.Path == "/opencode-ai/-/opencode-ai-"+string(v)+".tgz" {
+		return &http.Response{StatusCode: 200, ContentLength: int64(len(v)), Body: io.NopCloser(strings.NewReader(string(v)))}, nil
+	}
 	if req.URL.Host != "registry.npmjs.org" || req.URL.Path != "/opencode-ai/latest" {
 		return &http.Response{StatusCode: 404, Body: http.NoBody}, nil
 	}
-	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"version":"` + string(v) + `"}`))}, nil
+	sum := sha512.Sum512([]byte(v))
+	metadata := fmt.Sprintf(`{"name":"opencode-ai","version":%q,"dist":{"integrity":"sha512-%s"}}`, v, base64.StdEncoding.EncodeToString(sum[:]))
+	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(metadata))}, nil
 }
 
 func TestHarnessInstallUpdateAndBenchmark(t *testing.T) {
@@ -43,7 +51,8 @@ func TestHarnessInstallUpdateAndBenchmark(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "npm"), []byte(`#!/bin/sh
 set -eu
 [ "$1" = install ] && [ "$2" = --prefix ] && [ "$4" = --ignore-scripts ] || exit 9
-for arg in "$@"; do version=${arg#opencode-ai@}; done
+for arg in "$@"; do archive="$arg"; done
+version=$(/bin/cat "$archive")
 pkg="$3/node_modules/opencode-ai"
 /bin/mkdir -p "$pkg"
 printf '{"name":"opencode-ai","version":"%s","bin":{"opencode":"cli.js"}}' "$version" > "$pkg/package.json"
