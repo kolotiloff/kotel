@@ -981,6 +981,15 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 			return Response{OK: false, Error: err.Error()}
 		}
 		return Response{OK: true, Stop: &result}
+	case "desktop-quit":
+		owner, ok := handler.(interface{ ShutdownDesktop() error })
+		if !ok {
+			return Response{Error: "Клиент не поддерживает выход из приложения"}
+		}
+		if err := owner.ShutdownDesktop(); err != nil {
+			return Response{Error: err.Error()}
+		}
+		return Response{OK: true}
 	case "shutdown":
 		if err := handler.Shutdown(); err != nil {
 			return Response{OK: false, Error: err.Error()}

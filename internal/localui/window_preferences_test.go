@@ -54,3 +54,33 @@ func TestOnboardingRoutesReuseProjectCreationAndPersistPreferences(t *testing.T)
 		t.Fatalf("unexpected saved setup preference: %d %s (%v)", response.Code, response.Body, err)
 	}
 }
+
+func TestPreferencesSurviveWindowReplacement(t *testing.T) {
+	root := t.TempDir()
+	handler := newDesktopHandler(actionHost, "secret", nil, nil, nil, Desktop{setupRoot: root})
+	for _, body := range []string{`{"messenger-theme":"dark","messenger-lang":"en","voice-mode":"hold"}`, `{"messenger-chat-font":"inter","kotel-sidebar-group":"agent"}`} {
+		if got := postAction(handler, "window-preferences", body); got.Code != 200 {
+			t.Fatal(got.Code, got.Body.String())
+		}
+	}
+	for _, body := range []string{`{"messenger-theme":"red"}`, `{"messenger-ui-token":"x"}`, `{"messenger-theme":"light","unknown":"value"}`} {
+		if got := postAction(handler, "window-preferences", body); got.Code != 400 {
+			t.Fatal(got.Code)
+		}
+	}
+	const host = "127.0.0.1:5987"
+	handler = newDesktopHandler(host, "different", nil, nil, nil, Desktop{setupRoot: root})
+	req := httptest.NewRequest("GET", "http://"+host+preferencesRoute, nil)
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, req)
+	if w.Code != 401 {
+		t.Fatal(w.Code)
+	}
+	req.Header.Set("Authorization", "Bearer different")
+	w = httptest.NewRecorder()
+	handler.ServeHTTP(w, req)
+	var values map[string]string
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &values) != nil || len(values) != 5 || values["messenger-theme"] != "dark" || values["voice-mode"] != "hold" {
+		t.Fatal(w.Code, w.Body.String())
+	}
+}

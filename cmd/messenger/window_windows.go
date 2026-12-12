@@ -62,6 +62,9 @@ func showWindow(ctx context.Context, cancel context.CancelFunc, home string, pag
 	w.Run()
 	// Gone before the program ends or opens again after an update.
 	closeWindowNow(hwnd)
+	if ctx.Err() == nil && page.quit != nil {
+		page.quit()
+	}
 }
 
 var (

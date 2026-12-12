@@ -87,3 +87,53 @@ func TestExternalHarnessRejectsBadOutput(t *testing.T) {
 		}
 	}
 }
+
+func TestHarnessNeedsFinalStep(t *testing.T) {
+	for _, stream := range []string{
+		"{\"type\":\"text\",\"part\":{\"text\":\"draft\"}}",
+		"{\"type\":\"text\",\"part\":{\"text\":\"draft\"}}\n{\"type\":\"step_finish\",\"part\":{\"reason\":\"tool-calls\"}}",
+	} {
+		if _, _, err := harnessOutput(strings.NewReader(stream), "opencode"); err == nil {
+			t.Fatal("incomplete answer accepted")
+		}
+	}
+}
+
+func TestNativeHarnessUsesMatchingArchiveWithoutLifecycleScripts(t *testing.T) {
+	root := t.TempDir()
+	put := func(path, body string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pkg := filepath.Join(root, "node_modules", "opencode-ai")
+	put(filepath.Join(pkg, "package.json"), `{"name":"opencode-ai","version":"1.19.6","bin":{"opencode":"bin/opencode.exe"}}`)
+	put(filepath.Join(pkg, "bin", "opencode.exe"), "placeholder")
+	native := NativeHarnessPackage()
+	dir := filepath.Join(root, "node_modules", native)
+	bin := filepath.Join(dir, "bin", "opencode")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
+	put(bin, "fixture")
+	for _, version := range []string{"1.19.5", "1.19.6"} {
+		put(filepath.Join(dir, "package.json"), fmt.Sprintf(`{"name":%q,"version":%q}`, native, version))
+		v, path := InspectHarness(root, "opencode")
+		if version != "1.19.6" {
+			if v != "" || path != "" {
+				t.Fatal("mismatched native archive accepted")
+			}
+			continue
+		}
+		if v != version || path != bin {
+			t.Fatal(v, path)
+		}
+		if program := HarnessProgram("opencode", path); len(program) != 1 || program[0] != bin {
+			t.Fatal(program)
+		}
+	}
+}

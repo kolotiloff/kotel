@@ -164,7 +164,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 		}
 		mutation := r.URL.Path == "/api/enqueue" || r.URL.Path == "/api/pause" || r.URL.Path == "/api/resume" || r.URL.Path == "/api/outbox/ack" || r.URL.Path == "/api/check-cli" || r.URL.Path == "/api/setup-claude" || r.URL.Path == "/api/setup-codex" || r.URL.Path == "/api/authorize-setup" || r.URL.Path == "/api/restart-client" || r.URL.Path == "/api/pick" || r.URL.Path == "/api/agent-login" || r.URL.Path == "/api/agent-logout" || r.URL.Path == "/api/agent-install" || r.URL.Path == "/api/agent-find" || r.URL.Path == "/api/agent-setup-finish" || r.URL.Path == "/api/agent-page" || r.URL.Path == "/api/agent-uninstall" || r.URL.Path == "/api/agent-trust" || r.URL.Path == taskFileRoute || r.URL.Path == taskFileStatusRoute || r.URL.Path == managedAgentProfileRoute || taskMutation(r.URL.Path) || isLocalAgentMutation(r.URL.Path) || isBenchmarkMutation(r.URL.Path) ||
 			r.URL.Path == "/api/update-check" || r.URL.Path == speechAudioRoute || (r.URL.Path == speechRoute && r.Method != http.MethodGet) ||
-			((r.URL.Path == "/api/self-update" || r.URL.Path == machineOrderRoute || r.URL.Path == sleepModeRoute || r.URL.Path == onboardingRoute) && r.Method != http.MethodGet)
+			((r.URL.Path == "/api/self-update" || r.URL.Path == machineOrderRoute || r.URL.Path == preferencesRoute || r.URL.Path == sleepModeRoute || r.URL.Path == onboardingRoute) && r.Method != http.MethodGet)
 		method := http.MethodGet
 		if mutation {
 			method = http.MethodPost
@@ -208,6 +208,9 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 				// Enable the task layout for the ordinary window. The separate
 				// fixture server adds its own token, which never belongs here.
 				data = []byte(strings.Replace(string(data), `id="am-concept"`, `id="am-concept" class="am-task-sidebar-preview"`, 1))
+				if desktop.setupRoot != "" && name == "index.html" {
+					data = []byte(strings.Replace(string(data), "<html ", `<html data-profile-settings="true" `, 1))
+				}
 				if desktop.Speech != nil && (name == "index.html") {
 					data = []byte(strings.Replace(string(data), `<script src="/app.js"`, `<script src="/conversation-speech.js" defer></script><script src="/app.js"`, 1))
 				}
@@ -217,6 +220,10 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 		}
 		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+token)) != 1 {
 			http.Error(w, "access denied", http.StatusUnauthorized)
+			return
+		}
+		if r.Method == http.MethodGet && r.URL.Path == preferencesRoute {
+			servePreferences(w, desktop.setupRoot, nil)
 			return
 		}
 		if r.URL.Path == speechRoute || r.URL.Path == speechAudioRoute {
@@ -345,6 +352,9 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 				return
 			}
 			limit := int64(64 << 10)
+			if r.URL.Path == preferencesRoute {
+				limit = 1 << 20
+			}
 			if r.URL.Path == "/api/task-start" || r.URL.Path == "/api/task-answer" || r.URL.Path == "/api/task-note" || r.URL.Path == "/api/shared-task-note" {
 				// Include task text, escaping and base64 attachment overhead.
 				limit = 512 << 10
@@ -356,6 +366,10 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			r.Body = http.MaxBytesReader(w, r.Body, limit)
 			decoder := json.NewDecoder(r.Body)
 			decoder.DisallowUnknownFields()
+			if r.URL.Path == preferencesRoute {
+				servePreferences(w, desktop.setupRoot, decoder)
+				return
+			}
 			if r.URL.Path == "/api/update-check" {
 				serveUpdateCheck(w, r.WithContext(ctx), decoder, desktop.updateCheckChannel())
 				return

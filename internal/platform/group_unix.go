@@ -32,3 +32,12 @@ func NeverRan(cmd *exec.Cmd, err error) bool {
 	return cmd.Process == nil && (errors.Is(err, syscall.EACCES) || errors.Is(err, syscall.ENOENT) ||
 		errors.Is(err, syscall.ENOEXEC) || errors.Is(err, syscall.ENOTDIR) || errors.Is(err, exec.ErrNotFound))
 }
+
+// ForceOwnedGroup is the last step of an explicit stop. A timer alone
+// cannot identify the group or establish that it has finished.
+func ForceOwnedGroup(obs Observation) error {
+	if owned, err := OwnsObservation(obs); err != nil || !owned || obs.PID != obs.PGID {
+		return ErrNotProven
+	}
+	return syscall.Kill(-obs.PGID, syscall.SIGKILL)
+}

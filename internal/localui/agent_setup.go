@@ -97,6 +97,28 @@ func (s *agentSetup) status(provider, action string) setupState {
 	}
 	return st
 }
+func (s *agentSetup) recoveredCLIRemoved(provider string) bool {
+	dir := s.dir(provider, "find")
+	id, err := os.ReadFile(filepath.Join(dir, "id"))
+	if err != nil || len(id) == 0 {
+		return false
+	}
+	connected, err := os.ReadFile(filepath.Join(dir, "connected"))
+	if err != nil || string(id) != string(connected) {
+		return false
+	}
+	result, err := os.ReadFile(filepath.Join(dir, "result"))
+	if err != nil || len(result) > 8192 {
+		return false
+	}
+	kind, cli, ok := strings.Cut(strings.TrimSuffix(string(result), "\n"), "\n")
+	if !ok || kind != "found" || !filepath.IsAbs(cli) || diagnostics.ResolveTerminalCLI(provider, cli) != "" {
+		return false
+	}
+	_, err = os.Stat(cli)
+	return errors.Is(err, os.ErrNotExist)
+}
+
 func (s *agentSetup) list() []setupState {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -151,6 +173,12 @@ func (s *agentSetup) serve(w http.ResponseWriter, r *http.Request, dec *json.Dec
 		}
 		writeJSON(w, s.status(in.Provider, in.Action))
 		return
+	}
+	// A recovered install is immutable while the connected CLI exists.
+	// Only an explicit install after a confirmed find and a missing executable
+	// may archive it. Unknown installs and missing receipts remain blocked.
+	if st.State == "recovered" && in.Action == "install" && s.recoveredCLIRemoved(in.Provider) {
+		st.State = "removed"
 	}
 	if st.State == "running" || st.State == "unknown" || st.State == "interrupted" || st.State == "found" || st.State == "unconfirmed" || st.State == "recovered" {
 		writeJSON(w, st)

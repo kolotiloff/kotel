@@ -77,12 +77,16 @@ func runOpen(root string, args []string, out io.Writer) error {
 	go func() { served <- localui.RunWindow(ctx, root, 0, opener, desktop) }()
 	select {
 	case page := <-opener.ready:
-		// The program's own window (D-054); the browser only when there is
-		// none. Closing the window closes the page; the client and its tasks
-		// keep running in the background.
+		// Only the owning window can request a full quit. A second launch,
+		// a failed window and an update handoff must leave the client alone.
+		page.quit = func() {
+			if ctx.Err() == nil && next.get() == "" {
+				err = quitDesktopClient(root)
+			}
+		}
 		showWindow(ctx, cancel, home, page, out)
 		cancel()
-		err = <-served
+		err = errors.Join(err, <-served)
 	case err = <-served:
 	}
 	opener.cleanup()
@@ -94,7 +98,10 @@ func runOpen(root string, args []string, out io.Writer) error {
 }
 
 // windowPage is the page's address and the private file forwarding to it.
-type windowPage struct{ address, file string }
+type windowPage struct {
+	address, file string
+	quit          func()
+}
 
 // windowOpener receives the page address from the server once and hands it
 // to the window.
@@ -124,7 +131,7 @@ func (o *windowOpener) Write(p []byte) (int, error) {
 	}
 	o.file = file
 	if o.ready != nil {
-		o.ready <- windowPage{address, file}
+		o.ready <- windowPage{address: address, file: file}
 	}
 	return len(p), nil
 }

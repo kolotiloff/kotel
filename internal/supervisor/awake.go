@@ -71,7 +71,13 @@ func (s *Supervisor) agentWorking() bool {
 	s.tasks.mu.Lock()
 	working := len(s.tasks.running) != 0
 	s.tasks.mu.Unlock()
-	return working || len(s.jobList()) != 0
+	if working || len(s.jobList()) != 0 {
+		return true
+	}
+	s.benchMu.Lock()
+	runner := s.benchRunner
+	s.benchMu.Unlock()
+	return runner != nil && runner.Active() != nil
 }
 
 type sleepInhibitor struct {

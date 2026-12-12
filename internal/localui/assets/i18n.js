@@ -3,10 +3,24 @@
 // texts of index.html are translated here once, before app.js runs. What
 // the owner, the agents or the client write (task titles, reports, error
 // details) never goes through the dictionary.
-(()=>{
+window.kotelSettingsReady=(async()=>{
+  // The authenticated local server survives changes of the window's port.
+  // Resolve the language before translating the static document.
+  if(document.documentElement.dataset.profileSettings){
+    try{
+      const token=location.hash.slice(1)||sessionStorage.getItem('messenger-ui-token');
+      if(token){
+        const response=await fetch('/api/window-preferences',{headers:{Authorization:'Bearer '+token},cache:'no-store',signal:AbortSignal.timeout(3000)});
+        if(!response.ok)throw Error();
+        window.kotelSettings=await response.json();
+      }
+    }catch(_){window.kotelSettingsUnavailable=true;}
+  }
   let lang='ru';
-  try{if(localStorage.getItem('messenger-lang')==='en')lang='en';}catch(_){}
+  try{if((window.kotelSettings?.['messenger-lang']??localStorage.getItem('messenger-lang'))==='en')lang='en';}catch(_){}
   const EN={
+  'Не удалось прочитать настройки окна':'Could not read window preferences',
+  'Не удалось сохранить настройки окна':'Could not save window preferences',
   'В сети':'Online',
   'Сеть недоступна':'Network unavailable',
   'Выйти из команды':'Leave team',

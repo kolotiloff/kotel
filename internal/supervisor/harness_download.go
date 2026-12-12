@@ -11,10 +11,10 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
+	"github.com/kolotiloff/agent-messenger/internal/localagent"
 )
 
 type harnessRelease struct {
@@ -60,11 +60,7 @@ func getHarnessRelease(ctx context.Context, pkg, version string) (harnessRelease
 func downloadHarness(ctx context.Context, dir string, rel harnessRelease, report func(int64, int64, string)) ([]string, error) {
 	releases := []harnessRelease{rel}
 	if rel.Name == "opencode-ai" {
-		arch := runtime.GOARCH
-		if arch == "amd64" {
-			arch = "x64"
-		}
-		pkg := "opencode-" + runtime.GOOS + "-" + arch
+		pkg := localagent.NativeHarnessPackage()
 		if v := rel.Optional[pkg]; buildinfo.IsStable(v) {
 			native, err := getHarnessRelease(ctx, pkg, v)
 			if err != nil {

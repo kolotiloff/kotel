@@ -207,3 +207,11 @@ func NeverRan(cmd *exec.Cmd, err error) bool {
 	return cmd.Process == nil && (errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) ||
 		errors.Is(err, windows.ERROR_BAD_EXE_FORMAT) || errors.Is(err, exec.ErrNotFound))
 }
+
+// ForceOwnedGroup repeats termination only for the same observed job.
+func ForceOwnedGroup(obs Observation) error {
+	if owned, err := OwnsObservation(obs); err != nil || !owned || obs.PID != obs.PGID {
+		return ErrNotProven
+	}
+	return SignalGroup(obs.PGID)
+}

@@ -322,15 +322,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         let menu = NSMenu()
         let open = menu.addItem(withTitle: "Открыть окно", action: #selector(showWindow), keyEquivalent: ""); open.target = self
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Закрыть приложение", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+        menu.addItem(withTitle: "Закрыть приложение", action: #selector(quitApplication), keyEquivalent: "")
         button.menu = menu
         statusItem = item
     }
+    // Closing a task window never quits the primary instance. A preview
+    // borrows the installed client and does not own its lifetime.
+    @objc func quitApplication() {
+        if !localPreview, child?.isRunning == true, let pipe = input?.fileHandleForWriting {
+            try? pipe.write(contentsOf: Data([0x51]))
+        }
+        NSApp.terminate(nil)
+    }
+
     func windowWillClose(_ notification: Notification) {
         guard let closed = notification.object as? NSWindow else { return }
         if closed === window {
-            cancelDictation(in: web)
-            if taskWindows.isEmpty { NSApp.setActivationPolicy(.accessory) }
+            quitApplication()
         } else if let id = taskWindows.first(where: { $0.value.window === closed })?.key,
                   let task = taskWindows.removeValue(forKey: id) {
             cancelDictation(in: task.web)
@@ -356,7 +364,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         appMenu.addItem(.separator())
         updates.attach(menu: appMenu)
         appMenu.addItem(withTitle: "Скрыть Kotel", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-        appMenu.addItem(withTitle: "Закрыть приложение", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: "Закрыть приложение", action: #selector(quitApplication), keyEquivalent: "q")
         let file = NSMenuItem(); file.title = "Файл"; bar.addItem(file)
         let fileMenu = NSMenu(title: "Файл"); file.submenu = fileMenu
         let show = fileMenu.addItem(withTitle: "Открыть окно", action: #selector(showWindow), keyEquivalent: "0"); show.target = self
@@ -749,7 +757,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         if message.name == "updates", message.body as? String == "check" { updates.check() }
         if message.name == "updates", message.body as? String == "install" { updates.install() }
         if message.name == "folder", message.body as? String == "pick" { pickProjectFolder() }
-        // Quits only the app; the background client and its reservations stay.
+        // The old-client restart dialog explicitly offers to leave work running.
         if message.name == "app", message.body as? String == "quit" { NSApp.terminate(nil) }
         if message.name == "appearance", let theme = message.body as? String, ["system", "light", "dark"].contains(theme) {
             UserDefaults.standard.set(theme, forKey: "appearance"); applyTheme(theme)

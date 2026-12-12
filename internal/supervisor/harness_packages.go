@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sync"
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
@@ -27,12 +28,25 @@ func (s *Supervisor) harnesses(ctx context.Context) []componentVersion {
 		s.localRT.mu.Unlock()
 		if v.State != "downloading" && v.Version != "" {
 			v.State = "installed"
-			if ctx != nil {
-				v.Latest = latestComponent(ctx, id)
-				v.State = releaseState(v.Version, v.Latest)
-			}
+
 		}
 		list = append(list, v)
+	}
+	if ctx != nil {
+		var checks sync.WaitGroup
+		for i := range list {
+			v := &list[i]
+			if v.State != "installed" {
+				continue
+			}
+			checks.Add(1)
+			go func() {
+				defer checks.Done()
+				v.Latest = latestComponent(ctx, v.ID)
+				v.State = releaseState(v.Version, v.Latest)
+			}()
+		}
+		checks.Wait()
 	}
 	return list
 }
@@ -107,12 +121,11 @@ func (s *Supervisor) installHarnessVersion(ctx context.Context, id, name, pkg st
 		npm = node
 		args = append([]string{filepath.Join(dir, "node_modules", "npm", "bin", "npm-cli.js")}, args...)
 	}
-	cmd := exec.CommandContext(ctx, npm, args...)
+	cmd := exec.Command(npm, args...)
 	cmd.Dir = stage
 	cmd.Env = append(os.Environ(), "PATH="+filepath.Dir(node)+string(os.PathListSeparator)+os.Getenv("PATH"))
 	cmd.WaitDelay = 2 * time.Second
-	platform.HideConsole(cmd)
-	runErr := cmd.Run()
+	runErr := platform.RunChildGroup(ctx, cmd)
 	report(0, 0, "verifying")
 	v, entry := localagent.InspectHarness(stage, id)
 	if runErr != nil || v != latest {
@@ -121,12 +134,15 @@ func (s *Supervisor) installHarnessVersion(ctx context.Context, id, name, pkg st
 	// The npm wrapper can be present even when the platform binary is missing.
 	probeCtx, stop := context.WithTimeout(ctx, 20*time.Second)
 	defer stop()
-	probe := exec.CommandContext(probeCtx, node, entry, "--version")
+	program := localagent.HarnessProgram(id, entry)
+	if len(program) == 0 {
+		return errors.New("не удалось найти исполняемый файл harness")
+	}
+	probe := exec.Command(program[0], append(program[1:], "--version")...)
 	probe.Dir = stage
 	probe.Env = []string{"PATH=" + filepath.Dir(node) + string(os.PathListSeparator) + os.Getenv("PATH"), "HOME=" + stage, "USERPROFILE=" + stage, "SystemRoot=" + os.Getenv("SystemRoot"), "OPENCODE_DISABLE_AUTOUPDATE=1", "OPENCODE_DISABLE_MODELS_FETCH=1", "CI=1"}
 	probe.WaitDelay = 2 * time.Second
-	platform.HideConsole(probe)
-	if err := probe.Run(); err != nil {
+	if err := platform.RunChildGroup(probeCtx, probe); err != nil {
 		return errors.New("не удалось запустить " + name + ". Проверьте совместимость Node.js и операционной системы")
 	}
 	report(0, 0, "publishing")

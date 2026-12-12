@@ -317,7 +317,7 @@ func (s *Store) ListRuns(limit int, includeTrials bool) ([]Run, error) {
 	rows, err := s.db.Query(`
 		SELECT id, profile_id, profile_name, note, kotel_version, status, participants_json, benchmarks_json, created_at, finished_at
 		FROM benchmark_runs
-		ORDER BY created_at DESC
+		ORDER BY created_at DESC, rowid DESC
 		LIMIT ?
 	`, limit)
 	if err != nil {
@@ -343,20 +343,61 @@ func (s *Store) ListRuns(limit int, includeTrials bool) ([]Run, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	if !includeTrials && len(runs) > 0 {
+		return runs, s.fillSummariesLocked(runs)
+	}
 	for i := range runs {
 		trials, err := s.listTrialsLocked(runs[i].ID)
 		if err != nil {
 			return nil, err
 		}
 		aggregateRunMetrics(&runs[i], trials)
-		if includeTrials {
-			runs[i].Trials = trials
-		}
+		runs[i].Trials = trials
 	}
 	if runs == nil {
 		runs = []Run{}
 	}
 	return runs, nil
+}
+
+// Window polling needs only score, error and performance fields. Read all
+// selected runs in a single indexed query, without loading full trial records.
+func (s *Store) fillSummariesLocked(runs []Run) error {
+	ids := make([]any, len(runs))
+	byID := make(map[string]*Run, len(runs))
+	for i := range runs {
+		ids[i] = runs[i].ID
+		byID[runs[i].ID] = &runs[i]
+	}
+	rows, err := s.db.Query(`SELECT run_id,participant_id,benchmark_id,status,score,duration_ms,ttft_ms,gen_tok_s,prompt_tok_s,input_tokens,output_tokens,context_window,cost_usd,error_text FROM benchmark_trials
+	WHERE run_id IN (`+strings.Repeat("?,", len(ids)-1)+`?) ORDER BY run_id`, ids...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var batch []Trial
+	var runID string
+	for rows.Next() {
+		var t Trial
+		if err := rows.Scan(&t.RunID, &t.ParticipantID, &t.BenchmarkID, &t.Status, &t.Score, &t.DurationMs, &t.TTFTMs, &t.GenTokS, &t.PromptTokS, &t.InputTokens, &t.OutputTokens, &t.ContextWindow, &t.CostUSD, &t.ErrorText); err != nil {
+			return err
+		}
+		if runID != "" && runID != t.RunID {
+			aggregateRunMetrics(byID[runID], batch)
+			batch = batch[:0]
+		}
+		runID = t.RunID
+		batch = append(batch, t)
+	}
+	if runID != "" {
+		aggregateRunMetrics(byID[runID], batch)
+	}
+	for i := range runs {
+		if runs[i].Scores == nil {
+			aggregateRunMetrics(&runs[i], nil)
+		}
+	}
+	return rows.Err()
 }
 
 // GetRun returns one run by ID with full trials and aggregated metrics.
@@ -425,6 +466,8 @@ func (s *Store) listTrialsLocked(runID string) ([]Trial, error) {
 
 func aggregateRunMetrics(r *Run, trials []Trial) {
 	r.Scores = make(map[string]map[string]float64)
+	r.Errors = nil
+	scored, failed := 0, 0
 	r.Perf = make(map[string]PerfSummary)
 
 	type accum struct {
@@ -443,9 +486,30 @@ func aggregateRunMetrics(r *Run, trials []Trial) {
 	accMap := make(map[string]*accum)
 
 	for _, t := range trials {
-		if t.Status == "queued" || t.Status == "running" {
+		if t.Status == "error" {
+			if r.Errors == nil {
+				r.Errors = make(map[string]map[string]string)
+			}
+			if r.Errors[t.BenchmarkID] == nil {
+				r.Errors[t.BenchmarkID] = make(map[string]string)
+			}
+			msg := t.ErrorText
+			if strings.Contains(msg, "executable file not found in $PATH") {
+				msg = "CLI не найден в PATH фонового клиента"
+			}
+			if msg == "" {
+				msg = "Ошибка выполнения"
+			}
+			if len(msg) > 320 && len([]rune(msg)) > 320 {
+				msg = string([]rune(msg)[:320]) + "…"
+			}
+			r.Errors[t.BenchmarkID][t.ParticipantID] = msg
+			failed++
+		}
+		if t.Status != "passed" && t.Status != "failed" {
 			continue
 		}
+		scored++
 		if r.Scores[t.BenchmarkID] == nil {
 			r.Scores[t.BenchmarkID] = make(map[string]float64)
 		}
@@ -477,6 +541,12 @@ func aggregateRunMetrics(r *Run, trials []Trial) {
 		}
 	}
 
+	// Older clients wrote "completed" even when no model ran. Derive
+	// the display status without rewriting the owner's history.
+	if r.Status == "completed" {
+		missing := len(r.Benchmarks)*len(r.Participants) - scored
+		r.Status = runStatus(scored, max(failed, missing))
+	}
 	for _, p := range r.Participants {
 		a := accMap[p.ID]
 		if a == nil || a.count == 0 {

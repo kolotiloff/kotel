@@ -2,11 +2,13 @@ package localui
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/kolotiloff/agent-messenger/internal/control"
 	"github.com/kolotiloff/agent-messenger/internal/core"
@@ -91,4 +93,75 @@ func serveWindowPreference(w http.ResponseWriter, r *http.Request, root string, 
 			http.Error(w, "invalid request", http.StatusBadRequest)
 		}
 	}
+}
+
+const preferencesRoute = "/api/window-preferences"
+
+// Share only UI preferences across loopback ports and upgrades. Never migrate
+// arbitrary browser storage (drafts, access tokens, outstanding commands).
+var preferencesMu sync.Mutex
+
+func validWindowSetting(key, value string) bool {
+	if len(value) > 256<<10 || (len(value) > 8192 && key != "kotel-task-panes" && key != "kotel-pane-layout") {
+		return false
+	}
+	switch key {
+	case "messenger-theme":
+		return value == "dark" || value == "light" || value == "system"
+	case "messenger-lang":
+		return value == "ru" || value == "en"
+	case "messenger-chat-font":
+		return value == "inter" || value == "system" || value == "system-readable" || value == "source-sans"
+	case "kotel-task-panes", "kotel-pane-layout", "kotel-conversation-audio":
+		return value == "" || json.Valid([]byte(value))
+	case "kotel-active-pane", "kotel-sidebar-group", "messenger-notice-dismissal",
+		"messenger-stats-sort", "messenger-stats-agent", "messenger-stats-period",
+		"messenger-width-nav", "messenger-width-nav-split", "messenger-width-queue",
+		"voice-mode", "voice-language", "voice-silence", "messenger-project", "messenger-second-project", "messenger-welcome-done":
+		return true
+	}
+	return false
+}
+
+func servePreferences(w http.ResponseWriter, root string, decoder *json.Decoder) {
+	if root == "" {
+		http.Error(w, "preferences unavailable", 503)
+		return
+	}
+	preferencesMu.Lock()
+	defer preferencesMu.Unlock()
+	path := filepath.Join(root, "window-preferences.json")
+	values := map[string]string{}
+	raw, err := platform.ReadFile(path)
+	if !errors.Is(err, os.ErrNotExist) && (err != nil || json.Unmarshal(raw, &values) != nil || values == nil) {
+		http.Error(w, "preferences unavailable", 503)
+		return
+	}
+	if decoder == nil {
+		for k, v := range values {
+			if !validWindowSetting(k, v) {
+				delete(values, k)
+			}
+		}
+		writeJSON(w, values)
+		return
+	}
+	var changes map[string]string
+	if decoder.Decode(&changes) != nil || decoder.Decode(new(any)) != io.EOF || len(changes) == 0 {
+		http.Error(w, "invalid preferences", 400)
+		return
+	}
+	for k, v := range changes {
+		if !validWindowSetting(k, v) {
+			http.Error(w, "invalid preference", 400)
+			return
+		}
+		values[k] = v
+	}
+	raw, err = json.Marshal(values)
+	if err != nil || writeWindowFile(path, raw) != nil {
+		http.Error(w, "preferences could not be saved", 503)
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
 }

@@ -32,7 +32,7 @@ jobs:
           export PLAYWRIGHT_MODULE="$RUNNER_TEMP/window-tests/node_modules/playwright"
           failures=()
           checks=(
-            controls composer-commands update-watch switch
+            controls composer-commands update-watch switch benchmarks
             message-queue computer-switch project-split chat-work
             stability pictures task-files dictation
             speech-races task-panes task-metadata shared-chat

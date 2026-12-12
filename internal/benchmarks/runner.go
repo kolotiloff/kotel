@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"math"
 	"os"
 	"path/filepath"
@@ -52,6 +53,7 @@ type Runner struct {
 
 	mu     sync.Mutex
 	active *ActiveRunProgress
+	closed bool
 	cancel context.CancelFunc
 	doneCh chan struct{}
 }
@@ -98,6 +100,17 @@ func (r *Runner) Wait() {
 	}
 }
 
+// Close prevents a pending start from racing store shutdown.
+func (r *Runner) Close() {
+	r.mu.Lock()
+	r.closed = true
+	if r.cancel != nil {
+		r.cancel()
+	}
+	r.mu.Unlock()
+	r.Wait()
+}
+
 // Start validates req, creates the run (and optional profile) in benchmarks.sqlite,
 // and launches execution in the background.
 func (r *Runner) Start(req StartRunRequest) (Run, error) {
@@ -107,17 +120,32 @@ func (r *Runner) Start(req StartRunRequest) (Run, error) {
 	if len(req.Participants) == 0 {
 		return Run{}, errors.New("select at least one model/agent")
 	}
+	seen := make(map[string]bool)
+	for _, p := range req.Participants {
+		if p.ID == "" || seen[p.ID] {
+			return Run{}, errors.New("модель не указана или выбрана дважды")
+		}
+		seen[p.ID] = true
+	}
+	seen = make(map[string]bool)
 	var validSuites []suiteSpec
 	for _, id := range req.BenchmarkIDs {
-		if sp, ok := lookupSuite(strings.TrimSpace(id)); ok {
-			validSuites = append(validSuites, sp)
+		sp, ok := lookupSuite(strings.TrimSpace(id))
+		if !ok || seen[sp.def.ID] {
+			return Run{}, fmt.Errorf("неизвестное или повторное задание %q", id)
 		}
+		seen[sp.def.ID] = true
+		validSuites = append(validSuites, sp)
 	}
 	if len(validSuites) == 0 {
 		return Run{}, errors.New("select at least one benchmark")
 	}
 
 	r.mu.Lock()
+	if r.closed {
+		r.mu.Unlock()
+		return Run{}, errors.New("Котёл завершает работу")
+	}
 	if r.active != nil {
 		r.mu.Unlock()
 		return Run{}, errors.New("a benchmark run is already in progress")
@@ -151,11 +179,16 @@ func (r *Runner) Start(req StartRunRequest) (Run, error) {
 			CreatedAt:    startedAt,
 			LastRunAt:    startedAt,
 		})
-		if err == nil {
-			profileID = prof.ID
+		if err != nil {
+			r.mu.Unlock()
+			return Run{}, err
 		}
+		profileID = prof.ID
 	} else if profileID != "" {
-		_ = r.store.TouchProfileLastRun(profileID, startedAt)
+		if err := r.store.TouchProfileLastRun(profileID, startedAt); err != nil {
+			r.mu.Unlock()
+			return Run{}, err
+		}
 	}
 
 	run, err := r.store.CreateRun(Run{
@@ -194,6 +227,7 @@ func (r *Runner) executeRun(ctx context.Context, run Run, participants []Partici
 	defer close(doneCh)
 	defer func() {
 		r.mu.Lock()
+		r.cancel()
 		r.active = nil
 		r.cancel = nil
 		r.mu.Unlock()
@@ -212,6 +246,8 @@ func (r *Runner) executeRun(ctx context.Context, run Run, participants []Partici
 	}
 
 	var wg sync.WaitGroup
+	var resultMu sync.Mutex
+	var scored, failed int
 	for _, comp := range computerOrder {
 		compParts := byComputer[comp]
 		wg.Add(1)
@@ -222,22 +258,46 @@ func (r *Runner) executeRun(ctx context.Context, run Run, participants []Partici
 					if ctx.Err() != nil {
 						return
 					}
-					r.runOneTrial(ctx, run.ID, p, sp)
+					trial := r.runOneTrial(ctx, run.ID, p, sp)
+					err := r.store.UpsertTrial(trial)
+					resultMu.Lock()
+					if err != nil || trial.Status == "error" {
+						failed++
+					} else if trial.Status != "cancelled" {
+						scored++
+					}
+					resultMu.Unlock()
+					if err != nil {
+						return
+					}
+					r.incDone()
 				}
 			}
 		}(compParts)
 	}
 	wg.Wait()
 
-	finalStatus := "completed"
+	finalStatus := runStatus(scored, failed)
 	if ctx.Err() != nil {
 		finalStatus = "cancelled"
 	}
-	_ = r.store.UpdateRunStatus(run.ID, finalStatus, nowRFC3339())
+	if err := r.store.UpdateRunStatus(run.ID, finalStatus, nowRFC3339()); err != nil {
+		log.Print("benchmark final status could not be saved")
+	}
 	_ = os.RemoveAll(filepath.Join(r.workRoot, run.ID))
 }
 
-func (r *Runner) runOneTrial(ctx context.Context, runID string, p Participant, sp suiteSpec) {
+func runStatus(scored, failed int) string {
+	if failed == 0 {
+		return "completed"
+	}
+	if scored == 0 {
+		return "failed"
+	}
+	return "partial"
+}
+
+func (r *Runner) runOneTrial(ctx context.Context, runID string, p Participant, sp suiteSpec) Trial {
 	trialID := newID("btrial")
 	r.mu.Lock()
 	if r.active != nil {
@@ -247,30 +307,24 @@ func (r *Runner) runOneTrial(ctx context.Context, runID string, p Participant, s
 	r.mu.Unlock()
 
 	workDir := filepath.Join(r.workRoot, runID, trialID)
-	_ = os.RemoveAll(workDir)
-	if err := os.MkdirAll(workDir, 0o755); err != nil {
-		_ = r.store.UpsertTrial(Trial{
-			ID: trialID, RunID: runID, ParticipantID: p.ID, ParticipantLabel: p.Label,
-			Computer: p.Computer, Provider: p.Provider, Model: p.Model, Engine: p.Engine, Effort: p.Effort, Local: p.Local,
-			BenchmarkID: sp.def.ID, Status: "error", ErrorText: err.Error(), StartedAt: nowRFC3339(), FinishedAt: nowRFC3339(),
-		})
-		r.incDone()
-		return
+	trial := Trial{
+		ID: trialID, RunID: runID, ParticipantID: p.ID, ParticipantLabel: p.Label,
+		Computer: p.Computer, Provider: p.Provider, Model: p.Model, Engine: p.Engine, Effort: p.Effort, Local: p.Local,
+		BenchmarkID: sp.def.ID, StartedAt: nowRFC3339(),
+	}
+	fail := func(err error) Trial {
+		trial.Status, trial.ErrorText, trial.FinishedAt = "error", err.Error(), nowRFC3339()
+		return trial
+	}
+	if err := os.MkdirAll(workDir, 0700); err != nil {
+		return fail(err)
 	}
 	defer os.RemoveAll(workDir)
-
 	prompt, err := sp.prepare(workDir)
 	if err != nil {
-		_ = r.store.UpsertTrial(Trial{
-			ID: trialID, RunID: runID, ParticipantID: p.ID, ParticipantLabel: p.Label,
-			Computer: p.Computer, Provider: p.Provider, Model: p.Model, Engine: p.Engine, Effort: p.Effort, Local: p.Local,
-			BenchmarkID: sp.def.ID, Status: "error", ErrorText: err.Error(), StartedAt: nowRFC3339(), FinishedAt: nowRFC3339(),
-		})
-		r.incDone()
-		return
+		return fail(err)
 	}
 
-	startedAt := nowRFC3339()
 	t0 := time.Now()
 	out := r.exec(ctx, TrialInput{
 		RunID:       runID,
@@ -286,31 +340,11 @@ func (r *Runner) runOneTrial(ctx context.Context, runID string, p Participant, s
 		durMs = time.Since(t0).Milliseconds()
 	}
 
-	trial := Trial{
-		ID:                trialID,
-		RunID:             runID,
-		ParticipantID:     p.ID,
-		ParticipantLabel:  p.Label,
-		Computer:          p.Computer,
-		Provider:          p.Provider,
-		Model:             p.Model,
-		Engine:            p.Engine,
-		Effort:            p.Effort,
-		Local:             p.Local,
-		BenchmarkID:       sp.def.ID,
-		DurationMs:        durMs,
-		TTFTMs:            out.TTFTMs,
-		GenTokS:           out.GenTokS,
-		PromptTokS:        out.PromptTokS,
-		InputTokens:       out.InputTokens,
-		OutputTokens:      out.OutputTokens,
-		CachedInputTokens: out.CachedInputTokens,
-		ContextWindow:     out.ContextWindow,
-		Steps:             out.Steps,
-		TaskID:            out.TaskID,
-		StartedAt:         startedAt,
-		FinishedAt:        nowRFC3339(),
-	}
+	trial.DurationMs, trial.TTFTMs = durMs, out.TTFTMs
+	trial.GenTokS, trial.PromptTokS = out.GenTokS, out.PromptTokS
+	trial.InputTokens, trial.OutputTokens, trial.CachedInputTokens = out.InputTokens, out.OutputTokens, out.CachedInputTokens
+	trial.ContextWindow, trial.Steps, trial.TaskID = out.ContextWindow, out.Steps, out.TaskID
+	trial.FinishedAt = nowRFC3339()
 	if trial.ContextWindow <= 0 {
 		trial.ContextWindow = p.ContextCap
 	}
@@ -344,8 +378,7 @@ func (r *Runner) runOneTrial(ctx context.Context, runID string, p Participant, s
 		}
 	}
 
-	_ = r.store.UpsertTrial(trial)
-	r.incDone()
+	return trial
 }
 
 func (r *Runner) incDone() {

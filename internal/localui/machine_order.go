@@ -71,16 +71,16 @@ func serveMachineOrder(w http.ResponseWriter, r *http.Request, root string, deco
 		return
 	}
 	raw, err := json.Marshal(order)
-	if err != nil || writeMachineOrder(path, raw) != nil {
+	if err != nil || writeWindowFile(path, raw) != nil {
 		http.Error(w, "could not save computer order", http.StatusServiceUnavailable)
 		return
 	}
 	writeJSON(w, map[string]bool{"ok": true})
 }
 
-func writeMachineOrder(path string, raw []byte) error {
+func writeWindowFile(path string, raw []byte) error {
 	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, ".computer-order-*.tmp")
+	tmp, err := os.CreateTemp(dir, ".window-*.tmp")
 	if err != nil {
 		return err
 	}

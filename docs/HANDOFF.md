@@ -8,6 +8,13 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+**T-464 / T-443 / T-463 · WIP** on `fix/t-443-t-463-audit-benchmarks`, from 0264f7d (1.0.38). See the [audit and staged plan](reports/2026-12-12-program-audit.md) and [125 scheduling sites](reports/2026-12-12-timers.csv). No new release.
+
+- The benchmark history reader distinguishes scored zeros from execution errors and missing trials. An anonymized query-only replay matched both report paths. Use the configured CLI and profile, verify completion and route remote models to their selected peer. Do not rerun an unknown trial automatically.
+- Repaired staged harness validation and invocation, UI preference persistence across origins, settings order, common notice icons and timing, desktop owner quit, and stale agent presence and install checks. D-381 defines lifetime boundaries. Older clients must be replaced before relying on explicit quit.
+- Local checks include 19 browser scenarios in both Chromium and WebKit, a repeated set of seven in each after notice work, Swift typechecking, four-target Go cross-builds plus both other arm64 desktop binaries, socket shutdown, process fixtures, TLS 500 and mailbox quota, and three deterministic loopback passes per runner. Full Go checks and follow-up tests are recorded in the PR.
+- Keep T-443 open for the signed Windows/Linux pilot with macOS as observer. Finish the T-463 removal and redeployment matrix. Real model sessions, live devices, signed preference migration and native window acceptance have not run. The manual review ledger remains open for untraced code.
+
 **T-460 implemented on `fix/t-460-v1-0-38-fixes`**, based on `c8f92ad` (v1.0.37), targeting v1.0.38. No package has been released.
 
 1. All five benchmark mutations accept authenticated POST requests. The state and report endpoints remain GET-only. Desktop handler tests cover routing, payloads, wrong methods and bad credentials.

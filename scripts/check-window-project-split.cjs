@@ -1362,12 +1362,11 @@ if (require.main === module) (async()=>{
       await settingsDialog.waitFor({state:'hidden'});
       await settingsNeutral();
       await settingsOpen.click();
-      assert.equal(await settingsNav.locator('[aria-pressed=true]').getAttribute('data-tab'),'project');
-      await settingsDialog.getByRole('heading',{name:'Проекты',exact:true}).waitFor();
-      await settingsNav.locator('[data-tab=settings]').click();
+      assert.equal(await settingsNav.locator('[aria-pressed=true]').getAttribute('data-tab'),'settings');
+      await settingsDialog.getByRole('heading',{name:'Общие',exact:true}).waitFor();
       const general=settingsDialog.locator('#settings-page');
       await general.waitFor();
-      assert.deepEqual(await settingsNav.locator(':scope > *').evaluateAll(items=>items.map(item=>item.dataset.tab||item.localName)),['project','agents','server','hr','settings','voice','speech','notifications','div']);
+      assert.deepEqual(await settingsNav.locator(':scope > *').evaluateAll(items=>items.map(item=>item.dataset.tab||item.localName)),['settings','voice','speech','notifications','hr','project','agents','server','div']);
       assert.deepEqual(await settingsNav.locator(':scope > hr').evaluate(line=>{
         const bounds=line.getBoundingClientRect();
         const button=line.previousElementSibling.getBoundingClientRect();
@@ -1664,7 +1663,7 @@ if (require.main === module) (async()=>{
       assert.equal(await draftPage.locator('#stats-computer').inputValue(),'pc1');
       await standaloneStats.locator('#stats-close').click();
       await settingsOpen.click();
-      assert.equal(await settingsNav.locator('[aria-pressed=true]').getAttribute('data-tab'),'project');
+      assert.equal(await settingsNav.locator('[aria-pressed=true]').getAttribute('data-tab'),'settings');
       await settingsNav.locator('[data-tab=agents]').click();
       assert.equal(await settingsDialog.getByRole('button',{name:'Компьютер',exact:true}).count(),0);
       const roster=settingsDialog.getByRole('region',{name:'Доступные агенты'});
@@ -2817,7 +2816,7 @@ if (require.main === module) (async()=>{
       await modal.waitFor();
       assert.equal(await modal.evaluate(node=>node.scrollWidth>node.clientWidth),false);
       const nav=modal.locator('.am-settings-nav');
-      assert.deepEqual(await nav.locator(':scope > *').evaluateAll(items=>items.map(item=>item.dataset.tab||item.localName)),['project','agents','server','hr','settings','voice','notifications','div']);
+      assert.deepEqual(await nav.locator(':scope > *').evaluateAll(items=>items.map(item=>item.dataset.tab||item.localName)),['settings','voice','notifications','hr','project','agents','server','div']);
       assert.deepEqual(await nav.locator(':scope > hr').evaluate(line=>{
         const bounds=line.getBoundingClientRect();
         const navBounds=line.parentElement.getBoundingClientRect();

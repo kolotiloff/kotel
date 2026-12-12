@@ -311,6 +311,11 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 		s.runNotStarted(runID, task.ID, "reservation not written: "+err.Error())
 		return
 	}
+	if s.desktopQuit.Load() {
+		_ = forgetRunID(reservation)
+		s.runNotStarted(runID, task.ID, "application closing before launch")
+		return
+	}
 	launched := time.Now()
 	err = platform.StartGroup(cmd)
 	_ = stdoutW.Close()
@@ -602,7 +607,7 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 			}
 		}
 	}()
-	exitCode, waitErr, detached := waitUnlessStopped(ctx, func() (int, error) {
+	exitCode, waitErr, detached := s.waitWorker(ctx, obs, func() (int, error) {
 		err := cmd.Wait()
 		if cmd.ProcessState == nil {
 			return -1, err

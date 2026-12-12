@@ -55,7 +55,7 @@ On a Settings page with scope tabs, keep the heading and the field column aligne
 
 General Settings shows the local version and local update check in a dedicated Update card.
 
-In Settings navigation, show Projects, Agents and Network above a single divider inset 8 px from the tab edges. Show General, Dictation, Speech and Notifications below it, with Dictation and Speech available on supported clients. At narrow widths the divider occupies its own row.
+In Settings navigation, open General first. Show General, Dictation, Speech and Notifications above a single divider inset 8 px from the tab edges, with Dictation and Speech available on supported clients. Place Projects, Agents and Network below it. At narrow widths the divider occupies its own row.
 
 Use one prominent heading per Settings screen. A card title uses the regular setting-label type and the card inset. For ordinary cards, keep the title and first content row together. The agent, MCP, recognition-model, and downloadable-voice rosters use the same lightly tinted 44 px header with a single bottom rule and borders between entries. MCP rows share the agent icon, label, and caption alignment. Center the standard error notice icon on the full project-trust text block. Show the recognition roster as a standalone card and put the speech language in the microphone card. Give each model two lines. Put the language and description after the name and show download status or progress on the second line. The downloading arrow moves into its tray and shows the cancel cross on hover or keyboard focus. Use the agent download icon for available models and a delete icon in the same slot for installed models. The Current model selector above the list selects a downloaded model. Keep file sizes and controls aligned as the selection changes. Place the voice sample speaker before the voice selector in the same row. Settings selectors share a resting width of 224 px. When room is limited, wrap the setting row and cap the control at the available width.
 
@@ -113,6 +113,10 @@ Use adjacent 24 px buttons in every message action row. Leave 8 px between the t
 - Status texts: `.am-status-good/-bad/-run/-wait`; dots: `.am-dot-run/-idle/-offline`.
 
 Window-wide connectivity and launch warnings use the floating notification cards. The cards do not add space above the conversation tabs.
+
+Keep microphone, playback, attachment and send feedback with the affected composer. Use the same leading 18 px icon family for inline and floating notices. A circled i indicates information, a check indicates success, a triangle indicates a warning and a circled exclamation indicates an error. Keep a text label with every icon. Use the progress glyph while work is running.
+
+Temporary outcomes share an eight-second duration in automatic mode. Keep interactive notifications available during hover and keyboard focus. Follow the selected manual or off mode for optional cards. Do not hide required recovery commands. Progress follows its operation, validation follows its field, and task-edit acknowledgements and actionable updates retain their own dismissal logic. A button changing to Copied is local control feedback.
 
 ## Tooltips
 

@@ -130,6 +130,10 @@ func (s *Supervisor) buildPresenceLocalModels() []broker.PresenceLocalModel {
 // ListNetworkLocalModels returns local models on this computer and on all
 // paired computers in My Network, optionally filtered to one computer ID or name.
 func (s *Supervisor) ListNetworkLocalModels(computerFilter string) ([]NetworkLocalModel, error) {
+	return s.networkLocalModels(computerFilter, true)
+}
+
+func (s *Supervisor) networkLocalModels(computerFilter string, includeSelf bool) ([]NetworkLocalModel, error) {
 	filter := strings.TrimSpace(computerFilter)
 	selfID := ""
 	selfName := "Этот компьютер"
@@ -157,7 +161,7 @@ func (s *Supervisor) ListNetworkLocalModels(computerFilter string) ([]NetworkLoc
 	}
 
 	var out []NetworkLocalModel
-	if matchesFilter(selfID, selfName) || strings.EqualFold(filter, "self") || strings.EqualFold(filter, "local") {
+	if includeSelf && (matchesFilter(selfID, selfName) || strings.EqualFold(filter, "self") || strings.EqualFold(filter, "local")) {
 		eps, err := s.store.ListLocalEndpoints()
 		if err != nil {
 			return nil, err

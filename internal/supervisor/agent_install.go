@@ -53,23 +53,35 @@ func (s *Supervisor) answerAgentInstall(ctx context.Context, brokerID string) {
 		s.updateInstalledCLI(ctx, r)
 		return
 	}
-	// Check if the CLI is already registered and present.
-	if version, _, err := cliprobe.RegisteredVersion(ctx, s.store, r.Agent); err == nil && version != "" {
-		_ = s.store.ReplyAgentInstall(r, "already_installed", version, "")
-		return
-	}
-	// Check if the CLI is already installed on PATH or known user install dirs.
-	if cli := findInstalledAgentCLI(r.Agent); cli != "" {
+	confirm := func(cli, state string) {
+		version := cliVersion(ctx, r.Agent, resolveCLIPath(cli))
+		if version == "" {
+			_ = s.store.ReplyAgentInstall(r, "unknown", "", "version_unavailable")
+			return
+		}
 		if err := s.RegisterAgent(r.Agent, cli); err != nil {
 			_ = s.store.ReplyAgentInstall(r, "failed", "", "registration_failed")
 			return
 		}
-		version, _, _ := cliprobe.RegisteredVersion(ctx, s.store, r.Agent)
+		_ = s.store.ReplyAgentInstall(r, state, version, "")
+	}
+	// A registered agent retains its profile, enabled state and model list.
+	if version, _, err := cliprobe.RegisteredVersion(ctx, s.store, r.Agent); err == nil && version != "" {
 		_ = s.store.ReplyAgentInstall(r, "already_installed", version, "")
 		return
 	}
-
-	_ = s.store.ReplyAgentInstall(r, "running", "", "")
+	cli, err := s.installedCLI(r.Agent)
+	if err != nil {
+		_ = s.store.ReplyAgentInstall(r, "unknown", "", "registry_unavailable")
+		return
+	}
+	if cli != "" {
+		confirm(cli, "already_installed")
+		return
+	}
+	if err := s.store.ReplyAgentInstall(r, "running", "", ""); err != nil {
+		return
+	}
 	installCtx, cancel := context.WithTimeout(ctx, agentInstallTimeout)
 	defer cancel()
 
@@ -85,12 +97,8 @@ func (s *Supervisor) answerAgentInstall(ctx context.Context, brokerID string) {
 		_ = s.store.ReplyAgentInstall(r, "failed", "", "not_found_after_install")
 		return
 	}
-	if err := s.RegisterAgent(r.Agent, cli); err != nil {
-		_ = s.store.ReplyAgentInstall(r, "failed", "", "registration_failed")
-		return
-	}
-	version, _, _ := cliprobe.RegisteredVersion(ctx, s.store, r.Agent)
-	_ = s.store.ReplyAgentInstall(r, "installed", version, "")
+	confirm(cli, "installed")
+
 }
 
 func agentBinaryName(provider string) string {
@@ -132,6 +140,9 @@ func findInstalledAgentCLI(provider string) string {
 	}
 	home, _ := os.UserHomeDir()
 	var candidates []string
+	if provider == "codex" && os.Getenv("CODEX_INSTALL_DIR") != "" {
+		candidates = append(candidates, filepath.Join(os.Getenv("CODEX_INSTALL_DIR"), bin))
+	}
 	if home != "" {
 		candidates = append(candidates,
 			filepath.Join(home, ".local", "bin", bin),
@@ -139,6 +150,9 @@ func findInstalledAgentCLI(provider string) string {
 		)
 	}
 	if runtime.GOOS == "windows" {
+		for _, c := range candidates {
+			candidates = append(candidates, c+".exe")
+		}
 		if localApp := os.Getenv("LOCALAPPDATA"); localApp != "" {
 			switch provider {
 			case "cursor":
@@ -156,6 +170,8 @@ func findInstalledAgentCLI(provider string) string {
 				)
 			}
 		}
+	} else {
+		candidates = append(candidates, filepath.Join("/opt/homebrew/bin", bin), filepath.Join("/usr/local/bin", bin))
 	}
 	for _, c := range candidates {
 		if resolved := resolveCLIPath(c); resolved != "" {

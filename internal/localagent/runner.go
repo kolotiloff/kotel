@@ -19,6 +19,7 @@ type RunOptions struct {
 	FullAccess                  bool
 	OwnerChat                   bool
 	Messenger                   bool
+	Benchmark                   bool
 	SkillRoots                  []string // optional override; defaults to <workspace>/.agents/skills + ~/.agents/skills
 	InitialUser                 string
 	JournalPath                 string
@@ -60,16 +61,20 @@ func BuildSystemPrompt(opts RunOptions, profile EffortProfile) string {
 			b.WriteString("First call read_task to get your task brief and project rules. ")
 		}
 		b.WriteString("Explore only the files you need, read files before editing, and verify code changes with project tests when available. ")
-		if opts.Sink != nil {
-			b.WriteString("Finish with exactly one of report, ask, or ask_owner, then stop.")
+		if !opts.Benchmark {
+			if opts.Sink != nil {
+				b.WriteString("Finish with exactly one of report, ask, or ask_owner, then stop.")
+			}
+			b.WriteString("\n")
+			b.WriteString(adapters.WorkerProtocolRules)
+		} else {
+			b.WriteString("Return your final answer as text.")
 		}
-		b.WriteString("\n")
-		b.WriteString(adapters.WorkerProtocolRules)
 	}
 	if opts.Snapshot.Agent.ReadOnly {
 		b.WriteString("\nYou are running in strict read-only mode: do not attempt to modify files or run shell commands.")
 	} else if profile.RequireDiffRev {
-		b.WriteString("\nBefore calling report after code changes, review git diff and verify relevant tests pass. If tests were already failing before your edit, report that evidence clearly.")
+		b.WriteString("\nBefore finishing after code changes, review git diff and verify relevant tests pass. If tests were already failing before your edit, report that evidence clearly.")
 	} else if profile.RequireTests {
 		b.WriteString("\nAfter editing code, run relevant project tests before reporting.")
 	}
@@ -201,7 +206,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 		}
 		skillsChars = len(FormatSkillsPrompt(DiscoverSkills(roots...)))
 	}
-	repeatErrs := 0
+	repeatErrs, lastErrStep := 0, 0
 	repeatRejects := 0
 	blockedRepeats := 0
 	callCounts := make(map[string]int)
@@ -503,11 +508,16 @@ stepLoop:
 			if outcome.IsError {
 				sig := tc.Function.Name + ":" + outcome.Output
 				if sig == lastErrSig {
-					repeatErrs++
+					// Batched calls precede feedback. Count a repeated failure
+					// only once per turn in which the model could correct it.
+					if step != lastErrStep {
+						repeatErrs++
+					}
 				} else {
 					lastErrSig = sig
 					repeatErrs = 1
 				}
+				lastErrStep = step
 				if repeatErrs >= profile.MaxRepeats {
 					msg := fmt.Sprintf("stopped after %d identical tool errors (%s)", repeatErrs, tc.Function.Name)
 					emit(Event{Type: "failed", Failure: "loop_detected", Text: msg})

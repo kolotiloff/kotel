@@ -37,6 +37,7 @@
     const b=bridge(), name=item.name || item.id;
     const phase=item.download_phase || (item.state==='downloading'?'downloading':'preparing');
     b.downloadNote(note,true,item.downloaded_bytes,item.total_bytes,tr('Загрузка')+' '+name,'',phase);
+    note.title=note.textContent;
     const canCancel=item.download_id && !['cancelling','publishing'].includes(phase);
     b.downloadActionIcon(button,canCancel?'cancel':'wait',canCancel?tr('Отменить загрузку'):note.textContent,name);
     button.disabled=!canCancel;
@@ -311,7 +312,7 @@
     });
     if (Array.isArray(result.engines)) state.engines = result.engines;
     if (Array.isArray(result.endpoints)) state.endpoints = result.endpoints;
-    if (Array.isArray(result.network_models)) state.network_models = result.network_models;
+    state.network_models = result.network_models || [];
     if (Array.isArray(result.agents)) state.agents = result.agents;
     state.loaded = true;
     state.unavailable = false;
@@ -466,7 +467,7 @@
       const row = document.createElement('div');
       row.className = 'am-setting-row';
       const details = document.createElement('div');
-      details.className = 'am-access-text';
+      details.className = 'am-access-text am-voice-model-details';
       const title = document.createElement('p');
       title.className = 'am-access-title';
       title.textContent = h.name;
@@ -476,10 +477,13 @@
         current:'Последняя версия', newer:'Установленная версия новее', unknown:'Не удалось проверить обновления', available:'Доступно обновление'};
       note.textContent = (harnessBusy === 'check' && h.version && h.id !== 'kotel') ? tr('Проверяем обновления…') :
         tr(text[h.state] || '') + (h.version ? ' · ' + h.version : '') + (h.state === 'available' ? ' → ' + h.latest_version : '');
+      note.title = note.textContent;
       details.append(title,note);
-      row.append(details);
+      const actions = document.createElement('div');
+      actions.className = 'am-agent-roster-actions';
+      row.append(details,actions);
       if (harnessBusy===h.id || h.state==='downloading') {
-        row.append(downloadButton(h,true,note));
+        actions.append(downloadButton(h,true,note));
       } else if (h.state === 'available' || h.state === 'not_installed') {
         const button = document.createElement('button');
         button.type = 'button';
@@ -489,7 +493,7 @@
         button.disabled = busy;
         button.append(makeSVG(['M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4']));
         button.addEventListener('click',()=>installComponent(h,true));
-        row.append(button);
+        actions.append(button);
       }
       list.append(row);
     }
@@ -791,14 +795,14 @@
     const label = nm.name || nm.model || nm.id;
     busyEndpoints.set(key, wantLoad);
     b.showError?.(null);
-    b.showNotice?.((wantLoad ? 'Загрузка модели ' : 'Выгрузка модели ') + label + '…');
+    b.showNotice?.((wantLoad ? 'Загрузка модели ' : 'Выгрузка модели ') + label + '…', 'updating');
     render();
     try {
       const route = wantLoad ? '/api/local-model-remote-load' : '/api/local-model-remote-unload';
       const timeout = wantLoad ? 200000 : 55000;
       await b.postAPI(route, { computer: nm.computer, model_id: nm.id, force: false }, timeout);
       busyEndpoints.delete(key);
-      b.showNotice?.(wantLoad ? ('Модель ' + label + ' загружена') : ('Модель ' + label + ' выгружена, автозагрузка приостановлена'), 3500);
+      b.showNotice?.(wantLoad ? ('Модель ' + label + ' загружена') : ('Модель ' + label + ' выгружена, автозагрузка приостановлена'), 'good');
       await refresh();
     } catch (err) {
       busyEndpoints.delete(key);
@@ -821,7 +825,7 @@
     busyEndpoints.set(ep.id, wantLoad);
     ep.runtime_error = '';
     b.showError?.(null);
-    b.showNotice?.((wantLoad ? 'Загрузка модели ' : 'Выгрузка модели ') + label + '…');
+    b.showNotice?.((wantLoad ? 'Загрузка модели ' : 'Выгрузка модели ') + label + '…', 'updating');
     render();
     try {
       const route = wantLoad ? '/api/local-model-load' : '/api/local-model-unload';
@@ -829,7 +833,7 @@
       const res = await b.postAPI(route, { id: ep.id }, timeout);
       busyEndpoints.delete(ep.id);
       if (res && res.result) applyState(res.result);
-      b.showNotice?.(wantLoad ? ('Модель ' + label + ' загружена') : ('Модель ' + label + ' выгружена, автозагрузка приостановлена'), 3500);
+      b.showNotice?.(wantLoad ? ('Модель ' + label + ' загружена') : ('Модель ' + label + ' выгружена, автозагрузка приостановлена'), 'good');
     } catch (err) {
       busyEndpoints.delete(ep.id);
       const cur = state.endpoints.find((e) => e.id === ep.id) || ep;
@@ -1234,10 +1238,11 @@
       }
       refresh();
     });
-    setTimeout(refresh, 400);
+    refresh();
   }
 
-  if (document.readyState === 'loading') {
+  if (window.kotelWindowReady) window.kotelWindowReady.then(init);
+  else if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
   } else {
     init();

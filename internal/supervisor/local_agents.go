@@ -107,12 +107,8 @@ func (s *Supervisor) LocalAgentsState() (any, error) {
 		}
 		out.Endpoints = append(out.Endpoints, s.endpointToView(ep))
 	}
-	if netModels, nErr := s.ListNetworkLocalModels(""); nErr == nil {
-		for _, nm := range netModels {
-			if !nm.IsSelf {
-				out.NetworkModels = append(out.NetworkModels, nm)
-			}
-		}
+	if netModels, nErr := s.networkLocalModels("", false); nErr == nil {
+		out.NetworkModels = netModels
 	}
 	out.Agents = append(out.Agents, agents...)
 	return out, nil

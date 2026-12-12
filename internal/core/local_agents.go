@@ -194,6 +194,25 @@ func (s *Store) LocalEndpoint(id string) (localagent.EndpointConfig, bool, error
 	return ep, true, nil
 }
 
+// LocalEndpointStates is the window watch projection. Polling must not load
+// credentials, engine options or decode effort presets several times a second.
+func (s *Store) LocalEndpointStates() ([]localagent.EndpointConfig, error) {
+	rows, err := s.db.Query(`SELECT id,mode,model_path,auto_load_blocked FROM local_endpoints WHERE mode<>?`, localagent.EndpointModeNetworkProxy)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var states []localagent.EndpointConfig
+	for rows.Next() {
+		var ep localagent.EndpointConfig
+		if err := rows.Scan(&ep.ID, &ep.Mode, &ep.ModelPath, &ep.AutoLoadBlocked); err != nil {
+			return nil, err
+		}
+		states = append(states, ep)
+	}
+	return states, rows.Err()
+}
+
 // ListLocalEndpoints returns all configured local/remote model endpoints.
 func (s *Store) ListLocalEndpoints() ([]localagent.EndpointConfig, error) {
 	rows, err := s.db.Query(`

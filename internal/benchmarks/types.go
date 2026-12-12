@@ -19,19 +19,22 @@ type SuiteDef struct {
 // Participant identifies one concrete testable configuration:
 // (computer + provider + model + effort + engine + harness).
 type Participant struct {
-	Harness        string `json:"harness,omitempty"`
-	HarnessVersion string `json:"harness_version,omitempty"`
-	ID             string `json:"id"`
-	Computer       string `json:"computer"`
-	Provider       string `json:"provider"` // local | codex | claude | grok | antigravity | cursor
-	Model          string `json:"model"`    // model selector passed to StartTask
-	Engine         string `json:"engine,omitempty"`
-	Effort         string `json:"effort,omitempty"`
-	Label          string `json:"label"`
-	Sub            string `json:"sub"`
-	Local          bool   `json:"local"`
-	Available      bool   `json:"available"`
-	ContextCap     int    `json:"context_cap,omitempty"`
+	Harness           string `json:"harness,omitempty"`
+	HarnessVersion    string `json:"harness_version,omitempty"`
+	ID                string `json:"id"`
+	Computer          string `json:"computer"`
+	Provider          string `json:"provider"` // local | codex | claude | grok | antigravity | cursor
+	Model             string `json:"model"`    // model selector passed to StartTask
+	Engine            string `json:"engine,omitempty"`
+	Effort            string `json:"effort,omitempty"`
+	Label             string `json:"label"`
+	Sub               string `json:"sub"`
+	Local             bool   `json:"local"`
+	UnavailableReason string `json:"unavailable_reason,omitempty"`
+	RemotePeer        string `json:"-"`
+	RemoteModel       string `json:"-"`
+	Available         bool   `json:"available"`
+	ContextCap        int    `json:"context_cap,omitempty"`
 }
 
 // Profile is a reusable preset of participants and benchmark suites.
@@ -96,13 +99,14 @@ type Run struct {
 	ProfileName  string                        `json:"profile_name"`
 	Note         string                        `json:"note,omitempty"`
 	KotelVersion string                        `json:"kotel_version"`
-	Status       string                        `json:"status"` // running | completed | failed | cancelled
+	Status       string                        `json:"status"` // running | completed | partial | failed | cancelled | interrupted
 	CreatedAt    string                        `json:"created_at"`
 	FinishedAt   string                        `json:"finished_at,omitempty"`
 	Participants []Participant                 `json:"participants"`
 	Benchmarks   []string                      `json:"benchmarks"`
-	Scores       map[string]map[string]float64 `json:"scores"` // benchmark_id -> participant_id -> score (0..100)
-	Perf         map[string]PerfSummary        `json:"perf"`   // participant_id -> aggregated perf
+	Scores       map[string]map[string]float64 `json:"scores"`           // benchmark_id -> participant_id -> score (0..100)
+	Errors       map[string]map[string]string  `json:"errors,omitempty"` // unscored execution errors by suite and participant
+	Perf         map[string]PerfSummary        `json:"perf"`             // participant_id -> aggregated perf
 	Trials       []Trial                       `json:"trials,omitempty"`
 }
 

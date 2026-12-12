@@ -99,6 +99,7 @@ type Supervisor struct {
 	agentAuthentication  agentAuthenticationCache
 	dispatch             sync.Mutex
 	stopping             atomic.Bool
+	desktopQuit          atomic.Bool
 	starting             atomic.Bool
 	codex                codexOwners
 	localRT              localEngineManager
@@ -502,7 +503,7 @@ func (s *Supervisor) runClaimed(ctx context.Context, token string) {
 		events, err := s.collectEvents(ctx, started.Stdout, spec)
 		done <- collected{events, err}
 	}()
-	exitCode, waitErr, detached := waitUnlessStopped(ctx, started.Wait)
+	exitCode, waitErr, detached := s.waitWorker(ctx, obs, started.Wait)
 	if detached {
 		// The CLI keeps running. Shutdown must not wait for it or hold the lock.
 		// The user-level reservation stays, including when only a descendant remains.
@@ -531,7 +532,7 @@ func (s *Supervisor) runClaimed(ctx context.Context, token string) {
 	_, _ = s.store.FinishObserved(token, exitCode, groupEmpty, providerOK, detail)
 }
 
-func waitUnlessStopped(ctx context.Context, wait func() (int, error)) (int, error, bool) {
+func (s *Supervisor) waitWorker(ctx context.Context, obs platform.Observation, wait func() (int, error)) (int, error, bool) {
 	finished := make(chan struct{})
 	var code int
 	var err error
@@ -543,7 +544,29 @@ func waitUnlessStopped(ctx context.Context, wait func() (int, error)) (int, erro
 	case <-finished:
 		return code, err, false
 	case <-ctx.Done():
-		go func() { <-finished }()
+		if s.desktopQuit.Load() {
+			select {
+			case <-finished:
+				return code, err, false
+			default:
+			}
+			// Never infer ownership from a PID, nor completion from a timer.
+			if owned, e := platform.OwnsObservation(obs); e == nil && owned {
+				_ = platform.SignalGroup(obs.PGID)
+				select {
+				case <-finished:
+					return code, err, false
+				case <-time.After(taskGroupWait):
+					if platform.ForceOwnedGroup(obs) == nil {
+						select {
+						case <-finished:
+							return code, err, false
+						case <-time.After(taskGroupWait):
+						}
+					}
+				}
+			}
+		}
 		return 0, ctx.Err(), true
 	}
 }
@@ -815,6 +838,15 @@ func text(value any) string {
 		return ""
 	}
 	return s
+}
+
+// ShutdownDesktop is the explicit owner action. Ordinary shutdown and
+// upgrade handoff keep their existing detach-on-stop contract.
+func (s *Supervisor) ShutdownDesktop() error {
+	s.desktopQuit.Store(true)
+	s.stopping.Store(true)
+	s.closeBenchmarks()
+	return s.Shutdown()
 }
 
 func (s *Supervisor) Shutdown() error {

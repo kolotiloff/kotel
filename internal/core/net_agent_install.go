@@ -140,24 +140,24 @@ func (s *Store) requestAgentCLI(computer, agent string, update bool) (string, er
 		if update {
 			kind = "agent_update_request"
 			id = "cli-update-" + id
-			// Reuse an outstanding request rather than enqueueing another update.
-			peer := computer
-			if local {
-				peer = "local"
-			}
-			var pending string
-			err = tx.QueryRow(`SELECT id FROM net_agent_installs WHERE is_update=1 AND peer=? AND agent=?
-				AND broker=CASE WHEN ? THEN '' ELSE (SELECT value FROM meta WHERE key='net_broker') END
-				AND state IN ('waiting','running') AND created_at>=? LIMIT 1`, peer, agent, local, versionRequestCutoff(10*time.Minute)).Scan(&pending)
-			if err == nil {
-				id = pending
-				return nil
-			}
-			if !errors.Is(err, sql.ErrNoRows) {
-				return err
-			}
 		} else {
 			id = "install-" + id
+		}
+		// Redelivery or a second click must not launch a second installer.
+		requestPeer := computer
+		if local {
+			requestPeer = "local"
+		}
+		var pending string
+		err = tx.QueryRow(`SELECT id FROM net_agent_installs WHERE is_update=? AND peer=? AND agent=?
+ AND broker=CASE WHEN ? THEN '' ELSE (SELECT value FROM meta WHERE key='net_broker') END
+ AND state IN ('waiting','running') AND created_at>=? LIMIT 1`, update, requestPeer, agent, local, versionRequestCutoff(10*time.Minute)).Scan(&pending)
+		if err == nil {
+			id = pending
+			return nil
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return err
 		}
 		ts := now()
 		if local {
@@ -219,10 +219,14 @@ func (s *Store) AgentInstallStatus(id string) (AgentInstall, error) {
 	if err != nil {
 		return AgentInstall{}, err
 	}
-	if out.Update && (out.State == "waiting" || out.State == "running") && created < versionRequestCutoff(10*time.Minute) {
+	if (out.State == "waiting" || out.State == "running") && created < versionRequestCutoff(10*time.Minute) {
 		out.State, out.Reason = "unknown", "no_reply"
 	}
 	if out.State == "installed" || out.State == "already_installed" {
+		if !agentVersionValue.MatchString(out.Version) {
+			out.State, out.Reason = "unknown", "version_unavailable"
+			return out, nil
+		}
 		out.CLIRegistered = true
 		out.SignInSteps = AgentSignInSteps(out.Agent, out.Computer)
 	}
@@ -248,6 +252,9 @@ func (s *Store) ClaimAgentInstallRequest(broker string) (AgentInstallRequest, er
 }
 
 func (s *Store) ReplyAgentInstall(r AgentInstallRequest, state, version, reason string) error {
+	if (state == "installed" || state == "already_installed") && !agentVersionValue.MatchString(version) {
+		state, version, reason = "unknown", "", "version_unavailable"
+	}
 	ts := now()
 	return s.tx(func(tx *sql.Tx) error {
 		if r.Broker == "" && r.Peer == "local" {
@@ -312,6 +319,9 @@ func applyAgentInstallReply(tx *sql.Tx, from netLink, b netBody) error {
 		return nil
 	}
 	reason := b.Reason
+	if (state == "installed" || state == "already_installed") && version == "" {
+		state, reason = "unknown", "version_unavailable"
+	}
 	switch reason {
 	case "", "download_failed", "installer_failed", "not_found_after_install", "registration_failed",
 		"timeout_or_cancelled", "unsupported_os", "computer_unreachable", "install_in_progress", "agent_busy", "update_failed", "version_unavailable", "unverified_update", "registry_unavailable", "unsupported_version", "no_change":

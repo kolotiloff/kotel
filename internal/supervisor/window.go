@@ -23,7 +23,8 @@ import (
 
 type windowAgent struct {
 	core.WindowAgent
-	Trust adapters.FolderTrust `json:"trust"`
+	CLIMissing bool                 `json:"cli_missing,omitempty"`
+	Trust      adapters.FolderTrust `json:"trust"`
 }
 
 type windowView struct {
@@ -76,12 +77,15 @@ func (s *Supervisor) WindowViewFiltered(project, agent, computer, version string
 	home, _ := os.UserHomeDir()
 	target := coordinatorTarget{folder: v.Folder}
 	for _, a := range v.Agents {
-		target.setCLI(a.Agent, a.CLI)
+		missing := core.IsAgentCLI(a.Agent) && resolveCLIPath(a.CLI) == ""
+		if !missing {
+			target.setCLI(a.Agent, a.CLI)
+		}
 		trust := adapters.FolderTrust{State: adapters.TrustUnknown}
 		if v.Folder != "" {
 			trust = adapters.CheckFolderTrust(a.Agent, v.Folder, a.Env, home)
 		}
-		out.Agents = append(out.Agents, windowAgent{WindowAgent: a, Trust: trust})
+		out.Agents = append(out.Agents, windowAgent{WindowAgent: a, Trust: trust, CLIMissing: missing})
 	}
 	if l, ok := s.currentLauncher().(TaskLauncher); ok {
 		out.TasksEnabled = l.TasksEnabled()
@@ -180,11 +184,8 @@ func (s *Supervisor) notifyWindowChanges() {
 func (s *Supervisor) localModelsFingerprint() string {
 	var parts []string
 	if s.store != nil {
-		if eps, err := s.store.ListLocalEndpoints(); err == nil {
+		if eps, err := s.store.LocalEndpointStates(); err == nil {
 			for _, ep := range eps {
-				if ep.Mode == localagent.EndpointModeNetworkProxy {
-					continue
-				}
 				state := "remote"
 				if ep.Mode == localagent.EndpointModeManaged || (ep.Mode == "" && ep.ModelPath != "") {
 					state = s.LocalModelRuntime(ep).State
@@ -344,9 +345,14 @@ func (s *Supervisor) SetAgent(provider, cli, environment string) error {
 
 // RegisterAgent connects a discovered or manually selected executable.
 func (s *Supervisor) RegisterAgent(provider, cli string) error {
-	return s.store.RegisterComputerAgent(provider, cli, func() (string, error) {
-		return DefaultAgentEnvironment(s.root, provider)
-	})
+	err := s.store.RegisterComputerAgent(provider, cli, func() (string, error) { return DefaultAgentEnvironment(s.root, provider) })
+	if err == nil {
+		s.agentAuthentication.Lock()
+		delete(s.agentAuthentication.agents, provider)
+		s.agentAuthentication.Unlock()
+		s.wakeNetwork()
+	}
+	return err
 }
 
 // SetProjectWorkerRules stores the owner's rules for a project's workers (T-050).

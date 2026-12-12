@@ -58,7 +58,7 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 		return fail(err)
 	}
 	defer os.RemoveAll(home)
-	cmd, err := externalCommand(ctx, opts, model, bin, home)
+	cmd, err := externalCommand(opts, model, bin, home)
 	if err != nil {
 		return fail(err)
 	}
@@ -74,11 +74,11 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 		return fail(err)
 	}
 	emit(Event{Type: "command_start", Title: call, Text: title, Model: model})
-	if err := cmd.Start(); err != nil {
+	waitErr := platform.RunChildGroup(ctx, cmd)
+	if waitErr != nil && platform.NeverRan(cmd, waitErr) {
 		_ = j.RecordResult(call, title, "", "not started")
 		return fail(errors.New("не удалось запустить " + title))
 	}
-	waitErr := cmd.Wait()
 	text, usage, readErr := harnessOutput(bytes.NewReader(output.buf.Bytes()), agent.Harness)
 	end := Event{Type: "command_end", Title: call, Text: title, Model: model}
 	if waitErr != nil || readErr != nil {
@@ -106,7 +106,7 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 	return r, nil
 }
 
-func externalCommand(ctx context.Context, opts RunOptions, model, bin, home string) (*exec.Cmd, error) {
+func externalCommand(opts RunOptions, model, bin, home string) (*exec.Cmd, error) {
 	ep := opts.Snapshot.Endpoint
 	base := NewOpenAIClient(ep).BaseURL
 	if base == "" || model == "" || strings.ContainsAny(model, "\x00\r\n") {
@@ -123,7 +123,10 @@ func externalCommand(ctx context.Context, opts RunOptions, model, bin, home stri
 			env = append(env, name+"="+value)
 		}
 	}
-	args := []string{bin}
+	args := HarnessProgram(opts.Snapshot.Agent.Harness, bin)
+	if len(args) == 0 {
+		return nil, errors.New("для запуска harness требуется Node.js")
+	}
 	switch opts.Snapshot.Agent.Harness {
 	case "opencode":
 		cfg := map[string]any{"enabled_providers": []string{"kotel"}, "autoupdate": false, "share": "disabled", "provider": map[string]any{"kotel": map[string]any{
@@ -141,15 +144,10 @@ func externalCommand(ctx context.Context, opts RunOptions, model, bin, home stri
 	default:
 		return nil, errors.New("неизвестный harness")
 	}
-	node := NodeTool("node")
-	if node == "" {
-		return nil, errors.New("для запуска harness требуется Node.js")
-	}
-	cmd := exec.CommandContext(ctx, node, args...)
+	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Dir = opts.Workspace
-	cmd.Env = append(env, "PATH="+filepath.Dir(node)+string(os.PathListSeparator)+os.Getenv("PATH"))
+	cmd.Env = append(env, "PATH="+filepath.Dir(args[0])+string(os.PathListSeparator)+os.Getenv("PATH"))
 	cmd.WaitDelay = 2 * time.Second
-	platform.HideConsole(cmd)
 	return cmd, nil
 }
 
@@ -167,6 +165,7 @@ func (b *harnessBuffer) Write(p []byte) (int, error) {
 // logs, configuration, tool arguments and reasoning remain private.
 func harnessOutput(reader io.Reader, id string) (string, UsageMetrics, error) {
 	var text strings.Builder
+	complete := false
 	var usage UsageMetrics
 	scan := bufio.NewScanner(reader)
 	scan.Buffer(make([]byte, 64<<10), 4<<20)
@@ -175,8 +174,8 @@ func harnessOutput(reader io.Reader, id string) (string, UsageMetrics, error) {
 			Type, Result, Subtype string
 			IsError               bool `json:"is_error"`
 			Part                  struct {
-				Text   string
-				Tokens struct{ Input, Output int64 }
+				Text, Reason string
+				Tokens       struct{ Input, Output int64 }
 			}
 			Usage struct {
 				Input  int64 `json:"input_tokens"`
@@ -190,10 +189,14 @@ func harnessOutput(reader io.Reader, id string) (string, UsageMetrics, error) {
 			return "", usage, errors.New("harness error")
 		}
 		if id == "opencode" {
+			if ev.Type == "step_start" || ev.Type == "text" {
+				complete = false
+			}
 			if ev.Type == "text" {
 				text.WriteString(ev.Part.Text)
 			}
 			if ev.Type == "step_finish" {
+				complete = ev.Part.Reason == "" || ev.Part.Reason == "stop"
 				usage.PromptTokens += ev.Part.Tokens.Input
 				usage.CompletionTokens += ev.Part.Tokens.Output
 			}
@@ -201,6 +204,7 @@ func harnessOutput(reader io.Reader, id string) (string, UsageMetrics, error) {
 			if ev.Subtype != "" && ev.Subtype != "success" {
 				return "", usage, errors.New("harness failed")
 			}
+			complete = true
 			text.Reset()
 			text.WriteString(ev.Result)
 			usage.PromptTokens, usage.CompletionTokens = ev.Usage.Input, ev.Usage.Output
@@ -211,6 +215,9 @@ func harnessOutput(reader io.Reader, id string) (string, UsageMetrics, error) {
 	}
 	if err := scan.Err(); err != nil {
 		return "", usage, err
+	}
+	if !complete {
+		return "", usage, errors.New("incomplete harness result")
 	}
 	answer := strings.TrimSpace(text.String())
 	if answer == "" {

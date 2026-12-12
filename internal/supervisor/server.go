@@ -274,6 +274,9 @@ func (s *Supervisor) presence() (broker.Presence, error) {
 		p.UpdateInstalling = s.updateBusy()
 	}
 	for _, a := range agents {
+		if core.IsAgentCLI(a.Agent) && resolveCLIPath(a.CLI) == "" {
+			continue
+		}
 		pa := broker.PresenceAgent{Agent: a.Agent, Running: a.Running, Waiting: a.Waiting, Authenticated: s.agentAuthentication.confirmed(a, time.Now())}
 		if len(a.Models) > 0 {
 			pa.Models = a.Models

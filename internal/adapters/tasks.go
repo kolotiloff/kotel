@@ -278,8 +278,12 @@ func appendCodexTaskConfig(args []string, s TaskRunSpec) []string {
 		encoded, _ := json.Marshal(server[key])
 		args = append(args, "-c", "mcp_servers."+TaskServerName+"."+key+"="+string(encoded))
 	}
-	if s.Model != "" {
-		model, effort, _ := modelcatalog.Resolve(s.Provider, s.Model)
+	model, effort, _ := modelcatalog.Resolve(s.Provider, s.Model)
+	return appendCodexModel(args, model, effort)
+}
+
+func appendCodexModel(args []string, model, effort string) []string {
+	if model != "" {
 		encoded, _ := json.Marshal(model)
 		args = append(args, "-c", "model="+string(encoded))
 		if effort != "" {

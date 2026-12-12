@@ -1622,3 +1622,11 @@ Safety and performance invariants:
 ## D-380 — Deliver local model telemetry with ordered task context (T-460)
 
 A local worker commits its per-call telemetry, context and pending progress message in the same project transaction. Reuse the existing context snapshot's run ordinal and sequence for the entire reading, including speed or cache changes at constant occupancy. The origin ignores stale deliveries and stores accepted measurements under its own task ID. Keep the entire step history on the worker and send up to 64 recent steps to the origin, with cumulative totals. Other authorized readers get numeric overview data on the latest shared chat page only. Historical pages, general network presence and shared task lists do not carry step details. This requires no broker schema change.
+
+## D-381 — Separate owner quit, profile choices and benchmark evidence (T-464)
+
+An explicit primary window close or application quit owns the current desktop client and its verified worker groups. Minimize, task-window closure, preview EOF, a second launch and updater handoff do not request this shutdown. Retain the separate explicit option to leave work running during client replacement. Exit signals are never proof of a finished run. Existing identity, group, receipt and recovery rules continue to apply.
+
+Persist allowlisted UI choices in the active data root, independently of loopback origin and installed bundle. Load them before applying defaults. Import explicit native and browser preferences when a key has no previous value. Exclude credentials, drafts and pending commands.
+
+Rank a benchmark only when every selected participant has an actual score for every selected exercise. A scored failure counts as a score. An execution error, missing slot or interruption does not. Derive historical coverage from trial evidence without rewriting completed records.

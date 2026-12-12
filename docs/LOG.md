@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-12 — T-464 / T-443 / T-463 — Program audit and first fixes
+
+Codex traced the installed benchmark failure, exercised three runners with a loopback fixture and reviewed storage, timers, notices, desktop ownership and agent presence. WIP on `fix/t-443-t-463-audit-benchmarks`. The [audit and staged plan](reports/2026-12-12-program-audit.md) records the fixes, measurements, browser and build checks, and pending signed pilot. No working chats or installs changed.
+
 ## 2026-12-12 — T-460 — Benchmark and local model fixes for v1.0.38
 
 Codex implemented all seven fixes on `fix/t-460-v1-0-38-fixes`, including live snapshots for delegated tasks and shared chats (D-380). Focused race tests, in-memory model HTTP fixtures, vet, JS smoke checks and four target builds passed. Full socket and browser checks require an unrestricted CI runner. No live model or release run. Recorded the CLI update proposal separately as T-462.

@@ -192,6 +192,15 @@ func TestSetupFindRecoversMissingInstallReceipt(t *testing.T) {
 			if registered != 1 || launched != 1 {
 				t.Fatal("repeated setup", registered, launched)
 			}
+			if !uncertain {
+				if err := os.Remove(cli); err != nil {
+					t.Fatal(err)
+				}
+				postAction(h, "agent-install", `{"provider":"codex","action":"install"}`)
+				if launched != 2 || registered != 1 {
+					t.Fatal("explicit reinstall did not follow confirmed removal", launched, registered)
+				}
+			}
 		})
 	}
 }
