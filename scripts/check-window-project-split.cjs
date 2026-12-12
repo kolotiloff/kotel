@@ -1363,7 +1363,7 @@ if (require.main === module) (async()=>{
       const general=settingsDialog.locator('#settings-page');
       await general.waitFor();
       assert.deepEqual(await settingsNav.locator(':scope > *').evaluateAll(items=>items.map(item=>item.dataset.tab||item.localName)),['project','agents','server','hr','settings','voice','speech','notifications','div']);
-      assert.deepEqual(await settingsNav.locator('hr').evaluate(line=>{
+      assert.deepEqual(await settingsNav.locator(':scope > hr').evaluate(line=>{
         const bounds=line.getBoundingClientRect();
         const button=line.previousElementSibling.getBoundingClientRect();
         return [bounds.left-button.left,button.right-bounds.right,bounds.height];
@@ -2804,8 +2804,8 @@ if (require.main === module) (async()=>{
       await modal.waitFor();
       assert.equal(await modal.evaluate(node=>node.scrollWidth>node.clientWidth),false);
       const nav=modal.locator('.am-settings-nav');
-      assert.deepEqual(await nav.locator(':scope > *').evaluateAll(items=>items.map(item=>item.dataset.tab||item.localName)),['project','agents','server','hr','settings','voice','notifications']);
-      assert.deepEqual(await nav.locator('hr').evaluate(line=>{
+      assert.deepEqual(await nav.locator(':scope > *').evaluateAll(items=>items.map(item=>item.dataset.tab||item.localName)),['project','agents','server','hr','settings','voice','notifications','div']);
+      assert.deepEqual(await nav.locator(':scope > hr').evaluate(line=>{
         const bounds=line.getBoundingClientRect();
         const navBounds=line.parentElement.getBoundingClientRect();
         const before=line.previousElementSibling.getBoundingClientRect();

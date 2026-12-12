@@ -1219,13 +1219,17 @@ const iconSize = icon => icon.evaluate(node => {
       const reportGroup=page.locator('.am-stats-pair');
       assert.equal(await page.locator('#stats-total-title').innerText(),'Загрузка статистики…');
       assert.equal(await page.locator('#stats-agents').textContent(),'');
-      const beforeLoad=await Promise.all([statsSummary.boundingBox(),reportGroup.boundingBox()]);
+      const summaryBefore=await statsSummary.boundingBox();
       holdFrameStats=null;
       releaseFirstStats();
-      await page.locator('#stats-days .am-stats-plot').waitFor();
-      const afterLoad=await Promise.all([statsSummary.boundingBox(),reportGroup.boundingBox()]);
-      assert(Math.abs(beforeLoad[0].height-afterLoad[0].height)<=1,'summary height changed during first load');
-      assert(Math.abs(beforeLoad[1].y-afterLoad[1].y)<=1,'breakdown cards moved during first load');
+      const chart=page.locator('#stats-days .am-stats-curve-svg');
+      await chart.waitFor();
+      assert.equal(await chart.locator('.am-stats-curve-dot').count(),2);
+      await page.locator('#stats-spend').waitFor();
+      const summaryAfter=await statsSummary.boundingBox();
+      const reportsAfter=await reportGroup.boundingBox();
+      assert(Math.abs(summaryBefore.y-summaryAfter.y)<=1,'the summary stays anchored when usage arrives');
+      assert(reportsAfter.y>=summaryAfter.y+summaryAfter.height-1,'the loaded breakdown stays below the chart and usage summary');
       const detail = page.locator('#stats-top .am-stats-task-text .am-muted').first();
       // T-274: the model filter uses the same names as tasks and messages.
       await page.locator('#stats-model option[value=opus]').waitFor({state:'attached'});

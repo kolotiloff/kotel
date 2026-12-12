@@ -129,13 +129,13 @@ async function review(browser, colorScheme, output) {
       return {left,right,width};
     }).sort((first,second)=>first.left-second.left));
     const actionGaps = rects=>rects.slice(1).map((rect,index)=>rect.left-rects[index].right);
-    const sidebarFooter = await actionRects(page.locator('#settings-open, #limits-open, #stats-open'));
-    assert.deepEqual(sidebarFooter.map(rect=>rect.width),[28,28,28]);
-    assert.deepEqual(actionGaps(sidebarFooter),[4,4]);
+    const sidebarFooter = await actionRects(page.locator('#settings-open, #bench-open, #limits-open, #stats-open'));
+    assert.deepEqual(sidebarFooter.map(rect=>rect.width),[28,28,28,28]);
+    assert.deepEqual(actionGaps(sidebarFooter),[4,4,4]);
     const sidebarTop = await actionRects(page.locator('#project-select + button, #sidebar-group + button, #project-new'));
-    assert.deepEqual(actionGaps(sidebarTop),actionGaps(sidebarFooter),'the upper sidebar matches its footer');
+    assert.deepEqual(actionGaps(sidebarTop),actionGaps(sidebarFooter).slice(0,sidebarTop.length-1),'the upper sidebar matches its footer');
     const composerFooter = await actionRects(page.locator('#answer-model + button, #answer-access, #answer-tokens'));
-    assert.deepEqual(actionGaps(composerFooter),actionGaps(sidebarFooter),'model, access and usage match the sidebar footer');
+    assert.deepEqual(actionGaps(composerFooter),actionGaps(sidebarFooter).slice(0,composerFooter.length-1),'model, access and usage match the sidebar footer');
     const glyph = locator=>locator.first().evaluate(svg=>{
       const {width,height}=svg.getBoundingClientRect();
       return {width,height,stroke:getComputedStyle(svg).strokeWidth,
