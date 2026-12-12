@@ -1069,11 +1069,18 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 		}
 		return Response{OK: true, Status: &Status{Detail: key}}
 	case "local-agents-state":
-		h, ok := handler.(interface{ LocalAgentsState() (any, error) })
-		if !ok {
-			return Response{OK: false, Error: "unsupported"}
+		// Older clients ignore the action and return their full snapshot.
+		var data any
+		var err error
+		if progress, ok := handler.(interface{ LocalDownloadProgress() any }); request.Action == "progress" && ok {
+			data = progress.LocalDownloadProgress()
+		} else {
+			h, ok := handler.(interface{ LocalAgentsState() (any, error) })
+			if !ok {
+				return Response{OK: false, Error: "unsupported"}
+			}
+			data, err = h.LocalAgentsState()
 		}
-		data, err := h.LocalAgentsState()
 		if err != nil {
 			return Response{OK: false, Error: err.Error()}
 		}

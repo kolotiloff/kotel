@@ -3,11 +3,15 @@ package supervisor
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/kolotiloff/agent-messenger/internal/benchmarks"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
 )
@@ -359,5 +363,111 @@ func TestBenchmarkComputerNameAndStableID(t *testing.T) {
 			t.Fatal("rename invalidated saved participant ID")
 		}
 		first = parts[0].ID
+	}
+}
+
+func TestLocalSettingsFormKeepsUneditedValues(t *testing.T) {
+	root := t.TempDir()
+	st, err := core.Open(filepath.Join(root, dbName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	s := &Supervisor{root: root, store: st}
+	ep := localagent.EndpointConfig{ID: "local", Name: "Before", Mode: "managed", Engine: "llama.cpp", EnginePath: "/custom", ModelPath: "/model", AutoLoadBlocked: true, ContextWindow: 4096}
+	if err := st.SaveLocalEndpoint(ep); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SaveLocalEndpoint(json.RawMessage(`{"id":"local","name":"After","mode":"managed","engine":"llama.cpp","model_path":"/model"}`)); err != nil {
+		t.Fatal(err)
+	}
+	got, ok, err := st.LocalEndpoint(ep.ID)
+	if err != nil || !ok || got.Name != "After" || got.EnginePath != ep.EnginePath || !got.AutoLoadBlocked || got.ContextWindow != ep.ContextWindow {
+		t.Errorf("lost endpoint settings %+v, %v", got, err)
+	}
+	ag := localagent.AgentConfig{ID: "agent", EndpointID: ep.ID, Name: "Before", Model: "override", Effort: "high", ReadOnly: true, Instructions: "testing", MaxSteps: 68, StepTimeoutS: 87}
+	if err := st.SaveLocalAgent(ag); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SaveLocalAgent(json.RawMessage(`{"id":"agent","name":"After","endpoint_id":"local","harness":"kotel","instructions":""}`)); err != nil {
+		t.Fatal(err)
+	}
+	ag.Name, ag.Instructions = "After", ""
+	if updated, ok, err := st.LocalAgent(ag.ID); err != nil || !ok || updated != ag {
+		t.Errorf("lost agent settings %+v, %v", updated, err)
+	}
+}
+func TestNetworkBenchmarkResolvesServedModel(t *testing.T) {
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer fixture" {
+			t.Error("incorrect loopback auth")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/proxy/peer/ep/v1/models":
+			fmt.Fprint(w, `{"data":[{"id":"served"}]}`)
+		case "/proxy/peer/ep/v1/chat/completions":
+			var req localagent.ChatRequest
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Model != "served" || req.ReasoningEffort != "high" {
+				t.Error(req.Model, req.ReasoningEffort, err)
+			}
+			fmt.Fprint(w, `{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}]}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer proxy.Close()
+	s := &Supervisor{modelProxy: modelProxyState{srv: proxy.Config, baseURL: proxy.URL, token: "fixture"}}
+	out := s.executeLocalBenchmarkTrial(context.Background(), benchmarks.TrialInput{Participant: benchmarks.Participant{RemotePeer: "peer", RemoteModel: "saved", Model: "ep[effort=high]", Engine: localagent.EngineQwen4Fast}, Prompt: "check", Workspace: t.TempDir()})
+	if out.Err != nil || out.Reply != "ok" {
+		t.Fatal(out.Err, out.Reply)
+	}
+}
+
+func TestLocalEndpointKeepsKeyOnlyAtSameAddress(t *testing.T) {
+	root := t.TempDir()
+	st, err := core.Open(filepath.Join(root, dbName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	s := &Supervisor{root: root, store: st}
+	ep := localagent.EndpointConfig{ID: "x", Name: "x", Mode: "remote", BaseURL: "http://localhost:4040/v1", APIKey: "fixture"}
+	if err := st.SaveLocalEndpoint(ep); err != nil {
+		t.Fatal(err)
+	}
+	for _, url := range []string{"http://localhost:4040/v1/", "http://localhost:4041/v1"} {
+		checked, _ := s.resolveEndpointForCheck(localagent.EndpointConfig{ID: "x", BaseURL: url})
+		keep := strings.HasSuffix(url, "/")
+		if (checked.APIKey != "") != keep {
+			t.Fatal("unexpected probe key transfer")
+		}
+		raw, _ := json.Marshal(localagent.EndpointConfig{ID: "x", Name: "x", BaseURL: url})
+		if _, err := s.SaveLocalEndpoint(raw); err != nil {
+			t.Fatal(err)
+		}
+		got, ok, err := st.LocalEndpoint("x")
+		if err != nil || !ok || (got.APIKey != "") != keep {
+			t.Fatal("unexpected key retention", err)
+		}
+	}
+}
+func TestInterruptedRunDetailedReport(t *testing.T) {
+	s := &Supervisor{root: t.TempDir()}
+	store, _, err := s.ensureBenchmarks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.closeBenchmarks()
+	run, err := store.CreateRun(benchmarks.Run{Status: "running", Participants: []benchmarks.Participant{{ID: "a"}}, Benchmarks: []string{"x"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := s.BenchmarksRunReport(run.ID)
+	if err != nil || v.(benchmarks.Run).Status != "interrupted" {
+		t.Fatal(v, err)
+	}
+	if saved, ok, err := store.GetRun(run.ID); err != nil || !ok || saved.Status != "running" {
+		t.Fatal("history mutated", err)
 	}
 }

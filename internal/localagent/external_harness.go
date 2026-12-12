@@ -71,7 +71,7 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 		return fail(err)
 	}
 	emit(Event{Type: "command_start", Title: call, Text: title, Model: model})
-	text, usage, readErr, waitErr := runHarnessProcess(ctx, cmd, agent.Harness)
+	answer, readErr, waitErr := runHarnessProcess(ctx, cmd, agent.Harness)
 	if waitErr != nil && platform.NeverRan(cmd, waitErr) {
 		_ = j.RecordResult(call, title, "", "not started")
 		return fail(errors.New("не удалось запустить " + title))
@@ -83,6 +83,7 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 		return fail(fmt.Errorf("%s не вернул подтверждённый ответ. Проверьте совместимость модели и harness", title))
 	}
 	emit(end)
+	text, usage := answer.Text, answer.Usage
 	if err := j.AppendMessage(Message{Role: "assistant", Content: text}); err != nil {
 		return fail(err)
 	}
@@ -95,7 +96,7 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 		}
 	}
 	r.Completed = true
-	r.Steps = 1
+	r.Steps = answer.Steps
 	r.Usage = usage
 	r.FinalText = text
 	emit(Event{Type: "completed", Model: model, Text: text, Usage: &usage})
@@ -149,10 +150,16 @@ func externalCommand(opts RunOptions, model, bin, home string) (*exec.Cmd, error
 	return cmd, nil
 }
 
+type harnessAnswer struct {
+	Text  string
+	Steps int
+	Usage UsageMetrics
+}
+
 // Let os/exec own the pipe so WaitDelay also bounds inherited stdout.
 // Parse the stream concurrently. Closing the reader on failure also unblocks
 // the copier in os/exec. Always join the reader, including on a failed start.
-func runHarnessProcess(ctx context.Context, cmd *exec.Cmd, id string) (answer string, usage UsageMetrics, readErr, waitErr error) {
+func runHarnessProcess(ctx context.Context, cmd *exec.Cmd, id string) (answer harnessAnswer, readErr, waitErr error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	reader, writer := io.Pipe()
@@ -161,7 +168,7 @@ func runHarnessProcess(ctx context.Context, cmd *exec.Cmd, id string) (answer st
 	go func() {
 		defer close(done)
 		defer reader.Close()
-		answer, usage, readErr = harnessOutput(reader, id)
+		answer, readErr = harnessOutput(reader, id)
 		if readErr != nil {
 			cancel()
 		}
@@ -174,10 +181,11 @@ func runHarnessProcess(ctx context.Context, cmd *exec.Cmd, id string) (answer st
 
 // Only normalized answer text and counts leave the external CLI. Diagnostic
 // logs, configuration, tool arguments and reasoning remain private.
-func harnessOutput(reader io.Reader, id string) (string, UsageMetrics, error) {
+func harnessOutput(reader io.Reader, id string) (harnessAnswer, error) {
 	var text strings.Builder
 	complete := false
-	var usage UsageMetrics
+	var result harnessAnswer
+	usage := &result.Usage
 	limited := &io.LimitedReader{R: reader, N: (16 << 20) + 1}
 	scan := bufio.NewScanner(limited)
 	scan.Buffer(make([]byte, 64<<10), 4<<20)
@@ -185,67 +193,84 @@ func harnessOutput(reader io.Reader, id string) (string, UsageMetrics, error) {
 		var ev struct {
 			Type, Result, Subtype string
 			IsError               bool `json:"is_error"`
+			Turns                 int  `json:"num_turns"`
 			Part                  struct {
 				Text, Reason string
-				Tokens       struct{ Input, Output int64 }
+				Tokens       struct {
+					Input, Output int64
+					Cache         struct{ Read, Write int64 }
+				}
 			}
 			Usage struct {
 				Input  int64 `json:"input_tokens"`
 				Output int64 `json:"output_tokens"`
+				Cached int64 `json:"cache_read_input_tokens"`
 			}
 		}
 		if json.Unmarshal(scan.Bytes(), &ev) != nil {
 			if strings.TrimSpace(scan.Text()) == "" {
 				continue
 			}
-			return "", usage, errors.New("malformed harness output")
+			return harnessAnswer{}, errors.New("malformed harness output")
 		}
-		if ev.Type == "error" || ev.IsError {
-			return "", usage, errors.New("harness error")
+		if ev.Type == "" || ev.Type == "error" || ev.IsError {
+			return harnessAnswer{}, errors.New("harness error")
+		}
+		if complete && (ev.Type == "step_finish" || ev.Type == "result" || ev.Type == "step_start" || ev.Type == "text" || ev.Type == "assistant" || ev.Type == "tool_use") {
+			return harnessAnswer{}, errors.New("duplicate harness completion")
 		}
 		if id == "opencode" {
-			if ev.Type == "step_start" {
+			switch ev.Type {
+			case "step_start":
 				text.Reset()
-			}
-			if ev.Type == "step_start" || ev.Type == "text" {
-				complete = false
-			}
-			if ev.Type == "text" {
+			case "text":
 				text.WriteString(ev.Part.Text)
-			}
-			if ev.Type == "step_finish" {
-				complete = ev.Part.Reason == "" || ev.Part.Reason == "stop"
-				if !complete {
+			case "step_finish":
+				result.Steps++
+				switch ev.Part.Reason {
+				case "stop", "":
+					complete = true
+				case "tool-calls":
+					complete = false
 					text.Reset()
+				default:
+					return harnessAnswer{}, errors.New("incomplete harness step")
 				}
-				usage.PromptTokens += ev.Part.Tokens.Input
-				usage.CompletionTokens += ev.Part.Tokens.Output
+				// This runner reports uncached input separately. The shared
+				// prompt count includes both reads and writes to the cache.
+				tok := ev.Part.Tokens
+				usage.PromptTokens += tok.Input + tok.Cache.Read + tok.Cache.Write
+				usage.CachedTokens += tok.Cache.Read
+				usage.CompletionTokens += tok.Output
 			}
 		} else if id == "qwen-code" && ev.Type == "result" {
 			if ev.Subtype != "" && ev.Subtype != "success" {
-				return "", usage, errors.New("harness failed")
+				return harnessAnswer{}, errors.New("harness failed")
 			}
 			complete = true
+			result.Steps = ev.Turns
 			text.Reset()
 			text.WriteString(ev.Result)
+			// The result event already includes cache reads in input_tokens.
 			usage.PromptTokens, usage.CompletionTokens = ev.Usage.Input, ev.Usage.Output
+			usage.CachedTokens = ev.Usage.Cached
 		}
 		if text.Len() > 1<<20 {
-			return "", usage, errors.New("harness output limit")
+			return harnessAnswer{}, errors.New("harness output limit")
 		}
 	}
 	if err := scan.Err(); err != nil {
-		return "", usage, err
+		return harnessAnswer{}, err
 	}
 	if limited.N == 0 {
-		return "", usage, errors.New("harness stream too large")
+		return harnessAnswer{}, errors.New("harness stream too large")
 	}
 	if !complete {
-		return "", usage, errors.New("incomplete harness result")
+		return harnessAnswer{}, errors.New("incomplete harness result")
 	}
-	answer := strings.TrimSpace(text.String())
-	if answer == "" {
-		return "", usage, errors.New("empty harness result")
+	result.Text = strings.TrimSpace(text.String())
+	if result.Text == "" {
+		return harnessAnswer{}, errors.New("empty harness result")
 	}
-	return answer, usage, nil
+	return result, nil
 }

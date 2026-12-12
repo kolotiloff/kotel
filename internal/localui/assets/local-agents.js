@@ -53,20 +53,45 @@
     const button=document.createElement('button');
     button.type='button';
     button.className='am-icon-btn am-card-icon';
-    activeRows.set(item.id,{isHarness,note,button});
+    activeRows.set(item.id,{isHarness,note,button,item});
     paintDownload(item,note,button);
     return button;
   }
 
+  // A full roster can arrive between progress ticks. Keep a focused cancel
+  // action mounted only while its row still represents the same transfer.
+  function retainDownloads(list,items,isHarness) {
+    const retained=new Set();
+    for (const [id,entry] of activeRows) {
+      if (entry.isHarness!==isHarness) continue;
+      const index=items.findIndex(item=>item.id===id);
+      const item=items[index], old=entry.item;
+      if (item?.state==='downloading' && item.download_id && item.download_id===old.download_id &&
+          item.name===old.name && item.description===old.description && list.children[index]?.contains(entry.button)) {
+        retained.add(list.children[index]);
+        entry.item=item;
+        paintDownload(item,entry.note,entry.button);
+      } else {
+        activeRows.delete(id);
+      }
+    }
+    for (const row of Array.from(list.children)) if (!retained.has(row)) row.remove();
+  }
+
   // Keep the arrow and cancel target mounted while byte counts advance.
   function paintProgress(result) {
-    const rows=[...(result.engines||[]),...(result.harnesses||[])].filter(i=>i.state==='downloading');
+    const rows = result.downloads
+      ? Object.entries(result.downloads).map(([id,progress])=>({id,state:'downloading',...progress}))
+      : [...(result.engines||[]),...(result.harnesses||[])].filter(i=>i.state==='downloading');
     if (!rows.length || rows.length!==activeRows.size || rows.some(i=>!activeRows.has(i.id))) return false;
     for (const item of rows) {
       const {isHarness,note,button}=activeRows.get(item.id);
-      paintDownload(item,note,button);
       const prior=(isHarness?harnesses:state.engines).find(i=>i.id===item.id);
-      if (prior) Object.assign(prior,item);
+      if (!prior || (prior.download_id && prior.download_id!==item.download_id)) return false;
+      // A compact snapshot omits zero counts. Never keep the previous phase's bytes.
+      const next={...prior,downloaded_bytes:0,total_bytes:0,...item};
+      paintDownload(next,note,button);
+      Object.assign(prior,next);
     }
     return true;
   }
@@ -324,9 +349,8 @@
   function renderEngines() {
     const list = $('local-engines-list');
     if (!list) return;
-    for (const [id,row] of activeRows) if (!row.isHarness) activeRows.delete(id);
-    list.textContent = '';
     const engines = state.engines || [];
+    retainDownloads(list,engines,false);
     if (!engines.length) {
       const row = document.createElement('div');
       row.className = 'am-setting-row';
@@ -343,7 +367,8 @@
       return;
     }
 
-    for (const eng of engines) {
+    for (const [index,eng] of engines.entries()) {
+      if (activeRows.has(eng.id)) continue;
       const row = document.createElement('div');
       row.className = 'am-setting-row';
 
@@ -434,7 +459,7 @@
       }
 
       row.append(details, actions);
-      list.append(row);
+      list.insertBefore(row,list.children[index] || null);
     }
   }
 
@@ -458,12 +483,12 @@
   function renderHarnesses() {
     const list = $('local-harness-list');
     if (!list) return;
-    for (const [id,row] of activeRows) if (row.isHarness) activeRows.delete(id);
+    retainDownloads(list,harnesses,true);
     $('local-harness-roster').hidden = !harnesses.length;
     const busy = Boolean(harnessBusy) || harnesses.some(item=>item.state==='downloading');
     $('local-harness-check-updates').disabled = busy;
-    list.replaceChildren();
-    for (const h of harnesses) {
+    for (const [index,h] of harnesses.entries()) {
+      if (activeRows.has(h.id)) continue;
       const row = document.createElement('div');
       row.className = 'am-setting-row';
       const details = document.createElement('div');
@@ -495,7 +520,7 @@
         button.addEventListener('click',()=>installComponent(h,true));
         actions.append(button);
       }
-      list.append(row);
+      list.insertBefore(row,list.children[index] || null);
     }
   }
 
@@ -736,14 +761,19 @@
   }
 
   async function refresh(progressOnly=false) {
-    const generation=refreshGeneration;
+    const generation=progressOnly?refreshGeneration:++refreshGeneration;
     const b = bridge();
     if (!b) return;
     try {
-      const res = await b.api('/api/local-agents', 5000);
+      const res = await b.api(progressOnly?'/api/local-agents?progress=1':'/api/local-agents', 5000);
       if (generation!==refreshGeneration) return;
       if (res && res.ok && res.result) {
-        if (progressOnly && paintProgress(res.result)) return;
+        if (progressOnly) {
+          if (paintProgress(res.result)) return;
+          // A changed set of transfers needs fresh versions and install actions.
+          // Older clients already returned the complete roster in this response.
+          if (res.result.downloads) return refresh();
+        }
         applyState(res.result);
       } else {
         state.unavailable = true;
@@ -898,13 +928,14 @@
   function readEndpointForm() {
     const id = ($('local-ep-id').value || '').trim() || makeID('ep');
     const modelPath = ($('local-ep-model-path').value || '').trim();
+    const saved = state.endpoints.find(ep=>ep.id===id && ep.mode===dialogMode);
     const ep = {
       id,
       name: ($('local-ep-name').value || '').trim(),
       mode: dialogMode,
-      engine: dialogMode === 'managed' ? ($('local-ep-engine').value || 'llama.cpp') : 'custom',
+      engine: dialogMode === 'managed' ? ($('local-ep-engine').value || saved?.engine || 'llama.cpp') : (saved?.engine || 'custom'),
       model_path: dialogMode === 'managed' ? modelPath : '',
-      base_url: dialogMode === 'remote' ? ($('local-ep-url').value || '').trim() : ($('local-ep-url').value || '').trim(),
+      base_url: dialogMode === 'remote' ? ($('local-ep-url').value || '').trim() : '',
       api_key: dialogMode === 'remote' ? ($('local-ep-key').value || '').trim() : '',
       model: ($('local-ep-model').value || '').trim(),
       context_window: parseInt($('local-ep-ctx').value, 10) || 0,
@@ -961,7 +992,9 @@
     }
   }
 
+  let inspectionSequence=0;
   async function inspectModelFile(path, applyValues) {
+    const seq=++inspectionSequence;
     const b = bridge();
     const clean = String(path || '').trim();
     const ctxNote = $('local-ep-ctx-note');
@@ -969,15 +1002,16 @@
     try {
       const res = await b.postAPI('/api/local-model-inspect', { path: clean }, 5000);
       const info = res && res.result;
-      if (!info) return;
+      if (!info || seq!==inspectionSequence || dialogMode!=='managed' ||
+          $('local-ep-model-path').value.trim()!==clean) return;
       if (info.context_length > 0) {
         const defaultMaxCtx = 65536;
         const suggested = Math.min(info.context_length, defaultMaxCtx);
-        if (applyValues || !$('local-ep-ctx').value.trim()) {
+        if (applyValues) {
           $('local-ep-ctx').value = String(suggested);
         }
         if (ctxNote) {
-          if (info.context_length > defaultMaxCtx) {
+          if (applyValues && info.context_length > defaultMaxCtx) {
             ctxNote.textContent = 'Максимум модели: ' + info.context_length.toLocaleString('ru-RU') + ' (подставлено ' + suggested.toLocaleString('ru-RU') + ' для экономии VRAM)';
           } else {
             ctxNote.textContent = 'Максимум модели: ' + info.context_length.toLocaleString('ru-RU');
@@ -1225,7 +1259,7 @@
 
     document.addEventListener('click', (ev) => {
       const tab = ev.target && ev.target.closest && ev.target.closest('[data-tab="agents"]');
-      if (tab) refresh();
+      if (tab && !$('local-agents-section').hidden) refresh();
     });
     bridge()?.setLocalModelsVersionHandler?.(() => {
       const sec = $('local-agents-section');

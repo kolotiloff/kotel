@@ -83,7 +83,7 @@ esac
 
 func TestExternalHarnessRejectsBadOutput(t *testing.T) {
 	for _, s := range []string{`{"type":"result","is_error":true,"result":"bad"}`, `{"type":"error"}`, `{"type":"assistant","text":"partial"}`, "not json"} {
-		if _, _, err := harnessOutput(strings.NewReader(s), "qwen-code"); err == nil {
+		if _, err := harnessOutput(strings.NewReader(s), "qwen-code"); err == nil {
 			t.Fatal(s)
 		}
 	}
@@ -94,7 +94,7 @@ func TestHarnessNeedsFinalStep(t *testing.T) {
 		"{\"type\":\"text\",\"part\":{\"text\":\"draft\"}}",
 		"{\"type\":\"text\",\"part\":{\"text\":\"draft\"}}\n{\"type\":\"step_finish\",\"part\":{\"reason\":\"tool-calls\"}}",
 	} {
-		if _, _, err := harnessOutput(strings.NewReader(stream), "opencode"); err == nil {
+		if _, err := harnessOutput(strings.NewReader(stream), "opencode"); err == nil {
 			t.Fatal("incomplete answer accepted")
 		}
 	}
@@ -146,13 +146,34 @@ func TestHarnessOnlyFinalStepAndBoundedInput(t *testing.T) {
 {"type":"text","part":{"text":"final"}}
 {"type":"step_finish","part":{"reason":"stop","tokens":{"input":9,"output":4}}}
 `
-	answer, usage, err := harnessOutput(strings.NewReader(stream), "opencode")
-	if err != nil || answer != "final" || usage.PromptTokens != 21 || usage.CompletionTokens != 7 {
-		t.Fatal(answer, usage, err)
+	answer, err := harnessOutput(strings.NewReader(stream), "opencode")
+	if err != nil || answer.Text != "final" || answer.Steps != 2 || answer.Usage.PromptTokens != 21 || answer.Usage.CompletionTokens != 7 {
+		t.Fatal(answer, err)
 	}
 	for _, tail := range []string{"{", strings.Repeat(strings.Repeat(" ", 32767)+"\n", 512)} {
-		if _, _, err := harnessOutput(strings.NewReader(stream+tail), "opencode"); err == nil {
+		if _, err := harnessOutput(strings.NewReader(stream+tail), "opencode"); err == nil {
 			t.Fatal("accepted corrupt or excessive output")
+		}
+	}
+}
+
+func TestHarnessCachedUsageAndStepCounts(t *testing.T) {
+	streams := map[string]string{
+		"opencode": `{"type":"step_finish","part":{"reason":"tool-calls","tokens":{"input":5,"output":2,"cache":{"read":4,"write":1}}}}
+{"type":"step_start"}
+{"type":"text","part":{"text":"final"}}
+{"type":"step_finish","part":{"reason":"stop","tokens":{"input":6,"output":2,"cache":{"read":4}}}}`,
+		"qwen-code": `{"type":"result","subtype":"success","result":"final","num_turns":2,"usage":{"input_tokens":20,"output_tokens":4,"cache_read_input_tokens":8}}`,
+	}
+	for id, body := range streams {
+		answer, err := harnessOutput(strings.NewReader(body), id)
+		if err != nil || answer.Steps != 2 || answer.Text != "final" || answer.Usage != (UsageMetrics{PromptTokens: 20, CompletionTokens: 4, CachedTokens: 8}) {
+			t.Fatalf("%s: %+v, %v", id, answer, err)
+		}
+		for _, extra := range []string{body, "null", `{"type":"error"}`} {
+			if _, err := harnessOutput(strings.NewReader(body+"\n"+extra), id); err == nil {
+				t.Fatalf("%s accepted invalid events after completion", id)
+			}
 		}
 	}
 }

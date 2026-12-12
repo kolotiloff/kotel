@@ -285,16 +285,11 @@ func (s *Supervisor) wakeNetwork() {
 }
 
 func (s *Supervisor) findLocalEndpoint(endpointID string) (localagent.EndpointConfig, error) {
-	eps, err := s.store.ListLocalEndpoints()
-	if err != nil {
-		return localagent.EndpointConfig{}, err
+	ep, ok, err := s.store.LocalEndpoint(endpointID)
+	if err == nil && !ok {
+		err = fmt.Errorf("локальная модель %q не найдена", endpointID)
 	}
-	for _, ep := range eps {
-		if ep.ID == endpointID {
-			return ep, nil
-		}
-	}
-	return localagent.EndpointConfig{}, fmt.Errorf("локальная модель %q не найдена", endpointID)
+	return ep, err
 }
 
 func (s *Supervisor) UnloadLocalModelWithDrain(ctx context.Context, endpointID string, force bool) (LocalModelOpResult, error) {
@@ -309,8 +304,7 @@ func (s *Supervisor) UnloadLocalModelWithDrain(ctx context.Context, endpointID s
 
 	// Block automatic reloads immediately so new queued tasks do not start using
 	// the model while we are draining.
-	ep.AutoLoadBlocked = true
-	if err := s.store.SaveLocalEndpoint(ep); err != nil {
+	if err := s.store.SetLocalEndpointAutoLoadBlocked(ep.ID, true); err != nil {
 		return LocalModelOpResult{OK: false, EndpointID: ep.ID, Error: err.Error()}, err
 	}
 

@@ -88,6 +88,7 @@ func BenchmarkEndpoint(ctx context.Context, cfg EndpointConfig, client LLMClient
 			},
 			Endpoint: cfg,
 		},
+		Benchmark:   true,
 		Workspace:   tmpDir,
 		FullAccess:  false,
 		InitialUser: "Read sample.txt using read_file, replace status=draft with status=ready using edit_file, then reply with DONE.",
@@ -133,14 +134,18 @@ func BenchmarkEndpoint(ctx context.Context, cfg EndpointConfig, client LLMClient
 		res.CacheHitPercent = pct
 	}
 
-	raw, readErr := os.ReadFile(samplePath)
-	if readErr == nil && strings.Contains(string(raw), "status=ready") {
-		res.TaskPassed = true
-	}
-
 	if runErr != nil {
 		res.Error = runErr.Error()
 		return res
+	}
+	if !runRes.Completed || strings.TrimSpace(runRes.FinalText) != "DONE" {
+		res.Error = "модель не подтвердила выполнение задания ответом DONE"
+		return res
+	}
+	info, err := os.Lstat(samplePath)
+	if err == nil && info.Mode().IsRegular() && info.Size() <= 64 {
+		raw, readErr := os.ReadFile(samplePath)
+		res.TaskPassed = readErr == nil && strings.TrimSpace(string(raw)) == "status=ready"
 	}
 	res.OK = res.ToolCallingOK && res.TaskPassed
 	if !res.TaskPassed && res.Error == "" {

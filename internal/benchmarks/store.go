@@ -556,8 +556,20 @@ func aggregateRunMetrics(r *Run, trials []Trial) {
 	// Older clients wrote "completed" even when no model ran. Derive
 	// the display status without rewriting the owner's history.
 	if r.Status == "completed" {
-		missing := len(r.Benchmarks)*len(r.Participants) - scored
-		r.Status = runStatus(scored, max(failed, missing))
+		// Counting rows is insufficient: a repeated slot can hide a missing
+		// participant in an old database. Check the requested matrix itself.
+		covered := 0
+		for _, bid := range r.Benchmarks {
+			for _, p := range r.Participants {
+				if _, ok := r.Scores[bid][p.ID]; ok {
+					covered++
+				}
+			}
+		}
+		if covered != scored || covered == 0 || covered != len(r.Benchmarks)*len(r.Participants) {
+			failed++
+		}
+		r.Status = runStatus(covered, failed)
 	}
 	for _, p := range r.Participants {
 		a := accMap[p.ID]
@@ -565,6 +577,7 @@ func aggregateRunMetrics(r *Run, trials []Trial) {
 			continue
 		}
 		ps := PerfSummary{
+			GenSamples:     a.genCount,
 			MaxCtxK:        a.maxCtx / 1000,
 			AvgSec:         math.Round((float64(a.durMsSum)/float64(a.count)/1000.0)*10) / 10,
 			TokensPerTaskK: math.Round((float64(a.tokensSum)/float64(a.count)/1000.0)*10) / 10,

@@ -98,3 +98,12 @@ func TestRunnerRejectsIncompleteSelectionsAndCloses(t *testing.T) {
 		t.Fatal("restart on closed runner")
 	}
 }
+
+func TestRepeatedTrialDoesNotStandInForMissingModel(t *testing.T) {
+	r := Run{Participants: []Participant{{ID: "a"}, {ID: "b"}}, Benchmarks: []string{"x"}, Status: "completed"}
+	tr := Trial{ParticipantID: "a", BenchmarkID: "x", Status: "passed", Score: 100}
+	aggregateRunMetrics(&r, []Trial{tr, tr})
+	if r.Status != "partial" {
+		t.Fatalf("missing model incorrectly ranked: %+v", r)
+	}
+}

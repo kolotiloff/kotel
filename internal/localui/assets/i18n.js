@@ -1108,6 +1108,7 @@ window.kotelSettingsReady=(async()=>{
   'Откроется официальная страница агента. Удалите его командой оттуда. Настройки Kotel сохранятся.':'The agent\'s official page opens. Remove it with the command from there. Kotel\'s settings stay.',
   'Открыть':'Open',
   'Идёт бенчмарк':'Benchmark in progress',
+  'Одинаковый результат':'Tied result',
   'Бенчмарк завершён':'Benchmark complete',
   'Бенчмарк остановлен':'Benchmark stopped',
   'Бенчмарк прерван':'Benchmark interrupted',

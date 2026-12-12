@@ -97,14 +97,39 @@ func (s *Supervisor) BenchmarksState() (any, error) {
 			}
 		}
 	}
+	participants := s.discoverBenchmarkParticipants()
+	byID := indexBenchmarkParticipants(participants)
+	for i := range profiles {
+		for j, id := range profiles[i].Participants {
+			if p, ok := byID[id]; ok {
+				profiles[i].Participants[j] = p.ID
+			}
+		}
+	}
 	return benchmarks.StateView{
 		Categories:   benchmarks.Categories(),
 		Catalog:      benchmarks.Catalog(),
-		Participants: s.discoverBenchmarkParticipants(),
+		Participants: participants,
 		Profiles:     profiles,
 		Runs:         runs,
 		Active:       active,
 	}, nil
+}
+
+// Previously each external runner appeared once per local effort preset.
+// Resolve exact legacy IDs for saved profiles without rewriting history.
+// Runner.Start rejects two aliases of the same configuration.
+func indexBenchmarkParticipants(parts []benchmarks.Participant) map[string]benchmarks.Participant {
+	byID := make(map[string]benchmarks.Participant, len(parts))
+	for _, p := range parts {
+		for _, id := range p.LegacyIDs {
+			byID[id] = p
+		}
+	}
+	for _, p := range parts {
+		byID[p.ID] = p
+	}
+	return byID
 }
 
 // BenchmarksStart validates and launches a real benchmark run in the background.
@@ -123,11 +148,7 @@ func (s *Supervisor) BenchmarksStart(payload json.RawMessage) (any, error) {
 	if paused, e := s.store.Paused(); e != nil || paused {
 		return nil, errors.New("запуск агентов приостановлен")
 	}
-	allParts := s.discoverBenchmarkParticipants()
-	partByID := make(map[string]benchmarks.Participant, len(allParts))
-	for _, p := range allParts {
-		partByID[p.ID] = p
-	}
+	partByID := indexBenchmarkParticipants(s.discoverBenchmarkParticipants())
 	for _, pid := range req.ParticipantIDs {
 		p, ok := partByID[strings.TrimSpace(pid)]
 		if !ok {
@@ -207,7 +228,7 @@ func (s *Supervisor) BenchmarksDeleteRun(id string) (any, error) {
 
 // BenchmarksRunReport returns full details (including trials) for one run.
 func (s *Supervisor) BenchmarksRunReport(id string) (any, error) {
-	store, _, err := s.ensureBenchmarks()
+	store, runner, err := s.ensureBenchmarks()
 	if err != nil {
 		return nil, err
 	}
@@ -217,6 +238,17 @@ func (s *Supervisor) BenchmarksRunReport(id string) (any, error) {
 	}
 	if !ok {
 		return nil, fmt.Errorf("benchmark run %q not found", id)
+	}
+	if active := runner.Active(); run.Status == "running" && (active == nil || active.RunID != run.ID) {
+		// Completion may have committed while reading the trials.
+		if latest, found, e := store.GetRun(run.ID); e != nil {
+			return nil, e
+		} else if found {
+			run = latest
+		}
+		if run.Status == "running" {
+			run.Status = "interrupted"
+		}
 	}
 	return run, nil
 }
@@ -278,18 +310,27 @@ func (s *Supervisor) discoverBenchmarkParticipants() []benchmarks.Participant {
 					Available: reason == "", UnavailableReason: reason,
 					ContextCap: ep.ContextWindow,
 				})
-				base := out[len(out)-1]
-				for _, h := range harnesses {
-					if h.ID == "kotel" || h.Version == "" {
-						continue
-					}
-					entry := base
-					entry.ID += ":" + h.ID
-					entry.Harness, entry.HarnessVersion = h.ID, h.Version
-					entry.Label += " (" + h.Name + ")"
-					entry.Sub += ", " + h.Name + " " + h.Version
-					out = append(out, entry)
+			}
+			// External runners own their budgets and do not consume the
+			// built-in effort presets. Expose one actual configuration each.
+			for _, h := range harnesses {
+				if h.ID == "kotel" || h.Version == "" {
+					continue
 				}
+				entry := benchmarks.Participant{
+					ID:       fmt.Sprintf("harness:%s:%s:%s", selfID, ep.ID, h.ID),
+					Computer: selfName, Provider: "local", Model: ep.ID, Engine: eng,
+					Label: fmt.Sprintf("%s (%s)", baseName, h.Name),
+					Sub:   fmt.Sprintf("%s, %s, %s %s", selfName, eng, h.Name, h.Version),
+					Local: true, Harness: h.ID, HarnessVersion: h.Version,
+					Available: reason == "", UnavailableReason: reason, ContextCap: ep.ContextWindow,
+				}
+				for _, pr := range presets {
+					if effID := strings.TrimSpace(pr.ID); effID != "" {
+						entry.LegacyIDs = append(entry.LegacyIDs, fmt.Sprintf("local:%s:%s:%s:%s", selfID, ep.ID, effID, h.ID))
+					}
+				}
+				out = append(out, entry)
 			}
 		}
 	}
@@ -395,7 +436,11 @@ func (s *Supervisor) executeLocalBenchmarkTrial(ctx context.Context, in benchmar
 		if e != nil {
 			return benchmarks.TrialOutput{Err: e}
 		}
-		ep = localagent.EndpointConfig{ID: localagent.FormatNetworkEndpointID(peer, epID), Mode: localagent.EndpointModeNetworkProxy, BaseURL: base + "/proxy/" + peer + "/" + epID, APIKey: token, Model: in.Participant.RemoteModel}
+		ep = localagent.EndpointConfig{
+			ID: localagent.FormatNetworkEndpointID(peer, epID), Mode: localagent.EndpointModeNetworkProxy,
+			BaseURL: base + "/proxy/" + peer + "/" + epID, APIKey: token,
+			Model: in.Participant.RemoteModel, Engine: in.Participant.Engine,
+		}
 	} else {
 		item, found, e := s.store.LocalEndpoint(epID)
 		if e != nil {
@@ -451,7 +496,7 @@ func (s *Supervisor) executeLocalBenchmarkTrial(ctx context.Context, in benchmar
 		Benchmark:      true,
 		Emit: func(ev localagent.Event) {
 			if ev.Telemetry != nil {
-				if firstTTFT == 0 {
+				if ev.Telemetry.Calls == 1 {
 					firstTTFT = ev.Telemetry.TTFTMs
 				}
 				genTokS = ev.Telemetry.AvgTokensPerSec

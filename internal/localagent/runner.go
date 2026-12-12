@@ -44,6 +44,26 @@ type RunResult struct {
 // BuildSystemPrompt returns a deterministic, KV-cache-friendly system prompt
 // with no dynamic timestamps so prefix caching hits across every step.
 func BuildSystemPrompt(opts RunOptions, profile EffortProfile) string {
+	return buildSystemPrompt(opts, profile, skillPrompt(opts.skillRoots()))
+}
+
+// Benchmarks must be repeatable across computers without sending a local
+// skill inventory and private paths to the inference endpoint.
+func (opts RunOptions) skillRoots() []string {
+	if opts.Messenger || opts.Benchmark {
+		return nil
+	}
+	if len(opts.SkillRoots) > 0 {
+		return opts.SkillRoots
+	}
+	return DefaultSkillRoots(opts.Workspace)
+}
+
+func skillPrompt(roots []string) string {
+	return FormatSkillsPrompt(DiscoverSkills(roots...))
+}
+
+func buildSystemPrompt(opts RunOptions, profile EffortProfile, skillsBlock string) string {
 	var b strings.Builder
 	if opts.Messenger {
 		b.WriteString("You are a Kotel test worker. Use ONLY the Kotel tools: call read_task first, then call exactly one of report, ask or ask_owner, then stop.")
@@ -82,11 +102,7 @@ func BuildSystemPrompt(opts RunOptions, profile EffortProfile) string {
 		b.WriteString("\n\nAgent instructions:\n")
 		b.WriteString(extra)
 	}
-	roots := opts.SkillRoots
-	if len(roots) == 0 {
-		roots = DefaultSkillRoots(opts.Workspace)
-	}
-	if skillsBlock := FormatSkillsPrompt(DiscoverSkills(roots...)); skillsBlock != "" {
+	if skillsBlock != "" {
 		b.WriteString("\n\n")
 		b.WriteString(skillsBlock)
 	}
@@ -150,19 +166,14 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 		return runExternalHarness(ctx, opts, journal, history, sessionID, model, emit)
 	}
 	toolbox := NewToolbox(opts.Workspace, opts.Snapshot.Agent.ReadOnly, opts.FullAccess, opts.Messenger, opts.Sink, profile.StepTimeout)
-	if !opts.Messenger {
-		roots := opts.SkillRoots
-		if len(roots) == 0 {
-			roots = DefaultSkillRoots(opts.Workspace)
-		}
-		toolbox.ExtraReadRoots = roots
-	}
+	toolbox.ExtraReadRoots = opts.skillRoots()
+	skillsBlock := skillPrompt(toolbox.ExtraReadRoots)
 	tools := toolbox.Definitions()
 	known := toolbox.KnownToolMap()
 
 	// Initialize append-only history on first run, keeping a fixed prefix.
 	if len(history) == 0 {
-		sysMsg := Message{Role: "system", Content: BuildSystemPrompt(opts, profile)}
+		sysMsg := Message{Role: "system", Content: buildSystemPrompt(opts, profile, skillsBlock)}
 		if err := journal.AppendMessage(sysMsg); err != nil {
 			return RunResult{SessionID: sessionID, Model: model, Failure: "journal_error"}, err
 		}
@@ -198,14 +209,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 			priorOutputTokens += ps.OutputTokens
 		}
 	}
-	skillsChars := 0
-	if !opts.Messenger {
-		roots := opts.SkillRoots
-		if len(roots) == 0 {
-			roots = DefaultSkillRoots(opts.Workspace)
-		}
-		skillsChars = len(FormatSkillsPrompt(DiscoverSkills(roots...)))
-	}
+	skillsChars := len(skillsBlock)
 	repeatErrs, lastErrStep := 0, 0
 	repeatRejects := 0
 	blockedRepeats := 0
@@ -367,6 +371,12 @@ stepLoop:
 				_ = journal.AppendMessage(remMsg)
 				history = append(history, remMsg)
 				continue
+			}
+			// A previous tool preamble is never the answer to a benchmark.
+			if opts.Benchmark && parsed.Text == "" {
+				msg := "модель не вернула итоговый ответ"
+				emit(Event{Type: "failed", Failure: "empty_answer", Text: msg})
+				return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Failure: "empty_answer"}, errors.New(msg)
 			}
 			// Direct final answer without tool calls completes the turn.
 			emit(Event{Type: "completed", Model: model, Text: finalText, Usage: &totalUsage})
@@ -536,6 +546,19 @@ stepLoop:
 				repeatErrs = 0
 			}
 		}
+	}
+
+	// A limit summary helps a person in chat, but isn't a completed trial.
+	if opts.Benchmark {
+		failure, msg := "max_steps", fmt.Sprintf("достигнут лимит шагов (%d)", profile.MaxSteps)
+		if loopBreakReason != "" {
+			failure, msg = "loop_detected", "повторяются одинаковые или недопустимые вызовы инструментов"
+		}
+		if ctx.Err() != nil {
+			failure, msg = "cancelled", ctx.Err().Error()
+		}
+		emit(Event{Type: "failed", Failure: failure, Text: msg})
+		return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: stepsUsed, Failure: failure}, errors.New(msg)
 	}
 
 	// Reached profile.MaxSteps or broke out of a repeated-call loop: run one

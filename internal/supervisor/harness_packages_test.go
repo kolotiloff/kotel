@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kolotiloff/agent-messenger/internal/benchmarks"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
 )
@@ -56,12 +57,12 @@ version=$(/bin/cat "$archive")
 pkg="$3/node_modules/opencode-ai"
 /bin/mkdir -p "$pkg"
 printf '{"name":"opencode-ai","version":"%s","bin":{"opencode":"cli.js"}}' "$version" > "$pkg/package.json"
-: > "$pkg/cli.js"
+printf '%s\n' "$version" > "$pkg/cli.js"
 `), 0700); err != nil {
 		t.Fatal(err)
 	}
 	node := filepath.Join(root, "node")
-	if err := os.WriteFile(node, []byte("#!/bin/sh\n[ -f \"$1\" ] && [ \"$2\" = --version ]\n"), 0700); err != nil {
+	if err := os.WriteFile(node, []byte("#!/bin/sh\n[ -f \"$1\" ] && [ \"$2\" = --version ] && /bin/cat \"$1\"\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
@@ -84,6 +85,15 @@ printf '{"name":"opencode-ai","version":"%s","bin":{"opencode":"cli.js"}}' "$ver
 	if _, err := s.installHarness(ctx, "opencode"); err == nil {
 		t.Fatal("activated broken package")
 	}
+	if err := os.WriteFile(node, []byte("#!/bin/sh\necho 1.0.9\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.installHarness(ctx, "opencode"); err == nil {
+		t.Fatal("published a mismatched build")
+	}
+	if v, _ := localagent.ResolveHarness(filepath.Join(root, "harnesses"), "opencode", ""); v != "1.1.0" {
+		t.Fatal("failed probe changed active version", v)
+	}
 	if _, err := s.installHarness(ctx, "../other"); err == nil {
 		t.Fatal("accepted unlisted package")
 	}
@@ -95,10 +105,19 @@ printf '{"name":"opencode-ai","version":"%s","bin":{"opencode":"cli.js"}}' "$ver
 		if p.Harness == "" {
 			builtin++
 		} else if p.Harness == "opencode" && p.HarnessVersion == "1.1.0" {
+			if p.Effort != "" || p.Model != "ep" || len(p.LegacyIDs) != 3 {
+				t.Fatalf("misleading effort choices: %+v", p)
+			}
+			index := indexBenchmarkParticipants([]benchmarks.Participant{p})
+			for _, legacy := range p.LegacyIDs {
+				if index[legacy].ID != p.ID {
+					t.Fatal("lost old profile", legacy)
+				}
+			}
 			external++
 		}
 	}
-	if external == 0 || external != builtin {
+	if external != 1 || builtin != 3 {
 		t.Fatalf("participants %d %d", builtin, external)
 	}
 }

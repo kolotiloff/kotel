@@ -364,3 +364,44 @@ func checkLocalTelemetry(t *testing.T, p *netPair) {
 		t.Fatalf("stale reading on continue: %+v %v", feed.Task, err)
 	}
 }
+
+func TestReadyModelPreservesEditsAndNeverRecreatesEndpoint(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "settings.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	start := localagent.EndpointConfig{ID: "model", Name: "Before", Mode: "managed", ModelPath: "file", Engine: "llama.cpp"}
+	if err := s.SaveLocalEndpoint(start); err != nil {
+		t.Fatal(err)
+	}
+	edit := start
+	edit.Name = "After"
+	edit.Model = "manual"
+	edit.ShareScope = localagent.ShareScopeMyNetwork
+	if err := s.SaveLocalEndpoint(edit); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RecordLocalModelReady(start, "http://localhost:4321", "file"); err != nil {
+		t.Fatal(err)
+	}
+	got, ok, err := s.LocalEndpoint(start.ID)
+	if err != nil || !ok || got.Name != edit.Name || got.Model != "manual" || got.ShareScope != edit.ShareScope || got.BaseURL != "http://localhost:4321" {
+		t.Fatal(got, err)
+	}
+	if err := s.SetLocalEndpointAutoLoadBlocked(start.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RecordLocalModelReady(start, "late", "file"); err == nil {
+		t.Fatal("cleared newer unload request")
+	}
+	if err := s.DeleteLocalEndpoint(start.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RecordLocalModelReady(start, "late", "file"); err == nil {
+		t.Fatal("published a deleted model")
+	}
+	if _, ok, err := s.LocalEndpoint(start.ID); err != nil || ok {
+		t.Fatal("restored removed model", err)
+	}
+}

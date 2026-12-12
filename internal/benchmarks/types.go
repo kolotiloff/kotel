@@ -19,22 +19,23 @@ type SuiteDef struct {
 // Participant identifies one concrete testable configuration:
 // (computer + provider + model + effort + engine + harness).
 type Participant struct {
-	Harness           string `json:"harness,omitempty"`
-	HarnessVersion    string `json:"harness_version,omitempty"`
-	ID                string `json:"id"`
-	Computer          string `json:"computer"`
-	Provider          string `json:"provider"` // local | codex | claude | grok | antigravity | cursor
-	Model             string `json:"model"`    // model selector passed to StartTask
-	Engine            string `json:"engine,omitempty"`
-	Effort            string `json:"effort,omitempty"`
-	Label             string `json:"label"`
-	Sub               string `json:"sub"`
-	Local             bool   `json:"local"`
-	UnavailableReason string `json:"unavailable_reason,omitempty"`
-	RemotePeer        string `json:"-"`
-	RemoteModel       string `json:"-"`
-	Available         bool   `json:"available"`
-	ContextCap        int    `json:"context_cap,omitempty"`
+	Harness           string   `json:"harness,omitempty"`
+	HarnessVersion    string   `json:"harness_version,omitempty"`
+	ID                string   `json:"id"`
+	Computer          string   `json:"computer"`
+	Provider          string   `json:"provider"` // local | codex | claude | grok | antigravity | cursor
+	Model             string   `json:"model"`    // model selector passed to StartTask
+	Engine            string   `json:"engine,omitempty"`
+	Effort            string   `json:"effort,omitempty"`
+	Label             string   `json:"label"`
+	Sub               string   `json:"sub"`
+	Local             bool     `json:"local"`
+	UnavailableReason string   `json:"unavailable_reason,omitempty"`
+	LegacyIDs         []string `json:"-"`
+	RemotePeer        string   `json:"-"`
+	RemoteModel       string   `json:"-"`
+	Available         bool     `json:"available"`
+	ContextCap        int      `json:"context_cap,omitempty"`
 }
 
 // Profile is a reusable preset of participants and benchmark suites.
@@ -82,6 +83,7 @@ type Trial struct {
 
 // PerfSummary aggregates speed, token, and cost metrics for one participant in a run.
 type PerfSummary struct {
+	GenSamples     int     `json:"gen_samples"`
 	GenTokS        float64 `json:"gen_tok_s"`
 	TTFTMs         int64   `json:"ttft_ms"`
 	PromptTokS     float64 `json:"prompt_tok_s"`

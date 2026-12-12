@@ -115,8 +115,8 @@ func (s *Supervisor) LocalAgentsState() (any, error) {
 }
 
 // SaveLocalEndpoint validates and persists one model server endpoint.
-// If updating an existing endpoint with an empty api_key, the previously stored
-// API key is preserved unless clear_api_key is explicitly set.
+// An empty key preserves the existing credential only for the same address.
+// Never send a saved credential to a replacement server.
 func (s *Supervisor) SaveLocalEndpoint(payload json.RawMessage) (any, error) {
 	var in struct {
 		localagent.EndpointConfig
@@ -127,12 +127,29 @@ func (s *Supervisor) SaveLocalEndpoint(payload json.RawMessage) (any, error) {
 	}
 	ep := in.EndpointConfig
 	if ep.ID != "" {
-		if prev, ok, err := s.store.LocalEndpoint(ep.ID); err == nil && ok {
-			if strings.TrimSpace(ep.APIKey) == "" && !in.ClearAPIKey {
-				ep.APIKey = prev.APIKey
+		prev, ok, err := s.store.LocalEndpoint(ep.ID)
+		if err != nil {
+			return nil, err
+		}
+		if ok && (ep.Mode == "" || ep.Mode == prev.Mode) {
+			// The window edits a projection. Keep omitted configuration,
+			// but let explicit zero and false values clear an option.
+			ep = prev
+			if in.EffortPresets != nil {
+				ep.EffortPresets = nil
 			}
-			if ep.Mode == localagent.EndpointModeManaged && strings.TrimSpace(ep.BaseURL) == "" {
+			if in.Engine != "" && in.Engine != prev.Engine {
+				ep.EnginePath = ""
+			}
+			if err := json.Unmarshal(payload, &ep); err != nil {
+				return nil, err
+			}
+			if ep.Mode == localagent.EndpointModeManaged {
 				ep.BaseURL = prev.BaseURL
+			}
+			ep.APIKey = in.APIKey
+			if strings.TrimSpace(in.APIKey) == "" && !in.ClearAPIKey && sameEndpointAddress(ep.BaseURL, prev.BaseURL) {
+				ep.APIKey = prev.APIKey
 			}
 		}
 	}
@@ -171,10 +188,14 @@ func (s *Supervisor) DeleteLocalEndpoint(id string) (any, error) {
 	return s.LocalAgentsState()
 }
 
+func sameEndpointAddress(a, b string) bool {
+	return strings.TrimRight(strings.TrimSpace(a), "/") == strings.TrimRight(strings.TrimSpace(b), "/")
+}
+
 func (s *Supervisor) resolveEndpointForCheck(ep localagent.EndpointConfig) (localagent.EndpointConfig, string) {
 	if ep.ID != "" {
 		if prev, ok, err := s.store.LocalEndpoint(ep.ID); err == nil && ok {
-			if strings.TrimSpace(ep.APIKey) == "" {
+			if strings.TrimSpace(ep.APIKey) == "" && (ep.BaseURL == "" || sameEndpointAddress(ep.BaseURL, prev.BaseURL)) && (ep.Mode == "" || ep.Mode == prev.Mode) {
 				ep.APIKey = prev.APIKey
 			}
 			if strings.TrimSpace(ep.Engine) == "" {
@@ -262,6 +283,23 @@ func (s *Supervisor) SaveLocalAgent(payload json.RawMessage) (any, error) {
 	var ag localagent.AgentConfig
 	if err := json.Unmarshal(payload, &ag); err != nil {
 		return nil, errors.New("некорректные настройки локального агента")
+	}
+	if ag.ID != "" {
+		prev, ok, err := s.store.LocalAgent(ag.ID)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			// A model override belongs to its original endpoint. Keep agent
+			// limits and access restrictions when the form omits them.
+			if ag.EndpointID != "" && ag.EndpointID != prev.EndpointID {
+				prev.Model = ""
+			}
+			if err := json.Unmarshal(payload, &prev); err != nil {
+				return nil, err
+			}
+			ag = prev
+		}
 	}
 	if ag.Harness != "" && ag.Harness != "kotel" {
 		if ag.ReadOnly {

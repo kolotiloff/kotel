@@ -1660,3 +1660,11 @@ Keep a pending settings write alive through the final update choice. Reuse the b
 An explicit install probes an existing registered file once. Ignore its reported version if its identity changes or it disappears during the probe. Only confirmed absence permits searching for another installation on that request. Require comparable versions in increasing order before accepting an upgrade, including replies from older peers. A different hash for the same date has no defined order.
 
 Publish committed readiness changes through the existing coalescing presence channel. Retain the periodic heartbeat for recovery. Broker acceptance of a stop changes delivery state only. Only the executor can confirm that the remote task stopped.
+
+## D-387 — Benchmark completion and comparable configurations (T-464)
+
+Require terminal evidence and a usable answer or tool call before accepting a model response. Never score a draft, a truncated turn or a fallback summary as the final answer. Count input inclusive of cached tokens. Require a complete set of observations for a speed ranking. Offer effort variants only when the runner consumes those settings. Resolve historical aliases without rewriting history or running duplicate configurations.
+
+## D-388 — Model settings and transfer progress (T-464 / T-443)
+
+An edit preserves omitted settings for the same configuration. An explicit zero or false is an edit. Keep a saved key only for the same server. A ready signal may publish runtime fields only for the matching launch. Use the existing local control channel for in-memory transfer progress. A changed set of transfers requires a roster refresh. Keep cancellation bound to its transfer ID.

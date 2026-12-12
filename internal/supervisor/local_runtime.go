@@ -610,18 +610,25 @@ func (s *Supervisor) LoadLocalModel(ctx context.Context, endpointID string) (any
 	}
 
 	s.localRT.mu.Lock()
-	if s.localRT.procs[endpointID] == proc {
-		proc.state = "loaded"
-		proc.errMsg = ""
+	if s.localRT.procs[endpointID] != proc || proc.state != "loading" {
+		s.localRT.mu.Unlock()
+		return nil, errors.New("загрузка модели прервана")
 	}
+	defaultModel := strings.TrimSuffix(filepath.Base(ep.ModelPath), filepath.Ext(ep.ModelPath))
+	if err := s.store.RecordLocalModelReady(ep, baseURL, defaultModel); err != nil {
+		proc.state = "unloading"
+		s.localRT.mu.Unlock()
+		stopErr := stopManagedProc(proc)
+		s.localRT.mu.Lock()
+		if stopErr == nil && s.localRT.procs[endpointID] == proc {
+			delete(s.localRT.procs, endpointID)
+		}
+		s.localRT.mu.Unlock()
+		return nil, errors.Join(err, stopErr)
+	}
+	proc.state = "loaded"
+	proc.errMsg = ""
 	s.localRT.mu.Unlock()
-
-	ep.BaseURL = baseURL
-	ep.AutoLoadBlocked = false
-	if ep.Model == "" {
-		ep.Model = strings.TrimSuffix(filepath.Base(ep.ModelPath), filepath.Ext(ep.ModelPath))
-	}
-	_ = s.store.SaveLocalEndpoint(ep)
 	s.notifyWindowChanges()
 	if s.server != nil {
 		s.server.NotifyPresence()
@@ -898,36 +905,34 @@ func waitForEngineHealth(ctx context.Context, engine, baseURL string, proc *mana
 		// First Strata launch may download its GPU backend pack.
 		timeout = 180 * time.Second
 	}
-	deadline := time.Now().Add(timeout)
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 	client := &http.Client{Timeout: 2 * time.Second}
 	healthPath := "/health"
 	if engine == localagent.EngineOllama {
 		healthPath = "/api/tags"
 	}
 	healthURL := strings.TrimRight(baseURL, "/") + healthPath
+	delay := 25 * time.Millisecond
+	done := proc.done
 	for {
 		select {
-		case <-proc.done:
-			if engine == localagent.EngineStrata && proc.exitErr == nil {
-				// Strata launch --no-tui exits 0 once its background server is ready.
-				req, _ := http.NewRequestWithContext(ctx, http.MethodGet, healthURL, nil)
-				if resp, err := client.Do(req); err == nil {
-					_ = resp.Body.Close()
-					if resp.StatusCode == http.StatusOK {
-						return nil
-					}
-				}
-			} else {
+		case <-done:
+			// The launcher may exit successfully before its server is ready.
+			// Stop watching a closed channel and run just one check per tick.
+			if engine != localagent.EngineStrata || proc.exitErr != nil {
 				return errors.New("процесс движка завершился до готовности")
 			}
-		case <-ctx.Done():
-			return ctx.Err()
+			done = nil
 		default:
 		}
-		if time.Now().After(deadline) {
-			return errors.New("превышено время ожидания запуска модели")
+		if ctx.Err() != nil {
+			break
 		}
-		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, healthURL, nil)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, healthURL, nil)
+		if err != nil {
+			return err
+		}
 		resp, err := client.Do(req)
 		if err == nil {
 			_ = resp.Body.Close()
@@ -937,8 +942,13 @@ func waitForEngineHealth(ctx context.Context, engine, baseURL string, proc *mana
 		}
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(300 * time.Millisecond):
+		case <-done:
+		case <-time.After(delay):
+			delay = min(delay*2, 300*time.Millisecond)
 		}
 	}
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return errors.New("превышено время ожидания запуска модели")
+	}
+	return ctx.Err()
 }

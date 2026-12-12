@@ -252,6 +252,30 @@ func (s *Store) DeleteLocalEndpoint(id string) error {
 	return err
 }
 
+// RecordLocalModelReady only publishes the runtime address for the model
+// that was launched. A late health check must not restore a deleted endpoint
+// or overwrite settings edited while the engine was starting.
+func (s *Store) RecordLocalModelReady(ep localagent.EndpointConfig, baseURL, defaultModel string) error {
+	result, err := s.db.Exec(`UPDATE local_endpoints SET
+		base_url=?,auto_load_blocked=0,updated_at=?,
+		model=CASE WHEN model='' THEN ? ELSE model END
+		WHERE id=? AND mode=? AND engine=? AND engine_path=? AND model_path=?
+		AND context_window=? AND memory_mode=? AND extra_args=? AND auto_load_blocked=?`,
+		baseURL, now(), defaultModel, ep.ID, localagent.EndpointModeManaged, ep.Engine, ep.EnginePath, ep.ModelPath,
+		ep.ContextWindow, ep.MemoryMode, ep.ExtraArgs, boolInt(ep.AutoLoadBlocked))
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return errors.New("во время загрузки настройки модели изменились или модель была удалена")
+	}
+	return nil
+}
+
 // SetLocalEndpointAutoLoadBlocked persists whether automatic loading is blocked
 // for a managed model endpoint (e.g. after explicit VRAM unload for Unity).
 func (s *Store) SetLocalEndpointAutoLoadBlocked(id string, blocked bool) error {

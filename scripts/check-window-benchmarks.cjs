@@ -29,6 +29,7 @@ const errors = [];
       window.webkit={messageHandlers:{appearance:{postMessage:t=>window.appliedTheme=t}}};
     });
     let downloading=false,active=null,started=0,cancelled=0,historyReads=0;
+    let progressReads=0,rosterReads=0,downloadCancels=0;
     const completed={...run,id:'old',status:'completed',participants:participants.slice(0,1),errors:{}};
     const runs=[run,completed,{...completed,id:'modern',grader_version:2}];
     await context.route('**/*',async route=>{
@@ -63,8 +64,29 @@ const errors = [];
         return route.fulfill({json:{ok:true,result:{active,categories:[{id:'all'},{id:'kotel',label:'Kotel'}],
           catalog:run.benchmarks.map(id=>({id,name:id,category:'kotel'})),participants,runs}}});
       }
+      if(p==='/api/local-model-inspect')return route.fulfill({json:{ok:true,result:{context_length:131072}}});
+      if(p==='/api/local-endpoint-save'){
+        const payload=req.postDataJSON();
+        assert.equal(payload.context_window,0);
+        assert.equal(payload.base_url,'');
+        assert.equal(payload.name,'Updated');
+        return route.fulfill({json:{ok:true}});
+      }
+      if(p==='/api/component-cancel'){
+        assert.deepEqual(req.postDataJSON(),{id:'opencode',download_id:'fixture'});
+        downloadCancels++;
+        downloading=false;
+        return route.fulfill({json:{ok:true,result:true}});
+      }
+      if(p==='/api/local-agents' && new URL(req.url()).searchParams.get('progress')==='1'){
+        progressReads++;
+        const downloads=downloading?{opencode:{download_id:'fixture',download_phase:'downloading',downloaded_bytes:76800,total_bytes:102400}}:{};
+        return route.fulfill({json:{ok:true,result:{downloads}}});
+      }
+      if(p==='/api/local-agents')rosterReads++;
       if(p==='/api/local-agents')return route.fulfill({json:{ok:true,result:{
-        engines:[{id:'llama',state:'not_installed',name:'Engine'}],endpoints:[],agents:[],
+        engines:[{id:'llama',state:'not_installed',name:'Engine'}],agents:[],
+        endpoints:[{id:'m',name:'Fixture',mode:'managed',engine:'llama.cpp',base_url:'http://127.0.0.1:45200',model_path:'/fixture/model.gguf',context_window:0,auto_load_blocked:true}],
         harnesses:[{id:'kotel',name:'Kotel Harness',state:'builtin',version:'1.0.0'},
           {id:'opencode',name:'OpenCode',state:downloading?'downloading':'not_installed',download_id:'fixture',downloaded_bytes:51200,total_bytes:102400}]
       }}});
@@ -114,6 +136,12 @@ const errors = [];
     assert.equal(preferences['kotel-pane-layout'],'grid');
     assert.equal(Object.hasOwn(preferences,'kotel-conversation-audio'),false);
     assert.equal(preferences['messenger-notice-dismissal'],'automatic');
+    await page.click('#local-endpoints-roster button[aria-label="Настройки"]');
+    await page.locator('#local-ep-ctx-note').getByText(/Максимум модели/).waitFor();
+    assert.equal(await page.inputValue('#local-ep-ctx'),'');
+    await page.fill('#local-ep-name','Updated');
+    await page.click('#local-ep-save');
+    await page.locator('#local-endpoint-dialog').waitFor({state:'hidden'});
     downloading=true;
     await page.setViewportSize({width:760,height:720});
     await open(42352);
@@ -121,7 +149,27 @@ const errors = [];
     assert.equal(await page.evaluate(()=>window.appliedTheme),'dark');
     assert.equal(await page.inputValue('#notice-dismissal'),'automatic');
     await local();
-    await page.locator('#local-harness-list button[aria-label*="Отменить"]').waitFor();
+    const stopTransfer=page.locator('#local-harness-list button[aria-label*="Отменить"]');
+    await stopTransfer.waitFor();
+    const original=await stopTransfer.elementHandle();
+    // Refresh the full roster while the cancel button has keyboard focus.
+    // Wait for the response to reach the page before checking the next progress tick.
+    await original.focus();
+    const [refreshed]=await Promise.all([
+      page.waitForResponse(r=>new URL(r.url()).pathname==='/api/local-agents' && !new URL(r.url()).search),
+      page.evaluate(()=>document.getElementById('agents-tab-local').click())
+    ]);
+    await refreshed.finished();
+    const rosterAtStart=rosterReads;
+    await page.locator('#local-harness-list [aria-valuenow="75"]').waitFor();
+    assert.ok(await original.evaluate(el=>document.activeElement===el));
+    assert.ok(progressReads>0);
+    assert.equal(rosterReads,rosterAtStart);
+    assert.ok(await original.evaluate(el=>el.isConnected && el.getAttribute('aria-label').includes('OpenCode')));
+    await stopTransfer.click();
+    await page.locator('#local-harness-list button[aria-label*="Установить"]').waitFor();
+    assert.equal(downloadCancels,1);
+    assert.ok(rosterReads>rosterAtStart);
     await page.click('#settings-close');
     await page.click('#bench-open');
     await page.locator('.am-bench-missing').first().waitFor();
@@ -138,6 +186,11 @@ const errors = [];
     await page.click('#bench-create-start');
     await page.locator('#bench-live-banner').waitFor();
     await page.locator('#bench-panel-bars .am-bench-status .am-activity-mark').waitFor();
+    const visibleReads=historyReads;
+    active.current_suite='Проверка формата';
+    await page.locator('#bench-live-detail').getByText(/Проверка формата/).waitFor();
+    assert.equal(historyReads,visibleReads);
+    active.current_suite='Формат документа';
     await page.click('#bench-close');
     let progress=page.locator('#notice-cards .am-notice-working');
     await progress.getByText('Идёт бенчмарк').waitFor();
@@ -194,6 +247,21 @@ const errors = [];
     await done.getByText('Открыть').click();
     await page.waitForFunction(()=>document.querySelector('#bench-compare-select').options.length===2);
     assert.deepEqual(await page.locator('#bench-compare-select option').evaluateAll(opts=>opts.map(o=>o.value)),['','modern']);
+    // Equal scores and a missing speed sample must not select the first row.
+    const shared={first:{a:100,b:100},second:{a:0,b:0}};
+    const tied={...completed,id:'tie',grader_version:2,participants,scores:shared,
+      perf:{a:{gen_tok_s:18,gen_samples:2},b:{gen_tok_s:21,gen_samples:1}}};
+    runs.push(tied);
+    await page.click('#bench-close');
+    await page.click('#bench-open');
+    await page.locator('#bench-run-select option[value="tie"]').waitFor({state:'attached'});
+    await page.selectOption('#bench-run-select','tie',{force:true});
+    const cards=page.locator('.am-bench-summary-card');
+    assert.match(await cards.first().innerText(),/Одинаковый результат/);
+    assert.match(await cards.nth(3).innerText(),/Нет данных/);
+    await page.click('.am-bench-legend-chip:first-child');
+    await page.selectOption('#bench-run-select',runs[0].id,{force:true});
+    assert.equal(await page.locator('.am-bench-legend-chip[data-muted]').count(),0);
     await page.click('#bench-rerun-btn');
     await page.click('#bench-cancel-btn');
     await page.click('#bench-close');

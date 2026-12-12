@@ -23,13 +23,13 @@
   const PALETTE = ['#4c8bf5', '#34b38a', '#d68c54', '#9b7be8', '#e06c75', '#56b6c2', '#e5c07b'];
 
   const PERF_METRICS = [
-    { id: 'gen_tok_s', name: 'Скорость генерации', desc: 'Средняя скорость вывода ответа', unit: 'tok/s', higherBetter: true },
+    { id: 'gen_tok_s', name: 'Скорость генерации', desc: 'Если агент не передал скорость, она оценена по времени выполнения', unit: 'tok/s', higherBetter: true },
     { id: 'ttft_ms', name: 'Время до первого токена (TTFT)', desc: 'Отзывчивость модели на старте шага', unit: 'мс', higherBetter: false },
-    { id: 'prompt_tok_s', name: 'Скорость обработки контекста', desc: 'Насколько быстро модель проглатывает файлы проекта', unit: 'tok/s', higherBetter: true },
+    { id: 'prompt_tok_s', name: 'Скорость обработки контекста', desc: 'Число входных токенов в секунду', unit: 'tok/s', higherBetter: true },
     { id: 'max_ctx_k', name: 'Максимальный контекст', desc: 'Доступное окно контекста', unit: 'K', higherBetter: true },
-    { id: 'avg_sec', name: 'Среднее время решения задачи', desc: 'Полное время от промпта до проверки', unit: 'с', higherBetter: false },
+    { id: 'avg_sec', name: 'Среднее время решения задачи', desc: 'От запуска до ответа, включая работу инструментов', unit: 'с', higherBetter: false },
     { id: 'tokens_per_task_k', name: 'Средний расход токенов', desc: 'Вход + выход на одну задачу', unit: 'K', higherBetter: false },
-    { id: 'cost_per_task_usd', name: 'Средняя стоимость задачи', desc: 'Локальные модели = $0', unit: '$', higherBetter: false },
+    { id: 'cost_per_task_usd', name: 'Средняя стоимость задачи', desc: 'Для облачных моделей стоимость может быть расчётной', unit: '$', higherBetter: false },
   ];
 
   const state = {
@@ -295,42 +295,28 @@
 
   function renderSummary(host, run, parts) {
     const summaryStrip = el('div', 'am-bench-summary-strip');
-    const bestFor = (cat) => {
-      let best = null;
-      let bestV = -1;
-      for (const p of parts) {
-        const v = avgScore(run, p.id, cat);
-        if (v !== null && v > bestV) {
-          bestV = v;
-          best = p;
-        }
-      }
-      return best ? { p: best, v: bestV } : null;
-    };
-    const addSum = (label, val, sub) => {
+    const addBest = (label, candidates, value, unit, empty = 'Нет данных') => {
+      const values = candidates.map(value);
+      const measured = values.length && values.every(Number.isFinite);
+      const best = measured ? Math.max(...values) : null;
+      const leaders = measured ? candidates.filter((_, i) => values[i] === best) : [];
+      const sub = leaders.length > 1 ? tr('Одинаковый результат') : leaders[0]?.label || empty;
       const c = el('div', 'am-card am-bench-summary-card');
-      c.append(el('span', 'am-bench-summary-label', label), el('span', 'am-bench-summary-val', val), el('span', 'am-bench-summary-sub', sub));
+      const caption = el('span', 'am-bench-summary-sub', sub);
+      if (leaders.length) caption.title = leaders.map(p => p.label).join(', ');
+      c.append(el('span', 'am-bench-summary-label', label),
+        el('span', 'am-bench-summary-val', measured ? String(best) + unit : '—'), caption);
       summaryStrip.append(c);
     };
-    const bAll = bestFor('all');
-    const bCode = bestFor('coding');
-    const bKotel = bestFor('kotel');
-    let fastest = null;
-    for (const p of parts) {
-      const v = run.perf?.[p.id]?.gen_tok_s || 0;
-      if (v > 0 && (!fastest || v > fastest.v)) fastest = { p, v };
-    }
-    let bestLocal = null;
-    for (const p of parts.filter((x) => x.local)) {
-      const v = avgScore(run, p.id, 'all');
-      if (v !== null && (!bestLocal || v > bestLocal.v)) bestLocal = { p, v };
-    }
-
-    addSum('Средняя оценка', bAll ? `${bAll.v}%` : '—', bAll ? bAll.p.label : 'Нет данных');
-    addSum('Программирование', bCode ? `${bCode.v}%` : '—', bCode ? bCode.p.label : 'Нет данных');
-    addSum('Harness Kotel', bKotel ? `${bKotel.v}%` : '—', bKotel ? bKotel.p.label : 'Нет данных');
-    addSum('Скорость', fastest ? `${fastest.v} tok/s` : '—', fastest ? fastest.p.label : 'Нет данных');
-    addSum('Локальная модель', bestLocal ? `${bestLocal.v}% ($0)` : '—', bestLocal ? bestLocal.p.label : 'Нет локальных');
+    addBest('Средняя оценка', parts, p => avgScore(run, p.id, 'all'), '%');
+    addBest('Программирование', parts, p => avgScore(run, p.id, 'coding'), '%');
+    addBest('Harness Kotel', parts, p => avgScore(run, p.id, 'kotel'), '%');
+    addBest('Скорость', parts, p => {
+      const perf = run.perf?.[p.id];
+      if (perf?.gen_samples !== undefined && perf.gen_samples !== run.benchmarks.length) return null;
+      return perf?.gen_tok_s || null;
+    }, ' tok/s');
+    addBest('Локальная модель', parts.filter(p => p.local), p => avgScore(run, p.id, 'all'), '% ($0)', 'Нет локальных');
     host.append(summaryStrip);
   }
 
@@ -365,7 +351,7 @@
         lbl.title = `${p.label} (${p.sub})`;
         const track = el('div', 'am-bench-bar-track');
         const fill = el('span', 'am-bench-bar-fill');
-        const hasVal = typeof val === 'number' && (val > 0 || metric.id === 'cost_per_task_usd');
+        const hasVal = typeof val === 'number' && (val > 0 || (metric.id === 'cost_per_task_usd' && p.local));
         const pct = hasVal && maxVal > 0 ? Math.round((val / maxVal) * 100) : 0;
         fill.style.width = `${pct}%`;
         fill.style.background = colors.get(p.id) || PALETTE[0];
@@ -431,6 +417,7 @@
       openBtn.type = 'button';
       openBtn.addEventListener('click', () => {
         state.selectedRunId = r.id;
+        state.hiddenParticipants.clear();
         setMode('bars');
       });
       const rerunBtn = el('button', '', 'Повторить');
@@ -691,7 +678,7 @@
       state.pollTimer = null;
     } else if (!state.pollTimer) {
       state.pollTimer = setInterval(() => {
-        if (!refreshing) refreshState(!$('bench-dialog').open);
+        if (!refreshing) refreshState(true);
       }, 1500);
     }
   }
@@ -707,9 +694,13 @@
         const snapshot = await b.api('/api/benchmarks?progress=1');
         if (seq !== refreshSequence || !snapshot?.result) return;
         const active = snapshot.result.active || null;
-        // Only reload history once the tracked run has left the runner.
-        if (!state.active || active?.run_id === state.active.run_id) {
+        // Refresh scores only when a visible window has a new trial to show.
+        // Reload the final result even if the dialog was closed mid-run.
+        const open = $('bench-dialog').open;
+        if (!state.active || (active?.run_id === state.active.run_id &&
+            (!open || active.done_trials === state.active.done_trials))) {
           trackRun(active);
+          if (open) renderActiveBanner();
           return;
         }
       }
@@ -792,6 +783,7 @@
     });
     $('bench-run-select')?.addEventListener('change', (e) => {
       state.selectedRunId = e.target.value;
+      state.hiddenParticipants.clear();
       if (state.compareRunId === state.selectedRunId) state.compareRunId = '';
       render();
     });

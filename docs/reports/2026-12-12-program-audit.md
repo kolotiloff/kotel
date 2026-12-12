@@ -168,6 +168,34 @@ The four samples do not include an idle observer's own refresh schedule, a wide-
 
 **Fourth-pass verification.** The full macOS check with the race detector passed. After the final edits, vet and 37 focused race tests passed on the local toolchain, and the same 37 tests passed on Go 1.22.2. All 21 window scenarios passed in each of Chromium and WebKit. Rechecked both cancellation cases, the signed macOS bridge, the standard build matrix and additional Linux and Windows arm64 builds. Cross-compilation does not verify native window behavior.
 
+### Fifth pass on benchmark evidence, harnesses and model settings
+
+**Completion.** A truncated stream could leave plausible text or half a tool call. Reject malformed events, missing terminal evidence, explicit failure, token limits and empty replies. Accept a terminal sentinel immediately, even on an open connection. A supported finish reason followed by EOF also works. A buffered reply has no observable first-token time. Keep the worker's usual summary behavior in chat. In a benchmark, exclude personal skill paths and reject an empty last turn, a repeated tool loop or an exhausted step budget without an extra summary request.
+
+**Comparisons.** Local settings for effort reached the built-in runner. Neither external runner used them. List each installed external configuration once. Resolve older profile IDs without duplicating a participant or changing previous results. Show ties, withhold speed rankings without full sample coverage and show a dash for unknown costs. Read lightweight progress while the dialog is open and fetch history on a trial or run transition. Align interrupted detail and list status on read. Preserve the recorded run. A repeated exercise cannot stand in for a missing one. A shared model now uses the configured engine and the server's advertised model ID. A local proxy fixture went from HTTP 404 to a successful discovery and completion request with the intended effort.
+
+Two isolated runs each scheduled two participants on nine exercises. The first kept nine unconfirmed CLI trials and two broken streams separate from seven measured zeros. The second completed all 18 grades, one pass and 17 zeros. The compact and detailed views agreed in both cases. These runs used a synthetic CLI and server, independent of the owner's earlier results.
+
+**Installed harnesses.** In isolated directories, installed both supported packages, checked their versions and repeated a clean install. A successful exit alone could publish a mismatched executable. Check the actual version through a bounded process group before selecting a staged or existing package. The mismatch fixture retained the previous version.
+
+- Twelve single-turn runs used the three real runners, two requested effort levels and two repetitions. Each made one model request. The fixture reported ten input tokens including four cached, plus two output tokens. One adapter previously reported only six input tokens and both external adapters lost the cache count.
+- Each runner then had to read an actual fixture file with its own tool and return the result to the local server. Both external adapters had undercounted the turns. All nine runs and three more after a clean installation reported two requests, two turns, 20 input tokens including eight cached and four output tokens. These checks tested execution and accounting with synthetic responses. They do not measure inference speed or quality.
+
+**Settings.** Renaming a model or agent could reset options absent from the form. Preserve the engine path, automatic context selection, manual unload preference, model override, effort, step and timeout limits and access settings. Honor explicit false and zero values. Drop a saved key on a server change. Ignore obsolete inspection results. A late readiness callback updates runtime fields only if the launch configuration still matches. It cannot recreate a deleted endpoint or replace concurrent edits.
+
+**Latency and downloads.** During a transfer, the 500 ms read now gets just the active transfers from memory. Refresh the full roster on a change in the set of transfers and support older clients. A delayed roster response replaced the cancel button while the user was interacting with it. Skip the extra read when opening the cloud tab and keep the same button and keyboard focus for a matching transfer. The window check explicitly refreshes the roster before cancelling at 75%.
+
+| Local measurement | Earlier | Revised |
+|---|---:|---:|
+| Response with eight endpoints, eight agents and one transfer | 5,165 bytes | 154 bytes |
+| Median snapshot and JSON encoding time | 293.862 μs | 1.051 μs |
+| Median allocations per snapshot | 1,426 | 12 |
+| First readiness check returning 503, second returning 200 | 300.9–302.1 ms | 26.2–26.6 ms |
+
+Snapshot results use five single-CPU samples of 500 ms each on an Apple M4 Pro with BenchmarkDownloadRefresh. The four readiness pairs use a loopback server. Probe after 25, 50, 100 and 200 ms, then every 300 ms. This increases early polling for a slow launch. For a launcher that exits successfully while its server stays up, the second probe previously fired within a millisecond and now waits about 26 ms too. These figures exclude actual model loading, file transfer and network latency outside the machine.
+
+**Fifth-pass verification.** The full macOS check with the race detector passed during this pass. After the follow-up edits, vet and 62 focused race tests passed on Go 1.27.5 and the same tests passed on Go 1.22.2. Of 21 window scenarios per engine, Chromium initially failed the cancel target check. Reproduced with a delayed response, fixed the refresh and added the focus assertion. The affected scenario then passed three consecutive runs in each engine. The other 20 had passed in both. Verified compilation for both architectures on macOS, Linux and Windows. Native Windows and Linux behavior and live model results remain unverified.
+
 ## Refactoring and regression checks
 
 - Separated project and agent configuration, readiness, task start, execution, receipts, completion, commands and queries. Split the network inbox, outbox and remote task logic. Isolated release selection and extraction from model lifetime. Separated coordinator schemas, dispatch and task presentation. Verified the same 8,589 non-empty body lines across the four original files and their 21 destinations, excluding package and imports. The comparison supplements the race suite.
