@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -55,10 +56,19 @@ type OpenAIClient struct {
 	HTTPClient *http.Client
 }
 
+func (ep EndpointConfig) usesNInferRuntime() bool {
+	return ep.Engine == EngineQwen4Fast && (ep.Mode == EndpointModeManaged || ep.Mode == EndpointModeNetworkProxy)
+}
+
 // NewOpenAIClient creates an OpenAI-compatible client for endpoint.
 func NewOpenAIClient(endpoint EndpointConfig) *OpenAIClient {
+	baseURL := strings.TrimRight(strings.TrimSpace(endpoint.BaseURL), "/")
+	// The managed process exposes /health at the root, but chat lives under /v1.
+	if endpoint.usesNInferRuntime() && baseURL != "" && !strings.HasSuffix(baseURL, "/v1") {
+		baseURL += "/v1"
+	}
 	return &OpenAIClient{
-		BaseURL: strings.TrimRight(strings.TrimSpace(endpoint.BaseURL), "/"),
+		BaseURL: baseURL,
 		APIKey:  strings.TrimSpace(endpoint.APIKey),
 		HTTPClient: &http.Client{
 			// No total client timeout so long streaming responses are controlled
@@ -396,6 +406,21 @@ func applyChunkUsage(u *UsageMetrics, chunk *sseChunk, started, firstTokenAt tim
 	}
 }
 
+// NInfer serves one artifact under its own ID. The saved file stem and
+// agent override can both predate the running server. Never guess between IDs.
+func selectNInferModel(requested string, models []string) (string, error) {
+	switch {
+	case len(models) == 0:
+		return "", errors.New("NInfer не вернул список загруженных моделей")
+	case len(models) == 1:
+		return models[0], nil
+	case slices.Contains(models, requested):
+		return requested, nil
+	default:
+		return "", errors.New("NInfer вернул несколько моделей, укажите точный ID модели")
+	}
+}
+
 // ProbeEndpoint checks /v1/models and runs a short tool-call round-trip probe
 // to verify that the endpoint + model can actually invoke tools.
 func ProbeEndpoint(ctx context.Context, endpoint EndpointConfig) ProbeResult {
@@ -405,7 +430,12 @@ func ProbeEndpoint(ctx context.Context, endpoint EndpointConfig) ProbeResult {
 		return ProbeResult{Error: err.Error()}
 	}
 	model := strings.TrimSpace(endpoint.Model)
-	if model == "" && len(models) > 0 {
+	if endpoint.usesNInferRuntime() {
+		model, err = selectNInferModel(model, models)
+		if err != nil {
+			return ProbeResult{Models: models, Error: err.Error()}
+		}
+	} else if model == "" && len(models) > 0 {
 		model = models[0]
 	}
 	res := ProbeResult{

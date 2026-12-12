@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
 )
@@ -94,16 +95,30 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 		emit = func(Event) {}
 	}
 	model := opts.Snapshot.EffectiveModel()
-	if model == "" {
-		return RunResult{Failure: "missing_model"}, errors.New("local agent model is required")
-	}
-	client := opts.Client
-	if client == nil {
-		client = NewOpenAIClient(opts.Snapshot.Endpoint)
-	}
 	sessionID := strings.TrimSpace(opts.SessionID)
 	if sessionID == "" {
 		sessionID = "local-session"
+	}
+
+	client := opts.Client
+	if client == nil {
+		client = NewOpenAIClient(opts.Snapshot.Endpoint)
+		if opts.Snapshot.Endpoint.usesNInferRuntime() {
+			// Resolve once per run, including resumes, before sending any chat.
+			listCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+			models, err := client.ListModels(listCtx)
+			cancel()
+			if err == nil {
+				model, err = selectNInferModel(model, models)
+			}
+			if err != nil {
+				emit(Event{Type: "failed", Failure: "provider_error", Text: err.Error()})
+				return RunResult{SessionID: sessionID, Failure: "provider_error"}, err
+			}
+		}
+	}
+	if model == "" {
+		return RunResult{Failure: "missing_model"}, errors.New("local agent model is required")
 	}
 
 	profile := ResolveEffortProfile(opts.Snapshot)

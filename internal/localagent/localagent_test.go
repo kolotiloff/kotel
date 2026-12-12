@@ -168,6 +168,11 @@ func TestEndToEndRunnerKVCachePrefixAndProbe(t *testing.T) {
 			return
 		}
 
+		if r.URL.Path != "/v1/chat/completions" || req.Model != "Qwen4-35B-A3B" {
+			http.Error(w, "model_not_found", http.StatusNotFound)
+			return
+		}
+
 		// Handle ProbeEndpoint calls separately.
 		if len(req.Messages) > 0 && strings.Contains(req.Messages[0].Content, "connection probe") {
 			w.Header().Set("Content-Type", "text/event-stream")
@@ -217,9 +222,10 @@ func TestEndToEndRunnerKVCachePrefixAndProbe(t *testing.T) {
 	ep := EndpointConfig{
 		ID:      "ep-4090",
 		Name:    "GPU-PC",
-		BaseURL: srv.URL + "/v1",
+		Mode:    EndpointModeManaged,
+		BaseURL: srv.URL,
 		APIKey:  "secret-key",
-		Model:   "Qwen4-35B-A3B",
+		Model:   "artifact-quantized-file",
 		Engine:  EngineQwen4Fast,
 	}
 
@@ -243,6 +249,7 @@ func TestEndToEndRunnerKVCachePrefixAndProbe(t *testing.T) {
 				ID:         "agent-dev",
 				Name:       "Qwen — разработчик",
 				EndpointID: ep.ID,
+				Model:      "stale-agent-override",
 				Effort:     EffortHigh,
 			},
 			Endpoint: ep,
@@ -253,6 +260,9 @@ func TestEndToEndRunnerKVCachePrefixAndProbe(t *testing.T) {
 	})
 	if err != nil || !res.Completed {
 		t.Fatalf("expected completed run, got res=%+v err=%v", res, err)
+	}
+	if res.Model != "Qwen4-35B-A3B" {
+		t.Fatalf("worker used stale model ID: %q", res.Model)
 	}
 	if len(commands) != 4 {
 		t.Fatalf("commands: %+v", commands)
@@ -750,5 +760,36 @@ func TestProbeEndpointChatFailure(t *testing.T) {
 				t.Fatalf("false probe result: %+v", got)
 			}
 		})
+	}
+}
+
+func TestNInferRoutesAndModelSelection(t *testing.T) {
+	for _, tc := range []struct{ mode, engine, base, want string }{
+		{EndpointModeManaged, EngineQwen4Fast, "http://fixture/", "http://fixture/v1"},
+		{EndpointModeManaged, EngineQwen4Fast, "http://fixture/v1/", "http://fixture/v1"},
+		{EndpointModeNetworkProxy, EngineQwen4Fast, "http://fixture/proxy/peer/ep", "http://fixture/proxy/peer/ep/v1"},
+		{EndpointModeRemote, EngineQwen4Fast, "http://fixture/api", "http://fixture/api"},
+		{EndpointModeManaged, EngineLlamaCpp, "http://fixture", "http://fixture"},
+		{EndpointModeManaged, EngineQwen4Fast, "", ""},
+	} {
+		c := NewOpenAIClient(EndpointConfig{Mode: tc.mode, Engine: tc.engine, BaseURL: tc.base})
+		if c.BaseURL != tc.want {
+			t.Errorf("%+v got %q", tc, c.BaseURL)
+		}
+	}
+	for _, tc := range []struct {
+		models          []string
+		requested, want string
+	}{
+		{nil, "saved", ""},
+		{[]string{"live"}, "saved", "live"},
+		{[]string{"a", "b"}, "b", "b"},
+		{[]string{"a", "b"}, "saved", ""},
+		{[]string{"a", "b"}, "", ""},
+	} {
+		id, err := selectNInferModel(tc.requested, tc.models)
+		if id != tc.want || (err != nil) != (tc.want == "") {
+			t.Errorf("%+v got %q, %v", tc, id, err)
+		}
 	}
 }

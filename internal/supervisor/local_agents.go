@@ -178,6 +178,9 @@ func (s *Supervisor) resolveEndpointForCheck(ep localagent.EndpointConfig) (loca
 			if strings.TrimSpace(ep.APIKey) == "" {
 				ep.APIKey = prev.APIKey
 			}
+			if strings.TrimSpace(ep.Engine) == "" {
+				ep.Engine = prev.Engine
+			}
 			if strings.TrimSpace(ep.Mode) == "" {
 				ep.Mode = prev.Mode
 			}
