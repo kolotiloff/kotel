@@ -335,8 +335,16 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     } finally {
       await page.evaluate(()=>{window.pauseFixturePolling=false;});
     }
+    // A feed refresh can replace a node between locator lookup and measurement.
+    // Only retry a detached node. Keep every geometry assertion on the first live sample.
+    async function measureLive(locator,read){
+      let sample=await locator.evaluate(read);
+      if(sample===null)sample=await locator.evaluate(read);
+      assert.notEqual(sample,null,'a rendered file card node is available');
+      return sample;
+    }
     async function checkFileSpacing(card){
-      const measure=()=>card.evaluate(card=>{
+      const spacing=await measureLive(card,card=>{
         if(!card.isConnected)return null;
         const css=node=>card.ownerDocument.defaultView.getComputedStyle(node);
         const px=value=>parseFloat(value);
@@ -360,10 +368,6 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
           marker:summary?css(summary).listStyleType:null,
         };
       });
-      // A feed refresh can replace the card between locator lookup and measurement.
-      let spacing=await measure();
-      if(!spacing)spacing=await measure();
-      assert(spacing,'a rendered file card is available');
       const align=(actual,expected)=>assert(Math.abs(actual-expected)<.1,JSON.stringify(spacing));
       align(spacing.gapToCard,spacing.sectionGap);
       spacing.rowGaps.forEach(gap=>align(gap,0));
@@ -378,7 +382,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     }
     await checkFileSpacing(reportedFiles);
     const moreFiles=reportedFiles.getByText('Показать ещё (1)',{exact:true});
-    const disclosureSpacing=label=>label.evaluate(node=>{
+    const disclosureSpacing=label=>measureLive(label,node=>{
+      if(!node.isConnected)return null;
       const icon=node.parentNode.querySelector('svg');
       const path=[...icon.querySelectorAll('path')].find(path=>getComputedStyle(path).display!=='none');
       const labelRect=node.getBoundingClientRect(),iconRect=icon.getBoundingClientRect(),mark=path.getBoundingClientRect();

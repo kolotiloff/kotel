@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-12 — T-464 / T-443 — Recovery checks and pane geometry
+
+Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). Separated Windows crash tests for lost and retained job handles and made both mandatory. Kept pane geometry checks active during live refreshes. See the [checks and evidence](reports/2026-12-12-program-audit.md#supervisor-crash-and-live-pane-measurements).
+
 ## 2026-12-12 — T-464 / T-443 — Bounded stream input
 
 Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). The Windows fixture pass exposed nine stream failures. Reproduced an unsupported deadline and fixed the write path without changing recovery rules. Added required Windows checks and removed full snapshots from timeout reports. See the [verification record](reports/2026-12-12-program-audit.md#windows-stream-writes).

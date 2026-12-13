@@ -365,6 +365,14 @@ Use the normal write deadline when available. Only `os.ErrNoDeadline` selects th
 
 With the unsupported operation forced on the fixed path, all nine cases passed under the race detector on Go 1.27.5 and 1.22.2 on macOS. Repeated the frame tests three times per toolchain including actual backpressure, cancellation after the first byte, a short write, a closed file and a successful single delivery. Compiled all six targets. The required Windows runtime script now also checks blocked writes and a multi-turn stream with pause, stop and restart. Verify the whole-suite step independently of the required checks.
 
+### Supervisor crash and live pane measurements
+
+The [Windows job on 9ed08f4](https://github.com/kolotiloff/kotel/actions/runs/49055311322/job/150893822150) passed the required stream cases. One of the nine prior failures remained in the separate whole-suite step. The crash test required an unconditional successful stop after killing the supervisor. On Windows this closes its last handle to the named job. D-043 requires a refusal when the job cannot be reached, even if the original process is still alive.
+
+- Check the live group before the crash. On loss of the last handle require the specific refusal, an unproven group state and a still-live original process. Independently hold a query-only reference across the crash in a second Windows test. This case and the POSIX case must deliver a signal to the original group. Both Windows cases now run in the required script. Neither may replay the uncertain turn or advance the queued turn. No change to production stop or recovery behavior.
+- After the [hosted pane check](https://github.com/kolotiloff/kotel/actions/runs/49055311322/job/150893822126) returned three zero measurements, guard disclosure geometry the same way as card geometry. Reacquire once only on detachment during a feed refresh. Assert the exact offsets on the first connected sample and keep the refresh between pointer down and up.
+- Ran the focused stream checks on macOS with Go 1.27.5 and 1.22.2, vetted and compiled the Windows supervisor package, and passed the pane scenario three times each in Chromium and WebKit. Verify the hosted Windows whole-suite step in addition to the job conclusion.
+
 ## Refactoring and regression checks
 
 - Separated project and agent configuration, readiness, task start, execution, receipts, completion, commands and queries. Split the network inbox, outbox and remote task logic. Isolated release selection and extraction from model lifetime. Separated coordinator schemas, dispatch and task presentation. Verified the same 8,589 non-empty body lines across the four original files and their 21 destinations, excluding package and imports. The comparison supplements the race suite.

@@ -19,6 +19,6 @@ go_bin="${GO_BIN:-go}"
 # fixture. The hosted temporary directory keeps control socket paths short.
 TMP="${RUNNER_TEMP:-${TMP:-}}" TEMP="${RUNNER_TEMP:-${TEMP:-}}" \
   "$go_bin" test -count=1 -timeout=3m ./internal/supervisor \
-  -run '^(TestStreamFrameSingleWrite|TestStreamFrameBlockedPipe|TestStreamServeTwoQueuedMessagesPauseStopAndRestart)$'
+  -run '^(TestStreamFrameSingleWrite|TestStreamFrameBlockedPipe|TestStreamServeTwoQueuedMessagesPauseStopAndRestart|TestStreamAbruptSupervisorCrashRetainsOwnerAndDoesNotReplay|TestStreamCrashWithHeldJob)$'
 "$go_bin" test -count=1 -timeout=5m ./cmd/messenger \
   -run 'TestWindows|TestWindowFile|TestWindowOpener|TestOpen|TestInstallPrefix'

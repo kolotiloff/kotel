@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -379,6 +380,10 @@ func TestStreamModelOptInAndProviderErrorKeepQueue(t *testing.T) {
 }
 
 func TestStreamAbruptSupervisorCrashRetainsOwnerAndDoesNotReplay(t *testing.T) {
+	checkStreamCrash(t, nil)
+}
+
+func checkStreamCrash(t *testing.T, holdJob func(int)) {
 	root, st := seedStreamClient(t, "hold")
 	for _, id := range []string{"m1", "m2"} {
 		if _, err := st.Enqueue(id, "worker", "coordinator", "payload"); err != nil {
@@ -402,6 +407,12 @@ func TestStreamAbruptSupervisorCrashRetainsOwnerAndDoesNotReplay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if holdJob != nil {
+		holdJob(obs.PGID)
+	}
+	if empty, err := platform.GroupEmpty(obs.PGID); err != nil || empty {
+		t.Fatalf("live stream group before crash: empty=%t err=%v", empty, err)
+	}
 	if err := child.Process.Kill(); err != nil {
 		t.Fatal(err)
 	}
@@ -419,7 +430,29 @@ func TestStreamAbruptSupervisorCrashRetainsOwnerAndDoesNotReplay(t *testing.T) {
 	if owns, err := platform.OwnsObservation(obs); err != nil || !owns {
 		t.Fatal("original CLI should still be alive", err)
 	}
-	streamControl(t, root, "stop-job")
+	response, err := control.Call(root, control.Request{Cmd: "stop-job"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS == "windows" && holdJob == nil {
+		// D-043: the crash closed the last job handle. The CLI's PID
+		// alone cannot authorize a signal or prove that the group exited.
+		if response.OK || !strings.HasPrefix(response.Error, platform.ErrNotProven.Error()+":") {
+			t.Fatalf("expected unproven stop after job handle loss: %+v", response)
+		}
+		if empty, err := platform.GroupEmpty(obs.PGID); empty || !errors.Is(err, platform.ErrNotProven) {
+			t.Fatalf("unreachable job: empty=%t err=%v", empty, err)
+		}
+		if owns, err := platform.OwnsObservation(obs); err != nil || !owns {
+			t.Fatal("lost job led to an unverified stop", err)
+		}
+	} else if !response.OK || response.Stop == nil || response.Stop.Signal != "sent" {
+		t.Fatalf("reachable group did not receive stop: %+v", response)
+	}
+	snap, err = st.Snapshot()
+	if err != nil || len(snap.Attempts) != 1 || len(snap.Requests) != 2 || snap.Requests[0]["state"] != "uncertain" || snap.Requests[1]["state"] != "queued" {
+		t.Fatal("stop after crash changed the pending messages", err)
+	}
 	streamControl(t, root, "shutdown")
 	select {
 	case <-done:
