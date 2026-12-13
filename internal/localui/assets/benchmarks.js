@@ -90,7 +90,7 @@
   const english = () => window.amLocale === 'en-US';
   const tasksLabel = n => english() ? n + (n === 1 ? ' task' : ' tasks') : ruPlural(n, 'задание', 'задания', 'заданий');
   const totalTasks = r => (r.benchmarks || []).reduce((n, id) => n + (r.counts?.[id] || 1), 0);
-  const repeatSettings = r => hasDatasets() ? {task_limit:r.task_limit || 20, repeats:r.repeats || 1} : {};
+  const repeatSettings = r => hasDatasets() ? {task_limit:r.task_limit || 20, repeats:r.repeats || 1, judge_id:r.judge_id, max_steps:r.max_steps, versions:r.versions} : {};
   const attempts = r => totalTasks(r) * (r.repeats || 1);
 
   function comparable(a, b) {
@@ -98,6 +98,8 @@
       && (a.grader_version || 1) === (b.grader_version || 1)
       && a.benchmarks?.length > 0 && a.benchmarks.length === b.benchmarks?.length
       && (a.repeats || 1) === (b.repeats || 1)
+      && (a.judge_id || '') === (b.judge_id || '') && (a.max_steps || 0) === (b.max_steps || 0)
+      && a.benchmarks.every(id => a.versions?.[id] === b.versions?.[id])
       && a.benchmarks.every(id => b.benchmarks.includes(id) && a.counts?.[id] === b.counts?.[id]);
   }
 
@@ -162,7 +164,7 @@
   }
 
   function suiteDef(id) {
-    const privateName = id?.startsWith('gpqa-diamond~') ? 'GPQA Diamond' : id?.startsWith('hle-mc~') ? 'HLE · Text MC' : '';
+    const privateName = {'gpqa-diamond':'GPQA Diamond','hle-mc':'HLE · Text MC','hle-text':'HLE · Text','hle-choice':'HLE · MC','hle-full':'HLE'}[id?.split('~')[0]];
     return state.catalog.find((b) => b.id === id) || { id, name: privateName || id, desc: '', category: privateName ? 'knowledge' : 'coding' };
   }
 
@@ -532,7 +534,7 @@
   function verificationText(note) {
     const counts = /^(\d+\/\d+) checks$/.exec(note);
     if (counts) return tr('Пройдено проверок') + ' ' + counts[1];
-    return tr(({'invalid answer.json':'Неверный формат ответа', 'invalid answer':'Неверный формат ответа',
+    return tr(({'judge rejected':'Судья не засчитал ответ', 'invalid answer.json':'Неверный формат ответа', 'invalid answer':'Неверный формат ответа',
       'required result file missing':'Агент не сохранил ответ'})[note] || 'Не решено');
   }
 
@@ -559,6 +561,18 @@
       if (statusLabels[r.status]) title.append(el('span', 'am-badge', statusLabels[r.status]));
 
       info.append(title);
+      if (r.versions) {
+        const details = el('details', 'am-small am-muted');
+        details.append(el('summary','',tr('Версии наборов и параметры')));
+        for (const [id, version] of Object.entries(r.versions)) {
+          const line = el('div','',suiteDef(id).name + ' · ' + version.slice(0, 8));
+          line.title = version;
+          details.append(line);
+        }
+        if (r.judge_label) details.append(el('div','',tr('Модель-судья') + ' · ' + r.judge_label));
+        if (r.max_steps) details.append(el('div','',tr('Шагов Kotel Harness') + ' · ' + r.max_steps));
+        info.append(details);
+      }
       if (r.note && r.note.trim() !== r.profile_name?.trim()) info.append(el('div', 'am-bench-run-meta', r.note));
       const colors = participantColorMap(r);
       for (const p of r.participants || []) {
@@ -823,6 +837,21 @@
     if (btn) btn.disabled = mCount === 0 || bCount === 0;
     if (!hasDatasets()) return;
     const ids = selected.map(n => n.value).sort();
+    const hle = ids.map(suiteDef).find(isHLE);
+    const people = models.map(c => state.participants.find(p => p.id === c.value)).filter(Boolean);
+    const steps = people.some(p => p.work);
+    $('bench-steps-field').hidden = !steps;
+    $('bench-hle-field').hidden = !hle || $('bench-hle').options.length < 2;
+    $('bench-judge-field').hidden = !hle?.judge;
+    const judge = state.participants.find(p => p.id === state.judgeID && p.available && canJudge(p));
+    const judgeLink = $('bench-judge');
+    judgeLink.textContent = judge ? judgeLabel(judge) : state.judgeID ? tr('Недоступна') : tr('Выбрать');
+    judgeLink.title = judge ? judgeLabel(judge) : state.judgeLabel || tr('Выберите модель-судью для HLE');
+    const reason = $('bench-judge-note');
+    reason.hidden = !hle?.judge && !hle?.images;
+    reason.textContent = [hle?.images ? tr('Перед первым изображением Котёл проверит зрение локальной модели.') : '',
+      hle?.judge ? tr('Судья получит вопросы и ответы. Его вызовы оплачиваются по тарифу выбранной модели.') : ''].filter(Boolean).join(' ');
+    bridge().syncSelects();
     const quantity = $('bench-count');
     const limit = sizeLimit();
     const capacity = Math.max(1, ...ids.map(id => suiteDef(id).count));
@@ -841,6 +870,12 @@
       if (badge) badge.textContent = (counts.get(item.value) || 0) + ' / ' + suiteDef(item.value).count;
     }
     if (mCount && tasks) {
+      const unsupported = hle?.images && people.find(p => !canJudge(p) || ['qwen4_fast','strata'].includes(p.engine));
+      if (unsupported || (hle?.judge && !judge)) {
+        sum.textContent = unsupported ? unsupported.label + ' — ' + tr('нет передачи изображений. Выберите текстовый режим HLE') : tr('Выберите модель-судью для HLE');
+        btn.disabled = true;
+        return;
+      }
       const total = tasks * mCount * Number($('bench-repeats').value);
       sum.textContent = (english() ? 'Models selected: ' : 'Выбрано моделей — ') + mCount + (english() ? ', tasks each: ' : ', заданий на каждую — ') + tasks
         + (english() ? '. Total runs: ' : '. Всего запусков — ') + total.toLocaleString(window.amLocale);
@@ -949,7 +984,7 @@
     }
     for (const p of state.participants) {
       // Older supervisors identified a network endpoint only in its ID.
-      const peer = p.choice?.peer || (p.id.startsWith('netlocal:') ? p.id.split(':')[1] : '');
+      const peer = participantPeer(p);
       if (!groups.has(peer)) groups.set(peer, {name: p.computer || peer, items: []});
       const group = groups.get(peer);
       if (!peer && p.computer) group.name = p.computer;
@@ -1015,7 +1050,15 @@
     }
   }
 
+  const hleNames = {'hle-mc':'Текст с выбором', 'hle-text':'Только текст', 'hle-choice':'Выбор ответа', 'hle-full':'Весь набор'};
+  const judgeLabel = p => p.label + (p.computer ? ' (' + p.computer + ')' : '');
+  const participantPeer = p => p.choice?.peer || (p.id.startsWith('netlocal:') ? p.id.split(':')[1] : '');
+  const isHLE = b => b.id.startsWith('hle-');
+  const canJudge = p => p.provider === 'codex' || p.local && (!p.harness || p.harness === 'kotel');
   function renderCreateModal() {
+    $('bench-steps').value = '0';
+    const hleOptions = state.catalog.filter(isHLE);
+    $('bench-hle').replaceChildren(...hleOptions.map(b => new Option(tr(hleNames[b.id.split('~')[0]] || b.desc) + ' · ' + b.count, b.id)));
     $('bench-size-field').hidden = $('bench-repeats-field').hidden = !hasDatasets();
     $('bench-size').value = '20';
     $('bench-repeats').value = '1';
@@ -1033,10 +1076,13 @@
       preset.append(new Option(label, cat.id));
       const group = createGroup(sHost, label);
       for (const b of items) {
+        if (isHLE(b) && b.id !== $('bench-hle').value) continue;
         const row = el('div', 'am-bench-choice-row');
-        const control = choiceSwitch(b.id, b.name, true);
+        const name = isHLE(b) && hleOptions.length > 1 ? 'Humanity’s Last Exam' : b.name;
+        const control = choiceSwitch(b.id, name, true);
+        if (isHLE(b)) control.dataset.hle = '1';
         control.dataset.cat = b.category;
-        const label = el('span', '', b.name);
+        const label = el('span', '', name);
         if (b.count) {
           label.title = tr(b.desc);
           label.append(el('span', 'am-muted'));
@@ -1158,6 +1204,8 @@
     if (!data) return;
     const pickerOpen = $('bench-create-dialog')?.open;
     const prior = pickerOpen && JSON.stringify([state.computers, state.participants]);
+    state.judgeID = data.judge_id || '';
+    state.judgeLabel = data.judge_label || '';
     state.categories = Array.isArray(data.categories) ? data.categories : [];
     state.catalog = Array.isArray(data.catalog) ? data.catalog : [];
     state.participants = Array.isArray(data.participants) ? data.participants : [];
@@ -1169,7 +1217,10 @@
     formatParticipants([state, ...state.localRuns]);
     trackRun(data.active || null);
     state.loaded = true;
-    if (pickerOpen && prior !== JSON.stringify([state.computers, state.participants])) renderComputerPicker(true);
+    if (pickerOpen) {
+      if (prior !== JSON.stringify([state.computers, state.participants])) renderComputerPicker(true);
+      else updateCreateSummary();
+    }
 
     if (!state.selectedRunId || !state.runs.some((r) => r.id === state.selectedRunId)) {
       state.selectedRunId = state.runs[0]?.id || '';
@@ -1325,11 +1376,232 @@
     bridge()?.placeNoticesLayer?.();
   }
 
+  const packRoute = '/api/benchmarks/datasets';
+  let packBusy = '', selectedPack, packRender = 0;
+
+  async function changePack(item, op, body = {}) {
+    if (packBusy) return;
+    packBusy = item.key;
+    const api = bridge();
+    const path = packRoute + '?key=' + item.key + '&op=';
+    let polling = false;
+    async function poll() {
+      if (polling) return;
+      polling = true;
+      try {
+        const status = await api.api(packRoute + '?progress=1');
+        const note = $('pack-' + item.key);
+        if (note && status.key === item.key && packBusy === item.key) {
+          api.downloadNote(note, true, status.bytes, item.size, item.name, '', status.bytes === item.size ? 'verifying' : 'downloading');
+        }
+      } catch (_) {
+        // The installation request supplies the definitive outcome.
+      } finally { polling = false; }
+    }
+    const timer = op === 'remove' ? null : setInterval(poll, 450);
+    try {
+      const pending = api.postAPI(path + op, body, 17 * 60000);
+      if (op !== 'remove') window.showBenchmarkPacks();
+      await pending;
+      state.loaded = false;
+      if (op === 'remove') api.showNotice(tr('Набор удалён'), 'good');
+      else api.downloadNotice('pack-' + item.key, item.name, '', item.version.slice(0, 8));
+    } catch (err) {
+      if (err.message !== 'Загрузка отменена') api.showError(Error(tr(err.message)));
+    } finally {
+      clearInterval(timer);
+      packBusy = '';
+      await window.showBenchmarkPacks();
+    }
+  }
+
+  function judgePicker(data) {
+    const computer = $('dataset-computer');
+    const judge = $('dataset-judge');
+    const people = data.participants || [];
+    formatParticipants([data]);
+    const groups = new Map([['', tr('Этот компьютер')]]);
+    for (const c of data.computers || []) if (c.peer) groups.set(c.peer, c.name || c.peer);
+    const current = people.find(p => p.id === data.judge_id);
+    for (const p of people) {
+      const peer = participantPeer(p);
+      if (peer && !groups.has(peer)) groups.set(peer, p.computer || peer);
+    }
+    computer.replaceChildren(...Array.from(groups, ([id, name]) => new Option(name, id)));
+    computer.value = current ? participantPeer(current) : '';
+    function renderJudges(initial) {
+      const options = [new Option(tr('Без судьи'), '')];
+      for (const p of people.filter(p => participantPeer(p) === computer.value && canJudge(p))) {
+        const label = p.available ? p.label : p.label + ' (' + tr(p.unavailable_reason || 'Недоступна') + ')';
+        const opt = new Option(label, p.id);
+        opt.dataset.groupProvider = p.local ? 'local' : p.provider;
+        opt.disabled = !p.available;
+        options.push(opt);
+      }
+      if (initial && data.judge_id && !options.some(o => o.value === data.judge_id)) {
+        const stale = new Option((data.judge_label || data.judge_id) + ' (' + tr('Недоступна') + ')', data.judge_id);
+        stale.disabled = true;
+        options.push(stale);
+      }
+      judge.replaceChildren(...options);
+      if (initial && data.judge_id) judge.value = data.judge_id;
+      const hint = $('dataset-judge-hint');
+      const available = options.some(o => o.value && !o.disabled);
+      hint.textContent = (available ? '' : tr('На этом компьютере нет доступных моделей для проверки.') + ' ') +
+        tr('Судья нужен только для заданий со свободным ответом. Ему передаются вопрос, эталон и ответ модели. Вызовы оплачиваются по тарифу судьи.');
+      bridge().syncSelects();
+    }
+    computer.onchange = () => renderJudges(false);
+    renderJudges(true);
+  }
+
+  async function openPack(item) {
+    const hle = item.key === 'hle';
+    const dialog = $('dataset-dialog');
+    if (dialog.open || packBusy) return;
+    let data;
+    if (hle) {
+      try { data = (await bridge().api('/api/benchmarks')).result; }
+      catch (err) { bridge().showError(err); return; }
+      if (dialog.open || packBusy || !data) return;
+      judgePicker(data);
+    }
+    $('dataset-download-fields').hidden = item.installed;
+    $('dataset-judge-fields').hidden = !hle;
+    selectedJudge = data?.judge_id || '';
+    $('dataset-download').textContent = item.installed ? tr('Сохранить') : tr('Скачать');
+    selectedPack = item;
+    $('dataset-token').value = '';
+    $('dataset-download').disabled = !item.installed;
+    $('dataset-name').textContent = item.name;
+    $('dataset-access').href = item.source;
+    $('dataset-file').value = '';
+    $('dataset-file').accept = item.key === 'hle' ? '.parquet' : '.csv';
+    $('dataset-file-hint').textContent = item.filename.split('/').pop() + ' · ' + item.version.slice(0, 8);
+    $('dataset-dialog').showModal();
+  }
+
+  window.showBenchmarkPacks = async () => {
+    const render = ++packRender;
+    const host = $('dataset-list');
+    try {
+      const {packs, included} = await bridge().api(packRoute);
+      if (render !== packRender) return;
+      const rows = document.createDocumentFragment();
+      for (const item of [...packs, ...included]) {
+        const row = el('div', 'am-setting-row');
+        const details = el('div', 'am-access-text am-voice-model-details');
+        const title = el('p', 'am-access-title', item.name);
+        title.append(el('span', 'am-muted', ' — ' + tasksLabel(item.count)));
+        const status = !item.key ? tr('Встроен') : item.installed ? tr('Установлен') :
+          item.partial ? tr('Установлен только текст с выбором ответа') : tr('Не установлен');
+        const note = el('p', 'am-access-note', status + ' · ' + item.version.slice(0, 8));
+        note.title = item.version;
+        details.append(title, note);
+        row.append(details);
+        const actions = el('div', 'am-agent-roster-actions');
+        if (item.key) {
+          note.id = 'pack-' + item.key;
+          const button = (icon, text, handler) => {
+            const b = el('button', 'am-icon-btn am-card-icon');
+            b.type = 'button';
+            b.disabled = !!packBusy && icon !== 'cancel';
+            bridge().downloadActionIcon(b, icon, text, item.name);
+            b.onclick = handler;
+            actions.append(b);
+          };
+          if (packBusy === item.key) {
+            note.textContent = tr('Подготовка…');
+            button('cancel', tr('Отменить загрузку'), async e => {
+              e.currentTarget.disabled = true;
+              try { await bridge().postAPI(packRoute + '?key=' + item.key + '&op=cancel', {}); }
+              catch (err) { bridge().showError(err); }
+            });
+          } else {
+            if (!item.installed) {
+              const size = (item.size / 1e6).toLocaleString(window.amLocale, {maximumFractionDigits:1});
+              note.textContent += ' · ' + size + (english() ? ' MB' : ' МБ');
+            }
+            if (item.key === 'hle' || !item.installed) {
+              const gear = el('button', 'am-icon-btn am-card-icon');
+              gear.type = 'button';
+              gear.disabled = !!packBusy;
+              gear.dataset.action = 'settings';
+              gear.dataset.tooltip = tr('Настройки');
+              gear.setAttribute('aria-label', tr('Настройки') + ' ' + item.name);
+              gear.append($('settings-open').querySelector('svg').cloneNode(true));
+              gear.onclick = () => openPack(item);
+              actions.append(gear);
+            }
+            if (item.installed || item.partial) {
+              button('delete', tr('Удалить'), () => bridge().askConfirm(
+                tr('Удалить набор заданий?'), item.name + '. ' + tr('История, профили и исходный файл сохранятся.'),
+                tr('Удалить'), () => changePack(item, 'remove')));
+            }
+          }
+          row.append(actions);
+        }
+        rows.append(row);
+      }
+      host.replaceChildren(rows);
+    } catch (err) { if (render === packRender) host.replaceChildren(el('p','am-setting-row',err.message)); }
+  };
+
+  let selectedJudge = '';
+  function initPackDialog() {
+    const dialog = $('dataset-dialog');
+    const token = $('dataset-token');
+    const file = $('dataset-file');
+    const save = $('dataset-download');
+    const judge = $('dataset-judge');
+    $('dataset-close').onclick = $('dataset-cancel').onclick = () => dialog.close();
+    dialog.addEventListener('close', () => { token.value = ''; file.value = ''; });
+    token.oninput = () => {
+      save.disabled = !token.value.trim() && !file.files.length;
+      if (token.value.trim()) {
+        file.value = '';
+        $('dataset-file-hint').textContent = selectedPack.filename.split('/').pop();
+        save.textContent = tr('Скачать');
+      }
+    };
+    $('dataset-choose').onclick = () => file.click();
+    file.onchange = () => {
+      if (!file.files.length) return;
+      token.value = '';
+      $('dataset-file-hint').textContent = file.files[0].name;
+      save.textContent = tr('Установить');
+      save.disabled = false;
+    };
+    save.onclick = async () => {
+      const item = selectedPack;
+      const id = judge.value;
+      const input = file.files[0];
+      const auth = {token:token.value.trim()};
+      if (!item.installed && !input && !auth.token) return;
+      save.disabled = true;
+      try {
+        if (item.key === 'hle' && id !== selectedJudge) {
+          await bridge().postAPI('/api/benchmarks/judge', {id});
+          state.judgeID = selectedJudge = id;
+          state.judgeLabel = judge.selectedOptions[0]?.textContent || '';
+        }
+        if ($('bench-create-dialog').open) {
+          await refreshState();
+          updateCreateSummary();
+        }
+        dialog.close();
+        if (!item.installed) await changePack(item, input ? 'import' : 'download', input || auth);
+      } catch (err) { bridge().showError(err); }
+      finally { save.disabled = false; }
+    };
+  }
+
   function init() {
     const openBtn = $('bench-open');
     const dlg = $('bench-dialog');
     const createDlg = $('bench-create-dialog');
     if (!openBtn || !dlg || location.pathname === '/task-pane') return;
+    initPackDialog();
 
     // Profile settings (including the locale) finish loading before window initialization.
     scorePercent = new Intl.NumberFormat(window.amLocale, {style: 'percent', maximumFractionDigits: 1});
@@ -1393,6 +1665,22 @@
     });
     const saveProfile = $('bench-create-save-profile');
     saveProfile.addEventListener('click', () => setOn(saveProfile, !isOn(saveProfile)));
+    $('bench-hle').addEventListener('change', e => {
+      const choice = $('bench-create-suites').querySelector('[data-hle]');
+      if (choice) {
+        choice.value = e.target.value;
+        choice.previousElementSibling.title = tr(suiteDef(choice.value).desc);
+        updateCreateSummary();
+      }
+    });
+    $('bench-judge').onclick = async () => {
+      try {
+        const {packs} = await bridge().api(packRoute);
+        const item = packs.find(p => p.key === 'hle');
+        if (!item?.installed) throw Error(tr('Набор не установлен'));
+        if (createDlg.open) await openPack(item);
+      } catch (err) { bridge().showError(err); }
+    };
     $('bench-size').addEventListener('change', updateCreateSummary);
     $('bench-count').addEventListener('input', updateCreateSummary);
     $('bench-repeats').addEventListener('change', updateCreateSummary);
@@ -1425,6 +1713,8 @@
         save_profile: isOn(saveProfile),
         participant_ids: models,
         benchmark_ids: benches,
+        ...(!$('bench-judge-field').hidden ? {judge_id:state.judgeID} : {}),
+        ...(!$('bench-steps-field').hidden ? {max_steps:Number($('bench-steps').value)} : {}),
         ...(hasDatasets() ? {task_limit:sizeLimit(), repeats:Number($('bench-repeats').value)} : {}),
       });
     });

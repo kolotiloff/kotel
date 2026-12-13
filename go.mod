@@ -5,7 +5,7 @@ go 1.22.2
 require (
 	filippo.io/edwards25519 v1.1.0
 	github.com/ebitengine/purego v0.10.0
-	github.com/go-python/gpython v0.2.0
+	github.com/fraugster/parquet-go v0.12.0
 	github.com/google/safeopen v0.0.0-20260327150837-43626d6f4685
 	github.com/gorilla/websocket v1.5.3
 	github.com/jchv/go-webview2 v0.0.0-20260205173254-56598839c808
@@ -14,7 +14,9 @@ require (
 )
 
 require (
+	github.com/apache/thrift v0.16.0 // indirect
 	github.com/dustin/go-humanize v1.0.1 // indirect
+	github.com/golang/snappy v0.0.4 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/jchv/go-winloader v0.0.0-20250406163304-c1995be93bd1 // indirect
 	github.com/mattn/go-isatty v0.0.20 // indirect

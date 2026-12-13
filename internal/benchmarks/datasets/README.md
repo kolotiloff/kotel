@@ -18,9 +18,9 @@ Kotel adapted these snapshots for offline testing. scripts/import-benchmark-samp
 ## Optional local data
 
 * GPQA Diamond (Rein et al.), 198 questions in gpqa_diamond.csv at https://huggingface.co/datasets/Idavidrein/gpqa/tree/83022cefff930aea54f654c0b282e74b9eeda5c6
-* Humanity's Last Exam (CAIS and Scale AI), HLE · Text MC uses only the 513 text-only multiple-choice questions from data/test-00000-of-00001.parquet at https://huggingface.co/datasets/cais/hle/tree/5a81a4c7271a2a2a312b9a690f0c2fde837e4c29
+* Humanity's Last Exam (CAIS and Scale AI), 2,500 questions including 342 images. The four overlapping modes are Text MC (513), Text (2,158), MC (591) and Full (2,500). Source file data/test-00000-of-00001.parquet at https://huggingface.co/datasets/cais/hle/tree/5a81a4c7271a2a2a312b9a690f0c2fde837e4c29
 
-These two datasets require personal access through the publishers. They are excluded from the distribution. Keep questions and answers out of public reports and training data. A remote or cloud participant receives the selected question. Choose participants according to the source conditions.
+These two datasets require personal access through the publishers. They are excluded from the distribution. Keep questions and answers out of public reports and training data. A remote or cloud participant receives the selected question. A free-response judge also receives the reference and candidate answer. Choose participants and judges according to the source conditions.
 
 ## Selection and scores
 

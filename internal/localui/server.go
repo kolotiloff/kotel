@@ -130,6 +130,7 @@ func newHandlerWithChecks(host, token string, call caller, discover func(context
 func newDesktopHandler(host, token string, call caller, discover func(context.Context) any, checker cliChecker, desktop Desktop) http.Handler {
 	channel, restart, self := desktop.Channel, desktop.Restart, desktop.SelfUpdate
 	setup := &agentSetup{root: desktop.setupRoot}
+	var packOp packTransfer
 	busy := make(chan struct{}, 1)
 	restarting := make(chan struct{}, 1)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -163,7 +164,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			http.Error(w, "cross-site request refused", http.StatusForbidden)
 			return
 		}
-		mutation := r.URL.Path == "/api/enqueue" || r.URL.Path == "/api/pause" || r.URL.Path == "/api/resume" || r.URL.Path == "/api/outbox/ack" || r.URL.Path == "/api/check-cli" || r.URL.Path == "/api/setup-claude" || r.URL.Path == "/api/setup-codex" || r.URL.Path == "/api/authorize-setup" || r.URL.Path == "/api/restart-client" || r.URL.Path == "/api/pick" || r.URL.Path == "/api/agent-login" || r.URL.Path == "/api/agent-logout" || r.URL.Path == "/api/agent-install" || r.URL.Path == "/api/agent-find" || r.URL.Path == "/api/agent-setup-finish" || r.URL.Path == "/api/agent-page" || r.URL.Path == "/api/agent-uninstall" || r.URL.Path == "/api/agent-trust" || r.URL.Path == taskFileRoute || r.URL.Path == taskFileStatusRoute || r.URL.Path == managedAgentProfileRoute || taskMutation(r.URL.Path) || isLocalAgentMutation(r.URL.Path) || isBenchmarkMutation(r.URL.Path) ||
+		mutation := (r.URL.Path == packRoute && r.Method != http.MethodGet) || r.URL.Path == "/api/enqueue" || r.URL.Path == "/api/pause" || r.URL.Path == "/api/resume" || r.URL.Path == "/api/outbox/ack" || r.URL.Path == "/api/check-cli" || r.URL.Path == "/api/setup-claude" || r.URL.Path == "/api/setup-codex" || r.URL.Path == "/api/authorize-setup" || r.URL.Path == "/api/restart-client" || r.URL.Path == "/api/pick" || r.URL.Path == "/api/agent-login" || r.URL.Path == "/api/agent-logout" || r.URL.Path == "/api/agent-install" || r.URL.Path == "/api/agent-find" || r.URL.Path == "/api/agent-setup-finish" || r.URL.Path == "/api/agent-page" || r.URL.Path == "/api/agent-uninstall" || r.URL.Path == "/api/agent-trust" || r.URL.Path == taskFileRoute || r.URL.Path == taskFileStatusRoute || r.URL.Path == managedAgentProfileRoute || taskMutation(r.URL.Path) || isLocalAgentMutation(r.URL.Path) || isBenchmarkMutation(r.URL.Path) ||
 			r.URL.Path == "/api/update-check" || r.URL.Path == speechAudioRoute || (r.URL.Path == speechRoute && r.Method != http.MethodGet) ||
 			((r.URL.Path == "/api/self-update" || r.URL.Path == machineOrderRoute || r.URL.Path == preferencesRoute || r.URL.Path == sleepModeRoute || r.URL.Path == onboardingRoute) && r.Method != http.MethodGet)
 		method := http.MethodGet
@@ -246,6 +247,10 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 		}
 		if isLocalAgentRoute(r.URL.Path) {
 			serveLocalAgentRoute(w, r, call)
+			return
+		}
+		if r.URL.Path == packRoute {
+			packOp.serve(w, r, desktop.setupRoot, call)
 			return
 		}
 		if isBenchmarkRoute(r.URL.Path) {

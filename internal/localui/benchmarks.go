@@ -19,7 +19,7 @@ func isBenchmarkRoute(path string) bool {
 
 func isBenchmarkMutation(path string) bool {
 	switch path {
-	case "/api/benchmarks/start",
+	case "/api/benchmarks/start", "/api/benchmarks/judge",
 		"/api/benchmarks/cancel",
 		"/api/benchmarks/profile-save",
 		"/api/benchmarks/profile-delete",
@@ -124,6 +124,15 @@ func serveBenchmarkRoute(w http.ResponseWriter, r *http.Request, call caller) {
 	}
 	var req control.Request
 	switch r.URL.Path {
+	case "/api/benchmarks/judge":
+		var in struct {
+			ID *string `json:"id"`
+		}
+		if err := json.Unmarshal(body, &in); err != nil || in.ID == nil {
+			http.Error(w, "id is required", http.StatusBadRequest)
+			return
+		}
+		req = control.Request{Cmd: "benchmarks-judge", Alias: *in.ID}
 	case "/api/benchmarks/start":
 		req = control.Request{Cmd: "benchmarks-start", Payload: body}
 	case "/api/benchmarks/cancel":

@@ -1124,7 +1124,7 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 		return Response{OK: true, Overview: raw}
 	case "benchmarks-state", "benchmarks-shared",
 		"benchmarks-progress",
-		"benchmarks-start",
+		"benchmarks-start", "benchmarks-judge",
 		"benchmarks-cancel",
 		"benchmarks-profile-save",
 		"benchmarks-profile-delete",

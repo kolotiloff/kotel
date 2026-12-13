@@ -34,6 +34,8 @@ func TestBenchmarkRegisteredCLIWithoutPath(t *testing.T) {
 	cli := filepath.Join(root, "fixture CLI")
 	script := `#!/bin/sh
 printf '%s\n' "$@" > argv
+IFS= read -r input || :
+printf '%s' "$input" > input
 echo '{"type":"thread.started","thread_id":"fixture"}'
 echo '{"type":"item.completed","item":{"type":"agent_message","text":"reply"}}'
 echo '{"type":"turn.completed","usage":{"input_tokens":42,"cached_input_tokens":10,"output_tokens":3}}'
@@ -57,6 +59,24 @@ echo '{"type":"turn.completed","usage":{"input_tokens":42,"cached_input_tokens":
 	args := string(raw)
 	if strings.Contains(args, "--full-auto") || strings.Contains(args, "[effort=") || !strings.Contains(args, "model=\"gpt-6-luna\"") || !strings.Contains(args, "model_reasoning_effort=\"high\"") || !strings.Contains(args, "--ephemeral") {
 		t.Fatal(args)
+	}
+	for _, judge := range []bool{false, true} {
+		private := in
+		private.BenchmarkID = "hle-full~2500~fixture"
+		private.Prompt = "private data"
+		private.Judge = judge
+		if !judge {
+			private.Image = "question.png"
+		}
+		if got := s.executeCloudBenchmarkTrial(context.Background(), private); got.Err != nil {
+			t.Fatal(got.Err)
+		}
+		raw, e := os.ReadFile(filepath.Join(in.Workspace, "argv"))
+		body, err := os.ReadFile(filepath.Join(in.Workspace, "input"))
+		argv := string(raw)
+		if e != nil || err != nil || strings.Contains(argv, private.Prompt) || string(body) != private.Prompt || strings.Contains(argv, "--image=") == judge || strings.Contains(argv, "read-only") != judge || strings.Contains(argv, "features.shell_tool=false") != judge {
+			t.Fatal("incorrect private solver or judge invocation", e, err)
+		}
 	}
 	if err := os.WriteFile(cli, []byte("#!/bin/sh\necho '{}'\n"), 0700); err != nil {
 		t.Fatal(err)

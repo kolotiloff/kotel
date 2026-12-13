@@ -46,20 +46,26 @@ Use the publisher pages to accept the access conditions personally. Download the
 | [GPQA](https://huggingface.co/datasets/Idavidrein/gpqa) | [gpqa_diamond.csv](https://huggingface.co/datasets/Idavidrein/gpqa/blob/83022cefff930aea54f654c0b282e74b9eeda5c6/gpqa_diamond.csv) | `41d1213cd7a4998605a26c2798500652572007161b3a92817ba46b35befcd305` |
 | [Humanity's Last Exam](https://huggingface.co/datasets/cais/hle) | [data/test-00000-of-00001.parquet](https://huggingface.co/datasets/cais/hle/blob/5a81a4c7271a2a2a312b9a690f0c2fde837e4c29/data/test-00000-of-00001.parquet) | `6d0ee0602e8aea6b159509577e884f48ecac7b8e3f6822a35f51335a446c726a` |
 
-Use [the local importer](../scripts/import-private-benchmarks.py) with the profile root of the computer starting the evaluation. For example, on macOS with the environment above, run either or both commands.
+On the computer starting the run, open **Settings → Benchmarks** and use the gear next to the dataset. Choose the downloaded file or supply a Hugging Face read token for the download. The desktop uses the token for that request only. It checks the pinned byte count and SHA-256 before parsing. The [native importer](../internal/benchmarks/packs.go) prepares profile-local data in `benchmark-data/`. It needs no Python installation. The original file remains where you saved it. The [older script](../scripts/import-private-benchmarks.py) still supports GPQA Diamond and HLE Text MC.
 
-```sh
-PROFILE="$HOME/Library/Application Support/AgentMessenger"
-"$PYTHON" scripts/import-private-benchmarks.py gpqa-diamond "$HOME/Downloads/gpqa_diamond.csv" "$PROFILE"
-"$PYTHON" scripts/import-private-benchmarks.py hle-mc "$HOME/Downloads/test-00000-of-00001.parquet" "$PROFILE"
-```
+The 12 bundled entries contain 28,296 cases. GPQA Diamond adds 198. Its option order follows SHA-256 of the question followed by each choice. For HLE choose **one** of the following overlapping selections in the run settings.
 
-The importer writes only normalized rows to `benchmark-data/` in that profile. The client reads them when the benchmark store opens. If already open, restart the background client when idle. The optional suite ID includes the row count and a content digest prefix. The importer refuses to overwrite a different revision. Preserve the original locally for exact replays.
+| Mode | Questions | Images | Free responses needing a judge |
+|---|---:|---:|---:|
+| Text MC (default) | 513 | 0 | 0 |
+| Text | 2,158 | 0 | 1,645 |
+| MC | 591 | 78 | 0 |
+| Full | 2,500 | 342 | 1,909 |
 
-* GPQA Diamond adds 198 questions. Option order is determined by SHA-256 of the question followed by each choice, as for TruthfulQA.
-* HLE · Text MC adds 513 of 2,500 questions. The 1,645 text-only free-response items and 342 items with images are excluded. Kotel checks one option letter and does not implement the [full HLE evaluation and judge](https://github.com/centerforaisafety/hle). Always label this score as a text multiple-choice subset.
+With both optional datasets and the full HLE selection, 14 entries cover 30,994 distinct cases. The processed HLE archive is about 88 MB. Optional data is excluded from application updates. The next catalog refresh detects installs and removals. Removing a pack leaves the original download, profiles and reports intact. Install the same revision again to replay. A suite ID records the mode, question count and a digest prefix. Existing Text MC profiles retain their original identity.
 
-Together the 14 entries cover 29,007 cases. The complete HLE download stays separate from the application and the processed profile data.
+### Grading HLE
+
+In **Settings → Benchmarks → Humanity’s Last Exam**, select the computer and judge. The picker lists eligible local models on this computer or shared by paired peers, plus Codex on this computer. A local judge receives a direct request without tools. Codex runs in a fresh read-only workspace with the shell tool disabled. The client stores the judge identity for future runs. Each run and saved profile also records the selection, version and step override. A missing judge requires an explicit replacement for a new run. A replay keeps the original selection.
+
+Multiple choice uses an exact option letter. For free responses the [judge](../internal/benchmarks/hle.go) receives the question text, reference and candidate answer. Only an explicit `YES` or `NO` counts as a decision. An invalid candidate file fails the exercise. A judge error leaves it unscored. Judge charges count toward cost. Timing and generation throughput describe the solver. An external judge receives the reference even when the solver runs locally. Use only permitted endpoints. The full HLE selection covers the public questions. Kotel uses its own agent protocol and binary judge, so the score is specific to this setup. See the [upstream evaluation](https://github.com/centerforaisafety/hle) before comparing published numbers.
+
+Codex receives images through its CLI. For local Kotel Harness participants the client sends image content in the model request. Before the first image it checks a random four-color sequence. Failure to confirm image support leaves image cases unscored. Text-only engines and unsupported harnesses require a text selection. The local probe has its own time budget. Local data needs no network after import, but remote and cloud agents still require connectivity.
 
 ## How the score is calculated
 

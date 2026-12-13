@@ -1864,3 +1864,9 @@ Replace synthetic checks with pinned evaluation data. Keep the small public snap
 Use a stable prefix per suite and the same case IDs for all participants and repeats. Give each suite equal weight in the overall pass rate. Distinguish strict success, partial points, any success across repeats, consistent success, a trial deadline and an unscored execution error. Keep trials in the independent benchmark store. Limit detailed results to pages and send display summaries to other computers.
 
 Allow authenticated model host polls and inference streams to outlive the broker's shorter generic HTTP deadlines. Bound stream lifetime, release abandoned waiters and retain cancellation. A test broker covers this path. Deployment and a paired run are separate acceptance steps.
+
+## D-422 — Optional benchmark datasets and a saved judge (T-476)
+
+Keep the 12 small public snapshots bundled. Put personal datasets behind a settings gear with local import or authenticated download, pinned source checks and per-profile removal. Keep the benchmark entry point available offline. Group sample size, attempts, step limit, HLE mode and profile saving below the two selection lists using the ordinary settings rows.
+
+Offer one HLE selection per run. Choose its judge by computer and model in dataset settings and show the selection before starting. Pin the judge and revisions in profiles and results. Use a separate workspace for grading. Keep unsupported image delivery and missing grades distinct from incorrect answers. Never substitute another judge silently. Record the scope and caveats in the [audit guide](BENCHMARKS.md).

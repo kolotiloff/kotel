@@ -30,6 +30,12 @@ func dispatchBenchmark(ctx context.Context, handler any, request Request) Respon
 			return Response{Error: "unsupported"}
 		}
 		data, err = h.BenchmarksProgress()
+	case "benchmarks-judge":
+		h, ok := handler.(interface{ BenchmarksSetJudge(string) (any, error) })
+		if !ok {
+			return Response{Error: "unsupported"}
+		}
+		data, err = h.BenchmarksSetJudge(request.Alias)
 	case "benchmarks-start":
 		h, ok := handler.(interface {
 			BenchmarksStart(json.RawMessage) (any, error)

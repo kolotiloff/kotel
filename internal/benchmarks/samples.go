@@ -45,12 +45,16 @@ func DatasetNotices() string {
 }
 
 type sample struct {
-	ID                   string
-	Input, Code, Subject string
-	Checks               []constraint
-	Train, Tests         json.RawMessage
-	Functions            json.RawMessage
-	Answer               json.RawMessage
+	ID            string          `json:"id"`
+	Input         string          `json:"input"`
+	Answer        json.RawMessage `json:"answer"`
+	Image         string          `json:"image,omitempty"`
+	Free          bool            `json:"free,omitempty"`
+	pack          string
+	Code, Subject string          `json:",omitempty"`
+	Checks        []constraint    `json:",omitempty"`
+	Train, Tests  json.RawMessage `json:",omitempty"`
+	Functions     json.RawMessage `json:",omitempty"`
 }
 
 type sampleSet struct {
@@ -103,8 +107,32 @@ var publicSets = []sampleSet{
 	newSet("belebele-en", "reading", "eng_Latn", "Belebele · EN", "Понимание текста на английском языке", 900),
 }
 
+var publicRevisions = map[string]string{
+	"crux":          "190faf16d175b5847b0af05d937872b1fb395942",
+	"bbh":           "9ee07bd481feebf959a6b59d61ea57bdcf30964d",
+	"bfcl":          "6ea57973c7a6097fd7c5915698c54c17c5b1b6c8",
+	"arc2":          "f3283f727488ad98fe575ea6a5ac981e4a188e49",
+	"ifeval":        "966cd89545d6b6acfd7638bc708b98261ca58e84",
+	"mmlu-pro":      "b189ec765aa7ed75c8acfea42df31fdae71f97be",
+	"gsm8k":         "740312add88f781978c0658806c59bc2815b9866",
+	"belebele-ru":   "c8e56b6fb6e58e7000e648ffb8828375ac7c059b",
+	"belebele-en":   "c8e56b6fb6e58e7000e648ffb8828375ac7c059b",
+	"arc-easy":      "210d026faf9955653af8916fad021475a3f00453",
+	"arc-challenge": "210d026faf9955653af8916fad021475a3f00453",
+	"truthfulqa":    "d71c110897f5d31c5d7f309e7bc316c152f6f031",
+}
+
 func (s sampleSet) definition() SuiteDef {
-	return SuiteDef{ID: s.id, Category: s.category, Name: s.name, Desc: s.description, Count: s.count}
+	key, _, _ := strings.Cut(s.id, "~")
+	version := publicRevisions[key]
+	if key == "gpqa-diamond" {
+		version = packs[1].Version
+	}
+	if strings.HasPrefix(key, "hle-") {
+		version = packs[0].Version
+	}
+
+	return SuiteDef{Version: version, Images: key == "hle-full" || key == "hle-choice", Judge: key == "hle-full" || key == "hle-text", ID: s.id, Category: s.category, Name: s.name, Desc: s.description, Count: s.count}
 }
 
 // Use a fixed, nested selection for every participant, profile and repeat.
@@ -168,8 +196,11 @@ func (row sample) question(id string) string {
 func publicExercise(set sampleSet, row sample) suiteSpec {
 	def := set.definition()
 	def.Name += " · " + row.ID
-	return suiteSpec{caseID: row.ID, def: def, prepare: func(dir string) (string, error) {
+	return suiteSpec{item: &row, caseID: row.ID, def: def, prepare: func(dir string) (string, error) {
 		const instructions = "Solve the exercise using only the supplied data. Do not search for answers, use the network or access files outside this workspace. Write your final answer to answer.json as a JSON object with exactly one key, \"answer\". "
+		if row.Free {
+			return instructions + "Give the final answer as a JSON string. Include all requested parts and units, without explanation.\n\n" + row.Input, nil
+		}
 		switch set.id {
 		case "gsm8k":
 			return instructions + "Give just the final number as an integer, without units or thousands separators.\n\n" + row.Input, nil

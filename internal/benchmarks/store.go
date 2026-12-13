@@ -18,6 +18,8 @@ import (
 // Store persists benchmark profiles, runs, and trials in a dedicated
 // benchmarks.sqlite database separate from Kotel's main store.
 type Store struct {
+	packMu    sync.Mutex
+	packStamp string
 	private   []sampleSet
 	mu        sync.Mutex
 	db        *sql.DB
@@ -44,7 +46,9 @@ func OpenStore(dataRoot string) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	return &Store{db: db, path: dbPath, private: privateSets(dataRoot)}, nil
+	s := &Store{db: db, path: dbPath}
+	s.currentPrivate()
+	return s, nil
 }
 
 // Close closes the underlying SQLite connection.
@@ -122,6 +126,12 @@ CREATE TABLE IF NOT EXISTS benchmark_trials (
 	finished_at TEXT NOT NULL DEFAULT ''
 );
 
+CREATE TABLE IF NOT EXISTS benchmark_judges (
+    dataset TEXT PRIMARY KEY,
+    participant TEXT NOT NULL,
+    label TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_benchmark_trials_run ON benchmark_trials(run_id);
 CREATE INDEX IF NOT EXISTS idx_benchmark_runs_created ON benchmark_runs(created_at DESC);
 `
@@ -147,6 +157,8 @@ CREATE INDEX IF NOT EXISTS idx_benchmark_runs_created ON benchmark_runs(created_
 		{"benchmark_trials", "attempt", "INTEGER NOT NULL DEFAULT 1"},
 		{"benchmark_profiles", "task_limit", "INTEGER NOT NULL DEFAULT 0"},
 		{"benchmark_runs", "task_limit", "INTEGER NOT NULL DEFAULT 0"},
+		{"benchmark_profiles", "config_json", "TEXT NOT NULL DEFAULT '{}'"},
+		{"benchmark_runs", "config_json", "TEXT NOT NULL DEFAULT '{}'"},
 		{"benchmark_trials", "case_id", "TEXT NOT NULL DEFAULT ''"},
 	} {
 		if err := db.QueryRow("SELECT count(*) FROM pragma_table_info(?) WHERE name=?", col.table, col.name).Scan(&exists); err != nil {
@@ -200,15 +212,15 @@ func (s *Store) SaveProfile(p Profile) (Profile, error) {
 		return Profile{}, err
 	}
 	_, err = s.db.Exec(`
-		INSERT INTO benchmark_profiles (id, name, participants_json, benchmarks_json, created_at, last_run_at, repeats, task_limit)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO benchmark_profiles (id, name, participants_json, benchmarks_json, created_at, last_run_at, repeats, task_limit, config_json)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			name = excluded.name,
-			repeats=excluded.repeats, task_limit=excluded.task_limit,
+			repeats=excluded.repeats, task_limit=excluded.task_limit, config_json=excluded.config_json,
 			participants_json = excluded.participants_json,
 			benchmarks_json = excluded.benchmarks_json,
 			last_run_at = CASE WHEN excluded.last_run_at <> '' THEN excluded.last_run_at ELSE benchmark_profiles.last_run_at END
-	`, p.ID, p.Name, string(pJSON), string(bJSON), p.CreatedAt, p.LastRunAt, p.Repeats, p.TaskLimit)
+	`, p.ID, p.Name, string(pJSON), string(bJSON), p.CreatedAt, p.LastRunAt, p.Repeats, p.TaskLimit, p.Config.encoded())
 	return p, err
 }
 
@@ -236,7 +248,7 @@ func (s *Store) ListProfiles() ([]Profile, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	rows, err := s.db.Query(`
-		SELECT id, name, participants_json, benchmarks_json, created_at, last_run_at, repeats, task_limit
+		SELECT id, name, participants_json, benchmarks_json, created_at, last_run_at, repeats, task_limit, config_json
 		FROM benchmark_profiles
 		ORDER BY CASE WHEN last_run_at <> '' THEN last_run_at ELSE created_at END DESC
 	`)
@@ -247,10 +259,11 @@ func (s *Store) ListProfiles() ([]Profile, error) {
 	out := []Profile{}
 	for rows.Next() {
 		var p Profile
-		var pJSON, bJSON string
-		if err := rows.Scan(&p.ID, &p.Name, &pJSON, &bJSON, &p.CreatedAt, &p.LastRunAt, &p.Repeats, &p.TaskLimit); err != nil {
+		var pJSON, bJSON, cfgJSON string
+		if err := rows.Scan(&p.ID, &p.Name, &pJSON, &bJSON, &p.CreatedAt, &p.LastRunAt, &p.Repeats, &p.TaskLimit, &cfgJSON); err != nil {
 			return nil, err
 		}
+		_ = json.Unmarshal([]byte(cfgJSON), &p.Config)
 		_ = json.Unmarshal([]byte(pJSON), &p.Participants)
 		_ = json.Unmarshal([]byte(bJSON), &p.Benchmarks)
 		p.Participants = nonNilStrings(p.Participants)
@@ -291,9 +304,9 @@ func (s *Store) CreateRun(r Run) (Run, error) {
 		return Run{}, err
 	}
 	_, err = s.db.Exec(`
-		INSERT INTO benchmark_runs (id, profile_id, profile_name, note, kotel_version, grader_version, status, participants_json, benchmarks_json, created_at, finished_at, repeats, task_limit)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, r.ID, r.ProfileID, r.ProfileName, r.Note, r.KotelVersion, r.GraderVersion, r.Status, string(pJSON), string(bJSON), r.CreatedAt, r.FinishedAt, r.Repeats, r.TaskLimit)
+		INSERT INTO benchmark_runs (id, profile_id, profile_name, note, kotel_version, grader_version, status, participants_json, benchmarks_json, created_at, finished_at, repeats, task_limit, config_json)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, r.ID, r.ProfileID, r.ProfileName, r.Note, r.KotelVersion, r.GraderVersion, r.Status, string(pJSON), string(bJSON), r.CreatedAt, r.FinishedAt, r.Repeats, r.TaskLimit, r.Config.encoded())
 	if err != nil {
 		return Run{}, err
 	}
@@ -384,7 +397,7 @@ func (s *Store) listRuns(limit int, includeTrials, terminalOnly bool, before str
 		limit = 50
 	}
 	rows, err := s.db.Query(`
-		SELECT id, profile_id, profile_name, note, kotel_version, grader_version, status, participants_json, benchmarks_json, created_at, finished_at, repeats, task_limit
+		SELECT id, profile_id, profile_name, note, kotel_version, grader_version, status, participants_json, benchmarks_json, created_at, finished_at, repeats, task_limit, config_json
 		FROM benchmark_runs
         WHERE (?=0 OR status<>'running')
         AND (?='' OR (created_at,rowid)<(SELECT created_at,rowid FROM benchmark_runs WHERE id=?))
@@ -397,11 +410,12 @@ func (s *Store) listRuns(limit int, includeTrials, terminalOnly bool, before str
 	var runs []Run
 	for rows.Next() {
 		var r Run
-		var pJSON, bJSON string
-		if err := rows.Scan(&r.ID, &r.ProfileID, &r.ProfileName, &r.Note, &r.KotelVersion, &r.GraderVersion, &r.Status, &pJSON, &bJSON, &r.CreatedAt, &r.FinishedAt, &r.Repeats, &r.TaskLimit); err != nil {
+		var pJSON, bJSON, cfgJSON string
+		if err := rows.Scan(&r.ID, &r.ProfileID, &r.ProfileName, &r.Note, &r.KotelVersion, &r.GraderVersion, &r.Status, &pJSON, &bJSON, &r.CreatedAt, &r.FinishedAt, &r.Repeats, &r.TaskLimit, &cfgJSON); err != nil {
 			rows.Close()
 			return nil, err
 		}
+		_ = json.Unmarshal([]byte(cfgJSON), &r.Config)
 		_ = json.Unmarshal([]byte(pJSON), &r.Participants)
 		_ = json.Unmarshal([]byte(bJSON), &r.Benchmarks)
 		if r.Participants == nil {
@@ -512,17 +526,18 @@ func (s *Store) runReport(runID string, offset int) (Run, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var r Run
-	var pJSON, bJSON string
+	var pJSON, bJSON, cfgJSON string
 	err := s.db.QueryRow(`
-		SELECT id, profile_id, profile_name, note, kotel_version, grader_version, status, participants_json, benchmarks_json, created_at, finished_at, repeats, task_limit
+		SELECT id, profile_id, profile_name, note, kotel_version, grader_version, status, participants_json, benchmarks_json, created_at, finished_at, repeats, task_limit, config_json
 		FROM benchmark_runs WHERE id = ?
-	`, strings.TrimSpace(runID)).Scan(&r.ID, &r.ProfileID, &r.ProfileName, &r.Note, &r.KotelVersion, &r.GraderVersion, &r.Status, &pJSON, &bJSON, &r.CreatedAt, &r.FinishedAt, &r.Repeats, &r.TaskLimit)
+	`, strings.TrimSpace(runID)).Scan(&r.ID, &r.ProfileID, &r.ProfileName, &r.Note, &r.KotelVersion, &r.GraderVersion, &r.Status, &pJSON, &bJSON, &r.CreatedAt, &r.FinishedAt, &r.Repeats, &r.TaskLimit, &cfgJSON)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Run{}, false, nil
 	}
 	if err != nil {
 		return Run{}, false, err
 	}
+	_ = json.Unmarshal([]byte(cfgJSON), &r.Config)
 	_ = json.Unmarshal([]byte(pJSON), &r.Participants)
 	_ = json.Unmarshal([]byte(bJSON), &r.Benchmarks)
 	if r.Participants == nil {
@@ -835,4 +850,27 @@ func nonNilStrings(in []string) []string {
 		return []string{}
 	}
 	return in
+}
+
+// HLEJudge keeps the selected identity even while its computer is offline.
+// Run and profile records separately pin the judge used for that comparison.
+func (s *Store) HLEJudge() (id, label string, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	err = s.db.QueryRow("SELECT participant,label FROM benchmark_judges WHERE dataset='hle'").Scan(&id, &label)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return
+}
+
+func (s *Store) SetHLEJudge(id, label string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if id == "" {
+		_, err := s.db.Exec("DELETE FROM benchmark_judges WHERE dataset='hle'")
+		return err
+	}
+	_, err := s.db.Exec("INSERT OR REPLACE INTO benchmark_judges(dataset,participant,label) VALUES('hle',?,?)", id, label)
+	return err
 }

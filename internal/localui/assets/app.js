@@ -179,7 +179,8 @@ window.kotelWindowReady=(async () => {
     const menu=document.createElement('div');menu.id=select.id+'-menu';menu.className='am-select-menu am-value-menu';menu.setAttribute('popover','auto');menu.setAttribute('role',searchable?'dialog':'listbox');menu.setAttribute('aria-label',label);menu.tabIndex=-1;
     let search,empty,allowedValues;
     const list=searchable?el('div',undefined,'am-draft-model-options'):menu;
-    const grouped=['task-draft-model','answer-model'].includes(select.id);
+    const grouped=['task-draft-model','answer-model','dataset-judge'].includes(select.id);
+    const optionProvider=opt=>opt?.dataset.groupProvider||opt?.value.split(':',1)[0];
     const groups=new Map();
     if(searchable){
       menu.classList.add('am-searchable-select');
@@ -231,7 +232,7 @@ window.kotelWindowReady=(async () => {
           value.removeAttribute('title');
           trigger.removeAttribute('aria-description');
         }
-        const provider=grouped&&names[currentValue?.split(':',1)[0]];
+        const provider=grouped&&names[optionProvider(option)];
         if(provider&&currentLabel.startsWith(provider+' ')){
           value.replaceChildren(el('span',provider,'am-model-trigger-provider'),
             el('span',currentLabel.slice(provider.length),'am-muted'));
@@ -258,14 +259,14 @@ window.kotelWindowReady=(async () => {
       const indexes=Array.from(select.options,(_,index)=>index).filter(index=>!allowedValues||allowedValues.has(select.options[index].value));
       if(grouped){
         const order=Object.keys(names);
-        const rank=index=>order.indexOf(select.options[index].value.split(':',1)[0]);
+        const rank=index=>order.indexOf(optionProvider(select.options[index]));
         indexes.sort((left,right)=>rank(left)-rank(right));
       }
       let teamMenuStarted=false;
       indexes.forEach(index=>{
         const option=select.options[index];
         const row=document.createElement('div');row.className='am-select-option';row.setAttribute('role','option');row.setAttribute('aria-selected',String(option.selected));row.tabIndex=-1;
-        const provider=grouped?option.value.split(':',1)[0]:'';
+        const provider=grouped?optionProvider(option):'';
         let section=list;
         if(select.id==='task-draft-computer'&&option.dataset.network){
           if(!teamMenuStarted){list.append(el('div',tr('Команда','team'),'am-team-menu-title am-muted'));teamMenuStarted=true;}
@@ -582,7 +583,8 @@ window.kotelWindowReady=(async () => {
   async function postAPI(path,body,timeout=6000,keepalive=false){
     let response;
     // No answer means the result is unknown, not that nothing happened.
-    try{response=await fetch(path,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(timeout),keepalive});}
+    const file=body instanceof Blob;
+    try{response=await fetch(path,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':file?'application/octet-stream':'application/json'},body:file?body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(timeout),keepalive});}
     catch(_){const error=Error(tr('Ответ не получен, результат неизвестен. Проверьте состояние, прежде чем повторять.'));error.state='unconfirmed';throw error;}
     let result={};try{result=await response.json()||{};}catch(_){}
     if(response.ok&&result.ok===true)return result;
@@ -8794,7 +8796,9 @@ window.kotelWindowReady=(async () => {
     }
     renderNotices();
     if(tab==='server')renderNetworkRoster();
-    $('list-toggle').hidden=!view?.project||(!taskSidebarPreview&&tab!=='tasks');if(tab==='server'||tab==='settings')loadServer();if(tab==='project')renderProjectPage();if(tab==='stats')reloadStats();if(tab==='agents')renderAgents();$('screen-title').textContent={tasks:tr('Задачи'),settings:tr('Настройки программы'),agents:tr('Агенты'),voice:tr('Диктовка'),speech:tr('Озвучка'),notifications:tr('Уведомления'),project:tr('Проекты'),server:tr('Сеть'),stats:tr('Статистика')}[tab];startWindowWatch();
+    $('list-toggle').hidden=!view?.project||(!taskSidebarPreview&&tab!=='tasks');if(tab==='server'||tab==='settings')loadServer();if(tab==='project')renderProjectPage();if(tab==='stats')reloadStats();if(tab==='agents')renderAgents();
+    if(tab==='datasets')window.showBenchmarkPacks?.();
+    $('screen-title').textContent={datasets:tr('Бенчмарки'),tasks:tr('Задачи'),settings:tr('Настройки программы'),agents:tr('Агенты'),voice:tr('Диктовка'),speech:tr('Озвучка'),notifications:tr('Уведомления'),project:tr('Проекты'),server:tr('Сеть'),stats:tr('Статистика')}[tab];startWindowWatch();
     if(tab==='settings')pollSleepSetting();
     if(tab==='voice')composerDictation?.refreshModels();
     if(tab==='speech')conversationAudio?.send('state');
@@ -11061,6 +11065,7 @@ window.kotelWindowReady=(async () => {
     const sectionIcons=[
       ['project',svgIcon(['M4 6h5l2 2h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z'])],
       ['agents',svgIcon(['M7 7h10a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4v-5a4 4 0 0 1 4-4ZM12 7V3m-2 0h4M8.5 12v1m7-1v1M10 16.5h4'])],
+      ['datasets',svgIcon(['M3 18a10 10 0 1 1 18 0M12 15l5-6M5 12h1M12 6v1M18 12h1M10 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0'])],
       ['server',svgIcon(['M9 2h6v5H9zM12 7v5M5 16v-4h14v4M2 16h6v5H2zM16 16h6v5h-6z'])],
     ];
     for(const [section,icon] of sectionIcons){
@@ -11238,7 +11243,8 @@ window.kotelWindowReady=(async () => {
     groupSelect.addEventListener('change',()=>{remember('kotel-sidebar-group',groupSelect.value);renderMachines();});
   }
   $('lang-select').value=amLang;enhanceSelect($('lang-select'));enhanceSelect($('theme-select'));enhanceSelect($('project-select'),false,sidebarFilterIcon);enhanceSelect($('project-select-second'));enhanceSelect($('agent-filter'),false,sidebarFilterIcon);enhanceSelect($('stats-project'));enhanceSelect($('stats-agent'));enhanceSelect($('stats-model'));enhanceSelect($('host-scope'));enhanceSelect($('host-address'));
-  for(const id of ['bench-source','bench-cat-select','bench-run-select','bench-compare-select','bench-create-computer','bench-create-preset','bench-size','bench-repeats'])if($(id))enhanceSelect($(id));
+  for(const id of ['bench-source','bench-cat-select','bench-run-select','bench-compare-select','bench-create-computer','bench-create-preset','bench-size','bench-repeats','dataset-computer','bench-steps','bench-hle'])if($(id))enhanceSelect($(id));
+  if($('dataset-judge'))enhanceSelect($('dataset-judge'),true);
   if($('local-ep-engine'))enhanceSelect($('local-ep-engine'));
   if($('local-ep-mem'))enhanceSelect($('local-ep-mem'));
   if($('local-ep-load'))enhanceSelect($('local-ep-load'));

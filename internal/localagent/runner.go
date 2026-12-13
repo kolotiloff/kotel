@@ -31,6 +31,7 @@ func callSignature(tc ToolCall) string {
 
 // RunOptions configures one execution of Kotel's built-in local harness.
 type RunOptions struct {
+	BenchmarkImage              []byte
 	WaitSession                 func(context.Context) error
 	HarnessRoot, HarnessVersion string
 	SessionID                   string
@@ -325,8 +326,8 @@ stepLoop:
 		}
 		thinkingOpen := false
 		turnRes, err := redirectableChat(ctx, client, ChatRequest{
-			Model:           model,
-			Messages:        history,
+			Model:    model,
+			Messages: history, Image: opts.BenchmarkImage,
 			Tools:           tools,
 			ReasoningEffort: profile.Effort,
 		}, StreamCallbacks{

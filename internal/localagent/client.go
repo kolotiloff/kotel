@@ -17,6 +17,7 @@ import (
 
 // ChatRequest is one turn sent to an OpenAI-compatible chat completions server.
 type ChatRequest struct {
+	Image           []byte    `json:"-"`
 	Model           string    `json:"model"`
 	Messages        []Message `json:"messages"`
 	Tools           []ToolDef `json:"tools,omitempty"`
@@ -155,7 +156,7 @@ func (c *OpenAIClient) StreamChat(ctx context.Context, req ChatRequest, cb Strea
 		IncludeUsage bool `json:"include_usage"`
 	}{IncludeUsage: true}
 
-	payload, err := json.Marshal(req)
+	payload, err := chatPayload(req)
 	if err != nil {
 		return ChatResult{}, err
 	}

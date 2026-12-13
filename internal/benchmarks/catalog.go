@@ -23,10 +23,13 @@ func Catalog() []SuiteDef {
 }
 
 type suiteSpec struct {
-	caseID  string
-	def     SuiteDef
-	prepare func(dir string) (string, error)
-	verify  func(dir, reply string) (float64, bool, string)
+	verifyVision, rejectVision bool
+	item                       *sample
+	judge                      *Participant
+	caseID                     string
+	def                        SuiteDef
+	prepare                    func(dir string) (string, error)
+	verify                     func(dir, reply string) (float64, bool, string)
 }
 
 func dataset(id string) (sampleSet, bool) {

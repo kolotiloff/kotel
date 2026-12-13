@@ -1,6 +1,9 @@
 package benchmarks
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 // Category groups related benchmark suites in the UI and MCP reports.
 type Category struct {
@@ -10,6 +13,9 @@ type Category struct {
 
 // SuiteDef describes a selectable benchmark suite in the built-in catalog.
 type SuiteDef struct {
+	Version  string `json:"version,omitempty"`
+	Images   bool   `json:"images,omitempty"`
+	Judge    bool   `json:"judge,omitempty"`
 	Count    int    `json:"count,omitempty"`
 	ID       string `json:"id"`
 	Name     string `json:"name"`
@@ -61,7 +67,17 @@ type Participant struct {
 }
 
 // Profile is a reusable preset of participants and benchmark suites.
+type Config struct {
+	JudgeID    string            `json:"judge_id,omitempty"`
+	JudgeLabel string            `json:"judge_label,omitempty"`
+	Steps      int               `json:"max_steps,omitempty"`
+	Versions   map[string]string `json:"versions,omitempty"`
+}
+
+func (c Config) encoded() string { b, _ := json.Marshal(c); return string(b) }
+
 type Profile struct {
+	Config
 	TaskLimit    int      `json:"task_limit,omitempty"`
 	Repeats      int      `json:"repeats,omitempty"`
 	ID           string   `json:"id"`
@@ -135,6 +151,7 @@ type Outcome struct {
 
 // Run is one timestamped benchmark execution across a set of participants and suites.
 type Run struct {
+	Config
 	NextOffset    int                           `json:"next_offset,omitempty"`
 	Counts        map[string]int                `json:"counts,omitempty"`
 	TaskLimit     int                           `json:"task_limit,omitempty"`
@@ -172,6 +189,8 @@ type ActiveRunProgress struct {
 
 // StartRunRequest starts a new benchmark run.
 type StartRunRequest struct {
+	Config
+	Judge          *Participant  `json:"-"`
 	TaskLimit      int           `json:"task_limit,omitempty"`
 	Repeats        int           `json:"repeats,omitempty"`
 	ProfileID      string        `json:"profile_id,omitempty"`
@@ -191,6 +210,8 @@ type ReportSource struct {
 
 // StateView is the full payload returned to the Benchmarks UI and MCP tools.
 type StateView struct {
+	JudgeID      string             `json:"judge_id,omitempty"`
+	JudgeLabel   string             `json:"judge_label,omitempty"`
 	Computers    []ReportSource     `json:"computers,omitempty"`
 	Sources      []ReportSource     `json:"sources,omitempty"`
 	Categories   []Category         `json:"categories"`

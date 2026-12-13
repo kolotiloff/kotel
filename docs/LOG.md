@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-13 — T-476 — Dataset settings and HLE grading
+
+Codex updated [PR #391](https://github.com/kolotiloff/kotel/pull/391). Added native optional pack installation and removal, four HLE modes, a saved judge and a common launch settings card. Verified the pinned imports locally without committing licensed data. An offline exercise with test doubles covered all 2,500 HLE questions, 342 images and 1,909 grading requests. Checked settings spacing and model selection in Chromium and WebKit. See D-422 for the decision and the handoff for remaining paired acceptance.
+
 ## 2026-12-13 — T-476 — Offline benchmarks and delayed model streams
 
 Codex prepared `feat/t-476-benchmark-coverage` on the T-475 branch. Added pinned datasets, optional local imports, deterministic limits, repeat metrics, paged history and broker deadline handling. Recorded sources and reproduction in [BENCHMARKS.md](BENCHMARKS.md). The full check passed before the last catalog expansion. Verified the expanded data offline, with focused race tests and Chromium and WebKit checks. Paired acceptance remains open.
