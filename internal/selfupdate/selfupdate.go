@@ -43,9 +43,11 @@ type Status struct {
 
 // Updater checks the channel and installs a verified update.
 type Updater struct {
-	Channel    updatefeed.Channel
-	Executable string // the program file the person started, symlinks resolved
-	Running    int    // build number of the running program
+	// ExpectedDigest pins a transfer to the package authorized by the sender.
+	ExpectedDigest string
+	Channel        updatefeed.Channel
+	Executable     string // the program file the person started, symlinks resolved
+	Running        int    // build number of the running program
 	// Sync downloads newer signed metadata and archive into Channel, or does
 	// nothing. Replaced in tests.
 	Sync func(ctx context.Context) error
@@ -291,6 +293,9 @@ func (u *Updater) apply(ctx context.Context) (string, string, error) {
 	m, err := u.Channel.Load()
 	if err != nil {
 		return "", "", fmt.Errorf("нет проверенного обновления: %w", err)
+	}
+	if u.ExpectedDigest != "" && u.ExpectedDigest != m.SHA256 {
+		return "", "", errors.New("пакет подменён во время установки")
 	}
 	if m.Build <= u.Running {
 		return "", "", errors.New("установлена та же или более новая версия")

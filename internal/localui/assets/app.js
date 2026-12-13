@@ -1914,6 +1914,12 @@ window.kotelWindowReady=(async () => {
             add(tr('Удалить из сети'),()=>confirmRemovePeer(peer));
         }
       }
+      const installed=peer&&peerInstalledVersion(peer);
+      if(peer&&peerFresh(peer)&&!peer.reconnecting&&!updateInProgress(updateMark(peer))&&
+        (updateBuildNumber(installed)>=474||isStableVersion(installed)&&versionOlder('1.0.40',installed))){
+        items.push({text:tr('Передать обновление'),pick:()=>askConfirm(tr('Передать обновление на ')+(peer.name||tr('компьютер'))+'?',
+          tr('Котёл отправит подходящий подписанный пакет с этого компьютера. После завершения задач программа перезапустится.'),tr('Передать'),()=>requestUpdate(peer,'send-update'),true)});
+      }
       popMenu(x,y,items,null,device,target);
     }
     target.setAttribute('aria-haspopup','menu');
@@ -1985,10 +1991,10 @@ window.kotelWindowReady=(async () => {
   // Asking another computer to update itself (T-078). Its answers arrive
   // with the server status and show as notices in the window;
   // the card only says while it is under way.
-  async function requestUpdate(peer){
+  async function requestUpdate(peer,action='update'){
     const network=updateNetwork();
     try{
-      const answer=await postAPI('/api/server-action',{action:'update',device:peer.id},28000);
+      const answer=await postAPI('/api/server-action',{action,device:peer.id},28000);
       if(answer?.result&&network===updateNetwork())server=answer.result;
       return '';
     }catch(error){

@@ -109,6 +109,10 @@ type PendingUpdate struct {
 // same computer is refused while the first one waits, is queued, or is
 // installing.
 func (s *Store) RequestNetUpdate(computer, project string) (string, error) {
+	return s.requestUpdate(computer, project, nil)
+}
+
+func (s *Store) requestUpdate(computer, project string, offer *updatePacket) (string, error) {
 	if project != "" && !ValidProjectName(project) {
 		return "", fmt.Errorf("%w: unknown project", ErrRejected)
 	}
@@ -119,6 +123,9 @@ func (s *Store) RequestNetUpdate(computer, project string) (string, error) {
 			return err
 		}
 		if computer == "" || computer == self {
+			if offer != nil {
+				return fmt.Errorf("%w: выберите другой компьютер", ErrRejected)
+			}
 			id, err = s.queueLocalUpdate(tx, project)
 			return err
 		}
@@ -160,13 +167,24 @@ func (s *Store) RequestNetUpdate(computer, project string) (string, error) {
 			return err
 		}
 		id = "upd-" + r[:16]
+		kind := "update_request"
+		if offer != nil {
+			if buildinfo.IsStable(p.Version) && !buildinfo.Older("1.0.40", p.Version) || buildinfo.LegacyBuild(p.Version) > 0 && buildinfo.LegacyBuild(p.Version) < 474 {
+				return fmt.Errorf("%w: сначала установите на этом компьютере версию с приёмом пакетов", ErrRejected)
+			}
+			id = "upd-p" + r[:16]
+			kind = packageOffer
+			if err := rememberOffer(tx, computer, id, offer.digests); err != nil {
+				return err
+			}
+		}
 		at := now()
 		if _, err := tx.Exec(`INSERT INTO net_updates(peer,id,broker,state,version,text,project,created_at,updated_at) VALUES (?,?,?,?,'','',?,?,?)
  ON CONFLICT(peer) DO UPDATE SET id=excluded.id,broker=excluded.broker,state=excluded.state,version='',text='',project=excluded.project,created_at=excluded.created_at,updated_at=excluded.updated_at`,
 			computer, id, broker, UpdateWaiting, project, at, at); err != nil {
 			return err
 		}
-		return enqueueNet(tx, broker, computer, "update."+id, id, netBody{Kind: "update_request", Task: id, Project: project})
+		return enqueueNet(tx, broker, computer, "update."+id, id, netBody{Kind: kind, Task: id, Project: project, Package: offer})
 	})
 	return id, err
 }
@@ -739,6 +757,12 @@ func insertProjectNoticeEvent(tx *sql.Tx, project, kind, text, created string) e
 // applyUpdateRequest records another computer's request; the client
 // answers it.
 func applyUpdateRequest(tx *sql.Tx, from netLink, b netBody) error {
+	if IsPackageUpdate(from.task) {
+		return nil
+	}
+	return storeUpdateRequest(tx, from, b)
+}
+func storeUpdateRequest(tx *sql.Tx, from netLink, b netBody) error {
 	project := ""
 	if ValidProjectName(b.Project) {
 		project = b.Project
@@ -784,7 +808,7 @@ func applyUpdateReply(tx *sql.Tx, from netLink, b netBody) error {
 // updateUndeliverable handles an update message the broker refused because
 // its recipient left the network: the request fails; a reply is dropped.
 func updateUndeliverable(tx *sql.Tx, kind, id string) error {
-	if kind != "update_request" {
+	if kind != "update_request" && kind != packageOffer && kind != packagePart {
 		return nil
 	}
 	var project, peer string

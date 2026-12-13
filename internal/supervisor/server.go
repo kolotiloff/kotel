@@ -189,6 +189,10 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 		if err := s.store.SetAutoUpdate(in.On); err != nil {
 			return nil, err
 		}
+	case "send-update":
+		if _, err := s.store.RequestPackageUpdate(in.Device, ""); err != nil {
+			return nil, err
+		}
 	case "update":
 		// Another computer of the network installs the newest signed
 		// update (T-078); its answer arrives through the mailbox.
@@ -199,7 +203,7 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 		return nil, errors.New("неизвестное действие сервера")
 	}
 	switch action {
-	case "update", "cancel-update":
+	case "update", "send-update", "cancel-update":
 		select {
 		case s.networkWake <- struct{}{}:
 		default:

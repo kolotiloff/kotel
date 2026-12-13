@@ -2,6 +2,12 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-13 — T-474 — Signed transfers on the paired network
+
+Codex added a verified package cache, explicit computer menu, CLI and coordinator actions, bounded transfer windows and installation through the existing updater. See [PR #389](https://github.com/kolotiloff/kotel/pull/389) and D-419. The Mac preview ran against the existing profile after a backup and an upgrade and rollback check on a copy. Separate signing material and launch helpers stayed outside the repository.
+
+Passed `bash scripts/check.sh` including race tests, the window update scenarios in Chromium and WebKit, the Swift build, package signature checks and a real arm64 archive transfer over a local broker. A physical Windows x64 pilot accepted a macOS sender's package and reported the new build in about two minutes. Four new test conversations completed 12 turns. All four recalled their individual markers. One returned a different first line without a recorded tool event. The larger model's external runner took about 56, 8 and 58 seconds for the three turns. The archive passed transfer checks on macOS but installation on a second Mac remains untested. No public release.
+
 ## 2026-12-13 — T-473 — Remote archive feedback
 
 Codex added a pending archive row and refreshed task catalogs on each side of an edit in [PR #389](https://github.com/kolotiloff/kotel/pull/389). The full local check passed. Chromium and WebKit covered metadata, archive paging and scrolling and shared chat. Paired broker tests exercised both storage layouts.

@@ -15,7 +15,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     let cursor = 1, mark, wake, releaseCancel, downloadProgress, releaseChecked, holdVersionCheck;
     let holdServer, desktopSettings=false;
     const cancellations=[];
-    const updateRequests=[];
+    const updateRequests=[], transfers=[];
     let cancelResponse='ok';
     let published='1.0.1-preview.104';
     function publish(state, version, id = 'upd-fixture') {
@@ -42,6 +42,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
           if (body.cursor === String(cursor)) await new Promise(resolve => {wake = resolve;});
           return route.fulfill({json:{ok:true,result:{broker:'fixture', self:'host', cursor:String(cursor), marks:mark?{'dev-pc':mark}:{}}}});
         }
+        if (body.action === 'send-update') transfers.push(body.device);
         if (body.action === 'update') {
           updateRequests.push(body.device);
           publish('waiting');
@@ -104,6 +105,23 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await header.click({button:'right'});
     await menu.getByRole('menuitem',{name:'Проверить обновления'}).waitFor();
     await page.keyboard.press('Escape');
+    for (const version of ['1.0.40','0.0.0-preview.474','1.0.41']) {
+      peer.version=version;
+      await refreshServer();
+      await header.click({button:'right'});
+      const offer=menu.getByRole('menuitem',{name:'Передать обновление',exact:true});
+      if(version==='1.0.40'){
+        assert.equal(await offer.count(),0);
+        await page.keyboard.press('Escape');
+        continue;
+      }
+      await offer.click();
+      assert.equal(await page.locator('#confirm-go').innerText(),'Передать');
+      await page.locator(version==='1.0.41'?'#confirm-go':'#confirm-cancel').click();
+      await page.locator('#confirm-dialog').waitFor({state:'hidden'});
+    }
+    assert.deepEqual(transfers,['dev-pc']);
+    assert.deepEqual(updateRequests,[]);
     peer.version=oldVersion;
     await refreshServer();
     await arrow.waitFor();

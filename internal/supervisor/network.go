@@ -591,6 +591,12 @@ func (s *Supervisor) applyInbox(ctx context.Context, n broker.Network, messages 
 		if handled {
 			continue
 		}
+		if handled, err := s.store.ApplyPackageFrame(n.BrokerID, core.NetIncoming{Seq: m.Seq, From: m.From, OpID: m.OpID, Body: m.Body}); handled {
+			if err != nil {
+				return "не удалось принять пакет обновления: " + err.Error()
+			}
+			continue
+		}
 		if desc, progress := core.NetDescribe(m.Body); !progress {
 			journal.Printf("received from %s: %s", s.peerName(m.From), desc)
 		}

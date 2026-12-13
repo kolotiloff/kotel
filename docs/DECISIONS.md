@@ -1842,3 +1842,9 @@ A background refresh must not close the new-task model picker. Avoid redundant d
 ## D-418 — Remote archive feedback (T-473)
 
 D-264 still governs task ownership. Show the archive move while the exact completed revision is pending. Keep that overlay separate from the stored task and drop it if the request fails, the result is uncertain, or a different revision appears. Retain failure notices. A confirmed archive row replaces the success notice. Exchange catalogs once per committed edit batch and retain periodic synchronization as a fallback.
+
+## D-419 — Signed updates over the paired network (T-474)
+
+Offer packages only on an explicit request for a paired computer. The receiver selects a compatible newer build for its own OS and CPU. Use the existing broker, delivery tracking, work checks and update replies. A request for a local package must never silently trigger a public download. The sender may cache verified packages for other platforms without changing its own active version.
+
+The receiver trusts its compiled signing key. Verify the manifest, size, digest and archive signature locally. Bind installation to the request and package and confirm the expected build, version and revision on return. Keep preview keys and packages separate from the release channel. macOS hands the verified package to the open app. Keep interrupted or uncertain operations explicit and do not retry on a timeout.
