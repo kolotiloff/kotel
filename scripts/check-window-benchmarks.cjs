@@ -749,6 +749,7 @@ const errors = [];
     await page.locator('#bench-run-select option[value=create]').waitFor({state:'attached'});
     await page.click('#bench-new-btn');
     const note=create.locator('#bench-create-note');
+    const summary=create.locator('#bench-create-summary');
     const autoTitle='Codex Luna 6 High и Kotel Orion Low — 16 заданий';
     assert.equal(await note.inputValue(),autoTitle);
     const computer=page.getByRole('button',{name:'Компьютер для бенчмарка'});
@@ -823,7 +824,7 @@ const errors = [];
     const sections=['Программирование','Агенты и MCP','Рассуждение','Kotel'];
     assert.deepEqual(await page.locator('#bench-create-suites [role=group]').evaluateAll(groups=>groups.map(n=>n.getAttribute('aria-label'))),sections);
     assert.deepEqual(await page.locator('#bench-create-preset option').allTextContents(),['Все',...sections]);
-    assert.equal(await page.innerText('#bench-create-summary'),'2 варианта × 16 бенчмарков');
+    assert.equal(await summary.innerText(),'Проверим 2 модели на 16 бенчмарках');
     assert.equal((await choices.innerText()).split(office).length,2);
     assert.equal(await choices.locator('[role=switch][aria-checked=true]').count(),2);
     assert.equal(await choices.locator('button[value=runner]').isChecked(),false);
@@ -859,15 +860,20 @@ const errors = [];
         const list=cards[1].parentElement.getBoundingClientRect();
         const input=dialog.querySelector('#bench-create-note').getBoundingClientRect();
         const title=dialog.querySelector('label[for=bench-create-note] span').getBoundingClientRect();
+        const [computerFilter,suiteFilter]=[...dialog.querySelectorAll('.am-bench-field-head .am-select-trigger')].map(n=>n.getBoundingClientRect());
+        const firstSuite=cards[1].querySelector('.am-bench-choice-row').getBoundingClientRect();
         return {
           compact:[...dialog.querySelectorAll('.am-bench-model-name')].every(n=>n.offsetHeight===20 &&
             (n.parentNode.querySelector(':disabled') || n.parentNode.offsetHeight===28)),
           noteInline:input.left>title.right && Math.abs(input.top+input.height/2-title.top-title.height/2)<=1 &&
-            Math.abs(title.left-computers.left)<=1 && Math.abs(input.right-computers.right)<=1 && input.width>100,
+            Math.abs(title.left-computers.left)<=1 && Math.abs(input.right-computers.right)<=1 && input.width>100 &&
+            Math.abs(input.left-computerFilter.left)<=1 && Math.abs(input.width-computerFilter.width)<=1 &&
+            Math.abs(suiteFilter.width-input.width)<=1 && Math.abs(suiteFilter.right-list.right)<=1 &&
+            (computers.width<400 || Math.abs(input.width-224)<=1),
           profileAligned:profile.matches('.am-card') && Math.abs(card.right-list.right)<=1 &&
             Math.abs(card.left-list.left)<=1 && Math.abs(card.top-list.bottom-16)<=1 && label.left>=card.left+16 &&
             Math.abs(button(profile).right-button(rows.at(-1)).right)<=1 &&
-            Math.abs(button(profile).left-label.right-8)<=1 && label.height<=40,
+            Math.abs(label.left-firstSuite.left)<=1 && button(profile).left-label.right>=7 && label.height<=40,
           rightAligned:rows.every(n=>{
             const box=button(n),heading=n.firstElementChild.getBoundingClientRect();
             return Math.abs(box.right-n.getBoundingClientRect().right)<=1 && box.left>heading.right &&
@@ -906,9 +912,10 @@ const errors = [];
     assert.equal(await preset.innerText(),'Все');
     await page.locator('#bench-create-suites [role=switch]').first().click();
     assert.equal(await preset.innerText(),'Свой набор');
+    assert.equal(await summary.innerText(),'Проверим 3 модели на 15 бенчмарках');
     assert.equal(await note.inputValue(),'Codex Luna 6 High, Kotel Orion Low и ещё 1 — 15 заданий');
     await chooseSet('Все');
-    assert.equal(await page.innerText('#bench-create-summary'),'3 варианта × 16 бенчмарков');
+    assert.equal(await summary.innerText(),'Проверим 3 модели на 16 бенчмарках');
     for (const [index,name] of sections.entries()) {
       await chooseSet(name);
       assert.ok((await note.inputValue()).endsWith(' — '+name));
@@ -925,6 +932,10 @@ const errors = [];
     await reasoning.nth(0).click();
     await reasoning.nth(1).click();
     assert.ok((await note.inputValue()).endsWith(' — Расписание задач'));
+    assert.equal(await summary.innerText(),'Проверим 1 модель на 1 бенчмарке');
+    await reasoning.nth(2).click();
+    assert.equal(await summary.innerText(),'Выберите хотя бы одно задание');
+    assert.equal(await page.locator('#bench-create-start').isDisabled(),true);
     await chooseSet('Kotel');
     assert.equal(await note.inputValue(),'Kotel '+sampleModel+' High — Kotel');
     const legacyRow=choices.locator('.am-bench-choice-row');
@@ -940,6 +951,7 @@ const errors = [];
     assert.equal(await preset.innerText(),'Kotel');
     await pickComputer('Офис');
     assert.equal(await choices.getByRole('switch').count(),0);
+    assert.equal(await summary.innerText(),'Выберите модель');
     assert.equal(await note.inputValue(),'');
     assert.equal(await page.locator('#bench-create-start').isDisabled(),true);
     await pickComputer(laptop);
@@ -958,6 +970,10 @@ const errors = [];
     assert.equal(await computer.innerText(),'Все');
     await pickComputer('Этот компьютер');
     await low.click();
+    const orionLow=choices.locator('button[value=Low]');
+    await orionLow.click();
+    assert.equal(await summary.innerText(),'Проверим 2 варианта одной модели на 16 бенчмарках');
+    await orionLow.click();
     await pickComputer('Все');
     await choices.getByRole('group',{name:'Студия'}).getByRole('switch').click();
     assert.equal(await choices.locator('[role=switch][aria-checked=true]').count(),4);
@@ -967,10 +983,10 @@ const errors = [];
     assert.equal(await choices.getByText('Включить в замер').count(),0);
     await runnerOption.click();
     assert.equal(await runnerOption.isChecked(),true);
-    assert.equal(await page.innerText('#bench-create-summary'),'5 вариантов × 16 бенчмарков');
+    assert.equal(await summary.innerText(),'Проверим 5 вариантов моделей на 16 бенчмарках');
     await runnerOption.click();
     assert.equal(await runnerOption.isChecked(),false);
-    assert.equal(await page.innerText('#bench-create-summary'),'4 варианта × 16 бенчмарков');
+    assert.equal(await summary.innerText(),'Проверим 4 варианта моделей на 16 бенчмарках');
     assert.equal(await note.inputValue(),'Codex Luna 6 Low, Codex Luna 6 High и ещё 2 — 16 заданий');
     await note.fill('Сравнение режимов');
     await profile.getByRole('switch').click();

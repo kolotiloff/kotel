@@ -630,6 +630,21 @@
     return modelsText + ' — ' + scope;
   }
 
+  function createSummary(models, benchmarks) {
+    const count = models.length;
+    if (!count) return tr('Выберите модель');
+    if (!benchmarks) return tr('Выберите хотя бы одно задание');
+    const groups = new Set(models.map(control => control.dataset.modelGroup || control.value)).size;
+    if (window.amLocale === 'en-US') {
+      const subject = groups === count ? (count === 1 ? 'model' : 'models')
+        : groups === 1 ? 'variants of one model' : 'model variants';
+      return `Test ${count} ${subject} on ${benchmarks} ${benchmarks === 1 ? 'benchmark' : 'benchmarks'}`;
+    }
+    const subject = groups === count ? ruPlural(count, 'модель', 'модели', 'моделей')
+      : ruPlural(count, 'вариант', 'варианта', 'вариантов') + (groups === 1 ? ' одной модели' : ' моделей');
+    return 'Проверим ' + subject + ' на ' + ruPlural(benchmarks, 'бенчмарке', 'бенчмарках', 'бенчмарках');
+  }
+
   function updateCreateSummary() {
     const models = selectedControls($('bench-create-participants'));
     const mCount = models.length;
@@ -655,7 +670,7 @@
     if (!note.dataset.edited) note.value = note.dataset.suggestion;
     bridge().syncSelects();
     const sum = $('bench-create-summary');
-    if (sum) sum.textContent = `${ruPlural(mCount, 'вариант', 'варианта', 'вариантов')} × ${ruPlural(bCount, 'бенчмарк', 'бенчмарка', 'бенчмарков')}`;
+    if (sum) sum.textContent = createSummary(models, bCount);
     const btn = $('bench-create-start');
     if (btn) btn.disabled = mCount === 0 || bCount === 0;
   }
@@ -738,6 +753,7 @@
     const label = participantLabel(p, true);
     const heading = modelHeading(label, 'am-bench-model-name');
     const control = choiceSwitch(p.id, label.full, selected);
+    if (p.choice?.group) control.dataset.modelGroup = p.choice.group;
     control.dataset.name = label.name + (p.harness ? ' (' + (p.choice?.runner || p.harness) + ')' : '');
     control.disabled = !p.available;
     if (p.harness) control.title = tr('Kotel не задаёт уровень для этого запуска');

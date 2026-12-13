@@ -1798,3 +1798,9 @@ Keep the legend as an interactive filter with coverage and error counts. Show th
 ## D-411 — Prompt rates in archived benchmark reports (T-464)
 
 The version 1 runner divided the total input across all steps by the time to the first token of one step. No prompt processing duration was recorded. Treat this rate as unavailable in detailed reports, summaries and comparisons, including summaries from older peers. Keep the database, scores, input counts, time to first token and generation rate intact. Accept reported rates from version 2 onward without a magnitude cutoff.
+
+## D-412 — Benchmark launch form (T-464)
+
+Show all computers on opening and retain the initial limit of two selected configurations. Give the name field and both filters the same responsive width. Following owner review, the profile card now spans the right column with the label aligned to the task names and the switch aligned to the task switches. This updates the label position in D-409.
+
+Describe how many models will run each benchmark in a sentence. Distinguish variants when the picker supplies a common model group. Keep each selected configuration in the launch request.
