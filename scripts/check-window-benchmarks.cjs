@@ -62,6 +62,12 @@ const errors = [];
       }
       if(p==='/api/benchmarks/run-report'){
         const query=new URL(req.url()).searchParams;
+        if (query.has('offset')) {
+          const offset = Number(query.get('offset'));
+          const trial = {benchmark_id:'crux',case_id:'case_'+offset,participant_id:'a',participant_label:'Sample',status:'passed',
+            score:100,steps:3,input_tokens:100,output_tokens:10,duration_ms:2000,question:'f(5)'};
+          return route.fulfill({json:{ok:true,result:{id:'public',trials:[trial],next_offset:offset ? 0 : 50}}});
+        }
         legacyReads.push(query.get('id'));
         assert.equal(query.get('summary'),'1');
         await summaryReady;
@@ -88,6 +94,7 @@ const errors = [];
         return route.fulfill({json:{ok:true}});
       }
       if(p==='/api/benchmarks'){
+        if(new URL(req.url()).searchParams.has('licenses'))return route.fulfill({json:{ok:true,result:'CRUXEval-O license'}});
         if(new URL(req.url()).searchParams.has('progress'))return route.fulfill({json:{ok:true,result:{active}}});
         const query=new URL(req.url()).searchParams;
         if(query.has('peer')){
@@ -957,7 +964,7 @@ const errors = [];
         const list=cards[1].parentElement.getBoundingClientRect();
         const input=dialog.querySelector('#bench-create-note').getBoundingClientRect();
         const title=dialog.querySelector('label[for=bench-create-note] span').getBoundingClientRect();
-        const [computerFilter,suiteFilter]=[...dialog.querySelectorAll('.am-bench-field-head .am-select-trigger')].map(n=>n.getBoundingClientRect());
+        const [computerFilter,suiteFilter]=[...dialog.querySelectorAll('.am-bench-field-head:has(#bench-create-computer,#bench-create-preset) .am-select-trigger')].map(n=>n.getBoundingClientRect());
         const firstSuite=cards[1].querySelector('.am-bench-choice-row').getBoundingClientRect();
         return {
           compact:[...dialog.querySelectorAll('.am-bench-model-name')].every(n=>n.offsetHeight===20 &&
@@ -1096,6 +1103,74 @@ const errors = [];
     assert.equal(launch.postDataJSON().save_profile,false);
     assert.deepEqual(launch.postDataJSON().participant_ids,['luna-low','luna-high','Low','sol-xhigh']);
     assert.deepEqual(launch.postDataJSON().benchmark_ids,createFixture.catalog.map(b=>b.id));
+    await page.click('#bench-close');
+    createFixture.categories = [{id:'all'}, {id:'crux',label:'Понимание кода'}, {id:'bfcl',label:'Вызов функций'},
+      {id:'bbh',label:'Логика и язык'}, {id:'arc2',label:'Визуальные закономерности'}];
+    createFixture.catalog = [['crux','CRUXEval-O',800],['bfcl','BFCL v4 · Python',1000],['bbh','BIG-Bench Hard',6511],['arc2','ARC-AGI-2',120]]
+      .map(([id,name,count])=>({id,category:id,name,count}));
+    createFixture.runs = [{...completed,id:'public',grader_version:4,benchmarks:['crux','bbh'],task_limit:-1,repeats:2,
+      counts:{crux:800,bbh:6511},scores:{crux:{a:0},bbh:{a:100}},
+      outcomes:{crux:{a:{scored:1600,solved:0,stable:0,any_pass:0}},bbh:{a:{scored:13022,solved:13022,stable:6511,any_pass:6511}}}}];
+    await page.setViewportSize({width:1120,height:825});
+    await page.click('#bench-open');
+    await page.locator('#bench-run-select option[value=public]').waitFor({state:'attached'});
+    await page.click('[data-bench-mode=bars]');
+    assert.match(await page.locator('.am-bench-summary-val').first().innerText(),/50\s*%/);
+    await page.click('[data-bench-mode=history]');
+    await page.locator('#bench-panel-history').getByRole('button',{name:'Задания'}).click();
+    await page.locator('.am-bench-trial summary').click();
+    assert.match(await page.locator('.am-bench-trial').innerText(),/f\(5\)/);
+    await page.locator('#bench-panel-history .am-bench-chart-card button').last().click();
+    await page.locator('.am-bench-trial summary').getByText(/case_50/).waitFor();
+    await page.click('#bench-new-btn');
+    const benchSizeSelect = create.locator('#bench-size');
+    assert.equal(await benchSizeSelect.inputValue(),'20');
+    const distribution = ()=>create.locator('#bench-create-suites .am-bench-choice-row .am-muted').allTextContents();
+    assert.deepEqual(await distribution(),['20 / 800','20 / 1000','20 / 6511','20 / 120']);
+    const chooseSize = async value => {
+      await create.locator('#bench-size-field .am-select-trigger').click();
+      const text = await benchSizeSelect.locator('option[value="'+value+'"]').innerText();
+      await page.locator('#bench-size-menu').getByRole('option',{name:text,exact:true}).click();
+    };
+    await chooseSize('1');
+    assert.deepEqual(await distribution(),['1 / 800','1 / 1000','1 / 6511','1 / 120']);
+    await chooseSize('100');
+    assert.match(await summary.innerText(),/400.*800/);
+    await chooseSize('500');
+    assert.deepEqual(await distribution(),['500 / 800','500 / 1000','500 / 6511','120 / 120']);
+    await chooseSize('-1');
+    assert.match((await summary.innerText()).replace(/\s/g,''),/8431.*16862/);
+    await chooseSize('custom');
+    await create.locator('#bench-count').fill('0');
+    assert.ok(await create.locator('#bench-create-start').isDisabled());
+    await create.locator('#bench-count').fill('73');
+    await create.locator('#bench-repeats').selectOption('3',{force:true});
+    assert.match(await summary.innerText().then(s=>s.replace(/\s/g,'')),/292.*1752/);
+    assert.ok(await create.evaluate(d=>d.scrollWidth<=d.clientWidth+1));
+    const notice = create.locator('#bench-create-suites details');
+    await notice.locator('summary').click();
+    await notice.getByText('CRUXEval-O license').waitFor();
+    await notice.locator('summary').click();
+    if (process.env.BENCH_PREVIEW) await create.screenshot({path:process.env.BENCH_PREVIEW});
+    const [realSet]=await Promise.all([page.waitForRequest(r=>r.url().endsWith('/api/benchmarks/start')),page.click('#bench-create-start')]);
+    assert.equal(realSet.postDataJSON().task_limit,73);
+    assert.equal(realSet.postDataJSON().repeats,3);
+    assert.deepEqual(realSet.postDataJSON().benchmark_ids,['crux','bfcl','bbh','arc2']);
+    if (process.env.BENCH_CATALOG) {
+      await page.click('#bench-close');
+      Object.assign(createFixture,JSON.parse(await fs.readFile(process.env.BENCH_CATALOG,'utf8')));
+      await page.click('#bench-open');
+      await page.locator('#bench-run-select option[value=public]').waitFor({state:'attached'});
+      await page.click('#bench-new-btn');
+      const entries = create.locator('#bench-create-suites [role=switch]');
+      await entries.nth(createFixture.catalog.length - 1).waitFor({state:'attached'});
+      assert.equal(await entries.count(),createFixture.catalog.length);
+      if (process.env.BENCH_PREVIEW) await create.screenshot({path:process.env.BENCH_PREVIEW});
+      await chooseSize('-1');
+      const total = createFixture.catalog.reduce((n, s)=>n+s.count,0);
+      assert.ok((await summary.innerText()).replace(/\s/g,'').includes(String(total)));
+      await page.keyboard.press('Escape');
+    }
     await page.click('#bench-close');
     await page.evaluate(()=>{window.__kotelLocalAPI.showError(Error('Ошибка'));window.__kotelLocalAPI.showNotice('Готово','good');});
     assert.equal(await page.locator('#toasts .am-notice-icon').count(),2);

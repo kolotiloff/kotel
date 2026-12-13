@@ -3,6 +3,7 @@ package mcp
 import (
 	"fmt"
 
+	"github.com/kolotiloff/agent-messenger/internal/benchmarks"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 )
 
@@ -194,11 +195,14 @@ func coordinatorTools() []map[string]any {
 				"note":            str("optional note explaining what changed before this run"),
 				"save_profile":    map[string]any{"type": "boolean", "description": "save this participant + benchmark selection as a reusable profile"},
 				"participant_ids": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "participant ids from list_benchmarks"},
+				"task_limit":      map[string]any{"type": "integer", "minimum": -1, "maximum": benchmarks.MaximumTaskLimit(), "description": "Distinct tasks per selected suite (default 20), capped at the size of that suite. -1 runs every selected task and can incur substantial time and cost."},
+				"repeats":         map[string]any{"type": "integer", "minimum": 1, "maximum": 5, "description": "Independent attempts per task and model (default 1). Every attempt runs the agent."},
 				"benchmark_ids":   map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "benchmark suite ids from list_benchmarks"},
 			}, "participant_ids", "benchmark_ids")},
-		{"name": "benchmark_report", "description": "Read the full report (per-benchmark scores, speed/TTFT/tokens/cost metrics, and individual trial results) for a benchmark run from benchmarks.sqlite.",
+		{"name": "benchmark_report", "description": "Read scores, speed/TTFT/tokens/cost metrics and up to 50 trials. Pass next_offset as offset for the next page for a benchmark run from benchmarks.sqlite.",
 			"inputSchema": obj(map[string]any{
 				"run_id": str("run id from list_benchmarks or run_benchmark"),
+				"offset": map[string]any{"type": "integer", "minimum": 0},
 			}, "run_id")},
 		{"name": "project_brief", "description": "Return a compact 1-screen brief for this project: active_holds first, goal, current_focus, machine_rules, machine_states (holds/tags), owner_agreements, blockers, next_steps, live active tasks summary, and context_stale_events.",
 			"inputSchema": obj(map[string]any{})},

@@ -19,6 +19,7 @@ These change all the time. Every tool reads them at the start and updates them a
 | File | About |
 |---|---|
 | [DOWNLOAD.md](DOWNLOAD.md) | Download buttons and how to start the program on Mac, Windows and Linux |
+| [BENCHMARKS.md](BENCHMARKS.md) | Rebuild datasets, import optional sets, interpret scores and audit a trial |
 | [TASK_MODEL.md](TASK_MODEL.md) | How it works: projects, tasks, workers, the coordinator's tools, the window |
 | [BROKER.md](BROKER.md) | The server and the network of computers: hosting, invitations, joining, what travels between computers |
 | [MAC_APP.md](MAC_APP.md) | The Mac app: installation, the window, the menu |

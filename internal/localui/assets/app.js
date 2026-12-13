@@ -637,7 +637,7 @@ window.kotelWindowReady=(async () => {
   }
   let lastLocalModelsVersion='',onLocalModelsVersion=null;
   function setLocalModelsVersionHandler(fn){onLocalModelsVersion=typeof fn==='function'?fn:null;}
-  window.__kotelLocalAPI={api,postAPI,modelName,progressNotice,addNotice,placeNoticesLayer,showError,showNotice,inlineNotice,computerIcon,providerIcon,providerName:id=>names[id]||id,effortRank:id=>effortLevels.indexOf(id.toLowerCase()),downloadNote,downloadNotice,downloadActionIcon,syncSelects,sharedModel,setLocalAgentNames,setLocalModelsVersionHandler};
+  window.__kotelLocalAPI={api,postAPI,askConfirm,modelName,progressNotice,addNotice,placeNoticesLayer,showError,showNotice,inlineNotice,computerIcon,providerIcon,providerName:id=>names[id]||id,effortRank:id=>effortLevels.indexOf(id.toLowerCase()),downloadNote,downloadNotice,downloadActionIcon,syncSelects,sharedModel,setLocalAgentNames,setLocalModelsVersionHandler};
   function minutes(from,to,now=Date.now()){
     const a=Date.parse(from),b=to?Date.parse(to):now;
     if(isNaN(a)||isNaN(b))return '';
@@ -11238,7 +11238,7 @@ window.kotelWindowReady=(async () => {
     groupSelect.addEventListener('change',()=>{remember('kotel-sidebar-group',groupSelect.value);renderMachines();});
   }
   $('lang-select').value=amLang;enhanceSelect($('lang-select'));enhanceSelect($('theme-select'));enhanceSelect($('project-select'),false,sidebarFilterIcon);enhanceSelect($('project-select-second'));enhanceSelect($('agent-filter'),false,sidebarFilterIcon);enhanceSelect($('stats-project'));enhanceSelect($('stats-agent'));enhanceSelect($('stats-model'));enhanceSelect($('host-scope'));enhanceSelect($('host-address'));
-  for(const id of ['bench-source','bench-cat-select','bench-run-select','bench-compare-select','bench-create-computer','bench-create-preset'])if($(id))enhanceSelect($(id));
+  for(const id of ['bench-source','bench-cat-select','bench-run-select','bench-compare-select','bench-create-computer','bench-create-preset','bench-size','bench-repeats'])if($(id))enhanceSelect($(id));
   if($('local-ep-engine'))enhanceSelect($('local-ep-engine'));
   if($('local-ep-mem'))enhanceSelect($('local-ep-mem'));
   if($('local-ep-load'))enhanceSelect($('local-ep-load'));

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-13 — T-476 — Offline benchmarks and delayed model streams
+
+Codex prepared `feat/t-476-benchmark-coverage` on the T-475 branch. Added pinned datasets, optional local imports, deterministic limits, repeat metrics, paged history and broker deadline handling. Recorded sources and reproduction in [BENCHMARKS.md](BENCHMARKS.md). The full check passed before the last catalog expansion. Verified the expanded data offline, with focused race tests and Chromium and WebKit checks. Paired acceptance remains open.
+
 ## 2026-12-13 — T-475 — Shared chat steps and local execution
 
 Codex updated [PR #389](https://github.com/kolotiloff/kotel/pull/389). Unified action titles and icons, fixed search labels and duplicate command rows, and added the A archive shortcut. Improved skill discovery, edit feedback and external runner progress. Verified project skill reads on three runners and three fresh paired turns followed by archiving. Two small benchmark tasks still exposed wrong or unconfirmed answers. Passed adapter and window checks for action labels, duplicated commands, archive shortcuts and the three-turn replay. Passed `bash scripts/check.sh` on a clean rerun after startup timeouts under load. After the final single-action display fix, repeated vet, race tests on all four affected packages, four window scenarios in each browser engine and `bash scripts/check-builds.sh` for all four targets.

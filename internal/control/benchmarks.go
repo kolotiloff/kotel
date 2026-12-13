@@ -65,6 +65,22 @@ func dispatchBenchmark(ctx context.Context, handler any, request Request) Respon
 		}
 		data, err = h.BenchmarksDeleteRun(request.Alias)
 	case "benchmarks-run-report":
+		if len(request.Payload) > 0 {
+			var page struct {
+				Offset int `json:"offset"`
+			}
+			if json.Unmarshal(request.Payload, &page) != nil || page.Offset < 0 {
+				return Response{Error: "invalid page"}
+			}
+			h, ok := handler.(interface {
+				BenchmarksReportPage(string, int) (any, error)
+			})
+			if !ok {
+				return Response{Error: "unsupported"}
+			}
+			data, err = h.BenchmarksReportPage(request.Alias, page.Offset)
+			break
+		}
 		h, ok := handler.(interface{ BenchmarksRunReport(string) (any, error) })
 		if !ok {
 			return Response{Error: "unsupported"}

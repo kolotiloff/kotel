@@ -85,11 +85,20 @@
     return state.runs.find((r) => r.id === state.selectedRunId) || state.runs[0];
   }
 
+  const hasDatasets = () => state.catalog.some(b => b.count);
+  const compatible = r => !hasDatasets() || r?.benchmarks?.every(id => suiteDef(id).count);
+  const english = () => window.amLocale === 'en-US';
+  const tasksLabel = n => english() ? n + (n === 1 ? ' task' : ' tasks') : ruPlural(n, 'задание', 'задания', 'заданий');
+  const totalTasks = r => (r.benchmarks || []).reduce((n, id) => n + (r.counts?.[id] || 1), 0);
+  const repeatSettings = r => hasDatasets() ? {task_limit:r.task_limit || 20, repeats:r.repeats || 1} : {};
+  const attempts = r => totalTasks(r) * (r.repeats || 1);
+
   function comparable(a, b) {
     return a && b && a.id !== b.id && a.status === 'completed' && b.status === 'completed'
       && (a.grader_version || 1) === (b.grader_version || 1)
       && a.benchmarks?.length > 0 && a.benchmarks.length === b.benchmarks?.length
-      && a.benchmarks.every(id => b.benchmarks.includes(id));
+      && (a.repeats || 1) === (b.repeats || 1)
+      && a.benchmarks.every(id => b.benchmarks.includes(id) && a.counts?.[id] === b.counts?.[id]);
   }
 
   function compareRun() {
@@ -118,10 +127,11 @@
       if (category && category !== 'all' && (!def || def.category !== category)) continue;
       const v = run.scores[bid]?.[pid];
       if (!Number.isFinite(v)) return null;
+      // Give each benchmark equal weight, even for a full run.
       sum += v;
       cnt++;
     }
-    return cnt ? Math.round(sum / cnt) : null;
+    return cnt ? (run.grader_version >= 4 ? sum / cnt : Math.round(sum / cnt)) : null;
   }
 
   const statusLabels = { running: 'Выполняется', cancelled: 'Остановлен', interrupted: 'Прерван', partial: 'Неполные результаты', failed: 'Нет результатов' };
@@ -129,6 +139,18 @@
   function coverage(run, pid) {
     if (run.status === 'unverified') return '';
     const ids = run.benchmarks || [];
+    if (run.grader_version >= 4) {
+      const result = ids.map(id => run.outcomes?.[id]?.[pid]);
+      const sum = key => result.reduce((n, item) => n + (item?.[key] || 0), 0);
+      const total = attempts(run);
+      const complete = total === sum('scored');
+      const n = sum(complete ? 'solved' : 'scored');
+      const errors = sum('errors');
+      const mean = complete && run.status === 'completed' ? avgScore(run, pid, 'all') : null;
+      if (Number.isFinite(mean)) return 'pass@1 ' + scoreLabel(mean);
+      if (english()) return (complete ? 'solved ' : 'scored ') + n + ' of ' + total + (errors ? ', errors ' + errors : '');
+      return (complete ? 'решено ' : 'оценено ') + n + ' из ' + total + (errors ? ', ошибок ' + errors : '');
+    }
     const scored = ids.filter(id => Number.isFinite(run.scores?.[id]?.[pid])).length;
     if (run.grader_version >= 3 && run.status === 'completed' && scored === ids.length) {
       // Partial credit affects the mean score, but only a full solution passes.
@@ -140,7 +162,8 @@
   }
 
   function suiteDef(id) {
-    return state.catalog.find((b) => b.id === id) || { id, name: id, desc: '', category: 'coding' };
+    const privateName = id?.startsWith('gpqa-diamond~') ? 'GPQA Diamond' : id?.startsWith('hle-mc~') ? 'HLE · Text MC' : '';
+    return state.catalog.find((b) => b.id === id) || { id, name: privateName || id, desc: '', category: privateName ? 'knowledge' : 'coding' };
   }
 
   function syncSelects() {
@@ -257,6 +280,8 @@
 
   let scorePercent, signedChange;
   function scoreLabel(value) {
+    if (value >= 99.95 && value < 100) return '<' + scorePercent.format(1);
+    if (value > 0 && value < 0.05) return '<' + scorePercent.format(0.001);
     return scorePercent.format(value / 100);
   }
 
@@ -300,7 +325,7 @@
       const def = suiteDef(bid);
       const group = el('div', 'am-bench-group');
       const head = el('div', 'am-bench-group-head');
-      head.append(el('span', 'am-bench-group-name', def.name), el('span', 'am-bench-group-desc', def.desc));
+      head.append(el('span', 'am-bench-group-name', def.name + (run.counts?.[bid] ? ' · ' + tasksLabel(run.counts[bid]) : '')), el('span', 'am-bench-group-desc', tr(def.desc)));
       group.append(head);
 
       const rows = el('div', 'am-bench-rows');
@@ -323,12 +348,19 @@
         track.append(fill);
 
         const valCell = el('span', 'am-bench-bar-val', scoreLabel(val));
+        const outcome = run.outcomes?.[bid]?.[p.id];
+        if (outcome) {
+          row.title = (english() ? 'Solved ' : 'Решено ') + outcome.solved + '/' + outcome.scored
+            + (run.repeats > 1 && outcome.any_pass != null ? ', pass@' + run.repeats + ' ' + scoreLabel(100 * outcome.any_pass / run.counts[bid]) : '')
+            + (Number.isFinite(outcome.mean_points) ? (english() ? ', mean points ' : ', средний балл ') + scoreLabel(outcome.mean_points) : '')
+            + (outcome.timeouts ? (english() ? ', timed out ' : ', не успели ') + outcome.timeouts : '');
+        }
         valCell.style.color = colors.get(p.id);
         row.append(lbl);
         const prev = cmp?.scores?.[bid]?.[p.id];
         if (Number.isFinite(prev)) appendChange(row, val - prev, ' ' + tr('п. п.'));
         const limit = run.timeouts?.[bid]?.[p.id];
-        if (val === 0 && Number.isInteger(limit) && limit > 0) {
+        if ((!outcome || outcome.timeouts === outcome.scored) && val === 0 && Number.isInteger(limit) && limit > 0) {
           row.append(el('span', 'am-bench-timeout am-muted', messages.timeoutLabel(limit, true)), valCell);
         } else {
           row.append(track, valCell);
@@ -364,12 +396,23 @@
       c.append(el('span', 'am-bench-summary-label', label), number, caption);
       summaryStrip.append(c);
     };
-    addBest('Средняя оценка', parts, p => avgScore(run, p.id, 'all'));
-    addBest('Программирование', parts, p => avgScore(run, p.id, 'coding'));
-    addBest('Harness Kotel', parts, p => avgScore(run, p.id, 'kotel'));
+    if (run.grader_version >= 4) {
+      summaryStrip.classList.add('am-bench-dataset-summary');
+      addBest(tr('Среднее по наборам') + ' · pass@1', parts, p => avgScore(run, p.id, 'all'));
+      if (run.repeats > 1) {
+        const mean = (p, key) => run.benchmarks.reduce((n, id) =>
+          n + 100 * run.outcomes?.[id]?.[p.id]?.[key] / run.counts?.[id], 0) / run.benchmarks.length;
+        addBest('pass@' + run.repeats, parts, p => mean(p, 'any_pass'));
+        addBest(tr('Все попытки успешны'), parts, p => mean(p, 'stable'));
+      }
+    } else {
+      addBest('Средняя оценка', parts, p => avgScore(run, p.id, 'all'));
+      addBest('Программирование', parts, p => avgScore(run, p.id, 'coding'));
+      if (!hasDatasets()) addBest('Harness Kotel', parts, p => avgScore(run, p.id, 'kotel'));
+    }
     addBest('Скорость', parts, p => {
       const perf = run.perf?.[p.id];
-      if (perf?.gen_samples !== undefined && perf.gen_samples !== run.benchmarks.length) return null;
+      if (perf?.gen_samples !== undefined && perf.gen_samples !== attempts(run)) return null;
       return perf?.gen_tok_s || null;
     }, 'speed');
     addBest('Локальная модель', parts.filter(p => p.local), p => avgScore(run, p.id, 'all'), 'local');
@@ -434,6 +477,65 @@
     host.append(card);
   }
 
+  function showTrials(run, host) {
+    const details = el('div', 'am-card am-bench-chart-card');
+    const content = el('div', 'am-bench-rows');
+    const controls = el('div', 'am-actions');
+    const previous = el('button', '', tr('Назад'));
+    const next = el('button', '', tr('Далее'));
+    const range = el('span', 'am-small am-muted');
+    controls.append(range, previous, next);
+    details.append(content, controls);
+    host.after(details);
+    async function read(offset) {
+      previous.disabled = next.disabled = true;
+      try {
+        const url = '/api/benchmarks/run-report?id=' + encodeURIComponent(run.id) + '&offset=' + offset;
+        const {result} = await bridge().api(url);
+        if (!details.isConnected || result?.id !== run.id) return;
+        const rows = result.trials || [];
+        content.replaceChildren();
+        for (const t of rows) {
+          const row = el('details', 'am-bench-trial');
+          const title = el('summary', 'am-small');
+          const name = suiteDef(t.benchmark_id).name + (t.case_id ? ' · ' + t.case_id : '');
+          const model = run.participants.find(p => p.id === t.participant_id);
+          const label = model ? participantLabel(model).full : t.participant_label;
+          const time = (t.duration_ms / 1000).toLocaleString(window.amLocale, {maximumFractionDigits:1}) + ' ' + tr('с');
+          const timeout = t.status === 'failed' && t.error_text?.startsWith('benchmark trial time limit');
+          const stateLabel = timeout ? tr('Время истекло') : tr(({passed:'Решено', failed:'Не решено', error:'Ошибка', cancelled:'Остановлено'})[t.status] || 'Нет данных');
+          title.textContent = [name, label, run.repeats > 1 ? tr('Попытка') + ' ' + t.attempt : '', stateLabel, time].filter(Boolean).join(' · ');
+          const metrics = [tr('Шагов') + ' ' + t.steps, tr('Ввод') + ' ' + t.input_tokens, tr('Вывод') + ' ' + t.output_tokens];
+          if (t.status === 'passed' || t.status === 'failed') metrics.unshift(tr('Баллы') + ' ' + scoreLabel(t.score));
+          if (t.cost_usd > 0) metrics.push('$' + t.cost_usd.toFixed(4));
+          row.append(title, el('div', 'am-small am-muted', metrics.join(' · ')));
+          if (t.question) row.append(el('div', 'am-small am-bench-question', t.question));
+          if (t.status === 'error') row.append(el('span', 'am-small am-status-bad', messages.cause(t.error_text, model || {}) || tr('Не удалось выполнить задание')));
+          if (t.verifier_note && t.status === 'failed') row.append(el('span', 'am-small am-muted', verificationText(t.verifier_note)));
+          content.append(row);
+        }
+        range.textContent = rows.length ? (offset + 1) + '–' + (offset + rows.length) : tr('Нет данных');
+        previous.disabled = !offset;
+        next.disabled = !result.next_offset;
+        previous.onclick = () => read(Math.max(0, offset - 50));
+        next.onclick = () => read(result.next_offset);
+        details.scrollIntoView({block:'start'});
+      } catch (err) {
+        details.remove();
+        bridge().showError(err);
+      }
+    }
+    read(0);
+    return details;
+  }
+
+  function verificationText(note) {
+    const counts = /^(\d+\/\d+) checks$/.exec(note);
+    if (counts) return tr('Пройдено проверок') + ' ' + counts[1];
+    return tr(({'invalid answer.json':'Неверный формат ответа', 'invalid answer':'Неверный формат ответа',
+      'required result file missing':'Агент не сохранил ответ'})[note] || 'Не решено');
+  }
+
   function renderHistory() {
     const host = $('bench-panel-history');
     if (!host) return;
@@ -452,7 +554,7 @@
         el('span', 'am-bench-run-meta', formatDate(r.created_at)),
       );
       if (r.kotel_version) title.append(el('span', 'am-badge', r.kotel_version));
-      title.append(el('span', 'am-badge', ruPlural((r.benchmarks || []).length, 'бенчмарк', 'бенчмарка', 'бенчмарков')));
+      title.append(el('span', 'am-badge', r.counts ? tasksLabel(totalTasks(r)) + (r.repeats > 1 ? ' × ' + r.repeats : '') : ruPlural((r.benchmarks || []).length, 'бенчмарк', 'бенчмарка', 'бенчмарков')));
       title.append(el('span', 'am-badge', r.grader_version >= 2 ? 'Правила ' + r.grader_version : 'Архивная оценка (правила 1)'));
       if (statusLabels[r.status]) title.append(el('span', 'am-badge', statusLabels[r.status]));
 
@@ -486,7 +588,7 @@
       rerunBtn.disabled = !!state.active;
       rerunBtn.addEventListener('click', () => {
         startRealRun({
-          profile_id: r.profile_id || '',
+          ...repeatSettings(r), profile_id: r.profile_id || '',
           profile_name: r.profile_name,
           note: `Повтор от ${formatDate(r.created_at)}`,
           participant_ids: (r.participants || []).map((p) => p.id),
@@ -494,7 +596,28 @@
         });
       });
       actions.append(openBtn);
-      if (!state.source) actions.append(rerunBtn);
+      if (!state.source && r.grader_version >= 4 && r.status !== 'running') {
+        const toggle = el('button', '', tr('Задания'));
+        toggle.setAttribute('aria-expanded', 'false');
+        let details;
+        toggle.onclick = () => {
+          if (details?.isConnected) details.remove();
+          else details = showTrials(r, card);
+          toggle.setAttribute('aria-expanded', String(details.isConnected));
+        };
+        actions.append(toggle);
+      }
+      if (!state.source && compatible(r)) actions.append(rerunBtn);
+      if (!state.source && r.status !== 'running' && state.active?.run_id !== r.id) {
+        const remove = el('button', '', tr('Удалить'));
+        remove.onclick = () => bridge().askConfirm(tr('Удалить результат бенчмарка?'),
+          (r.profile_name || formatDate(r.created_at)) + '. ' + tr('Сводка и результаты всех заданий будут удалены. Профиль сохранится.'),
+          tr('Удалить'), async () => {
+            await bridge().postAPI('/api/benchmarks/run-delete', {id:r.id});
+            await refreshState();
+          });
+        actions.append(remove);
+      }
       card.append(info, actions);
       list.append(card);
     }
@@ -522,7 +645,7 @@
       const title = el('div', 'am-bench-run-title');
       title.append(
         el('span', '', p.name),
-        el('span', 'am-badge', ruPlural((p.benchmarks || []).length, 'бенчмарк', 'бенчмарка', 'бенчмарков')),
+        el('span', 'am-badge', hasDatasets() ? tasksLabel(plannedTasks(p.benchmarks, p.task_limit || 20)) + (p.repeats > 1 ? ' × ' + p.repeats : '') : ruPlural((p.benchmarks || []).length, 'бенчмарк', 'бенчмарка', 'бенчмарков')),
         el('span', 'am-badge', ruPlural((p.participants || []).length, 'модель', 'модели', 'моделей')),
       );
       const names = (p.participants || [])
@@ -533,10 +656,10 @@
       const actions = el('div', 'am-actions');
       const runBtn = el('button', '', 'Повторить');
       runBtn.type = 'button';
-      runBtn.disabled = !!state.active;
+      runBtn.disabled = !!state.active || !compatible(p);
       runBtn.addEventListener('click', () => {
         startRealRun({
-          profile_id: p.id,
+          ...repeatSettings(p), profile_id: p.id,
           profile_name: p.name,
           note: 'Повтор профиля',
           participant_ids: p.participants || [],
@@ -579,7 +702,7 @@
     $('bench-cat-wrap').hidden = state.mode !== 'bars' || !controls;
     const rerunBtn = $('bench-rerun-btn');
     if (rerunBtn) {
-      rerunBtn.hidden = !controls || !!state.source;
+      rerunBtn.hidden = !controls || !!state.source || !compatible(currentRun());
       rerunBtn.disabled = !!state.active;
     }
     const newBtn = $('bench-new-btn');
@@ -634,7 +757,10 @@
     const modelsText = more > 0 ? labels.join(', ') + ' ' + tr('и ещё {n}').replace('{n}', more)
       : labels.join(' ' + tr('и') + ' ');
     let scope;
-    if (tasks.length === 1) scope = tasks[0].getAttribute('aria-label');
+    if (hasDatasets()) {
+      const count = plannedTasks(tasks.map(item => item.value), sizeLimit());
+      scope = (tasks.length === 1 ? tasks[0].getAttribute('aria-label') + ', ' : '') + tasksLabel(count);
+    } else if (tasks.length === 1) scope = tasks[0].getAttribute('aria-label');
     else if (preset && preset.value !== 'all') scope = preset.text;
     else scope = window.amLocale === 'en-US' ? tasks.length + ' tasks' : ruPlural(tasks.length, 'задание', 'задания', 'заданий');
     return modelsText + ' — ' + scope;
@@ -653,6 +779,18 @@
     const subject = groups === count ? ruPlural(count, 'модель', 'модели', 'моделей')
       : ruPlural(count, 'вариант', 'варианта', 'вариантов') + (groups === 1 ? ' одной модели' : ' моделей');
     return 'Проверим ' + subject + ' на ' + ruPlural(benchmarks, 'бенчмарке', 'бенчмарках', 'бенчмарках');
+  }
+
+  function sizeLimit() {
+    const value = $('bench-size').value;
+    return value === 'custom' ? Number($('bench-count').value) : Number(value);
+  }
+
+  function plannedTasks(ids, limit) {
+    return ids.reduce((n, id) => {
+      const capacity = suiteDef(id).count || 1;
+      return n + (limit === -1 ? capacity : Math.min(capacity, limit));
+    }, 0);
   }
 
   function updateCreateSummary() {
@@ -683,6 +821,30 @@
     if (sum) sum.textContent = createSummary(models, bCount);
     const btn = $('bench-create-start');
     if (btn) btn.disabled = mCount === 0 || bCount === 0;
+    if (!hasDatasets()) return;
+    const ids = selected.map(n => n.value).sort();
+    const quantity = $('bench-count');
+    const limit = sizeLimit();
+    const capacity = Math.max(1, ...ids.map(id => suiteDef(id).count));
+    quantity.hidden = $('bench-size').value !== 'custom';
+    quantity.min = 1;
+    quantity.max = capacity;
+    if (!quantity.hidden && bCount && (!quantity.value || !quantity.validity.valid)) {
+      sum.textContent = (english() ? 'Choose a task count from ' : 'Укажите число заданий от ') + 1 + (english() ? ' to ' : ' до ') + capacity;
+      btn.disabled = true;
+      return;
+    }
+    const tasks = plannedTasks(ids, limit);
+    const counts = new Map(ids.map(id => [id, plannedTasks([id], limit)]));
+    for (const item of suites) {
+      const badge = item.parentNode.querySelector('.am-muted');
+      if (badge) badge.textContent = (counts.get(item.value) || 0) + ' / ' + suiteDef(item.value).count;
+    }
+    if (mCount && tasks) {
+      const total = tasks * mCount * Number($('bench-repeats').value);
+      sum.textContent = (english() ? 'Models selected: ' : 'Выбрано моделей — ') + mCount + (english() ? ', tasks each: ' : ', заданий на каждую — ') + tasks
+        + (english() ? '. Total runs: ' : '. Всего запусков — ') + total.toLocaleString(window.amLocale);
+    }
   }
 
   function createGroup(host, title, icon) {
@@ -854,6 +1016,11 @@
   }
 
   function renderCreateModal() {
+    $('bench-size-field').hidden = $('bench-repeats-field').hidden = !hasDatasets();
+    $('bench-size').value = '20';
+    $('bench-repeats').value = '1';
+    $('bench-count').value = '100';
+    $('bench-count').hidden = true;
     renderComputerPicker();
     const sHost = $('bench-create-suites');
     sHost.replaceChildren();
@@ -869,9 +1036,30 @@
         const row = el('div', 'am-bench-choice-row');
         const control = choiceSwitch(b.id, b.name, true);
         control.dataset.cat = b.category;
-        row.append(el('span', '', b.name), control);
+        const label = el('span', '', b.name);
+        if (b.count) {
+          label.title = tr(b.desc);
+          label.append(el('span', 'am-muted'));
+        }
+        row.append(label, control);
         group.append(row);
       }
+    }
+    if (hasDatasets()) {
+      const sources = el('details', 'am-small am-muted');
+      sources.append(el('summary', '', tr('Источники и лицензии')));
+      sources.ontoggle = async () => {
+        if (!sources.open || sources.childElementCount > 1) return;
+        const body = el('div', 'am-bench-question', '…');
+        sources.append(body);
+        try {
+          const res = await bridge().api('/api/benchmarks?licenses=1');
+          body.textContent = res.result || res.error;
+        } catch (err) {
+          body.textContent = err.message;
+        }
+      };
+      sHost.append(sources);
     }
     if (!sHost.childElementCount) {
       sHost.append(el('p', 'am-small am-muted', 'Список бенчмарков не загружен.'));
@@ -909,7 +1097,7 @@
       if (request !== sourceRequest || !state.source) return;
       if (!Array.isArray(res?.result?.runs)) throw Error('missing results');
       formatParticipants(res.result.runs);
-      state.remoteRuns.push(...res.result.runs);
+      state.remoteRuns.push(...res.result.runs.filter(visibleRun));
       state.next = res.result.next || '';
       if (!state.selectedRunId) state.selectedRunId = state.remoteRuns[0]?.id || '';
     } catch (_) {
@@ -938,6 +1126,8 @@
 
   // The old background client counts failed launches as scored zeroes.
   // Only ask for individual trials for the selected local report, never the archive.
+  const visibleRun = r => !hasDatasets() || r.grader_version >= 4;
+
   function localHistory(runs) {
     const previous = new Map(state.localRuns.map(r => [r.id, r]));
     return runs.map(r => {
@@ -971,8 +1161,8 @@
     state.categories = Array.isArray(data.categories) ? data.categories : [];
     state.catalog = Array.isArray(data.catalog) ? data.catalog : [];
     state.participants = Array.isArray(data.participants) ? data.participants : [];
-    state.profiles = Array.isArray(data.profiles) ? data.profiles : [];
-    state.localRuns = Array.isArray(data.runs) ? localHistory(data.runs) : [];
+    state.profiles = Array.isArray(data.profiles) ? data.profiles.filter(compatible) : [];
+    state.localRuns = Array.isArray(data.runs) ? localHistory(data.runs.filter(visibleRun)) : [];
     state.sources = Array.isArray(data.sources) ? data.sources : [];
     state.computers = Array.isArray(data.computers) ? data.computers : state.sources;
     if (state.source && !state.sources.some(p => p.peer === state.source)) selectSource('');
@@ -1092,7 +1282,7 @@
         state.hiddenParticipants.clear();
         trackRun(res.result.active || {
           run_id: run.id, profile_name: run.profile_name, done_trials: 0,
-          total_trials: payload.participant_ids.length * payload.benchmark_ids.length,
+          total_trials: payload.participant_ids.length * attempts(run),
         });
         if ($('bench-dialog').open) setMode('bars');
       }
@@ -1183,7 +1373,7 @@
       const r = currentRun();
       if (!r) return;
       startRealRun({
-        profile_id: r.profile_id || '',
+        ...repeatSettings(r), profile_id: r.profile_id || '',
         profile_name: r.profile_name,
         note: `Повтор от ${formatDate(r.created_at)}`,
         participant_ids: (r.participants || []).map((p) => p.id),
@@ -1203,6 +1393,9 @@
     });
     const saveProfile = $('bench-create-save-profile');
     saveProfile.addEventListener('click', () => setOn(saveProfile, !isOn(saveProfile)));
+    $('bench-size').addEventListener('change', updateCreateSummary);
+    $('bench-count').addEventListener('input', updateCreateSummary);
+    $('bench-repeats').addEventListener('change', updateCreateSummary);
     $('bench-create-preset').addEventListener('change', event => {
       const preset = event.target.value;
       if (!preset) return;
@@ -1232,6 +1425,7 @@
         save_profile: isOn(saveProfile),
         participant_ids: models,
         benchmark_ids: benches,
+        ...(hasDatasets() ? {task_limit:sizeLimit(), repeats:Number($('bench-repeats').value)} : {}),
       });
     });
   }

@@ -89,8 +89,9 @@ func (s *Supervisor) BenchmarksState() (any, error) {
 	for i := range runs {
 		if runs[i].Status == "running" && (active == nil || runs[i].ID != active.RunID) {
 			// Read the final status again if the runner finished during the list query.
-			if last, ok, e := store.GetRun(runs[i].ID); e == nil && ok && last.Status != "running" {
+			if last, ok, e := store.ReportPage(runs[i].ID, 0); e == nil && ok && last.Status != "running" {
 				last.Trials = nil
+				last.NextOffset = 0
 				runs[i] = last
 			} else {
 				runs[i].Status = "interrupted"
@@ -111,7 +112,7 @@ func (s *Supervisor) BenchmarksState() (any, error) {
 		Computers:    computers,
 		Sources:      sources,
 		Categories:   benchmarks.Categories(),
-		Catalog:      benchmarks.Catalog(),
+		Catalog:      store.Catalog(),
 		Participants: participants,
 		Profiles:     profiles,
 		Runs:         runs,
@@ -239,13 +240,17 @@ func (s *Supervisor) BenchmarksDeleteRun(id string) (any, error) {
 	return map[string]any{"deleted": id}, nil
 }
 
-// BenchmarksRunReport returns full details (including trials) for one run.
+// BenchmarksRunReport returns metrics with the first page of trials.
 func (s *Supervisor) BenchmarksRunReport(id string) (any, error) {
+	return s.BenchmarksReportPage(id, 0)
+}
+
+func (s *Supervisor) BenchmarksReportPage(id string, offset int) (any, error) {
 	store, runner, err := s.ensureBenchmarks()
 	if err != nil {
 		return nil, err
 	}
-	run, ok, err := store.GetRun(id)
+	run, ok, err := store.ReportPage(id, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -254,7 +259,7 @@ func (s *Supervisor) BenchmarksRunReport(id string) (any, error) {
 	}
 	if active := runner.Active(); run.Status == "running" && (active == nil || active.RunID != run.ID) {
 		// Completion may have committed while reading the trials.
-		if latest, found, e := store.GetRun(run.ID); e != nil {
+		if latest, found, e := store.ReportPage(run.ID, offset); e != nil {
 			return nil, e
 		} else if found {
 			run = latest

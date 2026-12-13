@@ -1856,3 +1856,11 @@ Use the shared action names and icons for equivalent work. Keep paths, progress 
 Keep D-417's disclosure boundary. For external runners, derive tool categories from confirmed events. Show waiting status during an outstanding request and retain diagnostics on failure. Never copy external arguments, outputs or private reasoning into progress. The built-in worker can provide its own scoped targets and counts.
 
 Send the current request separately from prior turns. In safe mode, expose a project skill index with workspace-relative paths for ordinary project work. Exclude inherited skills from benchmarks where the runner supports this. The existing full-access gate remains mandatory for headless edits. Shell approval is unchanged.
+
+## D-421 — Reproducible offline benchmark protocol (T-476)
+
+Replace synthetic checks with pinned evaluation data. Keep the small public snapshots and license texts available offline. Personal-access datasets stay in the importing profile and use content-specific identities. List exact subsets and transformations in [the audit guide](BENCHMARKS.md). Treat results as measurements of the selected agent configuration under the recorded Kotel protocol.
+
+Use a stable prefix per suite and the same case IDs for all participants and repeats. Give each suite equal weight in the overall pass rate. Distinguish strict success, partial points, any success across repeats, consistent success, a trial deadline and an unscored execution error. Keep trials in the independent benchmark store. Limit detailed results to pages and send display summaries to other computers.
+
+Allow authenticated model host polls and inference streams to outlive the broker's shorter generic HTTP deadlines. Bound stream lifetime, release abandoned waiters and retain cancellation. A test broker covers this path. Deployment and a paired run are separate acceptance steps.

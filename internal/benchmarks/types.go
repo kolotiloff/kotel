@@ -10,10 +10,11 @@ type Category struct {
 
 // SuiteDef describes a selectable benchmark suite in the built-in catalog.
 type SuiteDef struct {
+	Count    int    `json:"count,omitempty"`
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Desc     string `json:"desc"`
-	Category string `json:"category"` // coding | agents | reasoning | kotel
+	Category string `json:"category"`
 }
 
 // PickerChoice is transient. Comparisons, saved profiles and launches keep
@@ -61,6 +62,8 @@ type Participant struct {
 
 // Profile is a reusable preset of participants and benchmark suites.
 type Profile struct {
+	TaskLimit    int      `json:"task_limit,omitempty"`
+	Repeats      int      `json:"repeats,omitempty"`
 	ID           string   `json:"id"`
 	Name         string   `json:"name"`
 	Participants []string `json:"participants"`
@@ -71,6 +74,9 @@ type Profile struct {
 
 // Trial records the outcome of running one benchmark suite on one participant.
 type Trial struct {
+	Question          string  `json:"question,omitempty"`
+	CaseID            string  `json:"case_id,omitempty"`
+	Attempt           int     `json:"attempt"`
 	ID                string  `json:"id"`
 	RunID             string  `json:"run_id"`
 	ParticipantID     string  `json:"participant_id"`
@@ -115,8 +121,24 @@ type PerfSummary struct {
 	TrialsCount    int     `json:"trials_count"`
 }
 
+// Outcome separates achieved points from the number of full solutions.
+// Only fully scored sets receive a pass rate.
+type Outcome struct {
+	AnyPass    int     `json:"any_pass"`
+	Stable     int     `json:"stable"`
+	Solved     int     `json:"solved"`
+	Scored     int     `json:"scored"`
+	Errors     int     `json:"errors,omitempty"`
+	Timeouts   int     `json:"timeouts,omitempty"`
+	MeanPoints float64 `json:"mean_points"`
+}
+
 // Run is one timestamped benchmark execution across a set of participants and suites.
 type Run struct {
+	NextOffset    int                           `json:"next_offset,omitempty"`
+	Counts        map[string]int                `json:"counts,omitempty"`
+	TaskLimit     int                           `json:"task_limit,omitempty"`
+	Repeats       int                           `json:"repeats,omitempty"`
 	GraderVersion int                           `json:"grader_version"`
 	ID            string                        `json:"id"`
 	ProfileID     string                        `json:"profile_id,omitempty"`
@@ -128,6 +150,7 @@ type Run struct {
 	FinishedAt    string                        `json:"finished_at,omitempty"`
 	Participants  []Participant                 `json:"participants"`
 	Benchmarks    []string                      `json:"benchmarks"`
+	Outcomes      map[string]map[string]Outcome `json:"outcomes,omitempty"`
 	Scores        map[string]map[string]float64 `json:"scores"`             // benchmark_id -> participant_id -> score (0..100)
 	Timeouts      map[string]map[string]int     `json:"timeouts,omitempty"` // scored failures by suite and participant, in seconds
 	Errors        map[string]map[string]string  `json:"errors,omitempty"`   // unscored execution errors by suite and participant
@@ -149,6 +172,8 @@ type ActiveRunProgress struct {
 
 // StartRunRequest starts a new benchmark run.
 type StartRunRequest struct {
+	TaskLimit      int           `json:"task_limit,omitempty"`
+	Repeats        int           `json:"repeats,omitempty"`
 	ProfileID      string        `json:"profile_id,omitempty"`
 	ProfileName    string        `json:"profile_name,omitempty"`
 	Note           string        `json:"note,omitempty"`

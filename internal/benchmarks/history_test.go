@@ -75,12 +75,12 @@ func TestExecutionBudgetIsScoredAndShared(t *testing.T) {
 	}
 	defer s.Close()
 	runner := NewRunner(s, t.TempDir(), func(ctx context.Context, in TrialInput) TrialOutput {
-		if in.BenchmarkID == "ifbench" {
+		if in.BenchmarkID == "crux" {
 			return TrialOutput{Err: ErrTrialTimeLimit, DurationMs: 240019, OutputTokens: 1250}
 		}
-		return TrialOutput{Err: writeFiles(in.Workspace, map[string]string{"grid.json": `{"output":[[5,4,0],[0,3,1],[9,0,2]]}`})}
+		return TrialOutput{Err: writeFiles(in.Workspace, map[string]string{"answer.json": `{"answer":"(D)"}`})}
 	})
-	run, err := runner.Start(StartRunRequest{Participants: []Participant{{ID: "a"}}, BenchmarkIDs: []string{"ifbench", "arc-agi-2"}})
+	run, err := runner.Start(StartRunRequest{Participants: []Participant{{ID: "a"}}, TaskLimit: 1, BenchmarkIDs: []string{"crux", "bbh"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,8 +88,8 @@ func TestExecutionBudgetIsScoredAndShared(t *testing.T) {
 	check := func(r Run) {
 		t.Helper()
 		id := r.Participants[0].ID
-		v, ok := r.Scores["ifbench"][id]
-		if r.Status != "completed" || r.GraderVersion != 3 || !ok || v != 0 || r.Timeouts["ifbench"][id] != 240 || r.Scores["arc-agi-2"][id] != 100 || len(r.Errors) != 0 || r.Perf[id].TrialsCount != 2 {
+		v, ok := r.Scores["crux"][id]
+		if r.Status != "completed" || r.GraderVersion != GraderVersion || !ok || v != 0 || r.Timeouts["crux"][id] != 240 || r.Scores["bbh"][id] != 100 || len(r.Errors) != 0 || r.Perf[id].TrialsCount != 2 {
 			t.Fatalf("wrong coverage: %+v", r)
 		}
 	}
@@ -113,7 +113,7 @@ func TestExecutionBudgetIsScoredAndShared(t *testing.T) {
 }
 
 func TestCancellationAndProviderDeadlinesNeverEarnZero(t *testing.T) {
-	spec, _ := lookupSuite("ifbench")
+	spec := publicExercise(publicSets[0], publicSets[0].rows()[0])
 	for _, tc := range []struct {
 		err    error
 		cancel bool
@@ -130,7 +130,7 @@ func TestCancellationAndProviderDeadlinesNeverEarnZero(t *testing.T) {
 			}
 			return TrialOutput{Err: tc.err}
 		})
-		got := r.runOneTrial(ctx, "run", Participant{ID: "a"}, spec)
+		got := r.runOneTrial(ctx, "run", Participant{ID: "a"}, spec, 1)
 		cancel()
 		if got.Status != tc.status {
 			t.Fatalf("%+v", got)
@@ -225,15 +225,15 @@ func TestRunnerRejectsIncompleteSelectionsAndCloses(t *testing.T) {
 	runner := NewRunner(s, t.TempDir(), func(ctx context.Context, _ TrialInput) TrialOutput { <-ctx.Done(); return TrialOutput{Err: ctx.Err()} })
 	p := Participant{ID: "a"}
 	for _, req := range []StartRunRequest{
-		{Participants: []Participant{p, p}, BenchmarkIDs: []string{"ifbench"}},
-		{Participants: []Participant{p}, BenchmarkIDs: []string{"ifbench", "ifbench"}},
-		{Participants: []Participant{p}, BenchmarkIDs: []string{"ifbench", "missing"}},
+		{Participants: []Participant{p, p}, BenchmarkIDs: []string{"crux"}},
+		{Participants: []Participant{p}, BenchmarkIDs: []string{"crux", "crux"}},
+		{Participants: []Participant{p}, BenchmarkIDs: []string{"crux", "missing"}},
 	} {
 		if _, err := runner.Start(req); err == nil {
 			t.Fatal("invalid selection accepted")
 		}
 	}
-	req := StartRunRequest{Participants: []Participant{p}, BenchmarkIDs: []string{"ifbench"}}
+	req := StartRunRequest{Participants: []Participant{p}, BenchmarkIDs: []string{"crux"}}
 	r, err := runner.Start(req)
 	if err != nil {
 		t.Fatal(err)

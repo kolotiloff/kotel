@@ -1,13 +1,11 @@
 package benchmarks
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 	"unicode/utf8"
 
 	"github.com/google/safeopen"
@@ -16,7 +14,8 @@ import (
 // GraderVersion is independent of the application build. Changing the prompt
 // contract or the scoring rules invalidates like-for-like comparisons.
 // Version 3 scores an exhausted execution budget as a failed attempt.
-const GraderVersion = 3
+// Version 4 reports the fraction of fully solved attempts.
+const GraderVersion = 4
 
 // Only inspect the requested artifact. A model can leave a symlink, pipe or
 // very large file in the workspace. Never substitute prose for a missing file.
@@ -38,22 +37,7 @@ func artifact(dir, name string) ([]byte, error) {
 	return raw, nil
 }
 
-func decodeArtifact(raw []byte, dst any) error {
-	// Reject duplicate keys (including case variants), trailing objects and
-	// explicit nulls before decoding into Go's zero-valued fields.
-	d := json.NewDecoder(bytes.NewReader(raw))
-	if err := checkValue(d, 0); err != nil {
-		return err
-	}
-	if _, err := d.Token(); err != io.EOF {
-		return errors.New("trailing JSON")
-	}
-	d = json.NewDecoder(bytes.NewReader(raw))
-	d.DisallowUnknownFields()
-	return d.Decode(dst)
-}
-
-func checkValue(d *json.Decoder, depth int) error {
+func checkValue(d *json.Decoder, depth int, source string) error {
 	if depth > 16 {
 		return errors.New("nested too deeply")
 	}
@@ -61,7 +45,7 @@ func checkValue(d *json.Decoder, depth int) error {
 	if err != nil {
 		return err
 	}
-	if tok == nil {
+	if tok == nil && (depth < 2 || source != "crux" && source != "bfcl") {
 		return errors.New("null answer")
 	}
 	delim, ok := tok.(json.Delim)
@@ -73,12 +57,12 @@ func checkValue(d *json.Decoder, depth int) error {
 		if delim == '{' {
 			k, err := d.Token()
 			name, ok := k.(string)
-			if err != nil || !ok || keys[name] || strings.ToLower(name) != name {
+			if err != nil || !ok || keys[name] {
 				return errors.New("invalid answer key")
 			}
 			keys[name] = true
 		}
-		if err := checkValue(d, depth+1); err != nil {
+		if err := checkValue(d, depth+1, source); err != nil {
 			return err
 		}
 	}

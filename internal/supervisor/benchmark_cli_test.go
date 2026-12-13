@@ -111,7 +111,7 @@ func TestMixedBenchmarkEndToEnd(t *testing.T) {
 	defer s.closeBenchmarks()
 	cli := filepath.Join(root, "fixture-cli")
 	script := `#!/bin/sh
-printf '# Release Brief\n- first\n- second\n- third\nSTATUS: READY\n' >brief.md
+printf '%s' '{"answer":"g"}' >answer.json
 echo '{"type":"item.completed","item":{"type":"agent_message","text":"written"}}'
 echo '{"type":"turn.completed","usage":{"input_tokens":3,"output_tokens":1}}'
 `
@@ -156,7 +156,7 @@ echo '{"type":"turn.completed","usage":{"input_tokens":3,"output_tokens":1}}'
 	if len(ids) != 2 {
 		t.Fatal(ids)
 	}
-	payload, _ := json.Marshal(benchmarks.StartRunRequest{ParticipantIDs: ids, BenchmarkIDs: []string{"ifbench"}})
+	payload, _ := json.Marshal(benchmarks.StartRunRequest{ParticipantIDs: ids, TaskLimit: 1, BenchmarkIDs: []string{"crux"}})
 	if _, e = s.BenchmarksStart(payload); e != nil {
 		t.Fatal(e)
 	}
@@ -173,17 +173,17 @@ echo '{"type":"turn.completed","usage":{"input_tokens":3,"output_tokens":1}}'
 	if luna["high"] == "" || luna["low"] == "" || luna["medium"] == "" {
 		t.Fatal("missing effort settings", luna)
 	}
-	pair, _ := json.Marshal(benchmarks.StartRunRequest{ParticipantIDs: []string{luna["low"], luna["high"]}, BenchmarkIDs: []string{"ifbench"}, SaveProfile: true})
+	pair, _ := json.Marshal(benchmarks.StartRunRequest{ParticipantIDs: []string{luna["low"], luna["high"]}, TaskLimit: 1, BenchmarkIDs: []string{"crux"}, SaveProfile: true})
 	if _, e = s.BenchmarksStart(pair); e != nil {
 		t.Fatal(e)
 	}
 	s.benchRunner.Wait()
 	runs, e = s.benchStore.ListRuns(1, true)
-	if e != nil || len(runs) != 1 || len(runs[0].Trials) != 2 || len(runs[0].Scores["ifbench"]) != 2 {
+	if e != nil || len(runs) != 1 || len(runs[0].Trials) != 2 || len(runs[0].Scores["crux"]) != 2 {
 		t.Fatal("missing comparison", runs, e)
 	}
 	for _, level := range []string{"low", "high"} {
-		if runs[0].Scores["ifbench"][luna[level]] != 100 {
+		if runs[0].Scores["crux"][luna[level]] != 100 {
 			t.Fatal("missing score for", level)
 		}
 	}
@@ -293,7 +293,7 @@ func TestBenchmarkProgressAfterWindowLeaves(t *testing.T) {
 	})
 	s := &Supervisor{benchStore: store, benchRunner: runner}
 	defer s.closeBenchmarks()
-	run, err := runner.Start(benchmarks.StartRunRequest{Participants: []benchmarks.Participant{{ID: "a"}}, BenchmarkIDs: []string{"ifbench"}})
+	run, err := runner.Start(benchmarks.StartRunRequest{Participants: []benchmarks.Participant{{ID: "a"}}, TaskLimit: 1, BenchmarkIDs: []string{"crux"}})
 	if err != nil {
 		t.Fatal(err)
 	}
