@@ -9,11 +9,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/http/httptrace"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -418,9 +421,17 @@ func (s *Service) PollModelProxyJob(ctx context.Context, n Network) (*ModelProxy
 	// Keep the longer budget for reading a large job once headers arrive.
 	client := pinnedClient(c.Fingerprint)
 	client.Timeout = 0
+	// Go 1.22 reports a response header timeout through net.Error only.
+	// Renew only after sending the poll. Dial and TLS timeouts need backoff.
+	var sent atomic.Bool
+	trace := &httptrace.ClientTrace{WroteRequest: func(info httptrace.WroteRequestInfo) {
+		sent.Store(info.Err == nil)
+	}}
+	req = req.WithContext(httptrace.WithClientTrace(req.Context(), trace))
 	resp, err := client.Do(req)
 	if err != nil {
-		if pollCtx.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
+		var timeout net.Error
+		if sent.Load() && pollCtx.Err() == nil && errors.As(err, &timeout) && timeout.Timeout() {
 			return nil, false, nil
 		}
 		return nil, false, err

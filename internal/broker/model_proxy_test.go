@@ -194,4 +194,21 @@ func TestHostPollRenewsBeforeLegacyWriteDeadline(t *testing.T) {
 	if _, _, err = s.PollModelProxyJob(ctx, n); !errors.Is(err, context.Canceled) {
 		t.Fatalf("caller cancellation masked: %v", err)
 	}
+	expired, stop := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer stop()
+	if _, _, err := s.PollModelProxyJob(expired, n); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("caller deadline masked: %v", err)
+	}
+}
+
+func TestHostPollKeepsConnectionErrors(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	s := &Service{member: &Connection{Address: strings.TrimPrefix(srv.URL, "https://"), Fingerprint: strings.Repeat("0", 64), BrokerID: "brk-0000000000000001", DeviceID: "dev-0000000000000001"}}
+	n, _ := s.Network()
+	if _, _, err := s.PollModelProxyJob(context.Background(), n); !errors.Is(err, ErrUntrusted) {
+		t.Fatalf("certificate error masked: %v", err)
+	}
 }

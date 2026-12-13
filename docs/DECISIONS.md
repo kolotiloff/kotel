@@ -1882,3 +1882,7 @@ On an older broker an idle host poll can outlive the ten-second HTTP write deadl
 For a new built-in dataset attempt, expose only reading the supplied grids or the submission and writing the submission. A completed text-only turn can receive one reminder to use the file tool within the same step budget and deadline. Keep evaluating the actual file. Never resubmit an interrupted request. Resolve the live model for a direct grading call using the same selection rule as the solver and reject judge tool calls. Distinguish a missing submission, a malformed answer and a missing verdict.
 
 A large skill inventory used most of the input on a two-step file read. Above 8 KiB, list names and shared roots with explicit paths for aliases. Keep the full instructions available through file reads. Keep short catalogs unchanged. Wake network delivery when the owner commits an archive change, just as for an owner note.
+
+## D-425 — Separate idle model polls from connection failures (T-476)
+
+Renew the host poll without a delay only when the request was written, the caller is still active and the transport timed out waiting for a response. Go 1.22 exposes this condition through the network timeout interface. Keep the normal error path for failures before the write, caller deadlines, cancellation and incomplete job bodies. Never repeat a model generation on an uncertain result.
