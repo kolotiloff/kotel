@@ -4471,7 +4471,6 @@ window.kotelWindowReady=(async () => {
       speedEl.hidden=!hasSpeed;
       speedEl.textContent=hasSpeed?formatTokRate(liveSpeed):'';
     }
-    menu.classList.toggle('has-rich',hasRich);
 
     const tabs=$('answer-telemetry-tabs');
     tabs.hidden=!hasUsage&&!hasSteps;
@@ -7730,84 +7729,82 @@ window.kotelWindowReady=(async () => {
     return tr('Сброс через {duration}').replace('{duration}',remaining);
   }
   const limitsTrigger=$('limits-open'),limitsMenu=$('agent-limits'),limitsComputer=$('limits-computer'),limitsBody=$('agent-limits-body');
-  const limitsFilter=enhanceSelect(limitsComputer,false,computerFilterIcon);
+  const limitsFilter=enhanceSelect(limitsComputer);
+  limitsFilter.prepend(computerIcon());
+  function limitCard({agent,limit={}},stale,now){
+    const provider=el('section',undefined,'am-agent-limits-provider');
+    const head=el('header'),plan=limitPlan(limit);
+    const agentName=el('span',names[agent]||agent);
+    if(plan)agentName.append(' ',el('span',plan,'am-small am-muted'));
+    head.append(providerIcon(agent),agentName);
+    provider.append(head);
+    const windows=limit.windows?.length?limit.windows:[limit];
+    for(const window of windows){
+      const reset=Date.parse(window.resets_at),expired=window.reset_passed||reset<=now;
+      const measured=!expired&&Number.isFinite(window.used_percent);
+      const exhausted=!expired&&(window.state||limit.state)==='exhausted';
+      const name=window.window==='7d'||window.window==='seven_day'?tr('За неделю'):
+        window.window==='5h'||window.window==='five_hour'?tr('За 5 часов'):limitWindow(window.window);
+      const simple=!measured&&windows.length===1&&!name&&!Number.isFinite(reset);
+      const row=el('div',undefined,'am-agent-limits-window');
+      const top=simple?head:el('div',undefined,'am-agent-limits-top');
+      if(!simple){
+        top.append(el('span',name||tr('Лимит использования')));
+        row.append(top);
+        provider.append(row);
+      }
+      if(measured){
+        const level=stale?'stale':limitLevel(window);
+        const percent=(window.used_percent/100).toLocaleString(amLocale,{style:'percent',maximumFractionDigits:1});
+        const number=el('strong',percent,'am-agent-limits-percent');
+        number.dataset.level=level;
+        if(!head.querySelector('.am-label-used'))head.append(el('span',tr('Использовано'),'am-label-used'));
+        top.append(number);
+        const track=el('div',undefined,'am-agent-limits-track');
+        track.setAttribute('aria-hidden','true');
+        const fill=el('span',undefined,'am-agent-limits-fill');
+        fill.dataset.level=level;
+        fill.style.inlineSize=Math.min(100,Math.max(0,window.used_percent))+'%';
+        track.append(fill);
+        row.append(track);
+      }else{
+        const status=el('span',undefined,'am-agent-limits-status');
+        if(exhausted){
+          status.dataset.level=stale?'stale':'bad';
+          status.append(noticeIcon('bad'),el('span',tr('Лимит исчерпан')));
+        }else status.textContent=expired?tr('Ожидаем новый замер'):tr('Нет данных');
+        top.append(status);
+      }
+      if(!expired&&Number.isFinite(reset))row.append(el('span',limitResetLabel(reset,now),'am-agent-limits-meta'));
+    }
+    return provider;
+  }
   function renderAgentLimits(){
     const now=Date.now(),scrollTop=limitsBody.scrollTop;
-    const options=computerOptions(),requested=limitsComputer.value;
-    const selected=options.some(([id])=>id===requested)?requested:'';
-    projectOptions(limitsComputer,[['',tr('Все компьютеры')],...options],selected);
-    const computers=[
-      {id:'local',name:computerName('local'),agents:view?.agents,stale:!online},
-      ...(server?.peers||[]).filter(peer=>peer.age>=0&&peer.age<120).map(peer=>({...peer,name:peer.name||peer.id,stale:!peerFresh(peer)}))
-    ];
-    const groups=[];
-    for(const {id,name,agents,stale} of computers){
-      if(selected&&id!==selected)continue;
-      const reported=(agents||[]).filter(a=>{
-        if(a.paused||a.cli_missing)return false;
-        if(id!=='local')return a.authenticated===true;
-        const check=agentChecks.get(a.agent);
-        return check?.authentication?.state==='authenticated'&&
-          check.selection?.cli===a.cli&&check.selection.environment===(a.environment||'');
-      });
-      if(!reported.length)continue;
-      const group=el('section',undefined,'am-agent-limits-group');
-      const heading=el('h3');
-      heading.append(computerIcon(),el('span',name));
-      if(stale)heading.append(el('span',tr('Устаревшие данные'),'am-small am-muted'));
-      group.append(heading);
-      for(const {agent,limit={}} of reported){
-        const provider=el('section',undefined,'am-agent-limits-provider');
-        const head=el('header'),plan=limitPlan(limit);
-        const agentName=el('span',names[agent]||agent);
-        if(plan)agentName.append(' ',el('span',plan,'am-small am-muted'));
-        head.append(providerIcon(agent),agentName);
-        provider.append(head);
-        const windows=limit.windows?.length?limit.windows:[limit];
-        for(const window of windows){
-          const reset=Date.parse(window.resets_at),expired=window.reset_passed||reset<=now;
-          const measured=!expired&&Number.isFinite(window.used_percent);
-          const exhausted=!expired&&(window.state||limit.state)==='exhausted';
-          const name=window.window==='7d'||window.window==='seven_day'?tr('За неделю'):
-            window.window==='5h'||window.window==='five_hour'?tr('За 5 часов'):limitWindow(window.window);
-          const simple=!measured&&windows.length===1&&!name&&!Number.isFinite(reset);
-          const row=el('div',undefined,'am-agent-limits-window');
-          const top=simple?head:el('div',undefined,'am-agent-limits-top');
-          if(!simple){
-            top.append(el('span',name||tr('Лимит использования')));
-            row.append(top);
-            provider.append(row);
-          }
-          if(measured){
-            const level=stale?'stale':limitLevel(window);
-            const percent=(window.used_percent/100).toLocaleString(amLocale,{style:'percent',maximumFractionDigits:1});
-            const number=el('strong',percent,'am-agent-limits-percent');
-            number.dataset.level=level;
-            if(!head.querySelector('.am-label-used'))head.append(el('span',tr('Использовано'),'am-label-used'));
-            top.append(number);
-            const track=el('div',undefined,'am-agent-limits-track');
-            track.setAttribute('aria-hidden','true');
-            const fill=el('span',undefined,'am-agent-limits-fill');
-            fill.dataset.level=level;
-            fill.style.inlineSize=Math.min(100,Math.max(0,window.used_percent))+'%';
-            track.append(fill);
-            row.append(track);
-          }else{
-            const status=el('span',undefined,'am-agent-limits-status');
-            if(exhausted){
-              status.dataset.level=stale?'stale':'bad';
-              status.append(noticeIcon('bad'),el('span',tr('Лимит исчерпан')));
-            }else status.textContent=expired?tr('Ожидаем новый замер'):tr('Нет данных');
-            top.append(status);
-          }
-          if(!expired&&Number.isFinite(reset))row.append(el('span',limitResetLabel(reset,now),'am-agent-limits-meta'));
-        }
-        group.append(provider);
-      }
-      groups.push(group);
-    }
-    limitsBody.replaceChildren(...(groups.length?groups:[el('p',tr('Нет включённых агентов с подтверждённым входом.'),'am-agent-limits-empty am-small am-muted')]));
+    const options=computerOptions();
+    options[0]=['local',tr('Этот компьютер')];
+    const id=options.some(([id])=>id===limitsComputer.value)?limitsComputer.value:'local';
+    projectOptions(limitsComputer,options,id);
+    selectViews.get(limitsComputer.id).sync();
+    limitsFilter.setAttribute('aria-label',tr('Фильтр по компьютеру')+', '+limitsComputer.selectedOptions[0].textContent);
+    const local=id==='local',peer=local?null:server?.peers?.find(item=>item.id===id);
+    const available=local||peer?.age>=0&&peer?.age<120;
+    const stale=local?!online:!available||!peerFresh(peer);
+    const agents=local?view?.agents:available?peer.agents:[];
+    const reported=(agents||[]).filter(a=>{
+      if(a.paused||a.cli_missing)return false;
+      if(!local)return a.authenticated===true;
+      const check=agentChecks.get(a.agent);
+      return check?.authentication?.state==='authenticated'&&
+        check.selection?.cli===a.cli&&check.selection.environment===(a.environment||'');
+    });
+    const group=el('section',undefined,'am-agent-limits-group');
+    if(stale&&reported.length)group.append(el('span',tr('Устаревшие данные'),'am-muted'));
+    for(const agent of reported)group.append(limitCard(agent,stale,now));
+    if(!reported.length)group.append(el('p',available?tr('Нет включённых агентов с подтверждённым входом.'):tr('Компьютер не в сети'),'am-agent-limits-empty am-muted'));
+    limitsBody.replaceChildren(group);
     limitsBody.scrollTop=scrollTop;
+    if(limitsMenu.matches(':popover-open'))positionPopover(limitsMenu,limitsTrigger,360,false,true);
   }
   limitsComputer.addEventListener('change',()=>{
     limitsBody.scrollTop=0;
@@ -7820,6 +7817,8 @@ window.kotelWindowReady=(async () => {
       const checkedAt=agentChecks.get(a.agent)?.checked_at;
       if(!a.paused&&!a.cli_missing&&a.cli&&(!checkedAt||Date.now()-Date.parse(checkedAt)>60000))checkCard(a.agent,true);
     }
+    limitsComputer.value='local';
+    limitsBody.scrollTop=0;
     renderAgentLimits();
     limitsMenu.showPopover();
     positionPopover(limitsMenu,limitsTrigger,360,false,true);
@@ -8750,7 +8749,11 @@ window.kotelWindowReady=(async () => {
   }
   function renderStats(){
     $('stats-export').disabled=!project||statsExporting;
-    root.querySelectorAll('[data-period]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.period===statsPeriod)));
+    root.querySelectorAll('[data-period]').forEach((b,index)=>{
+      const selected=b.dataset.period===statsPeriod;
+      b.setAttribute('aria-pressed',String(selected));
+      if(selected)b.parentElement.style.setProperty('--am-selected-segment',index);
+    });
     // The card follows the numbers on screen, not the filter still loading.
     $('stats-computers-card').hidden=stats?!!stats.forComputer:!!statisticsComputer();
     setStatsBusy();
@@ -9118,7 +9121,7 @@ window.kotelWindowReady=(async () => {
   }
   for(const list of root.querySelectorAll('.am-segmented-tabs')){
     list.addEventListener('keydown',event=>{
-      const buttons=[...list.querySelectorAll(':scope > [role=tab]:not([hidden]):enabled')];
+      const buttons=[...list.querySelectorAll(':scope > button:not([hidden]):enabled')];
       const index=buttons.indexOf(event.target);
       if(index<0||event.defaultPrevented)return;
       const keys={ArrowLeft:(index+buttons.length-1)%buttons.length,ArrowRight:(index+1)%buttons.length,Home:0,End:buttons.length-1};
@@ -9343,12 +9346,6 @@ window.kotelWindowReady=(async () => {
     button.addEventListener('click',()=>{
       button.parentElement.dataset.animated='';
       preferredNetworkMode=mode;showNetworkMode(mode);
-    });
-    button.addEventListener('keydown',event=>{
-      if(!['Home','End','ArrowLeft','ArrowRight'].includes(event.key))return;
-      event.preventDefault();
-      const next=event.key==='Home'?'member':event.key==='End'?'host':mode==='host'?'member':'host';
-      $(next+'-tab').click();$(next+'-tab').focus();
     });
   }
   function renderServer(){

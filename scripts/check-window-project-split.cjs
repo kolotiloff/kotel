@@ -171,9 +171,11 @@ if (require.main === module) (async()=>{
     const plan=limits.getByText('Pro',{exact:true});
     await plan.waitFor();
     assert.equal(await plan.locator('..').textContent(),'Codex Pro');
-    await limits.getByText('Устаревшие данные',{exact:true}).waitFor();
-    assert.deepEqual((await limits.locator('.am-agent-limits-percent').allTextContents()).map(x=>x.replace(/\s/g,'')),['5,6%','9,7%','0%']);
-    assert.deepEqual(await limits.locator('.am-agent-limits-fill').evaluateAll(nodes=>nodes.map(n=>n.dataset.level)),['good','good','stale']);
+    assert.equal(await limitsPage.inputValue('#limits-computer'),'local');
+    assert.deepEqual(await limitsPage.locator('#limits-computer option').allTextContents(),['Этот компьютер','ПК-1','Без замеров',...Array.from({length:6},(_,i)=>'Компьютер '+i)]);
+    assert.equal(await limits.getByText('Устаревшие данные',{exact:true}).count(),0);
+    assert.deepEqual((await limits.locator('.am-agent-limits-percent').allTextContents()).map(x=>x.replace(/\s/g,'')),['5,6%','9,7%']);
+    assert.deepEqual(await limits.locator('.am-agent-limits-fill').evaluateAll(nodes=>nodes.map(n=>n.dataset.level)),['good','good']);
     await limits.getByText('Сброс через 3ч 9м',{exact:true}).waitFor();
     await limits.getByText('Сброс через 6д 2ч',{exact:true}).waitFor();
     assert.equal(await limits.locator('.am-agent-limits-provider').first().getByText('Использовано',{exact:true}).count(),1);
@@ -183,15 +185,15 @@ if (require.main === module) (async()=>{
     assert.equal(await limits.locator('.am-agent-limits-status').last().textContent(),'Нет данных');
     assert.equal(await limitWindows.first().locator('.am-agent-limits-track').evaluate(node=>node.offsetHeight),7);
     await limits.getByText('Ожидаем новый замер',{exact:true}).waitFor();
-    const localLimits=limits.locator('.am-agent-limits-group').filter({has:limitsPage.getByRole('heading',{name:'Мак',exact:true})});
+    const localLimits=limits.locator('.am-agent-limits-group');
     await localLimits.getByText('Grok Build',{exact:true}).waitFor();
-    assert.equal(await localLimits.locator('h3 > svg path').getAttribute('d'),
+    assert.equal(await limits.locator('.am-agent-limits-header .am-select-trigger > svg path').getAttribute('d'),
       await limitsPage.locator('.am-machine-presence.online svg path').first().getAttribute('d'));
     assert.ok(limitChecks.includes('claude'));
     assert.equal(await limits.getByText('Claude Code',{exact:true}).count(),0);
     assert.equal(await limits.getByText('Google Antigravity',{exact:true}).count(),0);
     const unknownLimits=limits.getByText('Нет данных',{exact:true}).locator('../..');
-    assert.equal(await unknownLimits.count(),7);
+    assert.equal(await unknownLimits.count(),1);
     assert.equal(await unknownLimits.locator('.am-agent-limits-track').count(),0);
     assert.equal(await localLimits.locator('.am-agent-limits-track').count(),2);
     assert.equal(await limitsButton.locator('svg > circle.am-usage-ring-track').count(),1);
@@ -219,7 +221,16 @@ if (require.main === module) (async()=>{
       }
     }
     const insets=node=>{const style=getComputedStyle(node);return [style.paddingBlock,style.paddingInline];};
-    const limitsInsets=await limitsHeader.evaluate(insets);
+    const limitsInsets=await limitsContent.evaluate(insets);
+    assert.deepEqual(limitsInsets,['16px','16px']);
+    const cardGaps=await limits.evaluate(node=>{
+      const picker=node.querySelector('.am-select-trigger').getBoundingClientRect();
+      const [first,second]=[...node.querySelectorAll('.am-agent-limits-provider')].map(n=>n.getBoundingClientRect());
+      return [first.top-picker.bottom,second.top-first.bottom].map(Math.round);
+    });
+    assert.deepEqual(cardGaps,[16,8]);
+    await limitsPage.setViewportSize({width:1200,height:320});
+    await limitsPage.waitForFunction(()=>{const n=document.getElementById('agent-limits-body');return n.scrollHeight>n.clientHeight;});
     const headerBefore=await limitsHeader.boundingBox();
     assert.ok((await limitsContent.boundingBox()).y>=headerBefore.y+headerBefore.height-1);
     assert.ok(await limitsContent.evaluate(node=>node.scrollHeight>node.clientHeight));
@@ -227,6 +238,9 @@ if (require.main === module) (async()=>{
     assert.ok(await limitsContent.evaluate(node=>node.scrollTop>0));
     assert.equal(await limits.evaluate(node=>node.scrollTop),0);
     assert.equal((await limitsHeader.boundingBox()).y,headerBefore.y);
+    assert.equal(await limitsContent.evaluate(node=>Math.round(node.getBoundingClientRect().bottom-node.querySelector('.am-agent-limits-provider:last-child').getBoundingClientRect().bottom)),16);
+    await limitsPage.setViewportSize({width:1200,height:800});
+    await limitsPage.waitForFunction(()=>{const n=document.getElementById('agent-limits-body');return n.scrollHeight<=n.clientHeight;});
     const limitsFilter=limits.locator('button[aria-controls="limits-computer-menu"]');
     const limitChoices=limits.getByRole('listbox',{name:'Фильтр по компьютеру'});
     await limitsFilter.press('ArrowDown');
@@ -243,18 +257,24 @@ if (require.main === module) (async()=>{
       return {overflowing:node.scrollHeight>node.clientHeight, gutter:getComputedStyle(node).scrollbarGutter, left:card.left-body.left, right:body.right-card.right};
     }),{overflowing:false,gutter:'auto',left:16,right:16},'a single limits card has equal insets and no reserved scrollbar gutter');
     await limits.getByText('Устаревшие данные',{exact:true}).waitFor();
+    assert.equal(await limits.locator('.am-agent-limits-provider').count(),1);
+    assert.equal(await limits.locator('.am-agent-limits-fill').getAttribute('data-level'),'stale');
+    assert.match(await limits.locator('.am-agent-limits-percent').innerText(),/^0\s?%$/);
     assert.match(await limitsFilter.getAttribute('aria-label'),/ПК-1/);
     await select(limitsPage,'limits-computer','Без замеров');
     await limits.getByText('Нет включённых агентов с подтверждённым входом.').waitFor();
-    await select(limitsPage,'limits-computer','Все компьютеры');
-    assert.equal(await limits.locator('.am-agent-limits-group').count(),8);
-    assert.ok(await limitsContent.evaluate(node=>node.scrollHeight>node.clientHeight));
+    for(let index=0;index<6;index++){
+      await select(limitsPage,'limits-computer','Компьютер '+index);
+      assert.equal(await unknownLimits.count(),1);
+      assert.equal(await limits.locator('.am-agent-limits-track').count(),0);
+    }
     await limitsPage.keyboard.press('Escape');
     await limits.waitFor({state:'hidden'});
     assert.equal(await limitsButton.evaluate(button=>button===document.activeElement),true);
     grokSignedIn=false;
     await limitsButton.click();
     await limits.waitFor();
+    assert.equal(await limitsPage.inputValue('#limits-computer'),'local');
     await localLimits.getByText('Grok Build',{exact:true}).waitFor({state:'hidden'});
     const outside=await limitsPage.locator('#thread').boundingBox();
     await limitsPage.mouse.click(outside.x+outside.width-20,outside.y+20);
@@ -1646,7 +1666,11 @@ if (require.main === module) (async()=>{
       for(const group of ['.am-stats-periods','.am-stats-filters']){
         const items=standaloneStats.locator(group+' button:visible');
         const first=await items.nth(0).boundingBox(),second=await items.nth(1).boundingBox();
-        assert.equal(second.x-first.x-first.width,8);
+        if(group==='.am-stats-periods'){
+          assert.ok(Math.abs(second.x-first.x-first.width)<1);
+          assert.ok(Math.abs(first.width-second.width)<1);
+          assert.equal(await standaloneStats.locator(group).evaluate(node=>node.classList.contains('am-segmented-tabs')),true);
+        }else assert.equal(second.x-first.x-first.width,8);
       }
       for(const selector of ['#stats-project','#stats-computer','#stats-agent','#stats-model']){
         const control=standaloneStats.locator('[aria-controls="'+selector.slice(1)+'-menu"]');
@@ -1658,6 +1682,9 @@ if (require.main === module) (async()=>{
         draftPage.waitForResponse(response=>response.url().includes('/api/usage-stats?')&&new URL(response.url()).searchParams.get('period')===period),
         otherPeriod.click()
       ]);
+      const chosenPeriod=standaloneStats.locator('[data-period="'+period+'"][aria-pressed=true]');
+      await chosenPeriod.waitFor();
+      assert.equal(await chosenPeriod.evaluate(node=>+node.parentNode.style.getPropertyValue('--am-selected-segment')===[...node.parentNode.children].indexOf(node)),true);
       assert.deepEqual(await toolbar.boundingBox(),toolbarPosition);
       await select(draftPage,'stats-project','Инструменты');
       await select(draftPage,'stats-computer','ПК-1');

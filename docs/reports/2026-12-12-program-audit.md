@@ -405,6 +405,8 @@ Keep 1.0.39 in draft for local visual review. Once the owner confirms, public di
 - An installation error could stay indefinitely under the previous default. With no preference, a synthetic failed install now dismisses automatically. Verified the close and status icon centers within one pixel. Progress retains its own lifetime.
 - An ordinary network poll omitted the team details. Opening the team tab mid-request reused that poll and could wait another five seconds. The new check holds the plain response, opens Team and verifies the follow-up inside two seconds of release. It also changes broker and checks that no membership or permission survives. Ran the paired window exercise on three isolated loopback networks in both engines, including scoped approval, a synthetic worker and its originating chat. Physical devices remain a separate rollout check.
 
+- After owner review, replaced the long multi-computer limits list with one visible computer picker. Checked picker focus, stale and empty peers, the local default on reopen, the 16 px outer inset and the 8 px card gap. Reporting periods use the same segmented control as the settings and measurements.
+
 ## Refactoring and regression checks
 
 - Separated project and agent configuration, readiness, task start, execution, receipts, completion, commands and queries. Split the network inbox, outbox and remote task logic. Isolated release selection and extraction from model lifetime. Separated coordinator schemas, dispatch and task presentation. Verified the same 8,589 non-empty body lines across the four original files and their 21 destinations, excluding package and imports. The comparison supplements the race suite.

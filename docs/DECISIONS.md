@@ -1756,3 +1756,9 @@ Group agents under a computer heading with one card per provider. Label usage on
 Use automatic dismissal for temporary results by default. Respect explicit manual and off settings and retain live progress and required actions.
 
 When the team view opens during a plain status read, immediately obtain the omitted team details. While checking, show recent names only for the same reachable membership. Never reuse an invitation, grant, revision or authority to leave. Clear display fields on network change.
+
+## D-405 — One computer at a time for agent limits (T-464 / T-443)
+
+Following owner review, replace D-404's group headings with a visible computer selector. Open on this computer, keep the selection during refresh, and reset it on reopen. Show each agent in its own card. Keep status and measurements within the selected computer. The separate benchmark selector retains its multi-computer option.
+
+Use a shared sliding selection for segmented controls. Reporting periods remain filters. Draggable document tabs and vertical settings navigation keep their existing roles.

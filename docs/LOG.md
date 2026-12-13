@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-12 — T-464 / T-443 — Single computer in agent limits
+
+Codex updated [PR #387](https://github.com/kolotiloff/kotel/pull/387) after visual review. Show the current computer on each open, keep the selector visible and apply common segmented controls. Tested short and scrolling layouts on synthetic data. Local review only.
+
 ## 2026-12-12 — T-464 / T-443 — Usage cards and paired status
 
 Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387) under D-404. Integrated task and agent cards, unified tabs, corrected form and notice spacing and followed a plain network poll with the missing team read. Verified both engines with synthetic data and three isolated networks. Hold for local visual review.

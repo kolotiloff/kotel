@@ -1456,6 +1456,7 @@ window.kotelSettingsReady=(async()=>{
   'Навыки':'Skills',
   'Промпт':'Prompt',
   'Свободно':'Free',
+  'Компьютер не в сети':'Computer offline',
   'Проверяем…':'Checking…',
   'Из кэша':'From cache',
   'Занято':'Used',
