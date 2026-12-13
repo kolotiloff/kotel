@@ -23,7 +23,7 @@ Scale: 4, 8, 12, 16, 24 (`--am-space-1/2/3/4/6`). Pick the gap by meaning:
 | Popover menus | 8 px | 8 px |
 | Settings cards | 16 px | 16 px |
 
-In settings rosters, align the last compact icon button with the title action. The 28 px target ends 8 px inside the card, leaving the visible glyph about 16 px from the edge. A trailing switch keeps the full section inset. Computer headings in limits and benchmarks use the sidebar's computer glyph and size.
+In settings rosters, align the last compact icon button with the title action. The 28 px target ends 8 px inside the card, leaving the visible glyph about 16 px from the edge. A trailing switch keeps the full section inset. Benchmark computer group headings use the sidebar computer glyph. A computer selector uses the standard label and chevron.
 
 Expanded efficiency details start 16 px inside the parent row and share its trailing edge. The 12 px inner inset aligns the first metric label with the model name. The detail table adds no extra padding at its outer edges.
 
@@ -38,6 +38,10 @@ Chat activity captions occupy one line. Shorten a long caption with an ellipsis 
 Report file blocks use the shared compact card and card header. Use the command group's section gap above the card, the content gap for the card inset and the space below its header, and the control gap before the list disclosure. Keep file rows flush in both disclosure states. Keep the disclosure after the last visible file and use the same visible gap between the label and chevron in both states.
 
 Use a 16 px outer inset for statistics cards and agent groups, 12 px inside each card, and 8 px between adjacent cards. In agent limits, use the standard text and chevron computer selector. Keep 16 px between the selector and the first card and below the last card, including at the end of a scroll. Use one 13 px type size for labels, readings, reset times and status within the list. Reserve weight for headings and measured percentages.
+
+Match new input, cache reads and output to the same amber, blue and teal segments in task and overall usage. Align label, value and share to one inset. Cache hit rate divides by input. The three shares divide by total usage.
+
+Within a benchmark run keep the legend, bars, measurements, history and single leader on the same participant palette. Keep ties, missing values and signed changes neutral. Use 12 px inside summary, chart and history cards. In local model settings place memory before context. Keep model and agent actions below the scrolling fields.
 
 The reply footer aligns the cap-height center of its selected-font labels with the shield and context meter. The draft and reply footers use equal side insets and the same project folder and computer glyphs as the sidebar. The trailing compact icon shares the microphone's horizontal center. The model uses the primary text color. The 16 px meter glyph sits in the standard 28 px compact button with the 8 px radius. Its measured portion uses the accent color. The sidebar limits button uses the same ring geometry in a single neutral color.
 
@@ -136,7 +140,7 @@ In a dialog or popover with an overflowing list, keep the title, search and filt
 
 In My Network, append the server role after the computer name with a comma and muted text. Use the positive text color for online status and muted text for offline status. Computer table rows have a static background. The update arrow has its own hover and keyboard focus feedback. The sidebar retains the computer context menu. Give both computer roster cards the standard 16 px side inset, 12 px above the heading, and an 8 px gap to the table. A visible table leaves an 8 px card inset below the final row, whose cells already include 4 px of padding. Align the computer roster under Name, Version and Status. Align the Name heading, computer icons and network group labels with the leading card inset. Align the Status heading and values with the trailing card inset. Align the Version heading with the values and add one control gap after the version column. Place the standard sidebar update arrow to the left of the installed version of an eligible peer. Use the same table in Team, with network group labels and a version when reported. Mark missing versions Unknown in both rosters. Omit update controls for team computers.
 
-The limits popover uses one borderless card per agent. Put the usage label once at the top and align each period with its percentage. Put the reset time under the corresponding 7 px track. Omit empty tracks for expired or unavailable readings. Show a warning for exhaustion without a measurement. The popover dismisses on an outside click, including in an embedded chat pane.
+The limits popover uses one borderless card per agent. Put the usage label once at the top and align each period with its percentage. Put the reset time under the corresponding 7 px track. Omit empty tracks for expired or unavailable readings. For an exhausted limit without a percentage, show red text and a last observation hint when known. Use the activity mark while checking initial sign-in. The popover dismisses on an outside click, including in an embedded chat pane.
 
 Button hints use the compact radius, borderless light or dark surface, small shadow and 4 by 8 px padding. Separate label fragments with commas. Show the first hint after 250 ms of mouse hover and show nearby hints immediately for 500 ms after dismissal. Keyboard focus shows the hint immediately. Keep the archive toggle and filter at the same trailing inset.
 

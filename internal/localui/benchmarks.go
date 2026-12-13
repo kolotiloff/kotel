@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kolotiloff/agent-messenger/internal/benchmarks"
 	"github.com/kolotiloff/agent-messenger/internal/control"
 )
 
@@ -77,6 +78,21 @@ func serveBenchmarkRoute(w http.ResponseWriter, r *http.Request, call caller) {
 		if !resp.OK {
 			w.WriteHeader(http.StatusConflict)
 			writeJSON(w, map[string]any{"ok": false, "error": resp.Error})
+			return
+		}
+		if req.Cmd == "benchmarks-run-report" && r.URL.Query().Get("summary") == "1" {
+			var run benchmarks.Run
+			if json.Unmarshal(resp.Overview, &run) != nil || req.Alias == "" || run.ID != req.Alias || run.Status == "" || len(run.Benchmarks) == 0 || len(run.Participants) == 0 {
+				http.Error(w, "invalid benchmark report", http.StatusBadGateway)
+				return
+			}
+			for _, t := range run.Trials {
+				if t.RunID != run.ID {
+					http.Error(w, "invalid benchmark trial", http.StatusBadGateway)
+					return
+				}
+			}
+			writeJSON(w, map[string]any{"ok": true, "result": run.TrialSummary()})
 			return
 		}
 		writeJSON(w, map[string]any{"ok": true, "result": resp.Overview})

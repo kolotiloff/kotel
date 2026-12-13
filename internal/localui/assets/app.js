@@ -4392,6 +4392,13 @@ window.kotelWindowReady=(async () => {
     if(!(v>0))return '—';
     return (v>=100?Math.round(v):v.toFixed(1))+' tok/s';
   }
+  function usageParts(input,cached,output){
+    return [
+      {label:tr('Новый ввод'),value:input-cached,color:'var(--am-data-amber)'},
+      {label:tr('Чтение кэша'),value:cached,color:'var(--am-data-blue)'},
+      {label:tr('Вывод'),value:output,color:'var(--am-data-teal)'}
+    ];
+  }
   function renderTelemetryBar(container,parts){
     const total=parts.reduce((sum,p)=>sum+(p.value>0?p.value:0),0);
     if(!(total>0)){container.replaceChildren();container.hidden=true;return;}
@@ -4528,11 +4535,7 @@ window.kotelWindowReady=(async () => {
     if(hasUsage){
       tokenKpi('answer-usage-total',tokensText(usageIn+usageOut));
       tokenKpi('answer-usage-cache-pct',cachePct);
-      const uParts=[
-        {label:tr('Новый ввод'),value:usageIn-usageCache,color:'#efa854'},
-        {label:tr('Из кэша'),value:usageCache,color:'var(--am-check)'},
-        {label:tr('Вывод'),value:usageOut,color:'#42b99b'}
-      ];
+      const uParts=usageParts(usageIn,usageCache,usageOut);
       renderTelemetryBar($('answer-usage-bar'),uParts);
       renderTokenRows($('answer-usage-rows'),uParts);
     }
@@ -7770,13 +7773,26 @@ window.kotelWindowReady=(async () => {
         const status=el('span',undefined,'am-agent-limits-status');
         if(exhausted){
           status.dataset.level=stale?'stale':'bad';
-          status.append(noticeIcon('bad'),el('span',tr('Лимит исчерпан')));
+          status.textContent=tr('Лимит исчерпан');
+          const observed=limit.observed_at&&stamp(limit.observed_at);
+          if(observed){
+            const hint=tr('Последние данные от {time}').replace('{time}',observed);
+            status.dataset.tooltip=hint;
+            status.setAttribute('aria-description',hint);
+          }
         }else status.textContent=expired?tr('Ожидаем новый замер'):tr('Нет данных');
         top.append(status);
       }
       if(!expired&&Number.isFinite(reset))row.append(el('span',limitResetLabel(reset,now),'am-agent-limits-meta'));
     }
     return provider;
+  }
+  function activeLimitAgent(a){
+    return a.agent!=='local'&&names[a.agent]&&a.cli&&!a.paused&&!a.cli_missing;
+  }
+  function localLimitCheck(a){
+    const check=agentChecks.get(a.agent);
+    return check?.selection?.cli===a.cli&&check.selection.environment===(a.environment||'')?check:null;
   }
   function renderAgentLimits(){
     const now=Date.now(),scrollTop=limitsBody.scrollTop;
@@ -7789,19 +7805,26 @@ window.kotelWindowReady=(async () => {
     const local=id==='local',peer=local?null:server?.peers?.find(item=>item.id===id);
     const available=local||peer?.age>=0&&peer?.age<120;
     const stale=local?!online:!available||!peerFresh(peer);
-    const agents=local?view?.agents:available?peer.agents:[];
-    const reported=(agents||[]).filter(a=>{
-      if(a.paused||a.cli_missing)return false;
-      if(!local)return a.authenticated===true;
-      const check=agentChecks.get(a.agent);
-      return check?.authentication?.state==='authenticated'&&
-        check.selection?.cli===a.cli&&check.selection.environment===(a.environment||'');
-    });
+    const agents=local?(view?.agents||[]).filter(activeLimitAgent):available?peer.agents||[]:[];
+    const reported=agents.filter(a=>local?localLimitCheck(a)?.authentication?.state==='authenticated':
+      !a.paused&&!a.cli_missing&&a.authenticated===true);
+    // Keep a single placeholder during initial sign-in checks. Rechecks with
+    // a matching result never hide the existing cards or affect a peer view.
+    const loading=limitsBody.hasAttribute('aria-busy');
+    const pending=local&&((!view&&booting)||agents.some(a=>checking.has(a.agent)));
+    if(pending&&(loading||!reported.length)){
+      if(loading)return;
+      limitsBody.setAttribute('aria-busy','true');
+      limitsBody.replaceChildren(activityLoader('am-agent-limits-loading',tr('Проверяем вход агентов…')));
+      if(limitsMenu.matches(':popover-open'))positionPopover(limitsMenu,limitsTrigger,360,false,true);
+      return;
+    }
+    limitsBody.removeAttribute('aria-busy');
     const group=el('section',undefined,'am-agent-limits-group');
     if(stale&&reported.length)group.append(el('span',tr('Устаревшие данные'),'am-muted'));
     for(const agent of reported)group.append(limitCard(agent,stale,now));
     if(!reported.length)group.append(el('p',available?tr('Нет включённых агентов с подтверждённым входом.'):tr('Компьютер не в сети'),'am-agent-limits-empty am-muted'));
-    limitsBody.replaceChildren(group);
+    if(!group.isEqualNode(limitsBody.firstElementChild))limitsBody.replaceChildren(group);
     limitsBody.scrollTop=scrollTop;
     if(limitsMenu.matches(':popover-open'))positionPopover(limitsMenu,limitsTrigger,360,false,true);
   }
@@ -7813,8 +7836,9 @@ window.kotelWindowReady=(async () => {
   limitsTrigger.addEventListener('click',()=>{
     if(limitsMenu.matches(':popover-open')){limitsMenu.hidePopover();return;}
     for(const a of view?.agents||[]){
-      const checkedAt=agentChecks.get(a.agent)?.checked_at;
-      if(!a.paused&&!a.cli_missing&&a.cli&&(!checkedAt||Date.now()-Date.parse(checkedAt)>60000))checkCard(a.agent,true);
+      if(!activeLimitAgent(a))continue;
+      const checkedAt=localLimitCheck(a)?.checked_at;
+      if(!checkedAt||Date.now()-Date.parse(checkedAt)>60000)checkCard(a.agent,true);
     }
     limitsComputer.value='local';
     limitsBody.scrollTop=0;
@@ -8819,25 +8843,20 @@ window.kotelWindowReady=(async () => {
     $('stats-total-title').textContent=t.tasks?tokensFull(t.tokens)+' '+periodWords[shownPeriod]:tr('Нет задач с расходом ')+periodWords[shownPeriod];
     $('stats-total-note').textContent=t.tasks?tasksWord(t.tasks):tr('Агент сообщает расход, когда задача заканчивается.');
     const spendBox=$('stats-spend');
-    const totalIn=t.input_tokens||0,totalCache=t.cached_tokens||0,totalOut=t.output_tokens||0;
+    const totalIn=t.input_tokens||0,totalCache=Math.min(totalIn,t.cached_tokens||0),totalOut=t.output_tokens||0;
     const totalAll=totalIn+totalOut;
     spendBox.hidden=!(t.tasks&&totalAll>0);
     if(!spendBox.hidden){
-      const newIn=Math.max(totalIn-totalCache,0);
-      const cachePct=totalIn>0?(totalCache*100/totalIn):0;
-      $('stats-cache-pct').textContent=totalIn>0?(cachePct.toFixed(1)+'%'):'—';
-      $('stats-cache-sub').textContent=totalCache>0?(tr('Кэш ')+tokensText(totalCache)):'';
-      $('stats-new-in').textContent=tokensText(newIn);
-      $('stats-new-in-pct').textContent=(newIn*100/totalAll).toFixed(1)+'%';
-      $('stats-cache-read').textContent=tokensText(totalCache);
-      $('stats-cache-read-pct').textContent=(totalCache*100/totalAll).toFixed(1)+'%';
-      $('stats-output').textContent=tokensText(totalOut);
-      $('stats-output-pct').textContent=(totalOut*100/totalAll).toFixed(1)+'%';
-      renderTelemetryBar($('stats-spend-bar'),[
-        {label:tr('Новый ввод'),value:newIn,color:'#e67e22'},
-        {label:tr('Чтение кэша'),value:totalCache,color:'#4c8bf5'},
-        {label:tr('Вывод'),value:totalOut,color:'#2ea07b'}
-      ]);
+      const percent=ratio=>ratio.toLocaleString(amLocale,{style:'percent',maximumFractionDigits:1});
+      $('stats-cache-pct').textContent=totalIn?percent(totalCache/totalIn):'—';
+      $('stats-cache-sub').textContent=totalIn?tr('От всего ввода'):tr('Нет данных');
+      const parts=usageParts(totalIn,totalCache,totalOut);
+      ['stats-new-in','stats-cache-read','stats-output'].forEach((id,i)=>{
+        const value=parts[i].value;
+        $(id).textContent=tokensText(value);
+        $(id+'-pct').textContent=tr('{share} от расхода').replace('{share}',percent(value/totalAll));
+      });
+      renderTelemetryBar($('stats-spend-bar'),parts);
     }
     statsDays($('stats-days'),shownPeriod==='day'?[]:stats.days);
     statsBars($('stats-agents'),stats.agents,t.tokens,true);
@@ -9938,7 +9957,14 @@ window.kotelWindowReady=(async () => {
   // The window checks the agents by itself once it knows them, so the cards
   // show the version and login without a click.
   function autoCheck(){
-    if(autoChecked||!view||!discoveryLoaded)return;autoChecked=true;
+    if(autoChecked||!view||paneLocation)return;
+    // Registered, enabled programs need no discovery. Check them before
+    // candidates and disabled agents in the single diagnostics queue.
+    for(const a of view.agents||[]){
+      if(activeLimitAgent(a)&&!agentChecks.has(a.agent))checkCard(a.agent,true);
+    }
+    if(!discoveryLoaded)return;
+    autoChecked=true;
     for(const provider of Object.keys(names)){
       if(provider==='local')continue;const s=agentPaths(provider);if(s.cli&&!agentChecks.has(provider))checkCard(provider,true);}
   }

@@ -20,16 +20,21 @@
     return node;
   }
 
-  const PALETTE = ['#4c8bf5', '#34b38a', '#d68c54', '#9b7be8', '#e06c75', '#56b6c2', '#e5c07b'];
+  // Keep series colours stable when a participant is hidden or the theme changes.
+  const PALETTE = [
+    'var(--am-data-blue)', 'var(--am-data-teal)', 'var(--am-data-amber)',
+    'light-dark(#7243ad,#bd9bff)', 'light-dark(#aa3350,#ff91a0)',
+    'light-dark(#116d84,#62c4d8)', 'light-dark(#775c08,#e5c07b)',
+  ];
 
   const PERF_METRICS = [
-    { id: 'gen_tok_s', name: 'Скорость генерации', desc: 'Если агент не передал скорость, она оценена по времени выполнения', unit: 'tok/s', higherBetter: true },
-    { id: 'ttft_ms', name: 'Время до первого токена (TTFT)', desc: 'Отзывчивость модели на старте шага', unit: 'мс', higherBetter: false },
-    { id: 'prompt_tok_s', name: 'Скорость обработки контекста', desc: 'Число входных токенов в секунду', unit: 'tok/s', higherBetter: true },
-    { id: 'max_ctx_k', name: 'Максимальный контекст', desc: 'Доступное окно контекста', unit: 'K', higherBetter: true },
-    { id: 'avg_sec', name: 'Среднее время решения задачи', desc: 'От запуска до ответа, включая работу инструментов', unit: 'с', higherBetter: false },
-    { id: 'tokens_per_task_k', name: 'Средний расход токенов', desc: 'Вход + выход на одну задачу', unit: 'K', higherBetter: false },
-    { id: 'cost_per_task_usd', name: 'Средняя стоимость задачи', desc: 'Для облачных моделей стоимость может быть расчётной', unit: '$', higherBetter: false },
+    { id: 'gen_tok_s', name: 'Скорость генерации', desc: 'Если агент не передал скорость, она оценена по времени выполнения', unit: 'ток/с' },
+    { id: 'ttft_ms', name: 'Время до первого токена (TTFT)', desc: 'Отзывчивость модели на старте шага', unit: 'мс' },
+    { id: 'prompt_tok_s', name: 'Скорость обработки контекста', desc: 'Число входных токенов в секунду', unit: 'ток/с' },
+    { id: 'max_ctx_k', name: 'Максимальный контекст', desc: 'Доступное окно контекста', unit: 'K' },
+    { id: 'avg_sec', name: 'Среднее время решения задачи', desc: 'От запуска до ответа, включая работу инструментов', unit: 'с' },
+    { id: 'tokens_per_task_k', name: 'Средний расход токенов', desc: 'Вход + выход на одну задачу', unit: 'K' },
+    { id: 'cost_per_task_usd', name: 'Средняя стоимость задачи', desc: 'Для облачных моделей стоимость может быть расчётной', unit: '$' },
   ];
 
   const state = {
@@ -121,6 +126,7 @@
   const statusLabels = { running: 'Выполняется', cancelled: 'Остановлен', interrupted: 'Прерван', partial: 'Неполные результаты', failed: 'Нет результатов' };
 
   function coverage(run, pid) {
+    if (run.status === 'unverified') return '';
     const ids = run.benchmarks || [];
     const scored = ids.filter(id => Number.isFinite(run.scores?.[id]?.[pid])).length;
     const errors = ids.filter(id => run.errors?.[id]?.[pid]).length;
@@ -236,6 +242,11 @@
     host.append(card);
   }
 
+  const scorePercent = new Intl.NumberFormat(window.amLocale, {style:'percent', maximumFractionDigits:1});
+  function scoreLabel(value) {
+    return scorePercent.format(value / 100);
+  }
+
   function renderBars() {
     const host = $('bench-panel-bars');
     if (!host) return;
@@ -255,7 +266,7 @@
       bridge()?.inlineNotice?.(status, status.textContent, ({ running: 'working', failed: 'bad', cancelled: 'info' })[run.status] || 'warning');
       host.append(status);
     } else {
-      renderSummary(host, run, parts);
+      renderSummary(host, run, parts, colors);
     }
 
     const card = el('div', 'am-card am-bench-chart-card');
@@ -293,11 +304,12 @@
         fill.style.background = colors.get(p.id) || PALETTE[0];
         track.append(fill);
 
-        const valCell = el('span', 'am-bench-bar-val', `${Math.round(val)}%`);
+        const valCell = el('span', 'am-bench-bar-val', scoreLabel(val));
+        valCell.style.color = colors.get(p.id);
         if (cmp && cmp.scores?.[bid]?.[p.id] !== undefined) {
           const d = Math.round(val - cmp.scores[bid][p.id]);
           if (d !== 0) {
-            valCell.append(el('span', d > 0 ? 'am-bench-delta-up' : 'am-bench-delta-down', d > 0 ? `+${d}` : `${d}`));
+            valCell.append(el('span', 'am-bench-delta', d > 0 ? `+${d}` : `${d}`));
           }
         }
         row.append(lbl, track, valCell);
@@ -312,30 +324,34 @@
     host.append(card);
   }
 
-  function renderSummary(host, run, parts) {
+  function renderSummary(host, run, parts, colors) {
     const summaryStrip = el('div', 'am-bench-summary-strip');
-    const addBest = (label, candidates, value, unit, empty = 'Нет данных') => {
+    const addBest = (label, candidates, value, kind = 'score') => {
       const values = candidates.map(value);
       const measured = values.length && values.every(Number.isFinite);
       const best = measured ? Math.max(...values) : null;
       const leaders = measured ? candidates.filter((_, i) => values[i] === best) : [];
+      const empty = kind === 'local' ? 'Нет локальных' : 'Нет данных';
       const sub = leaders.length > 1 ? tr('Одинаковый результат') : leaders[0]?.label || empty;
       const c = el('div', 'am-card am-bench-summary-card');
       const caption = el('span', 'am-bench-summary-sub', sub);
       if (leaders.length) caption.title = leaders.map(p => p.label).join(', ');
-      c.append(el('span', 'am-bench-summary-label', label),
-        el('span', 'am-bench-summary-val', measured ? String(best) + unit : '—'), caption);
+      const number = el('span', 'am-bench-summary-val', '—');
+      if (measured && kind === 'speed') number.textContent = best.toLocaleString(window.amLocale) + ' ' + tr('ток/с');
+      else if (measured) number.textContent = scoreLabel(best) + (kind === 'local' ? ' ($0)' : '');
+      if (leaders.length === 1) number.style.color = colors.get(leaders[0].id);
+      c.append(el('span', 'am-bench-summary-label', label), number, caption);
       summaryStrip.append(c);
     };
-    addBest('Средняя оценка', parts, p => avgScore(run, p.id, 'all'), '%');
-    addBest('Программирование', parts, p => avgScore(run, p.id, 'coding'), '%');
-    addBest('Harness Kotel', parts, p => avgScore(run, p.id, 'kotel'), '%');
+    addBest('Средняя оценка', parts, p => avgScore(run, p.id, 'all'));
+    addBest('Программирование', parts, p => avgScore(run, p.id, 'coding'));
+    addBest('Harness Kotel', parts, p => avgScore(run, p.id, 'kotel'));
     addBest('Скорость', parts, p => {
       const perf = run.perf?.[p.id];
       if (perf?.gen_samples !== undefined && perf.gen_samples !== run.benchmarks.length) return null;
       return perf?.gen_tok_s || null;
-    }, ' tok/s');
-    addBest('Локальная модель', parts.filter(p => p.local), p => avgScore(run, p.id, 'all'), '% ($0)', 'Нет локальных');
+    }, 'speed');
+    addBest('Локальная модель', parts.filter(p => p.local), p => avgScore(run, p.id, 'all'), 'local');
     host.append(summaryStrip);
   }
 
@@ -379,15 +395,15 @@
         let text = '—';
         if (hasVal) {
           if (metric.id === 'cost_per_task_usd') text = val === 0 ? '$0' : `$${val.toFixed(3)}`;
-          else text = `${val} ${metric.unit}`;
+          else text = val.toLocaleString(window.amLocale) + ' ' + tr(metric.unit);
         }
         const valCell = el('span', 'am-bench-bar-val', text);
+        if (hasVal) valCell.style.color = colors.get(p.id);
         if (hasVal && cmp && typeof cmp.perf?.[p.id]?.[metric.id] === 'number' && cmp.perf[p.id][metric.id] > 0) {
           const prev = cmp.perf[p.id][metric.id];
           const diffPct = Math.round(((val - prev) / prev) * 100);
           if (diffPct !== 0) {
-            const good = metric.higherBetter ? diffPct > 0 : diffPct < 0;
-            valCell.append(el('span', good ? 'am-bench-delta-up' : 'am-bench-delta-down', diffPct > 0 ? `+${diffPct}%` : `${diffPct}%`));
+            valCell.append(el('span', 'am-bench-delta', diffPct > 0 ? `+${diffPct}%` : `${diffPct}%`));
           }
         }
         row.append(lbl, track, valCell);
@@ -422,12 +438,19 @@
       if (statusLabels[r.status]) title.append(el('span', 'am-badge', statusLabels[r.status]));
 
       info.append(title);
-      if (r.note) info.append(el('div', 'am-bench-run-meta', r.note));
+      if (r.note && r.note.trim() !== r.profile_name?.trim()) info.append(el('div', 'am-bench-run-meta', r.note));
+      const colors = participantColorMap(r);
       for (const p of r.participants || []) {
         const row = el('div', 'am-bench-run-meta am-bench-controls');
         const score = avgScore(r, p.id, 'all');
-        row.append(el('span', '', p.label), el('span', '', coverage(r, p.id)));
-        if (score !== null) row.append(el('span', '', score + '%'));
+        const dot = el('span', 'am-bench-legend-dot');
+        dot.style.background = colors.get(p.id);
+        row.append(dot, el('span', '', p.label), el('span', '', coverage(r, p.id)));
+        if (score !== null) {
+          const number = el('span', '', scoreLabel(score));
+          number.style.color = colors.get(p.id);
+          row.append(number);
+        }
         info.append(row);
       }
 
@@ -551,24 +574,33 @@
     }
 
     const host = $('bench-panel-' + state.mode);
-    if (state.source && !hasRun) {
+    const report = controls && !state.source && currentRun()?.status === 'unverified' ? currentRun() : null;
+    if (report) {
+      host.replaceChildren();
+      if (!report.reportFailed) verifyReport(report);
+    } else if (state.source && !hasRun) {
       host.replaceChildren();
       if (!state.loading && !state.failed) renderEmptyState(host, tr('Замеров пока нет'), tr('На этом компьютере нет завершённых замеров.'));
     } else if (state.mode === 'bars') renderBars();
     else if (state.mode === 'perf') renderPerf();
     else if (state.mode === 'history') renderHistory();
     else renderProfiles();
-    if (state.source && (state.loading || state.failed) && (!hasRun || state.mode === 'history')) {
+    if (report || (state.source && (state.loading || state.failed) && (!hasRun || state.mode === 'history'))) {
+      const loading = report ? !report.reportFailed : state.loading;
       const row = el('div', 'am-bench-controls');
       const message = el('p', 'am-small am-muted');
       message.setAttribute('role', 'status');
-      bridge().inlineNotice(message, state.loading ? tr('Загружаем…') : tr('Не удалось получить результаты бенчмарков'),
-        state.loading ? 'working' : 'warning');
+      bridge().inlineNotice(message, loading ? tr('Загружаем…') : tr('Не удалось получить результаты бенчмарков'),
+        loading ? 'working' : 'warning');
       row.append(message);
-      if (state.failed) {
+      if (!loading) {
         const retry = el('button', 'am-plain', tr('Повторить'));
         retry.type = 'button';
-        retry.onclick = () => readSource(state.next);
+        retry.onclick = () => {
+          if (!report) return readSource(state.next);
+          report.reportFailed = false;
+          render();
+        };
         row.append(retry);
       }
       host.append(row);
@@ -822,13 +854,41 @@
     }
   }
 
+  // The old background client counts failed launches as scored zeroes.
+  // Only ask for individual trials for the selected local report, never the archive.
+  function localHistory(runs) {
+    const previous = new Map(state.localRuns.map(r => [r.id, r]));
+    return runs.map(r => {
+      if (r.grader_version != null) return r;
+      const cached = previous.get(r.id);
+      if (cached && r.finished_at && cached.finished_at === r.finished_at && !cached.reportFailed) return cached;
+      return {...r, status:'unverified', scores:null, perf:null};
+    });
+  }
+
+  function verifyReport(run) {
+    if (run.request) return run.request;
+    run.request = bridge().api('/api/benchmarks/run-report?summary=1&id=' + encodeURIComponent(run.id))
+      .then(({result}) => {
+        if (result?.id !== run.id || !result.grader_version || !result.scores) throw Error('invalid benchmark summary');
+        formatParticipants([result]);
+        Object.assign(run, result);
+      })
+      .catch(() => { run.reportFailed = true; })
+      .finally(() => {
+        delete run.request;
+        if ($('bench-dialog').open && !state.source && currentRun() === run) render();
+      });
+    return run.request;
+  }
+
   function applyServerState(data) {
     if (!data) return;
     state.categories = Array.isArray(data.categories) ? data.categories : [];
     state.catalog = Array.isArray(data.catalog) ? data.catalog : [];
     state.participants = Array.isArray(data.participants) ? data.participants : [];
     state.profiles = Array.isArray(data.profiles) ? data.profiles : [];
-    state.localRuns = Array.isArray(data.runs) ? data.runs : [];
+    state.localRuns = Array.isArray(data.runs) ? localHistory(data.runs) : [];
     state.sources = Array.isArray(data.sources) ? data.sources : [];
     state.computers = Array.isArray(data.computers) ? data.computers : state.sources;
     if (state.source && !state.sources.some(p => p.peer === state.source)) selectSource('');
@@ -869,8 +929,9 @@
     });
   }
 
-  function showResult(id) {
+  async function showResult(id) {
     const run = state.localRuns.find(r => r.id === id);
+    if (run?.status === 'unverified') await verifyReport(run);
     const [kind, title] = ({
       completed: ['good', tr('Бенчмарк завершён')],
       partial: ['warning', tr('Бенчмарк завершён частично')],

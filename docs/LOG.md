@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-13 — T-464 / T-443 — Report verification and usage colours
+
+Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). Verified delayed sign-in, measured card spacing, fixed the local model layout and used the series colour for benchmark values. Checked a synthetic incomplete report through the 1.0.38 client. Keep publication on hold for visual review.
+
 ## 2026-12-12 — T-464 / T-443 — Single computer in agent limits
 
 Codex updated [PR #387](https://github.com/kolotiloff/kotel/pull/387) after visual review. Show the current computer on each open, keep the selector visible and apply common segmented controls. Removed the extra selector icon. Checked 16 px from both the picker and the statistics tabs to the first card. Tested short and scrolling layouts on synthetic data. Local review only.

@@ -482,6 +482,17 @@ func (s *Store) listTrialsLocked(runID string) ([]Trial, error) {
 	return out, rows.Err()
 }
 
+// TrialSummary rebuilds a list entry from a detailed report. Clients before
+// 1.0.39 included execution errors in the average as zero-score answers.
+func (r Run) TrialSummary() Run {
+	if r.GraderVersion == 0 {
+		r.GraderVersion = 1
+	}
+	aggregateRunMetrics(&r, r.Trials)
+	r.Trials = nil
+	return r
+}
+
 func aggregateRunMetrics(r *Run, trials []Trial) {
 	r.Scores = make(map[string]map[string]float64)
 	r.Errors = nil

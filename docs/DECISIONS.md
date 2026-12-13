@@ -1762,3 +1762,9 @@ When the team view opens during a plain status read, immediately obtain the omit
 Following owner review, replace D-404's group headings with the standard text and chevron selector. Open on this computer, keep the selection during refresh, and reset it on reopen. Show each agent in its own card. Keep status and measurements within the selected computer. The separate benchmark selector retains its multi-computer option.
 
 Use a shared sliding selection for segmented controls. Reporting periods remain filters. Draggable document tabs and vertical settings navigation keep their existing roles.
+
+## D-406 — Match values to the series and verify older reports (T-464 / T-443)
+
+A benchmark number and bar identify the same participant. Keep the participant label visible. Ties have no single leader. With an older background client, the list can contain execution errors scored as zero. Read only the selected local report or the newly finished run, rebuild the summary from individual trials and keep unverified results out of rankings. Do not modify the database. Continue to use verified summaries directly for paired reports and current clients.
+
+Keep D-360's profile and program checks for local limits. Start enabled agents before discovery candidates and use one activity mark for an initially empty list. Show the observation time on hover for a reported exhaustion without a measured percentage.

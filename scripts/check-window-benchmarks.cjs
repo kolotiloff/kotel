@@ -7,7 +7,7 @@ const playwright = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const assets = path.resolve(__dirname, '../internal/localui/assets');
 const engine = process.env.BROWSER_ENGINE || 'chromium';
 const participants = [{id:'a',label:'Codex gpt-6-luna[effort=high]',model:'gpt-6-luna[effort=high]',available:true},{id:'b',label:'Cloud High',available:false,unavailable_reason:'Нет CLI'}];
-const run = {id:'mixed',status:'partial',participants,benchmarks:['first','second'],scores:{first:{a:100},second:{a:0}},
+const run = {id:'mixed',grader_version:1,status:'partial',participants,benchmarks:['first','second'],scores:{first:{a:100},second:{a:0}},
   errors:{first:{b:'Нет CLI'},second:{b:'Нет CLI'}},created_at:'2026-12-12T09:00:00Z'};
 const preferences = {};
 const errors = [];
@@ -42,7 +42,12 @@ const errors = [];
     let downloading=false,active=null,started=0,cancelled=0,historyReads=0;
     let progressReads=0,rosterReads=0,downloadCancels=0;
     const completed={...run,id:'old',status:'completed',participants:participants.slice(0,1),errors:{}};
-    const runs=[run,completed,{...completed,id:'modern',grader_version:2}];
+    const early={...completed,id:'legacy',kotel_version:'1.0.38',grader_version:undefined,finished_at:run.created_at,
+      participants,scores:{first:{a:100,b:0},second:{a:0,b:0}}};
+    const runs=[run,completed,{...completed,id:'modern',grader_version:2},early];
+    const legacyReads=[];
+    let allowSummary;
+    const summaryReady=new Promise(resolve=>{allowSummary=resolve;});
     await context.route('**/*',async route=>{
       const req=route.request(),p=new URL(req.url()).pathname;
       if(p==='/api/window-preferences'){
@@ -52,6 +57,13 @@ const errors = [];
           return route.fulfill({json:{ok:true}});
         }
         return route.fulfill({json:preferences});
+      }
+      if(p==='/api/benchmarks/run-report'){
+        const query=new URL(req.url()).searchParams;
+        legacyReads.push(query.get('id'));
+        assert.equal(query.get('summary'),'1');
+        await summaryReady;
+        return route.fulfill({json:{ok:true,result:{...run,id:'legacy',finished_at:run.created_at}}});
       }
       if(p==='/api/benchmarks/start'){
         const payload=req.postDataJSON();
@@ -209,6 +221,21 @@ const errors = [];
     await page.click('#local-endpoints-roster button[aria-label="Настройки"]');
     await page.locator('#local-ep-ctx-note').getByText(/Максимум модели/).waitFor();
     assert.equal(await page.inputValue('#local-ep-ctx'),'');
+    assert.equal(await page.locator('#local-ep-mem-row').evaluate(mem=>
+      mem.nextElementSibling.contains(document.getElementById('local-ep-ctx'))),true);
+    await page.setViewportSize({width:900,height:550});
+    const anchored=await page.locator('#local-endpoint-dialog').evaluate(dialog=>{
+      const body=dialog.querySelector('.am-dialog-body');
+      const save=dialog.querySelector('#local-ep-save');
+      const top=save.getBoundingClientRect().top;
+      body.scrollTop=body.scrollHeight;
+      const result=[body.scrollTop>0,top===save.getBoundingClientRect().top,
+        Math.round(dialog.getBoundingClientRect().bottom-save.getBoundingClientRect().bottom-dialog.clientTop)];
+      body.scrollTop=0;
+      return result;
+    });
+    assert.deepEqual(anchored,[true,true,16]);
+    await page.setViewportSize({width:1080,height:820});
     for(const id of ['local-ep-ctx','local-ep-levels']){
       const metrics=await page.locator('#'+id).evaluate(input=>{
         const row=input.closest('.am-setting-row');
@@ -311,11 +338,33 @@ const errors = [];
     assert.equal(await page.locator('.am-bench-summary-card').count(),0);
     assert.match(await page.innerText('#bench-legend'),/оценено 0 из 2, ошибок 2/);
     assert.equal(await page.locator('.am-bench-bar-fill').last().evaluate(n=>n.style.width),'0%');
+    assert.deepEqual(legacyReads,[]);
+    const seriesColors=()=>page.locator('#bench-legend .am-bench-legend-dot').evaluateAll(ns=>ns.map(n=>getComputedStyle(n).backgroundColor));
+    const cardPadding=async selector=>assert.equal(await page.locator(selector).first().evaluate(n=>getComputedStyle(n).padding),'12px');
+    const series=await seriesColors();
+    assert.notEqual(series[0],series[1]);
+    assert.deepEqual(await page.locator('#bench-panel-bars .am-bench-bar-val').evaluateAll(ns=>ns.map(n=>getComputedStyle(n).color)),[series[0],series[0]]);
+    await cardPadding('#bench-panel-bars .am-bench-chart-card');
+    await page.selectOption('#bench-run-select','legacy',{force:true});
+    await page.locator('#bench-panel-bars [role=status] .am-activity-mark').waitFor();
+    assert.equal(await page.locator('.am-bench-summary-card').count(),0);
+    assert.doesNotMatch(await page.innerText('#bench-legend'),/оценено/);
+    allowSummary();
+    await page.locator('.am-bench-missing').first().waitFor();
+    assert.match(await page.innerText('#bench-legend'),/оценено 0 из 2, ошибок 2/);
+    assert.equal(await page.locator('.am-bench-summary-card').count(),0);
+    await page.selectOption('#bench-run-select','mixed',{force:true});
+    await page.selectOption('#bench-run-select','legacy',{force:true});
+    assert.deepEqual(legacyReads,['legacy']);
+    await page.selectOption('#bench-run-select','mixed',{force:true});
     if(process.env.SCREENSHOT_DIR)await page.locator('#bench-dialog').screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-bench.png')});
     await page.locator('[data-bench-mode=bars]').press('ArrowRight');
     assert.equal(await page.locator('[data-bench-mode=perf]').getAttribute('aria-selected'),'true');
     await page.locator('[data-bench-mode=perf]').press('ArrowRight');
     assert.match(await page.innerText('#bench-panel-history'),/Неполные результаты/);
+    await cardPadding('.am-bench-run-row');
+    assert.equal(await page.locator('.am-bench-run-row').first().locator('.am-bench-controls').first()
+      .evaluate(row=>getComputedStyle(row.lastElementChild).color===getComputedStyle(row.firstElementChild).backgroundColor),true);
     await page.click('#bench-new-btn');
     assert.equal(await page.locator('#bench-create-participants input:disabled').count(),1);
     await page.click('#bench-create-start');
@@ -386,14 +435,33 @@ const errors = [];
     const shared={first:{a:100,b:100},second:{a:0,b:0}};
     const tied={...completed,id:'tie',grader_version:2,participants,scores:shared,
       perf:{a:{gen_tok_s:18,gen_samples:2},b:{gen_tok_s:21,gen_samples:1}}};
-    runs.push(tied);
+    runs.push(tied,{...tied,id:'different-leaders',scores:{first:{a:0,b:30},second:{a:50,b:25}},
+      perf:{a:{gen_tok_s:18,gen_samples:2},b:{gen_tok_s:12,gen_samples:2}}});
     await page.click('#bench-close');
     await page.click('#bench-open');
     await page.locator('#bench-run-select option[value="tie"]').waitFor({state:'attached'});
+    await page.selectOption('#bench-run-select','different-leaders',{force:true});
+    const numberColors=()=>page.locator('.am-bench-summary-val').evaluateAll(ns=>ns.map(n=>getComputedStyle(n).color));
+    const leaders=await seriesColors();
+    assert.equal((await numberColors())[0],leaders[1]);
+    assert.equal((await numberColors())[3],leaders[0]);
+    await cardPadding('.am-bench-summary-card');
+    await page.click('[data-bench-mode=perf]');
+    await cardPadding('#bench-panel-perf .am-bench-chart-card');
+    assert.deepEqual(await page.locator('#bench-panel-perf .am-bench-group').first().locator('.am-bench-bar-val')
+      .evaluateAll(ns=>ns.map(n=>getComputedStyle(n).color)),leaders);
+    await page.click('[data-bench-mode=bars]');
+    await page.click('.am-bench-legend-chip:first-child');
+    assert.equal((await numberColors())[3],leaders[1]);
+    await page.click('.am-bench-legend-chip:first-child');
     await page.selectOption('#bench-run-select','tie',{force:true});
     const cards=page.locator('.am-bench-summary-card');
     assert.match(await cards.first().innerText(),/Одинаковый результат/);
     assert.match(await cards.nth(3).innerText(),/Нет данных/);
+    const neutral=await numberColors();
+    assert.ok(!leaders.includes(neutral[0]));
+    assert.equal(neutral[0],neutral[3]);
+    assert.deepEqual(legacyReads,['legacy']);
     await page.click('.am-bench-legend-chip:first-child');
     await page.selectOption('#bench-run-select',runs[0].id,{force:true});
     assert.equal(await page.locator('.am-bench-legend-chip[data-muted]').count(),0);
@@ -424,6 +492,7 @@ const errors = [];
     await reportList.getByRole('button',{name:'Открыть'}).first().click();
     await page.locator('#bench-panel-bars .am-bench-status').waitFor();
     assert.equal(await page.locator('#bench-rerun-btn').isVisible(),false);
+    assert.deepEqual(legacyReads,['legacy'],'shared summaries must never fetch local trials');
     if(process.env.SCREENSHOT_DIR)await page.locator('#bench-dialog').screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-reports.png')});
     await page.click('[data-bench-mode=perf]');
     await page.locator('#bench-panel-perf').waitFor();

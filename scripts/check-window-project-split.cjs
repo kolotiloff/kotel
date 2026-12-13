@@ -139,11 +139,20 @@ if (require.main === module) (async()=>{
     const nextLimitReset=iso(-189.5),weeklyLimitReset=iso(-(6*1440+150));
     let grokSignedIn=true;
     const limitChecks=[];
-    const limitsPage=await open(projects,{width:1200,height:800},'dark',(url,p,req)=>{
+    let allowFirst,allowLast,allowRecheck;
+    const first=new Promise(resolve=>{allowFirst=resolve;});
+    const last=new Promise(resolve=>{allowLast=resolve;});
+    const recheck=new Promise(resolve=>{allowRecheck=resolve;});
+    const limitsPage=await open(projects,{width:1200,height:800},'dark',async(url,p,req)=>{
       const fixture=reply(url,p,projects);
       if(url.pathname==='/api/check-cli'){
         const {provider}=req.postDataJSON();
         limitChecks.push(provider);
+        if(limitChecks.length===1)await first;
+        if(provider==='cursor'){
+          if(grokSignedIn)await last;
+          else await recheck;
+        }
         const state=provider==='claude'?'not_authenticated':provider==='cursor'&&!grokSignedIn?'unknown':'authenticated';
         return {json:{ok:true,check:{authentication:{state}}}};
       }
@@ -161,16 +170,34 @@ if (require.main === module) (async()=>{
         {...fixture.peers[0],age:100,agents:[{agent:'cursor',authenticated:true,limit:{state:'ok',window:'7d',used_percent:0}},{agent:'claude',limit:{state:'ok',window:'7d',resets_at:iso(60)}}]},
         {id:'empty',name:'Без замеров',age:0,agents:[]},
         ...Array.from({length:6},(_,index)=>({id:'limits-'+index,name:'Компьютер '+index,age:0,agents:[
-          {agent:'cursor',authenticated:true,limit:{state:'ok',window:'7d'}}
+          index===0?{agent:'antigravity',authenticated:true,limit:{state:'exhausted',observed_at:iso(120)}}:
+            {agent:'cursor',authenticated:true,limit:{state:'ok',window:'7d'}}
         ]}))
       ]}};
     },true);
     const limits=limitsPage.getByRole('dialog',{name:'Лимиты агентов'});
     const limitsButton=limitsPage.getByRole('button',{name:'Лимиты агентов'});
     await limitsButton.click();
+    const loading=limits.getByRole('status',{name:'Проверяем вход агентов…'});
+    await loading.locator('.am-activity-mark').waitFor();
+    assert.equal(await limits.locator('.am-agent-limits-empty').count(),0);
+    await select(limitsPage,'limits-computer','ПК-1');
+    await limits.getByText('Устаревшие данные',{exact:true}).waitFor();
+    assert.equal(await loading.count(),0);
+    await select(limitsPage,'limits-computer','Этот компьютер');
+    await loading.waitFor();
+    assert.deepEqual(limitChecks,['codex']);
+    const lastStarted=limitsPage.waitForRequest(req=>req.url().endsWith(`/api/check-cli`)&&req.postDataJSON().provider===`cursor`);
+    allowFirst();
+    await lastStarted;
+    await loading.waitFor();
+    assert.equal(await limits.locator('.am-agent-limits-provider').count(),0);
+    allowLast();
     const plan=limits.getByText('Pro',{exact:true});
     await plan.waitFor();
     assert.equal(await plan.locator('..').textContent(),'Codex Pro');
+    assert.equal(await loading.count(),0);
+    assert.equal(await limits.locator('.am-agent-limits-provider').count(),2);
     assert.equal(await limitsPage.inputValue('#limits-computer'),'local');
     assert.deepEqual(await limitsPage.locator('#limits-computer option').allTextContents(),['Этот компьютер','ПК-1','Без замеров',...Array.from({length:6},(_,i)=>'Компьютер '+i)]);
     assert.equal(await limits.getByText('Устаревшие данные',{exact:true}).count(),0);
@@ -265,7 +292,19 @@ if (require.main === module) (async()=>{
     assert.match(await limitsFilter.getAttribute('aria-label'),/ПК-1/);
     await select(limitsPage,'limits-computer','Без замеров');
     await limits.getByText('Нет включённых агентов с подтверждённым входом.').waitFor();
-    for(let index=0;index<6;index++){
+    await select(limitsPage,'limits-computer','Компьютер 0');
+    const exhausted=limits.getByText('Лимит исчерпан',{exact:true});
+    await exhausted.waitFor();
+    assert.equal(await exhausted.getAttribute('data-level'),'bad');
+    assert.equal(await exhausted.locator('svg').count(),0);
+    assert.equal(await exhausted.evaluate(n=>n.childElementCount),0);
+    assert.equal(await limits.locator('.am-agent-limits-track').count(),0);
+    assert.equal(await limits.getByText('Google Antigravity',{exact:true}).count(),1);
+    await exhausted.hover();
+    const hint=limitsPage.locator('.am-button-tooltip:popover-open');
+    await hint.waitFor();
+    assert.match(await hint.textContent(),/^Последние данные от .*\d{2}:\d{2}/);
+    for(let index=1;index<6;index++){
       await select(limitsPage,'limits-computer','Компьютер '+index);
       assert.equal(await unknownLimits.count(),1);
       assert.equal(await limits.locator('.am-agent-limits-track').count(),0);
@@ -277,6 +316,9 @@ if (require.main === module) (async()=>{
     await limitsButton.click();
     await limits.waitFor();
     assert.equal(await limitsPage.inputValue('#limits-computer'),'local');
+    assert.equal(await loading.count(),0);
+    assert.equal(await localLimits.getByText('Grok Build',{exact:true}).count(),1);
+    allowRecheck();
     await localLimits.getByText('Grok Build',{exact:true}).waitFor({state:'hidden'});
     const outside=await limitsPage.locator('#thread').boundingBox();
     await limitsPage.mouse.click(outside.x+outside.width-20,outside.y+20);

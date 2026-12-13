@@ -928,7 +928,7 @@ const iconSize = icon => icon.evaluate(node => {
             await holdFrameStats;
           }
           return route.fulfill({json:{
-            project,reported:1,total:{tasks:3,tokens:22020000,input_tokens:21100000,output_tokens:920000},agents:[],computers:[],
+            project,reported:1,total:{tasks:3,tokens:22020000,input_tokens:21100000,cached_tokens:15825000,output_tokens:920000},agents:[],computers:[],
             days:[{day:'2026-11-18',tokens:21600000,tasks:2},{day:'2026-11-19',tokens:420000,tasks:1}],
             models:['gpt-6.2-sol[effort=high]','claude-opus-5-5[effort=medium]','opus','grok-4.7-high-fast','cursor-grok-4.6-medium'].map(key=>({
               key,name:key,tasks:1,tokens:1,input_tokens:1,output_tokens:0,
@@ -1229,6 +1229,24 @@ const iconSize = icon => icon.evaluate(node => {
       assert.equal(await chart.locator('.am-stats-curve-dot').count(),2);
       assert.match(await page.locator('#stats-foot').textContent(),/сводки компьютеров сети/);
       await page.locator('#stats-spend').waitFor();
+      const checkSpend=async()=>{
+        const layout=await page.locator('#stats-spend').evaluate(body=>{
+          const metrics=[...body.querySelectorAll('.am-stats-metric')];
+          return {
+            aligned:metrics.every(m=>[...m.children].every(el=>Math.abs(el.getBoundingClientRect().left-m.firstElementChild.getBoundingClientRect().left)<1)),
+            fits:metrics.every(m=>m.scrollWidth<=m.clientWidth+1),
+            colors:metrics.map(m=>getComputedStyle(m.querySelector('strong')).color),
+            bar:[...body.querySelectorAll('.am-telemetry-seg')].map(s=>getComputedStyle(s).backgroundColor),
+          };
+        });
+        assert.ok(layout.aligned && layout.fits);
+        assert.equal(new Set(layout.bar).size,3);
+        assert.deepEqual(layout.colors,[layout.bar[1],...layout.bar]);
+      };
+      await checkSpend();
+      assert.match(await page.innerText('#stats-cache-pct'),/^75\s?%$/);
+      assert.match(await page.innerText('#stats-cache-read-pct'),/^71,9\s?%/);
+      if(process.env.SCREENSHOT_DIR)await page.locator('#stats-spend').screenshot({path:path.join(process.env.SCREENSHOT_DIR,'spend.png')});
       const summaryAfter=await statsSummary.boundingBox();
       const reportsAfter=await reportGroup.boundingBox();
       assert(Math.abs(summaryBefore.y-summaryAfter.y)<=1,'the summary stays anchored when usage arrives');
@@ -1361,10 +1379,13 @@ const iconSize = icon => icon.evaluate(node => {
           document.documentElement.dataset.theme='dark';
           return prev;
         });
+        await checkSpend();
+        await page.locator('#stats-spend').screenshot({path:path.join(process.env.SCREENSHOT_DIR,'spend-dark.png')});
         await page.locator('[aria-labelledby=stats-top-title].am-card').screenshot({path:path.join(process.env.SCREENSHOT_DIR,'stats-duration-dark.png')});
         await page.evaluate(theme=>{document.documentElement.dataset.theme=theme;},previous);
       }
       await page.setViewportSize({width:600,height:600});
+      await checkSpend();
       const statsWidth=await page.locator('[aria-labelledby=stats-top-title] .am-stats-table-wrap').evaluate(box=>({
         available:box.clientWidth,content:box.scrollWidth,
         headers:[...box.querySelectorAll('th')].map(cell=>({width:cell.clientWidth,content:cell.scrollWidth})),
