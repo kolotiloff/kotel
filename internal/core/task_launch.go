@@ -8,6 +8,7 @@ import (
 
 const taskLaunchQueued = "launch_queued"
 const taskLaunchObserved = "launch_observed"
+const taskRunPaused = "run_paused"
 
 const taskLaunchEventsIndex = `CREATE INDEX IF NOT EXISTS task_events_launch
  ON task_events(task_id, seq) WHERE kind IN ('launch_queued','launch_observed');`
@@ -63,20 +64,26 @@ func recordRemoteLaunch(tx *sql.Tx, task Task, kind, text string) error {
 	return err
 }
 
-// A first launch is published only after the supervisor observes the process.
-func reportFirstTaskLaunch(tx *sql.Tx, run string) error {
-	var task string
+// A launch is published only after the supervisor observes the process.
+func reportTaskTiming(tx *sql.Tx, run, event string) error {
+	var task, started string
+	var ordinal int
 	var origin netLink
-	err := tx.QueryRow(`SELECT t.id,t.origin_broker,t.origin_peer,t.origin_task
+	err := tx.QueryRow(`SELECT t.id,t.origin_broker,t.origin_peer,t.origin_task,r.ordinal,r.launched_at
  FROM task_runs r JOIN tasks t ON t.id=r.task_id
- WHERE r.id=? AND r.ordinal=1 AND t.origin_peer IS NOT NULL`, run).Scan(&task, &origin.broker, &origin.peer, &origin.task)
+ WHERE r.id=? AND t.origin_peer IS NOT NULL`, run).Scan(&task, &origin.broker, &origin.peer, &origin.task, &ordinal, &started)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	return enqueueNet(tx, origin.broker, origin.peer, "launch."+run, task, netBody{
-		Kind: "event", Task: origin.task, Event: taskLaunchObserved, Audience: AudienceLog, State: "running", Text: now(),
+	duration, _, err := taskActiveTiming(tx, task)
+	if err != nil {
+		return err
+	}
+	return enqueueNet(tx, origin.broker, origin.peer, event+"."+run, task, netBody{
+		Kind: "event", Task: origin.task, Event: event, Audience: AudienceLog, State: "running", Text: started,
+		RunOrdinal: ordinal, ActiveDurationMS: duration,
 	})
 }

@@ -29,7 +29,7 @@ const makeTask = (id, project, agent, title, minutes, extra = {}) => ({
 });
 const pc1 = {id:'pc1',name:'ПК-1'}, pc2 = {id:'pc2',name:'ПК-2'}, linux = {id:'linux',name:'Ноут-Linux'};
 const tasks = {
-  game:[makeTask('game-1','game','codex','Экран настроек',9), makeTask('game-2','game','codex','Проверка навигации',15,{state:'waiting_owner',remote:pc1}), makeTask('game-4','game','codex','Параллельная задача',8), makeTask('game-3','game','codex','Звуки меню',37,{state:'done',finished_at:iso(25),remote:pc2,usage:{input_tokens:4100000,output_tokens:200000,cached_tokens:1200000}})],
+  game:[makeTask('game-1','game','codex','Экран настроек',9), makeTask('game-2','game','codex','Проверка навигации',15,{state:'waiting_owner',remote:pc1}), makeTask('game-4','game','codex','Параллельная задача',8), makeTask('game-3','game','codex','Звуки меню',37,{state:'done',finished_at:iso(25),active_duration_ms:12*60*1000,remote:pc2,usage:{input_tokens:4100000,output_tokens:200000,cached_tokens:1200000}})],
   site:[makeTask('site-1','site','codex','Подготовка сайта',7)],
   tools:[makeTask('tools-1','tools','claude','Экспорт отчёта',21,{state:'waiting_owner'}),makeTask('tools-2','tools','codex','Проверка файлов',3,{remote:linux})]
 };
@@ -459,13 +459,14 @@ if (require.main === module) (async()=>{
     personal={...personal,quiet:{final_at:iso(2)}};
     await linger.waitFor();
     const shortEnd=new Date(Date.parse(personal.started_at)+12_000).toISOString();
-    personal={...personal,state:'done',quiet:null,can_continue:true,finished_at:shortEnd};
+    personal={...personal,state:'done',quiet:null,can_continue:true,finished_at:shortEnd,active_duration_ms:12000};
     shortTasks=['codex','cursor'].map(agent=>makeTask('short-'+agent,'game',agent,'Короткая задача '+agent,0,{
-      state:'done',keep_open:true,started_at:personal.started_at,finished_at:shortEnd
+      state:'done',keep_open:true,started_at:personal.started_at,finished_at:shortEnd,active_duration_ms:12000
     }));
     replyItems.at(-1).verified=true;
     replyItems.at(-1).state='finished';
     replyItems.at(-1).at=shortEnd;
+    replyItems.at(-1).run_duration_ms=12000;
     const historyStart=Date.parse(personal.started_at);
     const atSecond=seconds=>new Date(historyStart+seconds*1000).toISOString();
     replyItems.splice(-1,0,
@@ -533,9 +534,9 @@ if (require.main === module) (async()=>{
       {kind:'answer',author:'owner',run:2,at:atSecond(20),text:'Проверь ещё раз.'},
       {kind:'text_delta',run:2,at:atSecond(21),text:'Повторяю'},
       {kind:'text',title:'commentary',run:2,at:atSecond(22),text:'Повторяю проверку.'},
-      {kind:'report',run:2,at:atSecond(24),verified:true,state:'finished',text:'Повторная проверка готова.'},
+      {kind:'report',run:2,at:atSecond(24),verified:true,state:'finished',run_duration_ms:4000,text:'Повторная проверка готова.'},
     );
-    personal={...personal,updated_at:atSecond(24),finished_at:atSecond(24)};
+    personal={...personal,updated_at:atSecond(24),finished_at:atSecond(24),active_duration_ms:16000};
     await personalPage.evaluate(()=>window.messengerRefresh());
     const secondSummary=history.locator(':scope > summary').getByText('Ход работы 4 с',{exact:true});
     await secondSummary.waitFor();
@@ -1158,7 +1159,7 @@ if (require.main === module) (async()=>{
     const draftPage=await open(projects,{width:1150,height:770},'dark',async(url,p)=>{
       if(p==='game'&&url.pathname==='/api/window'){
         const window=reply(url,p,editableProjects);
-        return {json:{...window,folder:projects[0].folder,history_paged:true,history_next:!url.searchParams.get('agent')?'game-page':'',tasks:window.tasks.map(t=>({...t,full_access:!t.remote,started_at:t.id==='game-1'?justStarted:t.started_at}))}};
+        return {json:{...window,folder:projects[0].folder,history_paged:true,history_next:!url.searchParams.get('agent')?'game-page':'',tasks:window.tasks.map(t=>({...t,full_access:!t.remote,active_started_at:t.id==='game-1'?justStarted:t.started_at}))}};
       }
       if(p==='tools'&&['/api/window','/api/project-activity'].includes(url.pathname)){
         const showCodex=!url.searchParams.get('agent')||url.searchParams.get('agent')==='codex';

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-13 — T-477 — Active task time
+
+Codex updated the task clock, archive, and usage statistics to use recorded worker intervals. An automated paired-client scenario resumed after a simulated four-hour pause and measured about 22 minutes across two attempts. Existing local history uses run timestamps. Older remote results that lack active timing omit the duration. No signed build was installed.
+
 ## 2026-12-13 — T-479 — Direct and integrated harness latency comparison
 
 Codex recorded the owner’s request to compare OpenCode and Qwen Code directly and through Kotel, with the built-in harness as a baseline. The plan covers the Plastic VCS case, other task types, repeated stage timings and verification after removing confirmed avoidable delays.

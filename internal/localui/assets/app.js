@@ -640,16 +640,21 @@ window.kotelWindowReady=(async () => {
   let lastLocalModelsVersion='',onLocalModelsVersion=null;
   function setLocalModelsVersionHandler(fn){onLocalModelsVersion=typeof fn==='function'?fn:null;}
   window.__kotelLocalAPI={api,postAPI,askConfirm,modelName,progressNotice,addNotice,placeNoticesLayer,showError,showNotice,inlineNotice,computerIcon,providerIcon,providerName:id=>names[id]||id,effortRank:id=>effortLevels.indexOf(id.toLowerCase()),downloadNote,downloadNotice,downloadActionIcon,syncSelects,sharedModel,setLocalAgentNames,setLocalModelsVersionHandler};
-  function minutes(from,to,now=Date.now()){
-    const a=Date.parse(from),b=to?Date.parse(to):now;
-    if(isNaN(a)||isNaN(b))return '';
-    const m=Math.max(1,Math.round((b-a)/60000));
+  function durationMinutes(ms){
+    const m=Math.max(1,Math.round(ms/60000));
     if(m<60)return m+tr(' мин');
     const h=Math.floor(m/60);return h+tr(' ч')+(m%60?' '+m%60+tr(' мин'):'');
   }
-  function elapsedLabel(from,prefix='',cls=''){
-    const label=el('span',prefix+minutes(from),cls);
-    label.dataset.elapsedFrom=from;
+  const workedMinutes=t=>Number.isFinite(t.active_duration_ms)?durationMinutes(t.active_duration_ms):'';
+  const activeTiming=t=>!t.pending_launch&&Number.isFinite(Date.parse(t.active_started_at))?t:null;
+  function elapsedMinutes(from,base,now=Date.now()){
+    return durationMinutes(base+Math.max(0,now-Date.parse(from)));
+  }
+  function elapsedLabel(t,prefix='',cls=''){
+    const base=t.active_duration_ms??0;
+    const label=el('span',prefix+elapsedMinutes(t.active_started_at,base),cls);
+    label.dataset.elapsedFrom=t.active_started_at;
+    label.dataset.elapsedBase=base;
     label.dataset.elapsedPrefix=prefix;
     return label;
   }
@@ -717,7 +722,7 @@ window.kotelWindowReady=(async () => {
     if(t.finished_at&&!isNaN(e.getTime())){
       const verb={failed:tr('Завершилась ошибкой'),interrupted:tr('Прервана'),blocked:tr('Заблокирована'),cancelled:tr('Отменена')}[t.state]||tr('Завершена');
       lines.push(verb+' '+(sameDay(d,e)?'':longDay(e)+' ')+tr('в ')+clock(t.finished_at));
-      lines.push(tr('Всего ')+minutes(t.created_at,t.finished_at));
+      if(workedMinutes(t))lines.push(tr('Работал ')+workedMinutes(t));
     }
     return lines.join('\n');
   }
@@ -740,15 +745,15 @@ window.kotelWindowReady=(async () => {
   }
   // The status with its trailing comma: the comma stays at the end of the line
   // and keeps the muted colour, the token count wraps to the next line.
-  function statusLabel(text,cls,from){return from?elapsedLabel(from,tr('Работает '),cls):el('span',text,cls);}
-  function statusPiece(text,comma,from){
-    const piece=el('span',from?undefined:text);
-    if(from)piece.append(statusLabel(text,'',from));
+  function statusLabel(text,cls,timing){return timing?elapsedLabel(timing,tr('Работает '),cls):el('span',text,cls);}
+  function statusPiece(text,comma,timing){
+    const piece=el('span',timing?undefined:text);
+    if(timing)piece.append(statusLabel(text,'',timing));
     if(comma)piece.append(el('span',',','am-task-comma'));
     return piece;
   }
   function taskStatus(t,sharedSource){
-    const end=t.finished_at||t.updated_at,from=taskStart(t);
+    const end=t.finished_at||t.updated_at,worked=workedMinutes(t);
     // T-126: an open task on a computer this one lost contact with.
     if(t.remote?.lost&&!t.remote.from&&activeStates.includes(t.state))
       return [tr('Связь потеряна'),'am-muted',t.remote.last_seen?'«'+t.remote.name+tr('» не на связи с ')+stamp(t.remote.last_seen):'«'+t.remote.name+tr('» больше нет в сети')];
@@ -774,13 +779,14 @@ window.kotelWindowReady=(async () => {
           if(local&&view?.paused)return [tr('Обработка на паузе'),'am-status-wait'];
           return t.waits_for_lock?[tr('Ожидает ресурс'),'am-status-wait',t.waits_for_lock]:[tr('Ждёт запуска'),'am-status-wait'];
         }
-        return waitingForStartTime(t)?[tr('Работает'),'am-status-run']:[tr('Работает ')+minutes(from),'am-status-run','',from];
+        const timing=activeTiming(t);
+        return timing?[tr('Работает ')+elapsedMinutes(t.active_started_at,t.active_duration_ms??0),'am-status-run','',timing]:[tr('Работает'),'am-status-run'];
       case 'waiting_owner':return [tr('Ждёт вашего ответа'),'am-status-wait'];
       case 'waiting_coordinator':return [tr('Ждёт ответа координатора'),'am-status-wait'];
-      case 'done':return [tr('Работал ')+minutes(from,end),'am-muted'];
-      case 'failed':return failureStatus(t)||[tr('Ошибка через ')+minutes(from,end),'am-status-bad'];
-      case 'interrupted':return [tr('Прервана через ')+minutes(from,end),'am-status-bad',connectionTimestamp(end)];
-      case 'blocked':return [tr('Заблокирована через ')+minutes(from,end),'am-status-bad'];
+      case 'done':return [worked?tr('Работал ')+worked:tr('Завершена'),'am-muted'];
+      case 'failed':return failureStatus(t)||[worked?tr('Ошибка через ')+worked:tr('Завершилась ошибкой'),'am-status-bad'];
+      case 'interrupted':return [tr('Прервана'),'am-status-bad',connectionTimestamp(end)];
+      case 'blocked':return [tr('Заблокирована'),'am-status-bad'];
       case 'cancelled':return [tr('Отменена'),'am-muted'];
     }
     return [t.state,'am-muted'];
@@ -2206,11 +2212,11 @@ window.kotelWindowReady=(async () => {
       const row=el('li',undefined,working?'am-agent-parallel-running':'am-agent-parallel-waiting');
       const modelLabel=model?el('span',model,'am-agent-model'):null;
       if(!splitProjects.length&&modelLabel&&task.title)modelLabel.title=task.title;
-      const [text,status,,from]=taskStatus(task);
+      const [text,status,,clockTask]=taskStatus(task);
       if(working){
         const name=el('span',agent);
         if(modelLabel)name.append(' ',modelLabel);
-        const timing=from&&Number.isFinite(Date.parse(from))?elapsedLabel(from,'','am-agent-status'):el('span',', '+text,status);
+        const timing=clockTask?elapsedLabel(clockTask,'','am-agent-status'):el('span',', '+text,status);
         row.append(name,timing);
       }else{
         row.title=text;
@@ -2247,9 +2253,9 @@ window.kotelWindowReady=(async () => {
       const identity=el('span',shortNames[provider]||provider,state==='run'?'am-agent-running-label':'');
       line.append(identity);
       if(state==='run'||state==='wait'){
-        const task=running[0]||waiting[0],model=sidebarTaskModel(task),from=taskStart(task);
+        const task=running[0]||waiting[0],model=sidebarTaskModel(task),timing=activeTiming(task);
         if(model)identity.append(' ',el('span',model,'am-agent-model'));
-        if(state==='run'&&!waitingForStartTime(task)&&Number.isFinite(Date.parse(from)))line.append(elapsedLabel(from,'','am-agent-status'));
+        if(state==='run'&&timing)line.append(elapsedLabel(timing,'','am-agent-status'));
         else line.append(el('span',state==='wait'?tr('ждёт ответа'):tr('работает'),'am-agent-status'));
       }else if(!live){
         line.append(el('span',tr('нет связи'),'am-agent-status'));
@@ -2714,11 +2720,10 @@ window.kotelWindowReady=(async () => {
       const details=el('span');
       const model=sidebarTaskModel(peer?{...t,shared:true}:t,t.model);
       const identity=(shortNames[t.agent]||t.agent)+(model?' '+model:'');
-      const from=taskStart(t);
       const [status,color,detail,timer]=peer?sharedStatus(t,peer):taskStatus(t);
       if(color==='am-status-run'){
         details.append(el('span',identity,color));
-        if(timer&&Number.isFinite(Date.parse(from)))details.append(elapsedLabel(from,', '));
+        if(timer)details.append(elapsedLabel(timer,', '));
       }else{
         const label=el('span',status,color);
         if(detail)label.title=detail;
@@ -3427,8 +3432,8 @@ window.kotelWindowReady=(async () => {
     const [text,color]=status;
     const meta=el('span',undefined,'am-archive-task-meta am-muted am-task-model-line');
     const details=el('span');
-    const duration=t.state==='done'
-      ?el('span',minutes(taskStart(t),t.finished_at||t.updated_at),'am-task-usage')
+    const duration=t.state==='done'&&workedMinutes(t)
+      ?el('span',workedMinutes(t),'am-task-usage')
       :el('span',text,color);
     details.append(el('span',author),', ',duration);
     if(t.archived)details.append(', ',t.archivePending?tr('Синхронизация архива…'):tr('В архиве'));
@@ -3484,10 +3489,10 @@ window.kotelWindowReady=(async () => {
         const agent=el('span',undefined,'am-task-agent');agent.append(providerIcon(t.agent),label);
         if(t.remote)agent.title=t.remote.from?tr('Задачу дал компьютер «')+t.remote.name+'»':tr('Выполняется на компьютере «')+t.remote.name+'»';
         appendTaskWhen(agent,t);
-        const [text,cls,tip,from]=taskStatus(t);
+        const [text,cls,tip,timing]=taskStatus(t);
         const status=el('span',undefined,'am-task-status '+cls);if(tip)status.title=tip;
         const model=taskModelLabel(t);
-        const words=el('span');status.append(words);words.append(statusPiece(text,!!t.usage||!!model,from));
+        const words=el('span');status.append(words);words.append(statusPiece(text,!!t.usage||!!model,timing));
         if(t.usage){const used=el('span',usageShort(t.usage),'am-task-usage');used.title=usageLong(t.usage);if(model)used.append(el('span',',','am-task-comma'));words.append(used);}
         if(model){const m=el('span',model,'am-task-usage am-task-model');m.title=taskModelDetail(t);words.append(m);}
         row.append(agent,el('span',t.title,'am-task-title'),status);
@@ -3521,8 +3526,8 @@ window.kotelWindowReady=(async () => {
         if(t.runs_on_peer)label.append(fromTag(p.name));
         const agent=el('span',undefined,'am-task-agent');agent.append(providerIcon(t.agent),label);agent.title=tr('Задачу дал компьютер «')+p.name+'»';
         appendTaskWhen(agent,t);
-        const [text,cls,tip,from]=sharedStatus(t,p);
-        const words=el('span');words.append(statusPiece(text,!!t.tokens||!!t.model,from));
+        const [text,cls,tip,timing]=sharedStatus(t,p);
+        const words=el('span');words.append(statusPiece(text,!!t.tokens||!!t.model,timing));
         if(t.tokens){
           const used=el('span',tokensText(t.tokens)+tr(' токенов'),'am-task-usage');
           if(t.model)used.append(el('span',',','am-task-comma'));
@@ -4896,9 +4901,9 @@ window.kotelWindowReady=(async () => {
   function sharedTaskHeader(t,p){
     const title=el('div',undefined,'am-task-head');title.append(el('h3',t.title));
     title.append(el('p',(names[t.agent]||t.agent)+(t.model?' ('+modelName(t.model)+')':'')+tr(' на «')+sharedComputer(t,p)+tr('», задачу дал компьютер «')+p.name+'»','am-small am-muted'));
-    const [statusText,statusCls,statusTip,from]=sharedStatus(t,p);
+    const [statusText,statusCls,statusTip,timing]=sharedStatus(t,p);
     const when=t.pending_launch||waitingForStartTime(t)?'':t.finished_at?', '+clock(taskStart(t))+'–'+clock(t.finished_at):tr(', начата в ')+clock(taskStart(t));
-    const line=el('p',undefined,'am-small');line.append(statusLabel(statusText,statusCls,from),el('span',when,'am-muted'));
+    const line=el('p',undefined,'am-small');line.append(statusLabel(statusText,statusCls,timing),el('span',when,'am-muted'));
     if(statusTip)line.append(el('span',', '+statusTip,'am-muted'));
     if(t.tokens)line.append(el('span',', '+tokensText(t.tokens)+tr(' токенов'),'am-muted'));
     title.append(line);
@@ -5885,7 +5890,7 @@ window.kotelWindowReady=(async () => {
     if(document.hidden)return;
     const now=Date.now();
     for(const label of root.querySelectorAll('[data-elapsed-from]')){
-      const text=label.dataset.elapsedPrefix+minutes(label.dataset.elapsedFrom,null,now);
+      const text=label.dataset.elapsedPrefix+elapsedMinutes(label.dataset.elapsedFrom,Number(label.dataset.elapsedBase),now);
       if(text!==label.textContent)label.textContent=text;
     }
     const thread=$('thread');
@@ -6211,9 +6216,9 @@ window.kotelWindowReady=(async () => {
     const title=el('div',undefined,'am-task-head');title.append(el('h3',t.title));
     const where=t.remote&&!t.remote.from?tr(' на компьютере «')+t.remote.name+'»':tr(' на ')+(view.computer_name||tr('этом компьютере'))+(t.remote?.from?tr(', по заданию компьютера «')+t.remote.name+'»':'');
     title.append(el('p',(names[t.agent]||t.agent)+(displayModel?' ('+displayModel+')':'')+where+tr(', папка ')+(t.folder||tr('ещё не известна'))+(t.remote&&!t.remote.from?'':t.full_access?tr(', любые команды разрешены'):tr(', без «Любых команд»')),'am-small am-muted'));
-    const [statusText,statusCls,statusTip,from]=taskStatus(t);
+    const [statusText,statusCls,statusTip,timing]=taskStatus(t);
     const when=t.pending_launch||waitingForStartTime(t)?'':t.finished_at?', '+clock(taskStart(t))+'–'+clock(t.finished_at):tr(', начата в ')+clock(taskStart(t));
-    const line=el('p',undefined,'am-small');line.append(statusLabel(statusText,statusCls,from),el('span',when,'am-muted'));
+    const line=el('p',undefined,'am-small');line.append(statusLabel(statusText,statusCls,timing),el('span',when,'am-muted'));
     if(statusTip)line.append(el('span',', '+statusTip,'am-muted'));
     if(t.usage){const used=el('span',', '+usageShort(t.usage),'am-muted');used.title=usageLong(t.usage);line.append(used);}
     title.append(line);
@@ -6513,26 +6518,24 @@ window.kotelWindowReady=(async () => {
     }
     return items.filter(Boolean);
   }
-  function completedChatWork(items,t){
+  function completedChatWork(items){
     const history=new Map();
-    let steps=[],start;
+    let steps=[];
     for(const it of items){
       if(it.kind==='task'||it.kind==='answer'){
         steps=[];
-        start=Date.parse(it.kind==='task'?(t.started_at||it.at):it.at);
-      }else if(it.kind==='accepted'&&t.remote&&!t.remote.from&&steps.length===0){
-        start=Date.parse(it.at);
+      }else if(it.kind==='accepted'){
+        continue;
       }else if(it.kind==='report'||it.kind==='question'||it.kind==='outcome'||it.kind==='note'){
         // An outgoing note stays where it appeared in the transcript.
         if(it.kind==='report'&&(it.verified||it.state==='running')&&it.audience!=='held'&&it.text?.trim()){
-          const work={start,end:it.verified?Date.parse(it.at):NaN};
+          const work={duration:it.verified?it.run_duration_ms:null};
           history.set(it,work);
           for(const step of steps)history.set(step,work);
         }
         steps=[];
-        if(it.kind!=='note')start=undefined;
       }else if(it.kind==='text'&&it.title==='final_answer'){
-        const work={start,end:Date.parse(it.at)};
+        const work={duration:null};
         history.set(it,work);
         for(const step of steps)history.set(step,work);
         steps.push(it);
@@ -6809,7 +6812,7 @@ window.kotelWindowReady=(async () => {
     const items=visibleFeedItems(raw).filter(item=>!recallInProgress(item)&&!inAnswerQueue(item,t));
     const openOwnerQuestion=t.state==='waiting_owner'
       ?items.findLast(it=>it.kind==='question'&&it.verified&&it.audience==='owner'):null;
-    const workHistory=completedChatWork(items,t);
+    const workHistory=completedChatWork(items);
     const count=items.filter(it=>it.kind!=='command_end'&&it.kind!=='accepted'&&(it.kind!=='thought'||workHistory.has(it))).length,fresh=feedShown!==t.id;
     const scrollTop=thread.scrollTop;
     const tailBottom=prependHistory?thread.lastElementChild?.getBoundingClientRect().bottom:undefined;
@@ -7090,7 +7093,7 @@ window.kotelWindowReady=(async () => {
       details.dataset.key='progress-compact-'+turn;
       const steps=el('div',undefined,'am-work-history-steps');
       const summary=el('summary');
-      const duration=work.end>=work.start?commandElapsed(work.start,work.end):'';
+      const duration=Number.isFinite(work.duration)?commandElapsed(0,work.duration):'';
       summary.textContent=tr('Ход работы')+(duration?' '+duration:'');
       steps.append(...host.children);
       details.append(summary,steps);
@@ -8456,7 +8459,7 @@ window.kotelWindowReady=(async () => {
     else text=tr('В фоне работает более ранняя версия клиента. Закройте окно, выполните скопированную команду в Терминале и откройте окно снова.');
     $('restart-title').textContent=title;$('restart-text').textContent=text;
     const list=$('restart-tasks');list.replaceChildren();
-    for(const t of ask?.tasks||[]){const row=el('div',undefined,'am-restart-task');row.append(el('span',(names[t.agent]||t.agent)+': '+t.title),el('span',minutes(t.started_at),'am-status-run'));list.append(row);}
+    for(const t of ask?.tasks||[]){const row=el('div',undefined,'am-restart-task');row.append(el('span',(names[t.agent]||t.agent)+': '+t.title));if(activeTiming(t))row.append(elapsedLabel(t,'','am-status-run'));list.append(row);}
     const others=ask?.known?ask.running-(ask.tasks||[]).length:0;
     if(others>0)list.append(el('p',tr('И ещё в других проектах: ')+others,'am-small am-muted'));
     list.hidden=!list.childElementCount;

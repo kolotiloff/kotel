@@ -1886,3 +1886,9 @@ A large skill inventory used most of the input on a two-step file read. Above 8 
 ## D-425 — Separate idle model polls from connection failures (T-476)
 
 Renew the host poll without a delay only when the request was written, the caller is still active and the transport timed out waiting for a response. Go 1.22 exposes this condition through the network timeout interface. Keep the normal error path for failures before the write, caller deadlines, cancellation and incomplete job bodies. Never repeat a model generation on an uncertain result.
+
+## D-426 — Sum active task time across runs (T-477)
+
+2026-12-13, the owner reported that resuming a task hours later inflated its work time. Sum the recorded intervals of completed worker runs. Count a running interval from the observed launch of the current attempt. Exclude time awaiting an answer, waiting to launch, or sitting idle between attempts. The archive, task status, statistics, and export use the same total. The work disclosure may show its individual verified run time.
+
+The executor sends cumulative active time and the completed report's individual run time to the origin. A remote live clock starts when the origin observes the launch. The completion replaces that reading with the measured total. Existing local records can be recalculated from their run history. Legacy remote wall-clock totals and estimates based on received progress cannot supply active time. An interrupted run with an unknown end does not supply a measurable interval. This revises the duration rules in D-166 and D-171.

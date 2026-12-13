@@ -177,8 +177,10 @@ type WindowTask struct {
 	CanContinue   bool `json:"can_continue,omitempty"`
 	// WaitsForLock is the lock a pending task waits for (T-072).
 	WaitsForLock string `json:"waits_for_lock,omitempty"`
-	// StartedAt is when the first run was launched; durations count from it.
-	StartedAt string `json:"started_at,omitempty"`
+	// StartedAt is when the first run was launched.
+	StartedAt        string `json:"started_at,omitempty"`
+	ActiveDurationMS *int64 `json:"active_duration_ms"`
+	ActiveStartedAt  string `json:"active_started_at,omitempty"`
 	// FailureReason and FailureReset explain a failed task (T-034).
 	FailureReason string `json:"failure_reason,omitempty"`
 	FailureReset  string `json:"failure_reset,omitempty"`
@@ -362,6 +364,11 @@ func taskStartedAt(q interface{ QueryRow(string, ...any) *sql.Row }, task string
 
 // fillWindowLaunch keeps the list and the open conversation in sync.
 func (s *Store) fillWindowLaunch(t *WindowTask) error {
+	var err error
+	t.ActiveDurationMS, t.ActiveStartedAt, err = taskActiveTiming(s.db, t.ID)
+	if err != nil {
+		return err
+	}
 	if t.Remote != nil && !t.Remote.From {
 		pending, started, lock, err := remoteLaunch(s.db, t.ID)
 		t.StartedAt = started
@@ -378,7 +385,6 @@ func (s *Store) fillWindowLaunch(t *WindowTask) error {
 		}
 		return err
 	}
-	var err error
 	t.StartedAt, err = s.startedAt(t.ID)
 	if err != nil || t.State != "running" {
 		return err
@@ -692,6 +698,7 @@ type FeedItem struct {
 	// Verified is false for a worker's report or question that was not
 	// published because its run failed verification.
 	Verified      bool               `json:"verified"`
+	RunDurationMS *int64             `json:"run_duration_ms,omitempty"`
 	Audience      string             `json:"audience,omitempty"`
 	State         string             `json:"state,omitempty"`
 	SteerableNote bool               `json:"steerable_note,omitempty"`
@@ -810,7 +817,7 @@ func (s *Store) buildTaskFeed(f TaskFeed, t Task, public bool, page *runItemPage
 	err := s.readTx(func(tx *sql.Tx) error {
 		runQuery := `SELECT r.id,r.ordinal,r.kind,r.input,r.state,COALESCE(r.disposition,''),COALESCE(r.disposition_text,''),r.created_at,COALESCE(r.finished_at,''),r.detail,
  CASE WHEN r.kind='continue' AND r.sender_agent='owner' THEN 'owner'
- WHEN r.kind='answer' AND r.sender_agent='' THEN COALESCE((SELECT answered_by FROM task_questions q WHERE q.task_id=r.task_id AND q.answer=r.input AND q.state='answered' ORDER BY q.rowid DESC LIMIT 1),'coordinator') ELSE 'coordinator' END, r.sender_agent,r.sender_model
+ WHEN r.kind='answer' AND r.sender_agent='' THEN COALESCE((SELECT answered_by FROM task_questions q WHERE q.task_id=r.task_id AND q.answer=r.input AND q.state='answered' ORDER BY q.rowid DESC LIMIT 1),'coordinator') ELSE 'coordinator' END, r.sender_agent,r.sender_model,` + completedRunDurationSQL + `
  FROM task_runs r WHERE r.task_id=?`
 		runArgs := []any{id}
 		if page == nil {
@@ -827,11 +834,12 @@ func (s *Store) buildTaskFeed(f TaskFeed, t Task, public bool, page *runItemPage
 			id, kind, input, state, disposition, text, created, finished, detail, by string
 			senderAgent, senderModel                                                 string
 			ordinal                                                                  int
+			duration                                                                 *int64
 		}
 		var list []runRow
 		for runs.Next() {
 			var r runRow
-			if err := runs.Scan(&r.id, &r.ordinal, &r.kind, &r.input, &r.state, &r.disposition, &r.text, &r.created, &r.finished, &r.detail, &r.by, &r.senderAgent, &r.senderModel); err != nil {
+			if err := runs.Scan(&r.id, &r.ordinal, &r.kind, &r.input, &r.state, &r.disposition, &r.text, &r.created, &r.finished, &r.detail, &r.by, &r.senderAgent, &r.senderModel, &r.duration); err != nil {
 				runs.Close()
 				return err
 			}
@@ -918,7 +926,7 @@ func (s *Store) buildTaskFeed(f TaskFeed, t Task, public bool, page *runItemPage
 				if err != nil {
 					return err
 				}
-				f.Items = append(f.Items, FeedItem{sourceID: "outcome." + r.id, Kind: kind, Author: "worker", Text: r.text, At: at, Run: r.ordinal, Verified: r.state == "finished", Audience: audience, State: r.state, Images: images})
+				f.Items = append(f.Items, FeedItem{sourceID: "outcome." + r.id, Kind: kind, Author: "worker", Text: r.text, At: at, Run: r.ordinal, Verified: r.state == "finished", RunDurationMS: r.duration, Audience: audience, State: r.state, Images: images})
 			}
 			switch r.state {
 			case "failed", "blocked", "interrupted", "cancelled":
@@ -1036,7 +1044,7 @@ func (s *Store) remoteEvents(f *TaskFeed, public bool) error {
 	if err := picRows.Err(); err != nil {
 		return err
 	}
-	rows, err := s.db.Query(`SELECT seq,audience,kind,text,created_at,sender_agent,sender_model,report_file_changes FROM task_events WHERE task_id=? ORDER BY seq`, f.Task.ID)
+	rows, err := s.db.Query(`SELECT seq,audience,kind,text,created_at,sender_agent,sender_model,report_file_changes,run_duration_ms FROM task_events WHERE task_id=? ORDER BY seq`, f.Task.ID)
 	if err != nil {
 		return err
 	}
@@ -1045,7 +1053,8 @@ func (s *Store) remoteEvents(f *TaskFeed, public bool) error {
 	for rows.Next() {
 		var audience, kind, text, at, senderAgent, senderModel, fileChanges string
 		var seq int64
-		if err := rows.Scan(&seq, &audience, &kind, &text, &at, &senderAgent, &senderModel, &fileChanges); err != nil {
+		var runDuration *int64
+		if err := rows.Scan(&seq, &audience, &kind, &text, &at, &senderAgent, &senderModel, &fileChanges, &runDuration); err != nil {
 			return err
 		}
 		switch kind {
@@ -1065,7 +1074,7 @@ func (s *Store) remoteEvents(f *TaskFeed, public bool) error {
 		case "accepted":
 			f.Items = append(f.Items, FeedItem{Kind: "accepted", Author: "messenger", Text: f.Task.Remote.Name, At: at, Verified: true})
 		case "report", "late_report":
-			f.Items = append(f.Items, FeedItem{Kind: "report", Author: "worker", Text: text, At: at, Verified: true, State: "finished", Images: pics[disposed], FileChanges: decodeReportFileChanges(fileChanges)})
+			f.Items = append(f.Items, FeedItem{Kind: "report", Author: "worker", Text: text, At: at, Verified: true, State: "finished", RunDurationMS: runDuration, Images: pics[disposed], FileChanges: decodeReportFileChanges(fileChanges)})
 		case "failed", "blocked", "interrupted", "cancelled", "continue_refused":
 			f.Items = append(f.Items, FeedItem{Kind: "outcome", Author: "messenger", Text: text, At: at, State: kind, Verified: true})
 		}

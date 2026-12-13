@@ -58,7 +58,8 @@ func setTaskState(tx *sql.Tx, task, state, detail string) error {
 context_snapshot=CASE WHEN state<>'running' AND ?='running' AND context_snapshot IS NOT NULL
  THEN json_object('ordinal',json_extract(context_snapshot,'$.ordinal')+1,'sequence',0) ELSE context_snapshot END,
 remote_live_tokens=CASE WHEN ?='running' THEN remote_live_tokens END,
-hidden_at=CASE WHEN archive_state='removed' THEN COALESCE(hidden_at,?) ELSE hidden_at END WHERE id=?`, state, detail, now(), nullString(finished), state, state, nullString(finished), task)
+remote_active_started_at=CASE WHEN ?='running' THEN remote_active_started_at END,
+hidden_at=CASE WHEN archive_state='removed' THEN COALESCE(hidden_at,?) ELSE hidden_at END WHERE id=?`, state, detail, now(), nullString(finished), state, state, state, nullString(finished), task)
 	return err
 }
 
@@ -299,7 +300,7 @@ func (s *Store) RecordTaskRunProcess(run string, obs platform.Observation) error
 		if _, err := tx.Exec(`UPDATE task_runs SET pid=?,pgid=?,start_token=?,boot_id=? WHERE id=?`, obs.PID, obs.PGID, obs.StartToken, obs.BootID, run); err != nil {
 			return err
 		}
-		return reportFirstTaskLaunch(tx, run)
+		return reportTaskTiming(tx, run, taskLaunchObserved)
 	})
 }
 

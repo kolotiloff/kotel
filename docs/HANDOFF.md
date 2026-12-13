@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+**T-477 · `fix/t-477-active-task-time`** counts the time the worker was active across confirmed runs. The task card, archive, statistics, and export use the same total. A resumed timer adds only the currently running attempt. Paired clients with active timing exchange the measured duration. Legacy remote records that contain only wall time cannot supply a total. See D-426. No installed build was updated.
+
 **T-478 is queued** in [Tasks](TASKS.md#backlog). An archived PC-1 chat shifts twice after opening as the footer metadata and then the continuation notice appear.
 
 **T-479 through T-481 are queued** in [Tasks](TASKS.md#backlog) from the owner’s Qwen 4 run on OpenCode 1.19.6. Investigate model-request timing and numbered-only activity, missing context and performance statistics, and the unverified exit 1 after the response was interrupted. For T-479, compare OpenCode and Qwen Code directly and through Kotel against the built-in harness across the same tasks, then fix the confirmed avoidable delays.
