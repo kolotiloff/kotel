@@ -11,8 +11,9 @@ go_bin="${GO_BIN:-go}"
 # The complete core suite can exceed fifteen minutes on a hosted runner
 # because each SQLite fixture flushes its own database.
 "$go_bin" test -count=1 -timeout=25m \
-  ./internal/platform ./internal/control ./internal/core ./internal/broker \
+  ./internal/platform ./internal/control ./internal/core ./internal/broker ./internal/benchmarks \
   ./internal/localui ./internal/mcp ./internal/adapters ./internal/diagnostics ./internal/selfupdate
+"$go_bin" test -count=1 -timeout=3m ./internal/localagent -run '^TestScanActivity$'
 "$go_bin" test -count=1 -timeout=10m ./internal/supervisor \
   -run 'TestTask|TestCancelStopsARunningTask|TestRestartInterruptsARunningTask|TestCoordinatorStartsATask|TestTasksNeed|TestConnectCoordinator'
 # Exercise real anonymous pipes, including a blocked write and a multi-turn

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-13 — T-476 — Required Windows coverage
+
+Codex inspected the informational Windows job for [PR #391](https://github.com/kolotiloff/kotel/pull/391). All twelve data digests matched. A CRLF checkout broke the text comparison. A previous scan test also raced the clock at one nanosecond. Accept either line ending in the manifest, use an already expired scan budget and require both checks on Windows. Changed digests and embedded carriage returns still fail. No runtime code changed.
+
 ## 2026-12-13 — T-472 to T-476 — Paired fixes and acceptance for 1.0.41
 
 Codex installed signed previews 480 and 481 from [PR #391](https://github.com/kolotiloff/kotel/pull/391) on the paired Mac and Windows clients. Confirmed scores, history isolation, a live HLE rejection, a verified read, steering and archiving. Project checks, browser checks and cross-builds passed. A delayed stream failed on the previous broker and passed on the candidate. The hosted server was unchanged. See the [paired report](reports/2026-12-13-t476-pair.md).

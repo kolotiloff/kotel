@@ -19,7 +19,9 @@ func TestDatasetSnapshotDigests(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lines := strings.Split(strings.TrimSpace(string(manifest)), "\n")
+	// Git may check out the text manifest with CRLF. Hash the raw JSONL bytes.
+	list := strings.ReplaceAll(string(manifest), "\r\n", "\n")
+	lines := strings.Split(strings.TrimSuffix(list, "\n"), "\n")
 	files, err := datasets.ReadDir("datasets")
 	if err != nil {
 		t.Fatal(err)

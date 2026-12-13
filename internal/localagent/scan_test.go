@@ -40,7 +40,8 @@ func TestScanActivity(t *testing.T) {
 			t.Fatalf("%s %s: %+v", c[0], c[1], got)
 		}
 	}
-	box.StepTimeout = time.Nanosecond
+	// An expired budget is deterministic even on coarse system clocks.
+	box.StepTimeout = 0
 	got := box.scan(context.Background(), "grep", `{"pattern":"target"}`)
 	if !got.IsError || !strings.HasPrefix(got.Detail, "local:timeout:") || !strings.Contains(got.Output, "Narrow") {
 		t.Fatal(got)
