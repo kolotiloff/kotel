@@ -249,6 +249,9 @@ func (t *Toolbox) execGrep(ctx context.Context, raw string, counts *scanCounts) 
 	out := strings.Join(matches, "\n")
 	if len(matches) == 0 {
 		out = "(no matches)"
+		if in.Literal && pattern != in.Pattern {
+			out += "\nSearched for literal text. For a regular expression, set literal to false."
+		}
 	}
 	if truncated {
 		out += fmt.Sprintf("\n... (truncated at %d matches)", limit)

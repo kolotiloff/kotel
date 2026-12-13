@@ -1848,3 +1848,11 @@ D-264 still governs task ownership. Show the archive move while the exact comple
 Offer packages only on an explicit request for a paired computer. The receiver selects a compatible newer build for its own OS and CPU. Use the existing broker, delivery tracking, work checks and update replies. A request for a local package must never silently trigger a public download. The sender may cache verified packages for other platforms without changing its own active version.
 
 The receiver trusts its compiled signing key. Verify the manifest, size, digest and archive signature locally. Bind installation to the request and package and confirm the expected build, version and revision on return. Keep preview keys and packages separate from the release channel. macOS hands the verified package to the open app. Keep interrupted or uncertain operations explicit and do not retry on a timeout.
+
+## D-420 — One chat action per operation (T-475)
+
+Use the shared action names and icons for equivalent work. Keep paths, progress counts and runner metadata in the disclosure when available. Use a single disclosure when the only completed action would repeat its group title. Prefer a search expression over its directory. Pair duplicate end details with the corresponding command while preserving repeated invocations. A completed text response needs no synthetic terminal row.
+
+Keep D-417's disclosure boundary. For external runners, derive tool categories from confirmed events. Show waiting status during an outstanding request and retain diagnostics on failure. Never copy external arguments, outputs or private reasoning into progress. The built-in worker can provide its own scoped targets and counts.
+
+Send the current request separately from prior turns. In safe mode, expose a project skill index with workspace-relative paths for ordinary project work. Exclude inherited skills from benchmarks where the runner supports this. The existing full-access gate remains mandatory for headless edits. Shell approval is unchanged.

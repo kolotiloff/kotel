@@ -201,6 +201,19 @@ func TestConfirmedFileChangeFeed(t *testing.T) {
 	}
 }
 
+func TestSearchFeedUsesExpressionInsteadOfDirectory(t *testing.T) {
+	for _, tc := range []struct{ provider, line, want string }{
+		{"claude", `{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Grep","input":{"path":".","pattern":"needle"}}]}}`, "needle"},
+		{"cursor", `{"type":"tool_call","subtype":"started","tool_call":{"globToolCall":{"args":{"path":"src","globPattern":"*.go"}}}}`, "*.go"},
+		{"cursor", `{"type":"tool_call","subtype":"started","tool_call":{"grepToolCall":{"args":{"path":"src","query":"test"}}}}`, "test"},
+	} {
+		got := TaskFeedEntries(tc.provider, []byte(tc.line))
+		if len(got) != 1 || got[0].Text != tc.want {
+			t.Errorf("%s search %+v, want %q", tc.provider, got, tc.want)
+		}
+	}
+}
+
 func TestTaskFeedEntries(t *testing.T) {
 	partial := TaskFeedEntries("claude", []byte(`{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":" first"}}}`))
 	if len(partial) != 1 || partial[0] != (FeedEntry{Kind: "text_delta", Text: " first"}) {

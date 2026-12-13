@@ -38,7 +38,8 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 	}
 	user := opts.InitialUser
 	if opts.Sink != nil {
-		brief, err := opts.Sink.ReadTask(true)
+		// The journal already contains the original request on a resume.
+		brief, err := opts.Sink.ReadTask(len(history) == 0)
 		if err != nil {
 			return fail(err)
 		}
@@ -47,8 +48,7 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 	if strings.TrimSpace(user) == "" {
 		return fail(errors.New("пустое задание для harness"))
 	}
-	history = append(history, Message{Role: "user", Content: user})
-	prompt, err := json.Marshal(history)
+	prompt, err := externalPrompt(opts, history, user)
 	if err != nil {
 		return fail(err)
 	}
@@ -61,10 +61,10 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 	if err != nil {
 		return fail(err)
 	}
-	cmd.Stdin = strings.NewReader(agent.Instructions + "\nRespond to the last user request in this conversation. Return your final answer as text.\n" + string(prompt))
+	cmd.Stdin = strings.NewReader(prompt)
 	title := HarnessPackages[agent.Harness].Name + " " + version
 	call := fmt.Sprintf("harness-%d", len(history))
-	if err := j.AppendMessage(history[len(history)-1]); err != nil {
+	if err := j.AppendMessage(Message{Role: "user", Content: user}); err != nil {
 		return fail(err)
 	}
 	if err := j.RecordIntent(call, title, "{}"); err != nil {
@@ -111,6 +111,33 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 	return r, nil
 }
 
+// Keep the current request separate from previous JSON messages. Each
+// invocation runs in an isolated home, so the CLI needs the previous turns.
+func externalPrompt(opts RunOptions, history []Message, user string) (string, error) {
+	var b strings.Builder
+	if instructions := strings.TrimSpace(opts.Snapshot.Agent.Instructions); instructions != "" {
+		b.WriteString(instructions + "\n")
+	}
+	if opts.Snapshot.Agent.Harness == "qwen-code" && !opts.Benchmark && !opts.Messenger {
+		// Keep safe mode. Describe project skills as files within the workspace,
+		// without importing configuration, hooks or user-global directories.
+		if skills := projectSkillPrompt(opts.Workspace); skills != "" {
+			b.WriteString(skills + "\n")
+		}
+	}
+	if len(history) > 0 {
+		prior, err := json.Marshal(history)
+		if err != nil {
+			return "", err
+		}
+		b.WriteString("Previous conversation for context only:\n")
+		b.Write(prior)
+		b.WriteString("\nRespond to the current request. Follow the latest follow_up, answer or owner_notes.\n")
+	}
+	b.WriteString(user)
+	return b.String(), nil
+}
+
 func externalCommand(opts RunOptions, model, bin, home string) (*exec.Cmd, error) {
 	ep := opts.Snapshot.Endpoint
 	base := NewOpenAIClient(ep).BaseURL
@@ -134,6 +161,10 @@ func externalCommand(opts RunOptions, model, bin, home string) (*exec.Cmd, error
 	}
 	switch opts.Snapshot.Agent.Harness {
 	case "opencode":
+		if opts.Benchmark {
+			// Changing HOME alone does not stop ancestor skill discovery.
+			env = append(env, "OPENCODE_DISABLE_EXTERNAL_SKILLS=1")
+		}
 		cfg := map[string]any{"enabled_providers": []string{"kotel"}, "autoupdate": false, "share": "disabled", "provider": map[string]any{"kotel": map[string]any{
 			"npm": "@ai-sdk/openai-compatible", "name": "Kotel", "options": map[string]string{"baseURL": base, "apiKey": "{env:OPENAI_API_KEY}"}, "models": map[string]any{model: map[string]string{"name": model}},
 		}}}
@@ -147,7 +178,9 @@ func externalCommand(opts RunOptions, model, bin, home string) (*exec.Cmd, error
 		args = append(args, "run", "--format", "json", "--model", "kotel/"+model, "--title", "Kotel")
 	case "qwen-code":
 		env = append(env, "OPENAI_BASE_URL="+base, "OPENAI_MODEL="+model)
-		args = append(args, "--safe-mode", "--auth-type", "openai", "--model", model, "--openai-base-url", base, "--output-format", "stream-json", "--prompt", "Use the request provided on stdin.")
+		// The headless CLI cannot prompt for an edit. The caller has already
+		// checked the task's access, and shell approval stays unchanged.
+		args = append(args, "--safe-mode", "--approval-mode", "auto-edit", "--auth-type", "openai", "--model", model, "--openai-base-url", base, "--output-format", "stream-json", "--prompt", "Use the request provided on stdin.")
 	default:
 		return nil, errors.New("неизвестный harness")
 	}
@@ -212,12 +245,91 @@ func harnessFailure(readErr, waitErr error) string {
 
 func harnessAction(tool string) string {
 	switch tool {
-	case "read", "edit", "write", "grep", "glob", "bash", "list":
+	case "read", "edit", "write", "grep", "glob", "bash", "list", "skill":
 		return tool
-	case "apply_patch":
+	case "tool_search":
+		return "lookup"
+	case "read_file", "read_many_files":
+		return "read"
+	case "write_file":
+		return "write"
+	case "apply_patch", "edit_file", "replace":
 		return "edit"
+	case "list_directory":
+		return "list"
+	case "grep_search", "search_file_content":
+		return "grep"
+	case "run_shell_command":
+		return "bash"
 	}
 	return "tool"
+}
+
+// Streamed assistant messages declare tools. Only a corresponding user
+// tool_result is evidence that the call finished. Keep the untrusted payload
+// out of progress descriptions, including paths, tool IDs and provider text.
+type harnessCalls struct {
+	step    int
+	pending map[string]string
+}
+
+func (h *harnessCalls) observe(kind, subtype string, raw json.RawMessage, progress func(int, string)) {
+	if progress == nil {
+		return
+	}
+	if kind == "system" && subtype == "init" && h.step == 0 {
+		h.step = 1
+		progress(h.step, "start")
+		return
+	}
+	if kind != "assistant" && kind != "user" {
+		return
+	}
+	var msg struct {
+		Content []struct {
+			Type, ID, Name string
+			Input          json.RawMessage
+			ToolUseID      string `json:"tool_use_id"`
+			IsError        bool   `json:"is_error"`
+		}
+	}
+	if json.Unmarshal(raw, &msg) != nil {
+		return
+	}
+	if h.step == 0 {
+		h.step = 1
+	}
+	for _, part := range msg.Content {
+		if kind == "assistant" && part.Type == "tool_use" && part.ID != "" && len(h.pending) < 128 {
+			if h.pending == nil {
+				h.pending = make(map[string]string)
+			}
+			name := part.Name
+			if name == "tool_call" {
+				// Deferred tools have their actual name inside the wrapper.
+				var call struct{ Name string }
+				if json.Unmarshal(part.Input, &call) == nil {
+					name = call.Name
+				}
+			}
+			h.pending[part.ID] = harnessAction(name)
+		}
+		if kind == "user" && part.Type == "tool_result" {
+			action, found := h.pending[part.ToolUseID]
+			if !found {
+				continue
+			}
+			delete(h.pending, part.ToolUseID)
+			if part.IsError {
+				action += "_error"
+			}
+			progress(h.step, action)
+			if len(h.pending) == 0 {
+				h.step++
+				progress(h.step, "start")
+			}
+		}
+	}
 }
 
 func harnessOutput(reader io.Reader, id string) (harnessAnswer, error) {
@@ -228,6 +340,7 @@ func readHarnessOutput(reader io.Reader, id string, progress func(int, string)) 
 	var text strings.Builder
 	complete := false
 	var result harnessAnswer
+	var calls harnessCalls
 	usage := &result.Usage
 	limited := &io.LimitedReader{R: reader, N: (16 << 20) + 1}
 	scan := bufio.NewScanner(limited)
@@ -238,6 +351,7 @@ func readHarnessOutput(reader io.Reader, id string, progress func(int, string)) 
 			IsError               bool `json:"is_error"`
 			Turns                 int  `json:"num_turns"`
 			Error                 json.RawMessage
+			Message               json.RawMessage
 			Part                  struct {
 				Text, Reason, Tool string
 				State              struct{ Status string }
@@ -319,7 +433,13 @@ func readHarnessOutput(reader io.Reader, id string, progress func(int, string)) 
 				usage.CachedTokens += tok.Cache.Read
 				usage.CompletionTokens += tok.Output
 			}
-		} else if id == "qwen-code" && ev.Type == "result" {
+		} else if id == "qwen-code" {
+			if ev.Type != "result" {
+				if !complete {
+					calls.observe(ev.Type, ev.Subtype, ev.Message, progress)
+				}
+				continue
+			}
 			if ev.Subtype != "" && ev.Subtype != "success" {
 				return harnessAnswer{}, harnessProblem("Агент сообщил об ошибке при выполнении задания")
 			}

@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+**T-475 · [PR #389](https://github.com/kolotiloff/kotel/pull/389)** unifies chat actions across cloud and local workers. The physical A key archives a selected finished task outside editing and modal contexts. The local adapter separates resumed requests from earlier context, supplies project skills in safe mode and permits headless edits for full-access tasks. A fresh paired Windows test completed all three turns and reported a file read. The sender confirmed the archive. The final cloud search and command fixes have browser and adapter coverage. Slow first responses, external runs without confirmed results and weak performance on two small benchmark cases remain open. See D-420.
+
 **T-474 · [PR #389](https://github.com/kolotiloff/kotel/pull/389)** adds signed transfers between paired computers. Both sides need receiver support. Stage a package for the destination OS and CPU with `kotel update-cache windows-amd64 <signed-directory>` or `kotel update-cache windows-amd64 --github`. Use the computer menu, `kotel send-update <peer-id>` or `update_messenger` with `source: "local"`. The normal update action still uses the release channel. A reachable local broker allows transfers without internet. A hosted broker still requires connectivity.
 
 A macOS pilot sent a Windows x64 package to a physical paired computer. The new background client confirmed the installation and executed fresh tests. The first pilot's existing Windows window can still show the older version. A macOS arm64 package passed a loopback transfer and installation handoff. Actual second-Mac installation and Linux installation remain open. No public release.

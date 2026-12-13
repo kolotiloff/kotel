@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-13 — T-475 — Shared chat steps and local execution
+
+Codex updated [PR #389](https://github.com/kolotiloff/kotel/pull/389). Unified action titles and icons, fixed search labels and duplicate command rows, and added the A archive shortcut. Improved skill discovery, edit feedback and external runner progress. Verified project skill reads on three runners and three fresh paired turns followed by archiving. Two small benchmark tasks still exposed wrong or unconfirmed answers. Passed adapter and window checks for action labels, duplicated commands, archive shortcuts and the three-turn replay. Passed `bash scripts/check.sh` on a clean rerun after startup timeouts under load. After the final single-action display fix, repeated vet, race tests on all four affected packages, four window scenarios in each browser engine and `bash scripts/check-builds.sh` for all four targets.
+
 ## 2026-12-13 — T-474 — Signed transfers on the paired network
 
 Codex added a verified package cache, explicit computer menu, CLI and coordinator actions, bounded transfer windows and installation through the existing updater. See [PR #389](https://github.com/kolotiloff/kotel/pull/389) and D-419. The Mac preview ran against the existing profile after a backup and an upgrade and rollback check on a copy. Separate signing material and launch helpers stayed outside the repository.

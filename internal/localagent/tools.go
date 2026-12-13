@@ -153,7 +153,7 @@ func (t *Toolbox) Definitions() []ToolDef {
 			Type: "function",
 			Function: ToolFunctionDef{
 				Name:        "read_file",
-				Description: "Read numbered lines from a project file. Always read before editing.",
+				Description: "Read numbered lines from a project file. Omit start_line and end_line unless you need a specific range. Always read before editing.",
 				Parameters:  json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","description":"Relative file path"},"start_line":{"type":"integer","description":"1-based start line"},"end_line":{"type":"integer","description":"1-based end line (inclusive)"}},"required":["path"],"additionalProperties":false}`),
 			},
 		},
@@ -377,7 +377,7 @@ func (t *Toolbox) execReadFile(raw string) ToolOutcome {
 	if err != nil {
 		return ToolOutcome{Output: err.Error(), IsError: true}
 	}
-	lines := strings.Split(string(data), "\n")
+	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
 	total := len(lines)
 	start := in.StartLine
 	if start < 1 {
@@ -404,8 +404,10 @@ func (t *Toolbox) execReadFile(raw string) ToolOutcome {
 		fmt.Fprintf(&b, "%d: %s\n", i, lines[i-1])
 	}
 	n := total
-	if len(data) == 0 || data[len(data)-1] == '\n' {
-		n--
+	if len(data) == 0 {
+		n = 0
+	} else if start > 1 || end < n {
+		b.WriteString("Partial read. Check the remaining lines before concluding that text is missing.\n")
 	}
 	return ToolOutcome{Output: b.String(), Summary: fmt.Sprintf("read_file %s (%d-%d)", in.Path, start, end),
 		Detail: fmt.Sprintf("local:read:%d:%d:%d", min(start, n), min(end, n), n)}
@@ -447,6 +449,9 @@ func (t *Toolbox) execEditFile(raw string) ToolOutcome {
 			Output:  fmt.Sprintf("target text matched %d times in %q; include more surrounding lines to make it unique", count, in.Path),
 			IsError: true,
 		}
+	}
+	if in.Target == *in.Replacement {
+		return ToolOutcome{IsError: true, Output: "No change made. The replacement is identical to the target. Check the requested change and read the relevant lines before retrying."}
 	}
 	updated := strings.Replace(content, in.Target, *in.Replacement, 1)
 	if err := os.WriteFile(target, []byte(updated), 0o644); err != nil {

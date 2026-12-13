@@ -111,6 +111,7 @@ func buildSystemPrompt(opts RunOptions, profile EffortProfile, skillsBlock strin
 			b.WriteString("Return your final answer as text.")
 		}
 	}
+	b.WriteString("\nFollow the requested output format exactly. Base your answer on tool results. For file changes, use the editing tools. Printing a tool call or file contents in the reply does not write a file. Verify changes before claiming success.")
 	if !opts.Benchmark {
 		b.WriteString("\nFor multi-step work, briefly tell the user what you are checking and share concrete findings as you go, in their language. Do not expose private reasoning. Prefer narrow searches. If a scan stops early, change the scope or method. A later user message can redirect the task.")
 	}
@@ -462,7 +463,7 @@ stepLoop:
 				callCounts[callSig]++
 				if callCounts[callSig] >= 3 || timedOut[callSig] {
 					blockedRepeats++
-					blockMsg := fmt.Sprintf("Duplicate tool call blocked: you already called %s with these exact arguments %d times without changing any files. Use the results you already have or provide your final answer now.", tc.Function.Name, callCounts[callSig]-1)
+					blockMsg := fmt.Sprintf("Duplicate tool call blocked: you already called %s with these exact arguments %d times without changing any files. Use the results you already have. Complete the remaining work using a different tool or approach.", tc.Function.Name, callCounts[callSig]-1)
 					if timedOut[callSig] {
 						blockMsg = "This scan already timed out. Narrow the search path or choose another method."
 					}

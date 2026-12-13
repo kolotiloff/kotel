@@ -50,6 +50,7 @@ case "$1" in
    echo '{"type":"text","part":{"text":"answer"}}'
    echo '{"type":"step_finish","part":{"tokens":{"input":4,"output":2}}}' ;;
  */qwen-code/tool.js)
+   [ "$2" = --safe-mode ] && [ "$3" = --approval-mode ] && [ "$4" = auto-edit ] || exit 9
    [ "$OPENAI_MODEL" = local-model ] && [ "$OPENAI_BASE_URL" = http://localhost:7000/v1 ] || exit 6
    echo '{"type":"result","subtype":"success","result":"answer","usage":{"input_tokens":4,"output_tokens":2}}' ;;
  *) exit 7 ;;
@@ -206,6 +207,66 @@ func TestHarnessFailuresAreSpecificAndPrivate(t *testing.T) {
 		})
 		if got := harnessFailure(err, nil); err == nil || !strings.Contains(got, want) || strings.Contains(got, "private") {
 			t.Fatalf("%v: %s", err, got)
+		}
+	}
+}
+
+func TestExternalProgressPairsCallsAndFiltersPayloads(t *testing.T) {
+	stream := `{"type":"system","subtype":"init"}
+{"type":"assistant","message":{"content":[{"type":"text","text":"private"},{"type":"tool_use","id":"1","name":"read_file","input":{"path":"private"}},{"type":"tool_use","id":"2","name":"grep_search"}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"3"},{"type":"tool_result","tool_use_id":"2","is_error":true,"content":"private"}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"1"},{"type":"tool_result","tool_use_id":"1"}]}}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"4","name":"private"},{"type":"tool_use","id":"5","name":"tool_call","input":{"name":"write_file","arguments":{"content":"private"}}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"4"},{"type":"tool_result","tool_use_id":"5"}]}}
+{"type":"result","subtype":"success","result":"answer","num_turns":3}`
+	var events []string
+	answer, err := readHarnessOutput(strings.NewReader(stream), "qwen-code", func(step int, action string) {
+		events = append(events, fmt.Sprintf("%d:%s", step, action))
+	})
+	if err != nil || answer.Text != "answer" || answer.Steps != 3 || strings.Join(events, ",") != "1:start,1:grep_error,1:read,2:start,2:tool,2:write,3:start" {
+		t.Fatal(events, answer, err)
+	}
+}
+
+func TestExternalContextAndProjectSkillBoundary(t *testing.T) {
+	opts := RunOptions{Workspace: t.TempDir()}
+	opts.Snapshot.Agent.Harness = "qwen-code"
+	root := filepath.Join(opts.Workspace, ".agents", "skills")
+	skill := filepath.Join(root, "proof")
+	if err := os.MkdirAll(skill, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(skill, "SKILL.md"), []byte("---\nname: proof\ndescription: Find evidence\n---\nprivate body"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" {
+		hidden := t.TempDir()
+		if err := os.WriteFile(filepath.Join(hidden, "SKILL.md"), []byte("---\nname: private\n---\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(hidden, filepath.Join(root, "linked")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	prompt, err := externalPrompt(opts, []Message{{Role: "user", Content: "initial request"}, {Role: "assistant", Content: "previous answer"}}, "follow up")
+	if err != nil || !strings.HasSuffix(prompt, "follow up") || strings.Count(prompt, "initial request") != 1 || !strings.Contains(prompt, "previous answer") || !strings.Contains(prompt, ".agents/skills/proof/SKILL.md") || strings.Contains(prompt, "private") || strings.Contains(prompt, opts.Workspace) {
+		t.Fatal(prompt, err)
+	}
+	opts.Benchmark = true
+	if first, err := externalPrompt(opts, nil, "first"); err != nil || first != "first" {
+		t.Fatal(first, err)
+	}
+	opts.Snapshot.Agent.Harness = "opencode"
+	opts.Snapshot.Endpoint.BaseURL = "http://localhost:7000/v1"
+	bin := filepath.Join(opts.Workspace, NativeHarnessPackage(), "bin", "opencode")
+	for _, bench := range []bool{false, true} {
+		opts.Benchmark = bench
+		cmd, err := externalCommand(opts, "model", bin, t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(strings.Join(cmd.Env, "\n"), "OPENCODE_DISABLE_EXTERNAL_SKILLS=1") != bench {
+			t.Fatalf("unexpected skill policy for benchmark=%v", bench)
 		}
 	}
 }

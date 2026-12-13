@@ -340,7 +340,8 @@ func cursorFeedEntries(e map[string]any) []FeedEntry {
 			entries := appendCommandEvent(nil, "command_start", e["call_id"])
 			return append(entries, FeedEntry{Kind: "tool", Title: "Команда", Text: command, Description: description})
 		}
-		return []FeedEntry{{Kind: "tool", Title: strings.TrimSuffix(key, "ToolCall"), Text: toolSummary(args)}}
+		name := strings.TrimSuffix(key, "ToolCall")
+		return []FeedEntry{{Kind: "tool", Title: name, Text: toolSummary(name, args)}}
 	}
 	return nil
 }

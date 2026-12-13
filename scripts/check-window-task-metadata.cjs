@@ -150,7 +150,21 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const archived = page.locator('#task-list .am-archive-task').filter({hasText: 'Новое название'});
     // No reply from the origin yet. Archive immediately and keep the request
     // visible across a reload, without claiming success or resubmitting.
-    await openMenu('Новое название', 'Отправить в архив');
+    // Typing, modifiers and key repeat must not archive the selection.
+    await page.evaluate(() => {
+      const input = document.createElement('textarea');
+      document.body.append(input);
+      input.focus();
+      input.dispatchEvent(new KeyboardEvent('keydown', {bubbles: true, code: 'KeyA', key: 'a'}));
+      input.remove();
+      for (const extra of [{ctrlKey: true}, {metaKey: true}, {shiftKey: true}, {altKey: true}, {repeat: true}, {isComposing: true}]) {
+        document.body.dispatchEvent(new KeyboardEvent('keydown', {bubbles: true, code: 'KeyA', ...extra}));
+      }
+    });
+    assert.equal(writes.length, 1);
+    await active.waitFor({state: 'visible'});
+    // The physical key works on a Russian layout too.
+    await page.evaluate(() => document.body.dispatchEvent(new KeyboardEvent('keydown', {bubbles: true, code: 'KeyA', key: 'ф'})));
     await active.waitFor({state: 'detached', timeout: 1500});
     await page.locator('#list-toggle').click();
     await archived.filter({hasText: 'Синхронизация архива'}).waitFor({timeout: 1500});
