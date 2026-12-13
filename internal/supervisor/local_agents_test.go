@@ -3,11 +3,15 @@ package supervisor
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/kolotiloff/agent-messenger/internal/benchmarks"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
 )
@@ -315,6 +319,14 @@ func TestPrepareManagedLocalTaskFriendlyErrorAndLiveURL(t *testing.T) {
 	}
 	sup.localRT.mu.Unlock()
 
+	// The runtime can publish its new port before the task resumes.
+	live, ok, err := store.LocalEndpoint("ep-managed-blocked")
+	if err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	if err := store.RecordLocalModelReady(live, "http://127.0.0.1:54321", "demo"); err != nil {
+		t.Fatal(err)
+	}
 	liveURL, err := sup.prepareManagedLocalTask(context.Background(), taskID)
 	if err != nil {
 		t.Fatalf("prepareManagedLocalTask loaded: %v", err)
@@ -360,4 +372,245 @@ func TestBenchmarkComputerNameAndStableID(t *testing.T) {
 		}
 		first = parts[0].ID
 	}
+}
+
+func TestLocalSettingsFormKeepsUneditedValues(t *testing.T) {
+	root := t.TempDir()
+	st, err := core.Open(filepath.Join(root, dbName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	s := &Supervisor{root: root, store: st}
+	ep := localagent.EndpointConfig{ID: "local", Name: "Before", Mode: "managed", Engine: "llama.cpp", EnginePath: "/custom", ModelPath: "/model", AutoLoadBlocked: true, ContextWindow: 4096}
+	if err := st.SaveLocalEndpoint(ep); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SaveLocalEndpoint(json.RawMessage(`{"id":"local","name":"After","mode":"managed","engine":"llama.cpp","model_path":"/model"}`)); err != nil {
+		t.Fatal(err)
+	}
+	got, ok, err := st.LocalEndpoint(ep.ID)
+	if err != nil || !ok || got.Name != "After" || got.EnginePath != ep.EnginePath || !got.AutoLoadBlocked || got.ContextWindow != ep.ContextWindow {
+		t.Errorf("lost endpoint settings %+v, %v", got, err)
+	}
+	ag := localagent.AgentConfig{ID: "agent", EndpointID: ep.ID, Name: "Before", Model: "override", Effort: "high", ReadOnly: true, Instructions: "testing", MaxSteps: 68, StepTimeoutS: 87}
+	if err := st.SaveLocalAgent(ag); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SaveLocalAgent(json.RawMessage(`{"id":"agent","name":"After","endpoint_id":"local","harness":"kotel","instructions":""}`)); err != nil {
+		t.Fatal(err)
+	}
+	ag.Name, ag.Instructions = "After", ""
+	if updated, ok, err := st.LocalAgent(ag.ID); err != nil || !ok || updated != ag {
+		t.Errorf("lost agent settings %+v, %v", updated, err)
+	}
+}
+func TestNetworkBenchmarkResolvesServedModel(t *testing.T) {
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer fixture" {
+			t.Error("incorrect loopback auth")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/proxy/peer/ep/v1/models":
+			fmt.Fprint(w, `{"data":[{"id":"served"}]}`)
+		case "/proxy/peer/ep/v1/chat/completions":
+			var req localagent.ChatRequest
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Model != "served" || req.ReasoningEffort != "high" {
+				t.Error(req.Model, req.ReasoningEffort, err)
+			}
+			fmt.Fprint(w, `{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}]}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer proxy.Close()
+	s := &Supervisor{modelProxy: modelProxyState{srv: proxy.Config, baseURL: proxy.URL, token: "fixture"}}
+	out := s.executeLocalBenchmarkTrial(context.Background(), benchmarks.TrialInput{Participant: benchmarks.Participant{RemotePeer: "peer", RemoteModel: "saved", Model: "ep[effort=high]", Engine: localagent.EngineQwen4Fast}, Prompt: "check", Workspace: t.TempDir()})
+	if out.Err != nil || out.Reply != "ok" {
+		t.Fatal(out.Err, out.Reply)
+	}
+}
+
+func TestLocalEndpointKeepsKeyOnlyAtSameAddress(t *testing.T) {
+	root := t.TempDir()
+	st, err := core.Open(filepath.Join(root, dbName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	s := &Supervisor{root: root, store: st}
+	ep := localagent.EndpointConfig{ID: "x", Name: "x", Mode: "remote", BaseURL: "http://localhost:4040/v1", APIKey: "fixture"}
+	if err := st.SaveLocalEndpoint(ep); err != nil {
+		t.Fatal(err)
+	}
+	for _, url := range []string{"http://localhost:4040/v1/", "http://localhost:4041/v1"} {
+		checked, _ := s.resolveEndpointForCheck(localagent.EndpointConfig{ID: "x", BaseURL: url})
+		keep := strings.HasSuffix(url, "/")
+		if (checked.APIKey != "") != keep {
+			t.Fatal("unexpected probe key transfer")
+		}
+		raw, _ := json.Marshal(localagent.EndpointConfig{ID: "x", Name: "x", BaseURL: url})
+		if _, err := s.SaveLocalEndpoint(raw); err != nil {
+			t.Fatal(err)
+		}
+		got, ok, err := st.LocalEndpoint("x")
+		if err != nil || !ok || (got.APIKey != "") != keep {
+			t.Fatal("unexpected key retention", err)
+		}
+	}
+}
+func TestInterruptedRunDetailedReport(t *testing.T) {
+	s := &Supervisor{root: t.TempDir()}
+	store, _, err := s.ensureBenchmarks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.closeBenchmarks()
+	run, err := store.CreateRun(benchmarks.Run{Status: "running", Participants: []benchmarks.Participant{{ID: "a"}}, Benchmarks: []string{"x"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := s.BenchmarksRunReport(run.ID)
+	if err != nil || v.(benchmarks.Run).Status != "interrupted" {
+		t.Fatal(v, err)
+	}
+	if saved, ok, err := store.GetRun(run.ID); err != nil || !ok || saved.Status != "running" {
+		t.Fatal("history mutated", err)
+	}
+}
+
+func TestLocalOfflineToggleKeepsSharedConfiguration(t *testing.T) {
+	root := t.TempDir()
+	st, err := core.Open(filepath.Join(root, dbName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	s := &Supervisor{root: root, store: st}
+	ep := localagent.EndpointConfig{ID: "net:peer:ep", Name: "Network model", Mode: localagent.EndpointModeNetworkProxy, Computer: "peer", Model: "served", Engine: "llama.cpp", ReasoningLevels: "deep_2,high"}
+	if err := st.SaveLocalEndpoint(ep); err != nil {
+		t.Fatal(err)
+	}
+	ag := localagent.AgentConfig{ID: "agent", Name: "Shared", EndpointID: ep.ID, ReasoningEffort: "deep_2", MaxSteps: 15, Checks: "diff", ReadOnly: true}
+	if err := st.SaveLocalAgent(ag); err != nil {
+		t.Fatal(err)
+	}
+	for _, disabled := range []bool{true, false} {
+		raw, _ := json.Marshal(map[string]any{"id": ag.ID, "disabled": disabled})
+		state, err := s.SaveLocalAgent(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		view := state.(LocalAgentsStateView)
+		if len(view.Endpoints) != 0 || len(view.NetworkModels) != 0 || len(view.SavedBindings) != 1 || view.SavedBindings[0].Name != ep.Name || view.SavedBindings[0].ReasoningLevels != ep.ReasoningLevels {
+			t.Fatal(view.SavedBindings)
+		}
+		got, ok, err := st.LocalAgent(ag.ID)
+		if err != nil || !ok || got.Disabled != disabled || got.ReasoningEffort != "deep_2" || !got.ReadOnly || got.MaxSteps != 15 {
+			t.Fatal(got, err)
+		}
+		saved, ok, err := st.LocalEndpoint(ep.ID)
+		if err != nil || !ok || saved.Model != ep.Model || saved.Engine != ep.Engine || saved.ReasoningLevels != ep.ReasoningLevels {
+			t.Fatal(saved, err)
+		}
+	}
+}
+func TestLocalBenchmarkNativeOptionsAndReplay(t *testing.T) {
+	root := t.TempDir()
+	st, err := core.Open(filepath.Join(root, dbName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	s := &Supervisor{root: root, store: st}
+	requests := make(chan string, 4)
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/models":
+			fmt.Fprint(w, `{"data":[{"id":"served"}]}`)
+		case "/chat/completions":
+			var req localagent.ChatRequest
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				t.Error(err)
+				return
+			}
+			for _, m := range req.Messages {
+				if strings.Contains(m.Content, "private-role") {
+					t.Error("instructions entered comparison")
+				}
+			}
+			requests <- req.ReasoningEffort
+			fmt.Fprint(w, `{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}]}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer proxy.Close()
+	ep := localagent.EndpointConfig{ID: "model", Name: "Base", BaseURL: proxy.URL, Model: "served"}
+	if err := st.SaveLocalEndpoint(ep); err != nil {
+		t.Fatal(err)
+	}
+	a := localagent.AgentConfig{ID: "short", EndpointID: ep.ID, Name: "One", MaxSteps: 7, StepTimeoutS: 16, Checks: "diff", Instructions: "private-role"}
+	if err := st.SaveLocalAgent(a); err != nil {
+		t.Fatal(err)
+	}
+	trial := func(p benchmarks.Participant, want string) {
+		t.Helper()
+		out := s.executeLocalBenchmarkTrial(context.Background(), benchmarks.TrialInput{Participant: p, Prompt: "test", Workspace: t.TempDir()})
+		if out.Err != nil || out.Reply != "ok" {
+			t.Fatal(out.Err, out.Reply)
+		}
+		if len(requests) != 1 || <-requests != want {
+			t.Errorf("incorrect effort for %s, wanted %s", p.ID, want)
+		}
+	}
+	computer, _ := st.LocalComputer()
+	basis := "builtin:" + computer + ":model:"
+	old := "local:" + computer + ":model:high"
+	index := indexBenchmarkParticipants(s.benchmarkParticipants(false))
+	if _, ok := index[old]; ok {
+		t.Fatal("legacy effort shown in picker")
+	}
+	one := index[basis+"short:"]
+	if one.Work == nil || one.Work.MaxSteps != 7 || one.Choice.Level != "" {
+		t.Fatal(one)
+	}
+	trial(one, "")
+	ep.ReasoningLevels = "low,deep_2"
+	if err := st.SaveLocalEndpoint(ep); err != nil {
+		t.Fatal(err)
+	}
+	manual := indexBenchmarkParticipants(s.benchmarkParticipants(false))
+	for _, level := range []string{"low", "deep_2"} {
+		if c := manual[basis+"short:"+level].Choice; c == nil || !c.Additional {
+			t.Fatal("automatically selected a level without an explicit preference", level)
+		}
+	}
+	a.ReasoningEffort = "deep_2"
+	if err := st.SaveLocalAgent(a); err != nil {
+		t.Fatal(err)
+	}
+	a.ID = "other"
+	a.Name = "Two"
+	a.MaxSteps = 33
+	if err := st.SaveLocalAgent(a); err != nil {
+		t.Fatal(err)
+	}
+	a.ID = "disabled"
+	a.Disabled = true
+	if err := st.SaveLocalAgent(a); err != nil {
+		t.Fatal(err)
+	}
+	index = indexBenchmarkParticipants(s.benchmarkParticipants(true))
+	if _, ok := index[basis+"disabled:low"]; ok {
+		t.Fatal("disabled agent shown")
+	}
+	p := index[basis+"short:deep_2"]
+	if p.Work == nil || p.Work.MaxSteps != 7 || p.Work.Checks != "diff" || p.Work.StepTimeoutS != 16 || p.Choice.Additional || !index[basis+"short:low"].Choice.Additional || index[basis+"other:low"].Work.MaxSteps != 33 {
+		t.Fatal(p)
+	}
+	trial(p, "deep_2")
+	trial(index[old], "high")
 }

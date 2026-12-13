@@ -16,22 +16,47 @@ type SuiteDef struct {
 	Category string `json:"category"` // coding | agents | reasoning | kotel
 }
 
+// PickerChoice is transient. Comparisons, saved profiles and launches keep
+// the exact participant ID for each selectable model and effort level.
+type PickerChoice struct {
+	Peer       string `json:"peer,omitempty"`
+	Group      string `json:"group"`
+	Name       string `json:"name"`
+	Level      string `json:"level,omitempty"`
+	Runner     string `json:"runner,omitempty"`
+	Additional bool   `json:"additional,omitempty"`
+}
+
+// WorkLimits freezes only the built-in runner settings for one comparison.
+// Instructions, endpoint credentials and account data stay out of results.
+type WorkLimits struct {
+	MaxSteps     int    `json:"max_steps"`
+	StepTimeoutS int    `json:"step_timeout_s"`
+	Checks       string `json:"checks"`
+}
+
 // Participant identifies one concrete testable configuration:
 // (computer + provider + model + effort + engine + harness).
 type Participant struct {
-	Harness        string `json:"harness,omitempty"`
-	HarnessVersion string `json:"harness_version,omitempty"`
-	ID             string `json:"id"`
-	Computer       string `json:"computer"`
-	Provider       string `json:"provider"` // local | codex | claude | grok | antigravity | cursor
-	Model          string `json:"model"`    // model selector passed to StartTask
-	Engine         string `json:"engine,omitempty"`
-	Effort         string `json:"effort,omitempty"`
-	Label          string `json:"label"`
-	Sub            string `json:"sub"`
-	Local          bool   `json:"local"`
-	Available      bool   `json:"available"`
-	ContextCap     int    `json:"context_cap,omitempty"`
+	Work              *WorkLimits   `json:"work,omitempty"`
+	Choice            *PickerChoice `json:"choice,omitempty"`
+	Harness           string        `json:"harness,omitempty"`
+	HarnessVersion    string        `json:"harness_version,omitempty"`
+	ID                string        `json:"id"`
+	Computer          string        `json:"computer"`
+	Provider          string        `json:"provider"` // local | codex | claude | grok | antigravity | cursor
+	Model             string        `json:"model"`    // model selector passed to StartTask
+	Engine            string        `json:"engine,omitempty"`
+	Effort            string        `json:"effort,omitempty"`
+	Label             string        `json:"label"`
+	Sub               string        `json:"sub"`
+	Local             bool          `json:"local"`
+	UnavailableReason string        `json:"unavailable_reason,omitempty"`
+	LegacyIDs         []string      `json:"-"`
+	RemotePeer        string        `json:"-"`
+	RemoteModel       string        `json:"-"`
+	Available         bool          `json:"available"`
+	ContextCap        int           `json:"context_cap,omitempty"`
 }
 
 // Profile is a reusable preset of participants and benchmark suites.
@@ -79,6 +104,7 @@ type Trial struct {
 
 // PerfSummary aggregates speed, token, and cost metrics for one participant in a run.
 type PerfSummary struct {
+	GenSamples     int     `json:"gen_samples"`
 	GenTokS        float64 `json:"gen_tok_s"`
 	TTFTMs         int64   `json:"ttft_ms"`
 	PromptTokS     float64 `json:"prompt_tok_s"`
@@ -91,19 +117,21 @@ type PerfSummary struct {
 
 // Run is one timestamped benchmark execution across a set of participants and suites.
 type Run struct {
-	ID           string                        `json:"id"`
-	ProfileID    string                        `json:"profile_id,omitempty"`
-	ProfileName  string                        `json:"profile_name"`
-	Note         string                        `json:"note,omitempty"`
-	KotelVersion string                        `json:"kotel_version"`
-	Status       string                        `json:"status"` // running | completed | failed | cancelled
-	CreatedAt    string                        `json:"created_at"`
-	FinishedAt   string                        `json:"finished_at,omitempty"`
-	Participants []Participant                 `json:"participants"`
-	Benchmarks   []string                      `json:"benchmarks"`
-	Scores       map[string]map[string]float64 `json:"scores"` // benchmark_id -> participant_id -> score (0..100)
-	Perf         map[string]PerfSummary        `json:"perf"`   // participant_id -> aggregated perf
-	Trials       []Trial                       `json:"trials,omitempty"`
+	GraderVersion int                           `json:"grader_version"`
+	ID            string                        `json:"id"`
+	ProfileID     string                        `json:"profile_id,omitempty"`
+	ProfileName   string                        `json:"profile_name"`
+	Note          string                        `json:"note,omitempty"`
+	KotelVersion  string                        `json:"kotel_version"`
+	Status        string                        `json:"status"` // running | completed | partial | failed | cancelled | interrupted
+	CreatedAt     string                        `json:"created_at"`
+	FinishedAt    string                        `json:"finished_at,omitempty"`
+	Participants  []Participant                 `json:"participants"`
+	Benchmarks    []string                      `json:"benchmarks"`
+	Scores        map[string]map[string]float64 `json:"scores"`           // benchmark_id -> participant_id -> score (0..100)
+	Errors        map[string]map[string]string  `json:"errors,omitempty"` // unscored execution errors by suite and participant
+	Perf          map[string]PerfSummary        `json:"perf"`             // participant_id -> aggregated perf
+	Trials        []Trial                       `json:"trials,omitempty"`
 }
 
 // ActiveRunProgress reports live progress for an in-flight benchmark run.
@@ -113,6 +141,7 @@ type ActiveRunProgress struct {
 	TotalTrials  int    `json:"total_trials"`
 	DoneTrials   int    `json:"done_trials"`
 	CurrentLabel string `json:"current_label,omitempty"`
+	CurrentModel string `json:"current_model,omitempty"`
 	CurrentSuite string `json:"current_suite,omitempty"`
 	StartedAt    string `json:"started_at"`
 }
@@ -129,8 +158,15 @@ type StartRunRequest struct {
 	KotelVersion   string        `json:"-"`
 }
 
+type ReportSource struct {
+	Peer string `json:"peer"`
+	Name string `json:"name"`
+}
+
 // StateView is the full payload returned to the Benchmarks UI and MCP tools.
 type StateView struct {
+	Computers    []ReportSource     `json:"computers,omitempty"`
+	Sources      []ReportSource     `json:"sources,omitempty"`
 	Categories   []Category         `json:"categories"`
 	Catalog      []SuiteDef         `json:"catalog"`
 	Participants []Participant      `json:"participants"`

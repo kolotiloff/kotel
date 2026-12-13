@@ -3,13 +3,17 @@ package supervisor
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
+	"github.com/kolotiloff/agent-messenger/internal/cliprobe"
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
 )
@@ -27,12 +31,24 @@ func (s *Supervisor) harnesses(ctx context.Context) []componentVersion {
 		s.localRT.mu.Unlock()
 		if v.State != "downloading" && v.Version != "" {
 			v.State = "installed"
-			if ctx != nil {
-				v.Latest = latestComponent(ctx, id)
-				v.State = releaseState(v.Version, v.Latest)
-			}
 		}
 		list = append(list, v)
+	}
+	if ctx != nil {
+		var checks sync.WaitGroup
+		for i := range list {
+			v := &list[i]
+			if v.State != "installed" {
+				continue
+			}
+			checks.Add(1)
+			go func() {
+				defer checks.Done()
+				v.Latest = latestComponent(ctx, v.ID)
+				v.State = releaseState(v.Version, v.Latest)
+			}()
+		}
+		checks.Wait()
 	}
 	return list
 }
@@ -75,8 +91,8 @@ func (s *Supervisor) installHarnessVersion(ctx context.Context, id, name, pkg st
 	}
 	root := filepath.Join(s.root, "harnesses")
 	dest := filepath.Join(root, id)
-	if old, _ := localagent.ResolveHarness(root, id, ""); old != "" && !buildinfo.Older(old, latest) {
-		return nil
+	if old, entry := localagent.ResolveHarness(root, id, ""); old != "" && !buildinfo.Older(old, latest) {
+		return checkHarnessExecutable(ctx, id, name, entry, old, root)
 	}
 	if err := os.MkdirAll(dest, 0700); err != nil {
 		return err
@@ -107,54 +123,64 @@ func (s *Supervisor) installHarnessVersion(ctx context.Context, id, name, pkg st
 		npm = node
 		args = append([]string{filepath.Join(dir, "node_modules", "npm", "bin", "npm-cli.js")}, args...)
 	}
-	cmd := exec.CommandContext(ctx, npm, args...)
+	cmd := exec.Command(npm, args...)
 	cmd.Dir = stage
 	cmd.Env = append(os.Environ(), "PATH="+filepath.Dir(node)+string(os.PathListSeparator)+os.Getenv("PATH"))
 	cmd.WaitDelay = 2 * time.Second
-	platform.HideConsole(cmd)
-	runErr := cmd.Run()
+	runErr := platform.RunChildGroup(ctx, cmd)
 	report(0, 0, "verifying")
 	v, entry := localagent.InspectHarness(stage, id)
 	if runErr != nil || v != latest {
 		return errors.New("не удалось установить и проверить " + name + " через npm")
 	}
-	// The npm wrapper can be present even when the platform binary is missing.
-	probeCtx, stop := context.WithTimeout(ctx, 20*time.Second)
-	defer stop()
-	probe := exec.CommandContext(probeCtx, node, entry, "--version")
-	probe.Dir = stage
-	probe.Env = []string{"PATH=" + filepath.Dir(node) + string(os.PathListSeparator) + os.Getenv("PATH"), "HOME=" + stage, "USERPROFILE=" + stage, "SystemRoot=" + os.Getenv("SystemRoot"), "OPENCODE_DISABLE_AUTOUPDATE=1", "OPENCODE_DISABLE_MODELS_FETCH=1", "CI=1"}
-	probe.WaitDelay = 2 * time.Second
-	platform.HideConsole(probe)
-	if err := probe.Run(); err != nil {
-		return errors.New("не удалось запустить " + name + ". Проверьте совместимость Node.js и операционной системы")
+	if err := checkHarnessExecutable(ctx, id, name, entry, latest, root); err != nil {
+		return err
 	}
 	report(0, 0, "publishing")
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := activateHarness(stage, dest, latest); err != nil {
+	return activateHarness(ctx, stage, dest, latest)
+}
+
+// Check the version of the actual entry point before changing current.
+// The manifest and a successful exit alone cannot confirm a matching build.
+func checkHarnessExecutable(ctx context.Context, id, name, entry, version, root string) error {
+	program := localagent.HarnessProgram(id, entry)
+	if len(program) == 0 {
+		return errors.New("не удалось найти исполняемый файл harness")
+	}
+	home, err := os.MkdirTemp(root, ".probe-")
+	if err != nil {
 		return err
+	}
+	defer os.RemoveAll(home)
+	env := []string{"PATH=" + filepath.Dir(program[0]) + string(os.PathListSeparator) + os.Getenv("PATH"), "HOME=" + home, "USERPROFILE=" + home, "SystemRoot=" + os.Getenv("SystemRoot"), "OPENCODE_DISABLE_AUTOUPDATE=1", "OPENCODE_DISABLE_MODELS_FETCH=1", "CI=1"}
+	out := cliprobe.RunWithTimeout(ctx, program[0], home, env, append(program[1:], "--version"), 20*time.Second)
+	if out.Failure != "" || out.Exit != 0 {
+		return errors.New("не удалось запустить " + name + ". Проверьте совместимость Node.js и операционной системы")
+	}
+	if strings.TrimSpace(string(out.Stdout)) != version {
+		return fmt.Errorf("%s не подтвердил версию %s", name, version)
 	}
 	return nil
 }
 
 // Retain earlier releases for live workers and pinned benchmark runs.
-func activateHarness(stage, dest, version string) error {
+func activateHarness(ctx context.Context, stage, dest, version string) error {
 	dir := filepath.Join(dest, version)
 	if err := os.Rename(stage, dir); err != nil {
-		if v, _ := localagent.InspectHarness(dir, filepath.Base(dest)); v != version {
+		id := filepath.Base(dest)
+		v, entry := localagent.InspectHarness(dir, id)
+		if v != version {
+			return err
+		}
+		if err := checkHarnessExecutable(ctx, id, localagent.HarnessPackages[id].Name, entry, version, filepath.Dir(dest)); err != nil {
 			return err
 		}
 	}
-	f, err := os.CreateTemp(dest, ".current-")
-	if err != nil {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
-	defer os.Remove(f.Name())
-	_, err = f.WriteString(version)
-	if err = errors.Join(err, f.Close()); err != nil {
-		return err
-	}
-	return platform.ReplaceFile(f.Name(), filepath.Join(dest, "current"))
+	return platform.WritePrivateFile(filepath.Join(dest, "current"), []byte(version))
 }

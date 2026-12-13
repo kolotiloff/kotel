@@ -17,6 +17,7 @@ func TestAgentVersionOnAnotherComputer(t *testing.T) {
 	ctx := context.Background()
 	host, _ := netComputer(t, ctx, "a")
 	worker, _ := netComputer(t, ctx, "b")
+	worker.versionWake = make(chan struct{}, 1)
 	if err := os.WriteFile(filepath.Join(worker.root, "codex"), []byte("#!/bin/sh\n[ \"$#\" -eq 1 ] && [ \"$1\" = '--version' ] || exit 9\necho 'codex-cli 0.155.1'\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +47,17 @@ func TestAgentVersionOnAnotherComputer(t *testing.T) {
 	if !ok {
 		t.Fatal("worker left the network")
 	}
+	select {
+	case <-worker.versionWake:
+	default:
+		t.Fatal("version probe not signalled")
+	}
 	worker.answerAgentVersion(ctx, net.BrokerID)
+	select {
+	case <-worker.outboxWake:
+	default:
+		t.Fatal("version reply not signalled")
+	}
 	worker.networkRound(ctx)
 	host.networkRound(ctx)
 	v, err := host.store.AgentVersion(id)

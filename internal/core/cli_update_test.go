@@ -6,6 +6,30 @@ import (
 	"time"
 )
 
+func TestExpiredAgentInstallInTransit(t *testing.T) {
+	p := newNetPair(t)
+	if _, err := p.a.st.RequestAgentInstall("dev-b", "codex"); err != nil {
+		t.Fatal(err)
+	}
+	msgs := p.carry(t, true)
+	var b netBody
+	if len(msgs) != 1 || json.Unmarshal(msgs[0].Body, &b) != nil || b.CheckedAt == "" {
+		t.Fatal("missing creation time")
+	}
+	if first, err := p.b.st.ClaimAgentInstallRequest(testBroker); err != nil || first.ID != b.Task {
+		t.Fatal(first, err)
+	}
+	b.Task = "install-expired"
+	b.CheckedAt = time.Now().Add(-6 * time.Minute).UTC().Format(time.RFC3339Nano)
+	raw, _ := json.Marshal(b)
+	if err := p.b.st.ApplyNet(testBroker, NetIncoming{From: HostPeerID, Seq: 55, OpID: b.Task, Body: raw}); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := p.b.st.ClaimAgentInstallRequest(testBroker); err != nil || r.ID != "" {
+		t.Fatal(r, err)
+	}
+}
+
 func TestCLIUpdateMailbox(t *testing.T) {
 	p := newNetPair(t)
 	id, err := p.a.st.RequestAgentUpdate("dev-b", "codex")
@@ -58,5 +82,37 @@ func TestCLIUpdateMailbox(t *testing.T) {
 	}
 	if _, err := p.a.st.RequestAgentUpdate("", "local"); err == nil {
 		t.Fatal("accepted invalid provider")
+	}
+}
+
+func TestCLIUpdateRequiresComparableVersions(t *testing.T) {
+	p := newNetPair(t)
+	for _, tc := range []struct{ agent, before, after, want string }{
+		{"codex", "1.0.2", "1.0.1", "unknown"},
+		{"codex", "1.0.2", "1.0.2", "unknown"},
+		{"codex", "1.1.0-beta.1", "1.1.0-alpha.1", "unknown"},
+		{"cursor", "2026.10.08-abcdef1", "2026.10.07-abcdef2", "unknown"},
+		{"cursor", "2026.10.08-abcdef1", "2026.10.08-abcdef2", "unknown"},
+		{"cursor", "2026.10.08-abcdef1", "2026.10.09-abcdef2", "updated"},
+		{"codex", "1.0.1", "1.0.2", "updated"},
+	} {
+		id, err := p.a.st.RequestAgentUpdate("dev-b", tc.agent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.carry(t, true)
+		r, err := p.b.st.ClaimAgentInstallRequest(testBroker)
+		if err != nil || r.ID != id {
+			t.Fatal(r, err)
+		}
+		r.PreviousVersion = tc.before
+		if err := p.b.st.ReplyAgentInstall(r, "updated", tc.after, ""); err != nil {
+			t.Fatal(err)
+		}
+		p.carry(t, false)
+		got, err := p.a.st.AgentInstallStatus(id)
+		if err != nil || got.State != tc.want || (tc.want == "unknown" && got.Reason != "unverified_update") {
+			t.Errorf("%s to %s: %+v %v", tc.before, tc.after, got, err)
+		}
 	}
 }

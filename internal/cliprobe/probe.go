@@ -40,17 +40,22 @@ func (b *cappedOutput) Write(p []byte) (int, error) {
 }
 
 func Run(ctx context.Context, cli, dir string, env, args []string) Output {
-	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	return RunWithTimeout(ctx, cli, dir, env, args, 8*time.Second)
+}
+
+// RunWithTimeout keeps the output cap and child-group handling for slower
+// startup checks that have their own deadline.
+func RunWithTimeout(ctx context.Context, cli, dir string, env, args []string, timeout time.Duration) Output {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, cli, args...)
+	cmd := exec.Command(cli, args...)
 	cmd.Dir, cmd.Env = dir, env
 	// Bound inherited pipes after direct-child exit/cancellation. This does not
 	// claim to stop every detached descendant and is never session-unlock proof.
 	cmd.WaitDelay = 500 * time.Millisecond
-	platform.HideConsole(cmd)
 	var stdout, stderr cappedOutput
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	err := cmd.Run()
+	err := platform.RunChildGroup(ctx, cmd)
 	out := Output{Stdout: stdout.Bytes(), Stderr: stderr.Bytes(), Exit: -1}
 	if cmd.ProcessState != nil {
 		out.Exit = cmd.ProcessState.ExitCode()

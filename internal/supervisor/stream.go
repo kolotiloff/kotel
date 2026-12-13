@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
+	"os"
 	"sync"
 	"time"
 
@@ -16,6 +18,42 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/mcp"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
 )
+
+type streamInput interface {
+	io.WriteCloser
+	SetWriteDeadline(time.Time) error
+}
+
+// The delivery intent is already durable. A short, cancelled or timed-out
+// write is uncertain and must never be retried. Anonymous Windows pipes
+// cannot set a write deadline. Closing the pipe cancels its pending I/O.
+func writeStreamFrame(ctx context.Context, input streamInput, frame []byte, timeout time.Duration) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	write := func() error {
+		n, err := input.Write(frame)
+		if err == nil && n != len(frame) {
+			return io.ErrShortWrite
+		}
+		return err
+	}
+	err := input.SetWriteDeadline(time.Now().Add(timeout))
+	if err == nil {
+		return write()
+	}
+	if !errors.Is(err, os.ErrNoDeadline) {
+		return err
+	}
+	bounded, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	stop := context.AfterFunc(bounded, func() { _ = input.Close() })
+	err = write()
+	if !stop() {
+		return bounded.Err()
+	}
+	return err
+}
 
 type streamEvent struct {
 	value map[string]any
@@ -191,10 +229,7 @@ func (s *Supervisor) runStream(parent context.Context, token string, launcher St
 					_, err = s.store.PrepareStreamSend(token)
 				}
 				if err == nil {
-					err = process.Input.SetWriteDeadline(time.Now().Add(2 * time.Second))
-				}
-				if err == nil {
-					_, err = process.Input.Write(frame)
+					err = writeStreamFrame(ctx, process.Input, frame, 2*time.Second)
 				}
 				s.dispatch.Unlock()
 				if err != nil {

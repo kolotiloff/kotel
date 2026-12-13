@@ -26,11 +26,11 @@ func serveCLICheck(w http.ResponseWriter, r *http.Request, decoder *json.Decoder
 	err := decoder.Decode(&input)
 	// An agent connected with its standard profile has no profile path: the
 	// check uses the agent's standard profile folder (T-056).
-	if err == nil && input.Environment == "" && core.TaskProviders[input.Provider] {
+	if err == nil && input.Environment == "" && core.IsAgentCLI(input.Provider) {
 		input.Environment, err = defaultProfileFunc(input.Provider)
 	}
 	if err != nil || decoder.Decode(new(any)) != io.EOF ||
-		!core.TaskProviders[input.Provider] ||
+		!core.IsAgentCLI(input.Provider) ||
 		!filepath.IsAbs(input.CLI) || !filepath.IsAbs(input.Environment) ||
 		len(input.CLI) > 4096 || len(input.Environment) > 4096 || strings.ContainsRune(input.CLI+input.Environment, 0) {
 		http.Error(w, "invalid diagnostic selection", http.StatusBadRequest)

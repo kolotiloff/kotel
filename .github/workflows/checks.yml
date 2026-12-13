@@ -27,27 +27,18 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/window-tests" --no-save --ignore-scripts playwright@1.62.1
           node "$RUNNER_TEMP/window-tests/node_modules/playwright/cli.js" install --with-deps chromium webkit
+      - name: Render the native Linux frame on a virtual display
+        run: |
+          sudo apt-get install -y --no-install-recommends gir1.2-gtk-3.0 python3-gi-cairo xauth xcompmgr
+          xvfb-run -a sh -ec '
+            xcompmgr -a &
+            trap "kill $!" EXIT
+            /usr/bin/python3 scripts/check-gtk-frame.py
+          '
       - name: Check settings and first-run setup with real input
         run: |
           export PLAYWRIGHT_MODULE="$RUNNER_TEMP/window-tests/node_modules/playwright"
-          failures=()
-          checks=(
-            controls composer-commands update-watch switch
-            message-queue computer-switch project-split chat-work
-            stability pictures task-files dictation
-            speech-races task-panes task-metadata shared-chat
-          )
-          for engine in chromium webkit; do
-            for check in "${checks[@]}"; do
-              if ! BROWSER_ENGINE="$engine" node "scripts/check-window-$check.cjs"; then
-                failures+=("$engine/$check")
-              fi
-            done
-          done
-          if (( ${#failures[@]} )); then
-            printf 'Failed window checks: %s\n' "${failures[*]}"
-            exit 1
-          fi
+          bash scripts/check-window.sh
 
   desktop-speech:
     name: Download and play speech / ${{ matrix.runner }}
@@ -184,6 +175,11 @@ jobs:
           go test -count=1 ./internal/core -run '^Test(DefaultModelUpgradePreservesChoicesAndTasks|EffortSelectionIsRecordedAndExplained)$'
           go test -count=1 ./internal/broker -run '^TestPresenceEffortWithOlderHost$'
       - name: Whole suite on Windows (information only; many tests use POSIX shell fake CLIs)
+        # Short per-job paths keep local control sockets within platform
+        # limits and keep relative-path fixtures on the checkout drive.
+        env:
+          TMP: ${{ runner.temp }}
+          TEMP: ${{ runner.temp }}
         continue-on-error: true
         run: go test -count=1 -timeout=15m ./... 2>&1 | tail -n 200
 

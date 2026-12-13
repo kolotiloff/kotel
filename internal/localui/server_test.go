@@ -139,7 +139,7 @@ func TestUIUnavailableIsNotEmptySuccess(t *testing.T) {
 
 func TestUIAssetsEmbeddedWithoutPrivateCapability(t *testing.T) {
 	h := newHandler("127.0.0.1:1234", "secret-token", nil, nil)
-	for _, path := range []string{"/", "/task-pane", "/html-preview", "/app.js", "/i18n.js", "/app.css", "/design-v1.css", "/fonts/Inter.woff2", "/fonts/SourceSans3.woff2"} {
+	for _, path := range []string{"/", "/task-pane", "/html-preview", "/app.js", "/window-state.js", "/i18n.js", "/app.css", "/design-v1.css", "/fonts/Inter.woff2", "/fonts/SourceSans3.woff2"} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", "http://127.0.0.1:1234"+path, nil))
 		if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "secret-token") {
@@ -205,6 +205,8 @@ func TestDesktopBenchmarkRoutes(t *testing.T) {
 	const body = `{"id":"item"}`
 	for _, tc := range []struct{ path, method, cmd, alias, payload string }{
 		{"", "GET", "benchmarks-state", "", ""},
+		{"?progress=1", "GET", "benchmarks-progress", "", ""},
+		{"?peer=source&before=prior", "GET", "benchmarks-shared", "", ""},
 		{"/run-report?id=item", "GET", "benchmarks-run-report", "item", ""},
 		{"/start", "POST", "benchmarks-start", "", body},
 		{"/cancel", "POST", "benchmarks-cancel", "", ""},
@@ -216,6 +218,9 @@ func TestDesktopBenchmarkRoutes(t *testing.T) {
 			calls := 0
 			h := newDesktopHandler(host, "secret", func(_ context.Context, req control.Request) (control.Response, error) {
 				calls++
+				if tc.cmd == "benchmarks-shared" && (req.Computer != "source" || req.Before != "prior") {
+					t.Fatalf("shared results lost source or cursor: %+v", req)
+				}
 				if req.Cmd != tc.cmd || req.Alias != tc.alias || string(req.Payload) != tc.payload {
 					t.Fatalf("unexpected request: %+v", req)
 				}

@@ -2,11 +2,13 @@ package localui
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/kolotiloff/agent-messenger/internal/control"
 	"github.com/kolotiloff/agent-messenger/internal/core"
@@ -91,4 +93,85 @@ func serveWindowPreference(w http.ResponseWriter, r *http.Request, root string, 
 			http.Error(w, "invalid request", http.StatusBadRequest)
 		}
 	}
+}
+
+const preferencesRoute = "/api/window-preferences"
+
+// Share only UI preferences across loopback ports and upgrades. Never migrate
+// arbitrary browser storage (drafts, access tokens, outstanding commands).
+var preferencesMu sync.Mutex
+
+func validWindowSetting(key, value string) bool {
+	if len(value) > 256<<10 || (len(value) > 8192 && key != "kotel-task-panes" && key != "kotel-pane-layout") {
+		return false
+	}
+	switch key {
+	case "messenger-theme":
+		return value == "dark" || value == "light" || value == "system"
+	case "messenger-lang":
+		return value == "ru" || value == "en"
+	case "messenger-chat-font":
+		return value == "inter" || value == "system" || value == "system-readable" || value == "source-sans"
+	case "kotel-pane-layout":
+		// Earlier windows stored a layout name before split trees used JSON.
+		if value == "grid" || value == "stack" || value == "columns" {
+			return true
+		}
+		fallthrough
+	case "kotel-task-panes", "kotel-conversation-audio":
+		return value == "" || json.Valid([]byte(value))
+	case "kotel-active-pane", "kotel-limits-computer", "kotel-sidebar-group", "messenger-notice-dismissal",
+		"messenger-stats-sort", "messenger-stats-agent", "messenger-stats-period",
+		"messenger-width-nav", "messenger-width-nav-split", "messenger-width-queue",
+		"voice-mode", "voice-language", "voice-silence", "messenger-project", "messenger-second-project", "messenger-welcome-done":
+		return true
+	}
+	return false
+}
+
+func servePreferences(w http.ResponseWriter, root string, decoder *json.Decoder) {
+	if root == "" {
+		http.Error(w, "preferences unavailable", 503)
+		return
+	}
+	preferencesMu.Lock()
+	defer preferencesMu.Unlock()
+	path := filepath.Join(root, "window-preferences.json")
+	// A different version may own fields with non-string values. Preserve
+	// them on disk while exposing only recognized choices to the window.
+	values := map[string]json.RawMessage{}
+	raw, err := platform.ReadFile(path)
+	if !errors.Is(err, os.ErrNotExist) && (err != nil || json.Unmarshal(raw, &values) != nil || values == nil) {
+		http.Error(w, "preferences unavailable", 503)
+		return
+	}
+	if decoder == nil {
+		visible := make(map[string]string)
+		for k, field := range values {
+			var value string
+			if len(field) > 0 && field[0] == '"' && json.Unmarshal(field, &value) == nil && validWindowSetting(k, value) {
+				visible[k] = value
+			}
+		}
+		writeJSON(w, visible)
+		return
+	}
+	var changes map[string]*string
+	if decoder.Decode(&changes) != nil || decoder.Decode(new(any)) != io.EOF || len(changes) == 0 {
+		http.Error(w, "invalid preferences", 400)
+		return
+	}
+	for k, v := range changes {
+		if v == nil || !validWindowSetting(k, *v) {
+			http.Error(w, "invalid preference", 400)
+			return
+		}
+		values[k], _ = json.Marshal(*v) // Strings are always encodable.
+	}
+	raw, err = json.Marshal(values)
+	if err != nil || platform.WritePrivateFile(path, raw) != nil {
+		http.Error(w, "preferences could not be saved", 503)
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
 }

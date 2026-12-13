@@ -65,24 +65,32 @@ func runOpen(root string, args []string, out io.Writer) error {
 		desktop.Speech = speech.New(ctx, home, executable)
 	}
 	channel := &updatefeed.Channel{Directory: filepath.Join(home, "updates"), PublicKey: buildinfo.UpdatePublicKey}
+	// An update asks the window to finish first. Keep the HTTP server
+	// available for pending writes until the renderer has acknowledged.
+	windowCtx, closeWindow := context.WithCancel(ctx)
+	defer closeWindow()
 	var next relaunch
 	if runtime.GOOS == "darwin" {
 		desktop.Channel = channel
 	} else {
 		desktop.CheckChannel = channel
-		desktop.SelfUpdate = windowSelfUpdate(ctx, root, home, cancel, &next)
+		desktop.SelfUpdate = windowSelfUpdate(ctx, root, home, closeWindow, &next)
 	}
 	opener := &windowOpener{root: root, out: out, ready: make(chan windowPage, 1)}
 	served := make(chan error, 1)
 	go func() { served <- localui.RunWindow(ctx, root, 0, opener, desktop) }()
 	select {
 	case page := <-opener.ready:
-		// The program's own window (D-054); the browser only when there is
-		// none. Closing the window closes the page; the client and its tasks
-		// keep running in the background.
-		showWindow(ctx, cancel, home, page, out)
+		// Only the owning window can request a full quit. A second launch,
+		// a failed window and an update handoff must leave the client alone.
+		page.quit = func() {
+			if ctx.Err() == nil && next.get() == "" {
+				err = quitDesktopClient(root)
+			}
+		}
+		showWindow(windowCtx, closeWindow, home, page, out)
 		cancel()
-		err = <-served
+		err = errors.Join(err, <-served)
 	case err = <-served:
 	}
 	opener.cleanup()
@@ -94,7 +102,10 @@ func runOpen(root string, args []string, out io.Writer) error {
 }
 
 // windowPage is the page's address and the private file forwarding to it.
-type windowPage struct{ address, file string }
+type windowPage struct {
+	address, file string
+	quit          func()
+}
 
 // windowOpener receives the page address from the server once and hands it
 // to the window.
@@ -124,7 +135,7 @@ func (o *windowOpener) Write(p []byte) (int, error) {
 	}
 	o.file = file
 	if o.ready != nil {
-		o.ready <- windowPage{address, file}
+		o.ready <- windowPage{address: address, file: file}
 	}
 	return len(p), nil
 }

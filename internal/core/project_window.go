@@ -14,6 +14,7 @@ type ProjectActivity struct {
 	Coordinator  windowCoordinator         `json:"coordinator"`
 	HistoryPaged bool                      `json:"history_paged,omitempty"`
 	HistoryNext  string                    `json:"history_next,omitempty"`
+	HistoryPeers []HistoryPeer             `json:"history_peers,omitempty"`
 }
 
 func (s *Store) ProjectActivity(project string) (ProjectActivity, error) {
@@ -48,12 +49,15 @@ func (s *Store) projectActivity(project, agent string, withHistory bool) (Projec
 			return out, err
 		}
 	}
-	err = s.tx(func(tx *sql.Tx) error {
+	err = s.readTx(func(tx *sql.Tx) error {
 		var err error
 		if out.Coordinator, err = readWindowCoordinator(tx, project); err != nil {
 			return err
 		}
 		out.Shared, err = projectNetTasks(tx, project, s.split != nil, &out.MirrorEdits)
+		if err == nil && withHistory {
+			out.HistoryPeers, err = historyPeers(tx, project)
+		}
 		return err
 	})
 	if err == nil {

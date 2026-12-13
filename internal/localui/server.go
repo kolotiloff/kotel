@@ -18,6 +18,7 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -76,7 +77,7 @@ func RunWindow(ctx context.Context, root string, port int, out io.Writer, deskto
 	}
 	desktop.setupRoot = root
 	h := newDesktopHandler(host, token, call, func(ctx context.Context) any {
-		r := diagnostics.CollectDesktop(ctx, root)
+		agents := diagnostics.DesktopAgents()
 		// Only selected installation/profile paths reach this authenticated local
 		// setup UI; never credentials, session IDs or the database inspection.
 		type candidate struct {
@@ -87,7 +88,7 @@ func RunWindow(ctx context.Context, root string, port int, out io.Writer, deskto
 			Environment string `json:"environment,omitempty"`
 		}
 		list := []candidate{}
-		for _, a := range r.Agents {
+		for _, a := range agents {
 			profile, err := supervisor.DefaultAgentEnvironment(root, a.Provider)
 			if err != nil {
 				list = append(list, candidate{Provider: a.Provider, Name: a.Name, State: "profile_unavailable"})
@@ -99,7 +100,7 @@ func RunWindow(ctx context.Context, root string, port int, out io.Writer, deskto
 			OS        string      `json:"os"`
 			CheckedAt string      `json:"checked_at"`
 			Agents    []candidate `json:"agents"`
-		}{r.OS, r.CheckedAt, list}
+		}{runtime.GOOS, time.Now().UTC().Format(time.RFC3339Nano), list}
 	}, diagnostics.CheckCLI, desktop)
 	srv := &http.Server{Handler: h, ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 25 * time.Second, IdleTimeout: 20 * time.Second, MaxHeaderBytes: 8192, ErrorLog: log.New(io.Discard, "", 0)}
 	stop := context.AfterFunc(ctx, func() { _ = srv.Close() })
@@ -164,7 +165,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 		}
 		mutation := r.URL.Path == "/api/enqueue" || r.URL.Path == "/api/pause" || r.URL.Path == "/api/resume" || r.URL.Path == "/api/outbox/ack" || r.URL.Path == "/api/check-cli" || r.URL.Path == "/api/setup-claude" || r.URL.Path == "/api/setup-codex" || r.URL.Path == "/api/authorize-setup" || r.URL.Path == "/api/restart-client" || r.URL.Path == "/api/pick" || r.URL.Path == "/api/agent-login" || r.URL.Path == "/api/agent-logout" || r.URL.Path == "/api/agent-install" || r.URL.Path == "/api/agent-find" || r.URL.Path == "/api/agent-setup-finish" || r.URL.Path == "/api/agent-page" || r.URL.Path == "/api/agent-uninstall" || r.URL.Path == "/api/agent-trust" || r.URL.Path == taskFileRoute || r.URL.Path == taskFileStatusRoute || r.URL.Path == managedAgentProfileRoute || taskMutation(r.URL.Path) || isLocalAgentMutation(r.URL.Path) || isBenchmarkMutation(r.URL.Path) ||
 			r.URL.Path == "/api/update-check" || r.URL.Path == speechAudioRoute || (r.URL.Path == speechRoute && r.Method != http.MethodGet) ||
-			((r.URL.Path == "/api/self-update" || r.URL.Path == machineOrderRoute || r.URL.Path == sleepModeRoute || r.URL.Path == onboardingRoute) && r.Method != http.MethodGet)
+			((r.URL.Path == "/api/self-update" || r.URL.Path == machineOrderRoute || r.URL.Path == preferencesRoute || r.URL.Path == sleepModeRoute || r.URL.Path == onboardingRoute) && r.Method != http.MethodGet)
 		method := http.MethodGet
 		if mutation {
 			method = http.MethodPost
@@ -176,11 +177,12 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 		}
 		if !strings.HasPrefix(r.URL.Path, "/api/") {
 			files := map[string]string{
-				"/": "index.html", "/task-pane": "index.html", "/app.js": "app.js", "/i18n.js": "i18n.js", "/app.css": "app.css", "/design-v1.css": "design-v1.css", "/icon.svg": "icon.svg",
+				"/": "index.html", "/task-pane": "index.html", "/window-state.js": "window-state.js", "/app.js": "app.js", "/i18n.js": "i18n.js", "/app.css": "app.css", "/design-v1.css": "design-v1.css", "/icon.svg": "icon.svg",
 				"/conversation-speech.js": "conversation-speech.js", "/file-viewer.js": "file-viewer.js", "/file-viewer.css": "file-viewer.css", "/local-agents.js": "local-agents.js", "/benchmarks.js": "benchmarks.js",
-				"/html-preview":      "html-preview.html",
-				"/activity-mark.png": "activity-mark.png",
-				"/fonts/Inter.woff2": "fonts/Inter.woff2", "/fonts/SourceSans3.woff2": "fonts/SourceSans3.woff2",
+				"/benchmark-messages.js": "benchmark-messages.js",
+				"/html-preview":          "html-preview.html",
+				"/activity-mark.png":     "activity-mark.png",
+				"/fonts/Inter.woff2":     "fonts/Inter.woff2", "/fonts/SourceSans3.woff2": "fonts/SourceSans3.woff2",
 			}
 			name, ok := files[r.URL.Path]
 			if !ok {
@@ -208,6 +210,9 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 				// Enable the task layout for the ordinary window. The separate
 				// fixture server adds its own token, which never belongs here.
 				data = []byte(strings.Replace(string(data), `id="am-concept"`, `id="am-concept" class="am-task-sidebar-preview"`, 1))
+				if desktop.setupRoot != "" && name == "index.html" {
+					data = []byte(strings.Replace(string(data), "<html ", `<html data-profile-settings="true" `, 1))
+				}
 				if desktop.Speech != nil && (name == "index.html") {
 					data = []byte(strings.Replace(string(data), `<script src="/app.js"`, `<script src="/conversation-speech.js" defer></script><script src="/app.js"`, 1))
 				}
@@ -217,6 +222,10 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 		}
 		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+token)) != 1 {
 			http.Error(w, "access denied", http.StatusUnauthorized)
+			return
+		}
+		if r.Method == http.MethodGet && r.URL.Path == preferencesRoute {
+			servePreferences(w, desktop.setupRoot, nil)
 			return
 		}
 		if r.URL.Path == speechRoute || r.URL.Path == speechAudioRoute {
@@ -272,6 +281,9 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			return
 		}
 		deadline := 3 * time.Second
+		if r.URL.Path == "/api/usage-stats" {
+			deadline = 7 * time.Second
+		}
 		if r.URL.Path == "/api/agent-login" || r.URL.Path == "/api/agent-logout" || r.URL.Path == "/api/agent-trust" || r.URL.Path == "/api/agent-install" || r.URL.Path == "/api/agent-find" {
 			deadline = 5 * time.Second
 		}
@@ -316,7 +328,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			// The owner chooses in the system's own dialog.
 			deadline = pickerDeadline
 		}
-		if r.URL.Path == "/api/shared-task-chat" || (r.URL.Path == "/api/server" && r.URL.Query().Get("team") == "1") {
+		if r.URL.Path == "/api/shared-task-history" || r.URL.Path == "/api/shared-task-chat" || (r.URL.Path == "/api/server" && r.URL.Query().Get("team") == "1") {
 			deadline = 18 * time.Second
 		}
 		if r.URL.Path == "/api/shared-task-note" {
@@ -345,6 +357,9 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 				return
 			}
 			limit := int64(64 << 10)
+			if r.URL.Path == preferencesRoute {
+				limit = 1 << 20
+			}
 			if r.URL.Path == "/api/task-start" || r.URL.Path == "/api/task-answer" || r.URL.Path == "/api/task-note" || r.URL.Path == "/api/shared-task-note" {
 				// Include task text, escaping and base64 attachment overhead.
 				limit = 512 << 10
@@ -356,6 +371,10 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			r.Body = http.MaxBytesReader(w, r.Body, limit)
 			decoder := json.NewDecoder(r.Body)
 			decoder.DisallowUnknownFields()
+			if r.URL.Path == preferencesRoute {
+				servePreferences(w, desktop.setupRoot, decoder)
+				return
+			}
 			if r.URL.Path == "/api/update-check" {
 				serveUpdateCheck(w, r.WithContext(ctx), decoder, desktop.updateCheckChannel())
 				return
@@ -661,6 +680,14 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 				http.Error(w, "invalid picture", 400)
 				return
 			}
+		case "/api/shared-task-history":
+			q := r.URL.Query()
+			req.Cmd, req.Computer, req.Alias = "shared-task-history", q.Get("peer"), q.Get("project")
+			req.Before, req.Provider, req.Text = q.Get("before"), q.Get("agent"), q.Get("computer")
+			if req.Computer == "" || len(req.Computer) > 80 || !core.ValidProjectName(req.Alias) || len(req.Before) > 80 || !validTaskHistoryFilter(req.Provider, req.Text) {
+				http.Error(w, "invalid shared history", 400)
+				return
+			}
 		case "/api/shared-task-chat", "/api/shared-task-chat-cache":
 			q := r.URL.Query()
 			req.Cmd, req.Computer, req.MessageID = "shared-task-chat", q.Get("peer"), q.Get("task")
@@ -754,7 +781,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 				raw = previewAttachmentFeed(ctx, desktop.setupRoot, req.MessageID, raw)
 			}
 			writeRaw(w, raw)
-		case "overview", "window-view", "project-activity", "shared-task-chat-cache", "shared-task-chat", "task-history", "window-changes", "server", "usage-stats":
+		case "overview", "window-view", "project-activity", "shared-task-history", "shared-task-chat-cache", "shared-task-chat", "task-history", "window-changes", "server", "usage-stats":
 			writeRaw(w, response.Overview)
 		case "timeline":
 			writeRaw(w, response.Timeline)

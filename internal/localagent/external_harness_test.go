@@ -42,6 +42,7 @@ case "$1" in
  */opencode-ai/tool.js)
    case "$OPENCODE_CONFIG_CONTENT" in *localhost:7000/v1*) ;; *) exit 4;; esac
    [ "$2" = run ] && [ "$6" = kotel/local-model ] || exit 5
+   [ "$7" = --title ] && [ "$8" = Kotel ] || exit 8
    echo '{"type":"text","part":{"text":"answer"}}'
    echo '{"type":"step_finish","part":{"tokens":{"input":4,"output":2}}}' ;;
  */qwen-code/tool.js)
@@ -82,8 +83,97 @@ esac
 
 func TestExternalHarnessRejectsBadOutput(t *testing.T) {
 	for _, s := range []string{`{"type":"result","is_error":true,"result":"bad"}`, `{"type":"error"}`, `{"type":"assistant","text":"partial"}`, "not json"} {
-		if _, _, err := harnessOutput(strings.NewReader(s), "qwen-code"); err == nil {
+		if _, err := harnessOutput(strings.NewReader(s), "qwen-code"); err == nil {
 			t.Fatal(s)
+		}
+	}
+}
+
+func TestHarnessNeedsFinalStep(t *testing.T) {
+	for _, stream := range []string{
+		"{\"type\":\"text\",\"part\":{\"text\":\"draft\"}}",
+		"{\"type\":\"text\",\"part\":{\"text\":\"draft\"}}\n{\"type\":\"step_finish\",\"part\":{\"reason\":\"tool-calls\"}}",
+	} {
+		if _, err := harnessOutput(strings.NewReader(stream), "opencode"); err == nil {
+			t.Fatal("incomplete answer accepted")
+		}
+	}
+}
+
+func TestNativeHarnessUsesMatchingArchiveWithoutLifecycleScripts(t *testing.T) {
+	root := t.TempDir()
+	put := func(path, body string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pkg := filepath.Join(root, "node_modules", "opencode-ai")
+	put(filepath.Join(pkg, "package.json"), `{"name":"opencode-ai","version":"1.19.6","bin":{"opencode":"bin/opencode.exe"}}`)
+	put(filepath.Join(pkg, "bin", "opencode.exe"), "placeholder")
+	native := NativeHarnessPackage()
+	dir := filepath.Join(root, "node_modules", native)
+	bin := filepath.Join(dir, "bin", "opencode")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
+	put(bin, "fixture")
+	for _, version := range []string{"1.19.5", "1.19.6"} {
+		put(filepath.Join(dir, "package.json"), fmt.Sprintf(`{"name":%q,"version":%q}`, native, version))
+		v, path := InspectHarness(root, "opencode")
+		if version != "1.19.6" {
+			if v != "" || path != "" {
+				t.Fatal("mismatched native archive accepted")
+			}
+			continue
+		}
+		if v != version || path != bin {
+			t.Fatal(v, path)
+		}
+		if program := HarnessProgram("opencode", path); len(program) != 1 || program[0] != bin {
+			t.Fatal(program)
+		}
+	}
+}
+
+func TestHarnessOnlyFinalStepAndBoundedInput(t *testing.T) {
+	stream := `{"type":"text","part":{"text":"draft"}}
+{"type":"step_finish","part":{"reason":"tool-calls","tokens":{"input":12,"output":3}}}
+{"type":"step_start"}
+{"type":"text","part":{"text":"final"}}
+{"type":"step_finish","part":{"reason":"stop","tokens":{"input":9,"output":4}}}
+`
+	answer, err := harnessOutput(strings.NewReader(stream), "opencode")
+	if err != nil || answer.Text != "final" || answer.Steps != 2 || answer.Usage.PromptTokens != 21 || answer.Usage.CompletionTokens != 7 {
+		t.Fatal(answer, err)
+	}
+	for _, tail := range []string{"{", strings.Repeat(strings.Repeat(" ", 32767)+"\n", 512)} {
+		if _, err := harnessOutput(strings.NewReader(stream+tail), "opencode"); err == nil {
+			t.Fatal("accepted corrupt or excessive output")
+		}
+	}
+}
+
+func TestHarnessCachedUsageAndStepCounts(t *testing.T) {
+	streams := map[string]string{
+		"opencode": `{"type":"step_finish","part":{"reason":"tool-calls","tokens":{"input":5,"output":2,"cache":{"read":4,"write":1}}}}
+{"type":"step_start"}
+{"type":"text","part":{"text":"final"}}
+{"type":"step_finish","part":{"reason":"stop","tokens":{"input":6,"output":2,"cache":{"read":4}}}}`,
+		"qwen-code": `{"type":"result","subtype":"success","result":"final","num_turns":2,"usage":{"input_tokens":20,"output_tokens":4,"cache_read_input_tokens":8}}`,
+	}
+	for id, body := range streams {
+		answer, err := harnessOutput(strings.NewReader(body), id)
+		if err != nil || answer.Steps != 2 || answer.Text != "final" || answer.Usage != (UsageMetrics{PromptTokens: 20, CompletionTokens: 4, CachedTokens: 8}) {
+			t.Fatalf("%s: %+v, %v", id, answer, err)
+		}
+		for _, extra := range []string{body, "null", `{"type":"error"}`} {
+			if _, err := harnessOutput(strings.NewReader(body+"\n"+extra), id); err == nil {
+				t.Fatalf("%s accepted invalid events after completion", id)
+			}
 		}
 	}
 }

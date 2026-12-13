@@ -25,10 +25,27 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const at = tasks[0].created_at;
     const active = {id: 'active', project: 'Game', title: 'Текущая задача', agent: 'codex',
       state: 'running', created_at: at, updated_at: at};
-    const requests = [];
+    const requests = [], titles = [], reads = [], peers = [], shared = [];
+    const remote = {peer: 'peer-b', name: 'ПК-2'};
+    let unblock;
+    const slowPeer = new Promise(resolve => { unblock = resolve; });
     let release, response = new Promise(resolve => { release = resolve; }), fail = false;
     await page.route('http://127.0.0.1:18735/**', async route => {
       const url = new URL(route.request().url());
+      if (url.pathname === '/api/shared-task-history') {
+        const q = Object.fromEntries(url.searchParams);
+        titles.push(q);
+        if (q.peer === 'peer-d') await slowPeer;
+        const row = task(q.peer === 'peer-d' ? 25 : q.peer === 'peer-c' ? 24 : q.before ? 23 : 22);
+        delete row.project;
+        return route.fulfill({json: {state: 'ready', tasks: [row], next: q.before ? '' : row.id}});
+      }
+      if (url.pathname.startsWith('/api/shared-task-chat')) {
+        reads.push({path: url.pathname, ...Object.fromEntries(url.searchParams)});
+        if (url.pathname.endsWith('-cache')) return route.fulfill({json: {state: 'missing'}});
+        return route.fulfill({json: {state: 'ready', start: 0, known: 'v1',
+          parts: [{key: '1', message: 1, item: {kind: 'text', author: 'worker', at, text: 'Ответ из архива'}}]}});
+      }
       if (url.pathname === '/api/task-history') {
         const before = url.searchParams.get('before');
         requests.push(before);
@@ -40,8 +57,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       }
       const api = {
         '/api/window': {project: 'Game', projects: [{name: 'Game'}], folder: '/fictional/Game',
-          tasks: [active, ...tasks.slice(0, 10)], agents: [], shared: [], tasks_enabled: true,
-          computer_name: 'Fixture', history_paged: true, history_next: 'page-1', history_version: 'one'},
+          tasks: [active, ...tasks.slice(0, 10)], agents: [], shared, tasks_enabled: true,
+          computer_name: 'Fixture', history_paged: true, history_peers: peers, history_next: 'page-1', history_version: 'one'},
         '/api/task': {task: active, items: [{kind: 'task', author: 'owner', text: active.title, at}]},
         '/api/onboarding': {pending: false},
         '/api/client-info': {client: 'running', outdated: false},
@@ -143,6 +160,46 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await rows.nth(20).waitFor();
     await more.waitFor({state: 'detached'});
     assert.deepEqual(requests, ['page-1', 'page-2', 'page-2']);
+    peers.push(remote);
+    await page.evaluate(() => window.messengerRefresh());
+    await more.waitFor();
+    assert.deepEqual(titles, [], 'publishing archive support fetches no rows');
+    await list.evaluate(node => { node.scrollTop = node.scrollHeight; });
+    await list.hover();
+    await page.mouse.wheel(0, 120);
+    await rows.nth(21).waitFor();
+    assert.equal(titles.length, 1);
+    assert.deepEqual(titles[0], {project: 'Game', agent: 'codex', computer: '', peer: 'peer-b'});
+    await more.click();
+    await rows.nth(22).waitFor();
+    assert.equal(titles[1].before, 'task-22');
+    assert.equal(await more.count(), 0);
+    assert.deepEqual(reads, [], 'a page of titles never fetches messages');
+    await rows.nth(22).click();
+    await page.locator('#thread').getByText('Ответ из архива', {exact: true}).waitFor();
+    assert.deepEqual(reads.map(q => q.task), ['task-23', 'task-23']);
+    assert.equal(reads[0].path, '/api/shared-task-chat-cache');
+    assert.equal(reads[1].path, '/api/shared-task-chat');
+    shared.push({...remote, tasks: [{...task(23), title: 'Сохранённый чат', chat: true}], retained_tasks: {'task-23': false}});
+    await page.evaluate(() => window.messengerRefresh());
+    await list.getByText('Game, Сохранённый чат', {exact: true}).waitFor();
+    assert.equal(await rows.count(), 23, 'promotion must not duplicate a row');
+    shared.length = 0;
+    await page.evaluate(() => window.messengerRefresh());
+    await rows.nth(22).waitFor({state: 'detached'});
+    assert.equal(await list.getByText('Game, Архивная задача 23').count(), 0, 'revocation wins over a paged title');
+    await page.locator('#thread').getByText('Ответ из архива', {exact: true}).waitFor({state: 'detached'});
+    peers.push({peer: 'peer-c', name: 'ПК-3'}, {peer: 'peer-d', name: 'ПК-4'});
+    await page.evaluate(() => window.messengerRefresh());
+    await panel.getByRole('button', {name: 'Показать ещё', exact: true}).click();
+    await list.getByText('Game, Архивная задача 24', {exact: true}).waitFor();
+    assert.equal(await loader.isVisible(), true, 'another source is still waiting');
+    assert.equal(await list.getByText('Game, Архивная задача 25', {exact: true}).count(), 0);
+    unblock();
+    await list.getByText('Game, Архивная задача 25', {exact: true}).waitFor();
+    await loader.waitFor({state: 'detached'});
+    assert.deepEqual(titles.slice(2).map(q => q.peer).sort(), ['peer-c', 'peer-d']);
+    assert.equal(reads.length, 2, 'multiple sources must not prefetch any transcript');
     assert.deepEqual(errors, []);
     console.log(`${engine}: archive paging keeps the rows, scroll position and footer geometry stable`);
   } finally {

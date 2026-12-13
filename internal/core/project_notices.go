@@ -17,7 +17,7 @@ func (s *Store) drainProjectNotices(project string, scoped *Store) error {
 	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM project_notices WHERE project=?)`, project).Scan(&pending); err != nil || !pending {
 		return err
 	}
-	computer, err := s.db.BeginTx(ctx, nil)
+	computer, err := beginWrite(ctx, s.db)
 	if err != nil {
 		return err
 	}

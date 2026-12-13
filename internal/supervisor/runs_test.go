@@ -48,24 +48,25 @@ func TestEmptyOrCorruptRunFileBlocksStartup(t *testing.T) {
 
 func TestInterruptedRunWriteKeepsPreviousReservation(t *testing.T) {
 	isolateUser(t)
-	if err := rememberRun(recordedRun{ID: "kept", Root: "/old-data", Provider: "codex", ConversationID: "conversation-1"}); err != nil {
+	oldRoot, nextRoot := t.TempDir(), t.TempDir()
+	if err := rememberRun(recordedRun{ID: "kept", Root: oldRoot, Provider: "codex", ConversationID: "conversation-1"}); err != nil {
 		t.Fatal(err)
 	}
 	beforeRenameHook = func() error {
 		return errors.New("interrupted before rename")
 	}
 	t.Cleanup(func() { beforeRenameHook = nil })
-	if err := rememberRun(recordedRun{ID: "replacement", Root: "/other-data"}); err == nil {
+	if err := rememberRun(recordedRun{ID: "replacement", Root: nextRoot}); err == nil {
 		t.Fatal("interrupted write reported success")
 	}
 	runs, err := loadRuns()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(runs) != 1 || runs[0].ID != "kept" || runs[0].Root != "/old-data" {
+	if len(runs) != 1 || runs[0].ID != "kept" || runs[0].Root != oldRoot {
 		t.Fatalf("previous reservation lost: %+v", runs)
 	}
-	if err := reconcileRuns("/new-data"); !errors.Is(err, ErrLiveCLI) {
+	if err := reconcileRuns(nextRoot); !errors.Is(err, ErrLiveCLI) {
 		t.Fatalf("other root after interrupted write = %v", err)
 	}
 }

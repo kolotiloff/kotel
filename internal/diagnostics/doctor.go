@@ -74,7 +74,7 @@ func Collect(ctx context.Context, root string) Report {
 		absolute = root
 	}
 	r := Report{SchemaVersion: 1, CheckedAt: time.Now().UTC().Format(time.RFC3339Nano),
-		OS: runtime.GOOS, Arch: runtime.GOARCH, Data: Data{Root: absolute}, Agents: []Agent{}}
+		OS: runtime.GOOS, Arch: runtime.GOARCH, Data: Data{Root: absolute}}
 	info, statErr := os.Stat(absolute)
 	switch {
 	case os.IsNotExist(statErr):
@@ -86,27 +86,7 @@ func Collect(ctx context.Context, root string) Report {
 	default:
 		r.Data.State = "exists"
 	}
-	for _, p := range providers {
-		agent := Agent{Provider: p.id, Name: p.name, Authentication: "not_checked", Session: "not_checked",
-			CLI: CLI{State: "not_found", Source: "PATH", Identity: "not_checked", Version: "not_checked"}}
-		for _, command := range p.commands {
-			path, err := exec.LookPath(command + exeSuffix())
-			if err != nil {
-				if errors.Is(err, exec.ErrDot) {
-					agent.CLI.State = "unsafe_relative_path"
-				}
-				continue
-			}
-			path, err = filepath.Abs(path)
-			if err != nil {
-				agent.CLI.State = "path_error"
-				continue
-			}
-			agent.CLI.State, agent.CLI.Path, agent.CLI.Command = "candidate_found", path, command
-			break
-		}
-		r.Agents = append(r.Agents, agent)
-	}
+	r.Agents = collectPrograms()
 	// Even a caller with no deadline cannot leave doctor blocked indefinitely.
 	probe, cancel := context.WithTimeout(ctx, 750*time.Millisecond)
 	defer cancel()
@@ -128,6 +108,32 @@ func Collect(ctx context.Context, root string) Report {
 		r.Controller = Controller{State: "reachable", Status: &status}
 	}
 	return r
+}
+
+func collectPrograms() []Agent {
+	agents := make([]Agent, 0, len(providers))
+	for _, p := range providers {
+		agent := Agent{Provider: p.id, Name: p.name, Authentication: "not_checked", Session: "not_checked",
+			CLI: CLI{State: "not_found", Source: "PATH", Identity: "not_checked", Version: "not_checked"}}
+		for _, command := range p.commands {
+			path, err := exec.LookPath(command + exeSuffix())
+			if err != nil {
+				if errors.Is(err, exec.ErrDot) {
+					agent.CLI.State = "unsafe_relative_path"
+				}
+				continue
+			}
+			path, err = filepath.Abs(path)
+			if err != nil {
+				agent.CLI.State = "path_error"
+				continue
+			}
+			agent.CLI.State, agent.CLI.Path, agent.CLI.Command = "candidate_found", path, command
+			break
+		}
+		agents = append(agents, agent)
+	}
+	return agents
 }
 
 func WriteText(w io.Writer, r Report) {

@@ -2,6 +2,156 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-13 — T-464 / T-443 — Release authorization
+
+PR #387. The owner approved 1.0.39 (build 269) after local review. Codex verified the local race suite, final UI package, four cross-builds, both browser engines for the affected menus and benchmark picker, and the previous Mac client with an isolated profile. Publication requires successful signed workflow checks. The physical network pilot remains open.
+
+## 2026-12-13 — T-464 — Computer menu version
+
+PR #387. Right-align the version below the divider in both computer menus. WebKit and Chromium verified symmetric text insets, left-aligned commands and status messages, network actions and update states.
+
+## 2026-12-13 — T-464 — Benchmark launch form
+
+PR #387. Default the Computers filter to All on each opening. Preserve the model switches and groups. Put the editable name beside its label within the first column and place the profile option in a separate card aligned with both edges of the list above. Match both filters to the name field. Align the profile label with task names and describe the selection in plain language. WebKit and Chromium verified model and variant counts, filter changes, reopening, launch selections and layout at four viewport widths.
+
+## 2026-12-13 — T-464 — Archived prompt rates
+
+PR #387. Suppressed invalid legacy prompt throughput at read time and when displaying summaries from older peers. Verified the migration, old client summary, detailed report and shared page on an isolated archive copy. WebKit and Chromium showed missing rates as dashes. Regression tests preserve stored values, valid rates and other metrics. No live model calls or publication.
+
+## 2026-12-13 — T-464 — Editable benchmark names and aligned results
+
+PR #387. Suggest a name on selection, preserve typed notes and limit the suggestion to the field length. Shorten long model names in equal-width legend buttons. Preserve text-only archive labels without inferring a runner. Align missing results to the right and preserve scale geometry during comparisons. Checked the old report fixture, selection payloads, hover names, keyboard controls and comparison geometry in WebKit and Chromium. Local review is pending.
+
+## 2026-12-13 — T-464 — Benchmark variant switches and chart labels
+
+PR #387. Reused the settings switch in the launch form, with a separate row for each advertised variant and a compact profile control. Shared label formatting between launch, ranking and speed, including old result suffixes. Checked WebKit and Chromium layouts, selection payloads and tooltips on synthetic data. Ran the repository checks, then rechecked affected packages with the race detector and cross-compiled the desktop targets. Local visual review remains open.
+
+## 2026-12-13 — T-464 — Direct hover on benchmark controls
+
+A label forwards hover to its associated checkbox in both tested engines. Bind the hover color to the circle's own wrapper. Verified the text, gap and circle separately for models, suites and the profile setting. Checked the level control and preserved label activation and keyboard focus.
+
+## 2026-12-13 — T-464 — Benchmark form alignment and hover
+
+Removed the extra leading inset on the save-profile label and the suite row fill. The label remains clickable. WebKit and Chromium checked that hovering the suite label changes only the checkbox background, focus leaves the row unchanged and the profile control aligns with the suite controls at four window widths.
+
+## 2026-12-13 — T-464 / T-443 — Task measurements and benchmark choices
+
+Reproduced a 560 px two-tab popover in the system macOS web view using a synthetic task without speed or steps. The browser fixture alone did not reproduce the stretch. Sizing the grid tracks to their content gave both tabs a height of 292 px and a 16 px gap below the tabs in that example. Checked a context-only task, one step, 80 steps, a constrained viewport and a return to two tabs. The archive scenario now checks both content edges and the position of the tabs.
+
+Aligned model icons with computers, placed runner details inline, and moved suite and profile controls to the trailing edge. Kept warnings visible. Checked the full name tooltip, rounded scroll insets, multi-level selections and legacy catalogs in both browser engines across four widths. Checked lighter switch and checkbox hover colors in both themes.
+
+## 2026-12-13 — T-464 — Usage labels in agent limits
+
+Moved the usage label from the provider heading to each measured percentage. WebKit and Chromium checked light and dark themes at 320, 360 and 1200 px. The weekly example fits one line. A provider with multiple periods shows one label per reading. No limit data or calculation changed.
+
+## 2026-12-13 — T-464 / T-443 — Computer menus, selections and status feedback
+
+Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). WebKit and Chromium exercised My Network and sidebar menus, confirmation and cancellation, roster hover, saved peer selection across origins, telemetry panel bounds, tab labels, model checks and repeated download notices. The settings language picker reproduced a transient dialog focus outline in WebKit. The fix leaves keyboard focus on controls visible. The model form now shows context capacity in plain digits. Fixtures covered online and offline computers. No live network changes, inference or release.
+
+## 2026-12-13 — T-464 / T-443 — Benchmark messages and measurement labels
+
+Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). WebKit and Chromium verified regular labels, semibold values, missing programs and repeated tool failures in old reports. Current and shared summaries distinguish unscored tasks from real zeroes. The local review continues. No release or new inference.
+
+## 2026-12-13 — T-464 / T-443 — Report verification and usage colours
+
+Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). Verified delayed sign-in, measured card spacing, fixed the local model layout and used the series colour for benchmark values. Checked a synthetic incomplete report through the 1.0.38 client. Keep publication on hold for visual review.
+
+## 2026-12-12 — T-464 / T-443 — Single computer in agent limits
+
+Codex updated [PR #387](https://github.com/kolotiloff/kotel/pull/387) after visual review. Show the current computer on each open, keep the selector visible and apply common segmented controls. Removed the extra selector icon. Checked 16 px from both the picker and the statistics tabs to the first card. Tested short and scrolling layouts on synthetic data. Local review only.
+
+## 2026-12-12 — T-464 / T-443 — Usage cards and paired status
+
+Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387) under D-404. Integrated task and agent cards, unified tabs, corrected form and notice spacing and followed a plain network poll with the missing team read. Verified both engines with synthetic data and three isolated networks. Hold for local visual review.
+
+## 2026-12-12 — T-464 / T-443 — Archive and cloud measurements
+
+Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387) after local visual review. Checked the archive tail, loading mark, action alignment and computer glyphs in both browser engines. Verified cloud usage, context and sharing with a simulated worker and three loopback clients. The broader statistics design is a proposal. Keep publication on hold.
+
+## 2026-12-12 — T-464 / T-443 — Local visual review
+
+Codex checked report delivery and resumed worker reads, removed extra GTK decoration and modal corner paint, and regenerated Windows and Linux desktop resources for [PR #387](https://github.com/kolotiloff/kotel/pull/387). See the [desktop checks](reports/2026-12-12-program-audit.md#desktop-review-and-resumed-work). Reopening the preview on a 1.0.38 client exposed an unsupported progress command. Added a read-only fallback and verified two clean opens. Keep the PR in draft until the owner has tried the local macOS preview and approved publication.
+
+## 2026-12-12 — T-464 / T-443 / T-463 — Prepare 1.0.39, build 269
+
+Codex checked old databases and mixed-version network pairs for [PR #387](https://github.com/kolotiloff/kotel/pull/387). Fixed refused local model reports, extracted presence handling and bounded the wait for the public release listing. See [mixed-version verification](reports/2026-12-12-program-audit.md#mixed-version-rollout) and D-402. Physical network acceptance remains open.
+
+## 2026-12-12 — T-464 / T-443 — Recovery checks and pane geometry
+
+Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). Separated Windows crash tests for lost and retained job handles and made both mandatory. Kept pane geometry checks active during live refreshes. See the [checks and evidence](reports/2026-12-12-program-audit.md#supervisor-crash-and-live-pane-measurements).
+
+## 2026-12-12 — T-464 / T-443 — Bounded stream input
+
+Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). The Windows fixture pass exposed nine stream failures. Reproduced an unsupported deadline and fixed the write path without changing recovery rules. Added required Windows checks and removed full snapshots from timeout reports. See the [verification record](reports/2026-12-12-program-audit.md#windows-stream-writes).
+
+## 2026-12-12 — T-464 / T-443 — Windows fixture portability
+
+Codex compared the informational Windows step across two runs of [PR #387](https://github.com/kolotiloff/kotel/pull/387). Replaced shell fixtures with the test binary, exercised the platform group launcher and fixed path, profile and quoting assumptions. See the [portability review](reports/2026-12-12-program-audit.md#windows-test-portability). Keep the native pilot open.
+
+## 2026-12-12 — T-464 / T-443 — Model reasoning, work limits and session recovery
+
+Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). Separated declared reasoning levels from tool budgets, persisted disabled agents, preserved offline assignments and repaired comparison rows, notice placement and archive recovery. Replayed a journal in one pass and included auxiliary calls in usage. Restricted CLI diagnostics and network log selection. See D-401 and the [verification record](reports/2026-12-12-program-audit.md#local-effort-and-single-run-options). The isolated 1.0.38 upgrade kept 900 scores. Real model quality, native devices and the signed pilot remain open.
+
+## 2026-12-12 — T-464 / T-443 — Network reports and benchmark selection
+
+Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). Reduced recurring archive data, fixed filtered network totals and added read-only benchmark history on demand. The launch form now selects computers and categories separately and supports multiple effort levels for one model. See [the tenth pass](reports/2026-12-12-program-audit.md#tenth-pass-on-network-reports) and D-399 to D-400.
+
+The macOS race suite passed during this pass. Follow-up checks covered both Go toolchains, six build targets and both window engines. Recheck with separate computers, signed upgrades and account-backed models before rollout.
+
+## 2026-12-12 — T-464 / T-443 — Shared archive discovery and chat reads
+
+Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). Added on-demand pages of older titles, conditional reads of saved messages and recovery on scroll. Reduced contention with concurrent writers and live watches. See [the ninth pass](reports/2026-12-12-program-audit.md#ninth-pass-on-shared-history) and D-397 to D-398.
+
+The macOS race suite passed. Follow-up vet, focused race checks on both toolchains, six executable targets and 23 window checks per engine passed. The two-client mailbox exercise and three-client contention checks ran locally. Physical device, signed update and live model acceptance remain open.
+
+## 2026-12-12 — T-464 / T-443 — Chat and pane lifetime
+
+Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). Recovered drafts and pending sends across switches and tab closure. Fixed split restoration and playback error routing. After 16 replacements the embedded chat count fell from 17 to one in both engines. See the [eighth pass](reports/2026-12-12-program-audit.md#eighth-pass-on-chat-and-pane-lifetime) and D-394 through D-396.
+
+The macOS race suite, final vet, 62 local UI race tests per toolchain, six executable targets and 23 scenarios per engine passed including focused reruns. One WebKit drag timeout did not recur. Keep native file switching, T-443, cross-network and live model acceptance open.
+
+## 2026-12-12 — T-464 / T-443 — Storage recovery and live reads
+
+Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). Reproduced failed commits, interrupted migrations, blocked reads and lost profile edits. Verified project ownership, task settings and model activity. See the [seventh pass](reports/2026-12-12-program-audit.md#seventh-pass-on-storage-recovery-and-live-reads) for timings and D-391 through D-393.
+
+The full macOS check passed during the pass. Follow-up vet, core tests, 73 focused race checks on each toolchain, 22 scenarios in each browser engine and six executable targets passed. T-443, cross-network and real model acceptance remain open.
+
+## 2026-12-12 — T-464 / T-463 / T-443 — CLI removal and network delivery
+
+Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). Fixed stale registrations, package selection, terminal outcomes and authentication after replacement. Committed CLI requests and replies now wake their queues. Four local TLS operations with a synthetic CLI took 33–312 ms across two runs, previously 3–6 seconds.
+
+The full macOS race suite passed. Follow-up race tests passed on both Go versions. All 22 window scenarios passed in each engine. See the [sixth pass](reports/2026-12-12-program-audit.md#sixth-pass-on-cli-removal-and-remote-execution). Real device and cross-network checks remain open. No release.
+
+## 2026-12-12 — T-464 / T-443 / T-463 — Benchmark completion and model settings
+
+Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). Rejected incomplete model answers, corrected runner settings and usage, verified installed versions and preserved model edits. Reduced progress snapshots from 5,165 to 154 bytes in the local fixture. A late roster read detached the cancel action. It now keeps keyboard focus.
+
+The full macOS race check passed. Follow-up checks covered both Go versions, 36 synthetic trials and three installed runners reading a real fixture file. All 21 scenarios passed in each browser engine including a focused rerun after the Chromium failure. See the [fifth pass](reports/2026-12-12-program-audit.md#fifth-pass-on-benchmark-evidence-harnesses-and-model-settings). Live model and physical device checks remain open. No release.
+
+## 2026-12-12 — T-464 / T-443 / T-463 — Upgrade, CLI evidence and network readiness
+
+Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). Preserved preferences through native relaunch and mixed profile fields. Restored chat scroll position after identical reads. Fixed false installation and update results, duplicate probes and delayed readiness publication.
+
+The full macOS race suite passed. All 21 window checks passed in each of two engines. The test-signed macOS fixture retained all 21 profile fields and the paused queue. Three synthetic workers passed the TLS interruption test. An active local observer saw readiness in 8–28 ms after connection, down from about 15.2 seconds. See the [fourth pass](reports/2026-12-12-program-audit.md#fourth-pass-on-update-handoff-cli-lifecycle-and-network-readiness). Windows and Linux device acceptance remains open. No deployment.
+
+## 2026-12-12 — T-464 / T-443 / T-463 — Settings on quit and panel reads
+
+Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). Drained pending settings before owner quit, serialized sleep choices and shared identical recovery reads. Rapid exit lost settings in 9 of 12 trials before the fix and none in two repeat batches. Four visible chats issued 4 window reads per minute, down from 16. See the [paired measurements](reports/2026-12-12-program-audit.md#third-pass-on-rapid-exit-and-panel-reads).
+
+Repeated isolated transport, CLI, benchmark and harness tests with race detection. Added two browser scenarios and checked the native close path in an isolated macOS window. Signed upgrades, native Windows and Linux acceptance, live peers and real model runs remain open.
+
+## 2026-12-12 — T-464 / T-443 / T-463 — Background benchmarks and refactoring
+
+Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). Active progress now survives closing the dialog and replacing the WebView. Notifications use the chat activity mark, reduced motion, readable model labels and a direct action to view the result. Grading v2 checks artifacts and behavior. Older evaluations remain separate. Split the core, coordinator, engine, control and window code by responsibility. Stream external runner output, wake pending CLI work, reject stale installs and confirm control responses before shutdown.
+
+Follow-up work removed an extra session title request, kept older clients from polling in a tight loop and combined browser checks in scripts/check-window.sh. An isolated upgrade preserved all 900 historical scores. The idle pane test caught a blocked legacy layout import and a frame initialization race. Fixed both and coalesced concurrent updater reads.
+
+The local race suite passed on macOS. Rechecked affected packages with race detection after follow-up UI, startup and integration changes. Cross-compilation passed on the four standard targets plus two extra arm64 executable builds. All 19 window scenarios passed in both engines after rerunning affected scenarios. The isolated desktop bridge retained preferences, restored an active benchmark after reload and stopped a live synthetic worker on explicit quit. Three runners each passed three loopback trials. See the [audit](reports/2026-12-12-program-audit.md) for coverage and release gates. No deployment or real model calls.
+
+## 2026-12-12 — T-464 / T-443 / T-463 — Program audit and first fixes
+
+Codex traced the installed benchmark failure, exercised three runners with a loopback fixture and reviewed storage, timers, notices, desktop ownership and agent presence. WIP on `fix/t-443-t-463-audit-benchmarks`. The [audit and staged plan](reports/2026-12-12-program-audit.md) records the fixes, measurements, browser and build checks, and pending signed pilot. No working chats or installs changed.
+
 ## 2026-12-12 — T-460 — Benchmark and local model fixes for v1.0.38
 
 Codex implemented all seven fixes on `fix/t-460-v1-0-38-fixes`, including live snapshots for delegated tasks and shared chats (D-380). Focused race tests, in-memory model HTTP fixtures, vet, JS smoke checks and four target builds passed. Full socket and browser checks require an unrestricted CI runner. No live model or release run. Recorded the CLI update proposal separately as T-462.

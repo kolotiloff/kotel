@@ -198,7 +198,7 @@ func visitUsageExportTasks(ctx context.Context, db *sql.Tx, since time.Time, com
  AND (?='' OR t.provider=?)
  AND (?='' OR COALESCE(NULLIF(t.ran_model,''),NULLIF(t.model,''),'')=?)
  AND (?='' OR (?='local' AND COALESCE(t.remote_peer,'')='') OR (t.remote_peer=? AND t.remote_broker=? AND ?<>''))`
-	args := []any{filter.Project, since.UTC().Format(time.RFC3339Nano), filter.Agent, filter.Agent, filter.Model, filter.Model, computer, computer, computer, broker, broker}
+	args := []any{filter.Project, usageLowerBound(since), filter.Agent, filter.Agent, filter.Model, filter.Model, computer, computer, computer, broker, broker}
 	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return err

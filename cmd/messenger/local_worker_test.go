@@ -109,7 +109,14 @@ func TestLocalAgentFullStackOwnerChatAndResume(t *testing.T) {
 
 	// Build the real kotel binary so supervisor launches real `kotel local-worker`.
 	binPath := filepath.Join(t.TempDir(), "kotel-e2e")
-	build := exec.Command("go", "build", "-o", binPath, ".")
+	args := []string{"build"}
+	if runtime.GOOS == "darwin" {
+		// As in scripts/check.sh, use the system linker for Go 1.22 builds.
+		// Keep its UUID and signature intact by skipping the post-link
+		// build ID rewrite on this temporary test binary.
+		args = append(args, "-ldflags=-linkmode=external -buildid=")
+	}
+	build := exec.Command("go", append(args, "-o", binPath, ".")...)
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("go build: %v\n%s", err, out)
 	}

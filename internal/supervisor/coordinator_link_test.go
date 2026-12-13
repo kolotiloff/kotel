@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -326,7 +327,7 @@ func TestConnectCodexWritesTheProjectConfig(t *testing.T) {
 	}
 	path := filepath.Join(f.folder, ".codex", "config.toml")
 	raw, err := os.ReadFile(path)
-	if err != nil || !strings.Contains(string(raw), f.messenger) || !strings.Contains(string(raw), "tool_timeout_sec = 180") || strings.Contains(string(raw), "required") {
+	if err != nil || !strings.Contains(string(raw), "command = "+strconv.Quote(f.messenger)) || !strings.Contains(string(raw), "tool_timeout_sec = 180") || strings.Contains(string(raw), "required") {
 		t.Fatalf("%v %s", err, raw)
 	}
 	if got := f.sup.connectCodexCoordinator(f.project); got.State != adapters.LinkConnected {
@@ -363,7 +364,7 @@ func TestConnectCodexLeavesATurnedOffEntry(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	body := "[mcp_servers.messenger]\ncommand = \"" + f.messenger + "\"\nargs = [\"--root\", \"" + f.sup.root + "\", \"coordinator\", \"--project\", \"Game\"]\nenabled = false\n"
+	body := fmt.Sprintf("[mcp_servers.messenger]\ncommand = %q\nargs = [\"--root\", %q, \"coordinator\", \"--project\", \"Game\"]\nenabled = false\n", f.messenger, f.sup.root)
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -392,7 +393,7 @@ func TestWindowRepairsAStaleCodexEntryOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	old := filepath.Join(f.sup.root, "runtimes", strings.Repeat("a", 64), "messenger")
-	body := "keep = 1\n[mcp_servers.messenger]\ncommand = \"" + old + "\"\nargs = [\"--root\", \"" + f.sup.root + "\", \"coordinator\", \"--project\", \"Game\"]\n"
+	body := fmt.Sprintf("keep = 1\n[mcp_servers.messenger]\ncommand = %q\nargs = [\"--root\", %q, \"coordinator\", \"--project\", \"Game\"]\n", old, f.sup.root)
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -407,7 +408,7 @@ func TestWindowRepairsAStaleCodexEntryOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(raw), "keep = 1") || !strings.Contains(string(raw), program) || strings.Contains(string(raw), old) {
+	if !strings.Contains(string(raw), "keep = 1") || !strings.Contains(string(raw), strconv.Quote(program)) || strings.Contains(string(raw), strconv.Quote(old)) {
 		t.Fatalf("repair:\n%s", raw)
 	}
 	if len(f.calls(t)) != 0 {

@@ -449,3 +449,19 @@ func TestDesktopComponentRoutes(t *testing.T) {
 		})
 	}
 }
+
+func TestLocalDownloadProgressRoute(t *testing.T) {
+	for _, tc := range []struct{ suffix, action string }{{"", ""}, {"?progress=1", "progress"}, {"?progress=0", ""}} {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(http.MethodGet, "/api/local-agents"+tc.suffix, nil)
+		serveLocalAgentRoute(w, r, func(_ context.Context, req control.Request) (control.Response, error) {
+			if req.Cmd != "local-agents-state" || req.Action != tc.action {
+				t.Fatalf("unexpected command: %+v", req)
+			}
+			return control.Response{OK: true, Overview: json.RawMessage("{}")}, nil
+		})
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "\"result\":{}") {
+			t.Fatal(w.Code, w.Body.String())
+		}
+	}
+}

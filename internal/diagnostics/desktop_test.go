@@ -1,6 +1,7 @@
 package diagnostics
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -25,5 +26,31 @@ func TestDesktopCandidatesArePassiveAndPreservePATHChoice(t *testing.T) {
 	r = desktopCandidates(r, []string{"relative", dir})
 	if r.Agents[0].CLI.Path != filepath.Join(dir, "claude") || r.Agents[0].CLI.Identity != "not_checked" || r.Agents[1].CLI.Path != "/chosen/codex" || r.Agents[2].CLI.Command != "agent" || r.ProbeCLIStarts != 0 {
 		t.Fatalf("bad discovery %+v", r)
+	}
+}
+
+func TestDesktopCustomInstallDirectory(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	t.Setenv("HOME", dir)
+	t.Setenv("USERPROFILE", dir)
+	custom := filepath.Join(dir, "my tools")
+	t.Setenv("CODEX_INSTALL_DIR", custom)
+	if err := os.Mkdir(custom, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(custom, "codex"+exeSuffix())
+	if err := os.WriteFile(path, []byte("never run"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	got := CollectDesktop(context.Background(), dir).Agents[1]
+	if got.CLI.Path != path || got.CLI.Command != "codex" {
+		t.Fatalf("unexpected discovery: %+v", got.CLI)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if CollectDesktop(context.Background(), dir).Agents[1].CLI.Path == path {
+		t.Fatal("removed candidate returned")
 	}
 }

@@ -36,21 +36,6 @@ CREATE TABLE IF NOT EXISTS net_agent_install_requests (
  PRIMARY KEY (broker, peer, id)
 );`
 
-// Both legacy queues and previously activated computer databases receive
-// new mailbox columns. Missing tables otherwise block the entire inbox.
-func ensureAgentCLIColumns(db *sql.DB) error {
-	for _, c := range [][3]string{
-		{"net_agent_installs", "is_update", "INTEGER NOT NULL DEFAULT 0"},
-		{"net_agent_installs", "previous_version", "TEXT NOT NULL DEFAULT ''"},
-		{"net_agent_install_requests", "is_update", "INTEGER NOT NULL DEFAULT 0"},
-	} {
-		if err := ensureColumn(db, c[0], c[1], c[2]); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 type AgentInstall struct {
 	Update          bool     `json:"update,omitempty"`
 	PreviousVersion string   `json:"previous_version,omitempty"`
@@ -140,24 +125,24 @@ func (s *Store) requestAgentCLI(computer, agent string, update bool) (string, er
 		if update {
 			kind = "agent_update_request"
 			id = "cli-update-" + id
-			// Reuse an outstanding request rather than enqueueing another update.
-			peer := computer
-			if local {
-				peer = "local"
-			}
-			var pending string
-			err = tx.QueryRow(`SELECT id FROM net_agent_installs WHERE is_update=1 AND peer=? AND agent=?
-				AND broker=CASE WHEN ? THEN '' ELSE (SELECT value FROM meta WHERE key='net_broker') END
-				AND state IN ('waiting','running') AND created_at>=? LIMIT 1`, peer, agent, local, versionRequestCutoff(10*time.Minute)).Scan(&pending)
-			if err == nil {
-				id = pending
-				return nil
-			}
-			if !errors.Is(err, sql.ErrNoRows) {
-				return err
-			}
 		} else {
 			id = "install-" + id
+		}
+		// Redelivery or a second click must not launch a second installer.
+		requestPeer := computer
+		if local {
+			requestPeer = "local"
+		}
+		var pending string
+		err = tx.QueryRow(`SELECT id FROM net_agent_installs WHERE is_update=? AND peer=? AND agent=?
+ AND broker=CASE WHEN ? THEN '' ELSE (SELECT value FROM meta WHERE key='net_broker') END
+ AND state IN ('waiting','running') AND created_at>=? LIMIT 1`, update, requestPeer, agent, local, versionRequestCutoff(10*time.Minute)).Scan(&pending)
+		if err == nil {
+			id = pending
+			return nil
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return err
 		}
 		ts := now()
 		if local {
@@ -187,10 +172,7 @@ func (s *Store) requestAgentCLI(computer, agent string, update bool) (string, er
 		if _, err := tx.Exec(`INSERT INTO net_agent_installs(id,broker,peer,agent,state,created_at,is_update) VALUES (?,?,?,?,'waiting',?,?)`, id, broker, computer, agent, ts, update); err != nil {
 			return err
 		}
-		body := netBody{Kind: kind, Task: id, Agent: agent}
-		if update {
-			body.CheckedAt = ts
-		}
+		body := netBody{Kind: kind, Task: id, Agent: agent, CheckedAt: ts}
 		return enqueueNet(tx, broker, computer, id, id, body)
 	})
 	return id, err
@@ -219,10 +201,17 @@ func (s *Store) AgentInstallStatus(id string) (AgentInstall, error) {
 	if err != nil {
 		return AgentInstall{}, err
 	}
-	if out.Update && (out.State == "waiting" || out.State == "running") && created < versionRequestCutoff(10*time.Minute) {
+	if (out.State == "waiting" || out.State == "running") && created < versionRequestCutoff(10*time.Minute) {
 		out.State, out.Reason = "unknown", "no_reply"
 	}
+	if !verifiedCLIResult(out.State, out.PreviousVersion, out.Version) {
+		out.State, out.Reason = "unknown", "unverified_update"
+	}
 	if out.State == "installed" || out.State == "already_installed" {
+		if !agentVersionValue.MatchString(out.Version) {
+			out.State, out.Reason = "unknown", "version_unavailable"
+			return out, nil
+		}
 		out.CLIRegistered = true
 		out.SignInSteps = AgentSignInSteps(out.Agent, out.Computer)
 	}
@@ -248,6 +237,9 @@ func (s *Store) ClaimAgentInstallRequest(broker string) (AgentInstallRequest, er
 }
 
 func (s *Store) ReplyAgentInstall(r AgentInstallRequest, state, version, reason string) error {
+	if (state == "installed" || state == "already_installed") && !agentVersionValue.MatchString(version) {
+		state, version, reason = "unknown", "", "version_unavailable"
+	}
 	ts := now()
 	return s.tx(func(tx *sql.Tx) error {
 		if r.Broker == "" && r.Peer == "local" {
@@ -271,7 +263,8 @@ func applyAgentInstallRequest(tx *sql.Tx, from netLink, b netBody) error {
 		return nil
 	}
 	created := now()
-	if update {
+	// Older install requests have no timestamp. All new work ages in transit.
+	if update || b.CheckedAt != "" {
 		sent, err := time.Parse(time.RFC3339Nano, b.CheckedAt)
 		if err != nil || time.Since(sent) > 5*time.Minute || time.Until(sent) > time.Minute {
 			return nil
@@ -284,6 +277,21 @@ func applyAgentInstallRequest(tx *sql.Tx, from netLink, b netBody) error {
 	_, err := tx.Exec(`INSERT INTO net_agent_install_requests(broker,peer,id,agent,created_at,is_update) VALUES (?,?,?,?,?,?) ON CONFLICT DO NOTHING`,
 		from.broker, from.peer, from.task, b.Agent, created, update)
 	return err
+}
+
+// Apply the same evidence rules to new replies and records from older peers.
+func verifiedCLIResult(state, before, after string) bool {
+	if state != "updated" && state != "unchanged" {
+		return true
+	}
+	if !agentVersionValue.MatchString(before) || !agentVersionValue.MatchString(after) {
+		return false
+	}
+	if state == "unchanged" {
+		return before == after
+	}
+	order, known := buildinfo.CompareComponentVersions(before, after)
+	return known && order < 0
 }
 
 func applyAgentInstallReply(tx *sql.Tx, from netLink, b netBody) error {
@@ -308,10 +316,13 @@ func applyAgentInstallReply(tx *sql.Tx, from netLink, b netBody) error {
 	if !agentVersionValue.MatchString(b.PreviousVersion) {
 		b.PreviousVersion = ""
 	}
-	if (state == "updated" || state == "unchanged") && (version == "" || b.PreviousVersion == "" || (state == "updated") == (version == b.PreviousVersion)) {
-		return nil
-	}
 	reason := b.Reason
+	if !verifiedCLIResult(state, b.PreviousVersion, version) {
+		state, reason = "unknown", "unverified_update"
+	}
+	if (state == "installed" || state == "already_installed") && version == "" {
+		state, reason = "unknown", "version_unavailable"
+	}
 	switch reason {
 	case "", "download_failed", "installer_failed", "not_found_after_install", "registration_failed",
 		"timeout_or_cancelled", "unsupported_os", "computer_unreachable", "install_in_progress", "agent_busy", "update_failed", "version_unavailable", "unverified_update", "registry_unavailable", "unsupported_version", "no_change":

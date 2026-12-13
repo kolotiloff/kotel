@@ -8,12 +8,17 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+
+	"github.com/kolotiloff/agent-messenger/internal/localagent"
 )
 
 // openSplitWorkerStore opens the verified project file for a registered
 // run. It does not grant a receipt or start a process. Runtime activation
 // must still use the machine's shared reservation registry.
 func openSplitWorkerStore(ctx context.Context, computer *sql.DB, layout, project, run string) (*Store, error) {
+	if err := checkSchemaVersion(computer); err != nil {
+		return nil, err
+	}
 	var file, identity string
 	err := computer.QueryRowContext(ctx, `SELECT file,COALESCE((SELECT value FROM meta WHERE key='computer_id'),'')
  FROM project_storage_stage WHERE project=?`, project).Scan(&file, &identity)
@@ -33,6 +38,10 @@ func openSplitWorkerStore(ctx context.Context, computer *sql.DB, layout, project
 	}
 	db.SetMaxOpenConns(1)
 
+	if err := checkProjectFile(ctx, db, file, identity); err != nil {
+		db.Close()
+		return nil, err
+	}
 	var task, owner, storedProject, savedIdentity string
 	err = db.QueryRowContext(ctx, `SELECT t.id,t.computer,t.project,COALESCE((SELECT value FROM meta WHERE key='computer_id'),'')
  FROM task_runs r JOIN tasks t ON t.id=r.task_id
@@ -54,13 +63,9 @@ func openSplitWorkerStore(ctx context.Context, computer *sql.DB, layout, project
 		}
 		return nil, err
 	}
-	if err := ensureRemoteLiveUsage(db); err != nil {
+	if err := ensureProjectColumns(db); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("upgrade project task usage: %w", err)
-	}
-	if err := ensureTaskBudgetColumns(db); err != nil {
-		db.Close()
-		return nil, fmt.Errorf("upgrade project task budgets: %w", err)
+		return nil, fmt.Errorf("upgrade project columns: %w", err)
 	}
 	if _, err := db.Exec(taskSharedNotesSchema + taskLocalTelemetrySchema + projectContextSchema + taskArchiveSchema); err != nil {
 		db.Close()
@@ -73,11 +78,54 @@ func openSplitWorkerStore(ctx context.Context, computer *sql.DB, layout, project
 // requires a matching computer catalog and run route before it can serve
 // task MCP. The legacy filename and worker receipt protocol stay valid.
 func OpenTaskRunStore(ctx context.Context, path, run string) (*Store, error) {
+	return openTaskRunStore(ctx, path, run, nil)
+}
+
+// LocalWorkerConfig is read through the catalog that verified the route.
+// Never reopen a second machine database to fetch a task's model settings.
+type LocalWorkerConfig struct {
+	Folder   string
+	Snapshot localagent.TaskSnapshot
+}
+
+func OpenLocalTaskRun(ctx context.Context, path, run string) (*Store, LocalWorkerConfig, error) {
+	var cfg LocalWorkerConfig
+	worker, err := openTaskRunStore(ctx, path, run, &cfg)
+	if err != nil {
+		return nil, LocalWorkerConfig{}, err
+	}
+	return worker, cfg, nil
+}
+
+func (cfg *LocalWorkerConfig) load(worker *Store, machine *sql.DB, run string) error {
+	id, folder, err := worker.TaskRunMeta(run)
+	if err != nil {
+		return err
+	}
+	snap, err := (&Store{db: machine}).LocalTaskLaunchSettings(id)
+	if err != nil {
+		return err
+	}
+	if snap.Endpoint.AutoLoadBlocked {
+		return fmt.Errorf("%w: локальная модель выгружена, автозагрузка приостановлена", ErrRejected)
+	}
+	cfg.Folder, cfg.Snapshot = folder, snap
+	return nil
+}
+
+func openTaskRunStore(ctx context.Context, path, run string, cfg *LocalWorkerConfig) (*Store, error) {
 	// Split filenames use an exact digest. A named snapshot must still
 	// pass Open's normal rejection unless it is a routed project file.
 	file := filepath.Base(path)
 	if !strings.HasPrefix(file, "project-") || len(file) != len(projectMigrationFile("")) || !strings.HasSuffix(file, ".sqlite") {
-		return Open(path)
+		worker, err := Open(path)
+		if err == nil && cfg != nil {
+			if err := cfg.load(worker, worker.db, run); err != nil {
+				worker.Close()
+				return nil, err
+			}
+		}
+		return worker, err
 	}
 	layout := filepath.Dir(path)
 	computer, err := sql.Open("sqlite", sqliteFileURL(filepath.Join(layout, migrationComputerFile), url.Values{
@@ -95,7 +143,14 @@ func OpenTaskRunStore(ctx context.Context, path, run string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	return openSplitWorkerStore(ctx, computer, layout, project, run)
+	worker, err := openSplitWorkerStore(ctx, computer, layout, project, run)
+	if err == nil && cfg != nil {
+		if err := cfg.load(worker, computer, run); err != nil {
+			worker.Close()
+			return nil, err
+		}
+	}
+	return worker, err
 }
 
 func workerProjectDSN(path string) string {

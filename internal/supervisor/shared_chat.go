@@ -8,32 +8,40 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kolotiloff/agent-messenger/internal/benchmarks"
 	"github.com/kolotiloff/agent-messenger/internal/broker"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/journal"
 )
 
 const (
-	sharedChatRequest   = "shared_chat_request"
-	sharedChatReply     = "shared_chat_reply"
-	sharedNoteRequest   = "shared_note_request"
-	sharedNoteReply     = "shared_note_reply"
-	sharedChatWait      = 15 * time.Second
-	sharedChatReplyWait = 5 * time.Second
-	sharedNoteWait      = 8 * time.Second
+	sharedHistoryRequest = "shared_history_request"
+	sharedHistoryReply   = "shared_history_reply"
+	sharedChatRequest    = "shared_chat_request"
+	sharedChatReply      = "shared_chat_reply"
+	sharedNoteRequest    = "shared_note_request"
+	sharedNoteReply      = "shared_note_reply"
+	sharedChatWait       = 15 * time.Second
+	sharedChatReplyWait  = 5 * time.Second
+	sharedNoteWait       = 8 * time.Second
 )
 
 type sharedChatMessage struct {
-	Watch  bool                   `json:"watch,omitempty"`
-	Kind   string                 `json:"kind"`
-	Task   string                 `json:"task"`
-	ID     string                 `json:"id"`
-	Before string                 `json:"before,omitempty"`
-	After  string                 `json:"after,omitempty"`
-	Known  string                 `json:"known,omitempty"`
-	Page   *core.SharedChatPage   `json:"page,omitempty"`
-	Note   *core.SharedNote       `json:"note,omitempty"`
-	Result *core.SharedNoteResult `json:"result,omitempty"`
+	UsageQuery *core.SharedUsageQuery   `json:"usage_query,omitempty"`
+	Usage      *core.SharedUsage        `json:"usage,omitempty"`
+	Results    *benchmarks.SharedPage   `json:"results,omitempty"`
+	Query      *core.SharedHistoryQuery `json:"query,omitempty"`
+	History    *core.SharedHistoryPage  `json:"history,omitempty"`
+	Watch      bool                     `json:"watch,omitempty"`
+	Kind       string                   `json:"kind"`
+	Task       string                   `json:"task"`
+	ID         string                   `json:"id"`
+	Before     string                   `json:"before,omitempty"`
+	After      string                   `json:"after,omitempty"`
+	Known      string                   `json:"known,omitempty"`
+	Page       *core.SharedChatPage     `json:"page,omitempty"`
+	Note       *core.SharedNote         `json:"note,omitempty"`
+	Result     *core.SharedNoteResult   `json:"result,omitempty"`
 }
 
 type sharedChatRead struct {
@@ -59,6 +67,32 @@ type sharedChatReads struct {
 	watching  int
 	checking  bool
 	busyReply bool
+}
+
+// SharedTaskHistory reads a bounded page of titles. Message content is
+// still requested separately through the ordinary authenticated chat path.
+func (s *Supervisor) SharedTaskHistory(ctx context.Context, peer string, q core.SharedHistoryQuery) (core.SharedHistoryPage, error) {
+	offline := core.SharedHistoryPage{State: "offline"}
+	if s.server == nil {
+		return offline, nil
+	}
+	n, ok := s.server.Network()
+	if !ok {
+		return offline, nil
+	}
+	state, err := s.store.SharedHistorySource(n.BrokerID, n.Self, peer, q)
+	if err != nil || state != "ready" {
+		return core.SharedHistoryPage{State: state}, err
+	}
+	reply, state, err := s.exchangeSharedChat(ctx, n, peer, "history-request:", sharedHistoryReply, sharedChatMessage{
+		Kind: sharedHistoryRequest, Task: q.Project, Query: &q}, sharedChatWait)
+	if err != nil || reply.History == nil {
+		return core.SharedHistoryPage{State: state}, err
+	}
+	if reply.History.State != "ready" {
+		return core.SharedHistoryPage{State: reply.History.State}, nil
+	}
+	return s.store.RecordSharedHistory(n.BrokerID, n.Self, peer, q, *reply.History)
 }
 
 // SharedTaskChat reads a page through the mailbox. Pending reads belong to
@@ -209,7 +243,7 @@ func (s *Supervisor) exchangeSharedChat(ctx context.Context, network broker.Netw
 		return sharedChatMessage{}, "unavailable", err
 	}
 	if err := s.server.Send(ctx, network, peer, prefix+id, raw); err != nil {
-		if replyKind == sharedChatReply && (errors.Is(err, broker.ErrRecipient) || errors.Is(err, broker.ErrRevoked)) {
+		if (replyKind == sharedChatReply || replyKind == sharedHistoryReply) && (errors.Is(err, broker.ErrRecipient) || errors.Is(err, broker.ErrRevoked)) {
 			target := peer
 			if errors.Is(err, broker.ErrRevoked) {
 				target = ""
@@ -234,7 +268,7 @@ func (s *Supervisor) exchangeSharedChat(ctx context.Context, network broker.Netw
 
 func (s *Supervisor) handleSharedChat(ctx context.Context, network broker.Network, m broker.Message) (bool, error) {
 	var body sharedChatMessage
-	if json.Unmarshal(m.Body, &body) != nil || (body.Kind != sharedChatRequest && body.Kind != sharedChatReply && body.Kind != sharedNoteRequest && body.Kind != sharedNoteReply) {
+	if json.Unmarshal(m.Body, &body) != nil || (body.Kind != sharedReportRequest && body.Kind != sharedReportReply && body.Kind != sharedHistoryRequest && body.Kind != sharedHistoryReply && body.Kind != sharedChatRequest && body.Kind != sharedChatReply && body.Kind != sharedNoteRequest && body.Kind != sharedNoteReply) {
 		return false, nil
 	}
 	if body.Kind == sharedNoteRequest && len(m.Body) <= broker.MaxMessageBody &&
@@ -285,6 +319,34 @@ func (s *Supervisor) handleSharedChat(ctx context.Context, network broker.Networ
 		return true, err
 	}
 	switch body.Kind {
+	case sharedReportRequest:
+		if len(m.Body) <= 32<<10 && validSharedChatRequest(m, "report-request:", body.ID, sharedChatWait) &&
+			(body.Task == "usage" && body.UsageQuery != nil && body.UsageQuery.Valid() || body.Task == "benchmarks" && len(body.Before) <= 80) {
+			if !s.startSharedChatRead(network, m, body) {
+				s.sendSharedChatBusy(ctx, network, m.From, body)
+			}
+		}
+	case sharedHistoryRequest:
+		if len(m.Body) <= 2048 && body.Query != nil && body.Query.Valid() && body.Query.Project == body.Task && validSharedChatRequest(m, "history-request:", body.ID, sharedChatWait) {
+			if !s.startSharedChatRead(network, m, body) {
+				s.sendSharedChatBusy(ctx, network, m.From, body)
+			}
+		}
+	case sharedHistoryReply, sharedReportReply:
+		if body.Kind == sharedReportReply {
+			if m.OpID != "report-reply:"+body.ID || len(m.Body) > broker.MaxMessageBody {
+				return true, nil
+			}
+		} else if body.History == nil || m.OpID != "history-reply:"+body.ID || len(m.Body) > core.SharedChatPageBytes {
+			return true, nil
+		}
+		s.sharedChat.mu.Lock()
+		read, ok := s.sharedChat.pending[body.ID]
+		if ok && read.kind == body.Kind && read.broker == network.BrokerID && read.peer == m.From && read.task == body.Task {
+			delete(s.sharedChat.pending, body.ID)
+			read.reply <- body
+		}
+		s.sharedChat.mu.Unlock()
 	case sharedNoteReply:
 		validNote := body.Kind == sharedNoteReply && m.OpID == "chat-note-reply:"+body.ID &&
 			body.Result != nil && (body.Result.State == "queued" || body.Result.State == "refused") && len(m.Body) <= 1024
@@ -326,6 +388,14 @@ func (s *Supervisor) sendSharedChatBusy(ctx context.Context, n broker.Network, p
 	go func() {
 		defer s.bg.Done()
 		defer func() { r.mu.Lock(); r.busyReply = false; r.mu.Unlock() }()
+		if request.Kind == sharedReportRequest {
+			s.sendSharedChatReply(ctx, n, peer, "report-reply:", sharedChatMessage{Kind: sharedReportReply, Task: request.Task, ID: request.ID})
+			return
+		}
+		if request.Kind == sharedHistoryRequest {
+			s.sendSharedChatReply(ctx, n, peer, "history-reply:", sharedChatMessage{Kind: sharedHistoryReply, Task: request.Task, ID: request.ID, History: &core.SharedHistoryPage{State: "busy"}})
+			return
+		}
 		page := core.SharedChatPage{State: "busy"}
 		s.sendSharedChatReply(ctx, n, peer, "chat-reply:", sharedChatMessage{Kind: sharedChatReply, Task: request.Task, ID: request.ID, Page: &page})
 	}()
@@ -340,17 +410,21 @@ func validSharedChatRequest(m broker.Message, prefix, id string, wait time.Durat
 
 func (s *Supervisor) sendSharedChatReply(ctx context.Context, network broker.Network, peer, prefix string, body sharedChatMessage) {
 	raw, err := json.Marshal(body)
-	if err != nil || len(raw) > core.SharedChatPageBytes {
+	limit := core.SharedChatPageBytes
+	if body.Kind == sharedReportReply {
+		limit = broker.MaxMessageBody
+	}
+	if err != nil || len(raw) > limit {
 		return
 	}
 	wait := time.Second
-	if body.Kind == sharedChatReply {
+	if body.Kind == sharedChatReply || body.Kind == sharedHistoryReply || body.Kind == sharedReportReply {
 		// A network member opens a fresh TLS connection to send the page.
 		wait = sharedChatReplyWait
 	}
 	call, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
-	if err := s.server.Send(call, network, peer, prefix+body.ID, raw); err != nil && body.Kind == sharedChatReply && ctx.Err() == nil {
+	if err := s.server.Send(call, network, peer, prefix+body.ID, raw); err != nil && (body.Kind == sharedChatReply || body.Kind == sharedHistoryReply) && ctx.Err() == nil {
 		journal.Printf("shared chat: could not send the transcript page through the broker")
 	}
 }
@@ -366,6 +440,10 @@ func (s *Supervisor) startSharedChatRead(network broker.Network, msg broker.Mess
 		r.mu.Unlock()
 		return false
 	}
+	// A cancelled tab can leave a four-second watch on the source until
+	// the next event. Keep one slot per reader and two overall available
+	// for interactive reads. Additional watches receive a normal snapshot.
+	watch := body.Watch && body.Before == "" && body.Known != "" && r.watches[peer] == 0 && r.watching < 6
 	if r.watches == nil {
 		r.watches = map[string]int{}
 	}
@@ -393,7 +471,19 @@ func (s *Supervisor) startSharedChatRead(network broker.Network, msg broker.Mess
 		}
 		ctx, cancel := context.WithTimeout(s.ctx, budget)
 		defer cancel()
-		s.serveSharedChatPage(ctx, network, peer, body, body.Watch && body.Before == "" && body.Known != "")
+		if body.Kind == sharedReportRequest {
+			s.serveSharedReport(ctx, network, peer, body)
+			return
+		}
+		if body.Kind == sharedHistoryRequest {
+			page, err := s.store.ReadSharedHistory(network.BrokerID, network.Self, peer, *body.Query)
+			if err != nil {
+				page = core.SharedHistoryPage{State: "busy"}
+			}
+			s.sendSharedChatReply(ctx, network, peer, "history-reply:", sharedChatMessage{Kind: sharedHistoryReply, Task: body.Task, ID: body.ID, History: &page})
+			return
+		}
+		s.serveSharedChatPage(ctx, network, peer, body, watch)
 	}()
 	return true
 }

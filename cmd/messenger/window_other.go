@@ -49,6 +49,9 @@ func showWindow(ctx context.Context, cancel context.CancelFunc, home string, pag
 				case err := <-closed:
 					// A browser that failed right away showed nothing.
 					if err == nil || time.Since(started) > 5*time.Second {
+						if err == nil && page.quit != nil {
+							page.quit()
+						}
 						return
 					}
 				case <-ctx.Done():

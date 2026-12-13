@@ -1,0 +1,109 @@
+package localagent
+
+import (
+	"context"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestStreamCompletionEvidence(t *testing.T) {
+	const text = "data: " + `{"choices":[{"delta":{"content":"draft"}}]}` + "\n"
+	const finish = "data: " + `{"choices":[{"delta":{},"finish_reason":"stop"}]}` + "\n"
+	const done = "data: [DONE]\n"
+	const usage = "data: " + `{"choices":[],"usage":{"prompt_tokens":11,"completion_tokens":3}}` + "\n"
+	const tool = "data: " + `{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"t","function":{"name":"read_file","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}` + "\n"
+	for name, body := range map[string]string{
+		"no terminal":       text,
+		"empty":             done,
+		"no content":        usage + done,
+		"damaged":           text + "data: {broken\n" + done,
+		"length":            text + strings.Replace(finish, "stop", "length", 1) + done,
+		"filtered":          text + strings.Replace(finish, "stop", "content_filter", 1) + done,
+		"unknown":           text + strings.Replace(finish, "stop", "unknown", 1) + done,
+		"missing call":      text + strings.Replace(finish, "stop", "tool_calls", 1) + done,
+		"data after finish": text + finish + text + done,
+		"partial tool":      strings.Replace(tool, `"tool_calls"}]`, `"length"}]`, 1) + done,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if res, e := decodeSSEStream(strings.NewReader(body), time.Now(), StreamCallbacks{}); e == nil || len(res.ToolCalls) != 0 || res.Text != "" {
+				t.Errorf("unconfirmed response: %+v %v", res, e)
+			}
+		})
+	}
+	for _, tail := range []string{usage + done, finish + usage, finish + usage + done} {
+		res, e := decodeSSEStream(strings.NewReader(": heartbeat\n\n"+text+tail), time.Now(), StreamCallbacks{})
+		if e != nil || res.Text != "draft" || res.Usage.PromptTokens != 11 || res.Usage.CompletionTokens != 3 {
+			t.Fatalf("%+v %v", res, e)
+		}
+	}
+	if res, e := decodeSSEStream(strings.NewReader(tool+usage+done), time.Now(), StreamCallbacks{}); e != nil || len(res.ToolCalls) != 1 {
+		t.Fatalf("%+v %v", res, e)
+	}
+}
+
+func TestStreamReturnsAtDone(t *testing.T) {
+	r, w := io.Pipe()
+	defer r.Close()
+	defer w.Close()
+	result := make(chan error, 1)
+	go func() { _, e := decodeSSEStream(r, time.Now(), StreamCallbacks{}); result <- e }()
+	if _, e := io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\ndata: [DONE]\n\n"); e != nil {
+		t.Fatal(e)
+	}
+	select {
+	case err := <-result:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("still waiting for EOF after completion")
+	}
+}
+
+func TestNonStreamingCompletionEvidence(t *testing.T) {
+	const valid = "{\"choices\":[{\"message\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}"
+	for _, body := range []string{"{}", strings.Replace(valid, "stop", "length", 1), strings.Replace(valid, "stop", "tool_calls", 1), strings.Replace(valid, "ok", " ", 1)} {
+		if _, err := decodeNonStreamingResponse(strings.NewReader(body), time.Now(), StreamCallbacks{}); err == nil {
+			t.Errorf("accepted %s", body)
+		}
+	}
+	got, e := decodeNonStreamingResponse(strings.NewReader(valid), time.Now().Add(-time.Second), StreamCallbacks{})
+	if e != nil || got.Text != "ok" || got.Usage.TTFTMs != 0 {
+		t.Errorf("whole response has no first-token timing: %+v %v", got, e)
+	}
+}
+
+func TestBenchmarkNoFallbackOrPersonalSkills(t *testing.T) {
+	profile := ProfileForEffort("low", 0, 0)
+	opts := RunOptions{InitialUser: "check", Benchmark: true, Workspace: t.TempDir(), SkillRoots: []string{t.TempDir()}, Snapshot: TaskSnapshot{Agent: AgentConfig{ID: "a", Model: "mock-model", MaxSteps: 1, Effort: EffortLow}, Endpoint: EndpointConfig{ID: "e", Model: "mock-model"}}}
+	call := ToolCall{ID: "a", Type: "function", Function: ToolFunction{Name: "read_file", Arguments: "{\"path\":\"x\"}"}}
+	client := &scriptedClient{turns: []ChatResult{{Text: "draft", ToolCalls: []ToolCall{call}}, {Text: "summary"}}}
+	opts.Client = client
+	got, err := Run(context.Background(), opts)
+	if err == nil || got.Completed || len(client.calls) != 1 {
+		t.Errorf("fallback was graded: %+v %v requests=%d", got, err, len(client.calls))
+	}
+	opts.Snapshot.Agent.MaxSteps = 3
+	opts.Client = &scriptedClient{turns: []ChatResult{{Text: "draft", ToolCalls: []ToolCall{call}}, {Text: "<think>no answer</think>"}}}
+	got, err = Run(context.Background(), opts)
+	if err == nil || got.Completed {
+		t.Errorf("graded intermediate message: %+v %v", got, err)
+	}
+	if e := os.MkdirAll(filepath.Join(opts.SkillRoots[0], "fixture"), 0700); e != nil {
+		t.Fatal(e)
+	}
+	if e := os.WriteFile(filepath.Join(opts.SkillRoots[0], "fixture", "SKILL.md"), []byte("private"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	if strings.Contains(BuildSystemPrompt(opts, profile), "SKILL.md") {
+		t.Error("personal skill exposed to benchmark")
+	}
+	opts.Benchmark = false
+	if !strings.Contains(BuildSystemPrompt(opts, profile), "SKILL.md") {
+		t.Error("regular tasks lost skill context")
+	}
+}

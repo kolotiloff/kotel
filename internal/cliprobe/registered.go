@@ -3,11 +3,9 @@ package cliprobe
 import (
 	"context"
 	"os"
-	"path/filepath"
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/core"
-	"github.com/kolotiloff/agent-messenger/internal/platform"
 )
 
 // RegisteredVersion runs only --version, using the same registered executable
@@ -21,26 +19,45 @@ func RegisteredVersion(ctx context.Context, store *core.Store, provider string) 
 		if a.Provider != provider || a.Paused {
 			continue
 		}
-		path, err := filepath.EvalSymlinks(a.CLI)
-		if err != nil || !filepath.IsAbs(path) {
-			return "", "executable_unavailable", nil
-		}
-		if info, err := os.Stat(path); err != nil || !platform.IsExecutable(path, info) {
-			return "", "executable_unavailable", nil
-		}
-		dir, err := os.MkdirTemp("", "messenger-version-")
-		if err != nil {
-			return "", "probe_directory_unavailable", nil
-		}
-		defer os.RemoveAll(dir)
-		program := []string{path}
-		env := os.Environ()
-		if provider == "cursor" {
-			program = adapters.CursorProgram(path)
-			env = append(env, adapters.CursorProgramEnv(path)...)
-		}
-		version, reason := Version(provider, Run(ctx, program[0], dir, env, append(program[1:], "--version")))
+		version, reason = ExecutableVersion(ctx, provider, a.CLI)
 		return version, reason, nil
 	}
 	return "", "agent_unavailable", nil
+}
+
+// ExecutableVersion only accepts a result while the original launcher still
+// identifies the file we probed. An uninstall or symlink swap can race --version.
+func ExecutableVersion(ctx context.Context, provider, cli string) (string, string) {
+	launcher, ok := InspectLauncher(provider, cli)
+	if !ok || !launcher.Executable() {
+		return "", "executable_unavailable"
+	}
+	dir, err := os.MkdirTemp("", "messenger-version-")
+	if err != nil {
+		return "", "probe_directory_unavailable"
+	}
+	defer os.RemoveAll(dir)
+	program := launcher.Program
+	env := os.Environ()
+	if provider == "cursor" {
+		env = append(env, adapters.CursorProgramEnv(program[0])...)
+	}
+	version, reason := Version(provider, Run(ctx, program[0], dir, env, append(program[1:], "--version")))
+	if version == "" {
+		return "", reason
+	}
+	if !launcher.Current() {
+		return "", "executable_unavailable"
+	}
+	return version, ""
+}
+
+// Program selects the same native entry point and environment for version
+// probes and explicit CLI updates.
+func Program(provider, path string) ([]string, []string) {
+	env := os.Environ()
+	if provider == "cursor" {
+		return adapters.CursorProgram(path), append(env, adapters.CursorProgramEnv(path)...)
+	}
+	return []string{path}, env
 }

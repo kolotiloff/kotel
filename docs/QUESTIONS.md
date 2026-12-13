@@ -76,6 +76,10 @@ Asked 2026-11-08 (T-061). The approved cards run the agent's own removal command
 
 ## Answered
 
+### Q-032: Where should local reasoning and iteration controls live (T-464)?
+
+Answered 2026-12-12. The owner approved separate model capabilities and agent work settings, a single chat choice, and manual selection of additional levels for comparisons. Local models keep the local provider icon regardless of the runner. See D-401.
+
 ### Q-019: Should a project rename reach other computers and the coordinator chat?
 The owner asked to rename a project on the «Проект» tab. The project's name links it to other computers (a task for another computer finds the project there by that name) and to the coordinator chat (it connects with that name). The careful variant built now (T-065, D-072): a rename changes only the name this computer's window shows; the original name keeps working underneath, and the tab says which name other computers and the coordinator use. **Options:** keep it local; or rename everywhere, which needs the other computers to agree and the coordinator chat to reconnect. **Owner (2026-11-08):** keep it local, on this computer only.
 

@@ -5,6 +5,7 @@ package main
 import (
 	"bufio"
 	"context"
+	_ "embed"
 	"net"
 	"os"
 	"path/filepath"
@@ -88,18 +89,16 @@ type gtkAPI struct {
 	devicePosition   func(device, screen uintptr, x, y *int32)
 	// The tray icon (T-184). GtkStatusIcon shows only where the desktop
 	// has a tray; without one closing the window closes it, as before.
-	hide           func(widget uintptr)
-	present        func(window uintptr)
-	statusIconNew  func(name string) uintptr
-	statusTooltip  func(icon uintptr, text string)
-	statusEmbedded func(icon uintptr) bool
-	statusVisible  func(icon uintptr, visible bool)
-	menuNew        func() uintptr
-	menuItemNew    func(label string) uintptr
-	separatorNew   func() uintptr
-	menuAppend     func(shell, child uintptr)
-	menuPopup      func(menu, event uintptr)
-	tray           bool
+	present       func(window uintptr)
+	statusIconNew func(name string) uintptr
+	statusTooltip func(icon uintptr, text string)
+	statusVisible func(icon uintptr, visible bool)
+	menuNew       func() uintptr
+	menuItemNew   func(label string) uintptr
+	separatorNew  func() uintptr
+	menuAppend    func(shell, child uintptr)
+	menuPopup     func(menu, event uintptr)
+	tray          bool
 }
 
 // loadGTK opens GTK 3 and WebKitGTK. It reports false when either is
@@ -181,7 +180,6 @@ func loadGTK() (*gtkAPI, bool) {
 	bind(&g.defaultSeat, gtk, "gdk_display_get_default_seat")
 	bind(&g.seatPointer, gtk, "gdk_seat_get_pointer")
 	bind(&g.devicePosition, gtk, "gdk_device_get_position")
-	bind(&g.hide, gtk, "gtk_widget_hide")
 	bind(&g.present, gtk, "gtk_window_present")
 	// The tray is optional: without these the window works as before.
 	g.tray = true
@@ -194,7 +192,6 @@ func loadGTK() (*gtkAPI, bool) {
 	}
 	optional(&g.statusIconNew, "gtk_status_icon_new_from_icon_name")
 	optional(&g.statusTooltip, "gtk_status_icon_set_tooltip_text")
-	optional(&g.statusEmbedded, "gtk_status_icon_is_embedded")
 	optional(&g.statusVisible, "gtk_status_icon_set_visible")
 	optional(&g.menuNew, "gtk_menu_new")
 	optional(&g.menuItemNew, "gtk_menu_item_new_with_label")
@@ -221,10 +218,11 @@ const gtkPageScript = `window.amDesktop = "linux"; window.amFrameless = true;
 window.amTitleBar = function (dark) { window.webkit.messageHandlers.amtheme.postMessage(!!dark); };
 window.amWindow = function (action) { window.webkit.messageHandlers.amwindow.postMessage(String(action)); };`
 
-// gtkNoTitleCSS makes the empty title bar widget take no room; GTK keeps its
-// own window border, so the window still resizes from its edges.
-const gtkNoTitleCSS = `.am-no-title { min-height: 0; padding: 0; margin: 0; border: 0; box-shadow: none; background: none; }
-window.am-alpha, window.am-alpha decoration { background-color: transparent; background-image: none; }`
+// Keep the decoration's resize margins. On composited screens only, leave
+// all visible edges to the page, including when GTK draws an inactive frame.
+//
+//go:embed window_gtk_linux.css
+var gtkNoTitleCSS string
 
 // GTK_STYLE_PROVIDER_PRIORITY_APPLICATION
 const gtkStyleApplication = 600
@@ -232,19 +230,21 @@ const gtkStyleApplication = 600
 var (
 	gtkOnce  sync.Once
 	gtkState struct {
-		api        *gtkAPI
-		window     uintptr
-		closing    bool
-		destroyed  uintptr
-		quit       uintptr
-		theme      uintptr
-		action     uintptr
-		windowSize uintptr
+		api          *gtkAPI
+		window       uintptr
+		closing      bool
+		deleteEvent  uintptr
+		requestClose uintptr
+		pendingClose windowClose
+		destroyed    uintptr
+		quit         uintptr
+		theme        uintptr
+		action       uintptr
+		windowSize   uintptr
 		// T-184: the tray icon, its menu and the window's close.
 		icon     uintptr
 		menu     uintptr
 		quitting bool
-		deleted  uintptr
 		show     uintptr
 		activate uintptr
 		popup    uintptr
@@ -288,10 +288,21 @@ func showGTKWindow(ctx context.Context, home string, page windowPage) bool {
 			gtkState.api.webRunScript(view, script, 0, 0, 0)
 			return 0
 		})
+		gtkState.deleteEvent = purego.NewCallback(func(win, event, view uintptr) uintptr {
+			gtkState.quitting = true
+			gtkState.pendingClose.start(func(script string) {
+				g.webRunScript(view, script, 0, 0, 0)
+			}, func() { g.idleAdd(gtkState.quit, 0) })
+			return 1 // keep the WebView alive until the main loop exits
+		})
 		gtkState.destroyed = purego.NewCallback(func(widget, data uintptr) uintptr {
 			if !gtkState.closing {
 				gtkState.api.mainQuit()
 			}
+			return 0
+		})
+		gtkState.requestClose = purego.NewCallback(func(win uintptr) uintptr {
+			gtkState.api.closeWindow(win)
 			return 0
 		})
 		gtkState.quit = purego.NewCallback(func(data uintptr) uintptr {
@@ -313,15 +324,6 @@ func showGTKWindow(ctx context.Context, home string, page windowPage) bool {
 			gtkWindowAction(g, gtkState.window, action)
 			return 0
 		})
-		// Closing hides the window while the tray shows its icon.
-		gtkState.deleted = purego.NewCallback(func(widget, event, data uintptr) uintptr {
-			g := gtkState.api
-			if gtkState.icon != 0 && !gtkState.quitting && !gtkState.closing && g.statusEmbedded(gtkState.icon) {
-				g.hide(widget)
-				return 1
-			}
-			return 0
-		})
 		gtkState.show = purego.NewCallback(func(data uintptr) uintptr {
 			if gtkState.window != 0 {
 				gtkState.api.present(gtkState.window)
@@ -341,9 +343,7 @@ func showGTKWindow(ctx context.Context, home string, page windowPage) bool {
 			return 0
 		})
 		gtkState.menuQuit = purego.NewCallback(func(item, data uintptr) uintptr {
-			// Only the window closes; the client keeps running.
-			gtkState.quitting = true
-			gtkState.api.mainQuit()
+			gtkState.api.closeWindow(gtkState.window)
 			return 0
 		})
 	})
@@ -377,8 +377,8 @@ func showGTKWindow(ctx context.Context, home string, page windowPage) bool {
 	}
 	g.addScript(manager, g.userScriptNew(pageScript, webkitTopFrame, webkitDocumentStart, 0, 0))
 	g.containerAdd(win, view)
+	g.signalConnect(win, "delete-event", gtkState.deleteEvent, view, 0, 0)
 	g.signalConnect(win, "destroy", gtkState.destroyed, 0, 0, 0)
-	g.signalConnect(win, "delete-event", gtkState.deleted, 0, 0, 0)
 	gtkState.quitting = false
 	if g.tray {
 		addGTKTray(g)
@@ -391,15 +391,19 @@ func showGTKWindow(ctx context.Context, home string, page windowPage) bool {
 	g.showAll(win)
 	// An update or Ctrl+C closes the window too; g_idle_add is the one call
 	// that is safe from another thread.
-	stop := context.AfterFunc(ctx, func() { g.idleAdd(gtkState.quit, 0) })
+	stop := context.AfterFunc(ctx, func() { g.idleAdd(gtkState.requestClose, win) })
 	defer stop()
 	g.main()
+	gtkState.pendingClose.stop()
 	if gtkState.icon != 0 {
 		g.statusVisible(gtkState.icon, false)
 	}
 	if ctx.Err() != nil || gtkState.quitting {
 		gtkState.closing = true
 		g.destroy(win)
+	}
+	if page.quit != nil && ctx.Err() == nil {
+		page.quit()
 	}
 	return true
 }
@@ -509,6 +513,8 @@ func gtkWindowAction(g *gtkAPI, win uintptr, action string) {
 		}
 	case "close":
 		g.closeWindow(win)
+	case "exit-ready":
+		gtkState.pendingClose.ready()
 	case "drag":
 		var x, y int32
 		if display := g.displayDefault(); display != 0 {

@@ -2,7 +2,7 @@
   'use strict';
 
   const $ = (id) => document.getElementById(id);
-  const state = { engines: [], endpoints: [], network_models: [], agents: [], loaded: false, unavailable: false };
+  const state = { engines: [], endpoints: [], network_models: [], saved_bindings: [], agents: [], loaded: false, unavailable: false };
   let harnesses=[], harnessBusy='';
   const busyEndpoints = new Map();
   const checkingEndpoints = new Set();
@@ -12,7 +12,6 @@
   let refreshGeneration=0, polling=false;
   const activeRows=new Map();
   let dialogMode = 'managed';
-  let currentPresets = defaultEffortPresets();
 
   function syncDownloadPoll() {
     const active = busyEngines.size || (harnessBusy && harnessBusy !== 'check') ||
@@ -30,13 +29,14 @@
   }
 
   function downloadTitle(item, isHarness) {
-    return (isHarness ? 'Harness' : tr('Движок'))+' · '+(item.name || item.id);
+    return (isHarness ? 'Harness' : tr('Движок'))+' '+(item.name || item.id);
   }
 
   function paintDownload(item, note, button) {
     const b=bridge(), name=item.name || item.id;
     const phase=item.download_phase || (item.state==='downloading'?'downloading':'preparing');
     b.downloadNote(note,true,item.downloaded_bytes,item.total_bytes,tr('Загрузка')+' '+name,'',phase);
+    note.title=note.textContent;
     const canCancel=item.download_id && !['cancelling','publishing'].includes(phase);
     b.downloadActionIcon(button,canCancel?'cancel':'wait',canCancel?tr('Отменить загрузку'):note.textContent,name);
     button.disabled=!canCancel;
@@ -52,20 +52,45 @@
     const button=document.createElement('button');
     button.type='button';
     button.className='am-icon-btn am-card-icon';
-    activeRows.set(item.id,{isHarness,note,button});
+    activeRows.set(item.id,{isHarness,note,button,item});
     paintDownload(item,note,button);
     return button;
   }
 
+  // A full roster can arrive between progress ticks. Keep a focused cancel
+  // action mounted only while its row still represents the same transfer.
+  function retainDownloads(list,items,isHarness) {
+    const retained=new Set();
+    for (const [id,entry] of activeRows) {
+      if (entry.isHarness!==isHarness) continue;
+      const index=items.findIndex(item=>item.id===id);
+      const item=items[index], old=entry.item;
+      if (item?.state==='downloading' && item.download_id && item.download_id===old.download_id &&
+          item.name===old.name && item.description===old.description && list.children[index]?.contains(entry.button)) {
+        retained.add(list.children[index]);
+        entry.item=item;
+        paintDownload(item,entry.note,entry.button);
+      } else {
+        activeRows.delete(id);
+      }
+    }
+    for (const row of Array.from(list.children)) if (!retained.has(row)) row.remove();
+  }
+
   // Keep the arrow and cancel target mounted while byte counts advance.
   function paintProgress(result) {
-    const rows=[...(result.engines||[]),...(result.harnesses||[])].filter(i=>i.state==='downloading');
+    const rows = result.downloads
+      ? Object.entries(result.downloads).map(([id,progress])=>({id,state:'downloading',...progress}))
+      : [...(result.engines||[]),...(result.harnesses||[])].filter(i=>i.state==='downloading');
     if (!rows.length || rows.length!==activeRows.size || rows.some(i=>!activeRows.has(i.id))) return false;
     for (const item of rows) {
       const {isHarness,note,button}=activeRows.get(item.id);
-      paintDownload(item,note,button);
       const prior=(isHarness?harnesses:state.engines).find(i=>i.id===item.id);
-      if (prior) Object.assign(prior,item);
+      if (!prior || (prior.download_id && prior.download_id!==item.download_id)) return false;
+      // A compact snapshot omits zero counts. Never keep the previous phase's bytes.
+      const next={...prior,downloaded_bytes:0,total_bytes:0,...item};
+      paintDownload(next,note,button);
+      Object.assign(prior,next);
     }
     return true;
   }
@@ -125,11 +150,6 @@
     container.querySelectorAll('.am-field-invalid').forEach((n) => n.classList.remove('am-field-invalid'));
   }
 
-  function notifyMessage(text) {
-    const b = bridge();
-    if (b && b.showError) b.showError(text ? { message: text } : null);
-  }
-
   function makeID(prefix) {
     const rand = Math.random().toString(36).slice(2, 10);
     return prefix + '-' + Date.now().toString(36) + '-' + rand;
@@ -145,120 +165,30 @@
     }
   }
 
-  function defaultEffortPresets() {
-    return [
-      { id: 'low', name: 'Low', max_steps: 20, step_timeout_s: 60, require_tests: false, require_diff_review: false },
-      { id: 'medium', name: 'Medium', max_steps: 50, step_timeout_s: 120, require_tests: true, require_diff_review: false },
-      { id: 'high', name: 'High', max_steps: 100, step_timeout_s: 180, require_tests: true, require_diff_review: true },
-    ];
+  const networkID = nm => 'net:' + nm.computer + ':' + nm.id;
+  const networkName = nm => (nm.name || nm.model || nm.id) + ' (' + (nm.computer_name || nm.computer) + ')';
+  const sharedModel = nm => nm.share_scope ? ['my_network', 'all'].includes(nm.share_scope) : nm.shared;
+  function agentEndpoint(id) {
+    const network = state.network_models.find(nm => networkID(nm) === id && sharedModel(nm));
+    if (network) return {name: networkName(network), reasoning_levels: network.reasoning_levels};
+    return state.endpoints.find(item => item.id === id) || state.saved_bindings.find(item => item.id === id);
   }
 
-  function slugifyPreset(name) {
-    return String(name || '').toLowerCase().trim().replace(/[^a-z0-9а-яё]+/gi, '_').replace(/^_+|_+$/g, '') || 'custom';
-  }
-
-  function updatePresetsSummary() {
-    const el = $('local-ep-presets-summary');
-    if (!el) return;
-    const list = (Array.isArray(currentPresets) && currentPresets.length) ? currentPresets : defaultEffortPresets();
-    el.textContent = list.map((p) => p.name || p.id).join(', ');
-  }
-
-  function openPresetsDialog() {
-    const dlg = $('local-presets-dialog');
-    if (!dlg) return;
-    renderEffortPresets(currentPresets);
-    dlg.showModal();
-  }
-
-  function savePresetsDialog() {
-    currentPresets = readEffortPresets();
-    updatePresetsSummary();
-    $('local-presets-dialog')?.close();
-  }
-
-  function renderEffortPresets(presets) {
-    const box = $('local-ep-presets');
-    if (!box) return;
-    box.textContent = '';
-    const list = (Array.isArray(presets) && presets.length) ? presets : defaultEffortPresets();
-    for (const pr of list) {
-      addEffortPresetRow(pr);
-    }
-  }
-
-  function addEffortPresetRow(pr) {
-    const box = $('local-ep-presets');
-    if (!box) return;
-    const row = document.createElement('div');
-    row.className = 'am-local-preset-row';
-    row.dataset.id = pr?.id || '';
-    row.dataset.timeout = String(pr?.step_timeout_s || 180);
-
-    const nameIn = document.createElement('input');
-    nameIn.type = 'text';
-    nameIn.maxLength = 32;
-    nameIn.placeholder = 'Например, Extra High';
-    nameIn.value = pr?.name || '';
-    nameIn.setAttribute('aria-label', 'Название уровня');
-
-    const stepsIn = document.createElement('input');
-    stepsIn.type = 'number';
-    stepsIn.min = '1';
-    stepsIn.max = '500';
-    stepsIn.step = '5';
-    stepsIn.value = String(pr?.max_steps || 150);
-    stepsIn.title = 'Максимум шагов (итераций)';
-    stepsIn.setAttribute('aria-label', 'Максимум шагов');
-
-    const makeCheck = (label, title, initial, flagName) => {
-      const lbl = document.createElement('label');
-      lbl.className = 'am-local-preset-flag';
-      lbl.title = title;
-      const inp = document.createElement('input');
-      inp.type = 'checkbox';
-      inp.className = 'am-checkbox';
-      inp.dataset.flag = flagName;
-      inp.checked = Boolean(initial);
-      lbl.append(inp, document.createTextNode(label));
-      return lbl;
-    };
-
-    const testsLbl = makeCheck('Тесты', 'Запускать тесты перед отчётом', pr ? pr.require_tests : true, 'tests');
-    const diffLbl = makeCheck('Diff', 'Перепроверять git diff перед отчётом', pr ? pr.require_diff_review : true, 'diff');
-
-    const delBtn = makeIconBtn('Удалить уровень', 'archive-clear', () => {
-      if (box.querySelectorAll('.am-local-preset-row').length > 1) {
-        row.remove();
-      }
-    });
-
-    row.append(nameIn, stepsIn, testsLbl, diffLbl, delBtn);
-    box.append(row);
-  }
-
-  function readEffortPresets() {
-    const box = $('local-ep-presets');
-    if (!box) return defaultEffortPresets();
-    const out = [];
-    for (const row of Array.from(box.querySelectorAll('.am-local-preset-row'))) {
-      const textInputs = row.querySelectorAll('input[type="text"], input[type="number"]');
-      const testsIn = row.querySelector('input[data-flag="tests"]');
-      const diffIn = row.querySelector('input[data-flag="diff"]');
-      const name = (textInputs[0]?.value || '').trim();
-      const steps = parseInt(textInputs[1]?.value, 10) || 50;
-      if (!name) continue;
-      const id = row.dataset.id || slugifyPreset(name);
-      out.push({
-        id,
-        name,
-        max_steps: Math.max(1, Math.min(500, steps)),
-        step_timeout_s: parseInt(row.dataset.timeout, 10) || 120,
-        require_tests: Boolean(testsIn?.checked),
-        require_diff_review: Boolean(diffIn?.checked),
-      });
-    }
-    return out.length ? out : defaultEffortPresets();
+  function syncAgentOptions() {
+    const builtin = $('local-ag-harness').value === 'kotel';
+    $('local-harness-note').hidden = builtin;
+    for (const row of $('local-agent-dialog').querySelectorAll('[data-kotel-harness]')) row.hidden = !builtin;
+    const select = $('local-ag-level');
+    const selected = $('local-ag-ep').value;
+    const ep = agentEndpoint(selected);
+    const levels = (ep?.reasoning_levels || '').split(',').map(s => s.trim()).filter(Boolean);
+    const previous = select.dataset.endpoint === selected ? select.value : '';
+    select.dataset.endpoint = selected;
+    select.replaceChildren(new Option(tr('По умолчанию сервера'), ''));
+    for (const id of levels) select.append(new Option(id === 'xhigh' ? 'Extra High' : id.charAt(0).toUpperCase() + id.slice(1), id));
+    if (levels.includes(previous)) select.value = previous;
+    $('local-ag-level-row').hidden = !builtin || !levels.length;
+    bridge()?.syncSelects?.();
   }
 
   function fileBaseName(path) {
@@ -311,7 +241,8 @@
     });
     if (Array.isArray(result.engines)) state.engines = result.engines;
     if (Array.isArray(result.endpoints)) state.endpoints = result.endpoints;
-    if (Array.isArray(result.network_models)) state.network_models = result.network_models;
+    state.network_models = result.network_models || [];
+    state.saved_bindings = result.saved_bindings || [];
     if (Array.isArray(result.agents)) state.agents = result.agents;
     state.loaded = true;
     state.unavailable = false;
@@ -323,9 +254,8 @@
   function renderEngines() {
     const list = $('local-engines-list');
     if (!list) return;
-    for (const [id,row] of activeRows) if (!row.isHarness) activeRows.delete(id);
-    list.textContent = '';
     const engines = state.engines || [];
+    retainDownloads(list,engines,false);
     if (!engines.length) {
       const row = document.createElement('div');
       row.className = 'am-setting-row';
@@ -342,7 +272,8 @@
       return;
     }
 
-    for (const eng of engines) {
+    for (const [index,eng] of engines.entries()) {
+      if (activeRows.has(eng.id)) continue;
       const row = document.createElement('div');
       row.className = 'am-setting-row';
 
@@ -368,9 +299,9 @@
         } else {
           const base = eng.managed ? 'Установлен' : 'Найден на компьютере';
           note.textContent = eng.version ? (base + ', ' + eng.version) : base;
-          if (eng.update_state === 'current') note.textContent += ' · последняя версия';
-          if (eng.update_state === 'newer') note.textContent += ' · установленная версия новее';
-          if (eng.update_state === 'unknown') note.textContent += eng.latest_version ? ' · доступная версия ' + eng.latest_version : ' · не удалось проверить обновления';
+          if (eng.update_state === 'current') note.textContent += ', последняя версия';
+          if (eng.update_state === 'newer') note.textContent += ', установленная версия новее';
+          if (eng.update_state === 'unknown') note.textContent += eng.latest_version ? ', доступная версия ' + eng.latest_version : ', не удалось проверить обновления';
         }
       } else {
         note.textContent = 'Не установлен';
@@ -433,7 +364,7 @@
       }
 
       row.append(details, actions);
-      list.append(row);
+      list.insertBefore(row,list.children[index] || null);
     }
   }
 
@@ -457,29 +388,32 @@
   function renderHarnesses() {
     const list = $('local-harness-list');
     if (!list) return;
-    for (const [id,row] of activeRows) if (row.isHarness) activeRows.delete(id);
+    retainDownloads(list,harnesses,true);
     $('local-harness-roster').hidden = !harnesses.length;
     const busy = Boolean(harnessBusy) || harnesses.some(item=>item.state==='downloading');
     $('local-harness-check-updates').disabled = busy;
-    list.replaceChildren();
-    for (const h of harnesses) {
+    for (const [index,h] of harnesses.entries()) {
+      if (activeRows.has(h.id)) continue;
       const row = document.createElement('div');
       row.className = 'am-setting-row';
       const details = document.createElement('div');
-      details.className = 'am-access-text';
+      details.className = 'am-access-text am-voice-model-details';
       const title = document.createElement('p');
       title.className = 'am-access-title';
       title.textContent = h.name;
       const note = document.createElement('p');
       note.className = 'am-access-note';
-      const text = {builtin:'Встроен · обновляется вместе с Котлом', installed:'Установлен', not_installed:'Не установлен · требуется Node.js и npm',
+      const text = {builtin:'Обновляется вместе с Котлом', installed:'Установлен', not_installed:'Для установки нужны Node.js и npm',
         current:'Последняя версия', newer:'Установленная версия новее', unknown:'Не удалось проверить обновления', available:'Доступно обновление'};
       note.textContent = (harnessBusy === 'check' && h.version && h.id !== 'kotel') ? tr('Проверяем обновления…') :
-        tr(text[h.state] || '') + (h.version ? ' · ' + h.version : '') + (h.state === 'available' ? ' → ' + h.latest_version : '');
+        tr(text[h.state] || '') + (h.version && h.state !== 'builtin' ? ' ' + h.version : '') + (h.state === 'available' ? ' → ' + h.latest_version : '');
+      note.title = note.textContent;
       details.append(title,note);
-      row.append(details);
+      const actions = document.createElement('div');
+      actions.className = 'am-agent-roster-actions';
+      row.append(details,actions);
       if (harnessBusy===h.id || h.state==='downloading') {
-        row.append(downloadButton(h,true,note));
+        actions.append(downloadButton(h,true,note));
       } else if (h.state === 'available' || h.state === 'not_installed') {
         const button = document.createElement('button');
         button.type = 'button';
@@ -489,9 +423,9 @@
         button.disabled = busy;
         button.append(makeSVG(['M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4']));
         button.addEventListener('click',()=>installComponent(h,true));
-        row.append(button);
+        actions.append(button);
       }
-      list.append(row);
+      list.insertBefore(row,list.children[index] || null);
     }
   }
 
@@ -662,7 +596,6 @@
     }
 
     clearRosterCards(agList);
-    const epByID = new Map(state.endpoints.map((e) => [e.id, e]));
     if (!state.agents.length) {
       const card = document.createElement('article');
       card.className = 'am-card am-agent-card';
@@ -679,7 +612,7 @@
       agList.append(card);
     } else {
       for (const ag of state.agents) {
-        const enabled = ag.enabled !== false;
+        const enabled = !ag.disabled;
         const card = document.createElement('article');
         card.className = 'am-card am-agent-card' + (enabled ? '' : ' am-agent-off');
         const head = document.createElement('div');
@@ -692,10 +625,10 @@
         const titleSpan = document.createElement('span');
         titleSpan.textContent = ag.name || ag.id;
         heading.append(titleSpan);
-        const ep = epByID.get(ag.endpoint_id);
+        const ep = agentEndpoint(ag.endpoint_id);
         const note = document.createElement('p');
         note.className = 'am-access-note';
-        note.textContent = ep ? (ep.name || fileBaseName(ep.model_path) || ep.base_url) : 'Модель не найдена';
+        note.textContent = ep ? (ep.name || fileBaseName(ep.model_path) || ep.base_url) : tr('Модель не найдена');
         details.append(heading, note);
 
         const controls = document.createElement('div');
@@ -708,9 +641,16 @@
         sw.setAttribute('aria-checked', String(enabled));
         sw.setAttribute('aria-label', (ag.name || ag.id) + ': включён');
         sw.title = enabled ? 'Агент включён' : 'Агент выключен';
-        sw.addEventListener('click', () => {
-          ag.enabled = !enabled;
-          render();
+        sw.addEventListener('click', async () => {
+          sw.disabled = true;
+          try {
+            const res = await bridge().postAPI('/api/local-agent-save', {id: ag.id, disabled: enabled}, 6000);
+            if (res?.result) applyState(res.result);
+          } catch (err) {
+            bridge()?.showError?.(err);
+          } finally {
+            sw.disabled = false;
+          }
         });
         const gearBtn = makeIconBtn('Настройки', 'settings-open', () => openAgentDialog(ag));
         gearBtn.setAttribute('aria-haspopup', 'dialog');
@@ -724,7 +664,7 @@
 
     const addAgentBtn = $('local-agent-add');
     if (addAgentBtn) {
-      const hasSharedNet = state.network_models.some((nm) => nm.shared || (nm.share_scope && nm.share_scope !== 'local'));
+      const hasSharedNet = state.network_models.some(sharedModel);
       const canAdd = state.endpoints.length > 0 || hasSharedNet;
       addAgentBtn.disabled = !canAdd;
       addAgentBtn.title = !canAdd ? 'Сначала добавьте хотя бы одну модель' : 'Добавить агента';
@@ -732,14 +672,19 @@
   }
 
   async function refresh(progressOnly=false) {
-    const generation=refreshGeneration;
+    const generation=progressOnly?refreshGeneration:++refreshGeneration;
     const b = bridge();
     if (!b) return;
     try {
-      const res = await b.api('/api/local-agents', 5000);
+      const res = await b.api(progressOnly?'/api/local-agents?progress=1':'/api/local-agents', 5000);
       if (generation!==refreshGeneration) return;
       if (res && res.ok && res.result) {
-        if (progressOnly && paintProgress(res.result)) return;
+        if (progressOnly) {
+          if (paintProgress(res.result)) return;
+          // A changed set of transfers needs fresh versions and install actions.
+          // Older clients already returned the complete roster in this response.
+          if (res.result.downloads) return refresh();
+        }
         applyState(res.result);
       } else {
         state.unavailable = true;
@@ -791,14 +736,14 @@
     const label = nm.name || nm.model || nm.id;
     busyEndpoints.set(key, wantLoad);
     b.showError?.(null);
-    b.showNotice?.((wantLoad ? 'Загрузка модели ' : 'Выгрузка модели ') + label + '…');
+    b.showNotice?.((wantLoad ? 'Загрузка модели ' : 'Выгрузка модели ') + label + '…', 'updating');
     render();
     try {
       const route = wantLoad ? '/api/local-model-remote-load' : '/api/local-model-remote-unload';
       const timeout = wantLoad ? 200000 : 55000;
       await b.postAPI(route, { computer: nm.computer, model_id: nm.id, force: false }, timeout);
       busyEndpoints.delete(key);
-      b.showNotice?.(wantLoad ? ('Модель ' + label + ' загружена') : ('Модель ' + label + ' выгружена, автозагрузка приостановлена'), 3500);
+      b.showNotice?.(wantLoad ? ('Модель ' + label + ' загружена') : ('Модель ' + label + ' выгружена, автозагрузка приостановлена'), 'good');
       await refresh();
     } catch (err) {
       busyEndpoints.delete(key);
@@ -821,7 +766,7 @@
     busyEndpoints.set(ep.id, wantLoad);
     ep.runtime_error = '';
     b.showError?.(null);
-    b.showNotice?.((wantLoad ? 'Загрузка модели ' : 'Выгрузка модели ') + label + '…');
+    b.showNotice?.((wantLoad ? 'Загрузка модели ' : 'Выгрузка модели ') + label + '…', 'updating');
     render();
     try {
       const route = wantLoad ? '/api/local-model-load' : '/api/local-model-unload';
@@ -829,7 +774,7 @@
       const res = await b.postAPI(route, { id: ep.id }, timeout);
       busyEndpoints.delete(ep.id);
       if (res && res.result) applyState(res.result);
-      b.showNotice?.(wantLoad ? ('Модель ' + label + ' загружена') : ('Модель ' + label + ' выгружена, автозагрузка приостановлена'), 3500);
+      b.showNotice?.(wantLoad ? ('Модель ' + label + ' загружена') : ('Модель ' + label + ' выгружена, автозагрузка приостановлена'), 'good');
     } catch (err) {
       busyEndpoints.delete(ep.id);
       const cur = state.endpoints.find((e) => e.id === ep.id) || ep;
@@ -852,8 +797,6 @@
     const isManaged = dialogMode === 'managed';
     const tabManaged = $('local-ep-tab-managed');
     const tabRemote = $('local-ep-tab-remote');
-    const tablist = tabManaged?.parentElement;
-    if (tablist) tablist.style.setProperty('--am-selected-segment', isManaged ? '0' : '1');
     if (tabManaged) {
       tabManaged.setAttribute('aria-selected', String(isManaged));
       tabManaged.tabIndex = isManaged ? 0 : -1;
@@ -894,23 +837,28 @@
   function readEndpointForm() {
     const id = ($('local-ep-id').value || '').trim() || makeID('ep');
     const modelPath = ($('local-ep-model-path').value || '').trim();
+    const saved = state.endpoints.find(ep=>ep.id===id && ep.mode===dialogMode);
     const ep = {
       id,
       name: ($('local-ep-name').value || '').trim(),
       mode: dialogMode,
-      engine: dialogMode === 'managed' ? ($('local-ep-engine').value || 'llama.cpp') : 'custom',
+      engine: dialogMode === 'managed' ? ($('local-ep-engine').value || saved?.engine || 'llama.cpp') : (saved?.engine || 'custom'),
       model_path: dialogMode === 'managed' ? modelPath : '',
-      base_url: dialogMode === 'remote' ? ($('local-ep-url').value || '').trim() : ($('local-ep-url').value || '').trim(),
+      base_url: dialogMode === 'remote' ? ($('local-ep-url').value || '').trim() : '',
       api_key: dialogMode === 'remote' ? ($('local-ep-key').value || '').trim() : '',
       model: ($('local-ep-model').value || '').trim(),
       context_window: parseInt($('local-ep-ctx').value, 10) || 0,
       memory_mode: $('local-ep-mem').value || 'vram',
       extra_args: dialogMode === 'managed' ? ($('local-ep-extra-args')?.value || '').trim() : '',
-      effort_presets: currentPresets,
+      reasoning_levels: $('local-ep-levels').value.trim(),
       share_scope: $('local-ep-share')?.value || 'local',
       shared_with_network: ($('local-ep-share')?.value || 'local') !== 'local',
       allow_text_tool_calls: $('local-ep-text-tools')?.getAttribute('aria-checked') === 'true',
     };
+    // Avoid reusing the previous model's capabilities on a replacement.
+    if (saved && ep.reasoning_levels.replace(/\s/g, '') === saved.reasoning_levels &&
+        (ep.engine !== saved.engine || (dialogMode === 'managed' ? ep.model_path !== saved.model_path :
+          ep.model !== saved.model || ep.base_url !== saved.base_url))) ep.reasoning_levels = '';
     if (ep.mode === 'managed' && !ep.model && ep.model_path) {
       ep.model = fileBaseName(ep.model_path);
     }
@@ -939,10 +887,7 @@
     }
     $('local-ep-mem').value = ep && ep.memory_mode ? ep.memory_mode : 'vram';
     if ($('local-ep-extra-args')) $('local-ep-extra-args').value = ep ? (ep.extra_args || '') : '';
-    currentPresets = (ep && Array.isArray(ep.effort_presets) && ep.effort_presets.length)
-      ? ep.effort_presets.map((p) => Object.assign({}, p))
-      : defaultEffortPresets();
-    updatePresetsSummary();
+    $('local-ep-levels').value = (ep?.reasoning_levels || '').split(',').join(', ');
     const shareSel = $('local-ep-share');
     if (shareSel) {
       shareSel.value = ep ? (ep.share_scope || (ep.shared_with_network ? 'my_network' : 'local')) : 'my_network';
@@ -957,7 +902,9 @@
     }
   }
 
+  let inspectionSequence=0;
   async function inspectModelFile(path, applyValues) {
+    const seq=++inspectionSequence;
     const b = bridge();
     const clean = String(path || '').trim();
     const ctxNote = $('local-ep-ctx-note');
@@ -965,18 +912,19 @@
     try {
       const res = await b.postAPI('/api/local-model-inspect', { path: clean }, 5000);
       const info = res && res.result;
-      if (!info) return;
+      if (!info || seq!==inspectionSequence || dialogMode!=='managed' ||
+          $('local-ep-model-path').value.trim()!==clean) return;
       if (info.context_length > 0) {
         const defaultMaxCtx = 65536;
         const suggested = Math.min(info.context_length, defaultMaxCtx);
-        if (applyValues || !$('local-ep-ctx').value.trim()) {
+        if (applyValues) {
           $('local-ep-ctx').value = String(suggested);
         }
         if (ctxNote) {
-          if (info.context_length > defaultMaxCtx) {
-            ctxNote.textContent = 'Максимум модели: ' + info.context_length.toLocaleString('ru-RU') + ' (подставлено ' + suggested.toLocaleString('ru-RU') + ' для экономии VRAM)';
+          if (applyValues && info.context_length > defaultMaxCtx) {
+            ctxNote.textContent = 'Максимум модели: ' + info.context_length + ' (подставлено ' + suggested + ' для экономии VRAM)';
           } else {
-            ctxNote.textContent = 'Максимум модели: ' + info.context_length.toLocaleString('ru-RU');
+            ctxNote.textContent = 'Максимум модели: ' + info.context_length;
           }
         }
       }
@@ -1002,7 +950,7 @@
         }
         inspectModelFile(res.path, true);
       } else if (res && res.detail) {
-        notifyMessage(res.detail);
+        b.showError(Error(res.detail));
       }
     } catch (err) {
       if (b.showError) b.showError(err);
@@ -1014,20 +962,22 @@
     if (!b || !ep || checkingEndpoints.has(ep.id)) return;
     checkingEndpoints.add(ep.id);
     render();
+    const key = 'probe-' + ep.id;
+    const notify = (kind, text) => b.addNotice(key + '-' + Date.now(), kind, ep.name || tr('Проверка модели'), text, null, key);
     try {
       const res = await b.postAPI('/api/local-endpoint-probe', ep, 30000);
       const r = res.result || {};
-      const prefix = ep.name ? (ep.name + ': ') : '';
-      if (r.ok) {
-        const parts = [r.tool_calling_ok ? 'подключение и инструменты работают' : 'модель отвечает, вызов инструментов не подтверждён'];
-        if (r.ttft_ms) parts.push('TTFT ' + r.ttft_ms + ' мс');
-        if (r.tokens_per_sec) parts.push(r.tokens_per_sec.toFixed(1) + ' tok/s');
-        notifyMessage(prefix + parts.join(', '));
-      } else {
-        notifyMessage(prefix + (r.error || 'проверка не пройдена'));
+      if (!r.ok) {
+        notify('bad', r.error || tr('Не удалось проверить модель'));
+        return;
       }
+      const parts = [r.tool_calling_ok ? tr('Подключение и инструменты работают') : tr('Модель отвечает, но работа инструментов не подтверждена')];
+      if (r.ttft_ms) parts.push(tr('Первый токен') + ' ' + (r.ttft_ms / 1000).toLocaleString(window.amLocale, {maximumFractionDigits: 2}) + ' ' + tr('с'));
+      if (r.tokens_per_sec) parts.push(r.tokens_per_sec.toLocaleString(window.amLocale, {maximumFractionDigits: 1}) + ' ' + tr('ток/с'));
+      notify(r.tool_calling_ok ? 'good' : 'warning', parts.join(', '));
     } catch (err) {
-      if (b.showError) b.showError(err);
+      if (err.command || err.hint) b.showError(err);
+      else notify('bad', err.message);
     } finally {
       checkingEndpoints.delete(ep.id);
       render();
@@ -1088,30 +1038,42 @@
       select.append(opt);
     }
     for (const nm of state.network_models) {
-      if (!nm.shared && (!nm.share_scope || nm.share_scope === 'local')) continue;
-      const opt = document.createElement('option');
-      opt.value = 'net:' + nm.computer + ':' + nm.id;
-      opt.textContent = (nm.name || nm.model || nm.id) + ' (' + (nm.computer_name || nm.computer) + ')';
-      select.append(opt);
+      if (sharedModel(nm)) select.append(new Option(networkName(nm), networkID(nm)));
     }
     $('local-agent-title').textContent = ag ? 'Настроить агента' : 'Добавить агента';
     $('local-ag-id').value = ag ? ag.id : '';
     $('local-ag-name').value = ag ? (ag.name || '') : '';
-    if (ag && ag.endpoint_id) select.value = ag.endpoint_id;
+    if (ag?.endpoint_id) {
+      const saved = state.saved_bindings.find(item => item.id === ag.endpoint_id);
+      if (saved && !Array.from(select.options).some(option => option.value === saved.id)) {
+        select.append(new Option(saved.name + ' (' + tr('Не в сети') + ')', saved.id));
+      }
+      select.value = ag.endpoint_id;
+    }
     const harness = $('local-ag-harness');
     harness.replaceChildren(new Option('Kotel Harness','kotel'));
     for (const h of harnesses) {
-      if (h.id !== 'kotel' && h.version) harness.append(new Option(h.name+' · '+h.version,h.id));
+      if (h.id !== 'kotel' && h.version) harness.append(new Option(h.name+' '+h.version,h.id));
     }
     harness.value = ag?.harness || 'kotel';
     if (!harness.value && ag?.harness) {
-      const missing = new Option(ag.harness+' · не установлен',ag.harness);
+      const missing = new Option(ag.harness+' (не установлен)',ag.harness);
       missing.disabled = true;
       harness.append(missing);
       harness.value = ag.harness;
     }
-    harness.onchange = () => { $('local-harness-note').hidden = harness.value === 'kotel'; };
-    harness.onchange();
+    // Older stores keep the original presets on the endpoint. Use them
+    // only to initialize this agent, never to infer native model levels.
+    const ep = state.endpoints.find(item => item.id === select.value);
+    const profile = ep?.effort_presets?.find(p => p.id === (ag?.effort || 'medium'));
+    $('local-ag-steps').value = ag?.max_steps || profile?.max_steps || 50;
+    $('local-ag-timeout').value = ag?.step_timeout_s || profile?.step_timeout_s || 120;
+    $('local-ag-checks').value = ag?.checks || (profile?.require_diff_review
+      ? (profile.require_tests ? 'both' : 'diff') : (profile && !profile.require_tests ? 'none' : 'tests'));
+    harness.onchange = select.onchange = syncAgentOptions;
+    syncAgentOptions();
+    $('local-ag-level').value = ag?.reasoning_effort || '';
+    if ($('local-ag-level').selectedIndex < 0) $('local-ag-level').value = '';
     $('local-ag-instructions').value = ag ? (ag.instructions || '') : '';
     clearInvalid(dlg);
     bridge()?.syncSelects?.();
@@ -1139,6 +1101,16 @@
       read_only: Boolean(state.agents.find(a => a.id === $('local-ag-id').value)?.read_only),
       instructions: ($('local-ag-instructions').value || '').trim(),
     };
+    if (payload.harness === 'kotel') {
+      const steps = $('local-ag-steps'), timeout = $('local-ag-timeout');
+      for (const field of [steps, timeout]) {
+        if (!field.checkValidity() || !Number.isSafeInteger(field.valueAsNumber)) return markInvalid(field);
+      }
+      payload.max_steps = steps.valueAsNumber;
+      payload.step_timeout_s = timeout.valueAsNumber;
+      payload.checks = $('local-ag-checks').value;
+      payload.reasoning_effort = $('local-ag-level').value;
+    }
     const btn = $('local-ag-save');
     if (btn) btn.disabled = true;
     try {
@@ -1168,8 +1140,6 @@
     const isLocal = tab === 'local';
     const cloudTab = $('agents-tab-cloud');
     const localTab = $('agents-tab-local');
-    const tablist = cloudTab?.parentElement;
-    if (tablist) tablist.style.setProperty('--am-selected-segment', isLocal ? '1' : '0');
     const cloudPanel = $('agents-cloud-panel');
     const localPanel = $('local-agents-section');
     if (cloudTab) {
@@ -1207,11 +1177,6 @@
       if (!btn) return;
       btn.setAttribute('aria-checked', String(btn.getAttribute('aria-checked') !== 'true'));
     });
-    $('local-ep-presets-open')?.addEventListener('click', openPresetsDialog);
-    $('local-presets-close')?.addEventListener('click', () => $('local-presets-dialog')?.close());
-    $('local-presets-cancel')?.addEventListener('click', () => $('local-presets-dialog')?.close());
-    $('local-presets-save')?.addEventListener('click', savePresetsDialog);
-    $('local-ep-preset-add')?.addEventListener('click', () => addEffortPresetRow({ id: '', name: '', max_steps: 200, step_timeout_s: 240, require_tests: true, require_diff_review: true }));
     $('local-ep-save')?.addEventListener('click', saveEndpoint);
 
     $('local-agent-add')?.addEventListener('click', () => openAgentDialog(null));
@@ -1221,7 +1186,7 @@
 
     document.addEventListener('click', (ev) => {
       const tab = ev.target && ev.target.closest && ev.target.closest('[data-tab="agents"]');
-      if (tab) refresh();
+      if (tab && !$('local-agents-section').hidden) refresh();
     });
     bridge()?.setLocalModelsVersionHandler?.(() => {
       const sec = $('local-agents-section');
@@ -1234,10 +1199,11 @@
       }
       refresh();
     });
-    setTimeout(refresh, 400);
+    refresh();
   }
 
-  if (document.readyState === 'loading') {
+  if (window.kotelWindowReady) window.kotelWindowReady.then(init);
+  else if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
   } else {
     init();

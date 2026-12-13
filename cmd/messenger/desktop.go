@@ -38,7 +38,22 @@ func runDesktop(root string, args []string) error {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
-	go func() { _, _ = io.Copy(io.Discard, os.Stdin); cancel() }()
+	quit := make(chan bool, 1)
+	go func() {
+		quit <- desktopQuitRequested(os.Stdin)
+		cancel()
+	}()
+	defer func() {
+		select {
+		case requested := <-quit:
+			if requested && buildinfo.LocalDesktopPreview != "1" {
+				if err := quitDesktopClient(root); err != nil {
+					log.Print(err)
+				}
+			}
+		default:
+		}
+	}()
 	restart := desktopRestart(root)
 	if buildinfo.LocalDesktopPreview == "1" {
 		statusCtx, stop := context.WithTimeout(ctx, 3*time.Second)
@@ -224,4 +239,22 @@ func sleep(ctx context.Context, d time.Duration) {
 	case <-ctx.Done():
 	case <-time.After(d):
 	}
+}
+
+// Only an explicit byte on the private app pipe means Quit. EOF also occurs
+// on reconnect, profile switches, app updates and unexpected UI termination.
+func desktopQuitRequested(r io.Reader) bool {
+	var b [1]byte
+	_, err := io.ReadFull(r, b[:])
+	return err == nil && b[0] == 'Q'
+}
+
+func quitDesktopClient(root string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	resp, err := control.CallContext(ctx, root, control.Request{Cmd: "desktop-quit"})
+	if err != nil || !resp.OK {
+		return errors.New("Не удалось подтвердить остановку фонового клиента Kotel")
+	}
+	return nil
 }

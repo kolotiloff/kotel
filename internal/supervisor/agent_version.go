@@ -18,10 +18,20 @@ func (s *Supervisor) runAgentVersionChecks(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+		case <-s.versionWake:
+		}
+		if ctx.Err() == nil {
 			if net, ok := s.server.Network(); ok {
 				s.answerAgentVersion(ctx, net.BrokerID)
 			}
 		}
+	}
+}
+
+func (s *Supervisor) wakeAgentVersions() {
+	select {
+	case s.versionWake <- struct{}{}:
+	default:
 	}
 }
 
@@ -34,11 +44,14 @@ func (s *Supervisor) answerAgentVersion(ctx context.Context, broker string) {
 	if r.ID == "" {
 		return
 	}
+	defer s.wakeAgentVersions() // Drain coalesced requests serially.
 	version, reason, err := cliprobe.RegisteredVersion(ctx, s.store, r.Agent)
 	if err != nil {
 		reason = "probe_failed"
 	}
 	if err := s.store.ReplyAgentVersion(r, version, reason); err != nil {
 		journal.Printf("agent version reply could not be queued")
+	} else {
+		s.wakeTaskOutbox()
 	}
 }

@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS local_endpoints (
  memory_mode TEXT NOT NULL DEFAULT '',
  extra_args TEXT NOT NULL DEFAULT '',
  effort_presets_json TEXT NOT NULL DEFAULT '',
+ reasoning_levels TEXT NOT NULL DEFAULT '',
  shared_with_network INTEGER NOT NULL DEFAULT 0,
  share_scope TEXT NOT NULL DEFAULT '',
  auto_load_blocked INTEGER NOT NULL DEFAULT 0,
@@ -48,12 +49,17 @@ CREATE TABLE IF NOT EXISTS local_agents (
  model TEXT NOT NULL DEFAULT '',
  read_only INTEGER NOT NULL DEFAULT 0,
  effort TEXT NOT NULL DEFAULT 'medium',
+ reasoning_effort TEXT NOT NULL DEFAULT '',
+ checks TEXT NOT NULL DEFAULT '',
+ disabled INTEGER NOT NULL DEFAULT 0,
  instructions TEXT NOT NULL DEFAULT '',
  max_steps INTEGER NOT NULL DEFAULT 0,
  step_timeout_s INTEGER NOT NULL DEFAULT 0,
  updated_at TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS task_local_snapshots (
+` + taskSnapshotSchema
+
+const taskSnapshotSchema = `CREATE TABLE IF NOT EXISTS task_local_snapshots (
  task_id TEXT PRIMARY KEY,
  agent_id TEXT NOT NULL,
  snapshot_json TEXT NOT NULL,
@@ -63,33 +69,39 @@ CREATE TABLE IF NOT EXISTS task_local_snapshots (
 
 const localAgentsSchema = localAgentsComputerSchema + taskLocalTelemetrySchema
 
-// ensureTaskLocalSnapshotsNoFK removes any legacy REFERENCES tasks(id) foreign key
-// from task_local_snapshots in split-store computer databases, where tasks live in
-// per-project SQLite files rather than main.tasks.
-func ensureTaskLocalSnapshotsNoFK(db *sql.DB) error {
-	var ddl string
-	err := db.QueryRow(`SELECT sql FROM sqlite_master WHERE type='table' AND name='task_local_snapshots'`).Scan(&ddl)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
+// After a split, tasks live in separate databases. A previous migration
+// could leave the copied rows in task_local_snapshots_new before or after
+// dropping the original. Reconcile only matching or disjoint rows, in the
+// same transaction as the rest of the computer upgrade.
+func ensureTaskLocalSnapshotsNoFK(tx *sql.Tx) error {
+	var legacy, interrupted bool
+	if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM pragma_foreign_key_list('task_local_snapshots') WHERE lower("table")='tasks'),
+ EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='task_local_snapshots_new')`).Scan(&legacy, &interrupted); err != nil {
 		return err
 	}
-	if !strings.Contains(strings.ToUpper(ddl), "REFERENCES TASKS") {
+	if legacy {
+		if _, err := tx.Exec(`ALTER TABLE task_local_snapshots RENAME TO task_local_snapshots_legacy;` + taskSnapshotSchema + `
+ INSERT INTO task_local_snapshots SELECT task_id,agent_id,snapshot_json,created_at FROM task_local_snapshots_legacy;
+ DROP TABLE task_local_snapshots_legacy;`); err != nil {
+			return err
+		}
+	}
+	if !interrupted {
 		return nil
 	}
-	_, err = db.Exec(`
-		CREATE TABLE task_local_snapshots_new (
-			task_id TEXT PRIMARY KEY,
-			agent_id TEXT NOT NULL,
-			snapshot_json TEXT NOT NULL,
-			created_at TEXT NOT NULL
-		);
-		INSERT INTO task_local_snapshots_new (task_id, agent_id, snapshot_json, created_at)
-			SELECT task_id, agent_id, snapshot_json, created_at FROM task_local_snapshots;
-		DROP TABLE task_local_snapshots;
-		ALTER TABLE task_local_snapshots_new RENAME TO task_local_snapshots;
-	`)
+	var conflict bool
+	if err := tx.QueryRow(`SELECT (SELECT count(*) FROM pragma_table_info('task_local_snapshots_new'))<>4 OR EXISTS(
+ SELECT 1 FROM task_local_snapshots_new n JOIN task_local_snapshots s ON s.task_id=n.task_id
+ WHERE n.agent_id IS NOT s.agent_id OR n.snapshot_json IS NOT s.snapshot_json OR n.created_at IS NOT s.created_at)`).Scan(&conflict); err != nil {
+		return err
+	}
+	if conflict {
+		return fmt.Errorf("%w: inconsistent local task snapshot copies", ErrRejected)
+	}
+	_, err := tx.Exec(`INSERT INTO task_local_snapshots
+ SELECT n.task_id,n.agent_id,n.snapshot_json,n.created_at FROM task_local_snapshots_new n
+ WHERE NOT EXISTS(SELECT 1 FROM task_local_snapshots s WHERE s.task_id=n.task_id);
+ DROP TABLE task_local_snapshots_new;`)
 	return err
 }
 
@@ -127,6 +139,10 @@ func (s *Store) SaveLocalEndpoint(ep localagent.EndpointConfig) error {
 			ep.Engine = localagent.EngineCustom
 		}
 	}
+	levels, err := localagent.NormalizeReasoningLevels(ep.ReasoningLevels)
+	if err != nil {
+		return err
+	}
 	presets := ep.EffortPresets
 	if len(presets) == 0 {
 		presets = localagent.DefaultEffortPresets()
@@ -135,12 +151,13 @@ func (s *Store) SaveLocalEndpoint(ep localagent.EndpointConfig) error {
 	if err != nil {
 		return err
 	}
-	_, err = s.db.Exec(`
+	return s.tx(func(tx *sql.Tx) error {
+		_, err := tx.Exec(`
 		INSERT INTO local_endpoints (
 			id, name, mode, base_url, api_key, model, model_path, engine, engine_path,
-			allow_text_tool_calls, context_window, memory_mode, extra_args, effort_presets_json,
+			allow_text_tool_calls, context_window, memory_mode, extra_args, effort_presets_json, reasoning_levels,
 			shared_with_network, share_scope, auto_load_blocked, computer, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			name = excluded.name,
 			mode = excluded.mode,
@@ -155,15 +172,20 @@ func (s *Store) SaveLocalEndpoint(ep localagent.EndpointConfig) error {
 			memory_mode = excluded.memory_mode,
 			extra_args = excluded.extra_args,
 			effort_presets_json = excluded.effort_presets_json,
+			reasoning_levels = excluded.reasoning_levels,
 			shared_with_network = excluded.shared_with_network,
 			share_scope = excluded.share_scope,
 			auto_load_blocked = excluded.auto_load_blocked,
 			computer = excluded.computer,
 			updated_at = excluded.updated_at
 	`, ep.ID, ep.Name, ep.Mode, ep.BaseURL, ep.APIKey, strings.TrimSpace(ep.Model), ep.ModelPath, ep.Engine, ep.EnginePath,
-		boolInt(ep.AllowTextToolCalls), ep.ContextWindow, ep.MemoryMode, strings.TrimSpace(ep.ExtraArgs), string(presetsRaw),
-		boolInt(ep.SharedWithNetwork), ep.ShareScope, boolInt(ep.AutoLoadBlocked), strings.TrimSpace(ep.Computer), now())
-	return err
+			boolInt(ep.AllowTextToolCalls), ep.ContextWindow, ep.MemoryMode, strings.TrimSpace(ep.ExtraArgs), string(presetsRaw), levels,
+			boolInt(ep.SharedWithNetwork), ep.ShareScope, boolInt(ep.AutoLoadBlocked), strings.TrimSpace(ep.Computer), now())
+		if err != nil {
+			return err
+		}
+		return repairLocalProviderModels(tx)
+	})
 }
 
 // LocalEndpoint loads one endpoint by ID.
@@ -173,12 +195,12 @@ func (s *Store) LocalEndpoint(id string) (localagent.EndpointConfig, bool, error
 	var presetsRaw string
 	err := s.db.QueryRow(`
 		SELECT id, name, mode, base_url, api_key, model, model_path, engine, engine_path,
-		       allow_text_tool_calls, context_window, memory_mode, extra_args, effort_presets_json,
+		       allow_text_tool_calls, context_window, memory_mode, extra_args, effort_presets_json, reasoning_levels,
 		       shared_with_network, share_scope, auto_load_blocked, computer
 		FROM local_endpoints WHERE id = ?
 	`, strings.TrimSpace(id)).Scan(
 		&ep.ID, &ep.Name, &ep.Mode, &ep.BaseURL, &ep.APIKey, &ep.Model, &ep.ModelPath, &ep.Engine, &ep.EnginePath,
-		&allowText, &ep.ContextWindow, &ep.MemoryMode, &ep.ExtraArgs, &presetsRaw, &shared, &ep.ShareScope, &blocked, &ep.Computer,
+		&allowText, &ep.ContextWindow, &ep.MemoryMode, &ep.ExtraArgs, &presetsRaw, &ep.ReasoningLevels, &shared, &ep.ShareScope, &blocked, &ep.Computer,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return localagent.EndpointConfig{}, false, nil
@@ -194,11 +216,30 @@ func (s *Store) LocalEndpoint(id string) (localagent.EndpointConfig, bool, error
 	return ep, true, nil
 }
 
+// LocalEndpointStates is the window watch projection. Polling must not load
+// credentials, engine options or decode effort presets several times a second.
+func (s *Store) LocalEndpointStates() ([]localagent.EndpointConfig, error) {
+	rows, err := s.db.Query(`SELECT id,mode,model_path,auto_load_blocked FROM local_endpoints WHERE mode<>?`, localagent.EndpointModeNetworkProxy)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var states []localagent.EndpointConfig
+	for rows.Next() {
+		var ep localagent.EndpointConfig
+		if err := rows.Scan(&ep.ID, &ep.Mode, &ep.ModelPath, &ep.AutoLoadBlocked); err != nil {
+			return nil, err
+		}
+		states = append(states, ep)
+	}
+	return states, rows.Err()
+}
+
 // ListLocalEndpoints returns all configured local/remote model endpoints.
 func (s *Store) ListLocalEndpoints() ([]localagent.EndpointConfig, error) {
 	rows, err := s.db.Query(`
 		SELECT id, name, mode, base_url, api_key, model, model_path, engine, engine_path,
-		       allow_text_tool_calls, context_window, memory_mode, extra_args, effort_presets_json,
+		       allow_text_tool_calls, context_window, memory_mode, extra_args, effort_presets_json, reasoning_levels,
 		       shared_with_network, share_scope, auto_load_blocked, computer
 		FROM local_endpoints ORDER BY name, id
 	`)
@@ -213,7 +254,7 @@ func (s *Store) ListLocalEndpoints() ([]localagent.EndpointConfig, error) {
 		var presetsRaw string
 		if err := rows.Scan(
 			&ep.ID, &ep.Name, &ep.Mode, &ep.BaseURL, &ep.APIKey, &ep.Model, &ep.ModelPath, &ep.Engine, &ep.EnginePath,
-			&allowText, &ep.ContextWindow, &ep.MemoryMode, &ep.ExtraArgs, &presetsRaw, &shared, &ep.ShareScope, &blocked, &ep.Computer,
+			&allowText, &ep.ContextWindow, &ep.MemoryMode, &ep.ExtraArgs, &presetsRaw, &ep.ReasoningLevels, &shared, &ep.ShareScope, &blocked, &ep.Computer,
 		); err != nil {
 			return nil, err
 		}
@@ -233,6 +274,30 @@ func (s *Store) DeleteLocalEndpoint(id string) error {
 	return err
 }
 
+// RecordLocalModelReady only publishes the runtime address for the model
+// that was launched. A late health check must not restore a deleted endpoint
+// or overwrite settings edited while the engine was starting.
+func (s *Store) RecordLocalModelReady(ep localagent.EndpointConfig, baseURL, defaultModel string) error {
+	result, err := s.db.Exec(`UPDATE local_endpoints SET
+		base_url=?,auto_load_blocked=0,updated_at=?,
+		model=CASE WHEN model='' THEN ? ELSE model END
+		WHERE id=? AND mode=? AND engine=? AND engine_path=? AND model_path=?
+		AND context_window=? AND memory_mode=? AND extra_args=? AND auto_load_blocked=?`,
+		baseURL, now(), defaultModel, ep.ID, localagent.EndpointModeManaged, ep.Engine, ep.EnginePath, ep.ModelPath,
+		ep.ContextWindow, ep.MemoryMode, ep.ExtraArgs, boolInt(ep.AutoLoadBlocked))
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return errors.New("во время загрузки настройки модели изменились или модель была удалена")
+	}
+	return nil
+}
+
 // SetLocalEndpointAutoLoadBlocked persists whether automatic loading is blocked
 // for a managed model endpoint (e.g. after explicit VRAM unload for Unity).
 func (s *Store) SetLocalEndpointAutoLoadBlocked(id string, blocked bool) error {
@@ -243,35 +308,41 @@ func (s *Store) SetLocalEndpointAutoLoadBlocked(id string, blocked bool) error {
 	return err
 }
 
-func ensureLocalEndpointColumns(db *sql.DB) error {
-	if err := ensureColumn(db, "local_agents", "harness", "TEXT NOT NULL DEFAULT ''"); err != nil {
+// Refresh the advertised list on upgrade and after capability changes.
+// Preserve the existing CLI, pause state and access policy.
+func repairLocalProviderModels(tx *sql.Tx) error {
+	ids, err := localProviderSelectors(tx)
+	if err != nil {
 		return err
 	}
-	cols := []struct {
-		name string
-		def  string
-	}{
-		{"mode", "TEXT NOT NULL DEFAULT 'remote'"},
-		{"model_path", "TEXT NOT NULL DEFAULT ''"},
-		{"engine_path", "TEXT NOT NULL DEFAULT ''"},
-		{"extra_args", "TEXT NOT NULL DEFAULT ''"},
-		{"effort_presets_json", "TEXT NOT NULL DEFAULT ''"},
-		{"share_scope", "TEXT NOT NULL DEFAULT ''"},
-		{"auto_load_blocked", "INTEGER NOT NULL DEFAULT 0"},
-	}
-	for _, c := range cols {
-		if err := ensureColumn(db, "local_endpoints", c.name, c.def); err != nil {
-			return err
-		}
-	}
-	return nil
+	models := strings.Join(ids, "\n")
+	_, err = tx.Exec(`UPDATE computer_agents SET models=? WHERE provider='local' AND computer=(SELECT value FROM meta WHERE key='computer_id') AND models<>?`, models, models)
+	return err
 }
 
-// repairLocalProviderModels fixes legacy comma-joined provider='local' model
-// lists written by earlier builds so each agent/effort entry is on its own line.
-func repairLocalProviderModels(db *sql.DB) error {
-	_, err := db.Exec(`UPDATE computer_agents SET models = REPLACE(models, ',', char(10)) WHERE provider = 'local' AND instr(models, ',') > 0`)
-	return err
+func localProviderSelectors(tx *sql.Tx) ([]string, error) {
+	rows, err := tx.Query(`SELECT a.id, a.harness, a.reasoning_effort, e.reasoning_levels
+	FROM local_agents a JOIN local_endpoints e ON e.id=a.endpoint_id WHERE a.disabled=0 ORDER BY a.name,a.id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var a localagent.AgentConfig
+		var ep localagent.EndpointConfig
+		if err := rows.Scan(&a.ID, &a.Harness, &a.ReasoningEffort, &ep.ReasoningLevels); err != nil {
+			return nil, err
+		}
+		for _, level := range ep.ReasoningOptions(a) {
+			id := a.ID
+			if level != "" {
+				id += "[effort=" + level + "]"
+			}
+			ids = append(ids, id)
+		}
+	}
+	return ids, rows.Err()
 }
 
 func decodeEffortPresets(raw string) []localagent.EffortPreset {
@@ -301,11 +372,28 @@ func (s *Store) SaveLocalAgent(agent localagent.AgentConfig) error {
 		return errors.New("unsupported local harness")
 	}
 	agent.Effort = localagent.NormalizeEffort(agent.Effort)
+	switch agent.Checks {
+	case "", "none", "tests", "diff", "both":
+	default:
+		return errors.New("неизвестный набор проверок агента")
+	}
+	if agent.MaxSteps < 0 || agent.MaxSteps > 1000000 || agent.StepTimeoutS < 0 || agent.StepTimeoutS > 86400 {
+		return errors.New("укажите от 1 до 1 000 000 шагов и от 1 до 86 400 секунд на команду")
+	}
+	if !agent.Disabled && agent.Harness == "" && agent.ReasoningEffort != "" {
+		var levels string
+		if err := s.db.QueryRow(`SELECT reasoning_levels FROM local_endpoints WHERE id=?`, agent.EndpointID).Scan(&levels); err != nil {
+			return err
+		}
+		if !(localagent.EndpointConfig{ReasoningLevels: levels}).SupportsEffort(agent.ReasoningEffort) {
+			return errors.New("выбранный уровень недоступен для этой модели")
+		}
+	}
 	_, err := s.db.Exec(`
 		INSERT INTO local_agents (
 			id, name, endpoint_id, model, read_only, effort,
-			instructions, max_steps, step_timeout_s, harness, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			instructions, max_steps, step_timeout_s, harness, reasoning_effort, checks, disabled, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			name = excluded.name,
 			endpoint_id = excluded.endpoint_id,
@@ -316,10 +404,13 @@ func (s *Store) SaveLocalAgent(agent localagent.AgentConfig) error {
 			max_steps = excluded.max_steps,
 			step_timeout_s = excluded.step_timeout_s,
 			harness = excluded.harness,
+			reasoning_effort = excluded.reasoning_effort,
+			checks = excluded.checks,
+			disabled = excluded.disabled,
 			updated_at = excluded.updated_at
 	`, agent.ID, agent.Name, agent.EndpointID, strings.TrimSpace(agent.Model),
 		boolInt(agent.ReadOnly), agent.Effort, agent.Instructions,
-		agent.MaxSteps, agent.StepTimeoutS, agent.Harness, now())
+		agent.MaxSteps, agent.StepTimeoutS, agent.Harness, agent.ReasoningEffort, agent.Checks, boolInt(agent.Disabled), now())
 	return err
 }
 
@@ -329,11 +420,11 @@ func (s *Store) LocalAgent(id string) (localagent.AgentConfig, bool, error) {
 	var readOnly int
 	err := s.db.QueryRow(`
 		SELECT id, name, endpoint_id, model, read_only, effort,
-		       instructions, max_steps, step_timeout_s, harness
+		       instructions, max_steps, step_timeout_s, harness, reasoning_effort, checks, disabled
 		FROM local_agents WHERE id = ?
 	`, strings.TrimSpace(id)).Scan(
 		&a.ID, &a.Name, &a.EndpointID, &a.Model, &readOnly,
-		&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepTimeoutS, &a.Harness,
+		&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepTimeoutS, &a.Harness, &a.ReasoningEffort, &a.Checks, &a.Disabled,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return localagent.AgentConfig{}, false, nil
@@ -349,7 +440,7 @@ func (s *Store) LocalAgent(id string) (localagent.AgentConfig, bool, error) {
 func (s *Store) ListLocalAgents() ([]localagent.AgentConfig, error) {
 	rows, err := s.db.Query(`
 		SELECT id, name, endpoint_id, model, read_only, effort,
-		       instructions, max_steps, step_timeout_s, harness
+		       instructions, max_steps, step_timeout_s, harness, reasoning_effort, checks, disabled
 		FROM local_agents ORDER BY name, id
 	`)
 	if err != nil {
@@ -362,7 +453,7 @@ func (s *Store) ListLocalAgents() ([]localagent.AgentConfig, error) {
 		var readOnly int
 		if err := rows.Scan(
 			&a.ID, &a.Name, &a.EndpointID, &a.Model, &readOnly,
-			&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepTimeoutS, &a.Harness,
+			&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepTimeoutS, &a.Harness, &a.ReasoningEffort, &a.Checks, &a.Disabled,
 		); err != nil {
 			return nil, err
 		}
@@ -394,7 +485,7 @@ func (s *Store) BuildLocalSnapshot(agentID string) (localagent.TaskSnapshot, err
 	if !ok {
 		return localagent.TaskSnapshot{}, errors.New("local endpoint not found: " + agent.EndpointID)
 	}
-	return localagent.TaskSnapshot{Agent: agent, Endpoint: ep}, nil
+	return localagent.NewTaskSnapshot(agent, ep), nil
 }
 
 // SaveTaskLocalSnapshot freezes the agent and endpoint snapshot for taskID.
@@ -453,9 +544,46 @@ func (s *Store) TaskLocalSnapshot(taskID string) (localagent.TaskSnapshot, bool,
 	return snap, true, nil
 }
 
+// LocalTaskLaunchSettings keeps the original agent and endpoint binding.
+// The supervisor publishes the active port in the task snapshot before
+// launch. Only the unload policy comes from the editable model profile.
+func (s *Store) LocalTaskLaunchSettings(id string) (localagent.TaskSnapshot, error) {
+	var agent, raw string
+	var blocked sql.NullBool
+	err := s.db.QueryRow(`SELECT t.agent_id,t.snapshot_json,e.auto_load_blocked
+ FROM task_local_snapshots t LEFT JOIN local_endpoints e ON e.id=json_extract(t.snapshot_json,'$.endpoint.id')
+ WHERE t.task_id=?`, strings.TrimSpace(id)).Scan(&agent, &raw, &blocked)
+	if errors.Is(err, sql.ErrNoRows) {
+		return localagent.TaskSnapshot{}, fmt.Errorf("%w: local task settings unavailable", ErrRejected)
+	}
+	if err != nil {
+		return localagent.TaskSnapshot{}, err
+	}
+	snap, err := decodeLocalTaskBinding(agent, raw)
+	if err != nil {
+		return localagent.TaskSnapshot{}, err
+	}
+	if blocked.Valid {
+		snap.Endpoint.AutoLoadBlocked = blocked.Bool
+	}
+	return snap, nil
+}
+
+func decodeLocalTaskBinding(agent, raw string) (localagent.TaskSnapshot, error) {
+	var snap localagent.TaskSnapshot
+	if err := json.Unmarshal([]byte(raw), &snap); err != nil || snap.Endpoint.ID == "" || snap.Agent.ID != agent || agent == "" || snap.Agent.EndpointID != snap.Endpoint.ID {
+		return localagent.TaskSnapshot{}, fmt.Errorf("%w: invalid local task snapshot", ErrRejected)
+	}
+	return snap, nil
+}
+
 // TaskRunMeta returns the task ID and project folder for a task run.
 func (s *Store) TaskRunMeta(runID string) (taskID, folder string, err error) {
-	err = s.db.QueryRow(`
+	scoped, err := s.storeForRun(runID)
+	if err != nil {
+		return "", "", err
+	}
+	err = scoped.db.QueryRow(`
 		SELECT t.id, t.folder
 		FROM task_runs r
 		JOIN tasks t ON t.id = r.task_id
@@ -468,31 +596,6 @@ func (s *Store) TaskRunMeta(runID string) (taskID, folder string, err error) {
 // whenever at least one named local agent exists, and keeps its model list in
 // sync with the saved local agent IDs.
 func (s *Store) SyncLocalProvider(cliPath string) error {
-	agents, err := s.ListLocalAgents()
-	if err != nil {
-		return err
-	}
-	endpoints, err := s.ListLocalEndpoints()
-	if err != nil {
-		return err
-	}
-	epByID := make(map[string]localagent.EndpointConfig, len(endpoints))
-	for _, ep := range endpoints {
-		epByID[ep.ID] = ep
-	}
-	ids := make([]string, 0, len(agents)*3)
-	for _, a := range agents {
-		presets := localagent.DefaultEffortPresets()
-		if ep, ok := epByID[a.EndpointID]; ok && len(ep.EffortPresets) > 0 {
-			presets = ep.EffortPresets
-		}
-		for _, pr := range presets {
-			if strings.TrimSpace(pr.ID) != "" {
-				ids = append(ids, fmt.Sprintf("%s[effort=%s]", a.ID, strings.TrimSpace(pr.ID)))
-			}
-		}
-	}
-	models := strings.Join(ids, "\n")
 	if strings.TrimSpace(cliPath) == "" {
 		cliPath = "local-worker"
 	}
@@ -501,6 +604,11 @@ func (s *Store) SyncLocalProvider(cliPath string) error {
 		if err != nil {
 			return err
 		}
+		ids, err := localProviderSelectors(tx)
+		if err != nil {
+			return err
+		}
+		models := strings.Join(ids, "\n")
 		if len(ids) == 0 {
 			_, err := tx.Exec(`UPDATE computer_agents SET models='', updated_at=? WHERE computer=? AND provider='local'`, now(), computer)
 			return err
@@ -525,19 +633,19 @@ func buildLocalSnapshotTx(tx *sql.Tx, agentSelector string) (localagent.TaskSnap
 	var err error
 	if agentID != "" {
 		err = tx.QueryRow(`
-			SELECT id, name, endpoint_id, model, read_only, effort, instructions, max_steps, step_timeout_s, harness
-			FROM local_agents WHERE id = ?
+			SELECT id, name, endpoint_id, model, read_only, effort, instructions, max_steps, step_timeout_s, harness, reasoning_effort, checks, disabled
+			FROM local_agents WHERE id = ? AND disabled=0
 		`, agentID).Scan(
 			&a.ID, &a.Name, &a.EndpointID, &a.Model, &readOnly,
-			&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepTimeoutS, &a.Harness,
+			&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepTimeoutS, &a.Harness, &a.ReasoningEffort, &a.Checks, &a.Disabled,
 		)
 	} else {
 		err = tx.QueryRow(`
-			SELECT id, name, endpoint_id, model, read_only, effort, instructions, max_steps, step_timeout_s, harness
-			FROM local_agents ORDER BY name COLLATE NOCASE ASC LIMIT 1
+			SELECT id, name, endpoint_id, model, read_only, effort, instructions, max_steps, step_timeout_s, harness, reasoning_effort, checks, disabled
+			FROM local_agents WHERE disabled=0 ORDER BY name COLLATE NOCASE ASC LIMIT 1
 		`).Scan(
 			&a.ID, &a.Name, &a.EndpointID, &a.Model, &readOnly,
-			&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepTimeoutS, &a.Harness,
+			&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepTimeoutS, &a.Harness, &a.ReasoningEffort, &a.Checks, &a.Disabled,
 		)
 	}
 	if errors.Is(err, sql.ErrNoRows) {
@@ -547,19 +655,16 @@ func buildLocalSnapshotTx(tx *sql.Tx, agentSelector string) (localagent.TaskSnap
 		return localagent.TaskSnapshot{}, err
 	}
 	a.ReadOnly = readOnly != 0
-	if effortOverride != "" {
-		a.Effort = localagent.NormalizeEffort(effortOverride)
-	}
 
 	var ep localagent.EndpointConfig
 	var allowText, shared, blocked int
 	var presetsRaw string
 	err = tx.QueryRow(`
-		SELECT id, name, mode, base_url, api_key, model, model_path, engine, engine_path, allow_text_tool_calls, context_window, memory_mode, effort_presets_json, shared_with_network, share_scope, auto_load_blocked, computer
+		SELECT id, name, mode, base_url, api_key, model, model_path, engine, engine_path, allow_text_tool_calls, context_window, memory_mode, effort_presets_json, reasoning_levels, shared_with_network, share_scope, auto_load_blocked, computer
 		FROM local_endpoints WHERE id = ?
 	`, a.EndpointID).Scan(
 		&ep.ID, &ep.Name, &ep.Mode, &ep.BaseURL, &ep.APIKey, &ep.Model, &ep.ModelPath, &ep.Engine, &ep.EnginePath,
-		&allowText, &ep.ContextWindow, &ep.MemoryMode, &presetsRaw, &shared, &ep.ShareScope, &blocked, &ep.Computer,
+		&allowText, &ep.ContextWindow, &ep.MemoryMode, &presetsRaw, &ep.ReasoningLevels, &shared, &ep.ShareScope, &blocked, &ep.Computer,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return localagent.TaskSnapshot{}, fmt.Errorf("%w: model endpoint %q for local agent %q not found", ErrRejected, a.EndpointID, a.Name)
@@ -572,7 +677,19 @@ func buildLocalSnapshotTx(tx *sql.Tx, agentSelector string) (localagent.TaskSnap
 	ep.SharedWithNetwork = ep.ShareScope != localagent.ShareScopeLocal
 	ep.AutoLoadBlocked = blocked != 0
 	ep.EffortPresets = decodeEffortPresets(presetsRaw)
-	return localagent.TaskSnapshot{Agent: a, Endpoint: ep}, nil
+	if effortOverride != "" {
+		level := localagent.NormalizeEffort(effortOverride)
+		switch {
+		case ep.SupportsEffort(level):
+			a.ReasoningEffort = level
+		case ep.ReasoningLevels == "" && a.Checks == "":
+			// A saved selector from before the split may name a work preset.
+			a.Effort = level
+		default:
+			return localagent.TaskSnapshot{}, fmt.Errorf("%w: уровень модели больше недоступен", ErrRejected)
+		}
+	}
+	return localagent.NewTaskSnapshot(a, ep), nil
 }
 
 func saveTaskLocalSnapshotTx(tx *sql.Tx, taskID string, snap localagent.TaskSnapshot) error {
@@ -596,59 +713,82 @@ type LocalModelTaskRef struct {
 	AgentID string `json:"agent_id"`
 }
 
-// ActiveTasksForLocalEndpoint returns active tasks on this computer whose local
-// snapshot points to endpointID (used before unloading VRAM to show affected tasks).
+// ActiveLocalTasksByEndpoint groups the active tasks once per presence
+// report. Look up only their frozen bindings. The history can be large
+// and renamed agents may now point to a different endpoint.
+func (s *Store) ActiveLocalTasksByEndpoint() (map[string][]LocalModelTaskRef, error) {
+	active := make(map[string]LocalModelTaskRef)
+	var ids []string
+	collect := func(project *Store) error {
+		rows, err := project.db.Query(`SELECT id,title,state FROM tasks
+ WHERE state IN ('queued','running') AND provider='local' AND remote_broker IS NULL`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var t LocalModelTaskRef
+			if err := rows.Scan(&t.TaskID, &t.Title, &t.Status); err != nil {
+				return err
+			}
+			active[t.TaskID] = t
+			ids = append(ids, t.TaskID)
+		}
+		return rows.Err()
+	}
+	if s.split != nil {
+		if err := s.eachProjectStore(collect); err != nil {
+			return nil, err
+		}
+	} else if err := collect(s); err != nil {
+		return nil, err
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+
+	// A missing or damaged binding cannot prove that a model is idle.
+	raw, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.Query(`SELECT task_id,agent_id,snapshot_json FROM task_local_snapshots
+ WHERE task_id IN (SELECT value FROM json_each(?)) ORDER BY created_at,task_id`, string(raw))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := make(map[string][]LocalModelTaskRef)
+	for rows.Next() {
+		var id, agent, body string
+		if err := rows.Scan(&id, &agent, &body); err != nil {
+			return nil, err
+		}
+		snap, err := decodeLocalTaskBinding(agent, body)
+		if err != nil {
+			return nil, err
+		}
+		t := active[id]
+		t.AgentID = agent
+		result[snap.Endpoint.ID] = append(result[snap.Endpoint.ID], t)
+		delete(active, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(active) != 0 {
+		return nil, fmt.Errorf("%w: missing local task snapshot", ErrRejected)
+	}
+	return result, nil
+}
+
 func (s *Store) ActiveTasksForLocalEndpoint(endpointID string) ([]LocalModelTaskRef, error) {
 	endpointID = strings.TrimSpace(endpointID)
 	if endpointID == "" {
 		return nil, nil
 	}
-	rows, err := s.db.Query(`
-		SELECT task_id, agent_id, snapshot_json
-		FROM task_local_snapshots
-		ORDER BY created_at ASC
-	`)
-	if err != nil {
-		return nil, err
-	}
-	type candidate struct {
-		taskID  string
-		agentID string
-	}
-	var cands []candidate
-	for rows.Next() {
-		var taskID, agentID, snapRaw string
-		if err := rows.Scan(&taskID, &agentID, &snapRaw); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		var snap localagent.TaskSnapshot
-		if json.Unmarshal([]byte(snapRaw), &snap) == nil && snap.Endpoint.ID == endpointID {
-			cands = append(cands, candidate{taskID: taskID, agentID: agentID})
-		}
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return nil, err
-	}
-	rows.Close()
-	var out []LocalModelTaskRef
-	for _, c := range cands {
-		tk, err := s.TaskByID(c.taskID)
-		if err != nil {
-			continue
-		}
-		if tk.State != "queued" && tk.State != "running" {
-			continue
-		}
-		out = append(out, LocalModelTaskRef{
-			TaskID:  tk.ID,
-			Title:   tk.Title,
-			Status:  tk.State,
-			AgentID: c.agentID,
-		})
-	}
-	return out, nil
+	tasks, err := s.ActiveLocalTasksByEndpoint()
+	return tasks[endpointID], err
 }
 
 // SaveTaskTelemetry stores the latest live per-session telemetry for one task.
@@ -704,4 +844,25 @@ func (s *Store) TaskTelemetry(taskID string) (*localagent.TaskTelemetry, error) 
 		return nil, nil
 	}
 	return &t, nil
+}
+
+// RecordReportedLevels fills an unconfigured endpoint only while its exact
+// engine instance is still current. An edit or a reload wins the race.
+func (s *Store) RecordReportedLevels(ep localagent.EndpointConfig, baseURL, levels string) error {
+	levels, err := localagent.NormalizeReasoningLevels(levels)
+	if err != nil || levels == "" {
+		return err
+	}
+	return s.tx(func(tx *sql.Tx) error {
+		result, err := tx.Exec(`UPDATE local_endpoints SET reasoning_levels=?,updated_at=?
+		WHERE id=? AND mode=? AND engine=? AND model_path=? AND base_url=? AND reasoning_levels=''`,
+			levels, now(), ep.ID, localagent.EndpointModeManaged, ep.Engine, ep.ModelPath, baseURL)
+		if err != nil {
+			return err
+		}
+		if n, err := result.RowsAffected(); err != nil || n == 0 {
+			return err
+		}
+		return repairLocalProviderModels(tx)
+	})
 }

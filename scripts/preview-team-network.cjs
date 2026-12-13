@@ -32,7 +32,7 @@ const tabs = `
   font:inherit;
 }
 </style>
-<div class="am-segmented-tabs" role="tablist" aria-label="Сеть и команда" data-team-tabs="scope" data-animated>
+<div class="am-segmented-tabs" role="tablist" aria-label="Сеть и команда" data-team-tabs="scope">
   <button id="team-tab-local" type="button" role="tab" aria-controls="team-local" aria-selected="true">Моя сеть</button>
   <button id="team-tab-shared" type="button" role="tab" aria-controls="team-shared" aria-selected="false" tabindex="-1">Команда</button>
 </div>
@@ -83,7 +83,7 @@ const panel = String.raw`
     <div class="am-sub" data-team-view="setup">
       <div class="am-network-mode">
         <span id="team-mode-label" class="am-access-title">Режим подключения</span>
-        <div class="am-segmented-tabs" role="tablist" aria-labelledby="team-mode-label" data-team-tabs="setup" data-animated>
+        <div class="am-segmented-tabs" role="tablist" aria-labelledby="team-mode-label" data-team-tabs="setup">
           <button id="team-tab-join" type="button" role="tab" aria-controls="team-join" aria-selected="true">Подключение</button>
           <button id="team-tab-create" type="button" role="tab" aria-controls="team-create" aria-selected="false" tabindex="-1">Шлюз</button>
         </div>
@@ -194,7 +194,6 @@ const panel = String.raw`
   function tabset(list) {
     const buttons = [...list.querySelectorAll('[role=tab]')];
     function select(index) {
-      list.style.setProperty('--am-selected-segment', index);
       buttons.forEach((button, i) => {
         const active = i === index;
         button.setAttribute('aria-selected', active);

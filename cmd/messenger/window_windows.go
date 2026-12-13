@@ -48,7 +48,21 @@ func showWindow(ctx context.Context, cancel context.CancelFunc, home string, pag
 	w.Init(`window.amDesktop = "windows"; window.amFrameless = true;`)
 	hwnd := windows.HWND(uintptr(w.Window()))
 	_ = w.Bind("amTitleBar", func(dark bool) { w.Dispatch(func() { colorTitleBar(hwnd, dark) }) })
-	_ = w.Bind("amWindow", func(action string) { w.Dispatch(func() { windowAction(hwnd, action) }) })
+	var closing windowClose
+	beginClose := func() {
+		closing.start(w.Eval, func() { w.Dispatch(w.Terminate) })
+	}
+	requestWindowClose = beginClose
+	defer func() { requestWindowClose = nil; closing.stop() }()
+	_ = w.Bind("amWindow", func(action string) {
+		w.Dispatch(func() {
+			if action == "exit-ready" {
+				closing.ready()
+				return
+			}
+			windowAction(hwnd, action)
+		})
+	})
 	colorTitleBar(hwnd, systemDark())
 	makeFrameless(hwnd)
 	addTray(hwnd)
@@ -57,11 +71,14 @@ func showWindow(ctx context.Context, cancel context.CancelFunc, home string, pag
 	// the calling thread's queue, so it must run on the window's thread:
 	// called from another goroutine it was lost and the window stayed open
 	// after «Обновиться» (T-045).
-	stop := context.AfterFunc(ctx, func() { w.Dispatch(w.Terminate) })
+	stop := context.AfterFunc(ctx, func() { w.Dispatch(beginClose) })
 	defer stop()
 	w.Run()
 	// Gone before the program ends or opens again after an update.
 	closeWindowNow(hwnd)
+	if ctx.Err() == nil && page.quit != nil {
+		page.quit()
+	}
 }
 
 var (

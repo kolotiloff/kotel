@@ -158,7 +158,7 @@ const iconSize = icon => icon.evaluate(node => {
         };
         if (pathname.startsWith('/api/')) return route.fulfill({json: fixtures[pathname] || {ok: true}});
         const filename = pathname === '/' ? 'index.html' : pathname.slice(1);
-        if (!['index.html', 'app.js', 'app.css', 'i18n.js', 'file-viewer.js', 'file-viewer.css'].includes(filename)) return route.fulfill({status: 404, body: ''});
+        if (!['index.html', 'window-state.js', 'app.js', 'app.css', 'i18n.js', 'file-viewer.js', 'file-viewer.css'].includes(filename)) return route.fulfill({status: 404, body: ''});
         let body = await fs.readFile(path.join(assets, filename), 'utf8');
         if (filename === 'index.html' && setupFeature) body = body.replace('data-window-setup="off"', 'data-window-setup="on"');
         await route.fulfill({body, contentType:
@@ -676,7 +676,7 @@ const iconSize = icon => icon.evaluate(node => {
       await agentAction(agy,'Выйти').waitFor();
       await agy.getByRole('switch').click();
       await page.getByText('Фоновый клиент Kotel этой версии не поддерживает Antigravity. Откройте новую сборку Kotel, чтобы обновить фоновый клиент',{exact:true}).waitFor();
-      await page.locator('#toasts .am-toast-close').click();
+      await page.locator('#toasts .am-close-x').click();
       await agentAction(agy,'Настройки').click();
       await agentSetup.getByRole('button',{name:'Изменить модели'}).click();
       const agyPicker=page.locator('#agent-model-picker');
@@ -719,11 +719,11 @@ const iconSize = icon => icon.evaluate(node => {
       assert.deepEqual(writes.findLast(w=>w.path==='/api/agent-login').body,{provider:'codex',cli:'/fictional/codex',environment:''});
       await page.locator('#toasts').getByText('Fixture terminal failed',{exact:true}).waitFor();
       assert(await page.locator('#toasts button').first().isVisible());
-      await page.locator('#toasts .am-toast-close').click();
+      await page.locator('#toasts .am-close-x').click();
       await agentAction(page.locator('article[data-provider=cursor]'),'Войти').click();
       await page.locator('#toasts').getByText('Каталог профиля агента недоступен: /fictional/missing-profile. Проверьте путь к профилю в настройках агента',{exact:true}).waitFor();
       assert.equal(await page.locator('#toasts').getByText('Проверьте введённые данные.',{exact:true}).count(),0);
-      await page.locator('#toasts .am-toast-close').click();
+      await page.locator('#toasts .am-close-x').click();
       await page.locator('[data-tab=project]').click();
       const codexPlugin = coordinator.locator('[data-provider=codex]');
       await codexPlugin.getByText('Установлено',{exact:true}).waitFor();
@@ -794,7 +794,7 @@ const iconSize = icon => icon.evaluate(node => {
       await agentAction(codex,'Войти').click();
       assert.deepEqual(writes.findLast(w=>w.path==='/api/agent-set').body,{provider:'codex',cli:'/fictional/codex',environment:managedProfile});
       assert.deepEqual(writes.findLast(w=>w.path==='/api/agent-login').body,{provider:'codex',cli:'/fictional/codex',environment:managedProfile});
-      await page.locator('#toasts .am-toast-close').click();
+      await page.locator('#toasts .am-close-x').click();
       codexSignedIn=true;
       await page.reload();
       await page.locator('[data-tab=agents]').click();
@@ -920,15 +920,15 @@ const iconSize = icon => icon.evaluate(node => {
         }
         if (pathname === '/api/usage-stats') {
           if (project === 'Site') return route.fulfill({json:{
-            project,total:{tasks:1,tokens:700,input_tokens:600,output_tokens:100},agents:[],computers:[],days:[],
+            project,missing:['Remote'],total:{tasks:1,tokens:700,input_tokens:600,output_tokens:100},agents:[],computers:[],days:[],
             recent:[otherStat],top:[otherStat],ranked:{oldest:[otherStat],fewest:[otherStat],longest:[otherStat],shortest:[otherStat]},
           }});
           if (holdFrameStats) {
-            frameStatsRequested();
+            frameStatsRequested(route.request());
             await holdFrameStats;
           }
           return route.fulfill({json:{
-            project,total:{tasks:3,tokens:22020000,input_tokens:21100000,output_tokens:920000},agents:[],computers:[],
+            project,reported:1,total:{tasks:3,tokens:22020000,input_tokens:21100000,cached_tokens:15825000,output_tokens:920000},agents:[],computers:[],
             days:[{day:'2026-11-18',tokens:21600000,tasks:2},{day:'2026-11-19',tokens:420000,tasks:1}],
             models:['gpt-6.2-sol[effort=high]','claude-opus-5-5[effort=medium]','opus','grok-4.7-high-fast','cursor-grok-4.6-medium'].map(key=>({
               key,name:key,tasks:1,tokens:1,input_tokens:1,output_tokens:0,
@@ -1227,7 +1227,26 @@ const iconSize = icon => icon.evaluate(node => {
       const chart=page.locator('#stats-days .am-stats-curve-svg');
       await chart.waitFor();
       assert.equal(await chart.locator('.am-stats-curve-dot').count(),2);
+      assert.match(await page.locator('#stats-foot').textContent(),/сводки компьютеров сети/);
       await page.locator('#stats-spend').waitFor();
+      const checkSpend=async()=>{
+        const layout=await page.locator('#stats-spend').evaluate(body=>{
+          const metrics=[...body.querySelectorAll('.am-stats-metric')];
+          return {
+            aligned:metrics.every(m=>[...m.children].every(el=>Math.abs(el.getBoundingClientRect().left-m.firstElementChild.getBoundingClientRect().left)<1)),
+            fits:metrics.every(m=>m.scrollWidth<=m.clientWidth+1),
+            colors:metrics.map(m=>getComputedStyle(m.querySelector('strong')).color),
+            bar:[...body.querySelectorAll('.am-telemetry-seg')].map(s=>getComputedStyle(s).backgroundColor),
+          };
+        });
+        assert.ok(layout.aligned && layout.fits);
+        assert.equal(new Set(layout.bar).size,3);
+        assert.deepEqual(layout.colors,[layout.bar[1],...layout.bar]);
+      };
+      await checkSpend();
+      assert.match(await page.innerText('#stats-cache-pct'),/^75\s?%$/);
+      assert.match(await page.innerText('#stats-cache-read-pct'),/^71,9\s?%/);
+      if(process.env.SCREENSHOT_DIR)await page.locator('#stats-spend').screenshot({path:path.join(process.env.SCREENSHOT_DIR,'spend.png')});
       const summaryAfter=await statsSummary.boundingBox();
       const reportsAfter=await reportGroup.boundingBox();
       assert(Math.abs(summaryBefore.y-summaryAfter.y)<=1,'the summary stays anchored when usage arrives');
@@ -1360,30 +1379,40 @@ const iconSize = icon => icon.evaluate(node => {
           document.documentElement.dataset.theme='dark';
           return prev;
         });
+        await checkSpend();
+        await page.locator('#stats-spend').screenshot({path:path.join(process.env.SCREENSHOT_DIR,'spend-dark.png')});
         await page.locator('[aria-labelledby=stats-top-title].am-card').screenshot({path:path.join(process.env.SCREENSHOT_DIR,'stats-duration-dark.png')});
         await page.evaluate(theme=>{document.documentElement.dataset.theme=theme;},previous);
       }
       await page.setViewportSize({width:600,height:600});
+      await checkSpend();
       const statsWidth=await page.locator('[aria-labelledby=stats-top-title] .am-stats-table-wrap').evaluate(box=>({
         available:box.clientWidth,content:box.scrollWidth,
         headers:[...box.querySelectorAll('th')].map(cell=>({width:cell.clientWidth,content:cell.scrollWidth})),
       }));
       assert.equal(statsWidth.content,statsWidth.available,'Statistics table overflow at 600 px: '+JSON.stringify(statsWidth));
       await page.setViewportSize({width:1100,height:600});
-            const pendingFrame = new Promise(resolve => { frameStatsRequested = resolve; });
+      const pendingFrame = new Promise(resolve => { frameStatsRequested = resolve; });
       let releaseFrame;
       holdFrameStats = new Promise(resolve => { releaseFrame = resolve; });
       await page.locator('[data-tab=stats]').click();
-      await pendingFrame;
+      const previousStatsRequest = await pendingFrame;
       await chooseProject('Site');
       await page.locator('#stats-top').getByText(otherStat.title,{exact:true}).waitFor();
       assert.match(await page.locator('#stats-total-title').textContent(),/^700 /);
-      const lateFrame = page.waitForResponse(r => new URL(r.url()).pathname==='/api/usage-stats' && new URL(r.url()).searchParams.get('project')==='Frame');
+      await page.locator('#stats-network-note .am-notice-icon').waitFor();
+      assert.match(await page.locator('#stats-network-note').textContent(),/Remote/);
       releaseFrame();holdFrameStats=null;
-      await (await lateFrame).finished();
+      // A cancelled fetch can still finish on the wire. Neither outcome
+      // may replace the selected project's totals or its warning.
+      const lateFrame = await previousStatsRequest.response();
+      if (lateFrame) await lateFrame.finished();
+      else assert.ok(previousStatsRequest.failure());
+      assert.match(await page.locator('#stats-network-note').textContent(),/Remote/);
       assert.equal(await firstTitle(),otherStat.title);
       await chooseProject('Frame');
       await page.locator('#stats-top').getByText(stat.title,{exact:true}).waitFor();
+      assert.equal(await page.locator('#stats-network-note').isVisible(), false);
       await page.locator('[data-tab=tasks]').click();
       await page.locator('.am-task-title',{hasText:localTask.title}).click();
       const sender = page.locator('#thread .am-outgoing .am-meta').first();

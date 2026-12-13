@@ -35,7 +35,7 @@ func forgetSharedChat(tx *sql.Tx, peer, task string) error {
 }
 
 func appendRetainedChats(tx *sql.Tx, project, routes string, peers *[]NetPeerTasks) error {
-	rows, err := tx.Query(`SELECT c.peer,c.name,c.summary FROM shared_chat_catalog c WHERE c.project=?
+	rows, err := tx.Query(`SELECT c.peer,c.name,c.summary FROM shared_chat_catalog c WHERE c.project=? AND c.checked>=0
  AND c.broker=(SELECT value FROM meta WHERE key='net_broker')
  AND (c.peer,c.task) NOT IN (SELECT n.peer,COALESCE(json_extract(j.value,'$.id'),'') FROM net_tasks n,json_each(n.tasks) j)
  AND NOT EXISTS(SELECT 1 FROM net_tasks_hidden h WHERE h.peer=c.peer AND h.task=c.task)
@@ -125,7 +125,7 @@ func (s *Store) TakeSharedChatChecks(broker, self string) ([]SharedChatReference
 	var refs []SharedChatReference
 	err := s.tx(func(tx *sql.Tx) error {
 		rows, err := tx.Query(`SELECT peer, task FROM shared_chat_catalog WHERE broker=? AND broker=(SELECT value FROM meta WHERE key='net_broker')
- AND ?=(SELECT value FROM meta WHERE key='net_self') AND checked<=unixepoch()-30 ORDER BY checked,peer,task LIMIT 8`, broker, self)
+ AND ?=(SELECT value FROM meta WHERE key='net_self') AND checked>=0 AND checked<=unixepoch()-30 ORDER BY checked,peer,task LIMIT 8`, broker, self)
 		if err != nil {
 			return err
 		}

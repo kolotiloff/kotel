@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>Kotel</title><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/app.css"><script src="/i18n.js" defer></script><link rel="stylesheet" href="/file-viewer.css"><script src="/file-viewer.js" defer></script><script src="/app.js" defer></script><script src="/local-agents.js" defer></script><script src="/benchmarks.js" defer></script></head>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>Kotel</title><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/app.css"><script src="/i18n.js" defer></script><link rel="stylesheet" href="/file-viewer.css"><script src="/file-viewer.js" defer></script><script src="/window-state.js" defer></script><script src="/app.js" defer></script><script src="/local-agents.js" defer></script><script src="/benchmark-messages.js" defer></script><script src="/benchmarks.js" defer></script></head>
 <body><div id="am-concept" data-chat-font="inter" data-window-setup="off"><div class="am-window"><div id="boot-cover" class="am-boot" role="status" aria-live="polite"><span class="am-activity-mark" aria-hidden="true"></span><p class="am-boot-title">Kotel</p><p id="boot-text" class="am-boot-text">Запуск…</p></div>
 <template id="closed-folder-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 20Q2 20 2 17V7Q2 4 5 4h3.4c1.8 0 2.8 2.5 4.6 2.5h6q3 0 3 3V17q0 3-3 3Z"/></svg></template>
 <header class="am-titlebar"><div class="am-brand">Kotel</div><span class="am-demo">Локальный клиент, альфа</span></header>
@@ -18,7 +18,7 @@
 <div id="agent-limits" class="am-select-menu am-agent-limits" popover="auto" role="dialog" aria-labelledby="agent-limits-title" tabindex="-1">
 <header class="am-agent-limits-header">
   <h2 id="agent-limits-title">Лимиты агентов</h2>
-  <select id="limits-computer" aria-label="Фильтр по компьютеру"><option value="">Все компьютеры</option></select>
+  <select id="limits-computer" data-align="end" aria-label="Фильтр по компьютеру"><option value="local">Этот компьютер</option></select>
 </header>
 <div id="agent-limits-body" class="am-agent-limits-body" tabindex="0" role="region" aria-label="Лимит использования"></div>
 </div>
@@ -151,35 +151,38 @@
 </div>
 </div>
 <div id="answer-token-menu" class="am-select-menu am-token-popover" popover="auto" role="dialog" aria-labelledby="answer-context-summary" aria-describedby="answer-context-count answer-task-total" tabindex="-1">
-  <div id="answer-telemetry-tabs" class="am-segmented-tabs am-telemetry-tabs" role="tablist" aria-label="Статистика задачи" data-animated hidden>
+  <div id="answer-telemetry-tabs" class="am-segmented-tabs am-telemetry-tabs" role="tablist" aria-label="Статистика задачи" hidden>
     <button type="button" role="tab" data-telemetry-tab="overview" aria-selected="true">Обзор</button>
     <button type="button" role="tab" data-telemetry-tab="usage" aria-selected="false" tabindex="-1">Расход</button>
     <button type="button" role="tab" data-telemetry-tab="steps" aria-selected="false" tabindex="-1" hidden>Шаги</button>
   </div>
   <div id="answer-telemetry-overview" class="am-telemetry-panel" role="tabpanel">
     <div id="answer-telemetry-kpis" class="am-telemetry-kpis" hidden>
-      <div class="am-telemetry-kpi"><span class="am-telemetry-kpi-label">Скорость</span><strong id="answer-kpi-speed" class="am-telemetry-kpi-value">—</strong></div>
+      <div class="am-telemetry-kpi"><span id="answer-speed-label" class="am-telemetry-kpi-label">Скорость</span><strong id="answer-kpi-speed" class="am-telemetry-kpi-value">—</strong></div>
       <div class="am-telemetry-kpi"><span class="am-telemetry-kpi-label">Средняя</span><strong id="answer-kpi-avg" class="am-telemetry-kpi-value">—</strong></div>
-      <div class="am-telemetry-kpi"><span class="am-telemetry-kpi-label">Первый токен</span><strong id="answer-kpi-ttft" class="am-telemetry-kpi-value">—</strong></div>
-      <div class="am-telemetry-kpi"><span class="am-telemetry-kpi-label">Кэш</span><strong id="answer-kpi-cache" class="am-telemetry-kpi-value">—</strong></div>
+      <div class="am-telemetry-kpi"><span class="am-telemetry-kpi-label" id="answer-latency-label">Первый токен</span><strong id="answer-kpi-ttft" class="am-telemetry-kpi-value">—</strong></div>
+      <div class="am-telemetry-kpi"><span class="am-telemetry-kpi-label">Из кэша</span><strong id="answer-kpi-cache" class="am-telemetry-kpi-value">—</strong></div>
     </div>
-    <div class="am-telemetry-context-head"><p id="answer-context-summary"></p><p id="answer-context-count" class="am-muted"></p></div>
+    <div class="am-telemetry-context-head"><p id="answer-context-summary"></p><strong id="answer-context-percent"></strong></div>
     <div id="answer-context-bar" class="am-telemetry-bar" hidden></div>
     <div id="answer-context-breakdown" class="am-telemetry-breakdown" hidden></div>
+    <div id="answer-context-usage" class="am-telemetry-row" hidden><span class="am-muted">Занято</span><strong id="answer-context-count"></strong></div>
+    <div id="answer-context-free" class="am-telemetry-row" hidden><span class="am-muted">Свободно</span><strong id="answer-free-count"></strong></div>
     <p id="answer-task-total" class="am-muted" hidden></p>
   </div>
   <div id="answer-telemetry-usage" class="am-telemetry-panel" role="tabpanel" hidden>
     <div class="am-telemetry-usage-summary">
-      <div class="am-telemetry-kpi"><span class="am-telemetry-kpi-label">Всего токенов</span><strong id="answer-usage-total" class="am-telemetry-kpi-value">—</strong><span id="answer-usage-calls" class="am-telemetry-kpi-sub am-muted"></span></div>
-      <div class="am-telemetry-kpi"><span class="am-telemetry-kpi-label">Попадание в кэш</span><strong id="answer-usage-cache-pct" class="am-telemetry-kpi-value">—</strong><span id="answer-usage-cache-sub" class="am-telemetry-kpi-sub am-muted"></span></div>
+      <div class="am-telemetry-kpi"><span class="am-telemetry-kpi-label">Всего токенов</span><strong id="answer-usage-total" class="am-telemetry-kpi-value">—</strong></div>
+      <div class="am-telemetry-kpi"><span class="am-telemetry-kpi-label">Из кэша</span><strong id="answer-usage-cache-pct" class="am-telemetry-kpi-value">—</strong></div>
     </div>
+    <p class="am-telemetry-title">Расход по задаче</p>
     <div id="answer-usage-bar" class="am-telemetry-bar"></div>
     <div id="answer-usage-rows" class="am-telemetry-usage-rows"></div>
   </div>
   <div id="answer-telemetry-steps" class="am-telemetry-panel" role="tabpanel" hidden>
     <div class="am-telemetry-steps-wrap">
       <table class="am-telemetry-steps-table">
-        <thead><tr><th>#</th><th>Действие</th><th>Скорость</th><th>TTFT</th><th>Кэш</th></tr></thead>
+        <thead><tr id="answer-steps-head"></tr></thead>
         <tbody id="answer-steps-body"></tbody>
       </table>
     </div>
@@ -200,7 +203,7 @@
 <aside class="am-queue-panel" id="task-panel" aria-label="Задачи"><div class="am-queue-header"><div class="am-task-list-head"><h3><span id="task-list-heading">Задачи</span> <span class="am-queue-count" id="task-count"></span></h3><button id="archive-clear" class="am-icon-btn am-chrome-icon" type="button" aria-label="Очистить архив" title="Очистить архив" aria-haspopup="dialog" aria-controls="confirm-dialog" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6m4-6v6"/></svg></button><span id="archive-agent-name" class="am-small am-muted" hidden></span><div class="am-task-filter"><label for="agent-filter" class="am-visually-hidden">Агент</label><select id="agent-filter"><option value="">Все агенты</option><option value="claude" data-provider="claude">Claude Code</option><option value="codex" data-provider="codex">Codex</option><option value="cursor" data-provider="cursor">Grok Build</option><option value="antigravity" data-provider="antigravity">Google Antigravity</option></select></div></div></div><div class="am-queue-list am-task-list" id="task-list"></div></aside></div></section>
 <section data-screen="agents" class="am-screen" hidden><h2 id="agents-settings-title">Агенты</h2>
 <div id="access-bar" class="am-access-bar" hidden><div class="am-access-row"><div class="am-access-text"><p id="access-title" class="am-access-title">Полный доступ для агентов</p><p class="am-access-note">Разрешает агентам этого компьютера работать с файлами и сетью без подтверждения.</p></div><button id="access-toggle" class="am-switch" type="button" role="switch" aria-checked="false" aria-labelledby="access-title"></button></div><div class="am-access-row am-setting-row"><div class="am-access-text"><p id="net-full-title" class="am-access-title">Полный доступ для задач из сети</p><p class="am-access-note">Если выключить, задачи с других компьютеров всегда выполняются с ограничениями.</p></div><button id="net-full-toggle" class="am-switch" type="button" role="switch" aria-checked="true" aria-labelledby="net-full-title"></button></div></div>
-<div class="am-segmented-tabs am-agents-scope-tabs" role="tablist" aria-label="Тип агентов" data-animated>
+<div class="am-segmented-tabs am-agents-scope-tabs" role="tablist" aria-label="Тип агентов">
   <button id="agents-tab-cloud" type="button" role="tab" aria-controls="agents-cloud-panel" aria-selected="true">Облачные</button>
   <button id="agents-tab-local" type="button" role="tab" aria-controls="local-agents-section" aria-selected="false" tabindex="-1">Локальные</button>
 </div>
@@ -243,11 +246,11 @@
 <button id="project-settings-retry" type="button" hidden>Повторить</button>
 <p id="project-none" class="am-small am-muted" hidden>Проекта пока нет. Создайте его в списке проектов слева.</p>
 <div id="project-page-fields" class="am-sub" hidden><p id="project-page-key" class="am-small am-muted" hidden></p><div class="am-field"><span>Папка проекта</span><div class="am-folder-pick"><input id="project-page-folder" type="text" autocomplete="off" spellcheck="false" placeholder="Полный путь к папке" aria-label="Папка проекта"><button id="project-page-pick" type="button">Выбрать</button></div></div><p id="project-page-status" class="am-small am-form-status" role="status" aria-live="polite"></p></div></section>
-<div id="project-page" class="am-settings-group" hidden><section id="coord-box"></section><section class="am-card" aria-labelledby="project-rules-title"><h3 id="project-rules-title" class="am-settings-card-title">Общие указания исполнителям</h3><div class="am-field"><label class="am-visually-hidden" for="project-page-rules">Общие указания исполнителям</label><textarea id="project-page-rules" rows="5" maxlength="2000" spellcheck="false" placeholder="Например: отчёт до 8 строк, подробности в Docs/Audits/, в отчёте только путь."></textarea></div><p class="am-small am-muted">Программа добавляет их к каждой новой задаче проекта, в том числе отправленной на другой компьютер. Уже начатые задачи не меняются.</p><p id="project-rules-status" class="am-small am-form-status" role="status" aria-live="polite"></p></section><section class="am-card" aria-label="Удалить проект"><div class="am-setting-row"><div class="am-access-text"><p class="am-access-title">Удалить проект</p><p class="am-access-note">Проект пропадёт из списка. История задач сохранится.</p></div><button id="project-page-remove" class="am-danger" type="button">Удалить</button></div></section></div></div></section><section data-screen="stats" class="am-screen" hidden><div class="am-settings am-stats"><div class="am-stats-head"><div class="am-stats-scope"><div class="am-stats-periods" role="group" aria-label="Период"><button class="am-tab" type="button" data-period="day" aria-pressed="false">Сегодня</button><button class="am-tab" type="button" data-period="week" aria-pressed="true">7 дней</button><button class="am-tab" type="button" data-period="month" aria-pressed="false">30 дней</button></div><div class="am-stats-filters"><div id="stats-project-filter" hidden><select id="stats-project" aria-label="Проекты для статистики"></select></div><div id="stats-computer-filter" hidden><select id="stats-computer" aria-label="Компьютеры для статистики"></select></div><label for="stats-agent" class="am-visually-hidden">Агент</label><select id="stats-agent"><option value="">Все агенты</option><option value="claude" data-provider="claude">Claude Code</option><option value="codex" data-provider="codex">Codex</option><option value="cursor" data-provider="cursor">Grok Build</option><option value="antigravity" data-provider="antigravity">Google Antigravity</option><option value="local" data-provider="local">Kotel</option></select><label for="stats-model" class="am-visually-hidden">Модель</label><select id="stats-model"><option value="">Все модели</option></select></div></div><div class="am-stats-actions">
+<div id="project-page" class="am-settings-group" hidden><section id="coord-box"></section><section class="am-card" aria-labelledby="project-rules-title"><h3 id="project-rules-title" class="am-settings-card-title">Общие указания исполнителям</h3><div class="am-field"><label class="am-visually-hidden" for="project-page-rules">Общие указания исполнителям</label><textarea id="project-page-rules" rows="5" maxlength="2000" spellcheck="false" placeholder="Например: отчёт до 8 строк, подробности в Docs/Audits/, в отчёте только путь."></textarea></div><p class="am-small am-muted">Программа добавляет их к каждой новой задаче проекта, в том числе отправленной на другой компьютер. Уже начатые задачи не меняются.</p><p id="project-rules-status" class="am-small am-form-status" role="status" aria-live="polite"></p></section><section class="am-card" aria-label="Удалить проект"><div class="am-setting-row"><div class="am-access-text"><p class="am-access-title">Удалить проект</p><p class="am-access-note">Проект пропадёт из списка. История задач сохранится.</p></div><button id="project-page-remove" class="am-danger" type="button">Удалить</button></div></section></div></div></section><section data-screen="stats" class="am-screen" hidden><div class="am-settings am-stats"><div class="am-stats-head"><div class="am-stats-scope"><div class="am-segmented-tabs am-stats-periods" role="group" aria-label="Период"><button type="button" data-period="day" aria-pressed="false">Сегодня</button><button type="button" data-period="week" aria-pressed="true">7 дней</button><button type="button" data-period="month" aria-pressed="false">30 дней</button></div><div class="am-stats-filters"><div id="stats-project-filter" hidden><select id="stats-project" aria-label="Проекты для статистики"></select></div><div id="stats-computer-filter" hidden><select id="stats-computer" aria-label="Компьютеры для статистики"></select></div><label for="stats-agent" class="am-visually-hidden">Агент</label><select id="stats-agent"><option value="">Все агенты</option><option value="claude" data-provider="claude">Claude Code</option><option value="codex" data-provider="codex">Codex</option><option value="cursor" data-provider="cursor">Grok Build</option><option value="antigravity" data-provider="antigravity">Google Antigravity</option><option value="local" data-provider="local">Kotel</option></select><label for="stats-model" class="am-visually-hidden">Модель</label><select id="stats-model"><option value="">Все модели</option></select></div></div><div class="am-stats-actions">
 <button id="stats-export" class="am-icon-btn" type="button" title="Экспорт JSON" aria-label="Экспорт JSON" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></svg></button>
-</div></div><p id="stats-export-status" class="am-small am-muted am-form-status" role="status" aria-live="polite"></p><div class="am-stats-reports"><div class="am-settings-group"><section class="am-card" aria-labelledby="stats-total-title"><h3 id="stats-total-title" class="am-stats-hero" tabindex="-1"></h3><p id="stats-total-note" class="am-small am-muted"></p><div id="stats-spend" class="am-stats-spend" hidden><div class="am-stats-spend-grid"><div class="am-stats-metric"><span class="am-stats-metric-label">Попадание в кэш</span><strong id="stats-cache-pct" class="am-stats-metric-value am-stats-accent">—</strong><span id="stats-cache-sub" class="am-small am-muted"></span></div><div class="am-stats-metric"><span class="am-stats-metric-label"><span class="am-telemetry-dot am-dot-input"></span>Новый ввод</span><strong id="stats-new-in" class="am-stats-metric-value">—</strong><span id="stats-new-in-pct" class="am-small am-muted"></span></div><div class="am-stats-metric"><span class="am-stats-metric-label"><span class="am-telemetry-dot am-dot-cache"></span>Чтение кэша</span><strong id="stats-cache-read" class="am-stats-metric-value">—</strong><span id="stats-cache-read-pct" class="am-small am-muted"></span></div><div class="am-stats-metric"><span class="am-stats-metric-label"><span class="am-telemetry-dot am-dot-output"></span>Вывод</span><strong id="stats-output" class="am-stats-metric-value">—</strong><span id="stats-output-pct" class="am-small am-muted"></span></div></div><div id="stats-spend-bar" class="am-telemetry-bar"></div></div><div id="stats-days" class="am-stats-days" hidden></div></section><div class="am-stats-pair"><section class="am-card" aria-labelledby="stats-agents-title"><h3 id="stats-agents-title">По агентам</h3><div id="stats-agents" class="am-stats-bars"></div></section><section id="stats-models-card" class="am-card" aria-labelledby="stats-models-title"><h3 id="stats-models-title">По моделям</h3><div id="stats-models" class="am-stats-bars"></div></section><section id="stats-computers-card" class="am-card" aria-labelledby="stats-computers-title"><h3 id="stats-computers-title">По компьютерам</h3><div id="stats-computers" class="am-stats-bars"></div></section></div><section class="am-card" aria-labelledby="stats-top-title"><h3 id="stats-top-title">Задачи</h3><div class="am-stats-table-wrap"><table class="am-stats-table" aria-labelledby="stats-top-title"><colgroup><col class="am-stats-date-col"><col><col class="am-stats-duration-col"><col class="am-stats-tokens-col"></colgroup><thead><tr><th scope="col" aria-sort="descending"><button type="button" class="am-stats-sort" data-stats-sort="recent" data-stats-reverse="oldest">Дата и время<span aria-hidden="true">↓</span></button></th><th scope="col">Задача</th><th scope="col"><button type="button" class="am-stats-sort" data-stats-sort="longest" data-stats-reverse="shortest">Длительность<span aria-hidden="true"></span></button></th><th scope="col"><button type="button" class="am-stats-sort" data-stats-sort="tokens" data-stats-reverse="fewest">Токены<span aria-hidden="true"></span></button></th></tr></thead><tbody id="stats-top"></tbody></table></div></section><p id="stats-foot" class="am-small am-muted"></p></div></div></div></section><section data-screen="server" class="am-screen" hidden><div class="am-settings am-server"><h2 id="computer-title" tabindex="-1">Сеть</h2>
+</div></div><p id="stats-export-status" class="am-small am-muted am-form-status" role="status" aria-live="polite"></p><div class="am-stats-reports"><div class="am-settings-group"><section class="am-card" aria-labelledby="stats-total-title"><h3 id="stats-total-title" class="am-stats-hero" tabindex="-1"></h3><p id="stats-total-note" class="am-small am-muted"></p><p id="stats-network-note" class="am-small am-muted" role="status" hidden></p><div id="stats-spend" class="am-stats-spend" hidden><div class="am-stats-spend-grid"><div class="am-stats-metric"><span class="am-stats-metric-label">Попадание в кэш</span><strong id="stats-cache-pct" class="am-stats-metric-value">—</strong><span id="stats-cache-sub" class="am-small am-muted"></span></div><div class="am-stats-metric"><span class="am-stats-metric-label">Новый ввод</span><strong id="stats-new-in" class="am-stats-metric-value">—</strong><span id="stats-new-in-pct" class="am-small am-muted"></span></div><div class="am-stats-metric"><span class="am-stats-metric-label">Чтение кэша</span><strong id="stats-cache-read" class="am-stats-metric-value">—</strong><span id="stats-cache-read-pct" class="am-small am-muted"></span></div><div class="am-stats-metric"><span class="am-stats-metric-label">Вывод</span><strong id="stats-output" class="am-stats-metric-value">—</strong><span id="stats-output-pct" class="am-small am-muted"></span></div></div><div id="stats-spend-bar" class="am-telemetry-bar"></div></div><div id="stats-days" class="am-stats-days" hidden></div></section><div class="am-stats-pair"><section class="am-card" aria-labelledby="stats-agents-title"><h3 id="stats-agents-title">По агентам</h3><div id="stats-agents" class="am-stats-bars"></div></section><section id="stats-models-card" class="am-card" aria-labelledby="stats-models-title"><h3 id="stats-models-title">По моделям</h3><div id="stats-models" class="am-stats-bars"></div></section><section id="stats-computers-card" class="am-card" aria-labelledby="stats-computers-title"><h3 id="stats-computers-title">По компьютерам</h3><div id="stats-computers" class="am-stats-bars"></div></section></div><section class="am-card" aria-labelledby="stats-top-title"><h3 id="stats-top-title">Задачи</h3><div class="am-stats-table-wrap"><table class="am-stats-table" aria-labelledby="stats-top-title"><colgroup><col class="am-stats-date-col"><col><col class="am-stats-duration-col"><col class="am-stats-tokens-col"></colgroup><thead><tr><th scope="col" aria-sort="descending"><button type="button" class="am-stats-sort" data-stats-sort="recent" data-stats-reverse="oldest">Дата и время<span aria-hidden="true">↓</span></button></th><th scope="col">Задача</th><th scope="col"><button type="button" class="am-stats-sort" data-stats-sort="longest" data-stats-reverse="shortest">Длительность<span aria-hidden="true"></span></button></th><th scope="col"><button type="button" class="am-stats-sort" data-stats-sort="tokens" data-stats-reverse="fewest">Токены<span aria-hidden="true"></span></button></th></tr></thead><tbody id="stats-top"></tbody></table></div></section><p id="stats-foot" class="am-small am-muted"></p></div></div></div></section><section data-screen="server" class="am-screen" hidden><div class="am-settings am-server"><h2 id="computer-title" tabindex="-1">Сеть</h2>
 
-<div class="am-segmented-tabs" role="tablist" aria-label="Сеть и команда" data-team-tabs="scope" data-animated>
+<div class="am-segmented-tabs" role="tablist" aria-label="Сеть и команда" data-team-tabs="scope">
   <button id="team-tab-local" type="button" role="tab" aria-controls="team-local" aria-selected="true">Моя сеть</button>
   <button data-i18n-context="team" id="team-tab-shared" type="button" role="tab" aria-controls="team-shared" aria-selected="false" tabindex="-1">Команда</button>
 </div>
@@ -272,7 +275,7 @@
   </section>
 </div>
 <div id="team-shared" class="am-sub" role="tabpanel" aria-labelledby="team-tab-shared" hidden>
-  <section id="team-grant-card" class="am-card" aria-label="Настройки моей сети в команде">
+  <section hidden id="team-grant-card" class="am-card" aria-label="Настройки моей сети в команде">
     <label class="am-field am-inline-setting" for="team-local-name">
       <span class="am-access-title">Название сети</span>
       <input id="team-local-name" type="text" maxlength="64" autocomplete="off">
@@ -290,11 +293,11 @@
   </section>
   <p id="team-status" class="am-form-status am-small" role="status"></p>
   <p id="team-paired-status" class="am-small am-muted" role="status" hidden></p>
-  <section class="am-card" id="team-connection" aria-label="Подключение команды">
+  <section class="am-card" id="team-connection" hidden aria-label="Подключение команды">
     <div class="am-sub">
       <div class="am-network-mode">
         <span id="team-mode-label" class="am-access-title">Режим подключения</span>
-        <div class="am-segmented-tabs" role="tablist" aria-labelledby="team-mode-label" data-team-tabs="setup" data-animated>
+        <div class="am-segmented-tabs" role="tablist" aria-labelledby="team-mode-label" data-team-tabs="setup">
           <button id="team-tab-join" type="button" role="tab" aria-controls="team-join" aria-selected="true">Подключение</button>
           <button id="team-tab-create" type="button" role="tab" aria-controls="team-create" aria-selected="false" tabindex="-1">Шлюз</button>
         </div>
@@ -374,7 +377,7 @@
   </div>
   <div class="am-bench-shell">
     <div class="am-bench-bar">
-      <div class="am-bench-mode-tabs" role="tablist" aria-label="Режим просмотра">
+      <div class="am-segmented-tabs am-bench-mode-tabs" role="tablist" aria-label="Режим просмотра">
         <button type="button" role="tab" data-bench-mode="bars" aria-selected="true">Рейтинг</button>
         <button type="button" role="tab" data-bench-mode="perf" aria-selected="false" tabindex="-1">Скорость и цена</button>
         <button type="button" role="tab" data-bench-mode="history" aria-selected="false" tabindex="-1">История</button>
@@ -387,9 +390,12 @@
     </div>
     <div id="bench-toolbar" class="am-bench-bar" hidden>
       <div id="bench-run-controls" class="am-bench-controls">
+        <span id="bench-source-wrap" hidden><select id="bench-source" aria-label="Компьютер"></select></span>
         <span id="bench-cat-wrap"><select id="bench-cat-select" aria-label="Категория бенчмарков"></select></span>
-        <select id="bench-run-select" aria-label="Замер"></select>
-        <select id="bench-compare-select" aria-label="Сравнение"></select>
+        <span id="bench-result-controls" class="am-bench-controls">
+          <select id="bench-run-select" aria-label="Замер"></select>
+          <select id="bench-compare-select" aria-label="Сравнение"></select>
+        </span>
       </div>
     </div>
     <div id="bench-legend" class="am-bench-legend"></div>
@@ -403,6 +409,7 @@
       </div>
       <div class="am-update-bar" aria-hidden="true"><span id="bench-live-fill"></span></div>
       <p id="bench-live-detail" class="am-small am-muted"></p>
+      <p class="am-small am-muted">Это окно можно закрыть. Бенчмарк продолжится в фоне.</p>
     </div>
     <div id="bench-panel-bars" class="am-bench-scroll" role="tabpanel"></div>
     <div id="bench-panel-perf" class="am-bench-scroll" role="tabpanel" hidden></div>
@@ -416,39 +423,40 @@
     <button id="bench-create-close" class="am-icon-btn am-close-x" type="button" aria-label="Закрыть" title="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
   </div>
   <div class="am-dialog-body am-setup-body">
-    <label class="am-field" for="bench-create-note">Название / заметка к замеру
-      <input id="bench-create-note" type="text" maxlength="140" placeholder="Например: Qwen4 на qwen4_fast vs Codex High">
-    </label>
     <div class="am-bench-create-grid">
+      <label class="am-field am-inline-setting" for="bench-create-note">
+        <span class="am-access-title">Название или заметка</span>
+        <input id="bench-create-note" type="text" maxlength="140" placeholder="Например, Qwen 3 и Luna">
+      </label>
       <div class="am-field">
         <div class="am-bench-field-head">
-          <span>Модели и компьютеры</span>
-          <span id="bench-create-models-count" class="am-small am-muted"></span>
+          <span>Компьютеры</span>
+          <select id="bench-create-computer" data-align="end" aria-label="Компьютер для бенчмарка"></select>
         </div>
-        <div id="bench-create-participants" class="am-card am-bench-participants"></div>
+        <div class="am-card am-bench-choice-card">
+          <div id="bench-create-participants" class="am-bench-participants"></div>
+        </div>
       </div>
       <div class="am-field">
         <div class="am-bench-field-head">
-          <span>Какие бенчмарки включить</span>
-          <div class="am-bench-quick-picks">
-            <button type="button" data-bench-preset="coding">Кодинг</button>
-            <button type="button" data-bench-preset="kotel">Kotel</button>
-            <button type="button" data-bench-preset="all">Все</button>
-          </div>
+          <span>Бенчмарки</span>
+          <select id="bench-create-preset" data-align="end" aria-label="Набор бенчмарков"></select>
         </div>
-        <div id="bench-create-suites" class="am-card am-bench-participants"></div>
+        <div class="am-card am-bench-choice-card">
+          <div id="bench-create-suites" class="am-bench-participants"></div>
+        </div>
+      </div>
+      <div class="am-card am-bench-profile-option">
+        <span id="bench-profile-label">Сохранить как профиль для повторного запуска</span>
+        <button type="button" id="bench-create-save-profile" class="am-switch" role="switch" aria-checked="true" aria-labelledby="bench-profile-label"></button>
       </div>
     </div>
-    <label class="am-bench-check-row">
-      <input id="bench-create-save-profile" type="checkbox" class="am-checkbox" checked>
-      <span>Сохранить как профиль, чтобы потом повторять в один клик</span>
-    </label>
-    <div class="am-bench-create-foot">
-      <span id="bench-create-summary" class="am-small am-muted"></span>
-      <div class="am-actions">
-        <button id="bench-create-cancel" type="button">Отмена</button>
-        <button id="bench-create-start" class="am-primary" type="button">Запустить</button>
-      </div>
+  </div>
+  <div class="am-bench-create-foot">
+    <span id="bench-create-summary" class="am-small am-muted" role="status"></span>
+    <div class="am-actions">
+      <button id="bench-create-cancel" type="button">Отмена</button>
+      <button id="bench-create-start" class="am-primary" type="button">Запустить</button>
     </div>
   </div>
 </dialog>
@@ -501,6 +509,10 @@
         <label class="am-access-text" for="local-ep-engine">Движок</label>
         <select id="local-ep-engine"><option value="llama.cpp">llama.cpp</option><option value="qwen4_fast">qwen4_fast (NInfer)</option><option value="strata">Strata</option></select>
       </div>
+      <div id="local-ep-mem-row" class="am-setting-row">
+        <label class="am-access-text" for="local-ep-mem">Размещение</label>
+        <select id="local-ep-mem"><option value="vram">Только VRAM</option><option value="vram+kv-ram">Модель в VRAM, контекст в RAM</option><option value="vram+ram">VRAM и RAM</option><option value="ram">Только RAM</option></select>
+      </div>
       <div class="am-setting-row">
         <div class="am-access-text">
           <label for="local-ep-ctx">Контекст (токенов)</label>
@@ -508,18 +520,12 @@
         </div>
         <input id="local-ep-ctx" type="number" min="2048" max="1048576" step="1024" placeholder="Авто">
       </div>
-      <div id="local-ep-mem-row" class="am-setting-row">
-        <label class="am-access-text" for="local-ep-mem">Размещение</label>
-        <select id="local-ep-mem"><option value="vram">Только VRAM</option><option value="vram+kv-ram">Модель в VRAM, контекст в RAM</option><option value="vram+ram">VRAM и RAM</option><option value="ram">Только RAM</option></select>
-      </div>
       <div class="am-setting-row">
         <div class="am-access-text">
-          <span>Уровни размышления</span>
-          <p id="local-ep-presets-summary" class="am-access-note">Low, Medium, High</p>
+          <label for="local-ep-levels">Уровни рассуждения</label>
+          <p class="am-access-note">Только уровни сервера через запятую. Если не уверены, оставьте пустым.</p>
         </div>
-        <div class="am-actions">
-          <button id="local-ep-presets-open" type="button" aria-haspopup="dialog">Изменить</button>
-        </div>
+        <input id="local-ep-levels" type="text" autocomplete="off" placeholder="По умолчанию сервера">
       </div>
       <div class="am-setting-row">
         <div class="am-access-text">
@@ -535,7 +541,7 @@
       </div>
       <div class="am-setting-row">
         <span class="am-access-text" id="local-ep-mode-label">Подключение</span>
-        <div class="am-segmented-tabs" role="tablist" aria-labelledby="local-ep-mode-label" data-animated>
+        <div class="am-segmented-tabs" role="tablist" aria-labelledby="local-ep-mode-label">
           <button id="local-ep-tab-managed" type="button" role="tab" aria-selected="true">Файл на этом ПК</button>
           <button id="local-ep-tab-remote" type="button" role="tab" aria-selected="false" tabindex="-1">Внешний сервер</button>
         </div>
@@ -575,28 +581,9 @@
         </div>
       </div>
     </div>
-    <div class="am-actions am-end-actions">
-      <button id="local-ep-save" class="am-primary" type="button">Сохранить</button>
-    </div>
   </div>
-</dialog>
-<dialog id="local-presets-dialog" class="am-session-dialog" aria-labelledby="local-presets-title">
-  <div class="am-dialog-header">
-    <h3 id="local-presets-title" tabindex="-1" autofocus>Уровни размышления</h3>
-    <button id="local-presets-close" class="am-icon-btn am-close-x" type="button" aria-label="Закрыть" title="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-  </div>
-  <div class="am-dialog-body am-setup-body">
-    <p class="am-small am-muted">Настройте названия уровней, лимит шагов и обязательные проверки перед отчётом.</p>
-    <div class="am-field">
-      <div id="local-ep-presets" class="am-local-presets"></div>
-    </div>
-    <div class="am-local-presets-footer">
-      <button id="local-ep-preset-add" type="button">Добавить уровень</button>
-      <div class="am-actions">
-        <button id="local-presets-cancel" type="button">Отмена</button>
-        <button id="local-presets-save" class="am-primary" type="button">Сохранить</button>
-      </div>
-    </div>
+  <div class="am-actions am-end-actions">
+    <button id="local-ep-save" class="am-primary" type="button">Сохранить</button>
   </div>
 </dialog>
 <dialog id="local-agent-dialog" class="am-session-dialog" aria-labelledby="local-agent-title">
@@ -619,6 +606,33 @@
         <div class="am-access-text"><label for="local-ag-harness">Harness</label><p id="local-harness-note" class="am-access-note" hidden>Внешний harness использует свои инструменты. Требуется полный доступ.</p></div>
         <select id="local-ag-harness"><option value="kotel">Kotel Harness</option></select>
       </div>
+      <div id="local-ag-level-row" class="am-setting-row" hidden>
+        <label class="am-access-text" for="local-ag-level">Рассуждение модели</label>
+        <select id="local-ag-level"></select>
+      </div>
+      <div class="am-setting-row" data-kotel-harness>
+        <div class="am-access-text">
+          <label for="local-ag-steps">Максимум шагов</label>
+          <p class="am-access-note">Один шаг — один запрос к модели</p>
+        </div>
+        <input id="local-ag-steps" type="number" min="1" max="1000000" step="1" required>
+      </div>
+      <div class="am-setting-row" data-kotel-harness>
+        <label class="am-access-text" for="local-ag-timeout">Время на команду, с</label>
+        <input id="local-ag-timeout" type="number" min="1" max="86400" step="1" required>
+      </div>
+      <div class="am-setting-row" data-kotel-harness>
+        <div class="am-access-text">
+          <label for="local-ag-checks">После правок</label>
+          <p class="am-access-note">Напомнить агенту</p>
+        </div>
+        <select id="local-ag-checks">
+          <option value="none">Без напоминаний</option>
+          <option value="tests">Запустить тесты</option>
+          <option value="diff">Проверить изменения</option>
+          <option value="both">Тесты и проверка изменений</option>
+        </select>
+      </div>
       <div class="am-setting-row am-local-row-top">
         <div class="am-access-text">
           <label for="local-ag-instructions">Инструкции</label>
@@ -627,9 +641,9 @@
         <textarea id="local-ag-instructions" rows="3" maxlength="2000" placeholder="Например, отвечай кратко и всегда проверяй diff перед отчётом"></textarea>
       </div>
     </div>
-    <div class="am-actions am-end-actions">
-      <button id="local-ag-cancel" type="button">Отмена</button>
-      <button id="local-ag-save" class="am-primary" type="button">Сохранить</button>
-    </div>
+  </div>
+  <div class="am-actions am-end-actions">
+    <button id="local-ag-cancel" type="button">Отмена</button>
+    <button id="local-ag-save" class="am-primary" type="button">Сохранить</button>
   </div>
 </dialog><dialog id="picture-dialog" class="am-viewer" aria-labelledby="picture-name"><div class="am-viewer-head"><h3 id="picture-name" tabindex="-1" autofocus></h3><span id="picture-count" class="am-muted"></span><button id="picture-zoom-out" class="am-icon-btn am-close-x" type="button" aria-label="Уменьшить" title="Уменьшить"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button><button id="picture-zoom-reset" class="am-viewer-scale" type="button" title="Вписать в окно">100%</button><button id="picture-zoom-in" class="am-icon-btn am-close-x" type="button" aria-label="Увеличить" title="Увеличить"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button><button id="picture-copy" class="am-inline-action" type="button" title="Копировать картинку" disabled>Копировать</button><button id="picture-close" class="am-icon-btn am-close-x" type="button" aria-label="Закрыть" title="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><div id="picture-stage" class="am-viewer-stage"><img id="picture-image" alt="" draggable="false"><button id="picture-prev" class="am-viewer-nav am-close-x" type="button" aria-label="Предыдущая картинка" title="Предыдущая картинка"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button><button id="picture-next" class="am-viewer-nav am-close-x" type="button" aria-label="Следующая картинка" title="Следующая картинка"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button><span id="picture-copy-status" class="am-viewer-copy-status" role="status"></span></div></dialog></main></div></div></div></body></html>

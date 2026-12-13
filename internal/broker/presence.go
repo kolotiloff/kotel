@@ -80,6 +80,7 @@ type PresenceLocalAgent struct {
 // It advertises runtime VRAM state, sharing status, and active task count so any
 // paired computer or coordinator can inspect models and request Load/Unload.
 type PresenceLocalModel struct {
+	ReasoningLevels string   `json:"reasoning_levels,omitempty"`
 	ID              string   `json:"id"`
 	Name            string   `json:"name"`
 	Engine          string   `json:"engine,omitempty"`
@@ -201,6 +202,8 @@ type PresenceReady struct {
 	Accept           bool     `json:"accept"`
 	Projects         []string `json:"projects"`
 	LauncherDisabled bool     `json:"launcher_disabled,omitempty"`
+	SharedHistory    bool     `json:"shared_history,omitempty"`
+	SharedReports    bool     `json:"shared_reports,omitempty"`
 }
 
 func (r *PresenceReady) valid() bool {
@@ -420,7 +423,7 @@ func (p *Presence) publishable() {
 	for i := range p.Agents {
 		var models []string
 		for _, m := range p.Agents[i].Models {
-			if validModelSelection(m) && len(models) < maxPresenceModels {
+			if validAgentSelection(p.Agents[i].Agent, m) && len(models) < maxPresenceModels {
 				models = append(models, m)
 			}
 		}
@@ -453,7 +456,7 @@ func (p Presence) valid() bool {
 			return false
 		}
 		for _, m := range a.Models {
-			if !validModelSelection(m) {
+			if !validAgentSelection(a.Agent, m) {
 				return false
 			}
 		}
@@ -470,7 +473,7 @@ func (p Presence) valid() bool {
 	}
 	seenModels := map[string]bool{}
 	for _, lm := range p.LocalModels {
-		if strings.TrimSpace(lm.ID) == "" || len(lm.ID) > 64 || seenModels[lm.ID] || strings.TrimSpace(lm.Name) == "" || len([]rune(lm.Name)) > 64 || len(lm.Engine) > 32 || len(lm.Model) > 128 || len(lm.Mode) > 16 || len(lm.State) > 16 || lm.ActiveTasks < 0 || lm.BusyQueue < 0 || lm.ActiveTasks > maxAgentCount || lm.BusyQueue > maxAgentCount || len(lm.AgentIDs) > maxPresenceLocalAgents {
+		if !validReasoningLevels(lm.ReasoningLevels) || strings.TrimSpace(lm.ID) == "" || len(lm.ID) > 64 || seenModels[lm.ID] || strings.TrimSpace(lm.Name) == "" || len([]rune(lm.Name)) > 64 || len(lm.Engine) > 32 || len(lm.Model) > 128 || len(lm.Mode) > 16 || len(lm.State) > 16 || lm.ActiveTasks < 0 || lm.BusyQueue < 0 || lm.ActiveTasks > maxAgentCount || lm.BusyQueue > maxAgentCount || len(lm.AgentIDs) > maxPresenceLocalAgents {
 			return false
 		}
 		seenModels[lm.ID] = true
@@ -769,6 +772,66 @@ func (b *Broker) handlePresence(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// omitNativeLevels keeps the model inventory and the selections understood
+// by older brokers. Never change the local report or the agent's settings.
+func (p *Presence) omitNativeLevels() bool {
+	changed := false
+	for i, model := range p.LocalModels {
+		if model.ReasoningLevels != "" {
+			if !changed {
+				p.LocalModels = append([]PresenceLocalModel(nil), p.LocalModels...)
+				changed = true
+			}
+			p.LocalModels[i].ReasoningLevels = ""
+		}
+	}
+	for i, agent := range p.Agents {
+		if agent.Agent != "local" {
+			continue
+		}
+		var supported []string
+		for _, selection := range agent.Models {
+			if validModelSelection(selection) {
+				supported = append(supported, selection)
+			}
+		}
+		if len(supported) != len(agent.Models) {
+			p.Agents = append([]PresenceAgent(nil), p.Agents...)
+			p.Agents[i].Models = supported
+			changed = true
+		}
+		break // one entry per provider
+	}
+	return changed
+}
+
+func validReasoningLevels(value string) bool {
+	if value == "" {
+		return true
+	}
+	if len(value) > 32*32+31 {
+		return false
+	}
+	levels := strings.Split(value, ",")
+	if len(levels) > 32 {
+		return false
+	}
+	for _, level := range levels {
+		if !modelcatalog.ValidLocalEffort(level) {
+			return false
+		}
+	}
+	return true
+}
+
+func validAgentSelection(provider, value string) bool {
+	if provider != "local" {
+		return validModelSelection(value)
+	}
+	_, _, err := modelcatalog.Resolve(provider, value)
+	return value != "" && err == nil
 }
 
 func validModelSelection(value string) bool {

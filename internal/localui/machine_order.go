@@ -71,32 +71,9 @@ func serveMachineOrder(w http.ResponseWriter, r *http.Request, root string, deco
 		return
 	}
 	raw, err := json.Marshal(order)
-	if err != nil || writeMachineOrder(path, raw) != nil {
+	if err != nil || platform.WritePrivateFile(path, raw) != nil {
 		http.Error(w, "could not save computer order", http.StatusServiceUnavailable)
 		return
 	}
 	writeJSON(w, map[string]bool{"ok": true})
-}
-
-func writeMachineOrder(path string, raw []byte) error {
-	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, ".computer-order-*.tmp")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	_, err = tmp.Write(raw)
-	if err == nil {
-		err = tmp.Sync()
-	}
-	if closeErr := tmp.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		return err
-	}
-	if err := platform.ReplaceFile(tmp.Name(), path); err != nil {
-		return err
-	}
-	return platform.SyncDir(dir)
 }

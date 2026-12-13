@@ -26,7 +26,7 @@ func TestWindowTextsTranslated(t *testing.T) {
 		t.Fatalf("dictionary has %d entries", len(dict))
 	}
 	cyrillic := regexp.MustCompile(`[А-Яа-яЁё]`)
-	js := read("app.js")
+	js := read("app.js") + "\n" + read("window-state.js")
 	translation := regexp.MustCompile(`tr\('((?:[^'\\\n]|\\.)*)'(?:,'([a-z]+)')?\)`)
 	for _, m := range translation.FindAllStringSubmatch(js, -1) {
 		key := m[1]

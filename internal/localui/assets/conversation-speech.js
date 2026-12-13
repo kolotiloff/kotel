@@ -68,7 +68,7 @@ window.createDesktopSpeech = function(token, publish, openSettings, showError) {
     stop();
     playbackError=error;
     emit();
-    if(error)showError();
+    if(error)showError?.();
   }
   async function setAudioSuspended(suspended){
     let timer;

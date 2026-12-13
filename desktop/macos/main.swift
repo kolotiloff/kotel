@@ -261,6 +261,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         refreshPageScripts(config.userContentController)
         updates.onStatus = { [weak self] _ in self?.showUpdateStatus() }
         updates.onRun = { [weak self] state in self?.showUpdateRun(state) }
+        updates.prepareRelaunch = { [weak self] done in
+            guard let self else { done(); return }
+            self.drainWindowSettings(done)
+        }
         web = TitlebarWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
         web.uiDelegate = self
@@ -322,16 +326,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         let menu = NSMenu()
         let open = menu.addItem(withTitle: "Открыть окно", action: #selector(showWindow), keyEquivalent: ""); open.target = self
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Закрыть приложение", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+        menu.addItem(withTitle: "Закрыть приложение", action: #selector(quitApplication), keyEquivalent: "")
         button.menu = menu
         statusItem = item
     }
+    // Closing a task window never quits the primary instance. A preview
+    // borrows the installed client and does not own its lifetime.
+    private var quitting = false
+    @objc func quitApplication() {
+        guard !quitting else { return }
+        quitting = true
+        drainWindowSettings { [weak self] in self?.finishQuit() }
+    }
+
+    // Both paths need the page and its private HTTP server until the last
+    // settings batch settles. Only an owner quit sends the shutdown command.
+    func drainWindowSettings(_ done: @escaping () -> Void) {
+        guard let web, origin != nil, child?.isRunning == true else { done(); return }
+        var completion: (() -> Void)? = done
+        let finish = {
+            let callback = completion
+            completion = nil
+            callback?()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: finish)
+        web.callAsyncJavaScript("await window.kotelWindowReady; await window.messengerFlushPreferences?.();",
+                                arguments: [:], in: nil, in: .page) { _ in finish() }
+    }
+
+    private var finishingQuit = false
+    private func finishQuit() {
+        guard !finishingQuit else { return }
+        finishingQuit = true
+        if !localPreview, child?.isRunning == true, let pipe = input?.fileHandleForWriting {
+            try? pipe.write(contentsOf: Data([0x51]))
+        }
+        NSApp.terminate(nil)
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard sender === window else { return true }
+        quitApplication()
+        return false
+    }
+
     func windowWillClose(_ notification: Notification) {
         guard let closed = notification.object as? NSWindow else { return }
-        if closed === window {
-            cancelDictation(in: web)
-            if taskWindows.isEmpty { NSApp.setActivationPolicy(.accessory) }
-        } else if let id = taskWindows.first(where: { $0.value.window === closed })?.key,
+        if let id = taskWindows.first(where: { $0.value.window === closed })?.key,
                   let task = taskWindows.removeValue(forKey: id) {
             cancelDictation(in: task.web)
             task.web.stopLoading()
@@ -356,7 +397,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         appMenu.addItem(.separator())
         updates.attach(menu: appMenu)
         appMenu.addItem(withTitle: "Скрыть Kotel", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-        appMenu.addItem(withTitle: "Закрыть приложение", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: "Закрыть приложение", action: #selector(quitApplication), keyEquivalent: "q")
         let file = NSMenuItem(); file.title = "Файл"; bar.addItem(file)
         let fileMenu = NSMenu(title: "Файл"); file.submenu = fileMenu
         let show = fileMenu.addItem(withTitle: "Открыть окно", action: #selector(showWindow), keyEquivalent: "0"); show.target = self
@@ -539,13 +580,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private var preferencesKey: String {
         "windowPreferences." + (UserDefaults.standard.string(forKey: "dataRoot") ?? "default")
     }
-    private static let windowPreferenceKeys = ["kotel-task-panes", "kotel-active-pane", "kotel-pane-layout", "messenger-notice-dismissal", "kotel-conversation-audio"]
+    private static let windowPreferenceKeys = ["kotel-task-panes", "kotel-active-pane", "kotel-pane-layout", "kotel-limits-computer", "messenger-notice-dismissal", "kotel-conversation-audio"]
     func refreshPageScripts(_ controller: WKUserContentController) {
         let defaults = UserDefaults.standard
-        let savedTheme = defaults.string(forKey: "appearance") ?? "system"
-        let theme = ["system", "light", "dark"].contains(savedTheme) ? savedTheme : "system"
-        let savedFont = defaults.string(forKey: "chatFont") ?? "inter"
-        let font = Self.chatFonts.contains(savedFont) ? savedFont : "inter"
+        // Missing native choices must not override an explicit browser choice
+        // during the first import. The page supplies its own display defaults.
+        let savedTheme = defaults.string(forKey: "appearance") ?? ""
+        let theme = ["system", "light", "dark"].contains(savedTheme) ? savedTheme : ""
+        let savedFont = defaults.string(forKey: "chatFont") ?? ""
+        let font = Self.chatFonts.contains(savedFont) ? savedFont : ""
         controller.removeAllUserScripts()
         let source = "window.messengerInitialTheme = '\(theme)'; window.messengerInitialChatFont = '\(font)'; window.amMacTitlebar = true"
         let preferences = defaults.dictionary(forKey: preferencesKey) as? [String: String] ?? [:]
@@ -749,7 +792,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         if message.name == "updates", message.body as? String == "check" { updates.check() }
         if message.name == "updates", message.body as? String == "install" { updates.install() }
         if message.name == "folder", message.body as? String == "pick" { pickProjectFolder() }
-        // Quits only the app; the background client and its reservations stay.
+        // The old-client restart dialog explicitly offers to leave work running.
         if message.name == "app", message.body as? String == "quit" { NSApp.terminate(nil) }
         if message.name == "appearance", let theme = message.body as? String, ["system", "light", "dark"].contains(theme) {
             UserDefaults.standard.set(theme, forKey: "appearance"); applyTheme(theme)

@@ -95,6 +95,12 @@ func TestSharedChatAcrossThreeClients(t *testing.T) {
 			if err := b.store.BindTaskSession(run, session); err != nil {
 				t.Fatal(err)
 			}
+			if err := b.store.NoteTaskContext(run, &core.ContextWindow{UsedTokens: 223, CapacityTokens: 475}); err != nil {
+				t.Fatal(err)
+			}
+			if err := b.recordCloudTaskTelemetry(firstRun, 4*time.Second, &core.TaskUsage{InputTokens: 200, CachedTokens: 120, OutputTokens: 40}); err != nil {
+				t.Fatal(err)
+			}
 			for i := 0; i < 52; i++ {
 				if err := b.store.AppendTaskRunItem(run, "text", "commentary", "Previous worker message", ""); err != nil {
 					t.Fatal(err)
@@ -164,6 +170,13 @@ func TestSharedChatAcrossThreeClients(t *testing.T) {
 			}
 			started := time.Now()
 			tail := read("", "", "")
+			originFeed, err := a.store.TaskFeed(id)
+			if err != nil || originFeed.Task.Telemetry == nil || len(originFeed.Task.Telemetry.Steps) != 1 || originFeed.Task.Telemetry.TokensPerSec != 10 {
+				t.Fatalf("missing turn at origin: %+v %v", originFeed.Task.Telemetry, err)
+			}
+			if tail.ContextWindow == nil || tail.ContextWindow.UsedTokens != 223 || tail.Telemetry == nil || tail.Telemetry.TokensPerSec != 10 || tail.Telemetry.CacheHitPercent != 60 || len(tail.Telemetry.Steps) != 0 {
+				t.Fatalf("shared overview: %+v %+v", tail.ContextWindow, tail.Telemetry)
+			}
 			rawTail, _ := json.Marshal(tail)
 			t.Logf("first page: %d JSON bytes, %v with 75ms loopback rounds", len(rawTail), time.Since(started))
 			if tail.State != "ready" || tail.Before == "" || tail.Parts[len(tail.Parts)-1].Item.Text != "Latest worker response" {
@@ -221,6 +234,17 @@ func TestSharedChatAcrossThreeClients(t *testing.T) {
 			closeTab()
 			if page := <-closed; page.State != "timeout" {
 				t.Fatalf("closed tab did not release its wait: %s", page.State)
+			}
+			// A previous tab's long poll may still be waiting at the origin.
+			// A different cursor must leave a slot for interactive reads.
+			other, stopOther := context.WithTimeout(ctx, 2*time.Second)
+			second, err := c.WatchSharedTaskChat(other, origin.Self, id, tail.Known, "")
+			stopOther()
+			if err != nil || second.State != "unchanged" || second.Watch {
+				t.Fatalf("second watch held the last page slot: %q %v", second.State, err)
+			}
+			if older := read(tail.Before, "", ""); older.State != "ready" || older.Start != middle.Start {
+				t.Fatalf("archive blocked by a watch: %q", older.State)
 			}
 			if err := b.store.AppendTaskRunItem(run, "text_delta", "", " grows", ""); err != nil {
 				t.Fatal(err)
@@ -564,5 +588,78 @@ func TestSaturatedArchiveReadDoesNotBlockIncomingCursor(t *testing.T) {
 	case <-dialing:
 		t.Fatal("started another concurrent rejection")
 	default:
+	}
+}
+
+func TestArchiveTitlesAndTranscriptOverMailbox(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+	defer cancel()
+	source, _ := netComputer(t, ctx, "archive-source")
+	reader, _ := netComputer(t, ctx, "archive-reader")
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(source.server.Enable(broker.ScopeLocal, freeLocalPort(t)))
+	inv, err := source.server.Invite(source.server.Status().Host.Addresses[0])
+	must(err)
+	must(reader.server.Connect(ctx, inv.Code, "Reader"))
+	source.server.ReportPresence(ctx)
+	reader.server.ReportPresence(ctx)
+	source.networkRound(ctx)
+	reader.networkRound(ctx)
+	origin, _ := source.server.Network()
+
+	id, _, err := source.store.StartTask(core.StartTaskRequest{Project: "Game", Provider: "codex", Text: "Archive conversation", OpID: "archive-index"})
+	must(err)
+	_, err = source.store.CancelTask(id)
+	must(err)
+	must(source.store.SetTaskArchive(id, "archive", 0))
+	// Exchange only mailbox traffic. The task is outside the published list.
+	var group sync.WaitGroup
+	defer func() { cancel(); group.Wait() }()
+	for _, sup := range []*Supervisor{source, reader} {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			n, _ := sup.server.Network()
+			for ctx.Err() == nil {
+				sup.exchangeNetworkMessages(ctx, n)
+				time.Sleep(5 * time.Millisecond)
+			}
+		}()
+	}
+	q := core.SharedHistoryQuery{Project: "Game"}
+	titles, err := reader.SharedTaskHistory(ctx, origin.Self, q)
+	must(err)
+	if titles.State != "ready" || len(titles.Tasks) != 1 || titles.Tasks[0].ID != id {
+		t.Fatalf("archive titles: %+v", titles)
+	}
+	if cached, err := reader.CachedSharedTaskChat(origin.Self, id, ""); err != nil || cached.State != "missing" {
+		t.Fatal("listing fetched the transcript")
+	}
+	page, err := reader.SharedTaskChat(ctx, origin.Self, id, "", "", "")
+	must(err)
+	if page.State != "ready" || len(page.Parts) == 0 {
+		t.Fatalf("read %q", page.State)
+	}
+	cached, err := reader.CachedSharedTaskChat(origin.Self, id, "")
+	must(err)
+	if cached.State != "ready" || cached.Known != page.Known {
+		t.Fatal("read was not replicated")
+	}
+	unchanged, err := reader.SharedTaskChat(ctx, origin.Self, id, "", cached.Known, cached.After)
+	must(err)
+	if unchanged.State != "unchanged" || len(unchanged.Parts) != 0 {
+		t.Fatal("unchanged body was retransmitted")
+	}
+	must(source.store.SetTaskArchive(id, "remove", 1))
+	if denied, err := reader.SharedTaskChat(ctx, origin.Self, id, "", "", ""); err != nil || denied.State != "unavailable" {
+		t.Fatal("removal ignored")
+	}
+	if cached, err := reader.CachedSharedTaskChat(origin.Self, id, ""); err != nil || cached.State != "missing" {
+		t.Fatal("removed transcript remained visible")
 	}
 }

@@ -352,8 +352,9 @@ func TestSendQueuedPartialReceiptReplayAndRevoke(t *testing.T) {
 }
 
 func TestSendQueuedOldBrokerAndLostReceipt(t *testing.T) {
-	for _, legacy := range []bool{true, false} {
-		t.Run(fmt.Sprint("legacy-", legacy), func(t *testing.T) {
+	for _, status := range []int{http.StatusNotFound, http.StatusInternalServerError, http.StatusBadGateway} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			legacy := status == http.StatusNotFound
 			host, sender, reader := joined(t)
 			var batches atomic.Int32
 			handler := host.broker.Handler()
@@ -365,8 +366,10 @@ func TestSendQueuedOldBrokerAndLostReceipt(t *testing.T) {
 						return
 					}
 					if attempt == 1 {
-						handler.ServeHTTP(httptest.NewRecorder(), r)
-						http.Error(w, "reply lost", http.StatusBadGateway)
+						if status == http.StatusBadGateway {
+							handler.ServeHTTP(httptest.NewRecorder(), r)
+						}
+						http.Error(w, "no confirmation", status)
 						return
 					}
 				}
@@ -384,6 +387,14 @@ func TestSendQueuedOldBrokerAndLostReceipt(t *testing.T) {
 			if !legacy {
 				if n, err := sender.SendQueued(ctx(t), sn, rn.Self, msgs); err == nil || n != 0 {
 					t.Fatalf("lost receipt: %d %v", n, err)
+				}
+				if batches.Load() != 1 {
+					t.Fatal("unexpected retry after an unconfirmed batch")
+				}
+				if status == http.StatusInternalServerError {
+					if got, err := reader.Inbox(ctx(t), rn, 0); err != nil || len(got) != 0 {
+						t.Fatal("500 must not trigger single-message fallback", got, err)
+					}
 				}
 			}
 			for len(msgs) > 0 {

@@ -128,13 +128,15 @@ func TestPairingIsLocalOnly(t *testing.T) {
 func TestInternetScopeService(t *testing.T) {
 	root := t.TempDir()
 	host := newService(t, root)
-	port := freePort(t)
-	if err := host.EnableWith(Settings{Scope: ScopeInternet, Port: port}); err == nil {
+	if err := host.EnableWith(Settings{Scope: ScopeInternet, Port: freePort(t)}); err == nil {
 		t.Fatal("internet scope without an external address")
 	}
 	if host.Status().Host.Running {
 		t.Fatal("started without an external address")
 	}
+	// Match the upcoming listener. A loopback-only probe can miss a port
+	// already bound on another interface.
+	port := freePortAt(t, "")
 	if err := host.EnableWith(Settings{Scope: ScopeInternet, Port: port, PublicAddress: "my-home.example.com"}); err != nil {
 		t.Fatal(err)
 	}

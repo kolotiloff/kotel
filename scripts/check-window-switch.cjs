@@ -46,7 +46,7 @@ async function assertOpening(loader) {
       let draftStart, draftPosts = 0;
       let draftMessage = 'Первая задача';
       let archiveFrame, archivedFeed, archivedReply, releaseOlder, shortOlderRequested, mismatchedArchive=false, sharedArchive=null;
-      let archiveReads = 0;
+      let archiveReads = 0, archiveRequests = 0;
       const shortArchiveReads=[];
       let archivePosts = 0;
       let deletePosts = 0, steerPosts = 0;
@@ -137,6 +137,7 @@ async function assertOpening(loader) {
               {kind:'task',author:'owner',text:newTask.title,at:began},...newTaskItems,
             ]}});
           }
+          if (id === 'archive-1') archiveRequests++;
           if (id === 'archive-1' && archivedFeed) await archivedFeed;
           if(id==='archive-1'&&mismatchedArchive){
             mismatchedArchive=false;
@@ -196,7 +197,7 @@ async function assertOpening(loader) {
         const filename = ['/', '/task-pane'].includes(url.pathname) ? 'index.html'
           : url.pathname === '/html-preview' ? 'html-preview.html' : url.pathname.slice(1);
         if (filename === 'activity-mark.png') return route.fulfill({contentType:'image/png',body:await fs.readFile(path.join(assets,filename))});
-        if (!['index.html', 'app.js', 'app.css', 'i18n.js', 'file-viewer.js', 'file-viewer.css', 'html-preview.html', 'icon.svg'].includes(filename)) return route.fulfill({status: 404, body: ''});
+        if (!['index.html', 'window-state.js', 'app.js', 'app.css', 'i18n.js', 'file-viewer.js', 'file-viewer.css', 'html-preview.html', 'icon.svg'].includes(filename)) return route.fulfill({status: 404, body: ''});
         const source = await fs.readFile(path.join(assets, filename), 'utf8');
         const body = (firstRun || desktopPreview) && filename === 'index.html'
           ? source.replace('<body>', '<body class="am-mac-titlebar">')
@@ -247,6 +248,13 @@ async function assertOpening(loader) {
       readingText='Развёрнутый ответ для проверки позиции. '.repeat(160);
       const firstThread=page.locator('#thread');
       await firstThread.getByText(readingText.trim(),{exact:true}).waitFor();
+      // An unchanged poll replaces the response object while the same
+      // transcript stays on screen. Scrolling afterwards must still be saved.
+      const repeated=await page.waitForResponse(r=>{
+        const url=new URL(r.url());
+        return url.pathname==='/api/task'&&url.searchParams.get('id')==='frame-1';
+      });
+      await repeated.finished();
       const readingPosition=await firstThread.evaluate(async node=>{
         node.scrollTop=120;
         await new Promise(requestAnimationFrame);
@@ -802,11 +810,15 @@ async function assertOpening(loader) {
       releaseArchive();
       await own.getByText('Не удалось загрузить чат.', {exact:true}).waitFor();
       assert.equal(await page.getByRole('tab', {name:'Мой архивный чат', exact:true}).getAttribute('aria-selected'), 'true');
+      const rejectedAt=archiveRequests;
+      await archivePane.locator('iframe').evaluate(frame=>frame.contentWindow.messengerPollPane(Date.now()));
+      assert.equal(archiveRequests,rejectedAt,'a list poll cannot discard the recovery action for a cross-task reply');
       await own.getByRole('button',{name:'Повторить',exact:true}).click();
       await own.getByText('Задача: Мой архивный чат', {exact: true}).waitFor();
       await archiveOpening.waitFor({state:'hidden'});
       await assertAtEnd(own.locator('#thread'), 'the archive pane opens at the end');
       const archiveThread = own.locator('#thread');
+      const readIcon=await own.locator('[data-read-message] svg path').first().getAttribute('d');
       const historyLoader = own.getByRole('status', {name:'Загружаем предыдущие сообщения…'});
       assert.equal(await archiveThread.getByRole('button', {name:'Загрузить предыдущие сообщения'}).count(), 0);
       await archiveThread.evaluate(node => { node.scrollTop = 160; });
@@ -956,7 +968,7 @@ async function assertOpening(loader) {
       const sample=voiceRow.locator('#speech-sample');
       if(shots&&scheme==='dark')await speech.locator('.am-card').first().screenshot({path:path.join(shots,'settings-voice.png')});
       assert.equal(await sample.getAttribute('aria-label'),'Прослушать пример');
-      assert.equal(await sample.locator('path').getAttribute('d'),await own.locator('[data-read-message] svg path').first().getAttribute('d'));
+      assert.equal(await sample.locator('path').getAttribute('d'),readIcon);
       await sample.click();
       assert.equal(await page.evaluate(()=>window.audioActions.at(-1).id),'sample');
       await page.evaluate(()=>window.kotelConversationAudio({playing:'sample',voices:[
@@ -1054,6 +1066,8 @@ async function assertOpening(loader) {
       });
       await settings.getByRole('button', {name: 'Уведомления', exact: true}).click();
       const notifications = settings.locator('#notifications-page');
+      await noticeDismissal.click();
+      await settings.getByRole('option', {name:'Закрывать вручную',exact:true}).click();
       await noticeDismissal.click();
       await settings.getByRole('option', {name: 'Закрывать автоматически', exact: true}).click();
       assert.equal(await notifications.locator('#notice-dismissal').inputValue(), 'automatic');

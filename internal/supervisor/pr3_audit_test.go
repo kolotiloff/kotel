@@ -93,11 +93,11 @@ func (*auditHeldOutputLauncher) Start(Spec) (Started, error) {
 	return Started{}, errors.New("one-shot not supported")
 }
 func (l *auditHeldOutputLauncher) StartStream(_ context.Context, spec Spec, _ string, _ string) (StreamProcess, error) {
-	cmd := exec.Command("/bin/sleep", "30")
+	cmd := idleFixture()
 	if err := platform.SetNewGroup(cmd); err != nil {
 		return StreamProcess{}, err
 	}
-	if err := cmd.Start(); err != nil {
+	if err := platform.StartGroup(cmd); err != nil {
 		return StreamProcess{}, err
 	}
 	obs, err := platform.ReadObservation(cmd.Process.Pid)

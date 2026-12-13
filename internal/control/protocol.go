@@ -131,13 +131,19 @@ func Call(root string, request Request) (Response, error) {
 
 // NotifyTaskQueues is a best-effort wake after an independent writer commits.
 // Older or absent supervisors can still pick up the durable queue later.
-func NotifyTaskQueues(root string) {
+func NotifyTaskQueues(root string) { notifyQueues(root, "task-queue-wake") }
+
+// NotifyCLIQueues hints that an independent writer committed installation,
+// update or version work. The command carries no executable or job payload.
+func NotifyCLIQueues(root string) { notifyQueues(root, "cli-queue-wake") }
+
+func notifyQueues(root, cmd string) {
 	if root == "" {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
-	_, _ = CallContext(ctx, root, Request{Cmd: "task-queue-wake"})
+	_, _ = CallContext(ctx, root, Request{Cmd: cmd})
 }
 
 // CallContext lets diagnostic/front-end callers bound an unresponsive socket.
@@ -193,7 +199,19 @@ func ServeDuringStartup(ln net.Listener, handler Handler, startup func(Request) 
 					return
 				}
 			}
-			if request.Cmd == "wait-coordinator-event" || request.Cmd == "window-changes" || request.Cmd == "shared-task-chat" || request.Cmd == "shared-task-note" || request.Cmd == "usage-export" || request.Cmd == "codex-composer-commands" || request.Cmd == "local-endpoint-probe" || request.Cmd == "local-endpoint-benchmark" || request.Cmd == "harness-install" {
+			if request.Cmd == "desktop-quit" || request.Cmd == "shutdown" {
+				if owner, ok := handler.(interface{ PrepareShutdown(bool) (func(), error) }); ok {
+					finish, err := owner.PrepareShutdown(request.Cmd == "desktop-quit")
+					if err != nil {
+						writeResponse(conn, Response{Error: err.Error()})
+						return
+					}
+					defer finish()
+					writeResponse(conn, Response{OK: true})
+					return
+				}
+			}
+			if request.Cmd == "cli-update-status" || request.Cmd == "wait-coordinator-event" || request.Cmd == "window-changes" || request.Cmd == "usage-stats" || request.Cmd == "benchmarks-shared" || request.Cmd == "shared-task-history" || request.Cmd == "shared-task-chat" || request.Cmd == "shared-task-note" || request.Cmd == "usage-export" || request.Cmd == "codex-composer-commands" || request.Cmd == "local-endpoint-probe" || request.Cmd == "local-endpoint-benchmark" || request.Cmd == "harness-install" {
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
 				go func() {
@@ -224,6 +242,13 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 		if err := h.WaitCoordinatorEvent(ctx, request.Project, request.AfterEvent); err != nil {
 			return Response{Error: err.Error()}
 		}
+		return Response{OK: true}
+	case "cli-queue-wake":
+		h, ok := handler.(interface{ WakeCLIQueues() })
+		if !ok {
+			return Response{Error: "неизвестная команда"}
+		}
+		h.WakeCLIQueues()
 		return Response{OK: true}
 	case "task-queue-wake":
 		h, ok := handler.(interface{ WakeTaskQueues() })
@@ -451,7 +476,11 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 	case "usage-stats":
 		var value any
 		var err error
-		if request.Project != "" || len(request.Projects) != 0 {
+		if h, ok := handler.(interface {
+			UsageStatsForWindow(context.Context, string, []string, string, string, string, string) (any, error)
+		}); ok {
+			value, err = h.UsageStatsForWindow(ctx, request.Project, request.Projects, request.Alias, request.Text, request.Provider, request.Model)
+		} else if request.Project != "" || len(request.Projects) != 0 {
 			h, ok := handler.(interface {
 				UsageStatsForProjects(string, []string, string, string, string, string) (any, error)
 			})
@@ -701,6 +730,22 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 			result = core.SharedNoteResult{State: "unconfirmed"}
 		}
 		raw, _ := json.Marshal(result)
+		return Response{OK: true, Overview: raw}
+	case "shared-task-history":
+		h, ok := handler.(interface {
+			SharedTaskHistory(context.Context, string, core.SharedHistoryQuery) (core.SharedHistoryPage, error)
+		})
+		if !ok {
+			return Response{Error: "неизвестная команда"}
+		}
+		page, err := h.SharedTaskHistory(ctx, request.Computer, core.SharedHistoryQuery{Project: request.Alias, Before: request.Before, Agent: request.Provider, Computer: request.Text})
+		if err != nil {
+			return Response{Error: err.Error()}
+		}
+		raw, err := json.Marshal(page)
+		if err != nil {
+			return Response{Error: "view unavailable"}
+		}
 		return Response{OK: true, Overview: raw}
 	case "shared-task-chat-cache":
 		h, ok := handler.(interface {
@@ -981,6 +1026,15 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 			return Response{OK: false, Error: err.Error()}
 		}
 		return Response{OK: true, Stop: &result}
+	case "desktop-quit":
+		owner, ok := handler.(interface{ ShutdownDesktop() error })
+		if !ok {
+			return Response{Error: "Клиент не поддерживает выход из приложения"}
+		}
+		if err := owner.ShutdownDesktop(); err != nil {
+			return Response{Error: err.Error()}
+		}
+		return Response{OK: true}
 	case "shutdown":
 		if err := handler.Shutdown(); err != nil {
 			return Response{OK: false, Error: err.Error()}
@@ -1048,11 +1102,18 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 		}
 		return Response{OK: true, Status: &Status{Detail: key}}
 	case "local-agents-state":
-		h, ok := handler.(interface{ LocalAgentsState() (any, error) })
-		if !ok {
-			return Response{OK: false, Error: "unsupported"}
+		// Older clients ignore the action and return their full snapshot.
+		var data any
+		var err error
+		if progress, ok := handler.(interface{ LocalDownloadProgress() any }); request.Action == "progress" && ok {
+			data = progress.LocalDownloadProgress()
+		} else {
+			h, ok := handler.(interface{ LocalAgentsState() (any, error) })
+			if !ok {
+				return Response{OK: false, Error: "unsupported"}
+			}
+			data, err = h.LocalAgentsState()
 		}
-		data, err := h.LocalAgentsState()
 		if err != nil {
 			return Response{OK: false, Error: err.Error()}
 		}
@@ -1061,114 +1122,15 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 			return Response{OK: false, Error: err.Error()}
 		}
 		return Response{OK: true, Overview: raw}
-	case "benchmarks-state":
-		h, ok := handler.(interface{ BenchmarksState() (any, error) })
-		if !ok {
-			return Response{OK: false, Error: "unsupported"}
-		}
-		data, err := h.BenchmarksState()
-		if err != nil {
-			return Response{OK: false, Error: err.Error()}
-		}
-		raw, err := json.Marshal(data)
-		if err != nil {
-			return Response{OK: false, Error: err.Error()}
-		}
-		return Response{OK: true, Overview: raw}
-	case "benchmarks-start":
-		h, ok := handler.(interface {
-			BenchmarksStart(json.RawMessage) (any, error)
-		})
-		if !ok {
-			return Response{OK: false, Error: "unsupported"}
-		}
-		data, err := h.BenchmarksStart(request.Payload)
-		if err != nil {
-			return Response{OK: false, Error: err.Error()}
-		}
-		raw, err := json.Marshal(data)
-		if err != nil {
-			return Response{OK: false, Error: err.Error()}
-		}
-		return Response{OK: true, Overview: raw}
-	case "benchmarks-cancel":
-		h, ok := handler.(interface{ BenchmarksCancel() (any, error) })
-		if !ok {
-			return Response{OK: false, Error: "unsupported"}
-		}
-		data, err := h.BenchmarksCancel()
-		if err != nil {
-			return Response{OK: false, Error: err.Error()}
-		}
-		raw, err := json.Marshal(data)
-		if err != nil {
-			return Response{OK: false, Error: err.Error()}
-		}
-		return Response{OK: true, Overview: raw}
-	case "benchmarks-profile-save":
-		h, ok := handler.(interface {
-			BenchmarksSaveProfile(json.RawMessage) (any, error)
-		})
-		if !ok {
-			return Response{OK: false, Error: "unsupported"}
-		}
-		data, err := h.BenchmarksSaveProfile(request.Payload)
-		if err != nil {
-			return Response{OK: false, Error: err.Error()}
-		}
-		raw, err := json.Marshal(data)
-		if err != nil {
-			return Response{OK: false, Error: err.Error()}
-		}
-		return Response{OK: true, Overview: raw}
-	case "benchmarks-profile-delete":
-		h, ok := handler.(interface {
-			BenchmarksDeleteProfile(string) (any, error)
-		})
-		if !ok {
-			return Response{OK: false, Error: "unsupported"}
-		}
-		data, err := h.BenchmarksDeleteProfile(request.Alias)
-		if err != nil {
-			return Response{OK: false, Error: err.Error()}
-		}
-		raw, err := json.Marshal(data)
-		if err != nil {
-			return Response{OK: false, Error: err.Error()}
-		}
-		return Response{OK: true, Overview: raw}
-	case "benchmarks-run-delete":
-		h, ok := handler.(interface {
-			BenchmarksDeleteRun(string) (any, error)
-		})
-		if !ok {
-			return Response{OK: false, Error: "unsupported"}
-		}
-		data, err := h.BenchmarksDeleteRun(request.Alias)
-		if err != nil {
-			return Response{OK: false, Error: err.Error()}
-		}
-		raw, err := json.Marshal(data)
-		if err != nil {
-			return Response{OK: false, Error: err.Error()}
-		}
-		return Response{OK: true, Overview: raw}
-	case "benchmarks-run-report":
-		h, ok := handler.(interface {
-			BenchmarksRunReport(string) (any, error)
-		})
-		if !ok {
-			return Response{OK: false, Error: "unsupported"}
-		}
-		data, err := h.BenchmarksRunReport(request.Alias)
-		if err != nil {
-			return Response{OK: false, Error: err.Error()}
-		}
-		raw, err := json.Marshal(data)
-		if err != nil {
-			return Response{OK: false, Error: err.Error()}
-		}
-		return Response{OK: true, Overview: raw}
+	case "benchmarks-state", "benchmarks-shared",
+		"benchmarks-progress",
+		"benchmarks-start",
+		"benchmarks-cancel",
+		"benchmarks-profile-save",
+		"benchmarks-profile-delete",
+		"benchmarks-run-delete",
+		"benchmarks-run-report":
+		return dispatchBenchmark(ctx, handler, request)
 	case "local-endpoint-save":
 		h, ok := handler.(interface {
 			SaveLocalEndpoint(json.RawMessage) (any, error)

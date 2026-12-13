@@ -22,8 +22,9 @@ import (
 // Setup receipts survive closing the window. An unfinished attempt is never
 // relaunched automatically, and an uncertain registration is never retried.
 type agentSetup struct {
-	root string
-	mu   sync.Mutex
+	root     string
+	mu       sync.Mutex
+	removals map[string]string
 }
 type setupState struct {
 	OK       bool   `json:"ok"`
@@ -46,6 +47,19 @@ func validSetup(provider, action string) bool {
 	_, ok := diagnostics.InstallPages[provider]
 	return ok && (action == "install" || action == "find")
 }
+
+// A recovered terminal can outlive its directory being archived. Give each
+// launch a private script and result path so it cannot complete a later click.
+// Pre-upgrade attempts wrote the result directly in the action directory.
+func setupAttempt(dir, id string) string {
+	if suffix, ok := strings.CutPrefix(id, "attempt-"); ok && len(suffix) == 32 {
+		if _, err := hex.DecodeString(suffix); err == nil {
+			return filepath.Join(dir, id)
+		}
+	}
+	return dir
+}
+
 func (s *agentSetup) status(provider, action string) setupState {
 	st := setupState{OK: true, Provider: provider, Action: action, State: "idle"}
 	if s.root == "" {
@@ -67,7 +81,7 @@ func (s *agentSetup) status(provider, action string) setupState {
 		st.State = "recovered"
 		return st
 	}
-	raw, err := os.ReadFile(filepath.Join(dir, "result"))
+	raw, err := os.ReadFile(filepath.Join(setupAttempt(dir, st.ID), "result"))
 	if err != nil {
 		return st
 	}
@@ -85,18 +99,47 @@ func (s *agentSetup) status(provider, action string) setupState {
 		return st
 	}
 	st.CLI = diagnostics.ResolveTerminalCLI(provider, path)
+	b, err := os.ReadFile(filepath.Join(dir, "connected"))
+	connected := err == nil && string(b) == st.ID
 	if st.CLI == "" {
 		st.State = "failed"
+		if connected && filepath.IsAbs(path) {
+			if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+				st.State = "removed"
+			}
+		}
 		return st
 	}
 	st.State = "found"
-	if b, err := os.ReadFile(filepath.Join(dir, "connected")); err == nil && string(b) == st.ID {
+	if connected {
 		st.State = "connected"
 	} else if _, err := os.Stat(filepath.Join(dir, "claimed")); err == nil {
 		st.State = "unconfirmed"
 	}
 	return st
 }
+func (s *agentSetup) recoveredCLIRemoved(provider string) bool {
+	dir := s.dir(provider, "find")
+	id, err := os.ReadFile(filepath.Join(dir, "id"))
+	if err != nil || len(id) == 0 {
+		return false
+	}
+	connected, err := os.ReadFile(filepath.Join(dir, "connected"))
+	if err != nil || string(id) != string(connected) {
+		return false
+	}
+	result, err := os.ReadFile(filepath.Join(setupAttempt(dir, string(id)), "result"))
+	if err != nil || len(result) > 8192 {
+		return false
+	}
+	kind, cli, ok := strings.Cut(strings.TrimSuffix(string(result), "\n"), "\n")
+	if !ok || kind != "found" || !filepath.IsAbs(cli) || diagnostics.ResolveTerminalCLI(provider, cli) != "" {
+		return false
+	}
+	_, err = os.Stat(cli)
+	return errors.Is(err, os.ErrNotExist)
+}
+
 func (s *agentSetup) list() []setupState {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -104,6 +147,9 @@ func (s *agentSetup) list() []setupState {
 	for _, p := range []string{"claude", "codex", "cursor", "antigravity"} {
 		for _, a := range []string{"install", "find"} {
 			out = append(out, s.status(p, a))
+		}
+		if id := s.removals[p]; id != "" {
+			out = append(out, s.removalStatus(p, id))
 		}
 	}
 	return out
@@ -152,6 +198,12 @@ func (s *agentSetup) serve(w http.ResponseWriter, r *http.Request, dec *json.Dec
 		writeJSON(w, s.status(in.Provider, in.Action))
 		return
 	}
+	// A recovered install is immutable while the connected CLI exists.
+	// Only an explicit install after a confirmed find and a missing executable
+	// may archive it. Unknown installs and missing receipts remain blocked.
+	if st.State == "recovered" && in.Action == "install" && s.recoveredCLIRemoved(in.Provider) {
+		st.State = "removed"
+	}
 	if st.State == "running" || st.State == "unknown" || st.State == "interrupted" || st.State == "found" || st.State == "unconfirmed" || st.State == "recovered" {
 		writeJSON(w, st)
 		return
@@ -176,14 +228,19 @@ func (s *agentSetup) serve(w http.ResponseWriter, r *http.Request, dec *json.Dec
 		http.Error(w, "cannot start setup", 500)
 		return
 	}
-	id := hex.EncodeToString(nonce)
-	script, argv := setupScript(runtime.GOOS, in.Provider, in.Action, dir)
+	id := "attempt-" + hex.EncodeToString(nonce)
+	attempt := setupAttempt(dir, id)
+	if err := os.Mkdir(attempt, 0700); err != nil {
+		http.Error(w, "cannot create setup attempt", 500)
+		return
+	}
+	script, argv := setupScript(runtime.GOOS, in.Provider, in.Action, attempt)
 	extension := ".sh"
 	if runtime.GOOS == "windows" {
 		extension = ".ps1"
 		script = "\ufeff" + script // Windows PowerShell 5 reads UTF-8 only with a BOM.
 	}
-	err := os.WriteFile(filepath.Join(dir, "setup"+extension), []byte(script), 0600)
+	err := os.WriteFile(filepath.Join(attempt, "setup"+extension), []byte(script), 0600)
 	if err == nil {
 		err = os.WriteFile(filepath.Join(dir, "id"), []byte(id), 0600)
 	}
@@ -193,7 +250,7 @@ func (s *agentSetup) serve(w http.ResponseWriter, r *http.Request, dec *json.Dec
 	}
 	if err := startTerminalFunc(argv, nil); err != nil {
 		if !errors.Is(err, errTerminalUnconfirmed) {
-			_ = os.WriteFile(filepath.Join(dir, "result"), []byte("failed\n"), 0600)
+			_ = os.WriteFile(filepath.Join(attempt, "result"), []byte("failed\n"), 0600)
 		}
 		w.WriteHeader(501)
 		writeJSON(w, map[string]any{"ok": false, "detail": "Открытие терминала не подтверждено. Проверьте терминал или выберите файл CLI в настройках агента.", "hint": err.Error()})
@@ -222,6 +279,28 @@ const windowsFindAgent = `function Find-Agent($name) {
   }
  return ''
 }`
+
+// Both operations resolve the same executable in the terminal.
+func posixFindAgent(name string) string {
+	return `find_agent() {
+ for am_name in ` + name + `; do
+  am_path=$(command -v "$am_name" 2>/dev/null) || am_path=''
+  case "$am_path" in /*) if [ -f "$am_path" ] && [ -x "$am_path" ]; then printf '%s' "$am_path"; return; fi;; esac
+  if [ "$am_name" = codex ] && [ -n "$CODEX_INSTALL_DIR" ]; then
+   am_path="$CODEX_INSTALL_DIR/codex"
+   if [ -f "$am_path" ] && [ -x "$am_path" ]; then printf '%s' "$am_path"; return; fi
+  fi
+  for am_base in "$HOME/.local/bin" /opt/homebrew/bin /usr/local/bin; do
+   am_path="$am_base/$am_name"
+   if [ -f "$am_path" ] && [ -x "$am_path" ]; then printf '%s' "$am_path"; return; fi
+  done
+  if [ "$am_name" = claude ] && [ -f "$HOME/.claude/local/claude" ] && [ -x "$HOME/.claude/local/claude" ]; then
+   printf '%s' "$HOME/.claude/local/claude"; return
+  fi
+ done
+}
+`
+}
 
 // The URLs and shell code are fixed here, never accepted from HTTP requests.
 // Download first: a failed curl must not look like a successful empty script.
@@ -270,21 +349,7 @@ trap setup_interrupted EXIT
 trap 'setup_interrupted; exit 129' HUP
 trap 'setup_interrupted; exit 130' INT
 trap 'setup_interrupted; exit 143' TERM
-find_agent() {
- for am_name in ` + names + `; do
-  am_path=$(command -v "$am_name" 2>/dev/null) || am_path=''
-  case "$am_path" in /*) if [ -f "$am_path" ] && [ -x "$am_path" ]; then printf '%s' "$am_path"; return; fi;; esac
-  if [ "$am_name" = codex ] && [ -n "$CODEX_INSTALL_DIR" ]; then
-   am_path="$CODEX_INSTALL_DIR/codex"
-   if [ -f "$am_path" ] && [ -x "$am_path" ]; then printf '%s' "$am_path"; return; fi
-  fi
-  for am_base in "$HOME/.local/bin" /opt/homebrew/bin /usr/local/bin; do
-   am_path="$am_base/$am_name"
-   if [ -f "$am_path" ] && [ -x "$am_path" ]; then printf '%s' "$am_path"; return; fi
-  done
- done
-}
-am_cli=$(find_agent)
+` + posixFindAgent(names) + `am_cli=$(find_agent)
 `
 	if action == "install" {
 		interpreter := "bash"

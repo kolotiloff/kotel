@@ -19,6 +19,7 @@ final class DesktopUpdater: NSObject, SPUUpdaterDelegate, SPUUserDriver {
     var onStatus: ((String?) -> Void)?
     // The page's dialog: what Sparkle does now, sent to the page.
     var onRun: (([String: Any]) -> Void)?
+    var prepareRelaunch: (@escaping () -> Void) -> Void = { done in done() }
     // The owner pressed the update icon; until the run ends every step goes
     // to the dialog instead of an alert.
     var running = false
@@ -392,7 +393,14 @@ final class DesktopUpdater: NSObject, SPUUpdaterDelegate, SPUUserDriver {
     func showDownloadDidStartExtractingUpdate() { if running { sendRun(["phase": "installing"]) } }
     func showExtractionReceivedProgress(_ progress: Double) {}
     func showReady(toInstallAndRelaunch reply: @escaping (SPUUserUpdateChoice) -> Void) {
-        if running { sendRun(["phase": "restarting"]); reply(.install) } else { pendingChoice = reply }
+        // Wrap the final choice, including a deferred install from the menu.
+        // The download can outlive edits made after the initial click.
+        let choose: (SPUUserUpdateChoice) -> Void = { [weak self] choice in
+            guard choice == .install, let self else { reply(choice); return }
+            self.sendRun(["phase": "restarting"])
+            self.prepareRelaunch { reply(.install) }
+        }
+        if running { choose(.install) } else { pendingChoice = choose }
     }
     func showInstallingUpdate(withApplicationTerminated applicationTerminated: Bool, retryTerminatingApplication: @escaping () -> Void) {
         if running { sendRun(["phase": "restarting"]) }

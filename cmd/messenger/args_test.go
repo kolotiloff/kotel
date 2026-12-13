@@ -39,16 +39,17 @@ func TestServeModelFlagIsExplicit(t *testing.T) {
 }
 
 func TestRootFlagWorksBeforeOrAfterCommand(t *testing.T) {
-	root, args := splitArgs([]string{"--root", "/tmp/data", "serve"})
-	if root != "/tmp/data" || len(args) != 1 || args[0] != "serve" {
+	data, other := t.TempDir(), t.TempDir()
+	root, args := splitArgs([]string{"--root", data, "serve"})
+	if root != data || len(args) != 1 || args[0] != "serve" {
 		t.Fatalf("before = %q %q", root, args)
 	}
-	root, args = splitArgs([]string{"serve", "--root", "/tmp/data"})
-	if root != "/tmp/data" || len(args) != 1 || args[0] != "serve" {
+	root, args = splitArgs([]string{"serve", "--root", data})
+	if root != data || len(args) != 1 || args[0] != "serve" {
 		t.Fatalf("after = %q %q", root, args)
 	}
-	root, args = splitArgs([]string{"status", "--root", "/tmp/other"})
-	if root != "/tmp/other" || args[0] != "status" {
+	root, args = splitArgs([]string{"status", "--root", other})
+	if root != other || args[0] != "status" {
 		t.Fatalf("status = %q %q", root, args)
 	}
 	cwd, err := os.Getwd()

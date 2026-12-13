@@ -1,0 +1,218 @@
+package mcp
+
+import (
+	"fmt"
+
+	"github.com/kolotiloff/agent-messenger/internal/core"
+)
+
+func coordinatorTools() []map[string]any {
+	obj := func(props map[string]any, required ...string) map[string]any {
+		schema := map[string]any{"type": "object", "additionalProperties": false, "properties": props}
+		if len(required) > 0 {
+			schema["required"] = required
+		}
+		return schema
+	}
+	agent := map[string]any{"type": "string", "enum": []string{"claude", "codex", "grok-build", "antigravity", "cursor", "local"}, "description": "Use grok-build for Grok Build, local for a configured local agent. The legacy cursor ID is also accepted."}
+	str := func(desc string) map[string]any { return map[string]any{"type": "string", "description": desc} }
+	return []map[string]any{
+		{"name": "list_agents", "description": "List this project's computers (this one, its own network and eligible executors from other team networks), the project folder on this one, and their agents with this project's known running and waiting counts, the model names the owner listed for them and their last known usage limit (Codex: read from its account every 10 minutes, in percent per window). Another computer also shows accepts_tasks and has_project (this project's folder) when it reported them. messenger_version is the Kotel version each computer runs (left out when an older computer did not report it); check it before reporting a problem a newer version may already fix. newest_release is the newest Kotel release this computer has downloaded, with its notes; update_available marks a computer that runs an older version.",
+			"inputSchema": obj(map[string]any{})},
+		{"name": "agent_version", "description": "Check the installed CLI version of one registered Claude Code, Codex, Grok Build or Google Antigravity agent. Defaults to this computer. On another computer, waits up to 20 seconds; if waiting, pass only the returned request_id to read the reply.",
+			"inputSchema": obj(map[string]any{
+				"agent":      agent,
+				"computer":   str("computer id from list_agents in your own network; omit for this computer"),
+				"request_id": str("id of a waiting version request; use without agent or computer"),
+			})},
+		{"name": "start_task", "description": "Queue a task in a new worker session in this project's registered folder on the chosen computer. A team executor uses its restricted Claude profile and must admit the task under its network's policy. Returns the task id and known model settings. Read tasks for the reported model if the worker has not started yet. Repeating a call with the same op_id returns the same task.",
+			"inputSchema": obj(map[string]any{
+				"access":             map[string]any{"type": "string", "enum": []string{"standard", "full"}, "description": "Optional. Omit for executor default. Full access requires permission on the executing computer and is unavailable for team assignments."},
+				"op_id":              str("unique id of this operation, for safe retries"),
+				"agent":              agent,
+				"text":               map[string]any{"type": "string", "minLength": 1, "maxLength": core.MaxTaskText, "description": "the task: what to do and what to report"},
+				"title":              map[string]any{"type": "string", "maxLength": core.MaxTaskTitle, "description": "short title shown in the window"},
+				"computer":           str("executor id from list_agents: this computer (the default), another computer on your network, or an eligible team- id"),
+				"model":              map[string]any{"type": "string", "maxLength": 80, "description": "Choose a suitable exact value from this agent's models in list_agents. Copy effort selections unchanged, e.g. gpt-6.2-astra[effort=high]. Omit to use the executor's CLI default on your own network or the first offered model for a team executor. Never guess a model or retry after rejection."},
+				"lock":               map[string]any{"type": "string", "maxLength": core.MaxTaskLock, "description": "optional name of a shared resource, for example shared-device; set it only if another task must not use that same resource at the same time; unavailable for team assignments"},
+				"coordinator_model":  map[string]any{"type": "string", "maxLength": 80, "description": "The model of your own coordinator chat, shown in its message header. Include it only when supplied by your client or the owner. Never infer it from the worker model."},
+				"override_hold":      map[string]any{"type": "boolean", "description": "optional: bypass a paused or after_current hold on the target computer"},
+				"parallel":           map[string]any{"type": "boolean", "description": "optional: allow starting alongside another running task on the same computer without a queued_behind notice"},
+				"soft_budget_min":    map[string]any{"type": "integer", "minimum": 1, "description": "optional soft time budget in minutes (default 60) before budget_warning alerts you"},
+				"soft_budget_tokens": map[string]any{"type": "integer", "minimum": 1, "description": "optional soft token budget (default 40M) before budget_warning alerts you"},
+				"hard_budget_min":    map[string]any{"type": "integer", "minimum": 1, "description": "optional hard time budget in minutes for a stronger budget_warning alert (never auto-kills workers)"},
+				"hard_budget_tokens": map[string]any{"type": "integer", "minimum": 1, "description": "optional hard token budget for a stronger budget_warning alert (never auto-kills workers)"},
+			}, "op_id", "agent", "text")},
+		{"name": "wait", "description": "Return the events of this project's tasks after the cursor; with none, block until one arrives or timeout_seconds pass (default 60, at most 120). Costs no tokens while blocked. Follow the returned waiting instructions: a background shell session alone does not wake an idle chat. Always pass after. Returns a bounded batch; more: true means further events are ready, so call wait again at once with the new cursor.",
+			"inputSchema": obj(map[string]any{
+				"after":           map[string]any{"type": "integer", "minimum": 0, "description": "cursor from the previous wait"},
+				"if_owner":        map[string]any{"type": "boolean", "description": "after a watch notification, read only while this chat still owns the project"},
+				"timeout_seconds": map[string]any{"type": "integer", "minimum": 1, "maximum": coordinatorMaxWait},
+			})},
+		{"name": "tasks", "description": "List this project's open tasks (not done, failed or cancelled), newest first, with any open question for you, the event cursor and a list version. state: \"all\" lists every task, or name one state. Open tasks show the last action and worker observations, including a running Codex command when known. Every task shows the tokens it used so far. Pass if_version from the previous call to get unchanged: true instead of the same list again.",
+			"inputSchema": obj(map[string]any{
+				"state":      str("optional: \"all\", or one state such as running, waiting_coordinator, blocked, failed, done"),
+				"limit":      map[string]any{"type": "integer", "minimum": 1, "maximum": coordinatorTaskMax, "description": fmt.Sprintf("most tasks to list; default %d", coordinatorTaskLimit)},
+				"if_version": str("version from the previous tasks call"),
+			})},
+		{"name": "answer", "description": "Answer a worker's question. The worker continues in the same session. Repeating with the same op_id is safe.",
+			"inputSchema": obj(map[string]any{
+				"task_id":           str("task id"),
+				"question_id":       str("question id from the event"),
+				"op_id":             str("unique id of this operation"),
+				"text":              map[string]any{"type": "string", "minLength": 1, "maxLength": core.MaxTaskText},
+				"coordinator_model": str("optional: your current model, only if known"),
+			}, "task_id", "question_id", "op_id", "text")},
+		{"name": "continue_task", "description": "Continue a saved worker conversation on your own network after it finished, stopped, or was interrupted or blocked. The executor checks that any previous worker is gone and resumes the same session with your text. Repeating with the same op_id is safe.",
+			"inputSchema": obj(map[string]any{
+				"task_id":           str("task id"),
+				"op_id":             str("unique id of this operation"),
+				"text":              map[string]any{"type": "string", "minLength": 1, "maxLength": core.MaxTaskText},
+				"coordinator_model": str("optional: your current model, only if known"),
+			}, "task_id", "op_id", "text")},
+		{"name": "archive_task", "description": "Move a finished task from this project's coordinator to the archive, keeping its conversation. Use archive_version from tasks. Personal chats are archived by their owner.",
+			"inputSchema": obj(map[string]any{
+				"task_id":         str("task id"),
+				"archive_version": map[string]any{"type": "integer", "minimum": 0},
+			}, "task_id", "archive_version")},
+		{"name": "shared_task_cards", "description": "List the shared task cards this computer shows in the current project, including saved cards. Shared cards can be hidden locally with hide_task. The reported state of a saved card is its last known state.",
+			"inputSchema": obj(map[string]any{
+				"offset": map[string]any{"type": "integer", "minimum": 0, "description": "next_offset from a previous page"},
+				"limit":  map[string]any{"type": "integer", "minimum": 1, "maximum": coordinatorTaskMax},
+			})},
+		{"name": "hide_task", "description": "Remove a finished coordinator task from the regular list while keeping its conversation. To hide a shared card on this computer only, pass peer_id and task_id from shared_task_cards. Hiding leaves the worker's execution alone. To stop a task you issued, use cancel.",
+			"inputSchema": obj(map[string]any{
+				"task_id": str("task id"),
+				"peer_id": str("optional: the shared card's source computer"),
+			}, "task_id")},
+		{"name": "note_task", "description": "Write to a worker while its task runs, on this computer or another computer in your own network, without stopping it: it reads your text only when its current run ends and goes on in the same conversation. A worker CLI takes no input while it works, so this can be many minutes; to stop a worker now, use cancel. A report it was about to send waits until it has read your text. For a worker that asked you, use answer instead. Repeating with the same op_id is safe.",
+			"inputSchema": obj(map[string]any{
+				"task_id":           str("task id"),
+				"op_id":             str("unique id of this operation"),
+				"text":              map[string]any{"type": "string", "minLength": 1, "maxLength": core.MaxTaskText},
+				"coordinator_model": str("optional: your current model, only if known"),
+			}, "task_id", "op_id", "text")},
+		{"name": "task_images", "description": "See the pictures a worker attached to its reports and questions (a screenshot, a chart), newest first, up to 4 per call. A report or question says when it has pictures. For a task of another computer, the pictures it sent along.",
+			"inputSchema": obj(map[string]any{
+				"task_id": str("task id"),
+			}, "task_id")},
+		{"name": "task_output", "description": "Read the worker's full last message of a task, kept whole even when its report is short (up to 60000 characters; 20000 per call). A report or failure says when there is more to read. run 0 or left out is the latest run; pass offset = next_offset to read on.",
+			"inputSchema": obj(map[string]any{
+				"task_id": str("task id"),
+				"run":     map[string]any{"type": "integer", "minimum": 0},
+				"offset":  map[string]any{"type": "integer", "minimum": 0},
+			}, "task_id")},
+		{"name": "task_messages", "description": "Read the last messages of a task in any state, running, done, failed, interrupted or blocked included: the worker's texts and tool actions, questions, answers, the owner's notes, reports and outcomes, oldest first, as the owner's window shows them. Read only. For a task of another computer it has what that computer forwarded (its progress lines, questions, report and outcome). Use it to see where a cut or failed worker stopped before you tell the owner or continue it.",
+			"inputSchema": obj(map[string]any{
+				"task_id": str("task id"),
+				"last":    map[string]any{"type": "integer", "minimum": 1, "maximum": coordinatorMessagesMax, "description": fmt.Sprintf("how many last messages; default %d", coordinatorMessagesDefault)},
+			}, "task_id")},
+		{"name": "cancel", "description": "Stop a running task or cancel a queued task this computer issued in this project, including tasks sent to another computer. Close an interrupted or blocked task once the executor can verify its worker is gone. Check tasks or wait for the final outcome before reassigning the work.",
+			"inputSchema": obj(map[string]any{"task_id": str("task id")}, "task_id")},
+		{"name": "report_feedback", "description": "Record a remark about Kotel itself on this computer: a bug, an unclear error, a missing feature, something the owner dislikes. It goes into the program's feedback journal next to the owner's own remarks; nothing is sent anywhere.",
+			"inputSchema": obj(map[string]any{
+				"text": map[string]any{"type": "string", "minLength": 1, "maxLength": core.MaxFeedbackText, "description": "what happened, what you expected, and the task or computer it concerns"},
+			}, "text")},
+		{"name": "export_feedback", "description": "Write this project's remarks from the feedback journal (the owner's from the window and yours) that were in no earlier export into one zip file and return its path, for the owner to pass on to the program's developer. With no new remark it writes all of them again.",
+			"inputSchema": obj(map[string]any{})},
+		{"name": "clear_feedback", "description": "Delete this project's remarks that already went into an export; remarks written after the last export stay. Only when the owner asks, after they passed the exported file on.",
+			"inputSchema": obj(map[string]any{})},
+		{"name": "update_messenger", "description": "Ask a Windows or Linux computer to install the newest Kotel (the program only) as soon as no task runs there. Until then it takes no new tasks. A Mac answers that its update needs the button in its app. The result comes as a messenger_update event; nothing is retried.",
+			"inputSchema": obj(map[string]any{
+				"computer": str("computer id from list_agents in your own network; omit for this computer"),
+			})},
+		{"name": "cancel_messenger_update", "description": "Cancel the specified computer's queued Kotel update when the owner asks. An installation already started is left alone. Wait for a messenger_update event to learn the result.",
+			"inputSchema": obj(map[string]any{
+				"computer": str("computer id from list_agents in your own network"),
+			}, "computer")},
+		{"name": "rename_computer", "description": "Rename this computer or another computer in My Network while preserving its computer ID and tasks.",
+			"inputSchema": obj(map[string]any{
+				"computer": str("computer id from list_agents in your own network; omit for this computer"),
+				"name":     map[string]any{"type": "string", "minLength": 1, "maxLength": 64, "description": "new display name for the computer"},
+			}, "name")},
+		{"name": "network_invite", "description": "Obtain a one-time invitation to add a new computer to My Network, from either the server or any paired computer. Separate from Team gateway invitations.",
+			"inputSchema": obj(map[string]any{
+				"address": str("optional server address when called on the server computer; omit on paired computers or for the default address"),
+			})},
+		{"name": "remove_computer", "description": "Remove a paired computer from My Network, revoking its access until it joins again with a new invitation. Consequential action: ask the owner for explicit confirmation first, then pass confirm: true.",
+			"inputSchema": obj(map[string]any{
+				"computer": str("paired computer id from list_agents in your own network"),
+				"confirm":  map[string]any{"type": "boolean", "description": "must be true only after the owner explicitly confirmed removing this computer"},
+			}, "computer")},
+		{"name": "transfer_network_server", "description": "Transfer the My Network server role to a chosen online paired computer (preserving membership, tasks, and pending messages), check transfer status, or cancel an in-progress transfer before cutover. Starting a transfer is consequential: ask the owner for explicit confirmation first, then pass confirm: true. Never retry automatically on uncertain or failed outcomes.",
+			"inputSchema": obj(map[string]any{
+				"action":   map[string]any{"type": "string", "enum": []string{"start", "status", "cancel"}, "description": "start (default when computer is given), status (default otherwise), or cancel"},
+				"computer": str("target online paired computer id from list_agents (required for action: start)"),
+				"confirm":  map[string]any{"type": "boolean", "description": "must be true for action: start only after the owner explicitly confirmed the server transfer"},
+			})},
+		{"name": "update_agent_cli", "description": "Update an installed CLI using its official updater on each selected My Network computer. Omit computer for this computer. Returns an array with one result per target. Poll waiting/running results using only request_id or request_ids. No login, installation of missing CLIs, or automatic retries.",
+			"inputSchema": obj(map[string]any{
+				"agent":       map[string]any{"type": "string", "enum": []string{"codex", "claude", "grok-build", "antigravity", "cursor"}},
+				"computer":    str("one computer id from list_agents"),
+				"computers":   map[string]any{"type": "array", "items": str("My Network computer id or local"), "minItems": 1, "maxItems": 64, "uniqueItems": true},
+				"request_id":  str("poll one update"),
+				"request_ids": map[string]any{"type": "array", "items": str("update request id"), "minItems": 1, "maxItems": 64},
+			})},
+		{"name": "install_agent_cli", "description": "Install a supported agent CLI (claude, codex, grok-build, antigravity) on this computer or another online computer in My Network using its official installer and register it in Kotel. If waiting or running, pass only request_id to poll status without starting another install. Returns explicit local sign_in_steps for the owner after installation (Kotel never automates login/OAuth).",
+			"inputSchema": obj(map[string]any{
+				"agent":      agent,
+				"computer":   str("computer id from list_agents in your own network; omit for this computer"),
+				"request_id": str("id of an in-progress install request; pass without agent or computer"),
+			})},
+		{"name": "list_local_models", "description": "List local models across this computer and paired computers in My Network, showing VRAM state (loaded/unloaded), auto_load_blocked status, shared status, agents, and active tasks.",
+			"inputSchema": obj(map[string]any{
+				"computer": str("optional computer id or name from list_agents; omit to list across all computers in My Network"),
+			})},
+		{"name": "unload_local_model", "description": "Unload a local model and free GPU VRAM on this computer or any paired computer in My Network. Sets auto_load_blocked=true so new tasks do not reload the model while another GPU workload (such as Unity) runs. By default waits for active tasks to finish (drain); pass force: true only after explicit confirmation to cancel active tasks.",
+			"inputSchema": obj(map[string]any{
+				"computer": str("computer id or name from list_local_models; omit for this computer"),
+				"model_id": str("model id from list_local_models"),
+				"force":    map[string]any{"type": "boolean", "description": "cancel active tasks using this model instead of waiting for them to finish"},
+			}, "model_id")},
+		{"name": "load_local_model", "description": "Clear auto_load_blocked and load a managed local model back into VRAM on this computer or any paired computer in My Network.",
+			"inputSchema": obj(map[string]any{
+				"computer": str("computer id or name from list_local_models; omit for this computer"),
+				"model_id": str("model id from list_local_models"),
+			}, "model_id")},
+		{"name": "list_benchmarks", "description": "List available benchmark suites, testable local and cloud participants, saved profiles, recent benchmark runs, and any currently running benchmark progress from benchmarks.sqlite.",
+			"inputSchema": obj(map[string]any{})},
+		{"name": "run_benchmark", "description": "Start a real isolated benchmark run comparing selected local and/or cloud participants on selected benchmark suites. Results are stored in benchmarks.sqlite.",
+			"inputSchema": obj(map[string]any{
+				"profile_name":    str("optional display name for this run/profile"),
+				"note":            str("optional note explaining what changed before this run"),
+				"save_profile":    map[string]any{"type": "boolean", "description": "save this participant + benchmark selection as a reusable profile"},
+				"participant_ids": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "participant ids from list_benchmarks"},
+				"benchmark_ids":   map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "benchmark suite ids from list_benchmarks"},
+			}, "participant_ids", "benchmark_ids")},
+		{"name": "benchmark_report", "description": "Read the full report (per-benchmark scores, speed/TTFT/tokens/cost metrics, and individual trial results) for a benchmark run from benchmarks.sqlite.",
+			"inputSchema": obj(map[string]any{
+				"run_id": str("run id from list_benchmarks or run_benchmark"),
+			}, "run_id")},
+		{"name": "project_brief", "description": "Return a compact 1-screen brief for this project: active_holds first, goal, current_focus, machine_rules, machine_states (holds/tags), owner_agreements, blockers, next_steps, live active tasks summary, and context_stale_events.",
+			"inputSchema": obj(map[string]any{})},
+		{"name": "save_project_context", "description": "Update or clear fields in this project's compact project_brief using a flat merge/replace patch, and reset context_stale_events to 0. Pass empty string or empty array to clear a field.",
+			"inputSchema": obj(map[string]any{
+				"goal":             map[string]any{"type": "string", "maxLength": core.MaxProjectContextText, "description": "project goal (max 500 chars; empty string clears)"},
+				"current_focus":    map[string]any{"type": "string", "maxLength": core.MaxProjectContextText, "description": "current focus (max 500 chars; empty string clears)"},
+				"owner_agreements": map[string]any{"type": "array", "maxItems": core.MaxOwnerAgreements, "items": map[string]any{"type": "string", "maxLength": core.MaxProjectContextListItem}, "description": "standing agreements with the owner (max 20 items; empty array clears)"},
+				"machine_rules":    map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "map of computer name/id to short status/rule; empty string value deletes a key, empty object {} clears all"},
+				"active_holds":     map[string]any{"type": "array", "maxItems": core.MaxActiveHolds, "items": map[string]any{"type": "string", "maxLength": core.MaxProjectContextListItem}, "description": "active project-wide holds such as commit freezes (max 10 items; empty array clears)"},
+				"blockers":         map[string]any{"type": "array", "maxItems": core.MaxBlockers, "items": map[string]any{"type": "string", "maxLength": core.MaxProjectContextListItem}, "description": "current blockers (max 10 items; empty array clears)"},
+				"next_steps":       map[string]any{"type": "array", "maxItems": core.MaxNextSteps, "items": map[string]any{"type": "string", "maxLength": core.MaxProjectContextListItem}, "description": "planned next steps (max 10 items; empty array clears)"},
+			})},
+		{"name": "search_task_archive", "description": "Search finished and archived tasks in this project using full-text search (FTS5) and optional status/file filters.",
+			"inputSchema": obj(map[string]any{
+				"query":  str("search text (matched across title, summary, problems, files, commit_ref)"),
+				"status": str("optional status filter, e.g. done or failed"),
+				"file":   str("optional file path substring filter"),
+				"limit":  map[string]any{"type": "integer", "minimum": 1, "maximum": core.MaxArchiveSearchLimit, "description": fmt.Sprintf("max results (default %d, max %d)", core.DefaultArchiveSearchLimit, core.MaxArchiveSearchLimit)},
+			})},
+		{"name": "set_machine_state", "description": "Set a computer's dispatch hold (none, after_current, paused), reason, and optional tags.",
+			"inputSchema": obj(map[string]any{
+				"computer": str("computer id from list_agents; omit for this computer"),
+				"hold":     map[string]any{"type": "string", "enum": []string{core.MachineHoldNone, core.MachineHoldAfterCurrent, core.MachineHoldPaused}, "description": "dispatch hold mode: none, after_current, or paused"},
+				"reason":   map[string]any{"type": "string", "maxLength": core.MaxMachineReason, "description": "short reason for the hold"},
+				"tags":     map[string]any{"type": "array", "maxItems": core.MaxMachineTags, "items": map[string]any{"type": "string", "maxLength": core.MaxMachineTagLen}, "description": "optional descriptive tags for this computer; omit to keep existing tags, pass [] to clear"},
+			}, "hold")},
+	}
+}

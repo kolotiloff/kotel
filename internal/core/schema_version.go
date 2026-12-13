@@ -34,9 +34,11 @@ func rejectStagedDatabase(db *sql.DB) error {
 	return nil
 }
 
-// checkSchemaVersion runs before any other schema statement.
-func checkSchemaVersion(db *sql.DB) error {
-	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`); err != nil {
+// Check compatibility before changing the journal mode and again while
+// holding the writer lock. A legacy queue may predate the meta table.
+func checkSchemaVersion(db interface{ QueryRow(string, ...any) *sql.Row }) error {
+	var exists bool
+	if err := db.QueryRow(`SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='meta')`).Scan(&exists); err != nil || !exists {
 		return err
 	}
 	var raw string
@@ -47,18 +49,22 @@ func checkSchemaVersion(db *sql.DB) error {
 	if err != nil {
 		return err
 	}
+	return validateSchemaVersion(raw, SchemaVersion)
+}
+
+func validateSchemaVersion(raw string, supported int) error {
 	version, err := strconv.Atoi(raw)
 	if err != nil || version < 0 {
 		return fmt.Errorf("%w: schema version is damaged", ErrRejected)
 	}
-	if version > SchemaVersion {
-		return fmt.Errorf("%w (database %d, client %d)", ErrNewerSchema, version, SchemaVersion)
+	if version > supported {
+		return fmt.Errorf("%w (database %d, client %d)", ErrNewerSchema, version, supported)
 	}
 	return nil
 }
 
 // recordSchemaVersion runs after all migrations succeeded.
-func recordSchemaVersion(db *sql.DB) error {
+func recordSchemaVersion(db *sql.Tx) error {
 	_, err := db.Exec(`INSERT INTO meta(key,value) VALUES ('schema_version',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE CAST(meta.value AS INTEGER) < CAST(excluded.value AS INTEGER)`, strconv.Itoa(SchemaVersion))
 	return err
 }

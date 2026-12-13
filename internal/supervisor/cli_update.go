@@ -8,7 +8,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/cliprobe"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
@@ -39,45 +38,39 @@ func reserveCLIUpdate(provider string, load func() ([]recordedRun, error)) (func
 	return gate.Unlock, ""
 }
 
-func (s *Supervisor) installedCLI(agent string) (string, error) {
+func (s *Supervisor) registeredCLI(agent string) (string, error) {
 	agents, err := s.store.ComputerAgents()
 	if err != nil {
 		return "", err
 	}
 	for _, a := range agents {
 		if a.Provider == agent {
-			if path := resolveCLIPath(a.CLI); path != "" {
-				return path, nil
-			}
+			return a.CLI, nil
 		}
 	}
-	return findInstalledAgentCLI(agent), nil
+	return "", nil
 }
 
-func cliProgram(agent, path string) ([]string, []string) {
-	env := os.Environ()
-	if agent == "cursor" {
-		return adapters.CursorProgram(path), append(env, adapters.CursorProgramEnv(path)...)
+func (s *Supervisor) installedCLI(agent string) (string, error) {
+	path, err := s.registeredCLI(agent)
+	if err != nil {
+		return "", err
 	}
-	return []string{path}, env
+	if path != "" {
+		// An update must target the registered executable, even if another
+		// installation can be discovered on PATH.
+		return resolveCLIPath(path), nil
+	}
+	return cliprobe.FindInstallation(agent), nil
 }
 
 func cliVersion(ctx context.Context, agent, path string) string {
-	if path == "" {
-		return ""
-	}
-	dir, err := os.MkdirTemp("", "kotel-version-*")
-	if err != nil {
-		return ""
-	}
-	defer os.RemoveAll(dir)
-	program, env := cliProgram(agent, path)
-	version, _ := cliprobe.Version(agent, cliprobe.Run(ctx, program[0], dir, env, append(program[1:], "--version")))
+	version, _ := cliprobe.ExecutableVersion(ctx, agent, path)
 	return version
 }
 
 func (s *Supervisor) updateInstalledCLI(ctx context.Context, r core.AgentInstallRequest) {
-	reply := func(state, version, reason string) { _ = s.store.ReplyAgentInstall(r, state, version, reason) }
+	reply := func(state, version, reason string) { _ = s.replyAgentCLI(r, state, version, reason) }
 	release, reason := reserveCLIUpdate(r.Agent, loadRuns)
 	if reason != "" {
 		if reason == "agent_busy" {
@@ -102,12 +95,11 @@ func (s *Supervisor) updateInstalledCLI(ctx context.Context, r core.AgentInstall
 		reply("failed", "", "version_unavailable")
 		return
 	}
-	if err := s.store.ReplyAgentInstall(r, "running", r.PreviousVersion, ""); err != nil {
+	if err := s.replyAgentCLI(r, "running", r.PreviousVersion, ""); err != nil {
 		return
 	}
 	state, version, reason := runCLIUpdate(ctx, r.Agent, path, r.PreviousVersion)
 	reply(state, version, reason)
-	s.notifyWindowChanges()
 	if s.server != nil {
 		s.server.NotifyPresence()
 	}
@@ -124,13 +116,12 @@ func runCLIUpdate(ctx context.Context, agent, path, before string) (string, stri
 		return "failed", "", "update_failed"
 	}
 	defer os.RemoveAll(dir)
-	program, env := cliProgram(agent, path)
+	program, env := cliprobe.Program(agent, path)
 	updateCtx, cancel := context.WithTimeout(ctx, agentInstallTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(updateCtx, program[0], append(program[1:], "update")...)
+	cmd := exec.Command(program[0], append(program[1:], "update")...)
 	cmd.Dir, cmd.Env, cmd.WaitDelay = dir, env, time.Second
-	platform.HideConsole(cmd)
-	err = cmd.Run()
+	err = platform.RunChildGroup(updateCtx, cmd)
 	if updateCtx.Err() != nil {
 		return "unknown", "", "timeout_or_cancelled"
 	}
@@ -138,11 +129,11 @@ func runCLIUpdate(ctx context.Context, agent, path, before string) (string, stri
 	if err != nil {
 		return "failed", after, "update_failed"
 	}
-	if after == "" {
-		return "unknown", "", "unverified_update"
-	}
 	if after == before {
 		return "unchanged", after, "no_change"
+	}
+	if releaseState(before, after) != "available" {
+		return "unknown", after, "unverified_update"
 	}
 	return "updated", after, ""
 }

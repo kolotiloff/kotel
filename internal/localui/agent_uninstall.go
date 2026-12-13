@@ -32,12 +32,13 @@ var uninstallPackages = map[string]struct{ npm, brew string }{
 func (s *agentSetup) uninstall(w http.ResponseWriter, dec *json.Decoder) {
 	var in struct {
 		Provider string `json:"provider"`
+		CLI      string `json:"cli"`
 	}
 	if dec.Decode(&in) != nil || dec.Decode(new(any)) != io.EOF {
 		http.Error(w, "invalid request", 400)
 		return
 	}
-	if _, ok := diagnostics.InstallPages[in.Provider]; !ok {
+	if _, ok := diagnostics.InstallPages[in.Provider]; !ok || !filepath.IsAbs(in.CLI) || strings.ContainsAny(in.CLI, "\x00\r\n") {
 		http.Error(w, "invalid request", 400)
 		return
 	}
@@ -52,12 +53,13 @@ func (s *agentSetup) uninstall(w http.ResponseWriter, dec *json.Decoder) {
 		http.Error(w, "cannot start", 500)
 		return
 	}
-	dir := filepath.Join(s.root, "agent-setup", in.Provider+"-uninstall-"+hex.EncodeToString(nonce))
+	id := hex.EncodeToString(nonce)
+	dir := s.dir(in.Provider, "uninstall-"+id)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		http.Error(w, "setup directory unavailable", 500)
 		return
 	}
-	script, argv := uninstallScript(runtime.GOOS, in.Provider, dir)
+	script, argv := uninstallScript(runtime.GOOS, in.Provider, dir, in.CLI)
 	name := "uninstall.sh"
 	if runtime.GOOS == "windows" {
 		name = "uninstall.ps1"
@@ -72,12 +74,29 @@ func (s *agentSetup) uninstall(w http.ResponseWriter, dec *json.Decoder) {
 		writeJSON(w, map[string]any{"ok": false, "detail": "Открытие терминала не подтверждено.", "hint": err.Error()})
 		return
 	}
-	writeJSON(w, map[string]any{"ok": true})
+	if s.removals == nil {
+		s.removals = make(map[string]string)
+	}
+	s.removals[in.Provider] = id
+	writeJSON(w, s.removalStatus(in.Provider, id))
 }
 
-// uninstallScript is fixed code; nothing in it comes from the request but
-// the provider, which is checked against the known three.
-func uninstallScript(goos, provider, dir string) (string, []string) {
+// Only the current attempt can publish a notice. Relaunch uses fresh discovery.
+func (s *agentSetup) removalStatus(provider, id string) setupState {
+	st := setupState{OK: true, ID: id, Action: "uninstall", Provider: provider, State: "unknown"}
+	raw, err := os.ReadFile(filepath.Join(s.dir(provider, "uninstall-"+id), "result"))
+	if err == nil {
+		switch result := strings.TrimSpace(string(raw)); result {
+		case "removed", "absent", "cancelled", "failed", "changed":
+			st.State = result
+		}
+	}
+	return st
+}
+
+// The displayed path is a comparison guard only. All removal targets are
+// discovered independently by fixed commands in the owner's terminal.
+func uninstallScript(goos, provider, dir, expected string) (string, []string) {
 	name := map[string]string{"claude": "claude", "codex": "codex", "cursor": "cursor-agent", "antigravity": "agy"}[provider]
 	// The versions folders of the native installers, under the home folder.
 	folders := map[string]string{"claude": ".local/share/claude", "codex": "", "cursor": ".local/share/cursor-agent"}[provider]
@@ -85,18 +104,30 @@ func uninstallScript(goos, provider, dir string) (string, []string) {
 	if goos == "windows" {
 		q := func(v string) string { return "'" + strings.ReplaceAll(v, "'", "''") + "'" }
 		script := `$ErrorActionPreference='Stop'
+$amDir=` + q(dir) + `
+$expectedCLI=` + q(expected) + `
+function Complete-Removal($state) {
+ [IO.File]::WriteAllText((Join-Path $amDir 'result.tmp'), $state, (New-Object Text.UTF8Encoding($false)))
+ Move-Item -LiteralPath (Join-Path $amDir 'result.tmp') -Destination (Join-Path $amDir 'result') -Force
+}
 ` + windowsFindAgent + `
 try {
  $env:PATH=$env:PATH+';'+[Environment]::GetEnvironmentVariable('PATH','User')+';'+[Environment]::GetEnvironmentVariable('PATH','Machine')
  $name=` + q(name) + `
  $amCLI=Find-Agent $name
- if (!$amCLI) {Write-Host 'CLI не найден: удалять нечего.'; return}
+ if (!$amCLI) {Complete-Removal 'absent'; Write-Host 'CLI не найден: удалять нечего.'; return}
+ $bin=Split-Path -Parent $amCLI
+ $nativeCursor=$name -eq 'cursor-agent' -and $bin -eq (Join-Path $env:LOCALAPPDATA 'cursor-agent') -and $expectedCLI.StartsWith((Join-Path $bin 'versions\'),[StringComparison]::OrdinalIgnoreCase) -and (Split-Path -Leaf $expectedCLI) -eq 'node.exe'
+ $npmCodex=$name -eq 'codex' -and $expectedCLI.StartsWith((Join-Path $bin 'node_modules\@openai\codex'),[StringComparison]::OrdinalIgnoreCase) -and (Split-Path -Leaf $expectedCLI) -eq 'codex.exe'
+ if ($amCLI -ne $expectedCLI -and !$nativeCursor -and !$npmCodex) {
+  Complete-Removal 'changed'; Write-Host 'В терминале найден другой CLI. Ничего не удалено.'; return
+ }
+ $original=Get-Item -LiteralPath $amCLI -Force
  Write-Host ('Найден: '+$amCLI)
  $npm=` + q(pkg.npm) + `
  $folder=''
  $launcher=$amCLI
  $junction=$false
- $bin=Split-Path -Parent $amCLI
  if ($name -eq 'claude' -and $amCLI -eq (Join-Path $env:USERPROFILE '.local\bin\claude.exe')) {
   $folder=Join-Path $env:USERPROFILE '.local\share\claude'
  }
@@ -137,42 +168,47 @@ public static extern uint GetFinalPathNameByHandle(Microsoft.Win32.SafeHandles.S
    }
   }
  }
- if ($amCLI -match '\\npm\\|node_modules' -and $npm) {Write-Host ('Будет выполнено: npm uninstall -g '+$npm)}
+ $useNpm=($npmCodex -or $amCLI -match '\\npm\\|node_modules') -and $npm
+ if ($useNpm) {Write-Host ('Будет выполнено: npm uninstall -g '+$npm)}
  else {
   if ($launcher) {Write-Host ('Будет удалено: '+$launcher)}
   if ($folder -and (Test-Path -LiteralPath $folder)) {Write-Host ('Будет удалена папка установки: '+$folder)}
  }
  Write-Host 'Вход в агент, его настройки и настройки Kotel останутся.'
  $a=Read-Host 'Удалить? (y/N)'
- if ($a -ne 'y' -and $a -ne 'Y' -and $a -ne 'д' -and $a -ne 'Д') {Write-Host 'Отменено, ничего не удалено.'; return}
- if ($amCLI -match '\\npm\\|node_modules' -and $npm) {& npm uninstall -g $npm; if ($LASTEXITCODE -ne 0) {throw 'npm uninstall failed'}}
+ if ($a -ne 'y' -and $a -ne 'Y' -and $a -ne 'д' -and $a -ne 'Д') {Complete-Removal 'cancelled'; Write-Host 'Отменено, ничего не удалено.'; return}
+ $current=Get-Item -LiteralPath $amCLI -Force
+ if ((Find-Agent $name) -ne $amCLI -or $current.LastWriteTimeUtc -ne $original.LastWriteTimeUtc -or $current.Length -ne $original.Length) {
+  Complete-Removal 'changed'; Write-Host 'CLI изменился. Ничего не удалено.'; return
+ }
+ if ($useNpm) {
+  $npmRoot=(& npm root -g)
+  if ($LASTEXITCODE -ne 0 -or !$npmRoot -or ($npmRoot -ne (Join-Path $bin 'node_modules') -and !$amCLI.StartsWith((Join-Path $npmRoot ($npm+'\')),[StringComparison]::OrdinalIgnoreCase))) {throw 'Не удалось подтвердить каталог npm.'}
+  & npm uninstall -g $npm
+  if ($LASTEXITCODE -ne 0) {throw 'npm uninstall failed'}
+ }
  else {
   if ($junction) {[IO.Directory]::Delete($launcher)}
   elseif ($launcher) {Remove-Item -LiteralPath $launcher -Force}
   if ($folder -and (Test-Path -LiteralPath $folder)) {Remove-Item -LiteralPath $folder -Recurse -Force}
  }
+ if ((Test-Path -LiteralPath $amCLI -PathType Leaf) -or (Test-Path -LiteralPath $expectedCLI -PathType Leaf)) {throw 'CLI остался на месте.'}
+ Complete-Removal 'removed'
  Write-Host 'Готово: CLI удалён. Вернитесь в Kotel.'
-} catch { Write-Host ('Не удалось удалить: '+$_) }
+} catch { Complete-Removal 'failed'; Write-Host ('Не удалось удалить: '+$_) }
 `
 		return script, []string{filepath.Join(os.Getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe"), "-ExecutionPolicy", "Bypass", "-File", filepath.Join(dir, "uninstall.ps1")}
 	}
 	q := func(v string) string { return shellLine([]string{v}, nil) }
 	script := `#!/bin/sh
-find_agent() {
- for am_name in ` + name + `; do
-  am_path=$(command -v "$am_name" 2>/dev/null) || am_path=''
-  case "$am_path" in /*) if [ -f "$am_path" ]; then printf '%s' "$am_path"; return; fi;; esac
-  if [ "$am_name" = codex ] && [ -n "$CODEX_INSTALL_DIR" ]; then
-   am_path="$CODEX_INSTALL_DIR/codex"
-   if [ -f "$am_path" ] && [ -x "$am_path" ]; then printf '%s' "$am_path"; return; fi
-  fi
-  for am_base in "$HOME/.local/bin" /opt/homebrew/bin /usr/local/bin; do
-   am_path="$am_base/$am_name"
-   if [ -f "$am_path" ]; then printf '%s' "$am_path"; return; fi
-  done
- done
-}
-# The file a chain of links ends at (macOS has no readlink -f everywhere).
+umask 077
+am_dir=` + q(dir) + `
+am_expected=` + q(expected) + `
+am_result=failed
+finish_removal() { printf '%s\n' "$am_result" > "$am_dir/result.tmp" && mv "$am_dir/result.tmp" "$am_dir/result"; }
+trap finish_removal EXIT
+trap 'exit 1' HUP INT TERM
+` + posixFindAgent(name) + `# The file a chain of links ends at (macOS has no readlink -f everywhere).
 real_path() {
  am_p=$1; am_n=0
  while [ -L "$am_p" ] && [ "$am_n" -lt 20 ]; do
@@ -183,7 +219,8 @@ real_path() {
  printf '%s' "$am_p"
 }
 am_cli=$(find_agent)
-if [ -z "$am_cli" ]; then printf 'CLI не найден: удалять нечего.\n'; exit 0; fi
+if [ -z "$am_cli" ]; then am_result=absent; printf 'CLI не найден: удалять нечего.\n'; exit 0; fi
+if [ "$am_cli" != "$am_expected" ]; then am_result=changed; printf 'В терминале найден другой CLI. Ничего не удалено.\n'; exit 1; fi
 am_real=$(real_path "$am_cli")
 am_npm=` + q(pkg.npm) + `
 am_brew=` + q(pkg.brew) + `
@@ -226,15 +263,35 @@ esac
 printf 'Вход в агент, его настройки и настройки Kotel останутся.\n'
 printf 'Удалить? (y/N) '
 read am_answer
-case "$am_answer" in y|Y|д|Д) ;; *) printf 'Отменено, ничего не удалено.\n'; exit 0;; esac
+case "$am_answer" in y|Y|д|Д) ;; *) am_result=cancelled; printf 'Отменено, ничего не удалено.\n'; exit 0;; esac
+if [ "$(find_agent)" != "$am_cli" ] || [ "$(real_path "$am_cli")" != "$am_real" ]; then
+ am_result=changed; printf 'CLI изменился. Ничего не удалено.\n'; exit 1
+fi
 case "$am_how" in
- npm) npm uninstall -g "$am_npm" || { printf 'Не удалось удалить через npm.\n'; exit 1; } ;;
- brew) brew uninstall "$am_brew" || { printf 'Не удалось удалить через Homebrew.\n'; exit 1; } ;;
+ npm)
+  am_root=$(npm root -g) || exit 1
+  case "$am_root" in /*) ;; *) exit 1;; esac
+  am_package=$(cd -P "$am_root/$am_npm" && pwd -P) || exit 1
+  am_target=$(cd -P "$(dirname "$am_real")" && pwd -P) || exit 1
+  case "$am_target/" in "$am_package/"*) ;; *) printf 'Не удалось подтвердить каталог npm.\n'; exit 1;; esac
+  npm uninstall -g "$am_npm" || { printf 'Не удалось удалить через npm.\n'; exit 1; } ;;
+ brew)
+  am_root=$(brew --prefix) || exit 1
+  case "$am_root" in /*) ;; *) exit 1;; esac
+  am_root=$(cd -P "$am_root" && pwd -P) || exit 1
+  am_target=$(cd -P "$(dirname "$am_real")" && pwd -P) || exit 1
+  case "$am_target/" in
+   "$am_root/Cellar/$am_brew/"*|"$am_root/Caskroom/$am_brew/"*) ;;
+   *) am_result=changed; printf 'Каталог Homebrew не совпадает. Ничего не удалено.\n'; exit 1 ;;
+  esac
+  brew uninstall "$am_brew" || { printf 'Не удалось удалить через Homebrew.\n'; exit 1; } ;;
  files)
   rm -f "$am_cli" || { printf 'Не удалось удалить %s.\n' "$am_cli"; exit 1; }
   if [ -n "$am_extra" ]; then rm -f "$am_extra" || exit 1; fi
   if [ -n "$am_folder" ] && [ -d "$am_folder" ]; then rm -rf "$am_folder" || exit 1; fi ;;
 esac
+if [ -e "$am_cli" ]; then printf 'CLI остался на месте.\n'; exit 1; fi
+am_result=removed
 printf '\nГотово: CLI удалён. Вернитесь в Kotel.\n'
 `
 	return script, []string{"/bin/sh", filepath.Join(dir, "uninstall.sh")}

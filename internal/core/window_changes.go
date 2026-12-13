@@ -58,6 +58,10 @@ func scanWindowRevision(ctx context.Context, db *sql.DB, query string, args []an
 }
 
 func installWindowChanges(db *sql.DB) error {
+	return (&Store{db: db}).tx(installWindowChangesTx)
+}
+
+func installWindowChangesTx(db *sql.Tx) error {
 	// The last trigger and table are installed in one SQLite transaction.
 	// Task MCP processes normally take just this read when opening the store.
 	var machine, history, machineInstalled, historyInstalled, liveTokensInstalled bool
@@ -140,13 +144,6 @@ func installWindowChanges(db *sql.DB) error {
  BEGIN %s END;`, bump("feed", "NEW.task_id"))
 	}
 
-	tx, err := db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if _, err := tx.Exec(schema.String()); err != nil {
-		return err
-	}
-	return tx.Commit()
+	_, err = db.Exec(schema.String())
+	return err
 }

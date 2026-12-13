@@ -38,7 +38,7 @@ func (s *storageStartup) control(req control.Request) (control.Response, bool) {
 		}}, true
 	case "pause", "resume":
 		s.paused = req.Cmd == "pause"
-	case "shutdown":
+	case "shutdown", "desktop-quit":
 		s.stopped = true
 		s.cancel()
 	default:

@@ -15,5 +15,10 @@ go_bin="${GO_BIN:-go}"
   ./internal/localui ./internal/mcp ./internal/adapters ./internal/diagnostics ./internal/selfupdate
 "$go_bin" test -count=1 -timeout=10m ./internal/supervisor \
   -run 'TestTask|TestCancelStopsARunningTask|TestRestartInterruptsARunningTask|TestCoordinatorStartsATask|TestTasksNeed|TestConnectCoordinator'
+# Exercise real anonymous pipes, including a blocked write and a multi-turn
+# fixture. The hosted temporary directory keeps control socket paths short.
+TMP="${RUNNER_TEMP:-${TMP:-}}" TEMP="${RUNNER_TEMP:-${TEMP:-}}" \
+  "$go_bin" test -count=1 -timeout=3m ./internal/supervisor \
+  -run '^(TestStreamFrameSingleWrite|TestStreamFrameBlockedPipe|TestStreamServeTwoQueuedMessagesPauseStopAndRestart|TestStreamAbruptSupervisorCrashRetainsOwnerAndDoesNotReplay|TestStreamCrashWithHeldJob)$'
 "$go_bin" test -count=1 -timeout=5m ./cmd/messenger \
   -run 'TestWindows|TestWindowFile|TestWindowOpener|TestOpen|TestInstallPrefix'

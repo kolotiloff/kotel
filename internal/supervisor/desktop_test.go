@@ -29,7 +29,10 @@ func TestDesktopRootRefusesTemporaryDirectory(t *testing.T) {
 	if _, err := DesktopRoot(); err == nil {
 		t.Fatal("window adopted a temporary data directory")
 	}
-	if runtime.GOOS != "windows" && !isTemporaryRoot("/private/tmp/am-claude-test") || !isTemporaryRoot("/tmp/x") || isTemporaryRoot("/Users/someone/Library/Application Support/AgentMessenger") {
+	if !isTemporaryRoot(root) || isTemporaryRoot(filepath.Join(filepath.VolumeName(os.TempDir())+string(filepath.Separator), "KotelTests", "data")) {
+		t.Fatal("temporary directory boundary is wrong")
+	}
+	if runtime.GOOS != "windows" && (!isTemporaryRoot("/private/tmp/am-claude-test") || !isTemporaryRoot("/tmp/x") || isTemporaryRoot("/Users/someone/Library/Application Support/AgentMessenger")) {
 		t.Fatal("temporary directory detection is wrong")
 	}
 }

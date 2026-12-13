@@ -134,7 +134,7 @@ func TestCheckCLIRejectsImplicitPathsAndUnsupportedPlatform(t *testing.T) {
 		t.Fatal("should not run CLI")
 		return cliprobe.Output{}
 	}
-	for _, args := range [][3]string{{"claude", "claude", profile}, {"claude", cli, "relative"}, {"other", cli, profile}, {"claude", cli, filepath.Join(profile, "missing")}} {
+	for _, args := range [][3]string{{"claude", "claude", profile}, {"claude", cli, "relative"}, {"other", cli, profile}, {"local", cli, profile}, {"claude", cli, filepath.Join(profile, "missing")}} {
 		if _, err := checkCLI(context.Background(), args[0], args[1], args[2], "darwin", runner); err == nil {
 			t.Fatal("invalid binding accepted")
 		}
@@ -268,5 +268,39 @@ func TestCheckCLICursorNode(t *testing.T) {
 	index := filepath.Join(filepath.Dir(node), "index.js")
 	if err != nil || len(seen) != 2 || seen[0][0] != node || seen[0][1] != index || seen[1][2] != "status" || r.Authentication.State != "authenticated" {
 		t.Fatal(r, err, seen)
+	}
+}
+
+func TestCheckCLIDiscardsStatusForReplacedLauncher(t *testing.T) {
+	for _, step := range []int{1, 2} {
+		t.Run(fmt.Sprint(step), func(t *testing.T) {
+			cli, profile := checkFixture(t)
+			selected := cli
+			if runtime.GOOS != "windows" {
+				selected = filepath.Join(profile, "link")
+				if err := os.Symlink(cli, selected); err != nil {
+					t.Fatal(err)
+				}
+			}
+			calls := 0
+			result, err := checkCLI(context.Background(), "codex", selected, profile, runtime.GOOS, func(context.Context, string, string, []string, []string) cliprobe.Output {
+				calls++
+				if calls == step {
+					if err := os.Remove(selected); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(selected, []byte("new executable"), 0700); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if calls == 1 {
+					return cliprobe.Output{Stdout: []byte("codex-cli 1.0.0")}
+				}
+				return cliprobe.Output{Stderr: []byte("Logged in using ChatGPT\n")}
+			})
+			if err != nil || calls != step || result.Authentication.Reason != "executable_changed" || result.Version.State != "unknown" {
+				t.Fatalf("calls=%d version=%s auth=%s err=%v", calls, result.Version.State, result.Authentication.State, err)
+			}
+		})
 	}
 }

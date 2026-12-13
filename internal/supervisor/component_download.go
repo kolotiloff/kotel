@@ -21,6 +21,19 @@ type componentDownload struct {
 
 var errDownloadCancelled = errors.New("Загрузка отменена")
 
+// LocalDownloadProgress is a copy of active transfers only. It intentionally
+// does not reopen the model roster, probe engines or read the network.
+func (s *Supervisor) LocalDownloadProgress() any {
+	m := &s.localRT
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	snapshot := make(map[string]downloadProgress, len(m.downloads))
+	for id, d := range m.downloads {
+		snapshot[id] = d.downloadProgress
+	}
+	return map[string]any{"downloads": snapshot}
+}
+
 // Caller holds m.mu through validation and reservation.
 func (m *localEngineManager) startDownloadLocked(parent context.Context, id string) (context.Context, error) {
 	if m.downloads[id] != nil {

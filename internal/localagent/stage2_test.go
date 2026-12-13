@@ -260,3 +260,49 @@ func TestBenchmarkEndpointWithMockClient(t *testing.T) {
 		t.Fatalf("expected >80%% cache hit, got %.1f%%", res.CacheHitPercent)
 	}
 }
+
+func TestBatchErrorsGiveModelATurnToRecover(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "x"), []byte("file"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var calls []ToolCall
+	for _, s := range []string{"a", "b", "c"} {
+		calls = append(calls, ToolCall{ID: s, Type: "function", Function: ToolFunction{Name: "edit_file", Arguments: `{"path":"x","old_string":"` + s + `","new_string":"y"}`}})
+	}
+	c := &scriptedClient{turns: []ChatResult{{ToolCalls: calls}, {Text: "recovered"}}}
+	res, err := Run(context.Background(), RunOptions{Workspace: dir, InitialUser: "test", Client: c, FullAccess: true, Snapshot: TaskSnapshot{Agent: AgentConfig{ID: "a", Model: "mock-model", Effort: EffortHigh}, Endpoint: EndpointConfig{ID: "e", Model: "mock-model", BaseURL: "http://mock"}}})
+	if err != nil || !res.Completed || res.FinalText != "recovered" || len(c.calls) != 2 {
+		t.Fatalf("%+v %v", res, err)
+	}
+}
+
+func TestMissingToolFieldsCannotEraseData(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "x")
+	if err := os.WriteFile(file, []byte("data"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	box := NewToolbox(dir, true, false, false, nil, 0)
+	box.readFiles[file] = true
+	if !box.execWriteFile(`{"path":"x"}`).IsError || !box.execEditFile(`{"path":"x","target":"data"}`).IsError {
+		t.Fatal("missing content accepted")
+	}
+	if data, err := os.ReadFile(file); err != nil || string(data) != "data" {
+		t.Fatal(string(data), err)
+	}
+	if box.execWriteFile(`{"path":"x","content":""}`).IsError {
+		t.Fatal("explicit empty string rejected")
+	}
+}
+
+func TestBoundedCommandOutput(t *testing.T) {
+	var b commandOutput
+	data := strings.Repeat("a", maxCommandOutBytes/2) + strings.Repeat("b", 77777) + strings.Repeat("c", maxCommandOutBytes/2)
+	for i := 0; i < len(data); i += 107 {
+		b.Write([]byte(data[i:min(i+107, len(data))]))
+	}
+	if got := b.String(); got != strings.Repeat("a", maxCommandOutBytes/2)+"\n... (77777 bytes truncated) ...\n"+strings.Repeat("c", maxCommandOutBytes/2) {
+		t.Fatal(len(got))
+	}
+}

@@ -128,7 +128,7 @@ func startBackgroundEnv(root string, flags []string, executable string, env []st
 			return 0, log.Name(), fmt.Errorf("фоновый запуск не подтверждён; журнал %s: %w", log.Name(), r.err)
 		}
 		ready = r.ready
-	case <-time.After(12 * time.Second):
+	case <-time.After(supervisor.StartupTimeout):
 		return 0, log.Name(), fmt.Errorf("фоновый запуск не подтверждён за 12 с; журнал %s", log.Name())
 	}
 	if ready.Error != "" {

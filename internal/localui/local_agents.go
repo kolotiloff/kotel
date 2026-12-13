@@ -46,7 +46,11 @@ func serveLocalAgentRoute(w http.ResponseWriter, r *http.Request, call caller) {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 		defer cancel()
-		resp, err := call(ctx, control.Request{Cmd: "local-agents-state"})
+		req := control.Request{Cmd: "local-agents-state"}
+		if r.URL.Query().Get("progress") == "1" {
+			req.Action = "progress"
+		}
+		resp, err := call(ctx, req)
 		if err != nil {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			writeJSON(w, map[string]any{"ok": false, "error": err.Error(), "detail": err.Error()})

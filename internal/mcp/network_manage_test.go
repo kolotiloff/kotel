@@ -34,6 +34,14 @@ func TestCoordinatorNetworkManageConfirmationGuards(t *testing.T) {
 		t.Fatal("expected unsupported agent to be rejected")
 	}
 
+	for _, input := range []map[string]any{{"agent": "codex", "computer": nil}, {"agent": "codex", "computer": ""}, {"agent": "codex", "request_id": nil}} {
+		if _, ok := c.tool("install_agent_cli", input, nil); ok {
+			t.Fatal("ambiguous local install", input)
+		}
+	}
+	if r, err := st.ClaimAgentInstallRequest(""); err != nil || r.ID != "" {
+		t.Fatal("ambiguous request queued", r, err)
+	}
 	// Polling an install request returns its status and explicit sign-in steps when installed.
 	id, err := st.RequestAgentInstall("", "antigravity")
 	if err != nil {

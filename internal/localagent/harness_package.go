@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
+	"github.com/kolotiloff/agent-messenger/internal/platform"
+	"golang.org/x/sys/cpu"
 )
 
 // NodeTool also covers desktop launches without the user's shell PATH.
@@ -32,6 +34,59 @@ func NodeTool(name string) string {
 var HarnessPackages = map[string]struct{ Name, Pkg, Bin string }{
 	"opencode":  {"OpenCode", "opencode-ai", "opencode"},
 	"qwen-code": {"Qwen Code", "@qwen-code/qwen-code", "qwen"},
+}
+
+// NativeHarnessPackage selects the same platform archive at download and
+// launch. Recent packages ship a placeholder in the wrapper. Do not run
+// lifecycle scripts to replace it.
+func NativeHarnessPackage() string {
+	arch := runtime.GOARCH
+	if arch == "amd64" {
+		arch = "x64"
+	}
+	name := "opencode-" + runtime.GOOS + "-" + arch
+	if arch == "x64" && !cpu.X86.HasAVX2 {
+		name += "-baseline"
+	}
+	if runtime.GOOS == "linux" {
+		loader := map[string]string{"x64": "x86_64", "arm64": "aarch64"}[arch]
+		if _, err := os.Stat("/lib/ld-musl-" + loader + ".so.1"); err == nil {
+			name += "-musl"
+		}
+	}
+	return name
+}
+
+func nativeHarnessEntry(root, version string) string {
+	name := NativeHarnessPackage()
+	dir := filepath.Join(root, "node_modules", name)
+	var pkg struct{ Name, Version string }
+	data, err := os.ReadFile(filepath.Join(dir, "package.json"))
+	if err != nil || json.Unmarshal(data, &pkg) != nil || pkg.Name != name || pkg.Version != version {
+		return ""
+	}
+	bin := "opencode"
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
+	path := filepath.Join(dir, "bin", bin)
+	info, err := os.Lstat(path)
+	if err != nil || !platform.IsExecutable(path, info) {
+		return ""
+	}
+	return path
+}
+
+// HarnessProgram is shared by the pre-activation probe and the real runner.
+// Its entry must come from InspectHarness or ResolveHarness.
+func HarnessProgram(id, entry string) []string {
+	if id == "opencode" && filepath.Base(filepath.Dir(filepath.Dir(entry))) == NativeHarnessPackage() {
+		return []string{entry}
+	}
+	if node := NodeTool("node"); node != "" {
+		return []string{node, entry}
+	}
+	return nil
 }
 
 func InspectHarness(root, id string) (string, string) {
@@ -58,6 +113,12 @@ func InspectHarness(root, id string) (string, string) {
 			return "", ""
 		}
 		entry = bins[h.Bin]
+	}
+	if id == "opencode" && filepath.ToSlash(filepath.Clean(entry)) == "bin/opencode.exe" {
+		if native := nativeHarnessEntry(root, pkg.Version); native != "" {
+			return pkg.Version, native
+		}
+		return "", ""
 	}
 	if !filepath.IsLocal(entry) {
 		return "", ""

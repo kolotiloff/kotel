@@ -1,5 +1,6 @@
 """Check the signed candidate on a native runner, using the previous release's updater."""
 import hashlib
+from http.client import HTTPConnection
 import json
 import os
 from pathlib import Path
@@ -159,9 +160,15 @@ assert new_meta["build"] == int(os.environ["BUILD_NUMBER"]) > old_meta["build"]
 # All network access is complete. The packaged programs receive no GitHub token.
 os.environ.pop("GH_TOKEN", None)
 source = work / "previous"
-run("git", "worktree", "add", "--detach", source, old_meta["revision"])
+# Build the historical updater without leaving a registered checkout behind.
+snapshot = work / "previous-source.zip"
+run("git", "archive", "--format=zip", "--output=" + str(snapshot),
+    old_meta["revision"], "go.mod", "go.sum", "internal")
+with zipfile.ZipFile(snapshot) as archive:
+    archive.extractall(source)
+snapshot.unlink()
 driver = source / "scripts/bridge-check"
-driver.mkdir()
+driver.mkdir(parents=True)
 shutil.copyfile(repo / "scripts/check-signed-install/main.go", driver / "main.go")
 install = work / ("install-check" + ext)
 run("go", "build", "-o", install, "./scripts/bridge-check", cwd=source)
@@ -207,8 +214,66 @@ def stop():
     raise RuntimeError("isolated client did not stop")
 
 
+def verify_window_profile(expected, change=None):
+    # Open a private desktop bridge on a fresh port. EOF releases only this
+    # window so the existing supervisor and its paused queue remain intact.
+    with subprocess.Popen([exe, "--root", root, "desktop"], env=env, stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, encoding="utf-8") as window:
+        try:
+            ready = Queue()
+            Thread(target=lambda: ready.put(window.stdout.readline()), daemon=True).start()
+            endpoint = re.fullmatch(r"http://127\.0\.0\.1:(\d+)/#([0-9a-f]{64})", ready.get(timeout=40).strip())
+            if not endpoint:
+                raise RuntimeError("isolated desktop bridge did not start")
+            port, token = endpoint.groups()
+            headers = {"Authorization": "Bearer " + token, "Origin": "http://127.0.0.1:" + port,
+                       "Content-Type": "application/json"}
+            conn = HTTPConnection("127.0.0.1", int(port), timeout=10)
+            try:
+                for route, wanted in (("window-preferences", expected), ("onboarding", onboarding),
+                                      ("machine-order", computer_order)):
+                    conn.request("GET", "/api/" + route, headers=headers)
+                    response = conn.getresponse()
+                    assert response.status == 200 and json.load(response) == wanted, route
+                if change:
+                    conn.request("POST", "/api/window-preferences", json.dumps(change), headers)
+                    response = conn.getresponse()
+                    assert response.status == 200 and json.load(response)["ok"]
+            finally:
+                conn.close()
+        finally:
+            window.stdin.close()
+            try:
+                if window.wait(timeout=20) != 0:
+                    raise RuntimeError("isolated desktop bridge did not exit cleanly")
+            except subprocess.TimeoutExpired:
+                window.kill()
+                raise
+
+
 client("project-add", "--name", "bridge", "--folder", work)
 _, previous_computer = probe_coordinator(exe, root, work, previous, env)
+# The per-profile endpoint was introduced after build 268. Retain the
+# historical bridge checks between earlier releases, which lack this route.
+check_profile = new_meta["build"] > 268
+if check_profile:
+    choices = {"messenger-theme": "dark", "messenger-chat-font": "source-sans",
+               "messenger-lang": "en", "messenger-notice-dismissal": "automatic",
+               "kotel-pane-layout": "columns", "kotel-task-panes": "[]", "kotel-active-pane": "",
+               "kotel-sidebar-group": "computer", "messenger-width-nav": "310",
+               "messenger-width-nav-split": "350", "messenger-width-queue": "280",
+               "messenger-stats-sort": "tokens", "messenger-stats-period": "month",
+               "messenger-stats-agent": "codex", "messenger-project": "bridge",
+               "messenger-second-project": "", "messenger-welcome-done": "1",
+               "voice-mode": "hold", "voice-language": "en", "voice-silence": "15",
+               "kotel-conversation-audio": json.dumps({"questions": "all", "finished": "off"})}
+    onboarding = {"pending": False, "model": "codex:fixture"}
+    computer_order = {"order": ["local", "other"]}
+    (root / "window-setup").write_text("done", encoding="utf-8")
+    (root / "window-default-model").write_text(onboarding["model"], encoding="utf-8")
+    (root / "computer-order.json").write_text(json.dumps(computer_order), encoding="utf-8")
+    profile = root / "window-preferences.json"
+    profile.write_text(json.dumps(dict(choices, future={"value": 1})), encoding="utf-8")
 client("start")
 try:
     wait_ready()
@@ -256,6 +321,14 @@ if system == "darwin":
 client("start")
 try:
     after = wait_ready()
+    if check_profile:
+        change = {"messenger-notice-dismissal": "manual"}
+        verify_window_profile(choices, change)
+        choices.update(change)
+        verify_window_profile(choices)
+        assert json.loads(profile.read_bytes()) == dict(choices, future={"value": 1})
+        after = wait_ready()
+        print("Window preferences retained across upgrade, edit and desktop restart")
     # Starting a paused client records a new pause event. Every original
     # event and every row of the durable queue must still be present.
     old_events = before.pop("Events")

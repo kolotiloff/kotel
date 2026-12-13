@@ -8,14 +8,17 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
 )
 
-// recordCloudTaskTelemetry persists effective speed, cache hit %, and cumulative
-// turn steps into task_local_telemetry for non-local (cloud) providers so the
-// chat stats popover ("Обзор / Расход / Шаги") works for cloud agents too.
-func (s *Supervisor) recordCloudTaskTelemetry(taskID string, launched time.Time, usage *core.TaskUsage, ctxUsed, ctxCap int64) {
-	if s == nil || s.store == nil || taskID == "" || usage == nil {
-		return
+// Record effective speed per completed turn. Cloud workers report usage
+// separately from window occupancy, sometimes after the last context update.
+func (s *Supervisor) recordCloudTaskTelemetry(run core.TaskRun, elapsed time.Duration, usage *core.TaskUsage) error {
+	tel, err := s.store.TaskTelemetry(run.TaskID)
+	if err != nil {
+		return err
 	}
-	durSec := time.Since(launched).Seconds()
+	if tel == nil {
+		tel = &localagent.TaskTelemetry{}
+	}
+	durSec := elapsed.Seconds()
 	var tokS float64
 	if usage.OutputTokens > 0 && durSec > 0.05 {
 		tokS = math.Round((float64(usage.OutputTokens)/durSec)*10) / 10
@@ -29,10 +32,6 @@ func (s *Supervisor) recordCloudTaskTelemetry(taskID string, launched time.Time,
 		cachePct = math.Round(pct*10) / 10
 	}
 
-	tel, _ := s.store.TaskTelemetry(taskID)
-	if tel == nil {
-		tel = &localagent.TaskTelemetry{}
-	}
 	stepNum := len(tel.Steps) + 1
 	tel.Steps = append(tel.Steps, localagent.StepTelemetry{
 		Step:            stepNum,
@@ -66,11 +65,7 @@ func (s *Supervisor) recordCloudTaskTelemetry(taskID string, launched time.Time,
 		}
 		tel.CacheHitPercent = math.Round(pct*10) / 10
 	}
-	if ctxUsed > 0 {
-		tel.ContextUsed = ctxUsed
-	}
-	if ctxCap > 0 {
-		tel.ContextCapacity = ctxCap
-	}
-	_ = s.store.SaveTaskTelemetry(taskID, tel)
+	// Window readings come from the independently ordered context stream.
+	tel.ContextUsed, tel.ContextCapacity = 0, 0
+	return s.store.NoteTaskTelemetry(run.ID, tel)
 }

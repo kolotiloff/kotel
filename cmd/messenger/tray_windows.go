@@ -8,12 +8,8 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// T-184: the icon in the notification area. Closing the window hides it
-// there instead of closing it; minimising still minimises. A click on the
-// icon opens the window again, its menu opens it or quits. Quitting closes
-// only the window, as closing it did before: the background client and its
-// tasks keep running. The window's own procedure (framelessProc) passes the
-// messages here.
+// The notification area icon can restore the window. Both the menu and
+// the title bar use the main window's close path. Minimize stays native.
 
 var (
 	shell32             = windows.NewLazySystemDLL("shell32.dll")
@@ -29,8 +25,8 @@ var (
 	isIconic            = user32.NewProc("IsIconic")
 	findWindow          = user32.NewProc("FindWindowW")
 	registerWindowMsg   = user32.NewProc("RegisterWindowMessageW")
+	requestWindowClose  func()
 	trayShown           bool
-	trayQuitting        bool
 	trayData            notifyIconData
 	trayTaskbarCreated  uintptr
 )
@@ -57,7 +53,6 @@ const (
 	mfSeparator    = 0x800
 	tpmRightButton = 0x2
 	tpmReturnCmd   = 0x100
-	swHide         = 0
 	swShow         = 5
 	trayOpen       = 1
 	trayQuit       = 2
@@ -142,7 +137,6 @@ func removeTray() {
 // closeWindowNow destroys the window on its own thread before the program
 // ends or opens again after an update, so the next copy does not find it.
 func closeWindowNow(hwnd windows.HWND) {
-	trayQuitting = true
 	removeTray()
 	_, _, _ = destroyWindow.Call(uintptr(hwnd))
 }
@@ -151,9 +145,12 @@ func closeWindowNow(hwnd windows.HWND) {
 // window. handled is false for every other message.
 func trayProc(hwnd, msg, wp, lp uintptr) (result uintptr, handled bool) {
 	switch {
-	case msg == wmClose && trayShown && !trayQuitting:
-		_, _, _ = showWindowProc.Call(hwnd, swHide)
-		return 0, true
+	case msg == wmClose:
+		if requestWindowClose != nil {
+			requestWindowClose()
+			return 0, true
+		}
+		removeTray()
 	case msg == wmTray:
 		switch lp & 0xFFFF {
 		case wmLButtonUp, wmLButtonDblClk:
@@ -198,10 +195,6 @@ func trayMenu(hwnd uintptr) {
 	case trayOpen:
 		trayShowWindow(hwnd)
 	case trayQuit:
-		// Destroying the window ends its loop (go-webview2 terminates on
-		// WM_DESTROY); the client keeps running.
-		trayQuitting = true
-		removeTray()
-		_, _, _ = destroyWindow.Call(hwnd)
+		_, _, _ = postMessage.Call(hwnd, wmClose, 0, 0)
 	}
 }

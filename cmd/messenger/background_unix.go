@@ -101,7 +101,7 @@ func startBackgroundAt(root string, flags []string, executable string) (int, str
 			_ = cmd.Wait()
 		}
 	}()
-	if err := conn.SetDeadline(time.Now().Add(12 * time.Second)); err != nil {
+	if err := conn.SetDeadline(time.Now().Add(supervisor.StartupTimeout)); err != nil {
 		return 0, log.Name(), err
 	}
 	var ready backgroundReady

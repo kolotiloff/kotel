@@ -28,6 +28,7 @@ const (
 // NetworkLocalModel represents a local model on this computer or on a paired
 // computer in My Network (T-455 Stage 4).
 type NetworkLocalModel struct {
+	ReasoningLevels string                   `json:"reasoning_levels,omitempty"`
 	Computer        string                   `json:"computer"`
 	ComputerName    string                   `json:"computer_name"`
 	IsSelf          bool                     `json:"is_self"`
@@ -90,9 +91,16 @@ func (s *Supervisor) buildPresenceLocalModels() []broker.PresenceLocalModel {
 	if err != nil || len(eps) == 0 {
 		return nil
 	}
+	tasks, err := s.store.ActiveLocalTasksByEndpoint()
+	if err != nil {
+		return nil
+	}
 	agents, _ := s.store.ListLocalAgents()
 	agentsByEP := map[string][]string{}
 	for _, a := range agents {
+		if a.Disabled {
+			continue
+		}
 		agentsByEP[a.EndpointID] = append(agentsByEP[a.EndpointID], a.ID)
 	}
 	out := make([]broker.PresenceLocalModel, 0, len(eps))
@@ -108,11 +116,12 @@ func (s *Supervisor) buildPresenceLocalModels() []broker.PresenceLocalModel {
 		if ep.Mode != localagent.EndpointModeManaged && ep.BaseURL != "" {
 			state = "remote"
 		}
-		active, _ := s.store.ActiveTasksForLocalEndpoint(ep.ID)
+		active := tasks[ep.ID]
 		scope := localagent.NormalizeShareScope(ep.ShareScope, ep.SharedWithNetwork)
 		out = append(out, broker.PresenceLocalModel{
 			ID:              ep.ID,
 			Name:            ep.Name,
+			ReasoningLevels: ep.ReasoningLevels,
 			Engine:          ep.Engine,
 			Model:           ep.Model,
 			Mode:            ep.Mode,
@@ -130,6 +139,10 @@ func (s *Supervisor) buildPresenceLocalModels() []broker.PresenceLocalModel {
 // ListNetworkLocalModels returns local models on this computer and on all
 // paired computers in My Network, optionally filtered to one computer ID or name.
 func (s *Supervisor) ListNetworkLocalModels(computerFilter string) ([]NetworkLocalModel, error) {
+	return s.networkLocalModels(computerFilter, true)
+}
+
+func (s *Supervisor) networkLocalModels(computerFilter string, includeSelf bool) ([]NetworkLocalModel, error) {
 	filter := strings.TrimSpace(computerFilter)
 	selfID := ""
 	selfName := "Этот компьютер"
@@ -157,14 +170,24 @@ func (s *Supervisor) ListNetworkLocalModels(computerFilter string) ([]NetworkLoc
 	}
 
 	var out []NetworkLocalModel
-	if matchesFilter(selfID, selfName) || strings.EqualFold(filter, "self") || strings.EqualFold(filter, "local") {
+	if includeSelf && (matchesFilter(selfID, selfName) || strings.EqualFold(filter, "self") || strings.EqualFold(filter, "local")) {
 		eps, err := s.store.ListLocalEndpoints()
 		if err != nil {
 			return nil, err
 		}
+		var tasks map[string][]core.LocalModelTaskRef
+		if len(eps) > 0 {
+			tasks, err = s.store.ActiveLocalTasksByEndpoint()
+			if err != nil {
+				return nil, err
+			}
+		}
 		agents, _ := s.store.ListLocalAgents()
 		agentsByEP := map[string][]string{}
 		for _, a := range agents {
+			if a.Disabled {
+				continue
+			}
 			agentsByEP[a.EndpointID] = append(agentsByEP[a.EndpointID], a.ID)
 		}
 		for _, ep := range eps {
@@ -176,7 +199,7 @@ func (s *Supervisor) ListNetworkLocalModels(computerFilter string) ([]NetworkLoc
 			if ep.Mode != localagent.EndpointModeManaged && ep.BaseURL != "" {
 				state = "remote"
 			}
-			active, _ := s.store.ActiveTasksForLocalEndpoint(ep.ID)
+			active := tasks[ep.ID]
 			scope := localagent.NormalizeShareScope(ep.ShareScope, ep.SharedWithNetwork)
 			out = append(out, NetworkLocalModel{
 				Computer:        selfID,
@@ -185,6 +208,7 @@ func (s *Supervisor) ListNetworkLocalModels(computerFilter string) ([]NetworkLoc
 				Online:          true,
 				ID:              ep.ID,
 				Name:            ep.Name,
+				ReasoningLevels: ep.ReasoningLevels,
 				Engine:          ep.Engine,
 				Model:           ep.Model,
 				Mode:            ep.Mode,
@@ -217,6 +241,7 @@ func (s *Supervisor) ListNetworkLocalModels(computerFilter string) ([]NetworkLoc
 					Online:          online,
 					ID:              lm.ID,
 					Name:            lm.Name,
+					ReasoningLevels: lm.ReasoningLevels,
 					Engine:          lm.Engine,
 					Model:           lm.Model,
 					Mode:            lm.Mode,
@@ -281,16 +306,11 @@ func (s *Supervisor) wakeNetwork() {
 }
 
 func (s *Supervisor) findLocalEndpoint(endpointID string) (localagent.EndpointConfig, error) {
-	eps, err := s.store.ListLocalEndpoints()
-	if err != nil {
-		return localagent.EndpointConfig{}, err
+	ep, ok, err := s.store.LocalEndpoint(endpointID)
+	if err == nil && !ok {
+		err = fmt.Errorf("локальная модель %q не найдена", endpointID)
 	}
-	for _, ep := range eps {
-		if ep.ID == endpointID {
-			return ep, nil
-		}
-	}
-	return localagent.EndpointConfig{}, fmt.Errorf("локальная модель %q не найдена", endpointID)
+	return ep, err
 }
 
 func (s *Supervisor) UnloadLocalModelWithDrain(ctx context.Context, endpointID string, force bool) (LocalModelOpResult, error) {
@@ -305,8 +325,7 @@ func (s *Supervisor) UnloadLocalModelWithDrain(ctx context.Context, endpointID s
 
 	// Block automatic reloads immediately so new queued tasks do not start using
 	// the model while we are draining.
-	ep.AutoLoadBlocked = true
-	if err := s.store.SaveLocalEndpoint(ep); err != nil {
+	if err := s.store.SetLocalEndpointAutoLoadBlocked(ep.ID, true); err != nil {
 		return LocalModelOpResult{OK: false, EndpointID: ep.ID, Error: err.Error()}, err
 	}
 
@@ -319,7 +338,10 @@ func (s *Supervisor) UnloadLocalModelWithDrain(ctx context.Context, endpointID s
 			// Give workers a brief window to observe cancellation and exit cleanly.
 			deadline := time.Now().Add(5 * time.Second)
 			for time.Now().Before(deadline) {
-				rem, _ := s.store.ActiveTasksForLocalEndpoint(ep.ID)
+				rem, err := s.store.ActiveTasksForLocalEndpoint(ep.ID)
+				if err != nil {
+					return LocalModelOpResult{OK: false, EndpointID: ep.ID, AutoLoadBlocked: true, AffectedTasks: affected, Error: err.Error()}, err
+				}
 				if len(rem) == 0 {
 					break
 				}
@@ -335,7 +357,10 @@ func (s *Supervisor) UnloadLocalModelWithDrain(ctx context.Context, endpointID s
 				drainDeadline = dl
 			}
 			for time.Now().Before(drainDeadline) {
-				rem, _ := s.store.ActiveTasksForLocalEndpoint(ep.ID)
+				rem, err := s.store.ActiveTasksForLocalEndpoint(ep.ID)
+				if err != nil {
+					return LocalModelOpResult{OK: false, EndpointID: ep.ID, AutoLoadBlocked: true, AffectedTasks: affected, Error: err.Error()}, err
+				}
 				if len(rem) == 0 {
 					affected = nil
 					break

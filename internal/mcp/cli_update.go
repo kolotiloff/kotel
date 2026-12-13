@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
+	"github.com/kolotiloff/agent-messenger/internal/control"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 )
 
@@ -61,6 +62,7 @@ func (c *coordinator) updateAgentCLI(a cliUpdateArgs) (any, error) {
 		}
 		seen[id] = true
 	}
+	queued := false
 	results := make([]core.AgentInstall, 0, len(targets))
 	for _, target := range targets {
 		id := target
@@ -70,6 +72,7 @@ func (c *coordinator) updateAgentCLI(a cliUpdateArgs) (any, error) {
 				results = append(results, core.AgentInstall{Agent: agent, Computer: target, Update: true, State: "failed", Reason: err.Error()})
 				continue
 			}
+			queued = true
 		}
 		status, err := c.store.AgentInstallStatus(id)
 		if err != nil || !status.Update {
@@ -77,6 +80,9 @@ func (c *coordinator) updateAgentCLI(a cliUpdateArgs) (any, error) {
 			continue
 		}
 		results = append(results, status)
+	}
+	if queued {
+		control.NotifyCLIQueues(c.dataRoot)
 	}
 	return results, nil
 }

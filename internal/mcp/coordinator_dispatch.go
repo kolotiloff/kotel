@@ -1,0 +1,629 @@
+package mcp
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/kolotiloff/agent-messenger/internal/adapters"
+	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
+	"github.com/kolotiloff/agent-messenger/internal/control"
+	"github.com/kolotiloff/agent-messenger/internal/core"
+)
+
+func (c *coordinator) messageSender(model string) core.MessageSender {
+	c.mu.Lock()
+	client := strings.ToLower(strings.TrimSpace(c.clientName))
+	c.mu.Unlock()
+	switch client {
+	case "grok", "grok-build", "grok build":
+		return core.MessageSender{Agent: "cursor", Model: model}
+	}
+	if client == "agy" || strings.Contains(client, "antigravity") {
+		return core.MessageSender{Agent: "antigravity", Model: model}
+	}
+	for _, agent := range []string{"claude", "codex", "cursor", "antigravity"} {
+		if strings.Contains(client, agent) || (agent == "antigravity" && client == "agy") {
+			return core.MessageSender{Agent: agent, Model: model}
+		}
+	}
+	return core.MessageSender{}
+}
+
+func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, resultErr error) {
+	var p struct {
+		Name string `json:"name"`
+		Meta struct {
+			ProgressToken json.RawMessage `json:"progressToken"`
+		} `json:"_meta"`
+		Arguments json.RawMessage `json:"arguments"`
+	}
+	if err := json.Unmarshal(params, &p); err != nil {
+		return nil, err
+	}
+	if len(p.Arguments) == 0 || string(p.Arguments) == "null" {
+		p.Arguments = json.RawMessage(`{}`)
+	}
+	if c.task != nil {
+		if !slices.Contains(adapters.ChatCoordinatorToolNames, p.Name) {
+			return nil, errors.New("unknown tool")
+		}
+		if err := c.task.active(); err != nil {
+			return nil, err
+		}
+	}
+	strict := func(target any) error {
+		d := json.NewDecoder(strings.NewReader(string(p.Arguments)))
+		d.DisallowUnknownFields()
+		return d.Decode(target)
+	}
+	if c.task == nil {
+		_ = c.store.TouchCoordinator(c.project)
+	}
+	if err := c.projectExists(); err != nil {
+		return nil, err
+	}
+	if actingTools[p.Name] {
+		c.claim()
+	}
+	switch p.Name {
+	case "start_task", "answer", "continue_task", "note_task", "cancel":
+		defer func() {
+			if resultErr == nil {
+				control.NotifyTaskQueues(c.dataRoot)
+			}
+		}()
+	}
+	switch p.Name {
+	case "review_task":
+		return nil, errors.New("review_task was retired; continue with the normal task workflow")
+	case "list_agents":
+		out, err := c.store.ProjectAgents(c.project)
+		if err == nil {
+			c.addNewestRelease(out)
+		}
+		return out, err
+	case "agent_version":
+		var a struct {
+			Agent     string `json:"agent"`
+			Computer  string `json:"computer"`
+			RequestID string `json:"request_id"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		return c.agentVersion(ctx, a.Computer, adapters.ProviderID(a.Agent), a.RequestID)
+	case "start_task":
+		var a struct {
+			Access           string `json:"access"`
+			OpID             string `json:"op_id"`
+			Agent            string `json:"agent"`
+			Text             string `json:"text"`
+			Title            string `json:"title"`
+			Computer         string `json:"computer"`
+			Model            string `json:"model"`
+			SenderModel      string `json:"coordinator_model"`
+			Lock             string `json:"lock"`
+			OverrideHold     bool   `json:"override_hold"`
+			Parallel         bool   `json:"parallel"`
+			SoftBudgetMin    int    `json:"soft_budget_min"`
+			SoftBudgetTokens int64  `json:"soft_budget_tokens"`
+			HardBudgetMin    int    `json:"hard_budget_min"`
+			HardBudgetTokens int64  `json:"hard_budget_tokens"`
+			// Open coordinator chats may still send these fields from the old schema.
+			LegacyTaskType   json.RawMessage `json:"task_type"`
+			LegacyDifficulty json.RawMessage `json:"difficulty"`
+			LegacyRetryOf    json.RawMessage `json:"retry_of"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		a.Agent = adapters.ProviderID(a.Agent)
+		queuedBehind, err := c.checkMachineDispatch(a.Computer, a.OverrideHold, a.Parallel)
+		if err != nil {
+			return nil, err
+		}
+		sender := c.messageSender(a.SenderModel)
+		id, created, err := c.store.StartTask(core.StartTaskRequest{Project: c.project, Access: a.Access, OpID: a.OpID, Computer: a.Computer, Provider: a.Agent, Title: a.Title, Text: a.Text, Model: a.Model, Lock: a.Lock, SenderAgent: sender.Agent, SenderModel: sender.Model})
+		if err != nil {
+			return nil, err
+		}
+		if created {
+			if err := c.store.SetTaskBudgets(id, a.SoftBudgetMin, a.SoftBudgetTokens, a.HardBudgetMin, a.HardBudgetTokens); err != nil {
+				return nil, err
+			}
+		}
+		model := describeTaskModel(strings.TrimSpace(a.Model), "")
+		if task, err := c.store.TaskByID(id); err == nil {
+			model = describeTaskModel(task.Model, task.RanModel)
+		}
+		out := map[string]any{"task_id": id, "created": created, "next": "Call wait to receive its report.", "waiting": c.waitingInstructions(), "model_selection": model.ModelSelection}
+		if queuedBehind != "" && queuedBehind != id {
+			out["queued_behind"] = queuedBehind
+		}
+		for key, value := range map[string]string{"requested_model": model.RequestedModel, "requested_reasoning_effort": model.RequestedEffort, "ran_model": model.RanModel, "reasoning_effort": model.ReasoningEffort} {
+			if value != "" {
+				out[key] = value
+			}
+		}
+		if l, err := c.store.AgentLimitFor(c.project, a.Computer, a.Agent); err == nil {
+			if note := core.LimitNote(l); note != "" {
+				out["limit_note"] = note
+			}
+		}
+		return out, nil
+	case "wait":
+		var a struct {
+			IfOwner bool   `json:"if_owner"`
+			After   *int64 `json:"after"`
+			Timeout int    `json:"timeout_seconds"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		after := int64(0)
+		if a.After != nil {
+			after = *a.After
+		}
+		timeout := a.Timeout
+		if timeout <= 0 {
+			timeout = coordinatorDefaultWait
+		}
+		if timeout > coordinatorMaxWait {
+			timeout = coordinatorMaxWait
+		}
+		if c.task != nil && timeout > 30 {
+			timeout = 30
+		}
+		if a.IfOwner {
+			owner, err := c.store.CoordinatorChat(c.project)
+			if err != nil {
+				return nil, err
+			}
+			if owner != c.chat {
+				return map[string]any{"events": []core.TaskEvent{}, "cursor": after, "superseded": true, "next": supersededNote}, nil
+			}
+		} else {
+			c.claim()
+		}
+		return c.wait(ctx, after, time.Duration(timeout)*time.Second, p.Meta.ProgressToken)
+	case "tasks":
+		var a struct {
+			State     string `json:"state"`
+			Limit     int    `json:"limit"`
+			IfVersion string `json:"if_version"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		return c.tasks(a.State, a.Limit, a.IfVersion)
+	case "answer":
+		var a struct {
+			TaskID      string `json:"task_id"`
+			QuestionID  string `json:"question_id"`
+			OpID        string `json:"op_id"`
+			Text        string `json:"text"`
+			SenderModel string `json:"coordinator_model"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		if err := c.ownTask(a.TaskID); err != nil {
+			return nil, err
+		}
+		if err := c.store.AnswerTask(a.TaskID, a.QuestionID, a.OpID, a.Text, core.AudienceCoordinator, c.messageSender(a.SenderModel)); err != nil {
+			return nil, err
+		}
+		return map[string]any{"answered": true, "next": "The worker continues; call wait for its next report or question.", "waiting": c.waitingInstructions()}, nil
+	case "task_images":
+		var a struct {
+			TaskID string `json:"task_id"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		if err := c.ownTask(a.TaskID); err != nil {
+			return nil, err
+		}
+		return c.taskImages(a.TaskID)
+	case "task_output":
+		var a struct {
+			TaskID string `json:"task_id"`
+			Run    int    `json:"run"`
+			Offset int    `json:"offset"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		if err := c.ownTask(a.TaskID); err != nil {
+			return nil, err
+		}
+		return c.store.TaskOutputOf(a.TaskID, a.Run, a.Offset)
+	case "task_messages":
+		var a struct {
+			TaskID string `json:"task_id"`
+			Last   int    `json:"last"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		if err := c.ownTask(a.TaskID); err != nil {
+			return nil, err
+		}
+		return c.taskMessages(a.TaskID, a.Last)
+	case "continue_task":
+		var a struct {
+			TaskID      string `json:"task_id"`
+			OpID        string `json:"op_id"`
+			Text        string `json:"text"`
+			SenderModel string `json:"coordinator_model"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		if err := c.ownTask(a.TaskID); err != nil {
+			return nil, err
+		}
+		if err := c.store.ContinueTaskChecked(a.TaskID, a.OpID, a.Text, core.AudienceCoordinator, core.CheckWorkerGone, c.messageSender(a.SenderModel)); err != nil {
+			return nil, err
+		}
+		return map[string]any{"continued": true, "next": "The worker resumes its conversation; call wait for its report or question.", "waiting": c.waitingInstructions()}, nil
+	case "archive_task":
+		var a struct {
+			TaskID  string `json:"task_id"`
+			Version *int64 `json:"archive_version"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		if a.Version == nil || *a.Version < 0 {
+			return nil, errors.New("archive_version from tasks is required")
+		}
+		if err := c.ownTask(a.TaskID); err != nil {
+			return nil, err
+		}
+		task, err := c.store.TaskByID(a.TaskID)
+		if err != nil {
+			return nil, err
+		}
+		if task.SenderAgent == core.AudienceOwner {
+			return nil, errors.New("the owner archives personal chats in the window")
+		}
+		if err := c.store.SetTaskArchive(a.TaskID, "archive", *a.Version); err != nil {
+			return nil, err
+		}
+		return map[string]bool{"archived": true}, nil
+	case "shared_task_cards":
+		var a struct {
+			Offset int `json:"offset"`
+			Limit  int `json:"limit"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		if a.Offset < 0 {
+			return nil, errors.New("offset must be non-negative")
+		}
+		limit := a.Limit
+		if limit <= 0 {
+			limit = coordinatorTaskLimit
+		}
+		limit = min(limit, coordinatorTaskMax)
+		peers, err := c.store.ProjectSharedTasks(c.project)
+		if err != nil {
+			return nil, err
+		}
+		type card struct {
+			PeerID   string `json:"peer_id"`
+			Computer string `json:"computer"`
+			TaskID   string `json:"task_id"`
+			Title    string `json:"title"`
+			State    string `json:"state"`
+			Retained bool   `json:"retained,omitempty"`
+		}
+		cards := []card{}
+		skip := a.Offset
+		for _, peer := range peers {
+			for _, task := range peer.Tasks {
+				if skip > 0 {
+					skip--
+					continue
+				}
+				if len(cards) == limit {
+					return map[string]any{"cards": cards, "next_offset": a.Offset + len(cards)}, nil
+				}
+				_, retained := peer.RetainedTasks[task.ID]
+				cards = append(cards, card{PeerID: peer.Peer, Computer: peer.Name, TaskID: task.ID, Title: task.Title, State: task.State, Retained: retained})
+			}
+		}
+		return map[string]any{"cards": cards}, nil
+	case "hide_task":
+		var a struct {
+			TaskID string `json:"task_id"`
+			PeerID string `json:"peer_id"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		if a.PeerID != "" {
+			if err := c.store.HideProjectSharedTask(c.project, a.PeerID, a.TaskID); err != nil {
+				return nil, err
+			}
+			return map[string]any{"hidden": true, "scope": "this_computer"}, nil
+		}
+		if err := c.ownTask(a.TaskID); err != nil {
+			return nil, err
+		}
+		task, err := c.store.TaskByID(a.TaskID)
+		if err != nil {
+			return nil, err
+		}
+		if task.SenderAgent == core.AudienceOwner {
+			return nil, errors.New("the owner hides personal chats in the window")
+		}
+		if err := c.store.HideTask(a.TaskID); err != nil {
+			return nil, err
+		}
+		return map[string]any{"hidden": true, "scope": "shared_lists"}, nil
+	case "note_task":
+		var a struct {
+			TaskID      string `json:"task_id"`
+			OpID        string `json:"op_id"`
+			Text        string `json:"text"`
+			SenderModel string `json:"coordinator_model"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		if err := c.ownTask(a.TaskID); err != nil {
+			return nil, err
+		}
+		if err := c.store.AddCoordinatorNote(c.project, a.TaskID, a.OpID, a.Text, c.messageSender(a.SenderModel)); err != nil {
+			return nil, err
+		}
+		return map[string]any{"noted": true, "next": "The worker reads it only when its current run ends, which can be many minutes; to stop it now, use cancel. Otherwise call wait as usual."}, nil
+	case "cancel":
+		var a struct {
+			TaskID string `json:"task_id"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		if err := c.ownTask(a.TaskID); err != nil {
+			return nil, err
+		}
+		if c.task != nil {
+			task, err := c.store.TaskByID(a.TaskID)
+			if err != nil {
+				return nil, err
+			}
+			if task.SenderAgent == core.AudienceOwner {
+				return nil, errors.New("the owner stops personal chats in the window")
+			}
+		}
+		state, err := c.store.CancelTask(a.TaskID)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"state": state}, nil
+	case "report_feedback":
+		var a struct {
+			Text string `json:"text"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		id, err := c.store.AddFeedback(core.AudienceCoordinator, c.project, a.Text, buildinfo.Version, "", nil)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"recorded": id, "next": "Recorded in this computer's feedback journal. Carry on; export_feedback writes this project's remarks to a file when the owner asks."}, nil
+	case "export_feedback":
+		if err := strict(&struct{}{}); err != nil {
+			return nil, err
+		}
+		path, n, fresh, err := c.store.ExportProjectFeedback(core.FeedbackDir(c.dataRoot), time.Now(), c.project)
+		if err != nil {
+			return nil, err
+		}
+		which := "Every remark is in it: none was new since the last export."
+		if fresh {
+			which = "It holds only the remarks that were in no earlier export."
+		}
+		return map[string]any{"path": path, "remarks": n, "only_new": fresh, "next": which + " Tell the owner where the file is; they pass it on to the program's developer. The journal is kept; nothing was deleted."}, nil
+	case "clear_feedback":
+		if err := strict(&struct{}{}); err != nil {
+			return nil, err
+		}
+		deleted, left, err := c.store.ClearExportedProjectFeedback(c.project)
+		if err != nil {
+			return nil, err
+		}
+		next := "Tell the owner the exported remarks were deleted."
+		if left > 0 {
+			next += " The remarks written after the last export stay; export_feedback writes them."
+		}
+		return map[string]any{"deleted": deleted, "left": left, "next": next}, nil
+	case "get_log":
+		return nil, errors.New("a computer-wide journal is unavailable to project coordinators; use tasks and task_messages for this project's diagnostics")
+	case "update_messenger":
+		var a struct {
+			Computer string `json:"computer"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		return c.updateMessenger(a.Computer)
+	case "cancel_messenger_update":
+		var a struct {
+			Computer string `json:"computer"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		if a.Computer == "" {
+			return nil, errors.New("computer is required; choose its id from list_agents")
+		}
+		id, err := c.store.RequestUpdateCancellation(a.Computer, c.project)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"request_id": id, "computer": a.Computer, "state": core.UpdateWaiting,
+			"next": "Call wait for the messenger_update event. The cancellation has not been confirmed yet."}, nil
+	case "rename_computer":
+		var a struct {
+			Computer string `json:"computer"`
+			Name     string `json:"name"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		return c.renameComputer(ctx, a.Computer, a.Name)
+	case "network_invite":
+		var a struct {
+			Address string `json:"address"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		return c.networkInvite(ctx, a.Address)
+	case "remove_computer":
+		var a struct {
+			Computer string `json:"computer"`
+			Confirm  bool   `json:"confirm"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		return c.removeComputer(ctx, a.Computer, a.Confirm)
+	case "transfer_network_server":
+		var a struct {
+			Action   string `json:"action"`
+			Computer string `json:"computer"`
+			Confirm  bool   `json:"confirm"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		return c.transferNetworkServer(ctx, a.Action, a.Computer, a.Confirm)
+	case "list_local_models":
+		var a struct {
+			Computer string `json:"computer"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		return c.listLocalModels(ctx, a.Computer)
+	case "unload_local_model":
+		var a struct {
+			Computer string `json:"computer"`
+			ModelID  string `json:"model_id"`
+			Force    bool   `json:"force"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		return c.unloadLocalModel(ctx, a.Computer, a.ModelID, a.Force)
+	case "load_local_model":
+		var a struct {
+			Computer string `json:"computer"`
+			ModelID  string `json:"model_id"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		return c.loadLocalModel(ctx, a.Computer, a.ModelID)
+	case "list_benchmarks":
+		var a struct{}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		return c.listBenchmarks(ctx)
+	case "run_benchmark":
+		var a struct {
+			ProfileName    string   `json:"profile_name"`
+			Note           string   `json:"note"`
+			SaveProfile    bool     `json:"save_profile"`
+			ParticipantIDs []string `json:"participant_ids"`
+			BenchmarkIDs   []string `json:"benchmark_ids"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		return c.runBenchmark(ctx, a.ProfileName, a.Note, a.SaveProfile, a.ParticipantIDs, a.BenchmarkIDs)
+	case "benchmark_report":
+		var a struct {
+			RunID string `json:"run_id"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		return c.benchmarkReport(ctx, a.RunID)
+	case "update_agent_cli", "install_agent_cli":
+		// An explicitly empty target or request ID must never initiate local work.
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(p.Arguments, &fields); err != nil {
+			return nil, err
+		}
+		for field, val := range fields {
+			if string(val) == "null" || string(val) == `""` {
+				return nil, fmt.Errorf("%w: empty %s", core.ErrRejected, field)
+			}
+		}
+		if p.Name == "update_agent_cli" {
+			var a cliUpdateArgs
+			if err := strict(&a); err != nil {
+				return nil, err
+			}
+			return c.updateAgentCLI(a)
+		}
+		var a struct {
+			Agent     string `json:"agent"`
+			Computer  string `json:"computer"`
+			RequestID string `json:"request_id"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		return c.installAgentCLI(ctx, a.Computer, adapters.ProviderID(a.Agent), a.RequestID)
+	case "project_brief":
+		var a struct{}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		return c.projectBrief()
+	case "save_project_context":
+		var a core.ProjectContextPatch
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		return c.saveProjectContext(a)
+	case "search_task_archive":
+		var a struct {
+			Query  string `json:"query"`
+			Status string `json:"status"`
+			File   string `json:"file"`
+			Limit  int    `json:"limit"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		return c.searchTaskArchive(a.Query, a.Status, a.File, a.Limit)
+	case "set_machine_state":
+		var a struct {
+			Computer string   `json:"computer"`
+			Hold     string   `json:"hold"`
+			Reason   string   `json:"reason"`
+			Tags     []string `json:"tags"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		return c.setMachineState(a.Computer, a.Hold, a.Reason, a.Tags)
+	}
+	return nil, fmt.Errorf("unknown tool %q", p.Name)
+}

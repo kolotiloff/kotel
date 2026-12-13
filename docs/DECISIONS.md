@@ -1622,3 +1622,185 @@ Safety and performance invariants:
 ## D-380 — Deliver local model telemetry with ordered task context (T-460)
 
 A local worker commits its per-call telemetry, context and pending progress message in the same project transaction. Reuse the existing context snapshot's run ordinal and sequence for the entire reading, including speed or cache changes at constant occupancy. The origin ignores stale deliveries and stores accepted measurements under its own task ID. Keep the entire step history on the worker and send up to 64 recent steps to the origin, with cumulative totals. Other authorized readers get numeric overview data on the latest shared chat page only. Historical pages, general network presence and shared task lists do not carry step details. This requires no broker schema change.
+
+## D-381 — Separate owner quit, profile choices and benchmark evidence (T-464)
+
+An explicit primary window close or application quit owns the current desktop client and its verified worker groups. Minimize, task-window closure, preview EOF, a second launch and updater handoff do not request this shutdown. Retain the separate explicit option to leave work running during client replacement. Exit signals are never proof of a finished run. Existing identity, group, receipt and recovery rules continue to apply.
+
+Persist allowlisted UI choices in the active data root, independently of loopback origin and installed bundle. Load them before applying defaults. Import explicit native and browser preferences when a key has no previous value. Exclude credentials, drafts and pending commands.
+
+Rank a benchmark only when every selected participant has an actual score for every selected exercise. A scored failure counts as a score. An execution error, missing slot or interruption does not. Derive historical coverage from trial evidence without rewriting completed records.
+
+## D-382 — Run ownership, scoring and status feedback (T-464)
+
+The supervisor owns each benchmark from creation to a terminal record. Window visibility and notification dismissal do not change execution. An explicit user stop or desktop quit requests cancellation. Use a read-only in-memory progress snapshot while the benchmark dialog is closed and fetch final evidence by run ID. Use the same activity mark as the chat, including reduced motion. Leave download arrows for actual transfers.
+
+Persist a grading version independently of the application version. Retain old scores and label them as archived. Limit comparisons to completed runs with matching grading version and exercises. Inspect bounded artifacts and a restricted source subset. Never execute submitted programs as part of grading. Report unsupported constructs as unscored.
+
+An explicit desktop shutdown acknowledges the control request before cancelling the listener. Worker receipts, group checks and recovery still follow D-021 and subsequent ownership decisions.
+
+## D-383 — Profile import and pane readiness (T-464)
+
+The main document loads the profile before creating task frames. Embedded frames share that profile and become visible after their own initialization promise settles. Detached windows fetch the profile independently. Keep native and browser source entries intact when import skips a damaged value. Accept the three legacy layout names alongside split trees. Validate ordinary writes as a complete batch.
+
+New windows wait for CLI update status changes only when the supervisor advertises support. Older clients retain a paced status check. Coalesce overlapping download progress reads without resubmitting any operation.
+
+## D-384 — Pending settings on owner quit and pane refresh scope (T-464)
+
+Keep the private server and the main window alive until pending settings writes settle. Finish inline project edits as on leaving the page. Apply explicit sleep choices in order. A renderer callback can complete a pending native quit only once. After five seconds allow a stalled window to exit without treating the deadline as evidence of persistence or permission to release any reservation. Preserve the separate ownership rules in D-381.
+
+During periodic recovery, share a single snapshot request only for an identical query in the same tick. Give each pane an independent copy. Fall back to individual reads without clone support. Keep change streams, task feeds, manual refreshes and detached windows independent.
+
+## D-385 — Profile continuity during upgrade (T-464 / T-443)
+
+Keep a pending settings write alive through the final update choice. Reuse the bounded renderer handshake from D-384 and preserve D-381 ownership. A relaunch must not send the owner shutdown command. Import explicit native choices only. Preserve unrecognized fields on disk without exposing them to the page. Reject a malformed document and reject an invalid change as a whole.
+
+## D-386 — Executable evidence and network readiness (T-463 / T-443)
+
+An explicit install probes an existing registered file once. Ignore its reported version if its identity changes or it disappears during the probe. Only confirmed absence permits searching for another installation on that request. Require comparable versions in increasing order before accepting an upgrade, including replies from older peers. A different hash for the same date has no defined order.
+
+Publish committed readiness changes through the existing coalescing presence channel. Retain the periodic heartbeat for recovery. Broker acceptance of a stop changes delivery state only. Only the executor can confirm that the remote task stopped.
+
+## D-387 — Benchmark completion and comparable configurations (T-464)
+
+Require terminal evidence and a usable answer or tool call before accepting a model response. Never score a draft, a truncated turn or a fallback summary as the final answer. Count input inclusive of cached tokens. Require a complete set of observations for a speed ranking. Offer effort variants only when the runner consumes those settings. Resolve historical aliases without rewriting history or running duplicate configurations.
+
+## D-388 — Model settings and transfer progress (T-464 / T-443)
+
+An edit preserves omitted settings for the same configuration. An explicit zero or false is an edit. Keep a saved key only for the same server. A ready signal may publish runtime fields only for the matching launch. Use the existing local control channel for in-memory transfer progress. A changed set of transfers requires a roster refresh. Keep cancellation bound to its transfer ID.
+
+## D-389 — Removal and launcher identity (T-463 / T-464)
+
+Use the path from the card only to compare with the CLI discovered by the terminal. Require confirmation, verify the package location and confirm absence before reporting removal. Isolate setup and removal receipts by attempt. A deadline stops polling without inferring an outcome. Preserve registration settings for reinstall. Exclude a missing program from local offers and new task admission. Only reuse version and authentication evidence for the same executable and profile.
+
+## D-390 — Committed CLI queue notifications (T-463 / T-443)
+
+An independent writer can signal a committed CLI operation through local control. A receiving computer wakes the appropriate worker after committing the request. Wake delivery only after recording the reply. Coalesce signals and drain pending work in order. The durable queue owns execution and deduplication. A missing signal falls back to the periodic check.
+
+## D-391 — Database recovery and compatible storage (T-464 / T-443)
+
+Read the selector together with its format before changing the journal mode or selecting a generation. Verify project ownership and format before upgrades and on first open by a worker or event reader. Apply queue migrations together and computer migrations together. Retain the project-first publication order in D-188. Discard a writer connection on failed commit or rollback. Never replay an operation with an uncertain result. Keep the D-185 exception limited to failure before the transaction started.
+
+## D-392 — Task settings and model activity (T-464)
+
+Resolve the original model and address from the task's saved settings through its verified catalog. Take the unload policy from the current profile. Only the supervisor publishes a new port for a managed engine before launch. Group active local tasks once per report. Unreadable settings on an active task prevent an idle claim and must surface before unload.
+
+## D-393 — Preference edits after a read failure (T-464)
+
+Report an unavailable profile and skip startup import. Permit subsequent edits through the normal per-key merge. Reject null edits and refuse to overwrite a damaged profile. Publish private preference files and the installed harness version through a synced temporary file, replacement and directory sync where supported.
+
+## D-394 — Chat drafts and submission lifetime (T-464)
+
+The owning window holds unsent replies by task in memory and submits messages for embedded chats. Closing a tab can release its document while a reply is in flight. Deliver late results to the current composer for that task. Retain manual retries on uncertain outcomes and clear only the acknowledged reply. Keep draft content outside the preference profile.
+
+## D-395 — Workspace persistence and reads (T-464 / T-443)
+
+Persist tab identities and split geometry after registering the new tab. Exclude displaced chats and transient file panes. Dispose of unused embedded documents on a sidebar replacement and keep reading positions and pending work. Let the owner schedule fallback polling, sharing identical window reads only within one tick. Preserve individual change watches and independent detached windows.
+
+## D-396 — Playback feedback (T-464)
+
+Route a failed message playback to its visible task using the last active message identity. Keep voice samples and notification tests in their own settings controls. Use the same semantic icons as other inline messages.
+
+## D-397 — Discover older shared archive titles on demand (T-464 / T-443)
+
+Extend the discovery rule of D-316 for visible, completed archive entries. Keep the normal publication limit of 50 tasks in seven days. An explicit archive gesture or the existing more button requests up to ten additional titles per project and source advertising support. Send the title and card identity, ordering, state and routing fields only. Use an independent cursor for each source, project and filter. Exclude hidden or removed tasks, executor mirrors, tasks routed through another network and open conversations. Keep the existing member checks and require an attached project at the source.
+
+A listed title grants its requesting member read access to that task. It conveys no right to edit or send a note. Keep unopened entries out of normal window snapshots and the recurring validation queue. Opening the conversation promotes it to the retained catalog. If the broker rejects the capability, continue ordinary publication without it.
+
+## D-398 — Open from the saved page and validate at the source (T-464)
+
+Update D-316 for active and archived shared conversations. Display the last saved page for this membership immediately, then check its version without a long poll. Wait for confirmation before enabling input. Reuse an earlier page only at the requested boundary. A confirmed withdrawal clears the visible transcript and stored copy. A temporary outage leaves the saved text readable and schedules reconnection.
+
+Reserve foreground capacity when a live chat is waiting for changes. Retry a transient foreground chat read once, keeping the loading indicator and position. Allow another upward gesture after failure. When the source reports a changed boundary, refresh the tail once and reissue the requested read only if its boundary advanced. Never apply this read retry to sends.
+
+## D-399 — Compact shared cards and project usage on demand (T-464 / T-443)
+
+Refine D-397. Keep the seven-day publication window and the protocol ceiling of 50 cards per computer. Give ongoing and kept-open work priority. Publish at most 20 other finished cards without report text. Older archive pages and transcript reads still use D-397 and D-398.
+
+Keep D-090's daily totals for compatible unfiltered readers. A window showing selected projects asks capable executors for aggregate counts on demand. Count each executor's matching projects once. Use the reader's day boundaries and show missing sources. The detailed task table and export remain local. Do not copy the project archive for statistics.
+
+## D-400 — Read benchmark results and select configurations independently (T-464)
+
+A member of the current network can select a reachable computer advertising shared reports. Return read-only summaries for finished runs. Exclude profiles, notes, raw failures, trial output and launch configuration. Preserve score coverage and the grader version. Closing the window drops the remote view. Selecting a report source grants no right to run or cancel work there.
+
+Start each new comparison on this computer with all suites checked. List all computers first in the menu, followed by this computer and network members. Only the displayed configurations can be submitted. Keep a separate selector for all suites and each populated category. Individual checkboxes can override that selection.
+
+Group effort levels by computer, provider and model. Keep speed variants and external runners distinct. For enabled cloud models offer known additional levels from the same provider's catalog for explicit selection only. The account may reject them. Each selected level retains its own participant ID, result and profile entry. A unique local chat alias can label the corresponding endpoint. A benchmark never imports that agent's private instructions.
+
+## D-401 — Separate model reasoning from agent work (T-464)
+
+The owner wants a single chat selection and independent control over tool use. A server may have no explicit reasoning parameter. Advertise only declared model levels or values reported by the loaded engine. Keep the native wire ID, including levels outside the old three. Never derive levels from a filename, family, preset or thinking toggle. Local engines that do not publish compatible metadata can be configured manually. An empty list leaves the request parameter out.
+
+The named agent owns the preferred level, step limit, command timeout and post-edit reminders. Switching model level preserves the work limits. A tool may request less command time. The built-in runner can use tool-free calls for history compression and a final chat summary. Count their actual usage separately from tool steps. A budget stop cannot become a successful benchmark. External runners manage their own loop. Disabled agents stay saved and out of new launches.
+
+Compare each compatible local agent with its effective work limits. Keep distinct settings under separate identities and offer extra levels for manual selection. Use one labeled option without native levels or for an external runner. Keep historical trial IDs and scores, read old task snapshots with their original semantics and resolve previous benchmark aliases only for explicit replay. A new benchmark never takes a named agent's private instructions. The endpoint itself remains available if no enabled matching agent exists.
+
+## D-402 — Public 1.0.39 rollout and mixed-version support (T-443 / T-464)
+
+Wait for the owner to review the local macOS build and approve publication. The signed public update can then precede the T-443 physical network pilot for this version. Keep all native signed upgrade checks and verify the public channel. Publication does not complete device acceptance. Keep the network host and clients compatible during the transition, and update all participants for the new history and reporting features.
+
+After an explicit status report refusal, omit unsupported metadata in order. Keep the supported selections, project information and CLI status whenever possible. A host that cannot represent a model's sharing scope must not receive that model with a weaker scope. Remember accepted omissions for the existing readiness retry interval. This applies only to status publication and never authorizes replay of a task, message or update request.
+
+## D-403 — Archive reading and cloud turn measurements (T-464 / T-443)
+
+Open local and shared archives at the latest reply, including when the newest page is short. Preserve D-321's single opening read and early gesture-driven loading. Allow the activity mark to appear in the space above the first visible message before reaching the top. Keep the reading position while the page changes.
+
+Use the sidebar computer glyph in limits and benchmark headings. Align trailing roster icon buttons with the heading buttons. Keep the normal card inset for switches.
+
+Measure cloud output over a completed turn from launch to the completion event. Include tool time and waiting within that interval. Send the measured turn through the same ordered channel as the executor's window reading. Preserve the current window or its reset. The originating computer receives recent turns, and a separate shared chat reader gets an overview without individual steps. An aggregate token count alone cannot identify the input, output or cache amounts.
+
+## D-404 — Measurement cards, notices and paired team state (T-464 / T-443)
+
+Group agents under a computer heading with one card per provider. Label usage once and keep every reset with its measured window. Use the shared segmented control for available task measurements. Preserve the distinction between local generation and whole cloud turns. Do not synthesize missing sample history. A standalone model choice retains its exact identity even if an older catalog includes a level in the name.
+
+Use automatic dismissal for temporary results by default. Respect explicit manual and off settings and retain live progress and required actions.
+
+When the team view opens during a plain status read, immediately obtain the omitted team details. While checking, show recent names only for the same reachable membership. Never reuse an invitation, grant, revision or authority to leave. Clear display fields on network change.
+
+## D-405 — One computer at a time for agent limits (T-464 / T-443)
+
+Following owner review, replace D-404's group headings with the standard text and chevron selector. Open on this computer, keep the selection during refresh, and reset it on reopen. Show each agent in its own card. Keep status and measurements within the selected computer. The separate benchmark selector retains its multi-computer option.
+
+Use a shared sliding selection for segmented controls. Reporting periods remain filters. Draggable document tabs and vertical settings navigation keep their existing roles.
+
+## D-406 — Match values to the series and verify older reports (T-464 / T-443)
+
+A benchmark number and bar identify the same participant. Keep the participant label visible. Ties have no single leader. With an older background client, the list can contain execution errors scored as zero. Read only the selected local report or the newly finished run, rebuild the summary from individual trials and keep unverified results out of rankings. Do not modify the database. Continue to use verified summaries directly for paired reports and current clients.
+
+Keep D-360's profile and program checks for local limits. Start enabled agents before discovery candidates and use one activity mark for an initially empty list. Show the observation time on hover for a reported exhaustion without a measured percentage.
+
+## D-407 — Plain benchmark failures and regular labels (T-464 / T-443)
+
+Show the failed action and attempt count when known. Use a neutral failure message when the report omits the cause. Translate only known diagnostics in the window. Leave original trials, scores, uncertain replies and D-400 sharing limits unchanged.
+
+Use the regular interface weight for names, headings and labels in statistics and limits. Emphasize key measurements and percentages with semibold text.
+
+## D-408 — Remember the limits computer and separate network management (T-464 / T-443)
+
+Following owner review, supersede the reset on reopen in D-405. Default to this computer only without a saved choice. Persist its identifier in the window profile. Keep missing computers selected until the roster returns or the user selects another computer.
+
+Show rename, server transfer and removal only in My Network, subject to existing availability and confirmation rules. Keep update controls in both computer menus. The Team roster is read-only.
+
+In agent limits, place the usage label beside the value for each period. The provider heading can carry a standalone status such as an exhausted limit without a reading.
+
+Use the tallest available task statistics panel to size the popover. The available window height is an upper bound. Reserve space for each segmented label and keep temporary messages aligned at the trailing edge. A repeated installation result refreshes the existing card. Only a check that confirmed tool use gets the success icon.
+
+## D-409 — Use the settings switch for benchmark choices (T-464)
+
+Following owner review, use one switch per selectable configuration. Include the supplied level in the model name and retain the exact participant ID for launch and replay. Place the profile label beside its switch at the right. Keep the computer icon in the heading and omit provider icons in the list. Use a single line with full hover text in the picker and both chart views. Format recorded results at display time so old runs and saved profiles stay intact.
+
+## D-410 — Editable benchmark names and comparison layout (T-464)
+
+Suggest a name from selected variants and tasks until the user edits the field. Clearing it restores suggestions on the next selection. Store the suggestion as the run or profile name without duplicating it in the note. Leave existing saved runs unchanged.
+
+Keep the legend as an interactive filter with coverage and error counts. Show the full title on hover. Put changes before the scale in percentage points for scores and relative percentages for performance. Changing the comparison must preserve the scale and current reading. Remove the blanket built-in task description and keep the incomplete result warning.
+
+## D-411 — Prompt rates in archived benchmark reports (T-464)
+
+The version 1 runner divided the total input across all steps by the time to the first token of one step. No prompt processing duration was recorded. Treat this rate as unavailable in detailed reports, summaries and comparisons, including summaries from older peers. Keep the database, scores, input counts, time to first token and generation rate intact. Accept reported rates from version 2 onward without a magnitude cutoff.
+
+## D-412 — Benchmark launch form (T-464)
+
+Show all computers on opening and retain the initial limit of two selected configurations. Give the name field and both filters the same responsive width. Following owner review, the profile card now spans the right column with the label aligned to the task names and the switch aligned to the task switches. This updates the label position in D-409.
+
+Describe how many models will run each benchmark in a sentence. Distinguish variants when the picker supplies a common model group. Keep each selected configuration in the launch request.

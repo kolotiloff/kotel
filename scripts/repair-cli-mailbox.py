@@ -23,9 +23,19 @@ def repair(root):
     queue = (root / "queue.sqlite").resolve(strict=True)
     # Never create a new queue or pick an old, unselected storage generation.
     with closing(sqlite3.connect(queue.as_uri() + "?mode=ro", uri=True)) as source:
-        generation = source.execute(
-            "SELECT value FROM meta WHERE key='project_storage_generation'"
-        ).fetchone()
+        try:
+            generation = source.execute(
+                "SELECT value FROM meta WHERE key='project_storage_generation'"
+            ).fetchone()
+        except sqlite3.DatabaseError as error:
+            # Some system builds reject the old queue's write fences on
+            # full-text index tables. Never guess a generation or edit the seal.
+            if "project_storage_seal_" in str(error) and "shadow tables" in str(error):
+                raise ValueError(
+                    f"SQLite {sqlite3.sqlite_version} в этом Python не читает защиту старой очереди. "
+                    "Изменений нет. В Котле 1.0.38 и новее таблицы восстанавливаются при запуске."
+                ) from error
+            raise
         if not generation or not re.fullmatch(r"project-storage-[0-9a-f]{32}", generation[0]):
             raise ValueError("Активное раздельное хранилище не найдено. Изменений нет.")
         target = (queue.parent / generation[0] / "computer.sqlite").resolve(strict=True)

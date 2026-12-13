@@ -25,3 +25,33 @@ func TestOverviewDispatchReadOnlyAndErrorsAreRedacted(t *testing.T) {
 		}
 	}
 }
+
+type downloadHandler struct{ Handler }
+
+func (downloadHandler) LocalDownloadProgress() any     { return map[string]int{"progress": 42} }
+func (downloadHandler) LocalAgentsState() (any, error) { return "roster", nil }
+
+func TestDownloadProgressDispatch(t *testing.T) {
+	for _, tc := range []struct{ action, want string }{{"progress", "{\"progress\":42}"}, {"", "\"roster\""}} {
+		r := dispatch(downloadHandler{}, Request{Cmd: "local-agents-state", Action: tc.action})
+		if !r.OK || string(r.Overview) != tc.want {
+			t.Fatalf("%q: %+v", tc.action, r)
+		}
+	}
+}
+
+type cliWakeHandler struct {
+	Handler
+	calls int
+}
+
+func (h *cliWakeHandler) WakeCLIQueues() { h.calls++ }
+func TestCLIQueueWakeDispatch(t *testing.T) {
+	h := &cliWakeHandler{}
+	if !dispatch(h, Request{Cmd: "cli-queue-wake"}).OK || h.calls != 1 {
+		t.Fatal("missed CLI wake")
+	}
+	if dispatch(overviewHandler{}, Request{Cmd: "cli-queue-wake"}).OK {
+		t.Fatal("unsupported wake accepted")
+	}
+}

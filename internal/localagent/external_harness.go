@@ -2,7 +2,6 @@ package localagent
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -58,13 +57,11 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 		return fail(err)
 	}
 	defer os.RemoveAll(home)
-	cmd, err := externalCommand(ctx, opts, model, bin, home)
+	cmd, err := externalCommand(opts, model, bin, home)
 	if err != nil {
 		return fail(err)
 	}
 	cmd.Stdin = strings.NewReader(agent.Instructions + "\nRespond to the last user request in this conversation. Return your final answer as text.\n" + string(prompt))
-	var output harnessBuffer
-	cmd.Stdout = &output
 	title := HarnessPackages[agent.Harness].Name + " " + version
 	call := fmt.Sprintf("harness-%d", len(history))
 	if err := j.AppendMessage(history[len(history)-1]); err != nil {
@@ -74,12 +71,11 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 		return fail(err)
 	}
 	emit(Event{Type: "command_start", Title: call, Text: title, Model: model})
-	if err := cmd.Start(); err != nil {
+	answer, readErr, waitErr := runHarnessProcess(ctx, cmd, agent.Harness)
+	if waitErr != nil && platform.NeverRan(cmd, waitErr) {
 		_ = j.RecordResult(call, title, "", "not started")
 		return fail(errors.New("не удалось запустить " + title))
 	}
-	waitErr := cmd.Wait()
-	text, usage, readErr := harnessOutput(bytes.NewReader(output.buf.Bytes()), agent.Harness)
 	end := Event{Type: "command_end", Title: call, Text: title, Model: model}
 	if waitErr != nil || readErr != nil {
 		end.Text, end.Description = "failed", title
@@ -87,6 +83,7 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 		return fail(fmt.Errorf("%s не вернул подтверждённый ответ. Проверьте совместимость модели и harness", title))
 	}
 	emit(end)
+	text, usage := answer.Text, answer.Usage
 	if err := j.AppendMessage(Message{Role: "assistant", Content: text}); err != nil {
 		return fail(err)
 	}
@@ -99,14 +96,14 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 		}
 	}
 	r.Completed = true
-	r.Steps = 1
+	r.Steps = answer.Steps
 	r.Usage = usage
 	r.FinalText = text
 	emit(Event{Type: "completed", Model: model, Text: text, Usage: &usage})
 	return r, nil
 }
 
-func externalCommand(ctx context.Context, opts RunOptions, model, bin, home string) (*exec.Cmd, error) {
+func externalCommand(opts RunOptions, model, bin, home string) (*exec.Cmd, error) {
 	ep := opts.Snapshot.Endpoint
 	base := NewOpenAIClient(ep).BaseURL
 	if base == "" || model == "" || strings.ContainsAny(model, "\x00\r\n") {
@@ -123,7 +120,10 @@ func externalCommand(ctx context.Context, opts RunOptions, model, bin, home stri
 			env = append(env, name+"="+value)
 		}
 	}
-	args := []string{bin}
+	args := HarnessProgram(opts.Snapshot.Agent.Harness, bin)
+	if len(args) == 0 {
+		return nil, errors.New("для запуска harness требуется Node.js")
+	}
 	switch opts.Snapshot.Agent.Harness {
 	case "opencode":
 		cfg := map[string]any{"enabled_providers": []string{"kotel"}, "autoupdate": false, "share": "disabled", "provider": map[string]any{"kotel": map[string]any{
@@ -134,87 +134,143 @@ func externalCommand(ctx context.Context, opts RunOptions, model, bin, home stri
 			return nil, err
 		}
 		env = append(env, "OPENCODE_CONFIG_CONTENT="+string(encoded), "OPENCODE_DISABLE_AUTOUPDATE=1", "OPENCODE_DISABLE_PROJECT_CONFIG=1", "OPENCODE_DISABLE_MODELS_FETCH=1")
-		args = append(args, "run", "--format", "json", "--model", "kotel/"+model)
+		// The session is private and discarded. Without a title the runner
+		// requests another inference just to name it.
+		args = append(args, "run", "--format", "json", "--model", "kotel/"+model, "--title", "Kotel")
 	case "qwen-code":
 		env = append(env, "OPENAI_BASE_URL="+base, "OPENAI_MODEL="+model)
 		args = append(args, "--safe-mode", "--auth-type", "openai", "--model", model, "--openai-base-url", base, "--output-format", "stream-json", "--prompt", "Use the request provided on stdin.")
 	default:
 		return nil, errors.New("неизвестный harness")
 	}
-	node := NodeTool("node")
-	if node == "" {
-		return nil, errors.New("для запуска harness требуется Node.js")
-	}
-	cmd := exec.CommandContext(ctx, node, args...)
+	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Dir = opts.Workspace
-	cmd.Env = append(env, "PATH="+filepath.Dir(node)+string(os.PathListSeparator)+os.Getenv("PATH"))
+	cmd.Env = append(env, "PATH="+filepath.Dir(args[0])+string(os.PathListSeparator)+os.Getenv("PATH"))
 	cmd.WaitDelay = 2 * time.Second
-	platform.HideConsole(cmd)
 	return cmd, nil
 }
 
-// Let os/exec own the pipe so WaitDelay also bounds inherited stdout.
-type harnessBuffer struct{ buf bytes.Buffer }
+type harnessAnswer struct {
+	Text  string
+	Steps int
+	Usage UsageMetrics
+}
 
-func (b *harnessBuffer) Write(p []byte) (int, error) {
-	if len(p) > (16<<20)-b.buf.Len() {
-		return 0, errors.New("harness stream too large")
-	}
-	return b.buf.Write(p)
+// Let os/exec own the pipe so WaitDelay also bounds inherited stdout.
+// Parse the stream concurrently. Closing the reader on failure also unblocks
+// the copier in os/exec. Always join the reader, including on a failed start.
+func runHarnessProcess(ctx context.Context, cmd *exec.Cmd, id string) (answer harnessAnswer, readErr, waitErr error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	reader, writer := io.Pipe()
+	cmd.Stdout = writer
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		defer reader.Close()
+		answer, readErr = harnessOutput(reader, id)
+		if readErr != nil {
+			cancel()
+		}
+	}()
+	waitErr = platform.RunChildGroup(ctx, cmd)
+	_ = writer.Close()
+	<-done
+	return
 }
 
 // Only normalized answer text and counts leave the external CLI. Diagnostic
 // logs, configuration, tool arguments and reasoning remain private.
-func harnessOutput(reader io.Reader, id string) (string, UsageMetrics, error) {
+func harnessOutput(reader io.Reader, id string) (harnessAnswer, error) {
 	var text strings.Builder
-	var usage UsageMetrics
-	scan := bufio.NewScanner(reader)
+	complete := false
+	var result harnessAnswer
+	usage := &result.Usage
+	limited := &io.LimitedReader{R: reader, N: (16 << 20) + 1}
+	scan := bufio.NewScanner(limited)
 	scan.Buffer(make([]byte, 64<<10), 4<<20)
 	for scan.Scan() {
 		var ev struct {
 			Type, Result, Subtype string
 			IsError               bool `json:"is_error"`
+			Turns                 int  `json:"num_turns"`
 			Part                  struct {
-				Text   string
-				Tokens struct{ Input, Output int64 }
+				Text, Reason string
+				Tokens       struct {
+					Input, Output int64
+					Cache         struct{ Read, Write int64 }
+				}
 			}
 			Usage struct {
 				Input  int64 `json:"input_tokens"`
 				Output int64 `json:"output_tokens"`
+				Cached int64 `json:"cache_read_input_tokens"`
 			}
 		}
 		if json.Unmarshal(scan.Bytes(), &ev) != nil {
-			continue
+			if strings.TrimSpace(scan.Text()) == "" {
+				continue
+			}
+			return harnessAnswer{}, errors.New("malformed harness output")
 		}
-		if ev.Type == "error" || ev.IsError {
-			return "", usage, errors.New("harness error")
+		if ev.Type == "" || ev.Type == "error" || ev.IsError {
+			return harnessAnswer{}, errors.New("harness error")
+		}
+		if complete && (ev.Type == "step_finish" || ev.Type == "result" || ev.Type == "step_start" || ev.Type == "text" || ev.Type == "assistant" || ev.Type == "tool_use") {
+			return harnessAnswer{}, errors.New("duplicate harness completion")
 		}
 		if id == "opencode" {
-			if ev.Type == "text" {
+			switch ev.Type {
+			case "step_start":
+				text.Reset()
+			case "text":
 				text.WriteString(ev.Part.Text)
-			}
-			if ev.Type == "step_finish" {
-				usage.PromptTokens += ev.Part.Tokens.Input
-				usage.CompletionTokens += ev.Part.Tokens.Output
+			case "step_finish":
+				result.Steps++
+				switch ev.Part.Reason {
+				case "stop", "":
+					complete = true
+				case "tool-calls":
+					complete = false
+					text.Reset()
+				default:
+					return harnessAnswer{}, errors.New("incomplete harness step")
+				}
+				// This runner reports uncached input separately. The shared
+				// prompt count includes both reads and writes to the cache.
+				tok := ev.Part.Tokens
+				usage.PromptTokens += tok.Input + tok.Cache.Read + tok.Cache.Write
+				usage.CachedTokens += tok.Cache.Read
+				usage.CompletionTokens += tok.Output
 			}
 		} else if id == "qwen-code" && ev.Type == "result" {
 			if ev.Subtype != "" && ev.Subtype != "success" {
-				return "", usage, errors.New("harness failed")
+				return harnessAnswer{}, errors.New("harness failed")
 			}
+			complete = true
+			result.Steps = ev.Turns
 			text.Reset()
 			text.WriteString(ev.Result)
+			// The result event already includes cache reads in input_tokens.
 			usage.PromptTokens, usage.CompletionTokens = ev.Usage.Input, ev.Usage.Output
+			usage.CachedTokens = ev.Usage.Cached
 		}
 		if text.Len() > 1<<20 {
-			return "", usage, errors.New("harness output limit")
+			return harnessAnswer{}, errors.New("harness output limit")
 		}
 	}
 	if err := scan.Err(); err != nil {
-		return "", usage, err
+		return harnessAnswer{}, err
 	}
-	answer := strings.TrimSpace(text.String())
-	if answer == "" {
-		return "", usage, errors.New("empty harness result")
+	if limited.N == 0 {
+		return harnessAnswer{}, errors.New("harness stream too large")
 	}
-	return answer, usage, nil
+	if !complete {
+		return harnessAnswer{}, errors.New("incomplete harness result")
+	}
+	result.Text = strings.TrimSpace(text.String())
+	if result.Text == "" {
+		return harnessAnswer{}, errors.New("empty harness result")
+	}
+	return result, nil
 }

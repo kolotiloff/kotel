@@ -3,23 +3,25 @@ package localagent
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 )
 
 // reviewTracker monitors file edits and verification commands during a run so
-// medium/high effort profiles can enforce a bounded self-review gate before
+// the configured checks can prompt a bounded self-review before
 // completing or calling report.
 type reviewTracker struct {
-	enabled         bool
-	requireTests    bool
-	requireDiffRev  bool
-	maxReminders    int
-	remindersSent   int
-	editedFiles     map[string]struct{}
-	dirtySinceEdit  bool
-	ranCommandAfter bool
-	ranDiffAfter    bool
+	enabled        bool
+	requireTests   bool
+	requireDiffRev bool
+	maxReminders   int
+	remindersSent  int
+	editedFiles    map[string]struct{}
+	dirtySinceEdit bool
+	ranCheckAfter  bool
+	ranDiffAfter   bool
+	lastReminder   string
 }
 
 func newReviewTracker(opts RunOptions, profile EffortProfile) *reviewTracker {
@@ -56,7 +58,8 @@ func (r *reviewTracker) ObserveTool(name, rawArgs string, outcome ToolOutcome) {
 		}
 		r.editedFiles[path] = struct{}{}
 		r.dirtySinceEdit = true
-		r.ranCommandAfter = false
+		r.ranCheckAfter = false
+		r.lastReminder = ""
 		r.ranDiffAfter = false
 	case "run_command":
 		if !r.dirtySinceEdit {
@@ -66,13 +69,19 @@ func (r *reviewTracker) ObserveTool(name, rawArgs string, outcome ToolOutcome) {
 			Command string `json:"command"`
 		}
 		_ = json.Unmarshal([]byte(rawArgs), &a)
-		cmd := strings.ToLower(strings.TrimSpace(a.Command))
-		if strings.Contains(cmd, "git diff") || strings.Contains(cmd, "git status") {
-			r.ranDiffAfter = true
-		} else {
-			r.ranCommandAfter = true
+		for _, command := range strings.Split(a.Command, "&&") {
+			check, diff := reviewCommand(command)
+			r.ranCheckAfter = r.ranCheckAfter || check
+			r.ranDiffAfter = r.ranDiffAfter || diff
 		}
 	}
+}
+
+func (r *reviewTracker) needsAnotherStep(step, limit int) (string, bool) {
+	if step >= limit {
+		return "", false
+	}
+	return r.NeedsVerification()
 }
 
 // NeedsVerification returns a non-empty self-review prompt if the agent edited
@@ -83,13 +92,12 @@ func (r *reviewTracker) NeedsVerification() (string, bool) {
 	if r == nil || !r.enabled || !r.dirtySinceEdit || r.remindersSent >= r.maxReminders {
 		return "", false
 	}
-	missingTests := r.requireTests && !r.ranCommandAfter
+	missingTests := r.requireTests && !r.ranCheckAfter
 	missingDiff := r.requireDiffRev && !r.ranDiffAfter
 	if !missingTests && !missingDiff {
 		return "", false
 	}
 
-	r.remindersSent++
 	files := make([]string, 0, len(r.editedFiles))
 	for f := range r.editedFiles {
 		files = append(files, f)
@@ -104,11 +112,45 @@ func (r *reviewTracker) NeedsVerification() (string, bool) {
 	if missingTests {
 		parts = append(parts, "run relevant project tests or build checks")
 	}
+	// A repeated answer without new edits or checks needs no duplicate request.
+	request := strings.Join(parts, " and ")
+	if request == r.lastReminder {
+		return "", false
+	}
+	r.lastReminder = request
+	r.remindersSent++
 	return fmt.Sprintf(
-		"Self-review check before finishing: you modified %s without verifying after the last edit. "+
+		"Self-review check before finishing: you modified %s. I could not confirm all checks after the last edit. "+
 			"Please %s. If the project has no tests or the build was already failing before your edit, "+
 			"state that evidence clearly and then finish.",
-		fileList,
-		strings.Join(parts, " and "),
+		fileList, request,
 	), true
+}
+
+// An advisory reminder is not proof of a passing suite. Recognize common
+// test/build entry points, including scripts. Unknown commands leave the
+// bounded reminder in place. Do not search arbitrary arguments or output.
+var checkEntry = regexp.MustCompile(`(^|[./:_-])(tests?|verify|check|build|lint|typecheck|pytest|vitest|jest|ctest|unittest)([.:_-]|$)`)
+
+func reviewCommand(command string) (check, diff bool) {
+	words := strings.Fields(strings.ToLower(strings.TrimSpace(command)))
+	if len(words) == 0 {
+		return false, false
+	}
+	exe := strings.TrimSuffix(strings.Trim(words[0], "'\""), ".exe")
+	if i := strings.LastIndexAny(exe, "/\\"); i >= 0 {
+		exe = exe[i+1:]
+	}
+	switch exe {
+	case "git":
+		return false, len(words) > 1 && words[1] == "diff"
+	case "go", "cargo", "dotnet", "swift", "make", "mvn", "mvnw", "gradle", "gradlew", "npm", "pnpm", "yarn", "bun", "deno", "npx", "uv", "python", "python3", "bash", "sh", "node", "ruby":
+		for _, w := range words[1:] {
+			if w == "run" || strings.HasPrefix(w, "-") {
+				continue
+			}
+			return checkEntry.MatchString(strings.Trim(w, "'\"")), false
+		}
+	}
+	return checkEntry.MatchString(exe), false
 }

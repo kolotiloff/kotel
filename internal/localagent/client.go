@@ -178,7 +178,8 @@ type sseChunk struct {
 	Error   json.RawMessage `json:"error"`
 	Model   string          `json:"model"`
 	Choices []struct {
-		Delta struct {
+		FinishReason string `json:"finish_reason"`
+		Delta        struct {
 			Content          string `json:"content"`
 			ReasoningContent string `json:"reasoning_content"`
 			Reasoning        string `json:"reasoning"`
@@ -226,10 +227,33 @@ func (chunk sseChunk) chatError() error {
 	return fmt.Errorf("chat completions: %.1024s", chunk.Error)
 }
 
+// A complete JSON message or the stream sentinel can stand in for an
+// omitted finish reason. An explicit failure always takes precedence.
+func validateChatFinish(reason, text string, calls int) error {
+	switch reason {
+	case "", "stop":
+	case "tool_calls":
+		if calls == 0 {
+			return errors.New("модель не вернула ожидаемый вызов инструмента")
+		}
+	case "length":
+		return errors.New("ответ модели прерван из-за лимита токенов")
+	default:
+		return fmt.Errorf("модель не подтвердила завершение ответа (%q)", reason)
+	}
+	if calls == 0 && strings.TrimSpace(text) == "" {
+		return errors.New("модель вернула пустой ответ")
+	}
+	return nil
+}
+
 func decodeNonStreamingResponse(r io.Reader, started time.Time, cb StreamCallbacks) (ChatResult, error) {
-	body, err := io.ReadAll(io.LimitReader(r, 8<<20))
+	body, err := io.ReadAll(io.LimitReader(r, (8<<20)+1))
 	if err != nil {
 		return ChatResult{}, err
+	}
+	if len(body) > 8<<20 {
+		return ChatResult{}, errors.New("слишком большой ответ модели")
 	}
 	var chunk sseChunk
 	if err := json.Unmarshal(body, &chunk); err != nil {
@@ -240,20 +264,25 @@ func decodeNonStreamingResponse(r io.Reader, started time.Time, cb StreamCallbac
 	}
 	var res ChatResult
 	res.Model = chunk.Model
-	res.Usage.TTFTMs = time.Since(started).Milliseconds()
-	if len(chunk.Choices) > 0 {
-		msg := chunk.Choices[0].Message
-		res.Text = msg.Content
-		res.Reasoning = msg.ReasoningContent
-		res.ToolCalls = msg.ToolCalls
-		if res.Reasoning != "" && cb.OnReasoningDelta != nil {
-			cb.OnReasoningDelta(res.Reasoning)
-		}
-		if res.Text != "" && cb.OnTextDelta != nil {
-			cb.OnTextDelta(res.Text)
-		}
+	if len(chunk.Choices) == 0 {
+		return ChatResult{}, errors.New("модель не вернула ответ")
 	}
-	applyChunkUsage(&res.Usage, &chunk, started, time.Now())
+	choice := chunk.Choices[0]
+	msg := choice.Message
+	if err := validateChatFinish(choice.FinishReason, msg.Content, len(msg.ToolCalls)); err != nil {
+		return ChatResult{}, err
+	}
+	res.Text = msg.Content
+	res.Reasoning = msg.ReasoningContent
+	res.ToolCalls = msg.ToolCalls
+	if res.Reasoning != "" && cb.OnReasoningDelta != nil {
+		cb.OnReasoningDelta(res.Reasoning)
+	}
+	if res.Text != "" && cb.OnTextDelta != nil {
+		cb.OnTextDelta(res.Text)
+	}
+	// A buffered response has no observable time to the first token.
+	applyChunkUsage(&res.Usage, &chunk)
 	return res, nil
 }
 
@@ -270,6 +299,8 @@ func decodeSSEStream(r io.Reader, started time.Time, cb StreamCallbacks) (ChatRe
 	}
 	callsByIndex := map[int]*callAcc{}
 	var firstTokenAt time.Time
+	var finish string
+	var done bool
 
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
@@ -280,12 +311,16 @@ func decodeSSEStream(r io.Reader, started time.Time, cb StreamCallbacks) (ChatRe
 			continue
 		}
 		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
-		if data == "" || data == "[DONE]" {
+		if data == "[DONE]" {
+			done = true
+			break
+		}
+		if data == "" {
 			continue
 		}
 		var chunk sseChunk
 		if err := json.Unmarshal([]byte(data), &chunk); err != nil {
-			continue
+			return ChatResult{}, errors.New("повреждено событие в потоке ответа модели")
 		}
 		if err := chunk.chatError(); err != nil {
 			return ChatResult{}, err
@@ -294,6 +329,10 @@ func decodeSSEStream(r io.Reader, started time.Time, cb StreamCallbacks) (ChatRe
 			res.Model = chunk.Model
 		}
 		if len(chunk.Choices) > 0 {
+			if finish != "" {
+				return ChatResult{}, errors.New("модель продолжила ответ после завершения")
+			}
+			finish = chunk.Choices[0].FinishReason
 			delta := chunk.Choices[0].Delta
 			rDelta := delta.ReasoningContent
 			if rDelta == "" {
@@ -337,12 +376,18 @@ func decodeSSEStream(r io.Reader, started time.Time, cb StreamCallbacks) (ChatRe
 				}
 			}
 		}
-		applyChunkUsage(&res.Usage, &chunk, started, firstTokenAt)
+		applyChunkUsage(&res.Usage, &chunk)
 	}
 	if err := scanner.Err(); err != nil {
 		return ChatResult{}, err
 	}
 
+	if !done && finish == "" {
+		return ChatResult{}, errors.New("поток ответа модели оборвался до завершения")
+	}
+	if err := validateChatFinish(finish, textBuf.String(), len(callsByIndex)); err != nil {
+		return ChatResult{}, err
+	}
 	res.Text = textBuf.String()
 	res.Reasoning = reasonBuf.String()
 	if !firstTokenAt.IsZero() {
@@ -379,7 +424,7 @@ func decodeSSEStream(r io.Reader, started time.Time, cb StreamCallbacks) (ChatRe
 	return res, nil
 }
 
-func applyChunkUsage(u *UsageMetrics, chunk *sseChunk, started, firstTokenAt time.Time) {
+func applyChunkUsage(u *UsageMetrics, chunk *sseChunk) {
 	if chunk.Usage != nil {
 		if chunk.Usage.PromptTokens > 0 {
 			u.PromptTokens = chunk.Usage.PromptTokens
@@ -400,9 +445,6 @@ func applyChunkUsage(u *UsageMetrics, chunk *sseChunk, started, firstTokenAt tim
 		if chunk.Timings.CacheN > 0 && u.CachedTokens == 0 {
 			u.CachedTokens = chunk.Timings.CacheN
 		}
-	}
-	if !firstTokenAt.IsZero() && u.TTFTMs == 0 {
-		u.TTFTMs = firstTokenAt.Sub(started).Milliseconds()
 	}
 }
 

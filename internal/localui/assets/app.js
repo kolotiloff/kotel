@@ -1,5 +1,9 @@
 'use strict';
-(() => {
+window.kotelWindowReady=(async () => {
+  // Establish the native frame before waiting for the profile to load.
+  if(window.amTransparentWindow)document.body.classList.add('am-transparent-window');
+  if(window.webkit?.messageHandlers?.updates||window.amDesktop)document.body.classList.add('am-native');
+  if(document.documentElement.dataset.profileSettings)await window.kotelSettingsReady;
   const root = document.getElementById('am-concept');
   const paneLocation=location.pathname==='/task-pane'?new URLSearchParams(location.search):null;
   const paneHost=paneLocation&&window.parent!==window?window.parent:null;
@@ -10,9 +14,6 @@
   const hasDesktopSpeech=!!(paneHost||window).createDesktopSpeech;
   let embeddedChatVisible=false;
   const taskSidebarPreview=root.classList.contains('am-task-sidebar-preview');
-  // The Mac app and the Windows window draw their own frame and title (D-054).
-  if(window.amTransparentWindow)document.body.classList.add('am-transparent-window');
-  if(window.webkit?.messageHandlers?.updates||window.amDesktop)document.body.classList.add('am-native');
   const $ = id => root.querySelector('#' + id);
   const tooltip=document.createElement('div');
   tooltip.className='am-button-tooltip';
@@ -145,7 +146,7 @@
     menu.style.width=minWidth==null?'':Math.min(availableWidth,Math.max(rect.width,minWidth,contentWidth))+'px';
     const below=innerHeight-rect.bottom-gap-margin,above=rect.top-gap-margin;
     const upwards=(preferAbove||below<Math.min(300,menu.scrollHeight))&&above>below;
-    const maxHeight=menu.classList.contains('am-searchable-select')?460:360;
+    const maxHeight=menu.matches('.am-token-popover,.am-agent-limits')?560:menu.classList.contains('am-searchable-select')?460:360;
     menu.style.maxHeight=Math.max(0,Math.min(maxHeight,upwards?above:below))+'px';
     if(contentWidth){
       const scrollBox=menu.querySelector('.am-draft-model-options')||menu;
@@ -293,7 +294,7 @@
       });
       if(search){search.value='';empty.hidden=options.length>0;}
       menu.showPopover();trigger.setAttribute('aria-expanded','true');
-      positionPopover(menu,anchor||trigger,searchable?276:220,searchable||!!iconPaths);
+      positionPopover(menu,anchor||trigger,searchable?276:220,searchable||!!iconPaths||select.dataset.align==='end');
       if(search){list.scrollTop=0;search.focus({preventScroll:true});}
       else{
         const row=options[select.selectedIndex]||options[0];row?.scrollIntoView({block:'nearest'});
@@ -377,7 +378,7 @@
     forEachPaneWindow(child=>child.messengerPaneAppearance?.(theme,root.dataset.chatFont));
     if(persist) {
       if(window.webkit?.messageHandlers?.appearance)window.webkit.messageHandlers.appearance.postMessage(theme);
-      else try {localStorage.setItem('messenger-theme',theme);} catch(_) {}
+      remember('messenger-theme',theme);
     }
   }
   function applyChatFont(persist=false){
@@ -389,7 +390,7 @@
     document.fonts?.ready.then(centreReplyLabels);
     if(persist){
       if(window.webkit?.messageHandlers?.chatFont)window.webkit.messageHandlers.chatFont.postMessage(select.value);
-      else remember('messenger-chat-font',select.value);
+      remember('messenger-chat-font',select.value);
     }
   }
   // Task window (D-024, D-026, T-029). The window observes tasks; the owner
@@ -410,22 +411,17 @@
   let token=location.hash.slice(1)||root.dataset.previewToken||'';
   try{if(token)sessionStorage.setItem('messenger-ui-token',token);else token=sessionStorage.getItem('messenger-ui-token')||'';}catch(_){}
   if(location.hash)history.replaceState(null,'',location.pathname+location.search);
-  const nativePreferences=new Set(['kotel-task-panes','kotel-active-pane','kotel-pane-layout','messenger-notice-dismissal','kotel-conversation-audio']);
-  function remember(key,value){
-    try{localStorage.setItem(key,value);}catch(_){}
-    if(nativePreferences.has(key)&&window.messengerPreferences&&window.messengerPreferences[key]!==value){
-      window.messengerPreferences[key]=value;
-      window.webkit?.messageHandlers?.windowPreference?.postMessage({key,value});
-    }
-  }
-  function recall(key){if(nativePreferences.has(key)&&window.messengerPreferences?.[key]!=null)return window.messengerPreferences[key];try{return localStorage.getItem(key)||'';}catch(_){return '';}}
+  const {remember,recall,importPreferences,flushPreferences}=window.createWindowPreferences({paneLocation,postAPI,showError});
   let view=null,project=paneLocation?.get('project')||recall('messenger-project'),selectedTask=paneLocation?.get('task')||'',selectedShared=null,feed=null,feedSignature='',viewSignature='';
   // T-133: the task shown last, and whether the feed should go to its end on
   // the next render (a new task opened, or the owner just wrote).
   let feedShown='',feedPinned=true,feedCount=0,feedNeedsPosition=false,feedInitialTop=null;
   const recentTaskFeeds=new Map();
   let sharedChat=null;
-  let online=false,offlineReason='',discovery=[],tab='tasks',refreshing=false,answering='';
+  let online=false,offlineReason='',discovery=[],tab='tasks',refreshing=false;
+  const replies=paneHost?.messengerReplies||window.createReplyState();
+  if(!paneHost)window.messengerReplies=replies;
+  const replySending=()=>replies.sending.has(selectedTask);
   const agentChecks=new Map(),checking=new Set(),rowNote=new Map();let autoChecked=false,discoveryLoaded=false;
   let clientInfo=null,clientInfoAt=0,restart={busy:false,ask:null,error:'',wait:false},autoRestarted=false,restartWaitDetails=false;
   // The start screen covers the window until the client first answers, for
@@ -457,21 +453,52 @@
   }
   // An error of the owner's action stays visible until it is closed or
   // the next action succeeds; the 2 s refresh does not hide it.
-  let actionError=null,actionNotice=null,actionNoticeTimer=0;
-  function showError(error){actionError=error?{text:error.message,command:error.command||'',hint:error.hint||''}:null;renderToasts();}
-  function showNotice(text,autoHideMs=0){
-    clearTimeout(actionNoticeTimer);actionNoticeTimer=0;
-    actionNotice=text?String(text):null;
-    if(actionNotice&&autoHideMs>0)actionNoticeTimer=setTimeout(()=>{actionNotice=null;renderToasts();},autoHideMs);
+  const noticeDuration=8000;
+  let actionError=null,actionNotice=null;
+  function showError(error){
+    clearTimeout(actionError?.timer);
+    actionError=error?{text:error.message,command:error.command||'',hint:error.hint||''}:null;
+    scheduleToast(actionError,'error');
     renderToasts();
   }
-  // Keep global notifications strictly in the top-right floating layer (#notices),
-  // never relocating or duplicating them into .am-chat-footer.
-  function placeNoticesLayer(){
-    const box=$('notices');if(!box)return;
-    const layer=['bench-create-dialog','bench-dialog','window-setup-dialog','settings-dialog','stats-dialog'].map($).find(dialog=>dialog?.open)||noticeHome;
-    if(box.parentNode!==layer)layer.prepend(box);
+  function showNotice(text,kind='info'){
+    clearTimeout(actionNotice?.timer);
+    actionNotice=text?{text:String(text),kind}:null;
+    scheduleToast(actionNotice,'notice');
+    renderToasts();
   }
+  function scheduleToast(item,type){
+    if(!item)return;
+    clearTimeout(item.timer);
+    if(noticeMode!=='automatic'||item.command||item.kind==='working'||item.kind==='updating')return;
+    item.timer=setTimeout(()=>{
+      if(item!==(type==='error'?actionError:actionNotice))return;
+      if($('toasts').querySelector('[data-toast="'+type+'"]:is(:hover,:focus-within)'))scheduleToast(item,type);
+      else if(type==='error')showError(null);
+      else showNotice(null);
+    },noticeDuration);
+  }
+  function toastChip(kind,type){
+    const chip=el('div',undefined,'am-toast am-notice-'+kind);
+    chip.dataset.toast=type;
+    chip.setAttribute('role',kind==='bad'?'alert':'status');
+    chip.append(noticeIcon(kind));
+    return chip;
+  }
+  function inlineNotice(node,text,kind='info'){
+    if(!text){node.replaceChildren();return;}
+    if(node.textContent===text&&node.dataset.kind===kind&&node.firstElementChild)return;
+    node.classList.add('am-inline-notice');
+    node.dataset.kind=kind;
+    node.replaceChildren(noticeIcon(kind),el('span',text));
+  }
+  const noticePreference='messenger-notice-dismissal';
+  let noticeMode=recall(noticePreference)||'automatic';
+  const {addNotice,progressNotice,updateNotice,placeNoticesLayer,protectDialogClose,noticeIcon,renderNotices,
+    updateNoticeTooltips,setWindowNotice,rescheduleNotices}=window.createWindowNotices({
+    $,el,remember,paneHost,activityMark,updateProgressIcon,noticeDuration,
+    getTab:()=>tab,getMode:()=>noticeMode,closeIcon:()=>svgIcon(closeIconPaths)
+  });
   function renderToasts(){
     const box=$('toasts');
     const inTasks=tab==='tasks';
@@ -479,27 +506,26 @@
     if(box.parentNode!==$('notices'))$('notices').append(box);
     box.replaceChildren();
     const taskNotice=inTasks?(taskEditNotices.find(edit=>edit.state!=='pending')||taskEditNotices[0]):null;
-    box.hidden=!actionError&&!actionNotice&&!taskNotice;
+    const showAction=actionNotice&&noticeMode!=='off';
+    box.hidden=!actionError&&!showAction&&!taskNotice;
     if(taskNotice){
       const text=taskNotice.state==='committed'?tr('Изменение задачи подтверждено')
         :taskNotice.state==='pending'?taskEditPendingMessage()
         :taskNotice.reason||tr('Действие не подтверждено. Проверьте состояние и повторите.');
-      const chip=el('div',undefined,'am-toast');
-      chip.setAttribute('role','status');
+      const chip=toastChip(taskNotice.state==='committed'?'good':taskNotice.state==='pending'?'info':'warning','task');
       chip.title=taskNotice.title;
       chip.append(el('span',statusCaption(text),'am-toast-text'));
       if(taskNotice.state!=='pending')chip.append(toastClose(()=>dismissTaskEditNotice(taskNotice),taskEditAcknowledging));
       box.append(chip);
     }
-    if(actionNotice){
-      const chip=el('div',undefined,'am-toast');
-      chip.setAttribute('role','status');
-      chip.append(el('span',statusCaption(actionNotice),'am-toast-text'));
+    if(showAction){
+      const chip=toastChip(actionNotice.kind,'notice');
+      chip.append(el('span',statusCaption(actionNotice.text),'am-toast-text'));
       chip.append(toastClose(()=>showNotice(null)));
       box.append(chip);
     }
-    if(!actionError)return;
-    const chip=el('div',undefined,'am-toast');chip.append(el('span',statusCaption(actionError.text),'am-toast-text'));if(actionError.hint)chip.title=actionError.hint;
+    if(!actionError){protectDialogClose();return;}
+    const chip=toastChip('bad','error');chip.append(el('span',statusCaption(actionError.text),'am-toast-text'));if(actionError.hint)chip.title=actionError.hint;
     if(actionError.command){
       const command=actionError.command,copy=el('button',tr('Скопировать команду'));copy.type='button';copy.title=command;
       copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(command);copy.textContent=tr('Скопировано');}catch(_){copy.textContent=tr('Не удалось скопировать');}setTimeout(()=>copy.textContent=tr('Скопировать команду'),2000);});
@@ -507,12 +533,13 @@
     }
     chip.append(toastClose(()=>showError(null)));
     box.append(chip);
+    protectDialogClose();
   }
   function statusCaption(text){
     return text.trimEnd().replace(/([^.…])\.$/,'$1');
   }
   function toastClose(dismiss,disabled=false){
-    const close=el('button','×','am-toast-close');close.type='button';close.disabled=disabled;
+    const close=el('button',undefined,'am-icon-btn am-close-x');close.append(svgIcon(closeIconPaths));close.type='button';close.disabled=disabled;
     close.setAttribute('aria-label',tr('Закрыть'));close.addEventListener('click',dismiss);
     return close;
   }
@@ -524,7 +551,8 @@
       const body=await response.text().catch(()=>'');
       if(body.startsWith('client_outdated'))throw outdatedMessage();
       if(body.startsWith('client_rejected'))throw Error(tr('Клиент Kotel отклонил запрос окна. Подробности: messenger doctor.'));
-      throw Error(tr('Клиент Kotel не запущен или не отвечает. Данные не обновляются.'));
+      throw Object.assign(Error(tr('Клиент Kotel не запущен или не отвечает. Данные не обновляются.')),
+        {retryable:response.status>=500||[408,429].includes(response.status)});
     }
     return response.json();
   }
@@ -574,8 +602,7 @@
   }
   let lastLocalModelsVersion='',onLocalModelsVersion=null;
   function setLocalModelsVersionHandler(fn){onLocalModelsVersion=typeof fn==='function'?fn:null;}
-  window.__kotelLocalAPI={api,postAPI,showError,showNotice,downloadNote,downloadNotice,downloadActionIcon,syncSelects,setLocalAgentNames,setLocalModelsVersionHandler};
-  api('/api/local-agents',4000).then(r=>{if(r&&r.ok&&r.result&&Array.isArray(r.result.agents))setLocalAgentNames(r.result.agents);}).catch(()=>{});
+  window.__kotelLocalAPI={api,postAPI,modelName,progressNotice,addNotice,placeNoticesLayer,showError,showNotice,inlineNotice,computerIcon,providerIcon,providerName:id=>names[id]||id,effortRank:id=>effortLevels.indexOf(id.toLowerCase()),downloadNote,downloadNotice,downloadActionIcon,syncSelects,setLocalAgentNames,setLocalModelsVersionHandler};
   function minutes(from,to,now=Date.now()){
     const a=Date.parse(from),b=to?Date.parse(to):now;
     if(isNaN(a)||isNaN(b))return '';
@@ -752,7 +779,8 @@
   const taskPanes=new Map(),filePanes=new Map(),taskWindows=new Map();
   const workspacePane=id=>taskPanes.get(id)||filePanes.get(id);
   const workspacePanes=()=>[...taskPanes.values(),...filePanes.values()];
-  const savePaneTree=()=>remember('kotel-pane-layout',JSON.stringify(trimPaneTree(paneTree,new Set(taskPanes.keys()))));
+  const workspace=window.createPaneWorkspace({recall,remember});
+  const {trimPaneTree,paneGroup,mapPaneTree}=workspace;
   const restartOutcome='the client restarted during this run; the outcome is unknown and nothing is retried';
   const restartLabel=()=>tr('Клиент перезапустился во время работы; результат неизвестен');
   let paneBoard=null,paneStrip=null,paneToolbar=null,paneGrid=null,paneActive=null,paneDragging=null;
@@ -809,8 +837,8 @@
   }
   const openPanes=()=>[...taskPanes.values()].filter(pane=>pane.placement!=='parked');
   function savePanes(){
-    remember('kotel-task-panes',JSON.stringify(openPanes().map(({id,project,title,placement})=>({id,project,title,placement}))));
-    remember('kotel-active-pane',paneActive?.id||'');
+    // Only serialize after registration, so the new leaf survives trimming.
+    workspace.save(openPanes(),paneActive,paneTree);
   }
   function preservePaneFocus(move){
     const focused=document.activeElement;
@@ -838,9 +866,9 @@
     if(closedDraft)closeTaskDraft();
     if(pane.header.contains(paneStrip))placePaneCaption([]);
     pane.chat.contentWindow?.messengerCancelDictation?.();
+    pane.chat.contentWindow?.messengerStoreReply?.();
     taskPanes.delete(pane.id);
     paneTree=trimPaneTree(paneTree,new Set([...taskPanes.keys(),...filePanes.keys()]));
-    savePaneTree();
     if(primary.parentNode===pane.cell)paneGrid.append(primary);
     pane.tab.remove();pane.cell.remove();
     if(paneActive===pane)paneActive=before[index+1]||before[index-1]||null;
@@ -848,6 +876,7 @@
       primary.hidden=false;
       primary.removeAttribute('role');primary.removeAttribute('aria-labelledby');
       $('task-head').hidden=false;paneToolbar.remove();
+      forEachPaneWindow(child=>child.messengerStoreReply?.());
       preservePaneFocus(()=>paneBoard.replaceWith(primary));
       taskPanes.clear();
       window.taskFiles.restoreReader();
@@ -871,18 +900,6 @@
     pane.chat.contentWindow?.messengerPaneVisible?.(visible&&tab==='tasks'&&!document.hidden);
     if(revealed)pane.chat.contentWindow?.messengerPositionNewFeed?.();
   }
-  function trimPaneTree(tree,ids){
-    if(typeof tree==='string')return ids.delete(tree)?tree:null;
-    if(!tree||!['x','y'].includes(tree.axis)||!Array.isArray(tree.children))return null;
-    return paneGroup(tree.axis,tree.children.map(child=>trimPaneTree(child,ids)).filter(Boolean));
-  }
-  function paneGroup(axis,children){
-    return children.length>1?{axis,children}:children[0]||null;
-  }
-  function mapPaneTree(tree,target,replacement){
-    if(typeof tree==='string')return tree===target?replacement:tree;
-    return paneGroup(tree.axis,tree.children.map(child=>mapPaneTree(child,target,replacement)));
-  }
   function applyPaneTree(visible){
     if(!visible.length)return;
     const remaining=new Set(visible);
@@ -897,25 +914,11 @@
     }
     if(visible.length>1&&JSON.stringify(tree)!==JSON.stringify(paneTree)){
       paneTree=tree;
-      savePaneTree();
+      savePanes();
     }
-    const positions=[];
-    function place(node,left,top,right,bottom){
-      if(typeof node==='string'){positions.push({node,left,top,right,bottom});return;}
-      const {axis,children}=node;
-      const cuts=Array.from({length:children.length+1},(_,i)=>
-        axis==='x'?left+(right-left)*i/children.length:top+(bottom-top)*i/children.length);
-      children.forEach((child,i)=>{
-        if(axis==='x')place(child,cuts[i],top,cuts[i+1],bottom);
-        else place(child,left,cuts[i],right,cuts[i+1]);
-      });
-    }
-    place(tree,0,0,1,1);
-    const edges=(start,end)=>[...new Set(positions.flatMap(position=>[position[start],position[end]]))].sort((a,b)=>a-b);
-    const xs=edges('left','right'),ys=edges('top','bottom');
-    const tracks=stops=>stops.slice(1).map((stop,i)=>`minmax(0,${stop-stops[i]}fr)`).join(' ');
-    paneGrid.style.gridTemplateColumns=tracks(xs);
-    paneGrid.style.gridTemplateRows=tracks(ys);
+    const {positions,xs,ys,columns,rows}=workspace.geometry(tree);
+    paneGrid.style.gridTemplateColumns=columns;
+    paneGrid.style.gridTemplateRows=rows;
     for(const [i,{node,left,top,right,bottom}] of positions.entries()){
       const cell=workspacePane(node).cell;
       cell.style.setProperty('--pane-row',String(i+1));
@@ -961,6 +964,7 @@
     const current=taskPanes.get(selectedTask);
     const usePrimary=!!current&&current.project===project;
     const primaryPane=draftOpen?paneActive:usePrimary&&(current===paneActive||current.placement==='alongside')?current:null;
+    const wasHidden=primary.hidden;
     primary.hidden=!!paneActive&&!primaryPane;
     if(primaryPane){
       primary.setAttribute('role','tabpanel');
@@ -1006,6 +1010,10 @@
     paneBoard.toggleAttribute('data-single',visible<=1);
     window.taskFiles.syncDock();
     syncPaneExpansion();
+    if(wasHidden!==primary.hidden){
+      startWindowWatch();
+      if(!primary.hidden&&selectedTask&&!draftOpen&&!windowWatch)loadFeed();
+    }
   }
   function activatePane(pane){
     if(paneActive&&paneActive!==pane&&!paneActive.cell.hidden){
@@ -1015,7 +1023,6 @@
         paneActive.placement='tab';
         if(paneTree){
           paneTree=mapPaneTree(paneTree,paneActive.id,pane.id);
-          savePaneTree();
         }
       }
     }
@@ -1037,14 +1044,24 @@
   function replacePaneTask(previous,task,name){
     let layout=null;
     if(previous){
-      // Keep the displaced document for its draft without adding a tab.
+      // Remove the displaced tab without closing surrounding splits.
       previous.placement='parked';
       const visible=new Set(workspacePanes().filter(item=>!item.cell.hidden).map(item=>item.id));
       const tree=trimPaneTree(paneTree,visible);
       if(tree)layout=mapPaneTree(tree,previous.id,task.id);
     }
     openTaskPane(task,name,'tab',false,layout);
-    if(previous)reorderPane(taskPanes.get(task.id),previous);
+    if(previous){
+      reorderPane(taskPanes.get(task.id),previous);
+      // An ordinary sidebar switch should not retain another full window.
+      // Keep unfinished work and the reader's position in their own document.
+      const frame=previous.chat;
+      if(previous.placement==='parked'&&frame.hasAttribute('src')&&
+        (frame.contentWindow?.messengerCanDiscardPane?.()??!frame.hasAttribute('data-ready'))){
+        taskPanes.delete(previous.id);
+        previous.cell.remove();
+      }
+    }
   }
   function reorderPane(pane,target){
     const ordered=[...taskPanes.values()];
@@ -1150,7 +1167,6 @@
     if(layout){
       paneTree=layout;
       paneLegacy='';
-      savePaneTree();
     }
     if(placement==='alongside'&&!restore){
       const reference=taskPanes.get(target)||paneActive;
@@ -1161,7 +1177,6 @@
         const existing=trimPaneTree(paneTree,shown);
         const current=paneGroup('x',[existing,...shown].filter(Boolean));
         paneTree=mapPaneTree(current,reference.id,paneGroup('x',[reference.id,task.id]));
-        savePaneTree();
       }
     }
     if(taskPanes.has(task.id)){
@@ -1181,9 +1196,13 @@
     const pane={id:task.id,project:name,title:task.title,placement,cell,header,node,chat,tab:tabNode,label,close};
     header.append(paneExpandButton(()=>cell));
     cell.dataset.taskPane=task.id;
-    chat.addEventListener('load',()=>{
-      const child=chat.contentWindow;
-      if(child?.messengerPaneAppearance){
+    chat.addEventListener('load',async()=>{
+      // Native load can precede the asynchronous profile and chat setup.
+      const child=chat.contentWindow,ready=child?.kotelWindowReady;
+      if(!ready)return;
+      await ready;
+      if(!chat.isConnected||chat.contentWindow?.kotelWindowReady!==ready)return;
+      if(child.messengerPaneAppearance){
         child.messengerPaneAppearance(document.documentElement.dataset.theme,root.dataset.chatFont);
         chat.dataset.ready='';
       }
@@ -1530,7 +1549,10 @@
       :tr('Задача пропадёт из списка на всех компьютерах сети. Её история останется в базе этого компьютера.');
     askConfirm(p?tr('Скрыть на этом компьютере?'):tr('Удалить задачу из списка?'),text,p?tr('Скрыть'):tr('Удалить'),async()=>{
       await postAPI('/api/task-hide',{peer:p?.peer||'',task:t.id});
-      if(p){if(selectedShared?.peer===p.peer&&selectedShared?.id===t.id)selectedShared=null;}
+      if(p){
+        taskHistories.get(name)?.peers.get(p.peer)?.rows.delete(t.id);
+        if(selectedShared?.peer===p.peer&&selectedShared?.id===t.id)selectedShared=null;
+      }
       else{
         taskHistories.get(name)?.rows.delete(t.id);
         if(selectedTask===t.id){selectedTask='';feed=null;feedSignature='';}
@@ -1786,19 +1808,36 @@
       await serverAction({action:'server-transfer',device:peer.id},networkActionSection(),'');
     });
   }
-  function deviceMenu(d,x,y,can){
-    const peer=(server?.peers||[]).find(other=>other.id===d.id);
-    if(!peer)return;
-    const items=[];
-    const add=(text,pick)=>items.push({text,pick});
-    if(canManageNetwork()){
-      add(tr('Переименовать компьютер'),()=>renamePeerComputer(peer));
-      if(!peer.host&&peerConnected(peer))add(tr('Перенести сервер сюда'),()=>confirmTransferServer(peer));
-      if(!peer.host)add(tr('Удалить из сети'),()=>confirmRemovePeer(peer));
-    }else if(can?.revoke){
-      add(tr('Удалить из сети'),()=>confirmRemovePeer(peer));
+  // Management actions belong to My Network only. Both views use the same update footer.
+  function bindComputerMenu(target,device,surface=target){
+    function open(x,y){
+      const peer=device==='local'?null:server?.peers?.find(other=>other.id===device);
+      if(!peer&&device!=='local')return;
+      const items=[];
+      if(peer&&target.closest('#team-local-roster')){
+        const add=(text,pick)=>items.push({text,pick});
+        const manage=canManageNetwork();
+        if(manage)add(tr('Переименовать компьютер'),()=>renamePeerComputer(peer));
+        if(!peer.host){
+          if(manage&&peerConnected(peer))add(tr('Перенести сервер сюда'),()=>confirmTransferServer(peer));
+          if(manage||server?.host?.devices?.some(d=>d.id===device&&!d.revoked_at))
+            add(tr('Удалить из сети'),()=>confirmRemovePeer(peer));
+        }
+      }
+      popMenu(x,y,items,null,device,target);
     }
-    popMenu(x,y,items,null,peer.id);
+    target.setAttribute('aria-haspopup','menu');
+    surface.addEventListener('contextmenu',event=>{
+      if(event.defaultPrevented)return;
+      event.preventDefault();
+      open(event.clientX,event.clientY);
+    });
+    target.addEventListener('keydown',event=>{
+      if(event.defaultPrevented||(event.key!=='ContextMenu'&&!(event.shiftKey&&event.key==='F10')))return;
+      event.preventDefault();
+      const bounds=target.getBoundingClientRect();
+      open(bounds.left,bounds.bottom);
+    });
   }
   function renderDeviceMenuFooter(footer=$('device-menu')?.matches(':popover-open')?$('device-menu').querySelector('.am-context-device'):null){
     if(!footer)return;
@@ -1976,57 +2015,13 @@
     b.addEventListener('click',e=>{e.stopPropagation();void cancelUpdate(state);});
     return b;
   }
-  const notices=[],noticeSince=Date.now(),noticeHome=$('notices').parentNode;
-  const noticePreference='messenger-notice-dismissal',noticeDuration=8000;
-  let noticeMode=recall(noticePreference)||'manual';
+  const noticeSince=Date.now();
   const waitingUpdateNotices=new Map();
-  function closedNotices(){try{return JSON.parse(localStorage.getItem('messenger-notices-closed')||'{}')||{};}catch(_){return {};}}
-  // T-181: no scroll of their own; at most noticeLimit are shown and a new
-  // one pushes out the oldest, which then counts as closed.
-  const noticeLimit=3;
-  function closeNotice(key){
-    const i=notices.findIndex(n=>n.key===key);
-    if(i>=0){clearTimeout(notices[i].timer);notices.splice(i,1);}
-    const closed=closedNotices(),cut=Date.now()-2*24*3600*1000;closed[key]=Date.now();
-    for(const k of Object.keys(closed))if(closed[k]<cut)delete closed[k];
-    remember('messenger-notices-closed',JSON.stringify(closed));
-    const cards=$('notice-cards');
-    cards.querySelector('[data-key="'+CSS.escape(key)+'"]')?.remove();
-    cards.hidden=!cards.childElementCount;
-  }
-  function scheduleNoticeClose(notice){
-    clearTimeout(notice.timer);
-    if(noticeMode!=='automatic')return;
-    notice.timer=setTimeout(()=>{
-      const card=$('notices').querySelector('[data-key="'+CSS.escape(notice.key)+'"]');
-      if(card?.matches(':hover,:focus-within'))scheduleNoticeClose(notice);
-      else closeNotice(notice.key);
-    },noticeDuration);
-  }
-  function addNotice(key,kind,title,text,action=null){
-    if(notices.some(n=>n.key===key)||closedNotices()[key])return;
-    const notice={key,kind,title,text:text||'',action};
-    notices.push(notice);scheduleNoticeClose(notice);
-    while(notices.length>noticeLimit)closeNotice(notices[0].key);
-    renderNotices();
-  }
-  function updateNotice(kind,title,text='',action=null){
-    const key='manual-update-check';
-    const index=notices.findIndex(n=>n.key===key);
-    if(index>=0){clearTimeout(notices[index].timer);notices.splice(index,1);}
-    if(title){
-      const notice={key,kind,title,text,action:action&&{label:tr('Обновить'),run:action}};
-      notices.push(notice);
-      if(kind!=='updating'&&!action)scheduleNoticeClose(notice);
-      if(notices.length>noticeLimit)closeNotice(notices[0].key);
-    }
-    renderNotices();
-  }
   // Progress stays in the settings row. Only a confirmed result gets a card.
   function downloadNotice(id,title,error='',version=''){
     if(paneHost)return;
-    const text=error||tr('Установлено')+(version?' · '+version:'');
-    addNotice('download-'+id+'-'+Date.now(),error?'bad':'good',title,text);
+    const text=error||tr('Установлено')+(version?' '+version:'');
+    addNotice('download-'+id+'-'+Date.now(),error?'bad':'good',title,text,null,'download-'+id);
   }
   function collectNotices(){
     // T-129: the background program was started inside an agent's sandbox.
@@ -2051,58 +2046,6 @@
     };
     for(const u of server?.updates||[])showUpdate(u,names[u.computer]||tr('Компьютер'),u.computer);
     if(view?.local_update)showUpdate(view.local_update,view.computer_name||tr('Этот компьютер'),'local');
-  }
-  const noticeIcons={good:'<path d="M8 12.5l2.7 2.7L16 9.8"/>',info:'<path d="M12 11v5M12 8h.01"/>',bad:'<path d="M12 7.5v5.5M12 16.5h.01"/>'};
-  function noticeIcon(kind){
-    const icon=kind==='updating'?updateProgressIcon():document.createElementNS('http://www.w3.org/2000/svg','svg');
-    icon.setAttribute('viewBox','0 0 24 24');
-    icon.setAttribute('aria-hidden','true');
-    icon.classList.add('am-notice-icon');
-    if(kind!=='updating')icon.innerHTML='<circle cx="12" cy="12" r="9"/>'+noticeIcons[kind];
-    return icon;
-  }
-  function updateNoticeTooltips(){
-    for(const text of $('notices').querySelectorAll('.am-notice-text')){
-      if(text.clientHeight&&text.scrollHeight>text.clientHeight)text.title=text.textContent;
-      else text.removeAttribute('title');
-    }
-  }
-  function renderNotices(){
-    const box=$('notices');if(!box)return;
-    // Keep notice controls interactive above the modal backdrop. CSS anchors
-    // them to the application viewport in either layer.
-    placeNoticesLayer();
-    const visible=notices.filter(n=>noticeMode!=='off'||n.key==='manual-update-check'||n.key.startsWith('window-setup-test-'));
-    const cards=$('notice-cards');
-    cards.replaceChildren();cards.hidden=!visible.length;
-    for(const n of visible){
-      const card=el('div',undefined,'am-notice am-notice-'+n.kind);card.dataset.key=n.key;
-      const icon=noticeIcon(n.kind);
-      const body=el('div',undefined,'am-notice-body');body.append(el('span',n.title,'am-notice-title'));if(n.text)body.append(el('span',n.text,'am-small am-muted am-notice-text'));
-      const close=el('button',undefined,'am-icon-btn am-close-x');close.type='button';
-      close.setAttribute('aria-label',tr('Закрыть'));
-      close.append(svgIcon(closeIconPaths));
-      // A pointer dismissal should not move focus to a viewport overlay outside the dialog.
-      close.addEventListener('mousedown',event=>{if(event.button===0)event.preventDefault();});
-      close.addEventListener('click',()=>{
-        if(document.activeElement===close){
-          const adjacent=card.nextElementSibling||card.previousElementSibling;
-          const check=tab==='server'?$('network-update-check'):close.closest('dialog[open]')?null:$('settings-open');
-          const target=n.key==='manual-update-check'&&check?.offsetWidth&&!check.disabled?check:
-            adjacent?.querySelector('.am-close-x')||card.closest('dialog[open]');
-          target?.focus({preventScroll:true});
-        }
-        closeNotice(n.key);
-      });
-      card.append(icon,body);
-      if(n.action){
-        const button=el('button',n.action.label,'am-notice-action');
-        button.type='button';button.onclick=n.action.run;card.append(button);
-      }
-      card.append(close);
-      cards.append(card);
-    }
-    updateNoticeTooltips();
   }
   // One line per agent program, with its worker state.
   // live is false when the computer cannot be reached.
@@ -2484,6 +2427,9 @@
     if(head)layoutMachineRoles(head);
   }));
   const serverIconPaths=['M4 3h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM4 14h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2ZM6 7h1M6 18h1'];
+  function computerIcon(){
+    return svgIcon(serverIconPaths);
+  }
   function machinePresence(online,local=false,lastSeen=''){
     const mark=el('span',undefined,'am-machine-presence'+(online?' online':''));
     const lastOnline=!online&&lastSeen?stamp(lastSeen):'';
@@ -2500,8 +2446,7 @@
     signal.setAttribute('aria-hidden','true');
     // With the seven-unit round stroke, both diagonals span the 24-unit view box.
     if(!online)signal.append(svgIcon(['M3.5 3.5l17 17M20.5 3.5l-17 17']));
-    const glyph=['M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM12 17v3M8 20h8'];
-    mark.append(svgIcon(glyph),signal);
+    mark.append(computerIcon(),signal);
     return mark;
   }
   function currentTasksByComputer(){
@@ -2787,27 +2732,15 @@
     }else if(projectActivity.length)appendProjectCells(machine,head,localMeta,'local',projectActivity);
     else{
       const body=el('div',undefined,'am-machine-body');
-      const shownAgents=(view?.agents||[]).filter(a=>!a.paused||busyTasks.get('local\0'+a.agent)?.some(t=>activeStates.includes(t.state)));
+      const shownAgents=(view?.agents||[]).filter(a=>!a.paused&&!a.cli_missing||busyTasks.get('local\0'+a.agent)?.some(t=>activeStates.includes(t.state)));
       const lines=agentLines(shownAgents,coordinator?.connected?(coordinator.client||''):null,online,'local',busyTasks);
       if(!lines.children.length)lines.append(el('p',online?tr('Агенты не подключены'):tr('Нет связи'),'am-small am-muted'));
       body.append(lines);
       head.append(localMeta);machine.append(head,body);
     }
     head.tabIndex=0;
-    head.addEventListener('contextmenu',event=>{
-      event.preventDefault();popMenu(event.clientX,event.clientY,[],null,'local');
-    });
-    head.addEventListener('keydown',event=>{
-      if(event.target!==head||!(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10')))return;
-      event.preventDefault();
-      const bounds=head.getBoundingClientRect();
-      popMenu(bounds.left,bounds.bottom,[],null,'local');
-    });
+    bindComputerMenu(head,'local');
     box.append(machine);
-    // The other computers of this computer's network, with their agents.
-    // Only the computer that runs the server can revoke one, from the
-    // right-click menu.
-    const hosted=new Set((server?.host?.devices||[]).filter(d=>!d.revoked_at).map(d=>d.id));
     for(const peer of server?.peers||[]){
       const fresh=peerFresh(peer),connected=peerConnected(peer);
       const card=el('div',undefined,'am-machine-card am-peer-card');card.dataset.peer=peer.id;if(peer.host)card.dataset.host='';pickable(card,peer.id,peerOrderKey(peer));
@@ -2834,16 +2767,6 @@
         if(installed)meta.append(el('span',versionName(installed),'am-version am-machine-version'));
       }
       const peerBody=el('div',undefined,'am-machine-body');
-      if(revokeAsk===peer.id&&hosted.has(peer.id)){
-        name.append(meta);card.append(name,peerBody);
-        peerBody.append(el('p',tr('Отозвать устройство? Вернуть его можно только новым приглашением.'),'am-small am-muted'));
-        const actions=el('div',undefined,'am-actions am-device-confirm');
-        const yes=el('button',tr('Отозвать'),'am-danger');yes.type='button';yes.dataset.key='revoke-yes-'+peer.id;
-        yes.addEventListener('click',()=>{revokeAsk='';serverAction({action:'revoke',device:peer.id},'host','');});
-        const no=el('button',tr('Отмена'));no.type='button';
-        no.addEventListener('click',()=>{revokeAsk='';renderMachines();$('machines').querySelector('[data-key="'+CSS.escape('revoke-'+peer.id)+'"]')?.focus();});
-        actions.append(no,yes);peerBody.append(actions);box.append(card);continue;
-      }
       if(sidebarTasks){
         peerBody.className='am-sidebar-tasks';
         if(!projectFirst)sidebarTaskRows(peerBody,name,card,peer.id,sidebarTasks.get(peer.id));
@@ -2859,14 +2782,10 @@
         peerBody.append(el('p',peer.last_seen?tr('Был на связи ')+stamp(peer.last_seen):tr('Ещё не выходил на связь'),'am-small am-muted'));
       }
       if(!projectActivity.length){name.append(meta);card.append(name,peerBody);}
-      const can={revoke:hosted.has(peer.id)};
       card.classList.add('am-device-card');
-      if(can.revoke)card.dataset.key='revoke-'+peer.id;
       const menuTarget=taskSidebarPreview?name:card;
       menuTarget.tabIndex=0;
-      if(!menuTarget.title)menuTarget.title=tr('Щёлкните правой кнопкой мыши, чтобы открыть меню');
-      card.addEventListener('contextmenu',event=>{if(!event.defaultPrevented){event.preventDefault();deviceMenu(peer,event.clientX,event.clientY,can);}});
-      menuTarget.addEventListener('keydown',event=>{if(event.target===menuTarget&&(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10'))){event.preventDefault();const r=menuTarget.getBoundingClientRect();deviceMenu(peer,r.left+16,r.top+24,can);}});
+      bindComputerMenu(menuTarget,peer.id,card);
       box.append(card);
     }
     const rank=new Map(machineOrder.map((key,index)=>[key,index]));
@@ -2911,21 +2830,8 @@
           }
           const body=el('div',undefined,'am-sidebar-tasks');
           sidebarTaskRows(body,heading,card,computer,items,name);
-          function openMenu(x,y){
-            const peer=server?.peers?.find(item=>item.id===computer);
-            if(peer)deviceMenu(peer,x,y,{revoke:false});
-            else if(computer==='local')popMenu(x,y,[],null,'local');
-          }
-          heading.addEventListener('contextmenu',event=>{
-            event.preventDefault();
-            openMenu(event.clientX,event.clientY);
-          });
-          heading.addEventListener('keydown',event=>{
-            if(event.key!=='ContextMenu'&&!(event.shiftKey&&event.key==='F10'))return;
-            event.preventDefault();
-            const bounds=heading.getBoundingClientRect();
-            openMenu(bounds.left,bounds.bottom);
-          });
+          if(computer==='local'||server?.peers?.some(item=>item.id===computer))
+            bindComputerMenu(heading,computer);
           card.append(heading,body);
           rows.append(card);
         }
@@ -2996,7 +2902,7 @@
     const headings=[identity,status];
     // The roster is per computer. Only the task activity belongs to a project.
     // A paused agent with work in either column stays visible in both.
-    const agents=(peer?peer.agents||[]:view?.agents||[]).filter(a=>!a.paused||activity.some(({tasks})=>
+    const agents=(peer?peer.agents||[]:view?.agents||[]).filter(a=>!a.paused&&!a.cli_missing||activity.some(({tasks})=>
       tasks.get(computer+'\0'+a.agent)?.some(t=>activeStates.includes(t.state))));
     for(const [index,{name,snapshot,tasks}] of activity.entries()){
       const cell=el('div',undefined,'am-machine-project');
@@ -3127,7 +3033,24 @@
   }
   function syncTaskHistory(snapshot){
     const history=currentTaskHistory(snapshot);
-    if(history&&(history.first!==(snapshot.history_next||'')||history.version!==snapshot.history_version))taskHistories.delete(snapshot.project);
+    if(!history)return;
+    const peers=new Set(historySources(snapshot).map(p=>p.peer));
+    for(const [id,cursor] of history.peers){
+      if(!peers.has(id)){history.peers.delete(id);continue;}
+      // Once the normal catalog takes ownership, a revoked chat must
+      // not reappear from an earlier page of titles.
+      const visible=new Set(snapshot.shared?.find(p=>p.peer===id)?.tasks.map(t=>t.id));
+      for(const [key,row] of cursor.rows){
+        if(visible.has(key))row.listed=true;
+        else if(row.listed)cursor.rows.delete(key);
+      }
+    }
+    if(history.first!==(snapshot.history_next||'')||history.version!==snapshot.history_version){
+      // A changed local page or a switch from sidebar to main view
+      // invalidates only the local cursor.
+      const first=snapshot.history_next||'';
+      taskHistories.set(snapshot.project,{...history,first,next:first,version:snapshot.history_version,rows:new Map(),loading:0});
+    }
   }
   function taskRows(snapshot=view){
     const recent=snapshot?.tasks||[],history=currentTaskHistory(snapshot);
@@ -3136,47 +3059,114 @@
     for(const [id,{task}] of history.rows)if(!visible.has(id))visible.set(id,task);
     return [...visible.values()];
   }
-  async function loadOlderTasks(name){
-    const snapshot=taskListView(name),scope=taskWindowQuery(name);
-    if(!snapshot||(name===project&&windowHistoryScope!==scope))return;
-    let history=currentTaskHistory(snapshot);
-    if(!history){
-      const first=snapshot.history_next||'';
-      history={scope,rows:new Map(),first,next:first,version:snapshot.history_version,loading:false};
-      taskHistories.set(name,history);
+  function historySources(snapshot){
+    return computerFilter==='local'?[]:snapshot?.history_peers||[];
+  }
+  function sharedRows(snapshot){
+    const recent=snapshot?.shared||[],history=currentTaskHistory(snapshot);
+    if(!history?.peers.size)return recent;
+    const result=new Map(recent.map(p=>[p.peer,p]));
+    for(const source of historySources(snapshot)){
+      const page=history.peers.get(source.peer);
+      if(!page?.rows.size)continue;
+      const p=result.get(source.peer)||source,tasks=new Map((p.tasks||[]).map(t=>[t.id,t]));
+      for(const [id,{task}] of page.rows)if(!tasks.has(id))tasks.set(id,task);
+      result.set(source.peer,{...p,tasks:[...tasks.values()]});
     }
-    if(history.loading||!history.next)return;
-    history.loading=true;
+    return [...result.values()];
+  }
+  function archiveSources(snapshot,history){
+    const sources=historySources(snapshot).filter(p=>!history?.peers.get(p.peer)?.done);
+    if(history?history.next:snapshot.history_next)sources.unshift(null);
+    return sources;
+  }
+  async function readArchivePage(name,history,source,batch){
+    const cursor=source?history.peers.get(source.peer):history;
+    const q=new URLSearchParams(history.scope);
+    if(cursor.next)q.set('before',cursor.next);
+    if(source)q.set('peer',source.peer);
+    const current=()=>currentTaskHistory(taskListView(name))===history&&
+      (!source||history.peers.get(source.peer)===cursor);
+    if(!current())return;
     try{
-      const q=new URLSearchParams(scope);q.set('before',history.next);
-      const page=await api('/api/task-history?'+q);
-      return {name,history,page};
-    }catch(error){return {name,history,error};}
+      const page=source?await readChatPage('/api/shared-task-history?'+q,current,AbortSignal.timeout(18000)):
+        await api('/api/task-history?'+q);
+      if(!current())return;
+      if(source&&page.state!=='ready'){
+        if(['unavailable','unsupported'].includes(page.state)){
+          cursor.rows.clear();cursor.done=true;
+          return;
+        }
+        throw Error(tr('Нет ответа от {computer}').replace('{computer}',()=>source.name));
+      }
+      for(const row of page.tasks||[]){
+        const task=source?{...row,project:name,chat:true}:row;
+        cursor.rows.set(task.id,{task,batch:cursor.rows.get(task.id)?.batch??batch});
+      }
+      cursor.next=page.next||'';
+      cursor.done=!cursor.next;
+    }catch(error){if(current())showError(error);}
   }
   async function loadOlderTaskPages(names){
-    const pending=names.map(loadOlderTasks);
-    renderTaskList('loading');
-    const results=await Promise.all(pending);
-    const batch=++archivePageOrder;
-    for(const {name,history,page,error} of results.filter(Boolean)){
-      history.loading=false;
-      if(currentTaskHistory(taskListView(name))!==history)continue;
-      try{
-        if(error)throw error;
-        for(const task of page.tasks||[]){
-          history.rows.set(task.id,{task,batch:history.rows.get(task.id)?.batch??batch});
-        }
-        history.next=page.next||'';
-      }catch(error){showError(error);}
+    const batch=++archivePageOrder,pending=[],byPeer=new Map();
+    for(const name of names){
+      const snapshot=taskListView(name),scope=taskWindowQuery(name);
+      if(!snapshot||(name===project&&windowHistoryScope!==scope))continue;
+      let history=currentTaskHistory(snapshot);
+      if(!history){
+        const first=snapshot.history_next||'';
+        history={scope,rows:new Map(),first,next:first,version:snapshot.history_version,peers:new Map(),loading:0};
+        taskHistories.set(name,history);
+      }
+      if(history.loading)continue;
+      for(const source of archiveSources(snapshot,history)){
+        if(source&&!history.peers.has(source.peer))history.peers.set(source.peer,{rows:new Map()});
+        history.loading++;
+        // A single computer can host many projects. Leave its other
+        // mailbox slot free to open a chat while the list is loading.
+        const previous=source&&byPeer.get(source.peer);
+        const read=()=>readArchivePage(name,history,source,batch);
+        const request=previous?previous.then(read):read();
+        if(source)byPeer.set(source.peer,request);
+        pending.push(request.finally(()=>{
+          history.loading--;
+          if(currentTaskHistory(taskListView(name))===history)renderTaskList('loaded');
+        }));
+      }
     }
-    renderTaskList('loaded');
+    if(pending.length)renderTaskList('loading');
+    await Promise.all(pending);
   }
+  // Only a gesture may request a page. Rendering or restoring a scroll
+  // position must never walk the entire archive.
+  const archiveList=$('task-list');
+  let archiveIntent=0,archiveTouch=0;
+  function pullArchive(down){
+    archiveIntent=down?performance.now()+1000:0;
+    if(down)requestAnimationFrame(checkArchiveEdge);
+  }
+  function checkArchiveEdge(){
+    if(!archiveIntent||performance.now()>archiveIntent||archiveList.scrollHeight-archiveList.clientHeight-archiveList.scrollTop>64)return;
+    archiveIntent=0;
+    archiveList.querySelector('.am-archive-more button:enabled')?.click();
+  }
+  archiveList.addEventListener('pointerdown',e=>{
+    if(e.target===archiveList&&e.pointerType==='mouse')archiveIntent=performance.now()+3000;
+  });
+  archiveList.addEventListener('scroll',checkArchiveEdge,{passive:true});
+  archiveList.addEventListener('wheel',e=>pullArchive(!e.ctrlKey&&e.deltaY>0),{passive:true});
+  archiveList.addEventListener('keydown',e=>pullArchive(['ArrowDown','PageDown','End'].includes(e.key)));
+  archiveList.addEventListener('touchstart',e=>{archiveTouch=e.touches[0].clientY;},{passive:true});
+  archiveList.addEventListener('touchmove',e=>{
+    const y=e.touches[0].clientY;
+    pullArchive(y<archiveTouch);archiveTouch=y;
+  },{passive:true});
   // The task list's groups, newest first: own tasks and other computers'
   // tasks of the project together (T-047, T-110).
   function taskGroups(snapshot=view,filtered=true){
     const agentFilter=filtered?$('agent-filter').value:'',computer=filtered?computerFilter:'';
     const items=taskRows(snapshot).filter(t=>(!agentFilter||t.agent===agentFilter)&&(!computer||taskComputer(t)===computer)).map(t=>({t}));
-    for(const p of snapshot?.shared||[]){
+    for(const p of sharedRows(snapshot)){
       for(const t of p.tasks){
         if(computer&&computer!==sharedRunsOn(t,p))continue;
         if(!agentFilter||t.agent===agentFilter)items.push({t,peer:p});
@@ -3278,7 +3268,7 @@
     const m=String(value).match(/^(.*?)(?:\[effort=([a-z0-9_-]+)\])?$/i);
     let base=m[1];const effort=m[2]?' '+capital(m[2].replace(/[_-]+/g,' ')):'';
     const localName=resolveLocalAgentName(base);
-    if(localName)return localName+effort;
+    if(localName)return localName+(m[2]==='xhigh'?' Extra High':effort);
     const cap=s=>s?s[0].toUpperCase()+s.slice(1):s;
     let g=base.match(/^gpt-(\d+(?:\.\d+)?)-([a-z]+)$/i);
     if(g)return cap(g[2])+' '+g[1]+effort;
@@ -3352,7 +3342,7 @@
     const snapshots=projects.map(taskListView).filter(Boolean);
     const ownTasks=snapshots.flatMap(snapshot=>taskRows(snapshot));
     const archiveItems=[],archiveBatches=[],archivePages=[],archivePending=[];
-    if(!taskSidebarPreview)$('task-count').textContent=ownTasks.length+snapshots.reduce((n,snapshot)=>n+(snapshot.shared||[]).reduce((count,p)=>count+p.tasks.length,0),0)||'';
+    if(!taskSidebarPreview)$('task-count').textContent=ownTasks.length+snapshots.reduce((n,snapshot)=>n+sharedRows(snapshot).reduce((count,p)=>count+p.tasks.length,0),0)||'';
     if(menu?.dataset.stopTask&&menu.matches(':popover-open')){
       const task=ownTasks.find(t=>t.id===menu.dataset.stopTask);
       const text=task&&canStopTask(task)?stopMessage(stopProgress(task),task):'';
@@ -3401,7 +3391,7 @@
       // T-111: another computer's task opens as a read-only card.
       row.addEventListener('click',()=>{
         const selection={peer:p.peer,id:t.id};
-        selectProject(name,'','',selection,t.title);
+        selectProject(name,'',computerFilter,selection,t.title);
       });
       row.addEventListener('contextmenu',e=>taskMenu(e,t,p,name,inArchive));
       if(taskSidebarPreview)appendArchiveTask(row,t,name,sharedComputer(t,p),sharedStatus(t,p),p);
@@ -3437,7 +3427,7 @@
     };
     function appendHistoryButton(target,pages){
       const loading=pages.some(page=>page.loading);
-      const label=pages.length===1?tr('Показать ещё 10'):tr('Показать ещё');
+      const label=pages.length===1&&pages[0].count===1?tr('Показать ещё 10'):tr('Показать ещё');
       const older=el('button',loading&&!taskSidebarPreview?tr('Загружаем…'):label,'am-task-section-action');
       const names=pages.map(page=>page.name);
       older.type='button';older.disabled=loading;older.dataset.projects=JSON.stringify(names);
@@ -3480,7 +3470,8 @@
         const recent=new Set((snapshot.tasks||[]).map(t=>t.id));
         for(const it of done){
           const {t,peer}=it;
-          const batch=peer||recent.has(t.id)?0:history?.rows.get(t.id)?.batch??0;
+          const batch=peer?history?.peers.get(peer.peer)?.rows.get(t.id)?.batch??0:
+            recent.has(t.id)?0:history?.rows.get(t.id)?.batch??0;
           archiveItems.push({...it,name,batch,ended:Date.parse(t.finished_at||t.updated_at||t.created_at)||0});
         }
       }else{
@@ -3491,9 +3482,11 @@
         const clearable=groups.done.filter(({t})=>!t.archived);
         section(target,name,tr('Завершённые'),groups.done,actions(clearable.length>1?clearable:[],tr('Убрать все'),()=>askClearDone([{items:clearable,snapshot}])),true);
       }
-      if(snapshot.history_paged&&(name!==project||windowHistoryScope===taskWindowQuery())&&(history?history.next:snapshot.history_next)){
-        if(taskSidebarPreview)archivePages.push({name,loading:!!history?.loading});
-        else appendHistoryButton(target,[{name,loading:!!history?.loading}]);
+      const count=archiveSources(snapshot,history).length;
+      if(snapshot.history_paged&&(name!==project||windowHistoryScope===taskWindowQuery())&&count){
+        const page={name,count,loading:!!history?.loading};
+        if(taskSidebarPreview)archivePages.push(page);
+        else appendHistoryButton(target,[page]);
       }
       if(!taskSidebarPreview&&target.children.length===before)target.append(el('p',name?(combined||computerFilter||$('agent-filter').value?tr('Здесь задач нет'):tr('Задач пока нет. Когда координатор раздаст первые, они появятся здесь.')):'','am-small am-muted'));
     }
@@ -3546,7 +3539,7 @@
   function askRemoveCoordinator(agent,name){
     if(!name||linkBusy)return;
     const title=agent==='antigravity'?antigravityName:names[agent];
-    askConfirm(tr('Удалить MCP-плагин?'),title+' · '+projectTitle(name)+'\n'+tr('Kotel удалит свою запись MCP для этого проекта.'),tr('Удалить'),async()=>{
+    askConfirm(tr('Удалить MCP-плагин?'),title+' ('+projectTitle(name)+')'+'\n'+tr('Kotel удалит свою запись MCP для этого проекта.'),tr('Удалить'),async()=>{
       if(linkBusy||projectSettingsView()?.project!==name)throw new Error(tr('Откройте настройки нужного проекта.'));
       linkBusy=agent;linkBusyProject=name;linkRemoving=true;
       if(linkFailure?.project===name&&linkFailure?.agent===agent)linkFailure=null;
@@ -3726,7 +3719,7 @@
       ...(server?.peers||[]).filter(p=>peerFresh(p)&&!p.update_pending&&p.ready?.accept!==false&&!p.ready?.launcher_disabled&&
         (!Array.isArray(p.ready?.projects)||p.ready.projects.includes(name))),
       ...teamPeers().filter(p=>teamOnline(p)&&(p.project===name||p.projects?.includes(name))&&p.models?.length)
-        .map(p=>({...p,agents:[{agent:'claude',models:p.models}]}))].filter(p=>p.agents?.some(a=>!a.paused));
+        .map(p=>({...p,agents:[{agent:'claude',models:p.models}]}))].filter(p=>p.agents?.some(a=>!a.paused&&!a.cli_missing));
   }
   // Menu order is a presentation choice. Keep custom IDs and saved defaults intact.
   const modelFamilies=['auto','composer','grok','luna','terra','sol','astra','haiku','sonnet','opus','fable','argon','hydrogen','carbon','neon'];
@@ -3745,10 +3738,11 @@
   function taskDraftModels(computer){
     const usesCoordinatorModels=computer?.version==='dev'||
       (isStableVersion(computer?.version)||(/^\d+\.\d+\.\d+-preview\.\d+$/.test(computer?.version)&&updateBuildNumber(computer.version)>=82));
-    return (computer?.agents||[]).filter(a=>!a.paused).flatMap(a=>{
+    return (computer?.agents||[]).filter(a=>!a.paused&&!a.cli_missing).flatMap(a=>{
       const agent=names[a.agent]||a.agent;
       if(a.agent==='local'){
-        return orderedModels(a.models||[])
+        // Local selectors arrive in agent order with each preferred option first.
+        return (a.models||[])
           .map(model=>[a.agent+':'+model,agent+' '+modelName(model)]);
       }
       const configured=view?.coordinator_models?.[a.agent]??a.models??[];
@@ -3828,7 +3822,7 @@
     const status=$('task-draft-status');
     if(!draftSending){
       const caption=draftAttempt?.error||attachmentProblem||(missing?tr('Выбранный компьютер команды недоступен. Выберите другой компьютер или дождитесь подключения.'):!computer?tr('Для этого проекта нет доступных компьютеров с агентами.'):!models.length?tr('Включите модель в настройках агента.'):!online?tr('Клиент недоступен'):'');
-      status.textContent=statusCaption(caption);
+      inlineNotice(status,statusCaption(caption),draftAttempt?.error||attachmentProblem?'bad':'warning');
       status.classList.toggle('am-status-bad',!!(draftAttempt?.error||attachmentProblem));
     }
     composerDictation?.sync();
@@ -3858,6 +3852,8 @@
     draftAttachmentContext++;
     composerDictation?.cancel();
     draftOpen=false;
+    // The same action may select another task or project before it returns.
+    queueMicrotask(startWindowWatch);
     $('task-new').setAttribute('aria-expanded','false');
     $('task-draft').hidden=true;
     if($('task-draft-add').getAttribute('aria-expanded')==='true')$('task-draft-add-menu').hidePopover();
@@ -3865,6 +3861,7 @@
   }
   function openTaskDraft(focus=true,name,computer){
     draftOpen=true;
+    startWindowWatch();
     $('task-new').setAttribute('aria-expanded','true');
     $('task-draft').hidden=false;
     if(!$('task-draft-text').value)$('task-draft-project').value=paneActive?.project||sidebarProject||project;
@@ -3925,7 +3922,7 @@
     const info=el('div',undefined,'am-attachment-info');
     info.append(title,meta);
     const remove=iconButton(tr('Убрать вложение {name}').replace('{name}',()=>item.name),closeIconPaths,false,()=>{
-      if(draftSending||answering)return;
+      if(input.id==='answer-text'?replySending():draftSending)return;
       updateComposerAttachments(input,composerAttachments.get(input).filter(other=>other!==item));
       input.focus();input.dispatchEvent(new Event('input',{bubbles:true}));
     });
@@ -3990,15 +3987,15 @@
       if(!current||current!==target||tab!=='tasks'||paneActive!==current.pane)return false;
       return current.isDraft?draftOpen&&!draftSending&&draftAttachmentContext===current.draftContext&&
         draftComputer.value===current.computer&&$('task-draft-project').value===current.project:
-        !draftOpen&&!answering&&!$('compose').hidden&&!current.input.disabled&&selectedTask===current.task&&project===current.project;
+        !draftOpen&&!replySending()&&!$('compose').hidden&&!current.input.disabled&&selectedTask===current.task&&project===current.project;
     }
     const place=trigger=>positionPopover(menu,trigger,manual.hidden?280:320);
     function insert(path,current){
       if(!path||!isOpen()||!valid(current))return;
       const {input,trigger}=current;
-      if(/[\r\n\0]/.test(path)){status.textContent=tr('Этот путь нельзя добавить');return;}
+      if(/[\r\n\0]/.test(path)){inlineNotice(status,tr('Этот путь нельзя добавить'),'warning');return;}
       const error=addComposerReferences(input,[pathAttachment(path,current.isDraft?current.computer:undefined)]);
-      if(error){status.textContent=error;place(trigger);return;}
+      if(error){inlineNotice(status,error,'bad');place(trigger);return;}
       menu.hidePopover();
     }
     for(const [trigger,input,isDraft] of [[$('task-draft-add'),$('task-draft-text'),true],[$('answer-add'),$('answer-text'),false]]){
@@ -4036,7 +4033,7 @@
       busy=true;for(const [,picker] of pickers)picker.disabled=true;
       status.textContent='';
       const showPickerError=text=>{
-        if(isOpen()){status.textContent=text;place(current.trigger);}
+        if(isOpen()){inlineNotice(status,text,'bad');place(current.trigger);}
         else report(current.input,text);
       };
       try{
@@ -4057,14 +4054,14 @@
     const dropTarget=()=>{
       if(tab!=='tasks'||root.querySelector('dialog:modal'))return null;
       if(draftOpen)return !draftSending&&!teamDraftSelected()?$('task-draft-text'):null;
-      if(!$('compose').hidden&&!$('answer-text').disabled&&!answering)return $('answer-text');
+      if(!$('compose').hidden&&!$('answer-text').disabled&&!replySending())return $('answer-text');
       return null;
     };
     const isLocal=input=>input.id==='task-draft-text'?!draftComputer.disabled&&!draftComputer.value:!selectedTaskRow()?.remote;
     const report=(input,text)=>{
       const node=$(input.id==='task-draft-text'?'task-draft-status':'answer-status');
       text||=composerAttachmentProblem(input);
-      node.textContent=statusCaption(text);node.classList.toggle('am-status-bad',!!text);
+      inlineNotice(node,statusCaption(text),'bad');node.classList.toggle('am-status-bad',!!text);
     };
     function addPaths(input,paths){
       if(!input)return;
@@ -4170,25 +4167,19 @@
     return items;
   }
   let composerTelemetryTab='overview';
-  function setComposerTelemetryTab(name,reposition=true){
+  function setComposerTelemetryTab(name){
     const tabs=$('answer-telemetry-tabs');
     const buttons=[...tabs.querySelectorAll('[data-telemetry-tab]')];
     const target=buttons.find(b=>b.dataset.telemetryTab===name&&!b.hidden)?name:'overview';
     composerTelemetryTab=target;
-    const visible=buttons.filter(b=>!b.hidden);
-    const activeIdx=Math.max(0,visible.findIndex(b=>b.dataset.telemetryTab===target));
-    tabs.style.setProperty('--am-segment-count',String(Math.max(visible.length,1)));
-    tabs.style.setProperty('--am-selected-segment',String(activeIdx));
     for(const btn of buttons){
       const active=btn.dataset.telemetryTab===target;
       btn.setAttribute('aria-selected',String(active));
       btn.tabIndex=active?0:-1;
+      const panel=$('answer-telemetry-'+btn.dataset.telemetryTab);
+      panel.hidden=btn.hidden;
+      panel.toggleAttribute('inert',!active);
     }
-    $('answer-telemetry-overview').hidden=target!=='overview';
-    $('answer-telemetry-usage').hidden=target!=='usage';
-    $('answer-telemetry-steps').hidden=target!=='steps';
-    const menu=$('answer-token-menu'),trigger=activeTokenTrigger||$('answer-tokens');
-    if(reposition&&menu.matches(':popover-open'))positionPopover(menu,trigger,null,true);
   }
   let activeTokenTrigger=null,sharedTokenTask=null;
   function setupComposerTokens(){
@@ -4208,7 +4199,7 @@
     tabs.addEventListener('click',event=>{
       const btn=event.target.closest('button[data-telemetry-tab]');
       if(!btn||btn.hidden)return;
-      setComposerTelemetryTab(btn.dataset.telemetryTab,true);
+      setComposerTelemetryTab(btn.dataset.telemetryTab);
     });
     menu.addEventListener('toggle',()=>{
       const open=menu.matches(':popover-open');
@@ -4254,7 +4245,7 @@
           const computer=$('task-draft-computer');
           if(computer.disabled||computer.value||modelSelect.disabled||!modelSelect.value.startsWith('codex:'))return null;
         }else if(task?.agent!=='codex'||task.remote)return null;
-        const agent=view?.agents?.find(a=>a.agent==='codex'&&a.cli&&!a.paused);
+        const agent=view?.agents?.find(a=>a.agent==='codex'&&a.cli&&!a.paused&&!a.cli_missing);
         if(!agent)return null;
         const payload=draft?{project:$('task-draft-project').value,model:modelSelect.value.slice('codex:'.length)}:{};
         const key=JSON.stringify([payload,task?.id,modelSelect.value,agent.cli,agent.environment,agent.profile,clientInfo?.client_version]);
@@ -4371,6 +4362,13 @@
     if(!(v>0))return '—';
     return (v>=100?Math.round(v):v.toFixed(1))+' tok/s';
   }
+  function usageParts(input,cached,output){
+    return [
+      {label:tr('Новый ввод'),value:input-cached,color:'var(--am-data-amber)'},
+      {label:tr('Чтение кэша'),value:cached,color:'var(--am-data-blue)'},
+      {label:tr('Вывод'),value:output,color:'var(--am-data-teal)'}
+    ];
+  }
   function renderTelemetryBar(container,parts){
     const total=parts.reduce((sum,p)=>sum+(p.value>0?p.value:0),0);
     if(!(total>0)){container.replaceChildren();container.hidden=true;return;}
@@ -4383,6 +4381,43 @@
       return seg;
     }));
   }
+  function renderTokenRows(box,items){
+    box.hidden=!items.length;
+    box.replaceChildren(...items.map(({label,value,color})=>{
+      const row=el('div',undefined,'am-telemetry-row');
+      const left=el('span',undefined,'am-telemetry-row-label');
+      const dot=el('span',undefined,'am-telemetry-dot');
+      dot.style.background=color;
+      left.append(dot,el('span',label));
+      row.append(left,el('strong',tokensText(value)));
+      return row;
+    }));
+  }
+  function tokenKpi(id,value,unit=''){
+    const node=$(id);
+    node.parentElement.hidden=!value;
+    node.textContent=value||'';
+    if(value&&unit)node.append(' ',el('span',unit,'am-small am-muted'));
+  }
+  function renderTokenSteps(steps,cloud){
+    const cache=steps.some(s=>s.prompt_tokens>0);
+    const columns=cloud?[tr('Ход'),tr('ток/с')]:['№',tr('Действие'),tr('ток/с'),tr('1-й токен')];
+    if(cache)columns.push(tr('Кэш'));
+    $('answer-steps-head').replaceChildren(...columns.map(label=>el('th',label)));
+    $('answer-steps-body').replaceChildren(...steps.map(step=>{
+      const row=el('tr');
+      const rate=step.tokens_per_sec>0?step.tokens_per_sec.toLocaleString(amLocale,{maximumFractionDigits:1}):'—';
+      if(cloud)row.append(el('td',tr('Ход {count}').replace('{count}',step.step)),el('td',rate));
+      else{
+        const action=el('td',step.action||'—');
+        action.title=action.textContent;
+        row.append(el('td',String(step.step)),action,el('td',rate),el('td',formatTTFT(step.ttft_ms)));
+      }
+      if(cache)row.append(el('td',step.prompt_tokens>0?Math.round(step.cache_hit_percent||0)+'%':'—'));
+      return row;
+    }));
+    $('answer-telemetry-steps').classList.toggle('is-cloud',cloud);
+  }
   function renderComposerTokens(task,model,available,menuOnly=false){
     const trigger=$('answer-tokens'),menu=$('answer-token-menu'),speedEl=$('answer-token-speed');
     const current=task.state==='running'?task.quiet?.live_tokens:null;
@@ -4392,9 +4427,12 @@
     const liveSpeed=tel?(tel.tokens_per_sec||tel.avg_tokens_per_sec||0):0;
     const hasSpeed=liveSpeed>0;
     const hasSteps=Array.isArray(tel?.steps)&&tel.steps.length>0;
-    const usageIn=tel?.prompt_tokens||task.usage?.input_tokens||0;
-    const usageCache=tel?.cached_tokens||task.usage?.cached_tokens||task.usage?.cache_read_tokens||0;
-    const usageOut=tel?.output_tokens||task.usage?.output_tokens||0;
+    const cloud=Boolean(task.agent&&task.agent!=='local');
+    // A reported zero belongs to this sample. Never splice in a counter from another snapshot.
+    const measuredUsage=tel?.prompt_tokens>0||tel?.output_tokens>0;
+    const usageIn=(measuredUsage?tel.prompt_tokens:task.usage?.input_tokens)||0;
+    const usageOut=(measuredUsage?tel.output_tokens:task.usage?.output_tokens)||0;
+    const usageCache=Math.min(usageIn,(measuredUsage?tel.cached_tokens:task.usage?.cached_tokens??task.usage?.cache_read_tokens)||0);
     const hasUsage=(usageIn+usageOut)>0;
     const hasRich=Boolean(tel||hasUsage);
     const hidden=!available||(!model&&!hasContext&&current==null&&!task.usage&&!tel);
@@ -4410,126 +4448,68 @@
       speedEl.hidden=!hasSpeed;
       speedEl.textContent=hasSpeed?formatTokRate(liveSpeed):'';
     }
-    menu.classList.toggle('has-rich',hasRich);
 
     const tabs=$('answer-telemetry-tabs');
-    tabs.hidden=!hasRich;
+    tabs.hidden=!hasUsage&&!hasSteps;
     const usageTabBtn=tabs.querySelector('[data-telemetry-tab="usage"]');
     const stepsTabBtn=tabs.querySelector('[data-telemetry-tab="steps"]');
     if(usageTabBtn)usageTabBtn.hidden=!hasUsage;
     if(stepsTabBtn)stepsTabBtn.hidden=!hasSteps;
-    setComposerTelemetryTab(hasRich?composerTelemetryTab:'overview',false);
+    setComposerTelemetryTab(hasRich?composerTelemetryTab:'overview');
 
     const progress=$('answer-context-progress');
     progress.toggleAttribute('hidden',!hasContext);
-    let occupancy=tr('нет данных'),count='';
-    if(hasContext){
-      const fraction=Math.min(used/capacity,1);
-      const percent=fraction.toLocaleString(amLocale,{style:'percent'});
-      progress.setAttribute('stroke-dasharray',fraction*100+' 100');
-      occupancy=tr('{percent} заполнено').replace('{percent}',percent);
-      count=hasRich
-        ?(tokensText(used)+' / '+tokensText(capacity)+' ('+percent+')')
-        :tr('{used} / {capacity} токенов').replace('{used}',tokensText(used)).replace('{capacity}',tokensText(capacity));
-    }else if(current!=null){
-      count=tr('{tokens} за текущий ход').replace('{tokens}',tokensFull(current));
-    }
-    $('answer-context-summary').textContent=hasRich?tr('Окно контекста'):(tr('Контекстное окно')+' '+occupancy);
-    if(task.agent==='cursor'&&!hasContext)$('answer-context-summary').textContent=tr('Grok Build не передал замер контекстного окна.');
+    const fraction=hasContext?Math.min(used/capacity,1):0;
+    const free=hasContext?Math.max(capacity-used,0):0;
+    progress.setAttribute('stroke-dasharray',fraction*100+' 100');
+    $('answer-context-summary').textContent=hasContext?tr('Контекстное окно'):
+      task.agent==='cursor'?tr('Grok Build не передал замер контекстного окна.'):tr('Контекстное окно')+' '+tr('нет данных');
+    $('answer-context-percent').textContent=hasContext?fraction.toLocaleString(amLocale,{style:'percent'}):'';
+    $('answer-context-usage').hidden=!hasContext;
+    $('answer-context-free').hidden=!hasContext;
+    $('answer-context-count').textContent=hasContext?tr('{used} из {capacity}').replace('{used}',tokensText(used)).replace('{capacity}',tokensText(capacity)):'';
+    $('answer-free-count').textContent=hasContext?tokensText(free):'';
     const spent=$('answer-task-total');
-    spent.hidden=hasRich||!task.usage;
-    spent.textContent=spent.hidden?'':tr('{tokens} по задаче').replace('{tokens}',tokensFull(task.usage.input_tokens+task.usage.output_tokens));
-    const details=$('answer-context-count');
-    details.textContent=count||(hasRich?occupancy:'');
-    details.hidden=!details.textContent;
+    const live=!hasContext&&current!=null;
+    spent.hidden=!live&&(hasUsage||!(task.tokens>0));
+    spent.textContent=live?tr('{tokens} за текущий ход').replace('{tokens}',tokensFull(current)):
+      spent.hidden?'':tr('{tokens} по задаче').replace('{tokens}',tokensFull(task.tokens));
 
+    const cachePct=usageIn>0?(usageCache/usageIn).toLocaleString(amLocale,{style:'percent',maximumFractionDigits:1}):'';
     const kpis=$('answer-telemetry-kpis');
-    kpis.hidden=!tel;
-    if(tel){
-      $('answer-kpi-speed').textContent=formatTokRate(tel.tokens_per_sec);
-      $('answer-kpi-avg').textContent=formatTokRate(tel.avg_tokens_per_sec||tel.tokens_per_sec);
-      $('answer-kpi-ttft').textContent=formatTTFT(tel.ttft_ms);
-      $('answer-kpi-cache').textContent=tel.prompt_tokens>0?Math.round(tel.cache_hit_percent||0)+'%':'—';
-    }
+    $('answer-speed-label').textContent=cloud?tr('Скорость за ход'):tr('Генерация');
+    $('answer-latency-label').textContent=cloud?tr('Завершено ходов'):tr('Первый токен');
+    const rate=value=>value>0?value.toLocaleString(amLocale,{minimumFractionDigits:value<100?1:0,maximumFractionDigits:1}):'';
+    tokenKpi('answer-kpi-speed',rate(tel?.tokens_per_sec),tr('ток/с'));
+    tokenKpi('answer-kpi-avg',rate(tel?.avg_tokens_per_sec),tr('ток/с'));
+    tokenKpi('answer-kpi-ttft',cloud?(hasSteps?String(tel.steps.at(-1).step):''):tel?.ttft_ms>0?formatTTFT(tel.ttft_ms):'');
+    tokenKpi('answer-kpi-cache',tel?cachePct:'');
+    kpis.hidden=!kpis.querySelector(':scope > :not([hidden])');
 
     const bd=tel?.breakdown;
-    const bdBox=$('answer-context-breakdown');
-    const ctxBar=$('answer-context-bar');
-    if(bd){
-      const items=[
-        {label:tr('Инструменты'),value:bd.tools||0,color:'#2ea07b'},
-        {label:tr('Модель'),value:bd.assistant||0,color:'#4c8bf5'},
-        {label:tr('Навыки'),value:bd.skills||0,color:'#34a853'},
-        {label:tr('Промпт'),value:bd.system||0,color:'#8e8ea0'},
-        {label:tr('Задача'),value:bd.user||0,color:'#9b6df0'}
-      ].filter(i=>i.value>0);
-      renderTelemetryBar(ctxBar,items);
-      bdBox.hidden=!items.length;
-      bdBox.replaceChildren(...items.map(i=>{
-        const row=el('div',undefined,'am-telemetry-row');
-        const left=el('span',undefined,'am-telemetry-row-label');
-        const dot=el('span',undefined,'am-telemetry-dot');
-        dot.style.background=i.color;
-        left.append(dot,el('span',i.label));
-        row.append(left,el('span',tokensText(i.value),'am-telemetry-row-val'));
-        return row;
-      }));
-    }else if(hasContext&&hasRich){
-      renderTelemetryBar(ctxBar,[
-        {label:tr('Заполнено'),value:used,color:'#4c8bf5'},
-        {label:tr('Свободно'),value:Math.max(capacity-used,0),color:'transparent'}
-      ]);
-      bdBox.replaceChildren();
-      bdBox.hidden=true;
-    }else{
-      ctxBar.replaceChildren();ctxBar.hidden=true;
-      bdBox.replaceChildren();bdBox.hidden=true;
-    }
+    const items=bd?[
+      {label:tr('Инструменты'),value:bd.tools,color:'#2ea07b'},
+      {label:tr('Ответы модели'),value:bd.assistant,color:'#4c8bf5'},
+      {label:tr('Навыки'),value:bd.skills,color:'#34a853'},
+      {label:tr('Промпт'),value:bd.system,color:'#8e8ea0'},
+      {label:tr('Задача'),value:bd.user,color:'#9b6df0'}
+    ].filter(i=>i.value>0):[];
+    // Breakdown estimates describe occupied space, not the entire window.
+    const sum=items.reduce((n,item)=>n+item.value,0);
+    const parts=sum?items.map(item=>({...item,value:hasContext?item.value*used/sum:item.value})):
+      hasContext?[{label:tr('Занято'),value:used,color:'var(--am-check)'}]:[];
+    if(free)parts.push({label:tr('Свободно'),value:free,color:'transparent'});
+    renderTelemetryBar($('answer-context-bar'),parts);
+    renderTokenRows($('answer-context-breakdown'),items);
 
     if(hasUsage){
-      const totalTok=usageIn+usageOut;
-      const newIn=Math.max(usageIn-usageCache,0);
-      const cachePct=usageIn>0?(usageCache*100/usageIn):0;
-      $('answer-usage-total').textContent=tokensText(totalTok);
-      const calls=tel?.calls||(hasSteps?tel.steps.length:0);
-      $('answer-usage-calls').textContent=calls>0?(calls+' '+tr('выз.')):'';
-      $('answer-usage-cache-pct').textContent=usageIn>0?(cachePct.toFixed(1)+'%'):'—';
-      $('answer-usage-cache-sub').textContent=usageCache>0?(tr('Кэш')+' '+tokensText(usageCache)):'';
-      const uParts=[
-        {label:tr('Новый ввод'),value:newIn,color:'#e67e22'},
-        {label:tr('Чтение кэша'),value:usageCache,color:'#4c8bf5'},
-        {label:tr('Вывод'),value:usageOut,color:'#2ea07b'}
-      ];
+      tokenKpi('answer-usage-total',tokensText(usageIn+usageOut));
+      tokenKpi('answer-usage-cache-pct',cachePct);
+      const uParts=usageParts(usageIn,usageCache,usageOut);
       renderTelemetryBar($('answer-usage-bar'),uParts);
-      $('answer-usage-rows').replaceChildren(...uParts.map(p=>{
-        const pct=totalTok>0?(p.value*100/totalTok).toFixed(1)+'%':'0%';
-        const row=el('div',undefined,'am-telemetry-row');
-        const left=el('span',undefined,'am-telemetry-row-label');
-        const dot=el('span',undefined,'am-telemetry-dot');
-        dot.style.background=p.color;
-        left.append(dot,el('span',p.label));
-        row.append(left,el('span',tokensText(p.value)+' ('+pct+')','am-telemetry-row-val'));
-        return row;
-      }));
+      renderTokenRows($('answer-usage-rows'),uParts);
     }
-
-    const stepsBody=$('answer-steps-body');
-    if(hasSteps){
-      stepsBody.replaceChildren(...tel.steps.map(s=>{
-        const trRow=el('tr');
-        trRow.append(
-          el('td',String(s.step)),
-          el('td',s.action||'—'),
-          el('td',formatTokRate(s.tokens_per_sec)),
-          el('td',formatTTFT(s.ttft_ms)),
-          el('td',s.prompt_tokens>0?(Math.round(s.cache_hit_percent||0)+'%'):'—')
-        );
-        return trRow;
-      }));
-    }else{
-      stepsBody.replaceChildren();
-    }
-
+    renderTokenSteps(hasSteps?tel.steps:[],cloud);
     if(menu.matches(':popover-open'))positionPopover(menu,activeTokenTrigger||trigger,null,true);
   }
   async function sendTaskDraft(event){
@@ -4598,7 +4578,22 @@
       if(draftOpen)renderThread();
     }
   }
+  function storePreviousReply(closing=false){
+    const compose=$('compose'),previous=compose.dataset.task;
+    if(!previous||(!closing&&previous===selectedTask))return;
+    const box=$('answer-text');
+    // Keep the owner's edits, without duplicating an unconfirmed recall.
+    for(const recall of recallingNotes.values()){
+      if(recall.task===previous&&recall.preview?.input===box)rollbackRecall(recall);
+    }
+    replies.save(previous,box,composerAttachments.get(box)||[]);
+    delete compose.dataset.task;
+    box.value='';
+    updateComposerAttachments(box,[]);
+    $('answer-status').replaceChildren();
+  }
   function renderThread(prependHistory=false){
+    storePreviousReply();
     if(paneBoard)syncTaskPanes();
     syncHistoryLoading();
     if(historyAnchorRoom&&historyAnchorRoute!==historyScrollRoute())clearHistoryAnchorRoom();
@@ -4608,6 +4603,7 @@
     syncPaneExpansion();
     $('list-toggle').hidden=!view?.project||(!taskSidebarPreview&&tab!=='tasks');
     if(draftOpen){
+      thread.classList.remove('am-archive-thread');
       setChatOpening();
       closeSharedChat();
       if($('answer-add').getAttribute('aria-expanded')==='true')$('task-draft-add-menu').hidePopover();
@@ -4632,6 +4628,7 @@
     const shared=sameProject?sharedSelection():null;
     const pending=(!sameProject&&!task)||!!(selectedTask&&!task)||!!(selectedShared&&!shared);
     const failed=chatOpenFailure?.scope===windowWatchScope()?chatOpenFailure:null;
+    thread.classList.toggle('am-archive-thread',!pending&&isArchiveTask(task||shared?.t));
     thread.setAttribute('aria-busy',String(pending&&!failed));
     $('compose').inert=pending;$('lost-bar').inert=pending;
     composerDictation?.sync();
@@ -4683,9 +4680,9 @@
     if((view?.tasks||[]).length||(view?.shared||[]).some(p=>(p.tasks||[]).length)||server?.host?.running){welcomeDone=true;remember('messenger-welcome-done','1');}
   }
   function showWelcome(){noteWelcomeDone();return !welcomeDone;}
-  function showChatOpenFailure(retry){
+  function showChatOpenFailure(retry,rejected=false){
     const scope=windowWatchScope();
-    chatOpenFailure={scope,retry:()=>{
+    chatOpenFailure={scope,rejected,retry:()=>{
       if(windowWatchScope()!==scope)return;
       chatOpenFailure=null;renderThread();retry();
     }};
@@ -4693,12 +4690,15 @@
   }
   function showPane(thread,kind,retry){
 
-    if(kind!=='welcome'&&thread.firstElementChild?.dataset.pane===kind&&thread.childElementCount===1)return;
+    if(kind!=='welcome'&&thread.firstElementChild?.dataset.pane===kind&&thread.childElementCount===1){
+      if(kind==='load-error')thread.firstElementChild.querySelector('button').onclick=retry;
+      return;
+    }
     let pane;
     if(kind==='welcome')pane=welcome();
     else if(kind==='load-error'){
       pane=el('div',undefined,'am-pane-empty am-chat-open-error');
-      pane.append(el('p',tr('Не удалось загрузить чат.'),'am-muted'));
+      pane.append(chatWarning(tr('Не удалось загрузить чат.')));
       const button=el('button',tr('Повторить'));
       button.type='button';button.onclick=retry;
       pane.append(button);
@@ -4723,8 +4723,13 @@
   // The chosen task of another computer, if it is still in the lists.
   function sharedSelection(){
     if(!selectedShared)return null;
-    const p=(view?.shared||[]).find(x=>x.peer===selectedShared.peer),t=p?.tasks.find(x=>x.id===selectedShared.id);
-    return t?{t,p}:null;
+    const {peer,id}=selectedShared;
+    const recent=view?.shared?.find(p=>p.peer===peer);
+    const task=recent?.tasks.find(t=>t.id===id);
+    if(task)return {t:task,p:recent};
+    const source=historySources(view).find(p=>p.peer===peer);
+    const row=source&&currentTaskHistory(view)?.peers.get(peer)?.rows.get(id);
+    return row?{t:row.task,p:recent||source}:null;
   }
   function conversationTitle(title){
     const heading=el('h3',title,'am-conversation-title');
@@ -4836,7 +4841,7 @@
     const tokBtn=$('shared-tokens'),tokCount=$('shared-token-count');
     const hasSharedStats=Boolean(t.tokens>0||t.usage||t.telemetry||t.context_window||textLabel);
     if(hasSharedStats){
-      sharedTokenTask={...t,usage:t.usage||(t.tokens>0?{input_tokens:t.tokens,output_tokens:0}:null)};
+      sharedTokenTask=t;
       const speed=t.telemetry?.tokens_per_sec||t.telemetry?.avg_tokens_per_sec||0;
       if(speed>0){
         tokCount.textContent=formatTokRate(speed);
@@ -4893,7 +4898,7 @@
           :tr('Задача на {computer} завершена — продолжить её можно с {computer}.').replaceAll('{computer}',()=>comp);
         form.hidden=false;field.hidden=true;
         status.hidden=false;status.classList.remove('am-bad-text');
-        status.textContent=statusCaption(reason);
+        inlineNotice(status,statusCaption(reason));
       }
       return;
     }
@@ -4906,7 +4911,7 @@
       unconfirmed:tr('Отправка не подтверждена. Можно повторить без дубликата.'),
       refused:chat.refusal,
     }[chat.sendStatus]||(!running?tr('Задача сейчас не принимает сообщения.'):'');
-    status.hidden=!label;status.textContent=statusCaption(label);
+    status.hidden=!label;inlineNotice(status,statusCaption(label),({refused:'bad',unconfirmed:'warning',queued:'good'})[chat.sendStatus]||'info');
     status.classList.toggle('am-bad-text',chat.sendStatus==='refused');
     const text=input.value.trim();
     $('shared-note-send').disabled=!!chat.sending||!text||(!running&&chat.attempt?.text!==text);
@@ -4972,15 +4977,18 @@
     chatOpening.hidden=!label;
     if(label)chatOpening.setAttribute('aria-label',label);
   }
+  const historyLead=120;
   let historyLoading=null,historyAnchorRoom=0,historyAnchorRoute='';
   function syncHistoryLoading(){
     if(historyLoading)
-      historyLoading.loader.hidden=historyLoading.route!==historyScrollRoute()||taskThread.scrollTop>1;
+      historyLoading.loader.hidden=historyLoading.route!==historyScrollRoute()||taskThread.scrollTop>historyLoading.reveal;
   }
   function showHistoryLoading(){
     historyLoading?.loader.remove();
     const loader=activityLoader('am-history-loader-top',tr('Загружаем предыдущие сообщения…'));
-    const loading={loader,route:historyScrollRoute()};
+    // Prefetch early but reveal the mark only inside the space above the text.
+    const reveal=taskThread.classList.contains('am-archive-thread')?parseFloat(getComputedStyle(taskThread).rowGap):1;
+    const loading={loader,route:historyScrollRoute(),reveal};
     historyLoading=loading;
     syncHistoryLoading();
     taskThread.after(loader);
@@ -5006,10 +5014,18 @@
     }
     taskThread.scrollTop=top;
   }
+  function chatWarning(text){
+    const warning=chatStatus('');
+    inlineNotice(warning,text,'warning');
+    return warning;
+  }
+  function historyWarning(target,retry){
+    sharedChatStatus(target,tr('Повторить'),retry);
+    target.prepend(chatWarning(tr('Предыдущие сообщения пока недоступны')));
+  }
   function sharedHistoryUnavailable(chat,refresh){
-    chat.olderFailed=true;
-    sharedChatStatus(chat.status,tr('Повторить'),()=>loadSharedChat(chat,!refresh,refresh));
-    chat.status.prepend(chatStatus(tr('Предыдущие сообщения пока недоступны')));
+    chat.olderFailed=refresh?'refresh':'older';
+    historyWarning(chat.status,()=>loadSharedChat(chat,!refresh,refresh));
   }
   function updateSharedHistoryStatus(chat){
     if(chat.before||chat.start===0){
@@ -5166,6 +5182,29 @@
     chat.scrollTop=thread.scrollTop;
     toBottomState();
   }
+  // Retry a transient foreground read once within the original deadline.
+  // Never replay sends, permission failures or a superseded selection.
+  async function readChatPage(path,current,signal,foreground=true){
+    try{
+      const page=await api(path,4500,signal);
+      if(!foreground||!['timeout','busy'].includes(page.state))return page;
+    }catch(error){
+      if(!foreground||!(error.retryable||error.name==='TimeoutError'||error instanceof TypeError))throw error;
+    }
+    await new Promise(resolve=>setTimeout(resolve,180));
+    if(!current()||signal?.aborted)throw new DOMException('Cancelled','AbortError');
+    return api(path,4500,signal);
+  }
+  function precedingPage(chat,page){
+    return page.state==='ready'&&page.start>=0&&page.start<chat.start&&
+      page.start+page.parts?.length===chat.start&&page.before!==chat.before;
+  }
+  function clearSharedTranscript(chat){
+    chat.loaded=false;chat.metrics=null;chat.cached=false;
+    chat.prefixes=[];chat.parts=[];chat.nodes.clear();chat.list.replaceChildren();chat.status.replaceChildren();
+    chat.before='';chat.known='';chat.after='';chat.start=0;chat.olderFailed=false;
+    renderSharedComposer(chat);
+  }
   async function loadSharedChat(chat,older=false,refresh=false){
     if(!sharedChatCurrent(chat)||document.hidden||(older&&!chat.before))return;
     if(chat.pending){
@@ -5180,60 +5219,81 @@
     const controller=new AbortController();
     const timeout=setTimeout(()=>controller.abort(),20000);
     chat.pending=controller;
-    const target=chat.notice;
-    const computer=sharedSelection().p.name;
-    const stopLoading=older||refresh?showHistoryLoading():null;
-    if(!older&&!refresh&&!chat.loaded&&!chat.parts.length){
+    const current=()=>sharedChatCurrent(chat)&&!chat.queuedHistory;
+    const target=chat.notice,computer=sharedSelection().p.name;
+    const stopLoading=chat.loadingOlder?showHistoryLoading():null;
+    if(!chat.loadingOlder&&!chat.loaded&&!chat.cached){
       target.replaceChildren();
       setChatOpening(tr('Загружаем переписку с {computer}…').replace('{computer}',()=>computer));
     }
-    const params=new URLSearchParams({peer:chat.peer,task:chat.task.id});
+    const base=new URLSearchParams({peer:chat.peer,task:chat.task.id});
+    const params=new URLSearchParams(base);
     if(older)params.set('before',chat.before);
-    else if(!refresh&&(!chat.start||chat.before)){
-      if(chat.known){params.set('known',chat.known);params.set('watch','1');}
-      if(chat.after)params.set('after',chat.after);
-    }
+    const read=q=>readChatPage('/api/shared-task-chat?'+q,current,controller.signal,!chat.loaded||chat.loadingOlder);
     let retryable=true;
     let failureMessage=tr('Переписка недоступна');
     try{
-      if(older){
-        try{
-          const cached=await api('/api/shared-task-chat-cache?'+params,800);
-          if(!sharedChatCurrent(chat)||controller.signal.aborted)return;
-          if(cached.state==='ready'){
-            applySharedChatPage(chat,cached,true);
+      if(older||(!refresh&&!chat.loaded&&!chat.cached)){
+        const saved=await api('/api/shared-task-chat-cache?'+params,800).catch(()=>null);
+        if(!current())return;
+        if(controller.signal.aborted)throw controller.signal.reason;
+        if(saved?.state==='ready'){
+          if(older&&precedingPage(chat,saved)){
+            applySharedChatPage(chat,saved,true);
             return;
           }
-        }catch(_){}
-        if(!sharedChatCurrent(chat)||controller.signal.aborted)return;
+          if(!older){
+            chat.cached=true;
+            applySharedChatPage(chat,saved,false);
+            if(!chat.before&&chat.start>0){chat.olderFailed=false;chat.status.replaceChildren();}
+            setChatOpening();
+            if(chat.followEnd)positionSharedEnd(chat);
+          }
+        }
       }
-      const response=await fetch('/api/shared-task-chat?'+params,{
-        headers:{Authorization:'Bearer '+token},cache:'no-store',signal:controller.signal
-      });
-      if(!response.ok){
-        retryable=response.status>=500||[408,429].includes(response.status);
-        throw Error('chat unavailable');
+      if(!older&&!refresh&&(!chat.start||chat.before)){
+        if(chat.known)params.set('known',chat.known);
+        if(chat.known&&chat.loaded)params.set('watch','1');
+        if(chat.after)params.set('after',chat.after);
       }
-      const page=await response.json();
-      if(!sharedChatCurrent(chat)||chat.queuedHistory)return;
+      let page=await read(params);
+      if(!current())return;
+      if(page.state==='changed'&&older){
+        // Rebase a stale boundary once, without discarding the visible
+        // messages while waiting or appending a mismatched page.
+        const stale=chat.before;
+        page=await read(base);
+        if(!current())return;
+        if(page.state==='ready'){
+          applySharedChatPage(chat,page,false,true);
+          if(!chat.before||chat.before===stale){
+            if(chat.start)sharedHistoryUnavailable(chat,true);
+            return;
+          }
+          params.set('before',chat.before);
+          page=await read(params);
+          if(!current())return;
+        }
+      }
       if(page.state==='ready'){
-        if(!older)chat.loaded=true;
-        applySharedChatPage(chat,page,older,refresh);
-        if(older&&chat.before===params.get('before')){
+        if(older&&!precedingPage(chat,page)){
           sharedHistoryUnavailable(chat,true);
           return;
         }
-      }else if(page.state==='unchanged'&&!older&&!refresh){
+        if(!older)chat.loaded=true;
+        applySharedChatPage(chat,page,older,refresh);
+      }else if(page.state==='unchanged'&&!older&&params.has('known')){
         chat.loaded=true;
         showSharedChatEmpty(chat);
       }else if(page.state==='changed'&&older){
         sharedHistoryUnavailable(chat,true);
         return;
       }else{
-        if(!older&&!refresh&&['unavailable','unsupported'].includes(page.state)){
-          chat.loaded=false;chat.metrics=null;renderSharedComposer(chat);
-          chat.prefixes=[];chat.parts=[];chat.nodes.clear();chat.list.replaceChildren();chat.status.replaceChildren();
-          chat.before='';chat.known='';chat.after='';chat.start=0;
+        if(['unavailable','unsupported'].includes(page.state)){
+          clearSharedTranscript(chat);
+          currentTaskHistory(view)?.peers.get(chat.peer)?.rows.delete(chat.task.id);
+          renderTaskList();
+          older=refresh=false;
         }
         retryable=['timeout','busy','offline'].includes(page.state);
         if(page.state==='timeout'||page.state==='offline')failureMessage=tr('Нет ответа от {computer}').replace('{computer}',()=>computer);
@@ -5243,29 +5303,22 @@
       renderSharedComposer(chat);
       if(chat.followEnd)positionSharedEnd(chat);
       if(!older&&!refresh)setChatOpening();
-      if(!older)chat.retryDelay=0;
-      chat.watchMisses=0;
+      if(older)return;
+      chat.retryDelay=0;chat.watchMisses=0;
       chat.due=finishedStates.includes(chat.task.state)?Infinity:
-        page.watch&&!older?0:Date.now()+(activeStates.includes(chat.task.state)?3000:10000);
+        page.watch?0:Date.now()+(activeStates.includes(chat.task.state)?3000:10000);
       if(!chat.due)setTimeout(()=>loadSharedChat(chat),0);
-    }catch(_){
-      if(!sharedChatCurrent(chat)||chat.queuedHistory)return;
+    }catch(error){
+      if(!current())return;
+      if(error.retryable===false)retryable=false;
       if(older||refresh){
         sharedHistoryUnavailable(chat,refresh);
       }else{
-        // Show a saved copy only when the first read from the source fails.
-        if(retryable&&!chat.loaded&&!chat.parts.length&&!chat.triedCache){
-          chat.triedCache=true;
-          try{
-            const saved=await api('/api/shared-task-chat-cache?'+params,800);
-            if(sharedChatCurrent(chat)&&saved.state==='ready')applySharedChatPage(chat,saved,false);
-          }catch(_){}
-          if(!sharedChatCurrent(chat)||chat.queuedHistory)return;
-        }
         chat.watchMisses=(chat.watchMisses||0)+1;
         if(!chat.loaded||!retryable){
-          sharedChatStatus(target,tr('Повторить'),()=>loadSharedChat(chat));
-          target.prepend(chatStatus(failureMessage));
+          target.replaceChildren();
+          if(retryable&&!chat.cached)sharedChatStatus(target,tr('Повторить'),()=>loadSharedChat(chat));
+          target.prepend(chatWarning(failureMessage));
         }
         if(chat.followEnd)positionSharedEnd(chat);
         setChatOpening();
@@ -5658,7 +5711,7 @@
     const status=$('task-stop-status');
     const canStop=canStopTask(t),progress=canStop?stopProgress(t):'';
     const text=stopMessage(progress,t);
-    if(status.textContent!==text)status.textContent=text;
+    if(status.textContent!==text)inlineNotice(status,text);
     answerControls();
   }
   function closeHere(row=selectedTaskRow(),name=project){
@@ -5766,7 +5819,7 @@
     pictureCopyPending=true;
     button.disabled=true;
     status.textContent='';
-    let message=tr('Скопировано');
+    let message=tr('Скопировано'),kind='good';
     try{
       const canvas=document.createElement('canvas');
       canvas.width=img.naturalWidth;
@@ -5781,11 +5834,11 @@
       },'image/png'));
       await clipboard.write([new Item({'image/png':png})]);
     }catch(_){
-      message=tr('Не удалось скопировать');
+      message=tr('Не удалось скопировать');kind='bad';
     }finally{
       pictureCopyPending=false;
       button.disabled=!img.complete||!img.naturalWidth;
-      if(img.src===source)status.textContent=message;
+      if(img.src===source)inlineNotice(status,message,kind);
     }
   }
   function setupPictureViewer(){
@@ -5794,7 +5847,7 @@
     $('picture-copy').addEventListener('click',copyPicture);
     img.addEventListener('load',()=>{$('picture-copy').disabled=pictureCopyPending;});
     img.addEventListener('error',()=>{
-      if(d.open&&img.hasAttribute('src'))$('picture-copy-status').textContent=tr('Не удалось открыть картинку.');
+      if(d.open&&img.hasAttribute('src'))inlineNotice($('picture-copy-status'),tr('Не удалось открыть картинку.'),'bad');
     });
     $('picture-prev').addEventListener('click',()=>viewerShow(viewer.at-1));
     $('picture-next').addEventListener('click',()=>viewerShow(viewer.at+1));
@@ -6513,7 +6566,14 @@
     // The coordinator writes from the task origin, even when the worker is remote.
     const coordinatorComputer=t.remote?.from?t.remote.name:view?.computer_name;
     const pendingStatus=t.pending_launch?taskStatus(t)[0]:'';
-    const signature=JSON.stringify([t,feed.task.created_at,feed.task.started_at,feed.history_version?[feed.history_version,feed.history_before]:feed.items,online,coordinatorComputer,pendingStatus]);if(signature===feedSignature)return;
+    const signature=JSON.stringify([t,feed.task.created_at,feed.task.started_at,feed.history_version?[feed.history_version,feed.history_before]:feed.items,online,coordinatorComputer,pendingStatus]);
+    if(signature===feedSignature){
+      // A poll can replace the response without changing the visible text.
+      // Keep the snapshot current so later scroll events save the position.
+      const recent=recentTaskFeeds.get(t.id);
+      if(recent)recent.snapshot=feed;
+      return;
+    }
     const raw=feed.items||[];
     const queuedNotes=raw.filter(item=>inAnswerQueue(item)&&!recallInProgress(item));
     const items=visibleFeedItems(raw).filter(item=>!recallInProgress(item)&&!inAnswerQueue(item));
@@ -7038,8 +7098,9 @@
     box.placeholder=taskMessagePlaceholder(t);
     $('answer-add').hidden=!taskSidebarPreview||!canDraft;
     if(compose.dataset.task!==t.id){
-      discardRecallPreviews(box);
-      compose.dataset.task=t.id;box.value='';updateComposerAttachments(box,[]);$('answer-status').textContent='';
+      compose.dataset.task=t.id;
+      updateComposerAttachments(box,replies.restore(t.id,box));
+      inlineNotice($('answer-status'),replies.errors.get(t.id)||'','bad');
     }
     renderStopControls(t);
     renderAnswerQueue(t,queuedNotes);
@@ -7217,7 +7278,7 @@
   function renderContinuationSettings(t){
     const pending=continuationSettings.get(t.id)||{};
     const model=$('answer-model'),access=$('answer-access');
-    const editable=canSelectContinuationSettings(t)&&!answering&&!stopProgress(t);
+    const editable=canSelectContinuationSettings(t)&&!replies.sending.has(t.id)&&!stopProgress(t);
     const current=effectiveTaskModel(t);
     const key=t.agent+':'+current;
     const choices=continuationModels(t);
@@ -7280,26 +7341,26 @@
     const problem=composerAttachmentProblem(box);
     renderAnswerAction();
     const status=$('answer-status');
-    if(problem)status.textContent=problem;
+    if(problem)inlineNotice(status,problem,'bad');
     else if(status.textContent===composerAttachmentLimit||status.textContent===tr('Сообщение с вложениями слишком длинное'))status.textContent='';
     composerDictation?.sync();
   }
   function renderAnswerAction(){
     const task=selectedTaskRow(),box=$('answer-text'),send=$('answer-send'),stop=$('task-stop');
     const dictation=composerDictation?.submissionState(box);
-    const sending=!!task&&answering===task.id;
+    const sending=!!task&&replies.sending.has(task.id);
     const status=$('answer-sending'),caption=sending?tr('Отправляем сообщение…'):'';
-    if(status.textContent!==caption)status.textContent=caption;
+    inlineNotice(status,caption,'working');
     box.readOnly=sending;
     const hasText=!!replyContent(box).text;
     const showStop=!!task&&canStopTask(task)&&!stopProgress(task)&&
-      (!taskSidebarPreview||settingsNeedStop(task)||!hasText&&!dictation&&!answering);
+      (!taskSidebarPreview||settingsNeedStop(task)||!hasText&&!dictation&&!sending);
     stop.hidden=!showStop;
-    send.hidden=!canDraftTaskMessage(task)||(taskSidebarPreview&&!hasText&&!dictation&&!answering);
+    send.hidden=!canDraftTaskMessage(task)||(taskSidebarPreview&&!hasText&&!dictation&&!sending);
     const label=task?.state==='running'&&!task.owner_question?tr('В очередь'):tr('Отправить сообщение');
     send.title=box.title||label;
     send.setAttribute('aria-label',label);
-    send.disabled=answering||hasRecallPreview(task?.id)||!canSendTaskMessage(task)||!!composerAttachmentProblem(box)||
+    send.disabled=sending||hasRecallPreview(task?.id)||!canSendTaskMessage(task)||!!composerAttachmentProblem(box)||
       (dictation?dictation==='queued':!hasText);
   }
   function replyContent(input){
@@ -7327,7 +7388,7 @@
       await postAPI(steer?'/api/task-note-steer':'/api/task-note-delete',{task,note:steer?id:note.deletable_note});
     }catch(error){
       if(error.state!=='unconfirmed')queueActions.delete(id);
-      if(selectedTask===task)$('answer-status').textContent=statusCaption(error.message);
+      if(selectedTask===task)inlineNotice($('answer-status'),statusCaption(error.message),'bad');
     }
     if(selectedTask===task){
       await loadFeed(true);
@@ -7474,13 +7535,13 @@
     }catch(error){
       if(error.state==='unconfirmed'){
         rollbackRecall(recall);
-        if($('compose').dataset.task===task)$('answer-status').textContent=statusCaption(error.message);
+        if($('compose').dataset.task===task)inlineNotice($('answer-status'),statusCaption(error.message),'bad');
       }
       else{
         recallingNotes.delete(id);
         rollbackRecall(recall);
         saveRecallingNotes();
-        if($('compose').dataset.task===task&&error.message!==tr('Сообщение уже нельзя вернуть'))$('answer-status').textContent=statusCaption(error.message);
+        if($('compose').dataset.task===task&&error.message!==tr('Сообщение уже нельзя вернуть'))inlineNotice($('answer-status'),statusCaption(error.message),'bad');
       }
       if(selectedTask===task){feedSignature='';renderThread();}
     }
@@ -7488,7 +7549,7 @@
   }
   function restoreRecalledNotes(){
     const task=selectedTask,compose=$('compose'),box=$('answer-text');
-    if(!recallingNotes.size||!task||feed?.task.id!==task||answering===task||compose.hidden||compose.inert||compose.dataset.task!==task||box.disabled)return;
+    if(!recallingNotes.size||!task||feed?.task.id!==task||replies.sending.has(task)||compose.hidden||compose.inert||compose.dataset.task!==task||box.disabled)return;
     const notes=feed.items||[];
     let changed=false;
     for(const [id,recall] of recallingNotes){
@@ -7515,11 +7576,11 @@
       renderAnswerQueue(feed.task,notes.filter(item=>inAnswerQueue(item)&&!recallInProgress(item)));
     }
   }
-  let attachedReplyAttempt;
   async function sendAnswer(){
     const box=$('answer-text');
     const task=selectedTaskRow(),question=task?.owner_question?.id;
-    if($('compose').inert||answering||hasRecallPreview(task?.id)||!canSendTaskMessage(task))return;
+    const compose=$('compose');
+    if(compose.hidden||compose.inert||compose.dataset.task!==task?.id||replySending()||hasRecallPreview(task?.id)||!canSendTaskMessage(task))return;
     if(composerAttachmentProblem(box))return;
     if(composerDictation?.finishFor(box,sendAnswer))return;
     const {text,attachments}=replyContent(box);
@@ -7530,38 +7591,62 @@
     const storageKey=settings?'messenger-continue-op:'+JSON.stringify(payload):question?'messenger-answer-op:'+question:'messenger-note-op:'+task.id+':'+text;
     if(attachments.length){
       payload.attachments=attachments;
-      const identity=JSON.stringify(payload);
-      if(attachedReplyAttempt?.identity!==identity)attachedReplyAttempt={identity,op:'window-'+crypto.randomUUID()};
-      payload.op_id=attachedReplyAttempt.op;
+      payload.op_id=replies.attachmentOperation(payload);
     }else{
       payload.op_id=recall(storageKey)||'window-'+(question||task.id)+'-'+crypto.randomUUID();
       remember(storageKey,payload.op_id);
     }
-    answering=task.id;
-    renderAnswerAction();
+    replies.sending.add(task.id);
+    replies.errors.delete(task.id);
+    $('answer-status').replaceChildren();
+    answerControls();
     composerDictation?.sync();
     const flight=task.state==='running'&&!question&&streamMotion()
       ?{task:task.id,text,from:box.getBoundingClientRect()}:null;
     if(flight)queueFlight=flight;
+    return (paneHost||window).messengerSubmitReply(payload,storageKey);
+  }
+  // A tab can close (and reopen) while the client processes a message.
+  // The window that owns the draft also owns the request and its outcome.
+  if(!paneHost)window.messengerSubmitReply=async(payload,storageKey)=>{
+    const {task,question,attachments}=payload;
+    let failure;
     try{
       await postAPI(question?'/api/task-answer':'/api/task-note',payload);
-      if(settings)continuationSettings.delete(task.id);
-      if(attachments.length)attachedReplyAttempt=null;
-      else if(!question){try{localStorage.removeItem(storageKey);}catch(_){}}
-      if(selectedTask===task.id){
-        showError(null);$('answer-status').textContent='';box.value='';updateComposerAttachments(box,[]);sizeAnswer();
-        await loadFeed();
-      }
-      await refresh();
+    }catch(error){
+      const message=attachments?error.message:error.message+tr(' Повтор с тем же текстом безопасен.');
+      failure={message,command:error.command,hint:error.hint};
+      replies.errors.set(task,statusCaption(message));
+    }finally{
+      replies.sending.delete(task);
     }
-    catch(error){
-      if(flight===queueFlight)queueFlight=null;
-      if(selectedTask===task.id)$('answer-status').textContent='';
-      const message=attachments.length?error.message:error.message+tr(' Повтор с тем же текстом безопасен.');
-      showError({message,command:error.command,hint:error.hint});
+    if(!failure){
+      if(!question)continuationSettings.delete(task);
+      replies.accepted(task);
+      if(!attachments&&!question){try{localStorage.removeItem(storageKey);}catch(_){}}
     }
-    finally{answering='';restoreRecalledNotes();renderAnswerAction();composerDictation?.sync();}
-  }
+    const child=taskPanes.get(task)?.chat.contentWindow;
+    if(child?.messengerReplyResult)await child.messengerReplyResult(task,failure);
+    await window.messengerReplyResult(task,failure);
+    if(!failure)await refresh();
+  };
+  window.messengerReplyResult=async(task,failure)=>{
+    if($('compose').dataset.task!==task)return;
+    if(failure){
+      if(queueFlight?.task===task)queueFlight=null;
+      if(failure.command)showError(failure);
+      else inlineNotice($('answer-status'),replies.errors.get(task),'bad');
+      answerControls();
+      return;
+    }
+    // A failed refresh cannot turn an acknowledged send into a failed one.
+    const box=$('answer-text');
+    $('answer-status').replaceChildren();
+    box.value='';updateComposerAttachments(box,[]);sizeAnswer();
+    restoreRecalledNotes();answerControls();
+    if(visibleFeedTask()===task)await loadFeed();
+    if(paneHost)await refresh();
+  };
   // Agent cards (T-061, D-070): the agent's name with a check, settings and
   // an on/off switch; four steps of the same height (program, sign-in, work
   // with Kotel, limit) with a mark on the left and one action on the
@@ -7617,80 +7702,113 @@
     return tr('Сброс через {duration}').replace('{duration}',remaining);
   }
   const limitsTrigger=$('limits-open'),limitsMenu=$('agent-limits'),limitsComputer=$('limits-computer'),limitsBody=$('agent-limits-body');
-  const limitsFilter=enhanceSelect(limitsComputer,false,computerFilterIcon);
+  const limitsFilter=enhanceSelect(limitsComputer);
+  let limitComputerID=recall('kotel-limits-computer')||'local';
+  function limitCard({agent,limit={}},stale,now){
+    const provider=el('section',undefined,'am-agent-limits-provider');
+    const head=el('header'),plan=limitPlan(limit);
+    const agentName=el('span',names[agent]||agent);
+    if(plan)agentName.append(' ',el('span',plan,'am-small am-muted'));
+    head.append(providerIcon(agent),agentName);
+    provider.append(head);
+    const windows=limit.windows?.length?limit.windows:[limit];
+    for(const window of windows){
+      const reset=Date.parse(window.resets_at),expired=window.reset_passed||reset<=now;
+      const measured=!expired&&Number.isFinite(window.used_percent);
+      const exhausted=!expired&&(window.state||limit.state)==='exhausted';
+      const name=window.window==='7d'||window.window==='seven_day'?tr('За неделю'):
+        window.window==='5h'||window.window==='five_hour'?tr('За 5 часов'):limitWindow(window.window);
+      const simple=!measured&&windows.length===1&&!name&&!Number.isFinite(reset);
+      const row=el('div',undefined,'am-agent-limits-window');
+      const top=simple?head:el('div',undefined,'am-agent-limits-top');
+      if(!simple){
+        top.append(el('span',name||tr('Лимит использования')));
+        row.append(top);
+        provider.append(row);
+      }
+      if(measured){
+        const level=stale?'stale':limitLevel(window);
+        const percent=(window.used_percent/100).toLocaleString(amLocale,{style:'percent',maximumFractionDigits:1});
+        const number=el('strong',percent,'am-agent-limits-percent');
+        number.dataset.level=level;
+        const usage=el('span',tr('Использовано')+' ','am-agent-limits-usage');
+        usage.append(number);
+        top.append(usage);
+        const track=el('div',undefined,'am-agent-limits-track');
+        track.setAttribute('aria-hidden','true');
+        const fill=el('span',undefined,'am-agent-limits-fill');
+        fill.dataset.level=level;
+        fill.style.inlineSize=Math.min(100,Math.max(0,window.used_percent))+'%';
+        track.append(fill);
+        row.append(track);
+      }else{
+        const status=el('span',undefined,'am-agent-limits-status');
+        if(exhausted){
+          status.dataset.level=stale?'stale':'bad';
+          status.textContent=tr('Лимит исчерпан');
+          const observed=limit.observed_at&&stamp(limit.observed_at);
+          if(observed){
+            const hint=tr('Последние данные от {time}').replace('{time}',observed);
+            status.dataset.tooltip=hint;
+            status.setAttribute('aria-description',hint);
+          }
+        }else status.textContent=expired?tr('Ожидаем новый замер'):tr('Нет данных');
+        top.append(status);
+      }
+      if(!expired&&Number.isFinite(reset))row.append(el('span',limitResetLabel(reset,now),'am-agent-limits-meta'));
+    }
+    return provider;
+  }
+  function activeLimitAgent(a){
+    return a.agent!=='local'&&names[a.agent]&&a.cli&&!a.paused&&!a.cli_missing;
+  }
+  function localLimitCheck(a){
+    const check=agentChecks.get(a.agent);
+    return check?.selection?.cli===a.cli&&check.selection.environment===(a.environment||'')?check:null;
+  }
   function renderAgentLimits(){
     const now=Date.now(),scrollTop=limitsBody.scrollTop;
-    const options=computerOptions(),requested=limitsComputer.value;
-    const selected=options.some(([id])=>id===requested)?requested:'';
-    projectOptions(limitsComputer,[['',tr('Все компьютеры')],...options],selected);
-    const computers=[
-      {id:'local',name:computerName('local'),agents:view?.agents,stale:!online},
-      ...(server?.peers||[]).filter(peer=>peer.age>=0&&peer.age<120).map(peer=>({...peer,name:peer.name||peer.id,stale:!peerFresh(peer)}))
-    ];
-    const groups=[];
-    for(const {id,name,agents,stale} of computers){
-      if(selected&&id!==selected)continue;
-      const reported=(agents||[]).filter(a=>{
-        if(a.paused)return false;
-        if(id!=='local')return a.authenticated===true;
-        const check=agentChecks.get(a.agent);
-        return check?.authentication?.state==='authenticated'&&
-          check.selection?.cli===a.cli&&check.selection.environment===(a.environment||'');
-      });
-      if(!reported.length)continue;
-      const group=el('section',undefined,'am-agent-limits-group');
-      const heading=el('h3',name);
-      if(stale)heading.append(el('span',tr('Устаревшие данные'),'am-small am-muted'));
-      group.append(heading);
-      for(const {agent,limit={}} of reported){
-        const provider=el('section',undefined,'am-agent-limits-provider');
-        const head=el('header'),plan=limitPlan(limit);
-        const agentName=el('span',(names[agent]||agent)+(plan?',':''));
-        if(plan)agentName.append(' ',el('span',plan,'am-small am-muted'));
-        head.append(providerIcon(agent),agentName);
-        provider.append(head);
-        for(const window of limit.windows?.length?limit.windows:[limit]){
-          const row=el('div'),meta=el('div',undefined,'am-agent-limits-meta');
-          const name=limitWindow(window.window)||tr('Лимит использования');
-          const reset=Date.parse(window.resets_at),expired=window.reset_passed||reset<=now;
-          const used=expired?undefined:window.used_percent;
-          const known=Number.isFinite(used)||Number.isFinite(reset)||expired||limit.state==='exhausted';
-          meta.append(el('span',known?name:tr('Нет данных о лимите')));
-          row.append(meta);
-          provider.append(row);
-          if(!known)continue;
-          const detail=expired||Number.isFinite(reset)?el('span'):meta;
-          if(detail!==meta){
-            const resetLabel=expired?tr('Ожидаем новый замер'):limitResetLabel(reset,now);
-            detail.append(el('span',resetLabel,'am-muted'));
-            meta.append(detail);
-          }
-          const track=el('div',undefined,'am-agent-limits-track');
-          track.setAttribute('aria-hidden','true');
-          row.append(track);
-          if(Number.isFinite(used)){
-            const share=Math.min(100,Math.max(0,used));
-            const percent=(used/100).toLocaleString(amLocale,{style:'percent',maximumFractionDigits:1});
-            const usage=detail===meta?el('span'):detail;
-            usage.append(el('span',detail===meta?tr('Исп. '):tr(', исп. '),'am-muted'));
-            usage.append(el('span',percent,'am-agent-limits-percent'));
-            if(detail===meta)meta.append(usage);
-            const fill=el('span',undefined,'am-agent-limits-fill');
-            fill.dataset.level=stale?'stale':limitLevel(window);
-            fill.style.inlineSize=share+'%';
-            track.append(fill);
-          }else if(!expired&&limit.state==='exhausted'){
-            meta.append(el('span',tr('Лимит исчерпан'),'am-muted'));
-          }
-        }
-        group.append(provider);
-      }
-      groups.push(group);
+    const options=computerOptions();
+    options[0]=['local',tr('Этот компьютер')];
+    // A peer can be missing while the roster loads. Never replace an
+    // explicit choice with this machine's readings during that interval.
+    const id=limitComputerID;
+    if(!options.some(([value])=>value===id)){
+      const last=limitsComputer.selectedOptions[0];
+      options.push([id,last?.value===id?last.textContent:tr('Выбранный компьютер')]);
     }
-    limitsBody.replaceChildren(...(groups.length?groups:[el('p',tr('Нет включённых агентов с подтверждённым входом.'),'am-agent-limits-empty am-small am-muted')]));
+    projectOptions(limitsComputer,options,id);
+    selectViews.get(limitsComputer.id).sync();
+    limitsFilter.setAttribute('aria-label',tr('Фильтр по компьютеру')+', '+limitsComputer.selectedOptions[0].textContent);
+    const local=id==='local',peer=local?null:server?.peers?.find(item=>item.id===id);
+    const available=local||peer?.age>=0&&peer?.age<120;
+    const stale=local?!online:!available||!peerFresh(peer);
+    const agents=local?(view?.agents||[]).filter(activeLimitAgent):available?peer.agents||[]:[];
+    const reported=agents.filter(a=>local?localLimitCheck(a)?.authentication?.state==='authenticated':
+      !a.paused&&!a.cli_missing&&a.authenticated===true);
+    // Keep a single placeholder during initial sign-in checks. Rechecks with
+    // a matching result never hide the existing cards or affect a peer view.
+    const loading=limitsBody.hasAttribute('aria-busy');
+    const pending=local&&((!view&&booting)||agents.some(a=>checking.has(a.agent)));
+    if(pending&&(loading||!reported.length)){
+      if(loading)return;
+      limitsBody.setAttribute('aria-busy','true');
+      limitsBody.replaceChildren(activityLoader('am-agent-limits-loading',tr('Проверяем вход агентов…')));
+      if(limitsMenu.matches(':popover-open'))positionPopover(limitsMenu,limitsTrigger,360,false,true);
+      return;
+    }
+    limitsBody.removeAttribute('aria-busy');
+    const group=el('section',undefined,'am-agent-limits-group');
+    if(stale&&reported.length)group.append(el('span',tr('Устаревшие данные'),'am-muted'));
+    for(const agent of reported)group.append(limitCard(agent,stale,now));
+    if(!reported.length)group.append(el('p',available?tr('Нет включённых агентов с подтверждённым входом.'):tr('Компьютер не в сети'),'am-agent-limits-empty am-muted'));
+    if(!group.isEqualNode(limitsBody.firstElementChild))limitsBody.replaceChildren(group);
     limitsBody.scrollTop=scrollTop;
+    if(limitsMenu.matches(':popover-open'))positionPopover(limitsMenu,limitsTrigger,360,false,true);
   }
   limitsComputer.addEventListener('change',()=>{
+    limitComputerID=limitsComputer.value;
+    remember('kotel-limits-computer',limitComputerID);
     limitsBody.scrollTop=0;
     renderAgentLimits();
     limitsFilter.focus({preventScroll:true});
@@ -7698,9 +7816,11 @@
   limitsTrigger.addEventListener('click',()=>{
     if(limitsMenu.matches(':popover-open')){limitsMenu.hidePopover();return;}
     for(const a of view?.agents||[]){
-      const checkedAt=agentChecks.get(a.agent)?.checked_at;
-      if(!a.paused&&a.cli&&(!checkedAt||Date.now()-Date.parse(checkedAt)>60000))checkCard(a.agent,true);
+      if(!activeLimitAgent(a))continue;
+      const checkedAt=localLimitCheck(a)?.checked_at;
+      if(!checkedAt||Date.now()-Date.parse(checkedAt)>60000)checkCard(a.agent,true);
     }
+    limitsBody.scrollTop=0;
     renderAgentLimits();
     limitsMenu.showPopover();
     positionPopover(limitsMenu,limitsTrigger,360,false,true);
@@ -7738,18 +7858,45 @@
   function dayClock(at){const d=new Date(at);if(isNaN(d.getTime()))return '';return d.toDateString()===new Date().toDateString()?clock(at):stamp(at);}
   async function setAgentOn(provider,on){
     const a=(view?.agents||[]).find(x=>x.agent===provider);
-    if(!a){if(on)await connectAgent(provider);return;}
+    if(!a||a.cli_missing){if(on)await connectAgent(provider);return;}
     try{await postAPI('/api/agent-pause',{provider,paused:!on});viewSignature='';await refresh();}
     catch(error){showError(error);}
   }
   function agentCLIName(provider){return provider==='claude'?names[provider]:names[provider]+' CLI';}
-  function uninstallAgent(provider){
+  const pendingRemovals=new Map();
+  function uninstallAgent(provider,cli){
     // Like installing, removing runs in a terminal: it shows what it will
     // remove and asks there (owner, 2026-11-15: no web pages).
     askConfirm(tr('Удалить ')+agentCLIName(provider)+'?',tr('Откроется терминал: он покажет, что будет удалено, и спросит подтверждение. Вход в агент и настройки Kotel сохранятся.'),tr('Открыть терминал'),async()=>{
-      try{await postAPI('/api/agent-uninstall',{provider});noteRow(provider+':program',tr('Терминал удаления открыт'),15000);}
-      catch(error){showError(error);}
+      if(cli!==agentPaths(provider).cli)throw Error(tr('Путь к CLI изменился. Ничего не удалено.'));
+      const state=await postAPI('/api/agent-uninstall',{provider,cli});
+      noteRow(provider+':program',tr('Терминал удаления открыт'),true);
+      if(state.id){
+        pendingRemovals.set(provider,state.id);
+        pollSetup();
+      }
     });
+  }
+  function finishRemoval({provider,id,state}){
+    if(pendingRemovals.get(provider)!==id)return false;
+    const result={
+      removed:['good',tr('CLI удалён')],
+      absent:['info',tr('CLI не найден')],
+      changed:['warning',tr('Путь к CLI изменился. Ничего не удалено.')],
+      cancelled:['info',tr('Удаление отменено')],
+      failed:['bad',tr('Не удалось подтвердить удаление CLI. Проверьте терминал.')]
+    }[state];
+    if(!result)return false;
+    pendingRemovals.delete(provider);
+    rowNote.delete(provider+':program');
+    if(state!=='cancelled'){
+      agentChecks.delete(provider);
+      cliReleases.delete(provider);
+      authOpened.delete(provider);
+      rowNote.delete(provider+':auth');
+    }
+    addNotice('uninstall-'+id,result[0],agentCLIName(provider),result[1]);
+    return state!=='cancelled';
   }
   const agentAccountDoorPath='M9.5 8V5a2.3 2.3 0 0 1 2.3-2.3H19a2.3 2.3 0 0 1 2.3 2.3v14a2.3 2.3 0 0 1-2.3 2.3h-7.2a2.3 2.3 0 0 1-2.3-2.3v-3';
   const agentLoginIconPaths=[agentAccountDoorPath,'M2.7 12H15.8M12.3 8.5l3.5 3.5-3.5 3.5'];
@@ -7770,19 +7917,20 @@
     cliUpdating.add(provider);renderAgents();
     try{
       let {result}=await postAPI('/api/cli-update',{id:provider});
+      const wait=result.supports_wait===true;
       while(result.request_id&&['waiting','running'].includes(result.state)){
-        await new Promise(resolve=>setTimeout(resolve,1500));
-        ({result}=await postAPI('/api/cli-update-status',{id:result.request_id}));
+        if(!wait)await new Promise(resolve=>setTimeout(resolve,1500));
+        ({result}=await postAPI('/api/cli-update-status',{id:result.request_id,wait}));
       }
       const message={
-        updated:tr('Обновлено')+' · '+result.previous_version+' → '+result.version,
-        unchanged:tr('Версия не изменилась')+' · '+result.version,
+        updated:tr('Обновлено')+' '+result.previous_version+' → '+result.version,
+        unchanged:tr('Версия не изменилась')+' '+result.version,
         busy:tr('Агент занят. Дождитесь завершения работы.'),
         not_installed:tr('CLI не найден'),
         failed:tr('Не удалось обновить CLI')
       }[result.state]||tr('Результат обновления неизвестен. Проверьте версию.');
       cliReleases.delete(provider);
-      noteRow(provider+':program',message,15000);
+      noteRow(provider+':program',message,true,({updated:'good',unchanged:'info',failed:'bad'})[result.state]||'warning');
       if(result.version)await checkCard(provider,true);
     }catch(error){cliReleases.delete(provider);showError(error);}
     finally{cliUpdating.delete(provider);renderAgents();}
@@ -7790,7 +7938,7 @@
   function cliReleaseNote(item){
     if(cliChecking)return tr('Проверяем обновления…');
     if(!item)return '';
-    const version=item.version?item.version+' · ':'';
+    const version=item.version?item.version+' ':'';
     if(item.state==='available')return item.version+' → '+item.latest_version;
     if(item.state==='current')return version+tr('Установлена последняя версия');
     if(item.state==='newer')return version+tr('Установленная версия новее');
@@ -7824,9 +7972,9 @@
       const a=(view?.agents||[]).find(x=>x.agent===provider);
       const found=discovery.find(d=>d.provider===provider);
       const {cli,environment}=agentPaths(provider);
-      const missing=!a&&found?.state==='not_found';
-      const installed=!!(cli||a);
-      const on=!!a&&!a.paused;
+      const missing=a?.cli_missing||(!a&&found?.state==='not_found');
+      const installed=!!cli||!!a&&!a.cli_missing;
+      const on=!!a&&!a.cli_missing&&!a.paused;
       const card=el('article',undefined,'am-card am-agent-card'+(on||!installed?'':' am-agent-off'));
       card.dataset.provider=provider;
       // Paths also identify the action handlers, even when the visible text is unchanged.
@@ -7839,14 +7987,17 @@
       const heading=el('h4',undefined,'am-provider-heading');
       heading.append(providerIcon(provider),el('span',agentCLIName(provider)));
       const check=agentChecks.get(provider);
-      const version=cli&&check?.version?.state==='reported'?check.version.value:'';
+      const version=cli&&check?.selection?.cli===cli&&check?.version?.state==='reported'?check.version.value:'';
       const programNote=rowNote.get(provider+':program')||
         (!installed&&(setupNotes.get(provider+':find')||setupNotes.get(provider+':program')));
-      const caption=(updating?tr('Обновляем CLI…'):'')||programNote||(installed&&cliReleaseNote(release))||(installed
+      const caption=(updating?tr('Обновляем CLI…'):'')||programNote?.text||(installed&&cliReleaseNote(release))||(installed
         ?(version?tr('Установлена версия {version}').replace('{version}',()=>version):tr('Установлен'))
         :missing?tr('Не установлен'):tr('Проверяем'));
       const status=el('p',caption,'am-access-note am-agent-version');
-      if(programNote)status.setAttribute('role','status');
+      if(programNote||updating){
+        status.setAttribute('role','status');
+        inlineNotice(status,caption,updating?'updating':programNote.kind);
+      }
       else if(version&&check?.tested==='newer')status.title=tr('Kotel проверен с версией ')+check.tested_version+tr('. Если задачи завершаются ошибкой, попробуйте проверенную версию.');
       details.append(heading,status);
       head.append(details);
@@ -7859,11 +8010,12 @@
         }
         const authNote=rowNote.get(provider+':auth');
         if(authNote){
-          const note=el('span',authNote,'am-access-note');
+          const note=el('span',undefined,'am-access-note');
+          inlineNotice(note,authNote.text,authNote.kind);
           note.setAttribute('role','status');
           controls.append(note);
         }else if(cli){
-          const signedIn=check?.authentication?.state==='authenticated';
+          const signedIn=check?.selection?.cli===cli&&check.selection.environment===environment&&check.authentication?.state==='authenticated';
           const account=signedIn
             ?iconButton(tr('Выйти'),agentLogoutIconPaths,false,()=>logoutFromCard(provider,cli,environment))
             :iconButton(tr('Войти'),agentLoginIconPaths,false,()=>loginFromCard(provider,cli,environment));
@@ -7871,7 +8023,8 @@
           controls.append(account);
         }
         if(cli&&!programNote&&!updating){
-          const remove=iconButton(tr('Удалить'),[],false,()=>uninstallAgent(provider));
+          const remove=iconButton(tr('Удалить'),[],false,()=>uninstallAgent(provider,cli));
+          remove.disabled=busy||cliChecking;
           remove.replaceChildren($('archive-clear').querySelector('svg').cloneNode(true));
           controls.append(remove);
         }
@@ -7979,7 +8132,7 @@
   async function runConfirm(){
     if(!confirmAction)return;$('confirm-go').disabled=true;
     try{await confirmAction();$('confirm-dialog').close();}
-    catch(error){$('confirm-error').textContent=error.message;$('confirm-error').hidden=false;}
+    catch(error){inlineNotice($('confirm-error'),error.message,'bad');$('confirm-error').hidden=false;}
     finally{$('confirm-go').disabled=false;}
   }
   // The background client can be older than this window after an update.
@@ -8001,7 +8154,7 @@
   // T-123: «Дождаться и перезапустить» keeps asking the client every few
   // seconds; it restarts by itself once no task runs (the client checks
   // again), and nothing is cut. Closing the window stops the waiting only.
-  setInterval(()=>{if(restart.wait&&!restart.busy&&clientInfo?.outdated)restartClient(false);},5000);
+  if(!paneHost)setInterval(()=>{if(restart.wait&&!restart.busy&&clientInfo?.outdated)restartClient(false);},5000);
   async function restartClient(confirm){
     const wait=restart.wait&&!confirm;
     restart={busy:true,ask:restart.ask,error:'',wait};renderRestart();
@@ -8040,7 +8193,7 @@
     if(others>0)list.append(el('p',tr('И ещё в других проектах: ')+others,'am-small am-muted'));
     list.hidden=!list.childElementCount;
     dialog.classList.toggle('am-restart-ask',!!ask);
-    $('restart-error').textContent=restart.error;$('restart-error').hidden=!restart.error;
+    inlineNotice($('restart-error'),restart.error,'bad');$('restart-error').hidden=!restart.error;
     const go=$('restart-go'),quit=$('restart-quit'),copy=$('restart-copy');
     // T-123: with tasks running the main button waits for them; cutting
     // them is the separate red button.
@@ -8055,25 +8208,12 @@
     copy.hidden=canRestart||!shutdownCommand();
     if(!dialog.open){dialog.showModal();(go.hidden?quit.hidden?copy:quit:go).focus();}
   }
-  let windowNoticeKey='',windowNoticeState='',windowNoticeSequence=0;
-  function setWindowNotice(title='',kind='info',detail='',action=null){
-    if(paneHost)return;
-    const state=JSON.stringify([title,kind,detail]);
-    if(state===windowNoticeState)return;
-    const old=notices.findIndex(n=>n.key===windowNoticeKey);
-    if(old>=0){clearTimeout(notices[old].timer);notices.splice(old,1);}
-    windowNoticeState=state;
-    if(title){
-      windowNoticeKey='window-'+noticeSince+'-'+(++windowNoticeSequence);
-      addNotice(windowNoticeKey,kind,title,detail,action);
-    }else if(old>=0)renderNotices();
-  }
   function renderWindowNotice(){
     if(view?.pending_launch>0&&!view.tasks_enabled){
-      setWindowNotice(tr('Задачи записаны, но этот клиент не запускает исполнителей: он запущен без разрешения --allow-tasks.'));
+      setWindowNotice(tr('Задачи записаны, но этот клиент не запускает исполнителей: он запущен без разрешения --allow-tasks.'),'warning');
     }else if(view?.pending_launch>0&&view.paused){
       let resuming=false;
-      setWindowNotice(tr('Обработка на паузе: новые задачи не запускаются.'),'info','',{
+      setWindowNotice(tr('Обработка на паузе: новые задачи не запускаются.'),'warning','',{
         label:tr('Продолжить'),
         run:async event=>{
           if(resuming)return;
@@ -8097,6 +8237,7 @@
     if(!previous?.history_before||localHistory?.matches(previous))return;
     const matches=current=>current?.task.id===previous.task.id&&
       current.history_before===previous.history_before&&current.history_version===previous.history_version;
+    taskThread.querySelector(':scope > .am-shared-chat-status')?.remove();
     const stopLoading=showHistoryLoading(),request={matches};
     const boundaries=new Set();
     localHistory=request;
@@ -8105,7 +8246,7 @@
         const before=previous.history_before;
         boundaries.add(before);
         const q=new URLSearchParams({id:previous.task.id,history:'1',version:previous.history_version,before});
-        const page=await api('/api/task?'+q);
+        const page=await readChatPage('/api/task?'+q,()=>localHistory===request&&historyScrollRoute()===previous.task.id&&matches(feed));
         if(localHistory!==request||historyScrollRoute()!==previous.task.id||!matches(feed)||
            (paneHost&&!embeddedChatVisible))return;
         if(page.history_state==='changed'||page.history_version!==previous.history_version){await loadFeed(true);return;}
@@ -8121,7 +8262,11 @@
         previous=feed;
       }
     }catch(error){
-      if(localHistory===request&&historyScrollRoute()===previous.task.id&&matches(feed))showError(error);
+      if(localHistory===request&&historyScrollRoute()===previous.task.id&&matches(feed)){
+        const status=el('div',undefined,'am-shared-chat-status');
+        historyWarning(status,loadOlderLocalFeed);
+        taskThread.prepend(status);
+      }
     }finally{
       if(localHistory===request)localHistory=null;
       stopLoading();
@@ -8148,9 +8293,15 @@
     startWindowWatch();
     if(shown&&feed!==shown){feed=shown;renderThread();}
     try{
-      const f=await api('/api/task?'+q);
+      const f=await readChatPage('/api/task?'+q,()=>request===feedRequest&&id===selectedTask&&name===project,undefined,!shown);
       if(request!==feedRequest||(paneHost&&!embeddedChatVisible)||id!==selectedTask||name!==project)return;
-      if(f?.task?.id!==id)throw Error('unexpected task transcript');
+      if(f?.task?.id&&f.task.id!==id){
+        // Reject a cross-task response. A background list poll must not
+        // replace the recovery action while the owner is using it.
+        if(feedShown!==id)showChatOpenFailure(()=>loadFeed(true),true);
+        return false;
+      }
+      if(!f?.task?.id)throw Error('missing task transcript');
       if(f.history_state==='unchanged'&&previous){
         const current=feed?.task.id===id&&feed.history_version===f.history_version?feed:previous;
         f.items=current.items;f.history_before=current.history_before;
@@ -8183,12 +8334,18 @@
     }
   }
   let windowWatch=null,watchRetryAt=0;
+  function visibleFeedTask(){
+    if(tab!=='tasks'||draftOpen||(paneHost&&!embeddedChatVisible))return '';
+    return paneBoard&&$('task-primary-pane').hidden?'':selectedTask;
+  }
   function pollActiveFeed(){
-    if(feedInFlight||document.hidden||tab!=='tasks'||(paneHost&&!embeddedChatVisible))return;
+    if(document.hidden||tab!=='tasks')return;
+    if(paneBoard)forEachPaneWindow(child=>child.messengerPollActiveFeed?.());
+    if(feedInFlight||!visibleFeedTask())return;
     if(windowWatch?.scope===windowWatchScope())return;
     if(feed?.task.id===selectedTask&&(feed.task.state==='running'||selectedTaskRow()?.state==='running'))loadFeed();
   }
-  function windowWatchScope(){return new URLSearchParams({project,task:tab==='tasks'?selectedTask:''}).toString();}
+  function windowWatchScope(){return new URLSearchParams({project,task:visibleFeedTask()}).toString();}
   function startWindowWatch(){
     if(!view?.change_watch||Date.now()<watchRetryAt||(paneHost&&!embeddedChatVisible))return;
     const scope=windowWatchScope();
@@ -8227,7 +8384,21 @@
       if(windowWatch===watch){windowWatch=null;startWindowWatch();}
     }
   }
-  async function refresh(pollFeed=!windowWatch){
+  // The recovery poll can be shared across visible chats. Keep watcher
+  // events, task feeds and explicit refreshes independent of this one tick.
+  function pollWindowViews(){
+    const due=Date.now()-15000;
+    const reads=new Map();
+    function snapshot(query){
+      if(typeof structuredClone!=='function')return api('/api/window?'+query);
+      if(!reads.has(query))reads.set(query,api('/api/window?'+query));
+      // Each pane can merge its own history into the response.
+      return reads.get(query).then(data=>structuredClone(data));
+    }
+    if(!windowWatch||lastWindowRefresh<=due)refresh(!windowWatch,taskPanes.size?snapshot:undefined);
+    forEachPaneWindow(child=>child.messengerPollPane?.(due,snapshot));
+  }
+  async function refresh(pollFeed=!windowWatch,readSnapshot){
     if(paneHost&&!embeddedChatVisible)return;
     if(refreshing){refreshQueued=true;return;}refreshing=true;
     const requestScope=taskWindowQuery();
@@ -8235,7 +8406,7 @@
       let v;
       const q=new URLSearchParams(requestScope);
       if(windowHistoryScope===requestScope&&view?.history_version)q.set('history_version',view.history_version);
-      try{v=await api('/api/window?'+q);}
+      try{v=await (readSnapshot?readSnapshot(q.toString()):api('/api/window?'+q));}
       catch(error){
         if(requestScope!==taskWindowQuery())return;
         if(!paneHost&&Date.now()-clientInfoAt>5000)loadClientInfo();
@@ -8299,10 +8470,11 @@
       // Nothing chosen yet (the first start, or the chosen task went away):
       // show the top task instead of an empty conversation.
       if(!selectedTask&&!selectedShared&&tab==='tasks'&&view?.project)openTopTask(true);
-      if(tab==='tasks'&&selectedTask){
+      if(visibleFeedTask()){
         const row=view?.tasks?.find(t=>t.id===selectedTask),current=feed?.task;
         const reading=feedInFlight?.request===feedRequest&&feedInFlight.project===project&&feedInFlight.id===selectedTask;
-        if(!reading&&(feed?.provisional||current?.id!==selectedTask||pollFeed&&!finishedStates.includes(current.state)||row&&(row.state!==current.state||row.updated_at!==current.updated_at)))await loadFeed();
+        const rejected=chatOpenFailure?.rejected&&chatOpenFailure.scope===windowWatchScope();
+        if(!reading&&!rejected&&(feed?.provisional||current?.id!==selectedTask||pollFeed&&!finishedStates.includes(current.state)||row&&(row.state!==current.state||row.updated_at!==current.updated_at)))await loadFeed();
       }
       if(!paneLocation&&!setupLoaded)loadWindowSetup();
       startWindowWatch();
@@ -8313,21 +8485,24 @@
     }
     finally{refreshing=false;if(refreshQueued||requestScope!==taskWindowQuery()){refreshQueued=false;refresh();}}
   }
-  let discovering=false;
+  let discoveryGeneration=0;
   async function loadDiscovery(){
-    if(discovering)return;discovering=true;
+    const generation=++discoveryGeneration;
     const previous=new Map(Object.keys(names).map(provider=>[provider,JSON.stringify(agentPaths(provider))]));
     try{
-      const d=await api('/api/discovery',8000);discovery=d.agents||[];discoveryLoaded=true;
+      const d=await api('/api/discovery',8000);
+      if(generation!==discoveryGeneration)return;
+      discovery=d.agents||[];discoveryLoaded=true;
       for(const provider of Object.keys(names)){
       if(provider==='local')continue;
         const selection=agentPaths(provider);
-        if(autoChecked&&selection.cli&&previous.get(provider)!==JSON.stringify(selection)){
-          agentChecks.delete(provider);checkCard(provider,true);
+        if(previous.get(provider)!==JSON.stringify(selection)){
+          agentChecks.delete(provider);cliReleases.delete(provider);
+          if(autoChecked&&selection.cli)checkCard(provider,true);
         }
       }
       renderAgents();autoCheck();
-    }catch(_){}finally{discovering=false;}
+    }catch(_){}
   }
   function show(next){
     if(next!=='tasks')sharedChat?.pending?.abort();
@@ -8353,6 +8528,7 @@
     renderNotices();
     if(tab==='server')renderNetworkRoster();
     $('list-toggle').hidden=!view?.project||(!taskSidebarPreview&&tab!=='tasks');if(tab==='server'||tab==='settings')loadServer();if(tab==='project')renderProjectPage();if(tab==='stats')reloadStats();if(tab==='agents')renderAgents();$('screen-title').textContent={tasks:tr('Задачи'),settings:tr('Настройки программы'),agents:tr('Агенты'),voice:tr('Диктовка'),speech:tr('Озвучка'),notifications:tr('Уведомления'),project:tr('Проекты'),server:tr('Сеть'),stats:tr('Статистика')}[tab];startWindowWatch();
+    if(tab==='settings')pollSleepSetting();
     if(tab==='voice')composerDictation?.refreshModels();
     if(tab==='speech')conversationAudio?.send('state');
     if(tab==='tasks'&&combinedTasks()){renderTaskList();loadProjectActivity();}
@@ -8432,16 +8608,20 @@
     status.textContent='';
     try{
       const {result}=await postAPI('/api/usage-export',statsFilters(),25000);
-      showNotice(tr('Экспорт завершён: ')+tasksWord(result.tasks)+' — '+result.path,5000);
+      showNotice(tr('Экспорт завершён: ')+tasksWord(result.tasks)+' — '+result.path,'good');
     }catch(error){showError(error);}
     finally{statsExporting=false;$('stats-export').disabled=!project;}
   }
+  let statsRead;
   async function loadStats(){
+    statsRead?.abort();
     const gen=++statsGen;
     const filters=statsFilters();
     if(!filters.project&&!filters.projects)return;
+    const read=statsRead=new AbortController();
+    const timer=setTimeout(()=>read.abort(),8000);
     try{
-      const s=await api('/api/usage-stats?'+statsQuery(filters),8000);
+      const s=await api('/api/usage-stats?'+statsQuery(filters),8000,read.signal);
       if(gen!==statsGen)return;
       if(!matchesStatsProject(s,filters)){stats=null;statsPending=false;renderStats();throw Error(tr('Фильтр не применён: обновите фоновый клиент.'));}
       s.forComputer=filters.computer;s.forPeriod=filters.period;stats=s;statsPending=false;renderStats();
@@ -8451,6 +8631,9 @@
       if(stats&&!matchesStatsProject(stats,filters))stats=null;
       statsPending=false;renderStats();
       $('stats-total-title').textContent=tr('Статистика недоступна');$('stats-total-note').textContent=error.message;
+    }finally{
+      clearTimeout(timer);
+      if(statsRead===read)statsRead=null;
     }
   }
   // A new period, filter, computer or project keeps the shown numbers until
@@ -8568,7 +8751,10 @@
   }
   function renderStats(){
     $('stats-export').disabled=!project||statsExporting;
-    root.querySelectorAll('[data-period]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.period===statsPeriod)));
+    root.querySelectorAll('[data-period]').forEach(b=>{
+      const selected=b.dataset.period===statsPeriod;
+      b.setAttribute('aria-pressed',String(selected));
+    });
     // The card follows the numbers on screen, not the filter still loading.
     $('stats-computers-card').hidden=stats?!!stats.forComputer:!!statisticsComputer();
     setStatsBusy();
@@ -8588,6 +8774,11 @@
       tr('Учитываются задачи выбранного проекта, известные этому компьютеру. Задача попадает в день, когда закончилась.');
     const changingProjects=!!stats&&!matchesStatsProject(stats,statsProjectScope());
     $('stats-foot').textContent=project?(changingProjects?tr('Загрузка статистики…'):statsNote):'';
+    const missing=!changingProjects&&stats?.missing?.length?stats.missing:[];
+    const note=$('stats-network-note');
+    note.hidden=!missing.length;
+    inlineNotice(note,missing.length?tr('Неполные данные. Нет сводки от {computers}.').replace('{computers}',()=>missing.join(', ')):'','warning');
+    if(!changingProjects&&stats?.reported)$('stats-foot').textContent=tr('Итоги включают сводки компьютеров сети. В таблице и экспорте только задачи, известные этому компьютеру.');
     $('stats-top').inert=changingProjects;
     $('stats-agent').value=statsAgent;
     root.querySelectorAll('[data-stats-sort]').forEach(b=>{
@@ -8630,25 +8821,20 @@
     $('stats-total-title').textContent=t.tasks?tokensFull(t.tokens)+' '+periodWords[shownPeriod]:tr('Нет задач с расходом ')+periodWords[shownPeriod];
     $('stats-total-note').textContent=t.tasks?tasksWord(t.tasks):tr('Агент сообщает расход, когда задача заканчивается.');
     const spendBox=$('stats-spend');
-    const totalIn=t.input_tokens||0,totalCache=t.cached_tokens||0,totalOut=t.output_tokens||0;
+    const totalIn=t.input_tokens||0,totalCache=Math.min(totalIn,t.cached_tokens||0),totalOut=t.output_tokens||0;
     const totalAll=totalIn+totalOut;
     spendBox.hidden=!(t.tasks&&totalAll>0);
     if(!spendBox.hidden){
-      const newIn=Math.max(totalIn-totalCache,0);
-      const cachePct=totalIn>0?(totalCache*100/totalIn):0;
-      $('stats-cache-pct').textContent=totalIn>0?(cachePct.toFixed(1)+'%'):'—';
-      $('stats-cache-sub').textContent=totalCache>0?(tr('Кэш ')+tokensText(totalCache)):'';
-      $('stats-new-in').textContent=tokensText(newIn);
-      $('stats-new-in-pct').textContent=(newIn*100/totalAll).toFixed(1)+'%';
-      $('stats-cache-read').textContent=tokensText(totalCache);
-      $('stats-cache-read-pct').textContent=(totalCache*100/totalAll).toFixed(1)+'%';
-      $('stats-output').textContent=tokensText(totalOut);
-      $('stats-output-pct').textContent=(totalOut*100/totalAll).toFixed(1)+'%';
-      renderTelemetryBar($('stats-spend-bar'),[
-        {label:tr('Новый ввод'),value:newIn,color:'#e67e22'},
-        {label:tr('Чтение кэша'),value:totalCache,color:'#4c8bf5'},
-        {label:tr('Вывод'),value:totalOut,color:'#2ea07b'}
-      ]);
+      const percent=ratio=>ratio.toLocaleString(amLocale,{style:'percent',maximumFractionDigits:1});
+      $('stats-cache-pct').textContent=totalIn?percent(totalCache/totalIn):'—';
+      $('stats-cache-sub').textContent=totalIn?tr('От всего ввода'):tr('Нет данных');
+      const parts=usageParts(totalIn,totalCache,totalOut);
+      ['stats-new-in','stats-cache-read','stats-output'].forEach((id,i)=>{
+        const value=parts[i].value;
+        $(id).textContent=tokensText(value);
+        $(id+'-pct').textContent=tr('{share} от расхода').replace('{share}',percent(value/totalAll));
+      });
+      renderTelemetryBar($('stats-spend-bar'),parts);
     }
     statsDays($('stats-days'),shownPeriod==='day'?[]:stats.days);
     statsBars($('stats-agents'),stats.agents,t.tokens,true);
@@ -8659,7 +8845,8 @@
     const list=statsSort==='recent'?(stats.recent||[]):statsSort==='tokens'?(stats.top||[]):stats.ranked?.[statsSort];
     const top=$('stats-top');top.replaceChildren();
     if(!list?.length){
-      const empty=el('td',list?tr('Пока пусто'):tr('Обновите фоновый клиент, чтобы использовать эту сортировку.'),'am-small am-muted');
+      const emptyLabel=stats.reported&&t.tasks?tr('На этом компьютере нет подходящих записей для таблицы.'):tr('Пока пусто');
+      const empty=el('td',list?emptyLabel:tr('Обновите фоновый клиент, чтобы использовать эту сортировку.'),'am-small am-muted');
       empty.colSpan=4;
       const row=el('tr');row.append(empty);top.append(row);return;
     }
@@ -8718,7 +8905,7 @@
 
   // Server tab: the broker hosted by this client and this computer's
   // connection to a broker. Messages stay next to the section they belong to.
-  let server=null,serverBusy=false,serverGen=0,serverPolling=null,serverEdited=false,nameFilled=false,invitation=null,inviteTimer=0,revokeAsk='',revokeTimer=0;
+  let server=null,serverBusy=false,serverGen=0,serverPolling=null,serverEdited=false,nameFilled=false,invitation=null,inviteTimer=0;
   const notes={host:null,member:null,accept:null},noteTimers={};
   function teamPeers(){
     return [...(server?.team?.peers||[])].sort((a,b)=>a.network.localeCompare(b.network)||a.name.localeCompare(b.name));
@@ -8761,15 +8948,38 @@
         const installed=peerInstalledVersion(p);
         return networkComputerRow(p.id,p.name||p.id,peerConnected(p),p.host,installed,peerUpdateButton(p,installed));
       }));
+    for(const row of nextRoster.rows){
+      row.tabIndex=0;
+      bindComputerMenu(row,row.dataset.device);
+    }
     if(roster.isEqualNode(nextRoster))return;
     const active=document.activeElement,focused=roster.contains(active)?active.closest('tr'):null;
+    const menu=$('device-menu');
+    if(menu?.matches(':popover-open')&&roster.contains(menu.returnFocus))menu.hidePopover();
     roster.replaceChildren(...nextRoster.children);
-    if(focused)roster.querySelector('[data-device="'+CSS.escape(focused.dataset.device)+'"] button')?.focus({preventScroll:true});
+    if(focused){
+      const row=roster.querySelector('[data-device="'+CSS.escape(focused.dataset.device)+'"]');
+      (active===focused?row:row?.querySelector('button')||row)?.focus({preventScroll:true});
+    }
   }
+  let lastTeamSummary=null;
   function renderTeamSettings(){
     const team=server.team||{},peers=teamPeers(),paired=server.member.connected;
-    const setup=paired?(server.paired_team||{}):team,grant=setup.grant;
     const owner=paired?server.member.broker_id+'/'+server.member.device_id:'local';
+    // Ordinary network polls omit team data. Keep only display fields, never an
+    // invitation, permission, or revision from a previous status response.
+    const pending=paired&&!server.paired_team;
+    if(!paired||!server.member.broker_id||!server.member.device_id||server.member.reachable===false||
+      lastTeamSummary?.owner!==owner||Date.now()-lastTeamSummary?.time>60000)lastTeamSummary=null;
+    if(!pending){
+      const snapshot=server.paired_team;
+      lastTeamSummary=paired&&server.member.broker_id&&server.member.device_id&&server.member.reachable!==false&&
+        snapshot?.name&&!snapshot.problem&&!snapshot.leaving
+        ?{owner,time:Date.now(),data:{name:snapshot.name,network:snapshot.network,gateway:snapshot.gateway,since:snapshot.since}}:null;
+    }
+    const setup=paired?(server.paired_team||lastTeamSummary?.data||{}):team,grant=setup.grant;
+    $('team-connection').hidden=pending&&!lastTeamSummary;
+    $('team-grant-card').hidden=pending&&!lastTeamSummary;
     if(grantOwner!==owner){editingGrant=false;grantOwner=owner;}
     const local=$('team-local-name'),policy=$('team-policy');
     local.disabled=serverBusy;
@@ -8792,7 +9002,7 @@
     const pairedStatus=$('team-paired-status');
     let pairedText='';
     if(paired){
-      if(!server.paired_team)pairedText=tr('Проверяем команду на сервере сети…');
+      if(pending)pairedText=lastTeamSummary?'':tr('Проверяем команду на сервере сети…');
       else if(setup.problem)pairedText=tr(setup.problem);
       else if(!connected)pairedText=tr('Для настройки разрешений подключите сеть к команде.');
       else if(!setup.membership&&!setup.leaving)pairedText=tr('Обновите Kotel на сервере сети, чтобы отключить сеть от команды.');
@@ -8819,8 +9029,8 @@
     shared.querySelector('[data-team-member-gateway]').textContent=setup.gateway||'';
     const teamConnected=paired?connected&&!setup.problem&&!setup.leaving:!!team.reachable;
     const teamStatus=$('team-link-status');
-    teamStatus.textContent=teamConnected?tr('Подключено'):tr('Нет связи');
-    teamStatus.classList.toggle('am-good',teamConnected);
+    teamStatus.textContent=pending?tr('Проверяем…'):teamConnected?tr('Подключено'):tr('Нет связи');
+    teamStatus.classList.toggle('am-good',teamConnected&&!pending);
     teamStatus.title=setup.problem||'';
     const leave=shared.querySelector('[data-team-open=leave]');
     leave.hidden=!!setup.leaving;
@@ -8862,7 +9072,7 @@
     const alert=teamJoin?.querySelector('[role=alert]');
     if(!alert)return;
     alert.hidden=!text;
-    alert.textContent=text||'';
+    inlineNotice(alert,text,isError?'bad':'info');
     alert.classList.toggle('am-bad-text',Boolean(text&&isError));
     alert.classList.toggle('am-muted',Boolean(text&&!isError));
   }
@@ -8886,7 +9096,7 @@
       if(fields.action==='team-paired-policy'||fields.action==='team-policy')editingGrant=false;
       const msg=tr(error.message);
       if(isJoin){setTeamJoinAlert(msg,true);}
-      else{status.textContent=msg;status.classList.add('am-bad');}
+      else{inlineNotice(status,msg,'bad');status.classList.add('am-bad');}
       return false;
     }
     finally{serverBusy=false;serverGen++;renderServer();if(draftOpen)renderTaskDraft();}
@@ -8904,19 +9114,44 @@
     const buttons=[...list.querySelectorAll('[role=tab]')];
     for(const [index,button] of buttons.entries()){
       button.onclick=()=>{
-        list.style.setProperty('--am-selected-segment',index);
         buttons.forEach((other,i)=>{
           const active=i===index;
           other.setAttribute('aria-selected',String(active));other.tabIndex=active?0:-1;
           $(other.getAttribute('aria-controls')).hidden=!active;
         });
-        if(button.id==='team-tab-shared'&&server?.member.connected)void loadServer();
-      };
-      button.onkeydown=event=>{
-        const keys={ArrowLeft:(index+buttons.length-1)%buttons.length,ArrowRight:(index+1)%buttons.length,Home:0,End:buttons.length-1};
-        if(Object.hasOwn(keys,event.key)){event.preventDefault();buttons[keys[event.key]].click();buttons[keys[event.key]].focus();}
+        if(button.id==='team-tab-shared')void loadServer();
       };
     }
+  }
+  for(const list of root.querySelectorAll('.am-segmented-tabs')){
+    // Measure only on a switch, before the click handler changes selection.
+    // The active button then owns the highlight through resizes and font changes.
+    list.addEventListener('click',event=>{
+      const next=event.target.closest('button');
+      const current=list.querySelector('button:is([aria-selected=true],[aria-pressed=true])');
+      if(!current||!next||current===next||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+      const from=current.getBoundingClientRect(),to=next.getBoundingClientRect();
+      if(!to.width||from.top!==to.top)return;
+      next.style.setProperty('--am-slide-from','translateX('+(from.left-to.left)+'px) scaleX('+(from.width/to.width)+')');
+      next.dataset.slide='';
+    },true);
+    const clearSlide=event=>{
+      if(event.animationName!=='am-segment-slide')return;
+      event.target.style.removeProperty('--am-slide-from');
+      delete event.target.dataset.slide;
+    };
+    list.addEventListener('animationend',clearSlide);
+    list.addEventListener('animationcancel',clearSlide);
+    list.addEventListener('keydown',event=>{
+      const buttons=[...list.querySelectorAll(':scope > button:not([hidden]):enabled')];
+      const index=buttons.indexOf(event.target);
+      if(index<0||event.defaultPrevented)return;
+      const keys={ArrowLeft:(index+buttons.length-1)%buttons.length,ArrowRight:(index+1)%buttons.length,Home:0,End:buttons.length-1};
+      if(!Object.hasOwn(keys,event.key))return;
+      event.preventDefault();
+      const target=buttons[keys[event.key]];
+      target.click();target.focus();
+    });
   }
   $('team-policy').onchange=()=>{
     editingGrant=true;renderTeamSettings();
@@ -9021,7 +9256,7 @@
   }
   // Automatic updates are set here only, by the owner, on each computer
   // (T-277): no coordinator or other computer can turn them on.
-  let autoUpdateBusy=false;
+  let autoUpdateBusy=false,autoUpdateSaving;
   function renderAutoUpdate(){
     $('auto-update-row').hidden=!server?.auto_update_supported;
     $('auto-update-toggle').setAttribute('aria-checked',String(!!server?.auto_update));
@@ -9031,7 +9266,7 @@
     if(!server||autoUpdateBusy)return;
     const on=!server.auto_update;autoUpdateBusy=true;serverGen++;$('auto-update-status').textContent='';renderAutoUpdate();
     try{const answer=await postAPI('/api/server-action',{action:'auto_update',on},28000);server=answer.result;renderServer();}
-    catch(error){$('auto-update-status').textContent=capital(error.message);}
+    catch(error){inlineNotice($('auto-update-status'),capital(error.message),'bad');}
     finally{autoUpdateBusy=false;serverGen++;renderAutoUpdate();}
   }
   function loadServer(){
@@ -9067,6 +9302,9 @@
           renderTaskList();
           if(selectedShared||(launcherChanged&&selectedTaskRow()))renderThread();
         }
+        // The team tab may have opened while a cheaper poll was in flight.
+        // Fetch the missing details once instead of waiting for the next tick.
+        if(!pairedSetup&&next.member.connected&&$('team-shared').getClientRects().length)return refreshServer();
         return true;
       }
     }
@@ -9083,8 +9321,8 @@
   function note(section,text,bad,fade){
     clearTimeout(noteTimers[section]);
     const part=server?.[section];
-    notes[section]=text?{text:capital(text),bad:!!bad,state:JSON.stringify(part)}:null;
-    if(text&&fade)noteTimers[section]=setTimeout(()=>{notes[section]=null;renderServer();},6000);
+    notes[section]=text?{text:capital(text),bad:!!bad,kind:bad?'bad':fade?'good':'updating',state:JSON.stringify(part)}:null;
+    if(text&&fade)noteTimers[section]=setTimeout(()=>{notes[section]=null;renderServer();},noticeDuration);
     renderNotes();
   }
   let lastMemberOfflineKey='';
@@ -9102,22 +9340,20 @@
     }else if(!offlineKey&&m?.reachable&&lastMemberOfflineKey){
       lastMemberOfflineKey='';
       showError(null);
-      showNotice(tr('Связь с сервером ')+memberServerLabel(m)+tr(' восстановлена'),5000);
+      showNotice(tr('Связь с сервером ')+memberServerLabel(m)+tr(' восстановлена'),'good');
     }
     for(const section of ['host','member','accept']){
       const n=$(section+'-status'),own=notes[section],part=section==='accept'?server?.accept_part:server?.[section];
       if(own&&own.bad&&part&&JSON.stringify(part)!==own.state&&!serverBusy)notes[section]=null;
       const inlineError=section==='member'&&m?.connected&&!m.reachable?null:part?.error?{text:capital(part.error),bad:true}:null;
       const shown=notes[section]||inlineError;
-      n.textContent=shown?.text||'';n.classList.toggle('am-bad',!!shown?.bad);
+      inlineNotice(n,shown?.text,shown?.kind||'bad');n.classList.toggle('am-bad',!!shown?.bad);
     }
   }
   function hideInvitation(){invitation=null;clearInterval(inviteTimer);const d=$('invite-dialog');if(d.open)d.close();}
   const networkModes=['member','host'];
   let preferredNetworkMode=null;
   function showNetworkMode(mode){
-    const group=$('member-tab').parentElement;
-    group.style.setProperty('--am-selected-segment',String(networkModes.indexOf(mode)));
     for(const name of networkModes){
       const selected=name===mode,button=$(name+'-tab');
       button.setAttribute('aria-selected',String(selected));
@@ -9128,14 +9364,7 @@
   for(const mode of networkModes){
     const button=$(mode+'-tab');
     button.addEventListener('click',()=>{
-      button.parentElement.dataset.animated='';
       preferredNetworkMode=mode;showNetworkMode(mode);
-    });
-    button.addEventListener('keydown',event=>{
-      if(!['Home','End','ArrowLeft','ArrowRight'].includes(event.key))return;
-      event.preventDefault();
-      const next=event.key==='Home'?'member':event.key==='End'?'host':mode==='host'?'member':'host';
-      $(next+'-tab').click();$(next+'-tab').focus();
     });
   }
   function renderServer(){
@@ -9172,7 +9401,7 @@
         else if(transfer.state==='uncertain')msg=tr('Результат переноса сервера на «')+target+tr('» не подтверждён. Автоматического повтора нет — проверьте состояние обоих компьютеров.');
         else if(transfer.state==='failed')msg=tr('Не удалось перенести сервер на «')+target+'».'+(transfer.error?' '+transfer.error:'');
         else msg=transfer.error||transfer.state;
-        transferText.textContent=msg;
+        inlineNotice(transferText,msg,({failed:'bad',uncertain:'warning',redirecting:'good',preparing:'updating',copying:'updating'})[transfer.state]||'info');
         transferText.classList.toggle('am-bad',transfer.state==='failed'||transfer.state==='uncertain');
         transferCancel.hidden=!(transfer.state==='preparing'||transfer.state==='copying');
       }
@@ -9300,7 +9529,7 @@
       const r=await postAPI('/api/feedback-clear',{},15000);
       if(view){view.feedback_count=r.result?.left||0;view.feedback_new=r.result?.left||0;}
       $('fb-saved').hidden=true;fbExportLabel();
-      $('fb-status').textContent=tr('Журнал очищен')+(r.result?.left?'. '+tr('Новых отзывов осталось: ')+r.result.left:'');
+      inlineNotice($('fb-status'),tr('Журнал очищен')+(r.result?.left?'. '+tr('Новых отзывов осталось: ')+r.result.left:''),'good');
     });
   }
   function openFeedback(){
@@ -9310,7 +9539,7 @@
   // Large screenshots are scaled down and stored as JPEG, so a remark stays
   // well under the size limit.
   function fbTake(file){
-    if(!file||!/^image\/(png|jpeg|webp)$/.test(file.type)){$('fb-status').textContent=tr('Нужна картинка PNG, JPEG или WebP.');return;}
+    if(!file||!/^image\/(png|jpeg|webp)$/.test(file.type)){inlineNotice($('fb-status'),tr('Нужна картинка PNG, JPEG или WebP.'),'warning');return;}
     const url=URL.createObjectURL(file),img=new Image();
     img.onload=()=>{
       const scale=Math.min(1,1600/img.width),w=Math.round(img.width*scale),h=Math.round(img.height*scale);
@@ -9320,18 +9549,18 @@
       $('fb-thumb').src=data;$('fb-shot-info').textContent=tr('Снимок ')+img.width+'×'+img.height+', '+Math.round(fbImage.data.length*3/4/1024)+tr(' КБ');
       $('fb-shot-empty').hidden=true;$('fb-shot-full').hidden=false;$('fb-status').textContent='';
     };
-    img.onerror=()=>{URL.revokeObjectURL(url);$('fb-status').textContent=tr('Картинку не удалось открыть.');};
+    img.onerror=()=>{URL.revokeObjectURL(url);inlineNotice($('fb-status'),tr('Картинку не удалось открыть.'),'bad');};
     img.src=url;
   }
   async function saveFeedback(){
     const text=$('fb-text').value.trim();
-    if(!text&&!fbImage){$('fb-status').textContent=tr('Напишите, что не так, или приложите снимок.');return;}
-    $('fb-save').disabled=true;$('fb-status').textContent=tr('Сохраняем…');
+    if(!text&&!fbImage){inlineNotice($('fb-status'),tr('Напишите, что не так, или приложите снимок.'),'warning');return;}
+    $('fb-save').disabled=true;inlineNotice($('fb-status'),tr('Сохраняем…'),'updating');
     try{
       await postAPI('/api/feedback',{project:view?.project||'',text,image:fbImage?.data||'',image_type:fbImage?.type||''},15000);
       $('fb-text').value='';fbClear();if(view){view.feedback_count=(view.feedback_count||0)+1;view.feedback_new=(view.feedback_new||0)+1;}fbExportLabel();
-      $('fb-status').textContent=tr('Отзыв сохранён. Спасибо!');
-    }catch(e){$('fb-status').textContent=e.message;}
+      inlineNotice($('fb-status'),tr('Отзыв сохранён. Спасибо!'),'good');
+    }catch(e){inlineNotice($('fb-status'),e.message,'bad');}
     finally{$('fb-save').disabled=false;}
   }
   async function exportFeedback(){
@@ -9342,7 +9571,7 @@
       const r=await postAPI('/api/feedback-export',{},15000);
       if(view)view.feedback_new=0;
       const cut=Math.max(r.result.path.lastIndexOf('/'),r.result.path.lastIndexOf('\\'));$('fb-dir').textContent=tr('Файл сохранён в папке ')+r.result.path.slice(0,cut>0?cut:0)+':';$('fb-path').textContent=r.result.path.slice(cut+1);$('fb-path').title=r.result.path;$('fb-copy').dataset.path=r.result.path;$('fb-copy').removeAttribute('data-copied');$('fb-saved').hidden=false;$('fb-status').textContent='';
-    }catch(e){$('fb-status').textContent=e.message;}
+    }catch(e){inlineNotice($('fb-status'),e.message,'bad');}
     finally{fbExportLabel();}
   }
   function openProjectDialog(fromDraft=false){
@@ -9352,8 +9581,8 @@
   }
   async function createProject(){
     const name=$('project-name').value.trim(),folder=$('project-folder').value.trim();
-    if(!name||!folder){$('project-status').textContent=tr('Укажите название и папку.');return;}
-    $('project-save').disabled=true;$('project-status').textContent=tr('Сохраняем…');
+    if(!name||!folder){inlineNotice($('project-status'),tr('Укажите название и папку.'),'warning');return;}
+    $('project-save').disabled=true;inlineNotice($('project-status'),tr('Сохраняем…'),'updating');
     try{
       await postAPI('/api/project-create',{name,folder});
       const rules=$('project-rules').value.trim();
@@ -9365,7 +9594,7 @@
       if(fromDraft&&draftOpen){renderTaskDraft(name);$('task-draft-text').focus();}
       // Connect the coordinator right away; the result is shown, not retried.
       if(view?.project===name)await connectReadyCoordinators();
-    }catch(error){$('project-status').textContent=error.message;}
+    }catch(error){inlineNotice($('project-status'),error.message,'bad');}
     finally{$('project-save').disabled=false;}
   }
   // The tab saves by itself (owner): the instructions shortly after typing
@@ -9439,7 +9668,7 @@
     syncSelects();
     const status=$('project-settings-load');
     status.hidden=!selection||!!name&&!settingsProjectError;
-    status.textContent=settingsProjectError||(name?'':tr('Загружаем настройки проекта…'));
+    inlineNotice(status,settingsProjectError||(name?'':tr('Загружаем настройки проекта…')),settingsProjectError?'bad':'updating');
     $('project-settings-retry').hidden=!settingsProjectError;
     $('project-none').hidden=!!selection;
     $('project-page-fields').hidden=!name;
@@ -9470,7 +9699,7 @@
       const current=shown()?projectSettingsView():settings;
       const previous={title:current.project_title||name,folder:current.folder||'',rules:current.worker_rules||''}[field];
       if(!input&&field!=='rules'){
-        if(shown())status.textContent=field==='title'?tr('Укажите название.'):tr('Укажите папку.');
+        if(shown())inlineNotice(status,field==='title'?tr('Укажите название.'):tr('Укажите папку.'),'warning');
         return;
       }
       if(input===previous)return;
@@ -9478,7 +9707,7 @@
         if(shown())status.textContent='';
         await postAPI('/api/project-'+field,{name,[field]:input});
         await refreshProjectSettings(name);
-      }catch(error){if(shown())status.textContent=error.message;}
+      }catch(error){if(shown())inlineNotice(status,error.message,'bad');}
     });
   }
   function flushProjectRules(){
@@ -9502,23 +9731,49 @@
   }
   // Installation and sign-in use the agent's own terminal commands.
   // A row note shows for a while, then the row offers its action again.
-  function noteRow(key,text,ms){rowNote.set(key,text);renderAgents();if(ms)setTimeout(()=>{if(rowNote.get(key)===text){rowNote.delete(key);renderAgents();}},ms);}
+  function noteRow(key,text,temporary=false,kind=temporary?'info':'updating'){
+    const item={text,kind};
+    rowNote.set(key,item);renderAgents();
+    if(temporary)setTimeout(()=>{
+      if(rowNote.get(key)===item){rowNote.delete(key);renderAgents();}
+    },noticeDuration);
+  }
   async function installAgent(provider,action='install'){
     const key=provider+(action==='find'?':find':':program');
     noteRow(key,tr('Открываем терминал…'));
-    try{const state=await postAPI(action==='find'?'/api/agent-find':'/api/agent-install',{provider,action});setupPending=true;setupSeen.delete(state.id);await pollSetup();}
+    try{
+      const state=await postAPI(action==='find'?'/api/agent-find':'/api/agent-install',{provider,action});
+      setupSeen.delete(state.id);
+      await pollSetup();
+    }
     catch(error){rowNote.delete(key);renderAgents();showError(error);}
   }
   const setupSeen=new Map(),setupFinishing=new Set(),setupNotes=new Map();
-  let setupPrograms=new Map(),setupPolling=false,setupPending=false;
-  async function pollSetup(){
-    if(setupPolling)return;setupPolling=true;
+  let setupPrograms=new Map(),setupPolling=false,setupQueued=false,setupTimer;
+  // Poll only while waiting for a terminal. Closing it without a receipt
+  // leaves the outcome unknown. Focus still checks for late replies.
+  let setupDeadline=0;
+  async function pollSetup(recheck=true){
+    if(recheck)setupDeadline=Date.now()+5*60*1000;
+    if(setupPolling){setupQueued=true;return;}
+    clearTimeout(setupTimer);
+    setupPolling=true;
+    let pending=true;
     try{
-      const states=await api('/api/agent-setup-status');if(!Array.isArray(states))return;
-      setupPending=states.some(s=>['running','unknown','found'].includes(s.state));
+      const states=await api('/api/agent-setup-status');
+      if(!Array.isArray(states)){pending=false;return;}
+      pending=false;
+      const rediscover=new Set();
       const programs=new Map();
       for(let state of states){
         const {provider,id}=state;if(!id||state.state==='idle')continue;
+        if(state.action==='uninstall'){
+          if(pendingRemovals.get(provider)!==id)continue;
+          if(state.state==='unknown')pending=true;
+          else if(finishRemoval(state))rediscover.add(provider);
+          continue;
+        }
+        if(['running','unknown','found'].includes(state.state))pending=true;
         const key=provider+(state.action==='find'?':find':':program');
         if(state.state==='found'){
           if(!setupFinishing.has(id)){
@@ -9533,13 +9788,13 @@
         if(setupSeen.get(id)===state.state)continue;setupSeen.set(id,state.state);
         rowNote.delete(key);setupNotes.delete(key);
         if(state.state==='running'||state.state==='unknown'){
-          setupNotes.set(key,state.action==='install'
+          setupNotes.set(key,{kind:'warning',text:state.action==='install'
             ?tr('Дождитесь окончания установки в терминале. Если терминал закрыт, откройте настройки агента и нажмите «Найти».')
-            :tr('Дождитесь результата в терминале или выберите файл CLI вручную.'));
+            :tr('Дождитесь результата в терминале или выберите файл CLI вручную.')});
         }else if(state.state==='interrupted'){
-          setupNotes.set(key,state.action==='install'
+          setupNotes.set(key,{kind:'warning',text:state.action==='install'
             ?tr('Установка прервана. Чтобы проверить, появился ли CLI, откройте настройки агента и нажмите «Найти».')
-            :tr('Поиск прерван. Выберите файл CLI вручную.'));
+            :tr('Поиск прерван. Выберите файл CLI вручную.')});
           await loadDiscovery();
         }
         else if(state.state==='connected'){
@@ -9549,20 +9804,31 @@
         }else if(state.state==='failed'){
           noteRow(key,state.action==='install'
             ?tr('Установка не завершилась. Посмотрите сообщение в терминале.')
-            :tr('CLI не найден. Если он установлен, выберите файл вручную.'),15000);
+            :tr('CLI не найден. Если он установлен, выберите файл вручную.'),true,'bad');
           await loadDiscovery();
         }else if(state.state==='unconfirmed'){
           viewSignature='';await refresh();await loadDiscovery();
         }
       }
       const previous=setupPrograms;setupPrograms=programs;
+      if(rediscover.size){
+        viewSignature='';
+        await Promise.all([refresh(),loadDiscovery()]);
+        for(const provider of rediscover){
+          if(!agentChecks.has(provider)&&agentPaths(provider).cli)checkCard(provider,true);
+        }
+      }
       renderAgents();
       for(const [provider,cli] of programs){
         if(previous.get(provider)===cli)continue;
         checkCard(provider,true);
         if(setupProvider===provider&&$('agent-setup').open)openAgentSetup(provider);
       }
-    }catch(_){}finally{setupPolling=false;}
+    }catch(_){}finally{
+      setupPolling=false;
+      if(setupQueued){setupQueued=false;pollSetup(false);}
+      else if(pending&&Date.now()<setupDeadline)setupTimer=setTimeout(()=>pollSetup(false),2000);
+    }
   }
   function trustFolder(provider){
     const folder=view?.folder,selectedProject=view?.project;
@@ -9580,7 +9846,7 @@
       await postAPI('/api/agent-login',{provider,cli,environment});authOpened.set(provider,Date.now());
       noteRow(provider+':auth',provider==='antigravity'
         ?tr('Завершите вход в терминале и вернитесь в Kotel')
-        :tr('Окно входа открыто'),15000);
+        :tr('Окно входа открыто'),true);
     }
     catch(error){rowNote.delete(provider+':auth');renderAgents();showError(error);}
   }
@@ -9593,12 +9859,12 @@
       await postAPI('/api/agent-logout',{provider,cli,environment});
       agentChecks.delete(provider);
       updateOpenAgentLimits();
-      authOpened.set(provider,Date.now());noteRow(provider+':auth',tr('Окно выхода открыто'),15000);
+      authOpened.set(provider,Date.now());noteRow(provider+':auth',tr('Окно выхода открыто'),true);
     },manual);
   }
   window.addEventListener('focus',()=>{
     for(const [provider,at] of authOpened){if(Date.now()-at>=10*60*1000)authOpened.delete(provider);else if(!checking.has(provider))checkCard(provider,true);}
-    if(!paneHost){pollSetup();loadDiscovery();}
+    if(!paneHost){pollSetup(false);loadDiscovery();}
     viewSignature='';refresh();
   });
 
@@ -9615,7 +9881,7 @@
     const {cli}=agentPaths(provider);
     const agent=view?.agents?.find(a=>a.agent===provider);
     const status=$('agent-cli-status'),findNote=rowNote.get(provider+':find')||setupNotes.get(provider+':find')||'';
-    if(status.textContent!==findNote)status.textContent=findNote;
+    inlineNotice(status,findNote?.text,findNote?.kind);
     const previous=$('agent-setup-trust');
     if(!cli||!view?.folder||!agent?.trust?.state||agent.trust.state==='trusted'){
       previous?.remove();return;
@@ -9668,7 +9934,8 @@
   }
   function agentPaths(provider){
     const a=(view?.agents||[]).find(x=>x.agent===provider),found=discovery.find(d=>d.provider===provider);
-    return {provider,cli:a?.cli||setupPrograms.get(provider)||found?.cli||'',environment:a?(a.environment||''):(found?.environment||'')};
+    const cli=a?.cli_missing?(found?.cli!==a.cli?found?.cli:''):a?.cli||setupPrograms.get(provider)||found?.cli;
+    return {provider,cli:cli||'',environment:a?(a.environment||''):(found?.environment||'')};
   }
   // A card check needs only the program: an empty profile is the agent's
   // standard one (T-056). A quiet check shows no error; the card offers «Войти».
@@ -9691,7 +9958,14 @@
   // The window checks the agents by itself once it knows them, so the cards
   // show the version and login without a click.
   function autoCheck(){
-    if(autoChecked||!view||!discoveryLoaded)return;autoChecked=true;
+    if(autoChecked||!view||paneLocation)return;
+    // Registered, enabled programs need no discovery. Check them before
+    // candidates and disabled agents in the single diagnostics queue.
+    for(const a of view.agents||[]){
+      if(activeLimitAgent(a)&&!agentChecks.has(a.agent))checkCard(a.agent,true);
+    }
+    if(!discoveryLoaded)return;
+    autoChecked=true;
     for(const provider of Object.keys(names)){
       if(provider==='local')continue;const s=agentPaths(provider);if(s.cli&&!agentChecks.has(provider))checkCard(provider,true);}
   }
@@ -9705,7 +9979,7 @@
   }
   // The dialog's statuses sit on the line of their button and replace each
   // other there, so the dialog never grows or jumps (owner, T-056).
-  function setStatus(id,text){const n=$(id);n.textContent=text;n.title=text;}
+  function setStatus(id,text){const n=$(id);if(id==='agent-save-status')inlineNotice(n,text,'bad');else n.textContent=text;n.title=text;}
   // Every change saves by itself (owner, T-056, T-061): the program and
   // profile when a field is left or a path is chosen, then the card checks
   // it; the models when their field is left. Only errors are shown.
@@ -9934,7 +10208,7 @@
       if(!stillCurrent())return;
       if(path&&path!==input.value){input.value=path;input.dispatchEvent(new Event('change'));}
       $(status).textContent='';
-    }catch(error){if(stillCurrent())$(status).textContent=pickerError(error);}
+    }catch(error){if(stillCurrent())inlineNotice($(status),pickerError(error),'bad');}
   }
   // The Mac shell's folder picker answers here, into the field that asked.
   let folderTarget='project-folder',folderTargetProject='';
@@ -10119,11 +10393,16 @@
   }
   // The download helper writes progress for the dialog. The window checks
   // often while a transfer is visible and rarely otherwise.
-  let updateProgress=null,progressTimer=0;
+  let updateProgress=null,progressTimer=0,progressReading=false,progressRequested=false;
   async function pollUpdateProgress(){
+    // Native callbacks and the dialog share one read and one polling timer.
+    if(progressReading){progressRequested=true;return;}
     clearTimeout(progressTimer);
+    progressReading=true;
+    progressRequested=false;
     let next=null;
     try{const r=await api('/api/update-progress');if(r?.downloading&&r.total>0)next={version:String(r.version||''),done:Number(r.done)||0,total:Number(r.total)};}catch(_){}
+    finally{progressReading=false;}
     const changed=!!next!==!!updateProgress;
     updateProgress=next;
     // The Mac downloads from GitHub before Sparkle installs: the run shows
@@ -10134,7 +10413,7 @@
     else renderUpdateDialog();
     // A download that just ended may have made an update ready: ask again.
     if(changed&&!next&&!window.webkit?.messageHandlers?.updates)loadSelfUpdate();
-    progressTimer=setTimeout(pollUpdateProgress,next?400:document.hidden?15000:2500);
+    progressTimer=setTimeout(pollUpdateProgress,progressRequested?0:next?400:document.hidden?15000:2500);
   }
   let macUpdate=null;
   window.messengerUpdateStatus = status => {
@@ -10228,7 +10507,7 @@
     $('update-step').textContent=step;
     renderUpdateRunNotice($('update-title').textContent,step);
     $('update-bar-fill').style.setProperty('--am-update-share',String(share));
-    $('update-error').textContent=updateRun.error||'';$('update-error').hidden=!updateRun.error;
+    inlineNotice($('update-error'),updateRun.error||'','bad');$('update-error').hidden=!updateRun.error;
     $('update-actions').hidden=!updateRun.error;
     if(updateRun.error){clearTimeout(updateRunTimer);updateRunTimer=0;}
   }
@@ -10241,15 +10520,20 @@
     updateRunTimer=setTimeout(followUpdate,500);
   }
   async function startUpdate(version='',global=false){
+    if(selfUpdateBusy)return;
+    selfUpdateBusy=true;
     if(!updateRun||global)updateRun={version:version||selfUpdate?.version||'',global};
     Object.assign(updateRun,{error:'',busy:false,back:0});
     if(!updateRun.global&&!$('update-dialog').open)$('update-dialog').showModal();
     renderUpdateDialog();
     try{
+      // A browser-only window has no native callback at relaunch time.
+      await flushWindowPreferences();
       const r=await postAPI('/api/self-update',{action:'update'},15000);
       if(selfUpdate)selfUpdate.state=r.state||'downloading';
       updateRun.busy=true;
     }catch(error){updateRun.error=error.message;renderUpdateDialog();return;}
+    finally{selfUpdateBusy=false;}
     renderSelfUpdate();followUpdate();
   }
   // A Mac: the app's updater does the same steps and reports each one
@@ -10267,7 +10551,7 @@
     $('update-step').textContent=step;
     renderUpdateRunNotice($('update-title').textContent,step);
     $('update-bar-fill').style.setProperty('--am-update-share',String(share));
-    $('update-error').textContent=r.error||'';$('update-error').hidden=!r.error;
+    inlineNotice($('update-error'),r.error||'','bad');$('update-error').hidden=!r.error;
     $('update-actions').hidden=!r.error;
   }
   // Without any word from the app for two minutes the dialog says so and
@@ -10335,8 +10619,10 @@
     saveFeedPosition();
     taskWorkspaceCleared=false;
     if(draftOpen)closeTaskDraft();
-    if(!taskSidebarPreview&&(!combinedTasks()||computer!==''))taskHistories.clear();
+    if(!shared&&!taskSidebarPreview&&(!combinedTasks()||computer!==''))taskHistories.clear();
+    const filter=$('agent-filter').value;
     setProject(name,computer);remember('messenger-project',name);
+    if(shared)$('agent-filter').value=filter;
     paneActive=shared?null:taskPanes.get(task)||null;
     selectedTask=task;selectedShared=shared;feed=initialFeed;feedSignature='';viewSignature='';topTaskScope='';
     openingChat=title?{project,task,shared,title}:null;
@@ -10422,7 +10708,12 @@
   $('shared-note-text').addEventListener('keydown',e=>{
     if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();sendSharedNote();}
   });
-  $('answer-text').addEventListener('input',()=>{sizeAnswer();answerControls();});
+  $('answer-text').addEventListener('input',()=>{
+    const status=$('answer-status'),task=$('compose').dataset.task;
+    if(replies.errors.get(task)===status.textContent)status.replaceChildren();
+    replies.errors.delete(task);
+    sizeAnswer();answerControls();
+  });
   $('answer-send').addEventListener('click',sendAnswer);
   // Enter sends; Shift+Enter adds a line. An IME composition keeps its Enter.
   $('task-stop').addEventListener('click',stopSelectedTask);
@@ -10442,8 +10733,8 @@
   let settingsPointerDismissal=false;
   settingsTrigger.addEventListener('click',()=>{
     $('auto-update-status').textContent='';
-    if(taskSidebarPreview)show('project');
-    else{$('settings-dialog').showModal();renderNotices();loadServer();}
+    if(taskSidebarPreview)show('settings');
+    else{$('settings-dialog').showModal();pollSleepSetting();renderNotices();loadServer();}
   });
   $('settings-menu-update').addEventListener('click',()=>void manualUpdateCheck('local'));
   settingsDialog.addEventListener('close',renderNotices);
@@ -10468,19 +10759,10 @@
     const views=el('div',undefined,'am-settings-views');
     sections.setAttribute('aria-label',tr('Разделы'));
     $('settings-general').hidden=false;
-    const sectionIcons=[
-      ['project',svgIcon(['M4 6h5l2 2h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z'])],
-      ['agents',svgIcon(['M7 7h10a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4v-5a4 4 0 0 1 4-4ZM12 7V3m-2 0h4M8.5 12v1m7-1v1M10 16.5h4'])],
-      ['server',svgIcon(['M9 2h6v5H9zM12 7v5M5 16v-4h14v4M2 16h6v5H2zM16 16h6v5h-6z'])],
-      ['settings',$('settings-open').querySelector('svg').cloneNode(true)],
-    ];
-    for(const [section,icon] of sectionIcons){
-      const button=root.querySelector(`.am-tabs [data-tab=${section}]`);
-      button.prepend(icon);
-      sections.append(button);
-      views.append(root.querySelector(`[data-screen=${section}]`));
-    }
-    sections.querySelector('[data-tab=settings]').before(el('hr',undefined,'am-settings-nav-divider'));
+    const general=$('settings-general');
+    general.prepend($('settings-open').querySelector('svg').cloneNode(true));
+    sections.append(general);
+    views.append($('settings-page'));
     if(nativeHandlers?.composerDictation){
       const voiceTab=el('button',tr('Диктовка'),'am-tab');
       voiceTab.type='button';voiceTab.dataset.tab='voice';voiceTab.setAttribute('aria-pressed','false');
@@ -10501,6 +10783,18 @@
       button.addEventListener('click',()=>show(section));
       sections.append(button);
       views.append($(section+'-page'));
+    }
+    sections.append(el('hr',undefined,'am-settings-nav-divider'));
+    const sectionIcons=[
+      ['project',svgIcon(['M4 6h5l2 2h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z'])],
+      ['agents',svgIcon(['M7 7h10a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4v-5a4 4 0 0 1 4-4ZM12 7V3m-2 0h4M8.5 12v1m7-1v1M10 16.5h4'])],
+      ['server',svgIcon(['M9 2h6v5H9zM12 7v5M5 16v-4h14v4M2 16h6v5H2zM16 16h6v5h-6z'])],
+    ];
+    for(const [section,icon] of sectionIcons){
+      const button=root.querySelector(`.am-tabs [data-tab=${section}]`);
+      button.prepend(icon);
+      sections.append(button);
+      views.append(root.querySelector(`[data-screen=${section}]`));
     }
     const sectionsBottom=el('div',undefined,'am-settings-nav-bottom');
     sectionsBottom.append(el('hr',undefined,'am-settings-nav-divider'),$('fb-open'));
@@ -10527,7 +10821,7 @@
       }
     });
   }
-  $('auto-update-toggle').addEventListener('click',toggleAutoUpdate);
+  $('auto-update-toggle').addEventListener('click',()=>{if(!autoUpdateBusy)autoUpdateSaving=toggleAutoUpdate();});
   function closeSettings(pointer){
     settingsPointerDismissal=pointer;
     settingsDialog.close();
@@ -10545,7 +10839,7 @@
   $('fb-pick').addEventListener('click',()=>$('fb-file').click());
   $('fb-file').addEventListener('change',e=>{fbTake(e.target.files[0]);e.target.value='';});
   $('fb-shot-remove').addEventListener('click',fbClear);
-  $('fb-copy').addEventListener('click',async()=>{const b=$('fb-copy');try{await navigator.clipboard.writeText(b.dataset.path||'');b.setAttribute('data-copied','');}catch(_){$('fb-status').textContent=tr('Скопируйте путь вручную: ')+(b.dataset.path||'');}setTimeout(()=>b.removeAttribute('data-copied'),2000);});
+  $('fb-copy').addEventListener('click',async()=>{const b=$('fb-copy');try{await navigator.clipboard.writeText(b.dataset.path||'');b.setAttribute('data-copied','');}catch(_){inlineNotice($('fb-status'),tr('Скопируйте путь вручную: ')+(b.dataset.path||''),'warning');}setTimeout(()=>b.removeAttribute('data-copied'),2000);});
   $('fb-dialog').addEventListener('paste',e=>{const f=[...(e.clipboardData?.files||[])].find(x=>x.type.startsWith('image/'));if(f){e.preventDefault();fbTake(f);}});
   const fbShot=$('fb-shot');
   fbShot.addEventListener('dragover',e=>{e.preventDefault();fbShot.classList.add('am-drop');});
@@ -10603,8 +10897,9 @@
   $('restart-go').addEventListener('click',()=>{if(restart.ask){restart.wait=true;renderRestart();restartClient(false);}else restartClient(false);});
   $('restart-cut').addEventListener('click',()=>{restart.wait=false;restartClient(true);});
   $('restart-wait-show').addEventListener('click',()=>{restartWaitDetails=true;renderRestart();});
-  $('restart-quit').addEventListener('click',()=>{
+  $('restart-quit').addEventListener('click',async()=>{
     if(restart.wait){restartWaitDetails=false;renderRestart();return;}
+    await flushWindowPreferences();
     window.webkit?.messageHandlers?.app?.postMessage('quit');
   });
   $('restart-copy').addEventListener('click',async()=>{const b=$('restart-copy');try{await navigator.clipboard.writeText(shutdownCommand());b.textContent=tr('Скопировано');}catch(_){b.textContent=tr('Не удалось скопировать');}setTimeout(()=>b.textContent=tr('Скопировать команду'),2000);});
@@ -10658,7 +10953,7 @@
     setInterval(()=>{serverPolls++;if(document.hidden?serverPolls%12===0:(tab==='server'||serverPolls%3===0))loadServer();},5000);
     loadServer();
   }
-  let initialTheme=window.messengerInitialTheme;
+  let initialTheme=window.kotelSettings?.['messenger-theme']||window.messengerInitialTheme;
   if(!initialTheme)try{initialTheme=localStorage.getItem('messenger-theme');}catch(_){}
   const sidebarFilterIcon=taskSidebarPreview?computerFilterIcon:null;
   if(taskSidebarPreview){
@@ -10670,11 +10965,14 @@
     groupSelect.addEventListener('change',()=>{remember('kotel-sidebar-group',groupSelect.value);renderMachines();});
   }
   $('lang-select').value=amLang;enhanceSelect($('lang-select'));enhanceSelect($('theme-select'));enhanceSelect($('project-select'),false,sidebarFilterIcon);enhanceSelect($('project-select-second'));enhanceSelect($('agent-filter'),false,sidebarFilterIcon);enhanceSelect($('stats-project'));enhanceSelect($('stats-agent'));enhanceSelect($('stats-model'));enhanceSelect($('host-scope'));enhanceSelect($('host-address'));
+  for(const id of ['bench-source','bench-cat-select','bench-run-select','bench-compare-select','bench-create-computer','bench-create-preset'])if($(id))enhanceSelect($(id));
   if($('local-ep-engine'))enhanceSelect($('local-ep-engine'));
   if($('local-ep-mem'))enhanceSelect($('local-ep-mem'));
   if($('local-ep-share'))enhanceSelect($('local-ep-share'));
   if($('local-ag-ep'))enhanceSelect($('local-ag-ep'));
   if($('local-ag-harness'))enhanceSelect($('local-ag-harness'));
+  if($('local-ag-level'))enhanceSelect($('local-ag-level'));
+  if($('local-ag-checks'))enhanceSelect($('local-ag-checks'));
   enhanceSelect($('team-policy'));
   enhanceSelect($('project-settings-select'),false,null,$('project-name-control'));
   if(taskSidebarPreview){
@@ -10831,7 +11129,7 @@
           removalError||(model.state==='error'?tr('Не удалось загрузить модель'):
             installed?tr('Загружено'):tr('Не загружено')),installing?'verifying':'downloading');
         if(item.button.dataset.action==='cancel-download'&&(installed||model.state==='error')){
-          downloadNotice('dictation-'+model.id,tr('Диктовка')+' · '+model.name,installed?'':status.textContent);
+          downloadNotice('dictation-'+model.id,tr('Диктовка')+' '+model.name,installed?'':status.textContent);
         }
         const action=installed?'remove-model':downloading||installing?'cancel-download':'download';
         const label=installed?tr('Удалить модель'):action==='cancel-download'?tr('Отменить загрузку'):
@@ -10875,7 +11173,7 @@
       if(input.id==='task-draft-text'){
         return draftOpen&&!draftSending?JSON.stringify(['draft',...['project','computer','model'].map(key=>$('task-draft-'+key).value)]):'';
       }
-      return !draftOpen&&!answering&&selectedTask&&$('compose').dataset.task===selectedTask?
+      return !draftOpen&&!replySending()&&selectedTask&&$('compose').dataset.task===selectedTask?
         JSON.stringify(['answer',project,selectedTask]):'';
     }
     function paint(target,event=''){
@@ -10894,9 +11192,9 @@
       target.display.hidden=!(recording||processing);
       target.meter.hidden=!recording;
       target.caption.textContent=recording||processing?messages[event]:'';
-      target.status.textContent=recording||processing?'':messages[event]||'';
+      inlineNotice(target.status,recording||processing?'':messages[event]||'',['empty','model-not-ready'].includes(event)?'warning':'bad');
       target.status.hidden=!target.status.textContent;
-      if(event==='failed'||event==='empty'){
+      if(!target.status.hidden){
         target.statusTimer=setTimeout(()=>{
           target.status.textContent='';
           target.status.hidden=true;
@@ -11168,8 +11466,7 @@
   function setupConversationAudio(){
     const nativeAudio=nativeHandlers?.conversationAudio;
     if(!paneHost&&hasDesktopSpeech)window.kotelDesktopSpeech=window.createDesktopSpeech(token,
-      payload=>window.kotelConversationAudio(payload),()=>show('speech'),
-      ()=>{if(tab!=='speech')showError(Error(tr('Не удалось озвучить сообщение')));});
+      payload=>window.kotelConversationAudio(payload),()=>show('speech'));
     const bridge=nativeAudio||(paneHost||window).kotelDesktopSpeech;
     if(!bridge)return null;
     const send=(action,fields={})=>bridge.postMessage({action,...fields});
@@ -11207,9 +11504,10 @@
         button.setAttribute('aria-pressed',String(active&&!paused));
       }
     };
+    let playbackFailed=false,speechTimer;
     const speechCaption=(id,text)=>{
       const node=$(id);
-      if(node.textContent!==text)node.textContent=text;
+      if(node.textContent!==text)inlineNotice(node,text,'bad');
     };
     const paintSample=(button,active,name='')=>{
       const mode=active?'stop':'play';
@@ -11230,12 +11528,32 @@
         sample.disabled=playing!=='sample'&&!$('speech-voice').value;
       }
     };
+    // Both bridges clear playing when playback fails. Manual messages
+    // carry [task, time], automatic messages carry [kind, task, event].
+    function playbackTask(id){
+      if(!id.startsWith('['))return '';
+      try{
+        const key=JSON.parse(id);
+        return key.length===2?key[0]:key.length===3?key[1]:'';
+      }catch(_){return '';}
+    }
     const state=payload=>{
+      const failedTask=payload.playback_error&&!playbackFailed?playbackTask(playing):'';
       if(pendingVoice&&payload.selection_request===pendingVoice.request)pendingVoice=null;
       if(!pendingVoice||!nativeAudio){
         playing=payload.playing||'';
         paused=!!payload.paused;
       }
+      if(failedTask&&failedTask===visibleFeedTask()&&$('compose').dataset.task===failedTask&&!$('compose').hidden){
+        const status=$('answer-status');
+        if(!status.textContent){
+          inlineNotice(status,tr('Не удалось озвучить сообщение'),'bad');
+          const current=status.firstElementChild;
+          clearTimeout(speechTimer);
+          speechTimer=setTimeout(()=>{if(status.firstElementChild===current)status.replaceChildren();},noticeDuration);
+        }
+      }
+      playbackFailed=!!payload.playback_error;
       if(paneHost){paintPlayback();return;}
       const voices=payload.voices||[];
       const systemVoices=payload.system_voices||[];
@@ -11289,7 +11607,7 @@
         downloadNote(note,voice.downloading,voice.transferred,voice.size,tr('Загрузка голоса')+' '+voice.name,
           voice.installed?tr('Загружено'):tr('Не загружено'),voice.download_phase);
         if(button.dataset.action==='cancel'&&!voice.downloading&&(voice.installed||payload.download_error)){
-          downloadNotice('speech-'+voice.id,tr('Озвучка')+' · '+voice.name,voice.installed?'':tr('Не удалось загрузить голос'));
+          downloadNotice('speech-'+voice.id,tr('Озвучка')+' '+voice.name,voice.installed?'':tr('Не удалось загрузить голос'));
         }
         const action=voice.downloading?'cancel':voice.installed?'remove':'download';
         const label=voice.downloading?tr('Отменить загрузку'):voice.installed?tr('Удалить голос'):tr('Загрузить');
@@ -11308,7 +11626,8 @@
       const testRow=$('notification-test-row'),testStatus=$('notification-test-status');
       testRow.hidden=false;
       $('notification-test').addEventListener('click',()=>{
-        testStatus.textContent='';
+        testStatus.replaceChildren();
+        $('window-setup-notification-status')?.replaceChildren();
         send('notification-test',{caption:tr('Тестовое уведомление от Kotel')});
       });
       window.kotelNotificationResult=result=>{
@@ -11318,8 +11637,10 @@
           'alerts-off':tr('Включите баннеры Kotel в Системных настройках macOS'),
           error:tr('Не удалось отправить уведомление'),
         }[result]||'';
-        testStatus.textContent=caption;
-        if($('window-setup-notification-status'))$('window-setup-notification-status').textContent=caption;
+        const kind=result==='sent'?'good':result==='error'?'bad':'warning';
+        inlineNotice(testStatus,caption,kind);
+        const setupStatus=$('window-setup-notification-status');
+        if(setupStatus)inlineNotice(setupStatus,caption,kind);
       };
       window.kotelCheckBackgroundNotifications=()=>{
         if(!notificationsEnabled())return;
@@ -11410,10 +11731,10 @@
     window.taskFiles.saved=(...args)=>{saveResult(...args);forEachPaneWindow(child=>child.taskFiles?.saved(...args));};
   }
   centreControlText();
-  applyTheme(paneHost?.document.documentElement.dataset.theme||initialTheme||'system');
+  applyTheme(paneHost?.document.documentElement.dataset.theme||initialTheme||'system',!paneLocation&&!!window.kotelSettings?.['messenger-theme']&&initialTheme!==window.messengerInitialTheme);
   const chatFont=$('chat-font-select');
-  chatFont.value=paneHost?.document.getElementById('am-concept')?.dataset.chatFont||window.messengerInitialChatFont||recall('messenger-chat-font');
-  applyChatFont();
+  chatFont.value=paneHost?.document.getElementById('am-concept')?.dataset.chatFont||window.kotelSettings?.['messenger-chat-font']||window.messengerInitialChatFont||recall('messenger-chat-font');
+  applyChatFont(!paneLocation&&!!window.kotelSettings?.['messenger-chat-font']&&chatFont.value!==window.messengerInitialChatFont);
   enhanceSelect(chatFont);
   chatFont.addEventListener('change',()=>applyChatFont(true));
   const noticeDismissal=$('notice-dismissal');
@@ -11422,12 +11743,16 @@
   noticeDismissal.addEventListener('change',()=>{
     noticeMode=noticeDismissal.value;
     remember(noticePreference,noticeMode);
-    notices.forEach(scheduleNoticeClose);renderNotices();
+    rescheduleNotices();scheduleToast(actionNotice,'notice');scheduleToast(actionError,'error');renderToasts();
   });
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>{if(document.documentElement.dataset.theme==='system')applyTheme('system');});
   $('theme-select').addEventListener('change',()=>applyTheme($('theme-select').value,true));
   // The language applies on reload: every text is drawn again in it (T-059).
-  $('lang-select').addEventListener('change',()=>{try{localStorage.setItem('messenger-lang',$('lang-select').value);}catch(_){}location.reload();});
+  $('lang-select').addEventListener('change',async()=>{
+    remember('messenger-lang',$('lang-select').value);
+    await flushWindowPreferences();
+    location.reload();
+  });
   const gutterObserver=new ResizeObserver(entries=>{requestAnimationFrame(()=>{
     for(const {target} of entries){
       if(!target.getClientRects().length)continue;
@@ -11437,7 +11762,7 @@
       if(target.style.getPropertyValue('--am-gutter')!==value)target.style.setProperty('--am-gutter',value);
     }
   });});
-  root.querySelectorAll('.am-screen:not(.am-settings-views > .am-screen),.am-queue-list,.am-dialog-body:not(#agent-setup > .am-dialog-body),.am-machines,.am-stats-reports,.am-answer-queue > ol').forEach(element=>gutterObserver.observe(element));
+  root.querySelectorAll('.am-screen:not(.am-settings-views > .am-screen),.am-queue-list,.am-dialog-body:not(#agent-setup > .am-dialog-body),.am-machines,.am-stats-reports,.am-bench-scroll,.am-bench-participants,.am-answer-queue > ol').forEach(element=>gutterObserver.observe(element));
   function saveFeedPosition(){
     const recent=recentTaskFeeds.get(feedShown);
     if(recent?.snapshot===feed&&feedShown===selectedTask&&!draftOpen&&chatHasLayout()&&
@@ -11467,7 +11792,6 @@
     saveFeedPosition();
     toBottomState();
   },{passive:true});
-  const historyLead=120;
   let historyPull=0,historyRoute='',historyGestureAt=0,historyTouchY=0,historyGestureUsed=false,historyEdge=null;
   function historyScrollRoute(){
     if(draftOpen||tab!=='tasks')return '';
@@ -11483,13 +11807,21 @@
     const chat=sharedChat;
     const shared=chat&&sharedChatCurrent(chat);
     if(!route||distance<=0||taskThread.scrollTop>historyLead||historyGestureUsed)return;
-    if(shared?(!chat.before||chat.loadingOlder||chat.olderFailed):(!feed?.history_before||localHistory?.matches(feed)))return;
+    if(shared?((!chat.before&&!chat.olderFailed)||chat.loadingOlder):(!feed?.history_before||localHistory?.matches(feed)))return;
     historyPull+=distance;
     if(!immediate&&historyPull<minimum)return;
     historyPull=0;historyGestureUsed=true;
-    if(shared){chat.followEnd=false;void loadSharedChat(chat,true);}
+    if(shared){
+      chat.followEnd=false;
+      const refresh=chat.olderFailed==='refresh';
+      void loadSharedChat(chat,!refresh,refresh);
+    }
     else void loadOlderLocalFeed();
   }
+  taskThread.addEventListener('pointerdown',event=>{
+    if(event.target===taskThread&&event.pointerType==='mouse'&&taskThread.scrollTop>historyLead)
+      historyEdge={route:historyScrollRoute(),until:performance.now()+3000};
+  });
   taskThread.addEventListener('wheel',event=>{
     if(!event.ctrlKey)pullHistory(-event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?taskThread.clientHeight:1),false,0);
   },{passive:true});
@@ -11507,7 +11839,7 @@
   for(const type of ['wheel','pointerdown','keydown'])
     taskThread.addEventListener(type,cancelReplyEndCheck,{capture:true,passive:true});
   window.addEventListener('online',resumeSharedChatRead);
-  setInterval(pollSharedChat,1000);
+  if(!paneLocation)setInterval(pollSharedChat,1000);
   $('to-bottom').addEventListener('click',()=>{const t=$('thread');t.scrollTo({top:t.scrollHeight,behavior:'smooth'});});
   // A prefetched transcript may first render in a hidden pane with no layout.
   function chatHasLayout(){
@@ -11542,14 +11874,12 @@
   }));
   chatSizeObserver.observe(chatFooter);
   chatSizeObserver.observe($('thread'));
-  new ResizeObserver(updateNoticeTooltips).observe($('notices'));
   if(taskSidebarPreview&&!paneLocation){
-    try{
-      for(const saved of JSON.parse(recall('kotel-task-panes')||'[]')){
-        if(saved?.id&&saved.project&&saved.title)openTaskPane(saved,saved.project,saved.placement==='tab'?'tab':'alongside',true);
-      }
-      paneActive=taskPanes.get(recall('kotel-active-pane'))||taskPanes.values().next().value||null;
-    }catch(_){}
+    const tabs=workspace.readTabs();
+    for(const saved of tabs)openTaskPane(saved,saved.project,saved.placement==='tab'?'tab':'alongside',true);
+    paneActive=taskPanes.get(recall('kotel-active-pane'))||taskPanes.values().next().value||null;
+    // Discard invalid or duplicate leaves before any tab can be activated.
+    try{paneTree=trimPaneTree(paneTree,new Set(taskPanes.keys()));}catch(_){paneTree=null;}
   }
   // Sleep preference is owned by the local client, so closing the window
   // doesn't release the hold while an agent is still running.
@@ -11566,28 +11896,56 @@
   preferencesPanel.append(sleepSetting);
   projectOptions(sleepSelect,sleepOptions,'off');
   enhanceSelect(sleepSelect);
-  let sleepState=null,sleepSaving=false,sleepRead=0;
+  let sleepState=null,sleepSaving=null,sleepRead=0,sleepInFlight=null;
   function renderSleep(){
     if(!sleepState)return;
     sleepSetting.hidden=false;
-    sleepSelect.value=sleepState.mode;syncSelects();
+    sleepSelect.value=sleepState.mode;selectViews.get(sleepSelect.id)?.sync();
+  }
+  // The supervisor enforces the mode. Only its visible picker needs polling.
+  function pollSleepSetting(){
+    if(document.hidden||!settingsDialog.open||(taskSidebarPreview&&tab!=='settings'))return;
+    return loadSleep();
   }
   async function loadSleep(){
-    if(sleepSaving)return;
+    if(sleepSaving||sleepInFlight===sleepRead)return;
     const read=++sleepRead;
+    sleepInFlight=read;
     try{
       const state=await api('/api/sleep-mode');
-      if(read===sleepRead&&sleepOptions.some(([value])=>value===state?.mode)){sleepState=state;renderSleep();}
+      if(read===sleepRead&&sleepOptions.some(([value])=>value===state?.mode)){
+        const changed=state.mode!==sleepState?.mode;
+        sleepState=state;
+        if(changed)renderSleep();
+      }
     }catch(_){}
+    finally{if(sleepInFlight===read)sleepInFlight=null;}
   }
-  async function saveSleep(mode){
-    if(sleepSaving)return;
-    sleepSaving=true;++sleepRead;
-    try{sleepState=await postAPI('/api/sleep-mode',{mode});}
-    catch(error){showError(error);}
-    finally{sleepSaving=false;renderSleep();loadSleep();}
+  function saveSleep(mode){
+    // Serialize explicit choices so a slow response cannot undo a newer one.
+    ++sleepRead;
+    const write=(sleepSaving||Promise.resolve()).then(async()=>{
+      try{sleepState=await postAPI('/api/sleep-mode',{mode});}
+      catch(error){showError(error);}
+      if(sleepSaving===write){sleepSaving=null;renderSleep();loadSleep();}
+    });
+    sleepSaving=write;
   }
   sleepSelect.addEventListener('change',()=>saveSleep(sleepSelect.value));
+
+  let defaultModelSaving;
+  async function flushWindowPreferences(){
+    // Finish edits with the same behavior as leaving the project tab.
+    if(tab==='project'){
+      $('project-page-name').blur();
+      $('project-page-folder').blur();
+      flushProjectRules();
+    }
+    // Each writer owns its error reporting. Never resubmit on a lost reply.
+    await Promise.allSettled([projectSaving,machineOrderSave,sleepSaving,autoUpdateSaving,defaultModelSaving]);
+    await flushPreferences();
+  }
+  if(!paneLocation)window.messengerFlushPreferences=flushWindowPreferences;
 
   const windowSetupEnabled=root.dataset.windowSetup==='on';
   const setupDialog=el('dialog',undefined,'am-session-dialog am-window-setup');
@@ -11667,8 +12025,9 @@
   const setupModel=setupSelect('window-setup-model',tr('Модель по умолчанию'),async model=>{
     if(!model||setupBusy)return;
     setupBusy=true;renderSetupAgent();
-    try{await saveDefaultTaskModel(model);setupStatus.textContent='';}
-    catch(error){setupStatus.textContent=error.message;}
+    defaultModelSaving=saveDefaultTaskModel(model);
+    try{await defaultModelSaving;setupStatus.textContent='';}
+    catch(error){inlineNotice(setupStatus,error.message,'bad');}
     finally{setupBusy=false;renderSetupAgent();}
   },true);
   const agentPrefs=el('div',undefined,'am-prefs');
@@ -11680,7 +12039,7 @@
   setupActions(agentStep,setupCheck,setupManageAgents,setupButton(tr('Открыть чат'),()=>finishWindowSetup(true)));
   function renderSetupAgent(){
     if(!setupDialog.open||setupPage!==1)return;
-    const agents=(view?.agents||[]).filter(agent=>names[agent.agent]&&agent.cli&&!agent.paused);
+    const agents=(view?.agents||[]).filter(agent=>names[agent.agent]&&agent.cli&&!agent.paused&&!agent.cli_missing);
     const providers=agents.map(agent=>[agent.agent,names[agent.agent]]);
     const savedProvider=defaultTaskModel.split(':',1)[0];
     if(!providers.some(([id])=>id===setupProviderChoice)){
@@ -11725,7 +12084,6 @@
   setupNotificationSettings.hidden=!conversationAudio;
   setupActions(notificationsStep,setupNotificationSettings,setupButton(tr('Проверить уведомление'),()=>{
     if(conversationAudio){
-      setupNotificationStatus.textContent='';
       $('notification-test').click();
     }else addNotice('window-setup-test-'+Date.now(),'info',tr('Тестовое уведомление Kotel'),'');
   }));
@@ -11788,7 +12146,7 @@
   async function finishWindowSetup(start=false,personal=false){
     if(setupBusy)return;
     setupBusy=true;
-    setupStatus.textContent=tr('Сохраняем…');
+    inlineNotice(setupStatus,tr('Сохраняем…'),'updating');
     try{
       let name=start?(personal?'':view?.project):'';
       if(start&&!name){
@@ -11800,7 +12158,7 @@
       setupPage=0;setupProviderChoice='';setupOpenedProject='';
       if(start)await openSetupChat(name);
       else (setupFromSettings?openSetup:$('settings-open')).focus();
-    }catch(error){setupStatus.textContent=error.message;}
+    }catch(error){inlineNotice(setupStatus,error.message,'bad');}
     finally{setupBusy=false;}
   }
   setupDialog.addEventListener('cancel',event=>{event.preventDefault();finishWindowSetup();});
@@ -11814,7 +12172,7 @@
       if(!windowSetupEnabled||setupOpened)return;
       if(resume==='settings'){
         if(taskSidebarPreview)show('settings');
-        else if(!$('settings-dialog').open)$('settings-dialog').showModal();
+        else if(!$('settings-dialog').open){$('settings-dialog').showModal();pollSleepSetting();}
       }
       if(state?.pending||resume==='settings')showWindowSetup(0,resume==='settings');
     }).catch(()=>{});
@@ -11851,8 +12209,29 @@
     };
     if(detachedChat)window.messengerPaneVisible(true);
     // Keep explicit selection even when the task is outside the current history page.
-    setInterval(()=>{if(embeddedChatVisible){updateTimers();if(!windowWatch||Date.now()-lastWindowRefresh>=15000)refresh();}},2000);
-    setInterval(pollActiveFeed,500);
+    if(paneHost){
+      window.messengerStoreReply=()=>storePreviousReply(true);
+      window.messengerCanDiscardPane=()=>{
+        const box=$('answer-text');
+        return !box.value&&!composerAttachments.get(box)?.length&&!draftOpen&&!replySending()&&
+          !replies.errors.has(selectedTask)&&!stopSubmissions.has(selectedTask)&&!queueActions.size&&
+          ![...recallingNotes.values()].some(recall=>recall.task===selectedTask)&&
+          !localHistory&&recentTaskFeeds.get(selectedTask)?.top==null;
+      };
+      // Use the owner's clocks, including when a server lacks change watches.
+      window.messengerPollActiveFeed=pollActiveFeed;
+      window.messengerPollPane=(due,snapshot)=>{
+        if(!embeddedChatVisible)return;
+        updateTimers();
+        if(!windowWatch||lastWindowRefresh<=due)return refresh(!windowWatch,snapshot);
+      };
+    }else{
+      setInterval(()=>{
+        updateTimers();
+        if(!windowWatch||Date.now()-lastWindowRefresh>=15000)refresh();
+      },2000);
+      setInterval(pollActiveFeed,500);
+    }
     window.addEventListener('storage',event=>{
       if(['voice-mode','voice-language','voice-silence'].includes(event.key)&&event.newValue!=null){
         $(event.key).value=event.newValue;syncSelects();
@@ -11863,11 +12242,13 @@
     return;
   }
   window.messengerPaneServer=()=>server;
-  loadSleep();setInterval(loadSleep,5000);
-  show('tasks');loadMachineOrder();refresh();loadDiscovery();pollSetup();setInterval(()=>{if(setupPending)pollSetup();},2000);
+  importPreferences();
+  loadSleep();setInterval(pollSleepSetting,5000);
+  document.addEventListener('visibilitychange',pollSleepSetting);
+  show('tasks');loadMachineOrder();refresh();loadDiscovery();pollSetup();
   setInterval(updateTimers,1000);
   setInterval(loadProjectActivity,3000);
-  setInterval(()=>{if(!windowWatch||Date.now()-lastWindowRefresh>=15000)refresh();},2000);
+  setInterval(pollWindowViews,2000);
   setInterval(pollActiveFeed,500);
   setInterval(loadDiscovery,60000);setInterval(()=>{if(tab==='stats'&&!document.hidden)loadStats();},15000);
   document.addEventListener('visibilitychange',()=>{syncTaskPanes();if(document.hidden)return;resumeSharedChatRead();updateTimers();loadServer();loadProjectActivity();if(tab==='stats')loadStats();});

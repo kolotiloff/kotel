@@ -57,6 +57,7 @@ func TestProfileEnvReplacesInheritedProfile(t *testing.T) {
 func TestStandardProfileDoesNotOverrideLogin(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	claudeDir := filepath.Join(home, ".claude")
 	if err := os.Mkdir(claudeDir, 0o700); err != nil {
 		t.Fatal(err)

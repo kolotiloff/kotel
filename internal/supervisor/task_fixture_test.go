@@ -203,7 +203,8 @@ func taskWorkerFixture(mode string) int {
 				return 7
 			}
 			model := fmt.Sprintf(`{"timestamp":%q,"type":"turn_context","payload":{"model":"gpt-6.2-astra","effort":"high"}}`, at.UTC().Format(time.RFC3339Nano))
-			if err := os.WriteFile(filepath.Join(dir, "rollout-fixture-"+session+".jsonl"), []byte(model+"\n"), 0600); err != nil {
+			window := fmt.Sprintf(`{"timestamp":%q,"type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"total_tokens":223},"model_context_window":475}}}`, at.UTC().Format(time.RFC3339Nano))
+			if err := os.WriteFile(filepath.Join(dir, "rollout-fixture-"+session+".jsonl"), []byte(model+"\n"+window+"\n"), 0600); err != nil {
 				return 7
 			}
 		}
@@ -277,7 +278,11 @@ func taskWorkerFixture(mode string) int {
 		if appServer {
 			notify("turn/completed", map[string]any{"turn": map[string]any{"id": "fixture-turn", "status": "completed"}})
 		} else if codex {
-			emit(map[string]any{"type": "turn.completed"})
+			event := map[string]any{"type": "turn.completed"}
+			if mode == "report-model" {
+				event["usage"] = map[string]any{"input_tokens": 200, "cached_input_tokens": 120, "output_tokens": 40}
+			}
+			emit(event)
 		} else {
 			emit(map[string]any{"type": "result", "subtype": "success", "is_error": false, "session_id": session})
 		}

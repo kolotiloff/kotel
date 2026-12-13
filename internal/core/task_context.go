@@ -97,6 +97,16 @@ func (s *Store) noteTaskContext(run string, window *ContextWindow, telemetry *lo
 			if telemetry == nil && (old.Window == nil && window == nil || old.Window != nil && window != nil && *old.Window == *window) {
 				return nil
 			}
+			// A usage-only update carries forward the most recent window
+			// of this run, including an explicit reset after compaction.
+			if telemetry != nil && window == nil {
+				next.Window = old.Window
+				if old.Window != nil {
+					reading := *telemetry
+					reading.ContextUsed, reading.ContextCapacity = old.Window.UsedTokens, old.Window.CapacityTokens
+					next.Telemetry = &reading
+				}
+			}
 			next.Sequence = old.Sequence + 1
 		}
 		if err := writeTaskContext(tx, task, next); err != nil {
@@ -108,8 +118,8 @@ func (s *Store) noteTaskContext(run string, window *ContextWindow, telemetry *lo
 		}
 		// Long sessions keep full history locally. Bound the replicated
 		// suffix so a snapshot cannot block the network mailbox.
-		if telemetry != nil && len(telemetry.Steps) > 64 {
-			recent := *telemetry
+		if next.Telemetry != nil && len(next.Telemetry.Steps) > 64 {
+			recent := *next.Telemetry
 			recent.Steps = recent.Steps[len(recent.Steps)-64:]
 			next.Telemetry = &recent
 		}

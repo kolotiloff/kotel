@@ -80,6 +80,8 @@ type UsageDayAgent struct {
 
 // UsageStats is the window's statistics page.
 type UsageStats struct {
+	Reported int      `json:"reported,omitempty"`
+	Missing  []string `json:"missing,omitempty"`
 	Since    string   `json:"since"`
 	Project  string   `json:"project,omitempty"`
 	Projects []string `json:"projects,omitempty"`
@@ -102,8 +104,8 @@ type UsageStats struct {
 	Models []UsageGroup `json:"models"`
 }
 
-// UsageFilter limits statistics by project, agent and model. Peer summaries
-// are per agent only, so project or model filters use known task records.
+// UsageFilter limits statistics by project, agent and model. A scoped
+// report can supplement local records only for the executor's projects.
 type UsageFilter struct {
 	Project  string
 	Projects []string
@@ -165,11 +167,29 @@ func usageTaskDuration(local bool, finished, started, observedStart string, remo
 	return duration, duration != nil
 }
 
-// rankUsageTasks can reuse the input for the next order after copying the page.
-func rankUsageTasks(tasks []UsageTask, less func(a, b UsageTask) bool) []UsageTask {
-	sort.Slice(tasks, func(i, j int) bool { return less(tasks[i], tasks[j]) })
-	page := tasks[:min(len(tasks), MaxUsageTop)]
-	return append(make([]UsageTask, 0, len(page)), page...)
+// Each sort order only displays its first ten rows. Keep the ordered
+// prefix as records arrive instead of sorting six full task lists.
+func addUsageRank(page []UsageTask, task UsageTask, before func(a, b UsageTask) bool) []UsageTask {
+	if len(page) == MaxUsageTop && !before(task, page[len(page)-1]) {
+		return page
+	}
+	at := sort.Search(len(page), func(i int) bool { return before(task, page[i]) })
+	if len(page) < MaxUsageTop {
+		page = append(page, UsageTask{})
+	}
+	copy(page[at+1:], page[at:])
+	page[at] = task
+	return page
+}
+
+// A UTC timestamp with fractional seconds sorts before the same second
+// ending in Z. At a whole-second boundary use the inclusive prefix so
+// entries such as 00:00:00.250Z are counted from the start of the day.
+func usageLowerBound(since time.Time) string {
+	if since.Nanosecond() == 0 {
+		return since.UTC().Format("2006-01-02T15:04:05")
+	}
+	return since.UTC().Format(time.RFC3339Nano)
 }
 
 // UsageStats sums what tasks spent at or after since (T-068, T-076).
@@ -186,15 +206,19 @@ func (s *Store) UsageStats(since time.Time, loc *time.Location, computer string)
 
 // UsageStatsFiltered applies the requested project, agent and model filters.
 func (s *Store) UsageStatsFiltered(since time.Time, loc *time.Location, computer string, filter UsageFilter) (UsageStats, error) {
+	return s.UsageStatsWithReports(since, loc, computer, filter, nil)
+}
+
+func (s *Store) UsageStatsWithReports(since time.Time, loc *time.Location, computer string, filter UsageFilter, reports map[string]ScopedUsageReport) (UsageStats, error) {
 	out := UsageStats{Since: since.UTC().Format(time.RFC3339Nano), Project: filter.Project, Projects: filter.Projects, Agents: []UsageGroup{}, Computers: []UsageGroup{}, Days: []UsageDay{}, Top: []UsageTask{}, Recent: []UsageTask{}, Models: []UsageGroup{}, Agent: filter.Agent, Model: filter.Model}
 	if !ValidUsageProjects(filter.Project, filter.Projects, true) {
 		return out, fmt.Errorf("invalid project scope")
 	}
-	err := s.tx(func(tx *sql.Tx) error {
-		local, err := localComputer(tx)
-		if err != nil {
-			return err
-		}
+	local, err := s.ComputerID()
+	if err != nil {
+		return out, err
+	}
+	err = s.readTx(func(tx *sql.Tx) error {
 		localName, err := computerName(tx)
 		if err != nil {
 			return err
@@ -255,10 +279,74 @@ func (s *Store) UsageStatsFiltered(since time.Time, loc *time.Location, computer
 			}
 		}
 		models := map[string]*UsageGroup{}
-		var used, dated, timed []UsageTask
+		byDate := func(newest bool) func(a, b UsageTask) bool {
+			return func(a, b UsageTask) bool {
+				x, y := a.atTime, b.atTime
+				if x.Equal(y) {
+					return a.ID < b.ID
+				}
+				if x.IsZero() || y.IsZero() {
+					return !x.IsZero()
+				}
+				if newest {
+					return x.After(y)
+				}
+				return x.Before(y)
+			}
+		}
+		byValue := func(value func(UsageTask) int64, largest bool) func(a, b UsageTask) bool {
+			return func(a, b UsageTask) bool {
+				x, y := value(a), value(b)
+				if x == y {
+					return a.ID < b.ID
+				}
+				if largest {
+					return x > y
+				}
+				return x < y
+			}
+		}
+		tokens := func(t UsageTask) int64 { return t.Tokens }
+		duration := func(t UsageTask) int64 { return *t.DurationMS }
+		newest, oldest := byDate(true), byDate(false)
+		most, fewest := byValue(tokens, true), byValue(tokens, false)
+		longest, shortest := byValue(duration, true), byValue(duration, false)
+		out.Ranked = map[string][]UsageTask{"oldest": {}, "fewest": {}, "longest": {}, "shortest": {}}
 		broker, err := currentBroker(tx)
 		if err != nil {
 			return err
+		}
+		covered := map[[2]string]bool{}
+		if len(reports) > 0 {
+			self, err := metaValue(tx, "net_self")
+			if err != nil {
+				return err
+			}
+			for _, p := range peers {
+				r, ok := reports[p.ID]
+				if !ok || !wanted(p.ID) || r.Broker != broker || r.Self != self {
+					continue
+				}
+				if r.Usage == nil || p.Reconnecting || p.Ready == nil || !p.Ready.SharedReports || !containsProjects(p.Ready.Projects, r.Projects) {
+					out.Missing = append(out.Missing, p.Name)
+					continue
+				}
+				out.Reported++
+				for _, project := range r.Projects {
+					covered[[2]string{p.ID, project}] = true
+				}
+				for _, u := range r.Usage.Days {
+					count(p.ID, p.Name, false, u.Agent, u.Day, u.Tasks, u.Input, u.Cached, u.Output)
+				}
+				for key, total := range r.Usage.Models {
+					m := models[key]
+					if m == nil {
+						m = &UsageGroup{Key: key, Name: key}
+						models[key] = m
+					}
+					m.addN(total.Tasks, total.InputTokens, total.CachedTokens, total.OutputTokens)
+				}
+			}
 		}
 		query := `SELECT t.id,t.title,t.project,t.provider,COALESCE(t.remote_peer,''),COALESCE(t.remote_broker,''),COALESCE(t.remote_name,''),
  COALESCE(t.finished_at,t.updated_at),t.usage_input,t.usage_cached,t.usage_output,
@@ -309,7 +397,8 @@ func (s *Store) UsageStatsFiltered(since time.Time, loc *time.Location, computer
 				}
 				// The model list counts every known task of the agent, whatever
 				// model is chosen, so another model can be picked.
-				if task.Model != "" {
+				fromExecutor := covered[[2]string{peer, task.Project}]
+				if task.Model != "" && !fromExecutor {
 					m := models[task.Model]
 					if m == nil {
 						m = &UsageGroup{Key: task.Model, Name: task.Model}
@@ -325,15 +414,18 @@ func (s *Store) UsageStatsFiltered(since time.Time, loc *time.Location, computer
 				task.Computer = name
 				task.UsageMissing = !usageSeen
 				task.atTime, _ = time.Parse(time.RFC3339Nano, task.At)
-				dated = append(dated, task)
+				out.Recent = addUsageRank(out.Recent, task, newest)
+				out.Ranked["oldest"] = addUsageRank(out.Ranked["oldest"], task, oldest)
 				if task.DurationMS != nil {
-					timed = append(timed, task)
+					out.Ranked["longest"] = addUsageRank(out.Ranked["longest"], task, longest)
+					out.Ranked["shortest"] = addUsageRank(out.Ranked["shortest"], task, shortest)
 				}
 				if !usageSeen {
 					continue
 				}
-				used = append(used, task)
-				if _, ok := reported[peer]; peer != "" && ok {
+				out.Top = addUsageRank(out.Top, task, most)
+				out.Ranked["fewest"] = addUsageRank(out.Ranked["fewest"], task, fewest)
+				if _, ok := reported[peer]; fromExecutor || peer != "" && ok {
 					continue // counted from that computer's own report
 				}
 				day := ""
@@ -345,7 +437,7 @@ func (s *Store) UsageStatsFiltered(since time.Time, loc *time.Location, computer
 			return rows.Err()
 		}
 		for _, project := range filter.projectNames() {
-			if err := s.visitProjectTaskRows(tx, project, query, []any{out.Since, project, project}, visit); err != nil {
+			if err := s.visitProjectTaskRows(tx, project, query, []any{usageLowerBound(since), project, project}, visit); err != nil {
 				return err
 			}
 		}
@@ -381,43 +473,6 @@ func (s *Store) UsageStatsFiltered(since time.Time, loc *time.Location, computer
 		byTokens(out.Agents)
 		byTokens(out.Computers)
 		byTokens(out.Models)
-		byDate := func(newest bool) func(a, b UsageTask) bool {
-			return func(a, b UsageTask) bool {
-				x, y := a.atTime, b.atTime
-				if x.Equal(y) {
-					return a.ID < b.ID
-				}
-				if x.IsZero() || y.IsZero() {
-					return !x.IsZero()
-				}
-				if newest {
-					return x.After(y)
-				}
-				return x.Before(y)
-			}
-		}
-		byValue := func(value func(UsageTask) int64, largest bool) func(a, b UsageTask) bool {
-			return func(a, b UsageTask) bool {
-				x, y := value(a), value(b)
-				if x == y {
-					return a.ID < b.ID
-				}
-				if largest {
-					return x > y
-				}
-				return x < y
-			}
-		}
-		tokens := func(t UsageTask) int64 { return t.Tokens }
-		duration := func(t UsageTask) int64 { return *t.DurationMS }
-		out.Top = rankUsageTasks(used, byValue(tokens, true))
-		out.Recent = rankUsageTasks(dated, byDate(true))
-		out.Ranked = map[string][]UsageTask{
-			"oldest":   rankUsageTasks(dated, byDate(false)),
-			"fewest":   rankUsageTasks(used, byValue(tokens, false)),
-			"longest":  rankUsageTasks(timed, byValue(duration, true)),
-			"shortest": rankUsageTasks(timed, byValue(duration, false)),
-		}
 		start := since.In(loc)
 		first := time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, loc)
 		last := time.Now().In(loc)
@@ -442,11 +497,11 @@ const MaxUsageDays = 31
 // another computer are left out: that computer reports them.
 func (s *Store) UsageDaily(since time.Time, loc *time.Location) ([]UsageDayAgent, error) {
 	out := []UsageDayAgent{}
-	err := s.tx(func(tx *sql.Tx) error {
+	err := s.readTx(func(tx *sql.Tx) error {
 		query := `SELECT provider,COALESCE(finished_at,updated_at),usage_input,usage_cached,usage_output FROM tasks
  WHERE usage_seen=1 AND COALESCE(remote_peer,'')='' AND COALESCE(finished_at,updated_at)>=?`
 		sums := map[[2]string]*UsageDayAgent{}
-		err := s.visitProjectTaskRows(tx, "", query, []any{since.UTC().Format(time.RFC3339Nano)}, func(rows *sql.Rows) error {
+		err := s.visitProjectTaskRows(tx, "", query, []any{usageLowerBound(since)}, func(rows *sql.Rows) error {
 			for rows.Next() {
 				var agent, at string
 				var in, cached, outTokens int64

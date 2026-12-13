@@ -89,6 +89,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await header.click({button:'right'});
     await menu.getByRole('menuitem',{name:'Проверить обновления'}).waitFor();
     assert.equal(await card.getByRole('button',{name:'Обновить версию'}).count(),0);
+    assert.deepEqual(await menu.getByRole('menuitem').allTextContents(),['Проверить обновления'],'sidebar has no management actions on the host');
     const oldVersion=peer.version;
     peer.version=published;
     await menu.getByRole('menuitem',{name:'Проверить обновления'}).click();
@@ -322,6 +323,16 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const noticeInsideSettings=await noticeStack.boundingBox();
     assert.equal(noticeInsideSettings.y,44);
     assert.equal(noticeInsideSettings.x+noticeInsideSettings.width,1120-16);
+    // Only a real collision with the close button should displace the notice.
+    await page.setViewportSize({width:820,height:640});
+    await page.waitForFunction(()=>{
+      const button=document.getElementById('settings-close').getBoundingClientRect();
+      const card=document.querySelector('#notice-cards .am-notice').getBoundingClientRect();
+      return Math.abs(innerWidth-16-card.right)<1 && card.top>=button.bottom;
+    });
+    await page.setViewportSize({width:1120,height:720});
+    await page.waitForFunction(()=>document.getElementById('notices').getBoundingClientRect().right===innerWidth-16);
+    assert.deepEqual(await noticeStack.boundingBox(),noticeInsideSettings);
     if(process.env.SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'manual-local-current.png')});
     await page.locator('#settings-close').click();
     await checked.waitFor();
@@ -410,7 +421,20 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert(await localGlyph.isVisible()&&await download.isHidden()&&await localUpdate.isDisabled());
     assert.equal(await arrowAnimation(localGlyph),'am-update-arrow-drop');
     downloadProgress={downloading:true,version:'1.0.5-preview.108',done:32,total:100};
-    await page.evaluate(()=>window.messengerUpdateStatus({installedVersion:'1.0.4-preview.107',version:'1.0.5-preview.108',checking:true}));
+    const immediateReads=await page.evaluate(()=>{
+      // Several native status callbacks can arrive before the first read settles.
+      const original=window.fetch;
+      let count=0;
+      window.fetch=(path,options)=>{
+        if(path==='/api/update-progress')count++;
+        return original(path,options);
+      };
+      try{
+        for(let i=0;i<3;i++)window.messengerUpdateStatus({installedVersion:'1.0.4-preview.107',version:'1.0.5-preview.108',checking:true});
+        return count;
+      }finally{window.fetch=original;}
+    });
+    assert(immediateReads<=1,'simultaneous callbacks started '+immediateReads+' progress reads');
     await page.getByText('Загрузка… 32%',{exact:true}).waitFor();
     const bounds=await dialog.boundingBox();
     await page.mouse.click(bounds.x+bounds.width+10,bounds.y+10);

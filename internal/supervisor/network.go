@@ -270,7 +270,7 @@ func (s *Supervisor) networkRound(ctx context.Context) {
 		for _, p := range s.server.Status().Peers {
 			np := core.NetPeer{ID: p.ID, Name: p.Name, Host: p.Host, Age: p.Age, ContactAge: p.ContactAge, Version: p.Version, Computer: p.Computer, UpdatePending: p.UpdatePending, UpdateRequestID: p.UpdateRequestID}
 			if r := p.Ready; r != nil {
-				np.Ready = &core.NetReady{Accept: r.Accept, Projects: r.Projects, LauncherDisabled: r.LauncherDisabled}
+				np.Ready = &core.NetReady{Accept: r.Accept, Projects: r.Projects, LauncherDisabled: r.LauncherDisabled, SharedHistory: r.SharedHistory, SharedReports: r.SharedReports}
 			}
 			if o := p.Outbox; o != nil {
 				np.Outbox = &core.NetOutbox{Waiting: o.Waiting, OldestAge: o.OldestAge}
@@ -589,8 +589,15 @@ func (s *Supervisor) applyInbox(ctx context.Context, n broker.Network, messages 
 		if err := s.store.ApplyNet(n.BrokerID, core.NetIncoming{Seq: m.Seq, From: m.From, OpID: m.OpID, Body: m.Body}); err != nil {
 			return "сообщение сети не применено: " + err.Error()
 		}
-		if core.IsNetSteerRequest(m.Body) {
+		wake := core.CommittedInboxWakes(m.Body)
+		if wake.Steer {
 			s.tasks.wakeSteer("")
+		}
+		if wake.CLI {
+			s.wakeCLI()
+		}
+		if wake.Version {
+			s.wakeAgentVersions()
 		}
 	}
 	if messages[len(messages)-1].Seq > cursor {

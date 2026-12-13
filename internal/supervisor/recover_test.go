@@ -3,7 +3,7 @@ package supervisor
 import (
 	"errors"
 	"os"
-	"os/exec"
+
 	"path/filepath"
 	"testing"
 
@@ -33,11 +33,11 @@ func TestRecoverFailedRefusesIncompleteLiveDescendantAndObservationError(t *test
 		t.Fatal("incomplete reservation or history changed")
 	}
 
-	cmd := exec.Command("/bin/sleep", "30")
+	cmd := idleFixture()
 	if err := platform.SetNewGroup(cmd); err != nil {
 		t.Fatal(err)
 	}
-	if err := cmd.Start(); err != nil {
+	if err := platform.StartGroup(cmd); err != nil {
 		t.Fatal(err)
 	}
 	obs, err := platform.ReadObservation(cmd.Process.Pid)
@@ -62,35 +62,8 @@ func TestRecoverFailedRefusesIncompleteLiveDescendantAndObservationError(t *test
 		t.Fatal("live reservation or history changed")
 	}
 
-	parent := exec.Command("python3", "-c", `
-import os, time, subprocess
-subprocess.Popen(["sleep", "30"])
-print("READY", flush=True)
-time.sleep(0.3)
-os._exit(0)
-`)
-	if err := platform.SetNewGroup(parent); err != nil {
-		t.Fatal(err)
-	}
-	stdout, err := parent.StdoutPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := parent.Start(); err != nil {
-		t.Fatal(err)
-	}
-	buf := make([]byte, 16)
-	if _, err := stdout.Read(buf); err != nil {
-		t.Fatal(err)
-	}
-	parentObs, err := platform.ReadObservation(parent.Process.Pid)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = platform.SignalGroup(parentObs.PGID) })
-	if err := parent.Wait(); err != nil {
-		t.Fatal(err)
-	}
+	parentObs, exitParent := startParentFixture(t)
+	exitParent()
 	if err := saveRuns([]recordedRun{observedRun("descendant", root, environment, parentObs)}); err != nil {
 		t.Fatal(err)
 	}
@@ -303,11 +276,11 @@ func observedRun(id, root, environment string, obs platform.Observation) recorde
 
 func exitedObservation(t *testing.T) platform.Observation {
 	t.Helper()
-	cmd := exec.Command("/bin/sleep", "30")
+	cmd := idleFixture()
 	if err := platform.SetNewGroup(cmd); err != nil {
 		t.Fatal(err)
 	}
-	if err := cmd.Start(); err != nil {
+	if err := platform.StartGroup(cmd); err != nil {
 		t.Fatal(err)
 	}
 	obs, err := platform.ReadObservation(cmd.Process.Pid)

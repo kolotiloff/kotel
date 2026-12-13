@@ -2,6 +2,7 @@ package localagent
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -60,32 +61,42 @@ func OpenJournal(path string) (*SessionJournal, error) {
 // Load reads existing append-only messages and checks whether any mutating
 // tool intent was left unresolved by a previous interrupted run.
 func (j *SessionJournal) Load() ([]Message, *UnresolvedIntent, error) {
+	msgs, _, pending, err := j.restore()
+	return msgs, pending, err
+}
+
+const maxJournalRecord = 8 << 20
+
+// Replay the journal once. Compaction replaces messages only. Pending
+// mutations and usage from earlier turns still belong to the session.
+func (j *SessionJournal) restore() ([]Message, []StepTelemetry, *UnresolvedIntent, error) {
 	if j == nil || j.path == "" {
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
 	f, err := os.Open(j.path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return nil, nil, nil
+			return nil, nil, nil, nil
 		}
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	defer f.Close()
 
 	var msgs []Message
+	var steps []StepTelemetry
 	pending := map[string]*UnresolvedIntent{}
 	var pendingOrder []string
 
 	scanner := bufio.NewScanner(f)
-	scanner.Buffer(make([]byte, 64<<10), 8<<20)
+	scanner.Buffer(make([]byte, 64<<10), maxJournalRecord)
 	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" {
+		line := bytes.TrimSpace(scanner.Bytes())
+		if len(line) == 0 {
 			continue
 		}
 		var entry JournalEntry
-		if err := json.Unmarshal([]byte(line), &entry); err != nil {
-			return msgs, nil, fmt.Errorf("corrupt session journal: %w", err)
+		if err := json.Unmarshal(line, &entry); err != nil {
+			return msgs, steps, nil, fmt.Errorf("corrupt session journal: %w", err)
 		}
 		switch entry.Kind {
 		case "message":
@@ -103,125 +114,86 @@ func (j *SessionJournal) Load() ([]Message, *UnresolvedIntent, error) {
 			}
 		case "tool_result":
 			delete(pending, entry.CallID)
+		case "step_telemetry":
+			if entry.StepTelemetry != nil {
+				steps = append(steps, *entry.StepTelemetry)
+			}
 		case "compaction":
 			if len(entry.Messages) > 0 {
-				msgs = append([]Message(nil), entry.Messages...)
+				msgs = entry.Messages
 			}
 		}
 	}
 	if err := scanner.Err(); err != nil {
-		return msgs, nil, err
+		return msgs, steps, nil, err
 	}
 	for _, id := range pendingOrder {
 		if u, ok := pending[id]; ok {
-			return msgs, u, nil
+			return msgs, steps, u, nil
 		}
 	}
-	return msgs, nil, nil
+	return msgs, steps, nil, nil
 }
 
 // AppendMessage records one chat message durably.
 func (j *SessionJournal) AppendMessage(msg Message) error {
 	return j.append(JournalEntry{
-		Kind:      "message",
-		Timestamp: time.Now().UTC().Format(time.RFC3339Nano),
-		Message:   &msg,
+		Kind:    "message",
+		Message: &msg,
 	})
 }
 
 // RecordIntent durably records intent to execute a mutating tool BEFORE it runs.
 func (j *SessionJournal) RecordIntent(callID, tool, args string) error {
 	return j.append(JournalEntry{
-		Kind:      "intent",
-		Timestamp: time.Now().UTC().Format(time.RFC3339Nano),
-		CallID:    callID,
-		Tool:      tool,
-		Args:      args,
+		Kind:   "intent",
+		CallID: callID,
+		Tool:   tool,
+		Args:   args,
 	})
 }
 
 // RecordResult durably closes a previously recorded tool intent.
 func (j *SessionJournal) RecordResult(callID, tool, output, errText string) error {
 	return j.append(JournalEntry{
-		Kind:      "tool_result",
-		Timestamp: time.Now().UTC().Format(time.RFC3339Nano),
-		CallID:    callID,
-		Tool:      tool,
-		Output:    output,
-		Err:       errText,
+		Kind:   "tool_result",
+		CallID: callID,
+		Tool:   tool,
+		Output: output,
+		Err:    errText,
 	})
 }
 
 // RecordCompaction durably records a compacted message history snapshot so a
 // resumed run continues from the compacted prefix instead of overflowing context.
 func (j *SessionJournal) RecordCompaction(messages []Message) error {
-	copied := append([]Message(nil), messages...)
-	return j.append(JournalEntry{
-		Kind:      "compaction",
-		Timestamp: time.Now().UTC().Format(time.RFC3339Nano),
-		Messages:  copied,
-	})
+	return j.append(JournalEntry{Kind: "compaction", Messages: messages})
 }
 
-// RecordStepTelemetry durably records one step's telemetry so resumed turns in
-// the same session accumulate step history instead of resetting to #1.
-func (j *SessionJournal) RecordStepTelemetry(st StepTelemetry) error {
-	cp := st
-	return j.append(JournalEntry{
-		Kind:          "step_telemetry",
-		Timestamp:     time.Now().UTC().Format(time.RFC3339Nano),
-		StepTelemetry: &cp,
-	})
-}
-
-// LoadStepTelemetry returns all step telemetry entries recorded by previous
-// turns in this session journal.
-func (j *SessionJournal) LoadStepTelemetry() ([]StepTelemetry, error) {
-	if j == nil || j.path == "" {
-		return nil, nil
-	}
-	f, err := os.Open(j.path)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	defer f.Close()
-
-	var out []StepTelemetry
-	scanner := bufio.NewScanner(f)
-	scanner.Buffer(make([]byte, 64<<10), 8<<20)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" {
-			continue
-		}
-		var entry JournalEntry
-		if err := json.Unmarshal([]byte(line), &entry); err != nil {
-			continue
-		}
-		if entry.Kind == "step_telemetry" && entry.StepTelemetry != nil {
-			out = append(out, *entry.StepTelemetry)
-		}
-	}
-	return out, scanner.Err()
-}
-
-func (j *SessionJournal) append(entry JournalEntry) error {
+// Adjacent records from a completed inference can share a single sync.
+// Tool intents still have a separate durable write before any side effect.
+func (j *SessionJournal) append(entries ...JournalEntry) error {
 	if j == nil || j.path == "" {
 		return nil
 	}
-	raw, err := json.Marshal(entry)
-	if err != nil {
-		return err
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	ts := time.Now().UTC().Format(time.RFC3339Nano)
+	for _, entry := range entries {
+		start := buf.Len()
+		entry.Timestamp = ts
+		if err := enc.Encode(entry); err != nil {
+			return err
+		}
+		if buf.Len()-start > maxJournalRecord {
+			return errors.New("session journal record exceeds the replay limit")
+		}
 	}
-	raw = append(raw, '\n')
 	f, err := os.OpenFile(j.path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
-	if _, err := f.Write(raw); err != nil {
+	if _, err := f.Write(buf.Bytes()); err != nil {
 		_ = f.Close()
 		return err
 	}

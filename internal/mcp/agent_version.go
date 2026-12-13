@@ -7,6 +7,7 @@ import (
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/cliprobe"
+	"github.com/kolotiloff/agent-messenger/internal/control"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 )
 
@@ -46,6 +47,7 @@ func (c *coordinator) agentVersion(ctx context.Context, computer, agent, request
 	if err != nil {
 		return nil, err
 	}
+	control.NotifyCLIQueues(c.dataRoot)
 	wait := time.NewTimer(20 * time.Second)
 	defer wait.Stop()
 	ticker := time.NewTicker(coordinatorPoll)

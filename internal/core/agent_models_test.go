@@ -2,6 +2,8 @@ package core
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -256,7 +258,7 @@ func TestDefaultModelUpgradePreservesChoicesAndTasks(t *testing.T) {
 				if _, err := f.st.db.Exec(`DELETE FROM meta WHERE key='default_models_t171'`); err != nil {
 					t.Fatal(err)
 				}
-				if err := refreshDefaultModels(f.st.db); err != nil {
+				if err := f.st.tx(refreshDefaultModels); err != nil {
 					t.Fatal(err)
 				}
 				var got string
@@ -278,7 +280,7 @@ func TestDefaultModelUpgradePreservesChoicesAndTasks(t *testing.T) {
 				if _, err := f.st.db.Exec(`UPDATE computer_agents SET models=? WHERE provider=?`, old, provider); err != nil {
 					t.Fatal(err)
 				}
-				if err := refreshDefaultModels(f.st.db); err != nil {
+				if err := f.st.tx(refreshDefaultModels); err != nil {
 					t.Fatal(err)
 				}
 				if err := f.st.db.QueryRow(`SELECT models FROM computer_agents WHERE provider=?`, provider).Scan(&got); err != nil {
@@ -330,7 +332,7 @@ func TestCodexDefaultsUpgradeFrom81(t *testing.T) {
 	if _, err := f.st.db.Exec(`DELETE FROM meta WHERE key='default_models_t195'`); err != nil {
 		t.Fatal(err)
 	}
-	if err := refreshDefaultModels(f.st.db); err != nil {
+	if err := f.st.tx(refreshDefaultModels); err != nil {
 		t.Fatal(err)
 	}
 	var got string
@@ -390,5 +392,46 @@ func TestCoordinatorModelUsedByRemoteWorker(t *testing.T) {
 	var listed string
 	if err := worker.db.QueryRow(`SELECT models FROM computer_agents WHERE provider='codex'`).Scan(&listed); err != nil || listed != "gpt-6-astra" {
 		t.Fatalf("worker's own catalog changed: %q %v", listed, err)
+	}
+}
+
+func TestRemovedCLINotOfferedToCoordinator(t *testing.T) {
+	f := newTaskFixture(t)
+	path := filepath.Join(t.TempDir(), exeName("test-codex"))
+	if err := os.WriteFile(path, []byte("test"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.SetComputerAgent("codex", path, "", "messenger-only"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.SetAgentModels("codex", []string{"gpt-5.5"}); err != nil {
+		t.Fatal(err)
+	}
+	read := func() []AgentSummary {
+		t.Helper()
+		list, err := f.st.ProjectAgents("Game")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return list["computers"].([]ComputerSummary)[0].Agents
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if a := read(); len(a) != 1 || a[0].Agent != "claude" {
+		t.Error("missing launcher still advertised")
+	}
+	request := StartTaskRequest{Project: "Game", OpID: "task-after-reinstall", Provider: "codex", Text: "Test", Model: "gpt-5.5"}
+	if _, _, err := f.st.StartTask(request); !errors.Is(err, ErrRejected) {
+		t.Fatalf("task admitted without executable: %v", err)
+	}
+	if err := os.WriteFile(path, []byte("new test"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if a := read(); len(a) != 2 || a[1].Agent != "codex" || !reflect.DeepEqual(a[1].Models, []string{"gpt-5.5"}) {
+		t.Fatal("lost registration")
+	}
+	if _, _, err := f.st.StartTask(request); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -465,6 +465,11 @@ func TestTaskQuestionAnswerResumesSameConversation(t *testing.T) {
 	if err := f.st.BindTaskSession(r2.ID, "019a0000-0000-7000-8000-000000000001"); err != nil {
 		t.Fatal(err)
 	}
+	// The first run read its assignment. That does not acknowledge a new
+	// answer, even when the conversation identity is unchanged.
+	if err := f.st.RecordDisposition(r2.ID, r2.Receipt, DispositionReport, "premature"); !errors.Is(err, ErrRejected) || !strings.Contains(err.Error(), "no read_task recorded for run 2") {
+		t.Fatalf("missing current-run read diagnostic: %v", err)
+	}
 	brief, err := f.st.ReadTask(r2.ID, r2.Receipt, false)
 	if err != nil || brief.Answer != "Level 2" || brief.Question != "Which level?" || brief.Run != 2 {
 		t.Fatalf("brief %+v %v", brief, err)

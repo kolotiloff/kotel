@@ -3,7 +3,6 @@ package supervisor
 import (
 	"context"
 	"errors"
-	"os"
 	"path/filepath"
 	"sync"
 	"time"
@@ -46,17 +45,7 @@ func (s *Supervisor) SleepMode(mode string) (any, error) {
 }
 
 func saveSleepMode(root, mode string) error {
-	f, err := os.CreateTemp(root, ".sleep-mode-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	_, err = f.WriteString(mode)
-	err = errors.Join(err, f.Sync(), f.Close())
-	if err != nil {
-		return err
-	}
-	return platform.ReplaceFile(f.Name(), filepath.Join(root, "sleep-mode"))
+	return platform.WritePrivateFile(filepath.Join(root, "sleep-mode"), []byte(mode))
 }
 
 func initialAwakePolicy(root string) *awakePolicy {
@@ -71,7 +60,10 @@ func (s *Supervisor) agentWorking() bool {
 	s.tasks.mu.Lock()
 	working := len(s.tasks.running) != 0
 	s.tasks.mu.Unlock()
-	return working || len(s.jobList()) != 0
+	if working || len(s.jobList()) != 0 {
+		return true
+	}
+	return s.activeBenchmark() != nil
 }
 
 type sleepInhibitor struct {

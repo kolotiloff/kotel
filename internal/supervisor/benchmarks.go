@@ -6,11 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/benchmarks"
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
@@ -20,6 +23,9 @@ import (
 func (s *Supervisor) ensureBenchmarks() (*benchmarks.Store, *benchmarks.Runner, error) {
 	s.benchMu.Lock()
 	defer s.benchMu.Unlock()
+	if s.stopping.Load() {
+		return nil, nil, errors.New("Котёл завершает работу")
+	}
 	if s.benchStore != nil && s.benchRunner != nil {
 		return s.benchStore, s.benchRunner, nil
 	}
@@ -42,11 +48,26 @@ func (s *Supervisor) closeBenchmarks() {
 	s.benchStore = nil
 	s.benchMu.Unlock()
 	if runner != nil {
-		runner.Cancel()
+		runner.Close()
 	}
 	if store != nil {
 		_ = store.Close()
 	}
+}
+
+func (s *Supervisor) activeBenchmark() *benchmarks.ActiveRunProgress {
+	s.benchMu.Lock()
+	runner := s.benchRunner
+	s.benchMu.Unlock()
+	if runner == nil {
+		return nil
+	}
+	return runner.Active()
+}
+
+// BenchmarksProgress never opens the store, enumerates providers or loads history.
+func (s *Supervisor) BenchmarksProgress() (any, error) {
+	return map[string]any{"active": s.activeBenchmark()}, nil
 }
 
 // BenchmarksState returns the benchmark catalog, live discovered participants,
@@ -64,14 +85,54 @@ func (s *Supervisor) BenchmarksState() (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	active := runner.Active()
+	for i := range runs {
+		if runs[i].Status == "running" && (active == nil || runs[i].ID != active.RunID) {
+			// Read the final status again if the runner finished during the list query.
+			if last, ok, e := store.GetRun(runs[i].ID); e == nil && ok && last.Status != "running" {
+				last.Trials = nil
+				runs[i] = last
+			} else {
+				runs[i].Status = "interrupted"
+			}
+		}
+	}
+	participants := s.discoverBenchmarkParticipants()
+	byID := indexBenchmarkParticipants(participants)
+	for i := range profiles {
+		for j, id := range profiles[i].Participants {
+			if p, ok := byID[id]; ok {
+				profiles[i].Participants[j] = p.ID
+			}
+		}
+	}
+	computers, sources := s.benchmarkSources()
 	return benchmarks.StateView{
+		Computers:    computers,
+		Sources:      sources,
 		Categories:   benchmarks.Categories(),
 		Catalog:      benchmarks.Catalog(),
-		Participants: s.discoverBenchmarkParticipants(),
+		Participants: participants,
 		Profiles:     profiles,
 		Runs:         runs,
-		Active:       runner.Active(),
+		Active:       active,
 	}, nil
+}
+
+// Previously each external runner appeared once per local effort preset.
+// Resolve exact legacy IDs for saved profiles without rewriting history.
+// Runner.Start rejects two aliases of the same configuration.
+func indexBenchmarkParticipants(parts []benchmarks.Participant) map[string]benchmarks.Participant {
+	byID := make(map[string]benchmarks.Participant, len(parts))
+	for _, p := range parts {
+		for _, id := range p.LegacyIDs {
+			byID[id] = p
+		}
+	}
+	for _, p := range parts {
+		byID[p.ID] = p
+	}
+	return byID
 }
 
 // BenchmarksStart validates and launches a real benchmark run in the background.
@@ -84,15 +145,32 @@ func (s *Supervisor) BenchmarksStart(payload json.RawMessage) (any, error) {
 	if err := json.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("invalid benchmark start request: %w", err)
 	}
-	allParts := s.discoverBenchmarkParticipants()
-	partByID := make(map[string]benchmarks.Participant, len(allParts))
-	for _, p := range allParts {
-		partByID[p.ID] = p
+	if l, ok := s.currentLauncher().(TaskLauncher); !ok || !l.TasksEnabled() {
+		return nil, errors.New("запуск агентов отключён")
 	}
-	for _, pid := range req.ParticipantIDs {
-		if p, ok := partByID[strings.TrimSpace(pid)]; ok {
-			req.Participants = append(req.Participants, p)
+	if paused, e := s.store.Paused(); e != nil || paused {
+		return nil, errors.New("запуск агентов приостановлен")
+	}
+	// Only explicit replays can address pre-split model/preset pairs.
+	legacy := false
+	for _, id := range req.ParticipantIDs {
+		id = strings.TrimSpace(id)
+		if strings.HasPrefix(id, "local:") || strings.HasPrefix(id, "netlocal:") {
+			legacy = true
+			break
 		}
+	}
+	partByID := indexBenchmarkParticipants(s.benchmarkParticipants(legacy))
+	for _, pid := range req.ParticipantIDs {
+		p, ok := partByID[strings.TrimSpace(pid)]
+		if !ok {
+			return nil, errors.New("состав участников изменился, проверьте выбор моделей")
+		}
+		if !p.Available {
+			return nil, fmt.Errorf("%s — %s", p.Label, p.UnavailableReason)
+		}
+		p.Choice = nil
+		req.Participants = append(req.Participants, p)
 	}
 	if len(req.Participants) == 0 {
 		return nil, errors.New("выберите хотя бы одну доступную модель или агента")
@@ -148,9 +226,12 @@ func (s *Supervisor) BenchmarksDeleteProfile(id string) (any, error) {
 
 // BenchmarksDeleteRun deletes a past benchmark run and its trials.
 func (s *Supervisor) BenchmarksDeleteRun(id string) (any, error) {
-	store, _, err := s.ensureBenchmarks()
+	store, runner, err := s.ensureBenchmarks()
 	if err != nil {
 		return nil, err
+	}
+	if active := runner.Active(); active != nil && active.RunID == id {
+		return nil, errors.New("сначала остановите бенчмарк")
 	}
 	if err := store.DeleteRun(id); err != nil {
 		return nil, err
@@ -160,7 +241,7 @@ func (s *Supervisor) BenchmarksDeleteRun(id string) (any, error) {
 
 // BenchmarksRunReport returns full details (including trials) for one run.
 func (s *Supervisor) BenchmarksRunReport(id string) (any, error) {
-	store, _, err := s.ensureBenchmarks()
+	store, runner, err := s.ensureBenchmarks()
 	if err != nil {
 		return nil, err
 	}
@@ -171,10 +252,25 @@ func (s *Supervisor) BenchmarksRunReport(id string) (any, error) {
 	if !ok {
 		return nil, fmt.Errorf("benchmark run %q not found", id)
 	}
+	if active := runner.Active(); run.Status == "running" && (active == nil || active.RunID != run.ID) {
+		// Completion may have committed while reading the trials.
+		if latest, found, e := store.GetRun(run.ID); e != nil {
+			return nil, e
+		} else if found {
+			run = latest
+		}
+		if run.Status == "running" {
+			run.Status = "interrupted"
+		}
+	}
 	return run, nil
 }
 
 func (s *Supervisor) discoverBenchmarkParticipants() []benchmarks.Participant {
+	return s.benchmarkParticipants(false)
+}
+
+func (s *Supervisor) benchmarkParticipants(legacy bool) []benchmarks.Participant {
 	var out []benchmarks.Participant
 	// Keep saved participant IDs stable when the owner renames the computer.
 	selfID, _ := s.store.LocalComputer()
@@ -185,6 +281,7 @@ func (s *Supervisor) discoverBenchmarkParticipants() []benchmarks.Participant {
 
 	harnesses := s.harnesses(nil)
 	// 1. Local models configured on this computer (with effort variants).
+	agents, _ := s.store.ListLocalAgents()
 	if eps, err := s.store.ListLocalEndpoints(); err == nil {
 		for _, ep := range eps {
 			if ep.Mode == localagent.EndpointModeNetworkProxy {
@@ -205,50 +302,69 @@ func (s *Supervisor) discoverBenchmarkParticipants() []benchmarks.Participant {
 			if baseName == "" {
 				baseName = ep.ID
 			}
-			for _, pr := range presets {
-				effID := strings.TrimSpace(pr.ID)
-				if effID == "" {
-					continue
-				}
-				effName := strings.TrimSpace(pr.Name)
-				if effName == "" {
-					effName = effID
-				}
-				out = append(out, benchmarks.Participant{
-					ID:         fmt.Sprintf("local:%s:%s:%s", selfID, ep.ID, effID),
-					Computer:   selfName,
-					Provider:   "local",
-					Model:      fmt.Sprintf("%s[effort=%s]", ep.ID, effID),
-					Engine:     eng,
-					Effort:     effName,
-					Label:      fmt.Sprintf("%s %s (%s)", baseName, effName, eng),
-					Sub:        fmt.Sprintf("%s, %s", selfName, eng),
-					Local:      true,
-					Available:  true,
-					ContextCap: ep.ContextWindow,
-				})
-				base := out[len(out)-1]
-				for _, h := range harnesses {
-					if h.ID == "kotel" || h.Version == "" {
+			reason := ""
+			if ep.Mode == localagent.EndpointModeManaged && ep.AutoLoadBlocked && s.LocalModelRuntime(ep).State != "loaded" {
+				reason = unloadedManagedModelMsg
+			}
+			pickerName := localPickerName(ep, agents, baseName)
+			out = append(out, builtinComparisons(benchmarks.Participant{
+				ID: "builtin:" + selfID + ":" + ep.ID, Computer: selfName, Provider: "local", Model: ep.ID, Engine: eng,
+				Label: baseName, Sub: selfName + ", " + eng, Local: true, Available: reason == "", UnavailableReason: reason, ContextCap: ep.ContextWindow,
+			}, ep, agents)...)
+			if legacy {
+				for _, pr := range presets {
+					effID := strings.TrimSpace(pr.ID)
+					if effID == "" {
 						continue
 					}
-					entry := base
-					entry.ID += ":" + h.ID
-					entry.Harness, entry.HarnessVersion = h.ID, h.Version
-					entry.Label += " · " + h.Name
-					entry.Sub += " · " + h.Name + " " + h.Version
-					out = append(out, entry)
+					effName := strings.TrimSpace(pr.Name)
+					if effName == "" {
+						effName = effID
+					}
+					out = append(out, benchmarks.Participant{
+						ID:        fmt.Sprintf("local:%s:%s:%s", selfID, ep.ID, effID),
+						Choice:    &benchmarks.PickerChoice{Group: "local:" + ep.ID, Name: pickerName, Level: effName},
+						Computer:  selfName,
+						Provider:  "local",
+						Model:     fmt.Sprintf("%s[effort=%s]", ep.ID, effID),
+						Engine:    eng,
+						Effort:    effName,
+						Label:     fmt.Sprintf("%s %s (%s)", baseName, effName, eng),
+						Sub:       fmt.Sprintf("%s, %s", selfName, eng),
+						Local:     true,
+						Available: reason == "", UnavailableReason: reason,
+						ContextCap: ep.ContextWindow,
+					})
 				}
+			}
+			// External runners own their budgets and do not consume the
+			// built-in effort presets. Expose one actual configuration each.
+			for _, h := range harnesses {
+				if h.ID == "kotel" || h.Version == "" {
+					continue
+				}
+				entry := benchmarks.Participant{
+					ID:       fmt.Sprintf("harness:%s:%s:%s", selfID, ep.ID, h.ID),
+					Choice:   &benchmarks.PickerChoice{Group: "local:" + ep.ID, Name: pickerName, Runner: h.Name},
+					Computer: selfName, Provider: "local", Model: ep.ID, Engine: eng,
+					Label: fmt.Sprintf("%s (%s)", baseName, h.Name),
+					Sub:   fmt.Sprintf("%s, %s, %s %s", selfName, eng, h.Name, h.Version),
+					Local: true, Harness: h.ID, HarnessVersion: h.Version,
+					Available: reason == "", UnavailableReason: reason, ContextCap: ep.ContextWindow,
+				}
+				for _, pr := range presets {
+					if effID := strings.TrimSpace(pr.ID); effID != "" {
+						entry.LegacyIDs = append(entry.LegacyIDs, fmt.Sprintf("local:%s:%s:%s:%s", selfID, ep.ID, effID, h.ID))
+					}
+				}
+				out = append(out, entry)
 			}
 		}
 	}
 
 	// 2. Shared local models on paired network computers.
-	if netModels, err := s.ListNetworkLocalModels(""); err == nil {
+	if netModels, err := s.networkLocalModels("", false); err == nil {
 		for _, nm := range netModels {
-			if nm.IsSelf {
-				continue
-			}
 			eng := nm.Engine
 			if eng == "" {
 				eng = "local"
@@ -261,18 +377,34 @@ func (s *Supervisor) discoverBenchmarkParticipants() []benchmarks.Participant {
 			if compLabel == "" {
 				compLabel = nm.Computer
 			}
+			reason := ""
+			if !nm.Online {
+				reason = "компьютер не в сети"
+			} else if !localagent.AllowsMyNetwork(nm.ShareScope) || nm.Model == "" || !validProxyPath(nm.Computer) || !validProxyPath(nm.ID) {
+				reason = "модель недоступна по сети"
+			}
+			levels, _ := localagent.NormalizeReasoningLevels(nm.ReasoningLevels)
+			ep := localagent.EndpointConfig{ID: localagent.FormatNetworkEndpointID(nm.Computer, nm.ID), Model: nm.Model, ReasoningLevels: levels, EffortPresets: localagent.DefaultEffortPresets()}
+			out = append(out, builtinComparisons(benchmarks.Participant{
+				ID: "shared-model:" + nm.Computer + ":" + nm.ID, Computer: compLabel, Provider: "local", Model: nm.ID, Engine: eng, Label: name,
+				Sub: compLabel + ", " + eng, Local: true, RemotePeer: nm.Computer, RemoteModel: nm.Model, Available: reason == "", UnavailableReason: reason,
+			}, ep, agents)...)
+			if !legacy {
+				continue
+			}
 			for _, eff := range []struct{ id, label string }{{"medium", "Medium"}, {"high", "High"}} {
 				out = append(out, benchmarks.Participant{
-					ID:        fmt.Sprintf("netlocal:%s:%s:%s", nm.Computer, nm.ID, eff.id),
-					Computer:  compLabel,
-					Provider:  "local",
-					Model:     fmt.Sprintf("%s[effort=%s]", nm.ID, eff.id),
-					Engine:    eng,
-					Effort:    eff.label,
-					Label:     fmt.Sprintf("%s %s (%s)", name, eff.label, eng),
-					Sub:       fmt.Sprintf("%s, %s", compLabel, eng),
-					Local:     true,
-					Available: nm.Online,
+					ID:         fmt.Sprintf("netlocal:%s:%s:%s", nm.Computer, nm.ID, eff.id),
+					Choice:     &benchmarks.PickerChoice{Peer: nm.Computer, Group: "netlocal:" + nm.Computer + ":" + nm.ID, Name: name, Level: eff.label},
+					Computer:   compLabel,
+					Provider:   "local",
+					Model:      fmt.Sprintf("%s[effort=%s]", nm.ID, eff.id),
+					Engine:     eng,
+					Effort:     eff.label,
+					Label:      fmt.Sprintf("%s %s (%s)", name, eff.label, eng),
+					Sub:        fmt.Sprintf("%s, %s", compLabel, eng),
+					Local:      true,
+					RemotePeer: nm.Computer, RemoteModel: nm.Model, Available: reason == "", UnavailableReason: reason,
 				})
 			}
 		}
@@ -284,29 +416,32 @@ func (s *Supervisor) discoverBenchmarkParticipants() []benchmarks.Participant {
 			if a.Paused || a.Provider == "local" {
 				continue
 			}
-			models := a.Models
-			if len(models) == 0 {
-				models = []string{""}
-			}
-			// Include up to 2 top models per cloud provider to keep picker compact.
-			if len(models) > 2 {
-				models = models[:2]
-			}
-			for _, m := range models {
+			cli := resolveCLIPath(a.CLI)
+			for i, m := range benchmarkModels(a.Provider, a.Models) {
+				choice := cloudPickerChoice(a.Provider, m)
+				if choice != nil {
+					choice.Additional = i >= len(a.Models)
+				}
+				reason := ""
+				if cli == "" {
+					reason = "не найден исполняемый файл агента"
+				} else if _, e := adapters.BenchmarkArgs(a.Provider, cli, m, ""); e != nil {
+					reason = e.Error()
+				}
 				modelLabel := m
 				if modelLabel == "" {
 					modelLabel = "default"
 				}
 				out = append(out, benchmarks.Participant{
-					ID:         fmt.Sprintf("cloud:%s:%s:%s", selfID, a.Provider, modelLabel),
-					Computer:   selfName,
-					Provider:   a.Provider,
-					Model:      m,
-					Label:      fmt.Sprintf("%s %s", providerTitle(a.Provider), modelLabel),
-					Sub:        fmt.Sprintf("%s, Облако", selfName),
-					Local:      false,
-					Available:  true,
-					ContextCap: 200000,
+					ID:        fmt.Sprintf("cloud:%s:%s:%s", selfID, a.Provider, modelLabel),
+					Choice:    choice,
+					Computer:  selfName,
+					Provider:  a.Provider,
+					Model:     m,
+					Label:     fmt.Sprintf("%s %s", adapters.ProviderTitle(a.Provider), modelLabel),
+					Sub:       fmt.Sprintf("%s, Облако", selfName),
+					Local:     false,
+					Available: reason == "", UnavailableReason: reason,
 				})
 			}
 		}
@@ -326,21 +461,29 @@ func (s *Supervisor) executeBenchmarkTrial(ctx context.Context, in benchmarks.Tr
 
 func (s *Supervisor) executeLocalBenchmarkTrial(ctx context.Context, in benchmarks.TrialInput) benchmarks.TrialOutput {
 	epID, effort := localagent.ParseAgentEffortSelector(in.Participant.Model)
-	eps, err := s.store.ListLocalEndpoints()
-	if err != nil {
-		return benchmarks.TrialOutput{Err: err}
-	}
 	var ep localagent.EndpointConfig
-	found := false
-	for _, item := range eps {
-		if item.ID == epID {
-			ep = item
-			found = true
-			break
+	if peer := in.Participant.RemotePeer; peer != "" {
+		if !validProxyPath(peer) || !validProxyPath(epID) {
+			return benchmarks.TrialOutput{Err: errors.New("некорректный адрес модели")}
 		}
-	}
-	if !found {
-		return benchmarks.TrialOutput{Err: fmt.Errorf("локальная модель %q не найдена на этом компьютере", epID)}
+		base, token, e := s.EnsureModelProxyLoopback()
+		if e != nil {
+			return benchmarks.TrialOutput{Err: e}
+		}
+		ep = localagent.EndpointConfig{
+			ID: localagent.FormatNetworkEndpointID(peer, epID), Mode: localagent.EndpointModeNetworkProxy,
+			BaseURL: base + "/proxy/" + peer + "/" + epID, APIKey: token,
+			Model: in.Participant.RemoteModel, Engine: in.Participant.Engine,
+		}
+	} else {
+		item, found, e := s.store.LocalEndpoint(epID)
+		if e != nil {
+			return benchmarks.TrialOutput{Err: e}
+		}
+		if !found || item.Mode == localagent.EndpointModeNetworkProxy {
+			return benchmarks.TrialOutput{Err: errors.New("локальная модель не найдена")}
+		}
+		ep = item
 	}
 	if ep.Mode == localagent.EndpointModeManaged {
 		rt := s.LocalModelRuntime(ep)
@@ -351,12 +494,12 @@ func (s *Supervisor) executeLocalBenchmarkTrial(ctx context.Context, in benchmar
 			if _, lErr := s.LoadLocalModel(ctx, ep.ID); lErr != nil {
 				return benchmarks.TrialOutput{Err: lErr}
 			}
-			if rtAfter := s.LocalModelRuntime(ep); rtAfter.BaseURL != "" {
-				ep.BaseURL = rtAfter.BaseURL
+			rt = s.LocalModelRuntime(ep)
+			if rt.State != "loaded" || rt.BaseURL == "" {
+				return benchmarks.TrialOutput{Err: errors.New("модель не подтвердила загрузку")}
 			}
-		} else {
-			ep.BaseURL = rt.BaseURL
 		}
+		ep.BaseURL = rt.BaseURL
 	}
 
 	snap := localagent.TaskSnapshot{
@@ -371,10 +514,18 @@ func (s *Supervisor) executeLocalBenchmarkTrial(ctx context.Context, in benchmar
 		},
 	}
 
+	if limits := in.Participant.Work; limits != nil {
+		snap.IndependentReasoning = true
+		snap.Agent.Effort = ""
+		snap.Agent.ReasoningEffort = effort
+		snap.Agent.MaxSteps = limits.MaxSteps
+		snap.Agent.StepTimeoutS = limits.StepTimeoutS
+		snap.Agent.Checks = limits.Checks
+	}
+
 	var (
 		firstTTFT int64
-		genTokSum float64
-		genTokCnt int
+		genTokS   float64
 	)
 	started := time.Now()
 	res, err := localagent.Run(ctx, localagent.RunOptions{
@@ -385,17 +536,13 @@ func (s *Supervisor) executeLocalBenchmarkTrial(ctx context.Context, in benchmar
 		InitialUser:    in.Prompt,
 		Snapshot:       snap,
 		FullAccess:     true,
+		Benchmark:      true,
 		Emit: func(ev localagent.Event) {
 			if ev.Telemetry != nil {
-				for _, st := range ev.Telemetry.Steps {
-					if firstTTFT == 0 && st.TTFTMs > 0 {
-						firstTTFT = st.TTFTMs
-					}
-					if st.TokensPerSec > 0 {
-						genTokSum += st.TokensPerSec
-						genTokCnt++
-					}
+				if ev.Telemetry.Calls == 1 {
+					firstTTFT = ev.Telemetry.TTFTMs
 				}
+				genTokS = ev.Telemetry.AvgTokensPerSec
 			}
 		},
 	})
@@ -411,143 +558,81 @@ func (s *Supervisor) executeLocalBenchmarkTrial(ctx context.Context, in benchmar
 		Steps:             res.Steps,
 		Err:               err,
 	}
-	if genTokCnt > 0 {
-		out.GenTokS = genTokSum / float64(genTokCnt)
-	}
-	if out.InputTokens > 0 && firstTTFT > 0 {
-		out.PromptTokS = float64(out.InputTokens) / (float64(firstTTFT) / 1000.0)
+	out.GenTokS = genTokS
+	if err == nil && !res.Completed {
+		out.Err = errors.New("модель не подтвердила завершение")
 	}
 	return out
+}
+
+func validProxyPath(id string) bool {
+	return id != "" && id != "." && id != ".." && !strings.ContainsAny(id, "/%?#\\")
 }
 
 func (s *Supervisor) executeCloudBenchmarkTrial(ctx context.Context, in benchmarks.TrialInput) benchmarks.TrialOutput {
+	fail := func(err error) benchmarks.TrialOutput { return benchmarks.TrialOutput{Err: err} }
 	provider := in.Participant.Provider
-	if provider == "grok" {
-		provider = "cursor"
-	}
 	if gate := cliGates[provider]; gate != nil {
-		gate.RLock()
+		if !gate.TryRLock() {
+			return fail(errors.New("идёт обновление агента"))
+		}
 		defer gate.RUnlock()
 	}
-	started := time.Now()
-	var cmd *exec.Cmd
-	switch in.Participant.Provider {
-	case "claude":
-		args := []string{"-p", in.Prompt, "--output-format", "stream-json", "--verbose", "--permission-mode", "bypassPermissions"}
-		if strings.TrimSpace(in.Participant.Model) != "" {
-			args = append(args, "--model", strings.TrimSpace(in.Participant.Model))
-		}
-		cmd = exec.CommandContext(ctx, "claude", args...)
-	case "codex":
-		args := []string{"exec", "--json", "--full-auto", "-C", in.Workspace}
-		if strings.TrimSpace(in.Participant.Model) != "" {
-			args = append(args, "-m", strings.TrimSpace(in.Participant.Model))
-		}
-		args = append(args, in.Prompt)
-		cmd = exec.CommandContext(ctx, "codex", args...)
-	case "grok":
-		args := []string{"-p", in.Prompt}
-		if strings.TrimSpace(in.Participant.Model) != "" {
-			args = append(args, "--model", strings.TrimSpace(in.Participant.Model))
-		}
-		cmd = exec.CommandContext(ctx, "grok", args...)
-	default:
-		return benchmarks.TrialOutput{Err: fmt.Errorf("provider %q benchmark runner is not supported yet", in.Participant.Provider)}
-	}
-	cmd.Dir = in.Workspace
-	platform.HideConsole(cmd)
-
-	stdout, err := cmd.StdoutPipe()
+	agents, err := s.store.ComputerAgents()
 	if err != nil {
-		return benchmarks.TrialOutput{Err: err}
+		return fail(err)
 	}
-	if err := cmd.Start(); err != nil {
-		return benchmarks.TrialOutput{Err: err}
-	}
-
-	var (
-		replyParts []string
-		ttftMs     int64
-		inTok      int64
-		outTok     int64
-		cachedTok  int64
-		costUSD    float64
-		steps      int
-	)
-	sc := bufio.NewScanner(stdout)
-	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
-	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
-		if line == "" {
-			continue
-		}
-		if ttftMs == 0 {
-			ttftMs = time.Since(started).Milliseconds()
-		}
-		var ev map[string]any
-		if json.Unmarshal([]byte(line), &ev) == nil {
-			steps++
-			if r, ok := ev["result"].(string); ok && r != "" {
-				replyParts = append(replyParts, r)
-			}
-			if u, ok := ev["usage"].(map[string]any); ok {
-				if v, ok := u["input_tokens"].(float64); ok {
-					inTok = int64(v)
-				}
-				if v, ok := u["output_tokens"].(float64); ok {
-					outTok = int64(v)
-				}
-				if v, ok := u["cached_input_tokens"].(float64); ok {
-					cachedTok = int64(v)
-				}
-				if v, ok := u["cache_read_input_tokens"].(float64); ok && v > 0 {
-					cachedTok = int64(v)
-				}
-			}
-			if c, ok := ev["total_cost_usd"].(float64); ok && c > 0 {
-				costUSD = c
-			}
-		} else {
-			replyParts = append(replyParts, line)
+	var cli, environment string
+	for _, a := range agents {
+		if a.Provider == provider && !a.Paused {
+			cli, environment = resolveCLIPath(a.CLI), a.Environment
+			break
 		}
 	}
-	waitErr := cmd.Wait()
-	return benchmarks.TrialOutput{
-		Reply:             strings.Join(replyParts, "\n"),
-		DurationMs:        time.Since(started).Milliseconds(),
-		TTFTMs:            ttftMs,
-		InputTokens:       inTok,
-		OutputTokens:      outTok,
-		CachedInputTokens: cachedTok,
-		Steps:             steps,
-		ReportedCostUSD:   costUSD,
-		Err:               waitErr,
+	if cli == "" {
+		return fail(errors.New("агент отключён или не найден его исполняемый файл"))
 	}
-}
-
-func splitNonEmptyLines(s string) []string {
-	var out []string
-	for _, ln := range strings.Split(s, "\n") {
-		if t := strings.TrimSpace(ln); t != "" {
-			out = append(out, t)
+	args, err := adapters.BenchmarkArgs(provider, cli, in.Participant.Model, in.Prompt)
+	if err != nil {
+		return fail(err)
+	}
+	cmd := exec.Command(args[0], args[1:]...)
+	cmd.Dir = in.Workspace
+	cmd.Env = append(ProfileEnvironment(os.Environ(), provider, environment), adapters.WorkerRunVariable+"=bench-"+in.TrialID)
+	if provider == "cursor" {
+		cmd.Env = append(cmd.Env, adapters.CursorProgramEnv(cli)...)
+	}
+	cmd.WaitDelay = taskOutputGrace
+	reader, writer := io.Pipe()
+	cmd.Stdout = writer
+	var result adapters.TaskEventResult
+	scanned := make(chan error, 1)
+	go func() {
+		defer reader.Close()
+		sc := bufio.NewScanner(reader)
+		sc.Buffer(make([]byte, 64<<10), 4<<20)
+		for sc.Scan() {
+			adapters.ParseTaskEvent(provider, sc.Bytes(), &result)
 		}
+		scanned <- sc.Err()
+	}()
+	started := time.Now()
+	err = platform.RunChildGroup(ctx, cmd)
+	writer.Close()
+	scanErr := <-scanned
+	out := benchmarks.TrialOutput{Reply: result.ReplyText, DurationMs: time.Since(started).Milliseconds(), ContextWindow: int(result.ContextCapacity)}
+	if u := result.Usage; u != nil {
+		out.InputTokens, out.CachedInputTokens, out.OutputTokens, out.ReportedCostUSD = u.Input, u.Cached, u.Output, u.Cost
+	}
+	switch {
+	case ctx.Err() != nil:
+		out.Err = ctx.Err()
+	case scanErr != nil:
+		out.Err = errors.New("не удалось прочитать поток событий агента")
+	case err != nil:
+		out.Err = fmt.Errorf("%s не завершил задание (%w)", adapters.ProviderTitle(provider), err)
+	case !result.Completed || result.Conflicting || result.Failure != "":
+		out.Err = errors.New("агент не подтвердил завершение задания")
 	}
 	return out
-}
-
-func providerTitle(p string) string {
-	switch p {
-	case "claude":
-		return "Claude"
-	case "codex":
-		return "Codex"
-	case "grok":
-		return "Grok"
-	case "antigravity":
-		return "Antigravity"
-	case "cursor":
-		return "Cursor"
-	default:
-		return p
-	}
 }

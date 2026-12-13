@@ -20,6 +20,7 @@ import (
 // debugging coordinator needs.
 
 const maxLogBytes = core.MaxLogText
+const omittedLogLine = "[слишком длинная строка журнала пропущена]\n"
 
 // logRefusedOff is the reply when the owner did not turn sharing on.
 const logRefusedOff = "the owner of that computer has not turned on «Отдавать журнал по сети» on its «Сервер» tab"
@@ -67,16 +68,19 @@ func logTail(root string, lines int) (string, error) {
 	if strings.TrimSpace(text) != "" {
 		return lastLines(text, lines), nil
 	}
-	files, _ := filepath.Glob(filepath.Join(root, "background-*.log"))
+	files, _ := os.ReadDir(root)
 	// The newest log that has anything in it: a client that just started
 	// may not have written a line yet (coordinator list row 32: an empty
 	// answer with no reason).
 	newest, newestAt, found := "", int64(0), false
 	for _, f := range files {
-		if fi, err := os.Stat(f); err == nil && fi.Mode().IsRegular() {
+		if !journal.IsBackgroundLog(f.Name()) || !f.Type().IsRegular() {
+			continue
+		}
+		if fi, err := f.Info(); err == nil && fi.Mode().IsRegular() {
 			found = true
 			if fi.Size() > 0 && fi.ModTime().UnixNano() >= newestAt {
-				newest, newestAt = f, fi.ModTime().UnixNano()
+				newest, newestAt = filepath.Join(root, f.Name()), fi.ModTime().UnixNano()
 			}
 		}
 	}
@@ -95,56 +99,60 @@ func logTail(root string, lines int) (string, error) {
 
 // fileTail reads the end of a file, whole lines only.
 func fileTail(path string) (string, error) {
+	before, err := os.Lstat(path)
+	if err != nil {
+		return "", err
+	}
+	if !before.Mode().IsRegular() {
+		return "", errors.New("недоступный файл журнала")
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return "", err
 	}
 	defer f.Close()
-	size, err := f.Seek(0, io.SeekEnd)
-	if err != nil {
-		return "", err
+	info, err := f.Stat()
+	if err != nil || !os.SameFile(before, info) {
+		return "", errors.New("файл журнала изменился при открытии")
 	}
+	size := info.Size()
 	start := size - 4*maxLogBytes
 	if start < 0 {
 		start = 0
 	}
 	buf := make([]byte, size-start)
-	if _, err := f.ReadAt(buf, start); err != nil && !errors.Is(err, io.EOF) {
+	n, err := f.ReadAt(buf, start)
+	if err != nil && !errors.Is(err, io.EOF) {
 		return "", err
 	}
-	text := string(buf)
+	text := string(buf[:n])
 	if start > 0 {
 		// Drop the line cut by the read.
-		if i := strings.IndexByte(text, '\n'); i >= 0 {
+		if i := strings.IndexByte(text, '\n'); i >= 0 && i+1 < len(text) {
 			text = text[i+1:]
+		} else {
+			return omittedLogLine, nil
 		}
 	}
 	return text, nil
 }
 
-// lastLines keeps the last lines of text within maxLogBytes.
+// lastLines walks backwards over just the requested lines. Keep whole
+// records so redaction can still see the field name on the first line.
 func lastLines(text string, lines int) string {
-	all := strings.SplitAfter(text, "\n")
-	if len(all) > 0 && all[len(all)-1] == "" {
-		all = all[:len(all)-1]
+	start := len(text)
+	for start > 0 && lines > 0 {
+		prev := strings.LastIndexByte(text[:start-1], '\n') + 1
+		if len(text)-prev > maxLogBytes {
+			if start == len(text) {
+				return omittedLogLine
+			}
+			break
+		}
+		start = prev
+		lines--
 	}
-	if len(all) > lines {
-		all = all[len(all)-lines:]
-	}
-	total := 0
-	for _, l := range all {
-		total += len(l)
-	}
-	for len(all) > 1 && total > maxLogBytes {
-		total -= len(all[0])
-		all = all[1:]
-	}
-	out := strings.Join(all, "")
-	if len(out) > maxLogBytes {
-		// One line longer than the limit keeps its end.
-		out = strings.ToValidUTF8(out[len(out)-maxLogBytes:], "")
-	}
-	return out
+	return text[start:]
 }
 
 var (

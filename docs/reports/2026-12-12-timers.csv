@@ -1,0 +1,126 @@
+id,file,line,timer,disposition,purpose
+1,cmd/messenger/background_windows.go,131,time.After,keep,Windows startup deadline (12/10 s)
+2,cmd/messenger/background_windows.go,208,time.After,keep,Windows startup deadline (12/10 s)
+3,cmd/messenger/desktop.go,240,time.After,measure,Cancellable wait for storage or client readiness
+4,cmd/messenger/selfupdate.go,74,time.After,keep,Update check period (30 min)
+5,cmd/messenger/selfupdate.go,89,time.NewTicker,measure,Local update watcher (5 s)
+6,cmd/messenger/window_stale_linux.go,64,time.Sleep,keep,Check stale socket closure (100 ms)
+7,cmd/messenger/winsetup_windows.go,202,time.Sleep,keep,Windows installer lock contention (500 ms)
+8,desktop/macos/Dictation.swift,429,asyncAfter,keep,Maximum recording duration
+9,desktop/macos/Dictation.swift,434,asyncAfter,keep,Microphone level refresh (100 ms)
+10,desktop/macos/Dictation.swift,442,asyncAfter,keep,Silence detection (250 ms)
+11,desktop/macos/Dictation.swift,569,asyncAfter,keep,Transcription process deadline
+12,desktop/macos/Updater.swift,68,Timer.scheduledTimer,keep,Scheduled update discovery
+13,desktop/macos/Updater.swift,108,asyncAfter,measure,Native update watcher (2 s)
+14,desktop/macos/Updater.swift,298,asyncAfter,keep,Update retry (5 s)
+15,desktop/macos/main.swift,257,Timer.scheduledTimer,measure,Background notification poll (4 s)
+16,desktop/macos/main.swift,485,asyncAfter,keep,Desktop child startup deadline (30 s)
+17,internal/adapters/codex_rpc.go,337,time.NewTicker,measure,RPC and worker progress observation
+18,internal/adapters/codex_task_server.go,147,time.NewTicker,measure,RPC and worker progress observation
+19,internal/broker/service.go,816,time.NewTicker,keep,Peer presence heartbeat (15 s)
+20,internal/broker/update_watch.go,164,time.NewTimer,keep,Broker update watch bound (6 s)
+21,internal/localui/agent_login.go,150,time.After,keep,Login command wait bound
+22,internal/localui/assets/app.js,95,setTimeout,keep,Pointer dwell and keyboard focus scheduling
+23,internal/localui/assets/app.js,107,setTimeout,keep,Pointer dwell and keyboard focus scheduling
+24,internal/localui/assets/app.js,447,setTimeout,keep,Boot fallback (20 s)
+25,internal/localui/assets/app.js,492,setTimeout,unified,Temporary toast (8 s)
+26,internal/localui/assets/app.js,549,setTimeout,keep,Copy button feedback (2 s)
+27,internal/localui/assets/app.js,1553,setInterval,measure,Pending task edits (3 s)
+28,internal/localui/assets/app.js,1668,setTimeout,keep,Request abort (4.5 s)
+29,internal/localui/assets/app.js,2043,setTimeout,unified,Temporary card (8 s)
+30,internal/localui/assets/app.js,5225,setTimeout,keep,Shared chat fetch deadline (20 s)
+31,internal/localui/assets/app.js,5294,setTimeout,keep,Yield to browser event loop
+32,internal/localui/assets/app.js,6332,setTimeout,keep,Yield to browser event loop
+33,internal/localui/assets/app.js,6751,setTimeout,keep,Copy feedback (1.5 s)
+34,internal/localui/assets/app.js,7221,setTimeout,keep,Reply scrolling settle (250 ms)
+35,internal/localui/assets/app.js,7819,setTimeout,replace,Active CLI update status loop (1.5 s)
+36,internal/localui/assets/app.js,8053,setInterval,measure,Restart state watch (5 s)
+37,internal/localui/assets/app.js,8256,setTimeout,keep,Long poll watchdog (16 s)
+38,internal/localui/assets/app.js,9137,setTimeout,unified,Temporary network outcome (8 s)
+39,internal/localui/assets/app.js,9326,setInterval,keep,Invitation expiry display (15 s)
+40,internal/localui/assets/app.js,9558,setTimeout,unified,Temporary agent action (8 s)
+41,internal/localui/assets/app.js,10194,setTimeout,measure,Update progress polling and completion follow
+42,internal/localui/assets/app.js,10298,setTimeout,measure,Update progress polling and completion follow
+43,internal/localui/assets/app.js,10334,setTimeout,keep,Native update watchdog (120 s)
+44,internal/localui/assets/app.js,10363,setInterval,measure,Desktop update state
+45,internal/localui/assets/app.js,10608,setTimeout,keep,Copy button feedback (2 s)
+46,internal/localui/assets/app.js,10633,setTimeout,keep,Project rules debounce (800 ms)
+47,internal/localui/assets/app.js,10670,setTimeout,keep,Copy button feedback (2 s)
+48,internal/localui/assets/app.js,10718,setInterval,measure,Server poll with visibility gating
+49,internal/localui/assets/app.js,10961,setTimeout,unified,Temporary dictation feedback (8 s)
+50,internal/localui/assets/app.js,11145,setInterval,keep,Voice sample progress (250 ms)
+51,internal/localui/assets/app.js,11306,setTimeout,unified,Playback failure (8 s)
+52,internal/localui/assets/app.js,11581,setInterval,measure,Shared chat poll (1 s)
+53,internal/localui/assets/app.js,11925,setInterval,measure,Embedded pane refresh fallback (2/15 s)
+54,internal/localui/assets/app.js,11926,setInterval,measure,Embedded feed tick (500 ms)
+55,internal/localui/assets/app.js,11946,setInterval,measure,Sleep preference sync (5 s)
+56,internal/localui/assets/app.js,11947,setInterval,measure,Setup tick (2 s while pending)
+57,internal/localui/assets/app.js,11948,setInterval,keep,Elapsed time display (1 s)
+58,internal/localui/assets/app.js,11949,setInterval,measure,Project activity (3 s)
+59,internal/localui/assets/app.js,11950,setInterval,measure,Main window refresh fallback (2/15 s)
+60,internal/localui/assets/app.js,11951,setInterval,measure,Active feed tick (500 ms)
+61,internal/localui/assets/app.js,11952,setInterval,measure,Discovery (60 s) and statistics (15 s)
+62,internal/localui/assets/app.js,11952,setInterval,measure,Discovery (60 s) and statistics (15 s)
+63,internal/localui/assets/benchmarks.js,654,setInterval,reduced,Benchmark refresh (1.5 s) while visible with overlap guard
+64,internal/localui/assets/conversation-speech.js,42,setTimeout,measure,Voice catalogue refresh (400 ms)
+65,internal/localui/assets/conversation-speech.js,78,setTimeout,keep,Device and synthesis timeouts (8/195 s)
+66,internal/localui/assets/conversation-speech.js,91,setTimeout,keep,Device and synthesis timeouts (8/195 s)
+67,internal/localui/assets/file-viewer.js,589,setTimeout,keep,Release object URL (1 s)
+68,internal/localui/assets/local-agents.js,21,setInterval,reduced,Engine state poll (500 ms)
+69,internal/localui/selfupdate.go,124,time.Sleep,replace,Update restart UI handoff (1 s)
+70,internal/localui/selfupdate.go,142,time.AfterFunc,replace,Update restart UI handoff (1 s)
+71,internal/mcp/agent_version.go,49,time.NewTimer,keep,Agent version deadline (20 s)
+72,internal/mcp/agent_version.go,51,time.NewTicker,measure,Agent version poll (300 ms)
+73,internal/mcp/coordinator.go,1547,time.NewTimer,keep,Coordinator request deadline
+74,internal/mcp/coordinator.go,1549,time.NewTicker,measure,Coordinator state poll (300 ms)
+75,internal/mcp/coordinator_watch.go,172,time.NewTicker,measure,Coordinator watch tick
+76,internal/mcp/network_manage.go,193,time.NewTimer,keep,Network command deadline (15 s)
+77,internal/mcp/network_manage.go,195,time.NewTicker,measure,Network command poll (300 ms)
+78,internal/mcp/relay.go,293,time.NewTicker,measure,Relay liveness
+79,internal/mcp/relay.go,367,time.After,keep,Relay initialization and shutdown bounds
+80,internal/mcp/relay.go,409,time.After,keep,Relay initialization and shutdown bounds
+81,internal/platform/child_group.go,44,time.After,keep,Cancel owned child and join Wait (2 s grace)
+82,internal/platform/durable_windows.go,89,time.Sleep,keep,Windows durable file sharing retries (10 ms)
+83,internal/platform/durable_windows.go,108,time.Sleep,keep,Windows durable file sharing retries (10 ms)
+84,internal/platform/durable_windows.go,114,time.Sleep,keep,Windows durable file sharing retries (10 ms)
+85,internal/supervisor/agent_authentication.go,36,time.NewTicker,measure,Authentication refresh (1 min)
+86,internal/supervisor/agent_install.go,27,time.NewTicker,measure,Install and version work poll (3 s)
+87,internal/supervisor/agent_version.go,14,time.NewTicker,measure,Install and version work poll (3 s)
+88,internal/supervisor/awake.go,98,time.NewTicker,measure,Sleep assertion reconciliation (1 s)
+89,internal/supervisor/limit_check.go,36,time.NewTimer,measure,Limit check scheduling
+90,internal/supervisor/limit_check.go,178,time.After,keep,Limit process cleanup bound (5 s)
+91,internal/supervisor/local_runtime.go,1031,time.After,measure,Wait for engine readiness (200 ms)
+92,internal/supervisor/local_runtime.go,1273,time.After,keep,Managed engine termination bounds (5/3 s)
+93,internal/supervisor/local_runtime.go,1279,time.After,keep,Managed engine termination bounds (5/3 s)
+94,internal/supervisor/local_runtime.go,1506,time.After,measure,Model health probe (300 ms)
+95,internal/supervisor/model_proxy.go,81,time.After,keep,Proxy availability backoff (3/3/2 s)
+96,internal/supervisor/model_proxy.go,91,time.After,keep,Proxy availability backoff (3/3/2 s)
+97,internal/supervisor/model_proxy.go,103,time.After,keep,Proxy availability backoff (3/3/2 s)
+98,internal/supervisor/network.go,83,time.NewTicker,measure,Network sync and active stream ticks (3 s/350 ms)
+99,internal/supervisor/network.go,85,time.NewTicker,measure,Network sync and active stream ticks (3 s/350 ms)
+100,internal/supervisor/remote_local_model.go,333,time.After,keep,Wait for requests to drain (250/500 ms)
+101,internal/supervisor/remote_local_model.go,357,time.After,keep,Wait for requests to drain (250/500 ms)
+102,internal/supervisor/shared_chat.go,404,time.NewTimer,measure,Shared chat page watch (4 s)
+103,internal/supervisor/stream.go,152,time.After,measure,Stream observation (200/50 ms)
+104,internal/supervisor/stream.go,166,time.NewTicker,measure,Stream observation (200/50 ms)
+105,internal/supervisor/stream.go,243,time.NewTimer,keep,Stream deadline (150 s)
+106,internal/supervisor/stream_probe.go,356,time.After,keep,Stream probe timeouts and cancellable wait
+107,internal/supervisor/stream_probe.go,363,time.After,keep,Stream probe timeouts and cancellable wait
+108,internal/supervisor/stream_probe.go,444,time.NewTimer,keep,Stream probe timeouts and cancellable wait
+109,internal/supervisor/stream_probe.go,517,time.NewTimer,keep,Stream probe timeouts and cancellable wait
+110,internal/supervisor/supervisor.go,406,time.NewTimer,keep,Immediate dispatch wake plus 500 ms fallback
+111,internal/supervisor/supervisor.go,559,time.After,keep,Observed group termination grace and bounded recheck
+112,internal/supervisor/supervisor.go,564,time.After,keep,Observed group termination grace and bounded recheck
+113,internal/supervisor/supervisor.go,872,time.Sleep,replace,Shutdown response handoff (50 ms)
+114,internal/supervisor/tasks.go,490,time.AfterFunc,keep,Partial output coalescing
+115,internal/supervisor/tasks.go,596,time.NewTicker,measure,Task cancellation observation (200 ms)
+116,internal/supervisor/tasks.go,632,time.After,keep,Task output drain grace (5 s)
+117,internal/supervisor/tasks.go,636,time.After,keep,Task output drain grace (5 s)
+118,internal/supervisor/tasks.go,717,time.Sleep,keep,Check group emptiness again (50 ms)
+119,internal/supervisor/tasks.go,773,time.NewTicker,measure,Worker observation (3 s)
+120,internal/supervisor/tasks.go,880,time.NewTicker,measure,Run output flush
+121,internal/supervisor/tasks.go,942,time.After,keep,Post-report worker linger bound
+122,internal/supervisor/team.go,186,time.NewTicker,measure,Team synchronization (3 s)
+123,internal/supervisor/window.go,221,time.NewTicker,reduced,Per-window change detection (250 ms) with narrow query
+124,internal/updatefeed/github.go,152,time.AfterFunc,keep,Download progress stall watchdog
+125,scripts/check-team-window.cjs,14,setTimeout,fixture,Test helper only

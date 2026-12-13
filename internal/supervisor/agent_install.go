@@ -26,18 +26,48 @@ var runAgentInstallerFunc = runOfficialAgentInstaller
 func (s *Supervisor) runAgentInstalls(ctx context.Context) {
 	ticker := time.NewTicker(networkInterval)
 	defer ticker.Stop()
-	for {
+	for ctx.Err() == nil {
+		brokerID := ""
+		if net, ok := s.server.Network(); ok {
+			brokerID = net.BrokerID
+		}
+		s.answerAgentInstall(ctx, brokerID)
 		select {
 		case <-ctx.Done():
 			return
+		case <-s.cliWake:
 		case <-ticker.C:
-			brokerID := ""
-			if net, ok := s.server.Network(); ok {
-				brokerID = net.BrokerID
-			}
-			s.answerAgentInstall(ctx, brokerID)
 		}
 	}
+}
+
+// WakeCLIQueues handles a coordinator commit to either the local worker
+// or the durable outbox. It never creates an operation.
+func (s *Supervisor) WakeCLIQueues() {
+	s.wakeCLI()
+	s.wakeTaskOutbox()
+}
+
+func (s *Supervisor) wakeCLI() {
+	select {
+	case s.cliWake <- struct{}{}:
+	default:
+	}
+}
+
+// Wake the sender only after the reply is durable. Local status waiters
+// should also see the transition to running during a long installation.
+func (s *Supervisor) replyAgentCLI(r core.AgentInstallRequest, state, version, reason string) error {
+	if err := s.store.ReplyAgentInstall(r, state, version, reason); err != nil {
+		journal.Printf("agent CLI result could not be recorded")
+		return err
+	}
+	if r.Broker != "" {
+		s.wakeTaskOutbox()
+	} else {
+		s.notifyWindowChanges()
+	}
+	return nil
 }
 
 func (s *Supervisor) answerAgentInstall(ctx context.Context, brokerID string) {
@@ -49,120 +79,71 @@ func (s *Supervisor) answerAgentInstall(ctx context.Context, brokerID string) {
 	if r.ID == "" {
 		return
 	}
+	// Drain pending work serially, including coalesced wakes.
+	defer s.wakeCLI()
 	if r.Update {
 		s.updateInstalledCLI(ctx, r)
 		return
 	}
-	// Check if the CLI is already registered and present.
-	if version, _, err := cliprobe.RegisteredVersion(ctx, s.store, r.Agent); err == nil && version != "" {
-		_ = s.store.ReplyAgentInstall(r, "already_installed", version, "")
-		return
-	}
-	// Check if the CLI is already installed on PATH or known user install dirs.
-	if cli := findInstalledAgentCLI(r.Agent); cli != "" {
-		if err := s.RegisterAgent(r.Agent, cli); err != nil {
-			_ = s.store.ReplyAgentInstall(r, "failed", "", "registration_failed")
+	confirm := func(cli, state string, register bool) {
+		version := cliVersion(ctx, r.Agent, cli)
+		if version == "" {
+			_ = s.replyAgentCLI(r, "unknown", "", "version_unavailable")
 			return
 		}
-		version, _, _ := cliprobe.RegisteredVersion(ctx, s.store, r.Agent)
-		_ = s.store.ReplyAgentInstall(r, "already_installed", version, "")
+		if register {
+			if err := s.RegisterAgent(r.Agent, cli); err != nil {
+				_ = s.replyAgentCLI(r, "failed", "", "registration_failed")
+				return
+			}
+		}
+		_ = s.replyAgentCLI(r, state, version, "")
+	}
+	// Probe a registered launcher once. Only a confirmed missing file
+	// permits an explicit install to look for a replacement.
+	cli, err := s.registeredCLI(r.Agent)
+	if err != nil {
+		_ = s.replyAgentCLI(r, "unknown", "", "registry_unavailable")
 		return
 	}
-
-	_ = s.store.ReplyAgentInstall(r, "running", "", "")
+	if cli != "" {
+		if _, err := os.Stat(cli); !os.IsNotExist(err) {
+			confirm(cli, "already_installed", false)
+			return
+		}
+	}
+	cli = cliprobe.FindInstallation(r.Agent)
+	if cli != "" {
+		confirm(cli, "already_installed", true)
+		return
+	}
+	if err := s.replyAgentCLI(r, "running", "", ""); err != nil {
+		return
+	}
 	installCtx, cancel := context.WithTimeout(ctx, agentInstallTimeout)
 	defer cancel()
 
 	cli, reason := runAgentInstallerFunc(installCtx, r.Agent, s.root)
+	if installCtx.Err() != nil || reason == "timeout_or_cancelled" {
+		_ = s.replyAgentCLI(r, "unknown", "", "timeout_or_cancelled")
+		return
+	}
 	if reason != "" {
-		_ = s.store.ReplyAgentInstall(r, "failed", "", reason)
+		_ = s.replyAgentCLI(r, "failed", "", reason)
 		return
 	}
 	if cli == "" {
-		cli = findInstalledAgentCLI(r.Agent)
+		cli = cliprobe.FindInstallation(r.Agent)
 	}
 	if cli == "" {
-		_ = s.store.ReplyAgentInstall(r, "failed", "", "not_found_after_install")
+		_ = s.replyAgentCLI(r, "failed", "", "not_found_after_install")
 		return
 	}
-	if err := s.RegisterAgent(r.Agent, cli); err != nil {
-		_ = s.store.ReplyAgentInstall(r, "failed", "", "registration_failed")
-		return
-	}
-	version, _, _ := cliprobe.RegisteredVersion(ctx, s.store, r.Agent)
-	_ = s.store.ReplyAgentInstall(r, "installed", version, "")
-}
-
-func agentBinaryName(provider string) string {
-	switch provider {
-	case "claude":
-		return "claude"
-	case "codex":
-		return "codex"
-	case "cursor":
-		return "cursor-agent"
-	case "antigravity":
-		return "agy"
-	default:
-		return ""
-	}
+	confirm(cli, "installed", true)
 }
 
 func resolveCLIPath(path string) string {
-	path = strings.TrimSpace(path)
-	if path == "" || !filepath.IsAbs(path) {
-		return ""
-	}
-	info, err := os.Stat(path)
-	if err != nil || !platform.IsExecutable(path, info) {
-		return ""
-	}
-	return path
-}
-
-func findInstalledAgentCLI(provider string) string {
-	bin := agentBinaryName(provider)
-	if bin == "" {
-		return ""
-	}
-	if found, err := exec.LookPath(bin); err == nil {
-		if resolved := resolveCLIPath(found); resolved != "" {
-			return resolved
-		}
-	}
-	home, _ := os.UserHomeDir()
-	var candidates []string
-	if home != "" {
-		candidates = append(candidates,
-			filepath.Join(home, ".local", "bin", bin),
-			filepath.Join(home, ".claude", "local", bin),
-		)
-	}
-	if runtime.GOOS == "windows" {
-		if localApp := os.Getenv("LOCALAPPDATA"); localApp != "" {
-			switch provider {
-			case "cursor":
-				candidates = append(candidates,
-					filepath.Join(localApp, "cursor-agent", "cursor-agent.exe"),
-					filepath.Join(localApp, "cursor-agent", "agent.exe"),
-				)
-			case "codex":
-				candidates = append(candidates,
-					filepath.Join(localApp, "Programs", "OpenAI", "Codex", "bin", "codex.exe"),
-				)
-			case "antigravity":
-				candidates = append(candidates,
-					filepath.Join(localApp, "agy", "bin", "agy.exe"),
-				)
-			}
-		}
-	}
-	for _, c := range candidates {
-		if resolved := resolveCLIPath(c); resolved != "" {
-			return resolved
-		}
-	}
-	return ""
+	return platform.ExecutablePath(path)
 }
 
 func runOfficialAgentInstaller(ctx context.Context, provider, root string) (string, string) {
@@ -184,22 +165,22 @@ func runOfficialAgentInstaller(ctx context.Context, provider, root string) (stri
 			"antigravity": "https://antigravity.google/cli/install.ps1",
 		}
 		scriptPath := filepath.Join(dir, "installer.ps1")
-		dl := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-Command",
+		dl := exec.Command("powershell.exe", "-NoProfile", "-Command",
 			"Invoke-WebRequest -UseBasicParsing -Uri '"+urls[provider]+"' -OutFile '"+strings.ReplaceAll(scriptPath, "'", "''")+"'")
-		if err := dl.Run(); err != nil {
+		if err := platform.RunChildGroup(ctx, dl); err != nil {
 			if ctx.Err() != nil {
 				return "", "timeout_or_cancelled"
 			}
 			return "", "download_failed"
 		}
-		run := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", scriptPath)
-		if err := run.Run(); err != nil {
+		run := exec.Command("powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", scriptPath)
+		if err := platform.RunChildGroup(ctx, run); err != nil {
 			if ctx.Err() != nil {
 				return "", "timeout_or_cancelled"
 			}
 			return "", "installer_failed"
 		}
-		return findInstalledAgentCLI(provider), ""
+		return cliprobe.FindInstallation(provider), ""
 	}
 	urls := map[string]string{
 		"claude":      "https://claude.ai/install.sh",
@@ -208,19 +189,19 @@ func runOfficialAgentInstaller(ctx context.Context, provider, root string) (stri
 		"antigravity": "https://antigravity.google/cli/install.sh",
 	}
 	scriptPath := filepath.Join(dir, "installer.sh")
-	dl := exec.CommandContext(ctx, "curl", "-fsSL", urls[provider], "-o", scriptPath)
-	if err := dl.Run(); err != nil {
+	dl := exec.Command("curl", "-fsSL", urls[provider], "-o", scriptPath)
+	if err := platform.RunChildGroup(ctx, dl); err != nil {
 		if ctx.Err() != nil {
 			return "", "timeout_or_cancelled"
 		}
 		return "", "download_failed"
 	}
-	run := exec.CommandContext(ctx, "bash", scriptPath)
-	if err := run.Run(); err != nil {
+	run := exec.Command("bash", scriptPath)
+	if err := platform.RunChildGroup(ctx, run); err != nil {
 		if ctx.Err() != nil {
 			return "", "timeout_or_cancelled"
 		}
 		return "", "installer_failed"
 	}
-	return findInstalledAgentCLI(provider), ""
+	return cliprobe.FindInstallation(provider), ""
 }

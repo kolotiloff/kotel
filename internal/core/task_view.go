@@ -328,7 +328,7 @@ func remoteContact(machine, tx *sql.Tx, task string, link netLink, out *RemoteCo
 
 func (s *Store) remoteOf(task string) (*RemoteComputer, error) {
 	var out *RemoteComputer
-	err := s.taskTx(task, func(machine, tx *sql.Tx) error {
+	err := s.readTaskTx(task, func(machine, tx *sql.Tx) error {
 		link, err := taskLink(tx, task)
 		if err != nil {
 			return err
@@ -348,12 +348,6 @@ func (s *Store) remoteOf(task string) (*RemoteComputer, error) {
 		return nil
 	})
 	return out, err
-}
-
-func (s *Store) ranModel(task string) string {
-	var m sql.NullString
-	_ = s.db.QueryRow(`SELECT ran_model FROM tasks WHERE id=?`, task).Scan(&m)
-	return m.String
 }
 
 func (s *Store) startedAt(task string) (string, error) {
@@ -446,10 +440,11 @@ type WindowView struct {
 	Agents            []WindowAgent       `json:"agents"`
 	Tasks             []WindowTask        `json:"tasks"`
 	// HistoryNext identifies the last completed row of the first page.
-	HistoryNext      string `json:"history_next,omitempty"`
-	HistoryVersion   string `json:"history_version,omitempty"`
-	HistoryUnchanged bool   `json:"history_unchanged,omitempty"`
-	HistoryPaged     bool   `json:"history_paged,omitempty"`
+	HistoryNext      string        `json:"history_next,omitempty"`
+	HistoryPeers     []HistoryPeer `json:"history_peers,omitempty"`
+	HistoryVersion   string        `json:"history_version,omitempty"`
+	HistoryUnchanged bool          `json:"history_unchanged,omitempty"`
+	HistoryPaged     bool          `json:"history_paged,omitempty"`
 	// Shared are the other computers' tasks of this project (T-047).
 	Shared      []NetPeerTasks            `json:"shared"`
 	MirrorEdits map[string]MirrorTaskEdit `json:"mirror_edits,omitempty"`
@@ -514,8 +509,8 @@ func (s *Store) WindowViewFiltered(project, today, agent, computer, historyVersi
 			found, v.Project, v.ProjectTitle, v.Folder = true, p.Name, p.Title, p.Folder
 		}
 	}
-	err = s.tx(func(tx *sql.Tx) error {
-		computer, err := localComputer(tx)
+	err = s.readTx(func(tx *sql.Tx) error {
+		computer, err := metaValue(tx, "computer_id")
 		if err != nil {
 			return err
 		}
@@ -575,6 +570,9 @@ func (s *Store) WindowViewFiltered(project, today, agent, computer, historyVersi
 			return err
 		}
 		v.Shared, err = projectNetTasks(tx, project, s.split != nil, &v.MirrorEdits)
+		if err == nil {
+			v.HistoryPeers, err = historyPeers(tx, project)
+		}
 		return err
 	})
 	if err != nil || !found {
@@ -648,7 +646,7 @@ func (s *Store) windowTaskRows(selection string, args ...any) ([]WindowTask, err
 		}
 		w.Archived, w.ArchiveVersion = t.archiveState == archiveStored && finishedTask(t.State), t.archiveVersion
 		// The row shows the model the worker started on (T-202).
-		w.RanModel = s.ranModel(t.ID)
+		w.RanModel = t.RanModel
 		if t.State == "waiting_owner" || (t.State == "waiting_coordinator" && t.SenderAgent == AudienceOwner) {
 			question, err := openQuestion(s.db, t.ID)
 			if err != nil {
@@ -809,7 +807,7 @@ func (s *Store) buildTaskFeed(f TaskFeed, t Task, public bool, page *runItemPage
 		err := s.remoteFeed(&f, public)
 		return f, err
 	}
-	err := s.tx(func(tx *sql.Tx) error {
+	err := s.readTx(func(tx *sql.Tx) error {
 		runQuery := `SELECT r.id,r.ordinal,r.kind,r.input,r.state,COALESCE(r.disposition,''),COALESCE(r.disposition_text,''),r.created_at,COALESCE(r.finished_at,''),r.detail,
  CASE WHEN r.kind='continue' AND r.sender_agent='owner' THEN 'owner'
  WHEN r.kind='answer' AND r.sender_agent='' THEN COALESCE((SELECT answered_by FROM task_questions q WHERE q.task_id=r.task_id AND q.answer=r.input AND q.state='answered' ORDER BY q.rowid DESC LIMIT 1),'coordinator') ELSE 'coordinator' END, r.sender_agent,r.sender_model
@@ -987,7 +985,7 @@ func (s *Store) remoteFeed(f *TaskFeed, public bool) error {
 		return err
 	}
 	// T-149: the coordinator's notes sent to the worker there.
-	if err := s.tx(func(tx *sql.Tx) error {
+	if err := s.readTx(func(tx *sql.Tx) error {
 		notes, err := ownerNoteItems(tx, f.Task.ID, !public, f.Task.Agent == "codex" && f.Task.State == "running" && f.Task.Remote.CanSteerNotes && !f.Task.Remote.Lost)
 		if err != nil {
 			return err
@@ -1101,7 +1099,7 @@ func (s *Store) Presence() (agents []AgentPresence, coordinator string, err erro
 	}
 	defer tx.Rollback()
 	err = func() error {
-		computer, err := localComputer(tx)
+		computer, err := metaValue(tx, "computer_id")
 		if err != nil {
 			return err
 		}
@@ -1187,7 +1185,7 @@ func networkHostName(host string) string {
 // choice, or the system's name.
 func (s *Store) ComputerName() (string, error) {
 	var name string
-	err := s.tx(func(tx *sql.Tx) (err error) { name, err = computerName(tx); return })
+	err := s.readTx(func(tx *sql.Tx) (err error) { name, err = computerName(tx); return })
 	return name, err
 }
 
@@ -1195,7 +1193,13 @@ func (s *Store) ComputerName() (string, error) {
 // (T-132).
 func (s *Store) ComputerID() (string, error) {
 	var id string
-	err := s.tx(func(tx *sql.Tx) (err error) { id, err = localComputer(tx); return })
+	err := s.db.QueryRow(`SELECT value FROM meta WHERE key='computer_id'`).Scan(&id)
+	if !errors.Is(err, sql.ErrNoRows) {
+		return id, err
+	}
+	// Only the first reader needs to enter a write transaction. Recheck
+	// there in case another client created the identity in the meantime.
+	err = s.tx(func(tx *sql.Tx) (err error) { id, err = localComputer(tx); return })
 	return id, err
 }
 

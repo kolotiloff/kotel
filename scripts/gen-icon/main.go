@@ -38,9 +38,9 @@ var master = func() image.Image {
 // corners stay transparent on both the Windows taskbar and the Start menu.
 func draw(size int) *image.NRGBA {
 	img := image.NewNRGBA(image.Rect(0, 0, size, size))
-	// Desktop shells already leave room around each icon. Trim most of
-	// the Mac app icon's transparent border while keeping its rounded corners.
-	source := master.Bounds().Inset(64)
+	// The approved tile spans [100, 924) in the 1024 px master. Desktop
+	// shells supply their own spacing around it, even in a 16 px tray.
+	source := master.Bounds().Inset(100)
 	side := source.Dx()
 	for y := 0; y < size; y++ {
 		for x := 0; x < size; x++ {
@@ -67,7 +67,7 @@ func draw(size int) *image.NRGBA {
 
 // iconSizes are the images of the icon; 256 is stored as PNG, the others as
 // 32-bit bitmaps, as Windows expects.
-var iconSizes = []int{256, 128, 64, 48, 32, 24, 16}
+var iconSizes = []int{256, 128, 96, 64, 48, 40, 32, 28, 24, 20, 16}
 
 // IconID is the resource ID of the icon group; the window loads it by this
 // number (window_windows.go).
@@ -108,8 +108,18 @@ func iconImage(size int) []byte {
 			buf.Write([]byte{c.B, c.G, c.R, c.A})
 		}
 	}
-	// The AND mask: all zero (the alpha channel decides), rows padded to 4 bytes.
-	buf.Write(make([]byte, ((size+31)/32)*4*size))
+	// Older shell surfaces may also consult the 1-bit transparency mask.
+	// Its rows follow the same bottom-up order, padded to 4 bytes.
+	stride := (size + 31) / 32 * 4
+	mask := make([]byte, stride*size)
+	for row := 0; row < size; row++ {
+		for x := 0; x < size; x++ {
+			if img.NRGBAAt(x, size-1-row).A == 0 {
+				mask[row*stride+x/8] |= 0x80 >> (x % 8)
+			}
+		}
+	}
+	buf.Write(mask)
 	return buf.Bytes()
 }
 

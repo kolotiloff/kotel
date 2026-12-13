@@ -79,6 +79,7 @@ CREATE TABLE IF NOT EXISTS benchmark_runs (
 	profile_name TEXT NOT NULL,
 	note TEXT NOT NULL DEFAULT '',
 	kotel_version TEXT NOT NULL DEFAULT '',
+	grader_version INTEGER NOT NULL DEFAULT 1,
 	status TEXT NOT NULL,
 	participants_json TEXT NOT NULL,
 	benchmarks_json TEXT NOT NULL,
@@ -125,7 +126,15 @@ CREATE INDEX IF NOT EXISTS idx_benchmark_runs_created ON benchmark_runs(created_
 	if err != nil {
 		return fmt.Errorf("benchmarks store: migrate: %w", err)
 	}
-	return nil
+	// Old clients can continue inserting rows using the v1 default.
+	var exists int
+	if err := db.QueryRow("SELECT count(*) FROM pragma_table_info('benchmark_runs') WHERE name='grader_version'").Scan(&exists); err != nil {
+		return err
+	}
+	if exists == 0 {
+		_, err = db.Exec("ALTER TABLE benchmark_runs ADD COLUMN grader_version INTEGER NOT NULL DEFAULT 1")
+	}
+	return err
 }
 
 // SaveProfile inserts or updates a reusable benchmark profile.
@@ -220,6 +229,9 @@ func (s *Store) CreateRun(r Run) (Run, error) {
 	if r.CreatedAt == "" {
 		r.CreatedAt = nowRFC3339()
 	}
+	if r.GraderVersion == 0 {
+		r.GraderVersion = GraderVersion
+	}
 	if r.Status == "" {
 		r.Status = "running"
 	}
@@ -232,9 +244,9 @@ func (s *Store) CreateRun(r Run) (Run, error) {
 		return Run{}, err
 	}
 	_, err = s.db.Exec(`
-		INSERT INTO benchmark_runs (id, profile_id, profile_name, note, kotel_version, status, participants_json, benchmarks_json, created_at, finished_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, r.ID, r.ProfileID, r.ProfileName, r.Note, r.KotelVersion, r.Status, string(pJSON), string(bJSON), r.CreatedAt, r.FinishedAt)
+		INSERT INTO benchmark_runs (id, profile_id, profile_name, note, kotel_version, grader_version, status, participants_json, benchmarks_json, created_at, finished_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, r.ID, r.ProfileID, r.ProfileName, r.Note, r.KotelVersion, r.GraderVersion, r.Status, string(pJSON), string(bJSON), r.CreatedAt, r.FinishedAt)
 	if err != nil {
 		return Run{}, err
 	}
@@ -309,17 +321,23 @@ func (s *Store) UpsertTrial(t Trial) error {
 
 // ListRuns returns recent runs (newest first) with aggregated Scores and Perf summaries.
 func (s *Store) ListRuns(limit int, includeTrials bool) ([]Run, error) {
+	return s.listRuns(limit, includeTrials, false, "")
+}
+
+func (s *Store) listRuns(limit int, includeTrials, terminalOnly bool, before string) ([]Run, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
 	rows, err := s.db.Query(`
-		SELECT id, profile_id, profile_name, note, kotel_version, status, participants_json, benchmarks_json, created_at, finished_at
+		SELECT id, profile_id, profile_name, note, kotel_version, grader_version, status, participants_json, benchmarks_json, created_at, finished_at
 		FROM benchmark_runs
-		ORDER BY created_at DESC
+        WHERE (?=0 OR status<>'running')
+        AND (?='' OR (created_at,rowid)<(SELECT created_at,rowid FROM benchmark_runs WHERE id=?))
+		ORDER BY created_at DESC, rowid DESC
 		LIMIT ?
-	`, limit)
+	`, terminalOnly, before, before, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -327,7 +345,7 @@ func (s *Store) ListRuns(limit int, includeTrials bool) ([]Run, error) {
 	for rows.Next() {
 		var r Run
 		var pJSON, bJSON string
-		if err := rows.Scan(&r.ID, &r.ProfileID, &r.ProfileName, &r.Note, &r.KotelVersion, &r.Status, &pJSON, &bJSON, &r.CreatedAt, &r.FinishedAt); err != nil {
+		if err := rows.Scan(&r.ID, &r.ProfileID, &r.ProfileName, &r.Note, &r.KotelVersion, &r.GraderVersion, &r.Status, &pJSON, &bJSON, &r.CreatedAt, &r.FinishedAt); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -343,20 +361,61 @@ func (s *Store) ListRuns(limit int, includeTrials bool) ([]Run, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	if !includeTrials && len(runs) > 0 {
+		return runs, s.fillSummariesLocked(runs)
+	}
 	for i := range runs {
-		trials, err := s.listTrialsLocked(runs[i].ID)
+		trials, err := s.listTrialsLocked(&runs[i])
 		if err != nil {
 			return nil, err
 		}
 		aggregateRunMetrics(&runs[i], trials)
-		if includeTrials {
-			runs[i].Trials = trials
-		}
+		runs[i].Trials = trials
 	}
 	if runs == nil {
 		runs = []Run{}
 	}
 	return runs, nil
+}
+
+// Window polling needs only score, error and performance fields. Read all
+// selected runs in a single indexed query, without loading full trial records.
+func (s *Store) fillSummariesLocked(runs []Run) error {
+	ids := make([]any, len(runs))
+	byID := make(map[string]*Run, len(runs))
+	for i := range runs {
+		ids[i] = runs[i].ID
+		byID[runs[i].ID] = &runs[i]
+	}
+	rows, err := s.db.Query(`SELECT run_id,participant_id,benchmark_id,status,score,duration_ms,ttft_ms,gen_tok_s,prompt_tok_s,input_tokens,output_tokens,context_window,cost_usd,error_text FROM benchmark_trials
+	WHERE run_id IN (`+strings.Repeat("?,", len(ids)-1)+`?) ORDER BY run_id`, ids...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var batch []Trial
+	var runID string
+	for rows.Next() {
+		var t Trial
+		if err := rows.Scan(&t.RunID, &t.ParticipantID, &t.BenchmarkID, &t.Status, &t.Score, &t.DurationMs, &t.TTFTMs, &t.GenTokS, &t.PromptTokS, &t.InputTokens, &t.OutputTokens, &t.ContextWindow, &t.CostUSD, &t.ErrorText); err != nil {
+			return err
+		}
+		if runID != "" && runID != t.RunID {
+			aggregateRunMetrics(byID[runID], batch)
+			batch = batch[:0]
+		}
+		runID = t.RunID
+		batch = append(batch, t)
+	}
+	if runID != "" {
+		aggregateRunMetrics(byID[runID], batch)
+	}
+	for i := range runs {
+		if runs[i].Scores == nil {
+			aggregateRunMetrics(&runs[i], nil)
+		}
+	}
+	return rows.Err()
 }
 
 // GetRun returns one run by ID with full trials and aggregated metrics.
@@ -366,9 +425,9 @@ func (s *Store) GetRun(runID string) (Run, bool, error) {
 	var r Run
 	var pJSON, bJSON string
 	err := s.db.QueryRow(`
-		SELECT id, profile_id, profile_name, note, kotel_version, status, participants_json, benchmarks_json, created_at, finished_at
+		SELECT id, profile_id, profile_name, note, kotel_version, grader_version, status, participants_json, benchmarks_json, created_at, finished_at
 		FROM benchmark_runs WHERE id = ?
-	`, strings.TrimSpace(runID)).Scan(&r.ID, &r.ProfileID, &r.ProfileName, &r.Note, &r.KotelVersion, &r.Status, &pJSON, &bJSON, &r.CreatedAt, &r.FinishedAt)
+	`, strings.TrimSpace(runID)).Scan(&r.ID, &r.ProfileID, &r.ProfileName, &r.Note, &r.KotelVersion, &r.GraderVersion, &r.Status, &pJSON, &bJSON, &r.CreatedAt, &r.FinishedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Run{}, false, nil
 	}
@@ -381,7 +440,7 @@ func (s *Store) GetRun(runID string) (Run, bool, error) {
 		r.Participants = []Participant{}
 	}
 	r.Benchmarks = nonNilStrings(r.Benchmarks)
-	trials, err := s.listTrialsLocked(r.ID)
+	trials, err := s.listTrialsLocked(&r)
 	if err != nil {
 		return Run{}, false, err
 	}
@@ -390,7 +449,16 @@ func (s *Store) GetRun(runID string) (Run, bool, error) {
 	return r, true, nil
 }
 
-func (s *Store) listTrialsLocked(runID string) ([]Trial, error) {
+// Version 1 divided the input for all steps by the first step's time to
+// first token. The actual prompt processing time cannot be recovered.
+func (r *Run) promptRate(rate float64) float64 {
+	if r.GraderVersion < 2 {
+		return 0
+	}
+	return rate
+}
+
+func (s *Store) listTrialsLocked(run *Run) ([]Trial, error) {
 	rows, err := s.db.Query(`
 		SELECT id, run_id, participant_id, participant_label, computer, provider, model, engine, effort, is_local,
 			benchmark_id, status, score, passed, duration_ms, ttft_ms, gen_tok_s, prompt_tok_s,
@@ -399,7 +467,7 @@ func (s *Store) listTrialsLocked(runID string) ([]Trial, error) {
 		FROM benchmark_trials
 		WHERE run_id = ?
 		ORDER BY started_at ASC, id ASC
-	`, runID)
+	`, run.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -418,13 +486,27 @@ func (s *Store) listTrialsLocked(runID string) ([]Trial, error) {
 		}
 		t.Local = localInt != 0
 		t.Passed = passedInt != 0
+		t.PromptTokS = run.promptRate(t.PromptTokS)
 		out = append(out, t)
 	}
 	return out, rows.Err()
 }
 
+// TrialSummary rebuilds a list entry from a detailed report. Clients before
+// 1.0.39 included execution errors in the average as zero-score answers.
+func (r Run) TrialSummary() Run {
+	if r.GraderVersion == 0 {
+		r.GraderVersion = 1
+	}
+	aggregateRunMetrics(&r, r.Trials)
+	r.Trials = nil
+	return r
+}
+
 func aggregateRunMetrics(r *Run, trials []Trial) {
 	r.Scores = make(map[string]map[string]float64)
+	r.Errors = nil
+	scored, failed := 0, 0
 	r.Perf = make(map[string]PerfSummary)
 
 	type accum struct {
@@ -443,9 +525,30 @@ func aggregateRunMetrics(r *Run, trials []Trial) {
 	accMap := make(map[string]*accum)
 
 	for _, t := range trials {
-		if t.Status == "queued" || t.Status == "running" {
+		if t.Status == "error" {
+			if r.Errors == nil {
+				r.Errors = make(map[string]map[string]string)
+			}
+			if r.Errors[t.BenchmarkID] == nil {
+				r.Errors[t.BenchmarkID] = make(map[string]string)
+			}
+			msg := t.ErrorText
+			if strings.Contains(msg, "executable file not found in $PATH") {
+				msg = "CLI не найден в PATH фонового клиента"
+			}
+			if msg == "" {
+				msg = "Ошибка выполнения"
+			}
+			if len(msg) > 320 && len([]rune(msg)) > 320 {
+				msg = string([]rune(msg)[:320]) + "…"
+			}
+			r.Errors[t.BenchmarkID][t.ParticipantID] = msg
+			failed++
+		}
+		if t.Status != "passed" && t.Status != "failed" {
 			continue
 		}
+		scored++
 		if r.Scores[t.BenchmarkID] == nil {
 			r.Scores[t.BenchmarkID] = make(map[string]float64)
 		}
@@ -468,8 +571,8 @@ func aggregateRunMetrics(r *Run, trials []Trial) {
 			a.ttftSum += t.TTFTMs
 			a.ttftCount++
 		}
-		if t.PromptTokS > 0 {
-			a.promptSum += t.PromptTokS
+		if rate := r.promptRate(t.PromptTokS); rate > 0 {
+			a.promptSum += rate
 			a.promptCount++
 		}
 		if t.ContextWindow > a.maxCtx {
@@ -477,12 +580,31 @@ func aggregateRunMetrics(r *Run, trials []Trial) {
 		}
 	}
 
+	// Older clients wrote "completed" even when no model ran. Derive
+	// the display status without rewriting the owner's history.
+	if r.Status == "completed" {
+		// Counting rows is insufficient: a repeated slot can hide a missing
+		// participant in an old database. Check the requested matrix itself.
+		covered := 0
+		for _, bid := range r.Benchmarks {
+			for _, p := range r.Participants {
+				if _, ok := r.Scores[bid][p.ID]; ok {
+					covered++
+				}
+			}
+		}
+		if covered != scored || covered == 0 || covered != len(r.Benchmarks)*len(r.Participants) {
+			failed++
+		}
+		r.Status = runStatus(covered, failed)
+	}
 	for _, p := range r.Participants {
 		a := accMap[p.ID]
 		if a == nil || a.count == 0 {
 			continue
 		}
 		ps := PerfSummary{
+			GenSamples:     a.genCount,
 			MaxCtxK:        a.maxCtx / 1000,
 			AvgSec:         math.Round((float64(a.durMsSum)/float64(a.count)/1000.0)*10) / 10,
 			TokensPerTaskK: math.Round((float64(a.tokensSum)/float64(a.count)/1000.0)*10) / 10,

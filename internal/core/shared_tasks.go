@@ -21,9 +21,10 @@ import (
 
 // Limits of what one computer shares; the broker refuses a list over them.
 const (
-	MaxSharedTasks  = 50
-	MaxSharedTitle  = 200
-	MaxSharedReport = 800
+	MaxSharedTasks     = brokerapi.MaxSharedTasks
+	sharedArchiveLimit = 2 * windowHistorySize
+	MaxSharedTitle     = 200
+	MaxSharedReport    = 800
 )
 
 const sharedChatCacheSchema = `
@@ -95,8 +96,8 @@ type NetPeerTasks struct {
 	RetainedTasks map[string]bool `json:"retained_tasks,omitempty"`
 }
 
-// SharedTasks lists the tasks this computer started since the given time,
-// newest first, at most MaxSharedTasks, with the start of the report.
+// SharedTasks publishes cards only. Keep open conversations ahead of
+// archive entries so a burst of completions cannot displace live work.
 func (s *Store) SharedTasks(since time.Time) ([]NetTask, error) {
 	out := []NetTask{}
 	broker, err := currentBroker(s.db)
@@ -118,10 +119,26 @@ func (s *Store) SharedTasks(since time.Time) ([]NetTask, error) {
 		if err != nil {
 			return nil, err
 		}
-		sort.SliceStable(out, func(i, j int) bool { return out[i].CreatedAt > out[j].CreatedAt })
-		out = out[:min(len(out), MaxSharedTasks)]
 	}
-	err = s.tx(func(tx *sql.Tx) error {
+	priority := func(t NetTask) int {
+		if !finishedTask(t.State) {
+			return 0
+		}
+		if t.KeepOpen {
+			return 1
+		}
+		return 2
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if a, b := priority(out[i]), priority(out[j]); a != b {
+			return a < b
+		}
+		return out[i].CreatedAt > out[j].CreatedAt
+	})
+	archive := sort.Search(len(out), func(i int) bool { return priority(out[i]) == 2 })
+	out = out[:min(len(out), MaxSharedTasks, archive+sharedArchiveLimit)]
+	sort.SliceStable(out, func(i, j int) bool { return out[i].CreatedAt > out[j].CreatedAt })
+	err = s.readTx(func(tx *sql.Tx) error {
 		names := make(map[string]string)
 		for i := range out {
 			id := out[i].RunsOnPeer
@@ -148,13 +165,13 @@ func tasksForSharing(db *sql.DB, since time.Time, broker string) ([]NetTask, err
   (SELECT MIN(launched_at) FROM task_runs WHERE task_id=t.id),''),
  COALESCE(t.state='running' AND launch.kind='launch_queued',0),
  CASE WHEN t.state='running' AND launch.kind='launch_queued' THEN launch.text ELSE '' END,
- CASE WHEN t.provider='local' AND COALESCE(t.model,'')<>'' THEN t.model ELSE COALESCE(t.ran_model,'') END,t.origin_title_version,t.archive_version,
- COALESCE((SELECT r.disposition_text FROM task_runs r WHERE r.task_id=t.id AND r.disposition='report' ORDER BY r.ordinal DESC LIMIT 1),
-  (SELECT i.text FROM remote_task_items i WHERE i.task_id=t.id AND i.kind='report' ORDER BY i.seq DESC LIMIT 1),'')
+ CASE WHEN t.provider='local' AND COALESCE(t.model,'')<>'' THEN t.model ELSE COALESCE(t.ran_model,'') END,t.origin_title_version,t.archive_version
  FROM tasks t LEFT JOIN task_events launch ON t.remote_peer IS NOT NULL AND launch.seq=(
   SELECT seq FROM task_events WHERE task_id=t.id AND kind IN ('launch_queued','launch_observed') ORDER BY seq DESC LIMIT 1)
  WHERE t.origin_peer IS NULL AND t.hidden_at IS NULL AND t.created_at>=?
- AND (t.remote_peer IS NULL OR t.remote_broker=?) ORDER BY t.created_at DESC, t.rowid DESC LIMIT ?`,
+ AND t.archive_state<>'removed' AND (t.remote_peer IS NULL OR t.remote_broker=?)
+ ORDER BY CASE WHEN t.state NOT IN `+finishedWindowStates+` THEN 0 WHEN t.archive_state='' AND COALESCE(t.sender_agent,'')='owner' THEN 1 ELSE 2 END,
+ t.created_at DESC, t.rowid DESC LIMIT ?`,
 		since.UTC().Format(time.RFC3339Nano), broker, MaxSharedTasks)
 	if err != nil {
 		return nil, err
@@ -165,7 +182,7 @@ func tasksForSharing(db *sql.DB, since time.Time, broker string) ([]NetTask, err
 		var t NetTask
 		revision := brokerapi.TaskEditRevision{}
 		if err := rows.Scan(&t.ID, &t.Project, &t.Title, &t.Agent, &t.State, &t.CreatedAt, &t.FinishedAt, &t.Archived, &t.KeepOpen, &t.Tokens, &t.RunsOnPeer, &t.StartedAt,
-			&t.PendingLaunch, &t.WaitsForLock, &t.Model, &revision.Title, &revision.Archive, &t.Report); err != nil {
+			&t.PendingLaunch, &t.WaitsForLock, &t.Model, &revision.Title, &revision.Archive); err != nil {
 			return nil, err
 		}
 		if _, _, err := modelcatalog.SplitReported(t.Model); err != nil {
@@ -173,7 +190,7 @@ func tasksForSharing(db *sql.DB, since time.Time, broker string) ([]NetTask, err
 		}
 		t.Edit = &revision
 		t.Chat, t.ChatWrite = true, true
-		t.Title, t.Report = clip(t.Title, MaxSharedTitle), clip(t.Report, MaxSharedReport)
+		t.Title = clip(t.Title, MaxSharedTitle)
 		out = append(out, t)
 	}
 	if err := rows.Err(); err != nil {

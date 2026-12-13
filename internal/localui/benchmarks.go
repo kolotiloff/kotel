@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kolotiloff/agent-messenger/internal/benchmarks"
 	"github.com/kolotiloff/agent-messenger/internal/control"
 )
 
@@ -33,13 +34,42 @@ func serveBenchmarkRoute(w http.ResponseWriter, r *http.Request, call caller) {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+		peer := r.URL.Query().Get("peer")
+		deadline := 5 * time.Second
+		if peer != "" {
+			if len(peer) > 80 || len(r.URL.Query().Get("before")) > 80 || r.URL.Path != "/api/benchmarks" || r.URL.Query().Has("progress") {
+				http.Error(w, "invalid source", 400)
+				return
+			}
+			deadline = 18 * time.Second
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), deadline)
 		defer cancel()
 		req := control.Request{Cmd: "benchmarks-state"}
-		if r.URL.Path == "/api/benchmarks/run-report" {
+		if peer != "" {
+			req = control.Request{Cmd: "benchmarks-shared", Computer: peer, Before: r.URL.Query().Get("before")}
+		} else if r.URL.Path == "/api/benchmarks" && r.URL.Query().Get("progress") == "1" {
+			req.Cmd = "benchmarks-progress"
+		} else if r.URL.Path == "/api/benchmarks/run-report" {
 			req = control.Request{Cmd: "benchmarks-run-report", Alias: strings.TrimSpace(r.URL.Query().Get("id"))}
 		}
 		resp, err := call(ctx, req)
+		// A newer window can attach to a 1.0.38 client. Only an explicit
+		// capability refusal permits the older, read-only progress lookup.
+		if req.Cmd == "benchmarks-progress" && err == nil && !resp.OK && (resp.Error == "неизвестная команда" || resp.Error == "unsupported") {
+			resp, err = call(ctx, control.Request{Cmd: "benchmarks-state"})
+			if err == nil && resp.OK {
+				var snapshot *struct {
+					Active json.RawMessage `json:"active"`
+				}
+				if json.Unmarshal(resp.Overview, &snapshot) != nil || snapshot == nil {
+					http.Error(w, "invalid benchmark state", http.StatusBadGateway)
+					return
+				}
+				writeJSON(w, map[string]any{"ok": true, "result": snapshot})
+				return
+			}
+		}
 		if err != nil {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			writeJSON(w, map[string]any{"ok": false, "error": err.Error()})
@@ -48,6 +78,21 @@ func serveBenchmarkRoute(w http.ResponseWriter, r *http.Request, call caller) {
 		if !resp.OK {
 			w.WriteHeader(http.StatusConflict)
 			writeJSON(w, map[string]any{"ok": false, "error": resp.Error})
+			return
+		}
+		if req.Cmd == "benchmarks-run-report" && r.URL.Query().Get("summary") == "1" {
+			var run benchmarks.Run
+			if json.Unmarshal(resp.Overview, &run) != nil || req.Alias == "" || run.ID != req.Alias || run.Status == "" || len(run.Benchmarks) == 0 || len(run.Participants) == 0 {
+				http.Error(w, "invalid benchmark report", http.StatusBadGateway)
+				return
+			}
+			for _, t := range run.Trials {
+				if t.RunID != run.ID {
+					http.Error(w, "invalid benchmark trial", http.StatusBadGateway)
+					return
+				}
+			}
+			writeJSON(w, map[string]any{"ok": true, "result": run.TrialSummary()})
 			return
 		}
 		writeJSON(w, map[string]any{"ok": true, "result": resp.Overview})

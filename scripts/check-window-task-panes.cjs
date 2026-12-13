@@ -29,6 +29,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const output=process.env.SCREENSHOT_DIR;
     if(output)await fs.mkdir(output,{recursive:true});
     const reads = [], writes = [], errors=[];
+    let profileReads=0;
     const recordPageError = error => {
       if (engine === 'webkit' && /\/api\/[^ ]* due to access control checks\.$/.test(error.message)) return;
       errors.push(error.message);
@@ -61,6 +62,16 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.context().route('http://127.0.0.1:18736/**', async route => {
       const request = route.request();
       const url = new URL(request.url());
+      if(url.pathname==='/api/window-preferences'){
+        if(request.method()==='GET')profileReads++;
+        return route.fulfill({json:{}});
+      }
+      if(url.pathname==='/i18n.js'&&request.frame().parentFrame()){
+        // Delay pane initialization until after native load, as with a slow profile.
+        const body=await fs.readFile(path.join(assets,'i18n.js'),'utf8');
+        return route.fulfill({contentType:'application/javascript',body:body+
+          "\nwindow.kotelSettingsReady=Promise.all([window.kotelSettingsReady,new Promise(resolve=>window.addEventListener('load',()=>setTimeout(resolve,0),{once:true}))]);"});
+      }
       if (url.pathname.startsWith('/api/')) {
         if(url.pathname==='/api/client-info'&&!request.frame().parentFrame())
           return route.fulfill({json:{client:'running',restart:true,outdated:updateBlocked}});
@@ -107,7 +118,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
           ...json.recent.find(task=>task.project==='game'),id:'game-3',project:'game',title:'Звуки меню'
         });
         if(url.pathname==='/api/window')json.tasks=json.tasks.map(task=>{
-          if(request.frame().parentFrame()&&task.id==='game-1')return {...task,state:'interrupted',can_continue:true,remote:{id:'pc1',name:'Проверочный компьютер'}};
+          // Identical window queries have the same state across documents.
+          if(task.id==='game-1')return {...task,state:'interrupted',can_continue:true,remote:{id:'pc1',name:'Проверочный компьютер'}};
           if(task.id==='game-2')return {...task,remote:undefined,created_at:'',started_at:undefined,owner_question:{id:'fixture-question',text:'Подтвердите проверку'}};
           if(task.id==='game-4'&&remoteCoordinatorStage)return {...task,state:'running',chat_coordinator:remoteCoordinatorStage!=='pending',updated_at:'2026-11-29T12:55:15Z',remote:{id:'pc1',name:'ПК-1',lost:true}};
           if(task.id==='game-4'&&stoppedPrimary)return {...task,state:resumedPrimary?'running':'cancelled',can_continue:!resumedPrimary};
@@ -165,6 +177,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       if (url.pathname === '/' || url.pathname === '/task-pane') {
         if(url.pathname==='/task-pane'&&url.searchParams.get('task')==='game-1')await firstFrame;
         const body = (await fs.readFile(path.join(assets,'index.html'),'utf8'))
+          .replace('<html ','<html data-profile-settings="true" ')
           .replace('id="am-concept"','id="am-concept" class="am-task-sidebar-preview"');
         const ancestors=url.pathname==='/'?"'none'":"'self'";
         const frameSource=url.pathname==='/'?"; frame-src 'self'":"";
@@ -263,6 +276,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     showFirstFrame();
     await content(first).locator('.am-disposition').getByText(/Тесты прошли/).waitFor();
     await frameMark.waitFor({state:'hidden'});
+    assert.equal(profileReads,1,'the embedded pane shares the main window profile');
     const modelTrigger=content(first).locator('#answer-context').getByRole('button',{name:'Модель',exact:true});
     await modelTrigger.click();
     const remoteModels=content(first).locator('#answer-model-menu:popover-open');
@@ -307,7 +321,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const reportedPath=await checkMissingFile(reportedFiles,reportedMissingPath,false);
     assert.equal(await reportedFiles.getByRole('button').count(),2);
     assert.equal(await reportedFiles.locator('.am-file-counts').count(),0);
-    await reportedPath.evaluate(()=>{window.pauseFixturePolling=true;});
+    await page.evaluate(()=>{window.pauseFixturePolling=true;});
     try {
       await reportedPath.scrollIntoViewIfNeeded();
       await reportedFiles.locator('.am-card-head').hover();
@@ -319,10 +333,18 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       assert.equal(await pathTooltip.textContent(),'Файл отсутствует на этом компьютере');
       if(output)await reportedFiles.screenshot({path:path.join(output,'missing-file-tooltip-'+engine+'.png'),animations:'disabled'});
     } finally {
-      await reportedPath.evaluate(()=>{window.pauseFixturePolling=false;});
+      await page.evaluate(()=>{window.pauseFixturePolling=false;});
+    }
+    // A feed refresh can replace a node between locator lookup and measurement.
+    // Only retry a detached node. Keep every geometry assertion on the first live sample.
+    async function measureLive(locator,read){
+      let sample=await locator.evaluate(read);
+      if(sample===null)sample=await locator.evaluate(read);
+      assert.notEqual(sample,null,'a rendered file card node is available');
+      return sample;
     }
     async function checkFileSpacing(card){
-      const measure=()=>card.evaluate(card=>{
+      const spacing=await measureLive(card,card=>{
         if(!card.isConnected)return null;
         const css=node=>card.ownerDocument.defaultView.getComputedStyle(node);
         const px=value=>parseFloat(value);
@@ -346,10 +368,6 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
           marker:summary?css(summary).listStyleType:null,
         };
       });
-      // A feed refresh can replace the card between locator lookup and measurement.
-      let spacing=await measure();
-      if(!spacing)spacing=await measure();
-      assert(spacing,'a rendered file card is available');
       const align=(actual,expected)=>assert(Math.abs(actual-expected)<.1,JSON.stringify(spacing));
       align(spacing.gapToCard,spacing.sectionGap);
       spacing.rowGaps.forEach(gap=>align(gap,0));
@@ -364,7 +382,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     }
     await checkFileSpacing(reportedFiles);
     const moreFiles=reportedFiles.getByText('Показать ещё (1)',{exact:true});
-    const disclosureSpacing=label=>label.evaluate(node=>{
+    const disclosureSpacing=label=>measureLive(label,node=>{
+      if(!node.isConnected)return null;
       const icon=node.parentNode.querySelector('svg');
       const path=[...icon.querySelectorAll('path')].find(path=>getComputedStyle(path).display!=='none');
       const labelRect=node.getBoundingClientRect(),iconRect=icon.getBoundingClientRect(),mark=path.getBoundingClientRect();

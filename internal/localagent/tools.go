@@ -2,7 +2,6 @@ package localagent
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -535,12 +534,12 @@ func (t *Toolbox) execReadFile(raw string) ToolOutcome {
 
 func (t *Toolbox) execEditFile(raw string) ToolOutcome {
 	var in struct {
-		Path        string `json:"path"`
-		Target      string `json:"target"`
-		Replacement string `json:"replacement"`
+		Path        string  `json:"path"`
+		Target      string  `json:"target"`
+		Replacement *string `json:"replacement"`
 	}
-	if err := json.Unmarshal([]byte(raw), &in); err != nil || strings.TrimSpace(in.Path) == "" || in.Target == "" {
-		return ToolOutcome{Output: "path and non-empty target are required", IsError: true}
+	if err := json.Unmarshal([]byte(raw), &in); err != nil || strings.TrimSpace(in.Path) == "" || in.Target == "" || in.Replacement == nil {
+		return ToolOutcome{Output: "path, non-empty target and replacement are required", IsError: true}
 	}
 	target, err := t.resolvePath(in.Path)
 	if err != nil {
@@ -570,7 +569,7 @@ func (t *Toolbox) execEditFile(raw string) ToolOutcome {
 			IsError: true,
 		}
 	}
-	updated := strings.Replace(content, in.Target, in.Replacement, 1)
+	updated := strings.Replace(content, in.Target, *in.Replacement, 1)
 	if err := os.WriteFile(target, []byte(updated), 0o644); err != nil {
 		return ToolOutcome{Output: err.Error(), IsError: true}
 	}
@@ -579,11 +578,11 @@ func (t *Toolbox) execEditFile(raw string) ToolOutcome {
 
 func (t *Toolbox) execWriteFile(raw string) ToolOutcome {
 	var in struct {
-		Path    string `json:"path"`
-		Content string `json:"content"`
+		Path    string  `json:"path"`
+		Content *string `json:"content"`
 	}
-	if err := json.Unmarshal([]byte(raw), &in); err != nil || strings.TrimSpace(in.Path) == "" {
-		return ToolOutcome{Output: "path is required", IsError: true}
+	if err := json.Unmarshal([]byte(raw), &in); err != nil || strings.TrimSpace(in.Path) == "" || in.Content == nil {
+		return ToolOutcome{Output: "path and content are required", IsError: true}
 	}
 	target, err := t.resolvePath(in.Path)
 	if err != nil {
@@ -592,11 +591,11 @@ func (t *Toolbox) execWriteFile(raw string) ToolOutcome {
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		return ToolOutcome{Output: err.Error(), IsError: true}
 	}
-	if err := os.WriteFile(target, []byte(in.Content), 0o644); err != nil {
+	if err := os.WriteFile(target, []byte(*in.Content), 0o644); err != nil {
 		return ToolOutcome{Output: err.Error(), IsError: true}
 	}
 	t.readFiles[target] = true
-	return ToolOutcome{Output: fmt.Sprintf("wrote %d bytes to %s", len(in.Content), filepath.ToSlash(in.Path)), Summary: "write_file " + in.Path}
+	return ToolOutcome{Output: fmt.Sprintf("wrote %d bytes to %s", len(*in.Content), filepath.ToSlash(in.Path)), Summary: "write_file " + in.Path}
 }
 
 func (t *Toolbox) execRunCommand(ctx context.Context, raw string) ToolOutcome {
@@ -608,7 +607,8 @@ func (t *Toolbox) execRunCommand(ctx context.Context, raw string) ToolOutcome {
 		return ToolOutcome{Output: "command is required", IsError: true}
 	}
 	timeout := t.StepTimeout
-	if in.TimeoutSeconds > 0 {
+	// A tool request may shorten the agent's command timeout, never extend it.
+	if in.TimeoutSeconds > 0 && int64(in.TimeoutSeconds) <= int64(timeout/time.Second) {
 		timeout = time.Duration(in.TimeoutSeconds) * time.Second
 	}
 	cmdCtx, cancel := context.WithTimeout(ctx, timeout)
@@ -621,39 +621,11 @@ func (t *Toolbox) execRunCommand(ctx context.Context, raw string) ToolOutcome {
 		cmd = exec.Command("/bin/sh", "-c", in.Command)
 	}
 	cmd.Dir = t.Workspace
-	platform.HideConsole(cmd)
-	if err := platform.SetNewGroup(cmd); err != nil {
-		return ToolOutcome{Output: "failed to set process group: " + err.Error(), IsError: true}
-	}
-
-	var buf bytes.Buffer
+	var buf commandOutput
 	cmd.Stdout = &buf
 	cmd.Stderr = &buf
-
-	if err := platform.StartGroup(cmd); err != nil {
-		return ToolOutcome{Output: "failed to start command: " + err.Error(), IsError: true}
-	}
-	pgid := cmd.Process.Pid
-
-	waitDone := make(chan error, 1)
-	go func() {
-		waitDone <- cmd.Wait()
-	}()
-
-	var waitErr error
-	select {
-	case waitErr = <-waitDone:
-	case <-cmdCtx.Done():
-		_ = platform.SignalGroup(pgid)
-		select {
-		case waitErr = <-waitDone:
-		case <-time.After(3 * time.Second):
-			_ = cmd.Process.Kill()
-			waitErr = cmdCtx.Err()
-		}
-	}
-
-	out := truncateCommandOutput(buf.String(), maxCommandOutBytes)
+	waitErr := platform.RunChildGroup(cmdCtx, cmd)
+	out := buf.String()
 	if cmdCtx.Err() != nil {
 		return ToolOutcome{
 			Output:  fmt.Sprintf("command stopped (%v)\n%s", cmdCtx.Err(), out),
@@ -674,10 +646,35 @@ func (t *Toolbox) execRunCommand(ctx context.Context, raw string) ToolOutcome {
 	return ToolOutcome{Output: out, Summary: in.Command}
 }
 
-func truncateCommandOutput(s string, maxBytes int) string {
-	if len(s) <= maxBytes {
-		return s
+// Keep both ends of diagnostics without retaining an unbounded build log.
+// os/exec serializes writes when stdout and stderr have the same writer.
+type commandOutput struct {
+	head, tail []byte
+	total      int
+}
+
+func (b *commandOutput) Write(p []byte) (int, error) {
+	const half = maxCommandOutBytes / 2
+	n := len(p)
+	b.total += n
+	first := min(half-len(b.head), n)
+	b.head = append(b.head, p[:first]...)
+	p = p[first:]
+	if len(p) >= half {
+		b.tail = append(b.tail[:0], p[len(p)-half:]...)
+	} else {
+		if drop := len(b.tail) + len(p) - half; drop > 0 {
+			b.tail = b.tail[:copy(b.tail, b.tail[drop:])]
+		}
+		b.tail = append(b.tail, p...)
 	}
-	half := maxBytes / 2
-	return s[:half] + fmt.Sprintf("\n... (%d bytes truncated) ...\n", len(s)-maxBytes) + s[len(s)-half:]
+	return n, nil
+}
+
+func (b *commandOutput) String() string {
+	gap := ""
+	if b.total > maxCommandOutBytes {
+		gap = fmt.Sprintf("\n... (%d bytes truncated) ...\n", b.total-maxCommandOutBytes)
+	}
+	return string(b.head) + gap + string(b.tail)
 }

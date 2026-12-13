@@ -19,6 +19,7 @@ type RunOptions struct {
 	FullAccess                  bool
 	OwnerChat                   bool
 	Messenger                   bool
+	Benchmark                   bool
 	SkillRoots                  []string // optional override; defaults to <workspace>/.agents/skills + ~/.agents/skills
 	InitialUser                 string
 	JournalPath                 string
@@ -43,6 +44,26 @@ type RunResult struct {
 // BuildSystemPrompt returns a deterministic, KV-cache-friendly system prompt
 // with no dynamic timestamps so prefix caching hits across every step.
 func BuildSystemPrompt(opts RunOptions, profile EffortProfile) string {
+	return buildSystemPrompt(opts, profile, skillPrompt(opts.skillRoots()))
+}
+
+// Benchmarks must be repeatable across computers without sending a local
+// skill inventory and private paths to the inference endpoint.
+func (opts RunOptions) skillRoots() []string {
+	if opts.Messenger || opts.Benchmark {
+		return nil
+	}
+	if len(opts.SkillRoots) > 0 {
+		return opts.SkillRoots
+	}
+	return DefaultSkillRoots(opts.Workspace)
+}
+
+func skillPrompt(roots []string) string {
+	return FormatSkillsPrompt(DiscoverSkills(roots...))
+}
+
+func buildSystemPrompt(opts RunOptions, profile EffortProfile, skillsBlock string) string {
 	var b strings.Builder
 	if opts.Messenger {
 		b.WriteString("You are a Kotel test worker. Use ONLY the Kotel tools: call read_task first, then call exactly one of report, ask or ask_owner, then stop.")
@@ -60,16 +81,22 @@ func BuildSystemPrompt(opts RunOptions, profile EffortProfile) string {
 			b.WriteString("First call read_task to get your task brief and project rules. ")
 		}
 		b.WriteString("Explore only the files you need, read files before editing, and verify code changes with project tests when available. ")
-		if opts.Sink != nil {
-			b.WriteString("Finish with exactly one of report, ask, or ask_owner, then stop.")
+		if !opts.Benchmark {
+			if opts.Sink != nil {
+				b.WriteString("Finish with exactly one of report, ask, or ask_owner, then stop.")
+			}
+			b.WriteString("\n")
+			b.WriteString(adapters.WorkerProtocolRules)
+		} else {
+			b.WriteString("Return your final answer as text.")
 		}
-		b.WriteString("\n")
-		b.WriteString(adapters.WorkerProtocolRules)
 	}
 	if opts.Snapshot.Agent.ReadOnly {
 		b.WriteString("\nYou are running in strict read-only mode: do not attempt to modify files or run shell commands.")
+	} else if profile.RequireDiffRev && !profile.RequireTests {
+		b.WriteString("\nBefore finishing after code changes, review git diff.")
 	} else if profile.RequireDiffRev {
-		b.WriteString("\nBefore calling report after code changes, review git diff and verify relevant tests pass. If tests were already failing before your edit, report that evidence clearly.")
+		b.WriteString("\nBefore finishing after code changes, review git diff and verify relevant tests pass. If tests were already failing before your edit, report that evidence clearly.")
 	} else if profile.RequireTests {
 		b.WriteString("\nAfter editing code, run relevant project tests before reporting.")
 	}
@@ -77,11 +104,7 @@ func BuildSystemPrompt(opts RunOptions, profile EffortProfile) string {
 		b.WriteString("\n\nAgent instructions:\n")
 		b.WriteString(extra)
 	}
-	roots := opts.SkillRoots
-	if len(roots) == 0 {
-		roots = DefaultSkillRoots(opts.Workspace)
-	}
-	if skillsBlock := FormatSkillsPrompt(DiscoverSkills(roots...)); skillsBlock != "" {
+	if skillsBlock != "" {
 		b.WriteString("\n\n")
 		b.WriteString(skillsBlock)
 	}
@@ -130,7 +153,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 
 	emit(Event{Type: "session_init", SessionID: sessionID, Model: model})
 
-	history, unresolved, err := journal.Load()
+	history, prevSteps, unresolved, err := journal.restore()
 	if err != nil {
 		emit(Event{Type: "failed", Failure: "journal_error", Text: err.Error()})
 		return RunResult{SessionID: sessionID, Model: model, Failure: "journal_error"}, err
@@ -145,19 +168,14 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 		return runExternalHarness(ctx, opts, journal, history, sessionID, model, emit)
 	}
 	toolbox := NewToolbox(opts.Workspace, opts.Snapshot.Agent.ReadOnly, opts.FullAccess, opts.Messenger, opts.Sink, profile.StepTimeout)
-	if !opts.Messenger {
-		roots := opts.SkillRoots
-		if len(roots) == 0 {
-			roots = DefaultSkillRoots(opts.Workspace)
-		}
-		toolbox.ExtraReadRoots = roots
-	}
+	toolbox.ExtraReadRoots = opts.skillRoots()
+	skillsBlock := skillPrompt(toolbox.ExtraReadRoots)
 	tools := toolbox.Definitions()
 	known := toolbox.KnownToolMap()
 
 	// Initialize append-only history on first run, keeping a fixed prefix.
 	if len(history) == 0 {
-		sysMsg := Message{Role: "system", Content: BuildSystemPrompt(opts, profile)}
+		sysMsg := Message{Role: "system", Content: buildSystemPrompt(opts, profile, skillsBlock)}
 		if err := journal.AppendMessage(sysMsg); err != nil {
 			return RunResult{SessionID: sessionID, Model: model, Failure: "journal_error"}, err
 		}
@@ -177,31 +195,18 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	var finalText string
 	var lastErrSig string
 	var lastPromptTokens int64
-	var speedSum float64
-	var speedCount int
-	var stepTelemetry []StepTelemetry
-	var priorPromptTokens, priorCachedTokens, priorOutputTokens int64
-	if prevSteps, sErr := journal.LoadStepTelemetry(); sErr == nil && len(prevSteps) > 0 {
-		stepTelemetry = append(stepTelemetry, prevSteps...)
-		for _, ps := range prevSteps {
-			if ps.TokensPerSec > 0 {
-				speedSum += ps.TokensPerSec
-				speedCount++
-			}
-			priorPromptTokens += ps.PromptTokens
-			priorCachedTokens += ps.CachedTokens
-			priorOutputTokens += ps.OutputTokens
+	metrics := newSessionMetrics(prevSteps)
+	// Auxiliary inferences consume tokens but do not grant more tool steps.
+	recordUsage := func(usage UsageMetrics, action string, entry JournalEntry) error {
+		totalUsage.Add(usage)
+		step, snapshot := metrics.observe(usage, action, history, len(skillsBlock), opts.Snapshot.Endpoint.ContextWindow)
+		if err := journal.append(JournalEntry{Kind: "step_telemetry", StepTelemetry: &step}, entry); err != nil {
+			return err
 		}
+		emit(Event{Type: "usage", Model: model, Usage: &usage, Telemetry: snapshot})
+		return nil
 	}
-	skillsChars := 0
-	if !opts.Messenger {
-		roots := opts.SkillRoots
-		if len(roots) == 0 {
-			roots = DefaultSkillRoots(opts.Workspace)
-		}
-		skillsChars = len(FormatSkillsPrompt(DiscoverSkills(roots...)))
-	}
-	repeatErrs := 0
+	repeatErrs, lastErrStep := 0, 0
 	repeatRejects := 0
 	blockedRepeats := 0
 	callCounts := make(map[string]int)
@@ -209,6 +214,10 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	compactions := 0
 	stepsUsed := 0
 	reviewer := newReviewTracker(opts, profile)
+	journalFailure := func(steps int, err error) (RunResult, error) {
+		emit(Event{Type: "failed", Failure: "journal_error", Text: err.Error()})
+		return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: steps, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "journal_error"}, err
+	}
 
 stepLoop:
 	for step := 1; step <= profile.MaxSteps; step++ {
@@ -221,11 +230,16 @@ stepLoop:
 		// Compact older middle steps if approaching the endpoint's context window,
 		// preserving the deterministic system prefix and recent tool pairs.
 		if ShouldCompact(history, lastPromptTokens, opts.Snapshot.Endpoint.ContextWindow) {
-			compacted, summary, ok := CompactHistory(ctx, client, model, history, DefaultCompactionKeepTail)
+			compacted, summary, ok, usage := compactHistory(ctx, client, model, history, DefaultCompactionKeepTail)
 			if ok {
-				if err := journal.RecordCompaction(compacted); err != nil {
-					emit(Event{Type: "failed", Failure: "journal_error", Text: err.Error()})
-					return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step - 1, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "journal_error"}, err
+				var err error
+				if usage != nil {
+					err = recordUsage(*usage, "Сжатие истории", JournalEntry{Kind: "compaction", Messages: compacted})
+				} else {
+					err = journal.RecordCompaction(compacted)
+				}
+				if err != nil {
+					return journalFailure(step-1, err)
 				}
 				history = compacted
 				compactions++
@@ -267,10 +281,7 @@ stepLoop:
 			return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Failure: failure}, err
 		}
 
-		totalUsage.Add(turnRes.Usage)
-		if turnRes.Usage.PromptTokens > 0 {
-			lastPromptTokens = turnRes.Usage.PromptTokens
-		}
+		lastPromptTokens = turnRes.Usage.PromptTokens
 
 		parsed := ParseAssistantOutput(
 			turnRes.Text,
@@ -280,61 +291,13 @@ stepLoop:
 			opts.Snapshot.Endpoint.AllowTextToolCalls,
 		)
 
-		if turnRes.Usage.TokensPerSec > 0 {
-			speedSum += turnRes.Usage.TokensPerSec
-			speedCount++
-		}
-		var stepCachePct float64
-		if turnRes.Usage.PromptTokens > 0 {
-			stepCachePct = float64(turnRes.Usage.CachedTokens) * 100 / float64(turnRes.Usage.PromptTokens)
-		}
-		stepEntry := StepTelemetry{
-			Step:            len(stepTelemetry) + 1,
-			Action:          summarizeStepAction(parsed.ToolCalls),
-			TokensPerSec:    turnRes.Usage.TokensPerSec,
-			TTFTMs:          turnRes.Usage.TTFTMs,
-			PromptTokens:    turnRes.Usage.PromptTokens,
-			CachedTokens:    turnRes.Usage.CachedTokens,
-			OutputTokens:    turnRes.Usage.CompletionTokens,
-			CacheHitPercent: stepCachePct,
-		}
-		stepTelemetry = append(stepTelemetry, stepEntry)
-		_ = journal.RecordStepTelemetry(stepEntry)
-		var avgSpeed float64
-		if speedCount > 0 {
-			avgSpeed = speedSum / float64(speedCount)
-		}
-		accPrompt := priorPromptTokens + totalUsage.PromptTokens
-		accCached := priorCachedTokens + totalUsage.CachedTokens
-		accOutput := priorOutputTokens + totalUsage.CompletionTokens
-		var totalCachePct float64
-		if accPrompt > 0 {
-			totalCachePct = float64(accCached) * 100 / float64(accPrompt)
-		}
-		ctxUsed := lastPromptTokens + turnRes.Usage.CompletionTokens
-		telemetrySnap := &TaskTelemetry{
-			TokensPerSec:    turnRes.Usage.TokensPerSec,
-			AvgTokensPerSec: avgSpeed,
-			TTFTMs:          turnRes.Usage.TTFTMs,
-			CacheHitPercent: totalCachePct,
-			Calls:           len(stepTelemetry),
-			PromptTokens:    accPrompt,
-			CachedTokens:    accCached,
-			OutputTokens:    accOutput,
-			ContextUsed:     ctxUsed,
-			ContextCapacity: int64(EffectiveContextWindow(opts.Snapshot.Endpoint.ContextWindow)),
-			Breakdown:       estimateContextBreakdown(history, skillsChars, ctxUsed),
-			Steps:           append([]StepTelemetry(nil), stepTelemetry...),
-		}
-		emit(Event{Type: "usage", Model: model, Usage: &turnRes.Usage, Telemetry: telemetrySnap})
-
 		assistantMsg := Message{
 			Role:      "assistant",
 			Content:   parsed.Text,
 			ToolCalls: parsed.ToolCalls,
 		}
-		if err := journal.AppendMessage(assistantMsg); err != nil {
-			return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Failure: "journal_error"}, err
+		if err := recordUsage(turnRes.Usage, summarizeStepAction(parsed.ToolCalls), JournalEntry{Kind: "message", Message: &assistantMsg}); err != nil {
+			return journalFailure(step, err)
 		}
 		history = append(history, assistantMsg)
 
@@ -351,17 +314,27 @@ stepLoop:
 				}
 				note := "Your previous tool call was rejected (" + strings.Join(parsed.Rejected, "; ") + "). Use only allowed tools with valid JSON arguments."
 				errMsg := Message{Role: "user", Content: note}
-				_ = journal.AppendMessage(errMsg)
+				if err := journal.AppendMessage(errMsg); err != nil {
+					return journalFailure(stepsUsed, err)
+				}
 				history = append(history, errMsg)
 				continue
 			}
 			repeatRejects = 0
-			if reminder, ok := reviewer.NeedsVerification(); ok && step < profile.MaxSteps {
+			if reminder, ok := reviewer.needsAnotherStep(step, profile.MaxSteps); ok {
 				emit(Event{Type: "self_review", Model: model, Text: reminder})
 				remMsg := Message{Role: "user", Content: reminder}
-				_ = journal.AppendMessage(remMsg)
+				if err := journal.AppendMessage(remMsg); err != nil {
+					return journalFailure(stepsUsed, err)
+				}
 				history = append(history, remMsg)
 				continue
+			}
+			// Never substitute a previous tool preamble for a missing answer.
+			if strings.TrimSpace(parsed.Text) == "" {
+				msg := "модель не вернула итоговый ответ"
+				emit(Event{Type: "failed", Failure: "empty_answer", Text: msg})
+				return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Failure: "empty_answer"}, errors.New(msg)
 			}
 			// Direct final answer without tool calls completes the turn.
 			emit(Event{Type: "completed", Model: model, Text: finalText, Usage: &totalUsage})
@@ -400,7 +373,7 @@ stepLoop:
 						Content:    blockMsg,
 					}
 					if err := journal.AppendMessage(toolMsg); err != nil {
-						return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "journal_error"}, err
+						return journalFailure(step, err)
 					}
 					history = append(history, toolMsg)
 					if blockedRepeats >= 2 {
@@ -411,10 +384,9 @@ stepLoop:
 				}
 			}
 
-			// Gate Kotel's terminal report call when medium/high effort requires
-			// verification after code edits.
-			if tc.Function.Name == "report" && step < profile.MaxSteps {
-				if reminder, ok := reviewer.NeedsVerification(); ok {
+			// Apply the same review rule to terminal reports and direct answers.
+			if tc.Function.Name == "report" {
+				if reminder, ok := reviewer.needsAnotherStep(step, profile.MaxSteps); ok {
 					emit(Event{Type: "self_review", Model: model, Text: reminder})
 					toolMsg := Message{
 						Role:       "tool",
@@ -423,7 +395,7 @@ stepLoop:
 						Content:    reminder,
 					}
 					if err := journal.AppendMessage(toolMsg); err != nil {
-						return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "journal_error"}, err
+						return journalFailure(step, err)
 					}
 					history = append(history, toolMsg)
 					continue
@@ -433,8 +405,7 @@ stepLoop:
 			mutating := IsMutating(tc.Function.Name)
 			if mutating {
 				if err := journal.RecordIntent(tc.ID, tc.Function.Name, tc.Function.Arguments); err != nil {
-					emit(Event{Type: "failed", Failure: "journal_error", Text: err.Error()})
-					return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "journal_error"}, err
+					return journalFailure(step, err)
 				}
 			}
 
@@ -462,8 +433,7 @@ stepLoop:
 					errText = outcome.Output
 				}
 				if err := journal.RecordResult(tc.ID, tc.Function.Name, outcome.Output, errText); err != nil {
-					emit(Event{Type: "failed", Failure: "journal_error", Text: err.Error()})
-					return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "journal_error"}, err
+					return journalFailure(step, err)
 				}
 			}
 
@@ -482,7 +452,7 @@ stepLoop:
 				Content:    outcome.Output,
 			}
 			if err := journal.AppendMessage(toolMsg); err != nil {
-				return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "journal_error"}, err
+				return journalFailure(step, err)
 			}
 			history = append(history, toolMsg)
 
@@ -503,11 +473,16 @@ stepLoop:
 			if outcome.IsError {
 				sig := tc.Function.Name + ":" + outcome.Output
 				if sig == lastErrSig {
-					repeatErrs++
+					// Batched calls precede feedback. Count a repeated failure
+					// only once per turn in which the model could correct it.
+					if step != lastErrStep {
+						repeatErrs++
+					}
 				} else {
 					lastErrSig = sig
 					repeatErrs = 1
 				}
+				lastErrStep = step
 				if repeatErrs >= profile.MaxRepeats {
 					msg := fmt.Sprintf("stopped after %d identical tool errors (%s)", repeatErrs, tc.Function.Name)
 					emit(Event{Type: "failed", Failure: "loop_detected", Text: msg})
@@ -528,6 +503,19 @@ stepLoop:
 		}
 	}
 
+	// A limit summary helps a person in chat, but isn't a completed trial.
+	if opts.Benchmark {
+		failure, msg := "max_steps", fmt.Sprintf("достигнут лимит шагов (%d)", profile.MaxSteps)
+		if loopBreakReason != "" {
+			failure, msg = "loop_detected", "повторяются одинаковые или недопустимые вызовы инструментов"
+		}
+		if ctx.Err() != nil {
+			failure, msg = "cancelled", ctx.Err().Error()
+		}
+		emit(Event{Type: "failed", Failure: failure, Text: msg})
+		return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: stepsUsed, Failure: failure}, errors.New(msg)
+	}
+
 	// Reached profile.MaxSteps or broke out of a repeated-call loop: run one
 	// final tool-free turn so the user receives a graceful summary instead of
 	// an abrupt exit-code-1 failure with no text.
@@ -543,7 +531,9 @@ stepLoop:
 			Role:    "user",
 			Content: wrapPrompt,
 		}
-		_ = journal.AppendMessage(wrapMsg)
+		if err := journal.AppendMessage(wrapMsg); err != nil {
+			return journalFailure(stepsUsed, err)
+		}
 		history = append(history, wrapMsg)
 
 		thinkingOpen := false
@@ -571,7 +561,6 @@ stepLoop:
 			emit(Event{Type: "thinking_end", Title: "final-summary"})
 		}
 		if sumErr == nil {
-			totalUsage.Add(turnRes.Usage)
 			parsed := ParseAssistantOutput(turnRes.Text, turnRes.Reasoning, nil, nil, false)
 			summary := strings.TrimSpace(parsed.Text)
 			if summary == "" {
@@ -586,7 +575,9 @@ stepLoop:
 			} else {
 				summary = limitNote
 			}
-			_ = journal.AppendMessage(Message{Role: "assistant", Content: summary})
+			if err := recordUsage(turnRes.Usage, "Итог без инструментов", JournalEntry{Kind: "message", Message: &Message{Role: "assistant", Content: summary}}); err != nil {
+				return journalFailure(stepsUsed, err)
+			}
 			emit(Event{Type: "completed", Model: model, Text: summary, Usage: &totalUsage})
 			return RunResult{
 				SessionID:       sessionID,
