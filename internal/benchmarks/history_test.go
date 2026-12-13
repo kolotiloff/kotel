@@ -68,6 +68,97 @@ func TestPartialHistoryDistinguishesZeroErrorAndMissing(t *testing.T) {
 	}
 }
 
+func TestExecutionBudgetIsScoredAndShared(t *testing.T) {
+	s, err := OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	runner := NewRunner(s, t.TempDir(), func(ctx context.Context, in TrialInput) TrialOutput {
+		if in.BenchmarkID == "ifbench" {
+			return TrialOutput{Err: ErrTrialTimeLimit, DurationMs: 240019, OutputTokens: 1250}
+		}
+		return TrialOutput{Err: writeFiles(in.Workspace, map[string]string{"grid.json": `{"output":[[5,4,0],[0,3,1],[9,0,2]]}`})}
+	})
+	run, err := runner.Start(StartRunRequest{Participants: []Participant{{ID: "a"}}, BenchmarkIDs: []string{"ifbench", "arc-agi-2"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner.Wait()
+	check := func(r Run) {
+		t.Helper()
+		id := r.Participants[0].ID
+		v, ok := r.Scores["ifbench"][id]
+		if r.Status != "completed" || r.GraderVersion != 3 || !ok || v != 0 || r.Timeouts["ifbench"][id] != 240 || r.Scores["arc-agi-2"][id] != 100 || len(r.Errors) != 0 || r.Perf[id].TrialsCount != 2 {
+			t.Fatalf("wrong coverage: %+v", r)
+		}
+	}
+	for _, full := range []bool{true, false} {
+		rs, err := s.ListRuns(1, full)
+		if err != nil || len(rs) != 1 {
+			t.Fatal(err, rs)
+		}
+		check(rs[0])
+	}
+	report, found, err := s.GetRun(run.ID)
+	if err != nil || !found {
+		t.Fatal(err, found)
+	}
+	check(report.TrialSummary())
+	page, err := s.SharedResults("")
+	if err != nil || len(page.Runs) != 1 || page.Runs[0].Participants[0].ID == "a" {
+		t.Fatal(err, page)
+	}
+	check(page.Runs[0])
+}
+
+func TestCancellationAndProviderDeadlinesNeverEarnZero(t *testing.T) {
+	spec, _ := lookupSuite("ifbench")
+	for _, tc := range []struct {
+		err    error
+		cancel bool
+		status string
+	}{
+		{context.DeadlineExceeded, false, "error"},
+		{fmt.Errorf("%s", ErrTrialTimeLimit), false, "error"},
+		{ErrTrialTimeLimit, true, "cancelled"},
+	} {
+		ctx, cancel := context.WithCancel(context.Background())
+		r := NewRunner(nil, t.TempDir(), func(context.Context, TrialInput) TrialOutput {
+			if tc.cancel {
+				cancel()
+			}
+			return TrialOutput{Err: tc.err}
+		})
+		got := r.runOneTrial(ctx, "run", Participant{ID: "a"}, spec)
+		cancel()
+		if got.Status != tc.status {
+			t.Fatalf("%+v", got)
+		}
+	}
+}
+
+func TestHistoricalDeadlineStaysUnscored(t *testing.T) {
+	s, err := OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	r, err := s.CreateRun(Run{GraderVersion: 2, Status: "partial", Participants: []Participant{{ID: "a"}}, Benchmarks: []string{"x"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpsertTrial(Trial{ID: "t", RunID: r.ID, ParticipantID: "a", BenchmarkID: "x", Status: "error", DurationMs: 239968, ErrorText: "context deadline exceeded"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, full := range []bool{false, true} {
+		runs, err := s.ListRuns(1, full)
+		if err != nil || len(runs) != 1 || runs[0].Errors["x"]["a"] != "context deadline exceeded (240 s)" || len(runs[0].Scores["x"]) != 0 {
+			t.Fatal(err, runs)
+		}
+	}
+}
+
 func TestPromptRateEvidenceByRun(t *testing.T) {
 	s, err := OpenStore(t.TempDir())
 	if err != nil {

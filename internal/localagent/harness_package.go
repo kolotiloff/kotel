@@ -77,11 +77,41 @@ func nativeHarnessEntry(root, version string) string {
 	return path
 }
 
+// A portable toolchain lives under the owning data root. Never search a
+// project's working directory or change the user's shell configuration.
+const HarnessNodeVersion = "24.24.0"
+
+func PrivateNodePaths(root string) (string, string) {
+	dir := filepath.Join(root, "node-"+HarnessNodeVersion+"-"+runtime.GOOS+"-"+runtime.GOARCH)
+	if runtime.GOOS == "windows" {
+		return filepath.Join(dir, "node.exe"), filepath.Join(dir, "node_modules", "npm", "bin", "npm-cli.js")
+	}
+	return filepath.Join(dir, "bin", "node"), filepath.Join(dir, "lib", "node_modules", "npm", "bin", "npm-cli.js")
+}
+
+func PrivateNodeTools(root string) (string, string) {
+	if !filepath.IsAbs(root) {
+		return "", ""
+	}
+	node, npm := PrivateNodePaths(root)
+	bin, err := os.Lstat(node)
+	if err != nil || !bin.Mode().IsRegular() || !platform.IsExecutable(node, bin) {
+		return "", ""
+	}
+	if fi, err := os.Lstat(npm); err != nil || !fi.Mode().IsRegular() {
+		return "", ""
+	}
+	return node, npm
+}
+
 // HarnessProgram is shared by the pre-activation probe and the real runner.
 // Its entry must come from InspectHarness or ResolveHarness.
-func HarnessProgram(id, entry string) []string {
+func HarnessProgram(root, id, entry string) []string {
 	if id == "opencode" && filepath.Base(filepath.Dir(filepath.Dir(entry))) == NativeHarnessPackage() {
 		return []string{entry}
+	}
+	if node, _ := PrivateNodeTools(root); node != "" {
+		return []string{node, entry}
 	}
 	if node := NodeTool("node"); node != "" {
 		return []string{node, entry}

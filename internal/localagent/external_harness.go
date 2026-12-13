@@ -120,7 +120,7 @@ func externalCommand(opts RunOptions, model, bin, home string) (*exec.Cmd, error
 			env = append(env, name+"="+value)
 		}
 	}
-	args := HarnessProgram(opts.Snapshot.Agent.Harness, bin)
+	args := HarnessProgram(opts.HarnessRoot, opts.Snapshot.Agent.Harness, bin)
 	if len(args) == 0 {
 		return nil, errors.New("для запуска harness требуется Node.js")
 	}

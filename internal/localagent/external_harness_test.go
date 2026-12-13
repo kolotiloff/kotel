@@ -133,7 +133,7 @@ func TestNativeHarnessUsesMatchingArchiveWithoutLifecycleScripts(t *testing.T) {
 		if v != version || path != bin {
 			t.Fatal(v, path)
 		}
-		if program := HarnessProgram("opencode", path); len(program) != 1 || program[0] != bin {
+		if program := HarnessProgram("", "opencode", path); len(program) != 1 || program[0] != bin {
 			t.Fatal(program)
 		}
 	}

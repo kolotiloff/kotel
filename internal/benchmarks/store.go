@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -503,7 +504,18 @@ func (r Run) TrialSummary() Run {
 	return r
 }
 
+func (r *Run) recordTimeout(suite, participant string, seconds int) {
+	if r.Timeouts == nil {
+		r.Timeouts = make(map[string]map[string]int)
+	}
+	if r.Timeouts[suite] == nil {
+		r.Timeouts[suite] = make(map[string]int)
+	}
+	r.Timeouts[suite][participant] = seconds
+}
+
 func aggregateRunMetrics(r *Run, trials []Trial) {
+	r.Timeouts = nil
 	r.Scores = make(map[string]map[string]float64)
 	r.Errors = nil
 	scored, failed := 0, 0
@@ -533,6 +545,10 @@ func aggregateRunMetrics(r *Run, trials []Trial) {
 				r.Errors[t.BenchmarkID] = make(map[string]string)
 			}
 			msg := t.ErrorText
+			// Older versions only recorded the deadline error and elapsed time.
+			if msg == "context deadline exceeded" && t.DurationMs >= 1000 {
+				msg = fmt.Sprintf("context deadline exceeded (%d s)", (t.DurationMs+500)/1000)
+			}
 			if strings.Contains(msg, "executable file not found in $PATH") {
 				msg = "CLI не найден в PATH фонового клиента"
 			}
@@ -547,6 +563,9 @@ func aggregateRunMetrics(r *Run, trials []Trial) {
 		}
 		if t.Status != "passed" && t.Status != "failed" {
 			continue
+		}
+		if t.Status == "failed" && t.ErrorText == ErrTrialTimeLimit.Error() {
+			r.recordTimeout(t.BenchmarkID, t.ParticipantID, int(TrialTimeLimit/time.Second))
 		}
 		scored++
 		if r.Scores[t.BenchmarkID] == nil {

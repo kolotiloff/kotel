@@ -35,6 +35,15 @@ const (
 	ShareScopeAll       = "all"
 )
 
+// ValidShareScope is strict for commands. Never infer access from a typo.
+func ValidShareScope(scope string) bool {
+	switch scope {
+	case ShareScopeLocal, ShareScopeMyNetwork, ShareScopeTeam, ShareScopeAll:
+		return true
+	}
+	return false
+}
+
 // NormalizeShareScope returns a canonical sharing scope, migrating legacy
 // boolean SharedWithNetwork=true to ShareScopeMyNetwork.
 func NormalizeShareScope(scope string, legacyShared bool) string {

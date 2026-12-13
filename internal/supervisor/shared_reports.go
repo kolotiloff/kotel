@@ -97,8 +97,9 @@ func (s *Supervisor) projectReports(ctx context.Context, since, now time.Time, c
 	}
 	reports := map[string]core.ScopedUsageReport{}
 	type result struct {
-		peer  string
-		usage *core.SharedUsage
+		peer   string
+		usage  *core.SharedUsage
+		reason string
 	}
 	done := make(chan result, len(peers))
 	pending := 0
@@ -117,18 +118,25 @@ func (s *Supervisor) projectReports(ctx context.Context, since, now time.Time, c
 		if len(q.Projects) == 0 {
 			continue
 		}
-		reports[p.ID] = core.ScopedUsageReport{Broker: n.BrokerID, Self: n.Self, Projects: q.Projects}
+		scope := core.ScopedUsageReport{Broker: n.BrokerID, Self: n.Self, Projects: q.Projects}
 		if !reportReady(p) || !q.Valid() {
+			scope.Unavailable = "unavailable"
+			reports[p.ID] = scope
 			continue
 		}
+		scope.Unavailable = "timeout"
+		reports[p.ID] = scope
 		pending++
 		go func(peer string, q core.SharedUsageQuery) {
-			reply, _, err := s.exchangeSharedChat(call, n, peer, "report-request:", sharedReportReply, sharedChatMessage{
+			reply, reason, err := s.exchangeSharedChat(call, n, peer, "report-request:", sharedReportReply, sharedChatMessage{
 				Kind: sharedReportRequest, Task: "usage", UsageQuery: &q}, 4*time.Second)
 			if err != nil || !reply.Usage.Valid(q) {
 				reply.Usage = nil
+				if reason == "" {
+					reason = "unavailable"
+				}
 			}
-			done <- result{peer, reply.Usage}
+			done <- result{peer, reply.Usage, reason}
 		}(p.ID, q)
 	}
 	for ; pending > 0; pending-- {
@@ -138,6 +146,7 @@ func (s *Supervisor) projectReports(ctx context.Context, since, now time.Time, c
 		case r := <-done:
 			scope := reports[r.peer]
 			scope.Usage = r.usage
+			scope.Unavailable = r.reason
 			reports[r.peer] = scope
 		}
 	}

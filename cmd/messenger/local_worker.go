@@ -6,11 +6,13 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
@@ -60,6 +62,7 @@ func runLocalWorker(args []string) error {
 	fs := flag.NewFlagSet("local-worker", flag.ContinueOnError)
 	var dbPath, machineDBPath, runID, receipt, sessionID, modelOverride string
 	var endpointURL, apiKey, workspace, promptText, engine string
+	waitSession := fs.Bool("wait-session", false, "wait for supervisor session acknowledgement on stdin")
 	var resume, fullAccess, ownerChat, messengerOnly, readOnly, allowTextCalls, benchmark bool
 	var effort string
 
@@ -173,8 +176,13 @@ func runLocalWorker(args []string) error {
 	if machineDBPath == "" {
 		machineDBPath = dbPath
 	}
+	var wait func(context.Context) error
+	if *waitSession {
+		wait = func(ctx context.Context) error { return waitForSession(ctx, os.Stdin) }
+	}
 	enc := json.NewEncoder(os.Stdout)
 	res, err := localagent.Run(ctx, localagent.RunOptions{
+		WaitSession: wait,
 		HarnessRoot: filepath.Join(filepath.Dir(machineDBPath), "harnesses"),
 		SessionID:   sessionID,
 		Snapshot:    snap,
@@ -191,6 +199,27 @@ func runLocalWorker(args []string) error {
 		return fmt.Errorf("local-worker failed (%s): %w", res.Failure, err)
 	}
 	return nil
+}
+
+// Supervised workers must never access task tools before the run is bound.
+func waitForSession(ctx context.Context, in io.Reader) error {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	ready := make(chan bool, 1)
+	go func() {
+		var ack [1]byte
+		_, err := io.ReadFull(in, ack[:])
+		ready <- err == nil && ack[0] == 1
+	}()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case ok := <-ready:
+		if !ok {
+			return errors.New("Котёл не подтвердил запуск сессии")
+		}
+		return ctx.Err()
+	}
 }
 
 // applyLocalWorkerModelOverride preserves the endpoint's real LLM model name

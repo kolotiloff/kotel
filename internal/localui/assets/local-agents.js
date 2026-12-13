@@ -5,6 +5,7 @@
   const state = { engines: [], endpoints: [], network_models: [], saved_bindings: [], agents: [], loaded: false, unavailable: false };
   let harnesses=[], harnessBusy='';
   const busyEndpoints = new Map();
+  const confirmedModels = new Map();
   const checkingEndpoints = new Set();
   const busyEngines = new Set();
   let enginePollTimer = null;
@@ -233,6 +234,26 @@
     }
   }
 
+  // The command reply can arrive before the broker's next presence report.
+  // Bridge only that gap. Never retry the command or keep an offline model online.
+  function forgetConfirmation(key) {
+    clearTimeout(confirmedModels.get(key)?.timer);
+    confirmedModels.delete(key);
+  }
+
+  function reconcileNetworkModels(models) {
+    for (const [key, confirmed] of confirmedModels) {
+      const model = models.find(item => networkID(item) === key);
+      if (!model?.online || model.mode !== 'managed' || model.state === confirmed.state || model.state === 'error') {
+        forgetConfirmation(key);
+      } else {
+        model.state = confirmed.state;
+        model.auto_load_blocked = confirmed.state === 'unloaded';
+      }
+    }
+    return models;
+  }
+
   function applyState(result) {
     if (!result) return;
     if (Array.isArray(result.harnesses)) harnesses = result.harnesses.map(item => {
@@ -241,12 +262,12 @@
     });
     if (Array.isArray(result.engines)) state.engines = result.engines;
     if (Array.isArray(result.endpoints)) state.endpoints = result.endpoints;
-    state.network_models = result.network_models || [];
+    state.network_models = reconcileNetworkModels(result.network_models || []);
     state.saved_bindings = result.saved_bindings || [];
     if (Array.isArray(result.agents)) state.agents = result.agents;
     state.loaded = true;
     state.unavailable = false;
-    bridge()?.setLocalAgentNames?.(state.agents);
+    bridge()?.setLocalAgentNames?.(state.agents, state.endpoints, state.network_models);
     syncDownloadPoll();
     render();
   }
@@ -403,7 +424,7 @@
       title.textContent = h.name;
       const note = document.createElement('p');
       note.className = 'am-access-note';
-      const text = {builtin:'Обновляется вместе с Котлом', installed:'Установлен', not_installed:'Для установки нужны Node.js и npm',
+      const text = {builtin:'Обновляется вместе с Котлом', installed:'Установлен', not_installed:'При необходимости Котёл установит Node.js и npm для себя',
         current:'Последняя версия', newer:'Установленная версия новее', unknown:'Не удалось проверить обновления', available:'Доступно обновление'};
       note.textContent = (harnessBusy === 'check' && h.version && h.id !== 'kotel') ? tr('Проверяем обновления…') :
         tr(text[h.state] || '') + (h.version && h.state !== 'builtin' ? ' ' + h.version : '') + (h.state === 'available' ? ' → ' + h.latest_version : '');
@@ -540,7 +561,7 @@
       }
       for (const [compLabel, items] of byComputer) {
         for (const nm of items) {
-          const key = nm.computer + ':' + nm.id;
+          const key = networkID(nm);
           const isBusy = busyEndpoints.has(key) || nm.state === 'loading' || nm.state === 'unloading';
           const isLoaded = nm.state === 'loaded';
           const switchChecked = busyEndpoints.has(key)
@@ -732,7 +753,7 @@
   async function toggleRemoteNetworkModel(nm, wantLoad) {
     const b = bridge();
     if (!b) return;
-    const key = nm.computer + ':' + nm.id;
+    const key = networkID(nm);
     const label = nm.name || nm.model || nm.id;
     busyEndpoints.set(key, wantLoad);
     b.showError?.(null);
@@ -741,8 +762,25 @@
     try {
       const route = wantLoad ? '/api/local-model-remote-load' : '/api/local-model-remote-unload';
       const timeout = wantLoad ? 200000 : 55000;
-      await b.postAPI(route, { computer: nm.computer, model_id: nm.id, force: false }, timeout);
+      const {result} = await b.postAPI(route, { computer: nm.computer, model_id: nm.id, force: false }, timeout);
+      if (!result?.ok || result.computer !== nm.computer || result.endpoint_id !== nm.id ||
+          !(wantLoad ? result.loaded && !result.unloaded : result.unloaded && !result.loaded)) {
+        throw Error(tr('Ответ не получен, результат неизвестен. Проверьте состояние, прежде чем повторять.'));
+      }
       busyEndpoints.delete(key);
+      forgetConfirmation(key);
+      const nextState = wantLoad ? 'loaded' : 'unloaded';
+      confirmedModels.set(key, {state: nextState, timer: setTimeout(() => {
+        confirmedModels.delete(key);
+        refresh();
+      }, 20000)});
+      const model = state.network_models.find(item => networkID(item) === key);
+      if (model) {
+        model.state = nextState;
+        model.auto_load_blocked = !!result.auto_load_blocked;
+      }
+      b.setLocalAgentNames?.(state.agents, state.endpoints, state.network_models);
+      render();
       b.showNotice?.(wantLoad ? ('Модель ' + label + ' загружена') : ('Модель ' + label + ' выгружена, автозагрузка приостановлена'), 'good');
       await refresh();
     } catch (err) {
@@ -1189,10 +1227,7 @@
       if (tab && !$('local-agents-section').hidden) refresh();
     });
     bridge()?.setLocalModelsVersionHandler?.(() => {
-      const sec = $('local-agents-section');
-      const screen = sec && sec.closest('[data-screen]');
-      const visible = Boolean(sec && !sec.hidden && (!screen || !screen.hidden));
-      if (!visible) return;
+      // Draft availability also follows runtime changes while Settings is closed.
       if (busyEndpoints.size > 0) {
         pendingVersionSync = true;
         return;

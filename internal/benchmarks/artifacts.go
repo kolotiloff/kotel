@@ -15,7 +15,8 @@ import (
 
 // GraderVersion is independent of the application build. Changing the prompt
 // contract or the scoring rules invalidates like-for-like comparisons.
-const GraderVersion = 2
+// Version 3 scores an exhausted execution budget as a failed attempt.
+const GraderVersion = 3
 
 // Only inspect the requested artifact. A model can leave a symlink, pipe or
 // very large file in the workspace. Never substitute prose for a missing file.

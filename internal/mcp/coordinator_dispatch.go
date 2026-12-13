@@ -537,6 +537,25 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 			return nil, err
 		}
 		return c.loadLocalModel(ctx, a.Computer, a.ModelID)
+	case "set_local_model_access":
+		var a struct {
+			Computer   string `json:"computer"`
+			ModelID    string `json:"model_id"`
+			ShareScope string `json:"share_scope"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		return c.setLocalModelAccess(ctx, a.Computer, a.ModelID, a.ShareScope)
+	case "install_harness":
+		var a struct {
+			Computer string `json:"computer"`
+			Harness  string `json:"harness"`
+		}
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		return c.installHarness(ctx, a.Computer, a.Harness, p.Meta.ProgressToken)
 	case "list_benchmarks":
 		var a struct{}
 		if err := strict(&a); err != nil {

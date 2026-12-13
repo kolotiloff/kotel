@@ -159,7 +159,7 @@ func coordinatorTools() []map[string]any {
 				"computer":   str("computer id from list_agents in your own network; omit for this computer"),
 				"request_id": str("id of an in-progress install request; pass without agent or computer"),
 			})},
-		{"name": "list_local_models", "description": "List local models across this computer and paired computers in My Network, showing VRAM state (loaded/unloaded), auto_load_blocked status, shared status, agents, and active tasks.",
+		{"name": "list_local_models", "description": "List local models across this computer and paired computers in My Network, showing VRAM state (loaded/unloaded), auto_load_blocked status, share_scope (local, my_network, team or all), agents, and active tasks.",
 			"inputSchema": obj(map[string]any{
 				"computer": str("optional computer id or name from list_agents; omit to list across all computers in My Network"),
 			})},
@@ -174,6 +174,17 @@ func coordinatorTools() []map[string]any {
 				"computer": str("computer id or name from list_local_models; omit for this computer"),
 				"model_id": str("model id from list_local_models"),
 			}, "model_id")},
+		{"name": "set_local_model_access", "description": "Change access for exactly one model on this computer or an online computer in My Network. Only on explicit request. Does not load, unload or restart the model. Returns the scope confirmed by the owner. Requires updated clients on both computers.",
+			"inputSchema": obj(map[string]any{
+				"computer":    str("Computer ID or unique name from list_local_models, or self"),
+				"model_id":    str("Exact endpoint ID from list_local_models on that computer"),
+				"share_scope": map[string]any{"type": "string", "enum": []string{"local", "my_network", "team", "all"}, "description": "local = only that computer, my_network = paired computers, team = team, all = both groups"},
+			}, "computer", "model_id", "share_scope")},
+		{"name": "install_harness", "description": "Install or update a supported local agent harness on one explicitly selected online computer in My Network. Installs private Node.js and npm when missing. Wait for the result. If the outcome is unknown, check the target before retrying.",
+			"inputSchema": obj(map[string]any{
+				"computer": str("Computer ID, unique computer name, or self for this computer"),
+				"harness":  map[string]any{"type": "string", "enum": []string{"opencode", "qwen-code"}},
+			}, "computer", "harness")},
 		{"name": "list_benchmarks", "description": "List available benchmark suites, testable local and cloud participants, saved profiles, recent benchmark runs, and any currently running benchmark progress from benchmarks.sqlite.",
 			"inputSchema": obj(map[string]any{})},
 		{"name": "run_benchmark", "description": "Start a real isolated benchmark run comparing selected local and/or cloud participants on selected benchmark suites. Results are stored in benchmarks.sqlite.",

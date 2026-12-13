@@ -63,8 +63,17 @@ func TestSharedUsageProjectFilters(t *testing.T) {
 	reports["worker"] = ScopedUsageReport{Broker: "net", Self: "reader", Projects: q.Projects}
 	stats, err = reader.st.UsageStatsWithReports(today, zone, "", filter, reports)
 	must(err)
-	if stats.Total.Tasks != 2 || len(stats.Missing) != 1 || stats.Reported != 0 {
+	if stats.Total.Tasks != 2 || len(stats.Missing) != 1 || stats.Reported != 0 || len(stats.Gaps) != 1 || stats.Gaps[0].Reason != "unavailable" {
 		t.Fatal("offline fallback")
+	}
+	for _, reason := range []string{"timeout", "unsupported"} {
+		must(reader.st.SetNetwork("net", "reader", []NetPeer{{ID: "worker", Name: "Worker", Ready: &NetReady{Projects: []string{"Game"}, SharedReports: reason != "unsupported"}}}))
+		reports["worker"] = ScopedUsageReport{Broker: "net", Self: "reader", Projects: q.Projects, Unavailable: "timeout"}
+		fallback, err := reader.st.UsageStatsWithReports(today, zone, "", filter, reports)
+		must(err)
+		if fallback.Total != stats.Total || len(fallback.Gaps) != 1 || fallback.Gaps[0] != (UsageGap{"Worker", reason}) {
+			t.Fatalf("wrong fallback for %s: %+v", reason, fallback)
+		}
 	}
 	if _, err := source.st.ReadSharedUsage("net", "worker", "stranger", q); err == nil {
 		t.Fatal("unknown reader")

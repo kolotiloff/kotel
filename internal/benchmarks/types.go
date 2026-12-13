@@ -128,9 +128,10 @@ type Run struct {
 	FinishedAt    string                        `json:"finished_at,omitempty"`
 	Participants  []Participant                 `json:"participants"`
 	Benchmarks    []string                      `json:"benchmarks"`
-	Scores        map[string]map[string]float64 `json:"scores"`           // benchmark_id -> participant_id -> score (0..100)
-	Errors        map[string]map[string]string  `json:"errors,omitempty"` // unscored execution errors by suite and participant
-	Perf          map[string]PerfSummary        `json:"perf"`             // participant_id -> aggregated perf
+	Scores        map[string]map[string]float64 `json:"scores"`             // benchmark_id -> participant_id -> score (0..100)
+	Timeouts      map[string]map[string]int     `json:"timeouts,omitempty"` // scored failures by suite and participant, in seconds
+	Errors        map[string]map[string]string  `json:"errors,omitempty"`   // unscored execution errors by suite and participant
+	Perf          map[string]PerfSummary        `json:"perf"`               // participant_id -> aggregated perf
 	Trials        []Trial                       `json:"trials,omitempty"`
 }
 

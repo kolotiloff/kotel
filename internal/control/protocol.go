@@ -211,7 +211,7 @@ func ServeDuringStartup(ln net.Listener, handler Handler, startup func(Request) 
 					return
 				}
 			}
-			if request.Cmd == "cli-update-status" || request.Cmd == "wait-coordinator-event" || request.Cmd == "window-changes" || request.Cmd == "usage-stats" || request.Cmd == "benchmarks-shared" || request.Cmd == "shared-task-history" || request.Cmd == "shared-task-chat" || request.Cmd == "shared-task-note" || request.Cmd == "usage-export" || request.Cmd == "codex-composer-commands" || request.Cmd == "local-endpoint-probe" || request.Cmd == "local-endpoint-benchmark" || request.Cmd == "harness-install" {
+			if request.Cmd == "cli-update-status" || request.Cmd == "wait-coordinator-event" || request.Cmd == "window-changes" || request.Cmd == "usage-stats" || request.Cmd == "benchmarks-shared" || request.Cmd == "shared-task-history" || request.Cmd == "shared-task-chat" || request.Cmd == "shared-task-note" || request.Cmd == "usage-export" || request.Cmd == "codex-composer-commands" || request.Cmd == "local-endpoint-probe" || request.Cmd == "local-endpoint-benchmark" || request.Cmd == "harness-install" || request.Cmd == "harness-remote-install" || request.Cmd == "local-model-remote-access" {
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
 				go func() {
@@ -1299,6 +1299,38 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 			return Response{OK: false, Error: "unsupported"}
 		}
 		data, err := h.ListNetworkLocalModelsControl(request.Alias)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
+	case "local-model-remote-access":
+		h, ok := handler.(interface {
+			RemoteModelAccessControl(context.Context, json.RawMessage) (any, error)
+		})
+		if !ok {
+			return Response{OK: false, Error: "unsupported"}
+		}
+		data, err := h.RemoteModelAccessControl(ctx, request.Payload)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
+	case "harness-remote-install":
+		h, ok := handler.(interface {
+			RemoteHarnessInstallControl(context.Context, json.RawMessage) (any, error)
+		})
+		if !ok {
+			return Response{OK: false, Error: "unsupported"}
+		}
+		data, err := h.RemoteHarnessInstallControl(ctx, request.Payload)
 		if err != nil {
 			return Response{OK: false, Error: err.Error()}
 		}

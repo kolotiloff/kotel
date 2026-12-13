@@ -219,7 +219,7 @@ func (s *Store) LocalEndpoint(id string) (localagent.EndpointConfig, bool, error
 // LocalEndpointStates is the window watch projection. Polling must not load
 // credentials, engine options or decode effort presets several times a second.
 func (s *Store) LocalEndpointStates() ([]localagent.EndpointConfig, error) {
-	rows, err := s.db.Query(`SELECT id,mode,model_path,auto_load_blocked FROM local_endpoints WHERE mode<>?`, localagent.EndpointModeNetworkProxy)
+	rows, err := s.db.Query(`SELECT id,mode,model_path,auto_load_blocked,share_scope,shared_with_network FROM local_endpoints WHERE mode<>?`, localagent.EndpointModeNetworkProxy)
 	if err != nil {
 		return nil, err
 	}
@@ -227,7 +227,7 @@ func (s *Store) LocalEndpointStates() ([]localagent.EndpointConfig, error) {
 	var states []localagent.EndpointConfig
 	for rows.Next() {
 		var ep localagent.EndpointConfig
-		if err := rows.Scan(&ep.ID, &ep.Mode, &ep.ModelPath, &ep.AutoLoadBlocked); err != nil {
+		if err := rows.Scan(&ep.ID, &ep.Mode, &ep.ModelPath, &ep.AutoLoadBlocked, &ep.ShareScope, &ep.SharedWithNetwork); err != nil {
 			return nil, err
 		}
 		states = append(states, ep)
@@ -294,6 +294,28 @@ func (s *Store) RecordLocalModelReady(ep localagent.EndpointConfig, baseURL, def
 	}
 	if n != 1 {
 		return errors.New("во время загрузки настройки модели изменились или модель была удалена")
+	}
+	return nil
+}
+
+// SetLocalEndpointShareScope changes only access on an existing, owned endpoint.
+// Keep the legacy flag in sync without overwriting credentials or load state.
+func (s *Store) SetLocalEndpointShareScope(id, scope string) error {
+	if !localagent.ValidShareScope(scope) || strings.TrimSpace(id) == "" {
+		return ErrRejected
+	}
+	result, err := s.db.Exec(`UPDATE local_endpoints SET share_scope = ?, shared_with_network = ?, updated_at = ?
+		WHERE id = ? AND mode IN (?, ?)`, scope, boolInt(scope != localagent.ShareScopeLocal), now(),
+		id, localagent.EndpointModeManaged, localagent.EndpointModeRemote)
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if count != 1 {
+		return errors.New("локальная модель не найдена на выбранном компьютере")
 	}
 	return nil
 }

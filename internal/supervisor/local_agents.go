@@ -162,12 +162,16 @@ func (s *Supervisor) SaveLocalEndpoint(payload json.RawMessage) (any, error) {
 	if err := s.store.SaveLocalEndpoint(ep); err != nil {
 		return nil, err
 	}
+	s.notifyEndpointChange()
+	return s.LocalAgentsState()
+}
+
+func (s *Supervisor) notifyEndpointChange() {
 	s.notifyWindowChanges()
 	s.wakeModelProxy()
 	if s.server != nil {
 		s.server.NotifyPresence()
 	}
-	return s.LocalAgentsState()
 }
 
 // DeleteLocalEndpoint removes a saved model endpoint by ID.

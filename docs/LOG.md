@@ -2,6 +2,12 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-13 — T-465–T-470 — Model controls, harness startup and benchmark grading
+
+Codex traced a tool rejection to a local worker reaching the task before its session was bound. The worker now waits for acknowledgement. Harness installation can stage a private runtime. The standalone coordinator can request installation or change one endpoint's sharing scope. Drafts show managed runtime state. Remote switches use confirmed replies during inventory lag. Statistics explain missing reports alongside known tasks. Grader v3 scores the four-minute execution deadline separately from operational failures.
+
+Verified with the macOS race suite, four cross-builds, WebKit and Chromium window fixtures, paired clients, simulated harnesses and isolated coordinator control calls. A stub engine confirmed that manual unload survives reopening the store. Verified the pinned macOS arm64 runtime and npm in isolation. No live inference, real remote changes, signed build or release. Both clients need the new commands. Reconnect the coordinator after updating.
+
 ## 2026-12-13 — T-464 / T-443 — Release authorization
 
 PR #387. The owner approved 1.0.39 (build 269) after local review. Codex verified the local race suite, final UI package, four cross-builds, both browser engines for the affected menus and benchmark picker, and the previous Mac client with an isolated profile. Publication requires successful signed workflow checks. The physical network pilot remains open.
