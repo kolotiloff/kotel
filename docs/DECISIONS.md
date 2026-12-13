@@ -1781,4 +1781,6 @@ Following owner review, supersede the reset on reopen in D-405. Default to this 
 
 Show rename, server transfer and removal only in My Network, subject to existing availability and confirmation rules. Keep update controls in both computer menus. The Team roster is read-only.
 
+In agent limits, place the usage label beside the value for each period. The provider heading can carry a standalone status such as an exhausted limit without a reading.
+
 Size the task statistics popover from all available panels. Reserve space for each segmented label, use an inner dot for multiple benchmark choices and keep temporary messages aligned at the trailing edge. A repeated installation result refreshes the existing card. Only a check that confirmed tool use gets the success icon.

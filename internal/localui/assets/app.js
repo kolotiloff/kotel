@@ -7731,8 +7731,9 @@ window.kotelWindowReady=(async () => {
         const percent=(window.used_percent/100).toLocaleString(amLocale,{style:'percent',maximumFractionDigits:1});
         const number=el('strong',percent,'am-agent-limits-percent');
         number.dataset.level=level;
-        if(!head.querySelector('.am-label-used'))head.append(el('span',tr('Использовано'),'am-label-used'));
-        top.append(number);
+        const usage=el('span',tr('Использовано')+' ','am-agent-limits-usage');
+        usage.append(number);
+        top.append(usage);
         const track=el('div',undefined,'am-agent-limits-track');
         track.setAttribute('aria-hidden','true');
         const fill=el('span',undefined,'am-agent-limits-fill');

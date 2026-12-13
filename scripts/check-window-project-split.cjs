@@ -209,10 +209,18 @@ if (require.main === module) (async()=>{
     assert.deepEqual(await limits.locator('.am-agent-limits-fill').evaluateAll(nodes=>nodes.map(n=>n.dataset.level)),['good','good']);
     await limits.getByText('Сброс через 3ч 9м',{exact:true}).waitFor();
     await limits.getByText('Сброс через 6д 2ч',{exact:true}).waitFor();
-    assert.equal(await limits.locator('.am-agent-limits-provider').first().getByText('Использовано',{exact:true}).count(),1);
+    assert.equal(await limits.locator('.am-agent-limits-provider > header').filter({hasText:'Использовано'}).count(),0);
+    const readings=limits.locator('.am-agent-limits-usage');
+    assert.equal(await readings.count(),2);
+    assert.ok(await readings.evaluateAll(values=>values.every(value=>{
+      const line=value.parentElement.getBoundingClientRect();
+      const period=value.previousElementSibling.getBoundingClientRect();
+      const reading=value.getBoundingClientRect();
+      return Math.abs(period.top-reading.top)<1&&Math.abs(line.right-reading.right)<1&&reading.height===period.height;
+    })));
     const limitWindows=limits.locator('.am-agent-limits-window');
-    assert.match(await limitWindows.nth(0).textContent(),/За 5 часов5,6\s?%Сброс через 3ч 9м$/);
-    assert.match(await limitWindows.nth(1).textContent(),/За неделю9,7\s?%Сброс через 6д 2ч$/);
+    assert.match(await limitWindows.nth(0).textContent(),/За 5 часовИспользовано 5,6\s?%Сброс через 3ч 9м$/);
+    assert.match(await limitWindows.nth(1).textContent(),/За неделюИспользовано 9,7\s?%Сброс через 6д 2ч$/);
     assert.equal(await limits.locator('.am-agent-limits-status').last().textContent(),'Нет данных');
     assert.equal(await limitWindows.first().locator('.am-agent-limits-track').evaluate(node=>node.offsetHeight),7);
     await limits.getByText('Ожидаем новый замер',{exact:true}).waitFor();
@@ -293,12 +301,14 @@ if (require.main === module) (async()=>{
     assert.equal(await limits.locator('.am-agent-limits-provider').count(),1);
     assert.equal(await limits.locator('.am-agent-limits-fill').getAttribute('data-level'),'stale');
     assert.match(await limits.locator('.am-agent-limits-percent').innerText(),/^0\s?%$/);
+    assert.match(await readings.innerText(),/^Использовано 0\s?%$/);
     assert.match(await limitsFilter.getAttribute('aria-label'),/ПК-1/);
     await select(limitsPage,'limits-computer','Без замеров');
     await limits.getByText('Нет включённых агентов с подтверждённым входом.').waitFor();
     await select(limitsPage,'limits-computer','Компьютер 0');
     const exhausted=limits.getByText('Лимит исчерпан',{exact:true});
     await exhausted.waitFor();
+    assert.equal(await readings.count(),0);
     assert.equal(await exhausted.getAttribute('data-level'),'bad');
     assert.equal(await exhausted.locator('svg').count(),0);
     assert.equal(await exhausted.evaluate(n=>n.childElementCount),0);

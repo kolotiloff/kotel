@@ -326,9 +326,9 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-agent-limits-provider .am-provider-icon { width:var(--am-action-icon-size); height:var(--am-action-icon-size); }
 #am-concept .am-agent-limits-meta { color:var(--am-muted); }
 #am-concept .am-agent-limits-status { margin-inline-start:auto; font-size:var(--am-text-s); font-weight:400; color:var(--am-muted); }
-#am-concept .am-label-used { margin-inline-start:auto; font-weight:400; color:var(--am-muted); }
+#am-concept .am-agent-limits-usage { margin-inline-start:auto; white-space:nowrap; color:var(--am-muted); }
 #am-concept .am-agent-limits-loading { display:grid; place-items:center; padding-block:var(--am-gap-content); }
-#am-concept .am-agent-limits-percent { margin-inline-start:auto; font-weight:600; font-variant-numeric:tabular-nums; color:var(--am-limits-fill); }
+#am-concept .am-agent-limits-percent { font-weight:600; font-variant-numeric:tabular-nums; color:var(--am-limits-fill); }
 #am-concept .am-agent-limits-track { overflow:hidden; height:7px; border-radius:var(--am-radius-s); background:var(--am-limits-track); }
 #am-concept .am-agent-limits-fill { display:block; height:100%; border-radius:inherit; background:currentColor; color:var(--am-limits-fill); }
 #am-concept .am-agent-limits [data-level=wait] { color:var(--am-wait); }

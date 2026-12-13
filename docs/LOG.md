@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-13 — T-464 — Usage labels in agent limits
+
+Moved the usage label from the provider heading to each measured percentage. WebKit and Chromium checked light and dark themes at 320, 360 and 1200 px. The weekly example fits one line. A provider with multiple periods shows one label per reading. No limit data or calculation changed.
+
 ## 2026-12-13 — T-464 / T-443 — Computer menus, selections and status feedback
 
 Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). WebKit and Chromium exercised My Network and sidebar menus, confirmation and cancellation, roster hover, saved peer selection across origins, telemetry panel bounds, tab labels, model checks and repeated download notices. The settings language picker reproduced a transient dialog focus outline in WebKit. The fix leaves keyboard focus on controls visible. The model form now shows context capacity in plain digits. Fixtures covered online and offline computers. No live network changes, inference or release.
