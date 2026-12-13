@@ -179,9 +179,10 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			files := map[string]string{
 				"/": "index.html", "/task-pane": "index.html", "/window-state.js": "window-state.js", "/app.js": "app.js", "/i18n.js": "i18n.js", "/app.css": "app.css", "/design-v1.css": "design-v1.css", "/icon.svg": "icon.svg",
 				"/conversation-speech.js": "conversation-speech.js", "/file-viewer.js": "file-viewer.js", "/file-viewer.css": "file-viewer.css", "/local-agents.js": "local-agents.js", "/benchmarks.js": "benchmarks.js",
-				"/html-preview":      "html-preview.html",
-				"/activity-mark.png": "activity-mark.png",
-				"/fonts/Inter.woff2": "fonts/Inter.woff2", "/fonts/SourceSans3.woff2": "fonts/SourceSans3.woff2",
+				"/benchmark-messages.js": "benchmark-messages.js",
+				"/html-preview":          "html-preview.html",
+				"/activity-mark.png":     "activity-mark.png",
+				"/fonts/Inter.woff2":     "fonts/Inter.woff2", "/fonts/SourceSans3.woff2": "fonts/SourceSans3.woff2",
 			}
 			name, ok := files[r.URL.Path]
 			if !ok {

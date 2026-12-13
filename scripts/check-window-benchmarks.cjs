@@ -8,7 +8,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
 const engine = process.env.BROWSER_ENGINE || 'chromium';
 const participants = [{id:'a',label:'Codex gpt-6-luna[effort=high]',model:'gpt-6-luna[effort=high]',available:true},{id:'b',label:'Cloud High',available:false,unavailable_reason:'Нет CLI'}];
 const run = {id:'mixed',grader_version:1,status:'partial',participants,benchmarks:['first','second'],scores:{first:{a:100},second:{a:0}},
-  errors:{first:{b:'Нет CLI'},second:{b:'Нет CLI'}},created_at:'2026-12-12T09:00:00Z'};
+  errors:{first:{b:'context deadline exceeded'},second:{b:'unknown error /private/diagnostics'}},created_at:'2026-12-12T09:00:00Z'};
 const preferences = {};
 const errors = [];
 
@@ -63,7 +63,10 @@ const errors = [];
         legacyReads.push(query.get('id'));
         assert.equal(query.get('summary'),'1');
         await summaryReady;
-        return route.fulfill({json:{ok:true,result:{...run,id:'legacy',finished_at:run.created_at}}});
+        const archived={...run,id:'legacy',finished_at:run.created_at,
+          participants:[participants[0],{...participants[1],provider:'codex'}],
+          errors:{first:{b:'stopped after 3 identical tool errors (edit_file)'},second:{b:'CLI не найден в PATH фонового клиента'}}};
+        return route.fulfill({json:{ok:true,result:archived}});
       }
       if(p==='/api/benchmarks/start'){
         const payload=req.postDataJSON();
@@ -91,7 +94,8 @@ const errors = [];
           await reportReady;
           if(networkFailure)return route.fulfill({status:503});
           const next=query.has('before');
-          const sample={...run,profile_name:next?'Второй замер':'Первый замер',id:next?'r2':'r1'};
+          const sample={...run,profile_name:next?'Второй замер':'Первый замер',id:next?'r2':'r1',
+            errors:{first:{b:'Ошибка выполнения'},second:{b:'Ошибка выполнения'}}};
           return route.fulfill({json:{ok:true,result:{runs:[sample],next:next?'':'r1'}}});
         }
         historyReads++;
@@ -333,7 +337,32 @@ const errors = [];
     await page.click('#settings-close');
     await page.click('#bench-open');
     await page.locator('.am-bench-missing').first().waitFor();
-    assert.equal(await page.locator('.am-bench-missing').count(),2);
+    const reasons=()=>page.locator('#bench-panel-bars .am-bench-missing');
+    assert.equal(await reasons().count(),2);
+    assert.deepEqual(await reasons().allTextContents(),['Время ожидания истекло','Не удалось выполнить задание']);
+    assert.doesNotMatch(await page.innerHTML('#bench-panel-bars'),/deadline|private/);
+    const diagnostics=[
+      ['exec: "codex": executable file not found in $PATH','Котёл не нашёл Codex на этом компьютере'],
+      ['stopped after 4 identical tool errors (run_command)','Не удалось выполнить команду после 4 попыток'],
+      ['stopped after 11 identical tool errors (read_file)','Не удалось прочитать файл после 11 попыток'],
+      ['stopped after 21 identical tool errors (private_action)','Не удалось выполнить действие после 21 попытки'],
+      ['достигнут лимит шагов (37)','Агент исчерпал лимит шагов (37)'],
+      ['reached step limit (90 steps)','Агент исчерпал лимит шагов (90)'],
+      ['chat completions returned 429: /private','Сервер ограничил число запросов'],
+      ['модель не вернула итоговый ответ','Модель не дала итогового ответа'],
+      ['модель не подтвердила завершение ответа ("private")','Агент не подтвердил завершение задания'],
+      ['поток ответа модели оборвался до завершения','Ответ оборвался до завершения'],
+      ['ответ модели прерван из-за лимита токенов','Ответ оборвался из-за лимита токенов'],
+      ['Post "http://localhost/": connection refused','Не удалось связаться с сервером модели'],
+      ['codex не завершил задание (exit status 1)','Агент остановился, не завершив задание'],
+      ['Проверка не поддерживает эту конструкцию Go','Котёл не смог проверить эту часть решения'],
+    ];
+    assert.deepEqual(await page.evaluate(rows=>rows.map(([m])=>window.benchmarkMessages.cause(m,{provider:'codex'})),diagnostics),diagnostics.map(([,text])=>text));
+    assert.deepEqual(await page.evaluate(()=>{
+      const {actionError}=window.benchmarkMessages;
+      const pending=Object.assign(Error('unknown'),{state:'unconfirmed'});
+      return [actionError(pending,'failed')===pending,actionError(Error('a benchmark run is already in progress'),'failed').message];
+    }),[true,'Бенчмарк уже запущен']);
     assert.equal(await page.locator('.am-bench-status[data-kind=warning] .am-notice-icon').count(),1);
     assert.equal(await page.locator('.am-bench-summary-card').count(),0);
     assert.match(await page.innerText('#bench-legend'),/оценено 0 из 2, ошибок 2/);
@@ -350,7 +379,9 @@ const errors = [];
     assert.equal(await page.locator('.am-bench-summary-card').count(),0);
     assert.doesNotMatch(await page.innerText('#bench-legend'),/оценено/);
     allowSummary();
-    await page.locator('.am-bench-missing').first().waitFor();
+    await reasons().first().waitFor();
+    assert.deepEqual(await reasons().allTextContents(),['Не удалось изменить файл после 3 попыток','Котёл не нашёл Codex на этом компьютере']);
+    assert.doesNotMatch(await page.innerHTML('#bench-panel-bars'),/edit_file|\bCLI\b|\bPATH\b|\bundefined\b/);
     assert.match(await page.innerText('#bench-legend'),/оценено 0 из 2, ошибок 2/);
     assert.equal(await page.locator('.am-bench-summary-card').count(),0);
     await page.selectOption('#bench-run-select','mixed',{force:true});
@@ -446,6 +477,7 @@ const errors = [];
     assert.equal((await numberColors())[0],leaders[1]);
     assert.equal((await numberColors())[3],leaders[0]);
     await cardPadding('.am-bench-summary-card');
+    assert.equal(await page.locator('.am-bench-summary-val').first().evaluate(n=>getComputedStyle(n).fontWeight),'600');
     await page.click('[data-bench-mode=perf]');
     await cardPadding('#bench-panel-perf .am-bench-chart-card');
     assert.deepEqual(await page.locator('#bench-panel-perf .am-bench-group').first().locator('.am-bench-bar-val')
@@ -493,6 +525,7 @@ const errors = [];
     await page.locator('#bench-panel-bars .am-bench-status').waitFor();
     assert.equal(await page.locator('#bench-rerun-btn').isVisible(),false);
     assert.deepEqual(legacyReads,['legacy'],'shared summaries must never fetch local trials');
+    assert.deepEqual(await reasons().allTextContents(),['Не удалось выполнить задание','Не удалось выполнить задание']);
     if(process.env.SCREENSHOT_DIR)await page.locator('#bench-dialog').screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-reports.png')});
     await page.click('[data-bench-mode=perf]');
     await page.locator('#bench-panel-perf').waitFor();

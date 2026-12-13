@@ -198,6 +198,10 @@ if (require.main === module) (async()=>{
     assert.equal(await plan.locator('..').textContent(),'Codex Pro');
     assert.equal(await loading.count(),0);
     assert.equal(await limits.locator('.am-agent-limits-provider').count(),2);
+    const weight=locator=>locator.first().evaluate(n=>getComputedStyle(n).fontWeight);
+    assert.equal(await weight(limits.locator('#agent-limits-title')),'400');
+    assert.equal(await weight(plan.locator('..')),'400');
+    assert.equal(await weight(limits.locator('.am-agent-limits-percent')),'600');
     assert.equal(await limitsPage.inputValue('#limits-computer'),'local');
     assert.deepEqual(await limitsPage.locator('#limits-computer option').allTextContents(),['Этот компьютер','ПК-1','Без замеров',...Array.from({length:6},(_,i)=>'Компьютер '+i)]);
     assert.equal(await limits.getByText('Устаревшие данные',{exact:true}).count(),0);
@@ -961,6 +965,8 @@ if (require.main === module) (async()=>{
     assert.equal(await tokenMenu.locator('#answer-context-bar .am-telemetry-seg').count(),2);
     assert.equal(await tokenMenu.locator('#answer-telemetry-tabs').isVisible(),false);
     assert.equal(await tokenMenu.locator('#answer-context-summary').innerText(),'Контекстное окно');
+    assert.equal(await weight(tokenMenu.locator('#answer-context-summary')),'400');
+    assert.equal(await weight(tokenMenu.locator('#answer-context-percent')),'600');
     assert.match(await tokenMenu.locator('#answer-context-percent').innerText(),/^89\s?%$/);
     assert.equal(await tokenMenu.locator('#answer-context-count').innerText(),'212 тыс. из 238 тыс.');
     assert.equal(await tokenMenu.locator('#answer-free-count').innerText(),'26 тыс.');

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-13 — T-464 / T-443 — Benchmark messages and measurement labels
+
+Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). WebKit and Chromium verified regular labels, semibold values, missing programs and repeated tool failures in old reports. Current and shared summaries distinguish unscored tasks from real zeroes. The local review continues. No release or new inference.
+
 ## 2026-12-13 — T-464 / T-443 — Report verification and usage colours
 
 Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). Verified delayed sign-in, measured card spacing, fixed the local model layout and used the series colour for benchmark values. Checked a synthetic incomplete report through the 1.0.38 client. Keep publication on hold for visual review.

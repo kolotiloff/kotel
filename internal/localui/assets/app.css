@@ -314,7 +314,7 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-token-popover { padding:var(--am-space-4); }
 #am-concept .am-agent-limits-header { display:flex; flex:none; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:var(--am-gap-control); padding:var(--am-space-4) var(--am-space-4) 0; }
 #am-concept .am-agent-limits-header .am-select-trigger { flex:1 1 164px; }
-#am-concept .am-agent-limits-header h2 { margin:0; font-size:var(--am-text-m); font-weight:600; }
+#am-concept .am-agent-limits-header h2 { margin:0; font-size:var(--am-text-m); }
 #am-concept .am-agent-limits-body { display:grid; line-height:var(--am-switch-height); font-size:var(--am-text-s); min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:var(--am-space-4); }
 #am-concept .am-agent-limits-body:focus-visible { outline:1px solid var(--am-check); outline-offset:-1px; }
 #am-concept .am-agent-limits-group { display:grid; gap:var(--am-gap-control); }
@@ -322,7 +322,6 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-agent-limits-provider { display:grid; gap:var(--am-gap-content); padding:var(--am-gap-content); background:var(--am-limits-card); border-radius:var(--am-radius-s); }
 #am-concept .am-agent-limits-window { display:grid; gap:var(--am-space-1); }
 #am-concept :is(.am-agent-limits-top,.am-agent-limits-provider > header) { display:flex; align-items:center; flex-wrap:wrap; gap:var(--am-gap-line) var(--am-gap-control); overflow-wrap:anywhere; }
-#am-concept .am-agent-limits-provider > header { font-weight:600; }
 #am-concept .am-agent-limits-provider .am-provider-icon { width:var(--am-action-icon-size); height:var(--am-action-icon-size); }
 #am-concept .am-agent-limits-meta { color:var(--am-muted); }
 #am-concept .am-agent-limits-status { margin-inline-start:auto; font-size:var(--am-text-s); font-weight:400; color:var(--am-muted); }
@@ -973,8 +972,8 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-telemetry-kpi-label { color:var(--am-muted); }
 #am-concept .am-telemetry-kpi-value { font-size:var(--am-text-l); font-weight:600; line-height:1.25; }
 #am-concept :is(.am-telemetry-context-head,.am-telemetry-row) { display:flex; align-items:baseline; justify-content:space-between; gap:var(--am-gap-control); }
-#am-concept :is(.am-telemetry-context-head,.am-telemetry-title) { font-size:var(--am-text-m); font-weight:600; }
-#am-concept #answer-context-percent { color:var(--am-check); white-space:nowrap; }
+#am-concept :is(.am-telemetry-context-head,.am-telemetry-title) { font-size:var(--am-text-m); font-weight:400; }
+#am-concept #answer-context-percent { font-weight:600; color:var(--am-check); white-space:nowrap; }
 #am-concept .am-telemetry-bar { display:flex; width:100%; height:7px; border-radius:var(--am-radius-s); overflow:hidden; background:var(--am-limits-track); margin-block-end:var(--am-gap-control); }
 #am-concept .am-telemetry-seg { flex-basis:0; }
 #am-concept :is(.am-telemetry-breakdown,.am-telemetry-usage-rows) { display:grid; gap:var(--am-gap-control); }
@@ -1585,7 +1584,7 @@ body.am-mac-titlebar #am-concept .am-tabs, body.am-mac-titlebar #am-concept .am-
 #am-concept #stats-output { color:var(--am-data-teal); }
 #am-concept .am-stats-days { display:flex; flex-direction:column; gap:var(--am-gap-control); padding-block-start:var(--am-gap-content); border-top:1px solid var(--am-line); }
 #am-concept .am-stats-curve-head { display:flex; align-items:center; justify-content:space-between; gap:var(--am-space-2); flex-wrap:wrap; }
-#am-concept .am-stats-curve-title { font-size:var(--am-text-m); font-weight:600; color:var(--am-text); }
+#am-concept .am-stats-curve-title { font-size:var(--am-text-m); font-weight:400; color:var(--am-text); }
 #am-concept .am-stats-curve-peak { font-size:12px; font-weight:500; padding:2px var(--am-space-2); border-radius:var(--am-radius-s); background:var(--am-soft); border:1px solid var(--am-line); color:var(--am-text); font-variant-numeric:tabular-nums; }
 #am-concept .am-stats-curve-wrap { position:relative; width:100%; height:140px; }
 #am-concept .am-stats-curve-svg { width:100%; height:100%; display:block; overflow:visible; }

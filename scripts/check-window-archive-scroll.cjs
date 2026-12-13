@@ -89,6 +89,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await menu.locator('[data-telemetry-tab=overview]').press('ArrowRight');
     assert.equal(await menu.locator('[data-telemetry-tab=usage]').getAttribute('aria-selected'),'true');
     assert.equal(await menu.locator('#answer-usage-total').innerText(), '240');
+    assert.equal(await menu.locator('.am-telemetry-title').evaluate(n=>getComputedStyle(n).fontWeight),'400');
+    assert.equal(await menu.locator('#answer-usage-total').evaluate(n=>getComputedStyle(n).fontWeight),'600');
     await menu.locator('[data-telemetry-tab=steps]').click();
     assert.equal(await menu.locator('#answer-steps-body tr').count(), 1);
     assert.deepEqual(await menu.locator('#answer-steps-body td').allTextContents(),['Ход 1','10']);

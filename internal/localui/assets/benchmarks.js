@@ -3,6 +3,7 @@
 
   const $ = (id) => document.getElementById(id);
   const bridge = () => window.__kotelLocalAPI || null;
+  const messages = window.benchmarkMessages;
 
   function ruPlural(n, one, few, many) {
     const abs = Math.abs(n) % 100;
@@ -290,11 +291,12 @@
         const val = run.scores?.[bid]?.[p.id];
         const row = el('div', 'am-bench-bar-row');
         const lbl = el('span', 'am-bench-bar-label', p.label);
-        lbl.title = `${p.label} (${p.sub})`;
+        lbl.title = p.sub ? `${p.label} (${p.sub})` : p.label;
         if (!Number.isFinite(val)) {
           const error = run.errors?.[bid]?.[p.id];
           const missing = run.status === 'running' ? 'Ожидание результата' : 'Нет оценки';
-          row.append(lbl, el('span', 'am-small am-bench-missing ' + (error ? 'am-status-bad' : 'am-muted'), error ? error : missing));
+          const reason = error ? messages.cause(error, p) || tr('Не удалось выполнить задание') : tr(missing);
+          row.append(lbl, el('span', 'am-small am-bench-missing ' + (error ? 'am-status-bad' : 'am-muted'), reason));
           rows.append(row);
           continue;
         }
@@ -383,7 +385,7 @@
         const val = run.perf?.[p.id]?.[metric.id];
         const row = el('div', 'am-bench-bar-row');
         const lbl = el('span', 'am-bench-bar-label', p.label);
-        lbl.title = `${p.label} (${p.sub})`;
+        lbl.title = p.sub ? `${p.label} (${p.sub})` : p.label;
         const track = el('div', 'am-bench-bar-track');
         const fill = el('span', 'am-bench-bar-fill');
         const hasVal = typeof val === 'number' && (val > 0 || (metric.id === 'cost_per_task_usd' && p.local));
@@ -699,7 +701,8 @@
       }
       row.append(levels);
     }
-    const warnings = new Set(entries.filter(p => !p.available).map(p => tr(p.unavailable_reason || 'Модель недоступна')));
+    const warnings = new Set(entries.filter(p => !p.available).map(p =>
+      messages.cause(p.unavailable_reason, p) || tr('Модель недоступна')));
     if (warnings.size) {
       const note = el('span', 'am-bench-check-sub');
       api.inlineNotice(note, [...warnings].join(', '), 'warning');
@@ -985,7 +988,10 @@
       if (seq === refreshSequence && res?.result) applyServerState(res.result);
     } catch (err) {
       if (seq !== refreshSequence) return;
-      if ($('bench-dialog').open) b.showError?.(err);
+      if ($('bench-dialog').open) {
+        const offline = err.name === 'TimeoutError' || err.name === 'TypeError';
+        b.showError?.(offline ? Error(tr('Не удалось обновить результаты бенчмарка')) : err);
+      }
       else if (state.active) showProgress(true);
     } finally {
       if (seq === refreshSequence) refreshing = false;
@@ -1010,7 +1016,7 @@
       }
       await refreshState();
     } catch (err) {
-      b.showError?.(err);
+      b.showError?.(messages.actionError(err, 'Не удалось подтвердить запуск бенчмарка'));
       // A lost reply can still mean the run started. Observe, never resubmit.
       await refreshState(true);
     } finally {
@@ -1030,7 +1036,7 @@
       if (reply?.result?.cancelled === false && state.stopping === id) state.stopping = '';
     } catch (err) {
       if (state.stopping === id) state.stopping = '';
-      b.showError?.(err);
+      b.showError?.(messages.actionError(err, 'Не удалось подтвердить остановку бенчмарка'));
     }
     renderActiveBanner();
     showProgress();

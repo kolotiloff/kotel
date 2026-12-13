@@ -37,7 +37,7 @@ Chat activity captions occupy one line. Shorten a long caption with an ellipsis 
 
 Report file blocks use the shared compact card and card header. Use the command group's section gap above the card, the content gap for the card inset and the space below its header, and the control gap before the list disclosure. Keep file rows flush in both disclosure states. Keep the disclosure after the last visible file and use the same visible gap between the label and chevron in both states.
 
-Use a 16 px outer inset for statistics cards and agent groups, 12 px inside each card, and 8 px between adjacent cards. In agent limits, use the standard text and chevron computer selector. Keep 16 px between the selector and the first card and below the last card, including at the end of a scroll. Use one 13 px type size for labels, readings, reset times and status within the list. Reserve weight for headings and measured percentages.
+Use a 16 px outer inset for statistics cards and agent groups, 12 px inside each card, and 8 px between adjacent cards. In agent limits, use the standard text and chevron computer selector. Keep 16 px between the selector and the first card and below the last card, including at the end of a scroll. Use one 13 px type size for labels, readings, reset times and status within the list. Use regular weight (400) for panel headings, agent names, chart titles and labels. Reserve semibold (600) for key measurements, including context usage, measured percentages and summary card values.
 
 Match new input, cache reads and output to the same amber, blue and teal segments in task and overall usage. Align label, value and share to one inset. Cache hit rate divides by input. The three shares divide by total usage.
 

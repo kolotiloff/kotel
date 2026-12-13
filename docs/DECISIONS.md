@@ -1768,3 +1768,9 @@ Use a shared sliding selection for segmented controls. Reporting periods remain 
 A benchmark number and bar identify the same participant. Keep the participant label visible. Ties have no single leader. With an older background client, the list can contain execution errors scored as zero. Read only the selected local report or the newly finished run, rebuild the summary from individual trials and keep unverified results out of rankings. Do not modify the database. Continue to use verified summaries directly for paired reports and current clients.
 
 Keep D-360's profile and program checks for local limits. Start enabled agents before discovery candidates and use one activity mark for an initially empty list. Show the observation time on hover for a reported exhaustion without a measured percentage.
+
+## D-407 — Plain benchmark failures and regular labels (T-464 / T-443)
+
+Show the failed action and attempt count when known. Use a neutral failure message when the report omits the cause. Translate only known diagnostics in the window. Leave original trials, scores, uncertain replies and D-400 sharing limits unchanged.
+
+Use the regular interface weight for names, headings and labels in statistics and limits. Emphasize key measurements and percentages with semibold text.
