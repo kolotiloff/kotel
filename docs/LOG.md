@@ -2,6 +2,14 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-12 — T-464 / T-443 — Local visual review
+
+Codex checked report delivery and resumed worker reads, removed extra GTK decoration and modal corner paint, and regenerated Windows and Linux desktop resources for [PR #387](https://github.com/kolotiloff/kotel/pull/387). See the [desktop checks](reports/2026-12-12-program-audit.md#desktop-review-and-resumed-work). Keep the PR in draft until the owner has tried the local macOS preview and approved publication.
+
+## 2026-12-12 — T-464 / T-443 / T-463 — Prepare 1.0.39, build 269
+
+Codex checked old databases and mixed-version network pairs for [PR #387](https://github.com/kolotiloff/kotel/pull/387). Fixed refused local model reports, extracted presence handling and bounded the wait for the public release listing. See [mixed-version verification](reports/2026-12-12-program-audit.md#mixed-version-rollout) and D-402. Physical network acceptance remains open.
+
 ## 2026-12-12 — T-464 / T-443 — Recovery checks and pane geometry
 
 Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). Separated Windows crash tests for lost and retained job handles and made both mandatory. Kept pane geometry checks active during live refreshes. See the [checks and evidence](reports/2026-12-12-program-audit.md#supervisor-crash-and-live-pane-measurements).

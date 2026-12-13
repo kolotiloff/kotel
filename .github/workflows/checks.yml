@@ -27,6 +27,14 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/window-tests" --no-save --ignore-scripts playwright@1.62.1
           node "$RUNNER_TEMP/window-tests/node_modules/playwright/cli.js" install --with-deps chromium webkit
+      - name: Render the native Linux frame on a virtual display
+        run: |
+          sudo apt-get install -y --no-install-recommends gir1.2-gtk-3.0 python3-gi-cairo xauth xcompmgr
+          xvfb-run -a sh -ec '
+            xcompmgr -a &
+            trap "kill $!" EXIT
+            /usr/bin/python3 scripts/check-gtk-frame.py
+          '
       - name: Check settings and first-run setup with real input
         run: |
           export PLAYWRIGHT_MODULE="$RUNNER_TEMP/window-tests/node_modules/playwright"

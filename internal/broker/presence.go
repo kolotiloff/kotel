@@ -774,6 +774,39 @@ func (b *Broker) handlePresence(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
+// omitNativeLevels keeps the model inventory and the selections understood
+// by older brokers. Never change the local report or the agent's settings.
+func (p *Presence) omitNativeLevels() bool {
+	changed := false
+	for i, model := range p.LocalModels {
+		if model.ReasoningLevels != "" {
+			if !changed {
+				p.LocalModels = append([]PresenceLocalModel(nil), p.LocalModels...)
+				changed = true
+			}
+			p.LocalModels[i].ReasoningLevels = ""
+		}
+	}
+	for i, agent := range p.Agents {
+		if agent.Agent != "local" {
+			continue
+		}
+		var supported []string
+		for _, selection := range agent.Models {
+			if validModelSelection(selection) {
+				supported = append(supported, selection)
+			}
+		}
+		if len(supported) != len(agent.Models) {
+			p.Agents = append([]PresenceAgent(nil), p.Agents...)
+			p.Agents[i].Models = supported
+			changed = true
+		}
+		break // one entry per provider
+	}
+	return changed
+}
+
 func validReasoningLevels(value string) bool {
 	if value == "" {
 		return true

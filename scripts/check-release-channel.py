@@ -67,11 +67,22 @@ def verify(release, target, verifier, key, directory, expected_build=None):
     subprocess.run([verifier, key, location, data["signature"]], check=True)
 
 
+def published_releases(version):
+    # Immediately after publication the anonymous API can still serve the
+    # previous list. Only repeat this read, never publishing or signing again.
+    for delay in (0, 5, 15, 30, 60, 60):
+        if delay:
+            print(f"Waiting {delay}s for {version} in the public listing", flush=True)
+            time.sleep(delay)
+        releases = [r for r in json.loads(read(API, 2 << 20)) if not r["draft"]]
+        expected = next((r for r in releases if r["tag_name"] == "v" + version), None)
+        if expected:
+            return releases, expected
+    raise ValueError(f"The public updater listing does not contain {version}")
+
+
 def inspect(version, build, verifier, key, directory):
-    releases = [r for r in json.loads(read(API, 2 << 20)) if not r["draft"]]
-    expected = next((r for r in releases if r["tag_name"] == "v" + version), None)
-    if not expected:
-        raise ValueError(f"The public updater listing does not contain {version}")
+    releases, expected = published_releases(version)
     blocked = []
     for target in TARGETS:
         name = f"update-{target}.json"

@@ -160,9 +160,15 @@ assert new_meta["build"] == int(os.environ["BUILD_NUMBER"]) > old_meta["build"]
 # All network access is complete. The packaged programs receive no GitHub token.
 os.environ.pop("GH_TOKEN", None)
 source = work / "previous"
-run("git", "worktree", "add", "--detach", source, old_meta["revision"])
+# Build the historical updater without leaving a registered checkout behind.
+snapshot = work / "previous-source.zip"
+run("git", "archive", "--format=zip", "--output=" + str(snapshot),
+    old_meta["revision"], "go.mod", "go.sum", "internal")
+with zipfile.ZipFile(snapshot) as archive:
+    archive.extractall(source)
+snapshot.unlink()
 driver = source / "scripts/bridge-check"
-driver.mkdir()
+driver.mkdir(parents=True)
 shutil.copyfile(repo / "scripts/check-signed-install/main.go", driver / "main.go")
 install = work / ("install-check" + ext)
 run("go", "build", "-o", install, "./scripts/bridge-check", cwd=source)

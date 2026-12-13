@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -545,6 +546,109 @@ func TestPresenceNativeLevelsStayLocal(t *testing.T) {
 		p.LocalModels[0].ReasoningLevels = bad
 		if p.valid() {
 			t.Fatal(bad)
+		}
+	}
+}
+
+func TestPresenceMixedReleaseLocalModels(t *testing.T) {
+	host := newService(t, t.TempDir())
+	if err := host.Enable(ScopeLocal, freePort(t)); err != nil {
+		t.Fatal(err)
+	}
+	code, err := host.Invite(host.Status().Host.Addresses[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	member := newService(t, t.TempDir())
+	if err := member.Connect(ctx(t), code.Code, "Laptop"); err != nil {
+		t.Fatal(err)
+	}
+	ready := &PresenceReady{Accept: true, Projects: []string{"Game"}, LauncherDisabled: true, SharedHistory: true, SharedReports: true}
+	models := []PresenceLocalModel{{ID: "ep", Name: "Model", ReasoningLevels: "low,deep_2"}}
+	named := []PresenceLocalAgent{{ID: "local-test", Name: "Named", Endpoint: "Model"}}
+	agents := []PresenceAgent{
+		{Agent: "codex", Authenticated: true, Models: []string{"a[effort=high]"}},
+		{Agent: "local", Models: []string{"m[effort=deep_2]", "m[effort=low]"}},
+	}
+	member.SetPresence(func() (Presence, error) {
+		return Presence{Version: "1.0.39", Ready: ready, Agents: agents, LocalModels: models, LocalAgents: named}, nil
+	})
+	// A 1.0.38 broker strictly decodes the report and only accepts the
+	// original model suffixes. Unsupported metadata must not hide the device.
+	var attempts atomic.Int32
+	olderHost = func(p Presence) bool {
+		attempts.Add(1)
+		for _, model := range p.LocalModels {
+			if model.ReasoningLevels != "" {
+				return true
+			}
+		}
+		for _, agent := range p.Agents {
+			for _, selection := range agent.Models {
+				if !validModelSelection(selection) {
+					return true
+				}
+			}
+		}
+		return p.Ready != nil && (p.Ready.SharedHistory || p.Ready.SharedReports)
+	}
+	t.Cleanup(func() { olderHost = nil })
+	for i := 0; i < 2; i++ {
+		attempts.Store(0)
+		member.ReportPresence(ctx(t))
+		if !member.Status().Member.Reachable {
+			t.Fatal("old broker rejected the entire report")
+		}
+		peers := host.Status().Peers
+		if len(peers) != 1 || peers[0].Version != "1.0.39" || peers[0].Ready == nil || !peers[0].Ready.LauncherDisabled ||
+			!peers[0].Ready.Accept || !reflect.DeepEqual(peers[0].Ready.Projects, ready.Projects) ||
+			len(peers[0].LocalModels) != 1 || peers[0].LocalModels[0].ID != "ep" || !reflect.DeepEqual(peers[0].LocalAgents, named) ||
+			len(peers[0].Agents) != 2 || !reflect.DeepEqual(peers[0].Agents[0], agents[0]) ||
+			!reflect.DeepEqual(peers[0].Agents[1].Models, []string{"m[effort=low]"}) {
+			t.Fatal("legacy report lost supported fields")
+		}
+		if i == 1 && attempts.Load() != 1 {
+			t.Fatal("retried unsupported fields on the next heartbeat")
+		}
+	}
+	if !ready.SharedHistory || !ready.SharedReports || models[0].ReasoningLevels != "low,deep_2" || len(agents[1].Models) != 2 {
+		t.Fatal("fallback mutated the source")
+	}
+	// A 1.0.31 host still needs readiness, normal provider state and projects.
+	olderHost = func(p Presence) bool {
+		attempts.Add(1)
+		return len(p.LocalModels) != 0 || len(p.LocalAgents) != 0 ||
+			(p.Ready != nil && (p.Ready.LauncherDisabled || p.Ready.SharedHistory || p.Ready.SharedReports))
+	}
+	for i := 0; i < 2; i++ {
+		attempts.Store(0)
+		member.ReportPresence(ctx(t))
+		peers := host.Status().Peers
+		if !member.Status().Member.Reachable || len(peers) != 1 || peers[0].Version == "" ||
+			peers[0].Ready == nil || !peers[0].Ready.Accept || !reflect.DeepEqual(peers[0].Ready.Projects, ready.Projects) ||
+			len(peers[0].Agents) != 2 || !reflect.DeepEqual(peers[0].Agents[0], agents[0]) {
+			t.Fatal("host without local inventories lost supported fields")
+		}
+		if i == 1 && attempts.Load() != 1 {
+			t.Fatal("retried the unsupported inventory")
+		}
+	}
+	olderHost = nil
+	for _, changedNetwork := range []bool{false, true} {
+		member.mu.Lock()
+		expiry := time.Now().Add(-time.Second)
+		if changedNetwork {
+			member.usageTo = "previous/network"
+			expiry = time.Now().Add(readyRetry)
+		}
+		member.sharedReportsSkip, member.sharedHistorySkip = expiry, expiry
+		member.nativeLevelsSkip, member.localInventorySkip, member.launcherDisabledSkip = expiry, expiry, expiry
+		member.mu.Unlock()
+		member.ReportPresence(ctx(t))
+		if peers := host.Status().Peers; len(peers) != 1 || !reflect.DeepEqual(peers[0].Ready, ready) ||
+			!reflect.DeepEqual(peers[0].Agents, agents) || !reflect.DeepEqual(peers[0].LocalModels, models) ||
+			!reflect.DeepEqual(peers[0].LocalAgents, named) {
+			t.Fatalf("native levels and shared history not restored (changed network: %t)", changedNetwork)
 		}
 	}
 }

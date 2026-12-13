@@ -5,6 +5,7 @@ package main
 import (
 	"bufio"
 	"context"
+	_ "embed"
 	"net"
 	"os"
 	"path/filepath"
@@ -217,10 +218,11 @@ const gtkPageScript = `window.amDesktop = "linux"; window.amFrameless = true;
 window.amTitleBar = function (dark) { window.webkit.messageHandlers.amtheme.postMessage(!!dark); };
 window.amWindow = function (action) { window.webkit.messageHandlers.amwindow.postMessage(String(action)); };`
 
-// gtkNoTitleCSS makes the empty title bar widget take no room; GTK keeps its
-// own window border, so the window still resizes from its edges.
-const gtkNoTitleCSS = `.am-no-title { min-height: 0; padding: 0; margin: 0; border: 0; box-shadow: none; background: none; }
-window.am-alpha, window.am-alpha decoration { background-color: transparent; background-image: none; }`
+// Keep the decoration's resize margins. On composited screens only, leave
+// all visible edges to the page, including when GTK draws an inactive frame.
+//
+//go:embed window_gtk_linux.css
+var gtkNoTitleCSS string
 
 // GTK_STYLE_PROVIDER_PRIORITY_APPLICATION
 const gtkStyleApplication = 600

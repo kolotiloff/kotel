@@ -1307,7 +1307,11 @@ body.am-native { padding:0; }
 body.am-native #am-concept { max-width:none; margin:0; }
 body.am-native #am-concept .am-window { border:0; border-radius:0; }
 body.am-transparent-window { background:transparent; }
-:root:not(.am-window-maximized) body.am-native.am-transparent-window #am-concept .am-window { border-radius:var(--am-radius-m); }
+/* GTK leaves the corners to the page. Modal backdrops and the caption
+   buttons paint outside the main window's overflow clip. */
+:root:not(.am-window-maximized) body.am-native.am-transparent-window #am-concept .am-window,
+:root:not(.am-window-maximized) body.am-native.am-transparent-window #am-concept dialog::backdrop { border-radius:var(--am-radius-m); }
+:root:not(.am-window-maximized) body.am-native.am-transparent-window #am-concept .am-window-close { border-top-right-radius:var(--am-radius-m); }
 body.am-native #am-concept .am-titlebar { display:none; }
 
 /* Narrow and short windows, touch and motion */

@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <sub>Kotel 1.0.22 · Build 251 · ARM64: <a href="https://github.com/kolotiloff/kotel/releases/latest/download/Kotel-Windows-ARM64.exe">Windows</a> · <a href="https://github.com/kolotiloff/kotel/releases/latest/download/Kotel-Linux-ARM64">Linux</a> · <a href="docs/DOWNLOAD.md">Installation and first steps</a> · <a href="https://github.com/kolotiloff/kotel/releases/latest">Latest release</a></sub>
+  <sub>Latest public downloads · ARM64: <a href="https://github.com/kolotiloff/kotel/releases/latest/download/Kotel-Windows-ARM64.exe">Windows</a> · <a href="https://github.com/kolotiloff/kotel/releases/latest/download/Kotel-Linux-ARM64">Linux</a> · <a href="docs/DOWNLOAD.md">Installation and first steps</a> · <a href="https://github.com/kolotiloff/kotel/releases/latest">Latest release</a></sub>
 </p>
 
 <picture>
@@ -27,9 +27,11 @@
 
 <sub>A sample game project. The worker’s report links to the files it changed. The sidebar shows local computers and the Art team network.</sub>
 
-## In 1.0.22
+## Preview of 1.0.39
 
-Departments can share a project executor through a team network. In the archive, loading the next page keeps existing rows in place, and scrolling up in a short chat continues through history pages containing only hidden events. [Release notes and downloads](https://github.com/kolotiloff/kotel/releases/tag/v1.0.22)
+Open shared conversations on demand, page through earlier archive titles and view project statistics and completed benchmarks across computers. Update the network host and both computers for the new sharing features. The original computer needs to be reachable the first time you open a shared conversation.
+
+Benchmarks can run while settings are closed. Incomplete comparisons show missing results. Model reasoning levels and the built-in agent’s work limits are configured separately. This preview also improves preference recovery, window exit and Windows message delivery. [Review the changes](https://github.com/kolotiloff/kotel/pull/387)
 
 ## What it does
 

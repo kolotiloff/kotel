@@ -181,7 +181,7 @@ func (s *Store) RecordDispositionImages(run, receipt, kind, text string, images 
 			return err
 		}
 		if read != 1 {
-			return fmt.Errorf("%w: call read_task first", ErrRejected)
+			return fmt.Errorf("%w: no read_task recorded for run %d. Call read_task first on this task connection and check that it returns run %d. A previous run does not count", ErrRejected, r.Ordinal, r.Ordinal)
 		}
 		if r.Disposition != "" {
 			if r.Disposition == kind && r.DispositionText == text {

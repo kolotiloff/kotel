@@ -1,5 +1,8 @@
 'use strict';
 window.kotelWindowReady=(async () => {
+  // Establish the native frame before waiting for the profile to load.
+  if(window.amTransparentWindow)document.body.classList.add('am-transparent-window');
+  if(window.webkit?.messageHandlers?.updates||window.amDesktop)document.body.classList.add('am-native');
   if(document.documentElement.dataset.profileSettings)await window.kotelSettingsReady;
   const root = document.getElementById('am-concept');
   const paneLocation=location.pathname==='/task-pane'?new URLSearchParams(location.search):null;
@@ -11,9 +14,6 @@ window.kotelWindowReady=(async () => {
   const hasDesktopSpeech=!!(paneHost||window).createDesktopSpeech;
   let embeddedChatVisible=false;
   const taskSidebarPreview=root.classList.contains('am-task-sidebar-preview');
-  // The Mac app and the Windows window draw their own frame and title (D-054).
-  if(window.amTransparentWindow)document.body.classList.add('am-transparent-window');
-  if(window.webkit?.messageHandlers?.updates||window.amDesktop)document.body.classList.add('am-native');
   const $ = id => root.querySelector('#' + id);
   const tooltip=document.createElement('div');
   tooltip.className='am-button-tooltip';

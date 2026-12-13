@@ -21,7 +21,7 @@ import (
 // conversation identity is confirmed. A report or question is stored
 // provisionally and published only after the run is verified.
 
-const taskInstructions = "Kotel worker tools for one task. Call read_task first. " +
+const taskInstructions = "Kotel worker tools for this task only. Call read_task at the start of every run, including after a resume. Check the returned run number and the latest instructions. " +
 	"End the run with exactly one of report, ask or ask_owner (never only stdout; max 4 attached images), then stop."
 
 func taskTools() []map[string]any {
