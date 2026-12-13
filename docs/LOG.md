@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-13 — T-476 — Benchmark settings and launch layout
+
+Codex updated [PR #391](https://github.com/kolotiloff/kotel/pull/391). Benchmarks follows Network in Settings. Each switch centers on the name and category. The launcher separates common controls from optional HLE and step settings. Long lists stay inside their cards on narrow screens. Replaced middle-dot separators in dataset captions and reports. Verified both themes, all four HLE choices and the layout without extra fields in browser previews with simulated agents. The full Go checks passed during development. Reran vet and focused race checks on the final code. Paired acceptance remains open.
+
 ## 2026-12-13 — T-476 — Dataset settings and HLE grading
 
 Codex updated [PR #391](https://github.com/kolotiloff/kotel/pull/391). Added native optional pack installation and removal, four HLE modes, a saved judge and a common launch settings card. Verified the pinned imports locally without committing licensed data. An offline exercise with test doubles covered all 2,500 HLE questions, 342 images and 1,909 grading requests. Checked settings spacing and model selection in Chromium and WebKit. See D-422 for the decision and the handoff for remaining paired acceptance.

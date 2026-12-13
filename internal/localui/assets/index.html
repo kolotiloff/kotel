@@ -111,7 +111,7 @@
     </div>
   </div>
 </section>
-<nav class="am-tabs" aria-label="Разделы"><button id="settings-general" class="am-tab" type="button" data-tab="settings" aria-pressed="false" hidden>Общие</button><button class="am-tab" data-tab="tasks" aria-pressed="true">Задачи</button><button class="am-tab" data-tab="project" aria-pressed="false">Проекты</button><button class="am-tab" data-tab="agents" aria-pressed="false">Агенты</button><button class="am-tab" data-tab="datasets" aria-pressed="false">Бенчмарки</button><button class="am-tab" data-tab="server" aria-pressed="false">Сеть</button><button class="am-tab" data-tab="stats" aria-pressed="false">Статистика</button><button id="list-toggle" class="am-panel-toggle am-icon-btn am-chrome-icon" type="button" aria-label="Скрыть список задач" title="Скрыть список задач" aria-expanded="true" aria-controls="task-panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="am-panel-pane" d="M15 4h3a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-3z"/><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg></button></nav>
+<nav class="am-tabs" aria-label="Разделы"><button id="settings-general" class="am-tab" type="button" data-tab="settings" aria-pressed="false" hidden>Общие</button><button class="am-tab" data-tab="tasks" aria-pressed="true">Задачи</button><button class="am-tab" data-tab="project" aria-pressed="false">Проекты</button><button class="am-tab" data-tab="agents" aria-pressed="false">Агенты</button><button class="am-tab" data-tab="server" aria-pressed="false">Сеть</button><button class="am-tab" data-tab="datasets" aria-pressed="false">Бенчмарки</button><button class="am-tab" data-tab="stats" aria-pressed="false">Статистика</button><button id="list-toggle" class="am-panel-toggle am-icon-btn am-chrome-icon" type="button" aria-label="Скрыть список задач" title="Скрыть список задач" aria-expanded="true" aria-controls="task-panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="am-panel-pane" d="M15 4h3a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-3z"/><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg></button></nav>
 <section data-screen="settings" id="settings-page" class="am-screen" aria-label="Настройки программы" hidden></section>
 <section data-screen="tasks" class="am-screen"><div class="am-chat-layout" id="task-layout"><div class="am-chat"><div class="am-chat-head" id="task-head"></div><div class="am-chat-body"><div class="am-thread" id="thread" role="region" aria-label="Задача" tabindex="0" aria-live="polite"><p class="am-muted">Подключаемся к локальному клиенту…</p></div><button id="to-bottom" class="am-to-bottom" type="button" aria-label="Вниз, к новым сообщениям" hidden><span class="am-to-bottom-text">Новые сообщения</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v13"/><path d="M6 12l6 6 6-6"/></svg></button><div class="am-chat-footer"><div id="toasts" class="am-toasts" role="alert" hidden></div><div id="lost-bar" class="am-lost-bar" hidden><p id="lost-text" class="am-small am-muted"></p><button id="lost-close" type="button">Закрыть</button></div><form class="am-compose" id="task-draft" hidden>
   <label for="task-draft-text">Описание новой задачи</label>
@@ -455,46 +455,42 @@
         </div>
       </div>
       <section class="am-card am-bench-options" aria-label="Параметры запуска">
-        <div class="am-setting-row am-bench-option-pair">
-          <div id="bench-size-field" class="am-bench-field-head" hidden>
-            <label for="bench-size">Заданий на бенчмарк</label>
-            <input id="bench-count" type="number" step="1" min="1" value="100" aria-label="Своё количество заданий" hidden>
-            <select id="bench-size" data-align="end" aria-label="Заданий на бенчмарк">
-              <option value="1">Пробный · 1</option><option value="20" selected>Быстрый · 20</option><option value="100">Стандартный · 100</option>
-              <option value="250">Расширенный · 250</option><option value="500">Длительный · 500</option>
-              <option value="-1">Все задания</option><option value="custom">Своё число</option>
-            </select>
-          </div>
-          <div id="bench-repeats-field" class="am-bench-field-head" hidden>
-            <label for="bench-repeats">Попыток на задание</label>
-            <select id="bench-repeats" data-align="end" aria-label="Попыток на задание">
-              <option>1</option><option>2</option><option>3</option><option>4</option><option>5</option>
-            </select>
-          </div>
+        <div id="bench-size-field" class="am-bench-field-head" hidden>
+          <label for="bench-size">Заданий на бенчмарк</label>
+          <input id="bench-count" type="number" step="1" min="1" value="100" aria-label="Своё количество заданий" hidden>
+          <select id="bench-size" data-align="end" aria-label="Заданий на бенчмарк">
+            <option value="1">Пробный (1)</option><option value="20" selected>Быстрый (20)</option><option value="100">Стандартный (100)</option>
+            <option value="250">Расширенный (250)</option><option value="500">Длительный (500)</option>
+            <option value="-1">Все задания</option><option value="custom">Своё число</option>
+          </select>
         </div>
-        <div class="am-setting-row am-bench-option-pair">
-          <div id="bench-hle-field" class="am-bench-field-head" hidden>
-            <label for="bench-hle">Задания HLE</label>
-            <select id="bench-hle" data-align="end"></select>
-          </div>
-          <div id="bench-judge-field" class="am-bench-field-head" hidden>
-            <span>Модель-судья</span>
-            <button id="bench-judge" type="button" class="am-judge-link"></button>
-          </div>
+        <div id="bench-repeats-field" class="am-bench-field-head" hidden>
+          <label for="bench-repeats">Попыток на задание</label>
+          <select id="bench-repeats" data-align="end" aria-label="Попыток на задание">
+            <option>1</option><option>2</option><option>3</option><option>4</option><option>5</option>
+          </select>
         </div>
-        <div class="am-setting-row am-bench-option-pair">
-          <div id="bench-steps-field" class="am-bench-field-head" hidden>
-            <label for="bench-steps">Шагов Kotel Harness</label>
-            <select id="bench-steps" data-align="end">
-              <option value="0">Как у агента</option><option>20</option><option>50</option><option>100</option><option>200</option>
-            </select>
-          </div>
-          <div class="am-bench-profile-option">
-            <span id="bench-profile-label">Сохранить как профиль для повторного запуска</span>
-            <button type="button" id="bench-create-save-profile" class="am-switch" role="switch" aria-checked="true" aria-labelledby="bench-profile-label"></button>
-          </div>
+        <div class="am-bench-profile-option">
+          <span id="bench-profile-label">Сохранить как профиль для повторного запуска</span>
+          <button type="button" id="bench-create-save-profile" class="am-switch" role="switch" aria-checked="true" aria-labelledby="bench-profile-label"></button>
         </div>
-      <p class="am-access-note" id="bench-judge-note" hidden></p>
+      </section>
+      <section id="bench-extra-options" class="am-card am-bench-options" aria-label="Дополнительные параметры">
+        <div id="bench-steps-field" class="am-bench-field-head" hidden>
+          <label for="bench-steps">Шагов Kotel Harness</label>
+          <select id="bench-steps" data-align="end">
+            <option value="0">Как у агента</option><option>20</option><option>50</option><option>100</option><option>200</option>
+          </select>
+        </div>
+        <div id="bench-hle-field" class="am-bench-field-head" hidden>
+          <label for="bench-hle">Задания HLE</label>
+          <select id="bench-hle" data-align="end"></select>
+        </div>
+        <div id="bench-judge-field" class="am-bench-field-head" hidden>
+          <span>Модель-судья</span>
+          <button id="bench-judge" type="button" class="am-judge-link"></button>
+        </div>
+        <p class="am-access-note" id="bench-judge-note" hidden></p>
       </section>
     </div>
   </div>

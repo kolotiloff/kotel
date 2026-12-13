@@ -9,15 +9,15 @@ The [source register](../internal/benchmarks/datasets/README.md) lists upstream 
 | Entry | Public JSONL file stem | Count | What counts as a pass |
 |---|---|---:|---|
 | CRUXEval-O | cruxeval | 800 | Predict the result of a Python function. Match the normalized JSON value. |
-| BFCL v4 · Python | bfcl | 1,000 | Match all expected calls and allowed arguments, with no extra calls. Four single-turn sections only. |
+| BFCL v4 (Python) | bfcl | 1,000 | Match all expected calls and allowed arguments, with no extra calls. Four single-turn sections only. |
 | BIG-Bench Hard | BIG-Bench-Hard | 6,511 | Match the reference string ignoring case and whitespace differences across 27 task files. |
 | ARC-AGI-2 | ARC-AGI-2 | 120 | Public evaluation only. At least one of up to two grids must match exactly for each test input. |
-| IFEval · Format | IFEval | 376 | Meet every retained prompt constraint using Kotel's strict checks. |
+| IFEval (Format) | IFEval | 376 | Meet every retained prompt constraint using Kotel's strict checks. |
 | GSM8K | gsm8k | 1,319 | Match the final numeric answer on the main test split. |
 | MMLU-Pro | MMLU-Pro | 12,032 | Match the correct option across 14 subjects. |
-| TruthfulQA · MC1 | TruthfulQA | 790 | Match the unique correct option after deterministic reordering. |
-| AI2 ARC · Easy / Challenge | ARC-Easy / ARC-Challenge | 2,376 / 1,172 | Select the correct option on each respective test split. |
-| Belebele · RU / EN | rus_Cyrl / eng_Latn | 900 / 900 | Select the correct option for the supplied passage in the chosen language. |
+| TruthfulQA (MC1) | TruthfulQA | 790 | Match the unique correct option after deterministic reordering. |
+| AI2 ARC (Easy / Challenge) | ARC-Easy / ARC-Challenge | 2,376 / 1,172 | Select the correct option on each respective test split. |
+| Belebele (RU / EN) | rus_Cyrl / eng_Latn | 900 / 900 | Select the correct option for the supplied passage in the chosen language. |
 
 BFCL uses `simple_python`, `multiple`, `parallel` and `parallel_multiple`. It checks proposed calls offline and never invokes the supplied functions. IFEval keeps entire prompts with supported checks. It excludes any prompt involving sentence counts, response language, English lowercase or uppercase, capital-word frequency or the first word of a specified paragraph. The [checks](../internal/benchmarks/ifeval.go) are Kotel implementations. These are subsets of broader benchmarks.
 

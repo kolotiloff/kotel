@@ -1867,6 +1867,6 @@ Allow authenticated model host polls and inference streams to outlive the broker
 
 ## D-422 — Optional benchmark datasets and a saved judge (T-476)
 
-Keep the 12 small public snapshots bundled. Put personal datasets behind a settings gear with local import or authenticated download, pinned source checks and per-profile removal. Keep the benchmark entry point available offline. Group sample size, attempts, step limit, HLE mode and profile saving below the two selection lists using the ordinary settings rows.
+Keep the 12 small public snapshots bundled. Put personal datasets behind a settings gear with local import or authenticated download, pinned source checks and per-profile removal. Keep the benchmark entry point available offline. Group sample size, attempts and profile saving in the left card. Show the right card only for relevant Kotel Harness step limits, HLE modes, judge selection or image and grading notices.
 
 Offer one HLE selection per run. Choose its judge by computer and model in dataset settings and show the selection before starting. Pin the judge and revisions in profiles and results. Use a separate workspace for grading. Keep unsupported image delivery and missing grades distinct from incorrect answers. Never substitute another judge silently. Record the scope and caveats in the [audit guide](BENCHMARKS.md).

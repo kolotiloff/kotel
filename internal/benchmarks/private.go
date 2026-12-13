@@ -18,7 +18,7 @@ func privateSets(root string) []sampleSet {
 	var sets []sampleSet
 	for _, source := range []struct{ key, name, desc string }{
 		{"gpqa-diamond", "GPQA Diamond", "Экспертные вопросы, локальный набор"},
-		{"hle-mc", "HLE · Text MC", "Текстовые задания с выбором ответа, локальный набор"},
+		{"hle-mc", "HLE (Text MC)", "Текстовые задания с выбором ответа, локальный набор"},
 	} {
 		path := filepath.Join(root, "benchmark-data", source.key+".json")
 		rows, hash := privateRows(path)
@@ -33,9 +33,9 @@ func privateSets(root string) []sampleSet {
 			key, name, detail string
 			images, free      bool
 		}{
-			{"hle-mc", "HLE · Text MC", "Текст с выбором ответа", false, false},
-			{"hle-text", "HLE · Text", "Все текстовые задания", false, true},
-			{"hle-choice", "HLE · MC", "Выбор ответа, включая изображения", true, false},
+			{"hle-mc", "HLE (Text MC)", "Текст с выбором ответа", false, false},
+			{"hle-text", "HLE (Text)", "Все текстовые задания", false, true},
+			{"hle-choice", "HLE (MC)", "Выбор ответа, включая изображения", true, false},
 			{"hle-full", "HLE", "Все задания с изображениями и свободным ответом", true, true},
 		} {
 			var rows []sample

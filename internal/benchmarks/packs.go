@@ -140,7 +140,7 @@ func DownloadPack(ctx context.Context, root, key, token string, progress func(in
 		return errors.New("примите условия на Hugging Face и проверьте права токена")
 	}
 	if resp.StatusCode != 200 {
-		return fmt.Errorf("Hugging Face · HTTP %d", resp.StatusCode)
+		return fmt.Errorf("Hugging Face (HTTP %d)", resp.StatusCode)
 	}
 	return InstallPack(ctx, root, key, resp.Body, progress)
 }

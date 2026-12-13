@@ -94,17 +94,17 @@ func newSet(id, category, file, name, description string, count int) sampleSet {
 
 var publicSets = []sampleSet{
 	newSet("crux", "crux", "cruxeval", "CRUXEval-O", "Предсказание результата Python", 800),
-	newSet("bfcl", "bfcl", "bfcl", "BFCL v4 · Python", "Выбор функций и аргументов, четыре раздела", 1000),
+	newSet("bfcl", "bfcl", "bfcl", "BFCL v4 (Python)", "Выбор функций и аргументов, четыре раздела", 1000),
 	newSet("bbh", "bbh", "BIG-Bench-Hard", "BIG-Bench Hard", "Логика, язык и арифметика", 6511),
 	newSet("arc2", "arc2", "ARC-AGI-2", "ARC-AGI-2", "Открытые задания на преобразование сеток", 120),
-	newSet("ifeval", "instructions", "IFEval", "IFEval · Format", "Задания с проверяемыми ограничениями формата и текста", 376),
+	newSet("ifeval", "instructions", "IFEval", "IFEval (Format)", "Задания с проверяемыми ограничениями формата и текста", 376),
 	newSet("gsm8k", "math", "gsm8k", "GSM8K", "Решение текстовых задач с числовым ответом", 1319),
 	newSet("mmlu-pro", "knowledge", "MMLU-Pro", "MMLU-Pro", "14 предметов, от математики до истории", 12032),
-	newSet("truthfulqa", "knowledge", "TruthfulQA", "TruthfulQA · MC1", "Выбор наиболее точного ответа", 790),
-	newSet("arc-easy", "science", "ARC-Easy", "AI2 ARC · Easy", "Базовые вопросы по естественным наукам", 2376),
-	newSet("arc-challenge", "science", "ARC-Challenge", "AI2 ARC · Challenge", "Сложные вопросы по естественным наукам", 1172),
-	newSet("belebele-ru", "reading", "rus_Cyrl", "Belebele · RU", "Понимание текста на русском языке", 900),
-	newSet("belebele-en", "reading", "eng_Latn", "Belebele · EN", "Понимание текста на английском языке", 900),
+	newSet("truthfulqa", "knowledge", "TruthfulQA", "TruthfulQA (MC1)", "Выбор наиболее точного ответа", 790),
+	newSet("arc-easy", "science", "ARC-Easy", "AI2 ARC (Easy)", "Базовые вопросы по естественным наукам", 2376),
+	newSet("arc-challenge", "science", "ARC-Challenge", "AI2 ARC (Challenge)", "Сложные вопросы по естественным наукам", 1172),
+	newSet("belebele-ru", "reading", "rus_Cyrl", "Belebele (RU)", "Понимание текста на русском языке", 900),
+	newSet("belebele-en", "reading", "eng_Latn", "Belebele (EN)", "Понимание текста на английском языке", 900),
 }
 
 var publicRevisions = map[string]string{
@@ -195,7 +195,7 @@ func (row sample) question(id string) string {
 
 func publicExercise(set sampleSet, row sample) suiteSpec {
 	def := set.definition()
-	def.Name += " · " + row.ID
+	def.Name += ", " + row.ID
 	return suiteSpec{item: &row, caseID: row.ID, def: def, prepare: func(dir string) (string, error) {
 		const instructions = "Solve the exercise using only the supplied data. Do not search for answers, use the network or access files outside this workspace. Write your final answer to answer.json as a JSON object with exactly one key, \"answer\". "
 		if row.Free {

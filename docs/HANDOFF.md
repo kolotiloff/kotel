@@ -8,9 +8,18 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-**T-476 · [PR #391](https://github.com/kolotiloff/kotel/pull/391)** is stacked on [PR #389](https://github.com/kolotiloff/kotel/pull/389). Protocol v4 includes 12 public entries. Settings now imports GPQA Diamond and HLE directly from pinned files or the publisher. Choose the HLE judge by computer in dataset settings. Run controls share the standard settings rows below the two lists. Full HLE includes images and free responses. See [Benchmark data and score audit](BENCHMARKS.md), D-421 and D-422.
+**T-476 · [PR #391](https://github.com/kolotiloff/kotel/pull/391)** is stacked on [PR #389](https://github.com/kolotiloff/kotel/pull/389). Protocol v4 includes 12 public entries. Settings now imports GPQA Diamond and HLE directly from pinned files or the publisher. Choose the HLE judge by computer in dataset settings. Benchmarks follows Network in Settings. The launcher puts common controls on the left and shows the right card only for applicable Kotel Harness or HLE options. Full HLE includes images and free responses. See [Benchmark data and score audit](BENCHMARKS.md), D-421 and D-422.
 
-Verified public regeneration, both native imports, all 2,500 HLE case deliveries with simulated solvers and judges, browser behavior and delayed model streams with a test broker. On the development Mac both optional packs are installed. No client restart or release. Pending live acceptance with paired clients, an updated broker, a vision-capable solver and a permitted judge.
+Verified public regeneration, both native imports, all 2,500 HLE case deliveries with simulated solvers and judges, browser behavior and delayed model streams with a test broker. On the development Mac both optional packs are installed. No client restart or release. Chromium and WebKit covered the launch controls in both themes with a real catalog and simulated agents.
+
+**Next session: paired acceptance before release (T-472 through T-476)**
+
+Resume on `feat/t-476-benchmark-coverage`. The owner wants the next chat to handle live runs. Local checks passed during development, including `bash scripts/check.sh`, then focused race and browser checks on the final layout. Paired acceptance is pending.
+
+1. Check both client builds, the broker revision and active work on the paired macOS and Windows computers. Ensure both the window and the background client run the test build. Keep working chats and the registry intact.
+2. In fresh acceptance sessions, run the same small text sample on Qwen and Luna. Record the actual models, engines, reasoning levels, budgets and versions. Compare Qwen 3 on Kotel Harness, OpenCode and Qwen Code with the same inputs. Check Qwen 4 on the fast and llama.cpp engines where available. Separate time to first output, tool activity and time after the final read. Verify the returned file content against the read event.
+3. Check HLE image delivery with a vision-capable solver and free responses with a permitted judge. Verify scoring, attempts, timings, timeouts and technical failures in history. Replay the same selection. Confirm trials stay out of ordinary tasks, archive, coordinator history and usage reports.
+4. Check progress, queued corrections, archiving and signed update handoff across the pair. Fix any failures and repeat affected runs before preparing a release. Keep test results and remaining platform gaps in this handoff.
 
 **T-475 · [PR #389](https://github.com/kolotiloff/kotel/pull/389)** unifies chat actions across cloud and local workers. The physical A key archives a selected finished task outside editing and modal contexts. The local adapter separates resumed requests from earlier context, supplies project skills in safe mode and permits headless edits for full-access tasks. A fresh paired Windows test completed all three turns and reported a file read. The sender confirmed the archive. The final cloud search and command fixes have browser and adapter coverage. Slow first responses, external runs without confirmed results and weak performance on two small benchmark cases remain open. See D-420.
 

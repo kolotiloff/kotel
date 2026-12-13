@@ -164,7 +164,7 @@
   }
 
   function suiteDef(id) {
-    const privateName = {'gpqa-diamond':'GPQA Diamond','hle-mc':'HLE · Text MC','hle-text':'HLE · Text','hle-choice':'HLE · MC','hle-full':'HLE'}[id?.split('~')[0]];
+    const privateName = {'gpqa-diamond':'GPQA Diamond','hle-mc':'HLE (Text MC)','hle-text':'HLE (Text)','hle-choice':'HLE (MC)','hle-full':'HLE'}[id?.split('~')[0]];
     return state.catalog.find((b) => b.id === id) || { id, name: privateName || id, desc: '', category: privateName ? 'knowledge' : 'coding' };
   }
 
@@ -327,7 +327,7 @@
       const def = suiteDef(bid);
       const group = el('div', 'am-bench-group');
       const head = el('div', 'am-bench-group-head');
-      head.append(el('span', 'am-bench-group-name', def.name + (run.counts?.[bid] ? ' · ' + tasksLabel(run.counts[bid]) : '')), el('span', 'am-bench-group-desc', tr(def.desc)));
+      head.append(el('span', 'am-bench-group-name', def.name + (run.counts?.[bid] ? ' — ' + tasksLabel(run.counts[bid]) : '')), el('span', 'am-bench-group-desc', tr(def.desc)));
       group.append(head);
 
       const rows = el('div', 'am-bench-rows');
@@ -400,7 +400,7 @@
     };
     if (run.grader_version >= 4) {
       summaryStrip.classList.add('am-bench-dataset-summary');
-      addBest(tr('Среднее по наборам') + ' · pass@1', parts, p => avgScore(run, p.id, 'all'));
+      addBest(tr('Среднее по наборам') + ' (pass@1)', parts, p => avgScore(run, p.id, 'all'));
       if (run.repeats > 1) {
         const mean = (p, key) => run.benchmarks.reduce((n, id) =>
           n + 100 * run.outcomes?.[id]?.[p.id]?.[key] / run.counts?.[id], 0) / run.benchmarks.length;
@@ -500,17 +500,17 @@
         for (const t of rows) {
           const row = el('details', 'am-bench-trial');
           const title = el('summary', 'am-small');
-          const name = suiteDef(t.benchmark_id).name + (t.case_id ? ' · ' + t.case_id : '');
+          const name = suiteDef(t.benchmark_id).name + (t.case_id ? ', ' + t.case_id : '');
           const model = run.participants.find(p => p.id === t.participant_id);
           const label = model ? participantLabel(model).full : t.participant_label;
           const time = (t.duration_ms / 1000).toLocaleString(window.amLocale, {maximumFractionDigits:1}) + ' ' + tr('с');
           const timeout = t.status === 'failed' && t.error_text?.startsWith('benchmark trial time limit');
           const stateLabel = timeout ? tr('Время истекло') : tr(({passed:'Решено', failed:'Не решено', error:'Ошибка', cancelled:'Остановлено'})[t.status] || 'Нет данных');
-          title.textContent = [name, label, run.repeats > 1 ? tr('Попытка') + ' ' + t.attempt : '', stateLabel, time].filter(Boolean).join(' · ');
+          title.textContent = [name, label, run.repeats > 1 ? tr('Попытка') + ' ' + t.attempt : '', stateLabel, time].filter(Boolean).join(', ');
           const metrics = [tr('Шагов') + ' ' + t.steps, tr('Ввод') + ' ' + t.input_tokens, tr('Вывод') + ' ' + t.output_tokens];
           if (t.status === 'passed' || t.status === 'failed') metrics.unshift(tr('Баллы') + ' ' + scoreLabel(t.score));
           if (t.cost_usd > 0) metrics.push('$' + t.cost_usd.toFixed(4));
-          row.append(title, el('div', 'am-small am-muted', metrics.join(' · ')));
+          row.append(title, el('div', 'am-small am-muted', metrics.join(', ')));
           if (t.question) row.append(el('div', 'am-small am-bench-question', t.question));
           if (t.status === 'error') row.append(el('span', 'am-small am-status-bad', messages.cause(t.error_text, model || {}) || tr('Не удалось выполнить задание')));
           if (t.verifier_note && t.status === 'failed') row.append(el('span', 'am-small am-muted', verificationText(t.verifier_note)));
@@ -565,12 +565,12 @@
         const details = el('details', 'am-small am-muted');
         details.append(el('summary','',tr('Версии наборов и параметры')));
         for (const [id, version] of Object.entries(r.versions)) {
-          const line = el('div','',suiteDef(id).name + ' · ' + version.slice(0, 8));
+          const line = el('div','',suiteDef(id).name + ', ' + version.slice(0, 8));
           line.title = version;
           details.append(line);
         }
-        if (r.judge_label) details.append(el('div','',tr('Модель-судья') + ' · ' + r.judge_label));
-        if (r.max_steps) details.append(el('div','',tr('Шагов Kotel Harness') + ' · ' + r.max_steps));
+        if (r.judge_label) details.append(el('div','',tr('Модель-судья') + ' — ' + r.judge_label));
+        if (r.max_steps) details.append(el('div','',tr('Шагов Kotel Harness') + ' — ' + r.max_steps));
         info.append(details);
       }
       if (r.note && r.note.trim() !== r.profile_name?.trim()) info.append(el('div', 'am-bench-run-meta', r.note));
@@ -882,15 +882,10 @@
     }
   }
 
-  function createGroup(host, title, icon) {
+  function createGroup(host, title) {
     const group = el('div', 'am-bench-choice-group');
     group.setAttribute('role', 'group');
     group.setAttribute('aria-label', title);
-    const heading = el('div', 'am-bench-choice-group-title');
-    if (icon) heading.append(icon);
-    heading.title = title;
-    heading.append(el('span', '', title));
-    group.append(heading);
     host.append(group);
     return group;
   }
@@ -1014,7 +1009,11 @@
       const defaults = !refreshing && (initial || (scope !== '*' && !selected.size));
       for (const {name, items} of visible) {
         if (!items.length) continue;
-        const group = createGroup(host, name, bridge().computerIcon());
+        const group = createGroup(host, name);
+        const heading = el('div', 'am-bench-choice-group-title');
+        heading.title = name;
+        heading.append(bridge().computerIcon(), el('span', '', name));
+        group.append(heading);
         const variants = new Map();
         for (const p of items) {
           const manual = p.harness || p.choice?.additional || /^(xhigh|max|ultra)$/i.test(p.choice?.level);
@@ -1057,8 +1056,9 @@
   const canJudge = p => p.provider === 'codex' || p.local && (!p.harness || p.harness === 'kotel');
   function renderCreateModal() {
     $('bench-steps').value = '0';
+    for (const field of $('bench-extra-options').children) field.hidden = true;
     const hleOptions = state.catalog.filter(isHLE);
-    $('bench-hle').replaceChildren(...hleOptions.map(b => new Option(tr(hleNames[b.id.split('~')[0]] || b.desc) + ' · ' + b.count, b.id)));
+    $('bench-hle').replaceChildren(...hleOptions.map(b => new Option(tr(hleNames[b.id.split('~')[0]] || b.desc) + ' (' + b.count + ')', b.id)));
     $('bench-size-field').hidden = $('bench-repeats-field').hidden = !hasDatasets();
     $('bench-size').value = '20';
     $('bench-repeats').value = '1';
@@ -1072,9 +1072,9 @@
     for (const cat of state.categories.filter((c) => c.id !== 'all')) {
       const items = state.catalog.filter((b) => b.category === cat.id);
       if (!items.length) continue;
-      const label = cat.id === 'kotel' ? 'Kotel' : tr(cat.label);
-      preset.append(new Option(label, cat.id));
-      const group = createGroup(sHost, label);
+      const category = cat.id === 'kotel' ? 'Kotel' : tr(cat.label);
+      preset.append(new Option(category, cat.id));
+      const group = createGroup(sHost, category);
       for (const b of items) {
         if (isHLE(b) && b.id !== $('bench-hle').value) continue;
         const row = el('div', 'am-bench-choice-row');
@@ -1082,12 +1082,14 @@
         const control = choiceSwitch(b.id, name, true);
         if (isHLE(b)) control.dataset.hle = '1';
         control.dataset.cat = b.category;
-        const label = el('span', '', name);
+        const details = el('div', 'am-access-text');
+        const title = el('span', 'am-access-title', name);
         if (b.count) {
-          label.title = tr(b.desc);
-          label.append(el('span', 'am-muted'));
+          details.title = tr(b.desc);
+          title.append(el('span', 'am-muted'));
         }
-        row.append(label, control);
+        details.append(title, el('span', 'am-access-note', category));
+        row.append(details, control);
         group.append(row);
       }
     }
@@ -1477,7 +1479,7 @@
     $('dataset-access').href = item.source;
     $('dataset-file').value = '';
     $('dataset-file').accept = item.key === 'hle' ? '.parquet' : '.csv';
-    $('dataset-file-hint').textContent = item.filename.split('/').pop() + ' · ' + item.version.slice(0, 8);
+    $('dataset-file-hint').textContent = item.filename.split('/').pop() + ', ' + item.version.slice(0, 8);
     $('dataset-dialog').showModal();
   }
 
@@ -1495,7 +1497,7 @@
         title.append(el('span', 'am-muted', ' — ' + tasksLabel(item.count)));
         const status = !item.key ? tr('Встроен') : item.installed ? tr('Установлен') :
           item.partial ? tr('Установлен только текст с выбором ответа') : tr('Не установлен');
-        const note = el('p', 'am-access-note', status + ' · ' + item.version.slice(0, 8));
+        const note = el('p', 'am-access-note', status + ', ' + item.version.slice(0, 8));
         note.title = item.version;
         details.append(title, note);
         row.append(details);
@@ -1520,7 +1522,7 @@
           } else {
             if (!item.installed) {
               const size = (item.size / 1e6).toLocaleString(window.amLocale, {maximumFractionDigits:1});
-              note.textContent += ' · ' + size + (english() ? ' MB' : ' МБ');
+              note.textContent += ', ' + size + (english() ? ' MB' : ' МБ');
             }
             if (item.key === 'hle' || !item.installed) {
               const gear = el('button', 'am-icon-btn am-card-icon');
