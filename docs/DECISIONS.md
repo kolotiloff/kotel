@@ -1870,3 +1870,9 @@ Allow authenticated model host polls and inference streams to outlive the broker
 Keep the 12 small public snapshots bundled. Put personal datasets behind a settings gear with local import or authenticated download, pinned source checks and per-profile removal. Keep the benchmark entry point available offline. Group sample size, attempts and profile saving in the left card. Show the right card only for relevant Kotel Harness step limits, HLE modes, judge selection or image and grading notices.
 
 Offer one HLE selection per run. Choose its judge by computer and model in dataset settings and show the selection before starting. Pin the judge and revisions in profiles and results. Use a separate workspace for grading. Keep unsupported image delivery and missing grades distinct from incorrect answers. Never substitute another judge silently. Record the scope and caveats in the [audit guide](BENCHMARKS.md).
+
+## D-423 — File submission and idle model polling (T-476)
+
+Dataset trials using the built-in harness must submit the requested JSON file. Give the harness a matching system instruction. The grader checks the submitted file, so writing only that file needs no project test or diff reminder. Keep verification for other edits and preserve the separate endpoint probe. Never synthesize a submission from reply text.
+
+On an older broker an idle host poll can outlive the ten-second HTTP write deadline and lose a newly dequeued request. Use the pinned client's eight-second header timeout for the idle poll. A current HTTP broker returns an empty poll after six seconds. Keep the longer budget for transferring a job and the dedicated deadlines for inference streams. Renew only the idle poll. Do not replay a lost inference or turn a transport timeout into an incorrect answer.

@@ -22,6 +22,8 @@ const (
 	modelHostPollPath    = "/v1/models/host-poll"
 	modelHostStreamPref  = "/v1/models/host-stream/"
 	modelHostPollTimeout = 25 * time.Second
+	// Leave room for the response before the host renews its idle poll.
+	modelHostHTTPIdle = 6 * time.Second
 	// The broker's general ten-second deadlines would expire before an idle
 	// host poll can deliver a job or a model finishes its first generation.
 	modelStreamTimeout = 10 * time.Minute
@@ -316,7 +318,7 @@ func (b *Broker) handleModelHostPoll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(modelHostPollTimeout + time.Second))
-	pollCtx, cancel := context.WithTimeout(r.Context(), modelHostPollTimeout)
+	pollCtx, cancel := context.WithTimeout(r.Context(), modelHostHTTPIdle)
 	defer cancel()
 	pending, found := b.modelProxy.waitForJob(pollCtx, d.ID)
 	if !found {
@@ -411,8 +413,16 @@ func (s *Service) PollModelProxyJob(ctx context.Context, n Network) (*ModelProxy
 		return nil, false, err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.DeviceKey)
-	resp, err := pinnedStreamClient(c.Fingerprint).Do(req)
+	// An older broker may dequeue a job on a poll whose ten-second
+	// write deadline already expired. Renew the idle poll before that.
+	// Keep the longer budget for reading a large job once headers arrive.
+	client := pinnedClient(c.Fingerprint)
+	client.Timeout = 0
+	resp, err := client.Do(req)
 	if err != nil {
+		if pollCtx.Err() == nil && errors.Is(err, context.DeadlineExceeded) {
+			return nil, false, nil
+		}
 		return nil, false, err
 	}
 	defer resp.Body.Close()

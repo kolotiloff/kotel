@@ -107,3 +107,37 @@ func TestBenchmarkNoFallbackOrPersonalSkills(t *testing.T) {
 		t.Error("regular tasks lost skill context")
 	}
 }
+
+func TestDatasetSubmissionDoesNotRequestProjectTests(t *testing.T) {
+	write := ToolCall{ID: "submit", Type: "function", Function: ToolFunction{Name: "write_file", Arguments: `{"path":"answer.json","content":"{\"answer\":42}"}`}}
+	client := &scriptedClient{turns: []ChatResult{{ToolCalls: []ToolCall{write}}, {Text: "done"}}}
+	opts := RunOptions{Workspace: t.TempDir(), Benchmark: true, BenchmarkAnswerFile: true, FullAccess: true, Client: client, InitialUser: "exercise", Snapshot: NewTaskSnapshot(AgentConfig{Model: "mock", Checks: "tests", MaxSteps: 5}, EndpointConfig{Model: "mock"})}
+	result, err := Run(context.Background(), opts)
+	if err != nil || !result.Completed || len(client.calls) != 2 || result.ReviewReminders != 0 {
+		t.Fatalf("submission: %+v %v", result, err)
+	}
+	raw, err := os.ReadFile(filepath.Join(opts.Workspace, "answer.json"))
+	if err != nil || string(raw) != `{"answer":42}` {
+		t.Fatalf("output %s: %v", raw, err)
+	}
+	system := client.calls[0].Messages[0].Content
+	if !strings.Contains(system, "write_file") || !strings.Contains(system, "answer.json") || strings.Contains(system, "final answer as text") {
+		t.Fatalf("conflicting instructions: %s", system)
+	}
+	for _, dataset := range []bool{true, false} {
+		opts.BenchmarkAnswerFile = dataset
+		reviewer := newReviewTracker(opts, EffortProfile{RequireTests: true})
+		reviewer.ObserveTool("write_file", write.Function.Arguments, ToolOutcome{})
+		if _, need := reviewer.NeedsVerification(); need == dataset {
+			t.Errorf("submission mode %t, review %t", dataset, need)
+		}
+		if dataset {
+			reviewer.ObserveTool("edit_file", `{"path":"code.go"}`, ToolOutcome{})
+			if _, need := reviewer.NeedsVerification(); !need {
+				t.Error("source edit lost its review")
+			}
+		} else if strings.Contains(BuildSystemPrompt(opts, EffortProfile{}), "answer.json") {
+			t.Error("endpoint check inherited dataset rules")
+		}
+	}
+}

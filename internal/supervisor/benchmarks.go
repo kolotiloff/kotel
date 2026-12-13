@@ -593,9 +593,10 @@ func (s *Supervisor) executeLocalBenchmarkTrial(ctx context.Context, in benchmar
 		HarnessVersion: in.Participant.HarnessVersion,
 		SessionID:      "bench-" + in.TrialID,
 		InitialUser:    in.Prompt, BenchmarkImage: image,
-		Snapshot:   snap,
-		FullAccess: true,
-		Benchmark:  true,
+		Snapshot:            snap,
+		FullAccess:          true,
+		Benchmark:           true,
+		BenchmarkAnswerFile: true,
 		Emit: func(ev localagent.Event) {
 			if ev.Telemetry != nil {
 				if ev.Telemetry.Calls == 1 {

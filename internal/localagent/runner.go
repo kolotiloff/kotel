@@ -32,6 +32,7 @@ func callSignature(tc ToolCall) string {
 // RunOptions configures one execution of Kotel's built-in local harness.
 type RunOptions struct {
 	BenchmarkImage              []byte
+	BenchmarkAnswerFile         bool
 	WaitSession                 func(context.Context) error
 	HarnessRoot, HarnessVersion string
 	SessionID                   string
@@ -89,6 +90,11 @@ func buildSystemPrompt(opts RunOptions, profile EffortProfile, skillsBlock strin
 	if opts.Messenger {
 		b.WriteString("You are a Kotel test worker. Use ONLY the Kotel tools: call read_task first, then call exactly one of report, ask or ask_owner, then stop.")
 		return b.String()
+	}
+	// Dataset trials submit a file. The endpoint edit probe has its own
+	// instructions and still expects a text reply.
+	if opts.Benchmark && opts.BenchmarkAnswerFile && !opts.Snapshot.Agent.ReadOnly {
+		return `Solve the supplied exercise in this isolated workspace. Submit your answer by calling write_file with path "answer.json" and content containing the JSON object requested in the exercise. A text reply alone is not a submission. Use only the supplied data and files. There is no project to explore or test. After the write succeeds, reply briefly to finish.`
 	}
 	if opts.OwnerChat {
 		b.WriteString("You are a local coding agent replying directly to the owner inside Kotel. ")

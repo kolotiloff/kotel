@@ -3,7 +3,10 @@ package broker
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -151,5 +154,44 @@ func TestAbandonedModelPollDoesNotAccumulateWaiters(t *testing.T) {
 	}
 	if len(hub.waiters) != 0 {
 		t.Fatal("idle polls retained")
+	}
+}
+
+func TestHostPollRenewsBeforeLegacyWriteDeadline(t *testing.T) {
+	// A broker predating the per-handler deadlines can hold an empty
+	// poll past its write deadline. The host must release that idle poll.
+	started := make(chan struct{})
+	idle := make(chan struct{})
+	legacy := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-started:
+			_ = json.NewEncoder(w).Encode(ModelProxyJob{RequestID: "fresh"})
+		default:
+			close(started)
+			<-r.Context().Done()
+			close(idle)
+		}
+	}))
+	defer legacy.Close()
+	pin := sha256.Sum256(legacy.Certificate().Raw)
+	s := &Service{member: &Connection{Address: strings.TrimPrefix(legacy.URL, "https://"), Fingerprint: hex.EncodeToString(pin[:]), BrokerID: "brk-0000000000000001", DeviceID: "dev-0000000000000001"}}
+	n, _ := s.Network()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if _, found, err := s.PollModelProxyJob(ctx, n); err != nil || found {
+		t.Fatalf("empty poll: %t, %v", found, err)
+	}
+	select {
+	case <-idle:
+	case <-ctx.Done():
+		t.Fatal("stale poll still open")
+	}
+	job, found, err := s.PollModelProxyJob(ctx, n)
+	if err != nil || !found || job.RequestID != "fresh" {
+		t.Fatalf("fresh poll: %v %t %v", job, found, err)
+	}
+	cancel()
+	if _, _, err = s.PollModelProxyJob(ctx, n); !errors.Is(err, context.Canceled) {
+		t.Fatalf("caller cancellation masked: %v", err)
 	}
 }

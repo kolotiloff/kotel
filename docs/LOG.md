@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-13 — T-476 — Signed preview 479 on the physical pair
+
+Codex built the two pilot targets from `7b1f1f4` for [PR #391](https://github.com/kolotiloff/kotel/pull/391). The paired Windows client confirmed the signed local update and reconnected. Verified the macOS backup, matching window and client, unchanged reservation file and v4 catalog. Independently checked nine real answer files and the displayed scores in both browser engines. The second selection exposed two missing files and two model-list timeouts. Added a dataset-specific submission instruction and bounded idle host polls (D-423). Focused race checks passed. Paired retest, Windows window and hosted broker revision remain open.
+
 ## 2026-12-13 — T-476 — Benchmark settings and launch layout
 
 Codex updated [PR #391](https://github.com/kolotiloff/kotel/pull/391). Benchmarks follows Network in Settings. Each switch centers on the name and category. The launcher separates common controls from optional HLE and step settings. Long lists stay inside their cards on narrow screens. Replaced middle-dot separators in dataset captions and reports. Verified both themes, all four HLE choices and the layout without extra fields in browser previews with simulated agents. The full Go checks passed during development. Reran vet and focused race checks on the final code. Paired acceptance remains open.
