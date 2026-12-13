@@ -432,7 +432,12 @@ const errors = [];
     allowSummary();
     await reasons().first().waitFor();
     assert.deepEqual(await reasons().allTextContents(),['Не удалось изменить файл после 3 попыток','Котёл не нашёл Codex на этом компьютере']);
-    assert.doesNotMatch(await page.innerHTML('#bench-panel-bars'),/edit_file|\bCLI\b|\bPATH\b|\bundefined\b/);
+    assert.doesNotMatch(await page.innerHTML('#bench-panel-bars'),/edit_file|\bCLI\b|\bPATH\b|\bundefined\b|Встроенные задания/);
+    assert.ok(await reasons().evaluateAll(nodes=>nodes.every(n=>{
+      const row=n.closest('.am-bench-bar-row');
+      return getComputedStyle(n).textAlign==='end' &&
+        Math.abs(n.getBoundingClientRect().right-row.getBoundingClientRect().right)<1;
+    })));
     assert.match(await page.innerText('#bench-legend'),/оценено 0 из 2, ошибок 2/);
     assert.equal(await page.locator('.am-bench-summary-card').count(),0);
     await page.selectOption('#bench-run-select','mixed',{force:true});
@@ -462,7 +467,12 @@ const errors = [];
       .evaluate(row=>getComputedStyle(row.lastElementChild).color===getComputedStyle(row.firstElementChild).backgroundColor),true);
     await page.click('#bench-new-btn');
     assert.equal(await page.locator('#bench-create-participants [role=switch]:disabled').count(),1);
-    await page.click('#bench-create-start');
+    const [autoRequest]=await Promise.all([
+      page.waitForRequest(req=>new URL(req.url()).pathname==='/api/benchmarks/start'),
+      page.click('#bench-create-start')
+    ]);
+    assert.equal(autoRequest.postDataJSON().profile_name,'Codex Luna 6 High — 2 задания');
+    assert.equal(autoRequest.postDataJSON().note,'');
     await page.locator('#bench-live-banner').waitFor();
     await page.locator('#bench-panel-bars .am-bench-status .am-activity-mark').waitFor();
     const visibleReads=historyReads;
@@ -530,7 +540,7 @@ const errors = [];
     const shared={first:{a:100,b:100},second:{a:0,b:0}};
     const tied={...completed,id:'tie',grader_version:2,participants,scores:shared,
       perf:{a:{gen_tok_s:18,gen_samples:2},b:{gen_tok_s:21,gen_samples:1}}};
-    const longModel='Orion-LongContext-Large-Revision-2-Q4_K_M-Instruct';
+    const longModel='Orion-LongContext-Large-Revision-2-Q4_K_M-Instruct-Long-Context-Extended';
     const labels=[
       'Kotel Orion High (MacBook, llama.cpp, Kotel Harness)',
       'Codex Luna 6 High (MacBook, Облако)',
@@ -566,15 +576,51 @@ const errors = [];
       await group.evaluate(n=>n.closest('.am-bench-scroll').scrollTop=0);
       for(const width of [1120,640,390]){
         await page.setViewportSize({width,height:800});
+        // Let the shared gutter observer update the panel after a viewport change.
+        await page.waitForFunction(mode=>{
+          const panel=document.getElementById('bench-panel-'+mode);
+          return panel.style.getPropertyValue('--am-gutter')===(panel.offsetWidth-panel.clientWidth)+'px';
+        },mode);
+        const legend=page.locator('#bench-legend .am-bench-legend-chip');
+        assert.ok(await legend.evaluateAll(chips=>{
+          const first=chips[0].getBoundingClientRect();
+          return chips.length===4 && chips.every(chip=>{
+            const box=chip.getBoundingClientRect();
+            const count=chip.querySelector('.am-muted').getBoundingClientRect();
+            return Math.abs(box.width-first.width)<=1 && box.height===first.height &&
+              chip.scrollWidth<=chip.clientWidth+1 && Math.abs(box.right-count.right-13)<=1;
+          });
+        }),'aligned legend at '+width);
+        if(width===1120){
+          const long=legend.nth(2);
+          assert.ok(await long.locator('.am-bench-model-name').evaluate(n=>n.scrollWidth>n.clientWidth && getComputedStyle(n).textOverflow==='ellipsis'));
+          await long.hover();
+          assert.equal(await page.locator('.am-button-tooltip:popover-open').innerText(),labels[2]);
+          await page.mouse.move(1,1);
+        }
         assert.ok(await names.evaluateAll(nodes=>nodes.every(n=>{
           const row=n.parentNode, track=row.querySelector('.am-bench-bar-track');
           return n.offsetHeight<=20 && getComputedStyle(n).textOverflow==='ellipsis' &&
-            track.clientWidth>0 && track.clientWidth<n.clientWidth && row.scrollWidth<=row.clientWidth+1;
+            track.clientWidth>0 && track.offsetWidth+row.querySelector('.am-bench-bar-val').offsetWidth>n.clientWidth && row.scrollWidth<=row.clientWidth+1;
         })),mode+' layout at '+width);
         assert.ok(await names.nth(2).evaluate(n=>n.scrollWidth>n.clientWidth));
         const tracks=group.locator('.am-bench-bar-track');
         assert.equal(await tracks.evaluateAll(nodes=>new Set(nodes.map(n=>n.offsetWidth)).size),1);
-        if(width===1120)assert.ok(await tracks.first().evaluate(n=>n.offsetWidth>250 && n.offsetWidth<380));
+        const geometry=()=>tracks.evaluateAll(nodes=>nodes.map(n=>[n.offsetLeft,n.offsetWidth]));
+        const before=await geometry();
+        if(width===1120){
+          assert.ok(await names.first().evaluate(n=>n.offsetWidth/n.parentNode.offsetWidth>0.30 && n.offsetWidth/n.parentNode.offsetWidth<0.34));
+          assert.ok(before[0][1]>465 && before[0][1]<530);
+          if(mode==='bars')assert.ok(await tracks.nth(1).evaluate(n=>n.clientWidth===n.firstElementChild.clientWidth));
+        }
+        await page.selectOption('#bench-compare-select','tie',{force:true});
+        const deltas=group.locator('.am-bench-delta');
+        assert.deepEqual(await deltas.allTextContents(),mode==='bars'?['-25 п. п.']:['+111,1%','-9,5%']);
+        assert.deepEqual(await geometry(),before,'comparison keeps the same scale');
+        assert.ok(await deltas.evaluateAll(nodes=>nodes.every(n=>n.parentNode.scrollWidth<=n.parentNode.clientWidth+1)));
+        if(process.env.SCREENSHOT_DIR && width===1120)await page.locator('#bench-dialog').screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-'+mode+'-comparison.png')});
+        await page.selectOption('#bench-compare-select','',{force:true});
+        assert.deepEqual(await geometry(),before);
         if(process.env.SCREENSHOT_DIR)await page.locator('#bench-dialog').screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-'+mode+'-'+width+'.png')});
       }
       await page.setViewportSize(benchSize);
@@ -593,8 +639,10 @@ const errors = [];
       .evaluateAll(ns=>ns.map(n=>getComputedStyle(n).color)),leaders);
     await page.click('[data-bench-mode=bars]');
     await page.click('.am-bench-legend-chip:first-child');
+    assert.equal(await page.locator('.am-bench-legend-chip').first().getAttribute('aria-pressed'),'false');
     assert.equal((await numberColors())[3],leaders[1]);
     await page.click('.am-bench-legend-chip:first-child');
+    assert.equal(await page.locator('.am-bench-legend-chip').first().getAttribute('aria-pressed'),'true');
     await page.selectOption('#bench-run-select','tie',{force:true});
     const cards=page.locator('.am-bench-summary-card');
     assert.match(await cards.first().innerText(),/Одинаковый результат/);
@@ -687,6 +735,9 @@ const errors = [];
     const choices=page.locator('#bench-create-participants');
     await page.locator('#bench-run-select option[value=create]').waitFor({state:'attached'});
     await page.click('#bench-new-btn');
+    const note=create.locator('#bench-create-note');
+    const autoTitle='Codex Luna 6 High и Kotel Orion Low — 16 заданий';
+    assert.equal(await note.inputValue(),autoTitle);
     const computer=page.getByRole('button',{name:'Компьютер для бенчмарка'});
     const pickComputer=async name=>{
       await computer.click();
@@ -830,14 +881,27 @@ const errors = [];
     assert.equal(await preset.innerText(),'Все');
     await page.locator('#bench-create-suites [role=switch]').first().click();
     assert.equal(await preset.innerText(),'Свой набор');
+    assert.equal(await note.inputValue(),'Codex Luna 6 High, Kotel Orion Low и ещё 1 — 15 заданий');
     await chooseSet('Все');
     assert.equal(await page.innerText('#bench-create-summary'),'3 варианта × 16 бенчмарков');
     for (const [index,name] of sections.entries()) {
       await chooseSet(name);
+      assert.ok((await note.inputValue()).endsWith(' — '+name));
       const selected=await page.locator('#bench-create-suites [role=switch][aria-checked=true]').evaluateAll(rows=>rows.map(n=>n.dataset.cat));
       assert.deepEqual(selected,Array([4,4,3,5][index]).fill(['coding','agents','reasoning','kotel'][index]));
     }
+    await note.fill('Моё название');
     await pickComputer('Студия');
+    assert.equal(await note.inputValue(),'Моё название');
+    await chooseSet('Рассуждение');
+    assert.equal(await note.inputValue(),'Моё название');
+    await note.fill('');
+    const reasoning=create.locator('#bench-create-suites [role=switch][data-cat=reasoning]');
+    await reasoning.nth(0).click();
+    await reasoning.nth(1).click();
+    assert.ok((await note.inputValue()).endsWith(' — Расписание задач'));
+    await chooseSet('Kotel');
+    assert.equal(await note.inputValue(),'Kotel '+sampleModel+' High — Kotel');
     const legacyRow=choices.locator('.am-bench-choice-row');
     const fullName='Kotel '+sampleModel+' High (MLX, Kotel Harness)';
     const legacyName=legacyRow.locator('.am-bench-model-name');
@@ -851,6 +915,7 @@ const errors = [];
     assert.equal(await preset.innerText(),'Kotel');
     await pickComputer('Офис');
     assert.equal(await choices.getByRole('switch').count(),0);
+    assert.equal(await note.inputValue(),'');
     assert.equal(await page.locator('#bench-create-start').isDisabled(),true);
     await pickComputer(laptop);
     assert.equal(await choices.locator('[role=switch]:disabled').count(),1);
@@ -880,11 +945,15 @@ const errors = [];
     await runnerOption.click();
     assert.equal(await runnerOption.isChecked(),false);
     assert.equal(await page.innerText('#bench-create-summary'),'4 варианта × 16 бенчмарков');
+    assert.equal(await note.inputValue(),'Codex Luna 6 Low, Codex Luna 6 High и ещё 2 — 16 заданий');
+    await note.fill('Сравнение режимов');
     await profile.getByRole('switch').click();
     const [launch]=await Promise.all([
       page.waitForRequest(req=>new URL(req.url()).pathname==='/api/benchmarks/start'),
       page.click('#bench-create-start')
     ]);
+    assert.equal(launch.postDataJSON().profile_name,'Сравнение режимов');
+    assert.equal(launch.postDataJSON().note,'Сравнение режимов');
     assert.equal(launch.postDataJSON().save_profile,false);
     assert.deepEqual(launch.postDataJSON().participant_ids,['luna-low','luna-high','Low','sol-xhigh']);
     assert.deepEqual(launch.postDataJSON().benchmark_ids,createFixture.catalog.map(b=>b.id));

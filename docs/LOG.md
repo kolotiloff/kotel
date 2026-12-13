@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-13 — T-464 — Editable benchmark names and aligned results
+
+PR #387. Suggest a name on selection, preserve typed notes and limit the suggestion to the field length. Shorten long model names in equal-width legend buttons. Align missing results to the right and preserve scale geometry during comparisons. Checked the old report fixture, selection payloads, hover names, keyboard controls and comparison geometry in WebKit and Chromium. Local review is pending.
+
 ## 2026-12-13 — T-464 — Benchmark variant switches and chart labels
 
 PR #387. Reused the settings switch in the launch form, with a separate row for each advertised variant and a compact profile control. Shared label formatting between launch, ranking and speed, including old result suffixes. Checked WebKit and Chromium layouts, selection payloads and tooltips on synthetic data. Ran the repository checks, then rechecked affected packages with the race detector and cross-compiled the desktop targets. Local visual review remains open.

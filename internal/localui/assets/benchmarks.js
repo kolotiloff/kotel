@@ -213,8 +213,9 @@
   function renderLegend() {
     const box = $('bench-legend');
     if (!box) return;
-    box.replaceChildren();
     const run = currentRun();
+    const scrollTop = box.dataset.run === run?.id ? box.scrollTop : 0;
+    box.replaceChildren();
     const show = (state.mode === 'bars' || state.mode === 'perf') && !!run && (run.participants || []).length > 0;
     box.hidden = !show;
     if (!show) return;
@@ -224,12 +225,13 @@
       chip.type = 'button';
       const muted = state.hiddenParticipants.has(p.id);
       if (muted) chip.dataset.muted = 'true';
-      chip.title = muted ? 'Показать модель на графиках' : 'Скрыть модель с графиков';
+      chip.setAttribute('aria-pressed', String(!muted));
+      chip.setAttribute('aria-description', tr(muted ? 'Показать модель на графиках' : 'Скрыть модель с графиков'));
       const dot = el('span', 'am-bench-legend-dot');
       dot.style.background = colors.get(p.id) || PALETTE[0];
       const label = participantLabel(p);
       const model = el('span', 'am-bench-model-name', label.name);
-      model.title = label.full;
+      chip.title = label.full;
       chip.append(dot, model, el('span', 'am-muted', coverage(run, p.id)));
       chip.addEventListener('click', () => {
         if (state.hiddenParticipants.has(p.id)) state.hiddenParticipants.delete(p.id);
@@ -238,6 +240,8 @@
       });
       box.append(chip);
     }
+    box.dataset.run = run.id;
+    box.scrollTop = scrollTop;
   }
 
   function renderEmptyState(host, titleText, descText) {
@@ -246,9 +250,15 @@
     host.append(card);
   }
 
-  const scorePercent = new Intl.NumberFormat(window.amLocale, {style:'percent', maximumFractionDigits:1});
+  let scorePercent, signedChange;
   function scoreLabel(value) {
     return scorePercent.format(value / 100);
+  }
+
+  function appendChange(row, delta, unit) {
+    if (Number.isFinite(delta) && Math.abs(delta) >= 0.05) {
+      row.append(el('span', 'am-bench-delta', signedChange.format(delta) + unit));
+    }
   }
 
   function renderBars() {
@@ -264,7 +274,6 @@
     const parts = visibleParticipants(run);
     const colors = participantColorMap(run);
 
-    host.append(el('p', 'am-small am-muted', 'Встроенные задания Kotel. Проценты показывают результат проверки каждого задания.'));
     if (run.status !== 'completed') {
       const status = el('p', 'am-small am-bench-status', (statusLabels[run.status] || 'Нет данных') + '. Для рейтинга нужны оценки всех участников по всем заданиям.');
       bridge()?.inlineNotice?.(status, status.textContent, ({ running: 'working', failed: 'bad', cancelled: 'info' })[run.status] || 'warning');
@@ -293,12 +302,12 @@
       for (const p of parts) {
         const val = run.scores?.[bid]?.[p.id];
         const row = el('div', 'am-bench-bar-row');
-        const lbl = modelHeading(p);
+        const lbl = modelHeading(participantLabel(p));
         if (!Number.isFinite(val)) {
           const error = run.errors?.[bid]?.[p.id];
           const missing = run.status === 'running' ? 'Ожидание результата' : 'Нет оценки';
           const reason = error ? messages.cause(error, p) || tr('Не удалось выполнить задание') : tr(missing);
-          row.append(lbl, el('span', 'am-small am-bench-missing ' + (error ? 'am-status-bad' : 'am-muted'), reason));
+          row.append(lbl, el('span', 'am-bench-missing ' + (error ? 'am-status-bad' : 'am-muted'), reason));
           rows.append(row);
           continue;
         }
@@ -310,13 +319,10 @@
 
         const valCell = el('span', 'am-bench-bar-val', scoreLabel(val));
         valCell.style.color = colors.get(p.id);
-        if (cmp && cmp.scores?.[bid]?.[p.id] !== undefined) {
-          const d = Math.round(val - cmp.scores[bid][p.id]);
-          if (d !== 0) {
-            valCell.append(el('span', 'am-bench-delta', d > 0 ? `+${d}` : `${d}`));
-          }
-        }
-        row.append(lbl, track, valCell);
+        row.append(lbl);
+        const prev = cmp?.scores?.[bid]?.[p.id];
+        if (Number.isFinite(prev)) appendChange(row, val - prev, ' ' + tr('п. п.'));
+        row.append(track, valCell);
         rows.append(row);
       }
       if (!rows.childNodes.length) {
@@ -387,7 +393,7 @@
       for (const p of parts) {
         const val = run.perf?.[p.id]?.[metric.id];
         const row = el('div', 'am-bench-bar-row');
-        const lbl = modelHeading(p);
+        const lbl = modelHeading(participantLabel(p));
         const track = el('div', 'am-bench-bar-track');
         const fill = el('span', 'am-bench-bar-fill');
         const hasVal = typeof val === 'number' && (val > 0 || (metric.id === 'cost_per_task_usd' && p.local));
@@ -403,14 +409,10 @@
         }
         const valCell = el('span', 'am-bench-bar-val', text);
         if (hasVal) valCell.style.color = colors.get(p.id);
-        if (hasVal && cmp && typeof cmp.perf?.[p.id]?.[metric.id] === 'number' && cmp.perf[p.id][metric.id] > 0) {
-          const prev = cmp.perf[p.id][metric.id];
-          const diffPct = Math.round(((val - prev) / prev) * 100);
-          if (diffPct !== 0) {
-            valCell.append(el('span', 'am-bench-delta', diffPct > 0 ? `+${diffPct}%` : `${diffPct}%`));
-          }
-        }
-        row.append(lbl, track, valCell);
+        row.append(lbl);
+        const prev = cmp?.perf?.[p.id]?.[metric.id];
+        if (hasVal && Number.isFinite(prev) && prev > 0) appendChange(row, (val - prev) / prev * 100, '%');
+        row.append(track, valCell);
         rows.append(row);
       }
       group.append(rows);
@@ -609,12 +611,28 @@
 
   const isOn = control => control.getAttribute('aria-checked') === 'true';
   const setOn = (control, on) => control.setAttribute('aria-checked', String(on));
-  const selectedIDs = host => Array.from(host.querySelectorAll('[role=switch][aria-checked=true]'), control => control.value);
+  const selectedControls = host => [...host.querySelectorAll('[role=switch][aria-checked=true]')];
+  const selectedIDs = host => selectedControls(host).map(control => control.value);
+
+  function suggestedName(models, tasks, preset) {
+    if (!models.length || !tasks.length) return '';
+    const labels = models.slice(0, 2).map(control => control.dataset.name);
+    const more = models.length - labels.length;
+    const modelsText = more > 0 ? labels.join(', ') + ' ' + tr('и ещё {n}').replace('{n}', more)
+      : labels.join(' ' + tr('и') + ' ');
+    let scope;
+    if (tasks.length === 1) scope = tasks[0].getAttribute('aria-label');
+    else if (preset && preset.value !== 'all') scope = preset.text;
+    else scope = window.amLocale === 'en-US' ? tasks.length + ' tasks' : ruPlural(tasks.length, 'задание', 'задания', 'заданий');
+    return modelsText + ' — ' + scope;
+  }
 
   function updateCreateSummary() {
-    const mCount = selectedIDs($('bench-create-participants')).length;
+    const models = selectedControls($('bench-create-participants'));
+    const mCount = models.length;
     const suites = [...$('bench-create-suites').querySelectorAll('[role=switch]')];
-    const bCount = suites.filter(isOn).length;
+    const selected = suites.filter(isOn);
+    const bCount = selected.length;
     const preset = $('bench-create-preset');
     const match = [...preset.options].find(opt => opt.value && bCount &&
       suites.every(control => isOn(control) === (opt.value === 'all' || control.dataset.cat === opt.value)));
@@ -626,6 +644,12 @@
     } else if (match) custom?.remove();
     preset.value = match?.value || '';
     preset.disabled = !suites.length;
+    const note = $('bench-create-note');
+    const suggestion = suggestedName(models, selected, match);
+    // Programmatic assignments bypass the native maxlength constraint.
+    note.dataset.suggestion = suggestion.length <= note.maxLength ? suggestion
+      : suggestion.slice(0, note.maxLength - 1).replace(/[\uD800-\uDBFF]$/, '').trimEnd() + '…';
+    if (!note.dataset.edited) note.value = note.dataset.suggestion;
     bridge().syncSelects();
     const sum = $('bench-create-summary');
     if (sum) sum.textContent = `${ruPlural(mCount, 'вариант', 'варианта', 'вариантов')} × ${ruPlural(bCount, 'бенчмарк', 'бенчмарка', 'бенчмарков')}`;
@@ -693,9 +717,8 @@
     return { name, suffix, full: name + suffix };
   }
 
-  function modelHeading(p, picking = false) {
-    const label = participantLabel(p, picking);
-    const heading = el('span', picking ? 'am-bench-model-name' : 'am-bench-bar-label', label.name);
+  function modelHeading(label, className = 'am-bench-bar-label') {
+    const heading = el('span', className, label.name);
     if (label.suffix) heading.append(el('span', 'am-muted', label.suffix));
     heading.title = label.full;
     return heading;
@@ -703,8 +726,10 @@
 
   function createModelRow(group, p, selected) {
     const row = el('div', 'am-bench-choice-row');
-    const heading = modelHeading(p, true);
-    const control = choiceSwitch(p.id, heading.title, selected);
+    const label = participantLabel(p, true);
+    const heading = modelHeading(label, 'am-bench-model-name');
+    const control = choiceSwitch(p.id, label.full, selected);
+    control.dataset.name = label.name + (p.harness ? ' (' + (p.choice?.runner || p.harness) + ')' : '');
     control.disabled = !p.available;
     if (p.harness) control.title = tr('Kotel не задаёт уровень для этого запуска');
     else if (p.choice?.additional) control.title = heading.title + '\n' + tr('Дополнительный уровень для сравнения');
@@ -808,8 +833,7 @@
     if (!sHost.childElementCount) {
       sHost.append(el('p', 'am-small am-muted', 'Список бенчмарков не загружен.'));
     }
-    const noteInput = $('bench-create-note');
-    if (noteInput) noteInput.value = '';
+    delete $('bench-create-note').dataset.edited;
     updateCreateSummary();
   }
 
@@ -1071,6 +1095,9 @@
     const createDlg = $('bench-create-dialog');
     if (!openBtn || !dlg || location.pathname === '/task-pane') return;
 
+    // Profile settings (including the locale) finish loading before window initialization.
+    scorePercent = new Intl.NumberFormat(window.amLocale, {style: 'percent', maximumFractionDigits: 1});
+    signedChange = new Intl.NumberFormat(window.amLocale, {signDisplay: 'always', maximumFractionDigits: 1});
     openBtn.addEventListener('click', () => openBenchmark());
     $('bench-close')?.addEventListener('click', () => dlg.close());
     dlg.addEventListener('close', () => {
@@ -1119,6 +1146,11 @@
     $('bench-create-close')?.addEventListener('click', () => createDlg?.close());
     $('bench-create-cancel')?.addEventListener('click', () => createDlg?.close());
 
+    const noteInput = $('bench-create-note');
+    noteInput.addEventListener('input', () => {
+      if (noteInput.value.trim()) noteInput.dataset.edited = 'true';
+      else delete noteInput.dataset.edited;
+    });
     const saveProfile = $('bench-create-save-profile');
     saveProfile.addEventListener('click', () => setOn(saveProfile, !isOn(saveProfile)));
     $('bench-create-preset').addEventListener('change', event => {
@@ -1136,16 +1168,16 @@
     });
 
     $('bench-create-start')?.addEventListener('click', () => {
-      const note = $('bench-create-note')?.value.trim() || '';
+      const note = noteInput.dataset.edited ? noteInput.value.trim() : '';
       const models = selectedIDs($('bench-create-participants'));
       // Grouping for display must not change execution order.
       const selected = new Set(selectedIDs($('bench-create-suites')));
       const benches = state.catalog.filter(b => selected.has(b.id)).map(b => b.id);
       if (!models.length || !benches.length) return;
-      const profName = note || `${ruPlural(models.length, 'вариант', 'варианта', 'вариантов')}, ${ruPlural(benches.length, 'бенчмарк', 'бенчмарка', 'бенчмарков')}`;
+      const profileName = note || noteInput.dataset.suggestion;
       createDlg?.close();
       startRealRun({
-        profile_name: profName,
+        profile_name: profileName,
         note,
         save_profile: isOn(saveProfile),
         participant_ids: models,

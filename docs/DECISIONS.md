@@ -1788,3 +1788,9 @@ Use the tallest available task statistics panel to size the popover. The availab
 ## D-409 — Use the settings switch for benchmark choices (T-464)
 
 Following owner review, use one switch per selectable configuration. Include the supplied level in the model name and retain the exact participant ID for launch and replay. Place the profile label beside its switch at the right. Keep the computer icon in the heading and omit provider icons in the list. Use a single line with full hover text in the picker and both chart views. Format recorded results at display time so old runs and saved profiles stay intact.
+
+## D-410 — Editable benchmark names and comparison layout (T-464)
+
+Suggest a name from selected variants and tasks until the user edits the field. Clearing it restores suggestions on the next selection. Store the suggestion as the run or profile name without duplicating it in the note. Leave existing saved runs unchanged.
+
+Keep the legend as an interactive filter with coverage and error counts. Show the full title on hover. Put changes before the scale in percentage points for scores and relative percentages for performance. Changing the comparison must preserve the scale and current reading. Remove the blanket built-in task description and keep the incomplete result warning.
