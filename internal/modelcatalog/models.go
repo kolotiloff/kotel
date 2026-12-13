@@ -8,7 +8,14 @@ import (
 
 var plain = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/\[\]-]{0,79}$`)
 var selection = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._:/-]*)\[effort=(minimal|low|medium|high|xhigh|max|ultra)\]$`)
-var localSelection = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._:/-]*)\[effort=([a-z0-9][a-z0-9_-]{0,31})\]$`)
+
+const localEffortID = `[a-z0-9][a-z0-9_-]{0,31}`
+
+var localSelection = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._:/-]*)\[effort=(` + localEffortID + `)\]$`)
+var localEffort = regexp.MustCompile("^" + localEffortID + "$")
+
+func ValidLocalEffort(level string) bool { return localEffort.MatchString(level) }
+
 var reportedSelection = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._:/-]*)\[effort=([a-z0-9_-]{1,32})\]$`)
 
 // Split accepts the legacy model syntax or one explicit Messenger effort suffix.

@@ -630,17 +630,19 @@
     const row = el(single ? 'label' : 'div', 'am-bench-model');
     const heading = el('span', 'am-bench-model-name');
     if (provider) heading.append(api.providerIcon(provider));
-    const copy = el('span', 'am-bench-check-copy');
-    copy.append(el('span', '', title));
+    heading.append(el('span', '', title));
+    row.append(heading);
     if (first.local) {
       const runner = first.harness ? [choice?.runner || first.harness, first.harness_version].filter(Boolean).join(' ') : 'Kotel Harness';
-      copy.append(el('span', 'am-bench-check-sub', [first.engine, runner].filter(Boolean).join(', ')));
+      const steps = first.work?.max_steps;
+      const budget = steps && ruPlural(steps, 'шаг', 'шага', 'шагов');
+      row.append(el('span', 'am-bench-check-sub', [first.engine, runner, budget].filter(Boolean).join(', ')));
     }
-    heading.append(copy);
-    row.append(heading);
     if (single) {
-      const cb = choiceInput(first.id, selected.has(first.id), !first.available);
-      row.append(cb);
+      const option = el('span', 'am-bench-level');
+      option.title = first.harness ? tr('Kotel не задаёт уровень для этого запуска') : first.label;
+      option.append(choiceInput(first.id, selected.has(first.id), !first.available), el('span', '', tr('Включить в замер')));
+      row.append(option);
     } else {
       const levels = el('div', 'am-bench-levels');
       levels.setAttribute('role', 'group');

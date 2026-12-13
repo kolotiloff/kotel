@@ -3289,7 +3289,7 @@ window.kotelWindowReady=(async () => {
     const m=String(value).match(/^(.*?)(?:\[effort=([a-z0-9_-]+)\])?$/i);
     let base=m[1];const effort=m[2]?' '+capital(m[2].replace(/[_-]+/g,' ')):'';
     const localName=resolveLocalAgentName(base);
-    if(localName)return localName+effort;
+    if(localName)return localName+(m[2]==='xhigh'?' Extra High':effort);
     const cap=s=>s?s[0].toUpperCase()+s.slice(1):s;
     let g=base.match(/^gpt-(\d+(?:\.\d+)?)-([a-z]+)$/i);
     if(g)return cap(g[2])+' '+g[1]+effort;
@@ -3762,7 +3762,8 @@ window.kotelWindowReady=(async () => {
     return (computer?.agents||[]).filter(a=>!a.paused&&!a.cli_missing).flatMap(a=>{
       const agent=names[a.agent]||a.agent;
       if(a.agent==='local'){
-        return orderedModels(a.models||[])
+        // Local selectors arrive in agent order with each preferred option first.
+        return (a.models||[])
           .map(model=>[a.agent+':'+model,agent+' '+modelName(model)]);
       }
       const configured=view?.coordinator_models?.[a.agent]??a.models??[];
@@ -4715,9 +4716,9 @@ window.kotelWindowReady=(async () => {
     if((view?.tasks||[]).length||(view?.shared||[]).some(p=>(p.tasks||[]).length)||server?.host?.running){welcomeDone=true;remember('messenger-welcome-done','1');}
   }
   function showWelcome(){noteWelcomeDone();return !welcomeDone;}
-  function showChatOpenFailure(retry){
+  function showChatOpenFailure(retry,rejected=false){
     const scope=windowWatchScope();
-    chatOpenFailure={scope,retry:()=>{
+    chatOpenFailure={scope,rejected,retry:()=>{
       if(windowWatchScope()!==scope)return;
       chatOpenFailure=null;renderThread();retry();
     }};
@@ -4725,7 +4726,10 @@ window.kotelWindowReady=(async () => {
   }
   function showPane(thread,kind,retry){
 
-    if(kind!=='welcome'&&thread.firstElementChild?.dataset.pane===kind&&thread.childElementCount===1)return;
+    if(kind!=='welcome'&&thread.firstElementChild?.dataset.pane===kind&&thread.childElementCount===1){
+      if(kind==='load-error')thread.firstElementChild.querySelector('button').onclick=retry;
+      return;
+    }
     let pane;
     if(kind==='welcome')pane=welcome();
     else if(kind==='load-error'){
@@ -8289,7 +8293,13 @@ window.kotelWindowReady=(async () => {
     try{
       const f=await readChatPage('/api/task?'+q,()=>request===feedRequest&&id===selectedTask&&name===project,undefined,!shown);
       if(request!==feedRequest||(paneHost&&!embeddedChatVisible)||id!==selectedTask||name!==project)return;
-      if(f?.task?.id!==id)throw Error('unexpected task transcript');
+      if(f?.task?.id&&f.task.id!==id){
+        // Reject a cross-task response. A background list poll must not
+        // replace the recovery action while the owner is using it.
+        if(feedShown!==id)showChatOpenFailure(()=>loadFeed(true),true);
+        return false;
+      }
+      if(!f?.task?.id)throw Error('missing task transcript');
       if(f.history_state==='unchanged'&&previous){
         const current=feed?.task.id===id&&feed.history_version===f.history_version?feed:previous;
         f.items=current.items;f.history_before=current.history_before;
@@ -8461,7 +8471,8 @@ window.kotelWindowReady=(async () => {
       if(visibleFeedTask()){
         const row=view?.tasks?.find(t=>t.id===selectedTask),current=feed?.task;
         const reading=feedInFlight?.request===feedRequest&&feedInFlight.project===project&&feedInFlight.id===selectedTask;
-        if(!reading&&(feed?.provisional||current?.id!==selectedTask||pollFeed&&!finishedStates.includes(current.state)||row&&(row.state!==current.state||row.updated_at!==current.updated_at)))await loadFeed();
+        const rejected=chatOpenFailure?.rejected&&chatOpenFailure.scope===windowWatchScope();
+        if(!reading&&!rejected&&(feed?.provisional||current?.id!==selectedTask||pollFeed&&!finishedStates.includes(current.state)||row&&(row.state!==current.state||row.updated_at!==current.updated_at)))await loadFeed();
       }
       if(!paneLocation&&!setupLoaded)loadWindowSetup();
       startWindowWatch();
@@ -8515,6 +8526,7 @@ window.kotelWindowReady=(async () => {
     renderNotices();
     if(tab==='server')renderNetworkRoster();
     $('list-toggle').hidden=!view?.project||(!taskSidebarPreview&&tab!=='tasks');if(tab==='server'||tab==='settings')loadServer();if(tab==='project')renderProjectPage();if(tab==='stats')reloadStats();if(tab==='agents')renderAgents();$('screen-title').textContent={tasks:tr('Задачи'),settings:tr('Настройки программы'),agents:tr('Агенты'),voice:tr('Диктовка'),speech:tr('Озвучка'),notifications:tr('Уведомления'),project:tr('Проекты'),server:tr('Сеть'),stats:tr('Статистика')}[tab];startWindowWatch();
+    if(tab==='settings')pollSleepSetting();
     if(tab==='voice')composerDictation?.refreshModels();
     if(tab==='speech')conversationAudio?.send('state');
     if(tab==='tasks'&&combinedTasks()){renderTaskList();loadProjectActivity();}
@@ -10673,7 +10685,7 @@ window.kotelWindowReady=(async () => {
   settingsTrigger.addEventListener('click',()=>{
     $('auto-update-status').textContent='';
     if(taskSidebarPreview)show('settings');
-    else{$('settings-dialog').showModal();renderNotices();loadServer();}
+    else{$('settings-dialog').showModal();pollSleepSetting();renderNotices();loadServer();}
   });
   $('settings-menu-update').addEventListener('click',()=>void manualUpdateCheck('local'));
   settingsDialog.addEventListener('close',renderNotices);
@@ -10910,6 +10922,8 @@ window.kotelWindowReady=(async () => {
   if($('local-ep-share'))enhanceSelect($('local-ep-share'));
   if($('local-ag-ep'))enhanceSelect($('local-ag-ep'));
   if($('local-ag-harness'))enhanceSelect($('local-ag-harness'));
+  if($('local-ag-level'))enhanceSelect($('local-ag-level'));
+  if($('local-ag-checks'))enhanceSelect($('local-ag-checks'));
   enhanceSelect($('team-policy'));
   enhanceSelect($('project-settings-select'),false,null,$('project-name-control'));
   if(taskSidebarPreview){
@@ -11834,19 +11848,30 @@ window.kotelWindowReady=(async () => {
   preferencesPanel.append(sleepSetting);
   projectOptions(sleepSelect,sleepOptions,'off');
   enhanceSelect(sleepSelect);
-  let sleepState=null,sleepSaving=null,sleepRead=0;
+  let sleepState=null,sleepSaving=null,sleepRead=0,sleepInFlight=null;
   function renderSleep(){
     if(!sleepState)return;
     sleepSetting.hidden=false;
-    sleepSelect.value=sleepState.mode;syncSelects();
+    sleepSelect.value=sleepState.mode;selectViews.get(sleepSelect.id)?.sync();
+  }
+  // The supervisor enforces the mode. Only its visible picker needs polling.
+  function pollSleepSetting(){
+    if(document.hidden||!settingsDialog.open||(taskSidebarPreview&&tab!=='settings'))return;
+    return loadSleep();
   }
   async function loadSleep(){
-    if(sleepSaving)return;
+    if(sleepSaving||sleepInFlight===sleepRead)return;
     const read=++sleepRead;
+    sleepInFlight=read;
     try{
       const state=await api('/api/sleep-mode');
-      if(read===sleepRead&&sleepOptions.some(([value])=>value===state?.mode)){sleepState=state;renderSleep();}
+      if(read===sleepRead&&sleepOptions.some(([value])=>value===state?.mode)){
+        const changed=state.mode!==sleepState?.mode;
+        sleepState=state;
+        if(changed)renderSleep();
+      }
     }catch(_){}
+    finally{if(sleepInFlight===read)sleepInFlight=null;}
   }
   function saveSleep(mode){
     // Serialize explicit choices so a slow response cannot undo a newer one.
@@ -12099,7 +12124,7 @@ window.kotelWindowReady=(async () => {
       if(!windowSetupEnabled||setupOpened)return;
       if(resume==='settings'){
         if(taskSidebarPreview)show('settings');
-        else if(!$('settings-dialog').open)$('settings-dialog').showModal();
+        else if(!$('settings-dialog').open){$('settings-dialog').showModal();pollSleepSetting();}
       }
       if(state?.pending||resume==='settings')showWindowSetup(0,resume==='settings');
     }).catch(()=>{});
@@ -12150,7 +12175,7 @@ window.kotelWindowReady=(async () => {
       window.messengerPollPane=(due,snapshot)=>{
         if(!embeddedChatVisible)return;
         updateTimers();
-        if(!windowWatch||lastWindowRefresh<=due)refresh(!windowWatch,snapshot);
+        if(!windowWatch||lastWindowRefresh<=due)return refresh(!windowWatch,snapshot);
       };
     }else{
       setInterval(()=>{
@@ -12170,7 +12195,8 @@ window.kotelWindowReady=(async () => {
   }
   window.messengerPaneServer=()=>server;
   importPreferences();
-  loadSleep();setInterval(loadSleep,5000);
+  loadSleep();setInterval(pollSleepSetting,5000);
+  document.addEventListener('visibilitychange',pollSleepSetting);
   show('tasks');loadMachineOrder();refresh();loadDiscovery();pollSetup();
   setInterval(updateTimers,1000);
   setInterval(loadProjectActivity,3000);

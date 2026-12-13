@@ -134,7 +134,7 @@ func TestCheckCLIRejectsImplicitPathsAndUnsupportedPlatform(t *testing.T) {
 		t.Fatal("should not run CLI")
 		return cliprobe.Output{}
 	}
-	for _, args := range [][3]string{{"claude", "claude", profile}, {"claude", cli, "relative"}, {"other", cli, profile}, {"claude", cli, filepath.Join(profile, "missing")}} {
+	for _, args := range [][3]string{{"claude", "claude", profile}, {"claude", cli, "relative"}, {"other", cli, profile}, {"local", cli, profile}, {"claude", cli, filepath.Join(profile, "missing")}} {
 		if _, err := checkCLI(context.Background(), args[0], args[1], args[2], "darwin", runner); err == nil {
 			t.Fatal("invalid binding accepted")
 		}

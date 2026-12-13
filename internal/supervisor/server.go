@@ -302,6 +302,9 @@ func (s *Supervisor) presence() (broker.Presence, error) {
 			}
 		}
 		for _, la := range localAgents {
+			if la.Disabled {
+				continue
+			}
 			if len(p.LocalAgents) >= 32 {
 				break
 			}
@@ -315,7 +318,7 @@ func (s *Supervisor) presence() (broker.Presence, error) {
 				Name:     la.Name,
 				Model:    model,
 				Endpoint: ep.name,
-				Effort:   la.Effort,
+				Effort:   advertisedEffort(la),
 				ReadOnly: la.ReadOnly,
 			})
 		}

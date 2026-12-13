@@ -87,8 +87,8 @@ func ParseNetworkEndpointID(id string) (peer, endpointID string, ok bool) {
 	return strings.TrimSpace(parts[0]), strings.TrimSpace(parts[1]), true
 }
 
-// EffortPreset defines one named reasoning/iteration tier configured on a
-// model (e.g. "low", "medium", "high", or a custom tier like "extra_high").
+// EffortPreset retains legacy work profiles for existing agents and runs.
+// Its ID does not establish reasoning support on the endpoint.
 type EffortPreset struct {
 	ID             string `json:"id"`
 	Name           string `json:"name"`
@@ -98,7 +98,7 @@ type EffortPreset struct {
 	RequireDiffRev bool   `json:"require_diff_review,omitempty"`
 }
 
-// DefaultEffortPresets returns the built-in low/medium/high tiers for a model.
+// DefaultEffortPresets provides the original work limits for older settings.
 func DefaultEffortPresets() []EffortPreset {
 	return []EffortPreset{
 		{ID: EffortLow, Name: "Low", MaxSteps: 20, StepTimeoutS: 60, RequireTests: false, RequireDiffRev: false},
@@ -135,6 +135,7 @@ type EndpointConfig struct {
 	ContextWindow      int            `json:"context_window,omitempty"`
 	MemoryMode         string         `json:"memory_mode,omitempty"`
 	ExtraArgs          string         `json:"extra_args,omitempty"`
+	ReasoningLevels    string         `json:"reasoning_levels,omitempty"`
 	EffortPresets      []EffortPreset `json:"effort_presets,omitempty"`
 	SharedWithNetwork  bool           `json:"shared_with_network,omitempty"`
 	ShareScope         string         `json:"share_scope,omitempty"`
@@ -144,23 +145,28 @@ type EndpointConfig struct {
 
 // AgentConfig describes one named local agent backed by a model endpoint.
 type AgentConfig struct {
-	Harness      string `json:"harness,omitempty"`
-	ID           string `json:"id"`
-	Name         string `json:"name"`
-	EndpointID   string `json:"endpoint_id"`
-	Model        string `json:"model,omitempty"`
-	ReadOnly     bool   `json:"read_only,omitempty"`
-	Effort       string `json:"effort,omitempty"`
-	Instructions string `json:"instructions,omitempty"`
-	MaxSteps     int    `json:"max_steps,omitempty"`
-	StepTimeoutS int    `json:"step_timeout_s,omitempty"`
+	Harness         string `json:"harness,omitempty"`
+	ID              string `json:"id"`
+	Name            string `json:"name"`
+	EndpointID      string `json:"endpoint_id"`
+	Model           string `json:"model,omitempty"`
+	Disabled        bool   `json:"disabled,omitempty"`
+	ReadOnly        bool   `json:"read_only,omitempty"`
+	Effort          string `json:"effort,omitempty"` // Legacy harness preset.
+	ReasoningEffort string `json:"reasoning_effort,omitempty"`
+	Checks          string `json:"checks,omitempty"`
+	Instructions    string `json:"instructions,omitempty"`
+	MaxSteps        int    `json:"max_steps,omitempty"`
+	StepTimeoutS    int    `json:"step_timeout_s,omitempty"`
 }
 
 // TaskSnapshot freezes the agent and endpoint settings chosen when a task is
 // created so renaming an agent or changing its model does not alter resumed runs.
 type TaskSnapshot struct {
-	Agent    AgentConfig    `json:"agent"`
-	Endpoint EndpointConfig `json:"endpoint"`
+	// Previous snapshots intentionally retain the original combined selector.
+	IndependentReasoning bool           `json:"independent_reasoning,omitempty"`
+	Agent                AgentConfig    `json:"agent"`
+	Endpoint             EndpointConfig `json:"endpoint"`
 }
 
 // EffectiveModel returns the agent's model override or the endpoint's default.
@@ -171,7 +177,7 @@ func (s TaskSnapshot) EffectiveModel() string {
 	return strings.TrimSpace(s.Endpoint.Model)
 }
 
-// EffortProfile holds concrete harness limits for low, medium and high effort.
+// EffortProfile holds effective work limits and the optional model request.
 type EffortProfile struct {
 	Effort         string
 	MaxSteps       int
@@ -194,6 +200,18 @@ func NormalizeEffort(v string) string {
 // ResolveEffortProfile resolves the concrete EffortProfile for a TaskSnapshot,
 // checking custom EffortPresets on the endpoint before falling back to defaults.
 func ResolveEffortProfile(snap TaskSnapshot) EffortProfile {
+	p := harnessProfile(snap)
+	if snap.IndependentReasoning {
+		p.Effort = snap.Agent.ReasoningEffort
+	}
+	if checks := snap.Agent.Checks; checks != "" {
+		p.RequireTests = checks == "tests" || checks == "both"
+		p.RequireDiffRev = checks == "diff" || checks == "both"
+	}
+	return p
+}
+
+func harnessProfile(snap TaskSnapshot) EffortProfile {
 	want := NormalizeEffort(snap.Agent.Effort)
 	for _, pr := range snap.Endpoint.EffortPresets {
 		if strings.EqualFold(strings.TrimSpace(pr.ID), want) {

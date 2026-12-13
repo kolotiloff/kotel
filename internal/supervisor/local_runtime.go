@@ -3,8 +3,10 @@ package supervisor
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -628,6 +630,12 @@ func (s *Supervisor) LoadLocalModel(ctx context.Context, endpointID string) (any
 	proc.state = "loaded"
 	proc.errMsg = ""
 	s.localRT.mu.Unlock()
+	if ep.Engine == localagent.EngineLlamaCpp && ep.ReasoningLevels == "" {
+		if levels := reportedReasoningLevels(ctx, baseURL); levels != "" {
+			// Optional metadata must not fail an otherwise usable engine.
+			_ = s.store.RecordReportedLevels(ep, baseURL, levels)
+		}
+	}
 	s.notifyWindowChanges()
 	if s.server != nil {
 		s.server.NotifyPresence()
@@ -950,4 +958,37 @@ func waitForEngineHealth(ctx context.Context, engine, baseURL string, proc *mana
 		return errors.New("превышено время ожидания запуска модели")
 	}
 	return ctx.Err()
+}
+
+// Read only the template capabilities of our new loopback server. This
+// endpoint does not generate any tokens. Older builds can omit /props.
+func reportedReasoningLevels(ctx context.Context, baseURL string) string {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+"/props", nil)
+	if err != nil {
+		return ""
+	}
+	client := &http.Client{Timeout: 500 * time.Millisecond, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := client.Do(req)
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return ""
+	}
+	var props struct {
+		Template struct {
+			Levels []string `json:"reasoning_effort_levels"`
+		} `json:"chat_template_caps"`
+	}
+	if json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&props) != nil {
+		return ""
+	}
+	for _, id := range props.Template.Levels {
+		if strings.Contains(id, ",") {
+			return ""
+		}
+	}
+	levels, _ := localagent.NormalizeReasoningLevels(strings.Join(props.Template.Levels, ","))
+	return levels
 }

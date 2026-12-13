@@ -27,9 +27,18 @@ type PickerChoice struct {
 	Additional bool   `json:"additional,omitempty"`
 }
 
+// WorkLimits freezes only the built-in runner settings for one comparison.
+// Instructions, endpoint credentials and account data stay out of results.
+type WorkLimits struct {
+	MaxSteps     int    `json:"max_steps"`
+	StepTimeoutS int    `json:"step_timeout_s"`
+	Checks       string `json:"checks"`
+}
+
 // Participant identifies one concrete testable configuration:
 // (computer + provider + model + effort + engine + harness).
 type Participant struct {
+	Work              *WorkLimits   `json:"work,omitempty"`
 	Choice            *PickerChoice `json:"choice,omitempty"`
 	Harness           string        `json:"harness,omitempty"`
 	HarnessVersion    string        `json:"harness_version,omitempty"`

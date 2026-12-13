@@ -30,6 +30,13 @@ const errors = [];
     });
     const sharedReads=[];
     let createFixture;
+    const network_models=[{id:'e',name:'Server',shared:true,computer:'pc',computer_name:'Peer'},
+      {id:'private',name:'Other',shared:true,share_scope:'team',computer:'pc',computer_name:'Peer'}];
+    const saved_bindings=[{id:'net:pc:e',name:'Server (Peer)',reasoning_levels:'low,deep_2'}];
+    let savedAgent={id:'a-local',name:'Ревью',endpoint_id:'m',effort:'custom'};
+    let savedModel={id:'m',name:'Fixture',mode:'managed',engine:'llama.cpp',base_url:'http://127.0.0.1:45200',
+      model_path:'/fixture/model.gguf',context_window:0,auto_load_blocked:true,
+      effort_presets:[{id:'custom',name:'Review',max_steps:37,step_timeout_s:77,require_diff_review:true}]};
     let releaseReport,networkFailure=false;
     const reportReady=new Promise(resolve=>{releaseReport=resolve;});
     let downloading=false,active=null,started=0,cancelled=0,historyReads=0;
@@ -86,7 +93,14 @@ const errors = [];
         assert.equal(payload.context_window,0);
         assert.equal(payload.base_url,'');
         assert.equal(payload.name,'Updated');
-        return route.fulfill({json:{ok:true}});
+        assert.equal(payload.reasoning_levels,'low, medium, high, xhigh');
+        assert.equal(Object.hasOwn(payload,'effort_presets'),false);
+        savedModel={...savedModel,...payload,reasoning_levels:'low,medium,high,xhigh'};
+        return route.fulfill({json:{ok:true,result:{endpoints:[savedModel],network_models}}});
+      }
+      if(p==='/api/local-agent-save'){
+        savedAgent={...savedAgent,...req.postDataJSON()};
+        return route.fulfill({json:{ok:true,result:{agents:[savedAgent],network_models,saved_bindings}}});
       }
       if(p==='/api/component-cancel'){
         assert.deepEqual(req.postDataJSON(),{id:'opencode',download_id:'fixture'});
@@ -101,9 +115,10 @@ const errors = [];
       }
       if(p==='/api/local-agents')rosterReads++;
       if(p==='/api/local-agents')return route.fulfill({json:{ok:true,result:{
-        engines:[{id:'llama',state:'not_installed',name:'Engine'}],agents:[],
-        endpoints:[{id:'m',name:'Fixture',mode:'managed',engine:'llama.cpp',base_url:'http://127.0.0.1:45200',model_path:'/fixture/model.gguf',context_window:0,auto_load_blocked:true}],
+        engines:[{id:'llama',state:'not_installed',name:'Engine'}],agents:[savedAgent],
+        endpoints:[savedModel],network_models,saved_bindings,
         harnesses:[{id:'kotel',name:'Kotel Harness',state:'builtin',version:'1.0.0'},
+          {id:'qwen-code',name:'External',state:'installed',version:'1.0.0'},
           {id:'opencode',name:'OpenCode',state:downloading?'downloading':'not_installed',download_id:'fixture',downloaded_bytes:51200,total_bytes:102400}]
       }}});
       if(p.startsWith('/api/')){
@@ -152,12 +167,70 @@ const errors = [];
     assert.equal(preferences['kotel-pane-layout'],'grid');
     assert.equal(Object.hasOwn(preferences,'kotel-conversation-audio'),false);
     assert.equal(preferences['messenger-notice-dismissal'],'automatic');
+    const agentForm=page.locator('#local-agent-dialog');
+    const editAgent=page.locator('#local-agents-roster button[aria-label="Настройки"]');
+    await editAgent.click();
+    assert.equal(await page.locator('#local-ag-level-row').isVisible(),false);
+    assert.equal(await page.inputValue('#local-ag-steps'),'37');
+    assert.equal(await page.inputValue('#local-ag-timeout'),'77');
+    assert.equal(await page.inputValue('#local-ag-checks'),'diff');
+    await page.click('#local-ag-cancel');
     await page.click('#local-endpoints-roster button[aria-label="Настройки"]');
     await page.locator('#local-ep-ctx-note').getByText(/Максимум модели/).waitFor();
     assert.equal(await page.inputValue('#local-ep-ctx'),'');
     await page.fill('#local-ep-name','Updated');
+    await page.fill('#local-ep-levels','low, medium, high, xhigh');
+    if(process.env.SCREENSHOT_DIR)await page.locator('#local-endpoint-dialog').screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-reasoning.png')});
     await page.click('#local-ep-save');
     await page.locator('#local-endpoint-dialog').waitFor({state:'hidden'});
+    await editAgent.click();
+    assert.equal(await page.locator('#local-ag-level-row').isVisible(),true);
+    assert.deepEqual(await page.locator('#local-ag-level option').allTextContents(),['По умолчанию сервера','Low','Medium','High','Extra High']);
+    await page.selectOption('#local-ag-level','xhigh',{force:true});
+    await page.fill('#local-ag-steps','0');
+    await page.click('#local-ag-save');
+    assert.equal(await agentForm.isVisible(),true);
+    await page.fill('#local-ag-steps','28');
+    await page.fill('#local-ag-timeout','90');
+    await page.selectOption('#local-ag-checks','both',{force:true});
+    if(process.env.SCREENSHOT_DIR)await agentForm.screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-agent.png')});
+    await page.click('#local-ag-save');
+    await agentForm.waitFor({state:'hidden'});
+    assert.equal(savedAgent.reasoning_effort,'xhigh');
+    assert.equal(savedAgent.max_steps,28);
+    assert.equal(savedAgent.step_timeout_s,90);
+    assert.equal(savedAgent.checks,'both');
+    await editAgent.click();
+    assert.equal(await page.inputValue('#local-ag-level'),'xhigh');
+    assert.equal(await page.locator('#local-ag-level + .am-select-trigger').innerText(),'Extra High');
+    await page.selectOption('#local-ag-harness','qwen-code',{force:true});
+    assert.equal(await page.locator('#local-ag-level-row').isVisible(),false);
+    assert.equal(await page.locator('#local-ag-steps').isVisible(),false);
+    assert.equal(await page.locator('#local-harness-note').isVisible(),true);
+    await page.selectOption('#local-ag-harness','kotel',{force:true});
+    assert.equal(await page.inputValue('#local-ag-level'),'xhigh');
+    assert.equal(await page.inputValue('#local-ag-steps'),'28');
+    const size=page.viewportSize();
+    await page.setViewportSize({width:610,height:510});
+    assert.equal(await agentForm.evaluate(el=>el.scrollWidth<=el.clientWidth+1 &&
+      [...el.querySelectorAll('.am-setting-row')].every(row=>row.scrollWidth<=row.clientWidth+1)),true);
+    await page.setViewportSize(size);
+    await page.selectOption('#local-ag-ep','net:pc:e',{force:true});
+    assert.equal(await page.locator('#local-ag-level-row').isVisible(),false);
+    assert.equal(await page.inputValue('#local-ag-steps'),'28');
+    assert.equal(await page.locator('#local-ag-ep option[value="net:pc:private"]').count(),0);
+    await page.click('#local-ag-save');
+    await agentForm.waitFor({state:'hidden'});
+    await page.locator('#local-agents-roster').getByText('Server (Peer)',{exact:true}).waitFor();
+    network_models.length=0;
+    await page.locator('#local-agents-roster [role=switch]').click();
+    await page.locator('#local-agents-roster [aria-checked=false]').waitFor();
+    assert.equal(savedAgent.disabled,true);
+    await editAgent.click();
+    assert.equal(await page.inputValue('#local-ag-ep'),'net:pc:e');
+    assert.match(await page.locator('#local-ag-ep + .am-select-trigger').innerText(),/Server.*Не в сети/);
+    assert.equal(await page.locator('#local-ag-level option[value="deep_2"]').count(),1);
+    await page.click('#local-ag-cancel');
     downloading=true;
     await page.setViewportSize({width:760,height:720});
     await open(42352);
@@ -165,6 +238,10 @@ const errors = [];
     assert.equal(await page.evaluate(()=>window.appliedTheme),'dark');
     assert.equal(await page.inputValue('#notice-dismissal'),'automatic');
     await local();
+    await page.locator('#local-agents-roster [aria-checked=false]').waitFor();
+    await page.locator('#local-agents-roster [role=switch]').click();
+    await page.locator('#local-agents-roster [aria-checked=true]').waitFor();
+    assert.equal(savedAgent.disabled,false);
     const stopTransfer=page.locator('#local-harness-list button[aria-label*="Отменить"]');
     await stopTransfer.waitFor();
     const original=await stopTransfer.elementHandle();
@@ -327,7 +404,7 @@ const errors = [];
         ...['high','low','medium'].map(level=>({id:'luna-'+level,provider:'codex',computer:office,model:'gpt-6-luna[effort='+level+']',
           label:'Codex gpt-6-luna[effort='+level+']',available:true,choice:{group:'codex:luna',name:'gpt-6-luna',level,additional:level!=='high'}})),
         ...['Low','Medium','High'].map(effort=>({id:effort,computer:office,label:'Qwen 3 '+effort+' (llama.cpp)',
-          provider:'local',choice:{group:'local:ep',name:'Qwen 3',level:effort},sub:office+', llama.cpp',local:true,engine:'llama.cpp',available:true})),
+          provider:'local',choice:{group:'local:ep',name:'Qwen 3',level:effort},work:{max_steps:50},sub:office+', llama.cpp',local:true,engine:'llama.cpp',available:true})),
         ...['high','low','medium','xhigh','max'].map(level=>({id:'sol-'+level,computer:office,model:'gpt-6.2-sol[effort='+level+']',
           label:'Codex gpt-6.2-sol[effort='+level+']',provider:'codex',available:true,choice:{group:'codex:sol',name:'gpt-6.2-sol',level,additional:level!=='high'}})),
         {id:'runner',computer:office,label:'Qwen 3 (OpenCode)',provider:'local',
@@ -385,8 +462,12 @@ const errors = [];
     assert.equal(await choices.locator('input[value=runner]').isChecked(),false);
     const localRows=choices.locator('.am-bench-model').filter({hasText:'Kotel Qwen 3'});
     assert.equal(await localRows.count(),2);
+    const runnerOption=localRows.last().getByRole('checkbox',{name:/Kotel Qwen 3.*OpenCode.*Включить в замер/});
+    assert.equal(await runnerOption.count(),1);
+    assert.equal(await localRows.last().locator('.am-bench-level').getAttribute('title'),'Kotel не задаёт уровень для этого запуска');
+    assert.equal(await choices.locator('input[value="netlocal:studio:ep:high"]').evaluate(n=>n.parentElement.title),sampleModel+' High (MLX)');
     assert.equal(await localRows.locator('.am-provider-icon[data-provider=local] svg').count(),2);
-    assert.deepEqual(await localRows.locator('.am-bench-check-sub').allTextContents(),['llama.cpp, Kotel Harness','llama.cpp, OpenCode 1.2.3']);
+    assert.deepEqual(await localRows.locator('.am-bench-check-sub').allTextContents(),['llama.cpp, Kotel Harness, 50 шагов','llama.cpp, OpenCode 1.2.3']);
     assert.doesNotMatch(await localRows.last().innerText(),/\(OpenCode\)/);
     assert.equal(await choices.locator('input[value=offline]').isDisabled(),true);
     assert.equal(await choices.locator('[data-kind=warning] .am-notice-icon').count(),1);
@@ -403,7 +484,16 @@ const errors = [];
         const cards=[...dialog.querySelectorAll('.am-bench-participants')];
         const [left,right]=cards.map(n=>n.getBoundingClientRect());
         const start=dialog.querySelector('#bench-create-start').getBoundingClientRect();
+        const option=id=>dialog.querySelector('input[value="'+id+'"]').getBoundingClientRect();
+        const runner=option('runner');
+        const caption=dialog.querySelector('input[value=runner] + span').getBoundingClientRect();
         return {
+          choicesAligned:['Low','luna-low','sol-low'].every(id=>Math.abs(option(id).left-runner.left)<=1),
+          captionAligned:caption.left>runner.right && Math.abs(caption.top-runner.top)<=1,
+          levelsTogether:['','luna-','sol-'].every(prefix=>{
+            const boxes=['Low','Medium','High'].map(level=>option(prefix?prefix+level.toLowerCase():level));
+            return boxes.every(box=>Math.abs(box.top-boxes[0].top)<=1);
+          }),
           fits:[dialog,dialog.querySelector('.am-dialog-body'),...cards,...dialog.querySelectorAll('label')].every(n=>n.scrollWidth<=n.clientWidth+1),
           insets:cards.every(n=>{
             const edge=n.getBoundingClientRect(),group=n.firstElementChild.getBoundingClientRect();
@@ -414,7 +504,7 @@ const errors = [];
           inputs:[...dialog.querySelectorAll('input[type=checkbox]')].every(n=>n.offsetWidth===n.offsetHeight && n.offsetWidth>0)
         };
       });
-      assert.deepEqual(layout,{fits:true,insets:true,aligned:true,visible:true,inputs:true},width+'px '+JSON.stringify(layout));
+      assert.deepEqual(layout,{choicesAligned:true,captionAligned:true,levelsTogether:true,fits:true,insets:true,aligned:true,visible:true,inputs:true},width+'px '+JSON.stringify(layout));
       if(process.env.SCREENSHOT_DIR)await create.screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-create-'+width+'.png')});
     }
     await choices.getByRole('group',{name:'Студия'}).getByText(sampleModel,{exact:false}).click();
@@ -464,9 +554,11 @@ const errors = [];
     await pickComputer('Этот компьютер');
     assert.equal(await choices.locator('input:checked').count(),3);
     await sol.getByRole('checkbox',{name:'Extra High'}).check();
+    await localRows.last().getByText('Включить в замер',{exact:true}).click();
+    assert.equal(await runnerOption.isChecked(),true);
+    assert.equal(await page.innerText('#bench-create-summary'),'5 вариантов × 16 бенчмарков');
     await localRows.last().click();
-    assert.equal(await choices.locator('input[value=runner]').isChecked(),true);
-    await localRows.last().click();
+    assert.equal(await runnerOption.isChecked(),false);
     assert.equal(await page.innerText('#bench-create-summary'),'4 варианта × 16 бенчмарков');
     const [launch]=await Promise.all([
       page.waitForRequest(req=>new URL(req.url()).pathname==='/api/benchmarks/start'),

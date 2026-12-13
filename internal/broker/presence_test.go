@@ -533,3 +533,18 @@ func TestPresenceCheckedLimit(t *testing.T) {
 		}
 	}
 }
+
+func TestPresenceNativeLevelsStayLocal(t *testing.T) {
+	model := "a[effort=deep_2]"
+	p := Presence{Agents: []PresenceAgent{{Agent: "local", Models: []string{model}}, {Agent: "codex", Models: []string{model}}}, LocalModels: []PresenceLocalModel{{ID: "ep", Name: "Shared", ReasoningLevels: "deep_2,xhigh"}}}
+	p.publishable()
+	if !p.valid() || len(p.Agents[0].Models) != 1 || len(p.Agents[1].Models) != 0 {
+		t.Fatal(p)
+	}
+	for _, bad := range []string{"a,,b", "a]", "foo bar", strings.Repeat("a,", 32) + "b"} {
+		p.LocalModels[0].ReasoningLevels = bad
+		if p.valid() {
+			t.Fatal(bad)
+		}
+	}
+}

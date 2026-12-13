@@ -607,7 +607,8 @@ func (t *Toolbox) execRunCommand(ctx context.Context, raw string) ToolOutcome {
 		return ToolOutcome{Output: "command is required", IsError: true}
 	}
 	timeout := t.StepTimeout
-	if in.TimeoutSeconds > 0 {
+	// A tool request may shorten the agent's command timeout, never extend it.
+	if in.TimeoutSeconds > 0 && int64(in.TimeoutSeconds) <= int64(timeout/time.Second) {
 		timeout = time.Duration(in.TimeoutSeconds) * time.Second
 	}
 	cmdCtx, cancel := context.WithTimeout(ctx, timeout)

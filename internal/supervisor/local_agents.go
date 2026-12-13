@@ -27,6 +27,7 @@ type LocalEndpointView struct {
 	ContextWindow      int                       `json:"context_window,omitempty"`
 	MemoryMode         string                    `json:"memory_mode,omitempty"`
 	ExtraArgs          string                    `json:"extra_args,omitempty"`
+	ReasoningLevels    string                    `json:"reasoning_levels,omitempty"`
 	EffortPresets      []localagent.EffortPreset `json:"effort_presets,omitempty"`
 	SharedWithNetwork  bool                      `json:"shared_with_network,omitempty"`
 	ShareScope         string                    `json:"share_scope,omitempty"`
@@ -42,6 +43,7 @@ type LocalAgentsStateView struct {
 	Engines       []LocalEngineInfo        `json:"engines"`
 	Endpoints     []LocalEndpointView      `json:"endpoints"`
 	NetworkModels []NetworkLocalModel      `json:"network_models,omitempty"`
+	SavedBindings []LocalEndpointView      `json:"saved_bindings,omitempty"`
 	Agents        []localagent.AgentConfig `json:"agents"`
 }
 
@@ -68,6 +70,7 @@ func (s *Supervisor) endpointToView(ep localagent.EndpointConfig) LocalEndpointV
 		ContextWindow:      ep.ContextWindow,
 		MemoryMode:         ep.MemoryMode,
 		ExtraArgs:          ep.ExtraArgs,
+		ReasoningLevels:    ep.ReasoningLevels,
 		EffortPresets:      ep.EffortPresets,
 		SharedWithNetwork:  ep.SharedWithNetwork,
 		ShareScope:         localagent.NormalizeShareScope(ep.ShareScope, ep.SharedWithNetwork),
@@ -103,6 +106,9 @@ func (s *Supervisor) LocalAgentsState() (any, error) {
 	}
 	for _, ep := range eps {
 		if ep.Mode == localagent.EndpointModeNetworkProxy {
+			// Keep existing assignments readable when the peer stops advertising.
+			// A saved binding must never appear as another selectable endpoint.
+			out.SavedBindings = append(out.SavedBindings, LocalEndpointView{ID: ep.ID, Name: ep.Name, ReasoningLevels: ep.ReasoningLevels})
 			continue
 		}
 		out.Endpoints = append(out.Endpoints, s.endpointToView(ep))
@@ -156,6 +162,7 @@ func (s *Supervisor) SaveLocalEndpoint(payload json.RawMessage) (any, error) {
 	if err := s.store.SaveLocalEndpoint(ep); err != nil {
 		return nil, err
 	}
+	s.notifyWindowChanges()
 	s.wakeModelProxy()
 	if s.server != nil {
 		s.server.NotifyPresence()
@@ -294,6 +301,7 @@ func (s *Supervisor) SaveLocalAgent(payload json.RawMessage) (any, error) {
 			// limits and access restrictions when the form omits them.
 			if ag.EndpointID != "" && ag.EndpointID != prev.EndpointID {
 				prev.Model = ""
+				prev.ReasoningEffort = ""
 			}
 			if err := json.Unmarshal(payload, &prev); err != nil {
 				return nil, err
@@ -301,7 +309,7 @@ func (s *Supervisor) SaveLocalAgent(payload json.RawMessage) (any, error) {
 			ag = prev
 		}
 	}
-	if ag.Harness != "" && ag.Harness != "kotel" {
+	if !ag.Disabled && ag.Harness != "" && ag.Harness != "kotel" {
 		if ag.ReadOnly {
 			return nil, errors.New("для режима только чтения выберите Kotel Harness")
 		}
@@ -318,9 +326,17 @@ func (s *Supervisor) SaveLocalAgent(payload json.RawMessage) (any, error) {
 			Model:    ag.Model,
 			Engine:   localagent.EngineCustom,
 		}
+		// A toggle or rename while the peer is offline must not discard
+		// its last known model, engine or supported reasoning levels.
+		if previous, exists, err := s.store.LocalEndpoint(ag.EndpointID); err != nil {
+			return nil, err
+		} else if exists && previous.Mode == localagent.EndpointModeNetworkProxy {
+			ref = previous
+		}
 		if netModels, nErr := s.ListNetworkLocalModels(peer); nErr == nil {
 			for _, nm := range netModels {
-				if nm.ID == remoteEPID {
+				if nm.ID == remoteEPID && nm.Computer == peer && nm.Online {
+					ref.ReasoningLevels = nm.ReasoningLevels
 					ref.Name = nm.Name + " (" + nm.ComputerName + ")"
 					if nm.Model != "" {
 						ref.Model = nm.Model
@@ -368,4 +384,16 @@ func (s *Supervisor) DeleteLocalAgent(id string) (any, error) {
 	}
 	s.notifyWindowChanges()
 	return s.LocalAgentsState()
+}
+
+// Older presence readers only accept these three optional defaults.
+// The full selection list travels with the provider.
+func advertisedEffort(a localagent.AgentConfig) string {
+	if a.Harness == "" {
+		switch a.ReasoningEffort {
+		case "low", "medium", "high":
+			return a.ReasoningEffort
+		}
+	}
+	return ""
 }

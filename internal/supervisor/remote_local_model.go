@@ -28,6 +28,7 @@ const (
 // NetworkLocalModel represents a local model on this computer or on a paired
 // computer in My Network (T-455 Stage 4).
 type NetworkLocalModel struct {
+	ReasoningLevels string                   `json:"reasoning_levels,omitempty"`
 	Computer        string                   `json:"computer"`
 	ComputerName    string                   `json:"computer_name"`
 	IsSelf          bool                     `json:"is_self"`
@@ -97,6 +98,9 @@ func (s *Supervisor) buildPresenceLocalModels() []broker.PresenceLocalModel {
 	agents, _ := s.store.ListLocalAgents()
 	agentsByEP := map[string][]string{}
 	for _, a := range agents {
+		if a.Disabled {
+			continue
+		}
 		agentsByEP[a.EndpointID] = append(agentsByEP[a.EndpointID], a.ID)
 	}
 	out := make([]broker.PresenceLocalModel, 0, len(eps))
@@ -117,6 +121,7 @@ func (s *Supervisor) buildPresenceLocalModels() []broker.PresenceLocalModel {
 		out = append(out, broker.PresenceLocalModel{
 			ID:              ep.ID,
 			Name:            ep.Name,
+			ReasoningLevels: ep.ReasoningLevels,
 			Engine:          ep.Engine,
 			Model:           ep.Model,
 			Mode:            ep.Mode,
@@ -180,6 +185,9 @@ func (s *Supervisor) networkLocalModels(computerFilter string, includeSelf bool)
 		agents, _ := s.store.ListLocalAgents()
 		agentsByEP := map[string][]string{}
 		for _, a := range agents {
+			if a.Disabled {
+				continue
+			}
 			agentsByEP[a.EndpointID] = append(agentsByEP[a.EndpointID], a.ID)
 		}
 		for _, ep := range eps {
@@ -200,6 +208,7 @@ func (s *Supervisor) networkLocalModels(computerFilter string, includeSelf bool)
 				Online:          true,
 				ID:              ep.ID,
 				Name:            ep.Name,
+				ReasoningLevels: ep.ReasoningLevels,
 				Engine:          ep.Engine,
 				Model:           ep.Model,
 				Mode:            ep.Mode,
@@ -232,6 +241,7 @@ func (s *Supervisor) networkLocalModels(computerFilter string, includeSelf bool)
 					Online:          online,
 					ID:              lm.ID,
 					Name:            lm.Name,
+					ReasoningLevels: lm.ReasoningLevels,
 					Engine:          lm.Engine,
 					Model:           lm.Model,
 					Mode:            lm.Mode,

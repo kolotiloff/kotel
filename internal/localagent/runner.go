@@ -93,6 +93,8 @@ func buildSystemPrompt(opts RunOptions, profile EffortProfile, skillsBlock strin
 	}
 	if opts.Snapshot.Agent.ReadOnly {
 		b.WriteString("\nYou are running in strict read-only mode: do not attempt to modify files or run shell commands.")
+	} else if profile.RequireDiffRev && !profile.RequireTests {
+		b.WriteString("\nBefore finishing after code changes, review git diff.")
 	} else if profile.RequireDiffRev {
 		b.WriteString("\nBefore finishing after code changes, review git diff and verify relevant tests pass. If tests were already failing before your edit, report that evidence clearly.")
 	} else if profile.RequireTests {
@@ -151,7 +153,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 
 	emit(Event{Type: "session_init", SessionID: sessionID, Model: model})
 
-	history, unresolved, err := journal.Load()
+	history, prevSteps, unresolved, err := journal.restore()
 	if err != nil {
 		emit(Event{Type: "failed", Failure: "journal_error", Text: err.Error()})
 		return RunResult{SessionID: sessionID, Model: model, Failure: "journal_error"}, err
@@ -193,23 +195,17 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	var finalText string
 	var lastErrSig string
 	var lastPromptTokens int64
-	var speedSum float64
-	var speedCount int
-	var stepTelemetry []StepTelemetry
-	var priorPromptTokens, priorCachedTokens, priorOutputTokens int64
-	if prevSteps, sErr := journal.LoadStepTelemetry(); sErr == nil && len(prevSteps) > 0 {
-		stepTelemetry = append(stepTelemetry, prevSteps...)
-		for _, ps := range prevSteps {
-			if ps.TokensPerSec > 0 {
-				speedSum += ps.TokensPerSec
-				speedCount++
-			}
-			priorPromptTokens += ps.PromptTokens
-			priorCachedTokens += ps.CachedTokens
-			priorOutputTokens += ps.OutputTokens
+	metrics := newSessionMetrics(prevSteps)
+	// Auxiliary inferences consume tokens but do not grant more tool steps.
+	recordUsage := func(usage UsageMetrics, action string, entry JournalEntry) error {
+		totalUsage.Add(usage)
+		step, snapshot := metrics.observe(usage, action, history, len(skillsBlock), opts.Snapshot.Endpoint.ContextWindow)
+		if err := journal.append(JournalEntry{Kind: "step_telemetry", StepTelemetry: &step}, entry); err != nil {
+			return err
 		}
+		emit(Event{Type: "usage", Model: model, Usage: &usage, Telemetry: snapshot})
+		return nil
 	}
-	skillsChars := len(skillsBlock)
 	repeatErrs, lastErrStep := 0, 0
 	repeatRejects := 0
 	blockedRepeats := 0
@@ -218,6 +214,10 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	compactions := 0
 	stepsUsed := 0
 	reviewer := newReviewTracker(opts, profile)
+	journalFailure := func(steps int, err error) (RunResult, error) {
+		emit(Event{Type: "failed", Failure: "journal_error", Text: err.Error()})
+		return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: steps, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "journal_error"}, err
+	}
 
 stepLoop:
 	for step := 1; step <= profile.MaxSteps; step++ {
@@ -230,11 +230,16 @@ stepLoop:
 		// Compact older middle steps if approaching the endpoint's context window,
 		// preserving the deterministic system prefix and recent tool pairs.
 		if ShouldCompact(history, lastPromptTokens, opts.Snapshot.Endpoint.ContextWindow) {
-			compacted, summary, ok := CompactHistory(ctx, client, model, history, DefaultCompactionKeepTail)
+			compacted, summary, ok, usage := compactHistory(ctx, client, model, history, DefaultCompactionKeepTail)
 			if ok {
-				if err := journal.RecordCompaction(compacted); err != nil {
-					emit(Event{Type: "failed", Failure: "journal_error", Text: err.Error()})
-					return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step - 1, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "journal_error"}, err
+				var err error
+				if usage != nil {
+					err = recordUsage(*usage, "Сжатие истории", JournalEntry{Kind: "compaction", Messages: compacted})
+				} else {
+					err = journal.RecordCompaction(compacted)
+				}
+				if err != nil {
+					return journalFailure(step-1, err)
 				}
 				history = compacted
 				compactions++
@@ -276,10 +281,7 @@ stepLoop:
 			return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Failure: failure}, err
 		}
 
-		totalUsage.Add(turnRes.Usage)
-		if turnRes.Usage.PromptTokens > 0 {
-			lastPromptTokens = turnRes.Usage.PromptTokens
-		}
+		lastPromptTokens = turnRes.Usage.PromptTokens
 
 		parsed := ParseAssistantOutput(
 			turnRes.Text,
@@ -289,61 +291,13 @@ stepLoop:
 			opts.Snapshot.Endpoint.AllowTextToolCalls,
 		)
 
-		if turnRes.Usage.TokensPerSec > 0 {
-			speedSum += turnRes.Usage.TokensPerSec
-			speedCount++
-		}
-		var stepCachePct float64
-		if turnRes.Usage.PromptTokens > 0 {
-			stepCachePct = float64(turnRes.Usage.CachedTokens) * 100 / float64(turnRes.Usage.PromptTokens)
-		}
-		stepEntry := StepTelemetry{
-			Step:            len(stepTelemetry) + 1,
-			Action:          summarizeStepAction(parsed.ToolCalls),
-			TokensPerSec:    turnRes.Usage.TokensPerSec,
-			TTFTMs:          turnRes.Usage.TTFTMs,
-			PromptTokens:    turnRes.Usage.PromptTokens,
-			CachedTokens:    turnRes.Usage.CachedTokens,
-			OutputTokens:    turnRes.Usage.CompletionTokens,
-			CacheHitPercent: stepCachePct,
-		}
-		stepTelemetry = append(stepTelemetry, stepEntry)
-		_ = journal.RecordStepTelemetry(stepEntry)
-		var avgSpeed float64
-		if speedCount > 0 {
-			avgSpeed = speedSum / float64(speedCount)
-		}
-		accPrompt := priorPromptTokens + totalUsage.PromptTokens
-		accCached := priorCachedTokens + totalUsage.CachedTokens
-		accOutput := priorOutputTokens + totalUsage.CompletionTokens
-		var totalCachePct float64
-		if accPrompt > 0 {
-			totalCachePct = float64(accCached) * 100 / float64(accPrompt)
-		}
-		ctxUsed := lastPromptTokens + turnRes.Usage.CompletionTokens
-		telemetrySnap := &TaskTelemetry{
-			TokensPerSec:    turnRes.Usage.TokensPerSec,
-			AvgTokensPerSec: avgSpeed,
-			TTFTMs:          turnRes.Usage.TTFTMs,
-			CacheHitPercent: totalCachePct,
-			Calls:           len(stepTelemetry),
-			PromptTokens:    accPrompt,
-			CachedTokens:    accCached,
-			OutputTokens:    accOutput,
-			ContextUsed:     ctxUsed,
-			ContextCapacity: int64(EffectiveContextWindow(opts.Snapshot.Endpoint.ContextWindow)),
-			Breakdown:       estimateContextBreakdown(history, skillsChars, ctxUsed),
-			Steps:           append([]StepTelemetry(nil), stepTelemetry...),
-		}
-		emit(Event{Type: "usage", Model: model, Usage: &turnRes.Usage, Telemetry: telemetrySnap})
-
 		assistantMsg := Message{
 			Role:      "assistant",
 			Content:   parsed.Text,
 			ToolCalls: parsed.ToolCalls,
 		}
-		if err := journal.AppendMessage(assistantMsg); err != nil {
-			return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Failure: "journal_error"}, err
+		if err := recordUsage(turnRes.Usage, summarizeStepAction(parsed.ToolCalls), JournalEntry{Kind: "message", Message: &assistantMsg}); err != nil {
+			return journalFailure(step, err)
 		}
 		history = append(history, assistantMsg)
 
@@ -360,20 +314,24 @@ stepLoop:
 				}
 				note := "Your previous tool call was rejected (" + strings.Join(parsed.Rejected, "; ") + "). Use only allowed tools with valid JSON arguments."
 				errMsg := Message{Role: "user", Content: note}
-				_ = journal.AppendMessage(errMsg)
+				if err := journal.AppendMessage(errMsg); err != nil {
+					return journalFailure(stepsUsed, err)
+				}
 				history = append(history, errMsg)
 				continue
 			}
 			repeatRejects = 0
-			if reminder, ok := reviewer.NeedsVerification(); ok && step < profile.MaxSteps {
+			if reminder, ok := reviewer.needsAnotherStep(step, profile.MaxSteps); ok {
 				emit(Event{Type: "self_review", Model: model, Text: reminder})
 				remMsg := Message{Role: "user", Content: reminder}
-				_ = journal.AppendMessage(remMsg)
+				if err := journal.AppendMessage(remMsg); err != nil {
+					return journalFailure(stepsUsed, err)
+				}
 				history = append(history, remMsg)
 				continue
 			}
-			// A previous tool preamble is never the answer to a benchmark.
-			if opts.Benchmark && parsed.Text == "" {
+			// Never substitute a previous tool preamble for a missing answer.
+			if strings.TrimSpace(parsed.Text) == "" {
 				msg := "модель не вернула итоговый ответ"
 				emit(Event{Type: "failed", Failure: "empty_answer", Text: msg})
 				return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Failure: "empty_answer"}, errors.New(msg)
@@ -415,7 +373,7 @@ stepLoop:
 						Content:    blockMsg,
 					}
 					if err := journal.AppendMessage(toolMsg); err != nil {
-						return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "journal_error"}, err
+						return journalFailure(step, err)
 					}
 					history = append(history, toolMsg)
 					if blockedRepeats >= 2 {
@@ -426,10 +384,9 @@ stepLoop:
 				}
 			}
 
-			// Gate Kotel's terminal report call when medium/high effort requires
-			// verification after code edits.
-			if tc.Function.Name == "report" && step < profile.MaxSteps {
-				if reminder, ok := reviewer.NeedsVerification(); ok {
+			// Apply the same review rule to terminal reports and direct answers.
+			if tc.Function.Name == "report" {
+				if reminder, ok := reviewer.needsAnotherStep(step, profile.MaxSteps); ok {
 					emit(Event{Type: "self_review", Model: model, Text: reminder})
 					toolMsg := Message{
 						Role:       "tool",
@@ -438,7 +395,7 @@ stepLoop:
 						Content:    reminder,
 					}
 					if err := journal.AppendMessage(toolMsg); err != nil {
-						return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "journal_error"}, err
+						return journalFailure(step, err)
 					}
 					history = append(history, toolMsg)
 					continue
@@ -448,8 +405,7 @@ stepLoop:
 			mutating := IsMutating(tc.Function.Name)
 			if mutating {
 				if err := journal.RecordIntent(tc.ID, tc.Function.Name, tc.Function.Arguments); err != nil {
-					emit(Event{Type: "failed", Failure: "journal_error", Text: err.Error()})
-					return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "journal_error"}, err
+					return journalFailure(step, err)
 				}
 			}
 
@@ -477,8 +433,7 @@ stepLoop:
 					errText = outcome.Output
 				}
 				if err := journal.RecordResult(tc.ID, tc.Function.Name, outcome.Output, errText); err != nil {
-					emit(Event{Type: "failed", Failure: "journal_error", Text: err.Error()})
-					return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "journal_error"}, err
+					return journalFailure(step, err)
 				}
 			}
 
@@ -497,7 +452,7 @@ stepLoop:
 				Content:    outcome.Output,
 			}
 			if err := journal.AppendMessage(toolMsg); err != nil {
-				return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "journal_error"}, err
+				return journalFailure(step, err)
 			}
 			history = append(history, toolMsg)
 
@@ -576,7 +531,9 @@ stepLoop:
 			Role:    "user",
 			Content: wrapPrompt,
 		}
-		_ = journal.AppendMessage(wrapMsg)
+		if err := journal.AppendMessage(wrapMsg); err != nil {
+			return journalFailure(stepsUsed, err)
+		}
 		history = append(history, wrapMsg)
 
 		thinkingOpen := false
@@ -604,7 +561,6 @@ stepLoop:
 			emit(Event{Type: "thinking_end", Title: "final-summary"})
 		}
 		if sumErr == nil {
-			totalUsage.Add(turnRes.Usage)
 			parsed := ParseAssistantOutput(turnRes.Text, turnRes.Reasoning, nil, nil, false)
 			summary := strings.TrimSpace(parsed.Text)
 			if summary == "" {
@@ -619,7 +575,9 @@ stepLoop:
 			} else {
 				summary = limitNote
 			}
-			_ = journal.AppendMessage(Message{Role: "assistant", Content: summary})
+			if err := recordUsage(turnRes.Usage, "Итог без инструментов", JournalEntry{Kind: "message", Message: &Message{Role: "assistant", Content: summary}}); err != nil {
+				return journalFailure(stepsUsed, err)
+			}
 			emit(Event{Type: "completed", Model: model, Text: summary, Usage: &totalUsage})
 			return RunResult{
 				SessionID:       sessionID,

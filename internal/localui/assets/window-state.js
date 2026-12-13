@@ -194,7 +194,10 @@ window.createWindowNotices=function({$,el,remember,paneHost,activityMark,updateP
     const close=box.parentNode?.querySelector(':scope > .am-dialog-header .am-close-x');
     const control=close?.getBoundingClientRect();
     const rect=control && box.getBoundingClientRect();
-    if(rect&&rect.height&&rect.top<control.bottom&&rect.bottom>control.top){
+    // Test the unshifted anchor on both axes, even after a previous adjustment.
+    const shift=parseFloat(box.style.getPropertyValue('--notice-clearance'))||0;
+    if(rect&&rect.height&&rect.top<control.bottom&&rect.bottom>control.top&&
+        rect.left+shift<control.right&&rect.right+shift>control.left){
       box.style.setProperty('--notice-clearance',(innerWidth-control.left)+'px');
     }else box.style.removeProperty('--notice-clearance');
   }

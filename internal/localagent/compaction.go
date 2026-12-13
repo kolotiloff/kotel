@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 )
 
 const (
@@ -60,15 +61,20 @@ func ShouldCompact(history []Message, lastPromptTokens int64, contextWindow int)
 // CompactHistory summarizes the middle of history while keeping the system prompt,
 // initial user task, and a safe recent tail (never splitting a tool_calls/tool pair).
 func CompactHistory(ctx context.Context, client LLMClient, model string, history []Message, keepTail int) ([]Message, string, bool) {
+	messages, summary, ok, _ := compactHistory(ctx, client, model, history, keepTail)
+	return messages, summary, ok
+}
+
+func compactHistory(ctx context.Context, client LLMClient, model string, history []Message, keepTail int) ([]Message, string, bool, *UsageMetrics) {
 	if len(history) < minMessagesForCompaction {
-		return history, "", false
+		return history, "", false, nil
 	}
 	if keepTail < 2 {
 		keepTail = DefaultCompactionKeepTail
 	}
 	prefixLen := 2 // system prompt + initial user prompt
 	if len(history) <= prefixLen+keepTail+1 {
-		return history, "", false
+		return history, "", false, nil
 	}
 
 	tailStart := len(history) - keepTail
@@ -78,11 +84,11 @@ func CompactHistory(ctx context.Context, client LLMClient, model string, history
 		tailStart--
 	}
 	if tailStart <= prefixLen+1 {
-		return history, "", false
+		return history, "", false, nil
 	}
 
 	middle := history[prefixLen:tailStart]
-	summary := summarizeMiddle(ctx, client, model, middle)
+	summary, usage := summarizeMiddle(ctx, client, model, middle)
 	if strings.TrimSpace(summary) == "" {
 		summary = deterministicCompactSummary(middle)
 	}
@@ -94,12 +100,12 @@ func CompactHistory(ctx context.Context, client LLMClient, model string, history
 		Content: "<compacted_history>\nEarlier conversation steps were compacted to preserve context space:\n" + summary + "\n</compacted_history>",
 	})
 	compacted = append(compacted, history[tailStart:]...)
-	return compacted, summary, true
+	return compacted, summary, true, usage
 }
 
-func summarizeMiddle(ctx context.Context, client LLMClient, model string, middle []Message) string {
+func summarizeMiddle(ctx context.Context, client LLMClient, model string, middle []Message) (string, *UsageMetrics) {
 	if client == nil || strings.TrimSpace(model) == "" {
-		return ""
+		return "", nil
 	}
 	transcript := buildCompactionTranscript(middle, 12000)
 	req := ChatRequest{
@@ -119,21 +125,32 @@ func summarizeMiddle(ctx context.Context, client LLMClient, model string, middle
 	}
 	res, err := client.StreamChat(ctx, req, StreamCallbacks{})
 	if err != nil {
-		return ""
+		return "", nil
 	}
 	parsed := ParseAssistantOutput(res.Text, res.Reasoning, nil, nil, false)
 	text := strings.TrimSpace(parsed.Text)
 	if len(text) > 3000 {
-		text = text[:3000] + "\n... [summary truncated]"
+		text = compactPrefix(text, 3000) + "\n... [summary truncated]"
 	}
-	return text
+	return text, &res.Usage
+}
+
+// Transcript limits are in bytes. Never split a UTF-8 character.
+func compactPrefix(text string, limit int) string {
+	if len(text) <= limit {
+		return text
+	}
+	for limit > 0 && !utf8.RuneStart(text[limit]) {
+		limit--
+	}
+	return text[:limit]
 }
 
 func buildCompactionTranscript(middle []Message, maxChars int) string {
 	var b strings.Builder
 	for _, m := range middle {
 		if b.Len() >= maxChars {
-			b.WriteString("\n... [earlier entries omitted]")
+			b.WriteString("\n... [remaining entries omitted]")
 			break
 		}
 		fmt.Fprintf(&b, "[%s]", m.Role)
@@ -144,14 +161,14 @@ func buildCompactionTranscript(middle []Message, maxChars int) string {
 			for _, tc := range m.ToolCalls {
 				args := tc.Function.Arguments
 				if len(args) > 200 {
-					args = args[:200] + "..."
+					args = compactPrefix(args, 200) + "..."
 				}
 				fmt.Fprintf(&b, " call:%s(%s)", tc.Function.Name, args)
 			}
 		}
 		if c := strings.TrimSpace(m.Content); c != "" {
 			if len(c) > 600 {
-				c = c[:600] + "..."
+				c = compactPrefix(c, 600) + "..."
 			}
 			b.WriteString(" ")
 			b.WriteString(c)
@@ -170,13 +187,13 @@ func deterministicCompactSummary(middle []Message) string {
 				for _, tc := range m.ToolCalls {
 					args := tc.Function.Arguments
 					if len(args) > 120 {
-						args = args[:120] + "..."
+						args = compactPrefix(args, 120) + "..."
 					}
 					lines = append(lines, fmt.Sprintf("- Ran %s(%s)", tc.Function.Name, args))
 				}
 			} else if c := strings.TrimSpace(m.Content); c != "" {
 				if len(c) > 160 {
-					c = c[:160] + "..."
+					c = compactPrefix(c, 160) + "..."
 				}
 				lines = append(lines, "- Assistant: "+c)
 			}
@@ -186,13 +203,13 @@ func deterministicCompactSummary(middle []Message) string {
 				c = c[:idx]
 			}
 			if len(c) > 140 {
-				c = c[:140] + "..."
+				c = compactPrefix(c, 140) + "..."
 			}
 			lines = append(lines, fmt.Sprintf("- Result (%s): %s", m.Name, c))
 		case "user":
 			c := strings.TrimSpace(m.Content)
 			if len(c) > 140 {
-				c = c[:140] + "..."
+				c = compactPrefix(c, 140) + "..."
 			}
 			lines = append(lines, "- Note: "+c)
 		}

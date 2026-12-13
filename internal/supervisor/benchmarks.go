@@ -151,7 +151,16 @@ func (s *Supervisor) BenchmarksStart(payload json.RawMessage) (any, error) {
 	if paused, e := s.store.Paused(); e != nil || paused {
 		return nil, errors.New("запуск агентов приостановлен")
 	}
-	partByID := indexBenchmarkParticipants(s.discoverBenchmarkParticipants())
+	// Only explicit replays can address pre-split model/preset pairs.
+	legacy := false
+	for _, id := range req.ParticipantIDs {
+		id = strings.TrimSpace(id)
+		if strings.HasPrefix(id, "local:") || strings.HasPrefix(id, "netlocal:") {
+			legacy = true
+			break
+		}
+	}
+	partByID := indexBenchmarkParticipants(s.benchmarkParticipants(legacy))
 	for _, pid := range req.ParticipantIDs {
 		p, ok := partByID[strings.TrimSpace(pid)]
 		if !ok {
@@ -258,6 +267,10 @@ func (s *Supervisor) BenchmarksRunReport(id string) (any, error) {
 }
 
 func (s *Supervisor) discoverBenchmarkParticipants() []benchmarks.Participant {
+	return s.benchmarkParticipants(false)
+}
+
+func (s *Supervisor) benchmarkParticipants(legacy bool) []benchmarks.Participant {
 	var out []benchmarks.Participant
 	// Keep saved participant IDs stable when the owner renames the computer.
 	selfID, _ := s.store.LocalComputer()
@@ -268,8 +281,8 @@ func (s *Supervisor) discoverBenchmarkParticipants() []benchmarks.Participant {
 
 	harnesses := s.harnesses(nil)
 	// 1. Local models configured on this computer (with effort variants).
+	agents, _ := s.store.ListLocalAgents()
 	if eps, err := s.store.ListLocalEndpoints(); err == nil {
-		agents, _ := s.store.ListLocalAgents()
 		for _, ep := range eps {
 			if ep.Mode == localagent.EndpointModeNetworkProxy {
 				continue
@@ -294,29 +307,35 @@ func (s *Supervisor) discoverBenchmarkParticipants() []benchmarks.Participant {
 				reason = unloadedManagedModelMsg
 			}
 			pickerName := localPickerName(ep, agents, baseName)
-			for _, pr := range presets {
-				effID := strings.TrimSpace(pr.ID)
-				if effID == "" {
-					continue
+			out = append(out, builtinComparisons(benchmarks.Participant{
+				ID: "builtin:" + selfID + ":" + ep.ID, Computer: selfName, Provider: "local", Model: ep.ID, Engine: eng,
+				Label: baseName, Sub: selfName + ", " + eng, Local: true, Available: reason == "", UnavailableReason: reason, ContextCap: ep.ContextWindow,
+			}, ep, agents)...)
+			if legacy {
+				for _, pr := range presets {
+					effID := strings.TrimSpace(pr.ID)
+					if effID == "" {
+						continue
+					}
+					effName := strings.TrimSpace(pr.Name)
+					if effName == "" {
+						effName = effID
+					}
+					out = append(out, benchmarks.Participant{
+						ID:        fmt.Sprintf("local:%s:%s:%s", selfID, ep.ID, effID),
+						Choice:    &benchmarks.PickerChoice{Group: "local:" + ep.ID, Name: pickerName, Level: effName},
+						Computer:  selfName,
+						Provider:  "local",
+						Model:     fmt.Sprintf("%s[effort=%s]", ep.ID, effID),
+						Engine:    eng,
+						Effort:    effName,
+						Label:     fmt.Sprintf("%s %s (%s)", baseName, effName, eng),
+						Sub:       fmt.Sprintf("%s, %s", selfName, eng),
+						Local:     true,
+						Available: reason == "", UnavailableReason: reason,
+						ContextCap: ep.ContextWindow,
+					})
 				}
-				effName := strings.TrimSpace(pr.Name)
-				if effName == "" {
-					effName = effID
-				}
-				out = append(out, benchmarks.Participant{
-					ID:        fmt.Sprintf("local:%s:%s:%s", selfID, ep.ID, effID),
-					Choice:    &benchmarks.PickerChoice{Group: "local:" + ep.ID, Name: pickerName, Level: effName},
-					Computer:  selfName,
-					Provider:  "local",
-					Model:     fmt.Sprintf("%s[effort=%s]", ep.ID, effID),
-					Engine:    eng,
-					Effort:    effName,
-					Label:     fmt.Sprintf("%s %s (%s)", baseName, effName, eng),
-					Sub:       fmt.Sprintf("%s, %s", selfName, eng),
-					Local:     true,
-					Available: reason == "", UnavailableReason: reason,
-					ContextCap: ep.ContextWindow,
-				})
 			}
 			// External runners own their budgets and do not consume the
 			// built-in effort presets. Expose one actual configuration each.
@@ -363,6 +382,15 @@ func (s *Supervisor) discoverBenchmarkParticipants() []benchmarks.Participant {
 				reason = "компьютер не в сети"
 			} else if !localagent.AllowsMyNetwork(nm.ShareScope) || nm.Model == "" || !validProxyPath(nm.Computer) || !validProxyPath(nm.ID) {
 				reason = "модель недоступна по сети"
+			}
+			levels, _ := localagent.NormalizeReasoningLevels(nm.ReasoningLevels)
+			ep := localagent.EndpointConfig{ID: localagent.FormatNetworkEndpointID(nm.Computer, nm.ID), Model: nm.Model, ReasoningLevels: levels, EffortPresets: localagent.DefaultEffortPresets()}
+			out = append(out, builtinComparisons(benchmarks.Participant{
+				ID: "shared-model:" + nm.Computer + ":" + nm.ID, Computer: compLabel, Provider: "local", Model: nm.ID, Engine: eng, Label: name,
+				Sub: compLabel + ", " + eng, Local: true, RemotePeer: nm.Computer, RemoteModel: nm.Model, Available: reason == "", UnavailableReason: reason,
+			}, ep, agents)...)
+			if !legacy {
+				continue
 			}
 			for _, eff := range []struct{ id, label string }{{"medium", "Medium"}, {"high", "High"}} {
 				out = append(out, benchmarks.Participant{
@@ -484,6 +512,15 @@ func (s *Supervisor) executeLocalBenchmarkTrial(ctx context.Context, in benchmar
 			Model:      ep.Model,
 			Effort:     effort,
 		},
+	}
+
+	if limits := in.Participant.Work; limits != nil {
+		snap.IndependentReasoning = true
+		snap.Agent.Effort = ""
+		snap.Agent.ReasoningEffort = effort
+		snap.Agent.MaxSteps = limits.MaxSteps
+		snap.Agent.StepTimeoutS = limits.StepTimeoutS
+		snap.Agent.Checks = limits.Checks
 	}
 
 	var (

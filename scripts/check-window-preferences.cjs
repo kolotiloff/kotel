@@ -15,11 +15,18 @@ function gate(){
 (async()=>{
   const browser=await playwright[engine].launch();
   const profile=gate(),sleep=gate(),rules=gate();
-  let failRead=false;
+  let failRead=false,sleepReads=0,otherMode="off";
   const saved={},modes=[],edits=[],errors=[],updates=[];
   try{
     const page=await browser.newPage({colorScheme:'light'});
     page.setDefaultTimeout(6000);
+    await page.addInitScript(()=>{
+      const every=window.setInterval;
+      window.setInterval=(fn,ms,...args)=>{
+        if(fn.name==='pollSleepSetting'){window.sleepTick=fn;return 0;}
+        return every(fn,ms,...args);
+      };
+    });
     page.on('pageerror',e=>errors.push(e.message));
     await page.route('**/*',async route=>{
       const req=route.request(),url=new URL(req.url());
@@ -43,7 +50,8 @@ function gate(){
           await sleep.waiting;
           return route.fulfill({json:{mode}});
         }
-        return route.fulfill({json:{mode:modes.at(-1)||'off'}});
+        sleepReads++;
+        return route.fulfill({json:{mode:modes.at(-1)||otherMode}});
       }
       if(p==='/api/project-rules'){
         edits.push(req.postDataJSON());
@@ -62,7 +70,17 @@ function gate(){
     });
     await page.goto('http://127.0.0.1:17836/#fixture');
     await page.locator('#boot-cover').waitFor({state:'hidden'});
+    await page.waitForFunction(()=>!document.querySelector('#sleep-setting').parentElement.hidden);
+    await page.evaluate(()=>window.sleepTick());
+    assert.equal(sleepReads,1,'the closed dialog needs no periodic reads');
+    otherMode='always';
     await page.click('#settings-open');
+    await page.waitForFunction(()=>document.getElementById('sleep-setting').value==='always');
+    assert.equal(sleepReads,2,'opening General picks up a change made elsewhere');
+    otherMode='off';
+    await page.evaluate(()=>Promise.all([window.sleepTick(),window.sleepTick()]));
+    assert.equal(sleepReads,3,'the picker shares a pending read');
+    assert.equal(await page.inputValue('#sleep-setting'),'off');
     const dark=page.waitForRequest(r=>r.url().endsWith('/api/window-preferences')&&r.method()==='POST'&&r.postDataJSON()['messenger-theme']==='dark');
     await page.selectOption('#theme-select','dark',{force:true});
     await dark;
@@ -71,6 +89,8 @@ function gate(){
     await page.selectOption('#sleep-setting','working',{force:true});
     await page.selectOption('#sleep-setting','always',{force:true});
     await page.click('.am-settings-nav [data-tab=project]');
+    await page.evaluate(()=>window.sleepTick());
+    assert.equal(sleepReads,3);
     const field=page.locator('#project-page-rules');
     await field.fill('Keep this change');
     await page.evaluate(()=>{

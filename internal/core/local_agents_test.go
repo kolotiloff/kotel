@@ -110,19 +110,21 @@ func TestSyncLocalProviderNewlineModelsAndRepair(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := store.SaveLocalEndpoint(localagent.EndpointConfig{
-		ID:      "ep-1",
-		Name:    "Qwen3",
-		Mode:    localagent.EndpointModeRemote,
-		BaseURL: "http://127.0.0.1:8080/v1",
-		Model:   "Qwen3-4B",
-		Engine:  localagent.EngineLlamaCpp,
+		ID:              "ep-1",
+		ReasoningLevels: "low,medium,high",
+		Name:            "Qwen3",
+		Mode:            localagent.EndpointModeRemote,
+		BaseURL:         "http://127.0.0.1:8080/v1",
+		Model:           "Qwen3-4B",
+		Engine:          localagent.EngineLlamaCpp,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.SaveLocalAgent(localagent.AgentConfig{
-		ID:         "la-qwen3",
-		Name:       "Qwen-3",
-		EndpointID: "ep-1",
+		ID:              "la-qwen3",
+		ReasoningEffort: "low",
+		Name:            "Qwen-3",
+		EndpointID:      "ep-1",
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -404,4 +406,121 @@ func TestReadyModelPreservesEditsAndNeverRecreatesEndpoint(t *testing.T) {
 	if _, ok, err := s.LocalEndpoint(start.ID); err != nil || ok {
 		t.Fatal("restored removed model", err)
 	}
+}
+
+func TestLocalModelLevelsAndAgentSettingsAfterUpdate(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.sqlite")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { s.Close() }()
+	save := func(a localagent.AgentConfig) {
+		t.Helper()
+		if e := s.SaveLocalAgent(a); e != nil {
+			t.Fatal(e)
+		}
+		if e := s.SyncLocalProvider(""); e != nil {
+			t.Fatal(e)
+		}
+	}
+	choices := func(want string) {
+		t.Helper()
+		var got string
+		if e := s.db.QueryRow(`SELECT models FROM computer_agents WHERE provider='local'`).Scan(&got); e != nil || got != want {
+			t.Fatalf("want %q, got %q: %v", want, got, e)
+		}
+	}
+	build := func(name string) (snap localagent.TaskSnapshot, err error) {
+		err = s.tx(func(tx *sql.Tx) error { var e error; snap, e = buildLocalSnapshotTx(tx, name); return e })
+		return
+	}
+	ep := localagent.EndpointConfig{ID: "ep", Name: "Base", Model: "Base", BaseURL: "http://localhost:9870/v1"}
+	if err = s.SaveLocalEndpoint(ep); err != nil {
+		t.Fatal(err)
+	}
+	a := localagent.AgentConfig{ID: "fast", Name: "Fast", EndpointID: ep.ID, MaxSteps: 12, StepTimeoutS: 43, Checks: "tests"}
+	save(a)
+	choices("fast")
+	ep.ReasoningLevels = "low, high, xhigh"
+	if err = s.SaveLocalEndpoint(ep); err != nil {
+		t.Fatal(err)
+	}
+	a.ReasoningEffort = "high"
+	save(a)
+	choices("fast[effort=high]\nfast[effort=low]\nfast[effort=xhigh]")
+	second := localagent.AgentConfig{ID: "refine", Name: "Refine", EndpointID: ep.ID, MaxSteps: 91, Checks: "both", ReasoningEffort: "low"}
+	save(second)
+	if _, err = build("fast[effort=max]"); err == nil {
+		t.Fatal("unsupported override")
+	}
+	snap, e := build("fast[effort=xhigh]")
+	if e != nil {
+		t.Fatal(e)
+	}
+	if p := localagent.ResolveEffortProfile(snap); p.MaxSteps != 12 || p.Effort != "xhigh" || p.Checks() != "tests" {
+		t.Fatal(p)
+	}
+	a.Disabled = true
+	save(a)
+	s.Close()
+	s, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	choices("refine[effort=low]\nrefine[effort=high]\nrefine[effort=xhigh]")
+	if _, err = build("fast"); err == nil {
+		t.Fatal("disabled agent started")
+	}
+	if saved, ok, e := s.LocalAgent("fast"); e != nil || !ok || !saved.Disabled || saved.StepTimeoutS != 43 || saved.Checks != "tests" || saved.ReasoningEffort != "high" {
+		t.Fatal(saved, e)
+	}
+	if picked, e := build(""); e != nil || picked.Agent.ID != "refine" || localagent.ResolveEffortProfile(picked).MaxSteps != 91 {
+		t.Fatal(picked, e)
+	}
+	second.Harness = "opencode"
+	save(second)
+	choices("refine")
+}
+
+func TestLocalReportedLevelsProtectManualEdits(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "settings.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ep := localagent.EndpointConfig{ID: "served", Name: "File", Mode: "managed", ModelPath: "file.gguf", Engine: "llama.cpp", BaseURL: "http://localhost:4100"}
+	if err := s.SaveLocalEndpoint(ep); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveLocalAgent(localagent.AgentConfig{ID: "a", Name: "Work", EndpointID: ep.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SyncLocalProvider("test-worker"); err != nil {
+		t.Fatal(err)
+	}
+	apply := func(attempt localagent.EndpointConfig, url, want string) {
+		t.Helper()
+		if err := s.RecordReportedLevels(attempt, url, "low,deep_2"); err != nil {
+			t.Fatal(err)
+		}
+		saved, ok, err := s.LocalEndpoint(ep.ID)
+		if err != nil || !ok || saved.ReasoningLevels != want {
+			t.Fatal(saved, err)
+		}
+	}
+	apply(ep, "http://localhost:4200", "")
+	wrong := ep
+	wrong.ModelPath = "old.gguf"
+	apply(wrong, ep.BaseURL, "")
+	apply(ep, ep.BaseURL, "low,deep_2")
+	var choices string
+	if err := s.db.QueryRow("SELECT models FROM computer_agents WHERE provider='local'").Scan(&choices); err != nil || choices != "a\na[effort=low]\na[effort=deep_2]" {
+		t.Fatal(choices, err)
+	}
+	ep.ReasoningLevels = "xhigh"
+	if err := s.SaveLocalEndpoint(ep); err != nil {
+		t.Fatal(err)
+	}
+	apply(ep, ep.BaseURL, "xhigh")
 }

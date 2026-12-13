@@ -130,7 +130,7 @@ echo '{"type":"turn.completed","usage":{"input_tokens":3,"output_tokens":1}}'
 		fmt.Fprintln(w, "data: [DONE]")
 	}))
 	defer endpoint.Close()
-	if e = store.SaveLocalEndpoint(localagent.EndpointConfig{ID: "fixture", Name: "Local fixture", Model: "fixture", BaseURL: endpoint.URL}); e != nil {
+	if e = store.SaveLocalEndpoint(localagent.EndpointConfig{ID: "fixture", Name: "Local fixture", Model: "fixture", ReasoningLevels: "low,medium,high", BaseURL: endpoint.URL}); e != nil {
 		t.Fatal(e)
 	}
 	eps, e := store.LocalEndpointStates()

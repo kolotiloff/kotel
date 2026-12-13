@@ -43,7 +43,7 @@ func TestHarnessInstallUpdateAndBenchmark(t *testing.T) {
 	}
 	defer store.Close()
 	s := &Supervisor{root: root, store: store}
-	if err := store.SaveLocalEndpoint(localagent.EndpointConfig{ID: "ep", Name: "Model", BaseURL: "http://localhost:7000/v1", Model: "fixture"}); err != nil {
+	if err := store.SaveLocalEndpoint(localagent.EndpointConfig{ID: "ep", Name: "Model", BaseURL: "http://localhost:7000/v1", Model: "fixture", ReasoningLevels: "low,medium,high"}); err != nil {
 		t.Fatal(err)
 	}
 	original := http.DefaultTransport

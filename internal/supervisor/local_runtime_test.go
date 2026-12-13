@@ -205,3 +205,30 @@ func TestQwen4FastNgramAutoDetectAndErrorHint(t *testing.T) {
 		t.Fatalf("expected helpful Russian n-gram hint, got %v", err)
 	}
 }
+
+func TestLocalEngineReportedLevels(t *testing.T) {
+	for _, tt := range []struct{ body, want string }{
+		{`{"chat_template_caps":{"reasoning_effort_levels":["low","high","xhigh","high"]}}`, "low,high,xhigh"},
+		{`{"chat_template_caps":{"reasoning_effort_levels":["low,high"]}}`, ""},
+		{`{"chat_template_caps":{"reasoning_effort_levels":["low","bad]"]}}`, ""},
+		{`{"chat_template_caps":{"supports_thinking":true}}`, ""},
+		{`{"broken"`, ""}, {"redirect", ""},
+	} {
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodGet || r.URL.Path != "/props" {
+				t.Error(r.Method, r.URL.Path)
+				return
+			}
+			if tt.body == "redirect" {
+				http.Redirect(w, r, "/other", http.StatusTemporaryRedirect)
+				return
+			}
+			_, _ = w.Write([]byte(tt.body))
+		}))
+		got := reportedReasoningLevels(context.Background(), s.URL)
+		s.Close()
+		if got != tt.want {
+			t.Errorf("props %s: got %q", tt.body, got)
+		}
+	}
+}

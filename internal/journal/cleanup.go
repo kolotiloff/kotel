@@ -11,6 +11,12 @@ import (
 // update helper. Other logs, user files and task history are independent.
 var helperLogName = regexp.MustCompile(`^(background|remote-update)-[0-9]+\.log$`)
 
+// IsBackgroundLog matches the temporary client logs used for network diagnostics.
+func IsBackgroundLog(name string) bool {
+	match := helperLogName.FindStringSubmatch(name)
+	return match != nil && match[1] == "background"
+}
+
 func pruneHelperLogs(root string, cutoff time.Time, active ...os.FileInfo) {
 	entries, err := os.ReadDir(root)
 	if err != nil {

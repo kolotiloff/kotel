@@ -514,12 +514,10 @@
       </div>
       <div class="am-setting-row">
         <div class="am-access-text">
-          <span>Уровни размышления</span>
-          <p id="local-ep-presets-summary" class="am-access-note">Low, Medium, High</p>
+          <label for="local-ep-levels">Уровни рассуждения</label>
+          <p class="am-access-note">Доступные на сервере уровни через запятую</p>
         </div>
-        <div class="am-actions">
-          <button id="local-ep-presets-open" type="button" aria-haspopup="dialog">Изменить</button>
-        </div>
+        <input id="local-ep-levels" type="text" autocomplete="off" placeholder="По умолчанию сервера">
       </div>
       <div class="am-setting-row">
         <div class="am-access-text">
@@ -580,25 +578,6 @@
     </div>
   </div>
 </dialog>
-<dialog id="local-presets-dialog" class="am-session-dialog" aria-labelledby="local-presets-title">
-  <div class="am-dialog-header">
-    <h3 id="local-presets-title" tabindex="-1" autofocus>Уровни размышления</h3>
-    <button id="local-presets-close" class="am-icon-btn am-close-x" type="button" aria-label="Закрыть" title="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-  </div>
-  <div class="am-dialog-body am-setup-body">
-    <p class="am-small am-muted">Настройте названия уровней, лимит шагов и обязательные проверки перед отчётом.</p>
-    <div class="am-field">
-      <div id="local-ep-presets" class="am-local-presets"></div>
-    </div>
-    <div class="am-local-presets-footer">
-      <button id="local-ep-preset-add" type="button">Добавить уровень</button>
-      <div class="am-actions">
-        <button id="local-presets-cancel" type="button">Отмена</button>
-        <button id="local-presets-save" class="am-primary" type="button">Сохранить</button>
-      </div>
-    </div>
-  </div>
-</dialog>
 <dialog id="local-agent-dialog" class="am-session-dialog" aria-labelledby="local-agent-title">
   <div class="am-dialog-header">
     <h3 id="local-agent-title" tabindex="-1" autofocus>Добавить агента</h3>
@@ -618,6 +597,33 @@
       <div class="am-setting-row">
         <div class="am-access-text"><label for="local-ag-harness">Harness</label><p id="local-harness-note" class="am-access-note" hidden>Внешний harness использует свои инструменты. Требуется полный доступ.</p></div>
         <select id="local-ag-harness"><option value="kotel">Kotel Harness</option></select>
+      </div>
+      <div id="local-ag-level-row" class="am-setting-row" hidden>
+        <label class="am-access-text" for="local-ag-level">Рассуждение модели</label>
+        <select id="local-ag-level"></select>
+      </div>
+      <div class="am-setting-row" data-kotel-harness>
+        <div class="am-access-text">
+          <label for="local-ag-steps">Максимум шагов</label>
+          <p class="am-access-note">Один шаг — один запрос к модели</p>
+        </div>
+        <input id="local-ag-steps" type="number" min="1" max="1000000" step="1" required>
+      </div>
+      <div class="am-setting-row" data-kotel-harness>
+        <label class="am-access-text" for="local-ag-timeout">Время на команду, с</label>
+        <input id="local-ag-timeout" type="number" min="1" max="86400" step="1" required>
+      </div>
+      <div class="am-setting-row" data-kotel-harness>
+        <div class="am-access-text">
+          <label for="local-ag-checks">После правок</label>
+          <p class="am-access-note">Напомнить агенту</p>
+        </div>
+        <select id="local-ag-checks">
+          <option value="none">Без напоминаний</option>
+          <option value="tests">Запустить тесты</option>
+          <option value="diff">Проверить изменения</option>
+          <option value="both">Тесты и проверка изменений</option>
+        </select>
       </div>
       <div class="am-setting-row am-local-row-top">
         <div class="am-access-text">

@@ -46,7 +46,7 @@ async function assertOpening(loader) {
       let draftStart, draftPosts = 0;
       let draftMessage = 'Первая задача';
       let archiveFrame, archivedFeed, archivedReply, releaseOlder, shortOlderRequested, mismatchedArchive=false, sharedArchive=null;
-      let archiveReads = 0;
+      let archiveReads = 0, archiveRequests = 0;
       const shortArchiveReads=[];
       let archivePosts = 0;
       let deletePosts = 0, steerPosts = 0;
@@ -137,6 +137,7 @@ async function assertOpening(loader) {
               {kind:'task',author:'owner',text:newTask.title,at:began},...newTaskItems,
             ]}});
           }
+          if (id === 'archive-1') archiveRequests++;
           if (id === 'archive-1' && archivedFeed) await archivedFeed;
           if(id==='archive-1'&&mismatchedArchive){
             mismatchedArchive=false;
@@ -809,6 +810,9 @@ async function assertOpening(loader) {
       releaseArchive();
       await own.getByText('Не удалось загрузить чат.', {exact:true}).waitFor();
       assert.equal(await page.getByRole('tab', {name:'Мой архивный чат', exact:true}).getAttribute('aria-selected'), 'true');
+      const rejectedAt=archiveRequests;
+      await archivePane.locator('iframe').evaluate(frame=>frame.contentWindow.messengerPollPane(Date.now()));
+      assert.equal(archiveRequests,rejectedAt,'a list poll cannot discard the recovery action for a cross-task reply');
       await own.getByRole('button',{name:'Повторить',exact:true}).click();
       await own.getByText('Задача: Мой архивный чат', {exact: true}).waitFor();
       await archiveOpening.waitFor({state:'hidden'});

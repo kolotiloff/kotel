@@ -46,6 +46,7 @@ func TestCLICheckRequiresExplicitTrustedEnvelope(t *testing.T) {
 		{"POST", "http://" + actionHost, "secret", `null`, 400},
 		{"POST", "http://" + actionHost, "secret", diagnosticBody + ` {}`, 400},
 		{"POST", "http://" + actionHost, "secret", strings.Replace(diagnosticBody, `"claude"`, `"other"`, 1), 400},
+		{"POST", "http://" + actionHost, "secret", strings.Replace(diagnosticBody, `"claude"`, `"local"`, 1), 400},
 		{"POST", "http://" + actionHost, "secret", strings.Replace(diagnosticBody, `/trusted/claude`, `claude`, 1), 400},
 		{"POST", "http://" + actionHost, "secret", strings.TrimSuffix(diagnosticBody, `}`) + `,"args":["-p","hello"]}`, 400},
 	} {

@@ -90,3 +90,65 @@ func TestLogTail(t *testing.T) {
 		t.Fatalf("big tail %d %v %q", len(got), err, got[:20])
 	}
 }
+
+func TestLogTailReadsOnlyClientFiles(t *testing.T) {
+	root := t.TempDir()
+	write := func(name, content string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("background-notes.log", "unrelated")
+	if _, err := logTail(root, 1); err == nil {
+		t.Error("returned a file the client did not create")
+	}
+	if err := os.Symlink(filepath.Join(root, "background-notes.log"), filepath.Join(root, "background-27.log")); err == nil {
+		if _, err := logTail(root, 1); err == nil {
+			t.Error("followed a background symlink")
+		}
+		if err := os.Symlink(filepath.Join(root, "background-notes.log"), filepath.Join(root, "events.log")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := logTail(root, 1); err == nil {
+			t.Error("followed a journal symlink")
+		}
+	}
+	write("background-31.log", "исправно\n")
+	if got, err := logTail(root, 1); err != nil || got != "исправно\n" {
+		t.Errorf("expected the client log, err=%v", err)
+	}
+}
+
+func TestLogTailOmitsOversizedFragments(t *testing.T) {
+	root := t.TempDir()
+	for _, size := range []int{maxLogBytes, 5 * maxLogBytes} {
+		for _, end := range []string{"", "\n"} {
+			raw := "Authorization: " + strings.Repeat(" ", size) + "omit-this-fragment" + end
+			if err := os.WriteFile(filepath.Join(root, "background-41.log"), []byte(raw), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if got, err := logTail(root, 10); err != nil || got == "" || strings.Contains(redactLog(got), "omit-this-fragment") {
+				t.Errorf("expected an omission for %d, err=%v", size, err)
+			}
+		}
+	}
+}
+
+func TestLastLinesBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		input string
+		count int
+		want  string
+	}{
+		{"one\ntwo\n", 1, "two\n"}, {"one\ntwo", 1, "two"}, {"one\n\n", 1, "\n"},
+		{"один\nдва\n", 10, "один\nдва\n"}, {"a\nb\nc", 2, "b\nc"},
+		{"a\nb", 0, ""}, {"", -1, ""}, {"a\n", 1, "a\n"},
+		{strings.Repeat("a", maxLogBytes) + "\nlast", 2, "last"},
+		{strings.Repeat("a", maxLogBytes), 1, strings.Repeat("a", maxLogBytes)},
+	} {
+		if got := lastLines(tc.input, tc.count); got != tc.want {
+			t.Fatalf("%d bytes, %d lines: got %d bytes, want %d", len(tc.input), tc.count, len(got), len(tc.want))
+		}
+	}
+}

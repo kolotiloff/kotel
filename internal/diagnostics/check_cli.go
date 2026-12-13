@@ -45,7 +45,7 @@ func checkCLI(ctx context.Context, provider, cli, environment, goos string, runn
 	r := CLICheck{SchemaVersion: 1, CheckedAt: time.Now().UTC().Format(time.RFC3339Nano), Provider: provider, OS: goos,
 		Version: CheckState{State: "unknown"}, Authentication: CheckState{State: "not_checked"},
 		Session: "not_checked", Compatibility: "not_checked", AuthScope: "selected_profile_and_inherited_environment"}
-	if !core.TaskProviders[provider] || !filepath.IsAbs(cli) || !filepath.IsAbs(environment) {
+	if !core.IsAgentCLI(provider) || !filepath.IsAbs(cli) || !filepath.IsAbs(environment) {
 		return r, fmt.Errorf("нужны provider claude|codex|grok-build|antigravity и явные абсолютные пути --cli и --environment")
 	}
 	canonical, err := core.CanonicalEnvironment(environment)

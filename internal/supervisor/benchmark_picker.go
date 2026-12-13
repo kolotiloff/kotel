@@ -1,7 +1,9 @@
 package supervisor
 
 import (
+	"fmt"
 	"regexp"
+	"strings"
 
 	"github.com/kolotiloff/agent-messenger/internal/benchmarks"
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
@@ -13,7 +15,7 @@ import (
 func localPickerName(ep localagent.EndpointConfig, agents []localagent.AgentConfig, fallback string) string {
 	var name string
 	for _, a := range agents {
-		if a.EndpointID != ep.ID || a.Model != "" && a.Model != ep.Model {
+		if a.Disabled || a.EndpointID != ep.ID || a.Model != "" && a.Model != ep.Model {
 			continue
 		}
 		if name != "" && name != a.Name {
@@ -73,6 +75,49 @@ func benchmarkModels(provider string, configured []string) []string {
 		}
 		levels[c.Group][c.Level] = true
 		out = append(out, opt.Model)
+	}
+	return out
+}
+
+// Each named agent can set a different step budget. Only use the public name
+// and the effective limits. Never copy the agent's instructions to a trial.
+func builtinComparisons(base benchmarks.Participant, ep localagent.EndpointConfig, agents []localagent.AgentConfig) []benchmarks.Participant {
+	var configs []localagent.AgentConfig
+	for _, a := range agents {
+		if !a.Disabled && a.EndpointID == ep.ID && (a.Harness == "" || a.Harness == "kotel") && (a.Model == "" || a.Model == ep.Model) {
+			configs = append(configs, a)
+		}
+	}
+	if len(configs) == 0 {
+		configs = []localagent.AgentConfig{{Name: base.Label}}
+	}
+	var out []benchmarks.Participant
+	for _, a := range configs {
+		group := base.ID + ":" + a.ID
+		profile := localagent.ResolveEffortProfile(localagent.NewTaskSnapshot(a, ep))
+		work := &benchmarks.WorkLimits{MaxSteps: profile.MaxSteps, StepTimeoutS: int(profile.StepTimeout.Seconds()), Checks: profile.Checks()}
+		// The chat preference must not reorder comparison columns.
+		options := strings.Split(ep.ReasoningLevels, ",")
+		for _, level := range options {
+			p := base
+			p.Work = work
+			p.ID = group + ":" + level
+			p.Label = a.Name
+			// Without an explicit preference even the first advertised level
+			// is a manual choice. The list may start with an expensive option.
+			p.Choice = &benchmarks.PickerChoice{Group: group, Name: a.Name, Peer: p.RemotePeer, Additional: level != "" && level != a.ReasoningEffort}
+			if level != "" {
+				p.Effort = strings.ToUpper(level[:1]) + level[1:]
+				if level == "xhigh" {
+					p.Effort = "Extra High"
+				}
+				p.Label += " " + p.Effort
+				p.Model += "[effort=" + level + "]"
+				p.Choice.Level = p.Effort
+			}
+			p.Label += fmt.Sprintf(" (%s, %d шаг.)", p.Engine, work.MaxSteps)
+			out = append(out, p)
+		}
 	}
 	return out
 }
