@@ -310,8 +310,7 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-agent-limits:popover-open { display:flex; flex-direction:column; overflow:hidden; }
 #am-concept .am-token-popover { padding:var(--am-space-4); }
 #am-concept .am-agent-limits-header { display:flex; flex:none; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:var(--am-gap-control); padding:var(--am-space-4) var(--am-space-4) 0; }
-#am-concept .am-agent-limits-header .am-select-trigger { flex:1 1 164px; font-size:var(--am-text-s); background:var(--am-limits-card); }
-#am-concept .am-agent-limits-header .am-select-value { margin-inline-end:auto; }
+#am-concept .am-agent-limits-header .am-select-trigger { flex:1 1 164px; }
 #am-concept .am-agent-limits-header h2 { margin:0; font-size:var(--am-text-m); font-weight:600; }
 #am-concept .am-agent-limits-body { display:grid; line-height:var(--am-switch-height); font-size:var(--am-text-s); min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:var(--am-space-4); }
 #am-concept .am-agent-limits-body:focus-visible { outline:1px solid var(--am-check); outline-offset:-1px; }
@@ -499,7 +498,7 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-machine-roles .am-machine-role { flex:none; }
 #am-concept .am-machine-role-icons { gap:var(--am-gap-line); color:var(--am-muted); }
 #am-concept .am-machine-name > :is(.am-machine-label,.am-machine-role,.am-machine-roles:is([data-form=full],[data-form=short])) { align-self:baseline; }
-#am-concept :is(.am-machine-role-icons,.am-agent-limits-header .am-select-trigger,.am-bench-choice-group-title) svg { flex:none; display:block; width:var(--am-computer-icon-size); height:var(--am-computer-icon-size); fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+#am-concept :is(.am-machine-role-icons,.am-bench-choice-group-title) svg { flex:none; display:block; width:var(--am-computer-icon-size); height:var(--am-computer-icon-size); fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
 #am-concept .am-machine-meta { margin-left:auto; display:flex; align-items:center; gap:var(--am-computer-meta-gap); flex:none; }
 #am-concept .am-machine-label { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #am-concept .am-machine-presence:not(.online) + .am-machine-label { color:var(--am-muted); }

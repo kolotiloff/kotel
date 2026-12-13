@@ -7730,7 +7730,6 @@ window.kotelWindowReady=(async () => {
   }
   const limitsTrigger=$('limits-open'),limitsMenu=$('agent-limits'),limitsComputer=$('limits-computer'),limitsBody=$('agent-limits-body');
   const limitsFilter=enhanceSelect(limitsComputer);
-  limitsFilter.prepend(computerIcon());
   function limitCard({agent,limit={}},stale,now){
     const provider=el('section',undefined,'am-agent-limits-provider');
     const head=el('header'),plan=limitPlan(limit);

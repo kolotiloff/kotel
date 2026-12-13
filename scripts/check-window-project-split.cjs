@@ -187,8 +187,10 @@ if (require.main === module) (async()=>{
     await limits.getByText('Ожидаем новый замер',{exact:true}).waitFor();
     const localLimits=limits.locator('.am-agent-limits-group');
     await localLimits.getByText('Grok Build',{exact:true}).waitFor();
-    assert.equal(await limits.locator('.am-agent-limits-header .am-select-trigger > svg path').getAttribute('d'),
-      await limitsPage.locator('.am-machine-presence.online svg path').first().getAttribute('d'));
+    const computerChoice=limits.locator('.am-agent-limits-header .am-select-trigger');
+    assert.equal(await computerChoice.locator('svg').count(),0);
+    assert.equal(await computerChoice.locator('.am-select-value').innerText(),'Этот компьютер');
+    assert.equal(await computerChoice.locator('.am-select-chevron').isVisible(),true);
     assert.ok(limitChecks.includes('claude'));
     assert.equal(await limits.getByText('Claude Code',{exact:true}).count(),0);
     assert.equal(await limits.getByText('Google Antigravity',{exact:true}).count(),0);

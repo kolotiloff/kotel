@@ -1759,6 +1759,6 @@ When the team view opens during a plain status read, immediately obtain the omit
 
 ## D-405 — One computer at a time for agent limits (T-464 / T-443)
 
-Following owner review, replace D-404's group headings with a visible computer selector. Open on this computer, keep the selection during refresh, and reset it on reopen. Show each agent in its own card. Keep status and measurements within the selected computer. The separate benchmark selector retains its multi-computer option.
+Following owner review, replace D-404's group headings with the standard text and chevron selector. Open on this computer, keep the selection during refresh, and reset it on reopen. Show each agent in its own card. Keep status and measurements within the selected computer. The separate benchmark selector retains its multi-computer option.
 
 Use a shared sliding selection for segmented controls. Reporting periods remain filters. Draggable document tabs and vertical settings navigation keep their existing roles.

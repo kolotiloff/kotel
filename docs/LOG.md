@@ -4,7 +4,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-12-12 — T-464 / T-443 — Single computer in agent limits
 
-Codex updated [PR #387](https://github.com/kolotiloff/kotel/pull/387) after visual review. Show the current computer on each open, keep the selector visible and apply common segmented controls. Tested short and scrolling layouts on synthetic data. Local review only.
+Codex updated [PR #387](https://github.com/kolotiloff/kotel/pull/387) after visual review. Show the current computer on each open, keep the selector visible and apply common segmented controls. Removed the extra selector icon. Checked 16 px from both the picker and the statistics tabs to the first card. Tested short and scrolling layouts on synthetic data. Local review only.
 
 ## 2026-12-12 — T-464 / T-443 — Usage cards and paired status
 

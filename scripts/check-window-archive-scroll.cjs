@@ -81,6 +81,11 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await menu.locator('#answer-kpi-ttft').innerText(),'1');
     assert.equal(await menu.locator('#answer-free-count').innerText(),'252');
     assert.equal(await menu.locator('[role=tab]:visible').count(), 3);
+    assert.equal(await menu.evaluate(node=>{
+      const tabs=node.querySelector('.am-telemetry-tabs').getBoundingClientRect();
+      const first=node.querySelector('.am-telemetry-kpi').getBoundingClientRect();
+      return Math.round(first.top-tabs.bottom);
+    }),16);
     await menu.locator('[data-telemetry-tab=overview]').press('ArrowRight');
     assert.equal(await menu.locator('[data-telemetry-tab=usage]').getAttribute('aria-selected'),'true');
     assert.equal(await menu.locator('#answer-usage-total').innerText(), '240');
