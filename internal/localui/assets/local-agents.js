@@ -5,6 +5,7 @@
   const state = { engines: [], endpoints: [], network_models: [], saved_bindings: [], agents: [], loaded: false, unavailable: false };
   let harnesses=[], harnessBusy='';
   const busyEndpoints = new Map();
+  const confirmedModels = new Map();
   const checkingEndpoints = new Set();
   const busyEngines = new Set();
   let enginePollTimer = null;
@@ -167,7 +168,7 @@
 
   const networkID = nm => 'net:' + nm.computer + ':' + nm.id;
   const networkName = nm => (nm.name || nm.model || nm.id) + ' (' + (nm.computer_name || nm.computer) + ')';
-  const sharedModel = nm => nm.share_scope ? ['my_network', 'all'].includes(nm.share_scope) : nm.shared;
+  const sharedModel = nm => bridge().sharedModel(nm);
   function agentEndpoint(id) {
     const network = state.network_models.find(nm => networkID(nm) === id && sharedModel(nm));
     if (network) return {name: networkName(network), reasoning_levels: network.reasoning_levels};
@@ -233,6 +234,26 @@
     }
   }
 
+  // The command reply can arrive before the broker's next presence report.
+  // Bridge only that gap. Never retry the command or keep an offline model online.
+  function forgetConfirmation(key) {
+    clearTimeout(confirmedModels.get(key)?.timer);
+    confirmedModels.delete(key);
+  }
+
+  function reconcileNetworkModels(models) {
+    for (const [key, confirmed] of confirmedModels) {
+      const model = models.find(item => networkID(item) === key);
+      if (!model?.online || model.mode !== 'managed' || model.state === confirmed.state || model.state === 'error') {
+        forgetConfirmation(key);
+      } else {
+        model.state = confirmed.state;
+        model.auto_load_blocked = confirmed.state === 'unloaded';
+      }
+    }
+    return models;
+  }
+
   function applyState(result) {
     if (!result) return;
     if (Array.isArray(result.harnesses)) harnesses = result.harnesses.map(item => {
@@ -241,12 +262,12 @@
     });
     if (Array.isArray(result.engines)) state.engines = result.engines;
     if (Array.isArray(result.endpoints)) state.endpoints = result.endpoints;
-    state.network_models = result.network_models || [];
+    state.network_models = reconcileNetworkModels(result.network_models || []);
     state.saved_bindings = result.saved_bindings || [];
     if (Array.isArray(result.agents)) state.agents = result.agents;
     state.loaded = true;
     state.unavailable = false;
-    bridge()?.setLocalAgentNames?.(state.agents);
+    bridge()?.setLocalAgentNames?.(state.agents, state.endpoints, state.network_models);
     syncDownloadPoll();
     render();
   }
@@ -403,7 +424,7 @@
       title.textContent = h.name;
       const note = document.createElement('p');
       note.className = 'am-access-note';
-      const text = {builtin:'Обновляется вместе с Котлом', installed:'Установлен', not_installed:'Для установки нужны Node.js и npm',
+      const text = {builtin:'Обновляется вместе с Котлом', installed:'Установлен', not_installed:'При необходимости Котёл установит Node.js и npm для себя',
         current:'Последняя версия', newer:'Установленная версия новее', unknown:'Не удалось проверить обновления', available:'Доступно обновление'};
       note.textContent = (harnessBusy === 'check' && h.version && h.id !== 'kotel') ? tr('Проверяем обновления…') :
         tr(text[h.state] || '') + (h.version && h.state !== 'builtin' ? ' ' + h.version : '') + (h.state === 'available' ? ' → ' + h.latest_version : '');
@@ -540,7 +561,7 @@
       }
       for (const [compLabel, items] of byComputer) {
         for (const nm of items) {
-          const key = nm.computer + ':' + nm.id;
+          const key = networkID(nm);
           const isBusy = busyEndpoints.has(key) || nm.state === 'loading' || nm.state === 'unloading';
           const isLoaded = nm.state === 'loaded';
           const switchChecked = busyEndpoints.has(key)
@@ -732,7 +753,7 @@
   async function toggleRemoteNetworkModel(nm, wantLoad) {
     const b = bridge();
     if (!b) return;
-    const key = nm.computer + ':' + nm.id;
+    const key = networkID(nm);
     const label = nm.name || nm.model || nm.id;
     busyEndpoints.set(key, wantLoad);
     b.showError?.(null);
@@ -741,8 +762,25 @@
     try {
       const route = wantLoad ? '/api/local-model-remote-load' : '/api/local-model-remote-unload';
       const timeout = wantLoad ? 200000 : 55000;
-      await b.postAPI(route, { computer: nm.computer, model_id: nm.id, force: false }, timeout);
+      const {result} = await b.postAPI(route, { computer: nm.computer, model_id: nm.id, force: false }, timeout);
+      if (!result?.ok || result.computer !== nm.computer || result.endpoint_id !== nm.id ||
+          !(wantLoad ? result.loaded && !result.unloaded : result.unloaded && !result.loaded)) {
+        throw Error(tr('Ответ не получен, результат неизвестен. Проверьте состояние, прежде чем повторять.'));
+      }
       busyEndpoints.delete(key);
+      forgetConfirmation(key);
+      const nextState = wantLoad ? 'loaded' : 'unloaded';
+      confirmedModels.set(key, {state: nextState, timer: setTimeout(() => {
+        confirmedModels.delete(key);
+        refresh();
+      }, 20000)});
+      const model = state.network_models.find(item => networkID(item) === key);
+      if (model) {
+        model.state = nextState;
+        model.auto_load_blocked = !!result.auto_load_blocked;
+      }
+      b.setLocalAgentNames?.(state.agents, state.endpoints, state.network_models);
+      render();
       b.showNotice?.(wantLoad ? ('Модель ' + label + ' загружена') : ('Модель ' + label + ' выгружена, автозагрузка приостановлена'), 'good');
       await refresh();
     } catch (err) {
@@ -792,9 +830,19 @@
     }
   }
 
+  function syncLoadPolicy() {
+    const managed = dialogMode === 'managed';
+    const policy = $('local-ep-load').value;
+    $('local-ep-load-row').hidden = !managed;
+    $('local-ep-idle-row').hidden = !managed || policy !== 'on_demand_idle';
+    const saved = state.endpoints.find(ep => ep.id === $('local-ep-id').value);
+    $('local-ep-load-note').hidden = !managed || policy === 'manual' || !saved?.auto_load_blocked || saved.runtime_state === 'loaded';
+  }
+
   function setDialogMode(mode) {
     dialogMode = mode === 'remote' ? 'remote' : 'managed';
     const isManaged = dialogMode === 'managed';
+    syncLoadPolicy();
     const tabManaged = $('local-ep-tab-managed');
     const tabRemote = $('local-ep-tab-remote');
     if (tabManaged) {
@@ -855,6 +903,10 @@
       shared_with_network: ($('local-ep-share')?.value || 'local') !== 'local',
       allow_text_tool_calls: $('local-ep-text-tools')?.getAttribute('aria-checked') === 'true',
     };
+    if (dialogMode === 'managed') {
+      ep.load_policy = $('local-ep-load').value;
+      ep.idle_minutes = Number($('local-ep-idle').value);
+    }
     // Avoid reusing the previous model's capabilities on a replacement.
     if (saved && ep.reasoning_levels.replace(/\s/g, '') === saved.reasoning_levels &&
         (ep.engine !== saved.engine || (dialogMode === 'managed' ? ep.model_path !== saved.model_path :
@@ -885,6 +937,8 @@
         ? 'Оставьте пустым, чтобы использовать контекст сервера'
         : 'Подставится после выбора файла модели';
     }
+    $('local-ep-load').value = ep?.load_policy || 'on_demand';
+    $('local-ep-idle').value = String(ep?.idle_minutes || 5);
     $('local-ep-mem').value = ep && ep.memory_mode ? ep.memory_mode : 'vram';
     if ($('local-ep-extra-args')) $('local-ep-extra-args').value = ep ? (ep.extra_args || '') : '';
     $('local-ep-levels').value = (ep?.reasoning_levels || '').split(',').join(', ');
@@ -1165,6 +1219,7 @@
     $('local-endpoint-close')?.addEventListener('click', () => $('local-endpoint-dialog')?.close());
     $('local-ep-tab-managed')?.addEventListener('click', () => setDialogMode('managed'));
     $('local-ep-tab-remote')?.addEventListener('click', () => setDialogMode('remote'));
+    $('local-ep-load')?.addEventListener('change', syncLoadPolicy);
     $('local-ep-model-pick')?.addEventListener('click', pickModelFile);
     $('local-ep-model-path')?.addEventListener('change', (ev) => inspectModelFile(ev.target.value, true));
     $('local-ep-shared')?.addEventListener('click', () => {
@@ -1189,10 +1244,7 @@
       if (tab && !$('local-agents-section').hidden) refresh();
     });
     bridge()?.setLocalModelsVersionHandler?.(() => {
-      const sec = $('local-agents-section');
-      const screen = sec && sec.closest('[data-screen]');
-      const visible = Boolean(sec && !sec.hidden && (!screen || !screen.hidden));
-      if (!visible) return;
+      // Draft availability also follows runtime changes while Settings is closed.
       if (busyEndpoints.size > 0) {
         pendingVersionSync = true;
         return;

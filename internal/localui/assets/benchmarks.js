@@ -130,6 +130,11 @@
     if (run.status === 'unverified') return '';
     const ids = run.benchmarks || [];
     const scored = ids.filter(id => Number.isFinite(run.scores?.[id]?.[pid])).length;
+    if (run.grader_version >= 3 && run.status === 'completed' && scored === ids.length) {
+      // Partial credit affects the mean score, but only a full solution passes.
+      const passed = ids.filter(id => run.scores[id][pid] === 100).length;
+      return tr('пройдено {n} из {total}').replace('{n}', passed).replace('{total}', ids.length);
+    }
     const errors = ids.filter(id => run.errors?.[id]?.[pid]).length;
     return 'оценено ' + scored + ' из ' + ids.length + (errors ? ', ошибок ' + errors : '');
   }
@@ -322,7 +327,12 @@
         row.append(lbl);
         const prev = cmp?.scores?.[bid]?.[p.id];
         if (Number.isFinite(prev)) appendChange(row, val - prev, ' ' + tr('п. п.'));
-        row.append(track, valCell);
+        const limit = run.timeouts?.[bid]?.[p.id];
+        if (val === 0 && Number.isInteger(limit) && limit > 0) {
+          row.append(el('span', 'am-bench-timeout am-muted', messages.timeoutLabel(limit, true)), valCell);
+        } else {
+          row.append(track, valCell);
+        }
         rows.append(row);
       }
       if (!rows.childNodes.length) {
@@ -767,7 +777,7 @@
     group.append(row);
   }
 
-  function renderComputerPicker() {
+  function renderComputerPicker(preserve = false) {
     const picker = $('bench-create-computer');
     const host = $('bench-create-participants');
     const local = tr('Этот компьютер');
@@ -783,6 +793,9 @@
       if (!peer && p.computer) group.name = p.computer;
       group.items.push(p);
     }
+    const priorScope = picker.value;
+    const scroll = host.scrollTop;
+    const focused = host.contains(document.activeElement) ? document.activeElement.value : null;
     picker.replaceChildren(new Option(tr('Все'), '*'), new Option(local, ''));
     const names = new Map();
     for (const [peer, group] of groups) {
@@ -791,17 +804,17 @@
       if (n > 1) group.name += ' (' + n + ')';
       if (peer) picker.append(new Option(group.name, peer));
     }
-    picker.value = '*';
-    const show = (initial) => {
+    picker.value = preserve && groups.has(priorScope) ? priorScope : '*';
+    const show = (initial, refreshing = false) => {
       const scope = picker.value;
       const keep = new Set(initial ? [] : selectedIDs(host));
       host.replaceChildren();
       const visible = scope === '*' ? [...groups.values()] : [groups.get(scope)];
       const selected = new Set();
       for (const {items} of visible) {
-        for (const p of items) if (keep.has(p.id)) selected.add(p.id);
+        for (const p of items) if (p.available && keep.has(p.id)) selected.add(p.id);
       }
-      const defaults = initial || (scope !== '*' && !selected.size);
+      const defaults = !refreshing && (initial || (scope !== '*' && !selected.size));
       for (const {name, items} of visible) {
         if (!items.length) continue;
         const group = createGroup(host, name, bridge().computerIcon());
@@ -832,7 +845,12 @@
       show(false);
       updateCreateSummary();
     };
-    show(true);
+    show(!preserve, preserve);
+    if (preserve) {
+      host.scrollTop = scroll;
+      if (focused) [...host.querySelectorAll('[role=switch]')].find(c => c.value === focused)?.focus({preventScroll:true});
+      updateCreateSummary();
+    }
   }
 
   function renderCreateModal() {
@@ -948,6 +966,8 @@
 
   function applyServerState(data) {
     if (!data) return;
+    const pickerOpen = $('bench-create-dialog')?.open;
+    const prior = pickerOpen && JSON.stringify([state.computers, state.participants]);
     state.categories = Array.isArray(data.categories) ? data.categories : [];
     state.catalog = Array.isArray(data.catalog) ? data.catalog : [];
     state.participants = Array.isArray(data.participants) ? data.participants : [];
@@ -959,6 +979,7 @@
     formatParticipants([state, ...state.localRuns]);
     trackRun(data.active || null);
     state.loaded = true;
+    if (pickerOpen && prior !== JSON.stringify([state.computers, state.participants])) renderComputerPicker(true);
 
     if (!state.selectedRunId || !state.runs.some((r) => r.id === state.selectedRunId)) {
       state.selectedRunId = state.runs[0]?.id || '';
@@ -1132,6 +1153,10 @@
     $('bench-source').addEventListener('change', event => {
       selectSource(event.target.value);
       if (!state.source) render();
+    });
+    window.addEventListener('kotel-local-models-changed', () => {
+      if (createDlg?.open) refreshState();
+      else state.loaded = false;
     });
     createDlg?.addEventListener('close', () => bridge()?.placeNoticesLayer?.());
     refreshState(true);

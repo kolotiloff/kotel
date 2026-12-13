@@ -254,9 +254,14 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 	cmd.Env = append(ProfileEnvironment(os.Environ(), task.Provider, task.Environment), adapters.TaskEnv(spec)...)
 	cmd.Env = append(cmd.Env, adapters.WorkerRunVariable+"="+spec.RunID)
 	if task.Provider == "local" {
-		if _, prepErr := s.prepareManagedLocalTask(ctx, task.ID); prepErr != nil {
+		cmd.Args = append(cmd.Args, "--wait-session")
+		_, release, prepErr := s.prepareManagedLocalTask(ctx, task.ID)
+		if prepErr != nil {
 			s.runNotStarted(runID, task.ID, prepErr.Error())
 			return
+		}
+		if release != nil {
+			defer release()
 		}
 		if proxyURL, proxyTok, pErr := s.EnsureModelProxyLoopback(); pErr == nil && proxyURL != "" {
 			cmd.Env = append(cmd.Env, "KOTEL_MODEL_PROXY_URL="+proxyURL, "KOTEL_MODEL_PROXY_TOKEN="+proxyTok)
@@ -283,9 +288,9 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 	}
 	cmd.Stdout = stdoutW
 	defer stdoutW.Close()
-	var codexIn io.WriteCloser
-	if codexStream {
-		codexIn, err = cmd.StdinPipe()
+	var workerIn io.WriteCloser
+	if codexStream || task.Provider == "local" {
+		workerIn, err = cmd.StdinPipe()
 		if err != nil {
 			_ = stdout.Close()
 			s.runNotStarted(runID, task.ID, err.Error())
@@ -296,8 +301,8 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 	defer func() {
 		if !started {
 			_ = stdout.Close()
-			if codexIn != nil {
-				_ = codexIn.Close()
+			if workerIn != nil {
+				_ = workerIn.Close()
 			}
 		}
 	}()
@@ -403,7 +408,15 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 
 		bind := func(session string) error {
 			bound = true
+			if task.Provider == "local" {
+				defer workerIn.Close()
+			}
 			if err := s.store.BindTaskSession(runID, session); err != nil {
+				return err
+			}
+			if task.Provider == "local" {
+				// A fast worker can ask for its brief immediately after session_init.
+				_, err := workerIn.Write([]byte{1})
 				return err
 			}
 			if task.Provider == "codex" {
@@ -525,7 +538,7 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 		}
 		var readErr error
 		if codexStream {
-			readErr = adapters.StreamCodexTask(codexIn, stdout, spec, task.Folder, buildinfo.Version, func(session string) error {
+			readErr = adapters.StreamCodexTask(workerIn, stdout, spec, task.Folder, buildinfo.Version, func(session string) error {
 				if err := bind(session); err != nil {
 					return err
 				}
@@ -555,7 +568,7 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 				},
 			})
 			// EOF asks the idle server to exit after its verified turn.
-			_ = codexIn.Close()
+			_ = workerIn.Close()
 		} else {
 			reader := bufio.NewReader(stdout)
 			for {

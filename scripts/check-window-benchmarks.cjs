@@ -30,7 +30,8 @@ const errors = [];
     });
     const sharedReads=[];
     let createFixture;
-    const network_models=[{id:'e',name:'Server',shared:true,computer:'pc',computer_name:'Peer'},
+    let wrongModel=false,modelCommands=0;
+    const network_models=[{id:'e',name:'Server',shared:true,mode:'managed',state:'loaded',online:true,computer:'pc',computer_name:'Peer'},
       {id:'private',name:'Other',shared:true,share_scope:'team',computer:'pc',computer_name:'Peer'}];
     const saved_bindings=[{id:'net:pc:e',name:'Server (Peer)',reasoning_levels:'low,deep_2'}];
     let savedAgent={id:'a-local',name:'Ревью',endpoint_id:'m',effort:'custom'};
@@ -110,12 +111,21 @@ const errors = [];
       if(p==='/api/local-endpoint-save'){
         const payload=req.postDataJSON();
         assert.equal(payload.context_window,0);
+        assert.equal(payload.load_policy,'on_demand_idle');
+        assert.equal(payload.idle_minutes,15);
         assert.equal(payload.base_url,'');
         assert.equal(payload.name,'Updated');
         assert.equal(payload.reasoning_levels,'low, medium, high, xhigh');
         assert.equal(Object.hasOwn(payload,'effort_presets'),false);
         savedModel={...savedModel,...payload,reasoning_levels:'low,medium,high,xhigh'};
         return route.fulfill({json:{ok:true,result:{endpoints:[savedModel],network_models}}});
+      }
+      if(p==='/api/local-model-remote-unload'||p==='/api/local-model-remote-load'){
+        assert.deepEqual(req.postDataJSON(),{computer:'pc',model_id:'e',force:false});
+        modelCommands++;
+        const loaded=p.endsWith('-load');
+        return route.fulfill({json:{ok:true,result:{ok:true,computer:'pc',endpoint_id:wrongModel?'other':'e',
+          loaded,unloaded:!loaded,auto_load_blocked:!loaded}}});
       }
       if(p==='/api/local-agent-save'){
         savedAgent={...savedAgent,...req.postDataJSON()};
@@ -279,6 +289,28 @@ const errors = [];
     assert.equal(await page.inputValue('#local-ep-ctx'),'');
     assert.equal(await page.locator('#local-ep-mem-row').evaluate(mem=>
       mem.nextElementSibling.contains(document.getElementById('local-ep-ctx'))),true);
+    const policyTrigger=page.locator('#local-ep-load + .am-select-trigger');
+    const idleTrigger=page.locator('#local-ep-idle + .am-select-trigger');
+    assert.equal(await policyTrigger.innerText(),'По запросу');
+    assert.equal(await idleTrigger.isVisible(),false);
+    await policyTrigger.click();
+    if(process.env.SCREENSHOT_DIR)await page.locator('#local-endpoint-dialog').screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-loading.png')});
+    await page.locator('#local-ep-load-menu').getByText('Только вручную',{exact:true}).click();
+    assert.equal(await idleTrigger.isVisible(),false);
+    await policyTrigger.click();
+    await page.locator('#local-ep-load-menu').getByText('По запросу с выгрузкой',{exact:true}).click();
+    assert.equal(await idleTrigger.innerText(),'5 минут простоя');
+    assert.deepEqual(await page.locator('#local-ep-idle option').allTextContents(),['1 минуту простоя','5 минут простоя','15 минут простоя','30 минут простоя']);
+    const rects=await page.locator('#local-endpoint-dialog .am-select-trigger').evaluateAll(nodes=>nodes.filter(n=>n.offsetWidth).map(n=>[n.offsetWidth,n.offsetHeight]));
+    assert.ok(rects.length>=5&&rects.every(([w,h])=>w===rects[0][0]&&h===rects[0][1]),JSON.stringify(rects));
+    if(process.env.SCREENSHOT_DIR)await page.locator('#local-endpoint-dialog').screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-idle.png')});
+    await idleTrigger.click();
+    await page.locator('#local-ep-idle-menu').getByText('15 минут простоя',{exact:true}).click();
+    await page.click('#local-ep-tab-remote');
+    assert.equal(await policyTrigger.isVisible(),false);
+    assert.equal(await idleTrigger.isVisible(),false);
+    await page.click('#local-ep-tab-managed');
+    assert.equal(await idleTrigger.innerText(),'15 минут простоя');
     await page.setViewportSize({width:900,height:550});
     const anchored=await page.locator('#local-endpoint-dialog').evaluate(dialog=>{
       const body=dialog.querySelector('.am-dialog-body');
@@ -306,6 +338,10 @@ const errors = [];
     if(process.env.SCREENSHOT_DIR)await page.locator('#local-endpoint-dialog').screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-reasoning.png')});
     await page.click('#local-ep-save');
     await page.locator('#local-endpoint-dialog').waitFor({state:'hidden'});
+    await page.click('#local-endpoints-roster button[aria-label="Настройки"]');
+    assert.equal(await policyTrigger.innerText(),'По запросу с выгрузкой');
+    assert.equal(await idleTrigger.innerText(),'15 минут простоя');
+    await page.click('#local-endpoint-close');
     await editAgent.click();
     assert.equal(await page.locator('#local-ag-level-row').isVisible(),true);
     assert.deepEqual(await page.locator('#local-ag-level option').allTextContents(),['По умолчанию сервера','Low','Medium','High','Extra High']);
@@ -345,6 +381,35 @@ const errors = [];
     await page.click('#local-ag-save');
     await agentForm.waitFor({state:'hidden'});
     await page.locator('#local-agents-roster').getByText('Server (Peer)',{exact:true}).waitFor();
+    // The remote result is newer than the last two inventory reads.
+    const remoteSwitch=page.locator('#local-endpoints-roster [role=switch][aria-label^="Server "]');
+    const refreshModels=async()=>{
+      const previous=await remoteSwitch.elementHandle();
+      await page.evaluate(()=>document.getElementById('agents-tab-local').click());
+      await previous.waitForElementState('hidden');
+    };
+    const switchState=()=>remoteSwitch.evaluate(el=>[el.getAttribute('aria-checked'),el.disabled]);
+    assert.deepEqual(await switchState(),['true',false]);
+    for(const loaded of [false,true]){
+      await remoteSwitch.click();
+      await page.locator('#toasts .am-notice-good').filter({hasText:loaded?'Server загружена':'Server выгружена'}).waitFor();
+      assert.deepEqual(await switchState(),[String(loaded),false]);
+      await refreshModels();
+      assert.deepEqual(await switchState(),[String(loaded),false]);
+      network_models[0].state=loaded?'loaded':'unloaded';
+      await refreshModels();
+      assert.deepEqual(await switchState(),[String(loaded),false]);
+    }
+    network_models[0].state='unloaded';
+    await refreshModels();
+    assert.deepEqual(await switchState(),['false',false]);
+    wrongModel=true;
+    await remoteSwitch.click();
+    await page.locator('#toasts .am-notice-bad').filter({hasText:'результат неизвестен'}).waitFor();
+    await refreshModels();
+    assert.deepEqual(await switchState(),['false',false]);
+    assert.equal(modelCommands,3);
+    await page.evaluate(()=>window.__kotelLocalAPI.showError(null));
     network_models.length=0;
     await page.locator('#local-agents-roster [role=switch]').click();
     await page.locator('#local-agents-roster [aria-checked=false]').waitFor();
@@ -394,6 +459,12 @@ const errors = [];
     assert.deepEqual(await reasons().allTextContents(),['Время ожидания истекло','Не удалось выполнить задание']);
     assert.doesNotMatch(await page.innerHTML('#bench-panel-bars'),/deadline|private/);
     const diagnostics=[
+      ['Модель загружена. Нет доступа через «Мою сеть»','Модель загружена. Нет доступа через «Мою сеть»'],
+      ['Модель выгружена. Нет доступа через «Мою сеть»','Модель выгружена. Нет доступа через «Мою сеть»'],
+      ['Загрузите модель на выбранном компьютере','Загрузите модель на выбранном компьютере'],
+      ['benchmark trial time limit (240 s)','Превышен лимит на задание (4 мин)'],
+      ['context deadline exceeded (240 s)','Время ожидания истекло через 4 мин'],
+      ['context deadline exceeded (8 s)','Время ожидания истекло через 8 с'],
       ['exec: "codex": executable file not found in $PATH','Котёл не нашёл Codex на этом компьютере'],
       ['stopped after 4 identical tool errors (run_command)','Не удалось выполнить команду после 4 попыток'],
       ['stopped after 11 identical tool errors (read_file)','Не удалось прочитать файл после 11 попыток'],
@@ -559,11 +630,20 @@ const errors = [];
       {id:'d',local:true,computer:'MacBook',label:'Orion (OpenCode)',engine:'llama.cpp',harness:'opencode',harness_version:'1.2.3'}
     ],scores:{first:{a:75,b:100,c:50,d:25},second:{a:100,b:50,c:25,d:0}},
     perf:{a:{gen_tok_s:38,gen_samples:2,ttft_ms:1750,prompt_tok_s:350},b:{gen_tok_s:19,gen_samples:2,ttft_ms:2230}}});
+    runs.push({...completed,id:'budget',grader_version:3,timeouts:{second:{a:240}}});
     runs.push(tied,{...tied,id:'different-leaders',scores:{first:{a:0,b:30},second:{a:50,b:25}},
       perf:{a:{gen_tok_s:18,gen_samples:2},b:{gen_tok_s:12,gen_samples:2}}});
     await page.click('#bench-close');
     await page.click('#bench-open');
     await page.locator('#bench-run-select option[value="tie"]').waitFor({state:'attached'});
+    await page.selectOption('#bench-run-select','budget',{force:true});
+    const budget=page.locator('#bench-panel-bars .am-bench-bar-row').last();
+    assert.equal(await budget.locator('.am-bench-timeout').innerText(),'Превышен лимит на задание (4 мин)');
+    assert.match(await budget.locator('.am-bench-bar-val').innerText(),/^0\s*%$/);
+    assert.match(await page.innerText('#bench-legend'),/пройдено 1 из 2/);
+    assert.equal(await page.locator('#bench-panel-bars .am-bench-missing, #bench-panel-bars .am-bench-status').count(),0);
+    assert.match(await page.locator('.am-bench-summary-card').first().innerText(),/50\s*%/);
+    assert.equal(await page.locator('#bench-compare-select option').count(),1);
     await page.selectOption('#bench-run-select','text-only',{force:true});
     assert.deepEqual(await page.locator('#bench-panel-bars .am-bench-group').first().locator('.am-bench-bar-label').allTextContents(),
       ['Kotel Orion High (llama.cpp)','Kotel Orion Medium (MacBook, MLX)']);
@@ -769,6 +849,23 @@ const errors = [];
     if(process.env.SCREENSHOT_DIR)await create.screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-computers.png')});
     await page.locator('#bench-create-computer-menu').getByRole('option',{name:'Все',exact:true}).click();
     assert.equal(await choices.locator('.am-bench-choice-group').count(),3);
+    const remoteChoice=createFixture.participants.at(-1);
+    const remoteToggle=choices.locator('button[value="netlocal:studio:ep:high"]');
+    const modelsChanged=()=>page.evaluate(()=>window.dispatchEvent(new Event('kotel-local-models-changed')));
+    await remoteToggle.click();
+    remoteChoice.available=false;
+    remoteChoice.unavailable_reason='Модель загружена. Нет доступа через «Мою сеть»';
+    await modelsChanged();
+    const accessHint=choices.getByText('Модель загружена. Включите доступ «Моя сеть» на Студия');
+    await accessHint.waitFor();
+    assert.ok(await remoteToggle.isDisabled());
+    assert.equal(await remoteToggle.isChecked(),false);
+    remoteChoice.available=true;
+    await modelsChanged();
+    await accessHint.waitFor({state:'detached'});
+    assert.equal(await remoteToggle.isDisabled(),false);
+    assert.equal(await remoteToggle.isChecked(),false);
+    assert.equal(await note.inputValue(),autoTitle);
     const groupIcons=await choices.locator('.am-bench-choice-group-title > svg path').evaluateAll(paths=>paths.map(p=>p.getAttribute('d')));
     assert.ok(await choices.locator('.am-bench-choice-group-title > svg').evaluateAll(icons=>
       icons.every(icon=>icon.getBoundingClientRect().width===parseFloat(getComputedStyle(icon).getPropertyValue('--am-computer-icon-size')))));

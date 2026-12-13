@@ -12,6 +12,7 @@ import (
 
 // RunOptions configures one execution of Kotel's built-in local harness.
 type RunOptions struct {
+	WaitSession                 func(context.Context) error
 	HarnessRoot, HarnessVersion string
 	SessionID                   string
 	Snapshot                    TaskSnapshot
@@ -153,6 +154,12 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 
 	emit(Event{Type: "session_init", SessionID: sessionID, Model: model})
 
+	if opts.WaitSession != nil {
+		if err := opts.WaitSession(ctx); err != nil {
+			emit(Event{Type: "failed", Failure: "session_error", Text: err.Error()})
+			return RunResult{SessionID: sessionID, Model: model, Failure: "session_error"}, err
+		}
+	}
 	history, prevSteps, unresolved, err := journal.restore()
 	if err != nil {
 		emit(Event{Type: "failed", Failure: "journal_error", Text: err.Error()})

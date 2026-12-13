@@ -524,3 +524,50 @@ func TestLocalReportedLevelsProtectManualEdits(t *testing.T) {
 	}
 	apply(ep, ep.BaseURL, "xhigh")
 }
+
+func TestModelPolicyUpgradeAndValidation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "queue.sqlite")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ep := localagent.EndpointConfig{ID: "ep", Name: "Managed", Mode: "managed", ModelPath: "test.gguf", AutoLoadBlocked: true}
+	if err := s.SaveLocalEndpoint(ep); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`ALTER TABLE local_endpoints DROP COLUMN load_policy; ALTER TABLE local_endpoints DROP COLUMN idle_minutes`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	got, ok, err := s.LocalEndpoint(ep.ID)
+	if err != nil || !ok || got.LoadPolicy != localagent.LoadOnDemand || got.IdleMinutes != 5 || !got.AutoLoadBlocked {
+		t.Fatal(got, err)
+	}
+	ep.LoadPolicy = "unexpected"
+	if s.SaveLocalEndpoint(ep) == nil {
+		t.Fatal("accepted unknown loading policy")
+	}
+	ep.LoadPolicy = localagent.LoadOnDemandIdle
+	ep.AutoLoadBlocked = false
+	ep.IdleMinutes = 7
+	if s.SaveLocalEndpoint(ep) == nil {
+		t.Fatal("accepted unsupported timeout")
+	}
+	for _, minutes := range []int{1, 5, 15, 30} {
+		ep.IdleMinutes = minutes
+		if err := s.SaveLocalEndpoint(ep); err != nil {
+			t.Fatal(err)
+		}
+		list, err := s.ListLocalEndpoints()
+		if err != nil || len(list) != 1 || list[0].IdleTimeout() != time.Duration(minutes)*time.Minute || list[0].CanAutoLoad() {
+			t.Fatal(list, err)
+		}
+	}
+}

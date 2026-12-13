@@ -362,6 +362,11 @@ func RunWithOptions(parent context.Context, root string, launcher Launcher, opti
 		sup.runModelProxyHost(ctx)
 	}()
 	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		sup.runIdleModels(ctx)
+	}()
+	wg.Add(1)
 	go func() { defer wg.Done(); sup.runTeam(ctx) }()
 	if _, disabled := launcher.(DisabledLauncher); !disabled {
 		wg.Add(1)

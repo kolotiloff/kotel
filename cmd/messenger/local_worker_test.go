@@ -58,10 +58,45 @@ func TestApplyLocalWorkerModelOverrideAllowsStandaloneOverride(t *testing.T) {
 	}
 }
 
+func TestLocalAgentSessionAcknowledgement(t *testing.T) {
+	for _, ack := range []string{"", "\x00", "\x01"} {
+		err := waitForSession(context.Background(), strings.NewReader(ack))
+		if (err == nil) != (ack == "\x01") {
+			t.Fatalf("ack %q: %v", ack, err)
+		}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := waitForSession(ctx, strings.NewReader("\x01")); err != context.Canceled {
+		t.Fatal(err)
+	}
+}
+
 func TestLocalAgentFullStackOwnerChatAndResume(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("unix socket supervisor integration test")
 	}
+	// Build the real kotel binary so supervisor launches real `kotel local-worker`.
+	binPath := filepath.Join(t.TempDir(), "kotel-e2e")
+	args := []string{"build"}
+	if runtime.GOOS == "darwin" {
+		// As in scripts/check.sh, use the system linker for Go 1.22 builds.
+		// Keep its UUID and signature intact by skipping the post-link
+		// build ID rewrite on this temporary test binary.
+		args = append(args, "-ldflags=-linkmode=external -buildid=")
+	}
+	build := exec.Command("go", append(args, "-o", binPath, ".")...)
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, out)
+	}
+
+	for _, h := range []string{"builtin", "opencode", "qwen-code"} {
+		t.Run(h, func(t *testing.T) { testLocalOwnerChat(t, binPath, h) })
+	}
+}
+
+func testLocalOwnerChat(t *testing.T, binPath, harness string) {
+	external := harness != "builtin"
 	var turnCount atomic.Int32
 	var seenMu sync.Mutex
 	var seenModels []string
@@ -107,20 +142,6 @@ func TestLocalAgentFullStackOwnerChatAndResume(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	// Build the real kotel binary so supervisor launches real `kotel local-worker`.
-	binPath := filepath.Join(t.TempDir(), "kotel-e2e")
-	args := []string{"build"}
-	if runtime.GOOS == "darwin" {
-		// As in scripts/check.sh, use the system linker for Go 1.22 builds.
-		// Keep its UUID and signature intact by skipping the post-link
-		// build ID rewrite on this temporary test binary.
-		args = append(args, "-ldflags=-linkmode=external -buildid=")
-	}
-	build := exec.Command("go", append(args, "-o", binPath, ".")...)
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("go build: %v\n%s", err, out)
-	}
-
 	fakeHome := shortRoot(t)
 	root := filepath.Join(fakeHome, "r")
 	if err := os.MkdirAll(root, 0o755); err != nil {
@@ -129,6 +150,41 @@ func TestLocalAgentFullStackOwnerChatAndResume(t *testing.T) {
 	projectDir, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
+	}
+	if external {
+		dir := filepath.Join(root, "harnesses", harness)
+		pkg := filepath.Join(dir, "1.19.6", "node_modules")
+		native := localagent.NativeHarnessPackage()
+		write := func(p, s string) {
+			if err := os.MkdirAll(filepath.Dir(p), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(p, []byte(s), 0700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		write(filepath.Join(dir, "current"), "1.19.6")
+		const input = `#!/bin/sh
+case "$(cat)" in
+  *"Второй вопрос"*) answer="Продолжаю диалог!" ;;
+  *"Привет"*) answer="Привет! Я работаю." ;;
+  *) exit 2 ;;
+esac
+`
+		if harness == "qwen-code" {
+			node, npm := localagent.PrivateNodePaths(filepath.Join(root, "harnesses"))
+			write(filepath.Join(pkg, "@qwen-code", "qwen-code", "package.json"), `{"name":"@qwen-code/qwen-code","version":"1.19.6","bin":"cli.js"}`)
+			write(filepath.Join(pkg, "@qwen-code", "qwen-code", "cli.js"), "// fixture")
+			write(npm, "// fixture")
+			write(node, input+`printf '{"type":"result","subtype":"success","result":"%s"}\n' "$answer"
+`)
+		} else {
+			write(filepath.Join(pkg, "opencode-ai", "package.json"), `{"name":"opencode-ai","version":"1.19.6","bin":{"opencode":"bin/opencode.exe"}}`)
+			write(filepath.Join(pkg, native, "package.json"), fmt.Sprintf(`{"name":"%s","version":"1.19.6"}`, native))
+			write(filepath.Join(pkg, native, "bin", "opencode"), input+`printf '{"type":"text","part":{"text":"%s"}}\n' "$answer"
+echo '{"type":"step_finish","part":{"reason":"stop"}}'
+`)
+		}
 	}
 	if eval, err := filepath.EvalSymlinks(projectDir); err == nil {
 		projectDir = eval
@@ -185,13 +241,18 @@ func TestLocalAgentFullStackOwnerChatAndResume(t *testing.T) {
 		t.Fatalf("local-endpoint-save: err=%v resp=%+v", err, resp)
 	}
 	agRaw := json.RawMessage(`{"id":"la-qwen3","name":"Qwen-3","endpoint_id":"ep-qwen3","effort":"high"}`)
+	access := ""
+	if external {
+		access = "full"
+		agRaw = json.RawMessage(fmt.Sprintf(`{"id":"la-qwen3","name":"Qwen-3","endpoint_id":"ep-qwen3","effort":"high","harness":"%s"}`, harness))
+	}
 	if resp, err := control.Call(root, control.Request{Cmd: "local-agent-save", Payload: agRaw}); err != nil || !resp.OK {
 		t.Fatalf("local-agent-save: err=%v resp=%+v", err, resp)
 	}
 
 	// Start an owner chat task using the exact selector format chosen in the UI.
 	startResp, err := control.Call(root, control.Request{
-		Cmd:          "task-owner-start",
+		Cmd: "task-owner-start", Access: access,
 		Project:      "Demo",
 		Provider:     "local",
 		Model:        "la-qwen3[effort=high]",
@@ -221,7 +282,7 @@ func TestLocalAgentFullStackOwnerChatAndResume(t *testing.T) {
 			if err == nil && (tk.State == "failed" || tk.State == "blocked" || tk.State == "interrupted") {
 				t.Fatalf("task ended in state %q (reason=%q)", tk.State, tk.FailureReason)
 			}
-			if err == nil && tk.State == "done" && turnCount.Load() >= wantTurn {
+			if err == nil && tk.State == "done" && (external || turnCount.Load() >= wantTurn) {
 				events, _, _ := store.TaskEvents("Demo", core.AudienceOwner, 0, 100)
 				var joined strings.Builder
 				for _, ev := range events {
@@ -230,8 +291,18 @@ func TestLocalAgentFullStackOwnerChatAndResume(t *testing.T) {
 						joined.WriteByte('\n')
 					}
 				}
+				if external && !strings.Contains(joined.String(), wantReply) && wantTurn == 2 {
+					time.Sleep(50 * time.Millisecond)
+					continue
+				}
 				if !strings.Contains(joined.String(), wantReply) {
 					t.Fatalf("task events=%q, want substring %q", joined.String(), wantReply)
+				}
+				if external {
+					if turnCount.Load() != 0 {
+						t.Fatal("external worker fell back to built-in client")
+					}
+					return tk
 				}
 				feed, err := store.TaskFeed(taskID)
 				if err != nil {
@@ -264,7 +335,9 @@ func TestLocalAgentFullStackOwnerChatAndResume(t *testing.T) {
 	}); err != nil || !resp.OK {
 		t.Fatalf("task-owner-note: err=%v resp=%+v", err, resp)
 	}
-	waitDone(2, "Продолжаю диалог!")
+	if tk2 := waitDone(2, "Продолжаю диалог!"); tk2.SessionID != tk1.SessionID {
+		t.Fatal("session changed on resume")
+	}
 
 	seenMu.Lock()
 	modelsCopy := append([]string(nil), seenModels...)

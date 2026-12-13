@@ -48,8 +48,11 @@ type NetworkLocalModel struct {
 	AffectedTasks   []core.LocalModelTaskRef `json:"affected_tasks,omitempty"`
 }
 
-// LocalModelOpResult is returned by local and remote Load/Unload operations.
+// LocalModelOpResult is returned by local and remote model and harness operations.
 type LocalModelOpResult struct {
+	ShareScope      string                   `json:"share_scope,omitempty"`
+	Harness         string                   `json:"harness,omitempty"`
+	Version         string                   `json:"version,omitempty"`
 	OK              bool                     `json:"ok"`
 	Computer        string                   `json:"computer,omitempty"`
 	EndpointID      string                   `json:"endpoint_id,omitempty"`
@@ -61,6 +64,8 @@ type LocalModelOpResult struct {
 }
 
 type remoteLocalModelMsg struct {
+	ShareScope string              `json:"share_scope,omitempty"`
+	Harness    string              `json:"harness,omitempty"`
 	Kind       string              `json:"kind"`
 	ID         string              `json:"id"`
 	Action     string              `json:"action,omitempty"`
@@ -126,7 +131,7 @@ func (s *Supervisor) buildPresenceLocalModels() []broker.PresenceLocalModel {
 			Model:           ep.Model,
 			Mode:            ep.Mode,
 			State:           state,
-			AutoLoadBlocked: ep.AutoLoadBlocked,
+			AutoLoadBlocked: !ep.CanAutoLoad(),
 			Shared:          scope != localagent.ShareScopeLocal,
 			ShareScope:      scope,
 			ActiveTasks:     len(active),
@@ -213,7 +218,7 @@ func (s *Supervisor) networkLocalModels(computerFilter string, includeSelf bool)
 				Model:           ep.Model,
 				Mode:            ep.Mode,
 				State:           state,
-				AutoLoadBlocked: ep.AutoLoadBlocked,
+				AutoLoadBlocked: !ep.CanAutoLoad(),
 				Shared:          scope != localagent.ShareScopeLocal,
 				ShareScope:      scope,
 				ActiveTasks:     len(active),
@@ -468,7 +473,18 @@ func (s *Supervisor) exchangeRemoteLocalModel(ctx context.Context, peer string, 
 		err := errors.New("сеть Котла не подключена")
 		return LocalModelOpResult{OK: false, Computer: peer, EndpointID: req.EndpointID, Error: err.Error()}, err
 	}
-	req.ID = randomOpToken()
+	if req.Action == installHarnessAction || req.Action == modelAccessAction {
+		if !s.store.ReportMember(network.BrokerID, network.Self, peer) {
+			return LocalModelOpResult{}, errors.New("компьютер недоступен в моей сети")
+		}
+		id, err := core.NewSessionUUID()
+		if err != nil {
+			return LocalModelOpResult{}, err
+		}
+		req.ID = id
+	} else {
+		req.ID = randomOpToken()
+	}
 	raw, err := json.Marshal(req)
 	if err != nil {
 		return LocalModelOpResult{OK: false, Computer: peer, EndpointID: req.EndpointID, Error: err.Error()}, err
@@ -506,7 +522,16 @@ func (s *Supervisor) exchangeRemoteLocalModel(ctx context.Context, peer string, 
 		}
 		res := *msg.Result
 		res.Computer = peer
+		if req.Action == installHarnessAction && res.OK && (res.Harness != req.Harness || res.Version == "") {
+			return LocalModelOpResult{}, errors.New("установка не подтверждена. Проверьте версию на выбранном компьютере")
+		}
+		if req.Action == modelAccessAction && res.OK && (res.EndpointID != req.EndpointID || res.ShareScope != req.ShareScope) {
+			return LocalModelOpResult{}, errors.New("компьютер не подтвердил изменение доступа к выбранной модели")
+		}
 		if !res.OK {
+			if (req.Action == modelAccessAction || req.Action == installHarnessAction) && strings.HasPrefix(res.Error, "неизвестное действие") {
+				return res, errors.New("обновите Котёл на выбранном компьютере для этой операции")
+			}
 			return res, errors.New(res.Error)
 		}
 		return res, nil
@@ -550,6 +575,16 @@ func (s *Supervisor) handleRemoteLocalModel(ctx context.Context, n broker.Networ
 		defer s.bg.Done()
 		var res LocalModelOpResult
 		switch msg.Action {
+		case modelAccessAction:
+			if !validModelAccessRequest(m, msg) || !s.store.ReportMember(n.BrokerID, n.Self, m.From) {
+				return
+			}
+			res = s.setModelAccess(msg.EndpointID, msg.ShareScope)
+		case installHarnessAction:
+			if !validHarnessRequest(m, msg) || !s.store.ReportMember(n.BrokerID, n.Self, m.From) {
+				return
+			}
+			res = s.installRequestedHarness(s.ctx, msg.Harness)
 		case "unload":
 			opCtx, cancel := context.WithTimeout(s.ctx, localModelUnloadWait)
 			defer cancel()

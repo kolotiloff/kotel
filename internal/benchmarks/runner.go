@@ -13,6 +13,12 @@ import (
 	"time"
 )
 
+// Only the executor's own time budget can produce this outcome. A provider
+// timeout or a cancelled run does not tell us whether the model could solve it.
+const TrialTimeLimit = 4 * time.Minute
+
+var ErrTrialTimeLimit = fmt.Errorf("benchmark trial time limit (%d s)", TrialTimeLimit/time.Second)
+
 // TrialInput is passed to the supervisor's executor for one (participant, benchmark) trial.
 type TrialInput struct {
 	RunID       string
@@ -367,6 +373,9 @@ func (r *Runner) runOneTrial(ctx context.Context, runID string, p Participant, s
 	if ctx.Err() != nil {
 		trial.Status = "cancelled"
 		trial.ErrorText = "cancelled"
+	} else if errors.Is(out.Err, ErrTrialTimeLimit) {
+		trial.Status = "failed"
+		trial.ErrorText = ErrTrialTimeLimit.Error()
 	} else if out.Err != nil {
 		trial.Status = "error"
 		trial.ErrorText = out.Err.Error()

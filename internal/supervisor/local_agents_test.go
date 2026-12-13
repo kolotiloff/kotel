@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/benchmarks"
 	"github.com/kolotiloff/agent-messenger/internal/core"
@@ -282,7 +283,7 @@ func TestPrepareManagedLocalTaskFriendlyErrorAndLiveURL(t *testing.T) {
 	}
 
 	// 1. Unloaded + AutoLoadBlocked => friendly Russian error, not raw TCP dial error.
-	_, err = sup.prepareManagedLocalTask(context.Background(), taskID)
+	_, _, err = sup.prepareManagedLocalTask(context.Background(), taskID)
 	if err == nil || !strings.Contains(err.Error(), unloadedManagedModelMsg) {
 		t.Fatalf("expected friendly unloaded model error, got %v", err)
 	}
@@ -303,7 +304,7 @@ func TestPrepareManagedLocalTaskFriendlyErrorAndLiveURL(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	_, err = sup.prepareManagedLocalTask(context.Background(), taskID)
+	_, _, err = sup.prepareManagedLocalTask(context.Background(), taskID)
 	if err == nil || !strings.Contains(err.Error(), unloadedManagedModelMsg) {
 		t.Fatalf("expected friendly error when auto-load fails, got %v", err)
 	}
@@ -312,12 +313,20 @@ func TestPrepareManagedLocalTaskFriendlyErrorAndLiveURL(t *testing.T) {
 	sup.localRT.mu.Lock()
 	sup.localRT.procs = map[string]*managedEngineProc{
 		"ep-managed-blocked": {
-			endpointID: "ep-managed-blocked",
-			state:      "loaded",
-			baseURL:    "http://127.0.0.1:54321",
+			endpointID:  "ep-managed-blocked",
+			state:       "loaded",
+			baseURL:     "http://127.0.0.1:54321",
+			idleTimeout: time.Minute,
+			idleSince:   time.Now().Add(-time.Hour),
 		},
 	}
 	sup.localRT.mu.Unlock()
+
+	// A queued task already needs the model, even before its worker can pin it.
+	sup.unloadIdleModels(time.Now())
+	if _, ok := sup.localRT.procs["ep-managed-blocked"]; !ok {
+		t.Fatal("idle check evicted a queued task's model")
+	}
 
 	// The runtime can publish its new port before the task resumes.
 	live, ok, err := store.LocalEndpoint("ep-managed-blocked")
@@ -327,10 +336,11 @@ func TestPrepareManagedLocalTaskFriendlyErrorAndLiveURL(t *testing.T) {
 	if err := store.RecordLocalModelReady(live, "http://127.0.0.1:54321", "demo"); err != nil {
 		t.Fatal(err)
 	}
-	liveURL, err := sup.prepareManagedLocalTask(context.Background(), taskID)
+	liveURL, release, err := sup.prepareManagedLocalTask(context.Background(), taskID)
 	if err != nil {
 		t.Fatalf("prepareManagedLocalTask loaded: %v", err)
 	}
+	defer release()
 	if liveURL != "http://127.0.0.1:54321" {
 		t.Fatalf("liveURL = %q, want http://127.0.0.1:54321", liveURL)
 	}
@@ -445,7 +455,7 @@ func TestLocalEndpointKeepsKeyOnlyAtSameAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, url := range []string{"http://localhost:4040/v1/", "http://localhost:4041/v1"} {
-		checked, _ := s.resolveEndpointForCheck(localagent.EndpointConfig{ID: "x", BaseURL: url})
+		checked, _, _ := s.resolveEndpointForCheck(localagent.EndpointConfig{ID: "x", BaseURL: url})
 		keep := strings.HasSuffix(url, "/")
 		if (checked.APIKey != "") != keep {
 			t.Fatal("unexpected probe key transfer")

@@ -138,6 +138,7 @@ const iconSize = icon => icon.evaluate(node => {
             agents: [...(setupAgents ? [
               {agent: 'claude', cli: '/fictional/claude', models: ['claude-sonnet-4-6']},
               {agent: 'codex', cli: '/fictional/codex', models: ['gpt-6.2-sol[effort=medium]']},
+              ...(personalChat?[{agent:'local',models:['la-fixture[effort=high]','la-network','la-external']}]:[]),
             ] : []), ...(registered ? [{agent: 'cursor', cli: '/fictional/cursor', models: []}] : []), ...(installed ? [{agent:'codex',cli:'/fictional/codex',environment:codexProfile,models:[],project_running:1,project_today:21,trust:{state:trusted?'trusted':'not_trusted',hint:'Fixture project trust'}}] : [])], tasks: [],
             coordinator_models: {antigravity:agyModels},
             coordinator: {connected, client: 'cursor-vscode', active: coordinatorActive},
@@ -283,7 +284,45 @@ const iconSize = icon => icon.evaluate(node => {
         await wizard.waitFor({state: 'hidden'});
         await page.locator('#task-draft-text').waitFor();
         await page.waitForFunction(() => document.activeElement.id === 'task-draft-text');
-        assert.equal(await page.locator('#task-draft-model').inputValue(), setupModel);
+        const draftModel=page.locator('#task-draft-model');
+        assert.equal(await draftModel.inputValue(), setupModel);
+        const updateRuntime=(state,policy='manual',blocked=false,net={})=>page.evaluate(({state,policy,blocked,net})=>window.__kotelLocalAPI.setLocalAgentNames(
+          [{id:'la-fixture',name:'Fixture',endpoint_id:'ep'},{id:'la-network',endpoint_id:'net:remote:model'},{id:'la-external',endpoint_id:'server'}],
+          [{id:'ep',mode:'managed',runtime_state:state,load_policy:policy,auto_load_blocked:blocked},{id:'server',mode:'external'}],
+          [{computer:'remote',id:'model',mode:'managed',state:'unloaded',share_scope:'my_network',auto_load_blocked:policy==='manual'||blocked,...net}]),{state,policy,blocked,net});
+        await updateRuntime('unloaded');
+        const managed=draftModel.locator('option[value^="local:la-fixture"]');
+        assert.match(await managed.textContent(),/не загружена/);
+        assert.equal(await managed.isDisabled(),true);
+        assert.equal(await draftModel.locator('option[value="local:la-network"]').isDisabled(),true);
+        assert.equal(await draftModel.locator('option[value="local:la-external"]').isDisabled(),false);
+        for(const policy of ['on_demand','on_demand_idle']){
+          await updateRuntime('unloaded',policy);
+          assert.match(await managed.textContent(),/по запросу/);
+          assert.equal(await managed.isDisabled(),false);
+          assert.equal(await draftModel.locator('option[value="local:la-network"]').isDisabled(),false);
+          await updateRuntime('unloaded',policy,true);
+          assert.equal(await managed.isDisabled(),true);
+          assert.equal(await draftModel.locator('option[value="local:la-network"]').isDisabled(),true);
+        }
+        const savedProxy=draftModel.locator('option[value="local:la-network"]');
+        for(const scope of ['local','team']){
+          await updateRuntime('loaded','manual',false,{share_scope:scope,shared:true,online:true,state:'loaded'});
+          assert.equal(await managed.isDisabled(),false);
+          assert.equal(await savedProxy.isDisabled(),true);
+          assert.match(await savedProxy.textContent(),/доступ для «Моей сети» выключен/);
+        }
+        await updateRuntime('loaded','manual',false,{online:false});
+        assert.match(await savedProxy.textContent(),/компьютер не в сети/);
+        assert.equal(await savedProxy.isDisabled(),true);
+        await updateRuntime('loaded','manual',false,{state:'loaded',share_scope:'all'});
+        assert.equal(await savedProxy.isDisabled(),false);
+        assert.equal(await managed.isDisabled(),false);
+        await draftModel.selectOption('local:la-fixture[effort=high]');
+        await updateRuntime('unloaded');
+        assert.equal(await draftModel.inputValue(),'local:la-fixture[effort=high]');
+        assert.match(await page.locator('#task-draft-status').textContent(),/Загрузите модель/);
+        await draftModel.selectOption(setupModel);
         assert.deepEqual(writes.filter(write => write.path === '/api/onboarding').slice(-3).map(write => write.body), [
           {action: 'default-model', model: setupModel}, {action: 'direct-chat'}, {action: 'dismiss'},
         ]);
@@ -920,7 +959,7 @@ const iconSize = icon => icon.evaluate(node => {
         }
         if (pathname === '/api/usage-stats') {
           if (project === 'Site') return route.fulfill({json:{
-            project,missing:['Remote'],total:{tasks:1,tokens:700,input_tokens:600,output_tokens:100},agents:[],computers:[],days:[],
+            project,missing:['Remote'],gaps:[{computer:'Remote',reason:'timeout'}],total:{tasks:1,tokens:700,input_tokens:600,output_tokens:100},agents:[],computers:[],days:[],
             recent:[otherStat],top:[otherStat],ranked:{oldest:[otherStat],fewest:[otherStat],longest:[otherStat],shortest:[otherStat]},
           }});
           if (holdFrameStats) {
@@ -1401,7 +1440,7 @@ const iconSize = icon => icon.evaluate(node => {
       await page.locator('#stats-top').getByText(otherStat.title,{exact:true}).waitFor();
       assert.match(await page.locator('#stats-total-title').textContent(),/^700 /);
       await page.locator('#stats-network-note .am-notice-icon').waitFor();
-      assert.match(await page.locator('#stats-network-note').textContent(),/Remote/);
+      assert.match(await page.locator('#stats-network-note').textContent(),/Remote.*время ожидания истекло.*только известные здесь задачи/);
       releaseFrame();holdFrameStats=null;
       // A cancelled fetch can still finish on the wire. Neither outcome
       // may replace the selected project's totals or its warning.

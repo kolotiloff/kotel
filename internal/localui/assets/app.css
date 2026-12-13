@@ -2065,6 +2065,7 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
 #am-concept .am-bench-group-name { font-size:var(--am-text-m); font-weight:400; color:var(--am-text); }
 #am-concept .am-bench-group-desc { font-size:var(--am-text-xs); color:var(--am-muted); }
 #am-concept .am-bench-missing { grid-column:3/-1; min-width:0; text-align:end; overflow-wrap:anywhere; }
+#am-concept .am-bench-timeout { grid-column:3; min-width:0; text-align:end; overflow-wrap:anywhere; }
 #am-concept .am-bench-status { margin:0; color:var(--am-update-arrow); }
 #am-concept .am-bench-rows {
   /* Reserve the scale and value together. Comparison text uses the space before the scale. */

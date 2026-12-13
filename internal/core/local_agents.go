@@ -38,6 +38,8 @@ CREATE TABLE IF NOT EXISTS local_endpoints (
  shared_with_network INTEGER NOT NULL DEFAULT 0,
  share_scope TEXT NOT NULL DEFAULT '',
  auto_load_blocked INTEGER NOT NULL DEFAULT 0,
+ load_policy TEXT NOT NULL DEFAULT 'on_demand',
+ idle_minutes INTEGER NOT NULL DEFAULT 5,
  computer TEXT NOT NULL DEFAULT '',
  updated_at TEXT NOT NULL
 );
@@ -130,6 +132,23 @@ func (s *Store) SaveLocalEndpoint(ep localagent.EndpointConfig) error {
 	} else if ep.Mode != localagent.EndpointModeNetworkProxy && ep.BaseURL == "" {
 		return errors.New("remote model endpoint requires base_url")
 	}
+	if ep.Mode != localagent.EndpointModeManaged {
+		ep.LoadPolicy, ep.IdleMinutes = "", 0
+	}
+	switch ep.LoadPolicy {
+	case "":
+		ep.LoadPolicy = localagent.LoadOnDemand
+	case localagent.LoadManual, localagent.LoadOnDemand, localagent.LoadOnDemandIdle:
+	default:
+		return errors.New("неизвестный режим загрузки модели")
+	}
+	switch ep.IdleMinutes {
+	case 0:
+		ep.IdleMinutes = localagent.DefaultIdleMinutes
+	case 1, 5, 15, 30:
+	default:
+		return errors.New("выберите время простоя 1, 5, 15 или 30 минут")
+	}
 	ep.ShareScope = localagent.NormalizeShareScope(ep.ShareScope, ep.SharedWithNetwork)
 	ep.SharedWithNetwork = ep.ShareScope != localagent.ShareScopeLocal
 	if strings.TrimSpace(ep.Engine) == "" {
@@ -156,8 +175,8 @@ func (s *Store) SaveLocalEndpoint(ep localagent.EndpointConfig) error {
 		INSERT INTO local_endpoints (
 			id, name, mode, base_url, api_key, model, model_path, engine, engine_path,
 			allow_text_tool_calls, context_window, memory_mode, extra_args, effort_presets_json, reasoning_levels,
-			shared_with_network, share_scope, auto_load_blocked, computer, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			shared_with_network, share_scope, auto_load_blocked, load_policy, idle_minutes, computer, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			name = excluded.name,
 			mode = excluded.mode,
@@ -175,12 +194,14 @@ func (s *Store) SaveLocalEndpoint(ep localagent.EndpointConfig) error {
 			reasoning_levels = excluded.reasoning_levels,
 			shared_with_network = excluded.shared_with_network,
 			share_scope = excluded.share_scope,
-			auto_load_blocked = excluded.auto_load_blocked,
+			load_policy = excluded.load_policy,
+			idle_minutes = excluded.idle_minutes,
+			auto_load_blocked = CASE WHEN local_endpoints.mode = excluded.mode THEN local_endpoints.auto_load_blocked ELSE excluded.auto_load_blocked END,
 			computer = excluded.computer,
 			updated_at = excluded.updated_at
 	`, ep.ID, ep.Name, ep.Mode, ep.BaseURL, ep.APIKey, strings.TrimSpace(ep.Model), ep.ModelPath, ep.Engine, ep.EnginePath,
 			boolInt(ep.AllowTextToolCalls), ep.ContextWindow, ep.MemoryMode, strings.TrimSpace(ep.ExtraArgs), string(presetsRaw), levels,
-			boolInt(ep.SharedWithNetwork), ep.ShareScope, boolInt(ep.AutoLoadBlocked), strings.TrimSpace(ep.Computer), now())
+			boolInt(ep.SharedWithNetwork), ep.ShareScope, boolInt(ep.AutoLoadBlocked), ep.LoadPolicy, ep.IdleMinutes, strings.TrimSpace(ep.Computer), now())
 		if err != nil {
 			return err
 		}
@@ -196,11 +217,11 @@ func (s *Store) LocalEndpoint(id string) (localagent.EndpointConfig, bool, error
 	err := s.db.QueryRow(`
 		SELECT id, name, mode, base_url, api_key, model, model_path, engine, engine_path,
 		       allow_text_tool_calls, context_window, memory_mode, extra_args, effort_presets_json, reasoning_levels,
-		       shared_with_network, share_scope, auto_load_blocked, computer
+		       shared_with_network, share_scope, auto_load_blocked, load_policy, idle_minutes, computer
 		FROM local_endpoints WHERE id = ?
 	`, strings.TrimSpace(id)).Scan(
 		&ep.ID, &ep.Name, &ep.Mode, &ep.BaseURL, &ep.APIKey, &ep.Model, &ep.ModelPath, &ep.Engine, &ep.EnginePath,
-		&allowText, &ep.ContextWindow, &ep.MemoryMode, &ep.ExtraArgs, &presetsRaw, &ep.ReasoningLevels, &shared, &ep.ShareScope, &blocked, &ep.Computer,
+		&allowText, &ep.ContextWindow, &ep.MemoryMode, &ep.ExtraArgs, &presetsRaw, &ep.ReasoningLevels, &shared, &ep.ShareScope, &blocked, &ep.LoadPolicy, &ep.IdleMinutes, &ep.Computer,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return localagent.EndpointConfig{}, false, nil
@@ -219,7 +240,7 @@ func (s *Store) LocalEndpoint(id string) (localagent.EndpointConfig, bool, error
 // LocalEndpointStates is the window watch projection. Polling must not load
 // credentials, engine options or decode effort presets several times a second.
 func (s *Store) LocalEndpointStates() ([]localagent.EndpointConfig, error) {
-	rows, err := s.db.Query(`SELECT id,mode,model_path,auto_load_blocked FROM local_endpoints WHERE mode<>?`, localagent.EndpointModeNetworkProxy)
+	rows, err := s.db.Query(`SELECT id,mode,model_path,auto_load_blocked,load_policy,idle_minutes,share_scope,shared_with_network FROM local_endpoints WHERE mode<>?`, localagent.EndpointModeNetworkProxy)
 	if err != nil {
 		return nil, err
 	}
@@ -227,7 +248,7 @@ func (s *Store) LocalEndpointStates() ([]localagent.EndpointConfig, error) {
 	var states []localagent.EndpointConfig
 	for rows.Next() {
 		var ep localagent.EndpointConfig
-		if err := rows.Scan(&ep.ID, &ep.Mode, &ep.ModelPath, &ep.AutoLoadBlocked); err != nil {
+		if err := rows.Scan(&ep.ID, &ep.Mode, &ep.ModelPath, &ep.AutoLoadBlocked, &ep.LoadPolicy, &ep.IdleMinutes, &ep.ShareScope, &ep.SharedWithNetwork); err != nil {
 			return nil, err
 		}
 		states = append(states, ep)
@@ -240,7 +261,7 @@ func (s *Store) ListLocalEndpoints() ([]localagent.EndpointConfig, error) {
 	rows, err := s.db.Query(`
 		SELECT id, name, mode, base_url, api_key, model, model_path, engine, engine_path,
 		       allow_text_tool_calls, context_window, memory_mode, extra_args, effort_presets_json, reasoning_levels,
-		       shared_with_network, share_scope, auto_load_blocked, computer
+		       shared_with_network, share_scope, auto_load_blocked, load_policy, idle_minutes, computer
 		FROM local_endpoints ORDER BY name, id
 	`)
 	if err != nil {
@@ -254,7 +275,7 @@ func (s *Store) ListLocalEndpoints() ([]localagent.EndpointConfig, error) {
 		var presetsRaw string
 		if err := rows.Scan(
 			&ep.ID, &ep.Name, &ep.Mode, &ep.BaseURL, &ep.APIKey, &ep.Model, &ep.ModelPath, &ep.Engine, &ep.EnginePath,
-			&allowText, &ep.ContextWindow, &ep.MemoryMode, &ep.ExtraArgs, &presetsRaw, &ep.ReasoningLevels, &shared, &ep.ShareScope, &blocked, &ep.Computer,
+			&allowText, &ep.ContextWindow, &ep.MemoryMode, &ep.ExtraArgs, &presetsRaw, &ep.ReasoningLevels, &shared, &ep.ShareScope, &blocked, &ep.LoadPolicy, &ep.IdleMinutes, &ep.Computer,
 		); err != nil {
 			return nil, err
 		}
@@ -282,9 +303,10 @@ func (s *Store) RecordLocalModelReady(ep localagent.EndpointConfig, baseURL, def
 		base_url=?,auto_load_blocked=0,updated_at=?,
 		model=CASE WHEN model='' THEN ? ELSE model END
 		WHERE id=? AND mode=? AND engine=? AND engine_path=? AND model_path=?
-		AND context_window=? AND memory_mode=? AND extra_args=? AND auto_load_blocked=?`,
+		AND context_window=? AND memory_mode=? AND extra_args=? AND auto_load_blocked=?
+		AND load_policy=COALESCE(NULLIF(?,''),'on_demand')`,
 		baseURL, now(), defaultModel, ep.ID, localagent.EndpointModeManaged, ep.Engine, ep.EnginePath, ep.ModelPath,
-		ep.ContextWindow, ep.MemoryMode, ep.ExtraArgs, boolInt(ep.AutoLoadBlocked))
+		ep.ContextWindow, ep.MemoryMode, ep.ExtraArgs, boolInt(ep.AutoLoadBlocked), ep.LoadPolicy)
 	if err != nil {
 		return err
 	}
@@ -294,6 +316,28 @@ func (s *Store) RecordLocalModelReady(ep localagent.EndpointConfig, baseURL, def
 	}
 	if n != 1 {
 		return errors.New("во время загрузки настройки модели изменились или модель была удалена")
+	}
+	return nil
+}
+
+// SetLocalEndpointShareScope changes only access on an existing, owned endpoint.
+// Keep the legacy flag in sync without overwriting credentials or load state.
+func (s *Store) SetLocalEndpointShareScope(id, scope string) error {
+	if !localagent.ValidShareScope(scope) || strings.TrimSpace(id) == "" {
+		return ErrRejected
+	}
+	result, err := s.db.Exec(`UPDATE local_endpoints SET share_scope = ?, shared_with_network = ?, updated_at = ?
+		WHERE id = ? AND mode IN (?, ?)`, scope, boolInt(scope != localagent.ShareScopeLocal), now(),
+		id, localagent.EndpointModeManaged, localagent.EndpointModeRemote)
+	if err != nil {
+		return err
+	}
+	count, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if count != 1 {
+		return errors.New("локальная модель не найдена на выбранном компьютере")
 	}
 	return nil
 }
@@ -550,9 +594,11 @@ func (s *Store) TaskLocalSnapshot(taskID string) (localagent.TaskSnapshot, bool,
 func (s *Store) LocalTaskLaunchSettings(id string) (localagent.TaskSnapshot, error) {
 	var agent, raw string
 	var blocked sql.NullBool
-	err := s.db.QueryRow(`SELECT t.agent_id,t.snapshot_json,e.auto_load_blocked
+	var policy sql.NullString
+	var minutes sql.NullInt64
+	err := s.db.QueryRow(`SELECT t.agent_id,t.snapshot_json,e.auto_load_blocked,e.load_policy,e.idle_minutes
  FROM task_local_snapshots t LEFT JOIN local_endpoints e ON e.id=json_extract(t.snapshot_json,'$.endpoint.id')
- WHERE t.task_id=?`, strings.TrimSpace(id)).Scan(&agent, &raw, &blocked)
+ WHERE t.task_id=?`, strings.TrimSpace(id)).Scan(&agent, &raw, &blocked, &policy, &minutes)
 	if errors.Is(err, sql.ErrNoRows) {
 		return localagent.TaskSnapshot{}, fmt.Errorf("%w: local task settings unavailable", ErrRejected)
 	}
@@ -565,6 +611,8 @@ func (s *Store) LocalTaskLaunchSettings(id string) (localagent.TaskSnapshot, err
 	}
 	if blocked.Valid {
 		snap.Endpoint.AutoLoadBlocked = blocked.Bool
+		snap.Endpoint.LoadPolicy = policy.String
+		snap.Endpoint.IdleMinutes = int(minutes.Int64)
 	}
 	return snap, nil
 }
@@ -660,11 +708,11 @@ func buildLocalSnapshotTx(tx *sql.Tx, agentSelector string) (localagent.TaskSnap
 	var allowText, shared, blocked int
 	var presetsRaw string
 	err = tx.QueryRow(`
-		SELECT id, name, mode, base_url, api_key, model, model_path, engine, engine_path, allow_text_tool_calls, context_window, memory_mode, effort_presets_json, reasoning_levels, shared_with_network, share_scope, auto_load_blocked, computer
+		SELECT id, name, mode, base_url, api_key, model, model_path, engine, engine_path, allow_text_tool_calls, context_window, memory_mode, effort_presets_json, reasoning_levels, shared_with_network, share_scope, auto_load_blocked, load_policy, idle_minutes, computer
 		FROM local_endpoints WHERE id = ?
 	`, a.EndpointID).Scan(
 		&ep.ID, &ep.Name, &ep.Mode, &ep.BaseURL, &ep.APIKey, &ep.Model, &ep.ModelPath, &ep.Engine, &ep.EnginePath,
-		&allowText, &ep.ContextWindow, &ep.MemoryMode, &presetsRaw, &ep.ReasoningLevels, &shared, &ep.ShareScope, &blocked, &ep.Computer,
+		&allowText, &ep.ContextWindow, &ep.MemoryMode, &presetsRaw, &ep.ReasoningLevels, &shared, &ep.ShareScope, &blocked, &ep.LoadPolicy, &ep.IdleMinutes, &ep.Computer,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return localagent.TaskSnapshot{}, fmt.Errorf("%w: model endpoint %q for local agent %q not found", ErrRejected, a.EndpointID, a.Name)

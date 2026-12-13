@@ -92,6 +92,11 @@ func (s *Supervisor) installHarnessVersion(ctx context.Context, id, name, pkg st
 	root := filepath.Join(s.root, "harnesses")
 	dest := filepath.Join(root, id)
 	if old, entry := localagent.ResolveHarness(root, id, ""); old != "" && !buildinfo.Older(old, latest) {
+		if len(localagent.HarnessProgram(root, id, entry)) == 0 {
+			if _, _, err := harnessNodeTools(ctx, root, report); err != nil {
+				return err
+			}
+		}
 		return checkHarnessExecutable(ctx, id, name, entry, old, root)
 	}
 	if err := os.MkdirAll(dest, 0700); err != nil {
@@ -103,9 +108,9 @@ func (s *Supervisor) installHarnessVersion(ctx context.Context, id, name, pkg st
 	}
 	defer os.RemoveAll(stage)
 	args := []string{"install", "--prefix", stage, "--ignore-scripts", "--no-fund", "--no-audit", "--no-save", "--registry=https://registry.npmjs.org"}
-	npm, node := localagent.NodeTool("npm"), localagent.NodeTool("node")
-	if npm == "" || node == "" {
-		return errors.New("для установки нужен Node.js с npm")
+	node, npm, err := harnessNodeTools(ctx, root, report)
+	if err != nil {
+		return err
 	}
 	archives, err := os.MkdirTemp(root, ".download-")
 	if err != nil {
@@ -118,10 +123,12 @@ func (s *Supervisor) installHarnessVersion(ctx context.Context, id, name, pkg st
 	}
 	args = append(args, paths...)
 	report(0, 0, "installing")
-	if runtime.GOOS == "windows" {
-		dir := filepath.Dir(npm)
+	if runtime.GOOS == "windows" && filepath.Base(npm) != "npm-cli.js" {
+		npm = filepath.Join(filepath.Dir(npm), "node_modules", "npm", "bin", "npm-cli.js")
+	}
+	if filepath.Base(npm) == "npm-cli.js" {
+		args = append([]string{npm}, args...)
 		npm = node
-		args = append([]string{filepath.Join(dir, "node_modules", "npm", "bin", "npm-cli.js")}, args...)
 	}
 	cmd := exec.Command(npm, args...)
 	cmd.Dir = stage
@@ -146,7 +153,7 @@ func (s *Supervisor) installHarnessVersion(ctx context.Context, id, name, pkg st
 // Check the version of the actual entry point before changing current.
 // The manifest and a successful exit alone cannot confirm a matching build.
 func checkHarnessExecutable(ctx context.Context, id, name, entry, version, root string) error {
-	program := localagent.HarnessProgram(id, entry)
+	program := localagent.HarnessProgram(root, id, entry)
 	if len(program) == 0 {
 		return errors.New("не удалось найти исполняемый файл harness")
 	}

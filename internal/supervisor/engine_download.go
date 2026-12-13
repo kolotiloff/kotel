@@ -296,6 +296,10 @@ func installGitHubEngine(
 }
 
 func extractTarGz(archivePath, destDir string) error {
+	return extractTarGzFiles(archivePath, destDir, nil)
+}
+
+func extractTarGzFiles(archivePath, destDir string, include func(string) bool) error {
 	f, err := os.Open(archivePath)
 	if err != nil {
 		return err
@@ -315,6 +319,9 @@ func extractTarGz(archivePath, destDir string) error {
 		}
 		if err != nil {
 			return err
+		}
+		if include != nil && (hdr.Typeflag != tar.TypeReg || !include(hdr.Name)) {
+			continue
 		}
 		target := filepath.Join(destDir, filepath.Clean(hdr.Name))
 		if !strings.HasPrefix(filepath.Clean(target)+string(os.PathSeparator), cleanDest) && filepath.Clean(target) != filepath.Clean(destDir) {
@@ -356,6 +363,10 @@ func extractTarGz(archivePath, destDir string) error {
 }
 
 func extractZip(archivePath, destDir string) error {
+	return extractZipFiles(archivePath, destDir, nil)
+}
+
+func extractZipFiles(archivePath, destDir string, include func(string) bool) error {
 	r, err := zip.OpenReader(archivePath)
 	if err != nil {
 		return err
@@ -363,6 +374,9 @@ func extractZip(archivePath, destDir string) error {
 	defer r.Close()
 	cleanDest := filepath.Clean(destDir) + string(os.PathSeparator)
 	for _, f := range r.File {
+		if include != nil && (!f.Mode().IsRegular() || !include(f.Name)) {
+			continue
+		}
 		target := filepath.Join(destDir, filepath.Clean(f.Name))
 		if !strings.HasPrefix(filepath.Clean(target)+string(os.PathSeparator), cleanDest) && filepath.Clean(target) != filepath.Clean(destDir) {
 			continue

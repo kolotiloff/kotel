@@ -190,7 +190,7 @@ func (s *Supervisor) localModelsFingerprint() string {
 				if ep.Mode == localagent.EndpointModeManaged || (ep.Mode == "" && ep.ModelPath != "") {
 					state = s.LocalModelRuntime(ep).State
 				}
-				parts = append(parts, fmt.Sprintf("self:%s:%s:%t", ep.ID, state, ep.AutoLoadBlocked))
+				parts = append(parts, fmt.Sprintf("self:%s:%s:%t:%s", ep.ID, state, !ep.CanAutoLoad(), localagent.NormalizeShareScope(ep.ShareScope, ep.SharedWithNetwork)))
 			}
 		}
 	}
@@ -199,7 +199,7 @@ func (s *Supervisor) localModelsFingerprint() string {
 		for _, p := range status.Peers {
 			online := p.Age >= 0 && p.Age < 60
 			for _, lm := range p.LocalModels {
-				parts = append(parts, fmt.Sprintf("peer:%s:%t:%s:%s:%d:%d", p.ID, online, lm.ID, lm.State, lm.ActiveTasks, lm.BusyQueue))
+				parts = append(parts, fmt.Sprintf("peer:%s:%t:%s:%s:%t:%d:%d:%s", p.ID, online, lm.ID, lm.State, lm.AutoLoadBlocked, lm.ActiveTasks, lm.BusyQueue, localagent.NormalizeShareScope(lm.ShareScope, lm.Shared)))
 			}
 		}
 	}

@@ -78,13 +78,19 @@ type UsageDayAgent struct {
 	Output int64  `json:"output_tokens"`
 }
 
+type UsageGap struct {
+	Computer string `json:"computer"`
+	Reason   string `json:"reason"`
+}
+
 // UsageStats is the window's statistics page.
 type UsageStats struct {
-	Reported int      `json:"reported,omitempty"`
-	Missing  []string `json:"missing,omitempty"`
-	Since    string   `json:"since"`
-	Project  string   `json:"project,omitempty"`
-	Projects []string `json:"projects,omitempty"`
+	Reported int        `json:"reported,omitempty"`
+	Missing  []string   `json:"missing,omitempty"`
+	Gaps     []UsageGap `json:"gaps,omitempty"`
+	Since    string     `json:"since"`
+	Project  string     `json:"project,omitempty"`
+	Projects []string   `json:"projects,omitempty"`
 	// Computer names the computer the page is limited to; empty for the
 	// whole network.
 	Computer  string       `json:"computer,omitempty"`
@@ -328,6 +334,18 @@ func (s *Store) UsageStatsWithReports(since time.Time, loc *time.Location, compu
 					continue
 				}
 				if r.Usage == nil || p.Reconnecting || p.Ready == nil || !p.Ready.SharedReports || !containsProjects(p.Ready.Projects, r.Projects) {
+					reason := r.Unavailable
+					switch {
+					case p.Reconnecting || p.Ready == nil:
+						reason = "unavailable"
+					case !p.Ready.SharedReports:
+						reason = "unsupported"
+					case !containsProjects(p.Ready.Projects, r.Projects):
+						reason = "projects"
+					case reason == "":
+						reason = "unavailable"
+					}
+					out.Gaps = append(out.Gaps, UsageGap{Computer: p.Name, Reason: reason})
 					out.Missing = append(out.Missing, p.Name)
 					continue
 				}

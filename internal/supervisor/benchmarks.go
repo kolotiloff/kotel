@@ -303,7 +303,7 @@ func (s *Supervisor) benchmarkParticipants(legacy bool) []benchmarks.Participant
 				baseName = ep.ID
 			}
 			reason := ""
-			if ep.Mode == localagent.EndpointModeManaged && ep.AutoLoadBlocked && s.LocalModelRuntime(ep).State != "loaded" {
+			if ep.Mode == localagent.EndpointModeManaged && !ep.CanAutoLoad() && s.LocalModelRuntime(ep).State != "loaded" {
 				reason = unloadedManagedModelMsg
 			}
 			pickerName := localPickerName(ep, agents, baseName)
@@ -377,12 +377,7 @@ func (s *Supervisor) benchmarkParticipants(legacy bool) []benchmarks.Participant
 			if compLabel == "" {
 				compLabel = nm.Computer
 			}
-			reason := ""
-			if !nm.Online {
-				reason = "компьютер не в сети"
-			} else if !localagent.AllowsMyNetwork(nm.ShareScope) || nm.Model == "" || !validProxyPath(nm.Computer) || !validProxyPath(nm.ID) {
-				reason = "модель недоступна по сети"
-			}
+			reason := networkBenchmarkReason(nm)
 			levels, _ := localagent.NormalizeReasoningLevels(nm.ReasoningLevels)
 			ep := localagent.EndpointConfig{ID: localagent.FormatNetworkEndpointID(nm.Computer, nm.ID), Model: nm.Model, ReasoningLevels: levels, EffortPresets: localagent.DefaultEffortPresets()}
 			out = append(out, builtinComparisons(benchmarks.Participant{
@@ -450,13 +445,10 @@ func (s *Supervisor) benchmarkParticipants(legacy bool) []benchmarks.Participant
 }
 
 func (s *Supervisor) executeBenchmarkTrial(ctx context.Context, in benchmarks.TrialInput) benchmarks.TrialOutput {
-	trialCtx, cancel := context.WithTimeout(ctx, 4*time.Minute)
-	defer cancel()
-
 	if in.Participant.Provider == "local" {
-		return s.executeLocalBenchmarkTrial(trialCtx, in)
+		return s.executeLocalBenchmarkTrial(ctx, in)
 	}
-	return s.executeCloudBenchmarkTrial(trialCtx, in)
+	return s.executeCloudBenchmarkTrial(ctx, in)
 }
 
 func (s *Supervisor) executeLocalBenchmarkTrial(ctx context.Context, in benchmarks.TrialInput) benchmarks.TrialOutput {
@@ -486,20 +478,13 @@ func (s *Supervisor) executeLocalBenchmarkTrial(ctx context.Context, in benchmar
 		ep = item
 	}
 	if ep.Mode == localagent.EndpointModeManaged {
-		rt := s.LocalModelRuntime(ep)
-		if rt.State != "loaded" || strings.TrimSpace(rt.BaseURL) == "" {
-			if ep.AutoLoadBlocked {
-				return benchmarks.TrialOutput{Err: errors.New("модель выгружена — включите её в Настройках → Модели")}
-			}
-			if _, lErr := s.LoadLocalModel(ctx, ep.ID); lErr != nil {
-				return benchmarks.TrialOutput{Err: lErr}
-			}
-			rt = s.LocalModelRuntime(ep)
-			if rt.State != "loaded" || rt.BaseURL == "" {
-				return benchmarks.TrialOutput{Err: errors.New("модель не подтвердила загрузку")}
-			}
+		// Model preparation has its own budget and does not consume trial time.
+		url, release, err := s.acquireManagedModel(ctx, ep, benchmarks.TrialTimeLimit)
+		if err != nil {
+			return benchmarks.TrialOutput{Err: err}
 		}
-		ep.BaseURL = rt.BaseURL
+		defer release()
+		ep.BaseURL = url
 	}
 
 	snap := localagent.TaskSnapshot{
@@ -527,8 +512,10 @@ func (s *Supervisor) executeLocalBenchmarkTrial(ctx context.Context, in benchmar
 		firstTTFT int64
 		genTokS   float64
 	)
+	trialCtx, cancel := context.WithTimeoutCause(ctx, benchmarks.TrialTimeLimit, benchmarks.ErrTrialTimeLimit)
+	defer cancel()
 	started := time.Now()
-	res, err := localagent.Run(ctx, localagent.RunOptions{
+	res, err := localagent.Run(trialCtx, localagent.RunOptions{
 		Workspace:      in.Workspace,
 		HarnessRoot:    filepath.Join(s.root, "harnesses"),
 		HarnessVersion: in.Participant.HarnessVersion,
@@ -559,10 +546,35 @@ func (s *Supervisor) executeLocalBenchmarkTrial(ctx context.Context, in benchmar
 		Err:               err,
 	}
 	out.GenTokS = genTokS
-	if err == nil && !res.Completed {
+	if context.Cause(trialCtx) == benchmarks.ErrTrialTimeLimit {
+		out.Err = benchmarks.ErrTrialTimeLimit
+	} else if err == nil && !res.Completed {
 		out.Err = errors.New("модель не подтвердила завершение")
 	}
 	return out
+}
+
+func networkBenchmarkReason(nm NetworkLocalModel) string {
+	switch {
+	case !nm.Online:
+		return "компьютер не в сети"
+	case !localagent.AllowsMyNetwork(nm.ShareScope):
+		switch nm.State {
+		case "loaded":
+			return "Модель загружена. Нет доступа через «Мою сеть»"
+		case "unloaded":
+			return "Модель выгружена. Нет доступа через «Мою сеть»"
+		}
+		return "Нет доступа через «Мою сеть»"
+	case strings.TrimSpace(nm.Model) == "":
+		return "Компьютер не передал имя модели"
+	case !validProxyPath(nm.Computer) || !validProxyPath(nm.ID):
+		return "некорректный адрес модели"
+	case nm.Mode == localagent.EndpointModeManaged && nm.State != "loaded" && nm.AutoLoadBlocked:
+		return "Загрузите модель на выбранном компьютере"
+	default:
+		return ""
+	}
 }
 
 func validProxyPath(id string) bool {
@@ -616,8 +628,11 @@ func (s *Supervisor) executeCloudBenchmarkTrial(ctx context.Context, in benchmar
 		}
 		scanned <- sc.Err()
 	}()
+	trialCtx, cancel := context.WithTimeoutCause(ctx, benchmarks.TrialTimeLimit, benchmarks.ErrTrialTimeLimit)
+	defer cancel()
 	started := time.Now()
-	err = platform.RunChildGroup(ctx, cmd)
+	err = platform.RunChildGroup(trialCtx, cmd)
+	cause := context.Cause(trialCtx)
 	writer.Close()
 	scanErr := <-scanned
 	out := benchmarks.TrialOutput{Reply: result.ReplyText, DurationMs: time.Since(started).Milliseconds(), ContextWindow: int(result.ContextCapacity)}
@@ -625,8 +640,8 @@ func (s *Supervisor) executeCloudBenchmarkTrial(ctx context.Context, in benchmar
 		out.InputTokens, out.CachedInputTokens, out.OutputTokens, out.ReportedCostUSD = u.Input, u.Cached, u.Output, u.Cost
 	}
 	switch {
-	case ctx.Err() != nil:
-		out.Err = ctx.Err()
+	case cause != nil:
+		out.Err = cause
 	case scanErr != nil:
 		out.Err = errors.New("не удалось прочитать поток событий агента")
 	case err != nil:

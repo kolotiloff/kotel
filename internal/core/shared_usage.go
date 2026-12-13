@@ -162,6 +162,7 @@ func (s *Store) ReadSharedUsage(broker, self, peer string, q SharedUsageQuery) (
 // These reports live only for one window request. Match the membership,
 // source and project again before replacing a local sender's totals.
 type ScopedUsageReport struct {
+	Unavailable  string
 	Broker, Self string
 	Projects     []string
 	Usage        *SharedUsage

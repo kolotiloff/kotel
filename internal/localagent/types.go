@@ -10,6 +10,11 @@ import (
 )
 
 const (
+	LoadManual         = "manual"
+	LoadOnDemand       = "on_demand"
+	LoadOnDemandIdle   = "on_demand_idle"
+	DefaultIdleMinutes = 5
+
 	EngineLlamaCpp  = "llama.cpp"
 	EngineQwen4Fast = "qwen4_fast"
 	EngineStrata    = "strata"
@@ -34,6 +39,15 @@ const (
 	ShareScopeTeam      = "team"
 	ShareScopeAll       = "all"
 )
+
+// ValidShareScope is strict for commands. Never infer access from a typo.
+func ValidShareScope(scope string) bool {
+	switch scope {
+	case ShareScopeLocal, ShareScopeMyNetwork, ShareScopeTeam, ShareScopeAll:
+		return true
+	}
+	return false
+}
 
 // NormalizeShareScope returns a canonical sharing scope, migrating legacy
 // boolean SharedWithNetwork=true to ShareScopeMyNetwork.
@@ -139,8 +153,22 @@ type EndpointConfig struct {
 	EffortPresets      []EffortPreset `json:"effort_presets,omitempty"`
 	SharedWithNetwork  bool           `json:"shared_with_network,omitempty"`
 	ShareScope         string         `json:"share_scope,omitempty"`
+	LoadPolicy         string         `json:"load_policy,omitempty"`
+	IdleMinutes        int            `json:"idle_minutes,omitempty"`
 	AutoLoadBlocked    bool           `json:"auto_load_blocked,omitempty"`
 	Computer           string         `json:"computer,omitempty"`
+}
+
+// A manual stop overrides the saved policy until the next explicit load.
+func (ep EndpointConfig) CanAutoLoad() bool {
+	return !ep.AutoLoadBlocked && (ep.LoadPolicy == "" || ep.LoadPolicy == LoadOnDemand || ep.LoadPolicy == LoadOnDemandIdle)
+}
+
+func (ep EndpointConfig) IdleTimeout() time.Duration {
+	if ep.Mode == EndpointModeManaged && ep.LoadPolicy == LoadOnDemandIdle {
+		return time.Duration(ep.IdleMinutes) * time.Minute
+	}
+	return 0
 }
 
 // AgentConfig describes one named local agent backed by a model endpoint.

@@ -9,9 +9,11 @@ func TestCoordinatorLocalModelToolsRegistered(t *testing.T) {
 	c := &coordinator{}
 	tools := coordinatorTools()
 	want := map[string]bool{
-		"list_local_models":  false,
-		"unload_local_model": false,
-		"load_local_model":   false,
+		"set_local_model_access": false,
+		"install_harness":        false,
+		"list_local_models":      false,
+		"unload_local_model":     false,
+		"load_local_model":       false,
 	}
 	for _, tool := range tools {
 		if name, ok := tool["name"].(string); ok {

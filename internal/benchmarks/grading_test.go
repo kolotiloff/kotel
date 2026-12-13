@@ -193,7 +193,7 @@ func TestVersionOneMigrationAndUnscoredSyntax(t *testing.T) {
 	if err != nil || len(runs) != 2 {
 		t.Fatal(err)
 	}
-	if runs[0].GraderVersion != 2 || runs[1].GraderVersion != 1 || runs[0].Status != "failed" || len(runs[0].Scores) != 0 || len(runs[0].Errors) != 1 {
+	if runs[0].GraderVersion != 3 || runs[1].GraderVersion != 1 || runs[0].Status != "failed" || len(runs[0].Scores) != 0 || len(runs[0].Errors) != 1 {
 		t.Fatal(runs)
 	}
 }

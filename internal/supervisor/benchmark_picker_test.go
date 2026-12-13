@@ -29,3 +29,34 @@ func TestBenchmarkPicker(t *testing.T) {
 		t.Fatal("assigned ambiguous agent name")
 	}
 }
+
+func TestNetworkBenchmarkAvailability(t *testing.T) {
+	m := NetworkLocalModel{Computer: "peer", ID: "ep", Model: "model", Online: true, State: "loaded", Mode: localagent.EndpointModeManaged}
+	for _, scope := range []string{localagent.ShareScopeLocal, localagent.ShareScopeTeam} {
+		m.ShareScope = scope
+		if got := networkBenchmarkReason(m); got != "Модель загружена. Нет доступа через «Мою сеть»" {
+			t.Fatal(got)
+		}
+	}
+	m.State = "unloaded"
+	m.AutoLoadBlocked = true
+	if got := networkBenchmarkReason(m); got != "Модель выгружена. Нет доступа через «Мою сеть»" {
+		t.Fatal(got)
+	}
+	m.ShareScope = localagent.ShareScopeMyNetwork
+	if got := networkBenchmarkReason(m); got != "Загрузите модель на выбранном компьютере" {
+		t.Fatal(got)
+	}
+	m.State = "loaded"
+	if got := networkBenchmarkReason(m); got != "" {
+		t.Fatal(got)
+	}
+	m.Model = ""
+	if got := networkBenchmarkReason(m); got != "Компьютер не передал имя модели" {
+		t.Fatal(got)
+	}
+	m.Online = false
+	if got := networkBenchmarkReason(m); got != "компьютер не в сети" {
+		t.Fatal(got)
+	}
+}

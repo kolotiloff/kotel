@@ -1804,3 +1804,27 @@ The version 1 runner divided the total input across all steps by the time to the
 Show all computers on opening and retain the initial limit of two selected configurations. Give the name field and both filters the same responsive width. Following owner review, the profile card now spans the right column with the label aligned to the task names and the switch aligned to the task switches. This updates the label position in D-409.
 
 Describe how many models will run each benchmark in a sentence. Distinguish variants when the picker supplies a common model group. Keep each selected configuration in the launch request.
+
+## D-413 — Local worker readiness and harness installation (T-466 / T-468)
+
+A local task worker reports its session, then waits for the supervisor to confirm that the store bound it to the run. The supervisor writes a single acknowledgement on the worker's input pipe. A closed pipe, cancellation, an unexpected byte or a timeout stops startup before the worker calls task tools. The normal receipt and permission checks remain in force.
+
+On an explicit harness install, use an existing private runtime or a working system Node.js and npm pair. When missing, stage a pinned distribution inside the harness directory. Check the digest before extracting the runtime and npm files, verify both paths and publish the directory atomically. Installation, version checks and execution share the same runtime lookup. A remote request names a supported harness. The target chooses the package and install location.
+
+## D-414 — Classifying a benchmark deadline (T-469)
+
+Grader v3 gives each execution four minutes. Only expiry of that execution context counts as a failed attempt with a score of zero and a visible time limit. Model preparation failures, generic transport deadlines and cancellation remain distinct. Historical errors retain their original grading. Comparison requires the same grading rules and benchmark set. Count fully solved tasks separately from the mean, which still includes partial credit.
+
+## D-415 — Model access, inventory and remote control (T-465 / T-470)
+
+Model discovery, a running engine and permission to use it through My Network are separate facts. Keep inaccessible entries visible in the benchmark picker and give the reason. Show known unloaded managed choices as unavailable in new drafts. A switch controls engine residency. Manual unload continues to block automatic reload.
+
+The standalone coordinator may request a scope change for one exact endpoint on one named computer. Only sharing fields change. For this command and harness installation, reject ambiguous targets, stale requests and mismatched replies. Never retry an uncertain operation automatically. A matching engine reply updates the remote switch before the success message. The window ignores conflicting cached inventory for up to 20 seconds, ending that protection on confirmation, removal, an error or loss of connectivity.
+
+## D-416 — Per-model loading and idle time (T-471)
+
+Set the policy on the computer hosting the managed model. It applies to every harness using that endpoint. External servers control their own processes. Existing and new managed endpoints default to on-demand loading without eviction. Manual mode requires an already loaded model. The optional idle policy allows loading on request and releases memory after 1, 5, 15 or 30 idle minutes, with 5 minutes preselected.
+
+Count users of each engine process across supervised task runs, local trials, probes and individual network requests through the end of streaming. Start the idle interval after the last user finishes. Check every five seconds and defer eviction while queued or running work still needs the model or the store cannot establish that it is idle. An automatic stop permits a later request to load again. Explicit unload pauses automatic startup across edits and restarts until an explicit successful load.
+
+This refines D-415. Show unloaded models that can start on demand as selectable and label them accordingly. Keep manually stopped and manual-only unloaded models unavailable. In a new chat, a saved proxy agent with known disabled sharing or an offline host remains visible with a distinct reason and cannot be selected. A task running directly on the model host uses local access.

@@ -79,6 +79,8 @@ const coordinatorInstructions = `Kotel: start tasks for worker agents in this pr
 - network_invite returns a one-time invitation to add a computer to My Network (from the server or any paired computer). It is separate from Team gateway invitations.
 - remove_computer removes a paired computer from My Network, and transfer_network_server moves the My Network server to a chosen online computer. Both are consequential operations: explain the impact to the owner and get explicit confirmation before calling them with confirm: true. Never retry transfer_network_server automatically on uncertain or failed outcomes.
 - update_agent_cli updates one existing CLI on this computer or a list of My Network computers without launching model tasks. Use computers for a batch and request_ids to poll. Busy machines are skipped. Never retry an uncertain result.
+- set_local_model_access changes only the sharing scope on one selected computer. Use list_local_models for its exact model ID and share_scope. Change access only on explicit user request. Loading a model or running a benchmark does not grant sharing permission. After an uncertain outcome, check state before taking further action.
+- install_harness installs opencode or qwen-code with its dependencies on a single named online computer in My Network, or self. Only install on explicit user request. Do not repeat after an uncertain result.
 - install_agent_cli installs a supported agent CLI (claude, codex, grok-build, antigravity) on this computer or another online computer in My Network and registers it in Kotel. If it returns waiting or running, pass only request_id to poll status without starting another install. After installation, always share the returned local sign_in_steps with the owner — Kotel never automates interactive OAuth/login.
 - start_task takes an optional model. Prefer an explicit selection from that agent's models in list_agents when the list has a suitable option. model_options explains the suggested work, from small edits to hard investigations. Copy selections such as gpt-6.2-astra[effort=high] unchanged. Omit model to use the executor's CLI default in your own network or the first offered model for a team assignment. Never invent IDs, guess effort, retry or switch automatically on rejection. The executor must have CLI account access to the selection.
 - start_task and tasks distinguish requested_model and requested_reasoning_effort from ran_model and reasoning_effort. model_selection is default or explicit. The first call usually only confirms the task was queued. Read tasks for the executor's model when it becomes available. A missing reported field means Kotel could not confirm it.
@@ -154,7 +156,7 @@ type coordinator struct {
 }
 
 // acting tools make this chat the project's coordinator (T-090).
-var actingTools = map[string]bool{"start_task": true, "answer": true, "continue_task": true, "note_task": true, "archive_task": true, "hide_task": true, "cancel": true, "update_messenger": true, "cancel_messenger_update": true}
+var actingTools = map[string]bool{"set_local_model_access": true, "install_harness": true, "start_task": true, "answer": true, "continue_task": true, "note_task": true, "archive_task": true, "hide_task": true, "cancel": true, "update_messenger": true, "cancel_messenger_update": true}
 
 // claim makes this chat the active coordinator of its project. The new chat
 // is told it replaced another only while that chat's process still runs:

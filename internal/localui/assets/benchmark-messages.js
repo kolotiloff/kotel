@@ -25,8 +25,19 @@ window.benchmarkMessages = (() => {
   }
 
   const missingProgram = /executable file not found in \$PATH|CLI не найден в PATH|^Нет CLI$|не найден исполняемый файл агента/i;
+  function timeoutLabel(seconds, limit) {
+    const label = seconds % 60 === 0 ? tr('{n} мин').replace('{n}', seconds / 60) : tr('{n} с').replace('{n}', seconds);
+    return (limit ? tr('Превышен лимит на задание ({time})') : tr('Время ожидания истекло через {time}')).replace('{time}', label);
+  }
+
   function cause(message, participant) {
     const text = String(message || '').trim();
+    if (participant?.computer && text.endsWith('Нет доступа через «Мою сеть»')) {
+      const hint = tr('Включите доступ «Моя сеть» на {computer}').replace('{computer}', () => participant.computer);
+      if (text.startsWith('Модель загружена.')) return tr('Модель загружена.') + ' ' + hint;
+      if (text.startsWith('Модель выгружена.')) return tr('Модель выгружена.') + ' ' + hint;
+      return hint;
+    }
     if (missingProgram.test(text)) {
       const id = participant?.provider;
       const name = id && id !== 'local' && window.__kotelLocalAPI.providerName(id);
@@ -34,6 +45,8 @@ window.benchmarkMessages = (() => {
         ? tr('Котёл не нашёл {agent} на этом компьютере').replace('{agent}', name)
         : tr('Котёл не нашёл программу агента на этом компьютере');
     }
+    const timeout = /^(benchmark trial time limit|context deadline exceeded) \(([1-9]\d{0,6}) s\)$/.exec(text);
+    if (timeout) return timeoutLabel(Number(timeout[2]), timeout[1] === 'benchmark trial time limit');
     const repeat = /^stopped after ([1-9]\d{0,8}) identical tool errors \((.+)\)$/.exec(text);
     if (repeat) return repeatedTool(repeat[2], Number(repeat[1]));
     const steps = /^(?:достигнут лимит шагов|reached step limit) \((\d+)(?: steps)?\)/i.exec(text);
@@ -61,6 +74,11 @@ window.benchmarkMessages = (() => {
     [/неизвестное или повторное задание/, 'Проверьте список заданий для бенчмарка'],
     [/invalid model selection|needs its CLI model ID/i, 'Проверьте выбор модели и уровня рассуждения'],
     [/локальная модель не найдена/i, 'Локальная модель не найдена'],
+    [/Модель загружена\. Нет доступа через «Мою сеть»/i, 'Модель загружена. Нет доступа через «Мою сеть»'],
+    [/Модель выгружена\. Нет доступа через «Мою сеть»/i, 'Модель выгружена. Нет доступа через «Мою сеть»'],
+    [/Нет доступа через «Мою сеть»/i, 'Нет доступа через «Мою сеть»'],
+    [/Компьютер не передал имя модели/i, 'Компьютер не передал имя модели'],
+    [/Загрузите модель на выбранном компьютере/i, 'Загрузите модель на выбранном компьютере'],
     [/модель не подтвердила загрузку/i, 'Не удалось подтвердить загрузку модели'],
     [/модель выгружена|модель не загружена/i, 'Загрузите модель в настройках'],
     [/некорректный адрес модели|empty endpoint base_url/i, 'Проверьте адрес сервера модели'],
@@ -98,5 +116,5 @@ window.benchmarkMessages = (() => {
     return Error(label ? tr(label) : cause(error.message) || tr(fallback));
   }
 
-  return {cause, actionError};
+  return {cause, actionError, timeoutLabel};
 })();
