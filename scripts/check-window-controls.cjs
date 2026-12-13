@@ -915,7 +915,7 @@ const iconSize = icon => icon.evaluate(node => {
         pending_launch:true, waits_for_lock:'shared-cache', started_at:undefined};
       let releaseSite, delaySiteView = false;
       const siteView = new Promise(resolve => { releaseSite = resolve; });
-      const remoteTask = {...localTask,id:'remote-task',title:'Remote task',created_at:new Date(Date.now()-8*60*1000).toISOString(),model:'',ran_model:'',remote:{id:'dev-1',name:'Runner',worker:'none'}};
+      const remoteTask = {...localTask,id:'remote-task',title:'Remote task',created_at:new Date(Date.now()-4*60*60*1000).toISOString(),started_at:new Date(Date.now()-4*60*60*1000).toISOString(),active_started_at:began,active_duration_ms:5*60*1000,model:'',ran_model:'',remote:{id:'dev-1',name:'Runner',worker:'none'}};
       const waitingTask = {...remoteTask,id:'waiting-task',title:'Waiting for a reply',agent:'claude',state:'waiting_owner',model:'claude-sonnet-5-5[effort=medium]',ran_model:'claude-sonnet-5-5[effort=medium]'};
       let remoteRow = remoteTask;
       const stopRequests = [];
@@ -946,7 +946,7 @@ const iconSize = icon => icon.evaluate(node => {
         if (pathname === '/api/window') return route.fulfill({json: {projects: [{name: 'Frame'}, {name: 'Site'}], project, folder: '/fictional/frame',
           agents: [{agent:'codex',running:1,project_running:project==='Frame'?1:0}], coordinator: {connected: false}, computer_name: 'Ёж и Йога', tasks_enabled: localTasksEnabled, feedback_count: 5, feedback_new: 2, tasks:project==='Frame'?[localRow,remoteRow,waitingTask]:[],
           shared: project==='Frame'?[{peer: 'host', name: 'Giver', age: giverAge, tasks: [
-            {id: 'sent', project: 'Frame', title: 'Sent task', agent: 'cursor', state: 'running', created_at: began, started_at: sharedPending?undefined:began, pending_launch:sharedPending, waits_for_lock:sharedPending?'shared-cache':undefined, model: 'composer-2.5[effort=medium]', runs_on_peer: 'dev-1', runs_on: 'Old name'},
+            {id: 'sent', project: 'Frame', title: 'Sent task', agent: 'cursor', state: 'running', created_at: began, started_at: sharedPending?undefined:began, active_started_at:sharedPending?undefined:began, pending_launch:sharedPending, waits_for_lock:sharedPending?'shared-cache':undefined, model: 'composer-2.5[effort=medium]', runs_on_peer: 'dev-1', runs_on: 'Old name'},
             ...(codexWaiting?[{id:'codex-waiting',project:'Frame',title:'Queued answer',agent:'codex',model:waitingCodexModel,state:'waiting_coordinator',created_at:began,runs_on_peer:'dev-1'}]:[]),
             ...(thirdCodexTask?[{id:'third-codex',project:'Frame',title:'Third task',agent:'codex',state:'running',created_at:began,model:'gpt-6.2-sol[effort=high]',runs_on_peer:'dev-1'}]:[]),
             {id: 'own', project: 'Frame', title: 'Own task', agent: 'codex', state: 'running', created_at: '2026-11-15T09:00:00Z'},
@@ -1090,7 +1090,7 @@ const iconSize = icon => icon.evaluate(node => {
       const activeRun=details.locator('.am-agent-parallel-running');
       const activeLabel=activeRun.locator(':scope > span').first(),activeTimer=activeRun.locator('.am-agent-status');
       assert.equal(await activeLabel.textContent(),'Codex');
-      assert.equal(await activeTimer.textContent(),'3 мин');
+      assert.equal(await activeTimer.textContent(),'8 мин');
       assert.equal(await activeTimer.evaluate(node=>getComputedStyle(node,'::before').content),'", "');
       const activeLabelBox=await activeLabel.boundingBox(),activeTimerBox=await activeTimer.boundingBox();
       assert(Math.abs(activeTimerBox.x-activeLabelBox.x-activeLabelBox.width)<1,'the timer sits immediately after the agent name');
@@ -1567,7 +1567,7 @@ const iconSize = icon => icon.evaluate(node => {
       const remoteRunningModel=remoteAgent.locator('.am-agent-parallel-running .am-agent-model');
       const remoteList=page.locator('.am-task',{hasText:remoteTask.title});
       const remoteHead=page.locator('#task-head');
-      assert.equal(await remoteList.locator('.am-task-when').getAttribute('datetime'),began);
+      assert.equal(await remoteList.locator('.am-task-when').getAttribute('datetime'),remoteTask.started_at);
       remoteRow={...remoteTask,model:'gpt-6.2-sol[effort=low]'};
       await remoteList.getByText('Sol 6.2 Low',{exact:true}).waitFor();
       assert.equal(await remoteRunningModel.count(),0);
@@ -1588,7 +1588,7 @@ const iconSize = icon => icon.evaluate(node => {
         const row=[...document.querySelectorAll('.am-task')].find(node=>node.textContent.includes('Remote task'));
         const right=row?.querySelector('[data-elapsed-from]');
         const center=document.querySelector('#task-head [data-elapsed-from]');
-        return sidebar?.textContent==='4 мин'&&right?.textContent==='Работает 4 мин'&&center?.textContent===right.textContent;
+        return sidebar?.textContent==='9 мин'&&right?.textContent==='Работает 9 мин'&&center?.textContent===right.textContent;
       });
       assert.equal(await page.evaluate(()=>window.elapsedSample===document.querySelector('#thread .am-rich')),true);
       // Keep the broker and feed stale while the task row records completion.
@@ -1597,9 +1597,9 @@ const iconSize = icon => icon.evaluate(node => {
       codexWaiting=false;
       await Promise.all([page.waitForResponse(response=>new URL(response.url()).pathname==='/api/server'),page.locator('[data-tab=server]').click()]);
       await page.locator('[data-tab=tasks]').click();
-      remoteRow={...remoteRow,state:'done',finished_at:new Date(Date.now()).toISOString()};
-      await remoteHead.getByText(/Работал/).waitFor();
-      assert.match(await remoteList.innerText(),/Работал/);
+      remoteRow={...remoteRow,state:'done',active_started_at:undefined,active_duration_ms:9*60*1000,finished_at:new Date(Date.now()).toISOString()};
+      await remoteHead.getByText('Работал 9 мин',{exact:true}).waitFor();
+      assert.match(await remoteList.innerText(),/Работал 9 мин/);
       assert.equal(await remoteAgent.locator('.am-agent-status').count(),0);
       assert.equal(await remoteHead.locator('[data-elapsed-from]').count(),0);
       assert.equal(await remoteList.locator('[data-elapsed-from]').count(),0);

@@ -302,6 +302,13 @@ func TestRemoteTaskQuestionAnswerReport(t *testing.T) {
 	if _, err := p.b.st.FinishTaskRun(r.ID, cleanExit); err != nil {
 		t.Fatal(err)
 	}
+	// Move the first completed run four hours into the past. The next
+	// launch must carry its 15 minutes of work, without the gap.
+	pauseStart := time.Now().UTC().Truncate(time.Second).Add(-4 * time.Hour)
+	if _, err := p.b.st.db.Exec(`UPDATE task_runs SET launched_at=?,finished_at=? WHERE id=?`,
+		pauseStart.Add(-15*time.Minute).Format(time.RFC3339Nano), pauseStart.Format(time.RFC3339Nano), r.ID); err != nil {
+		t.Fatal(err)
+	}
 	m, _ = p.b.st.TaskByID(m.ID)
 	if m.OpenQuestion == nil || !m.FromNetwork {
 		t.Fatalf("question on b %+v", m)
@@ -349,6 +356,12 @@ func TestRemoteTaskQuestionAnswerReport(t *testing.T) {
 		t.Fatalf("runs on b %v", runs)
 	}
 	r2 := p.b.launch(t, m.ID, "019a0000-0000-7000-8000-0000000000b1")
+	p.carry(t, false)
+	live, err := p.a.st.TaskFeed(id)
+	if err != nil || live.Task.ActiveStartedAt == "" || live.Task.ActiveDurationMS == nil ||
+		*live.Task.ActiveDurationMS != (15*time.Minute).Milliseconds() {
+		t.Fatalf("resumed clock = %+v, %v", live.Task, err)
+	}
 	brief, err := p.b.st.ReadTask(r2.ID, r2.Receipt, false)
 	if err != nil || brief.Answer != "Level 2" {
 		t.Fatalf("brief %+v %v", brief, err)
@@ -356,7 +369,7 @@ func TestRemoteTaskQuestionAnswerReport(t *testing.T) {
 	if err := p.b.st.RecordDisposition(r2.ID, r2.Receipt, DispositionReport, "Level 2 is built"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.b.st.db.Exec(`UPDATE task_runs SET launched_at=? WHERE id=?`, time.Now().UTC().Add(-3*time.Minute).Format(time.RFC3339Nano), r.ID); err != nil {
+	if _, err := p.b.st.db.Exec(`UPDATE task_runs SET launched_at=? WHERE id=?`, time.Now().UTC().Add(-7*time.Minute).Format(time.RFC3339Nano), r2.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := p.b.st.FinishTaskRun(r2.ID, cleanExit); err != nil {
@@ -378,7 +391,8 @@ func TestRemoteTaskQuestionAnswerReport(t *testing.T) {
 	}
 	from, to := sender.Ranked["longest"], worker.Ranked["longest"]
 	if len(from) != 1 || len(to) != 1 || from[0].ID != id || from[0].DurationMS == nil || to[0].DurationMS == nil ||
-		*from[0].DurationMS != *to[0].DurationMS || *from[0].DurationMS < 180000 {
+		*from[0].DurationMS != *to[0].DurationMS || *from[0].DurationMS < (22*time.Minute).Milliseconds() ||
+		*from[0].DurationMS > (22*time.Minute+2*time.Second).Milliseconds() {
 		t.Fatalf("worker duration: %+v, sender duration: %+v", to, from)
 	}
 	events := p.a.events(t, AudienceCoordinator, 0)
@@ -386,8 +400,14 @@ func TestRemoteTaskQuestionAnswerReport(t *testing.T) {
 		t.Fatalf("report %+v", events)
 	}
 	feed, _ = p.a.st.TaskFeed(id)
+	if feed.Task.ActiveStartedAt != "" || feed.Task.ActiveDurationMS == nil || *feed.Task.ActiveDurationMS != *from[0].DurationMS {
+		t.Fatalf("completed clock = %+v", feed.Task)
+	}
 	var got []string
 	for _, it := range feed.Items {
+		if it.Kind == "report" && (it.RunDurationMS == nil || *it.RunDurationMS != *from[0].DurationMS-(15*time.Minute).Milliseconds()) {
+			t.Fatalf("report should show the last run's work: %+v", it)
+		}
 		got = append(got, it.Kind+":"+it.Author)
 	}
 	if strings.Join(got, ",") != "task:coordinator,accepted:messenger,question:worker,answer:owner,report:worker" {

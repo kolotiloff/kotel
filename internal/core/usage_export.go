@@ -124,6 +124,7 @@ func (s *Store) saveUsageExport(ctx context.Context, queue, dir string, since, a
 		"since":          since.Format(time.RFC3339),
 		"exported_at":    at.Format(time.RFC3339),
 		"time_basis":     "finished_at_or_updated_at",
+		"duration_basis": "active_run_time",
 		"computer":       computer,
 		"agent":          filter.Agent,
 		"model":          filter.Model,
@@ -187,13 +188,15 @@ func (s *Store) saveUsageExport(ctx context.Context, queue, dir string, since, a
 
 // An untouched project file from before the upgrade still exports normally.
 func visitUsageExportTasks(ctx context.Context, db *sql.Tx, since time.Time, computer, broker string, filter UsageFilter, visit func(usageExportTask) error) error {
+	remoteDurationSQL, err := readableRemoteDurationSQL(ctx, db)
+	if err != nil {
+		return err
+	}
+	durationSQL := `CASE WHEN t.remote_peer IS NOT NULL THEN ` + remoteDurationSQL + ` ELSE (` + completedRunTimeSQL + `) END`
 	query := `SELECT t.id,COALESCE(t.origin_task,''),t.title,t.provider,t.computer,t.state,t.created_at,t.updated_at,
  COALESCE(t.finished_at,''),COALESCE(t.model,''),COALESCE(t.ran_model,''),t.usage_seen,t.usage_input,t.usage_cached,
  t.usage_output,t.usage_cache_write,t.usage_cost,COALESCE(t.remote_peer,''),COALESCE(t.remote_broker,''),
- COALESCE((SELECT MIN(r.launched_at) FROM task_runs r WHERE r.task_id=t.id),''),
- t.remote_duration_ms,
- CASE WHEN t.remote_peer IS NOT NULL AND t.remote_duration_ms IS NULL AND t.state IN ('done','failed')
- THEN COALESCE((SELECT i.created_at FROM remote_task_items i WHERE i.task_id=t.id ORDER BY i.seq LIMIT 1),'') ELSE '' END
+ ` + durationSQL + `
  FROM tasks t WHERE t.project=? AND COALESCE(t.finished_at,t.updated_at)>=?
  AND (?='' OR t.provider=?)
  AND (?='' OR COALESCE(NULLIF(t.ran_model,''),NULLIF(t.model,''),'')=?)
@@ -208,14 +211,14 @@ func visitUsageExportTasks(ctx context.Context, db *sql.Tx, since time.Time, com
 	for rows.Next() {
 		var task usageExportTask
 		var usage TaskUsage
-		var requested, reported, peer, peerBroker, started, observed string
+		var requested, reported, peer, peerBroker string
 		var seen bool
-		var remoteDuration sql.NullInt64
+		var duration sql.NullInt64
 		var cost sql.NullFloat64
 		if err := rows.Scan(&task.ID, &task.OriginID, &task.Title, &task.Agent, &task.Computer, &task.State,
 			&task.Created, &task.Updated, &task.Finished, &requested, &reported, &seen,
 			&usage.InputTokens, &usage.CachedTokens, &usage.OutputTokens, &usage.CacheWriteTokens, &cost,
-			&peer, &peerBroker, &started, &remoteDuration, &observed); err != nil {
+			&peer, &peerBroker, &duration); err != nil {
 			return err
 		}
 		task.Requested, task.Reported = usageExportModel(requested), usageExportModel(reported)
@@ -229,7 +232,7 @@ func visitUsageExportTasks(ctx context.Context, db *sql.Tx, since time.Time, com
 			task.Computer = "old:" + peerBroker + "/" + peer
 		}
 		if task.State == "done" || task.State == "failed" || task.State == "cancelled" {
-			task.DurationMS, task.DurationEstimated = usageTaskDuration(peer == "", task.Finished, started, observed, remoteDuration)
+			task.DurationMS = knownTaskDuration(duration)
 		}
 		if err := visit(task); err != nil {
 			return err

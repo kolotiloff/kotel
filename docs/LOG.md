@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-13 — T-477 — Active task time
+
+Codex updated the task clock, archive, and usage statistics to use recorded worker intervals. An automated paired-client scenario resumed after a simulated four-hour pause and measured about 22 minutes across two attempts. Existing local history uses run timestamps. Older remote results that lack active timing omit the duration. No signed build was installed.
+
 ## 2026-12-13 — T-471 — Managed model loading and idle unloading
 
 Codex added a per-model loading selector and an optional idle timer in [PR #388](https://github.com/kolotiloff/kotel/pull/388). Paired fixtures verified remote startup, idle eviction, reload and manual blocking. An isolated worker test with a simulated engine and harnesses resumed the same chat after a one-minute idle interval on all three paths. Store upgrade, queued work, overlapping usage and both browser engines passed. Saved agents distinguish offline computers from disabled sharing. The owner approved 1.0.40 (build 270) for publication after the signed workflow checks. No live inference.

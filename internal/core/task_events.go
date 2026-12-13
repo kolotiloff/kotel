@@ -199,38 +199,14 @@ func FormatTokenCount(tokens int64) string {
 	return strings.TrimSuffix(s, ".0") + "B"
 }
 
-func populateEventSummary(e *TaskEvent, taskCreatedAt, taskFinishedAt, runLaunchedAt string, remoteDurationMS sql.NullInt64, usageSeen int, usageInput, usageOutput int64) {
+func populateEventSummary(e *TaskEvent, duration sql.NullInt64, usageSeen int, usageInput, usageOutput int64) {
 	if !isTerminalWaitEventKind(e.Kind) {
 		return
 	}
-	if remoteDurationMS.Valid && remoteDurationMS.Int64 >= 0 {
-		sec := remoteDurationMS.Int64 / 1000
+	if duration.Valid {
+		sec := duration.Int64 / 1000
 		e.DurationSec = &sec
 		e.DurationText = FormatDurationText(sec)
-	} else {
-		end, endErr := time.Parse(time.RFC3339Nano, e.CreatedAt)
-		if endErr != nil && taskFinishedAt != "" {
-			end, endErr = time.Parse(time.RFC3339Nano, taskFinishedAt)
-		}
-		if endErr == nil {
-			var start time.Time
-			var startOK bool
-			if runLaunchedAt != "" {
-				if parsed, err := time.Parse(time.RFC3339Nano, runLaunchedAt); err == nil && !end.Before(parsed) {
-					start, startOK = parsed, true
-				}
-			}
-			if !startOK && taskCreatedAt != "" {
-				if parsed, err := time.Parse(time.RFC3339Nano, taskCreatedAt); err == nil && !end.Before(parsed) {
-					start, startOK = parsed, true
-				}
-			}
-			if startOK {
-				sec := int64(end.Sub(start) / time.Second)
-				e.DurationSec = &sec
-				e.DurationText = FormatDurationText(sec)
-			}
-		}
 	}
 	if usageSeen != 0 {
 		total := usageInput + usageOutput
@@ -247,12 +223,16 @@ func readTaskEvents(ctx context.Context, db *sql.DB, project, audience string, a
 	}
 	// A single SELECT already has a consistent snapshot. Store.tx would
 	// start BEGIN IMMEDIATE and compete with writers even for this read.
+	remoteDurationSQL, err := readableRemoteDurationSQL(ctx, db)
+	if err != nil {
+		return nil, after, err
+	}
 	rows, err := db.QueryContext(ctx, `SELECT e.seq,e.task_id,e.kind,e.text,COALESCE(e.question_id,''),e.created_at,
- COALESCE(t.created_at,''),COALESCE(t.finished_at,''),
- CASE WHEN e.kind IN ('report','failed','completed') AND e.task_id != ''
-  THEN COALESCE((SELECT MIN(r.launched_at) FROM task_runs r WHERE r.task_id=e.task_id AND r.launched_at IS NOT NULL AND r.launched_at != ''),'')
-  ELSE '' END,
- t.remote_duration_ms,
+ CASE WHEN e.kind IN ('report','failed','completed') THEN
+  CASE WHEN t.remote_peer IS NOT NULL THEN
+   CASE WHEN unixepoch(e.created_at,'subsec')>=unixepoch(t.finished_at,'subsec') THEN `+remoteDurationSQL+` END
+  ELSE (`+completedRunTimeSQL+` AND unixepoch(r.finished_at,'subsec')<=unixepoch(e.created_at,'subsec')) END
+ END,
  COALESCE(t.usage_seen,0),
  COALESCE(t.usage_input,0),
  COALESCE(t.usage_output,0)
@@ -267,16 +247,15 @@ func readTaskEvents(ctx context.Context, db *sql.DB, project, audience string, a
 	cursor := after
 	for rows.Next() {
 		var e TaskEvent
-		var taskCreatedAt, taskFinishedAt, runLaunchedAt string
-		var remoteDurationMS sql.NullInt64
+		var duration sql.NullInt64
 		var usageSeen int
 		var usageInput, usageOutput int64
 		if err := rows.Scan(&e.Seq, &e.TaskID, &e.Kind, &e.Text, &e.QuestionID, &e.CreatedAt,
-			&taskCreatedAt, &taskFinishedAt, &runLaunchedAt, &remoteDurationMS,
+			&duration,
 			&usageSeen, &usageInput, &usageOutput); err != nil {
 			return nil, after, err
 		}
-		populateEventSummary(&e, taskCreatedAt, taskFinishedAt, runLaunchedAt, remoteDurationMS, usageSeen, usageInput, usageOutput)
+		populateEventSummary(&e, duration, usageSeen, usageInput, usageOutput)
 		out = append(out, e)
 		cursor = e.Seq
 	}
