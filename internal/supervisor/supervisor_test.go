@@ -22,6 +22,14 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	processFixture := len(os.Args) == 2 && (os.Args[1] == "--fixture-idle" || os.Args[1] == "--fixture-parent")
+	if processFixture || os.Getenv("MESSENGER_TEST_ADAPTER_DIR") != "" {
+		if err := runProcessFixture(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
 	if len(os.Args) > 1 && os.Args[1] == "task-mcp" {
 		if err := mcp.TaskMain(os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -65,6 +73,7 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	os.Setenv("HOME", home)
+	os.Setenv("USERPROFILE", home)
 	os.Setenv("XDG_DATA_HOME", filepath.Join(home, "xdg"))
 	os.Setenv("AppData", filepath.Join(home, "appdata"))
 	os.Setenv("LocalAppData", filepath.Join(home, "localappdata"))
@@ -353,7 +362,7 @@ func startAgent(spec Spec, extra ...string) (Started, error) {
 	if err != nil {
 		return Started{}, err
 	}
-	if err := cmd.Start(); err != nil {
+	if err := platform.StartGroup(cmd); err != nil {
 		return Started{}, err
 	}
 	obs, err := platform.ReadObservation(cmd.Process.Pid)
@@ -493,11 +502,11 @@ func TestStopJobRevokesMCPBeforeSignalingOwnedProcess(t *testing.T) {
 	if err := st.BeginLaunch(token); err != nil || st.ConfirmIdentity(token, "synthetic", env, "conversation-1") != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("/bin/sleep", "30")
+	cmd := idleFixture()
 	if err := platform.SetNewGroup(cmd); err != nil {
 		t.Fatal(err)
 	}
-	if err := cmd.Start(); err != nil {
+	if err := platform.StartGroup(cmd); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -554,11 +563,11 @@ func TestStopJobDoesNotSignalRecycledGroup(t *testing.T) {
 	if err := st.BeginLaunch(token); err != nil || st.ConfirmIdentity(token, "synthetic", env, "conversation-1") != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("/bin/sleep", "30")
+	cmd := idleFixture()
 	if err := platform.SetNewGroup(cmd); err != nil {
 		t.Fatal(err)
 	}
-	if err := cmd.Start(); err != nil {
+	if err := platform.StartGroup(cmd); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -600,19 +609,8 @@ func TestAdapterLauncherResumesExactID(t *testing.T) {
 	argvPath := filepath.Join(root, "argv.txt")
 	envPath := filepath.Join(root, "env.txt")
 	readyPath := filepath.Join(root, "ready")
-	script := filepath.Join(root, "fake-cli")
+	script := adapterFixture(t, root)
 	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(root, "wrong-profile"))
-	body := "#!/bin/sh\nprintf '%s\\n' \"$@\" > " + shellQuote(argvPath) + "\n" +
-		"printf '%s\\n' \"$CLAUDE_CONFIG_DIR\" > " + shellQuote(envPath) + "\n" +
-		"touch " + shellQuote(readyPath) + "\n" +
-		"id=\nprev=\nfor a in \"$@\"; do\n" +
-		"  case \"$a\" in --resume=*) id=${a#--resume=} ;; esac\n" +
-		"  if [ \"$prev\" = \"--resume\" ] || [ \"$prev\" = \"resume\" ]; then id=$a; fi\n" +
-		"  prev=$a\ndone\n" +
-		"printf '%s\\n' \"{\\\"type\\\":\\\"system\\\",\\\"subtype\\\":\\\"init\\\",\\\"session_id\\\":\\\"$id\\\"}\"\n"
-	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	ctx, cancel := context.WithCancel(context.Background())
 	errc := make(chan error, 1)
 	go func() { errc <- Run(ctx, root, AdapterLauncher{AllowModels: true}) }()
@@ -637,8 +635,8 @@ func TestAdapterLauncherResumesExactID(t *testing.T) {
 		t.Fatalf("enqueue = %+v %v", queued, err)
 	}
 	deadline := time.Now().Add(5 * time.Second)
-	// The script signals after both writes close; an existing nonempty argv
-	// file can still be only the first printf chunk on a busy runner.
+	// The fixture signals after both writes close; an existing nonempty argv
+	// file can still be only the first chunk on a busy runner.
 	ready := false
 	for time.Now().Before(deadline) {
 		if _, err := os.Stat(readyPath); err == nil {
@@ -682,10 +680,7 @@ func TestServeWithoutAuthorizationDoesNotStartCLI(t *testing.T) {
 	env := mkdir(t, filepath.Join(root, "cli"))
 	workspace := mkdir(t, filepath.Join(root, "workspace"))
 	argvPath := filepath.Join(root, "argv.txt")
-	script := filepath.Join(root, "fake-cli")
-	if err := os.WriteFile(script, []byte("#!/bin/sh\nprintf '%s\\n' \"$@\" > "+shellQuote(argvPath)+"\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	script := adapterFixture(t, root)
 	ctx, cancel := context.WithCancel(context.Background())
 	errc := make(chan error, 1)
 	go func() { errc <- Run(ctx, root, AdapterLauncher{}) }()
@@ -729,13 +724,8 @@ func TestShutdownDoesNotWaitAndOtherRootSeesLiveCLI(t *testing.T) {
 	env := mkdir(t, filepath.Join(root, "cli"))
 	workspace := mkdir(t, filepath.Join(root, "workspace"))
 	pidPath := filepath.Join(root, "pid")
-	script := filepath.Join(root, "fake-cli")
-	body := "#!/bin/sh\nprintf '%s\\n' \"$$\" > " + shellQuote(pidPath) + "\n" +
-		"printf '%s\\n' '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"conversation-1\"}'\n" +
-		"sleep 30\n"
-	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	script := adapterFixture(t, root)
+	t.Setenv("MESSENGER_TEST_ADAPTER_HOLD", "1")
 	ctx, cancel := context.WithCancel(context.Background())
 	errc := make(chan error, 1)
 	go func() { errc <- Run(ctx, root, AdapterLauncher{AllowModels: true}) }()
@@ -793,10 +783,11 @@ func TestShutdownDoesNotWaitAndOtherRootSeesLiveCLI(t *testing.T) {
 
 func TestPendingReservationAndLiveDescendantBlockOtherRoot(t *testing.T) {
 	isolateUser(t)
-	if err := rememberRun(recordedRun{ID: "before-start", Root: "/old-data", Provider: "codex", ConversationID: "conversation-1"}); err != nil {
+	oldRoot, newRoot := t.TempDir(), t.TempDir()
+	if err := rememberRun(recordedRun{ID: "before-start", Root: oldRoot, Provider: "codex", ConversationID: "conversation-1"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := reconcileRuns("/new-data"); !errors.Is(err, ErrLiveCLI) {
+	if err := reconcileRuns(newRoot); !errors.Is(err, ErrLiveCLI) {
 		t.Fatalf("reservation before start = %v", err)
 	}
 	runs, err := loadRuns()
@@ -810,46 +801,19 @@ func TestPendingReservationAndLiveDescendantBlockOtherRoot(t *testing.T) {
 		}
 		t.Fatal(err)
 	}
-	cmd := exec.Command("python3", "-c", `
-import os, time, subprocess
-subprocess.Popen(["sleep", "30"])
-print("READY", flush=True)
-time.sleep(0.3)
-os._exit(0)
-`)
-	if err := platform.SetNewGroup(cmd); err != nil {
-		t.Fatal(err)
-	}
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	buf := make([]byte, 16)
-	if _, err := stdout.Read(buf); err != nil {
-		t.Fatal(err)
-	}
-	obs, err := platform.ReadObservation(cmd.Process.Pid)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = platform.SignalGroup(obs.PGID) })
+	obs, exitParent := startParentFixture(t)
 	if err := rememberRun(recordedRun{
-		ID: "parent-child", Root: "/old-data", PID: obs.PID, PGID: obs.PGID,
+		ID: "parent-child", Root: oldRoot, PID: obs.PID, PGID: obs.PGID,
 		StartToken: obs.StartToken, BootID: obs.BootID, Provider: "codex", ConversationID: "conversation-1",
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := cmd.Wait(); err != nil {
-		t.Fatal(err)
-	}
+	exitParent()
 	empty, err := platform.GroupEmpty(obs.PGID)
 	if err != nil || empty {
 		t.Fatalf("descendant not alive: empty=%t %v", empty, err)
 	}
-	if err := reconcileRuns("/new-data"); !errors.Is(err, ErrLiveCLI) {
+	if err := reconcileRuns(newRoot); !errors.Is(err, ErrLiveCLI) {
 		t.Fatalf("other root was allowed after the parent exited: %v", err)
 	}
 	runs, err = loadRuns()
@@ -865,10 +829,6 @@ os._exit(0)
 	if !found {
 		t.Fatal("reservation was deleted though a descendant is still running")
 	}
-}
-
-func shellQuote(path string) string {
-	return "'" + strings.ReplaceAll(path, "'", "'\\''") + "'"
 }
 
 func killRecordedChild(dir string) {
@@ -914,7 +874,7 @@ func agentFixture() error {
 		time.Sleep(10 * time.Millisecond)
 	}
 	if os.Getenv("MESSENGER_KEEP_CHILD") == "1" {
-		cmd := exec.Command("/bin/sleep", "30")
+		cmd := idleFixture()
 		if err := cmd.Start(); err != nil {
 			return err
 		}

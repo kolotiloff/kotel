@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-12 — T-464 / T-443 — Windows fixture portability
+
+Codex compared the informational Windows step across two runs of [PR #387](https://github.com/kolotiloff/kotel/pull/387). Replaced shell fixtures with the test binary, exercised the platform group launcher and fixed path, profile and quoting assumptions. See the [portability review](reports/2026-12-12-program-audit.md#windows-test-portability). Keep the native pilot open.
+
 ## 2026-12-12 — T-464 / T-443 — Model reasoning, work limits and session recovery
 
 Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). Separated declared reasoning levels from tool budgets, persisted disabled agents, preserved offline assignments and repaired comparison rows, notice placement and archive recovery. Replayed a journal in one pass and included auxiliary calls in usage. Restricted CLI diagnostics and network log selection. See D-401 and the [verification record](reports/2026-12-12-program-audit.md#local-effort-and-single-run-options). The isolated 1.0.38 upgrade kept 900 scores. Real model quality, native devices and the signed pilot remain open.

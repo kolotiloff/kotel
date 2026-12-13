@@ -15,7 +15,7 @@ func TestSetupCreatesWorkspaceWithoutAuthorizationOrQueue(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	cli := filepath.Join(root, "cli")
+	cli := filepath.Join(root, "cli.exe")
 	if err := os.WriteFile(cli, []byte("never execute"), 0700); err != nil {
 		t.Fatal(err)
 	}

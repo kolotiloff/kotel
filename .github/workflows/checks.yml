@@ -167,6 +167,11 @@ jobs:
           go test -count=1 ./internal/core -run '^Test(DefaultModelUpgradePreservesChoicesAndTasks|EffortSelectionIsRecordedAndExplained)$'
           go test -count=1 ./internal/broker -run '^TestPresenceEffortWithOlderHost$'
       - name: Whole suite on Windows (information only; many tests use POSIX shell fake CLIs)
+        # Short per-job paths keep local control sockets within platform
+        # limits and keep relative-path fixtures on the checkout drive.
+        env:
+          TMP: ${{ runner.temp }}
+          TEMP: ${{ runner.temp }}
         continue-on-error: true
         run: go test -count=1 -timeout=15m ./... 2>&1 | tail -n 200
 

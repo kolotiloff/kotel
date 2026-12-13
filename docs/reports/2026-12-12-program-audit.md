@@ -348,6 +348,15 @@ The 62 requests included 24 update progress reads, 20 edit receipt reads, six si
 
 **Final local verification.** The complete `scripts/check.sh` passed on macOS with the race detector. The final `scripts/check-window.sh` passed all 23 scenarios in each of Chromium and WebKit. On Go 1.27.5 and 1.22.2, 62 applicable window tests and 12 focused network tests passed per toolchain along with the diagnostic and log tests. Four native Windows checks skip on macOS. Both runs used the system linker for macOS. An initial attempt to use the older internal linker failed before the network tests started. The final builds cover arm64 and amd64 for macOS, Linux and Windows. Running the products on all six targets is outside this evidence.
 
+### Windows test portability
+
+All ten [hosted jobs on a970a29](https://github.com/kolotiloff/kotel/actions/runs/49049882458) passed. The separate informational whole-suite step still returned a failure. Its visible tail contained the same 33 top-level failures and five nested failures as the preceding revision. Count parent and child results separately. The workflow publishes only the last 200 lines of that step.
+
+- Test the executable paths accepted by the platform, set both standard home variables, quote configuration paths, use absolute fixture roots and keep the runner's temporary paths short. This avoids an extra drive boundary in the relative path test. The local control protocol and the application's data root are unchanged.
+- After preparing a process group, use the same grouped start as the real launcher. Starting a prepared process directly on Windows would leave it suspended. An intentionally inherited child still starts in its parent's group.
+- Use the compiled test program for a held worker, a child that outlives its parent and an adapter that records the actual arguments and selected profile. The parent confirms readiness and waits for the test to finish recording its observation before exiting. No extra 300 ms sleep or external interpreter is needed for that handoff.
+- Ran the 33 cases plus five subtests with race checking on macOS on Go 1.27.5 and 1.22.2. Both passed. Ran the full macOS race suite again and compiled the tests for four targets. The Windows result must be checked separately in the job log. No failed case was removed from the suite or marked as skipped. This change does not certify the upgrade pilot.
+
 ## Refactoring and regression checks
 
 - Separated project and agent configuration, readiness, task start, execution, receipts, completion, commands and queries. Split the network inbox, outbox and remote task logic. Isolated release selection and extraction from model lifetime. Separated coordinator schemas, dispatch and task presentation. Verified the same 8,589 non-empty body lines across the four original files and their 21 destinations, excluding package and imports. The comparison supplements the race suite.
