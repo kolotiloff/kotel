@@ -58,9 +58,10 @@ func clientInfo(ctx context.Context, call caller, restart Restarter) map[string]
 
 // runningTask is one task the restart would cut, as the window lists it.
 type runningTask struct {
-	Agent     string `json:"agent"`
-	Title     string `json:"title"`
-	StartedAt string `json:"started_at,omitempty"`
+	Agent            string `json:"agent"`
+	Title            string `json:"title"`
+	ActiveStartedAt  string `json:"active_started_at,omitempty"`
+	ActiveDurationMS *int64 `json:"active_duration_ms,omitempty"`
 }
 
 // runningTasks counts task runs on this computer from the window view. A
@@ -77,13 +78,13 @@ func runningTasks(ctx context.Context, call caller, project string, split bool) 
 			Running int `json:"running"`
 		} `json:"agents"`
 		Tasks []struct {
-			Agent         string `json:"agent"`
-			Title         string `json:"title"`
-			State         string `json:"state"`
-			StartedAt     string `json:"started_at"`
-			CreatedAt     string `json:"created_at"`
-			PendingLaunch bool   `json:"pending_launch"`
-			Remote        *struct {
+			Agent            string `json:"agent"`
+			Title            string `json:"title"`
+			State            string `json:"state"`
+			ActiveStartedAt  string `json:"active_started_at"`
+			ActiveDurationMS *int64 `json:"active_duration_ms"`
+			PendingLaunch    bool   `json:"pending_launch"`
+			Remote           *struct {
 				From bool `json:"from"`
 			} `json:"remote"`
 		} `json:"tasks"`
@@ -112,11 +113,7 @@ func runningTasks(ctx context.Context, call caller, project string, split bool) 
 		if t.State != "running" || t.PendingLaunch || (t.Remote != nil && !t.Remote.From) {
 			continue
 		}
-		at := t.StartedAt
-		if at == "" {
-			at = t.CreatedAt
-		}
-		list = append(list, runningTask{Agent: t.Agent, Title: t.Title, StartedAt: at})
+		list = append(list, runningTask{Agent: t.Agent, Title: t.Title, ActiveStartedAt: t.ActiveStartedAt, ActiveDurationMS: t.ActiveDurationMS})
 	}
 	// In split storage, the older client's agent counts are per project.
 	// In legacy storage Running already counts across the whole computer.

@@ -75,7 +75,7 @@ func TestUsageRanksBeforeLimitingTheList(t *testing.T) {
 			finished.Format(time.RFC3339Nano), i != len(ids)-1, 100-i, ids[i]); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.st.db.Exec(`UPDATE task_runs SET launched_at=? WHERE task_id=?`, started.Format(time.RFC3339Nano), ids[i]); err != nil {
+		if _, err := f.st.db.Exec(`UPDATE task_runs SET state='finished',launched_at=?,finished_at=? WHERE task_id=?`, started.Format(time.RFC3339Nano), finished.Format(time.RFC3339Nano), ids[i]); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -109,7 +109,7 @@ func TestUsageRanksBeforeLimitingTheList(t *testing.T) {
 	}
 }
 
-func TestUsageRecoversDurationForAnOlderRemoteResult(t *testing.T) {
+func TestUsageRequiresActiveDurationForARemoteResult(t *testing.T) {
 	p := newNetPair(t)
 	id := p.startRemote(t, "long-remote", "codex", "Long task")
 	p.carry(t, true)
@@ -133,29 +133,29 @@ func TestUsageRecoversDurationForAnOlderRemoteResult(t *testing.T) {
 	}
 	result := netBody{Kind: "event", Event: "failed", Audience: AudienceCoordinator, State: "failed"}
 	apply("long-result", result)
-	verify := func(want time.Duration, estimated bool) {
-		t.Helper()
-		s, err := p.a.st.UsageStats(time.Now().Add(-time.Hour), time.Local, "dev-b")
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, rows := range [][]UsageTask{s.Recent, s.Ranked["longest"]} {
-			if len(rows) != 1 || rows[0].ID != id || rows[0].DurationMS == nil || rows[0].DurationEstimated != estimated || !rows[0].UsageMissing {
-				t.Fatalf("expected timed task without token totals: %+v", rows)
-			}
-			if got := *rows[0].DurationMS; got < want.Milliseconds() || got > (want+time.Second).Milliseconds() {
-				t.Fatalf("duration %d ms, want %s", got, want)
-			}
-		}
-		if s.Total.Tasks != 0 || len(s.Top) != 0 {
-			t.Fatalf("duration changed token statistics: %+v", s.Total)
+	legacy := (3 * time.Hour).Milliseconds()
+	result.DurationMS = &legacy
+	apply("legacy-result", result)
+	stats, err := p.a.st.UsageStats(time.Now().Add(-time.Hour), time.Local, "dev-b")
+	if err != nil || len(stats.Ranked["longest"]) != 0 {
+		t.Fatalf("legacy wall time entered duration rankings: %+v, %v", stats, err)
+	}
+	active := (13 * time.Minute).Milliseconds()
+	result.ActiveDurationMS = &active
+	apply("active-result", result)
+	stats, err = p.a.st.UsageStats(time.Now().Add(-time.Hour), time.Local, "dev-b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rows := range [][]UsageTask{stats.Recent, stats.Ranked["longest"]} {
+		if len(rows) != 1 || rows[0].ID != id || rows[0].DurationMS == nil || *rows[0].DurationMS != active ||
+			rows[0].DurationEstimated || !rows[0].UsageMissing {
+			t.Fatalf("expected active time without token totals: %+v", rows)
 		}
 	}
-	verify(3*time.Hour, true)
-	exact := (3*time.Hour + time.Minute).Milliseconds()
-	result.DurationMS = &exact
-	apply("long-result-exact", result)
-	verify(3*time.Hour+time.Minute, false)
+	if stats.Total.Tasks != 0 || len(stats.Top) != 0 {
+		t.Fatalf("duration changed token statistics: %+v", stats.Total)
+	}
 }
 
 // Token statistics (T-068): sums by agent, by computer, by day and the
