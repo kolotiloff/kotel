@@ -865,7 +865,7 @@ const errors = [];
           noteInline:input.left>title.right && Math.abs(input.top+input.height/2-title.top-title.height/2)<=1 &&
             Math.abs(title.left-computers.left)<=1 && Math.abs(input.right-computers.right)<=1 && input.width>100,
           profileAligned:profile.matches('.am-card') && Math.abs(card.right-list.right)<=1 &&
-            Math.abs(label.left-card.left-(card.right-button(profile).right))<=1 &&
+            Math.abs(card.left-list.left)<=1 && Math.abs(card.top-list.bottom-16)<=1 && label.left>=card.left+16 &&
             Math.abs(button(profile).right-button(rows.at(-1)).right)<=1 &&
             Math.abs(button(profile).left-label.right-8)<=1 && label.height<=40,
           rightAligned:rows.every(n=>{
