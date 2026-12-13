@@ -1783,4 +1783,8 @@ Show rename, server transfer and removal only in My Network, subject to existing
 
 In agent limits, place the usage label beside the value for each period. The provider heading can carry a standalone status such as an exhausted limit without a reading.
 
-Use the tallest available task statistics panel to size the popover. The available window height is an upper bound. Keep single benchmark selections at the trailing edge with model names and runner details on one line. Reserve space for each segmented label, use an inner dot for multiple benchmark choices and keep temporary messages aligned at the trailing edge. A repeated installation result refreshes the existing card. Only a check that confirmed tool use gets the success icon.
+Use the tallest available task statistics panel to size the popover. The available window height is an upper bound. Reserve space for each segmented label and keep temporary messages aligned at the trailing edge. A repeated installation result refreshes the existing card. Only a check that confirmed tool use gets the success icon.
+
+## D-409 — Use the settings switch for benchmark choices (T-464)
+
+Following owner review, use one switch per selectable configuration. Include the supplied level in the model name and retain the exact participant ID for launch and replay. Place the profile label beside its switch at the right. Keep the computer icon in the heading and omit provider icons in the list. Use a single line with full hover text in the picker and both chart views. Format recorded results at display time so old runs and saved profiles stay intact.

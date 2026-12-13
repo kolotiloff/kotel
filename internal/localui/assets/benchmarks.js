@@ -227,7 +227,10 @@
       chip.title = muted ? 'Показать модель на графиках' : 'Скрыть модель с графиков';
       const dot = el('span', 'am-bench-legend-dot');
       dot.style.background = colors.get(p.id) || PALETTE[0];
-      chip.append(dot, el('span', '', p.label), el('span', 'am-muted', coverage(run, p.id)));
+      const label = participantLabel(p);
+      const model = el('span', 'am-bench-model-name', label.name);
+      model.title = label.full;
+      chip.append(dot, model, el('span', 'am-muted', coverage(run, p.id)));
       chip.addEventListener('click', () => {
         if (state.hiddenParticipants.has(p.id)) state.hiddenParticipants.delete(p.id);
         else state.hiddenParticipants.add(p.id);
@@ -290,8 +293,7 @@
       for (const p of parts) {
         const val = run.scores?.[bid]?.[p.id];
         const row = el('div', 'am-bench-bar-row');
-        const lbl = el('span', 'am-bench-bar-label', p.label);
-        lbl.title = p.sub ? `${p.label} (${p.sub})` : p.label;
+        const lbl = modelHeading(p);
         if (!Number.isFinite(val)) {
           const error = run.errors?.[bid]?.[p.id];
           const missing = run.status === 'running' ? 'Ожидание результата' : 'Нет оценки';
@@ -334,10 +336,11 @@
       const best = measured ? Math.max(...values) : null;
       const leaders = measured ? candidates.filter((_, i) => values[i] === best) : [];
       const empty = kind === 'local' ? 'Нет локальных' : 'Нет данных';
-      const sub = leaders.length > 1 ? tr('Одинаковый результат') : leaders[0]?.label || empty;
+      const sub = leaders.length > 1 ? tr('Одинаковый результат') : leaders.length === 1
+        ? participantLabel(leaders[0]).name : empty;
       const c = el('div', 'am-card am-bench-summary-card');
       const caption = el('span', 'am-bench-summary-sub', sub);
-      if (leaders.length) caption.title = leaders.map(p => p.label).join(', ');
+      if (leaders.length) caption.title = leaders.map(p => participantLabel(p).full).join(', ');
       const number = el('span', 'am-bench-summary-val', '—');
       if (measured && kind === 'speed') number.textContent = best.toLocaleString(window.amLocale) + ' ' + tr('ток/с');
       else if (measured) number.textContent = scoreLabel(best) + (kind === 'local' ? ' ($0)' : '');
@@ -384,8 +387,7 @@
       for (const p of parts) {
         const val = run.perf?.[p.id]?.[metric.id];
         const row = el('div', 'am-bench-bar-row');
-        const lbl = el('span', 'am-bench-bar-label', p.label);
-        lbl.title = p.sub ? `${p.label} (${p.sub})` : p.label;
+        const lbl = modelHeading(p);
         const track = el('div', 'am-bench-bar-track');
         const fill = el('span', 'am-bench-bar-fill');
         const hasVal = typeof val === 'number' && (val > 0 || (metric.id === 'cost_per_task_usd' && p.local));
@@ -605,13 +607,17 @@
     }
   }
 
+  const isOn = control => control.getAttribute('aria-checked') === 'true';
+  const setOn = (control, on) => control.setAttribute('aria-checked', String(on));
+  const selectedIDs = host => Array.from(host.querySelectorAll('[role=switch][aria-checked=true]'), control => control.value);
+
   function updateCreateSummary() {
-    const mCount = document.querySelectorAll('#bench-create-participants input:checked').length;
-    const suites = [...document.querySelectorAll('#bench-create-suites input')];
-    const bCount = suites.filter(cb => cb.checked).length;
+    const mCount = selectedIDs($('bench-create-participants')).length;
+    const suites = [...$('bench-create-suites').querySelectorAll('[role=switch]')];
+    const bCount = suites.filter(isOn).length;
     const preset = $('bench-create-preset');
     const match = [...preset.options].find(opt => opt.value && bCount &&
-      suites.every(cb => cb.checked === (opt.value === 'all' || cb.dataset.cat === opt.value)));
+      suites.every(control => isOn(control) === (opt.value === 'all' || control.dataset.cat === opt.value)));
     const custom = preset.querySelector('option[value=""]');
     if (!match && !custom) {
       const label = new Option(tr('Свой набор'), '');
@@ -640,73 +646,72 @@
     return group;
   }
 
-  function choiceControl(id, checked, disabled, category) {
-    const cb = el('input', 'am-checkbox');
-    cb.type = 'checkbox';
-    cb.value = id;
-    cb.checked = checked;
-    cb.disabled = disabled;
-    if (category) cb.dataset.cat = category;
-    cb.addEventListener('change', updateCreateSummary);
-    const target = el('span', 'am-checkbox-target');
-    target.append(cb);
-    return target;
+  function choiceSwitch(id, name, checked) {
+    const control = el('button', 'am-switch');
+    control.type = 'button';
+    control.value = id;
+    control.setAttribute('role', 'switch');
+    control.setAttribute('aria-label', name);
+    setOn(control, checked);
+    control.addEventListener('click', () => {
+      setOn(control, !isOn(control));
+      updateCreateSummary();
+    });
+    return control;
   }
 
-  function createModelRow(group, entries, selected) {
+  // A saved run has no picker metadata. Preserve its recorded name and level,
+  // moving only a known generated suffix into the details.
+  function participantLabel(p, picking = false) {
     const api = bridge();
-    const [first] = entries;
-    const provider = first.local ? 'local' : first.provider;
-    const choice = first.choice;
-    const base = first.local ? choice?.name : choice && api.modelName(choice.name);
-    // Older catalogs only provide a display label. Never infer capabilities from a name.
-    let title = base ? api.providerName(provider) + ' ' + base : first.label;
-    if (!base && first.local) {
-      const suffix = ' (' + first.engine + ')';
-      if (first.engine && title.endsWith(suffix)) title = title.slice(0, -suffix.length);
-      const prefix = api.providerName(provider) + ' ';
-      if (!title.startsWith(prefix)) title = prefix + title;
+    const choice = p.choice;
+    let name = p.label || p.model || p.id;
+    let details = picking ? '' : p.sub || p.computer;
+    if (!p.local && p.computer && details === p.computer + ', Облако') details = p.computer + ', ' + tr('Облако');
+    if (choice?.name) {
+      name = api.providerName(p.local ? 'local' : p.provider) + ' ' + (p.local ? choice.name : api.modelName(choice.name));
+      const level = choice.level;
+      if (level) name += ' ' + (level.toLowerCase() === 'xhigh' ? 'Extra High' : level.charAt(0).toUpperCase() + level.slice(1));
     }
-    const single = !choice?.level;
-    const row = el(single ? 'label' : 'div', 'am-bench-model');
-    const heading = el('span', 'am-bench-model-name');
-    if (provider) heading.append(api.providerIcon(provider));
-    const name = el('span', '', title);
-    if (first.local) {
-      const runner = first.harness ? [choice?.runner || first.harness, first.harness_version].filter(Boolean).join(' ') : 'Kotel Harness';
-      const steps = first.work?.max_steps;
-      const budget = steps && ruPlural(steps, 'шаг', 'шага', 'шагов');
-      const details = [first.engine, runner, budget].filter(Boolean).join(', ');
-      name.append(el('span', 'am-muted', ' (' + details + ')'));
-    }
-    heading.title = name.textContent;
-    heading.append(name);
-    row.append(heading);
-    if (single) {
-      const option = el('span', 'am-bench-level');
-      option.title = first.harness ? tr('Kotel не задаёт уровень для этого запуска') : first.label;
-      option.append(choiceControl(first.id, selected.has(first.id), !first.available));
-      row.append(option);
-    } else {
-      const levels = el('div', 'am-bench-levels');
-      levels.setAttribute('role', 'group');
-      levels.setAttribute('aria-label', title);
-      if (!first.local) entries.sort((a, b) => api.effortRank(a.choice.level) - api.effortRank(b.choice.level));
-      for (const p of entries) {
-        const value = p.choice.level;
-        const level = value.toLowerCase() === 'xhigh' ? 'Extra High' : p.local ? value : value.charAt(0).toUpperCase() + value.slice(1);
-        const label = el('label', 'am-bench-level');
-        label.title = p.choice.additional ? p.label + '\n' + tr('Дополнительный уровень для сравнения') : p.label;
-        label.append(choiceControl(p.id, selected.has(p.id), !p.available), el('span', '', level));
-        levels.append(label);
+    if (p.local) {
+      const steps = p.work?.max_steps;
+      let runner = choice?.runner || p.harness;
+      if (!choice?.name) {
+        const suffix = p.harness ? name.match(/ \(([^()]+)\)$/)?.[1] : [p.engine, steps && steps + ' шаг.'].filter(Boolean).join(', ');
+        if (suffix && name.endsWith(' (' + suffix + ')')) {
+          name = name.slice(0, -suffix.length - 3);
+          if (p.harness) runner = suffix;
+        }
+        const prefix = api.providerName('local') + ' ';
+        if (!name.startsWith(prefix)) name = prefix + name;
       }
-      row.append(levels);
+      const harness = runner ? [runner, p.harness_version].filter(Boolean).join(' ') : 'Kotel Harness';
+      const budget = steps && (window.amLocale === 'en-US' ? steps + (steps === 1 ? ' step' : ' steps') : ruPlural(steps, 'шаг', 'шага', 'шагов'));
+      details = [!picking && p.computer, p.engine, harness, budget].filter(Boolean).join(', ');
     }
-    const warnings = new Set(entries.filter(p => !p.available).map(p =>
-      messages.cause(p.unavailable_reason, p) || tr('Модель недоступна')));
-    if (warnings.size) {
-      const note = el('span', 'am-bench-check-sub');
-      api.inlineNotice(note, [...warnings].join(', '), 'warning');
+    const suffix = details ? ' (' + details + ')' : '';
+    return { name, suffix, full: name + suffix };
+  }
+
+  function modelHeading(p, picking = false) {
+    const label = participantLabel(p, picking);
+    const heading = el('span', picking ? 'am-bench-model-name' : 'am-bench-bar-label', label.name);
+    if (label.suffix) heading.append(el('span', 'am-muted', label.suffix));
+    heading.title = label.full;
+    return heading;
+  }
+
+  function createModelRow(group, p, selected) {
+    const row = el('div', 'am-bench-choice-row');
+    const heading = modelHeading(p, true);
+    const control = choiceSwitch(p.id, heading.title, selected);
+    control.disabled = !p.available;
+    if (p.harness) control.title = tr('Kotel не задаёт уровень для этого запуска');
+    else if (p.choice?.additional) control.title = heading.title + '\n' + tr('Дополнительный уровень для сравнения');
+    row.append(heading, control);
+    if (!p.available) {
+      const note = el('span', 'am-bench-choice-warning');
+      bridge().inlineNotice(note, messages.cause(p.unavailable_reason, p) || tr('Модель недоступна'), 'warning');
       row.append(note);
     }
     group.append(row);
@@ -739,7 +744,7 @@
     picker.value = '';
     const show = (initial) => {
       const scope = picker.value;
-      const keep = new Set(initial ? [] : Array.from(host.querySelectorAll('input:checked'), i => i.value));
+      const keep = new Set(initial ? [] : selectedIDs(host));
       host.replaceChildren();
       const visible = scope === '*' ? [...groups.values()] : [groups.get(scope)];
       const selected = new Set();
@@ -750,15 +755,21 @@
       for (const {name, items} of visible) {
         if (!items.length) continue;
         const group = createGroup(host, name, bridge().computerIcon());
-        const rows = new Map();
+        const variants = new Map();
         for (const p of items) {
           const manual = p.harness || p.choice?.additional || /^(xhigh|max|ultra)$/i.test(p.choice?.level);
           if (defaults && p.available && !manual && selected.size < 2) selected.add(p.id);
           const key = p.choice?.level ? p.choice.group : p.id;
-          if (!rows.has(key)) rows.set(key, []);
-          rows.get(key).push(p);
+          if (!variants.has(key)) variants.set(key, []);
+          variants.get(key).push(p);
         }
-        for (const entries of rows.values()) createModelRow(group, entries, selected);
+        for (const entries of variants.values()) {
+          if (!entries[0].local && entries[0].choice?.level) {
+            const rank = p => bridge().effortRank(p.choice.level);
+            entries.sort((a, b) => rank(a) - rank(b));
+          }
+          for (const p of entries) createModelRow(group, p, selected.has(p.id));
+        }
       }
       if (!host.childElementCount) {
         const message = scope && scope !== '*' ? 'Нет доступных по сети моделей на этом компьютере.'
@@ -787,9 +798,11 @@
       preset.append(new Option(label, cat.id));
       const group = createGroup(sHost, label);
       for (const b of items) {
-        const label = el('label', 'am-bench-check-row');
-        label.append(el('span', '', b.name), choiceControl(b.id, true, false, b.category));
-        group.append(label);
+        const row = el('div', 'am-bench-choice-row');
+        const control = choiceSwitch(b.id, b.name, true);
+        control.dataset.cat = b.category;
+        row.append(el('span', '', b.name), control);
+        group.append(row);
       }
     }
     if (!sHost.childElementCount) {
@@ -1106,14 +1119,16 @@
     $('bench-create-close')?.addEventListener('click', () => createDlg?.close());
     $('bench-create-cancel')?.addEventListener('click', () => createDlg?.close());
 
+    const saveProfile = $('bench-create-save-profile');
+    saveProfile.addEventListener('click', () => setOn(saveProfile, !isOn(saveProfile)));
     $('bench-create-preset').addEventListener('change', event => {
       const preset = event.target.value;
       if (!preset) return;
       const list = $('bench-create-suites');
-      for (const cb of list.querySelectorAll('input')) {
-        cb.checked = preset === 'all' || cb.dataset.cat === preset;
+      for (const control of list.querySelectorAll('[role=switch]')) {
+        setOn(control, preset === 'all' || control.dataset.cat === preset);
       }
-      const first = list.querySelector('input:checked')?.closest('[role=group]');
+      const first = list.querySelector('[aria-checked=true]')?.closest('[role=group]');
       if (first && list.scrollHeight > list.clientHeight) {
         list.scrollTop += first.getBoundingClientRect().top - list.getBoundingClientRect().top - list.clientTop;
       }
@@ -1122,18 +1137,17 @@
 
     $('bench-create-start')?.addEventListener('click', () => {
       const note = $('bench-create-note')?.value.trim() || '';
-      const models = Array.from(document.querySelectorAll('#bench-create-participants input:checked')).map((i) => i.value);
+      const models = selectedIDs($('bench-create-participants'));
       // Grouping for display must not change execution order.
-      const selected = new Set(Array.from(document.querySelectorAll('#bench-create-suites input:checked'), cb => cb.value));
+      const selected = new Set(selectedIDs($('bench-create-suites')));
       const benches = state.catalog.filter(b => selected.has(b.id)).map(b => b.id);
       if (!models.length || !benches.length) return;
       const profName = note || `${ruPlural(models.length, 'вариант', 'варианта', 'вариантов')}, ${ruPlural(benches.length, 'бенчмарк', 'бенчмарка', 'бенчмарков')}`;
-      const saveProfile = !!$('bench-create-save-profile')?.checked;
       createDlg?.close();
       startRealRun({
         profile_name: profName,
         note,
-        save_profile: saveProfile,
+        save_profile: isOn(saveProfile),
         participant_ids: models,
         benchmark_ids: benches,
       });

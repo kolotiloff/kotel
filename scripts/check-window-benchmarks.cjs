@@ -461,7 +461,7 @@ const errors = [];
     assert.equal(await page.locator('.am-bench-run-row').first().locator('.am-bench-controls').first()
       .evaluate(row=>getComputedStyle(row.lastElementChild).color===getComputedStyle(row.firstElementChild).backgroundColor),true);
     await page.click('#bench-new-btn');
-    assert.equal(await page.locator('#bench-create-participants input:disabled').count(),1);
+    assert.equal(await page.locator('#bench-create-participants [role=switch]:disabled').count(),1);
     await page.click('#bench-create-start');
     await page.locator('#bench-live-banner').waitFor();
     await page.locator('#bench-panel-bars .am-bench-status .am-activity-mark').waitFor();
@@ -530,11 +530,56 @@ const errors = [];
     const shared={first:{a:100,b:100},second:{a:0,b:0}};
     const tied={...completed,id:'tie',grader_version:2,participants,scores:shared,
       perf:{a:{gen_tok_s:18,gen_samples:2},b:{gen_tok_s:21,gen_samples:1}}};
+    const longModel='Orion-LongContext-Large-Revision-2-Q4_K_M-Instruct';
+    const labels=[
+      'Kotel Orion High (MacBook, llama.cpp, Kotel Harness)',
+      'Codex Luna 6 High (MacBook, Облако)',
+      'Kotel '+longModel+' (MacBook, MLX, Kotel Harness, 50 шагов)',
+      'Kotel Orion (MacBook, llama.cpp, OpenCode 1.2.3)'
+    ];
+    runs.push({...tied,id:'labels',participants:[
+      {id:'a',local:true,computer:'MacBook',label:'Orion High (llama.cpp)',sub:'MacBook, llama.cpp',engine:'llama.cpp'},
+      {...participants[0],id:'b',computer:'MacBook',sub:'MacBook, Облако'},
+      {id:'c',local:true,computer:'MacBook',label:longModel+' (MLX, 50 шаг.)',engine:'MLX',work:{max_steps:50}},
+      {id:'d',local:true,computer:'MacBook',label:'Orion (OpenCode)',engine:'llama.cpp',harness:'opencode',harness_version:'1.2.3'}
+    ],scores:{first:{a:75,b:100,c:50,d:25},second:{a:100,b:50,c:25,d:0}},
+    perf:{a:{gen_tok_s:38,gen_samples:2,ttft_ms:1750},b:{gen_tok_s:19,gen_samples:2,ttft_ms:2230}}});
     runs.push(tied,{...tied,id:'different-leaders',scores:{first:{a:0,b:30},second:{a:50,b:25}},
       perf:{a:{gen_tok_s:18,gen_samples:2},b:{gen_tok_s:12,gen_samples:2}}});
     await page.click('#bench-close');
     await page.click('#bench-open');
     await page.locator('#bench-run-select option[value="tie"]').waitFor({state:'attached'});
+    await page.selectOption('#bench-run-select','labels',{force:true});
+    for(const mode of ['bars','perf']){
+      await page.click('[data-bench-mode='+mode+']');
+      const group=page.locator('#bench-panel-'+mode+' .am-bench-group').first();
+      const names=group.locator('.am-bench-bar-label');
+      assert.deepEqual(await names.allTextContents(),labels);
+      assert.deepEqual(await names.evaluateAll(nodes=>nodes.map(n=>n.title)),labels);
+      await page.setViewportSize({width:1120,height:800});
+      // The app dismisses a tooltip on scroll, including automatic scrolling by the driver.
+      await names.nth(2).scrollIntoViewIfNeeded();
+      await names.nth(2).evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+      await names.nth(2).hover();
+      assert.equal(await page.locator('.am-button-tooltip:popover-open').innerText(),labels[2]);
+      await page.mouse.move(1,1);
+      await group.evaluate(n=>n.closest('.am-bench-scroll').scrollTop=0);
+      for(const width of [1120,640,390]){
+        await page.setViewportSize({width,height:800});
+        assert.ok(await names.evaluateAll(nodes=>nodes.every(n=>{
+          const row=n.parentNode, track=row.querySelector('.am-bench-bar-track');
+          return n.offsetHeight<=20 && getComputedStyle(n).textOverflow==='ellipsis' &&
+            track.clientWidth>0 && track.clientWidth<n.clientWidth && row.scrollWidth<=row.clientWidth+1;
+        })),mode+' layout at '+width);
+        assert.ok(await names.nth(2).evaluate(n=>n.scrollWidth>n.clientWidth));
+        const tracks=group.locator('.am-bench-bar-track');
+        assert.equal(await tracks.evaluateAll(nodes=>new Set(nodes.map(n=>n.offsetWidth)).size),1);
+        if(width===1120)assert.ok(await tracks.first().evaluate(n=>n.offsetWidth>250 && n.offsetWidth<380));
+        if(process.env.SCREENSHOT_DIR)await page.locator('#bench-dialog').screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-'+mode+'-'+width+'.png')});
+      }
+      await page.setViewportSize(benchSize);
+    }
+    await page.click('[data-bench-mode=bars]');
     await page.selectOption('#bench-run-select','different-leaders',{force:true});
     const numberColors=()=>page.locator('.am-bench-summary-val').evaluateAll(ns=>ns.map(n=>getComputedStyle(n).color));
     const leaders=await seriesColors();
@@ -611,12 +656,14 @@ const errors = [];
       participants:[
         ...['high','low','medium'].map(level=>({id:'luna-'+level,provider:'codex',computer:office,model:'gpt-6-luna[effort='+level+']',
           label:'Codex gpt-6-luna[effort='+level+']',available:true,choice:{group:'codex:luna',name:'gpt-6-luna',level,additional:level!=='high'}})),
-        ...['Low','Medium','High'].map(effort=>({id:effort,computer:office,label:'Qwen 3 '+effort+' (llama.cpp)',
-          provider:'local',choice:{group:'local:ep',name:'Qwen 3',level:effort},work:{max_steps:50},sub:office+', llama.cpp',local:true,engine:'llama.cpp',available:true})),
+        ...['Low','Medium','High'].map(effort=>({id:effort,computer:office,label:'Orion '+effort+' (llama.cpp)',
+          provider:'local',choice:{group:'local:ep',name:'Orion',level:effort},work:{max_steps:50},sub:office+', llama.cpp',local:true,engine:'llama.cpp',available:true})),
         ...['high','low','medium','xhigh','max'].map(level=>({id:'sol-'+level,computer:office,model:'gpt-6.2-sol[effort='+level+']',
           label:'Codex gpt-6.2-sol[effort='+level+']',provider:'codex',available:true,choice:{group:'codex:sol',name:'gpt-6.2-sol',level,additional:level!=='high'}})),
-        {id:'runner',computer:office,label:'Qwen 3 (OpenCode)',provider:'local',
-          choice:{group:'local:ep',name:'Qwen 3',runner:'OpenCode'},local:true,engine:'llama.cpp',harness:'opencode',harness_version:'1.2.3',available:true},
+        {id:'runner',computer:office,label:'Orion (OpenCode)',provider:'local',
+          choice:{group:'local:ep',name:'Orion',runner:'OpenCode'},local:true,engine:'llama.cpp',harness:'opencode',harness_version:'1.2.3',available:true},
+        {id:'plain',computer:office,label:'Qwen 3 (llama.cpp)',provider:'local',choice:{group:'local:plain',name:'Qwen 3'},
+          local:true,engine:'llama.cpp',available:true},
         {id:'offline',computer:laptop,provider:'local',choice:{peer:'away',group:'netlocal:away:sample',level:'Medium',name:sampleModel},local:true,label:sampleModel+' Medium (MLX)',engine:'MLX',sub:laptop+', MLX',
           available:false,unavailable_reason:'компьютер не в сети'},
         {id:'netlocal:studio:ep:high',computer:'Студия',label:sampleModel+' High (MLX)',sub:'Студия, MLX',local:true,engine:'MLX',available:true}
@@ -659,74 +706,69 @@ const errors = [];
       icons.every(icon=>icon.getBoundingClientRect().width===parseFloat(getComputedStyle(icon).getPropertyValue('--am-computer-icon-size')))));
     const machinePath=await page.evaluate(()=>window.__kotelLocalAPI.computerIcon().querySelector('path').getAttribute('d'));
     assert.deepEqual(groupIcons,Array(3).fill(machinePath));
-    const levels=choices.getByRole('group',{name:'Codex Luna 6'});
-    assert.deepEqual(await levels.locator('label').allTextContents(),['Low','Medium','High']);
-    assert.equal(await levels.getByRole('checkbox',{name:'High'}).isChecked(),true);
-    assert.equal(await levels.getByRole('checkbox',{name:'Low'}).isChecked(),false);
-    const low=levels.locator('label').first();
-    const dot=async label=>label.locator('input').evaluate(async n=>{
-      await Promise.all(n.getAnimations({subtree:true}).map(a=>a.finished));
-      const point=getComputedStyle(n,'::after');
-      return [point.opacity,point.borderRadius,n.checked];
-    });
-    await page.mouse.move(2,2);
-    assert.deepEqual(await dot(low),['0.45','50%',false]);
-    const track=()=>low.locator('input').evaluate(n=>getComputedStyle(n).backgroundColor);
-    const idle=await track();
-    await low.getByText('Low',{exact:true}).hover();
-    assert.deepEqual(await dot(low),['0.45','50%',false]);
-    assert.equal(await track(),idle);
-    await low.locator('input').hover();
-    assert.deepEqual(await dot(low),['0.6','50%',false]);
-    assert.notEqual(await track(),idle);
-    await low.click();
-    assert.deepEqual(await dot(low),['1','50%',true]);
-    assert.equal(await levels.locator('input:checked').count(),2);
-    await low.click();
-    await page.mouse.move(2,2);
-    const sol=choices.getByRole('group',{name:'Codex Sol 6.2'});
-    assert.deepEqual(await sol.locator('label').allTextContents(),['Low','Medium','High','Extra High','Max']);
-    assert.equal(await sol.locator('input:checked').count(),0);
-    const suite=page.locator('#bench-create-suites .am-bench-check-row').first();
-    const colors=async row=>{
-      await dot(row);
-      return row.evaluate(n=>[getComputedStyle(n).backgroundColor,getComputedStyle(n.querySelector('input')).backgroundColor]);
-    };
-    for(const row of [suite,create.locator('label:has(#bench-create-save-profile)'),choices.locator('label.am-bench-model').first()]){
+    const variants=prefix=>choices.locator('.am-bench-model-name').filter({hasText:prefix}).allTextContents();
+    assert.deepEqual(await variants('Codex Luna'),['Low','Medium','High'].map(level=>'Codex Luna 6 '+level));
+    assert.deepEqual(await variants('Codex Sol'),['Low','Medium','High','Extra High','Max'].map(level=>'Codex Sol 6.2 '+level));
+    const low=choices.getByRole('switch',{name:'Codex Luna 6 Low',exact:true});
+    const extra=choices.getByRole('switch',{name:'Codex Sol 6.2 Extra High',exact:true});
+    assert.equal(await choices.getByRole('switch',{name:'Codex Luna 6 High'}).isChecked(),true);
+    assert.equal(await low.isChecked(),false);
+    assert.match(await low.getAttribute('title'),/Дополнительный уровень/);
+    const suite=page.locator('#bench-create-suites .am-bench-choice-row').first();
+    const profile=create.locator('.am-bench-profile-option');
+    assert.equal(await profile.getByRole('switch',{name:'Сохранить как профиль для повторного запуска'}).isChecked(),true);
+    const modelRows=choices.locator('.am-bench-choice-row');
+    for(const row of [suite,profile,modelRows.first(),modelRows.filter({hasText:'Kotel Qwen 3'})]){
       await page.mouse.move(2,2);
-      const rest=await colors(row);
+      const control=row.getByRole('switch');
+      const colors=()=>row.evaluate(async n=>{
+        const button=n.querySelector('button');
+        await Promise.all(button.getAnimations().map(a=>a.finished));
+        return [getComputedStyle(n).backgroundColor,getComputedStyle(button).backgroundColor];
+      });
+      const rest=await colors();
       await row.locator('span').first().hover();
-      assert.deepEqual(await colors(row),rest,'hovering the label leaves the checkbox unchanged');
-      const input=row.locator('input');
-      const box=await input.boundingBox();
-      await page.mouse.move(box.x-4,box.y+box.height/2);
-      assert.deepEqual(await colors(row),rest,'the gap beside the checkbox is outside the hover target');
-      await input.hover();
-      const hover=await colors(row);
-      assert.equal(hover[0],rest[0],'hover keeps the row unchanged');
-      assert.notEqual(hover[1],rest[1],'direct hover lights up the checkbox');
-      await page.mouse.move(2,2);
-      await input.focus();
-      assert.deepEqual(await colors(row),rest,'focus leaves both backgrounds unchanged');
+      assert.deepEqual(await colors(),rest,'hovering a label leaves its switch unchanged');
+      const box=await control.boundingBox();
+      await page.mouse.move(box.x-4,box.y+10);
+      assert.deepEqual(await colors(),rest,'the gap is outside the hover target');
+      await control.hover();
+      const hover=await colors();
+      assert.equal(hover[0],rest[0],'hover leaves the row unchanged');
+      assert.notEqual(hover[1],rest[1],'direct hover lights up the switch');
     }
+    await low.click();
+    assert.equal(await choices.locator('[value^="luna-"][aria-checked=true]').count(),2);
+    await page.mouse.move(2,2);
+    await low.press('Space');
+    assert.equal(await low.isChecked(),false);
+    // Shared switches brighten on keyboard focus, just as they do on direct hover.
+    assert.ok(await low.evaluate(n=>n.matches(':focus-visible') && !n.matches(':hover')));
+    const trackColor=()=>low.evaluate(async n=>{
+      await Promise.all(n.getAnimations().map(a=>a.finished));
+      return getComputedStyle(n).backgroundColor;
+    });
+    const focusedColor=await trackColor();
+    await low.press('Tab');
+    assert.equal(await low.evaluate(n=>n.matches(':focus-visible')),false);
+    assert.notEqual(await trackColor(),focusedColor);
+    assert.equal(await choices.locator('[value^="sol-"][aria-checked=true]').count(),0);
     const sections=['Программирование','Агенты и MCP','Рассуждение','Kotel'];
     assert.deepEqual(await page.locator('#bench-create-suites [role=group]').evaluateAll(groups=>groups.map(n=>n.getAttribute('aria-label'))),sections);
     assert.deepEqual(await page.locator('#bench-create-preset option').allTextContents(),['Все',...sections]);
     assert.equal(await page.innerText('#bench-create-summary'),'2 варианта × 16 бенчмарков');
     assert.equal((await choices.innerText()).split(office).length,2);
-    assert.equal(await choices.locator('input:checked').count(),2);
-    assert.equal(await choices.locator('input[value=runner]').isChecked(),false);
-    const localRows=choices.locator('.am-bench-model').filter({hasText:'Kotel Qwen 3'});
-    assert.equal(await localRows.count(),2);
-    const runnerOption=localRows.last().getByRole('checkbox',{name:/Kotel Qwen 3.*OpenCode/});
-    assert.equal(await runnerOption.count(),1);
-    assert.equal(await localRows.last().locator('.am-bench-level').getAttribute('title'),'Kotel не задаёт уровень для этого запуска');
-    assert.equal(await choices.locator('input[value="netlocal:studio:ep:high"]').evaluate(n=>n.closest('.am-bench-level').title),sampleModel+' High (MLX)');
-    assert.equal(await localRows.locator('.am-provider-icon[data-provider=local] svg').count(),2);
-    assert.deepEqual(await localRows.locator('.am-bench-model-name').allTextContents(),
-      ['Kotel Qwen 3 (llama.cpp, Kotel Harness, 50 шагов)','Kotel Qwen 3 (llama.cpp, OpenCode 1.2.3)']);
-    assert.doesNotMatch(await localRows.last().innerText(),/\(OpenCode\)/);
-    assert.equal(await choices.locator('input[value=offline]').isDisabled(),true);
+    assert.equal(await choices.locator('[role=switch][aria-checked=true]').count(),2);
+    assert.equal(await choices.locator('button[value=runner]').isChecked(),false);
+    const runnerOption=choices.getByRole('switch',{name:/Kotel Orion.*OpenCode/});
+    assert.equal(await runnerOption.getAttribute('title'),'Kotel не задаёт уровень для этого запуска');
+    assert.equal(await choices.locator('.am-provider-icon').count(),0);
+    assert.deepEqual(await variants('Kotel Orion'),[
+      ...['Low','Medium','High'].map(level=>'Kotel Orion '+level+' (llama.cpp, Kotel Harness, 50 шагов)'),
+      'Kotel Orion (llama.cpp, OpenCode 1.2.3)']);
+    assert.deepEqual(await variants('Kotel Qwen 3'),['Kotel Qwen 3 (llama.cpp, Kotel Harness)']);
+    await choices.evaluate(n=>n.scrollTop=0);
+    assert.equal(await choices.locator('button[value=offline]').isDisabled(),true);
     assert.equal(await choices.locator('[data-kind=warning] .am-notice-icon').count(),1);
     await page.mouse.move(1,1);
     for(const [width,height] of [[1120,800],[780,650],[640,670],[390,720]]){
@@ -741,48 +783,41 @@ const errors = [];
         const cards=[...dialog.querySelectorAll('.am-bench-participants')];
         const [left,right]=cards.map(n=>n.getBoundingClientRect());
         const start=dialog.querySelector('#bench-create-start').getBoundingClientRect();
-        const option=id=>dialog.querySelector('input[value="'+id+'"]').getBoundingClientRect();
-        const runner=option('runner');
-        const row=dialog.querySelector('input[value=runner]').closest('.am-bench-model').getBoundingClientRect();
+        const rows=[...dialog.querySelectorAll('.am-bench-choice-row')];
+        const button=n=>n.querySelector('[role=switch]').getBoundingClientRect();
+        const profile=dialog.querySelector('.am-bench-profile-option');
+        const label=profile.querySelector('span').getBoundingClientRect();
         return {
-          compact:row.height<=28 && [...dialog.querySelectorAll('.am-bench-model-name')].every(n=>n.offsetHeight<=20),
-          iconsAligned:[...dialog.querySelectorAll('.am-bench-model-name')].every(n=>{
-            const title=n.closest('.am-bench-choice-group').querySelector('.am-bench-choice-group-title');
-            const x=(target,selector)=>target.querySelector(selector).getBoundingClientRect().x;
-            return x(n,'svg')===x(title,'svg') && x(n,'span:last-child')===x(title,'span');
-          }),
-          profileAligned:Math.abs(dialog.querySelector('#bench-create-save-profile').labels[0].querySelector('span').getBoundingClientRect().left -
-            cards[0].parentElement.getBoundingClientRect().left)<=1,
-          rightAligned:[...dialog.querySelectorAll('.am-bench-check-row')].every(n=>{
-            const box=n.querySelector('input').getBoundingClientRect();
-            return Math.abs(box.right-cards[1].firstElementChild.getBoundingClientRect().right)<=1 &&
-              box.left>n.querySelector('span').getBoundingClientRect().right;
+          compact:[...dialog.querySelectorAll('.am-bench-model-name')].every(n=>n.offsetHeight===20 &&
+            (n.parentNode.querySelector(':disabled') || n.parentNode.offsetHeight===28)),
+          profileAligned:Math.abs(button(profile).right-button(rows.at(-1)).right)<=1 &&
+            Math.abs(button(profile).left-label.right-8)<=1 && label.height<=40,
+          rightAligned:rows.every(n=>{
+            const box=button(n),heading=n.firstElementChild.getBoundingClientRect();
+            return Math.abs(box.right-n.getBoundingClientRect().right)<=1 && box.left>heading.right &&
+              Math.abs(box.top+box.height/2-heading.top-heading.height/2)<=1;
           }),
           scrollClear:cards.every(n=>{
             const edge=n.getBoundingClientRect(),border=n.parentElement.getBoundingClientRect();
             const radius=parseFloat(getComputedStyle(n.parentElement).borderTopRightRadius);
             return edge.top-border.top>=radius && border.bottom-edge.bottom>=radius;
           }),
-          choicesAligned:['Low','luna-low','sol-low'].every(id=>Math.abs(option(id).left-option('Low').left)<=1),
-          singleAligned:Math.abs(row.right-runner.right)<=1 && Math.abs(row.top+row.height/2-runner.top-runner.height/2)<=1,
-          levelsTogether:['','luna-','sol-'].every(prefix=>{
-            const boxes=['Low','Medium','High'].map(level=>option(prefix?prefix+level.toLowerCase():level));
-            return boxes.every(box=>Math.abs(box.top-boxes[0].top)<=1);
-          }),
-          fits:[dialog,dialog.querySelector('.am-dialog-body'),...cards,...dialog.querySelectorAll('label')].every(n=>n.scrollWidth<=n.clientWidth+1),
+          separate:rows.every(n=>n.querySelectorAll('[role=switch]').length===1),
+          fits:[dialog,dialog.querySelector('.am-dialog-body'),profile,...cards,...rows].every(n=>n.scrollWidth<=n.clientWidth+1),
           insets:cards.every(n=>{
             const edge=n.getBoundingClientRect(),group=n.firstElementChild.getBoundingClientRect();
             return Math.abs((group.left-edge.left)-(edge.right-group.right))<=1;
           }),
           aligned:innerWidth>760?Math.abs(left.y-right.y)<1 && Math.abs(left.bottom-right.bottom)<1:right.top>left.bottom,
           visible:start.bottom<=innerHeight && start.right<=innerWidth,
-          inputs:[...dialog.querySelectorAll('input[type=checkbox]')].every(n=>n.offsetWidth===n.offsetHeight && n.offsetWidth>0)
+          switches:!dialog.querySelector('input[type=checkbox],.am-checkbox') &&
+            [...dialog.querySelectorAll('[role=switch]')].every(n=>n.matches('button.am-switch') && n.offsetWidth===36 && n.offsetHeight===20)
         };
       });
-      assert.deepEqual(layout,{compact:true,iconsAligned:true,profileAligned:true,rightAligned:true,scrollClear:true,choicesAligned:true,singleAligned:true,levelsTogether:true,fits:true,insets:true,aligned:true,visible:true,inputs:true},width+'px '+JSON.stringify(layout));
+      assert.deepEqual(layout,{compact:true,profileAligned:true,rightAligned:true,scrollClear:true,separate:true,fits:true,insets:true,aligned:true,visible:true,switches:true},width+'px '+JSON.stringify(layout));
       if(process.env.SCREENSHOT_DIR)await create.screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-create-'+width+'.png')});
     }
-    await choices.getByRole('group',{name:'Студия'}).getByText(sampleModel,{exact:false}).click();
+    await choices.getByRole('group',{name:'Студия'}).getByRole('switch').click();
     const preset=page.getByRole('button',{name:'Набор бенчмарков'});
     const chooseSet=async name=>{
       await preset.click();
@@ -793,32 +828,32 @@ const errors = [];
       assert.equal(await preset.innerText(),name);
     };
     assert.equal(await preset.innerText(),'Все');
-    await page.locator('#bench-create-suites input').first().uncheck();
+    await page.locator('#bench-create-suites [role=switch]').first().click();
     assert.equal(await preset.innerText(),'Свой набор');
     await chooseSet('Все');
     assert.equal(await page.innerText('#bench-create-summary'),'3 варианта × 16 бенчмарков');
     for (const [index,name] of sections.entries()) {
       await chooseSet(name);
-      const selected=await page.locator('#bench-create-suites input:checked').evaluateAll(rows=>rows.map(n=>n.dataset.cat));
+      const selected=await page.locator('#bench-create-suites [role=switch][aria-checked=true]').evaluateAll(rows=>rows.map(n=>n.dataset.cat));
       assert.deepEqual(selected,Array([4,4,3,5][index]).fill(['coding','agents','reasoning','kotel'][index]));
     }
     await pickComputer('Студия');
-    const legacyRow=choices.locator('.am-bench-model');
+    const legacyRow=choices.locator('.am-bench-choice-row');
     const fullName='Kotel '+sampleModel+' High (MLX, Kotel Harness)';
     const legacyName=legacyRow.locator('.am-bench-model-name');
     assert.equal(await legacyName.getAttribute('title'),fullName);
-    assert.ok(await legacyName.evaluate(n=>n.lastChild.scrollWidth>n.lastChild.clientWidth));
+    assert.ok(await legacyName.evaluate(n=>n.scrollWidth>n.clientWidth));
     await legacyName.hover();
     assert.equal(await page.locator('.am-button-tooltip:popover-open').innerText(),fullName);
     await page.mouse.move(1,1);
-    assert.equal(await legacyRow.locator('input').count(),1);
-    assert.deepEqual(await choices.locator('input:checked').evaluateAll(rows=>rows.map(n=>n.value)),['netlocal:studio:ep:high']);
+    assert.equal(await legacyRow.getByRole('switch').count(),1);
+    assert.deepEqual(await choices.locator('[role=switch][aria-checked=true]').evaluateAll(rows=>rows.map(n=>n.value)),['netlocal:studio:ep:high']);
     assert.equal(await preset.innerText(),'Kotel');
     await pickComputer('Офис');
-    assert.equal(await choices.locator('input').count(),0);
+    assert.equal(await choices.getByRole('switch').count(),0);
     assert.equal(await page.locator('#bench-create-start').isDisabled(),true);
     await pickComputer(laptop);
-    assert.equal(await choices.locator('input:disabled').count(),1);
+    assert.equal(await choices.locator('[role=switch]:disabled').count(),1);
     assert.equal(await page.locator('#bench-create-start').isDisabled(),true);
     await page.evaluate(()=>window.__kotelLocalAPI.showNotice('Готово','good'));
     await page.waitForFunction(()=>{
@@ -831,24 +866,26 @@ const errors = [];
     await page.click('#bench-new-btn');
     assert.equal(await preset.innerText(),'Все');
     assert.equal(await computer.innerText(),'Этот компьютер');
-    await levels.getByRole('checkbox',{name:'Low'}).check();
+    await low.click();
     await pickComputer('Все');
-    await choices.getByRole('group',{name:'Студия'}).getByText(sampleModel,{exact:false}).click();
-    assert.equal(await choices.locator('input:checked').count(),4);
+    await choices.getByRole('group',{name:'Студия'}).getByRole('switch').click();
+    assert.equal(await choices.locator('[role=switch][aria-checked=true]').count(),4);
     await pickComputer('Этот компьютер');
-    assert.equal(await choices.locator('input:checked').count(),3);
-    await sol.getByRole('checkbox',{name:'Extra High'}).check();
+    assert.equal(await choices.locator('[role=switch][aria-checked=true]').count(),3);
+    await extra.click();
     assert.equal(await choices.getByText('Включить в замер').count(),0);
     await runnerOption.click();
     assert.equal(await runnerOption.isChecked(),true);
     assert.equal(await page.innerText('#bench-create-summary'),'5 вариантов × 16 бенчмарков');
-    await localRows.last().click();
+    await runnerOption.click();
     assert.equal(await runnerOption.isChecked(),false);
     assert.equal(await page.innerText('#bench-create-summary'),'4 варианта × 16 бенчмарков');
+    await profile.getByRole('switch').click();
     const [launch]=await Promise.all([
       page.waitForRequest(req=>new URL(req.url()).pathname==='/api/benchmarks/start'),
       page.click('#bench-create-start')
     ]);
+    assert.equal(launch.postDataJSON().save_profile,false);
     assert.deepEqual(launch.postDataJSON().participant_ids,['luna-low','luna-high','Low','sol-xhigh']);
     assert.deepEqual(launch.postDataJSON().benchmark_ids,createFixture.catalog.map(b=>b.id));
     await page.click('#bench-close');

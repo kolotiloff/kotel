@@ -17,7 +17,7 @@ type SuiteDef struct {
 }
 
 // PickerChoice is transient. Comparisons, saved profiles and launches keep
-// the exact participant ID, even when several levels share a selection row.
+// the exact participant ID for each selectable model and effort level.
 type PickerChoice struct {
 	Peer       string `json:"peer,omitempty"`
 	Group      string `json:"group"`
