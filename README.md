@@ -27,11 +27,11 @@
 
 <sub>A sample game project. The worker’s report links to the files it changed. The sidebar shows local computers and the Art team network.</sub>
 
-## Preview of 1.0.39
+## Changes in 1.0.39
 
 Open shared conversations on demand, page through earlier archive titles and view project statistics and completed benchmarks across computers. Update the network host and both computers for the new sharing features. The original computer needs to be reachable the first time you open a shared conversation.
 
-Benchmarks can run while settings are closed. Incomplete comparisons show missing results. Model reasoning levels and the built-in agent’s work limits are configured separately. This preview also improves preference recovery, window exit and Windows message delivery. [Review the changes](https://github.com/kolotiloff/kotel/pull/387)
+Benchmarks can run while settings are closed. Incomplete comparisons show missing results. Model reasoning levels and the built-in agent’s work limits are configured separately. This version also improves preference recovery, window exit and Windows message delivery. [Review the changes](https://github.com/kolotiloff/kotel/pull/387)
 
 ## What it does
 

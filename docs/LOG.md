@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-13 — T-464 / T-443 — Release authorization
+
+PR #387. The owner approved 1.0.39 (build 269) after local review. Codex verified the local race suite, final UI package, four cross-builds, both browser engines for the affected menus and benchmark picker, and the previous Mac client with an isolated profile. Publication requires successful signed workflow checks. The physical network pilot remains open.
+
 ## 2026-12-13 — T-464 — Computer menu version
 
 PR #387. Right-align the version below the divider in both computer menus. WebKit and Chromium verified symmetric text insets, left-aligned commands and status messages, network actions and update states.
