@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-13 — T-472 to T-476 — Paired fixes and acceptance for 1.0.41
+
+Codex installed signed previews 480 and 481 from [PR #391](https://github.com/kolotiloff/kotel/pull/391) on the paired Mac and Windows clients. Confirmed scores, history isolation, a live HLE rejection, a verified read, steering and archiving. Project checks, browser checks and cross-builds passed. A delayed stream failed on the previous broker and passed on the candidate. The hosted server was unchanged. See the [paired report](reports/2026-12-13-t476-pair.md).
+
 ## 2026-12-13 — T-476 — Signed preview 479 on the physical pair
 
 Codex built the two pilot targets from `7b1f1f4` for [PR #391](https://github.com/kolotiloff/kotel/pull/391). The paired Windows client confirmed the signed local update and reconnected. Verified the macOS backup, matching window and client, unchanged reservation file and v4 catalog. Independently checked nine real answer files and the displayed scores in both browser engines. The second selection exposed two missing files and two model-list timeouts. Added a dataset-specific submission instruction and bounded idle host polls (D-423). Focused race checks passed. Paired retest, Windows window and hosted broker revision remain open.
