@@ -684,6 +684,18 @@ const errors = [];
     const sol=choices.getByRole('group',{name:'Codex Sol 6.2'});
     assert.deepEqual(await sol.locator('label').allTextContents(),['Low','Medium','High','Extra High','Max']);
     assert.equal(await sol.locator('input:checked').count(),0);
+    const suite=page.locator('#bench-create-suites .am-bench-check-row').first();
+    const suiteColors=()=>suite.evaluate(n=>[getComputedStyle(n).backgroundColor,getComputedStyle(n.querySelector('input')).backgroundColor]);
+    const [rowColor,checkColor]=await suiteColors();
+    await suite.locator('span').hover();
+    await dot(suite);
+    const [hoverRow,hoverCheck]=await suiteColors();
+    assert.equal(hoverRow,rowColor,'hover keeps the suite row unchanged');
+    assert.notEqual(hoverCheck,checkColor,'only the checkbox lights up');
+    if(process.env.SCREENSHOT_DIR)await create.screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-suite-hover.png')});
+    await page.mouse.move(2,2);
+    await suite.locator('input').focus();
+    assert.equal((await suiteColors())[0],rowColor,'focus stays on the checkbox');
     const sections=['Программирование','Агенты и MCP','Рассуждение','Kotel'];
     assert.deepEqual(await page.locator('#bench-create-suites [role=group]').evaluateAll(groups=>groups.map(n=>n.getAttribute('aria-label'))),sections);
     assert.deepEqual(await page.locator('#bench-create-preset option').allTextContents(),['Все',...sections]);
@@ -726,6 +738,8 @@ const errors = [];
             const x=(target,selector)=>target.querySelector(selector).getBoundingClientRect().x;
             return x(n,'svg')===x(title,'svg') && x(n,'span:last-child')===x(title,'span');
           }),
+          profileAligned:Math.abs(dialog.querySelector('#bench-create-save-profile').labels[0].querySelector('span').getBoundingClientRect().left -
+            cards[0].parentElement.getBoundingClientRect().left)<=1,
           rightAligned:[...dialog.querySelectorAll('.am-bench-check-row')].every(n=>{
             const box=n.querySelector('input').getBoundingClientRect();
             return Math.abs(box.right-cards[1].firstElementChild.getBoundingClientRect().right)<=1 &&
@@ -752,7 +766,7 @@ const errors = [];
           inputs:[...dialog.querySelectorAll('input[type=checkbox]')].every(n=>n.offsetWidth===n.offsetHeight && n.offsetWidth>0)
         };
       });
-      assert.deepEqual(layout,{compact:true,iconsAligned:true,rightAligned:true,scrollClear:true,choicesAligned:true,singleAligned:true,levelsTogether:true,fits:true,insets:true,aligned:true,visible:true,inputs:true},width+'px '+JSON.stringify(layout));
+      assert.deepEqual(layout,{compact:true,iconsAligned:true,profileAligned:true,rightAligned:true,scrollClear:true,choicesAligned:true,singleAligned:true,levelsTogether:true,fits:true,insets:true,aligned:true,visible:true,inputs:true},width+'px '+JSON.stringify(layout));
       if(process.env.SCREENSHOT_DIR)await create.screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-create-'+width+'.png')});
     }
     await choices.getByRole('group',{name:'Студия'}).getByText(sampleModel,{exact:false}).click();
