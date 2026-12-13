@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-13 — T-464 — Computer menu version
+
+PR #387. Right-align the version below the divider in both computer menus. WebKit and Chromium verified symmetric text insets, left-aligned commands and status messages, network actions and update states.
+
 ## 2026-12-13 — T-464 — Benchmark launch form
 
 PR #387. Default the Computers filter to All on each opening. Preserve the model switches and groups. Put the editable name beside its label within the first column and place the profile option in a separate card aligned with both edges of the list above. Match both filters to the name field. Align the profile label with task names and describe the selection in plain language. WebKit and Chromium verified model and variant counts, filter changes, reopening, launch selections and layout at four viewport widths.

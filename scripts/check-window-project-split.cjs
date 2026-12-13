@@ -7,6 +7,15 @@ const output = process.env.SCREENSHOT_DIR;
 const assets = path.resolve(__dirname, '../internal/localui/assets');
 const projects = [{name:'game',title:'Игра',folder:'/Проекты/Игра'},{name:'tools',title:'Инструменты',folder:'/Проекты/Инструменты'},{name:'site',title:'Сайт',folder:'/Проекты/Сайт'}];
 const iso = minutes => new Date(Date.now() - minutes * 60000).toISOString();
+function deviceMenuInsets(root){
+  const menu=root.getBoundingClientRect();
+  return [...root.children].map(row=>{
+    const text=document.createRange();
+    text.selectNodeContents(row.firstChild);
+    const bounds=text.getBoundingClientRect();
+    return Math.round(row.matches('.am-context-device')?menu.right-bounds.right:bounds.left-menu.left);
+  });
+}
 function archiveDate(days,minutes=0){
   const date=new Date();
   date.setDate(date.getDate()-days);
@@ -1624,14 +1633,7 @@ if (require.main === module) (async()=>{
           assert.equal(await computer('Ноут-Linux').getByRole('button',{name:'Обновить версию'}).count(),0);
           await computer('Ноут-Linux').click({button:'right'});
           assert.deepEqual(await menu.getByRole('menuitem').allTextContents(),['Переименовать компьютер','Удалить из сети']);
-          assert.ok(await menu.evaluate(root=>{
-            const positions=[...root.children].map(row=>{
-              const text=document.createRange();
-              text.selectNodeContents(row.firstChild);
-              return text.getBoundingClientRect().left-root.getBoundingClientRect().left;
-            });
-            return positions.length===4&&positions.every(x=>Math.abs(x-17)<1);
-          }));
+          assert.deepEqual(await menu.evaluate(deviceMenuInsets),[17,17,17,17]);
           await draftPage.keyboard.press('Escape');
           await peer.press('Shift+F10');
           assert.deepEqual(await menu.getByRole('menuitem').allTextContents(),
@@ -2862,6 +2864,7 @@ if (require.main === module) (async()=>{
       await computerMenu.getByText('v1.0.5',{exact:true}).waitFor();
       const peerUpdate=computerMenu.getByRole('menuitem',{name:'Обновить версию'});
       assert.deepEqual(await computerMenu.getByRole('menuitem').allTextContents(),['Обновить версию']);
+      assert.deepEqual(await computerMenu.evaluate(deviceMenuInsets),[17,17]);
       await browserPreview.mouse.move(0,0);
       await computerMenu.waitFor();
       await peerUpdate.hover();
