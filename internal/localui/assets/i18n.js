@@ -727,6 +727,7 @@ window.kotelSettingsReady=(async()=>{
   'Убрать задачу из архива?':'Remove this task from the archive?',
   'Карточка исчезнет из списков после синхронизации. Переписка, файлы и статистика сохранятся.':'The task card will disappear from lists after syncing. Messages, files and statistics will be kept.',
   'В архиве':'Archived',
+  'Синхронизация архива…':'Syncing archive…',
   'Завершённые задачи без отметки архива исчезнут из списка по текущему фильтру, включая ещё не загруженные. История сохранится.':'Finished tasks without the archive mark will disappear from this filtered list, including tasks not yet loaded. Their history will be kept.',
   'Задача пропадёт из списка на всех компьютерах сети. Её история останется в базе этого компьютера.':'The task leaves the list on every computer of the network. Its history stays in this computer\'s database.',
   'Удалить задачу из списка?':'Remove the task from the list?',

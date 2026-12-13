@@ -20,7 +20,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const legacy = {...task, id: 'task-2', title: 'Старый клиент', state: 'running', edit: undefined};
     const peer = {peer: 'fixture-origin', name: 'Источник', age: 0, tasks: [task, legacy]};
     const writes = [];
-    let accepted = false;
+    let accepted = false, publish = true;
     let result = '';
     let noticesAvailable = true;
     let oldClient = true;
@@ -46,7 +46,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         if (oldClient) return route.fulfill({status: 502, json: {ok: false, state: 'client_outdated'}});
         if (!noticesAvailable) return route.fulfill({status: 503, json: {ok: false, state: 'unconfirmed'}});
         const r = writes.at(-1);
-        if (result === 'committed' && !accepted) {
+        if (result === 'committed' && !accepted && publish) {
           accepted = true;
           if (r.action === 'rename') {
             task.title = r.title;
@@ -57,7 +57,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
             task.edit.archive++;
           }
         }
-        const notices = r && seen !== result ? [{id: r.id, peer: r.peer, task: r.task, title: task.title, state: result,
+        const notices = r && seen !== result ? [{...r, title: task.title, state: result,
+          ...(result === 'refused' ? {reason: 'Задача уже изменилась.'} : {}),
           ...(result === 'rejected' ? {reason: 'Название задачи уже изменилось.'} : {})}] : [];
         return route.fulfill({json: {ok: true, result: notices}});
       }
@@ -145,21 +146,53 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await row('Новое название').click();
     await page.locator('#task-head, .am-pane-tab').getByText('Новое название', {exact: true}).first().waitFor();
 
+    const active = page.locator('.am-sidebar-task').filter({hasText: 'Новое название'});
+    const archived = page.locator('#task-list .am-archive-task').filter({hasText: 'Новое название'});
+    // No reply from the origin yet. Archive immediately and keep the request
+    // visible across a reload, without claiming success or resubmitting.
     await openMenu('Новое название', 'Отправить в архив');
-    await page.getByText('Ожидаем подтверждения изменения от компьютера-источника').waitFor();
+    await active.waitFor({state: 'detached', timeout: 1500});
+    await page.locator('#list-toggle').click();
+    await archived.filter({hasText: 'Синхронизация архива'}).waitFor({timeout: 1500});
     assert.equal(writes[1].version, 0);
     assert.equal(writes[1].finished_at, at);
+    assert.equal(await pending.count(), 0);
+    await archived.click({button: 'right'});
+    await menu.getByText('Синхронизация архива…').waitFor();
+    assert.equal(await menuItem('Отправить в архив').count(), 0);
+    await page.keyboard.press('Escape');
+    await page.reload();
+    await archived.filter({hasText: 'Синхронизация архива'}).waitFor({state: 'attached'});
+    await active.waitFor({state: 'detached', timeout: 1500});
+    assert.equal(writes.length, 2);
+    result = 'refused';
+    await active.waitFor();
+    const conflict = page.locator('#notices .am-toast').filter({hasText: 'Задача уже изменилась'});
+    await conflict.getByRole('button', {name: 'Закрыть', exact: true}).click();
+    await conflict.waitFor({state: 'hidden'});
+    assert.equal(writes.length, 2);
+
+    await openMenu('Новое название', 'Отправить в архив');
+    await active.waitFor({state: 'detached', timeout: 1500});
+    if (!await archived.isVisible()) await page.locator('#list-toggle').click();
+    await archived.filter({hasText: 'Синхронизация архива'}).waitFor();
+    publish = false;
     result = 'committed';
-    await confirmed.waitFor();
-    await acknowledge();
-    await page.locator('#list-toggle').click();
-    const archived = page.locator('#task-list .am-archive-task').filter({hasText: 'Новое название'});
+    await archived.filter({hasText: 'В архиве'}).waitFor();
+    assert.equal(await active.count(), 0);
+    assert.equal(await confirmed.count(), 0);
+    assert.equal(seen, '');
+    publish = true;
+    await page.reload();
+    await archived.filter({hasText: 'В архиве'}).waitFor({state: 'attached'});
+    if (!await archived.isVisible()) await page.locator('#list-toggle').click();
     await archived.waitFor();
+    assert.equal(writes.length, 3);
     await archived.click({button: 'right'});
     assert.equal(await menuItem('Убрать из архива навсегда').count(), 0);
     await menuItem('Восстановить из архива').click();
     await page.getByText('Ожидаем подтверждения изменения от компьютера-источника').waitFor();
-    assert.equal(writes[2].version, 1);
+    assert.equal(writes[3].version, 1);
     result = 'committed';
     await confirmed.waitFor();
     await acknowledge();

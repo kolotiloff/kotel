@@ -1838,3 +1838,7 @@ Keep command identity stable through progress and completion, including over the
 A bound built-in worker can advertise immediate delivery for text notes. The requesting computer waits for queue acknowledgement before offering that action. Preserve ordinary notes. Interrupt model generation or a read-only scan at an explicit request, finish side-effecting operations, pair skipped tool calls, and insert the correction at the next model boundary. Confirm delivery after journaling the model's response. External runners have no corresponding input channel.
 
 A background refresh must not close the new-task model picker. Avoid redundant disabled-state mutations. Rebuild genuinely changed choices against current indexes, retaining the filter, scroll position and keyboard focus by model identity.
+
+## D-418 — Remote archive feedback (T-473)
+
+D-264 still governs task ownership. Show the archive move while the exact completed revision is pending. Keep that overlay separate from the stored task and drop it if the request fails, the result is uncertain, or a different revision appears. Retain failure notices. A confirmed archive row replaces the success notice. Exchange catalogs once per committed edit batch and retain periodic synchronization as a fallback.

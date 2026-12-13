@@ -527,7 +527,8 @@ window.kotelWindowReady=(async () => {
     placeNoticesLayer();
     if(box.parentNode!==$('notices'))$('notices').append(box);
     box.replaceChildren();
-    const taskNotice=inTasks?(taskEditNotices.find(edit=>edit.state!=='pending')||taskEditNotices[0]):null;
+    const visibleEdits=taskEditNotices.filter(edit=>!archiveTransfer(edit));
+    const taskNotice=inTasks?(visibleEdits.find(edit=>edit.state!=='pending')||visibleEdits[0]):null;
     const showAction=actionNotice&&noticeMode!=='off';
     box.hidden=!actionError&&!showAction&&!taskNotice;
     if(taskNotice){
@@ -1447,6 +1448,10 @@ window.kotelWindowReady=(async () => {
       p=snapshot;t=current;
     }
     const target=taskEditTarget(t,p,name);
+    if(archiveTransferFor(target,t)){
+      popMenu(event.clientX,event.clientY,[],{text:tr('Синхронизация архива…')});
+      return;
+    }
     const entries=[];
     if(target||(!p&&!t.remote?.from)){
       entries.push({text:tr('Переименовать задачу'),pick:()=>renameTask(t,target)});
@@ -1491,18 +1496,52 @@ window.kotelWindowReady=(async () => {
     return mirror?{peer:mirror.peer,task:mirror.task,edit:mirror.edit,finishedAt:mirror.finished_at}:null;
   }
 
+  // Move only the matching finished revision. Keep the authoritative
+  // snapshot intact so a refusal, a new turn or a newer restore always wins.
+  function archiveTransfer(edit){
+    return edit.action==='archive'&&!edit.uncertain&&(edit.state==='pending'||edit.state==='committed');
+  }
+  function archiveTransferFor(target,t){
+    if(!target||t.archived||!finishedStates.includes(t.state))return;
+    const matches=edit=>archiveTransfer(edit)&&edit.peer===target.peer&&edit.task===target.task&&
+      edit.finished_at===target.finishedAt&&edit.version===target.edit.archive;
+    return taskEditNotices.find(matches)||[...taskEditsSubmitting.values()].find(matches);
+  }
+  function renderArchiveTransfers(){
+    renderMachines();renderTaskList();
+  }
+  function waitingForArchiveList(edit){
+    // A receipt can arrive before the origin publishes its new list.
+    for(const name of sidebarProjects()){
+      const snapshot=taskListView(name);
+      const row=snapshot?.shared?.find(p=>p.peer===edit.peer)?.tasks.find(t=>t.id===edit.task);
+      if(row&&archiveTransferFor(taskEditTarget(row,{peer:edit.peer},name),row))return true;
+      for(const [id,mirror] of Object.entries(snapshot?.mirror_edits||{})){
+        if(mirror.peer!==edit.peer||mirror.task!==edit.task)continue;
+        const task=snapshot.tasks?.find(t=>t.id===id);
+        if(task&&archiveTransferFor(taskEditTarget(task,null,name),task))return true;
+      }
+    }
+    return false;
+  }
+
   async function submitRemoteTaskEdit(target,change){
     if(paneHost)return paneHost.messengerSubmitRemoteTaskEdit(target,change);
     const {peer,task}=target;
     if([...taskEditsSubmitting.values(),...taskEditNotices].some(edit=>edit.peer===peer&&edit.task===task&&edit.state==='pending')){
       throw Error(taskEditPendingMessage());
     }
-    const id=crypto.randomUUID(), submission={peer,task,state:'pending'};
+    const id=crypto.randomUUID(), submission={peer,task,state:'pending',...change};
     taskEditsSubmitting.set(id,submission);
+    if(archiveTransfer(submission))renderArchiveTransfers();
     try{
       await postAPI('/api/task-metadata-submit',{id,peer,task,...change});
       submission.recheckAt=Date.now();
     }catch(error){
+      if(archiveTransfer(submission)){
+        submission.uncertain=true;
+        renderArchiveTransfers();
+      }
       if(error.state!=='unconfirmed'){
         taskEditsSubmitting.delete(id);
         throw error;
@@ -1528,6 +1567,13 @@ window.kotelWindowReady=(async () => {
     try{
       const {result}=await postAPI('/api/task-metadata-notices',{});
       if(!Array.isArray(result))return;
+      // A preview can be attached to an older client without edit details.
+      for(const edit of result){
+        if(edit.action)continue;
+        const prior=taskEditsSubmitting.get(edit.id)||taskEditNotices.find(it=>it.id===edit.id);
+        if(prior?.action==='archive')Object.assign(edit,{action:prior.action,version:prior.version,finished_at:prior.finished_at});
+      }
+      const hadArchive=taskEditNotices.some(archiveTransfer);
       const ids=new Set(result.map(edit=>edit.id));
       const committed=new Set(taskEditNotices.filter(edit=>edit.state==='committed').map(edit=>edit.id));
       let changed=JSON.stringify(taskEditNotices)!==JSON.stringify(result);
@@ -1539,9 +1585,19 @@ window.kotelWindowReady=(async () => {
           if(submission.recheckAt)taskEditsSubmitting.delete(id);
         }else if(submission.recheckAt<=Date.now())taskEditsSubmitting.delete(id);
       }
-      if(changed)renderToasts();
+      if(changed){
+        renderToasts();
+        if(hadArchive||result.some(archiveTransfer))renderArchiveTransfers();
+      }
       if(result.some(edit=>edit.state==='committed'&&!committed.has(edit.id))){
         viewSignature='';void refresh();void loadProjectActivity();
+      }
+      // The updated archive row is the confirmation. Never acknowledge
+      // pending, refused or unknown edits on the user's behalf.
+      for(const edit of result){
+        if(edit.action==='archive'&&edit.state==='committed'&&!waitingForArchiveList(edit)){
+          await postAPI('/api/task-metadata-ack',{id:edit.id,state:edit.state});
+        }
       }
     }catch(error){
       // Keep the last snapshot and give an older background client time to restart.
@@ -3209,6 +3265,10 @@ window.kotelWindowReady=(async () => {
     items.sort((x,y)=>String(y.t.created_at).localeCompare(String(x.t.created_at)));
     const groups={active:[],planned:[],attention:[],done:[]};
     for(const it of items){
+      if(taskEditsSubmitting.size||taskEditNotices.length){
+        const edit=archiveTransferFor(taskEditTarget(it.t,it.peer,snapshot.project),it.t);
+        if(edit)it.t={...it.t,archived:true,keep_open:false,archivePending:edit.state==='pending'};
+      }
       if(needsDecision(it))groups.attention.push(it);
       else if(it.t.state==='running'&&!it.t.started_at&&(it.t.pending_launch||it.t.remote?.unaccepted)&&!(it.peer&&sharedWorkerRunning(it.t,it.peer)))groups.planned.push(it);
       else if(activeStates.includes(it.t.state)||it.t.keep_open&&finishedStates.includes(it.t.state))groups.active.push(it);
@@ -3346,7 +3406,7 @@ window.kotelWindowReady=(async () => {
       ?el('span',minutes(taskStart(t),t.finished_at||t.updated_at),'am-task-usage')
       :el('span',text,color);
     details.append(el('span',author),', ',duration);
-    if(t.archived)details.append(', ',tr('В архиве'));
+    if(t.archived)details.append(', ',t.archivePending?tr('Синхронизация архива…'):tr('В архиве'));
     if(tokens!=null){
       details.append(', ',el('span',tokensText(tokens)+tr(' т.'),'am-task-usage'));
     }

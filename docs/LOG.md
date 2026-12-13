@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-13 — T-473 — Remote archive feedback
+
+Codex added a pending archive row and refreshed task catalogs on each side of an edit in [PR #389](https://github.com/kolotiloff/kotel/pull/389). The full local check passed. Chromium and WebKit covered metadata, archive paging and scrolling and shared chat. Paired broker tests exercised both storage layouts.
+
 ## 2026-12-13 — T-472 — Local task progress and corrections
 
 Codex bounded read-only scans and idle model streams, added local activity details and wired explicit queued corrections through the worker and paired task protocol. The external adapter now preserves safe step and error information. Fixed periodic dismissal of the new-task model menu. D-417 covers the boundaries.

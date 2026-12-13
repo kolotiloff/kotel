@@ -252,10 +252,23 @@ func TestTaskMetadataAcrossLocalBroker(t *testing.T) {
 			for _, action := range []string{"archive", "restore"} {
 				r := edit(action, action, "")
 				queue(r)
-				round(observer)
-				round(origin)
-				round(observer)
+				// Neither side should need a periodic catalog exchange.
+				for _, sup := range []*Supervisor{observer, origin, observer} {
+					sup.round(t, 1)
+					sup.networkRound(ctx)
+					if problem := sup.networkProblem(); problem != "" {
+						t.Fatal(problem)
+					}
+				}
 				status(r.ID, "committed")
+				edits, err := observer.TaskEditNotices()
+				if err != nil || len(edits) == 0 {
+					t.Fatalf("missing %s notice: %v", action, err)
+				}
+				last := edits[len(edits)-1]
+				if last.ID != r.ID || last.Action != action || last.Version != r.Version || last.FinishedAt != r.FinishedAt {
+					t.Fatalf("edit identity lost: %+v", last)
+				}
 				archived, version := originTask().Archive()
 				if want := action == "archive"; archived != want || shared().Archived != want || version != r.Version+1 {
 					t.Fatalf("%s: origin archived=%v version=%d, observer=%+v", action, archived, version, shared())
