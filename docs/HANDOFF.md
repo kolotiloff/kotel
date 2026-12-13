@@ -14,7 +14,7 @@ Verified public regeneration, both native imports, all 2,500 HLE case deliveries
 
 **Next session: paired acceptance before release (T-472 through T-476)**
 
-Resume on `feat/t-476-benchmark-coverage`. The owner wants the next chat to handle live runs. Local checks passed during development, including `bash scripts/check.sh`, then focused race and browser checks on the final layout. Paired acceptance is pending.
+Resume on `feat/t-476-benchmark-coverage`. The owner wants the next chat to handle live runs. Both computers already use local preview builds. On the development Mac read `~/KotelTest/T476/PAIR.md` for the verified pair, versions and launch paths. Iterate on signed local previews: build on macOS, cache the Windows x64 package, send it to the paired test PC using the local source (T-474, D-419), confirm the installed revision and rerun the failing case. This loop requires no public release. Local checks passed during development, including `bash scripts/check.sh`, then focused race and browser checks on the final layout. Paired acceptance is pending.
 
 1. Check both client builds, the broker revision and active work on the paired macOS and Windows computers. Ensure both the window and the background client run the test build. Keep working chats and the registry intact.
 2. In fresh acceptance sessions, run the same small text sample on Qwen and Luna. Record the actual models, engines, reasoning levels, budgets and versions. Compare Qwen 3 on Kotel Harness, OpenCode and Qwen Code with the same inputs. Check Qwen 4 on the fast and llama.cpp engines where available. Separate time to first output, tool activity and time after the final read. Verify the returned file content against the read event.
