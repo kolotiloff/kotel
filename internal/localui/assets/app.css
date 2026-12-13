@@ -2090,7 +2090,9 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
 #am-concept .am-bench-live-head { display:flex; align-items:center; justify-content:space-between; gap:var(--am-gap-control); font-size:var(--am-text-s); color:var(--am-text); }
 #am-concept .am-bench-create-dialog { width:min(900px, 92vw); max-height:90dvh; }
 #am-concept #bench-create-note { flex:1; }
+#am-concept #bench-create-note:not(:focus) { text-overflow:ellipsis; }
 #am-concept .am-bench-create-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:var(--am-gap-section); }
+#am-concept .am-bench-create-grid > .am-inline-setting + .am-field { grid-column:1; }
 #am-concept .am-bench-field-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--am-gap-control); min-height:var(--am-button-height); }
 #am-concept .am-bench-field-head .am-select-trigger { inline-size:13em; margin-inline-start:auto; }
 #am-concept .am-bench-choice-card { flex:1 0 auto; padding:var(--am-radius-m) 0; }

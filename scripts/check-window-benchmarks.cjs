@@ -855,6 +855,7 @@ const errors = [];
         const profile=dialog.querySelector('.am-bench-profile-option');
         const label=profile.querySelector('span').getBoundingClientRect();
         const card=profile.getBoundingClientRect();
+        const computers=cards[0].parentElement.getBoundingClientRect();
         const list=cards[1].parentElement.getBoundingClientRect();
         const input=dialog.querySelector('#bench-create-note').getBoundingClientRect();
         const title=dialog.querySelector('label[for=bench-create-note] span').getBoundingClientRect();
@@ -862,7 +863,7 @@ const errors = [];
           compact:[...dialog.querySelectorAll('.am-bench-model-name')].every(n=>n.offsetHeight===20 &&
             (n.parentNode.querySelector(':disabled') || n.parentNode.offsetHeight===28)),
           noteInline:input.left>title.right && Math.abs(input.top+input.height/2-title.top-title.height/2)<=1 &&
-            Math.abs(input.right-list.right)<=1 && input.width>100,
+            Math.abs(title.left-computers.left)<=1 && Math.abs(input.right-computers.right)<=1 && input.width>100,
           profileAligned:profile.matches('.am-card') && Math.abs(card.right-list.right)<=1 &&
             Math.abs(label.left-card.left-(card.right-button(profile).right))<=1 &&
             Math.abs(button(profile).right-button(rows.at(-1)).right)<=1 &&

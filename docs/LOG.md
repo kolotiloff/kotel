@@ -4,7 +4,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-12-13 — T-464 — Benchmark launch form
 
-PR #387. Default the Computers filter to All on each opening. Preserve the model switches and groups. Put the editable name beside its label and place the profile option in a separate card aligned with the list above. WebKit and Chromium verified filter changes, reopening, launch selections and layout at four viewport widths.
+PR #387. Default the Computers filter to All on each opening. Preserve the model switches and groups. Put the editable name beside its label within the first column and place the profile option in a separate card aligned with the list above. WebKit and Chromium verified filter changes, reopening, launch selections and layout at four viewport widths.
 
 ## 2026-12-13 — T-464 — Archived prompt rates
 
