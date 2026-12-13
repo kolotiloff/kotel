@@ -775,7 +775,7 @@
       if (n > 1) group.name += ' (' + n + ')';
       if (peer) picker.append(new Option(group.name, peer));
     }
-    picker.value = '';
+    picker.value = '*';
     const show = (initial) => {
       const scope = picker.value;
       const keep = new Set(initial ? [] : selectedIDs(host));
