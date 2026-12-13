@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-13 — T-464 — Direct hover on benchmark controls
+
+A label forwards hover to its associated checkbox in both tested engines. Bind the hover color to the circle's own wrapper. Verified the text, gap and circle separately for models, suites and the profile setting. Checked the level control and preserved label activation and keyboard focus.
+
 ## 2026-12-13 — T-464 — Benchmark form alignment and hover
 
 Removed the extra leading inset on the save-profile label and the suite row fill. The label remains clickable. WebKit and Chromium checked that hovering the suite label changes only the checkbox background, focus leaves the row unchanged and the profile control aligns with the suite controls at four window widths.

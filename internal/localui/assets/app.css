@@ -248,12 +248,12 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept button.am-switch[aria-checked=mixed]::after { transform:translateX(calc((var(--am-switch-width) - var(--am-switch-knob)) / 2 - var(--am-switch-inset))); }
 @media (forced-colors:none) {
   #am-concept button.am-switch:is(:hover,:focus-visible):enabled,
-  #am-concept label:hover input.am-checkbox:enabled {
+  #am-concept .am-checkbox-target:hover > input.am-checkbox:enabled {
     background:color-mix(in srgb, var(--am-switch-off) 88%, white);
   }
-  #am-concept label:hover input.am-checkbox:enabled:not(:checked)::after { opacity:.6; }
+  #am-concept .am-checkbox-target:hover > input.am-checkbox:enabled:not(:checked)::after { opacity:.6; }
   #am-concept button.am-switch[aria-checked=true]:is(:hover,:focus-visible):enabled,
-  #am-concept label:hover input.am-checkbox:checked:enabled {
+  #am-concept .am-checkbox-target:hover > input.am-checkbox:checked:enabled {
     background:color-mix(in srgb, var(--am-check) 86%, white);
   }
 }
@@ -2019,6 +2019,9 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
 #am-concept .am-local-settings-rows .am-setting-row > :is(input, select, textarea):focus-visible { background:var(--am-field-hover); }
 #am-concept .am-local-settings-rows .am-folder-pick { flex:0 1 65%; min-width:0; }
 #am-concept .am-local-settings-rows > .am-setting-row[hidden] { display:none; }
+/* A label can also match :hover on its associated input. Only the circle's
+   own box should trigger feedback when the pointer is over it. */
+#am-concept .am-checkbox-target { display:grid; flex:none; border-radius:50%; }
 #am-concept input.am-checkbox {
   position:relative; appearance:none; -webkit-appearance:none; flex:none;
   width:var(--am-switch-height); min-width:var(--am-switch-height);

@@ -640,14 +640,17 @@
     return group;
   }
 
-  function choiceInput(id, checked, disabled) {
+  function choiceControl(id, checked, disabled, category) {
     const cb = el('input', 'am-checkbox');
     cb.type = 'checkbox';
     cb.value = id;
     cb.checked = checked;
     cb.disabled = disabled;
+    if (category) cb.dataset.cat = category;
     cb.addEventListener('change', updateCreateSummary);
-    return cb;
+    const target = el('span', 'am-checkbox-target');
+    target.append(cb);
+    return target;
   }
 
   function createModelRow(group, entries, selected) {
@@ -682,7 +685,7 @@
     if (single) {
       const option = el('span', 'am-bench-level');
       option.title = first.harness ? tr('Kotel не задаёт уровень для этого запуска') : first.label;
-      option.append(choiceInput(first.id, selected.has(first.id), !first.available));
+      option.append(choiceControl(first.id, selected.has(first.id), !first.available));
       row.append(option);
     } else {
       const levels = el('div', 'am-bench-levels');
@@ -694,7 +697,7 @@
         const level = value.toLowerCase() === 'xhigh' ? 'Extra High' : p.local ? value : value.charAt(0).toUpperCase() + value.slice(1);
         const label = el('label', 'am-bench-level');
         label.title = p.choice.additional ? p.label + '\n' + tr('Дополнительный уровень для сравнения') : p.label;
-        label.append(choiceInput(p.id, selected.has(p.id), !p.available), el('span', '', level));
+        label.append(choiceControl(p.id, selected.has(p.id), !p.available), el('span', '', level));
         levels.append(label);
       }
       row.append(levels);
@@ -785,9 +788,7 @@
       const group = createGroup(sHost, label);
       for (const b of items) {
         const label = el('label', 'am-bench-check-row');
-        const cb = choiceInput(b.id, true, false);
-        cb.dataset.cat = b.category;
-        label.append(el('span', '', b.name), cb);
+        label.append(el('span', '', b.name), choiceControl(b.id, true, false, b.category));
         group.append(label);
       }
     }
