@@ -53,6 +53,22 @@ func serveBenchmarkRoute(w http.ResponseWriter, r *http.Request, call caller) {
 			req = control.Request{Cmd: "benchmarks-run-report", Alias: strings.TrimSpace(r.URL.Query().Get("id"))}
 		}
 		resp, err := call(ctx, req)
+		// A newer window can attach to a 1.0.38 client. Only an explicit
+		// capability refusal permits the older, read-only progress lookup.
+		if req.Cmd == "benchmarks-progress" && err == nil && !resp.OK && (resp.Error == "неизвестная команда" || resp.Error == "unsupported") {
+			resp, err = call(ctx, control.Request{Cmd: "benchmarks-state"})
+			if err == nil && resp.OK {
+				var snapshot *struct {
+					Active json.RawMessage `json:"active"`
+				}
+				if json.Unmarshal(resp.Overview, &snapshot) != nil || snapshot == nil {
+					http.Error(w, "invalid benchmark state", http.StatusBadGateway)
+					return
+				}
+				writeJSON(w, map[string]any{"ok": true, "result": snapshot})
+				return
+			}
+		}
 		if err != nil {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			writeJSON(w, map[string]any{"ok": false, "error": err.Error()})

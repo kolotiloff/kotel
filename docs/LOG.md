@@ -4,7 +4,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-12-12 — T-464 / T-443 — Local visual review
 
-Codex checked report delivery and resumed worker reads, removed extra GTK decoration and modal corner paint, and regenerated Windows and Linux desktop resources for [PR #387](https://github.com/kolotiloff/kotel/pull/387). See the [desktop checks](reports/2026-12-12-program-audit.md#desktop-review-and-resumed-work). Keep the PR in draft until the owner has tried the local macOS preview and approved publication.
+Codex checked report delivery and resumed worker reads, removed extra GTK decoration and modal corner paint, and regenerated Windows and Linux desktop resources for [PR #387](https://github.com/kolotiloff/kotel/pull/387). See the [desktop checks](reports/2026-12-12-program-audit.md#desktop-review-and-resumed-work). Reopening the preview on a 1.0.38 client exposed an unsupported progress command. Added a read-only fallback and verified two clean opens. Keep the PR in draft until the owner has tried the local macOS preview and approved publication.
 
 ## 2026-12-12 — T-464 / T-443 / T-463 — Prepare 1.0.39, build 269
 
