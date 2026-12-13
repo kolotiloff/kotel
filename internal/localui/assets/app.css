@@ -2089,6 +2089,7 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
 #am-concept .am-bench-live { flex:none; padding:var(--am-gap-content) var(--am-gap-section); display:flex; flex-direction:column; gap:var(--am-gap-control); }
 #am-concept .am-bench-live-head { display:flex; align-items:center; justify-content:space-between; gap:var(--am-gap-control); font-size:var(--am-text-s); color:var(--am-text); }
 #am-concept .am-bench-create-dialog { width:min(900px, 92vw); max-height:90dvh; }
+#am-concept #bench-create-note { flex:1; }
 #am-concept .am-bench-create-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:var(--am-gap-section); }
 #am-concept .am-bench-field-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--am-gap-control); min-height:var(--am-button-height); }
 #am-concept .am-bench-field-head .am-select-trigger { inline-size:13em; margin-inline-start:auto; }
@@ -2102,7 +2103,7 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
 #am-concept .am-bench-choice-group + .am-bench-choice-group { border-top:1px solid var(--am-line); }
 #am-concept .am-bench-choice-group-title { display:flex; align-items:center; gap:var(--am-gap-control); margin-bottom:var(--am-space-1); font-size:var(--am-text-s); color:var(--am-muted); }
 #am-concept .am-bench-choice-row { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; column-gap:var(--am-gap-control); padding-block:var(--am-row-pad-block); font-size:var(--am-text-s); line-height:var(--am-switch-height); }
-#am-concept .am-bench-profile-option { display:flex; justify-content:flex-end; align-items:center; gap:var(--am-gap-control); padding-inline-end:calc(var(--am-gap-section) + 1px); font-size:var(--am-text-s); text-align:end; }
+#am-concept .am-bench-profile-option { flex:none; flex-direction:row; align-self:flex-end; max-inline-size:100%; align-items:center; gap:var(--am-gap-control); padding-block:var(--am-gap-content); font-size:var(--am-text-s); text-align:end; }
 #am-concept .am-bench-choice-row:has(:disabled) { color:var(--am-muted); }
 #am-concept .am-bench-participants > p { margin-block:var(--am-gap-content); }
 #am-concept .am-bench-choice-warning { grid-column:1 / -1; font-size:var(--am-text-xs); line-height:1.5; color:var(--am-muted); }

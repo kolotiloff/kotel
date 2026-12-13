@@ -854,10 +854,18 @@ const errors = [];
         const button=n=>n.querySelector('[role=switch]').getBoundingClientRect();
         const profile=dialog.querySelector('.am-bench-profile-option');
         const label=profile.querySelector('span').getBoundingClientRect();
+        const card=profile.getBoundingClientRect();
+        const list=cards[1].parentElement.getBoundingClientRect();
+        const input=dialog.querySelector('#bench-create-note').getBoundingClientRect();
+        const title=dialog.querySelector('label[for=bench-create-note] span').getBoundingClientRect();
         return {
           compact:[...dialog.querySelectorAll('.am-bench-model-name')].every(n=>n.offsetHeight===20 &&
             (n.parentNode.querySelector(':disabled') || n.parentNode.offsetHeight===28)),
-          profileAligned:Math.abs(button(profile).right-button(rows.at(-1)).right)<=1 &&
+          noteInline:input.left>title.right && Math.abs(input.top+input.height/2-title.top-title.height/2)<=1 &&
+            Math.abs(input.right-list.right)<=1 && input.width>100,
+          profileAligned:profile.matches('.am-card') && Math.abs(card.right-list.right)<=1 &&
+            Math.abs(label.left-card.left-(card.right-button(profile).right))<=1 &&
+            Math.abs(button(profile).right-button(rows.at(-1)).right)<=1 &&
             Math.abs(button(profile).left-label.right-8)<=1 && label.height<=40,
           rightAligned:rows.every(n=>{
             const box=button(n),heading=n.firstElementChild.getBoundingClientRect();
@@ -881,7 +889,7 @@ const errors = [];
             [...dialog.querySelectorAll('[role=switch]')].every(n=>n.matches('button.am-switch') && n.offsetWidth===36 && n.offsetHeight===20)
         };
       });
-      assert.deepEqual(layout,{compact:true,profileAligned:true,rightAligned:true,scrollClear:true,separate:true,fits:true,insets:true,aligned:true,visible:true,switches:true},width+'px '+JSON.stringify(layout));
+      assert.deepEqual(layout,{compact:true,noteInline:true,profileAligned:true,rightAligned:true,scrollClear:true,separate:true,fits:true,insets:true,aligned:true,visible:true,switches:true},width+'px '+JSON.stringify(layout));
       if(process.env.SCREENSHOT_DIR)await create.screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-create-'+width+'.png')});
     }
     await choices.getByRole('group',{name:'Студия'}).getByRole('switch').click();
