@@ -170,15 +170,18 @@ if (require.main === module) (async()=>{
     await limitsButton.click();
     const plan=limits.getByText('Pro',{exact:true});
     await plan.waitFor();
-    assert.equal(await plan.locator('..').textContent(),'Codex, Pro');
+    assert.equal(await plan.locator('..').textContent(),'Codex Pro');
     await limits.getByText('Устаревшие данные',{exact:true}).waitFor();
     assert.deepEqual((await limits.locator('.am-agent-limits-percent').allTextContents()).map(x=>x.replace(/\s/g,'')),['5,6%','9,7%','0%']);
     assert.deepEqual(await limits.locator('.am-agent-limits-fill').evaluateAll(nodes=>nodes.map(n=>n.dataset.level)),['good','good','stale']);
     await limits.getByText('Сброс через 3ч 9м',{exact:true}).waitFor();
     await limits.getByText('Сброс через 6д 2ч',{exact:true}).waitFor();
-    assert.match(await limits.locator('.am-agent-limits-meta').nth(0).textContent(),/Сброс через 3ч 9м, исп\. 5,6\s?%$/);
-    assert.match(await limits.locator('.am-agent-limits-meta').nth(1).textContent(),/Сброс через 6д 2ч, исп\. 9,7\s?%$/);
-    assert.match(await limits.locator('.am-agent-limits-meta').last().textContent(),/Нет данных о лимите$/);
+    assert.equal(await limits.locator('.am-agent-limits-provider').first().getByText('Использовано',{exact:true}).count(),1);
+    const limitWindows=limits.locator('.am-agent-limits-window');
+    assert.match(await limitWindows.nth(0).textContent(),/За 5 часов5,6\s?%Сброс через 3ч 9м$/);
+    assert.match(await limitWindows.nth(1).textContent(),/За неделю9,7\s?%Сброс через 6д 2ч$/);
+    assert.equal(await limits.locator('.am-agent-limits-status').last().textContent(),'Нет данных');
+    assert.equal(await limitWindows.first().locator('.am-agent-limits-track').evaluate(node=>node.offsetHeight),7);
     await limits.getByText('Ожидаем новый замер',{exact:true}).waitFor();
     const localLimits=limits.locator('.am-agent-limits-group').filter({has:limitsPage.getByRole('heading',{name:'Мак',exact:true})});
     await localLimits.getByText('Grok Build',{exact:true}).waitFor();
@@ -187,16 +190,17 @@ if (require.main === module) (async()=>{
     assert.ok(limitChecks.includes('claude'));
     assert.equal(await limits.getByText('Claude Code',{exact:true}).count(),0);
     assert.equal(await limits.getByText('Google Antigravity',{exact:true}).count(),0);
-    const unknownLimits=limits.getByText('Нет данных о лимите',{exact:true}).locator('../..');
+    const unknownLimits=limits.getByText('Нет данных',{exact:true}).locator('../..');
     assert.equal(await unknownLimits.count(),7);
     assert.equal(await unknownLimits.locator('.am-agent-limits-track').count(),0);
-    assert.equal(await localLimits.locator('.am-agent-limits-track').count(),3);
+    assert.equal(await localLimits.locator('.am-agent-limits-track').count(),2);
     assert.equal(await limitsButton.locator('svg > circle.am-usage-ring-track').count(),1);
     assert.ok((await limits.boundingBox()).y<(await limitsButton.boundingBox()).y);
     const limitsHeader=limits.locator('.am-agent-limits-header');
     const limitsContent=limits.locator('#agent-limits-body');
     assert.equal(await limitsHeader.getByText('Использовано',{exact:true}).count(),0);
-    assert.equal(await limitsContent.evaluate(node=>getComputedStyle(node).paddingBlockEnd),'8px');
+    assert.equal(await limitsContent.evaluate(node=>getComputedStyle(node).paddingBlockEnd),'16px');
+    assert.deepEqual(await limitsContent.evaluate(node=>[...new Set([...node.querySelectorAll('span,strong,h3')].map(n=>getComputedStyle(n).fontSize))]),['13px']);
     const limitSpacing=await limitsContent.evaluate(node=>[...node.children].map(group=>{
       const groupStyle=getComputedStyle(group);
       const providers=[...group.querySelectorAll('.am-agent-limits-provider')].map(provider=>{
@@ -207,11 +211,11 @@ if (require.main === module) (async()=>{
     }));
     assert.ok(limitSpacing.some(group=>group.providers.length>1));
     for(const group of limitSpacing){
-      assert.deepEqual(group.insets,['12px','12px']);
+      assert.deepEqual(group.insets,['0px','0px']);
       assert.equal(group.outline,'0px');
       assert.equal(group.headingDivider,'none');
-      for(const [agent,provider] of group.providers.entries()){
-        assert.deepEqual(provider,['8px','10px',agent?'solid':'none']);
+      for(const provider of group.providers){
+        assert.deepEqual(provider,['12px','12px','none']);
       }
     }
     const insets=node=>{const style=getComputedStyle(node);return [style.paddingBlock,style.paddingInline];};
@@ -237,7 +241,7 @@ if (require.main === module) (async()=>{
     assert.deepEqual(await limitsContent.evaluate(node=>{
       const body=node.getBoundingClientRect(),card=node.firstElementChild.getBoundingClientRect();
       return {overflowing:node.scrollHeight>node.clientHeight, gutter:getComputedStyle(node).scrollbarGutter, left:card.left-body.left, right:body.right-card.right};
-    }),{overflowing:false,gutter:'auto',left:8,right:8},'a single limits card has equal insets and no reserved scrollbar gutter');
+    }),{overflowing:false,gutter:'auto',left:16,right:16},'a single limits card has equal insets and no reserved scrollbar gutter');
     await limits.getByText('Устаревшие данные',{exact:true}).waitFor();
     assert.match(await limitsFilter.getAttribute('aria-label'),/ПК-1/);
     await select(limitsPage,'limits-computer','Без замеров');
@@ -892,10 +896,10 @@ if (require.main === module) (async()=>{
     assert.deepEqual(await tokenMenu.evaluate(insets),limitsInsets);
     assert.equal(await tokenMenu.locator('#answer-context-bar .am-telemetry-seg').count(),2);
     assert.equal(await tokenMenu.locator('#answer-telemetry-tabs').isVisible(),false);
-    assert.deepEqual(await tokenMenu.locator('p:visible').allTextContents(),[
-      'Контекстное окно 89\u00a0% заполнено',
-      '212 тыс. / 238 тыс. токенов'
-    ]);
+    assert.equal(await tokenMenu.locator('#answer-context-summary').innerText(),'Контекстное окно');
+    assert.match(await tokenMenu.locator('#answer-context-percent').innerText(),/^89\s?%$/);
+    assert.equal(await tokenMenu.locator('#answer-context-count').innerText(),'212 тыс. из 238 тыс.');
+    assert.equal(await tokenMenu.locator('#answer-free-count').innerText(),'26 тыс.');
     await preview.keyboard.press('Escape');
     await tokenMenu.waitFor({state:'hidden'});
     assert.equal(await tokenCount.evaluate(node=>node===document.activeElement),true);

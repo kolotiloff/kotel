@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 failures=()
 checks=(
-  frame controls composer-commands update-watch switch benchmarks preferences agent-lifecycle
+  frame controls composer-commands update-watch switch benchmarks preferences agent-lifecycle team-status
   message-queue computer-switch project-split chat-work
   stability pictures task-files dictation
   speech-races task-panes workspace polling task-metadata shared-chat archive-list archive-scroll

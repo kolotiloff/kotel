@@ -160,26 +160,29 @@
     <div id="answer-telemetry-kpis" class="am-telemetry-kpis" hidden>
       <div class="am-telemetry-kpi"><span id="answer-speed-label" class="am-telemetry-kpi-label">Скорость</span><strong id="answer-kpi-speed" class="am-telemetry-kpi-value">—</strong></div>
       <div class="am-telemetry-kpi"><span class="am-telemetry-kpi-label">Средняя</span><strong id="answer-kpi-avg" class="am-telemetry-kpi-value">—</strong></div>
-      <div class="am-telemetry-kpi"><span class="am-telemetry-kpi-label">Первый токен</span><strong id="answer-kpi-ttft" class="am-telemetry-kpi-value">—</strong></div>
-      <div class="am-telemetry-kpi"><span class="am-telemetry-kpi-label">Кэш</span><strong id="answer-kpi-cache" class="am-telemetry-kpi-value">—</strong></div>
+      <div class="am-telemetry-kpi"><span class="am-telemetry-kpi-label" id="answer-latency-label">Первый токен</span><strong id="answer-kpi-ttft" class="am-telemetry-kpi-value">—</strong></div>
+      <div class="am-telemetry-kpi"><span class="am-telemetry-kpi-label">Из кэша</span><strong id="answer-kpi-cache" class="am-telemetry-kpi-value">—</strong></div>
     </div>
-    <div class="am-telemetry-context-head"><p id="answer-context-summary"></p><p id="answer-context-count" class="am-muted"></p></div>
+    <div class="am-telemetry-context-head"><p id="answer-context-summary"></p><strong id="answer-context-percent"></strong></div>
     <div id="answer-context-bar" class="am-telemetry-bar" hidden></div>
     <div id="answer-context-breakdown" class="am-telemetry-breakdown" hidden></div>
+    <div id="answer-context-usage" class="am-telemetry-row" hidden><span class="am-muted">Занято</span><strong id="answer-context-count"></strong></div>
+    <div id="answer-context-free" class="am-telemetry-row" hidden><span class="am-muted">Свободно</span><strong id="answer-free-count"></strong></div>
     <p id="answer-task-total" class="am-muted" hidden></p>
   </div>
   <div id="answer-telemetry-usage" class="am-telemetry-panel" role="tabpanel" hidden>
     <div class="am-telemetry-usage-summary">
-      <div class="am-telemetry-kpi"><span class="am-telemetry-kpi-label">Всего токенов</span><strong id="answer-usage-total" class="am-telemetry-kpi-value">—</strong><span id="answer-usage-calls" class="am-telemetry-kpi-sub am-muted"></span></div>
-      <div class="am-telemetry-kpi"><span class="am-telemetry-kpi-label">Попадание в кэш</span><strong id="answer-usage-cache-pct" class="am-telemetry-kpi-value">—</strong><span id="answer-usage-cache-sub" class="am-telemetry-kpi-sub am-muted"></span></div>
+      <div class="am-telemetry-kpi"><span class="am-telemetry-kpi-label">Всего токенов</span><strong id="answer-usage-total" class="am-telemetry-kpi-value">—</strong></div>
+      <div class="am-telemetry-kpi"><span class="am-telemetry-kpi-label">Из кэша</span><strong id="answer-usage-cache-pct" class="am-telemetry-kpi-value">—</strong></div>
     </div>
+    <strong class="am-telemetry-title">Расход по задаче</strong>
     <div id="answer-usage-bar" class="am-telemetry-bar"></div>
     <div id="answer-usage-rows" class="am-telemetry-usage-rows"></div>
   </div>
   <div id="answer-telemetry-steps" class="am-telemetry-panel" role="tabpanel" hidden>
     <div class="am-telemetry-steps-wrap">
       <table class="am-telemetry-steps-table">
-        <thead><tr><th>#</th><th>Действие</th><th>Скорость</th><th>TTFT</th><th>Кэш</th></tr></thead>
+        <thead><tr id="answer-steps-head"></tr></thead>
         <tbody id="answer-steps-body"></tbody>
       </table>
     </div>
@@ -272,7 +275,7 @@
   </section>
 </div>
 <div id="team-shared" class="am-sub" role="tabpanel" aria-labelledby="team-tab-shared" hidden>
-  <section id="team-grant-card" class="am-card" aria-label="Настройки моей сети в команде">
+  <section hidden id="team-grant-card" class="am-card" aria-label="Настройки моей сети в команде">
     <label class="am-field am-inline-setting" for="team-local-name">
       <span class="am-access-title">Название сети</span>
       <input id="team-local-name" type="text" maxlength="64" autocomplete="off">
@@ -290,7 +293,7 @@
   </section>
   <p id="team-status" class="am-form-status am-small" role="status"></p>
   <p id="team-paired-status" class="am-small am-muted" role="status" hidden></p>
-  <section class="am-card" id="team-connection" aria-label="Подключение команды">
+  <section class="am-card" id="team-connection" hidden aria-label="Подключение команды">
     <div class="am-sub">
       <div class="am-network-mode">
         <span id="team-mode-label" class="am-access-title">Режим подключения</span>
@@ -374,7 +377,7 @@
   </div>
   <div class="am-bench-shell">
     <div class="am-bench-bar">
-      <div class="am-bench-mode-tabs" role="tablist" aria-label="Режим просмотра">
+      <div class="am-segmented-tabs am-bench-mode-tabs" data-animated role="tablist" aria-label="Режим просмотра">
         <button type="button" role="tab" data-bench-mode="bars" aria-selected="true">Рейтинг</button>
         <button type="button" role="tab" data-bench-mode="perf" aria-selected="false" tabindex="-1">Скорость и цена</button>
         <button type="button" role="tab" data-bench-mode="history" aria-selected="false" tabindex="-1">История</button>
@@ -515,7 +518,7 @@
       <div class="am-setting-row">
         <div class="am-access-text">
           <label for="local-ep-levels">Уровни рассуждения</label>
-          <p class="am-access-note">Доступные на сервере уровни через запятую</p>
+          <p class="am-access-note">Только уровни сервера через запятую. Если не уверены, оставьте пустым.</p>
         </div>
         <input id="local-ep-levels" type="text" autocomplete="off" placeholder="По умолчанию сервера">
       </div>

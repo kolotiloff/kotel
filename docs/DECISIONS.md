@@ -1748,3 +1748,11 @@ Open local and shared archives at the latest reply, including when the newest pa
 Use the sidebar computer glyph in limits and benchmark headings. Align trailing roster icon buttons with the heading buttons. Keep the normal card inset for switches.
 
 Measure cloud output over a completed turn from launch to the completion event. Include tool time and waiting within that interval. Send the measured turn through the same ordered channel as the executor's window reading. Preserve the current window or its reset. The originating computer receives recent turns, and a separate shared chat reader gets an overview without individual steps. An aggregate token count alone cannot identify the input, output or cache amounts.
+
+## D-404 — Measurement cards, notices and paired team state (T-464 / T-443)
+
+Group agents under a computer heading with one card per provider. Label usage once and keep every reset with its measured window. Use the shared segmented control for available task measurements. Preserve the distinction between local generation and whole cloud turns. Do not synthesize missing sample history. A standalone model choice retains its exact identity even if an older catalog includes a level in the name.
+
+Use automatic dismissal for temporary results by default. Respect explicit manual and off settings and retain live progress and required actions.
+
+When the team view opens during a plain status read, immediately obtain the omitted team details. While checking, show recent names only for the same reachable membership. Never reuse an invitation, grant, revision or authority to leave. Clear display fields on network change.

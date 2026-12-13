@@ -146,7 +146,7 @@ const errors = [];
     const local=async()=>{
       await page.click('.am-settings-nav [data-tab=agents]');
       await page.locator('.am-agent-card[data-provider=codex]').getByText('Не установлен',{exact:true}).first().waitFor();
-      await page.click('#agents-tab-local');
+      await page.locator('#agents-tab-cloud').press('ArrowRight');
       await page.locator('#local-harness-list button').first().waitFor();
       const rows=await page.evaluate(()=>['local-engines-list','local-harness-list'].map(id=>{
         const list=document.getElementById(id),row=list.lastElementChild;
@@ -176,6 +176,22 @@ const errors = [];
     };
     await open(42351);
     await page.selectOption('#theme-select','dark',{force:true});
+    assert.equal(await page.inputValue('#notice-dismissal'),'automatic');
+    await page.mouse.move(2,2);
+    await page.evaluate(()=>window.__kotelLocalAPI.downloadNotice('fixture','Harness OpenCode','Для установки нужен Node.js с npm'));
+    const failedInstall=page.locator('#notice-cards [data-key^=download-fixture-]');
+    await failedInstall.waitFor();
+    assert.equal(await failedInstall.locator('.am-notice-icon').count(),1);
+    const noticeInsets=await failedInstall.evaluate(card=>{
+      const rect=card.getBoundingClientRect();
+      const icon=card.querySelector('.am-notice-icon').getBoundingClientRect();
+      const cross=card.querySelector('.am-close-x svg').getBoundingClientRect();
+      return [icon.x+icon.width/2-rect.left,rect.right-cross.x-cross.width/2];
+    });
+    assert.ok(Math.abs(noticeInsets[0]-noticeInsets[1])<=1,JSON.stringify(noticeInsets));
+    if(process.env.SCREENSHOT_DIR)await failedInstall.screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-notice.png')});
+    await failedInstall.waitFor({state:'detached',timeout:10500});
+    await page.selectOption('#notice-dismissal','manual',{force:true});
     await page.selectOption('#notice-dismissal','automatic',{force:true});
     await local();
     assert.equal(preferences['messenger-theme'],'dark');
@@ -193,6 +209,15 @@ const errors = [];
     await page.click('#local-endpoints-roster button[aria-label="Настройки"]');
     await page.locator('#local-ep-ctx-note').getByText(/Максимум модели/).waitFor();
     assert.equal(await page.inputValue('#local-ep-ctx'),'');
+    for(const id of ['local-ep-ctx','local-ep-levels']){
+      const metrics=await page.locator('#'+id).evaluate(input=>{
+        const row=input.closest('.am-setting-row');
+        const style=getComputedStyle(row);
+        const center=n=>n.getBoundingClientRect().top+n.getBoundingClientRect().height/2;
+        return [style.paddingTop,style.paddingBottom,Math.round(Math.abs(center(input)-center(row.querySelector('.am-access-text'))))];
+      });
+      assert.deepEqual(metrics,['12px','12px',0],id);
+    }
     await page.fill('#local-ep-name','Updated');
     await page.fill('#local-ep-levels','low, medium, high, xhigh');
     if(process.env.SCREENSHOT_DIR)await page.locator('#local-endpoint-dialog').screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-reasoning.png')});
@@ -287,7 +312,9 @@ const errors = [];
     assert.match(await page.innerText('#bench-legend'),/оценено 0 из 2, ошибок 2/);
     assert.equal(await page.locator('.am-bench-bar-fill').last().evaluate(n=>n.style.width),'0%');
     if(process.env.SCREENSHOT_DIR)await page.locator('#bench-dialog').screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-bench.png')});
-    await page.click('[data-bench-mode=history]');
+    await page.locator('[data-bench-mode=bars]').press('ArrowRight');
+    assert.equal(await page.locator('[data-bench-mode=perf]').getAttribute('aria-selected'),'true');
+    await page.locator('[data-bench-mode=perf]').press('ArrowRight');
     assert.match(await page.innerText('#bench-panel-history'),/Неполные результаты/);
     await page.click('#bench-new-btn');
     assert.equal(await page.locator('#bench-create-participants input:disabled').count(),1);
@@ -482,7 +509,7 @@ const errors = [];
     assert.equal(await choices.locator('input[value=runner]').isChecked(),false);
     const localRows=choices.locator('.am-bench-model').filter({hasText:'Kotel Qwen 3'});
     assert.equal(await localRows.count(),2);
-    const runnerOption=localRows.last().getByRole('checkbox',{name:/Kotel Qwen 3.*OpenCode.*Включить в замер/});
+    const runnerOption=localRows.last().getByRole('checkbox',{name:/Kotel Qwen 3.*OpenCode/});
     assert.equal(await runnerOption.count(),1);
     assert.equal(await localRows.last().locator('.am-bench-level').getAttribute('title'),'Kotel не задаёт уровень для этого запуска');
     assert.equal(await choices.locator('input[value="netlocal:studio:ep:high"]').evaluate(n=>n.parentElement.title),sampleModel+' High (MLX)');
@@ -506,10 +533,10 @@ const errors = [];
         const start=dialog.querySelector('#bench-create-start').getBoundingClientRect();
         const option=id=>dialog.querySelector('input[value="'+id+'"]').getBoundingClientRect();
         const runner=option('runner');
-        const caption=dialog.querySelector('input[value=runner] + span').getBoundingClientRect();
+        const row=dialog.querySelector('input[value=runner]').closest('.am-bench-model').getBoundingClientRect();
         return {
-          choicesAligned:['Low','luna-low','sol-low'].every(id=>Math.abs(option(id).left-runner.left)<=1),
-          captionAligned:caption.left>runner.right && Math.abs(caption.top-runner.top)<=1,
+          choicesAligned:['Low','luna-low','sol-low'].every(id=>Math.abs(option(id).left-option('Low').left)<=1),
+          singleAligned:Math.abs(row.right-runner.right)<=1 && Math.abs(row.top+row.height/2-runner.top-runner.height/2)<=1,
           levelsTogether:['','luna-','sol-'].every(prefix=>{
             const boxes=['Low','Medium','High'].map(level=>option(prefix?prefix+level.toLowerCase():level));
             return boxes.every(box=>Math.abs(box.top-boxes[0].top)<=1);
@@ -524,7 +551,7 @@ const errors = [];
           inputs:[...dialog.querySelectorAll('input[type=checkbox]')].every(n=>n.offsetWidth===n.offsetHeight && n.offsetWidth>0)
         };
       });
-      assert.deepEqual(layout,{choicesAligned:true,captionAligned:true,levelsTogether:true,fits:true,insets:true,aligned:true,visible:true,inputs:true},width+'px '+JSON.stringify(layout));
+      assert.deepEqual(layout,{choicesAligned:true,singleAligned:true,levelsTogether:true,fits:true,insets:true,aligned:true,visible:true,inputs:true},width+'px '+JSON.stringify(layout));
       if(process.env.SCREENSHOT_DIR)await create.screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-create-'+width+'.png')});
     }
     await choices.getByRole('group',{name:'Студия'}).getByText(sampleModel,{exact:false}).click();
@@ -548,6 +575,10 @@ const errors = [];
       assert.deepEqual(selected,Array([4,4,3,5][index]).fill(['coding','agents','reasoning','kotel'][index]));
     }
     await pickComputer('Студия');
+    const legacyRow=choices.locator('.am-bench-model');
+    assert.equal(await legacyRow.locator('.am-bench-model-name').getAttribute('title'),'Kotel '+sampleModel+' High');
+    assert.equal(await legacyRow.locator('.am-bench-check-sub').innerText(),'MLX, Kotel Harness');
+    assert.equal(await legacyRow.locator('input').count(),1);
     assert.deepEqual(await choices.locator('input:checked').evaluateAll(rows=>rows.map(n=>n.value)),['netlocal:studio:ep:high']);
     assert.equal(await preset.innerText(),'Kotel');
     await pickComputer('Офис');
@@ -574,7 +605,8 @@ const errors = [];
     await pickComputer('Этот компьютер');
     assert.equal(await choices.locator('input:checked').count(),3);
     await sol.getByRole('checkbox',{name:'Extra High'}).check();
-    await localRows.last().getByText('Включить в замер',{exact:true}).click();
+    assert.equal(await choices.getByText('Включить в замер').count(),0);
+    await runnerOption.click();
     assert.equal(await runnerOption.isChecked(),true);
     assert.equal(await page.innerText('#bench-create-summary'),'5 вариантов × 16 бенчмарков');
     await localRows.last().click();

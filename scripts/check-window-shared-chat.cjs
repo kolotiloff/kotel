@@ -252,8 +252,11 @@ const shots = process.env.SCREENSHOT_DIR;
     assert.equal(await page.locator('#shared-token-count').textContent(), '85.0 tok/s');
     await page.locator('#shared-tokens').click();
     await page.locator('#answer-token-menu').waitFor();
-    assert.match(await page.locator('#answer-context-count').textContent(), /120 \/ 800/);
-    assert.equal(await page.locator('#answer-kpi-cache').textContent(), '50%');
+    assert.match(await page.locator('#answer-context-count').textContent(), /120 из 800/);
+    assert.match(await page.locator('#answer-kpi-cache').textContent(), /^50\s?%$/);
+    assert.equal(await page.locator('#answer-context-breakdown .am-telemetry-row').count(),2);
+    assert.equal(await page.locator('#answer-context-bar > :last-child').evaluate(node=>node.style.flexGrow),'680');
+    assert.equal(await page.locator('#answer-kpi-ttft').isVisible(),false);
     await page.keyboard.press('Escape');
     const composerStyles = id => page.locator(id + ' .am-compose-field').evaluate(field => {
       const {backgroundColor, borderTopWidth, borderTopLeftRadius, paddingLeft} = getComputedStyle(field);

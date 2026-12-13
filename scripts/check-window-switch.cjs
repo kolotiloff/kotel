@@ -1067,6 +1067,8 @@ async function assertOpening(loader) {
       await settings.getByRole('button', {name: 'Уведомления', exact: true}).click();
       const notifications = settings.locator('#notifications-page');
       await noticeDismissal.click();
+      await settings.getByRole('option', {name:'Закрывать вручную',exact:true}).click();
+      await noticeDismissal.click();
       await settings.getByRole('option', {name: 'Закрывать автоматически', exact: true}).click();
       assert.equal(await notifications.locator('#notice-dismissal').inputValue(), 'automatic');
       assert.equal(await page.evaluate(() => localStorage.getItem('messenger-notice-dismissal')), 'automatic');

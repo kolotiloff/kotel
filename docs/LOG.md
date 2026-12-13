@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-12 — T-464 / T-443 — Usage cards and paired status
+
+Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387) under D-404. Integrated task and agent cards, unified tabs, corrected form and notice spacing and followed a plain network poll with the missing team read. Verified both engines with synthetic data and three isolated networks. Hold for local visual review.
+
 ## 2026-12-12 — T-464 / T-443 — Archive and cloud measurements
 
 Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387) after local visual review. Checked the archive tail, loading mark, action alignment and computer glyphs in both browser engines. Verified cloud usage, context and sharing with a simulated worker and three loopback clients. The broader statistics design is a proposal. Keep publication on hold.

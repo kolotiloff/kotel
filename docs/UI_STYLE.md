@@ -37,7 +37,7 @@ Chat activity captions occupy one line. Shorten a long caption with an ellipsis 
 
 Report file blocks use the shared compact card and card header. Use the command group's section gap above the card, the content gap for the card inset and the space below its header, and the control gap before the list disclosure. Keep file rows flush in both disclosure states. Keep the disclosure after the last visible file and use the same visible gap between the label and chevron in both states.
 
-In the limits popover, use the section gap above and below each computer group and below the computer name. Indent agents by the same amount as tasks under computers. Use a section gap between agents and a rule between computers.
+Use a 16 px outer inset for statistics cards and agent groups, 12 px inside each card, and 8 px between adjacent cards. In agent limits, put the computer name and the sidebar glyph 4 px above the first card. Separate computers by 16 px. Use one 13 px type size for labels, readings, reset times and status within the list. Reserve weight for headings and measured percentages.
 
 The reply footer aligns the cap-height center of its selected-font labels with the shield and context meter. The draft and reply footers use equal side insets and the same project folder and computer glyphs as the sidebar. The trailing compact icon shares the microphone's horizontal center. The model uses the primary text color. The 16 px meter glyph sits in the standard 28 px compact button with the 8 px radius. Its measured portion uses the accent color. The sidebar limits button uses the same ring geometry in a single neutral color.
 
@@ -118,7 +118,7 @@ Window-wide connectivity and launch warnings use the floating notification cards
 
 Keep microphone, playback, attachment and send feedback with the affected composer. Use the same leading 18 px icon family for inline and floating notices. A circled i indicates information, a check indicates success, a triangle indicates a warning and a circled exclamation indicates an error. Keep a text label with every icon. Use the progress glyph while work is running.
 
-Temporary outcomes share an eight-second duration in automatic mode. Keep interactive notifications available during hover and keyboard focus. Follow the selected manual or off mode for optional cards. Do not hide required recovery commands. Progress follows its operation, validation follows its field, and task-edit acknowledgements and actionable updates retain their own dismissal logic. A button changing to Copied is local control feedback.
+Default to automatic dismissal unless a preference was saved. Temporary outcomes share an eight-second duration in automatic mode. Center the leading icon and close glyph at equal distances from the card edges. Keep interactive notifications available during hover and keyboard focus. Follow the selected manual or off mode for optional cards. Do not hide required recovery commands. Progress follows its operation, validation follows its field, and task-edit acknowledgements and actionable updates retain their own dismissal logic. A button changing to Copied is local control feedback.
 
 ## Tooltips
 
@@ -136,11 +136,13 @@ In a dialog or popover with an overflowing list, keep the title, search and filt
 
 In My Network, append the server role after the computer name with a comma and muted text. Use the positive text color for online status and muted text for offline status. Computer table rows have a static background. The update arrow has its own hover and keyboard focus feedback. The sidebar retains the computer context menu. Give both computer roster cards the standard 16 px side inset, 12 px above the heading, and an 8 px gap to the table. A visible table leaves an 8 px card inset below the final row, whose cells already include 4 px of padding. Align the computer roster under Name, Version and Status. Align the Name heading, computer icons and network group labels with the leading card inset. Align the Status heading and values with the trailing card inset. Align the Version heading with the values and add one control gap after the version column. Place the standard sidebar update arrow to the left of the installed version of an eligible peer. Use the same table in Team, with network group labels and a version when reported. Mark missing versions Unknown in both rosters. Omit update controls for team computers.
 
-The limits popover uses one borderless card per computer. Show time remaining before a reset and label the measured percentage as used. Draw inset rules between providers and balance the visible space between the previous progress track and the next provider mark. Use the sidebar metadata type for usage details. Show a track for known limit windows and fill it only when there is a usable measurement. Show the missing-data label on its own for an unknown limit. The popover dismisses on an outside click, including in an embedded chat pane.
+The limits popover uses one borderless card per agent. Put the usage label once at the top and align each period with its percentage. Put the reset time under the corresponding 7 px track. Omit empty tracks for expired or unavailable readings. Show a warning for exhaustion without a measurement. The popover dismisses on an outside click, including in an embedded chat pane.
 
 Button hints use the compact radius, borderless light or dark surface, small shadow and 4 by 8 px padding. Separate label fragments with commas. Show the first hint after 250 ms of mouse hover and show nearby hints immediately for 500 ms after dismissal. Keyboard focus shows the hint immediately. Keep the archive toggle and filter at the same trailing inset.
 
-Informational popovers such as agent limits and the context window use `--am-space-3` (12 px) vertically and `--am-space-4` (16 px) horizontally. Compact menu item spacing belongs to action rows.
+The limits header and compact context popover use `--am-space-3` (12 px) vertically and `--am-space-4` (16 px) horizontally. Compact menu item spacing belongs to action rows.
+
+Use the common segmented control for task measurements, benchmark views and settings. Fill a dedicated row for the statistics tabs. Leave the control compact alongside settings labels. In the benchmark picker use round checkboxes for multiple independent choices. Keep a standalone checkbox on the trailing edge of the model label. Show reasoning levels only for structured choices.
 
 Text in a control is centred by eye, not by the line box: system fonts leave more room below the text than above it, so buttons, tabs, select fields and inputs get `--am-text-nudge` (4) as their top padding and none at the bottom. Measured: 11 px above the capitals and 11 below in a 32 px button.
 

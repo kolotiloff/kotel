@@ -676,7 +676,7 @@ const iconSize = icon => icon.evaluate(node => {
       await agentAction(agy,'Выйти').waitFor();
       await agy.getByRole('switch').click();
       await page.getByText('Фоновый клиент Kotel этой версии не поддерживает Antigravity. Откройте новую сборку Kotel, чтобы обновить фоновый клиент',{exact:true}).waitFor();
-      await page.locator('#toasts .am-toast-close').click();
+      await page.locator('#toasts .am-close-x').click();
       await agentAction(agy,'Настройки').click();
       await agentSetup.getByRole('button',{name:'Изменить модели'}).click();
       const agyPicker=page.locator('#agent-model-picker');
@@ -719,11 +719,11 @@ const iconSize = icon => icon.evaluate(node => {
       assert.deepEqual(writes.findLast(w=>w.path==='/api/agent-login').body,{provider:'codex',cli:'/fictional/codex',environment:''});
       await page.locator('#toasts').getByText('Fixture terminal failed',{exact:true}).waitFor();
       assert(await page.locator('#toasts button').first().isVisible());
-      await page.locator('#toasts .am-toast-close').click();
+      await page.locator('#toasts .am-close-x').click();
       await agentAction(page.locator('article[data-provider=cursor]'),'Войти').click();
       await page.locator('#toasts').getByText('Каталог профиля агента недоступен: /fictional/missing-profile. Проверьте путь к профилю в настройках агента',{exact:true}).waitFor();
       assert.equal(await page.locator('#toasts').getByText('Проверьте введённые данные.',{exact:true}).count(),0);
-      await page.locator('#toasts .am-toast-close').click();
+      await page.locator('#toasts .am-close-x').click();
       await page.locator('[data-tab=project]').click();
       const codexPlugin = coordinator.locator('[data-provider=codex]');
       await codexPlugin.getByText('Установлено',{exact:true}).waitFor();
@@ -794,7 +794,7 @@ const iconSize = icon => icon.evaluate(node => {
       await agentAction(codex,'Войти').click();
       assert.deepEqual(writes.findLast(w=>w.path==='/api/agent-set').body,{provider:'codex',cli:'/fictional/codex',environment:managedProfile});
       assert.deepEqual(writes.findLast(w=>w.path==='/api/agent-login').body,{provider:'codex',cli:'/fictional/codex',environment:managedProfile});
-      await page.locator('#toasts .am-toast-close').click();
+      await page.locator('#toasts .am-close-x').click();
       codexSignedIn=true;
       await page.reload();
       await page.locator('[data-tab=agents]').click();

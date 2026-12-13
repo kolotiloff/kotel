@@ -603,6 +603,7 @@
     group.setAttribute('aria-label', title);
     const heading = el('div', 'am-bench-choice-group-title');
     if (icon) heading.append(icon);
+    heading.title = title;
     heading.append(el('span', '', title));
     group.append(heading);
     host.append(group);
@@ -625,11 +626,19 @@
     const provider = first.local ? 'local' : first.provider;
     const choice = first.choice;
     const base = first.local ? choice?.name : choice && api.modelName(choice.name);
-    const title = base ? api.providerName(provider) + ' ' + base : first.label;
+    // Older catalogs only provide a display label. Never infer capabilities from a name.
+    let title = base ? api.providerName(provider) + ' ' + base : first.label;
+    if (!base && first.local) {
+      const suffix = ' (' + first.engine + ')';
+      if (first.engine && title.endsWith(suffix)) title = title.slice(0, -suffix.length);
+      const prefix = api.providerName(provider) + ' ';
+      if (!title.startsWith(prefix)) title = prefix + title;
+    }
     const single = !choice?.level;
     const row = el(single ? 'label' : 'div', 'am-bench-model');
     const heading = el('span', 'am-bench-model-name');
     if (provider) heading.append(api.providerIcon(provider));
+    heading.title = title;
     heading.append(el('span', '', title));
     row.append(heading);
     if (first.local) {
@@ -641,7 +650,7 @@
     if (single) {
       const option = el('span', 'am-bench-level');
       option.title = first.harness ? tr('Kotel не задаёт уровень для этого запуска') : first.label;
-      option.append(choiceInput(first.id, selected.has(first.id), !first.available), el('span', '', tr('Включить в замер')));
+      option.append(choiceInput(first.id, selected.has(first.id), !first.available));
       row.append(option);
     } else {
       const levels = el('div', 'am-bench-levels');

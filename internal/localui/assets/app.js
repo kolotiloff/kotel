@@ -146,7 +146,7 @@ window.kotelWindowReady=(async () => {
     menu.style.width=minWidth==null?'':Math.min(availableWidth,Math.max(rect.width,minWidth,contentWidth))+'px';
     const below=innerHeight-rect.bottom-gap-margin,above=rect.top-gap-margin;
     const upwards=(preferAbove||below<Math.min(300,menu.scrollHeight))&&above>below;
-    const maxHeight=menu.classList.contains('am-searchable-select')?460:360;
+    const maxHeight=menu.matches('.am-token-popover,.am-agent-limits')?560:menu.classList.contains('am-searchable-select')?460:360;
     menu.style.maxHeight=Math.max(0,Math.min(maxHeight,upwards?above:below))+'px';
     if(contentWidth){
       const scrollBox=menu.querySelector('.am-draft-model-options')||menu;
@@ -493,7 +493,7 @@ window.kotelWindowReady=(async () => {
     node.replaceChildren(noticeIcon(kind),el('span',text));
   }
   const noticePreference='messenger-notice-dismissal';
-  let noticeMode=recall(noticePreference)||'manual';
+  let noticeMode=recall(noticePreference)||'automatic';
   const {addNotice,progressNotice,updateNotice,placeNoticesLayer,noticeIcon,renderNotices,
     updateNoticeTooltips,setWindowNotice,rescheduleNotices}=window.createWindowNotices({
     $,el,remember,paneHost,activityMark,updateProgressIcon,noticeDuration,
@@ -538,7 +538,7 @@ window.kotelWindowReady=(async () => {
     return text.trimEnd().replace(/([^.…])\.$/,'$1');
   }
   function toastClose(dismiss,disabled=false){
-    const close=el('button','×','am-toast-close');close.type='button';close.disabled=disabled;
+    const close=el('button',undefined,'am-icon-btn am-close-x');close.append(svgIcon(closeIconPaths));close.type='button';close.disabled=disabled;
     close.setAttribute('aria-label',tr('Закрыть'));close.addEventListener('click',dismiss);
     return close;
   }
@@ -4206,7 +4206,10 @@ window.kotelWindowReady=(async () => {
     $('answer-telemetry-usage').hidden=target!=='usage';
     $('answer-telemetry-steps').hidden=target!=='steps';
     const menu=$('answer-token-menu'),trigger=activeTokenTrigger||$('answer-tokens');
-    if(reposition&&menu.matches(':popover-open'))positionPopover(menu,trigger,null,true);
+    if(reposition&&menu.matches(':popover-open')){
+      menu.scrollTop=0;
+      positionPopover(menu,trigger,null,true);
+    }
   }
   let activeTokenTrigger=null,sharedTokenTask=null;
   function setupComposerTokens(){
@@ -4401,6 +4404,43 @@ window.kotelWindowReady=(async () => {
       return seg;
     }));
   }
+  function renderTokenRows(box,items){
+    box.hidden=!items.length;
+    box.replaceChildren(...items.map(({label,value,color})=>{
+      const row=el('div',undefined,'am-telemetry-row');
+      const left=el('span',undefined,'am-telemetry-row-label');
+      const dot=el('span',undefined,'am-telemetry-dot');
+      dot.style.background=color;
+      left.append(dot,el('span',label));
+      row.append(left,el('strong',tokensText(value)));
+      return row;
+    }));
+  }
+  function tokenKpi(id,value,unit=''){
+    const node=$(id);
+    node.parentElement.hidden=!value;
+    node.textContent=value||'';
+    if(value&&unit)node.append(' ',el('span',unit,'am-small am-muted'));
+  }
+  function renderTokenSteps(steps,cloud){
+    const cache=steps.some(s=>s.prompt_tokens>0);
+    const columns=cloud?[tr('Ход'),tr('ток/с')]:['№',tr('Действие'),tr('ток/с'),tr('1-й токен')];
+    if(cache)columns.push(tr('Кэш'));
+    $('answer-steps-head').replaceChildren(...columns.map(label=>el('th',label)));
+    $('answer-steps-body').replaceChildren(...steps.map(step=>{
+      const row=el('tr');
+      const rate=step.tokens_per_sec>0?step.tokens_per_sec.toLocaleString(amLocale,{maximumFractionDigits:1}):'—';
+      if(cloud)row.append(el('td',tr('Ход {count}').replace('{count}',step.step)),el('td',rate));
+      else{
+        const action=el('td',step.action||'—');
+        action.title=action.textContent;
+        row.append(el('td',String(step.step)),action,el('td',rate),el('td',formatTTFT(step.ttft_ms)));
+      }
+      if(cache)row.append(el('td',step.prompt_tokens>0?Math.round(step.cache_hit_percent||0)+'%':'—'));
+      return row;
+    }));
+    $('answer-telemetry-steps').classList.toggle('is-cloud',cloud);
+  }
   function renderComposerTokens(task,model,available,menuOnly=false){
     const trigger=$('answer-tokens'),menu=$('answer-token-menu'),speedEl=$('answer-token-speed');
     const current=task.state==='running'?task.quiet?.live_tokens:null;
@@ -4410,9 +4450,12 @@ window.kotelWindowReady=(async () => {
     const liveSpeed=tel?(tel.tokens_per_sec||tel.avg_tokens_per_sec||0):0;
     const hasSpeed=liveSpeed>0;
     const hasSteps=Array.isArray(tel?.steps)&&tel.steps.length>0;
-    const usageIn=tel?.prompt_tokens||task.usage?.input_tokens||0;
-    const usageCache=tel?.cached_tokens||task.usage?.cached_tokens||task.usage?.cache_read_tokens||0;
-    const usageOut=tel?.output_tokens||task.usage?.output_tokens||0;
+    const cloud=Boolean(task.agent&&task.agent!=='local');
+    // A reported zero belongs to this sample. Never splice in a counter from another snapshot.
+    const measuredUsage=tel?.prompt_tokens>0||tel?.output_tokens>0;
+    const usageIn=(measuredUsage?tel.prompt_tokens:task.usage?.input_tokens)||0;
+    const usageOut=(measuredUsage?tel.output_tokens:task.usage?.output_tokens)||0;
+    const usageCache=Math.min(usageIn,(measuredUsage?tel.cached_tokens:task.usage?.cached_tokens??task.usage?.cache_read_tokens)||0);
     const hasUsage=(usageIn+usageOut)>0;
     const hasRich=Boolean(tel||hasUsage);
     const hidden=!available||(!model&&!hasContext&&current==null&&!task.usage&&!tel);
@@ -4440,117 +4483,61 @@ window.kotelWindowReady=(async () => {
 
     const progress=$('answer-context-progress');
     progress.toggleAttribute('hidden',!hasContext);
-    let occupancy=tr('нет данных'),count='';
-    if(hasContext){
-      const fraction=Math.min(used/capacity,1);
-      const percent=fraction.toLocaleString(amLocale,{style:'percent'});
-      progress.setAttribute('stroke-dasharray',fraction*100+' 100');
-      occupancy=tr('{percent} заполнено').replace('{percent}',percent);
-      count=hasRich
-        ?(tokensText(used)+' / '+tokensText(capacity)+' ('+percent+')')
-        :tr('{used} / {capacity} токенов').replace('{used}',tokensText(used)).replace('{capacity}',tokensText(capacity));
-    }else if(current!=null){
-      count=tr('{tokens} за текущий ход').replace('{tokens}',tokensFull(current));
-    }
-    $('answer-context-summary').textContent=hasRich?tr('Окно контекста'):(tr('Контекстное окно')+' '+occupancy);
-    if(task.agent==='cursor'&&!hasContext)$('answer-context-summary').textContent=tr('Grok Build не передал замер контекстного окна.');
+    const fraction=hasContext?Math.min(used/capacity,1):0;
+    const free=hasContext?Math.max(capacity-used,0):0;
+    progress.setAttribute('stroke-dasharray',fraction*100+' 100');
+    $('answer-context-summary').textContent=hasContext?tr('Контекстное окно'):
+      task.agent==='cursor'?tr('Grok Build не передал замер контекстного окна.'):tr('Контекстное окно')+' '+tr('нет данных');
+    $('answer-context-percent').textContent=hasContext?fraction.toLocaleString(amLocale,{style:'percent'}):'';
+    $('answer-context-usage').hidden=!hasContext;
+    $('answer-context-free').hidden=!hasContext;
+    $('answer-context-count').textContent=hasContext?tr('{used} из {capacity}').replace('{used}',tokensText(used)).replace('{capacity}',tokensText(capacity)):'';
+    $('answer-free-count').textContent=hasContext?tokensText(free):'';
     const spent=$('answer-task-total');
-    // Earlier shared cards only report a total. It cannot be attributed to input.
-    const total=task.usage?usageIn+usageOut:task.tokens;
-    spent.hidden=hasUsage||!(total>0);
-    spent.textContent=spent.hidden?'':tr('{tokens} по задаче').replace('{tokens}',tokensFull(total));
-    const details=$('answer-context-count');
-    details.textContent=count||(hasRich?occupancy:'');
-    details.hidden=!details.textContent;
+    const live=!hasContext&&current!=null;
+    spent.hidden=!live&&(hasUsage||!(task.tokens>0));
+    spent.textContent=live?tr('{tokens} за текущий ход').replace('{tokens}',tokensFull(current)):
+      spent.hidden?'':tr('{tokens} по задаче').replace('{tokens}',tokensFull(task.tokens));
 
+    const cachePct=usageIn>0?(usageCache/usageIn).toLocaleString(amLocale,{style:'percent',maximumFractionDigits:1}):'';
     const kpis=$('answer-telemetry-kpis');
-    kpis.hidden=!tel;
-    if(tel){
-      $('answer-speed-label').textContent=task.agent&&task.agent!=='local'?tr('Скорость за ход'):tr('Скорость');
-      $('answer-kpi-speed').textContent=formatTokRate(tel.tokens_per_sec);
-      $('answer-kpi-avg').textContent=formatTokRate(tel.avg_tokens_per_sec||tel.tokens_per_sec);
-      $('answer-kpi-ttft').textContent=formatTTFT(tel.ttft_ms);
-      $('answer-kpi-cache').textContent=tel.prompt_tokens>0?Math.round(tel.cache_hit_percent||0)+'%':'—';
-    }
+    $('answer-speed-label').textContent=cloud?tr('Скорость за ход'):tr('Генерация');
+    $('answer-latency-label').textContent=cloud?tr('Завершено ходов'):tr('Первый токен');
+    const rate=value=>value>0?value.toLocaleString(amLocale,{minimumFractionDigits:value<100?1:0,maximumFractionDigits:1}):'';
+    tokenKpi('answer-kpi-speed',rate(tel?.tokens_per_sec),tr('ток/с'));
+    tokenKpi('answer-kpi-avg',rate(tel?.avg_tokens_per_sec),tr('ток/с'));
+    tokenKpi('answer-kpi-ttft',cloud?(hasSteps?String(tel.steps.at(-1).step):''):tel?.ttft_ms>0?formatTTFT(tel.ttft_ms):'');
+    tokenKpi('answer-kpi-cache',tel?cachePct:'');
+    kpis.hidden=!kpis.querySelector(':scope > :not([hidden])');
 
     const bd=tel?.breakdown;
-    const bdBox=$('answer-context-breakdown');
-    const ctxBar=$('answer-context-bar');
-    if(bd){
-      const items=[
-        {label:tr('Инструменты'),value:bd.tools||0,color:'#2ea07b'},
-        {label:tr('Модель'),value:bd.assistant||0,color:'#4c8bf5'},
-        {label:tr('Навыки'),value:bd.skills||0,color:'#34a853'},
-        {label:tr('Промпт'),value:bd.system||0,color:'#8e8ea0'},
-        {label:tr('Задача'),value:bd.user||0,color:'#9b6df0'}
-      ].filter(i=>i.value>0);
-      renderTelemetryBar(ctxBar,items);
-      bdBox.hidden=!items.length;
-      bdBox.replaceChildren(...items.map(i=>{
-        const row=el('div',undefined,'am-telemetry-row');
-        const left=el('span',undefined,'am-telemetry-row-label');
-        const dot=el('span',undefined,'am-telemetry-dot');
-        dot.style.background=i.color;
-        left.append(dot,el('span',i.label));
-        row.append(left,el('span',tokensText(i.value),'am-telemetry-row-val'));
-        return row;
-      }));
-    }else if(hasContext){
-      renderTelemetryBar(ctxBar,[
-        {label:tr('Заполнено'),value:used,color:'#4c8bf5'},
-        {label:tr('Свободно'),value:Math.max(capacity-used,0),color:'transparent'}
-      ]);
-      bdBox.replaceChildren();
-      bdBox.hidden=true;
-    }else{
-      ctxBar.replaceChildren();ctxBar.hidden=true;
-      bdBox.replaceChildren();bdBox.hidden=true;
-    }
+    const items=bd?[
+      {label:tr('Инструменты'),value:bd.tools,color:'#2ea07b'},
+      {label:tr('Ответы модели'),value:bd.assistant,color:'#4c8bf5'},
+      {label:tr('Навыки'),value:bd.skills,color:'#34a853'},
+      {label:tr('Промпт'),value:bd.system,color:'#8e8ea0'},
+      {label:tr('Задача'),value:bd.user,color:'#9b6df0'}
+    ].filter(i=>i.value>0):[];
+    // Breakdown estimates describe occupied space, not the entire window.
+    const sum=items.reduce((n,item)=>n+item.value,0);
+    const parts=sum?items.map(item=>({...item,value:hasContext?item.value*used/sum:item.value})):
+      hasContext?[{label:tr('Занято'),value:used,color:'var(--am-check)'}]:[];
+    if(free)parts.push({label:tr('Свободно'),value:free,color:'transparent'});
+    renderTelemetryBar($('answer-context-bar'),parts);
+    renderTokenRows($('answer-context-breakdown'),items);
 
     if(hasUsage){
-      const totalTok=usageIn+usageOut;
-      const newIn=Math.max(usageIn-usageCache,0);
-      const cachePct=usageIn>0?(usageCache*100/usageIn):0;
-      $('answer-usage-total').textContent=tokensText(totalTok);
-      const calls=tel?.calls||(hasSteps?tel.steps.length:0);
-      $('answer-usage-calls').textContent=calls>0?(calls+' '+tr('выз.')):'';
-      $('answer-usage-cache-pct').textContent=usageIn>0?(cachePct.toFixed(1)+'%'):'—';
-      $('answer-usage-cache-sub').textContent=usageCache>0?(tr('Кэш')+' '+tokensText(usageCache)):'';
+      tokenKpi('answer-usage-total',tokensText(usageIn+usageOut));
+      tokenKpi('answer-usage-cache-pct',cachePct);
       const uParts=[
-        {label:tr('Новый ввод'),value:newIn,color:'#e67e22'},
-        {label:tr('Чтение кэша'),value:usageCache,color:'#4c8bf5'},
-        {label:tr('Вывод'),value:usageOut,color:'#2ea07b'}
+        {label:tr('Новый ввод'),value:usageIn-usageCache,color:'#efa854'},
+        {label:tr('Из кэша'),value:usageCache,color:'var(--am-check)'},
+        {label:tr('Вывод'),value:usageOut,color:'#42b99b'}
       ];
       renderTelemetryBar($('answer-usage-bar'),uParts);
-      $('answer-usage-rows').replaceChildren(...uParts.map(p=>{
-        const pct=totalTok>0?(p.value*100/totalTok).toFixed(1)+'%':'0%';
-        const row=el('div',undefined,'am-telemetry-row');
-        const left=el('span',undefined,'am-telemetry-row-label');
-        const dot=el('span',undefined,'am-telemetry-dot');
-        dot.style.background=p.color;
-        left.append(dot,el('span',p.label));
-        row.append(left,el('span',tokensText(p.value)+' ('+pct+')','am-telemetry-row-val'));
-        return row;
-      }));
+      renderTokenRows($('answer-usage-rows'),uParts);
     }
-
-    const stepsBody=$('answer-steps-body');
-    if(hasSteps){
-      stepsBody.replaceChildren(...tel.steps.map(s=>{
-        const trRow=el('tr');
-        trRow.append(
-          el('td',String(s.step)),
-          el('td',s.action||'—'),
-          el('td',formatTokRate(s.tokens_per_sec)),
-          el('td',formatTTFT(s.ttft_ms)),
-          el('td',s.prompt_tokens>0?(Math.round(s.cache_hit_percent||0)+'%'):'—')
-        );
-        return trRow;
-      }));
-    }else{
-      stepsBody.replaceChildren();
-    }
-
+    renderTokenSteps(hasSteps?tel.steps:[],cloud);
     if(menu.matches(':popover-open'))positionPopover(menu,activeTokenTrigger||trigger,null,true);
   }
   async function sendTaskDraft(event){
@@ -7772,43 +7759,48 @@ window.kotelWindowReady=(async () => {
       for(const {agent,limit={}} of reported){
         const provider=el('section',undefined,'am-agent-limits-provider');
         const head=el('header'),plan=limitPlan(limit);
-        const agentName=el('span',(names[agent]||agent)+(plan?',':''));
+        const agentName=el('span',names[agent]||agent);
         if(plan)agentName.append(' ',el('span',plan,'am-small am-muted'));
         head.append(providerIcon(agent),agentName);
         provider.append(head);
-        for(const window of limit.windows?.length?limit.windows:[limit]){
-          const row=el('div'),meta=el('div',undefined,'am-agent-limits-meta');
-          const name=limitWindow(window.window)||tr('Лимит использования');
+        const windows=limit.windows?.length?limit.windows:[limit];
+        for(const window of windows){
           const reset=Date.parse(window.resets_at),expired=window.reset_passed||reset<=now;
-          const used=expired?undefined:window.used_percent;
-          const known=Number.isFinite(used)||Number.isFinite(reset)||expired||limit.state==='exhausted';
-          meta.append(el('span',known?name:tr('Нет данных о лимите')));
-          row.append(meta);
-          provider.append(row);
-          if(!known)continue;
-          const detail=expired||Number.isFinite(reset)?el('span'):meta;
-          if(detail!==meta){
-            const resetLabel=expired?tr('Ожидаем новый замер'):limitResetLabel(reset,now);
-            detail.append(el('span',resetLabel,'am-muted'));
-            meta.append(detail);
+          const measured=!expired&&Number.isFinite(window.used_percent);
+          const exhausted=!expired&&(window.state||limit.state)==='exhausted';
+          const name=window.window==='7d'||window.window==='seven_day'?tr('За неделю'):
+            window.window==='5h'||window.window==='five_hour'?tr('За 5 часов'):limitWindow(window.window);
+          const simple=!measured&&windows.length===1&&!name&&!Number.isFinite(reset);
+          const row=el('div',undefined,'am-agent-limits-window');
+          const top=simple?head:el('div',undefined,'am-agent-limits-top');
+          if(!simple){
+            top.append(el('span',name||tr('Лимит использования')));
+            row.append(top);
+            provider.append(row);
           }
-          const track=el('div',undefined,'am-agent-limits-track');
-          track.setAttribute('aria-hidden','true');
-          row.append(track);
-          if(Number.isFinite(used)){
-            const share=Math.min(100,Math.max(0,used));
-            const percent=(used/100).toLocaleString(amLocale,{style:'percent',maximumFractionDigits:1});
-            const usage=detail===meta?el('span'):detail;
-            usage.append(el('span',detail===meta?tr('Исп. '):tr(', исп. '),'am-muted'));
-            usage.append(el('span',percent,'am-agent-limits-percent'));
-            if(detail===meta)meta.append(usage);
+          if(measured){
+            const level=stale?'stale':limitLevel(window);
+            const percent=(window.used_percent/100).toLocaleString(amLocale,{style:'percent',maximumFractionDigits:1});
+            const number=el('strong',percent,'am-agent-limits-percent');
+            number.dataset.level=level;
+            if(!head.querySelector('.am-label-used'))head.append(el('span',tr('Использовано'),'am-label-used'));
+            top.append(number);
+            const track=el('div',undefined,'am-agent-limits-track');
+            track.setAttribute('aria-hidden','true');
             const fill=el('span',undefined,'am-agent-limits-fill');
-            fill.dataset.level=stale?'stale':limitLevel(window);
-            fill.style.inlineSize=share+'%';
+            fill.dataset.level=level;
+            fill.style.inlineSize=Math.min(100,Math.max(0,window.used_percent))+'%';
             track.append(fill);
-          }else if(!expired&&limit.state==='exhausted'){
-            meta.append(el('span',tr('Лимит исчерпан'),'am-muted'));
+            row.append(track);
+          }else{
+            const status=el('span',undefined,'am-agent-limits-status');
+            if(exhausted){
+              status.dataset.level=stale?'stale':'bad';
+              status.append(noticeIcon('bad'),el('span',tr('Лимит исчерпан')));
+            }else status.textContent=expired?tr('Ожидаем новый замер'):tr('Нет данных');
+            top.append(status);
           }
+          if(!expired&&Number.isFinite(reset))row.append(el('span',limitResetLabel(reset,now),'am-agent-limits-meta'));
         }
         group.append(provider);
       }
@@ -8962,10 +8954,24 @@ window.kotelWindowReady=(async () => {
     roster.replaceChildren(...nextRoster.children);
     if(focused)roster.querySelector('[data-device="'+CSS.escape(focused.dataset.device)+'"] button')?.focus({preventScroll:true});
   }
+  let lastTeamSummary=null;
   function renderTeamSettings(){
     const team=server.team||{},peers=teamPeers(),paired=server.member.connected;
-    const setup=paired?(server.paired_team||{}):team,grant=setup.grant;
     const owner=paired?server.member.broker_id+'/'+server.member.device_id:'local';
+    // Ordinary network polls omit team data. Keep only display fields, never an
+    // invitation, permission, or revision from a previous status response.
+    const pending=paired&&!server.paired_team;
+    if(!paired||!server.member.broker_id||!server.member.device_id||server.member.reachable===false||
+      lastTeamSummary?.owner!==owner||Date.now()-lastTeamSummary?.time>60000)lastTeamSummary=null;
+    if(!pending){
+      const snapshot=server.paired_team;
+      lastTeamSummary=paired&&server.member.broker_id&&server.member.device_id&&server.member.reachable!==false&&
+        snapshot?.name&&!snapshot.problem&&!snapshot.leaving
+        ?{owner,time:Date.now(),data:{name:snapshot.name,network:snapshot.network,gateway:snapshot.gateway,since:snapshot.since}}:null;
+    }
+    const setup=paired?(server.paired_team||lastTeamSummary?.data||{}):team,grant=setup.grant;
+    $('team-connection').hidden=pending&&!lastTeamSummary;
+    $('team-grant-card').hidden=pending&&!lastTeamSummary;
     if(grantOwner!==owner){editingGrant=false;grantOwner=owner;}
     const local=$('team-local-name'),policy=$('team-policy');
     local.disabled=serverBusy;
@@ -8988,7 +8994,7 @@ window.kotelWindowReady=(async () => {
     const pairedStatus=$('team-paired-status');
     let pairedText='';
     if(paired){
-      if(!server.paired_team)pairedText=tr('Проверяем команду на сервере сети…');
+      if(pending)pairedText=lastTeamSummary?'':tr('Проверяем команду на сервере сети…');
       else if(setup.problem)pairedText=tr(setup.problem);
       else if(!connected)pairedText=tr('Для настройки разрешений подключите сеть к команде.');
       else if(!setup.membership&&!setup.leaving)pairedText=tr('Обновите Kotel на сервере сети, чтобы отключить сеть от команды.');
@@ -9015,8 +9021,8 @@ window.kotelWindowReady=(async () => {
     shared.querySelector('[data-team-member-gateway]').textContent=setup.gateway||'';
     const teamConnected=paired?connected&&!setup.problem&&!setup.leaving:!!team.reachable;
     const teamStatus=$('team-link-status');
-    teamStatus.textContent=teamConnected?tr('Подключено'):tr('Нет связи');
-    teamStatus.classList.toggle('am-good',teamConnected);
+    teamStatus.textContent=pending?tr('Проверяем…'):teamConnected?tr('Подключено'):tr('Нет связи');
+    teamStatus.classList.toggle('am-good',teamConnected&&!pending);
     teamStatus.title=setup.problem||'';
     const leave=shared.querySelector('[data-team-open=leave]');
     leave.hidden=!!setup.leaving;
@@ -9106,13 +9112,21 @@ window.kotelWindowReady=(async () => {
           other.setAttribute('aria-selected',String(active));other.tabIndex=active?0:-1;
           $(other.getAttribute('aria-controls')).hidden=!active;
         });
-        if(button.id==='team-tab-shared'&&server?.member.connected)void loadServer();
-      };
-      button.onkeydown=event=>{
-        const keys={ArrowLeft:(index+buttons.length-1)%buttons.length,ArrowRight:(index+1)%buttons.length,Home:0,End:buttons.length-1};
-        if(Object.hasOwn(keys,event.key)){event.preventDefault();buttons[keys[event.key]].click();buttons[keys[event.key]].focus();}
+        if(button.id==='team-tab-shared')void loadServer();
       };
     }
+  }
+  for(const list of root.querySelectorAll('.am-segmented-tabs')){
+    list.addEventListener('keydown',event=>{
+      const buttons=[...list.querySelectorAll(':scope > [role=tab]:not([hidden]):enabled')];
+      const index=buttons.indexOf(event.target);
+      if(index<0||event.defaultPrevented)return;
+      const keys={ArrowLeft:(index+buttons.length-1)%buttons.length,ArrowRight:(index+1)%buttons.length,Home:0,End:buttons.length-1};
+      if(!Object.hasOwn(keys,event.key))return;
+      event.preventDefault();
+      const target=buttons[keys[event.key]];
+      target.click();target.focus();
+    });
   }
   $('team-policy').onchange=()=>{
     editingGrant=true;renderTeamSettings();
@@ -9263,6 +9277,9 @@ window.kotelWindowReady=(async () => {
           renderTaskList();
           if(selectedShared||(launcherChanged&&selectedTaskRow()))renderThread();
         }
+        // The team tab may have opened while a cheaper poll was in flight.
+        // Fetch the missing details once instead of waiting for the next tick.
+        if(!pairedSetup&&next.member.connected&&$('team-shared').getClientRects().length)return refreshServer();
         return true;
       }
     }
@@ -11722,7 +11739,7 @@ window.kotelWindowReady=(async () => {
       if(target.style.getPropertyValue('--am-gutter')!==value)target.style.setProperty('--am-gutter',value);
     }
   });});
-  root.querySelectorAll('.am-screen:not(.am-settings-views > .am-screen),.am-queue-list,.am-dialog-body:not(#agent-setup > .am-dialog-body),.am-machines,.am-stats-reports,.am-bench-participants,.am-answer-queue > ol').forEach(element=>gutterObserver.observe(element));
+  root.querySelectorAll('.am-screen:not(.am-settings-views > .am-screen),.am-queue-list,.am-dialog-body:not(#agent-setup > .am-dialog-body),.am-machines,.am-stats-reports,.am-bench-scroll,.am-bench-participants,.am-answer-queue > ol').forEach(element=>gutterObserver.observe(element));
   function saveFeedPosition(){
     const recent=recentTaskFeeds.get(feedShown);
     if(recent?.snapshot===feed&&feedShown===selectedTask&&!draftOpen&&chatHasLayout()&&
