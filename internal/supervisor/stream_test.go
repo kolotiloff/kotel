@@ -197,7 +197,14 @@ func waitStreamState(t *testing.T, st *core.Store, condition func(core.Snapshot)
 		time.Sleep(10 * time.Millisecond)
 	}
 	snap, _ := st.Snapshot()
-	t.Fatalf("stream state timeout: %+v", snap)
+	states := func(rows []core.Row) []string {
+		var out []string
+		for _, r := range rows {
+			out = append(out, text(r["state"]))
+		}
+		return out
+	}
+	t.Fatalf("stream state timeout: requests=%v attempts=%v streams=%v replies=%d", states(snap.Requests), states(snap.Attempts), states(snap.StreamRuns), len(snap.Replies))
 	return snap
 }
 

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-12 — T-464 / T-443 — Bounded stream input
+
+Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). The Windows fixture pass exposed nine stream failures. Reproduced an unsupported deadline and fixed the write path without changing recovery rules. Added required Windows checks and removed full snapshots from timeout reports. See the [verification record](reports/2026-12-12-program-audit.md#windows-stream-writes).
+
 ## 2026-12-12 — T-464 / T-443 — Windows fixture portability
 
 Codex compared the informational Windows step across two runs of [PR #387](https://github.com/kolotiloff/kotel/pull/387). Replaced shell fixtures with the test binary, exercised the platform group launcher and fixed path, profile and quoting assumptions. See the [portability review](reports/2026-12-12-program-audit.md#windows-test-portability). Keep the native pilot open.

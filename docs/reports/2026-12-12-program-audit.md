@@ -357,6 +357,14 @@ All ten [hosted jobs on a970a29](https://github.com/kolotiloff/kotel/actions/run
 - Use the compiled test program for a held worker, a child that outlives its parent and an adapter that records the actual arguments and selected profile. The parent confirms readiness and waits for the test to finish recording its observation before exiting. No extra 300 ms sleep or external interpreter is needed for that handoff.
 - Ran the 33 cases plus five subtests with race checking on macOS on Go 1.27.5 and 1.22.2. Both passed. Ran the full macOS race suite again and compiled the tests for four targets. The Windows result must be checked separately in the job log. No failed case was removed from the suite or marked as skipped. This change does not certify the upgrade pilot.
 
+### Windows stream writes
+
+The [second Windows job](https://github.com/kolotiloff/kotel/actions/runs/49052824810/job/150885652665) on f17fde3 left nine of the 38 failure entries. All nine involved the stream input path. The controller recorded delivery intent, then returned on an unsupported pipe deadline without writing a frame. The remaining session correctly stayed uncertain. A local control run forced exactly that unsupported operation on the old path and reproduced zero replies and the uncertain state.
+
+Use the normal write deadline when available. Only `os.ErrNoDeadline` selects the fallback that closes the input on cancellation or after the same two-second budget. Keep the original dispatch lock, identity check and durable intent. There is one write attempt. A short write, deadline, cancellation or unrelated setup failure never authorizes a resend or clears a prior uncertain run. The stream timeout diagnostic now prints counts and states instead of the whole test snapshot.
+
+With the unsupported operation forced on the fixed path, all nine cases passed under the race detector on Go 1.27.5 and 1.22.2 on macOS. Repeated the frame tests three times per toolchain including actual backpressure, cancellation after the first byte, a short write, a closed file and a successful single delivery. Compiled all six targets. The required Windows runtime script now also checks blocked writes and a multi-turn stream with pause, stop and restart. Verify the whole-suite step independently of the required checks.
+
 ## Refactoring and regression checks
 
 - Separated project and agent configuration, readiness, task start, execution, receipts, completion, commands and queries. Split the network inbox, outbox and remote task logic. Isolated release selection and extraction from model lifetime. Separated coordinator schemas, dispatch and task presentation. Verified the same 8,589 non-empty body lines across the four original files and their 21 destinations, excluding package and imports. The comparison supplements the race suite.
