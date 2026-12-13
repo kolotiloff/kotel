@@ -1783,4 +1783,4 @@ Show rename, server transfer and removal only in My Network, subject to existing
 
 In agent limits, place the usage label beside the value for each period. The provider heading can carry a standalone status such as an exhausted limit without a reading.
 
-Size the task statistics popover from all available panels. Reserve space for each segmented label, use an inner dot for multiple benchmark choices and keep temporary messages aligned at the trailing edge. A repeated installation result refreshes the existing card. Only a check that confirmed tool use gets the success icon.
+Use the tallest available task statistics panel to size the popover. The available window height is an upper bound. Keep single benchmark selections at the trailing edge with model names and runner details on one line. Reserve space for each segmented label, use an inner dot for multiple benchmark choices and keep temporary messages aligned at the trailing edge. A repeated installation result refreshes the existing card. Only a check that confirmed tool use gets the success icon.

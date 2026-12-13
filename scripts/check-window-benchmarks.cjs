@@ -670,9 +670,12 @@ const errors = [];
       return [point.opacity,point.borderRadius,n.checked];
     });
     await page.mouse.move(2,2);
-    assert.deepEqual(await dot(low),['0','50%',false]);
-    await low.hover();
     assert.deepEqual(await dot(low),['0.45','50%',false]);
+    const track=()=>low.locator('input').evaluate(n=>getComputedStyle(n).backgroundColor);
+    const idle=await track();
+    await low.hover();
+    assert.deepEqual(await dot(low),['0.6','50%',false]);
+    assert.notEqual(await track(),idle);
     await low.click();
     assert.deepEqual(await dot(low),['1','50%',true]);
     assert.equal(await levels.locator('input:checked').count(),2);
@@ -695,7 +698,8 @@ const errors = [];
     assert.equal(await localRows.last().locator('.am-bench-level').getAttribute('title'),'Kotel не задаёт уровень для этого запуска');
     assert.equal(await choices.locator('input[value="netlocal:studio:ep:high"]').evaluate(n=>n.parentElement.title),sampleModel+' High (MLX)');
     assert.equal(await localRows.locator('.am-provider-icon[data-provider=local] svg').count(),2);
-    assert.deepEqual(await localRows.locator('.am-bench-check-sub').allTextContents(),['llama.cpp, Kotel Harness, 50 шагов','llama.cpp, OpenCode 1.2.3']);
+    assert.deepEqual(await localRows.locator('.am-bench-model-name').allTextContents(),
+      ['Kotel Qwen 3 (llama.cpp, Kotel Harness, 50 шагов)','Kotel Qwen 3 (llama.cpp, OpenCode 1.2.3)']);
     assert.doesNotMatch(await localRows.last().innerText(),/\(OpenCode\)/);
     assert.equal(await choices.locator('input[value=offline]').isDisabled(),true);
     assert.equal(await choices.locator('[data-kind=warning] .am-notice-icon').count(),1);
@@ -716,6 +720,22 @@ const errors = [];
         const runner=option('runner');
         const row=dialog.querySelector('input[value=runner]').closest('.am-bench-model').getBoundingClientRect();
         return {
+          compact:row.height<=28 && [...dialog.querySelectorAll('.am-bench-model-name')].every(n=>n.offsetHeight<=20),
+          iconsAligned:[...dialog.querySelectorAll('.am-bench-model-name')].every(n=>{
+            const title=n.closest('.am-bench-choice-group').querySelector('.am-bench-choice-group-title');
+            const x=(target,selector)=>target.querySelector(selector).getBoundingClientRect().x;
+            return x(n,'svg')===x(title,'svg') && x(n,'span:last-child')===x(title,'span');
+          }),
+          rightAligned:[...dialog.querySelectorAll('.am-bench-check-row')].every(n=>{
+            const box=n.querySelector('input').getBoundingClientRect();
+            return Math.abs(box.right-cards[1].firstElementChild.getBoundingClientRect().right)<=1 &&
+              box.left>n.querySelector('span').getBoundingClientRect().right;
+          }),
+          scrollClear:cards.every(n=>{
+            const edge=n.getBoundingClientRect(),border=n.parentElement.getBoundingClientRect();
+            const radius=parseFloat(getComputedStyle(n.parentElement).borderTopRightRadius);
+            return edge.top-border.top>=radius && border.bottom-edge.bottom>=radius;
+          }),
           choicesAligned:['Low','luna-low','sol-low'].every(id=>Math.abs(option(id).left-option('Low').left)<=1),
           singleAligned:Math.abs(row.right-runner.right)<=1 && Math.abs(row.top+row.height/2-runner.top-runner.height/2)<=1,
           levelsTogether:['','luna-','sol-'].every(prefix=>{
@@ -732,7 +752,7 @@ const errors = [];
           inputs:[...dialog.querySelectorAll('input[type=checkbox]')].every(n=>n.offsetWidth===n.offsetHeight && n.offsetWidth>0)
         };
       });
-      assert.deepEqual(layout,{choicesAligned:true,singleAligned:true,levelsTogether:true,fits:true,insets:true,aligned:true,visible:true,inputs:true},width+'px '+JSON.stringify(layout));
+      assert.deepEqual(layout,{compact:true,iconsAligned:true,rightAligned:true,scrollClear:true,choicesAligned:true,singleAligned:true,levelsTogether:true,fits:true,insets:true,aligned:true,visible:true,inputs:true},width+'px '+JSON.stringify(layout));
       if(process.env.SCREENSHOT_DIR)await create.screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-create-'+width+'.png')});
     }
     await choices.getByRole('group',{name:'Студия'}).getByText(sampleModel,{exact:false}).click();
@@ -757,8 +777,13 @@ const errors = [];
     }
     await pickComputer('Студия');
     const legacyRow=choices.locator('.am-bench-model');
-    assert.equal(await legacyRow.locator('.am-bench-model-name').getAttribute('title'),'Kotel '+sampleModel+' High');
-    assert.equal(await legacyRow.locator('.am-bench-check-sub').innerText(),'MLX, Kotel Harness');
+    const fullName='Kotel '+sampleModel+' High (MLX, Kotel Harness)';
+    const legacyName=legacyRow.locator('.am-bench-model-name');
+    assert.equal(await legacyName.getAttribute('title'),fullName);
+    assert.ok(await legacyName.evaluate(n=>n.lastChild.scrollWidth>n.lastChild.clientWidth));
+    await legacyName.hover();
+    assert.equal(await page.locator('.am-button-tooltip:popover-open').innerText(),fullName);
+    await page.mouse.move(1,1);
     assert.equal(await legacyRow.locator('input').count(),1);
     assert.deepEqual(await choices.locator('input:checked').evaluateAll(rows=>rows.map(n=>n.value)),['netlocal:studio:ep:high']);
     assert.equal(await preset.innerText(),'Kotel');

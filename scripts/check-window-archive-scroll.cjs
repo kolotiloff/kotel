@@ -50,7 +50,9 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
           if (reads.length === 2) return route.fulfill({status: 503});
         }
         assert(Object.hasOwn(transcript, before), 'unexpected archive cursor');
-        return route.fulfill({json: {task, history_version: 'v1', owner_thread: true, ...transcript[before]}});
+        const archived = {...task, context_window: {used_tokens: 120000, capacity_tokens: 475000},
+          usage: {input_tokens: 9600000, cached_tokens: 9500000, output_tokens: 20000}};
+        return route.fulfill({json: {task: archived, history_version: 'v1', owner_thread: true, ...transcript[before]}});
       }
       const api = {
         '/api/window': {project: 'Game', projects: [{name: 'Game'}], folder: '/fictional/Game',
@@ -109,6 +111,23 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const thread = page.locator('#thread');
     const latest = thread.getByText('Latest reply.', {exact: true});
     await latest.waitFor();
+    // With no speed or steps, usage sets the natural height. Check the actual
+    // edges too, as two equally stretched panels would pass a stability check.
+    await page.locator('#answer-tokens').click();
+    await menu.waitFor();
+    assert.equal(await menu.locator('[role=tab]:visible').count(), 2);
+    const compact = await menu.boundingBox();
+    const compactTabs = await tabs.boundingBox();
+    const overview = await menu.locator('.am-telemetry-context-head').boundingBox();
+    assert.equal(Math.round(overview.y - compactTabs.y - compactTabs.height), 16);
+    await menu.locator('[data-telemetry-tab=usage]').click();
+    assert.deepEqual(await menu.boundingBox(), compact);
+    assert.deepEqual(await tabs.boundingBox(), compactTabs);
+    const rows = await menu.locator('#answer-usage-rows').boundingBox();
+    assert.equal(Math.round(compact.y + compact.height - rows.y - rows.height), 17);
+    await menu.locator('[data-telemetry-tab=overview]').click();
+    assert.deepEqual(await menu.boundingBox(), compact);
+    await page.keyboard.press('Escape');
     const loader = page.locator('.am-history-loader-top');
     const top = () => thread.evaluate(node => node.scrollTop);
     assert.equal(await thread.evaluate(node => node.scrollHeight - node.clientHeight), 0);

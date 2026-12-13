@@ -2,6 +2,12 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-13 — T-464 / T-443 — Task measurements and benchmark choices
+
+Reproduced a 560 px two-tab popover in the system macOS web view using a synthetic task without speed or steps. The browser fixture alone did not reproduce the stretch. Sizing the grid tracks to their content gave both tabs a height of 292 px and a 16 px gap below the tabs in that example. Checked a context-only task, one step, 80 steps, a constrained viewport and a return to two tabs. The archive scenario now checks both content edges and the position of the tabs.
+
+Aligned model icons with computers, placed runner details inline, and moved suite and profile controls to the trailing edge. Kept warnings visible. Checked the full name tooltip, rounded scroll insets, multi-level selections and legacy catalogs in both browser engines across four widths. Checked lighter switch and checkbox hover colors in both themes.
+
 ## 2026-12-13 — T-464 — Usage labels in agent limits
 
 Moved the usage label from the provider heading to each measured percentage. WebKit and Chromium checked light and dark themes at 320, 360 and 1200 px. The weekly example fits one line. A provider with multiple periods shows one label per reading. No limit data or calculation changed.

@@ -432,19 +432,23 @@
           <span>Модели</span>
           <select id="bench-create-computer" data-align="end" aria-label="Компьютер для бенчмарка"></select>
         </div>
-        <div id="bench-create-participants" class="am-card am-bench-participants"></div>
+        <div class="am-card am-bench-choice-card">
+          <div id="bench-create-participants" class="am-bench-participants"></div>
+        </div>
       </div>
       <div class="am-field">
         <div class="am-bench-field-head">
           <span>Бенчмарки</span>
           <select id="bench-create-preset" data-align="end" aria-label="Набор бенчмарков"></select>
         </div>
-        <div id="bench-create-suites" class="am-card am-bench-participants"></div>
+        <div class="am-card am-bench-choice-card">
+          <div id="bench-create-suites" class="am-bench-participants"></div>
+        </div>
       </div>
     </div>
     <label class="am-bench-check-row">
-      <input id="bench-create-save-profile" type="checkbox" class="am-checkbox" checked>
       <span>Сохранить как профиль для повторного запуска</span>
+      <input id="bench-create-save-profile" type="checkbox" class="am-checkbox" checked>
     </label>
   </div>
   <div class="am-bench-create-foot">
