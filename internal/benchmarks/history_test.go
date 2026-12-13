@@ -68,6 +68,63 @@ func TestPartialHistoryDistinguishesZeroErrorAndMissing(t *testing.T) {
 	}
 }
 
+func TestPromptRateEvidenceByRun(t *testing.T) {
+	s, err := OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	const rate = 75375.0
+	for _, tc := range []struct {
+		id      string
+		version int
+		want    float64
+	}{{"legacy", 1, 0}, {"measured", 2, rate}} {
+		run, err := s.CreateRun(Run{ID: tc.id, GraderVersion: tc.version, Status: "completed",
+			Participants: []Participant{{ID: "a"}}, Benchmarks: []string{"x"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		tr := Trial{ID: run.ID, RunID: run.ID, ParticipantID: "a", BenchmarkID: "x", Status: "passed",
+			Score: 100, Passed: true, PromptTokS: rate, GenTokS: 42, TTFTMs: 400, InputTokens: 30150}
+		if err := s.UpsertTrial(tr); err != nil {
+			t.Fatal(err)
+		}
+		got, ok, err := s.GetRun(run.ID)
+		if err != nil || !ok || len(got.Trials) != 1 || got.Trials[0].PromptTokS != tc.want || got.Trials[0].InputTokens != tr.InputTokens {
+			t.Fatalf("trial %s: %+v, %v", run.ID, got.Trials, err)
+		}
+		var raw float64
+		if err := s.db.QueryRow("SELECT prompt_tok_s FROM benchmark_trials WHERE run_id = ?", run.ID).Scan(&raw); err != nil || raw != rate {
+			t.Fatalf("stored rate changed: %v, %v", raw, err)
+		}
+	}
+	page, err := s.SharedResults("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := s.ListRuns(10, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, runs := range [][]Run{list, page.Runs} {
+		if len(runs) != 2 {
+			t.Fatalf("got %d runs", len(runs))
+		}
+		for _, r := range runs {
+			id := r.Participants[0].ID
+			p := r.Perf[id]
+			want := rate
+			if r.ID == "legacy" {
+				want = 0
+			}
+			if p.PromptTokS != want || p.GenTokS != 42 || p.TTFTMs != 400 || r.Scores["x"][id] != 100 {
+				t.Fatalf("%s: %+v", r.ID, p)
+			}
+		}
+	}
+}
+
 func TestRunnerRejectsIncompleteSelectionsAndCloses(t *testing.T) {
 	s, err := OpenStore(t.TempDir())
 	if err != nil {

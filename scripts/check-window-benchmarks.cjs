@@ -96,6 +96,7 @@ const errors = [];
           if(networkFailure)return route.fulfill({status:503});
           const next=query.has('before');
           const sample={...run,profile_name:next?'Второй замер':'Первый замер',id:next?'r2':'r1',
+            perf:{a:{gen_tok_s:42,prompt_tok_s:75375}},
             errors:{first:{b:'Ошибка выполнения'},second:{b:'Ошибка выполнения'}}};
           return route.fulfill({json:{ok:true,result:{runs:[sample],next:next?'':'r1'}}});
         }
@@ -557,7 +558,7 @@ const errors = [];
       {id:'c',local:true,computer:'MacBook',label:longModel+' (MLX, 50 шаг.)',engine:'MLX',work:{max_steps:50}},
       {id:'d',local:true,computer:'MacBook',label:'Orion (OpenCode)',engine:'llama.cpp',harness:'opencode',harness_version:'1.2.3'}
     ],scores:{first:{a:75,b:100,c:50,d:25},second:{a:100,b:50,c:25,d:0}},
-    perf:{a:{gen_tok_s:38,gen_samples:2,ttft_ms:1750},b:{gen_tok_s:19,gen_samples:2,ttft_ms:2230}}});
+    perf:{a:{gen_tok_s:38,gen_samples:2,ttft_ms:1750,prompt_tok_s:350},b:{gen_tok_s:19,gen_samples:2,ttft_ms:2230}}});
     runs.push(tied,{...tied,id:'different-leaders',scores:{first:{a:0,b:30},second:{a:50,b:25}},
       perf:{a:{gen_tok_s:18,gen_samples:2},b:{gen_tok_s:12,gen_samples:2}}});
     await page.click('#bench-close');
@@ -567,8 +568,10 @@ const errors = [];
     assert.deepEqual(await page.locator('#bench-panel-bars .am-bench-group').first().locator('.am-bench-bar-label').allTextContents(),
       ['Kotel Orion High (llama.cpp)','Kotel Orion Medium (MacBook, MLX)']);
     await page.selectOption('#bench-run-select','labels',{force:true});
+    const promptGroup=page.locator('#bench-panel-perf .am-bench-group').filter({hasText:'Скорость обработки контекста'});
     for(const mode of ['bars','perf']){
       await page.click('[data-bench-mode='+mode+']');
+      if(mode==='perf')assert.equal(await promptGroup.locator('.am-bench-bar-val').first().innerText(),'350 ток/с');
       const group=page.locator('#bench-panel-'+mode+' .am-bench-group').first();
       const names=group.locator('.am-bench-bar-label');
       assert.deepEqual(await names.allTextContents(),labels);
@@ -693,6 +696,9 @@ const errors = [];
     if(process.env.SCREENSHOT_DIR)await page.locator('#bench-dialog').screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-reports.png')});
     await page.click('[data-bench-mode=perf]');
     await page.locator('#bench-panel-perf').waitFor();
+    assert.equal(await page.locator('#bench-panel-perf .am-bench-bar-val').first().innerText(),'42 ток/с');
+    assert.deepEqual(await promptGroup.locator('.am-bench-bar-val').allTextContents(),['—','—']);
+    assert.equal(await promptGroup.locator('.am-bench-bar-fill').first().evaluate(n=>n.style.width),'0%');
     await pick('');
     await page.locator('#bench-new-btn').waitFor();
     networkFailure=true;

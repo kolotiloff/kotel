@@ -1794,3 +1794,7 @@ Following owner review, use one switch per selectable configuration. Include the
 Suggest a name from selected variants and tasks until the user edits the field. Clearing it restores suggestions on the next selection. Store the suggestion as the run or profile name without duplicating it in the note. Leave existing saved runs unchanged.
 
 Keep the legend as an interactive filter with coverage and error counts. Show the full title on hover. Put changes before the scale in percentage points for scores and relative percentages for performance. Changing the comparison must preserve the scale and current reading. Remove the blanket built-in task description and keep the incomplete result warning.
+
+## D-411 — Prompt rates in archived benchmark reports (T-464)
+
+The version 1 runner divided the total input across all steps by the time to the first token of one step. No prompt processing duration was recorded. Treat this rate as unavailable in detailed reports, summaries and comparisons, including summaries from older peers. Keep the database, scores, input counts, time to first token and generation rate intact. Accept reported rates from version 2 onward without a magnitude cutoff.

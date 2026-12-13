@@ -386,12 +386,15 @@
       head.append(el('span', 'am-bench-group-name', metric.name), el('span', 'am-bench-group-desc', metric.desc));
       group.append(head);
 
-      const vals = parts.map((p) => run.perf?.[p.id]?.[metric.id]).filter((v) => typeof v === 'number' && v > 0);
+      // An older peer can still send a precomputed rate based on first-token latency.
+      const reading = (report, p) => metric.id === 'prompt_tok_s' && !(report?.grader_version >= 2)
+        ? undefined : report?.perf?.[p.id]?.[metric.id];
+      const vals = parts.map(p => reading(run, p)).filter((v) => typeof v === 'number' && v > 0);
       const maxVal = vals.length ? Math.max(...vals) : 1;
 
       const rows = el('div', 'am-bench-rows');
       for (const p of parts) {
-        const val = run.perf?.[p.id]?.[metric.id];
+        const val = reading(run, p);
         const row = el('div', 'am-bench-bar-row');
         const lbl = modelHeading(participantLabel(p));
         const track = el('div', 'am-bench-bar-track');
@@ -410,7 +413,7 @@
         const valCell = el('span', 'am-bench-bar-val', text);
         if (hasVal) valCell.style.color = colors.get(p.id);
         row.append(lbl);
-        const prev = cmp?.perf?.[p.id]?.[metric.id];
+        const prev = reading(cmp, p);
         if (hasVal && Number.isFinite(prev) && prev > 0) appendChange(row, (val - prev) / prev * 100, '%');
         row.append(track, valCell);
         rows.append(row);

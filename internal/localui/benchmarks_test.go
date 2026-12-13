@@ -55,7 +55,7 @@ func TestBenchmarkSummaryFromOlderClient(t *testing.T) {
         "scores":{"one":{"a":100,"b":0},"two":{"a":0,"b":0}},
         "perf":{"b":{"gen_tok_s":50}},
         "trials":[
-            {"run_id":"old","benchmark_id":"one","participant_id":"a","status":"passed","score":100,"gen_tok_s":10,"verifier_note":"private"},
+            {"run_id":"old","benchmark_id":"one","participant_id":"a","status":"passed","score":100,"gen_tok_s":10,"prompt_tok_s":75375,"verifier_note":"private"},
             {"run_id":"old","benchmark_id":"two","participant_id":"a","status":"failed","score":0,"gen_tok_s":20},
             {"run_id":"old","benchmark_id":"one","participant_id":"b","status":"error","error_text":"executable file not found in $PATH"},
             {"run_id":"old","benchmark_id":"two","participant_id":"b","status":"error","error_text":"offline"}
@@ -82,7 +82,7 @@ func TestBenchmarkSummaryFromOlderClient(t *testing.T) {
 	zero, ok := r.Scores["two"]["a"]
 	if r.GraderVersion != 1 || r.Status != "partial" || len(r.Trials) != 0 || !ok || zero != 0 || r.Scores["one"]["a"] != 100 ||
 		len(r.Scores["one"]) != 1 || len(r.Scores["two"]) != 1 || len(r.Errors) != 2 || !strings.Contains(r.Errors["one"]["b"], "PATH") ||
-		len(r.Perf) != 1 || r.Perf["a"].GenTokS != 15 {
+		len(r.Perf) != 1 || r.Perf["a"].GenTokS != 15 || r.Perf["a"].PromptTokS != 0 {
 		t.Fatalf("unexpected scores, errors or metrics: %+v", r)
 	}
 	for _, invalid := range []string{"null", strings.Replace(report, `"id":"old"`, `"id":"other"`, 1), strings.Replace(report, `"run_id":"old"`, `"run_id":"other"`, 1)} {

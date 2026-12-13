@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-13 — T-464 — Archived prompt rates
+
+PR #387. Suppressed invalid legacy prompt throughput at read time and when displaying summaries from older peers. Verified the migration, old client summary, detailed report and shared page on an isolated archive copy. WebKit and Chromium showed missing rates as dashes. Regression tests preserve stored values, valid rates and other metrics. No live model calls or publication.
+
 ## 2026-12-13 — T-464 — Editable benchmark names and aligned results
 
 PR #387. Suggest a name on selection, preserve typed notes and limit the suggestion to the field length. Shorten long model names in equal-width legend buttons. Preserve text-only archive labels without inferring a runner. Align missing results to the right and preserve scale geometry during comparisons. Checked the old report fixture, selection payloads, hover names, keyboard controls and comparison geometry in WebKit and Chromium. Local review is pending.

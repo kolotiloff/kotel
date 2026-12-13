@@ -365,7 +365,7 @@ func (s *Store) listRuns(limit int, includeTrials, terminalOnly bool, before str
 		return runs, s.fillSummariesLocked(runs)
 	}
 	for i := range runs {
-		trials, err := s.listTrialsLocked(runs[i].ID)
+		trials, err := s.listTrialsLocked(&runs[i])
 		if err != nil {
 			return nil, err
 		}
@@ -440,7 +440,7 @@ func (s *Store) GetRun(runID string) (Run, bool, error) {
 		r.Participants = []Participant{}
 	}
 	r.Benchmarks = nonNilStrings(r.Benchmarks)
-	trials, err := s.listTrialsLocked(r.ID)
+	trials, err := s.listTrialsLocked(&r)
 	if err != nil {
 		return Run{}, false, err
 	}
@@ -449,7 +449,16 @@ func (s *Store) GetRun(runID string) (Run, bool, error) {
 	return r, true, nil
 }
 
-func (s *Store) listTrialsLocked(runID string) ([]Trial, error) {
+// Version 1 divided the input for all steps by the first step's time to
+// first token. The actual prompt processing time cannot be recovered.
+func (r *Run) promptRate(rate float64) float64 {
+	if r.GraderVersion < 2 {
+		return 0
+	}
+	return rate
+}
+
+func (s *Store) listTrialsLocked(run *Run) ([]Trial, error) {
 	rows, err := s.db.Query(`
 		SELECT id, run_id, participant_id, participant_label, computer, provider, model, engine, effort, is_local,
 			benchmark_id, status, score, passed, duration_ms, ttft_ms, gen_tok_s, prompt_tok_s,
@@ -458,7 +467,7 @@ func (s *Store) listTrialsLocked(runID string) ([]Trial, error) {
 		FROM benchmark_trials
 		WHERE run_id = ?
 		ORDER BY started_at ASC, id ASC
-	`, runID)
+	`, run.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -477,6 +486,7 @@ func (s *Store) listTrialsLocked(runID string) ([]Trial, error) {
 		}
 		t.Local = localInt != 0
 		t.Passed = passedInt != 0
+		t.PromptTokS = run.promptRate(t.PromptTokS)
 		out = append(out, t)
 	}
 	return out, rows.Err()
@@ -561,8 +571,8 @@ func aggregateRunMetrics(r *Run, trials []Trial) {
 			a.ttftSum += t.TTFTMs
 			a.ttftCount++
 		}
-		if t.PromptTokS > 0 {
-			a.promptSum += t.PromptTokS
+		if rate := r.promptRate(t.PromptTokS); rate > 0 {
+			a.promptSum += rate
 			a.promptCount++
 		}
 		if t.ContextWindow > a.maxCtx {
