@@ -583,8 +583,17 @@ func (s *Supervisor) executeLocalBenchmarkTrial(ctx context.Context, in benchmar
 	trialCtx, cancel := context.WithTimeoutCause(ctx, benchmarks.TrialTimeLimit, benchmarks.ErrTrialTimeLimit)
 	defer cancel()
 	if in.Judge {
-		result, err := localagent.NewOpenAIClient(ep).StreamChat(trialCtx, localagent.ChatRequest{Model: ep.Model, ReasoningEffort: effort, Messages: []localagent.Message{{Role: "user", Content: in.Prompt}}}, localagent.StreamCallbacks{})
-		return benchmarks.TrialOutput{Reply: result.Text, Err: err, InputTokens: result.Usage.PromptTokens, OutputTokens: result.Usage.CompletionTokens}
+		client := localagent.NewOpenAIClient(ep)
+		model, err := client.RuntimeModel(trialCtx, ep, ep.Model)
+		if err != nil {
+			return benchmarks.TrialOutput{Err: err}
+		}
+		result, err := client.StreamChat(trialCtx, localagent.ChatRequest{Model: model, ReasoningEffort: effort, Messages: []localagent.Message{{Role: "user", Content: in.Prompt}}}, localagent.StreamCallbacks{})
+		if err == nil && len(result.ToolCalls) != 0 {
+			err = errors.New("модель-судья запросила инструмент")
+		}
+		reply := localagent.ParseAssistantOutput(result.Text, "", nil, nil, false).Text
+		return benchmarks.TrialOutput{Reply: reply, Err: err, InputTokens: result.Usage.PromptTokens, OutputTokens: result.Usage.CompletionTokens}
 	}
 	started := time.Now()
 	res, err := localagent.Run(trialCtx, localagent.RunOptions{

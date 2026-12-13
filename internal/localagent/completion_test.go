@@ -141,3 +141,48 @@ func TestDatasetSubmissionDoesNotRequestProjectTests(t *testing.T) {
 		}
 	}
 }
+
+func TestDatasetSubmissionReminderAndTools(t *testing.T) {
+	write := ToolCall{ID: "submit", Type: "function", Function: ToolFunction{Name: "write_file", Arguments: `{"path":"answer.json","content":"{\"answer\":42}"}`}}
+	opts := RunOptions{Workspace: t.TempDir(), Benchmark: true, BenchmarkAnswerFile: true, FullAccess: true, InitialUser: "exercise", Snapshot: NewTaskSnapshot(AgentConfig{Model: "mock", MaxSteps: 5}, EndpointConfig{Model: "mock"})}
+	client := &scriptedClient{turns: []ChatResult{{Text: "my answer"}, {ToolCalls: []ToolCall{write}}, {Text: "done"}}}
+	opts.Client = client
+	res, err := Run(context.Background(), opts)
+	if err != nil || !res.Completed || len(client.calls) != 3 {
+		t.Fatalf("submit after reminder: %+v %v", res, err)
+	}
+	req := client.calls[1]
+	if !strings.Contains(req.Messages[len(req.Messages)-1].Content, "No file was written") || len(req.Tools) != 2 || req.Tools[0].Function.Name != "read_file" || req.Tools[1].Function.Name != "write_file" {
+		t.Fatal("unexpected instructions or tools")
+	}
+	if data, err := os.ReadFile(filepath.Join(opts.Workspace, "answer.json")); err != nil || string(data) != `{"answer":42}` {
+		t.Fatal("missing submission", err)
+	}
+	for _, budget := range []int{1, 5} {
+		opts.Snapshot.Agent.MaxSteps = budget
+		opts.Workspace = t.TempDir()
+		client = &scriptedClient{turns: []ChatResult{{Text: `{"answer":42}`}, {Text: "still just text"}}}
+		opts.Client = client
+		res, err = Run(context.Background(), opts)
+		if err != nil || !res.Completed || len(client.calls) != min(2, budget) {
+			t.Fatalf("budget %d %+v %v", budget, res, err)
+		}
+		if _, err = os.Stat(filepath.Join(opts.Workspace, "answer.json")); !os.IsNotExist(err) {
+			t.Fatal("text converted to file")
+		}
+	}
+	box := NewToolbox(t.TempDir(), false, true, false, nil, 0)
+	box.dataset = true
+	for name, args := range map[string]string{"run_command": `{}`, "read_file": `{"path":"../answer.json"}`, "write_file": `{"path":"grids.json","content":"bad"}`} {
+		out := box.Execute(context.Background(), ToolCall{Function: ToolFunction{Name: name, Arguments: args}})
+		if !out.IsError || !strings.Contains(out.Output, "Only read_file") {
+			t.Fatal(name, out)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(box.Workspace, "grids.json"), []byte("[]"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if out := box.Execute(context.Background(), ToolCall{Function: ToolFunction{Name: "read_file", Arguments: `{"path":"grids.json"}`}}); out.IsError {
+		t.Fatal(out)
+	}
+}

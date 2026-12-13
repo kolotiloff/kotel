@@ -21,6 +21,20 @@ The [source register](../internal/benchmarks/datasets/README.md) lists upstream 
 
 BFCL uses `simple_python`, `multiple`, `parallel` and `parallel_multiple`. It checks proposed calls offline and never invokes the supplied functions. IFEval keeps entire prompts with supported checks. It excludes any prompt involving sentence counts, response language, English lowercase or uppercase, capital-word frequency or the first word of a specified paragraph. The [checks](../internal/benchmarks/ifeval.go) are Kotel implementations. These are subsets of broader benchmarks.
 
+## What a comparison establishes
+
+A completed run compares agents on a shared selection. A single case can verify the submission and grading path, but cannot estimate a model's general ability on that dataset. Record the client build, participant, harness and version, engine, effort, budget, dataset revision, selection size and repeat count. Change one factor at a time. Mark unavailable measurements as unknown. A cold engine start, a tool call and the wait for the final reply can each affect wall time.
+
+The original protocols differ from this file-based agent exercise.
+
+- The [GSM8K evaluator](https://github.com/openai/grade-school-math/blob/master/grade_school_math/dataset.py) extracts a marked numerical conclusion. Kotel grades the number in the submitted JSON object.
+- The [MMLU-Pro evaluation script](https://github.com/TIGER-AI-Lab/MMLU-Pro/blob/main/evaluate_from_local.py) defaults to five demonstration examples. Kotel presents one question with its choices and no demonstrations.
+- The [BFCL methodology](https://gorilla.cs.berkeley.edu/blogs/8_berkeley_function_calling_leaderboard.html) includes multiple evaluation methods. Kotel checks the proposed function names and argument values on the four single-turn subsets listed above. It does not execute those functions.
+- The [IFEval evaluator](https://github.com/google-research/google-research/blob/master/instruction_following_eval/evaluation_main.py) has strict and loose modes. Kotel uses strict checks for the supported subset only.
+- The [CRUXEval scripts](https://github.com/facebookresearch/cruxeval/tree/main/evaluation) evaluate generations with their own pass estimators. Kotel asks for a JSON prediction. Its repeat statistics describe exactly the attempts in the selected run.
+
+The built-in harness receives submission instructions for `answer.json`. It can read the supplied grids or the submission and write the submission. After a completed text reply without a write it can receive one reminder within the existing limits. Writing this result alone does not trigger project tests. The independent verifier reads the file after the agent finishes. A missing file is a failed submission even if the reply contained an answer. A failure to reach the model before it starts is unscored. Inspect the per-attempt notes before interpreting a low score.
+
 ## Reproduce the public snapshots
 
 From the repository root, use Python 3 in a separate environment. Only the importer needs PyArrow. The Go application uses the committed compressed files.

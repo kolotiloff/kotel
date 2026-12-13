@@ -144,6 +144,26 @@ func FormatSkillsPrompt(skills []SkillEntry) string {
 		}
 		b.WriteString("\n")
 	}
+	if b.Len() <= 8192 {
+		return strings.TrimRight(b.String(), "\n")
+	}
+	// A large catalog can dwarf the actual task. Share the root for
+	// conventional directories. Keep exact paths for renamed skills.
+	b.Reset()
+	b.WriteString("Available skills. Read a matching SKILL.md with read_file before using it.\n")
+	var root string
+	for _, s := range skills {
+		dir := filepath.Dir(s.Path)
+		if filepath.Base(dir) != s.Name {
+			b.WriteString("- " + s.Name + " (" + s.Path + ")\n")
+			continue
+		}
+		if next := filepath.Dir(dir); next != root {
+			root = next
+			b.WriteString(filepath.ToSlash(root) + "/<name>/SKILL.md\n")
+		}
+		b.WriteString("- " + s.Name + "\n")
+	}
 	return strings.TrimRight(b.String(), "\n")
 }
 

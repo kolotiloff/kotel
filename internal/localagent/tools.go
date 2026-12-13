@@ -51,6 +51,7 @@ type Toolbox struct {
 	Sink           TaskSink
 	StepTimeout    time.Duration
 
+	dataset      bool
 	readFiles    map[string]bool
 	onProgress   func(string)
 	steerPending func() bool
@@ -186,6 +187,23 @@ func (t *Toolbox) Definitions() []ToolDef {
 			},
 		)
 	}
+	if t.dataset {
+		// Dataset inputs are named in the exercise. No shell, discovery
+		// or project edits are needed to submit a JSON file.
+		filtered := defs[:0]
+		for _, d := range defs {
+			switch d.Function.Name {
+			case "read_file":
+				d.Function.Description = "Read a supplied file if the exercise asks for it."
+			case "write_file":
+				d.Function.Description = "Submit your solution. Set path to answer.json and content to a JSON string containing the requested object."
+			default:
+				continue
+			}
+			filtered = append(filtered, d)
+		}
+		return filtered
+	}
 	return defs
 }
 
@@ -202,6 +220,16 @@ func (t *Toolbox) KnownToolMap() map[string]bool {
 // Execute runs one validated tool call while enforcing read-only and workspace rules.
 func (t *Toolbox) Execute(ctx context.Context, tc ToolCall) ToolOutcome {
 	name := tc.Function.Name
+	if t.dataset {
+		var args struct {
+			Path string `json:"path"`
+		}
+		_ = json.Unmarshal([]byte(tc.Function.Arguments), &args)
+		path := filepath.Clean(strings.TrimSpace(args.Path))
+		if !(name == "read_file" && (path == "grids.json" || path == "answer.json") || name == "write_file" && path == "answer.json") {
+			return ToolOutcome{IsError: true, Output: "Only read_file for supplied grids.json or answer.json and write_file for answer.json are available."}
+		}
+	}
 	if t.ReadOnly && IsMutating(name) {
 		return ToolOutcome{
 			Output:  fmt.Sprintf("permission denied: tool %q is disabled for read-only agents", name),

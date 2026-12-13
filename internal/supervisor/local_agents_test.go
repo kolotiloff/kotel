@@ -436,9 +436,13 @@ func TestNetworkBenchmarkResolvesServedModel(t *testing.T) {
 	}))
 	defer proxy.Close()
 	s := &Supervisor{modelProxy: modelProxyState{srv: proxy.Config, baseURL: proxy.URL, token: "fixture"}}
-	out := s.executeLocalBenchmarkTrial(context.Background(), benchmarks.TrialInput{Participant: benchmarks.Participant{RemotePeer: "peer", RemoteModel: "saved", Model: "ep[effort=high]", Engine: localagent.EngineQwen4Fast}, Prompt: "check", Workspace: t.TempDir()})
-	if out.Err != nil || out.Reply != "ok" {
-		t.Fatal(out.Err, out.Reply)
+	trial := benchmarks.TrialInput{Participant: benchmarks.Participant{RemotePeer: "peer", RemoteModel: "saved", Model: "ep[effort=high]", Engine: localagent.EngineQwen4Fast}, Prompt: "check", Workspace: t.TempDir()}
+	for _, judge := range []bool{false, true} {
+		trial.Judge = judge
+		out := s.executeLocalBenchmarkTrial(context.Background(), trial)
+		if out.Err != nil || out.Reply != "ok" {
+			t.Fatal(judge, out.Err, out.Reply)
+		}
 	}
 }
 
@@ -551,7 +555,18 @@ func TestLocalBenchmarkNativeOptionsAndReplay(t *testing.T) {
 					t.Error("instructions entered comparison")
 				}
 			}
-			requests <- req.ReasoningEffort
+			select {
+			case requests <- req.ReasoningEffort:
+			default:
+				t.Error("unexpected extra turns")
+			}
+			if len(req.Messages) == 2 {
+				fmt.Fprint(w, `{"choices":[{"message":{"tool_calls":[{"id":"w","type":"function","function":{"name":"write_file","arguments":"{\"path\":\"answer.json\",\"content\":\"{}\"}"}}]},"finish_reason":"tool_calls"}]}`)
+				return
+			}
+			if len(req.Messages) != 4 || req.Messages[3].Role != "tool" || req.Messages[3].Name != "write_file" {
+				t.Error("expected a single submission and a final reply")
+			}
 			fmt.Fprint(w, `{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}]}`)
 		default:
 			http.NotFound(w, r)
@@ -572,7 +587,7 @@ func TestLocalBenchmarkNativeOptionsAndReplay(t *testing.T) {
 		if out.Err != nil || out.Reply != "ok" {
 			t.Fatal(out.Err, out.Reply)
 		}
-		if len(requests) != 1 || <-requests != want {
+		if len(requests) != 2 || <-requests != want || <-requests != want {
 			t.Errorf("incorrect effort for %s, wanted %s", p.ID, want)
 		}
 	}

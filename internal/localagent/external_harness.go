@@ -125,6 +125,9 @@ func externalPrompt(opts RunOptions, history []Message, user string) (string, er
 			b.WriteString(skills + "\n")
 		}
 	}
+	if opts.OwnerChat && !opts.Benchmark && !opts.Messenger {
+		b.WriteString("Use the current working directory as the project root. Pass relative paths to file tools. Do not invent an absolute path. Follow the owner's output format. Omit tool-added line numbers when quoting file contents.\n")
+	}
 	if len(history) > 0 {
 		prior, err := json.Marshal(history)
 		if err != nil {

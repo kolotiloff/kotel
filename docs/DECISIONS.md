@@ -1876,3 +1876,9 @@ Offer one HLE selection per run. Choose its judge by computer and model in datas
 Dataset trials using the built-in harness must submit the requested JSON file. Give the harness a matching system instruction. The grader checks the submitted file, so writing only that file needs no project test or diff reminder. Keep verification for other edits and preserve the separate endpoint probe. Never synthesize a submission from reply text.
 
 On an older broker an idle host poll can outlive the ten-second HTTP write deadline and lose a newly dequeued request. Use the pinned client's eight-second header timeout for the idle poll. A current HTTP broker returns an empty poll after six seconds. Keep the longer budget for transferring a job and the dedicated deadlines for inference streams. Renew only the idle poll. Do not replay a lost inference or turn a transport timeout into an incorrect answer.
+
+## D-424 — Limit dataset tools and reduce startup context (T-476)
+
+For a new built-in dataset attempt, expose only reading the supplied grids or the submission and writing the submission. A completed text-only turn can receive one reminder to use the file tool within the same step budget and deadline. Keep evaluating the actual file. Never resubmit an interrupted request. Resolve the live model for a direct grading call using the same selection rule as the solver and reject judge tool calls. Distinguish a missing submission, a malformed answer and a missing verdict.
+
+A large skill inventory used most of the input on a two-step file read. Above 8 KiB, list names and shared roots with explicit paths for aliases. Keep the full instructions available through file reads. Keep short catalogs unchanged. Wake network delivery when the owner commits an archive change, just as for an owner note.

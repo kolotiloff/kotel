@@ -86,8 +86,13 @@ func attachHLE(row sample, dir string) (string, error) {
 
 func (r *Runner) judgeHLE(ctx context.Context, trial *Trial, dir string, sp suiteSpec) {
 	raw, err := artifact(dir, "answer.json")
+	if err != nil {
+		trial.Status = "failed"
+		trial.VerifierNote = "required result file missing"
+		return
+	}
 	var reply map[string]string
-	if err != nil || checkValue(json.NewDecoder(bytes.NewReader(raw)), 0, sp.def.ID) != nil || json.Unmarshal(raw, &reply) != nil || len(reply) != 1 || strings.TrimSpace(reply["answer"]) == "" || len(reply["answer"]) > 32<<10 {
+	if checkValue(json.NewDecoder(bytes.NewReader(raw)), 0, sp.def.ID) != nil || json.Unmarshal(raw, &reply) != nil || len(reply) != 1 || strings.TrimSpace(reply["answer"]) == "" || len(reply["answer"]) > 32<<10 {
 		trial.Status = "failed"
 		trial.VerifierNote = "invalid answer.json"
 		return
@@ -135,6 +140,7 @@ func (r *Runner) judgeHLE(ctx context.Context, trial *Trial, dir string, sp suit
 		trial.Status = "failed"
 		trial.VerifierNote = "judge rejected"
 	default:
-		fail()
+		trial.Status = "error"
+		trial.ErrorText = "Модель-судья не дала однозначного ответа"
 	}
 }

@@ -479,6 +479,21 @@ func applyChunkUsage(u *UsageMetrics, chunk *sseChunk) {
 	}
 }
 
+// RuntimeModel resolves a managed server's live model ID for both the
+// tool loop and direct requests such as a tool-free benchmark judge.
+func (c *OpenAIClient) RuntimeModel(ctx context.Context, endpoint EndpointConfig, requested string) (string, error) {
+	if !endpoint.usesNInferRuntime() {
+		return requested, nil
+	}
+	listCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	models, err := c.ListModels(listCtx)
+	if err != nil {
+		return "", err
+	}
+	return selectNInferModel(requested, models)
+}
+
 // NInfer serves one artifact under its own ID. The saved file stem and
 // agent override can both predate the running server. Never guess between IDs.
 func selectNInferModel(requested string, models []string) (string, error) {

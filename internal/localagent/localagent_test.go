@@ -820,3 +820,24 @@ func TestPartialReadLiteralSearchAndNoOpEdit(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+
+func TestLargeSkillCatalogSharesPaths(t *testing.T) {
+	var skills []SkillEntry
+	for i := 0; i < 90; i++ {
+		name := fmt.Sprintf("entry-%02d", i)
+		skills = append(skills, SkillEntry{Name: name, Path: filepath.Join("root", name, "SKILL.md"), Description: strings.Repeat("description ", 18)})
+	}
+	skills[0].Name = "alias"
+	prompt := FormatSkillsPrompt(skills)
+	if len(prompt) > 2500 || !strings.Contains(prompt, "alias ("+skills[0].Path+")") || strings.Count(prompt, "root/<name>/SKILL.md") != 1 || prompt != FormatSkillsPrompt(skills) {
+		t.Fatal("unstable or incomplete catalog")
+	}
+	for _, skill := range skills {
+		if !strings.Contains(prompt, skill.Name) {
+			t.Errorf("missing %s", skill.Name)
+		}
+	}
+	if !strings.Contains(FormatSkillsPrompt(skills[:2]), "description") {
+		t.Error("short catalog lost descriptions")
+	}
+}

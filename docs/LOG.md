@@ -2982,3 +2982,7 @@ Completed Stages 4 and 5 on `antigravity/t-455-local-agent-harness` (D-379):
 - Added live per-session telemetry (`TaskTelemetry`) emitted by `localagent.Run`, persisted in `task_local_telemetry`, and rendered in the task chat composer as a unified `tok/s` + context ring button opening a fixed-height (`322px`) 3-tab popover (`Обзор`, `Расход`, `Шаги`).
 - Upgraded the `Статистика` screen with a spend breakdown block (cache hit %, new input / cache read / output + 3-color bar), smooth SVG trend chart with peak badge and hover tooltips, `По моделям` breakdown card, and `Локальный агент` filter.
 - Verified with race tests and live browser previews (`1280x900`, zero console/CSP errors). Multi-machine GPU acceptance remains for real-device testing.
+
+### 2026-12-13 · T-476 · Second paired preview
+
+Verified the signed 480 update and a separate Mac backup. Two remote cases that previously ended during model selection passed. Two small-model attempts lacked the required file. Verified distinct percentages in both browser engines. A three-case private trial delivered the image but produced no confirmed grades from the judge. The follow-up addresses the missing submission, server model selection and diagnostics. A controlled file read also exposed a large skill catalog and a delay in archive delivery. See D-424. Publication awaits the paired retest and the remaining acceptance work.

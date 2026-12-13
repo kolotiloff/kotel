@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
 )
@@ -101,7 +100,7 @@ func buildSystemPrompt(opts RunOptions, profile EffortProfile, skillsBlock strin
 		if opts.Sink != nil {
 			b.WriteString("The current task brief includes the request and project rules. ")
 		}
-		b.WriteString("Use the available tools carefully and answer in the owner's language.")
+		b.WriteString("Use the available tools carefully and answer in the owner's language. For a simple lookup, call the relevant tool directly, then give the requested result. Omit tool-added line numbers when quoting file contents.")
 	} else {
 		b.WriteString("You are a local coding agent started by Kotel for one task in this project folder. ")
 		if opts.Sink != nil {
@@ -160,18 +159,11 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 		transport := NewOpenAIClient(opts.Snapshot.Endpoint)
 		transport.IdleTimeout = ResolveEffortProfile(opts.Snapshot).StepTimeout
 		client = transport
-		if opts.Snapshot.Endpoint.usesNInferRuntime() {
-			// Resolve once per run, including resumes, before sending any chat.
-			listCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
-			models, err := client.ListModels(listCtx)
-			cancel()
-			if err == nil {
-				model, err = selectNInferModel(model, models)
-			}
-			if err != nil {
-				emit(Event{Type: "failed", Failure: "provider_error", Text: err.Error()})
-				return RunResult{SessionID: sessionID, Failure: "provider_error"}, err
-			}
+		var err error
+		model, err = transport.RuntimeModel(ctx, opts.Snapshot.Endpoint, model)
+		if err != nil {
+			emit(Event{Type: "failed", Failure: "provider_error", Text: err.Error()})
+			return RunResult{SessionID: sessionID, Model: model, Failure: "provider_error"}, err
 		}
 	}
 	if model == "" {
@@ -213,6 +205,8 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	}
 	toolbox.ExtraReadRoots = opts.skillRoots()
 	skillsBlock := skillPrompt(toolbox.ExtraReadRoots)
+	toolbox.dataset = opts.Benchmark && opts.BenchmarkAnswerFile && !opts.Messenger
+	needsSubmission := toolbox.dataset && !toolbox.ReadOnly
 	tools := toolbox.Definitions()
 	known := toolbox.KnownToolMap()
 
@@ -416,7 +410,15 @@ stepLoop:
 				continue
 			}
 			repeatRejects = 0
-			if reminder, ok := reviewer.needsAnotherStep(step, profile.MaxSteps); ok {
+			reminder, review := reviewer.needsAnotherStep(step, profile.MaxSteps)
+			if needsSubmission && step < profile.MaxSteps && strings.TrimSpace(parsed.Text) != "" {
+				// A completed text turn is a known outcome. Remind once, within
+				// the same budget, without inspecting or grading its content.
+				needsSubmission = false
+				reminder = "No file was written. Call write_file now with path answer.json and the complete JSON object as the content string."
+				review = true
+			}
+			if review {
 				emit(Event{Type: "self_review", Model: model, Text: reminder})
 				remMsg := Message{Role: "user", Content: reminder}
 				if err := journal.AppendMessage(remMsg); err != nil {
@@ -526,6 +528,9 @@ stepLoop:
 				emit(Event{Type: "command_progress", Title: tc.ID, Text: command, Description: detail})
 			}
 			outcome := toolbox.Execute(ctx, tc)
+			if tc.Function.Name == "write_file" && !outcome.IsError {
+				needsSubmission = false
+			}
 			if strings.HasPrefix(outcome.Detail, "local:timeout:") {
 				timedOut[callSig] = true
 			}
