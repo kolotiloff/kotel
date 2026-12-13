@@ -303,7 +303,7 @@ func (s *Supervisor) benchmarkParticipants(legacy bool) []benchmarks.Participant
 				baseName = ep.ID
 			}
 			reason := ""
-			if ep.Mode == localagent.EndpointModeManaged && ep.AutoLoadBlocked && s.LocalModelRuntime(ep).State != "loaded" {
+			if ep.Mode == localagent.EndpointModeManaged && !ep.CanAutoLoad() && s.LocalModelRuntime(ep).State != "loaded" {
 				reason = unloadedManagedModelMsg
 			}
 			pickerName := localPickerName(ep, agents, baseName)
@@ -478,24 +478,13 @@ func (s *Supervisor) executeLocalBenchmarkTrial(ctx context.Context, in benchmar
 		ep = item
 	}
 	if ep.Mode == localagent.EndpointModeManaged {
-		rt := s.LocalModelRuntime(ep)
-		if rt.State != "loaded" || strings.TrimSpace(rt.BaseURL) == "" {
-			if ep.AutoLoadBlocked {
-				return benchmarks.TrialOutput{Err: errors.New("модель выгружена — включите её в Настройках → Модели")}
-			}
-			// Bound setup separately. A failed model load cannot earn a score.
-			loadCtx, cancel := context.WithTimeout(ctx, benchmarks.TrialTimeLimit)
-			_, lErr := s.LoadLocalModel(loadCtx, ep.ID)
-			cancel()
-			if lErr != nil {
-				return benchmarks.TrialOutput{Err: lErr}
-			}
-			rt = s.LocalModelRuntime(ep)
-			if rt.State != "loaded" || rt.BaseURL == "" {
-				return benchmarks.TrialOutput{Err: errors.New("модель не подтвердила загрузку")}
-			}
+		// Model preparation has its own budget and does not consume trial time.
+		url, release, err := s.acquireManagedModel(ctx, ep, benchmarks.TrialTimeLimit)
+		if err != nil {
+			return benchmarks.TrialOutput{Err: err}
 		}
-		ep.BaseURL = rt.BaseURL
+		defer release()
+		ep.BaseURL = url
 	}
 
 	snap := localagent.TaskSnapshot{

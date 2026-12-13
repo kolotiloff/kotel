@@ -520,6 +520,26 @@
         </div>
         <input id="local-ep-ctx" type="number" min="2048" max="1048576" step="1024" placeholder="Авто">
       </div>
+      <div id="local-ep-load-row" class="am-setting-row">
+        <div class="am-access-text">
+          <label for="local-ep-load">Загрузка модели</label>
+          <p id="local-ep-load-note" class="am-access-note" hidden>Автозагрузка приостановлена. Включите модель тумблером.</p>
+        </div>
+        <select id="local-ep-load" aria-describedby="local-ep-load-note">
+          <option value="manual">Только вручную</option>
+          <option value="on_demand" selected>По запросу</option>
+          <option value="on_demand_idle">По запросу с выгрузкой</option>
+        </select>
+      </div>
+      <div id="local-ep-idle-row" class="am-setting-row" hidden>
+        <label class="am-access-text" for="local-ep-idle">Выгружать через</label>
+        <select id="local-ep-idle">
+          <option value="1">1 минуту простоя</option>
+          <option value="5" selected>5 минут простоя</option>
+          <option value="15">15 минут простоя</option>
+          <option value="30">30 минут простоя</option>
+        </select>
+      </div>
       <div class="am-setting-row">
         <div class="am-access-text">
           <label for="local-ep-levels">Уровни рассуждения</label>

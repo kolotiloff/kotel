@@ -22,6 +22,8 @@ var computerColumns = []schemaColumn{
 	{"local_endpoints", "effort_presets_json", "TEXT NOT NULL DEFAULT ''"},
 	{"local_endpoints", "share_scope", "TEXT NOT NULL DEFAULT ''"},
 	{"local_endpoints", "auto_load_blocked", "INTEGER NOT NULL DEFAULT 0"},
+	{"local_endpoints", "load_policy", "TEXT NOT NULL DEFAULT 'on_demand'"},
+	{"local_endpoints", "idle_minutes", "INTEGER NOT NULL DEFAULT 5"},
 }
 
 var queueColumns = []schemaColumn{

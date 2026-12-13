@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-13 — T-471 — Managed model loading and idle unloading
+
+Codex added a per-model loading selector and an optional idle timer in [PR #388](https://github.com/kolotiloff/kotel/pull/388). Paired fixtures verified remote startup, idle eviction, reload and manual blocking. An isolated worker test with a simulated engine and harnesses resumed the same chat after a one-minute idle interval on all three paths. Store upgrade, queued work, overlapping usage and both browser engines passed. Saved agents distinguish offline computers from disabled sharing. The owner approved 1.0.40 (build 270) for publication after the signed workflow checks. No live inference.
+
 ## 2026-12-13 — T-465–T-470 — Model controls, harness startup and benchmark grading
 
 Codex traced a tool rejection to a local worker reaching the task before its session was bound. The worker now waits for acknowledgement. Harness installation can stage a private runtime. The standalone coordinator can request installation or change one endpoint's sharing scope. Drafts show managed runtime state. Remote switches use confirmed replies during inventory lag. Statistics explain missing reports alongside known tasks. Grader v3 scores the four-minute execution deadline separately from operational failures.

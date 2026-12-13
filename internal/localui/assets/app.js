@@ -582,15 +582,20 @@ window.kotelWindowReady=(async () => {
   }
   const localAgentNames=new Map();
   const localAgentRuntime=new Map();
+  const sharedModel=nm=>nm.share_scope?['my_network','all'].includes(nm.share_scope):nm.shared;
   function setLocalAgentNames(list,endpoints=[],network=[]){
     if(!Array.isArray(list))return;
     localAgentRuntime.clear();
     const byID=new Map(endpoints.map(ep=>[ep.id,ep]));
-    for(const ep of network)byID.set('net:'+ep.computer+':'+ep.id,ep);
+    // Only the proxy route requires sharing. A task on the hosting computer uses its own model.
+    for(const ep of network){
+      const blocked=ep.online===false?'offline':!sharedModel(ep)?'private':'';
+      byID.set('net:'+ep.computer+':'+ep.id,blocked?{runtime_state:blocked}:ep);
+    }
     for(const ag of list){
       if(ag&&ag.id&&ag.name)localAgentNames.set(ag.id,ag.name);
       const ep=byID.get(ag?.endpoint_id);
-      if(ep?.mode==='managed')localAgentRuntime.set(ag.id,ep.runtime_state||ep.state);
+      if(ep?.mode==='managed'||ep?.runtime_state)localAgentRuntime.set(ag.id,ep);
     }
     if(draftOpen)renderTaskDraft();
     else syncSelects();
@@ -609,7 +614,7 @@ window.kotelWindowReady=(async () => {
   }
   let lastLocalModelsVersion='',onLocalModelsVersion=null;
   function setLocalModelsVersionHandler(fn){onLocalModelsVersion=typeof fn==='function'?fn:null;}
-  window.__kotelLocalAPI={api,postAPI,modelName,progressNotice,addNotice,placeNoticesLayer,showError,showNotice,inlineNotice,computerIcon,providerIcon,providerName:id=>names[id]||id,effortRank:id=>effortLevels.indexOf(id.toLowerCase()),downloadNote,downloadNotice,downloadActionIcon,syncSelects,setLocalAgentNames,setLocalModelsVersionHandler};
+  window.__kotelLocalAPI={api,postAPI,modelName,progressNotice,addNotice,placeNoticesLayer,showError,showNotice,inlineNotice,computerIcon,providerIcon,providerName:id=>names[id]||id,effortRank:id=>effortLevels.indexOf(id.toLowerCase()),downloadNote,downloadNotice,downloadActionIcon,syncSelects,sharedModel,setLocalAgentNames,setLocalModelsVersionHandler};
   function minutes(from,to,now=Date.now()){
     const a=Date.parse(from),b=to?Date.parse(to):now;
     if(isNaN(a)||isNaN(b))return '';
@@ -3744,8 +3749,11 @@ window.kotelWindowReady=(async () => {
   }
   function draftRuntime(computer,model){
     const id=model.split('[')[0];
-    if(!computer.id)return localAgentRuntime.get(id);
-    return computer.local_models?.find(ep=>ep.mode==='managed'&&ep.agent_ids?.includes(id))?.state;
+    const ep=computer.id?computer.local_models?.find(item=>item.mode==='managed'&&item.agent_ids?.includes(id)):localAgentRuntime.get(id);
+    const state=ep?.runtime_state||ep?.state;
+    // Peers advertise the effective auto_load_blocked flag, including manual mode.
+    if(state==='unloaded'&&!ep.auto_load_blocked&&ep.load_policy!=='manual')return 'on_demand';
+    return state;
   }
   function taskDraftModels(computer,forDraft=false){
     const usesCoordinatorModels=computer?.version==='dev'||
@@ -3756,8 +3764,11 @@ window.kotelWindowReady=(async () => {
         // Local selectors arrive in agent order with each preferred option first.
         return (a.models||[]).map(model=>{
           const state=forDraft&&draftRuntime(computer,model);
-          const unavailable=['unloaded','loading','unloading','error'].includes(state);
-          const suffix=unavailable?(state==='loading'?tr(' (загружается)'):tr(' (не загружена)')):'';
+          const unavailable=['unloaded','loading','unloading','error','private','offline'].includes(state);
+          const suffix=state==='private'?tr(' (доступ для «Моей сети» выключен)'):
+            state==='offline'?tr(' (компьютер не в сети)'):
+            state==='on_demand'?tr(' (по запросу)'):
+            unavailable?(state==='loading'?tr(' (загружается)'):tr(' (не загружена)')):'';
           return [a.agent+':'+model,agent+' '+modelName(model)+suffix,unavailable];
         });
       }
@@ -10993,6 +11004,8 @@ window.kotelWindowReady=(async () => {
   for(const id of ['bench-source','bench-cat-select','bench-run-select','bench-compare-select','bench-create-computer','bench-create-preset'])if($(id))enhanceSelect($(id));
   if($('local-ep-engine'))enhanceSelect($('local-ep-engine'));
   if($('local-ep-mem'))enhanceSelect($('local-ep-mem'));
+  if($('local-ep-load'))enhanceSelect($('local-ep-load'));
+  if($('local-ep-idle'))enhanceSelect($('local-ep-idle'));
   if($('local-ep-share'))enhanceSelect($('local-ep-share'));
   if($('local-ag-ep'))enhanceSelect($('local-ag-ep'));
   if($('local-ag-harness'))enhanceSelect($('local-ag-harness'));

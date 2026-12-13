@@ -1820,3 +1820,11 @@ Grader v3 gives each execution four minutes. Only expiry of that execution conte
 Model discovery, a running engine and permission to use it through My Network are separate facts. Keep inaccessible entries visible in the benchmark picker and give the reason. Show known unloaded managed choices as unavailable in new drafts. A switch controls engine residency. Manual unload continues to block automatic reload.
 
 The standalone coordinator may request a scope change for one exact endpoint on one named computer. Only sharing fields change. For this command and harness installation, reject ambiguous targets, stale requests and mismatched replies. Never retry an uncertain operation automatically. A matching engine reply updates the remote switch before the success message. The window ignores conflicting cached inventory for up to 20 seconds, ending that protection on confirmation, removal, an error or loss of connectivity.
+
+## D-416 — Per-model loading and idle time (T-471)
+
+Set the policy on the computer hosting the managed model. It applies to every harness using that endpoint. External servers control their own processes. Existing and new managed endpoints default to on-demand loading without eviction. Manual mode requires an already loaded model. The optional idle policy allows loading on request and releases memory after 1, 5, 15 or 30 idle minutes, with 5 minutes preselected.
+
+Count users of each engine process across supervised task runs, local trials, probes and individual network requests through the end of streaming. Start the idle interval after the last user finishes. Check every five seconds and defer eviction while queued or running work still needs the model or the store cannot establish that it is idle. An automatic stop permits a later request to load again. Explicit unload pauses automatic startup across edits and restarts until an explicit successful load.
+
+This refines D-415. Show unloaded models that can start on demand as selectable and label them accordingly. Keep manually stopped and manual-only unloaded models unavailable. In a new chat, a saved proxy agent with known disabled sharing or an offline host remains visible with a distinct reason and cannot be selected. A task running directly on the model host uses local access.

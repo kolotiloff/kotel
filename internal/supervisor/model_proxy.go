@@ -135,22 +135,13 @@ func (s *Supervisor) handleModelProxyJob(ctx context.Context, n broker.Network, 
 
 	baseURL := strings.TrimRight(strings.TrimSpace(ep.BaseURL), "/")
 	if ep.Mode == localagent.EndpointModeManaged {
-		rt := s.LocalModelRuntime(ep)
-		if rt.State != "loaded" || rt.BaseURL == "" {
-			if ep.AutoLoadBlocked {
-				sendErr(http.StatusServiceUnavailable, "модель выгружена владельцем для освобождения VRAM (автозагрузка приостановлена)")
-				return
-			}
-			loadCtx, cancel := context.WithTimeout(ctx, localModelLoadWait)
-			_, loadErr := s.LoadLocalModel(loadCtx, ep.ID)
-			cancel()
-			if loadErr != nil {
-				sendErr(http.StatusServiceUnavailable, "не удалось загрузить модель: "+loadErr.Error())
-				return
-			}
-			rt = s.LocalModelRuntime(ep)
+		url, release, err := s.acquireManagedModel(ctx, ep, localModelLoadWait)
+		if err != nil {
+			sendErr(http.StatusServiceUnavailable, err.Error())
+			return
 		}
-		baseURL = strings.TrimRight(strings.TrimSpace(rt.BaseURL), "/")
+		defer release()
+		baseURL = strings.TrimRight(url, "/")
 	}
 	if baseURL == "" {
 		sendErr(http.StatusServiceUnavailable, "сервер модели не запущен")

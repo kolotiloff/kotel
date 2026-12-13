@@ -52,19 +52,24 @@ type LocalModelRuntimeStatus struct {
 }
 
 type managedEngineProc struct {
-	endpointID string
-	engine     string
-	binPath    string
-	modelPath  string
-	baseURL    string
-	cmd        *exec.Cmd
-	pid        int
-	pgid       int
-	state      string
-	errMsg     string
-	done       chan struct{}
-	exitErr    error
-	stderrTail *cappedBuffer
+	endpointID  string
+	engine      string
+	binPath     string
+	modelPath   string
+	baseURL     string
+	cmd         *exec.Cmd
+	pid         int
+	pgid        int
+	state       string
+	errMsg      string
+	done        chan struct{}
+	exitErr     error
+	stderrTail  *cappedBuffer
+	ready       chan struct{}
+	users       int
+	idleSince   time.Time
+	idleStopped chan struct{}
+	idleTimeout time.Duration
 }
 
 type localEngineManager struct {
@@ -438,61 +443,38 @@ const unloadedManagedModelMsg = "Модель не загружена — вкл
 // If the model is not loaded and auto-load is allowed, it attempts to load it;
 // otherwise it returns a clear Russian error instead of letting local-worker
 // fail with a raw TCP connection refused error.
-func (s *Supervisor) prepareManagedLocalTask(ctx context.Context, taskID string) (string, error) {
+func (s *Supervisor) prepareManagedLocalTask(ctx context.Context, taskID string) (string, func(), error) {
 	if s.store == nil || taskID == "" {
-		return "", nil
+		return "", nil, nil
 	}
 	snap, err := s.store.LocalTaskLaunchSettings(taskID)
 	if err != nil {
-		return "", fmt.Errorf("Не удалось прочитать настройки локальной задачи: %w", err)
+		return "", nil, fmt.Errorf("Не удалось прочитать настройки локальной задачи: %w", err)
 	}
 	ep := snap.Endpoint
-	if ep.AutoLoadBlocked {
-		return "", errors.New(unloadedManagedModelMsg)
+	if ep.Mode != localagent.EndpointModeManaged && !(ep.Mode == "" && ep.ModelPath != "") {
+		return "", nil, nil
 	}
-	mode := ep.Mode
-	if mode == "" && ep.ModelPath != "" {
-		mode = localagent.EndpointModeManaged
+	url, release, err := s.acquireManagedModel(ctx, ep, 120*time.Second)
+	if err != nil {
+		return "", nil, err
 	}
-	if mode != localagent.EndpointModeManaged {
-		return "", nil
-	}
-
-	rt := s.LocalModelRuntime(ep)
-	if rt.State == "loading" {
-		deadline := time.Now().Add(90 * time.Second)
-		for rt.State == "loading" && time.Now().Before(deadline) {
-			select {
-			case <-ctx.Done():
-				return "", ctx.Err()
-			case <-time.After(200 * time.Millisecond):
-			}
-			rt = s.LocalModelRuntime(ep)
+	if ep.BaseURL != url {
+		if err := s.store.UpdateTaskLocalSnapshotEndpointURL(taskID, url); err != nil {
+			release()
+			return "", nil, err
 		}
 	}
-	if rt.State != "loaded" || rt.BaseURL == "" {
-		loadCtx, cancel := context.WithTimeout(ctx, 120*time.Second)
-		_, loadErr := s.LoadLocalModel(loadCtx, ep.ID)
-		cancel()
-		if loadErr != nil {
-			return "", fmt.Errorf("%s (%v)", unloadedManagedModelMsg, loadErr)
-		}
-		rt = s.LocalModelRuntime(ep)
-		if rt.State != "loaded" || rt.BaseURL == "" {
-			return "", errors.New(unloadedManagedModelMsg)
-		}
-	}
-	if snap.Endpoint.BaseURL != rt.BaseURL {
-		if err := s.store.UpdateTaskLocalSnapshotEndpointURL(taskID, rt.BaseURL); err != nil {
-			return "", err
-		}
-	}
-	return rt.BaseURL, nil
+	return url, release, nil
 }
 
 // LoadLocalModel starts the local inference engine process for a managed model
 // file, waits for /health to become ready, and clears AutoLoadBlocked.
 func (s *Supervisor) LoadLocalModel(ctx context.Context, endpointID string) (any, error) {
+	return s.loadLocalModel(ctx, endpointID, false)
+}
+
+func (s *Supervisor) loadLocalModel(ctx context.Context, endpointID string, automatic bool) (any, error) {
 	endpointID = strings.TrimSpace(endpointID)
 	ep, ok, err := s.store.LocalEndpoint(endpointID)
 	if err != nil {
@@ -503,6 +485,9 @@ func (s *Supervisor) LoadLocalModel(ctx context.Context, endpointID string) (any
 	}
 	if ep.Mode != localagent.EndpointModeManaged {
 		return nil, errors.New("загрузка в память доступна только для локальных файлов моделей")
+	}
+	if automatic && !ep.CanAutoLoad() {
+		return nil, errors.New(unloadedManagedModelMsg)
 	}
 	if _, err := os.Stat(ep.ModelPath); err != nil {
 		return nil, fmt.Errorf("файл модели не найден: %s", ep.ModelPath)
@@ -523,8 +508,29 @@ func (s *Supervisor) LoadLocalModel(ctx context.Context, endpointID string) (any
 
 	// If already loaded, return current state.
 	s.localRT.mu.Lock()
-	if cur := s.localRT.procs[endpointID]; cur != nil && (cur.state == "loaded" || cur.state == "loading") {
+	if cur := s.localRT.procs[endpointID]; cur != nil {
+		state, ready, stopping := cur.state, cur.ready, cur.idleStopped
 		s.localRT.mu.Unlock()
+		if state == "unloading" && stopping != nil {
+			// A new request arrived just after the idle check claimed the process.
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-stopping:
+				return s.loadLocalModel(ctx, endpointID, automatic)
+			}
+		}
+		if state == "loading" {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-ready:
+				state = s.LocalModelRuntime(ep).State
+			}
+		}
+		if state != "loaded" {
+			return nil, errors.New(unloadedManagedModelMsg)
+		}
 		return s.LocalAgentsState()
 	}
 	port, err := pickFreeLocalPort()
@@ -554,22 +560,25 @@ func (s *Supervisor) LoadLocalModel(ctx context.Context, endpointID string) (any
 	}
 	pid := cmd.Process.Pid
 	proc := &managedEngineProc{
-		endpointID: endpointID,
-		engine:     ep.Engine,
-		binPath:    binPath,
-		modelPath:  ep.ModelPath,
-		baseURL:    baseURL,
-		cmd:        cmd,
-		pid:        pid,
-		pgid:       pid,
-		state:      "loading",
-		done:       make(chan struct{}),
-		stderrTail: tail,
+		endpointID:  endpointID,
+		engine:      ep.Engine,
+		binPath:     binPath,
+		modelPath:   ep.ModelPath,
+		baseURL:     baseURL,
+		cmd:         cmd,
+		pid:         pid,
+		pgid:        pid,
+		state:       "loading",
+		done:        make(chan struct{}),
+		stderrTail:  tail,
+		ready:       make(chan struct{}),
+		idleTimeout: ep.IdleTimeout(),
 	}
 	if s.localRT.procs == nil {
 		s.localRT.procs = map[string]*managedEngineProc{}
 	}
 	s.localRT.procs[endpointID] = proc
+	defer close(proc.ready)
 	s.localRT.mu.Unlock()
 
 	go func() {
@@ -628,6 +637,7 @@ func (s *Supervisor) LoadLocalModel(ctx context.Context, endpointID string) (any
 		return nil, errors.Join(err, stopErr)
 	}
 	proc.state = "loaded"
+	proc.idleSince = time.Now()
 	proc.errMsg = ""
 	s.localRT.mu.Unlock()
 	if ep.Engine == localagent.EngineLlamaCpp && ep.ReasoningLevels == "" {

@@ -286,17 +286,37 @@ const iconSize = icon => icon.evaluate(node => {
         await page.waitForFunction(() => document.activeElement.id === 'task-draft-text');
         const draftModel=page.locator('#task-draft-model');
         assert.equal(await draftModel.inputValue(), setupModel);
-        const updateRuntime=state=>page.evaluate(state=>window.__kotelLocalAPI.setLocalAgentNames(
+        const updateRuntime=(state,policy='manual',blocked=false,net={})=>page.evaluate(({state,policy,blocked,net})=>window.__kotelLocalAPI.setLocalAgentNames(
           [{id:'la-fixture',name:'Fixture',endpoint_id:'ep'},{id:'la-network',endpoint_id:'net:remote:model'},{id:'la-external',endpoint_id:'server'}],
-          [{id:'ep',mode:'managed',runtime_state:state},{id:'server',mode:'external'}],
-          [{computer:'remote',id:'model',mode:'managed',state:'unloaded'}]),state);
+          [{id:'ep',mode:'managed',runtime_state:state,load_policy:policy,auto_load_blocked:blocked},{id:'server',mode:'external'}],
+          [{computer:'remote',id:'model',mode:'managed',state:'unloaded',share_scope:'my_network',auto_load_blocked:policy==='manual'||blocked,...net}]),{state,policy,blocked,net});
         await updateRuntime('unloaded');
         const managed=draftModel.locator('option[value^="local:la-fixture"]');
         assert.match(await managed.textContent(),/не загружена/);
         assert.equal(await managed.isDisabled(),true);
         assert.equal(await draftModel.locator('option[value="local:la-network"]').isDisabled(),true);
         assert.equal(await draftModel.locator('option[value="local:la-external"]').isDisabled(),false);
-        await updateRuntime('loaded');
+        for(const policy of ['on_demand','on_demand_idle']){
+          await updateRuntime('unloaded',policy);
+          assert.match(await managed.textContent(),/по запросу/);
+          assert.equal(await managed.isDisabled(),false);
+          assert.equal(await draftModel.locator('option[value="local:la-network"]').isDisabled(),false);
+          await updateRuntime('unloaded',policy,true);
+          assert.equal(await managed.isDisabled(),true);
+          assert.equal(await draftModel.locator('option[value="local:la-network"]').isDisabled(),true);
+        }
+        const savedProxy=draftModel.locator('option[value="local:la-network"]');
+        for(const scope of ['local','team']){
+          await updateRuntime('loaded','manual',false,{share_scope:scope,shared:true,online:true,state:'loaded'});
+          assert.equal(await managed.isDisabled(),false);
+          assert.equal(await savedProxy.isDisabled(),true);
+          assert.match(await savedProxy.textContent(),/доступ для «Моей сети» выключен/);
+        }
+        await updateRuntime('loaded','manual',false,{online:false});
+        assert.match(await savedProxy.textContent(),/компьютер не в сети/);
+        assert.equal(await savedProxy.isDisabled(),true);
+        await updateRuntime('loaded','manual',false,{state:'loaded',share_scope:'all'});
+        assert.equal(await savedProxy.isDisabled(),false);
         assert.equal(await managed.isDisabled(),false);
         await draftModel.selectOption('local:la-fixture[effort=high]');
         await updateRuntime('unloaded');

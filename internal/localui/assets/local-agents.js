@@ -168,7 +168,7 @@
 
   const networkID = nm => 'net:' + nm.computer + ':' + nm.id;
   const networkName = nm => (nm.name || nm.model || nm.id) + ' (' + (nm.computer_name || nm.computer) + ')';
-  const sharedModel = nm => nm.share_scope ? ['my_network', 'all'].includes(nm.share_scope) : nm.shared;
+  const sharedModel = nm => bridge().sharedModel(nm);
   function agentEndpoint(id) {
     const network = state.network_models.find(nm => networkID(nm) === id && sharedModel(nm));
     if (network) return {name: networkName(network), reasoning_levels: network.reasoning_levels};
@@ -830,9 +830,19 @@
     }
   }
 
+  function syncLoadPolicy() {
+    const managed = dialogMode === 'managed';
+    const policy = $('local-ep-load').value;
+    $('local-ep-load-row').hidden = !managed;
+    $('local-ep-idle-row').hidden = !managed || policy !== 'on_demand_idle';
+    const saved = state.endpoints.find(ep => ep.id === $('local-ep-id').value);
+    $('local-ep-load-note').hidden = !managed || policy === 'manual' || !saved?.auto_load_blocked || saved.runtime_state === 'loaded';
+  }
+
   function setDialogMode(mode) {
     dialogMode = mode === 'remote' ? 'remote' : 'managed';
     const isManaged = dialogMode === 'managed';
+    syncLoadPolicy();
     const tabManaged = $('local-ep-tab-managed');
     const tabRemote = $('local-ep-tab-remote');
     if (tabManaged) {
@@ -893,6 +903,10 @@
       shared_with_network: ($('local-ep-share')?.value || 'local') !== 'local',
       allow_text_tool_calls: $('local-ep-text-tools')?.getAttribute('aria-checked') === 'true',
     };
+    if (dialogMode === 'managed') {
+      ep.load_policy = $('local-ep-load').value;
+      ep.idle_minutes = Number($('local-ep-idle').value);
+    }
     // Avoid reusing the previous model's capabilities on a replacement.
     if (saved && ep.reasoning_levels.replace(/\s/g, '') === saved.reasoning_levels &&
         (ep.engine !== saved.engine || (dialogMode === 'managed' ? ep.model_path !== saved.model_path :
@@ -923,6 +937,8 @@
         ? 'Оставьте пустым, чтобы использовать контекст сервера'
         : 'Подставится после выбора файла модели';
     }
+    $('local-ep-load').value = ep?.load_policy || 'on_demand';
+    $('local-ep-idle').value = String(ep?.idle_minutes || 5);
     $('local-ep-mem').value = ep && ep.memory_mode ? ep.memory_mode : 'vram';
     if ($('local-ep-extra-args')) $('local-ep-extra-args').value = ep ? (ep.extra_args || '') : '';
     $('local-ep-levels').value = (ep?.reasoning_levels || '').split(',').join(', ');
@@ -1203,6 +1219,7 @@
     $('local-endpoint-close')?.addEventListener('click', () => $('local-endpoint-dialog')?.close());
     $('local-ep-tab-managed')?.addEventListener('click', () => setDialogMode('managed'));
     $('local-ep-tab-remote')?.addEventListener('click', () => setDialogMode('remote'));
+    $('local-ep-load')?.addEventListener('change', syncLoadPolicy);
     $('local-ep-model-pick')?.addEventListener('click', pickModelFile);
     $('local-ep-model-path')?.addEventListener('change', (ev) => inspectModelFile(ev.target.value, true));
     $('local-ep-shared')?.addEventListener('click', () => {

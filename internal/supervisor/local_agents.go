@@ -31,6 +31,8 @@ type LocalEndpointView struct {
 	EffortPresets      []localagent.EffortPreset `json:"effort_presets,omitempty"`
 	SharedWithNetwork  bool                      `json:"shared_with_network,omitempty"`
 	ShareScope         string                    `json:"share_scope,omitempty"`
+	LoadPolicy         string                    `json:"load_policy,omitempty"`
+	IdleMinutes        int                       `json:"idle_minutes,omitempty"`
 	AutoLoadBlocked    bool                      `json:"auto_load_blocked,omitempty"`
 	Computer           string                    `json:"computer,omitempty"`
 	RuntimeState       string                    `json:"runtime_state,omitempty"`
@@ -78,6 +80,8 @@ func (s *Supervisor) endpointToView(ep localagent.EndpointConfig) LocalEndpointV
 		Computer:           ep.Computer,
 	}
 	if mode == localagent.EndpointModeManaged {
+		view.LoadPolicy = ep.LoadPolicy
+		view.IdleMinutes = ep.IdleMinutes
 		rt := s.LocalModelRuntime(ep)
 		view.RuntimeState = rt.State
 		view.RuntimeError = rt.Error
@@ -162,6 +166,12 @@ func (s *Supervisor) SaveLocalEndpoint(payload json.RawMessage) (any, error) {
 	if err := s.store.SaveLocalEndpoint(ep); err != nil {
 		return nil, err
 	}
+	s.localRT.mu.Lock()
+	if proc := s.localRT.procs[ep.ID]; proc != nil && proc.idleTimeout != ep.IdleTimeout() {
+		proc.idleTimeout = ep.IdleTimeout()
+		proc.idleSince = time.Now()
+	}
+	s.localRT.mu.Unlock()
 	s.notifyEndpointChange()
 	return s.LocalAgentsState()
 }
@@ -203,7 +213,7 @@ func sameEndpointAddress(a, b string) bool {
 	return strings.TrimRight(strings.TrimSpace(a), "/") == strings.TrimRight(strings.TrimSpace(b), "/")
 }
 
-func (s *Supervisor) resolveEndpointForCheck(ep localagent.EndpointConfig) (localagent.EndpointConfig, string) {
+func (s *Supervisor) resolveEndpointForCheck(ep localagent.EndpointConfig) (localagent.EndpointConfig, func(), string) {
 	if ep.ID != "" {
 		if prev, ok, err := s.store.LocalEndpoint(ep.ID); err == nil && ok {
 			if strings.TrimSpace(ep.APIKey) == "" && (ep.BaseURL == "" || sameEndpointAddress(ep.BaseURL, prev.BaseURL)) && (ep.Mode == "" || ep.Mode == prev.Mode) {
@@ -224,20 +234,14 @@ func (s *Supervisor) resolveEndpointForCheck(ep localagent.EndpointConfig) (loca
 		}
 	}
 	if ep.Mode == localagent.EndpointModeManaged && ep.ID != "" {
-		s.localRT.mu.Lock()
-		proc := s.localRT.procs[ep.ID]
-		var state, liveURL string
-		if proc != nil {
-			state = proc.state
-			liveURL = proc.baseURL
+		url, release := s.pinLoadedModel(ep.ID)
+		if release == nil {
+			return ep, nil, "Модель не загружена в память — сначала включите её тумблером."
 		}
-		s.localRT.mu.Unlock()
-		if state != "loaded" || liveURL == "" {
-			return ep, "Модель не загружена в память — сначала включите её тумблером."
-		}
-		ep.BaseURL = liveURL
+		ep.BaseURL = url
+		return ep, release, ""
 	}
-	return ep, ""
+	return ep, nil, ""
 }
 
 func friendlyLocalConnectError(msg string) string {
@@ -255,9 +259,12 @@ func (s *Supervisor) ProbeLocalEndpoint(ctx context.Context, payload json.RawMes
 	if err := json.Unmarshal(payload, &ep); err != nil {
 		return nil, errors.New("некорректные параметры проверки")
 	}
-	ep, notReady := s.resolveEndpointForCheck(ep)
+	ep, release, notReady := s.resolveEndpointForCheck(ep)
 	if notReady != "" {
 		return localagent.ProbeResult{OK: false, Error: notReady}, nil
+	}
+	if release != nil {
+		defer release()
 	}
 	probeCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
@@ -275,9 +282,12 @@ func (s *Supervisor) BenchmarkLocalEndpoint(ctx context.Context, payload json.Ra
 	if err := json.Unmarshal(payload, &ep); err != nil {
 		return nil, errors.New("некорректные параметры замера")
 	}
-	ep, notReady := s.resolveEndpointForCheck(ep)
+	ep, release, notReady := s.resolveEndpointForCheck(ep)
 	if notReady != "" {
 		return localagent.BenchmarkResult{OK: false, Error: notReady}, nil
+	}
+	if release != nil {
+		defer release()
 	}
 	benchCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()

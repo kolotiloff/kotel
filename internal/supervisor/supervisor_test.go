@@ -22,6 +22,9 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	if model := os.Getenv("KOTEL_IDLE_FIXTURE"); model != "" && len(os.Args) > 6 && os.Args[1] == "-m" && os.Args[2] == model {
+		os.Exit(runIdleEngineFixture(os.Args[3:]))
+	}
 	processFixture := len(os.Args) == 2 && (os.Args[1] == "--fixture-idle" || os.Args[1] == "--fixture-parent")
 	if processFixture || os.Getenv("MESSENGER_TEST_ADAPTER_DIR") != "" {
 		if err := runProcessFixture(); err != nil {

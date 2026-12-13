@@ -255,9 +255,13 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 	cmd.Env = append(cmd.Env, adapters.WorkerRunVariable+"="+spec.RunID)
 	if task.Provider == "local" {
 		cmd.Args = append(cmd.Args, "--wait-session")
-		if _, prepErr := s.prepareManagedLocalTask(ctx, task.ID); prepErr != nil {
+		_, release, prepErr := s.prepareManagedLocalTask(ctx, task.ID)
+		if prepErr != nil {
 			s.runNotStarted(runID, task.ID, prepErr.Error())
 			return
+		}
+		if release != nil {
+			defer release()
 		}
 		if proxyURL, proxyTok, pErr := s.EnsureModelProxyLoopback(); pErr == nil && proxyURL != "" {
 			cmd.Env = append(cmd.Env, "KOTEL_MODEL_PROXY_URL="+proxyURL, "KOTEL_MODEL_PROXY_TOKEN="+proxyTok)
