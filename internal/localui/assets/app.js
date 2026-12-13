@@ -177,7 +177,7 @@ window.kotelWindowReady=(async () => {
       trigger.replaceChildren(svgIcon(iconPaths));
     }
     const menu=document.createElement('div');menu.id=select.id+'-menu';menu.className='am-select-menu am-value-menu';menu.setAttribute('popover','auto');menu.setAttribute('role',searchable?'dialog':'listbox');menu.setAttribute('aria-label',label);menu.tabIndex=-1;
-    let search,empty;
+    let search,empty,allowedValues;
     const list=searchable?el('div',undefined,'am-draft-model-options'):menu;
     const grouped=['task-draft-model','answer-model'].includes(select.id);
     const groups=new Map();
@@ -190,13 +190,13 @@ window.kotelWindowReady=(async () => {
       list.setAttribute('role','listbox');list.setAttribute('aria-label',label);
       empty=el('p',tr('Модели не найдены'),'am-select-empty am-muted');empty.setAttribute('role','status');
       menu.append(field,list,empty);
-      search.addEventListener('input',()=>{
-        const query=search.value.trim().toLocaleLowerCase();
-        for(const row of options)row.hidden=!row.dataset.searchLabel.includes(query);
-        for(const group of groups.values())group.hidden=!group.querySelector('[role=option]:not([hidden])');
-        empty.hidden=options.some(row=>!row.hidden);
-        list.scrollTop=0;
-      });
+      search.addEventListener('input',()=>{filterOptions();list.scrollTop=0;});
+    }
+    function filterOptions(){
+      const query=search.value.trim().toLocaleLowerCase();
+      for(const row of options)row.hidden=!row.dataset.searchLabel.includes(query);
+      for(const group of groups.values())group.hidden=!group.querySelector('[role=option]:not([hidden])');
+      empty.hidden=options.some(row=>!row.hidden);
     }
     // A modal dialog makes outside nodes inert, even top-layer popovers.
     // Keep its menus inside the dialog so pointer and keyboard input reach them.
@@ -253,9 +253,9 @@ window.kotelWindowReady=(async () => {
       if(select.disabled)close();
     }
     function choose(index){if(select.disabled||select.options[index]?.disabled)return;select.selectedIndex=index;sync();close(true);select.dispatchEvent(new Event('change',{bubbles:true}));}
-    function open(keyboard,allowed){
-      if(select.disabled||isOpen())return;list.replaceChildren();options=[];groups.clear();
-      const indexes=Array.from(select.options,(_,index)=>index).filter(index=>!allowed||allowed.has(select.options[index].value));
+    function renderOptions(){
+      list.replaceChildren();options=[];groups.clear();
+      const indexes=Array.from(select.options,(_,index)=>index).filter(index=>!allowedValues||allowedValues.has(select.options[index].value));
       if(grouped){
         const order=Object.keys(names);
         const rank=index=>order.indexOf(select.options[index].value.split(':',1)[0]);
@@ -284,6 +284,7 @@ window.kotelWindowReady=(async () => {
           }
           row.setAttribute('aria-label',option.textContent);
         }
+        row.dataset.value=option.value;
         row.dataset.searchLabel=option.textContent.toLocaleLowerCase();
         row.dataset.searchLabelFull=option.textContent;
         const text=el('span',undefined,'am-select-option-label');renderLabel(text,option,provider);
@@ -292,7 +293,13 @@ window.kotelWindowReady=(async () => {
         if(option.disabled)row.setAttribute('aria-disabled','true');
         row.addEventListener('click',()=>choose(index));section.append(row);row.dataset.index=String(index);options.push(row);
       });
-      if(search){search.value='';empty.hidden=options.length>0;}
+      if(search)filterOptions();
+    }
+    function open(keyboard,allowed){
+      if(select.disabled||isOpen())return;
+      allowedValues=allowed;
+      if(search)search.value='';
+      renderOptions();
       menu.showPopover();trigger.setAttribute('aria-expanded','true');
       positionPopover(menu,anchor||trigger,searchable?276:220,searchable||!!iconPaths||select.dataset.align==='end');
       if(search){list.scrollTop=0;search.focus({preventScroll:true});}
@@ -325,7 +332,22 @@ window.kotelWindowReady=(async () => {
       event.preventDefault();visible[next]?.focus();
     });
     menu.addEventListener('toggle',()=>trigger.setAttribute('aria-expanded',String(isOpen())));
-    new MutationObserver(()=>{close();sync();}).observe(select,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled']});
+    new MutationObserver(()=>{
+      sync();
+      if(!isOpen())return;
+      if(select.id!=='task-draft-model'){close();return;}
+      // Inventory changes can arrive during a search. Keep the popover and
+      // search field mounted, but rebuild choices against the current indexes.
+      const top=list.scrollTop;
+      const focused=options.find(row=>row===document.activeElement)?.dataset.value;
+      renderOptions();
+      positionPopover(menu,trigger,276,true);
+      list.scrollTop=top;
+      if(focused!==undefined){
+        const row=options.find(row=>row.dataset.value===focused&&!row.hidden);
+        (row||search).focus({preventScroll:true});
+      }
+    }).observe(select,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled']});
     window.addEventListener('resize',()=>{
       if(grouped){if(isOpen())positionPopover(menu,trigger,276,true);}
       else close();
@@ -3824,7 +3846,10 @@ window.kotelWindowReady=(async () => {
       available.some(([key])=>key===savedDefault)?savedDefault:preferred||models[0]?.[0]||'';
     projectOptions(modelSelect,models,model,draftSending||!models.length);
     const unavailable=models.some(([key,,blocked])=>key===model&&blocked);
-    for(const [index,option] of Array.from(modelSelect.options).entries())option.disabled=!!models[index][2];
+    for(const [index,option] of Array.from(modelSelect.options).entries()){
+      const disabled=!!models[index][2];
+      if(option.disabled!==disabled)option.disabled=disabled;
+    }
     const provider=model.split(':',1)[0];
     const agent=computer?.agents.find(a=>a.agent===provider);
     const access=$('task-draft-access');
@@ -5588,7 +5613,76 @@ window.kotelWindowReady=(async () => {
     export_feedback:()=>tr('Экспорт отзывов'), clear_feedback:()=>tr('Очистить отзывы'),
     update_messenger:()=>tr('Обновить Kotel'), cancel_messenger_update:()=>tr('Отменить обновление Kotel'),
   };
+  function harnessAction(raw,steps,active){
+    const actions={
+      start:tr('Запрос к модели'),read:tr('Чтение файла'),edit:tr('Изменение файла'),write:tr('Запись файла'),
+      grep:tr('Поиск по содержимому'),glob:tr('Поиск файлов'),list:tr('Просмотр папки'),
+      bash:tr('Выполнение команды'),tool:tr('Вызов инструмента')
+    };
+    const lines=[];
+    for(const detail of steps||[]){
+      const hit=/^local:harness:(\d+):([a-z]+)(_error)?$/.exec(detail);
+      if(!hit||!Object.hasOwn(actions,hit[2]))continue;
+      const step=tr('Шаг {n}').replace('{n}',hit[1]);
+      lines.push([step,actions[hit[2]],hit[3]&&tr('Ошибка')].filter(Boolean).join(' · '));
+    }
+    const label=active?raw+' · '+(lines.at(-1)||tr('Ожидание первого шага')):raw;
+    return {kind:'command',label,body:[raw,...lines].join('\n'),shell:false};
+  }
+  // Both current and historical built-in calls use the normal tool group.
+  // Counts come only from the worker, never from parsing file contents.
+  function localAction(raw,detail,active,failed){
+    const match=/^(list_files|read_file|grep|write_file|edit_file|run_command) ([\s\S]+)$/.exec(raw);
+    if(!match)return;
+    const [,name,arg]=match;
+    const [,kind,a,b,c,d]=/^local:(\w+)(?::(-?\d+))?(?::(\d+))?(?::(\d+|true|false))?(?::(true|false))?$/.exec(detail||'')||[];
+    const files=n=>actionCount(+n,[tr('файл'),tr('файла'),tr('файлов')]);
+    const hits=n=>actionCount(+n,[tr('совпадение'),tr('совпадения'),tr('совпадений')]);
+    const extra=tr('достигнут лимит');
+    const root=tr('Папка проекта');
+    let icon,label,body=arg,stats='',reason='';
+    const stopped=kind==='interrupted'||kind==='timeout'||kind==='stopped';
+    const complete=!active&&!failed&&!stopped;
+    if(name==='list_files'){
+      icon='folder';
+      if(arg==='.'){
+        label=active?tr('Смотрит папку проекта'):complete?tr('Просмотрел папку проекта'):tr('Просмотр папки проекта');
+        body=root;
+      }else label=actionTitle(active?tr('Смотрит папку'):complete?tr('Просмотрел папку'):tr('Посмотреть файлы в папке'),arg);
+      if(kind==='list')stats=[files(a),actionCount(+b,[tr('папка'),tr('папки'),tr('папок')]),c==='true'&&extra].filter(Boolean).join(', ');
+    }else if(name==='read_file'){
+      icon='read';
+      label=actionTitle(active?tr('Читает файл'):complete?tr('Прочитал файл'):tr('Прочитать файл'),actionFile(arg));
+      if(kind==='read')stats=+c===0?tr('Пустой файл'):+a===1&&+b===+c
+        ?actionCount(+c,[tr('строка'),tr('строки'),tr('строк')])
+        :tr('строки {range} из {total}').replace('{range}',a+'–'+b).replace('{total}',c);
+    }else if(name==='grep'){
+      icon='search';
+      const project=arg.endsWith(' .'),query=project?arg.slice(0,-2):arg;
+      label=actionTitle(active?tr('Ищет'):complete?tr('Выполнил поиск'):tr('Поиск по запросу'),query);
+      body=[query,project&&root].filter(Boolean).join('\n');
+      if(kind==='scan')stats=tr('Проверено файлов — {n}').replace('{n}',a)+', '+hits(b);
+      if(kind==='grep'){
+        stats=+a?tr('{hits} в {files}').replace('{hits}',hits(a)).replace('{files}',actionCount(+b,[tr('файле'),tr('файлах'),tr('файлах')])):tr('Совпадений нет');
+        if(d==='true')stats+=' · '+extra;
+        body+='\n'+tr('Проверено файлов — {n}').replace('{n}',c);
+      }
+    }else if(name==='run_command'){
+      [icon,label]=commandAction(arg);
+      if(kind==='exec'&&+a>=0)stats=tr('Код выхода — {n}').replace('{n}',a);
+    }else{
+      icon='edit';
+      label=actionTitle(active?tr('Изменяет файл'):complete?tr('Изменил файл'):tr('Изменить файл'),actionFile(arg));
+      if(kind==='edit')stats=a+' → '+b+' '+tr('байт');
+      if(kind==='write')stats=a+' '+tr('байт');
+    }
+    if(kind==='timeout')reason=tr('Истекло время поиска');
+    if(kind==='interrupted')stats=tr('Остановлено для уточнения');
+    if(kind==='stopped')reason=tr('Команда остановлена');
+    return {kind:icon,label:[label,stats].filter(Boolean).join(' · '),body:[body,stats,reason].filter(Boolean).join('\n'),reason,shell:name==='run_command'};
+  }
   function toolAction(it,activity){
+    if(it.localAction)return it.localAction;
     const name=(it.title||'').toLowerCase();
     const raw=it.text||'';
     const target=raw.split('\n',1)[0];
@@ -5648,7 +5742,7 @@ window.kotelWindowReady=(async () => {
     }
   }
   function toolLine(it,action){
-    const isShell=isCommandTool((it.title||'').toLowerCase());
+    const isShell=action.shell??isCommandTool((it.title||'').toLowerCase());
     const icon=actionIcon(action.kind);
     const row=el(it.text?'details':'div',undefined,'am-tool');
     const label=el(it.text?'summary':'div',undefined,'am-action-label');
@@ -5656,11 +5750,11 @@ window.kotelWindowReady=(async () => {
     label.append(icon,el('span',action.label,'am-tool-name am-activity-caption'));
     row.append(label);
     if(it.text){
-      const body=el('pre',it.text);
+      const body=el('pre',action.body??it.text);
       row.append(body);
       if(isShell)row.addEventListener('toggle',function showSyntax(){
         if(!row.open)return;
-        highlightCommand(body,it.text);
+        highlightCommand(body,action.body??it.text);
         if(row.dataset.revealCommand){
           delete row.dataset.revealCommand;
           revealCommand(body);
@@ -6180,8 +6274,19 @@ window.kotelWindowReady=(async () => {
       // Codex includes the command text at launch and emits the detailed tool
       // row immediately before the corresponding end, which carries the ID.
       if(it.kind==='command_start'&&it.text)pending.set(commandIdentity(it),it);
-      if(it.kind==='command_end'){
+      if(it.kind==='command_progress'||it.kind==='command_end'){
         const key=commandIdentity(it),start=pending.get(key);
+        if(start&&it.description?.startsWith('local:')){
+          const result=results.get(start)||{title:'Bash',text:start.text};
+          if(it.description.startsWith('local:harness:')){
+            (result.harnessSteps??=[]).push(it.description);
+          }else result.localDetail=it.description;
+          results.set(start,result);
+        }
+        if(it.kind==='command_progress'){
+          paired.add(it);
+          continue;
+        }
         if(start&&isCommandResult(previous)&&sameCommand(start,previous)){
           results.set(start,previous);
           paired.add(previous);
@@ -6605,8 +6710,8 @@ window.kotelWindowReady=(async () => {
       return;
     }
     const raw=feed.items||[];
-    const queuedNotes=raw.filter(item=>inAnswerQueue(item)&&!recallInProgress(item));
-    const items=visibleFeedItems(raw).filter(item=>!recallInProgress(item)&&!inAnswerQueue(item));
+    const queuedNotes=raw.filter(item=>inAnswerQueue(item,t)&&!recallInProgress(item));
+    const items=visibleFeedItems(raw).filter(item=>!recallInProgress(item)&&!inAnswerQueue(item,t));
     const openOwnerQuestion=t.state==='waiting_owner'
       ?items.findLast(it=>it.kind==='question'&&it.verified&&it.audience==='owner'):null;
     const workHistory=completedChatWork(items,t);
@@ -6702,12 +6807,12 @@ window.kotelWindowReady=(async () => {
           }else if(active){
             const current=tools.activeCommand;
             label=active===1&&current
-              ?commandCaption(current,tools.activity,true)
+              ?(tools.localCaption||commandCaption(current,tools.activity,true))
               :(active===1?tr('Выполняется {commands}'):tr('Выполняются {commands}')).replace('{commands}',commandCount(active));
           }else if(tools.issues){
-            label=count===1?(tools.issue==='declined'?tr('Команда отклонена'):tr('Ошибка команды')):(actionSummary(tools.counts)||label)+', '+actionCount(tools.issues,[tr('ошибка'),tr('ошибки'),tr('ошибок')]);
+            label=count===1?(tools.localFailure||(tools.issue==='declined'?tr('Команда отклонена'):tr('Ошибка команды'))):(actionSummary(tools.counts)||label)+', '+actionCount(tools.issues,[tr('ошибка'),tr('ошибки'),tr('ошибок')]);
           }else if(!unfinished&&count===1&&tools.command){
-            label=commandCaption(tools.command,tools.activity,false);
+            label=tools.localCaption||commandCaption(tools.command,tools.activity,false);
           }else if(!unfinished&&reads+searches===count){
             label=[
               reads&&actionCount(reads,[tr('файл'),tr('файла'),tr('файлов')]),
@@ -6902,12 +7007,22 @@ window.kotelWindowReady=(async () => {
         batch.at??=it.at;
         if(unfinished.has(index))batch.unfinished++;
         const active=live.has(index);
-        const action=it.text?appendTool(batch,it.commandResult||{title:'Bash',text:it.text},it.sourceIndex,it.description):undefined;
+        const tool=it.commandResult||{title:'Bash',text:it.text};
+        if(tool.harnessSteps||t.agent==='local'&&/^(OpenCode|Qwen Code) \d/.test(it.text)){
+          tool.localAction=harnessAction(it.text,tool.harnessSteps,active);
+        }else if(it.text&&(t.agent==='local'||tool.localDetail)){
+          tool.localAction=localAction(it.text,tool.localDetail,active,commandIssues.has(index)||unfinished.has(index));
+        }
+        const action=it.text?appendTool(batch,tool,it.sourceIndex,it.description):undefined;
         if(it.text&&commandIssues.has(index)){
           const issue=commandIssues.get(index);
-          batch.lines.at(-1).firstElementChild.append(el('span',issue==='declined'?tr('Команда отклонена'):tr('Ошибка команды'),'am-bad-text'));
+          batch.lines.at(-1).firstElementChild.append(el('span',tool.localAction?.reason||(issue==='declined'?tr('Команда отклонена'):tr('Ошибка команды')),'am-bad-text'));
         }
-        if(active||batch.tracked===1)batch.activity=it.description;
+        if(active||batch.tracked===1){
+          batch.activity=it.description;
+          batch.localCaption=tool.localAction?.label;
+          batch.localFailure=tool.localAction?.reason;
+        }
         if(active){
           batch.active++;
           batch.activeKind=action?.kind;
@@ -7222,6 +7337,18 @@ window.kotelWindowReady=(async () => {
     if(/selected model is not available/.test(text))return tr('Выбранная модель недоступна для этого агента. Выберите другую модель.');
     if(/stopped at a provider limit/.test(text))return tr('Агент упёрся в лимит.');
     if(/different conversation/.test(text))return tr('Агент ответил не в той сессии, которую запустил Kotel; результату нельзя доверять.');
+    if(text.includes("harness_error: rejected: this run's tools are closed"))return tr('Котёл не смог открыть задание. Проверьте версию Котла на компьютере исполнителя.');
+    const legacyHarness=/harness_error: ((?:OpenCode|Qwen Code) [\d.]+) не вернул подтверждённый ответ/.exec(text);
+    if(legacyHarness)return tr('{name} не вернул подтверждённый ответ. Подробности ошибки не сохранились.').replace('{name}',legacyHarness[1]);
+    const harness=/harness_error: ((?:OpenCode|Qwen Code) [\d.]+) — ([^;\n]{1,128})/.exec(text);
+    if(harness){
+      const [,name,reason]=harness;
+      const http=reason.match(/^Сервер модели вернул ошибку HTTP (\d{3})$/);
+      const exit=reason.match(/^Программа завершилась с кодом (\d+) без подтверждённого ответа$/);
+      if(http)return name+' — '+tr('Сервер модели вернул ошибку HTTP {code}').replace('{code}',http[1]);
+      if(exit)return name+' — '+tr('Программа завершилась с кодом {code} без подтверждённого ответа').replace('{code}',exit[1]);
+      return name+' — '+tr(reason);
+    }
     if(code)return tr('Программа агента завершилась с ошибкой, код ')+code[1]+'.';
     if(/did not report a successful end/.test(text))return tr('Агент не сообщил об успешном окончании работы: возможно, упал или был остановлен.');
     if(/the agent finished without a final reply/.test(text))return tr('Агент завершил ход без ответа.');
@@ -7404,10 +7531,10 @@ window.kotelWindowReady=(async () => {
   }
   const queueActions=new Map();
   let queueFlight,queueRenderSignature='';
-  function inAnswerQueue(note){
-    return note.kind==='note'&&note.author==='owner'&&note.note_id&&
-      ['pending','queued_remote','steer_requested','steer_inflight',
-       'steer_deferred','deleting'].includes(note.state);
+  function inAnswerQueue(note,task=feed?.task){
+    return note.kind==='note'&&note.author==='owner'&&note.note_id&&(
+      (note.state==='sent'&&task?.state==='running')||['pending','queued_remote','steer_requested','steer_inflight',
+       'steer_deferred','deleting'].includes(note.state));
   }
   async function actOnQueuedNote(task,note,steer){
     const id=note.note_id;
@@ -7454,7 +7581,7 @@ window.kotelWindowReady=(async () => {
       text.title=summary;
       row.append(text);
       const status={
-        steer_requested:tr('Отправляем…'),steer_inflight:tr('Отправляем…'),
+        sent:tr('Отправляем…'),steer_requested:tr('Отправляем…'),steer_inflight:tr('Отправляем…'),
         deleting:tr('Отзываем…'),
       }[note.state];
       if(status)row.append(el('span',status,'am-small am-muted'));

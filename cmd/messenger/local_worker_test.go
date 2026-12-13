@@ -98,6 +98,8 @@ func TestLocalAgentFullStackOwnerChatAndResume(t *testing.T) {
 func testLocalOwnerChat(t *testing.T, binPath, harness string) {
 	external := harness != "builtin"
 	var turnCount atomic.Int32
+	stalled := make(chan struct{})
+	const correction = "Use revision history"
 	var seenMu sync.Mutex
 	var seenModels []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -106,7 +108,8 @@ func testLocalOwnerChat(t *testing.T, binPath, harness string) {
 			return
 		}
 		var req struct {
-			Model string `json:"model"`
+			Model    string                           `json:"model"`
+			Messages []struct{ Role, Content string } `json:"messages"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&req)
 		seenMu.Lock()
@@ -116,6 +119,21 @@ func testLocalOwnerChat(t *testing.T, binPath, harness string) {
 		reply := "Привет! Я работаю."
 		if n > 1 {
 			reply = "Продолжаю диалог!"
+		}
+		if n == 3 {
+			close(stalled)
+			select {
+			case <-r.Context().Done():
+			case <-time.After(10 * time.Second):
+				t.Error("model request was not interrupted")
+			}
+			return
+		}
+		if n == 4 {
+			if len(req.Messages) == 0 || req.Messages[len(req.Messages)-1].Role != "user" || req.Messages[len(req.Messages)-1].Content != correction {
+				t.Error("new request did not include the correction as its last user message")
+			}
+			reply = "Received the correction"
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		flusher, _ := w.(http.Flusher)
@@ -337,6 +355,40 @@ echo '{"type":"step_finish","part":{"reason":"stop"}}'
 	}
 	if tk2 := waitDone(2, "Продолжаю диалог!"); tk2.SessionID != tk1.SessionID {
 		t.Fatal("session changed on resume")
+	}
+
+	if !external {
+		// Exercise the actual supervisor, worker and store while inference stalls.
+		if err := store.AddOwnerNote(taskID, "op-e2e-3", "Look at the current files"); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-stalled:
+		case <-time.After(15 * time.Second):
+			t.Fatal("worker did not reach the third turn")
+		}
+		if err := store.AddOwnerNote(taskID, "op-correction", correction); err != nil {
+			t.Fatal(err)
+		}
+		feed, err := store.TaskFeed(taskID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var id string
+		for _, item := range feed.Items {
+			if item.Text == correction && item.SteerableNote {
+				id = item.NoteID
+			}
+		}
+		if id == "" {
+			t.Fatal("worker did not offer send now")
+		}
+		if err := store.SteerOwnerNote(taskID, id); err != nil {
+			t.Fatal(err)
+		}
+		if tk := waitDone(4, "Received the correction"); tk.SessionID != tk1.SessionID || turnCount.Load() != 4 {
+			t.Fatal("correction changed session or caused extra requests")
+		}
 	}
 
 	seenMu.Lock()

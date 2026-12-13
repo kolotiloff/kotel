@@ -24,6 +24,15 @@ type storeTaskSink struct {
 	receipt string
 }
 
+func (s *storeTaskSink) SteerPending() bool {
+	pending, err := s.store.SteerPending(s.run)
+	return err == nil && pending
+}
+func (s *storeTaskSink) ClaimSteerNote() (string, string, error) {
+	return s.store.ClaimSteerNote(s.run)
+}
+func (s *storeTaskSink) ConfirmSteerNote(id string) error { return s.store.ConfirmSteerNote(s.run, id) }
+
 func (s *storeTaskSink) ReadTask(includeTask bool) (string, error) {
 	brief, err := s.store.ReadTask(s.run, s.receipt, includeTask)
 	if err != nil {
@@ -105,6 +114,11 @@ func runLocalWorker(args []string) error {
 
 		sink = &storeTaskSink{store: store, run: runID, receipt: receipt}
 		snap = cfg.Snapshot
+		if !benchmark && !messengerOnly && (snap.Agent.Harness == "" || snap.Agent.Harness == "kotel") {
+			if err := store.EnableLocalSteer(runID, receipt); err != nil {
+				return err
+			}
+		}
 		if workspace == "" {
 			workspace = cfg.Folder
 		}

@@ -8,6 +8,10 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+**T-472 · `fix/t-472-local-progress-and-queue`** follows 1.0.40 (c28e682). The built-in worker now bounds project scans, displays progress, reads the current brief on resume and accepts explicit corrections during a turn. Pending remote notes stay in the queue until delivery. Both peers need the new worker capability for remote steering. External harnesses keep their normal queues. Model inventory changes preserve an open draft picker.
+
+One Windows run reached the external harness on 1.0.40 and ended without a verified answer. That build kept no specific cause. New runs surface normalized step events and failure categories. The installed macOS runner passed a two-step fixture with a real file read and a separate simulated HTTP 400. No live inference or remote retry. A physical Windows test remains open. This change has not been released.
+
 **T-471 · `fix/t-468-local-harness-and-network` · [PR #388](https://github.com/kolotiloff/kotel/pull/388)** adds per-model loading preferences on the computer hosting a managed model. The built-in harness, OpenCode and Qwen Code use the same policy. Existing models keep on-demand loading without eviction. An explicit stop survives settings edits and restart. D-416 covers idle timing and draft availability. Checked with simulated local engines, clients and harnesses. The owner approved publication as 1.0.40 (build 270) through the signed workflow. The physical multi-computer pilot remains outstanding.
 
 **T-465–T-470 · `fix/t-468-local-harness-and-network`** follows 1.0.39 (7bfb670). Local workers wait for session binding before using task tools. Managed models show readiness in new task drafts and network access in benchmarks. The remote switch reflects a matching reply before the success message, even while the last inventory is stale. Manual unload still blocks automatic loading until an explicit load.

@@ -61,7 +61,7 @@ func clip(text string, n int) string {
 
 func isRunActivity(kind string) bool {
 	switch kind {
-	case "command_start", "command_end", "thinking_start", "thinking_end":
+	case "command_start", "command_progress", "command_end", "thinking_start", "thinking_end":
 		return true
 	}
 	return false
@@ -937,7 +937,15 @@ func (s *Store) buildTaskFeed(f TaskFeed, t Task, public bool, page *runItemPage
 			}
 			return nil
 		}
-		notes, err := ownerNoteItems(tx, id, !public && !t.FromNetwork, t.Provider == "codex" && t.Profile == "worker" && f.Task.State == "running")
+		steer := t.Provider == "codex" && t.Profile == "worker" && f.Task.State == "running"
+		if !public && !t.FromNetwork && t.Provider == "local" && f.Task.State == "running" {
+			enabled, err := localSteerEnabled(tx, id)
+			if err != nil {
+				return err
+			}
+			steer = enabled
+		}
+		notes, err := ownerNoteItems(tx, id, !public && !t.FromNetwork, steer, false)
 		if err != nil {
 			return err
 		}
@@ -986,7 +994,8 @@ func (s *Store) remoteFeed(f *TaskFeed, public bool) error {
 	}
 	// T-149: the coordinator's notes sent to the worker there.
 	if err := s.readTx(func(tx *sql.Tx) error {
-		notes, err := ownerNoteItems(tx, f.Task.ID, !public, f.Task.Agent == "codex" && f.Task.State == "running" && f.Task.Remote.CanSteerNotes && !f.Task.Remote.Lost)
+		running := f.Task.State == "running" && !f.Task.Remote.Lost
+		notes, err := ownerNoteItems(tx, f.Task.ID, !public, running && f.Task.Agent == "codex" && f.Task.Remote.CanSteerNotes, running && f.Task.Agent == "local")
 		if err != nil {
 			return err
 		}

@@ -1,0 +1,217 @@
+package localagent
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func TestScanActivity(t *testing.T) {
+	ws := t.TempDir()
+	box := NewToolbox(ws, true, false, false, nil, time.Minute)
+	for file, body := range map[string]string{
+		"notes.txt": "target sensitive\ntarget again\n", "src/test.go": "unrelated",
+		".plastic/data": "target", "Library/cache": "target", "dump.bin": "binary\x00target",
+	} {
+		path := filepath.Join(ws, file)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range [][3]string{
+		{"list_files", `{}`, "local:list:3:1:false"},
+		{"read_file", `{"path":"notes.txt"}`, "local:read:1:2:2"},
+		{"grep", `{"pattern":"target"}`, "local:grep:2:1:2:false"},
+		{"grep", `{"pattern":"none"}`, "local:grep:0:0:2:false"},
+		{"grep", `{"pattern":"target","path":"notes.txt","max_matches":1}`, "local:grep:1:1:1:true"},
+	} {
+		got := box.Execute(context.Background(), ToolCall{Function: ToolFunction{Name: c[0], Arguments: c[1]}})
+		if got.IsError || got.Detail != c[2] {
+			t.Fatalf("%s %s: %+v", c[0], c[1], got)
+		}
+	}
+	box.StepTimeout = time.Nanosecond
+	got := box.scan(context.Background(), "grep", `{"pattern":"target"}`)
+	if !got.IsError || !strings.HasPrefix(got.Detail, "local:timeout:") || !strings.Contains(got.Output, "Narrow") {
+		t.Fatal(got)
+	}
+}
+
+type correctingSink struct {
+	fakeSink
+	requested, claimed, confirmed bool
+}
+
+func (s *correctingSink) SteerPending() bool { return s.requested && !s.claimed }
+func (s *correctingSink) ClaimSteerNote() (string, string, error) {
+	if !s.SteerPending() {
+		return "", "", nil
+	}
+	s.claimed = true
+	return "one", "Check revision history", nil
+}
+func (s *correctingSink) ConfirmSteerNote(id string) error {
+	if id != "one" || !s.claimed || s.confirmed {
+		return errors.New("unexpected confirmation")
+	}
+	s.confirmed = true
+	return nil
+}
+func TestCorrectionBeforeNextModelStep(t *testing.T) {
+	ws := t.TempDir()
+	if err := os.WriteFile(filepath.Join(ws, "a.txt"), []byte("secret content"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	sink := &correctingSink{}
+	mock := &scriptedClient{turns: []ChatResult{
+		{ToolCalls: []ToolCall{
+			{ID: "a", Type: "function", Function: ToolFunction{Name: "grep", Arguments: `{"pattern":"content"}`}},
+			{ID: "b", Type: "function", Function: ToolFunction{Name: "write_file", Arguments: `{"path":"wrong","content":"oops"}`}},
+		}},
+		{Text: "Updated"},
+	}}
+	var detail string
+	result, err := Run(context.Background(), RunOptions{Snapshot: TaskSnapshot{Endpoint: EndpointConfig{Model: "mock-model"}}, Workspace: ws, OwnerChat: true, InitialUser: "Search", JournalPath: filepath.Join(t.TempDir(), "log"), Client: mock, Sink: sink, Emit: func(ev Event) {
+		if ev.Type == "command_end" {
+			sink.requested = true
+			detail = ev.Description
+		}
+	}})
+	if err != nil || !result.Completed || !sink.confirmed || len(mock.calls) != 2 || detail != "local:grep:1:1:1:false" {
+		t.Fatalf("result=%+v err=%v calls=%d detail=%s", result, err, len(mock.calls), detail)
+	}
+	msgs := mock.calls[1].Messages
+	n := len(msgs)
+	if msgs[n-1].Role != "user" || msgs[n-1].Content != "Check revision history" || msgs[n-2].ToolCallID != "b" || msgs[n-3].ToolCallID != "a" {
+		t.Fatalf("bad history: %+v", msgs)
+	}
+	if _, err := os.Stat(filepath.Join(ws, "wrong")); !os.IsNotExist(err) {
+		t.Fatal("superseded write executed")
+	}
+}
+func TestIdleModelStreamStops(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+	client := &OpenAIClient{BaseURL: srv.URL, IdleTimeout: 100 * time.Millisecond}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if _, err := client.StreamChat(ctx, ChatRequest{}, StreamCallbacks{}); err == nil || ctx.Err() != nil {
+		t.Fatalf("idle request: %v, parent: %v", err, ctx.Err())
+	}
+}
+func TestRepeatedScanKey(t *testing.T) {
+	key := func(args string) string {
+		return callSignature(ToolCall{Function: ToolFunction{Name: "grep", Arguments: args}})
+	}
+	if key(`{"path":".","pattern":"hello"}`) != key(`{ "pattern": "hello" }`) || key(`{"pattern":"hello","path":"src"}`) == key(`{"pattern":"hello"}`) {
+		t.Fatal("search scope mismatch")
+	}
+}
+
+func TestCurrentBriefOnResume(t *testing.T) {
+	opts := RunOptions{Snapshot: TaskSnapshot{Endpoint: EndpointConfig{Model: "mock-model"}}, Workspace: t.TempDir(), OwnerChat: true, JournalPath: filepath.Join(t.TempDir(), "log")}
+	for _, brief := range []string{`{"task":"old prompt"}`, `{"owner_notes":"Use revision history","held_report":"old draft"}`} {
+		mock := &scriptedClient{}
+		opts.Client = mock
+		opts.Sink = &fakeSink{taskText: brief}
+		if _, err := Run(context.Background(), opts); err != nil {
+			t.Fatal(err)
+		}
+		msgs := mock.calls[0].Messages
+		last := msgs[len(msgs)-1]
+		if last.Role != "user" || !strings.Contains(last.Content, brief) || len(mock.calls[0].Tools) == 0 {
+			t.Fatal(last)
+		}
+	}
+	if !strings.Contains(commandEnvironment("windows"), "cmd.exe") || !strings.Contains(commandEnvironment("darwin"), "/bin/sh") {
+		t.Fatal("missing command environment")
+	}
+}
+
+type stalledChat struct {
+	scriptedClient
+	started atomic.Bool
+}
+
+func (s *stalledChat) StreamChat(ctx context.Context, req ChatRequest, cb StreamCallbacks) (ChatResult, error) {
+	if !s.started.Swap(true) {
+		cb.OnReasoningDelta("private")
+		<-ctx.Done()
+		return ChatResult{}, ctx.Err()
+	}
+	return s.scriptedClient.StreamChat(ctx, req, cb)
+}
+
+type midTurnSink struct {
+	correctingSink
+	model *stalledChat
+}
+
+func (s *midTurnSink) SteerPending() bool { return s.model.started.Load() && !s.claimed }
+
+func TestExplicitSendInterruptsGeneration(t *testing.T) {
+	mock := &stalledChat{}
+	sink := &midTurnSink{model: mock}
+	sink.requested = true
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var events []Event
+	res, err := Run(ctx, RunOptions{Snapshot: TaskSnapshot{Endpoint: EndpointConfig{Model: "mock-model"}}, Workspace: t.TempDir(), JournalPath: filepath.Join(t.TempDir(), "history"), Client: mock, Sink: sink, OwnerChat: true, InitialUser: "previous", Emit: func(e Event) { events = append(events, e) }})
+	if err != nil || !res.Completed || !sink.confirmed || len(mock.calls) != 1 || ctx.Err() != nil {
+		t.Fatalf("interruption failed: %+v, %v", res, err)
+	}
+	messages := mock.calls[0].Messages
+	if messages[len(messages)-1].Content != "Check revision history" {
+		t.Fatal(messages)
+	}
+	for _, e := range events {
+		if e.Text == "private" || e.Type == "failed" {
+			t.Fatalf("unexpected feed: %+v", e)
+		}
+	}
+}
+
+func TestSearchScopeAndPreview(t *testing.T) {
+	box := NewToolbox(t.TempDir(), true, false, false, nil, time.Minute)
+	long := strings.Repeat("字", 180) + "[target]" + strings.Repeat("ю", 100)
+	for _, name := range []string{"one.cs", "two.txt"} {
+		if err := os.WriteFile(filepath.Join(box.Workspace, name), []byte(long), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out := box.scan(context.Background(), "grep", `{"pattern":"[target]","include":"*.cs","literal":true}`)
+	if out.Detail != "local:grep:1:1:1:false" || !strings.Contains(out.Output, "[target]") || strings.Contains(out.Output, "two.txt") || strings.ContainsRune(out.Output, '�') {
+		t.Fatalf("preview: %+v", out)
+	}
+}
+func TestScanProgressAndRedirect(t *testing.T) {
+	var counts scanCounts
+	counts.files.Store(12)
+	counts.hits.Store(2)
+	var progress []string
+	box := &Toolbox{onProgress: func(d string) { progress = append(progress, d) }, steerPending: func() bool { return len(progress) > 0 }}
+	ticks := make(chan time.Time, 3)
+	for range 3 {
+		ticks <- time.Now()
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	out := box.waitScan(ctx, "grep", &counts, nil, ticks)
+	if out.Detail != "local:interrupted" || len(progress) != 1 || progress[0] != "local:scan:12:2" {
+		t.Fatal(out, progress)
+	}
+}

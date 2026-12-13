@@ -375,6 +375,63 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.evaluate(()=>window.messengerRefresh());
     await timer.waitFor({state:'detached'});
     assert.equal(await earlierRun.count(),0);
+
+    // A remote built-in search updates the original row. No file bodies, raw
+    // tool names or working-directory dots are needed for its disclosure.
+    await page.setViewportSize({width:1060,height:760});
+    const localEnd=(title,text,description)=>({...finish(title,text,6),description});
+    chatFeed={task:{...task,agent:'local',state:'running',finished_at:undefined,remote:undefined,updated_at:at(14)},items:[
+      item('task',0,{author:'owner',text:'Найди упоминания в проекте'}),
+      openCommand('folder','list_files .','list:.'),
+      localEnd('folder','list_files .','local:list:24:8:false'),
+      openCommand('read','read_file AGENTS.md','read:AGENTS.md'),
+      localEnd('read','read_file AGENTS.md','local:read:1:26:26'),
+      openCommand('search','grep comet|комет|Comet .','search:comet|комет|Comet .'),
+      item('command_progress',8,{title:'search',text:'grep comet|комет|Comet .',description:'local:scan:134:1'}),
+    ]};
+    await page.evaluate(()=>window.messengerRefresh());
+    const group=thread.locator('.am-tool-group').filter({hasText:'AGENTS.md'});
+    const localGroupLabel=group.locator('.am-tool-group-label');
+    await localGroupLabel.getByText(/Ищет comet.*Проверено файлов — 134/).waitFor();
+    await localGroupLabel.click();
+    const steps=group.locator('.am-tool');
+    assert.equal(await steps.count(),3);
+    await steps.nth(0).getByText('Просмотрел папку проекта · 24 файла, 8 папок',{exact:true}).waitFor();
+    await steps.nth(1).getByText('Прочитал файл AGENTS.md · 26 строк',{exact:true}).waitFor();
+    assert.doesNotMatch(await group.textContent(),/list_files|read_file|grep |Comet \./);
+    await steps.last().locator('summary').click();
+    chatFeed.items.push(localEnd('search','grep comet|комет|Comet .','local:grep:12:4:175:false'));
+    chatFeed.task.updated_at=at(15);
+    await page.evaluate(()=>window.messengerRefresh());
+    await steps.last().locator('pre').filter({hasText:'Проверено файлов — 175'}).waitFor();
+    assert.match(await steps.last().locator('summary').textContent(),/12 совпадений в 4 файлах/);
+    assert.equal(await steps.count(),3);
+    if(process.env.SCREENSHOT_DIR)await group.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'local-chat.png')});
+    chatFeed.items.push(openCommand('late','grep test .','search:test .'),localEnd('late','failed','local:timeout:30'));
+    chatFeed.task.updated_at=at(16);
+    await page.evaluate(()=>window.messengerRefresh());
+    await steps.last().locator('summary').getByText('Истекло время поиска').waitFor();
+    const harnessStep=description=>item('command_progress',17,{title:'runner',text:'OpenCode 1.19.6',description});
+    chatFeed.items.push(openCommand('runner','OpenCode 1.19.6',''));
+    chatFeed.task.updated_at=at(16.5);
+    await page.evaluate(()=>window.messengerRefresh());
+    await steps.last().locator('summary').getByText(/OpenCode.*Ожидание первого шага/).waitFor();
+    chatFeed.items.push(harnessStep('local:harness:1:start'),harnessStep('local:harness:1:read'),harnessStep('local:harness:2:start'));
+    chatFeed.task.updated_at=at(17);
+    await page.evaluate(()=>window.messengerRefresh());
+    await steps.last().locator('summary').getByText(/OpenCode.*Шаг 2.*Запрос к модели/).waitFor();
+    await steps.last().locator('summary').click();
+    assert.match(await steps.last().locator('pre').textContent(),/Шаг 1 · Чтение файла/);
+    chatFeed.items.push(finish('runner','failed',18),item('outcome',18,{state:'failed',
+      text:'stopped with an error (exit code 1); harness_error: OpenCode 1.19.6 — Сервер модели вернул ошибку HTTP 400; CLI error output'}));
+    Object.assign(chatFeed.task,{state:'failed',updated_at:at(18),finished_at:at(18)});
+    await page.evaluate(()=>window.messengerRefresh());
+    await thread.getByText('OpenCode 1.19.6 — Сервер модели вернул ошибку HTTP 400',{exact:true}).waitFor();
+    assert.match(await steps.last().locator('pre').textContent(),/Шаг 1 · Чтение файла/);
+    chatFeed.items.at(-1).text='stopped with an error (exit code 1); harness_error: OpenCode 1.19.6 не вернул подтверждённый ответ. Проверьте совместимость модели и harness';
+    chatFeed.task.updated_at=at(19);
+    await page.evaluate(()=>window.messengerRefresh());
+    await thread.getByText(/Подробности ошибки не сохранились/).waitFor();
     assert.deepEqual(browserErrors,[]);
     console.log('Compact chat work, disclosures, single reply, and ignored legacy preferences passed');
   } finally {

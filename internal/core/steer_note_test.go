@@ -78,3 +78,66 @@ func TestSteerRemoteOwnerNoteOnce(t *testing.T) {
 		t.Fatalf("steered note also reached the task tool: %q %v", brief.OwnerNotes, err)
 	}
 }
+
+func TestRemoteBuiltinSteerAndScanProgress(t *testing.T) {
+	p := newNetPair(t)
+	task, mirror := startRemoteLocalAgent(t, p)
+	p.carry(t, false)
+	run := p.b.launch(t, mirror.ID, "local-test-session")
+	queue := func(op string) FeedItem {
+		t.Helper()
+		if err := p.a.st.AddOwnerNote(task, op, op); err != nil {
+			t.Fatal(err)
+		}
+		p.carry(t, true)
+		p.carry(t, false)
+		return ownerNoteForTest(t, p.a.st, task, op)
+	}
+	old := queue("ordinary")
+	if old.SteerableNote || !errors.Is(p.a.st.SteerOwnerNote(task, old.NoteID), ErrRejected) {
+		t.Fatal("offered steering before worker support")
+	}
+	if err := p.b.st.EnableLocalSteer(run.ID, run.Receipt); err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range [][2]string{{"command_start", "search:target ."}, {"command_progress", "local:scan:12:1"}, {"command_end", "local:grep:1:1:21:false"}} {
+		if err := p.b.st.AppendTaskRunItem(run.ID, v[0], "scan", "grep target .", v[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	note := queue("correction")
+	if !note.SteerableNote {
+		t.Fatalf("new worker did not expose steering: %+v", note)
+	}
+	feed, err := p.a.st.TaskFeed(task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, item := range feed.Items {
+		if item.Title == "scan" {
+			got = append(got, item.Description)
+		}
+	}
+	if len(got) != 3 || got[1] != "local:scan:12:1" || got[2] != "local:grep:1:1:21:false" {
+		t.Fatalf("scan updates: %v", got)
+	}
+	if err := p.a.st.SteerOwnerNote(task, note.NoteID); err != nil {
+		t.Fatal(err)
+	}
+	p.carry(t, true)
+	id, text, err := p.b.st.ClaimSteerNote(run.ID)
+	if err != nil || id == "" || text != "correction" {
+		t.Fatalf("claim: %q %q %v", id, text, err)
+	}
+	if err := p.b.st.ConfirmSteerNote(run.ID, id); err != nil {
+		t.Fatal(err)
+	}
+	p.carry(t, false)
+	if got := ownerNoteForTest(t, p.a.st, task, text).State; got != "steered" {
+		t.Fatal(got)
+	}
+	if got := ownerNoteForTest(t, p.a.st, task, "ordinary").State; got != "queued_remote" {
+		t.Fatal(got)
+	}
+}

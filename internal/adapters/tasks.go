@@ -501,7 +501,7 @@ func ParseTaskEvent(provider string, line []byte, r *TaskEventResult) {
 // FeedEntry is one item of a worker's event stream kept for the window: the
 // worker's own text, or one tool action shown as a collapsible line.
 type FeedEntry struct {
-	Kind        string // "text", "tool", "command_start" or "command_end"
+	Kind        string // Text, tool, thinking or command start/progress/end.
 	Title       string
 	Text        string
 	Description string

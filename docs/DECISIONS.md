@@ -1828,3 +1828,13 @@ Set the policy on the computer hosting the managed model. It applies to every ha
 Count users of each engine process across supervised task runs, local trials, probes and individual network requests through the end of streaming. Start the idle interval after the last user finishes. Check every five seconds and defer eviction while queued or running work still needs the model or the store cannot establish that it is idle. An automatic stop permits a later request to load again. Explicit unload pauses automatic startup across edits and restarts until an explicit successful load.
 
 This refines D-415. Show unloaded models that can start on demand as selectable and label them accordingly. Keep manually stopped and manual-only unloaded models unavailable. In a new chat, a saved proxy agent with known disabled sharing or an offline host remains visible with a distinct reason and cannot be selected. A task running directly on the model host uses local access.
+
+## D-417 — Local task progress, corrections and picker refresh (T-472)
+
+Limit each built-in search or directory walk to the shorter of its step budget and 30 seconds. Check cancellation during traversal. A stalled OS read may outlive its caller, so only the caller publishes progress and the detached walk can only read. Skip generated trees and binary files in broad searches. Keep a stopped search distinct from an empty result. Require a narrower query after a timeout. Apply a resettable inactivity deadline to the built-in model connection.
+
+Keep command identity stable through progress and completion, including over the network. Publish counts and fixed activity labels. External runners may expose a step number, a known tool category and a normalized failure including an HTTP status. Keep arbitrary tool arguments, outputs, private reasoning and server diagnostics out of those events. Preserve the journal's uncertain-outcome protection.
+
+A bound built-in worker can advertise immediate delivery for text notes. The requesting computer waits for queue acknowledgement before offering that action. Preserve ordinary notes. Interrupt model generation or a read-only scan at an explicit request, finish side-effecting operations, pair skipped tool calls, and insert the correction at the next model boundary. Confirm delivery after journaling the model's response. External runners have no corresponding input channel.
+
+A background refresh must not close the new-task model picker. Avoid redundant disabled-state mutations. Rebuild genuinely changed choices against current indexes, retaining the filter, scroll position and keyboard focus by model identity.

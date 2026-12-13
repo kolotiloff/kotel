@@ -71,7 +71,15 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 		return fail(err)
 	}
 	emit(Event{Type: "command_start", Title: call, Text: title, Model: model})
-	answer, readErr, waitErr := runHarnessProcess(ctx, cmd, agent.Harness)
+	// External events are untrusted. Publish only a bounded number of
+	// normalized steps, never tool arguments, results or model reasoning.
+	count := 0
+	answer, readErr, waitErr := runHarnessProcess(ctx, cmd, agent.Harness, func(step int, action string) {
+		if count < 128 {
+			emit(Event{Type: "command_progress", Title: call, Text: title, Description: fmt.Sprintf("local:harness:%d:%s", step, action)})
+			count++
+		}
+	})
 	if waitErr != nil && platform.NeverRan(cmd, waitErr) {
 		_ = j.RecordResult(call, title, "", "not started")
 		return fail(errors.New("не удалось запустить " + title))
@@ -80,7 +88,7 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 	if waitErr != nil || readErr != nil {
 		end.Text, end.Description = "failed", title
 		emit(end)
-		return fail(fmt.Errorf("%s не вернул подтверждённый ответ. Проверьте совместимость модели и harness", title))
+		return fail(fmt.Errorf("%s — %s", title, harnessFailure(readErr, waitErr)))
 	}
 	emit(end)
 	text, usage := answer.Text, answer.Usage
@@ -159,7 +167,7 @@ type harnessAnswer struct {
 // Let os/exec own the pipe so WaitDelay also bounds inherited stdout.
 // Parse the stream concurrently. Closing the reader on failure also unblocks
 // the copier in os/exec. Always join the reader, including on a failed start.
-func runHarnessProcess(ctx context.Context, cmd *exec.Cmd, id string) (answer harnessAnswer, readErr, waitErr error) {
+func runHarnessProcess(ctx context.Context, cmd *exec.Cmd, id string, progress func(int, string)) (answer harnessAnswer, readErr, waitErr error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	reader, writer := io.Pipe()
@@ -168,7 +176,7 @@ func runHarnessProcess(ctx context.Context, cmd *exec.Cmd, id string) (answer ha
 	go func() {
 		defer close(done)
 		defer reader.Close()
-		answer, readErr = harnessOutput(reader, id)
+		answer, readErr = readHarnessOutput(reader, id, progress)
 		if readErr != nil {
 			cancel()
 		}
@@ -179,9 +187,44 @@ func runHarnessProcess(ctx context.Context, cmd *exec.Cmd, id string) (answer ha
 	return
 }
 
-// Only normalized answer text and counts leave the external CLI. Diagnostic
-// logs, configuration, tool arguments and reasoning remain private.
+// Only locally assigned descriptions and numeric status codes may leave
+// the parser. Provider messages, stderr and HTTP bodies can contain secrets.
+type harnessProblem string
+
+const incompleteAnswer harnessProblem = "Ответ прервался до завершения работы"
+
+func (p harnessProblem) Error() string { return string(p) }
+
+func harnessFailure(readErr, waitErr error) string {
+	var problem harnessProblem
+	if errors.As(readErr, &problem) && problem != incompleteAnswer {
+		return problem.Error()
+	}
+	var exit *exec.ExitError
+	if errors.As(waitErr, &exit) && exit.ExitCode() > 0 {
+		return fmt.Sprintf("Программа завершилась с кодом %d без подтверждённого ответа", exit.ExitCode())
+	}
+	if problem != "" {
+		return problem.Error()
+	}
+	return "Не удалось подтвердить ответ"
+}
+
+func harnessAction(tool string) string {
+	switch tool {
+	case "read", "edit", "write", "grep", "glob", "bash", "list":
+		return tool
+	case "apply_patch":
+		return "edit"
+	}
+	return "tool"
+}
+
 func harnessOutput(reader io.Reader, id string) (harnessAnswer, error) {
+	return readHarnessOutput(reader, id, nil)
+}
+
+func readHarnessOutput(reader io.Reader, id string, progress func(int, string)) (harnessAnswer, error) {
 	var text strings.Builder
 	complete := false
 	var result harnessAnswer
@@ -194,9 +237,11 @@ func harnessOutput(reader io.Reader, id string) (harnessAnswer, error) {
 			Type, Result, Subtype string
 			IsError               bool `json:"is_error"`
 			Turns                 int  `json:"num_turns"`
+			Error                 json.RawMessage
 			Part                  struct {
-				Text, Reason string
-				Tokens       struct {
+				Text, Reason, Tool string
+				State              struct{ Status string }
+				Tokens             struct {
 					Input, Output int64
 					Cache         struct{ Read, Write int64 }
 				}
@@ -211,18 +256,47 @@ func harnessOutput(reader io.Reader, id string) (harnessAnswer, error) {
 			if strings.TrimSpace(scan.Text()) == "" {
 				continue
 			}
-			return harnessAnswer{}, errors.New("malformed harness output")
+			return harnessAnswer{}, harnessProblem("Не удалось прочитать формат ответа")
 		}
 		if ev.Type == "" || ev.Type == "error" || ev.IsError {
-			return harnessAnswer{}, errors.New("harness error")
+			var failure struct {
+				Name string
+				Data struct{ StatusCode int }
+			}
+			_ = json.Unmarshal(ev.Error, &failure)
+			if code := failure.Data.StatusCode; code >= 400 && code <= 599 {
+				return harnessAnswer{}, harnessProblem(fmt.Sprintf("Сервер модели вернул ошибку HTTP %d", code))
+			}
+			switch failure.Name {
+			case "ContextOverflowError":
+				return harnessAnswer{}, harnessProblem("Запрос не поместился в контекст модели")
+			case "ProviderAuthError":
+				return harnessAnswer{}, harnessProblem("Сервер модели отклонил авторизацию")
+			case "APIError":
+				return harnessAnswer{}, harnessProblem("Не удалось получить ответ от сервера модели")
+			}
+			return harnessAnswer{}, harnessProblem("Агент сообщил об ошибке при выполнении задания")
 		}
 		if complete && (ev.Type == "step_finish" || ev.Type == "result" || ev.Type == "step_start" || ev.Type == "text" || ev.Type == "assistant" || ev.Type == "tool_use") {
-			return harnessAnswer{}, errors.New("duplicate harness completion")
+			return harnessAnswer{}, harnessProblem("Получено несколько завершений одного ответа")
 		}
 		if id == "opencode" {
 			switch ev.Type {
 			case "step_start":
 				text.Reset()
+				if progress != nil {
+					progress(result.Steps+1, "start")
+				}
+			case "tool_use":
+				if progress != nil {
+					action := harnessAction(ev.Part.Tool)
+					switch ev.Part.State.Status {
+					case "completed":
+						progress(result.Steps+1, action)
+					case "error":
+						progress(result.Steps+1, action+"_error")
+					}
+				}
 			case "text":
 				text.WriteString(ev.Part.Text)
 			case "step_finish":
@@ -230,11 +304,13 @@ func harnessOutput(reader io.Reader, id string) (harnessAnswer, error) {
 				switch ev.Part.Reason {
 				case "stop", "":
 					complete = true
+				case "length":
+					return harnessAnswer{}, harnessProblem("Модель исчерпала лимит токенов ответа")
 				case "tool-calls":
 					complete = false
 					text.Reset()
 				default:
-					return harnessAnswer{}, errors.New("incomplete harness step")
+					return harnessAnswer{}, harnessProblem("Модель не завершила шаг")
 				}
 				// This runner reports uncached input separately. The shared
 				// prompt count includes both reads and writes to the cache.
@@ -245,7 +321,7 @@ func harnessOutput(reader io.Reader, id string) (harnessAnswer, error) {
 			}
 		} else if id == "qwen-code" && ev.Type == "result" {
 			if ev.Subtype != "" && ev.Subtype != "success" {
-				return harnessAnswer{}, errors.New("harness failed")
+				return harnessAnswer{}, harnessProblem("Агент сообщил об ошибке при выполнении задания")
 			}
 			complete = true
 			result.Steps = ev.Turns
@@ -256,21 +332,21 @@ func harnessOutput(reader io.Reader, id string) (harnessAnswer, error) {
 			usage.CachedTokens = ev.Usage.Cached
 		}
 		if text.Len() > 1<<20 {
-			return harnessAnswer{}, errors.New("harness output limit")
+			return harnessAnswer{}, harnessProblem("Ответ превысил допустимый размер")
 		}
 	}
 	if err := scan.Err(); err != nil {
 		return harnessAnswer{}, err
 	}
 	if limited.N == 0 {
-		return harnessAnswer{}, errors.New("harness stream too large")
+		return harnessAnswer{}, harnessProblem("Поток данных превысил допустимый размер")
 	}
 	if !complete {
-		return harnessAnswer{}, errors.New("incomplete harness result")
+		return harnessAnswer{}, incompleteAnswer
 	}
 	result.Text = strings.TrimSpace(text.String())
 	if result.Text == "" {
-		return harnessAnswer{}, errors.New("empty harness result")
+		return harnessAnswer{}, harnessProblem("Модель вернула пустой ответ")
 	}
 	return result, nil
 }

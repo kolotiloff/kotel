@@ -229,8 +229,8 @@ func ownerNotesOf(tx *sql.Tx, run string) (string, error) {
 }
 
 // ownerNoteItems are the task's notes for the window, in time order.
-func ownerNoteItems(tx *sql.Tx, task string, canDelete, canSteer bool) ([]FeedItem, error) {
-	rows, err := tx.Query(`SELECT n.id,n.text,n.state,n.created_at,n.author,n.sender_agent,n.sender_model,COALESCE(s.computer,''),
+func ownerNoteItems(tx *sql.Tx, task string, canDelete, canSteer, remoteLocal bool) ([]FeedItem, error) {
+	rows, err := tx.Query(`SELECT n.id,n.text,n.state,n.created_at,n.author,n.sender_agent,n.sender_model,COALESCE(s.computer,''),n.local_steer,
  CASE WHEN ? AND s.operation IS NULL AND n.author=? AND n.state IN ('pending','queued_remote')
  THEN (SELECT a.payload FROM message_attachments a WHERE a.task_id=n.task_id AND a.op_id=n.op_id) END
  FROM task_owner_notes n LEFT JOIN task_shared_notes s ON s.operation=n.op_id WHERE n.task_id=? AND n.state<>'deleted' ORDER BY n.created_at,n.rowid`, canDelete, AudienceOwner, task)
@@ -243,7 +243,8 @@ func ownerNoteItems(tx *sql.Tx, task string, canDelete, canSteer bool) ([]FeedIt
 		it := FeedItem{Kind: "note", Author: AudienceOwner, Verified: true}
 		var id string
 		var files []byte
-		if err := rows.Scan(&id, &it.Text, &it.State, &it.At, &it.Author, &it.SenderAgent, &it.SenderModel, &it.SenderComputer, &files); err != nil {
+		var localSteer bool
+		if err := rows.Scan(&id, &it.Text, &it.State, &it.At, &it.Author, &it.SenderAgent, &it.SenderModel, &it.SenderComputer, &localSteer, &files); err != nil {
 			return nil, err
 		}
 		it.sourceID = "note." + id
@@ -251,7 +252,7 @@ func ownerNoteItems(tx *sql.Tx, task string, canDelete, canSteer bool) ([]FeedIt
 			it.NoteID = id
 			if it.State == "pending" || it.State == "queued_remote" {
 				it.DeletableNote = id
-				it.SteerableNote = canSteer && len(files) == 0
+				it.SteerableNote = (canSteer || remoteLocal && localSteer) && len(files) == 0
 			}
 			if len(files) != 0 {
 				if err := json.Unmarshal(files, &it.NoteFiles); err != nil {

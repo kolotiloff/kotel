@@ -2,6 +2,12 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-13 — T-472 — Local task progress and corrections
+
+Codex bounded read-only scans and idle model streams, added local activity details and wired explicit queued corrections through the worker and paired task protocol. The external adapter now preserves safe step and error information. Fixed periodic dismissal of the new-task model menu. D-417 covers the boundaries.
+
+Verified the paused-request correction through the supervisor, remote queue state with paired stores, the installed macOS runner against a simulated endpoint and four window scenarios in WebKit and Chromium. The previous Windows failure cannot be reconstructed from its generic outcome. No live model calls or release.
+
 ## 2026-12-13 — T-471 — Managed model loading and idle unloading
 
 Codex added a per-model loading selector and an optional idle timer in [PR #388](https://github.com/kolotiloff/kotel/pull/388). Paired fixtures verified remote startup, idle eviction, reload and manual blocking. An isolated worker test with a simulated engine and harnesses resumed the same chat after a one-minute idle interval on all three paths. Store upgrade, queued work, overlapping usage and both browser engines passed. Saved agents distinguish offline computers from disabled sharing. The owner approved 1.0.40 (build 270) for publication after the signed workflow checks. No live inference.

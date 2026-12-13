@@ -43,6 +43,10 @@ case "$1" in
    case "$OPENCODE_CONFIG_CONTENT" in *localhost:7000/v1*) ;; *) exit 4;; esac
    [ "$2" = run ] && [ "$6" = kotel/local-model ] || exit 5
    [ "$7" = --title ] && [ "$8" = Kotel ] || exit 8
+   echo '{"type":"step_start"}'
+   echo '{"type":"tool_use","part":{"tool":"read","state":{"status":"completed","output":"PRIVATE"}}}'
+   echo '{"type":"step_finish","part":{"reason":"tool-calls"}}'
+   echo '{"type":"step_start"}'
    echo '{"type":"text","part":{"text":"answer"}}'
    echo '{"type":"step_finish","part":{"tokens":{"input":4,"output":2}}}' ;;
  */qwen-code/tool.js)
@@ -66,7 +70,16 @@ esac
 				t.Fatal("ran in read-only mode")
 			}
 			opts.Snapshot.Agent.ReadOnly = false
+			var progress []string
+			opts.Emit = func(e Event) {
+				if e.Type == "command_progress" {
+					progress = append(progress, e.Description)
+				}
+			}
 			res, err := Run(ctx, opts)
+			if id == "opencode" && strings.Join(progress, ",") != "local:harness:1:start,local:harness:1:read,local:harness:2:start" {
+				t.Fatal(progress)
+			}
 			if err != nil || !res.Completed || res.FinalText != "answer" || sink.reported != "answer" || res.Usage.PromptTokens != 4 || res.Usage.CompletionTokens != 2 {
 				t.Fatalf("%+v %v", res, err)
 			}
@@ -174,6 +187,25 @@ func TestHarnessCachedUsageAndStepCounts(t *testing.T) {
 			if _, err := harnessOutput(strings.NewReader(body+"\n"+extra), id); err == nil {
 				t.Fatalf("%s accepted invalid events after completion", id)
 			}
+		}
+	}
+}
+
+func TestHarnessFailuresAreSpecificAndPrivate(t *testing.T) {
+	for stream, want := range map[string]string{
+		`{"type":"error","error":{"name":"APIError","data":{"statusCode":400,"message":"private","responseBody":"private"}}}`: "HTTP 400",
+		`{"type":"step_finish","part":{"reason":"length"}}`:                                                                   "лимит токенов",
+		`{"type":"step_finish","part":{"reason":"stop"}}`:                                                                     "пустой ответ",
+		`{"type":"tool_use","part":{"tool":"private","state":{"status":"error","error":"private"}}}`:                          "прервался",
+		`private`: "формат ответа",
+	} {
+		_, err := readHarnessOutput(strings.NewReader(stream), "opencode", func(step int, action string) {
+			if step != 1 || action != "tool_error" {
+				t.Fatalf("unexpected public action %d %s", step, action)
+			}
+		})
+		if got := harnessFailure(err, nil); err == nil || !strings.Contains(got, want) || strings.Contains(got, "private") {
+			t.Fatalf("%v: %s", err, got)
 		}
 	}
 }

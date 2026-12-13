@@ -270,7 +270,11 @@ func TestEndToEndRunnerKVCachePrefixAndProbe(t *testing.T) {
 	for i, name := range []string{"read_file", "edit_file"} {
 		for j, kind := range []string{"command_start", "command_end"} {
 			e := commands[2*i+j]
-			if e.Type != kind || e.Text != name+" hello.txt" || e.Description != "" || e.Title != commands[2*i].Title {
+			wantDetail := ""
+			if kind == "command_end" {
+				wantDetail = []string{"local:read:1:1:1", "local:edit:10:10"}[i]
+			}
+			if e.Type != kind || e.Text != name+" hello.txt" || e.Description != wantDetail || e.Title != commands[2*i].Title {
 				t.Fatalf("unexpected public command: %+v", e)
 			}
 		}

@@ -2,6 +2,7 @@ package localagent
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -9,6 +10,24 @@ import (
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
 )
+
+func callSignature(tc ToolCall) string {
+	args := strings.TrimSpace(tc.Function.Arguments)
+	var obj map[string]any
+	decoder := json.NewDecoder(strings.NewReader(args))
+	decoder.UseNumber()
+	if decoder.Decode(&obj) == nil && obj != nil {
+		if tc.Function.Name == "grep" || tc.Function.Name == "list_files" {
+			if path, _ := obj["path"].(string); path == "" || path == "." {
+				delete(obj, "path")
+			}
+		}
+		if b, err := json.Marshal(obj); err == nil {
+			args = string(b)
+		}
+	}
+	return tc.Function.Name + "\x00" + args
+}
 
 // RunOptions configures one execution of Kotel's built-in local harness.
 type RunOptions struct {
@@ -73,13 +92,13 @@ func buildSystemPrompt(opts RunOptions, profile EffortProfile, skillsBlock strin
 	if opts.OwnerChat {
 		b.WriteString("You are a local coding agent replying directly to the owner inside Kotel. ")
 		if opts.Sink != nil {
-			b.WriteString("First call read_task to read the request and project rules. ")
+			b.WriteString("The current task brief includes the request and project rules. ")
 		}
 		b.WriteString("Use the available tools carefully and answer in the owner's language.")
 	} else {
 		b.WriteString("You are a local coding agent started by Kotel for one task in this project folder. ")
 		if opts.Sink != nil {
-			b.WriteString("First call read_task to get your task brief and project rules. ")
+			b.WriteString("Follow the current task brief and project rules. ")
 		}
 		b.WriteString("Explore only the files you need, read files before editing, and verify code changes with project tests when available. ")
 		if !opts.Benchmark {
@@ -91,6 +110,9 @@ func buildSystemPrompt(opts RunOptions, profile EffortProfile, skillsBlock strin
 		} else {
 			b.WriteString("Return your final answer as text.")
 		}
+	}
+	if !opts.Benchmark {
+		b.WriteString("\nFor multi-step work, briefly tell the user what you are checking and share concrete findings as you go, in their language. Do not expose private reasoning. Prefer narrow searches. If a scan stops early, change the scope or method. A later user message can redirect the task.")
 	}
 	if opts.Snapshot.Agent.ReadOnly {
 		b.WriteString("\nYou are running in strict read-only mode: do not attempt to modify files or run shell commands.")
@@ -127,7 +149,9 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 
 	client := opts.Client
 	if client == nil {
-		client = NewOpenAIClient(opts.Snapshot.Endpoint)
+		transport := NewOpenAIClient(opts.Snapshot.Endpoint)
+		transport.IdleTimeout = ResolveEffortProfile(opts.Snapshot).StepTimeout
+		client = transport
 		if opts.Snapshot.Endpoint.usesNInferRuntime() {
 			// Resolve once per run, including resumes, before sending any chat.
 			listCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
@@ -175,6 +199,10 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 		return runExternalHarness(ctx, opts, journal, history, sessionID, model, emit)
 	}
 	toolbox := NewToolbox(opts.Workspace, opts.Snapshot.Agent.ReadOnly, opts.FullAccess, opts.Messenger, opts.Sink, profile.StepTimeout)
+	steer, _ := opts.Sink.(steerSink)
+	if steer != nil && !opts.Messenger && !opts.Benchmark {
+		toolbox.steerPending = steer.SteerPending
+	}
 	toolbox.ExtraReadRoots = opts.skillRoots()
 	skillsBlock := skillPrompt(toolbox.ExtraReadRoots)
 	tools := toolbox.Definitions()
@@ -189,6 +217,16 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 		history = append(history, sysMsg)
 	}
 	initialUser := strings.TrimSpace(opts.InitialUser)
+	if initialUser == "" && opts.Sink != nil && !opts.Messenger && !opts.Benchmark {
+		// A resumed model may otherwise answer its previous turn before it
+		// calls read_task. Resolve the current brief with the same receipt.
+		brief, err := opts.Sink.ReadTask(len(history) == 1)
+		if err != nil {
+			emit(Event{Type: "failed", Failure: "read_task", Text: err.Error()})
+			return RunResult{SessionID: sessionID, Model: model, Failure: "read_task"}, err
+		}
+		initialUser = "Current task from read_task. Tools are available for this turn. Follow the latest owner_notes, follow_up or answer. A held_report is only a prior draft.\n" + brief
+	}
 	if initialUser == "" {
 		initialUser = "Begin by calling read_task."
 	}
@@ -217,6 +255,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	repeatRejects := 0
 	blockedRepeats := 0
 	callCounts := make(map[string]int)
+	timedOut := make(map[string]bool)
 	loopBreakReason := ""
 	compactions := 0
 	stepsUsed := 0
@@ -226,6 +265,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 		return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: steps, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "journal_error"}, err
 	}
 
+	var steering []string
 stepLoop:
 	for step := 1; step <= profile.MaxSteps; step++ {
 		stepsUsed = step
@@ -236,7 +276,7 @@ stepLoop:
 
 		// Compact older middle steps if approaching the endpoint's context window,
 		// preserving the deterministic system prefix and recent tool pairs.
-		if ShouldCompact(history, lastPromptTokens, opts.Snapshot.Endpoint.ContextWindow) {
+		if len(steering) == 0 && ShouldCompact(history, lastPromptTokens, opts.Snapshot.Endpoint.ContextWindow) {
 			compacted, summary, ok, usage := compactHistory(ctx, client, model, history, DefaultCompactionKeepTail)
 			if ok {
 				var err error
@@ -255,8 +295,35 @@ stepLoop:
 			}
 		}
 
+		// Claim only explicit send-now requests. Never consume the ordinary queue.
+		if toolbox.steerPending != nil && toolbox.steerPending() {
+			for n := 0; n < 8; n++ {
+				id, text, err := steer.ClaimSteerNote()
+				if err != nil {
+					return journalFailure(step-1, err)
+				}
+				if id == "" {
+					break
+				}
+				msg := Message{Role: "user", Content: text}
+				if err := journal.AppendMessage(msg); err != nil {
+					return journalFailure(step-1, err)
+				}
+				history = append(history, msg)
+				steering = append(steering, id)
+			}
+			if len(steering) > 0 {
+				clear(callCounts)
+				repeatErrs, blockedRepeats, repeatRejects = 0, 0, 0
+				lastErrSig = ""
+			}
+		}
+		var interrupt func() bool
+		if step < profile.MaxSteps {
+			interrupt = toolbox.steerPending
+		}
 		thinkingOpen := false
-		turnRes, err := client.StreamChat(ctx, ChatRequest{
+		turnRes, err := redirectableChat(ctx, client, ChatRequest{
 			Model:           model,
 			Messages:        history,
 			Tools:           tools,
@@ -275,9 +342,12 @@ stepLoop:
 				}
 				emit(Event{Type: "text_delta", Text: delta})
 			},
-		})
+		}, interrupt)
 		if thinkingOpen {
 			emit(Event{Type: "thinking_end", Title: fmt.Sprintf("step-%d", step)})
+		}
+		if errors.Is(err, errRedirect) {
+			continue
 		}
 		if err != nil {
 			failure := "provider_error"
@@ -307,12 +377,22 @@ stepLoop:
 			return journalFailure(step, err)
 		}
 		history = append(history, assistantMsg)
+		for _, id := range steering {
+			if err := steer.ConfirmSteerNote(id); err != nil {
+				return journalFailure(step, err)
+			}
+		}
+		steering = nil
+		redirect := func() bool { return interrupt != nil && interrupt() }
 
 		if parsed.Text != "" {
 			finalText = parsed.Text
 		}
 
 		if len(parsed.ToolCalls) == 0 {
+			if redirect() {
+				continue
+			}
 			if len(parsed.Rejected) > 0 {
 				repeatRejects++
 				if repeatRejects >= 3 {
@@ -366,13 +446,26 @@ stepLoop:
 
 			// Guard against identical non-terminal tool calls looping indefinitely
 			// when the workspace has not changed between calls.
-			callSig := tc.Function.Name + "\x00" + strings.TrimSpace(tc.Function.Arguments)
+			if redirect() || loopBreakReason != "" {
+				// Keep the provider history paired even when a correction supersedes
+				// the remaining calls, including writes and terminal reports.
+				msg := Message{Role: "tool", ToolCallID: tc.ID, Name: tc.Function.Name, Content: "Skipped because the current plan was interrupted."}
+				if err := journal.AppendMessage(msg); err != nil {
+					return journalFailure(step, err)
+				}
+				history = append(history, msg)
+				continue
+			}
+			callSig := callSignature(tc)
 			isTerminalCall := tc.Function.Name == "report" || tc.Function.Name == "ask" || tc.Function.Name == "ask_owner"
 			if !isTerminalCall {
 				callCounts[callSig]++
-				if callCounts[callSig] >= 3 {
+				if callCounts[callSig] >= 3 || timedOut[callSig] {
 					blockedRepeats++
 					blockMsg := fmt.Sprintf("Duplicate tool call blocked: you already called %s with these exact arguments %d times without changing any files. Use the results you already have or provide your final answer now.", tc.Function.Name, callCounts[callSig]-1)
+					if timedOut[callSig] {
+						blockMsg = "This scan already timed out. Narrow the search path or choose another method."
+					}
 					toolMsg := Message{
 						Role:       "tool",
 						ToolCallID: tc.ID,
@@ -385,7 +478,6 @@ stepLoop:
 					history = append(history, toolMsg)
 					if blockedRepeats >= 2 {
 						loopBreakReason = "repeated_tool_calls"
-						break stepLoop
 					}
 					continue
 				}
@@ -422,13 +514,20 @@ stepLoop:
 				emit(Event{Type: "command_start", Title: tc.ID, Text: command})
 			}
 
+			toolbox.onProgress = func(detail string) {
+				emit(Event{Type: "command_progress", Title: tc.ID, Text: command, Description: detail})
+			}
 			outcome := toolbox.Execute(ctx, tc)
+			if strings.HasPrefix(outcome.Detail, "local:timeout:") {
+				timedOut[callSig] = true
+			}
 			reviewer.ObserveTool(tc.Function.Name, tc.Function.Arguments, outcome)
 
 			// If a file-mutating tool succeeded, clear duplicate-call history so
 			// subsequent reads/tests reflect the updated workspace.
 			if mutating && tc.Function.Name != "run_command" && !outcome.IsError {
 				clear(callCounts)
+				clear(timedOut)
 				blockedRepeats = 0
 			} else if !isTerminalCall && !outcome.Terminal && callCounts[callSig] == 2 {
 				outcome.Output += "\n\n[Note: You already ran this exact tool call with no file changes since. Do not repeat it again; use the information you already have or finish your answer.]"
@@ -445,9 +544,12 @@ stepLoop:
 			}
 
 			if command != "" {
-				end := Event{Type: "command_end", Title: tc.ID, Text: command}
+				end := Event{Type: "command_end", Title: tc.ID, Text: command, Description: outcome.Detail}
 				if outcome.IsError {
-					end.Text, end.Description = "failed", command
+					end.Text = "failed"
+					if end.Description == "" {
+						end.Description = command
+					}
 				}
 				emit(end)
 			}
@@ -507,6 +609,9 @@ stepLoop:
 				lastErrSig = ""
 				repeatErrs = 0
 			}
+		}
+		if loopBreakReason != "" {
+			break
 		}
 	}
 
