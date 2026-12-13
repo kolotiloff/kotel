@@ -312,7 +312,8 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-agent-limits-body { display:grid; gap:var(--am-gap-control); min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:var(--am-gap-control); }
 #am-concept .am-agent-limits-body:focus-visible { outline:1px solid var(--am-check); outline-offset:-1px; }
 #am-concept .am-agent-limits-group { padding-inline:var(--am-gap-content); border-radius:var(--am-radius-s); background:var(--am-limits-card); }
-#am-concept .am-agent-limits-group > h3 { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:var(--am-gap-line) var(--am-gap-control); margin:0; padding-block:var(--am-gap-control) var(--am-space-1); font-size:var(--am-text-m); }
+#am-concept .am-agent-limits-group > h3 { display:flex; flex-wrap:wrap; align-items:center; gap:var(--am-gap-line) var(--am-gap-control); margin:0; padding-block:var(--am-gap-control) var(--am-space-1); font-size:var(--am-text-m); }
+#am-concept .am-agent-limits-group > h3 > .am-muted { margin-inline-start:auto; }
 #am-concept .am-agent-limits-empty { margin:0; padding:var(--am-space-3) var(--am-space-4) var(--am-space-4); }
 #am-concept .am-agent-limits-provider {
   display:grid; gap:var(--am-space-2); padding-block-start:var(--am-gap-control);
@@ -497,7 +498,7 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-machine-roles .am-machine-role { flex:none; }
 #am-concept .am-machine-role-icons { gap:var(--am-gap-line); color:var(--am-muted); }
 #am-concept .am-machine-name > :is(.am-machine-label,.am-machine-role,.am-machine-roles:is([data-form=full],[data-form=short])) { align-self:baseline; }
-#am-concept .am-machine-role-icons svg { display:block; width:var(--am-computer-icon-size); height:var(--am-computer-icon-size); fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+#am-concept :is(.am-machine-role-icons,.am-agent-limits-group > h3,.am-bench-choice-group-title) svg { flex:none; display:block; width:var(--am-computer-icon-size); height:var(--am-computer-icon-size); fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
 #am-concept .am-machine-meta { margin-left:auto; display:flex; align-items:center; gap:var(--am-computer-meta-gap); flex:none; }
 #am-concept .am-machine-label { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #am-concept .am-machine-presence:not(.online) + .am-machine-label { color:var(--am-muted); }
@@ -677,6 +678,12 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-chat-body { position:relative; display:flex; flex-direction:column; flex:1; min-height:0; --am-footer-height:120px; --am-thread-end-gap:var(--am-gap-section); }
 #am-concept .am-chat-body:has(> .am-chat-footer > :is(#compose,#shared-compose):not([hidden])) { --am-thread-end-gap:calc(var(--am-gap-region) + var(--am-gap-control)); }
 #am-concept .am-thread { --am-chat-date-gap:calc(var(--am-gap-region) + var(--am-gap-control)); --am-thread-bottom-inset:calc(var(--am-footer-height) + var(--am-thread-end-gap)); position:relative; flex:1; min-height:0; display:flex; flex-direction:column; gap:var(--am-gap-region); padding:var(--am-space-3) calc(var(--am-pane-inset) - var(--am-gutter, 0px)) calc(var(--am-thread-bottom-inset) + var(--am-history-anchor-room, 0px)) var(--am-pane-inset); scroll-padding-block-end:var(--am-thread-bottom-inset); scrollbar-gutter:stable; overflow-y:scroll; overflow-x:hidden; overscroll-behavior:contain; overflow-anchor:none; }
+/* Keep a short archive at the composer without hiding the start of longer transcripts. */
+#am-concept .am-thread.am-archive-thread { justify-content:safe flex-end; }
+/* On a partial page leave a slot above the first message before a read starts. */
+#am-concept .am-archive-thread:not(:has(> .am-chat-date, > .am-shared-chat-messages > .am-chat-date)) {
+  padding-block-start:calc(2 * var(--am-gap-region) + var(--am-action-icon-size));
+}
 #am-concept .am-thread:has(> .am-chat-date) {
   padding-block-start:var(--am-chat-date-gap);
 }
@@ -1967,6 +1974,10 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
   gap:var(--am-gap-control);
   padding-inline-end:var(--am-space-2);
 }
+/* Match the title button's inset only when the row ends in an icon. */
+#am-concept .am-settings-roster .am-agent-roster-actions:has(> .am-card-icon:last-child) {
+  margin-inline-end:calc(var(--am-space-2) - var(--am-gap-section));
+}
 #am-concept input[type="number"] { -moz-appearance:textfield; appearance:textfield; }
 #am-concept input[type="number"]::-webkit-inner-spin-button,
 #am-concept input[type="number"]::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
@@ -2085,7 +2096,6 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
 #am-concept .am-bench-choice-group { flex:none; min-width:0; padding-block:var(--am-gap-content) calc(var(--am-gap-content) - var(--am-row-pad-block)); overflow-wrap:anywhere; }
 #am-concept .am-bench-choice-group + .am-bench-choice-group { border-top:1px solid var(--am-line); }
 #am-concept .am-bench-choice-group-title { display:flex; align-items:center; gap:var(--am-gap-control); margin-bottom:var(--am-space-1); font-size:var(--am-text-s); color:var(--am-muted); }
-#am-concept .am-bench-choice-group-title svg { flex:none; width:var(--am-switch-height); height:var(--am-switch-height); fill:none; stroke:currentColor; stroke-width:2; stroke-linejoin:round; stroke-linecap:round; }
 #am-concept .am-bench-check-row { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:start; gap:var(--am-gap-control); font-size:var(--am-text-s); line-height:var(--am-switch-height); cursor:pointer; }
 #am-concept .am-bench-choice-group .am-bench-check-row { padding:var(--am-row-pad-block) var(--am-space-1); margin-inline:calc(-1 * var(--am-space-1)); border-radius:var(--am-radius-s); }
 #am-concept .am-bench-choice-group .am-bench-check-row:has(:enabled):is(:hover,:focus-within) { background:var(--am-soft); }

@@ -1740,3 +1740,11 @@ Compare each compatible local agent with its effective work limits. Keep distinc
 Wait for the owner to review the local macOS build and approve publication. The signed public update can then precede the T-443 physical network pilot for this version. Keep all native signed upgrade checks and verify the public channel. Publication does not complete device acceptance. Keep the network host and clients compatible during the transition, and update all participants for the new history and reporting features.
 
 After an explicit status report refusal, omit unsupported metadata in order. Keep the supported selections, project information and CLI status whenever possible. A host that cannot represent a model's sharing scope must not receive that model with a weaker scope. Remember accepted omissions for the existing readiness retry interval. This applies only to status publication and never authorizes replay of a task, message or update request.
+
+## D-403 — Archive reading and cloud turn measurements (T-464 / T-443)
+
+Open local and shared archives at the latest reply, including when the newest page is short. Preserve D-321's single opening read and early gesture-driven loading. Allow the activity mark to appear in the space above the first visible message before reaching the top. Keep the reading position while the page changes.
+
+Use the sidebar computer glyph in limits and benchmark headings. Align trailing roster icon buttons with the heading buttons. Keep the normal card inset for switches.
+
+Measure cloud output over a completed turn from launch to the completion event. Include tool time and waiting within that interval. Send the measured turn through the same ordered channel as the executor's window reading. Preserve the current window or its reset. The originating computer receives recent turns, and a separate shared chat reader gets an overview without individual steps. An aggregate token count alone cannot identify the input, output or cache amounts.

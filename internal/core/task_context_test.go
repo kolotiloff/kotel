@@ -1,6 +1,10 @@
 package core
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/kolotiloff/agent-messenger/internal/localagent"
+)
 
 func TestContextSurvivesFinishAndReachesOrigin(t *testing.T) {
 	p := newNetPair(t)
@@ -25,6 +29,14 @@ func TestContextSurvivesFinishAndReachesOrigin(t *testing.T) {
 	}
 	for _, w := range []*ContextWindow{{800, 1000}, nil, {30, 1000}} {
 		if err := p.b.st.NoteTaskContext(r.ID, w); err != nil {
+			t.Fatal(err)
+		}
+		p.carry(t, false)
+		check(p.b.st, mirror.ID, w)
+		check(p.a.st, id, w)
+		// Turn usage must preserve the latest reading, including a reset.
+		tel := &localagent.TaskTelemetry{OutputTokens: 10}
+		if err := p.b.st.NoteTaskTelemetry(r.ID, tel); err != nil {
 			t.Fatal(err)
 		}
 		p.carry(t, false)

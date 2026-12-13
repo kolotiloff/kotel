@@ -95,6 +95,12 @@ func TestSharedChatAcrossThreeClients(t *testing.T) {
 			if err := b.store.BindTaskSession(run, session); err != nil {
 				t.Fatal(err)
 			}
+			if err := b.store.NoteTaskContext(run, &core.ContextWindow{UsedTokens: 223, CapacityTokens: 475}); err != nil {
+				t.Fatal(err)
+			}
+			if err := b.recordCloudTaskTelemetry(firstRun, 4*time.Second, &core.TaskUsage{InputTokens: 200, CachedTokens: 120, OutputTokens: 40}); err != nil {
+				t.Fatal(err)
+			}
 			for i := 0; i < 52; i++ {
 				if err := b.store.AppendTaskRunItem(run, "text", "commentary", "Previous worker message", ""); err != nil {
 					t.Fatal(err)
@@ -164,6 +170,13 @@ func TestSharedChatAcrossThreeClients(t *testing.T) {
 			}
 			started := time.Now()
 			tail := read("", "", "")
+			originFeed, err := a.store.TaskFeed(id)
+			if err != nil || originFeed.Task.Telemetry == nil || len(originFeed.Task.Telemetry.Steps) != 1 || originFeed.Task.Telemetry.TokensPerSec != 10 {
+				t.Fatalf("missing turn at origin: %+v %v", originFeed.Task.Telemetry, err)
+			}
+			if tail.ContextWindow == nil || tail.ContextWindow.UsedTokens != 223 || tail.Telemetry == nil || tail.Telemetry.TokensPerSec != 10 || tail.Telemetry.CacheHitPercent != 60 || len(tail.Telemetry.Steps) != 0 {
+				t.Fatalf("shared overview: %+v %+v", tail.ContextWindow, tail.Telemetry)
+			}
 			rawTail, _ := json.Marshal(tail)
 			t.Logf("first page: %d JSON bytes, %v with 75ms loopback rounds", len(rawTail), time.Since(started))
 			if tail.State != "ready" || tail.Before == "" || tail.Parts[len(tail.Parts)-1].Item.Text != "Latest worker response" {

@@ -2410,7 +2410,7 @@ window.kotelWindowReady=(async () => {
   }));
   const serverIconPaths=['M4 3h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM4 14h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2ZM6 7h1M6 18h1'];
   function computerIcon(){
-    return svgIcon(['M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM12 17v3M8 20h8']);
+    return svgIcon(serverIconPaths);
   }
   function machinePresence(online,local=false,lastSeen=''){
     const mark=el('span',undefined,'am-machine-presence'+(online?' online':''));
@@ -4431,7 +4431,7 @@ window.kotelWindowReady=(async () => {
     menu.classList.toggle('has-rich',hasRich);
 
     const tabs=$('answer-telemetry-tabs');
-    tabs.hidden=!hasRich;
+    tabs.hidden=!hasUsage&&!hasSteps;
     const usageTabBtn=tabs.querySelector('[data-telemetry-tab="usage"]');
     const stepsTabBtn=tabs.querySelector('[data-telemetry-tab="steps"]');
     if(usageTabBtn)usageTabBtn.hidden=!hasUsage;
@@ -4455,8 +4455,10 @@ window.kotelWindowReady=(async () => {
     $('answer-context-summary').textContent=hasRich?tr('Окно контекста'):(tr('Контекстное окно')+' '+occupancy);
     if(task.agent==='cursor'&&!hasContext)$('answer-context-summary').textContent=tr('Grok Build не передал замер контекстного окна.');
     const spent=$('answer-task-total');
-    spent.hidden=hasRich||!task.usage;
-    spent.textContent=spent.hidden?'':tr('{tokens} по задаче').replace('{tokens}',tokensFull(task.usage.input_tokens+task.usage.output_tokens));
+    // Earlier shared cards only report a total. It cannot be attributed to input.
+    const total=task.usage?usageIn+usageOut:task.tokens;
+    spent.hidden=hasUsage||!(total>0);
+    spent.textContent=spent.hidden?'':tr('{tokens} по задаче').replace('{tokens}',tokensFull(total));
     const details=$('answer-context-count');
     details.textContent=count||(hasRich?occupancy:'');
     details.hidden=!details.textContent;
@@ -4464,6 +4466,7 @@ window.kotelWindowReady=(async () => {
     const kpis=$('answer-telemetry-kpis');
     kpis.hidden=!tel;
     if(tel){
+      $('answer-speed-label').textContent=task.agent&&task.agent!=='local'?tr('Скорость за ход'):tr('Скорость');
       $('answer-kpi-speed').textContent=formatTokRate(tel.tokens_per_sec);
       $('answer-kpi-avg').textContent=formatTokRate(tel.avg_tokens_per_sec||tel.tokens_per_sec);
       $('answer-kpi-ttft').textContent=formatTTFT(tel.ttft_ms);
@@ -4492,7 +4495,7 @@ window.kotelWindowReady=(async () => {
         row.append(left,el('span',tokensText(i.value),'am-telemetry-row-val'));
         return row;
       }));
-    }else if(hasContext&&hasRich){
+    }else if(hasContext){
       renderTelemetryBar(ctxBar,[
         {label:tr('Заполнено'),value:used,color:'#4c8bf5'},
         {label:tr('Свободно'),value:Math.max(capacity-used,0),color:'transparent'}
@@ -4641,6 +4644,7 @@ window.kotelWindowReady=(async () => {
     syncPaneExpansion();
     $('list-toggle').hidden=!view?.project||(!taskSidebarPreview&&tab!=='tasks');
     if(draftOpen){
+      thread.classList.remove('am-archive-thread');
       setChatOpening();
       closeSharedChat();
       if($('answer-add').getAttribute('aria-expanded')==='true')$('task-draft-add-menu').hidePopover();
@@ -4665,6 +4669,7 @@ window.kotelWindowReady=(async () => {
     const shared=sameProject?sharedSelection():null;
     const pending=(!sameProject&&!task)||!!(selectedTask&&!task)||!!(selectedShared&&!shared);
     const failed=chatOpenFailure?.scope===windowWatchScope()?chatOpenFailure:null;
+    thread.classList.toggle('am-archive-thread',!pending&&isArchiveTask(task||shared?.t));
     thread.setAttribute('aria-busy',String(pending&&!failed));
     $('compose').inert=pending;$('lost-bar').inert=pending;
     composerDictation?.sync();
@@ -4877,7 +4882,7 @@ window.kotelWindowReady=(async () => {
     const tokBtn=$('shared-tokens'),tokCount=$('shared-token-count');
     const hasSharedStats=Boolean(t.tokens>0||t.usage||t.telemetry||t.context_window||textLabel);
     if(hasSharedStats){
-      sharedTokenTask={...t,usage:t.usage||(t.tokens>0?{input_tokens:t.tokens,output_tokens:0}:null)};
+      sharedTokenTask=t;
       const speed=t.telemetry?.tokens_per_sec||t.telemetry?.avg_tokens_per_sec||0;
       if(speed>0){
         tokCount.textContent=formatTokRate(speed);
@@ -5013,15 +5018,18 @@ window.kotelWindowReady=(async () => {
     chatOpening.hidden=!label;
     if(label)chatOpening.setAttribute('aria-label',label);
   }
+  const historyLead=120;
   let historyLoading=null,historyAnchorRoom=0,historyAnchorRoute='';
   function syncHistoryLoading(){
     if(historyLoading)
-      historyLoading.loader.hidden=historyLoading.route!==historyScrollRoute()||taskThread.scrollTop>1;
+      historyLoading.loader.hidden=historyLoading.route!==historyScrollRoute()||taskThread.scrollTop>historyLoading.reveal;
   }
   function showHistoryLoading(){
     historyLoading?.loader.remove();
     const loader=activityLoader('am-history-loader-top',tr('Загружаем предыдущие сообщения…'));
-    const loading={loader,route:historyScrollRoute()};
+    // Prefetch early but reveal the mark only inside the space above the text.
+    const reveal=taskThread.classList.contains('am-archive-thread')?parseFloat(getComputedStyle(taskThread).rowGap):1;
+    const loading={loader,route:historyScrollRoute(),reveal};
     historyLoading=loading;
     syncHistoryLoading();
     taskThread.after(loader);
@@ -7757,7 +7765,8 @@ window.kotelWindowReady=(async () => {
       });
       if(!reported.length)continue;
       const group=el('section',undefined,'am-agent-limits-group');
-      const heading=el('h3',name);
+      const heading=el('h3');
+      heading.append(computerIcon(),el('span',name));
       if(stale)heading.append(el('span',tr('Устаревшие данные'),'am-small am-muted'));
       group.append(heading);
       for(const {agent,limit={}} of reported){
@@ -11743,7 +11752,6 @@ window.kotelWindowReady=(async () => {
     saveFeedPosition();
     toBottomState();
   },{passive:true});
-  const historyLead=120;
   let historyPull=0,historyRoute='',historyGestureAt=0,historyTouchY=0,historyGestureUsed=false,historyEdge=null;
   function historyScrollRoute(){
     if(draftOpen||tab!=='tasks')return '';

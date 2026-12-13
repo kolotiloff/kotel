@@ -182,6 +182,8 @@ if (require.main === module) (async()=>{
     await limits.getByText('Ожидаем новый замер',{exact:true}).waitFor();
     const localLimits=limits.locator('.am-agent-limits-group').filter({has:limitsPage.getByRole('heading',{name:'Мак',exact:true})});
     await localLimits.getByText('Grok Build',{exact:true}).waitFor();
+    assert.equal(await localLimits.locator('h3 > svg path').getAttribute('d'),
+      await limitsPage.locator('.am-machine-presence.online svg path').first().getAttribute('d'));
     assert.ok(limitChecks.includes('claude'));
     assert.equal(await limits.getByText('Claude Code',{exact:true}).count(),0);
     assert.equal(await limits.getByText('Google Antigravity',{exact:true}).count(),0);
@@ -888,6 +890,8 @@ if (require.main === module) (async()=>{
     const tokenMenu=preview.locator('#answer-token-menu');
     await tokenMenu.waitFor();
     assert.deepEqual(await tokenMenu.evaluate(insets),limitsInsets);
+    assert.equal(await tokenMenu.locator('#answer-context-bar .am-telemetry-seg').count(),2);
+    assert.equal(await tokenMenu.locator('#answer-telemetry-tabs').isVisible(),false);
     assert.deepEqual(await tokenMenu.locator('p:visible').allTextContents(),[
       'Контекстное окно 89\u00a0% заполнено',
       '212 тыс. / 238 тыс. токенов'

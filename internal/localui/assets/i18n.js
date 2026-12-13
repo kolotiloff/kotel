@@ -1480,6 +1480,7 @@ window.kotelSettingsReady=(async()=>{
   'Расход':'Usage',
   'Шаги':'Steps',
   'Скорость':'Speed',
+  'Скорость за ход':'Turn speed',
   'Средняя':'Average',
   'Первый токен':'First token',
   'Всего токенов':'Total tokens',

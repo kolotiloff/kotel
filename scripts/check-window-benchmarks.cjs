@@ -154,6 +154,21 @@ const errors = [];
         const button=row.querySelector('button')?.getBoundingClientRect();
         return {left:Math.round(title.x-rect.x),right:button?Math.round(rect.right-button.right):null,overflow:row.scrollWidth>row.clientWidth+1};
       }));
+      const insets=await page.locator('.am-local-roster-title:visible').evaluateAll(titles=>titles.flatMap(title=>{
+        const right=title.getBoundingClientRect().right;
+        const header=title.querySelector('button').getBoundingClientRect();
+        return [...title.parentElement.querySelectorAll('.am-agent-roster-actions > :last-child')].filter(n=>n.offsetWidth).map(last=>{
+          const rect=last.getBoundingClientRect();
+          return {id:title.id,icon:last.classList.contains('am-card-icon'),x:rect.right,header:header.right,right,width:rect.width};
+        });
+      }));
+      assert.ok(new Set(insets.filter(item=>item.icon).map(item=>item.id)).size>=4);
+      for(const {id,icon,x,header,right,width} of insets){
+        if(icon){
+          assert.equal(width,28,id);
+          assert.ok(Math.abs(x-header)<=1,id+' aligns the last button with the header');
+        }else assert.ok(Math.abs(right-x-16)<=1,id+' keeps the switch inset');
+      }
       assert.equal(rows[1].overflow,false);
       assert.equal(rows[1].left,rows[0].left);
       if(rows[0].right!==null)assert.equal(rows[1].right,rows[0].right);
@@ -446,6 +461,11 @@ const errors = [];
     if(process.env.SCREENSHOT_DIR)await create.screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-computers.png')});
     await page.locator('#bench-create-computer-menu').getByRole('option',{name:'Все',exact:true}).click();
     assert.equal(await choices.locator('.am-bench-choice-group').count(),3);
+    const groupIcons=await choices.locator('.am-bench-choice-group-title > svg path').evaluateAll(paths=>paths.map(p=>p.getAttribute('d')));
+    assert.ok(await choices.locator('.am-bench-choice-group-title > svg').evaluateAll(icons=>
+      icons.every(icon=>icon.getBoundingClientRect().width===parseFloat(getComputedStyle(icon).getPropertyValue('--am-computer-icon-size')))));
+    const machinePath=await page.evaluate(()=>window.__kotelLocalAPI.computerIcon().querySelector('path').getAttribute('d'));
+    assert.deepEqual(groupIcons,Array(3).fill(machinePath));
     const levels=choices.getByRole('group',{name:'Codex Luna 6'});
     assert.deepEqual(await levels.locator('label').allTextContents(),['Low','Medium','High']);
     assert.equal(await levels.getByRole('checkbox',{name:'High'}).isChecked(),true);

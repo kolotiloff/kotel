@@ -229,6 +229,15 @@ func TestCodexWorkerReportsItsDefaultModel(t *testing.T) {
 	if task.Model != "" || task.RanModel != "gpt-6.2-astra[effort=high]" {
 		t.Fatalf("default request and reported model: %+v", task)
 	}
+	feed, err := h.st.TaskFeed(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	window, tel := feed.Task.ContextWindow, feed.Task.Telemetry
+	if window == nil || window.UsedTokens != 223 || window.CapacityTokens != 475 || tel == nil ||
+		len(tel.Steps) != 1 || tel.OutputTokens != 40 || tel.CacheHitPercent != 60 {
+		t.Fatalf("independent window and turn measurements: %+v %+v", window, tel)
+	}
 	waitNoTaskReservations(t)
 	h.stop()
 }

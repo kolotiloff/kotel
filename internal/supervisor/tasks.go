@@ -354,8 +354,9 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 	defer close(lingerDone)
 
 	type readOutcome struct {
-		result adapters.TaskEventResult
-		err    error
+		result       adapters.TaskEventResult
+		err          error
+		turnDuration time.Duration
 	}
 	readDone := make(chan readOutcome, 1)
 	go func() {
@@ -364,6 +365,7 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 		watchingUsage := false
 		bound := false
 		var outputNoted time.Time
+		var turnDuration time.Duration
 		finalNoted := false
 		firstText := false
 		var firstStored, firstStoreError sync.Once
@@ -444,6 +446,7 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 			if result.Completed && !finalNoted {
 				// T-172: the worker's turn ended. If its process does not
 				// end too, say what keeps it; nothing is closed here.
+				turnDuration = time.Since(launched)
 				finalNoted = true
 				live.turnEnded.Store(true)
 				_ = s.store.NoteRunOutput(runID)
@@ -578,7 +581,7 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 			close(stopUsage)
 			<-usageDone
 		}
-		readDone <- readOutcome{result, readErr}
+		readDone <- readOutcome{result: result, err: readErr, turnDuration: turnDuration}
 	}()
 
 	cancelled := false
@@ -650,8 +653,10 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 			cost := u.Cost
 			ev.Usage.CostUSD = &cost
 		}
-		if task.Provider != "local" {
-			s.recordCloudTaskTelemetry(task.ID, launched, ev.Usage, result.ContextUsed, result.ContextCapacity)
+		if task.Provider != "local" && result.Completed && !result.Conflicting && result.Failure == "" && readErr == nil {
+			if err := s.recordCloudTaskTelemetry(run, read.turnDuration, ev.Usage); err != nil {
+				journal.Printf("run %s: cloud telemetry could not be stored: %v", runID, err)
+			}
 		}
 	}
 	ev.ProviderOK = result.Completed && !result.Conflicting && readErr == nil && result.Failure == ""

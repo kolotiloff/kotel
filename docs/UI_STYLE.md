@@ -23,6 +23,8 @@ Scale: 4, 8, 12, 16, 24 (`--am-space-1/2/3/4/6`). Pick the gap by meaning:
 | Popover menus | 8 px | 8 px |
 | Settings cards | 16 px | 16 px |
 
+In settings rosters, align the last compact icon button with the title action. The 28 px target ends 8 px inside the card, leaving the visible glyph about 16 px from the edge. A trailing switch keeps the full section inset. Computer headings in limits and benchmarks use the sidebar's computer glyph and size.
+
 Expanded efficiency details start 16 px inside the parent row and share its trailing edge. The 12 px inner inset aligns the first metric label with the model name. The detail table adds no extra padding at its outer edges.
 
 Window notices stay in the same upper corner when Settings opens. Omit the final period in short notices and composer statuses. Keep punctuation in explanatory text and keep the ellipsis on actions in progress. In a conversation, leave one content gap (12 px) between an inline connection warning or action error and the reply composer.
@@ -43,7 +45,7 @@ Composer microphone, send and Attach icons share an 18 px box and keep their ori
 
 Start the scrolling conversation below its tab. Center the date as the first item in the thread, with one region gap plus one control gap both above the date and before the opening message. If a resize would leave the opening date clipped while the thread follows the end, show the opening in full.
 
-While an older page is pending at the top edge, center the muted 16 px activity mark above the transcript, one region gap below the top of the chat viewport. Leave the transcript geometry in place. Opening a conversation shows the same mark on its own, with an accessible label. Respect reduced motion.
+Align short archives above the composer with the usual thread end gap. Leave room at the start of a partial archive page for the activity mark and a region gap on each side. While an older page is pending at the top edge, center the muted 16 px activity mark above the transcript, one region gap below the top of the chat viewport. Leave the transcript geometry in place. Opening a conversation shows the same mark on its own, with an accessible label. Respect reduced motion.
 
 Archive pagination centers the same activity mark in place of Show More while a request is pending. Use equal vertical space above and below the mark and keep the reading position during the request. Append newly loaded rows using the archive list gap. If the footer is still visible, reveal the first appended row.
 
