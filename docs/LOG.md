@@ -4,7 +4,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-12-13 — T-464 — Editable benchmark names and aligned results
 
-PR #387. Suggest a name on selection, preserve typed notes and limit the suggestion to the field length. Shorten long model names in equal-width legend buttons. Align missing results to the right and preserve scale geometry during comparisons. Checked the old report fixture, selection payloads, hover names, keyboard controls and comparison geometry in WebKit and Chromium. Local review is pending.
+PR #387. Suggest a name on selection, preserve typed notes and limit the suggestion to the field length. Shorten long model names in equal-width legend buttons. Preserve text-only archive labels without inferring a runner. Align missing results to the right and preserve scale geometry during comparisons. Checked the old report fixture, selection payloads, hover names, keyboard controls and comparison geometry in WebKit and Chromium. Local review is pending.
 
 ## 2026-12-13 — T-464 — Benchmark variant switches and chart labels
 

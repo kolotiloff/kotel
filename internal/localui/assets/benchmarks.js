@@ -709,9 +709,15 @@
         const prefix = api.providerName('local') + ' ';
         if (!name.startsWith(prefix)) name = prefix + name;
       }
-      const harness = runner ? [runner, p.harness_version].filter(Boolean).join(' ') : 'Kotel Harness';
-      const budget = steps && (window.amLocale === 'en-US' ? steps + (steps === 1 ? ' step' : ' steps') : ruPlural(steps, 'шаг', 'шага', 'шагов'));
-      details = [!picking && p.computer, p.engine, harness, budget].filter(Boolean).join(', ');
+      if (runner || p.engine || steps || choice?.name) {
+        const harness = runner ? [runner, p.harness_version].filter(Boolean).join(' ') : 'Kotel Harness';
+        const budget = steps && (window.amLocale === 'en-US' ? steps + (steps === 1 ? ' step' : ' steps') : ruPlural(steps, 'шаг', 'шага', 'шагов'));
+        details = [!picking && p.computer, p.engine, harness, budget].filter(Boolean).join(', ');
+      } else if (details) {
+        // A text-only snapshot can repeat the same suffix in both strings.
+        const tail = name.match(/ \(([^()]+)\)$/);
+        if (tail && details.split(', ').includes(tail[1])) name = name.slice(0, tail.index);
+      }
     }
     const suffix = details ? ' (' + details + ')' : '';
     return { name, suffix, full: name + suffix };

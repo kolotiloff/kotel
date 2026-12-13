@@ -547,6 +547,10 @@ const errors = [];
       'Kotel '+longModel+' (MacBook, MLX, Kotel Harness, 50 шагов)',
       'Kotel Orion (MacBook, llama.cpp, OpenCode 1.2.3)'
     ];
+    runs.push({...tied,id:'text-only',participants:[
+      {id:'a',local:true,label:'Orion High (llama.cpp)'},
+      {id:'b',local:true,label:'Orion Medium (MLX)',sub:'MacBook, MLX'}
+    ]});
     runs.push({...tied,id:'labels',participants:[
       {id:'a',local:true,computer:'MacBook',label:'Orion High (llama.cpp)',sub:'MacBook, llama.cpp',engine:'llama.cpp'},
       {...participants[0],id:'b',computer:'MacBook',sub:'MacBook, Облако'},
@@ -559,6 +563,9 @@ const errors = [];
     await page.click('#bench-close');
     await page.click('#bench-open');
     await page.locator('#bench-run-select option[value="tie"]').waitFor({state:'attached'});
+    await page.selectOption('#bench-run-select','text-only',{force:true});
+    assert.deepEqual(await page.locator('#bench-panel-bars .am-bench-group').first().locator('.am-bench-bar-label').allTextContents(),
+      ['Kotel Orion High (llama.cpp)','Kotel Orion Medium (MacBook, MLX)']);
     await page.selectOption('#bench-run-select','labels',{force:true});
     for(const mode of ['bars','perf']){
       await page.click('[data-bench-mode='+mode+']');
