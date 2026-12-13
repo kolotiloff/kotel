@@ -80,7 +80,7 @@ func TestLegacyLayoutAndAppearanceImportTogether(t *testing.T) {
 func TestPreferencesSurviveWindowReplacement(t *testing.T) {
 	root := t.TempDir()
 	handler := newDesktopHandler(actionHost, "secret", nil, nil, nil, Desktop{setupRoot: root})
-	for _, body := range []string{`{"messenger-theme":"dark","messenger-lang":"en","voice-mode":"hold"}`, `{"messenger-chat-font":"inter","kotel-sidebar-group":"agent"}`} {
+	for _, body := range []string{`{"messenger-theme":"dark","messenger-lang":"en","voice-mode":"hold"}`, `{"messenger-chat-font":"inter","kotel-sidebar-group":"agent","kotel-limits-computer":"pc1"}`} {
 		if got := postAction(handler, "window-preferences", body); got.Code != 200 {
 			t.Fatal(got.Code, got.Body.String())
 		}
@@ -102,7 +102,7 @@ func TestPreferencesSurviveWindowReplacement(t *testing.T) {
 	w = httptest.NewRecorder()
 	handler.ServeHTTP(w, req)
 	var values map[string]string
-	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &values) != nil || len(values) != 5 || values["messenger-theme"] != "dark" || values["voice-mode"] != "hold" {
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &values) != nil || len(values) != 6 || values["kotel-limits-computer"] != "pc1" || values["messenger-theme"] != "dark" || values["voice-mode"] != "hold" {
 		t.Fatal(w.Code, w.Body.String())
 	}
 }

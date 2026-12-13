@@ -257,6 +257,12 @@ const shots = process.env.SCREENSHOT_DIR;
     assert.equal(await page.locator('#answer-context-breakdown .am-telemetry-row').count(),2);
     assert.equal(await page.locator('#answer-context-bar > :last-child').evaluate(node=>node.style.flexGrow),'680');
     assert.equal(await page.locator('#answer-kpi-ttft').isVisible(),false);
+    const tokenMenu=page.locator('#answer-token-menu');
+    const menuRect=await tokenMenu.boundingBox();
+    await tokenMenu.locator('[data-telemetry-tab=usage]').click();
+    assert.deepEqual(await tokenMenu.boundingBox(),menuRect);
+    await tokenMenu.locator('[data-telemetry-tab=overview]').click();
+    assert.deepEqual(await tokenMenu.boundingBox(),menuRect);
     await page.keyboard.press('Escape');
     const composerStyles = id => page.locator(id + ' .am-compose-field').evaluate(field => {
       const {backgroundColor, borderTopWidth, borderTopLeftRadius, paddingLeft} = getComputedStyle(field);

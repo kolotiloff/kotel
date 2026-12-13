@@ -89,6 +89,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await header.click({button:'right'});
     await menu.getByRole('menuitem',{name:'Проверить обновления'}).waitFor();
     assert.equal(await card.getByRole('button',{name:'Обновить версию'}).count(),0);
+    assert.deepEqual(await menu.getByRole('menuitem').allTextContents(),['Проверить обновления'],'sidebar has no management actions on the host');
     const oldVersion=peer.version;
     peer.version=published;
     await menu.getByRole('menuitem',{name:'Проверить обновления'}).click();
@@ -326,8 +327,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.setViewportSize({width:820,height:640});
     await page.waitForFunction(()=>{
       const button=document.getElementById('settings-close').getBoundingClientRect();
-      const stack=document.getElementById('notices').getBoundingClientRect();
-      return stack.bottom>button.top&&stack.top<button.bottom&&stack.right<button.left;
+      const card=document.querySelector('#notice-cards .am-notice').getBoundingClientRect();
+      return Math.abs(innerWidth-16-card.right)<1 && card.top>=button.bottom;
     });
     await page.setViewportSize({width:1120,height:720});
     await page.waitForFunction(()=>document.getElementById('notices').getBoundingClientRect().right===innerWidth-16);

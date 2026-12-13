@@ -580,7 +580,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private var preferencesKey: String {
         "windowPreferences." + (UserDefaults.standard.string(forKey: "dataRoot") ?? "default")
     }
-    private static let windowPreferenceKeys = ["kotel-task-panes", "kotel-active-pane", "kotel-pane-layout", "messenger-notice-dismissal", "kotel-conversation-audio"]
+    private static let windowPreferenceKeys = ["kotel-task-panes", "kotel-active-pane", "kotel-pane-layout", "kotel-limits-computer", "messenger-notice-dismissal", "kotel-conversation-audio"]
     func refreshPageScripts(_ controller: WKUserContentController) {
         let defaults = UserDefaults.standard
         // Missing native choices must not override an explicit browser choice

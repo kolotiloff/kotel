@@ -150,11 +150,6 @@
     container.querySelectorAll('.am-field-invalid').forEach((n) => n.classList.remove('am-field-invalid'));
   }
 
-  function notifyMessage(text) {
-    const b = bridge();
-    if (b && b.showError) b.showError(text ? { message: text } : null);
-  }
-
   function makeID(prefix) {
     const rand = Math.random().toString(36).slice(2, 10);
     return prefix + '-' + Date.now().toString(36) + '-' + rand;
@@ -802,8 +797,6 @@
     const isManaged = dialogMode === 'managed';
     const tabManaged = $('local-ep-tab-managed');
     const tabRemote = $('local-ep-tab-remote');
-    const tablist = tabManaged?.parentElement;
-    if (tablist) tablist.style.setProperty('--am-selected-segment', isManaged ? '0' : '1');
     if (tabManaged) {
       tabManaged.setAttribute('aria-selected', String(isManaged));
       tabManaged.tabIndex = isManaged ? 0 : -1;
@@ -929,9 +922,9 @@
         }
         if (ctxNote) {
           if (applyValues && info.context_length > defaultMaxCtx) {
-            ctxNote.textContent = 'Максимум модели: ' + info.context_length.toLocaleString('ru-RU') + ' (подставлено ' + suggested.toLocaleString('ru-RU') + ' для экономии VRAM)';
+            ctxNote.textContent = 'Максимум модели: ' + info.context_length + ' (подставлено ' + suggested + ' для экономии VRAM)';
           } else {
-            ctxNote.textContent = 'Максимум модели: ' + info.context_length.toLocaleString('ru-RU');
+            ctxNote.textContent = 'Максимум модели: ' + info.context_length;
           }
         }
       }
@@ -957,7 +950,7 @@
         }
         inspectModelFile(res.path, true);
       } else if (res && res.detail) {
-        notifyMessage(res.detail);
+        b.showError(Error(res.detail));
       }
     } catch (err) {
       if (b.showError) b.showError(err);
@@ -969,20 +962,22 @@
     if (!b || !ep || checkingEndpoints.has(ep.id)) return;
     checkingEndpoints.add(ep.id);
     render();
+    const key = 'probe-' + ep.id;
+    const notify = (kind, text) => b.addNotice(key + '-' + Date.now(), kind, ep.name || tr('Проверка модели'), text, null, key);
     try {
       const res = await b.postAPI('/api/local-endpoint-probe', ep, 30000);
       const r = res.result || {};
-      const prefix = ep.name ? (ep.name + ': ') : '';
-      if (r.ok) {
-        const parts = [r.tool_calling_ok ? 'подключение и инструменты работают' : 'модель отвечает, вызов инструментов не подтверждён'];
-        if (r.ttft_ms) parts.push('TTFT ' + r.ttft_ms + ' мс');
-        if (r.tokens_per_sec) parts.push(r.tokens_per_sec.toFixed(1) + ' tok/s');
-        notifyMessage(prefix + parts.join(', '));
-      } else {
-        notifyMessage(prefix + (r.error || 'проверка не пройдена'));
+      if (!r.ok) {
+        notify('bad', r.error || tr('Не удалось проверить модель'));
+        return;
       }
+      const parts = [r.tool_calling_ok ? tr('Подключение и инструменты работают') : tr('Модель отвечает, но работа инструментов не подтверждена')];
+      if (r.ttft_ms) parts.push(tr('Первый токен') + ' ' + (r.ttft_ms / 1000).toLocaleString(window.amLocale, {maximumFractionDigits: 2}) + ' ' + tr('с'));
+      if (r.tokens_per_sec) parts.push(r.tokens_per_sec.toLocaleString(window.amLocale, {maximumFractionDigits: 1}) + ' ' + tr('ток/с'));
+      notify(r.tool_calling_ok ? 'good' : 'warning', parts.join(', '));
     } catch (err) {
-      if (b.showError) b.showError(err);
+      if (err.command || err.hint) b.showError(err);
+      else notify('bad', err.message);
     } finally {
       checkingEndpoints.delete(ep.id);
       render();
@@ -1145,8 +1140,6 @@
     const isLocal = tab === 'local';
     const cloudTab = $('agents-tab-cloud');
     const localTab = $('agents-tab-local');
-    const tablist = cloudTab?.parentElement;
-    if (tablist) tablist.style.setProperty('--am-selected-segment', isLocal ? '1' : '0');
     const cloudPanel = $('agents-cloud-panel');
     const localPanel = $('local-agents-section');
     if (cloudTab) {

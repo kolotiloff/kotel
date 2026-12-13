@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-13 — T-464 / T-443 — Computer menus, selections and status feedback
+
+Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). WebKit and Chromium exercised My Network and sidebar menus, confirmation and cancellation, roster hover, saved peer selection across origins, telemetry panel bounds, tab labels, model checks and repeated download notices. The settings language picker reproduced a transient dialog focus outline in WebKit. The fix leaves keyboard focus on controls visible. The model form now shows context capacity in plain digits. Fixtures covered online and offline computers. No live network changes, inference or release.
+
 ## 2026-12-13 — T-464 / T-443 — Benchmark messages and measurement labels
 
 Codex continued [PR #387](https://github.com/kolotiloff/kotel/pull/387). WebKit and Chromium verified regular labels, semibold values, missing programs and repeated tool failures in old reports. Current and shared summaries distinguish unscored tasks from real zeroes. The local review continues. No release or new inference.

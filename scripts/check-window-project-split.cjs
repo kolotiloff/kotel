@@ -319,6 +319,9 @@ if (require.main === module) (async()=>{
     grokSignedIn=false;
     await limitsButton.click();
     await limits.waitFor();
+    assert.equal(await limitsPage.inputValue('#limits-computer'),'limits-5');
+    assert.equal(await unknownLimits.count(),1);
+    await select(limitsPage,'limits-computer','Этот компьютер');
     assert.equal(await limitsPage.inputValue('#limits-computer'),'local');
     assert.equal(await loading.count(),0);
     assert.equal(await localLimits.getByText('Grok Build',{exact:true}).count(),1);
@@ -1170,7 +1173,7 @@ if (require.main === module) (async()=>{
         const cursor=result.peers.find(peer=>peer.id==='pc1').agents.find(agent=>agent.agent==='cursor');
         cursor.models.push(...Array.from({length:12},(_,index)=>'test-model-'+index));
         if(draftHostsNetwork){
-          Object.assign(result.host,{running:true,scope:'lan'});
+          Object.assign(result.host,{running:true,scope:'lan',addresses:['192.0.2.10:47100']});
           Object.assign(result.peers.find(peer=>peer.id==='vps'),{host:false,version:'1.0.8-preview.110'});
           delete result.peers.find(peer=>peer.id==='pc2').version;
           result.peers.find(peer=>peer.id==='linux').age=100;
@@ -1559,10 +1562,10 @@ if (require.main === module) (async()=>{
             const heading=card.querySelector('h3').getBoundingClientRect();
             const row=card.querySelector('tbody tr');
             const first=row.cells[0], last=row.cells[row.cells.length-1];
-            return [first.getBoundingClientRect().left-heading.left,
-              heading.right-last.getBoundingClientRect().right,
-              getComputedStyle(first).paddingInlineStart,getComputedStyle(last).paddingInlineEnd];
-          }),[0,0,'0px','0px']);
+            return [first.firstElementChild.getBoundingClientRect().left-heading.left,
+              heading.right-last.getBoundingClientRect().right+parseFloat(getComputedStyle(last).paddingInlineEnd),
+              row.nextElementSibling.getBoundingClientRect().top-row.getBoundingClientRect().top];
+          }),[0,0,33]);
           const computer=name=>roster.getByRole('row').filter({hasText:name});
           const names=roster.locator('.am-network-roster-name > :last-child');
           const version=row=>row.getByRole('cell').nth(1);
@@ -1575,10 +1578,15 @@ if (require.main === module) (async()=>{
           await draftPage.locator('#confirm-cancel').click();
           const status=peer.getByText('В сети',{exact:true});
           const cellBackgrounds=()=>peer.getByRole('cell').evaluateAll(cells=>cells.map(cell=>getComputedStyle(cell).backgroundColor));
+          // WebKit can return focus to the row after the confirmation closes.
+          await draftPage.locator('#settings-close').focus();
           await draftPage.mouse.move(0,0);
           const idleBackgrounds=await cellBackgrounds();
+          assert.deepEqual(idleBackgrounds,Array(3).fill('rgba(0, 0, 0, 0)'));
           await status.hover();
-          assert.deepEqual(await cellBackgrounds(),idleBackgrounds);
+          const highlighted=await cellBackgrounds();
+          assert.notDeepEqual(highlighted,idleBackgrounds);
+          assert.equal(new Set(highlighted).size,1);
           const arrowBackground=()=>arrow.evaluate(button=>getComputedStyle(button).backgroundColor);
           // Closing the dialog can return keyboard focus to the update button.
           await arrow.evaluate(button=>button.blur());
@@ -1587,8 +1595,11 @@ if (require.main === module) (async()=>{
           assert.notEqual(await arrowBackground(),idleArrow);
           assert.deepEqual(await cellBackgrounds(),idleBackgrounds);
           await status.click({button:'right'});
-          assert.equal(await menu.count(),0);
-          assert.equal(await peer.getAttribute('tabindex'),null);
+          assert.equal(await peer.getAttribute('tabindex'),'0');
+          assert.deepEqual(await menu.getByRole('menuitem').allTextContents(),['Обновить версию']);
+          await menu.getByRole('menuitem',{name:'Обновить версию'}).click();
+          await draftPage.locator('#confirm-dialog').getByText('Обновить ПК-1 до v1.0.10?').waitFor();
+          await draftPage.locator('#confirm-cancel').click();
           assert.equal(await version(computer('Мак')).textContent(),'v1.0.9');
           assert.equal(await version(peer).textContent(),'v1.0.5');
           await arrow.press('Enter');
@@ -1602,7 +1613,32 @@ if (require.main === module) (async()=>{
           assert.equal(await version(computer('Ноут-Linux')).textContent(),'v1.0.5');
           assert.equal(await computer('Ноут-Linux').getByRole('button',{name:'Обновить версию'}).count(),0);
           await computer('Ноут-Linux').click({button:'right'});
-          assert.equal(await menu.count(),0);
+          assert.deepEqual(await menu.getByRole('menuitem').allTextContents(),['Переименовать компьютер','Удалить из сети']);
+          assert.ok(await menu.evaluate(root=>{
+            const positions=[...root.children].map(row=>{
+              const text=document.createRange();
+              text.selectNodeContents(row.firstChild);
+              return text.getBoundingClientRect().left-root.getBoundingClientRect().left;
+            });
+            return positions.length===4&&positions.every(x=>Math.abs(x-17)<1);
+          }));
+          await draftPage.keyboard.press('Escape');
+          await peer.press('Shift+F10');
+          assert.deepEqual(await menu.getByRole('menuitem').allTextContents(),
+            ['Переименовать компьютер','Перенести сервер сюда','Удалить из сети','Обновить версию']);
+          await draftPage.keyboard.press('Escape');
+          assert.ok(await peer.evaluate(row=>document.activeElement===row));
+          await draftPage.locator('#settings-close').focus();
+          await peer.hover();
+          if(process.env.SCREENSHOT_DIR)await rosterCard.screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-network-hover.png')});
+          for(const [action,title] of [['Перенести сервер сюда','Перенести сервер моей сети?'],['Удалить из сети','Удалить компьютер из сети?']]){
+            await peer.click({button:'right'});
+            if(process.env.SCREENSHOT_DIR&&action==='Перенести сервер сюда')
+              await draftPage.screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-network-menu.png')});
+            await menu.getByRole('menuitem',{name:action}).click();
+            await draftPage.locator('#confirm-dialog').getByText(title,{exact:true}).waitFor();
+            await draftPage.locator('#confirm-cancel').click();
+          }
           const onlineStatus=roster.getByText('В сети',{exact:true}).first();
           const offlineStatus=roster.getByText('Не в сети',{exact:true});
           const usesColor=(node,token)=>{
@@ -1718,7 +1754,11 @@ if (require.main === module) (async()=>{
         const first=await items.nth(0).boundingBox(),second=await items.nth(1).boundingBox();
         if(group==='.am-stats-periods'){
           assert.ok(Math.abs(second.x-first.x-first.width)<1);
-          assert.ok(Math.abs(first.width-second.width)<1);
+          assert.ok(await items.evaluateAll(buttons=>buttons.every(button=>{
+            const label=document.createRange();
+            label.selectNodeContents(button);
+            return Math.abs(button.getBoundingClientRect().width-label.getBoundingClientRect().width-32)<1;
+          })));
           assert.equal(await standaloneStats.locator(group).evaluate(node=>node.classList.contains('am-segmented-tabs')),true);
         }else assert.equal(second.x-first.x-first.width,8);
       }
@@ -1734,7 +1774,7 @@ if (require.main === module) (async()=>{
       ]);
       const chosenPeriod=standaloneStats.locator('[data-period="'+period+'"][aria-pressed=true]');
       await chosenPeriod.waitFor();
-      assert.equal(await chosenPeriod.evaluate(node=>+node.parentNode.style.getPropertyValue('--am-selected-segment')===[...node.parentNode.children].indexOf(node)),true);
+      assert.equal(await chosenPeriod.evaluate(node=>Math.abs(parseFloat(getComputedStyle(node,'::before').width)-node.getBoundingClientRect().width)<1),true);
       assert.deepEqual(await toolbar.boundingBox(),toolbarPosition);
       await select(draftPage,'stats-project','Инструменты');
       await select(draftPage,'stats-computer','ПК-1');

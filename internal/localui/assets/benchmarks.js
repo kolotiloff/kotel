@@ -535,10 +535,6 @@
 
   function setMode(next) {
     state.mode = next;
-    const order = ['bars', 'perf', 'history', 'profiles'];
-    const idx = Math.max(0, order.indexOf(next));
-    const tablist = document.querySelector('.am-bench-mode-tabs');
-    if (tablist) tablist.style.setProperty('--am-selected-segment', String(idx));
     document.querySelectorAll('[data-bench-mode]').forEach((btn) => {
       const active = btn.dataset.benchMode === next;
       btn.setAttribute('aria-selected', String(active));

@@ -494,7 +494,7 @@ window.kotelWindowReady=(async () => {
   }
   const noticePreference='messenger-notice-dismissal';
   let noticeMode=recall(noticePreference)||'automatic';
-  const {addNotice,progressNotice,updateNotice,placeNoticesLayer,noticeIcon,renderNotices,
+  const {addNotice,progressNotice,updateNotice,placeNoticesLayer,protectDialogClose,noticeIcon,renderNotices,
     updateNoticeTooltips,setWindowNotice,rescheduleNotices}=window.createWindowNotices({
     $,el,remember,paneHost,activityMark,updateProgressIcon,noticeDuration,
     getTab:()=>tab,getMode:()=>noticeMode,closeIcon:()=>svgIcon(closeIconPaths)
@@ -524,7 +524,7 @@ window.kotelWindowReady=(async () => {
       chip.append(toastClose(()=>showNotice(null)));
       box.append(chip);
     }
-    if(!actionError)return;
+    if(!actionError){protectDialogClose();return;}
     const chip=toastChip('bad','error');chip.append(el('span',statusCaption(actionError.text),'am-toast-text'));if(actionError.hint)chip.title=actionError.hint;
     if(actionError.command){
       const command=actionError.command,copy=el('button',tr('Скопировать команду'));copy.type='button';copy.title=command;
@@ -533,6 +533,7 @@ window.kotelWindowReady=(async () => {
     }
     chip.append(toastClose(()=>showError(null)));
     box.append(chip);
+    protectDialogClose();
   }
   function statusCaption(text){
     return text.trimEnd().replace(/([^.…])\.$/,'$1');
@@ -1807,19 +1808,36 @@ window.kotelWindowReady=(async () => {
       await serverAction({action:'server-transfer',device:peer.id},networkActionSection(),'');
     });
   }
-  function deviceMenu(d,x,y,can){
-    const peer=(server?.peers||[]).find(other=>other.id===d.id);
-    if(!peer)return;
-    const items=[];
-    const add=(text,pick)=>items.push({text,pick});
-    if(canManageNetwork()){
-      add(tr('Переименовать компьютер'),()=>renamePeerComputer(peer));
-      if(!peer.host&&peerConnected(peer))add(tr('Перенести сервер сюда'),()=>confirmTransferServer(peer));
-      if(!peer.host)add(tr('Удалить из сети'),()=>confirmRemovePeer(peer));
-    }else if(can?.revoke){
-      add(tr('Удалить из сети'),()=>confirmRemovePeer(peer));
+  // Management actions belong to My Network only. Both views use the same update footer.
+  function bindComputerMenu(target,device,surface=target){
+    function open(x,y){
+      const peer=device==='local'?null:server?.peers?.find(other=>other.id===device);
+      if(!peer&&device!=='local')return;
+      const items=[];
+      if(peer&&target.closest('#team-local-roster')){
+        const add=(text,pick)=>items.push({text,pick});
+        const manage=canManageNetwork();
+        if(manage)add(tr('Переименовать компьютер'),()=>renamePeerComputer(peer));
+        if(!peer.host){
+          if(manage&&peerConnected(peer))add(tr('Перенести сервер сюда'),()=>confirmTransferServer(peer));
+          if(manage||server?.host?.devices?.some(d=>d.id===device&&!d.revoked_at))
+            add(tr('Удалить из сети'),()=>confirmRemovePeer(peer));
+        }
+      }
+      popMenu(x,y,items,null,device,target);
     }
-    popMenu(x,y,items,null,peer.id);
+    target.setAttribute('aria-haspopup','menu');
+    surface.addEventListener('contextmenu',event=>{
+      if(event.defaultPrevented)return;
+      event.preventDefault();
+      open(event.clientX,event.clientY);
+    });
+    target.addEventListener('keydown',event=>{
+      if(event.defaultPrevented||(event.key!=='ContextMenu'&&!(event.shiftKey&&event.key==='F10')))return;
+      event.preventDefault();
+      const bounds=target.getBoundingClientRect();
+      open(bounds.left,bounds.bottom);
+    });
   }
   function renderDeviceMenuFooter(footer=$('device-menu')?.matches(':popover-open')?$('device-menu').querySelector('.am-context-device'):null){
     if(!footer)return;
@@ -2003,7 +2021,7 @@ window.kotelWindowReady=(async () => {
   function downloadNotice(id,title,error='',version=''){
     if(paneHost)return;
     const text=error||tr('Установлено')+(version?' '+version:'');
-    addNotice('download-'+id+'-'+Date.now(),error?'bad':'good',title,text);
+    addNotice('download-'+id+'-'+Date.now(),error?'bad':'good',title,text,null,'download-'+id);
   }
   function collectNotices(){
     // T-129: the background program was started inside an agent's sandbox.
@@ -2721,20 +2739,8 @@ window.kotelWindowReady=(async () => {
       head.append(localMeta);machine.append(head,body);
     }
     head.tabIndex=0;
-    head.addEventListener('contextmenu',event=>{
-      event.preventDefault();popMenu(event.clientX,event.clientY,[],null,'local');
-    });
-    head.addEventListener('keydown',event=>{
-      if(event.target!==head||!(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10')))return;
-      event.preventDefault();
-      const bounds=head.getBoundingClientRect();
-      popMenu(bounds.left,bounds.bottom,[],null,'local');
-    });
+    bindComputerMenu(head,'local');
     box.append(machine);
-    // The other computers of this computer's network, with their agents.
-    // Only the computer that runs the server can revoke one, from the
-    // right-click menu.
-    const hosted=new Set((server?.host?.devices||[]).filter(d=>!d.revoked_at).map(d=>d.id));
     for(const peer of server?.peers||[]){
       const fresh=peerFresh(peer),connected=peerConnected(peer);
       const card=el('div',undefined,'am-machine-card am-peer-card');card.dataset.peer=peer.id;if(peer.host)card.dataset.host='';pickable(card,peer.id,peerOrderKey(peer));
@@ -2761,16 +2767,6 @@ window.kotelWindowReady=(async () => {
         if(installed)meta.append(el('span',versionName(installed),'am-version am-machine-version'));
       }
       const peerBody=el('div',undefined,'am-machine-body');
-      if(revokeAsk===peer.id&&hosted.has(peer.id)){
-        name.append(meta);card.append(name,peerBody);
-        peerBody.append(el('p',tr('Отозвать устройство? Вернуть его можно только новым приглашением.'),'am-small am-muted'));
-        const actions=el('div',undefined,'am-actions am-device-confirm');
-        const yes=el('button',tr('Отозвать'),'am-danger');yes.type='button';yes.dataset.key='revoke-yes-'+peer.id;
-        yes.addEventListener('click',()=>{revokeAsk='';serverAction({action:'revoke',device:peer.id},'host','');});
-        const no=el('button',tr('Отмена'));no.type='button';
-        no.addEventListener('click',()=>{revokeAsk='';renderMachines();$('machines').querySelector('[data-key="'+CSS.escape('revoke-'+peer.id)+'"]')?.focus();});
-        actions.append(no,yes);peerBody.append(actions);box.append(card);continue;
-      }
       if(sidebarTasks){
         peerBody.className='am-sidebar-tasks';
         if(!projectFirst)sidebarTaskRows(peerBody,name,card,peer.id,sidebarTasks.get(peer.id));
@@ -2786,14 +2782,10 @@ window.kotelWindowReady=(async () => {
         peerBody.append(el('p',peer.last_seen?tr('Был на связи ')+stamp(peer.last_seen):tr('Ещё не выходил на связь'),'am-small am-muted'));
       }
       if(!projectActivity.length){name.append(meta);card.append(name,peerBody);}
-      const can={revoke:hosted.has(peer.id)};
       card.classList.add('am-device-card');
-      if(can.revoke)card.dataset.key='revoke-'+peer.id;
       const menuTarget=taskSidebarPreview?name:card;
       menuTarget.tabIndex=0;
-      if(!menuTarget.title)menuTarget.title=tr('Щёлкните правой кнопкой мыши, чтобы открыть меню');
-      card.addEventListener('contextmenu',event=>{if(!event.defaultPrevented){event.preventDefault();deviceMenu(peer,event.clientX,event.clientY,can);}});
-      menuTarget.addEventListener('keydown',event=>{if(event.target===menuTarget&&(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10'))){event.preventDefault();const r=menuTarget.getBoundingClientRect();deviceMenu(peer,r.left+16,r.top+24,can);}});
+      bindComputerMenu(menuTarget,peer.id,card);
       box.append(card);
     }
     const rank=new Map(machineOrder.map((key,index)=>[key,index]));
@@ -2838,21 +2830,8 @@ window.kotelWindowReady=(async () => {
           }
           const body=el('div',undefined,'am-sidebar-tasks');
           sidebarTaskRows(body,heading,card,computer,items,name);
-          function openMenu(x,y){
-            const peer=server?.peers?.find(item=>item.id===computer);
-            if(peer)deviceMenu(peer,x,y,{revoke:false});
-            else if(computer==='local')popMenu(x,y,[],null,'local');
-          }
-          heading.addEventListener('contextmenu',event=>{
-            event.preventDefault();
-            openMenu(event.clientX,event.clientY);
-          });
-          heading.addEventListener('keydown',event=>{
-            if(event.key!=='ContextMenu'&&!(event.shiftKey&&event.key==='F10'))return;
-            event.preventDefault();
-            const bounds=heading.getBoundingClientRect();
-            openMenu(bounds.left,bounds.bottom);
-          });
+          if(computer==='local'||server?.peers?.some(item=>item.id===computer))
+            bindComputerMenu(heading,computer);
           card.append(heading,body);
           rows.append(card);
         }
@@ -4188,27 +4167,18 @@ window.kotelWindowReady=(async () => {
     return items;
   }
   let composerTelemetryTab='overview';
-  function setComposerTelemetryTab(name,reposition=true){
+  function setComposerTelemetryTab(name){
     const tabs=$('answer-telemetry-tabs');
     const buttons=[...tabs.querySelectorAll('[data-telemetry-tab]')];
     const target=buttons.find(b=>b.dataset.telemetryTab===name&&!b.hidden)?name:'overview';
     composerTelemetryTab=target;
-    const visible=buttons.filter(b=>!b.hidden);
-    const activeIdx=Math.max(0,visible.findIndex(b=>b.dataset.telemetryTab===target));
-    tabs.style.setProperty('--am-segment-count',String(Math.max(visible.length,1)));
-    tabs.style.setProperty('--am-selected-segment',String(activeIdx));
     for(const btn of buttons){
       const active=btn.dataset.telemetryTab===target;
       btn.setAttribute('aria-selected',String(active));
       btn.tabIndex=active?0:-1;
-    }
-    $('answer-telemetry-overview').hidden=target!=='overview';
-    $('answer-telemetry-usage').hidden=target!=='usage';
-    $('answer-telemetry-steps').hidden=target!=='steps';
-    const menu=$('answer-token-menu'),trigger=activeTokenTrigger||$('answer-tokens');
-    if(reposition&&menu.matches(':popover-open')){
-      menu.scrollTop=0;
-      positionPopover(menu,trigger,null,true);
+      const panel=$('answer-telemetry-'+btn.dataset.telemetryTab);
+      panel.hidden=btn.hidden;
+      panel.toggleAttribute('inert',!active);
     }
   }
   let activeTokenTrigger=null,sharedTokenTask=null;
@@ -4229,7 +4199,7 @@ window.kotelWindowReady=(async () => {
     tabs.addEventListener('click',event=>{
       const btn=event.target.closest('button[data-telemetry-tab]');
       if(!btn||btn.hidden)return;
-      setComposerTelemetryTab(btn.dataset.telemetryTab,true);
+      setComposerTelemetryTab(btn.dataset.telemetryTab);
     });
     menu.addEventListener('toggle',()=>{
       const open=menu.matches(':popover-open');
@@ -4485,7 +4455,7 @@ window.kotelWindowReady=(async () => {
     const stepsTabBtn=tabs.querySelector('[data-telemetry-tab="steps"]');
     if(usageTabBtn)usageTabBtn.hidden=!hasUsage;
     if(stepsTabBtn)stepsTabBtn.hidden=!hasSteps;
-    setComposerTelemetryTab(hasRich?composerTelemetryTab:'overview',false);
+    setComposerTelemetryTab(hasRich?composerTelemetryTab:'overview');
 
     const progress=$('answer-context-progress');
     progress.toggleAttribute('hidden',!hasContext);
@@ -7733,6 +7703,7 @@ window.kotelWindowReady=(async () => {
   }
   const limitsTrigger=$('limits-open'),limitsMenu=$('agent-limits'),limitsComputer=$('limits-computer'),limitsBody=$('agent-limits-body');
   const limitsFilter=enhanceSelect(limitsComputer);
+  let limitComputerID=recall('kotel-limits-computer')||'local';
   function limitCard({agent,limit={}},stale,now){
     const provider=el('section',undefined,'am-agent-limits-provider');
     const head=el('header'),plan=limitPlan(limit);
@@ -7798,7 +7769,13 @@ window.kotelWindowReady=(async () => {
     const now=Date.now(),scrollTop=limitsBody.scrollTop;
     const options=computerOptions();
     options[0]=['local',tr('Этот компьютер')];
-    const id=options.some(([id])=>id===limitsComputer.value)?limitsComputer.value:'local';
+    // A peer can be missing while the roster loads. Never replace an
+    // explicit choice with this machine's readings during that interval.
+    const id=limitComputerID;
+    if(!options.some(([value])=>value===id)){
+      const last=limitsComputer.selectedOptions[0];
+      options.push([id,last?.value===id?last.textContent:tr('Выбранный компьютер')]);
+    }
     projectOptions(limitsComputer,options,id);
     selectViews.get(limitsComputer.id).sync();
     limitsFilter.setAttribute('aria-label',tr('Фильтр по компьютеру')+', '+limitsComputer.selectedOptions[0].textContent);
@@ -7829,6 +7806,8 @@ window.kotelWindowReady=(async () => {
     if(limitsMenu.matches(':popover-open'))positionPopover(limitsMenu,limitsTrigger,360,false,true);
   }
   limitsComputer.addEventListener('change',()=>{
+    limitComputerID=limitsComputer.value;
+    remember('kotel-limits-computer',limitComputerID);
     limitsBody.scrollTop=0;
     renderAgentLimits();
     limitsFilter.focus({preventScroll:true});
@@ -7840,7 +7819,6 @@ window.kotelWindowReady=(async () => {
       const checkedAt=localLimitCheck(a)?.checked_at;
       if(!checkedAt||Date.now()-Date.parse(checkedAt)>60000)checkCard(a.agent,true);
     }
-    limitsComputer.value='local';
     limitsBody.scrollTop=0;
     renderAgentLimits();
     limitsMenu.showPopover();
@@ -8772,10 +8750,9 @@ window.kotelWindowReady=(async () => {
   }
   function renderStats(){
     $('stats-export').disabled=!project||statsExporting;
-    root.querySelectorAll('[data-period]').forEach((b,index)=>{
+    root.querySelectorAll('[data-period]').forEach(b=>{
       const selected=b.dataset.period===statsPeriod;
       b.setAttribute('aria-pressed',String(selected));
-      if(selected)b.parentElement.style.setProperty('--am-selected-segment',index);
     });
     // The card follows the numbers on screen, not the filter still loading.
     $('stats-computers-card').hidden=stats?!!stats.forComputer:!!statisticsComputer();
@@ -8927,7 +8904,7 @@ window.kotelWindowReady=(async () => {
 
   // Server tab: the broker hosted by this client and this computer's
   // connection to a broker. Messages stay next to the section they belong to.
-  let server=null,serverBusy=false,serverGen=0,serverPolling=null,serverEdited=false,nameFilled=false,invitation=null,inviteTimer=0,revokeAsk='',revokeTimer=0;
+  let server=null,serverBusy=false,serverGen=0,serverPolling=null,serverEdited=false,nameFilled=false,invitation=null,inviteTimer=0;
   const notes={host:null,member:null,accept:null},noteTimers={};
   function teamPeers(){
     return [...(server?.team?.peers||[])].sort((a,b)=>a.network.localeCompare(b.network)||a.name.localeCompare(b.name));
@@ -8970,10 +8947,19 @@ window.kotelWindowReady=(async () => {
         const installed=peerInstalledVersion(p);
         return networkComputerRow(p.id,p.name||p.id,peerConnected(p),p.host,installed,peerUpdateButton(p,installed));
       }));
+    for(const row of nextRoster.rows){
+      row.tabIndex=0;
+      bindComputerMenu(row,row.dataset.device);
+    }
     if(roster.isEqualNode(nextRoster))return;
     const active=document.activeElement,focused=roster.contains(active)?active.closest('tr'):null;
+    const menu=$('device-menu');
+    if(menu?.matches(':popover-open')&&roster.contains(menu.returnFocus))menu.hidePopover();
     roster.replaceChildren(...nextRoster.children);
-    if(focused)roster.querySelector('[data-device="'+CSS.escape(focused.dataset.device)+'"] button')?.focus({preventScroll:true});
+    if(focused){
+      const row=roster.querySelector('[data-device="'+CSS.escape(focused.dataset.device)+'"]');
+      (active===focused?row:row?.querySelector('button')||row)?.focus({preventScroll:true});
+    }
   }
   let lastTeamSummary=null;
   function renderTeamSettings(){
@@ -9127,7 +9113,6 @@ window.kotelWindowReady=(async () => {
     const buttons=[...list.querySelectorAll('[role=tab]')];
     for(const [index,button] of buttons.entries()){
       button.onclick=()=>{
-        list.style.setProperty('--am-selected-segment',index);
         buttons.forEach((other,i)=>{
           const active=i===index;
           other.setAttribute('aria-selected',String(active));other.tabIndex=active?0:-1;
@@ -9138,6 +9123,24 @@ window.kotelWindowReady=(async () => {
     }
   }
   for(const list of root.querySelectorAll('.am-segmented-tabs')){
+    // Measure only on a switch, before the click handler changes selection.
+    // The active button then owns the highlight through resizes and font changes.
+    list.addEventListener('click',event=>{
+      const next=event.target.closest('button');
+      const current=list.querySelector('button:is([aria-selected=true],[aria-pressed=true])');
+      if(!current||!next||current===next||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+      const from=current.getBoundingClientRect(),to=next.getBoundingClientRect();
+      if(!to.width||from.top!==to.top)return;
+      next.style.setProperty('--am-slide-from','translateX('+(from.left-to.left)+'px) scaleX('+(from.width/to.width)+')');
+      next.dataset.slide='';
+    },true);
+    const clearSlide=event=>{
+      if(event.animationName!=='am-segment-slide')return;
+      event.target.style.removeProperty('--am-slide-from');
+      delete event.target.dataset.slide;
+    };
+    list.addEventListener('animationend',clearSlide);
+    list.addEventListener('animationcancel',clearSlide);
     list.addEventListener('keydown',event=>{
       const buttons=[...list.querySelectorAll(':scope > button:not([hidden]):enabled')];
       const index=buttons.indexOf(event.target);
@@ -9350,8 +9353,6 @@ window.kotelWindowReady=(async () => {
   const networkModes=['member','host'];
   let preferredNetworkMode=null;
   function showNetworkMode(mode){
-    const group=$('member-tab').parentElement;
-    group.style.setProperty('--am-selected-segment',String(networkModes.indexOf(mode)));
     for(const name of networkModes){
       const selected=name===mode,button=$(name+'-tab');
       button.setAttribute('aria-selected',String(selected));
@@ -9362,7 +9363,6 @@ window.kotelWindowReady=(async () => {
   for(const mode of networkModes){
     const button=$(mode+'-tab');
     button.addEventListener('click',()=>{
-      button.parentElement.dataset.animated='';
       preferredNetworkMode=mode;showNetworkMode(mode);
     });
   }

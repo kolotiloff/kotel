@@ -34,8 +34,9 @@ const errors = [];
       {id:'private',name:'Other',shared:true,share_scope:'team',computer:'pc',computer_name:'Peer'}];
     const saved_bindings=[{id:'net:pc:e',name:'Server (Peer)',reasoning_levels:'low,deep_2'}];
     let savedAgent={id:'a-local',name:'Ревью',endpoint_id:'m',effort:'custom'};
+    let probeResult={ok:true,tool_calling_ok:true,ttft_ms:5472,tokens_per_sec:67.4};
     let savedModel={id:'m',name:'Fixture',mode:'managed',engine:'llama.cpp',base_url:'http://127.0.0.1:45200',
-      model_path:'/fixture/model.gguf',context_window:0,auto_load_blocked:true,
+      model_path:'/fixture/model.gguf',context_window:0,runtime_state:'loaded',auto_load_blocked:true,
       effort_presets:[{id:'custom',name:'Review',max_steps:37,step_timeout_s:77,require_diff_review:true}]};
     let releaseReport,networkFailure=false;
     const reportReady=new Promise(resolve=>{releaseReport=resolve;});
@@ -103,6 +104,7 @@ const errors = [];
         return route.fulfill({json:{ok:true,result:{active,sources:[{peer:'peer-2',name:'Другой компьютер'}],categories:[{id:'all'},{id:'kotel',label:'Kotel'}],
           catalog:run.benchmarks.map(id=>({id,name:id,category:'kotel'})),participants,runs}}});
       }
+      if(p==='/api/local-endpoint-probe')return route.fulfill({json:{ok:true,result:probeResult}});
       if(p==='/api/local-model-inspect')return route.fulfill({json:{ok:true,result:{context_length:131072}}});
       if(p==='/api/local-endpoint-save'){
         const payload=req.postDataJSON();
@@ -194,10 +196,42 @@ const errors = [];
     await page.selectOption('#theme-select','dark',{force:true});
     assert.equal(await page.inputValue('#notice-dismissal'),'automatic');
     await page.mouse.move(2,2);
+    // WebKit restores focus to the dialog before the pointer reaches its header.
+    await page.evaluate(()=>{
+      window.shellOutlines=[];
+      const shell=document.getElementById('settings-dialog');
+      shell.addEventListener('focus',()=>window.shellOutlines.push(getComputedStyle(shell).outlineStyle));
+    });
+    await page.click('[aria-controls="lang-select-menu"]');
+    await page.locator('#lang-select-menu').waitFor();
+    await page.click('#settings-title');
+    await page.locator('#lang-select-menu').waitFor({state:'hidden'});
+    assert.ok(await page.evaluate(()=>window.shellOutlines.every(style=>style==='none')));
+    const desktopSize=page.viewportSize();
+    await page.setViewportSize({width:1512,height:874});
     await page.evaluate(()=>window.__kotelLocalAPI.downloadNotice('fixture','Harness OpenCode','Для установки нужен Node.js с npm'));
     const failedInstall=page.locator('#notice-cards [data-key^=download-fixture-]');
     await failedInstall.waitFor();
     assert.equal(await failedInstall.locator('.am-notice-icon').count(),1);
+    const firstRect=await failedInstall.boundingBox();
+    await page.evaluate(()=>{
+      window.__kotelLocalAPI.downloadNotice('fixture','Harness OpenCode','Для установки нужен Node.js с npm');
+      window.__kotelLocalAPI.downloadNotice('other','Harness Qwen Code','Для установки нужен Node.js с npm');
+    });
+    const otherInstall=page.locator('#notice-cards [data-key^=download-other-]');
+    await otherInstall.waitFor();
+    assert.equal(await page.locator('#notice-cards .am-notice').count(),2);
+    assert.deepEqual(await failedInstall.boundingBox(),firstRect);
+    const secondRect=await otherInstall.boundingBox(),cross=await page.locator('#settings-close').boundingBox();
+    assert.ok(secondRect.y>=firstRect.y+firstRect.height+8);
+    for(const r of [firstRect,secondRect]){
+      assert.ok(Math.abs(r.x+r.width-1496)<1);
+      assert.ok(r.x>=cross.x+cross.width || r.y>=cross.y+cross.height || r.y+r.height<=cross.y);
+    }
+    if(process.env.SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-notice-stack.png')});
+    await otherInstall.locator('.am-close-x').click();
+    await page.mouse.move(2,2);
+    await page.setViewportSize(desktopSize);
     const noticeInsets=await failedInstall.evaluate(card=>{
       const rect=card.getBoundingClientRect();
       const icon=card.querySelector('.am-notice-icon').getBoundingClientRect();
@@ -214,6 +248,22 @@ const errors = [];
     assert.equal(preferences['kotel-pane-layout'],'grid');
     assert.equal(Object.hasOwn(preferences,'kotel-conversation-audio'),false);
     assert.equal(preferences['messenger-notice-dismissal'],'automatic');
+    const probe=page.locator('#local-endpoints-roster [aria-label="Проверить скорость и инструменты"]');
+    const result=page.locator('#notice-cards [data-key^=probe-]');
+    await probe.click();
+    await page.locator('#notice-cards .am-notice-good').waitFor();
+    assert.match(await result.innerText(),/Подключение и инструменты работают, Первый токен 5,47 с, 67,4 ток\/с/);
+    assert.equal(await result.locator('.am-notice-icon').count(),1);
+    if(process.env.SCREENSHOT_DIR)await result.screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-probe.png')});
+    probeResult={ok:true,tool_calling_ok:false};
+    await probe.click();
+    await page.locator('#notice-cards .am-notice-warning').waitFor();
+    assert.match(await result.innerText(),/не подтверждена/);
+    probeResult={ok:false,error:'Нет подключения'};
+    await probe.click();
+    await page.locator('#notice-cards .am-notice-bad').waitFor();
+    assert.match(await result.innerText(),/Нет подключения/);
+    await result.locator('.am-close-x').click();
     const agentForm=page.locator('#local-agent-dialog');
     const editAgent=page.locator('#local-agents-roster button[aria-label="Настройки"]');
     await editAgent.click();
@@ -224,6 +274,7 @@ const errors = [];
     await page.click('#local-ag-cancel');
     await page.click('#local-endpoints-roster button[aria-label="Настройки"]');
     await page.locator('#local-ep-ctx-note').getByText(/Максимум модели/).waitFor();
+    assert.equal(await page.innerText('#local-ep-ctx-note'),'Максимум модели: 131072');
     assert.equal(await page.inputValue('#local-ep-ctx'),'');
     assert.equal(await page.locator('#local-ep-mem-row').evaluate(mem=>
       mem.nextElementSibling.contains(document.getElementById('local-ep-ctx'))),true);
@@ -389,6 +440,19 @@ const errors = [];
     assert.deepEqual(legacyReads,['legacy']);
     await page.selectOption('#bench-run-select','mixed',{force:true});
     if(process.env.SCREENSHOT_DIR)await page.locator('#bench-dialog').screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-bench.png')});
+    const benchTabs=page.locator('#bench-dialog .am-bench-mode-tabs');
+    assert.equal(await benchTabs.locator('button:visible').count(),4);
+    assert.ok(await benchTabs.locator('button').evaluateAll(buttons=>buttons.every(button=>{
+      const text=document.createRange();
+      text.selectNodeContents(button);
+      const t=text.getBoundingClientRect(),b=button.getBoundingClientRect();
+      return Math.abs(t.left-b.left-16)<1&&Math.abs(b.right-t.right-16)<1;
+    })));
+    const benchSize=page.viewportSize();
+    await page.setViewportSize({width:390,height:700});
+    assert.ok(await benchTabs.evaluate(tabs=>tabs.scrollWidth<=tabs.clientWidth && tabs.getBoundingClientRect().right<=innerWidth &&
+      tabs.parentNode.scrollWidth<=tabs.parentNode.clientWidth));
+    await page.setViewportSize(benchSize);
     await page.locator('[data-bench-mode=bars]').press('ArrowRight');
     assert.equal(await page.locator('[data-bench-mode=perf]').getAttribute('aria-selected'),'true');
     await page.locator('[data-bench-mode=perf]').press('ArrowRight');
@@ -599,6 +663,21 @@ const errors = [];
     assert.deepEqual(await levels.locator('label').allTextContents(),['Low','Medium','High']);
     assert.equal(await levels.getByRole('checkbox',{name:'High'}).isChecked(),true);
     assert.equal(await levels.getByRole('checkbox',{name:'Low'}).isChecked(),false);
+    const low=levels.locator('label').first();
+    const dot=async label=>label.locator('input').evaluate(async n=>{
+      await Promise.all(n.getAnimations({subtree:true}).map(a=>a.finished));
+      const point=getComputedStyle(n,'::after');
+      return [point.opacity,point.borderRadius,n.checked];
+    });
+    await page.mouse.move(2,2);
+    assert.deepEqual(await dot(low),['0','50%',false]);
+    await low.hover();
+    assert.deepEqual(await dot(low),['0.45','50%',false]);
+    await low.click();
+    assert.deepEqual(await dot(low),['1','50%',true]);
+    assert.equal(await levels.locator('input:checked').count(),2);
+    await low.click();
+    await page.mouse.move(2,2);
     const sol=choices.getByRole('group',{name:'Codex Sol 6.2'});
     assert.deepEqual(await sol.locator('label').allTextContents(),['Low','Medium','High','Extra High','Max']);
     assert.equal(await sol.locator('input:checked').count(),0);

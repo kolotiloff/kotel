@@ -58,6 +58,12 @@ function gate(){
         await rules.waiting;
         return route.fulfill({json:{ok:true}});
       }
+      if(p==='/api/server'){
+        const server=reply(url,'game',projects);
+        if(url.port==='17838')server.peers=[];
+        if(url.port==='17839')server.peers[0].name='Другой Mac';
+        return route.fulfill({json:server});
+      }
       if(p.startsWith('/api/'))return route.fulfill({json:reply(url,'game',projects)});
       if(p==='/'){
         const body=(await fs.readFile(path.join(assets,'index.html'),'utf8'))
@@ -72,6 +78,13 @@ function gate(){
     await page.locator('#boot-cover').waitFor({state:'hidden'});
     await page.waitForFunction(()=>!document.querySelector('#sleep-setting').parentElement.hidden);
     await page.evaluate(()=>window.sleepTick());
+    await page.click('#limits-open');
+    await page.locator('#limits-computer option[value=pc1]').waitFor({state:'attached'});
+    assert.equal(await page.inputValue('#limits-computer'),'local');
+    await page.selectOption('#limits-computer','pc1',{force:true});
+    await page.evaluate(()=>window.messengerFlushPreferences());
+    assert.equal(saved['kotel-limits-computer'],'pc1');
+    await page.keyboard.press('Escape');
     assert.equal(sleepReads,1,'the closed dialog needs no periodic reads');
     otherMode='always';
     await page.click('#settings-open');
@@ -139,6 +152,13 @@ function gate(){
     await page.locator('#boot-cover').waitFor({state:'hidden'});
     assert.equal(await page.locator('#theme-select').inputValue(),'dark');
     assert.equal(await page.locator('#chat-font-select').inputValue(),'source-sans');
+    await page.click('#limits-open');
+    assert.equal(await page.inputValue('#limits-computer'),'pc1','an offline peer must remain selected');
+    await page.goto('http://127.0.0.1:17839/#fixture');
+    await page.locator('#boot-cover').waitFor({state:'hidden'});
+    await page.click('#limits-open');
+    await page.waitForFunction(()=>document.querySelector('#limits-computer option:checked')?.textContent==='Другой Mac');
+    assert.equal(await page.inputValue('#limits-computer'),'pc1');
     assert.deepEqual(errors,[]);
     console.log(engine+': pending profile, sleep and project writes drained before update and quit');
   }finally{

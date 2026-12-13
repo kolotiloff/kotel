@@ -1774,3 +1774,11 @@ Keep D-360's profile and program checks for local limits. Start enabled agents b
 Show the failed action and attempt count when known. Use a neutral failure message when the report omits the cause. Translate only known diagnostics in the window. Leave original trials, scores, uncertain replies and D-400 sharing limits unchanged.
 
 Use the regular interface weight for names, headings and labels in statistics and limits. Emphasize key measurements and percentages with semibold text.
+
+## D-408 — Remember the limits computer and separate network management (T-464 / T-443)
+
+Following owner review, supersede the reset on reopen in D-405. Default to this computer only without a saved choice. Persist its identifier in the window profile. Keep missing computers selected until the roster returns or the user selects another computer.
+
+Show rename, server transfer and removal only in My Network, subject to existing availability and confirmation rules. Keep update controls in both computer menus. The Team roster is read-only.
+
+Size the task statistics popover from all available panels. Reserve space for each segmented label, use an inner dot for multiple benchmark choices and keep temporary messages aligned at the trailing edge. A repeated installation result refreshes the existing card. Only a check that confirmed tool use gets the success icon.

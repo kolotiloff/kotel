@@ -3,7 +3,7 @@
 // The main window owns the profile. Embedded task panes can read it without
 // saving transient choices over the owner's settings.
 window.createWindowPreferences=function({paneLocation,postAPI,showError}){
-  const nativePreferences=new Set(['kotel-task-panes','kotel-active-pane','kotel-pane-layout','messenger-notice-dismissal','kotel-conversation-audio']);
+  const nativePreferences=new Set(['kotel-task-panes','kotel-active-pane','kotel-pane-layout','kotel-limits-computer','messenger-notice-dismissal','kotel-conversation-audio']);
   const profileKeys=new Set([...nativePreferences,'messenger-theme','messenger-chat-font','messenger-lang',
     'kotel-sidebar-group','messenger-stats-sort','messenger-stats-agent','messenger-stats-period',
     'messenger-width-nav','messenger-width-nav-split','messenger-width-queue','voice-mode','voice-language',
@@ -187,19 +187,24 @@ window.createWindowNotices=function({$,el,remember,paneHost,activityMark,updateP
       protectDialogClose();
     }
   }
-  // Keep the corner anchor unless a card would cover the dialog close control.
+  // Preserve the right edge and every card already above the close button.
+  // Move only the colliding card and those below it past the control.
   function protectDialogClose(){
     const box=$('notices');
-    if(!box)return;
-    const close=box.parentNode?.querySelector(':scope > .am-dialog-header .am-close-x');
-    const control=close?.getBoundingClientRect();
-    const rect=control && box.getBoundingClientRect();
-    // Test the unshifted anchor on both axes, even after a previous adjustment.
-    const shift=parseFloat(box.style.getPropertyValue('--notice-clearance'))||0;
-    if(rect&&rect.height&&rect.top<control.bottom&&rect.bottom>control.top&&
-        rect.left+shift<control.right&&rect.right+shift>control.left){
-      box.style.setProperty('--notice-clearance',(innerWidth-control.left)+'px');
-    }else box.style.removeProperty('--notice-clearance');
+    const cards=box?.querySelectorAll('.am-notice,.am-toast');
+    if(!cards?.length)return;
+    const close=box.parentNode.querySelector(':scope > .am-dialog-header .am-close-x')?.getBoundingClientRect();
+    const gap=parseFloat(getComputedStyle(box).rowGap)||0;
+    let offset=0;
+    const offsets=Array.from(cards,card=>{
+      if(!close)return 0;
+      const rect=card.getBoundingClientRect();
+      const top=rect.top-(parseFloat(card.style.top)||0);
+      if(!offset&&rect.left<close.right&&rect.right>close.left&&top<close.bottom&&top+rect.height>close.top)
+        offset=Math.ceil(close.bottom+gap-top);
+      return offset;
+    });
+    cards.forEach((card,i)=>{card.style.top=offsets[i]?offsets[i]+'px':'';});
   }
   const notices=[],noticeSince=Date.now(),noticeHome=$('notices').parentNode;
   new ResizeObserver(()=>{protectDialogClose();updateNoticeTooltips();}).observe($('notices'));
@@ -228,9 +233,18 @@ window.createWindowNotices=function({$,el,remember,paneHost,activityMark,updateP
       else closeNotice(notice.key);
     },noticeDuration);
   }
-  function addNotice(key,kind,title,text,action=null){
+  function addNotice(key,kind,title,text,action=null,group=''){
+    const previous=group&&notices.find(n=>n.group===group);
+    if(previous&&previous.kind===kind&&previous.title===title&&previous.text===text){
+      scheduleNoticeClose(previous);
+      return;
+    }
     if(notices.some(n=>n.key===key)||closedNotices()[key])return;
-    const notice={key,kind,title,text:text||'',action};
+    if(previous){
+      clearTimeout(previous.timer);
+      notices.splice(notices.indexOf(previous),1);
+    }
+    const notice={key,kind,title,text:text||'',action,group};
     notices.push(notice);scheduleNoticeClose(notice);
     while(notices.length>noticeLimit)closeNotice(notices[0].key);
     renderNotices();
@@ -348,6 +362,6 @@ window.createWindowNotices=function({$,el,remember,paneHost,activityMark,updateP
     notices.forEach(scheduleNoticeClose);
     renderNotices();
   }
-  return {addNotice,progressNotice,updateNotice,placeNoticesLayer,noticeIcon,renderNotices,
+  return {addNotice,progressNotice,updateNotice,placeNoticesLayer,protectDialogClose,noticeIcon,renderNotices,
     updateNoticeTooltips,setWindowNotice,rescheduleNotices};
 };
