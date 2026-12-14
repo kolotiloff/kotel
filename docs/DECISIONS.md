@@ -1942,3 +1942,7 @@ The optional presence fields carry a harness ID, memory mode, context size and a
 ## D-436 — Keep dataset submission and observed steps consistent across harnesses (T-491)
 
 2026-12-14. Give each external CLI its own file tool name for dataset submissions. Keep the same exercise and file verifier. Exclude regular work, read-only requests and endpoint probes from the instruction. Use the observed model calls for step totals even if the CLI has no final event. Fall back to the CLI count only when there are no observed calls. Preserve an advertised remote context capacity and leave a missing capacity unknown. Report proxy failures without copying the broker address or device identifiers into new history.
+
+## D-437 — Preserve shared tasks when the broker predates active timing (T-491)
+
+2026-12-14. The 1.0.41 broker strictly decodes shared task lists. New clients post the complete snapshot first. Only after an explicit HTTP 400 on a locally valid list with active timing, send a copy without the two optional active-time fields before applying older compatibility steps. Keep the original snapshot, chat permissions, edits, model and launch information. Never resubmit an assignment or assume a lost response means rejection.

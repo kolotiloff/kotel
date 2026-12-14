@@ -226,6 +226,17 @@ func PostSharedTasks(ctx context.Context, c Connection, tasks []SharedTask) ([]P
 	var out sharedResponse
 	client := pinnedClient(c.Fingerprint)
 	code, err := call(ctx, client, http.MethodPost, c.Address, "/v1/tasks", c.DeviceKey, sharedRequest{Tasks: tasks}, &out)
+	// 1.0.41 rejects unknown fields but understands all earlier chat and
+	// editing fields. Preserve those when downgrading a refused snapshot.
+	if err == nil && code == http.StatusBadRequest && validSharedTasks(tasks) &&
+		slices.ContainsFunc(tasks, func(t SharedTask) bool { return t.ActiveDurationMS != nil || t.ActiveStartedAt != "" }) {
+		tasks = slices.Clone(tasks)
+		for i := range tasks {
+			tasks[i].ActiveDurationMS, tasks[i].ActiveStartedAt = nil, ""
+		}
+		out = sharedResponse{}
+		code, err = call(ctx, client, http.MethodPost, c.Address, "/v1/tasks", c.DeviceKey, sharedRequest{Tasks: tasks}, &out)
+	}
 	if err == nil && code == http.StatusBadRequest && validSharedTasks(tasks) {
 		if slices.ContainsFunc(tasks, func(t SharedTask) bool { return t.ChatWrite }) {
 			tasks = slices.Clone(tasks)

@@ -131,3 +131,49 @@ func TestSharedTaskDetailsWithLegacyBroker(t *testing.T) {
 		t.Fatal("fallback modified the caller's snapshot")
 	}
 }
+
+func TestSharedTaskTimingWithPreviousBroker(t *testing.T) {
+	const stamp = "2026-12-14T10:02:00Z"
+	var duration int64
+	tasks := []SharedTask{
+		{ID: "one", Project: "Game", Agent: "local", State: "running", CreatedAt: stamp, StartedAt: stamp, ActiveStartedAt: stamp, Chat: true, ChatWrite: true, Model: "Qwen3", Edit: &TaskEditRevision{Title: 2}},
+		{ID: "two", Project: "Game", Agent: "local", State: "done", CreatedAt: stamp, ActiveDurationMS: &duration},
+	}
+	for _, legacy := range []bool{false, true} {
+		var calls atomic.Int32
+		server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			n := calls.Add(1)
+			var input sharedRequest
+			if err := json.NewDecoder(r.Body).Decode(&input); err != nil || len(input.Tasks) != 2 {
+				t.Error("invalid snapshot")
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			a, b := input.Tasks[0], input.Tasks[1]
+			if !a.ChatWrite || !a.Chat || a.Model != "Qwen3" || a.StartedAt != stamp || a.Edit == nil || a.Edit.Title != 2 {
+				t.Error("lost unrelated fields")
+			}
+			if n == 1 && (a.ActiveStartedAt != stamp || b.ActiveDurationMS == nil || *b.ActiveDurationMS != 0) {
+				t.Error("missing timing on first post")
+			}
+			if legacy && (a.ActiveStartedAt != "" || b.ActiveDurationMS != nil) {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			writeJSON(w, http.StatusOK, sharedResponse{BrokerID: "brk-0000000000000000", DeviceID: "dev-0000000000000000"})
+		}))
+		defer server.Close()
+		fingerprint := sha256.Sum256(server.Certificate().Raw)
+		conn := Connection{Address: strings.TrimPrefix(server.URL, "https://"), Fingerprint: hex.EncodeToString(fingerprint[:]), BrokerID: "brk-0000000000000000", DeviceID: "dev-0000000000000000"}
+		want := int32(1)
+		if legacy {
+			want = 2
+		}
+		if _, err := PostSharedTasks(ctx(t), conn, tasks); err != nil || calls.Load() != want {
+			t.Fatalf("legacy=%t posts=%d err=%v", legacy, calls.Load(), err)
+		}
+		if tasks[0].ActiveStartedAt != stamp || tasks[1].ActiveDurationMS != &duration {
+			t.Fatal("modified caller timing")
+		}
+	}
+}
