@@ -935,7 +935,7 @@ const iconSize = icon => icon.evaluate(node => {
       let runnerAgents = [{agent:'cursor',running:1},{agent:'claude',waiting_owner:1},{agent:'codex',running:1,waiting_owner:1}];
       let runnerWorkers = [];
       let runnerAge = 0, runnerContactAge, sharedPending = false;
-      let localTasksEnabled = true, networkReachable = true, runnerLauncherDisabled = false, giverAge = 1;
+      let localTasksEnabled = true, networkReachable = true, networkChecked = true, runnerLauncherDisabled = false, giverAge = 1;
       const ownerNotes = [];
       const update = {state: 'found', version: '0.0.0-preview.99'};
       const updates = [];
@@ -959,7 +959,7 @@ const iconSize = icon => icon.evaluate(node => {
             {id: 'own', project: 'Frame', title: 'Own task', agent: 'codex', state: 'running', created_at: '2026-11-15T09:00:00Z'},
             {id: 'old-1', project: 'Frame', title: 'Old 1', agent: 'codex', state: 'done', created_at: '2026-11-14T09:00:00Z', finished_at: ended},
             {id: 'old-2', project: 'Frame', title: 'Old 2', agent: 'codex', state: 'failed', created_at: '2026-11-14T08:00:00Z', finished_at: '2026-11-14T08:30:00Z'}]}]:[]}});
-        if (pathname === '/api/server') return route.fulfill({json: {host: {running: false, enabled: false, addresses: []}, member: {connected: true, reachable: networkReachable, address:'203.0.113.7:47100', connected_at:began}, peers: [{id: 'host', name: 'Giver', age: 0, agents: []}, {id: 'dev-1', name: 'Runner', age: runnerAge, contact_age:runnerContactAge, version:'0.0.0-preview.97', agents: runnerAgents, ready:{accept:true, launcher_disabled:runnerLauncherDisabled}, workers:{runs:runnerWorkers}}], updates: [], accept: true}});
+        if (pathname === '/api/server') return route.fulfill({json: {host: {running: false, enabled: false, addresses: []}, member: {connected: true, reachable: networkReachable, checked_at:networkChecked?began:undefined, address:'203.0.113.7:47100', connected_at:began}, peers: [{id: 'host', name: 'Giver', age: 0, agents: []}, {id: 'dev-1', name: 'Runner', age: runnerAge, contact_age:runnerContactAge, version:'0.0.0-preview.97', agents: runnerAgents, ready:{accept:true, launcher_disabled:runnerLauncherDisabled}, workers:{runs:runnerWorkers}}], updates: [], accept: true}});
         if (pathname === '/api/usage-export') {
           exportedStats=route.request().postDataJSON();
           return route.fulfill({json:{ok:true,result:{path:'/fictional/messenger-statistics.json',tasks:125}}});
@@ -1248,8 +1248,14 @@ const iconSize = icon => icon.evaluate(node => {
       }
       const thisComputer = page.locator('#team-local-roster [data-device=local]');
       await thisComputer.getByText('В сети',{exact:true}).waitFor();
+      networkChecked = false;
       networkReachable = false;
+      await thisComputer.getByText('Проверяем…',{exact:true}).waitFor({timeout:10000});
+      assert.equal(await thisComputer.getByRole('img',{name:'Нет связи'}).count(),0);
+      assert.equal(await page.locator('#member-since-label').innerText(),'Проверяем…');
+      networkChecked = true;
       await thisComputer.getByText('Не в сети',{exact:true}).waitFor({timeout:10000});
+      assert.equal(await page.locator('#member-since-label').innerText(),'Нет связи');
       networkReachable = true;
       await thisComputer.getByText('В сети',{exact:true}).waitFor({timeout:10000});
       await page.setViewportSize({width: 1100, height: 600});

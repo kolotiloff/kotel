@@ -9365,17 +9365,24 @@ window.kotelWindowReady=(async () => {
     return version&&version!=='dev'?'v'+version.replace(/^v/,''):tr('Не определена');
   }
   let localInstalledVersion='';
+  // A saved membership is restored before the first broker response.
+  function checkingMembership(member){
+    return member.connected&&!member.reachable&&!member.checked_at&&!member.error;
+  }
   function networkComputerRow(device,name,available,host,version,update){
+    const checking=device==='local'&&checkingMembership(server.member);
     const row=el('tr'),cell=el('td'),identity=el('div',undefined,'am-network-roster-name'),label=el('span',name);
     if(host)label.append(el('span',', '+tr('сервер'),'am-muted'));
-    identity.append(machinePresence(available),label);
+    const icon=checking?el('span',undefined,'am-machine-presence'):machinePresence(available);
+    if(checking){icon.setAttribute('aria-hidden','true');icon.append(computerIcon());}
+    identity.append(icon,label);
     cell.append(identity);
     const versionCell=el('td',undefined,'am-small am-muted'),versionGroup=el('div',undefined,'am-version-row am-network-roster-version');
     const action=el('span',undefined,'am-network-roster-action');
     if(update)action.append(update);
     versionGroup.append(action,el('span',installedVersionLabel(version)));
     versionCell.append(versionGroup);
-    row.append(cell,versionCell,el('td',available?tr('В сети'):tr('Не в сети'),'am-small '+(available?'am-status-good':'am-muted')));
+    row.append(cell,versionCell,el('td',checking?tr('Проверяем…'):available?tr('В сети'):tr('Не в сети'),'am-small '+(available?'am-status-good':'am-muted')));
     row.dataset.device=device;
     return row;
   }
@@ -9857,9 +9864,9 @@ window.kotelWindowReady=(async () => {
     if(taskSidebarPreview&&tab==='agents')renderAgents();
     // The certificate fingerprint travels inside the invitation code and the
     // joining computer checks it itself, so the window does not show it.
-    const offline=!m.reachable&&!!m.checked_at;
+    const checking=checkingMembership(m),offline=!m.reachable&&!!(m.checked_at||m.error);
     const sinceLabel=$('member-since-label');
-    sinceLabel.textContent=offline?tr('Нет связи'):tr('Подключено');
+    sinceLabel.textContent=checking?tr('Проверяем…'):offline?tr('Нет связи'):tr('Подключено');
     sinceLabel.classList.toggle('am-good',!!m.reachable);
     sinceLabel.classList.toggle('am-status-bad',offline);
     $('member-unreachable').hidden=true;
