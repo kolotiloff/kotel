@@ -438,6 +438,7 @@ Order of the task model (D-021), following the review's first slice ([RETHINK_RE
 
 | ID | Task | Owner | Notes |
 |---|---|---|---|
+| T-478 | Keep the archived chat stationary while its footer finishes loading. | agent | Owner report: open an archived task from PC-1. The transcript appears first, then shifts when the bottom row with the project, computer, model and usage statistics appears. It shifts again when the notice above that row says the task is archived on PC-1 and can be continued there. To verify the fix, delay the footer row and the notice independently and confirm the same visible message stays at the same vertical position through both updates. |
 | T-010 | Safely terminate a CLI and release its session within the same Mac boot. This is an open research problem: release by timer, empty process group or one exited PID is not allowed. | agent | see [RELEASE_PLAN.md](RELEASE_PLAN.md) |
 | T-011 | Switch the version of a running background client, plus full rollback. | agent | see [UPDATES.md](UPDATES.md) |
 | T-012 | Cursor as a task worker (D-049): runs, questions and answers, models, the «Агенты» card. Persistent Cursor adapter is not needed (D-021). Done on Mac: the owner's real Cursor ran a task from the Claude coordinator and reported back (2026-11-07). Left: Linux; Windows (`.cmd`). | owner | PR #55 (in #54), preview.33 |

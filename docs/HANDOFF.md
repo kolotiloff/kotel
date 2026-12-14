@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+**T-478 is queued** in [Tasks](TASKS.md#backlog). An archived PC-1 chat shifts twice after opening as the footer metadata and then the continuation notice appear.
+
 **T-472 through T-476 · 1.0.41 candidate** in [PR #389](https://github.com/kolotiloff/kotel/pull/389) and [PR #391](https://github.com/kolotiloff/kotel/pull/391). Use the [paired report](reports/2026-12-13-t476-pair.md) for live timings and limits. The owner authorized publication on GitHub after fixes, paired acceptance and CI. Verify the exact source on main and the signed public channel. Production and preview packages have separate signing keys and build sequences.
 
 **T-476** implements protocol v4 with 12 public entries and two optional imports. See [Benchmark data and score audit](BENCHMARKS.md) and D-421 through D-425. Settings includes the judge picker and the four HLE modes. Both optional datasets were present on the development Mac. Verified the complete HLE import with simulated solvers and judges and a live text rejection by a paired judge. Missing files, a trial deadline and technical errors were distinguishable in history. The Windows runtime checks now require the benchmark package and scan deadline test to pass.

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-13 — T-478 — Archived chat shifts during opening
+
+Codex recorded the owner’s report of two transcript shifts as the footer metadata and then the PC-1 continuation notice appear. The backlog entry includes a scroll-position check for both delayed updates.
+
 ## 2026-12-13 — T-476 — Host poll compatibility and signed preview 482
 
 Codex reproduced the older Go header timeout from [PR #391](https://github.com/kolotiloff/kotel/pull/391) on the Mac. Fixed idle poll handling without hiding connection failures (D-425). Verified on Go 1.22.2 and 1.27.5 including a 12-second test stream. Both physical clients run signed preview 482. Two new remote submissions passed after an idle interval. See the [paired report](reports/2026-12-13-t476-pair.md).
