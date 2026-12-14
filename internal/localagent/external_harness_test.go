@@ -286,3 +286,30 @@ func TestExternalContextAndProjectSkillBoundary(t *testing.T) {
 		}
 	}
 }
+
+func TestExternalDatasetSubmission(t *testing.T) {
+	for harness, tool := range map[string]string{"opencode": "write", "qwen-code": "write_file"} {
+		opts := RunOptions{Workspace: t.TempDir(), Benchmark: true, BenchmarkAnswerFile: true, FullAccess: true}
+		opts.Snapshot.Agent.Harness = harness
+		prompt, err := externalPrompt(opts, nil, "exercise")
+		if err != nil || !strings.Contains(prompt, "calling the "+tool+" tool to create answer.json") || !strings.HasSuffix(prompt, "\nexercise") || strings.Contains(prompt, opts.Workspace) {
+			t.Fatal(harness, prompt, err)
+		}
+		for _, mode := range []string{"probe", "regular", "readOnly", "messenger"} {
+			other := opts
+			switch mode {
+			case "probe":
+				other.BenchmarkAnswerFile = false
+			case "regular":
+				other.Benchmark = false
+			case "readOnly":
+				other.Snapshot.Agent.ReadOnly = true
+			case "messenger":
+				other.Messenger = true
+			}
+			if prompt, err := externalPrompt(other, nil, "exercise"); err != nil || prompt != "exercise" {
+				t.Fatal(harness, mode, prompt, err)
+			}
+		}
+	}
+}

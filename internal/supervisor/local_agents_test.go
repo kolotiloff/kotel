@@ -4,12 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -446,10 +449,13 @@ func TestNetworkBenchmarkResolvesServedModel(t *testing.T) {
 	}))
 	defer proxy.Close()
 	s := &Supervisor{modelProxy: modelProxyState{srv: proxy.Config, baseURL: proxy.URL, token: "fixture"}}
-	trial := benchmarks.TrialInput{Participant: benchmarks.Participant{RemotePeer: "peer", RemoteModel: "saved", Model: "ep[effort=high]", Engine: localagent.EngineQwen4Fast}, Prompt: "check", Workspace: t.TempDir()}
+	trial := benchmarks.TrialInput{Participant: benchmarks.Participant{RemotePeer: "peer", RemoteModel: "saved", ContextCap: 8192, Model: "ep[effort=high]", Engine: localagent.EngineQwen4Fast}, Prompt: "check", Workspace: t.TempDir()}
 	for _, judge := range []bool{false, true} {
 		trial.Judge = judge
 		out := s.executeLocalBenchmarkTrial(context.Background(), trial)
+		if !judge && out.ContextWindow != trial.Participant.ContextCap {
+			t.Errorf("context = %d", out.ContextWindow)
+		}
 		if out.Err != nil || out.Reply != "ok" {
 			t.Fatal(judge, out.Err, out.Reply)
 		}
@@ -717,6 +723,21 @@ func TestLocalModelDetailsAcrossPairedComputers(t *testing.T) {
 		ep.Engine = engine
 		if modelPlacement(ep) != "" {
 			t.Fatal("unexpected placement", engine)
+		}
+	}
+}
+
+func TestModelProxyFailureOmitsAddress(t *testing.T) {
+	for cause, want := range map[error]string{
+		io.EOF:                           "Соединение с удалённой моделью прервано",
+		syscall.ECONNRESET:               "Соединение с удалённой моделью прервано",
+		context.DeadlineExceeded:         "context deadline exceeded",
+		context.Canceled:                 "context canceled",
+		fmt.Errorf("private diagnostic"): "Модель недоступна по сети",
+	} {
+		err := &url.Error{Op: "Post", URL: "https://private.invalid/v1/models/proxy/private", Err: cause}
+		if got := modelProxyFailure(err); got != want {
+			t.Errorf("got %q want %q", got, want)
 		}
 	}
 }

@@ -90,6 +90,12 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 	stop()
 	monitor.mu.Lock()
 	defer monitor.mu.Unlock()
+	// The CLI can exit before reporting its final turn count. Keep the
+	// same observed requests as the step timeline, including on failure.
+	r.Steps = monitor.calls
+	if r.Steps == 0 {
+		r.Steps = answer.Steps
+	}
 	if monitor.journalErr != nil {
 		return fail(monitor.journalErr)
 	}
@@ -144,7 +150,6 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 		}
 	}
 	r.Completed = true
-	r.Steps = answer.Steps
 	r.Usage = usage
 	r.FinalText = text
 	emit(Event{Type: "completed", Model: model, Text: text, Usage: &usage})
@@ -157,6 +162,13 @@ func externalPrompt(opts RunOptions, history []Message, user string) (string, er
 	var b strings.Builder
 	if instructions := strings.TrimSpace(opts.Snapshot.Agent.Instructions); instructions != "" {
 		b.WriteString(instructions + "\n")
+	}
+	if opts.Benchmark && opts.BenchmarkAnswerFile && !opts.Messenger && !opts.Snapshot.Agent.ReadOnly {
+		tool := "write"
+		if opts.Snapshot.Agent.Harness == "qwen-code" {
+			tool = "write_file"
+		}
+		b.WriteString("Submit the requested JSON by calling the " + tool + " tool to create answer.json in the current working directory. Use the exact directory from your environment. A chat reply alone is not a submission. After the write succeeds, reply briefly.\n")
 	}
 	if (opts.Snapshot.Agent.Harness == "qwen-code" || opts.OwnerChat) && !opts.Benchmark && !opts.Messenger {
 		// Keep safe mode. Describe project skills as files within the workspace,

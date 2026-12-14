@@ -431,7 +431,7 @@ func (s *Supervisor) benchmarkParticipants(legacy bool) []benchmarks.Participant
 			ep := localagent.EndpointConfig{ID: localagent.FormatNetworkEndpointID(nm.Computer, nm.ID), Model: nm.Model, ReasoningLevels: levels, EffortPresets: localagent.DefaultEffortPresets()}
 			out = append(out, builtinComparisons(benchmarks.Participant{
 				ID: "shared-model:" + nm.Computer + ":" + nm.ID, Computer: compLabel, Provider: "local", Model: nm.ID, Engine: eng, Label: name,
-				Sub: compLabel + ", " + eng, Local: true, RemotePeer: nm.Computer, RemoteModel: nm.Model, Available: reason == "", UnavailableReason: reason,
+				Sub: compLabel + ", " + eng, Local: true, RemotePeer: nm.Computer, RemoteModel: nm.Model, ContextCap: nm.ContextWindow, Available: reason == "", UnavailableReason: reason,
 			}, ep, agents)...)
 			if !legacy {
 				continue
@@ -448,7 +448,7 @@ func (s *Supervisor) benchmarkParticipants(legacy bool) []benchmarks.Participant
 					Label:      fmt.Sprintf("%s %s (%s)", name, eff.label, eng),
 					Sub:        fmt.Sprintf("%s, %s", compLabel, eng),
 					Local:      true,
-					RemotePeer: nm.Computer, RemoteModel: nm.Model, Available: reason == "", UnavailableReason: reason,
+					RemotePeer: nm.Computer, RemoteModel: nm.Model, ContextCap: nm.ContextWindow, Available: reason == "", UnavailableReason: reason,
 				})
 			}
 		}
@@ -514,7 +514,7 @@ func (s *Supervisor) executeLocalBenchmarkTrial(ctx context.Context, in benchmar
 		ep = localagent.EndpointConfig{
 			ID: localagent.FormatNetworkEndpointID(peer, epID), Mode: localagent.EndpointModeNetworkProxy,
 			BaseURL: base + "/proxy/" + peer + "/" + epID, APIKey: token,
-			Model: in.Participant.RemoteModel, Engine: in.Participant.Engine,
+			Model: in.Participant.RemoteModel, Engine: in.Participant.Engine, ContextWindow: in.Participant.ContextCap,
 		}
 	} else {
 		item, found, e := s.store.LocalEndpoint(epID)

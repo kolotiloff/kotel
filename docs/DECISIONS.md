@@ -1938,3 +1938,7 @@ The optional presence fields carry a harness ID, memory mode, context size and a
 ## D-435 — Distinguish a restored membership from a failed check (T-491)
 
 2026-12-14. A paired client can restore its saved connection before the broker responds. While there is no response, check timestamp or error, show a neutral checking state in the local row and the connection section. Keep confirmed errors and the offline indicator. Other computers still use their own presence and contact ages. This does not change routing, eligibility or authorization.
+
+## D-436 — Keep dataset submission and observed steps consistent across harnesses (T-491)
+
+2026-12-14. Give each external CLI its own file tool name for dataset submissions. Keep the same exercise and file verifier. Exclude regular work, read-only requests and endpoint probes from the instruction. Use the observed model calls for step totals even if the CLI has no final event. Fall back to the CLI count only when there are no observed calls. Preserve an advertised remote context capacity and leave a missing capacity unknown. Report proxy failures without copying the broker address or device identifiers into new history.
