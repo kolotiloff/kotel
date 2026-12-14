@@ -8,19 +8,9 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-**T-477 · `fix/t-477-active-task-time`** counts the time the worker was active across confirmed runs. The task card, archive, statistics, and export use the same total. A resumed timer adds only the currently running attempt. Paired clients with active timing exchange the measured duration. Legacy remote records that contain only wall time cannot supply a total. See D-426. No installed build was updated.
+**T-477 through T-486 · `fix/t-477-t-486-qwen3`** combines active task time (D-426), stable archived chat layout, measured harness activity and diagnostics (D-427), model readiness, answer retention, benchmark details and composer notices. See [Qwen 3 checks](QWEN3_CHECKS.md). This branch includes the task notes from the documentation branch. No release or client replacement.
 
-**T-478 is queued** in [Tasks](TASKS.md#backlog). An archived PC-1 chat shifts twice after opening as the footer metadata and then the continuation notice appear.
-
-**T-479 through T-481 are queued** in [Tasks](TASKS.md#backlog) from the owner’s Qwen 4 run on OpenCode 1.19.6. Investigate model-request timing and numbered-only activity, missing context and performance statistics, and the unverified exit 1 after the response was interrupted. For T-479, compare OpenCode and Qwen Code directly and through Kotel against the built-in harness across the same tasks, then fix the confirmed avoidable delays.
-
-**T-482 is queued** in [Tasks](TASKS.md#backlog). The model picker in an existing Kotel task omits the readiness labels shown in New Task. Keep the picker scoped to the task’s current agent.
-
-**T-483 and T-484 are queued** in [Tasks](TASKS.md#backlog). The owner saw the built-in Qwen4 harness enumerate the Plastic changesets before completion, then only a brief report remained. Also review the built-in activity headings and the long unchanged Qwen3 status. T-479 through T-481 now include the six-run PC-1 comparison.
-
-**T-485 is queued** in [Tasks](TASKS.md#backlog). Use the previous Statistics disclosure pattern for inline benchmark task details and make Delete available alongside Repeat and Run in the opened result where allowed.
-
-**T-486 is queued** in [Tasks](TASKS.md#backlog). Move the unloaded-model warning above the input and audit the other composer notice paths for placement below the input.
+The owner deferred all Qwen 4 runs. Keep both variants unloaded. The installed paired Windows worker still runs 1.0.41. The candidate was exercised on macOS with both local and paired Qwen 3 inference. The two-store and browser checks use captured events. Native Windows candidate acceptance, including quoted Plastic queries and the executor window, remains open. The original interrupted run did not preserve enough evidence for a root cause. Keep CLI credentials isolated.
 
 **T-472 through T-476 · 1.0.41 candidate** in [PR #389](https://github.com/kolotiloff/kotel/pull/389) and [PR #391](https://github.com/kolotiloff/kotel/pull/391). Use the [paired report](reports/2026-12-13-t476-pair.md) for live timings and limits. The owner authorized publication on GitHub after fixes, paired acceptance and CI. Verify the exact source on main and the signed public channel. Production and preview packages have separate signing keys and build sequences.
 

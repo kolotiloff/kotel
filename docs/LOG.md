@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-13 — T-477 through T-486 — Activity, chat and benchmark history
+
+Codex integrated active-run timing, fixed the archived footer, observed external harness requests and tool activity, and updated readiness, reply retention, benchmark history and composer notices. [Qwen 3 checks](QWEN3_CHECKS.md) cover the installed Windows executor, two inference hosts and the paired feed replay. No Qwen 4 load, deployment or release. See D-426 and D-427.
+
 ## 2026-12-13 — T-477 — Active task time
 
 Codex updated the task clock, archive, and usage statistics to use recorded worker intervals. An automated paired-client scenario resumed after a simulated four-hour pause and measured about 22 minutes across two attempts. Existing local history uses run timestamps. Older remote results that lack active timing omit the duration. No signed build was installed.
