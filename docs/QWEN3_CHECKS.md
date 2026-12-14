@@ -254,3 +254,5 @@ See the [follow-up harness and benchmark checks](reports/2026-12-14-t492-harness
 See the [external harness follow-up](reports/2026-12-14-t492-external.md) for individual file exercise timings, paired gateway phases and reopened history checks.
 
 See [Windows build 279 and paired controls](reports/2026-12-14-t492-windows.md) for native task durations, the weekly usage delta and both six-trial benchmark runs.
+
+See [native Windows 280 and 281](reports/2026-12-14-t492-native.md) for direct and integrated CLI timings, deadline replay and fresh BFCL and GSM8K controls.

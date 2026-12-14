@@ -1989,8 +1989,12 @@ The optional presence fields carry a harness ID, memory mode, context size and a
 
 ## D-448 — Measure both CLI paths on the actual worker (T-492)
 
-2026-12-14. Only an explicit acceptance build with the `kotel_harness_check` tag registers `/harness-check qwen3 read`. A fresh full-access owner task on the selected external harness runs four alternating pairs of synthetic file reads with fresh sessions. Only a local managed Qwen3-4B-Q4_K_M llama.cpp endpoint without a secret qualifies. The direct path launches the installed CLI against that loopback endpoint. The integrated path uses the same CLI and prompt via Run, the monitor and an isolated journal. Timing excludes delivery of the outer task. No user-supplied fixture, executable, arguments or paths. Never enable this tag for distribution. Keep the installed model and project files unchanged.
+2026-12-14. Only an explicit acceptance build with the `kotel_harness_check` tag registers `/harness-check qwen3 read` and `/harness-check qwen3 absolute`. The latter puts the exact fixture filename into the request. A fresh full-access owner task on the selected external harness runs four alternating pairs of synthetic file reads with fresh sessions. Only a local managed Qwen3-4B-Q4_K_M llama.cpp endpoint without a secret qualifies. The direct path launches the installed CLI against that loopback endpoint. The integrated path uses the same CLI and prompt via Run, the monitor and an isolated journal. Timing excludes delivery of the outer task. No user-supplied fixture, executable, arguments or paths. Never enable this tag for distribution. Keep the installed model and project files unchanged.
 
 ## D-449 — Preserve evidence at the trial deadline (T-494)
 
 2026-12-14. Record whether the isolated file exercise has a regular answer.json after the executor stops at its own time limit. Never follow links, read a partial answer, imply a timely write, grade it or change cancellation and provider error handling. Historical timeouts without this observation stay unknown.
+
+## D-450 — Give local Qwen Code the Windows directory prefix (T-492)
+
+2026-12-14. In full-access owner chat with a managed local endpoint, supply the Windows drive directory as a JSON-quoted prefix with forward slashes. Qwen Code requires absolute paths. Do not add the prefix for network endpoints, UNC paths, other platforms, benchmark submissions or other harnesses. On Windows 281 all eight Qwen 3 launches returned the current value with a relative filename in the user request. The previous eight launches on 280 reported read errors on both routes. No CLI upgrade or grading change.
