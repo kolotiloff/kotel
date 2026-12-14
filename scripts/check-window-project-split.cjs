@@ -1495,7 +1495,21 @@ if (require.main === module) (async()=>{
         const {x,y}=await locator.boundingBox();
         return [x,y];
       };
-      const generalTitle=await topLeft(general.getByRole('heading',{name:'Общие',exact:true}));
+      const firstContent=await topLeft(general.locator('.am-card').first());
+      const [screenX,screenY]=await topLeft(general);
+      assert.deepEqual(firstContent,[screenX+16,screenY+16]);
+      const sectionHeadings=settingsDialog.locator('.am-settings-views h2');
+      assert.equal(await sectionHeadings.count(),7);
+      assert(await sectionHeadings.evaluateAll(nodes=>nodes.every(node=>
+        getComputedStyle(node).position==='absolute'&&getComputedStyle(node).clipPath==='inset(50%)')));
+      for(const tab of ['voice','speech','notifications','datasets','settings']){
+        const button=settingsNav.locator('[data-tab='+tab+']');
+        await button.press('Enter');
+        const screen=settingsDialog.locator('[data-screen='+tab+']');
+        await screen.waitFor();
+        assert.equal(await button.getAttribute('aria-pressed'),'true');
+        assert.deepEqual(await topLeft(screen.locator(tab==='datasets'?'.am-settings-roster':'.am-card').first()),firstContent,tab);
+      }
       const generalField=await topLeft(general.locator('.am-select-trigger').first());
       const fontSample=general.locator('label[for=chat-font-select]');
       for(const [label,key,family] of [['Inter','inter','Inter'],['Source Sans 3','source-sans','Source Sans 3']]){
@@ -1566,7 +1580,8 @@ if (require.main === module) (async()=>{
         }),['16px','16px'],section);
         const height=selector=>screen.locator(selector).evaluate(node=>node.getBoundingClientRect().height);
         const firstHeading={server:'#computer-title',project:'#project-page-title',agents:'#agents-settings-title'}[section];
-        assert.deepEqual(await topLeft(screen.locator(firstHeading)),generalTitle,section);
+        const start={server:'[data-team-tabs=scope]',project:'.am-card',agents:'#access-bar:not([hidden]), .am-agents-scope-tabs'}[section];
+        assert.deepEqual(await topLeft(screen.locator(start).first()),firstContent,section);
         assert(await screen.locator(firstHeading).evaluate(node=>!node.closest('.am-card')),section);
         if(section==='server'){
           const scope=await screen.locator('[data-team-tabs=scope]').boundingBox();

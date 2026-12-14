@@ -2,9 +2,13 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-14 — T-489 — Settings section titles
+
+Codex removed the repeated visual title in seven Settings sections. Compared the first controls with the benchmark settings in a WebKit preview. The shared top inset stays at 16 px. Section headings remain available for accessibility, and permissions are unchanged. Chromium and WebKit passed keyboard, project, dictation, switch, controls and benchmark checks. The full macOS race suite ran during T-488. Rechecked the affected packages, vet and four cross-builds after the changes.
+
 ## 2026-12-14 — T-488 — Model placement and context in task selection
 
-Codex added model details on `fix/t-488-model-details` above [PR #394](https://github.com/kolotiloff/kotel/pull/394). Settings shows memory placement beside the engine, with context size on hover. Agent subtitles identify the harness. Chromium and WebKit covered the narrow layout, draft selection and model refresh. Paired supervisors on macOS verified context and placement updates, proxy references and harness identity. Broker tests exercised fallback to older inventories. The final targeted race tests, vet and all four cross-builds passed. No model calls or client updates for this change.
+Codex added model details on `fix/t-488-t-489-settings` above [PR #394](https://github.com/kolotiloff/kotel/pull/394). Settings shows memory placement beside the engine, with context size on hover. Agent subtitles identify the harness. Chromium and WebKit covered the narrow layout, draft selection and model refresh. Paired supervisors on macOS verified context and placement updates, proxy references and harness identity. Broker tests exercised fallback to older inventories. The final targeted race tests, vet and all four cross-builds passed. No model calls or client updates for this change.
 
 ## 2026-12-13 — T-487 — Benchmark duration and live progress
 

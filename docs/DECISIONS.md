@@ -1914,3 +1914,7 @@ Show each active computer's current trial in one progress card. Wait for a termi
 Use the selected computer's inventory to resolve local agent IDs. Show the worker and, for a network binding, the model server separately. Display configured llama.cpp placement. A server API or an older peer may have no placement data. Never infer placement from the device or the model name. Keep missing harnesses unknown on older peers. Current workers explicitly advertise the built-in harness.
 
 The optional presence fields carry a harness ID, memory mode, context size and an existing network binding ID. If an older broker refuses these fields, drop them first and preserve supported inventory and reasoning levels. These details have no effect on task eligibility or execution.
+
+## D-430 — Let Settings navigation identify the active section (T-489)
+
+2026-12-14. In the Settings dialog the selected navigation item already identifies the active section. Keep the section heading available to assistive technology and preserve the references from the project and network cards. Use the existing visually hidden class so the first control follows the same inset as the benchmark settings. Keep the dialog title, card headings, and standalone screens unchanged.

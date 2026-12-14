@@ -11248,6 +11248,11 @@ window.kotelWindowReady=(async () => {
       sections.append(button);
       views.append(root.querySelector(`[data-screen=${section}]`));
     }
+    // The selected navigation item already labels the section visually.
+    // Preserve heading navigation and the cards' aria-labelledby targets.
+    for(const heading of views.querySelectorAll('.am-screen > h2, .am-screen > .am-settings > h2')){
+      heading.classList.add('am-visually-hidden');
+    }
     const sectionsBottom=el('div',undefined,'am-settings-nav-bottom');
     sectionsBottom.append(el('hr',undefined,'am-settings-nav-divider'),$('fb-open'));
     sections.append(sectionsBottom);
