@@ -431,6 +431,28 @@
         button.addEventListener('click',()=>installComponent(h,true));
         actions.append(button);
       }
+      if (h.id !== 'kotel' && h.version && h.state !== 'downloading') {
+        const button = makeIconBtn(tr('Удалить') + ' ' + h.name, 'archive-clear', () => {
+          const b = bridge();
+          b.askConfirm(tr('Удалить') + ' ' + h.name + '?',
+            tr('Настройки агентов сохранятся. Для новых задач понадобится повторная установка.'), tr('Удалить'), async () => {
+              if (harnessBusy) throw Error(tr('Дождитесь окончания операции'));
+              harnessBusy = 'remove';
+              ++refreshGeneration;
+              try {
+                const {result} = await b.postAPI('/api/harness-uninstall', {id:h.id}, 20000);
+                if (!Array.isArray(result)) throw Error(tr('Ответ не получен, результат неизвестен. Проверьте состояние, прежде чем повторять.'));
+                harnesses = result;
+              } finally {
+                harnessBusy = '';
+                ++refreshGeneration;
+                render();
+              }
+            });
+        });
+        button.disabled = busy;
+        actions.append(button);
+      }
       list.insertBefore(row,list.children[index] || null);
     }
   }

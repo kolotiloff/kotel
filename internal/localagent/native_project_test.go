@@ -33,6 +33,8 @@ func TestProjectChecks(t *testing.T) {
 		t.Skip("Node required for acceptance checks")
 	}
 	answers := map[string][2]string{
+		"route": {`function normalize(rows){let m=new Map;for(let [n,d,p]of rows){let a=[n,d,[...new Set(p)].sort()];if(m.has(n)&&JSON.stringify(m.get(n))!==JSON.stringify(a))return null;m.set(n,a)}for(let [,,p] of m.values())if(p.some(x=>!m.has(x)))return null;return [...m.keys()].sort().map(n=>m.get(n))}`,
+			`function solve(a,k){let q=normalize(a),t=0,b=[],out=[],s=new Set;if(!q)return null;while(q.length){let w=q.filter(([n,d,p])=>p.every(x=>s.has(x))).sort((x,y)=>x[1]-y[1]);for(let r of w.slice(0,k-b.length)){q.splice(q.indexOf(r),1);let z=[r[0],t,t+r[1]];out.push(z);b.push(z)}if(!b.length)return null;t=Math.min(...b.map(z=>z[2]));for(let z of b)if(z[2]===t)s.add(z[0]);b=b.filter(z=>z[2]>t)}return out}`},
 		"ledger": {`function normalize(a){let ids=new Set;return a.filter(([i,x,n,s])=>s==="posted"&&!ids.has(i)&&ids.add(i)).map(([i,x,n])=>[x.trim().toUpperCase(),n])}`,
 			`function solve(a){let m=new Map;for(let [x,n] of normalize(a))m.set(x,(m.get(x)||0)+n);return [...m.keys()].sort().filter(x=>m.get(x)).map(x=>[x,m.get(x)])}`},
 		"slots": {`function normalize(a,l,h){let r=[];for(let [x,y] of [...a].sort((a,b)=>a[0]-b[0])){x=Math.max(l,x);y=Math.min(h,y);if(y<=x)continue;let z=r.at(-1);if(z&&z[1]>=x)z[1]=Math.max(z[1],y);else r.push([x,y])}return r}`,

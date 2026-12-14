@@ -191,3 +191,56 @@ func activateHarness(ctx context.Context, stage, dest, version string) error {
 	}
 	return platform.WritePrivateFile(filepath.Join(dest, "current"), []byte(version))
 }
+
+// Remove only the managed installations of a known external harness.
+// Leave agent profiles, journals, shared Node tools and global CLIs alone.
+func (s *Supervisor) uninstallHarness(id string) (any, error) {
+	if id != "opencode" && id != "qwen-code" {
+		return nil, errors.New("этот harness нельзя удалить")
+	}
+	if !s.localRT.harnessMu.TryLock() {
+		return nil, errors.New("дождитесь окончания установки harness")
+	}
+	defer s.localRT.harnessMu.Unlock()
+	if s.activeBenchmark() != nil {
+		return nil, errors.New("дождитесь завершения бенчмарка")
+	}
+	active, err := s.store.ActiveLocalTasksByEndpoint()
+	if err != nil {
+		return nil, err
+	}
+	for _, refs := range active {
+		for _, ref := range refs {
+			snap, ok, e := s.store.TaskLocalSnapshot(ref.TaskID)
+			if e != nil || !ok || snap.Agent.Harness == id {
+				return nil, errors.New("дождитесь завершения задач harness")
+			}
+		}
+	}
+	root := filepath.Join(s.root, "harnesses")
+	dir := filepath.Join(root, id)
+	for _, path := range []string{root, dir} {
+		info, e := os.Lstat(path)
+		if e != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+			return nil, errors.New("папка harness недоступна")
+		}
+	}
+	if v, _ := localagent.ResolveHarness(root, id, ""); v == "" {
+		return nil, errors.New("harness не установлен")
+	}
+	// Detach all versions together before deleting. A failed rename leaves
+	// the previous installation selectable.
+	trash, e := os.MkdirTemp(root, ".removing-")
+	if e != nil {
+		return nil, e
+	}
+	if e = os.Rename(dir, filepath.Join(trash, id)); e != nil {
+		_ = os.Remove(trash)
+		return nil, errors.New("не удалось удалить harness, проверьте запущенные задачи")
+	}
+	s.notifyLocalSettings()
+	if e = os.RemoveAll(trash); e != nil {
+		return nil, errors.New("harness отключён, часть файлов не удалось удалить")
+	}
+	return s.harnesses(nil), nil
+}

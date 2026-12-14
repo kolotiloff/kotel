@@ -2018,3 +2018,15 @@ The owner wants to compare the three harnesses on PC-1 with Qwen 4 via NInfer. K
 ## D-455 — Probe the longer NInfer window without migrating profiles (T-500)
 
 The owner requested a 128 Ki-token trial on the existing GPU. With both private check tags, a manual load of the stopped, exact managed artifact can request 131,072 tokens for both NInfer limits. A fresh Kotel owner check sends a synthetic long prompt with random markers and records only usage, match flags and elapsed time. Check actual prompt usage before claiming capacity. Do not infer memory headroom or autonomous performance from launch or recall alone. Do not change the saved window, endpoint, default build or model placement.
+
+## D-456 — Separate presence from packet delivery (T-497, T-498)
+
+Update the roster from current broker status on a separate clock even while delivery waits. Serialize roster writes and recheck the network identity. Keep the existing 45-second freshness threshold. The single sender may deliver task frames ahead of queued package data, with update control and unknown frames acting as barriers. Send one chunk at a time and yield. Preserve operation IDs, delivery receipts and the sole durable inbox cursor.
+
+## D-457 — Keep recent evidence and measure correction cost (T-493, T-500, T-501)
+
+Retain the beginning and latest evidence in long compaction inputs. Always read the requested range from disk before replacing an identical second large result still visible to the model with a short reference. Compare a new scheduling repair using the same harnesses. Only a known, completed private built-in run with failing public examples can enter one additional repair turn, with three tool steps and space for one summary. Never disclose hidden grades to the model. No automatic correction mode in the shipping build.
+
+## D-458 — Remove managed external harness packages locally (T-496)
+
+Use the existing confirmation dialog. Only allow installed external packages, excluding bundled Kotel, shared runtimes, agent settings and global installations. Check active work, benchmarks and installation before detaching a package. A rename failure leaves the original installation intact.

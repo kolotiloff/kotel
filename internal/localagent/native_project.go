@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/platform"
@@ -27,6 +28,22 @@ type projectCase struct {
 const projectCommand = "/harness-check qwen4 ninfer project "
 
 var projectCases = map[string]projectCase{
+	projectCommand + "route": {
+		"route",
+		"Implement a dependency-aware scheduler. Input rows are [name, positive integer duration, list of prerequisite names]. normalize(rows) returns new rows sorted lexically by name with sorted unique prerequisites. Ignore identical duplicate jobs after normalization. Return null for conflicting definitions of the same name or missing jobs. solve(rows,workers) schedules non-preemptive work on workers identical processors, returning an array of [name,start,finish] in dispatch order. Time starts at 0. Release all jobs finishing together before dispatch. Fill all free workers with ready jobs ordered by shortest duration, then lexical name. Never delay a ready job on purpose. Invalid input per normalize or any cycle returns null. No input mutation.",
+		"function normalize(rows){return rows.sort()}",
+		"function solve(rows,workers){return normalize(rows).map(([n,d])=>[n,0,d])}",
+		[8][2]string{
+			{`normalize([["b",1,["a","a"]],["a",2,[]]])`, `[["a",2,[]],["b",1,["a"]]]`},
+			{`solve([["a",4,[]],["b",2,[]],["c",1,["b"]]],1)`, `[["b",0,2],["c",2,3],["a",3,7]]`},
+			{`normalize([["a",1,[]],["a",2,[]]])`, `null`},
+			{`normalize([["a",1,["b"]]])`, `null`},
+			{`solve([["z",2,[]],["b",2,[]],["a",1,["z"]],["x",2,["b"]],["w",1,["b","z"]]],2)`, `[["b",0,2],["z",0,2],["a",2,3],["w",2,3],["x",3,5]]`},
+			{`solve([["x",2,["z"]],["z",1,["x"]],["a",1,[]]],2)`, `null`},
+			{`solve([["b",2,["a"]],["b",2,["a","a"]],["a",5,[]],["c",7,[]]],2)`, `[["a",0,5],["c",0,7],["b",5,7]]`},
+			{`(()=>{let a=[["z",3,["c","b"]],["c",2,[]],["b",1,[]]];solve(a,2);return a})()`, `[["z",3,["c","b"]],["c",2,[]],["b",1,[]]]`},
+		}},
+
 	projectCommand + "ledger": {
 		"ledger",
 		"normalize(rows) returns a NEW array of [account,cents] pairs in input order. Rows are [id,account,cents,state]. Keep only posted rows. First posted occurrence of each id wins globally, even across accounts. Trim and uppercase accounts. solve(rows) returns [account,balance] pairs sorted lexically by account, summing signed cents, omitting zero balances. No input mutation.",
@@ -127,7 +144,13 @@ func (f projectCase) grade(ctx context.Context, node, work string, files map[str
 		}
 	}
 	data, _ := json.Marshal([]any{src.String(), f.tests})
-	cmd := exec.Command(node, "--permission", "--max-old-space-size=64", "-")
+	// Node 20 and early Node 22 expose the permission model under an
+	// experimental flag. Select a supported spelling before evaluating code.
+	flag, err := permissionFlag(ctx, node)
+	if err != nil {
+		return "", false, err
+	}
+	cmd := exec.Command(node, flag, "--max-old-space-size=64", "-")
 	cmd.Dir = filepath.Dir(node)
 	cmd.Env = []string{}
 	cmd.Stdin = strings.NewReader("const [src,tests]=" + string(data) + ";" + projectGrader)
@@ -150,6 +173,19 @@ func (f projectCase) grade(ctx context.Context, node, work string, files map[str
 		return "", false, fmt.Errorf("Ошибка проверки (%s, %d)", reason, cmd.ProcessState.ExitCode())
 	}
 	return out.String(), intact, nil
+}
+
+func permissionFlag(ctx context.Context, node string) (string, error) {
+	sub, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	cmd := exec.Command(node, "-e", `process.stdout.write(["--permission","--experimental-permission"].find(x=>process.allowedNodeEnvironmentFlags.has(x))||"")`)
+	cmd.Dir, cmd.Env = filepath.Dir(node), []string{}
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	if platform.RunChildGroup(sub, cmd) == nil && (out.String() == "--permission" || out.String() == "--experimental-permission") {
+		return out.String(), nil
+	}
+	return "", errors.New("Не найден режим ограниченного доступа Node.js")
 }
 
 func runProject(ctx context.Context, o RunOptions, j *SessionJournal, r RunResult, brief string, emit func(Event), f projectCase) (RunResult, error) {
@@ -191,6 +227,22 @@ func runProject(ctx context.Context, o RunOptions, j *SessionJournal, r RunResul
 	emit(Event{Type: "command_start", Title: call, Text: title, Model: r.Model})
 	o.Snapshot.Endpoint.ContextWindow = NativeCheckWindow(o.Snapshot.Endpoint)
 	trial := RunOptions{Snapshot: o.Snapshot, Workspace: work, OwnerChat: true, FullAccess: true, HarnessRoot: o.HarnessRoot, HarnessVersion: o.HarnessVersion, InitialUser: projectPrompt, JournalPath: filepath.Join(root, "trial.jsonl")}
+	var mu sync.Mutex
+	var peak int64
+	var commands, failed int
+	trial.Emit = func(e Event) {
+		mu.Lock()
+		defer mu.Unlock()
+		if e.Telemetry != nil {
+			peak = max(peak, e.Telemetry.ContextUsed)
+		}
+		if e.Type == "command_end" {
+			commands++
+			if e.Text == "failed" {
+				failed++
+			}
+		}
+	}
 	sub, cancel := context.WithTimeout(ctx, 240*time.Second)
 	start := time.Now()
 	result, runErr := Run(sub, trial)
@@ -203,7 +255,27 @@ func runProject(ctx context.Context, o RunOptions, j *SessionJournal, r RunResul
 	if harness == "" {
 		harness = "kotel"
 	}
-	report, _ := json.Marshal(map[string]any{"case": f.name, "harness": harness, "version": o.HarnessVersion, "model": r.Model, "context": o.Snapshot.Endpoint.ContextWindow, "steps": r.Steps, "compactions": result.Compactions, "reviews": result.ReviewReminders, "elapsed_ms": elapsed, "usage": r.Usage, "checks": bits, "intact": intact, "completed": result.Completed && runErr == nil, "failure": result.Failure, "timeout": timedOut})
+	var extra any
+	// Only the visible examples can trigger the optional repair exercise.
+	// The inner session remains private. A normal completion is required.
+	if f.name == "route" && harness == "kotel" && runErr == nil && gradeErr == nil && intact && result.Completed && bits[:2] != "11" && ctx.Err() == nil && result.Steps < ResolveEffortProfile(trial.Snapshot).MaxSteps {
+		trial.InitialUser = "The independent public checks still fail (1 means pass, in order): " + bits[:2] + ". Diagnose from check.cjs, change your approach, repair and verify. Stop if blocked. /no_think"
+		// Reserve a possible extra tool-free summary within four requests.
+		trial.Snapshot.Agent.MaxSteps = 3
+		retry, stop := context.WithTimeout(ctx, 90*time.Second)
+		t := time.Now()
+		repaired, e := Run(retry, trial)
+		stop()
+		d := time.Since(t).Milliseconds()
+		r.Usage.Add(repaired.Usage)
+		r.Steps += repaired.Steps
+		final, unchanged, g := f.grade(ctx, node, work, files)
+		extra = map[string]any{"checks": final, "intact": unchanged, "steps": repaired.Steps, "usage": repaired.Usage, "elapsed_ms": d, "completed": e == nil && g == nil && repaired.Completed}
+		if e != nil || g != nil {
+			runErr = errors.New("дополнительная проверка прервана")
+		}
+	}
+	report, _ := json.Marshal(map[string]any{"case": f.name, "peak": peak, "commands": commands, "failed_commands": failed, "extra": extra, "harness": harness, "version": o.HarnessVersion, "model": r.Model, "context": o.Snapshot.Endpoint.ContextWindow, "steps": result.Steps, "compactions": result.Compactions, "reviews": result.ReviewReminders, "elapsed_ms": elapsed, "usage": result.Usage, "checks": bits, "intact": intact, "completed": result.Completed && runErr == nil, "failure": result.Failure, "timeout": timedOut})
 	r.FinalText = string(report)
 	if runErr != nil || gradeErr != nil || !result.Completed {
 		emit(Event{Type: "command_end", Title: call, Text: "failed", Model: r.Model})

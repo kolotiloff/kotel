@@ -10,6 +10,20 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
 )
 
+func previousReadVisible(history []Message, output string) bool {
+	header, _, ok := strings.Cut(output, "\n")
+	if !ok || !strings.HasPrefix(header, "Showing lines ") {
+		return false
+	}
+	for i := len(history) - 1; i >= 0; i-- {
+		m := history[i]
+		if m.Role == "tool" && m.Name == "read_file" && strings.HasPrefix(m.Content, header+"\n") {
+			return m.Content == output
+		}
+	}
+	return false
+}
+
 func callSignature(tc ToolCall) string {
 	args := strings.TrimSpace(tc.Function.Arguments)
 	var obj map[string]any
@@ -589,6 +603,18 @@ stepLoop:
 				emit(Event{Type: "command_progress", Title: tc.ID, Text: command, Description: detail})
 			}
 			outcome := toolbox.Execute(ctx, tc)
+			if tc.Function.Name == "read_file" && callCounts[callSig] == 2 && !outcome.IsError {
+				// The real read still runs: shell commands and other editors
+				// can change a file without a harness edit event.
+				if previousReadVisible(history, outcome.Output) {
+					if len(outcome.Output) > 512 {
+						header, _, _ := strings.Cut(outcome.Output, "\n")
+						outcome.Output = header + "\nThis range is unchanged. Use the identical read_file result above."
+					}
+				} else {
+					callCounts[callSig] = 1
+				}
+			}
 			if toolbox.dataset && tc.Function.Name == "write_file" && !outcome.IsError {
 				// The isolated tool accepts only answer.json. The verifier owns
 				// grading. Do not request another turn to acknowledge the file

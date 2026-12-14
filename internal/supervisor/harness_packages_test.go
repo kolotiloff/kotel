@@ -123,4 +123,25 @@ printf '%s\n' "$version" > "$pkg/cli.js"
 	if external != 1 || builtin != 3 {
 		t.Fatalf("participants %d %d", builtin, external)
 	}
+
+	for _, id := range []string{"kotel", "../opencode", ""} {
+		if _, e := s.uninstallHarness(id); e == nil {
+			t.Fatal("unrestricted removal")
+		}
+	}
+	s.localRT.harnessMu.Lock()
+	_, e := s.uninstallHarness("opencode")
+	s.localRT.harnessMu.Unlock()
+	if e == nil {
+		t.Fatal("removed while installing")
+	}
+	if _, err := s.ComponentAction(ctx, "harness-uninstall", []byte(`{"id":"opencode"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if _, e = os.Stat(filepath.Join(root, "harnesses", "opencode")); !os.IsNotExist(e) {
+		t.Fatal("managed files left behind")
+	}
+	if _, e = os.Stat(node); e != nil {
+		t.Fatal("removed unrelated runtime")
+	}
 }

@@ -801,3 +801,47 @@ func TestFullMailboxDoesNotHoldBackOthers(t *testing.T) {
 		t.Fatalf("the full mailbox is not reported: %q", b.networkProblem())
 	}
 }
+
+// No inbox or package round runs while the roster clock is active.
+func TestRosterIndependentOfExchange(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	a, _ := netComputer(t, ctx, "origin")
+	b, _ := netComputer(t, ctx, "worker")
+	if err := a.server.Enable(broker.ScopeLocal, freeLocalPort(t)); err != nil {
+		t.Fatal(err)
+	}
+	code, err := a.server.Invite(a.server.Status().Host.Addresses[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = b.server.Connect(ctx, code.Code, "Worker"); err != nil {
+		t.Fatal(err)
+	}
+	b.server.ReportPresence(ctx)
+	a.networkRound(ctx)
+	n, ok := a.server.Network()
+	if !ok {
+		t.Fatal("no network")
+	}
+	peers, err := a.store.NetPeers()
+	if err != nil || len(peers) != 1 {
+		t.Fatal(err, len(peers))
+	}
+	peers[0].Age = 110
+	if err = a.store.SetNetwork(n.BrokerID, n.Self, peers); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() { defer close(done); a.watchRoster(ctx, 20*time.Millisecond) }()
+	defer func() { cancel(); <-done }()
+	deadline := time.Now().Add(4 * time.Second)
+	for time.Now().Before(deadline) {
+		p, e := a.store.NetPeers()
+		if e == nil && len(p) == 1 && p[0].Age >= 0 && p[0].Age <= core.PeerFresh {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("roster stayed stale")
+}

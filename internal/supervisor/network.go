@@ -24,10 +24,11 @@ const networkStreamInterval = 350 * time.Millisecond
 const peersEvery = 5
 
 type netState struct {
-	mu      sync.Mutex
-	problem string
-	broker  string
-	round   int
+	rosterMu sync.Mutex
+	mu       sync.Mutex
+	problem  string
+	broker   string
+	round    int
 	// fullNoted are mailboxes already reported as full, so the journal does
 	// not repeat the same line every round (T-174).
 	fullNoted map[string]bool
@@ -89,9 +90,7 @@ func (s *Supervisor) runNetwork(ctx context.Context, interval time.Duration) {
 		s.networkRound(ctx)
 		// Operations that track contact and acceptance keep their normal cadence.
 		_, _ = s.store.NoteUnaccepted(time.Now())
-		if kind, err := s.store.NoteNetworkContact(time.Now()); err == nil && kind != "" {
-			journal.Printf("network: %s", kind)
-		}
+		s.noteContact()
 		if s.server == nil || s.networkProblem() != "" {
 			return false
 		}
@@ -158,6 +157,12 @@ func (s *Supervisor) runNetwork(ctx context.Context, interval time.Duration) {
 		watchDone.Wait()
 	}()
 
+	if s.server != nil {
+		rosterCtx, cancel := context.WithCancel(ctx)
+		watchDone.Add(1)
+		go func() { defer watchDone.Done(); s.watchRoster(rosterCtx, networkInterval*peersEvery) }()
+		defer cancel()
+	}
 	streaming := fullRound()
 	refreshWatch(broker.Network{})
 	for {
@@ -260,46 +265,15 @@ func (s *Supervisor) networkRound(ctx context.Context) {
 	}
 	if !ok {
 		if changed {
+			s.net.rosterMu.Lock()
 			_ = s.store.SetNetwork("", "", nil)
+			s.net.rosterMu.Unlock()
 		}
 		s.setNetworkProblem(s.answerUpdateRequests(""))
 		return
 	}
 	if refresh {
-		var peers []core.NetPeer
-		for _, p := range s.server.Status().Peers {
-			np := core.NetPeer{ID: p.ID, Name: p.Name, Host: p.Host, Age: p.Age, ContactAge: p.ContactAge, Version: p.Version, Computer: p.Computer, UpdatePending: p.UpdatePending, UpdateRequestID: p.UpdateRequestID}
-			if r := p.Ready; r != nil {
-				np.Ready = &core.NetReady{Accept: r.Accept, Projects: r.Projects, LauncherDisabled: r.LauncherDisabled, SharedHistory: r.SharedHistory, SharedReports: r.SharedReports}
-			}
-			if o := p.Outbox; o != nil {
-				np.Outbox = &core.NetOutbox{Waiting: o.Waiting, OldestAge: o.OldestAge}
-			}
-			if w := p.Workers; w != nil {
-				np.Workers = &core.NetWorkers{Runs: make([]core.NetWorkerRun, 0, len(w.Runs))}
-				for _, r := range w.Runs {
-					np.Workers.Runs = append(np.Workers.Runs, core.NetWorkerRun(r))
-				}
-			}
-			if u := p.Usage; u != nil {
-				np.Usage = make([]core.UsageDayAgent, 0, len(u.Days))
-				for _, d := range u.Days {
-					np.Usage = append(np.Usage, core.UsageDayAgent(d))
-				}
-			}
-			for _, a := range p.Agents {
-				na := core.NetAgent{Agent: a.Agent, Running: a.Running, Waiting: a.Waiting, Models: a.Models, Authenticated: a.Authenticated}
-				if l := a.Limit; l != nil {
-					na.Limit = &core.AgentLimit{State: l.State, UsedPercent: l.UsedPercent, Window: l.Window, ResetsAt: l.ResetsAt, ObservedAt: l.ObservedAt, Source: l.Source}
-					for _, w := range l.Windows {
-						na.Limit.Windows = append(na.Limit.Windows, core.LimitWindow{Window: w.Window, UsedPercent: w.UsedPercent, ResetsAt: w.ResetsAt})
-					}
-				}
-				np.Agents = append(np.Agents, na)
-			}
-			peers = append(peers, np)
-		}
-		if err := s.store.SetNetwork(n.BrokerID, n.Self, peers); err != nil {
+		if err := s.refreshRoster(n); err != nil {
 			s.setNetworkProblem("список компьютеров сети не записан: " + err.Error())
 			return
 		}
@@ -311,6 +285,84 @@ func (s *Supervisor) networkRound(ctx context.Context) {
 		}
 	}
 	s.setNetworkProblem(problem)
+}
+
+// Refresh presence independently of a slow package upload. The network
+// loop retains exclusive ownership of inbox, outbox and network changes.
+func (s *Supervisor) watchRoster(ctx context.Context, period time.Duration) {
+	tick := time.NewTicker(period)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			n, ok := s.server.Network()
+			if !ok {
+				continue
+			}
+			if err := s.refreshRoster(n); err != nil {
+				journal.Printf("network: roster refresh: %v", err)
+				continue
+			}
+			s.noteContact()
+		}
+	}
+}
+
+func (s *Supervisor) noteContact() {
+	if kind, err := s.store.NoteNetworkContact(time.Now()); err == nil && kind != "" {
+		journal.Printf("network: %s", kind)
+	}
+}
+
+func (s *Supervisor) refreshRoster(n broker.Network) error {
+	s.net.rosterMu.Lock()
+	defer s.net.rosterMu.Unlock()
+	s.net.mu.Lock()
+	active := s.net.broker == n.BrokerID
+	s.net.mu.Unlock()
+	if !active {
+		return nil
+	}
+	var peers []core.NetPeer
+	for _, p := range s.server.Status().Peers {
+		np := core.NetPeer{ID: p.ID, Name: p.Name, Host: p.Host, Age: p.Age, ContactAge: p.ContactAge, Version: p.Version, Computer: p.Computer, UpdatePending: p.UpdatePending, UpdateRequestID: p.UpdateRequestID}
+		if r := p.Ready; r != nil {
+			np.Ready = &core.NetReady{Accept: r.Accept, Projects: r.Projects, LauncherDisabled: r.LauncherDisabled, SharedHistory: r.SharedHistory, SharedReports: r.SharedReports}
+		}
+		if o := p.Outbox; o != nil {
+			np.Outbox = &core.NetOutbox{Waiting: o.Waiting, OldestAge: o.OldestAge}
+		}
+		if w := p.Workers; w != nil {
+			np.Workers = &core.NetWorkers{Runs: make([]core.NetWorkerRun, 0, len(w.Runs))}
+			for _, r := range w.Runs {
+				np.Workers.Runs = append(np.Workers.Runs, core.NetWorkerRun(r))
+			}
+		}
+		if u := p.Usage; u != nil {
+			np.Usage = make([]core.UsageDayAgent, 0, len(u.Days))
+			for _, d := range u.Days {
+				np.Usage = append(np.Usage, core.UsageDayAgent(d))
+			}
+		}
+		for _, a := range p.Agents {
+			na := core.NetAgent{Agent: a.Agent, Running: a.Running, Waiting: a.Waiting, Models: a.Models, Authenticated: a.Authenticated}
+			if l := a.Limit; l != nil {
+				na.Limit = &core.AgentLimit{State: l.State, UsedPercent: l.UsedPercent, Window: l.Window, ResetsAt: l.ResetsAt, ObservedAt: l.ObservedAt, Source: l.Source}
+				for _, w := range l.Windows {
+					na.Limit.Windows = append(na.Limit.Windows, core.LimitWindow{Window: w.Window, UsedPercent: w.UsedPercent, ResetsAt: w.ResetsAt})
+				}
+			}
+			np.Agents = append(np.Agents, na)
+		}
+		peers = append(peers, np)
+	}
+
+	if now, ok := s.server.Network(); !ok || now != n {
+		return nil
+	}
+	return s.store.SetNetwork(n.BrokerID, n.Self, peers)
 }
 
 func (s *Supervisor) exchangeNetworkMessages(ctx context.Context, n broker.Network) string {
@@ -472,7 +524,7 @@ func (s *Supervisor) flushOutbox(ctx context.Context, n broker.Network, rounds i
 	problem := ""
 	for round := 0; round < rounds; round++ {
 		const batchSize = broker.SendBatchLimit
-		pending, err := s.store.NetPendingExcept(n.BrokerID, batchSize, full)
+		pending, more, err := s.store.NetDeliveryTurn(n.BrokerID, batchSize, full)
 		if err != nil {
 			return "очередь сообщений не читается: " + err.Error()
 		}
@@ -539,6 +591,17 @@ func (s *Supervisor) flushOutbox(ctx context.Context, n broker.Network, rounds i
 			if err != nil {
 				return "очередь сообщений не обновлена: " + err.Error()
 			}
+		}
+		if more && !fullNow {
+			// Yield to the inbox and wakes between chunks. Keep the sole sender
+			// and do not spin on a full or failed mailbox.
+			if problem == "" {
+				select {
+				case s.outboxWake <- struct{}{}:
+				default:
+				}
+			}
+			return problem
 		}
 		if round+1 == rounds || (!fullNow && len(pending) < batchSize) {
 			return problem
