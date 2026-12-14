@@ -2014,3 +2014,7 @@ The optional presence fields carry a harness ID, memory mode, context size and a
 ## D-454 — Grade native multi-step repairs on the executor (T-493)
 
 The owner wants to compare the three harnesses on PC-1 with Qwen 4 via NInfer. Keep the D-453 private build gate and require a fresh owner task, the managed loopback model and a fixed case. Use a fresh directory and session per trial. No paths or commands come from the request. Test two public examples and six withheld cases against the submitted JavaScript in a separate permission-restricted Node process. Check the original tests and contract separately. Record the runner time before grading, request count and cumulative usage. Include delivery time separately. Rotate order and keep failures. These are task-level measurements, not a benchmark ranking or proof of UI step fidelity. Remove the tag with a signed paired update.
+
+## D-455 — Probe the longer NInfer window without migrating profiles (T-500)
+
+The owner requested a 128 Ki-token trial on the existing GPU. With both private check tags, a manual load of the stopped, exact managed artifact can request 131,072 tokens for both NInfer limits. A fresh Kotel owner check sends a synthetic long prompt with random markers and records only usage, match flags and elapsed time. Check actual prompt usage before claiming capacity. Do not infer memory headroom or autonomous performance from launch or recall alone. Do not change the saved window, endpoint, default build or model placement.

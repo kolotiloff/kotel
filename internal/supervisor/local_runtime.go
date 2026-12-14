@@ -539,7 +539,11 @@ func (s *Supervisor) loadLocalModel(ctx context.Context, endpointID string, auto
 		return nil, fmt.Errorf("не удалось выбрать свободный порт: %w", err)
 	}
 	baseURL := fmt.Sprintf("http://127.0.0.1:%d", port)
-	args := buildEngineArgs(ep, port)
+	launch := ep
+	if !automatic && ep.AutoLoadBlocked {
+		launch.ContextWindow = localagent.NativeCheckWindow(ep)
+	}
+	args := buildEngineArgs(launch, port)
 	cmd := execEngineCmd(binPath, args...)
 	cmd.Dir = filepath.Dir(binPath)
 	if ep.Engine == localagent.EngineOllama {

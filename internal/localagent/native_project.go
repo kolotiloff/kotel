@@ -95,8 +95,7 @@ if(actual!==expected)process.exitCode=1;}`,
 // The grader launches outside the project, with Node permissions restricted,
 // no inherited credentials, a separate timeout and a fixed output alphabet.
 const projectGrader = `
-const vm=require("node:vm"),fs=require("node:fs");
-const [src,tests]=JSON.parse(fs.readFileSync(0,"utf8"));
+const vm=require("node:vm");
 for(const [expr,expected] of tests){
 let ok=false;
 try{ok=vm.runInNewContext(src+"\n;JSON.stringify("+expr+")",Object.create(null),{timeout:300,contextCodeGeneration:{strings:false,wasm:false},microtaskMode:"afterEvaluate"})===expected;}catch{}
@@ -128,16 +127,27 @@ func (f projectCase) grade(ctx context.Context, node, work string, files map[str
 		}
 	}
 	data, _ := json.Marshal([]any{src.String(), f.tests})
-	cmd := exec.Command(node, "--permission", "--max-old-space-size=64", "-e", projectGrader)
+	cmd := exec.Command(node, "--permission", "--max-old-space-size=64", "-")
 	cmd.Dir = filepath.Dir(node)
 	cmd.Env = []string{}
-	cmd.Stdin = bytes.NewReader(data)
-	var out bytes.Buffer
+	cmd.Stdin = strings.NewReader("const [src,tests]=" + string(data) + ";" + projectGrader)
+	var out, diag bytes.Buffer
+	cmd.Stderr = &diag
 	cmd.Stdout = &out
 	sub, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
 	if err = platform.RunChildGroup(sub, cmd); err != nil || out.Len() != len(f.tests) || strings.Trim(out.String(), "01") != "" {
-		return "", false, errors.New("Ошибка независимой проверки")
+		reason := "output"
+		if err != nil {
+			reason = "startup"
+		}
+		for _, code := range []string{"bad option", "ERR_ACCESS_DENIED", "ENOENT", "EACCES", "EPERM", "SyntaxError", "ERR_INVALID_ARG_TYPE"} {
+			if strings.Contains(diag.String(), code) {
+				reason = code
+				break
+			}
+		}
+		return "", false, fmt.Errorf("Ошибка проверки (%s, %d)", reason, cmd.ProcessState.ExitCode())
 	}
 	return out.String(), intact, nil
 }
@@ -168,7 +178,9 @@ func runProject(ctx context.Context, o RunOptions, j *SessionJournal, r RunResul
 			return r, err
 		}
 	}
-	if bits, intact, e := f.grade(ctx, node, work, files); e != nil || !intact || bits[:2] != "00" {
+	if bits, intact, e := f.grade(ctx, node, work, files); e != nil {
+		return r, e
+	} else if !intact || bits[:2] != "00" {
 		return r, errors.New("Не прошла проверка исходного проекта")
 	}
 	const call = "project-check"
@@ -177,6 +189,7 @@ func runProject(ctx context.Context, o RunOptions, j *SessionJournal, r RunResul
 		return r, err
 	}
 	emit(Event{Type: "command_start", Title: call, Text: title, Model: r.Model})
+	o.Snapshot.Endpoint.ContextWindow = NativeCheckWindow(o.Snapshot.Endpoint)
 	trial := RunOptions{Snapshot: o.Snapshot, Workspace: work, OwnerChat: true, FullAccess: true, HarnessRoot: o.HarnessRoot, HarnessVersion: o.HarnessVersion, InitialUser: projectPrompt, JournalPath: filepath.Join(root, "trial.jsonl")}
 	sub, cancel := context.WithTimeout(ctx, 240*time.Second)
 	start := time.Now()
@@ -190,7 +203,7 @@ func runProject(ctx context.Context, o RunOptions, j *SessionJournal, r RunResul
 	if harness == "" {
 		harness = "kotel"
 	}
-	report, _ := json.Marshal(map[string]any{"case": f.name, "harness": harness, "version": o.HarnessVersion, "model": r.Model, "context": o.Snapshot.Endpoint.ContextWindow, "steps": r.Steps, "elapsed_ms": elapsed, "usage": r.Usage, "checks": bits, "intact": intact, "completed": result.Completed && runErr == nil, "failure": result.Failure, "timeout": timedOut})
+	report, _ := json.Marshal(map[string]any{"case": f.name, "harness": harness, "version": o.HarnessVersion, "model": r.Model, "context": o.Snapshot.Endpoint.ContextWindow, "steps": r.Steps, "compactions": result.Compactions, "reviews": result.ReviewReminders, "elapsed_ms": elapsed, "usage": r.Usage, "checks": bits, "intact": intact, "completed": result.Completed && runErr == nil, "failure": result.Failure, "timeout": timedOut})
 	r.FinalText = string(report)
 	if runErr != nil || gradeErr != nil || !result.Completed {
 		emit(Event{Type: "command_end", Title: call, Text: "failed", Model: r.Model})

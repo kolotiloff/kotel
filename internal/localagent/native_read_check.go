@@ -41,6 +41,10 @@ func compareNativeReads(ctx context.Context, opts RunOptions, journal *SessionJo
 	if json.Unmarshal([]byte(user), &brief) != nil {
 		return r, false, nil
 	}
+	if brief.Task == windowCheckCommand && NativeCheckWindow(opts.Snapshot.Endpoint) == 131072 {
+		result, err := checkLongWindow(ctx, opts, journal, r, user, emit)
+		return result, true, err
+	}
 	if f, ok := projectCases[brief.Task]; ok {
 		result, err := runProject(ctx, opts, journal, r, user, emit, f)
 		return result, true, err
