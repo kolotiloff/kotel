@@ -41,7 +41,7 @@ const errors = [];
       effort_presets:[{id:'custom',name:'Review',max_steps:37,step_timeout_s:77,require_diff_review:true}]};
     let releaseReport,networkFailure=false;
     const reportReady=new Promise(resolve=>{releaseReport=resolve;});
-    let downloading=false,active=null,started=0,cancelled=0,historyReads=0;
+    let removals=0,downloading=false,active=null,started=0,cancelled=0,historyReads=0;
     let progressReads=0,rosterReads=0,downloadCancels=0;
     const completed={...run,id:'old',status:'completed',participants:participants.slice(0,1),errors:{}};
     const early={...completed,id:'legacy',kotel_version:'1.0.38',grader_version:undefined,finished_at:run.created_at,
@@ -170,6 +170,11 @@ const errors = [];
         const downloads=downloading?{opencode:{download_id:'fixture',download_phase:'downloading',downloaded_bytes:76800,total_bytes:102400}}:{};
         return route.fulfill({json:{ok:true,result:{downloads}}});
       }
+      if(p==='/api/harness-uninstall'){
+        assert.equal(route.request().postDataJSON().id,'qwen-code');
+        removals++;
+        return route.fulfill({json:{ok:true,result:[{id:'kotel',name:'Kotel Harness',state:'builtin'},{id:'qwen-code',name:'External',state:'not_installed'}]}});
+      }
       if(p==='/api/local-agents')rosterReads++;
       if(p==='/api/local-agents')return route.fulfill({json:{ok:true,result:{
         engines:[{id:'llama',state:'not_installed',name:'Engine'}],agents:[savedAgent],
@@ -283,6 +288,19 @@ const errors = [];
     await page.selectOption('#notice-dismissal','manual',{force:true});
     await page.selectOption('#notice-dismissal','automatic',{force:true});
     await local();
+    const removeHarness=page.locator('#local-harness-list button[aria-label="Удалить External"]');
+    assert.equal(await page.locator('#local-harness-list button[aria-label^="Удалить"]').count(),1);
+    assert.equal(await removeHarness.locator('svg').count(),1);
+    await removeHarness.click();
+    await page.click('#confirm-cancel');
+    assert.equal(removals,0);
+    await removeHarness.click();
+    await page.click('#confirm-go');
+    await page.locator('#confirm-dialog').waitFor({state:'hidden'});
+    assert.equal(removals,1);
+    await page.locator('#local-harness-list button[aria-label="Установить External"]').waitFor();
+    await page.click('#agents-tab-cloud');
+    await page.click('#agents-tab-local');
     assert.equal(preferences['messenger-theme'],'dark');
     assert.equal(preferences['kotel-pane-layout'],'grid');
     assert.equal(Object.hasOwn(preferences,'kotel-conversation-audio'),false);

@@ -1148,6 +1148,8 @@ window.kotelSettingsReady=(async()=>{
   ' CLI установлен':' CLI installed',
   'Проверяем':'Checking',
   'Удалить':'Remove',
+  'Настройки агентов сохранятся. Для новых задач понадобится повторная установка.':'Agent settings will be kept. Reinstall the harness before starting new tasks.',
+  'Дождитесь окончания операции':'Wait for the operation to finish',
   'Вход в аккаунт':'Sign-in',
   'После установки':'After installation',
   'Аккаунт ChatGPT':'ChatGPT account',

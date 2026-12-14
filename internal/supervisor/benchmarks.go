@@ -358,7 +358,7 @@ func (s *Supervisor) benchmarkParticipants(legacy bool) []benchmarks.Participant
 			pickerName := localPickerName(ep, agents, baseName)
 			out = append(out, builtinComparisons(benchmarks.Participant{
 				ID: "builtin:" + selfID + ":" + ep.ID, Computer: selfName, Provider: "local", Model: ep.ID, Engine: eng,
-				Label: baseName, Sub: selfName + ", " + eng, Local: true, Available: reason == "", UnavailableReason: reason, ContextCap: ep.ContextWindow,
+				Label: baseName, Sub: selfName + ", " + engineDisplayName(eng), Local: true, Available: reason == "", UnavailableReason: reason, ContextCap: ep.ContextWindow,
 			}, ep, agents)...)
 			if legacy {
 				for _, pr := range presets {
@@ -378,8 +378,8 @@ func (s *Supervisor) benchmarkParticipants(legacy bool) []benchmarks.Participant
 						Model:     fmt.Sprintf("%s[effort=%s]", ep.ID, effID),
 						Engine:    eng,
 						Effort:    effName,
-						Label:     fmt.Sprintf("%s %s (%s)", baseName, effName, eng),
-						Sub:       fmt.Sprintf("%s, %s", selfName, eng),
+						Label:     fmt.Sprintf("%s %s (%s)", baseName, effName, engineDisplayName(eng)),
+						Sub:       fmt.Sprintf("%s, %s", selfName, engineDisplayName(eng)),
 						Local:     true,
 						Available: reason == "", UnavailableReason: reason,
 						ContextCap: ep.ContextWindow,
@@ -397,7 +397,7 @@ func (s *Supervisor) benchmarkParticipants(legacy bool) []benchmarks.Participant
 					Choice:   &benchmarks.PickerChoice{Group: "local:" + ep.ID, Name: pickerName, Runner: h.Name},
 					Computer: selfName, Provider: "local", Model: ep.ID, Engine: eng,
 					Label: fmt.Sprintf("%s (%s)", baseName, h.Name),
-					Sub:   fmt.Sprintf("%s, %s, %s %s", selfName, eng, h.Name, h.Version),
+					Sub:   fmt.Sprintf("%s, %s, %s %s", selfName, engineDisplayName(eng), h.Name, h.Version),
 					Local: true, Harness: h.ID, HarnessVersion: h.Version,
 					Available: reason == "", UnavailableReason: reason, ContextCap: ep.ContextWindow,
 				}
@@ -431,7 +431,7 @@ func (s *Supervisor) benchmarkParticipants(legacy bool) []benchmarks.Participant
 			ep := localagent.EndpointConfig{ID: localagent.FormatNetworkEndpointID(nm.Computer, nm.ID), Model: nm.Model, ReasoningLevels: levels, EffortPresets: localagent.DefaultEffortPresets()}
 			out = append(out, builtinComparisons(benchmarks.Participant{
 				ID: "shared-model:" + nm.Computer + ":" + nm.ID, Computer: compLabel, Provider: "local", Model: nm.ID, Engine: eng, Label: name,
-				Sub: compLabel + ", " + eng, Local: true, RemotePeer: nm.Computer, RemoteModel: nm.Model, ContextCap: nm.ContextWindow, Available: reason == "", UnavailableReason: reason,
+				Sub: compLabel + ", " + engineDisplayName(eng), Local: true, RemotePeer: nm.Computer, RemoteModel: nm.Model, ContextCap: nm.ContextWindow, Available: reason == "", UnavailableReason: reason,
 			}, ep, agents)...)
 			if !legacy {
 				continue
@@ -445,8 +445,8 @@ func (s *Supervisor) benchmarkParticipants(legacy bool) []benchmarks.Participant
 					Model:      fmt.Sprintf("%s[effort=%s]", nm.ID, eff.id),
 					Engine:     eng,
 					Effort:     eff.label,
-					Label:      fmt.Sprintf("%s %s (%s)", name, eff.label, eng),
-					Sub:        fmt.Sprintf("%s, %s", compLabel, eng),
+					Label:      fmt.Sprintf("%s %s (%s)", name, eff.label, engineDisplayName(eng)),
+					Sub:        fmt.Sprintf("%s, %s", compLabel, engineDisplayName(eng)),
 					Local:      true,
 					RemotePeer: nm.Computer, RemoteModel: nm.Model, ContextCap: nm.ContextWindow, Available: reason == "", UnavailableReason: reason,
 				})
@@ -751,4 +751,12 @@ func (s *Supervisor) executeCloudBenchmarkTrial(ctx context.Context, in benchmar
 		out.Err = errors.New("агент не подтвердил завершение задания")
 	}
 	return out
+}
+
+// Engine IDs remain stable for archived profiles and peers on older builds.
+func engineDisplayName(id string) string {
+	if id == localagent.EngineQwen4Fast {
+		return "NInfer"
+	}
+	return id
 }

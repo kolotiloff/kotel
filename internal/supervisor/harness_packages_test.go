@@ -145,3 +145,9 @@ printf '%s\n' "$version" > "$pkg/cli.js"
 		t.Fatal("removed unrelated runtime")
 	}
 }
+
+func TestNInferDisplayName(t *testing.T) {
+	if engineDisplayName(localagent.EngineQwen4Fast) != "NInfer" || engineDisplayName("llama.cpp") != "llama.cpp" {
+		t.Fatal("engine display")
+	}
+}

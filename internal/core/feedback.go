@@ -183,7 +183,7 @@ func (s *Store) writeFeedback(dir string, at time.Time, list []FeedbackItem, fre
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
-	base := fmt.Sprintf("AgentMessenger-feedback-%s-%s", name, at.Local().Format("2006-01-02-1504"))
+	base := fmt.Sprintf("Kotel-feedback-%s-%s", name, at.Local().Format("2006-01-02-1504"))
 	var f *os.File
 	var err error
 	if scoped {

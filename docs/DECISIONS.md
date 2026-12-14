@@ -2030,3 +2030,7 @@ Retain the beginning and latest evidence in long compaction inputs. Always read 
 ## D-458 — Remove managed external harness packages locally (T-496)
 
 Use the existing confirmation dialog. Only allow installed external packages, excluding bundled Kotel, shared runtimes, agent settings and global installations. Check active work, benchmarks and installation before detaching a package. A rename failure leaves the original installation intact.
+
+## D-459 — Keep installation identity during visible naming changes (T-502)
+
+Use Kotel for the Mac executable and bundle metadata, new feedback exports, diagnostic labels and new broker certificate display names. Keep existing signer, bundle identifier, network identity and established profile locations. Use NInfer in local and paired benchmark captions. Retain the legacy key when communicating with deployed peers and reading their profiles. A Windows path cutover requires D-118 and D-248 continuity checks.
