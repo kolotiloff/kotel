@@ -1065,6 +1065,8 @@ async function assertOpening(loader) {
         field.value = 'coordinator';
         field.dispatchEvent(new Event('change'));
       });
+      const sectionsToggle = settings.locator('#settings-sections-toggle');
+      await sectionsToggle.click();
       await settings.getByRole('button', {name: 'Уведомления', exact: true}).click();
       const notifications = settings.locator('#notifications-page');
       await noticeDismissal.click();
@@ -1119,7 +1121,10 @@ async function assertOpening(loader) {
       }), {questions: 'all', finished: 'coordinator'});
       for (const width of [390, 600, 1100]) {
         await page.setViewportSize({width, height: 700});
+        const narrow = width <= 620;
+        await sectionsToggle.waitFor({state: narrow ? 'visible' : 'hidden'});
         for (const [tab, section, count] of [['settings','#settings-page',3], ['speech','#speech-page',2], ['notifications','#notifications-page',4]]) {
+          if (narrow) await sectionsToggle.click();
           await settings.locator(`.am-settings-nav [data-tab=${tab}]`).click();
           const widths=await settings.locator(`${section} .am-select-trigger:visible`).evaluateAll(
             controls=>controls.map(node=>node.getBoundingClientRect().width));

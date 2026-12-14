@@ -2034,3 +2034,7 @@ Use the existing confirmation dialog. Only allow installed external packages, ex
 ## D-459 — Keep installation identity during visible naming changes (T-502)
 
 Use Kotel for the Mac executable and bundle metadata, new feedback exports, diagnostic labels and new broker certificate display names. Keep existing signer, bundle identifier, network identity and established profile locations. Use NInfer in local and paired benchmark captions. Retain the legacy key when communicating with deployed peers and reading their profiles. A Windows path cutover requires D-118 and D-248 continuity checks.
+
+## D-460 — Keep the final harness outcome tied to the newest request (T-493)
+
+A streaming client can see the end marker and submit its next request before the proxy records usage. Keep the delivery path streaming. Record counters from every completed response while letting only the most recently started request set the final tool, reply and connection state. Verify request starts and usage observations independently, including a deliberately late older response after a success or an interruption.

@@ -72,18 +72,47 @@ func TestHarnessMonitorStream(t *testing.T) {
 	if m.problem == "" || hits.Load() != 3 || len(events) != 7 {
 		t.Fatalf("missing failure or replay: %q, %d, %d", m.problem, hits.Load(), len(events))
 	}
-	if !strings.HasPrefix(events[0].Description, "local:harness:1:start:") || events[3].Description != "local:harness:2:start" {
-		t.Fatalf("launch time must belong to the first request only: %s, %s", events[0].Description, events[3].Description)
+	// A client can read [DONE] and start its next request before the
+	// preceding handler publishes its counters. Check both streams.
+	var starts []string
+	var counters []Event
+	for _, e := range events {
+		if strings.Contains(e.Description, ":start") {
+			starts = append(starts, e.Description)
+		}
+		if e.Type == "usage" {
+			counters = append(counters, e)
+		}
+	}
+	if len(starts) != 3 || !strings.HasPrefix(starts[0], "local:harness:1:start:") || starts[1] != "local:harness:2:start" || starts[2] != "local:harness:3:start" {
+		t.Fatal("wrong request starts", starts)
 	}
 	raw, _ := json.Marshal(events)
 	if strings.Contains(string(raw), "private") || !strings.Contains(string(raw), "docs/test.txt") {
 		t.Fatal("unsafe or missing action")
 	}
-	tel := events[5].Telemetry
-	if tel == nil || tel.Calls != 2 || len(tel.Steps) != 2 || tel.PromptTokens != 30 || tel.ContextUsed != 17 || tel.ContextCapacity != 4096 || events[5].Usage.PromptTokens != 15 {
-		t.Fatal("wrong request/session usage", tel)
+	if len(counters) != 2 {
+		t.Fatal("missing usage", len(counters))
+	}
+	for i, event := range counters {
+		tel := event.Telemetry
+		if tel == nil || int(tel.Calls) != i+1 || len(tel.Steps) != i+1 || int(tel.PromptTokens) != 15*(i+1) || tel.ContextUsed != 17 || tel.ContextCapacity != 4096 || event.Usage == nil || event.Usage.PromptTokens != 15 || event.Usage.CompletionTokens != 2 {
+			t.Fatal("wrong request/session usage", i, tel)
+		}
 	}
 }
+
+func TestHarnessMonitorLateObservation(t *testing.T) {
+	for _, problem := range []harnessProblem{"", "interrupted"} {
+		m := &harnessMonitor{calls: 2, metrics: newSessionMetrics(nil), emit: func(Event) {}}
+		m.observe(2, ChatResult{}, time.Millisecond, problem)
+		m.observe(1, ChatResult{ToolCalls: []ToolCall{{}}, Usage: UsageMetrics{PromptTokens: 12, CompletionTokens: 2}}, time.Second, "")
+		if m.problem != problem || m.lastTool || m.lastReply != (problem == "") || m.usage.PromptTokens != 12 {
+			t.Fatalf("late observation changed the latest outcome: %q %v %v %+v", m.problem, m.lastTool, m.lastReply, m.usage)
+		}
+	}
+}
+
 func TestHarnessMonitorActions(t *testing.T) {
 	for raw, want := range map[string]string{`{"command":"cm find changeset private"}`: "cm find", `{"command":"TOKEN=private cmd"}`: "", `{"command":"git show private"}`: "git show"} {
 		if got := harnessTarget(".", "bash", raw); got != want {

@@ -61,15 +61,20 @@ func (m *harnessMonitor) send(step int, action string) {
 func (m *harnessMonitor) observe(step int, result ChatResult, elapsed time.Duration, problem harnessProblem) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.problem = problem
+	// The client can consume [DONE] before this handler finishes parsing.
+	// Count every response, but only the newest request owns final status.
+	tool := len(result.ToolCalls) > 0
+	if step == m.calls {
+		m.problem = problem
+		m.lastTool = problem == "" && tool
+		m.lastReply = problem == "" && !tool
+	}
 	if problem != "" {
 		return
 	}
 	u := result.Usage
 	action := "Ответ модели"
-	m.lastTool = len(result.ToolCalls) > 0
-	m.lastReply = !m.lastTool
-	if m.lastTool {
+	if tool {
 		action = harnessAction(result.ToolCalls[0].Function.Name)
 		for _, tc := range result.ToolCalls {
 			kind := harnessAction(tc.Function.Name)
