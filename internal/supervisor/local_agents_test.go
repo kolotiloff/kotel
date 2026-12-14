@@ -580,10 +580,8 @@ func TestLocalBenchmarkNativeOptionsAndReplay(t *testing.T) {
 				fmt.Fprint(w, `{"choices":[{"message":{"tool_calls":[{"id":"w","type":"function","function":{"name":"write_file","arguments":"{\"path\":\"answer.json\",\"content\":\"{}\"}"}}]},"finish_reason":"tool_calls"}]}`)
 				return
 			}
-			if len(req.Messages) != 4 || req.Messages[3].Role != "tool" || req.Messages[3].Name != "write_file" {
-				t.Error("expected a single submission and a final reply")
-			}
-			fmt.Fprint(w, `{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}]}`)
+			t.Error("requested another turn after a completed submission")
+			http.Error(w, "unexpected model turn", http.StatusBadRequest)
 		default:
 			http.NotFound(w, r)
 		}
@@ -599,11 +597,13 @@ func TestLocalBenchmarkNativeOptionsAndReplay(t *testing.T) {
 	}
 	trial := func(p benchmarks.Participant, want string) {
 		t.Helper()
-		out := s.executeLocalBenchmarkTrial(context.Background(), benchmarks.TrialInput{Participant: p, Prompt: "test", Workspace: t.TempDir()})
-		if out.Err != nil || out.Reply != "ok" {
-			t.Fatal(out.Err, out.Reply)
+		dir := t.TempDir()
+		out := s.executeLocalBenchmarkTrial(context.Background(), benchmarks.TrialInput{Participant: p, Prompt: "test", Workspace: dir})
+		data, err := os.ReadFile(filepath.Join(dir, "answer.json"))
+		if out.Err != nil || out.Reply != "" || out.Steps != 1 || err != nil || string(data) != "{}" {
+			t.Fatal(out.Err, out.Reply, out.Steps, err)
 		}
-		if len(requests) != 2 || <-requests != want || <-requests != want {
+		if len(requests) != 1 || <-requests != want {
 			t.Errorf("incorrect effort for %s, wanted %s", p.ID, want)
 		}
 	}

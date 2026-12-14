@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-14 — T-492 through T-494 — Harness latency, status and submission checks
+
+Codex measured direct and integrated file reads, fixed the SSE finish wait, aligned command events with history and tested Qwen Code stdin. [Timed controls and limits](reports/2026-12-14-t492-harnesses.md) on `fix/t-492-harness-latency` above #397. Versioned the clarified BFCL submission instructions. External benchmark gateway errors stop the child and built-in submissions finish at the first successful write. Results remain inconsistent. Both clients stayed on 278.
+
 ## 2026-12-14 — T-492 through T-495 — Priorities after paired recovery
 
 Codex recorded the next harness and benchmark checks and deferred Plastic VCS in #397. Planning only. No model runs or client changes.

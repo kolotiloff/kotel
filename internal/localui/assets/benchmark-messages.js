@@ -45,6 +45,8 @@ window.benchmarkMessages = (() => {
         ? tr('Котёл не нашёл {agent} на этом компьютере').replace('{agent}', name)
         : tr('Котёл не нашёл программу агента на этом компьютере');
     }
+    const idle = /^Нет данных от модели в течение ([1-9]\d{0,6}) с$/.exec(text);
+    if (idle) return tr('Нет данных от модели в течение {n} с').replace('{n}', idle[1]);
     const timeout = /^(benchmark trial time limit|context deadline exceeded) \(([1-9]\d{0,6}) s\)$/.exec(text);
     if (timeout) return timeoutLabel(Number(timeout[2]), timeout[1] === 'benchmark trial time limit');
     const repeat = /^stopped after ([1-9]\d{0,8}) identical tool errors \((.+)\)$/.exec(text);

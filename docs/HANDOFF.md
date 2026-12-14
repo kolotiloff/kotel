@@ -8,7 +8,9 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-Next in owner priority order: [T-492 through T-494](TASKS.md#next) cover direct harness comparisons, built-in performance and status, then reliable benchmark execution. Use Qwen 3 only. Plastic VCS is deferred as [T-495](TASKS.md#backlog). No new runs for this planning update.
+**T-492 through T-494 · `fix/t-492-harness-latency`** on #397. See [measurements](reports/2026-12-14-t492-harnesses.md), D-438 through D-442. Mac harnesses exercised with local and paired PC-1 Qwen 3. Stream completion, history ordering, startup failures, Qwen Code input and missing submissions covered. The built-in dataset worker now ends on the first successful file write. After reconnect it passed both new paired checks in 12.639 s. Both installed clients stay on 278. No update or release. Direct native Windows CLI comparison and live Windows window inspection remain unavailable. Preserve the Qwen 4 blocks and defer Plastic VCS (T-495).
+
+Keep the focus on latency and correct status. The latest paired Qwen Code median exceeds the provisional target. The measured slow pair spent the extra time inside the gateway requests. Collect more matched cold and warm samples before attributing the variance. BFCL now uses a separate instruction revision. OpenCode still often returns chat only. Continue submission work independently of grading. The original 240 s timeout has no confirmed cause. Exclude the two controls interrupted by Mac sleep from speed comparisons. A controlled HTTP 502 now stops the external benchmark CLI after one request. A full sleep and reconnect sequence has not been retested. Do not replay an uncertain action.
 
 **T-491 · `fix/t-491-paired-builds`** is [PR #397](https://github.com/kolotiloff/kotel/pull/397) on #396. See D-433 through D-437, [private updates](UPDATES.md#private-update-from-a-developer-mac-t-491) and [timed checks](QWEN3_CHECKS.md#paired-update-and-qwen-3-checks--t-491). Reserve distribution build numbers through 278. Use at least 279 for the next regular build. No public release.
 

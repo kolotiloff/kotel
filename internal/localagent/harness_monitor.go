@@ -24,6 +24,7 @@ type harnessMonitor struct {
 	calls, events       int
 	lastTool, lastReply bool
 
+	abort                         context.CancelCauseFunc
 	problem                       harnessProblem
 	usage                         UsageMetrics
 	metrics                       *sessionMetrics
@@ -176,6 +177,10 @@ func (m *harnessMonitor) start(ctx context.Context, ep *EndpointConfig) (func(),
 			http.NotFound(w, r)
 			return
 		}
+		if ctx.Err() != nil {
+			http.Error(w, "request cancelled", http.StatusServiceUnavailable)
+			return
+		}
 		req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, upstream.BaseURL+"/chat/completions", r.Body)
 		if err != nil {
 			http.Error(w, "invalid model endpoint", 400)
@@ -191,7 +196,11 @@ func (m *harnessMonitor) start(ctx context.Context, ep *EndpointConfig) (func(),
 		started := time.Now()
 		resp, err := upstream.httpClient().Do(req)
 		if err != nil {
-			m.observe(step, ChatResult{}, 0, "Не удалось подключиться к модели. Проверьте доступность сервера")
+			const problem harnessProblem = "Не удалось подключиться к модели. Проверьте доступность сервера"
+			m.observe(step, ChatResult{}, 0, problem)
+			if m.abort != nil {
+				m.abort(problem)
+			}
 			http.Error(w, "model unavailable", 502)
 			return
 		}
@@ -201,7 +210,12 @@ func (m *harnessMonitor) start(ctx context.Context, ep *EndpointConfig) (func(),
 		w.WriteHeader(resp.StatusCode)
 		dest := harnessStream{w}
 		if resp.StatusCode/100 != 2 {
-			m.observe(step, ChatResult{}, 0, harnessProblem(fmt.Sprintf("Сервер модели вернул ошибку HTTP %d", resp.StatusCode)))
+			problem := harnessProblem(fmt.Sprintf("Сервер модели вернул ошибку HTTP %d", resp.StatusCode))
+			m.observe(step, ChatResult{}, 0, problem)
+			if m.abort != nil && resp.StatusCode >= 500 {
+				m.abort(problem)
+				return
+			}
 			_, _ = io.Copy(dest, resp.Body)
 			return
 		}
@@ -218,7 +232,12 @@ func (m *harnessMonitor) start(ctx context.Context, ep *EndpointConfig) (func(),
 			problem = "Сервер модели не подтвердил конец ответа. Проверьте соединение и лимит контекста"
 		}
 		m.observe(step, result, time.Since(started), problem)
-		_, _ = io.Copy(dest, resp.Body)
+		// A valid SSE response ends at [DONE]. Waiting for upstream EOF
+		// here can stall a CLI that reads the response body to completion.
+		// If our observer could not parse the stream, keep passing it through.
+		if err != nil {
+			_, _ = io.Copy(dest, resp.Body)
+		}
 	})
 	ep.BaseURL = "http://" + listener.Addr().String() + "/v1"
 	ep.APIKey = token

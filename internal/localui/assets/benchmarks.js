@@ -622,6 +622,7 @@
     return tr(({'judge rejected':'Судья не засчитал ответ', 'invalid answer.json':'Неверный формат ответа', 'invalid answer':'Неверный формат ответа',
       'result file too large':'Файл ответа больше 256 КиБ', 'result file not regular':'Ожидался обычный файл ответа',
       'result file not UTF-8':'Файл ответа не в UTF-8', 'result file unreadable':'Не удалось прочитать файл ответа',
+      'chat reply without result file':'Агент ответил в чате, но не создал файл answer.json',
       'required result file missing':'Файл ответа не найден'})[note] || 'Не решено');
   }
 

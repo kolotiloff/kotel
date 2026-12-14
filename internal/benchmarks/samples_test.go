@@ -265,3 +265,27 @@ func TestSubmittedAnswerPreview(t *testing.T) {
 		}
 	}
 }
+
+func TestBFCLSubmissionInstructions(t *testing.T) {
+	set, ok := dataset("bfcl")
+	if !ok {
+		t.Fatal("missing BFCL")
+	}
+	row := set.rows()[0]
+	dir := t.TempDir()
+	job := publicExercise(set, row)
+	prompt, err := job.prepare(dir)
+	if err != nil || !strings.Contains(prompt, "Do not execute any of those functions.") ||
+		!strings.Contains(prompt, string(row.Functions)+"\nRequest:\n"+row.Input+"\n\nEnd of simulation data.") ||
+		!strings.Contains(prompt, "create answer.json in the current directory") {
+		t.Fatal("function simulation and submission must be separate", err)
+	}
+	var req StartRunRequest
+	if err := configure(&req, []sampleSet{set}); err != nil || req.Versions["bfcl"] != publicRevisions["bfcl"]+"+prompt2" {
+		t.Fatal("missing BFCL prompt revision", err)
+	}
+	req.Versions["bfcl"] = publicRevisions["bfcl"]
+	if err := configure(&req, []sampleSet{set}); err == nil {
+		t.Fatal("silently changed the exercise when repeating a historical run")
+	}
+}

@@ -53,6 +53,7 @@ case "$1" in
    echo '{"type":"step_finish","part":{"tokens":{"input":4,"output":2}}}' ;;
  */qwen-code/tool.js)
    [ "$2" = --safe-mode ] && [ "$3" = --approval-mode ] && [ "$4" = auto-edit ] || exit 9
+   case " $* " in *" --prompt "*|*" -p "*|*" brief "*) exit 10;; esac
    [ "$OPENAI_MODEL" = local-model ] && [ "${OPENAI_BASE_URL#http://127.0.0.1:}" != "$OPENAI_BASE_URL" ] || exit 6
    echo '{"type":"result","subtype":"success","result":"answer","usage":{"input_tokens":4,"output_tokens":2}}' ;;
  *) exit 7 ;;
@@ -75,6 +76,16 @@ esac
 			opts.Snapshot.Agent.ReadOnly = false
 			var progress []string
 			opts.Emit = func(e Event) {
+				if e.Type == "command_end" && e.Text != "failed" {
+					j, err := OpenJournal(opts.JournalPath)
+					if err != nil {
+						t.Fatal(err)
+					}
+					msgs, pending, err := j.Load()
+					if err != nil || pending != nil || len(msgs) != 2 || msgs[0].Content != "brief" || msgs[1].Content != "answer" {
+						t.Fatal("external completion missing from journal")
+					}
+				}
 				if e.Type == "command_progress" {
 					progress = append(progress, e.Description)
 				}
@@ -85,6 +96,21 @@ esac
 			}
 			if err != nil || !res.Completed || res.FinalText != "answer" || sink.reported != "answer" || res.Usage.PromptTokens != 4 || res.Usage.CompletionTokens != 2 {
 				t.Fatalf("%+v %v", res, err)
+			}
+			write(filepath.Join(root, "node"), "#!/missing/interpreter-for-test\n")
+			broken := opts
+			broken.JournalPath = filepath.Join(root, "broken-journal")
+			var events []string
+			broken.Emit = func(e Event) {
+				switch e.Type {
+				case "command_start", "failed":
+					events = append(events, e.Type)
+				case "command_end":
+					events = append(events, e.Type+":"+e.Text)
+				}
+			}
+			if _, err := Run(ctx, broken); err == nil || strings.Join(events, ",") != "command_start,command_end:failed,failed" {
+				t.Fatalf("startup failure left the command open: %v, %v", events, err)
 			}
 			write(filepath.Join(root, "node"), "#!/bin/sh\nexec /bin/sleep 5\n")
 			timeoutOpts := opts
@@ -292,7 +318,14 @@ func TestExternalDatasetSubmission(t *testing.T) {
 		opts := RunOptions{Workspace: t.TempDir(), Benchmark: true, BenchmarkAnswerFile: true, FullAccess: true}
 		opts.Snapshot.Agent.Harness = harness
 		prompt, err := externalPrompt(opts, nil, "exercise")
-		if err != nil || !strings.Contains(prompt, "calling the "+tool+" tool to create answer.json") || !strings.HasSuffix(prompt, "\nexercise") || strings.Contains(prompt, opts.Workspace) {
+		if err != nil || !strings.Contains(prompt, "calling the "+tool+" tool to create answer.json") || strings.Contains(prompt, opts.Workspace) {
+			t.Fatal(harness, prompt, err)
+		}
+		if harness == "qwen-code" {
+			if !strings.Contains(prompt, "<exercise>\nexercise\n</exercise>") || !strings.Contains(prompt, "file_path to the absolute path of answer.json") || !strings.Contains(prompt, "Set content") {
+				t.Fatal(prompt)
+			}
+		} else if !strings.HasSuffix(prompt, "\nexercise") {
 			t.Fatal(harness, prompt, err)
 		}
 		for _, mode := range []string{"probe", "regular", "readOnly", "messenger"} {

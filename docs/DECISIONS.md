@@ -1946,3 +1946,23 @@ The optional presence fields carry a harness ID, memory mode, context size and a
 ## D-437 — Preserve shared tasks when the broker predates active timing (T-491)
 
 2026-12-14. The 1.0.41 broker strictly decodes shared task lists. New clients post the complete snapshot first. Only after an explicit HTTP 400 on a locally valid list with active timing, send a copy without the two optional active-time fields before applying older compatibility steps. Keep the original snapshot, chat permissions, edits, model and launch information. Never resubmit an assignment or assume a lost response means rejection.
+
+## D-438 — Finish the response at the stream terminator and record completion before display (T-492, T-493)
+
+2026-12-14. Return a successfully decoded SSE response at its end marker, even if the upstream keeps the connection open. Forward undecodable streams without reissuing a request. Keep the durable intent before a tool or external process runs. Write adjacent result and history entries with one sync before reporting success. Close a started CLI command with a failed event on launch or journal failure. The command status alone never resolves an uncertain intent. See the [timing checks](reports/2026-12-14-t492-harnesses.md#stream-and-journal).
+
+## D-439 — Deliver the Qwen Code request on stdin and classify file submissions separately (T-494)
+
+2026-12-14. A piped task already starts Qwen Code 0.30.0 headlessly. Drop the additional prompt and describe its file arguments for dataset work. Keep the isolated workspace, approval mode, step limits and independent file verifier. Explain a reply without a result file in history and retain its zero score. Model inactivity remains distinct from the trial budget and owner cancellation. No automatic retry.
+
+## D-440 — Identify the BFCL instruction revision in the suite version (T-494)
+
+2026-12-14. The restriction against running the supplied functions applies to the simulation. It must still be clear that the participant needs to write the result file. Append `+prompt2` to the BFCL suite revision so the repeat and comparison checks distinguish the new wording. Preserve the source revision, data, answer contract, verifier and v4 scores. Other suites retain their existing versions. See [paired controls](reports/2026-12-14-t492-harnesses.md#bfcl-instruction-check).
+
+## D-441 — Preserve an external benchmark's model transport error (T-493, T-494)
+
+2026-12-14. Some external CLIs can keep issuing requests after a gateway error until the trial deadline. End only the benchmark child process when opening the upstream model request fails or returns HTTP 5xx. Preserve the first cancellation cause without disclosing the upstream body. The parent can record an unscored execution error and proceed to the next trial. Ordinary chats and their approval rules remain unchanged. See the [interrupted controls](reports/2026-12-14-t492-harnesses.md#runner-checks-interrupted-by-sleep).
+
+## D-442 — Finish a built-in dataset trial on file submission (T-493, T-494)
+
+2026-12-14. A paired Qwen 3 task left an answer file but consumed all 15 steps. The isolated built-in dataset tool can only write `answer.json`. Its first successful write now ends execution after the journal and command events. No extra acknowledgment turn, correction after submission or chat fallback. Rejected writes can still be corrected. The independent verifier grades the unmodified file, even when malformed. This is a change to the built-in harness behavior. Ordinary agents, external harnesses and text-only probes retain their own completion rules.

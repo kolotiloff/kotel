@@ -77,6 +77,7 @@ const errors = [];
           const offset = Number(query.get('offset'));
           const trial = {benchmark_id:'crux',case_id:'case_'+offset,participant_id:'a',participant_label:'Sample',status:'passed',
             score:100,steps:3,input_tokens:100,output_tokens:10,duration_ms:2000,elapsed_ms:offset ? undefined : 3250,question:'f(5)\n'+'x'.repeat(500),response:'return '+ 'y'.repeat(500)};
+          if (offset) Object.assign(trial, {status:'failed',score:0,response:'',verifier_note:'chat reply without result file'});
           return route.fulfill({json:{ok:true,result:{id:'public',trials:[trial],next_offset:offset ? 0 : 50}}});
         }
         legacyReads.push(query.get('id'));
@@ -519,6 +520,7 @@ const errors = [];
       ['Модель выгружена. Нет доступа через «Мою сеть»','Модель выгружена. Нет доступа через «Мою сеть»'],
       ['Загрузите модель на выбранном компьютере','Загрузите модель на выбранном компьютере'],
       ['benchmark trial time limit (240 s)','Превышен лимит на задание (4 мин)'],
+      ['Нет данных от модели в течение 120 с','Нет данных от модели в течение 120 с'],
       ['context deadline exceeded (240 s)','Время ожидания истекло через 4 мин'],
       ['Get "http://private/v1/models": context deadline exceeded','Сервер не успел передать список моделей'],
       ['Не удалось получить оценку модели-судьи','Не удалось получить оценку модели-судьи'],
@@ -1301,6 +1303,8 @@ const errors = [];
     await page.locator('#bench-panel-history .am-bench-chart-card button').last().click();
     await page.locator('.am-bench-trial summary').getByText(/case_50/).waitFor();
     assert.match(await page.locator('.am-bench-trial summary').innerText(),/2 с/);
+    await page.locator('.am-bench-trial summary').click();
+    assert.match(await page.locator('.am-bench-trial').innerText(),/Агент ответил в чате, но не создал файл answer\.json/);
     await page.click('#bench-new-btn');
     const checkOptions=async ids=>{
       const layout=await create.evaluate(modal=>{

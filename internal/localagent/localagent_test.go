@@ -841,3 +841,46 @@ func TestLargeSkillCatalogSharesPaths(t *testing.T) {
 		t.Error("short catalog lost descriptions")
 	}
 }
+
+func TestToolEventsFollowDurableHistory(t *testing.T) {
+	for _, path := range []string{"answer.json", "../blocked.json"} {
+		t.Run(filepath.Base(path), func(t *testing.T) {
+			root := t.TempDir()
+			journalPath := filepath.Join(root, "session.jsonl")
+			j, err := OpenJournal(journalPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			write := ToolCall{ID: "submit", Type: "function", Function: ToolFunction{Name: "write_file", Arguments: fmt.Sprintf(`{"path":%q,"content":"{}"}`, path)}}
+			client := &scriptedClient{turns: []ChatResult{{ToolCalls: []ToolCall{write}}, {Text: "done"}}}
+			var started, ended bool
+			opts := RunOptions{Workspace: root, JournalPath: journalPath, InitialUser: "exercise", Benchmark: true, BenchmarkAnswerFile: true, FullAccess: true, Client: client, Snapshot: NewTaskSnapshot(AgentConfig{Model: "mock", MaxSteps: 2}, EndpointConfig{Model: "mock"})}
+			opts.Emit = func(e Event) {
+				if e.Type != "command_start" && e.Type != "command_end" {
+					return
+				}
+				msgs, pending, err := j.Load()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if e.Type == "command_start" {
+					started = true
+					if pending == nil || pending.CallID != write.ID {
+						t.Fatal("missing durable intent before tool execution")
+					}
+					return
+				}
+				ended = true
+				if pending != nil || len(msgs) == 0 || msgs[len(msgs)-1].Role != "tool" || msgs[len(msgs)-1].ToolCallID != write.ID {
+					t.Fatal("completion visible before tool response was recorded")
+				}
+				if (e.Text == "failed") != (path != "answer.json") {
+					t.Fatal("wrong command status")
+				}
+			}
+			if _, err := Run(context.Background(), opts); err != nil || !started || !ended {
+				t.Fatalf("tool events missing: %v", err)
+			}
+		})
+	}
+}

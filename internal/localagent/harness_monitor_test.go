@@ -101,3 +101,76 @@ func TestHarnessMonitorActions(t *testing.T) {
 		t.Fatal(elapsed)
 	}
 }
+
+func TestHarnessMonitorFinishesAtDone(t *testing.T) {
+	const stream = "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: {\"usage\":{\"prompt_tokens\":8,\"completion_tokens\":1},\"choices\":[]}\n\ndata: [DONE]\n\n"
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, stream)
+		w.(http.Flusher).Flush()
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	defer server.Close()
+	defer close(release)
+	m := &harnessMonitor{metrics: newSessionMetrics(nil), emit: func(Event) {}}
+	ep := EndpointConfig{BaseURL: server.URL + "/v1"}
+	stop, err := m.start(context.Background(), &ep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	req, err := http.NewRequest(http.MethodPost, ep.BaseURL+"/chat/completions", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+ep.APIKey)
+	client := &http.Client{Timeout: 2 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, err := io.ReadAll(resp.Body)
+	if err != nil || string(b) != stream {
+		t.Fatalf("expected complete response without waiting for upstream EOF, got %d bytes: %v", len(b), err)
+	}
+	stop()
+	if m.calls != 1 || m.usage.PromptTokens != 8 || m.problem != "" {
+		t.Fatal("missing usage or repeated request")
+	}
+}
+
+func TestBenchmarkGatewayFailureStopsOnlyTheCLI(t *testing.T) {
+	var hits atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		http.Error(w, "private upstream details", http.StatusBadGateway)
+	}))
+	defer server.Close()
+	parent, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	child, abort := context.WithCancelCause(parent)
+	defer abort(nil)
+	m := &harnessMonitor{abort: abort, emit: func(Event) {}}
+	ep := EndpointConfig{BaseURL: server.URL + "/v1"}
+	stop, err := m.start(child, &ep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	client := NewOpenAIClient(ep)
+	for range 2 {
+		if _, err := client.StreamChat(parent, ChatRequest{Model: "fixture"}, StreamCallbacks{}); err == nil {
+			t.Fatal("accepted a failed request")
+		}
+	}
+	stop()
+	problem, ok := context.Cause(child).(harnessProblem)
+	if !ok || problem != "Сервер модели вернул ошибку HTTP 502" || parent.Err() != nil || hits.Load() != 1 || m.calls != 1 {
+		t.Fatalf("lost failure or repeated request: cause=%v parent=%v hits=%d steps=%d", problem, parent.Err(), hits.Load(), m.calls)
+	}
+}

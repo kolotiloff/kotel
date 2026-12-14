@@ -93,7 +93,7 @@ func buildSystemPrompt(opts RunOptions, profile EffortProfile, skillsBlock strin
 	// Dataset trials submit a file. The endpoint edit probe has its own
 	// instructions and still expects a text reply.
 	if opts.Benchmark && opts.BenchmarkAnswerFile && !opts.Snapshot.Agent.ReadOnly {
-		return `Solve the supplied exercise in this isolated workspace. Submit your answer by calling write_file with path "answer.json" and content containing the JSON object requested in the exercise. A text reply alone is not a submission. Use only the supplied data and files. There is no project to explore or test. After the write succeeds, reply briefly to finish.`
+		return `Solve the supplied exercise in this isolated workspace. Submit your answer by calling write_file with path "answer.json" and content containing the JSON object requested in the exercise. A text reply alone is not a submission. Use only the supplied data and files. There is no project to explore or test. Your first successful write ends this exercise. Submit the complete file in one call.`
 	}
 	if opts.OwnerChat {
 		b.WriteString("You are a local coding agent replying directly to the owner inside Kotel. ")
@@ -528,8 +528,12 @@ stepLoop:
 				emit(Event{Type: "command_progress", Title: tc.ID, Text: command, Description: detail})
 			}
 			outcome := toolbox.Execute(ctx, tc)
-			if tc.Function.Name == "write_file" && !outcome.IsError {
-				needsSubmission = false
+			if toolbox.dataset && tc.Function.Name == "write_file" && !outcome.IsError {
+				// The isolated tool accepts only answer.json. The verifier owns
+				// grading. Do not request another turn to acknowledge the file
+				// or expose an earlier draft as the final answer.
+				outcome.Terminal = true
+				finalText = ""
 			}
 			if strings.HasPrefix(outcome.Detail, "local:timeout:") {
 				timedOut[callSig] = true
@@ -546,15 +550,26 @@ stepLoop:
 				outcome.Output += "\n\n[Note: You already ran this exact tool call with no file changes since. Do not repeat it again; use the information you already have or finish your answer.]"
 			}
 
+			toolMsg := Message{
+				Role:       "tool",
+				ToolCallID: tc.ID,
+				Name:       tc.Function.Name,
+				Content:    outcome.Output,
+			}
+			// Publish command completion only after its message is replayable.
+			// The pre-execution intent still has its own durable write.
 			if mutating {
-				errText := ""
+				result := JournalEntry{Kind: "tool_result", CallID: tc.ID, Tool: tc.Function.Name, Output: outcome.Output}
 				if outcome.IsError {
-					errText = outcome.Output
+					result.Err = outcome.Output
 				}
-				if err := journal.RecordResult(tc.ID, tc.Function.Name, outcome.Output, errText); err != nil {
+				if err := journal.append(result, JournalEntry{Kind: "message", Message: &toolMsg}); err != nil {
 					return journalFailure(step, err)
 				}
+			} else if err := journal.AppendMessage(toolMsg); err != nil {
+				return journalFailure(step, err)
 			}
+			history = append(history, toolMsg)
 
 			if command != "" {
 				end := Event{Type: "command_end", Title: tc.ID, Text: command, Description: outcome.Detail}
@@ -566,17 +581,6 @@ stepLoop:
 				}
 				emit(end)
 			}
-
-			toolMsg := Message{
-				Role:       "tool",
-				ToolCallID: tc.ID,
-				Name:       tc.Function.Name,
-				Content:    outcome.Output,
-			}
-			if err := journal.AppendMessage(toolMsg); err != nil {
-				return journalFailure(step, err)
-			}
-			history = append(history, toolMsg)
 
 			if outcome.Terminal {
 				emit(Event{Type: "completed", Model: model, Text: finalText, Usage: &totalUsage})

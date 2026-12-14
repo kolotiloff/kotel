@@ -76,6 +76,9 @@ func TestArtifactDiagnostics(t *testing.T) {
 		}
 	}
 	check("required result file missing")
+	if score, pass, note := s.verify(d, `{"answer":"g"}`); score != 0 || pass || note != "chat reply without result file" {
+		t.Fatalf("chat must not count as a submission: %v %v %q", score, pass, note)
+	}
 	path := filepath.Join(d, "answer.json")
 	for _, tc := range []struct {
 		data []byte

@@ -64,9 +64,18 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 	title := HarnessPackages[agent.Harness].Name + " " + version
 	call := fmt.Sprintf("harness-%d", len(history))
 	monitor := &harnessMonitor{call: call, title: title, model: model, metrics: newSessionMetrics(prevSteps), emit: emit, journal: j, window: opts.Snapshot.Endpoint.ContextWindow, workspace: opts.Workspace}
+	// A benchmark cannot safely resubmit a failed model request. Stop the
+	// CLI's own retry loop without cancelling the parent trial or its peers.
+	processCtx := ctx
+	if opts.Benchmark {
+		var abort context.CancelCauseFunc
+		processCtx, abort = context.WithCancelCause(ctx)
+		defer abort(nil)
+		monitor.abort = abort
+	}
 	stop := func() {}
 	if ep := &opts.Snapshot.Endpoint; strings.TrimSpace(ep.BaseURL) != "" {
-		stop, err = monitor.start(ctx, ep)
+		stop, err = monitor.start(processCtx, ep)
 		if err != nil {
 			return fail(errors.New("Не удалось запустить локальное подключение к модели"))
 		}
@@ -77,16 +86,16 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 		return fail(err)
 	}
 	cmd.Stdin = strings.NewReader(prompt)
-	if err := j.AppendMessage(Message{Role: "user", Content: user}); err != nil {
-		return fail(err)
-	}
-	if err := j.RecordIntent(call, title, "{}"); err != nil {
+	if err := j.append(
+		JournalEntry{Kind: "message", Message: &Message{Role: "user", Content: user}},
+		JournalEntry{Kind: "intent", CallID: call, Tool: title, Args: "{}"},
+	); err != nil {
 		return fail(err)
 	}
 	emit(Event{Type: "command_start", Title: call, Text: title, Model: model})
 	var stderr harnessDiagnostics
 	cmd.Stderr = &stderr
-	answer, readErr, waitErr := runHarnessProcess(ctx, cmd, agent.Harness, monitor.progress)
+	answer, readErr, waitErr := runHarnessProcess(processCtx, cmd, agent.Harness, monitor.progress)
 	stop()
 	monitor.mu.Lock()
 	defer monitor.mu.Unlock()
@@ -96,20 +105,26 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 	if r.Steps == 0 {
 		r.Steps = answer.Steps
 	}
+	failCommand := func(err error) (RunResult, error) {
+		emit(Event{Type: "command_end", Title: call, Text: "failed", Description: title, Model: model})
+		return fail(err)
+	}
 	if monitor.journalErr != nil {
-		return fail(monitor.journalErr)
+		return failCommand(monitor.journalErr)
 	}
 	if monitor.usage.PromptTokens > 0 || monitor.usage.CompletionTokens > 0 {
 		r.Usage = monitor.usage
 	}
-	if waitErr != nil && platform.NeverRan(cmd, waitErr) {
-		_ = j.RecordResult(call, title, "", "not started")
-		return fail(errors.New("не удалось запустить " + title))
+	if problem, ok := context.Cause(processCtx).(harnessProblem); ok && ctx.Err() == nil {
+		return failCommand(fmt.Errorf("%s — %s", title, problem))
 	}
-	end := Event{Type: "command_end", Title: call, Text: title, Model: model}
+	if waitErr != nil && platform.NeverRan(cmd, waitErr) {
+		if err := j.RecordResult(call, title, "", "not started"); err != nil {
+			return failCommand(err)
+		}
+		return failCommand(errors.New("не удалось запустить " + title))
+	}
 	if waitErr != nil || readErr != nil || monitor.problem != "" {
-		end.Text, end.Description = "failed", title
-		emit(end)
 		reason := harnessFailure(readErr, waitErr)
 		if errors.Is(readErr, incompleteAnswer) && monitor.calls > 0 {
 			reason = "Нет итогового события от агента. Проверьте последний шаг и журнал запуска"
@@ -129,21 +144,21 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 		// A caller deadline also interrupts the response stream. Preserve the
 		// known cause instead of suggesting a model connection failure.
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return fail(fmt.Errorf("%s — превышено время выполнения: %w", title, ctx.Err()))
+			return failCommand(fmt.Errorf("%s — превышено время выполнения: %w", title, ctx.Err()))
 		}
-		return fail(fmt.Errorf("%s — %s", title, reason))
+		return failCommand(fmt.Errorf("%s — %s", title, reason))
 	}
-	emit(end)
 	text, usage := answer.Text, answer.Usage
 	if r.Usage.PromptTokens > 0 || r.Usage.CompletionTokens > 0 {
 		usage = r.Usage
 	}
-	if err := j.AppendMessage(Message{Role: "assistant", Content: text}); err != nil {
-		return fail(err)
+	if err := j.append(
+		JournalEntry{Kind: "message", Message: &Message{Role: "assistant", Content: text}},
+		JournalEntry{Kind: "tool_result", CallID: call, Tool: title, Output: "completed"},
+	); err != nil {
+		return failCommand(err)
 	}
-	if err := j.RecordResult(call, title, "completed", ""); err != nil {
-		return fail(err)
-	}
+	emit(Event{Type: "command_end", Title: call, Text: title, Model: model})
 	if opts.Sink != nil && !opts.OwnerChat {
 		if err := opts.Sink.Report(text, "", "", nil); err != nil {
 			return fail(err)
@@ -167,6 +182,10 @@ func externalPrompt(opts RunOptions, history []Message, user string) (string, er
 		tool := "write"
 		if opts.Snapshot.Agent.Harness == "qwen-code" {
 			tool = "write_file"
+			// This CLI requires absolute paths. Refer to the directory it
+			// already knows without adding a host path to the exercise.
+			user = "Create one file in your current directory. The following describes the file contents.\n<exercise>\n" + user +
+				"\n</exercise>\nUse your write_file tool now. Set file_path to the absolute path of answer.json in the current working directory. Set content to the serialized JSON string. Do not return the JSON in chat. After writing the file reply only Done."
 		}
 		b.WriteString("Submit the requested JSON by calling the " + tool + " tool to create answer.json in the current working directory. Use the exact directory from your environment. A chat reply alone is not a submission. After the write succeeds, reply briefly.\n")
 	}
@@ -251,7 +270,9 @@ func externalCommand(opts RunOptions, model, bin, home string) (*exec.Cmd, error
 		env = append(env, "OPENAI_BASE_URL="+base, "OPENAI_MODEL="+model)
 		// The headless CLI cannot prompt for an edit. The caller has already
 		// checked the task's access, and shell approval stays unchanged.
-		args = append(args, "--safe-mode", "--approval-mode", "auto-edit", "--auth-type", "openai", "--model", model, "--openai-base-url", base, "--output-format", "stream-json", "--prompt", "Use the request provided on stdin.")
+		// Piped stdin already runs headlessly. An extra --prompt becomes
+		// another instruction and can displace the actual user request.
+		args = append(args, "--safe-mode", "--approval-mode", "auto-edit", "--auth-type", "openai", "--model", model, "--openai-base-url", base, "--output-format", "stream-json")
 	default:
 		return nil, errors.New("неизвестный harness")
 	}
