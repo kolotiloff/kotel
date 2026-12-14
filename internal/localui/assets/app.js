@@ -2009,7 +2009,7 @@ window.kotelWindowReady=(async () => {
       }
       const installed=peer&&peerInstalledVersion(peer);
       if(peer&&peerFresh(peer)&&!peer.reconnecting&&!updateInProgress(updateMark(peer))&&
-        (updateBuildNumber(installed)>=474||isStableVersion(installed)&&versionOlder('1.0.40',installed))){
+        supportsPackageUpdate(installed)){
         items.push({text:tr('Передать обновление'),pick:()=>askConfirm(tr('Передать обновление на ')+(peer.name||tr('компьютер'))+'?',
           tr('Котёл отправит подходящий подписанный пакет с этого компьютера. После завершения задач программа перезапустится.'),tr('Передать'),()=>requestUpdate(peer,'send-update'),true)});
       }
@@ -10681,6 +10681,11 @@ window.kotelWindowReady=(async () => {
     return match?Number(match[1]):0;
   }
   function isStableVersion(version){return /^v?(?:0|[1-9]\d{0,8})(?:\.(?:0|[1-9]\d{0,8})){2}$/.test(version);}
+  function supportsPackageUpdate(version){
+    if(isStableVersion(version))return versionOlder('1.0.40',version);
+    const preview=String(version).match(/^v?(\d+\.\d+\.\d+)-preview\.([1-9]\d{0,8})$/);
+    return preview && (+preview[2]>=474 || (+preview[2]>=272 && isStableVersion(preview[1]) && versionOlder('1.0.41',preview[1])));
+  }
   function supportsUpdateBuild(version,minimum){return isStableVersion(version)||updateBuildNumber(version)>=minimum;}
   function versionRank(version){
     const v=versionName(String(version||'').replace(/^v/,'')).replace(/^v/,'');

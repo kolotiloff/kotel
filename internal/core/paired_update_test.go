@@ -42,7 +42,7 @@ func TestPairedUpdateTransfer(t *testing.T) {
 	if _, err := sender.CacheTarget(context.Background(), target, dir); err != nil {
 		t.Fatal(err)
 	}
-	for _, scenario := range []string{"single", "split", "changed", "wrong-key", "old", "legacy"} {
+	for _, scenario := range []string{"single", "split", "regular-preview", "changed", "wrong-key", "old", "legacy"} {
 		t.Run(scenario, func(t *testing.T) {
 			p := newUpdatePair(t)
 			if scenario == "split" {
@@ -68,7 +68,11 @@ func TestPairedUpdateTransfer(t *testing.T) {
 				}
 				return
 			}
-			if err := p.a.st.SetNetwork(testBroker, HostPeerID, []NetPeer{{ID: "dev-b", Name: "Receiver", Age: 1, Version: "0.0.0-preview.474"}}); err != nil {
+			version := "0.0.0-preview.474"
+			if scenario == "regular-preview" {
+				version = "1.0.42-preview.272"
+			}
+			if err := p.a.st.SetNetwork(testBroker, HostPeerID, []NetPeer{{ID: "dev-b", Name: "Receiver", Age: 1, Version: version}}); err != nil {
 				t.Fatal(err)
 			}
 			id, err := p.a.st.requestPackage("dev-b", "", sender)
@@ -141,7 +145,7 @@ func TestPairedUpdateTransfer(t *testing.T) {
 			if _, err := receiver.Load(); err == nil {
 				t.Fatal("activated before idle")
 			}
-			if scenario == "single" || scenario == "split" {
+			if scenario == "single" || scenario == "split" || scenario == "regular-preview" {
 				if len(reqs) != 1 {
 					t.Fatalf("expected one complete request, got %v", reqs)
 				}
