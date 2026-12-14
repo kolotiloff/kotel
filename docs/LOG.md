@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-14 — T-490, T-493 to T-502 — Native repairs and signed 293
+
+Codex on [#398](https://github.com/kolotiloff/kotel/pull/398). Implemented D-454 through D-460 and corrected narrow navigation tests. Verified the 120k input probe, twelve native repairs, independent roster refresh, private upgrades, benchmark reopening, ordinary task telemetry and the [Plastic follow-up](reports/2026-12-14-t493-multistep.md). Full final race check passed in 927.755 s. Recovery is a design, additional steps remain experimental, and signed path migration awaits D-248 acceptance.
+
 ## 2026-12-14 — T-492 — Native Qwen 4 over NInfer
 
 Codex installed private 284 on the Mac and PC-1. Signed intermediate Windows 283 ran 32 native paired reads (D-453). Reconciled usage and replayed six ordinary task feeds. The paired benchmark control passed 6/6. Recorded T-497 through T-499 after observing stale connectivity during transfer. [Draft #398](https://github.com/kolotiloff/kotel/pull/398), [checks and measurements](reports/2026-12-14-t492-native-ninfer.md).
