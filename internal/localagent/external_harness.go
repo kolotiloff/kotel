@@ -17,6 +17,10 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/platform"
 )
 
+// Only a build with the explicit kotel_harness_check tag registers this
+// fixed read fixture. It shares the normal access checks and task receipt.
+var nativeReadCheck func(context.Context, RunOptions, *SessionJournal, string, string, string, func(Event)) (RunResult, bool, error)
+
 // External tools are outside the built-in toolbox. Never silently weaken
 // messenger-only, read-only or project-scoped permissions to run one.
 func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal, history []Message, prevSteps []StepTelemetry, sessionID, model string, emit func(Event)) (RunResult, error) {
@@ -45,11 +49,21 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 	user := opts.InitialUser
 	if opts.Sink != nil {
 		// The journal already contains the original request on a resume.
-		brief, err := opts.readPrompt(len(history) == 0)
+		brief, err := opts.Sink.ReadTask(len(history) == 0)
 		if err != nil {
 			return fail(err)
 		}
-		user = brief
+		if nativeReadCheck != nil && opts.OwnerChat && !opts.Benchmark && len(history) == 0 {
+			result, handled, err := nativeReadCheck(ctx, opts, j, sessionID, model, brief, emit)
+			if handled {
+				if err != nil {
+					r.Usage = result.Usage
+					return fail(err)
+				}
+				return result, nil
+			}
+		}
+		user = opts.formatPrompt(brief, len(history) == 0)
 	}
 	if strings.TrimSpace(user) == "" {
 		return fail(errors.New("пустое задание для harness"))

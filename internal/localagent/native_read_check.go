@@ -1,0 +1,156 @@
+//go:build kotel_harness_check
+
+package localagent
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// This acceptance build runs a closed workload only on an explicit fresh
+// owner request. No task-supplied paths, arguments or commands are accepted.
+func init() { nativeReadCheck = compareNativeReads }
+
+const readCheckCommand = "/harness-check qwen3 read"
+const readCheckPrompt = "Use the file read tool to read alpha.txt in the current directory. What is the code in the file? Do not change any files. /no_think"
+
+func compareNativeReads(ctx context.Context, opts RunOptions, journal *SessionJournal, session, model, user string, emit func(Event)) (RunResult, bool, error) {
+	r := RunResult{SessionID: session, Model: model}
+	var brief struct{ Task string }
+	if json.Unmarshal([]byte(user), &brief) != nil || brief.Task != readCheckCommand {
+		return r, false, nil
+	}
+	if _, ok := initialOwnerPrompt(user); !ok || !opts.FullAccess || opts.Snapshot.Agent.ReadOnly || !filepath.IsAbs(opts.JournalPath) {
+		return r, true, errors.New("Для проверки нужна новая задача с полным доступом")
+	}
+	ep := opts.Snapshot.Endpoint
+	u, err := url.Parse(ep.BaseURL)
+	if err != nil || u.Scheme != "http" || u.Hostname() != "127.0.0.1" || u.Port() == "" || u.User != nil || u.RawQuery != "" || (u.Path != "" && u.Path != "/v1") || ep.APIKey != "" ||
+		ep.Mode != EndpointModeManaged || ep.Engine != EngineLlamaCpp || model != "Qwen3-4B-Q4_K_M" || ep.Model != model {
+		return r, true, errors.New("Для проверки нужна локальная Qwen3-4B-Q4_K_M на llama.cpp")
+	}
+	root, err := os.MkdirTemp(filepath.Dir(opts.JournalPath), "read-check-")
+	if err != nil {
+		return r, true, errors.New("Не удалось подготовить проверку")
+	}
+	defer os.RemoveAll(root)
+	work := filepath.Join(root, "fixture")
+	if err = os.Mkdir(work, 0700); err != nil {
+		return r, true, errors.New("Не удалось подготовить папку проверки")
+	}
+	const call = "read-check"
+	const title = "Проверка скорости чтения"
+	if err = journal.append(JournalEntry{Kind: "message", Message: &Message{Role: "user", Content: user}}, JournalEntry{Kind: "intent", CallID: call, Tool: title, Args: "{}"}); err != nil {
+		return r, true, err
+	}
+	emit(Event{Type: "command_start", Title: call, Text: title, Model: model})
+	var report strings.Builder
+	fmt.Fprintf(&report, "%s %s · %s · ctx %d\n", opts.Snapshot.Agent.Harness, opts.HarnessVersion, model, ep.ContextWindow)
+	start := time.Now()
+	for i, marker := range []string{"LIME538", "JADE810", "DOVE673", "PINE205"} {
+		file := filepath.Join(work, "alpha.txt")
+		if i > 0 && os.Remove(file) != nil {
+			return r, true, errors.New("Не удалось сменить тестовый файл")
+		}
+		f, err := os.OpenFile(file, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if err != nil {
+			return r, true, errors.New("Не удалось создать тестовый файл")
+		}
+		_, err = f.WriteString(marker + "\n")
+		if f.Close() != nil || err != nil {
+			return r, true, errors.New("Не удалось подготовить файл проверки")
+		}
+		for j := 0; j < 2; j++ {
+			direct := (i+j)%2 == 0
+			path := "kotel"
+			if direct {
+				path = "direct"
+			}
+			// Every invocation has a new home and journal. Only the synthetic
+			// project and model process are shared between the two paths.
+			id := fmt.Sprintf("%d-%s", i+1, path)
+			trial := RunOptions{Snapshot: opts.Snapshot, Workspace: work, OwnerChat: true, FullAccess: opts.FullAccess,
+				HarnessRoot: opts.HarnessRoot, HarnessVersion: opts.HarnessVersion, InitialUser: readCheckPrompt, JournalPath: filepath.Join(root, id+".jsonl")}
+			t := time.Now()
+			sub, cancel := context.WithTimeout(ctx, 60*time.Second)
+			result, phases, read, e := runReadTrial(sub, trial, direct)
+			cancel()
+			wall := time.Since(t).Milliseconds()
+			r.Usage.Add(result.Usage)
+			r.Steps += result.Steps
+			hit := strings.Contains(result.FinalText, marker)
+			fmt.Fprintf(&report, "%s %dms read=%t value=%t in=%d out=%d cached=%d ttft=%d %s\n", id, wall, read, hit, result.Usage.PromptTokens, result.Usage.CompletionTokens, result.Usage.CachedTokens, result.Usage.TTFTMs, phases)
+			if e != nil {
+				emit(Event{Type: "command_end", Title: call, Text: "failed", Model: model})
+				return r, true, fmt.Errorf("Проверка прервана, %s", report.String())
+			}
+		}
+	}
+	fmt.Fprintf(&report, "total=%dms", time.Since(start).Milliseconds())
+	r.FinalText = report.String()
+	if err = journal.append(JournalEntry{Kind: "message", Message: &Message{Role: "assistant", Content: r.FinalText}}, JournalEntry{Kind: "tool_result", CallID: call, Tool: title, Output: "completed"}); err != nil {
+		return r, true, err
+	}
+	emit(Event{Type: "command_end", Title: call, Text: title, Model: model})
+	r.Completed = true
+	emit(Event{Type: "completed", Model: model, Text: r.FinalText, Usage: &r.Usage})
+	return r, true, nil
+}
+
+func runReadTrial(ctx context.Context, o RunOptions, direct bool) (RunResult, string, bool, error) {
+	var r RunResult
+	var phases []string
+	var read bool
+	if !direct {
+		o.Emit = func(e Event) {
+			if e.Type != "command_progress" {
+				return
+			}
+			fields := strings.Split(e.Description, ":")
+			if len(fields) < 4 || fields[0] != "local" || fields[1] != "harness" {
+				return
+			}
+			if fields[3] == "read" {
+				read = true
+			}
+			// Exclude the file path and any later fields.
+			phases = append(phases, strings.Join(fields[2:min(5, len(fields))], ":"))
+		}
+		res, err := Run(ctx, o)
+		return res, strings.Join(phases, ","), read, err
+	}
+	h := o.Snapshot.Agent.Harness
+	_, bin := ResolveHarness(o.HarnessRoot, h, o.HarnessVersion)
+	if bin == "" {
+		return r, "", false, errors.New("harness unavailable")
+	}
+	home, err := os.MkdirTemp("", "kotel-harness-")
+	if err != nil {
+		return r, "", false, err
+	}
+	defer os.RemoveAll(home)
+	cmd, err := externalCommand(o, o.Snapshot.EffectiveModel(), bin, home)
+	if err != nil {
+		return r, "", false, err
+	}
+	prompt, err := externalPrompt(o, nil, o.InitialUser)
+	if err != nil {
+		return r, "", false, err
+	}
+	cmd.Stdin = strings.NewReader(prompt)
+	answer, re, we := runHarnessProcess(ctx, cmd, h, func(step int, action string, d time.Duration) {
+		if action == "read" {
+			read = true
+		}
+		phases = append(phases, fmt.Sprintf("%d:%s:%d", step, action, d.Milliseconds()))
+	})
+	r.Usage, r.FinalText, r.Steps = answer.Usage, answer.Text, answer.Steps
+	return r, strings.Join(phases, ","), read, errors.Join(re, we)
+}

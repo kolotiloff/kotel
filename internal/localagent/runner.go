@@ -56,15 +56,19 @@ func (opts RunOptions) readPrompt(first bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return opts.formatPrompt(brief, first), nil
+}
+
+func (opts RunOptions) formatPrompt(brief string, first bool) string {
 	if first && opts.OwnerChat && !opts.Messenger && !opts.Benchmark {
 		if prompt, ok := initialOwnerPrompt(brief); ok {
-			return prompt, nil
+			return prompt
 		}
 	}
 	if h := opts.Snapshot.Agent.Harness; h != "" && h != "kotel" {
-		return brief, nil
+		return brief
 	}
-	return "Current task from read_task. Tools are available for this turn. Follow the latest owner_notes, follow_up or answer. A held_report is only a prior draft.\n" + brief, nil
+	return "Current task from read_task. Tools are available for this turn. Follow the latest owner_notes, follow_up or answer. A held_report is only a prior draft.\n" + brief
 }
 
 func initialOwnerPrompt(brief string) (string, bool) {
