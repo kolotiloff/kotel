@@ -103,3 +103,37 @@ func TestArtifactDiagnostics(t *testing.T) {
 		t.Fatal(note)
 	}
 }
+
+func TestBFCLTimeoutObservesFileWithoutGrading(t *testing.T) {
+	set, ok := dataset("bfcl")
+	if !ok {
+		t.Fatal("missing dataset")
+	}
+	spec := publicExercise(set, set.rows()[0])
+	for _, tc := range []struct{ kind, note string }{
+		{"missing", "timeout without result file"},
+		{"present", "timeout with result file"},
+		{"directory", "result file not regular"},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			runner := NewRunner(nil, t.TempDir(), func(_ context.Context, in TrialInput) TrialOutput {
+				path := filepath.Join(in.Workspace, "answer.json")
+				var err error
+				switch tc.kind {
+				case "present":
+					err = os.WriteFile(path, []byte(`{"answer":"private"}`), 0600)
+				case "directory":
+					err = os.Mkdir(path, 0700)
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				return TrialOutput{Err: ErrTrialTimeLimit, DurationMs: 240001, Steps: 2, Reply: "private"}
+			})
+			got := runner.runOneTrial(context.Background(), "run", Participant{ID: "p"}, spec, 1)
+			if got.Status != "failed" || got.VerifierNote != tc.note || got.ErrorText != ErrTrialTimeLimit.Error() || got.Response != "" || got.Score != 0 || got.Passed || got.Steps != 2 || got.DurationMs != 240001 {
+				t.Fatalf("%+v", got)
+			}
+		})
+	}
+}

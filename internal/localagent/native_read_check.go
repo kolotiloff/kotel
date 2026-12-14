@@ -19,12 +19,13 @@ import (
 func init() { nativeReadCheck = compareNativeReads }
 
 const readCheckCommand = "/harness-check qwen3 read"
+const absoluteReadCheck = "/harness-check qwen3 absolute"
 const readCheckPrompt = "Use the file read tool to read alpha.txt in the current directory. What is the code in the file? Do not change any files. /no_think"
 
 func compareNativeReads(ctx context.Context, opts RunOptions, journal *SessionJournal, session, model, user string, emit func(Event)) (RunResult, bool, error) {
 	r := RunResult{SessionID: session, Model: model}
 	var brief struct{ Task string }
-	if json.Unmarshal([]byte(user), &brief) != nil || brief.Task != readCheckCommand {
+	if json.Unmarshal([]byte(user), &brief) != nil || (brief.Task != readCheckCommand && brief.Task != absoluteReadCheck) {
 		return r, false, nil
 	}
 	if _, ok := initialOwnerPrompt(user); !ok || !opts.FullAccess || opts.Snapshot.Agent.ReadOnly || !filepath.IsAbs(opts.JournalPath) {
@@ -78,6 +79,9 @@ func compareNativeReads(ctx context.Context, opts RunOptions, journal *SessionJo
 			id := fmt.Sprintf("%d-%s", i+1, path)
 			trial := RunOptions{Snapshot: opts.Snapshot, Workspace: work, OwnerChat: true, FullAccess: opts.FullAccess,
 				HarnessRoot: opts.HarnessRoot, HarnessVersion: opts.HarnessVersion, InitialUser: readCheckPrompt, JournalPath: filepath.Join(root, id+".jsonl")}
+			if brief.Task == absoluteReadCheck {
+				trial.InitialUser = strings.Replace(readCheckPrompt, "alpha.txt in the current directory", filepath.ToSlash(file), 1)
+			}
 			t := time.Now()
 			sub, cancel := context.WithTimeout(ctx, 60*time.Second)
 			result, phases, read, e := runReadTrial(sub, trial, direct)
@@ -119,6 +123,9 @@ func runReadTrial(ctx context.Context, o RunOptions, direct bool) (RunResult, st
 			}
 			if fields[3] == "read" {
 				read = true
+			}
+			if fields[3] == "read_pending" {
+				phases = append(phases, fmt.Sprintf("target=%t", len(fields) == 6 && fields[5] == "alpha.txt"))
 			}
 			// Exclude the file path and any later fields.
 			phases = append(phases, strings.Join(fields[2:min(5, len(fields))], ":"))

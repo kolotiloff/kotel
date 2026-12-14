@@ -228,7 +228,7 @@ func externalPrompt(opts RunOptions, history []Message, user string) (string, er
 	}
 	if opts.OwnerChat && !opts.Benchmark && !opts.Messenger {
 		if opts.Snapshot.Agent.Harness == "qwen-code" {
-			b.WriteString("File tools require absolute paths. Use the exact current working directory from your environment as the prefix. Never guess a directory. ")
+			b.WriteString(qwenPathHint(opts.Snapshot.Endpoint.Mode, filepath.ToSlash(opts.Workspace)))
 		} else {
 			b.WriteString("Use the current working directory as the project root. Pass relative paths to file tools. Do not invent an absolute path. ")
 		}
@@ -245,6 +245,16 @@ func externalPrompt(opts RunOptions, history []Message, user string) (string, er
 	}
 	b.WriteString(user)
 	return b.String(), nil
+}
+
+// A drive path with forward slashes can be copied into tool JSON without
+// backslash escapes. Only give the extra prefix to a local managed server.
+func qwenPathHint(mode, dir string) string {
+	if mode == EndpointModeManaged && len(dir) >= 3 && dir[1:3] == ":/" && !strings.ContainsAny(dir, "\r\n") {
+		prefix, _ := json.Marshal(strings.TrimRight(dir, "/") + "/")
+		return "Use absolute paths with forward slashes for Windows file tools. For file_path copy this exact directory prefix and append the requested relative path: " + string(prefix) + ". "
+	}
+	return "File tools require absolute paths. Use the exact current working directory from your environment as the prefix. Never guess a directory. "
 }
 
 func externalCommand(opts RunOptions, model, bin, home string) (*exec.Cmd, error) {

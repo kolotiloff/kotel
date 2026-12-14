@@ -440,6 +440,21 @@ func (r *Runner) runOneTrial(ctx context.Context, runID string, p Participant, s
 	} else if errors.Is(out.Err, ErrTrialTimeLimit) {
 		trial.Status = "failed"
 		trial.ErrorText = ErrTrialTimeLimit.Error()
+		// Observe the workspace after the executor stops. A late or partial
+		// file cannot establish a timely submission. Never read or grade it.
+		if sp.item != nil {
+			info, err := os.Lstat(filepath.Join(workDir, "answer.json"))
+			switch {
+			case errors.Is(err, os.ErrNotExist):
+				trial.VerifierNote = "timeout without result file"
+			case err == nil && info.Mode().IsRegular():
+				trial.VerifierNote = "timeout with result file"
+			case err == nil:
+				trial.VerifierNote = artifactNote(errAnswerType)
+			default:
+				trial.VerifierNote = "timeout result unknown"
+			}
+		}
 	} else if errors.Is(out.Err, ErrVision) {
 		trial.Status = "error"
 		trial.ErrorText = ErrVision.Error()

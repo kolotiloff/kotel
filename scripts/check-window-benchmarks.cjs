@@ -80,7 +80,10 @@ const errors = [];
           if (offset) Object.assign(trial, {status:'failed',score:0,response:'',verifier_note:'chat reply without result file'});
           const trials = [trial];
           if (offset) {
-            trials.push({...trial,benchmark_id:'bfcl',case_id:'extra',verifier_note:'2/1 calls'},
+            const timedOut = {...trial,benchmark_id:'bfcl',steps:2,duration_ms:240001,error_text:'benchmark trial time limit (240 s)'};
+            trials.push({...timedOut,case_id:'late_file',verifier_note:'timeout with result file'},
+              {...timedOut,case_id:'no_file',verifier_note:'timeout without result file'},
+              {...trial,benchmark_id:'bfcl',case_id:'extra',verifier_note:'2/1 calls'},
               {...trial,benchmark_id:'bfcl',case_id:'legacy',verifier_note:'invalid answer'});
           }
           return route.fulfill({json:{ok:true,result:{id:'public',trials,next_offset:offset ? 0 : 50}}});
@@ -1312,6 +1315,12 @@ const errors = [];
     assert.match(await missingFile.locator('summary').innerText(),/2 с/);
     await missingFile.locator('summary').click();
     assert.match(await missingFile.innerText(),/Агент ответил в чате, но не создал файл answer\.json/);
+    for (const [id,note] of [['late_file','После остановки найден файл answer.json. Ответ не проверялся'],['no_file','После остановки файл answer.json не найден']]) {
+      const row = failedTrials.filter({hasText:id});
+      assert.match(await row.locator('summary').innerText(),/Время истекло/);
+      await row.locator('summary').click();
+      assert.ok((await row.innerText()).includes(note));
+    }
     const extraCall = failedTrials.filter({hasText:'extra'});
     await extraCall.locator('summary').click();
     assert.match(await extraCall.innerText(),/Количество вызовов — 2 вместо 1/);

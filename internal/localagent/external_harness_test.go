@@ -423,3 +423,18 @@ func TestExternalBenchmarkToolScope(t *testing.T) {
 		})
 	}
 }
+
+func TestQwenManagedDrivePaths(t *testing.T) {
+	const path = "C:/App Data/Проект/"
+	if hint := qwenPathHint(EndpointModeManaged, path); !strings.Contains(hint, `"`+path+`"`) {
+		t.Fatal(hint)
+	}
+	for _, tc := range []struct{ mode, dir string }{
+		{EndpointModeNetworkProxy, path}, {"remote", path}, {EndpointModeManaged, "/home/worker"},
+		{EndpointModeManaged, "C:/bad\ntext"}, {EndpointModeManaged, "//host/share"},
+	} {
+		if strings.Contains(qwenPathHint(tc.mode, tc.dir), tc.dir) {
+			t.Fatal("unexpected path disclosure")
+		}
+	}
+}
