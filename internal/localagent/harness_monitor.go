@@ -1,6 +1,7 @@
 package localagent
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -22,6 +23,7 @@ import (
 type harnessMonitor struct {
 	mu                  sync.Mutex
 	calls, events       int
+	modelReady          chan struct{}
 	lastTool, lastReply bool
 
 	abort                         context.CancelCauseFunc
@@ -182,12 +184,34 @@ func (m *harnessMonitor) start(ctx context.Context, ep *EndpointConfig) (func(),
 			http.Error(w, "request cancelled", http.StatusServiceUnavailable)
 			return
 		}
-		req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, upstream.BaseURL+"/chat/completions", r.Body)
+		var body io.Reader = r.Body
+		length := r.ContentLength
+		if m.modelReady != nil {
+			select {
+			case <-m.modelReady:
+			case <-r.Context().Done():
+				return
+			}
+			id := m.model
+			if id == "" || ctx.Err() != nil {
+				http.Error(w, "model not ready", http.StatusServiceUnavailable)
+				return
+			}
+			raw, err := pairedHarnessBody(r.Body, id)
+			if err != nil {
+				http.Error(w, "invalid model request", http.StatusBadRequest)
+				return
+			}
+			body, length = bytes.NewReader(raw), int64(len(raw))
+		}
+		req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, upstream.BaseURL+"/chat/completions", body)
 		if err != nil {
 			http.Error(w, "invalid model endpoint", 400)
 			return
 		}
-		req.ContentLength = r.ContentLength
+		// Keep CLI inference single-use even when the body is buffered.
+		req.GetBody = nil
+		req.ContentLength = length
 		upstream.applyHeaders(req)
 		m.mu.Lock()
 		m.calls++

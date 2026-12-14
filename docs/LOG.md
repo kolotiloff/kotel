@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-14 — T-492 — Paired NInfer startup
+
+Codex overlapped runtime ID discovery with OpenCode and Qwen Code startup on the paired path (D-452). Reproduced and avoided the Qwen Code stdin deadline. Recorded 47/48 final file reads and 6/6 isolated benchmark trials. One HTTP 400 remains unexplained. No deployment. [Draft #398](https://github.com/kolotiloff/kotel/pull/398), [timings and controls](reports/2026-12-14-t492-ninfer-startup.md).
+
 ## 2026-12-14 — T-492 to T-494 — Both clients on private 282
 
 Codex switched the Mac test installation to signed 282, measured delivery to PC-1 before and after, checked native Qwen 3 and NInfer tasks and reconciled usage. Reopened the desktop controls and isolated paired runner. [Draft #398](https://github.com/kolotiloff/kotel/pull/398), [individual timings](reports/2026-12-14-t492-paired-282.md).

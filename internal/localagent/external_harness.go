@@ -26,7 +26,9 @@ var nativeReadCheck func(context.Context, RunOptions, *SessionJournal, string, s
 func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal, history []Message, prevSteps []StepTelemetry, sessionID, model string, emit func(Event)) (RunResult, error) {
 	r := RunResult{SessionID: sessionID, Model: model}
 	fail := func(err error) (RunResult, error) {
-		r.Failure = "harness_error"
+		if r.Failure == "" {
+			r.Failure = "harness_error"
+		}
 		if ctx.Err() != nil {
 			r.Failure = "cancelled"
 		}
@@ -83,11 +85,21 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 	// A benchmark cannot safely resubmit a failed model request. Stop the
 	// CLI's own retry loop without cancelling the parent trial or its peers.
 	processCtx := ctx
-	if opts.Benchmark {
-		var abort context.CancelCauseFunc
+	paired := pairedHarnessLookup(opts)
+	var abort context.CancelCauseFunc
+	if paired || opts.Benchmark {
 		processCtx, abort = context.WithCancelCause(ctx)
 		defer abort(nil)
-		monitor.abort = abort
+		if opts.Benchmark {
+			monitor.abort = abort
+		}
+	}
+	endpoint := opts.Snapshot.Endpoint
+	cliModel := model
+	if paired {
+		cliModel = harnessModelAlias
+		monitor.modelReady = make(chan struct{})
+		monitor.model = ""
 	}
 	stop := func() {}
 	if ep := &opts.Snapshot.Endpoint; strings.TrimSpace(ep.BaseURL) != "" {
@@ -97,7 +109,7 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 		}
 		defer stop()
 	}
-	cmd, err := externalCommand(opts, model, bin, home)
+	cmd, err := externalCommand(opts, cliModel, bin, home)
 	if err != nil {
 		return fail(err)
 	}
@@ -111,7 +123,28 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 	emit(Event{Type: "command_start", Title: call, Text: title, Model: model})
 	var stderr harnessDiagnostics
 	cmd.Stderr = &stderr
+	// Qwen Code 0.30 stops reading an empty pipe after 500 ms. Give the CLI
+	// stdin immediately and hold its HTTP requests until discovery completes.
+	var lookupErr error
+	if paired {
+		go func() {
+			defer close(monitor.modelReady)
+			id, err := NewOpenAIClient(endpoint).RuntimeModel(processCtx, endpoint, model)
+			if err != nil || id == "" || strings.ContainsAny(id, "\x00\r\n") || processCtx.Err() != nil {
+				lookupErr = errors.New("Не удалось определить загруженную модель NInfer")
+				abort(lookupErr)
+				return
+			}
+			monitor.model = id
+		}()
+	}
 	answer, readErr, waitErr := runHarnessProcess(processCtx, cmd, agent.Harness, monitor.progress)
+	if paired {
+		if waitErr != nil || readErr != nil {
+			abort(nil)
+		}
+		<-monitor.modelReady
+	}
 	stop()
 	monitor.mu.Lock()
 	defer monitor.mu.Unlock()
@@ -124,6 +157,20 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 	failCommand := func(err error) (RunResult, error) {
 		emit(Event{Type: "command_end", Title: call, Text: "failed", Description: title, Model: model})
 		return fail(err)
+	}
+	if paired {
+		if lookupErr != nil && (ctx.Err() != nil || context.Cause(processCtx) == lookupErr) {
+			// No inference was forwarded.
+			if err := j.RecordResult(call, title, "", "model lookup failed before inference"); err != nil {
+				return failCommand(err)
+			}
+			r.Failure = "provider_error"
+			return failCommand(lookupErr)
+		}
+		if monitor.model != "" {
+			model = monitor.model
+			r.Model = model
+		}
 	}
 	if monitor.journalErr != nil {
 		return failCommand(monitor.journalErr)

@@ -207,7 +207,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	}
 
 	client := opts.Client
-	if client == nil {
+	if client == nil && !pairedHarnessLookup(opts) {
 		transport := NewOpenAIClient(opts.Snapshot.Endpoint)
 		transport.IdleTimeout = ResolveEffortProfile(opts.Snapshot).StepTimeout
 		client = transport

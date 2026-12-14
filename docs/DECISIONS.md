@@ -2002,3 +2002,7 @@ The optional presence fields carry a harness ID, memory mode, context size and a
 ## D-451 — Send committed task messages during periodic broker reads (T-492)
 
 2026-12-14. Let the network loop send one bounded batch on an outbox wake while the HTTP inbox or periodic task-list fetch waits. The same loop still owns both durable cursors, applies the response only after joining the fetch, and keeps normal per-recipient order, operation IDs and acknowledgement rules. No extra polls, speculative launches or new retries. Keep the fairness read between send batches synchronous. Task edits still refresh the catalog before sending their receipt. Applies to every task provider.
+
+## D-452 — Resolve the paired NInfer model during CLI startup (T-492)
+
+2026-12-14. For external OpenCode and Qwen Code runs over the paired NInfer proxy, give the isolated CLI its ordinary stdin immediately after the journal intent. Qwen Code 0.30.0 stops waiting for initial pipe data after 500 ms. Resolve the runtime ID once per launch in parallel and hold inference at the authenticated loopback handler until selection succeeds. Only replace the top-level private model alias. Preserve the rest of the payload and the paired 8 MiB bound. Reject missing, unexpected or duplicate selectors and stop on ambiguous discovery. Never cache the ID across runs or replay a failed inference. Count the first step when the proxy forwards the request. Other engines, local endpoints, built-in execution and cloud agents retain their existing paths.
