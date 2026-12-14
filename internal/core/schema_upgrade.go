@@ -66,9 +66,6 @@ var queueColumns = []schemaColumn{
 	{"tasks", "usage_output", "INTEGER NOT NULL DEFAULT 0"},
 	{"tasks", "usage_cost", "REAL"},
 	{"tasks", "remote_duration_ms", "INTEGER"},
-	{"tasks", "remote_active_duration_ms", "INTEGER"},
-	{"tasks", "remote_active_started_at", "TEXT"},
-	{"tasks", "remote_active_run_ordinal", "INTEGER NOT NULL DEFAULT 0"},
 	{"requests", "in_reply_to", "TEXT"},
 	{"projects", "worker_rules", "TEXT NOT NULL DEFAULT ''"},
 	{"projects", "title", "TEXT NOT NULL DEFAULT ''"},
@@ -110,6 +107,9 @@ var queueColumns = []schemaColumn{
 }
 
 var projectColumns = []schemaColumn{
+	{"tasks", "remote_active_duration_ms", "INTEGER"},
+	{"tasks", "remote_active_started_at", "TEXT"},
+	{"tasks", "remote_active_run_ordinal", "INTEGER NOT NULL DEFAULT 0"},
 	{"tasks", "remote_live_tokens", "INTEGER"},
 	{"tasks", "requested_access", "TEXT NOT NULL DEFAULT ''"},
 	{"tasks", "context_snapshot", "TEXT"},

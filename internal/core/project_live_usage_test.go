@@ -118,3 +118,49 @@ func TestActiveProjectMigratesRemoteLiveUsage(t *testing.T) {
 		t.Fatalf("first measurement after partial repair: %+v, %v", feed.Task.Quiet, err)
 	}
 }
+
+// A project already activated before T-477 is opened independently of the
+// machine queue. Both ends must be able to record the first worker launch.
+func TestExistingProjectUpgradesRemoteTaskTiming(t *testing.T) {
+	pair := newNetPair(t)
+	task := pair.startRemote(t, "timing-upgrade", "codex", "Check existing project")
+	pair.carry(t, true)
+	pair.carry(t, false)
+	mirror := pair.mirror(t, task)
+	for _, f := range []*taskFixture{&pair.b, &pair.a} {
+		if err := ActivateProjectStorage(context.Background(), f.path); err != nil {
+			t.Fatal(err)
+		}
+		s, err := Open(f.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		file := filepath.Join(s.split.root, projectMigrationFile("Game"))
+		s.Close()
+		db, err := sql.Open("sqlite", workerProjectDSN(file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, col := range []string{"remote_active_duration_ms", "remote_active_started_at", "remote_active_run_ordinal"} {
+			if _, err := db.Exec("ALTER TABLE tasks DROP COLUMN " + col); err != nil {
+				db.Close()
+				t.Fatal(err)
+			}
+		}
+		db.Close()
+		f.st, err = Open(f.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { f.st.Close() })
+	}
+	pair.b.launch(t, mirror.ID, "")
+	pair.carry(t, false)
+	feed, err := pair.a.st.TaskFeed(task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if feed.Task.PendingLaunch || feed.Task.ActiveStartedAt == "" {
+		t.Fatal("missing launch after upgrade")
+	}
+}
