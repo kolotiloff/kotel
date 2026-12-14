@@ -49,6 +49,54 @@ type RunOptions struct {
 	Emit                        func(Event)
 }
 
+// Keep the read_task protocol intact. Only a fresh, unambiguous owner
+// message can be presented outside its JSON envelope.
+func (opts RunOptions) readPrompt(first bool) (string, error) {
+	brief, err := opts.Sink.ReadTask(first)
+	if err != nil {
+		return "", err
+	}
+	if first && opts.OwnerChat && !opts.Messenger && !opts.Benchmark {
+		if prompt, ok := initialOwnerPrompt(brief); ok {
+			return prompt, nil
+		}
+	}
+	if h := opts.Snapshot.Agent.Harness; h != "" && h != "kotel" {
+		return brief, nil
+	}
+	return "Current task from read_task. Tools are available for this turn. Follow the latest owner_notes, follow_up or answer. A held_report is only a prior draft.\n" + brief, nil
+}
+
+func initialOwnerPrompt(brief string) (string, bool) {
+	var fields map[string]json.RawMessage
+	var task, title string
+	if json.Unmarshal([]byte(brief), &fields) != nil || string(fields["run"]) != "1" ||
+		json.Unmarshal(fields["task"], &task) != nil || strings.TrimSpace(task) == "" {
+		return "", false
+	}
+	for _, key := range []string{"owner_notes", "follow_up", "answer", "question", "held_report"} {
+		if fields[key] != nil {
+			return "", false
+		}
+	}
+	// A generated title repeats the first line, sometimes truncated. Keep
+	// distinct titles, project rules, holds and all other context.
+	delete(fields, "task")
+	if json.Unmarshal(fields["title"], &title) == nil {
+		line, _, _ := strings.Cut(task, "\n")
+		line = strings.TrimSpace(line)
+		prefix, truncated := strings.CutSuffix(title, "…")
+		if title == line || (truncated && prefix != "" && strings.HasPrefix(line, prefix)) {
+			delete(fields, "title")
+		}
+	}
+	meta, err := json.Marshal(fields)
+	if err != nil {
+		return "", false
+	}
+	return "Task context and project rules: " + string(meta) + "\n\nOwner request (follow the requested output format exactly):\n" + task, true
+}
+
 // RunResult summarizes the outcome of one harness run.
 type RunResult struct {
 	SessionID       string
@@ -222,12 +270,12 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	if initialUser == "" && opts.Sink != nil && !opts.Messenger && !opts.Benchmark {
 		// A resumed model may otherwise answer its previous turn before it
 		// calls read_task. Resolve the current brief with the same receipt.
-		brief, err := opts.Sink.ReadTask(len(history) == 1)
+		brief, err := opts.readPrompt(len(history) == 1)
 		if err != nil {
 			emit(Event{Type: "failed", Failure: "read_task", Text: err.Error()})
 			return RunResult{SessionID: sessionID, Model: model, Failure: "read_task"}, err
 		}
-		initialUser = "Current task from read_task. Tools are available for this turn. Follow the latest owner_notes, follow_up or answer. A held_report is only a prior draft.\n" + brief
+		initialUser = brief
 	}
 	if initialUser == "" {
 		initialUser = "Begin by calling read_task."

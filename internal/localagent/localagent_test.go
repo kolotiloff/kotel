@@ -884,3 +884,38 @@ func TestToolEventsFollowDurableHistory(t *testing.T) {
 		})
 	}
 }
+
+func TestOwnerPromptKeepsLatestRequestAndRules(t *testing.T) {
+	const request = "Проверь формат\nОтветь только числом <42>."
+	for _, h := range []string{"kotel", "opencode", "qwen-code"} {
+		t.Run(h, func(t *testing.T) {
+			sink := &fakeSink{}
+			opts := RunOptions{OwnerChat: true, Sink: sink, Snapshot: TaskSnapshot{Agent: AgentConfig{Harness: h}}}
+			for _, title := range []string{"Проверь формат", "Проверь ф…", "Custom title"} {
+				raw, _ := json.Marshal(map[string]any{"task": request, "title": title, "run": 1, "rules": "No edits", "active_holds": []string{"Hold A"}, "extra": "retain"})
+				sink.taskText = string(raw)
+				got, err := opts.readPrompt(true)
+				if err != nil || !strings.HasSuffix(got, request) || strings.Count(got, "Проверь") != 1 || strings.Contains(got, "Custom title") != (title == "Custom title") || !strings.Contains(got, "No edits") || !strings.Contains(got, "Hold A") || !strings.Contains(got, "retain") {
+					t.Fatal(got, err)
+				}
+				for _, mode := range []string{"resume", "coordinator", "benchmark", "messenger"} {
+					other := opts
+					other.OwnerChat = mode != "coordinator"
+					other.Messenger = mode == "messenger"
+					other.Benchmark = mode == "benchmark"
+					got, err := other.readPrompt(mode != "resume")
+					if err != nil || !strings.HasSuffix(got, sink.taskText) {
+						t.Fatal(mode, got, err)
+					}
+				}
+			}
+			for _, brief := range []string{"brief", `{"task":"old","run":2}`, `{"task":"old","run":1,"owner_notes":"new"}`, `{"task":"old","run":1,"follow_up":"new"}`, `{"task":"old","run":1,"held_report":"draft"}`} {
+				sink.taskText = brief
+				got, err := opts.readPrompt(true)
+				if err != nil || !strings.HasSuffix(got, brief) {
+					t.Fatal(got, err)
+				}
+			}
+		})
+	}
+}

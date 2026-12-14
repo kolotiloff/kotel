@@ -252,3 +252,5 @@ The shared-task broker tests passed in 1.911 s. The separate 1.0.41 decoder test
 See the [follow-up harness and benchmark checks](reports/2026-12-14-t492-harnesses.md) for T-492 through T-494.
 
 See the [external harness follow-up](reports/2026-12-14-t492-external.md) for individual file exercise timings, paired gateway phases and reopened history checks.
+
+See [Windows build 279 and paired controls](reports/2026-12-14-t492-windows.md) for native task durations, the weekly usage delta and both six-trial benchmark runs.

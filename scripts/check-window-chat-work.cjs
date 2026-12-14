@@ -536,6 +536,30 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await labels.filter({hasText:/Результат не подтверждён.*answer.json/}).waitFor({state:'attached'});
     assert.equal(await labels.filter({hasText:'answer.json'}).count(),1);
 
+    // A text-only reply has no tool disclosure. Keep measured phases in
+    // the steps panel without turning an answer into a completed action.
+    chatFeed={task:{...localTask,state:'done',updated_at:at(28.5),finished_at:at(28.5),
+      telemetry:{steps:[{step:1,action:'Ответ модели',ttft_ms:414}]}},items:[items[0],
+      openCommand('runner','OpenCode 1.19.6',''),harnessStep('local:harness:1:start:813'),
+      harnessStep('local:harness:1:reply:1200'),finish('runner','OpenCode 1.19.6',28.4),report]};
+    await page.evaluate(()=>window.messengerRefresh());
+    const phase=page.locator('#answer-harness-timing');
+    await phase.filter({hasText:/До первого запроса 813 мс.*Запрос к модели 1,2 с/s}).waitFor({state:'attached'});
+    assert.equal(await labels.count(),0);
+    await page.reload();
+    await phase.filter({hasText:'813 мс'}).waitFor({state:'attached'});
+    await page.locator('#answer-tokens').click();
+    await page.locator('[data-telemetry-tab=steps]').click();
+    await phase.waitFor({state:'visible'});
+    assert.equal(await page.locator('#answer-steps-body td').last().textContent(),'414 мс');
+    await page.keyboard.press('Escape');
+    // The next invocation has no measurements. Never reuse previous timings.
+    chatFeed.items.push(openCommand('idle','Qwen Code 0.29.10',''),finish('idle','Qwen Code 0.29.10',28.6));
+    chatFeed.task.updated_at=at(28.7);
+    await page.evaluate(()=>window.messengerRefresh());
+    await phase.filter({hasText:'813 мс'}).waitFor({state:'detached'});
+    assert.ok(await phase.isHidden());
+
     chatFeed={task:{...localTask,updated_at:at(29)},items:[items[0],
       item('command_start',-125,{title:'vcs',text:'run_command cm find changeset'})]};
     await page.evaluate(()=>window.messengerRefresh());

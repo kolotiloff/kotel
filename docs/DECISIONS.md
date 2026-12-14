@@ -1974,3 +1974,11 @@ The optional presence fields carry a harness ID, memory mode, context size and a
 ## D-444 — Measure startup on the executor and preserve uncertainty (T-493)
 
 2026-12-14. The first external request carries elapsed milliseconds from the start of loopback setup. Receipt times on the other machine can coincide, so older records with no measurement stay blank. A late tool confirmation updates its own step while the highest step number controls current activity. When execution stops or moves on without a confirmation, retain the request with an unconfirmed label. A pending write alone cannot establish that a file changed.
+
+## D-445 — Separate the first owner request from task metadata (T-492, T-493)
+
+2026-12-14. Present the initial direct request last with its original line breaks. Omit a title that merely repeats the first line or its abbreviated prefix. Keep distinct titles, project rules, holds and other metadata in the context. Use the same receipt and single read for all three harnesses. Preserve structured briefs for continuations, notes, held drafts and coordinator work. Keep the tool response, benchmark input and response grading unchanged. See the [owner controls](reports/2026-12-14-t492-windows.md#direct-owner-request-experiment).
+
+## D-446 — Keep response timings visible without tool activity (T-493)
+
+2026-12-14. Successful text-only answers have no tool disclosure. Use the existing external command events to show startup and the latest measured request in the Steps panel alongside the first-token metrics. An invocation without timings clears the line. Never estimate worker time using network receipt times or create a tool action for a text reply.

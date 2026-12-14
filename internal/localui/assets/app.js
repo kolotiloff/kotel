@@ -4775,6 +4775,9 @@ window.kotelWindowReady=(async () => {
       renderTelemetryBar($('answer-usage-bar'),uParts);
       renderTokenRows($('answer-usage-rows'),uParts);
     }
+    const timing=$('answer-harness-timing');
+    timing.textContent=hasSteps&&!cloud?task.harnessTiming||'':'';
+    timing.hidden=!timing.textContent;
     renderTokenSteps(hasSteps?tel.steps:[],cloud);
     if(menu.matches(':popover-open'))positionPopover(menu,activeTokenTrigger||trigger,null,true);
   }
@@ -5891,14 +5894,17 @@ window.kotelWindowReady=(async () => {
         rows.push(row);
       }
     }
-    if(pendingRows.length)return rows.concat(pendingRows);
-    if(active||(failed&&!current?.tools.some(tool=>!tool.done))){
+    // Text-only answers have no tool row. Keep the worker's measured
+    // startup and latest request separate from first-token latency.
+    const timing=[requests.get('1')?.launch,current?.duration&&current.step>1?current.label:'',current?.duration].filter(Boolean).join(' · ');
+    if(pendingRows.length)rows.push(...pendingRows);
+    else if(active||(failed&&!current?.tools.some(tool=>!tool.done))){
       const label=current?.reply?tr('Завершение ответа'):current?.tools.length?tr('Ожидание следующего шага'):
         current?tr('Запрос к модели'):tr('Запуск агента');
       rows.push({kind:'integration',runner:true,label,at:current?.at,
         body:[current?.label,current?.launch,current?.duration,raw].filter(Boolean).join('\n'),shell:false});
     }
-    return rows;
+    return {rows,timing};
   }
   // Both current and historical built-in calls use the normal tool group.
   // Counts come only from the worker, never from parsing file contents.
@@ -7261,7 +7267,7 @@ window.kotelWindowReady=(async () => {
       }
       return content;
     }
-    let waitingQuestion=false;
+    let waitingQuestion=false,harnessTiming='';
     function foldWork(host,turn,work){
       if(!host?.childElementCount)return;
       const details=el('details',undefined,'am-tool am-work-history');
@@ -7280,7 +7286,9 @@ window.kotelWindowReady=(async () => {
         const active=live.has(index);
         const tool=it.commandResult||{title:'Bash',text:it.text};
         const harness=tool.harnessSteps||t.agent==='local'&&/^(OpenCode|Qwen Code) \d/.test(it.text);
-        const rows=harness?harnessActions(it.text,tool.harnessSteps,active,commandIssues.has(index)||unfinished.has(index)):null;
+        const details=harness?harnessActions(it.text,tool.harnessSteps,active,commandIssues.has(index)||unfinished.has(index)):null;
+        harnessTiming=details?.timing||'';
+        const rows=details?.rows;
         if(rows?.length===0)continue;
         const batch=collectTools(it.sourceIndex);
         batch.tracked++;
@@ -7525,7 +7533,7 @@ window.kotelWindowReady=(async () => {
       const computer=taskComputer(t);
       showComposerRoute($('answer-project'),closedProjectFolder,projectTitle(name),t.folder||projectTitle(name));
       showComposerRoute($('answer-computer'),serverIconPaths,computerName(computer)||t.remote?.name||computer);
-      renderComposerTokens(t,displayModel,!compose.hidden);
+      renderComposerTokens({...t,harnessTiming},displayModel,!compose.hidden);
       $('answer-context').hidden=false;
     }
     box.disabled=!canDraft;

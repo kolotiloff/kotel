@@ -45,7 +45,7 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 	user := opts.InitialUser
 	if opts.Sink != nil {
 		// The journal already contains the original request on a resume.
-		brief, err := opts.Sink.ReadTask(len(history) == 0)
+		brief, err := opts.readPrompt(len(history) == 0)
 		if err != nil {
 			return fail(err)
 		}
