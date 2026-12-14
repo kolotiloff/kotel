@@ -289,3 +289,27 @@ func TestBFCLSubmissionInstructions(t *testing.T) {
 		t.Fatal("silently changed the exercise when repeating a historical run")
 	}
 }
+
+func TestBFCLCallDiagnostics(t *testing.T) {
+	row := sample{Answer: json.RawMessage(`[{"find":{"id":[1,2]}},{"open":{"id":[3]}}]`)}
+	for _, tc := range []struct {
+		answer string
+		score  float64
+		note   string
+	}{
+		{`[{"open":{"id":3}}, {"find":{"id":2}}]`, 100, "2/2 checks"},
+		{`[{"find":{"id":"1"}},{"open":{"id":3}}]`, 50, "1/2 checks"},
+		{`[{"find":{"id":1}},{"open":{"id":3}},{"extra":{}}]`, 0, "3/2 calls"},
+		{`[{"find":{"id":1}}]`, 0, "1/2 calls"},
+		{`[]`, 0, "0/2 calls"},
+		{`null`, 0, "invalid answer.json"},
+		{`[{}]`, 0, "invalid call list"},
+		{`[{"open":null}]`, 0, "invalid call list"},
+		{`{"open":{"id":3}}`, 0, "invalid call list"},
+	} {
+		score, pass, note := row.grade("bfcl", []byte(`{"answer":`+tc.answer+`}`))
+		if score != tc.score || pass != (tc.score == 100) || note != tc.note {
+			t.Errorf("%s: got %v %v %q", tc.answer, score, pass, note)
+		}
+	}
+}

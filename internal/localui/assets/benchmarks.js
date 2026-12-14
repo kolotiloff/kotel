@@ -598,7 +598,7 @@
           if (t.question) row.append(el('div', 'am-small am-bench-question', t.question));
           if (t.response) row.append(el('div', 'am-small am-bench-question', t.response));
           if (t.status === 'error') row.append(el('span', 'am-small am-status-bad', messages.cause(t.error_text, model || {}) || tr('Не удалось выполнить задание')));
-          if (t.verifier_note && t.status === 'failed') row.append(el('span', 'am-small am-muted', verificationText(t.verifier_note)));
+          if (t.verifier_note && t.status === 'failed') row.append(el('span', 'am-small am-muted', verificationText(t.verifier_note, t.benchmark_id)));
           content.append(row);
         }
         range.textContent = rows.length ? (offset + 1) + '–' + (offset + rows.length) : tr('Нет данных');
@@ -616,7 +616,14 @@
     return details;
   }
 
-  function verificationText(note) {
+  function verificationText(note, benchmarkID) {
+    if (benchmarkID === 'bfcl') {
+      const calls = /^(\d+)\/(\d+) calls$/.exec(note);
+      if (calls) return tr('Количество вызовов — {n} вместо {expected}').replace('{n}', calls[1]).replace('{expected}', calls[2]);
+      if (note === 'invalid call list') return tr('Неверный формат ответа');
+      // Earlier runs used one note for both structure and call count.
+      if (note === 'invalid answer') return tr('Неверный формат ответа или количество вызовов');
+    }
     const counts = /^(\d+\/\d+) checks$/.exec(note);
     if (counts) return tr('Пройдено проверок') + ' ' + counts[1];
     return tr(({'judge rejected':'Судья не засчитал ответ', 'invalid answer.json':'Неверный формат ответа', 'invalid answer':'Неверный формат ответа',

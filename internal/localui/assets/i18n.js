@@ -1863,6 +1863,8 @@ window.kotelSettingsReady=(async()=>{
   'Попытка':'Attempt',
   'Шагов':'Steps',
   'Время истекло':'Timed out',
+  'Количество вызовов — {n} вместо {expected}':'Function calls — {n} instead of {expected}',
+  'Неверный формат ответа или количество вызовов':'Incorrect answer format or number of function calls',
   'Неверный формат ответа':'Invalid answer format',
   'Агент ответил в чате, но не создал файл answer.json':'The agent replied in chat but did not create answer.json',
   'Файл ответа не найден':'Answer file not found',

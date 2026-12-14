@@ -78,7 +78,12 @@ const errors = [];
           const trial = {benchmark_id:'crux',case_id:'case_'+offset,participant_id:'a',participant_label:'Sample',status:'passed',
             score:100,steps:3,input_tokens:100,output_tokens:10,duration_ms:2000,elapsed_ms:offset ? undefined : 3250,question:'f(5)\n'+'x'.repeat(500),response:'return '+ 'y'.repeat(500)};
           if (offset) Object.assign(trial, {status:'failed',score:0,response:'',verifier_note:'chat reply without result file'});
-          return route.fulfill({json:{ok:true,result:{id:'public',trials:[trial],next_offset:offset ? 0 : 50}}});
+          const trials = [trial];
+          if (offset) {
+            trials.push({...trial,benchmark_id:'bfcl',case_id:'extra',verifier_note:'2/1 calls'},
+              {...trial,benchmark_id:'bfcl',case_id:'legacy',verifier_note:'invalid answer'});
+          }
+          return route.fulfill({json:{ok:true,result:{id:'public',trials,next_offset:offset ? 0 : 50}}});
         }
         legacyReads.push(query.get('id'));
         assert.equal(query.get('summary'),'1');
@@ -1301,10 +1306,19 @@ const errors = [];
     }
     await page.setViewportSize(viewportBeforeTrial);
     await page.locator('#bench-panel-history .am-bench-chart-card button').last().click();
-    await page.locator('.am-bench-trial summary').getByText(/case_50/).waitFor();
-    assert.match(await page.locator('.am-bench-trial summary').innerText(),/2 с/);
-    await page.locator('.am-bench-trial summary').click();
-    assert.match(await page.locator('.am-bench-trial').innerText(),/Агент ответил в чате, но не создал файл answer\.json/);
+    const failedTrials = page.locator('.am-bench-trial');
+    const missingFile = failedTrials.filter({hasText:'case_50'});
+    await missingFile.locator('summary').waitFor();
+    assert.match(await missingFile.locator('summary').innerText(),/2 с/);
+    await missingFile.locator('summary').click();
+    assert.match(await missingFile.innerText(),/Агент ответил в чате, но не создал файл answer\.json/);
+    const extraCall = failedTrials.filter({hasText:'extra'});
+    await extraCall.locator('summary').click();
+    assert.match(await extraCall.innerText(),/Количество вызовов — 2 вместо 1/);
+    assert.doesNotMatch(await extraCall.innerText(),/Неверный формат/);
+    const legacyCall = failedTrials.filter({hasText:'legacy'});
+    await legacyCall.locator('summary').click();
+    assert.match(await legacyCall.innerText(),/Неверный формат ответа или количество вызовов/);
     await page.click('#bench-new-btn');
     const checkOptions=async ids=>{
       const layout=await create.evaluate(modal=>{

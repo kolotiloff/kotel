@@ -519,8 +519,17 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await thread.locator('.am-tool pre').filter({hasText:/docs\/test.txt.*Запрос к модели 1,2 с.*Выполнение инструмента 320 мс/s}).waitFor({state:'attached'});
     assert.equal(await labels.filter({hasText:'test.txt'}).count(),1);
     await thread.locator('.am-tool pre').filter({hasText:/До первого запроса 813 мс/}).waitFor({state:'attached'});
+    // A fast read can be confirmed before the proxy sees the final model frame.
+    chatFeed.items.splice(-3,3,harnessStep('local:harness:1:read:5'),
+      harnessStep('local:harness:1:read_pending:16772:alpha.txt'),harnessStep('local:harness:2:start'));
+    chatFeed.task.updated_at=at(28.05);
+    await page.evaluate(()=>window.messengerRefresh());
+    await thread.locator('.am-tool pre').filter({hasText:/alpha\.txt.*Запрос к модели 16,77 с.*Выполнение инструмента 5 мс/s}).waitFor({state:'attached'});
+    assert.equal(await labels.filter({hasText:'alpha.txt'}).count(),1);
+    assert.equal(await labels.filter({hasText:/Ожидание инструмента|Результат не подтверждён/}).count(),0);
     // A delayed CLI result must not move the live indicator back a step.
-    chatFeed.items.splice(-2,2,harnessStep('local:harness:2:start'),harnessStep('local:harness:1:read:320'));
+    chatFeed.items.splice(-3,3,harnessStep('local:harness:1:read_pending:1200:docs/test.txt'),
+      harnessStep('local:harness:2:start'),harnessStep('local:harness:1:read:320'));
     chatFeed.task.updated_at=at(28.1);
     await page.evaluate(()=>window.messengerRefresh());
     await labels.filter({hasText:'Запрос к модели'}).waitFor({state:'attached'});

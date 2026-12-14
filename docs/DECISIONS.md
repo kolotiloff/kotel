@@ -1982,3 +1982,7 @@ The optional presence fields carry a harness ID, memory mode, context size and a
 ## D-446 — Keep response timings visible without tool activity (T-493)
 
 2026-12-14. Successful text-only answers have no tool disclosure. Use the existing external command events to show startup and the latest measured request in the Steps panel alongside the first-token metrics. An invocation without timings clears the line. Never estimate worker time using network receipt times or create a tool action for a text reply.
+
+## D-447 — Distinguish BFCL call counts from malformed files (T-494)
+
+2026-12-14. A well-formed list with extra or missing proposed calls still scores zero. Store only the submitted and expected counts in the verifier note. Keep older ambiguous notes generic in the window. Do not infer a cause from a potentially truncated response preview or change historical scores. Preserve matching for equivalent options and unordered calls. See the [replay of saved values](reports/2026-12-14-t492-answer-checks.md#file-grading-and-history).

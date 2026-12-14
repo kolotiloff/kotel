@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-14 — T-492 through T-494 — Answer checks and cache timing
+
+Codex checked 34 Qwen 3 reads, replayed the fast read event order and separated BFCL call counts from malformed files. All 12 retained scores matched. [Draft #398](https://github.com/kolotiloff/kotel/pull/398), [measurements](reports/2026-12-14-t492-answer-checks.md). No deployment. Added external harness removal icons to the backlog as T-496.
+
 ## 2026-12-14 — T-492 through T-494 — Private Windows 279 and owner chat controls
 
 Codex sent signed 279 via the paired updater, checked native Windows tasks and statistics, separated the initial owner message from its metadata and exposed reply timing in Steps. [Draft #398](https://github.com/kolotiloff/kotel/pull/398), [individual measurements and limits](reports/2026-12-14-t492-windows.md). Mac stayed on 278. The prompt and Steps changes follow the 279 package.

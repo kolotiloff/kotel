@@ -242,7 +242,13 @@ func (row sample) grade(source string, data []byte) (float64, bool, string) {
 	if checkValue(d, 0, source) != nil || json.Unmarshal(data, &answer) != nil || len(answer) != 1 || answer["answer"] == nil {
 		return 0, false, "invalid answer.json"
 	}
-	matched, total := row.match(source, answer["answer"])
+	if source == "bfcl" {
+		return row.gradeCalls(answer["answer"])
+	}
+	return checkScore(row.match(source, answer["answer"]))
+}
+
+func checkScore(matched, total int) (float64, bool, string) {
 	if total == 0 {
 		return 0, false, "invalid answer"
 	}
@@ -298,8 +304,6 @@ func (row sample) match(source string, raw json.RawMessage) (int, int) {
 			}
 		}
 		return correct, len(want)
-	case "bfcl":
-		return row.matchCalls(raw)
 	case "bbh":
 		var want, got string
 		if json.Unmarshal(row.Answer, &want) == nil && json.Unmarshal(raw, &got) == nil && strings.EqualFold(strings.Join(strings.Fields(got), " "), strings.Join(strings.Fields(want), " ")) {
@@ -353,11 +357,24 @@ func accepts(want callOptions, got proposedCall) bool {
 
 // Parallel requests are unordered. Each call may satisfy only one request,
 // including when distinct reference calls accept overlapping alternatives.
-func (row sample) matchCalls(raw json.RawMessage) (int, int) {
+func (row sample) gradeCalls(raw json.RawMessage) (float64, bool, string) {
 	var want []callOptions
 	var got []proposedCall
-	if json.Unmarshal(row.Answer, &want) != nil || json.Unmarshal(raw, &got) != nil || len(got) != len(want) {
-		return 0, 0
+	if json.Unmarshal(row.Answer, &want) != nil || json.Unmarshal(raw, &got) != nil {
+		return 0, false, "invalid call list"
+	}
+	if len(got) != len(want) {
+		for _, call := range got {
+			if len(call) != 1 {
+				return 0, false, "invalid call list"
+			}
+			for _, args := range call {
+				if args == nil {
+					return 0, false, "invalid call list"
+				}
+			}
+		}
+		return 0, false, fmt.Sprintf("%d/%d calls", len(got), len(want))
 	}
 	// Maximum bipartite matching, including repeated function names.
 	owner := make([]int, len(got))
@@ -381,7 +398,7 @@ func (row sample) matchCalls(raw json.RawMessage) (int, int) {
 			n++
 		}
 	}
-	return n, len(want)
+	return checkScore(n, len(want))
 }
 
 // Retain only the submitted value of a bundled exercise, for local paged
