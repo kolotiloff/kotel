@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-14 — T-492 — Native Qwen 4 over NInfer
+
+Codex installed private 284 on the Mac and PC-1. Signed intermediate Windows 283 ran 32 native paired reads (D-453). Reconciled usage and replayed six ordinary task feeds. The paired benchmark control passed 6/6. Recorded T-497 through T-499 after observing stale connectivity during transfer. [Draft #398](https://github.com/kolotiloff/kotel/pull/398), [checks and measurements](reports/2026-12-14-t492-native-ninfer.md).
+
 ## 2026-12-14 — T-492 — Paired NInfer startup
 
 Codex overlapped runtime ID discovery with OpenCode and Qwen Code startup on the paired path (D-452). Reproduced and avoided the Qwen Code stdin deadline. Recorded 47/48 final file reads and 6/6 isolated benchmark trials. One HTTP 400 remains unexplained. No deployment. [Draft #398](https://github.com/kolotiloff/kotel/pull/398), [timings and controls](reports/2026-12-14-t492-ninfer-startup.md).
