@@ -160,6 +160,7 @@ CREATE INDEX IF NOT EXISTS idx_benchmark_runs_created ON benchmark_runs(created_
 		{"benchmark_profiles", "config_json", "TEXT NOT NULL DEFAULT '{}'"},
 		{"benchmark_runs", "config_json", "TEXT NOT NULL DEFAULT '{}'"},
 		{"benchmark_trials", "case_id", "TEXT NOT NULL DEFAULT ''"},
+		{"benchmark_trials", "response", "TEXT NOT NULL DEFAULT ''"},
 	} {
 		if err := db.QueryRow("SELECT count(*) FROM pragma_table_info(?) WHERE name=?", col.table, col.name).Scan(&exists); err != nil {
 			return err
@@ -284,7 +285,7 @@ func (s *Store) CreateRun(r Run) (Run, error) {
 		r.ID = newID("brun")
 	}
 	if r.CreatedAt == "" {
-		r.CreatedAt = nowRFC3339()
+		r.CreatedAt = benchmarkTime()
 	}
 	if r.GraderVersion == 0 {
 		r.GraderVersion = GraderVersion
@@ -355,8 +356,8 @@ func (s *Store) UpsertTrial(t Trial) error {
 			id, run_id, participant_id, participant_label, computer, provider, model, engine, effort, is_local,
 			benchmark_id, status, score, passed, duration_ms, ttft_ms, gen_tok_s, prompt_tok_s,
 			input_tokens, output_tokens, cached_input_tokens, context_window, steps, cost_usd,
-			verifier_note, error_text, task_id, started_at, finished_at, attempt, case_id
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			verifier_note, error_text, task_id, started_at, finished_at, attempt, case_id, response
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			status = excluded.status,
 			score = excluded.score,
@@ -375,12 +376,12 @@ func (s *Store) UpsertTrial(t Trial) error {
 			error_text = excluded.error_text,
 			task_id = excluded.task_id,
 			started_at = excluded.started_at,
-			finished_at = excluded.finished_at, attempt=excluded.attempt, case_id=excluded.case_id
+			finished_at = excluded.finished_at, attempt=excluded.attempt, case_id=excluded.case_id, response=excluded.response
 	`,
 		t.ID, t.RunID, t.ParticipantID, t.ParticipantLabel, t.Computer, t.Provider, t.Model, t.Engine, t.Effort, localInt,
 		t.BenchmarkID, t.Status, t.Score, passedInt, t.DurationMs, t.TTFTMs, t.GenTokS, t.PromptTokS,
 		t.InputTokens, t.OutputTokens, t.CachedInputTokens, t.ContextWindow, t.Steps, t.CostUSD,
-		t.VerifierNote, t.ErrorText, t.TaskID, t.StartedAt, t.FinishedAt, t.Attempt, t.CaseID,
+		t.VerifierNote, t.ErrorText, t.TaskID, t.StartedAt, t.FinishedAt, t.Attempt, t.CaseID, t.Response,
 	)
 	return err
 }
@@ -463,7 +464,7 @@ func (s *Store) fillSummariesLocked(runs []Run) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	rows, err := s.db.Query(`SELECT run_id,participant_id,benchmark_id,status,score,duration_ms,ttft_ms,gen_tok_s,prompt_tok_s,input_tokens,output_tokens,context_window,cost_usd,error_text,attempt,case_id FROM benchmark_trials
+	rows, err := s.db.Query(`SELECT run_id,participant_id,benchmark_id,status,score,duration_ms,ttft_ms,gen_tok_s,prompt_tok_s,input_tokens,output_tokens,context_window,cost_usd,error_text,attempt,case_id,started_at,finished_at FROM benchmark_trials
 	WHERE run_id IN (`+strings.Repeat("?,", len(ids)-1)+`?) ORDER BY run_id`, ids...)
 	if err != nil {
 		return err
@@ -473,7 +474,7 @@ func (s *Store) fillSummariesLocked(runs []Run) error {
 	var runID string
 	for rows.Next() {
 		var t Trial
-		if err := rows.Scan(&t.RunID, &t.ParticipantID, &t.BenchmarkID, &t.Status, &t.Score, &t.DurationMs, &t.TTFTMs, &t.GenTokS, &t.PromptTokS, &t.InputTokens, &t.OutputTokens, &t.ContextWindow, &t.CostUSD, &t.ErrorText, &t.Attempt, &t.CaseID); err != nil {
+		if err := rows.Scan(&t.RunID, &t.ParticipantID, &t.BenchmarkID, &t.Status, &t.Score, &t.DurationMs, &t.TTFTMs, &t.GenTokS, &t.PromptTokS, &t.InputTokens, &t.OutputTokens, &t.ContextWindow, &t.CostUSD, &t.ErrorText, &t.Attempt, &t.CaseID, &t.StartedAt, &t.FinishedAt); err != nil {
 			return err
 		}
 		if runID != "" && runID != t.RunID {
@@ -560,6 +561,7 @@ func (s *Store) runReport(runID string, offset int) (Run, bool, error) {
 		}
 		for i := range trials {
 			t := &trials[i]
+			t.measure()
 			if set, ok := dataset(t.BenchmarkID); ok {
 				for _, row := range set.rows() {
 					if row.ID == t.CaseID {
@@ -599,11 +601,11 @@ func (s *Store) trialsLocked(run *Run, limit, offset int) ([]Trial, error) {
 		SELECT id, run_id, participant_id, participant_label, computer, provider, model, engine, effort, is_local,
 			benchmark_id, status, score, passed, duration_ms, ttft_ms, gen_tok_s, prompt_tok_s,
 			input_tokens, output_tokens, cached_input_tokens, context_window, steps, cost_usd,
-			verifier_note, error_text, task_id, started_at, finished_at, attempt, case_id
+			verifier_note, error_text, task_id, started_at, finished_at, attempt, case_id, CASE WHEN ? THEN response ELSE '' END
 		FROM benchmark_trials
 		WHERE run_id = ?
 		ORDER BY rowid LIMIT ? OFFSET ?
-	`, run.ID, limit, offset)
+	`, limit > 0, run.ID, limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -616,7 +618,7 @@ func (s *Store) trialsLocked(run *Run, limit, offset int) ([]Trial, error) {
 			&t.ID, &t.RunID, &t.ParticipantID, &t.ParticipantLabel, &t.Computer, &t.Provider, &t.Model, &t.Engine, &t.Effort, &localInt,
 			&t.BenchmarkID, &t.Status, &t.Score, &passedInt, &t.DurationMs, &t.TTFTMs, &t.GenTokS, &t.PromptTokS,
 			&t.InputTokens, &t.OutputTokens, &t.CachedInputTokens, &t.ContextWindow, &t.Steps, &t.CostUSD,
-			&t.VerifierNote, &t.ErrorText, &t.TaskID, &t.StartedAt, &t.FinishedAt, &t.Attempt, &t.CaseID,
+			&t.VerifierNote, &t.ErrorText, &t.TaskID, &t.StartedAt, &t.FinishedAt, &t.Attempt, &t.CaseID, &t.Response,
 		); err != nil {
 			return nil, err
 		}
@@ -653,6 +655,7 @@ func (r *Run) recordTimeout(suite, participant string, seconds int) {
 }
 
 func aggregateRunMetrics(r *Run, trials []Trial) {
+	r.aggregateTiming(trials)
 	r.Timeouts = nil
 	r.Outcomes = nil
 	type slot struct{ suite, participant, caseID string }
@@ -698,6 +701,7 @@ func aggregateRunMetrics(r *Run, trials []Trial) {
 				r.Outcomes[k.suite] = map[string]Outcome{}
 			}
 			o := r.Outcomes[k.suite][k.participant]
+			o.ElapsedMs += t.ElapsedMs
 			switch t.Status {
 			case "error":
 				o.Errors++

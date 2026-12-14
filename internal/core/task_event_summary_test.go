@@ -72,14 +72,14 @@ func TestTaskEventsPopulateTerminalSummary(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Pin run1 launched_at and report event created_at to 16m apart.
+	// Pin the completed run to 16 minutes, with the report published later.
 	startTime := time.Date(2026, 4, 1, 10, 0, 0, 0, time.UTC)
 	endTime := startTime.Add(16 * time.Minute)
 	if err := f.st.tx(func(tx *sql.Tx) error {
-		if _, err := tx.Exec(`UPDATE task_runs SET launched_at=? WHERE id=?`, startTime.Format(time.RFC3339Nano), run1.ID); err != nil {
+		if _, err := tx.Exec(`UPDATE task_runs SET launched_at=?,finished_at=? WHERE id=?`, startTime.Format(time.RFC3339Nano), endTime.Format(time.RFC3339Nano), run1.ID); err != nil {
 			return err
 		}
-		_, err := tx.Exec(`UPDATE task_events SET created_at=? WHERE task_id=? AND kind='report'`, endTime.Format(time.RFC3339Nano), task1)
+		_, err := tx.Exec(`UPDATE task_events SET created_at=? WHERE task_id=? AND kind='report'`, endTime.Add(time.Minute).Format(time.RFC3339Nano), task1)
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -100,7 +100,7 @@ func TestTaskEventsPopulateTerminalSummary(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Task 3: fails with remote_duration_ms set — prefers remote_duration_ms.
+	// Task 3: fails with remote_active_duration_ms set — prefers remote_active_duration_ms.
 	task3, _, err := f.st.StartTask(StartTaskRequest{
 		Project: "Game", OpID: "op-summary-3", Provider: "claude", Text: "fail task 3",
 	})
@@ -108,7 +108,7 @@ func TestTaskEventsPopulateTerminalSummary(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := f.st.tx(func(tx *sql.Tx) error {
-		if _, err := tx.Exec(`UPDATE tasks SET state='failed', remote_duration_ms=?, usage_seen=1, usage_input=300000, usage_output=40000 WHERE id=?`,
+		if _, err := tx.Exec(`UPDATE tasks SET state='failed', remote_peer='remote', finished_at=created_at, remote_active_duration_ms=?, usage_seen=1, usage_input=300000, usage_output=40000 WHERE id=?`,
 			int64(4320*1000), task3); err != nil {
 			return err
 		}
@@ -159,7 +159,7 @@ func TestTaskEventsPopulateTerminalSummary(t *testing.T) {
 		}
 	}
 
-	// 3) failed event with remote_duration_ms
+	// 3) failed event with remote_active_duration_ms
 	failEv := events[2]
 	if failEv.Kind != "failed" {
 		t.Fatalf("event[2].Kind = %q, want failed", failEv.Kind)

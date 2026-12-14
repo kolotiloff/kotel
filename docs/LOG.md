@@ -2,6 +2,114 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-14 — T-490, T-493 to T-502 — Native repairs and signed 293
+
+Codex on [#398](https://github.com/kolotiloff/kotel/pull/398). Implemented D-454 through D-460 and corrected narrow navigation tests. Verified the 120k input probe, twelve native repairs, independent roster refresh, private upgrades, benchmark reopening, ordinary task telemetry and the [Plastic follow-up](reports/2026-12-14-t493-multistep.md). Full final race check passed in 927.755 s. Recovery is a design, additional steps remain experimental, and signed path migration awaits D-248 acceptance.
+
+## 2026-12-14 — T-492 — Native Qwen 4 over NInfer
+
+Codex installed private 284 on the Mac and PC-1. Signed intermediate Windows 283 ran 32 native paired reads (D-453). Reconciled usage and replayed six ordinary task feeds. The paired benchmark control passed 6/6. Recorded T-497 through T-499 after observing stale connectivity during transfer. [Draft #398](https://github.com/kolotiloff/kotel/pull/398), [checks and measurements](reports/2026-12-14-t492-native-ninfer.md).
+
+## 2026-12-14 — T-492 — Paired NInfer startup
+
+Codex overlapped runtime ID discovery with OpenCode and Qwen Code startup on the paired path (D-452). Reproduced and avoided the Qwen Code stdin deadline. Recorded 47/48 final file reads and 6/6 isolated benchmark trials. One HTTP 400 remains unexplained. No deployment. [Draft #398](https://github.com/kolotiloff/kotel/pull/398), [timings and controls](reports/2026-12-14-t492-ninfer-startup.md).
+
+## 2026-12-14 — T-492 to T-494 — Both clients on private 282
+
+Codex switched the Mac test installation to signed 282, measured delivery to PC-1 before and after, checked native Qwen 3 and NInfer tasks and reconciled usage. Reopened the desktop controls and isolated paired runner. [Draft #398](https://github.com/kolotiloff/kotel/pull/398), [individual timings](reports/2026-12-14-t492-paired-282.md).
+
+## 2026-12-14 — T-492 — Delivery during broker polls
+
+Codex removed a wait behind periodic inbox and catalog requests. Exercised three scripted providers, disconnect and cancellation, CLI startup options and 12 native Qwen 3 tasks. Signed private 282 confirmed on PC-1. Mac stayed on 278. [Draft #398](https://github.com/kolotiloff/kotel/pull/398), [timings and limits](reports/2026-12-14-t492-delivery.md).
+
+## 2026-12-14 — T-492 through T-494 — Native PC-1 comparison and deadline replay
+
+Codex compared 40 Windows CLI launches on signed private 280 and 281, corrected Qwen Code directory guidance and reconciled all five task totals. Replayed the blocked second turn, added deadline file diagnostics and verified both fresh six-trial stores. [Draft #398](https://github.com/kolotiloff/kotel/pull/398), [timings and limitations](reports/2026-12-14-t492-native.md). Mac 278, PC-1 281. Qwen 3 only.
+
+## 2026-12-14 — T-492 through T-494 — Answer checks and cache timing
+
+Codex checked 34 Qwen 3 reads, replayed the fast read event order and separated BFCL call counts from malformed files. All 12 retained scores matched. [Draft #398](https://github.com/kolotiloff/kotel/pull/398), [measurements](reports/2026-12-14-t492-answer-checks.md). No deployment. Added external harness removal icons to the backlog as T-496.
+
+## 2026-12-14 — T-492 through T-494 — Private Windows 279 and owner chat controls
+
+Codex sent signed 279 via the paired updater, checked native Windows tasks and statistics, separated the initial owner message from its metadata and exposed reply timing in Steps. [Draft #398](https://github.com/kolotiloff/kotel/pull/398), [individual measurements and limits](reports/2026-12-14-t492-windows.md). Mac stayed on 278. The prompt and Steps changes follow the 279 package.
+
+## 2026-12-14 — T-492 through T-494 — External tool profiles and phase timings
+
+Codex reduced the tool schemas for isolated file exercises, timed first requests and kept unconfirmed actions visible in history. [Draft #398](https://github.com/kolotiloff/kotel/pull/398) includes [per-trial controls](reports/2026-12-14-t492-external.md) and the remaining paired latency and submission issues. Both installations stayed on 278.
+
+## 2026-12-14 — T-492 through T-494 — Harness latency, status and submission checks
+
+Codex measured direct and integrated file reads, fixed the SSE finish wait, aligned command events with history and tested Qwen Code stdin. [Timed controls and limits](reports/2026-12-14-t492-harnesses.md) on `fix/t-492-harness-latency` above #397. Versioned the clarified BFCL submission instructions. External benchmark gateway errors stop the child and built-in submissions finish at the first successful write. Results remain inconsistent. Both clients stayed on 278.
+
+## 2026-12-14 — T-492 through T-495 — Priorities after paired recovery
+
+Codex recorded the next harness and benchmark checks and deferred Plastic VCS in #397. Planning only. No model runs or client changes.
+
+## 2026-12-14 — T-491 — Paired recovery and dataset controls
+
+Codex reproduced two inherited launches on a pre-timing project schema. The upgrade now has regression coverage for startup, interruption and absence of replay. Measured the three harnesses with Qwen 3, verified paired telemetry replay, classified errors from a prior run and prepared signed private build 277. See [timings and limits](QWEN3_CHECKS.md#follow-up-on-builds-276-and-277). The Windows session subsequently restored 274 from the signed cache. The Mac sent 278 through the paired updater and verified fresh shared lists, native Qwen 3 runs and paired statistics. D-437 covers strict older brokers.
+
+## 2026-12-14 — T-491 — Private paired updates and Qwen 3 acceptance
+
+Codex prepared signed packages from committed sources and updated a running Windows installation from the Mac. Reproduced and fixed the missing project timing columns. Fixed the distribution preview version guard, external deadlines, NInfer labels and reporting of incomplete benchmark results. Reproduced a false success when a public check closed a queued transfer. Added receiver and sender regression tests and prepared build 275. Build 276 fixes contradictory status labels while the first network check is pending. [Qwen 3 checks](QWEN3_CHECKS.md) separates Windows execution, paired inference and browser replay. No public release.
+
+## 2026-12-14 — T-490 — Permissions settings
+
+Codex moved the four owner controls to Settings → Permissions on `fix/t-490-permissions`. Local and network controls use separate cards. Only the three network rows have internal dividers, two in total. Updated refusal messages. A menu button opens the section list at narrow widths. Chromium and WebKit checked mixed access, independent writes, rejection, keyboard focus and responsive layout with simulated clients. Touch emulation covered all eight sections, feedback, both themes, rotation and the 44 px targets around both 28 px header buttons. The full macOS race suite passed during implementation. Focused race checks, vet and cross-builds passed. The WebKit controls check passed in isolation after a reload interrupted a request in the parallel run.
+
+## 2026-12-14 — T-489 — Settings section titles
+
+Codex removed the repeated visual title in seven Settings sections. Compared the first controls with the benchmark settings in a WebKit preview. The shared top inset stays at 16 px. Section headings remain available for accessibility, and permissions are unchanged. Chromium and WebKit passed keyboard, project, dictation, switch, controls and benchmark checks. The full macOS race suite ran during T-488. Rechecked the affected packages, vet and four cross-builds after the changes.
+
+## 2026-12-14 — T-488 — Model placement and context in task selection
+
+Codex added model details on `fix/t-488-t-489-settings` above [PR #394](https://github.com/kolotiloff/kotel/pull/394). Settings shows memory placement beside the engine, with context size on hover. Agent subtitles identify the harness. Chromium and WebKit covered the narrow layout, draft selection and model refresh. Paired supervisors on macOS verified context and placement updates, proxy references and harness identity. Broker tests exercised fallback to older inventories. The final targeted race tests, vet and all four cross-builds passed. No model calls or client updates for this change.
+
+## 2026-12-13 — T-487 — Benchmark duration and live progress
+
+Codex added timers for concurrent trials, elapsed time in history and per-suite totals. Shared reports retain only summary timings. Verified a read-only snapshot of 14 suites against the complete report and each 50-row page. Chromium and WebKit covered active tasks, incomplete rankings, right-aligned counts and elapsed time. A separate [Qwen 3 VCS retest](QWEN3_CHECKS.md#plastic-vcs-follow-up) recorded all eight durations. Both installed clients stayed on 1.0.41. The macOS race suite, focused race rerun with a short socket path, and four cross-builds passed.
+
+## 2026-12-13 — T-477 through T-486 — Activity, chat and benchmark history
+
+Codex integrated active-run timing, fixed the archived footer, observed external harness requests and tool activity, and updated readiness, reply retention, benchmark history and composer notices. [Qwen 3 checks](QWEN3_CHECKS.md) cover the installed Windows executor, two inference hosts and the paired feed replay. No Qwen 4 load, deployment or release. See D-426 and D-427.
+
+## 2026-12-13 — T-477 — Active task time
+
+Codex updated the task clock, archive, and usage statistics to use recorded worker intervals. An automated paired-client scenario resumed after a simulated four-hour pause and measured about 22 minutes across two attempts. Existing local history uses run timestamps. Older remote results that lack active timing omit the duration. No signed build was installed.
+
+## 2026-12-13 — T-479 — Direct and integrated harness latency comparison
+
+Codex recorded the owner’s request to compare OpenCode and Qwen Code directly and through Kotel, with the built-in harness as a baseline. The plan covers the Plastic VCS case, other task types, repeated stage timings and verification after removing confirmed avoidable delays.
+
+## 2026-12-13 — T-461 — Windows dictation follow-up
+
+Codex recorded the owner’s request to identify the remaining Windows dictation blocker. The current composer requires a bridge registered by the macOS shell. The task now calls for checking the installed Windows client on PC-1 and verifying the full microphone-to-text path.
+
+## 2026-12-13 — T-486 — Composer notice placement
+
+Codex recorded the unloaded-model warning shown below the New Task footer. The draft status can also receive computer and client availability warnings, attachment issues and failed submissions. The backlog task covers those paths and the other chat composers.
+
+## 2026-12-13 — T-485 — Benchmark history disclosure and result actions
+
+Codex recorded the owner’s request for inline task details based on the previous Statistics layout, constrained content width and shared icon actions. The history row already offers Delete for an eligible local run, and the open result toolbar needs the same action.
+
+## 2026-12-13 — T-479 to T-481, T-483 and T-484 — PC-1 harness comparison
+
+Codex updated the backlog from the owner’s six-run Plastic VCS comparison. Recorded the missing streamed changeset list, built-in status headings and stalled status, generic external actions, missing external telemetry and the failed OpenCode run.
+
+## 2026-12-13 — T-482 — Model readiness in an existing task
+
+Codex recorded the owner’s screenshots comparing the New Task and existing-task model pickers. The new entry covers the missing readiness labels, agent scope, and updates after loading or unloading.
+
+## 2026-12-13 — T-479 to T-481 — OpenCode visibility, statistics and interrupted response
+
+Codex recorded three backlog tasks from the owner’s screenshots and error report. The entries capture the displayed request times, the cumulative-usage-only statistics, and the OpenCode 1.19.6 exit evidence with a read-only reproduction.
+
+## 2026-12-13 — T-478 — Archived chat shifts during opening
+
+Codex recorded the owner’s report of two transcript shifts as the footer metadata and then the PC-1 continuation notice appear. The backlog entry includes a scroll-position check for both delayed updates.
+
 ## 2026-12-13 — T-476 — Host poll compatibility and signed preview 482
 
 Codex reproduced the older Go header timeout from [PR #391](https://github.com/kolotiloff/kotel/pull/391) on the Mac. Fixed idle poll handling without hiding connection failures (D-425). Verified on Go 1.22.2 and 1.27.5 including a 12-second test stream. Both physical clients run signed preview 482. Two new remote submissions passed after an idle interval. See the [paired report](reports/2026-12-13-t476-pair.md).

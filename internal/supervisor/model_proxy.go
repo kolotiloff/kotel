@@ -7,12 +7,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/broker"
@@ -286,7 +286,7 @@ func (s *Supervisor) handleLoopbackModelProxy(w http.ResponseWriter, r *http.Req
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadGateway)
-		_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"message": fmt.Sprintf("удалённая модель недоступна: %v", err)}})
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"message": modelProxyFailure(err)}})
 		return
 	}
 	defer resp.Body.Close()
@@ -309,5 +309,25 @@ func (s *Supervisor) handleLoopbackModelProxy(w http.ResponseWriter, r *http.Req
 		if rErr != nil {
 			return
 		}
+	}
+}
+
+// Errors from the HTTP client can include the broker URL, device and model IDs.
+// Return a reason that is safe to retain in a benchmark or task history.
+func modelProxyFailure(err error) string {
+	var netErr net.Error
+	switch {
+	case errors.Is(err, context.Canceled):
+		return "context canceled"
+	case errors.Is(err, context.DeadlineExceeded) || errors.As(err, &netErr) && netErr.Timeout():
+		return "context deadline exceeded"
+	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, syscall.ECONNRESET), errors.Is(err, syscall.EPIPE):
+		return "Соединение с удалённой моделью прервано"
+	case errors.Is(err, broker.ErrNetworkChanged):
+		return "Сеть Котла изменилась"
+	case errors.Is(err, broker.ErrUntrusted):
+		return "Не удалось подтвердить подлинность сервера"
+	default:
+		return "Модель недоступна по сети"
 	}
 }

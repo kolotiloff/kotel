@@ -2,12 +2,16 @@ package localagent
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestExternalHarnessAdapters(t *testing.T) {
@@ -35,12 +39,12 @@ func TestExternalHarnessAdapters(t *testing.T) {
 			}
 			write(filepath.Join(root, "node"), `#!/bin/sh
 set -eu
-[ "$OPENAI_API_KEY" = fixture ] && [ -z "${UNRELATED_KEY:-}" ] || exit 2
+[ "${#OPENAI_API_KEY}" = 48 ] && [ -z "${UNRELATED_KEY:-}" ] || exit 2
 input=$(/bin/cat)
 case "$input" in *brief*) ;; *) exit 3;; esac
 case "$1" in
  */opencode-ai/tool.js)
-   case "$OPENCODE_CONFIG_CONTENT" in *localhost:7000/v1*) ;; *) exit 4;; esac
+   case "$OPENCODE_CONFIG_CONTENT" in *127.0.0.1:*/v1*) ;; *) exit 4;; esac
    [ "$2" = run ] && [ "$6" = kotel/local-model ] || exit 5
    [ "$7" = --title ] && [ "$8" = Kotel ] || exit 8
    echo '{"type":"step_start"}'
@@ -51,7 +55,8 @@ case "$1" in
    echo '{"type":"step_finish","part":{"tokens":{"input":4,"output":2}}}' ;;
  */qwen-code/tool.js)
    [ "$2" = --safe-mode ] && [ "$3" = --approval-mode ] && [ "$4" = auto-edit ] || exit 9
-   [ "$OPENAI_MODEL" = local-model ] && [ "$OPENAI_BASE_URL" = http://localhost:7000/v1 ] || exit 6
+   case " $* " in *" --prompt "*|*" -p "*|*" brief "*) exit 10;; esac
+   [ "$OPENAI_MODEL" = local-model ] && [ "${OPENAI_BASE_URL#http://127.0.0.1:}" != "$OPENAI_BASE_URL" ] || exit 6
    echo '{"type":"result","subtype":"success","result":"answer","usage":{"input_tokens":4,"output_tokens":2}}' ;;
  *) exit 7 ;;
 esac
@@ -73,16 +78,50 @@ esac
 			opts.Snapshot.Agent.ReadOnly = false
 			var progress []string
 			opts.Emit = func(e Event) {
+				if e.Type == "command_end" && e.Text != "failed" {
+					j, err := OpenJournal(opts.JournalPath)
+					if err != nil {
+						t.Fatal(err)
+					}
+					msgs, pending, err := j.Load()
+					if err != nil || pending != nil || len(msgs) != 2 || msgs[0].Content != "brief" || msgs[1].Content != "answer" {
+						t.Fatal("external completion missing from journal")
+					}
+				}
 				if e.Type == "command_progress" {
 					progress = append(progress, e.Description)
 				}
 			}
 			res, err := Run(ctx, opts)
-			if id == "opencode" && strings.Join(progress, ",") != "local:harness:1:start,local:harness:1:read,local:harness:2:start" {
+			if id == "opencode" && strings.Join(progress, ",") != "local:harness:1:read" {
 				t.Fatal(progress)
 			}
 			if err != nil || !res.Completed || res.FinalText != "answer" || sink.reported != "answer" || res.Usage.PromptTokens != 4 || res.Usage.CompletionTokens != 2 {
 				t.Fatalf("%+v %v", res, err)
+			}
+			write(filepath.Join(root, "node"), "#!/missing/interpreter-for-test\n")
+			broken := opts
+			broken.JournalPath = filepath.Join(root, "broken-journal")
+			var events []string
+			broken.Emit = func(e Event) {
+				switch e.Type {
+				case "command_start", "failed":
+					events = append(events, e.Type)
+				case "command_end":
+					events = append(events, e.Type+":"+e.Text)
+				}
+			}
+			if _, err := Run(ctx, broken); err == nil || strings.Join(events, ",") != "command_start,command_end:failed,failed" {
+				t.Fatalf("startup failure left the command open: %v, %v", events, err)
+			}
+			write(filepath.Join(root, "node"), "#!/bin/sh\nexec /bin/sleep 5\n")
+			timeoutOpts := opts
+			timeoutOpts.JournalPath = filepath.Join(root, "timeout-journal")
+			deadline, cancel := context.WithTimeout(ctx, 150*time.Millisecond)
+			timed, err := Run(deadline, timeoutOpts)
+			cancel()
+			if !errors.Is(err, context.DeadlineExceeded) || timed.Failure != "cancelled" {
+				t.Fatalf("deadline misreported: %+v %v", timed, err)
 			}
 			write(filepath.Join(root, "node"), "#!/bin/sh\nexit 1\n")
 			if _, err := Run(ctx, opts); err == nil {
@@ -200,7 +239,7 @@ func TestHarnessFailuresAreSpecificAndPrivate(t *testing.T) {
 		`{"type":"tool_use","part":{"tool":"private","state":{"status":"error","error":"private"}}}`:                          "прервался",
 		`private`: "формат ответа",
 	} {
-		_, err := readHarnessOutput(strings.NewReader(stream), "opencode", func(step int, action string) {
+		_, err := readHarnessOutput(strings.NewReader(stream), "opencode", func(step int, action string, elapsed time.Duration) {
 			if step != 1 || action != "tool_error" {
 				t.Fatalf("unexpected public action %d %s", step, action)
 			}
@@ -220,7 +259,7 @@ func TestExternalProgressPairsCallsAndFiltersPayloads(t *testing.T) {
 {"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"4"},{"type":"tool_result","tool_use_id":"5"}]}}
 {"type":"result","subtype":"success","result":"answer","num_turns":3}`
 	var events []string
-	answer, err := readHarnessOutput(strings.NewReader(stream), "qwen-code", func(step int, action string) {
+	answer, err := readHarnessOutput(strings.NewReader(stream), "qwen-code", func(step int, action string, elapsed time.Duration) {
 		events = append(events, fmt.Sprintf("%d:%s", step, action))
 	})
 	if err != nil || answer.Text != "answer" || answer.Steps != 3 || strings.Join(events, ",") != "1:start,1:grep_error,1:read,2:start,2:tool,2:write,3:start" {
@@ -261,12 +300,141 @@ func TestExternalContextAndProjectSkillBoundary(t *testing.T) {
 	bin := filepath.Join(opts.Workspace, NativeHarnessPackage(), "bin", "opencode")
 	for _, bench := range []bool{false, true} {
 		opts.Benchmark = bench
-		cmd, err := externalCommand(opts, "model", bin, t.TempDir())
+		home := t.TempDir()
+		cmd, err := externalCommand(opts, "model", bin, home)
 		if err != nil {
 			t.Fatal(err)
 		}
+		rc, err := os.ReadFile(filepath.Join(home, "opencode", ".npmrc"))
+		if err != nil || strings.TrimSpace(string(rc)) != "offline=true" || strings.Contains(strings.ToLower(strings.Join(cmd.Env, "\n")), "npm_config_offline") {
+			t.Fatal("offline policy must be scoped to OpenCode bootstrap", err)
+		}
 		if strings.Contains(strings.Join(cmd.Env, "\n"), "OPENCODE_DISABLE_EXTERNAL_SKILLS=1") != bench {
 			t.Fatalf("unexpected skill policy for benchmark=%v", bench)
+		}
+	}
+}
+
+func TestExternalDatasetSubmission(t *testing.T) {
+	for harness, tool := range map[string]string{"opencode": "write", "qwen-code": "write_file"} {
+		opts := RunOptions{Workspace: t.TempDir(), Benchmark: true, BenchmarkAnswerFile: true, FullAccess: true}
+		opts.Snapshot.Agent.Harness = harness
+		prompt, err := externalPrompt(opts, nil, "exercise")
+		if err != nil || !strings.Contains(prompt, "calling the "+tool+" tool to create answer.json") || strings.Contains(prompt, opts.Workspace) {
+			t.Fatal(harness, prompt, err)
+		}
+		if harness == "qwen-code" {
+			if !strings.Contains(prompt, "<exercise>\nexercise\n</exercise>") || !strings.Contains(prompt, "file_path to the absolute path of answer.json") || !strings.Contains(prompt, "Set content") {
+				t.Fatal(prompt)
+			}
+		} else if !strings.Contains(prompt, "<exercise>\nexercise\n</exercise>") || !strings.Contains(prompt, "filePath") || !strings.Contains(prompt, "content") {
+			t.Fatal(harness, prompt, err)
+		}
+		for _, mode := range []string{"probe", "regular", "readOnly", "messenger"} {
+			other := opts
+			switch mode {
+			case "probe":
+				other.BenchmarkAnswerFile = false
+			case "regular":
+				other.Benchmark = false
+			case "readOnly":
+				other.Snapshot.Agent.ReadOnly = true
+			case "messenger":
+				other.Messenger = true
+			}
+			if prompt, err := externalPrompt(other, nil, "exercise"); err != nil || prompt != "exercise" {
+				t.Fatal(harness, mode, prompt, err)
+			}
+		}
+	}
+}
+
+func TestExternalBenchmarkToolScope(t *testing.T) {
+	for id, version := range map[string]string{"qwen-code": "0.30.0", "opencode": "1.19.6"} {
+		t.Run(id, func(t *testing.T) {
+			root := t.TempDir()
+			node, npm := PrivateNodePaths(root)
+			for _, path := range []string{node, npm} {
+				if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte("unused"), 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, mode := range []string{"dataset", "normal", "probe", "old", "restricted", "read-only", "messenger"} {
+				opts := RunOptions{HarnessRoot: root, Workspace: t.TempDir(), HarnessVersion: version, FullAccess: true, Benchmark: true, BenchmarkAnswerFile: true}
+				opts.Snapshot.Endpoint.BaseURL = "http://localhost:7000/v1"
+				opts.Snapshot.Agent.Harness = id
+				switch mode {
+				case "normal":
+					opts.Benchmark = false
+				case "probe":
+					opts.BenchmarkAnswerFile = false
+				case "old":
+					opts.HarnessVersion = "0.29.10"
+				case "restricted":
+					opts.FullAccess = false
+				case "read-only":
+					opts.Snapshot.Agent.ReadOnly = true
+				case "messenger":
+					opts.Messenger = true
+				}
+				cmd, err := externalCommand(opts, "model", filepath.Join(root, "fixture.js"), t.TempDir())
+				if err != nil {
+					t.Fatal(err)
+				}
+				compact := mode == "dataset"
+				if id == "qwen-code" {
+					if !slices.Contains(cmd.Args, "--safe-mode") || slices.Contains(cmd.Args, "--allowed-tools") || slices.Contains(cmd.Args, "--system-prompt") || slices.Contains(cmd.Args, "--exclude-tools") != compact {
+						t.Fatalf("%s: wrong CLI mode", mode)
+					}
+					for _, name := range []string{"web_fetch", "run_shell_command", "tool_search", "tool_call", "agent", "skill"} {
+						if slices.Contains(cmd.Args, name) != compact {
+							t.Fatalf("%s: unexpected %s policy", mode, name)
+						}
+					}
+					for _, name := range []string{"read_file", "write_file", "edit"} {
+						if slices.Contains(cmd.Args, name) {
+							t.Fatalf("%s: unavailable %s", mode, name)
+						}
+					}
+					continue
+				}
+				var cfg struct {
+					Agent      map[string]struct{ Prompt string }
+					Permission map[string]string
+					Share      string
+				}
+				for _, v := range cmd.Env {
+					if raw, ok := strings.CutPrefix(v, "OPENCODE_CONFIG_CONTENT="); ok {
+						if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
+							t.Fatal(err)
+						}
+					}
+				}
+				if cfg.Share != "disabled" || (cfg.Permission != nil) != compact || (cfg.Agent != nil) != compact {
+					t.Fatalf("%s: wrong OpenCode profile", mode)
+				}
+				if compact && (cfg.Permission["*"] != "deny" || cfg.Permission["external_directory"] != "deny" || cfg.Permission["edit"] != "allow" || cfg.Permission["read"] != "allow" || !strings.Contains(cfg.Agent["build"].Prompt, "filePath")) {
+					t.Fatal("wrong file tool permissions or missing submission instructions")
+				}
+			}
+		})
+	}
+}
+
+func TestQwenManagedDrivePaths(t *testing.T) {
+	const path = "C:/App Data/Проект/"
+	if hint := qwenPathHint(EndpointModeManaged, path); !strings.Contains(hint, `"`+path+`"`) {
+		t.Fatal(hint)
+	}
+	for _, tc := range []struct{ mode, dir string }{
+		{EndpointModeNetworkProxy, path}, {"remote", path}, {EndpointModeManaged, "/home/worker"},
+		{EndpointModeManaged, "C:/bad\ntext"}, {EndpointModeManaged, "//host/share"},
+	} {
+		if strings.Contains(qwenPathHint(tc.mode, tc.dir), tc.dir) {
+			t.Fatal("unexpected path disclosure")
 		}
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -85,6 +86,11 @@ func (r *Runner) Active() *ActiveRunProgress {
 		return nil
 	}
 	cp := *r.active
+	cp.CurrentTrials = slices.Clone(cp.CurrentTrials)
+	if n := len(cp.CurrentTrials); n > 0 {
+		latest := cp.CurrentTrials[n-1]
+		cp.CurrentLabel, cp.CurrentModel, cp.CurrentSuite = latest.Label, latest.Model, latest.Suite
+	}
 	return &cp
 }
 
@@ -172,7 +178,7 @@ func (r *Runner) Start(req StartRunRequest) (Run, error) {
 		return Run{}, errors.New("a benchmark run is already in progress")
 	}
 
-	startedAt := nowRFC3339()
+	startedAt := benchmarkTime()
 	profileID := strings.TrimSpace(req.ProfileID)
 	profileName := strings.TrimSpace(req.ProfileName)
 	if profileName == "" {
@@ -324,7 +330,7 @@ func (r *Runner) executeRun(ctx context.Context, run Run, participants []Partici
 	if ctx.Err() != nil {
 		finalStatus = "cancelled"
 	}
-	if err := r.store.UpdateRunStatus(run.ID, finalStatus, nowRFC3339()); err != nil {
+	if err := r.store.UpdateRunStatus(run.ID, finalStatus, benchmarkTime()); err != nil {
 		log.Print("benchmark final status could not be saved")
 	}
 	_ = os.RemoveAll(filepath.Join(r.workRoot, run.ID))
@@ -340,30 +346,38 @@ func runStatus(scored, failed int) string {
 	return "partial"
 }
 
-func (r *Runner) runOneTrial(ctx context.Context, runID string, p Participant, sp suiteSpec, attempt int) Trial {
+func (r *Runner) runOneTrial(ctx context.Context, runID string, p Participant, sp suiteSpec, attempt int) (trial Trial) {
 	trialID := newID("btrial")
+	current := ActiveTrial{Computer: p.Computer, Label: p.Label, Suite: sp.def.Name, StartedAt: benchmarkTime()}
+	if !p.Local {
+		current.Model = p.Model
+	}
+	if attempt > 1 {
+		current.Suite += fmt.Sprintf(" (%d)", attempt)
+	}
 	r.mu.Lock()
 	if r.active != nil {
-		r.active.CurrentLabel = p.Label
-		r.active.CurrentModel = ""
-		if !p.Local {
-			r.active.CurrentModel = p.Model
-		}
-		r.active.CurrentSuite = sp.def.Name
-		if r.active.TotalTrials > 0 && attempt > 1 {
-			r.active.CurrentSuite += fmt.Sprintf(" (%d)", attempt)
-		}
+		r.active.CurrentTrials = append(r.active.CurrentTrials, current)
 	}
 	r.mu.Unlock()
+	defer func() {
+		trial.FinishedAt = benchmarkTime()
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if r.active != nil {
+			r.active.CurrentTrials = slices.DeleteFunc(r.active.CurrentTrials, func(a ActiveTrial) bool { return a.Computer == p.Computer })
+		}
+	}()
 
 	workDir := filepath.Join(r.workRoot, runID, trialID)
-	trial := Trial{Attempt: attempt, CaseID: sp.caseID,
+	trial = Trial{Attempt: attempt, CaseID: sp.caseID,
 		ID: trialID, RunID: runID, ParticipantID: p.ID, ParticipantLabel: p.Label,
 		Computer: p.Computer, Provider: p.Provider, Model: p.Model, Engine: p.Engine, Effort: p.Effort, Local: p.Local,
-		BenchmarkID: sp.def.ID, StartedAt: nowRFC3339(),
+		BenchmarkID: sp.def.ID, StartedAt: current.StartedAt,
 	}
+
 	fail := func(err error) Trial {
-		trial.Status, trial.ErrorText, trial.FinishedAt = "error", err.Error(), nowRFC3339()
+		trial.Status, trial.ErrorText = "error", err.Error()
 		return trial
 	}
 	if err := os.MkdirAll(workDir, 0700); err != nil {
@@ -405,7 +419,6 @@ func (r *Runner) runOneTrial(ctx context.Context, runID string, p Participant, s
 	trial.GenTokS, trial.PromptTokS = out.GenTokS, out.PromptTokS
 	trial.InputTokens, trial.OutputTokens, trial.CachedInputTokens = out.InputTokens, out.OutputTokens, out.CachedInputTokens
 	trial.ContextWindow, trial.Steps, trial.TaskID = out.ContextWindow, out.Steps, out.TaskID
-	trial.FinishedAt = nowRFC3339()
 	if trial.ContextWindow <= 0 {
 		trial.ContextWindow = p.ContextCap
 	}
@@ -427,6 +440,21 @@ func (r *Runner) runOneTrial(ctx context.Context, runID string, p Participant, s
 	} else if errors.Is(out.Err, ErrTrialTimeLimit) {
 		trial.Status = "failed"
 		trial.ErrorText = ErrTrialTimeLimit.Error()
+		// Observe the workspace after the executor stops. A late or partial
+		// file cannot establish a timely submission. Never read or grade it.
+		if sp.item != nil {
+			info, err := os.Lstat(filepath.Join(workDir, "answer.json"))
+			switch {
+			case errors.Is(err, os.ErrNotExist):
+				trial.VerifierNote = "timeout without result file"
+			case err == nil && info.Mode().IsRegular():
+				trial.VerifierNote = "timeout with result file"
+			case err == nil:
+				trial.VerifierNote = artifactNote(errAnswerType)
+			default:
+				trial.VerifierNote = "timeout result unknown"
+			}
+		}
 	} else if errors.Is(out.Err, ErrVision) {
 		trial.Status = "error"
 		trial.ErrorText = ErrVision.Error()
@@ -440,6 +468,9 @@ func (r *Runner) runOneTrial(ctx context.Context, runID string, p Participant, s
 		r.judgeHLE(ctx, &trial, workDir, sp)
 	} else {
 		score, passed, note := sp.verify(workDir, out.Reply)
+		if _, public := dataset(trial.BenchmarkID); public && sp.item != nil {
+			trial.Response = submittedAnswer(workDir)
+		}
 		trial.Score = score
 		trial.Passed = passed
 		trial.VerifierNote = note

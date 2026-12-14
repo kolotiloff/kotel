@@ -105,12 +105,12 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await header.click({button:'right'});
     await menu.getByRole('menuitem',{name:'Проверить обновления'}).waitFor();
     await page.keyboard.press('Escape');
-    for (const version of ['1.0.40','0.0.0-preview.474','1.0.41']) {
+    for (const version of ['1.0.40','0.0.0-preview.473','1.0.42-preview.271','0.0.0-preview.474','1.0.42-preview.272','1.0.41']) {
       peer.version=version;
       await refreshServer();
       await header.click({button:'right'});
       const offer=menu.getByRole('menuitem',{name:'Передать обновление',exact:true});
-      if(version==='1.0.40'){
+      if(['1.0.40','0.0.0-preview.473','1.0.42-preview.271'].includes(version)){
         assert.equal(await offer.count(),0);
         await page.keyboard.press('Escape');
         continue;

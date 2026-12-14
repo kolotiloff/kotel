@@ -156,7 +156,7 @@ func (s *Supervisor) DiscoverLocalEngines() []LocalEngineInfo {
 		},
 		{
 			id:          localagent.EngineQwen4Fast,
-			name:        "qwen4_fast (NInfer)",
+			name:        "NInfer",
 			desc:        "Максимальная скорость для Qwen4 на NVIDIA GPU",
 			dirName:     "qwen4-fast",
 			binNames:    exeNames("ninfer-serve", "ninfer-server", "ninfer", "llama-server", "qwen4_fast"),
@@ -326,7 +326,7 @@ func (s *Supervisor) CheckLocalEngineUpdates(ctx context.Context) (any, error) {
 func (s *Supervisor) InstallLocalEngine(ctx context.Context, engineID string) (any, error) {
 	engineID = strings.TrimSpace(engineID)
 	if engineID != localagent.EngineLlamaCpp && engineID != localagent.EngineQwen4Fast && engineID != localagent.EngineStrata && engineID != localagent.EngineOllama {
-		return nil, fmt.Errorf("автоматическая установка поддерживается для llama.cpp, qwen4_fast, Strata и Ollama")
+		return nil, fmt.Errorf("автоматическая установка поддерживается для llama.cpp, NInfer, Strata и Ollama")
 	}
 
 	s.localRT.mu.Lock()
@@ -539,7 +539,11 @@ func (s *Supervisor) loadLocalModel(ctx context.Context, endpointID string, auto
 		return nil, fmt.Errorf("не удалось выбрать свободный порт: %w", err)
 	}
 	baseURL := fmt.Sprintf("http://127.0.0.1:%d", port)
-	args := buildEngineArgs(ep, port)
+	launch := ep
+	if !automatic && ep.AutoLoadBlocked {
+		launch.ContextWindow = localagent.NativeCheckWindow(ep)
+	}
+	args := buildEngineArgs(launch, port)
 	cmd := execEngineCmd(binPath, args...)
 	cmd.Dir = filepath.Dir(binPath)
 	if ep.Engine == localagent.EngineOllama {
@@ -775,10 +779,7 @@ func formatEngineStartError(err error, stderr string) error {
 }
 
 func buildEngineArgs(ep localagent.EndpointConfig, port int) []string {
-	ctxLen := ep.ContextWindow
-	if ctxLen <= 0 {
-		ctxLen = 32768
-	}
+	ctxLen := localagent.EffectiveContextWindow(ep.ContextWindow)
 	var args []string
 	switch ep.Engine {
 	case localagent.EngineQwen4Fast:

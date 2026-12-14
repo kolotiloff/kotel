@@ -2,6 +2,26 @@
 
 Updates on Mac, Windows and Linux, and updates of another computer of the network. The programs receive signed builds from the public GitHub Releases of `kolotiloff/kotel`, the original repository formerly named `kolotiloff/agent-messenger`. No GitHub key or login is needed to download. Signing uses the existing release secret in GitHub Actions or the developer's Keychain; the sources and the app contain only the public Ed25519 verification key.
 
+## Private update from a developer Mac (T-491)
+
+Use the regular paired updater with a private, signed build when the target already runs a regular Kotel installation. A local preview launcher uses a different trust key. It cannot switch a regular installation into the pilot channel. Leave the running target alone during preparation.
+
+1. Check the target's identity, OS, architecture, installed build, readiness and active work. Use a regular connected sender. Commit the intended source and choose a unique version and build above both computers. Record the number for release planning. The next public update must be newer than the installed private build.
+2. On the signing Mac use the existing developer Keychain account. Keep output outside the checkout. The script archives the current commit, verifies the public key, builds and signs the requested platform and checks the result with the installed CLI in an isolated cache. It neither publishes assets nor sends a message. Override `KOTEL_CLI` for a different installed path. Use `SPARKLE_DIR` for an existing SDK.
+3. Use the printed cache command with the regular sender. Confirm the reported version and build. Check that the intended peer is still online, idle and has no pending update. Send once from the window or with the CLI.
+
+```bash
+# Set VERSION, BUILD, NOTES, OUT (new absolute directory) and PEER first.
+cli="$HOME/Applications/Kotel.app/Contents/Resources/kotel"
+bash scripts/prepare-paired-update.sh windows-amd64 "$VERSION" "$BUILD" "$NOTES" "$OUT"
+"$cli" update-cache windows-amd64 "$OUT/signed"
+"$cli" send-update "$PEER"
+```
+
+For darwin-arm64 the cache source is `$OUT/mac/release-assets`. Check the update result, a fresh presence with the exact version, and acceptance of new tasks. A queued message or a transfer in progress does not prove installation. On uncertain delivery, inspect the original request and do not send another. The target needs a working Kotel process to receive the request. If it is stopped, restore that installation first. A large database migration can delay the first window.
+
+A receiver before build 275 can finish a queued private update with the answer from a public release check. Compare the reported version to the selected signed manifest even when the old client says it is current. If the versions differ, confirm the request ID and check for live work. A reachable model endpoint and an empty worker list do not prove a task has ended. Diagnose the pending task on the receiver before requesting another update. Keep the project databases and run reservations intact.
+
 ## Kotel transition (build 116)
 
 1. Publish the signed bridge from the original repository at its existing address. Build 115 checks the full asset URLs. Publish its original manifest and archive names, and the historical direct downloads alongside the new Kotel downloads.

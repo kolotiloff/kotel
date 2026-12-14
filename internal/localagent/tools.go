@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -526,12 +525,7 @@ func (t *Toolbox) execRunCommand(ctx context.Context, raw string) ToolOutcome {
 	cmdCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	var cmd *exec.Cmd
-	if runtime.GOOS == "windows" {
-		cmd = exec.Command("cmd.exe", "/c", in.Command)
-	} else {
-		cmd = exec.Command("/bin/sh", "-c", in.Command)
-	}
+	cmd := shellCommand(in.Command)
 	cmd.Dir = t.Workspace
 	var buf commandOutput
 	cmd.Stdout = &buf

@@ -90,6 +90,7 @@ type Profile struct {
 
 // Trial records the outcome of running one benchmark suite on one participant.
 type Trial struct {
+	Response          string  `json:"response,omitempty"`
 	Question          string  `json:"question,omitempty"`
 	CaseID            string  `json:"case_id,omitempty"`
 	Attempt           int     `json:"attempt"`
@@ -107,7 +108,8 @@ type Trial struct {
 	Status            string  `json:"status"` // queued | running | passed | failed | error | cancelled
 	Score             float64 `json:"score"`  // 0..100
 	Passed            bool    `json:"passed"`
-	DurationMs        int64   `json:"duration_ms"`
+	DurationMs        int64   `json:"duration_ms"`          // worker time for throughput
+	ElapsedMs         int64   `json:"elapsed_ms,omitempty"` // complete trial including verification
 	TTFTMs            int64   `json:"ttft_ms"`
 	GenTokS           float64 `json:"gen_tok_s"`
 	PromptTokS        float64 `json:"prompt_tok_s"`
@@ -140,6 +142,7 @@ type PerfSummary struct {
 // Outcome separates achieved points from the number of full solutions.
 // Only fully scored sets receive a pass rate.
 type Outcome struct {
+	ElapsedMs  int64   `json:"elapsed_ms,omitempty"`
 	AnyPass    int     `json:"any_pass"`
 	Stable     int     `json:"stable"`
 	Solved     int     `json:"solved"`
@@ -149,9 +152,17 @@ type Outcome struct {
 	MeanPoints float64 `json:"mean_points"`
 }
 
+type SuiteTiming struct {
+	Trials    int   `json:"trials"`
+	ElapsedMs int64 `json:"elapsed_ms,omitempty"`
+	Estimated bool  `json:"estimated,omitempty"`
+}
+
 // Run is one timestamped benchmark execution across a set of participants and suites.
 type Run struct {
 	Config
+	ElapsedMs     int64                         `json:"elapsed_ms,omitempty"`
+	SuiteTimings  map[string]SuiteTiming        `json:"suite_timings,omitempty"`
 	NextOffset    int                           `json:"next_offset,omitempty"`
 	Counts        map[string]int                `json:"counts,omitempty"`
 	TaskLimit     int                           `json:"task_limit,omitempty"`
@@ -175,16 +186,26 @@ type Run struct {
 	Trials        []Trial                       `json:"trials,omitempty"`
 }
 
+// ActiveTrial is a live task on one computer. Only display fields leave the runner.
+type ActiveTrial struct {
+	Computer  string `json:"computer,omitempty"`
+	Label     string `json:"label"`
+	Model     string `json:"model,omitempty"`
+	Suite     string `json:"suite"`
+	StartedAt string `json:"started_at"`
+}
+
 // ActiveRunProgress reports live progress for an in-flight benchmark run.
 type ActiveRunProgress struct {
-	RunID        string `json:"run_id"`
-	ProfileName  string `json:"profile_name"`
-	TotalTrials  int    `json:"total_trials"`
-	DoneTrials   int    `json:"done_trials"`
-	CurrentLabel string `json:"current_label,omitempty"`
-	CurrentModel string `json:"current_model,omitempty"`
-	CurrentSuite string `json:"current_suite,omitempty"`
-	StartedAt    string `json:"started_at"`
+	CurrentTrials []ActiveTrial `json:"current_trials,omitempty"`
+	RunID         string        `json:"run_id"`
+	ProfileName   string        `json:"profile_name"`
+	TotalTrials   int           `json:"total_trials"`
+	DoneTrials    int           `json:"done_trials"`
+	CurrentLabel  string        `json:"current_label,omitempty"`
+	CurrentModel  string        `json:"current_model,omitempty"`
+	CurrentSuite  string        `json:"current_suite,omitempty"`
+	StartedAt     string        `json:"started_at"`
 }
 
 // StartRunRequest starts a new benchmark run.

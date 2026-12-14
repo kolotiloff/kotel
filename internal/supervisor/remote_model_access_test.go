@@ -68,6 +68,9 @@ func TestModelAccessAcrossPairedComputers(t *testing.T) {
 		a.server.ReportPresence(ctx)
 		for _, p := range a.discoverBenchmarkParticipants() {
 			if p.RemotePeer != "" && p.Model == ep.ID {
+				if p.ContextCap != ep.ContextWindow {
+					t.Fatalf("paired benchmark context %d, want %d", p.ContextCap, ep.ContextWindow)
+				}
 				if p.Available != want {
 					t.Fatal(want, p.UnavailableReason)
 				}

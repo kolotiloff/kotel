@@ -25,16 +25,17 @@ var packageID = regexp.MustCompile("^upd-p[0-9a-f]{16}$")
 func IsPackageUpdate(id string) bool { return packageID.MatchString(id) }
 
 type updatePacket struct {
-	digests []string
-	Offer   updatefeed.Offer `json:"offer,omitempty"`
-	Digest  string           `json:"digest,omitempty"`
-	Offset  int64            `json:"offset,omitempty"`
-	Part    []byte           `json:"part,omitempty"`
+	versions map[string]string
+	Offer    updatefeed.Offer `json:"offer,omitempty"`
+	Digest   string           `json:"digest,omitempty"`
+	Offset   int64            `json:"offset,omitempty"`
+	Part     []byte           `json:"part,omitempty"`
 }
 type outgoingPackage struct {
-	ID      string
-	Digests []string
-	Offset  int64
+	ID       string
+	Digests  []string
+	Versions map[string]string
+	Offset   int64
 }
 type incomingPackage struct {
 	Broker, Peer, ID, Project, Created, Digest string
@@ -49,8 +50,13 @@ func savePackage(tx *sql.Tx, key string, v any) error {
 	}
 	return setMeta(tx, key, string(raw))
 }
-func rememberOffer(tx *sql.Tx, peer, id string, digests []string) error {
-	return savePackage(tx, "paired_update_out:"+peer, outgoingPackage{ID: id, Digests: digests})
+func rememberOffer(tx *sql.Tx, peer, id string, versions map[string]string) error {
+	// Keep the existing digest list for transfers across upgrades.
+	digests := make([]string, 0, len(versions))
+	for digest := range versions {
+		digests = append(digests, digest)
+	}
+	return savePackage(tx, "paired_update_out:"+peer, outgoingPackage{ID: id, Digests: digests, Versions: versions})
 }
 func (s *Store) RequestPackageUpdate(computer, project string) (string, error) {
 	c, err := updatefeed.LocalChannel()
@@ -68,7 +74,7 @@ func (s *Store) requestPackage(computer, project string, c updatefeed.Channel) (
 	if err != nil || len(raw) > 240<<10 {
 		return "", fmt.Errorf("%w: описание пакетов слишком большое", ErrRejected)
 	}
-	return s.requestUpdate(computer, project, &updatePacket{Offer: o, digests: o.Digests(c.PublicKey)})
+	return s.requestUpdate(computer, project, &updatePacket{Offer: o, versions: o.Versions(c.PublicKey)})
 }
 
 // ApplyPackageFrame participates in the same inbox cursor and replay guard
@@ -136,6 +142,21 @@ func sendPackageWindow(tx *sql.Tx, from netLink, p *updatePacket, c updatefeed.C
 	}
 	out.Digests = []string{p.Digest}
 	return savePackage(tx, key, out)
+}
+
+// Older receivers can report the public release as current even though
+// their queued private package was never installed.
+func packageReplyMatches(tx *sql.Tx, from netLink, version string) (bool, error) {
+	raw, err := metaValue(tx, "paired_update_out:"+from.peer)
+	if err != nil {
+		return false, err
+	}
+	var out outgoingPackage
+	if json.Unmarshal([]byte(raw), &out) != nil || out.ID != from.task || out.Offset == 0 || len(out.Digests) != 1 {
+		return false, nil
+	}
+	expected := out.Versions[out.Digests[0]]
+	return expected != "" && expected == version, nil
 }
 
 func receivePackage(tx *sql.Tx, from netLink, b netBody, c updatefeed.Channel, build int) error {

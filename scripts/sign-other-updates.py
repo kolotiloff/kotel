@@ -18,7 +18,10 @@ p.add_argument('--version', required=True)
 p.add_argument('--build')
 p.add_argument('--revision', required=True)
 p.add_argument('--notes', required=True, type=pathlib.Path)
-p.add_argument('--sign', required=True, help='signing command; the file to sign is appended (prints a base64 signature)')
+signing = p.add_mutually_exclusive_group(required=True)
+signing.add_argument('--sparkle', type=pathlib.Path, help='use the local developer Keychain account')
+signing.add_argument('--sign', help='signing command; the file to sign is appended (prints a base64 signature)')
+p.add_argument('--target', help='sign only this platform for a local paired check')
 p.add_argument('--public-key', required=True)
 p.add_argument('--out', required=True, type=pathlib.Path)
 a = p.parse_args()
@@ -29,7 +32,10 @@ if not re.fullmatch(r'[0-9a-f]{40}', a.revision):
 notes = a.notes.read_text()
 if len(notes.encode()) > 16000:
     raise SystemExit('Notes exceed limits')
-signer = a.sign.split()
+if a.sparkle:
+    signer = [str(a.sparkle / 'bin/sign_update'), '--account', 'agent-messenger-preview', '-p']
+else:
+    signer = a.sign.split()
 expected = {'windows-amd64', 'windows-arm64', 'linux-amd64', 'linux-arm64'}
 found = {x.stem for x in a.archives.glob('*.zip')}
 if found != expected:
@@ -45,6 +51,10 @@ def sign(path):
 
 
 a.out.mkdir(parents=True, exist_ok=True)
+if a.target is not None:
+    if a.target not in expected:
+        raise SystemExit('Unknown paired update target')
+    expected = {a.target}
 for target in sorted(expected):
     os_name, arch = target.split('-')
     archive = a.archives / (target + '.zip')

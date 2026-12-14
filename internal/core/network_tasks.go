@@ -222,7 +222,7 @@ func cancelRemoteTask(machine, tx *sql.Tx, t Task, remote netLink) (string, erro
 		if err := setTaskState(tx, t.ID, "cancelled", why); err != nil {
 			return "", err
 		}
-		if _, err := tx.Exec(`UPDATE tasks SET remote_duration_ms=NULL WHERE id=?`, t.ID); err != nil {
+		if _, err := tx.Exec(`UPDATE tasks SET remote_duration_ms=NULL,remote_active_duration_ms=NULL,remote_active_started_at=NULL WHERE id=?`, t.ID); err != nil {
 			return "", err
 		}
 		if err := insertTaskEvent(tx, t.Project, t.ID, AudienceCoordinator, "cancelled", "the owner closed this task here; what happened on "+contact.Name+" is unknown", ""); err != nil {
@@ -248,8 +248,8 @@ func cancelRemoteTask(machine, tx *sql.Tx, t Task, remote netLink) (string, erro
 // forwardTaskEvent queues an event of a task that another computer started.
 func forwardTaskEvent(tx *sql.Tx, o netLink, task, audience, kind, text, question string, changes []ReportFileChange) error {
 	var state, detail string
-	var reason, reset, finished sql.NullString
-	if err := tx.QueryRow(`SELECT state,detail,failure_reason,failure_reset,finished_at FROM tasks WHERE id=?`, task).Scan(&state, &detail, &reason, &reset, &finished); err != nil {
+	var reason, reset sql.NullString
+	if err := tx.QueryRow(`SELECT state,detail,failure_reason,failure_reset FROM tasks WHERE id=?`, task).Scan(&state, &detail, &reason, &reset); err != nil {
 		return err
 	}
 	id, err := randomID()
@@ -261,14 +261,23 @@ func forwardTaskEvent(tx *sql.Tx, o netLink, task, audience, kind, text, questio
 		return err
 	}
 	var duration *int64
-	if finished.Valid && (state == "done" || state == "failed" || state == "cancelled") {
-		started, err := taskStartedAt(tx, task)
+	if state != "running" {
+		duration, _, err = taskActiveTiming(tx, task)
 		if err != nil {
 			return err
 		}
-		duration = taskDurationMS(started, finished.String)
 	}
-	return enqueueNet(tx, o.broker, o.peer, "event."+id, task, netBody{Kind: "event", Task: o.task, State: state, Detail: clip(detail, 2000), Audience: audience, Event: kind, Text: text, Question: question, Failure: reason.String, Reset: reset.String, Usage: usage, DurationMS: duration, FileChanges: changes})
+	var runDuration *int64
+	if kind == "report" {
+		if err := tx.QueryRow(`SELECT (SELECT `+completedRunDurationSQL+` FROM task_runs r WHERE r.task_id=? ORDER BY ordinal DESC LIMIT 1)`, task).Scan(&runDuration); err != nil {
+			return err
+		}
+	}
+	var legacyDuration *int64
+	if state == "done" || state == "failed" || state == "cancelled" {
+		legacyDuration = duration
+	}
+	return enqueueNet(tx, o.broker, o.peer, "event."+id, task, netBody{Kind: "event", Task: o.task, State: state, Detail: clip(detail, 2000), Audience: audience, Event: kind, Text: text, Question: question, Failure: reason.String, Reset: reset.String, Usage: usage, DurationMS: legacyDuration, ActiveDurationMS: duration, RunDurationMS: runDuration, FileChanges: changes})
 }
 
 // ---- sending ----
@@ -564,7 +573,29 @@ WHERE id=? AND (remote_live_ordinal<? OR (remote_live_ordinal=? AND (remote_live
 		return insertTaskEvent(tx, t.Project, t.ID, AudienceCoordinator, "blocked", why, "")
 	}
 	if b.Kind == "event" && b.Event == taskLaunchObserved && b.Audience == AudienceLog {
-		return recordRemoteLaunch(tx, t, taskLaunchObserved, b.Text)
+		if err := recordRemoteLaunch(tx, t, taskLaunchObserved, b.Text); err != nil {
+			return err
+		}
+		if b.RunOrdinal <= 0 || t.State != "running" || !validActiveDuration(b.ActiveDurationMS) {
+			return nil
+		}
+		if _, err := time.Parse(time.RFC3339Nano, b.Text); err != nil {
+			return nil
+		}
+		// Use the receipt time for the live clock. The executor replaces
+		// this estimate with its authoritative total when the run ends.
+		_, err := tx.Exec(`UPDATE tasks SET remote_active_started_at=?,remote_active_duration_ms=?,
+ remote_active_run_ordinal=?,version=version+1 WHERE id=? AND remote_active_run_ordinal<?`,
+			now(), b.ActiveDurationMS, b.RunOrdinal, t.ID, b.RunOrdinal)
+		return err
+	}
+	if b.Kind == "event" && b.Event == taskRunPaused && b.Audience == AudienceLog {
+		if b.RunOrdinal <= 0 || t.State != "running" || !validActiveDuration(b.ActiveDurationMS) {
+			return nil
+		}
+		_, err := tx.Exec(`UPDATE tasks SET remote_active_started_at=NULL,remote_active_duration_ms=?,version=version+1
+ WHERE id=? AND remote_active_run_ordinal=? AND remote_active_started_at IS NOT NULL`, b.ActiveDurationMS, t.ID, b.RunOrdinal)
+		return err
 	}
 	// An event of the run on the other computer.
 	if !taskStates[b.State] || (b.Audience != AudienceCoordinator && b.Audience != AudienceOwner) || !remoteEventKinds[b.Event] {
@@ -664,6 +695,11 @@ WHERE id=? AND (remote_live_ordinal<? OR (remote_live_ordinal=? AND (remote_live
 			return err
 		}
 	}
+	if b.State != "running" && validActiveDuration(b.ActiveDurationMS) {
+		if _, err := tx.Exec(`UPDATE tasks SET remote_active_duration_ms=? WHERE id=?`, b.ActiveDurationMS, t.ID); err != nil {
+			return err
+		}
+	}
 	if b.Failure != "" && failureReasons[b.Failure] {
 		reset := sql.NullString{}
 		if _, err := time.Parse(time.RFC3339, b.Reset); err == nil && b.Failure == "usage_limit" {
@@ -683,7 +719,15 @@ WHERE id=? AND (remote_live_ordinal<? OR (remote_live_ordinal=? AND (remote_live
 			return err
 		}
 	}
-	return insertTaskEventWithChanges(tx, t.Project, t.ID, b.Audience, b.Event, text, question, b.reportChanges())
+	if err := insertTaskEventWithChanges(tx, t.Project, t.ID, b.Audience, b.Event, text, question, b.reportChanges()); err != nil {
+		return err
+	}
+	if b.Event != "report" || b.RunDurationMS == nil || !validActiveDuration(b.RunDurationMS) {
+		return nil
+	}
+	_, err = tx.Exec(`UPDATE task_events SET run_duration_ms=? WHERE seq=(
+ SELECT MAX(seq) FROM task_events WHERE task_id=? AND kind='report')`, b.RunDurationMS, t.ID)
+	return err
 }
 
 // reopenable tells whether a question whose answer another computer refused

@@ -227,6 +227,9 @@ type netBody struct {
 	ContextSnapshot json.RawMessage `json:"context_snapshot,omitempty"`
 	// DurationMS comes from the executing computer's own clock.
 	DurationMS *int64 `json:"duration_ms,omitempty"`
+	// ActiveDurationMS excludes time between runs. Older peers send only DurationMS.
+	ActiveDurationMS *int64 `json:"active_duration_ms,omitempty"`
+	RunDurationMS    *int64 `json:"run_duration_ms,omitempty"`
 	// Computer is the sender's lasting id (T-132), set on every message, so
 	// the receiver finds the tasks it shares with that computer after the
 	// network changed. A computer before 0.61 ignores it.

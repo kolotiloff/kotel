@@ -573,9 +573,30 @@ func TestPresenceMixedReleaseLocalModels(t *testing.T) {
 	member.SetPresence(func() (Presence, error) {
 		return Presence{Version: "1.0.39", Ready: ready, Agents: agents, LocalModels: models, LocalAgents: named}, nil
 	})
+	// A broker with native levels but without model details must keep both
+	// the original inventory and reasoning choices on subsequent reports.
+	models[0].ContextWindow = 65536
+	models[0].MemoryMode, named[0].Harness, named[0].NetworkEndpoint = "vram+kv-ram", "opencode", "net:host:shared"
+	var attempts atomic.Int32
+	t.Cleanup(func() { olderHost = nil })
+	olderHost = func(p Presence) bool {
+		attempts.Add(1)
+		return p.LocalModels[0].ContextWindow != 0 || p.LocalModels[0].MemoryMode != "" || p.LocalAgents[0].Harness != "" || p.LocalAgents[0].NetworkEndpoint != ""
+	}
+	for i := 0; i < 2; i++ {
+		attempts.Store(0)
+		member.ReportPresence(ctx(t))
+		peers := host.Status().Peers
+		if len(peers) != 1 || len(peers[0].LocalModels) != 1 || len(peers[0].LocalAgents) != 1 ||
+			peers[0].LocalModels[0].ReasoningLevels != "low,deep_2" || peers[0].LocalAgents[0].Name != "Named" ||
+			models[0].ContextWindow != 65536 || models[0].MemoryMode != "vram+kv-ram" || named[0].Harness != "opencode" || attempts.Load() != int32(2-i) {
+			t.Fatal("model details fallback lost supported fields, mutated the source or failed to cache")
+		}
+	}
+	legacyAgent := named[0]
+	legacyAgent.Harness, legacyAgent.NetworkEndpoint = "", ""
 	// A 1.0.38 broker strictly decodes the report and only accepts the
 	// original model suffixes. Unsupported metadata must not hide the device.
-	var attempts atomic.Int32
 	olderHost = func(p Presence) bool {
 		attempts.Add(1)
 		for _, model := range p.LocalModels {
@@ -592,7 +613,6 @@ func TestPresenceMixedReleaseLocalModels(t *testing.T) {
 		}
 		return p.Ready != nil && (p.Ready.SharedHistory || p.Ready.SharedReports)
 	}
-	t.Cleanup(func() { olderHost = nil })
 	for i := 0; i < 2; i++ {
 		attempts.Store(0)
 		member.ReportPresence(ctx(t))
@@ -602,7 +622,7 @@ func TestPresenceMixedReleaseLocalModels(t *testing.T) {
 		peers := host.Status().Peers
 		if len(peers) != 1 || peers[0].Version != "1.0.39" || peers[0].Ready == nil || !peers[0].Ready.LauncherDisabled ||
 			!peers[0].Ready.Accept || !reflect.DeepEqual(peers[0].Ready.Projects, ready.Projects) ||
-			len(peers[0].LocalModels) != 1 || peers[0].LocalModels[0].ID != "ep" || !reflect.DeepEqual(peers[0].LocalAgents, named) ||
+			len(peers[0].LocalModels) != 1 || peers[0].LocalModels[0].ID != "ep" || !reflect.DeepEqual(peers[0].LocalAgents, []PresenceLocalAgent{legacyAgent}) ||
 			len(peers[0].Agents) != 2 || !reflect.DeepEqual(peers[0].Agents[0], agents[0]) ||
 			!reflect.DeepEqual(peers[0].Agents[1].Models, []string{"m[effort=low]"}) {
 			t.Fatal("legacy report lost supported fields")
@@ -642,6 +662,7 @@ func TestPresenceMixedReleaseLocalModels(t *testing.T) {
 			expiry = time.Now().Add(readyRetry)
 		}
 		member.sharedReportsSkip, member.sharedHistorySkip = expiry, expiry
+		member.modelDetailsSkip = expiry
 		member.nativeLevelsSkip, member.localInventorySkip, member.launcherDisabledSkip = expiry, expiry, expiry
 		member.mu.Unlock()
 		member.ReportPresence(ctx(t))

@@ -322,7 +322,14 @@ const iconSize = icon => icon.evaluate(node => {
         await updateRuntime('unloaded');
         assert.equal(await draftModel.inputValue(),'local:la-fixture[effort=high]');
         assert.match(await page.locator('#task-draft-status').textContent(),/Загрузите модель/);
+        const warning=await page.locator('#task-draft-status').boundingBox();
+        assert.ok(warning.height>0 && warning.y+warning.height<=(await page.locator('#task-draft-text').boundingBox()).y);
+        await updateRuntime('loaded');
+        assert.equal(await page.locator('#task-draft-status').isVisible(),false);
+        await updateRuntime('unloaded');
+        assert.equal(await page.locator('#task-draft-status').isVisible(),true);
         await draftModel.selectOption(setupModel);
+        assert.equal(await page.locator('#task-draft-status').isVisible(),false);
         assert.deepEqual(writes.filter(write => write.path === '/api/onboarding').slice(-3).map(write => write.body), [
           {action: 'default-model', model: setupModel}, {action: 'direct-chat'}, {action: 'dismiss'},
         ]);
@@ -915,7 +922,7 @@ const iconSize = icon => icon.evaluate(node => {
         pending_launch:true, waits_for_lock:'shared-cache', started_at:undefined};
       let releaseSite, delaySiteView = false;
       const siteView = new Promise(resolve => { releaseSite = resolve; });
-      const remoteTask = {...localTask,id:'remote-task',title:'Remote task',created_at:new Date(Date.now()-8*60*1000).toISOString(),model:'',ran_model:'',remote:{id:'dev-1',name:'Runner',worker:'none'}};
+      const remoteTask = {...localTask,id:'remote-task',title:'Remote task',created_at:new Date(Date.now()-4*60*60*1000).toISOString(),started_at:new Date(Date.now()-4*60*60*1000).toISOString(),active_started_at:began,active_duration_ms:5*60*1000,model:'',ran_model:'',remote:{id:'dev-1',name:'Runner',worker:'none'}};
       const waitingTask = {...remoteTask,id:'waiting-task',title:'Waiting for a reply',agent:'claude',state:'waiting_owner',model:'claude-sonnet-5-5[effort=medium]',ran_model:'claude-sonnet-5-5[effort=medium]'};
       let remoteRow = remoteTask;
       const stopRequests = [];
@@ -928,7 +935,7 @@ const iconSize = icon => icon.evaluate(node => {
       let runnerAgents = [{agent:'cursor',running:1},{agent:'claude',waiting_owner:1},{agent:'codex',running:1,waiting_owner:1}];
       let runnerWorkers = [];
       let runnerAge = 0, runnerContactAge, sharedPending = false;
-      let localTasksEnabled = true, networkReachable = true, runnerLauncherDisabled = false, giverAge = 1;
+      let localTasksEnabled = true, networkReachable = true, networkChecked = true, runnerLauncherDisabled = false, giverAge = 1;
       const ownerNotes = [];
       const update = {state: 'found', version: '0.0.0-preview.99'};
       const updates = [];
@@ -946,13 +953,13 @@ const iconSize = icon => icon.evaluate(node => {
         if (pathname === '/api/window') return route.fulfill({json: {projects: [{name: 'Frame'}, {name: 'Site'}], project, folder: '/fictional/frame',
           agents: [{agent:'codex',running:1,project_running:project==='Frame'?1:0}], coordinator: {connected: false}, computer_name: 'Ёж и Йога', tasks_enabled: localTasksEnabled, feedback_count: 5, feedback_new: 2, tasks:project==='Frame'?[localRow,remoteRow,waitingTask]:[],
           shared: project==='Frame'?[{peer: 'host', name: 'Giver', age: giverAge, tasks: [
-            {id: 'sent', project: 'Frame', title: 'Sent task', agent: 'cursor', state: 'running', created_at: began, started_at: sharedPending?undefined:began, pending_launch:sharedPending, waits_for_lock:sharedPending?'shared-cache':undefined, model: 'composer-2.5[effort=medium]', runs_on_peer: 'dev-1', runs_on: 'Old name'},
+            {id: 'sent', project: 'Frame', title: 'Sent task', agent: 'cursor', state: 'running', created_at: began, started_at: sharedPending?undefined:began, active_started_at:sharedPending?undefined:began, pending_launch:sharedPending, waits_for_lock:sharedPending?'shared-cache':undefined, model: 'composer-2.5[effort=medium]', runs_on_peer: 'dev-1', runs_on: 'Old name'},
             ...(codexWaiting?[{id:'codex-waiting',project:'Frame',title:'Queued answer',agent:'codex',model:waitingCodexModel,state:'waiting_coordinator',created_at:began,runs_on_peer:'dev-1'}]:[]),
             ...(thirdCodexTask?[{id:'third-codex',project:'Frame',title:'Third task',agent:'codex',state:'running',created_at:began,model:'gpt-6.2-sol[effort=high]',runs_on_peer:'dev-1'}]:[]),
             {id: 'own', project: 'Frame', title: 'Own task', agent: 'codex', state: 'running', created_at: '2026-11-15T09:00:00Z'},
             {id: 'old-1', project: 'Frame', title: 'Old 1', agent: 'codex', state: 'done', created_at: '2026-11-14T09:00:00Z', finished_at: ended},
             {id: 'old-2', project: 'Frame', title: 'Old 2', agent: 'codex', state: 'failed', created_at: '2026-11-14T08:00:00Z', finished_at: '2026-11-14T08:30:00Z'}]}]:[]}});
-        if (pathname === '/api/server') return route.fulfill({json: {host: {running: false, enabled: false, addresses: []}, member: {connected: true, reachable: networkReachable, address:'203.0.113.7:47100', connected_at:began}, peers: [{id: 'host', name: 'Giver', age: 0, agents: []}, {id: 'dev-1', name: 'Runner', age: runnerAge, contact_age:runnerContactAge, version:'0.0.0-preview.97', agents: runnerAgents, ready:{accept:true, launcher_disabled:runnerLauncherDisabled}, workers:{runs:runnerWorkers}}], updates: [], accept: true}});
+        if (pathname === '/api/server') return route.fulfill({json: {host: {running: false, enabled: false, addresses: []}, member: {connected: true, reachable: networkReachable, checked_at:networkChecked?began:undefined, address:'203.0.113.7:47100', connected_at:began}, peers: [{id: 'host', name: 'Giver', age: 0, agents: []}, {id: 'dev-1', name: 'Runner', age: runnerAge, contact_age:runnerContactAge, version:'0.0.0-preview.97', agents: runnerAgents, ready:{accept:true, launcher_disabled:runnerLauncherDisabled}, workers:{runs:runnerWorkers}}], updates: [], accept: true}});
         if (pathname === '/api/usage-export') {
           exportedStats=route.request().postDataJSON();
           return route.fulfill({json:{ok:true,result:{path:'/fictional/messenger-statistics.json',tasks:125}}});
@@ -1090,7 +1097,7 @@ const iconSize = icon => icon.evaluate(node => {
       const activeRun=details.locator('.am-agent-parallel-running');
       const activeLabel=activeRun.locator(':scope > span').first(),activeTimer=activeRun.locator('.am-agent-status');
       assert.equal(await activeLabel.textContent(),'Codex');
-      assert.equal(await activeTimer.textContent(),'3 мин');
+      assert.equal(await activeTimer.textContent(),'8 мин');
       assert.equal(await activeTimer.evaluate(node=>getComputedStyle(node,'::before').content),'", "');
       const activeLabelBox=await activeLabel.boundingBox(),activeTimerBox=await activeTimer.boundingBox();
       assert(Math.abs(activeTimerBox.x-activeLabelBox.x-activeLabelBox.width)<1,'the timer sits immediately after the agent name');
@@ -1241,10 +1248,19 @@ const iconSize = icon => icon.evaluate(node => {
       }
       const thisComputer = page.locator('#team-local-roster [data-device=local]');
       await thisComputer.getByText('В сети',{exact:true}).waitFor();
+      networkChecked = false;
       networkReachable = false;
+      await thisComputer.getByText('Проверяем…',{exact:true}).waitFor({timeout:10000});
+      assert.equal(await thisComputer.getByRole('img',{name:'Нет связи'}).count(),0);
+      assert.equal(await page.locator('#member-since-label').innerText(),'Проверяем…');
+      networkChecked = true;
       await thisComputer.getByText('Не в сети',{exact:true}).waitFor({timeout:10000});
+      assert.equal(await page.locator('#member-since-label').innerText(),'Нет связи');
       networkReachable = true;
       await thisComputer.getByText('В сети',{exact:true}).waitFor({timeout:10000});
+      assert.equal(await page.locator('#member-since-label').innerText(),'Подключено');
+      // The recovery toast can cover the statistics toolbar for eight seconds.
+      await page.locator('#notices').getByText(/Связь с сервером .* восстановлена/).waitFor({state:'hidden',timeout:12000});
       await page.setViewportSize({width: 1100, height: 600});
       if (process.env.SCREENSHOT_DIR) {
         await page.emulateMedia({colorScheme:'dark'});
@@ -1567,7 +1583,7 @@ const iconSize = icon => icon.evaluate(node => {
       const remoteRunningModel=remoteAgent.locator('.am-agent-parallel-running .am-agent-model');
       const remoteList=page.locator('.am-task',{hasText:remoteTask.title});
       const remoteHead=page.locator('#task-head');
-      assert.equal(await remoteList.locator('.am-task-when').getAttribute('datetime'),began);
+      assert.equal(await remoteList.locator('.am-task-when').getAttribute('datetime'),remoteTask.started_at);
       remoteRow={...remoteTask,model:'gpt-6.2-sol[effort=low]'};
       await remoteList.getByText('Sol 6.2 Low',{exact:true}).waitFor();
       assert.equal(await remoteRunningModel.count(),0);
@@ -1588,7 +1604,7 @@ const iconSize = icon => icon.evaluate(node => {
         const row=[...document.querySelectorAll('.am-task')].find(node=>node.textContent.includes('Remote task'));
         const right=row?.querySelector('[data-elapsed-from]');
         const center=document.querySelector('#task-head [data-elapsed-from]');
-        return sidebar?.textContent==='4 мин'&&right?.textContent==='Работает 4 мин'&&center?.textContent===right.textContent;
+        return sidebar?.textContent==='9 мин'&&right?.textContent==='Работает 9 мин'&&center?.textContent===right.textContent;
       });
       assert.equal(await page.evaluate(()=>window.elapsedSample===document.querySelector('#thread .am-rich')),true);
       // Keep the broker and feed stale while the task row records completion.
@@ -1597,9 +1613,9 @@ const iconSize = icon => icon.evaluate(node => {
       codexWaiting=false;
       await Promise.all([page.waitForResponse(response=>new URL(response.url()).pathname==='/api/server'),page.locator('[data-tab=server]').click()]);
       await page.locator('[data-tab=tasks]').click();
-      remoteRow={...remoteRow,state:'done',finished_at:new Date(Date.now()).toISOString()};
-      await remoteHead.getByText(/Работал/).waitFor();
-      assert.match(await remoteList.innerText(),/Работал/);
+      remoteRow={...remoteRow,state:'done',active_started_at:undefined,active_duration_ms:9*60*1000,finished_at:new Date(Date.now()).toISOString()};
+      await remoteHead.getByText('Работал 9 мин',{exact:true}).waitFor();
+      assert.match(await remoteList.innerText(),/Работал 9 мин/);
       assert.equal(await remoteAgent.locator('.am-agent-status').count(),0);
       assert.equal(await remoteHead.locator('[data-elapsed-from]').count(),0);
       assert.equal(await remoteList.locator('[data-elapsed-from]').count(),0);

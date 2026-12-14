@@ -19,7 +19,7 @@ const SchemaVersion = 3
 
 // ErrNewerSchema means the database was written by a newer client. This
 // client stops before changing anything in it.
-var ErrNewerSchema = errors.New("the data directory was written by a newer Agent Messenger; update this client")
+var ErrNewerSchema = errors.New("a newer version of Kotel wrote the data directory. Update this client")
 
 // Check for split storage before switching journal modes or running schema
 // statements. Refusing a staged database must leave its bytes intact.

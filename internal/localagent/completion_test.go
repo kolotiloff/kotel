@@ -113,7 +113,7 @@ func TestDatasetSubmissionDoesNotRequestProjectTests(t *testing.T) {
 	client := &scriptedClient{turns: []ChatResult{{ToolCalls: []ToolCall{write}}, {Text: "done"}}}
 	opts := RunOptions{Workspace: t.TempDir(), Benchmark: true, BenchmarkAnswerFile: true, FullAccess: true, Client: client, InitialUser: "exercise", Snapshot: NewTaskSnapshot(AgentConfig{Model: "mock", Checks: "tests", MaxSteps: 5}, EndpointConfig{Model: "mock"})}
 	result, err := Run(context.Background(), opts)
-	if err != nil || !result.Completed || len(client.calls) != 2 || result.ReviewReminders != 0 {
+	if err != nil || !result.Completed || len(client.calls) != 1 || result.Steps != 1 || result.ReviewReminders != 0 {
 		t.Fatalf("submission: %+v %v", result, err)
 	}
 	raw, err := os.ReadFile(filepath.Join(opts.Workspace, "answer.json"))
@@ -148,7 +148,7 @@ func TestDatasetSubmissionReminderAndTools(t *testing.T) {
 	client := &scriptedClient{turns: []ChatResult{{Text: "my answer"}, {ToolCalls: []ToolCall{write}}, {Text: "done"}}}
 	opts.Client = client
 	res, err := Run(context.Background(), opts)
-	if err != nil || !res.Completed || len(client.calls) != 3 {
+	if err != nil || !res.Completed || len(client.calls) != 2 || res.Steps != 2 || res.FinalText != "" {
 		t.Fatalf("submit after reminder: %+v %v", res, err)
 	}
 	req := client.calls[1]
@@ -184,5 +184,17 @@ func TestDatasetSubmissionReminderAndTools(t *testing.T) {
 	}
 	if out := box.Execute(context.Background(), ToolCall{Function: ToolFunction{Name: "read_file", Arguments: `{"path":"grids.json"}`}}); out.IsError {
 		t.Fatal(out)
+	}
+}
+
+func TestDatasetEndsOnlyOnSuccessfulWrite(t *testing.T) {
+	bad := ToolCall{ID: "first", Type: "function", Function: ToolFunction{Name: "write_file", Arguments: `{"path":"grids.json","content":"invalid"}`}}
+	good := ToolCall{ID: "second", Type: "function", Function: ToolFunction{Name: "write_file", Arguments: `{"path":"answer.json","content":"malformed"}`}}
+	client := &scriptedClient{turns: []ChatResult{{ToolCalls: []ToolCall{bad}}, {Text: "draft", ToolCalls: []ToolCall{good, bad}}}}
+	opts := RunOptions{Workspace: t.TempDir(), Benchmark: true, BenchmarkAnswerFile: true, FullAccess: true, InitialUser: "exercise", Client: client, Snapshot: NewTaskSnapshot(AgentConfig{Model: "mock", MaxSteps: 2}, EndpointConfig{Model: "mock"})}
+	res, err := Run(context.Background(), opts)
+	data, readErr := os.ReadFile(filepath.Join(opts.Workspace, "answer.json"))
+	if err != nil || !res.Completed || res.FinalText != "" || res.Steps != 2 || len(client.calls) != 2 || readErr != nil || string(data) != "malformed" {
+		t.Fatalf("expected the original file for independent grading: %+v %v %v", res, err, readErr)
 	}
 }

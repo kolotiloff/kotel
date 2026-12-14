@@ -30,10 +30,10 @@ func TestUsageExportReadsOneProjectWithoutWaitingForWriters(t *testing.T) {
 	}{
 		{`UPDATE tasks SET state='done',finished_at=?,updated_at=?,model=?,ran_model=?,usage_seen=1,usage_input=80,
  usage_cached=60,usage_cache_write=5,usage_output=10 WHERE id=?`, []any{stamp, stamp, requested, reported, local}},
-		{`UPDATE task_runs SET launched_at=? WHERE task_id=?`, []any{at.Add(-4 * time.Minute).Format(time.RFC3339Nano), local}},
+		{`UPDATE task_runs SET state='finished',launched_at=?,finished_at=? WHERE task_id=?`, []any{at.Add(-4 * time.Minute).Format(time.RFC3339Nano), stamp, local}},
 		{`INSERT INTO meta(key,value) VALUES ('net_broker','net-current')`, nil},
 		{`WITH RECURSIVE ids(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM ids WHERE n < ?)
- INSERT INTO tasks(id,project,op_id,computer,provider,cli_path,environment,profile,folder,title,text,state,created_at,updated_at,finished_at,model,remote_peer,remote_broker,remote_duration_ms)
+ INSERT INTO tasks(id,project,op_id,computer,provider,cli_path,environment,profile,folder,title,text,state,created_at,updated_at,finished_at,model,remote_peer,remote_broker,remote_active_duration_ms)
  SELECT 'bulk-'||n,'Game','bulk-'||n,'dev-1','codex','','','','','Remote task','private body','done',?,?,?,?,'dev-1','net-current',1000
  FROM ids`, []any{bulk, stamp, stamp, stamp, requested}},
 		{`INSERT INTO tasks(id,project,op_id,computer,provider,cli_path,environment,profile,folder,title,text,state,created_at,updated_at,finished_at,model)

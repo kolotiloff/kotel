@@ -36,7 +36,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       const url = new URL(route.request().url());
       if (['/api/window','/api/project-activity'].includes(url.pathname)) return route.fulfill({json:{
         projects:[{name:'Fixture',folder:'/fictional'}], project:'Fixture', folder:'/fictional',
-        agents:[{agent:'codex'}], computer_name:'Fixture Mac', tasks_enabled:true, tasks:[chatFeed.task,other], shared:[],
+        agents:[{agent:'codex'},{agent:'local',models:['la-one','la-two']}], computer_name:'Fixture Mac', tasks_enabled:true, tasks:[chatFeed.task,other], shared:[],
       }});
       if (url.pathname==='/api/task') return route.fulfill({json:url.searchParams.get('id')===task.id
         ? chatFeed : {task:other,items:[item('task',0,{author:'owner',text:other.title}),item('tool',1,{title:'Read',text:'README.md'}),report]}});
@@ -243,7 +243,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       item('text',13,{title:'final_answer',text:'Both commands finished.'}));
     await thread.getByText('Both commands finished.',{exact:true}).waitFor();
     assert.equal(await history.count(),1);
-    assert.match(await summary.innerText(),/^Ход работы \d+ с$/);
+    assert.equal(await summary.innerText(),'Ход работы');
     assert.equal(await history.evaluate(details=>details.open),false);
     await summary.click();
     await history.getByText('Контекст сжат',{exact:true}).waitFor();
@@ -284,7 +284,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await integrationIcon.getAttribute('d'),waitIcon);
     assert.equal(await integrationIcon.getAttribute('d'),'M15.2 6h-3.5v12H15.2m-3.5-6h-3.1 M19.35 3.5h-2.7a1.15 1.15 0 0 0 -1.15 1.15v2.7a1.15 1.15 0 0 0 1.15 1.15h2.7a1.15 1.15 0 0 0 1.15 -1.15v-2.7a1.15 1.15 0 0 0 -1.15 -1.15Z M19.35 15.5h-2.7a1.15 1.15 0 0 0 -1.15 1.15v2.7a1.15 1.15 0 0 0 1.15 1.15h2.7a1.15 1.15 0 0 0 1.15 -1.15v-2.7a1.15 1.15 0 0 0 -1.15 -1.15Z M7.35 9.5h-2.7a1.15 1.15 0 0 0 -1.15 1.15v2.7a1.15 1.15 0 0 0 1.15 1.15h2.7a1.15 1.15 0 0 0 1.15 -1.15v-2.7a1.15 1.15 0 0 0 -1.15 -1.15Z');
     await summary.click();
-    items.push(item('report',14,{text:'Both commands finished.',verified:true}));
+    items.push(item('report',14,{text:'Both commands finished.',verified:true,run_duration_ms:14000}));
     items.push(item('text',15,{text:'Both commands finished.',description:'after_report'}));
     Object.assign(task,{state:'done',updated_at:at(14),finished_at:at(14)});
     await page.evaluate(()=>window.messengerRefresh());
@@ -499,6 +499,96 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.evaluate(()=>window.messengerRefresh());
     await labels.filter({hasText:'Найти упоминания needle'}).first().waitFor({state:'attached'});
     assert.deepEqual((await rendered()).map(row=>row[0]),['Найти упоминания needle','Найти упоминания needle','Запустить тесты','Посмотреть файлы в папке']);
+    const localTask={...task,agent:'local',model:'la-one',state:'running',remote:undefined,finished_at:undefined};
+    chatFeed={task:{...localTask,updated_at:at(27)},items:[
+      items[0],openCommand('runner','OpenCode 1.19.6',''),harnessStep('local:harness:1:start:813'),
+      harnessStep('local:harness:1:read_pending:1200:docs/test.txt')]};
+    await page.evaluate(()=>window.messengerRefresh());
+    await labels.filter({hasText:/Ожидание инструмента.*test.txt/}).waitFor({state:'attached'});
+    const runtime=state=>page.evaluate(state=>window.__kotelLocalAPI.setLocalAgentNames(
+      [{id:'la-two',endpoint_id:'ep'}],[{id:'ep',mode:'managed',load_policy:'manual',runtime_state:state}]),state);
+    const option=page.locator('#answer-model option[value="local:la-two"]');
+    await runtime('unloaded');
+    assert.match(await option.textContent(),/не загружена/);
+    assert.equal(await option.isDisabled(),false);
+    await runtime('loaded');
+    assert.doesNotMatch(await option.textContent(),/не загружена/);
+    chatFeed.items.push(harnessStep('local:harness:1:read:320'),harnessStep('local:harness:2:start'));
+    chatFeed.task.updated_at=at(28);
+    await page.evaluate(()=>window.messengerRefresh());
+    await thread.locator('.am-tool pre').filter({hasText:/docs\/test.txt.*Запрос к модели 1,2 с.*Выполнение инструмента 320 мс/s}).waitFor({state:'attached'});
+    assert.equal(await labels.filter({hasText:'test.txt'}).count(),1);
+    await thread.locator('.am-tool pre').filter({hasText:/До первого запроса 813 мс/}).waitFor({state:'attached'});
+    // A fast read can be confirmed before the proxy sees the final model frame.
+    chatFeed.items.splice(-3,3,harnessStep('local:harness:1:read:5'),
+      harnessStep('local:harness:1:read_pending:16772:alpha.txt'),harnessStep('local:harness:2:start'));
+    chatFeed.task.updated_at=at(28.05);
+    await page.evaluate(()=>window.messengerRefresh());
+    await thread.locator('.am-tool pre').filter({hasText:/alpha\.txt.*Запрос к модели 16,77 с.*Выполнение инструмента 5 мс/s}).waitFor({state:'attached'});
+    assert.equal(await labels.filter({hasText:'alpha.txt'}).count(),1);
+    assert.equal(await labels.filter({hasText:/Ожидание инструмента|Результат не подтверждён/}).count(),0);
+    // A delayed CLI result must not move the live indicator back a step.
+    chatFeed.items.splice(-3,3,harnessStep('local:harness:1:read_pending:1200:docs/test.txt'),
+      harnessStep('local:harness:2:start'),harnessStep('local:harness:1:read:320'));
+    chatFeed.task.updated_at=at(28.1);
+    await page.evaluate(()=>window.messengerRefresh());
+    await labels.filter({hasText:'Запрос к модели'}).waitFor({state:'attached'});
+    assert.equal(await labels.filter({hasText:'Ожидание следующего шага'}).count(),0);
+    // A stopped worker may have sent only the requested action. Never
+    // present a file mutation as completed or leave a running indicator.
+    chatFeed.items.push(harnessStep('local:harness:2:write_pending:1340:answer.json'),finish('runner','failed',28.2));
+    chatFeed.task={...localTask,state:'failed',updated_at:at(28.3),finished_at:at(28.3)};
+    await page.evaluate(()=>window.messengerRefresh());
+    await labels.filter({hasText:/Результат не подтверждён.*answer.json/}).waitFor({state:'attached'});
+    assert.equal(await labels.filter({hasText:/Ожидание инструмента|Ожидание следующего шага/}).count(),0);
+    await page.reload();
+    await labels.filter({hasText:/Результат не подтверждён.*answer.json/}).waitFor({state:'attached'});
+    assert.equal(await labels.filter({hasText:'answer.json'}).count(),1);
+
+    // A text-only reply has no tool disclosure. Keep measured phases in
+    // the steps panel without turning an answer into a completed action.
+    chatFeed={task:{...localTask,state:'done',updated_at:at(28.5),finished_at:at(28.5),
+      telemetry:{steps:[{step:1,action:'Ответ модели',ttft_ms:414}]}},items:[items[0],
+      openCommand('runner','OpenCode 1.19.6',''),harnessStep('local:harness:1:start:813'),
+      harnessStep('local:harness:1:reply:1200'),finish('runner','OpenCode 1.19.6',28.4),report]};
+    await page.evaluate(()=>window.messengerRefresh());
+    const phase=page.locator('#answer-harness-timing');
+    await phase.filter({hasText:/До первого запроса 813 мс.*Запрос к модели 1,2 с/s}).waitFor({state:'attached'});
+    assert.equal(await labels.count(),0);
+    await page.reload();
+    await phase.filter({hasText:'813 мс'}).waitFor({state:'attached'});
+    await page.locator('#answer-tokens').click();
+    await page.locator('[data-telemetry-tab=steps]').click();
+    await phase.waitFor({state:'visible'});
+    assert.equal(await page.locator('#answer-steps-body td').last().textContent(),'414 мс');
+    await page.keyboard.press('Escape');
+    // The next invocation has no measurements. Never reuse previous timings.
+    chatFeed.items.push(openCommand('idle','Qwen Code 0.29.10',''),finish('idle','Qwen Code 0.29.10',28.6));
+    chatFeed.task.updated_at=at(28.7);
+    await page.evaluate(()=>window.messengerRefresh());
+    await phase.filter({hasText:'813 мс'}).waitFor({state:'detached'});
+    assert.ok(await phase.isHidden());
+
+    chatFeed={task:{...localTask,updated_at:at(29)},items:[items[0],
+      item('command_start',-125,{title:'vcs',text:'run_command cm find changeset'})]};
+    await page.evaluate(()=>window.messengerRefresh());
+    await labels.filter({hasText:/команду cm/}).waitFor({state:'attached'});
+    chatFeed.items.push(finish('vcs','run_command cm find changeset',29));
+    chatFeed.task.updated_at=at(30);
+    await page.evaluate(()=>window.messengerRefresh());
+    await thread.locator('.am-turn-phase').filter({hasText:'Ожидаем ответ'}).waitFor();
+    const list=Array.from({length:10},(_,i)=>'fixture-change-'+(100+i)).join('\n');
+    chatFeed.items.push(item('text_delta',30,{author:'worker',text:list}),item('report',31,{text:'Done',verified:true}));
+    chatFeed.task={...chatFeed.task,state:'done',updated_at:at(31),finished_at:at(31)};
+    await page.evaluate(()=>window.messengerRefresh());
+    await thread.getByText(/fixture-change-109/).waitFor({state:'attached'});
+    await page.reload();
+    await thread.getByText(/fixture-change-109/).waitFor({state:'attached'});
+    chatFeed.items.at(-1).text=list;
+    chatFeed.task.updated_at=at(32);
+    await page.evaluate(()=>window.messengerRefresh());
+    await thread.getByText(/fixture-change-109/).waitFor({state:'attached'});
+    assert.equal((await thread.textContent()).match(/fixture-change-1\d\d/g).length,10);
     assert.deepEqual(browserErrors,[]);
     console.log('Compact chat work, disclosures, single reply, and ignored legacy preferences passed');
   } finally {

@@ -387,7 +387,7 @@ final class DesktopUpdater: NSObject, SPUUpdaterDelegate, SPUUserDriver {
         return "http://127.0.0.1:\(endpoint.port!)/api/updates/feed.xml"
     }
     func updater(_ updater: SPUUpdater, mayPerform updateCheck: SPUUpdateCheck) throws {
-        guard endpoint != nil else { throw NSError(domain: "AgentMessenger.Update", code: 1, userInfo: [NSLocalizedDescriptionKey: "Локальный канал обновлений не подключён."]) }
+        guard endpoint != nil else { throw NSError(domain: "Kotel.Update", code: 1, userInfo: [NSLocalizedDescriptionKey: "Локальный канал обновлений не подключён."]) }
     }
     func updater(_ updater: SPUUpdater, shouldProceedWithUpdate item: SUAppcastItem, updateCheck: SPUUpdateCheck) throws {
         guard let url = item.fileURL, let endpoint = endpoint,
@@ -395,7 +395,7 @@ final class DesktopUpdater: NSObject, SPUUpdaterDelegate, SPUUserDriver {
               url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
               paired == nil || url.path == "/api/updates/" + (paired?.digest ?? "") + ".zip",
               url.path.range(of: "^/api/updates/[0-9a-f]{64}\\.zip$", options: .regularExpression) != nil else {
-            throw NSError(domain: "AgentMessenger.Update", code: 2, userInfo: [NSLocalizedDescriptionKey: "Пакет не принадлежит проверенному локальному каналу."])
+            throw NSError(domain: "Kotel.Update", code: 2, userInfo: [NSLocalizedDescriptionKey: "Пакет не принадлежит проверенному локальному каналу."])
         }
     }
     func updater(_ updater: SPUUpdater, shouldDownloadReleaseNotesForUpdate updateItem: SUAppcastItem) -> Bool { false }

@@ -28,7 +28,7 @@ func TestLocalAgentsRoutesAndPreview(t *testing.T) {
 		},
 		{
 			"id":          "qwen4_fast",
-			"name":        "qwen4_fast (NInfer)",
+			"name":        "NInfer",
 			"description": "Максимальная скорость для Qwen4 на NVIDIA GPU",
 			"state":       "not_installed",
 			"can_install": true,

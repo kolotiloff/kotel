@@ -135,9 +135,21 @@ func (c *OpenAIClient) ListModels(ctx context.Context) ([]string, error) {
 	return models, nil
 }
 
+// Keep a silent model connection distinct from a cancelled task or a
+// benchmark that exhausted its overall budget. Do not retain endpoint URLs.
+type modelIdleError struct {
+	timeout time.Duration
+}
+
+func (e modelIdleError) Error() string {
+	return fmt.Sprintf("Нет данных от модели в течение %g с", e.timeout.Seconds())
+}
+
+func (e modelIdleError) Unwrap() error { return context.DeadlineExceeded }
+
 // StreamChat sends a streaming chat completion request and accumulates text,
 // reasoning, structured tool calls, and token/speed telemetry.
-func (c *OpenAIClient) StreamChat(ctx context.Context, req ChatRequest, cb StreamCallbacks) (ChatResult, error) {
+func (c *OpenAIClient) StreamChat(ctx context.Context, req ChatRequest, cb StreamCallbacks) (result ChatResult, err error) {
 	if c.BaseURL == "" {
 		return ChatResult{}, errors.New("empty endpoint base_url")
 	}
@@ -148,7 +160,13 @@ func (c *OpenAIClient) StreamChat(ctx context.Context, req ChatRequest, cb Strea
 		streamCtx, cancel := context.WithCancelCause(ctx)
 		defer cancel(nil)
 		ctx = streamCtx
-		idle = time.AfterFunc(c.IdleTimeout, func() { cancel(context.DeadlineExceeded) })
+		idleErr := modelIdleError{c.IdleTimeout}
+		idle = time.AfterFunc(c.IdleTimeout, func() { cancel(idleErr) })
+		defer func() {
+			if err != nil && context.Cause(streamCtx) == idleErr {
+				err = idleErr
+			}
+		}()
 		defer idle.Stop()
 	}
 	req.Stream = true

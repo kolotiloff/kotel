@@ -23,7 +23,7 @@ const maxLogBytes = core.MaxLogText
 const omittedLogLine = "[слишком длинная строка журнала пропущена]\n"
 
 // logRefusedOff is the reply when the owner did not turn sharing on.
-const logRefusedOff = "the owner of that computer has not turned on «Отдавать журнал по сети» on its «Сервер» tab"
+const logRefusedOff = "the owner of that computer has not turned on «Отдавать журнал по сети» in «Разрешения»"
 
 // answerLogRequests answers the other computers' log requests.
 func (s *Supervisor) answerLogRequests(broker string) string {

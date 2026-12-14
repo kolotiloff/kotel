@@ -10,6 +10,20 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
 )
 
+func previousReadVisible(history []Message, output string) bool {
+	header, _, ok := strings.Cut(output, "\n")
+	if !ok || !strings.HasPrefix(header, "Showing lines ") {
+		return false
+	}
+	for i := len(history) - 1; i >= 0; i-- {
+		m := history[i]
+		if m.Role == "tool" && m.Name == "read_file" && strings.HasPrefix(m.Content, header+"\n") {
+			return m.Content == output
+		}
+	}
+	return false
+}
+
 func callSignature(tc ToolCall) string {
 	args := strings.TrimSpace(tc.Function.Arguments)
 	var obj map[string]any
@@ -47,6 +61,58 @@ type RunOptions struct {
 	Client                      LLMClient
 	Sink                        TaskSink
 	Emit                        func(Event)
+}
+
+// Keep the read_task protocol intact. Only a fresh, unambiguous owner
+// message can be presented outside its JSON envelope.
+func (opts RunOptions) readPrompt(first bool) (string, error) {
+	brief, err := opts.Sink.ReadTask(first)
+	if err != nil {
+		return "", err
+	}
+	return opts.formatPrompt(brief, first), nil
+}
+
+func (opts RunOptions) formatPrompt(brief string, first bool) string {
+	if first && opts.OwnerChat && !opts.Messenger && !opts.Benchmark {
+		if prompt, ok := initialOwnerPrompt(brief); ok {
+			return prompt
+		}
+	}
+	if h := opts.Snapshot.Agent.Harness; h != "" && h != "kotel" {
+		return brief
+	}
+	return "Current task from read_task. Tools are available for this turn. Follow the latest owner_notes, follow_up or answer. A held_report is only a prior draft.\n" + brief
+}
+
+func initialOwnerPrompt(brief string) (string, bool) {
+	var fields map[string]json.RawMessage
+	var task, title string
+	if json.Unmarshal([]byte(brief), &fields) != nil || string(fields["run"]) != "1" ||
+		json.Unmarshal(fields["task"], &task) != nil || strings.TrimSpace(task) == "" {
+		return "", false
+	}
+	for _, key := range []string{"owner_notes", "follow_up", "answer", "question", "held_report"} {
+		if fields[key] != nil {
+			return "", false
+		}
+	}
+	// A generated title repeats the first line, sometimes truncated. Keep
+	// distinct titles, project rules, holds and all other context.
+	delete(fields, "task")
+	if json.Unmarshal(fields["title"], &title) == nil {
+		line, _, _ := strings.Cut(task, "\n")
+		line = strings.TrimSpace(line)
+		prefix, truncated := strings.CutSuffix(title, "…")
+		if title == line || (truncated && prefix != "" && strings.HasPrefix(line, prefix)) {
+			delete(fields, "title")
+		}
+	}
+	meta, err := json.Marshal(fields)
+	if err != nil {
+		return "", false
+	}
+	return "Task context and project rules: " + string(meta) + "\n\nOwner request (follow the requested output format exactly):\n" + task, true
 }
 
 // RunResult summarizes the outcome of one harness run.
@@ -93,7 +159,7 @@ func buildSystemPrompt(opts RunOptions, profile EffortProfile, skillsBlock strin
 	// Dataset trials submit a file. The endpoint edit probe has its own
 	// instructions and still expects a text reply.
 	if opts.Benchmark && opts.BenchmarkAnswerFile && !opts.Snapshot.Agent.ReadOnly {
-		return `Solve the supplied exercise in this isolated workspace. Submit your answer by calling write_file with path "answer.json" and content containing the JSON object requested in the exercise. A text reply alone is not a submission. Use only the supplied data and files. There is no project to explore or test. After the write succeeds, reply briefly to finish.`
+		return `Solve the supplied exercise in this isolated workspace. Submit your answer by calling write_file with path "answer.json" and content containing the JSON object requested in the exercise. A text reply alone is not a submission. Use only the supplied data and files. There is no project to explore or test. Your first successful write ends this exercise. Submit the complete file in one call.`
 	}
 	if opts.OwnerChat {
 		b.WriteString("You are a local coding agent replying directly to the owner inside Kotel. ")
@@ -155,7 +221,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	}
 
 	client := opts.Client
-	if client == nil {
+	if client == nil && !pairedHarnessLookup(opts) {
 		transport := NewOpenAIClient(opts.Snapshot.Endpoint)
 		transport.IdleTimeout = ResolveEffortProfile(opts.Snapshot).StepTimeout
 		client = transport
@@ -196,7 +262,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	}
 
 	if h := opts.Snapshot.Agent.Harness; h != "" && h != "kotel" {
-		return runExternalHarness(ctx, opts, journal, history, sessionID, model, emit)
+		return runExternalHarness(ctx, opts, journal, history, prevSteps, sessionID, model, emit)
 	}
 	toolbox := NewToolbox(opts.Workspace, opts.Snapshot.Agent.ReadOnly, opts.FullAccess, opts.Messenger, opts.Sink, profile.StepTimeout)
 	steer, _ := opts.Sink.(steerSink)
@@ -227,7 +293,16 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 			emit(Event{Type: "failed", Failure: "read_task", Text: err.Error()})
 			return RunResult{SessionID: sessionID, Model: model, Failure: "read_task"}, err
 		}
-		initialUser = "Current task from read_task. Tools are available for this turn. Follow the latest owner_notes, follow_up or answer. A held_report is only a prior draft.\n" + brief
+		if nativeReadCheck != nil && opts.OwnerChat && len(history) == 1 {
+			if result, handled, e := nativeReadCheck(ctx, opts, journal, sessionID, model, brief, emit); handled {
+				if e != nil {
+					result.Failure = "project_check"
+					emit(Event{Type: "failed", Failure: result.Failure, Text: e.Error()})
+				}
+				return result, e
+			}
+		}
+		initialUser = opts.formatPrompt(brief, len(history) == 1)
 	}
 	if initialUser == "" {
 		initialUser = "Begin by calling read_task."
@@ -528,8 +603,24 @@ stepLoop:
 				emit(Event{Type: "command_progress", Title: tc.ID, Text: command, Description: detail})
 			}
 			outcome := toolbox.Execute(ctx, tc)
-			if tc.Function.Name == "write_file" && !outcome.IsError {
-				needsSubmission = false
+			if tc.Function.Name == "read_file" && callCounts[callSig] == 2 && !outcome.IsError {
+				// The real read still runs: shell commands and other editors
+				// can change a file without a harness edit event.
+				if previousReadVisible(history, outcome.Output) {
+					if len(outcome.Output) > 512 {
+						header, _, _ := strings.Cut(outcome.Output, "\n")
+						outcome.Output = header + "\nThis range is unchanged. Use the identical read_file result above."
+					}
+				} else {
+					callCounts[callSig] = 1
+				}
+			}
+			if toolbox.dataset && tc.Function.Name == "write_file" && !outcome.IsError {
+				// The isolated tool accepts only answer.json. The verifier owns
+				// grading. Do not request another turn to acknowledge the file
+				// or expose an earlier draft as the final answer.
+				outcome.Terminal = true
+				finalText = ""
 			}
 			if strings.HasPrefix(outcome.Detail, "local:timeout:") {
 				timedOut[callSig] = true
@@ -546,15 +637,26 @@ stepLoop:
 				outcome.Output += "\n\n[Note: You already ran this exact tool call with no file changes since. Do not repeat it again; use the information you already have or finish your answer.]"
 			}
 
+			toolMsg := Message{
+				Role:       "tool",
+				ToolCallID: tc.ID,
+				Name:       tc.Function.Name,
+				Content:    outcome.Output,
+			}
+			// Publish command completion only after its message is replayable.
+			// The pre-execution intent still has its own durable write.
 			if mutating {
-				errText := ""
+				result := JournalEntry{Kind: "tool_result", CallID: tc.ID, Tool: tc.Function.Name, Output: outcome.Output}
 				if outcome.IsError {
-					errText = outcome.Output
+					result.Err = outcome.Output
 				}
-				if err := journal.RecordResult(tc.ID, tc.Function.Name, outcome.Output, errText); err != nil {
+				if err := journal.append(result, JournalEntry{Kind: "message", Message: &toolMsg}); err != nil {
 					return journalFailure(step, err)
 				}
+			} else if err := journal.AppendMessage(toolMsg); err != nil {
+				return journalFailure(step, err)
 			}
+			history = append(history, toolMsg)
 
 			if command != "" {
 				end := Event{Type: "command_end", Title: tc.ID, Text: command, Description: outcome.Detail}
@@ -566,17 +668,6 @@ stepLoop:
 				}
 				emit(end)
 			}
-
-			toolMsg := Message{
-				Role:       "tool",
-				ToolCallID: tc.ID,
-				Name:       tc.Function.Name,
-				Content:    outcome.Output,
-			}
-			if err := journal.AppendMessage(toolMsg); err != nil {
-				return journalFailure(step, err)
-			}
-			history = append(history, toolMsg)
 
 			if outcome.Terminal {
 				emit(Event{Type: "completed", Model: model, Text: finalText, Usage: &totalUsage})

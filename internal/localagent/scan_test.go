@@ -110,7 +110,7 @@ func TestIdleModelStreamStops(t *testing.T) {
 	client := &OpenAIClient{BaseURL: srv.URL, IdleTimeout: 100 * time.Millisecond}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	if _, err := client.StreamChat(ctx, ChatRequest{}, StreamCallbacks{}); err == nil || ctx.Err() != nil {
+	if _, err := client.StreamChat(ctx, ChatRequest{}, StreamCallbacks{}); err == nil || ctx.Err() != nil || !errors.Is(err, context.DeadlineExceeded) || err.Error() != "Нет данных от модели в течение 0.1 с" {
 		t.Fatalf("idle request: %v, parent: %v", err, ctx.Err())
 	}
 }
@@ -214,5 +214,26 @@ func TestScanProgressAndRedirect(t *testing.T) {
 	out := box.waitScan(ctx, "grep", &counts, nil, ticks)
 	if out.Detail != "local:interrupted" || len(progress) != 1 || progress[0] != "local:scan:12:2" {
 		t.Fatal(out, progress)
+	}
+}
+
+func TestModelIdleBeforeHeadersAndParentCancellation(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Body.Close()
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+	client := &OpenAIClient{BaseURL: srv.URL, IdleTimeout: 100 * time.Millisecond}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	_, err := client.StreamChat(ctx, ChatRequest{}, StreamCallbacks{})
+	var idle modelIdleError
+	if !errors.As(err, &idle) || strings.Contains(err.Error(), srv.URL) || ctx.Err() != nil {
+		t.Fatalf("unclassified idle request: %v", err)
+	}
+	cancel()
+	_, err = client.StreamChat(ctx, ChatRequest{}, StreamCallbacks{})
+	if !errors.Is(err, context.Canceled) || errors.As(err, &idle) {
+		t.Fatalf("cancelled parent reported as idle: %v", err)
 	}
 }

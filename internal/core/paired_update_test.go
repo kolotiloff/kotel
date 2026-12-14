@@ -42,7 +42,7 @@ func TestPairedUpdateTransfer(t *testing.T) {
 	if _, err := sender.CacheTarget(context.Background(), target, dir); err != nil {
 		t.Fatal(err)
 	}
-	for _, scenario := range []string{"single", "split", "changed", "wrong-key", "old", "legacy"} {
+	for _, scenario := range []string{"single", "split", "regular-preview", "changed", "wrong-key", "old", "legacy"} {
 		t.Run(scenario, func(t *testing.T) {
 			p := newUpdatePair(t)
 			if scenario == "split" {
@@ -68,7 +68,11 @@ func TestPairedUpdateTransfer(t *testing.T) {
 				}
 				return
 			}
-			if err := p.a.st.SetNetwork(testBroker, HostPeerID, []NetPeer{{ID: "dev-b", Name: "Receiver", Age: 1, Version: "0.0.0-preview.474"}}); err != nil {
+			version := "0.0.0-preview.474"
+			if scenario == "regular-preview" {
+				version = "1.0.42-preview.272"
+			}
+			if err := p.a.st.SetNetwork(testBroker, HostPeerID, []NetPeer{{ID: "dev-b", Name: "Receiver", Age: 1, Version: version}}); err != nil {
 				t.Fatal(err)
 			}
 			id, err := p.a.st.requestPackage("dev-b", "", sender)
@@ -141,7 +145,7 @@ func TestPairedUpdateTransfer(t *testing.T) {
 			if _, err := receiver.Load(); err == nil {
 				t.Fatal("activated before idle")
 			}
-			if scenario == "single" || scenario == "split" {
+			if scenario == "single" || scenario == "split" || scenario == "regular-preview" {
 				if len(reqs) != 1 {
 					t.Fatalf("expected one complete request, got %v", reqs)
 				}
@@ -157,6 +161,22 @@ func TestPairedUpdateTransfer(t *testing.T) {
 				}
 				if _, err := receiver.Load(); err != nil {
 					t.Fatal(err)
+				}
+				reply, want := m.Version, UpdateDone
+				if scenario == "regular-preview" {
+					// An old receiver can report its public channel as current
+					// while the paired package waits for active work.
+					reply, want = version, UpdateFailed
+				}
+				if err := p.b.st.ReplyNetUpdate(reqs[0], UpdateQueued, "", ""); err != nil {
+					t.Fatal(err)
+				}
+				if err := p.b.st.FinishNetUpdate(testBroker, HostPeerID, id, UpdateDone, reply, ""); err != nil {
+					t.Fatal(err)
+				}
+				p.carry(t, false)
+				if u := netUpdate(t, p.a.st, "dev-b"); u.State != want || u.Version != reply {
+					t.Fatalf("reply %+v, want %s for %s", u, want, reply)
 				}
 			} else if u := netUpdate(t, p.a.st, "dev-b"); len(reqs) > 0 || (u.State != UpdateFailed && u.State != UpdateRefused) {
 				t.Fatalf("bad package accepted: %v, %+v", reqs, u)

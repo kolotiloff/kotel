@@ -20,6 +20,13 @@ func displayRun(src Run) Run {
 		KotelVersion: src.KotelVersion, GraderVersion: src.GraderVersion, Benchmarks: src.Benchmarks,
 		Scores: map[string]map[string]float64{}, Errors: map[string]map[string]string{}, Perf: map[string]PerfSummary{}}
 	r.Steps, r.Versions = src.Steps, src.Versions
+	r.ElapsedMs = src.ElapsedMs
+	r.SuiteTimings = make(map[string]SuiteTiming)
+	for _, suite := range src.Benchmarks {
+		if timing, ok := src.SuiteTimings[suite]; ok {
+			r.SuiteTimings[suite] = timing
+		}
+	}
 	if src.JudgeID != "" {
 		hash := sha256.Sum256([]byte(src.JudgeID))
 		r.JudgeID = hex.EncodeToString(hash[:12])

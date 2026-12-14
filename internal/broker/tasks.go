@@ -38,22 +38,24 @@ type TaskEditRevision struct {
 
 // SharedTask is one task of a computer's list.
 type SharedTask struct {
-	ID            string            `json:"id"`
-	Project       string            `json:"project"`
-	Title         string            `json:"title"`
-	Agent         string            `json:"agent"`
-	State         string            `json:"state"`
-	CreatedAt     string            `json:"created_at"`
-	StartedAt     string            `json:"started_at,omitempty"`
-	PendingLaunch bool              `json:"pending_launch,omitempty"`
-	WaitsForLock  string            `json:"waits_for_lock,omitempty"`
-	Model         string            `json:"model,omitempty"`
-	FinishedAt    string            `json:"finished_at,omitempty"`
-	Archived      bool              `json:"archived,omitempty"`
-	Edit          *TaskEditRevision `json:"edit,omitempty"`
-	ChatWrite     bool              `json:"chat_write,omitempty"`
-	Chat          bool              `json:"chat,omitempty"`
-	KeepOpen      bool              `json:"keep_open,omitempty"`
+	ID               string            `json:"id"`
+	Project          string            `json:"project"`
+	Title            string            `json:"title"`
+	Agent            string            `json:"agent"`
+	State            string            `json:"state"`
+	CreatedAt        string            `json:"created_at"`
+	StartedAt        string            `json:"started_at,omitempty"`
+	ActiveDurationMS *int64            `json:"active_duration_ms,omitempty"`
+	ActiveStartedAt  string            `json:"active_started_at,omitempty"`
+	PendingLaunch    bool              `json:"pending_launch,omitempty"`
+	WaitsForLock     string            `json:"waits_for_lock,omitempty"`
+	Model            string            `json:"model,omitempty"`
+	FinishedAt       string            `json:"finished_at,omitempty"`
+	Archived         bool              `json:"archived,omitempty"`
+	Edit             *TaskEditRevision `json:"edit,omitempty"`
+	ChatWrite        bool              `json:"chat_write,omitempty"`
+	Chat             bool              `json:"chat,omitempty"`
+	KeepOpen         bool              `json:"keep_open,omitempty"`
 	// Report is the beginning of the worker's report.
 	Report string `json:"report,omitempty"`
 	Tokens int64  `json:"tokens,omitempty"`
@@ -91,6 +93,9 @@ func validSharedTasks(tasks []SharedTask) bool {
 		return false
 	}
 	for _, t := range tasks {
+		if t.ActiveDurationMS != nil && (*t.ActiveDurationMS < 0 || *t.ActiveDurationMS > 1<<53-1) {
+			return false
+		}
 		if t.Edit != nil && (t.Edit.Title < 0 || t.Edit.Archive < 0) {
 			return false
 		}
@@ -109,7 +114,7 @@ func validSharedTasks(tasks []SharedTask) bool {
 		if _, err := time.Parse(time.RFC3339Nano, t.CreatedAt); err != nil {
 			return false
 		}
-		for _, at := range []string{t.StartedAt, t.FinishedAt} {
+		for _, at := range []string{t.StartedAt, t.FinishedAt, t.ActiveStartedAt} {
 			if at != "" {
 				if _, err := time.Parse(time.RFC3339Nano, at); err != nil {
 					return false
@@ -221,6 +226,17 @@ func PostSharedTasks(ctx context.Context, c Connection, tasks []SharedTask) ([]P
 	var out sharedResponse
 	client := pinnedClient(c.Fingerprint)
 	code, err := call(ctx, client, http.MethodPost, c.Address, "/v1/tasks", c.DeviceKey, sharedRequest{Tasks: tasks}, &out)
+	// 1.0.41 rejects unknown fields but understands all earlier chat and
+	// editing fields. Preserve those when downgrading a refused snapshot.
+	if err == nil && code == http.StatusBadRequest && validSharedTasks(tasks) &&
+		slices.ContainsFunc(tasks, func(t SharedTask) bool { return t.ActiveDurationMS != nil || t.ActiveStartedAt != "" }) {
+		tasks = slices.Clone(tasks)
+		for i := range tasks {
+			tasks[i].ActiveDurationMS, tasks[i].ActiveStartedAt = nil, ""
+		}
+		out = sharedResponse{}
+		code, err = call(ctx, client, http.MethodPost, c.Address, "/v1/tasks", c.DeviceKey, sharedRequest{Tasks: tasks}, &out)
+	}
 	if err == nil && code == http.StatusBadRequest && validSharedTasks(tasks) {
 		if slices.ContainsFunc(tasks, func(t SharedTask) bool { return t.ChatWrite }) {
 			tasks = slices.Clone(tasks)

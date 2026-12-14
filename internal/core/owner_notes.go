@@ -201,7 +201,10 @@ func holdForOwnerNotes(tx *sql.Tx, t Task, r TaskRun) (bool, error) {
 	if err := insertTaskRun(tx, t.ID, r.Ordinal+1, "note", ""); err != nil {
 		return false, err
 	}
-	return true, setTaskState(tx, t.ID, "running", "the owner wrote while it worked; the same conversation continues")
+	if err := setTaskState(tx, t.ID, "running", "the owner wrote while it worked; the same conversation continues"); err != nil {
+		return false, err
+	}
+	return true, reportTaskTiming(tx, r.ID, taskRunPaused)
 }
 
 // ownerNotesOf is the owner's notes delivered with a run, oldest first.

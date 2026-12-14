@@ -46,6 +46,19 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       }
       if (endpoint.startsWith('/api/')) {
         const fixture = reply(url,url.searchParams.get('project') || 'game',projects);
+        if (endpoint === '/api/server') {
+          fixture.host.running=true;
+          const peer=fixture.peers.find(p=>p.id==='pc1');
+          peer.agents.push({agent:'local',models:['la-fixture[effort=high]','la-api','la-legacy','la-proxy']});
+          peer.local_agents=[{id:'la-fixture',name:'Ревью',harness:'opencode'},
+            {id:'la-api',name:'Сервер',harness:'qwen-code',model:'api-model'},
+            {id:'la-legacy',name:'Старая версия'},
+            {id:'la-proxy',name:'Другая машина',network_endpoint:'net:host:ep',harness:'kotel'}];
+          peer.local_models=[
+            {name:'Qwen3',model:'Qwen3-4B-Q4_K_M',engine:'llama.cpp',mode:'managed',memory_mode:'vram+kv-ram',context_window:65536,agent_ids:['la-fixture']},
+            {name:'API',engine:'custom',mode:'remote',memory_mode:'vram',agent_ids:['la-api']},
+            {name:'Legacy',engine:'llama.cpp',mode:'managed',agent_ids:['la-legacy']}];
+        }
         if (endpoint === '/api/window') {
           fixture.agents[0].cli = '/fictional/codex';
           fixture.agents=[...fixture.agents,{agent:'local',models:['la-fixture[effort=high]',...Array.from({length:24},(_,i)=>'la-list-'+i)]}];
@@ -71,14 +84,29 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const modelOption = id => page.locator('#task-draft-model-menu [role=option]').filter({hasText:id});
     // A periodic inventory refresh must not dismiss the new-task picker,
     // lose a filter, move the scroll position or allow a stale choice.
-    const updateRuntime=state=>page.evaluate(state=>window.__kotelLocalAPI.setLocalAgentNames(
+    const updateRuntime=(state,memory='ram')=>page.evaluate(([state,memory])=>window.__kotelLocalAPI.setLocalAgentNames(
       [{id:'la-fixture',name:'Fixture',endpoint_id:'ep'}],
-      [{id:'ep',mode:'managed',runtime_state:state,load_policy:'manual'}]),state);
+      [{id:'ep',mode:'managed',engine:'llama.cpp',model_path:'/private/Qwen3.gguf',memory_mode:memory,effective_context_window:32768,
+        runtime_state:state,load_policy:'manual'}]),[state,memory]);
     await updateRuntime('unloaded');
     const modelMenu=page.locator('#task-draft-model-menu');
     const draftSearch=modelMenu.locator('input');
     const draftList=modelMenu.locator('[role="listbox"]');
     await page.locator('[aria-controls="task-draft-model-menu"]').click();
+    const tooltip=page.locator('.am-button-tooltip:visible');
+    const fixtureOption=modelMenu.getByRole('option',{name:/Fixture/});
+    await fixtureOption.hover();
+    assert.equal(await tooltip.innerText(),'Модель — Qwen3\nКомпьютер — Мак\nДвижок — llama.cpp\nХарнесс — Kotel Harness\nРазмещение — Только RAM\nКонтекстное окно — 32\u00a0768 токенов');
+    for(const [mode,expected] of [['vram','Только VRAM'],['vram+ram','VRAM и RAM']]){
+      await updateRuntime('unloaded',mode);
+      assert((await fixtureOption.getAttribute('aria-description')).includes('Размещение — '+expected+'\n'));
+    }
+    await page.evaluate(()=>window.__kotelLocalAPI.setLocalAgentNames(
+      [{id:'la-fixture',name:'Fixture',endpoint_id:'net:pc1:shared',harness:'opencode'}],[],
+      [{id:'shared',computer:'pc1',computer_name:'ПК-1',name:'Qwen3',mode:'managed',engine:'llama.cpp',memory_mode:'ram',shared:false}]));
+    assert(await fixtureOption.isDisabled());
+    assert.match(await fixtureOption.getAttribute('aria-description'),/Компьютер — Мак.*Сервер модели — ПК-1.*OpenCode.*Только RAM/s);
+    await updateRuntime('unloaded');
     await draftSearch.fill('Kotel');
     const scrolled=await draftList.evaluate(list=>{list.scrollTop=120;return list.scrollTop;});
     assert(scrolled>0);
@@ -96,6 +124,27 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.keyboard.press('Enter');
     assert.equal(await model.inputValue(),'local:la-fixture[effort=high]');
     assert.equal(await modelMenu.isVisible(),false);
+
+    const trigger=page.locator('[aria-controls="task-draft-model-menu"]');
+    assert.match(await trigger.getAttribute('aria-description'),/Только RAM/);
+    await computer.selectOption('pc1',{force:true});
+    await trigger.click();
+    await draftSearch.fill('Kotel');
+    const peerRow=modelOption('Ревью');
+    await peerRow.hover();
+    const peerHint='Модель — Qwen3-4B-Q4_K_M\nКомпьютер — ПК-1\nДвижок — llama.cpp\nХарнесс — OpenCode\nРазмещение — Модель в VRAM, контекст в RAM\nКонтекстное окно — 65\u00a0536 токенов';
+    await page.locator('.am-button-tooltip:visible').filter({hasText:'OpenCode'}).waitFor();
+    assert.equal(await tooltip.innerText(),peerHint);
+    if(process.env.SCREENSHOT_DIR)await page.screenshot({animations:'disabled',path:path.join(process.env.SCREENSHOT_DIR,process.env.BROWSER_ENGINE+'-model.png')});
+    assert.match(await modelOption('Другая машина').getAttribute('aria-description'),/Qwen3.*Компьютер — ПК-1.*Сервер модели — Мак.*llama.cpp.*Только RAM/s);
+    const apiHint=await modelOption('Сервер').getAttribute('aria-description');
+    assert.match(apiHint,/api-model.*OpenAI API.*Qwen Code.*Нет данных/s);
+    assert.doesNotMatch(apiHint,/VRAM/);
+    assert.match(await modelOption('Старая версия').getAttribute('aria-description'),/Харнесс — Нет данных.*Размещение — Нет данных.*Контекстное окно — Нет данных/s);
+    await peerRow.click();
+    assert.equal(await trigger.getAttribute('aria-description'),peerHint);
+    await computer.selectOption('',{force:true});
+    assert.match(await trigger.getAttribute('aria-description'),/Kotel Harness/);
 
     const checkRoute = async (selection, target, confirmed) => {
       await input.fill('');

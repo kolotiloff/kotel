@@ -1886,3 +1886,155 @@ A large skill inventory used most of the input on a two-step file read. Above 8 
 ## D-425 — Separate idle model polls from connection failures (T-476)
 
 Renew the host poll without a delay only when the request was written, the caller is still active and the transport timed out waiting for a response. Go 1.22 exposes this condition through the network timeout interface. Keep the normal error path for failures before the write, caller deadlines, cancellation and incomplete job bodies. Never repeat a model generation on an uncertain result.
+
+## D-426 — Sum active task time across runs (T-477)
+
+2026-12-13, the owner reported that resuming a task hours later inflated its work time. Sum the recorded intervals of completed worker runs. Count a running interval from the observed launch of the current attempt. Exclude time awaiting an answer, waiting to launch, or sitting idle between attempts. The archive, task status, statistics, and export use the same total. The work disclosure may show its individual verified run time.
+
+The executor sends cumulative active time and the completed report's individual run time to the origin. A remote live clock starts when the origin observes the launch. The completion replaces that reading with the measured total. Existing local records can be recalculated from their run history. Legacy remote wall-clock totals and estimates based on received progress cannot supply active time. An interrupted run with an unknown end does not supply a measurable interval. This revises the duration rules in D-166 and D-171.
+
+## D-427 — Measure external harness requests at the worker boundary (T-479 through T-481)
+
+2026-12-13. External CLI events can arrive after inference, aggregate multiple calls or omit the context and first-token measurements. Route each external run through an authenticated ephemeral loopback listener for chat completions. Give the CLI a random run key and apply the configured credential upstream. Stream the response through, observe completion and usage, and reuse the worker journal and paired task telemetry. Never replay a request on an ambiguous failure.
+
+Use the latest measured request for occupancy and the configured capacity when known. Keep per-call statistics separate from session sums. A tool request is provisional until the CLI supplies an outcome. Limit public details to normalized actions, bounded workspace-relative paths, command names and selected subcommands. Preserve private command arguments, tool results, stderr and reasoning outside the shared transcript. Use fixed failure categories. Keep read-only shared history distinct from the paired task feed.
+
+Keep each OpenCode home isolated. Use only the project skill catalog in owner chats and prevent repeated optional npm downloads in the disposable OpenCode configuration directory. Do not set a process-wide npm offline flag or share one writable plugin directory across projects.
+
+## D-428 — Measure elapsed benchmark time on the coordinator (T-487)
+
+2026-12-13. Keep high-precision UTC boundaries in the existing run and trial columns. Derive elapsed time from those boundaries so reopened reports and paged history agree. Keep worker time for throughput. Use the union of recorded intervals per suite, since computers execute concurrently and repeats can be separated by other suites. Reserve the full start-to-finish interval for the entire run. Mark legacy approximations without rewriting history.
+
+Show each active computer's current trial in one progress card. Wait for a terminal result before warning about missing scores. Keep the plain-language description beside the suite name and the task count at the right edge.
+
+## D-429 — Show configured model placement and the selected harness (T-488)
+
+2026-12-14. Keep the model name editable and suggest the filename stem or API model ID. In Settings, place the memory mode in parentheses immediately after the engine, followed by sharing and activity. Show the complete line and context size in tokens on hover. Use the launch default for managed engines that receive a context argument and preserve the blank automatic setting in the editor. List the model and harness under each agent.
+
+Use the selected computer's inventory to resolve local agent IDs. Show the worker and, for a network binding, the model server separately. Display configured llama.cpp placement. A server API or an older peer may have no placement data. Never infer placement from the device or the model name. Keep missing harnesses unknown on older peers. Current workers explicitly advertise the built-in harness.
+
+The optional presence fields carry a harness ID, memory mode, context size and an existing network binding ID. If an older broker refuses these fields, drop them first and preserve supported inventory and reasoning levels. These details have no effect on task eligibility or execution.
+
+## D-430 — Let Settings navigation identify the active section (T-489)
+
+2026-12-14. In the Settings dialog the selected navigation item already identifies the active section. Keep the section heading available to assistive technology and preserve the references from the project and network cards. Use the existing visually hidden class so the first control follows the same inset as the benchmark settings. Keep the dialog title, card headings, and standalone screens unchanged. D-432 supersedes the dialog title rule at narrow widths.
+
+## D-431 — Keep owner permissions together (T-490)
+
+2026-12-14. Put Permissions between Network and Benchmarks. Keep the local full-access control in its own card and group incoming task acceptance, full access for network tasks and log sharing under My network. The controls keep their existing scopes and saved values. Opening the page makes no permission changes. Put a divider between adjacent settings rows only. A group heading and its first row share the card without a divider.
+
+## D-432 — Show Settings sections on demand in narrow windows (T-490)
+
+2026-12-14. At 620 px and below, use the dialog header for the current section name and a menu button. Show the same navigation over the page so opening the menu preserves the content position and the available sections match the desktop. Dismiss it on selection, a second tap, a tap on the shade or Escape. Keep the normal sidebar above 620 px.
+
+## D-433 — Use the installed trust key for private paired checks (T-491)
+
+2026-12-14. Prepare a signed build from a committed tree on the developer Mac and send it through the existing paired updater. Keep the distribution key in the Keychain. Never switch a regular receiver to a pilot launcher as a prerequisite. The version guard distinguishes the pilot sequence from distribution previews beginning at 1.0.42-preview.272. The receiver still verifies both signatures, target, version and build, and waits for active tasks. A transfer is complete only after the recipient reports the requested version. Verify task execution separately. A public release check must leave queued private packages alone. The sender keeps the signed version for each digest and rejects a completion for a different or unconfirmed version.
+
+## D-434 — Keep runtime identities stable and expose incomplete results (T-491)
+
+2026-12-14. Show NInfer as the engine name. Retain the existing protocol and storage key so model configurations, prior runs and older peers remain readable. Partial benchmark rows show solved and scored attempts plus execution errors. Keep the existing complete-matrix requirement for a final ranking. Distinguish a missing result from an unreadable, oversized, non-regular or incorrectly encoded file. Keep the grading rules and the path-free diagnostics.
+
+## D-435 — Distinguish a restored membership from a failed check (T-491)
+
+2026-12-14. A paired client can restore its saved connection before the broker responds. While there is no response, check timestamp or error, show a neutral checking state in the local row and the connection section. Keep confirmed errors and the offline indicator. Other computers still use their own presence and contact ages. This does not change routing, eligibility or authorization.
+
+## D-436 — Keep dataset submission and observed steps consistent across harnesses (T-491)
+
+2026-12-14. Give each external CLI its own file tool name for dataset submissions. Keep the same exercise and file verifier. Exclude regular work, read-only requests and endpoint probes from the instruction. Use the observed model calls for step totals even if the CLI has no final event. Fall back to the CLI count only when there are no observed calls. Preserve an advertised remote context capacity and leave a missing capacity unknown. Report proxy failures without copying the broker address or device identifiers into new history.
+
+## D-437 — Preserve shared tasks when the broker predates active timing (T-491)
+
+2026-12-14. The 1.0.41 broker strictly decodes shared task lists. New clients post the complete snapshot first. Only after an explicit HTTP 400 on a locally valid list with active timing, send a copy without the two optional active-time fields before applying older compatibility steps. Keep the original snapshot, chat permissions, edits, model and launch information. Never resubmit an assignment or assume a lost response means rejection.
+
+## D-438 — Finish the response at the stream terminator and record completion before display (T-492, T-493)
+
+2026-12-14. Return a successfully decoded SSE response at its end marker, even if the upstream keeps the connection open. Forward undecodable streams without reissuing a request. Keep the durable intent before a tool or external process runs. Write adjacent result and history entries with one sync before reporting success. Close a started CLI command with a failed event on launch or journal failure. The command status alone never resolves an uncertain intent. See the [timing checks](reports/2026-12-14-t492-harnesses.md#stream-and-journal).
+
+## D-439 — Deliver the Qwen Code request on stdin and classify file submissions separately (T-494)
+
+2026-12-14. A piped task already starts Qwen Code 0.30.0 headlessly. Drop the additional prompt and describe its file arguments for dataset work. Keep the isolated workspace, approval mode, step limits and independent file verifier. Explain a reply without a result file in history and retain its zero score. Model inactivity remains distinct from the trial budget and owner cancellation. No automatic retry.
+
+## D-440 — Identify the BFCL instruction revision in the suite version (T-494)
+
+2026-12-14. The restriction against running the supplied functions applies to the simulation. It must still be clear that the participant needs to write the result file. Append `+prompt2` to the BFCL suite revision so the repeat and comparison checks distinguish the new wording. Preserve the source revision, data, answer contract, verifier and v4 scores. Other suites retain their existing versions. See [paired controls](reports/2026-12-14-t492-harnesses.md#bfcl-instruction-check).
+
+## D-441 — Preserve an external benchmark's model transport error (T-493, T-494)
+
+2026-12-14. Some external CLIs can keep issuing requests after a gateway error until the trial deadline. End only the benchmark child process when opening the upstream model request fails or returns HTTP 5xx. Preserve the first cancellation cause without disclosing the upstream body. The parent can record an unscored execution error and proceed to the next trial. Ordinary chats and their approval rules remain unchanged. See the [interrupted controls](reports/2026-12-14-t492-harnesses.md#runner-checks-interrupted-by-sleep).
+
+## D-442 — Finish a built-in dataset trial on file submission (T-493, T-494)
+
+2026-12-14. A paired Qwen 3 task left an answer file but consumed all 15 steps. The isolated built-in dataset tool can only write `answer.json`. Its first successful write now ends execution after the journal and command events. No extra acknowledgment turn, correction after submission or chat fallback. Rejected writes can still be corrected. The independent verifier grades the unmodified file, even when malformed. This is a change to the built-in harness behavior. Ordinary agents, external harnesses and text-only probes retain their own completion rules.
+
+## D-443 — Limit the external file exercise tool set (T-492, T-494)
+
+2026-12-14. For full-access file exercises in isolated workspaces use the resolved CLI version to select a smaller tool configuration. OpenCode 1.19.6 and later use a file submission prompt with read and edit permissions and a default deny rule. Qwen Code 0.30.0 and later exclude unrelated tools and deferred discovery while retaining the native system prompt, safe mode and approvals. Both tested versions exposed read, write and edit. This is a harness configuration change. Keep the same independent verifier and record the build when comparing results. Older or unknown versions keep their CLI options. See the [controls](reports/2026-12-14-t492-external.md).
+
+## D-444 — Measure startup on the executor and preserve uncertainty (T-493)
+
+2026-12-14. The first external request carries elapsed milliseconds from the start of loopback setup. Receipt times on the other machine can coincide, so older records with no measurement stay blank. A late tool confirmation updates its own step while the highest step number controls current activity. When execution stops or moves on without a confirmation, retain the request with an unconfirmed label. A pending write alone cannot establish that a file changed.
+
+## D-445 — Separate the first owner request from task metadata (T-492, T-493)
+
+2026-12-14. Present the initial direct request last with its original line breaks. Omit a title that merely repeats the first line or its abbreviated prefix. Keep distinct titles, project rules, holds and other metadata in the context. Use the same receipt and single read for all three harnesses. Preserve structured briefs for continuations, notes, held drafts and coordinator work. Keep the tool response, benchmark input and response grading unchanged. See the [owner controls](reports/2026-12-14-t492-windows.md#direct-owner-request-experiment).
+
+## D-446 — Keep response timings visible without tool activity (T-493)
+
+2026-12-14. Successful text-only answers have no tool disclosure. Use the existing external command events to show startup and the latest measured request in the Steps panel alongside the first-token metrics. An invocation without timings clears the line. Never estimate worker time using network receipt times or create a tool action for a text reply.
+
+## D-447 — Distinguish BFCL call counts from malformed files (T-494)
+
+2026-12-14. A well-formed list with extra or missing proposed calls still scores zero. Store only the submitted and expected counts in the verifier note. Keep older ambiguous notes generic in the window. Do not infer a cause from a potentially truncated response preview or change historical scores. Preserve matching for equivalent options and unordered calls. See the [replay of saved values](reports/2026-12-14-t492-answer-checks.md#file-grading-and-history).
+
+## D-448 — Measure both CLI paths on the actual worker (T-492)
+
+2026-12-14. Only an explicit acceptance build with the `kotel_harness_check` tag registers `/harness-check qwen3 read` and `/harness-check qwen3 absolute`. The latter puts the exact fixture filename into the request. A fresh full-access owner task on the selected external harness runs four alternating pairs of synthetic file reads with fresh sessions. Only a local managed Qwen3-4B-Q4_K_M llama.cpp endpoint without a secret qualifies. The direct path launches the installed CLI against that loopback endpoint. The integrated path uses the same CLI and prompt via Run, the monitor and an isolated journal. Timing excludes delivery of the outer task. No user-supplied fixture, executable, arguments or paths. Never enable this tag for distribution. Keep the installed model and project files unchanged.
+
+## D-449 — Preserve evidence at the trial deadline (T-494)
+
+2026-12-14. Record whether the isolated file exercise has a regular answer.json after the executor stops at its own time limit. Never follow links, read a partial answer, imply a timely write, grade it or change cancellation and provider error handling. Historical timeouts without this observation stay unknown.
+
+## D-450 — Give local Qwen Code the Windows directory prefix (T-492)
+
+2026-12-14. In full-access owner chat with a managed local endpoint, supply the Windows drive directory as a JSON-quoted prefix with forward slashes. Qwen Code requires absolute paths. Do not add the prefix for network endpoints, UNC paths, other platforms, benchmark submissions or other harnesses. On Windows 281 all eight Qwen 3 launches returned the current value with a relative filename in the user request. The previous eight launches on 280 reported read errors on both routes. No CLI upgrade or grading change.
+
+## D-451 — Send committed task messages during periodic broker reads (T-492)
+
+2026-12-14. Let the network loop send one bounded batch on an outbox wake while the HTTP inbox or periodic task-list fetch waits. The same loop still owns both durable cursors, applies the response only after joining the fetch, and keeps normal per-recipient order, operation IDs and acknowledgement rules. No extra polls, speculative launches or new retries. Keep the fairness read between send batches synchronous. Task edits still refresh the catalog before sending their receipt. Applies to every task provider.
+
+## D-452 — Resolve the paired NInfer model during CLI startup (T-492)
+
+2026-12-14. For external OpenCode and Qwen Code runs over the paired NInfer proxy, give the isolated CLI its ordinary stdin immediately after the journal intent. Qwen Code 0.30.0 stops waiting for initial pipe data after 500 ms. Resolve the runtime ID once per launch in parallel and hold inference at the authenticated loopback handler until selection succeeds. Only replace the top-level private model alias. Preserve the rest of the payload and the paired 8 MiB bound. Reject missing, unexpected or duplicate selectors and stop on ambiguous discovery. Never cache the ID across runs or replay a failed inference. Count the first step when the proxy forwards the request. Other engines, local endpoints, built-in execution and cloud agents retain their existing paths.
+
+## D-453 — Compare NInfer on the Windows worker (T-492)
+
+2026-12-14. Extend the private D-448 acceptance tag with two explicit Qwen 4 NInfer read commands for the managed local Qwen4-35B-A3B IQ4_XS NInfer v3 artifact. Require the matching runtime ID and the existing loopback and access restrictions. Resolve the model for each direct launch as the integrated runner does. Preserve the Qwen 3 scope. Remove the diagnostic command from the installed client after measurement by sending a newer untagged private build. No public release.
+
+## D-454 — Grade native multi-step repairs on the executor (T-493)
+
+The owner wants to compare the three harnesses on PC-1 with Qwen 4 via NInfer. Keep the D-453 private build gate and require a fresh owner task, the managed loopback model and a fixed case. Use a fresh directory and session per trial. No paths or commands come from the request. Test two public examples and six withheld cases against the submitted JavaScript in a separate permission-restricted Node process. Check the original tests and contract separately. Record the runner time before grading, request count and cumulative usage. Include delivery time separately. Rotate order and keep failures. These are task-level measurements, not a benchmark ranking or proof of UI step fidelity. Remove the tag with a signed paired update.
+
+## D-455 — Probe the longer NInfer window without migrating profiles (T-500)
+
+The owner requested a 128 Ki-token trial on the existing GPU. With both private check tags, a manual load of the stopped, exact managed artifact can request 131,072 tokens for both NInfer limits. A fresh Kotel owner check sends a synthetic long prompt with random markers and records only usage, match flags and elapsed time. Check actual prompt usage before claiming capacity. Do not infer memory headroom or autonomous performance from launch or recall alone. Do not change the saved window, endpoint, default build or model placement.
+
+## D-456 — Separate presence from packet delivery (T-497, T-498)
+
+Update the roster from current broker status on a separate clock even while delivery waits. Serialize roster writes and recheck the network identity. Keep the existing 45-second freshness threshold. The single sender may deliver task frames ahead of queued package data, with update control and unknown frames acting as barriers. Send one chunk at a time and yield. Preserve operation IDs, delivery receipts and the sole durable inbox cursor.
+
+## D-457 — Keep recent evidence and measure correction cost (T-493, T-500, T-501)
+
+Retain the beginning and latest evidence in long compaction inputs. Always read the requested range from disk before replacing an identical second large result still visible to the model with a short reference. Compare a new scheduling repair using the same harnesses. Only a known, completed private built-in run with failing public examples can enter one additional repair turn, with three tool steps and space for one summary. Never disclose hidden grades to the model. No automatic correction mode in the shipping build.
+
+## D-458 — Remove managed external harness packages locally (T-496)
+
+Use the existing confirmation dialog. Only allow installed external packages, excluding bundled Kotel, shared runtimes, agent settings and global installations. Check active work, benchmarks and installation before detaching a package. A rename failure leaves the original installation intact.
+
+## D-459 — Keep installation identity during visible naming changes (T-502)
+
+Use Kotel for the Mac executable and bundle metadata, new feedback exports, diagnostic labels and new broker certificate display names. Keep existing signer, bundle identifier, network identity and established profile locations. Use NInfer in local and paired benchmark captions. Retain the legacy key when communicating with deployed peers and reading their profiles. A Windows path cutover requires D-118 and D-248 continuity checks.
+
+## D-460 — Keep the final harness outcome tied to the newest request (T-493)
+
+A streaming client can see the end marker and submit its next request before the proxy records usage. Keep the delivery path streaming. Record counters from every completed response while letting only the most recently started request set the final tool, reply and connection state. Verify request starts and usage observations independently, including a deliberately late older response after a success or an interruption.

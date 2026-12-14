@@ -103,6 +103,7 @@ type Supervisor struct {
 	starting             atomic.Bool
 	codex                codexOwners
 	localRT              localEngineManager
+	localSettingsVersion atomic.Uint64
 	modelProxy           modelProxyState
 	benchMu              sync.Mutex
 	benchStore           *benchmarks.Store

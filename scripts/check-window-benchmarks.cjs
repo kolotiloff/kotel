@@ -31,17 +31,17 @@ const errors = [];
     const sharedReads=[];
     let createFixture;
     let wrongModel=false,modelCommands=0;
-    const network_models=[{id:'e',name:'Server',shared:true,mode:'managed',state:'loaded',online:true,computer:'pc',computer_name:'Peer'},
+    const network_models=[{id:'e',name:'Server',shared:true,engine:'llama.cpp',memory_mode:'ram',context_window:65536,active_tasks:2,mode:'managed',state:'loaded',online:true,computer:'pc',computer_name:'Peer'},
       {id:'private',name:'Other',shared:true,share_scope:'team',computer:'pc',computer_name:'Peer'}];
     const saved_bindings=[{id:'net:pc:e',name:'Server (Peer)',reasoning_levels:'low,deep_2'}];
     let savedAgent={id:'a-local',name:'Ревью',endpoint_id:'m',effort:'custom'};
     let probeResult={ok:true,tool_calling_ok:true,ttft_ms:5472,tokens_per_sec:67.4};
     let savedModel={id:'m',name:'Fixture',mode:'managed',engine:'llama.cpp',base_url:'http://127.0.0.1:45200',
-      model_path:'/fixture/model.gguf',context_window:0,runtime_state:'loaded',auto_load_blocked:true,
+      model_path:'/fixture/model.gguf',share_scope:'my_network',memory_mode:'vram+kv-ram',context_window:0,effective_context_window:32768,runtime_state:'loaded',auto_load_blocked:true,
       effort_presets:[{id:'custom',name:'Review',max_steps:37,step_timeout_s:77,require_diff_review:true}]};
     let releaseReport,networkFailure=false;
     const reportReady=new Promise(resolve=>{releaseReport=resolve;});
-    let downloading=false,active=null,started=0,cancelled=0,historyReads=0;
+    let removals=0,downloading=false,active=null,started=0,cancelled=0,historyReads=0;
     let progressReads=0,rosterReads=0,downloadCancels=0;
     const completed={...run,id:'old',status:'completed',participants:participants.slice(0,1),errors:{}};
     const early={...completed,id:'legacy',kotel_version:'1.0.38',grader_version:undefined,finished_at:run.created_at,
@@ -76,8 +76,17 @@ const errors = [];
         if (query.has('offset')) {
           const offset = Number(query.get('offset'));
           const trial = {benchmark_id:'crux',case_id:'case_'+offset,participant_id:'a',participant_label:'Sample',status:'passed',
-            score:100,steps:3,input_tokens:100,output_tokens:10,duration_ms:2000,question:'f(5)'};
-          return route.fulfill({json:{ok:true,result:{id:'public',trials:[trial],next_offset:offset ? 0 : 50}}});
+            score:100,steps:3,input_tokens:100,output_tokens:10,duration_ms:2000,elapsed_ms:offset ? undefined : 3250,question:'f(5)\n'+'x'.repeat(500),response:'return '+ 'y'.repeat(500)};
+          if (offset) Object.assign(trial, {status:'failed',score:0,response:'',verifier_note:'chat reply without result file'});
+          const trials = [trial];
+          if (offset) {
+            const timedOut = {...trial,benchmark_id:'bfcl',steps:2,duration_ms:240001,error_text:'benchmark trial time limit (240 s)'};
+            trials.push({...timedOut,case_id:'late_file',verifier_note:'timeout with result file'},
+              {...timedOut,case_id:'no_file',verifier_note:'timeout without result file'},
+              {...trial,benchmark_id:'bfcl',case_id:'extra',verifier_note:'2/1 calls'},
+              {...trial,benchmark_id:'bfcl',case_id:'legacy',verifier_note:'invalid answer'});
+          }
+          return route.fulfill({json:{ok:true,result:{id:'public',trials,next_offset:offset ? 0 : 50}}});
         }
         legacyReads.push(query.get('id'));
         assert.equal(query.get('summary'),'1');
@@ -95,7 +104,7 @@ const errors = [];
         const id='live-'+(++started);
         const launched={...completed,grader_version:2,id,status:'running',scores:{},profile_name:payload.profile_name};
         runs.unshift(launched);
-        active={run_id:id,profile_name:payload.profile_name,current_label:'Codex gpt-6-luna[effort=high]',current_model:'gpt-6-luna[effort=high]',current_suite:'Формат документа',done_trials:0,total_trials:2};
+        active={run_id:id,started_at:new Date(Date.now()-65000).toISOString(),profile_name:payload.profile_name,current_label:'Codex gpt-6-luna[effort=high]',current_model:'gpt-6-luna[effort=high]',current_suite:'Формат документа',done_trials:0,total_trials:2};
         return route.fulfill({json:{ok:true,result:{run:launched,active}}});
       }
       if(p==='/api/benchmarks/cancel'){
@@ -115,6 +124,7 @@ const errors = [];
           if(networkFailure)return route.fulfill({status:503});
           const next=query.has('before');
           const sample={...run,profile_name:next?'Второй замер':'Первый замер',id:next?'r2':'r1',
+            elapsed_ms:80100,suite_timings:{first:{trials:2,elapsed_ms:38000,estimated:true},second:{trials:2,elapsed_ms:40000}},
             perf:{a:{gen_tok_s:42,prompt_tok_s:75375}},
             errors:{first:{b:'Ошибка выполнения'},second:{b:'Ошибка выполнения'}}};
           return route.fulfill({json:{ok:true,result:{runs:[sample],next:next?'':'r1'}}});
@@ -159,6 +169,11 @@ const errors = [];
         progressReads++;
         const downloads=downloading?{opencode:{download_id:'fixture',download_phase:'downloading',downloaded_bytes:76800,total_bytes:102400}}:{};
         return route.fulfill({json:{ok:true,result:{downloads}}});
+      }
+      if(p==='/api/harness-uninstall'){
+        assert.equal(route.request().postDataJSON().id,'qwen-code');
+        removals++;
+        return route.fulfill({json:{ok:true,result:[{id:'kotel',name:'Kotel Harness',state:'builtin'},{id:'qwen-code',name:'External',state:'not_installed'}]}});
       }
       if(p==='/api/local-agents')rosterReads++;
       if(p==='/api/local-agents')return route.fulfill({json:{ok:true,result:{
@@ -273,10 +288,60 @@ const errors = [];
     await page.selectOption('#notice-dismissal','manual',{force:true});
     await page.selectOption('#notice-dismissal','automatic',{force:true});
     await local();
+    const removeHarness=page.locator('#local-harness-list button[aria-label="Удалить External"]');
+    assert.equal(await page.locator('#local-harness-list button[aria-label^="Удалить"]').count(),1);
+    assert.equal(await removeHarness.locator('svg').count(),1);
+    await removeHarness.click();
+    await page.click('#confirm-cancel');
+    assert.equal(removals,0);
+    await removeHarness.click();
+    await page.click('#confirm-go');
+    await page.locator('#confirm-dialog').waitFor({state:'hidden'});
+    assert.equal(removals,1);
+    await page.locator('#local-harness-list button[aria-label="Установить External"]').waitFor();
+    await page.click('#agents-tab-cloud');
+    await page.click('#agents-tab-local');
     assert.equal(preferences['messenger-theme'],'dark');
     assert.equal(preferences['kotel-pane-layout'],'grid');
     assert.equal(Object.hasOwn(preferences,'kotel-conversation-audio'),false);
     assert.equal(preferences['messenger-notice-dismissal'],'automatic');
+    const notes=page.locator('#local-endpoints-roster .am-local-model-note');
+    await notes.first().waitFor();
+    assert.equal(await page.locator('#local-ep-engine option[value="qwen4_fast"]').textContent(),'NInfer');
+    assert.equal(await page.evaluate(()=>window.__kotelLocalAPI.engineLabel('qwen4_fast')),'NInfer');
+    const placementNote='llama.cpp (модель в VRAM, контекст в RAM), Моя сеть';
+    assert.equal(await notes.first().innerText(),placementNote);
+    assert.equal(await notes.nth(1).innerText(),'llama.cpp (только RAM), Активных задач: 2');
+    assert.equal(await page.innerText('#local-agents-roster .am-access-note'),'Fixture, Kotel Harness');
+    if(process.env.SCREENSHOT_DIR)await page.locator('#local-agents-section').screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-settings.png')});
+    await page.setViewportSize({width:490,height:690});
+    assert(await notes.first().evaluate(note=>note.scrollWidth>note.clientWidth&&getComputedStyle(note).textOverflow==='ellipsis'));
+    await notes.first().hover();
+    const fullPlacement=page.locator('.am-button-tooltip:visible').filter({hasText:placementNote});
+    await fullPlacement.waitFor();
+    assert.equal((await fullPlacement.innerText()).replace(/\u00a0/g,' '),'Модель — model\n'+placementNote+'\nКонтекстное окно — 32 768 токенов');
+    if(process.env.SCREENSHOT_DIR)await page.screenshot({animations:'disabled',path:path.join(process.env.SCREENSHOT_DIR,engine+'-narrow-placement.png')});
+    await page.locator('#local-endpoints-roster .am-provider-heading').nth(1).hover();
+    const remotePlacement=page.locator('.am-button-tooltip:visible').filter({hasText:'Модель — Server'});
+    assert.match(await remotePlacement.innerText(),/Контекстное окно — 65\s536 токенов/);
+    await page.setViewportSize(desktopSize);
+    await page.click('#local-endpoint-add');
+    const file=page.locator('#local-ep-model-path'),nameField=page.locator('#local-ep-name');
+    for(const [fileName,title] of [['/fixture/first.gguf','first'],['C:\\Models\\second.gguf','second'],['/fixture/third.gguf','Edited']]){
+      if(title==='Edited')await nameField.fill('Edited');
+      await file.fill(fileName);
+      await file.blur();
+      assert.equal(await nameField.inputValue(),title);
+    }
+    await page.click('#local-endpoint-close');
+    await page.click('#local-endpoint-add');
+    await page.click('#local-ep-tab-remote');
+    await page.fill('#local-ep-model','api-model');
+    assert.equal(await nameField.inputValue(),'api-model');
+    await nameField.fill('Review');
+    await page.fill('#local-ep-model','another-model');
+    assert.equal(await nameField.inputValue(),'Review');
+    await page.click('#local-endpoint-close');
     const probe=page.locator('#local-endpoints-roster [aria-label="Проверить скорость и инструменты"]');
     const result=page.locator('#notice-cards [data-key^=probe-]');
     await probe.click();
@@ -398,7 +463,7 @@ const errors = [];
     assert.equal(await page.locator('#local-ag-ep option[value="net:pc:private"]').count(),0);
     await page.click('#local-ag-save');
     await agentForm.waitFor({state:'hidden'});
-    await page.locator('#local-agents-roster').getByText('Server (Peer)',{exact:true}).waitFor();
+    await page.locator('#local-agents-roster').getByText('Server (Peer), Kotel Harness',{exact:true}).waitFor();
     // The remote result is newer than the last two inventory reads.
     const remoteSwitch=page.locator('#local-endpoints-roster [role=switch][aria-label^="Server "]');
     const refreshModels=async()=>{
@@ -481,6 +546,7 @@ const errors = [];
       ['Модель выгружена. Нет доступа через «Мою сеть»','Модель выгружена. Нет доступа через «Мою сеть»'],
       ['Загрузите модель на выбранном компьютере','Загрузите модель на выбранном компьютере'],
       ['benchmark trial time limit (240 s)','Превышен лимит на задание (4 мин)'],
+      ['Нет данных от модели в течение 120 с','Нет данных от модели в течение 120 с'],
       ['context deadline exceeded (240 s)','Время ожидания истекло через 4 мин'],
       ['Get "http://private/v1/models": context deadline exceeded','Сервер не успел передать список моделей'],
       ['Не удалось получить оценку модели-судьи','Не удалось получить оценку модели-судьи'],
@@ -492,6 +558,12 @@ const errors = [];
       ['stopped after 21 identical tool errors (private_action)','Не удалось выполнить действие после 21 попытки'],
       ['достигнут лимит шагов (37)','Агент исчерпал лимит шагов (37)'],
       ['reached step limit (90 steps)','Агент исчерпал лимит шагов (90)'],
+      ['Context size has been exceeded.', 'Запрос не поместился в контекстное окно модели'],
+      ['chat completions returned 502: удалённая модель недоступна: Post "https://private/v1/models/proxy/private": EOF','Соединение с удалённой моделью прервано'],
+      ['chat completions returned 502: удалённая модель недоступна: connection reset by peer','Соединение с удалённой моделью прервано'],
+      ['chat completions returned 502: Соединение с удалённой моделью прервано','Соединение с удалённой моделью прервано'],
+      ['chat completions returned 502: context canceled','Выполнение отменено'],
+      ['Post "https://private/v1/models/proxy/private": context deadline exceeded','Время ожидания истекло'],
       ['chat completions returned 429: /private','Сервер ограничил число запросов'],
       ['модель не вернула итоговый ответ','Модель не дала итогового ответа'],
       ['модель не подтвердила завершение ответа ("private")','Агент не подтвердил завершение задания'],
@@ -567,11 +639,25 @@ const errors = [];
     assert.equal(autoRequest.postDataJSON().profile_name,'Codex Luna 6 High — 2 задания');
     assert.equal(autoRequest.postDataJSON().note,'');
     await page.locator('#bench-live-banner').waitFor();
-    await page.locator('#bench-panel-bars .am-bench-status .am-activity-mark').waitFor();
+    await page.locator('#bench-live-title[data-kind=working] .am-activity-mark').waitFor();
+    assert.equal(await page.locator('#bench-panel-bars .am-bench-status').count(),0);
+    assert.match(await page.innerText('#bench-live-progress'),/0 \/ 2 за 1 мин/);
     const visibleReads=historyReads;
     active.current_suite='Проверка формата';
     await page.locator('#bench-live-detail').getByText(/Проверка формата/).waitFor();
     assert.equal(historyReads,visibleReads);
+    active.current_trials=[{label:'Qwen 3',computer:'Peer',suite:'Second',started_at:new Date(Date.now()-12000).toISOString()},
+      {label:'Qwen 3',computer:'Local',suite:'First',started_at:new Date(Date.now()-70000).toISOString().replace('Z','000000Z')}];
+    const clocks=page.locator('#bench-live-detail .am-bench-clock');
+    await clocks.nth(1).waitFor();
+    assert.match(await page.innerText('#bench-live-detail'),/Local, Qwen 3 — First[\s\S]*Peer, Qwen 3 — Second/);
+    assert.match(await clocks.first().innerText(),/1 мин/);
+    assert.doesNotMatch(await clocks.last().innerText(),/мин/);
+    const oldTime=await clocks.last().innerText();
+    await page.waitForFunction(old=>document.querySelectorAll('#bench-live-detail .am-bench-clock')[1]?.textContent!==old,oldTime);
+    assert.equal(historyReads,visibleReads);
+    if(process.env.SCREENSHOT_DIR)await page.locator('#bench-dialog').screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-timers.png')});
+    delete active.current_trials;
     active.current_suite='Формат документа';
     await page.click('#bench-close');
     let progress=page.locator('#notice-cards .am-notice-working');
@@ -616,6 +702,15 @@ const errors = [];
     await page.locator('#notice-cards .am-notice-warning').getByText('Бенчмарк завершён частично').waitFor();
     assert.equal(await progress.count(),0);
     await page.click('#notice-cards .am-notice-action');
+    for(const [id,name] of [['delete','Удалить'],['new','Запустить'],['rerun','Повторить']]){
+      const button=page.locator('#bench-'+id+'-btn');
+      assert.equal(await button.getAttribute('title'),name);
+      assert.equal(await button.getAttribute('aria-label'),name);
+      assert.equal(await button.locator('svg').isVisible(),true);
+    }
+    await page.click('#bench-delete-btn');
+    await page.locator('#confirm-title').getByText('Удалить результат бенчмарка?').waitFor();
+    await page.click('#confirm-cancel');
     await page.locator('#bench-rerun-btn').click();
     await page.locator('#bench-live-banner').waitFor();
     await page.click('#bench-close');
@@ -640,6 +735,10 @@ const errors = [];
       'Kotel '+longModel+' (MacBook, MLX, Kotel Harness, 50 шагов)',
       'Kotel Orion (MacBook, llama.cpp, OpenCode 1.2.3)'
     ];
+    runs.push({...tied,id:'incomplete',status:'partial',grader_version:4,participants:[
+      {id:'a',local:true,computer:'PC',label:'Sample (qwen4_fast, 50 шаг.)',engine:'qwen4_fast',work:{max_steps:50}}
+    ],scores:{},outcomes:{first:{a:{solved:1,scored:3,errors:2}},second:{a:{solved:0,scored:4}}},
+    errors:{first:{a:'context deadline exceeded'}}});
     runs.push({...tied,id:'text-only',participants:[
       {id:'a',local:true,label:'Orion High (llama.cpp)'},
       {id:'b',local:true,label:'Orion Medium (MLX)',sub:'MacBook, MLX'}
@@ -665,6 +764,10 @@ const errors = [];
     assert.equal(await page.locator('#bench-panel-bars .am-bench-missing, #bench-panel-bars .am-bench-status').count(),0);
     assert.match(await page.locator('.am-bench-summary-card').first().innerText(),/50\s*%/);
     assert.equal(await page.locator('#bench-compare-select option').count(),1);
+    await page.selectOption('#bench-run-select','incomplete',{force:true});
+    assert.deepEqual(await reasons().allTextContents(),['Решено 1/3 · Ошибок 2 · Время ожидания истекло','Решено 0/4']);
+    assert.equal(await page.locator('#bench-panel-bars .am-bench-bar-label').first().textContent(),'Kotel Sample (PC, NInfer, Kotel Harness, 50 шагов)');
+    assert.equal(await page.locator('#bench-panel-bars .am-bench-bar-val').count(),0);
     await page.selectOption('#bench-run-select','text-only',{force:true});
     assert.deepEqual(await page.locator('#bench-panel-bars .am-bench-group').first().locator('.am-bench-bar-label').allTextContents(),
       ['Kotel Orion High (llama.cpp)','Kotel Orion Medium (MacBook, MLX)']);
@@ -782,6 +885,7 @@ const errors = [];
     await pick('peer-2');
     await reportList.locator('.am-activity-mark').waitFor();
     assert.equal(await page.locator('#bench-new-btn').isVisible(),false);
+    assert.equal(await page.locator('#bench-delete-btn').isVisible(),false);
     releaseReport();
     await reportList.getByText('Первый замер',{exact:true}).waitFor();
     await reportList.getByRole('button',{name:'Показать ещё'}).click();
@@ -790,7 +894,9 @@ const errors = [];
     assert.equal(await reportList.getByRole('button',{name:'Повторить'}).count(),0);
     assert.equal(await reportList.locator('.am-bench-run-row').count(),2);
     await reportList.getByRole('button',{name:'Открыть'}).first().click();
-    await page.locator('#bench-panel-bars .am-bench-status').waitFor();
+    await page.locator('#bench-panel-bars .am-bench-status[data-kind=warning] .am-notice-icon').waitFor();
+    assert.match(await page.innerText('#bench-panel-bars'),/Попытки — 2 \/ 2 примерно за 38 с/);
+    assert.match(await page.innerText('#bench-panel-bars'),/Весь прогон — 4 \/ 4 за 1 мин 20 с/);
     assert.equal(await page.locator('#bench-rerun-btn').isVisible(),false);
     assert.deepEqual(legacyReads,['legacy'],'shared summaries must never fetch local trials');
     assert.deepEqual(await reasons().allTextContents(),['Не удалось выполнить задание','Не удалось выполнить задание']);
@@ -1124,8 +1230,9 @@ const errors = [];
     createFixture.categories = [{id:'all'}, {id:'crux',label:'Понимание кода'}, {id:'bfcl',label:'Вызов функций'},
       {id:'bbh',label:'Логика и язык'}, {id:'arc2',label:'Визуальные закономерности'}];
     createFixture.catalog = [['crux','CRUXEval-O',800],['bfcl','BFCL v4 (Python)',1000],['bbh','BIG-Bench Hard',6511],['arc2','ARC-AGI-2',120]]
-      .map(([id,name,count])=>({id,category:id,name,count}));
+      .map(([id,name,count])=>({id,category:id,name,count,desc:id==='crux'?'Предсказание результата Python':'Логика, язык и арифметика'}));
     createFixture.runs = [{...completed,id:'public',grader_version:4,benchmarks:['crux','bbh'],task_limit:-1,repeats:2,
+      elapsed_ms:3784000,suite_timings:{crux:{elapsed_ms:63000,trials:1600},bbh:{elapsed_ms:3720000,trials:13022}},
       counts:{crux:800,bbh:6511},scores:{crux:{a:0},bbh:{a:100}},
       outcomes:{crux:{a:{scored:1600,solved:0,stable:0,any_pass:0}},bbh:{a:{scored:13022,solved:13022,stable:6511,any_pass:6511}}}}];
     await page.setViewportSize({width:1120,height:825});
@@ -1134,8 +1241,8 @@ const errors = [];
     const gear=page.locator('#dataset-list [data-action=settings]');
     await gear.first().waitFor();
     const datasets=page.locator('#dataset-list');
-    assert.deepEqual(await page.locator('.am-settings-nav > [data-tab]').evaluateAll(tabs=>tabs.slice(-4).map(t=>t.dataset.tab)),
-      ['project','agents','server','datasets']);
+    assert.deepEqual(await page.locator('.am-settings-nav > [data-tab]').evaluateAll(tabs=>tabs.slice(-5).map(t=>t.dataset.tab)),
+      ['project','agents','server','permissions','datasets']);
     assert.doesNotMatch(await datasets.innerText(),/[·•]/);
     assert.equal(await datasets.locator('#pack-hle').innerText(),'Установлен, 5a81a4c7');
     assert.match(await datasets.locator('#pack-gpqa').innerText(),/^Не установлен, 12345678, /);
@@ -1185,12 +1292,60 @@ const errors = [];
     await page.locator('#bench-run-select option[value=public]').waitFor({state:'attached'});
     await page.click('[data-bench-mode=bars]');
     assert.match(await page.locator('.am-bench-summary-val').first().innerText(),/50\s*%/);
+    assert.equal(await page.locator('#bench-panel-bars .am-bench-status').count(),0);
+    const heading=page.locator('#bench-panel-bars .am-bench-group-name').first();
+    assert.equal(await heading.innerText(),'CRUXEval-O (Предсказание результата Python)');
+    assert.equal(await page.locator('#bench-panel-bars .am-bench-task-count').first().innerText(),'800 заданий');
+    for (const width of [760,1120]) {
+      await page.setViewportSize({width,height:825});
+      assert.ok(await heading.evaluate(node=>{
+        const title=getComputedStyle(node), description=getComputedStyle(node.querySelector('.am-muted'));
+        const count=node.nextElementSibling, row=node.parentElement;
+        return ['fontFamily','fontSize','fontWeight','lineHeight'].every(key=>title[key]===description[key] && title[key]===getComputedStyle(count)[key])
+          && Math.abs(count.getBoundingClientRect().right-row.getBoundingClientRect().right)<1
+          && node.getBoundingClientRect().right<count.getBoundingClientRect().left
+          && row.scrollWidth<=row.clientWidth+1;
+      }));
+    }
+    assert.match(await page.innerText('#bench-panel-bars'),/Попытки — 1600 \/ 1600 за 1 мин 3 с/);
+    assert.match(await page.innerText('#bench-panel-bars'),/Весь прогон — 14622 \/ 14622 за 1 ч 3 мин 4 с/);
+    if(process.env.SCREENSHOT_DIR)await page.locator('#bench-dialog').screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-totals.png')});
     await page.click('[data-bench-mode=history]');
+    assert.match(await page.innerText('#bench-panel-history'),/1 ч 3 мин 4 с/);
     await page.locator('#bench-panel-history').getByRole('button',{name:'Задания'}).click();
     await page.locator('.am-bench-trial summary').click();
+    assert.match(await page.locator('.am-bench-trial summary').innerText(),/3[,.]25 с/);
+    assert.match(await page.locator('.am-bench-trial').innerText(),/Время исполнителя 2 с/);
     assert.match(await page.locator('.am-bench-trial').innerText(),/f\(5\)/);
+    const viewportBeforeTrial=page.viewportSize();
+    for(const width of [760,1300]){
+      await page.setViewportSize({...viewportBeforeTrial,width});
+      const trial=page.locator('.am-bench-run-row .am-bench-trial[open]');
+      assert.match(await trial.innerText(),/return y/);
+      assert.ok(await trial.evaluate(node=>[node,...node.querySelectorAll('.am-bench-question'),node.closest('.am-bench-run-row')]
+        .every(el=>el.scrollWidth<=el.clientWidth+1)));
+    }
+    await page.setViewportSize(viewportBeforeTrial);
     await page.locator('#bench-panel-history .am-bench-chart-card button').last().click();
-    await page.locator('.am-bench-trial summary').getByText(/case_50/).waitFor();
+    const failedTrials = page.locator('.am-bench-trial');
+    const missingFile = failedTrials.filter({hasText:'case_50'});
+    await missingFile.locator('summary').waitFor();
+    assert.match(await missingFile.locator('summary').innerText(),/2 с/);
+    await missingFile.locator('summary').click();
+    assert.match(await missingFile.innerText(),/Агент ответил в чате, но не создал файл answer\.json/);
+    for (const [id,note] of [['late_file','После остановки найден файл answer.json. Ответ не проверялся'],['no_file','После остановки файл answer.json не найден']]) {
+      const row = failedTrials.filter({hasText:id});
+      assert.match(await row.locator('summary').innerText(),/Время истекло/);
+      await row.locator('summary').click();
+      assert.ok((await row.innerText()).includes(note));
+    }
+    const extraCall = failedTrials.filter({hasText:'extra'});
+    await extraCall.locator('summary').click();
+    assert.match(await extraCall.innerText(),/Количество вызовов — 2 вместо 1/);
+    assert.doesNotMatch(await extraCall.innerText(),/Неверный формат/);
+    const legacyCall = failedTrials.filter({hasText:'legacy'});
+    await legacyCall.locator('summary').click();
+    assert.match(await legacyCall.innerText(),/Неверный формат ответа или количество вызовов/);
     await page.click('#bench-new-btn');
     const checkOptions=async ids=>{
       const layout=await create.evaluate(modal=>{

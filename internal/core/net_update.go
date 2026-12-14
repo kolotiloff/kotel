@@ -12,6 +12,18 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 )
 
+// Pilot and regular preview builds use different sequences. A signed
+// 1.0.42-preview.272 can receive the next private package just like 1.0.41.
+func supportsPackageUpdate(version string) bool {
+	version = strings.TrimPrefix(version, "v")
+	if buildinfo.IsStable(version) {
+		return buildinfo.Older("1.0.40", version)
+	}
+	base, _, _ := strings.Cut(version, "-preview.")
+	n := buildinfo.LegacyBuild(version)
+	return n >= 474 || n >= 272 && buildinfo.Older("1.0.41", base)
+}
+
 // Updating another computer of the network (T-078, D-100, T-155, D-133).
 // The owner asks from the window, or the coordinator with update_messenger.
 // The request and the replies travel through the mailbox like the log
@@ -169,12 +181,12 @@ func (s *Store) requestUpdate(computer, project string, offer *updatePacket) (st
 		id = "upd-" + r[:16]
 		kind := "update_request"
 		if offer != nil {
-			if buildinfo.IsStable(p.Version) && !buildinfo.Older("1.0.40", p.Version) || buildinfo.LegacyBuild(p.Version) > 0 && buildinfo.LegacyBuild(p.Version) < 474 {
+			if !supportsPackageUpdate(p.Version) {
 				return fmt.Errorf("%w: сначала установите на этом компьютере версию с приёмом пакетов", ErrRejected)
 			}
 			id = "upd-p" + r[:16]
 			kind = packageOffer
-			if err := rememberOffer(tx, computer, id, offer.digests); err != nil {
+			if err := rememberOffer(tx, computer, id, offer.versions); err != nil {
 				return err
 			}
 		}
@@ -779,6 +791,16 @@ func storeUpdateRequest(tx *sql.Tx, from netLink, b netBody) error {
 func applyUpdateReply(tx *sql.Tx, from netLink, b netBody) error {
 	if !updateReplyStates[b.State] {
 		return nil
+	}
+	if b.State == UpdateDone && IsPackageUpdate(from.task) {
+		matches, err := packageReplyMatches(tx, from, b.Detail)
+		if err != nil {
+			return err
+		}
+		if !matches {
+			b.State = UpdateFailed
+			b.Text = "Компьютер не подтвердил установку отправленной версии. Проверьте его текущую версию."
+		}
 	}
 	cond := `state IN ('waiting','queued','updating')`
 	switch b.State {

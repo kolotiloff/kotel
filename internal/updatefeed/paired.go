@@ -272,13 +272,14 @@ func (c Channel) Activate(digest string, running int) (Manifest, error) {
 	return m, c.accept(m, e, data)
 }
 
-func (o Offer) Digests(key string) []string {
-	var out []string
+// Versions binds each verified archive digest to the version offered.
+func (o Offer) Versions(key string) map[string]string {
+	out := make(map[string]string)
 	for _, target := range targets {
 		if e, ok := o[target]; ok {
 			goos, arch, _ := strings.Cut(target, "-")
 			if m, err := verifyFor(key, e.Manifest, e.Signature, goos, arch); err == nil {
-				out = append(out, m.SHA256)
+				out[m.SHA256] = m.Version
 			}
 		}
 	}

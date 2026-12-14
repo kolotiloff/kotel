@@ -113,6 +113,8 @@ const base='http://127.0.0.1:18736/';
     await held.fulfill({status:503,json:{ok:false,state:'unconfirmed'}});
     await open('game-4');
     await page.locator('#answer-status').filter({hasText:/\S/}).waitFor();
+    const failureNotice=await page.locator('#answer-status').boundingBox();
+    assert.ok(failureNotice.y+failureNotice.height<=(await box.boundingBox()).y);
     assert.equal(await box.inputValue(),'Сохранить мой текст');
     assert.equal(await attachment.count(),1);
     assert.equal(notes.length,2);

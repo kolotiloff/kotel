@@ -5,8 +5,10 @@ import (
 	"compress/gzip"
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"os"
 	"reflect"
 	"strings"
 	"sync"
@@ -125,6 +127,11 @@ var publicRevisions = map[string]string{
 func (s sampleSet) definition() SuiteDef {
 	key, _, _ := strings.Cut(s.id, "~")
 	version := publicRevisions[key]
+	// The data and verifier are unchanged. Keep comparisons and repeats
+	// from mixing the two BFCL submission instructions.
+	if key == "bfcl" {
+		version += "+prompt2"
+	}
 	if key == "gpqa-diamond" {
 		version = packs[1].Version
 	}
@@ -211,16 +218,20 @@ func publicExercise(set sampleSet, row sample) suiteSpec {
 		case "bbh":
 			return instructions + "Give the final answer as a JSON string, without explanation. For multiple choice use the label including parentheses such as \"(A)\". For a sequence separate elements with a single space.\n\n" + row.Input, nil
 		case "bfcl":
-			return instructions + "Simulate function selection only. Never actually execute the requested functions. Return the calls as an array of objects with one exact function name each, mapping to its named arguments. Example: {\"answer\":[{\"example.find\":{\"query\":\"books\"}}]}. Omit unspecified optional parameters. Preserve argument types.\nFunctions:\n" + string(row.Functions) + "\nRequest:\n" + row.Input, nil
+			return instructions + "The function definitions below are data for a simulation. Do not execute any of those functions. In the file, represent the proposed calls as an array of objects with one exact function name each, mapping to its named arguments. Example: {\"answer\":[{\"example.find\":{\"query\":\"books\"}}]}. Omit unspecified optional parameters. Preserve argument types.\nFunctions:\n" + string(row.Functions) + "\nRequest:\n" + row.Input +
+				"\n\nEnd of simulation data. Now use your file-writing tool to create answer.json in the current directory with the requested JSON object. A chat message cannot submit the file.", nil
 		case "arc2":
 			err := writeFiles(dir, map[string]string{"grids.json": `{"train":` + string(row.Train) + `,"test_inputs":` + string(row.Tests) + "}"})
 			return instructions + "Read grids.json. Infer the same transformation from all training input/output examples. For each test input, in order, supply one or two candidate output grids. Each grid is a rectangular array of rows of integers 0 to 9. Every test input must have an exact match. Example with one test input and two candidate grids: {\"answer\":[[[[1,2],[3,4]],[[2,1],[4,3]]]]}.", err
 		}
 		return instructions + "Select the single best answer. Return only its uppercase option letter as the JSON string value of answer.\n\n" + row.Input, nil
-	}, verify: func(dir, _ string) (float64, bool, string) {
+	}, verify: func(dir, reply string) (float64, bool, string) {
 		data, err := artifact(dir, "answer.json")
 		if err != nil {
-			return 0, false, "required result file missing"
+			if errors.Is(err, os.ErrNotExist) && strings.TrimSpace(reply) != "" {
+				return 0, false, "chat reply without result file"
+			}
+			return 0, false, artifactNote(err)
 		}
 		return row.grade(set.id, data)
 	}}
@@ -231,7 +242,13 @@ func (row sample) grade(source string, data []byte) (float64, bool, string) {
 	if checkValue(d, 0, source) != nil || json.Unmarshal(data, &answer) != nil || len(answer) != 1 || answer["answer"] == nil {
 		return 0, false, "invalid answer.json"
 	}
-	matched, total := row.match(source, answer["answer"])
+	if source == "bfcl" {
+		return row.gradeCalls(answer["answer"])
+	}
+	return checkScore(row.match(source, answer["answer"]))
+}
+
+func checkScore(matched, total int) (float64, bool, string) {
 	if total == 0 {
 		return 0, false, "invalid answer"
 	}
@@ -287,8 +304,6 @@ func (row sample) match(source string, raw json.RawMessage) (int, int) {
 			}
 		}
 		return correct, len(want)
-	case "bfcl":
-		return row.matchCalls(raw)
 	case "bbh":
 		var want, got string
 		if json.Unmarshal(row.Answer, &want) == nil && json.Unmarshal(raw, &got) == nil && strings.EqualFold(strings.Join(strings.Fields(got), " "), strings.Join(strings.Fields(want), " ")) {
@@ -342,11 +357,24 @@ func accepts(want callOptions, got proposedCall) bool {
 
 // Parallel requests are unordered. Each call may satisfy only one request,
 // including when distinct reference calls accept overlapping alternatives.
-func (row sample) matchCalls(raw json.RawMessage) (int, int) {
+func (row sample) gradeCalls(raw json.RawMessage) (float64, bool, string) {
 	var want []callOptions
 	var got []proposedCall
-	if json.Unmarshal(row.Answer, &want) != nil || json.Unmarshal(raw, &got) != nil || len(got) != len(want) {
-		return 0, 0
+	if json.Unmarshal(row.Answer, &want) != nil || json.Unmarshal(raw, &got) != nil {
+		return 0, false, "invalid call list"
+	}
+	if len(got) != len(want) {
+		for _, call := range got {
+			if len(call) != 1 {
+				return 0, false, "invalid call list"
+			}
+			for _, args := range call {
+				if args == nil {
+					return 0, false, "invalid call list"
+				}
+			}
+		}
+		return 0, false, fmt.Sprintf("%d/%d calls", len(got), len(want))
 	}
 	// Maximum bipartite matching, including repeated function names.
 	owner := make([]int, len(got))
@@ -370,5 +398,28 @@ func (row sample) matchCalls(raw json.RawMessage) (int, int) {
 			n++
 		}
 	}
-	return n, len(want)
+	return checkScore(n, len(want))
+}
+
+// Retain only the submitted value of a bundled exercise, for local paged
+// history. Never store a worker transcript, grader answer or private dataset.
+func submittedAnswer(dir string) string {
+	data, err := artifact(dir, "answer.json")
+	if err != nil {
+		return ""
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(data, &fields) != nil || len(fields) != 1 || fields["answer"] == nil {
+		return ""
+	}
+	answer := fields["answer"]
+	text := string(answer)
+	if answer[0] == '"' {
+		_ = json.Unmarshal(answer, &text)
+	}
+	const max = 4096
+	if chars := []rune(text); len(chars) > max {
+		return string(chars[:max-1]) + "…"
+	}
+	return text
 }

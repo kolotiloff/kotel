@@ -54,7 +54,9 @@ func (s *Supervisor) autoUpdate() string {
 	if err != nil {
 		return "очередь обновления не читается: " + err.Error()
 	}
-	if (!on && !hasPending) || s.updateBusy() || (hasPending && pending.Target != "") {
+	// A paired package is bound to a signed digest. A public release
+	// lookup must never finish that request while the machine is busy.
+	if (!on && !hasPending) || s.updateBusy() || (hasPending && (pending.Target != "" || core.IsPackageUpdate(pending.ID))) {
 		return ""
 	}
 	a := &s.auto

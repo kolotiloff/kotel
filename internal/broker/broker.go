@@ -227,7 +227,7 @@ func writeCertificate(certPath, keyPath, id string) error {
 	}
 	template := &x509.Certificate{
 		SerialNumber:          serial,
-		Subject:               pkix.Name{CommonName: "Agent Messenger " + id},
+		Subject:               pkix.Name{CommonName: "Kotel " + id},
 		NotBefore:             time.Now().Add(-time.Hour),
 		NotAfter:              time.Now().AddDate(20, 0, 0),
 		KeyUsage:              x509.KeyUsageDigitalSignature,

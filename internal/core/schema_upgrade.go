@@ -107,6 +107,9 @@ var queueColumns = []schemaColumn{
 }
 
 var projectColumns = []schemaColumn{
+	{"tasks", "remote_active_duration_ms", "INTEGER"},
+	{"tasks", "remote_active_started_at", "TEXT"},
+	{"tasks", "remote_active_run_ordinal", "INTEGER NOT NULL DEFAULT 0"},
 	{"tasks", "remote_live_tokens", "INTEGER"},
 	{"tasks", "requested_access", "TEXT NOT NULL DEFAULT ''"},
 	{"tasks", "context_snapshot", "TEXT"},
@@ -115,6 +118,7 @@ var projectColumns = []schemaColumn{
 	{"tasks", "archive_state", "TEXT NOT NULL DEFAULT ''"},
 	{"tasks", "archive_version", "INTEGER NOT NULL DEFAULT 0"},
 	{"task_events", "report_file_changes", "TEXT NOT NULL DEFAULT ''"},
+	{"task_events", "run_duration_ms", "INTEGER"},
 	{"tasks", "soft_budget_min", "INTEGER NOT NULL DEFAULT 0"},
 	{"tasks", "soft_budget_tokens", "INTEGER NOT NULL DEFAULT 0"},
 	{"tasks", "hard_budget_min", "INTEGER NOT NULL DEFAULT 0"},

@@ -182,6 +182,8 @@ func (s *Supervisor) ComponentAction(ctx context.Context, cmd string, payload js
 		}
 	case "harness-check-updates":
 		return s.harnesses(checkCtx), nil
+	case "harness-uninstall":
+		return s.uninstallHarness(in.ID)
 	case "harness-install":
 		return s.installHarness(ctx, in.ID)
 	}

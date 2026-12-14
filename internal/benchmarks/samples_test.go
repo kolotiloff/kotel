@@ -12,6 +12,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestDatasetSnapshotDigests(t *testing.T) {
@@ -198,12 +199,16 @@ func TestHistoryPagedMetricsAndPrivacy(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	r, err := db.CreateRun(Run{Benchmarks: []string{"crux"}, TaskLimit: 101, Participants: []Participant{{ID: "a"}}})
+	start := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	r, err := db.CreateRun(Run{CreatedAt: start.Format(time.RFC3339), Benchmarks: []string{"crux"}, TaskLimit: 101, Participants: []Participant{{ID: "a"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for i, row := range publicSets[0].rows()[:101] {
-		tr := Trial{RunID: r.ID, ParticipantID: "a", BenchmarkID: "crux", CaseID: row.ID, Status: "passed", Score: 100, Passed: true}
+		tr := Trial{RunID: r.ID, ParticipantID: "a", BenchmarkID: "crux", CaseID: row.ID, Status: "passed", Score: 100, Passed: true, Response: "sample answer"}
+		at := start.Add(time.Duration(i)*time.Second + time.Millisecond)
+		tr.StartedAt = at.Format(time.RFC3339Nano)
+		tr.FinishedAt = at.Add(250 * time.Millisecond).Format(time.RFC3339Nano)
 		if i == 100 {
 			tr.Status = "failed"
 			tr.Passed = false
@@ -213,7 +218,7 @@ func TestHistoryPagedMetricsAndPrivacy(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err = db.UpdateRunStatus(r.ID, "completed", nowRFC3339()); err != nil {
+	if err = db.UpdateRunStatus(r.ID, "completed", start.Add(101*time.Second).Format(time.RFC3339)); err != nil {
 		t.Fatal(err)
 	}
 	got := map[string]bool{}
@@ -223,8 +228,14 @@ func TestHistoryPagedMetricsAndPrivacy(t *testing.T) {
 		if err != nil || !ok || page.Status != "completed" || len(page.Trials) != min(50, 101-offset) || o.Solved != 100 || o.MeanPoints != 99.5 || page.Scores["crux"]["a"] != 10000.0/101 {
 			t.Fatal(err, ok, offset, len(page.Trials), o)
 		}
+		if page.ElapsedMs != 101000 || page.SuiteTimings["crux"].ElapsedMs != 25250 || o.ElapsedMs != 25250 {
+			t.Fatal(offset, page.ElapsedMs, page.SuiteTimings, o)
+		}
 		for _, tr := range page.Trials {
-			if got[tr.CaseID] || tr.Question == "" {
+			if tr.ElapsedMs != 250 {
+				t.Fatal(tr.ElapsedMs)
+			}
+			if got[tr.CaseID] || tr.Question == "" || tr.Response != "sample answer" {
 				t.Fatal(tr.CaseID)
 			}
 			got[tr.CaseID] = true
@@ -238,7 +249,67 @@ func TestHistoryPagedMetricsAndPrivacy(t *testing.T) {
 		t.Fatal(len(got))
 	}
 	shared, e := db.SharedResults("")
-	if e != nil || len(shared.Runs) != 1 || shared.Runs[0].Trials != nil || shared.Runs[0].Counts["crux"] != 101 {
+	if e != nil || len(shared.Runs) != 1 || shared.Runs[0].Trials != nil || shared.Runs[0].Counts["crux"] != 101 || shared.Runs[0].ElapsedMs != 101000 || shared.Runs[0].SuiteTimings["crux"].ElapsedMs != 25250 {
 		t.Fatal(shared, e)
+	}
+}
+
+func TestSubmittedAnswerPreview(t *testing.T) {
+	for data, want := range map[string]string{`{"answer":"a\nb"}`: "a\nb", `{"answer":[1,2]}`: "[1,2]", `{"other":"private"}`: "", `{"answer":1,"log":"private"}`: "", `{"answer":"` + strings.Repeat("猫", 4100) + `"}`: strings.Repeat("猫", 4095) + "…"} {
+		dir := t.TempDir()
+		if err := writeFiles(dir, map[string]string{"answer.json": data}); err != nil {
+			t.Fatal(err)
+		}
+		if got := submittedAnswer(dir); got != want {
+			t.Fatal(len(got))
+		}
+	}
+}
+
+func TestBFCLSubmissionInstructions(t *testing.T) {
+	set, ok := dataset("bfcl")
+	if !ok {
+		t.Fatal("missing BFCL")
+	}
+	row := set.rows()[0]
+	dir := t.TempDir()
+	job := publicExercise(set, row)
+	prompt, err := job.prepare(dir)
+	if err != nil || !strings.Contains(prompt, "Do not execute any of those functions.") ||
+		!strings.Contains(prompt, string(row.Functions)+"\nRequest:\n"+row.Input+"\n\nEnd of simulation data.") ||
+		!strings.Contains(prompt, "create answer.json in the current directory") {
+		t.Fatal("function simulation and submission must be separate", err)
+	}
+	var req StartRunRequest
+	if err := configure(&req, []sampleSet{set}); err != nil || req.Versions["bfcl"] != publicRevisions["bfcl"]+"+prompt2" {
+		t.Fatal("missing BFCL prompt revision", err)
+	}
+	req.Versions["bfcl"] = publicRevisions["bfcl"]
+	if err := configure(&req, []sampleSet{set}); err == nil {
+		t.Fatal("silently changed the exercise when repeating a historical run")
+	}
+}
+
+func TestBFCLCallDiagnostics(t *testing.T) {
+	row := sample{Answer: json.RawMessage(`[{"find":{"id":[1,2]}},{"open":{"id":[3]}}]`)}
+	for _, tc := range []struct {
+		answer string
+		score  float64
+		note   string
+	}{
+		{`[{"open":{"id":3}}, {"find":{"id":2}}]`, 100, "2/2 checks"},
+		{`[{"find":{"id":"1"}},{"open":{"id":3}}]`, 50, "1/2 checks"},
+		{`[{"find":{"id":1}},{"open":{"id":3}},{"extra":{}}]`, 0, "3/2 calls"},
+		{`[{"find":{"id":1}}]`, 0, "1/2 calls"},
+		{`[]`, 0, "0/2 calls"},
+		{`null`, 0, "invalid answer.json"},
+		{`[{}]`, 0, "invalid call list"},
+		{`[{"open":null}]`, 0, "invalid call list"},
+		{`{"open":{"id":3}}`, 0, "invalid call list"},
+	} {
+		score, pass, note := row.grade("bfcl", []byte(`{"answer":`+tc.answer+`}`))
+		if score != tc.score || pass != (tc.score == 100) || note != tc.note {
+			t.Errorf("%s: got %v %v %q", tc.answer, score, pass, note)
+		}
 	}
 }

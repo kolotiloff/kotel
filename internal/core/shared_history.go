@@ -30,14 +30,15 @@ func (q SharedHistoryQuery) Valid() bool {
 // A distinct wire type prevents accidentally sharing reports, messages,
 // local file names or write capabilities in the archive index.
 type SharedHistoryTitle struct {
-	ID         string `json:"id"`
-	Title      string `json:"title"`
-	Agent      string `json:"agent"`
-	State      string `json:"state"`
-	CreatedAt  string `json:"created_at"`
-	FinishedAt string `json:"finished_at,omitempty"`
-	RunsOnPeer string `json:"runs_on_peer,omitempty"`
-	Archived   bool   `json:"archived,omitempty"`
+	ID               string `json:"id"`
+	Title            string `json:"title"`
+	Agent            string `json:"agent"`
+	State            string `json:"state"`
+	CreatedAt        string `json:"created_at"`
+	FinishedAt       string `json:"finished_at,omitempty"`
+	RunsOnPeer       string `json:"runs_on_peer,omitempty"`
+	Archived         bool   `json:"archived,omitempty"`
+	ActiveDurationMS *int64 `json:"active_duration_ms,omitempty"`
 }
 
 type SharedHistoryPage struct {
@@ -146,8 +147,8 @@ func (s *Store) ReadSharedHistory(broker, self, peer string, q SharedHistoryQuer
 	if err != nil {
 		return denied, err
 	}
-	sqlText := `SELECT id,title,provider,state,created_at,COALESCE(finished_at,''),COALESCE(remote_peer,''),archive_state='archived'
- FROM tasks WHERE project=? AND hidden_at IS NULL AND state IN ` + finishedWindowStates + ` AND archive_state<>'removed'
+	sqlText := `SELECT id,title,provider,state,created_at,COALESCE(finished_at,''),COALESCE(remote_peer,''),archive_state='archived',` + taskActiveDurationSQL + `
+ FROM tasks t WHERE project=? AND hidden_at IS NULL AND state IN ` + finishedWindowStates + ` AND archive_state<>'removed'
  AND NOT ` + openConversation + ` AND origin_peer IS NULL AND (remote_peer IS NULL OR remote_broker=?)
  AND id NOT IN (SELECT value FROM json_each(?)) AND (?='' OR provider=?)
  AND (?='' OR COALESCE(remote_peer,?)=?)`
@@ -164,7 +165,7 @@ func (s *Store) ReadSharedHistory(broker, self, peer string, q SharedHistoryQuer
 	page := SharedHistoryPage{State: "ready"}
 	for rows.Next() {
 		var t SharedHistoryTitle
-		if err := rows.Scan(&t.ID, &t.Title, &t.Agent, &t.State, &t.CreatedAt, &t.FinishedAt, &t.RunsOnPeer, &t.Archived); err != nil {
+		if err := rows.Scan(&t.ID, &t.Title, &t.Agent, &t.State, &t.CreatedAt, &t.FinishedAt, &t.RunsOnPeer, &t.Archived, &t.ActiveDurationMS); err != nil {
 			return denied, err
 		}
 		if len(page.Tasks) == windowHistorySize {
@@ -254,7 +255,7 @@ func (s *Store) RecordSharedHistory(broker, self, peer string, q SharedHistoryQu
 				continue
 			}
 			row := NetTask{ID: t.ID, Project: q.Project, Title: t.Title, Agent: t.Agent, State: t.State, CreatedAt: t.CreatedAt, FinishedAt: t.FinishedAt,
-				RunsOnPeer: t.RunsOnPeer, Archived: t.Archived, Chat: true}
+				RunsOnPeer: t.RunsOnPeer, Archived: t.Archived, ActiveDurationMS: t.ActiveDurationMS, Chat: true}
 			raw, err := json.Marshal(row)
 			if err != nil {
 				return err

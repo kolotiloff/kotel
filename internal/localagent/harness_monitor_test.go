@@ -1,0 +1,208 @@
+package localagent
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func TestHarnessMonitorStream(t *testing.T) {
+	var hits atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer private" || r.URL.Path != "/v1/chat/completions" {
+			t.Error("incorrect upstream route or credentials")
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		switch hits.Add(1) {
+		case 1:
+			fmt.Fprintln(w, `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"private","function":{"name":"read_file","arguments":"{\"file_path\":\"docs/test.txt\",\"body\":\"private\"}"}}]},"finish_reason":"tool_calls"}]}`)
+		case 2:
+			fmt.Fprintln(w, `data: {"choices":[{"delta":{"content":"private"},"finish_reason":"stop"}]}`)
+		default:
+			fmt.Fprintln(w, `data: {"choices":[{"delta":{"content":"incomplete"}}]}`)
+			return
+		}
+		fmt.Fprintln(w, "data: {\"usage\":{\"prompt_tokens\":15,\"completion_tokens\":2},\"choices\":[]}\n\ndata: [DONE]")
+	}))
+	defer server.Close()
+	var events []Event
+	m := &harnessMonitor{window: 4096, metrics: newSessionMetrics(nil), emit: func(e Event) { events = append(events, e) }}
+	ep := EndpointConfig{BaseURL: server.URL + "/v1", APIKey: "private"}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	stop, err := m.start(ctx, &ep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	client := NewOpenAIClient(ep)
+	if ep.APIKey == "private" {
+		t.Fatal("upstream key exposed")
+	}
+	resp, err := http.Post(ep.BaseURL+"/chat/completions", "application/json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 404 || hits.Load() != 0 {
+		t.Fatal("unauthorized request forwarded")
+	}
+	chat := func() (ChatResult, error) {
+		return client.StreamChat(ctx, ChatRequest{Model: "fixture"}, StreamCallbacks{})
+	}
+	result, err := chat()
+	if err != nil || len(result.ToolCalls) != 1 || !strings.Contains(result.ToolCalls[0].Function.Arguments, "private") {
+		t.Fatal("tool response changed", err)
+	}
+	result, err = chat()
+	if err != nil || result.Text != "private" {
+		t.Fatal("text response changed", err)
+	}
+	if _, err = chat(); err == nil {
+		t.Fatal("accepted interrupted stream")
+	}
+	stop()
+	if m.problem == "" || hits.Load() != 3 || len(events) != 7 {
+		t.Fatalf("missing failure or replay: %q, %d, %d", m.problem, hits.Load(), len(events))
+	}
+	// A client can read [DONE] and start its next request before the
+	// preceding handler publishes its counters. Check both streams.
+	var starts []string
+	var counters []Event
+	for _, e := range events {
+		if strings.Contains(e.Description, ":start") {
+			starts = append(starts, e.Description)
+		}
+		if e.Type == "usage" {
+			counters = append(counters, e)
+		}
+	}
+	if len(starts) != 3 || !strings.HasPrefix(starts[0], "local:harness:1:start:") || starts[1] != "local:harness:2:start" || starts[2] != "local:harness:3:start" {
+		t.Fatal("wrong request starts", starts)
+	}
+	raw, _ := json.Marshal(events)
+	if strings.Contains(string(raw), "private") || !strings.Contains(string(raw), "docs/test.txt") {
+		t.Fatal("unsafe or missing action")
+	}
+	if len(counters) != 2 {
+		t.Fatal("missing usage", len(counters))
+	}
+	for i, event := range counters {
+		tel := event.Telemetry
+		if tel == nil || int(tel.Calls) != i+1 || len(tel.Steps) != i+1 || int(tel.PromptTokens) != 15*(i+1) || tel.ContextUsed != 17 || tel.ContextCapacity != 4096 || event.Usage == nil || event.Usage.PromptTokens != 15 || event.Usage.CompletionTokens != 2 {
+			t.Fatal("wrong request/session usage", i, tel)
+		}
+	}
+}
+
+func TestHarnessMonitorLateObservation(t *testing.T) {
+	for _, problem := range []harnessProblem{"", "interrupted"} {
+		m := &harnessMonitor{calls: 2, metrics: newSessionMetrics(nil), emit: func(Event) {}}
+		m.observe(2, ChatResult{}, time.Millisecond, problem)
+		m.observe(1, ChatResult{ToolCalls: []ToolCall{{}}, Usage: UsageMetrics{PromptTokens: 12, CompletionTokens: 2}}, time.Second, "")
+		if m.problem != problem || m.lastTool || m.lastReply != (problem == "") || m.usage.PromptTokens != 12 {
+			t.Fatalf("late observation changed the latest outcome: %q %v %v %+v", m.problem, m.lastTool, m.lastReply, m.usage)
+		}
+	}
+}
+
+func TestHarnessMonitorActions(t *testing.T) {
+	for raw, want := range map[string]string{`{"command":"cm find changeset private"}`: "cm find", `{"command":"TOKEN=private cmd"}`: "", `{"command":"git show private"}`: "git show"} {
+		if got := harnessTarget(".", "bash", raw); got != want {
+			t.Fatal(got)
+		}
+	}
+	if harnessTarget(".", "read", `{"filePath":"../private"}`) != "" {
+		t.Fatal("outside target")
+	}
+	var diagnostics harnessDiagnostics
+	_, _ = io.WriteString(&diagnostics, "ECONNRESET private")
+	if diagnostics.problem == "" || strings.Contains(string(diagnostics.problem), "private") {
+		t.Fatal(diagnostics.problem)
+	}
+	var elapsed time.Duration
+	_, _ = readHarnessOutput(strings.NewReader(`{"type":"tool_use","part":{"tool":"bash","state":{"status":"completed","time":{"start":1000,"end":1350}}}}`), "opencode", func(_ int, _ string, d time.Duration) { elapsed = d })
+	if elapsed != 350*time.Millisecond {
+		t.Fatal(elapsed)
+	}
+}
+
+func TestHarnessMonitorFinishesAtDone(t *testing.T) {
+	const stream = "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: {\"usage\":{\"prompt_tokens\":8,\"completion_tokens\":1},\"choices\":[]}\n\ndata: [DONE]\n\n"
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, stream)
+		w.(http.Flusher).Flush()
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	defer server.Close()
+	defer close(release)
+	m := &harnessMonitor{metrics: newSessionMetrics(nil), emit: func(Event) {}}
+	ep := EndpointConfig{BaseURL: server.URL + "/v1"}
+	stop, err := m.start(context.Background(), &ep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	req, err := http.NewRequest(http.MethodPost, ep.BaseURL+"/chat/completions", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+ep.APIKey)
+	client := &http.Client{Timeout: 2 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, err := io.ReadAll(resp.Body)
+	if err != nil || string(b) != stream {
+		t.Fatalf("expected complete response without waiting for upstream EOF, got %d bytes: %v", len(b), err)
+	}
+	stop()
+	if m.calls != 1 || m.usage.PromptTokens != 8 || m.problem != "" {
+		t.Fatal("missing usage or repeated request")
+	}
+}
+
+func TestBenchmarkGatewayFailureStopsOnlyTheCLI(t *testing.T) {
+	var hits atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		http.Error(w, "private upstream details", http.StatusBadGateway)
+	}))
+	defer server.Close()
+	parent, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	child, abort := context.WithCancelCause(parent)
+	defer abort(nil)
+	m := &harnessMonitor{abort: abort, emit: func(Event) {}}
+	ep := EndpointConfig{BaseURL: server.URL + "/v1"}
+	stop, err := m.start(child, &ep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	client := NewOpenAIClient(ep)
+	for range 2 {
+		if _, err := client.StreamChat(parent, ChatRequest{Model: "fixture"}, StreamCallbacks{}); err == nil {
+			t.Fatal("accepted a failed request")
+		}
+	}
+	stop()
+	problem, ok := context.Cause(child).(harnessProblem)
+	if !ok || problem != "Сервер модели вернул ошибку HTTP 502" || parent.Err() != nil || hits.Load() != 1 || m.calls != 1 {
+		t.Fatalf("lost failure or repeated request: cause=%v parent=%v hits=%d steps=%d", problem, parent.Err(), hits.Load(), m.calls)
+	}
+}

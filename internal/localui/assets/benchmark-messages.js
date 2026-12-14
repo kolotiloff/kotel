@@ -45,6 +45,8 @@ window.benchmarkMessages = (() => {
         ? tr('Котёл не нашёл {agent} на этом компьютере').replace('{agent}', name)
         : tr('Котёл не нашёл программу агента на этом компьютере');
     }
+    const idle = /^Нет данных от модели в течение ([1-9]\d{0,6}) с$/.exec(text);
+    if (idle) return tr('Нет данных от модели в течение {n} с').replace('{n}', idle[1]);
     const timeout = /^(benchmark trial time limit|context deadline exceeded) \(([1-9]\d{0,6}) s\)$/.exec(text);
     if (timeout) return timeoutLabel(Number(timeout[2]), timeout[1] === 'benchmark trial time limit');
     const repeat = /^stopped after ([1-9]\d{0,8}) identical tool errors \((.+)\)$/.exec(text);
@@ -61,12 +63,15 @@ window.benchmarkMessages = (() => {
   const reasons = [
     [/^Не удалось получить оценку модели-судьи$/, 'Не удалось получить оценку модели-судьи'],
     [/^Модель-судья не дала однозначного ответа$/, 'Модель-судья не дала однозначного ответа'],
-    [/\/models.*(?:deadline exceeded|timed? ?out)/i, 'Сервер не успел передать список моделей'],
+    [/соединение с удалённой моделью прервано|удалённая модель недоступна.*(?:\bEOF\b|connection reset|broken pipe)/i, 'Соединение с удалённой моделью прервано'],
+    [/сеть Котла изменилась/i, 'Сеть Котла изменилась'],
+    [/не удалось подтвердить подлинность сервера/i, 'Не удалось подтвердить подлинность сервера'],
+    [/\/models(?:["' ]|$).*(?:deadline exceeded|timed? ?out)/i, 'Сервер не успел передать список моделей'],
     [/повторяются одинаковые|повтора одинаковых вызовов/i, 'Агент повторял одинаковые или недопустимые действия'],
     [/не вернула (?:итоговый )?ответ|вернула пустой ответ/i, 'Модель не дала итогового ответа'],
     [/не вернула ожидаемый вызов/i, 'Модель не указала, какое действие выполнить'],
     [/лимита токенов/i, 'Ответ оборвался из-за лимита токенов'],
-    [/exceeds?.*(?:context length|context window|context size)|maximum context length|контекстное окно переполнено/i, 'Запрос не поместился в контекстное окно модели'],
+    [/exceeds?.*(?:context length|context window|context size)|maximum context length|context (?:size|length) (?:has been )?exceeded|контекстное окно переполнено/i, 'Запрос не поместился в контекстное окно модели'],
     [/поток ответа модели оборвался|unexpected EOF/i, 'Ответ оборвался до завершения'],
     [/повреждено событие|не удалось прочитать поток событий|модель продолжила ответ/i, 'Не удалось прочитать ответ агента'],
     [/слишком большой ответ модели/i, 'Ответ модели слишком большой'],
@@ -88,7 +93,7 @@ window.benchmarkMessages = (() => {
     [/компьютер не в сети/i, 'Компьютер не в сети'],
     [/модель недоступна по сети/i, 'Модель недоступна по сети'],
     [/context deadline exceeded|timed? ?out|deadline has elapsed/i, 'Время ожидания истекло'],
-    [/^(?:context canceled|cancelled|canceled)$/i, 'Выполнение отменено'],
+    [/^(?:context canceled|cancelled|canceled)$|returned 502:.*context canceled/i, 'Выполнение отменено'],
     [/connection refused|no such host|network is unreachable|connection reset/i, 'Не удалось связаться с сервером модели'],
     [/returned 401\b/i, 'Сервер модели не принял данные для входа'],
     [/returned 403\b/i, 'Сервер не разрешил доступ к модели'],

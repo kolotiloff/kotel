@@ -25,6 +25,7 @@ type LocalEndpointView struct {
 	EnginePath         string                    `json:"engine_path,omitempty"`
 	AllowTextToolCalls bool                      `json:"allow_text_tool_calls,omitempty"`
 	ContextWindow      int                       `json:"context_window,omitempty"`
+	EffectiveContext   int                       `json:"effective_context_window,omitempty"`
 	MemoryMode         string                    `json:"memory_mode,omitempty"`
 	ExtraArgs          string                    `json:"extra_args,omitempty"`
 	ReasoningLevels    string                    `json:"reasoning_levels,omitempty"`
@@ -70,6 +71,7 @@ func (s *Supervisor) endpointToView(ep localagent.EndpointConfig) LocalEndpointV
 		EnginePath:         ep.EnginePath,
 		AllowTextToolCalls: ep.AllowTextToolCalls,
 		ContextWindow:      ep.ContextWindow,
+		EffectiveContext:   modelContextWindow(ep),
 		MemoryMode:         ep.MemoryMode,
 		ExtraArgs:          ep.ExtraArgs,
 		ReasoningLevels:    ep.ReasoningLevels,
@@ -177,8 +179,15 @@ func (s *Supervisor) SaveLocalEndpoint(payload json.RawMessage) (any, error) {
 }
 
 func (s *Supervisor) notifyEndpointChange() {
-	s.notifyWindowChanges()
+	s.notifyLocalSettings()
 	s.wakeModelProxy()
+}
+
+// Invalidate model details in other open windows even when runtime state
+// stays the same. Keep harnesses and endpoint settings out of the watch query.
+func (s *Supervisor) notifyLocalSettings() {
+	s.localSettingsVersion.Add(1)
+	s.notifyWindowChanges()
 	if s.server != nil {
 		s.server.NotifyPresence()
 	}
@@ -202,10 +211,7 @@ func (s *Supervisor) DeleteLocalEndpoint(id string) (any, error) {
 	if err := s.store.DeleteLocalEndpoint(id); err != nil {
 		return nil, err
 	}
-	s.wakeModelProxy()
-	if s.server != nil {
-		s.server.NotifyPresence()
-	}
+	s.notifyEndpointChange()
 	return s.LocalAgentsState()
 }
 
@@ -373,10 +379,7 @@ func (s *Supervisor) SaveLocalAgent(payload json.RawMessage) (any, error) {
 	if err := s.store.SyncLocalProvider(cli); err != nil {
 		return nil, err
 	}
-	if s.server != nil {
-		s.server.NotifyPresence()
-	}
-	s.notifyWindowChanges()
+	s.notifyLocalSettings()
 	return s.LocalAgentsState()
 }
 
@@ -393,10 +396,7 @@ func (s *Supervisor) DeleteLocalAgent(id string) (any, error) {
 	if err := s.store.SyncLocalProvider(cli); err != nil {
 		return nil, err
 	}
-	if s.server != nil {
-		s.server.NotifyPresence()
-	}
-	s.notifyWindowChanges()
+	s.notifyLocalSettings()
 	return s.LocalAgentsState()
 }
 

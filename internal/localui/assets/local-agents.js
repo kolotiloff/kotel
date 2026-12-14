@@ -156,16 +156,6 @@
     return prefix + '-' + Date.now().toString(36) + '-' + rand;
   }
 
-  function engineLabel(engine) {
-    switch (engine) {
-      case 'llama.cpp': return 'llama.cpp';
-      case 'qwen4_fast': return 'qwen4_fast';
-      case 'strata': return 'Strata';
-      case 'ollama': return 'Ollama';
-      default: return 'OpenAI API';
-    }
-  }
-
   const networkID = nm => 'net:' + nm.computer + ':' + nm.id;
   const networkName = nm => (nm.name || nm.model || nm.id) + ' (' + (nm.computer_name || nm.computer) + ')';
   const sharedModel = nm => bridge().sharedModel(nm);
@@ -192,12 +182,7 @@
     bridge()?.syncSelects?.();
   }
 
-  function fileBaseName(path) {
-    const clean = String(path || '').replace(/[\\/]+$/, '');
-    const parts = clean.split(/[\\/]/);
-    const file = parts[parts.length - 1] || '';
-    return file.replace(/\.(gguf|ninfer|strata)$/i, '');
-  }
+  const fileBaseName = path => bridge().fileBaseName(path);
 
   function makeSVG(paths) {
     const ns = 'http://www.w3.org/2000/svg';
@@ -391,8 +376,8 @@
 
   function modelSwitchTitle(busy, checked, computer) {
     if (busy) return checked ? 'Идёт загрузка модели…' : 'Идёт выгрузка модели…';
-    if (computer) return (checked ? 'Выгрузить модель и освободить VRAM на ' : 'Загрузить модель на ') + computer;
-    return checked ? 'Выгрузить модель и освободить VRAM' : 'Загрузить модель в память';
+    if (computer) return (checked ? tr('Выгрузить модель на ') : tr('Загрузить модель на ')) + computer;
+    return checked ? tr('Выгрузить модель') : tr('Загрузить модель в память');
   }
 
   async function checkHarnessUpdates() {
@@ -446,8 +431,45 @@
         button.addEventListener('click',()=>installComponent(h,true));
         actions.append(button);
       }
+      if (h.id !== 'kotel' && h.version && h.state !== 'downloading') {
+        const button = makeIconBtn(tr('Удалить') + ' ' + h.name, 'archive-clear', () => {
+          const b = bridge();
+          b.askConfirm(tr('Удалить') + ' ' + h.name + '?',
+            tr('Настройки агентов сохранятся. Для новых задач понадобится повторная установка.'), tr('Удалить'), async () => {
+              if (harnessBusy) throw Error(tr('Дождитесь окончания операции'));
+              harnessBusy = 'remove';
+              ++refreshGeneration;
+              try {
+                const {result} = await b.postAPI('/api/harness-uninstall', {id:h.id}, 20000);
+                if (!Array.isArray(result)) throw Error(tr('Ответ не получен, результат неизвестен. Проверьте состояние, прежде чем повторять.'));
+                harnesses = result;
+              } finally {
+                harnessBusy = '';
+                ++refreshGeneration;
+                render();
+              }
+            });
+        });
+        button.disabled = busy;
+        actions.append(button);
+      }
       list.insertBefore(row,list.children[index] || null);
     }
+  }
+
+  function appendModelDetails(container, heading, ep, details, local = false) {
+    const note = document.createElement('p');
+    note.className = 'am-access-note am-local-model-note';
+    const engine = bridge().engineLabel(ep.engine);
+    // Start prose in parentheses in lowercase, keeping RAM and VRAM intact.
+    const placement = bridge().placementLabel(ep, local).replace(/^\p{Lu}(?=\p{Ll})/u, ch => ch.toLowerCase());
+    const runtime = placement ? engine + ' (' + placement + ')' : engine;
+    note.textContent = [runtime, ...details].join(', ');
+    const model = ep.model || fileBaseName(ep.model_path) || ep.name;
+    const lines = [note.textContent, bridge().contextLabel(ep)];
+    if (model && !/^https?:\/\//i.test(model)) lines.unshift(tr('Модель') + ' — ' + model);
+    container.dataset.tooltip = lines.join('\n');
+    container.append(heading, note);
   }
 
   function render() {
@@ -492,25 +514,18 @@
         const heading = document.createElement('h4');
         heading.className = 'am-provider-heading';
         const titleSpan = document.createElement('span');
-        titleSpan.textContent = ep.name || fileBaseName(ep.model_path) || ep.base_url;
+        titleSpan.textContent = ep.name || fileBaseName(ep.model_path) || ep.model || ep.base_url;
         heading.append(titleSpan);
 
-        const note = document.createElement('p');
-        note.className = 'am-access-note am-local-model-note';
+        const parts = [];
         if (isManaged) {
-          const parts = [engineLabel(ep.engine)];
-          if (ep.model_path) parts.push(fileBaseName(ep.model_path));
-          if (ep.share_scope === 'all') parts.push('Сеть и команда');
-          else if (ep.share_scope === 'team') parts.push('Команда');
-          else if (ep.share_scope === 'my_network' || ep.shared_with_network) parts.push('Моя сеть');
-          note.textContent = parts.join(', ');
-          note.title = parts.join(', ');
-        } else {
-          const text = [engineLabel(ep.engine), ep.model || 'Модель не указана', ep.base_url].join(', ');
-          note.textContent = text;
-          note.title = text;
+          if (ep.share_scope === 'all') parts.push(tr('Сеть и команда'));
+          else if (ep.share_scope === 'team') parts.push(tr('Команда'));
+          else if (ep.share_scope === 'my_network' || ep.shared_with_network) parts.push(tr('Моя сеть'));
+        } else if (ep.base_url && ep.base_url !== titleSpan.textContent) {
+          parts.push(ep.base_url);
         }
-        details.append(heading, note);
+        appendModelDetails(details, heading, ep, parts, true);
 
         const controls = document.createElement('div');
         controls.className = 'am-agent-roster-actions';
@@ -585,15 +600,11 @@
           titleSpan.textContent = nm.name || nm.model || nm.id;
           heading.append(compSpan, titleSpan);
 
-        const note = document.createElement('p');
-        note.className = 'am-access-note am-local-model-note';
-        const parts = [engineLabel(nm.engine)];
+        const parts = [];
         if (!nm.online) parts.push('Не в сети');
         if (nm.active_tasks > 0) parts.push('Активных задач: ' + nm.active_tasks);
         if (nm.busy_queue > 0) parts.push('В очереди: ' + nm.busy_queue);
-        note.textContent = parts.join(', ');
-        note.title = parts.join(', ');
-        details.append(heading, note);
+        appendModelDetails(details, heading, nm, parts);
 
         const controls = document.createElement('div');
         controls.className = 'am-agent-roster-actions';
@@ -603,7 +614,7 @@
           sw.className = 'am-switch';
           sw.setAttribute('role', 'switch');
           sw.setAttribute('aria-checked', String(switchChecked));
-          sw.setAttribute('aria-label', (nm.name || nm.id) + ' на ' + (nm.computer_name || nm.computer) + ': загружена в VRAM');
+          sw.setAttribute('aria-label', (nm.name || nm.id) + ' на ' + (nm.computer_name || nm.computer) + ': загружена в память');
           sw.title = modelSwitchTitle(isBusy, switchChecked, nm.computer_name || nm.computer);
           if (isBusy || !nm.online) sw.disabled = true;
           sw.addEventListener('click', () => toggleRemoteNetworkModel(nm, !isLoaded));
@@ -649,7 +660,9 @@
         const ep = agentEndpoint(ag.endpoint_id);
         const note = document.createElement('p');
         note.className = 'am-access-note';
-        note.textContent = ep ? (ep.name || fileBaseName(ep.model_path) || ep.base_url) : tr('Модель не найдена');
+        const model = ag.model || ep?.name || fileBaseName(ep?.model_path) || ep?.model || tr('Модель не найдена');
+        note.textContent = [model, bridge().harnessLabel(ag.harness || 'kotel')].join(', ');
+        note.title = note.textContent;
         details.append(heading, note);
 
         const controls = document.createElement('div');
@@ -842,6 +855,7 @@
   function setDialogMode(mode) {
     dialogMode = mode === 'remote' ? 'remote' : 'managed';
     const isManaged = dialogMode === 'managed';
+    suggestName(isManaged ? fileBaseName($('local-ep-model-path').value.trim()) : $('local-ep-model').value.trim());
     syncLoadPolicy();
     const tabManaged = $('local-ep-tab-managed');
     const tabRemote = $('local-ep-tab-remote');
@@ -871,13 +885,8 @@
     const select = $('local-ep-engine');
     if (!select) return;
     const installed = new Set((state.engines || []).filter((e) => e.state === 'installed').map((e) => e.id));
-    const labels = {
-      'llama.cpp': 'llama.cpp',
-      'qwen4_fast': 'qwen4_fast (NInfer)',
-      'strata': 'Strata',
-    };
     for (const opt of Array.from(select.options)) {
-      const base = labels[opt.value] || opt.value;
+      const base = bridge().engineLabel(opt.value);
       opt.textContent = installed.has(opt.value) ? (base + ' (установлен)') : base;
     }
   }
@@ -894,7 +903,7 @@
       model_path: dialogMode === 'managed' ? modelPath : '',
       base_url: dialogMode === 'remote' ? ($('local-ep-url').value || '').trim() : '',
       api_key: dialogMode === 'remote' ? ($('local-ep-key').value || '').trim() : '',
-      model: ($('local-ep-model').value || '').trim(),
+      model: dialogMode === 'managed' ? (saved?.model || '') : $('local-ep-model').value.trim(),
       context_window: parseInt($('local-ep-ctx').value, 10) || 0,
       memory_mode: $('local-ep-mem').value || 'vram',
       extra_args: dialogMode === 'managed' ? ($('local-ep-extra-args')?.value || '').trim() : '',
@@ -911,10 +920,18 @@
     if (saved && ep.reasoning_levels.replace(/\s/g, '') === saved.reasoning_levels &&
         (ep.engine !== saved.engine || (dialogMode === 'managed' ? ep.model_path !== saved.model_path :
           ep.model !== saved.model || ep.base_url !== saved.base_url))) ep.reasoning_levels = '';
-    if (ep.mode === 'managed' && !ep.model && ep.model_path) {
+    if (ep.mode === 'managed' && ep.model_path && (!ep.model || ep.model === fileBaseName(saved?.model_path))) {
       ep.model = fileBaseName(ep.model_path);
     }
     return ep;
+  }
+
+  let suggestedName = '';
+  function suggestName(value) {
+    const input = $('local-ep-name');
+    if (input.value.trim() && input.value.trim() !== suggestedName) return;
+    suggestedName = Array.from(value).slice(0, input.maxLength).join('');
+    input.value = suggestedName;
   }
 
   function openEndpointDialog(ep) {
@@ -923,7 +940,8 @@
     syncEngineOptions();
     $('local-endpoint-title').textContent = ep ? 'Настроить модель' : 'Добавить модель';
     $('local-ep-id').value = ep ? ep.id : '';
-    $('local-ep-name').value = ep ? (ep.name || '') : '';
+    suggestedName = fileBaseName(ep?.model_path) || ep?.model || '';
+    $('local-ep-name').value = ep?.name || suggestedName;
     $('local-ep-engine').value = ep ? (ep.engine || 'llama.cpp') : 'llama.cpp';
     $('local-ep-model-path').value = ep ? (ep.model_path || '') : '';
     $('local-ep-url').value = ep ? (ep.base_url || '') : '';
@@ -962,6 +980,7 @@
     const b = bridge();
     const clean = String(path || '').trim();
     const ctxNote = $('local-ep-ctx-note');
+    if (applyValues) suggestName(fileBaseName(clean));
     if (!b || !clean) return;
     try {
       const res = await b.postAPI('/api/local-model-inspect', { path: clean }, 5000);
@@ -982,9 +1001,6 @@
           }
         }
       }
-      if (applyValues && info.name && !$('local-ep-name').value.trim()) {
-        $('local-ep-name').value = info.name;
-      }
     } catch (_) {
       // Keep quiet if file cannot be inspected yet (e.g. path still being typed).
     }
@@ -999,9 +1015,6 @@
       if (res && res.ok && res.path) {
         input.value = res.path;
         input.classList.remove('am-field-invalid');
-        if (!$('local-ep-name').value.trim()) {
-          $('local-ep-name').value = fileBaseName(res.path);
-        }
         inspectModelFile(res.path, true);
       } else if (res && res.detail) {
         b.showError(Error(res.detail));
@@ -1221,6 +1234,7 @@
     $('local-ep-tab-remote')?.addEventListener('click', () => setDialogMode('remote'));
     $('local-ep-load')?.addEventListener('change', syncLoadPolicy);
     $('local-ep-model-pick')?.addEventListener('click', pickModelFile);
+    $('local-ep-model')?.addEventListener('input', (ev) => suggestName(ev.target.value.trim()));
     $('local-ep-model-path')?.addEventListener('change', (ev) => inspectModelFile(ev.target.value, true));
     $('local-ep-shared')?.addEventListener('click', () => {
       const btn = $('local-ep-shared');

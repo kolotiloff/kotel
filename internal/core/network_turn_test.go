@@ -1,0 +1,34 @@
+package core
+
+import (
+	"slices"
+	"testing"
+)
+
+func TestDeliveryTurn(t *testing.T) {
+	var batch []NetOutgoing
+	for i := 0; i < 12; i++ {
+		batch = append(batch, NetOutgoing{Seq: int64(i + 1), kind: packagePart, To: "updating", task: "upd-p0000000000000000"})
+	}
+	batch = append(batch, NetOutgoing{Seq: 13, kind: "start", task: "one", To: "ok"}, NetOutgoing{Seq: 14, kind: "cancel", task: "one", To: "ok"}, NetOutgoing{Seq: 15, kind: "event", To: "updating", task: "two"}, NetOutgoing{Seq: 16, kind: "update_cancel_request", To: "updating"}, NetOutgoing{Seq: 17, kind: "progress", To: "other"})
+	var sent []int64
+	for len(batch) > 0 {
+		turn, more := deliveryTurn(batch, 8)
+		if len(turn) == 0 || len(turn) > 8 || more != (len(turn) < len(batch)) {
+			t.Fatal(turn, more)
+		}
+		var rest []NetOutgoing
+		for _, m := range batch {
+			if !slices.ContainsFunc(turn, func(x NetOutgoing) bool { return x.Seq == m.Seq }) {
+				rest = append(rest, m)
+			}
+		}
+		for _, m := range turn {
+			sent = append(sent, m.Seq)
+		}
+		batch = rest
+	}
+	if !slices.Equal(sent, []int64{13, 14, 15, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 16, 17}) {
+		t.Fatal(sent)
+	}
+}

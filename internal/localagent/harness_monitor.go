@@ -1,0 +1,289 @@
+package localagent
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+)
+
+// The CLI may buffer its first event until inference is over and report only
+// whole-session usage. Observe each chat request at the worker boundary.
+// Only the per-run credential is passed to the CLI. Neither the request nor
+// the model's private output is logged or added to the task transcript.
+type harnessMonitor struct {
+	mu                  sync.Mutex
+	calls, events       int
+	modelReady          chan struct{}
+	lastTool, lastReply bool
+
+	abort                         context.CancelCauseFunc
+	problem                       harnessProblem
+	usage                         UsageMetrics
+	metrics                       *sessionMetrics
+	emit                          func(Event)
+	journal                       *SessionJournal
+	journalErr                    error
+	call, title, model, workspace string
+	window                        int
+}
+
+func (m *harnessMonitor) progress(step int, action string, elapsed time.Duration) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	// Only the proxy knows when a request actually starts. CLI init can be early or late.
+	if action == "start" {
+		return
+	}
+	if elapsed > 0 {
+		action += fmt.Sprintf(":%d", elapsed.Milliseconds())
+	}
+	m.send(step, action)
+}
+
+func (m *harnessMonitor) send(step int, action string) {
+	if m.events >= 128 {
+		return
+	}
+	m.events++
+	m.emit(Event{Type: "command_progress", Title: m.call, Text: m.title, Description: fmt.Sprintf("local:harness:%d:%s", step, action)})
+}
+
+func (m *harnessMonitor) observe(step int, result ChatResult, elapsed time.Duration, problem harnessProblem) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	// The client can consume [DONE] before this handler finishes parsing.
+	// Count every response, but only the newest request owns final status.
+	tool := len(result.ToolCalls) > 0
+	if step == m.calls {
+		m.problem = problem
+		m.lastTool = problem == "" && tool
+		m.lastReply = problem == "" && !tool
+	}
+	if problem != "" {
+		return
+	}
+	u := result.Usage
+	action := "Ответ модели"
+	if tool {
+		action = harnessAction(result.ToolCalls[0].Function.Name)
+		for _, tc := range result.ToolCalls {
+			kind := harnessAction(tc.Function.Name)
+			m.send(step, fmt.Sprintf("%s_pending:%d:%s", kind, elapsed.Milliseconds(), harnessTarget(m.workspace, kind, tc.Function.Arguments)))
+		}
+	} else {
+		m.send(step, fmt.Sprintf("reply:%d", elapsed.Milliseconds()))
+	}
+	if u.PromptTokens <= 0 && u.CompletionTokens <= 0 {
+		return
+	}
+	m.usage.Add(u)
+	st, snapshot := m.metrics.observe(u, action, nil, 0, m.window)
+	// No default or aggregate count is evidence of a context window.
+	if m.window <= 0 || u.PromptTokens <= 0 {
+		snapshot.ContextCapacity = 0
+		snapshot.ContextUsed = 0
+	}
+	if m.journalErr == nil {
+		m.journalErr = m.journal.append(JournalEntry{Kind: "step_telemetry", StepTelemetry: &st})
+	}
+	m.emit(Event{Type: "usage", Model: m.model, Usage: &u, Telemetry: snapshot})
+}
+
+// Only workspace-relative file targets and a command's program and common
+// subcommand may cross the paired connection. Never forward an edit body,
+// shell arguments, environment assignments, provider IDs or raw tool JSON.
+func harnessTarget(workspace, action, raw string) string {
+	var args struct {
+		Path, FilePath, Command, DirPath string
+		File                             string `json:"file_path"`
+		Dir                              string `json:"dir_path"`
+	}
+	if json.Unmarshal([]byte(raw), &args) != nil {
+		return ""
+	}
+	if action == "bash" {
+		parts := strings.Fields(args.Command)
+		if len(parts) == 0 {
+			return ""
+		}
+		name := filepath.Base(parts[0])
+		if strings.ContainsAny(name, "=;&|$<>\"'\x60\\:") || len(name) > 50 {
+			return ""
+		}
+		if len(parts) > 1 && (name == "git" || name == "cm" || name == "go" || name == "npm") {
+			switch parts[1] {
+			case "find", "log", "status", "diff", "show", "test", "run", "build", "rev-parse", "ls-files":
+				name += " " + parts[1]
+			}
+		}
+		return name
+	}
+	if action != "read" && action != "list" && action != "write" && action != "edit" && action != "grep" && action != "glob" {
+		return ""
+	}
+	for _, path := range []string{args.FilePath, args.File, args.Path, args.DirPath, args.Dir} {
+		if path == "" {
+			continue
+		}
+		if filepath.IsAbs(path) {
+			var err error
+			path, err = filepath.Rel(workspace, path)
+			if err != nil {
+				return ""
+			}
+		}
+		if !filepath.IsLocal(path) || strings.ContainsAny(path, "\r\n\t?=:") {
+			return ""
+		}
+		path = filepath.ToSlash(filepath.Clean(path))
+		if len([]rune(path)) > 120 {
+			path = filepath.Base(path)
+			if len([]rune(path)) > 120 {
+				return ""
+			}
+		}
+		return path
+	}
+	return ""
+}
+
+type harnessStream struct{ http.ResponseWriter }
+
+func (s harnessStream) Write(b []byte) (int, error) {
+	n, err := s.ResponseWriter.Write(b)
+	if f, ok := s.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+	return n, err
+}
+
+func (m *harnessMonitor) start(ctx context.Context, ep *EndpointConfig) (func(), error) {
+	ready := time.Now()
+	upstream := NewOpenAIClient(*ep)
+	var key [24]byte
+	if _, err := rand.Read(key[:]); err != nil {
+		return nil, err
+	}
+	token := hex.EncodeToString(key[:])
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, err
+	}
+	srv := &http.Server{ReadHeaderTimeout: 10 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}
+	srv.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/v1/chat/completions" || r.Header.Get("Authorization") != "Bearer "+token {
+			http.NotFound(w, r)
+			return
+		}
+		if ctx.Err() != nil {
+			http.Error(w, "request cancelled", http.StatusServiceUnavailable)
+			return
+		}
+		var body io.Reader = r.Body
+		length := r.ContentLength
+		if m.modelReady != nil {
+			select {
+			case <-m.modelReady:
+			case <-r.Context().Done():
+				return
+			}
+			id := m.model
+			if id == "" || ctx.Err() != nil {
+				http.Error(w, "model not ready", http.StatusServiceUnavailable)
+				return
+			}
+			raw, err := pairedHarnessBody(r.Body, id)
+			if err != nil {
+				http.Error(w, "invalid model request", http.StatusBadRequest)
+				return
+			}
+			body, length = bytes.NewReader(raw), int64(len(raw))
+		}
+		req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, upstream.BaseURL+"/chat/completions", body)
+		if err != nil {
+			http.Error(w, "invalid model endpoint", 400)
+			return
+		}
+		// Keep CLI inference single-use even when the body is buffered.
+		req.GetBody = nil
+		req.ContentLength = length
+		upstream.applyHeaders(req)
+		m.mu.Lock()
+		m.calls++
+		step := m.calls
+		action := "start"
+		if step == 1 {
+			// The worker clock is shared by the launcher and its loopback
+			// listener. Paired clients may receive the two events together.
+			action += fmt.Sprintf(":%d", time.Since(ready).Milliseconds())
+		}
+		m.send(step, action)
+		m.mu.Unlock()
+		started := time.Now()
+		resp, err := upstream.httpClient().Do(req)
+		if err != nil {
+			const problem harnessProblem = "Не удалось подключиться к модели. Проверьте доступность сервера"
+			m.observe(step, ChatResult{}, 0, problem)
+			if m.abort != nil {
+				m.abort(problem)
+			}
+			http.Error(w, "model unavailable", 502)
+			return
+		}
+		defer resp.Body.Close()
+		ct := resp.Header.Get("Content-Type")
+		w.Header().Set("Content-Type", ct)
+		w.WriteHeader(resp.StatusCode)
+		dest := harnessStream{w}
+		if resp.StatusCode/100 != 2 {
+			problem := harnessProblem(fmt.Sprintf("Сервер модели вернул ошибку HTTP %d", resp.StatusCode))
+			m.observe(step, ChatResult{}, 0, problem)
+			if m.abort != nil && resp.StatusCode >= 500 {
+				m.abort(problem)
+				return
+			}
+			_, _ = io.Copy(dest, resp.Body)
+			return
+		}
+		// Tee, without replaying or re-encoding bytes, including tool arguments.
+		source := io.TeeReader(resp.Body, dest)
+		var result ChatResult
+		if strings.Contains(strings.ToLower(ct), "application/json") {
+			result, err = decodeNonStreamingResponse(source, started, StreamCallbacks{})
+		} else {
+			result, err = decodeSSEStream(source, started, StreamCallbacks{})
+		}
+		var problem harnessProblem
+		if err != nil {
+			problem = "Сервер модели не подтвердил конец ответа. Проверьте соединение и лимит контекста"
+		}
+		m.observe(step, result, time.Since(started), problem)
+		// A valid SSE response ends at [DONE]. Waiting for upstream EOF
+		// here can stall a CLI that reads the response body to completion.
+		// If our observer could not parse the stream, keep passing it through.
+		if err != nil {
+			_, _ = io.Copy(dest, resp.Body)
+		}
+	})
+	ep.BaseURL = "http://" + listener.Addr().String() + "/v1"
+	ep.APIKey = token
+
+	go srv.Serve(listener)
+	return sync.OnceFunc(func() {
+		end, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if srv.Shutdown(end) != nil {
+			_ = srv.Close()
+		}
+	}), nil
+}

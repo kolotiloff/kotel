@@ -115,7 +115,8 @@ func summarizeMiddle(ctx context.Context, client LLMClient, model string, middle
 				Role: "system",
 				Content: "Summarize the following agent work log concisely in bullet points. " +
 					"Preserve exact file paths read or edited, key findings, commands run with pass/fail status, " +
-					"and remaining work. Do not invent facts. Output plain bullets only.",
+					"the latest user corrections, unmet constraints, the last failed check and remaining work. " +
+					"Distinguish attempts from confirmed results. Do not invent facts. Output plain bullets only.",
 			},
 			{
 				Role:    "user",
@@ -146,36 +147,71 @@ func compactPrefix(text string, limit int) string {
 	return text[:limit]
 }
 
+// Keep the start and end when the middle is too large. A long initial
+// search must not displace later corrections and verification results.
 func buildCompactionTranscript(middle []Message, maxChars int) string {
+	if maxChars <= 0 {
+		return ""
+	}
 	var b strings.Builder
 	for _, m := range middle {
-		if b.Len() >= maxChars {
-			b.WriteString("\n... [remaining entries omitted]")
+		if b.Len() > maxChars {
 			break
 		}
-		fmt.Fprintf(&b, "[%s]", m.Role)
-		if m.Name != "" {
-			fmt.Fprintf(&b, " (%s)", m.Name)
+		writeCompactEntry(&b, m)
+	}
+	if b.Len() <= maxChars {
+		return b.String()
+	}
+	const omitted = "\n... [intermediate entries omitted]\n"
+	if maxChars <= len(omitted) {
+		return compactPrefix(b.String(), maxChars)
+	}
+	head := compactPrefix(b.String(), (maxChars-len(omitted))/3)
+	left := maxChars - len(head) - len(omitted)
+	var tail []string
+	for i := len(middle) - 1; i >= 0 && left > 0; i-- {
+		var entry strings.Builder
+		writeCompactEntry(&entry, middle[i])
+		if entry.Len() > left {
+			break
 		}
-		if len(m.ToolCalls) > 0 {
-			for _, tc := range m.ToolCalls {
-				args := tc.Function.Arguments
-				if len(args) > 200 {
-					args = compactPrefix(args, 200) + "..."
-				}
-				fmt.Fprintf(&b, " call:%s(%s)", tc.Function.Name, args)
-			}
-		}
-		if c := strings.TrimSpace(m.Content); c != "" {
-			if len(c) > 600 {
-				c = compactPrefix(c, 600) + "..."
-			}
-			b.WriteString(" ")
-			b.WriteString(c)
-		}
-		b.WriteByte('\n')
+		tail = append(tail, entry.String())
+		left -= entry.Len()
+	}
+	b.Reset()
+	b.WriteString(head)
+	b.WriteString(omitted)
+	for i := len(tail) - 1; i >= 0; i-- {
+		b.WriteString(tail[i])
 	}
 	return b.String()
+}
+
+func writeCompactEntry(out *strings.Builder, m Message) {
+	var b strings.Builder
+	fmt.Fprintf(&b, "[%s]", m.Role)
+	if m.Name != "" {
+		fmt.Fprintf(&b, " (%s)", m.Name)
+	}
+	if len(m.ToolCalls) > 0 {
+		for _, tc := range m.ToolCalls {
+			args := tc.Function.Arguments
+			if len(args) > 200 {
+				args = compactPrefix(args, 200) + "..."
+			}
+			fmt.Fprintf(&b, " call:%s(%s)", tc.Function.Name, args)
+		}
+	}
+	if c := strings.TrimSpace(m.Content); c != "" {
+		if len(c) > 600 {
+			c = compactPrefix(c, 600) + "..."
+		}
+		b.WriteString(" ")
+		b.WriteString(c)
+	}
+	b.WriteByte('\n')
+	out.WriteString(compactPrefix(b.String(), 1024))
 }
 
 func deterministicCompactSummary(middle []Message) string {
@@ -213,10 +249,9 @@ func deterministicCompactSummary(middle []Message) string {
 			}
 			lines = append(lines, "- Note: "+c)
 		}
-		if len(lines) >= 24 {
-			lines = append(lines, "- ... (additional steps omitted)")
-			break
-		}
+	}
+	if len(lines) > 24 {
+		lines = append(append(lines[:8:8], "- ... (intermediate steps omitted)"), lines[len(lines)-15:]...)
 	}
 	if len(lines) == 0 {
 		return "- Previous steps compacted."

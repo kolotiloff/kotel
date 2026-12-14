@@ -841,3 +841,81 @@ func TestLargeSkillCatalogSharesPaths(t *testing.T) {
 		t.Error("short catalog lost descriptions")
 	}
 }
+
+func TestToolEventsFollowDurableHistory(t *testing.T) {
+	for _, path := range []string{"answer.json", "../blocked.json"} {
+		t.Run(filepath.Base(path), func(t *testing.T) {
+			root := t.TempDir()
+			journalPath := filepath.Join(root, "session.jsonl")
+			j, err := OpenJournal(journalPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			write := ToolCall{ID: "submit", Type: "function", Function: ToolFunction{Name: "write_file", Arguments: fmt.Sprintf(`{"path":%q,"content":"{}"}`, path)}}
+			client := &scriptedClient{turns: []ChatResult{{ToolCalls: []ToolCall{write}}, {Text: "done"}}}
+			var started, ended bool
+			opts := RunOptions{Workspace: root, JournalPath: journalPath, InitialUser: "exercise", Benchmark: true, BenchmarkAnswerFile: true, FullAccess: true, Client: client, Snapshot: NewTaskSnapshot(AgentConfig{Model: "mock", MaxSteps: 2}, EndpointConfig{Model: "mock"})}
+			opts.Emit = func(e Event) {
+				if e.Type != "command_start" && e.Type != "command_end" {
+					return
+				}
+				msgs, pending, err := j.Load()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if e.Type == "command_start" {
+					started = true
+					if pending == nil || pending.CallID != write.ID {
+						t.Fatal("missing durable intent before tool execution")
+					}
+					return
+				}
+				ended = true
+				if pending != nil || len(msgs) == 0 || msgs[len(msgs)-1].Role != "tool" || msgs[len(msgs)-1].ToolCallID != write.ID {
+					t.Fatal("completion visible before tool response was recorded")
+				}
+				if (e.Text == "failed") != (path != "answer.json") {
+					t.Fatal("wrong command status")
+				}
+			}
+			if _, err := Run(context.Background(), opts); err != nil || !started || !ended {
+				t.Fatalf("tool events missing: %v", err)
+			}
+		})
+	}
+}
+
+func TestOwnerPromptKeepsLatestRequestAndRules(t *testing.T) {
+	const request = "Проверь формат\nОтветь только числом <42>."
+	for _, h := range []string{"kotel", "opencode", "qwen-code"} {
+		t.Run(h, func(t *testing.T) {
+			sink := &fakeSink{}
+			opts := RunOptions{OwnerChat: true, Sink: sink, Snapshot: TaskSnapshot{Agent: AgentConfig{Harness: h}}}
+			for _, title := range []string{"Проверь формат", "Проверь ф…", "Custom title"} {
+				raw, _ := json.Marshal(map[string]any{"task": request, "title": title, "run": 1, "rules": "No edits", "active_holds": []string{"Hold A"}, "extra": "retain"})
+				sink.taskText = string(raw)
+				got, err := opts.readPrompt(true)
+				if err != nil || !strings.HasSuffix(got, request) || strings.Count(got, "Проверь") != 1 || strings.Contains(got, "Custom title") != (title == "Custom title") || !strings.Contains(got, "No edits") || !strings.Contains(got, "Hold A") || !strings.Contains(got, "retain") {
+					t.Fatal(got, err)
+				}
+				for _, mode := range []string{"resume", "coordinator", "benchmark", "messenger"} {
+					other := opts
+					other.OwnerChat = mode != "coordinator"
+					other.Messenger = mode == "messenger"
+					other.Benchmark = mode == "benchmark"
+					got, err := other.readPrompt(mode != "resume")
+					if err != nil || !strings.HasSuffix(got, sink.taskText) {
+						t.Fatal(mode, got, err)
+					}
+				}
+			}
+			for _, brief := range []string{"brief", `{"task":"old","run":2}`, `{"task":"old","run":1,"owner_notes":"new"}`, `{"task":"old","run":1,"follow_up":"new"}`, `{"task":"old","run":1,"held_report":"draft"}`} {
+				sink.taskText = brief
+				got, err := opts.readPrompt(true)
+				if err != nil || !strings.HasSuffix(got, brief) {
+					t.Fatal(got, err)
+				}
+			}
+		})
+	}
+}
