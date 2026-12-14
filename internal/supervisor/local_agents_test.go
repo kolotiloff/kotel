@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -65,6 +66,7 @@ func TestLocalAgentsLifecyclePresenceAndTaskSnapshot(t *testing.T) {
 	}
 
 	// 2. Save two named local agents sharing the same endpoint.
+	beforeAgent := sup.localModelsFingerprint()
 	if _, err := sup.SaveLocalAgent(json.RawMessage(`{
 		"id": "la-dev",
 		"name": "Qwen разработчик",
@@ -84,6 +86,10 @@ func TestLocalAgentsLifecyclePresenceAndTaskSnapshot(t *testing.T) {
 		t.Fatalf("SaveLocalAgent rev: %v", err)
 	}
 
+	if sup.localModelsFingerprint() == beforeAgent {
+		t.Fatal("agent change did not invalidate the model picker")
+	}
+
 	// 3. Presence advertises both named local agents.
 	pres, err := sup.presence()
 	if err != nil {
@@ -91,6 +97,10 @@ func TestLocalAgentsLifecyclePresenceAndTaskSnapshot(t *testing.T) {
 	}
 	if len(pres.LocalAgents) != 2 {
 		t.Fatalf("expected 2 Presence.LocalAgents, got %+v", pres.LocalAgents)
+	}
+
+	if len(pres.LocalModels) != 1 || pres.LocalAgents[0].Harness != "kotel" || pres.LocalModels[0].MemoryMode != "" || pres.LocalModels[0].ContextWindow != 65536 {
+		t.Fatal("expected built-in harness, saved API context and no guessed placement")
 	}
 
 	// 4. Starting a local task automatically freezes TaskLocalSnapshot.
@@ -638,4 +648,75 @@ func TestLocalBenchmarkNativeOptionsAndReplay(t *testing.T) {
 	}
 	trial(p, "deep_2")
 	trial(index[old], "high")
+}
+
+func TestLocalModelDetailsAcrossPairedComputers(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	a, b := pairedModelComputers(t, ctx)
+	ep := localagent.EndpointConfig{ID: "m", Name: "Test", Mode: "managed", Engine: "llama.cpp", ModelPath: "/fixture/private.gguf", MemoryMode: "vram+kv-ram", ShareScope: "my_network"}
+	if err := b.store.SaveLocalEndpoint(ep); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.store.SaveLocalAgent(localagent.AgentConfig{ID: "a", Name: "Review", EndpointID: "m", Harness: "opencode"}); err != nil {
+		t.Fatal(err)
+	}
+	b.server.ReportPresence(ctx)
+	peers := a.server.Status().Peers
+	if len(peers) != 1 || len(peers[0].LocalAgents) != 1 || peers[0].LocalAgents[0].Harness != "opencode" {
+		t.Fatal("missing agent details on the host")
+	}
+	models, err := a.ListNetworkLocalModels("Target")
+	if err != nil || len(models) != 1 || models[0].MemoryMode != ep.MemoryMode || models[0].ContextWindow != localagent.DefaultContextWindow || !reflect.DeepEqual(models[0].AgentIDs, []string{"a"}) {
+		t.Fatal(models, err)
+	}
+	if local, err := b.ListNetworkLocalModels("self"); err != nil || len(local) != 1 || local[0].MemoryMode != ep.MemoryMode {
+		t.Fatal(local, err)
+	}
+	before := a.localModelsFingerprint()
+	ep.MemoryMode = "ram"
+	if err := b.store.SaveLocalEndpoint(ep); err != nil {
+		t.Fatal(err)
+	}
+	b.server.ReportPresence(ctx)
+	if a.localModelsFingerprint() == before {
+		t.Fatal("placement change did not refresh the roster")
+	}
+
+	if view := b.endpointToView(ep); view.ContextWindow != 0 || view.EffectiveContext != localagent.DefaultContextWindow {
+		t.Fatal("auto context must stay editable as auto")
+	}
+	before = a.localModelsFingerprint()
+	ep.ContextWindow = 65536
+	if err := b.store.SaveLocalEndpoint(ep); err != nil {
+		t.Fatal(err)
+	}
+	b.server.ReportPresence(ctx)
+	models, err = a.ListNetworkLocalModels("Target")
+	if err != nil || len(models) != 1 || models[0].ContextWindow != 65536 || a.localModelsFingerprint() == before {
+		t.Fatal("configured context did not refresh", err)
+	}
+
+	binding := "net:" + peers[0].ID + ":m"
+	if err := a.store.SaveLocalEndpoint(localagent.EndpointConfig{ID: binding, Name: "Test", Mode: "network_proxy"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.store.SaveLocalAgent(localagent.AgentConfig{ID: "proxy", Name: "Proxy", EndpointID: binding}); err != nil {
+		t.Fatal(err)
+	}
+	a.server.ReportPresence(ctx)
+	b.server.ReportPresence(ctx)
+	host := b.server.Status().Peers
+	if len(host) != 1 || len(host[0].LocalModels) != 0 || len(host[0].LocalAgents) != 1 || host[0].LocalAgents[0].NetworkEndpoint != binding {
+		t.Fatal("network binding must refer to the host without duplicating its model")
+	}
+	if modelContextWindow(localagent.EndpointConfig{Mode: "remote"}) != 0 {
+		t.Fatal("API context without a configured size must remain unknown")
+	}
+	for _, engine := range []string{"ollama", "strata"} {
+		ep.Engine = engine
+		if modelPlacement(ep) != "" {
+			t.Fatal("unexpected placement", engine)
+		}
+	}
 }

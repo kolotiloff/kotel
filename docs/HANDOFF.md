@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+**T-488 · `fix/t-488-model-details`** builds on [PR #394](https://github.com/kolotiloff/kotel/pull/394). D-429 covers placement, model names and harnesses in Settings and task pickers. Updated peers and a compatible broker are needed for complete remote details. The paired supervisor tests use isolated stores on one Mac. The installed clients, benchmark history and engine identifiers remain unchanged. The owner deferred engine renaming until after the ongoing benchmark.
+
 **T-487 · `fix/t-487-benchmark-duration`** builds on [PR #393](https://github.com/kolotiloff/kotel/pull/393). [Benchmark timing](BENCHMARKS.md#timing) covers concurrent tasks, repeats, errors and older history. The window keeps the live indicator in the progress card and shows an incomplete-ranking warning only after execution. The description follows the suite name and task counts align on the right. The installed clients remained unchanged during the active benchmark. The [VCS retest](QWEN3_CHECKS.md#plastic-vcs-follow-up) returned all ten IDs with the built-in harness on both computers. The two external harnesses still did not return the list.
 
 **T-477 through T-486 · `fix/t-477-t-486-qwen3`** combines active task time (D-426), stable archived chat layout, measured harness activity and diagnostics (D-427), model readiness, answer retention, benchmark details and composer notices. See [Qwen 3 checks](QWEN3_CHECKS.md). This branch includes the task notes from the documentation branch. No release or client replacement.

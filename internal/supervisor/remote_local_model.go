@@ -25,9 +25,35 @@ const (
 	localModelDrainWindow = 20 * time.Second
 )
 
+// Only the managed llama.cpp launch path applies the placement selector.
+// An external API can retain a hidden form default that says nothing about its host.
+func modelPlacement(ep localagent.EndpointConfig) string {
+	if ep.Mode != localagent.EndpointModeManaged || ep.Engine != localagent.EngineLlamaCpp {
+		return ""
+	}
+	switch ep.MemoryMode {
+	case "":
+		return localagent.MemoryVRAM
+	case localagent.MemoryVRAM, localagent.MemoryVRAMKVRAM, localagent.MemoryVRAMRAM, localagent.MemoryRAM:
+		return ep.MemoryMode
+	}
+	return ""
+}
+
+// Use the launch default only for engines that receive the context argument.
+// An API with no explicit budget leaves the server capacity unknown.
+func modelContextWindow(ep localagent.EndpointConfig) int {
+	if ep.Mode == localagent.EndpointModeManaged && ep.Engine != localagent.EngineOllama {
+		return localagent.EffectiveContextWindow(ep.ContextWindow)
+	}
+	return max(0, ep.ContextWindow)
+}
+
 // NetworkLocalModel represents a local model on this computer or on a paired
 // computer in My Network (T-455 Stage 4).
 type NetworkLocalModel struct {
+	ContextWindow   int                      `json:"context_window,omitempty"`
+	MemoryMode      string                   `json:"memory_mode,omitempty"`
 	ReasoningLevels string                   `json:"reasoning_levels,omitempty"`
 	Computer        string                   `json:"computer"`
 	ComputerName    string                   `json:"computer_name"`
@@ -127,6 +153,8 @@ func (s *Supervisor) buildPresenceLocalModels() []broker.PresenceLocalModel {
 			ID:              ep.ID,
 			Name:            ep.Name,
 			ReasoningLevels: ep.ReasoningLevels,
+			MemoryMode:      modelPlacement(ep),
+			ContextWindow:   modelContextWindow(ep),
 			Engine:          ep.Engine,
 			Model:           ep.Model,
 			Mode:            ep.Mode,
@@ -214,6 +242,8 @@ func (s *Supervisor) networkLocalModels(computerFilter string, includeSelf bool)
 				ID:              ep.ID,
 				Name:            ep.Name,
 				ReasoningLevels: ep.ReasoningLevels,
+				MemoryMode:      modelPlacement(ep),
+				ContextWindow:   modelContextWindow(ep),
 				Engine:          ep.Engine,
 				Model:           ep.Model,
 				Mode:            ep.Mode,
@@ -247,6 +277,8 @@ func (s *Supervisor) networkLocalModels(computerFilter string, includeSelf bool)
 					ID:              lm.ID,
 					Name:            lm.Name,
 					ReasoningLevels: lm.ReasoningLevels,
+					MemoryMode:      lm.MemoryMode,
+					ContextWindow:   lm.ContextWindow,
 					Engine:          lm.Engine,
 					Model:           lm.Model,
 					Mode:            lm.Mode,

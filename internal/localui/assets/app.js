@@ -62,9 +62,15 @@ window.kotelWindowReady=(async () => {
     if(!tooltip.matches(':popover-open'))tooltip.showPopover();
     const anchor=tooltipAnchor.getBoundingClientRect(),tip=tooltip.getBoundingClientRect();
     const gap=parseFloat(getComputedStyle(tooltip).paddingInlineStart);
-    const left=anchor.left+(anchor.width-tip.width)/2;
+    let left=anchor.left+(anchor.width-tip.width)/2;
+    let top=anchor.top>=tip.height+2*gap?anchor.top-tip.height-gap:anchor.bottom+gap;
+    // Leave adjacent choices visible when the model details fit beside the menu.
+    const menu=tooltipAnchor.closest('.am-select-option[data-tooltip]')?.closest('.am-select-menu')?.getBoundingClientRect();
+    if(menu&&(menu.left>=tip.width+2*gap||innerWidth-menu.right>=tip.width+2*gap)){
+      left=menu.left>=tip.width+2*gap?menu.left-tip.width-gap:menu.right+gap;
+      top=anchor.top+(anchor.height-tip.height)/2;
+    }
     tooltip.style.left=Math.max(gap,Math.min(left,innerWidth-tip.width-gap))+'px';
-    const top=anchor.top>=tip.height+2*gap?anchor.top-tip.height-gap:anchor.bottom+gap;
     tooltip.style.top=Math.max(gap,Math.min(top,innerHeight-tip.height-gap))+'px';
   }
   function queueTooltip(target,immediate){
@@ -160,7 +166,7 @@ window.kotelWindowReady=(async () => {
     menu.style.bottom=upwards?innerHeight-rect.top+gap+'px':'auto';
     if(contentWidth){
       for(const label of menu.querySelectorAll('.am-select-option-label')){
-        if(label.scrollWidth>label.clientWidth)label.title=label.parentElement.dataset.searchLabelFull;
+        if(label.scrollWidth>label.clientWidth&&!label.parentElement.dataset.tooltip)label.title=label.parentElement.dataset.searchLabelFull;
         else label.removeAttribute('title');
       }
     }
@@ -220,6 +226,16 @@ window.kotelWindowReady=(async () => {
         node.append(el('span',label.slice(-shown.length),'am-muted'));
       }
     }
+    function modelHint(node,option){
+      const hint=option?.dataset.modelHint;
+      if(hint){
+        if(node.dataset.tooltip!==hint)node.dataset.tooltip=hint;
+        node.setAttribute('aria-description',hint);
+      }else if(node.dataset.tooltip){
+        delete node.dataset.tooltip;
+        node.removeAttribute('aria-description');
+      }
+    }
     function sync(){
       const option=select.selectedOptions[0];
       const currentValue=option?.value,currentLabel=option?.textContent||tr('Нет данных');
@@ -250,6 +266,7 @@ window.kotelWindowReady=(async () => {
           chosen.textContent=select.value?value.textContent:'';
         }
       }
+      if(grouped)modelHint(trigger,option);
       trigger.disabled=select.disabled;
       if(select.disabled)close();
     }
@@ -285,6 +302,7 @@ window.kotelWindowReady=(async () => {
           }
           row.setAttribute('aria-label',option.textContent);
         }
+        if(grouped)modelHint(row,option);
         row.dataset.value=option.value;
         row.dataset.searchLabel=option.textContent.toLocaleLowerCase();
         row.dataset.searchLabelFull=option.textContent;
@@ -606,21 +624,64 @@ window.kotelWindowReady=(async () => {
     throw Error(tr('Действие не подтверждено. Проверьте состояние и повторите.'));
   }
   const localAgentNames=new Map();
-  const localAgentRuntime=new Map();
+  function engineLabel(engine) {
+    switch (engine) {
+      case 'llama.cpp': return 'llama.cpp';
+      case 'qwen4_fast': return 'qwen4_fast';
+      case 'strata': return 'Strata';
+      case 'ollama': return 'Ollama';
+      case 'custom': return 'OpenAI API';
+      default: return engine || tr('Нет данных');
+    }
+  }
+
+  function fileBaseName(path) {
+    const clean = String(path || '').replace(/[\\/]+$/, '');
+    const parts = clean.split(/[\\/]/);
+    const file = parts[parts.length - 1] || '';
+    return file.replace(/\.(gguf|ninfer|strata)$/i, '');
+  }
+
+  function placementLabel(ep,local=false){
+    if(ep?.mode!=='managed')return '';
+    if(['ollama','strata','qwen4_fast'].includes(ep.engine))return tr('Управляет движок');
+    const mode=ep.memory_mode||(local&&ep.engine==='llama.cpp'?'vram':'');
+    switch(mode){
+      case 'vram':return tr('Только VRAM');
+      case 'vram+kv-ram':return tr('Модель в VRAM, контекст в RAM');
+      case 'vram+ram':return tr('VRAM и RAM');
+      case 'ram':return tr('Только RAM');
+      default:return '';
+    }
+  }
+  function contextLabel(ep){
+    const size=ep?.effective_context_window||ep?.context_window;
+    return tr('Контекстное окно')+' — '+(size>0?tokensFull(size):tr('Нет данных'));
+  }
+  function harnessLabel(id){
+    switch(id){
+      case 'kotel':return 'Kotel Harness';
+      case 'opencode':return 'OpenCode';
+      case 'qwen-code':return 'Qwen Code';
+      default:return tr('Нет данных');
+    }
+  }
+  const localAgentDetails=new Map();
+  let modelEndpoints=new Map();
   const sharedModel=nm=>nm.share_scope?['my_network','all'].includes(nm.share_scope):nm.shared;
   function setLocalAgentNames(list,endpoints=[],network=[]){
     if(!Array.isArray(list))return;
-    localAgentRuntime.clear();
-    const byID=new Map(endpoints.map(ep=>[ep.id,ep]));
+    localAgentDetails.clear();
+    modelEndpoints=new Map(endpoints.map(ep=>[ep.id,ep]));
     // Only the proxy route requires sharing. A task on the hosting computer uses its own model.
     for(const ep of network){
       const blocked=ep.online===false?'offline':!sharedModel(ep)?'private':'';
-      byID.set('net:'+ep.computer+':'+ep.id,blocked?{runtime_state:blocked}:ep);
+      modelEndpoints.set('net:'+ep.computer+':'+ep.id,blocked?{...ep,runtime_state:blocked}:ep);
     }
     for(const ag of list){
       if(ag&&ag.id&&ag.name)localAgentNames.set(ag.id,ag.name);
-      const ep=byID.get(ag?.endpoint_id);
-      if(ep?.mode==='managed'||ep?.runtime_state)localAgentRuntime.set(ag.id,ep);
+      const ep=modelEndpoints.get(ag?.endpoint_id);
+      if(ag?.id)localAgentDetails.set(ag.id,{ag,ep});
     }
     if(draftOpen)renderTaskDraft();
     else {
@@ -643,7 +704,7 @@ window.kotelWindowReady=(async () => {
   }
   let lastLocalModelsVersion='',onLocalModelsVersion=null;
   function setLocalModelsVersionHandler(fn){onLocalModelsVersion=typeof fn==='function'?fn:null;}
-  window.__kotelLocalAPI={api,postAPI,askConfirm,svgIcon,modelName,progressNotice,addNotice,placeNoticesLayer,showError,showNotice,inlineNotice,computerIcon,providerIcon,providerName:id=>names[id]||id,effortRank:id=>effortLevels.indexOf(id.toLowerCase()),downloadNote,downloadNotice,downloadActionIcon,syncSelects,sharedModel,setLocalAgentNames,setLocalModelsVersionHandler};
+  window.__kotelLocalAPI={api,postAPI,askConfirm,svgIcon,modelName,progressNotice,addNotice,placeNoticesLayer,showError,showNotice,inlineNotice,computerIcon,providerIcon,engineLabel,harnessLabel,placementLabel,contextLabel,fileBaseName,providerName:id=>names[id]||id,effortRank:id=>effortLevels.indexOf(id.toLowerCase()),downloadNote,downloadNotice,downloadActionIcon,syncSelects,sharedModel,setLocalAgentNames,setLocalModelsVersionHandler};
   function durationMinutes(ms){
     const m=Math.max(1,Math.round(ms/60000));
     if(m<60)return m+tr(' мин');
@@ -1736,9 +1797,12 @@ window.kotelWindowReady=(async () => {
     renderMachines();renderTaskList();
   }
   function projectOptions(select,options,value,disabled=false){
-    if(select.options.length!==options.length||options.some(([value,label],i)=>select.options[i].value!==value||select.options[i].textContent!==label)){
-      select.replaceChildren(...options.map(([value,label])=>{
-        const option=el('option',label);option.value=value;return option;
+    if(select.options.length!==options.length||options.some(([value,label,,hint],i)=>
+      select.options[i].value!==value||select.options[i].textContent!==label||select.options[i].dataset.modelHint!==hint)){
+      select.replaceChildren(...options.map(([value,label,,hint])=>{
+        const option=el('option',label);option.value=value;
+        if(hint)option.dataset.modelHint=hint;
+        return option;
       }));
     }
     select.value=value;
@@ -3392,10 +3456,10 @@ window.kotelWindowReady=(async () => {
   // «grok-4.7-high-fast» «Grok 4.7 High Fast»; Cursor's own prefix is
   // left out. The window shows every model through this one rule; the
   // exact id stays in the details.
-  function modelName(value){
+  function modelName(value,agentName){
     const m=String(value).match(/^(.*?)(?:\[effort=([a-z0-9_-]+)\])?$/i);
     let base=m[1];const effort=m[2]?' '+capital(m[2].replace(/[_-]+/g,' ')):'';
-    const localName=resolveLocalAgentName(base);
+    const localName=agentName??resolveLocalAgentName(base);
     if(localName)return localName+(m[2]==='xhigh'?' Extra High':effort);
     const cap=s=>s?s[0].toUpperCase()+s.slice(1):s;
     let g=base.match(/^gpt-(\d+(?:\.\d+)?)-([a-z]+)$/i);
@@ -3863,10 +3927,42 @@ window.kotelWindowReady=(async () => {
     return entries.sort((a,b)=>a.family-b.family||modelCollator.compare(a.base,b.base)||
       a.effort-b.effort||modelCollator.compare(a.id,b.id)).map(entry=>entry.id);
   }
-  function draftRuntime(computer,model){
+  function draftAgent(computer,model){
     const id=model.split('[')[0];
-    const ep=computer.id?computer.local_models?.find(item=>item.mode==='managed'&&item.agent_ids?.includes(id)):localAgentRuntime.get(id);
-    const state=ep?.runtime_state||ep?.state;
+    if(!computer.id)return localAgentDetails.get(id)||{};
+    return {ag:computer.local_agents?.find(item=>item.id===id),
+      ep:computer.local_models?.find(item=>item.agent_ids?.includes(id))};
+  }
+  function draftModelHint(computer,ag,ep){
+    const unknown=tr('Нет данных');
+    const worker=computer.name||view?.computer_name||tr('Этот компьютер');
+    // Resolve a peer's proxy only for display. Its worker still decides
+    // whether the route is usable, independently of this window's access.
+    let host=ep?.computer_name||ep?.computer;
+    const binding=ag?.network_endpoint?.match(/^net:([^:]+):(.+)$/);
+    if(binding){
+      const network=paneHost?paneHost.messengerPaneServer?.():server;
+      const self=network?.member?.device_id||(network?.host?.running?'host':'');
+      const here=binding[1]===self;
+      ep=modelEndpoints.get(here?binding[2]:binding[0]);
+      host=here?(view?.computer_name||tr('Этот компьютер')):ep?.computer_name||unknown;
+    }
+    const local=!!ep&&!ep.computer&&(!computer.id||!!binding);
+    const harness=ag?.harness||(ag&&!computer.id?'kotel':'');
+    const model=ag?.model||ep?.model||fileBaseName(ep?.model_path)||ep?.name||ag?.endpoint;
+    const modelLabel=model&&!/^https?:\/\//i.test(model)?model:unknown;
+    const engine=ep?.engine?engineLabel(ep.engine):ep?.mode==='remote'?'OpenAI API':unknown;
+    return [
+      [tr('Модель'),modelLabel],
+      [tr('Компьютер'),worker],
+      ...(host?[[tr('Сервер модели'),host]]:[]),
+      [tr('Движок'),engine],
+      [tr('Харнесс'),harnessLabel(harness)],
+      [tr('Размещение'),placementLabel(ep,local)||unknown]
+    ].map(([label,value])=>label+' — '+value).concat(contextLabel(ep)).join('\n');
+  }
+  function draftRuntime(ep){
+    const state=ep?.runtime_state||(ep?.mode==='managed'?ep.state:'');
     // Peers advertise the effective auto_load_blocked flag, including manual mode.
     if(state==='unloaded'&&!ep.auto_load_blocked&&ep.load_policy!=='manual')return 'on_demand';
     return state;
@@ -3879,13 +3975,14 @@ window.kotelWindowReady=(async () => {
       if(a.agent==='local'){
         // Local selectors arrive in agent order with each preferred option first.
         return (a.models||[]).map(model=>{
-          const state=forDraft&&draftRuntime(computer,model);
+          const {ag,ep}=draftAgent(computer,model);
+          const state=forDraft&&draftRuntime(ep);
           const unavailable=['unloaded','loading','unloading','error','private','offline'].includes(state);
           const suffix=state==='private'?tr(' (доступ для «Моей сети» выключен)'):
             state==='offline'?tr(' (компьютер не в сети)'):
             state==='on_demand'?tr(' (по запросу)'):
             unavailable?(state==='loading'?tr(' (загружается)'):tr(' (не загружена)')):'';
-          return [a.agent+':'+model,agent+' '+modelName(model)+suffix,unavailable];
+          return [a.agent+':'+model,agent+' '+modelName(model,ag?.name||'')+suffix,unavailable,forDraft?draftModelHint(computer,ag,ep):undefined];
         });
       }
       const configured=view?.coordinator_models?.[a.agent]??a.models??[];
@@ -7615,7 +7712,7 @@ window.kotelWindowReady=(async () => {
     // Readiness is informational on an existing task. Keep the agent's
     // original continuation eligibility, including its current selection.
     return taskDraftModels(computer,true).filter(([key])=>key.startsWith(t.agent+':'))
-      .map(([key,label])=>[key,label]);
+      .map(([key,label,,hint])=>[key,label,false,hint]);
   }
   function canSelectContinuationSettings(t){
     return canDraftTaskMessage(t)&&!t.owner_question&&(t.can_continue||t.state==='running')&&!t.remote?.unaccepted;
@@ -7637,7 +7734,7 @@ window.kotelWindowReady=(async () => {
     projectOptions(model,modelOptions,selectedKey,!editable||!choices.some(([id])=>id!==key));
     const picker=selectViews.get(model.id);
     picker?.sync();
-    if(picker)picker.trigger.title=model.disabled?taskModelDetail(t):tr('Модель следующего запуска');
+    if(picker)picker.trigger.title=picker.trigger.dataset.tooltip?'':model.disabled?taskModelDetail(t):tr('Модель следующего запуска');
     access.disabled=!editable;
     const remote=t.remote&&!t.remote.from?(t.remote.name||tr('компьютере исполнителя')):'';
     const inherits=!pending.access||pending.access==='default';

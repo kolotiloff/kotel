@@ -31,13 +31,13 @@ const errors = [];
     const sharedReads=[];
     let createFixture;
     let wrongModel=false,modelCommands=0;
-    const network_models=[{id:'e',name:'Server',shared:true,mode:'managed',state:'loaded',online:true,computer:'pc',computer_name:'Peer'},
+    const network_models=[{id:'e',name:'Server',shared:true,engine:'llama.cpp',memory_mode:'ram',context_window:65536,active_tasks:2,mode:'managed',state:'loaded',online:true,computer:'pc',computer_name:'Peer'},
       {id:'private',name:'Other',shared:true,share_scope:'team',computer:'pc',computer_name:'Peer'}];
     const saved_bindings=[{id:'net:pc:e',name:'Server (Peer)',reasoning_levels:'low,deep_2'}];
     let savedAgent={id:'a-local',name:'Ревью',endpoint_id:'m',effort:'custom'};
     let probeResult={ok:true,tool_calling_ok:true,ttft_ms:5472,tokens_per_sec:67.4};
     let savedModel={id:'m',name:'Fixture',mode:'managed',engine:'llama.cpp',base_url:'http://127.0.0.1:45200',
-      model_path:'/fixture/model.gguf',context_window:0,runtime_state:'loaded',auto_load_blocked:true,
+      model_path:'/fixture/model.gguf',share_scope:'my_network',memory_mode:'vram+kv-ram',context_window:0,effective_context_window:32768,runtime_state:'loaded',auto_load_blocked:true,
       effort_presets:[{id:'custom',name:'Review',max_steps:37,step_timeout_s:77,require_diff_review:true}]};
     let releaseReport,networkFailure=false;
     const reportReady=new Promise(resolve=>{releaseReport=resolve;});
@@ -278,6 +278,41 @@ const errors = [];
     assert.equal(preferences['kotel-pane-layout'],'grid');
     assert.equal(Object.hasOwn(preferences,'kotel-conversation-audio'),false);
     assert.equal(preferences['messenger-notice-dismissal'],'automatic');
+    const notes=page.locator('#local-endpoints-roster .am-local-model-note');
+    await notes.first().waitFor();
+    const placementNote='llama.cpp (модель в VRAM, контекст в RAM), Моя сеть';
+    assert.equal(await notes.first().innerText(),placementNote);
+    assert.equal(await notes.nth(1).innerText(),'llama.cpp (только RAM), Активных задач: 2');
+    assert.equal(await page.innerText('#local-agents-roster .am-access-note'),'Fixture, Kotel Harness');
+    if(process.env.SCREENSHOT_DIR)await page.locator('#local-agents-section').screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-settings.png')});
+    await page.setViewportSize({width:490,height:690});
+    assert(await notes.first().evaluate(note=>note.scrollWidth>note.clientWidth&&getComputedStyle(note).textOverflow==='ellipsis'));
+    await notes.first().hover();
+    const fullPlacement=page.locator('.am-button-tooltip:visible').filter({hasText:placementNote});
+    await fullPlacement.waitFor();
+    assert.equal((await fullPlacement.innerText()).replace(/\u00a0/g,' '),'Модель — model\n'+placementNote+'\nКонтекстное окно — 32 768 токенов');
+    if(process.env.SCREENSHOT_DIR)await page.screenshot({animations:'disabled',path:path.join(process.env.SCREENSHOT_DIR,engine+'-narrow-placement.png')});
+    await page.locator('#local-endpoints-roster .am-provider-heading').nth(1).hover();
+    const remotePlacement=page.locator('.am-button-tooltip:visible').filter({hasText:'Модель — Server'});
+    assert.match(await remotePlacement.innerText(),/Контекстное окно — 65\s536 токенов/);
+    await page.setViewportSize(desktopSize);
+    await page.click('#local-endpoint-add');
+    const file=page.locator('#local-ep-model-path'),nameField=page.locator('#local-ep-name');
+    for(const [fileName,title] of [['/fixture/first.gguf','first'],['C:\\Models\\second.gguf','second'],['/fixture/third.gguf','Edited']]){
+      if(title==='Edited')await nameField.fill('Edited');
+      await file.fill(fileName);
+      await file.blur();
+      assert.equal(await nameField.inputValue(),title);
+    }
+    await page.click('#local-endpoint-close');
+    await page.click('#local-endpoint-add');
+    await page.click('#local-ep-tab-remote');
+    await page.fill('#local-ep-model','api-model');
+    assert.equal(await nameField.inputValue(),'api-model');
+    await nameField.fill('Review');
+    await page.fill('#local-ep-model','another-model');
+    assert.equal(await nameField.inputValue(),'Review');
+    await page.click('#local-endpoint-close');
     const probe=page.locator('#local-endpoints-roster [aria-label="Проверить скорость и инструменты"]');
     const result=page.locator('#notice-cards [data-key^=probe-]');
     await probe.click();
@@ -399,7 +434,7 @@ const errors = [];
     assert.equal(await page.locator('#local-ag-ep option[value="net:pc:private"]').count(),0);
     await page.click('#local-ag-save');
     await agentForm.waitFor({state:'hidden'});
-    await page.locator('#local-agents-roster').getByText('Server (Peer)',{exact:true}).waitFor();
+    await page.locator('#local-agents-roster').getByText('Server (Peer), Kotel Harness',{exact:true}).waitFor();
     // The remote result is newer than the last two inventory reads.
     const remoteSwitch=page.locator('#local-endpoints-roster [role=switch][aria-label^="Server "]');
     const refreshModels=async()=>{

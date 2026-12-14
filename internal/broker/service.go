@@ -113,6 +113,7 @@ type Service struct {
 	sharedHistorySkip    time.Time
 	sharedReportsSkip    time.Time
 	nativeLevelsSkip     time.Time
+	modelDetailsSkip     time.Time
 	localInventorySkip   time.Time
 	// versionSkip is the same for the program version (T-078).
 	versionSkip time.Time

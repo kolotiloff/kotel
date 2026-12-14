@@ -66,20 +66,24 @@ type PresenceAgent struct {
 // (T-455). Unlike PresenceAgent (unique per provider), a computer may report
 // multiple named local agents distinguished by permanent ID.
 type PresenceLocalAgent struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Model    string `json:"model,omitempty"`
-	Endpoint string `json:"endpoint,omitempty"`
-	ReadOnly bool   `json:"read_only,omitempty"`
-	Effort   string `json:"effort,omitempty"`
-	Running  int    `json:"running,omitempty"`
-	Waiting  int    `json:"waiting_owner,omitempty"`
+	NetworkEndpoint string `json:"network_endpoint,omitempty"`
+	Harness         string `json:"harness,omitempty"`
+	ID              string `json:"id"`
+	Name            string `json:"name"`
+	Model           string `json:"model,omitempty"`
+	Endpoint        string `json:"endpoint,omitempty"`
+	ReadOnly        bool   `json:"read_only,omitempty"`
+	Effort          string `json:"effort,omitempty"`
+	Running         int    `json:"running,omitempty"`
+	Waiting         int    `json:"waiting_owner,omitempty"`
 }
 
 // PresenceLocalModel describes one local model configured on a computer (T-455).
 // It advertises runtime VRAM state, sharing status, and active task count so any
 // paired computer or coordinator can inspect models and request Load/Unload.
 type PresenceLocalModel struct {
+	ContextWindow   int      `json:"context_window,omitempty"`
+	MemoryMode      string   `json:"memory_mode,omitempty"`
 	ReasoningLevels string   `json:"reasoning_levels,omitempty"`
 	ID              string   `json:"id"`
 	Name            string   `json:"name"`
@@ -469,11 +473,24 @@ func (p Presence) valid() bool {
 		if la.Effort != "" && la.Effort != "low" && la.Effort != "medium" && la.Effort != "high" {
 			return false
 		}
+		if la.NetworkEndpoint != "" && (len(la.NetworkEndpoint) > 144 || !strings.HasPrefix(la.NetworkEndpoint, "net:")) {
+			return false
+		}
+		switch la.Harness {
+		case "", "kotel", "opencode", "qwen-code":
+		default:
+			return false
+		}
 		seenLocal[la.ID] = true
 	}
 	seenModels := map[string]bool{}
 	for _, lm := range p.LocalModels {
-		if !validReasoningLevels(lm.ReasoningLevels) || strings.TrimSpace(lm.ID) == "" || len(lm.ID) > 64 || seenModels[lm.ID] || strings.TrimSpace(lm.Name) == "" || len([]rune(lm.Name)) > 64 || len(lm.Engine) > 32 || len(lm.Model) > 128 || len(lm.Mode) > 16 || len(lm.State) > 16 || lm.ActiveTasks < 0 || lm.BusyQueue < 0 || lm.ActiveTasks > maxAgentCount || lm.BusyQueue > maxAgentCount || len(lm.AgentIDs) > maxPresenceLocalAgents {
+		if lm.ContextWindow < 0 || !validReasoningLevels(lm.ReasoningLevels) || strings.TrimSpace(lm.ID) == "" || len(lm.ID) > 64 || seenModels[lm.ID] || strings.TrimSpace(lm.Name) == "" || len([]rune(lm.Name)) > 64 || len(lm.Engine) > 32 || len(lm.Model) > 128 || len(lm.Mode) > 16 || len(lm.State) > 16 || lm.ActiveTasks < 0 || lm.BusyQueue < 0 || lm.ActiveTasks > maxAgentCount || lm.BusyQueue > maxAgentCount || len(lm.AgentIDs) > maxPresenceLocalAgents {
+			return false
+		}
+		switch lm.MemoryMode {
+		case "", "vram", "vram+kv-ram", "vram+ram", "ram":
+		default:
 			return false
 		}
 		seenModels[lm.ID] = true
@@ -772,6 +789,34 @@ func (b *Broker) handlePresence(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// Older brokers strictly decode inventory entries. Strip only the new
+// display fields, without editing slices shared with the window.
+func (p *Presence) omitModelDetails() bool {
+	changed := false
+	for i, a := range p.LocalAgents {
+		if a.Harness != "" || a.NetworkEndpoint != "" {
+			if !changed {
+				p.LocalAgents = append([]PresenceLocalAgent(nil), p.LocalAgents...)
+				changed = true
+			}
+			p.LocalAgents[i].Harness = ""
+			p.LocalAgents[i].NetworkEndpoint = ""
+		}
+	}
+	modelsChanged := false
+	for i, m := range p.LocalModels {
+		if m.MemoryMode != "" || m.ContextWindow != 0 {
+			if !modelsChanged {
+				p.LocalModels = append([]PresenceLocalModel(nil), p.LocalModels...)
+				modelsChanged = true
+			}
+			p.LocalModels[i].MemoryMode = ""
+			p.LocalModels[i].ContextWindow = 0
+		}
+	}
+	return changed || modelsChanged
 }
 
 // omitNativeLevels keeps the model inventory and the selections understood

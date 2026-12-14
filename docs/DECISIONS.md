@@ -1906,3 +1906,11 @@ Keep each OpenCode home isolated. Use only the project skill catalog in owner ch
 2026-12-13. Keep high-precision UTC boundaries in the existing run and trial columns. Derive elapsed time from those boundaries so reopened reports and paged history agree. Keep worker time for throughput. Use the union of recorded intervals per suite, since computers execute concurrently and repeats can be separated by other suites. Reserve the full start-to-finish interval for the entire run. Mark legacy approximations without rewriting history.
 
 Show each active computer's current trial in one progress card. Wait for a terminal result before warning about missing scores. Keep the plain-language description beside the suite name and the task count at the right edge.
+
+## D-429 — Show configured model placement and the selected harness (T-488)
+
+2026-12-14. Keep the model name editable and suggest the filename stem or API model ID. In Settings, place the memory mode in parentheses immediately after the engine, followed by sharing and activity. Show the complete line and context size in tokens on hover. Use the launch default for managed engines that receive a context argument and preserve the blank automatic setting in the editor. List the model and harness under each agent.
+
+Use the selected computer's inventory to resolve local agent IDs. Show the worker and, for a network binding, the model server separately. Display configured llama.cpp placement. A server API or an older peer may have no placement data. Never infer placement from the device or the model name. Keep missing harnesses unknown on older peers. Current workers explicitly advertise the built-in harness.
+
+The optional presence fields carry a harness ID, memory mode, context size and an existing network binding ID. If an older broker refuses these fields, drop them first and preserve supported inventory and reasoning levels. These details have no effect on task eligibility or execution.

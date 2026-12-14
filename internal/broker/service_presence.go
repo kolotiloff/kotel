@@ -98,12 +98,14 @@ func (s *Service) ReportPresence(ctx context.Context) {
 		// Capabilities learned on the previous network do not apply here.
 		s.usageTo, s.usageSent, s.usageCopies = to, "", nil
 		s.sharedReportsSkip, s.sharedHistorySkip = time.Time{}, time.Time{}
+		s.modelDetailsSkip = time.Time{}
 		s.nativeLevelsSkip, s.localInventorySkip, s.launcherDisabledSkip = time.Time{}, time.Time{}, time.Time{}
 	}
 	skipReady := time.Now().Before(s.readySkip)
 	skipLauncherDisabled := time.Now().Before(s.launcherDisabledSkip)
 	skipSharedReports := time.Now().Before(s.sharedReportsSkip)
 	skipSharedHistory := time.Now().Before(s.sharedHistorySkip)
+	skipModelDetails := time.Now().Before(s.modelDetailsSkip)
 	skipNativeLevels := time.Now().Before(s.nativeLevelsSkip)
 	skipInventory := time.Now().Before(s.localInventorySkip)
 	if time.Now().Before(s.versionSkip) {
@@ -151,6 +153,9 @@ func (s *Service) ReportPresence(ctx context.Context) {
 	if skipInventory {
 		p.LocalModels, p.LocalAgents = nil, nil
 	}
+	if skipModelDetails {
+		p.omitModelDetails()
+	}
 	if skipNativeLevels {
 		p.omitNativeLevels()
 	}
@@ -161,6 +166,10 @@ func (s *Service) ReportPresence(ctx context.Context) {
 		p.Ready = &ready
 	}
 	resp, err := reportRoster(call, *c, p)
+	omitDetails := errors.Is(err, errPresenceRefused) && p.omitModelDetails()
+	if omitDetails {
+		resp, err = reportRoster(call, *c, p)
+	}
 	// Before 1.0.39 a broker rejects all three additions in the same
 	// report. Cache every omission in the first accepted combination.
 	omitLevels := errors.Is(err, errPresenceRefused) && p.omitNativeLevels()
@@ -320,6 +329,9 @@ func (s *Service) ReportPresence(ctx context.Context) {
 		return
 	}
 	retry := time.Now().Add(readyRetry)
+	if omitDetails {
+		s.modelDetailsSkip = retry
+	}
 	if omitLevels {
 		s.nativeLevelsSkip = retry
 	}

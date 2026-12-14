@@ -1,6 +1,7 @@
 package supervisor
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/broker"
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/core"
+	"github.com/kolotiloff/agent-messenger/internal/localagent"
 )
 
 // serverNetworkTimeout bounds a connection attempt or check from the window.
@@ -299,10 +301,10 @@ func (s *Supervisor) presence() (broker.Presence, error) {
 		p.Agents = append(p.Agents, pa)
 	}
 	if localAgents, err := s.store.ListLocalAgents(); err == nil && len(localAgents) > 0 {
-		epByID := map[string]struct{ name, model string }{}
+		epByID := map[string]localagent.EndpointConfig{}
 		if eps, epErr := s.store.ListLocalEndpoints(); epErr == nil {
 			for _, ep := range eps {
-				epByID[ep.ID] = struct{ name, model string }{name: ep.Name, model: ep.Model}
+				epByID[ep.ID] = ep
 			}
 		}
 		for _, la := range localAgents {
@@ -315,15 +317,23 @@ func (s *Supervisor) presence() (broker.Presence, error) {
 			ep := epByID[la.EndpointID]
 			model := la.Model
 			if model == "" {
-				model = ep.model
+				model = ep.Model
+			}
+			// A proxy is not another hosted model. Advertise its existing network
+			// reference so the picker can look up the hosting peer's inventory.
+			var binding string
+			if _, _, ok := localagent.ParseNetworkEndpointID(ep.ID); ok && ep.Mode == localagent.EndpointModeNetworkProxy && len(ep.ID) <= 144 {
+				binding = ep.ID
 			}
 			p.LocalAgents = append(p.LocalAgents, broker.PresenceLocalAgent{
-				ID:       la.ID,
-				Name:     la.Name,
-				Model:    model,
-				Endpoint: ep.name,
-				Effort:   advertisedEffort(la),
-				ReadOnly: la.ReadOnly,
+				NetworkEndpoint: binding,
+				ID:              la.ID,
+				Name:            la.Name,
+				Model:           model,
+				Endpoint:        ep.Name,
+				Harness:         cmp.Or(la.Harness, "kotel"),
+				Effort:          advertisedEffort(la),
+				ReadOnly:        la.ReadOnly,
 			})
 		}
 	}

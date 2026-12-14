@@ -775,10 +775,7 @@ func formatEngineStartError(err error, stderr string) error {
 }
 
 func buildEngineArgs(ep localagent.EndpointConfig, port int) []string {
-	ctxLen := ep.ContextWindow
-	if ctxLen <= 0 {
-		ctxLen = 32768
-	}
+	ctxLen := localagent.EffectiveContextWindow(ep.ContextWindow)
 	var args []string
 	switch ep.Engine {
 	case localagent.EngineQwen4Fast:

@@ -183,6 +183,9 @@ func (s *Supervisor) notifyWindowChanges() {
 
 func (s *Supervisor) localModelsFingerprint() string {
 	var parts []string
+	if version := s.localSettingsVersion.Load(); version != 0 {
+		parts = append(parts, fmt.Sprintf("settings:%d", version))
+	}
 	if s.store != nil {
 		if eps, err := s.store.LocalEndpointStates(); err == nil {
 			for _, ep := range eps {
@@ -198,7 +201,11 @@ func (s *Supervisor) localModelsFingerprint() string {
 		status := s.server.Status()
 		for _, p := range status.Peers {
 			online := p.Age >= 0 && p.Age < 60
+			for _, a := range p.LocalAgents {
+				parts = append(parts, fmt.Sprintf("agent:%q:%q:%q:%q:%q:%q:%q", p.ID, a.ID, a.Name, a.Model, a.Harness, a.NetworkEndpoint, a.Endpoint))
+			}
 			for _, lm := range p.LocalModels {
+				parts = append(parts, fmt.Sprintf("model:%q:%q:%q:%q:%q:%q:%q:%q:%d:%q", p.ID, p.Name, lm.ID, lm.Name, lm.Model, lm.Engine, lm.Mode, lm.MemoryMode, lm.ContextWindow, lm.AgentIDs))
 				parts = append(parts, fmt.Sprintf("peer:%s:%t:%s:%s:%t:%d:%d:%s", p.ID, online, lm.ID, lm.State, lm.AutoLoadBlocked, lm.ActiveTasks, lm.BusyQueue, localagent.NormalizeShareScope(lm.ShareScope, lm.Shared)))
 			}
 		}

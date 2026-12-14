@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-14 — T-488 — Model placement and context in task selection
+
+Codex added model details on `fix/t-488-model-details` above [PR #394](https://github.com/kolotiloff/kotel/pull/394). Settings shows memory placement beside the engine, with context size on hover. Agent subtitles identify the harness. Chromium and WebKit covered the narrow layout, draft selection and model refresh. Paired supervisors on macOS verified context and placement updates, proxy references and harness identity. Broker tests exercised fallback to older inventories. The final targeted race tests, vet and all four cross-builds passed. No model calls or client updates for this change.
+
 ## 2026-12-13 — T-487 — Benchmark duration and live progress
 
 Codex added timers for concurrent trials, elapsed time in history and per-suite totals. Shared reports retain only summary timings. Verified a read-only snapshot of 14 suites against the complete report and each 50-row page. Chromium and WebKit covered active tasks, incomplete rankings, right-aligned counts and elapsed time. A separate [Qwen 3 VCS retest](QWEN3_CHECKS.md#plastic-vcs-follow-up) recorded all eight durations. Both installed clients stayed on 1.0.41. The macOS race suite, focused race rerun with a short socket path, and four cross-builds passed.
