@@ -77,6 +77,8 @@
   }
 
   function displayLabel(label, model) {
+    // Old progress events carry the generated engine suffix only.
+    label = label?.replace(/ \(qwen4_fast(, \d+ шаг\.)?\)$/, ' (NInfer$1)');
     if (!model || !label?.endsWith(model) || !bridge()?.modelName) return label;
     return label.slice(0, -model.length) + bridge().modelName(model).replace(/\bXhigh(?= Fast$|$)/, 'Extra High');
   }
@@ -407,8 +409,14 @@
         if (!Number.isFinite(val)) {
           const error = run.errors?.[bid]?.[p.id];
           const missing = run.status === 'running' ? 'Ожидание результата' : 'Нет оценки';
-          const reason = error ? messages.cause(error, p) || tr('Не удалось выполнить задание') : tr(missing);
-          row.append(lbl, el('span', 'am-bench-missing ' + (error ? 'am-status-bad' : 'am-muted'), reason));
+          const reason = error ? messages.cause(error, p) || tr('Не удалось выполнить задание') : '';
+          // A missing final score can coexist with completed, graded attempts.
+          const progress = [];
+          if (outcome?.scored) progress.push((english() ? 'Solved ' : 'Решено ') + outcome.solved + '/' + outcome.scored);
+          if (outcome?.errors) progress.push((english() ? 'Errors ' : 'Ошибок ') + outcome.errors);
+          if (reason) progress.push(reason);
+          const text = progress.join(' · ') || tr(missing);
+          row.append(lbl, el('span', 'am-bench-missing ' + (error || outcome?.errors ? 'am-status-bad' : 'am-muted'), text));
           rows.append(row);
           continue;
         }
@@ -612,7 +620,9 @@
     const counts = /^(\d+\/\d+) checks$/.exec(note);
     if (counts) return tr('Пройдено проверок') + ' ' + counts[1];
     return tr(({'judge rejected':'Судья не засчитал ответ', 'invalid answer.json':'Неверный формат ответа', 'invalid answer':'Неверный формат ответа',
-      'required result file missing':'Агент не сохранил ответ'})[note] || 'Не решено');
+      'result file too large':'Файл ответа больше 256 КиБ', 'result file not regular':'Ожидался обычный файл ответа',
+      'result file not UTF-8':'Файл ответа не в UTF-8', 'result file unreadable':'Не удалось прочитать файл ответа',
+      'required result file missing':'Файл ответа не найден'})[note] || 'Не решено');
   }
 
   function canDeleteRun(run) {
@@ -1023,7 +1033,7 @@
       const steps = p.work?.max_steps;
       let runner = choice?.runner || p.harness;
       if (!choice?.name) {
-        const suffix = p.harness ? name.match(/ \(([^()]+)\)$/)?.[1] : [p.engine, steps && steps + ' шаг.'].filter(Boolean).join(', ');
+        const suffix = p.harness ? name.match(/ \(([^()]+)\)$/)?.[1] : [p.engine && api.engineLabel(p.engine), steps && steps + ' шаг.'].filter(Boolean).join(', ');
         if (suffix && name.endsWith(' (' + suffix + ')')) {
           name = name.slice(0, -suffix.length - 3);
           if (p.harness) runner = suffix;
@@ -1034,7 +1044,7 @@
       if (runner || p.engine || steps || choice?.name) {
         const harness = runner ? [runner, p.harness_version].filter(Boolean).join(' ') : 'Kotel Harness';
         const budget = steps && (window.amLocale === 'en-US' ? steps + (steps === 1 ? ' step' : ' steps') : ruPlural(steps, 'шаг', 'шага', 'шагов'));
-        details = [!picking && p.computer, p.engine, harness, budget].filter(Boolean).join(', ');
+        details = [!picking && p.computer, p.engine && api.engineLabel(p.engine), harness, budget].filter(Boolean).join(', ');
       } else if (details) {
         // A text-only snapshot can repeat the same suffix in both strings.
         const tail = name.match(/ \(([^()]+)\)$/);
@@ -1265,7 +1275,7 @@
     // Older snapshots embedded the harness separator in the display label.
     for (const run of runs) {
       for (const p of run.participants || []) {
-        if (!p.local) p.label = displayLabel(p.label, p.model);
+        p.label = displayLabel(p.label, p.local ? null : p.model);
         if (p.harness) {
           p.label = p.label?.replace(/ \u00b7 /g, ' ');
           p.sub = p.sub?.replace(/ \u00b7 /g, ' ');

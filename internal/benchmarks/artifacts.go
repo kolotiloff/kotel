@@ -17,13 +17,37 @@ import (
 // Version 4 reports the fraction of fully solved attempts.
 const GraderVersion = 4
 
+var (
+	errAnswerSize     = errors.New("result file too large")
+	errAnswerType     = errors.New("result file not regular")
+	errAnswerEncoding = errors.New("result file not UTF-8")
+)
+
+// Do not persist filesystem paths or raw OS error text in the report.
+func artifactNote(err error) string {
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return "required result file missing"
+	case err == errAnswerSize, err == errAnswerType, err == errAnswerEncoding:
+		return err.Error()
+	default:
+		return "result file unreadable"
+	}
+}
+
 // Only inspect the requested artifact. A model can leave a symlink, pipe or
 // very large file in the workspace. Never substitute prose for a missing file.
 func artifact(dir, name string) ([]byte, error) {
 	const limit = 256 << 10
 	st, err := os.Lstat(filepath.Join(dir, name))
-	if err != nil || !st.Mode().IsRegular() || st.Size() > limit {
-		return nil, errors.New("invalid artifact")
+	if err != nil {
+		return nil, err
+	}
+	if !st.Mode().IsRegular() {
+		return nil, errAnswerType
+	}
+	if st.Size() > limit {
+		return nil, errAnswerSize
 	}
 	f, err := safeopen.OpenAt(dir, name)
 	if err != nil {
@@ -31,8 +55,14 @@ func artifact(dir, name string) ([]byte, error) {
 	}
 	defer f.Close()
 	raw, err := io.ReadAll(io.LimitReader(f, limit+1))
-	if err != nil || len(raw) > limit || !utf8.Valid(raw) {
-		return nil, errors.New("unreadable artifact")
+	if err != nil {
+		return nil, err
+	}
+	if len(raw) > limit {
+		return nil, errAnswerSize
+	}
+	if !utf8.Valid(raw) {
+		return nil, errAnswerEncoding
 	}
 	return raw, nil
 }

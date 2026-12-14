@@ -156,7 +156,7 @@ func (s *Supervisor) DiscoverLocalEngines() []LocalEngineInfo {
 		},
 		{
 			id:          localagent.EngineQwen4Fast,
-			name:        "qwen4_fast (NInfer)",
+			name:        "NInfer",
 			desc:        "Максимальная скорость для Qwen4 на NVIDIA GPU",
 			dirName:     "qwen4-fast",
 			binNames:    exeNames("ninfer-serve", "ninfer-server", "ninfer", "llama-server", "qwen4_fast"),
@@ -326,7 +326,7 @@ func (s *Supervisor) CheckLocalEngineUpdates(ctx context.Context) (any, error) {
 func (s *Supervisor) InstallLocalEngine(ctx context.Context, engineID string) (any, error) {
 	engineID = strings.TrimSpace(engineID)
 	if engineID != localagent.EngineLlamaCpp && engineID != localagent.EngineQwen4Fast && engineID != localagent.EngineStrata && engineID != localagent.EngineOllama {
-		return nil, fmt.Errorf("автоматическая установка поддерживается для llama.cpp, qwen4_fast, Strata и Ollama")
+		return nil, fmt.Errorf("автоматическая установка поддерживается для llama.cpp, NInfer, Strata и Ollama")
 	}
 
 	s.localRT.mu.Lock()

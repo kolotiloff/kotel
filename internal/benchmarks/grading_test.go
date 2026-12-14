@@ -65,3 +65,38 @@ func TestGradingRejectsMissingUnsafeAndAmbiguousArtifacts(t *testing.T) {
 		}
 	}
 }
+
+func TestArtifactDiagnostics(t *testing.T) {
+	d := t.TempDir()
+	s := publicExercise(publicSets[0], publicSets[0].rows()[0])
+	check := func(want string) {
+		t.Helper()
+		if _, pass, note := s.verify(d, ""); pass || note != want {
+			t.Fatalf("pass=%t, note=%q, want %q", pass, note, want)
+		}
+	}
+	check("required result file missing")
+	path := filepath.Join(d, "answer.json")
+	for _, tc := range []struct {
+		data []byte
+		note string
+	}{
+		{[]byte{0xff}, "result file not UTF-8"},
+		{make([]byte, (256<<10)+1), "result file too large"},
+	} {
+		if err := os.WriteFile(path, tc.data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		check(tc.note)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	check("result file not regular")
+	if note := artifactNote(&os.PathError{Op: "read", Path: path, Err: os.ErrPermission}); note != "result file unreadable" {
+		t.Fatal(note)
+	}
+}

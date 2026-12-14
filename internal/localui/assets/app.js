@@ -627,7 +627,7 @@ window.kotelWindowReady=(async () => {
   function engineLabel(engine) {
     switch (engine) {
       case 'llama.cpp': return 'llama.cpp';
-      case 'qwen4_fast': return 'qwen4_fast';
+      case 'qwen4_fast': return 'NInfer';
       case 'strata': return 'Strata';
       case 'ollama': return 'Ollama';
       case 'custom': return 'OpenAI API';

@@ -2,6 +2,7 @@ package localagent
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -84,6 +85,15 @@ esac
 			}
 			if err != nil || !res.Completed || res.FinalText != "answer" || sink.reported != "answer" || res.Usage.PromptTokens != 4 || res.Usage.CompletionTokens != 2 {
 				t.Fatalf("%+v %v", res, err)
+			}
+			write(filepath.Join(root, "node"), "#!/bin/sh\nexec /bin/sleep 5\n")
+			timeoutOpts := opts
+			timeoutOpts.JournalPath = filepath.Join(root, "timeout-journal")
+			deadline, cancel := context.WithTimeout(ctx, 150*time.Millisecond)
+			timed, err := Run(deadline, timeoutOpts)
+			cancel()
+			if !errors.Is(err, context.DeadlineExceeded) || timed.Failure != "cancelled" {
+				t.Fatalf("deadline misreported: %+v %v", timed, err)
 			}
 			write(filepath.Join(root, "node"), "#!/bin/sh\nexit 1\n")
 			if _, err := Run(ctx, opts); err == nil {

@@ -120,6 +120,11 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 		if monitor.problem != "" && (readErr == nil || errors.Is(readErr, incompleteAnswer)) {
 			reason = monitor.problem.Error()
 		}
+		// A caller deadline also interrupts the response stream. Preserve the
+		// known cause instead of suggesting a model connection failure.
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return fail(fmt.Errorf("%s — превышено время выполнения: %w", title, ctx.Err()))
+		}
 		return fail(fmt.Errorf("%s — %s", title, reason))
 	}
 	emit(end)

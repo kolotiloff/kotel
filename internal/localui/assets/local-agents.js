@@ -863,13 +863,8 @@
     const select = $('local-ep-engine');
     if (!select) return;
     const installed = new Set((state.engines || []).filter((e) => e.state === 'installed').map((e) => e.id));
-    const labels = {
-      'llama.cpp': 'llama.cpp',
-      'qwen4_fast': 'qwen4_fast (NInfer)',
-      'strata': 'Strata',
-    };
     for (const opt of Array.from(select.options)) {
-      const base = labels[opt.value] || opt.value;
+      const base = bridge().engineLabel(opt.value);
       opt.textContent = installed.has(opt.value) ? (base + ' (установлен)') : base;
     }
   }

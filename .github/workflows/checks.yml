@@ -234,6 +234,12 @@ jobs:
           python3 scripts/sign-other-updates.py "$RUNNER_TEMP/updates" --version 1.0.20 --build 249 --revision "$GITHUB_SHA" \
             --notes "$RUNNER_TEMP/notes.txt" --sign "$RUNNER_TEMP/test-signer -p" \
             --public-key "$("$RUNNER_TEMP/test-signer" public)" --out "$RUNNER_TEMP/signed"
+          bash -n scripts/prepare-paired-update.sh
+          python3 scripts/sign-other-updates.py "$RUNNER_TEMP/updates" --version 1.0.20 --build 249 --revision "$GITHUB_SHA" \
+            --notes "$RUNNER_TEMP/notes.txt" --sign "$RUNNER_TEMP/test-signer -p" --target windows-amd64 \
+            --public-key "$("$RUNNER_TEMP/test-signer" public)" --out "$RUNNER_TEMP/paired"
+          [[ $(ls "$RUNNER_TEMP/paired" | wc -l) == 3 ]]
+          cmp "$RUNNER_TEMP/paired/update-windows-amd64.json" "$RUNNER_TEMP/signed/update-windows-amd64.json"
           python3 scripts/sign-other-updates.py "$RUNNER_TEMP/bridge-updates" --version 1.0.19-preview.248 --build 248 --revision "$GITHUB_SHA" \
             --notes "$RUNNER_TEMP/notes.txt" --sign "$RUNNER_TEMP/test-signer -p" \
             --public-key "$("$RUNNER_TEMP/test-signer" public)" --out "$RUNNER_TEMP/bridge-signed"

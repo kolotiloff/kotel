@@ -88,7 +88,7 @@ func (r *Runner) judgeHLE(ctx context.Context, trial *Trial, dir string, sp suit
 	raw, err := artifact(dir, "answer.json")
 	if err != nil {
 		trial.Status = "failed"
-		trial.VerifierNote = "required result file missing"
+		trial.VerifierNote = artifactNote(err)
 		return
 	}
 	var reply map[string]string

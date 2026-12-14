@@ -220,7 +220,7 @@ func publicExercise(set sampleSet, row sample) suiteSpec {
 	}, verify: func(dir, _ string) (float64, bool, string) {
 		data, err := artifact(dir, "answer.json")
 		if err != nil {
-			return 0, false, "required result file missing"
+			return 0, false, artifactNote(err)
 		}
 		return row.grade(set.id, data)
 	}}

@@ -280,6 +280,8 @@ const errors = [];
     assert.equal(preferences['messenger-notice-dismissal'],'automatic');
     const notes=page.locator('#local-endpoints-roster .am-local-model-note');
     await notes.first().waitFor();
+    assert.equal(await page.locator('#local-ep-engine option[value="qwen4_fast"]').textContent(),'NInfer');
+    assert.equal(await page.evaluate(()=>window.__kotelLocalAPI.engineLabel('qwen4_fast')),'NInfer');
     const placementNote='llama.cpp (модель в VRAM, контекст в RAM), Моя сеть';
     assert.equal(await notes.first().innerText(),placementNote);
     assert.equal(await notes.nth(1).innerText(),'llama.cpp (только RAM), Активных задач: 2');
@@ -699,6 +701,10 @@ const errors = [];
       'Kotel '+longModel+' (MacBook, MLX, Kotel Harness, 50 шагов)',
       'Kotel Orion (MacBook, llama.cpp, OpenCode 1.2.3)'
     ];
+    runs.push({...tied,id:'incomplete',status:'partial',grader_version:4,participants:[
+      {id:'a',local:true,computer:'PC',label:'Sample (qwen4_fast, 50 шаг.)',engine:'qwen4_fast',work:{max_steps:50}}
+    ],scores:{},outcomes:{first:{a:{solved:1,scored:3,errors:2}},second:{a:{solved:0,scored:4}}},
+    errors:{first:{a:'context deadline exceeded'}}});
     runs.push({...tied,id:'text-only',participants:[
       {id:'a',local:true,label:'Orion High (llama.cpp)'},
       {id:'b',local:true,label:'Orion Medium (MLX)',sub:'MacBook, MLX'}
@@ -724,6 +730,10 @@ const errors = [];
     assert.equal(await page.locator('#bench-panel-bars .am-bench-missing, #bench-panel-bars .am-bench-status').count(),0);
     assert.match(await page.locator('.am-bench-summary-card').first().innerText(),/50\s*%/);
     assert.equal(await page.locator('#bench-compare-select option').count(),1);
+    await page.selectOption('#bench-run-select','incomplete',{force:true});
+    assert.deepEqual(await reasons().allTextContents(),['Решено 1/3 · Ошибок 2 · Время ожидания истекло','Решено 0/4']);
+    assert.equal(await page.locator('#bench-panel-bars .am-bench-bar-label').first().textContent(),'Kotel Sample (PC, NInfer, Kotel Harness, 50 шагов)');
+    assert.equal(await page.locator('#bench-panel-bars .am-bench-bar-val').count(),0);
     await page.selectOption('#bench-run-select','text-only',{force:true});
     assert.deepEqual(await page.locator('#bench-panel-bars .am-bench-group').first().locator('.am-bench-bar-label').allTextContents(),
       ['Kotel Orion High (llama.cpp)','Kotel Orion Medium (MacBook, MLX)']);
