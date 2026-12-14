@@ -322,7 +322,14 @@ const iconSize = icon => icon.evaluate(node => {
         await updateRuntime('unloaded');
         assert.equal(await draftModel.inputValue(),'local:la-fixture[effort=high]');
         assert.match(await page.locator('#task-draft-status').textContent(),/Загрузите модель/);
+        const warning=await page.locator('#task-draft-status').boundingBox();
+        assert.ok(warning.height>0 && warning.y+warning.height<=(await page.locator('#task-draft-text').boundingBox()).y);
+        await updateRuntime('loaded');
+        assert.equal(await page.locator('#task-draft-status').isVisible(),false);
+        await updateRuntime('unloaded');
+        assert.equal(await page.locator('#task-draft-status').isVisible(),true);
         await draftModel.selectOption(setupModel);
+        assert.equal(await page.locator('#task-draft-status').isVisible(),false);
         assert.deepEqual(writes.filter(write => write.path === '/api/onboarding').slice(-3).map(write => write.body), [
           {action: 'default-model', model: setupModel}, {action: 'direct-chat'}, {action: 'dismiss'},
         ]);

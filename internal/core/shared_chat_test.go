@@ -415,3 +415,24 @@ func TestSharedChatReadsDuringWrite(t *testing.T) {
 		t.Errorf("watch blocked: %q %v", page.State, err)
 	}
 }
+
+func TestSharedChatKeepsLongerPublicStream(t *testing.T) {
+	list := "01\n02\n03\n04\n05\n06\n07\n08\n09\n10"
+	for _, final := range []bool{false, true} {
+		for _, report := range []string{"Done", list} {
+			items := []FeedItem{{Kind: "text_delta", Text: list[:12], Run: 1}, {Kind: "text_delta", Text: list[12:], Run: 1}}
+			if final {
+				items = append(items, FeedItem{Kind: "text", Title: "final_answer", Text: list, Run: 1})
+			}
+			items = append(items, FeedItem{Kind: "report", Text: report + "\n[Messenger] Tokens of this task so far: 10000", Verified: true, Run: 1})
+			parts := sharedChatParts(items)
+			if len(parts) == 0 || !strings.HasPrefix(parts[0].Item.Text, list) || (report == list && len(parts) != 1) || (report != list && len(parts) != 2) {
+				t.Fatal(parts)
+			}
+		}
+	}
+	parts := sharedChatParts([]FeedItem{{Kind: "outcome", State: "failed", Text: "harness_error: private log", Verified: true}})
+	if len(parts) != 1 || parts[0].Item.Kind != "outcome" || strings.Contains(parts[0].Item.Text, "private") {
+		t.Fatal(parts)
+	}
+}

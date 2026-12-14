@@ -196,7 +196,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	}
 
 	if h := opts.Snapshot.Agent.Harness; h != "" && h != "kotel" {
-		return runExternalHarness(ctx, opts, journal, history, sessionID, model, emit)
+		return runExternalHarness(ctx, opts, journal, history, prevSteps, sessionID, model, emit)
 	}
 	toolbox := NewToolbox(opts.Workspace, opts.Snapshot.Agent.ReadOnly, opts.FullAccess, opts.Messenger, opts.Sink, profile.StepTimeout)
 	steer, _ := opts.Sink.(steerSink)

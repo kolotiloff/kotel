@@ -203,7 +203,7 @@ func TestHistoryPagedMetricsAndPrivacy(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i, row := range publicSets[0].rows()[:101] {
-		tr := Trial{RunID: r.ID, ParticipantID: "a", BenchmarkID: "crux", CaseID: row.ID, Status: "passed", Score: 100, Passed: true}
+		tr := Trial{RunID: r.ID, ParticipantID: "a", BenchmarkID: "crux", CaseID: row.ID, Status: "passed", Score: 100, Passed: true, Response: "sample answer"}
 		if i == 100 {
 			tr.Status = "failed"
 			tr.Passed = false
@@ -224,7 +224,7 @@ func TestHistoryPagedMetricsAndPrivacy(t *testing.T) {
 			t.Fatal(err, ok, offset, len(page.Trials), o)
 		}
 		for _, tr := range page.Trials {
-			if got[tr.CaseID] || tr.Question == "" {
+			if got[tr.CaseID] || tr.Question == "" || tr.Response != "sample answer" {
 				t.Fatal(tr.CaseID)
 			}
 			got[tr.CaseID] = true
@@ -240,5 +240,17 @@ func TestHistoryPagedMetricsAndPrivacy(t *testing.T) {
 	shared, e := db.SharedResults("")
 	if e != nil || len(shared.Runs) != 1 || shared.Runs[0].Trials != nil || shared.Runs[0].Counts["crux"] != 101 {
 		t.Fatal(shared, e)
+	}
+}
+
+func TestSubmittedAnswerPreview(t *testing.T) {
+	for data, want := range map[string]string{`{"answer":"a\nb"}`: "a\nb", `{"answer":[1,2]}`: "[1,2]", `{"other":"private"}`: "", `{"answer":1,"log":"private"}`: "", `{"answer":"` + strings.Repeat("猫", 4100) + `"}`: strings.Repeat("猫", 4095) + "…"} {
+		dir := t.TempDir()
+		if err := writeFiles(dir, map[string]string{"answer.json": data}); err != nil {
+			t.Fatal(err)
+		}
+		if got := submittedAnswer(dir); got != want {
+			t.Fatal(len(got))
+		}
 	}
 }

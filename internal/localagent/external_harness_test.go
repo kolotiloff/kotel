@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestExternalHarnessAdapters(t *testing.T) {
@@ -35,12 +36,12 @@ func TestExternalHarnessAdapters(t *testing.T) {
 			}
 			write(filepath.Join(root, "node"), `#!/bin/sh
 set -eu
-[ "$OPENAI_API_KEY" = fixture ] && [ -z "${UNRELATED_KEY:-}" ] || exit 2
+[ "${#OPENAI_API_KEY}" = 48 ] && [ -z "${UNRELATED_KEY:-}" ] || exit 2
 input=$(/bin/cat)
 case "$input" in *brief*) ;; *) exit 3;; esac
 case "$1" in
  */opencode-ai/tool.js)
-   case "$OPENCODE_CONFIG_CONTENT" in *localhost:7000/v1*) ;; *) exit 4;; esac
+   case "$OPENCODE_CONFIG_CONTENT" in *127.0.0.1:*/v1*) ;; *) exit 4;; esac
    [ "$2" = run ] && [ "$6" = kotel/local-model ] || exit 5
    [ "$7" = --title ] && [ "$8" = Kotel ] || exit 8
    echo '{"type":"step_start"}'
@@ -51,7 +52,7 @@ case "$1" in
    echo '{"type":"step_finish","part":{"tokens":{"input":4,"output":2}}}' ;;
  */qwen-code/tool.js)
    [ "$2" = --safe-mode ] && [ "$3" = --approval-mode ] && [ "$4" = auto-edit ] || exit 9
-   [ "$OPENAI_MODEL" = local-model ] && [ "$OPENAI_BASE_URL" = http://localhost:7000/v1 ] || exit 6
+   [ "$OPENAI_MODEL" = local-model ] && [ "${OPENAI_BASE_URL#http://127.0.0.1:}" != "$OPENAI_BASE_URL" ] || exit 6
    echo '{"type":"result","subtype":"success","result":"answer","usage":{"input_tokens":4,"output_tokens":2}}' ;;
  *) exit 7 ;;
 esac
@@ -78,7 +79,7 @@ esac
 				}
 			}
 			res, err := Run(ctx, opts)
-			if id == "opencode" && strings.Join(progress, ",") != "local:harness:1:start,local:harness:1:read,local:harness:2:start" {
+			if id == "opencode" && strings.Join(progress, ",") != "local:harness:1:read" {
 				t.Fatal(progress)
 			}
 			if err != nil || !res.Completed || res.FinalText != "answer" || sink.reported != "answer" || res.Usage.PromptTokens != 4 || res.Usage.CompletionTokens != 2 {
@@ -200,7 +201,7 @@ func TestHarnessFailuresAreSpecificAndPrivate(t *testing.T) {
 		`{"type":"tool_use","part":{"tool":"private","state":{"status":"error","error":"private"}}}`:                          "прервался",
 		`private`: "формат ответа",
 	} {
-		_, err := readHarnessOutput(strings.NewReader(stream), "opencode", func(step int, action string) {
+		_, err := readHarnessOutput(strings.NewReader(stream), "opencode", func(step int, action string, elapsed time.Duration) {
 			if step != 1 || action != "tool_error" {
 				t.Fatalf("unexpected public action %d %s", step, action)
 			}
@@ -220,7 +221,7 @@ func TestExternalProgressPairsCallsAndFiltersPayloads(t *testing.T) {
 {"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"4"},{"type":"tool_result","tool_use_id":"5"}]}}
 {"type":"result","subtype":"success","result":"answer","num_turns":3}`
 	var events []string
-	answer, err := readHarnessOutput(strings.NewReader(stream), "qwen-code", func(step int, action string) {
+	answer, err := readHarnessOutput(strings.NewReader(stream), "qwen-code", func(step int, action string, elapsed time.Duration) {
 		events = append(events, fmt.Sprintf("%d:%s", step, action))
 	})
 	if err != nil || answer.Text != "answer" || answer.Steps != 3 || strings.Join(events, ",") != "1:start,1:grep_error,1:read,2:start,2:tool,2:write,3:start" {
@@ -261,9 +262,14 @@ func TestExternalContextAndProjectSkillBoundary(t *testing.T) {
 	bin := filepath.Join(opts.Workspace, NativeHarnessPackage(), "bin", "opencode")
 	for _, bench := range []bool{false, true} {
 		opts.Benchmark = bench
-		cmd, err := externalCommand(opts, "model", bin, t.TempDir())
+		home := t.TempDir()
+		cmd, err := externalCommand(opts, "model", bin, home)
 		if err != nil {
 			t.Fatal(err)
+		}
+		rc, err := os.ReadFile(filepath.Join(home, "opencode", ".npmrc"))
+		if err != nil || strings.TrimSpace(string(rc)) != "offline=true" || strings.Contains(strings.ToLower(strings.Join(cmd.Env, "\n")), "npm_config_offline") {
+			t.Fatal("offline policy must be scoped to OpenCode bootstrap", err)
 		}
 		if strings.Contains(strings.Join(cmd.Env, "\n"), "OPENCODE_DISABLE_EXTERNAL_SKILLS=1") != bench {
 			t.Fatalf("unexpected skill policy for benchmark=%v", bench)

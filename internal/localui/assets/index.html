@@ -115,6 +115,7 @@
 <section data-screen="settings" id="settings-page" class="am-screen" aria-label="Настройки программы" hidden></section>
 <section data-screen="tasks" class="am-screen"><div class="am-chat-layout" id="task-layout"><div class="am-chat"><div class="am-chat-head" id="task-head"></div><div class="am-chat-body"><div class="am-thread" id="thread" role="region" aria-label="Задача" tabindex="0" aria-live="polite"><p class="am-muted">Подключаемся к локальному клиенту…</p></div><button id="to-bottom" class="am-to-bottom" type="button" aria-label="Вниз, к новым сообщениям" hidden><span class="am-to-bottom-text">Новые сообщения</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v13"/><path d="M6 12l6 6 6-6"/></svg></button><div class="am-chat-footer"><div id="toasts" class="am-toasts" role="alert" hidden></div><div id="lost-bar" class="am-lost-bar" hidden><p id="lost-text" class="am-small am-muted"></p><button id="lost-close" type="button">Закрыть</button></div><form class="am-compose" id="task-draft" hidden>
   <label for="task-draft-text">Описание новой задачи</label>
+  <p id="task-draft-status" class="am-small" role="status"></p>
   <div class="am-compose-field">
     <button id="task-draft-add" class="am-send-icon am-quiet-button" type="button" aria-label="Вложения" title="Вложения" aria-haspopup="dialog" aria-controls="task-draft-add-menu" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
     <div class="am-compose-entry">
@@ -133,7 +134,6 @@
       <button type="button" id="task-draft-access" class="am-compose-access am-icon-btn" aria-haspopup="menu" hidden></button>
     </div>
   </div>
-  <p id="task-draft-status" class="am-small" role="status"></p>
 </form>
 <div id="task-draft-add-menu" class="am-select-menu am-draft-add-menu" popover="auto" role="dialog" aria-label="Вложения">
   <button id="task-draft-file" class="am-select-option" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11l-8.5 8.5a4.2 4.2 0 0 1-6-6l9-9a2.8 2.8 0 0 1 4 4l-8.8 8.8a1.4 1.4 0 0 1-2-2L15 8"/></svg>Добавить файл…</button>
@@ -392,8 +392,9 @@
         <button type="button" role="tab" data-bench-mode="profiles" aria-selected="false" tabindex="-1">Профили</button>
       </div>
       <div class="am-actions">
+        <button id="bench-delete-btn" type="button" hidden>Удалить</button>
         <button id="bench-rerun-btn" type="button" title="Повторить этот же набор на тех же моделях и компьютерах" hidden>Повторить</button>
-        <button id="bench-new-btn" class="am-primary" type="button">Запустить</button>
+        <button id="bench-new-btn" type="button">Запустить</button>
       </div>
     </div>
     <div id="bench-toolbar" class="am-bench-bar" hidden>

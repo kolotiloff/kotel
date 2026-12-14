@@ -76,7 +76,7 @@ const errors = [];
         if (query.has('offset')) {
           const offset = Number(query.get('offset'));
           const trial = {benchmark_id:'crux',case_id:'case_'+offset,participant_id:'a',participant_label:'Sample',status:'passed',
-            score:100,steps:3,input_tokens:100,output_tokens:10,duration_ms:2000,question:'f(5)'};
+            score:100,steps:3,input_tokens:100,output_tokens:10,duration_ms:2000,question:'f(5)\n'+'x'.repeat(500),response:'return '+ 'y'.repeat(500)};
           return route.fulfill({json:{ok:true,result:{id:'public',trials:[trial],next_offset:offset ? 0 : 50}}});
         }
         legacyReads.push(query.get('id'));
@@ -616,6 +616,15 @@ const errors = [];
     await page.locator('#notice-cards .am-notice-warning').getByText('Бенчмарк завершён частично').waitFor();
     assert.equal(await progress.count(),0);
     await page.click('#notice-cards .am-notice-action');
+    for(const [id,name] of [['delete','Удалить'],['new','Запустить'],['rerun','Повторить']]){
+      const button=page.locator('#bench-'+id+'-btn');
+      assert.equal(await button.getAttribute('title'),name);
+      assert.equal(await button.getAttribute('aria-label'),name);
+      assert.equal(await button.locator('svg').isVisible(),true);
+    }
+    await page.click('#bench-delete-btn');
+    await page.locator('#confirm-title').getByText('Удалить результат бенчмарка?').waitFor();
+    await page.click('#confirm-cancel');
     await page.locator('#bench-rerun-btn').click();
     await page.locator('#bench-live-banner').waitFor();
     await page.click('#bench-close');
@@ -782,6 +791,7 @@ const errors = [];
     await pick('peer-2');
     await reportList.locator('.am-activity-mark').waitFor();
     assert.equal(await page.locator('#bench-new-btn').isVisible(),false);
+    assert.equal(await page.locator('#bench-delete-btn').isVisible(),false);
     releaseReport();
     await reportList.getByText('Первый замер',{exact:true}).waitFor();
     await reportList.getByRole('button',{name:'Показать ещё'}).click();
@@ -1189,6 +1199,15 @@ const errors = [];
     await page.locator('#bench-panel-history').getByRole('button',{name:'Задания'}).click();
     await page.locator('.am-bench-trial summary').click();
     assert.match(await page.locator('.am-bench-trial').innerText(),/f\(5\)/);
+    const viewportBeforeTrial=page.viewportSize();
+    for(const width of [760,1300]){
+      await page.setViewportSize({...viewportBeforeTrial,width});
+      const trial=page.locator('.am-bench-run-row .am-bench-trial[open]');
+      assert.match(await trial.innerText(),/return y/);
+      assert.ok(await trial.evaluate(node=>[node,...node.querySelectorAll('.am-bench-question'),node.closest('.am-bench-run-row')]
+        .every(el=>el.scrollWidth<=el.clientWidth+1)));
+    }
+    await page.setViewportSize(viewportBeforeTrial);
     await page.locator('#bench-panel-history .am-bench-chart-card button').last().click();
     await page.locator('.am-bench-trial summary').getByText(/case_50/).waitFor();
     await page.click('#bench-new-btn');

@@ -480,15 +480,15 @@
   }
 
   function showTrials(run, host) {
-    const details = el('div', 'am-card am-bench-chart-card');
-    const content = el('div', 'am-bench-rows');
+    const details = el('div', 'am-bench-chart-card am-bench-trials');
+    const content = el('div', 'am-bench-trial-list');
     const controls = el('div', 'am-actions');
     const previous = el('button', '', tr('Назад'));
     const next = el('button', '', tr('Далее'));
     const range = el('span', 'am-small am-muted');
     controls.append(range, previous, next);
     details.append(content, controls);
-    host.after(details);
+    host.append(details);
     async function read(offset) {
       previous.disabled = next.disabled = true;
       try {
@@ -512,6 +512,7 @@
           if (t.cost_usd > 0) metrics.push('$' + t.cost_usd.toFixed(4));
           row.append(title, el('div', 'am-small am-muted', metrics.join(', ')));
           if (t.question) row.append(el('div', 'am-small am-bench-question', t.question));
+          if (t.response) row.append(el('div', 'am-small am-bench-question', t.response));
           if (t.status === 'error') row.append(el('span', 'am-small am-status-bad', messages.cause(t.error_text, model || {}) || tr('Не удалось выполнить задание')));
           if (t.verifier_note && t.status === 'failed') row.append(el('span', 'am-small am-muted', verificationText(t.verifier_note)));
           content.append(row);
@@ -537,6 +538,32 @@
     return tr(({'judge rejected':'Судья не засчитал ответ', 'invalid answer.json':'Неверный формат ответа', 'invalid answer':'Неверный формат ответа',
       'required result file missing':'Агент не сохранил ответ'})[note] || 'Не решено');
   }
+
+  function canDeleteRun(run) {
+    return run && !state.source && run.status !== 'running' && state.active?.run_id !== run.id;
+  }
+
+  function confirmDeleteRun(run) {
+    if (!canDeleteRun(run)) return;
+    bridge().askConfirm(tr('Удалить результат бенчмарка?'),
+      (run.profile_name || formatDate(run.created_at)) + '. ' + tr('Сводка и результаты всех заданий будут удалены. Профиль сохранится.'),
+      tr('Удалить'), async () => {
+        if (!canDeleteRun(run)) return;
+        await bridge().postAPI('/api/benchmarks/run-delete', {id:run.id});
+        await refreshState();
+      });
+  }
+
+  function runIcon(button, label, paths) {
+    button.type = 'button';
+    button.classList.add('am-icon-btn', 'am-card-icon');
+    button.title = tr(label);
+    button.setAttribute('aria-label', button.title);
+    button.replaceChildren(bridge().svgIcon(paths));
+    return button;
+  }
+  const deletePaths = ['M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6m4-6v6'];
+  const repeatPaths = ['M3 11a9 9 0 1 1 2 7M3 5v6h6'];
 
   function renderHistory() {
     const host = $('bench-panel-history');
@@ -597,7 +624,7 @@
         state.hiddenParticipants.clear();
         setMode('bars');
       });
-      const rerunBtn = el('button', '', 'Повторить');
+      const rerunBtn = runIcon(el('button'), 'Повторить', repeatPaths);
       rerunBtn.type = 'button';
       rerunBtn.disabled = !!state.active;
       rerunBtn.addEventListener('click', () => {
@@ -622,14 +649,9 @@
         actions.append(toggle);
       }
       if (!state.source && compatible(r)) actions.append(rerunBtn);
-      if (!state.source && r.status !== 'running' && state.active?.run_id !== r.id) {
-        const remove = el('button', '', tr('Удалить'));
-        remove.onclick = () => bridge().askConfirm(tr('Удалить результат бенчмарка?'),
-          (r.profile_name || formatDate(r.created_at)) + '. ' + tr('Сводка и результаты всех заданий будут удалены. Профиль сохранится.'),
-          tr('Удалить'), async () => {
-            await bridge().postAPI('/api/benchmarks/run-delete', {id:r.id});
-            await refreshState();
-          });
+      if (canDeleteRun(r)) {
+        const remove = runIcon(el('button'), 'Удалить', deletePaths);
+        remove.onclick = () => confirmDeleteRun(r);
         actions.append(remove);
       }
       card.append(info, actions);
@@ -714,6 +736,7 @@
     $('bench-source-wrap').hidden = !showSource;
     $('bench-result-controls').hidden = !controls;
     $('bench-cat-wrap').hidden = state.mode !== 'bars' || !controls;
+    $('bench-delete-btn').hidden = !controls || !canDeleteRun(currentRun());
     const rerunBtn = $('bench-rerun-btn');
     if (rerunBtn) {
       rerunBtn.hidden = !controls || !!state.source || !compatible(currentRun());
@@ -1643,7 +1666,9 @@
       state.compareRunId = e.target.value;
       render();
     });
-    $('bench-rerun-btn')?.addEventListener('click', () => {
+    runIcon($('bench-delete-btn'), 'Удалить', deletePaths).onclick = () => confirmDeleteRun(currentRun());
+    runIcon($('bench-new-btn'), 'Запустить', ['M7 4l13 8-13 8z']);
+    runIcon($('bench-rerun-btn'), 'Повторить', repeatPaths).addEventListener('click', () => {
       const r = currentRun();
       if (!r) return;
       startRealRun({

@@ -90,6 +90,7 @@ type Profile struct {
 
 // Trial records the outcome of running one benchmark suite on one participant.
 type Trial struct {
+	Response          string  `json:"response,omitempty"`
 	Question          string  `json:"question,omitempty"`
 	CaseID            string  `json:"case_id,omitempty"`
 	Attempt           int     `json:"attempt"`

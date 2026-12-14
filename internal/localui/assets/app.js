@@ -623,7 +623,11 @@ window.kotelWindowReady=(async () => {
       if(ep?.mode==='managed'||ep?.runtime_state)localAgentRuntime.set(ag.id,ep);
     }
     if(draftOpen)renderTaskDraft();
-    else syncSelects();
+    else {
+      const task=selectedTaskRow();
+      if(taskSidebarPreview&&task?.agent==='local'&&!$('compose').hidden)renderContinuationSettings(task);
+      syncSelects();
+    }
   }
   function resolveLocalAgentName(id){
     if(localAgentNames.has(id))return localAgentNames.get(id);
@@ -639,7 +643,7 @@ window.kotelWindowReady=(async () => {
   }
   let lastLocalModelsVersion='',onLocalModelsVersion=null;
   function setLocalModelsVersionHandler(fn){onLocalModelsVersion=typeof fn==='function'?fn:null;}
-  window.__kotelLocalAPI={api,postAPI,askConfirm,modelName,progressNotice,addNotice,placeNoticesLayer,showError,showNotice,inlineNotice,computerIcon,providerIcon,providerName:id=>names[id]||id,effortRank:id=>effortLevels.indexOf(id.toLowerCase()),downloadNote,downloadNotice,downloadActionIcon,syncSelects,sharedModel,setLocalAgentNames,setLocalModelsVersionHandler};
+  window.__kotelLocalAPI={api,postAPI,askConfirm,svgIcon,modelName,progressNotice,addNotice,placeNoticesLayer,showError,showNotice,inlineNotice,computerIcon,providerIcon,providerName:id=>names[id]||id,effortRank:id=>effortLevels.indexOf(id.toLowerCase()),downloadNote,downloadNotice,downloadActionIcon,syncSelects,sharedModel,setLocalAgentNames,setLocalModelsVersionHandler};
   function durationMinutes(ms){
     const m=Math.max(1,Math.round(ms/60000));
     if(m<60)return m+tr(' мин');
@@ -4544,6 +4548,25 @@ window.kotelWindowReady=(async () => {
     node.textContent=value||'';
     if(value&&unit)node.append(' ',el('span',unit,'am-small am-muted'));
   }
+  function stepActionLabel(value){
+    if(!value)return '—';
+    const [,name,suffix]=/^(.*?)( \(\+\d+\))?$/s.exec(value);
+    let label;
+    switch(name){
+      case 'read': case 'read_file': label=tr('Чтение файла');break;
+      case 'edit': case 'edit_file': label=tr('Изменение файла');break;
+      case 'write': case 'write_file': label=tr('Запись файла');break;
+      case 'list': case 'list_files': label=tr('Просмотр папки');break;
+      case 'bash': case 'run_command': label=tr('Выполнение команды');break;
+      case 'grep': label=tr('Поиск по содержимому');break;
+      case 'glob': label=tr('Поиск файлов');break;
+      case 'tool': label=tr('Вызов инструмента');break;
+      case 'lookup': label=tr('Найти инструмент');break;
+      case 'skill': label=tr('Загрузить навык');break;
+      default: label=tr(name);
+    }
+    return label+(suffix||'');
+  }
   function renderTokenSteps(steps,cloud){
     const cache=steps.some(s=>s.prompt_tokens>0);
     const columns=cloud?[tr('Ход'),tr('ток/с')]:['№',tr('Действие'),tr('ток/с'),tr('1-й токен')];
@@ -4554,7 +4577,7 @@ window.kotelWindowReady=(async () => {
       const rate=step.tokens_per_sec>0?step.tokens_per_sec.toLocaleString(amLocale,{maximumFractionDigits:1}):'—';
       if(cloud)row.append(el('td',tr('Ход {count}').replace('{count}',step.step)),el('td',rate));
       else{
-        const action=el('td',step.action||'—');
+        const action=el('td',stepActionLabel(step.action));
         action.title=action.textContent;
         row.append(el('td',String(step.step)),action,el('td',rate),el('td',formatTTFT(step.ttft_ms)));
       }
@@ -4621,13 +4644,14 @@ window.kotelWindowReady=(async () => {
       spent.hidden?'':tr('{tokens} по задаче').replace('{tokens}',tokensFull(task.tokens));
 
     const cachePct=usageIn>0?(usageCache/usageIn).toLocaleString(amLocale,{style:'percent',maximumFractionDigits:1}):'';
+    const unavailable=task.agent==='local'&&hasRich?tr('нет данных'):'';
     const kpis=$('answer-telemetry-kpis');
     $('answer-speed-label').textContent=cloud?tr('Скорость за ход'):tr('Генерация');
     $('answer-latency-label').textContent=cloud?tr('Завершено ходов'):tr('Первый токен');
     const rate=value=>value>0?value.toLocaleString(amLocale,{minimumFractionDigits:value<100?1:0,maximumFractionDigits:1}):'';
-    tokenKpi('answer-kpi-speed',rate(tel?.tokens_per_sec),tr('ток/с'));
+    tokenKpi('answer-kpi-speed',rate(tel?.tokens_per_sec)||unavailable,tel?.tokens_per_sec>0?tr('ток/с'):'');
     tokenKpi('answer-kpi-avg',rate(tel?.avg_tokens_per_sec),tr('ток/с'));
-    tokenKpi('answer-kpi-ttft',cloud?(hasSteps?String(tel.steps.at(-1).step):''):tel?.ttft_ms>0?formatTTFT(tel.ttft_ms):'');
+    tokenKpi('answer-kpi-ttft',cloud?(hasSteps?String(tel.steps.at(-1).step):''):tel?.ttft_ms>0?formatTTFT(tel.ttft_ms):unavailable);
     tokenKpi('answer-kpi-cache',tel?cachePct:'');
     kpis.hidden=!kpis.querySelector(':scope > :not([hidden])');
 
@@ -5024,7 +5048,9 @@ window.kotelWindowReady=(async () => {
   }
   function renderSharedComposer(chat){
     const form=$('shared-compose'),status=$('shared-note-status'),input=$('shared-note-text'),field=$('shared-compose-field');
-    if(!chat.loaded&&!chat.metrics){
+    // An archived row already tells us both the route and the notice.
+    // Reserve their final geometry before painting even a cached transcript.
+    if(!chat.task.archived&&!chat.loaded&&!chat.metrics){
       form.hidden=true;
       sharedTokenTask=null;
       return;
@@ -5034,7 +5060,7 @@ window.kotelWindowReady=(async () => {
     const revealed=(form.hidden||field.hidden)&&showInput;
     renderSharedContext({...chat.task,...chat.metrics},chat.peerInfo||sharedSelection()?.p,showInput);
     if(!showInput){
-      if(chat.loaded){
+      if(chat.loaded||chat.task.archived){
         const comp=chat.peerInfo?.name||sharedComputer(chat.task,chat.peerInfo)||tr('другом компьютере');
         const reason=chat.task.archived
           ?tr('Задача в архиве на {computer} — продолжить её можно с {computer}.').replaceAll('{computer}',()=>comp)
@@ -5237,6 +5263,11 @@ window.kotelWindowReady=(async () => {
       if(node?.dataset.chatKey!==key){
         node=el('article',undefined,'am-message-group');
         node.dataset.chatKey=key;node.dataset.chatMessage=String(id);
+        if(item.kind==='outcome'){
+          node.append(chatStatus(tr(text),'am-status-bad'));
+          nodes.set(id,node);ordered.push(node);
+          continue;
+        }
         const worker=item.author==='worker';
         const row=el('div',undefined,'am-message'+(worker?'':' am-outgoing'));
         const body=el('div',undefined,'am-message-body');
@@ -5390,6 +5421,7 @@ window.kotelWindowReady=(async () => {
           if(!older){
             chat.cached=true;
             applySharedChatPage(chat,saved,false);
+            renderSharedComposer(chat);
             if(!chat.before&&chat.start>0){chat.olderFailed=false;chat.status.replaceChildren();}
             setChatOpening();
             if(chat.followEnd)positionSharedEnd(chat);
@@ -5709,21 +5741,57 @@ window.kotelWindowReady=(async () => {
   function harnessActions(raw,steps,active,failed){
     const names={read:'read',edit:'edit',write:'write',grep:'grep',glob:'glob',list:'list',bash:'bash',
       skill:'skill',lookup:'tool_search',tool:''};
-    const rows=[];
-    let step='';
-    for(const detail of steps||[]){
-      const hit=/^local:harness:(\d+):([a-z]+)(_error)?$/.exec(detail);
-      if(!hit||hit[2]!=='start'&&!Object.hasOwn(names,hit[2]))continue;
-      step=tr('Шаг {n}').replace('{n}',hit[1]);
-      if(hit[2]==='start')continue;
-      const action=toolAction({title:names[hit[2]],text:''});
-      rows.push({...action,reason:hit[3]?tr('Ошибка'):'',body:step+'\n'+raw,shell:false});
+    const rows=[],requests=new Map();
+    let current;
+    for(const {description,at} of steps||[]){
+      const hit=/^local:harness:(\d+):([a-z]+)(?:_(pending|error))?(?::(\d+)(?::(.*))?)?$/.exec(description);
+      if(!hit)continue;
+      const [,id,name,state,ms,target]=hit;
+      if(!Object.hasOwn(names,name)&&name!=='start'&&name!=='reply')continue;
+      let request=requests.get(id);
+      if(!request){
+        request={label:tr('Шаг {n}').replace('{n}',id),tools:[],at};
+        requests.set(id,request);
+      }
+      current=request;
+      if(ms&&(name==='reply'||state==='pending'))request.duration=tr('Запрос к модели')+' '+(+ms/1000).toLocaleString(amLocale,{maximumFractionDigits:2})+tr(' с');
+      if(name==='start')continue;
+      if(name==='reply'){request.reply=true;request.at=at;continue;}
+      // A fast tool can finish before the last model frame is processed.
+      // Match repeated calls independently in each step, in either order.
+      const pending=state==='pending';
+      let tool=request.tools.find(t=>t.name===name&&(pending?!t.requested:!t.done));
+      if(!tool){tool={name};request.tools.push(tool);}
+      if(pending)Object.assign(tool,{requested:true,target,at});
+      else {
+        Object.assign(tool,{done:true,failed:state==='error',ms});
+        request.at=at;
+      }
     }
-    // A request is useful while waiting or diagnosing a failure. A completed
-    // text-only response already has its own chat message.
-    if(active||failed){
-      rows.push({kind:'integration',runner:true,label:step?tr('Запрос к модели'):tr('Запуск агента'),
-        body:[step,raw].filter(Boolean).join('\n'),shell:false});
+    let waiting=false;
+    for(const request of requests.values()){
+      for(const tool of request.tools){
+        if(!tool.done&&(!active||request!==current))continue;
+        const target=tool.target||'';
+        const action=toolAction({title:names[tool.name],text:target});
+        const reason=tool.failed?tr('Ошибка'):'';
+        const duration=tool.ms?tr('Выполнение инструмента')+' '+(tool.ms==='0'?'<1':(+tool.ms).toLocaleString(amLocale))+tr(' мс'):'';
+        const body=[target,request.label,request.duration,duration,raw].filter(Boolean).join('\n');
+        const row={...action,body,reason,shell:false};
+        if(!tool.done){
+          waiting=true;
+          row.runner=true;
+          row.at=tool.at;
+          row.label=tr('Ожидание инструмента')+' · '+action.label;
+        }
+        rows.push(row);
+      }
+    }
+    if((active||failed)&&!waiting){
+      const label=current?.reply?tr('Завершение ответа'):current?.tools.length?tr('Ожидание следующего шага'):
+        current?tr('Запрос к модели'):tr('Запуск агента');
+      rows.push({kind:'integration',runner:true,label,at:current?.at,
+        body:[current?.label,current?.duration,raw].filter(Boolean).join('\n'),shell:false});
     }
     return rows;
   }
@@ -6378,7 +6446,7 @@ window.kotelWindowReady=(async () => {
         if(start&&it.description?.startsWith('local:')){
           const result=results.get(start)||{title:'Bash',text:start.text};
           if(it.description.startsWith('local:harness:')){
-            (result.harnessSteps??=[]).push(it.description);
+            (result.harnessSteps??=[]).push(it);
           }else result.localDetail=it.description;
           results.set(start,result);
         }
@@ -6467,7 +6535,8 @@ window.kotelWindowReady=(async () => {
         ? item.text.replace(/(?:^|\r?\n)\[Messenger\] Tokens of this task so far:[^\r\n]*/g,'')
         : item.text;
       if(item.kind==='text'&&preview&&preview.run===item.run){
-        items[lastTextIndex]={...item,textPosition:preview.textPosition};
+        const clipped=item.text?.endsWith('…')&&preview.text.startsWith(item.text.slice(0,-1));
+        items[lastTextIndex]={...item,text:clipped?preview.text:item.text,textPosition:preview.textPosition};
         preview=null;
         continue;
       }
@@ -6496,7 +6565,8 @@ window.kotelWindowReady=(async () => {
         // The report is authoritative while the worker is still exiting.
         // The public reply preceding the report tool can itself be commentary.
         // Retain a distinct progress message inside the work disclosure.
-        const keepProgress=previous.title==='commentary'&&!text.trim().startsWith(previous.text.trim())&&!repeatedReply(previous.text,text);
+        const keepProgress=(previous.title==='commentary'||previous.text.trim().length>text.trim().length)&&
+          !text.trim().includes(previous.text.trim())&&!repeatedReply(previous.text,text);
         if(!keepProgress){
           // Some older feeds contain both the pre-report message and a native
           // final answer. Only inspect the adjacent text in this run.
@@ -7115,7 +7185,7 @@ window.kotelWindowReady=(async () => {
         let action;
         if(rows){
           for(const [i,localAction] of rows.entries()){
-            const key=localAction.runner?it.sourceIndex:it.sourceIndex+'-h'+i;
+            const key=localAction.runner&&i===rows.length-1?it.sourceIndex:it.sourceIndex+'-h'+i;
             action=appendTool(batch,{title:'Harness',text:it.text,localAction},key);
             if(localAction.reason){
               batch.issues++;
@@ -7142,7 +7212,7 @@ window.kotelWindowReady=(async () => {
           batch.activeKind=action?.kind;
           batch.activeCommand=commandText(it.text||'');
           batch.current=index===lastLive;
-          const started=Date.parse(it.at);
+          const started=Date.parse(action?.at||it.at);
           if(Number.isFinite(started))batch.start=batch.start?Math.min(batch.start,started):started;
         }
         continue;
@@ -7285,7 +7355,7 @@ window.kotelWindowReady=(async () => {
       else if(kind==='thinking_end'){
         if(phase==='thinking_start'&&thinking===title)phase=kind;
       }else if(['text_delta','text','report','question','outcome'].includes(kind))phase=kind;
-      else if(['command_start','tool'].includes(kind)&&phase!=='thinking_start')phase=kind;
+      else if(['command_start','command_end','tool'].includes(kind)&&phase!=='thinking_start')phase=kind;
     }
     const hasOutput=turnItems.some(it=>['command_start','tool','text_delta','text'].includes(it.kind)&&it.title!=='work_plan');
     const progress=turnProgress(t,phase,live.size>0,hasOutput,quiet,waitingQuestion);
@@ -7410,6 +7480,7 @@ window.kotelWindowReady=(async () => {
         text=tr('Размышляю');
         thinking=true;
       }else if(lastKind==='report'||lastKind==='question'||lastKind==='outcome')return null;
+      else if(t.agent==='local'&&lastKind==='command_end')text=tr('Ожидаем ответ');
       else if(hasOutput)return null;
       else text=tr('Ожидаем ответ');
     }
@@ -7541,7 +7612,10 @@ window.kotelWindowReady=(async () => {
   function continuationModels(t){
     const network=paneHost?paneHost.messengerPaneServer?.():server;
     const computer=t.remote&&!t.remote.from ? network?.peers?.find(p=>p.id===t.remote.id) : {agents:view?.agents};
-    return taskDraftModels(computer).filter(([key])=>key.startsWith(t.agent+':'));
+    // Readiness is informational on an existing task. Keep the agent's
+    // original continuation eligibility, including its current selection.
+    return taskDraftModels(computer,true).filter(([key])=>key.startsWith(t.agent+':'))
+      .map(([key,label])=>[key,label]);
   }
   function canSelectContinuationSettings(t){
     return canDraftTaskMessage(t)&&!t.owner_question&&(t.can_continue||t.state==='running')&&!t.remote?.unaccepted;
@@ -11259,6 +11333,8 @@ window.kotelWindowReady=(async () => {
   if($('local-ag-checks'))enhanceSelect($('local-ag-checks'));
   enhanceSelect($('team-policy'));
   enhanceSelect($('project-settings-select'),false,null,$('project-name-control'));
+  // The setup wizard can also open the draft without the enhanced selectors.
+  if(!taskSidebarPreview)$('task-draft-model').addEventListener('change',()=>renderTaskDraft());
   if(taskSidebarPreview){
     enhanceSelect($('stats-computer'));
     enhanceSelect($('answer-model'),true);

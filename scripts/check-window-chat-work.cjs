@@ -36,7 +36,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       const url = new URL(route.request().url());
       if (['/api/window','/api/project-activity'].includes(url.pathname)) return route.fulfill({json:{
         projects:[{name:'Fixture',folder:'/fictional'}], project:'Fixture', folder:'/fictional',
-        agents:[{agent:'codex'}], computer_name:'Fixture Mac', tasks_enabled:true, tasks:[chatFeed.task,other], shared:[],
+        agents:[{agent:'codex'},{agent:'local',models:['la-one','la-two']}], computer_name:'Fixture Mac', tasks_enabled:true, tasks:[chatFeed.task,other], shared:[],
       }});
       if (url.pathname==='/api/task') return route.fulfill({json:url.searchParams.get('id')===task.id
         ? chatFeed : {task:other,items:[item('task',0,{author:'owner',text:other.title}),item('tool',1,{title:'Read',text:'README.md'}),report]}});
@@ -499,6 +499,45 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.evaluate(()=>window.messengerRefresh());
     await labels.filter({hasText:'Найти упоминания needle'}).first().waitFor({state:'attached'});
     assert.deepEqual((await rendered()).map(row=>row[0]),['Найти упоминания needle','Найти упоминания needle','Запустить тесты','Посмотреть файлы в папке']);
+    const localTask={...task,agent:'local',model:'la-one',state:'running',remote:undefined,finished_at:undefined};
+    chatFeed={task:{...localTask,updated_at:at(27)},items:[
+      items[0],openCommand('runner','OpenCode 1.19.6',''),harnessStep('local:harness:1:start'),
+      harnessStep('local:harness:1:read_pending:1200:docs/test.txt')]};
+    await page.evaluate(()=>window.messengerRefresh());
+    await labels.filter({hasText:/Ожидание инструмента.*test.txt/}).waitFor({state:'attached'});
+    const runtime=state=>page.evaluate(state=>window.__kotelLocalAPI.setLocalAgentNames(
+      [{id:'la-two',endpoint_id:'ep'}],[{id:'ep',mode:'managed',load_policy:'manual',runtime_state:state}]),state);
+    const option=page.locator('#answer-model option[value="local:la-two"]');
+    await runtime('unloaded');
+    assert.match(await option.textContent(),/не загружена/);
+    assert.equal(await option.isDisabled(),false);
+    await runtime('loaded');
+    assert.doesNotMatch(await option.textContent(),/не загружена/);
+    chatFeed.items.push(harnessStep('local:harness:1:read:320'),harnessStep('local:harness:2:start'));
+    chatFeed.task.updated_at=at(28);
+    await page.evaluate(()=>window.messengerRefresh());
+    await thread.locator('.am-tool pre').filter({hasText:/docs\/test.txt.*Запрос к модели 1,2 с.*Выполнение инструмента 320 мс/s}).waitFor({state:'attached'});
+    assert.equal(await labels.filter({hasText:'test.txt'}).count(),1);
+    chatFeed={task:{...localTask,updated_at:at(29)},items:[items[0],
+      item('command_start',-125,{title:'vcs',text:'run_command cm find changeset'})]};
+    await page.evaluate(()=>window.messengerRefresh());
+    await labels.filter({hasText:/команду cm/}).waitFor({state:'attached'});
+    chatFeed.items.push(finish('vcs','run_command cm find changeset',29));
+    chatFeed.task.updated_at=at(30);
+    await page.evaluate(()=>window.messengerRefresh());
+    await thread.locator('.am-turn-phase').filter({hasText:'Ожидаем ответ'}).waitFor();
+    const list=Array.from({length:10},(_,i)=>'fixture-change-'+(100+i)).join('\n');
+    chatFeed.items.push(item('text_delta',30,{author:'worker',text:list}),item('report',31,{text:'Done',verified:true}));
+    chatFeed.task={...chatFeed.task,state:'done',updated_at:at(31),finished_at:at(31)};
+    await page.evaluate(()=>window.messengerRefresh());
+    await thread.getByText(/fixture-change-109/).waitFor({state:'attached'});
+    await page.reload();
+    await thread.getByText(/fixture-change-109/).waitFor({state:'attached'});
+    chatFeed.items.at(-1).text=list;
+    chatFeed.task.updated_at=at(32);
+    await page.evaluate(()=>window.messengerRefresh());
+    await thread.getByText(/fixture-change-109/).waitFor({state:'attached'});
+    assert.equal((await thread.textContent()).match(/fixture-change-1\d\d/g).length,10);
     assert.deepEqual(browserErrors,[]);
     console.log('Compact chat work, disclosures, single reply, and ignored legacy preferences passed');
   } finally {

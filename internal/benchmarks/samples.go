@@ -372,3 +372,26 @@ func (row sample) matchCalls(raw json.RawMessage) (int, int) {
 	}
 	return n, len(want)
 }
+
+// Retain only the submitted value of a bundled exercise, for local paged
+// history. Never store a worker transcript, grader answer or private dataset.
+func submittedAnswer(dir string) string {
+	data, err := artifact(dir, "answer.json")
+	if err != nil {
+		return ""
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(data, &fields) != nil || len(fields) != 1 || fields["answer"] == nil {
+		return ""
+	}
+	answer := fields["answer"]
+	text := string(answer)
+	if answer[0] == '"' {
+		_ = json.Unmarshal(answer, &text)
+	}
+	const max = 4096
+	if chars := []rune(text); len(chars) > max {
+		return string(chars[:max-1]) + "…"
+	}
+	return text
+}

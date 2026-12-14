@@ -327,6 +327,13 @@ func sharedChatKey(raw []byte) string {
 	return hex.EncodeToString(sum[:16])
 }
 
+// A brief report cannot replace a longer public answer. The token footer
+// added during delivery is not part of the answer being compared.
+func reportReplacesText(text, report string) bool {
+	body, _, _ := strings.Cut(report, "\n[Messenger] Tokens of this task so far:")
+	return utf8.RuneCountInString(strings.TrimSpace(body)) >= utf8.RuneCountInString(strings.TrimSpace(text))
+}
+
 func sharedChatParts(items []FeedItem) []SharedChatPart {
 	var messages []FeedItem
 	var pending strings.Builder
@@ -343,6 +350,17 @@ func sharedChatParts(items []FeedItem) []SharedChatPart {
 			continue
 		}
 		switch item.Kind {
+		case "outcome":
+			// Shared transcripts exclude logs and tool data. A failed harness
+			// still needs a visible failure, even if no public text ever arrived.
+			if item.State != "failed" || !item.Verified || !strings.Contains(item.Text, "harness_error:") {
+				continue
+			}
+			flush()
+			item.Author = "messenger"
+			item.Text = "Агент не подтвердил завершение ответа. Проверьте последний шаг на компьютере исполнителя."
+			messages = append(messages, item)
+			continue
 		case "text_delta":
 			if pending.Len() > 0 && stream.Run != item.Run {
 				flush()
@@ -358,7 +376,11 @@ func sharedChatParts(items []FeedItem) []SharedChatPart {
 			continue
 		}
 		if pending.Len() > 0 && (item.Kind == "text" || item.Kind == "report" || item.Kind == "question") &&
-			stream.Run == item.Run && strings.TrimSpace(item.Text) != "" {
+			stream.Run == item.Run && strings.TrimSpace(item.Text) != "" &&
+			(item.Kind != "report" || (item.Verified && reportReplacesText(pending.String(), item.Text))) {
+			if item.Kind == "text" && strings.HasSuffix(item.Text, "…") && strings.HasPrefix(pending.String(), strings.TrimSuffix(item.Text, "…")) {
+				item.Text = pending.String()
+			}
 			item.sourceID = stream.sourceID
 			pending.Reset()
 		}
@@ -368,7 +390,7 @@ func sharedChatParts(items []FeedItem) []SharedChatPart {
 		}
 		if item.Kind == "report" && len(messages) > 0 {
 			last := messages[len(messages)-1]
-			if last.Kind == "text" && last.Run == item.Run && (last.Title == "final_answer" || strings.TrimSpace(last.Text) == strings.TrimSpace(item.Text)) {
+			if last.Kind == "text" && last.Run == item.Run && ((last.Title == "final_answer" && reportReplacesText(last.Text, item.Text)) || strings.TrimSpace(last.Text) == strings.TrimSpace(item.Text)) {
 				item.sourceID = last.sourceID
 				messages = messages[:len(messages)-1]
 			}
