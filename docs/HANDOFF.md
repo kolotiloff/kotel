@@ -10,7 +10,7 @@ The owner asked the agent to finish the program without them ("доделай б
 
 **T-478 is queued** in [Tasks](TASKS.md#backlog). An archived PC-1 chat shifts twice after opening as the footer metadata and then the continuation notice appear.
 
-**T-479 through T-481 are queued** in [Tasks](TASKS.md#backlog) from the owner’s Qwen 4 run on OpenCode 1.19.6. Investigate model-request timing and numbered-only activity, missing context and performance statistics, and the unverified exit 1 after the response was interrupted.
+**T-479 through T-481 are queued** in [Tasks](TASKS.md#backlog) from the owner’s Qwen 4 run on OpenCode 1.19.6. Investigate model-request timing and numbered-only activity, missing context and performance statistics, and the unverified exit 1 after the response was interrupted. For T-479, compare OpenCode and Qwen Code directly and through Kotel against the built-in harness across the same tasks, then fix the confirmed avoidable delays.
 
 **T-482 is queued** in [Tasks](TASKS.md#backlog). The model picker in an existing Kotel task omits the readiness labels shown in New Task. Keep the picker scoped to the task’s current agent.
 
