@@ -221,3 +221,31 @@ func TestAutoUpdateRefusedWhereUnsupported(t *testing.T) {
 		t.Fatalf("looked on a Mac: %d", looks)
 	}
 }
+
+// A public release check cannot establish the result of a private transfer.
+func TestAutoUpdateLeavesQueuedPackageAlone(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	old := updateOS
+	updateOS = "windows"
+	t.Cleanup(func() { updateOS = old })
+	s, _ := netComputer(t, ctx, "solo")
+	s.startUpdate = func(string, RemoteUpdate) error { return nil }
+	s.findUpdate = func(context.Context) (updatefeed.SyncResult, error) {
+		t.Error("queued signed package triggered a public release check")
+		return updatefeed.SyncResult{Version: "1.0.41", Build: 271}, nil
+	}
+	const id = "upd-p0123456789abcdef"
+	if err := s.store.RememberPendingUpdate(core.NetUpdateRequest{ID: id, Peer: "pc", Broker: "broker"}); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if reason := s.autoUpdate(); reason != "" {
+			t.Fatal(reason)
+		}
+		waitAutoLook(t, s)
+	}
+	if p, ok, err := s.store.PendingUpdate(); err != nil || !ok || p.ID != id {
+		t.Fatalf("lost queued package: %+v %v", p, err)
+	}
+}

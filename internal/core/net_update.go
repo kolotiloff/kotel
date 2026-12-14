@@ -186,7 +186,7 @@ func (s *Store) requestUpdate(computer, project string, offer *updatePacket) (st
 			}
 			id = "upd-p" + r[:16]
 			kind = packageOffer
-			if err := rememberOffer(tx, computer, id, offer.digests); err != nil {
+			if err := rememberOffer(tx, computer, id, offer.versions); err != nil {
 				return err
 			}
 		}
@@ -791,6 +791,16 @@ func storeUpdateRequest(tx *sql.Tx, from netLink, b netBody) error {
 func applyUpdateReply(tx *sql.Tx, from netLink, b netBody) error {
 	if !updateReplyStates[b.State] {
 		return nil
+	}
+	if b.State == UpdateDone && IsPackageUpdate(from.task) {
+		matches, err := packageReplyMatches(tx, from, b.Detail)
+		if err != nil {
+			return err
+		}
+		if !matches {
+			b.State = UpdateFailed
+			b.Text = "Компьютер не подтвердил установку отправленной версии. Проверьте его текущую версию."
+		}
 	}
 	cond := `state IN ('waiting','queued','updating')`
 	switch b.State {
