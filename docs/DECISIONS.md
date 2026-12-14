@@ -1917,4 +1917,12 @@ The optional presence fields carry a harness ID, memory mode, context size and a
 
 ## D-430 — Let Settings navigation identify the active section (T-489)
 
-2026-12-14. In the Settings dialog the selected navigation item already identifies the active section. Keep the section heading available to assistive technology and preserve the references from the project and network cards. Use the existing visually hidden class so the first control follows the same inset as the benchmark settings. Keep the dialog title, card headings, and standalone screens unchanged.
+2026-12-14. In the Settings dialog the selected navigation item already identifies the active section. Keep the section heading available to assistive technology and preserve the references from the project and network cards. Use the existing visually hidden class so the first control follows the same inset as the benchmark settings. Keep the dialog title, card headings, and standalone screens unchanged. D-432 supersedes the dialog title rule at narrow widths.
+
+## D-431 — Keep owner permissions together (T-490)
+
+2026-12-14. Put Permissions between Network and Benchmarks. Keep the local full-access control in its own card and group incoming task acceptance, full access for network tasks and log sharing under My network. The controls keep their existing scopes and saved values. Opening the page makes no permission changes. Put a divider between adjacent settings rows only. A group heading and its first row share the card without a divider.
+
+## D-432 — Show Settings sections on demand in narrow windows (T-490)
+
+2026-12-14. At 620 px and below, use the dialog header for the current section name and a menu button. Show the same navigation over the page so opening the menu preserves the content position and the available sections match the desktop. Dismiss it on selection, a second tap, a tap on the shade or Escape. Keep the normal sidebar above 620 px.

@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+**T-490 · `fix/t-490-permissions`** builds on [PR #395](https://github.com/kolotiloff/kotel/pull/395). The four owner switches now live in Settings → Permissions (D-431). At 620 px and below, a header button opens the same section list over the current page (D-432). Existing access values and network policies are unchanged. The window checks use fictional responses, with no changes to installed clients or active runs.
+
 **T-488 and T-489 · `fix/t-488-t-489-settings`** builds on [PR #394](https://github.com/kolotiloff/kotel/pull/394). D-429 covers placement, model names and harnesses in Settings and task pickers. Updated peers and a compatible broker are needed for complete remote details. The paired supervisor tests use isolated stores on one Mac. Section names in the Settings navigation no longer repeat as visible page titles (D-430). The installed clients, benchmark history and engine identifiers remain unchanged. The owner deferred engine renaming until after the ongoing benchmark.
 
 **T-487 · `fix/t-487-benchmark-duration`** builds on [PR #393](https://github.com/kolotiloff/kotel/pull/393). [Benchmark timing](BENCHMARKS.md#timing) covers concurrent tasks, repeats, errors and older history. The window keeps the live indicator in the progress card and shows an incomplete-ranking warning only after execution. The description follows the suite name and task counts align on the right. The installed clients remained unchanged during the active benchmark. The [VCS retest](QWEN3_CHECKS.md#plastic-vcs-follow-up) returned all ten IDs with the built-in harness on both computers. The two external harnesses still did not return the list.

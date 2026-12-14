@@ -1197,8 +1197,8 @@ const errors = [];
     const gear=page.locator('#dataset-list [data-action=settings]');
     await gear.first().waitFor();
     const datasets=page.locator('#dataset-list');
-    assert.deepEqual(await page.locator('.am-settings-nav > [data-tab]').evaluateAll(tabs=>tabs.slice(-4).map(t=>t.dataset.tab)),
-      ['project','agents','server','datasets']);
+    assert.deepEqual(await page.locator('.am-settings-nav > [data-tab]').evaluateAll(tabs=>tabs.slice(-5).map(t=>t.dataset.tab)),
+      ['project','agents','server','permissions','datasets']);
     assert.doesNotMatch(await datasets.innerText(),/[·•]/);
     assert.equal(await datasets.locator('#pack-hle').innerText(),'Установлен, 5a81a4c7');
     assert.match(await datasets.locator('#pack-gpqa').innerText(),/^Не установлен, 12345678, /);

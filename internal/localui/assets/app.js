@@ -7639,7 +7639,7 @@ window.kotelWindowReady=(async () => {
   }
   // Known refusals of another computer, explained in the window's language.
   function refusalText(text,name){
-    if(/does not run tasks of other computers/.test(text||''))return tr('Компьютер «')+name+tr('» не принимает задачи других компьютеров. Включите на нём «Принимать задачи других компьютеров» на вкладке «Сеть» и дайте задачу снова.');
+    if(/does not run tasks of other computers/.test(text||''))return tr('Компьютер «')+name+tr('» не принимает задачи других компьютеров. Включите на нём «Принимать задачи других компьютеров» в разделе «Разрешения» и дайте задачу снова.');
     if(/has no project/.test(text||''))return tr('На компьютере «')+name+tr('» нет проекта с таким названием. Создайте его там и выберите папку.');
     if(/has no folder for the project|project folder is missing/.test(text||''))return tr('На компьютере «')+name+tr('» у проекта не выбрана папка или её нет. Выберите папку проекта там и дайте задачу снова.');
     if(/is not set up on this computer/.test(text||''))return tr('На компьютере «')+name+tr('» этот агент не настроен. Настройте его там на вкладке агентов.');
@@ -8488,7 +8488,7 @@ window.kotelWindowReady=(async () => {
       if(!old)roster.append(card);
       else if(old.outerHTML!==card.outerHTML)old.replaceWith(card);
     }
-    renderAccessBar();
+    renderPermissions();
   }
   // Another computer's agents, as its reports show them: view only (T-076).
   function renderPeerAgents(cards,computer){
@@ -8538,30 +8538,23 @@ window.kotelWindowReady=(async () => {
     if(fresh&&!(peer.agents||[]).length)cards.append(el('p',tr('Агенты не подключены'),'am-small am-muted'));
   }
   // T-056: one «Любые команды» switch for every agent of this computer.
-  function renderAccessBar(){
+  function renderPermissions(){
     const agents=view?.agents||[],bar=$('access-bar');bar.hidden=!agents.length||(!taskSidebarPreview&&!!computerFilter&&computerFilter!=='local');
     const on=agents.filter(a=>a.full_access).length,all=!!agents.length&&on===agents.length;
     $('access-toggle').setAttribute('aria-checked',all?'true':on?'mixed':'false');
     $('access-title').textContent=on&&!all?tr('Полный доступ у части агентов'):tr('Полный доступ для агентов');
-    // D-109: other computers' tasks follow this computer's agents unless the
-    // owner turns it off; on until the window has heard otherwise.
-    const net=!server||server.net_full_access!==false;
-    $('net-full-toggle').setAttribute('aria-checked',String(net));
-    $('net-full-toggle').disabled=!server;
-  }
-  async function toggleNetAccess(){
+    for(const toggle of $('permissions-network').querySelectorAll('[role=switch]'))toggle.disabled=!server||serverBusy;
     if(!server)return;
-    const on=!server.net_full_access,toggle=$('net-full-toggle');
-    toggle.disabled=true;toggle.setAttribute('aria-checked',String(on));
-    try{const answer=await postAPI('/api/server-action',{action:'net_full_access',on},28000);if(answer?.result)server=answer.result;}
-    catch(error){showError(error);}
-    finally{renderAccessBar();}
+    $('accept-toggle').setAttribute('aria-checked',String(!!server.accept));
+    $('log-share-toggle').setAttribute('aria-checked',String(!!server.log_share));
+    // D-109: Network tasks inherit the local agent's access unless restricted.
+    $('net-full-toggle').setAttribute('aria-checked',String(server.net_full_access!==false));
   }
   async function toggleAllAccess(){
     const on=$('access-toggle').getAttribute('aria-checked')!=='true';
     $('access-toggle').disabled=true;$('access-toggle').setAttribute('aria-checked',String(on));
     try{await postAPI('/api/agent-access',{provider:'all',on});viewSignature='';await refresh();}
-    catch(error){renderAccessBar();showError(error);}
+    catch(error){renderPermissions();showError(error);}
     finally{$('access-toggle').disabled=false;}
   }
   // A popup asks before something that is hard to undo: «Отмена» or the
@@ -8947,6 +8940,7 @@ window.kotelWindowReady=(async () => {
       renderAgents();autoCheck();
     }catch(_){}
   }
+  let syncSettingsNavigation;
   function show(next){
     if(next!=='tasks')sharedChat?.pending?.abort();
     if(next!=='tasks'||tab==='voice')composerDictation?.cancel();
@@ -8966,13 +8960,17 @@ window.kotelWindowReady=(async () => {
       if(tab==='tasks'||tab==='stats'){
         if(dialog.open)dialog.close();
         if(tab==='stats'&&!statistics.open)statistics.showModal();
-      }else if(!dialog.open)dialog.showModal();
+      }else{
+        syncSettingsNavigation();
+        if(!dialog.open)dialog.showModal();
+      }
     }
     renderNotices();
     if(tab==='server')renderNetworkRoster();
-    $('list-toggle').hidden=!view?.project||(!taskSidebarPreview&&tab!=='tasks');if(tab==='server'||tab==='settings')loadServer();if(tab==='project')renderProjectPage();if(tab==='stats')reloadStats();if(tab==='agents')renderAgents();
+    $('list-toggle').hidden=!view?.project||(!taskSidebarPreview&&tab!=='tasks');if(tab==='server'||tab==='settings'||tab==='permissions')loadServer();if(tab==='project')renderProjectPage();if(tab==='stats')reloadStats();if(tab==='agents')renderAgents();
+    if(tab==='permissions')renderPermissions();
     if(tab==='datasets')window.showBenchmarkPacks?.();
-    $('screen-title').textContent={datasets:tr('Бенчмарки'),tasks:tr('Задачи'),settings:tr('Настройки программы'),agents:tr('Агенты'),voice:tr('Диктовка'),speech:tr('Озвучка'),notifications:tr('Уведомления'),project:tr('Проекты'),server:tr('Сеть'),stats:tr('Статистика')}[tab];startWindowWatch();
+    $('screen-title').textContent={datasets:tr('Бенчмарки'),tasks:tr('Задачи'),settings:tr('Настройки программы'),agents:tr('Агенты'),voice:tr('Диктовка'),speech:tr('Озвучка'),notifications:tr('Уведомления'),project:tr('Проекты'),server:tr('Сеть'),permissions:tr('Разрешения'),stats:tr('Статистика')}[tab];startWindowWatch();
     if(tab==='settings')pollSleepSetting();
     if(tab==='voice')composerDictation?.refreshModels();
     if(tab==='speech')conversationAudio?.send('state');
@@ -9701,8 +9699,6 @@ window.kotelWindowReady=(async () => {
     swap($('host-disable'),$('host-enable'),running);
     $('host-scope').disabled=running;$('host-port').disabled=running;$('host-public').disabled=running;
     $('host-public-box').hidden=$('host-scope').value!=='internet';
-    const accept=!!server.accept;$('accept-toggle').setAttribute('aria-checked',String(accept));
-    $('log-share-toggle').setAttribute('aria-checked',String(!!server.log_share));
   }
   // Automatic updates are set here only, by the owner, on each computer
   // (T-277): no coordinator or other computer can turn them on.
@@ -9770,7 +9766,7 @@ window.kotelWindowReady=(async () => {
   // an error stays until the section's state changes or the next action.
   function note(section,text,bad,fade){
     clearTimeout(noteTimers[section]);
-    const part=server?.[section];
+    const part=section==='accept'?server?.accept_part:server?.[section];
     notes[section]=text?{text:capital(text),bad:!!bad,kind:bad?'bad':fade?'good':'updating',state:JSON.stringify(part)}:null;
     if(text&&fade)noteTimers[section]=setTimeout(()=>{notes[section]=null;renderServer();},noticeDuration);
     renderNotes();
@@ -9818,7 +9814,7 @@ window.kotelWindowReady=(async () => {
     });
   }
   function renderServer(){
-    renderAccessBar();renderAutoUpdate();watchUpdateBoard();
+    renderPermissions();renderAutoUpdate();watchUpdateBoard();
     if(!server)return;renderTeamSettings();const h=server.host,m=server.member;
     const focused=document.activeElement?.dataset?.key||'';
     const hostBadge=$('host-badge');
@@ -11240,6 +11236,7 @@ window.kotelWindowReady=(async () => {
       ['project',svgIcon(['M4 6h5l2 2h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z'])],
       ['agents',svgIcon(['M7 7h10a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4v-5a4 4 0 0 1 4-4ZM12 7V3m-2 0h4M8.5 12v1m7-1v1M10 16.5h4'])],
       ['server',svgIcon(['M9 2h6v5H9zM12 7v5M5 16v-4h14v4M2 16h6v5H2zM16 16h6v5h-6z'])],
+      ['permissions',svgIcon(['M12 2.25 3.75 6v5.25c0 4.5 3 7.5 8.25 10.5 5.25-3 8.25-6 8.25-10.5V6z','M8.5 12l2.5 2.5 4.5-5'])],
       ['datasets',svgIcon(['M3 18a10 10 0 1 1 18 0M12 15l5-6M5 12h1M12 6v1M18 12h1M10 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0'])],
     ];
     for(const [section,icon] of sectionIcons){
@@ -11259,8 +11256,47 @@ window.kotelWindowReady=(async () => {
     layout.append(sections,views);
     settingsBody.replaceWith(layout);
     dialog.classList.add('am-settings-wide');
+    // Reuse the sidebar, including platform-specific sections, in the drawer.
+    const title=$('settings-title'),wideTitle=title.textContent;
+    sections.id='settings-sections';
+    const toggle=iconButton(tr('Разделы'),['M3 5h18M3 12h18M3 19h18'],false,()=>setDrawer(sections.hidden));
+    toggle.id='settings-sections-toggle';
+    toggle.setAttribute('aria-controls',sections.id);
+    title.before(toggle);
+    const selected=()=>sections.querySelector('[aria-pressed=true]');
+    function setDrawer(open){
+      const narrow=narrowSidebar.matches,wasOpen=views.inert;
+      toggle.hidden=!narrow;
+      toggle.setAttribute('aria-expanded',String(open));
+      sections.hidden=narrow&&!open;
+      views.inert=open;
+      layout.toggleAttribute('data-drawer',open);
+      if(open)selected()?.focus();
+      else if(narrow&&dialog.open&&wasOpen)toggle.focus({preventScroll:true});
+    }
+    syncSettingsNavigation=()=>{
+      title.textContent=narrowSidebar.matches?selected()?.textContent||wideTitle:wideTitle;
+      setDrawer(false);
+    };
+    syncSettingsNavigation();
+    narrowSidebar.addEventListener('change',syncSettingsNavigation);
+    sections.addEventListener('click',event=>{
+      if(views.inert&&event.target.closest('button'))setDrawer(false);
+    },true);
+    layout.addEventListener('click',event=>{
+      if(views.inert&&event.target===layout)setDrawer(false);
+    });
+    function dismissDrawer(event){
+      if(!views.inert)return;
+      event.preventDefault();
+      setDrawer(false);
+    }
+    // Repeated Escape can produce a non-cancelable native dialog close.
+    dialog.addEventListener('keydown',event=>{if(event.key==='Escape')dismissDrawer(event);});
+    dialog.addEventListener('cancel',dismissDrawer);
     dialog.addEventListener('close',()=>{
       if(dialog.open)return;
+      setDrawer(false);
       if(tab!=='stats'){
         if(tab!=='tasks')show('tasks');
         if(!settingsPointerDismissal)settingsTrigger.focus({preventScroll:true});
@@ -11391,7 +11427,7 @@ window.kotelWindowReady=(async () => {
   $('computer-name').addEventListener('change',renameComputer);
   $('computer-name').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();renameComputer();}});
   $('log-share-toggle').addEventListener('click',()=>{if(!server)return;const on=!server.log_share;serverAction({action:'log_share',on},'accept',on?tr('Координаторы других компьютеров смогут прочитать журнал.'):'');});
-  $('net-full-toggle').addEventListener('click',toggleNetAccess);
+  $('net-full-toggle').addEventListener('click',()=>{if(server)serverAction({action:'net_full_access',on:server.net_full_access===false},'accept','');});
   $('accept-toggle').addEventListener('click',()=>{if(!server)return;const on=!server.accept;serverAction({action:'accept',on},'accept',on?'':tr('Новые задачи других компьютеров будут отклоняться. Уже принятые продолжат работу.'));});
   $('member-disconnect').addEventListener('click',()=>serverAction({action:'disconnect'},'member',tr('Отключено. Устройство остаётся в списке сервера, пока его там не отзовут.')));
   let serverPolls=0;

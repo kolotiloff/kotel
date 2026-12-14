@@ -145,6 +145,128 @@ if (require.main === module) (async()=>{
   const chat=(page,name)=>page.locator('#thread').getByText('Сообщение из '+name);
   const total=async(page,n)=>page.waitForFunction(value=>document.querySelector('#stats-total-title').textContent.split(' токен')[0].replace(/[^0-9]/g,'')===value,n);
   try{
+    // All four permissions are local owner controls. Verify the actual write
+    // routes and refresh behavior using an isolated window with mixed access.
+    {
+      let allAccess=null, reject=false;
+      const network={accept:true,net_full_access:false,log_share:false},writes=[];
+      const page=await open(projects,{width:1150,height:770},'dark',(url,p,req)=>{
+        const server=()=>({...reply(new URL('/api/server',url),p,projects),...network});
+        if(url.pathname==='/api/server')return {json:server()};
+        if(url.pathname==='/api/window')return {json:{...reply(url,p,projects),
+          agents:agents.map((agent,i)=>({...agent,full_access:allAccess??(i===0)}))}};
+        if(url.pathname==='/api/agent-access'){
+          const change=req.postDataJSON();
+          writes.push(change);
+          allAccess=change.on;
+          return {json:{ok:true}};
+        }
+        if(url.pathname==='/api/server-action'){
+          const change=req.postDataJSON();
+          writes.push(change);
+          if(reject)return {status:400,json:{ok:false,detail:'Изменение отклонено'}};
+          network[change.action]=change.on;
+          return {json:{ok:true,result:server()}};
+        }
+      },true,'mac-audio');
+      try{
+        await page.click('#settings-open');
+        const tab=page.getByRole('button',{name:'Разрешения',exact:true});
+        await tab.press('Enter');
+        const panel=page.locator('[data-screen=permissions]');
+        const switches=panel.getByRole('switch');
+        const states=()=>switches.evaluateAll(rows=>rows.map(row=>row.getAttribute('aria-checked')));
+        await panel.locator('#accept-toggle[aria-checked=true]').waitFor();
+        assert.deepEqual(await states(),['mixed','true','false','false']);
+        assert.equal(await panel.getByRole('region',{name:'На этом компьютере'}).getByRole('switch').count(),1);
+        assert.equal(await panel.getByRole('region',{name:'Моя сеть'}).getByRole('switch').count(),3);
+        assert.equal(await page.locator(':is([data-screen=agents],[data-screen=server]) :is(#access-toggle,#net-full-toggle,#accept-toggle,#log-share-toggle)').count(),0);
+        assert.deepEqual(writes,[]);
+        for(const [i,change,expected] of [
+          [0,{provider:'all',on:true},['true','true','false','false']],
+          [2,{action:'net_full_access',on:true},['true','true','true','false']],
+          [3,{action:'log_share',on:true},['true','true','true','true']],
+          [1,{action:'accept',on:false},['true','false','true','true']]
+        ]){
+          const n=writes.length;
+          await switches.nth(i).press('Space');
+          await page.waitForFunction(([index,state])=>{
+            const btn=document.querySelectorAll('[data-screen=permissions] [role=switch]')[index];
+            return !btn.disabled&&btn.getAttribute('aria-checked')===state;
+          },[i,expected[i]]);
+          assert.equal(writes.length,n+1);
+          assert.deepEqual(writes.at(-1),change);
+          assert.deepEqual(await states(),expected);
+        }
+        await page.locator('.am-settings-nav [data-tab=agents]').click();
+        await tab.click();
+        assert.deepEqual(await states(),['true','false','true','true']);
+        reject=true;
+        await panel.locator('#accept-toggle').click();
+        await panel.locator('#accept-status').getByText('Изменение отклонено').waitFor();
+        assert.deepEqual(await states(),['true','false','true','true']);
+        assert.equal(writes.length,5);
+        reject=false;
+        await panel.locator('#accept-toggle').click();
+        await panel.locator('#accept-toggle[aria-checked=true]').waitFor();
+        await panel.locator('#accept-status').waitFor({state:'hidden'});
+        const drawer=page.locator('.am-settings-nav'),toggle=page.locator('#settings-sections-toggle');
+        for(const width of [1150,520,390,320]){
+          await page.setViewportSize({width,height:770});
+          const narrow=width<=620;
+          await drawer.waitFor({state:narrow?'hidden':'visible'});
+          assert.equal(await toggle.isVisible(),narrow);
+          assert.equal(await page.locator('#settings-title').textContent(),narrow?'Разрешения':'Настройки программы');
+          if(narrow){
+            const before=await panel.boundingBox();
+            for(const button of [toggle,page.locator('#settings-close')]){
+              await button.hover();
+              assert.deepEqual(await button.evaluate(node=>{
+                const rect=node.getBoundingClientRect(),header=node.parentElement.getBoundingClientRect();
+                const style=getComputedStyle(node);
+                const hit=(x,y)=>document.elementFromPoint(x,y)?.closest('button')===node;
+                return [rect.width,rect.height,rect.top-header.top,header.bottom-rect.bottom-1,style.borderRadius,
+                  hit(rect.left-7,rect.top-7),hit(rect.right+7,rect.bottom+7)];
+              }),[28,28,8,8,'8px',true,true]);
+              if(output&&width===390)await page.locator('#settings-dialog .am-dialog-header').screenshot({
+                animations:'disabled',path:path.join(output,await button.getAttribute('id')+'-hover.png')
+              });
+            }
+            await page.mouse.move(1,1);
+            await toggle.press('Enter');
+            await drawer.waitFor();
+            assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+            assert(await tab.evaluate(node=>node===document.activeElement));
+            assert.deepEqual(await panel.boundingBox(),before);
+            assert(await panel.evaluate(node=>node.parentNode.inert));
+            if(output)await page.locator('#settings-dialog').screenshot({animations:'disabled',path:path.join(output,'sections-'+width+'.png')});
+            await page.keyboard.press('Escape');
+            await drawer.waitFor({state:'hidden'});
+            assert(await toggle.evaluate(node=>node===document.activeElement));
+            await toggle.click();
+            await page.mouse.click(before.x+before.width-14,before.y+40);
+            await drawer.waitFor({state:'hidden'});
+            assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+            assert(await panel.evaluate(node=>!node.parentNode.inert&&node.scrollWidth<=node.clientWidth+1));
+            await toggle.click();
+          }
+          assert(await drawer.evaluate(nav=>nav.scrollWidth<=nav.clientWidth));
+          if(narrow)await tab.click();
+          assert.deepEqual(await panel.locator('.am-setting-row').evaluateAll(rows=>rows.map(row=>{
+            const style=getComputedStyle(row);
+            return [style.borderTopWidth,row.scrollWidth<=row.clientWidth+1];
+          })),[['0px',true],['0px',true],['1px',true],['1px',true]]);
+          if(output)await page.locator('#settings-dialog').screenshot({animations:'disabled',path:path.join(output,'permissions-'+width+'.png')});
+        }
+        await toggle.click();
+        await page.setViewportSize({width:1150,height:770});
+        await toggle.waitFor({state:'hidden'});
+        assert(await drawer.isVisible());
+        assert(await panel.evaluate(node=>!node.parentNode.inert));
+        assert.equal(await page.locator('#settings-title').textContent(),'Настройки программы');
+        assert.equal(writes.length,6);
+      }finally{await page.close();}
+    }
     const nextLimitReset=iso(-189.5),weeklyLimitReset=iso(-(6*1440+150));
     let grokSignedIn=true;
     const limitChecks=[];
@@ -1467,7 +1589,7 @@ if (require.main === module) (async()=>{
       await settingsDialog.getByRole('heading',{name:'Общие',exact:true}).waitFor();
       const general=settingsDialog.locator('#settings-page');
       await general.waitFor();
-      assert.deepEqual(await settingsNav.locator(':scope > *').evaluateAll(items=>items.map(item=>item.dataset.tab||item.localName)),['settings','voice','speech','notifications','hr','project','agents','server','datasets','div']);
+      assert.deepEqual(await settingsNav.locator(':scope > *').evaluateAll(items=>items.map(item=>item.dataset.tab||item.localName)),['settings','voice','speech','notifications','hr','project','agents','server','permissions','datasets','div']);
       assert.deepEqual(await settingsNav.locator(':scope > hr').evaluate(line=>{
         const bounds=line.getBoundingClientRect();
         const button=line.previousElementSibling.getBoundingClientRect();
@@ -1499,10 +1621,10 @@ if (require.main === module) (async()=>{
       const [screenX,screenY]=await topLeft(general);
       assert.deepEqual(firstContent,[screenX+16,screenY+16]);
       const sectionHeadings=settingsDialog.locator('.am-settings-views h2');
-      assert.equal(await sectionHeadings.count(),7);
+      assert.equal(await sectionHeadings.count(),8);
       assert(await sectionHeadings.evaluateAll(nodes=>nodes.every(node=>
         getComputedStyle(node).position==='absolute'&&getComputedStyle(node).clipPath==='inset(50%)')));
-      for(const tab of ['voice','speech','notifications','datasets','settings']){
+      for(const tab of ['voice','speech','notifications','permissions','datasets','settings']){
         const button=settingsNav.locator('[data-tab='+tab+']');
         await button.press('Enter');
         const screen=settingsDialog.locator('[data-screen='+tab+']');
@@ -1580,7 +1702,7 @@ if (require.main === module) (async()=>{
         }),['16px','16px'],section);
         const height=selector=>screen.locator(selector).evaluate(node=>node.getBoundingClientRect().height);
         const firstHeading={server:'#computer-title',project:'#project-page-title',agents:'#agents-settings-title'}[section];
-        const start={server:'[data-team-tabs=scope]',project:'.am-card',agents:'#access-bar:not([hidden]), .am-agents-scope-tabs'}[section];
+        const start={server:'[data-team-tabs=scope]',project:'.am-card',agents:'.am-agents-scope-tabs'}[section];
         assert.deepEqual(await topLeft(screen.locator(start).first()),firstContent,section);
         assert(await screen.locator(firstHeading).evaluate(node=>!node.closest('.am-card')),section);
         if(section==='server'){
@@ -2970,7 +3092,10 @@ if (require.main === module) (async()=>{
       await modal.waitFor();
       assert.equal(await modal.evaluate(node=>node.scrollWidth>node.clientWidth),false);
       const nav=modal.locator('.am-settings-nav');
-      assert.deepEqual(await nav.locator(':scope > *').evaluateAll(items=>items.map(item=>item.dataset.tab||item.localName)),['settings','voice','notifications','hr','project','agents','server','datasets','div']);
+      const sectionsToggle=modal.getByRole('button',{name:'Разделы',exact:true});
+      assert(await nav.isHidden());
+      await sectionsToggle.click();
+      assert.deepEqual(await nav.locator(':scope > *').evaluateAll(items=>items.map(item=>item.dataset.tab||item.localName)),['settings','voice','notifications','hr','project','agents','server','permissions','datasets','div']);
       assert.deepEqual(await nav.locator(':scope > hr').evaluate(line=>{
         const bounds=line.getBoundingClientRect();
         const navBounds=line.parentElement.getBoundingClientRect();
@@ -2981,13 +3106,17 @@ if (require.main === module) (async()=>{
       assert.deepEqual(await modal.locator('.am-settings-nav [data-tab] > svg').evaluateAll(icons=>icons.map(icon=>{
         const {width,height}=icon.getBoundingClientRect();
         return [width,height,icon.getAttribute('aria-hidden')];
-      })),Array(7).fill([16,16,'true']));
+      })),Array(8).fill([16,16,'true']));
       await modal.locator('[data-tab=server]').click();
       const name=modal.getByRole('textbox',{name:'Имя в сети',exact:true});
       const nameLabel=modal.locator('label[for=computer-name] > span');
       await expectCentered(nameLabel,name);
       assert((await name.boundingBox()).x>(await nameLabel.boundingBox()).x);
+      assert(await nav.isHidden());
+      assert.equal(await modal.locator('#settings-title').textContent(),'Сеть');
+      await sectionsToggle.click();
       await modal.locator('[data-tab=project]').click();
+      assert(await nav.isHidden());
       const plugin=modal.locator('#coord-box .am-coord-row').first();
       const subtitle=plugin.locator('.am-coord-detail');
       await subtitle.waitFor();

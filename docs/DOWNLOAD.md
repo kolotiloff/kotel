@@ -72,7 +72,7 @@ Keep existing coordinator entries while using chats with saved permissions. If t
 1. On the host, open **Settings → Network → Host a server**, choose **Local network** and press **Start server**.
 2. Click **Invite a device**. On the other computer, open **Settings → Network → Join a server**, paste the six-digit code and click **Connect**. Use a fresh invitation for each computer.
 3. If two computers cannot find each other by six digits, try the long `am1:…` invitation with a server address the other computer can reach. Six-digit discovery needs UDP 47100 on the local network, and the connection itself uses the chosen TCP port (47100 by default). Check Windows Firewall on the server computer and make sure the systems are on the intended network. Guest Wi-Fi isolation can block discovery.
-4. On each worker computer, set its project folder and check **Accept tasks from other computers**.
+4. On each worker computer, set its project folder and check **Settings → Permissions → Accept tasks from other computers**.
 
 The sidebar shows each computer’s status. Right-click its name to see its installed version and request an available Windows or Linux update.
 

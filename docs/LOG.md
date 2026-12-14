@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-14 — T-490 — Permissions settings
+
+Codex moved the four owner controls to Settings → Permissions on `fix/t-490-permissions`. Local and network controls use separate cards. Only the three network rows have internal dividers, two in total. Updated refusal messages. A menu button opens the section list at narrow widths. Chromium and WebKit checked mixed access, independent writes, rejection, keyboard focus and responsive layout with simulated clients. Touch emulation covered all eight sections, feedback, both themes, rotation and the 44 px targets around both 28 px header buttons. The full macOS race suite passed during implementation. Focused race checks, vet and cross-builds passed. The WebKit controls check passed in isolation after a reload interrupted a request in the parallel run.
+
 ## 2026-12-14 — T-489 — Settings section titles
 
 Codex removed the repeated visual title in seven Settings sections. Compared the first controls with the benchmark settings in a WebKit preview. The shared top inset stays at 16 px. Section headings remain available for accessibility, and permissions are unchanged. Chromium and WebKit passed keyboard, project, dictation, switch, controls and benchmark checks. The full macOS race suite ran during T-488. Rechecked the affected packages, vet and four cross-builds after the changes.

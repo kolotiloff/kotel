@@ -387,7 +387,7 @@ func TestLogOfAnotherComputer(t *testing.T) {
 		return l
 	}
 	// Off by default: the other computer refuses.
-	if l := ask(); l.State != "refused" || !strings.Contains(l.Text, "Отдавать журнал по сети") {
+	if l := ask(); l.State != "refused" || !strings.Contains(l.Text, "Отдавать журнал по сети") || !strings.Contains(l.Text, "Разрешения") {
 		t.Fatalf("default %+v", l)
 	}
 	if err := b.store.SetNetLogShare(true); err != nil {
