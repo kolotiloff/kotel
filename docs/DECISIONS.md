@@ -2006,3 +2006,7 @@ The optional presence fields carry a harness ID, memory mode, context size and a
 ## D-452 — Resolve the paired NInfer model during CLI startup (T-492)
 
 2026-12-14. For external OpenCode and Qwen Code runs over the paired NInfer proxy, give the isolated CLI its ordinary stdin immediately after the journal intent. Qwen Code 0.30.0 stops waiting for initial pipe data after 500 ms. Resolve the runtime ID once per launch in parallel and hold inference at the authenticated loopback handler until selection succeeds. Only replace the top-level private model alias. Preserve the rest of the payload and the paired 8 MiB bound. Reject missing, unexpected or duplicate selectors and stop on ambiguous discovery. Never cache the ID across runs or replay a failed inference. Count the first step when the proxy forwards the request. Other engines, local endpoints, built-in execution and cloud agents retain their existing paths.
+
+## D-453 — Compare NInfer on the Windows worker (T-492)
+
+2026-12-14. Extend the private D-448 acceptance tag with two explicit Qwen 4 NInfer read commands for the managed local Qwen4-35B-A3B IQ4_XS NInfer v3 artifact. Require the matching runtime ID and the existing loopback and access restrictions. Resolve the model for each direct launch as the integrated runner does. Preserve the Qwen 3 scope. Remove the diagnostic command from the installed client after measurement by sending a newer untagged private build. No public release.

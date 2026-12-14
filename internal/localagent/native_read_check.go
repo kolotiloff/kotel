@@ -20,22 +20,36 @@ func init() { nativeReadCheck = compareNativeReads }
 
 const readCheckCommand = "/harness-check qwen3 read"
 const absoluteReadCheck = "/harness-check qwen3 absolute"
+const nInferReadCheck = "/harness-check qwen4 ninfer read"
+const nInferAbsoluteReadCheck = "/harness-check qwen4 ninfer absolute"
 const readCheckPrompt = "Use the file read tool to read alpha.txt in the current directory. What is the code in the file? Do not change any files. /no_think"
+
+func acceptsReadEndpoint(ep EndpointConfig, model string, ninfer bool) bool {
+	u, err := url.Parse(ep.BaseURL)
+	if err != nil || u.Scheme != "http" || u.Hostname() != "127.0.0.1" || u.Port() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/v1") || ep.APIKey != "" || ep.Mode != EndpointModeManaged {
+		return false
+	}
+	if ninfer {
+		return ep.Engine == EngineQwen4Fast && ep.Model == "Qwen4-35B-A3B-UD-IQ4_XS-ninfer-v3" && strings.EqualFold(model, "qwen4-35b-a3b")
+	}
+	return ep.Engine == EngineLlamaCpp && model == "Qwen3-4B-Q4_K_M" && ep.Model == model
+}
 
 func compareNativeReads(ctx context.Context, opts RunOptions, journal *SessionJournal, session, model, user string, emit func(Event)) (RunResult, bool, error) {
 	r := RunResult{SessionID: session, Model: model}
 	var brief struct{ Task string }
-	if json.Unmarshal([]byte(user), &brief) != nil || (brief.Task != readCheckCommand && brief.Task != absoluteReadCheck) {
+	if json.Unmarshal([]byte(user), &brief) != nil {
+		return r, false, nil
+	}
+	ninfer := brief.Task == nInferReadCheck || brief.Task == nInferAbsoluteReadCheck
+	if !ninfer && brief.Task != readCheckCommand && brief.Task != absoluteReadCheck {
 		return r, false, nil
 	}
 	if _, ok := initialOwnerPrompt(user); !ok || !opts.FullAccess || opts.Snapshot.Agent.ReadOnly || !filepath.IsAbs(opts.JournalPath) {
 		return r, true, errors.New("Для проверки нужна новая задача с полным доступом")
 	}
-	ep := opts.Snapshot.Endpoint
-	u, err := url.Parse(ep.BaseURL)
-	if err != nil || u.Scheme != "http" || u.Hostname() != "127.0.0.1" || u.Port() == "" || u.User != nil || u.RawQuery != "" || (u.Path != "" && u.Path != "/v1") || ep.APIKey != "" ||
-		ep.Mode != EndpointModeManaged || ep.Engine != EngineLlamaCpp || model != "Qwen3-4B-Q4_K_M" || ep.Model != model {
-		return r, true, errors.New("Для проверки нужна локальная Qwen3-4B-Q4_K_M на llama.cpp")
+	if !acceptsReadEndpoint(opts.Snapshot.Endpoint, model, ninfer) {
+		return r, true, errors.New("Для проверки нужна выбранная локальная модель с указанным движком")
 	}
 	root, err := os.MkdirTemp(filepath.Dir(opts.JournalPath), "read-check-")
 	if err != nil {
@@ -53,7 +67,7 @@ func compareNativeReads(ctx context.Context, opts RunOptions, journal *SessionJo
 	}
 	emit(Event{Type: "command_start", Title: call, Text: title, Model: model})
 	var report strings.Builder
-	fmt.Fprintf(&report, "%s %s · %s · ctx %d\n", opts.Snapshot.Agent.Harness, opts.HarnessVersion, model, ep.ContextWindow)
+	fmt.Fprintf(&report, "%s %s · %s · ctx %d\n", opts.Snapshot.Agent.Harness, opts.HarnessVersion, model, opts.Snapshot.Endpoint.ContextWindow)
 	start := time.Now()
 	for i, marker := range []string{"LIME538", "JADE810", "DOVE673", "PINE205"} {
 		file := filepath.Join(work, "alpha.txt")
@@ -79,7 +93,7 @@ func compareNativeReads(ctx context.Context, opts RunOptions, journal *SessionJo
 			id := fmt.Sprintf("%d-%s", i+1, path)
 			trial := RunOptions{Snapshot: opts.Snapshot, Workspace: work, OwnerChat: true, FullAccess: opts.FullAccess,
 				HarnessRoot: opts.HarnessRoot, HarnessVersion: opts.HarnessVersion, InitialUser: readCheckPrompt, JournalPath: filepath.Join(root, id+".jsonl")}
-			if brief.Task == absoluteReadCheck {
+			if brief.Task == absoluteReadCheck || brief.Task == nInferAbsoluteReadCheck {
 				trial.InitialUser = strings.Replace(readCheckPrompt, "alpha.txt in the current directory", filepath.ToSlash(file), 1)
 			}
 			t := time.Now()
@@ -143,7 +157,14 @@ func runReadTrial(ctx context.Context, o RunOptions, direct bool) (RunResult, st
 		return r, "", false, err
 	}
 	defer os.RemoveAll(home)
-	cmd, err := externalCommand(o, o.Snapshot.EffectiveModel(), bin, home)
+	// Include fresh model discovery on both paths. The NInfer runtime ID
+	// can differ from the configured filename.
+	ep := o.Snapshot.Endpoint
+	model, err := NewOpenAIClient(ep).RuntimeModel(ctx, ep, o.Snapshot.EffectiveModel())
+	if err != nil || !acceptsReadEndpoint(ep, model, ep.usesNInferRuntime()) {
+		return r, "", false, errors.New("не подтверждена модель для проверки")
+	}
+	cmd, err := externalCommand(o, model, bin, home)
 	if err != nil {
 		return r, "", false, err
 	}
