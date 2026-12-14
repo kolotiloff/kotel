@@ -274,12 +274,21 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	if initialUser == "" && opts.Sink != nil && !opts.Messenger && !opts.Benchmark {
 		// A resumed model may otherwise answer its previous turn before it
 		// calls read_task. Resolve the current brief with the same receipt.
-		brief, err := opts.readPrompt(len(history) == 1)
+		brief, err := opts.Sink.ReadTask(len(history) == 1)
 		if err != nil {
 			emit(Event{Type: "failed", Failure: "read_task", Text: err.Error()})
 			return RunResult{SessionID: sessionID, Model: model, Failure: "read_task"}, err
 		}
-		initialUser = brief
+		if nativeReadCheck != nil && opts.OwnerChat && len(history) == 1 {
+			if result, handled, e := nativeReadCheck(ctx, opts, journal, sessionID, model, brief, emit); handled {
+				if e != nil {
+					result.Failure = "project_check"
+					emit(Event{Type: "failed", Failure: result.Failure, Text: e.Error()})
+				}
+				return result, e
+			}
+		}
+		initialUser = opts.formatPrompt(brief, len(history) == 1)
 	}
 	if initialUser == "" {
 		initialUser = "Begin by calling read_task."

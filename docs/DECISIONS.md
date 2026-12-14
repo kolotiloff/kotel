@@ -2010,3 +2010,7 @@ The optional presence fields carry a harness ID, memory mode, context size and a
 ## D-453 — Compare NInfer on the Windows worker (T-492)
 
 2026-12-14. Extend the private D-448 acceptance tag with two explicit Qwen 4 NInfer read commands for the managed local Qwen4-35B-A3B IQ4_XS NInfer v3 artifact. Require the matching runtime ID and the existing loopback and access restrictions. Resolve the model for each direct launch as the integrated runner does. Preserve the Qwen 3 scope. Remove the diagnostic command from the installed client after measurement by sending a newer untagged private build. No public release.
+
+## D-454 — Grade native multi-step repairs on the executor (T-493)
+
+The owner wants to compare the three harnesses on PC-1 with Qwen 4 via NInfer. Keep the D-453 private build gate and require a fresh owner task, the managed loopback model and a fixed case. Use a fresh directory and session per trial. No paths or commands come from the request. Test two public examples and six withheld cases against the submitted JavaScript in a separate permission-restricted Node process. Check the original tests and contract separately. Record the runner time before grading, request count and cumulative usage. Include delivery time separately. Rotate order and keep failures. These are task-level measurements, not a benchmark ranking or proof of UI step fidelity. Remove the tag with a signed paired update.

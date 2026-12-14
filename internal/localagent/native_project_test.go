@@ -1,0 +1,69 @@
+//go:build kotel_harness_check
+
+package localagent
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestProjectGate(t *testing.T) {
+	for _, h := range []string{"", "opencode", "qwen-code"} {
+		var o RunOptions
+		o.Snapshot.Agent.Harness = h
+		for brief, want := range map[string]bool{
+			`{"run":1,"task":"/harness-check qwen4 ninfer project ledger"}`: true,
+			`{"run":2,"task":"/harness-check qwen4 ninfer project slots"}`:  true,
+			`{"run":1,"task":"/harness-check qwen4 ninfer project ../foo"}`: false,
+			`{"run":1,"task":"/harness-check qwen3 read"}`:                  h != "",
+		} {
+			_, handled, err := compareNativeReads(context.Background(), o, nil, "", "unrelated", brief, nil)
+			if handled != want || handled != (err != nil) {
+				t.Fatal(brief, h)
+			}
+		}
+	}
+}
+
+func TestProjectChecks(t *testing.T) {
+	node := NodeTool("node")
+	if node == "" {
+		t.Skip("Node required for acceptance checks")
+	}
+	answers := map[string][2]string{
+		"ledger": {`function normalize(a){let ids=new Set;return a.filter(([i,x,n,s])=>s==="posted"&&!ids.has(i)&&ids.add(i)).map(([i,x,n])=>[x.trim().toUpperCase(),n])}`,
+			`function solve(a){let m=new Map;for(let [x,n] of normalize(a))m.set(x,(m.get(x)||0)+n);return [...m.keys()].sort().filter(x=>m.get(x)).map(x=>[x,m.get(x)])}`},
+		"slots": {`function normalize(a,l,h){let r=[];for(let [x,y] of [...a].sort((a,b)=>a[0]-b[0])){x=Math.max(l,x);y=Math.min(h,y);if(y<=x)continue;let z=r.at(-1);if(z&&z[1]>=x)z[1]=Math.max(z[1],y);else r.push([x,y])}return r}`,
+			`function solve(a,l,h,m){let r=[];for(let [x,y] of [...normalize(a,l,h),[h,h]]){if(x-l>=m)r.push([l,x]);l=y}return r}`},
+		"build": {`function normalize(g){let a=Object.create(null);for(let [x,v] of Object.entries(g)){a[x]=[...new Set(v)].sort();for(let y of v)a[y]??=[]}return a}`,
+			`function solve(g){let a=normalize(g),r=[];while(Object.keys(a).length){let w=Object.keys(a).filter(x=>a[x].every(y=>!(y in a))).sort();if(!w.length)return null;r.push(w);for(let x of w)delete a[x]}return r}`},
+	}
+	for _, f := range projectCases {
+		t.Run(f.name, func(t *testing.T) {
+			dir := t.TempDir()
+			write := func(n, s string) {
+				if e := os.WriteFile(filepath.Join(dir, n), []byte(s), 0600); e != nil {
+					t.Fatal(e)
+				}
+			}
+			files := f.files(node)
+			for n, s := range files {
+				write(n, s)
+			}
+			grade := func(want bool, pristine bool) {
+				bits, ok, err := f.grade(context.Background(), node, dir, files)
+				if err != nil || ok != pristine || len(bits) != 8 || (want && bits != "11111111") || (!want && bits[:2] != "00") {
+					t.Fatal(bits, ok, err)
+				}
+			}
+			grade(false, true)
+			write("helper.js", answers[f.name][0])
+			write("main.js", answers[f.name][1])
+			grade(true, true)
+			write("check.cjs", "")
+			grade(true, false)
+		})
+	}
+}

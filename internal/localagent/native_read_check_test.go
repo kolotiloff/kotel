@@ -11,6 +11,7 @@ import (
 func TestReadCheckScope(t *testing.T) {
 	const command = `{"run":1,"task":"/harness-check qwen3 read"}`
 	o := RunOptions{FullAccess: true, OwnerChat: true, JournalPath: filepath.Join(t.TempDir(), "session")}
+	o.Snapshot.Agent.Harness = "opencode"
 	for _, tc := range []struct {
 		brief   string
 		handled bool

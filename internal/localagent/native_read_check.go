@@ -41,6 +41,13 @@ func compareNativeReads(ctx context.Context, opts RunOptions, journal *SessionJo
 	if json.Unmarshal([]byte(user), &brief) != nil {
 		return r, false, nil
 	}
+	if f, ok := projectCases[brief.Task]; ok {
+		result, err := runProject(ctx, opts, journal, r, user, emit, f)
+		return result, true, err
+	}
+	if h := opts.Snapshot.Agent.Harness; h == "" || h == "kotel" {
+		return r, false, nil
+	}
 	ninfer := brief.Task == nInferReadCheck || brief.Task == nInferAbsoluteReadCheck
 	if !ninfer && brief.Task != readCheckCommand && brief.Task != absoluteReadCheck {
 		return r, false, nil
