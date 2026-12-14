@@ -73,7 +73,7 @@ The standalone coordinator gains `install_harness` and `set_local_model_access`.
 
 Verification on macOS arm64 passed module verification, vet, focused race tests, legacy and split two-store routing, all four cross-build targets, JS syntax and a Node smoke check of the overview and switch titles. The localagent race suite also passed with an in-memory HTTP transport supplied by a temporary test overlay. The sandbox refused TCP, UDP and Unix socket binds in the full check and prevented browser startup. Re-run the full race suite and browser checks in CI. Installed-window and real multi-device acceptance are pending. No real models were called.
 
-**Next:** T-461 (Windows and Linux dictation) remains queued. T-462 records the owner's request for supervisor-managed updates of installed CLIs across selected computers. Do not duplicate the six updates already in progress.
+**Next:** T-461 (Windows and Linux dictation) remains queued. The owner asked why dictation is still unavailable on Windows. Verify the installed PC-1 client and the missing path beyond the macOS composer bridge. T-462 records the owner's request for supervisor-managed updates of installed CLIs across selected computers. Do not duplicate the six updates already in progress.
 
 Branch `fix/local-agent-bind-session-and-e2e` (from `origin/main` `5fac020`, targeting **Kotel v1.0.36**) fixes the remaining blockers preventing local-agent chats from running end-to-end and adds full-stack E2E coverage:
 - `BindTaskSession` (`internal/core/tasks.go`): added `"local"` to the session-binding allowlist so `local-worker`'s first `session_init` event binds cleanly instead of failing with `ErrIdentity` and terminating the worker (`cancelled: context canceled`).

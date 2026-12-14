@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-13 — T-461 — Windows dictation follow-up
+
+Codex recorded the owner’s request to identify the remaining Windows dictation blocker. The current composer requires a bridge registered by the macOS shell. The task now calls for checking the installed Windows client on PC-1 and verifying the full microphone-to-text path.
+
 ## 2026-12-13 — T-486 — Composer notice placement
 
 Codex recorded the unloaded-model warning shown below the New Task footer. The draft status can also receive computer and client availability warnings, attachment issues and failed submissions. The backlog task covers those paths and the other chat composers.
