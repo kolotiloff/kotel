@@ -256,3 +256,5 @@ See the [external harness follow-up](reports/2026-12-14-t492-external.md) for in
 See [Windows build 279 and paired controls](reports/2026-12-14-t492-windows.md) for native task durations, the weekly usage delta and both six-trial benchmark runs.
 
 See [native Windows 280 and 281](reports/2026-12-14-t492-native.md) for direct and integrated CLI timings, deadline replay and fresh BFCL and GSM8K controls.
+
+See [delivery during slow broker requests](reports/2026-12-14-t492-delivery.md) for the 281 / 282 receiver comparison, scripted provider timings and installed CLI startup checks.

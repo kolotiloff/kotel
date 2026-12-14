@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-14 — T-492 — Delivery during broker polls
+
+Codex removed a wait behind periodic inbox and catalog requests. Exercised three scripted providers, disconnect and cancellation, CLI startup options and 12 native Qwen 3 tasks. Signed private 282 confirmed on PC-1. Mac stayed on 278. [Draft #398](https://github.com/kolotiloff/kotel/pull/398), [timings and limits](reports/2026-12-14-t492-delivery.md).
+
 ## 2026-12-14 — T-492 through T-494 — Native PC-1 comparison and deadline replay
 
 Codex compared 40 Windows CLI launches on signed private 280 and 281, corrected Qwen Code directory guidance and reconciled all five task totals. Replayed the blocked second turn, added deadline file diagnostics and verified both fresh six-trial stores. [Draft #398](https://github.com/kolotiloff/kotel/pull/398), [timings and limitations](reports/2026-12-14-t492-native.md). Mac 278, PC-1 281. Qwen 3 only.
