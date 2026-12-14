@@ -1,18 +1,14 @@
 package localagent
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"runtime"
-	"sort"
 	"strings"
 	"time"
 
@@ -42,6 +38,7 @@ type ToolOutcome struct {
 	IsError  bool
 	Terminal bool // true after report, ask or ask_owner
 	Summary  string
+	Detail   string // Bounded activity metadata only, never tool output.
 }
 
 // Toolbox holds workspace state and enforces read-only and path policies.
@@ -54,7 +51,10 @@ type Toolbox struct {
 	Sink           TaskSink
 	StepTimeout    time.Duration
 
-	readFiles map[string]bool
+	dataset      bool
+	readFiles    map[string]bool
+	onProgress   func(string)
+	steerPending func() bool
 }
 
 // NewToolbox creates a Toolbox scoped to workspace.
@@ -71,6 +71,13 @@ func NewToolbox(workspace string, readOnly, fullAccess, messengerOnly bool, sink
 		StepTimeout:   stepTimeout,
 		readFiles:     map[string]bool{},
 	}
+}
+
+func commandEnvironment(platform string) string {
+	if platform == "windows" {
+		return "Run a Windows cmd.exe /c command in the project folder. Use Windows syntax (dir, type, NUL). Do not assume Unix commands, /dev/null or PowerShell syntax."
+	}
+	return "Run a /bin/sh -c command in the project folder on " + platform + "."
 }
 
 // IsMutating reports whether toolName can modify files or run external side effects.
@@ -139,15 +146,15 @@ func (t *Toolbox) Definitions() []ToolDef {
 			Type: "function",
 			Function: ToolFunctionDef{
 				Name:        "grep",
-				Description: "Search for a text or regex pattern across files in the project.",
-				Parameters:  json.RawMessage(`{"type":"object","properties":{"pattern":{"type":"string","description":"Regex or literal search pattern"},"path":{"type":"string","description":"Optional relative subdirectory or file"},"max_matches":{"type":"integer","description":"Maximum matching lines to return"}},"required":["pattern"],"additionalProperties":false}`),
+				Description: "Search project text files for a regex. Use path and include to narrow large searches. Choose literal for exact text. Skips generated directories, binary files and files over 2 MiB.",
+				Parameters:  json.RawMessage(`{"type":"object","properties":{"pattern":{"type":"string","description":"Regex or literal search pattern"},"path":{"type":"string","description":"Optional relative subdirectory or file"},"include":{"type":"string","description":"Optional filename glob, e.g. *.cs"},"literal":{"type":"boolean","description":"Treat pattern as literal text"},"max_matches":{"type":"integer","description":"Maximum matching lines to return"}},"required":["pattern"],"additionalProperties":false}`),
 			},
 		},
 		ToolDef{
 			Type: "function",
 			Function: ToolFunctionDef{
 				Name:        "read_file",
-				Description: "Read numbered lines from a project file. Always read before editing.",
+				Description: "Read numbered lines from a project file. Omit start_line and end_line unless you need a specific range. Always read before editing.",
 				Parameters:  json.RawMessage(`{"type":"object","properties":{"path":{"type":"string","description":"Relative file path"},"start_line":{"type":"integer","description":"1-based start line"},"end_line":{"type":"integer","description":"1-based end line (inclusive)"}},"required":["path"],"additionalProperties":false}`),
 			},
 		},
@@ -174,11 +181,28 @@ func (t *Toolbox) Definitions() []ToolDef {
 				Type: "function",
 				Function: ToolFunctionDef{
 					Name:        "run_command",
-					Description: "Run a shell command in the project folder (e.g. build, tests, git diff).",
+					Description: commandEnvironment(runtime.GOOS),
 					Parameters:  json.RawMessage(`{"type":"object","properties":{"command":{"type":"string","description":"Shell command to execute"},"timeout_seconds":{"type":"integer","description":"Optional timeout in seconds"}},"required":["command"],"additionalProperties":false}`),
 				},
 			},
 		)
+	}
+	if t.dataset {
+		// Dataset inputs are named in the exercise. No shell, discovery
+		// or project edits are needed to submit a JSON file.
+		filtered := defs[:0]
+		for _, d := range defs {
+			switch d.Function.Name {
+			case "read_file":
+				d.Function.Description = "Read a supplied file if the exercise asks for it."
+			case "write_file":
+				d.Function.Description = "Submit your solution. Set path to answer.json and content to a JSON string containing the requested object."
+			default:
+				continue
+			}
+			filtered = append(filtered, d)
+		}
+		return filtered
 	}
 	return defs
 }
@@ -196,6 +220,16 @@ func (t *Toolbox) KnownToolMap() map[string]bool {
 // Execute runs one validated tool call while enforcing read-only and workspace rules.
 func (t *Toolbox) Execute(ctx context.Context, tc ToolCall) ToolOutcome {
 	name := tc.Function.Name
+	if t.dataset {
+		var args struct {
+			Path string `json:"path"`
+		}
+		_ = json.Unmarshal([]byte(tc.Function.Arguments), &args)
+		path := filepath.Clean(strings.TrimSpace(args.Path))
+		if !(name == "read_file" && (path == "grids.json" || path == "answer.json") || name == "write_file" && path == "answer.json") {
+			return ToolOutcome{IsError: true, Output: "Only read_file for supplied grids.json or answer.json and write_file for answer.json are available."}
+		}
+	}
 	if t.ReadOnly && IsMutating(name) {
 		return ToolOutcome{
 			Output:  fmt.Sprintf("permission denied: tool %q is disabled for read-only agents", name),
@@ -217,10 +251,8 @@ func (t *Toolbox) Execute(ctx context.Context, tc ToolCall) ToolOutcome {
 		return t.execAsk(tc.Function.Arguments, false)
 	case "ask_owner":
 		return t.execAsk(tc.Function.Arguments, true)
-	case "list_files":
-		return t.execListFiles(tc.Function.Arguments)
-	case "grep":
-		return t.execGrep(tc.Function.Arguments)
+	case "list_files", "grep":
+		return t.scan(ctx, name, tc.Function.Arguments)
 	case "read_file":
 		return t.execReadFile(tc.Function.Arguments)
 	case "edit_file":
@@ -356,136 +388,6 @@ func (t *Toolbox) execAsk(raw string, owner bool) ToolOutcome {
 	return ToolOutcome{Output: `{"ok":true}`, Terminal: true, Summary: "ask"}
 }
 
-func (t *Toolbox) execListFiles(raw string) ToolOutcome {
-	var in struct {
-		Path       string `json:"path"`
-		MaxEntries int    `json:"max_entries"`
-	}
-	_ = json.Unmarshal([]byte(raw), &in)
-	target, err := t.resolveReadPath(in.Path)
-	if err != nil {
-		return ToolOutcome{Output: err.Error(), IsError: true}
-	}
-	limit := in.MaxEntries
-	if limit <= 0 || limit > maxListEntries {
-		limit = maxListEntries
-	}
-	var entries []string
-	truncated := false
-	err = filepath.WalkDir(target, func(p string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return nil
-		}
-		if p == target {
-			return nil
-		}
-		name := d.Name()
-		if d.IsDir() && (name == ".git" || name == "node_modules" || name == "Library") {
-			return filepath.SkipDir
-		}
-		rel, _ := filepath.Rel(target, p)
-		rel = filepath.ToSlash(rel)
-		if d.IsDir() {
-			rel += "/"
-		}
-		if len(entries) >= limit {
-			truncated = true
-			return fs.SkipAll
-		}
-		entries = append(entries, rel)
-		return nil
-	})
-	if err != nil {
-		return ToolOutcome{Output: err.Error(), IsError: true}
-	}
-	sort.Strings(entries)
-	out := strings.Join(entries, "\n")
-	if truncated {
-		out += fmt.Sprintf("\n... (truncated at %d entries; pass a narrower path)", limit)
-	}
-	if out == "" {
-		out = "(empty directory)"
-	}
-	return ToolOutcome{Output: out, Summary: fmt.Sprintf("list_files %s", in.Path)}
-}
-
-func (t *Toolbox) execGrep(raw string) ToolOutcome {
-	var in struct {
-		Pattern    string `json:"pattern"`
-		Path       string `json:"path"`
-		MaxMatches int    `json:"max_matches"`
-	}
-	if err := json.Unmarshal([]byte(raw), &in); err != nil || strings.TrimSpace(in.Pattern) == "" {
-		return ToolOutcome{Output: "pattern is required", IsError: true}
-	}
-	re, err := regexp.Compile(in.Pattern)
-	if err != nil {
-		return ToolOutcome{Output: "invalid regex: " + err.Error(), IsError: true}
-	}
-	target, err := t.resolveReadPath(in.Path)
-	if err != nil {
-		return ToolOutcome{Output: err.Error(), IsError: true}
-	}
-	limit := in.MaxMatches
-	if limit <= 0 || limit > maxGrepMatches {
-		limit = maxGrepMatches
-	}
-	root, _ := filepath.Abs(t.Workspace)
-	var matches []string
-	truncated := false
-
-	_ = filepath.WalkDir(target, func(p string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return nil
-		}
-		if d.IsDir() {
-			name := d.Name()
-			if name == ".git" || name == "node_modules" || name == "Library" {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		info, err := d.Info()
-		if err != nil || info.Size() > 2<<20 {
-			return nil
-		}
-		f, err := os.Open(p)
-		if err != nil {
-			return nil
-		}
-		defer f.Close()
-		rel, _ := filepath.Rel(root, p)
-		rel = filepath.ToSlash(rel)
-		sc := bufio.NewScanner(f)
-		sc.Buffer(make([]byte, 32<<10), 512<<10)
-		lineNo := 0
-		for sc.Scan() {
-			lineNo++
-			line := sc.Text()
-			if re.MatchString(line) {
-				if len(line) > 240 {
-					line = line[:240] + "..."
-				}
-				matches = append(matches, fmt.Sprintf("%s:%d: %s", rel, lineNo, line))
-				if len(matches) >= limit {
-					truncated = true
-					return fs.SkipAll
-				}
-			}
-		}
-		return nil
-	})
-
-	if len(matches) == 0 {
-		return ToolOutcome{Output: "(no matches)", Summary: "grep " + in.Pattern}
-	}
-	out := strings.Join(matches, "\n")
-	if truncated {
-		out += fmt.Sprintf("\n... (truncated at %d matches)", limit)
-	}
-	return ToolOutcome{Output: out, Summary: "grep " + in.Pattern}
-}
-
 func (t *Toolbox) execReadFile(raw string) ToolOutcome {
 	var in struct {
 		Path      string `json:"path"`
@@ -503,7 +405,7 @@ func (t *Toolbox) execReadFile(raw string) ToolOutcome {
 	if err != nil {
 		return ToolOutcome{Output: err.Error(), IsError: true}
 	}
-	lines := strings.Split(string(data), "\n")
+	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
 	total := len(lines)
 	start := in.StartLine
 	if start < 1 {
@@ -529,7 +431,14 @@ func (t *Toolbox) execReadFile(raw string) ToolOutcome {
 	for i := start; i <= end; i++ {
 		fmt.Fprintf(&b, "%d: %s\n", i, lines[i-1])
 	}
-	return ToolOutcome{Output: b.String(), Summary: fmt.Sprintf("read_file %s (%d-%d)", in.Path, start, end)}
+	n := total
+	if len(data) == 0 {
+		n = 0
+	} else if start > 1 || end < n {
+		b.WriteString("Partial read. Check the remaining lines before concluding that text is missing.\n")
+	}
+	return ToolOutcome{Output: b.String(), Summary: fmt.Sprintf("read_file %s (%d-%d)", in.Path, start, end),
+		Detail: fmt.Sprintf("local:read:%d:%d:%d", min(start, n), min(end, n), n)}
 }
 
 func (t *Toolbox) execEditFile(raw string) ToolOutcome {
@@ -569,11 +478,14 @@ func (t *Toolbox) execEditFile(raw string) ToolOutcome {
 			IsError: true,
 		}
 	}
+	if in.Target == *in.Replacement {
+		return ToolOutcome{IsError: true, Output: "No change made. The replacement is identical to the target. Check the requested change and read the relevant lines before retrying."}
+	}
 	updated := strings.Replace(content, in.Target, *in.Replacement, 1)
 	if err := os.WriteFile(target, []byte(updated), 0o644); err != nil {
 		return ToolOutcome{Output: err.Error(), IsError: true}
 	}
-	return ToolOutcome{Output: fmt.Sprintf("updated %s", filepath.ToSlash(in.Path)), Summary: "edit_file " + in.Path}
+	return ToolOutcome{Output: fmt.Sprintf("updated %s", filepath.ToSlash(in.Path)), Summary: "edit_file " + in.Path, Detail: fmt.Sprintf("local:edit:%d:%d", len(data), len(updated))}
 }
 
 func (t *Toolbox) execWriteFile(raw string) ToolOutcome {
@@ -595,7 +507,7 @@ func (t *Toolbox) execWriteFile(raw string) ToolOutcome {
 		return ToolOutcome{Output: err.Error(), IsError: true}
 	}
 	t.readFiles[target] = true
-	return ToolOutcome{Output: fmt.Sprintf("wrote %d bytes to %s", len(*in.Content), filepath.ToSlash(in.Path)), Summary: "write_file " + in.Path}
+	return ToolOutcome{Output: fmt.Sprintf("wrote %d bytes to %s", len(*in.Content), filepath.ToSlash(in.Path)), Summary: "write_file " + in.Path, Detail: fmt.Sprintf("local:write:%d", len(*in.Content))}
 }
 
 func (t *Toolbox) execRunCommand(ctx context.Context, raw string) ToolOutcome {
@@ -631,10 +543,16 @@ func (t *Toolbox) execRunCommand(ctx context.Context, raw string) ToolOutcome {
 			Output:  fmt.Sprintf("command stopped (%v)\n%s", cmdCtx.Err(), out),
 			IsError: true,
 			Summary: in.Command,
+			Detail:  "local:stopped",
 		}
 	}
 	if waitErr != nil {
+		code := -1
+		if cmd.ProcessState != nil {
+			code = cmd.ProcessState.ExitCode()
+		}
 		return ToolOutcome{
+			Detail:  fmt.Sprintf("local:exec:%d", code),
 			Output:  fmt.Sprintf("command exited with error: %v\n%s", waitErr, out),
 			IsError: true,
 			Summary: in.Command,
@@ -643,7 +561,7 @@ func (t *Toolbox) execRunCommand(ctx context.Context, raw string) ToolOutcome {
 	if strings.TrimSpace(out) == "" {
 		out = "(exit 0, no output)"
 	}
-	return ToolOutcome{Output: out, Summary: in.Command}
+	return ToolOutcome{Output: out, Summary: in.Command, Detail: "local:exec:0"}
 }
 
 // Keep both ends of diagnostics without retaining an unbounded build log.

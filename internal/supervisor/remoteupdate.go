@@ -52,12 +52,15 @@ var updateOS = runtime.GOOS
 // RemoteUpdate is one request to update this computer and, in the result
 // file, its outcome.
 type RemoteUpdate struct {
-	Broker  string `json:"broker"`
-	Peer    string `json:"peer"`
-	ID      string `json:"id"`
-	State   string `json:"state,omitempty"`
-	Version string `json:"version,omitempty"`
-	Text    string `json:"text,omitempty"`
+	Digest   string `json:"digest,omitempty"`
+	Build    int    `json:"build,omitempty"`
+	Revision string `json:"revision,omitempty"`
+	Broker   string `json:"broker"`
+	Peer     string `json:"peer"`
+	ID       string `json:"id"`
+	State    string `json:"state,omitempty"`
+	Version  string `json:"version,omitempty"`
+	Text     string `json:"text,omitempty"`
 }
 
 // UpdateStarter starts the update helper from program, detached from the
@@ -324,13 +327,13 @@ func (s *Supervisor) answerUpdateRequests(broker string) string {
 // acceptUpdateRequest records a request: a hard refusal, a queue until live
 // work ends, or an immediate start.
 func (s *Supervisor) acceptUpdateRequest(r core.NetUpdateRequest) string {
-	if refusal := s.updateHardRefusal(); refusal != "" {
+	if refusal := s.requestRefusal(r.ID); refusal != "" {
 		if err := s.store.ReplyNetUpdate(r, core.UpdateRefused, "", refusal); err != nil {
 			return "ответ на запрос обновления не записан: " + err.Error()
 		}
 		return ""
 	}
-	program := ProgramPath(s.root)
+	program := s.updateProgram(r.ID)
 	if program == "" {
 		if err := s.store.ReplyNetUpdate(r, core.UpdateRefused, "", updateRefusedProgram); err != nil {
 			return "ответ на запрос обновления не записан: " + err.Error()
@@ -395,6 +398,22 @@ func (s *Supervisor) launchPendingUpdate(r core.NetUpdateRequest, program string
 		defer s.server.NotifyPresence()
 	}
 	job := RemoteUpdate{Broker: r.Broker, Peer: r.Peer, ID: r.ID}
+	if core.IsPackageUpdate(r.ID) {
+		if err := s.preparePackage(r, &job); err != nil {
+			const reason = "Не удалось подготовить пакет обновления. Проверьте версию и подпись."
+			if first {
+				if err := s.store.ReplyNetUpdate(r, core.UpdateFailed, "", reason); err != nil {
+					return err.Error()
+				}
+				if err := s.store.ClearPendingUpdate(r.ID); err != nil {
+					return err.Error()
+				}
+			} else if err := s.store.FinishPendingUpdate(r.ID, core.UpdateFailed, "", reason); err != nil {
+				return err.Error()
+			}
+			return ""
+		}
+	}
 	raw, _ := json.Marshal(job)
 	marker := filepath.Join(s.root, remoteUpdateMarker)
 	f, err := os.OpenFile(marker, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
@@ -430,7 +449,7 @@ func (s *Supervisor) launchPendingUpdate(r core.NetUpdateRequest, program string
 	} else if r.Project != "" {
 		_ = s.store.RecordMessengerUpdate(r.Project, core.UpdateUpdating, "", "")
 	}
-	if err := s.startUpdate(program, job); err != nil {
+	if err := s.startInstallation(program, job); err != nil {
 		_ = os.Remove(marker)
 		if r.Broker == "" {
 			if err := s.store.FinishPendingUpdate(r.ID, core.UpdateFailed, "", "помощник обновления не запустился: "+err.Error()); err != nil {
@@ -479,7 +498,7 @@ func (s *Supervisor) startQueuedUpdate(now time.Time) string {
 	} else if n > 0 {
 		return ""
 	}
-	if refusal := s.updateHardRefusal(); refusal != "" {
+	if refusal := s.requestRefusal(p.ID); refusal != "" {
 		if p.Broker == "" {
 			_ = s.store.FinishPendingUpdate(p.ID, core.UpdateRefused, "", refusal)
 			return ""
@@ -490,7 +509,7 @@ func (s *Supervisor) startQueuedUpdate(now time.Time) string {
 		}
 		return ""
 	}
-	program := ProgramPath(s.root)
+	program := s.updateProgram(p.ID)
 	if program == "" {
 		if p.Broker == "" {
 			_ = s.store.FinishPendingUpdate(p.ID, core.UpdateRefused, "", updateRefusedProgram)
@@ -565,6 +584,26 @@ func (s *Supervisor) sendUpdateResult() string {
 		return ""
 	}
 	fi, err := os.Lstat(marker)
+	if err == nil && updateOS == "darwin" {
+		if job, ok := readUpdateFile(marker); ok && core.IsPackageUpdate(job.ID) {
+			if installedPackage(job) {
+				job.State = core.UpdateDone
+				if e := FinishRemoteUpdate(s.root, job); e != nil {
+					return e.Error()
+				}
+				return s.sendUpdateResult()
+			}
+			if s.macPackageFailed(job) || time.Since(fi.ModTime()) > 5*time.Minute {
+				job.State = core.UpdateFailed
+				job.Text = "Mac не подтвердил перезапуск. Откройте Котёл на этом Mac и проверьте версию."
+				job.Version = ""
+				if e := FinishRemoteUpdate(s.root, job); e != nil {
+					return e.Error()
+				}
+				return s.sendUpdateResult()
+			}
+		}
+	}
 	if err != nil || time.Since(fi.ModTime()) < updateMarkerAge {
 		return ""
 	}

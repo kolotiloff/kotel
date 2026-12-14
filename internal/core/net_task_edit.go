@@ -252,17 +252,21 @@ func pendingTaskEditStatus(tx *sql.Tx, broker, peer, task string, result TaskEdi
 
 // TaskEditNotice is an outgoing edit awaiting a result or the user's dismissal.
 type TaskEditNotice struct {
-	ID    string `json:"id"`
-	Peer  string `json:"peer"`
-	Task  string `json:"task"`
-	Title string `json:"title"`
+	ID         string `json:"id"`
+	Peer       string `json:"peer"`
+	Task       string `json:"task"`
+	Title      string `json:"title"`
+	Action     string `json:"action"`
+	FinishedAt string `json:"finished_at,omitempty"`
+	Version    int64  `json:"version"`
 	TaskEditStatus
 }
 
 func (s *Store) TaskEditNotices() ([]TaskEditNotice, error) {
 	notices := []TaskEditNotice{}
 	err := s.tx(func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT r.id,r.broker,r.peer,r.task,r.state,r.reason,n.seen_state,n.title
+		rows, err := tx.Query(`SELECT r.id,r.broker,r.peer,r.task,r.state,r.reason,n.seen_state,n.title,
+ json_extract(r.body,'$.action'),COALESCE(json_extract(r.body,'$.finished_at'),''),json_extract(r.body,'$.version')
  FROM net_task_edit_notices n JOIN net_task_edits r ON r.id=n.id
  WHERE r.state<>n.seen_state ORDER BY r.rowid`)
 		if err != nil {
@@ -272,7 +276,8 @@ func (s *Store) TaskEditNotices() ([]TaskEditNotice, error) {
 		for rows.Next() {
 			var notice TaskEditNotice
 			var broker, seen string
-			if err := rows.Scan(&notice.ID, &broker, &notice.Peer, &notice.Task, &notice.State, &notice.Reason, &seen, &notice.Title); err != nil {
+			if err := rows.Scan(&notice.ID, &broker, &notice.Peer, &notice.Task, &notice.State, &notice.Reason, &seen, &notice.Title,
+				&notice.Action, &notice.FinishedAt, &notice.Version); err != nil {
 				return err
 			}
 			if notice.State == "pending" {

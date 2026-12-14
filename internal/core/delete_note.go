@@ -96,8 +96,16 @@ func remoteNoteOp(from netLink, op string) string {
 }
 
 func sendNoteState(tx *sql.Tx, from netLink, task, op, state string) error {
+	var localSteer bool
+	if state == "queued_remote" {
+		var err error
+		localSteer, err = localSteerEnabled(tx, task)
+		if err != nil {
+			return err
+		}
+	}
 	return enqueueNet(tx, from.broker, from.peer, noteStateResponse+"."+from.task+"."+state+"."+op, task,
-		netBody{Kind: noteStateResponse, Task: from.task, OpID: op, State: state})
+		netBody{Kind: noteStateResponse, Task: from.task, OpID: op, State: state, LocalSteer: localSteer})
 }
 
 func applyNoteDelete(tx *sql.Tx, from netLink, b netBody) error {
@@ -195,7 +203,7 @@ func applyNoteState(tx *sql.Tx, task string, b netBody) error {
 	default:
 		return nil
 	}
-	_, err = tx.Exec(`UPDATE task_owner_notes SET state=? WHERE task_id=? AND op_id=?`, next, task, b.OpID)
+	_, err = tx.Exec(`UPDATE task_owner_notes SET state=?,local_steer=? WHERE task_id=? AND op_id=?`, next, next == "queued_remote" && b.LocalSteer, task, b.OpID)
 	return err
 }
 

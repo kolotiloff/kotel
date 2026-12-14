@@ -3,7 +3,10 @@ package broker
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -19,7 +22,12 @@ func TestModelProxyStreamingAndCancellation(t *testing.T) {
 	}
 	defer b.Close()
 
-	srv := httptest.NewServer(b.Handler())
+	// The production broker has shorter general deadlines than a poll or
+	// generation. Use the same ratio with a short synthetic model.
+	srv := httptest.NewUnstartedServer(b.Handler())
+	srv.Config.WriteTimeout = 250 * time.Millisecond
+	srv.Config.ReadTimeout = 250 * time.Millisecond
+	srv.Start()
 	defer srv.Close()
 
 	// Register two paired devices: GPU-PC (host) and Laptop (caller).
@@ -52,11 +60,17 @@ func TestModelProxyStreamingAndCancellation(t *testing.T) {
 	hostCtx, stopHost := context.WithCancel(context.Background())
 	defer stopHost()
 	hostDone := make(chan struct{})
+	firstPoll := make(chan struct{})
 	go func() {
 		defer close(hostDone)
 		for {
 			req, _ := http.NewRequestWithContext(hostCtx, http.MethodPost, srv.URL+modelHostPollPath, nil)
 			req.Header.Set("Authorization", "Bearer "+hostKey)
+			select {
+			case <-firstPoll:
+			default:
+				close(firstPoll)
+			}
 			resp, err := http.DefaultClient.Do(req)
 			if err != nil {
 				return
@@ -72,7 +86,14 @@ func TestModelProxyStreamingAndCancellation(t *testing.T) {
 				continue
 			}
 			sse := "data: {\"choices\":[{\"delta\":{\"content\":\"Hello\"}}]}\n\ndata: [DONE]\n\n"
-			sReq, _ := http.NewRequestWithContext(hostCtx, http.MethodPost, srv.URL+modelHostStreamPref+job.RequestID, strings.NewReader(sse))
+			reader, writer := io.Pipe()
+			go func() {
+				defer writer.Close()
+				_, _ = io.WriteString(writer, sse[:6])
+				time.Sleep(450 * time.Millisecond)
+				_, _ = io.WriteString(writer, sse[6:])
+			}()
+			sReq, _ := http.NewRequestWithContext(hostCtx, http.MethodPost, srv.URL+modelHostStreamPref+job.RequestID, reader)
 			sReq.Header.Set("Authorization", "Bearer "+hostKey)
 			sReq.Header.Set("Content-Type", "text/event-stream")
 			sReq.Header.Set("X-Model-Status", "200")
@@ -83,12 +104,15 @@ func TestModelProxyStreamingAndCancellation(t *testing.T) {
 		}
 	}()
 
+	<-firstPoll
+	time.Sleep(450 * time.Millisecond)
 	// 1. Caller streams a chat completion through the broker to GPU-PC.
 	payload := bytes.NewBufferString(`{"model":"qwen4","stream":true,"messages":[{"role":"user","content":"hi"}]}`)
 	cReq, _ := http.NewRequest(http.MethodPost, srv.URL+modelProxyPrefix+hostID+"/ep-gpu/v1/chat/completions", payload)
 	cReq.Header.Set("Authorization", "Bearer "+callerKey)
 	cReq.Header.Set("Content-Type", "application/json")
-	cResp, err := http.DefaultClient.Do(cReq)
+	client := &http.Client{Timeout: 3 * time.Second}
+	cResp, err := client.Do(cReq)
 	if err != nil {
 		t.Fatalf("proxy request failed: %v", err)
 	}
@@ -116,5 +140,75 @@ func TestModelProxyStreamingAndCancellation(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	if depth := b.modelProxy.QueueDepth(hostID, "ep-gpu"); depth != 0 {
 		t.Fatalf("expected queue depth 0 after cancellation, got %d", depth)
+	}
+}
+
+func TestAbandonedModelPollDoesNotAccumulateWaiters(t *testing.T) {
+	hub := newModelProxyHub()
+	for i := 0; i < 10; i++ {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		if _, ok := hub.waitForJob(ctx, "peer"); ok {
+			t.Fatal("unexpected job")
+		}
+	}
+	if len(hub.waiters) != 0 {
+		t.Fatal("idle polls retained")
+	}
+}
+
+func TestHostPollRenewsBeforeLegacyWriteDeadline(t *testing.T) {
+	// A broker predating the per-handler deadlines can hold an empty
+	// poll past its write deadline. The host must release that idle poll.
+	started := make(chan struct{})
+	idle := make(chan struct{})
+	legacy := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-started:
+			_ = json.NewEncoder(w).Encode(ModelProxyJob{RequestID: "fresh"})
+		default:
+			close(started)
+			<-r.Context().Done()
+			close(idle)
+		}
+	}))
+	defer legacy.Close()
+	pin := sha256.Sum256(legacy.Certificate().Raw)
+	s := &Service{member: &Connection{Address: strings.TrimPrefix(legacy.URL, "https://"), Fingerprint: hex.EncodeToString(pin[:]), BrokerID: "brk-0000000000000001", DeviceID: "dev-0000000000000001"}}
+	n, _ := s.Network()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if _, found, err := s.PollModelProxyJob(ctx, n); err != nil || found {
+		t.Fatalf("empty poll: %t, %v", found, err)
+	}
+	select {
+	case <-idle:
+	case <-ctx.Done():
+		t.Fatal("stale poll still open")
+	}
+	job, found, err := s.PollModelProxyJob(ctx, n)
+	if err != nil || !found || job.RequestID != "fresh" {
+		t.Fatalf("fresh poll: %v %t %v", job, found, err)
+	}
+	cancel()
+	if _, _, err = s.PollModelProxyJob(ctx, n); !errors.Is(err, context.Canceled) {
+		t.Fatalf("caller cancellation masked: %v", err)
+	}
+	expired, stop := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer stop()
+	if _, _, err := s.PollModelProxyJob(expired, n); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("caller deadline masked: %v", err)
+	}
+}
+
+func TestHostPollKeepsConnectionErrors(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	s := &Service{member: &Connection{Address: strings.TrimPrefix(srv.URL, "https://"), Fingerprint: strings.Repeat("0", 64), BrokerID: "brk-0000000000000001", DeviceID: "dev-0000000000000001"}}
+	n, _ := s.Network()
+	if _, _, err := s.PollModelProxyJob(context.Background(), n); !errors.Is(err, ErrUntrusted) {
+		t.Fatalf("certificate error masked: %v", err)
 	}
 }

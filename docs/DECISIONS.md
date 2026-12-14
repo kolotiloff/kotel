@@ -1828,3 +1828,61 @@ Set the policy on the computer hosting the managed model. It applies to every ha
 Count users of each engine process across supervised task runs, local trials, probes and individual network requests through the end of streaming. Start the idle interval after the last user finishes. Check every five seconds and defer eviction while queued or running work still needs the model or the store cannot establish that it is idle. An automatic stop permits a later request to load again. Explicit unload pauses automatic startup across edits and restarts until an explicit successful load.
 
 This refines D-415. Show unloaded models that can start on demand as selectable and label them accordingly. Keep manually stopped and manual-only unloaded models unavailable. In a new chat, a saved proxy agent with known disabled sharing or an offline host remains visible with a distinct reason and cannot be selected. A task running directly on the model host uses local access.
+
+## D-417 — Local task progress, corrections and picker refresh (T-472)
+
+Limit each built-in search or directory walk to the shorter of its step budget and 30 seconds. Check cancellation during traversal. A stalled OS read may outlive its caller, so only the caller publishes progress and the detached walk can only read. Skip generated trees and binary files in broad searches. Keep a stopped search distinct from an empty result. Require a narrower query after a timeout. Apply a resettable inactivity deadline to the built-in model connection.
+
+Keep command identity stable through progress and completion, including over the network. Publish counts and fixed activity labels. External runners may expose a step number, a known tool category and a normalized failure including an HTTP status. Keep arbitrary tool arguments, outputs, private reasoning and server diagnostics out of those events. Preserve the journal's uncertain-outcome protection.
+
+A bound built-in worker can advertise immediate delivery for text notes. The requesting computer waits for queue acknowledgement before offering that action. Preserve ordinary notes. Interrupt model generation or a read-only scan at an explicit request, finish side-effecting operations, pair skipped tool calls, and insert the correction at the next model boundary. Confirm delivery after journaling the model's response. External runners have no corresponding input channel.
+
+A background refresh must not close the new-task model picker. Avoid redundant disabled-state mutations. Rebuild genuinely changed choices against current indexes, retaining the filter, scroll position and keyboard focus by model identity.
+
+## D-418 — Remote archive feedback (T-473)
+
+D-264 still governs task ownership. Show the archive move while the exact completed revision is pending. Keep that overlay separate from the stored task and drop it if the request fails, the result is uncertain, or a different revision appears. Retain failure notices. A confirmed archive row replaces the success notice. Exchange catalogs once per committed edit batch and retain periodic synchronization as a fallback.
+
+## D-419 — Signed updates over the paired network (T-474)
+
+Offer packages only on an explicit request for a paired computer. The receiver selects a compatible newer build for its own OS and CPU. Use the existing broker, delivery tracking, work checks and update replies. A request for a local package must never silently trigger a public download. The sender may cache verified packages for other platforms without changing its own active version.
+
+The receiver trusts its compiled signing key. Verify the manifest, size, digest and archive signature locally. Bind installation to the request and package and confirm the expected build, version and revision on return. Keep preview keys and packages separate from the release channel. macOS hands the verified package to the open app. Keep interrupted or uncertain operations explicit and do not retry on a timeout.
+
+## D-420 — One chat action per operation (T-475)
+
+Use the shared action names and icons for equivalent work. Keep paths, progress counts and runner metadata in the disclosure when available. Use a single disclosure when the only completed action would repeat its group title. Prefer a search expression over its directory. Pair duplicate end details with the corresponding command while preserving repeated invocations. A completed text response needs no synthetic terminal row.
+
+Keep D-417's disclosure boundary. For external runners, derive tool categories from confirmed events. Show waiting status during an outstanding request and retain diagnostics on failure. Never copy external arguments, outputs or private reasoning into progress. The built-in worker can provide its own scoped targets and counts.
+
+Send the current request separately from prior turns. In safe mode, expose a project skill index with workspace-relative paths for ordinary project work. Exclude inherited skills from benchmarks where the runner supports this. The existing full-access gate remains mandatory for headless edits. Shell approval is unchanged.
+
+## D-421 — Reproducible offline benchmark protocol (T-476)
+
+Replace synthetic checks with pinned evaluation data. Keep the small public snapshots and license texts available offline. Personal-access datasets stay in the importing profile and use content-specific identities. List exact subsets and transformations in [the audit guide](BENCHMARKS.md). Treat results as measurements of the selected agent configuration under the recorded Kotel protocol.
+
+Use a stable prefix per suite and the same case IDs for all participants and repeats. Give each suite equal weight in the overall pass rate. Distinguish strict success, partial points, any success across repeats, consistent success, a trial deadline and an unscored execution error. Keep trials in the independent benchmark store. Limit detailed results to pages and send display summaries to other computers.
+
+Allow authenticated model host polls and inference streams to outlive the broker's shorter generic HTTP deadlines. Bound stream lifetime, release abandoned waiters and retain cancellation. A test broker covers this path. Deployment and a paired run are separate acceptance steps.
+
+## D-422 — Optional benchmark datasets and a saved judge (T-476)
+
+Keep the 12 small public snapshots bundled. Put personal datasets behind a settings gear with local import or authenticated download, pinned source checks and per-profile removal. Keep the benchmark entry point available offline. Group sample size, attempts and profile saving in the left card. Show the right card only for relevant Kotel Harness step limits, HLE modes, judge selection or image and grading notices.
+
+Offer one HLE selection per run. Choose its judge by computer and model in dataset settings and show the selection before starting. Pin the judge and revisions in profiles and results. Use a separate workspace for grading. Keep unsupported image delivery and missing grades distinct from incorrect answers. Never substitute another judge silently. Record the scope and caveats in the [audit guide](BENCHMARKS.md).
+
+## D-423 — File submission and idle model polling (T-476)
+
+Dataset trials using the built-in harness must submit the requested JSON file. Give the harness a matching system instruction. The grader checks the submitted file, so writing only that file needs no project test or diff reminder. Keep verification for other edits and preserve the separate endpoint probe. Never synthesize a submission from reply text.
+
+On an older broker an idle host poll can outlive the ten-second HTTP write deadline and lose a newly dequeued request. Use the pinned client's eight-second header timeout for the idle poll. A current HTTP broker returns an empty poll after six seconds. Keep the longer budget for transferring a job and the dedicated deadlines for inference streams. Renew only the idle poll. Do not replay a lost inference or turn a transport timeout into an incorrect answer.
+
+## D-424 — Limit dataset tools and reduce startup context (T-476)
+
+For a new built-in dataset attempt, expose only reading the supplied grids or the submission and writing the submission. A completed text-only turn can receive one reminder to use the file tool within the same step budget and deadline. Keep evaluating the actual file. Never resubmit an interrupted request. Resolve the live model for a direct grading call using the same selection rule as the solver and reject judge tool calls. Distinguish a missing submission, a malformed answer and a missing verdict.
+
+A large skill inventory used most of the input on a two-step file read. Above 8 KiB, list names and shared roots with explicit paths for aliases. Keep the full instructions available through file reads. Keep short catalogs unchanged. Wake network delivery when the owner commits an archive change, just as for an owner note.
+
+## D-425 — Separate idle model polls from connection failures (T-476)
+
+Renew the host poll without a delay only when the request was written, the caller is still active and the transport timed out waiting for a response. Go 1.22 exposes this condition through the network timeout interface. Keep the normal error path for failures before the write, caller deadlines, cancellation and incomplete job bodies. Never repeat a model generation on an uncertain result.

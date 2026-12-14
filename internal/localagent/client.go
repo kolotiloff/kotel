@@ -17,6 +17,7 @@ import (
 
 // ChatRequest is one turn sent to an OpenAI-compatible chat completions server.
 type ChatRequest struct {
+	Image           []byte    `json:"-"`
 	Model           string    `json:"model"`
 	Messages        []Message `json:"messages"`
 	Tools           []ToolDef `json:"tools,omitempty"`
@@ -51,9 +52,10 @@ type LLMClient interface {
 
 // OpenAIClient talks to any OpenAI-compatible /v1/chat/completions server.
 type OpenAIClient struct {
-	BaseURL    string
-	APIKey     string
-	HTTPClient *http.Client
+	BaseURL     string
+	APIKey      string
+	HTTPClient  *http.Client
+	IdleTimeout time.Duration
 }
 
 func (ep EndpointConfig) usesNInferRuntime() bool {
@@ -139,12 +141,22 @@ func (c *OpenAIClient) StreamChat(ctx context.Context, req ChatRequest, cb Strea
 	if c.BaseURL == "" {
 		return ChatResult{}, errors.New("empty endpoint base_url")
 	}
+	// Bound stalled connections while allowing a healthy stream to run
+	// longer than a single inactivity interval.
+	var idle *time.Timer
+	if c.IdleTimeout > 0 {
+		streamCtx, cancel := context.WithCancelCause(ctx)
+		defer cancel(nil)
+		ctx = streamCtx
+		idle = time.AfterFunc(c.IdleTimeout, func() { cancel(context.DeadlineExceeded) })
+		defer idle.Stop()
+	}
 	req.Stream = true
 	req.StreamOptions = &struct {
 		IncludeUsage bool `json:"include_usage"`
 	}{IncludeUsage: true}
 
-	payload, err := json.Marshal(req)
+	payload, err := chatPayload(req)
 	if err != nil {
 		return ChatResult{}, err
 	}
@@ -167,11 +179,30 @@ func (c *OpenAIClient) StreamChat(ctx context.Context, req ChatRequest, cb Strea
 		return ChatResult{}, fmt.Errorf("chat completions returned %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}
 
+	var body io.Reader = resp.Body
+	if idle != nil {
+		idle.Reset(c.IdleTimeout)
+		body = idleReader{resp.Body, idle, c.IdleTimeout}
+	}
 	ct := strings.ToLower(resp.Header.Get("Content-Type"))
 	if strings.Contains(ct, "application/json") && !strings.Contains(ct, "event-stream") {
-		return decodeNonStreamingResponse(resp.Body, started, cb)
+		return decodeNonStreamingResponse(body, started, cb)
 	}
-	return decodeSSEStream(resp.Body, started, cb)
+	return decodeSSEStream(body, started, cb)
+}
+
+type idleReader struct {
+	io.Reader
+	timer   *time.Timer
+	timeout time.Duration
+}
+
+func (r idleReader) Read(p []byte) (int, error) {
+	n, err := r.Reader.Read(p)
+	if n > 0 {
+		r.timer.Reset(r.timeout)
+	}
+	return n, err
 }
 
 type sseChunk struct {
@@ -446,6 +477,21 @@ func applyChunkUsage(u *UsageMetrics, chunk *sseChunk) {
 			u.CachedTokens = chunk.Timings.CacheN
 		}
 	}
+}
+
+// RuntimeModel resolves a managed server's live model ID for both the
+// tool loop and direct requests such as a tool-free benchmark judge.
+func (c *OpenAIClient) RuntimeModel(ctx context.Context, endpoint EndpointConfig, requested string) (string, error) {
+	if !endpoint.usesNInferRuntime() {
+		return requested, nil
+	}
+	listCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	models, err := c.ListModels(listCtx)
+	if err != nil {
+		return "", err
+	}
+	return selectNInferModel(requested, models)
 }
 
 // NInfer serves one artifact under its own ID. The saved file stem and

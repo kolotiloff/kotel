@@ -119,6 +119,8 @@ var projectColumns = []schemaColumn{
 	{"tasks", "soft_budget_tokens", "INTEGER NOT NULL DEFAULT 0"},
 	{"tasks", "hard_budget_min", "INTEGER NOT NULL DEFAULT 0"},
 	{"tasks", "hard_budget_tokens", "INTEGER NOT NULL DEFAULT 0"},
+	{"task_runs", "local_steer", "INTEGER NOT NULL DEFAULT 0"},
+	{"task_owner_notes", "local_steer", "INTEGER NOT NULL DEFAULT 0"},
 }
 
 var setupColumns = []schemaColumn{

@@ -60,8 +60,25 @@ const errors = [];
         }
         return route.fulfill({json:preferences});
       }
+      if(p==='/api/benchmarks/datasets'){
+        return route.fulfill({json:{included:[{name:'BFCL v4 (Python)',count:1000,version:'6ea57973c7a6097f'}],packs:[
+          {key:'hle',name:'Humanity’s Last Exam',count:2500,version:'5a81a4c7',installed:true,filename:'test.parquet',source:'https://huggingface.co/datasets/cais/hle'},
+          {key:'gpqa',name:'GPQA Diamond',count:198,version:'12345678',installed:false,filename:'gpqa_diamond.csv',size:1373492,source:'https://huggingface.co/datasets/Idavidrein/gpqa'}
+        ]}});
+      }
+      if(p==='/api/benchmarks/judge'){
+        assert.equal(req.method(),'POST');
+        createFixture.judge_id=req.postDataJSON().id;
+        return route.fulfill({json:{ok:true}});
+      }
       if(p==='/api/benchmarks/run-report'){
         const query=new URL(req.url()).searchParams;
+        if (query.has('offset')) {
+          const offset = Number(query.get('offset'));
+          const trial = {benchmark_id:'crux',case_id:'case_'+offset,participant_id:'a',participant_label:'Sample',status:'passed',
+            score:100,steps:3,input_tokens:100,output_tokens:10,duration_ms:2000,question:'f(5)'};
+          return route.fulfill({json:{ok:true,result:{id:'public',trials:[trial],next_offset:offset ? 0 : 50}}});
+        }
         legacyReads.push(query.get('id'));
         assert.equal(query.get('summary'),'1');
         await summaryReady;
@@ -88,6 +105,7 @@ const errors = [];
         return route.fulfill({json:{ok:true}});
       }
       if(p==='/api/benchmarks'){
+        if(new URL(req.url()).searchParams.has('licenses'))return route.fulfill({json:{ok:true,result:'CRUXEval-O license'}});
         if(new URL(req.url()).searchParams.has('progress'))return route.fulfill({json:{ok:true,result:{active}}});
         const query=new URL(req.url()).searchParams;
         if(query.has('peer')){
@@ -464,6 +482,9 @@ const errors = [];
       ['Загрузите модель на выбранном компьютере','Загрузите модель на выбранном компьютере'],
       ['benchmark trial time limit (240 s)','Превышен лимит на задание (4 мин)'],
       ['context deadline exceeded (240 s)','Время ожидания истекло через 4 мин'],
+      ['Get "http://private/v1/models": context deadline exceeded','Сервер не успел передать список моделей'],
+      ['Не удалось получить оценку модели-судьи','Не удалось получить оценку модели-судьи'],
+      ['Модель-судья не дала однозначного ответа','Модель-судья не дала однозначного ответа'],
       ['context deadline exceeded (8 s)','Время ожидания истекло через 8 с'],
       ['exec: "codex": executable file not found in $PATH','Котёл не нашёл Codex на этом компьютере'],
       ['stopped after 4 identical tool errors (run_command)','Не удалось выполнить команду после 4 попыток'],
@@ -952,25 +973,28 @@ const errors = [];
         const button=n=>n.querySelector('[role=switch]').getBoundingClientRect();
         const profile=dialog.querySelector('.am-bench-profile-option');
         const label=profile.querySelector('span').getBoundingClientRect();
-        const card=profile.getBoundingClientRect();
+        const settings=profile.closest('.am-bench-options');
+        const card=settings.getBoundingClientRect();
         const computers=cards[0].parentElement.getBoundingClientRect();
         const list=cards[1].parentElement.getBoundingClientRect();
         const input=dialog.querySelector('#bench-create-note').getBoundingClientRect();
         const title=dialog.querySelector('label[for=bench-create-note] span').getBoundingClientRect();
-        const [computerFilter,suiteFilter]=[...dialog.querySelectorAll('.am-bench-field-head .am-select-trigger')].map(n=>n.getBoundingClientRect());
-        const firstSuite=cards[1].querySelector('.am-bench-choice-row').getBoundingClientRect();
+        const [computerFilter,suiteFilter]=[...dialog.querySelectorAll('.am-bench-field-head:has(#bench-create-computer,#bench-create-preset) .am-select-trigger')].map(n=>n.getBoundingClientRect());
+        const firstModel=cards[0].querySelector('.am-bench-choice-row').getBoundingClientRect();
         return {
           compact:[...dialog.querySelectorAll('.am-bench-model-name')].every(n=>n.offsetHeight===20 &&
             (n.parentNode.querySelector(':disabled') || n.parentNode.offsetHeight===28)),
+          headerSpacing:[computers.top-computerFilter.bottom,list.top-suiteFilter.bottom,computerFilter.top-input.bottom]
+            .every(gap=>Math.abs(gap-12)<=1),
           noteInline:input.left>title.right && Math.abs(input.top+input.height/2-title.top-title.height/2)<=1 &&
             Math.abs(title.left-computers.left)<=1 && Math.abs(input.right-computers.right)<=1 && input.width>100 &&
             Math.abs(input.left-computerFilter.left)<=1 && Math.abs(input.width-computerFilter.width)<=1 &&
             Math.abs(suiteFilter.width-input.width)<=1 && Math.abs(suiteFilter.right-list.right)<=1 &&
             (computers.width<400 || Math.abs(input.width-224)<=1),
-          profileAligned:profile.matches('.am-card') && Math.abs(card.right-list.right)<=1 &&
-            Math.abs(card.left-list.left)<=1 && Math.abs(card.top-list.bottom-16)<=1 && label.left>=card.left+16 &&
-            Math.abs(button(profile).right-button(rows.at(-1)).right)<=1 &&
-            Math.abs(label.left-firstSuite.left)<=1 && button(profile).left-label.right>=7 && label.height<=40,
+          profileAligned:settings.matches('.am-card') && Math.abs(card.right-computers.right)<=1 &&
+            Math.abs(card.left-computers.left)<=1 && Math.abs(card.top-list.bottom-16)<=1 && label.left>=card.left+16 &&
+            Math.abs(button(profile).right-button(rows[0]).right)<=1 &&
+            Math.abs(label.left-firstModel.left)<=1 && button(profile).left-label.right>=7 && label.height<=40,
           rightAligned:rows.every(n=>{
             const box=button(n),heading=n.firstElementChild.getBoundingClientRect();
             return Math.abs(box.right-n.getBoundingClientRect().right)<=1 && box.left>heading.right &&
@@ -993,7 +1017,7 @@ const errors = [];
             [...dialog.querySelectorAll('[role=switch]')].every(n=>n.matches('button.am-switch') && n.offsetWidth===36 && n.offsetHeight===20)
         };
       });
-      assert.deepEqual(layout,{compact:true,noteInline:true,profileAligned:true,rightAligned:true,scrollClear:true,separate:true,fits:true,insets:true,aligned:true,visible:true,switches:true},width+'px '+JSON.stringify(layout));
+      assert.deepEqual(layout,{compact:true,headerSpacing:true,noteInline:true,profileAligned:true,rightAligned:true,scrollClear:true,separate:true,fits:true,insets:true,aligned:true,visible:true,switches:true},width+'px '+JSON.stringify(layout));
       if(process.env.SCREENSHOT_DIR)await create.screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-create-'+width+'.png')});
     }
     await choices.getByRole('group',{name:'Студия'}).getByRole('switch').click();
@@ -1096,6 +1120,238 @@ const errors = [];
     assert.equal(launch.postDataJSON().save_profile,false);
     assert.deepEqual(launch.postDataJSON().participant_ids,['luna-low','luna-high','Low','sol-xhigh']);
     assert.deepEqual(launch.postDataJSON().benchmark_ids,createFixture.catalog.map(b=>b.id));
+    await page.click('#bench-close');
+    createFixture.categories = [{id:'all'}, {id:'crux',label:'Понимание кода'}, {id:'bfcl',label:'Вызов функций'},
+      {id:'bbh',label:'Логика и язык'}, {id:'arc2',label:'Визуальные закономерности'}];
+    createFixture.catalog = [['crux','CRUXEval-O',800],['bfcl','BFCL v4 (Python)',1000],['bbh','BIG-Bench Hard',6511],['arc2','ARC-AGI-2',120]]
+      .map(([id,name,count])=>({id,category:id,name,count}));
+    createFixture.runs = [{...completed,id:'public',grader_version:4,benchmarks:['crux','bbh'],task_limit:-1,repeats:2,
+      counts:{crux:800,bbh:6511},scores:{crux:{a:0},bbh:{a:100}},
+      outcomes:{crux:{a:{scored:1600,solved:0,stable:0,any_pass:0}},bbh:{a:{scored:13022,solved:13022,stable:6511,any_pass:6511}}}}];
+    await page.setViewportSize({width:1120,height:825});
+    await page.click('#settings-open');
+    await page.click('.am-settings-nav [data-tab=datasets]');
+    const gear=page.locator('#dataset-list [data-action=settings]');
+    await gear.first().waitFor();
+    const datasets=page.locator('#dataset-list');
+    assert.deepEqual(await page.locator('.am-settings-nav > [data-tab]').evaluateAll(tabs=>tabs.slice(-4).map(t=>t.dataset.tab)),
+      ['project','agents','server','datasets']);
+    assert.doesNotMatch(await datasets.innerText(),/[·•]/);
+    assert.equal(await datasets.locator('#pack-hle').innerText(),'Установлен, 5a81a4c7');
+    assert.match(await datasets.locator('#pack-gpqa').innerText(),/^Не установлен, 12345678, /);
+    assert.equal(await datasets.locator('.am-access-note').last().innerText(),'Встроен, 6ea57973');
+    assert.equal(await datasets.locator('.am-access-note').last().getAttribute('title'),'6ea57973c7a6097f');
+    const hintGap=await page.locator('#dataset-list .am-access-text').first().evaluate(details=>
+      details.lastElementChild.getBoundingClientRect().top-details.firstElementChild.getBoundingClientRect().bottom);
+    assert.equal(hintGap,4);
+    if (process.env.BENCH_PREVIEW) await page.locator('#toasts').waitFor({state:'hidden',timeout:11000});
+    if (process.env.BENCH_PREVIEW) await page.locator('#settings-dialog').screenshot({path:process.env.BENCH_PREVIEW+'.settings.png'});
+    await gear.last().click();
+    assert.ok(await page.locator('#dataset-judge-fields').isHidden());
+    assert.equal(await page.locator('#dataset-file-hint').innerText(),'gpqa_diamond.csv, 12345678');
+    await page.locator('#dataset-file').setInputFiles({name:'gpqa_diamond.csv',mimeType:'text/csv',buffer:Buffer.from('example')});
+    assert.equal(await page.locator('#dataset-download').innerText(),'Установить');
+    await page.click('#dataset-cancel');
+    await gear.first().click();
+    const dialog=page.locator('#dataset-dialog');
+    await dialog.waitFor();
+    assert.ok(await dialog.locator('#dataset-download-fields').isHidden());
+    await dialog.locator('#dataset-judge-fields .am-select-trigger').last().click();
+    await page.locator('.am-model-group-title:visible').filter({hasText:'Codex'}).first().waitFor();
+    if (process.env.BENCH_PREVIEW) await page.screenshot({path:process.env.BENCH_PREVIEW+'.judge.png'});
+    await page.keyboard.press('Escape');
+    const rowGaps=container=>container.evaluate(host=>{
+      const [one,two]=[...host.querySelectorAll(':scope > .am-setting-row')].filter(row=>row.offsetHeight);
+      return [two.getBoundingClientRect().top-one.getBoundingClientRect().bottom,parseFloat(getComputedStyle(two).paddingTop)];
+    });
+    const settingsGaps=await rowGaps(dialog.locator('#dataset-judge-fields'));
+    assert.deepEqual(settingsGaps,[12,12]);
+    const pickJudgeComputer=async value=>page.locator('#dataset-computer').evaluate((n,v)=>{n.value=v;n.dispatchEvent(new Event('change'));},value);
+    await pickJudgeComputer('away');
+    assert.equal(await page.locator('#dataset-judge option[value=offline]').isDisabled(),true);
+    await pickJudgeComputer('studio');
+    await dialog.locator('#dataset-judge-fields .am-select-trigger').last().click();
+    await page.locator('.am-select-option:visible').filter({hasText:'Qwen3-Next'}).first().click();
+    await page.click('#dataset-download');
+    await dialog.waitFor({state:'hidden'});
+    assert.equal(createFixture.judge_id,'netlocal:studio:ep:high');
+    await gear.first().click();
+    await dialog.waitFor();
+    assert.equal(await page.locator('#dataset-computer').inputValue(),'studio');
+    assert.equal(await page.locator('#dataset-judge').inputValue(),createFixture.judge_id);
+    await page.click('#dataset-cancel');
+    await page.click('#settings-close');
+    await page.click('#bench-open');
+    await page.locator('#bench-run-select option[value=public]').waitFor({state:'attached'});
+    await page.click('[data-bench-mode=bars]');
+    assert.match(await page.locator('.am-bench-summary-val').first().innerText(),/50\s*%/);
+    await page.click('[data-bench-mode=history]');
+    await page.locator('#bench-panel-history').getByRole('button',{name:'Задания'}).click();
+    await page.locator('.am-bench-trial summary').click();
+    assert.match(await page.locator('.am-bench-trial').innerText(),/f\(5\)/);
+    await page.locator('#bench-panel-history .am-bench-chart-card button').last().click();
+    await page.locator('.am-bench-trial summary').getByText(/case_50/).waitFor();
+    await page.click('#bench-new-btn');
+    const checkOptions=async ids=>{
+      const layout=await create.evaluate(modal=>{
+        const blocks=[...modal.querySelectorAll('.am-bench-options')].filter(n=>n.offsetHeight);
+        const lists=modal.querySelectorAll('.am-bench-choice-card');
+        return blocks.map((block,i)=>{
+          const box=block.getBoundingClientRect(),list=lists[i].getBoundingClientRect();
+          const rows=[...block.children].filter(row=>row.offsetHeight);
+          return {
+            fields:rows.map(row=>row.id || row.querySelector('button').id),
+            aligned:Math.abs(box.left-list.left)<=1 && Math.abs(box.right-list.right)<=1 && Math.abs(box.top-list.bottom-16)<=1,
+            gaps:rows.slice(1).map((row,j)=>Math.round(row.getBoundingClientRect().top-rows[j].getBoundingClientRect().bottom)),
+            plain:rows.every(row=>getComputedStyle(row).borderTopWidth==='0px' && getComputedStyle(row).paddingTop==='0px'),
+            fits:block.scrollWidth<=block.clientWidth+1
+          };
+        });
+      });
+      const expected=[['bench-size-field','bench-repeats-field','bench-create-save-profile']];
+      if(ids.length)expected.push(ids);
+      assert.deepEqual(layout,expected.map(fields=>({fields,aligned:true,gaps:Array(fields.length-1).fill(settingsGaps[0]),plain:true,fits:true})));
+      assert.doesNotMatch(await create.textContent(),/[·•]/);
+    };
+    const builtin=choices.locator('button[value=Low]');
+    await checkOptions(['bench-steps-field']);
+    await builtin.click();
+    await checkOptions([]);
+    await builtin.click();
+    const checkSuiteLabels=async ()=>{
+      const suites=create.locator('#bench-create-suites');
+      assert.equal(await suites.locator('.am-bench-choice-group-title').count(),0);
+      assert.doesNotMatch(await suites.innerText(),/[·•]/);
+      const rows=suites.locator('.am-bench-choice-row');
+      assert.ok(await rows.evaluateAll((items,gap)=>items.length>0 && items.every(row=>{
+        const title=row.querySelector('.am-access-title');
+        const hint=row.querySelector('.am-access-note');
+        const control=row.querySelector('[role=switch]');
+        const first=title.getBoundingClientRect(),last=hint.getBoundingClientRect(),box=control.getBoundingClientRect();
+        return title.firstChild.textContent===control.getAttribute('aria-label') &&
+          hint.textContent===row.closest('[role=group]').getAttribute('aria-label') &&
+          Math.abs(first.left-last.left)<=1 && Math.abs(last.top-first.bottom-gap)<=1 &&
+          Math.abs(box.top+box.height/2-(first.top+last.bottom)/2)<=1;
+      }),hintGap),'suite switches center on the title and category with the settings hint gap');
+    };
+    await checkSuiteLabels();
+    const benchSizeSelect = create.locator('#bench-size');
+    assert.equal(await benchSizeSelect.inputValue(),'20');
+    const distribution = ()=>create.locator('#bench-create-suites .am-bench-choice-row .am-muted').allTextContents();
+    assert.deepEqual(await distribution(),['20 / 800','20 / 1000','20 / 6511','20 / 120']);
+    const chooseSize = async value => {
+      await create.locator('#bench-size-field .am-select-trigger').click();
+      const text = await benchSizeSelect.locator('option[value="'+value+'"]').innerText();
+      await page.locator('#bench-size-menu').getByRole('option',{name:text,exact:true}).click();
+    };
+    await chooseSize('1');
+    assert.deepEqual(await distribution(),['1 / 800','1 / 1000','1 / 6511','1 / 120']);
+    await chooseSize('100');
+    assert.match(await summary.innerText(),/400.*800/);
+    await chooseSize('500');
+    assert.deepEqual(await distribution(),['500 / 800','500 / 1000','500 / 6511','120 / 120']);
+    await chooseSize('-1');
+    assert.match((await summary.innerText()).replace(/\s/g,''),/8431.*16862/);
+    await chooseSize('custom');
+    await create.locator('#bench-count').fill('0');
+    assert.ok(await create.locator('#bench-create-start').isDisabled());
+    await create.locator('#bench-count').fill('73');
+    await create.locator('#bench-repeats').selectOption('3',{force:true});
+    assert.match(await summary.innerText().then(s=>s.replace(/\s/g,'')),/292.*1752/);
+    assert.ok(await create.evaluate(d=>d.scrollWidth<=d.clientWidth+1));
+    const notice = create.locator('#bench-create-suites details');
+    await notice.locator('summary').click();
+    await notice.getByText('CRUXEval-O license').waitFor();
+    await notice.locator('summary').click();
+    if (process.env.BENCH_PREVIEW) await create.screenshot({path:process.env.BENCH_PREVIEW});
+    const [realSet]=await Promise.all([page.waitForRequest(r=>r.url().endsWith('/api/benchmarks/start')),page.click('#bench-create-start')]);
+    assert.equal(realSet.postDataJSON().task_limit,73);
+    assert.equal(realSet.postDataJSON().repeats,3);
+    assert.deepEqual(realSet.postDataJSON().benchmark_ids,['crux','bfcl','bbh','arc2']);
+    {
+      await page.click('#bench-close');
+      if (process.env.BENCH_CATALOG) Object.assign(createFixture,JSON.parse(await fs.readFile(process.env.BENCH_CATALOG,'utf8')));
+      else createFixture.catalog.push(
+        {id:'hle-mc~513~test',category:'crux',name:'HLE (Text MC)',count:513},
+        {id:'hle-full~2500~test',category:'crux',name:'HLE',count:2500,judge:true,images:true}
+      );
+      await page.click('#bench-open');
+      await page.locator('#bench-run-select option[value=public]').waitFor({state:'attached'});
+      await page.click('#bench-new-btn');
+      const entries = create.locator('#bench-create-suites [role=switch]');
+      const displayed=createFixture.catalog.filter(s=>!s.id.startsWith('hle-')||s.id.startsWith('hle-mc'));
+      await entries.nth(displayed.length - 1).waitFor({state:'attached'});
+      assert.equal(await entries.count(),displayed.length);
+      await checkSuiteLabels();
+      if (process.env.BENCH_PREVIEW) {
+        await page.locator('#toasts').waitFor({state:'hidden',timeout:11000});
+        await create.screenshot({path:process.env.BENCH_PREVIEW});
+      }
+      await chooseSize('-1');
+      const total = displayed.reduce((n, s)=>n+s.count,0);
+      assert.ok((await summary.innerText()).replace(/\s/g,'').includes(String(total)));
+      const full=createFixture.catalog.find(s=>s.id.startsWith('hle-full'));
+      if(full){
+        await create.locator('#bench-hle-field .am-select-trigger').click();
+        await page.locator('.am-select-option:visible').filter({hasText:'Весь набор'}).click();
+        await create.locator('#bench-judge').waitFor();
+        assert.match(await create.locator('#bench-judge').innerText(),/Студия/);
+        const clip=await create.locator('#bench-judge').evaluate(button=>({
+          label:button.title,overflow:getComputedStyle(button).textOverflow,
+          width:button.offsetWidth,above:document.querySelector('#bench-repeats-field .am-select-trigger').offsetWidth
+        }));
+        assert.match(clip.label,/Студия/);
+        assert.equal(clip.overflow,'ellipsis');
+        assert.equal(clip.width,clip.above);
+        await checkOptions(['bench-steps-field','bench-hle-field','bench-judge-field','bench-judge-note']);
+        assert.equal(await create.locator('#bench-hle-field .am-select-trigger').innerText(),'Весь набор ('+full.count+')');
+        const hleSwitch=create.locator('[data-hle]');
+        await hleSwitch.click();
+        await checkOptions(['bench-steps-field']);
+        await builtin.click();
+        await checkOptions([]);
+        await hleSwitch.click();
+        await checkOptions(['bench-hle-field','bench-judge-field','bench-judge-note']);
+        await builtin.click();
+        await checkOptions(['bench-steps-field','bench-hle-field','bench-judge-field','bench-judge-note']);
+        for(const width of [760,640,390]){
+          await page.setViewportSize({width,height:720});
+          await checkSuiteLabels();
+          const stacked=await create.evaluate(modal=>{
+            const fields=[...modal.querySelectorAll('.am-bench-options')];
+            const [first,last]=fields.map(n=>n.getBoundingClientRect());
+            const lists=[...modal.querySelectorAll('.am-bench-participants')];
+            return {
+              singleColumn:Math.abs(first.left-last.left)<=1 && Math.abs(last.top-first.bottom-16)<=1,
+              fits:fields.every(n=>n.scrollWidth<=n.clientWidth+1),
+              contained:lists.every(list=>list.scrollHeight<=list.clientHeight+1 &&
+                list.lastElementChild.getBoundingClientRect().bottom<=list.getBoundingClientRect().bottom+1)
+            };
+          });
+          assert.deepEqual(stacked,{singleColumn:true,fits:true,contained:true},width+'px '+JSON.stringify(stacked));
+        }
+        await page.setViewportSize({width:1120,height:825});
+        await create.locator('#bench-judge').click();
+        await dialog.waitFor();
+        assert.equal(await dialog.locator('#dataset-judge').inputValue(),createFixture.judge_id);
+        await page.click('#dataset-cancel');
+        await dialog.waitFor({state:'hidden'});
+        assert.ok(await create.locator('#bench-create-start').isEnabled());
+        assert.equal(await entries.evaluateAll(nodes=>nodes.filter(n=>n.value.startsWith('hle-')).length),1);
+        if (process.env.BENCH_PREVIEW) await create.screenshot({path:process.env.BENCH_PREVIEW+'.hle.png'});
+        await create.locator('#bench-judge').click();
+        await dialog.waitFor();
+        await pickJudgeComputer('empty');
+        await page.click('#dataset-download');
+        await dialog.waitFor({state:'hidden'});
+        assert.ok(await create.locator('#bench-create-start').isDisabled());
+        await create.locator('#bench-hle-field .am-select-trigger').click();
+        await page.locator('.am-select-option:visible').filter({hasText:'Текст с выбором'}).click();
+        assert.ok(await create.locator('#bench-create-start').isEnabled());
+        await checkOptions(['bench-steps-field','bench-hle-field']);
+      }
+      await page.keyboard.press('Escape');
+    }
     await page.click('#bench-close');
     await page.evaluate(()=>{window.__kotelLocalAPI.showError(Error('Ошибка'));window.__kotelLocalAPI.showNotice('Готово','good');});
     assert.equal(await page.locator('#toasts .am-notice-icon').count(),2);

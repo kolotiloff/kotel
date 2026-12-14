@@ -452,12 +452,24 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 		return nil, errors.New("a computer-wide journal is unavailable to project coordinators; use tasks and task_messages for this project's diagnostics")
 	case "update_messenger":
 		var a struct {
+			Source   string `json:"source"`
 			Computer string `json:"computer"`
 		}
 		if err := strict(&a); err != nil {
 			return nil, err
 		}
-		return c.updateMessenger(a.Computer)
+		switch a.Source {
+		case "", "github":
+			return c.updateMessenger(a.Computer)
+		case "local":
+			id, err := c.store.RequestPackageUpdate(a.Computer, c.project)
+			if err != nil {
+				return nil, err
+			}
+			return map[string]any{"request_id": id, "computer": a.Computer, "state": core.UpdateWaiting, "next": "Wait for messenger_update. Do not resend an uncertain request."}, nil
+		default:
+			return nil, errors.New("expected local or github")
+		}
 	case "cancel_messenger_update":
 		var a struct {
 			Computer string `json:"computer"`
@@ -569,19 +581,22 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 			SaveProfile    bool     `json:"save_profile"`
 			ParticipantIDs []string `json:"participant_ids"`
 			BenchmarkIDs   []string `json:"benchmark_ids"`
+			TaskLimit      int      `json:"task_limit"`
+			Repeats        int      `json:"repeats"`
 		}
 		if err := strict(&a); err != nil {
 			return nil, err
 		}
-		return c.runBenchmark(ctx, a.ProfileName, a.Note, a.SaveProfile, a.ParticipantIDs, a.BenchmarkIDs)
+		return c.runBenchmark(ctx, a.ProfileName, a.Note, a.SaveProfile, a.ParticipantIDs, a.BenchmarkIDs, a.Repeats, a.TaskLimit)
 	case "benchmark_report":
 		var a struct {
-			RunID string `json:"run_id"`
+			Offset int    `json:"offset"`
+			RunID  string `json:"run_id"`
 		}
 		if err := strict(&a); err != nil {
 			return nil, err
 		}
-		return c.benchmarkReport(ctx, a.RunID)
+		return c.benchmarkReport(ctx, a.RunID, a.Offset)
 	case "update_agent_cli", "install_agent_cli":
 		// An explicitly empty target or request ID must never initiate local work.
 		var fields map[string]json.RawMessage

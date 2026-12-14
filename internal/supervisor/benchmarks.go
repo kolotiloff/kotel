@@ -89,8 +89,9 @@ func (s *Supervisor) BenchmarksState() (any, error) {
 	for i := range runs {
 		if runs[i].Status == "running" && (active == nil || runs[i].ID != active.RunID) {
 			// Read the final status again if the runner finished during the list query.
-			if last, ok, e := store.GetRun(runs[i].ID); e == nil && ok && last.Status != "running" {
+			if last, ok, e := store.ReportPage(runs[i].ID, 0); e == nil && ok && last.Status != "running" {
 				last.Trials = nil
+				last.NextOffset = 0
 				runs[i] = last
 			} else {
 				runs[i].Status = "interrupted"
@@ -107,11 +108,16 @@ func (s *Supervisor) BenchmarksState() (any, error) {
 		}
 	}
 	computers, sources := s.benchmarkSources()
+	judgeID, judgeLabel, err := store.HLEJudge()
+	if err != nil {
+		return nil, err
+	}
 	return benchmarks.StateView{
+		JudgeID: judgeID, JudgeLabel: judgeLabel,
 		Computers:    computers,
 		Sources:      sources,
 		Categories:   benchmarks.Categories(),
-		Catalog:      benchmarks.Catalog(),
+		Catalog:      store.Catalog(),
 		Participants: participants,
 		Profiles:     profiles,
 		Runs:         runs,
@@ -135,9 +141,29 @@ func indexBenchmarkParticipants(parts []benchmarks.Participant) map[string]bench
 	return byID
 }
 
+// BenchmarksSetJudge accepts only participants discovered on this client.
+func (s *Supervisor) BenchmarksSetJudge(id string) (any, error) {
+	store, _, err := s.ensureBenchmarks()
+	if err != nil {
+		return nil, err
+	}
+	var label string
+	if id != "" {
+		p, ok := indexBenchmarkParticipants(s.discoverBenchmarkParticipants())[id]
+		if !ok || p.ID != id || !p.Available || !p.CanJudge() {
+			return nil, errors.New("модель-судья недоступна")
+		}
+		label = p.Label
+		if p.Computer != "" {
+			label += " (" + p.Computer + ")"
+		}
+	}
+	return true, store.SetHLEJudge(id, label)
+}
+
 // BenchmarksStart validates and launches a real benchmark run in the background.
 func (s *Supervisor) BenchmarksStart(payload json.RawMessage) (any, error) {
-	_, runner, err := s.ensureBenchmarks()
+	store, runner, err := s.ensureBenchmarks()
 	if err != nil {
 		return nil, err
 	}
@@ -161,6 +187,25 @@ func (s *Supervisor) BenchmarksStart(payload json.RawMessage) (any, error) {
 		}
 	}
 	partByID := indexBenchmarkParticipants(s.benchmarkParticipants(legacy))
+	if req.JudgeID == "" {
+		// Coordinator starts use the same per-dataset setting as the desktop.
+		for _, id := range req.BenchmarkIDs {
+			if strings.HasPrefix(id, "hle-text~") || strings.HasPrefix(id, "hle-full~") {
+				req.JudgeID, _, err = store.HLEJudge()
+				if err != nil {
+					return nil, err
+				}
+				break
+			}
+		}
+	}
+	if req.JudgeID != "" {
+		judge, ok := partByID[req.JudgeID]
+		if !ok || !judge.Available || !judge.CanJudge() {
+			return nil, errors.New("модель-судья недоступна")
+		}
+		req.Judge = &judge
+	}
 	for _, pid := range req.ParticipantIDs {
 		p, ok := partByID[strings.TrimSpace(pid)]
 		if !ok {
@@ -239,13 +284,17 @@ func (s *Supervisor) BenchmarksDeleteRun(id string) (any, error) {
 	return map[string]any{"deleted": id}, nil
 }
 
-// BenchmarksRunReport returns full details (including trials) for one run.
+// BenchmarksRunReport returns metrics with the first page of trials.
 func (s *Supervisor) BenchmarksRunReport(id string) (any, error) {
+	return s.BenchmarksReportPage(id, 0)
+}
+
+func (s *Supervisor) BenchmarksReportPage(id string, offset int) (any, error) {
 	store, runner, err := s.ensureBenchmarks()
 	if err != nil {
 		return nil, err
 	}
-	run, ok, err := store.GetRun(id)
+	run, ok, err := store.ReportPage(id, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -254,7 +303,7 @@ func (s *Supervisor) BenchmarksRunReport(id string) (any, error) {
 	}
 	if active := runner.Active(); run.Status == "running" && (active == nil || active.RunID != run.ID) {
 		// Completion may have committed while reading the trials.
-		if latest, found, e := store.GetRun(run.ID); e != nil {
+		if latest, found, e := store.ReportPage(run.ID, offset); e != nil {
 			return nil, e
 		} else if found {
 			run = latest
@@ -512,18 +561,51 @@ func (s *Supervisor) executeLocalBenchmarkTrial(ctx context.Context, in benchmar
 		firstTTFT int64
 		genTokS   float64
 	)
+	var image []byte
+	if in.Image != "" {
+		if !in.Participant.CanAttach() {
+			return benchmarks.TrialOutput{Err: benchmarks.ErrVision}
+		}
+		if in.VerifyVision {
+			probe, cancel := context.WithTimeout(ctx, 45*time.Second)
+			ok := localagent.CheckVision(probe, localagent.NewOpenAIClient(ep), ep.Model)
+			cancel()
+			if !ok {
+				return benchmarks.TrialOutput{Err: benchmarks.ErrVision}
+			}
+		}
+		var e error
+		image, e = os.ReadFile(filepath.Join(in.Workspace, in.Image))
+		if e != nil {
+			return benchmarks.TrialOutput{Err: e}
+		}
+	}
 	trialCtx, cancel := context.WithTimeoutCause(ctx, benchmarks.TrialTimeLimit, benchmarks.ErrTrialTimeLimit)
 	defer cancel()
+	if in.Judge {
+		client := localagent.NewOpenAIClient(ep)
+		model, err := client.RuntimeModel(trialCtx, ep, ep.Model)
+		if err != nil {
+			return benchmarks.TrialOutput{Err: err}
+		}
+		result, err := client.StreamChat(trialCtx, localagent.ChatRequest{Model: model, ReasoningEffort: effort, Messages: []localagent.Message{{Role: "user", Content: in.Prompt}}}, localagent.StreamCallbacks{})
+		if err == nil && len(result.ToolCalls) != 0 {
+			err = errors.New("модель-судья запросила инструмент")
+		}
+		reply := localagent.ParseAssistantOutput(result.Text, "", nil, nil, false).Text
+		return benchmarks.TrialOutput{Reply: reply, Err: err, InputTokens: result.Usage.PromptTokens, OutputTokens: result.Usage.CompletionTokens}
+	}
 	started := time.Now()
 	res, err := localagent.Run(trialCtx, localagent.RunOptions{
 		Workspace:      in.Workspace,
 		HarnessRoot:    filepath.Join(s.root, "harnesses"),
 		HarnessVersion: in.Participant.HarnessVersion,
 		SessionID:      "bench-" + in.TrialID,
-		InitialUser:    in.Prompt,
-		Snapshot:       snap,
-		FullAccess:     true,
-		Benchmark:      true,
+		InitialUser:    in.Prompt, BenchmarkImage: image,
+		Snapshot:            snap,
+		FullAccess:          true,
+		Benchmark:           true,
+		BenchmarkAnswerFile: true,
 		Emit: func(ev localagent.Event) {
 			if ev.Telemetry != nil {
 				if ev.Telemetry.Calls == 1 {
@@ -608,7 +690,26 @@ func (s *Supervisor) executeCloudBenchmarkTrial(ctx context.Context, in benchmar
 	if err != nil {
 		return fail(err)
 	}
+	privateInput := provider == "codex" && (in.Judge || strings.HasPrefix(in.BenchmarkID, "hle-") || strings.HasPrefix(in.BenchmarkID, "gpqa-"))
+	if privateInput {
+		args = args[:len(args)-1]
+		if in.Judge {
+			for i, arg := range args {
+				if arg == "workspace-write" {
+					args[i] = "read-only"
+				}
+			}
+			args = append(args, "-c", "features.shell_tool=false")
+		}
+		if in.Image != "" {
+			args = append(args, "--image="+filepath.Join(in.Workspace, in.Image))
+		}
+		args = append(args, "-")
+	}
 	cmd := exec.Command(args[0], args[1:]...)
+	if privateInput {
+		cmd.Stdin = strings.NewReader(in.Prompt)
+	}
 	cmd.Dir = in.Workspace
 	cmd.Env = append(ProfileEnvironment(os.Environ(), provider, environment), adapters.WorkerRunVariable+"=bench-"+in.TrialID)
 	if provider == "cursor" {

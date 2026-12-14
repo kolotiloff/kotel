@@ -271,7 +271,7 @@ func (s *Store) netUndeliverable(seq int64, opID, broker, recipient string) erro
 		if kind == "agent_install_request" || kind == "agent_install" || kind == "agent_update_request" || kind == "agent_update" {
 			return agentInstallUndeliverable(tx, kind, task)
 		}
-		if kind == "update_request" || kind == "update" {
+		if kind == "update_request" || kind == "update" || kind == packageOffer || kind == packagePart {
 			return updateUndeliverable(tx, kind, task)
 		}
 		if kind == "update_cancel_result" {

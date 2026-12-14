@@ -135,7 +135,7 @@ func localFeedEntries(e map[string]any) []FeedEntry {
 		}
 	}
 	switch kind {
-	case "thinking_start", "thinking_end", "text_delta", "text", "command_start", "command_end":
+	case "thinking_start", "thinking_end", "text_delta", "text", "command_start", "command_progress", "command_end":
 		return []FeedEntry{{Kind: kind, Title: title, Text: text, Description: desc}}
 	}
 	return nil

@@ -24,6 +24,7 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/platform"
 	"github.com/kolotiloff/agent-messenger/internal/speech"
 	"github.com/kolotiloff/agent-messenger/internal/supervisor"
+	"github.com/kolotiloff/agent-messenger/internal/updatefeed"
 )
 
 func main() {
@@ -142,6 +143,34 @@ func run(root string, args []string) error {
 		return err
 	}
 	switch args[0] {
+	case "update-cache":
+		if len(args) != 3 || args[2] == "" {
+			return errors.New("usage: kotel update-cache <os-arch> <signed-package-directory|--github>")
+		}
+		ch, err := updatefeed.LocalChannel()
+		if err != nil {
+			return err
+		}
+		source := args[2]
+		if source == "--github" {
+			source = ""
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
+		defer cancel()
+		result, err := ch.CacheTarget(ctx, args[1], source)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(result)
+	case "send-update":
+		if len(args) != 2 || args[1] == "" {
+			return errors.New("usage: kotel send-update <peer-id>")
+		}
+		_, err := serverRaw(root, "send-update", map[string]any{"device": args[1]})
+		if err == nil {
+			fmt.Println("Запрос отправлен. Дождитесь подтверждения от компьютера.")
+		}
+		return err
 	case "version":
 		if len(args) != 1 {
 			return errors.New("version takes no arguments")

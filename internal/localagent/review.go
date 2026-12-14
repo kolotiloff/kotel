@@ -13,6 +13,7 @@ import (
 // completing or calling report.
 type reviewTracker struct {
 	enabled        bool
+	answerFile     bool
 	requireTests   bool
 	requireDiffRev bool
 	maxReminders   int
@@ -34,6 +35,7 @@ func newReviewTracker(opts RunOptions, profile EffortProfile) *reviewTracker {
 	}
 	return &reviewTracker{
 		enabled:        enabled,
+		answerFile:     opts.Benchmark && opts.BenchmarkAnswerFile,
 		requireTests:   profile.RequireTests,
 		requireDiffRev: profile.RequireDiffRev,
 		maxReminders:   maxReminders,
@@ -53,6 +55,11 @@ func (r *reviewTracker) ObserveTool(name, rawArgs string, outcome ToolOutcome) {
 		}
 		_ = json.Unmarshal([]byte(rawArgs), &a)
 		path := strings.TrimSpace(a.Path)
+		// The independent grader verifies the submission. Only edits to
+		// actual project files need a diff or project test reminder.
+		if r.answerFile && (path == "answer.json" || path == "./answer.json") {
+			return
+		}
 		if path == "" {
 			path = "(edited file)"
 		}

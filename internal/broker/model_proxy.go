@@ -9,10 +9,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/http/httptrace"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -21,8 +25,13 @@ const (
 	modelHostPollPath    = "/v1/models/host-poll"
 	modelHostStreamPref  = "/v1/models/host-stream/"
 	modelHostPollTimeout = 25 * time.Second
-	modelProxyMaxBody    = 8 << 20 // 8 MiB max OpenAI chat request payload
-	modelProxyMaxQueue   = 32      // max queued callers per (peer, endpoint)
+	// Leave room for the response before the host renews its idle poll.
+	modelHostHTTPIdle = 6 * time.Second
+	// The broker's general ten-second deadlines would expire before an idle
+	// host poll can deliver a job or a model finishes its first generation.
+	modelStreamTimeout = 10 * time.Minute
+	modelProxyMaxBody  = 8 << 20 // 8 MiB max OpenAI chat request payload
+	modelProxyMaxQueue = 32      // max queued callers per (peer, endpoint)
 )
 
 // ModelProxyJob is handed to a model host via /v1/models/host-poll.
@@ -103,7 +112,7 @@ func (h *modelProxyHub) enqueue(hostPeer string, job ModelProxyJob, ctx context.
 	p := &modelProxyPending{
 		job:         job,
 		ctx:         ctx,
-		streamReady: make(chan *modelStreamPipe, 1),
+		streamReady: make(chan *modelStreamPipe),
 	}
 	h.queues[hostPeer] = append(h.queues[hostPeer], p)
 	h.active[job.RequestID] = p
@@ -113,7 +122,7 @@ func (h *modelProxyHub) enqueue(hostPeer string, job ModelProxyJob, ctx context.
 		default:
 		}
 	}
-	h.waiters[hostPeer] = nil
+	delete(h.waiters, hostPeer)
 	return p, true
 }
 
@@ -178,6 +187,16 @@ func (h *modelProxyHub) waitForJob(ctx context.Context, hostPeer string) (*model
 	case <-ch:
 		return h.dequeue(hostPeer)
 	case <-ctx.Done():
+		h.mu.Lock()
+		if i := slices.Index(h.waiters[hostPeer], ch); i >= 0 {
+			waiters := slices.Delete(h.waiters[hostPeer], i, i+1)
+			if len(waiters) == 0 {
+				delete(h.waiters, hostPeer)
+			} else {
+				h.waiters[hostPeer] = waiters
+			}
+		}
+		h.mu.Unlock()
 		return nil, false
 	}
 }
@@ -245,7 +264,10 @@ func (b *Broker) handleModelProxy(w http.ResponseWriter, r *http.Request) {
 		Subpath:    subpath,
 		Body:       body,
 	}
-	pending, accepted := b.modelProxy.enqueue(targetPeer, job, r.Context())
+	ctx, cancel := context.WithTimeout(r.Context(), modelStreamTimeout)
+	defer cancel()
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(modelStreamTimeout + time.Second))
+	pending, accepted := b.modelProxy.enqueue(targetPeer, job, ctx)
 	if !accepted {
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "очередь модели переполнена"})
 		return
@@ -256,6 +278,8 @@ func (b *Broker) handleModelProxy(w http.ResponseWriter, r *http.Request) {
 	case pipe := <-pending.streamReady:
 		defer close(pipe.done)
 		defer pipe.reader.Close()
+		stop := context.AfterFunc(ctx, func() { _ = pipe.reader.CloseWithError(ctx.Err()) })
+		defer stop()
 		if pipe.contentType != "" {
 			w.Header().Set("Content-Type", pipe.contentType)
 		}
@@ -280,7 +304,7 @@ func (b *Broker) handleModelProxy(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-	case <-r.Context().Done():
+	case <-ctx.Done():
 		return
 	}
 }
@@ -296,7 +320,8 @@ func (b *Broker) handleModelHostPoll(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	pollCtx, cancel := context.WithTimeout(r.Context(), modelHostPollTimeout)
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(modelHostPollTimeout + time.Second))
+	pollCtx, cancel := context.WithTimeout(r.Context(), modelHostHTTPIdle)
 	defer cancel()
 	pending, found := b.modelProxy.waitForJob(pollCtx, d.ID)
 	if !found {
@@ -340,6 +365,10 @@ func (b *Broker) handleModelHostStream(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusGone)
 		return
 	}
+	rc := http.NewResponseController(w)
+	deadline := time.Now().Add(modelStreamTimeout)
+	_ = rc.SetReadDeadline(deadline)
+	_ = rc.SetWriteDeadline(deadline.Add(time.Second))
 	_, copyErr := io.Copy(pw, r.Body)
 	_ = pw.CloseWithError(copyErr)
 	<-pipe.done
@@ -387,8 +416,24 @@ func (s *Service) PollModelProxyJob(ctx context.Context, n Network) (*ModelProxy
 		return nil, false, err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.DeviceKey)
-	resp, err := pinnedStreamClient(c.Fingerprint).Do(req)
+	// An older broker may dequeue a job on a poll whose ten-second
+	// write deadline already expired. Renew the idle poll before that.
+	// Keep the longer budget for reading a large job once headers arrive.
+	client := pinnedClient(c.Fingerprint)
+	client.Timeout = 0
+	// Go 1.22 reports a response header timeout through net.Error only.
+	// Renew only after sending the poll. Dial and TLS timeouts need backoff.
+	var sent atomic.Bool
+	trace := &httptrace.ClientTrace{WroteRequest: func(info httptrace.WroteRequestInfo) {
+		sent.Store(info.Err == nil)
+	}}
+	req = req.WithContext(httptrace.WithClientTrace(req.Context(), trace))
+	resp, err := client.Do(req)
 	if err != nil {
+		var timeout net.Error
+		if sent.Load() && pollCtx.Err() == nil && errors.As(err, &timeout) && timeout.Timeout() {
+			return nil, false, nil
+		}
 		return nil, false, err
 	}
 	defer resp.Body.Close()
@@ -507,10 +552,12 @@ func (s *Service) DoModelProxy(ctx context.Context, n Network, peer, endpointID,
 			if pipe.contentType != "" {
 				hdr.Set("Content-Type", pipe.contentType)
 			}
+			body := &pipeDoneReadCloser{ReadCloser: pipe.reader, done: pipe.done}
+			body.stop = context.AfterFunc(ctx, func() { _ = pipe.reader.CloseWithError(ctx.Err()); body.once.Do(func() { close(pipe.done) }) })
 			return &http.Response{
 				StatusCode: status,
 				Header:     hdr,
-				Body:       &pipeDoneReadCloser{ReadCloser: pipe.reader, done: pipe.done},
+				Body:       body,
 			}, nil
 		case <-ctx.Done():
 			b.modelProxy.cancelPending(peer, job.RequestID)
@@ -541,9 +588,13 @@ type pipeDoneReadCloser struct {
 	io.ReadCloser
 	done chan struct{}
 	once sync.Once
+	stop func() bool
 }
 
 func (p *pipeDoneReadCloser) Close() error {
+	if p.stop != nil {
+		p.stop()
+	}
 	err := p.ReadCloser.Close()
 	p.once.Do(func() { close(p.done) })
 	return err

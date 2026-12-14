@@ -26,16 +26,16 @@ func TestStoreAndRunnerEndToEnd(t *testing.T) {
 
 	exec := func(ctx context.Context, in TrialInput) TrialOutput {
 		switch in.BenchmarkID {
-		case "ifbench":
-			_ = os.WriteFile(filepath.Join(in.Workspace, "brief.md"), []byte("# Release Brief\n- Item one\n- Item two\n- Item three\nSTATUS: READY\n"), 0o644)
+		case "crux":
+			_ = os.WriteFile(filepath.Join(in.Workspace, "answer.json"), []byte(`{"answer":"g"}`), 0o644)
 			return TrialOutput{DurationMs: 1200, TTFTMs: 200, InputTokens: 500, OutputTokens: 120, Steps: 2}
-		case "arc-agi-2":
+		case "bbh":
 			if in.Participant.Local {
-				_ = os.WriteFile(filepath.Join(in.Workspace, "grid.json"), []byte(`{"output":[[5,4,0],[0,3,1],[9,0,2]]}`), 0o644)
+				_ = os.WriteFile(filepath.Join(in.Workspace, "answer.json"), []byte(`{"answer":"(D)"}`), 0o644)
 				return TrialOutput{DurationMs: 800, TTFTMs: 150, GenTokS: 110.5, PromptTokS: 1800, InputTokens: 600, OutputTokens: 80, Steps: 1}
 			}
 			// Simulate wrong answer for cloud to test score difference
-			_ = os.WriteFile(filepath.Join(in.Workspace, "grid.json"), []byte(`{"output":[[1,1,1],[1,1,1],[1,1,1]]}`), 0o644)
+			_ = os.WriteFile(filepath.Join(in.Workspace, "answer.json"), []byte(`{"answer":"(A)"}`), 0o644)
 			return TrialOutput{DurationMs: 2000, TTFTMs: 400, InputTokens: 700, OutputTokens: 160, Steps: 1}
 		}
 		return TrialOutput{}
@@ -46,7 +46,7 @@ func TestStoreAndRunnerEndToEnd(t *testing.T) {
 		ProfileName:  "Quick test",
 		SaveProfile:  true,
 		Participants: participants,
-		BenchmarkIDs: []string{"ifbench", "arc-agi-2"},
+		TaskLimit:    1, BenchmarkIDs: []string{"crux", "bbh"},
 		KotelVersion: "v1.0.37",
 	})
 	if err != nil {
@@ -61,11 +61,11 @@ func TestStoreAndRunnerEndToEnd(t *testing.T) {
 	if got.Status != "completed" {
 		t.Fatalf("expected completed status, got %q", got.Status)
 	}
-	if got.Scores["ifbench"]["pc1-local-qwen"] != 100 || got.Scores["ifbench"]["mac-codex"] != 100 {
-		t.Fatalf("unexpected ifbench scores: %+v", got.Scores["ifbench"])
+	if got.Scores["crux"]["pc1-local-qwen"] != 100 || got.Scores["crux"]["mac-codex"] != 100 {
+		t.Fatalf("unexpected CRUXEval scores: %+v", got.Scores["crux"])
 	}
-	if got.Scores["arc-agi-2"]["pc1-local-qwen"] != 100 || got.Scores["arc-agi-2"]["mac-codex"] != 0 {
-		t.Fatalf("unexpected arc-agi-2 scores: %+v", got.Scores["arc-agi-2"])
+	if got.Scores["bbh"]["pc1-local-qwen"] != 100 || got.Scores["bbh"]["mac-codex"] != 0 {
+		t.Fatalf("unexpected BBH scores: %+v", got.Scores["bbh"])
 	}
 	if got.Perf["pc1-local-qwen"].CostPerTaskUSD != 0 {
 		t.Fatalf("local cost must be 0, got %v", got.Perf["pc1-local-qwen"].CostPerTaskUSD)
@@ -81,10 +81,11 @@ func TestStoreAndRunnerEndToEnd(t *testing.T) {
 }
 
 func TestAllCatalogSuitesPrepareAndVerify(t *testing.T) {
-	if len(Catalog()) != 16 {
-		t.Fatalf("expected 16 built-in benchmarks, got %d", len(Catalog()))
+	if len(Catalog()) != 12 {
+		t.Fatalf("expected 12 public datasets, got %d", len(Catalog()))
 	}
-	for _, s := range suiteSpecs {
+	for _, set := range publicSets {
+		s := publicExercise(set, set.rows()[0])
 		d := t.TempDir()
 		prompt, err := s.prepare(d)
 		if err != nil {

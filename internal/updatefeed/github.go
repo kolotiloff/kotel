@@ -235,6 +235,10 @@ func (c Channel) FindGitHub(ctx context.Context, minimumBuild int) (SyncResult, 
 	return c.syncGitHub(ctx, minimumBuild, updateHTTPClient(), false)
 }
 func (c Channel) syncGitHub(ctx context.Context, minimumBuild int, client *http.Client, fetch bool) (SyncResult, error) {
+	return c.syncTarget(ctx, minimumBuild, client, fetch, runtime.GOOS, runtime.GOARCH)
+}
+
+func (c Channel) syncTarget(ctx context.Context, minimumBuild int, client *http.Client, fetch bool, goos, arch string) (SyncResult, error) {
 	var result SyncResult
 	if minimumBuild < 0 {
 		return result, errors.New("invalid installed build")
@@ -254,7 +258,7 @@ func (c Channel) syncGitHub(ctx context.Context, minimumBuild int, client *http.
 		}
 		defer lock.Release()
 	}
-	current, currentErr := c.Load()
+	current, currentErr := c.loadFor(goos, arch)
 	if currentErr != nil && !errors.Is(currentErr, os.ErrNotExist) {
 		return result, errors.New("existing update metadata invalid; channel unchanged")
 	}
@@ -276,7 +280,7 @@ func (c Channel) syncGitHub(ctx context.Context, minimumBuild int, client *http.
 		return buildinfo.Older(releases[j].version(), releases[i].version()) ||
 			(releases[j].version() == "" && releases[i].version() != "")
 	})
-	manifestName := "update-" + runtime.GOOS + "-" + runtime.GOARCH + ".json"
+	manifestName := "update-" + goos + "-" + arch + ".json"
 	for _, r := range releases {
 		if r.Draft || r.version() == "" {
 			continue
@@ -307,7 +311,7 @@ func (c Channel) syncGitHub(ctx context.Context, minimumBuild int, client *http.
 		if err != nil {
 			return result, err
 		}
-		m, err := VerifyManifest(c.PublicKey, manifest, signature)
+		m, err := verifyFor(c.PublicKey, manifest, signature, goos, arch)
 		if err != nil {
 			return result, err
 		}

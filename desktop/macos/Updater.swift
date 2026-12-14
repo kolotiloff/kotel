@@ -40,7 +40,15 @@ final class DesktopUpdater: NSObject, SPUUpdaterDelegate, SPUUserDriver {
     var watcher: DispatchSourceFileSystemObject?
     var watchWork: DispatchWorkItem?
     var lastManifest: Data?
-    let channelDirectory = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/AgentMessenger/updates")
+    private struct PairedInstall: Decodable {
+        let id: String
+        let digest: String
+        let until: Int64
+    }
+    private var paired: PairedInstall?
+    let channelDirectory = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Application Support/AgentMessenger")
+        .appendingPathComponent(Bundle.main.object(forInfoDictionaryKey: "AMLocalDesktopPreview") as? Bool == true ? "preview-updates" : "updates")
     var checkItem: NSMenuItem?
     var automaticItem: NSMenuItem?
 
@@ -93,12 +101,42 @@ final class DesktopUpdater: NSObject, SPUUpdaterDelegate, SPUUserDriver {
         source.setEventHandler { [weak self] in self?.scheduleLocalCheck() }
         source.setCancelHandler { Darwin.close(fd) }
         watcher = source; source.resume()
+        scheduleLocalCheck()
+    }
+
+    // The local supervisor writes this signal after the work queue drains.
+    // A paired request uses the authenticated local feed, even when offline.
+    private func startPairedInstall() -> Bool {
+        let url = channelDirectory.appendingPathComponent("paired-install.json")
+        guard endpoint != nil, paired == nil,
+              let raw = try? Data(contentsOf: url), raw.count < 1024,
+              let request = try? JSONDecoder().decode(PairedInstall.self, from: raw),
+              request.until >= Int64(Date().timeIntervalSince1970),
+              request.id.range(of: "^upd-p[0-9a-f]{16}$", options: .regularExpression) != nil,
+              request.digest.range(of: "^[0-9a-f]{64}$", options: .regularExpression) != nil else { return false }
+        do { try FileManager.default.removeItem(at: url) } catch { return false }
+        lastManifest = manifestData()
+        guard !running, !fetching, !updater.sessionInProgress, updater.canCheckForUpdates else {
+            reportPairedFailure(request)
+            return true
+        }
+        paired = request
+        running = true
+        startRun()
+        updater.checkForUpdates()
+        return true
+    }
+
+    private func reportPairedFailure(_ request: PairedInstall) {
+        try? Data(request.id.utf8).write(to: channelDirectory.appendingPathComponent("paired-failed"), options: .atomic)
+        paired = nil
     }
     func scheduleLocalCheck() {
         watchWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
-            guard let self = self, self.started, self.endpoint != nil,
-                  self.updater.automaticallyChecksForUpdates,
+            guard let self = self, self.started, self.endpoint != nil else { return }
+            if self.startPairedInstall() { return }
+            guard self.updater.automaticallyChecksForUpdates,
                   !self.updater.sessionInProgress,
                   let data = self.manifestData(), data != self.lastManifest else { return }
             self.lastManifest = data
@@ -155,6 +193,7 @@ final class DesktopUpdater: NSObject, SPUUpdaterDelegate, SPUUserDriver {
         onRun?(state)
     }
     func failRun(_ text: String) {
+        if let request = paired { reportPairedFailure(request) }
         running = false
         sendRun(["phase": "error", "error": text])
     }
@@ -354,6 +393,7 @@ final class DesktopUpdater: NSObject, SPUUpdaterDelegate, SPUUserDriver {
         guard let url = item.fileURL, let endpoint = endpoint,
               url.scheme == "http", url.host == "127.0.0.1", url.port == endpoint.port,
               url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
+              paired == nil || url.path == "/api/updates/" + (paired?.digest ?? "") + ".zip",
               url.path.range(of: "^/api/updates/[0-9a-f]{64}\\.zip$", options: .regularExpression) != nil else {
             throw NSError(domain: "AgentMessenger.Update", code: 2, userInfo: [NSLocalizedDescriptionKey: "Пакет не принадлежит проверенному локальному каналу."])
         }

@@ -344,6 +344,11 @@ const sharedDays = 7
 // the other computers (T-047). A broker older than shared lists is not a
 // problem: the window then shows no lists.
 func (s *Supervisor) shareTasks(ctx context.Context, n broker.Network) string {
+	return s.exchangeTaskLists(ctx, n, true)
+}
+
+// An edit needs a fresh catalog without scheduling background history work.
+func (s *Supervisor) exchangeTaskLists(ctx context.Context, n broker.Network, maintainHistory bool) string {
 	mine, err := s.store.SharedTasks(time.Now().AddDate(0, 0, -sharedDays))
 	if err != nil {
 		return "список задач не читается: " + err.Error()
@@ -373,8 +378,10 @@ func (s *Supervisor) shareTasks(ctx context.Context, n broker.Network) string {
 	if err := s.store.SetNetTasks(out); err != nil {
 		return "общий список задач не записан: " + err.Error()
 	}
-	s.verifyRetainedChats(ctx, n)
-	s.preparePublishedTranscripts(ctx, mine)
+	if maintainHistory {
+		s.verifyRetainedChats(ctx, n)
+		s.preparePublishedTranscripts(ctx, mine)
+	}
 	return ""
 }
 
@@ -565,6 +572,7 @@ func (s *Supervisor) applyInbox(ctx context.Context, n broker.Network, messages 
 	if err != nil {
 		return "сообщения сети не читаются: " + err.Error()
 	}
+	var refreshTasks bool
 	for _, m := range messages {
 		if m.Seq <= cursor {
 			continue
@@ -583,6 +591,12 @@ func (s *Supervisor) applyInbox(ctx context.Context, n broker.Network, messages 
 		if handled {
 			continue
 		}
+		if handled, err := s.store.ApplyPackageFrame(n.BrokerID, core.NetIncoming{Seq: m.Seq, From: m.From, OpID: m.OpID, Body: m.Body}); handled {
+			if err != nil {
+				return "не удалось принять пакет обновления: " + err.Error()
+			}
+			continue
+		}
 		if desc, progress := core.NetDescribe(m.Body); !progress {
 			journal.Printf("received from %s: %s", s.peerName(m.From), desc)
 		}
@@ -590,6 +604,7 @@ func (s *Supervisor) applyInbox(ctx context.Context, n broker.Network, messages 
 			return "сообщение сети не применено: " + err.Error()
 		}
 		wake := core.CommittedInboxWakes(m.Body)
+		refreshTasks = refreshTasks || wake.TaskList
 		if wake.Steer {
 			s.tasks.wakeSteer("")
 		}
@@ -598,6 +613,14 @@ func (s *Supervisor) applyInbox(ctx context.Context, n broker.Network, messages 
 		}
 		if wake.Version {
 			s.wakeAgentVersions()
+		}
+	}
+	// Publish before sending edit receipts, then read on receipt at the
+	// requester. Coalesce the batch. A failed refresh must not delay a
+	// durable reply until the following periodic publication succeeds.
+	if refreshTasks {
+		if problem := s.exchangeTaskLists(ctx, n, false); problem != "" {
+			journal.Printf("task edit catalog refresh: %s", problem)
 		}
 	}
 	if messages[len(messages)-1].Seq > cursor {

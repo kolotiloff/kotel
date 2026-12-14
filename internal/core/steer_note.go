@@ -13,6 +13,26 @@ const (
 
 var errSteerUnavailable = fmt.Errorf("%w: Сейчас это сообщение нельзя передать в текущий ход", ErrRejected)
 
+// Only the built-in worker registers, after resolving the frozen harness.
+// Keeping this on the run also covers stores with a separate machine catalog.
+func (s *Store) EnableLocalSteer(run, receipt string) error {
+	_, err := s.db.Exec(`UPDATE task_runs SET local_steer=1 WHERE id=? AND receipt=?
+ AND EXISTS(SELECT 1 FROM tasks WHERE id=task_runs.task_id AND provider='local')`, run, receipt)
+	return err
+}
+
+func localSteerEnabled(tx *sql.Tx, task string) (bool, error) {
+	var enabled bool
+	err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM task_runs WHERE task_id=? AND state='running' AND identity_bound=1 AND local_steer=1 AND disposition IS NULL)`, task).Scan(&enabled)
+	return enabled, err
+}
+
+func (s *Store) SteerPending(run string) (bool, error) {
+	var pending bool
+	err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM task_owner_notes WHERE run_id=? AND state='steer_requested')`, run).Scan(&pending)
+	return pending, err
+}
+
 func (s *Store) SteerOwnerNote(task, note string) error {
 	return s.taskTx(task, func(machine, tx *sql.Tx) error {
 		link, err := taskLink(tx, task)
@@ -23,9 +43,11 @@ func (s *Store) SteerOwnerNote(task, note string) error {
 			return errSteerUnavailable
 		}
 		var op, state string
-		err = tx.QueryRow(`SELECT op_id,state FROM task_owner_notes WHERE task_id=? AND id=? AND author=?
+		var localSteer bool
+		var provider string
+		err = tx.QueryRow(`SELECT op_id,state,local_steer,(SELECT provider FROM tasks WHERE id=task_owner_notes.task_id) FROM task_owner_notes WHERE task_id=? AND id=? AND author=?
  AND NOT EXISTS(SELECT 1 FROM task_shared_notes WHERE operation=task_owner_notes.op_id)
- AND NOT EXISTS(SELECT 1 FROM message_attachments WHERE op_id=task_owner_notes.op_id)`, task, note, AudienceOwner).Scan(&op, &state)
+ AND NOT EXISTS(SELECT 1 FROM message_attachments WHERE op_id=task_owner_notes.op_id)`, task, note, AudienceOwner).Scan(&op, &state, &localSteer, &provider)
 		if errors.Is(err, sql.ErrNoRows) {
 			return errSteerUnavailable
 		}
@@ -42,7 +64,7 @@ func (s *Store) SteerOwnerNote(task, note string) error {
 		if err != nil {
 			return err
 		}
-		if state != "queued_remote" || remote.Lost || !remote.CanSteerNotes {
+		if state != "queued_remote" || remote.Lost || !(provider == "codex" && remote.CanSteerNotes || provider == "local" && localSteer) {
 			return errSteerUnavailable
 		}
 		if err := enqueueNet(tx, link.remote.broker, link.remote.peer, steerNoteRequest+"."+task+"."+op, task,
@@ -60,7 +82,9 @@ func requestLocalSteer(tx *sql.Tx, task, op string) error {
  WHERE task_id=? AND op_id=? AND author=? AND state='pending'
  AND NOT EXISTS(SELECT 1 FROM task_shared_notes WHERE operation=task_owner_notes.op_id)
  AND NOT EXISTS(SELECT 1 FROM message_attachments WHERE op_id=task_owner_notes.op_id)
- AND EXISTS(SELECT 1 FROM tasks WHERE id=? AND provider='codex' AND profile='worker' AND state='running' AND cancel_requested=0)
+ AND EXISTS(SELECT 1 FROM tasks WHERE id=? AND state='running' AND cancel_requested=0
+ AND ((provider='codex' AND profile='worker') OR (provider='local' AND EXISTS (
+ SELECT 1 FROM task_runs r WHERE r.task_id=tasks.id AND r.state='running' AND r.identity_bound=1 AND r.local_steer=1 AND r.disposition IS NULL))))
  AND EXISTS(SELECT 1 FROM task_runs WHERE task_id=? AND state='running' AND identity_bound=1)`,
 		task, op, AudienceOwner, task, task)
 	if err != nil {
@@ -98,8 +122,7 @@ func (s *Store) ClaimSteerNote(run string) (id, text string, err error) {
 	if err != nil {
 		return "", "", err
 	}
-	var pending bool
-	err = project.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM task_owner_notes WHERE run_id=? AND state='steer_requested')`, run).Scan(&pending)
+	pending, err := project.SteerPending(run)
 	if err != nil || !pending {
 		return "", "", err
 	}

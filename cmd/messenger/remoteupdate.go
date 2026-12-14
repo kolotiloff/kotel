@@ -89,6 +89,21 @@ func runRemoteUpdate(root string, args []string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), remoteUpdateLimit)
 	defer cancel()
 	u, err := newRemoteUpdate(root)
+	if err == nil && core.IsPackageUpdate(job.ID) {
+		var expected supervisor.RemoteUpdate
+		expected, err = supervisor.PackageJob(root, job)
+		if err == nil {
+			u.updater.Channel, err = updatefeed.LocalChannel()
+			u.updater.ExpectedDigest = expected.Digest
+			u.updater.Sync = func(context.Context) error { return nil }
+			if err == nil {
+				m, e := u.updater.Channel.Load()
+				if e != nil || m.SHA256 != expected.Digest || m.Build <= u.updater.Running {
+					err = errors.New("полученный пакет обновления уже не актуален")
+				}
+			}
+		}
+	}
 	restart := false
 	if err == nil && *service != "" {
 		// A service client is restarted by systemd, and only after the
@@ -99,6 +114,11 @@ func runRemoteUpdate(root string, args []string) error {
 		job.State, job.Text = core.UpdateFailed, "обновление не начато: "+err.Error()
 	} else {
 		job.State, job.Version, job.Text = u.run(ctx)
+		if core.IsPackageUpdate(job.ID) && job.State == core.UpdateDone && *service == "" {
+			if v, e := u.clientVersion(ctx); e != nil || v != job.Version {
+				job.State, job.Text = core.UpdateFailed, "Фоновый клиент не подтвердил новую версию. Проверьте компьютер."
+			}
+		}
 	}
 	fmt.Printf("remote update %s: %s %s %s\n", job.ID, job.State, job.Version, job.Text)
 	if err := supervisor.FinishRemoteUpdate(root, job); err != nil || !restart {

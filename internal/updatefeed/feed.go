@@ -59,6 +59,10 @@ func ShortVersion(version string) string {
 type Channel struct{ Directory, PublicKey string }
 
 func (c Channel) Load() (Manifest, error) {
+	return c.loadFor(runtime.GOOS, runtime.GOARCH)
+}
+
+func (c Channel) loadFor(goos, arch string) (Manifest, error) {
 	if raw, err := regularRead(filepath.Join(c.Directory, "current.json"), 46000); err == nil {
 		var envelope signedEnvelope
 		d := json.NewDecoder(bytes.NewReader(raw))
@@ -66,7 +70,7 @@ func (c Channel) Load() (Manifest, error) {
 		if d.Decode(&envelope) != nil || d.Decode(new(any)) != io.EOF {
 			return Manifest{}, errors.New("invalid update envelope")
 		}
-		return VerifyManifest(c.PublicKey, envelope.Manifest, envelope.Signature)
+		return verifyFor(c.PublicKey, envelope.Manifest, envelope.Signature, goos, arch)
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return Manifest{}, err
 	}
@@ -78,10 +82,14 @@ func (c Channel) Load() (Manifest, error) {
 	if err != nil {
 		return Manifest{}, err
 	}
-	return VerifyManifest(c.PublicKey, raw, sigText)
+	return verifyFor(c.PublicKey, raw, sigText, goos, arch)
 }
 
 func VerifyManifest(publicKey string, raw, sigText []byte) (Manifest, error) {
+	return verifyFor(publicKey, raw, sigText, runtime.GOOS, runtime.GOARCH)
+}
+
+func verifyFor(publicKey string, raw, sigText []byte, goos, arch string) (Manifest, error) {
 	var m Manifest
 	if len(raw) > 32768 || len(sigText) > 256 {
 		return m, errors.New("update metadata exceeds limits")
@@ -104,7 +112,7 @@ func VerifyManifest(publicKey string, raw, sigText []byte) (Manifest, error) {
 	}
 	archiveSig, err := base64.StdEncoding.DecodeString(m.Signature)
 	if err != nil || len(archiveSig) != ed25519.SignatureSize || m.Schema != 1 || m.ClientAPI != ClientAPI ||
-		m.OS != runtime.GOOS || m.Arch != runtime.GOARCH || m.Build <= 0 || m.Build > buildinfo.MaxBuild ||
+		m.OS != goos || m.Arch != arch || m.Build <= 0 || m.Build > buildinfo.MaxBuild ||
 		(!buildinfo.IsStable(m.Version) && buildinfo.LegacyBuild(m.Version) != m.Build) || !revisionPattern.MatchString(m.Revision) || !digestPattern.MatchString(m.SHA256) ||
 		m.Length <= 0 || m.Length > MaxArchive || len(m.Notes) > 16000 {
 		return Manifest{}, errors.New("incompatible update manifest")

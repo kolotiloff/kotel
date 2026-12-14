@@ -487,7 +487,11 @@ func (s *Supervisor) RenameTask(id, previous, title string) error {
 }
 
 func (s *Supervisor) SetTaskArchive(id, action string, version int64) error {
-	return s.store.SetTaskArchive(id, action, version)
+	if err := s.store.SetTaskArchive(id, action, version); err != nil {
+		return err
+	}
+	s.wakeTaskOutbox()
+	return nil
 }
 
 // HideNetTask removes a task from the window's list (T-131): another

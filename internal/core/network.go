@@ -180,6 +180,8 @@ func taskLink(tx *sql.Tx, task string) (taskLinks, error) {
 
 // netBody is the content of a message. Task is always the origin's task ID.
 type netBody struct {
+	Package         *updatePacket      `json:"package,omitempty"`
+	LocalSteer      bool               `json:"local_steer,omitempty"`
 	PreviousVersion string             `json:"previous_version,omitempty"`
 	FileChanges     []ReportFileChange `json:"file_changes,omitempty"`
 

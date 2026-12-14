@@ -177,9 +177,10 @@ window.kotelWindowReady=(async () => {
       trigger.replaceChildren(svgIcon(iconPaths));
     }
     const menu=document.createElement('div');menu.id=select.id+'-menu';menu.className='am-select-menu am-value-menu';menu.setAttribute('popover','auto');menu.setAttribute('role',searchable?'dialog':'listbox');menu.setAttribute('aria-label',label);menu.tabIndex=-1;
-    let search,empty;
+    let search,empty,allowedValues;
     const list=searchable?el('div',undefined,'am-draft-model-options'):menu;
-    const grouped=['task-draft-model','answer-model'].includes(select.id);
+    const grouped=['task-draft-model','answer-model','dataset-judge'].includes(select.id);
+    const optionProvider=opt=>opt?.dataset.groupProvider||opt?.value.split(':',1)[0];
     const groups=new Map();
     if(searchable){
       menu.classList.add('am-searchable-select');
@@ -190,13 +191,13 @@ window.kotelWindowReady=(async () => {
       list.setAttribute('role','listbox');list.setAttribute('aria-label',label);
       empty=el('p',tr('Модели не найдены'),'am-select-empty am-muted');empty.setAttribute('role','status');
       menu.append(field,list,empty);
-      search.addEventListener('input',()=>{
-        const query=search.value.trim().toLocaleLowerCase();
-        for(const row of options)row.hidden=!row.dataset.searchLabel.includes(query);
-        for(const group of groups.values())group.hidden=!group.querySelector('[role=option]:not([hidden])');
-        empty.hidden=options.some(row=>!row.hidden);
-        list.scrollTop=0;
-      });
+      search.addEventListener('input',()=>{filterOptions();list.scrollTop=0;});
+    }
+    function filterOptions(){
+      const query=search.value.trim().toLocaleLowerCase();
+      for(const row of options)row.hidden=!row.dataset.searchLabel.includes(query);
+      for(const group of groups.values())group.hidden=!group.querySelector('[role=option]:not([hidden])');
+      empty.hidden=options.some(row=>!row.hidden);
     }
     // A modal dialog makes outside nodes inert, even top-layer popovers.
     // Keep its menus inside the dialog so pointer and keyboard input reach them.
@@ -231,7 +232,7 @@ window.kotelWindowReady=(async () => {
           value.removeAttribute('title');
           trigger.removeAttribute('aria-description');
         }
-        const provider=grouped&&names[currentValue?.split(':',1)[0]];
+        const provider=grouped&&names[optionProvider(option)];
         if(provider&&currentLabel.startsWith(provider+' ')){
           value.replaceChildren(el('span',provider,'am-model-trigger-provider'),
             el('span',currentLabel.slice(provider.length),'am-muted'));
@@ -253,19 +254,19 @@ window.kotelWindowReady=(async () => {
       if(select.disabled)close();
     }
     function choose(index){if(select.disabled||select.options[index]?.disabled)return;select.selectedIndex=index;sync();close(true);select.dispatchEvent(new Event('change',{bubbles:true}));}
-    function open(keyboard,allowed){
-      if(select.disabled||isOpen())return;list.replaceChildren();options=[];groups.clear();
-      const indexes=Array.from(select.options,(_,index)=>index).filter(index=>!allowed||allowed.has(select.options[index].value));
+    function renderOptions(){
+      list.replaceChildren();options=[];groups.clear();
+      const indexes=Array.from(select.options,(_,index)=>index).filter(index=>!allowedValues||allowedValues.has(select.options[index].value));
       if(grouped){
         const order=Object.keys(names);
-        const rank=index=>order.indexOf(select.options[index].value.split(':',1)[0]);
+        const rank=index=>order.indexOf(optionProvider(select.options[index]));
         indexes.sort((left,right)=>rank(left)-rank(right));
       }
       let teamMenuStarted=false;
       indexes.forEach(index=>{
         const option=select.options[index];
         const row=document.createElement('div');row.className='am-select-option';row.setAttribute('role','option');row.setAttribute('aria-selected',String(option.selected));row.tabIndex=-1;
-        const provider=grouped?option.value.split(':',1)[0]:'';
+        const provider=grouped?optionProvider(option):'';
         let section=list;
         if(select.id==='task-draft-computer'&&option.dataset.network){
           if(!teamMenuStarted){list.append(el('div',tr('Команда','team'),'am-team-menu-title am-muted'));teamMenuStarted=true;}
@@ -284,6 +285,7 @@ window.kotelWindowReady=(async () => {
           }
           row.setAttribute('aria-label',option.textContent);
         }
+        row.dataset.value=option.value;
         row.dataset.searchLabel=option.textContent.toLocaleLowerCase();
         row.dataset.searchLabelFull=option.textContent;
         const text=el('span',undefined,'am-select-option-label');renderLabel(text,option,provider);
@@ -292,7 +294,13 @@ window.kotelWindowReady=(async () => {
         if(option.disabled)row.setAttribute('aria-disabled','true');
         row.addEventListener('click',()=>choose(index));section.append(row);row.dataset.index=String(index);options.push(row);
       });
-      if(search){search.value='';empty.hidden=options.length>0;}
+      if(search)filterOptions();
+    }
+    function open(keyboard,allowed){
+      if(select.disabled||isOpen())return;
+      allowedValues=allowed;
+      if(search)search.value='';
+      renderOptions();
       menu.showPopover();trigger.setAttribute('aria-expanded','true');
       positionPopover(menu,anchor||trigger,searchable?276:220,searchable||!!iconPaths||select.dataset.align==='end');
       if(search){list.scrollTop=0;search.focus({preventScroll:true});}
@@ -325,7 +333,22 @@ window.kotelWindowReady=(async () => {
       event.preventDefault();visible[next]?.focus();
     });
     menu.addEventListener('toggle',()=>trigger.setAttribute('aria-expanded',String(isOpen())));
-    new MutationObserver(()=>{close();sync();}).observe(select,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled']});
+    new MutationObserver(()=>{
+      sync();
+      if(!isOpen())return;
+      if(select.id!=='task-draft-model'){close();return;}
+      // Inventory changes can arrive during a search. Keep the popover and
+      // search field mounted, but rebuild choices against the current indexes.
+      const top=list.scrollTop;
+      const focused=options.find(row=>row===document.activeElement)?.dataset.value;
+      renderOptions();
+      positionPopover(menu,trigger,276,true);
+      list.scrollTop=top;
+      if(focused!==undefined){
+        const row=options.find(row=>row.dataset.value===focused&&!row.hidden);
+        (row||search).focus({preventScroll:true});
+      }
+    }).observe(select,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled']});
     window.addEventListener('resize',()=>{
       if(grouped){if(isOpen())positionPopover(menu,trigger,276,true);}
       else close();
@@ -505,7 +528,8 @@ window.kotelWindowReady=(async () => {
     placeNoticesLayer();
     if(box.parentNode!==$('notices'))$('notices').append(box);
     box.replaceChildren();
-    const taskNotice=inTasks?(taskEditNotices.find(edit=>edit.state!=='pending')||taskEditNotices[0]):null;
+    const visibleEdits=taskEditNotices.filter(edit=>!archiveTransfer(edit));
+    const taskNotice=inTasks?(visibleEdits.find(edit=>edit.state!=='pending')||visibleEdits[0]):null;
     const showAction=actionNotice&&noticeMode!=='off';
     box.hidden=!actionError&&!showAction&&!taskNotice;
     if(taskNotice){
@@ -559,7 +583,8 @@ window.kotelWindowReady=(async () => {
   async function postAPI(path,body,timeout=6000,keepalive=false){
     let response;
     // No answer means the result is unknown, not that nothing happened.
-    try{response=await fetch(path,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(timeout),keepalive});}
+    const file=body instanceof Blob;
+    try{response=await fetch(path,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':file?'application/octet-stream':'application/json'},body:file?body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(timeout),keepalive});}
     catch(_){const error=Error(tr('Ответ не получен, результат неизвестен. Проверьте состояние, прежде чем повторять.'));error.state='unconfirmed';throw error;}
     let result={};try{result=await response.json()||{};}catch(_){}
     if(response.ok&&result.ok===true)return result;
@@ -614,7 +639,7 @@ window.kotelWindowReady=(async () => {
   }
   let lastLocalModelsVersion='',onLocalModelsVersion=null;
   function setLocalModelsVersionHandler(fn){onLocalModelsVersion=typeof fn==='function'?fn:null;}
-  window.__kotelLocalAPI={api,postAPI,modelName,progressNotice,addNotice,placeNoticesLayer,showError,showNotice,inlineNotice,computerIcon,providerIcon,providerName:id=>names[id]||id,effortRank:id=>effortLevels.indexOf(id.toLowerCase()),downloadNote,downloadNotice,downloadActionIcon,syncSelects,sharedModel,setLocalAgentNames,setLocalModelsVersionHandler};
+  window.__kotelLocalAPI={api,postAPI,askConfirm,modelName,progressNotice,addNotice,placeNoticesLayer,showError,showNotice,inlineNotice,computerIcon,providerIcon,providerName:id=>names[id]||id,effortRank:id=>effortLevels.indexOf(id.toLowerCase()),downloadNote,downloadNotice,downloadActionIcon,syncSelects,sharedModel,setLocalAgentNames,setLocalModelsVersionHandler};
   function minutes(from,to,now=Date.now()){
     const a=Date.parse(from),b=to?Date.parse(to):now;
     if(isNaN(a)||isNaN(b))return '';
@@ -1425,6 +1450,10 @@ window.kotelWindowReady=(async () => {
       p=snapshot;t=current;
     }
     const target=taskEditTarget(t,p,name);
+    if(archiveTransferFor(target,t)){
+      popMenu(event.clientX,event.clientY,[],{text:tr('Синхронизация архива…')});
+      return;
+    }
     const entries=[];
     if(target||(!p&&!t.remote?.from)){
       entries.push({text:tr('Переименовать задачу'),pick:()=>renameTask(t,target)});
@@ -1469,18 +1498,52 @@ window.kotelWindowReady=(async () => {
     return mirror?{peer:mirror.peer,task:mirror.task,edit:mirror.edit,finishedAt:mirror.finished_at}:null;
   }
 
+  // Move only the matching finished revision. Keep the authoritative
+  // snapshot intact so a refusal, a new turn or a newer restore always wins.
+  function archiveTransfer(edit){
+    return edit.action==='archive'&&!edit.uncertain&&(edit.state==='pending'||edit.state==='committed');
+  }
+  function archiveTransferFor(target,t){
+    if(!target||t.archived||!finishedStates.includes(t.state))return;
+    const matches=edit=>archiveTransfer(edit)&&edit.peer===target.peer&&edit.task===target.task&&
+      edit.finished_at===target.finishedAt&&edit.version===target.edit.archive;
+    return taskEditNotices.find(matches)||[...taskEditsSubmitting.values()].find(matches);
+  }
+  function renderArchiveTransfers(){
+    renderMachines();renderTaskList();
+  }
+  function waitingForArchiveList(edit){
+    // A receipt can arrive before the origin publishes its new list.
+    for(const name of sidebarProjects()){
+      const snapshot=taskListView(name);
+      const row=snapshot?.shared?.find(p=>p.peer===edit.peer)?.tasks.find(t=>t.id===edit.task);
+      if(row&&archiveTransferFor(taskEditTarget(row,{peer:edit.peer},name),row))return true;
+      for(const [id,mirror] of Object.entries(snapshot?.mirror_edits||{})){
+        if(mirror.peer!==edit.peer||mirror.task!==edit.task)continue;
+        const task=snapshot.tasks?.find(t=>t.id===id);
+        if(task&&archiveTransferFor(taskEditTarget(task,null,name),task))return true;
+      }
+    }
+    return false;
+  }
+
   async function submitRemoteTaskEdit(target,change){
     if(paneHost)return paneHost.messengerSubmitRemoteTaskEdit(target,change);
     const {peer,task}=target;
     if([...taskEditsSubmitting.values(),...taskEditNotices].some(edit=>edit.peer===peer&&edit.task===task&&edit.state==='pending')){
       throw Error(taskEditPendingMessage());
     }
-    const id=crypto.randomUUID(), submission={peer,task,state:'pending'};
+    const id=crypto.randomUUID(), submission={peer,task,state:'pending',...change};
     taskEditsSubmitting.set(id,submission);
+    if(archiveTransfer(submission))renderArchiveTransfers();
     try{
       await postAPI('/api/task-metadata-submit',{id,peer,task,...change});
       submission.recheckAt=Date.now();
     }catch(error){
+      if(archiveTransfer(submission)){
+        submission.uncertain=true;
+        renderArchiveTransfers();
+      }
       if(error.state!=='unconfirmed'){
         taskEditsSubmitting.delete(id);
         throw error;
@@ -1506,6 +1569,13 @@ window.kotelWindowReady=(async () => {
     try{
       const {result}=await postAPI('/api/task-metadata-notices',{});
       if(!Array.isArray(result))return;
+      // A preview can be attached to an older client without edit details.
+      for(const edit of result){
+        if(edit.action)continue;
+        const prior=taskEditsSubmitting.get(edit.id)||taskEditNotices.find(it=>it.id===edit.id);
+        if(prior?.action==='archive')Object.assign(edit,{action:prior.action,version:prior.version,finished_at:prior.finished_at});
+      }
+      const hadArchive=taskEditNotices.some(archiveTransfer);
       const ids=new Set(result.map(edit=>edit.id));
       const committed=new Set(taskEditNotices.filter(edit=>edit.state==='committed').map(edit=>edit.id));
       let changed=JSON.stringify(taskEditNotices)!==JSON.stringify(result);
@@ -1517,9 +1587,19 @@ window.kotelWindowReady=(async () => {
           if(submission.recheckAt)taskEditsSubmitting.delete(id);
         }else if(submission.recheckAt<=Date.now())taskEditsSubmitting.delete(id);
       }
-      if(changed)renderToasts();
+      if(changed){
+        renderToasts();
+        if(hadArchive||result.some(archiveTransfer))renderArchiveTransfers();
+      }
       if(result.some(edit=>edit.state==='committed'&&!committed.has(edit.id))){
         viewSignature='';void refresh();void loadProjectActivity();
+      }
+      // The updated archive row is the confirmation. Never acknowledge
+      // pending, refused or unknown edits on the user's behalf.
+      for(const edit of result){
+        if(edit.action==='archive'&&edit.state==='committed'&&!waitingForArchiveList(edit)){
+          await postAPI('/api/task-metadata-ack',{id:edit.id,state:edit.state});
+        }
       }
     }catch(error){
       // Keep the last snapshot and give an older background client time to restart.
@@ -1571,6 +1651,23 @@ window.kotelWindowReady=(async () => {
       }
       viewSignature='';await refresh();loadProjectActivity();
     });
+  }
+  let archivingByKey=false;
+  async function archiveSelectedByKey(event){
+    if(event.code!=='KeyA'||event.repeat||event.defaultPrevented||event.isComposing||event.keyCode===229||
+       event.metaKey||event.ctrlKey||event.altKey||event.shiftKey||archivingByKey||
+       tab!=='tasks'||draftOpen||view?.project!==project||event.target.isContentEditable||
+       event.target.closest?.('input,textarea,select,[role=textbox],[role=combobox],[role=listbox],[role=menu],[aria-expanded=true]')||
+       document.querySelector('dialog[open], [popover]:popover-open:not(.am-button-tooltip)'))return;
+    const shared=sharedSelection();
+    const task=selectedShared?shared?.t:selectedTaskRow();
+    if(!task||task.archived||!finishedStates.includes(task.state))return;
+    const target=taskEditTarget(task,shared?.p,project);
+    if((target?!target.finishedAt:shared||task.remote?.from)||archiveTransferFor(target,task))return;
+    event.preventDefault();
+    archivingByKey=true;
+    try{await changeTaskArchive(task,project,'archive',target);}
+    finally{archivingByKey=false;}
   }
   async function changeTaskArchive(task,name,action,target){
     try{
@@ -1836,6 +1933,12 @@ window.kotelWindowReady=(async () => {
             add(tr('Удалить из сети'),()=>confirmRemovePeer(peer));
         }
       }
+      const installed=peer&&peerInstalledVersion(peer);
+      if(peer&&peerFresh(peer)&&!peer.reconnecting&&!updateInProgress(updateMark(peer))&&
+        (updateBuildNumber(installed)>=474||isStableVersion(installed)&&versionOlder('1.0.40',installed))){
+        items.push({text:tr('Передать обновление'),pick:()=>askConfirm(tr('Передать обновление на ')+(peer.name||tr('компьютер'))+'?',
+          tr('Котёл отправит подходящий подписанный пакет с этого компьютера. После завершения задач программа перезапустится.'),tr('Передать'),()=>requestUpdate(peer,'send-update'),true)});
+      }
       popMenu(x,y,items,null,device,target);
     }
     target.setAttribute('aria-haspopup','menu');
@@ -1907,10 +2010,10 @@ window.kotelWindowReady=(async () => {
   // Asking another computer to update itself (T-078). Its answers arrive
   // with the server status and show as notices in the window;
   // the card only says while it is under way.
-  async function requestUpdate(peer){
+  async function requestUpdate(peer,action='update'){
     const network=updateNetwork();
     try{
-      const answer=await postAPI('/api/server-action',{action:'update',device:peer.id},28000);
+      const answer=await postAPI('/api/server-action',{action,device:peer.id},28000);
       if(answer?.result&&network===updateNetwork())server=answer.result;
       return '';
     }catch(error){
@@ -3187,6 +3290,10 @@ window.kotelWindowReady=(async () => {
     items.sort((x,y)=>String(y.t.created_at).localeCompare(String(x.t.created_at)));
     const groups={active:[],planned:[],attention:[],done:[]};
     for(const it of items){
+      if(taskEditsSubmitting.size||taskEditNotices.length){
+        const edit=archiveTransferFor(taskEditTarget(it.t,it.peer,snapshot.project),it.t);
+        if(edit)it.t={...it.t,archived:true,keep_open:false,archivePending:edit.state==='pending'};
+      }
       if(needsDecision(it))groups.attention.push(it);
       else if(it.t.state==='running'&&!it.t.started_at&&(it.t.pending_launch||it.t.remote?.unaccepted)&&!(it.peer&&sharedWorkerRunning(it.t,it.peer)))groups.planned.push(it);
       else if(activeStates.includes(it.t.state)||it.t.keep_open&&finishedStates.includes(it.t.state))groups.active.push(it);
@@ -3324,7 +3431,7 @@ window.kotelWindowReady=(async () => {
       ?el('span',minutes(taskStart(t),t.finished_at||t.updated_at),'am-task-usage')
       :el('span',text,color);
     details.append(el('span',author),', ',duration);
-    if(t.archived)details.append(', ',tr('В архиве'));
+    if(t.archived)details.append(', ',t.archivePending?tr('Синхронизация архива…'):tr('В архиве'));
     if(tokens!=null){
       details.append(', ',el('span',tokensText(tokens)+tr(' т.'),'am-task-usage'));
     }
@@ -3824,7 +3931,10 @@ window.kotelWindowReady=(async () => {
       available.some(([key])=>key===savedDefault)?savedDefault:preferred||models[0]?.[0]||'';
     projectOptions(modelSelect,models,model,draftSending||!models.length);
     const unavailable=models.some(([key,,blocked])=>key===model&&blocked);
-    for(const [index,option] of Array.from(modelSelect.options).entries())option.disabled=!!models[index][2];
+    for(const [index,option] of Array.from(modelSelect.options).entries()){
+      const disabled=!!models[index][2];
+      if(option.disabled!==disabled)option.disabled=disabled;
+    }
     const provider=model.split(':',1)[0];
     const agent=computer?.agents.find(a=>a.agent===provider);
     const access=$('task-draft-access');
@@ -5513,7 +5623,7 @@ window.kotelWindowReady=(async () => {
     const [,operation,target]=/^(read|search|list):(.*)$/.exec(activity||'')||[];
     if(operation==='read')return ['read',actionTitle(tr('Прочитать файл'),actionFile(target))];
     if(operation==='search')return ['search',actionTitle(tr('Поиск по запросу'),target)];
-    if(operation==='list')return ['folder',actionTitle(tr('Посмотреть файлы в папке'),target)];
+    if(operation==='list')return ['folder',actionTitle(tr('Посмотреть файлы в папке'),target==='.'?'':target)];
     const first=commandText(raw.trim()).split(/\r?\n/,1)[0].trim();
     const words=(first.match(/'(?:[^']*)'|"(?:\\.|[^"\\])*"|&&|\|\||[|;&]|[^\s"'|;&]+/g)||[])
       .map(word=>/^(?:'[^']*'|"(?:\\.|[^"\\])*")$/.test(word)?word.slice(1,-1):word);
@@ -5544,7 +5654,7 @@ window.kotelWindowReady=(async () => {
         if(/^-(?:C|A|B|m|g)$/.test(option))args.shift();
       }
       const candidate=reader?words[2]:args[1];
-      const file=candidate?.startsWith('-')?'':actionFile(candidate);
+      const file=candidate?.startsWith('-')||candidate==='.'||candidate==='./'?'':actionFile(candidate);
       const terms=args[0]?.split('|');
       const shown=terms?.every(term=>/^[\p{L}\p{N}_ -]{1,32}$/u.test(term))&&terms.length<=3
         ? new Intl.ListFormat(amLocale).format(terms):'';
@@ -5560,7 +5670,7 @@ window.kotelWindowReady=(async () => {
     if(executable==='ls'&&pipe<0){
       const path=words.find((word,i)=>i>0&&!word.startsWith('-'));
       const folder=path?.split(/[\\/]/).filter(Boolean).slice(-2).join('/');
-      return ['folder',folder?actionTitle(tr('Посмотреть файлы в папке'),folder):tr('Посмотреть файлы в папке')];
+      return ['folder',actionTitle(tr('Посмотреть файлы в папке'),folder==='.'?'':folder)];
     }
     return ['command',actionTitle(tr('Выполнить команду'),executable)];
   }
@@ -5569,6 +5679,7 @@ window.kotelWindowReady=(async () => {
     if(recognized){
       const labels=active?{read:tr('Читает файл'),search:tr('Ищет'),list:tr('Смотрит папку')}:
         {read:tr('Прочитал файл'),search:tr('Выполнил поиск'),list:tr('Просмотрел папку')};
+      if(recognized[1]==='list'&&(!recognized[2]||recognized[2]==='.'))return active?tr('Смотрит папку проекта'):tr('Просмотрел папку проекта');
       const name=recognized[1]==='read'?actionFile(recognized[2]):recognized[2];
       return actionTitle(labels[recognized[1]],name);
     }
@@ -5576,7 +5687,7 @@ window.kotelWindowReady=(async () => {
     const short=line===command?line:line+'…';
     return (active?tr('Выполняется {command}'):tr('Выполнено {command}')).replace('{command}',()=>short);
   }
-  function isCommandTool(name){return ['bash',"команда",'shell'].includes(name);}
+  function isCommandTool(name){return ['bash',"команда",'shell','command_execution'].includes(name);}
   const coordinatorToolCaptions={
     list_agents:()=>tr('Список агентов'), update_agent_cli:()=>tr('Обновление CLI'), agent_version:()=>tr('Версия агента'),
     start_task:()=>tr('Запустить задачу'), review_task:()=>tr('Проверить задачу'),
@@ -5588,7 +5699,75 @@ window.kotelWindowReady=(async () => {
     export_feedback:()=>tr('Экспорт отзывов'), clear_feedback:()=>tr('Очистить отзывы'),
     update_messenger:()=>tr('Обновить Kotel'), cancel_messenger_update:()=>tr('Отменить обновление Kotel'),
   };
+  // Normalize runner events to the same actions as individual provider tools.
+  // Runner metadata belongs in the disclosure, never in the tool name.
+  function harnessActions(raw,steps,active,failed){
+    const names={read:'read',edit:'edit',write:'write',grep:'grep',glob:'glob',list:'list',bash:'bash',
+      skill:'skill',lookup:'tool_search',tool:''};
+    const rows=[];
+    let step='';
+    for(const detail of steps||[]){
+      const hit=/^local:harness:(\d+):([a-z]+)(_error)?$/.exec(detail);
+      if(!hit||hit[2]!=='start'&&!Object.hasOwn(names,hit[2]))continue;
+      step=tr('Шаг {n}').replace('{n}',hit[1]);
+      if(hit[2]==='start')continue;
+      const action=toolAction({title:names[hit[2]],text:''});
+      rows.push({...action,reason:hit[3]?tr('Ошибка'):'',body:step+'\n'+raw,shell:false});
+    }
+    // A request is useful while waiting or diagnosing a failure. A completed
+    // text-only response already has its own chat message.
+    if(active||failed){
+      rows.push({kind:'integration',runner:true,label:step?tr('Запрос к модели'):tr('Запуск агента'),
+        body:[step,raw].filter(Boolean).join('\n'),shell:false});
+    }
+    return rows;
+  }
+  // Both current and historical built-in calls use the normal tool group.
+  // Counts come only from the worker, never from parsing file contents.
+  function localAction(raw,detail,active,failed){
+    const match=/^(list_files|read_file|grep|write_file|edit_file|run_command) ([\s\S]+)$/.exec(raw);
+    if(!match)return;
+    const [,name,arg]=match;
+    const [,kind,a,b,c,d]=/^local:(\w+)(?::(-?\d+))?(?::(\d+))?(?::(\d+|true|false))?(?::(true|false))?$/.exec(detail||'')||[];
+    const files=n=>actionCount(+n,[tr('файл'),tr('файла'),tr('файлов')]);
+    const hits=n=>actionCount(+n,[tr('совпадение'),tr('совпадения'),tr('совпадений')]);
+    const extra=tr('достигнут лимит');
+    const root=tr('Папка проекта');
+    let body=arg,stats='',reason='',activity='';
+    if(name==='list_files'){
+      if(arg==='.')body=root;
+      activity='list:'+arg;
+      if(kind==='list')stats=[files(a),actionCount(+b,[tr('папка'),tr('папки'),tr('папок')]),c==='true'&&extra].filter(Boolean).join(', ');
+    }else if(name==='read_file'){
+      activity='read:'+arg;
+      if(kind==='read')stats=+c===0?tr('Пустой файл'):+a===1&&+b===+c
+        ?actionCount(+c,[tr('строка'),tr('строки'),tr('строк')])
+        :tr('строки {range} из {total}').replace('{range}',a+'–'+b).replace('{total}',c);
+    }else if(name==='grep'){
+      const project=arg.endsWith(' .'),query=project?arg.slice(0,-2):arg;
+      activity='search:'+query;
+      body=[query,project&&root].filter(Boolean).join('\n');
+      if(kind==='scan')stats=tr('Проверено файлов — {n}').replace('{n}',a)+', '+hits(b);
+      if(kind==='grep'){
+        stats=+a?tr('{hits} в {files}').replace('{hits}',hits(a)).replace('{files}',actionCount(+b,[tr('файле'),tr('файлах'),tr('файлах')])):tr('Совпадений нет');
+        body+='\n'+tr('Проверено файлов — {n}').replace('{n}',c);
+      }
+    }else if(name==='run_command'){
+      if(kind==='exec'&&+a>=0)stats=tr('Код выхода — {n}').replace('{n}',a);
+    }else{
+      if(kind==='edit')stats=a+' → '+b+' '+tr('байт');
+      if(kind==='write')stats=a+' '+tr('байт');
+    }
+    if(kind==='timeout')reason=tr('Истекло время поиска');
+    if(kind==='interrupted')stats=tr('Остановлено для уточнения');
+    if(kind==='stopped')reason=tr('Команда остановлена');
+    const shell=name==='run_command';
+    const action=toolAction({title:shell||activity?'Bash':'Edit',text:arg},activity);
+    const caption=failed||reason||(!shell&&!activity)?action.label:commandCaption(shell?commandText(arg):arg,activity,active);
+    return {...action,caption,body:[body,stats,reason].filter(Boolean).join('\n'),reason,shell};
+  }
   function toolAction(it,activity){
+    if(it.localAction)return it.localAction;
     const name=(it.title||'').toLowerCase();
     const raw=it.text||'';
     const target=raw.split('\n',1)[0];
@@ -5596,13 +5775,18 @@ window.kotelWindowReady=(async () => {
     // Names in old feed records include fixed Russian titles.
     if(isCommandTool(name)){
       [kind,label]=commandAction(raw,activity);
-    }else if(name==='read'||name==='readfile'){
-      kind='read';label=actionTitle(tr('Прочитать файл'),actionFile(target));
+    }else if(name==='read'||name==='readfile'||name==='list'){
+      [kind,label]=commandAction('',(name==='list'?'list:':'read:')+target);
+    }else if(name==='skill'){
+      kind='integration';label=tr('Загрузить навык');
+    }else if(name==='tool_search'){
+      kind='integration';label=tr('Найти инструмент');
     }else if(['edit','multiedit','write',"изменение файлов","applied_file_change"].includes(name)){
       kind='edit';label=actionTitle(tr('Изменить файл'),actionFile(target));
       if(raw.includes('\n'))label=tr('Изменить файлы');
     }else if(['grep','glob'].includes(name)){
-      kind='search';label=actionTitle(name==='glob'?tr('Найти файлы'):tr('Поиск по запросу'),target);
+      kind='search';label=name==='glob'?actionTitle(tr('Найти файлы'),target)
+        :target?actionTitle(tr('Поиск по запросу'),target):tr('Поиск по содержимому');
     }else if(['websearch','web_search',"поиск в интернете"].includes(name)){
       kind='webSearch';label=actionTitle(tr('Поиск по запросу'),target);
     }else if(['webfetch','web_fetch'].includes(name)){
@@ -5648,7 +5832,7 @@ window.kotelWindowReady=(async () => {
     }
   }
   function toolLine(it,action){
-    const isShell=isCommandTool((it.title||'').toLowerCase());
+    const isShell=action.shell??isCommandTool((it.title||'').toLowerCase());
     const icon=actionIcon(action.kind);
     const row=el(it.text?'details':'div',undefined,'am-tool');
     const label=el(it.text?'summary':'div',undefined,'am-action-label');
@@ -5656,11 +5840,11 @@ window.kotelWindowReady=(async () => {
     label.append(icon,el('span',action.label,'am-tool-name am-activity-caption'));
     row.append(label);
     if(it.text){
-      const body=el('pre',it.text);
+      const body=el('pre',action.body??it.text);
       row.append(body);
       if(isShell)row.addEventListener('toggle',function showSyntax(){
         if(!row.open)return;
-        highlightCommand(body,it.text);
+        highlightCommand(body,action.body??it.text);
         if(row.dataset.revealCommand){
           delete row.dataset.revealCommand;
           revealCommand(body);
@@ -6172,20 +6356,36 @@ window.kotelWindowReady=(async () => {
   const isTurnBoundary=it=>['task','answer','report','question','outcome'].includes(it.kind);
   function commandResults(raw){
     const pending=new Map(),results=new Map(),paired=new Set();
-    let previous;
+    let previous,justEnded;
     const isCommandResult=it=>it?.kind==='tool'&&isCommandTool((it.title||'').toLowerCase());
     const sameCommand=(start,result)=>start.text===result.text&&start.run===result.run;
     for(const it of raw){
       if(isTurnBoundary(it))pending.clear();
+      // Some feeds put the command details immediately after the end.
+      // Preserve standalone results and separate invocations of the same command.
+      if(justEnded&&it.kind==='tool'&&it.title==='command_execution'&&sameCommand(justEnded,it))paired.add(it);
+      if(it.kind!=='note')justEnded=undefined;
       // Codex includes the command text at launch and emits the detailed tool
       // row immediately before the corresponding end, which carries the ID.
       if(it.kind==='command_start'&&it.text)pending.set(commandIdentity(it),it);
-      if(it.kind==='command_end'){
+      if(it.kind==='command_progress'||it.kind==='command_end'){
         const key=commandIdentity(it),start=pending.get(key);
+        if(start&&it.description?.startsWith('local:')){
+          const result=results.get(start)||{title:'Bash',text:start.text};
+          if(it.description.startsWith('local:harness:')){
+            (result.harnessSteps??=[]).push(it.description);
+          }else result.localDetail=it.description;
+          results.set(start,result);
+        }
+        if(it.kind==='command_progress'){
+          paired.add(it);
+          continue;
+        }
         if(start&&isCommandResult(previous)&&sameCommand(start,previous)){
           results.set(start,previous);
           paired.add(previous);
         }
+        justEnded=start;
         pending.delete(key);
       }
       // Owner notes can be merged by timestamp between the two provider events.
@@ -6605,8 +6805,8 @@ window.kotelWindowReady=(async () => {
       return;
     }
     const raw=feed.items||[];
-    const queuedNotes=raw.filter(item=>inAnswerQueue(item)&&!recallInProgress(item));
-    const items=visibleFeedItems(raw).filter(item=>!recallInProgress(item)&&!inAnswerQueue(item));
+    const queuedNotes=raw.filter(item=>inAnswerQueue(item,t)&&!recallInProgress(item));
+    const items=visibleFeedItems(raw).filter(item=>!recallInProgress(item)&&!inAnswerQueue(item,t));
     const openOwnerQuestion=t.state==='waiting_owner'
       ?items.findLast(it=>it.kind==='question'&&it.verified&&it.audience==='owner'):null;
     const workHistory=completedChatWork(items,t);
@@ -6685,7 +6885,10 @@ window.kotelWindowReady=(async () => {
       if(tools?.counts.size||tools?.tracked){
         const {key,lines,commandsOnly,reads,searches,unfinished,active,start,tracked}=tools;
         const host=workerGroup(tools.at);
-        if(!tracked&&lines.length===1){host.append(lines[0]);}
+        // A single finished action needs no second disclosure with the same title.
+        const repeatsTitle=tracked===1&&!active&&!unfinished&&!tools.issues&&tools.localCaption&&
+          tools.localCaption===tools.latestAction?.label;
+        if(lines.length===1&&(!tracked||repeatsTitle)){host.append(lines[0]);}
         else{
           const box=el(lines.length?'details':'div',undefined,'am-tool-group');
           box.dataset.key='g'+key;
@@ -6702,12 +6905,12 @@ window.kotelWindowReady=(async () => {
           }else if(active){
             const current=tools.activeCommand;
             label=active===1&&current
-              ?commandCaption(current,tools.activity,true)
+              ?(tools.localCaption||commandCaption(current,tools.activity,true))
               :(active===1?tr('Выполняется {commands}'):tr('Выполняются {commands}')).replace('{commands}',commandCount(active));
           }else if(tools.issues){
-            label=count===1?(tools.issue==='declined'?tr('Команда отклонена'):tr('Ошибка команды')):(actionSummary(tools.counts)||label)+', '+actionCount(tools.issues,[tr('ошибка'),tr('ошибки'),tr('ошибок')]);
-          }else if(!unfinished&&count===1&&tools.command){
-            label=commandCaption(tools.command,tools.activity,false);
+            label=count===1?(tools.localFailure||(tools.issue==='declined'?tr('Команда отклонена'):tr('Ошибка команды'))):(actionSummary(tools.counts)||label)+', '+actionCount(tools.issues,[tr('ошибка'),tr('ошибки'),tr('ошибок')]);
+          }else if(!unfinished&&count===1&&(tools.command||tools.localCaption)){
+            label=tools.localCaption||commandCaption(tools.command,tools.activity,false);
           }else if(!unfinished&&reads+searches===count){
             label=[
               reads&&actionCount(reads,[tr('файл'),tr('файла'),tr('файлов')]),
@@ -6896,18 +7099,41 @@ window.kotelWindowReady=(async () => {
     for(const [index,it] of items.entries()){
       if(it.kind==='command_end')continue;
       if(it.kind==='command_start'){
+        const active=live.has(index);
+        const tool=it.commandResult||{title:'Bash',text:it.text};
+        const harness=tool.harnessSteps||t.agent==='local'&&/^(OpenCode|Qwen Code) \d/.test(it.text);
+        const rows=harness?harnessActions(it.text,tool.harnessSteps,active,commandIssues.has(index)||unfinished.has(index)):null;
+        if(rows?.length===0)continue;
         const batch=collectTools(it.sourceIndex);
         batch.tracked++;
         if(commandIssues.has(index)){batch.issues++;batch.issue=commandIssues.get(index);}
         batch.at??=it.at;
         if(unfinished.has(index))batch.unfinished++;
-        const active=live.has(index);
-        const action=it.text?appendTool(batch,it.commandResult||{title:'Bash',text:it.text},it.sourceIndex,it.description):undefined;
+        let action;
+        if(rows){
+          for(const [i,localAction] of rows.entries()){
+            const key=localAction.runner?it.sourceIndex:it.sourceIndex+'-h'+i;
+            action=appendTool(batch,{title:'Harness',text:it.text,localAction},key);
+            if(localAction.reason){
+              batch.issues++;
+              batch.lines.at(-1).firstElementChild.append(el('span',localAction.reason,'am-bad-text'));
+            }
+          }
+        }else if(it.text){
+          if(t.agent==='local'||tool.localDetail){
+            tool.localAction=localAction(it.text,tool.localDetail,active,commandIssues.has(index)||(!active&&unfinished.has(index)));
+          }
+          action=appendTool(batch,tool,it.sourceIndex,it.description);
+        }
         if(it.text&&commandIssues.has(index)){
           const issue=commandIssues.get(index);
-          batch.lines.at(-1).firstElementChild.append(el('span',issue==='declined'?tr('Команда отклонена'):tr('Ошибка команды'),'am-bad-text'));
+          batch.lines.at(-1).firstElementChild.append(el('span',tool.localAction?.reason||(issue==='declined'?tr('Команда отклонена'):tr('Ошибка команды')),'am-bad-text'));
         }
-        if(active||batch.tracked===1)batch.activity=it.description;
+        if(active||batch.tracked===1){
+          batch.activity=it.description;
+          batch.localCaption=harness?action?.label:tool.localAction?.caption;
+          batch.localFailure=action?.reason;
+        }
         if(active){
           batch.active++;
           batch.activeKind=action?.kind;
@@ -7222,6 +7448,18 @@ window.kotelWindowReady=(async () => {
     if(/selected model is not available/.test(text))return tr('Выбранная модель недоступна для этого агента. Выберите другую модель.');
     if(/stopped at a provider limit/.test(text))return tr('Агент упёрся в лимит.');
     if(/different conversation/.test(text))return tr('Агент ответил не в той сессии, которую запустил Kotel; результату нельзя доверять.');
+    if(text.includes("harness_error: rejected: this run's tools are closed"))return tr('Котёл не смог открыть задание. Проверьте версию Котла на компьютере исполнителя.');
+    const legacyHarness=/harness_error: ((?:OpenCode|Qwen Code) [\d.]+) не вернул подтверждённый ответ/.exec(text);
+    if(legacyHarness)return tr('{name} не вернул подтверждённый ответ. Подробности ошибки не сохранились.').replace('{name}',legacyHarness[1]);
+    const harness=/harness_error: ((?:OpenCode|Qwen Code) [\d.]+) — ([^;\n]{1,128})/.exec(text);
+    if(harness){
+      const [,name,reason]=harness;
+      const http=reason.match(/^Сервер модели вернул ошибку HTTP (\d{3})$/);
+      const exit=reason.match(/^Программа завершилась с кодом (\d+) без подтверждённого ответа$/);
+      if(http)return name+' — '+tr('Сервер модели вернул ошибку HTTP {code}').replace('{code}',http[1]);
+      if(exit)return name+' — '+tr('Программа завершилась с кодом {code} без подтверждённого ответа').replace('{code}',exit[1]);
+      return name+' — '+tr(reason);
+    }
     if(code)return tr('Программа агента завершилась с ошибкой, код ')+code[1]+'.';
     if(/did not report a successful end/.test(text))return tr('Агент не сообщил об успешном окончании работы: возможно, упал или был остановлен.');
     if(/the agent finished without a final reply/.test(text))return tr('Агент завершил ход без ответа.');
@@ -7404,10 +7642,10 @@ window.kotelWindowReady=(async () => {
   }
   const queueActions=new Map();
   let queueFlight,queueRenderSignature='';
-  function inAnswerQueue(note){
-    return note.kind==='note'&&note.author==='owner'&&note.note_id&&
-      ['pending','queued_remote','steer_requested','steer_inflight',
-       'steer_deferred','deleting'].includes(note.state);
+  function inAnswerQueue(note,task=feed?.task){
+    return note.kind==='note'&&note.author==='owner'&&note.note_id&&(
+      (note.state==='sent'&&task?.state==='running')||['pending','queued_remote','steer_requested','steer_inflight',
+       'steer_deferred','deleting'].includes(note.state));
   }
   async function actOnQueuedNote(task,note,steer){
     const id=note.note_id;
@@ -7454,7 +7692,7 @@ window.kotelWindowReady=(async () => {
       text.title=summary;
       row.append(text);
       const status={
-        steer_requested:tr('Отправляем…'),steer_inflight:tr('Отправляем…'),
+        sent:tr('Отправляем…'),steer_requested:tr('Отправляем…'),steer_inflight:tr('Отправляем…'),
         deleting:tr('Отзываем…'),
       }[note.state];
       if(status)row.append(el('span',status,'am-small am-muted'));
@@ -8558,7 +8796,9 @@ window.kotelWindowReady=(async () => {
     }
     renderNotices();
     if(tab==='server')renderNetworkRoster();
-    $('list-toggle').hidden=!view?.project||(!taskSidebarPreview&&tab!=='tasks');if(tab==='server'||tab==='settings')loadServer();if(tab==='project')renderProjectPage();if(tab==='stats')reloadStats();if(tab==='agents')renderAgents();$('screen-title').textContent={tasks:tr('Задачи'),settings:tr('Настройки программы'),agents:tr('Агенты'),voice:tr('Диктовка'),speech:tr('Озвучка'),notifications:tr('Уведомления'),project:tr('Проекты'),server:tr('Сеть'),stats:tr('Статистика')}[tab];startWindowWatch();
+    $('list-toggle').hidden=!view?.project||(!taskSidebarPreview&&tab!=='tasks');if(tab==='server'||tab==='settings')loadServer();if(tab==='project')renderProjectPage();if(tab==='stats')reloadStats();if(tab==='agents')renderAgents();
+    if(tab==='datasets')window.showBenchmarkPacks?.();
+    $('screen-title').textContent={datasets:tr('Бенчмарки'),tasks:tr('Задачи'),settings:tr('Настройки программы'),agents:tr('Агенты'),voice:tr('Диктовка'),speech:tr('Озвучка'),notifications:tr('Уведомления'),project:tr('Проекты'),server:tr('Сеть'),stats:tr('Статистика')}[tab];startWindowWatch();
     if(tab==='settings')pollSleepSetting();
     if(tab==='voice')composerDictation?.refreshModels();
     if(tab==='speech')conversationAudio?.send('state');
@@ -10752,6 +10992,7 @@ window.kotelWindowReady=(async () => {
   });
   $('answer-send').addEventListener('click',sendAnswer);
   // Enter sends; Shift+Enter adds a line. An IME composition keeps its Enter.
+  document.addEventListener('keydown',archiveSelectedByKey);
   $('task-stop').addEventListener('click',stopSelectedTask);
   $('lost-close').addEventListener('click',()=>closeHere());
   document.addEventListener('keydown',e=>{
@@ -10825,6 +11066,7 @@ window.kotelWindowReady=(async () => {
       ['project',svgIcon(['M4 6h5l2 2h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z'])],
       ['agents',svgIcon(['M7 7h10a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4v-5a4 4 0 0 1 4-4ZM12 7V3m-2 0h4M8.5 12v1m7-1v1M10 16.5h4'])],
       ['server',svgIcon(['M9 2h6v5H9zM12 7v5M5 16v-4h14v4M2 16h6v5H2zM16 16h6v5h-6z'])],
+      ['datasets',svgIcon(['M3 18a10 10 0 1 1 18 0M12 15l5-6M5 12h1M12 6v1M18 12h1M10 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0'])],
     ];
     for(const [section,icon] of sectionIcons){
       const button=root.querySelector(`.am-tabs [data-tab=${section}]`);
@@ -11001,7 +11243,8 @@ window.kotelWindowReady=(async () => {
     groupSelect.addEventListener('change',()=>{remember('kotel-sidebar-group',groupSelect.value);renderMachines();});
   }
   $('lang-select').value=amLang;enhanceSelect($('lang-select'));enhanceSelect($('theme-select'));enhanceSelect($('project-select'),false,sidebarFilterIcon);enhanceSelect($('project-select-second'));enhanceSelect($('agent-filter'),false,sidebarFilterIcon);enhanceSelect($('stats-project'));enhanceSelect($('stats-agent'));enhanceSelect($('stats-model'));enhanceSelect($('host-scope'));enhanceSelect($('host-address'));
-  for(const id of ['bench-source','bench-cat-select','bench-run-select','bench-compare-select','bench-create-computer','bench-create-preset'])if($(id))enhanceSelect($(id));
+  for(const id of ['bench-source','bench-cat-select','bench-run-select','bench-compare-select','bench-create-computer','bench-create-preset','bench-size','bench-repeats','dataset-computer','bench-steps','bench-hle'])if($(id))enhanceSelect($(id));
+  if($('dataset-judge'))enhanceSelect($('dataset-judge'),true);
   if($('local-ep-engine'))enhanceSelect($('local-ep-engine'));
   if($('local-ep-mem'))enhanceSelect($('local-ep-mem'));
   if($('local-ep-load'))enhanceSelect($('local-ep-load'));

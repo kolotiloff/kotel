@@ -2,6 +2,54 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-13 — T-476 — Host poll compatibility and signed preview 482
+
+Codex reproduced the older Go header timeout from [PR #391](https://github.com/kolotiloff/kotel/pull/391) on the Mac. Fixed idle poll handling without hiding connection failures (D-425). Verified on Go 1.22.2 and 1.27.5 including a 12-second test stream. Both physical clients run signed preview 482. Two new remote submissions passed after an idle interval. See the [paired report](reports/2026-12-13-t476-pair.md).
+
+## 2026-12-13 — T-476 — Required Windows coverage
+
+Codex inspected the informational Windows job for [PR #391](https://github.com/kolotiloff/kotel/pull/391). All twelve data digests matched. A CRLF checkout broke the text comparison. A previous scan test also raced the clock at one nanosecond. Accept either line ending in the manifest, use an already expired scan budget and require both checks on Windows. Changed digests and embedded carriage returns still fail. No runtime code changed.
+
+## 2026-12-13 — T-472 to T-476 — Paired fixes and acceptance for 1.0.41
+
+Codex installed signed previews 480 and 481 from [PR #391](https://github.com/kolotiloff/kotel/pull/391) on the paired Mac and Windows clients. Confirmed scores, history isolation, a live HLE rejection, a verified read, steering and archiving. Project checks, browser checks and cross-builds passed. A delayed stream failed on the previous broker and passed on the candidate. The hosted server was unchanged. See the [paired report](reports/2026-12-13-t476-pair.md).
+
+## 2026-12-13 — T-476 — Signed preview 479 on the physical pair
+
+Codex built the two pilot targets from `7b1f1f4` for [PR #391](https://github.com/kolotiloff/kotel/pull/391). The paired Windows client confirmed the signed local update and reconnected. Verified the macOS backup, matching window and client, unchanged reservation file and v4 catalog. Independently checked nine real answer files and the displayed scores in both browser engines. The second selection exposed two missing files and two model-list timeouts. Added a dataset-specific submission instruction and bounded idle host polls (D-423). Focused race checks passed. Paired retest, Windows window and hosted broker revision remain open.
+
+## 2026-12-13 — T-476 — Benchmark settings and launch layout
+
+Codex updated [PR #391](https://github.com/kolotiloff/kotel/pull/391). Benchmarks follows Network in Settings. Each switch centers on the name and category. The launcher separates common controls from optional HLE and step settings. Long lists stay inside their cards on narrow screens. Replaced middle-dot separators in dataset captions and reports. Verified both themes, all four HLE choices and the layout without extra fields in browser previews with simulated agents. The full Go checks passed during development. Reran vet and focused race checks on the final code. Paired acceptance remains open.
+
+## 2026-12-13 — T-476 — Dataset settings and HLE grading
+
+Codex updated [PR #391](https://github.com/kolotiloff/kotel/pull/391). Added native optional pack installation and removal, four HLE modes, a saved judge and a common launch settings card. Verified the pinned imports locally without committing licensed data. An offline exercise with test doubles covered all 2,500 HLE questions, 342 images and 1,909 grading requests. Checked settings spacing and model selection in Chromium and WebKit. See D-422 for the decision and the handoff for remaining paired acceptance.
+
+## 2026-12-13 — T-476 — Offline benchmarks and delayed model streams
+
+Codex prepared `feat/t-476-benchmark-coverage` on the T-475 branch. Added pinned datasets, optional local imports, deterministic limits, repeat metrics, paged history and broker deadline handling. Recorded sources and reproduction in [BENCHMARKS.md](BENCHMARKS.md). The full check passed before the last catalog expansion. Verified the expanded data offline, with focused race tests and Chromium and WebKit checks. Paired acceptance remains open.
+
+## 2026-12-13 — T-475 — Shared chat steps and local execution
+
+Codex updated [PR #389](https://github.com/kolotiloff/kotel/pull/389). Unified action titles and icons, fixed search labels and duplicate command rows, and added the A archive shortcut. Improved skill discovery, edit feedback and external runner progress. Verified project skill reads on three runners and three fresh paired turns followed by archiving. Two small benchmark tasks still exposed wrong or unconfirmed answers. Passed adapter and window checks for action labels, duplicated commands, archive shortcuts and the three-turn replay. Passed `bash scripts/check.sh` on a clean rerun after startup timeouts under load. After the final single-action display fix, repeated vet, race tests on all four affected packages, four window scenarios in each browser engine and `bash scripts/check-builds.sh` for all four targets.
+
+## 2026-12-13 — T-474 — Signed transfers on the paired network
+
+Codex added a verified package cache, explicit computer menu, CLI and coordinator actions, bounded transfer windows and installation through the existing updater. See [PR #389](https://github.com/kolotiloff/kotel/pull/389) and D-419. The Mac preview ran against the existing profile after a backup and an upgrade and rollback check on a copy. Separate signing material and launch helpers stayed outside the repository.
+
+Passed `bash scripts/check.sh` including race tests, the window update scenarios in Chromium and WebKit, the Swift build, package signature checks and a real arm64 archive transfer over a local broker. A physical Windows x64 pilot accepted a macOS sender's package and reported the new build in about two minutes. Four new test conversations completed 12 turns. All four recalled their individual markers. One returned a different first line without a recorded tool event. The larger model's external runner took about 56, 8 and 58 seconds for the three turns. The archive passed transfer checks on macOS but installation on a second Mac remains untested. No public release.
+
+## 2026-12-13 — T-473 — Remote archive feedback
+
+Codex added a pending archive row and refreshed task catalogs on each side of an edit in [PR #389](https://github.com/kolotiloff/kotel/pull/389). The full local check passed. Chromium and WebKit covered metadata, archive paging and scrolling and shared chat. Paired broker tests exercised both storage layouts.
+
+## 2026-12-13 — T-472 — Local task progress and corrections
+
+Codex bounded read-only scans and idle model streams, added local activity details and wired explicit queued corrections through the worker and paired task protocol. The external adapter now preserves safe step and error information. Fixed periodic dismissal of the new-task model menu. D-417 covers the boundaries.
+
+Verified the paused-request correction through the supervisor, remote queue state with paired stores, the installed macOS runner against a simulated endpoint and four window scenarios in WebKit and Chromium. The previous Windows failure cannot be reconstructed from its generic outcome. No live model calls or release.
+
 ## 2026-12-13 — T-471 — Managed model loading and idle unloading
 
 Codex added a per-model loading selector and an optional idle timer in [PR #388](https://github.com/kolotiloff/kotel/pull/388). Paired fixtures verified remote startup, idle eviction, reload and manual blocking. An isolated worker test with a simulated engine and harnesses resumed the same chat after a one-minute idle interval on all three paths. Store upgrade, queued work, overlapping usage and both browser engines passed. Saved agents distinguish offline computers from disabled sharing. The owner approved 1.0.40 (build 270) for publication after the signed workflow checks. No live inference.
@@ -2946,3 +2994,7 @@ Completed Stages 4 and 5 on `antigravity/t-455-local-agent-harness` (D-379):
 - Added live per-session telemetry (`TaskTelemetry`) emitted by `localagent.Run`, persisted in `task_local_telemetry`, and rendered in the task chat composer as a unified `tok/s` + context ring button opening a fixed-height (`322px`) 3-tab popover (`Обзор`, `Расход`, `Шаги`).
 - Upgraded the `Статистика` screen with a spend breakdown block (cache hit %, new input / cache read / output + 3-color bar), smooth SVG trend chart with peak badge and hover tooltips, `По моделям` breakdown card, and `Локальный агент` filter.
 - Verified with race tests and live browser previews (`1280x900`, zero console/CSP errors). Multi-machine GPU acceptance remains for real-device testing.
+
+### 2026-12-13 · T-476 · Second paired preview
+
+Verified the signed 480 update and a separate Mac backup. Two remote cases that previously ended during model selection passed. Two small-model attempts lacked the required file. Verified distinct percentages in both browser engines. A three-case private trial delivered the image but produced no confirmed grades from the judge. The follow-up addresses the missing submission, server model selection and diagnostics. A controlled file read also exposed a large skill catalog and a delay in archive delivery. See D-424. Publication awaits the paired retest and the remaining acceptance work.

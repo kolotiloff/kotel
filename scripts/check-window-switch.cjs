@@ -730,8 +730,9 @@ async function assertOpening(loader) {
 
       const queued = {kind:'note',state:'sent',author:'owner',text:'Сообщение для возврата',at:chunkAt,note_id:'queued-note'};
       liveChunks.push(queued);
-      await historyNote(queued.text).waitFor();
-      assert.equal(await queuedRow(queued.note_id).count(), 0, 'no queue action before the remote acknowledgement');
+      await queuedRow(queued.note_id).getByText('Отправляем…').waitFor();
+      assert.equal(await historyNote(queued.text).count(), 0, 'a remote note must not flash in the transcript');
+      assert.equal(await queuedRow(queued.note_id).getByRole('button').count(), 0, 'no queue action before the remote acknowledgement');
       queued.state = 'queued_remote';
       queued.deletable_note = queued.note_id;
       const recall = queuedRow(queued.note_id).getByRole('button', {name:recallLabel,exact:true});

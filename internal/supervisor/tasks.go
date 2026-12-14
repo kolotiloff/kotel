@@ -515,6 +515,11 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 					activeCommands[item.Title] = true
 					live.activeCommands.Add(1)
 					item.Title = runID + "/" + item.Title
+				case "command_progress":
+					if !activeCommands[item.Title] {
+						continue
+					}
+					item.Title = runID + "/" + item.Title
 				case "command_end":
 					if !activeCommands[item.Title] {
 						continue

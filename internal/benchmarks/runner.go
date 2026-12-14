@@ -17,17 +17,21 @@ import (
 // timeout or a cancelled run does not tell us whether the model could solve it.
 const TrialTimeLimit = 4 * time.Minute
 
+var ErrVision = errors.New("не удалось подтвердить поддержку изображений. Выберите текстовый режим HLE")
 var ErrTrialTimeLimit = fmt.Errorf("benchmark trial time limit (%d s)", TrialTimeLimit/time.Second)
 
 // TrialInput is passed to the supervisor's executor for one (participant, benchmark) trial.
 type TrialInput struct {
-	RunID       string
-	TrialID     string
-	Participant Participant
-	BenchmarkID string
-	SuiteName   string
-	Workspace   string
-	Prompt      string
+	Judge        bool
+	Image        string
+	VerifyVision bool
+	RunID        string
+	TrialID      string
+	Participant  Participant
+	BenchmarkID  string
+	SuiteName    string
+	Workspace    string
+	Prompt       string
 }
 
 // TrialOutput captures the raw execution result and telemetry from the executor.
@@ -117,9 +121,17 @@ func (r *Runner) Close() {
 	r.Wait()
 }
 
+func validLimit(n int) bool { return n >= -1 && n <= MaximumTaskLimit() }
+
 // Start validates req, creates the run (and optional profile) in benchmarks.sqlite,
 // and launches execution in the background.
 func (r *Runner) Start(req StartRunRequest) (Run, error) {
+	if !validLimit(req.TaskLimit) {
+		return Run{}, errors.New("некорректный объём проверки")
+	}
+	if err := normalizeRepeats(&req.Repeats); err != nil {
+		return Run{}, err
+	}
 	if r.store == nil || r.exec == nil {
 		return Run{}, errors.New("benchmarks runner is not configured")
 	}
@@ -134,16 +146,19 @@ func (r *Runner) Start(req StartRunRequest) (Run, error) {
 		seen[p.ID] = true
 	}
 	seen = make(map[string]bool)
-	var validSuites []suiteSpec
+	var sets []sampleSet
 	for _, id := range req.BenchmarkIDs {
-		sp, ok := lookupSuite(strings.TrimSpace(id))
-		if !ok || seen[sp.def.ID] {
+		sp, ok := r.store.dataset(strings.TrimSpace(id))
+		if !ok || seen[sp.id] {
 			return Run{}, fmt.Errorf("неизвестное или повторное задание %q", id)
 		}
-		seen[sp.def.ID] = true
-		validSuites = append(validSuites, sp)
+		seen[sp.id] = true
+		sets = append(sets, sp)
 	}
-	if len(validSuites) == 0 {
+	if err := configure(&req, sets); err != nil {
+		return Run{}, err
+	}
+	if len(sets) == 0 {
 		return Run{}, errors.New("select at least one benchmark")
 	}
 
@@ -164,12 +179,12 @@ func (r *Runner) Start(req StartRunRequest) (Run, error) {
 		profileName = strings.TrimSpace(req.Note)
 	}
 	if profileName == "" {
-		profileName = fmt.Sprintf("%d × %d", len(req.Participants), len(validSuites))
+		profileName = fmt.Sprintf("%d × %d", len(req.Participants), len(sets))
 	}
 
-	benchIDs := make([]string, 0, len(validSuites))
-	for _, s := range validSuites {
-		benchIDs = append(benchIDs, s.def.ID)
+	benchIDs := make([]string, 0, len(sets))
+	for _, s := range sets {
+		benchIDs = append(benchIDs, s.id)
 	}
 	partIDs := make([]string, 0, len(req.Participants))
 	for _, p := range req.Participants {
@@ -177,7 +192,8 @@ func (r *Runner) Start(req StartRunRequest) (Run, error) {
 	}
 
 	if req.SaveProfile {
-		prof, err := r.store.SaveProfile(Profile{
+		prof, err := r.store.SaveProfile(Profile{Config: req.Config,
+			Repeats: req.Repeats, TaskLimit: req.TaskLimit,
 			ID:           profileID,
 			Name:         profileName,
 			Participants: partIDs,
@@ -197,7 +213,8 @@ func (r *Runner) Start(req StartRunRequest) (Run, error) {
 		}
 	}
 
-	run, err := r.store.CreateRun(Run{
+	run, err := r.store.CreateRun(Run{Config: req.Config,
+		Repeats: req.Repeats, TaskLimit: req.TaskLimit,
 		ProfileID:    profileID,
 		ProfileName:  profileName,
 		Note:         strings.TrimSpace(req.Note),
@@ -212,6 +229,12 @@ func (r *Runner) Start(req StartRunRequest) (Run, error) {
 		return Run{}, err
 	}
 
+	jobs := expandSuites(sets, run.Counts)
+	for i := range jobs {
+		if jobs[i].item != nil && jobs[i].item.Free {
+			jobs[i].judge = req.Judge
+		}
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	doneCh := make(chan struct{})
 	r.cancel = cancel
@@ -219,13 +242,13 @@ func (r *Runner) Start(req StartRunRequest) (Run, error) {
 	r.active = &ActiveRunProgress{
 		RunID:       run.ID,
 		ProfileName: run.ProfileName,
-		TotalTrials: len(req.Participants) * len(validSuites),
+		TotalTrials: len(req.Participants) * len(jobs) * req.Repeats,
 		DoneTrials:  0,
 		StartedAt:   startedAt,
 	}
 	r.mu.Unlock()
 
-	go r.executeRun(ctx, run, req.Participants, validSuites, doneCh)
+	go r.executeRun(ctx, run, req.Participants, jobs, doneCh)
 	return run, nil
 }
 
@@ -260,23 +283,37 @@ func (r *Runner) executeRun(ctx context.Context, run Run, participants []Partici
 		go func(parts []Participant) {
 			defer wg.Done()
 			for _, p := range parts {
-				for _, sp := range suites {
-					if ctx.Err() != nil {
-						return
+				visionChecked := false
+				visionFailed := false
+				for attempt := 1; attempt <= run.Repeats; attempt++ {
+					for _, sp := range suites {
+						if ctx.Err() != nil {
+							return
+						}
+						if sp.item != nil && sp.item.Image != "" && p.Local && visionFailed {
+							sp.rejectVision = true
+						}
+						if sp.item != nil && sp.item.Image != "" && !visionChecked && p.Local {
+							sp.verifyVision = true
+							visionChecked = true
+						}
+						trial := r.runOneTrial(ctx, run.ID, p, sp, attempt)
+						if trial.ErrorText == ErrVision.Error() {
+							visionFailed = true
+						}
+						err := r.store.UpsertTrial(trial)
+						resultMu.Lock()
+						if err != nil || trial.Status == "error" {
+							failed++
+						} else if trial.Status != "cancelled" {
+							scored++
+						}
+						resultMu.Unlock()
+						if err != nil {
+							return
+						}
+						r.incDone()
 					}
-					trial := r.runOneTrial(ctx, run.ID, p, sp)
-					err := r.store.UpsertTrial(trial)
-					resultMu.Lock()
-					if err != nil || trial.Status == "error" {
-						failed++
-					} else if trial.Status != "cancelled" {
-						scored++
-					}
-					resultMu.Unlock()
-					if err != nil {
-						return
-					}
-					r.incDone()
 				}
 			}
 		}(compParts)
@@ -303,7 +340,7 @@ func runStatus(scored, failed int) string {
 	return "partial"
 }
 
-func (r *Runner) runOneTrial(ctx context.Context, runID string, p Participant, sp suiteSpec) Trial {
+func (r *Runner) runOneTrial(ctx context.Context, runID string, p Participant, sp suiteSpec, attempt int) Trial {
 	trialID := newID("btrial")
 	r.mu.Lock()
 	if r.active != nil {
@@ -313,11 +350,14 @@ func (r *Runner) runOneTrial(ctx context.Context, runID string, p Participant, s
 			r.active.CurrentModel = p.Model
 		}
 		r.active.CurrentSuite = sp.def.Name
+		if r.active.TotalTrials > 0 && attempt > 1 {
+			r.active.CurrentSuite += fmt.Sprintf(" (%d)", attempt)
+		}
 	}
 	r.mu.Unlock()
 
 	workDir := filepath.Join(r.workRoot, runID, trialID)
-	trial := Trial{
+	trial := Trial{Attempt: attempt, CaseID: sp.caseID,
 		ID: trialID, RunID: runID, ParticipantID: p.ID, ParticipantLabel: p.Label,
 		Computer: p.Computer, Provider: p.Provider, Model: p.Model, Engine: p.Engine, Effort: p.Effort, Local: p.Local,
 		BenchmarkID: sp.def.ID, StartedAt: nowRFC3339(),
@@ -335,6 +375,17 @@ func (r *Runner) runOneTrial(ctx context.Context, runID string, p Participant, s
 		return fail(err)
 	}
 
+	if sp.rejectVision {
+		return fail(ErrVision)
+	}
+	var image string
+	if sp.item != nil && sp.item.Image != "" {
+		image, err = attachHLE(*sp.item, workDir)
+		if err != nil {
+			return fail(errors.New("не удалось прочитать изображение HLE"))
+		}
+		prompt += "\nUse the attached image " + image + " for this question."
+	}
 	t0 := time.Now()
 	out := r.exec(ctx, TrialInput{
 		RunID:       runID,
@@ -343,7 +394,7 @@ func (r *Runner) runOneTrial(ctx context.Context, runID string, p Participant, s
 		BenchmarkID: sp.def.ID,
 		SuiteName:   sp.def.Name,
 		Workspace:   workDir,
-		Prompt:      prompt,
+		Prompt:      prompt, Image: image, VerifyVision: sp.verifyVision,
 	})
 	durMs := out.DurationMs
 	if durMs <= 0 {
@@ -376,14 +427,19 @@ func (r *Runner) runOneTrial(ctx context.Context, runID string, p Participant, s
 	} else if errors.Is(out.Err, ErrTrialTimeLimit) {
 		trial.Status = "failed"
 		trial.ErrorText = ErrTrialTimeLimit.Error()
+	} else if errors.Is(out.Err, ErrVision) {
+		trial.Status = "error"
+		trial.ErrorText = ErrVision.Error()
 	} else if out.Err != nil {
 		trial.Status = "error"
 		trial.ErrorText = out.Err.Error()
+		if strings.HasPrefix(sp.def.ID, "hle-") || strings.HasPrefix(sp.def.ID, "gpqa-") {
+			trial.ErrorText = "Не удалось выполнить задание " + sp.def.Name
+		}
+	} else if sp.item != nil && sp.item.Free {
+		r.judgeHLE(ctx, &trial, workDir, sp)
 	} else {
 		score, passed, note := sp.verify(workDir, out.Reply)
-		if score == unsupportedScore {
-			return fail(errors.New(note))
-		}
 		trial.Score = score
 		trial.Passed = passed
 		trial.VerifierNote = note

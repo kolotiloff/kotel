@@ -38,7 +38,8 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 	}
 	user := opts.InitialUser
 	if opts.Sink != nil {
-		brief, err := opts.Sink.ReadTask(true)
+		// The journal already contains the original request on a resume.
+		brief, err := opts.Sink.ReadTask(len(history) == 0)
 		if err != nil {
 			return fail(err)
 		}
@@ -47,8 +48,7 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 	if strings.TrimSpace(user) == "" {
 		return fail(errors.New("пустое задание для harness"))
 	}
-	history = append(history, Message{Role: "user", Content: user})
-	prompt, err := json.Marshal(history)
+	prompt, err := externalPrompt(opts, history, user)
 	if err != nil {
 		return fail(err)
 	}
@@ -61,17 +61,25 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 	if err != nil {
 		return fail(err)
 	}
-	cmd.Stdin = strings.NewReader(agent.Instructions + "\nRespond to the last user request in this conversation. Return your final answer as text.\n" + string(prompt))
+	cmd.Stdin = strings.NewReader(prompt)
 	title := HarnessPackages[agent.Harness].Name + " " + version
 	call := fmt.Sprintf("harness-%d", len(history))
-	if err := j.AppendMessage(history[len(history)-1]); err != nil {
+	if err := j.AppendMessage(Message{Role: "user", Content: user}); err != nil {
 		return fail(err)
 	}
 	if err := j.RecordIntent(call, title, "{}"); err != nil {
 		return fail(err)
 	}
 	emit(Event{Type: "command_start", Title: call, Text: title, Model: model})
-	answer, readErr, waitErr := runHarnessProcess(ctx, cmd, agent.Harness)
+	// External events are untrusted. Publish only a bounded number of
+	// normalized steps, never tool arguments, results or model reasoning.
+	count := 0
+	answer, readErr, waitErr := runHarnessProcess(ctx, cmd, agent.Harness, func(step int, action string) {
+		if count < 128 {
+			emit(Event{Type: "command_progress", Title: call, Text: title, Description: fmt.Sprintf("local:harness:%d:%s", step, action)})
+			count++
+		}
+	})
 	if waitErr != nil && platform.NeverRan(cmd, waitErr) {
 		_ = j.RecordResult(call, title, "", "not started")
 		return fail(errors.New("не удалось запустить " + title))
@@ -80,7 +88,7 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 	if waitErr != nil || readErr != nil {
 		end.Text, end.Description = "failed", title
 		emit(end)
-		return fail(fmt.Errorf("%s не вернул подтверждённый ответ. Проверьте совместимость модели и harness", title))
+		return fail(fmt.Errorf("%s — %s", title, harnessFailure(readErr, waitErr)))
 	}
 	emit(end)
 	text, usage := answer.Text, answer.Usage
@@ -101,6 +109,36 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 	r.FinalText = text
 	emit(Event{Type: "completed", Model: model, Text: text, Usage: &usage})
 	return r, nil
+}
+
+// Keep the current request separate from previous JSON messages. Each
+// invocation runs in an isolated home, so the CLI needs the previous turns.
+func externalPrompt(opts RunOptions, history []Message, user string) (string, error) {
+	var b strings.Builder
+	if instructions := strings.TrimSpace(opts.Snapshot.Agent.Instructions); instructions != "" {
+		b.WriteString(instructions + "\n")
+	}
+	if opts.Snapshot.Agent.Harness == "qwen-code" && !opts.Benchmark && !opts.Messenger {
+		// Keep safe mode. Describe project skills as files within the workspace,
+		// without importing configuration, hooks or user-global directories.
+		if skills := projectSkillPrompt(opts.Workspace); skills != "" {
+			b.WriteString(skills + "\n")
+		}
+	}
+	if opts.OwnerChat && !opts.Benchmark && !opts.Messenger {
+		b.WriteString("Use the current working directory as the project root. Pass relative paths to file tools. Do not invent an absolute path. Follow the owner's output format. Omit tool-added line numbers when quoting file contents.\n")
+	}
+	if len(history) > 0 {
+		prior, err := json.Marshal(history)
+		if err != nil {
+			return "", err
+		}
+		b.WriteString("Previous conversation for context only:\n")
+		b.Write(prior)
+		b.WriteString("\nRespond to the current request. Follow the latest follow_up, answer or owner_notes.\n")
+	}
+	b.WriteString(user)
+	return b.String(), nil
 }
 
 func externalCommand(opts RunOptions, model, bin, home string) (*exec.Cmd, error) {
@@ -126,6 +164,10 @@ func externalCommand(opts RunOptions, model, bin, home string) (*exec.Cmd, error
 	}
 	switch opts.Snapshot.Agent.Harness {
 	case "opencode":
+		if opts.Benchmark {
+			// Changing HOME alone does not stop ancestor skill discovery.
+			env = append(env, "OPENCODE_DISABLE_EXTERNAL_SKILLS=1")
+		}
 		cfg := map[string]any{"enabled_providers": []string{"kotel"}, "autoupdate": false, "share": "disabled", "provider": map[string]any{"kotel": map[string]any{
 			"npm": "@ai-sdk/openai-compatible", "name": "Kotel", "options": map[string]string{"baseURL": base, "apiKey": "{env:OPENAI_API_KEY}"}, "models": map[string]any{model: map[string]string{"name": model}},
 		}}}
@@ -139,7 +181,9 @@ func externalCommand(opts RunOptions, model, bin, home string) (*exec.Cmd, error
 		args = append(args, "run", "--format", "json", "--model", "kotel/"+model, "--title", "Kotel")
 	case "qwen-code":
 		env = append(env, "OPENAI_BASE_URL="+base, "OPENAI_MODEL="+model)
-		args = append(args, "--safe-mode", "--auth-type", "openai", "--model", model, "--openai-base-url", base, "--output-format", "stream-json", "--prompt", "Use the request provided on stdin.")
+		// The headless CLI cannot prompt for an edit. The caller has already
+		// checked the task's access, and shell approval stays unchanged.
+		args = append(args, "--safe-mode", "--approval-mode", "auto-edit", "--auth-type", "openai", "--model", model, "--openai-base-url", base, "--output-format", "stream-json", "--prompt", "Use the request provided on stdin.")
 	default:
 		return nil, errors.New("неизвестный harness")
 	}
@@ -159,7 +203,7 @@ type harnessAnswer struct {
 // Let os/exec own the pipe so WaitDelay also bounds inherited stdout.
 // Parse the stream concurrently. Closing the reader on failure also unblocks
 // the copier in os/exec. Always join the reader, including on a failed start.
-func runHarnessProcess(ctx context.Context, cmd *exec.Cmd, id string) (answer harnessAnswer, readErr, waitErr error) {
+func runHarnessProcess(ctx context.Context, cmd *exec.Cmd, id string, progress func(int, string)) (answer harnessAnswer, readErr, waitErr error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	reader, writer := io.Pipe()
@@ -168,7 +212,7 @@ func runHarnessProcess(ctx context.Context, cmd *exec.Cmd, id string) (answer ha
 	go func() {
 		defer close(done)
 		defer reader.Close()
-		answer, readErr = harnessOutput(reader, id)
+		answer, readErr = readHarnessOutput(reader, id, progress)
 		if readErr != nil {
 			cancel()
 		}
@@ -179,12 +223,127 @@ func runHarnessProcess(ctx context.Context, cmd *exec.Cmd, id string) (answer ha
 	return
 }
 
-// Only normalized answer text and counts leave the external CLI. Diagnostic
-// logs, configuration, tool arguments and reasoning remain private.
+// Only locally assigned descriptions and numeric status codes may leave
+// the parser. Provider messages, stderr and HTTP bodies can contain secrets.
+type harnessProblem string
+
+const incompleteAnswer harnessProblem = "Ответ прервался до завершения работы"
+
+func (p harnessProblem) Error() string { return string(p) }
+
+func harnessFailure(readErr, waitErr error) string {
+	var problem harnessProblem
+	if errors.As(readErr, &problem) && problem != incompleteAnswer {
+		return problem.Error()
+	}
+	var exit *exec.ExitError
+	if errors.As(waitErr, &exit) && exit.ExitCode() > 0 {
+		return fmt.Sprintf("Программа завершилась с кодом %d без подтверждённого ответа", exit.ExitCode())
+	}
+	if problem != "" {
+		return problem.Error()
+	}
+	return "Не удалось подтвердить ответ"
+}
+
+func harnessAction(tool string) string {
+	switch tool {
+	case "read", "edit", "write", "grep", "glob", "bash", "list", "skill":
+		return tool
+	case "tool_search":
+		return "lookup"
+	case "read_file", "read_many_files":
+		return "read"
+	case "write_file":
+		return "write"
+	case "apply_patch", "edit_file", "replace":
+		return "edit"
+	case "list_directory":
+		return "list"
+	case "grep_search", "search_file_content":
+		return "grep"
+	case "run_shell_command":
+		return "bash"
+	}
+	return "tool"
+}
+
+// Streamed assistant messages declare tools. Only a corresponding user
+// tool_result is evidence that the call finished. Keep the untrusted payload
+// out of progress descriptions, including paths, tool IDs and provider text.
+type harnessCalls struct {
+	step    int
+	pending map[string]string
+}
+
+func (h *harnessCalls) observe(kind, subtype string, raw json.RawMessage, progress func(int, string)) {
+	if progress == nil {
+		return
+	}
+	if kind == "system" && subtype == "init" && h.step == 0 {
+		h.step = 1
+		progress(h.step, "start")
+		return
+	}
+	if kind != "assistant" && kind != "user" {
+		return
+	}
+	var msg struct {
+		Content []struct {
+			Type, ID, Name string
+			Input          json.RawMessage
+			ToolUseID      string `json:"tool_use_id"`
+			IsError        bool   `json:"is_error"`
+		}
+	}
+	if json.Unmarshal(raw, &msg) != nil {
+		return
+	}
+	if h.step == 0 {
+		h.step = 1
+	}
+	for _, part := range msg.Content {
+		if kind == "assistant" && part.Type == "tool_use" && part.ID != "" && len(h.pending) < 128 {
+			if h.pending == nil {
+				h.pending = make(map[string]string)
+			}
+			name := part.Name
+			if name == "tool_call" {
+				// Deferred tools have their actual name inside the wrapper.
+				var call struct{ Name string }
+				if json.Unmarshal(part.Input, &call) == nil {
+					name = call.Name
+				}
+			}
+			h.pending[part.ID] = harnessAction(name)
+		}
+		if kind == "user" && part.Type == "tool_result" {
+			action, found := h.pending[part.ToolUseID]
+			if !found {
+				continue
+			}
+			delete(h.pending, part.ToolUseID)
+			if part.IsError {
+				action += "_error"
+			}
+			progress(h.step, action)
+			if len(h.pending) == 0 {
+				h.step++
+				progress(h.step, "start")
+			}
+		}
+	}
+}
+
 func harnessOutput(reader io.Reader, id string) (harnessAnswer, error) {
+	return readHarnessOutput(reader, id, nil)
+}
+
+func readHarnessOutput(reader io.Reader, id string, progress func(int, string)) (harnessAnswer, error) {
 	var text strings.Builder
 	complete := false
 	var result harnessAnswer
+	var calls harnessCalls
 	usage := &result.Usage
 	limited := &io.LimitedReader{R: reader, N: (16 << 20) + 1}
 	scan := bufio.NewScanner(limited)
@@ -194,9 +353,12 @@ func harnessOutput(reader io.Reader, id string) (harnessAnswer, error) {
 			Type, Result, Subtype string
 			IsError               bool `json:"is_error"`
 			Turns                 int  `json:"num_turns"`
+			Error                 json.RawMessage
+			Message               json.RawMessage
 			Part                  struct {
-				Text, Reason string
-				Tokens       struct {
+				Text, Reason, Tool string
+				State              struct{ Status string }
+				Tokens             struct {
 					Input, Output int64
 					Cache         struct{ Read, Write int64 }
 				}
@@ -211,18 +373,47 @@ func harnessOutput(reader io.Reader, id string) (harnessAnswer, error) {
 			if strings.TrimSpace(scan.Text()) == "" {
 				continue
 			}
-			return harnessAnswer{}, errors.New("malformed harness output")
+			return harnessAnswer{}, harnessProblem("Не удалось прочитать формат ответа")
 		}
 		if ev.Type == "" || ev.Type == "error" || ev.IsError {
-			return harnessAnswer{}, errors.New("harness error")
+			var failure struct {
+				Name string
+				Data struct{ StatusCode int }
+			}
+			_ = json.Unmarshal(ev.Error, &failure)
+			if code := failure.Data.StatusCode; code >= 400 && code <= 599 {
+				return harnessAnswer{}, harnessProblem(fmt.Sprintf("Сервер модели вернул ошибку HTTP %d", code))
+			}
+			switch failure.Name {
+			case "ContextOverflowError":
+				return harnessAnswer{}, harnessProblem("Запрос не поместился в контекст модели")
+			case "ProviderAuthError":
+				return harnessAnswer{}, harnessProblem("Сервер модели отклонил авторизацию")
+			case "APIError":
+				return harnessAnswer{}, harnessProblem("Не удалось получить ответ от сервера модели")
+			}
+			return harnessAnswer{}, harnessProblem("Агент сообщил об ошибке при выполнении задания")
 		}
 		if complete && (ev.Type == "step_finish" || ev.Type == "result" || ev.Type == "step_start" || ev.Type == "text" || ev.Type == "assistant" || ev.Type == "tool_use") {
-			return harnessAnswer{}, errors.New("duplicate harness completion")
+			return harnessAnswer{}, harnessProblem("Получено несколько завершений одного ответа")
 		}
 		if id == "opencode" {
 			switch ev.Type {
 			case "step_start":
 				text.Reset()
+				if progress != nil {
+					progress(result.Steps+1, "start")
+				}
+			case "tool_use":
+				if progress != nil {
+					action := harnessAction(ev.Part.Tool)
+					switch ev.Part.State.Status {
+					case "completed":
+						progress(result.Steps+1, action)
+					case "error":
+						progress(result.Steps+1, action+"_error")
+					}
+				}
 			case "text":
 				text.WriteString(ev.Part.Text)
 			case "step_finish":
@@ -230,11 +421,13 @@ func harnessOutput(reader io.Reader, id string) (harnessAnswer, error) {
 				switch ev.Part.Reason {
 				case "stop", "":
 					complete = true
+				case "length":
+					return harnessAnswer{}, harnessProblem("Модель исчерпала лимит токенов ответа")
 				case "tool-calls":
 					complete = false
 					text.Reset()
 				default:
-					return harnessAnswer{}, errors.New("incomplete harness step")
+					return harnessAnswer{}, harnessProblem("Модель не завершила шаг")
 				}
 				// This runner reports uncached input separately. The shared
 				// prompt count includes both reads and writes to the cache.
@@ -243,9 +436,15 @@ func harnessOutput(reader io.Reader, id string) (harnessAnswer, error) {
 				usage.CachedTokens += tok.Cache.Read
 				usage.CompletionTokens += tok.Output
 			}
-		} else if id == "qwen-code" && ev.Type == "result" {
+		} else if id == "qwen-code" {
+			if ev.Type != "result" {
+				if !complete {
+					calls.observe(ev.Type, ev.Subtype, ev.Message, progress)
+				}
+				continue
+			}
 			if ev.Subtype != "" && ev.Subtype != "success" {
-				return harnessAnswer{}, errors.New("harness failed")
+				return harnessAnswer{}, harnessProblem("Агент сообщил об ошибке при выполнении задания")
 			}
 			complete = true
 			result.Steps = ev.Turns
@@ -256,21 +455,21 @@ func harnessOutput(reader io.Reader, id string) (harnessAnswer, error) {
 			usage.CachedTokens = ev.Usage.Cached
 		}
 		if text.Len() > 1<<20 {
-			return harnessAnswer{}, errors.New("harness output limit")
+			return harnessAnswer{}, harnessProblem("Ответ превысил допустимый размер")
 		}
 	}
 	if err := scan.Err(); err != nil {
 		return harnessAnswer{}, err
 	}
 	if limited.N == 0 {
-		return harnessAnswer{}, errors.New("harness stream too large")
+		return harnessAnswer{}, harnessProblem("Поток данных превысил допустимый размер")
 	}
 	if !complete {
-		return harnessAnswer{}, errors.New("incomplete harness result")
+		return harnessAnswer{}, incompleteAnswer
 	}
 	result.Text = strings.TrimSpace(text.String())
 	if result.Text == "" {
-		return harnessAnswer{}, errors.New("empty harness result")
+		return harnessAnswer{}, harnessProblem("Модель вернула пустой ответ")
 	}
 	return result, nil
 }

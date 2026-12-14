@@ -85,11 +85,22 @@
     return state.runs.find((r) => r.id === state.selectedRunId) || state.runs[0];
   }
 
+  const hasDatasets = () => state.catalog.some(b => b.count);
+  const compatible = r => !hasDatasets() || r?.benchmarks?.every(id => suiteDef(id).count);
+  const english = () => window.amLocale === 'en-US';
+  const tasksLabel = n => english() ? n + (n === 1 ? ' task' : ' tasks') : ruPlural(n, 'задание', 'задания', 'заданий');
+  const totalTasks = r => (r.benchmarks || []).reduce((n, id) => n + (r.counts?.[id] || 1), 0);
+  const repeatSettings = r => hasDatasets() ? {task_limit:r.task_limit || 20, repeats:r.repeats || 1, judge_id:r.judge_id, max_steps:r.max_steps, versions:r.versions} : {};
+  const attempts = r => totalTasks(r) * (r.repeats || 1);
+
   function comparable(a, b) {
     return a && b && a.id !== b.id && a.status === 'completed' && b.status === 'completed'
       && (a.grader_version || 1) === (b.grader_version || 1)
       && a.benchmarks?.length > 0 && a.benchmarks.length === b.benchmarks?.length
-      && a.benchmarks.every(id => b.benchmarks.includes(id));
+      && (a.repeats || 1) === (b.repeats || 1)
+      && (a.judge_id || '') === (b.judge_id || '') && (a.max_steps || 0) === (b.max_steps || 0)
+      && a.benchmarks.every(id => a.versions?.[id] === b.versions?.[id])
+      && a.benchmarks.every(id => b.benchmarks.includes(id) && a.counts?.[id] === b.counts?.[id]);
   }
 
   function compareRun() {
@@ -118,10 +129,11 @@
       if (category && category !== 'all' && (!def || def.category !== category)) continue;
       const v = run.scores[bid]?.[pid];
       if (!Number.isFinite(v)) return null;
+      // Give each benchmark equal weight, even for a full run.
       sum += v;
       cnt++;
     }
-    return cnt ? Math.round(sum / cnt) : null;
+    return cnt ? (run.grader_version >= 4 ? sum / cnt : Math.round(sum / cnt)) : null;
   }
 
   const statusLabels = { running: 'Выполняется', cancelled: 'Остановлен', interrupted: 'Прерван', partial: 'Неполные результаты', failed: 'Нет результатов' };
@@ -129,6 +141,18 @@
   function coverage(run, pid) {
     if (run.status === 'unverified') return '';
     const ids = run.benchmarks || [];
+    if (run.grader_version >= 4) {
+      const result = ids.map(id => run.outcomes?.[id]?.[pid]);
+      const sum = key => result.reduce((n, item) => n + (item?.[key] || 0), 0);
+      const total = attempts(run);
+      const complete = total === sum('scored');
+      const n = sum(complete ? 'solved' : 'scored');
+      const errors = sum('errors');
+      const mean = complete && run.status === 'completed' ? avgScore(run, pid, 'all') : null;
+      if (Number.isFinite(mean)) return 'pass@1 ' + scoreLabel(mean);
+      if (english()) return (complete ? 'solved ' : 'scored ') + n + ' of ' + total + (errors ? ', errors ' + errors : '');
+      return (complete ? 'решено ' : 'оценено ') + n + ' из ' + total + (errors ? ', ошибок ' + errors : '');
+    }
     const scored = ids.filter(id => Number.isFinite(run.scores?.[id]?.[pid])).length;
     if (run.grader_version >= 3 && run.status === 'completed' && scored === ids.length) {
       // Partial credit affects the mean score, but only a full solution passes.
@@ -140,7 +164,8 @@
   }
 
   function suiteDef(id) {
-    return state.catalog.find((b) => b.id === id) || { id, name: id, desc: '', category: 'coding' };
+    const privateName = {'gpqa-diamond':'GPQA Diamond','hle-mc':'HLE (Text MC)','hle-text':'HLE (Text)','hle-choice':'HLE (MC)','hle-full':'HLE'}[id?.split('~')[0]];
+    return state.catalog.find((b) => b.id === id) || { id, name: privateName || id, desc: '', category: privateName ? 'knowledge' : 'coding' };
   }
 
   function syncSelects() {
@@ -257,6 +282,8 @@
 
   let scorePercent, signedChange;
   function scoreLabel(value) {
+    if (value >= 99.95 && value < 100) return '<' + scorePercent.format(1);
+    if (value > 0 && value < 0.05) return '<' + scorePercent.format(0.001);
     return scorePercent.format(value / 100);
   }
 
@@ -300,7 +327,7 @@
       const def = suiteDef(bid);
       const group = el('div', 'am-bench-group');
       const head = el('div', 'am-bench-group-head');
-      head.append(el('span', 'am-bench-group-name', def.name), el('span', 'am-bench-group-desc', def.desc));
+      head.append(el('span', 'am-bench-group-name', def.name + (run.counts?.[bid] ? ' — ' + tasksLabel(run.counts[bid]) : '')), el('span', 'am-bench-group-desc', tr(def.desc)));
       group.append(head);
 
       const rows = el('div', 'am-bench-rows');
@@ -323,12 +350,19 @@
         track.append(fill);
 
         const valCell = el('span', 'am-bench-bar-val', scoreLabel(val));
+        const outcome = run.outcomes?.[bid]?.[p.id];
+        if (outcome) {
+          row.title = (english() ? 'Solved ' : 'Решено ') + outcome.solved + '/' + outcome.scored
+            + (run.repeats > 1 && outcome.any_pass != null ? ', pass@' + run.repeats + ' ' + scoreLabel(100 * outcome.any_pass / run.counts[bid]) : '')
+            + (Number.isFinite(outcome.mean_points) ? (english() ? ', mean points ' : ', средний балл ') + scoreLabel(outcome.mean_points) : '')
+            + (outcome.timeouts ? (english() ? ', timed out ' : ', не успели ') + outcome.timeouts : '');
+        }
         valCell.style.color = colors.get(p.id);
         row.append(lbl);
         const prev = cmp?.scores?.[bid]?.[p.id];
         if (Number.isFinite(prev)) appendChange(row, val - prev, ' ' + tr('п. п.'));
         const limit = run.timeouts?.[bid]?.[p.id];
-        if (val === 0 && Number.isInteger(limit) && limit > 0) {
+        if ((!outcome || outcome.timeouts === outcome.scored) && val === 0 && Number.isInteger(limit) && limit > 0) {
           row.append(el('span', 'am-bench-timeout am-muted', messages.timeoutLabel(limit, true)), valCell);
         } else {
           row.append(track, valCell);
@@ -364,12 +398,23 @@
       c.append(el('span', 'am-bench-summary-label', label), number, caption);
       summaryStrip.append(c);
     };
-    addBest('Средняя оценка', parts, p => avgScore(run, p.id, 'all'));
-    addBest('Программирование', parts, p => avgScore(run, p.id, 'coding'));
-    addBest('Harness Kotel', parts, p => avgScore(run, p.id, 'kotel'));
+    if (run.grader_version >= 4) {
+      summaryStrip.classList.add('am-bench-dataset-summary');
+      addBest(tr('Среднее по наборам') + ' (pass@1)', parts, p => avgScore(run, p.id, 'all'));
+      if (run.repeats > 1) {
+        const mean = (p, key) => run.benchmarks.reduce((n, id) =>
+          n + 100 * run.outcomes?.[id]?.[p.id]?.[key] / run.counts?.[id], 0) / run.benchmarks.length;
+        addBest('pass@' + run.repeats, parts, p => mean(p, 'any_pass'));
+        addBest(tr('Все попытки успешны'), parts, p => mean(p, 'stable'));
+      }
+    } else {
+      addBest('Средняя оценка', parts, p => avgScore(run, p.id, 'all'));
+      addBest('Программирование', parts, p => avgScore(run, p.id, 'coding'));
+      if (!hasDatasets()) addBest('Harness Kotel', parts, p => avgScore(run, p.id, 'kotel'));
+    }
     addBest('Скорость', parts, p => {
       const perf = run.perf?.[p.id];
-      if (perf?.gen_samples !== undefined && perf.gen_samples !== run.benchmarks.length) return null;
+      if (perf?.gen_samples !== undefined && perf.gen_samples !== attempts(run)) return null;
       return perf?.gen_tok_s || null;
     }, 'speed');
     addBest('Локальная модель', parts.filter(p => p.local), p => avgScore(run, p.id, 'all'), 'local');
@@ -434,6 +479,65 @@
     host.append(card);
   }
 
+  function showTrials(run, host) {
+    const details = el('div', 'am-card am-bench-chart-card');
+    const content = el('div', 'am-bench-rows');
+    const controls = el('div', 'am-actions');
+    const previous = el('button', '', tr('Назад'));
+    const next = el('button', '', tr('Далее'));
+    const range = el('span', 'am-small am-muted');
+    controls.append(range, previous, next);
+    details.append(content, controls);
+    host.after(details);
+    async function read(offset) {
+      previous.disabled = next.disabled = true;
+      try {
+        const url = '/api/benchmarks/run-report?id=' + encodeURIComponent(run.id) + '&offset=' + offset;
+        const {result} = await bridge().api(url);
+        if (!details.isConnected || result?.id !== run.id) return;
+        const rows = result.trials || [];
+        content.replaceChildren();
+        for (const t of rows) {
+          const row = el('details', 'am-bench-trial');
+          const title = el('summary', 'am-small');
+          const name = suiteDef(t.benchmark_id).name + (t.case_id ? ', ' + t.case_id : '');
+          const model = run.participants.find(p => p.id === t.participant_id);
+          const label = model ? participantLabel(model).full : t.participant_label;
+          const time = (t.duration_ms / 1000).toLocaleString(window.amLocale, {maximumFractionDigits:1}) + ' ' + tr('с');
+          const timeout = t.status === 'failed' && t.error_text?.startsWith('benchmark trial time limit');
+          const stateLabel = timeout ? tr('Время истекло') : tr(({passed:'Решено', failed:'Не решено', error:'Ошибка', cancelled:'Остановлено'})[t.status] || 'Нет данных');
+          title.textContent = [name, label, run.repeats > 1 ? tr('Попытка') + ' ' + t.attempt : '', stateLabel, time].filter(Boolean).join(', ');
+          const metrics = [tr('Шагов') + ' ' + t.steps, tr('Ввод') + ' ' + t.input_tokens, tr('Вывод') + ' ' + t.output_tokens];
+          if (t.status === 'passed' || t.status === 'failed') metrics.unshift(tr('Баллы') + ' ' + scoreLabel(t.score));
+          if (t.cost_usd > 0) metrics.push('$' + t.cost_usd.toFixed(4));
+          row.append(title, el('div', 'am-small am-muted', metrics.join(', ')));
+          if (t.question) row.append(el('div', 'am-small am-bench-question', t.question));
+          if (t.status === 'error') row.append(el('span', 'am-small am-status-bad', messages.cause(t.error_text, model || {}) || tr('Не удалось выполнить задание')));
+          if (t.verifier_note && t.status === 'failed') row.append(el('span', 'am-small am-muted', verificationText(t.verifier_note)));
+          content.append(row);
+        }
+        range.textContent = rows.length ? (offset + 1) + '–' + (offset + rows.length) : tr('Нет данных');
+        previous.disabled = !offset;
+        next.disabled = !result.next_offset;
+        previous.onclick = () => read(Math.max(0, offset - 50));
+        next.onclick = () => read(result.next_offset);
+        details.scrollIntoView({block:'start'});
+      } catch (err) {
+        details.remove();
+        bridge().showError(err);
+      }
+    }
+    read(0);
+    return details;
+  }
+
+  function verificationText(note) {
+    const counts = /^(\d+\/\d+) checks$/.exec(note);
+    if (counts) return tr('Пройдено проверок') + ' ' + counts[1];
+    return tr(({'judge rejected':'Судья не засчитал ответ', 'invalid answer.json':'Неверный формат ответа', 'invalid answer':'Неверный формат ответа',
+      'required result file missing':'Агент не сохранил ответ'})[note] || 'Не решено');
+  }
+
   function renderHistory() {
     const host = $('bench-panel-history');
     if (!host) return;
@@ -452,11 +556,23 @@
         el('span', 'am-bench-run-meta', formatDate(r.created_at)),
       );
       if (r.kotel_version) title.append(el('span', 'am-badge', r.kotel_version));
-      title.append(el('span', 'am-badge', ruPlural((r.benchmarks || []).length, 'бенчмарк', 'бенчмарка', 'бенчмарков')));
+      title.append(el('span', 'am-badge', r.counts ? tasksLabel(totalTasks(r)) + (r.repeats > 1 ? ' × ' + r.repeats : '') : ruPlural((r.benchmarks || []).length, 'бенчмарк', 'бенчмарка', 'бенчмарков')));
       title.append(el('span', 'am-badge', r.grader_version >= 2 ? 'Правила ' + r.grader_version : 'Архивная оценка (правила 1)'));
       if (statusLabels[r.status]) title.append(el('span', 'am-badge', statusLabels[r.status]));
 
       info.append(title);
+      if (r.versions) {
+        const details = el('details', 'am-small am-muted');
+        details.append(el('summary','',tr('Версии наборов и параметры')));
+        for (const [id, version] of Object.entries(r.versions)) {
+          const line = el('div','',suiteDef(id).name + ', ' + version.slice(0, 8));
+          line.title = version;
+          details.append(line);
+        }
+        if (r.judge_label) details.append(el('div','',tr('Модель-судья') + ' — ' + r.judge_label));
+        if (r.max_steps) details.append(el('div','',tr('Шагов Kotel Harness') + ' — ' + r.max_steps));
+        info.append(details);
+      }
       if (r.note && r.note.trim() !== r.profile_name?.trim()) info.append(el('div', 'am-bench-run-meta', r.note));
       const colors = participantColorMap(r);
       for (const p of r.participants || []) {
@@ -486,7 +602,7 @@
       rerunBtn.disabled = !!state.active;
       rerunBtn.addEventListener('click', () => {
         startRealRun({
-          profile_id: r.profile_id || '',
+          ...repeatSettings(r), profile_id: r.profile_id || '',
           profile_name: r.profile_name,
           note: `Повтор от ${formatDate(r.created_at)}`,
           participant_ids: (r.participants || []).map((p) => p.id),
@@ -494,7 +610,28 @@
         });
       });
       actions.append(openBtn);
-      if (!state.source) actions.append(rerunBtn);
+      if (!state.source && r.grader_version >= 4 && r.status !== 'running') {
+        const toggle = el('button', '', tr('Задания'));
+        toggle.setAttribute('aria-expanded', 'false');
+        let details;
+        toggle.onclick = () => {
+          if (details?.isConnected) details.remove();
+          else details = showTrials(r, card);
+          toggle.setAttribute('aria-expanded', String(details.isConnected));
+        };
+        actions.append(toggle);
+      }
+      if (!state.source && compatible(r)) actions.append(rerunBtn);
+      if (!state.source && r.status !== 'running' && state.active?.run_id !== r.id) {
+        const remove = el('button', '', tr('Удалить'));
+        remove.onclick = () => bridge().askConfirm(tr('Удалить результат бенчмарка?'),
+          (r.profile_name || formatDate(r.created_at)) + '. ' + tr('Сводка и результаты всех заданий будут удалены. Профиль сохранится.'),
+          tr('Удалить'), async () => {
+            await bridge().postAPI('/api/benchmarks/run-delete', {id:r.id});
+            await refreshState();
+          });
+        actions.append(remove);
+      }
       card.append(info, actions);
       list.append(card);
     }
@@ -522,7 +659,7 @@
       const title = el('div', 'am-bench-run-title');
       title.append(
         el('span', '', p.name),
-        el('span', 'am-badge', ruPlural((p.benchmarks || []).length, 'бенчмарк', 'бенчмарка', 'бенчмарков')),
+        el('span', 'am-badge', hasDatasets() ? tasksLabel(plannedTasks(p.benchmarks, p.task_limit || 20)) + (p.repeats > 1 ? ' × ' + p.repeats : '') : ruPlural((p.benchmarks || []).length, 'бенчмарк', 'бенчмарка', 'бенчмарков')),
         el('span', 'am-badge', ruPlural((p.participants || []).length, 'модель', 'модели', 'моделей')),
       );
       const names = (p.participants || [])
@@ -533,10 +670,10 @@
       const actions = el('div', 'am-actions');
       const runBtn = el('button', '', 'Повторить');
       runBtn.type = 'button';
-      runBtn.disabled = !!state.active;
+      runBtn.disabled = !!state.active || !compatible(p);
       runBtn.addEventListener('click', () => {
         startRealRun({
-          profile_id: p.id,
+          ...repeatSettings(p), profile_id: p.id,
           profile_name: p.name,
           note: 'Повтор профиля',
           participant_ids: p.participants || [],
@@ -579,7 +716,7 @@
     $('bench-cat-wrap').hidden = state.mode !== 'bars' || !controls;
     const rerunBtn = $('bench-rerun-btn');
     if (rerunBtn) {
-      rerunBtn.hidden = !controls || !!state.source;
+      rerunBtn.hidden = !controls || !!state.source || !compatible(currentRun());
       rerunBtn.disabled = !!state.active;
     }
     const newBtn = $('bench-new-btn');
@@ -634,7 +771,10 @@
     const modelsText = more > 0 ? labels.join(', ') + ' ' + tr('и ещё {n}').replace('{n}', more)
       : labels.join(' ' + tr('и') + ' ');
     let scope;
-    if (tasks.length === 1) scope = tasks[0].getAttribute('aria-label');
+    if (hasDatasets()) {
+      const count = plannedTasks(tasks.map(item => item.value), sizeLimit());
+      scope = (tasks.length === 1 ? tasks[0].getAttribute('aria-label') + ', ' : '') + tasksLabel(count);
+    } else if (tasks.length === 1) scope = tasks[0].getAttribute('aria-label');
     else if (preset && preset.value !== 'all') scope = preset.text;
     else scope = window.amLocale === 'en-US' ? tasks.length + ' tasks' : ruPlural(tasks.length, 'задание', 'задания', 'заданий');
     return modelsText + ' — ' + scope;
@@ -653,6 +793,18 @@
     const subject = groups === count ? ruPlural(count, 'модель', 'модели', 'моделей')
       : ruPlural(count, 'вариант', 'варианта', 'вариантов') + (groups === 1 ? ' одной модели' : ' моделей');
     return 'Проверим ' + subject + ' на ' + ruPlural(benchmarks, 'бенчмарке', 'бенчмарках', 'бенчмарках');
+  }
+
+  function sizeLimit() {
+    const value = $('bench-size').value;
+    return value === 'custom' ? Number($('bench-count').value) : Number(value);
+  }
+
+  function plannedTasks(ids, limit) {
+    return ids.reduce((n, id) => {
+      const capacity = suiteDef(id).count || 1;
+      return n + (limit === -1 ? capacity : Math.min(capacity, limit));
+    }, 0);
   }
 
   function updateCreateSummary() {
@@ -683,17 +835,57 @@
     if (sum) sum.textContent = createSummary(models, bCount);
     const btn = $('bench-create-start');
     if (btn) btn.disabled = mCount === 0 || bCount === 0;
+    if (!hasDatasets()) return;
+    const ids = selected.map(n => n.value).sort();
+    const hle = ids.map(suiteDef).find(isHLE);
+    const people = models.map(c => state.participants.find(p => p.id === c.value)).filter(Boolean);
+    const steps = people.some(p => p.work);
+    $('bench-steps-field').hidden = !steps;
+    $('bench-hle-field').hidden = !hle || $('bench-hle').options.length < 2;
+    $('bench-judge-field').hidden = !hle?.judge;
+    const judge = state.participants.find(p => p.id === state.judgeID && p.available && canJudge(p));
+    const judgeLink = $('bench-judge');
+    judgeLink.textContent = judge ? judgeLabel(judge) : state.judgeID ? tr('Недоступна') : tr('Выбрать');
+    judgeLink.title = judge ? judgeLabel(judge) : state.judgeLabel || tr('Выберите модель-судью для HLE');
+    const reason = $('bench-judge-note');
+    reason.hidden = !hle?.judge && !hle?.images;
+    reason.textContent = [hle?.images ? tr('Перед первым изображением Котёл проверит зрение локальной модели.') : '',
+      hle?.judge ? tr('Судья получит вопросы и ответы. Его вызовы оплачиваются по тарифу выбранной модели.') : ''].filter(Boolean).join(' ');
+    bridge().syncSelects();
+    const quantity = $('bench-count');
+    const limit = sizeLimit();
+    const capacity = Math.max(1, ...ids.map(id => suiteDef(id).count));
+    quantity.hidden = $('bench-size').value !== 'custom';
+    quantity.min = 1;
+    quantity.max = capacity;
+    if (!quantity.hidden && bCount && (!quantity.value || !quantity.validity.valid)) {
+      sum.textContent = (english() ? 'Choose a task count from ' : 'Укажите число заданий от ') + 1 + (english() ? ' to ' : ' до ') + capacity;
+      btn.disabled = true;
+      return;
+    }
+    const tasks = plannedTasks(ids, limit);
+    const counts = new Map(ids.map(id => [id, plannedTasks([id], limit)]));
+    for (const item of suites) {
+      const badge = item.parentNode.querySelector('.am-muted');
+      if (badge) badge.textContent = (counts.get(item.value) || 0) + ' / ' + suiteDef(item.value).count;
+    }
+    if (mCount && tasks) {
+      const unsupported = hle?.images && people.find(p => !canJudge(p) || ['qwen4_fast','strata'].includes(p.engine));
+      if (unsupported || (hle?.judge && !judge)) {
+        sum.textContent = unsupported ? unsupported.label + ' — ' + tr('нет передачи изображений. Выберите текстовый режим HLE') : tr('Выберите модель-судью для HLE');
+        btn.disabled = true;
+        return;
+      }
+      const total = tasks * mCount * Number($('bench-repeats').value);
+      sum.textContent = (english() ? 'Models selected: ' : 'Выбрано моделей — ') + mCount + (english() ? ', tasks each: ' : ', заданий на каждую — ') + tasks
+        + (english() ? '. Total runs: ' : '. Всего запусков — ') + total.toLocaleString(window.amLocale);
+    }
   }
 
-  function createGroup(host, title, icon) {
+  function createGroup(host, title) {
     const group = el('div', 'am-bench-choice-group');
     group.setAttribute('role', 'group');
     group.setAttribute('aria-label', title);
-    const heading = el('div', 'am-bench-choice-group-title');
-    if (icon) heading.append(icon);
-    heading.title = title;
-    heading.append(el('span', '', title));
-    group.append(heading);
     host.append(group);
     return group;
   }
@@ -787,7 +979,7 @@
     }
     for (const p of state.participants) {
       // Older supervisors identified a network endpoint only in its ID.
-      const peer = p.choice?.peer || (p.id.startsWith('netlocal:') ? p.id.split(':')[1] : '');
+      const peer = participantPeer(p);
       if (!groups.has(peer)) groups.set(peer, {name: p.computer || peer, items: []});
       const group = groups.get(peer);
       if (!peer && p.computer) group.name = p.computer;
@@ -817,7 +1009,11 @@
       const defaults = !refreshing && (initial || (scope !== '*' && !selected.size));
       for (const {name, items} of visible) {
         if (!items.length) continue;
-        const group = createGroup(host, name, bridge().computerIcon());
+        const group = createGroup(host, name);
+        const heading = el('div', 'am-bench-choice-group-title');
+        heading.title = name;
+        heading.append(bridge().computerIcon(), el('span', '', name));
+        group.append(heading);
         const variants = new Map();
         for (const p of items) {
           const manual = p.harness || p.choice?.additional || /^(xhigh|max|ultra)$/i.test(p.choice?.level);
@@ -853,7 +1049,21 @@
     }
   }
 
+  const hleNames = {'hle-mc':'Текст с выбором', 'hle-text':'Только текст', 'hle-choice':'Выбор ответа', 'hle-full':'Весь набор'};
+  const judgeLabel = p => p.label + (p.computer ? ' (' + p.computer + ')' : '');
+  const participantPeer = p => p.choice?.peer || (p.id.startsWith('netlocal:') ? p.id.split(':')[1] : '');
+  const isHLE = b => b.id.startsWith('hle-');
+  const canJudge = p => p.provider === 'codex' || p.local && (!p.harness || p.harness === 'kotel');
   function renderCreateModal() {
+    $('bench-steps').value = '0';
+    for (const field of $('bench-extra-options').children) field.hidden = true;
+    const hleOptions = state.catalog.filter(isHLE);
+    $('bench-hle').replaceChildren(...hleOptions.map(b => new Option(tr(hleNames[b.id.split('~')[0]] || b.desc) + ' (' + b.count + ')', b.id)));
+    $('bench-size-field').hidden = $('bench-repeats-field').hidden = !hasDatasets();
+    $('bench-size').value = '20';
+    $('bench-repeats').value = '1';
+    $('bench-count').value = '100';
+    $('bench-count').hidden = true;
     renderComputerPicker();
     const sHost = $('bench-create-suites');
     sHost.replaceChildren();
@@ -862,16 +1072,42 @@
     for (const cat of state.categories.filter((c) => c.id !== 'all')) {
       const items = state.catalog.filter((b) => b.category === cat.id);
       if (!items.length) continue;
-      const label = cat.id === 'kotel' ? 'Kotel' : tr(cat.label);
-      preset.append(new Option(label, cat.id));
-      const group = createGroup(sHost, label);
+      const category = cat.id === 'kotel' ? 'Kotel' : tr(cat.label);
+      preset.append(new Option(category, cat.id));
+      const group = createGroup(sHost, category);
       for (const b of items) {
+        if (isHLE(b) && b.id !== $('bench-hle').value) continue;
         const row = el('div', 'am-bench-choice-row');
-        const control = choiceSwitch(b.id, b.name, true);
+        const name = isHLE(b) && hleOptions.length > 1 ? 'Humanity’s Last Exam' : b.name;
+        const control = choiceSwitch(b.id, name, true);
+        if (isHLE(b)) control.dataset.hle = '1';
         control.dataset.cat = b.category;
-        row.append(el('span', '', b.name), control);
+        const details = el('div', 'am-access-text');
+        const title = el('span', 'am-access-title', name);
+        if (b.count) {
+          details.title = tr(b.desc);
+          title.append(el('span', 'am-muted'));
+        }
+        details.append(title, el('span', 'am-access-note', category));
+        row.append(details, control);
         group.append(row);
       }
+    }
+    if (hasDatasets()) {
+      const sources = el('details', 'am-small am-muted');
+      sources.append(el('summary', '', tr('Источники и лицензии')));
+      sources.ontoggle = async () => {
+        if (!sources.open || sources.childElementCount > 1) return;
+        const body = el('div', 'am-bench-question', '…');
+        sources.append(body);
+        try {
+          const res = await bridge().api('/api/benchmarks?licenses=1');
+          body.textContent = res.result || res.error;
+        } catch (err) {
+          body.textContent = err.message;
+        }
+      };
+      sHost.append(sources);
     }
     if (!sHost.childElementCount) {
       sHost.append(el('p', 'am-small am-muted', 'Список бенчмарков не загружен.'));
@@ -909,7 +1145,7 @@
       if (request !== sourceRequest || !state.source) return;
       if (!Array.isArray(res?.result?.runs)) throw Error('missing results');
       formatParticipants(res.result.runs);
-      state.remoteRuns.push(...res.result.runs);
+      state.remoteRuns.push(...res.result.runs.filter(visibleRun));
       state.next = res.result.next || '';
       if (!state.selectedRunId) state.selectedRunId = state.remoteRuns[0]?.id || '';
     } catch (_) {
@@ -938,6 +1174,8 @@
 
   // The old background client counts failed launches as scored zeroes.
   // Only ask for individual trials for the selected local report, never the archive.
+  const visibleRun = r => !hasDatasets() || r.grader_version >= 4;
+
   function localHistory(runs) {
     const previous = new Map(state.localRuns.map(r => [r.id, r]));
     return runs.map(r => {
@@ -968,18 +1206,23 @@
     if (!data) return;
     const pickerOpen = $('bench-create-dialog')?.open;
     const prior = pickerOpen && JSON.stringify([state.computers, state.participants]);
+    state.judgeID = data.judge_id || '';
+    state.judgeLabel = data.judge_label || '';
     state.categories = Array.isArray(data.categories) ? data.categories : [];
     state.catalog = Array.isArray(data.catalog) ? data.catalog : [];
     state.participants = Array.isArray(data.participants) ? data.participants : [];
-    state.profiles = Array.isArray(data.profiles) ? data.profiles : [];
-    state.localRuns = Array.isArray(data.runs) ? localHistory(data.runs) : [];
+    state.profiles = Array.isArray(data.profiles) ? data.profiles.filter(compatible) : [];
+    state.localRuns = Array.isArray(data.runs) ? localHistory(data.runs.filter(visibleRun)) : [];
     state.sources = Array.isArray(data.sources) ? data.sources : [];
     state.computers = Array.isArray(data.computers) ? data.computers : state.sources;
     if (state.source && !state.sources.some(p => p.peer === state.source)) selectSource('');
     formatParticipants([state, ...state.localRuns]);
     trackRun(data.active || null);
     state.loaded = true;
-    if (pickerOpen && prior !== JSON.stringify([state.computers, state.participants])) renderComputerPicker(true);
+    if (pickerOpen) {
+      if (prior !== JSON.stringify([state.computers, state.participants])) renderComputerPicker(true);
+      else updateCreateSummary();
+    }
 
     if (!state.selectedRunId || !state.runs.some((r) => r.id === state.selectedRunId)) {
       state.selectedRunId = state.runs[0]?.id || '';
@@ -1092,7 +1335,7 @@
         state.hiddenParticipants.clear();
         trackRun(res.result.active || {
           run_id: run.id, profile_name: run.profile_name, done_trials: 0,
-          total_trials: payload.participant_ids.length * payload.benchmark_ids.length,
+          total_trials: payload.participant_ids.length * attempts(run),
         });
         if ($('bench-dialog').open) setMode('bars');
       }
@@ -1135,11 +1378,232 @@
     bridge()?.placeNoticesLayer?.();
   }
 
+  const packRoute = '/api/benchmarks/datasets';
+  let packBusy = '', selectedPack, packRender = 0;
+
+  async function changePack(item, op, body = {}) {
+    if (packBusy) return;
+    packBusy = item.key;
+    const api = bridge();
+    const path = packRoute + '?key=' + item.key + '&op=';
+    let polling = false;
+    async function poll() {
+      if (polling) return;
+      polling = true;
+      try {
+        const status = await api.api(packRoute + '?progress=1');
+        const note = $('pack-' + item.key);
+        if (note && status.key === item.key && packBusy === item.key) {
+          api.downloadNote(note, true, status.bytes, item.size, item.name, '', status.bytes === item.size ? 'verifying' : 'downloading');
+        }
+      } catch (_) {
+        // The installation request supplies the definitive outcome.
+      } finally { polling = false; }
+    }
+    const timer = op === 'remove' ? null : setInterval(poll, 450);
+    try {
+      const pending = api.postAPI(path + op, body, 17 * 60000);
+      if (op !== 'remove') window.showBenchmarkPacks();
+      await pending;
+      state.loaded = false;
+      if (op === 'remove') api.showNotice(tr('Набор удалён'), 'good');
+      else api.downloadNotice('pack-' + item.key, item.name, '', item.version.slice(0, 8));
+    } catch (err) {
+      if (err.message !== 'Загрузка отменена') api.showError(Error(tr(err.message)));
+    } finally {
+      clearInterval(timer);
+      packBusy = '';
+      await window.showBenchmarkPacks();
+    }
+  }
+
+  function judgePicker(data) {
+    const computer = $('dataset-computer');
+    const judge = $('dataset-judge');
+    const people = data.participants || [];
+    formatParticipants([data]);
+    const groups = new Map([['', tr('Этот компьютер')]]);
+    for (const c of data.computers || []) if (c.peer) groups.set(c.peer, c.name || c.peer);
+    const current = people.find(p => p.id === data.judge_id);
+    for (const p of people) {
+      const peer = participantPeer(p);
+      if (peer && !groups.has(peer)) groups.set(peer, p.computer || peer);
+    }
+    computer.replaceChildren(...Array.from(groups, ([id, name]) => new Option(name, id)));
+    computer.value = current ? participantPeer(current) : '';
+    function renderJudges(initial) {
+      const options = [new Option(tr('Без судьи'), '')];
+      for (const p of people.filter(p => participantPeer(p) === computer.value && canJudge(p))) {
+        const label = p.available ? p.label : p.label + ' (' + tr(p.unavailable_reason || 'Недоступна') + ')';
+        const opt = new Option(label, p.id);
+        opt.dataset.groupProvider = p.local ? 'local' : p.provider;
+        opt.disabled = !p.available;
+        options.push(opt);
+      }
+      if (initial && data.judge_id && !options.some(o => o.value === data.judge_id)) {
+        const stale = new Option((data.judge_label || data.judge_id) + ' (' + tr('Недоступна') + ')', data.judge_id);
+        stale.disabled = true;
+        options.push(stale);
+      }
+      judge.replaceChildren(...options);
+      if (initial && data.judge_id) judge.value = data.judge_id;
+      const hint = $('dataset-judge-hint');
+      const available = options.some(o => o.value && !o.disabled);
+      hint.textContent = (available ? '' : tr('На этом компьютере нет доступных моделей для проверки.') + ' ') +
+        tr('Судья нужен только для заданий со свободным ответом. Ему передаются вопрос, эталон и ответ модели. Вызовы оплачиваются по тарифу судьи.');
+      bridge().syncSelects();
+    }
+    computer.onchange = () => renderJudges(false);
+    renderJudges(true);
+  }
+
+  async function openPack(item) {
+    const hle = item.key === 'hle';
+    const dialog = $('dataset-dialog');
+    if (dialog.open || packBusy) return;
+    let data;
+    if (hle) {
+      try { data = (await bridge().api('/api/benchmarks')).result; }
+      catch (err) { bridge().showError(err); return; }
+      if (dialog.open || packBusy || !data) return;
+      judgePicker(data);
+    }
+    $('dataset-download-fields').hidden = item.installed;
+    $('dataset-judge-fields').hidden = !hle;
+    selectedJudge = data?.judge_id || '';
+    $('dataset-download').textContent = item.installed ? tr('Сохранить') : tr('Скачать');
+    selectedPack = item;
+    $('dataset-token').value = '';
+    $('dataset-download').disabled = !item.installed;
+    $('dataset-name').textContent = item.name;
+    $('dataset-access').href = item.source;
+    $('dataset-file').value = '';
+    $('dataset-file').accept = item.key === 'hle' ? '.parquet' : '.csv';
+    $('dataset-file-hint').textContent = item.filename.split('/').pop() + ', ' + item.version.slice(0, 8);
+    $('dataset-dialog').showModal();
+  }
+
+  window.showBenchmarkPacks = async () => {
+    const render = ++packRender;
+    const host = $('dataset-list');
+    try {
+      const {packs, included} = await bridge().api(packRoute);
+      if (render !== packRender) return;
+      const rows = document.createDocumentFragment();
+      for (const item of [...packs, ...included]) {
+        const row = el('div', 'am-setting-row');
+        const details = el('div', 'am-access-text am-voice-model-details');
+        const title = el('p', 'am-access-title', item.name);
+        title.append(el('span', 'am-muted', ' — ' + tasksLabel(item.count)));
+        const status = !item.key ? tr('Встроен') : item.installed ? tr('Установлен') :
+          item.partial ? tr('Установлен только текст с выбором ответа') : tr('Не установлен');
+        const note = el('p', 'am-access-note', status + ', ' + item.version.slice(0, 8));
+        note.title = item.version;
+        details.append(title, note);
+        row.append(details);
+        const actions = el('div', 'am-agent-roster-actions');
+        if (item.key) {
+          note.id = 'pack-' + item.key;
+          const button = (icon, text, handler) => {
+            const b = el('button', 'am-icon-btn am-card-icon');
+            b.type = 'button';
+            b.disabled = !!packBusy && icon !== 'cancel';
+            bridge().downloadActionIcon(b, icon, text, item.name);
+            b.onclick = handler;
+            actions.append(b);
+          };
+          if (packBusy === item.key) {
+            note.textContent = tr('Подготовка…');
+            button('cancel', tr('Отменить загрузку'), async e => {
+              e.currentTarget.disabled = true;
+              try { await bridge().postAPI(packRoute + '?key=' + item.key + '&op=cancel', {}); }
+              catch (err) { bridge().showError(err); }
+            });
+          } else {
+            if (!item.installed) {
+              const size = (item.size / 1e6).toLocaleString(window.amLocale, {maximumFractionDigits:1});
+              note.textContent += ', ' + size + (english() ? ' MB' : ' МБ');
+            }
+            if (item.key === 'hle' || !item.installed) {
+              const gear = el('button', 'am-icon-btn am-card-icon');
+              gear.type = 'button';
+              gear.disabled = !!packBusy;
+              gear.dataset.action = 'settings';
+              gear.dataset.tooltip = tr('Настройки');
+              gear.setAttribute('aria-label', tr('Настройки') + ' ' + item.name);
+              gear.append($('settings-open').querySelector('svg').cloneNode(true));
+              gear.onclick = () => openPack(item);
+              actions.append(gear);
+            }
+            if (item.installed || item.partial) {
+              button('delete', tr('Удалить'), () => bridge().askConfirm(
+                tr('Удалить набор заданий?'), item.name + '. ' + tr('История, профили и исходный файл сохранятся.'),
+                tr('Удалить'), () => changePack(item, 'remove')));
+            }
+          }
+          row.append(actions);
+        }
+        rows.append(row);
+      }
+      host.replaceChildren(rows);
+    } catch (err) { if (render === packRender) host.replaceChildren(el('p','am-setting-row',err.message)); }
+  };
+
+  let selectedJudge = '';
+  function initPackDialog() {
+    const dialog = $('dataset-dialog');
+    const token = $('dataset-token');
+    const file = $('dataset-file');
+    const save = $('dataset-download');
+    const judge = $('dataset-judge');
+    $('dataset-close').onclick = $('dataset-cancel').onclick = () => dialog.close();
+    dialog.addEventListener('close', () => { token.value = ''; file.value = ''; });
+    token.oninput = () => {
+      save.disabled = !token.value.trim() && !file.files.length;
+      if (token.value.trim()) {
+        file.value = '';
+        $('dataset-file-hint').textContent = selectedPack.filename.split('/').pop();
+        save.textContent = tr('Скачать');
+      }
+    };
+    $('dataset-choose').onclick = () => file.click();
+    file.onchange = () => {
+      if (!file.files.length) return;
+      token.value = '';
+      $('dataset-file-hint').textContent = file.files[0].name;
+      save.textContent = tr('Установить');
+      save.disabled = false;
+    };
+    save.onclick = async () => {
+      const item = selectedPack;
+      const id = judge.value;
+      const input = file.files[0];
+      const auth = {token:token.value.trim()};
+      if (!item.installed && !input && !auth.token) return;
+      save.disabled = true;
+      try {
+        if (item.key === 'hle' && id !== selectedJudge) {
+          await bridge().postAPI('/api/benchmarks/judge', {id});
+          state.judgeID = selectedJudge = id;
+          state.judgeLabel = judge.selectedOptions[0]?.textContent || '';
+        }
+        if ($('bench-create-dialog').open) {
+          await refreshState();
+          updateCreateSummary();
+        }
+        dialog.close();
+        if (!item.installed) await changePack(item, input ? 'import' : 'download', input || auth);
+      } catch (err) { bridge().showError(err); }
+      finally { save.disabled = false; }
+    };
+  }
+
   function init() {
     const openBtn = $('bench-open');
     const dlg = $('bench-dialog');
     const createDlg = $('bench-create-dialog');
     if (!openBtn || !dlg || location.pathname === '/task-pane') return;
+    initPackDialog();
 
     // Profile settings (including the locale) finish loading before window initialization.
     scorePercent = new Intl.NumberFormat(window.amLocale, {style: 'percent', maximumFractionDigits: 1});
@@ -1183,7 +1647,7 @@
       const r = currentRun();
       if (!r) return;
       startRealRun({
-        profile_id: r.profile_id || '',
+        ...repeatSettings(r), profile_id: r.profile_id || '',
         profile_name: r.profile_name,
         note: `Повтор от ${formatDate(r.created_at)}`,
         participant_ids: (r.participants || []).map((p) => p.id),
@@ -1203,6 +1667,25 @@
     });
     const saveProfile = $('bench-create-save-profile');
     saveProfile.addEventListener('click', () => setOn(saveProfile, !isOn(saveProfile)));
+    $('bench-hle').addEventListener('change', e => {
+      const choice = $('bench-create-suites').querySelector('[data-hle]');
+      if (choice) {
+        choice.value = e.target.value;
+        choice.previousElementSibling.title = tr(suiteDef(choice.value).desc);
+        updateCreateSummary();
+      }
+    });
+    $('bench-judge').onclick = async () => {
+      try {
+        const {packs} = await bridge().api(packRoute);
+        const item = packs.find(p => p.key === 'hle');
+        if (!item?.installed) throw Error(tr('Набор не установлен'));
+        if (createDlg.open) await openPack(item);
+      } catch (err) { bridge().showError(err); }
+    };
+    $('bench-size').addEventListener('change', updateCreateSummary);
+    $('bench-count').addEventListener('input', updateCreateSummary);
+    $('bench-repeats').addEventListener('change', updateCreateSummary);
     $('bench-create-preset').addEventListener('change', event => {
       const preset = event.target.value;
       if (!preset) return;
@@ -1232,6 +1715,9 @@
         save_profile: isOn(saveProfile),
         participant_ids: models,
         benchmark_ids: benches,
+        ...(!$('bench-judge-field').hidden ? {judge_id:state.judgeID} : {}),
+        ...(!$('bench-steps-field').hidden ? {max_steps:Number($('bench-steps').value)} : {}),
+        ...(hasDatasets() ? {task_limit:sizeLimit(), repeats:Number($('bench-repeats').value)} : {}),
       });
     });
   }

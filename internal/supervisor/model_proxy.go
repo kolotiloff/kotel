@@ -178,7 +178,7 @@ func (s *Supervisor) handleModelProxyJob(ctx context.Context, n broker.Network, 
 		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(ep.APIKey))
 	}
 
-	client := &http.Client{Timeout: 0}
+	client := &http.Client{Timeout: 10 * time.Minute}
 	resp, err := client.Do(req)
 	if err != nil {
 		sendErr(http.StatusBadGateway, "ошибка обращения к локальному движку: "+err.Error())

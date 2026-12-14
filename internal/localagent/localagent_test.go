@@ -270,7 +270,11 @@ func TestEndToEndRunnerKVCachePrefixAndProbe(t *testing.T) {
 	for i, name := range []string{"read_file", "edit_file"} {
 		for j, kind := range []string{"command_start", "command_end"} {
 			e := commands[2*i+j]
-			if e.Type != kind || e.Text != name+" hello.txt" || e.Description != "" || e.Title != commands[2*i].Title {
+			wantDetail := ""
+			if kind == "command_end" {
+				wantDetail = []string{"local:read:1:1:1", "local:edit:10:10"}[i]
+			}
+			if e.Type != kind || e.Text != name+" hello.txt" || e.Description != wantDetail || e.Title != commands[2*i].Title {
 				t.Fatalf("unexpected public command: %+v", e)
 			}
 		}
@@ -791,5 +795,49 @@ func TestNInferRoutesAndModelSelection(t *testing.T) {
 		if id != tc.want || (err != nil) != (tc.want == "") {
 			t.Errorf("%+v got %q, %v", tc, id, err)
 		}
+	}
+}
+
+func TestPartialReadLiteralSearchAndNoOpEdit(t *testing.T) {
+	ws := t.TempDir()
+	if err := os.WriteFile(filepath.Join(ws, "file.txt"), []byte("one\ntwo\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	box := NewToolbox(ws, false, false, false, nil, 0)
+	if out := box.execReadFile(`{"path":"file.txt","end_line":1}`); out.IsError || !strings.Contains(out.Output, "Partial read") || out.Detail != "local:read:1:1:2" {
+		t.Fatal(out)
+	}
+	if out := box.execReadFile(`{"path":"file.txt"}`); out.IsError || strings.Contains(out.Output, "Partial read") || !strings.Contains(out.Output, "2: two") {
+		t.Fatal(out)
+	}
+	if out := box.execEditFile(`{"path":"file.txt","target":"one","replacement":"one"}`); !out.IsError || out.Detail != "" {
+		t.Fatal(out)
+	}
+	if out := box.execGrep(context.Background(), `{"pattern":"t.*","literal":true}`, &scanCounts{}); out.IsError || !strings.Contains(out.Output, "literal to false") {
+		t.Fatal(out)
+	}
+	if out := box.execGrep(context.Background(), `{"pattern":"t.*"}`, &scanCounts{}); out.IsError || !strings.Contains(out.Output, "two") {
+		t.Fatal(out)
+	}
+}
+
+func TestLargeSkillCatalogSharesPaths(t *testing.T) {
+	var skills []SkillEntry
+	for i := 0; i < 90; i++ {
+		name := fmt.Sprintf("entry-%02d", i)
+		skills = append(skills, SkillEntry{Name: name, Path: filepath.Join("root", name, "SKILL.md"), Description: strings.Repeat("description ", 18)})
+	}
+	skills[0].Name = "alias"
+	prompt := FormatSkillsPrompt(skills)
+	if len(prompt) > 2500 || !strings.Contains(prompt, "alias ("+skills[0].Path+")") || strings.Count(prompt, "root/<name>/SKILL.md") != 1 || prompt != FormatSkillsPrompt(skills) {
+		t.Fatal("unstable or incomplete catalog")
+	}
+	for _, skill := range skills {
+		if !strings.Contains(prompt, skill.Name) {
+			t.Errorf("missing %s", skill.Name)
+		}
+	}
+	if !strings.Contains(FormatSkillsPrompt(skills[:2]), "description") {
+		t.Error("short catalog lost descriptions")
 	}
 }

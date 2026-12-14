@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -18,7 +19,7 @@ func isBenchmarkRoute(path string) bool {
 
 func isBenchmarkMutation(path string) bool {
 	switch path {
-	case "/api/benchmarks/start",
+	case "/api/benchmarks/start", "/api/benchmarks/judge",
 		"/api/benchmarks/cancel",
 		"/api/benchmarks/profile-save",
 		"/api/benchmarks/profile-delete",
@@ -32,6 +33,10 @@ func serveBenchmarkRoute(w http.ResponseWriter, r *http.Request, call caller) {
 	if r.URL.Path == "/api/benchmarks" || r.URL.Path == "/api/benchmarks/run-report" {
 		if r.Method != http.MethodGet {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		if r.URL.Path == "/api/benchmarks" && r.URL.Query().Get("licenses") == "1" {
+			writeJSON(w, map[string]any{"ok": true, "result": benchmarks.DatasetNotices()})
 			return
 		}
 		peer := r.URL.Query().Get("peer")
@@ -52,6 +57,14 @@ func serveBenchmarkRoute(w http.ResponseWriter, r *http.Request, call caller) {
 			req.Cmd = "benchmarks-progress"
 		} else if r.URL.Path == "/api/benchmarks/run-report" {
 			req = control.Request{Cmd: "benchmarks-run-report", Alias: strings.TrimSpace(r.URL.Query().Get("id"))}
+			if r.URL.Query().Has("offset") {
+				offset, err := strconv.Atoi(r.URL.Query().Get("offset"))
+				if err != nil || offset < 0 || r.URL.Query().Has("summary") || req.Alias == "" {
+					http.Error(w, "invalid page", 400)
+					return
+				}
+				req.Payload, _ = json.Marshal(map[string]int{"offset": offset})
+			}
 		}
 		resp, err := call(ctx, req)
 		// A newer window can attach to a 1.0.38 client. Only an explicit
@@ -92,7 +105,8 @@ func serveBenchmarkRoute(w http.ResponseWriter, r *http.Request, call caller) {
 					return
 				}
 			}
-			writeJSON(w, map[string]any{"ok": true, "result": run.TrialSummary()})
+			run = run.TrialSummary()
+			writeJSON(w, map[string]any{"ok": true, "result": run})
 			return
 		}
 		writeJSON(w, map[string]any{"ok": true, "result": resp.Overview})
@@ -110,6 +124,15 @@ func serveBenchmarkRoute(w http.ResponseWriter, r *http.Request, call caller) {
 	}
 	var req control.Request
 	switch r.URL.Path {
+	case "/api/benchmarks/judge":
+		var in struct {
+			ID *string `json:"id"`
+		}
+		if err := json.Unmarshal(body, &in); err != nil || in.ID == nil {
+			http.Error(w, "id is required", http.StatusBadRequest)
+			return
+		}
+		req = control.Request{Cmd: "benchmarks-judge", Alias: *in.ID}
 	case "/api/benchmarks/start":
 		req = control.Request{Cmd: "benchmarks-start", Payload: body}
 	case "/api/benchmarks/cancel":

@@ -107,3 +107,82 @@ func TestBenchmarkNoFallbackOrPersonalSkills(t *testing.T) {
 		t.Error("regular tasks lost skill context")
 	}
 }
+
+func TestDatasetSubmissionDoesNotRequestProjectTests(t *testing.T) {
+	write := ToolCall{ID: "submit", Type: "function", Function: ToolFunction{Name: "write_file", Arguments: `{"path":"answer.json","content":"{\"answer\":42}"}`}}
+	client := &scriptedClient{turns: []ChatResult{{ToolCalls: []ToolCall{write}}, {Text: "done"}}}
+	opts := RunOptions{Workspace: t.TempDir(), Benchmark: true, BenchmarkAnswerFile: true, FullAccess: true, Client: client, InitialUser: "exercise", Snapshot: NewTaskSnapshot(AgentConfig{Model: "mock", Checks: "tests", MaxSteps: 5}, EndpointConfig{Model: "mock"})}
+	result, err := Run(context.Background(), opts)
+	if err != nil || !result.Completed || len(client.calls) != 2 || result.ReviewReminders != 0 {
+		t.Fatalf("submission: %+v %v", result, err)
+	}
+	raw, err := os.ReadFile(filepath.Join(opts.Workspace, "answer.json"))
+	if err != nil || string(raw) != `{"answer":42}` {
+		t.Fatalf("output %s: %v", raw, err)
+	}
+	system := client.calls[0].Messages[0].Content
+	if !strings.Contains(system, "write_file") || !strings.Contains(system, "answer.json") || strings.Contains(system, "final answer as text") {
+		t.Fatalf("conflicting instructions: %s", system)
+	}
+	for _, dataset := range []bool{true, false} {
+		opts.BenchmarkAnswerFile = dataset
+		reviewer := newReviewTracker(opts, EffortProfile{RequireTests: true})
+		reviewer.ObserveTool("write_file", write.Function.Arguments, ToolOutcome{})
+		if _, need := reviewer.NeedsVerification(); need == dataset {
+			t.Errorf("submission mode %t, review %t", dataset, need)
+		}
+		if dataset {
+			reviewer.ObserveTool("edit_file", `{"path":"code.go"}`, ToolOutcome{})
+			if _, need := reviewer.NeedsVerification(); !need {
+				t.Error("source edit lost its review")
+			}
+		} else if strings.Contains(BuildSystemPrompt(opts, EffortProfile{}), "answer.json") {
+			t.Error("endpoint check inherited dataset rules")
+		}
+	}
+}
+
+func TestDatasetSubmissionReminderAndTools(t *testing.T) {
+	write := ToolCall{ID: "submit", Type: "function", Function: ToolFunction{Name: "write_file", Arguments: `{"path":"answer.json","content":"{\"answer\":42}"}`}}
+	opts := RunOptions{Workspace: t.TempDir(), Benchmark: true, BenchmarkAnswerFile: true, FullAccess: true, InitialUser: "exercise", Snapshot: NewTaskSnapshot(AgentConfig{Model: "mock", MaxSteps: 5}, EndpointConfig{Model: "mock"})}
+	client := &scriptedClient{turns: []ChatResult{{Text: "my answer"}, {ToolCalls: []ToolCall{write}}, {Text: "done"}}}
+	opts.Client = client
+	res, err := Run(context.Background(), opts)
+	if err != nil || !res.Completed || len(client.calls) != 3 {
+		t.Fatalf("submit after reminder: %+v %v", res, err)
+	}
+	req := client.calls[1]
+	if !strings.Contains(req.Messages[len(req.Messages)-1].Content, "No file was written") || len(req.Tools) != 2 || req.Tools[0].Function.Name != "read_file" || req.Tools[1].Function.Name != "write_file" {
+		t.Fatal("unexpected instructions or tools")
+	}
+	if data, err := os.ReadFile(filepath.Join(opts.Workspace, "answer.json")); err != nil || string(data) != `{"answer":42}` {
+		t.Fatal("missing submission", err)
+	}
+	for _, budget := range []int{1, 5} {
+		opts.Snapshot.Agent.MaxSteps = budget
+		opts.Workspace = t.TempDir()
+		client = &scriptedClient{turns: []ChatResult{{Text: `{"answer":42}`}, {Text: "still just text"}}}
+		opts.Client = client
+		res, err = Run(context.Background(), opts)
+		if err != nil || !res.Completed || len(client.calls) != min(2, budget) {
+			t.Fatalf("budget %d %+v %v", budget, res, err)
+		}
+		if _, err = os.Stat(filepath.Join(opts.Workspace, "answer.json")); !os.IsNotExist(err) {
+			t.Fatal("text converted to file")
+		}
+	}
+	box := NewToolbox(t.TempDir(), false, true, false, nil, 0)
+	box.dataset = true
+	for name, args := range map[string]string{"run_command": `{}`, "read_file": `{"path":"../answer.json"}`, "write_file": `{"path":"grids.json","content":"bad"}`} {
+		out := box.Execute(context.Background(), ToolCall{Function: ToolFunction{Name: name, Arguments: args}})
+		if !out.IsError || !strings.Contains(out.Output, "Only read_file") {
+			t.Fatal(name, out)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(box.Workspace, "grids.json"), []byte("[]"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if out := box.Execute(context.Background(), ToolCall{Function: ToolFunction{Name: "read_file", Arguments: `{"path":"grids.json"}`}}); out.IsError {
+		t.Fatal(out)
+	}
+}

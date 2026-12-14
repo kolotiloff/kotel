@@ -25,7 +25,7 @@ func (c *coordinator) listBenchmarks(ctx context.Context) (any, error) {
 }
 
 // runBenchmark starts a real benchmark run across selected participants and benchmark suites.
-func (c *coordinator) runBenchmark(ctx context.Context, profileName, note string, saveProfile bool, participantIDs, benchmarkIDs []string) (any, error) {
+func (c *coordinator) runBenchmark(ctx context.Context, profileName, note string, saveProfile bool, participantIDs, benchmarkIDs []string, repeats, taskLimit int) (any, error) {
 	if len(participantIDs) == 0 {
 		return nil, fmt.Errorf("%w: participant_ids is required; get ids from list_benchmarks", core.ErrRejected)
 	}
@@ -38,6 +38,8 @@ func (c *coordinator) runBenchmark(ctx context.Context, profileName, note string
 		"save_profile":    saveProfile,
 		"participant_ids": participantIDs,
 		"benchmark_ids":   benchmarkIDs,
+		"task_limit":      taskLimit,
+		"repeats":         repeats,
 	}, 20*time.Second)
 	if err != nil {
 		return nil, err
@@ -49,13 +51,17 @@ func (c *coordinator) runBenchmark(ctx context.Context, profileName, note string
 	return out, nil
 }
 
-// benchmarkReport returns the full details (scores, perf, trials) of a specific benchmark run.
-func (c *coordinator) benchmarkReport(ctx context.Context, runID string) (any, error) {
+// benchmarkReport returns one page of details (scores, perf, trials) of a specific benchmark run.
+func (c *coordinator) benchmarkReport(ctx context.Context, runID string, offset int) (any, error) {
 	runID = strings.TrimSpace(runID)
 	if runID == "" {
 		return nil, fmt.Errorf("%w: run_id is required; get ids from list_benchmarks", core.ErrRejected)
 	}
-	raw, err := c.callLocalModelControl(ctx, "benchmarks-run-report", runID, nil, 15*time.Second)
+	var page any
+	if offset != 0 {
+		page = map[string]int{"offset": offset}
+	}
+	raw, err := c.callLocalModelControl(ctx, "benchmarks-run-report", runID, page, 15*time.Second)
 	if err != nil {
 		return nil, err
 	}

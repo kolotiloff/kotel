@@ -46,7 +46,10 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       }
       if (endpoint.startsWith('/api/')) {
         const fixture = reply(url,url.searchParams.get('project') || 'game',projects);
-        if (endpoint === '/api/window') fixture.agents[0].cli = '/fictional/codex';
+        if (endpoint === '/api/window') {
+          fixture.agents[0].cli = '/fictional/codex';
+          fixture.agents=[...fixture.agents,{agent:'local',models:['la-fixture[effort=high]',...Array.from({length:24},(_,i)=>'la-list-'+i)]}];
+        }
         return route.fulfill({json:fixture});
       }
       if (endpoint === '/') {
@@ -66,6 +69,34 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const model = page.locator('#task-draft-model');
     const computer = page.locator('#task-draft-computer');
     const modelOption = id => page.locator('#task-draft-model-menu [role=option]').filter({hasText:id});
+    // A periodic inventory refresh must not dismiss the new-task picker,
+    // lose a filter, move the scroll position or allow a stale choice.
+    const updateRuntime=state=>page.evaluate(state=>window.__kotelLocalAPI.setLocalAgentNames(
+      [{id:'la-fixture',name:'Fixture',endpoint_id:'ep'}],
+      [{id:'ep',mode:'managed',runtime_state:state,load_policy:'manual'}]),state);
+    await updateRuntime('unloaded');
+    const modelMenu=page.locator('#task-draft-model-menu');
+    const draftSearch=modelMenu.locator('input');
+    const draftList=modelMenu.locator('[role="listbox"]');
+    await page.locator('[aria-controls="task-draft-model-menu"]').click();
+    await draftSearch.fill('Kotel');
+    const scrolled=await draftList.evaluate(list=>{list.scrollTop=120;return list.scrollTop;});
+    assert(scrolled>0);
+    for(const state of ['unloaded','unloaded','loaded','unloaded']){
+      await updateRuntime(state);
+      assert(await modelMenu.isVisible(),'model picker closed during background update');
+      assert.equal(await draftSearch.inputValue(),'Kotel');
+      assert(await draftSearch.evaluate(node=>document.activeElement===node));
+      assert.equal(await draftList.evaluate(list=>list.scrollTop),scrolled);
+      assert.equal(await modelMenu.getByRole('option',{name:/Fixture/}).isDisabled(),state!=='loaded');
+    }
+    await draftSearch.press('ArrowDown');
+    await updateRuntime('loaded');
+    assert.match(await page.locator(':focus').textContent(),/Fixture/);
+    await page.keyboard.press('Enter');
+    assert.equal(await model.inputValue(),'local:la-fixture[effort=high]');
+    assert.equal(await modelMenu.isVisible(),false);
+
     const checkRoute = async (selection, target, confirmed) => {
       await input.fill('');
       await computer.selectOption(target,{force:true});
@@ -92,7 +123,6 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.deepEqual(probes.at(-1),{project:'game',model:medium});
     await input.fill('/reasoning');
     await input.press('Enter');
-    const modelMenu=page.locator('#task-draft-model-menu');
     await modelMenu.waitFor();
     assert.deepEqual(await modelMenu.getByRole('option').allTextContents(),['Sol 6.2 Medium','Sol 6.2 High']);
     await modelOption('Sol 6.2 High').click();

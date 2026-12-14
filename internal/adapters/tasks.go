@@ -501,7 +501,7 @@ func ParseTaskEvent(provider string, line []byte, r *TaskEventResult) {
 // FeedEntry is one item of a worker's event stream kept for the window: the
 // worker's own text, or one tool action shown as a collapsible line.
 type FeedEntry struct {
-	Kind        string // "text", "tool", "command_start" or "command_end"
+	Kind        string // Text, tool, thinking or command start/progress/end.
 	Title       string
 	Text        string
 	Description string
@@ -571,7 +571,17 @@ func commandEnd(out []FeedEntry, id any, outcome string) []FeedEntry {
 	return entries
 }
 
-func toolSummary(input map[string]any) string {
+func toolSummary(name string, input map[string]any) string {
+	switch strings.ToLower(name) {
+	case "grep", "glob":
+		// The path is the search scope. The label needs the expression.
+		for _, key := range []string{"pattern", "globPattern", "query"} {
+			if v, ok := input[key].(string); ok && v != "" {
+				return v
+			}
+		}
+		return ""
+	}
 	for _, key := range []string{"command", "cmd", "file_path", "path", "pattern", "query", "url", "description", "prompt"} {
 		if v, ok := input[key].(string); ok && v != "" {
 			return v
@@ -714,7 +724,7 @@ func TaskFeedEntries(provider string, line []byte) []FeedEntry {
 				if name == "Bash" {
 					out = appendCommandEvent(out, "command_start", block["id"])
 				}
-				out = append(out, FeedEntry{Kind: "tool", Title: name, Text: toolSummary(input), Description: description})
+				out = append(out, FeedEntry{Kind: "tool", Title: name, Text: toolSummary(name, input), Description: description})
 			}
 		}
 	case "codex":

@@ -55,6 +55,24 @@ func runDesktop(root string, args []string) error {
 		}
 	}()
 	restart := desktopRestart(root)
+	if runtime.GOOS == "darwin" && supervisor.RelaunchedPackage(root) {
+		statusCtx, stop := context.WithTimeout(ctx, 3*time.Second)
+		r, err := control.CallContext(statusCtx, root, control.Request{Cmd: "status"})
+		stop()
+		if err == nil && r.OK && r.Status != nil && r.Status.Version != buildinfo.Version {
+			store, e := core.Open(filepath.Join(root, "queue.sqlite"))
+			if e != nil {
+				return e
+			}
+			n, e := store.LiveWork()
+			store.Close()
+			if e == nil && n == 0 {
+				if err := restart(ctx); err != nil {
+					return err
+				}
+			}
+		}
+	}
 	if buildinfo.LocalDesktopPreview == "1" {
 		statusCtx, stop := context.WithTimeout(ctx, 3*time.Second)
 		response, err := control.CallContext(statusCtx, root, control.Request{Cmd: "status"})
@@ -74,6 +92,9 @@ func runDesktop(root string, args []string) error {
 		return err
 	}
 	channel := &updatefeed.Channel{Directory: filepath.Join(home, "updates"), PublicKey: buildinfo.UpdatePublicKey}
+	if buildinfo.LocalDesktopPreview == "1" {
+		channel.Directory = filepath.Join(home, "preview-updates")
+	}
 	return localui.RunDesktop(ctx, root, 0, os.Stdout, channel, restart)
 }
 

@@ -14,7 +14,7 @@ func TestSharedResults(t *testing.T) {
 	defer s.Close()
 	var ids []string
 	for i := 0; i < 12; i++ {
-		r, err := s.CreateRun(Run{CreatedAt: "2026-01-01T00:00:00Z", ProfileName: "PRIVATE_PROFILE", Note: "PRIVATE_NOTE", Status: "partial", Participants: []Participant{{ID: "PRIVATE_ID", Label: "Model A", Model: "PRIVATE_CONFIG"}, {ID: "b", Label: "Model B"}}, Benchmarks: []string{"x", "y"}})
+		r, err := s.CreateRun(Run{Config: Config{JudgeID: "PRIVATE_JUDGE", JudgeLabel: "Judge", Steps: 20, Versions: map[string]string{"x": "revision"}}, CreatedAt: "2026-01-01T00:00:00Z", ProfileName: "PRIVATE_PROFILE", Note: "PRIVATE_NOTE", Status: "partial", Participants: []Participant{{ID: "PRIVATE_ID", Label: "Model A", Model: "PRIVATE_CONFIG"}, {ID: "b", Label: "Model B"}}, Benchmarks: []string{"x", "y"}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -35,6 +35,9 @@ func TestSharedResults(t *testing.T) {
 	page, err := s.SharedResults("")
 	if err != nil || len(page.Runs) != 10 || page.Next != ids[2] || page.Runs[0].ID != ids[11] {
 		t.Fatalf("first page %v %v", page, err)
+	}
+	if v := page.Runs[0]; v.JudgeID == "" || v.JudgeLabel != "Judge" || v.Steps != 20 || v.Versions["x"] != "revision" {
+		t.Fatal("comparison metadata lost")
 	}
 	raw, err := json.Marshal(page)
 	if err != nil || strings.Contains(string(raw), "PRIVATE_") {
