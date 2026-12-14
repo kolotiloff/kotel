@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-14 — T-492 through T-495 — Priorities after paired recovery
+
+Codex recorded the next harness and benchmark checks and deferred Plastic VCS in #397. Planning only. No model runs or client changes.
+
 ## 2026-12-14 — T-491 — Paired recovery and dataset controls
 
 Codex reproduced two inherited launches on a pre-timing project schema. The upgrade now has regression coverage for startup, interruption and absence of replay. Measured the three harnesses with Qwen 3, verified paired telemetry replay, classified errors from a prior run and prepared signed private build 277. See [timings and limits](QWEN3_CHECKS.md#follow-up-on-builds-276-and-277). The Windows session subsequently restored 274 from the signed cache. The Mac sent 278 through the paired updater and verified fresh shared lists, native Qwen 3 runs and paired statistics. D-437 covers strict older brokers.

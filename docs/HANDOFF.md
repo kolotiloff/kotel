@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+Next in owner priority order: [T-492 through T-494](TASKS.md#next) cover direct harness comparisons, built-in performance and status, then reliable benchmark execution. Use Qwen 3 only. Plastic VCS is deferred as [T-495](TASKS.md#backlog). No new runs for this planning update.
+
 **T-491 · `fix/t-491-paired-builds`** is [PR #397](https://github.com/kolotiloff/kotel/pull/397) on #396. See D-433 through D-437, [private updates](UPDATES.md#private-update-from-a-developer-mac-t-491) and [timed checks](QWEN3_CHECKS.md#paired-update-and-qwen-3-checks--t-491). Reserve distribution build numbers through 278. Use at least 279 for the next regular build. No public release.
 
 The old Windows project schema blocked two launches on 272. Local recovery with the verified cached 274 upgraded the schema and interrupted both attempts without replay. Never repeat those two requests or edit the reservation file. After six fresh native checks the Mac sent signed 278 through the paired updater. The Windows background client and Mac now report 278. Shared lists are fresh on the 1.0.41 broker after the active timing fallback. Native tests on all three harnesses and the paired statistics delta passed transport checks. Only the built-in harness returned all VCS IDs. The eight-trial control took 253.289 s. Three GSM8K trials passed. BFCL had one invalid answer, two missing files and a 240 s timeout on paired inference. The Windows window version has not been independently checked. The paired inventory still omits context on this broker. Keep Qwen 4 unloaded pending the owner's go-ahead.
