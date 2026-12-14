@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-13 — T-479 to T-481, T-483 and T-484 — PC-1 harness comparison
+
+Codex updated the backlog from the owner’s six-run Plastic VCS comparison. Recorded the missing streamed changeset list, built-in status headings and stalled status, generic external actions, missing external telemetry and the failed OpenCode run.
+
 ## 2026-12-13 — T-482 — Model readiness in an existing task
 
 Codex recorded the owner’s screenshots comparing the New Task and existing-task model pickers. The new entry covers the missing readiness labels, agent scope, and updates after loading or unloading.
