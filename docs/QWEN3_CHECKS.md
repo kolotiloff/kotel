@@ -198,3 +198,53 @@ A two-store reproduction with the timing columns absent failed to record both pr
 The operator on the Windows computer subsequently confirmed both SQL errors in the local log. Neither executor nor its children remained. Both launches were still counted as running. The local cache held the signed 274 archive, verified against the checksum, manifest, signature and executable version. The operator backed up the old program and three databases and checked the backups with SQLite. Access review on the Windows session blocked launching the replacement executable. The client remained on 272. The cached archive and a closed origin task do not establish a successful recovery.
 
 The macOS race suite passed (core 931.031 s and supervisor 728.314 s). The additional inherited-launch test and the refactored first-launch fixture passed in a separate race run with vet. The cross-build checks passed. Browser checks for the benchmark pane, diagnostics and replay passed in Chromium and WebKit.
+
+### Windows recovery and native acceptance
+
+The Windows session subsequently switched the background client to 274, verified the project columns, confirmed both attempts were interrupted and resumed work. The window version was not established. The Mac independently saw fresh 274 presence, zero running workers and successful paired project history replies (7.328 s and 2.048 s). The unconfirmed origin cancellations stayed closed. No old assignment was resubmitted. The paired load of Qwen 3 returned in 5.864 s and the model was ready after 6.872 s.
+
+All six new requests ran on Windows, with the Mac as origin. Times are seconds. The worker clock excludes dispatch and result delivery.
+
+| Request | Windows harness | Elapsed | Worker | Steps | Result |
+| --- | --- | ---: | ---: | ---: | --- |
+| Arithmetic | Kotel | 3.41 | 0.444 | 1 | Correct number with prose |
+| Arithmetic | OpenCode | 7.47 | 3.479 | 1 | Correct number with prose |
+| Arithmetic | Qwen Code | 6.35 | 3.434 | 1 | Correct number with prose |
+| Plastic VCS | Kotel | 6.61 | 3.045 | 3 | Ten IDs after one command error |
+| Plastic VCS | OpenCode | 8.39 | 4.066 | 2 | VCS configuration unavailable in the private home |
+| Plastic VCS | Qwen Code | 15.63 | 11.912 | 5 | Tool unavailable |
+
+The Windows local-agent weekly report rose from 53 to 59 tasks and from 2,238,458 to 2,327,185 tokens. The delta of 88,727 equals the sum of all six inputs and outputs. The Mac filter returned seven tasks and 200,227 tokens for the same project and week. The first Mac read took 0.018 s. Paired reads took 2.999 s and 1.334 s with one reporting peer and no gaps. Chromium and WebKit replayed the six delivered feeds on the Mac. Step counts matched the observed calls on all six. This did not validate the Windows window.
+
+### Shared-list compatibility
+
+The older broker rejected shared task lists with active timing. A regression case initially posted five times and failed with 400 while losing unrelated fields. The new fallback posted twice and kept chat, edit, model and launch details. A separate strict decoder using the task definition from the 1.0.41 tag also accepted the fallback. Fresh Windows presence and project history succeeded even while the shared list was over 98 minutes stale. These are separate checks.
+
+### Signed build 278
+
+The Mac prepared signed Windows x64 and Mac arm64 packages from `dac277f` in 18 s and 102 s. The Mac passed deep signature verification, started 278 in about 3 s and preserved reservations and the earlier 149.259 s control report. Both clients were idle locally at dispatch. The Windows receiver requested 22,056,532 bytes and confirmed 278 after 275.865 s. Fresh presence also reported 278. The old server remained on 1.0.41. Its Windows task list age fell from 6,169 s to 11 s. Successive snapshots refreshed within seconds. No server replacement was required.
+
+Loading Qwen 3 took 3.108 s locally and 6.278 s remotely through confirmation. A separate GSM8K sample was used as an ordinary text request on Windows, without file submission or access to tools. The expected value was 12. Each response had one step and included extra text. These requests were not scored as benchmark trials.
+
+| Harness | Elapsed seconds | Worker seconds | Returned value |
+| --- | ---: | ---: | ---: |
+| Kotel | 2.12 | 0.722 | 30 |
+| OpenCode | 8.24 | 3.632 | 18 |
+| Qwen Code | 6.22 | 4.653 | 12 |
+
+The same seven-day filter then reported 62 tasks and 2,344,477 tokens in 1.605 s. Both deltas matched the three new runs exactly (3 tasks, 17,292 tokens). The Windows desktop window itself was not inspected.
+
+The signed Mac controller ran one GSM8K and one BFCL item for each configuration. The last row uses a Mac harness with Windows inference over the paired connection. The nine native Windows requests above used the Windows harnesses. Times below are elapsed seconds including verification. Each cell lists elapsed time, observed steps and outcome.
+
+| Harness and inference | GSM8K | BFCL |
+| --- | --- | --- |
+| Kotel, Mac | 23.281 / 3 / passed | 21.721 / 3 / invalid answer |
+| OpenCode, Mac | 34.399 / 2 / passed | 42.876 / 1 / missing file |
+| Qwen Code, Mac | 45.859 / 1 / missing file | 9.660 / 1 / missing file |
+| Kotel, paired Windows | 13.285 / 2 / passed | 240.001 / 2 / time limit |
+
+Three of eight trials passed. The GSM8K span was 103.540 s and BFCL took 240.001 s. The suites overlapped, with 253.289 s elapsed overall. Reading back the report confirmed the total and all eight durations. No timed-out request was repeated. The older broker still omitted context capacity on the paired route.
+
+Weekly usage remained unchanged after the benchmark. Reads took 0.013 s on the Mac and 1.013 s for Windows, with no gaps. Across nine native Windows tasks the increase was exactly 106,019 tokens. The Mac logged connection resets in three short bursts during the control. The next shared list check showed a snapshot age of 10 s. The cause of the BFCL timeout was not established. The Mac log showed no new HTTP 400 sync failures after the switch. This checks client recovery and snapshot freshness, not the absence of initial rejections at the broker.
+
+The shared-task broker tests passed in 1.911 s. The separate 1.0.41 decoder test took 0.383 s. The full macOS check passed in about 964 s, including race tests for core (953.585 s), supervisor (714.464 s) and broker (34.744 s). All four cross-build targets compiled.
