@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-13 — T-479 to T-481 — OpenCode visibility, statistics and interrupted response
+
+Codex recorded three backlog tasks from the owner’s screenshots and error report. The entries capture the displayed request times, the cumulative-usage-only statistics, and the OpenCode 1.19.6 exit evidence with a read-only reproduction.
+
 ## 2026-12-13 — T-478 — Archived chat shifts during opening
 
 Codex recorded the owner’s report of two transcript shifts as the footer metadata and then the PC-1 continuation notice appear. The backlog entry includes a scroll-position check for both delayed updates.
