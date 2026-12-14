@@ -1998,3 +1998,7 @@ The optional presence fields carry a harness ID, memory mode, context size and a
 ## D-450 — Give local Qwen Code the Windows directory prefix (T-492)
 
 2026-12-14. In full-access owner chat with a managed local endpoint, supply the Windows drive directory as a JSON-quoted prefix with forward slashes. Qwen Code requires absolute paths. Do not add the prefix for network endpoints, UNC paths, other platforms, benchmark submissions or other harnesses. On Windows 281 all eight Qwen 3 launches returned the current value with a relative filename in the user request. The previous eight launches on 280 reported read errors on both routes. No CLI upgrade or grading change.
+
+## D-451 — Send committed task messages during periodic broker reads (T-492)
+
+2026-12-14. Let the network loop send one bounded batch on an outbox wake while the HTTP inbox or periodic task-list fetch waits. The same loop still owns both durable cursors, applies the response only after joining the fetch, and keeps normal per-recipient order, operation IDs and acknowledgement rules. No extra polls, speculative launches or new retries. Keep the fairness read between send batches synchronous. Task edits still refresh the catalog before sending their receipt. Applies to every task provider.

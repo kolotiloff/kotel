@@ -100,21 +100,7 @@ func TestRemoteWorkerTiming(t *testing.T) {
 				handler.ServeHTTP(w, r)
 			}))
 			defer endpoint.Close()
-			address := strings.TrimPrefix(endpoint.URL, "https://")
-			invite := func() string {
-				t.Helper()
-				code, err := server.Invite(address)
-				if err != nil {
-					t.Fatal(err)
-				}
-				inv, err := broker.ParseInvitation(code.Code)
-				if err != nil {
-					t.Fatal(err)
-				}
-				pin := sha256.Sum256(endpoint.Certificate().Raw)
-				inv.Fingerprint = hex.EncodeToString(pin[:])
-				return inv.String()
-			}
+			invite := func() string { return timingInvitation(t, server, endpoint) }
 			worker := newTaskHarness(t, workerMode, AdapterLauncher{AllowTasks: true})
 			defer worker.stop()
 			exe, err := os.Executable()
@@ -240,6 +226,101 @@ func TestRemoteWorkerTiming(t *testing.T) {
 				time.Sleep(10 * time.Millisecond)
 			}
 			waitNoTaskReservations(t)
+		})
+	}
+}
+
+func timingInvitation(t *testing.T, server *broker.Broker, endpoint *httptest.Server) string {
+	t.Helper()
+	code, err := server.Invite(strings.TrimPrefix(endpoint.URL, "https://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv, err := broker.ParseInvitation(code.Code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pin := sha256.Sum256(endpoint.Certificate().Raw)
+	inv.Fingerprint = hex.EncodeToString(pin[:])
+	return inv.String()
+}
+
+// A task committed during either slow periodic request must reach the broker
+// before the request returns. Use a barrier rather than a latency threshold.
+func TestTaskSendDuringNetworkPoll(t *testing.T) {
+	for _, path := range []string{"/v1/inbox", "/v1/tasks"} {
+		t.Run(strings.TrimPrefix(path, "/v1/"), func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			origin, _ := netComputer(t, ctx, "origin")
+			server, err := broker.Open(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer server.Close()
+			blocked, release, sent := make(chan struct{}, 1), make(chan struct{}), make(chan struct{}, 1)
+			var count atomic.Int32
+			handler := server.Handler()
+			endpoint := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == path {
+					select {
+					case blocked <- struct{}{}:
+					default:
+					}
+					select {
+					case <-release:
+					case <-ctx.Done():
+						return
+					}
+				}
+				handler.ServeHTTP(w, r)
+				if r.URL.Path == "/v1/send" && count.Add(1) == 1 {
+					sent <- struct{}{}
+				}
+			}))
+			defer endpoint.Close()
+			if err = origin.server.Connect(ctx, timingInvitation(t, server, endpoint), "Origin"); err != nil {
+				t.Fatal(err)
+			}
+			n, ok := origin.server.Network()
+			if !ok {
+				t.Fatal("missing network")
+			}
+			peer := core.NetPeer{ID: server.HostPeerID(), Host: true, Name: "Executor", Agents: []core.NetAgent{{Agent: "codex"}}}
+			if err = origin.store.SetNetwork(n.BrokerID, n.Self, []core.NetPeer{peer}); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan string, 1)
+			go func() {
+				if path == "/v1/tasks" {
+					done <- origin.shareTasks(ctx, n)
+				} else {
+					done <- origin.exchangeNetworkMessages(ctx, n)
+				}
+			}()
+			defer func() {
+				close(release)
+				if problem := <-done; problem != "" {
+					t.Error(problem)
+				}
+				if pending, err := origin.store.NetPending(n.BrokerID, 1); err != nil || len(pending) != 0 || count.Load() != 1 {
+					t.Errorf("pending %d, sends %d, error %v", len(pending), count.Load(), err)
+				}
+			}()
+			select {
+			case <-blocked:
+			case <-ctx.Done():
+				t.Fatal("poll did not start")
+			}
+			if _, _, err := origin.store.StartTask(core.StartTaskRequest{Project: "Game", Computer: peer.ID, Provider: "codex", Text: "Probe", OpID: "poll-send"}); err != nil {
+				t.Fatal(err)
+			}
+			origin.WakeTaskQueues()
+			select {
+			case <-sent:
+			case <-ctx.Done():
+				t.Fatal("send waited for periodic response")
+			}
 		})
 	}
 }

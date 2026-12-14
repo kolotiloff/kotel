@@ -314,10 +314,12 @@ func (s *Supervisor) networkRound(ctx context.Context) {
 }
 
 func (s *Supervisor) exchangeNetworkMessages(ctx context.Context, n broker.Network) string {
-	// Let incoming control messages through before flushing outbound
-	// progress. Keep each mailbox in order and send any generated replies.
-	incoming := s.readInbox(ctx, n)
-	problem := s.sendOutbox(ctx, n)
+	// Only a wake can send during the fetch. Apply incoming control
+	// messages before draining the remaining outbound progress.
+	incoming, problem := s.receiveInbox(ctx, n, true)
+	if problem == "" {
+		problem = s.sendOutbox(ctx, n)
+	}
 	if problem == "" {
 		problem = incoming
 	}
@@ -357,10 +359,18 @@ func (s *Supervisor) exchangeTaskLists(ctx context.Context, n broker.Network, ma
 	for _, t := range mine {
 		list = append(list, broker.SharedTask(t))
 	}
-	peers, err := s.server.ShareTasks(ctx, n, list)
+	var peers []broker.PeerTasks
+	fetch := func() { peers, err = s.server.ShareTasks(ctx, n, list) }
+	var sendProblem string
+	if maintainHistory {
+		sendProblem = s.duringNetworkPoll(ctx, n, fetch)
+	} else {
+		// An edit receipt must wait for publication.
+		fetch()
+	}
 	switch {
 	case errors.Is(err, broker.ErrNoSharedTasks), errors.Is(err, broker.ErrNetworkChanged):
-		return ""
+		return sendProblem
 	case err != nil:
 		return "общий список задач не получен: " + err.Error()
 	}
@@ -382,7 +392,7 @@ func (s *Supervisor) exchangeTaskLists(ctx context.Context, n broker.Network, ma
 		s.verifyRetainedChats(ctx, n)
 		s.preparePublishedTranscripts(ctx, mine)
 	}
-	return ""
+	return sendProblem
 }
 
 // Prepare at most one uncached finished conversation per publication round.
@@ -418,7 +428,35 @@ func (s *Supervisor) preparePublishedTranscripts(ctx context.Context, tasks []co
 	}()
 }
 
+// The main loop still owns delivery and both cursors. While waiting for a
+// periodic fetch it can send one committed batch on a wake. Join the fetch
+// before applying its inbox or starting another poll. Never interleave an
+// edit refresh with its receipt, or recurse through the fairness read.
+func (s *Supervisor) duringNetworkPoll(ctx context.Context, n broker.Network, poll func()) string {
+	if s.outboxWake == nil {
+		poll()
+		return ""
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		poll()
+	}()
+	select {
+	case <-done:
+		return ""
+	case <-s.outboxWake:
+		problem := s.flushOutbox(ctx, n, 1)
+		<-done
+		return problem
+	}
+}
+
 func (s *Supervisor) sendOutbox(ctx context.Context, n broker.Network) string {
+	return s.flushOutbox(ctx, n, 50)
+}
+
+func (s *Supervisor) flushOutbox(ctx context.Context, n broker.Network, rounds int) string {
 	// A mailbox aimed at a computer that has left is not kept forever, and
 	// it does not stop this computer from reporting its agents (T-173, T-174).
 	if retired, recipients, err := s.store.ReleaseAbsentOutbox(time.Now()); err != nil {
@@ -432,7 +470,7 @@ func (s *Supervisor) sendOutbox(ctx context.Context, n broker.Network) string {
 	// hold back the others (T-137).
 	var full []string
 	problem := ""
-	for round := 0; round < 50; round++ {
+	for round := 0; round < rounds; round++ {
 		const batchSize = broker.SendBatchLimit
 		pending, err := s.store.NetPendingExcept(n.BrokerID, batchSize, full)
 		if err != nil {
@@ -502,7 +540,7 @@ func (s *Supervisor) sendOutbox(ctx context.Context, n broker.Network) string {
 				return "очередь сообщений не обновлена: " + err.Error()
 			}
 		}
-		if !fullNow && len(pending) < batchSize {
+		if round+1 == rounds || (!fullNow && len(pending) < batchSize) {
 			return problem
 		}
 		// The same network loop owns both cursors. Service the inbox
@@ -534,32 +572,43 @@ func queuedForRecipient(pending []core.NetOutgoing) []broker.OutgoingMessage {
 }
 
 func (s *Supervisor) readInbox(ctx context.Context, n broker.Network) string {
+	problem, _ := s.receiveInbox(ctx, n, false)
+	return problem
+}
+
+func (s *Supervisor) receiveInbox(ctx context.Context, n broker.Network, allowSend bool) (incoming, outgoing string) {
 	for batch := 0; batch < 8; batch++ {
 		cursor, err := s.store.NetCursor(n.BrokerID)
 		if err != nil {
-			return "сообщения сети не читаются: " + err.Error()
+			return "сообщения сети не читаются: " + err.Error(), outgoing
 		}
-		messages, err := s.server.Inbox(ctx, n, cursor)
+		var messages []broker.Message
+		fetch := func() { messages, err = s.server.Inbox(ctx, n, cursor) }
+		if allowSend && outgoing == "" {
+			outgoing = s.duringNetworkPoll(ctx, n, fetch)
+		} else {
+			fetch()
+		}
 		if errors.Is(err, broker.ErrRevoked) {
 			if clearErr := s.store.DropSharedChatAccess(n.BrokerID, n.Self, ""); clearErr != nil {
-				return clearErr.Error()
+				return clearErr.Error(), outgoing
 			}
 			s.notifyWindowChanges()
 		}
 		if errors.Is(err, broker.ErrNetworkChanged) {
-			return ""
+			return "", outgoing
 		}
 		if err != nil {
-			return "сообщения сети не получены: " + err.Error()
+			return "сообщения сети не получены: " + err.Error(), outgoing
 		}
 		if problem := s.applyInbox(ctx, n, messages); problem != "" {
-			return problem
+			return problem, outgoing
 		}
 		if len(messages) < broker.InboxBatch {
-			return ""
+			return "", outgoing
 		}
 	}
-	return ""
+	return "", outgoing
 }
 
 // applyInbox is called only by the network loop. A periodic read may
