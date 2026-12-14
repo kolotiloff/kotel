@@ -501,7 +501,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.deepEqual((await rendered()).map(row=>row[0]),['Найти упоминания needle','Найти упоминания needle','Запустить тесты','Посмотреть файлы в папке']);
     const localTask={...task,agent:'local',model:'la-one',state:'running',remote:undefined,finished_at:undefined};
     chatFeed={task:{...localTask,updated_at:at(27)},items:[
-      items[0],openCommand('runner','OpenCode 1.19.6',''),harnessStep('local:harness:1:start'),
+      items[0],openCommand('runner','OpenCode 1.19.6',''),harnessStep('local:harness:1:start:813'),
       harnessStep('local:harness:1:read_pending:1200:docs/test.txt')]};
     await page.evaluate(()=>window.messengerRefresh());
     await labels.filter({hasText:/Ожидание инструмента.*test.txt/}).waitFor({state:'attached'});
@@ -518,6 +518,24 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.evaluate(()=>window.messengerRefresh());
     await thread.locator('.am-tool pre').filter({hasText:/docs\/test.txt.*Запрос к модели 1,2 с.*Выполнение инструмента 320 мс/s}).waitFor({state:'attached'});
     assert.equal(await labels.filter({hasText:'test.txt'}).count(),1);
+    await thread.locator('.am-tool pre').filter({hasText:/До первого запроса 813 мс/}).waitFor({state:'attached'});
+    // A delayed CLI result must not move the live indicator back a step.
+    chatFeed.items.splice(-2,2,harnessStep('local:harness:2:start'),harnessStep('local:harness:1:read:320'));
+    chatFeed.task.updated_at=at(28.1);
+    await page.evaluate(()=>window.messengerRefresh());
+    await labels.filter({hasText:'Запрос к модели'}).waitFor({state:'attached'});
+    assert.equal(await labels.filter({hasText:'Ожидание следующего шага'}).count(),0);
+    // A stopped worker may have sent only the requested action. Never
+    // present a file mutation as completed or leave a running indicator.
+    chatFeed.items.push(harnessStep('local:harness:2:write_pending:1340:answer.json'),finish('runner','failed',28.2));
+    chatFeed.task={...localTask,state:'failed',updated_at:at(28.3),finished_at:at(28.3)};
+    await page.evaluate(()=>window.messengerRefresh());
+    await labels.filter({hasText:/Результат не подтверждён.*answer.json/}).waitFor({state:'attached'});
+    assert.equal(await labels.filter({hasText:/Ожидание инструмента|Ожидание следующего шага/}).count(),0);
+    await page.reload();
+    await labels.filter({hasText:/Результат не подтверждён.*answer.json/}).waitFor({state:'attached'});
+    assert.equal(await labels.filter({hasText:'answer.json'}).count(),1);
+
     chatFeed={task:{...localTask,updated_at:at(29)},items:[items[0],
       item('command_start',-125,{title:'vcs',text:'run_command cm find changeset'})]};
     await page.evaluate(()=>window.messengerRefresh());

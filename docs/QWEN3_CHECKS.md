@@ -250,3 +250,5 @@ Weekly usage remained unchanged after the benchmark. Reads took 0.013 s on the M
 The shared-task broker tests passed in 1.911 s. The separate 1.0.41 decoder test took 0.383 s. The full macOS check passed in about 964 s, including race tests for core (953.585 s), supervisor (714.464 s) and broker (34.744 s). All four cross-build targets compiled.
 
 See the [follow-up harness and benchmark checks](reports/2026-12-14-t492-harnesses.md) for T-492 through T-494.
+
+See the [external harness follow-up](reports/2026-12-14-t492-external.md) for individual file exercise timings, paired gateway phases and reopened history checks.

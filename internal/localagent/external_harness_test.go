@@ -2,11 +2,13 @@ package localagent
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -325,7 +327,7 @@ func TestExternalDatasetSubmission(t *testing.T) {
 			if !strings.Contains(prompt, "<exercise>\nexercise\n</exercise>") || !strings.Contains(prompt, "file_path to the absolute path of answer.json") || !strings.Contains(prompt, "Set content") {
 				t.Fatal(prompt)
 			}
-		} else if !strings.HasSuffix(prompt, "\nexercise") {
+		} else if !strings.Contains(prompt, "<exercise>\nexercise\n</exercise>") || !strings.Contains(prompt, "filePath") || !strings.Contains(prompt, "content") {
 			t.Fatal(harness, prompt, err)
 		}
 		for _, mode := range []string{"probe", "regular", "readOnly", "messenger"} {
@@ -344,5 +346,80 @@ func TestExternalDatasetSubmission(t *testing.T) {
 				t.Fatal(harness, mode, prompt, err)
 			}
 		}
+	}
+}
+
+func TestExternalBenchmarkToolScope(t *testing.T) {
+	for id, version := range map[string]string{"qwen-code": "0.30.0", "opencode": "1.19.6"} {
+		t.Run(id, func(t *testing.T) {
+			root := t.TempDir()
+			node, npm := PrivateNodePaths(root)
+			for _, path := range []string{node, npm} {
+				if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte("unused"), 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, mode := range []string{"dataset", "normal", "probe", "old", "restricted", "read-only", "messenger"} {
+				opts := RunOptions{HarnessRoot: root, Workspace: t.TempDir(), HarnessVersion: version, FullAccess: true, Benchmark: true, BenchmarkAnswerFile: true}
+				opts.Snapshot.Endpoint.BaseURL = "http://localhost:7000/v1"
+				opts.Snapshot.Agent.Harness = id
+				switch mode {
+				case "normal":
+					opts.Benchmark = false
+				case "probe":
+					opts.BenchmarkAnswerFile = false
+				case "old":
+					opts.HarnessVersion = "0.29.10"
+				case "restricted":
+					opts.FullAccess = false
+				case "read-only":
+					opts.Snapshot.Agent.ReadOnly = true
+				case "messenger":
+					opts.Messenger = true
+				}
+				cmd, err := externalCommand(opts, "model", filepath.Join(root, "fixture.js"), t.TempDir())
+				if err != nil {
+					t.Fatal(err)
+				}
+				compact := mode == "dataset"
+				if id == "qwen-code" {
+					if !slices.Contains(cmd.Args, "--safe-mode") || slices.Contains(cmd.Args, "--allowed-tools") || slices.Contains(cmd.Args, "--system-prompt") || slices.Contains(cmd.Args, "--exclude-tools") != compact {
+						t.Fatalf("%s: wrong CLI mode", mode)
+					}
+					for _, name := range []string{"web_fetch", "run_shell_command", "tool_search", "tool_call", "agent", "skill"} {
+						if slices.Contains(cmd.Args, name) != compact {
+							t.Fatalf("%s: unexpected %s policy", mode, name)
+						}
+					}
+					for _, name := range []string{"read_file", "write_file", "edit"} {
+						if slices.Contains(cmd.Args, name) {
+							t.Fatalf("%s: unavailable %s", mode, name)
+						}
+					}
+					continue
+				}
+				var cfg struct {
+					Agent      map[string]struct{ Prompt string }
+					Permission map[string]string
+					Share      string
+				}
+				for _, v := range cmd.Env {
+					if raw, ok := strings.CutPrefix(v, "OPENCODE_CONFIG_CONTENT="); ok {
+						if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
+							t.Fatal(err)
+						}
+					}
+				}
+				if cfg.Share != "disabled" || (cfg.Permission != nil) != compact || (cfg.Agent != nil) != compact {
+					t.Fatalf("%s: wrong OpenCode profile", mode)
+				}
+				if compact && (cfg.Permission["*"] != "deny" || cfg.Permission["external_directory"] != "deny" || cfg.Permission["edit"] != "allow" || cfg.Permission["read"] != "allow" || !strings.Contains(cfg.Agent["build"].Prompt, "filePath")) {
+					t.Fatal("wrong file tool permissions or missing submission instructions")
+				}
+			}
+		})
 	}
 }

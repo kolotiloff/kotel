@@ -5838,7 +5838,8 @@ window.kotelWindowReady=(async () => {
   function harnessActions(raw,steps,active,failed){
     const names={read:'read',edit:'edit',write:'write',grep:'grep',glob:'glob',list:'list',bash:'bash',
       skill:'skill',lookup:'tool_search',tool:''};
-    const rows=[],requests=new Map();
+    const rows=[],requests=new Map(),pendingRows=[];
+    const millis=ms=>(ms==='0'?'<1':(+ms).toLocaleString(amLocale))+tr(' мс');
     let current;
     for(const {description,at} of steps||[]){
       const hit=/^local:harness:(\d+):([a-z]+)(?:_(pending|error))?(?::(\d+)(?::(.*))?)?$/.exec(description);
@@ -5847,10 +5848,12 @@ window.kotelWindowReady=(async () => {
       if(!Object.hasOwn(names,name)&&name!=='start'&&name!=='reply')continue;
       let request=requests.get(id);
       if(!request){
-        request={label:tr('Шаг {n}').replace('{n}',id),tools:[],at};
+        request={step:+id,label:tr('Шаг {n}').replace('{n}',id),tools:[],at};
         requests.set(id,request);
       }
-      current=request;
+      // A CLI can confirm a tool after a newer model request has started.
+      if(!current||request.step>current.step)current=request;
+      if(name==='start'&&ms&&request.step===1)request.launch=tr('До первого запроса')+' '+millis(ms);
       if(ms&&(name==='reply'||state==='pending'))request.duration=tr('Запрос к модели')+' '+(+ms/1000).toLocaleString(amLocale,{maximumFractionDigits:2})+tr(' с');
       if(name==='start')continue;
       if(name==='reply'){request.reply=true;request.at=at;continue;}
@@ -5865,30 +5868,35 @@ window.kotelWindowReady=(async () => {
         request.at=at;
       }
     }
-    let waiting=false;
     for(const request of requests.values()){
       for(const tool of request.tools){
-        if(!tool.done&&(!active||request!==current))continue;
         const target=tool.target||'';
         const action=toolAction({title:names[tool.name],text:target});
         const reason=tool.failed?tr('Ошибка'):'';
-        const duration=tool.ms?tr('Выполнение инструмента')+' '+(tool.ms==='0'?'<1':(+tool.ms).toLocaleString(amLocale))+tr(' мс'):'';
-        const body=[target,request.label,request.duration,duration,raw].filter(Boolean).join('\n');
+        const duration=tool.ms?tr('Выполнение инструмента')+' '+millis(tool.ms):'';
+        const body=[target,request.label,request.launch,request.duration,duration,raw].filter(Boolean).join('\n');
         const row={...action,body,reason,shell:false};
         if(!tool.done){
-          waiting=true;
-          row.runner=true;
-          row.at=tool.at;
-          row.label=tr('Ожидание инструмента')+' · '+action.label;
+          // A request is not evidence that a file was changed.
+          row.kind='integration';
+          if(active&&request===current){
+            row.runner=true;
+            row.at=tool.at;
+            row.label=tr('Ожидание инструмента')+' · '+action.label;
+            pendingRows.push(row);
+            continue;
+          }
+          row.label=tr('Результат не подтверждён')+' · '+action.label;
         }
         rows.push(row);
       }
     }
-    if((active||failed)&&!waiting){
+    if(pendingRows.length)return rows.concat(pendingRows);
+    if(active||(failed&&!current?.tools.some(tool=>!tool.done))){
       const label=current?.reply?tr('Завершение ответа'):current?.tools.length?tr('Ожидание следующего шага'):
         current?tr('Запрос к модели'):tr('Запуск агента');
       rows.push({kind:'integration',runner:true,label,at:current?.at,
-        body:[current?.label,current?.duration,raw].filter(Boolean).join('\n'),shell:false});
+        body:[current?.label,current?.launch,current?.duration,raw].filter(Boolean).join('\n'),shell:false});
     }
     return rows;
   }

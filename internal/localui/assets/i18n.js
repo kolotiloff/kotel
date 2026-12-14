@@ -1361,6 +1361,7 @@ window.kotelSettingsReady=(async()=>{
   'байт':'bytes',
   'Истекло время поиска':'Search timed out',
   'Запуск агента':'Starting agent',
+  'До первого запроса':'Time to first request',
   'Запрос к модели':'Model request',
   'Агент не подтвердил завершение ответа. Проверьте последний шаг на компьютере исполнителя.':'The agent did not confirm completion. Check the last step on the executing computer.',
   'Ожидание инструмента':'Waiting for tool',

@@ -161,6 +161,7 @@ func (s harnessStream) Write(b []byte) (int, error) {
 }
 
 func (m *harnessMonitor) start(ctx context.Context, ep *EndpointConfig) (func(), error) {
+	ready := time.Now()
 	upstream := NewOpenAIClient(*ep)
 	var key [24]byte
 	if _, err := rand.Read(key[:]); err != nil {
@@ -191,7 +192,13 @@ func (m *harnessMonitor) start(ctx context.Context, ep *EndpointConfig) (func(),
 		m.mu.Lock()
 		m.calls++
 		step := m.calls
-		m.send(step, "start")
+		action := "start"
+		if step == 1 {
+			// The worker clock is shared by the launcher and its loopback
+			// listener. Paired clients may receive the two events together.
+			action += fmt.Sprintf(":%d", time.Since(ready).Milliseconds())
+		}
+		m.send(step, action)
 		m.mu.Unlock()
 		started := time.Now()
 		resp, err := upstream.httpClient().Do(req)

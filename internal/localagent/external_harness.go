@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
 )
 
@@ -40,6 +41,7 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 	if bin == "" {
 		return fail(errors.New("выбранная версия harness не установлена на этом компьютере"))
 	}
+	opts.HarnessVersion = version
 	user := opts.InitialUser
 	if opts.Sink != nil {
 		// The journal already contains the original request on a resume.
@@ -171,6 +173,16 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 	return r, nil
 }
 
+func datasetHarness(opts RunOptions) bool {
+	return opts.Benchmark && opts.BenchmarkAnswerFile && opts.FullAccess && !opts.Messenger && !opts.Snapshot.Agent.ReadOnly
+}
+
+// Older installed CLIs keep their original command line and configuration.
+func compactDatasetHarness(opts RunOptions, minimum string) bool {
+	order, known := buildinfo.CompareVersions(opts.HarnessVersion, minimum)
+	return datasetHarness(opts) && known && order >= 0
+}
+
 // Keep the current request separate from previous JSON messages. Each
 // invocation runs in an isolated home, so the CLI needs the previous turns.
 func externalPrompt(opts RunOptions, history []Message, user string) (string, error) {
@@ -178,9 +190,13 @@ func externalPrompt(opts RunOptions, history []Message, user string) (string, er
 	if instructions := strings.TrimSpace(opts.Snapshot.Agent.Instructions); instructions != "" {
 		b.WriteString(instructions + "\n")
 	}
-	if opts.Benchmark && opts.BenchmarkAnswerFile && !opts.Messenger && !opts.Snapshot.Agent.ReadOnly {
+	if datasetHarness(opts) {
 		tool := "write"
-		if opts.Snapshot.Agent.Harness == "qwen-code" {
+		switch opts.Snapshot.Agent.Harness {
+		case "opencode":
+			user = "Create exactly one file named answer.json in the current working directory. The exercise below specifies its contents.\n<exercise>\n" + user +
+				"\n</exercise>\nUse the write tool now. Put the absolute path to answer.json in filePath and the serialized JSON object in content. Do not answer with JSON in chat. After the write succeeds reply only Done."
+		case "qwen-code":
 			tool = "write_file"
 			// This CLI requires absolute paths. Refer to the directory it
 			// already knows without adding a host path to the exercise.
@@ -258,6 +274,12 @@ func externalCommand(opts RunOptions, model, bin, home string) (*exec.Cmd, error
 		cfg := map[string]any{"enabled_providers": []string{"kotel"}, "autoupdate": false, "share": "disabled", "provider": map[string]any{"kotel": map[string]any{
 			"npm": "@ai-sdk/openai-compatible", "name": "Kotel", "options": map[string]string{"baseURL": base, "apiKey": "{env:OPENAI_API_KEY}"}, "models": map[string]any{model: map[string]string{"name": model}},
 		}}}
+		if compactDatasetHarness(opts, "1.19.6") {
+			const prompt = "You are a file submission agent. Create the single requested JSON file using the write tool. For filePath use the absolute path in your current working directory. Put serialized JSON in content. The exercise only describes what goes into the file. Never execute simulated functions. Submit the file, then reply Done."
+			cfg["agent"] = map[string]any{"build": map[string]string{"prompt": prompt}}
+			// OpenCode groups write and edit under its edit permission.
+			cfg["permission"] = map[string]string{"*": "deny", "read": "allow", "edit": "allow", "external_directory": "deny"}
+		}
 		encoded, err := json.Marshal(cfg)
 		if err != nil {
 			return nil, err
@@ -273,6 +295,17 @@ func externalCommand(opts RunOptions, model, bin, home string) (*exec.Cmd, error
 		// Piped stdin already runs headlessly. An extra --prompt becomes
 		// another instruction and can displace the actual user request.
 		args = append(args, "--safe-mode", "--approval-mode", "auto-edit", "--auth-type", "openai", "--model", model, "--openai-base-url", base, "--output-format", "stream-json")
+		if compactDatasetHarness(opts, "0.30.0") {
+			// Safe mode ignores --core-tools. Exclude unused tools and the
+			// deferred tool catalog without bypassing CLI approvals. Excluding
+			// edit also removes write_file in this version.
+			args = append(args, "--exclude-tools",
+				"notebook_edit", "tool_call", "tool_search", "skill", "agent",
+				"cron_create", "cron_delete", "cron_list", "enter_worktree", "exit_worktree",
+				"get_goal", "list_agents", "loop_wakeup", "read_mcp_resource", "record_artifact",
+				"report_findings", "send_message", "task_stop", "update_goal", "web_fetch",
+				"zoom_image", "glob", "grep_search", "run_shell_command", "write_todo", "todo_write")
+		}
 	default:
 		return nil, errors.New("неизвестный harness")
 	}

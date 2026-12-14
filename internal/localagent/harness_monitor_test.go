@@ -72,6 +72,9 @@ func TestHarnessMonitorStream(t *testing.T) {
 	if m.problem == "" || hits.Load() != 3 || len(events) != 7 {
 		t.Fatalf("missing failure or replay: %q, %d, %d", m.problem, hits.Load(), len(events))
 	}
+	if !strings.HasPrefix(events[0].Description, "local:harness:1:start:") || events[3].Description != "local:harness:2:start" {
+		t.Fatalf("launch time must belong to the first request only: %s, %s", events[0].Description, events[3].Description)
+	}
 	raw, _ := json.Marshal(events)
 	if strings.Contains(string(raw), "private") || !strings.Contains(string(raw), "docs/test.txt") {
 		t.Fatal("unsafe or missing action")

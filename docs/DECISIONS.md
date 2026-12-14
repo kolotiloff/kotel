@@ -1966,3 +1966,11 @@ The optional presence fields carry a harness ID, memory mode, context size and a
 ## D-442 — Finish a built-in dataset trial on file submission (T-493, T-494)
 
 2026-12-14. A paired Qwen 3 task left an answer file but consumed all 15 steps. The isolated built-in dataset tool can only write `answer.json`. Its first successful write now ends execution after the journal and command events. No extra acknowledgment turn, correction after submission or chat fallback. Rejected writes can still be corrected. The independent verifier grades the unmodified file, even when malformed. This is a change to the built-in harness behavior. Ordinary agents, external harnesses and text-only probes retain their own completion rules.
+
+## D-443 — Limit the external file exercise tool set (T-492, T-494)
+
+2026-12-14. For full-access file exercises in isolated workspaces use the resolved CLI version to select a smaller tool configuration. OpenCode 1.19.6 and later use a file submission prompt with read and edit permissions and a default deny rule. Qwen Code 0.30.0 and later exclude unrelated tools and deferred discovery while retaining the native system prompt, safe mode and approvals. Both tested versions exposed read, write and edit. This is a harness configuration change. Keep the same independent verifier and record the build when comparing results. Older or unknown versions keep their CLI options. See the [controls](reports/2026-12-14-t492-external.md).
+
+## D-444 — Measure startup on the executor and preserve uncertainty (T-493)
+
+2026-12-14. The first external request carries elapsed milliseconds from the start of loopback setup. Receipt times on the other machine can coincide, so older records with no measurement stay blank. A late tool confirmation updates its own step while the highest step number controls current activity. When execution stops or moves on without a confirmation, retain the request with an unconfirmed label. A pending write alone cannot establish that a file changed.
