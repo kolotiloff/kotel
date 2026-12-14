@@ -12,6 +12,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestDatasetSnapshotDigests(t *testing.T) {
@@ -198,12 +199,16 @@ func TestHistoryPagedMetricsAndPrivacy(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	r, err := db.CreateRun(Run{Benchmarks: []string{"crux"}, TaskLimit: 101, Participants: []Participant{{ID: "a"}}})
+	start := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	r, err := db.CreateRun(Run{CreatedAt: start.Format(time.RFC3339), Benchmarks: []string{"crux"}, TaskLimit: 101, Participants: []Participant{{ID: "a"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for i, row := range publicSets[0].rows()[:101] {
 		tr := Trial{RunID: r.ID, ParticipantID: "a", BenchmarkID: "crux", CaseID: row.ID, Status: "passed", Score: 100, Passed: true, Response: "sample answer"}
+		at := start.Add(time.Duration(i)*time.Second + time.Millisecond)
+		tr.StartedAt = at.Format(time.RFC3339Nano)
+		tr.FinishedAt = at.Add(250 * time.Millisecond).Format(time.RFC3339Nano)
 		if i == 100 {
 			tr.Status = "failed"
 			tr.Passed = false
@@ -213,7 +218,7 @@ func TestHistoryPagedMetricsAndPrivacy(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err = db.UpdateRunStatus(r.ID, "completed", nowRFC3339()); err != nil {
+	if err = db.UpdateRunStatus(r.ID, "completed", start.Add(101*time.Second).Format(time.RFC3339)); err != nil {
 		t.Fatal(err)
 	}
 	got := map[string]bool{}
@@ -223,7 +228,13 @@ func TestHistoryPagedMetricsAndPrivacy(t *testing.T) {
 		if err != nil || !ok || page.Status != "completed" || len(page.Trials) != min(50, 101-offset) || o.Solved != 100 || o.MeanPoints != 99.5 || page.Scores["crux"]["a"] != 10000.0/101 {
 			t.Fatal(err, ok, offset, len(page.Trials), o)
 		}
+		if page.ElapsedMs != 101000 || page.SuiteTimings["crux"].ElapsedMs != 25250 || o.ElapsedMs != 25250 {
+			t.Fatal(offset, page.ElapsedMs, page.SuiteTimings, o)
+		}
 		for _, tr := range page.Trials {
+			if tr.ElapsedMs != 250 {
+				t.Fatal(tr.ElapsedMs)
+			}
 			if got[tr.CaseID] || tr.Question == "" || tr.Response != "sample answer" {
 				t.Fatal(tr.CaseID)
 			}
@@ -238,7 +249,7 @@ func TestHistoryPagedMetricsAndPrivacy(t *testing.T) {
 		t.Fatal(len(got))
 	}
 	shared, e := db.SharedResults("")
-	if e != nil || len(shared.Runs) != 1 || shared.Runs[0].Trials != nil || shared.Runs[0].Counts["crux"] != 101 {
+	if e != nil || len(shared.Runs) != 1 || shared.Runs[0].Trials != nil || shared.Runs[0].Counts["crux"] != 101 || shared.Runs[0].ElapsedMs != 101000 || shared.Runs[0].SuiteTimings["crux"].ElapsedMs != 25250 {
 		t.Fatal(shared, e)
 	}
 }

@@ -76,7 +76,7 @@ const errors = [];
         if (query.has('offset')) {
           const offset = Number(query.get('offset'));
           const trial = {benchmark_id:'crux',case_id:'case_'+offset,participant_id:'a',participant_label:'Sample',status:'passed',
-            score:100,steps:3,input_tokens:100,output_tokens:10,duration_ms:2000,question:'f(5)\n'+'x'.repeat(500),response:'return '+ 'y'.repeat(500)};
+            score:100,steps:3,input_tokens:100,output_tokens:10,duration_ms:2000,elapsed_ms:offset ? undefined : 3250,question:'f(5)\n'+'x'.repeat(500),response:'return '+ 'y'.repeat(500)};
           return route.fulfill({json:{ok:true,result:{id:'public',trials:[trial],next_offset:offset ? 0 : 50}}});
         }
         legacyReads.push(query.get('id'));
@@ -95,7 +95,7 @@ const errors = [];
         const id='live-'+(++started);
         const launched={...completed,grader_version:2,id,status:'running',scores:{},profile_name:payload.profile_name};
         runs.unshift(launched);
-        active={run_id:id,profile_name:payload.profile_name,current_label:'Codex gpt-6-luna[effort=high]',current_model:'gpt-6-luna[effort=high]',current_suite:'Формат документа',done_trials:0,total_trials:2};
+        active={run_id:id,started_at:new Date(Date.now()-65000).toISOString(),profile_name:payload.profile_name,current_label:'Codex gpt-6-luna[effort=high]',current_model:'gpt-6-luna[effort=high]',current_suite:'Формат документа',done_trials:0,total_trials:2};
         return route.fulfill({json:{ok:true,result:{run:launched,active}}});
       }
       if(p==='/api/benchmarks/cancel'){
@@ -115,6 +115,7 @@ const errors = [];
           if(networkFailure)return route.fulfill({status:503});
           const next=query.has('before');
           const sample={...run,profile_name:next?'Второй замер':'Первый замер',id:next?'r2':'r1',
+            elapsed_ms:80100,suite_timings:{first:{trials:2,elapsed_ms:38000,estimated:true},second:{trials:2,elapsed_ms:40000}},
             perf:{a:{gen_tok_s:42,prompt_tok_s:75375}},
             errors:{first:{b:'Ошибка выполнения'},second:{b:'Ошибка выполнения'}}};
           return route.fulfill({json:{ok:true,result:{runs:[sample],next:next?'':'r1'}}});
@@ -567,11 +568,25 @@ const errors = [];
     assert.equal(autoRequest.postDataJSON().profile_name,'Codex Luna 6 High — 2 задания');
     assert.equal(autoRequest.postDataJSON().note,'');
     await page.locator('#bench-live-banner').waitFor();
-    await page.locator('#bench-panel-bars .am-bench-status .am-activity-mark').waitFor();
+    await page.locator('#bench-live-title[data-kind=working] .am-activity-mark').waitFor();
+    assert.equal(await page.locator('#bench-panel-bars .am-bench-status').count(),0);
+    assert.match(await page.innerText('#bench-live-progress'),/0 \/ 2 за 1 мин/);
     const visibleReads=historyReads;
     active.current_suite='Проверка формата';
     await page.locator('#bench-live-detail').getByText(/Проверка формата/).waitFor();
     assert.equal(historyReads,visibleReads);
+    active.current_trials=[{label:'Qwen 3',computer:'Peer',suite:'Second',started_at:new Date(Date.now()-12000).toISOString()},
+      {label:'Qwen 3',computer:'Local',suite:'First',started_at:new Date(Date.now()-70000).toISOString().replace('Z','000000Z')}];
+    const clocks=page.locator('#bench-live-detail .am-bench-clock');
+    await clocks.nth(1).waitFor();
+    assert.match(await page.innerText('#bench-live-detail'),/Local, Qwen 3 — First[\s\S]*Peer, Qwen 3 — Second/);
+    assert.match(await clocks.first().innerText(),/1 мин/);
+    assert.doesNotMatch(await clocks.last().innerText(),/мин/);
+    const oldTime=await clocks.last().innerText();
+    await page.waitForFunction(old=>document.querySelectorAll('#bench-live-detail .am-bench-clock')[1]?.textContent!==old,oldTime);
+    assert.equal(historyReads,visibleReads);
+    if(process.env.SCREENSHOT_DIR)await page.locator('#bench-dialog').screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-timers.png')});
+    delete active.current_trials;
     active.current_suite='Формат документа';
     await page.click('#bench-close');
     let progress=page.locator('#notice-cards .am-notice-working');
@@ -800,7 +815,9 @@ const errors = [];
     assert.equal(await reportList.getByRole('button',{name:'Повторить'}).count(),0);
     assert.equal(await reportList.locator('.am-bench-run-row').count(),2);
     await reportList.getByRole('button',{name:'Открыть'}).first().click();
-    await page.locator('#bench-panel-bars .am-bench-status').waitFor();
+    await page.locator('#bench-panel-bars .am-bench-status[data-kind=warning] .am-notice-icon').waitFor();
+    assert.match(await page.innerText('#bench-panel-bars'),/Попытки — 2 \/ 2 примерно за 38 с/);
+    assert.match(await page.innerText('#bench-panel-bars'),/Весь прогон — 4 \/ 4 за 1 мин 20 с/);
     assert.equal(await page.locator('#bench-rerun-btn').isVisible(),false);
     assert.deepEqual(legacyReads,['legacy'],'shared summaries must never fetch local trials');
     assert.deepEqual(await reasons().allTextContents(),['Не удалось выполнить задание','Не удалось выполнить задание']);
@@ -1134,8 +1151,9 @@ const errors = [];
     createFixture.categories = [{id:'all'}, {id:'crux',label:'Понимание кода'}, {id:'bfcl',label:'Вызов функций'},
       {id:'bbh',label:'Логика и язык'}, {id:'arc2',label:'Визуальные закономерности'}];
     createFixture.catalog = [['crux','CRUXEval-O',800],['bfcl','BFCL v4 (Python)',1000],['bbh','BIG-Bench Hard',6511],['arc2','ARC-AGI-2',120]]
-      .map(([id,name,count])=>({id,category:id,name,count}));
+      .map(([id,name,count])=>({id,category:id,name,count,desc:id==='crux'?'Предсказание результата Python':'Логика, язык и арифметика'}));
     createFixture.runs = [{...completed,id:'public',grader_version:4,benchmarks:['crux','bbh'],task_limit:-1,repeats:2,
+      elapsed_ms:3784000,suite_timings:{crux:{elapsed_ms:63000,trials:1600},bbh:{elapsed_ms:3720000,trials:13022}},
       counts:{crux:800,bbh:6511},scores:{crux:{a:0},bbh:{a:100}},
       outcomes:{crux:{a:{scored:1600,solved:0,stable:0,any_pass:0}},bbh:{a:{scored:13022,solved:13022,stable:6511,any_pass:6511}}}}];
     await page.setViewportSize({width:1120,height:825});
@@ -1195,9 +1213,30 @@ const errors = [];
     await page.locator('#bench-run-select option[value=public]').waitFor({state:'attached'});
     await page.click('[data-bench-mode=bars]');
     assert.match(await page.locator('.am-bench-summary-val').first().innerText(),/50\s*%/);
+    assert.equal(await page.locator('#bench-panel-bars .am-bench-status').count(),0);
+    const heading=page.locator('#bench-panel-bars .am-bench-group-name').first();
+    assert.equal(await heading.innerText(),'CRUXEval-O (Предсказание результата Python)');
+    assert.equal(await page.locator('#bench-panel-bars .am-bench-task-count').first().innerText(),'800 заданий');
+    for (const width of [760,1120]) {
+      await page.setViewportSize({width,height:825});
+      assert.ok(await heading.evaluate(node=>{
+        const title=getComputedStyle(node), description=getComputedStyle(node.querySelector('.am-muted'));
+        const count=node.nextElementSibling, row=node.parentElement;
+        return ['fontFamily','fontSize','fontWeight','lineHeight'].every(key=>title[key]===description[key] && title[key]===getComputedStyle(count)[key])
+          && Math.abs(count.getBoundingClientRect().right-row.getBoundingClientRect().right)<1
+          && node.getBoundingClientRect().right<count.getBoundingClientRect().left
+          && row.scrollWidth<=row.clientWidth+1;
+      }));
+    }
+    assert.match(await page.innerText('#bench-panel-bars'),/Попытки — 1600 \/ 1600 за 1 мин 3 с/);
+    assert.match(await page.innerText('#bench-panel-bars'),/Весь прогон — 14622 \/ 14622 за 1 ч 3 мин 4 с/);
+    if(process.env.SCREENSHOT_DIR)await page.locator('#bench-dialog').screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-totals.png')});
     await page.click('[data-bench-mode=history]');
+    assert.match(await page.innerText('#bench-panel-history'),/1 ч 3 мин 4 с/);
     await page.locator('#bench-panel-history').getByRole('button',{name:'Задания'}).click();
     await page.locator('.am-bench-trial summary').click();
+    assert.match(await page.locator('.am-bench-trial summary').innerText(),/3[,.]25 с/);
+    assert.match(await page.locator('.am-bench-trial').innerText(),/Время исполнителя 2 с/);
     assert.match(await page.locator('.am-bench-trial').innerText(),/f\(5\)/);
     const viewportBeforeTrial=page.viewportSize();
     for(const width of [760,1300]){
@@ -1210,6 +1249,7 @@ const errors = [];
     await page.setViewportSize(viewportBeforeTrial);
     await page.locator('#bench-panel-history .am-bench-chart-card button').last().click();
     await page.locator('.am-bench-trial summary').getByText(/case_50/).waitFor();
+    assert.match(await page.locator('.am-bench-trial summary').innerText(),/2 с/);
     await page.click('#bench-new-btn');
     const checkOptions=async ids=>{
       const layout=await create.evaluate(modal=>{

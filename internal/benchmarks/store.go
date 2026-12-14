@@ -285,7 +285,7 @@ func (s *Store) CreateRun(r Run) (Run, error) {
 		r.ID = newID("brun")
 	}
 	if r.CreatedAt == "" {
-		r.CreatedAt = nowRFC3339()
+		r.CreatedAt = benchmarkTime()
 	}
 	if r.GraderVersion == 0 {
 		r.GraderVersion = GraderVersion
@@ -464,7 +464,7 @@ func (s *Store) fillSummariesLocked(runs []Run) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	rows, err := s.db.Query(`SELECT run_id,participant_id,benchmark_id,status,score,duration_ms,ttft_ms,gen_tok_s,prompt_tok_s,input_tokens,output_tokens,context_window,cost_usd,error_text,attempt,case_id FROM benchmark_trials
+	rows, err := s.db.Query(`SELECT run_id,participant_id,benchmark_id,status,score,duration_ms,ttft_ms,gen_tok_s,prompt_tok_s,input_tokens,output_tokens,context_window,cost_usd,error_text,attempt,case_id,started_at,finished_at FROM benchmark_trials
 	WHERE run_id IN (`+strings.Repeat("?,", len(ids)-1)+`?) ORDER BY run_id`, ids...)
 	if err != nil {
 		return err
@@ -474,7 +474,7 @@ func (s *Store) fillSummariesLocked(runs []Run) error {
 	var runID string
 	for rows.Next() {
 		var t Trial
-		if err := rows.Scan(&t.RunID, &t.ParticipantID, &t.BenchmarkID, &t.Status, &t.Score, &t.DurationMs, &t.TTFTMs, &t.GenTokS, &t.PromptTokS, &t.InputTokens, &t.OutputTokens, &t.ContextWindow, &t.CostUSD, &t.ErrorText, &t.Attempt, &t.CaseID); err != nil {
+		if err := rows.Scan(&t.RunID, &t.ParticipantID, &t.BenchmarkID, &t.Status, &t.Score, &t.DurationMs, &t.TTFTMs, &t.GenTokS, &t.PromptTokS, &t.InputTokens, &t.OutputTokens, &t.ContextWindow, &t.CostUSD, &t.ErrorText, &t.Attempt, &t.CaseID, &t.StartedAt, &t.FinishedAt); err != nil {
 			return err
 		}
 		if runID != "" && runID != t.RunID {
@@ -561,6 +561,7 @@ func (s *Store) runReport(runID string, offset int) (Run, bool, error) {
 		}
 		for i := range trials {
 			t := &trials[i]
+			t.measure()
 			if set, ok := dataset(t.BenchmarkID); ok {
 				for _, row := range set.rows() {
 					if row.ID == t.CaseID {
@@ -654,6 +655,7 @@ func (r *Run) recordTimeout(suite, participant string, seconds int) {
 }
 
 func aggregateRunMetrics(r *Run, trials []Trial) {
+	r.aggregateTiming(trials)
 	r.Timeouts = nil
 	r.Outcomes = nil
 	type slot struct{ suite, participant, caseID string }
@@ -699,6 +701,7 @@ func aggregateRunMetrics(r *Run, trials []Trial) {
 				r.Outcomes[k.suite] = map[string]Outcome{}
 			}
 			o := r.Outcomes[k.suite][k.participant]
+			o.ElapsedMs += t.ElapsedMs
 			switch t.Status {
 			case "error":
 				o.Errors++

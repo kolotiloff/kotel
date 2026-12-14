@@ -61,6 +61,7 @@
     compareRunId: '',
     hiddenParticipants: new Set(),
     pollTimer: null,
+    clockTimer: null,
     loaded: false,
   };
 
@@ -92,6 +93,55 @@
   const totalTasks = r => (r.benchmarks || []).reduce((n, id) => n + (r.counts?.[id] || 1), 0);
   const repeatSettings = r => hasDatasets() ? {task_limit:r.task_limit || 20, repeats:r.repeats || 1, judge_id:r.judge_id, max_steps:r.max_steps, versions:r.versions} : {};
   const attempts = r => totalTasks(r) * (r.repeats || 1);
+
+  function duration(ms, live = false) {
+    if (!Number.isFinite(ms) || (!live && ms <= 0)) return '';
+    if (!live && ms < 1000) return ms + (english() ? ' ms' : ' мс');
+    const seconds = Math.max(0, Math.floor(ms / 1000));
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor(seconds / 60) % 60;
+    const rest = !live && ms < 60000 ? (ms / 1000).toLocaleString(window.amLocale, { maximumFractionDigits: 3 }) : seconds % 60;
+    return [
+      hours && hours + (english() ? ' h' : ' ч'),
+      (hours || minutes) && minutes + (english() ? ' min' : ' мин'),
+      rest + ' ' + tr('с'),
+    ].filter(Boolean).join(' ');
+  }
+
+  function clock(startedAt) {
+    const timer = el('span', 'am-bench-clock');
+    timer.dataset.start = Date.parse(startedAt);
+    return timer;
+  }
+
+  function tickClocks() {
+    if (!$('bench-dialog').open || state.source) return;
+    const now = Date.now();
+    for (const timer of $('bench-dialog').querySelectorAll('.am-bench-clock')) {
+      const value = duration(now - Number(timer.dataset.start), true);
+      if (timer.textContent !== value) timer.textContent = value;
+    }
+  }
+
+  function timingLine(run, bid) {
+    const timing = run.suite_timings?.[bid];
+    const all = !bid;
+    const done = all ? Object.values(run.suite_timings || {}).reduce((n, t) => n + t.trials, 0) : timing?.trials;
+    const total = (all ? attempts(run) : (run.counts?.[bid] || 1) * (run.repeats || 1)) * (run.participants?.length || 0);
+    const ms = all ? run.elapsed_ms : timing?.elapsed_ms;
+    const live = all && run.status === 'running' && state.active?.run_id === run.id && !state.source;
+    if (!done && !ms && !live) return null;
+    const line = el('div', 'am-small am-muted am-bench-timing');
+    const label = all ? (english() ? 'Entire run' : 'Весь прогон') : (english() ? 'Attempts' : 'Попытки');
+    line.append(label + ' — ' + (live ? state.active.done_trials : done) + ' / ' + total);
+    if (live && state.active.started_at) line.append(english() ? ' in ' : ' за ', clock(state.active.started_at));
+    else if (ms > 0) {
+      const prefix = timing?.estimated ? (english() ? ' in about ' : ' примерно за ') : (english() ? ' in ' : ' за ');
+      line.append(prefix + duration(ms));
+    }
+    if (!all) line.title = english() ? 'Recorded attempts including errors. Parallel time is counted once.' : 'Записанные попытки с учётом ошибок. Время параллельной работы учтено один раз.';
+    return line;
+  }
 
   function comparable(a, b) {
     return a && b && a.id !== b.id && a.status === 'completed' && b.status === 'completed'
@@ -229,15 +279,28 @@
     const detail = $('bench-live-detail');
     const stopping = state.stopping === act.run_id;
     $('bench-cancel-btn').disabled = stopping;
-    if (title) title.textContent = stopping ? tr('Остановка бенчмарка…') : `Выполняется: ${act.profile_name || 'бенчмарк'}`;
-    if (prog) prog.textContent = `${act.done_trials} / ${act.total_trials}`;
+    const heading = stopping ? tr('Остановка бенчмарка…') : (english() ? 'Running: ' : 'Выполняется: ') + (act.profile_name || tr('Бенчмарк'));
+    bridge().inlineNotice(title, heading, 'working');
+    prog.replaceChildren(`${act.done_trials} / ${act.total_trials}`);
+    if (act.started_at) prog.append(english() ? ' in ' : ' за ', clock(act.started_at));
     const pct = act.total_trials > 0 ? Math.round((act.done_trials / act.total_trials) * 100) : 0;
     if (fill) fill.style.width = `${pct}%`;
-    if (detail) {
+    detail.replaceChildren();
+    if (act.current_trials?.length) {
+      // Keep each computer on the same line when it starts the next task.
+      const current = [...act.current_trials].sort((a, b) => (a.computer || '').localeCompare(b.computer || ''));
+      for (const item of current) {
+        const label = [item.computer, displayLabel(item.label, item.model)].filter(Boolean).join(', ');
+        const line = el('span', '', label + ' — ' + item.suite);
+        if (item.started_at) line.append(', ', clock(item.started_at));
+        detail.append(line);
+      }
+    } else {
       detail.textContent = act.current_label && act.current_suite
         ? `${act.current_label} — ${act.current_suite}`
-        : 'Подготовка изолированной среды и запуск тестов…';
+        : tr('Подготовка изолированной среды и запуск тестов…');
     }
+    tickClocks();
   }
 
   function renderLegend() {
@@ -306,11 +369,12 @@
     const parts = visibleParticipants(run);
     const colors = participantColorMap(run);
 
-    if (run.status !== 'completed') {
-      const status = el('p', 'am-small am-bench-status', (statusLabels[run.status] || 'Нет данных') + '. Для рейтинга нужны оценки всех участников по всем заданиям.');
-      bridge()?.inlineNotice?.(status, status.textContent, ({ running: 'working', failed: 'bad', cancelled: 'info' })[run.status] || 'warning');
+    const missing = run.participants?.some(p => run.benchmarks?.some(id => !Number.isFinite(run.scores?.[id]?.[p.id])));
+    if (run.status !== 'running' && missing) {
+      const status = el('p', 'am-small am-bench-status');
+      bridge().inlineNotice(status, tr('Для рейтинга нужны оценки всех участников по всем заданиям.'), 'warning');
       host.append(status);
-    } else {
+    } else if (run.status === 'completed') {
       renderSummary(host, run, parts, colors);
     }
 
@@ -327,7 +391,10 @@
       const def = suiteDef(bid);
       const group = el('div', 'am-bench-group');
       const head = el('div', 'am-bench-group-head');
-      head.append(el('span', 'am-bench-group-name', def.name + (run.counts?.[bid] ? ' — ' + tasksLabel(run.counts[bid]) : '')), el('span', 'am-bench-group-desc', tr(def.desc)));
+      const name = el('span', 'am-bench-group-name', def.name);
+      if (def.desc) name.append(' ', el('span', 'am-muted', '(' + tr(def.desc) + ')'));
+      head.append(name);
+      if (run.counts?.[bid]) head.append(el('span', 'am-bench-task-count', tasksLabel(run.counts[bid])));
       group.append(head);
 
       const rows = el('div', 'am-bench-rows');
@@ -335,6 +402,8 @@
         const val = run.scores?.[bid]?.[p.id];
         const row = el('div', 'am-bench-bar-row');
         const lbl = modelHeading(participantLabel(p));
+        const outcome = run.outcomes?.[bid]?.[p.id];
+        if (outcome?.elapsed_ms) row.title = duration(outcome.elapsed_ms);
         if (!Number.isFinite(val)) {
           const error = run.errors?.[bid]?.[p.id];
           const missing = run.status === 'running' ? 'Ожидание результата' : 'Нет оценки';
@@ -350,9 +419,8 @@
         track.append(fill);
 
         const valCell = el('span', 'am-bench-bar-val', scoreLabel(val));
-        const outcome = run.outcomes?.[bid]?.[p.id];
         if (outcome) {
-          row.title = (english() ? 'Solved ' : 'Решено ') + outcome.solved + '/' + outcome.scored
+          row.title = (row.title ? row.title + ', ' : '') + (english() ? 'Solved ' : 'Решено ') + outcome.solved + '/' + outcome.scored
             + (run.repeats > 1 && outcome.any_pass != null ? ', pass@' + run.repeats + ' ' + scoreLabel(100 * outcome.any_pass / run.counts[bid]) : '')
             + (Number.isFinite(outcome.mean_points) ? (english() ? ', mean points ' : ', средний балл ') + scoreLabel(outcome.mean_points) : '')
             + (outcome.timeouts ? (english() ? ', timed out ' : ', не успели ') + outcome.timeouts : '');
@@ -373,9 +441,14 @@
         rows.append(el('p', 'am-small am-muted', run.status === 'running' ? 'Замер выполняется…' : 'Нет завершённых результатов'));
       }
       group.append(rows);
+      const timing = timingLine(run, bid);
+      if (timing) group.append(timing);
       card.append(group);
     }
+    const total = timingLine(run);
+    if (total) card.append(total);
     host.append(card);
+    tickClocks();
   }
 
   function renderSummary(host, run, parts, colors) {
@@ -503,12 +576,15 @@
           const name = suiteDef(t.benchmark_id).name + (t.case_id ? ', ' + t.case_id : '');
           const model = run.participants.find(p => p.id === t.participant_id);
           const label = model ? participantLabel(model).full : t.participant_label;
-          const time = (t.duration_ms / 1000).toLocaleString(window.amLocale, {maximumFractionDigits:1}) + ' ' + tr('с');
+          const time = duration(t.elapsed_ms || t.duration_ms);
           const timeout = t.status === 'failed' && t.error_text?.startsWith('benchmark trial time limit');
           const stateLabel = timeout ? tr('Время истекло') : tr(({passed:'Решено', failed:'Не решено', error:'Ошибка', cancelled:'Остановлено'})[t.status] || 'Нет данных');
           title.textContent = [name, label, run.repeats > 1 ? tr('Попытка') + ' ' + t.attempt : '', stateLabel, time].filter(Boolean).join(', ');
           const metrics = [tr('Шагов') + ' ' + t.steps, tr('Ввод') + ' ' + t.input_tokens, tr('Вывод') + ' ' + t.output_tokens];
           if (t.status === 'passed' || t.status === 'failed') metrics.unshift(tr('Баллы') + ' ' + scoreLabel(t.score));
+          if (t.elapsed_ms && t.duration_ms && t.elapsed_ms !== t.duration_ms) {
+            metrics.push((english() ? 'Worker time ' : 'Время исполнителя ') + duration(t.duration_ms));
+          }
           if (t.cost_usd > 0) metrics.push('$' + t.cost_usd.toFixed(4));
           row.append(title, el('div', 'am-small am-muted', metrics.join(', ')));
           if (t.question) row.append(el('div', 'am-small am-bench-question', t.question));
@@ -585,9 +661,11 @@
       if (r.kotel_version) title.append(el('span', 'am-badge', r.kotel_version));
       title.append(el('span', 'am-badge', r.counts ? tasksLabel(totalTasks(r)) + (r.repeats > 1 ? ' × ' + r.repeats : '') : ruPlural((r.benchmarks || []).length, 'бенчмарк', 'бенчмарка', 'бенчмарков')));
       title.append(el('span', 'am-badge', r.grader_version >= 2 ? 'Правила ' + r.grader_version : 'Архивная оценка (правила 1)'));
-      if (statusLabels[r.status]) title.append(el('span', 'am-badge', statusLabels[r.status]));
+      if (statusLabels[r.status] && r.status !== 'running') title.append(el('span', 'am-badge', statusLabels[r.status]));
 
       info.append(title);
+      const total = timingLine(r);
+      if (total) info.append(total);
       if (r.versions) {
         const details = el('details', 'am-small am-muted');
         details.append(el('summary','',tr('Версии наборов и параметры')));
@@ -760,6 +838,7 @@
     else if (state.mode === 'perf') renderPerf();
     else if (state.mode === 'history') renderHistory();
     else renderProfiles();
+    if (state.mode === 'history') tickClocks();
     if (report || (state.source && (state.loading || state.failed) && (!hasRun || state.mode === 'history'))) {
       const loading = report ? !report.reportFailed : state.loading;
       const row = el('div', 'am-bench-controls');
@@ -1303,8 +1382,11 @@
     if (previous && previous !== active?.run_id) showResult(previous);
     if (!active) {
       clearInterval(state.pollTimer);
+      clearInterval(state.clockTimer);
+      state.clockTimer = null;
       state.pollTimer = null;
     } else if (!state.pollTimer) {
+      state.clockTimer = setInterval(tickClocks, 1000);
       state.pollTimer = setInterval(() => {
         if (!refreshing) refreshState(true);
       }, 1500);

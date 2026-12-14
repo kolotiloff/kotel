@@ -1900,3 +1900,9 @@ The executor sends cumulative active time and the completed report's individual 
 Use the latest measured request for occupancy and the configured capacity when known. Keep per-call statistics separate from session sums. A tool request is provisional until the CLI supplies an outcome. Limit public details to normalized actions, bounded workspace-relative paths, command names and selected subcommands. Preserve private command arguments, tool results, stderr and reasoning outside the shared transcript. Use fixed failure categories. Keep read-only shared history distinct from the paired task feed.
 
 Keep each OpenCode home isolated. Use only the project skill catalog in owner chats and prevent repeated optional npm downloads in the disposable OpenCode configuration directory. Do not set a process-wide npm offline flag or share one writable plugin directory across projects.
+
+## D-428 — Measure elapsed benchmark time on the coordinator (T-487)
+
+2026-12-13. Keep high-precision UTC boundaries in the existing run and trial columns. Derive elapsed time from those boundaries so reopened reports and paged history agree. Keep worker time for throughput. Use the union of recorded intervals per suite, since computers execute concurrently and repeats can be separated by other suites. Reserve the full start-to-finish interval for the entire run. Mark legacy approximations without rewriting history.
+
+Show each active computer's current trial in one progress card. Wait for a terminal result before warning about missing scores. Keep the plain-language description beside the suite name and the task count at the right edge.

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-13 — T-487 — Benchmark duration and live progress
+
+Codex added timers for concurrent trials, elapsed time in history and per-suite totals. Shared reports retain only summary timings. Verified a read-only snapshot of 14 suites against the complete report and each 50-row page. Chromium and WebKit covered active tasks, incomplete rankings, right-aligned counts and elapsed time. A separate [Qwen 3 VCS retest](QWEN3_CHECKS.md#plastic-vcs-follow-up) recorded all eight durations. Both installed clients stayed on 1.0.41. The macOS race suite, focused race rerun with a short socket path, and four cross-builds passed.
+
 ## 2026-12-13 — T-477 through T-486 — Activity, chat and benchmark history
 
 Codex integrated active-run timing, fixed the archived footer, observed external harness requests and tool activity, and updated readiness, reply retention, benchmark history and composer notices. [Qwen 3 checks](QWEN3_CHECKS.md) cover the installed Windows executor, two inference hosts and the paired feed replay. No Qwen 4 load, deployment or release. See D-426 and D-427.

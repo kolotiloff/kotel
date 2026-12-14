@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+**T-487 · `fix/t-487-benchmark-duration`** builds on [PR #393](https://github.com/kolotiloff/kotel/pull/393). [Benchmark timing](BENCHMARKS.md#timing) covers concurrent tasks, repeats, errors and older history. The window keeps the live indicator in the progress card and shows an incomplete-ranking warning only after execution. The description follows the suite name and task counts align on the right. The installed clients remained unchanged during the active benchmark. The [VCS retest](QWEN3_CHECKS.md#plastic-vcs-follow-up) returned all ten IDs with the built-in harness on both computers. The two external harnesses still did not return the list.
+
 **T-477 through T-486 · `fix/t-477-t-486-qwen3`** combines active task time (D-426), stable archived chat layout, measured harness activity and diagnostics (D-427), model readiness, answer retention, benchmark details and composer notices. See [Qwen 3 checks](QWEN3_CHECKS.md). This branch includes the task notes from the documentation branch. No release or client replacement.
 
 The owner deferred all Qwen 4 runs. Keep both variants unloaded. The installed paired Windows worker still runs 1.0.41. The candidate was exercised on macOS with both local and paired Qwen 3 inference. The two-store and browser checks use captured events. Native Windows candidate acceptance, including quoted Plastic queries and the executor window, remains open. The original interrupted run did not preserve enough evidence for a root cause. Keep CLI credentials isolated.

@@ -89,6 +89,16 @@ Codex receives images through its CLI. For local Kotel Harness participants the 
 4. Within a completed suite, **pass@1** is the fraction of fully successful attempts. With equal repeats this estimates the success rate of one attempt. **pass@k** for k equal to the configured number of attempts is the fraction of cases solved at least once. **All attempts successful** counts cases solved every time. Mean points can include partial credit for individual checks. A partial solution still fails the whole-case test.
 5. The overall score is the arithmetic mean of the suite percentages, with equal weight per suite. A single missed question in a 20-question suite with one attempt changes that suite by five percentage points. A tie at 100% on a small sample says little about harder cases. Use a larger shared sample and inspect individual suites before drawing conclusions.
 
+## Timing
+
+The number beside a suite counts distinct tasks. The line below it counts recorded attempts across all participants and repetitions, including errors and stopped attempts. A 20-task suite run once by two agents has 40 planned attempts. Expand **History → Tasks** on the initiating computer to inspect the individual durations.
+
+- The coordinator records the start before workspace preparation and the finish after verification, any judge call and cleanup. Reports derive `elapsed_ms` from those timestamps. The worker's `duration_ms` still drives performance metrics.
+- `suite_timings` merges overlapping intervals for each suite. Gaps between repeats do not count. The live total includes only saved attempts for that suite. Different suites can run at the same time, so their durations need not add up to the run duration.
+- The whole run spans creation through completion or cancellation. Live timers use the original start times even after reopening the window. An interrupted run without a reliable finish has no final duration.
+- Older trials retain worker times when available. Whole-second starts make the overlap calculation approximate. The window marks these estimates. Missing intervals suppress the corresponding total.
+- Peers receive the run, suite and participant aggregates. Individual trial records remain on the initiating computer.
+
 ## Investigate a surprising score
 
 Open **Benchmarks → History** on the initiating computer. Expand the run's tasks. Pages show up to 50 attempts. Record the application build, grader version, model and harness settings, suite, case ID and attempt. Check the status, verifier note and timing before comparing scores. Local history can reconstruct public questions. It excludes optional dataset questions and does not preserve raw agent conversations or private reasoning.

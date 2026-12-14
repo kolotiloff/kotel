@@ -78,6 +78,23 @@ The table shows the last request of each two-request run. The step tab preserves
 | PC-1 | OpenCode | 7,460 | 107.3 | 1,001 |
 | PC-1 | Qwen Code | 6,925 | 111.2 | 965 |
 
+## Plastic VCS follow-up
+
+A fresh read-only request supplied the exact command and asked for the ten newest IDs in order. Compare the answer before the appended usage footer with the direct client output at test time. A later change arrived after both successful answers. Each trial used a new session. The Mac candidate ran in the local agent test harness. The paired Windows machine executed tasks through its installed 1.0.41 worker. The last two rows used a Russian prompt without a tool name.
+
+| Execution | Harness | Worker or call (s) | Observed on Mac (s) | Input / output | Outcome |
+| --- | --- | ---: | ---: | ---: | --- |
+| Mac | Kotel Harness | 7.096 | — | 2,236 / 120 | All ten in order, one command |
+| Mac | OpenCode | 3.932 | — | 14,912 / 89 | Client configuration unavailable |
+| Mac | Qwen Code | 18.661 | — | 21,447 / 166 | Tool error and lookup, no IDs |
+| Windows | Kotel Harness | 3.320 | 7.63 | 6,955 / 224 | All ten in order after a failed command and a second command with different quoting |
+| Windows | OpenCode | 4.931 | 6.61 | 15,351 / 91 | Client configuration unavailable |
+| Windows | Qwen Code | 8.732 | 10.90 | 25,438 / 473 | Tool error and lookup, no IDs |
+| Mac | Qwen Code (RU) | 4.178 | — | 21,475 / 121 | Tool error and lookup, no IDs |
+| Windows | Qwen Code (RU) | 44.523 | 46.44 | Unavailable | Eight lookups, ninth step started, exit 1 without a report |
+
+In the first six trials, replaying the recorded events in Chromium and WebKit showed two, two and three measured steps for the Mac candidate in table order. The paired Windows client supplied three measured steps for the built-in harness. Its two external harnesses exposed chat actions and token totals only. Replayed the Windows feeds with both 1.0.41 and candidate assets on macOS. No native Windows window capture or installation was involved.
+
 ## Failure and retention boundaries
 
 The historical OpenCode failure recorded exit 1 without a verified disposition. The last model frames, private stderr and missing list cannot be reconstructed from that record. No Qwen 4 reproduction was attempted. An interrupted synthetic stream and a confirmed reply exercise the new distinction. The paired task can show a safe category and the last activity. Read-only shared history gets a generic failure notice.

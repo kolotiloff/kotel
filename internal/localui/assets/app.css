@@ -2062,7 +2062,9 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
 #am-concept .am-bench-chart-card { flex:none; padding:var(--am-gap-content); display:flex; flex-direction:column; gap:var(--am-gap-section); }
 #am-concept .am-bench-group { display:flex; flex-direction:column; gap:var(--am-gap-control); }
 #am-concept .am-bench-group-head { display:flex; align-items:baseline; justify-content:space-between; gap:var(--am-gap-control); }
-#am-concept .am-bench-group-name { font-size:var(--am-text-m); font-weight:400; color:var(--am-text); }
+#am-concept .am-bench-group-name, #am-concept .am-bench-task-count { font-size:var(--am-text-m); font-weight:400; color:var(--am-text); }
+#am-concept .am-bench-task-count { white-space:nowrap; font-variant-numeric:tabular-nums; }
+#am-concept #bench-panel-bars .am-bench-group-name { overflow-wrap:anywhere; }
 #am-concept .am-bench-group-desc { font-size:var(--am-text-xs); color:var(--am-muted); }
 #am-concept .am-bench-missing { grid-column:3/-1; min-width:0; text-align:end; overflow-wrap:anywhere; }
 #am-concept .am-bench-timeout { grid-column:3; min-width:0; text-align:end; overflow-wrap:anywhere; }
@@ -2095,6 +2097,9 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
 #am-concept .am-bench-run-title { display:flex; flex-wrap:wrap; align-items:center; gap:var(--am-gap-control); font-size:var(--am-text-m); font-weight:400; color:var(--am-text); }
 #am-concept .am-bench-run-meta { font-size:var(--am-text-xs); color:var(--am-muted); }
 #am-concept .am-bench-live { flex:none; padding:var(--am-gap-content) var(--am-gap-section); display:flex; flex-direction:column; gap:var(--am-gap-control); }
+#am-concept #bench-live-detail { display:grid; gap:var(--am-gap-line); overflow-wrap:anywhere; max-height:7em; overflow:auto; }
+#am-concept .am-bench-clock, #am-concept .am-bench-timing { font-variant-numeric:tabular-nums; }
+#am-concept .am-bench-clock { white-space:nowrap; }
 #am-concept .am-bench-live-head { display:flex; align-items:center; justify-content:space-between; gap:var(--am-gap-control); font-size:var(--am-text-s); color:var(--am-text); }
 #am-concept .am-bench-create-dialog { width:min(900px, 92vw); max-height:90dvh; }
 #am-concept #bench-create-note:not(:focus) { text-overflow:ellipsis; }
