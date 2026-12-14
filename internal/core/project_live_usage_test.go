@@ -128,31 +128,8 @@ func TestExistingProjectUpgradesRemoteTaskTiming(t *testing.T) {
 	pair.carry(t, false)
 	mirror := pair.mirror(t, task)
 	for _, f := range []*taskFixture{&pair.b, &pair.a} {
-		if err := ActivateProjectStorage(context.Background(), f.path); err != nil {
-			t.Fatal(err)
-		}
-		s, err := Open(f.path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		file := filepath.Join(s.split.root, projectMigrationFile("Game"))
-		s.Close()
-		db, err := sql.Open("sqlite", workerProjectDSN(file))
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, col := range []string{"remote_active_duration_ms", "remote_active_started_at", "remote_active_run_ordinal"} {
-			if _, err := db.Exec("ALTER TABLE tasks DROP COLUMN " + col); err != nil {
-				db.Close()
-				t.Fatal(err)
-			}
-		}
-		db.Close()
-		f.st, err = Open(f.path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { f.st.Close() })
+		activateTimingFixture(t, f)
+		reopenBeforeTaskTiming(t, f)
 	}
 	pair.b.launch(t, mirror.ID, "")
 	pair.carry(t, false)
@@ -162,5 +139,77 @@ func TestExistingProjectUpgradesRemoteTaskTiming(t *testing.T) {
 	}
 	if feed.Task.PendingLaunch || feed.Task.ActiveStartedAt == "" {
 		t.Fatal("missing launch after upgrade")
+	}
+}
+
+// A receiver can have accepted tasks left in launching when its old
+// project database failed to record the worker. Startup must upgrade
+// the schema before interrupting those runs, without resubmitting them.
+func TestExistingProjectInterruptsInheritedLaunchesAfterUpgrade(t *testing.T) {
+	pair := newNetPair(t)
+	startRemoteLocalAgent(t, pair)
+	pair.carry(t, false)
+	pair.startRemote(t, "diagnostics", "codex", "Check project")
+	pair.carry(t, true)
+	pair.carry(t, false)
+	activateTimingFixture(t, &pair.b)
+	runs, err := pair.b.st.NextTaskRunIntents(10)
+	if err != nil || len(runs) != 2 {
+		t.Fatal(len(runs), err)
+	}
+	for _, id := range runs {
+		if _, _, err := pair.b.st.BeginTaskRun(id, "reservation-"+id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reopenBeforeTaskTiming(t, &pair.b)
+	if _, err := pair.b.st.RevokeInherited(); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range runs {
+		r, err := pair.b.st.TaskRun(id)
+		if err != nil || r.State != "interrupted" {
+			t.Fatal(r.State, err)
+		}
+	}
+	if n, err := pair.b.st.LiveWork(); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+	if intents, err := pair.b.st.NextTaskRunIntents(10); err != nil || len(intents) != 0 {
+		t.Fatal(intents, err)
+	}
+}
+
+func activateTimingFixture(t *testing.T, f *taskFixture) {
+	t.Helper()
+	if err := ActivateProjectStorage(context.Background(), f.path); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(f.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.st = s
+	t.Cleanup(func() { f.st.Close() })
+}
+
+func reopenBeforeTaskTiming(t *testing.T, f *taskFixture) {
+	t.Helper()
+	file := filepath.Join(f.st.split.root, projectMigrationFile("Game"))
+	f.st.Close()
+	db, err := sql.Open("sqlite", workerProjectDSN(file))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, col := range []string{"remote_active_duration_ms", "remote_active_started_at", "remote_active_run_ordinal"} {
+		if _, err := db.Exec("ALTER TABLE tasks DROP COLUMN " + col); err != nil {
+			db.Close()
+			t.Fatal(err)
+		}
+	}
+	db.Close()
+	f.st, err = Open(f.path)
+	if err != nil {
+		t.Fatal(err)
 	}
 }

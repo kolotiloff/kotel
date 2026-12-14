@@ -127,7 +127,7 @@ The retention check uses ten public entries, a short verified report and a repea
 
 All Mac file tests returned the requested values, sometimes with extra prose. Only the built-in Mac harness returned the ten VCS identifiers. OpenCode ran with a private home, without the working VCS configuration. Qwen Code exhausted the deadline during tool discovery in the second VCS run. The Windows baseline did not return all ten IDs in this sample. The external clients provided totals on baseline Windows. A two-store replay of all six build 272 read traces preserved context and per-step metrics on both sides. Chromium and WebKit showed the file action, final answer, token speed, first-token timing and two steps. This replay does not verify a native Windows window.
 
-The signed Windows update from 1.0.41 to 1.0.42-preview.272 took 302 seconds from request to confirmation. A new read was accepted but no launch or worker output was reported within the 280-second observation limit. The origin closed the cancelled test without confirming the remote outcome. Do not repeat that task. A separate reproduction with old project databases failed when recording the executor process because the active duration column was missing. Moving all three timing fields into the project upgrade list fixed the reproduction. The exact Windows database has not been inspected.
+The signed Windows update from 1.0.41 to 1.0.42-preview.272 took 302 seconds from request to confirmation. A new read was accepted but no launch or worker output was reported within the 280-second observation limit. The origin closed the cancelled test without confirming the remote outcome. Do not repeat that task. A separate reproduction with old project databases failed when recording the executor process because the active duration column was missing. Moving all three timing fields into the project upgrade list fixed the reproduction. At that stage the Windows logs had not been inspected. See the later startup diagnosis below.
 
 ### Queued Windows update
 
@@ -139,7 +139,7 @@ Two regression tests reproduced a public lookup for a queued private package and
 
 With a restored connection and no answer, timestamp or error, Settings showed the local row as offline while the connection panel said connected. A Chromium fixture reproduced the contradiction. Both fields now show a check in progress until there is a result. A subsequent failed check shows the offline message, and a successful check restores the online indicator. The paired model request from the Mac cannot establish which state the actual Windows window observed.
 
-Private build 276 from `ca659e4` includes the display change. Preparation and isolated signature verification took 11.6 s for Windows x64 and 63.6 s for Mac arm64. Both archives matched their signed manifests. The Mac app passed deep code signature verification. Neither package was deployed.
+Private build 276 from `ca659e4` includes the display change. Preparation and isolated signature verification took 11.6 s for Windows x64 and 63.6 s for Mac arm64. Both archives matched their signed manifests. The Mac app passed deep code signature verification. Neither package was deployed at preparation time.
 
 The macOS race suite with the paired fixes passed in 912 s. An earlier run timed out waiting for the last worker output. Two isolated repetitions passed in 30.947 s. After the Settings change, vet, local UI and command race tests (17.713 s and 21.231 s), and four cross-builds passed. The final controls runs covered the pending state, failure, recovery and access to statistics in Chromium (80 s) and WebKit (85 s). The check waits for the recovery notice to clear before clicking Export. Team status and update tracking also passed in both engines.
 
@@ -155,3 +155,46 @@ One attempt per computer and suite. Both used the built-in harness on the Mac wi
 | Mac | BFCL | 14.895 | 14.896 | 3 | Invalid answer |
 
 The earlier full run lasted 3 h 8 min 38 s. Qwen 3 solved 157 of 270 graded attempts, with ten further execution errors. The old verifier grouped 35 failures under the missing-file note. The original files cannot be classified further from that note alone.
+
+### Follow-up on builds 276 and 277
+
+The Mac switched from private build 274 to 276 with no change to its reservation file. The earlier 47.275 s report remained readable. Loading Qwen 3 took 2.502 s. Each entry below used a fresh session. Times are seconds.
+
+| Mac execution, build 276 | Kotel | OpenCode | Qwen Code |
+| --- | ---: | ---: | ---: |
+| One file | 2.626 | 16.907 | 16.329 |
+| Two files | 1.455 | 18.663 | 6.842 |
+| Plastic VCS | 5.446 | 20.301 | 6.236 |
+| One file, paired Windows inference | 2.254 | 4.501 | 4.159 |
+
+All nine reads returned the requested values. Only the built-in harness returned all ten VCS IDs. The external sessions used isolated homes and the existing CLI approval settings. For the local one-file reads the first model requests took 15.178 s and 14.854 s on the external paths. The read tools took 6 ms and 20 ms respectively. The six one-file traces passed two-store replay and rendered two steps, context, speed and first-token time on both sides in Chromium and WebKit. The replay supplied a 40,960-token capacity. The live paired inventory did not supply a capacity. Build 277 preserves one when advertised and keeps missing values unknown.
+
+The 276 window control used the same two samples for four participants. The 277 check ran the committed supervisor executor, runner and verifier against the running Mac Qwen 3 endpoint in an isolated store. Both controls used one attempt per task. The desktop remained on 276. The runs had different concurrency and background compilation load. Their wall times are not a speed comparison.
+
+| Build | Mac harness | Model host | GSM8K seconds / steps | BFCL seconds / steps |
+| --- | --- | --- | --- | --- |
+| 276 | Kotel | Windows | 11.741 / 3, passed | 11.301 / 3, invalid answer |
+| 276 | Kotel | Mac | 24.421 / 2, passed | 32.020 / 3, invalid answer |
+| 276 | OpenCode | Mac | 25.879 / 1, missing file | 45.696 / 1, missing file |
+| 276 | Qwen Code | Mac | 11.150 / 1, missing file | 10.086 / 1, missing file |
+| 277 | Kotel | Mac | 22.719 / 2, passed | 38.616 / 3, invalid answer |
+| 277 | OpenCode | Mac | 35.612 / 2, passed | 34.946 / 1, missing file |
+| 277 | Qwen Code | Mac | 27.871 / 2, passed | 18.712 / 1, missing file |
+
+Build 276 took 149.259 s overall with overlapping GSM8K and BFCL spans of 61.451 s and 99.104 s. The isolated 277 run took 178.493 s with spans of 86.203 s and 92.275 s. Both external harnesses submitted GSM8K after the change. BFCL still produced no file on these two paths. No fallback graded a chat reply.
+
+Of the ten execution errors in the earlier full run, five were paired connection breaks (three EOF and two resets), three were step limits, one exceeded the context and one had no detailed cause. New proxy failures omit endpoint addresses. The message formatter also recognizes historical connection and context errors.
+
+Private packages for 277 from `342bbe0` were prepared and verified in 17 s for Windows x64 and 57 s for Mac arm64. The Mac passed deep signature verification. Neither package was sent to Windows during the incident.
+
+A separate BFCL-only prompt experiment added a final file reminder. OpenCode took 76.021 s and Qwen Code took 16.613 s. Both returned text in one step without creating the file. The suite spanned 92.634 s and the run took 92.648 s. The extra reminder was discarded.
+
+### Startup with two inherited launches
+
+The Windows presence reported a local model task and later a coordinator diagnostic with no visible worker runs. Shared history returned busy for both projects (3.59 s and 1.47 s). The project counts in the coordinator view can differ from machine-wide counts. An origin can close an unconfirmed cancellation while the executor still reports work.
+
+A two-store reproduction with the timing columns absent failed to record both process observations. Recording the unsuccessful launch then failed on the missing start column. Cancellation left two launching rows. Startup without the upgrade failed on the same column. Reopening the project with the fixed upgrade and revoking inherited access marked both attempts interrupted with zero live work and no new launch intent. The reproduction took 0.18 s. The regression tests for first launch and inherited launch recovery both passed under the race detector (5.96 s and 4.69 s).
+
+The operator on the Windows computer subsequently confirmed both SQL errors in the local log. Neither executor nor its children remained. Both launches were still counted as running. The local cache held the signed 274 archive, verified against the checksum, manifest, signature and executable version. The operator backed up the old program and three databases and checked the backups with SQLite. Access review on the Windows session blocked launching the replacement executable. The client remained on 272. The cached archive and a closed origin task do not establish a successful recovery.
+
+The macOS race suite passed (core 931.031 s and supervisor 728.314 s). The additional inherited-launch test and the refactored first-launch fixture passed in a separate race run with vet. The cross-build checks passed. Browser checks for the benchmark pane, diagnostics and replay passed in Chromium and WebKit.

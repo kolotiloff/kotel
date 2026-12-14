@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-14 — T-491 — Paired recovery and dataset controls
+
+Codex reproduced two inherited launches on a pre-timing project schema. The upgrade now has regression coverage for startup, interruption and absence of replay. Measured the three harnesses with Qwen 3, verified paired telemetry replay, classified errors from a prior run and prepared signed private build 277. See [timings and limits](QWEN3_CHECKS.md#follow-up-on-builds-276-and-277). The native Windows recovery still needs confirmation.
+
 ## 2026-12-14 — T-491 — Private paired updates and Qwen 3 acceptance
 
 Codex prepared signed packages from committed sources and updated a running Windows installation from the Mac. Reproduced and fixed the missing project timing columns. Fixed the distribution preview version guard, external deadlines, NInfer labels and reporting of incomplete benchmark results. Reproduced a false success when a public check closed a queued transfer. Added receiver and sender regression tests and prepared build 275. Build 276 fixes contradictory status labels while the first network check is pending. [Qwen 3 checks](QWEN3_CHECKS.md) separates Windows execution, paired inference and browser replay. No public release.
