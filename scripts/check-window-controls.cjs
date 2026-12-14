@@ -1258,6 +1258,9 @@ const iconSize = icon => icon.evaluate(node => {
       assert.equal(await page.locator('#member-since-label').innerText(),'Нет связи');
       networkReachable = true;
       await thisComputer.getByText('В сети',{exact:true}).waitFor({timeout:10000});
+      assert.equal(await page.locator('#member-since-label').innerText(),'Подключено');
+      // The recovery toast can cover the statistics toolbar for eight seconds.
+      await page.locator('#notices').getByText(/Связь с сервером .* восстановлена/).waitFor({state:'hidden',timeout:12000});
       await page.setViewportSize({width: 1100, height: 600});
       if (process.env.SCREENSHOT_DIR) {
         await page.emulateMedia({colorScheme:'dark'});

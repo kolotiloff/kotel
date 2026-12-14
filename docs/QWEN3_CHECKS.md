@@ -6,7 +6,7 @@
 
 - The paired Windows worker on PC-1 ran Kotel Harness, OpenCode 1.19.6 and Qwen Code 0.29.10 through the installed client. The Mac received the paired task feed. This establishes the baseline.
 - The candidate ran on the Mac with either the local model or the loaded PC-1 model via the paired proxy. OpenCode 1.19.6 and Qwen Code 0.30.0 ran on the Mac in both matrices. The direct control launched each CLI with the same executable, request, private home policy, project and access settings as its integrated counterpart, outside the worker run and observer. Each invocation had a fresh session. Model and prompt caches were left intact. The CLIs provide their own system prompts and tools. No sampler override was introduced.
-- Verified executor and origin feeds by replaying the measured file-read events through two isolated stores. Both sides received the same per-request snapshots, context and steps. The read-only shared history deliberately excludes tool logs and detailed steps. The Windows candidate has not been installed. The browser checks on the Mac exercise both feed roles.
+- Verified executor and origin feeds by replaying the measured file-read events through two isolated stores. Both sides received the same per-request snapshots, context and steps. The read-only shared history deliberately excludes tool logs and detailed steps. The Windows candidate had not yet been installed during this baseline. The browser checks on the Mac exercise both feed roles.
 
 ## Paired Windows baseline
 
@@ -106,3 +106,52 @@ The retention check uses ten public entries, a short verified report and a repea
 - The full macOS race suite passed with the usual file creation mask. A previous run with a restrictive mask had prevented the permissions fixture from creating its group-readable input. After the last OpenCode and label adjustments, vet and race tests passed for the affected local agent, UI and benchmark packages. All four cross-build targets compiled with their tests.
 - All 25 browser scenarios passed per engine across the Chromium and WebKit runs and targeted reruns. The tests include cached archive confirmation, a long VCS command, readiness changes, a ten-entry answer after reopening, inline benchmark details and confirmation for deletion.
 - In isolated browser fixtures, unavailable computers, missing models, offline clients, attachment conflicts and submission errors displayed one warning above the input and cleared on recovery. The model load warning cleared on both load and selection changes. Reply and shared-note submission errors stayed above the input.
+
+## Paired update and Qwen 3 checks · T-491
+
+2026-12-14. Fresh test sessions with Qwen 3 4B Q4_K_M only. The model window was 40,960 tokens. Each entry below is one measured attempt. Values are seconds, in harness order. Wall time includes waiting for the remote feed. CLI prompt caches and system load varied.
+
+| Host and test | Kotel Harness | OpenCode | Qwen Code |
+| --- | ---: | ---: | ---: |
+| Windows 1.0.41, file read, worker | 1.480 | 3.511 | 4.406 |
+| Windows 1.0.41, file read, wall | 4.630 | 6.340 | 6.910 |
+| Windows 1.0.41, VCS, worker | 3.037 | 3.950 | 5.835 |
+| Windows 1.0.41, VCS, wall | 4.830 | 8.140 | 7.890 |
+| Mac pilot 491, file read | 2.724 | 17.201 | 16.367 |
+| Mac pilot 491, two files | 1.446 | 19.279 | 6.807 |
+| Mac pilot 491, VCS | 4.018 | 19.763 | 6.153 |
+| Mac build 272, file read | 2.642 | 18.091 | 18.055 |
+| Mac build 272, two files | 1.602 | 21.693 | 7.298 |
+| Mac build 272, VCS | 4.518 | 23.486 | 130.037 (deadline) |
+| Mac harnesses with the Windows model via proxy, build 272, file read | 2.472 | 5.866 | 4.472 |
+
+All Mac file tests returned the requested values, sometimes with extra prose. Only the built-in Mac harness returned the ten VCS identifiers. OpenCode ran with a private home, without the working VCS configuration. Qwen Code exhausted the deadline during tool discovery in the second VCS run. The Windows baseline did not return all ten IDs in this sample. The external clients provided totals on baseline Windows. A two-store replay of all six build 272 read traces preserved context and per-step metrics on both sides. Chromium and WebKit showed the file action, final answer, token speed, first-token timing and two steps. This replay does not verify a native Windows window.
+
+The signed Windows update from 1.0.41 to 1.0.42-preview.272 took 302 seconds from request to confirmation. A new read was accepted but no launch or worker output was reported within the 280-second observation limit. The origin closed the cancelled test without confirming the remote outcome. Do not repeat that task. A separate reproduction with old project databases failed when recording the executor process because the active duration column was missing. Moving all three timing fields into the project upgrade list fixed the reproduction. The exact Windows database has not been inspected.
+
+### Queued Windows update
+
+The request for 274 took 264.184 s from creation to final reply. The Windows peer requested the signed digest for all 22,054,484 bytes, queued the installation and reported success with version 272. Fresh presence still identified 272. The Mac was running 274. A model inventory request subsequently returned HTTP 200 and the expected Qwen 3 in 1.78 s. Both Qwen 4 variants were unloaded and blocked from automatic loading. This checks the paired model path only. The Windows window and the reason for its offline message remain unverified.
+
+Two regression tests reproduced a public lookup for a queued private package and acceptance of a reply with the wrong version. Both passed after the fix. Windows build 275 from `77b53c2` took 17 s to prepare and verify locally. Its archive contains the expected executable. The peer continued to report one active local task with no worker process in its presence. The new package was held back. Do not run another native test or repeat the cancelled one while that state is unresolved.
+
+### Network display on startup
+
+With a restored connection and no answer, timestamp or error, Settings showed the local row as offline while the connection panel said connected. A Chromium fixture reproduced the contradiction. Both fields now show a check in progress until there is a result. A subsequent failed check shows the offline message, and a successful check restores the online indicator. The paired model request from the Mac cannot establish which state the actual Windows window observed.
+
+Private build 276 from `ca659e4` includes the display change. Preparation and isolated signature verification took 11.6 s for Windows x64 and 63.6 s for Mac arm64. Both archives matched their signed manifests. The Mac app passed deep code signature verification. Neither package was deployed.
+
+The macOS race suite with the paired fixes passed in 912 s. An earlier run timed out waiting for the last worker output. Two isolated repetitions passed in 30.947 s. After the Settings change, vet, local UI and command race tests (17.713 s and 21.231 s), and four cross-builds passed. The final controls runs covered the pending state, failure, recovery and access to statistics in Chromium (80 s) and WebKit (85 s). The check waits for the recovery notice to clear before clicking Export. Team status and update tracking also passed in both engines.
+
+### Control benchmark on build 272
+
+One attempt per computer and suite. Both used the built-in harness on the Mac with local or paired inference. Total elapsed time 47.275 s. GSM8K spanned 32.357 s, BFCL spanned 24.201 s. The spans overlap. Reopening the report preserved elapsed time, steps and inference metrics.
+
+| Model host | Suite | Worker seconds | Elapsed seconds | Steps | Result |
+| --- | --- | ---: | ---: | ---: | --- |
+| Windows | GSM8K | 7.366 | 7.367 | 2 | Passed |
+| Windows | BFCL | 9.304 | 9.304 | 3 | Invalid answer |
+| Mac | GSM8K | 32.356 | 32.357 | 2 | Passed |
+| Mac | BFCL | 14.895 | 14.896 | 3 | Invalid answer |
+
+The earlier full run lasted 3 h 8 min 38 s. Qwen 3 solved 157 of 270 graded attempts, with ten further execution errors. The old verifier grouped 35 failures under the missing-file note. The original files cannot be classified further from that note alone.

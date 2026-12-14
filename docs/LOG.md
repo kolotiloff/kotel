@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-14 — T-491 — Private paired updates and Qwen 3 acceptance
+
+Codex prepared signed packages from committed sources and updated a running Windows installation from the Mac. Reproduced and fixed the missing project timing columns. Fixed the distribution preview version guard, external deadlines, NInfer labels and reporting of incomplete benchmark results. Reproduced a false success when a public check closed a queued transfer. Added receiver and sender regression tests and prepared build 275. Build 276 fixes contradictory status labels while the first network check is pending. [Qwen 3 checks](QWEN3_CHECKS.md) separates Windows execution, paired inference and browser replay. No public release.
+
 ## 2026-12-14 — T-490 — Permissions settings
 
 Codex moved the four owner controls to Settings → Permissions on `fix/t-490-permissions`. Local and network controls use separate cards. Only the three network rows have internal dividers, two in total. Updated refusal messages. A menu button opens the section list at narrow widths. Chromium and WebKit checked mixed access, independent writes, rejection, keyboard focus and responsive layout with simulated clients. Touch emulation covered all eight sections, feedback, both themes, rotation and the 44 px targets around both 28 px header buttons. The full macOS race suite passed during implementation. Focused race checks, vet and cross-builds passed. The WebKit controls check passed in isolation after a reload interrupted a request in the parallel run.

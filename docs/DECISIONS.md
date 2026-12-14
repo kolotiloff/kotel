@@ -1926,3 +1926,15 @@ The optional presence fields carry a harness ID, memory mode, context size and a
 ## D-432 — Show Settings sections on demand in narrow windows (T-490)
 
 2026-12-14. At 620 px and below, use the dialog header for the current section name and a menu button. Show the same navigation over the page so opening the menu preserves the content position and the available sections match the desktop. Dismiss it on selection, a second tap, a tap on the shade or Escape. Keep the normal sidebar above 620 px.
+
+## D-433 — Use the installed trust key for private paired checks (T-491)
+
+2026-12-14. Prepare a signed build from a committed tree on the developer Mac and send it through the existing paired updater. Keep the distribution key in the Keychain. Never switch a regular receiver to a pilot launcher as a prerequisite. The version guard distinguishes the pilot sequence from distribution previews beginning at 1.0.42-preview.272. The receiver still verifies both signatures, target, version and build, and waits for active tasks. A transfer is complete only after the recipient reports the requested version. Verify task execution separately. A public release check must leave queued private packages alone. The sender keeps the signed version for each digest and rejects a completion for a different or unconfirmed version.
+
+## D-434 — Keep runtime identities stable and expose incomplete results (T-491)
+
+2026-12-14. Show NInfer as the engine name. Retain the existing protocol and storage key so model configurations, prior runs and older peers remain readable. Partial benchmark rows show solved and scored attempts plus execution errors. Keep the existing complete-matrix requirement for a final ranking. Distinguish a missing result from an unreadable, oversized, non-regular or incorrectly encoded file. Keep the grading rules and the path-free diagnostics.
+
+## D-435 — Distinguish a restored membership from a failed check (T-491)
+
+2026-12-14. A paired client can restore its saved connection before the broker responds. While there is no response, check timestamp or error, show a neutral checking state in the local row and the connection section. Keep confirmed errors and the offline indicator. Other computers still use their own presence and contact ages. This does not change routing, eligibility or authorization.
