@@ -4,7 +4,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-12-13 — T-485 — Benchmark history disclosure and result actions
 
-Codex recorded the owner’s request for inline task details, constrained content width and shared icon actions. The history row already offers Delete for an eligible local run, and the open result toolbar needs the same action.
+Codex recorded the owner’s request for inline task details based on the previous Statistics layout, constrained content width and shared icon actions. The history row already offers Delete for an eligible local run, and the open result toolbar needs the same action.
 
 ## 2026-12-13 — T-479 to T-481, T-483 and T-484 — PC-1 harness comparison
 

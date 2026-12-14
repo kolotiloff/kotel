@@ -16,7 +16,7 @@ The owner asked the agent to finish the program without them ("доделай б
 
 **T-483 and T-484 are queued** in [Tasks](TASKS.md#backlog). The owner saw the built-in Qwen4 harness enumerate the Plastic changesets before completion, then only a brief report remained. Also review the built-in activity headings and the long unchanged Qwen3 status. T-479 through T-481 now include the six-run PC-1 comparison.
 
-**T-485 is queued** in [Tasks](TASKS.md#backlog). Follow Statistics for inline benchmark task disclosure and make Delete available alongside Repeat and Run in the opened result where allowed.
+**T-485 is queued** in [Tasks](TASKS.md#backlog). Use the previous Statistics disclosure pattern for inline benchmark task details and make Delete available alongside Repeat and Run in the opened result where allowed.
 
 **T-472 through T-476 · 1.0.41 candidate** in [PR #389](https://github.com/kolotiloff/kotel/pull/389) and [PR #391](https://github.com/kolotiloff/kotel/pull/391). Use the [paired report](reports/2026-12-13-t476-pair.md) for live timings and limits. The owner authorized publication on GitHub after fixes, paired acceptance and CI. Verify the exact source on main and the signed public channel. Production and preview packages have separate signing keys and build sequences.
 
