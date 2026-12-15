@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-15 — T-506 — Cloud agent hosts
+
+Codex added per-provider sharing, fallback discovery for older brokers, coordinator routing and step timing on `feat/t-506-network-agents`. Three MacBook sign-ins completed tasks on PC-1. The reverse direction passed isolated tests and awaits PC-side grants. [Verification and limitations](reports/2026-12-15-t506-network-agents.md).
+
 ## 2026-12-15 — T-505 and T-506 — Model order and separate project tools
 
 Codex grouped the picker by machine and added persistent model order. The opt-in Codex path passed isolated two-client trials with scripted inference. The live network still needs compatible installations. See [timings and limits](reports/2026-12-15-t505-chat-harness.md) and [working order](HANDOFF.md#current-state). PR #400.

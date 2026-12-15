@@ -2,6 +2,10 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
+	"github.com/kolotiloff/agent-messenger/internal/control"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/kolotiloff/agent-messenger/internal/core"
@@ -33,5 +37,66 @@ func TestWorkspaceCoordinatorRoute(t *testing.T) {
 	}
 	if _, err := resolveComputer([]core.ComputerSummary{{Computer: "one", Name: "PC"}, {Computer: "two", Name: "pc"}}, "Pc"); err == nil {
 		t.Fatal("ambiguous name")
+	}
+}
+
+func TestWorkspaceCoordinatorLocalAccount(t *testing.T) {
+	root, err := os.MkdirTemp("", "kw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(root)
+	if len(control.SocketPath(root)) >= 103 {
+		t.Skip("control socket path too long")
+	}
+	st := newCoordinatorStoreAt(t, root)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(st.SetComputerName("Agent Mac"))
+	must(st.SetNetwork("broker", "dev-a", []core.NetPeer{{ID: "dev-b", Name: "PC-1", Age: 1, Version: "1.0.43-preview.308", Ready: &core.NetReady{Accept: true, WorkspaceTools: true}}}))
+	cli := filepath.Join(root, exeName("agent"))
+	must(st.SetComputerAgent("codex", cli, "", "worker"))
+	model := "gpt-6.2-sol[effort=medium]"
+	must(st.SetAgentModels("codex", []string{model}))
+	must(st.SetShareWorkspaceAgent("codex", true))
+	ln, err := control.Listen(root)
+	must(err)
+	defer ln.Close()
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			var req control.Request
+			if json.NewDecoder(conn).Decode(&req) == nil && req.Cmd == "server" && req.Action == "status" {
+				_ = json.NewEncoder(conn).Encode(control.Response{OK: true, Overview: json.RawMessage(`{"member":{"device_id":"dev-a"},"own_workspace_agents":{"codex":true}}`)})
+			}
+			conn.Close()
+		}
+	}()
+	c := coordinator{store: st, project: "Game", dataRoot: root}
+	out, _, err := c.projectAgents(context.Background())
+	must(err)
+	found := false
+	for _, a := range out["computers"].([]core.ComputerSummary)[0].Agents {
+		if a.Agent == "codex" && a.SplitWorkspace && len(a.WorkspaceModels) == 1 && a.WorkspaceModels[0] == model {
+			found = true
+		}
+		if a.Agent == "claude" && a.SplitWorkspace {
+			t.Fatal("unshared account advertised")
+		}
+	}
+	if !found {
+		t.Fatal("missing local agent host")
+	}
+	w, h, err := c.workspaceRoute(context.Background(), "PC-1", "Agent Mac")
+	must(err)
+	if w != "dev-b" || h != "dev-a" {
+		t.Fatal(w, h)
 	}
 }

@@ -40,6 +40,17 @@ func TestAgentHostSplitWorkspace(t *testing.T) {
 	syncPeer()
 	refuse(req)
 	p.Age = 1
+	syncPeer()
+	// The roster derives reconnecting from a missing, previously live peer.
+	if err := f.st.SetNetwork("broker", "mac", nil); err != nil {
+		t.Fatal(err)
+	}
+	gone, err := f.st.NetPeers()
+	if err != nil || len(gone) != 1 || !gone[0].Reconnecting {
+		t.Fatal("missing peer not retained", err)
+	}
+	refuse(req)
+	syncPeer()
 	p.Agents[0].Limit = &AgentLimit{State: "exhausted", ResetsAt: "2099-01-01T00:00:00Z"}
 	syncPeer()
 	refuse(req)
@@ -73,7 +84,29 @@ func TestAgentHostSplitWorkspace(t *testing.T) {
 	if err != nil || snap.Endpoint.Computer != p.ID || snap.Endpoint.BaseURL != "" || snap.EffectiveModel() != model || snap.Endpoint.APIKey != "" {
 		t.Fatal("invalid frozen binding", err)
 	}
-	f.launch(t, id, "local-test-split")
+	run := f.launch(t, id, "local-test-split")
+	f.dispose(t, run, DispositionReport, "Read complete")
+	if _, err := f.st.FinishTaskRun(run.ID, cleanExit); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := f.st.ContinueFromWindow(id, "next", "Verify again", TaskContinuation{Access: "standard"}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	resumed, err := f.st.TaskByID(id)
+	if err != nil || resumed.AgentHost() != p.ID || resumed.Model != model || resumed.SessionID != "local-test-split" {
+		t.Fatal("lost account on continuation", err)
+	}
+	if runs, err := f.st.NextTaskRunIntents(10); err != nil || len(runs) != 1 {
+		t.Fatal("duplicate continuation", err)
+	}
+	if state, err := f.st.CancelTask(id); err != nil || state != "cancelled" {
+		t.Fatal("unable to cancel", err)
+	}
+	if runs, err := f.st.NextTaskRunIntents(10); err != nil || len(runs) != 0 {
+		t.Fatal("cancelled task still queued", err)
+	}
 }
 
 func TestAgentHostRemoteProject(t *testing.T) {
@@ -91,7 +124,7 @@ func TestAgentHostRemoteProject(t *testing.T) {
 	must(p.b.st.SetNetwork(testBroker, "dev-b", []NetPeer{a}))
 	must(p.a.st.SetShareCodex(true))
 	must(p.b.st.SetNetFullAccess(false))
-	req := StartTaskRequest{Project: "Game", OpID: "split", Provider: "codex", Model: model, Computer: w.ID, AgentComputer: a.ID, Text: "Inspect the project", Access: "full", Lock: "fixture"}
+	req := StartTaskRequest{Attachments: []TaskAttachment{{Path: "fixture.txt", Data: []byte("split task")}}, Project: "Game", OpID: "split", Provider: "codex", Model: model, Computer: w.ID, AgentComputer: a.ID, Text: "Inspect the project", Access: "full", Lock: "fixture"}
 	if _, _, err := p.a.st.StartTask(req); !errors.Is(err, ErrRejected) {
 		t.Fatal("old workspace must reject the start", err)
 	}
@@ -117,7 +150,15 @@ func TestAgentHostRemoteProject(t *testing.T) {
 	if _, fresh, err := p.a.st.StartTask(req); fresh || err != nil {
 		t.Fatal("replay", err)
 	}
-	p.b.launch(t, mirror.ID, "local-split")
+	run := p.b.launch(t, mirror.ID, "local-split")
+	brief, err := p.b.st.ReadTask(run.ID, run.Receipt, true)
+	must(err)
+	if len(brief.Attachments) != 1 || string(brief.Attachments[0].Data) != "split task" {
+		t.Fatal("missing project attachment")
+	}
+	if _, err := p.b.st.ReadTask(run.ID, "wrong", true); err == nil {
+		t.Fatal("attachment accessible outside run")
+	}
 }
 
 func TestAgentHostWorkspacePolicyAtLaunch(t *testing.T) {

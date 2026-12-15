@@ -49,7 +49,7 @@ Order set by the owner (2026-11-08): design first (T-061 agent cards and setting
 
 | ID | Task | Owner | Branch / notes |
 |---|---|---|---|
-| T-506 | Keep project tools and cloud sign-in on separate computers. | agent | Partial on `feat/t-505-chat-harness`. Opt-in Codex prototype on isolated clients. Live paired acceptance and other adapters pending. See D-463 and the criteria below. |
+| T-506 | Keep project tools and cloud sign-in on separate computers. | agent | In progress on `feat/t-506-network-agents`. Live MacBook agents on PC-1 passed for Codex, Antigravity and Grok Build. Reverse host grants, Claude sign-in and remaining live checks are open. See D-464 and the [test record](reports/2026-12-15-t506-network-agents.md). |
 | T-505 | Pick the model and harness in chat without manual agent setup. | agent | Mac preview 306 on `feat/t-505-chat-harness`. Model order follows the source with manual sorting in Settings. See D-462, D-463 and [verification](reports/2026-12-15-t505-chat-harness.md). |
 | T-504 | Install upstream Pi and Codex CLI as local harnesses. | agent | Implemented on `feat/t-504-pi-codex-cli`. See D-461 and [paired trials](reports/2026-12-14-t504-harnesses.md). |
 | T-477 | Sum active task runs across pauses, answers, and restarts. | agent | Implemented on `fix/t-477-t-486-qwen3`. See D-426. Pending release. |

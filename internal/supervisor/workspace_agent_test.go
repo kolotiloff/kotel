@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -191,6 +192,13 @@ printf '%s\n' '{"event":"init","conversation_id":"00000000-0000-4000-8000-000000
 		t.Fatal(result)
 	}
 	must(b.store.SetShareWorkspaceAgent(provider, false))
+	// A worker can still have the old snapshot until the next roster poll.
+	// A request with that valid snapshot must fail on the account computer.
+	client := localagent.NewOpenAIClient(snap.Endpoint)
+	request := localagent.ChatRequest{Model: model, Messages: []localagent.Message{{Role: "user", Content: "inspect"}}}
+	if _, err := client.StreamChat(ctx, request, localagent.StreamCallbacks{}); err == nil || !strings.Contains(err.Error(), "403") {
+		t.Fatal("stale grant", err)
+	}
 	b.server.ReportPresence(ctx)
 	if a.server.Status().Peers[0].Agents[0].SplitWorkspace {
 		t.Fatal("permission remained advertised after revocation")
