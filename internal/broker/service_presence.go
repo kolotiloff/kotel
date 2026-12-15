@@ -99,13 +99,14 @@ func (s *Service) ReportPresence(ctx context.Context) {
 		s.usageTo, s.usageSent, s.usageCopies = to, "", nil
 		s.workspaceSkip, s.workspaceHints = time.Time{}, nil
 		s.sharedReportsSkip, s.sharedHistorySkip = time.Time{}, time.Time{}
-		s.modelDetailsSkip = time.Time{}
+		s.extendedHarnessSkip, s.modelDetailsSkip = time.Time{}, time.Time{}
 		s.nativeLevelsSkip, s.localInventorySkip, s.launcherDisabledSkip = time.Time{}, time.Time{}, time.Time{}
 	}
 	skipReady := time.Now().Before(s.readySkip)
 	skipLauncherDisabled := time.Now().Before(s.launcherDisabledSkip)
 	skipSharedReports := time.Now().Before(s.sharedReportsSkip)
 	skipSharedHistory := time.Now().Before(s.sharedHistorySkip)
+	skipExtendedHarnesses := time.Now().Before(s.extendedHarnessSkip)
 	skipModelDetails := time.Now().Before(s.modelDetailsSkip)
 	skipNativeLevels := time.Now().Before(s.nativeLevelsSkip)
 	skipInventory := time.Now().Before(s.localInventorySkip)
@@ -159,6 +160,8 @@ func (s *Service) ReportPresence(ctx context.Context) {
 	}
 	if skipModelDetails {
 		p.omitModelDetails()
+	} else if skipExtendedHarnesses {
+		p.omitExtendedHarnesses()
 	}
 	if skipNativeLevels {
 		p.omitNativeLevels()
@@ -174,6 +177,12 @@ func (s *Service) ReportPresence(ctx context.Context) {
 		s.mu.Lock()
 		s.workspaceSkip = time.Now().Add(readyRetry)
 		s.mu.Unlock()
+		resp, err = reportRoster(call, *c, p)
+	}
+	// 1.0.42 validates harness names but understands placement, context and
+	// the first three runners. Keep those fields across the downgrade.
+	omitExtended := errors.Is(err, errPresenceRefused) && p.omitExtendedHarnesses()
+	if omitExtended {
 		resp, err = reportRoster(call, *c, p)
 	}
 	omitDetails := errors.Is(err, errPresenceRefused) && p.omitModelDetails()
@@ -339,6 +348,9 @@ func (s *Service) ReportPresence(ctx context.Context) {
 		return
 	}
 	retry := time.Now().Add(readyRetry)
+	if omitExtended {
+		s.extendedHarnessSkip = retry
+	}
 	if omitDetails {
 		s.modelDetailsSkip = retry
 	}

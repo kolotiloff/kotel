@@ -146,13 +146,7 @@ func (s *Supervisor) serveInference(ctx context.Context, n broker.Network, job b
 			sendErr(403, "Компьютер не принимает задачи")
 			return
 		}
-		support := broker.WorkspaceSupport{Version: p.Version}
-		for _, a := range p.Agents {
-			if a.SplitWorkspace && a.Authenticated {
-				support.Providers = append(support.Providers, a.Agent)
-			}
-		}
-		raw, _ := json.Marshal(support)
+		raw, _ := json.Marshal(p.WorkspaceSupport())
 		reply, cancel := context.WithTimeout(ctx, 4*time.Second)
 		defer cancel()
 		_ = s.server.StreamModelProxyReply(reply, n, job.RequestID, 200, "application/json", bytes.NewReader(raw))

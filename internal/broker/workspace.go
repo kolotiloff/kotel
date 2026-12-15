@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"slices"
 	"time"
@@ -16,8 +17,29 @@ import (
 const WorkspaceCapabilities = "workspace-capabilities-"
 
 type WorkspaceSupport struct {
-	Version   string   `json:"version"`
-	Providers []string `json:"providers"`
+	Version   string            `json:"version"`
+	Providers []string          `json:"providers"`
+	Harnesses map[string]string `json:"harnesses,omitempty"`
+}
+
+// Carry only the two names rejected by the older broker. The IDs and
+// harnesses are already part of this peer's personal network inventory.
+func (p Presence) WorkspaceSupport() WorkspaceSupport {
+	support := WorkspaceSupport{Version: p.Version}
+	for _, a := range p.Agents {
+		if a.SplitWorkspace && a.Authenticated {
+			support.Providers = append(support.Providers, a.Agent)
+		}
+	}
+	for _, a := range p.LocalAgents {
+		if extendedHarness(a.Harness) {
+			if support.Harnesses == nil {
+				support.Harnesses = make(map[string]string)
+			}
+			support.Harnesses[a.ID] = a.Harness
+		}
+	}
+	return support
 }
 
 type workspaceHint struct {
@@ -51,6 +73,14 @@ func (s *Service) applyWorkspaceHint(p *Peer) {
 	ready := *p.Ready
 	ready.WorkspaceTools = true
 	p.Ready = &ready
+	if len(h.Harnesses) > 0 {
+		p.LocalAgents = slices.Clone(p.LocalAgents)
+		for i, a := range p.LocalAgents {
+			if runner := h.Harnesses[a.ID]; a.Harness == "" && extendedHarness(runner) {
+				p.LocalAgents[i].Harness = runner
+			}
+		}
+	}
 	p.Agents = slices.Clone(p.Agents)
 	for i, a := range p.Agents {
 		p.Agents[i].SplitWorkspace = a.Authenticated && slices.Contains(h.Providers, a.Agent)
@@ -80,7 +110,7 @@ func (s *Service) RefreshWorkspaceHints(ctx context.Context, n Network) bool {
 	changed := len(s.workspaceHints) != len(next)
 	for id, h := range next {
 		prev := s.workspaceHints[id]
-		if prev.network != n || prev.computer != h.computer || prev.Version != h.Version || !slices.Equal(prev.Providers, h.Providers) || !time.Now().Before(prev.expires) {
+		if prev.network != n || prev.computer != h.computer || prev.Version != h.Version || !slices.Equal(prev.Providers, h.Providers) || !maps.Equal(prev.Harnesses, h.Harnesses) || !time.Now().Before(prev.expires) {
 			changed = true
 		}
 	}

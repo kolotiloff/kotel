@@ -811,6 +811,22 @@ func (b *Broker) handlePresence(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
+func extendedHarness(h string) bool { return h == "pi" || h == "codex-cli" }
+
+func (p *Presence) omitExtendedHarnesses() bool {
+	changed := false
+	for i, a := range p.LocalAgents {
+		if extendedHarness(a.Harness) {
+			if !changed {
+				p.LocalAgents = append([]PresenceLocalAgent(nil), p.LocalAgents...)
+				changed = true
+			}
+			p.LocalAgents[i].Harness = ""
+		}
+	}
+	return changed
+}
+
 // Older brokers strictly decode inventory entries. Strip only the new
 // display fields, without editing slices shared with the window.
 func (p *Presence) omitModelDetails() bool {
