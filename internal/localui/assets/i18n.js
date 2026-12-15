@@ -1629,6 +1629,7 @@ window.kotelSettingsReady=(async()=>{
   'Уровни рассуждения':'Reasoning levels',
   'Только уровни сервера через запятую. Если не уверены, оставьте пустым.':'Enter only reasoning_effort values supported by the server, separated by commas. If unsure, leave blank.',
   'По умолчанию сервера':'Server default',
+  'Доступно в чате':'Available in chat',
   'Рассуждение модели':'Model reasoning',
   'Максимум шагов':'Maximum steps',
   'Один шаг — один запрос к модели':'One step is one model request in the agent loop.',

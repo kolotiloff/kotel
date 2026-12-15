@@ -152,7 +152,16 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await submenu.waitFor();
     assert.deepEqual(await submenu.getByRole('menuitemradio').allTextContents(),['Kotel Harness','OpenCode','Qwen Code','Pi','Codex CLI']);
     assert.equal(await submenu.locator('.am-harness-levels').count(),0);
+    const scrollBox=modelMenu.locator('.am-draft-model-options');
+    const [mainCheck,subCheck,arrow]=await Promise.all([
+      qwen.locator('.am-select-check svg'),submenu.locator('.am-select-check svg'),qwen.locator('.am-harness-arrow svg')
+    ].map(icon=>icon.evaluate(node=>[node.getBoundingClientRect().height,node.outerHTML])));
+    assert.deepEqual(mainCheck,subCheck);
+    assert.equal(mainCheck[0],arrow[0]);
     const parentBounds=await modelMenu.boundingBox(),subBounds=await submenu.boundingBox();
+    const scroller=await scrollBox.boundingBox();
+    assert.ok(Math.abs(parentBounds.x+parentBounds.width-scroller.x-scroller.width-1)<1,'scrollbar reaches the inside edge of the menu');
+    assert.ok(await qwen.evaluate(row=>row.closest('.am-draft-model-options').clientWidth-row.clientWidth>=8),'leave room between the arrow and the scrollbar');
     const gap=Math.max(parentBounds.x-subBounds.x-subBounds.width,subBounds.x-parentBounds.x-parentBounds.width);
     assert.ok(gap>=0&&gap<=5,'the harness menu should be immediately next to the model menu');
     await submenu.getByRole('menuitemradio',{name:'OpenCode'}).click();

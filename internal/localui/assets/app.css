@@ -346,7 +346,7 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-select-check svg { width:100%; height:100%; }
 #am-concept .am-searchable-select:popover-open { display:flex; flex-direction:column; overflow:hidden; }
 #am-concept .am-searchable-select .am-model-search { flex:none; padding-block-end:var(--am-gap-control); }
-#am-concept .am-draft-model-options { min-height:0; overflow-y:auto; overscroll-behavior:contain; }
+#am-concept .am-draft-model-options { min-height:0; margin-inline-end:calc(-1 * var(--am-menu-inset)); padding-inline-end:var(--am-menu-inset); overflow-y:auto; overscroll-behavior:contain; }
 #am-concept .am-select-option.am-harness-parent { padding-inline-end:0; padding-block:0; gap:var(--am-space-1); }
 #am-concept .am-harness-parent[aria-expanded=true] { background:var(--am-menu-hover); }
 #am-concept .am-harness-arrow { display:grid; place-items:center; flex:none; width:var(--am-button-height); height:var(--am-control-compact); }

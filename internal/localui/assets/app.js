@@ -215,6 +215,12 @@ window.kotelWindowReady=(async () => {
     let options=[],displayedValue,displayedLabel;
     const isOpen=()=>menu.matches(':popover-open');
     function close(restore=false){if(isOpen())menu.hidePopover();trigger.setAttribute('aria-expanded','false');if(restore)trigger.focus();}
+    function selectionCheck(selected){
+      const check=el('span',undefined,'am-select-check');
+      check.setAttribute('aria-hidden','true');
+      if(selected)check.innerHTML='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.2 3.2L13 4.5"/></svg>';
+      return check;
+    }
     function renderLabel(node,option,provider=''){
       const fullLabel=option?.textContent||tr('Нет данных');
       const prefix=provider?names[provider]+' ':'';
@@ -333,11 +339,7 @@ window.kotelWindowReady=(async () => {
         item.setAttribute('aria-checked',String(opt.selected));
         item.setAttribute('aria-disabled',String(opt.disabled));
         item.append(el('span',caption,'am-select-option-label'));
-        if(opt.selected){
-          const check=el('span',undefined,'am-select-check');
-          check.append(svgIcon(['M4 12l5 5L20 6']));
-          item.append(check);
-        }
+        if(opt.selected)item.append(selectionCheck(true));
         modelHint(item,opt);
         item.onclick=()=>choose(index);
         flyout.append(item);
@@ -450,7 +452,7 @@ window.kotelWindowReady=(async () => {
         row.dataset.searchLabelFull=option.textContent;
         const text=el('span',undefined,'am-select-option-label');renderLabel(text,option,provider);
         if(option.dataset.provider)row.append(providerIcon(option.dataset.provider));
-        const check=document.createElement('span');check.className='am-select-check';check.setAttribute('aria-hidden','true');if(option.selected)check.innerHTML='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.2 3.2L13 4.5"/></svg>';row.append(text,check);
+        row.append(text,selectionCheck(option.selected));
         if(option.disabled)row.setAttribute('aria-disabled','true');
         if(routes){
           const primary=routes[0],route=select.options[primary].localRoute;
