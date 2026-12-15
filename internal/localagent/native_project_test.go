@@ -149,7 +149,7 @@ func TestProjectGradeDiagnostics(t *testing.T) {
 		}
 	}
 	// A returned value mismatch and a thrown error both fail a check.
-	d := projectDiagnostics{Unexpected: 1, Exceptions: []int{2, 4, 5, 6, 7, 8}}
+	d := projectDiagnostics{Unexpected: 1, ExtraKinds: map[string]int{"script": 1}, Exceptions: []int{2, 4, 5, 6, 7, 8}}
 	check(d)
 	write("check.cjs", "changed")
 	d.Changed = 1
@@ -158,7 +158,17 @@ func TestProjectGradeDiagnostics(t *testing.T) {
 	if err := os.Remove(filepath.Join(dir, "SPEC.md")); err != nil {
 		t.Fatal(err)
 	}
-	check(projectDiagnostics{Unexpected: 1, Changed: 1, Invalid: 1})
+	d.Invalid, d.Exceptions = 1, nil
+	check(d)
 	write("helper.js", strings.Repeat("x", 65537))
-	check(projectDiagnostics{Unexpected: 1, Changed: 1, Invalid: 2})
+	d.Invalid++
+	check(d)
+	if err := os.Mkdir(filepath.Join(dir, "private"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	write("private.DIFF", "content")
+	write("private.dat", "content")
+	d.Unexpected = 4
+	d.ExtraKinds = map[string]int{"script": 1, "patch": 1, "file": 1, "directory": 1}
+	check(d)
 }

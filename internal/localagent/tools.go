@@ -76,7 +76,7 @@ func NewToolbox(workspace string, readOnly, fullAccess, messengerOnly bool, sink
 
 func commandEnvironment(platform string) string {
 	if platform == "windows" {
-		return "Run a Windows cmd.exe /c command in the project folder. Use Windows syntax (dir, type, NUL). Do not assume Unix commands, /dev/null or PowerShell syntax."
+		return `Run one Windows cmd.exe /c command line in the project folder. Use Windows syntax (dir, type, NUL). No Unix heredocs or PowerShell syntax. For multiline Python keep the command on one line, e.g. python -B -c "exec('for i in range(3):\n print(i)')". Keep the literal backslash-n in the command. Run the actual computation directly. For quick probes set timeout_seconds to 5 and bound loops and output.`
 	}
 	return "Run a /bin/sh -c command in the project folder on " + platform + "."
 }
@@ -558,6 +558,14 @@ func (t *Toolbox) execRunCommand(ctx context.Context, raw string) ToolOutcome {
 	cmd.Stderr = &buf
 	waitErr := platform.RunChildGroup(cmdCtx, cmd)
 	out := buf.String()
+	if errors.Is(cmdCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
+		return ToolOutcome{
+			Output:  fmt.Sprintf("Command timed out after %s. Check for unbounded loops or output and change the command before retrying. Output may be partial.\n%s", timeout, out),
+			IsError: true,
+			Summary: in.Command,
+			Detail:  fmt.Sprintf("local:command_timeout:%d", timeout/time.Second),
+		}
+	}
 	if cmdCtx.Err() != nil {
 		return ToolOutcome{
 			Output:  fmt.Sprintf("command stopped (%v)\n%s", cmdCtx.Err(), out),

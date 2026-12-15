@@ -6434,6 +6434,7 @@ window.kotelWindowReady=(async () => {
       }
     }else if(name==='run_command'){
       if(kind==='exec'&&+a>=0)stats=tr('Код выхода — {n}').replace('{n}',a);
+      if(kind==='command_timeout')reason=tr('Истекло время выполнения команды ({n} с)').replace('{n}',a);
     }else{
       if(kind==='edit')stats=a+' → '+b+' '+tr('байт');
       if(kind==='write')stats=a+' '+tr('байт');

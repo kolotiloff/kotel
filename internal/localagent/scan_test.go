@@ -3,10 +3,12 @@ package localagent
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -235,5 +237,42 @@ func TestModelIdleBeforeHeadersAndParentCancellation(t *testing.T) {
 	_, err = client.StreamChat(ctx, ChatRequest{}, StreamCallbacks{})
 	if !errors.Is(err, context.Canceled) || errors.As(err, &idle) {
 		t.Fatalf("cancelled parent reported as idle: %v", err)
+	}
+}
+
+func TestWindowsCommandGuidance(t *testing.T) {
+	hint := commandEnvironment("windows")
+	if strings.ContainsAny(hint, "\r\n") || !strings.Contains(hint, `python -B -c "exec('for i in range(3):\n print(i)')"`) || !strings.Contains(hint, "timeout_seconds") {
+		t.Fatal(hint)
+	}
+}
+
+func TestTimedOutCommandRequiresChangedPlan(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses POSIX sleep")
+	}
+	dir := t.TempDir()
+	client := &scriptedClient{}
+	for i, command := range []string{"sleep 8", "sleep 8", "echo recovered"} {
+		call := ToolCall{
+			ID: fmt.Sprintf("cmd%d", i), Type: "function",
+			Function: ToolFunction{Name: "run_command", Arguments: `{"command":"` + command + `","timeout_seconds":1}`},
+		}
+		client.turns = append(client.turns, ChatResult{ToolCalls: []ToolCall{call}})
+	}
+	res, err := Run(context.Background(), RunOptions{
+		SessionID: "timeout", Workspace: dir, JournalPath: filepath.Join(dir, "session.jsonl"), Client: client,
+		InitialUser: "test the command", FullAccess: true, Snapshot: TaskSnapshot{
+			Endpoint: EndpointConfig{Model: "mock-model"}, Agent: AgentConfig{ID: "local", MaxSteps: 6},
+		},
+	})
+	if err != nil || !res.Completed || len(client.calls) != 4 {
+		t.Fatalf("%+v %v", res, err)
+	}
+	for i, want := range []string{"Command timed out after 1s", "This command already timed out", "recovered"} {
+		msgs := client.calls[i+1].Messages
+		if !strings.Contains(msgs[len(msgs)-1].Content, want) {
+			t.Fatalf("turn %d: %+v", i, msgs[len(msgs)-1])
+		}
 	}
 }

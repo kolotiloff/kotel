@@ -122,10 +122,36 @@ process.stdout.write(ok?"1":"0");
 // Report counts only. Never export a generated file name, source, exception
 // message or a withheld expression through the outer task.
 type projectDiagnostics struct {
-	Unexpected int   `json:"unexpected_entries"`
-	Changed    int   `json:"changed_fixed"`
-	Invalid    int   `json:"invalid_required"`
-	Exceptions []int `json:"exceptions,omitempty"`
+	Unexpected int            `json:"unexpected_entries"`
+	ExtraKinds map[string]int `json:"extra_kinds,omitempty"`
+	Changed    int            `json:"changed_fixed"`
+	Invalid    int            `json:"invalid_required"`
+	Exceptions []int          `json:"exceptions,omitempty"`
+}
+
+// Keep the integrity gate strict even for tool metadata. Count only fixed
+// categories. Do not traverse or disclose worker-created names or contents.
+func (d *projectDiagnostics) extra(entry os.DirEntry) {
+	kind := "other"
+	switch {
+	case entry.IsDir():
+		kind = "directory"
+	case entry.Type()&os.ModeSymlink != 0:
+		kind = "link"
+	case entry.Type().IsRegular():
+		kind = "file"
+		switch strings.ToLower(filepath.Ext(entry.Name())) {
+		case ".cmd", ".bat", ".ps1", ".py", ".js", ".cjs", ".mjs":
+			kind = "script"
+		case ".patch", ".diff":
+			kind = "patch"
+		}
+	}
+	if d.ExtraKinds == nil {
+		d.ExtraKinds = make(map[string]int)
+	}
+	d.ExtraKinds[kind]++
+	d.Unexpected++
 }
 
 func (d projectDiagnostics) intact() bool {
@@ -145,7 +171,7 @@ func (f projectCase) grade(ctx context.Context, node, work string, files map[str
 	}
 	for _, entry := range entries {
 		if _, ok := files[entry.Name()]; !ok {
-			d.Unexpected++
+			d.extra(entry)
 		}
 	}
 	var src strings.Builder

@@ -562,7 +562,9 @@ stepLoop:
 				if callCounts[callSig] >= 3 || timedOut[callSig] {
 					blockedRepeats++
 					blockMsg := fmt.Sprintf("Duplicate tool call blocked: you already called %s with these exact arguments %d times without changing any files. Use the results you already have. Complete the remaining work using a different tool or approach.", tc.Function.Name, callCounts[callSig]-1)
-					if timedOut[callSig] {
+					if timedOut[callSig] && tc.Function.Name == "run_command" {
+						blockMsg = "This command already timed out. Check its effects and choose a bounded alternative."
+					} else if timedOut[callSig] {
 						blockMsg = "This scan already timed out. Narrow the search path or choose another method."
 					}
 					toolMsg := Message{
@@ -636,7 +638,7 @@ stepLoop:
 				outcome.Terminal = true
 				finalText = ""
 			}
-			if strings.HasPrefix(outcome.Detail, "local:timeout:") {
+			if strings.HasPrefix(outcome.Detail, "local:timeout:") || strings.HasPrefix(outcome.Detail, "local:command_timeout:") {
 				timedOut[callSig] = true
 			}
 			reviewer.ObserveTool(tc.Function.Name, tc.Function.Arguments, outcome)

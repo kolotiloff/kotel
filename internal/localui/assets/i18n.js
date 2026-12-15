@@ -1385,6 +1385,7 @@ window.kotelSettingsReady=(async()=>{
   'Изменил файл':'Edited file',
   'байт':'bytes',
   'Истекло время поиска':'Search timed out',
+  'Истекло время выполнения команды ({n} с)':'Command timed out ({n} s)',
   'Запуск агента':'Starting agent',
   'До первого запроса':'Time to first request',
   'Запрос к модели':'Model request',
