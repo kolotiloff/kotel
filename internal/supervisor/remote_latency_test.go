@@ -324,3 +324,40 @@ func TestTaskSendDuringNetworkPoll(t *testing.T) {
 		})
 	}
 }
+
+func TestTaskListRefusalDoesNotStopMessageExchange(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	origin, _ := netComputer(t, ctx, "origin")
+	server, err := broker.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	var reject atomic.Bool
+	reject.Store(true)
+	handler := server.Handler()
+	endpoint := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/tasks" && reject.Load() {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		handler.ServeHTTP(w, r)
+	}))
+	defer endpoint.Close()
+	if err = origin.server.Connect(ctx, timingInvitation(t, server, endpoint), "Origin"); err != nil {
+		t.Fatal(err)
+	}
+	for round := 0; round <= peersEvery; round++ {
+		origin.networkRound(ctx)
+		view, err := origin.Server(ctx, "status", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		st := view.(serverView)
+		if st.Network != "" || strings.Contains(st.TaskListError, "400") != (round < peersEvery) {
+			t.Fatalf("round %d, messages %q, list %q", round, st.Network, st.TaskListError)
+		}
+		reject.Store(false)
+	}
+}

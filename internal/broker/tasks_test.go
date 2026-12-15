@@ -177,3 +177,20 @@ func TestSharedTaskTimingWithPreviousBroker(t *testing.T) {
 		}
 	}
 }
+
+func TestInvalidLocalSummaryIsNotSentOrDowngraded(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	defer server.Close()
+	fp := sha256.Sum256(server.Certificate().Raw)
+	conn := Connection{Address: strings.TrimPrefix(server.URL, "https://"), Fingerprint: hex.EncodeToString(fp[:])}
+	task := SharedTask{ID: "task-1", Project: "Game", Agent: "codex", State: "running",
+		CreatedAt: "2026-11-19T09:19:00Z", Chat: true, ChatWrite: true, ActiveStartedAt: "private-value"}
+	_, err := PostSharedTasks(ctx(t), conn, []SharedTask{task})
+	if err == nil || !strings.Contains(err.Error(), "время выполнения") || strings.Contains(err.Error(), "private-value") || calls.Load() != 0 {
+		t.Fatalf("invalid snapshot, posts %d, error %v", calls.Load(), err)
+	}
+}

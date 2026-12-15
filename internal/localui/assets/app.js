@@ -10332,7 +10332,7 @@ window.kotelWindowReady=(async () => {
     return host?.name||m?.address||'';
   }
   function renderNotes(){
-    if(server)server.accept_part={error:server.network_error||''};
+    if(server)server.accept_part={error:server.network_error||server.task_list_error||''};
     const m=server?.member;
     const offlineKey=m?.connected&&!m.reachable&&m.checked_at?(m.address||'-'):'';
     if(offlineKey&&offlineKey!==lastMemberOfflineKey){

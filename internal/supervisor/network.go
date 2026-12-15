@@ -24,11 +24,13 @@ const networkStreamInterval = 350 * time.Millisecond
 const peersEvery = 5
 
 type netState struct {
-	rosterMu sync.Mutex
-	mu       sync.Mutex
-	problem  string
-	broker   string
-	round    int
+	rosterMu    sync.Mutex
+	mu          sync.Mutex
+	problem     string
+	listProblem string
+	listNetwork broker.Network
+	broker      string
+	round       int
 	// fullNoted are mailboxes already reported as full, so the journal does
 	// not repeat the same line every round (T-174).
 	fullNoted map[string]bool
@@ -61,6 +63,35 @@ func (s *Supervisor) setNetworkProblem(p string) {
 			journal.Printf("network: problem cleared (was: %s)", old)
 		} else {
 			journal.Printf("network: problem: %s", p)
+		}
+	}
+}
+
+// A catalog refusal can persist across many successful inbox exchanges.
+// Keep its warning until a catalog refresh succeeds on the same network.
+func (s *Supervisor) taskListProblem() string {
+	n, ok := s.server.Network()
+	s.net.mu.Lock()
+	defer s.net.mu.Unlock()
+	if ok && n == s.net.listNetwork {
+		return s.net.listProblem
+	}
+	return ""
+}
+
+func (s *Supervisor) setTaskListProblem(n broker.Network, p string) {
+	s.net.mu.Lock()
+	old := s.net.listProblem
+	if n != s.net.listNetwork {
+		old = ""
+	}
+	s.net.listNetwork, s.net.listProblem = n, p
+	s.net.mu.Unlock()
+	if p != old {
+		if p == "" {
+			journal.Printf("task list: problem cleared")
+		} else {
+			journal.Printf("task list: problem: %s", p)
 		}
 	}
 }
@@ -298,9 +329,7 @@ func (s *Supervisor) networkRound(ctx context.Context) {
 	}
 	problem := s.exchangeNetworkMessages(ctx, n)
 	if refresh {
-		if p := s.shareTasks(ctx, n); problem == "" {
-			problem = p
-		}
+		problem = firstProblem(problem, s.shareTasks(ctx, n))
 	}
 	s.setNetworkProblem(problem)
 }
@@ -420,10 +449,14 @@ func (s *Supervisor) shareTasks(ctx context.Context, n broker.Network) string {
 }
 
 // An edit needs a fresh catalog without scheduling background history work.
-func (s *Supervisor) exchangeTaskLists(ctx context.Context, n broker.Network, maintainHistory bool) string {
+func (s *Supervisor) exchangeTaskLists(ctx context.Context, n broker.Network, maintainHistory bool) (sendProblem string) {
+	// Only failures sending queued messages during the poll affect streaming.
+	var listProblem string
+	defer func() { s.setTaskListProblem(n, listProblem) }()
 	mine, err := s.store.SharedTasks(time.Now().AddDate(0, 0, -sharedDays))
 	if err != nil {
-		return "список задач не читается: " + err.Error()
+		listProblem = "список задач не читается: " + err.Error()
+		return sendProblem
 	}
 	list := make([]broker.SharedTask, 0, len(mine))
 	for _, t := range mine {
@@ -431,7 +464,6 @@ func (s *Supervisor) exchangeTaskLists(ctx context.Context, n broker.Network, ma
 	}
 	var peers []broker.PeerTasks
 	fetch := func() { peers, err = s.server.ShareTasks(ctx, n, list) }
-	var sendProblem string
 	if maintainHistory {
 		sendProblem = s.duringNetworkPoll(ctx, n, fetch)
 	} else {
@@ -442,10 +474,12 @@ func (s *Supervisor) exchangeTaskLists(ctx context.Context, n broker.Network, ma
 	case errors.Is(err, broker.ErrNoSharedTasks), errors.Is(err, broker.ErrNetworkChanged):
 		return sendProblem
 	case err != nil:
-		return "общий список задач не получен: " + err.Error()
+		listProblem = "общий список задач не получен: " + err.Error()
+		return sendProblem
 	}
 	if err := s.store.RecordSharedTaskEdits(n.BrokerID, mine); err != nil {
-		return "права на изменение общих задач не записаны: " + err.Error()
+		listProblem = "права на изменение общих задач не записаны: " + err.Error()
+		return sendProblem
 	}
 	out := make([]core.NetPeerTasks, 0, len(peers))
 	for _, p := range peers {
@@ -456,7 +490,8 @@ func (s *Supervisor) exchangeTaskLists(ctx context.Context, n broker.Network, ma
 		out = append(out, pt)
 	}
 	if err := s.store.SetNetTasks(out); err != nil {
-		return "общий список задач не записан: " + err.Error()
+		listProblem = "общий список задач не записан: " + err.Error()
+		return sendProblem
 	}
 	if maintainHistory {
 		s.verifyRetainedChats(ctx, n)
@@ -756,9 +791,7 @@ func (s *Supervisor) applyInbox(ctx context.Context, n broker.Network, messages 
 	// requester. Coalesce the batch. A failed refresh must not delay a
 	// durable reply until the following periodic publication succeeds.
 	if refreshTasks {
-		if problem := s.exchangeTaskLists(ctx, n, false); problem != "" {
-			journal.Printf("task edit catalog refresh: %s", problem)
-		}
+		s.exchangeTaskLists(ctx, n, false)
 	}
 	if messages[len(messages)-1].Seq > cursor {
 		s.wakeTaskDispatch()

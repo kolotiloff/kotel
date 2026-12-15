@@ -249,6 +249,7 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 		// The last exchange's problem belongs to the network before the
 		// change; the next round reports the new one's.
 		s.setNetworkProblem("")
+		s.setTaskListProblem(broker.Network{}, "")
 		s.server.NotifyPresence()
 		s.wakeNetwork()
 	}
@@ -315,7 +316,7 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 		}
 	}
 	cat := s.store.TeamCatalog()
-	return serverView{TeamSourceID: cat.Channel.Self, TeamSources: cat.Sources, ShareTeamAgents: s.store.ShareTeamCloud(cat.Channel.Self), SharedAgents: shares, OwnAgents: own, OwnCodex: own["codex"], ShareCodex: shares["codex"], PairedTeam: paired, Team: team, Status: st, NetFullAccess: full, Updates: updates, UpdateCancellations: cancellations, AutoUpdate: auto, AutoUpdateSupported: s.autoUpdateSupported()}, nil
+	return serverView{TaskListError: s.taskListProblem(), TeamSourceID: cat.Channel.Self, TeamSources: cat.Sources, ShareTeamAgents: s.store.ShareTeamCloud(cat.Channel.Self), SharedAgents: shares, OwnAgents: own, OwnCodex: own["codex"], ShareCodex: shares["codex"], PairedTeam: paired, Team: team, Status: st, NetFullAccess: full, Updates: updates, UpdateCancellations: cancellations, AutoUpdate: auto, AutoUpdateSupported: s.autoUpdateSupported()}, nil
 }
 
 // presence describes this computer's agents for its network: the agent
@@ -471,6 +472,7 @@ func clipName(name string) string {
 // serverView is the «Сервер» tab: the network status and this computer's
 // settings for other computers' tasks.
 type serverView struct {
+	TaskListError   string              `json:"task_list_error,omitempty"`
 	TeamSourceID    string              `json:"team_source_id,omitempty"`
 	TeamSources     []broker.TeamSource `json:"team_sources,omitempty"`
 	ShareTeamAgents bool                `json:"share_team_agents,omitempty"`

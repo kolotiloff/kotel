@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"strings"
 	"time"
 )
@@ -337,14 +338,31 @@ func (s *Service) ReportPresence(ctx context.Context) {
 		p.Ready = nil
 		peers, err = Report(call, *c, p)
 	}
+	// A truncated connection can lose just the presence reply while other
+	// traffic is flowing. Verify reachability without resending the report
+	// or advancing the roster, capability or usage timestamps.
+	contact := false
+	if (errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)) && call.Err() == nil {
+		check, stop := context.WithTimeout(call, 3*time.Second)
+		_, checkErr := Check(check, *c)
+		stop()
+		contact = checkErr == nil
+		if checkErr != nil {
+			err = checkErr
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.member == nil || s.member.DeviceID != c.DeviceID {
+	if s.member == nil || *s.member != *c {
 		return
 	}
 	s.checkedAt, s.reachable, s.memberErr = time.Now().UTC().Format(time.RFC3339), err == nil, ""
 	if err != nil {
 		s.memberErr = err.Error()
+		if contact {
+			s.reachable = true
+			s.memberErr = "Сервер доступен, обновление списка компьютеров не подтверждено"
+		}
 		return
 	}
 	retry := time.Now().Add(readyRetry)
