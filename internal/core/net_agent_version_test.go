@@ -2,7 +2,9 @@ package core
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestAgentVersionMailbox(t *testing.T) {
@@ -33,8 +35,29 @@ func TestAgentVersionMailbox(t *testing.T) {
 	if err := p.b.st.ReplyAgentVersion(req, "0.155.1\nraw output", ""); err != nil {
 		t.Fatal(err)
 	}
-	p.carry(t, false)
+	reply := p.carry(t, false)
+	if len(reply) != 1 {
+		t.Fatalf("got %d replies", len(reply))
+	}
+	if desc, _ := NetDescribe(reply[0].Body); !strings.Contains(desc, "peer processing ") || strings.Contains(desc, "raw output") {
+		t.Fatal(desc)
+	}
 	if v, err := p.a.st.AgentVersion(id); err != nil || v.State != "unknown" || v.Version != "" || v.Reason != "unrecognized_version_output" {
 		t.Fatalf("unvalidated reply: %+v %v", v, err)
+	}
+}
+
+func TestAgentVersionJournalTiming(t *testing.T) {
+	for _, ms := range []int64{-1, 0, 1600, (3 * time.Minute).Milliseconds()} {
+		body, _ := json.Marshal(netBody{Kind: "agent_version", DurationMS: &ms})
+		desc, _ := NetDescribe(body)
+		if strings.Contains(desc, "peer processing") != (ms == 0 || ms == 1600) {
+			t.Fatal(desc)
+		}
+	}
+	for _, body := range []string{`{"kind":"agent_version"}`, `{"kind":"start","duration_ms":42}`} {
+		if desc, _ := NetDescribe([]byte(body)); strings.Contains(desc, "peer processing") {
+			t.Fatal(desc)
+		}
 	}
 }

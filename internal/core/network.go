@@ -732,6 +732,9 @@ func NetDescribe(body []byte) (desc string, progress bool) {
 	if b.Agent != "" {
 		parts = append(parts, "agent "+clip(b.Agent, 40))
 	}
+	if b.Kind == "agent_version" && b.DurationMS != nil && *b.DurationMS >= 0 && *b.DurationMS <= versionTimingLimit.Milliseconds() {
+		parts = append(parts, fmt.Sprintf("peer processing %dms", *b.DurationMS))
+	}
 	if b.Failure != "" {
 		parts = append(parts, "reason "+clip(b.Failure, 40))
 	}
