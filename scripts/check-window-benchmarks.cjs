@@ -776,7 +776,7 @@ const errors = [];
     assert.match(await page.locator('.am-bench-summary-card').first().innerText(),/50\s*%/);
     assert.equal(await page.locator('#bench-compare-select option').count(),1);
     await page.selectOption('#bench-run-select','incomplete',{force:true});
-    assert.deepEqual(await reasons().allTextContents(),['Решено 1/3 · Ошибок 2 · Время ожидания истекло','Решено 0/4']);
+    assert.deepEqual(await reasons().allTextContents(),['Решено 1/3, Ошибок 2, Время ожидания истекло','Решено 0/4']);
     assert.equal(await page.locator('#bench-panel-bars .am-bench-bar-label').first().textContent(),'Kotel Sample (PC, NInfer, Kotel Harness, 50 шагов)');
     assert.equal(await page.locator('#bench-panel-bars .am-bench-bar-val').count(),0);
     await page.selectOption('#bench-run-select','text-only',{force:true});

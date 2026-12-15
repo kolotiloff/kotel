@@ -415,7 +415,7 @@
           if (outcome?.scored) progress.push((english() ? 'Solved ' : 'Решено ') + outcome.solved + '/' + outcome.scored);
           if (outcome?.errors) progress.push((english() ? 'Errors ' : 'Ошибок ') + outcome.errors);
           if (reason) progress.push(reason);
-          const text = progress.join(' · ') || tr(missing);
+          const text = progress.join(', ') || tr(missing);
           row.append(lbl, el('span', 'am-bench-missing ' + (error || outcome?.errors ? 'am-status-bad' : 'am-muted'), text));
           rows.append(row);
           continue;

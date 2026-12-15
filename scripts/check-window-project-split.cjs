@@ -299,7 +299,8 @@ if (require.main === module) (async()=>{
       ]}};
       if(url.pathname==='/api/server')return {json:{...fixture,peers:[
         {...fixture.peers[0],age:100,agents:[{agent:'cursor',authenticated:true,limit:{state:'ok',window:'7d',used_percent:0}},{agent:'claude',limit:{state:'ok',window:'7d',resets_at:iso(60)}}]},
-        {id:'empty',name:'Без замеров',age:0,agents:[]},
+        {id:'empty',name:'Без агентов',age:0,agents:[]},
+        {id:'signed-out',name:'Без замеров',age:0,agents:[{agent:'codex',authenticated:false}]},
         ...Array.from({length:6},(_,index)=>({id:'limits-'+index,name:'Компьютер '+index,age:0,agents:[
           index===0?{agent:'antigravity',authenticated:true,limit:{state:'exhausted',observed_at:iso(120)}}:
             {agent:'cursor',authenticated:true,limit:{state:'ok',window:'7d'}}
@@ -334,7 +335,7 @@ if (require.main === module) (async()=>{
     assert.equal(await weight(plan.locator('..')),'400');
     assert.equal(await weight(limits.locator('.am-agent-limits-percent')),'600');
     assert.equal(await limitsPage.inputValue('#limits-computer'),'local');
-    assert.deepEqual(await limitsPage.locator('#limits-computer option').allTextContents(),['Этот компьютер','ПК-1','Без замеров',...Array.from({length:6},(_,i)=>'Компьютер '+i)]);
+    assert.deepEqual(await limitsPage.locator('#limits-computer option').allTextContents(),['Этот компьютер','Все компьютеры','ПК-1','Без замеров',...Array.from({length:6},(_,i)=>'Компьютер '+i)]);
     assert.equal(await limits.getByText('Устаревшие данные',{exact:true}).count(),0);
     assert.deepEqual((await limits.locator('.am-agent-limits-percent').allTextContents()).map(x=>x.replace(/\s/g,'')),['5,6%','9,7%']);
     assert.deepEqual(await limits.locator('.am-agent-limits-fill').evaluateAll(nodes=>nodes.map(n=>n.dataset.level)),['good','good']);
@@ -434,6 +435,16 @@ if (require.main === module) (async()=>{
     assert.match(await limits.locator('.am-agent-limits-percent').innerText(),/^0\s?%$/);
     assert.match(await readings.innerText(),/^Использовано 0\s?%$/);
     assert.match(await limitsFilter.getAttribute('aria-label'),/ПК-1/);
+    await select(limitsPage,'limits-computer','Все компьютеры');
+    const headings=limits.locator('.am-limits-computer-name');
+    assert.deepEqual(await headings.allTextContents(),['Мак','ПК-1',...Array.from({length:6},(_,i)=>'Компьютер '+i)]);
+    assert.equal(await headings.locator('svg').count(),8);
+    assert.equal(await limits.locator('.am-agent-limits-provider').count(),9);
+    assert.equal(await limits.locator('.am-agent-limits-group').nth(1).locator('.am-agent-limits-fill[data-level=stale]').count(),1);
+    if(output)await limits.screenshot({path:path.join(output,engine+'-all-limits.png')});
+    await limitsButton.click();
+    await limitsButton.click();
+    assert.equal(await limitsPage.inputValue('#limits-computer'),'local');
     await select(limitsPage,'limits-computer','Без замеров');
     await limits.getByText('Нет включённых агентов с подтверждённым входом.').waitFor();
     await select(limitsPage,'limits-computer','Компьютер 0');
@@ -2165,6 +2176,7 @@ if (require.main === module) (async()=>{
       assert.deepEqual(scrollBounds,['hidden',true,true,true,0]);
       const checkedModel=modelMenu.locator('[aria-selected=true]');
       assert.equal(await checkedModel.textContent(),'Sol 6.2 Medium');
+      assert.equal(await modelTrigger.textContent(),'ПК-1, Codex Sol 6.2 Medium');
       assert.deepEqual(await modelTrigger.locator('.am-select-value > span').allTextContents(),['Codex',' Sol 6.2 Medium']);
       assert.equal(await modelTrigger.locator('.am-select-value').evaluate(node=>{
         const [provider,model]=node.children;
