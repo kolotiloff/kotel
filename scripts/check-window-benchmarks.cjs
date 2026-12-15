@@ -87,6 +87,8 @@ const errors = [];
               {...trial,benchmark_id:'bfcl',case_id:'syntax',verifier_note:'malformed result json'},
               {...trial,benchmark_id:'bfcl',case_id:'wrapper',verifier_note:'invalid answer wrapper'},
               {...trial,benchmark_id:'bfcl',case_id:'structure',verifier_note:'invalid call list'},
+              {...trial,benchmark_id:'bfcl',case_id:'wrong_args',verifier_note:'1/3 checks arguments'},
+              {...trial,benchmark_id:'bfcl',case_id:'wrong_names',verifier_note:'1/2 checks functions'},
               {...trial,benchmark_id:'bfcl',case_id:'legacy',verifier_note:'invalid answer'});
           }
           return route.fulfill({json:{ok:true,result:{id:'public',trials,next_offset:offset ? 0 : 50}}});
@@ -1379,6 +1381,11 @@ const errors = [];
     assert.match(await extraCall.innerText(),/Количество вызовов — 2 вместо 1/);
     assert.doesNotMatch(await extraCall.innerText(),/Неверный формат/);
     for (const [id,note] of [['syntax','нарушен синтаксис JSON'],['wrapper','единственным полем «answer»'],['structure','массив вызовов']]) {
+      const row = failedTrials.filter({hasText:id});
+      await row.locator('summary').click();
+      assert.ok((await row.innerText()).includes(note));
+    }
+    for (const [id,note] of [['wrong_args','Ошибка в аргументах функций. Пройдено проверок 1/3'],['wrong_names','Неверный набор функций. Пройдено проверок 1/2']]) {
       const row = failedTrials.filter({hasText:id});
       await row.locator('summary').click();
       assert.ok((await row.innerText()).includes(note));

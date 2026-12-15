@@ -160,6 +160,16 @@ func (m *harnessMonitor) observe(step int, result ChatResult, elapsed time.Durat
 		slots := map[string]int{}
 		for i, tc := range result.ToolCalls {
 			kind, args := harnessToolDetails(tc.Function)
+			// Codex polls a running process through write_stdin. Its event
+			// stream completes commands, not these follow-up requests. Keep
+			// them out of the command queue and never expose stdin or IDs.
+			if m.responses && tc.Function.Name == "write_stdin" {
+				if i == 0 {
+					action = "stdin"
+				}
+				m.send(step, fmt.Sprintf("stdin:%d", elapsed.Milliseconds()))
+				continue
+			}
 			if i == 0 {
 				action = kind
 			}

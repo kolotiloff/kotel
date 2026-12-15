@@ -618,6 +618,11 @@
 
   function verificationText(note, benchmarkID) {
     if (benchmarkID === 'bfcl') {
+      const partial = /^(\d+\/\d+) checks (structure|functions|arguments|mismatch)$/.exec(note);
+      if (partial) {
+        const reason = {structure:'Неверная структура вызова', functions:'Неверный набор функций', arguments:'Ошибка в аргументах функций', mismatch:'Вызовы не совпадают'}[partial[2]];
+        return tr(reason) + '. ' + tr('Пройдено проверок') + ' ' + partial[1];
+      }
       const calls = /^(\d+)\/(\d+) calls$/.exec(note);
       if (calls) return tr('Количество вызовов — {n} вместо {expected}').replace('{n}', calls[1]).replace('{expected}', calls[2]);
       if (note === 'malformed result json') return tr('В файле answer.json нарушен синтаксис JSON');

@@ -186,6 +186,8 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 	}
 	if monitor.usage.PromptTokens > 0 || monitor.usage.CompletionTokens > 0 {
 		r.Usage = monitor.usage
+	} else if answer.Usage.PromptTokens > 0 || answer.Usage.CompletionTokens > 0 {
+		r.Usage = answer.Usage
 	}
 	if problem, ok := context.Cause(processCtx).(harnessProblem); ok && ctx.Err() == nil {
 		return failCommand(fmt.Errorf("%s — %s", title, problem))
@@ -766,7 +768,8 @@ func readHarnessOutput(reader io.Reader, id string, progress harnessProgress) (h
 	}
 	result.Text = strings.TrimSpace(text.String())
 	if result.Text == "" {
-		return harnessAnswer{}, harnessProblem("Модель вернула пустой ответ")
+		// A valid final event can include usage even when it lacks an answer.
+		return result, harnessProblem("Модель вернула пустой ответ")
 	}
 	return result, nil
 }

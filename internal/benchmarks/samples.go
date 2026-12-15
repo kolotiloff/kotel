@@ -409,7 +409,42 @@ func (row sample) gradeCalls(raw json.RawMessage) (float64, bool, string) {
 			n++
 		}
 	}
-	return checkScore(n, len(want))
+	score, pass, note := checkScore(n, len(want))
+	if !pass && len(want) > 0 {
+		note += " " + callMismatch(want, got)
+	}
+	return score, pass, note
+}
+
+// Explain a partial match without publishing reference values or changing
+// the matching algorithm. Repeated function names matter, order does not.
+func callMismatch(want []callOptions, got []proposedCall) string {
+	remaining := make(map[string]int)
+	for _, call := range want {
+		if len(call) != 1 {
+			return "mismatch"
+		}
+		for name := range call {
+			remaining[name]++
+		}
+	}
+	for _, call := range got {
+		if len(call) != 1 {
+			return "structure"
+		}
+		for name, args := range call {
+			if args == nil {
+				return "structure"
+			}
+			remaining[name]--
+		}
+	}
+	for _, count := range remaining {
+		if count != 0 {
+			return "functions"
+		}
+	}
+	return "arguments"
 }
 
 // Retain only the submitted value of a bundled exercise, for local paged

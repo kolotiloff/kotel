@@ -230,3 +230,19 @@ func TestLongHarnessParallelToolProgress(t *testing.T) {
 		}
 	}
 }
+
+func TestCodexStdinKeepsNextCommandSlot(t *testing.T) {
+	var events []string
+	m := harnessMonitor{responses: true, emit: func(e Event) { events = append(events, e.Description) }}
+	for i, name := range []string{"exec_command", "write_stdin", "exec_command"} {
+		m.calls = i + 1
+		call := ToolCall{Function: ToolFunction{Name: name, Arguments: `{"chars":"private","session_id":42}`}}
+		m.observe(m.calls, ChatResult{ToolCalls: []ToolCall{call}}, time.Second, "")
+	}
+	m.progress(0, "bash", time.Second, "")
+	m.progress(0, "bash_error", time.Second, "")
+	want := []string{"local:harness:1:bash_pending:1000:", "local:harness:2:stdin:1000", "local:harness:3:bash_pending:1000:", "local:harness:1:bash:1000", "local:harness:3:bash_error:1000"}
+	if len(m.pendingTools) != 0 || strings.Join(events, ",") != strings.Join(want, ",") {
+		t.Fatal(events)
+	}
+}

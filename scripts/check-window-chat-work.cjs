@@ -597,6 +597,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       items[0],openCommand('runner','Codex CLI',''),
       harnessStep('local:harness:1:bash_pending:240:node'),
       harnessStep('local:harness:1:bash_pending:240:python'),
+      harnessStep('local:harness:2:stdin:175'),
       harnessStep('local:harness:1:bash_error::slot=1:declined'),
       harnessStep('local:harness:1:bash_error:32'),
       harnessStep('local:harness:1:workspace::notConfigured'),finish('runner','',28.47)]};
@@ -608,6 +609,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       assert.equal(await thread.locator('.am-tool').filter({hasText:/Ошибкаnode/}).count(),1);
       assert.equal(await thread.locator('.am-tool pre').filter({hasText:/node.*Изолированная среда Codex CLI в Windows не настроена/s}).count(),1);
       assert.equal(await thread.locator('.am-tool pre').filter({hasText:/python.*Изолированная среда/s}).count(),0);
+      assert.equal(await thread.locator('.am-tool').filter({hasText:'Запрос к запущенной команде'}).count(),1);
     }
 
     // A text-only reply has no tool disclosure. Keep measured phases in

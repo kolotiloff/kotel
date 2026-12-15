@@ -298,7 +298,12 @@ func TestBFCLCallDiagnostics(t *testing.T) {
 		note   string
 	}{
 		{`[{"open":{"id":3}}, {"find":{"id":2}}]`, 100, "2/2 checks"},
-		{`[{"find":{"id":"1"}},{"open":{"id":3}}]`, 50, "1/2 checks"},
+		{`[{"find":{"id":"1"}},{"open":{"id":3}}]`, 50, "1/2 checks arguments"},
+		{`[{"open":{"id":3}},{"find":{"id":9}}]`, 50, "1/2 checks arguments"},
+		{`[{"open":{"id":3}},{"open":{"id":3}}]`, 50, "1/2 checks functions"},
+		{`[{"wrong":{}},{"open":{"id":3}}]`, 50, "1/2 checks functions"},
+		{`[{"open":{"id":3}},{}]`, 50, "1/2 checks structure"},
+		{`[{"open":{"id":3}},{"find":null}]`, 50, "1/2 checks structure"},
 		{`[{"find":{"id":1}},{"open":{"id":3}},{"extra":{}}]`, 0, "3/2 calls"},
 		{`[{"find":{"id":1}}]`, 0, "1/2 calls"},
 		{`[]`, 0, "0/2 calls"},

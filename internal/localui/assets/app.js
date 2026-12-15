@@ -6324,7 +6324,7 @@ window.kotelWindowReady=(async () => {
   // Runner metadata belongs in the disclosure, never in the tool name.
   function harnessActions(raw,steps,active,failed){
     const names={read:'read',edit:'edit',write:'write',grep:'grep',glob:'glob',list:'list',bash:'bash',
-      skill:'skill',lookup:'tool_search',tool:''};
+      skill:'skill',lookup:'tool_search',stdin:'',tool:''};
     const rows=[],requests=new Map(),pendingRows=[];
     const millis=ms=>(ms==='0'?'<1':(+ms).toLocaleString(amLocale))+tr(' мс');
     let current;
@@ -6347,7 +6347,11 @@ window.kotelWindowReady=(async () => {
       // A CLI can confirm a tool after a newer model request has started.
       if(!current||request.step>current.step)current=request;
       if(name==='start'&&ms&&request.step===1)request.launch=tr('До первого запроса')+' '+millis(ms);
-      if(ms&&(name==='reply'||state==='pending'))request.duration=tr('Запрос к модели')+' '+(+ms/1000).toLocaleString(amLocale,{maximumFractionDigits:2})+tr(' с');
+      if(ms&&(name==='reply'||name==='stdin'||state==='pending'))request.duration=tr('Запрос к модели')+' '+(+ms/1000).toLocaleString(amLocale,{maximumFractionDigits:2})+tr(' с');
+      if(name==='stdin'){
+        request.tools.push({name,done:true,at});
+        continue;
+      }
       if(name==='start')continue;
       if(name==='reply'){request.reply=true;request.at=at;continue;}
       // A fast tool can finish before the last model frame is processed.
@@ -6369,6 +6373,10 @@ window.kotelWindowReady=(async () => {
         const action=toolAction({title:names[tool.name],text:tool.name==='grep'?'':target});
         if(tool.name==='grep'&&target)action.label=actionTitle(tr('Поиск по содержимому'),target);
         if(tool.name==='tool')action.kind='integration';
+        if(tool.name==='stdin'){
+          action.kind='integration';
+          action.label=tr('Запрос к запущенной команде');
+        }
         const reason=tool.declined?tr('Команда отклонена'):tool.failed?tr('Ошибка'):'';
         const duration=tool.ms?tr('Выполнение инструмента')+' '+millis(tool.ms):'';
         const first=tool===request.tools[0];

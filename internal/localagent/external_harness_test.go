@@ -515,3 +515,11 @@ func TestPiManagedDriveRead(t *testing.T) {
 		}
 	}
 }
+
+func TestHarnessEmptyAnswerRetainsReportedUsage(t *testing.T) {
+	const raw = `{"type":"result","subtype":"success","result":"","num_turns":2,"usage":{"input_tokens":20,"output_tokens":4,"cache_read_input_tokens":8}}`
+	answer, err := harnessOutput(strings.NewReader(raw), "qwen-code")
+	if err == nil || answer.Text != "" || answer.Steps != 2 || answer.Usage != (UsageMetrics{PromptTokens: 20, CompletionTokens: 4, CachedTokens: 8}) {
+		t.Fatalf("answer %+v, err %v", answer, err)
+	}
+}
