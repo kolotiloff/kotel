@@ -193,6 +193,55 @@ func (s *Supervisor) notifyLocalSettings() {
 	}
 }
 
+// OrderLocalModels accepts a permutation of one inventory. Reject stale
+// views instead of losing rows or applying a drag to a different source.
+func (s *Supervisor) OrderLocalModels(payload json.RawMessage) (any, error) {
+	var in struct {
+		Computer string   `json:"computer"`
+		IDs      []string `json:"ids"`
+	}
+	if err := json.Unmarshal(payload, &in); err != nil {
+		return nil, err
+	}
+	available := map[string]bool{}
+	if in.Computer == "" {
+		endpoints, err := s.store.ListLocalEndpoints()
+		if err != nil {
+			return nil, err
+		}
+		for _, ep := range endpoints {
+			if ep.Mode != localagent.EndpointModeNetworkProxy {
+				available[ep.ID] = true
+			}
+		}
+	} else {
+		models, err := s.networkLocalModels(in.Computer, false)
+		if err != nil {
+			return nil, err
+		}
+		for _, ep := range models {
+			if ep.Computer == in.Computer {
+				available[ep.ID] = true
+			}
+		}
+	}
+	stale := errors.New("Список моделей изменился. Обновите список и повторите.")
+	if len(in.IDs) < 2 || len(available) != len(in.IDs) {
+		return nil, stale
+	}
+	for _, id := range in.IDs {
+		if !available[id] {
+			return nil, stale
+		}
+		delete(available, id)
+	}
+	if err := s.store.SaveModelOrder(in.Computer, in.IDs); err != nil {
+		return nil, err
+	}
+	s.notifyLocalSettings()
+	return s.LocalAgentsState()
+}
+
 // DeleteLocalEndpoint removes a saved model endpoint by ID.
 func (s *Supervisor) DeleteLocalEndpoint(id string) (any, error) {
 	id = strings.TrimSpace(id)

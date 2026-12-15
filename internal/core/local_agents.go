@@ -256,13 +256,54 @@ func (s *Store) LocalEndpointStates() ([]localagent.EndpointConfig, error) {
 	return states, rows.Err()
 }
 
+// SaveModelOrder changes presentation only. The empty computer is this
+// machine. A peer override stays here and never changes its configuration.
+func (s *Store) SaveModelOrder(computer string, ids []string) error {
+	raw, err := json.Marshal(ids)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`INSERT INTO meta(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, "model_order:"+computer, string(raw))
+	return err
+}
+
+// PeerModelRanks uses zero-based ranks. New and unlisted models retain
+// the order advertised by their owner after all explicitly ordered rows.
+func (s *Store) PeerModelRanks() (map[string]map[string]int, error) {
+	rows, err := s.db.Query(`SELECT key,value FROM meta WHERE key GLOB 'model_order:?*'`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ranks := map[string]map[string]int{}
+	for rows.Next() {
+		var computer, raw string
+		if err := rows.Scan(&computer, &raw); err != nil {
+			return nil, err
+		}
+		var ids []string
+		if err := json.Unmarshal([]byte(raw), &ids); err != nil {
+			return nil, err
+		}
+		computer = strings.TrimPrefix(computer, "model_order:")
+		ranks[computer] = map[string]int{}
+		for index, id := range ids {
+			ranks[computer][id] = index
+		}
+	}
+	return ranks, rows.Err()
+}
+
 // ListLocalEndpoints returns all configured local/remote model endpoints.
 func (s *Store) ListLocalEndpoints() ([]localagent.EndpointConfig, error) {
 	rows, err := s.db.Query(`
 		SELECT id, name, mode, base_url, api_key, model, model_path, engine, engine_path,
 		       allow_text_tool_calls, context_window, memory_mode, extra_args, effort_presets_json, reasoning_levels,
 		       shared_with_network, share_scope, auto_load_blocked, load_policy, idle_minutes, computer
-		FROM local_endpoints ORDER BY name, id
+		FROM local_endpoints AS e
+		LEFT JOIN (SELECT key AS position, value AS endpoint FROM json_each(
+		    (SELECT value FROM meta WHERE key='model_order:'))) AS saved ON saved.endpoint=e.id
+		ORDER BY saved.position IS NULL, saved.position, e.rowid
 	`)
 	if err != nil {
 		return nil, err

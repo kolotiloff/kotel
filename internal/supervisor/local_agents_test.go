@@ -741,3 +741,104 @@ func TestModelProxyFailureOmitsAddress(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalModelInventoryOrder(t *testing.T) {
+	root := t.TempDir()
+	dbPath := filepath.Join(root, dbName)
+	st, err := core.Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { st.Close() }()
+	sup := &Supervisor{root: root, store: st}
+	save := func(id, name string) {
+		t.Helper()
+		if err := st.SaveLocalEndpoint(localagent.EndpointConfig{ID: id, Name: name, Model: id, BaseURL: "http://localhost:8080"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(want ...string) {
+		t.Helper()
+		var got []string
+		for _, ep := range sup.buildPresenceLocalModels() {
+			got = append(got, ep.ID)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("presence %v, want %v", got, want)
+		}
+	}
+	save("z", "Z")
+	save("a", "A")
+	save("b", "B")
+	check("z", "a", "b")
+	for _, invalid := range []string{`{"ids":["a","a","b"]}`, `{"ids":["z","a"]}`, `{"ids":["a","b","z"],"computer":"missing"}`} {
+		if _, err := sup.OrderLocalModels(json.RawMessage(invalid)); err == nil {
+			t.Fatal(invalid)
+		}
+	}
+	check("z", "a", "b")
+	if _, err := sup.OrderLocalModels(json.RawMessage(`{"ids":["b","z","a"]}`)); err != nil {
+		t.Fatal(err)
+	}
+	save("b", "Updated")
+	save("c", "First by name")
+	if err := st.SaveModelOrder("peer", []string{"a", "b"}); err != nil {
+		t.Fatal(err)
+	}
+	st.Close()
+	st, err = core.Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sup.store = st
+	check("b", "z", "a", "c")
+	ranks, err := st.PeerModelRanks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	models := []NetworkLocalModel{{ID: "z"}, {ID: "b"}, {ID: "c"}, {ID: "a"}}
+	orderNetworkModels(models, ranks["peer"])
+	for i, want := range []string{"a", "b", "z", "c"} {
+		if models[i].ID != want {
+			t.Fatal(models)
+		}
+	}
+	if err := st.DeleteLocalEndpoint("z"); err != nil {
+		t.Fatal(err)
+	}
+	check("b", "a", "c")
+}
+
+func TestLocalModelOrderAcrossPairedComputers(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	viewer, owner := pairedModelComputers(t, ctx)
+	for _, id := range []string{"z", "a", "b"} {
+		if err := owner.store.SaveLocalEndpoint(localagent.EndpointConfig{ID: id, Name: id, Mode: "managed", Engine: "llama.cpp", ModelPath: "/fixture/" + id + ".gguf", ShareScope: "my_network"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	owner.server.ReportPresence(ctx)
+	check := func(want string) string {
+		t.Helper()
+		models, err := viewer.ListNetworkLocalModels("Target")
+		if err != nil || len(models) != 3 || models[0].ID+models[1].ID+models[2].ID != want {
+			t.Fatal(models, err)
+		}
+		return models[0].Computer
+	}
+	id := check("zab")
+	if _, err := owner.OrderLocalModels(json.RawMessage(`{"ids":["b","z","a"]}`)); err != nil {
+		t.Fatal(err)
+	}
+	owner.server.ReportPresence(ctx)
+	check("bza")
+	if _, err := viewer.OrderLocalModels(json.RawMessage(fmt.Sprintf(`{"computer":%q,"ids":["a","b","z"]}`, id))); err != nil {
+		t.Fatal(err)
+	}
+	owner.server.ReportPresence(ctx)
+	check("abz")
+	if got := owner.buildPresenceLocalModels(); len(got) != 3 || got[0].ID != "b" || got[1].ID != "z" || got[2].ID != "a" {
+		t.Fatal(got)
+	}
+}

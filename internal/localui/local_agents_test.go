@@ -465,3 +465,21 @@ func TestLocalDownloadProgressRoute(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalModelOrderRoute(t *testing.T) {
+	const path = "/api/local-model-order"
+	const payload = `{"computer":"peer","ids":["z","a"]}`
+	if !isLocalAgentMutation(path) {
+		t.Fatal("missing mutation route")
+	}
+	w := httptest.NewRecorder()
+	serveLocalAgentRoute(w, httptest.NewRequest(http.MethodPost, path, strings.NewReader(payload)), func(_ context.Context, req control.Request) (control.Response, error) {
+		if req.Cmd != "local-model-order" || string(req.Payload) != payload {
+			t.Fatal(req.Cmd, string(req.Payload))
+		}
+		return control.Response{OK: true, Overview: json.RawMessage("{}")}, nil
+	})
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"result":{}`) {
+		t.Fatal(w.Code, w.Body.String())
+	}
+}

@@ -136,6 +136,13 @@ const errors = [];
       }
       if(p==='/api/local-endpoint-probe')return route.fulfill({json:{ok:true,result:probeResult}});
       if(p==='/api/local-model-inspect')return route.fulfill({json:{ok:true,result:{context_length:131072}}});
+      if(p==='/api/local-model-order'){
+        const {computer,ids}=req.postDataJSON();
+        assert.equal(computer,'pc');
+        assert.deepEqual([...ids].sort(),['e','private']);
+        network_models.splice(0,2,...ids.map(id=>network_models.find(item=>item.id===id)));
+        return route.fulfill({json:{ok:true,result:{endpoints:[savedModel],network_models,saved_bindings}}});
+      }
       if(p==='/api/local-endpoint-save'){
         const payload=req.postDataJSON();
         assert.equal(payload.context_window,0);
@@ -313,6 +320,13 @@ const errors = [];
     await notes.first().waitFor();
     assert.equal(await page.locator('#local-ep-engine option[value="qwen4_fast"]').textContent(),'NInfer');
     assert.equal(await page.evaluate(()=>window.__kotelLocalAPI.engineLabel('qwen4_fast')),'NInfer');
+    const orderedRows=page.locator('#local-endpoints-roster [data-endpoint]');
+    const firstPeer=orderedRows.first().locator('[draggable=true]');
+    await firstPeer.press('Alt+ArrowDown');
+    await page.waitForSelector('#local-endpoints-roster [data-endpoint="net:pc:private"] + [data-endpoint="net:pc:e"]');
+    assert.equal(await page.evaluate(()=>document.activeElement.closest('[data-endpoint]')?.dataset.endpoint),'net:pc:e');
+    await firstPeer.dragTo(orderedRows.last(),{targetPosition:{x:12,y:52}});
+    await page.waitForSelector('#local-endpoints-roster [data-endpoint="net:pc:e"] + [data-endpoint="net:pc:private"]');
     const placementNote='llama.cpp (модель в VRAM, контекст в RAM), Моя сеть';
     assert.equal(await notes.first().innerText(),placementNote);
     assert.equal(await notes.nth(1).innerText(),'llama.cpp (только RAM), Активных задач: 2');

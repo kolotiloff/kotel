@@ -487,7 +487,8 @@ window.kotelWindowReady=(async () => {
         const hostRank=index=>sourceRank.get(optionSource(select.options[index])?.id||'@');
         const order=harnessPicker?['local',...Object.keys(names).filter(id=>id!=='local')]:Object.keys(names);
         const rank=index=>order.indexOf(optionProvider(select.options[index]));
-        indexes.sort((left,right)=>hostRank(left)-hostRank(right)||rank(left)-rank(right));
+        const position=index=>select.options[index].localRoute?.position??Number.MAX_SAFE_INTEGER;
+        indexes.sort((left,right)=>hostRank(left)-hostRank(right)||rank(left)-rank(right)||position(left)-position(right));
       }
       const models=new Map(),levelsBySelector=new Map();
       if(harnessPicker)for(const i of indexes){
@@ -4295,6 +4296,22 @@ window.kotelWindowReady=(async () => {
   function localDraftOptions(computer,selectors,forDraft){
     const choices=[];
     const pairs=new Set();
+    // A saved agent or a previously used harness can precede every other
+    // selector. The menu follows the model inventory, independent of bindings.
+    const positions=new Map([...modelEndpoints.keys()].map((id,i)=>[id,i]));
+    const network=paneHost?paneHost.messengerPaneServer?.():server;
+    const self=network?.member?.device_id||(network?.host?.running?'host':'');
+    function position(ag,ep){
+      if(ag.network_endpoint){
+        const key=ag.network_endpoint;
+        const prefix='net:'+self+':';
+        return positions.get(key.startsWith(prefix)?key.slice(prefix.length):key);
+      }
+      if(!computer.id)return positions.get(ag.endpoint_id);
+      const peerRank=positions.get('net:'+computer.id+':'+ep?.id);
+      const index=computer.local_models?.indexOf(ep);
+      return peerRank??(index>=0?positions.size+index:undefined);
+    }
     const pairKey=(endpoint,harness)=>JSON.stringify([endpoint,harness]);
     const add=(selector,ag,ep)=>{
       const state=forDraft&&draftRuntime(ep);
@@ -4310,7 +4327,7 @@ window.kotelWindowReady=(async () => {
       const label=grouped?title+' ('+harnessTitle(harness)+')':modelName(selector,ag?.name||'');
       const visibleSuffix=['unloaded','on_demand','unloading','error'].includes(state)?'':suffix;
       const source=grouped?modelSource(computer,ag,ep):null;
-      const meta=grouped?{key,title:title+visibleSuffix,harness,profile:ag.name,source,
+      const meta=grouped?{key,position:position(ag,ep),title:title+visibleSuffix,harness,profile:ag.name,source,
         caption:names.local+' '+title}:undefined;
       let hint=forDraft?draftModelHint(computer,ag,ep):undefined;
       const level=selector.match(/\[effort=([\w-]+)\]$/)?.[1];

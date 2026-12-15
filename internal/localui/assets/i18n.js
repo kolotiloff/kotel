@@ -777,6 +777,7 @@ window.kotelSettingsReady=(async()=>{
   'Нет связи. Был на связи ':'Not reachable. Last seen ',
   'Ещё не выходил на связь.':'Has not connected yet.',
   'Модели':'Models',
+  'Чтобы изменить порядок, перетащите модель или нажмите Alt и стрелку вверх или вниз.':'Drag to reorder, or press Alt and the up or down arrow.',
   'Модель по умолчанию':'Default model',
   'Модель исполнителя':'Worker model',
   'Выбранная модель':'Selected model',

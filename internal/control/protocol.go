@@ -1160,6 +1160,22 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 			return Response{OK: false, Error: err.Error()}
 		}
 		return Response{OK: true, Overview: raw}
+	case "local-model-order":
+		h, ok := handler.(interface {
+			OrderLocalModels(json.RawMessage) (any, error)
+		})
+		if !ok {
+			return Response{OK: false, Error: "unsupported"}
+		}
+		data, err := h.OrderLocalModels(request.Payload)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		raw, err := json.Marshal(data)
+		if err != nil {
+			return Response{OK: false, Error: err.Error()}
+		}
+		return Response{OK: true, Overview: raw}
 	case "local-endpoint-delete":
 		h, ok := handler.(interface {
 			DeleteLocalEndpoint(string) (any, error)

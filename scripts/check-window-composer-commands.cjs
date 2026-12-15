@@ -186,6 +186,19 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.deepEqual(await sections.nth(0).locator('.am-model-group-title').allTextContents(),['Kotel','Claude Code','Codex']);
     assert.deepEqual(await sections.nth(1).locator('.am-model-group-title').allTextContents(),['Kotel','Claude Code','Codex','Grok Build']);
     assert.deepEqual(await sections.nth(2).locator('.am-model-group-title').allTextContents(),['Claude Code','Codex']);
+    // A used network binding must not pull the loaded model ahead of the
+    // earlier, manually unloaded models. Reordering survives a status refresh.
+    const peerModels=sections.nth(1).locator('.am-model-group').first().getByRole('option');
+    for (const [order,status] of [[['weak','medium','shared'],'loaded'],[['medium','weak','shared'],'unloaded']]) {
+      await page.evaluate(({order,status})=>window.__kotelLocalAPI.setLocalAgentNames(
+        [{id:'la-fixture',name:'Used first',endpoint_id:'net:pc1:shared',harness:'kotel'}],[],
+        order.map(id=>({id,name:id,computer:'pc1',computer_name:'PC-1',engine:'llama.cpp',mode:'managed',
+          shared:true,state:id==='shared'?status:'unloaded',auto_load_blocked:true})),
+        [{id:'kotel',version:'1.0.0'},{id:'opencode',version:'1.0.0'}]),{order,status});
+      assert.deepEqual(await peerModels.allTextContents(),order);
+      assert(await peerModels.first().isDisabled());
+    }
+    await routes();
     await draftSearch.fill('Grok Build');
     assert.deepEqual(await sections.locator('h3').allTextContents(),['PC-1']);
     const unsupported=draftList.getByRole('option');

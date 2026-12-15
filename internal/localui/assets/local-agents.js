@@ -471,6 +471,66 @@
     container.append(heading, note);
   }
 
+  let draggedModel, savingOrder = false;
+  function enableModelOrder(card, handle, model, items, computer = '') {
+    if (items.length < 2) return;
+    card.dataset.endpoint = computer ? networkID(model) : model.id;
+    handle.draggable = true;
+    handle.tabIndex = 0;
+    handle.setAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown');
+    handle.dataset.tooltip += '\n' + tr('Чтобы изменить порядок, перетащите модель или нажмите Alt и стрелку вверх или вниз.');
+    async function move(from, after, focusID) {
+      if (savingOrder || from === model.id) return;
+      const ids = items.map(item => item.id).filter(id => id !== from);
+      if (ids.length !== items.length - 1) return;
+      ids.splice(ids.indexOf(model.id) + Number(after), 0, from);
+      if (ids.every((id,i) => id === items[i].id)) return;
+      savingOrder = true;
+      const b = bridge();
+      try {
+        const res = await b.postAPI('/api/local-model-order', {computer, ids}, 6000);
+        applyState(res.result);
+        if (focusID) $('local-endpoints-roster').querySelector(
+          '[data-endpoint="' + CSS.escape(focusID) + '"] [draggable=true]')?.focus();
+      } catch (err) { b.showError(err); }
+      finally { savingOrder = false; }
+    }
+    handle.addEventListener('keydown', event => {
+      if (!event.altKey || !['ArrowUp','ArrowDown'].includes(event.key)) return;
+      event.preventDefault();
+      const index = items.indexOf(model);
+      const next = items[index + (event.key === 'ArrowUp' ? -1 : 1)];
+      if (next) move(next.id, event.key === 'ArrowUp', card.dataset.endpoint);
+    });
+    handle.addEventListener('dragstart', event => {
+      draggedModel = {computer, id:model.id};
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', model.name || model.id);
+    });
+    handle.addEventListener('dragend', () => {
+      draggedModel = null;
+      for (const row of $('local-endpoints-roster').querySelectorAll('[data-drop-edge]')) delete row.dataset.dropEdge;
+    });
+    card.addEventListener('dragover', event => {
+      if (draggedModel?.computer !== computer || draggedModel.id === model.id) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+      const rect = card.getBoundingClientRect();
+      card.dataset.dropEdge = event.clientY >= rect.top + rect.height/2 ? 'after' : 'before';
+    });
+    card.addEventListener('dragleave', event => {
+      if (!card.contains(event.relatedTarget)) delete card.dataset.dropEdge;
+    });
+    card.addEventListener('drop', event => {
+      if (draggedModel?.computer !== computer) return;
+      event.preventDefault();
+      const after = card.dataset.dropEdge === 'after';
+      delete card.dataset.dropEdge;
+      move(draggedModel.id, after);
+      draggedModel = null;
+    });
+  }
+
   function render() {
     bridge()?.setLocalAgentNames?.(state.agents, state.endpoints, state.network_models, harnesses);
     renderEngines();
@@ -525,6 +585,7 @@
           parts.push(ep.base_url);
         }
         appendModelDetails(details, heading, ep, parts, true);
+        enableModelOrder(card, details, ep, state.endpoints);
 
         const controls = document.createElement('div');
         controls.className = 'am-agent-roster-actions';
@@ -569,11 +630,10 @@
       }
       const byComputer = new Map();
       for (const nm of state.network_models) {
-        const compLabel = nm.computer_name || nm.computer || 'Другой ПК';
-        if (!byComputer.has(compLabel)) byComputer.set(compLabel, []);
-        byComputer.get(compLabel).push(nm);
+        if (!byComputer.has(nm.computer)) byComputer.set(nm.computer, []);
+        byComputer.get(nm.computer).push(nm);
       }
-      for (const [compLabel, items] of byComputer) {
+      for (const [computer, items] of byComputer) {
         for (const nm of items) {
           const key = networkID(nm);
           const isBusy = busyEndpoints.has(key) || nm.state === 'loading' || nm.state === 'unloading';
@@ -594,7 +654,7 @@
           heading.className = 'am-provider-heading';
           const compSpan = document.createElement('span');
           compSpan.className = 'am-muted';
-          compSpan.textContent = compLabel + ',';
+          compSpan.textContent = (nm.computer_name || computer || 'Другой ПК') + ',';
           const titleSpan = document.createElement('span');
           titleSpan.textContent = nm.name || nm.model || nm.id;
           heading.append(compSpan, titleSpan);
@@ -604,6 +664,7 @@
         if (nm.active_tasks > 0) parts.push('Активных задач: ' + nm.active_tasks);
         if (nm.busy_queue > 0) parts.push('В очереди: ' + nm.busy_queue);
         appendModelDetails(details, heading, nm, parts);
+        enableModelOrder(card, details, nm, items, computer);
 
         const controls = document.createElement('div');
         controls.className = 'am-agent-roster-actions';

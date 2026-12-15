@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -259,6 +260,10 @@ func (s *Supervisor) networkLocalModels(computerFilter string, includeSelf bool)
 	}
 
 	if s.server != nil {
+		ranks, err := s.store.PeerModelRanks()
+		if err != nil {
+			return nil, err
+		}
 		status := s.server.Status()
 		for _, p := range status.Peers {
 			if p.ID == selfID {
@@ -268,6 +273,7 @@ func (s *Supervisor) networkLocalModels(computerFilter string, includeSelf bool)
 				continue
 			}
 			online := p.Age >= 0 && p.Age < 60
+			start := len(out)
 			for _, lm := range p.LocalModels {
 				out = append(out, NetworkLocalModel{
 					Computer:        p.ID,
@@ -291,9 +297,23 @@ func (s *Supervisor) networkLocalModels(computerFilter string, includeSelf bool)
 					AgentIDs:        lm.AgentIDs,
 				})
 			}
+			orderNetworkModels(out[start:], ranks[p.ID])
 		}
 	}
 	return out, nil
+}
+
+func orderNetworkModels(models []NetworkLocalModel, ranks map[string]int) {
+	if len(ranks) == 0 {
+		return
+	}
+	rank := func(i int) int {
+		if n, ok := ranks[models[i].ID]; ok {
+			return n
+		}
+		return len(ranks)
+	}
+	sort.SliceStable(models, func(i, j int) bool { return rank(i) < rank(j) })
 }
 
 // resolvePeerTarget resolves a computer name or ID to a paired peer ID.

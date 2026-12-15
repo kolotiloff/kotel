@@ -2006,6 +2006,10 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
   flex-direction:column;
   gap:var(--am-gap-section);
 }
+#am-concept #local-endpoints-roster [draggable=true] { cursor:grab; }
+#am-concept #local-endpoints-roster [draggable=true]:active { cursor:grabbing; }
+#am-concept #local-endpoints-roster [data-drop-edge=before] { box-shadow:inset 0 var(--am-gap-line) var(--am-run); }
+#am-concept #local-endpoints-roster [data-drop-edge=after] { box-shadow:inset 0 calc(-1 * var(--am-gap-line)) var(--am-run); }
 #am-concept .am-settings-roster > .am-local-roster-title {
   justify-content:space-between;
   gap:var(--am-gap-control);
