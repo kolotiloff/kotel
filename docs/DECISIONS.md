@@ -2148,3 +2148,15 @@ If a presence connection ends with EOF, allow one authenticated read-only contac
 ## D-483 — Let independent messages pass one in-flight package part (T-498)
 
 2026-12-15. Extend D-472. Only the HTTP transfer of one package part may run separately. The network loop keeps ownership of selection, inbox application and durable delivery receipts. Existing ordering barriers apply during transfer, including after a cancellation. Hold off on a full recipient until the regular tick. Join the outstanding send on shutdown and retain any unconfirmed operation for normal deduplication. Record broker residence and local inbox waiting separately on version messages when matching clock samples exist. No protocol extension or broker update is required.
+
+## D-484 — Keep native quality and command latency separate (T-510, T-501)
+
+2026-12-15. Compare fresh sessions on one build and one explicit task, with an independently checked solution. Preserve missing results and separate repeat attempts. Scope Windows command syntax guidance to the built-in Windows shell. Distinguish a command deadline from cancellation and block immediate identical replays after a timeout. Preserve the configured task budget. A follow-up to a running command is a separate action that cannot consume the next shell result. Only count unexpected fixture entries by category. Never use a passing functional score to waive the workspace integrity check. See the [native comparison](reports/2026-12-15-t510-five.md).
+
+## D-485 — Show uncertainty in interrupted trial metrics (T-494)
+
+2026-12-15. A model request can start and generate for minutes without returning final usage. Keep the measured steps, tokens and durations on failure, including an empty CLI response when the monitor has observations. Show incomplete accounting in the history view after a timeout or cancellation. Do not synthesize tokens from elapsed time or regrade a late answer. Report which part of a BFCL comparison failed without exposing expected values or changing points.
+
+## D-486 — Allow one initial presence interval before reporting loss (T-498)
+
+2026-12-15. At supervisor startup only, allow one presence interval plus one ordinary network tick for the first roster with a known peer age. Until then a cached computer without an age is ambiguous. A known stale age ends the wait just like a fresh age. Later empty snapshots receive no additional wait. This applies only to the coordinator's contact notices. Keep existing readiness, outbox, broker errors and planned-restart deadlines unchanged. See the [timing and recovery checks](reports/2026-12-15-t510-night.md).

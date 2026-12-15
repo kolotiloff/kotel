@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-15 — T-510, T-501, T-494, T-498 and T-502 — five native runners and recovery
+
+Codex ran the [native Windows scheduling comparison](reports/2026-12-15-t510-five.md) and [follow-up controls](reports/2026-12-15-t510-night.md). Separated shell timeouts and input, improved BFCL feedback, flagged incomplete statistics, and bounded startup contact notices. Measured queue responsiveness under load, verified cancellation, signed Mac profile upgrades and rollback, and checked step overrides. T-495 isolated the effect of the Mac VCS profile. [Draft PR #406](https://github.com/kolotiloff/kotel/pull/406). Private previews only.
+
 ## 2026-12-15 — T-510 and T-498 — Windows MXC and network delivery
 
 Codex fixed the missing Windows sandbox selection and system drive for Codex CLI. Verified actual commands on PC-1, kept the failed integrity check visible and tested message delivery during package transfers. [Report and timings](reports/2026-12-15-t510-windows-queues.md), [draft PR #406](https://github.com/kolotiloff/kotel/pull/406). Private builds only.
