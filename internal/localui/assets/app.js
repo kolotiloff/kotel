@@ -5116,15 +5116,19 @@ window.kotelWindowReady=(async () => {
     }
     return label+(suffix||'');
   }
-  function renderTokenSteps(steps,cloud){
+  function renderTokenSteps(steps,cloud,split){
     const cache=steps.some(s=>s.prompt_tokens>0);
-    const columns=cloud?[tr('Ход'),tr('ток/с')]:['№',tr('Действие'),tr('ток/с'),tr('1-й токен')];
+    const columns=split?['№',tr('Действие'),tr('Агент'),tr('Всего')]:cloud?[tr('Ход'),tr('ток/с')]:['№',tr('Действие'),tr('ток/с'),tr('1-й токен')];
     if(cache)columns.push(tr('Кэш'));
     $('answer-steps-head').replaceChildren(...columns.map(label=>el('th',label)));
     $('answer-steps-body').replaceChildren(...steps.map(step=>{
       const row=el('tr');
       const rate=step.tokens_per_sec>0?step.tokens_per_sec.toLocaleString(amLocale,{maximumFractionDigits:1}):'—';
-      if(cloud)row.append(el('td',tr('Ход {count}').replace('{count}',step.step)),el('td',rate));
+      if(split){
+        const action=el('td',stepActionLabel(step.action));
+        action.title=action.textContent;
+        row.append(el('td',String(step.step)),action,el('td',formatTTFT(step.agent_ms)),el('td',formatTTFT(step.round_trip_ms)));
+      }else if(cloud)row.append(el('td',tr('Ход {count}').replace('{count}',step.step)),el('td',rate));
       else{
         const action=el('td',stepActionLabel(step.action));
         action.title=action.textContent;
@@ -5133,7 +5137,7 @@ window.kotelWindowReady=(async () => {
       if(cache)row.append(el('td',step.prompt_tokens>0?Math.round(step.cache_hit_percent||0)+'%':'—'));
       return row;
     }));
-    $('answer-telemetry-steps').classList.toggle('is-cloud',cloud);
+    $('answer-telemetry-steps').classList.toggle('is-cloud',cloud&&!split);
   }
   function renderComposerTokens(task,model,available,menuOnly=false){
     const trigger=$('answer-tokens'),menu=$('answer-token-menu'),speedEl=$('answer-token-speed');
@@ -5230,7 +5234,7 @@ window.kotelWindowReady=(async () => {
     const timing=$('answer-harness-timing');
     timing.textContent=hasSteps&&!cloud?task.harnessTiming||'':'';
     timing.hidden=!timing.textContent;
-    renderTokenSteps(hasSteps?tel.steps:[],cloud);
+    renderTokenSteps(hasSteps?tel.steps:[],cloud,!!task.agent_computer);
     if(menu.matches(':popover-open'))positionPopover(menu,activeTokenTrigger||trigger,null,true);
   }
   async function sendTaskDraft(event){

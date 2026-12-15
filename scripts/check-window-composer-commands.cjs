@@ -14,7 +14,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const medium = 'gpt-6.2-sol[effort=medium]', high = 'gpt-6.2-sol[effort=high]';
     const textAttachment = '# Plan\n\n  Keep the indentation.';
     const attachment = {path:'plan.md',data:Buffer.from(textAttachment).toString('base64')};
-    let incompatible = false, delayNext, delayUsage, pickerStarted, usage = 0;
+    let shareMore = false, incompatible = false, delayNext, delayUsage, pickerStarted, usage = 0;
     const probes = [], taskStarts = [], bindings = [], errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.addInitScript(() => { window.amDesktop = 'mac'; });
@@ -63,6 +63,10 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
           fixture.accept=true;
           fixture.own_workspace_agents={codex:true};
           peer.agents=peer.agents.map(a=>a.agent==='codex'?{...a,authenticated:true,split_workspace:true}:a);
+          if(shareMore){
+            peer.agents.push({agent:'antigravity',models:['gemini-4-hydrogen-medium']});
+            peer.agents=peer.agents.map(a=>({...a,authenticated:true,split_workspace:true}));
+          }
           peer.agents.push({agent:'local',models:['la-fixture','la-api','la-legacy','la-proxy']});
           peer.local_agents=[{id:'la-fixture',name:'Ревью',harness:'opencode'},
             {id:'la-api',name:'Сервер',harness:'qwen-code',model:'api-model'},
@@ -535,6 +539,27 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const reverse=(await sendReverse).postDataJSON();
     assert.deepEqual([reverse.project,reverse.computer,reverse.agent_computer,reverse.agent,reverse.model],['game','pc1','host','codex',high]);
     await page.locator('#task-draft').waitFor({state:'hidden'});
+    shareMore=true;
+    await page.reload();
+    await page.locator('#thread').getByText('Сообщение из game',{exact:true}).waitFor();
+    for(const [label,agent,selector] of [
+      ['Google Antigravity','antigravity','gemini-4-hydrogen-medium'],
+      ['Grok Build','cursor','composer-2.5[effort=medium]'],
+    ]){
+      await page.locator('#task-new').click();
+      await trigger.click();
+      await chooseSource('Все компьютеры');
+      await draftSearch.fill(label);
+      await draftList.getByRole('option').first().click();
+      assert.equal(await computer.inputValue(),'');
+      const send=page.waitForRequest(request=>request.url().endsWith('/api/task-start'));
+      await input.fill('Check paired '+label);
+      await input.press('Enter');
+      const route=(await send).postDataJSON();
+      assert.deepEqual([route.computer,route.agent_computer,route.agent,route.model],['','pc1',agent,selector]);
+      await page.locator('#task-draft').waitFor({state:'hidden'});
+      await page.locator('#compose[data-task="fixture-new-task"]:not([inert]) #answer-text').waitFor();
+    }
     assert.deepEqual(errors,[]);
     console.log('Composer commands passed');
   } finally {

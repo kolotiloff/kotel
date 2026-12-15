@@ -569,6 +569,15 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await phase.filter({hasText:'813 мс'}).waitFor({state:'detached'});
     assert.ok(await phase.isHidden());
 
+    chatFeed={task:{...task,agent:'codex',agent_computer:'pc1',state:'done',updated_at:at(28.9),finished_at:at(28.9),
+      telemetry:{steps:[{step:1,action:'run_command',agent_ms:700,round_trip_ms:879}]}},items:[items[0],report]};
+    await page.evaluate(()=>window.messengerRefresh());
+    await page.locator('#answer-tokens').click();
+    await page.locator('[data-telemetry-tab=steps]').click();
+    await page.locator('#answer-steps-body td').filter({hasText:'879 мс'}).waitFor();
+    assert.deepEqual(await page.locator('#answer-steps-body td').allTextContents(),['1','Выполнение команды','700 мс','879 мс']);
+    await page.keyboard.press('Escape');
+
     chatFeed={task:{...localTask,updated_at:at(29)},items:[items[0],
       item('command_start',-125,{title:'vcs',text:'run_command cm find changeset'})]};
     await page.evaluate(()=>window.messengerRefresh());

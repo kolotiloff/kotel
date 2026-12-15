@@ -356,6 +356,8 @@ type ToolFunctionDef struct {
 
 // UsageMetrics records token usage and speed from one or more model calls.
 type UsageMetrics struct {
+	AgentMs          int64   `json:"agent_ms,omitempty"`
+	RoundTripMs      int64   `json:"round_trip_ms,omitempty"`
 	PromptTokens     int64   `json:"prompt_tokens"`
 	CachedTokens     int64   `json:"cached_tokens"`
 	CompletionTokens int64   `json:"completion_tokens"`
@@ -387,6 +389,8 @@ type ContextBreakdown struct {
 
 // StepTelemetry records speed, latency, and token metrics for one model call.
 type StepTelemetry struct {
+	AgentMs         int64   `json:"agent_ms,omitempty"`
+	RoundTripMs     int64   `json:"round_trip_ms,omitempty"`
 	Step            int     `json:"step"`
 	Action          string  `json:"action"`
 	TokensPerSec    float64 `json:"tokens_per_sec,omitempty"`

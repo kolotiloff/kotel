@@ -40,6 +40,10 @@ func TestAgentHostSplitWorkspace(t *testing.T) {
 	syncPeer()
 	refuse(req)
 	p.Age = 1
+	p.Agents[0].Limit = &AgentLimit{State: "exhausted", ResetsAt: "2099-01-01T00:00:00Z"}
+	syncPeer()
+	refuse(req)
+	p.Agents[0].Limit = nil
 	syncPeer()
 	wrong := req
 	wrong.Computer = p.ID
@@ -147,6 +151,37 @@ func TestAgentHostWorkspacePolicyAtLaunch(t *testing.T) {
 		must(err)
 		if shared {
 			t.Fatal("sharing followed a network change")
+		}
+	}
+}
+
+func TestAgentHostGrantsIndependent(t *testing.T) {
+	f := newTaskFixture(t)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(f.st.SetNetwork("alpha", "mac", nil))
+	providers := []string{"antigravity", "cursor", "codex", "claude"}
+	for i, p := range providers {
+		must(f.st.SetShareWorkspaceAgent(p, true))
+		for j, other := range providers {
+			shared, err := f.st.ShareWorkspaceAgent(other)
+			if err != nil || shared != (j <= i) {
+				t.Fatal(p, other, err)
+			}
+		}
+	}
+	if !errors.Is(f.st.SetShareWorkspaceAgent("local", true), ErrRejected) {
+		t.Fatal("non-cloud grant")
+	}
+	must(f.st.SetNetwork("beta", "mac", nil))
+	for _, p := range providers {
+		shared, err := f.st.ShareWorkspaceAgent(p)
+		if err != nil || shared {
+			t.Fatal(p, err)
 		}
 	}
 }

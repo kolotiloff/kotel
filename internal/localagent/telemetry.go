@@ -35,6 +35,7 @@ func cachePercent(cached, prompt int64) float64 {
 
 func (m *sessionMetrics) observe(u UsageMetrics, action string, history []Message, skillBytes, window int) (StepTelemetry, *TaskTelemetry) {
 	st := StepTelemetry{
+		AgentMs: u.AgentMs, RoundTripMs: u.RoundTripMs,
 		Step: len(m.steps) + 1, Action: action, TokensPerSec: u.TokensPerSec, TTFTMs: u.TTFTMs,
 		PromptTokens: u.PromptTokens, CachedTokens: u.CachedTokens, OutputTokens: u.CompletionTokens,
 		CacheHitPercent: cachePercent(u.CachedTokens, u.PromptTokens),

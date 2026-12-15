@@ -415,6 +415,7 @@ window.kotelSettingsReady=(async()=>{
   'Завершилась ошибкой':'Failed',
   'Прервана':'Interrupted',
   'Заблокирована':'Blocked',
+  'Всего':'Total',
   'Всего ':'Total ',
   ' установлена. ':' is installed. ',
   'Ждём окончания задач':'Waiting for the tasks to finish',

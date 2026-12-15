@@ -110,6 +110,7 @@ func workspaceStep(parent context.Context, provider string, program, env []strin
 	if len(program) == 0 {
 		return nil, errors.New("missing agent")
 	}
+	started := time.Now()
 	ctx, cancel := context.WithTimeout(parent, 3*time.Minute)
 	defer cancel()
 	dir, err := os.MkdirTemp("", "kotel-decision-*")
@@ -149,7 +150,7 @@ func workspaceStep(parent context.Context, provider string, program, env []strin
 		if err := errors.Join(parseErr, cmd.Wait()); err != nil {
 			return nil, err
 		}
-		return workspaceReply(req, d, id)
+		return workspaceReply(req, d, id, time.Since(started))
 	}
 	cmd := exec.CommandContext(ctx, program[0], append(slices.Clone(program[1:]), adapters.CodexWorkspaceArgs()...)...)
 	cmd.Dir = dir
@@ -183,10 +184,10 @@ func workspaceStep(parent context.Context, provider string, program, env []strin
 	if err = errors.Join(stepErr, waitErr); err != nil {
 		return nil, err
 	}
-	return workspaceReply(req, decision, id)
+	return workspaceReply(req, decision, id, time.Since(started))
 }
 
-func workspaceReply(req localagent.ChatRequest, d adapters.WorkspaceDecision, id string) ([]byte, error) {
+func workspaceReply(req localagent.ChatRequest, d adapters.WorkspaceDecision, id string, elapsed time.Duration) ([]byte, error) {
 	msg := localagent.Message{Role: "assistant", Content: d.Text}
 	finish := "stop"
 	if d.Tool != "" {
@@ -197,5 +198,5 @@ func workspaceReply(req localagent.ChatRequest, d adapters.WorkspaceDecision, id
 		msg.ToolCalls = []localagent.ToolCall{{ID: id, Type: "function", Function: localagent.ToolFunction{Name: d.Tool, Arguments: d.Arguments}}}
 		finish = "tool_calls"
 	}
-	return json.Marshal(map[string]any{"model": req.Model, "choices": []any{map[string]any{"finish_reason": finish, "message": msg}}, "usage": map[string]any{"prompt_tokens": d.Input, "completion_tokens": d.Output, "prompt_tokens_details": map[string]int64{"cached_tokens": d.Cached}}})
+	return json.Marshal(map[string]any{"model": req.Model, "choices": []any{map[string]any{"finish_reason": finish, "message": msg}}, "usage": map[string]any{"kotel_agent_ms": elapsed.Milliseconds(), "prompt_tokens": d.Input, "completion_tokens": d.Output, "prompt_tokens_details": map[string]int64{"cached_tokens": d.Cached}}})
 }

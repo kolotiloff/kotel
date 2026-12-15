@@ -249,6 +249,7 @@ type sseChunk struct {
 		} `json:"message"`
 	} `json:"choices"`
 	Usage *struct {
+		AgentMs             int64 `json:"kotel_agent_ms"`
 		PromptTokens        int64 `json:"prompt_tokens"`
 		CompletionTokens    int64 `json:"completion_tokens"`
 		PromptTokensDetails *struct {
@@ -332,6 +333,15 @@ func decodeNonStreamingResponse(r io.Reader, started time.Time, cb StreamCallbac
 	}
 	// A buffered response has no observable time to the first token.
 	applyChunkUsage(&res.Usage, &chunk)
+	// The paired host measures the entire CLI invocation, including startup.
+	// Never compare clocks across machines or report a buffered first token.
+	if chunk.Usage != nil && chunk.Usage.AgentMs > 0 {
+		elapsed := time.Since(started).Milliseconds()
+		if chunk.Usage.AgentMs <= elapsed {
+			res.Usage.AgentMs = chunk.Usage.AgentMs
+			res.Usage.RoundTripMs = elapsed
+		}
+	}
 	return res, nil
 }
 

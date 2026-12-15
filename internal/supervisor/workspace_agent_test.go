@@ -63,7 +63,7 @@ func TestChanged(t *testing.T){b,err:=os.ReadFile("file.txt");if err!=nil||strin
 		}
 		decision := steps[idx]
 		decision.Input, decision.Output = 10, 5
-		raw, err := workspaceReply(req, decision, fmt.Sprint(idx+1))
+		raw, err := workspaceReply(req, decision, fmt.Sprint(idx+1), 0)
 		if err != nil {
 			t.Error(err)
 			http.Error(w, "invalid", 400)
@@ -92,7 +92,7 @@ func TestChanged(t *testing.T){b,err:=os.ReadFile("file.txt");if err!=nil||strin
 			t.Fatal(dir, err)
 		}
 	}
-	if _, err := workspaceReply(localagent.ChatRequest{}, steps[2], "bad"); err == nil {
+	if _, err := workspaceReply(localagent.ChatRequest{}, steps[2], "bad", 0); err == nil {
 		t.Fatal("accepted tool outside worker grant")
 	}
 }

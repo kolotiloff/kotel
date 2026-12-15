@@ -97,6 +97,7 @@ func (s *Service) ReportPresence(ctx context.Context) {
 	if s.usageTo != to {
 		// Capabilities learned on the previous network do not apply here.
 		s.usageTo, s.usageSent, s.usageCopies = to, "", nil
+		s.workspaceSkip, s.workspaceHints = time.Time{}, nil
 		s.sharedReportsSkip, s.sharedHistorySkip = time.Time{}, time.Time{}
 		s.modelDetailsSkip = time.Time{}
 		s.nativeLevelsSkip, s.localInventorySkip, s.launcherDisabledSkip = time.Time{}, time.Time{}, time.Time{}
