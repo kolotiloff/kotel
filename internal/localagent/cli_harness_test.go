@@ -134,3 +134,22 @@ func TestCodexEarlyThenDelayedToolEnd(t *testing.T) {
 		t.Fatalf("tool progress = %q, want %q", lines, want)
 	}
 }
+
+func TestCodexDeclineAndNonzeroExit(t *testing.T) {
+	const events = `{"type":"item.completed","item":{"type":"command_execution","status":"declined","aggregated_output":"PRIVATE"}}
+{"type":"item.completed","item":{"type":"command_execution","status":"failed","exit_code":1,"aggregated_output":"declined"}}
+{"type":"item.completed","item":{"type":"agent_message","text":"blocked"}}
+{"type":"turn.completed"}`
+	var lines []string
+	m := harnessMonitor{responses: true, calls: 1, emit: func(e Event) { lines = append(lines, e.Description) }}
+	_, err := readHarnessOutput(strings.NewReader(events), "codex-cli", m.progress)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shell := ToolCall{Function: ToolFunction{Name: "exec_command"}}
+	m.observe(1, ChatResult{ToolCalls: []ToolCall{shell, shell}}, time.Second, "")
+	want := []string{"local:harness:1:bash_pending:1000:", "local:harness:1:bash_error::slot=0:declined", "local:harness:1:bash_pending:1000:", "local:harness:1:bash_error::slot=1"}
+	if !slices.Equal(lines, want) {
+		t.Fatalf("unexpected decline frames %v", lines)
+	}
+}

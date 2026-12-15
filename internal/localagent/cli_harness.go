@@ -155,7 +155,9 @@ func readCLIOutput(reader io.Reader, id string, progress harnessProgress) (harne
 					text.WriteString(e.Item.Text)
 				case "command_execution", "file_change", "mcp_tool_call":
 					action := map[string]string{"command_execution": "bash", "file_change": "edit", "mcp_tool_call": "tool"}[e.Item.Type]
-					if e.Item.Status == "failed" || e.Item.Status == "declined" || (e.Item.ExitCode != nil && *e.Item.ExitCode != 0) {
+					if action == "bash" && e.Item.Status == "declined" {
+						action = "bash_declined"
+					} else if e.Item.Status == "failed" || e.Item.Status == "declined" || (e.Item.ExitCode != nil && *e.Item.ExitCode != 0) {
 						action += "_error"
 					}
 					if progress != nil {

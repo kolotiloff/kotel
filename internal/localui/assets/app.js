@@ -6347,13 +6347,13 @@ window.kotelWindowReady=(async () => {
       // A fast tool can finish before the last model frame is processed.
       // Match repeated calls independently in each step, in either order.
       const pending=state==='pending';
-      const slot=!pending&&/^slot=(\d+)$/.exec(target||'');
+      const slot=!pending&&/^slot=(\d+)(:declined)?$/.exec(target||'');
       let tool=slot?request.tools.filter(t=>t.name===name)[+slot[1]]:
         request.tools.find(t=>t.name===name&&(pending?!t.requested:!t.done));
       if(!tool){tool={name};request.tools.push(tool);}
       if(pending)Object.assign(tool,{requested:true,target,at});
       else {
-        Object.assign(tool,{done:true,failed:state==='error',ms});
+        Object.assign(tool,{done:true,failed:state==='error',declined:state==='error'&&name==='bash'&&!!slot?.[2],ms});
         request.at=at;
       }
     }
@@ -6363,7 +6363,7 @@ window.kotelWindowReady=(async () => {
         const action=toolAction({title:names[tool.name],text:tool.name==='grep'?'':target});
         if(tool.name==='grep'&&target)action.label=actionTitle(tr('Поиск по содержимому'),target);
         if(tool.name==='tool')action.kind='integration';
-        const reason=tool.failed?tr('Ошибка'):'';
+        const reason=tool.declined?tr('Команда отклонена'):tool.failed?tr('Ошибка'):'';
         const duration=tool.ms?tr('Выполнение инструмента')+' '+millis(tool.ms):'';
         const first=tool===request.tools[0];
         const body=[target,request.label,first&&request.launch,first&&request.duration,duration,raw].filter(Boolean).join('\n');

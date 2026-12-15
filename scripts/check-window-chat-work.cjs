@@ -578,6 +578,21 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       assert.equal(await labels.filter({hasText:/Ожидание инструмента|Результат не подтверждён/}).count(),0);
     }
 
+    // Keep a declined command distinct from a nonzero exit in the same turn.
+    chatFeed={task:{...localTask,state:'done',updated_at:at(28.47),finished_at:at(28.47)},items:[
+      items[0],openCommand('runner','Codex CLI',''),
+      harnessStep('local:harness:1:bash_pending:240:node'),
+      harnessStep('local:harness:1:bash_pending:240:python'),
+      harnessStep('local:harness:1:bash_error::slot=1:declined'),
+      harnessStep('local:harness:1:bash_error:32'),finish('runner','',28.47)]};
+    await page.evaluate(()=>window.messengerRefresh());
+    for(let replay=0;replay<2;replay++){
+      if(replay)await page.reload();
+      await thread.locator('.am-tool pre').filter({hasText:/python.*Шаг 1/s}).waitFor({state:'attached'});
+      assert.equal(await thread.locator('.am-tool').filter({hasText:/Команда отклоненаpython/}).count(),1);
+      assert.equal(await thread.locator('.am-tool').filter({hasText:/Ошибкаnode/}).count(),1);
+    }
+
     // A text-only reply has no tool disclosure. Keep measured phases in
     // the steps panel without turning an answer into a completed action.
     chatFeed={task:{...localTask,state:'done',updated_at:at(28.5),finished_at:at(28.5),

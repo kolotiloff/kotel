@@ -81,7 +81,7 @@ func (m *harnessMonitor) progress(step int, action string, elapsed time.Duration
 	if action == "start" {
 		return
 	}
-	kind := strings.TrimSuffix(action, "_error")
+	kind := strings.TrimSuffix(strings.TrimSuffix(action, "_error"), "_declined")
 	if tool, ok := takeHarnessTool(&m.pendingTools, id, kind, step); ok {
 		m.complete(tool.step, tool.slot, action, elapsed)
 		return
@@ -97,14 +97,22 @@ func (m *harnessMonitor) progress(step int, action string, elapsed time.Duration
 }
 
 func (m *harnessMonitor) complete(step, slot int, action string, elapsed time.Duration) {
+	// Preserve the old error frame for readers without a decline label.
+	declined := action == "bash_declined"
+	if declined {
+		action = "bash_error"
+	}
 	if elapsed > 0 {
 		action += fmt.Sprintf(":%d", elapsed.Milliseconds())
 	}
-	if slot > 0 {
+	if slot > 0 || declined {
 		if elapsed <= 0 {
 			action += ":"
 		}
 		action += fmt.Sprintf(":slot=%d", slot)
+	}
+	if declined {
+		action += ":declined"
 	}
 	m.send(step, action)
 }
