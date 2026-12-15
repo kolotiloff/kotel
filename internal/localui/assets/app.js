@@ -200,6 +200,7 @@ window.kotelWindowReady=(async () => {
       search.addEventListener('input',()=>{filterOptions();list.scrollTop=0;});
     }
     function filterOptions(){
+      dismissHarness();
       const query=search.value.trim().toLocaleLowerCase();
       for(const row of options)row.hidden=!row.dataset.searchLabel.includes(query);
       for(const group of groups.values())group.hidden=!group.querySelector('[role=option]:not([hidden])');
@@ -271,7 +272,121 @@ window.kotelWindowReady=(async () => {
       if(select.disabled)close();
     }
     function choose(index){if(select.disabled||select.options[index]?.disabled)return;select.selectedIndex=index;sync();close(true);select.dispatchEvent(new Event('change',{bubbles:true}));}
+    // Keep the original options for keyboard selection, delivery and history.
+    // Only the visible picker collapses routes to one row per model server.
+    const harnessPicker=select.id==='task-draft-model'||select.id==='answer-model';
+    let flyout,activeRow,hoverTimer;
+    function dismissHarness(){
+      clearTimeout(hoverTimer);
+      if(flyout?.matches(':popover-open'))flyout.hidePopover();
+    }
+    function openHarness(row,indexes,levels,focus){
+      clearTimeout(hoverTimer);
+      if(!isOpen()||row.hidden||!row.isConnected)return;
+      if(!flyout){
+        flyout=el('div',undefined,'am-select-menu am-value-menu am-harness-menu');
+        flyout.setAttribute('popover','auto');
+        flyout.setAttribute('role','menu');
+        menu.append(flyout);
+        flyout.addEventListener('beforetoggle',event=>{
+          if(event.newState==='closed'){
+            activeRow?.setAttribute('aria-expanded','false');
+            activeRow=null;
+          }
+        });
+        flyout.addEventListener('keydown',event=>{
+          event.stopPropagation();
+          const items=[...flyout.querySelectorAll('[role=menuitemradio],.am-segmented-tabs button')];
+          const index=items.indexOf(document.activeElement);
+          if(event.key==='Escape'||event.key==='ArrowLeft'){
+            event.preventDefault();
+            activeRow?.focus({preventScroll:true});
+            dismissHarness();
+          }else if(event.key==='ArrowDown'||event.key==='ArrowUp'||event.key==='Home'||event.key==='End'){
+            event.preventDefault();
+            const i=event.key==='Home'?0:event.key==='End'?items.length-1:(index+(event.key==='ArrowUp'?-1:1)+items.length)%items.length;
+            items[i]?.focus();
+          }else if(event.key==='Tab')close(true);
+        });
+      }
+      dismissHarness();
+      hideTooltip();
+      activeRow=row;
+      row.setAttribute('aria-expanded','true');
+      flyout.replaceChildren();
+      const title=select.options[indexes[0]].localRoute.title;
+      flyout.setAttribute('aria-label',title);
+      const back=el('button',undefined,'am-select-option am-harness-back');
+      back.type='button';
+      back.append(svgIcon(['M15 6l-6 6 6 6']),el('span',title,'am-select-option-label'));
+      back.onclick=()=>{dismissHarness();row.focus({preventScroll:true});};
+      flyout.append(back);
+      for(const index of indexes){
+        const opt=select.options[index],route=opt.localRoute;
+        let caption=harnessLabel(route.harness);
+        const duplicate=indexes.some(i=>i!==index&&select.options[i].localRoute.harness===route.harness&&
+          select.options[i].value.split('[')[0]!==opt.value.split('[')[0]);
+        if(duplicate)caption+=' · '+route.profile;
+        const item=el('button',undefined,'am-select-option');
+        item.type='button';item.tabIndex=-1;
+        item.setAttribute('role','menuitemradio');
+        item.setAttribute('aria-checked',String(opt.selected));
+        item.setAttribute('aria-disabled',String(opt.disabled));
+        item.append(el('span',caption,'am-select-option-label'));
+        if(opt.selected){
+          const check=el('span',undefined,'am-select-check');
+          check.append(svgIcon(['M4 12l5 5L20 6']));
+          item.append(check);
+        }
+        modelHint(item,opt);
+        item.onclick=()=>choose(index);
+        flyout.append(item);
+      }
+      if(levels.length>1){
+        const controls=el('div',undefined,'am-segmented-tabs');
+        const heading=tr('Рассуждение модели');
+        controls.setAttribute('role','group');
+        controls.setAttribute('aria-label',heading);
+        const active=levels.find(i=>select.options[i].selected)??levels[0];
+        for(const index of levels){
+          const opt=select.options[index];
+          const level=opt.value.match(/\[effort=([\w-]+)\]$/)?.[1];
+          const button=el('button',!level?tr('Авто'):level==='xhigh'?'Extra High':capital(level.replace(/[_-]/g,' ')));
+          button.type='button';button.tabIndex=-1;button.disabled=opt.disabled;
+          button.setAttribute('aria-pressed',String(index===active));
+          button.onclick=()=>choose(index);
+          controls.append(button);
+        }
+        const section=el('div',undefined,'am-harness-levels');
+        section.append(el('div',heading,'am-muted'),controls);
+        flyout.append(section);
+      }
+      flyout.showPopover();
+      const parent=menu.getBoundingClientRect(),rect=row.getBoundingClientRect(),gap=4,margin=8;
+      const width=flyout.offsetWidth;
+      const right=parent.right+gap,left=parent.left-gap-width;
+      const compact=right+width>innerWidth-margin&&left<margin;
+      back.hidden=!compact;
+      const x=compact?parent.left:right+width<=innerWidth-margin?right:left;
+      row.querySelector('.am-harness-arrow').classList.toggle('am-opens-left',x===left);
+      flyout.style.left=Math.max(margin,Math.min(x,innerWidth-width-margin))+'px';
+      flyout.style.top=Math.max(margin,Math.min(rect.top-margin,innerHeight-flyout.offsetHeight-margin))+'px';
+      if(focus)(flyout.querySelector('[aria-checked=true]')||flyout.querySelector('[role=menuitemradio]'))?.focus({preventScroll:true});
+    }
+    if(harnessPicker){
+      list.addEventListener('scroll',dismissHarness);
+      list.addEventListener('pointerover',event=>{
+        if(event.pointerType!=='mouse')return;
+        const row=event.target.closest('[role=option]');
+        clearTimeout(hoverTimer);
+        if(!row||row===activeRow)return;
+        hoverTimer=setTimeout(()=>row.showHarness?row.showHarness(false):dismissHarness(),150);
+      });
+      list.addEventListener('pointerleave',()=>clearTimeout(hoverTimer));
+      menu.addEventListener('beforetoggle',event=>{if(event.newState==='closed')dismissHarness();});
+    }
     function renderOptions(){
+      dismissHarness();
       list.replaceChildren();options=[];groups.clear();
       const indexes=Array.from(select.options,(_,index)=>index).filter(index=>!allowedValues||allowedValues.has(select.options[index].value));
       if(grouped){
@@ -279,8 +394,35 @@ window.kotelWindowReady=(async () => {
         const rank=index=>order.indexOf(optionProvider(select.options[index]));
         indexes.sort((left,right)=>rank(left)-rank(right));
       }
+      const models=new Map(),levelsBySelector=new Map();
+      if(harnessPicker)for(const i of indexes){
+        const route=select.options[i].localRoute;
+        if(!route)continue;
+        if(!models.has(route.key))models.set(route.key,[]);
+        // The provider advertises its preferred selector first, followed by
+        // other model reasoning levels. Keep a current chat's exact selector.
+        const group=models.get(route.key);
+        const base=select.options[i].value.split('[')[0];
+        if(route.harness==='kotel'){
+          if(!levelsBySelector.has(base))levelsBySelector.set(base,[]);
+          levelsBySelector.get(base).push(i);
+        }
+        const same=group.findIndex(j=>select.options[j].value.split('[')[0]===select.options[i].value.split('[')[0]);
+        if(same<0)group.push(i);
+        else if(select.options[i].selected)group[same]=i;
+      }
       let teamMenuStarted=false;
+      const rendered=new Set();
       indexes.forEach(index=>{
+        const routes=models.get(select.options[index].localRoute?.key);
+        if(routes){
+          if(rendered.has(routes))return;
+          rendered.add(routes);
+          const order=['kotel','opencode','qwen-code','pi','codex-cli'];
+          const rank=i=>order.indexOf(select.options[i].localRoute.harness);
+          routes.sort((a,b)=>rank(a)-rank(b));
+          index=routes.find(i=>select.options[i].selected)??routes[0];
+        }
         const option=select.options[index];
         const row=document.createElement('div');row.className='am-select-option';row.setAttribute('role','option');row.setAttribute('aria-selected',String(option.selected));row.tabIndex=-1;
         const provider=grouped?optionProvider(option):'';
@@ -310,6 +452,26 @@ window.kotelWindowReady=(async () => {
         if(option.dataset.provider)row.append(providerIcon(option.dataset.provider));
         const check=document.createElement('span');check.className='am-select-check';check.setAttribute('aria-hidden','true');if(option.selected)check.innerHTML='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.2 3.2L13 4.5"/></svg>';row.append(text,check);
         if(option.disabled)row.setAttribute('aria-disabled','true');
+        if(routes){
+          const primary=routes[0],route=select.options[primary].localRoute;
+          row.dataset.searchLabel=routes.map(i=>select.options[i].textContent).join(' ').toLocaleLowerCase();
+          text.textContent=route.title;
+          if(route.harness!=='kotel')text.textContent+=' ('+harnessTitle(route.harness)+')';
+          row.dataset.searchLabelFull=text.textContent;
+          row.setAttribute('aria-label',text.textContent);
+          const levels=levelsBySelector.get(option.value.split('[')[0])||[];
+          if(routes.length>1||levels.length>1){
+            row.classList.add('am-harness-parent');
+            row.setAttribute('aria-haspopup','menu');
+            row.setAttribute('aria-expanded','false');
+            row.showHarness=focus=>openHarness(row,routes,levels,focus);
+            const arrow=el('span',undefined,'am-harness-arrow');
+            arrow.append(svgIcon(['M9 6l6 6-6 6']));
+            arrow.addEventListener('click',event=>{event.stopPropagation();row.showHarness(true);});
+            row.append(arrow);
+          }
+          index=primary;
+        }
         row.addEventListener('click',()=>choose(index));section.append(row);row.dataset.index=String(index);options.push(row);
       });
       if(search)filterOptions();
@@ -336,6 +498,9 @@ window.kotelWindowReady=(async () => {
       if(fromSearch&&!['ArrowDown','ArrowUp','Enter'].includes(event.key))return;
       const visible=search?options.filter(row=>!row.hidden):options;
       const index=visible.indexOf(document.activeElement);let next=index;
+      if(event.key==='ArrowRight'&&visible[index]?.showHarness){
+        event.preventDefault();visible[index].showHarness(true);return;
+      }
       if(fromSearch&&event.key==='ArrowUp')next=visible.length-1;
       else if(index<0&&(event.key==='ArrowDown'||event.key==='ArrowUp'))next=search?0:Math.max(0,select.selectedIndex);
       else if(event.key==='ArrowDown')next=Math.min(visible.length-1,index+1);
@@ -368,6 +533,7 @@ window.kotelWindowReady=(async () => {
       }
     }).observe(select,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled']});
     window.addEventListener('resize',()=>{
+      dismissHarness();
       if(grouped){if(isOpen())positionPopover(menu,trigger,276,true);}
       else close();
     });
@@ -671,7 +837,8 @@ window.kotelWindowReady=(async () => {
   const localAgentDetails=new Map();
   let modelEndpoints=new Map();
   const sharedModel=nm=>nm.share_scope?['my_network','all'].includes(nm.share_scope):nm.shared;
-  function setLocalAgentNames(list,endpoints=[],network=[]){
+  function setLocalAgentNames(list,endpoints=[],network=[],harnesses=[]){
+    installedHarnesses=harnesses.length?['kotel',...harnesses.filter(h=>h.id!=='kotel'&&h.version).map(h=>h.id)]:[];
     if(!Array.isArray(list))return;
     localAgentDetails.clear();
     modelEndpoints=new Map(endpoints.map(ep=>[ep.id,ep]));
@@ -1799,10 +1966,12 @@ window.kotelWindowReady=(async () => {
     renderMachines();renderTaskList();
   }
   function projectOptions(select,options,value,disabled=false){
-    if(select.options.length!==options.length||options.some(([value,label,,hint],i)=>
+    if(select.options.length!==options.length||options.some(([value,label,,hint,route],i)=>
+      JSON.stringify(select.options[i].localRoute)!==JSON.stringify(route)||
       select.options[i].value!==value||select.options[i].textContent!==label||select.options[i].dataset.modelHint!==hint)){
-      select.replaceChildren(...options.map(([value,label,,hint])=>{
+      select.replaceChildren(...options.map(([value,label,,hint,route])=>{
         const option=el('option',label);option.value=value;
+        if(route)option.localRoute=route;
         if(hint)option.dataset.modelHint=hint;
         return option;
       }));
@@ -2664,7 +2833,7 @@ window.kotelWindowReady=(async () => {
     const preferred=name||sidebarProject||project;
     const candidates=name?[name]:Array.from(new Set([preferred,...projects]));
     const available=candidates.find(candidate=>projects.includes(candidate)&&taskDraftComputers(candidate)
-      .some(p=>(computer===undefined||p.id===computer)&&taskDraftModels(p).length));
+      .some(p=>(computer===undefined||p.id===computer)&&taskDraftModels(p,true).length));
     if(!available)return null;
     const label=tr('Новая задача, {group}').replace('{group}',()=>group);
     const plus=iconButton(label,['M12 4v16M4 12h16'],false,()=>{
@@ -3969,24 +4138,91 @@ window.kotelWindowReady=(async () => {
     if(state==='unloaded'&&!ep.auto_load_blocked&&ep.load_policy!=='manual')return 'on_demand';
     return state;
   }
+  // A saved selector remains the worker contract. Bind new pairs only when
+  // sending, so browsing the menu never creates or edits a configuration.
+  const draftBindings=paneHost?.messengerDraftBindings||new Map();
+  if(!paneHost)window.messengerDraftBindings=draftBindings;
+  let installedHarnesses=[];
+  function localModelTitle(ag,ep){
+    const title=ep?.name||ag?.endpoint||ag?.model||ep?.model||fileBaseName(ep?.model_path)||ag?.name||ep?.id;
+    return title&&ep?.computer_name?title+' · '+ep.computer_name:title;
+  }
+  function harnessTitle(id){
+    return id==='kotel'?'Kotel Harness':harnessLabel(id)+' Harness';
+  }
+  function localDraftOptions(computer,selectors,forDraft){
+    const choices=[];
+    const pairs=new Set();
+    const pairKey=(endpoint,harness)=>JSON.stringify([endpoint,harness]);
+    const add=(selector,ag,ep)=>{
+      const state=forDraft&&draftRuntime(ep);
+      const unavailable=['unloaded','loading','unloading','error','private','offline'].includes(state);
+      const suffix=state==='private'?tr(' (доступ для «Моей сети» выключен)'):
+        state==='offline'?tr(' (компьютер не в сети)'):
+        state==='on_demand'?tr(' (по запросу)'):
+        unavailable?(state==='loading'?tr(' (загружается)'):tr(' (не загружена)')):'';
+      const harness=ag?.harness||(ag&&!computer.id?'kotel':'');
+      const title=localModelTitle(ag,ep);
+      const key=ag?.endpoint_id||ag?.network_endpoint||ep?.id||ep?.agent_ids?.[0]||ag?.endpoint;
+      const grouped=!!(key&&harness&&title);
+      const label=grouped?title+' ('+harnessTitle(harness)+')':modelName(selector,ag?.name||'');
+      const meta=grouped?{key,title:title+suffix,harness,profile:ag.name}:undefined;
+      let hint=forDraft?draftModelHint(computer,ag,ep):undefined;
+      const level=selector.match(/\[effort=([\w-]+)\]$/)?.[1];
+      if(hint&&level&&harness==='kotel')hint+='\n'+tr('Рассуждение модели')+' — '+level;
+      choices.push(['local:'+selector,names.local+' '+label+(grouped?'':suffix),unavailable,hint,meta]);
+    };
+    for(const selector of selectors){
+      const {ag,ep}=draftAgent(computer,selector);
+      if(ag?.disabled)continue;
+      if(!computer.id&&installedHarnesses.length&&ag?.harness&&!installedHarnesses.includes(ag.harness))continue;
+      if(ag?.endpoint_id)pairs.add(pairKey(ag.endpoint_id,ag.harness||'kotel'));
+      add(selector,ag,ep);
+    }
+    if(!computer.id&&forDraft){
+      for(const [endpoint,ep] of modelEndpoints){
+        if(ep.computer&&!sharedModel(ep))continue;
+        for(const harness of installedHarnesses){
+          const pair=pairKey(endpoint,harness);
+          if(pairs.has(pair))continue;
+          // Do not resurrect disabled routes, or replace a saved restricted profile.
+          if([...localAgentDetails.values()].some(({ag})=>ag.endpoint_id===endpoint&&(ag.harness||'kotel')===harness))continue;
+          let ag=draftBindings.get(pair);
+          if(!ag){
+            ag={id:'la-'+crypto.randomUUID().slice(0,28),endpoint_id:endpoint,harness};
+            draftBindings.set(pair,ag);
+          }
+          ag.name=Array.from(localModelTitle(null,ep)+' ('+harnessTitle(harness)+')').slice(0,64).join('');
+          add(ag.id,ag,ep);
+          if(harness==='kotel'&&ep.reasoning_levels){
+            for(const level of ep.reasoning_levels.split(','))add(ag.id+'[effort='+level+']',ag,ep);
+          }
+        }
+      }
+    }
+    return choices;
+  }
+  async function prepareLocalChoice(model){
+    const id=model.split('[')[0];
+    const entry=[...draftBindings.entries()].find(([,ag])=>ag.id===id);
+    if(!entry)return;
+    const [pair,ag]=entry;
+    const {result}=await postAPI('/api/local-agent-save',ag,6000);
+    if(!result?.agents?.some(item=>item.id===id&&item.endpoint_id===ag.endpoint_id&&(item.harness||'kotel')===ag.harness&&!item.disabled)){
+      throw Error(tr('Действие не подтверждено. Проверьте состояние и повторите.'));
+    }
+    draftBindings.delete(pair);
+    setLocalAgentNames(result.agents,result.endpoints||[],result.network_models||[],result.harnesses);
+  }
   function taskDraftModels(computer,forDraft=false){
     const usesCoordinatorModels=computer?.version==='dev'||
       (isStableVersion(computer?.version)||(/^\d+\.\d+\.\d+-preview\.\d+$/.test(computer?.version)&&updateBuildNumber(computer.version)>=82));
-    return (computer?.agents||[]).filter(a=>!a.paused&&!a.cli_missing).flatMap(a=>{
+    const agents=computer?.agents||[];
+    const localDraft=forDraft&&computer&&!computer.id&&installedHarnesses.length&&modelEndpoints.size;
+    const providers=localDraft&&!agents.some(a=>a.agent==='local')?[...agents,{agent:'local',full_access:true}]:agents;
+    return providers.filter(a=>!a.paused&&!a.cli_missing).flatMap(a=>{
       const agent=names[a.agent]||a.agent;
-      if(a.agent==='local'){
-        // Local selectors arrive in agent order with each preferred option first.
-        return (a.models||[]).map(model=>{
-          const {ag,ep}=draftAgent(computer,model);
-          const state=forDraft&&draftRuntime(ep);
-          const unavailable=['unloaded','loading','unloading','error','private','offline'].includes(state);
-          const suffix=state==='private'?tr(' (доступ для «Моей сети» выключен)'):
-            state==='offline'?tr(' (компьютер не в сети)'):
-            state==='on_demand'?tr(' (по запросу)'):
-            unavailable?(state==='loading'?tr(' (загружается)'):tr(' (не загружена)')):'';
-          return [a.agent+':'+model,agent+' '+modelName(model,ag?.name||'')+suffix,unavailable,forDraft?draftModelHint(computer,ag,ep):undefined];
-        });
-      }
+      if(a.agent==='local')return localDraftOptions(computer,a.models||[],forDraft);
       const configured=view?.coordinator_models?.[a.agent]??a.models??[];
       const available=computer.id&&!usesCoordinatorModels
         ?configured.filter(id=>a.models?.includes(id)):configured;
@@ -3995,7 +4231,7 @@ window.kotelWindowReady=(async () => {
     });
   }
   function canDraftTask(name){
-    return online&&taskDraftComputers(name).some(computer=>taskDraftModels(computer).length);
+    return online&&taskDraftComputers(name).some(computer=>taskDraftModels(computer,true).length);
   }
   let draftCanSend=false;
   const syncComposerCommands=new Map();
@@ -4019,7 +4255,7 @@ window.kotelWindowReady=(async () => {
     const teamRoute=target?.startsWith('team-');
     const current=computers.find(p=>p.id===target);
     const missing=teamRoute&&!current;
-    const computer=missing?null:current||computers.find(p=>taskDraftModels(p).length)||computers[0];
+    const computer=missing?null:current||computers.find(p=>taskDraftModels(p,true).length)||computers[0];
     const options=computers.map(p=>[p.id,p.name]);
     if(missing)options.push([target,selected?.value===target?selected.textContent:target]);
     projectOptions(computerSelect,options,missing?target:computer?.id||'',draftSending||!options.length);
@@ -4810,6 +5046,7 @@ window.kotelWindowReady=(async () => {
     draftOutgoing.append(bubble);
     draftSending=true;renderThread();
     try{
+      if(payload.agent==='local'&&!payload.computer)await prepareLocalChoice(payload.model);
       const {result:id}=await postAPI('/api/task-start',{...payload,op_id:draftAttempt.op},10000);
       if(typeof id!=='string'||!id)throw Error(tr('Действие не подтверждено. Проверьте состояние и повторите.'));
       const composerFocused=$('task-draft').contains(document.activeElement);
@@ -7730,7 +7967,7 @@ window.kotelWindowReady=(async () => {
     // Readiness is informational on an existing task. Keep the agent's
     // original continuation eligibility, including its current selection.
     return taskDraftModels(computer,true).filter(([key])=>key.startsWith(t.agent+':'))
-      .map(([key,label,,hint])=>[key,label,false,hint]);
+      .map(([key,label,,hint,meta])=>[key,label,false,hint,meta]);
   }
   function canSelectContinuationSettings(t){
     return canDraftTaskMessage(t)&&!t.owner_question&&(t.can_continue||t.state==='running')&&!t.remote?.unaccepted;
@@ -8072,6 +8309,7 @@ window.kotelWindowReady=(async () => {
     const {task,question,attachments}=payload;
     let failure;
     try{
+      if(payload.model)await prepareLocalChoice(payload.model);
       await postAPI(question?'/api/task-answer':'/api/task-note',payload);
     }catch(error){
       const message=attachments?error.message:error.message+tr(' Повтор с тем же текстом безопасен.');

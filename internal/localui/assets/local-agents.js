@@ -252,7 +252,6 @@
     if (Array.isArray(result.agents)) state.agents = result.agents;
     state.loaded = true;
     state.unavailable = false;
-    bridge()?.setLocalAgentNames?.(state.agents, state.endpoints, state.network_models);
     syncDownloadPoll();
     render();
   }
@@ -473,12 +472,12 @@
   }
 
   function render() {
+    bridge()?.setLocalAgentNames?.(state.agents, state.endpoints, state.network_models, harnesses);
     renderEngines();
     renderHarnesses();
 
     const epList = $('local-endpoints-roster');
-    const agList = $('local-agents-roster');
-    if (!epList || !agList) return;
+    if (!epList) return;
 
     clearRosterCards(epList);
     if (!state.endpoints.length && !state.network_models.length) {
@@ -627,82 +626,7 @@
       }
     }
 
-    clearRosterCards(agList);
-    if (!state.agents.length) {
-      const card = document.createElement('article');
-      card.className = 'am-card am-agent-card';
-      const head = document.createElement('div');
-      head.className = 'am-agent-head';
-      const details = document.createElement('div');
-      details.className = 'am-access-text';
-      const note = document.createElement('p');
-      note.className = 'am-access-note';
-      note.textContent = 'Агентов пока нет. Нажмите +, чтобы добавить агента и выбирать его при создании задачи.';
-      details.append(note);
-      head.append(details);
-      card.append(head);
-      agList.append(card);
-    } else {
-      for (const ag of state.agents) {
-        const enabled = !ag.disabled;
-        const card = document.createElement('article');
-        card.className = 'am-card am-agent-card' + (enabled ? '' : ' am-agent-off');
-        const head = document.createElement('div');
-        head.className = 'am-agent-head';
-
-        const details = document.createElement('div');
-        details.className = 'am-access-text';
-        const heading = document.createElement('h4');
-        heading.className = 'am-provider-heading';
-        const titleSpan = document.createElement('span');
-        titleSpan.textContent = ag.name || ag.id;
-        heading.append(titleSpan);
-        const ep = agentEndpoint(ag.endpoint_id);
-        const note = document.createElement('p');
-        note.className = 'am-access-note';
-        const model = ag.model || ep?.name || fileBaseName(ep?.model_path) || ep?.model || tr('Модель не найдена');
-        note.textContent = [model, bridge().harnessLabel(ag.harness || 'kotel')].join(', ');
-        note.title = note.textContent;
-        details.append(heading, note);
-
-        const controls = document.createElement('div');
-        controls.className = 'am-agent-roster-actions';
-        const delBtn = makeIconBtn('Удалить', 'archive-clear', () => deleteAgent(ag));
-        const sw = document.createElement('button');
-        sw.type = 'button';
-        sw.className = 'am-switch';
-        sw.setAttribute('role', 'switch');
-        sw.setAttribute('aria-checked', String(enabled));
-        sw.setAttribute('aria-label', (ag.name || ag.id) + ': включён');
-        sw.title = enabled ? 'Агент включён' : 'Агент выключен';
-        sw.addEventListener('click', async () => {
-          sw.disabled = true;
-          try {
-            const res = await bridge().postAPI('/api/local-agent-save', {id: ag.id, disabled: enabled}, 6000);
-            if (res?.result) applyState(res.result);
-          } catch (err) {
-            bridge()?.showError?.(err);
-          } finally {
-            sw.disabled = false;
-          }
-        });
-        const gearBtn = makeIconBtn('Настройки', 'settings-open', () => openAgentDialog(ag));
-        gearBtn.setAttribute('aria-haspopup', 'dialog');
-        controls.append(delBtn, sw, gearBtn);
-
-        head.append(details, controls);
-        card.append(head);
-        agList.append(card);
-      }
-    }
-
-    const addAgentBtn = $('local-agent-add');
-    if (addAgentBtn) {
-      const hasSharedNet = state.network_models.some(sharedModel);
-      const canAdd = state.endpoints.length > 0 || hasSharedNet;
-      addAgentBtn.disabled = !canAdd;
-      addAgentBtn.title = !canAdd ? 'Сначала добавьте хотя бы одну модель' : 'Добавить агента';
-    }
+    $('local-launch-settings').disabled = !state.endpoints.length && !state.network_models.some(sharedModel) && !state.saved_bindings.length;
   }
 
   async function refresh(progressOnly=false) {
@@ -792,7 +716,6 @@
         model.state = nextState;
         model.auto_load_blocked = !!result.auto_load_blocked;
       }
-      b.setLocalAgentNames?.(state.agents, state.endpoints, state.network_models);
       render();
       b.showNotice?.(wantLoad ? ('Модель ' + label + ' загружена') : ('Модель ' + label + ' выгружена, автозагрузка приостановлена'), 'good');
       await refresh();
@@ -1093,42 +1016,38 @@
     }
   }
 
-  function openAgentDialog(ag) {
+  function openLaunchSettings() {
     const dlg = $('local-agent-dialog');
-    if (!dlg) return;
     const select = $('local-ag-ep');
-    select.textContent = '';
-    for (const ep of state.endpoints) {
-      const opt = document.createElement('option');
-      opt.value = ep.id;
-      opt.textContent = ep.name || fileBaseName(ep.model_path) || ep.base_url;
-      select.append(opt);
-    }
+    const harness = $('local-ag-harness');
+    select.replaceChildren();
+    for (const ep of state.endpoints) select.append(new Option(ep.name || fileBaseName(ep.model_path) || ep.model, ep.id));
     for (const nm of state.network_models) {
       if (sharedModel(nm)) select.append(new Option(networkName(nm), networkID(nm)));
     }
-    $('local-agent-title').textContent = ag ? 'Настроить агента' : 'Добавить агента';
-    $('local-ag-id').value = ag ? ag.id : '';
-    $('local-ag-name').value = ag ? (ag.name || '') : '';
-    if (ag?.endpoint_id) {
-      const saved = state.saved_bindings.find(item => item.id === ag.endpoint_id);
-      if (saved && !Array.from(select.options).some(option => option.value === saved.id)) {
+    for (const saved of state.saved_bindings) {
+      if (!Array.from(select.options).some(option => option.value === saved.id)) {
         select.append(new Option(saved.name + ' (' + tr('Не в сети') + ')', saved.id));
       }
-      select.value = ag.endpoint_id;
     }
-    const harness = $('local-ag-harness');
     harness.replaceChildren(new Option('Kotel Harness','kotel'));
     for (const h of harnesses) {
       if (h.id !== 'kotel' && h.version) harness.append(new Option(h.name+' '+h.version,h.id));
     }
-    harness.value = ag?.harness || 'kotel';
-    if (!harness.value && ag?.harness) {
-      const missing = new Option(ag.harness+' (не установлен)',ag.harness);
-      missing.disabled = true;
-      harness.append(missing);
-      harness.value = ag.harness;
-    }
+    const previous=state.agents.find(a=>Array.from(select.options).some(opt=>opt.value===a.endpoint_id));
+    if (previous) select.value=previous.endpoint_id;
+    select.onchange=harness.onchange=populateLaunchSettings;
+    populateLaunchSettings();
+    dlg.showModal();
+  }
+
+  function populateLaunchSettings() {
+    const dlg = $('local-agent-dialog');
+    const select = $('local-ag-ep');
+    const harness = $('local-ag-harness');
+    const ag = state.agents.find(a=>a.endpoint_id===select.value && (a.harness||'kotel')===harness.value);
+    $('local-ag-id').value = ag?.id || '';
+    $('local-ag-enabled').setAttribute('aria-checked', String(!ag?.disabled));
     // Older stores keep the original presets on the endpoint. Use them
     // only to initialize this agent, never to infer native model levels.
     const ep = state.endpoints.find(item => item.id === select.value);
@@ -1137,25 +1056,20 @@
     $('local-ag-timeout').value = ag?.step_timeout_s || profile?.step_timeout_s || 120;
     $('local-ag-checks').value = ag?.checks || (profile?.require_diff_review
       ? (profile.require_tests ? 'both' : 'diff') : (profile && !profile.require_tests ? 'none' : 'tests'));
-    harness.onchange = select.onchange = syncAgentOptions;
     syncAgentOptions();
     $('local-ag-level').value = ag?.reasoning_effort || '';
     if ($('local-ag-level').selectedIndex < 0) $('local-ag-level').value = '';
     $('local-ag-instructions').value = ag ? (ag.instructions || '') : '';
     clearInvalid(dlg);
     bridge()?.syncSelects?.();
-    dlg.showModal();
   }
 
   async function saveAgent() {
     const b = bridge();
     if (!b) return;
-    const name = ($('local-ag-name').value || '').trim();
     const endpointID = $('local-ag-ep').value || '';
-    if (!name) {
-      markInvalid($('local-ag-name'));
-      return;
-    }
+    const existing = state.agents.find(a => a.id === $('local-ag-id').value);
+    const name = existing?.name || Array.from(agentEndpoint(endpointID)?.name + ' (' + b.harnessLabel($('local-ag-harness').value) + ')').slice(0,64).join('');
     if (!endpointID) {
       markInvalid($('local-ag-ep'));
       return;
@@ -1165,7 +1079,8 @@
       name,
       endpoint_id: endpointID,
       harness: $('local-ag-harness').value,
-      read_only: Boolean(state.agents.find(a => a.id === $('local-ag-id').value)?.read_only),
+      read_only: Boolean(existing?.read_only),
+      disabled: $('local-ag-enabled').getAttribute('aria-checked') !== 'true',
       instructions: ($('local-ag-instructions').value || '').trim(),
     };
     if (payload.harness === 'kotel') {
@@ -1188,18 +1103,6 @@
       if (b.showError) b.showError(err);
     } finally {
       if (btn) btn.disabled = false;
-    }
-  }
-
-  async function deleteAgent(ag) {
-    const b = bridge();
-    if (!b) return;
-    try {
-      const res = await b.postAPI('/api/local-agent-delete', { id: ag.id }, 6000);
-      if (res && res.result) applyState(res.result);
-      if (b.showError) b.showError(null);
-    } catch (err) {
-      if (b.showError) b.showError(err);
     }
   }
 
@@ -1248,7 +1151,10 @@
     });
     $('local-ep-save')?.addEventListener('click', saveEndpoint);
 
-    $('local-agent-add')?.addEventListener('click', () => openAgentDialog(null));
+    $('local-launch-settings')?.addEventListener('click', openLaunchSettings);
+    $('local-ag-enabled')?.addEventListener('click', ({currentTarget: button}) => {
+      button.setAttribute('aria-checked', String(button.getAttribute('aria-checked') !== 'true'));
+    });
     $('local-agent-close')?.addEventListener('click', () => $('local-agent-dialog')?.close());
     $('local-ag-cancel')?.addEventListener('click', () => $('local-agent-dialog')?.close());
     $('local-ag-save')?.addEventListener('click', saveAgent);

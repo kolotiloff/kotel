@@ -251,15 +251,12 @@
   <section id="local-harness-roster" class="am-settings-roster" aria-labelledby="local-harness-title">
     <h3 id="local-harness-title" class="am-settings-card-title am-local-roster-title">
       <span>Harness</span>
-      <button id="local-harness-check-updates" class="am-icon-btn am-card-icon" type="button" aria-label="Проверить обновления harness" title="Проверить обновления"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v6h-6m6 0a8 8 0 1 0 0 4"/></svg></button>
+      <span class="am-agent-roster-actions">
+        <button id="local-launch-settings" class="am-icon-btn am-card-icon" type="button" aria-label="Параметры запуска" title="Параметры запуска" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h5m4 0h9M3 12h10m4 0h4M3 18h3m4 0h11M10 4v4m5 2v4m-7 2v4"/></svg></button>
+        <button id="local-harness-check-updates" class="am-icon-btn am-card-icon" type="button" aria-label="Проверить обновления harness" title="Проверить обновления"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v6h-6m6 0a8 8 0 1 0 0 4"/></svg></button>
+      </span>
     </h3>
     <div id="local-harness-list"></div>
-  </section>
-  <section id="local-agents-roster" class="am-agent-roster am-settings-roster" aria-labelledby="local-agents-title">
-    <h3 id="local-agents-title" class="am-settings-card-title am-local-roster-title">
-      <span>Агенты</span>
-      <button id="local-agent-add" class="am-icon-btn am-card-icon" type="button" aria-label="Добавить агента" title="Добавить агента"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></button>
-    </h3>
   </section>
 </div>
 </section>
@@ -708,16 +705,12 @@
 </dialog>
 <dialog id="local-agent-dialog" class="am-session-dialog" aria-labelledby="local-agent-title">
   <div class="am-dialog-header">
-    <h3 id="local-agent-title" tabindex="-1" autofocus>Добавить агента</h3>
+    <h3 id="local-agent-title" tabindex="-1" autofocus>Параметры запуска</h3>
     <button id="local-agent-close" class="am-icon-btn am-close-x" type="button" aria-label="Закрыть" title="Закрыть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
   <div class="am-dialog-body am-setup-body">
     <input id="local-ag-id" type="hidden">
     <div class="am-agent-settings-rows am-local-settings-rows">
-      <div class="am-setting-row">
-        <label class="am-access-text" for="local-ag-name">Имя агента</label>
-        <input id="local-ag-name" type="text" maxlength="64" autocomplete="off" placeholder="Например, Qwen разработчик">
-      </div>
       <div class="am-setting-row">
         <label class="am-access-text" for="local-ag-ep">Модель</label>
         <select id="local-ag-ep"></select>
@@ -725,6 +718,10 @@
       <div class="am-setting-row">
         <div class="am-access-text"><label for="local-ag-harness">Harness</label><p id="local-harness-note" class="am-access-note" hidden>Внешний harness использует свои инструменты. Требуется полный доступ.</p></div>
         <select id="local-ag-harness"><option value="kotel">Kotel Harness</option></select>
+      </div>
+      <div class="am-setting-row">
+        <label class="am-access-text" for="local-ag-enabled">Доступно в чате</label>
+        <button type="button" id="local-ag-enabled" class="am-switch" role="switch" aria-checked="true"></button>
       </div>
       <div id="local-ag-level-row" class="am-setting-row" hidden>
         <label class="am-access-text" for="local-ag-level">Рассуждение модели</label>
