@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -67,5 +68,35 @@ func TestProjectChecks(t *testing.T) {
 			write("check.cjs", "")
 			grade(true, false)
 		})
+	}
+}
+
+func TestProjectTrialKeepsSupervisedScope(t *testing.T) {
+	outer := RunOptions{OwnerChat: true, FullAccess: true, Sink: &fakeSink{}}
+	outer.Snapshot.Agent.Harness = "qwen-code"
+	trial := projectTrialOptions(outer, "fixture", t.TempDir())
+	if trial.Sink == nil || trial.Sink == outer.Sink {
+		t.Fatal("expected a separate supervised task")
+	}
+	brief, err := trial.Sink.ReadTask(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prompt, ok := initialOwnerPrompt(brief); !ok || !strings.Contains(prompt, projectPrompt) {
+		t.Fatal("fixture request changed")
+	}
+	if trial.Sink.Report("", "", "", nil, nil) == nil || trial.Sink.Ask("") == nil || trial.Sink.AskOwner("") == nil {
+		t.Fatal("nested task published a message")
+	}
+	for _, change := range []func(*RunOptions){
+		func(o *RunOptions) { o.Sink = nil }, func(o *RunOptions) { o.FullAccess = false }, func(o *RunOptions) { o.OwnerChat = false },
+		func(o *RunOptions) { o.Snapshot.Agent.ReadOnly = true }, func(o *RunOptions) { o.Messenger = true }, func(o *RunOptions) { o.Benchmark = true },
+		func(o *RunOptions) { o.BenchmarkAnswerFile = true }, func(o *RunOptions) { o.Snapshot.Agent.Harness = "kotel" },
+	} {
+		o := outer
+		change(&o)
+		if projectTrialOptions(o, "fixture", t.TempDir()).Sink != nil {
+			t.Fatal("unexpected project scope")
+		}
 	}
 }

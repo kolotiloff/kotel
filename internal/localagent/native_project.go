@@ -188,6 +188,33 @@ func permissionFlag(ctx context.Context, node string) (string, error) {
 	return "", errors.New("Не найден режим ограниченного доступа Node.js")
 }
 
+// The signed acceptance command is a supervised owner task. Preserve that
+// distinction for external runners without forwarding the real conversation
+// into the fixture or publishing a nested report to the owner.
+type projectCheckSink struct{}
+
+func (projectCheckSink) ReadTask(bool) (string, error) {
+	b, err := json.Marshal(map[string]any{"run": 1, "task": projectPrompt})
+	return string(b), err
+}
+
+var errNestedProjectReport = errors.New("only the outer project check may contact the owner")
+
+func (projectCheckSink) Report(string, string, string, []string, []string) error {
+	return errNestedProjectReport
+}
+func (projectCheckSink) Ask(string) error      { return errNestedProjectReport }
+func (projectCheckSink) AskOwner(string) error { return errNestedProjectReport }
+
+func projectTrialOptions(o RunOptions, work, root string) RunOptions {
+	trial := RunOptions{Snapshot: o.Snapshot, Workspace: work, OwnerChat: o.OwnerChat, FullAccess: o.FullAccess, HarnessRoot: o.HarnessRoot, HarnessVersion: o.HarnessVersion, InitialUser: projectPrompt, JournalPath: filepath.Join(root, "trial.jsonl")}
+	h := o.Snapshot.Agent.Harness
+	if h != "" && h != "kotel" && o.Sink != nil && o.OwnerChat && o.FullAccess && !o.Snapshot.Agent.ReadOnly && !o.Messenger && !o.Benchmark && !o.BenchmarkAnswerFile {
+		trial.Sink = projectCheckSink{}
+	}
+	return trial
+}
+
 func runProject(ctx context.Context, o RunOptions, j *SessionJournal, r RunResult, brief string, emit func(Event), f projectCase) (RunResult, error) {
 	if _, ok := initialOwnerPrompt(brief); !ok || !o.OwnerChat || o.Benchmark || o.Messenger || !o.FullAccess || o.Snapshot.Agent.ReadOnly || !filepath.IsAbs(o.JournalPath) || !acceptsReadEndpoint(o.Snapshot.Endpoint, r.Model, true) {
 		return r, errors.New("Для проверки нужна новая локальная задача Qwen 4 через NInfer")
@@ -226,7 +253,7 @@ func runProject(ctx context.Context, o RunOptions, j *SessionJournal, r RunResul
 	}
 	emit(Event{Type: "command_start", Title: call, Text: title, Model: r.Model})
 	o.Snapshot.Endpoint.ContextWindow = NativeCheckWindow(o.Snapshot.Endpoint)
-	trial := RunOptions{Snapshot: o.Snapshot, Workspace: work, OwnerChat: true, FullAccess: true, HarnessRoot: o.HarnessRoot, HarnessVersion: o.HarnessVersion, InitialUser: projectPrompt, JournalPath: filepath.Join(root, "trial.jsonl")}
+	trial := projectTrialOptions(o, work, root)
 	var mu sync.Mutex
 	var peak int64
 	var commands, failed int
