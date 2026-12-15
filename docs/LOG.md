@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-15 — T-505 — Model-first local chat picker
+
+Codex grouped local routes, moved launch settings to the Harness header, and tested direct selection, shared-model submission and continuations. See [verification and parameter timings](reports/2026-12-15-t505-chat-harness.md). Private Mac preview only.
+
 ## 2026-12-14 — T-504 — Two local harnesses
 
 Codex added the managed packages, model routing, stream readers, status and token reporting for Pi and Codex CLI. Verified both through the real paired NInfer service using one-time values in separate directories. PC-1 had Node 20.12.2. After adding a version check and private runtime fallback, both installations were confirmed on the Mac and PC-1. The [acceptance record](reports/2026-12-14-t504-harnesses.md) includes timings and test scope.

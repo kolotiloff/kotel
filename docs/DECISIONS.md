@@ -2042,3 +2042,7 @@ A streaming client can see the end marker and submit its next request before the
 ## D-461 — Keep upstream harnesses separate from cloud identities (T-504)
 
 Use the original Pi and Codex CLI packages with a temporary home per invocation. Select the local provider explicitly. The external runner retains its full-access eligibility check. Only its per-run loopback credential reaches the child. Forward the native Responses stream for Codex CLI and Chat Completions for Pi, with the same paired model lookup and single source of usage as the other local runners. Never fall back to a cloud model. Continue to develop one built-in Kotel Harness.
+
+## D-462 — Group local launches by model in the chat picker (T-505)
+
+Use the model endpoint as the visible group and keep the exact worker selector for delivery. Selecting a model uses Kotel Harness when available. Show a separate reasoning control only for a built-in route with multiple advertised selectors. Keep external harness defaults independent. Bind a missing local pair on first send through the existing settings API. Retain saved limits, instructions, access flags and old task snapshots. A remote worker continues to own its available routes.

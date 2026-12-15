@@ -49,6 +49,7 @@ Order set by the owner (2026-11-08): design first (T-061 agent cards and setting
 
 | ID | Task | Owner | Branch / notes |
 |---|---|---|---|
+| T-505 | Pick the model and harness in chat without manual agent setup. | agent | Local Mac preview on `feat/t-505-chat-harness`. See D-462 and [verification](reports/2026-12-15-t505-chat-harness.md). |
 | T-504 | Install upstream Pi and Codex CLI as local harnesses. | agent | Implemented on `feat/t-504-pi-codex-cli`. See D-461 and [paired trials](reports/2026-12-14-t504-harnesses.md). |
 | T-477 | Sum active task runs across pauses, answers, and restarts. | agent | Implemented on `fix/t-477-t-486-qwen3`. See D-426. Pending release. |
 | T-478 | Keep the archived chat stationary while its footer finishes loading. | agent | Implemented. Reserve the archive notice and metadata before showing a cached page. Owner report: open an archived task from PC-1. The transcript appears first, then shifts when the bottom row with the project, computer, model and usage statistics appears. It shifts again when the notice above that row says the task is archived on PC-1 and can be continued there. To verify the fix, delay the footer row and the notice independently and confirm the same visible message stays at the same vertical position through both updates. |
