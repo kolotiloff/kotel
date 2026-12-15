@@ -194,3 +194,48 @@ func TestLocalChatEmptyTurnCannotCompleteFromPreamble(t *testing.T) {
 		t.Fatal(res, err)
 	}
 }
+
+func TestReviewKeepsFailedChecksAfterSuccessfulCommand(t *testing.T) {
+	review := newReviewTracker(RunOptions{}, ProfileForEffort("medium", 0, 0))
+	edit := func() { review.ObserveTool("write_file", `{"path":"app.go"}`, ToolOutcome{}) }
+	command := func(text string, failed bool) {
+		args, _ := json.Marshal(map[string]string{"command": text})
+		outcome := ToolOutcome{Detail: "local:exec:0"}
+		if failed {
+			outcome = ToolOutcome{Detail: "local:exec:1", IsError: true, Output: "PRIVATE"}
+		}
+		review.ObserveTool("run_command", string(args), outcome)
+	}
+	edit()
+	command("go test ./...", false)
+	command("go build ./...", true)
+	command("go test ./...", false)
+	if _, ok := review.needsAnotherStep(10, 10); ok {
+		t.Fatal("exceeded step limit")
+	}
+	prompt, ok := review.needsAnotherStep(8, 10)
+	if !ok || !strings.Contains(prompt, "failed") || strings.Contains(prompt, "PRIVATE") {
+		t.Fatal(prompt)
+	}
+	if _, ok = review.NeedsVerification(); ok {
+		t.Fatal("unbounded reminder")
+	}
+
+	review = newReviewTracker(RunOptions{}, ProfileForEffort("medium", 0, 0))
+	edit()
+	command("go build ./...", true)
+	command("go build ./...", false)
+	command("echo test", true)
+	for _, detail := range []string{"local:exec:-1", "local:exec:0", "local:exec:unknown", "1", "denied"} {
+		review.ObserveTool("run_command", `{"command":"go vet && go test"}`, ToolOutcome{Detail: detail, IsError: true})
+	}
+	if msg, ok := review.NeedsVerification(); ok {
+		t.Fatal(msg)
+	}
+	command("go test ./...", true)
+	edit()
+	command("go test ./...", false)
+	if msg, ok := review.NeedsVerification(); ok {
+		t.Fatal(msg)
+	}
+}

@@ -1,10 +1,12 @@
 package localagent
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -21,6 +23,7 @@ type reviewTracker struct {
 	editedFiles    map[string]struct{}
 	dirtySinceEdit bool
 	ranCheckAfter  bool
+	failedChecks   map[[32]byte]struct{}
 	ranDiffAfter   bool
 	lastReminder   string
 }
@@ -45,7 +48,7 @@ func newReviewTracker(opts RunOptions, profile EffortProfile) *reviewTracker {
 
 // ObserveTool records the effect of an executed tool call.
 func (r *reviewTracker) ObserveTool(name, rawArgs string, outcome ToolOutcome) {
-	if r == nil || !r.enabled || outcome.IsError {
+	if r == nil || !r.enabled || (outcome.IsError && name != "run_command") {
 		return
 	}
 	switch name {
@@ -66,6 +69,7 @@ func (r *reviewTracker) ObserveTool(name, rawArgs string, outcome ToolOutcome) {
 		r.editedFiles[path] = struct{}{}
 		r.dirtySinceEdit = true
 		r.ranCheckAfter = false
+		clear(r.failedChecks)
 		r.lastReminder = ""
 		r.ranDiffAfter = false
 	case "run_command":
@@ -76,10 +80,31 @@ func (r *reviewTracker) ObserveTool(name, rawArgs string, outcome ToolOutcome) {
 			Command string `json:"command"`
 		}
 		_ = json.Unmarshal([]byte(rawArgs), &a)
+		var check, diff bool
 		for _, command := range strings.Split(a.Command, "&&") {
-			check, diff := reviewCommand(command)
-			r.ranCheckAfter = r.ranCheckAfter || check
-			r.ranDiffAfter = r.ranDiffAfter || diff
+			c, d := reviewCommand(command)
+			check, diff = check || c, diff || d
+		}
+		// A passing lint cannot clear a failed test. Keep only the identity
+		// of each failed check since the last edit. Never replay a command.
+		if r.requireTests && check {
+			key := sha256.Sum256([]byte(strings.TrimSpace(a.Command)))
+			if outcome.IsError {
+				code, known := strings.CutPrefix(outcome.Detail, "local:exec:")
+				exit, err := strconv.Atoi(code)
+				if known && err == nil && exit > 0 {
+					if r.failedChecks == nil {
+						r.failedChecks = make(map[[32]byte]struct{})
+					}
+					r.failedChecks[key] = struct{}{}
+				}
+				return
+			}
+			delete(r.failedChecks, key)
+			r.ranCheckAfter = true
+		}
+		if !outcome.IsError && diff {
+			r.ranDiffAfter = true
 		}
 	}
 }
@@ -99,7 +124,7 @@ func (r *reviewTracker) NeedsVerification() (string, bool) {
 	if r == nil || !r.enabled || !r.dirtySinceEdit || r.remindersSent >= r.maxReminders {
 		return "", false
 	}
-	missingTests := r.requireTests && !r.ranCheckAfter
+	missingTests := r.requireTests && (!r.ranCheckAfter || len(r.failedChecks) > 0)
 	missingDiff := r.requireDiffRev && !r.ranDiffAfter
 	if !missingTests && !missingDiff {
 		return "", false
@@ -116,7 +141,9 @@ func (r *reviewTracker) NeedsVerification() (string, bool) {
 	if missingDiff {
 		parts = append(parts, "inspect your changes with git diff")
 	}
-	if missingTests {
+	if len(r.failedChecks) > 0 {
+		parts = append(parts, "review the failed verification after your edit, fix any regression and verify it, or report the remaining failure with evidence")
+	} else if missingTests {
 		parts = append(parts, "run relevant project tests or build checks")
 	}
 	// A repeated answer without new edits or checks needs no duplicate request.
