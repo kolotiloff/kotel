@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-15 — T-510 — Windows readiness and network status
+
+Codex checked native Windows tasks and twenty short benchmark trials. Added Windows readiness details, a managed Pi path hint and independent task-list status. Retired the extra boundary prompt after a missed case. Distinguished repeated errors from duplicate commands using a real failed task. Private previews only. [Results and remaining work](reports/2026-12-15-t510-readiness.md).
+
 ## 2026-12-15 — T-509 — Windows harnesses, transfer latency and Team follow-up
 
 Codex tested five Windows runners with Qwen4 on NInfer. Four passed the scheduler. Command access for the fifth remains open. Kept declines separate from failed exits and retained failed verification evidence across unrelated successful checks. Bounded consecutive package sends and measured version requests during three private transfers. Fixed disconnecting idle agents after project storage activation and tested Team access and withdrawal on two isolated networks with Qwen3. [Acceptance report](reports/2026-12-15-t509-windows-harnesses.md) and [measurements](reports/2026-12-15-t509-timings.csv). No public release.

@@ -2114,3 +2114,21 @@ A 1.0.42 broker rejects the two newer runner names. Omit just those fields and r
 ## D-475 — Check all project stores when disconnecting an agent (T-507)
 
 2026-12-15. Use the existing machine write transaction and validated project catalog to check unfinished work in each project database. Reject removal on a read failure or active or waiting task for the local agent. Retain the single-database path.
+
+## D-476 — Explain Windows shell failures without changing the machine (T-510)
+
+2026-12-15. If a Windows Codex CLI run records a failed shell command and no successful one, ask the installed CLI for Windows sandbox readiness once after the run. Use a clean home outside the project, remove the model key, allow three seconds and send only initialization and a status query. Attach a recognized setup or update state to the last failed step. Keep the CLI's answer, task result and tool counts unchanged. No probe on benchmark runs, explicit declines alone or successful commands. No automatic setup, elevated access or use of the owner's account. The probe describes the isolated environment. It cannot establish the reason for each exit.
+
+## D-477 — Separate task list synchronization, message delivery and server contact (T-498, T-510)
+
+2026-12-15. Keep the last catalog failure scoped to the network until another catalog exchange clears it. A successful mailbox poll cannot clear it. A failed catalog poll cannot suppress fast messaging. Preserve failures from actual sends during the poll. Validate private task summaries before publication and report only fixed error categories. Retain compatibility downgrades after explicit refusal of a valid list.
+
+If a presence connection ends with EOF, allow one authenticated read-only contact check within the remaining report deadline, capped at three seconds. On success show a stale roster warning and retain the previous snapshot and timestamp. Never resend the presence update to settle an ambiguous outcome. A failed contact check or revoked device still shows a connection failure.
+
+## D-478 — Measure path hints and independent checks separately (T-501, T-510)
+
+2026-12-15. Give Pi the project directory only for a managed Windows endpoint in ordinary owner tasks. Keep path hints out of benchmark prompts. The additional boundary-case instruction in diagnostic build 316 did not fix the missed case and increased work on the dependency problem. Retire it from the standard build. Keep the existing verification gates and step budget.
+
+## D-479 — Preserve the reason for a loop stop (T-510)
+
+2026-12-15. A Windows run tried different commands and stopped after three identical tool errors. The adapter had preserved the reason but the summary grouped every loop stop under duplicate calls. Give the existing verified error detail its own summary. The window recognizes both that summary and the previous summary with its original detail. Keep the generic fallback for older reports without detailed evidence. Do not infer the reason from command text or raise the limit.
