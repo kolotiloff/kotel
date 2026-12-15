@@ -477,7 +477,7 @@ func (p Presence) valid() bool {
 			return false
 		}
 		switch la.Harness {
-		case "", "kotel", "opencode", "qwen-code":
+		case "", "kotel", "opencode", "qwen-code", "pi", "codex-cli":
 		default:
 			return false
 		}

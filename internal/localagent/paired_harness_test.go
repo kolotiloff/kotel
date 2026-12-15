@@ -39,9 +39,9 @@ func TestPairedHarnessBody(t *testing.T) {
 
 func TestPairedHarnessLookupScope(t *testing.T) {
 	opts := RunOptions{Snapshot: TaskSnapshot{Endpoint: EndpointConfig{Engine: EngineQwen4Fast, Mode: EndpointModeNetworkProxy, Model: "saved"}, Agent: AgentConfig{Harness: "opencode"}}}
-	for _, h := range []string{"opencode", "qwen-code", "", "kotel", "other"} {
+	for _, h := range []string{"opencode", "qwen-code", "codex-cli", "pi", "", "kotel", "other"} {
 		opts.Snapshot.Agent.Harness = h
-		if pairedHarnessLookup(opts) != (h == "opencode" || h == "qwen-code") {
+		if pairedHarnessLookup(opts) != (h == "opencode" || h == "qwen-code" || h == "pi" || h == "codex-cli") {
 			t.Fatal(h)
 		}
 	}

@@ -20,7 +20,7 @@ import (
 
 func (s *Supervisor) harnesses(ctx context.Context) []componentVersion {
 	list := []componentVersion{{ID: "kotel", Name: "Kotel Harness", Version: buildinfo.Version, State: "builtin"}}
-	for _, id := range []string{"opencode", "qwen-code"} {
+	for _, id := range localagent.ExternalHarnessIDs {
 		v := componentVersion{ID: id, Name: localagent.HarnessPackages[id].Name, State: "not_installed"}
 		v.Version, _ = localagent.ResolveHarness(filepath.Join(s.root, "harnesses"), id, "")
 		s.localRT.mu.Lock()
@@ -167,7 +167,11 @@ func checkHarnessExecutable(ctx context.Context, id, name, entry, version, root 
 	if out.Failure != "" || out.Exit != 0 {
 		return errors.New("не удалось запустить " + name + ". Проверьте совместимость Node.js и операционной системы")
 	}
-	if strings.TrimSpace(string(out.Stdout)) != version {
+	want := version
+	if id == "codex-cli" {
+		want = "codex-cli " + version
+	}
+	if strings.TrimSpace(string(out.Stdout)) != want {
 		return fmt.Errorf("%s не подтвердил версию %s", name, version)
 	}
 	return nil
@@ -195,7 +199,7 @@ func activateHarness(ctx context.Context, stage, dest, version string) error {
 // Remove only the managed installations of a known external harness.
 // Leave agent profiles, journals, shared Node tools and global CLIs alone.
 func (s *Supervisor) uninstallHarness(id string) (any, error) {
-	if id != "opencode" && id != "qwen-code" {
+	if _, ok := localagent.HarnessPackages[id]; !ok {
 		return nil, errors.New("этот harness нельзя удалить")
 	}
 	if !s.localRT.harnessMu.TryLock() {

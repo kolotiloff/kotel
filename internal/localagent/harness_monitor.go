@@ -23,6 +23,9 @@ import (
 type harnessMonitor struct {
 	mu                  sync.Mutex
 	calls, events       int
+	responses           bool
+	responseTools       map[string][]int
+	earlyTools          map[string]int
 	modelReady          chan struct{}
 	lastTool, lastReply bool
 
@@ -44,14 +47,32 @@ func (m *harnessMonitor) progress(step int, action string, elapsed time.Duration
 	if action == "start" {
 		return
 	}
+	if step == 0 {
+		// Codex reports a whole turn, which can span many Responses requests.
+		// Its command completion may arrive after the next request starts.
+		kind := strings.TrimSuffix(action, "_error")
+		step = m.calls
+		if pending := m.responseTools[kind]; len(pending) > 0 {
+			step = pending[0]
+			m.responseTools[kind] = pending[1:]
+		} else if m.responses && m.events < maxHarnessEvents {
+			// A CLI may execute from output_item.done, before response.completed.
+			if m.earlyTools == nil {
+				m.earlyTools = make(map[string]int)
+			}
+			m.earlyTools[kind]++
+		}
+	}
 	if elapsed > 0 {
 		action += fmt.Sprintf(":%d", elapsed.Milliseconds())
 	}
 	m.send(step, action)
 }
 
+const maxHarnessEvents = 128
+
 func (m *harnessMonitor) send(step int, action string) {
-	if m.events >= 128 {
+	if m.events >= maxHarnessEvents {
 		return
 	}
 	m.events++
@@ -78,6 +99,16 @@ func (m *harnessMonitor) observe(step int, result ChatResult, elapsed time.Durat
 		action = harnessAction(result.ToolCalls[0].Function.Name)
 		for _, tc := range result.ToolCalls {
 			kind := harnessAction(tc.Function.Name)
+			if m.responses && m.events < maxHarnessEvents {
+				if m.responseTools == nil {
+					m.responseTools = make(map[string][]int)
+				}
+				if m.earlyTools[kind] > 0 {
+					m.earlyTools[kind]--
+				} else {
+					m.responseTools[kind] = append(m.responseTools[kind], step)
+				}
+			}
 			m.send(step, fmt.Sprintf("%s_pending:%d:%s", kind, elapsed.Milliseconds(), harnessTarget(m.workspace, kind, tc.Function.Arguments)))
 		}
 	} else {
@@ -104,14 +135,17 @@ func (m *harnessMonitor) observe(step int, result ChatResult, elapsed time.Durat
 // shell arguments, environment assignments, provider IDs or raw tool JSON.
 func harnessTarget(workspace, action, raw string) string {
 	var args struct {
-		Path, FilePath, Command, DirPath string
-		File                             string `json:"file_path"`
-		Dir                              string `json:"dir_path"`
+		Path, FilePath, Command, Cmd, DirPath string
+		File                                  string `json:"file_path"`
+		Dir                                   string `json:"dir_path"`
 	}
 	if json.Unmarshal([]byte(raw), &args) != nil {
 		return ""
 	}
 	if action == "bash" {
+		if args.Command == "" {
+			args.Command = args.Cmd
+		}
 		parts := strings.Fields(args.Command)
 		if len(parts) == 0 {
 			return ""
@@ -180,8 +214,12 @@ func (m *harnessMonitor) start(ctx context.Context, ep *EndpointConfig) (func(),
 		return nil, err
 	}
 	srv := &http.Server{ReadHeaderTimeout: 10 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}
+	route := "/chat/completions"
+	if m.responses {
+		route = "/responses"
+	}
 	srv.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || r.URL.Path != "/v1/chat/completions" || r.Header.Get("Authorization") != "Bearer "+token {
+		if r.Method != http.MethodPost || r.URL.Path != "/v1"+route || r.Header.Get("Authorization") != "Bearer "+token {
 			http.NotFound(w, r)
 			return
 		}
@@ -209,7 +247,7 @@ func (m *harnessMonitor) start(ctx context.Context, ep *EndpointConfig) (func(),
 			}
 			body, length = bytes.NewReader(raw), int64(len(raw))
 		}
-		req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, upstream.BaseURL+"/chat/completions", body)
+		req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, upstream.BaseURL+route, body)
 		if err != nil {
 			http.Error(w, "invalid model endpoint", 400)
 			return
@@ -258,7 +296,9 @@ func (m *harnessMonitor) start(ctx context.Context, ep *EndpointConfig) (func(),
 		// Tee, without replaying or re-encoding bytes, including tool arguments.
 		source := io.TeeReader(resp.Body, dest)
 		var result ChatResult
-		if strings.Contains(strings.ToLower(ct), "application/json") {
+		if m.responses {
+			result, err = decodeHarnessResponses(source, started)
+		} else if strings.Contains(strings.ToLower(ct), "application/json") {
 			result, err = decodeNonStreamingResponse(source, started, StreamCallbacks{})
 		} else {
 			result, err = decodeSSEStream(source, started, StreamCallbacks{})

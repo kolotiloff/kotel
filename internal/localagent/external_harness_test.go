@@ -53,6 +53,16 @@ case "$1" in
    echo '{"type":"step_start"}'
    echo '{"type":"text","part":{"text":"answer"}}'
    echo '{"type":"step_finish","part":{"tokens":{"input":4,"output":2}}}' ;;
+ */pi-coding-agent/tool.js)
+   [ "$PI_CODING_AGENT_DIR" = "$HOME" ] && [ -f "$HOME/models.json" ] || exit 11
+   case "$(/bin/cat "$HOME/models.json")" in *127.0.0.1:*/v1*local-model*) ;; *) exit 12;; esac
+   echo '{"type":"message_end","message":{"role":"assistant","stopReason":"stop","content":[{"type":"text","text":"answer"}],"usage":{"input":3,"cacheRead":1,"output":2}}}'
+   echo '{"type":"agent_settled","aborted":false}' ;;
+ */codex/tool.js)
+   [ "$CODEX_HOME" = "$HOME" ] && [ "$2" = exec ] || exit 13
+   case "$*" in *--ephemeral*--ignore-user-config*--json*local-model*127.0.0.1:*/v1*responses*) ;; *) exit 14;; esac
+   echo '{"type":"item.completed","item":{"type":"agent_message","text":"answer"}}'
+   echo '{"type":"turn.completed","usage":{"input_tokens":4,"output_tokens":2}}' ;;
  */qwen-code/tool.js)
    [ "$2" = --safe-mode ] && [ "$3" = --approval-mode ] && [ "$4" = auto-edit ] || exit 9
    case " $* " in *" --prompt "*|*" -p "*|*" brief "*) exit 10;; esac

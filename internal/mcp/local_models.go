@@ -124,8 +124,8 @@ func (c *coordinator) setLocalModelAccess(ctx context.Context, computer, modelID
 
 func (c *coordinator) installHarness(ctx context.Context, computer, harness string, progress json.RawMessage) (any, error) {
 	computer = strings.TrimSpace(computer)
-	if computer == "" || (harness != "opencode" && harness != "qwen-code") {
-		return nil, fmt.Errorf("%w: specify computer and harness (opencode or qwen-code)", core.ErrRejected)
+	if _, ok := localagent.HarnessPackages[harness]; computer == "" || !ok {
+		return nil, fmt.Errorf("%w: specify computer and harness (%s)", core.ErrRejected, strings.Join(localagent.ExternalHarnessIDs, ", "))
 	}
 	if len(progress) > 0 && string(progress) != "null" {
 		stop := make(chan struct{})

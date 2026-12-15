@@ -411,9 +411,10 @@ func (s *Store) SaveLocalAgent(agent localagent.AgentConfig) error {
 	switch agent.Harness {
 	case "", "kotel":
 		agent.Harness = ""
-	case "opencode", "qwen-code":
 	default:
-		return errors.New("unsupported local harness")
+		if _, ok := localagent.HarnessPackages[agent.Harness]; !ok {
+			return errors.New("unsupported local harness")
+		}
 	}
 	agent.Effort = localagent.NormalizeEffort(agent.Effort)
 	switch agent.Checks {

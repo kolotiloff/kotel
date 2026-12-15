@@ -2038,3 +2038,7 @@ Use Kotel for the Mac executable and bundle metadata, new feedback exports, diag
 ## D-460 — Keep the final harness outcome tied to the newest request (T-493)
 
 A streaming client can see the end marker and submit its next request before the proxy records usage. Keep the delivery path streaming. Record counters from every completed response while letting only the most recently started request set the final tool, reply and connection state. Verify request starts and usage observations independently, including a deliberately late older response after a success or an interruption.
+
+## D-461 — Keep upstream harnesses separate from cloud identities (T-504)
+
+Use the original Pi and Codex CLI packages with a temporary home per invocation. Select the local provider explicitly. The external runner retains its full-access eligibility check. Only its per-run loopback credential reaches the child. Forward the native Responses stream for Codex CLI and Chat Completions for Pi, with the same paired model lookup and single source of usage as the other local runners. Never fall back to a cloud model. Continue to develop one built-in Kotel Harness.

@@ -663,6 +663,8 @@ window.kotelWindowReady=(async () => {
       case 'kotel':return 'Kotel Harness';
       case 'opencode':return 'OpenCode';
       case 'qwen-code':return 'Qwen Code';
+      case 'pi':return 'Pi';
+      case 'codex-cli':return 'Codex CLI';
       default:return tr('Нет данных');
     }
   }
@@ -7285,7 +7287,7 @@ window.kotelWindowReady=(async () => {
       if(it.kind==='command_start'){
         const active=live.has(index);
         const tool=it.commandResult||{title:'Bash',text:it.text};
-        const harness=tool.harnessSteps||t.agent==='local'&&/^(OpenCode|Qwen Code) \d/.test(it.text);
+        const harness=tool.harnessSteps||t.agent==='local'&&/^(OpenCode|Qwen Code|Pi|Codex CLI) \d/.test(it.text);
         const details=harness?harnessActions(it.text,tool.harnessSteps,active,commandIssues.has(index)||unfinished.has(index)):null;
         harnessTiming=details?.timing||'';
         const rows=details?.rows;
@@ -7636,9 +7638,9 @@ window.kotelWindowReady=(async () => {
     if(/stopped at a provider limit/.test(text))return tr('Агент упёрся в лимит.');
     if(/different conversation/.test(text))return tr('Агент ответил не в той сессии, которую запустил Kotel; результату нельзя доверять.');
     if(text.includes("harness_error: rejected: this run's tools are closed"))return tr('Котёл не смог открыть задание. Проверьте версию Котла на компьютере исполнителя.');
-    const legacyHarness=/harness_error: ((?:OpenCode|Qwen Code) [\d.]+) не вернул подтверждённый ответ/.exec(text);
+    const legacyHarness=/harness_error: ((?:OpenCode|Qwen Code|Pi|Codex CLI) [\d.]+) не вернул подтверждённый ответ/.exec(text);
     if(legacyHarness)return tr('{name} не вернул подтверждённый ответ. Подробности ошибки не сохранились.').replace('{name}',legacyHarness[1]);
-    const harness=/harness_error: ((?:OpenCode|Qwen Code) [\d.]+) — ([^;\n]{1,128})/.exec(text);
+    const harness=/harness_error: ((?:OpenCode|Qwen Code|Pi|Codex CLI) [\d.]+) — ([^;\n]{1,128})/.exec(text);
     if(harness){
       const [,name,reason]=harness;
       const http=reason.match(/^Сервер модели вернул ошибку HTTP (\d{3})$/);

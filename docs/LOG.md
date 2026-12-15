@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-14 — T-504 — Two local harnesses
+
+Codex added the managed packages, model routing, stream readers, status and token reporting for Pi and Codex CLI. Verified both through the real paired NInfer service using one-time values in separate directories. The [acceptance record](reports/2026-12-14-t504-harnesses.md) includes timings and test scope.
+
 ## 2026-12-14 — T-490, T-493 to T-502 — Native repairs and signed 293
 
 Codex on [#398](https://github.com/kolotiloff/kotel/pull/398). Implemented D-454 through D-460 and corrected narrow navigation tests. Verified the 120k input probe, twelve native repairs, independent roster refresh, private upgrades, benchmark reopening, ordinary task telemetry and the [Plastic follow-up](reports/2026-12-14-t493-multistep.md). Full final race check passed in 927.755 s. Recovery is a design, additional steps remain experimental, and signed path migration awaits D-248 acceptance.

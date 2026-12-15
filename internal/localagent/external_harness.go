@@ -81,7 +81,7 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 	defer os.RemoveAll(home)
 	title := HarnessPackages[agent.Harness].Name + " " + version
 	call := fmt.Sprintf("harness-%d", len(history))
-	monitor := &harnessMonitor{call: call, title: title, model: model, metrics: newSessionMetrics(prevSteps), emit: emit, journal: j, window: opts.Snapshot.Endpoint.ContextWindow, workspace: opts.Workspace}
+	monitor := &harnessMonitor{responses: agent.Harness == "codex-cli", call: call, title: title, model: model, metrics: newSessionMetrics(prevSteps), emit: emit, journal: j, window: opts.Snapshot.Endpoint.ContextWindow, workspace: opts.Workspace}
 	// A benchmark cannot safely resubmit a failed model request. Stop the
 	// CLI's own retry loop without cancelling the parent trial or its peers.
 	processCtx := ctx
@@ -254,6 +254,8 @@ func externalPrompt(opts RunOptions, history []Message, user string) (string, er
 	if datasetHarness(opts) {
 		tool := "write"
 		switch opts.Snapshot.Agent.Harness {
+		case "codex-cli":
+			tool = "apply_patch"
 		case "opencode":
 			user = "Create exactly one file named answer.json in the current working directory. The exercise below specifies its contents.\n<exercise>\n" + user +
 				"\n</exercise>\nUse the write tool now. Put the absolute path to answer.json in filePath and the serialized JSON object in content. Do not answer with JSON in chat. After the write succeeds reply only Done."
@@ -326,6 +328,16 @@ func externalCommand(opts RunOptions, model, bin, home string) (*exec.Cmd, error
 		return nil, errors.New("для запуска harness требуется Node.js")
 	}
 	switch opts.Snapshot.Agent.Harness {
+	case "pi":
+		flags, err := piCommand(home, base, model, ep.ContextWindow)
+		if err != nil {
+			return nil, err
+		}
+		env = append(env, "PI_CODING_AGENT_DIR="+home)
+		args = append(args, flags...)
+	case "codex-cli":
+		env = append(env, "CODEX_HOME="+home)
+		args = append(args, codexCommand(base, model, ep.ContextWindow)...)
 	case "opencode":
 		// A fresh OpenCode config otherwise downloads its optional plugin
 		// dependencies on every run. Scope npm's offline setting to that
@@ -446,6 +458,8 @@ func harnessAction(tool string) string {
 	switch tool {
 	case "read", "edit", "write", "grep", "glob", "bash", "list", "skill":
 		return tool
+	case "find":
+		return "glob"
 	case "tool_search":
 		return "lookup"
 	case "read_file", "read_many_files":
@@ -454,11 +468,11 @@ func harnessAction(tool string) string {
 		return "write"
 	case "apply_patch", "edit_file", "replace":
 		return "edit"
-	case "list_directory":
+	case "ls", "list_directory":
 		return "list"
 	case "grep_search", "search_file_content":
 		return "grep"
-	case "run_shell_command":
+	case "run_shell_command", "powershell", "exec_command", "write_stdin", "shell_command":
 		return "bash"
 	}
 	return "tool"
@@ -541,6 +555,9 @@ func harnessOutput(reader io.Reader, id string) (harnessAnswer, error) {
 }
 
 func readHarnessOutput(reader io.Reader, id string, progress func(int, string, time.Duration)) (harnessAnswer, error) {
+	if id == "pi" || id == "codex-cli" {
+		return readCLIOutput(reader, id, progress)
+	}
 	var text strings.Builder
 	complete := false
 	var result harnessAnswer

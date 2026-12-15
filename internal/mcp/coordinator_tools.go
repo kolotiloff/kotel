@@ -5,6 +5,7 @@ import (
 
 	"github.com/kolotiloff/agent-messenger/internal/benchmarks"
 	"github.com/kolotiloff/agent-messenger/internal/core"
+	"github.com/kolotiloff/agent-messenger/internal/localagent"
 )
 
 func coordinatorTools() []map[string]any {
@@ -185,7 +186,7 @@ func coordinatorTools() []map[string]any {
 		{"name": "install_harness", "description": "Install or update a supported local agent harness on one explicitly selected online computer in My Network. Installs private Node.js and npm when missing. Wait for the result. If the outcome is unknown, check the target before retrying.",
 			"inputSchema": obj(map[string]any{
 				"computer": str("Computer ID, unique computer name, or self for this computer"),
-				"harness":  map[string]any{"type": "string", "enum": []string{"opencode", "qwen-code"}},
+				"harness":  map[string]any{"type": "string", "enum": localagent.ExternalHarnessIDs},
 			}, "computer", "harness")},
 		{"name": "list_benchmarks", "description": "List available benchmark suites, testable local and cloud participants, saved profiles, recent benchmark runs, and any currently running benchmark progress from benchmarks.sqlite.",
 			"inputSchema": obj(map[string]any{})},

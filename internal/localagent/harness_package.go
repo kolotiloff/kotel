@@ -31,9 +31,14 @@ func NodeTool(name string) string {
 	return ""
 }
 
+// ExternalHarnessIDs is also the display order in settings and benchmarks.
+var ExternalHarnessIDs = []string{"opencode", "qwen-code", "pi", "codex-cli"}
+
 var HarnessPackages = map[string]struct{ Name, Pkg, Bin string }{
 	"opencode":  {"OpenCode", "opencode-ai", "opencode"},
 	"qwen-code": {"Qwen Code", "@qwen-code/qwen-code", "qwen"},
+	"pi":        {"Pi", "@earendil-works/pi-coding-agent", "pi"},
+	"codex-cli": {"Codex CLI", "@openai/codex", "codex"},
 }
 
 // NativeHarnessPackage selects the same platform archive at download and
