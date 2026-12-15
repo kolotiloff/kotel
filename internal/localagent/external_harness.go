@@ -312,8 +312,12 @@ func externalPrompt(opts RunOptions, history []Message, user string) (string, er
 		}
 	}
 	if opts.OwnerChat && !opts.Benchmark && !opts.Messenger {
+		dir := filepath.ToSlash(opts.Workspace)
+		mode := opts.Snapshot.Endpoint.Mode
 		if opts.Snapshot.Agent.Harness == "qwen-code" {
-			b.WriteString(qwenPathHint(opts.Snapshot.Endpoint.Mode, filepath.ToSlash(opts.Workspace)))
+			b.WriteString(qwenPathHint(mode, dir))
+		} else if prefix := managedDrivePrefix(mode, dir); opts.Snapshot.Agent.Harness == "pi" && prefix != "" {
+			b.WriteString("Resolve project-relative file names under " + prefix + ". For file contents call the read tool with the full path in path. Use forward slashes. ")
 		} else {
 			b.WriteString("Use the current working directory as the project root. Pass relative paths to file tools. Do not invent an absolute path. ")
 		}
@@ -334,10 +338,17 @@ func externalPrompt(opts RunOptions, history []Message, user string) (string, er
 
 // A drive path with forward slashes can be copied into tool JSON without
 // backslash escapes. Only give the extra prefix to a local managed server.
-func qwenPathHint(mode, dir string) string {
+func managedDrivePrefix(mode, dir string) string {
 	if mode == EndpointModeManaged && len(dir) >= 3 && dir[1:3] == ":/" && !strings.ContainsAny(dir, "\r\n") {
 		prefix, _ := json.Marshal(strings.TrimRight(dir, "/") + "/")
-		return "Use absolute paths with forward slashes for Windows file tools. For file_path copy this exact directory prefix and append the requested relative path: " + string(prefix) + ". "
+		return string(prefix)
+	}
+	return ""
+}
+
+func qwenPathHint(mode, dir string) string {
+	if prefix := managedDrivePrefix(mode, dir); prefix != "" {
+		return "Use absolute paths with forward slashes for Windows file tools. For file_path copy this exact directory prefix and append the requested relative path: " + prefix + ". "
 	}
 	return "File tools require absolute paths. Use the exact current working directory from your environment as the prefix. Never guess a directory. "
 }

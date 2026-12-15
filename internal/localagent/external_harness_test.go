@@ -478,3 +478,33 @@ func TestQwenProjectShellRequiresFullTaskAccess(t *testing.T) {
 		}
 	}
 }
+
+func TestPiManagedDriveRead(t *testing.T) {
+	o := RunOptions{OwnerChat: true, Workspace: "D:/My Files/Example"}
+	o.Snapshot.Agent.Harness = "pi"
+	o.Snapshot.Endpoint.Mode = EndpointModeManaged
+	for _, mode := range []string{"local", "remote", "benchmark", "messenger", "other", "unix", "newline"} {
+		other := o
+		switch mode {
+		case "remote":
+			other.Snapshot.Endpoint.Mode = EndpointModeRemote
+		case "benchmark":
+			other.Benchmark = true
+		case "messenger":
+			other.Messenger = true
+		case "other":
+			other.Snapshot.Agent.Harness = "opencode"
+		case "unix":
+			other.Workspace = "/My Files/Example"
+		case "newline":
+			other.Workspace += "\nrequest"
+		}
+		got, err := externalPrompt(other, nil, "Read notes.md")
+		if err != nil || !strings.HasSuffix(got, "Read notes.md") || strings.Contains(got, "My Files") != (mode == "local") {
+			t.Fatal(mode, got, err)
+		}
+		if mode == "local" && (!strings.Contains(got, `"D:/My Files/Example/"`) || strings.Contains(got, "Pass relative paths")) {
+			t.Fatal(got)
+		}
+	}
+}

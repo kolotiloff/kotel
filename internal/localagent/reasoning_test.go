@@ -239,3 +239,15 @@ func TestReviewKeepsFailedChecksAfterSuccessfulCommand(t *testing.T) {
 		t.Fatal(msg)
 	}
 }
+
+func TestBoundaryCheckScope(t *testing.T) {
+	for _, o := range []RunOptions{{OwnerChat: true}, {}, {Benchmark: true}, {Messenger: true}, {Snapshot: TaskSnapshot{Agent: AgentConfig{ReadOnly: true}}}} {
+		for _, required := range []bool{false, true} {
+			prompt := buildSystemPrompt(o, EffortProfile{RequireTests: required}, "")
+			want := required && !o.Messenger && !o.Benchmark && !o.Snapshot.Agent.ReadOnly
+			if strings.Contains(prompt, "boundary case") != want {
+				t.Fatal(prompt)
+			}
+		}
+	}
+}

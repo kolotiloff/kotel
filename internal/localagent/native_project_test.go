@@ -119,3 +119,18 @@ func TestWorkspaceProbeStatus(t *testing.T) {
 		}
 	}
 }
+
+func TestWindowsReadinessResponse(t *testing.T) {
+	for input, want := range map[string]string{
+		`{"id":1,"result":{"status":"ready"}}`:          "unconfirmed",
+		`{"id":2,"result":{"status":"ready"}}`:          "ready",
+		`{"id":2,"result":{"status":"notConfigured"}}`:  "notConfigured",
+		`{"id":2,"result":{"status":"updateRequired"}}`: "updateRequired",
+		`{"id":2,"result":{"status":"private path"}}`:   "unconfirmed",
+		`{"id":2,"error":{"message":"private path"}}`:   "rpcError",
+	} {
+		if got := parseReadiness(strings.NewReader("{\"method\":\"notification\"}\n" + input)); got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	}
+}
