@@ -33,7 +33,7 @@ window.kotelWindowReady=(async () => {
     return title;
   }
   const tooltipObserver=new MutationObserver(()=>{
-    if(!tooltipAnchor?.isConnected||!tooltipAnchor.getClientRects().length||tooltipAnchor.matches('[aria-haspopup][aria-expanded="true"]')){
+    if(!tooltipAnchor?.isConnected||!tooltipAnchor.getClientRects().length||tooltipAnchor.matches('[aria-haspopup][aria-expanded="true"]:not(.am-harness-parent)')){
       hideTooltip();return;
     }
     const caption=activityTooltipCaption(tooltipAnchor);
@@ -55,7 +55,7 @@ window.kotelWindowReady=(async () => {
     lastTooltipAt=performance.now();
   }
   function showTooltip(){
-    if(!tooltipAnchor?.isConnected||!tooltipAnchor.getClientRects().length||tooltipAnchor.matches('[aria-haspopup][aria-expanded="true"]')){
+    if(!tooltipAnchor?.isConnected||!tooltipAnchor.getClientRects().length||tooltipAnchor.matches('[aria-haspopup][aria-expanded="true"]:not(.am-harness-parent)')){
       hideTooltip();return;
     }
     tooltip.textContent=tooltipTitle;
@@ -65,10 +65,20 @@ window.kotelWindowReady=(async () => {
     let left=anchor.left+(anchor.width-tip.width)/2;
     let top=anchor.top>=tip.height+2*gap?anchor.top-tip.height-gap:anchor.bottom+gap;
     // Leave adjacent choices visible when the model details fit beside the menu.
-    const menu=tooltipAnchor.closest('.am-select-option[data-tooltip]')?.closest('.am-select-menu')?.getBoundingClientRect();
+    const picker=tooltipAnchor.closest('.am-select-option[data-tooltip]')?.closest('.am-select-menu');
+    const menu=picker?.getBoundingClientRect();
+    const sub=picker?.querySelector('.am-harness-menu:popover-open')?.getBoundingClientRect();
     if(menu&&(menu.left>=tip.width+2*gap||innerWidth-menu.right>=tip.width+2*gap)){
       left=menu.left>=tip.width+2*gap?menu.left-tip.width-gap:menu.right+gap;
       top=anchor.top+(anchor.height-tip.height)/2;
+    }
+    // A submenu on the left can occupy the usual hint position.
+    if(sub&&left<sub.right+gap&&left+tip.width>sub.left-gap){
+      if(innerWidth-menu.right>=tip.width+2*gap&&sub.right<=menu.left)left=menu.right+gap;
+      else if(menu.left>=tip.width+2*gap&&sub.left>=menu.right)left=menu.left-tip.width-gap;
+      else if(sub.top>=tip.height+2*gap)top=sub.top-tip.height-gap;
+      else if(innerHeight-sub.bottom>=tip.height+2*gap)top=sub.bottom+gap;
+      else {hideTooltip();return;}
     }
     tooltip.style.left=Math.max(gap,Math.min(left,innerWidth-tip.width-gap))+'px';
     tooltip.style.top=Math.max(gap,Math.min(top,innerHeight-tip.height-gap))+'px';
@@ -82,7 +92,7 @@ window.kotelWindowReady=(async () => {
     hideTooltip();
     const caption=activityTooltipCaption(anchor);
     const title=tooltipContent(anchor,caption);
-    if(!title||anchor.matches('iframe,[aria-haspopup][aria-expanded="true"]'))return;
+    if(!title||anchor.matches('iframe,[aria-haspopup][aria-expanded="true"]:not(.am-harness-parent)'))return;
     tooltipAnchor=anchor;
     tooltipTitle=title;
     if(anchor.matches('button,[role=button],[role=tab]')&&!anchor.hasAttribute('aria-label')&&
@@ -316,7 +326,7 @@ window.kotelWindowReady=(async () => {
         });
       }
       dismissHarness();
-      hideTooltip();
+      if(focus||tooltipAnchor!==row)hideTooltip();
       activeRow=row;
       row.setAttribute('aria-expanded','true');
       flyout.replaceChildren();
@@ -340,7 +350,6 @@ window.kotelWindowReady=(async () => {
         item.setAttribute('aria-disabled',String(opt.disabled));
         item.append(el('span',caption,'am-select-option-label'));
         if(opt.selected)item.append(selectionCheck(true));
-        modelHint(item,opt);
         item.onclick=()=>choose(index);
         flyout.append(item);
       }
@@ -373,6 +382,7 @@ window.kotelWindowReady=(async () => {
       row.querySelector('.am-harness-arrow').classList.toggle('am-opens-left',x===left);
       flyout.style.left=Math.max(margin,Math.min(x,innerWidth-flyout.offsetWidth-margin))+'px';
       flyout.style.top=Math.max(margin,Math.min(rect.top-margin,innerHeight-flyout.offsetHeight-margin))+'px';
+      if(tooltipAnchor===row&&tooltip.matches(':popover-open'))showTooltip();
       if(focus)(flyout.querySelector('[aria-checked=true]')||flyout.querySelector('[role=menuitemradio]'))?.focus({preventScroll:true});
     }
     if(harnessPicker){
@@ -4125,14 +4135,24 @@ window.kotelWindowReady=(async () => {
     const model=ag?.model||ep?.model||fileBaseName(ep?.model_path)||ep?.name||ag?.endpoint;
     const modelLabel=model&&!/^https?:\/\//i.test(model)?model:unknown;
     const engine=ep?.engine?engineLabel(ep.engine):ep?.mode==='remote'?'OpenAI API':unknown;
-    return [
+    const state=draftRuntime(ep);
+    const status={loaded:tr('Загружена'),unloaded:tr('Не загружена'),on_demand:tr('Не загружена'),
+      loading:tr('Загружается'),unloading:tr('Выгружается'),error:tr('Ошибка'),
+      private:tr('Нет доступа через «Мою сеть»'),offline:tr('Не в сети')}[state];
+    const policy=ep?.load_policy==='manual'?tr('Только вручную'):
+      ep?.load_policy==='on_demand_idle'?tr('По запросу с выгрузкой'):
+      ep?.load_policy==='on_demand'||state==='on_demand'?tr('По запросу'):'';
+    const details=[
       [tr('Модель'),modelLabel],
       [tr('Компьютер'),worker],
       ...(host?[[tr('Сервер модели'),host]]:[]),
       [tr('Движок'),engine],
       [tr('Харнесс'),harnessLabel(harness)],
       [tr('Размещение'),placementLabel(ep,local)||unknown]
-    ].map(([label,value])=>label+' — '+value).concat(contextLabel(ep)).join('\n');
+    ].map(([label,value])=>label+' — '+value).concat(contextLabel(ep));
+    if(status)details.push(tr('Статус')+' — '+status);
+    if(policy)details.push(tr('Загрузка модели')+' — '+policy);
+    return details.join('\n');
   }
   function draftRuntime(ep){
     const state=ep?.runtime_state||(ep?.mode==='managed'?ep.state:'');
@@ -4168,7 +4188,8 @@ window.kotelWindowReady=(async () => {
       const key=ag?.endpoint_id||ag?.network_endpoint||ep?.id||ep?.agent_ids?.[0]||ag?.endpoint;
       const grouped=!!(key&&harness&&title);
       const label=grouped?title+' ('+harnessTitle(harness)+')':modelName(selector,ag?.name||'');
-      const meta=grouped?{key,title:title+suffix,harness,profile:ag.name,caption:names.local+' '+label}:undefined;
+      const visibleSuffix=['unloaded','on_demand','unloading','error'].includes(state)?'':suffix;
+      const meta=grouped?{key,title:title+visibleSuffix,harness,profile:ag.name,caption:names.local+' '+label}:undefined;
       let hint=forDraft?draftModelHint(computer,ag,ep):undefined;
       const level=selector.match(/\[effort=([\w-]+)\]$/)?.[1];
       if(hint&&level&&harness==='kotel')hint+='\n'+tr('Рассуждение модели')+' — '+level;

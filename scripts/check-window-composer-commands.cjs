@@ -93,10 +93,10 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const modelOption = id => page.locator('#task-draft-model-menu [role=option]').filter({hasText:id});
     // A periodic inventory refresh must not dismiss the new-task picker,
     // lose a filter, move the scroll position or allow a stale choice.
-    const updateRuntime=(state,memory='ram')=>page.evaluate(([state,memory])=>window.__kotelLocalAPI.setLocalAgentNames(
+    const updateRuntime=(state,memory='ram',policy='manual')=>page.evaluate(([state,memory,policy])=>window.__kotelLocalAPI.setLocalAgentNames(
       [{id:'la-fixture',name:'Fixture',endpoint_id:'ep'}],
       [{id:'ep',mode:'managed',engine:'llama.cpp',model_path:'/private/Qwen3.gguf',memory_mode:memory,effective_context_window:32768,
-        runtime_state:state,load_policy:'manual'}]),[state,memory]);
+        runtime_state:state,load_policy:policy}]),[state,memory,policy]);
     await updateRuntime('unloaded');
     const modelMenu=page.locator('#task-draft-model-menu');
     const draftSearch=modelMenu.locator('input');
@@ -105,7 +105,15 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const tooltip=page.locator('.am-button-tooltip:visible');
     const fixtureOption=modelMenu.getByRole('option',{name:/Qwen3/});
     await fixtureOption.hover();
-    assert.equal(await tooltip.innerText(),'Модель — Qwen3\nКомпьютер — Мак\nДвижок — llama.cpp\nХарнесс — Kotel Harness\nРазмещение — Только RAM\nКонтекстное окно — 32\u00a0768 токенов');
+    assert.equal(await fixtureOption.innerText(),'Qwen3');
+    assert.equal(await fixtureOption.getAttribute('aria-disabled'),'true');
+    assert.equal(await tooltip.innerText(),'Модель — Qwen3\nКомпьютер — Мак\nДвижок — llama.cpp\nХарнесс — Kotel Harness\nРазмещение — Только RAM\nКонтекстное окно — 32\u00a0768 токенов\nСтатус — Не загружена\nЗагрузка модели — Только вручную');
+    for(const [policy,caption] of [['on_demand','По запросу'],['on_demand_idle','По запросу с выгрузкой']]){
+      await updateRuntime('unloaded','ram',policy);
+      assert.equal(await fixtureOption.innerText(),'Qwen3');
+      assert.equal(await fixtureOption.isDisabled(),false);
+      assert((await fixtureOption.getAttribute('aria-description')).endsWith('Статус — Не загружена\nЗагрузка модели — '+caption));
+    }
     for(const [mode,expected] of [['vram','Только VRAM'],['vram+ram','VRAM и RAM']]){
       await updateRuntime('unloaded',mode);
       assert((await fixtureOption.getAttribute('aria-description')).includes('Размещение — '+expected+'\n'));
@@ -152,6 +160,9 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await submenu.waitFor();
     assert.deepEqual(await submenu.getByRole('menuitemradio').allTextContents(),['Kotel Harness','OpenCode','Qwen Code','Pi','Codex CLI']);
     assert.equal(await submenu.locator('.am-harness-levels').count(),0);
+    await tooltip.filter({hasText:'Kotel Harness'}).waitFor();
+    assert.match(await tooltip.innerText(),/Статус — Загружена/);
+    assert.equal(await submenu.locator('[data-tooltip]').count(),0);
     const scrollBox=modelMenu.locator('.am-draft-model-options');
     const [mainCheck,subCheck,arrow]=await Promise.all([
       qwen.locator('.am-select-check svg'),submenu.locator('.am-select-check svg'),qwen.locator('.am-harness-arrow svg')
@@ -164,11 +175,20 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.ok(await qwen.evaluate(row=>row.closest('.am-draft-model-options').clientWidth-row.clientWidth>=8),'leave room between the arrow and the scrollbar');
     const gap=Math.max(parentBounds.x-subBounds.x-subBounds.width,subBounds.x-parentBounds.x-parentBounds.width);
     assert.ok(gap>=0&&gap<=5,'the harness menu should be immediately next to the model menu');
-    await submenu.getByRole('menuitemradio',{name:'OpenCode'}).click();
+    const hintBounds=await tooltip.boundingBox();
+    assert.ok(hintBounds.x+hintBounds.width<=subBounds.x||hintBounds.x>=subBounds.x+subBounds.width||
+      hintBounds.y+hintBounds.height<=subBounds.y||hintBounds.y>=subBounds.y+subBounds.height);
+    const external=submenu.getByRole('menuitemradio',{name:'OpenCode'});
+    await external.hover();
+    await tooltip.waitFor({state:'hidden'});
+    await external.click();
     assert.equal(await trigger.textContent(),'Kotel Qwen3-4B-Q4_K_M (OpenCode Harness)');
     assert.equal(await modelMenu.isVisible(),false);
     await trigger.click();
     await draftSearch.fill('Qwen3');
+    await qwen.hover();
+    await submenu.waitFor();
+    await tooltip.filter({hasText:'Харнесс — OpenCode'}).waitFor();
     await draftSearch.press('ArrowDown');
     await page.keyboard.press('ArrowRight');
     await submenu.waitFor();
