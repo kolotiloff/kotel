@@ -115,40 +115,67 @@ const projectGrader = `
 const vm=require("node:vm");
 for(const [expr,expected] of tests){
 let ok=false;
-try{ok=vm.runInNewContext(src+"\n;JSON.stringify("+expr+")",Object.create(null),{timeout:300,contextCodeGeneration:{strings:false,wasm:false},microtaskMode:"afterEvaluate"})===expected;}catch{}
+try{ok=vm.runInNewContext(src+"\n;JSON.stringify("+expr+")",Object.create(null),{timeout:300,contextCodeGeneration:{strings:false,wasm:false},microtaskMode:"afterEvaluate"})===expected;}catch{process.stdout.write("E");continue;}
 process.stdout.write(ok?"1":"0");
 }`
 
-func (f projectCase) grade(ctx context.Context, node, work string, files map[string]string) (string, bool, error) {
+// Report counts only. Never export a generated file name, source, exception
+// message or a withheld expression through the outer task.
+type projectDiagnostics struct {
+	Unexpected int   `json:"unexpected_entries"`
+	Changed    int   `json:"changed_fixed"`
+	Invalid    int   `json:"invalid_required"`
+	Exceptions []int `json:"exceptions,omitempty"`
+}
+
+func (d projectDiagnostics) intact() bool {
+	return d.Unexpected == 0 && d.Changed == 0 && d.Invalid == 0
+}
+
+func (f projectCase) grade(ctx context.Context, node, work string, files map[string]string) (string, projectDiagnostics, error) {
+	var d projectDiagnostics
+	root, err := os.Lstat(work)
+	if err != nil || !root.IsDir() {
+		d.Invalid = len(files)
+		return "00000000", d, err
+	}
 	entries, err := os.ReadDir(work)
 	if err != nil {
-		return "", false, err
+		return "", d, err
 	}
-	intact := len(entries) == len(files)
+	for _, entry := range entries {
+		if _, ok := files[entry.Name()]; !ok {
+			d.Unexpected++
+		}
+	}
 	var src strings.Builder
 	for _, name := range []string{"helper.js", "main.js", "SPEC.md", "check.cmd", "check.cjs"} {
 		path := filepath.Join(work, name)
 		fi, e := os.Lstat(path)
 		if e != nil || !fi.Mode().IsRegular() || fi.Size() > 65536 {
-			return "00000000", false, nil
+			d.Invalid++
+			continue
 		}
 		b, e := os.ReadFile(path)
 		if e != nil {
-			return "", false, e
+			return "", d, e
 		}
 		if name == "helper.js" || name == "main.js" {
 			src.Write(b)
 			src.WriteByte('\n')
 		} else if string(b) != files[name] {
-			intact = false
+			d.Changed++
 		}
+	}
+	if d.Invalid > 0 {
+		return "00000000", d, nil
 	}
 	data, _ := json.Marshal([]any{src.String(), f.tests})
 	// Node 20 and early Node 22 expose the permission model under an
 	// experimental flag. Select a supported spelling before evaluating code.
 	flag, err := permissionFlag(ctx, node)
 	if err != nil {
-		return "", false, err
+		return "", d, err
 	}
 	cmd := exec.Command(node, flag, "--max-old-space-size=64", "-")
 	cmd.Dir = filepath.Dir(node)
@@ -159,7 +186,7 @@ func (f projectCase) grade(ctx context.Context, node, work string, files map[str
 	cmd.Stdout = &out
 	sub, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
-	if err = platform.RunChildGroup(sub, cmd); err != nil || out.Len() != len(f.tests) || strings.Trim(out.String(), "01") != "" {
+	if err = platform.RunChildGroup(sub, cmd); err != nil || out.Len() != len(f.tests) || strings.Trim(out.String(), "01E") != "" {
 		reason := "output"
 		if err != nil {
 			reason = "startup"
@@ -170,9 +197,14 @@ func (f projectCase) grade(ctx context.Context, node, work string, files map[str
 				break
 			}
 		}
-		return "", false, fmt.Errorf("Ошибка проверки (%s, %d)", reason, cmd.ProcessState.ExitCode())
+		return "", d, fmt.Errorf("Ошибка проверки (%s, %d)", reason, cmd.ProcessState.ExitCode())
 	}
-	return out.String(), intact, nil
+	for i, ch := range out.Bytes() {
+		if ch == 'E' {
+			d.Exceptions = append(d.Exceptions, i+1)
+		}
+	}
+	return strings.ReplaceAll(out.String(), "E", "0"), d, nil
 }
 
 func permissionFlag(ctx context.Context, node string) (string, error) {
@@ -241,9 +273,9 @@ func runProject(ctx context.Context, o RunOptions, j *SessionJournal, r RunResul
 			return r, err
 		}
 	}
-	if bits, intact, e := f.grade(ctx, node, work, files); e != nil {
+	if bits, baseline, e := f.grade(ctx, node, work, files); e != nil {
 		return r, e
-	} else if !intact || bits[:2] != "00" {
+	} else if !baseline.intact() || bits[:2] != "00" {
 		return r, errors.New("Не прошла проверка исходного проекта")
 	}
 	const call = "project-check"
@@ -256,6 +288,7 @@ func runProject(ctx context.Context, o RunOptions, j *SessionJournal, r RunResul
 	trial := projectTrialOptions(o, work, root)
 	probe := checkWindowsWorkspace(ctx, trial, r.Model)
 	tools := make(map[string]int)
+	pending := make(map[string]string)
 	var mu sync.Mutex
 	var peak int64
 	var commands, failed int
@@ -264,6 +297,18 @@ func runProject(ctx context.Context, o RunOptions, j *SessionJournal, r RunResul
 		defer mu.Unlock()
 		if e.Telemetry != nil {
 			peak = max(peak, e.Telemetry.ContextUsed)
+		}
+		if e.Type == "command_start" && (trial.Snapshot.Agent.Harness == "" || trial.Snapshot.Agent.Harness == "kotel") {
+			name, args, _ := strings.Cut(e.Text, " ")
+			switch name {
+			case "read_file", "list_files", "grep", "edit_file", "write_file":
+				pending[e.Title] = name
+			case "run_command":
+				if check, _ := reviewCommand(args); check {
+					name = "check_command"
+				}
+				pending[e.Title] = name
+			}
 		}
 		if e.Type == "command_progress" {
 			fields := strings.Split(e.Description, ":")
@@ -280,6 +325,13 @@ func runProject(ctx context.Context, o RunOptions, j *SessionJournal, r RunResul
 		}
 		if e.Type == "command_end" {
 			commands++
+			if action, ok := pending[e.Title]; ok {
+				delete(pending, e.Title)
+				if e.Text == "failed" {
+					action += "_error"
+				}
+				tools[action]++
+			}
 			if e.Text == "failed" {
 				failed++
 			}
@@ -292,7 +344,8 @@ func runProject(ctx context.Context, o RunOptions, j *SessionJournal, r RunResul
 	timedOut := errors.Is(sub.Err(), context.DeadlineExceeded)
 	cancel()
 	r.Steps, r.Usage = result.Steps, result.Usage
-	bits, intact, gradeErr := f.grade(ctx, node, work, files)
+	bits, diagnostics, gradeErr := f.grade(ctx, node, work, files)
+	intact := gradeErr == nil && diagnostics.intact()
 	harness := o.Snapshot.Agent.Harness
 	if harness == "" {
 		harness = "kotel"
@@ -311,13 +364,13 @@ func runProject(ctx context.Context, o RunOptions, j *SessionJournal, r RunResul
 		d := time.Since(t).Milliseconds()
 		r.Usage.Add(repaired.Usage)
 		r.Steps += repaired.Steps
-		final, unchanged, g := f.grade(ctx, node, work, files)
-		extra = map[string]any{"checks": final, "intact": unchanged, "steps": repaired.Steps, "usage": repaired.Usage, "elapsed_ms": d, "completed": e == nil && g == nil && repaired.Completed}
+		final, after, g := f.grade(ctx, node, work, files)
+		extra = map[string]any{"checks": final, "intact": g == nil && after.intact(), "diagnostics": after, "steps": repaired.Steps, "usage": repaired.Usage, "elapsed_ms": d, "completed": e == nil && g == nil && repaired.Completed}
 		if e != nil || g != nil {
 			runErr = errors.New("дополнительная проверка прервана")
 		}
 	}
-	report, _ := json.Marshal(map[string]any{"case": f.name, "tools": tools, "mxc": probe, "peak": peak, "commands": commands, "failed_commands": failed, "extra": extra, "harness": harness, "version": o.HarnessVersion, "model": r.Model, "context": o.Snapshot.Endpoint.ContextWindow, "steps": result.Steps, "compactions": result.Compactions, "reviews": result.ReviewReminders, "elapsed_ms": elapsed, "usage": result.Usage, "checks": bits, "intact": intact, "completed": result.Completed && runErr == nil, "failure": result.Failure, "timeout": timedOut})
+	report, _ := json.Marshal(map[string]any{"case": f.name, "tools": tools, "mxc": probe, "peak": peak, "commands": commands, "failed_commands": failed, "extra": extra, "harness": harness, "version": o.HarnessVersion, "model": r.Model, "context": o.Snapshot.Endpoint.ContextWindow, "steps": result.Steps, "compactions": result.Compactions, "reviews": result.ReviewReminders, "elapsed_ms": elapsed, "usage": result.Usage, "checks": bits, "intact": intact, "diagnostics": diagnostics, "completed": result.Completed && runErr == nil, "failure": result.Failure, "timeout": timedOut})
 	r.FinalText = string(report)
 	if runErr != nil || gradeErr != nil || !result.Completed {
 		emit(Event{Type: "command_end", Title: call, Text: "failed", Model: r.Model})

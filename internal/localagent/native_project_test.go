@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -56,9 +57,9 @@ func TestProjectChecks(t *testing.T) {
 				write(n, s)
 			}
 			grade := func(want bool, pristine bool) {
-				bits, ok, err := f.grade(context.Background(), node, dir, files)
-				if err != nil || ok != pristine || len(bits) != 8 || (want && bits != "11111111") || (!want && bits[:2] != "00") {
-					t.Fatal(bits, ok, err)
+				bits, diag, err := f.grade(context.Background(), node, dir, files)
+				if err != nil || diag.intact() != pristine || len(bits) != 8 || (want && bits != "11111111") || (!want && bits[:2] != "00") {
+					t.Fatal(bits, diag, err)
 				}
 			}
 			grade(false, true)
@@ -118,4 +119,46 @@ func TestWorkspaceProbeStatus(t *testing.T) {
 			t.Fatal(got)
 		}
 	}
+}
+
+func TestProjectGradeDiagnostics(t *testing.T) {
+	node := NodeTool("node")
+	if node == "" {
+		t.Skip("Node required for acceptance checks")
+	}
+	f := projectCases[projectCommand+"build"]
+	files := f.files(node)
+	dir := t.TempDir()
+	write := func(name, data string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, data := range files {
+		write(name, data)
+	}
+	write("main.js", "function solve(){ throw new Error('private') }")
+	write("helper.js", "function normalize(){return {a:[]}}")
+	write("scratch.js", "private")
+	check := func(want projectDiagnostics) {
+		t.Helper()
+		bits, got, err := f.grade(context.Background(), node, dir, files)
+		if err != nil || bits != "00000000" || got.intact() || !reflect.DeepEqual(got, want) {
+			t.Fatalf("bits %s diagnostics %+v error %v", bits, got, err)
+		}
+	}
+	// A returned value mismatch and a thrown error both fail a check.
+	d := projectDiagnostics{Unexpected: 1, Exceptions: []int{2, 4, 5, 6, 7, 8}}
+	check(d)
+	write("check.cjs", "changed")
+	d.Changed = 1
+	check(d)
+	// A missing file and an extra entry can leave the total count unchanged.
+	if err := os.Remove(filepath.Join(dir, "SPEC.md")); err != nil {
+		t.Fatal(err)
+	}
+	check(projectDiagnostics{Unexpected: 1, Changed: 1, Invalid: 1})
+	write("helper.js", strings.Repeat("x", 65537))
+	check(projectDiagnostics{Unexpected: 1, Changed: 1, Invalid: 2})
 }
