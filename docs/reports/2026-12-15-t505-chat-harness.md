@@ -77,3 +77,27 @@ For a task on this worker using a network model, the sidebar uses the host ID fr
 - Go vet took 1.809 s, selected core race tests took 25.341 s, and the local UI race suite took 24.330 s. The full repository suite was run earlier in the session as recorded under preview 302.
 - Signed Mac preview 304 from `4bfb088` took 43.258 s to build. The running window and background client were verified. The client reconnected with an unchanged reservation digest. Restored the idle local on-demand model after the switch. A read-only comparison of two completed tasks against the paired roster took 0.422 s. The first had no separate source. The second matched the remote peer. No new model task was sent.
 - Final project, sidebar, agent limits, settings and narrow layout checks passed in Chromium (72.481 s) and WebKit (80.517 s).
+
+## Computers, models and a separate agent host
+
+Private preview 305 (`7ba0d47`) groups providers under each computer and lists Kotel first. A selected agent host is pinned separately from the project. The first experimental personal-network path uses the registered cloud Codex installation with sharing disabled by default. The local Codex CLI harness is a different installation. Unavailable cloud choices explain their requirements. Older clients can continue using same-computer routes.
+
+The isolated paired trials ran the real 0.177.3 executable against a scripted local provider. The workspace had no Codex installation. Read, edit, command and report ran against the project. The same-named file on the agent host stayed intact. Both directions accounted for the scripted 100 output tokens. The direct trial took 0.96 s (2.007 s including the fixture) and the forwarded trial 1.78 s (3.846 s including the fixture). These timings exclude real cloud inference. Disconnect and restore checks took 3.829 s in Chromium and 5.634 s in WebKit. No live account, remote deployment or Windows desktop acceptance. Other cloud adapters, account limits, long-session continuity and attachments remain open.
+
+The baseline and intermediate repository checks took 15 min 5.17 s and 15 min 14.74 s. A further repository check before the final policy and order edits took 15 min 11.10 s. The preview 305 focused race checks took 140.26 s with a short socket directory, following a path length failure. Vet took 2.085 s. Mac and Windows package builds took 82.24 s and 18.524 s respectively. The Mac switch took 2.535 s.
+
+## Model order
+
+Preview 306 (`e213686`) follows ordered endpoint IDs instead of the first saved agent for a model. Previously a used network binding could appear before unused models regardless of their order on the source. The local default follows database insertion order. A legacy host still supplies its own list, which may be alphabetical. Drag a model's text or use Alt+Arrow in Settings → Models to override the list per computer. A remote override is private to the viewer. A new endpoint follows the saved rows.
+
+The store test reopened the database after a manual change, rename and insert. Duplicate, incomplete and unknown-source requests were rejected. Two isolated clients verified owner propagation and independent viewer order in 7.505 s including compilation and the store test. A WebKit inventory replay took 1.040 s. Searching for Codex included three local models offering the Codex CLI harness and five disabled cloud choices in the selected peer group. The cloud count was checked within its provider. The live Mac inventory showed the smaller model first even while the second model was loaded.
+
+| Desktop check, seconds | 305 Chromium | 305 WebKit | 306 Chromium | 306 WebKit |
+|---|---:|---:|---:|---:|
+| Composer and picker | 3.567 | 5.360 | 3.858 | 5.568 |
+| Project split, settings and statistics | 72.794 | 82.945 | 75.891 | 86.787 |
+| Task panes | 17.176 | 22.081 | 22.978 | 30.797 |
+| Workspace | 2.469 | 3.467 | 4.642 | 6.891 |
+| Benchmark UI and harness settings | 35.511 | 38.543 | 35.572 | 38.842 |
+
+Both engines passed the 306 picker, keyboard reorder and drag checks. Final vet took 2.593 s and the targeted UI, supervisor and core race checks took 117.02 s. Signed arm64 Mac and amd64 Windows packages passed verification in 79.35 s and 31.850 s. The private Mac switch took 4.075 s. The window and background client both reported 306, the broker reconnected, the reservation digest stayed unchanged and the idle Qwen 3 model was restored. The Windows package was not deployed. The paired client remains on 296. No public release.

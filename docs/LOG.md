@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-15 — T-505 and T-506 — Model order and separate project tools
+
+Codex grouped the picker by machine and added persistent model order. The opt-in Codex path passed isolated two-client trials with scripted inference. The live network still needs compatible installations. See [timings and limits](reports/2026-12-15-t505-chat-harness.md) and [working order](HANDOFF.md#current-state). PR #400.
+
 ## 2026-12-15 — T-505 — Model-first local chat picker
 
 Codex grouped local routes, moved launch settings to the Harness header, and tested direct selection, shared-model submission and continuations. See [verification and parameter timings](reports/2026-12-15-t505-chat-harness.md). PR #400 adds separate Computers, Agents and Models sections and a nested reasoning menu. Follow-up previews added source filters, local-first model lists, grouped limits and a separate model host in the sidebar. T-506 tracks independent agent placement.
