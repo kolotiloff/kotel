@@ -32,6 +32,8 @@ type netState struct {
 	// fullNoted are mailboxes already reported as full, so the journal does
 	// not repeat the same line every round (T-174).
 	fullNoted map[string]bool
+	// Owned only by runNetwork. Nested sends share one package budget.
+	yieldedPart bool
 }
 
 func firstProblem(parts ...string) string {
@@ -163,9 +165,52 @@ func (s *Supervisor) runNetwork(ctx context.Context, interval time.Duration) {
 		go func() { defer watchDone.Done(); s.watchRoster(rosterCtx, networkInterval*peersEvery) }()
 		defer cancel()
 	}
+	handleWatch := func(result watchResult) {
+		err := result.err
+		inboxReady = nil
+		if errors.Is(err, broker.ErrNoInboxWatch) {
+			// A broker can be upgraded without changing this network.
+			retryWatchAt = time.Now().Add(time.Minute)
+		}
+		if err != nil {
+			// Ordinary polling continues after a watch error. Transient
+			// failures retry the watch on the next regular round.
+			return
+		}
+		var acknowledge broker.Network
+		if current, ok := s.server.Network(); ok && current == watched {
+			var problem string
+			if len(result.messages) == 0 {
+				problem = s.exchangeNetworkMessages(ctx, current)
+			} else {
+				problem = s.applyInbox(ctx, current, result.messages)
+				if problem == "" {
+					acknowledge = current
+					problem = s.sendNetworkReplies(ctx, current, "")
+				}
+			}
+			s.setNetworkProblem(problem)
+		}
+		// A failing apply must not spin on the same durable message.
+		if s.networkProblem() == "" {
+			refreshWatch(acknowledge)
+		}
+	}
 	streaming := fullRound()
 	refreshWatch(broker.Network{})
 	for {
+		// After an upload, consume an already buffered reply before
+		// another tick or wake can start a second long upload.
+		yielded := s.net.yieldedPart
+		s.net.yieldedPart = false
+		if yielded && ctx.Err() == nil {
+			select {
+			case result := <-inboxReady:
+				handleWatch(result)
+				continue
+			default:
+			}
+		}
 		select {
 		case <-ctx.Done():
 			return
@@ -185,35 +230,7 @@ func (s *Supervisor) runNetwork(ctx context.Context, interval time.Duration) {
 				}
 			}
 		case result := <-inboxReady:
-			err := result.err
-			inboxReady = nil
-			if errors.Is(err, broker.ErrNoInboxWatch) {
-				// A broker can be upgraded without changing this network.
-				retryWatchAt = time.Now().Add(time.Minute)
-			}
-			if err != nil {
-				// Ordinary polling continues after a watch error. Transient
-				// failures retry the watch on the next regular round.
-				continue
-			}
-			var acknowledge broker.Network
-			if current, ok := s.server.Network(); ok && current == watched {
-				var problem string
-				if len(result.messages) == 0 {
-					problem = s.exchangeNetworkMessages(ctx, current)
-				} else {
-					problem = s.applyInbox(ctx, current, result.messages)
-					if problem == "" {
-						acknowledge = current
-						problem = s.sendNetworkReplies(ctx, current, "")
-					}
-				}
-				s.setNetworkProblem(problem)
-			}
-			// A failing apply must not spin on the same durable message.
-			if s.networkProblem() == "" {
-				refreshWatch(acknowledge)
-			}
+			handleWatch(result)
 		case <-stream.C:
 			if !streaming {
 				continue
@@ -245,6 +262,7 @@ func (s *Supervisor) runNetwork(ctx context.Context, interval time.Duration) {
 // a delivery retry the broker and the receiver deduplicate, never a second
 // start, answer or cancel.
 func (s *Supervisor) networkRound(ctx context.Context) {
+	s.net.yieldedPart = false
 	if s.server == nil {
 		s.setNetworkProblem(s.answerUpdateRequests(""))
 		return
@@ -509,6 +527,12 @@ func (s *Supervisor) sendOutbox(ctx context.Context, n broker.Network) string {
 }
 
 func (s *Supervisor) flushOutbox(ctx context.Context, n broker.Network, rounds int) string {
+	// A periodic fetch, its responses and the shared task list can each
+	// flush in the same turn. Re-arm the wake if a later poll consumed it.
+	if s.net.yieldedPart {
+		s.wakeTaskOutbox()
+		return ""
+	}
 	// A mailbox aimed at a computer that has left is not kept forever, and
 	// it does not stop this computer from reporting its agents (T-173, T-174).
 	if retired, recipients, err := s.store.ReleaseAbsentOutbox(time.Now()); err != nil {
@@ -593,6 +617,7 @@ func (s *Supervisor) flushOutbox(ctx context.Context, n broker.Network, rounds i
 			}
 		}
 		if more && !fullNow {
+			s.net.yieldedPart = true
 			// Yield to the inbox and wakes between chunks. Keep the sole sender
 			// and do not spin on a full or failed mailbox.
 			if problem == "" {
