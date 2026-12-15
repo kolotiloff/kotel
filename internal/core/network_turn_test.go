@@ -60,3 +60,17 @@ func TestDeliveryTurnVersionProbe(t *testing.T) {
 		}
 	}
 }
+
+func TestDuringPackageUpload(t *testing.T) {
+	for _, barrier := range []NetOutgoing{
+		{kind: packagePart},
+		{kind: "update_cancel_request"},
+		{kind: "unknown"},
+		{kind: "event", task: "upd-p0000000000000000"},
+	} {
+		batch := []NetOutgoing{{kind: "agent_version_request"}, {kind: "cancel", task: "task"}, barrier, {kind: "start"}}
+		if got := DuringPackageUpload(batch); len(got) != 2 || got[0].kind != "agent_version_request" || got[1].kind != "cancel" {
+			t.Fatalf("barrier %s: %v", barrier.kind, got)
+		}
+	}
+}

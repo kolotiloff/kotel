@@ -3,6 +3,7 @@ package supervisor
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -35,7 +36,10 @@ type netState struct {
 	// not repeat the same line every round (T-174).
 	fullNoted map[string]bool
 	// Owned only by runNetwork. Nested sends share one package budget.
-	yieldedPart bool
+	yieldedPart  bool
+	uploadDone   chan partReceipt
+	uploadActive bool
+	fullUploads  []string
 }
 
 func firstProblem(parts ...string) string {
@@ -114,6 +118,15 @@ func (s *Supervisor) peerName(id string) string {
 
 // runNetwork exchanges task messages with the network until ctx ends.
 func (s *Supervisor) runNetwork(ctx context.Context, interval time.Duration) {
+	// Only the network loop selects rows and applies receipts. One package
+	// HTTP request can wait independently of control sends and the inbox.
+	s.net.uploadDone = make(chan partReceipt, 1)
+	defer func() {
+		if s.net.uploadActive {
+			s.finishPart(<-s.net.uploadDone)
+		}
+		s.net.uploadDone = nil
+	}()
 	regular := time.NewTicker(interval)
 	defer regular.Stop()
 	stream := time.NewTicker(networkStreamInterval)
@@ -245,7 +258,10 @@ func (s *Supervisor) runNetwork(ctx context.Context, interval time.Duration) {
 		select {
 		case <-ctx.Done():
 			return
+		case result := <-s.net.uploadDone:
+			s.finishPart(result)
 		case <-regular.C:
+			s.net.fullUploads = nil
 			streaming = fullRound()
 			refreshWatch(broker.Network{})
 		case <-s.networkWake:
@@ -579,13 +595,17 @@ func (s *Supervisor) flushOutbox(ctx context.Context, n broker.Network, rounds i
 	// go, each recipient's in order (audit 2026-11-09). Its messages are
 	// left out of the next batch, so however many wait for it, they never
 	// hold back the others (T-137).
-	var full []string
+	full := slices.Clone(s.net.fullUploads)
 	problem := ""
 	for round := 0; round < rounds; round++ {
 		const batchSize = broker.SendBatchLimit
 		pending, more, err := s.store.NetDeliveryTurn(n.BrokerID, batchSize, full)
 		if err != nil {
 			return "очередь сообщений не читается: " + err.Error()
+		}
+		if s.net.uploadActive {
+			pending = core.DuringPackageUpload(pending)
+			more = false // the receipt will wake the next package turn
 		}
 		if len(pending) == 0 {
 			return problem
@@ -597,58 +617,33 @@ func (s *Supervisor) flushOutbox(ctx context.Context, n broker.Network, rounds i
 				index++
 				continue
 			}
+			if m.IsPackagePart() && s.net.uploadDone != nil {
+				s.startPart(ctx, n, m)
+				return problem
+			}
 			messages := queuedForRecipient(pending[index:])
 			confirmed, err := s.server.SendQueued(ctx, n, m.To, messages)
 			for _, sent := range pending[index : index+confirmed] {
-				if desc, progress := core.NetDescribe(sent.Body); !progress {
-					journal.Printf("sent to %s: %s", s.peerName(sent.To), desc)
-				}
-				if saveErr := s.store.NetDeliverySent(sent); saveErr != nil {
-					return "очередь сообщений не обновлена: " + saveErr.Error()
+				if p := s.recordDelivery(sent, nil); p != "" {
+					return p
 				}
 			}
-			if confirmed > 0 {
-				s.net.mu.Lock()
-				delete(s.net.fullNoted, m.To)
-				s.net.mu.Unlock()
-				index += confirmed
-			}
+			index += confirmed
 			if err == nil {
 				continue
 			}
+			if errors.Is(err, broker.ErrNetworkChanged) {
+				return ""
+			}
 			m = pending[index]
 			index++
-			desc, _ := core.NetDescribe(m.Body)
-			switch {
-			case errors.Is(err, broker.ErrRecipient), errors.Is(err, broker.ErrBadMessage):
-				// Sending it again now cannot help: a reply about another
-				// computer's task waits for that computer (T-146); anything
-				// else is dropped, never retried.
-				journal.Printf("not delivered (a task reply waits for that computer, anything else is dropped): to %s: %s: %v", s.peerName(m.To), desc, err)
-				err = s.store.NetDeliveryRefused(m)
-			case errors.Is(err, broker.ErrNetworkChanged):
-				return ""
-			case errors.Is(err, broker.ErrMailboxFull):
-				s.net.mu.Lock()
-				if s.net.fullNoted == nil {
-					s.net.fullNoted = map[string]bool{}
-				}
-				first := !s.net.fullNoted[m.To]
-				s.net.fullNoted[m.To] = true
-				s.net.mu.Unlock()
-				if first {
-					journal.Printf("mailbox of %s is full; its messages wait, first: %s", s.peerName(m.To), desc)
-				}
+			p := s.recordDelivery(m, err)
+			if errors.Is(err, broker.ErrMailboxFull) {
 				full = append(full, m.To)
 				fullNow = true
-				problem = "задачи не отправлены: " + err.Error()
-				continue
-			default:
-				journal.Printf("send failed, kept for the next round: to %s: %s: %v", s.peerName(m.To), desc, err)
-				return "задачи не отправлены: " + err.Error()
-			}
-			if err != nil {
-				return "очередь сообщений не обновлена: " + err.Error()
+				problem = p
+			} else if p != "" {
+				return p
 			}
 		}
 		if more && !fullNow {
@@ -682,7 +677,7 @@ func queuedForRecipient(pending []core.NetOutgoing) []broker.OutgoingMessage {
 	var batch []broker.OutgoingMessage
 	bytes := 0
 	for _, m := range pending {
-		if m.To != pending[0].To || len(batch) == broker.SendBatchLimit {
+		if m.To != pending[0].To || len(batch) == broker.SendBatchLimit || len(batch) > 0 && m.IsPackagePart() {
 			break
 		}
 		bytes += len(m.OpID) + len(m.Body) + 64
@@ -770,6 +765,12 @@ func (s *Supervisor) applyInbox(ctx context.Context, n broker.Network, messages 
 			continue
 		}
 		if desc, progress := core.NetDescribe(m.Body); !progress {
+			if strings.HasPrefix(desc, "agent_version ") || strings.HasPrefix(desc, "agent_version_request ") {
+				if held, local, ok := m.DeliveryTiming(); ok && held <= 2*time.Minute && local <= 2*time.Minute {
+					// Older brokers round enqueue times down to a second.
+					desc += fmt.Sprintf(" broker wait <=%dms local inbox %dms", held.Milliseconds()+1, local.Milliseconds())
+				}
+			}
 			journal.Printf("received from %s: %s", s.peerName(m.From), desc)
 		}
 		if err := s.store.ApplyNet(n.BrokerID, core.NetIncoming{Seq: m.Seq, From: m.From, OpID: m.OpID, Body: m.Body}); err != nil {
@@ -796,6 +797,83 @@ func (s *Supervisor) applyInbox(ctx context.Context, n broker.Network, messages 
 	if messages[len(messages)-1].Seq > cursor {
 		s.wakeTaskDispatch()
 		s.notifyWindowChanges()
+	}
+	return ""
+}
+
+type partReceipt struct {
+	network broker.Network
+	message core.NetOutgoing
+	err     error
+}
+
+func (s *Supervisor) startPart(ctx context.Context, n broker.Network, m core.NetOutgoing) {
+	done := s.net.uploadDone
+	s.net.uploadActive = true
+	go func() {
+		done <- partReceipt{n, m, s.server.Send(ctx, n, m.To, m.OpID, m.Body)}
+	}()
+}
+
+func (s *Supervisor) finishPart(r partReceipt) {
+	s.net.uploadActive = false
+	if errors.Is(r.err, broker.ErrNetworkChanged) {
+		return
+	}
+	current, ok := s.server.Network()
+	if !ok || current != r.network {
+		return
+	}
+	if problem := s.recordDelivery(r.message, r.err); problem != "" {
+		s.setNetworkProblem(problem)
+		if errors.Is(r.err, broker.ErrMailboxFull) {
+			// Leave this recipient out until the regular tick, and let
+			// other computers continue immediately.
+			s.net.fullUploads = append(s.net.fullUploads, r.message.To)
+			s.wakeTaskOutbox()
+		}
+		return
+	}
+	s.net.yieldedPart = true
+	s.wakeTaskOutbox()
+}
+
+// Only confirmed operations leave the durable queue. An ambiguous transport
+// error retains the operation ID for the broker's normal replay protection.
+func (s *Supervisor) recordDelivery(m core.NetOutgoing, err error) string {
+	switch {
+	case err == nil:
+		if desc, progress := core.NetDescribe(m.Body); !progress {
+			journal.Printf("sent to %s: %s", s.peerName(m.To), desc)
+		}
+		err = s.store.NetDeliverySent(m)
+		s.net.mu.Lock()
+		delete(s.net.fullNoted, m.To)
+		s.net.mu.Unlock()
+	case errors.Is(err, broker.ErrRecipient), errors.Is(err, broker.ErrBadMessage):
+		desc, _ := core.NetDescribe(m.Body)
+		journal.Printf("not delivered (a task reply waits for that computer, anything else is dropped): to %s: %s: %v", s.peerName(m.To), desc, err)
+		err = s.store.NetDeliveryRefused(m)
+	case errors.Is(err, broker.ErrMailboxFull):
+		s.net.mu.Lock()
+		if s.net.fullNoted == nil {
+			s.net.fullNoted = map[string]bool{}
+		}
+		first := !s.net.fullNoted[m.To]
+		s.net.fullNoted[m.To] = true
+		s.net.mu.Unlock()
+		if first {
+			desc, _ := core.NetDescribe(m.Body)
+			journal.Printf("mailbox of %s is full; its messages wait, first: %s", s.peerName(m.To), desc)
+		}
+		return "задачи не отправлены: " + err.Error()
+	default:
+		desc, _ := core.NetDescribe(m.Body)
+		journal.Printf("send failed, kept for the next round: to %s: %s: %v", s.peerName(m.To), desc, err)
+		return "задачи не отправлены: " + err.Error()
+	}
+	if err != nil {
+		return "очередь сообщений не обновлена: " + err.Error()
 	}
 	return ""
 }

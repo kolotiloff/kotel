@@ -54,6 +54,7 @@ type Message struct {
 	Body          json.RawMessage `json:"body"`
 	At            string          `json:"at"`
 	localEnqueued time.Time
+	localReceived time.Time
 }
 
 // EnqueuedTime gives request expiry a local time base, including time
@@ -63,6 +64,16 @@ func (m Message) EnqueuedTime() (time.Time, error) {
 		return m.localEnqueued, nil
 	}
 	return time.Parse(time.RFC3339Nano, m.At)
+}
+
+// DeliveryTiming separates broker residence from waiting in the local
+// inbox. The transport between those samples is not measured. Never use
+// the receiving clock to subtract a timestamp from another computer.
+func (m Message) DeliveryTiming() (brokerWait, localWait time.Duration, ok bool) {
+	if m.localReceived.IsZero() {
+		return 0, 0, false
+	}
+	return m.localReceived.Sub(m.localEnqueued), time.Since(m.localReceived), true
 }
 
 func alignInboxClock(msgs []Message, serverTime string) {
@@ -75,6 +86,9 @@ func alignInboxClock(msgs []Message, serverTime string) {
 		at, err := time.Parse(time.RFC3339Nano, msgs[i].At)
 		if err == nil {
 			msgs[i].localEnqueued = received.Add(-max(time.Duration(0), sent.Sub(at)))
+			if !sent.Before(at) {
+				msgs[i].localReceived = received
+			}
 		}
 	}
 }
@@ -168,7 +182,7 @@ func (b *Broker) Send(from, to, opID string, body []byte) error {
 	if pending >= maxPendingPerSender {
 		return ErrMailboxFull
 	}
-	if _, err := tx.Exec(`INSERT INTO messages(sender,recipient,op_id,body,created_at) VALUES (?,?,?,?,?)`, from, to, opID, string(body), b.now().UTC().Format(time.RFC3339)); err != nil {
+	if _, err := tx.Exec(`INSERT INTO messages(sender,recipient,op_id,body,created_at) VALUES (?,?,?,?,?)`, from, to, opID, string(body), b.now().UTC().Format(time.RFC3339Nano)); err != nil {
 		return err
 	}
 	changed, err := recordUpdateOp(tx, from, to, opID, b.now().Unix())

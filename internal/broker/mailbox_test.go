@@ -435,6 +435,10 @@ func TestMailboxAgeAcrossClockSkew(t *testing.T) {
 			t.Fatal(polled, err)
 		}
 		for _, msg := range []Message{watched[0], polled[0]} {
+			brokerWait, localWait, ok := msg.DeliveryTiming()
+			if !ok || brokerWait != 40*time.Second || localWait < 0 {
+				t.Fatalf("delivery timing with %v skew: %v %v %v", skew, brokerWait, localWait, ok)
+			}
 			sent, err := msg.EnqueuedTime()
 			if age := time.Since(sent); err != nil || age < 39*time.Second || age > 42*time.Second {
 				t.Errorf("age with %v skew: %v %v", skew, age, err)
@@ -468,5 +472,15 @@ func TestBatchStopsAtMailboxQuota(t *testing.T) {
 	}
 	if n, err := sender.SendQueued(ctx(t), sn, rn.Self, msgs); n != 2 || err != nil {
 		t.Fatal(n, err)
+	}
+}
+
+func TestUnknownDeliveryTiming(t *testing.T) {
+	for _, clock := range []string{"", "invalid", "2026-12-14T00:00:00Z"} {
+		batch := []Message{{At: "2026-12-15T00:00:00Z"}}
+		alignInboxClock(batch, clock)
+		if _, _, ok := batch[0].DeliveryTiming(); ok {
+			t.Errorf("accepted invalid clock %q", clock)
+		}
 	}
 }

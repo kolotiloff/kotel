@@ -319,6 +319,20 @@ func (s *Store) netUndeliverable(seq int64, opID, broker, recipient string) erro
 
 // ---- receiving ----
 
+// IsPackagePart identifies the one frame that may be uploaded independently.
+func (m NetOutgoing) IsPackagePart() bool { return m.kind == packagePart }
+
+// DuringPackageUpload keeps the same barriers as deliveryTurn even if the
+// original row disappears (for example after a local cancellation).
+func DuringPackageUpload(batch []NetOutgoing) []NetOutgoing {
+	for i, m := range batch {
+		if IsPackageUpdate(m.task) || !canPassPackagePart(m.kind) {
+			return batch[:i]
+		}
+	}
+	return batch
+}
+
 // NetDeliveryTurn keeps NetPendingExcept's durable identities. A transfer
 // window can exceed a broker batch. Only look past it when a chunk is
 // already at the head, and only let independent task and version frames overtake it.
