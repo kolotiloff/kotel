@@ -71,11 +71,12 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
           }
           peer.agents.push({agent:'local',models:['la-fixture','la-api','la-legacy','la-proxy']});
           peer.local_agents=[{id:'la-fixture',name:'Ревью',harness:'opencode'},
+            {id:'la-run-extra',name:'Pi',harness:'pi'},
             {id:'la-api',name:'Сервер',harness:'qwen-code',model:'api-model'},
             {id:'la-legacy',name:'Старая версия'},
             {id:'la-proxy',name:'Другая машина',network_endpoint:'net:host:ep',harness:'kotel'}];
           peer.local_models=[
-            {name:'Qwen3',model:'Qwen3-4B-Q4_K_M',engine:'llama.cpp',mode:'managed',memory_mode:'vram+kv-ram',context_window:65536,agent_ids:['la-fixture']},
+            {id:'qwen',name:'Qwen3',model:'Qwen3-4B-Q4_K_M',engine:'llama.cpp',mode:'managed',memory_mode:'vram+kv-ram',context_window:65536,agent_ids:['la-fixture','la-run-extra']},
             {name:'API',engine:'custom',mode:'remote',memory_mode:'vram',agent_ids:['la-api']},
             {name:'Legacy',engine:'llama.cpp',mode:'managed',agent_ids:['la-legacy']}];
         }
@@ -361,6 +362,16 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.match(await modelOption('Старая версия').getAttribute('aria-description'),/Харнесс — Нет данных.*Размещение — Нет данных.*Контекстное окно — Нет данных/s);
     await peerRow.click();
     assert.equal(await trigger.getAttribute('aria-description'),peerHint);
+    await trigger.click();
+    await peerRow.locator('.am-harness-arrow').click();
+    await submenu.getByRole('menuitemradio',{name:'Pi'}).click();
+    assert.equal(await model.inputValue(),'local:la-run-extra');
+    assert.match(await trigger.getAttribute('aria-description'),/Харнесс — Pi/);
+    await trigger.click();
+    await peerRow.locator('.am-harness-arrow').click();
+    await submenu.getByRole('menuitemradio',{name:'OpenCode'}).click();
+    assert.equal(await trigger.getAttribute('aria-description'),peerHint);
+    assert.equal(await computer.inputValue(),'pc1');
     await computer.selectOption('',{force:true});
     assert.match(await trigger.getAttribute('aria-description'),/Kotel Harness/);
 

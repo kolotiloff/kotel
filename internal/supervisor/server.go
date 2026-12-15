@@ -349,6 +349,7 @@ func (s *Supervisor) presence() (broker.Presence, error) {
 		}
 		p.Agents = append(p.Agents, pa)
 	}
+	p.LocalModels = s.buildPresenceLocalModels()
 	if localAgents, err := s.store.ListLocalAgents(); err == nil && len(localAgents) > 0 {
 		epByID := map[string]localagent.EndpointConfig{}
 		if eps, epErr := s.store.ListLocalEndpoints(); epErr == nil {
@@ -385,9 +386,13 @@ func (s *Supervisor) presence() (broker.Presence, error) {
 				ReadOnly:        la.ReadOnly,
 			})
 		}
-	}
-	if localModels := s.buildPresenceLocalModels(); len(localModels) > 0 {
-		p.LocalModels = localModels
+		var installed []string
+		for _, h := range s.harnesses(nil) {
+			if h.State == "installed" {
+				installed = append(installed, h.ID)
+			}
+		}
+		addPairedHarnesses(&p, localAgents, installed)
 	}
 	// A computer that joined before its window kept the joining name takes
 	// it now, instead of reporting the system's name over it (D-061).
@@ -492,4 +497,32 @@ func autoUpdateRefusal() string {
 		return "На Mac автообновление пока недоступно: программа обновляется кнопкой в окне."
 	}
 	return "Этот фоновый клиент не умеет обновляться сам: перезапустите его из окна программы."
+}
+
+// The broker limits the general model list to 12 selectors. The per-model
+// inventory also carries the choices for larger installations.
+func addPairedHarnesses(p *broker.Presence, agents []localagent.AgentConfig, installed []string) {
+	for i := range p.Agents {
+		a := &p.Agents[i]
+		if a.Agent != "local" {
+			continue
+		}
+		for _, choice := range core.PairedHarnessChoices(agents, installed) {
+			if len(p.LocalAgents) >= 32 {
+				return
+			}
+			for j := range p.LocalModels {
+				m := &p.LocalModels[j]
+				if m.ID != choice.EndpointID || !localagent.AllowsMyNetwork(m.ShareScope) || len(m.AgentIDs) >= 32 {
+					continue
+				}
+				p.LocalAgents = append(p.LocalAgents, broker.PresenceLocalAgent{ID: choice.ID, Name: choice.Name, Model: cmp.Or(choice.Model, m.Model), Endpoint: m.Name, Harness: choice.Harness})
+				m.AgentIDs = append(m.AgentIDs, choice.ID)
+				if len(a.Models) < 12 {
+					a.Models = append(a.Models, choice.ID)
+				}
+				break
+			}
+		}
+	}
 }

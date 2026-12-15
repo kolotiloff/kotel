@@ -603,3 +603,70 @@ func TestWindowModelSourceUsesSavedNetworkBinding(t *testing.T) {
 		t.Fatal("unknown source for old task")
 	}
 }
+
+func TestPairedHarnessChoices(t *testing.T) {
+	p := newNetPair(t)
+	startRemoteLocalAgent(t, p)
+	st := p.b.st
+	agents, err := st.ListLocalAgents()
+	if err != nil || len(agents) != 1 {
+		t.Fatal(err)
+	}
+	base := agents[0]
+	base.MaxSteps = 123
+	base.Instructions = "keep this"
+	if err := st.SaveLocalAgent(base); err != nil {
+		t.Fatal(err)
+	}
+	choices := PairedHarnessChoices([]localagent.AgentConfig{base}, []string{"pi", "pi", "unknown"})
+	if len(choices) != 1 {
+		t.Fatal(choices)
+	}
+	id := choices[0].ID
+	denied := func() {
+		t.Helper()
+		tx, e := st.db.Begin()
+		if e != nil {
+			t.Fatal(e)
+		}
+		defer tx.Rollback()
+		if _, err := buildLocalSnapshotTx(tx, id); err == nil {
+			t.Fatal("accepted unavailable choice")
+		}
+	}
+	denied()
+	ep, _, err := st.LocalEndpoint(base.EndpointID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ep.ShareScope = "my_network"
+	if err := st.SaveLocalEndpoint(ep); err != nil {
+		t.Fatal(err)
+	}
+	task, _, err := p.a.st.StartTask(StartTaskRequest{Project: "Game", OpID: "run-pi", Computer: "dev-b", Provider: "local", Model: id, Text: "inspect"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.carry(t, true)
+	mirror := p.mirror(t, task)
+	snap, err := st.LocalTaskLaunchSettings(mirror.ID)
+	if err != nil || snap.Agent.ID != id || snap.Agent.Harness != "pi" || snap.Agent.Instructions != base.Instructions || snap.Agent.MaxSteps != base.MaxSteps {
+		t.Fatal(err, snap.Agent)
+	}
+	if agents, e := st.ListLocalAgents(); e != nil || len(agents) != 1 || agents[0].Harness != "" {
+		t.Fatal("changed stored agents")
+	}
+	base.ReadOnly = true
+	if err := st.SaveLocalAgent(base); err != nil {
+		t.Fatal(err)
+	}
+	denied()
+	base.ReadOnly = false
+	if err := st.SaveLocalAgent(base); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveLocalAgent(localagent.AgentConfig{ID: "blocked", Name: "Blocked", EndpointID: ep.ID, Harness: "pi", Disabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	denied()
+}

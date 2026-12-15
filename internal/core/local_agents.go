@@ -1,6 +1,7 @@
 package core
 
 import (
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -525,7 +526,13 @@ func (s *Store) LocalAgent(id string) (localagent.AgentConfig, bool, error) {
 
 // ListLocalAgents returns all named local agents ordered by name.
 func (s *Store) ListLocalAgents() ([]localagent.AgentConfig, error) {
-	rows, err := s.db.Query(`
+	return listLocalAgents(s.db)
+}
+
+func listLocalAgents(q interface {
+	Query(string, ...any) (*sql.Rows, error)
+}) ([]localagent.AgentConfig, error) {
+	rows, err := q.Query(`
 		SELECT id, name, endpoint_id, model, read_only, effort,
 		       instructions, max_steps, step_timeout_s, harness, reasoning_effort, checks, disabled
 		FROM local_agents ORDER BY name, id
@@ -717,6 +724,42 @@ func (s *Store) SyncLocalProvider(cliPath string) error {
 	})
 }
 
+// PairedHarnessChoices provides task-only alternatives to an enabled native
+// binding. A saved pair (including a disabled one) always takes precedence.
+// The destination recomputes the opaque selector when it freezes the task.
+func PairedHarnessChoices(agents []localagent.AgentConfig, installed []string) []localagent.AgentConfig {
+	type pair struct{ endpoint, harness string }
+	used := map[pair]bool{}
+	ids := map[string]bool{}
+	for _, a := range agents {
+		used[pair{a.EndpointID, a.Harness}] = true
+		ids[a.ID] = true
+	}
+	var extra []localagent.AgentConfig
+	for _, a := range agents {
+		if a.Disabled || a.ReadOnly || a.Harness != "" && a.Harness != "kotel" {
+			continue
+		}
+		for _, h := range installed {
+			k := pair{a.EndpointID, h}
+			if _, ok := localagent.HarnessPackages[h]; !ok || used[k] {
+				continue
+			}
+			digest := sha256.Sum256([]byte(a.ID + "\x00" + a.EndpointID + "\x00" + a.Model + "\x00" + h))
+			id := fmt.Sprintf("la-run-%x", digest[:12])
+			if ids[id] {
+				continue
+			}
+			choice := a
+			choice.ID, choice.Harness, choice.ReasoningEffort = id, h, ""
+			choice.Name = localagent.HarnessPackages[h].Name
+			extra = append(extra, choice)
+			used[k] = true
+		}
+	}
+	return extra
+}
+
 func buildLocalSnapshotTx(tx *sql.Tx, agentSelector string) (localagent.TaskSnapshot, error) {
 	agentID, effortOverride := localagent.ParseAgentEffortSelector(agentSelector)
 	var a localagent.AgentConfig
@@ -738,6 +781,19 @@ func buildLocalSnapshotTx(tx *sql.Tx, agentSelector string) (localagent.TaskSnap
 			&a.ID, &a.Name, &a.EndpointID, &a.Model, &readOnly,
 			&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepTimeoutS, &a.Harness, &a.ReasoningEffort, &a.Checks, &a.Disabled,
 		)
+	}
+	pairedChoice := false
+	if errors.Is(err, sql.ErrNoRows) && strings.HasPrefix(agentID, "la-run-") && effortOverride == "" {
+		agents, e := listLocalAgents(tx)
+		if e != nil {
+			return localagent.TaskSnapshot{}, e
+		}
+		for _, choice := range PairedHarnessChoices(agents, localagent.ExternalHarnessIDs) {
+			if choice.ID == agentID {
+				a, err, pairedChoice = choice, nil, true
+				break
+			}
+		}
 	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return localagent.TaskSnapshot{}, fmt.Errorf("%w: local agent %q not found", ErrRejected, agentID)
@@ -768,6 +824,9 @@ func buildLocalSnapshotTx(tx *sql.Tx, agentSelector string) (localagent.TaskSnap
 	ep.SharedWithNetwork = ep.ShareScope != localagent.ShareScopeLocal
 	ep.AutoLoadBlocked = blocked != 0
 	ep.EffortPresets = decodeEffortPresets(presetsRaw)
+	if pairedChoice && (ep.Mode == localagent.EndpointModeNetworkProxy || !localagent.AllowsMyNetwork(ep.ShareScope)) {
+		return localagent.TaskSnapshot{}, fmt.Errorf("%w: модель недоступна для выбранного харнеса", ErrRejected)
+	}
 	if peer, id, ok := localagent.ParseNetworkEndpointID(ep.ID); ok && broker.IsTeamSource(peer) {
 		src, _ := teamCatalog(tx).Source(peer)
 		grant := false

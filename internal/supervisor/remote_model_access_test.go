@@ -151,3 +151,12 @@ func TestModelAccessRejectsInvalidCommands(t *testing.T) {
 		t.Fatal("unknown scope")
 	}
 }
+
+func TestPairedHarnessInventory(t *testing.T) {
+	agents := []localagent.AgentConfig{{ID: "a", EndpointID: "q"}, {ID: "b", EndpointID: "q", Harness: "opencode"}, {ID: "c", EndpointID: "hidden"}}
+	p := broker.Presence{Agents: []broker.PresenceAgent{{Agent: "local", Models: make([]string, 11)}}, LocalModels: []broker.PresenceLocalModel{{ID: "q", Model: "Qwen", ShareScope: "my_network", AgentIDs: []string{"a", "b"}}, {ID: "hidden", ShareScope: "team"}}}
+	addPairedHarnesses(&p, agents, []string{"opencode", "pi", "codex-cli"})
+	if len(p.Agents[0].Models) != 12 || len(p.LocalAgents) != 2 || len(p.LocalModels[0].AgentIDs) != 4 || len(p.LocalModels[1].AgentIDs) != 0 || p.LocalAgents[1].Harness != "codex-cli" || p.LocalAgents[1].ID != p.LocalModels[0].AgentIDs[3] {
+		t.Fatal(p)
+	}
+}

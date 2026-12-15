@@ -4400,7 +4400,13 @@ window.kotelWindowReady=(async () => {
     const providers=localDraft&&!agents.some(a=>a.agent==='local')?[...agents,{agent:'local',full_access:true}]:agents;
     return providers.filter(a=>!a.paused&&!a.cli_missing).flatMap(a=>{
       const agent=names[a.agent]||a.agent;
-      if(a.agent==='local')return localDraftOptions(computer,a.models||[],forDraft);
+      if(a.agent==='local'){
+        const selectors=new Set(a.models||[]);
+        if(computer.id&&forDraft)for(const binding of computer.local_agents||[]){
+          if(binding.id?.startsWith('la-run-'))selectors.add(binding.id);
+        }
+        return localDraftOptions(computer,selectors,forDraft);
+      }
       const configured=view?.coordinator_models?.[a.agent]??a.models??[];
       const available=computer.id&&!usesCoordinatorModels
         ?configured.filter(id=>a.models?.includes(id)):configured;
