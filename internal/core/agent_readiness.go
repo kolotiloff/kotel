@@ -16,9 +16,11 @@ import (
 
 // AgentSummary is one agent of a computer as list_agents shows it.
 type AgentSummary struct {
-	AgentName string `json:"agent_name,omitempty"`
-	Agent     string `json:"agent"`
-	Profile   string `json:"profile"`
+	SplitWorkspace  bool     `json:"split_workspace,omitempty"`
+	WorkspaceModels []string `json:"workspace_models,omitempty"`
+	AgentName       string   `json:"agent_name,omitempty"`
+	Agent           string   `json:"agent"`
+	Profile         string   `json:"profile"`
 	// Running counts known active tasks of this project on this agent.
 	Running int `json:"running"`
 	// Waiting counts known tasks of this project waiting for an answer.
@@ -55,12 +57,13 @@ func (a *AgentSummary) explain() {
 
 // ComputerSummary is one computer as list_agents shows it for a project.
 type ComputerSummary struct {
-	Computer string         `json:"computer"`
-	Name     string         `json:"name"`
-	This     bool           `json:"this"`
-	Online   bool           `json:"online"`
-	Folder   string         `json:"folder,omitempty"`
-	Agents   []AgentSummary `json:"agents"`
+	WorkspaceTools bool           `json:"workspace_tools,omitempty"`
+	Computer       string         `json:"computer"`
+	Name           string         `json:"name"`
+	This           bool           `json:"this"`
+	Online         bool           `json:"online"`
+	Folder         string         `json:"folder,omitempty"`
+	Agents         []AgentSummary `json:"agents"`
 	// Reconnecting: see NetPeer.Reconnecting (T-092).
 	Reconnecting bool   `json:"reconnecting,omitempty"`
 	Note         string `json:"note,omitempty"`
@@ -116,6 +119,7 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 			return err
 		}
 		c.Server = self == "host"
+		c.WorkspaceTools = true
 		if pending, err := hasPendingUpdate(tx); err != nil {
 			return err
 		} else {
@@ -224,6 +228,7 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 			accept := r.Accept
 			o.AcceptsTasks, o.HasProject = &accept, &has
 			o.LauncherDisabled = o.Online && r.LauncherDisabled
+			o.WorkspaceTools = r.WorkspaceTools
 			switch {
 			case o.LauncherDisabled:
 				o.Note = "task launching is disabled on this computer: queued tasks cannot start while it stays disabled"
@@ -248,6 +253,10 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 			}
 			counts := activity[agentOnComputer{p.ID, a.Agent}]
 			as := AgentSummary{Agent: a.Agent, Running: counts.Running, Waiting: counts.Waiting, Models: models, Limit: limitView(a.Limit, time.Now())}
+			if a.SplitWorkspace && a.Authenticated && o.Online && !o.UpdatePending && p.Ready != nil && p.Ready.Accept && !p.Ready.LauncherDisabled {
+				as.SplitWorkspace = true
+				as.WorkspaceModels = a.Models
+			}
 			as.explain()
 			o.Agents = append(o.Agents, as)
 		}

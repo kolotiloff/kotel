@@ -199,6 +199,20 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 		defer s.server.NotifyPresence()
 	}
 	journal.Printf("run %s of %s: launching %s (model %q, %s run)", runID, task.ID, adapters.ProviderTitle(task.Provider), task.Model, run.Kind)
+	splitAgent := task.AgentHost()
+	if splitAgent != "" {
+		snap, err := s.store.LocalTaskLaunchSettings(task.ID)
+		if s.server == nil {
+			s.runNotStarted(runID, task.ID, "Сеть Котла недоступна")
+			return
+		}
+		network, paired := s.server.Network()
+		if err != nil || !paired || snap.Endpoint.ID != localagent.FormatNetworkEndpointID(splitAgent, localagent.CodexWorkspaceEndpoint+network.BrokerID) || snap.Endpoint.Mode != localagent.EndpointModeNetworkProxy || snap.Agent.Harness != "kotel" || snap.Endpoint.Computer != splitAgent || snap.Endpoint.Engine != "codex" || snap.EffectiveModel() != task.Model || snap.Endpoint.BaseURL != "" {
+			s.runNotStarted(runID, task.ID, "Не удалось подтвердить компьютер агента")
+			return
+		}
+		task.Provider = "local"
+	}
 	exe, err := workerProgram()
 	if err != nil {
 		s.runNotStarted(runID, task.ID, "messenger executable not found")
@@ -224,6 +238,10 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 		if granted.ID != "" {
 			spec.CoordinatorDB = machineDB
 		}
+	}
+	if splitAgent != "" {
+		// The complete cloud selector is already frozen in the worker snapshot.
+		spec.Model = ""
 	}
 	args, err := adapters.TaskArgs(spec)
 	if err != nil {
@@ -715,9 +733,9 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 	}
 	// T-044: keep the agent's last reported limit for the coordinator. It
 	// only informs; it never changes the run's outcome.
-	if limit, ok := agentLimit(result); ok {
+	if limit, ok := agentLimit(result); ok && splitAgent == "" {
 		_ = s.store.RecordAgentLimit(task.Provider, limit)
-	} else if ev.ProviderOK {
+	} else if ev.ProviderOK && splitAgent == "" {
 		// A run that completed shows the limit was not exhausted.
 		_ = s.store.AgentLimitCleared(task.Provider, time.Now())
 	}

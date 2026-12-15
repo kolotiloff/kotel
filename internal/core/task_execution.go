@@ -205,9 +205,23 @@ func beginTaskRunTx(machine, tx *sql.Tx, r *TaskRun, t *Task, reservation string
 	// asked for now: it takes the agent's current «Любые команды», so
 	// turning it on helps a task started before (T-056). Without the
 	// agent row the task keeps what it had.
-	if t.RequestedAccess != "" || r.Kind == "answer" || r.Kind == "continue" || r.Kind == "note" {
+	if t.AgentHost() != "" || t.RequestedAccess != "" || r.Kind == "answer" || r.Kind == "continue" || r.Kind == "note" {
 		var full int
-		err := machine.QueryRow(`SELECT full_access FROM computer_agents WHERE computer=? AND provider=?`, t.Computer, t.Provider).Scan(&full)
+		var err error
+		if t.AgentHost() != "" {
+			granted, paused, profile, readErr := workspacePolicy(machine, t.Computer)
+			if readErr != nil {
+				return readErr
+			}
+			if paused || t.Profile != profile {
+				t.TeamRefusal = "Разрешения на компьютере проекта изменились. Создайте новую задачу."
+			}
+			if granted && profile == "worker" && !paused {
+				full = 1
+			}
+		} else {
+			err = machine.QueryRow(`SELECT full_access FROM computer_agents WHERE computer=? AND provider=?`, t.Computer, t.Provider).Scan(&full)
+		}
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}

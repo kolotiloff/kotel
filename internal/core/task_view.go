@@ -161,6 +161,7 @@ type WindowModelSource struct {
 
 // WindowTask is one row of the task list.
 type WindowTask struct {
+	AgentComputer string             `json:"agent_computer,omitempty"`
 	ModelSource   *WindowModelSource `json:"model_source,omitempty"`
 	ContextWindow *ContextWindow     `json:"context_window,omitempty"`
 	ID            string             `json:"id"`
@@ -677,7 +678,7 @@ func (s *Store) windowTaskRows(selection string, args ...any) ([]WindowTask, err
 	rows.Close()
 	out := make([]WindowTask, 0, len(tasks))
 	for _, t := range tasks {
-		w := WindowTask{ID: t.ID, Title: t.Title, Agent: t.Provider, State: t.State, Folder: t.Folder, Model: t.Model, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, FinishedAt: t.FinishedAt, FailureReason: t.FailureReason, FailureReset: t.FailureReset, FullAccess: t.FullAccess}
+		w := WindowTask{AgentComputer: t.AgentHost(), ID: t.ID, Title: t.Title, Agent: t.Provider, State: t.State, Folder: t.Folder, Model: t.Model, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, FinishedAt: t.FinishedAt, FailureReason: t.FailureReason, FailureReset: t.FailureReset, FullAccess: t.FullAccess}
 		w.KeepOpen = t.archiveState == "" && t.SenderAgent == AudienceOwner
 		if t.SenderAgent == AudienceOwner {
 			if w.ChatCoordinator, err = s.windowChatCoordinator(t.ID); err != nil {
@@ -764,7 +765,7 @@ func (s *Store) taskFeedHeader(id string) (TaskFeed, Task, error) {
 	if err != nil {
 		return f, t, err
 	}
-	f.Task = WindowTask{ID: t.ID, Title: t.Title, Agent: t.Provider, State: t.State, Folder: t.Folder, Model: t.Model, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, FinishedAt: t.FinishedAt, RanModel: t.RanModel, FullAccess: t.FullAccess}
+	f.Task = WindowTask{AgentComputer: t.AgentHost(), ID: t.ID, Title: t.Title, Agent: t.Provider, State: t.State, Folder: t.Folder, Model: t.Model, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, FinishedAt: t.FinishedAt, RanModel: t.RanModel, FullAccess: t.FullAccess}
 	f.Task.KeepOpen = t.archiveState == "" && t.SenderAgent == AudienceOwner
 	if t.SenderAgent == AudienceOwner {
 		if f.Task.ChatCoordinator, err = s.windowChatCoordinator(t.ID); err != nil {

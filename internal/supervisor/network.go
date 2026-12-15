@@ -329,7 +329,7 @@ func (s *Supervisor) refreshRoster(n broker.Network) error {
 	for _, p := range s.server.Status().Peers {
 		np := core.NetPeer{ID: p.ID, Name: p.Name, Host: p.Host, Age: p.Age, ContactAge: p.ContactAge, Version: p.Version, Computer: p.Computer, UpdatePending: p.UpdatePending, UpdateRequestID: p.UpdateRequestID}
 		if r := p.Ready; r != nil {
-			np.Ready = &core.NetReady{Accept: r.Accept, Projects: r.Projects, LauncherDisabled: r.LauncherDisabled, SharedHistory: r.SharedHistory, SharedReports: r.SharedReports}
+			np.Ready = &core.NetReady{WorkspaceTools: r.WorkspaceTools, Accept: r.Accept, Projects: r.Projects, LauncherDisabled: r.LauncherDisabled, SharedHistory: r.SharedHistory, SharedReports: r.SharedReports}
 		}
 		if o := p.Outbox; o != nil {
 			np.Outbox = &core.NetOutbox{Waiting: o.Waiting, OldestAge: o.OldestAge}
@@ -347,7 +347,7 @@ func (s *Supervisor) refreshRoster(n broker.Network) error {
 			}
 		}
 		for _, a := range p.Agents {
-			na := core.NetAgent{Agent: a.Agent, Running: a.Running, Waiting: a.Waiting, Models: a.Models, Authenticated: a.Authenticated}
+			na := core.NetAgent{Agent: a.Agent, Running: a.Running, Waiting: a.Waiting, Models: a.Models, Authenticated: a.Authenticated, SplitWorkspace: a.SplitWorkspace}
 			if l := a.Limit; l != nil {
 				na.Limit = &core.AgentLimit{State: l.State, UsedPercent: l.UsedPercent, Window: l.Window, ResetsAt: l.ResetsAt, ObservedAt: l.ObservedAt, Source: l.Source}
 				for _, w := range l.Windows {

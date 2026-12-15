@@ -14,6 +14,7 @@ import (
 const agentAuthInterval = time.Minute
 
 type agentAuthentication struct {
+	version          string
 	launcher         cliprobe.Launcher
 	cli, environment string
 	expires          time.Time
@@ -93,5 +94,5 @@ func probeRegisteredAuthentication(ctx context.Context, agent core.ComputerAgent
 	if cliprobe.ParseAuthentication(agent.Provider, output).State != "authenticated" || !launcher.Current() {
 		return agentAuthentication{}, false
 	}
-	return agentAuthentication{cli: agent.CLI, environment: agent.Environment, launcher: launcher, expires: time.Now().Add(2 * agentAuthInterval)}, true
+	return agentAuthentication{version: version, cli: agent.CLI, environment: agent.Environment, launcher: launcher, expires: time.Now().Add(2 * agentAuthInterval)}, true
 }

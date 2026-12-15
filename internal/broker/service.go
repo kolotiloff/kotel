@@ -129,6 +129,7 @@ type Service struct {
 	// limitSkip is the same for the checked limit fields (T-191).
 	limitSkip          time.Time
 	authenticationSkip time.Time
+	workspaceSkip      time.Time
 	// usageSkip is the same for usage. usageSent is the version of this
 	// computer's usage that usageTo (broker/device) last accepted, at
 	// usageAt; usageCopies holds the other computers' usage from there.

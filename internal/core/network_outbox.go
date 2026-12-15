@@ -293,7 +293,7 @@ func (s *Store) netUndeliverable(seq int64, opID, broker, recipient string) erro
 			return nil
 		}
 		switch kind {
-		case "start", "start_with_access", "start_with_attachments", chatCoordinatorStartKind:
+		case workspaceStartKind, "start", "start_with_access", "start_with_attachments", chatCoordinatorStartKind:
 			const why = "the other computer is no longer in the network; the task never reached it"
 			if err := setTaskState(tx, task, "failed", why); err != nil {
 				return err
@@ -354,7 +354,7 @@ func deliveryTurn(batch []NetOutgoing, limit int) ([]NetOutgoing, bool) {
 			}
 			// A package operation, update cancellation, or unknown message is a
 			// barrier. Keep the relative order of every non-package message.
-			if IsPackageUpdate(next.task) || !(isProjectRequest(next.kind) || isProjectResponse(next.kind) || next.kind == "start" || next.kind == chatCoordinatorStartKind) {
+			if IsPackageUpdate(next.task) || !(isProjectRequest(next.kind) || isProjectResponse(next.kind) || next.kind == workspaceStartKind || next.kind == "start" || next.kind == chatCoordinatorStartKind) {
 				break
 			}
 			turn = append(turn, next)

@@ -75,6 +75,9 @@ func checkContinuationOptions(tx *sql.Tx, task, opID string, options TaskContinu
 
 func applyContinuationOptions(machine, tx *sql.Tx, task Task, opID string, options TaskContinuation) error {
 	if options.Model != "" {
+		if task.AgentHost() != "" {
+			return fmt.Errorf("%w: смена модели для сетевого агента недоступна", ErrRejected)
+		}
 		var models string
 		if err := machine.QueryRow(`SELECT models FROM computer_agents WHERE computer=? AND provider=?`, task.Computer, task.Provider).Scan(&models); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {

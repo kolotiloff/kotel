@@ -136,7 +136,16 @@ func BuildSystemPrompt(opts RunOptions, profile EffortProfile) string {
 
 // Benchmarks must be repeatable across computers without sending a local
 // skill inventory and private paths to the inference endpoint.
+func (opts RunOptions) splitWorkspace() bool {
+	ep := opts.Snapshot.Endpoint
+	_, id, ok := ParseNetworkEndpointID(ep.ID)
+	return ok && ep.Mode == EndpointModeNetworkProxy && ep.Engine == "codex" && strings.HasPrefix(id, CodexWorkspaceEndpoint)
+}
+
 func (opts RunOptions) skillRoots() []string {
+	if opts.splitWorkspace() {
+		return nil
+	}
 	if opts.Messenger || opts.Benchmark {
 		return nil
 	}
@@ -269,6 +278,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	if steer != nil && !opts.Messenger && !opts.Benchmark {
 		toolbox.steerPending = steer.SteerPending
 	}
+	toolbox.splitWorkspace = opts.splitWorkspace()
 	toolbox.ExtraReadRoots = opts.skillRoots()
 	skillsBlock := skillPrompt(toolbox.ExtraReadRoots)
 	toolbox.dataset = opts.Benchmark && opts.BenchmarkAnswerFile && !opts.Messenger

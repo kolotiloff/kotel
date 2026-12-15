@@ -194,7 +194,12 @@ func decodeNetIncoming(m NetIncoming) (netBody, bool) {
 	// Ignore IDs that cannot travel back in a reply.
 	valid := json.Unmarshal(m.Body, &b) == nil && b.Kind != "run_usage" && netRef.MatchString(b.Task) &&
 		(b.Question == "" || netRef.MatchString(b.Question))
-	if b.Kind == "start_with_attachments" {
+	if b.Kind == workspaceStartKind {
+		valid = valid && netRef.MatchString(b.AgentComputer) && b.Agent == "codex" && ValidTaskAccess(b.Access)
+		b.Kind = "start"
+	} else if b.AgentComputer != "" {
+		valid = false
+	} else if b.Kind == "start_with_attachments" {
 		valid = valid && len(b.Attachments) > 0 && ValidTaskAccess(b.Access)
 		b.Kind = "start"
 	} else if len(b.Attachments) > 0 && b.Kind != "note" && b.Kind != "answer" && b.Kind != "continue" && b.Kind != continueWithSettingsKind && b.Kind != chatCoordinatorStartKind {

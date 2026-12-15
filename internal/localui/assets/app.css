@@ -526,7 +526,7 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-machine-roles .am-machine-role { flex:none; }
 #am-concept .am-machine-role-icons { gap:var(--am-gap-line); color:var(--am-muted); }
 #am-concept .am-machine-name > :is(.am-machine-label,.am-machine-role,.am-machine-roles:is([data-form=full],[data-form=short])) { align-self:baseline; }
-#am-concept :is(.am-machine-role-icons,.am-bench-choice-group-title,.am-limits-computer-name) svg { flex:none; display:block; width:var(--am-computer-icon-size); height:var(--am-computer-icon-size); fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+#am-concept :is(.am-machine-role-icons,.am-bench-choice-group-title,.am-limits-computer-name,.am-model-computer-title) svg { flex:none; display:block; width:var(--am-computer-icon-size); height:var(--am-computer-icon-size); fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
 #am-concept .am-machine-meta { margin-left:auto; display:flex; align-items:center; gap:var(--am-computer-meta-gap); flex:none; }
 #am-concept .am-machine-label { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #am-concept .am-machine-presence:not(.online) + .am-machine-label { color:var(--am-muted); }
@@ -1852,6 +1852,8 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
   #am-concept .am-pane-board:not([data-single]) .am-pane-cell { grid-area:var(--pane-row) / 1 !important; }
 }
 
+#am-concept .am-model-computer-title { display:flex; align-items:center; gap:var(--am-gap-control); margin:0; padding:var(--am-space-1) var(--am-space-3); font:inherit; color:inherit; overflow-wrap:anywhere; }
+#am-concept .am-model-computer:not([hidden]) ~ .am-model-computer:not([hidden]) { border-block-start:1px solid var(--am-menu-line); padding-block-start:var(--am-space-2); margin-block-start:var(--am-space-1); }
 #am-concept .am-model-group { padding-block:var(--am-space-1); }
 #am-concept .am-model-group-title { display:flex; align-items:center; gap:var(--am-space-2); padding:var(--am-space-1) var(--am-space-3); color:var(--am-muted); font-size:var(--am-text-s); }
 #am-concept .am-model-group-title .am-provider-icon,

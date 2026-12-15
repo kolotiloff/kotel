@@ -293,9 +293,20 @@ func (s *Supervisor) OwnerStartTask(project, computer, provider, model, op, text
 }
 
 func (s *Supervisor) OwnerStartTaskWithAttachments(project, computer, provider, model, op, text, access string, files []core.TaskAttachment) (string, error) {
-	id, _, err := s.store.StartTask(core.StartTaskRequest{
+	return s.OwnerStartWithAgentHost(core.StartTaskRequest{
 		Project: project, Computer: computer, Provider: provider, Model: model, OpID: op, Text: text, ByOwner: true, Access: access, Attachments: files,
 	})
+}
+func (s *Supervisor) OwnerStartWithAgentHost(r core.StartTaskRequest) (string, error) {
+	// Use the same roster the picker just saw, even between polling rounds.
+	if r.AgentComputer != "" && s.server != nil {
+		if n, ok := s.server.Network(); ok {
+			if err := s.refreshRoster(n); err != nil {
+				return "", err
+			}
+		}
+	}
+	id, _, err := s.store.StartTask(r)
 	if err == nil {
 		s.WakeTaskQueues()
 	}

@@ -41,6 +41,9 @@ func (s *Supervisor) wakeModelProxy() {
 }
 
 func (s *Supervisor) hasSharedLocalModels() bool {
+	if shared, err := s.store.ShareCodex(); err == nil && shared {
+		return true
+	}
 	eps, err := s.store.ListLocalEndpoints()
 	if err != nil {
 		return false
@@ -123,6 +126,10 @@ func (s *Supervisor) handleModelProxyJob(ctx context.Context, n broker.Network, 
 		_ = s.server.StreamModelProxyReply(repCtx, n, job.RequestID, status, "application/json", bytes.NewReader(raw))
 	}
 
+	if strings.HasPrefix(job.EndpointID, localagent.CodexWorkspaceEndpoint) {
+		s.handleWorkspaceStep(ctx, n, job, sendErr)
+		return
+	}
 	ep, ok, err := s.store.LocalEndpoint(job.EndpointID)
 	if err != nil || !ok {
 		sendErr(http.StatusNotFound, "локальная модель не найдена на этом компьютере")

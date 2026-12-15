@@ -9,6 +9,8 @@ import (
 	"time"
 )
 
+const CodexWorkspaceEndpoint = "workspace-codex-"
+
 const (
 	LoadManual         = "manual"
 	LoadOnDemand       = "on_demand"

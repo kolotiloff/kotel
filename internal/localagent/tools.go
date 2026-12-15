@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -45,6 +46,7 @@ type Toolbox struct {
 	Workspace      string
 	ReadOnly       bool
 	FullAccess     bool
+	splitWorkspace bool
 	MessengerOnly  bool
 	ExtraReadRoots []string
 	Sink           TaskSink
@@ -203,6 +205,9 @@ func (t *Toolbox) Definitions() []ToolDef {
 		}
 		return filtered
 	}
+	if t.splitWorkspace && !t.FullAccess {
+		defs = slices.DeleteFunc(defs, func(d ToolDef) bool { return d.Function.Name == "run_command" })
+	}
 	return defs
 }
 
@@ -219,6 +224,9 @@ func (t *Toolbox) KnownToolMap() map[string]bool {
 // Execute runs one validated tool call while enforcing read-only and workspace rules.
 func (t *Toolbox) Execute(ctx context.Context, tc ToolCall) ToolOutcome {
 	name := tc.Function.Name
+	if t.splitWorkspace && !t.FullAccess && name == "run_command" {
+		return ToolOutcome{IsError: true, Output: "Shell access is disabled on the project computer."}
+	}
 	if t.dataset {
 		var args struct {
 			Path string `json:"path"`
@@ -295,6 +303,17 @@ func (t *Toolbox) resolvePath(rel string) (string, error) {
 		relCheck, err := filepath.Rel(root, target)
 		if err != nil || relCheck == ".." || strings.HasPrefix(relCheck, ".."+string(filepath.Separator)) {
 			return "", fmt.Errorf("path %q escapes workspace", rel)
+		}
+		if t.splitWorkspace {
+			for part := target; part != root; part = filepath.Dir(part) {
+				info, err := os.Lstat(part)
+				if os.IsNotExist(err) {
+					continue
+				}
+				if err != nil || info.Mode()&os.ModeSymlink != 0 || filepath.Dir(part) == part {
+					return "", fmt.Errorf("cannot verify workspace path %q", rel)
+				}
+			}
 		}
 	}
 	return target, nil
@@ -527,6 +546,9 @@ func (t *Toolbox) execRunCommand(ctx context.Context, raw string) ToolOutcome {
 
 	cmd := shellCommand(in.Command)
 	cmd.Dir = t.Workspace
+	if t.splitWorkspace {
+		cmd.Env = slices.DeleteFunc(cmd.Environ(), func(e string) bool { return strings.HasPrefix(strings.ToUpper(e), "KOTEL_MODEL_PROXY_") })
+	}
 	var buf commandOutput
 	cmd.Stdout = &buf
 	cmd.Stderr = &buf

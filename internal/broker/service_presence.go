@@ -123,6 +123,9 @@ func (s *Service) ReportPresence(ctx context.Context) {
 	if !p.UpdatePending || time.Now().Before(s.updateRequestSkip) {
 		p.UpdateRequestID = ""
 	}
+	if time.Now().Before(s.workspaceSkip) {
+		p.omitSplitWorkspace()
+	}
 	if time.Now().Before(s.authenticationSkip) {
 		p.Agents = withoutAgentAuthentication(p.Agents)
 	}
@@ -166,6 +169,12 @@ func (s *Service) ReportPresence(ctx context.Context) {
 		p.Ready = &ready
 	}
 	resp, err := reportRoster(call, *c, p)
+	if errors.Is(err, errPresenceRefused) && p.omitSplitWorkspace() {
+		s.mu.Lock()
+		s.workspaceSkip = time.Now().Add(readyRetry)
+		s.mu.Unlock()
+		resp, err = reportRoster(call, *c, p)
+	}
 	omitDetails := errors.Is(err, errPresenceRefused) && p.omitModelDetails()
 	if omitDetails {
 		resp, err = reportRoster(call, *c, p)

@@ -39,6 +39,9 @@ type remoteTaskConfig struct {
 func prepareRemoteTask(tx *sql.Tx, r StartTaskRequest) (remoteTaskConfig, error) {
 	var cfg remoteTaskConfig
 	if strings.HasPrefix(r.Computer, "team-") {
+		if r.AgentComputer != "" {
+			return cfg, ErrRejected
+		}
 		return teamTarget(tx, r)
 	}
 	broker, err := metaValue(tx, "net_broker")
@@ -55,7 +58,27 @@ func prepareRemoteTask(tx *sql.Tx, r StartTaskRequest) (remoteTaskConfig, error)
 	if !ok {
 		return cfg, fmt.Errorf("%w: unknown computer %q; list_agents shows the computers of the network", ErrRejected, r.Computer)
 	}
-	has := false
+	split := r.AgentComputer != ""
+	if split {
+		if peer.UpdatePending || peer.Ready == nil || !peer.Ready.WorkspaceTools || !peer.Ready.Accept || peer.Ready.LauncherDisabled || peer.Age < 0 || peer.Age > PeerFresh || peer.Reconnecting || r.Computer == r.AgentComputer || r.Provider != "codex" || r.Model == "" || isChatCoordinatorRequest(r.Text) {
+			return cfg, fmt.Errorf("%w: компьютер проекта не поддерживает выбранного сетевого агента", ErrRejected)
+		}
+		me, err := metaValue(tx, "net_self")
+		if err != nil {
+			return cfg, err
+		}
+		if r.AgentComputer == me {
+			grant, err := metaValue(tx, "share_workspace_codex")
+			if err != nil || grant != "1" {
+				return cfg, ErrRejected
+			}
+		} else {
+			if _, _, err = remoteCodexHost(tx, r); err != nil {
+				return cfg, err
+			}
+		}
+	}
+	has := split
 	for _, a := range peer.Agents {
 		has = has || a.Agent == r.Provider
 	}
@@ -71,7 +94,7 @@ func prepareRemoteTask(tx *sql.Tx, r StartTaskRequest) (remoteTaskConfig, error)
 	if len(r.Attachments) > 0 && (!buildinfo.IsRelease(peer.Version) || !peerBuildAtLeast(peer.Version, 120)) {
 		return cfg, fmt.Errorf("%w: update the executor to build 120 or later before sending attachments", ErrRejected)
 	}
-	centralModels := usesCoordinatorModels(peer.Version)
+	centralModels := !split && usesCoordinatorModels(peer.Version)
 	if centralModels && r.Provider != "local" {
 		self, err := localComputer(tx)
 		if err != nil {
@@ -103,9 +126,13 @@ func recordRemoteTask(tx *sql.Tx, r StartTaskRequest, self string, cfg remoteTas
 	id = "task-" + id[:16]
 	at := now()
 	title := taskTitle(r.Title, r.Text)
+	binding := ""
+	if r.AgentComputer != "" {
+		binding = agentHostPrefix + r.AgentComputer
+	}
 	sender, senderModel := startTaskSender(r)
-	if _, err := tx.Exec(`INSERT INTO tasks(id,project,op_id,computer,provider,cli_path,environment,profile,folder,title,text,state,detail,created_at,updated_at,model,remote_broker,remote_peer,resource,remote_name,sender_agent,sender_model) VALUES (?,?,?,?,?,'','','','',?,?,'running',?,?,?,?,?,?,?,?,?,?)`,
-		id, r.Project, r.OpID, r.Computer, r.Provider, title, r.Text, "sent to "+cfg.peer.Name+"; waiting for it to accept", at, at, r.Model, cfg.broker, r.Computer, r.Lock, cfg.peer.Name, sender, senderModel); err != nil {
+	if _, err := tx.Exec(`INSERT INTO tasks(id,project,op_id,computer,provider,cli_path,environment,profile,folder,title,text,state,detail,created_at,updated_at,model,remote_broker,remote_peer,resource,remote_name,sender_agent,sender_model) VALUES (?,?,?,?,?,?,'','','',?,?,'running',?,?,?,?,?,?,?,?,?,?)`,
+		id, r.Project, r.OpID, r.Computer, r.Provider, binding, title, r.Text, "sent to "+cfg.peer.Name+"; waiting for it to accept", at, at, r.Model, cfg.broker, r.Computer, r.Lock, cfg.peer.Name, sender, senderModel); err != nil {
 		return "", err
 	}
 	if _, err := tx.Exec(`UPDATE tasks SET remote_computer=?,requested_access=? WHERE id=?`, validComputer(cfg.peer.Computer), r.Access, id); err != nil {
@@ -122,6 +149,9 @@ func recordRemoteTask(tx *sql.Tx, r StartTaskRequest, self string, cfg remoteTas
 	if len(r.Attachments) > 0 {
 		kind = "start_with_attachments"
 	}
+	if r.AgentComputer != "" {
+		kind = workspaceStartKind
+	}
 	if !strings.HasPrefix(cfg.broker, "team:") && r.ByOwner && isChatCoordinatorRequest(r.Text) {
 		kind = chatCoordinatorStartKind
 		if err := enableChatCoordinator(tx, r.Project, id, r.Text); err != nil {
@@ -131,7 +161,7 @@ func recordRemoteTask(tx *sql.Tx, r StartTaskRequest, self string, cfg remoteTas
 	if err := putTaskAttachments(tx, id, r.Attachments); err != nil {
 		return "", err
 	}
-	return id, enqueueNetFrom(tx, self, cfg.broker, r.Computer, "start."+id, id, netBody{Kind: kind, Attachments: r.Attachments, Access: r.Access, Task: id, Project: r.Project, Agent: r.Provider, Title: title, Text: r.Text, Model: r.Model, CoordinatorModel: cfg.centralModels, ByOwner: r.ByOwner, Rules: r.Rules, Lock: r.Lock, SenderAgent: sender, SenderModel: senderModel})
+	return id, enqueueNetFrom(tx, self, cfg.broker, r.Computer, "start."+id, id, netBody{Kind: kind, AgentComputer: r.AgentComputer, Attachments: r.Attachments, Access: r.Access, Task: id, Project: r.Project, Agent: r.Provider, Title: title, Text: r.Text, Model: r.Model, CoordinatorModel: cfg.centralModels, ByOwner: r.ByOwner, Rules: r.Rules, Lock: r.Lock, SenderAgent: sender, SenderModel: senderModel})
 }
 
 // answerRemoteTask sends an answer to the computer that runs the task.
@@ -370,8 +400,11 @@ func remoteStartRequest(tx *sql.Tx, from netLink, b netBody) (StartTaskRequest, 
 	if !ValidTaskAccess(b.Access) {
 		return r, fmt.Errorf("%w: invalid task access", ErrRejected)
 	}
-	r = StartTaskRequest{Access: b.Access, Project: b.Project, OpID: mirrorOp(from), Provider: b.Agent, Title: b.Title, Text: strings.TrimSpace(b.Text), Model: strings.TrimSpace(b.Model), Rules: strings.TrimSpace(b.Rules), SenderAgent: b.SenderAgent, SenderModel: b.SenderModel, ByOwner: b.ByOwner}
+	r = StartTaskRequest{AgentComputer: b.AgentComputer, Access: b.Access, Project: b.Project, OpID: mirrorOp(from), Provider: b.Agent, Title: b.Title, Text: strings.TrimSpace(b.Text), Model: strings.TrimSpace(b.Model), Rules: strings.TrimSpace(b.Rules), SenderAgent: b.SenderAgent, SenderModel: b.SenderModel, ByOwner: b.ByOwner}
 	if strings.HasPrefix(from.broker, "team:") {
+		if b.AgentComputer != "" {
+			return r, ErrRejected
+		}
 		g, err := checkTeamGrant(tx, from, b.Project)
 		if err != nil {
 			return r, err

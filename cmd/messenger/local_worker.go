@@ -114,7 +114,7 @@ func runLocalWorker(args []string) error {
 
 		sink = &storeTaskSink{store: store, run: runID, receipt: receipt}
 		snap = cfg.Snapshot
-		if !benchmark && !messengerOnly && (snap.Agent.Harness == "" || snap.Agent.Harness == "kotel") {
+		if snap.Endpoint.Engine != "codex" && !benchmark && !messengerOnly && (snap.Agent.Harness == "" || snap.Agent.Harness == "kotel") {
 			if err := store.EnableLocalSteer(runID, receipt); err != nil {
 				return err
 			}

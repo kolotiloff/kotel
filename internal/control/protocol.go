@@ -31,20 +31,21 @@ const SocketName = "control.sock"
 const MaxRequestBytes = 4 << 20
 
 type Request struct {
-	Attachments  []core.TaskAttachment `json:"attachments,omitempty"`
-	Access       string                `json:"access,omitempty"`
-	TaskEdit     *core.TaskEdit        `json:"task_edit,omitempty"`
-	Cmd          string                `json:"cmd"`
-	Alias        string                `json:"alias,omitempty"`
-	MessageID    string                `json:"message_id,omitempty"`
-	Sender       string                `json:"sender,omitempty"`
-	Text         string                `json:"text,omitempty"`
-	Action       string                `json:"action,omitempty"`
-	Confirmation string                `json:"confirmation,omitempty"`
-	Provider     string                `json:"provider,omitempty"`
-	Project      string                `json:"project,omitempty"`
-	Projects     []string              `json:"projects,omitempty"`
-	Computer     string                `json:"computer,omitempty"`
+	AgentComputer string                `json:"agent_computer,omitempty"`
+	Attachments   []core.TaskAttachment `json:"attachments,omitempty"`
+	Access        string                `json:"access,omitempty"`
+	TaskEdit      *core.TaskEdit        `json:"task_edit,omitempty"`
+	Cmd           string                `json:"cmd"`
+	Alias         string                `json:"alias,omitempty"`
+	MessageID     string                `json:"message_id,omitempty"`
+	Sender        string                `json:"sender,omitempty"`
+	Text          string                `json:"text,omitempty"`
+	Action        string                `json:"action,omitempty"`
+	Confirmation  string                `json:"confirmation,omitempty"`
+	Provider      string                `json:"provider,omitempty"`
+	Project       string                `json:"project,omitempty"`
+	Projects      []string              `json:"projects,omitempty"`
+	Computer      string                `json:"computer,omitempty"`
 	// Model selects the worker model or limits statistics to one model.
 	Model          string `json:"model,omitempty"`
 	Environment    string `json:"environment,omitempty"`
@@ -572,6 +573,18 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 			return Response{Error: err.Error()}
 		}
 		return Response{OK: true}
+	case "task-owner-start-with-agent-host":
+		h, ok := handler.(interface {
+			OwnerStartWithAgentHost(core.StartTaskRequest) (string, error)
+		})
+		if !ok || request.AgentComputer == "" {
+			return Response{Error: "Обновите Котёл на компьютере проекта"}
+		}
+		id, err := h.OwnerStartWithAgentHost(core.StartTaskRequest{Project: request.Project, Computer: request.Computer, AgentComputer: request.AgentComputer, Provider: request.Provider, Model: request.Model, OpID: request.Confirmation, Text: request.Text, ByOwner: true, Access: request.Access, Attachments: request.Attachments})
+		if err != nil {
+			return Response{Error: err.Error()}
+		}
+		return Response{OK: true, Overview: json.RawMessage(strconv.Quote(id))}
 	case "task-owner-start-with-attachments":
 		h, ok := handler.(interface {
 			OwnerStartTaskWithAttachments(project, computer, provider, model, op, text, access string, files []core.TaskAttachment) (string, error)

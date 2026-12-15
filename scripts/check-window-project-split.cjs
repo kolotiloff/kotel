@@ -145,7 +145,7 @@ if (require.main === module) (async()=>{
   const chat=(page,name)=>page.locator('#thread').getByText('Сообщение из '+name);
   const total=async(page,n)=>page.waitForFunction(value=>document.querySelector('#stats-total-title').textContent.split(' токен')[0].replace(/[^0-9]/g,'')===value,n);
   try{
-    // All four permissions are local owner controls. Verify the actual write
+    // All permissions are local owner controls. Verify the actual write
     // routes and refresh behavior using an isolated window with mixed access.
     {
       let allAccess=null, reject=false;
@@ -177,19 +177,20 @@ if (require.main === module) (async()=>{
         const switches=panel.getByRole('switch');
         const states=()=>switches.evaluateAll(rows=>rows.map(row=>row.getAttribute('aria-checked')));
         await panel.locator('#accept-toggle[aria-checked=true]').waitFor();
-        assert.deepEqual(await states(),['mixed','true','false','false']);
+        assert.deepEqual(await states(),['mixed','true','false','false','false']);
         assert.equal(await panel.getByRole('region',{name:'Мак'}).getByRole('switch').count(),1);
         for(const id of ['host-scope','local-ep-share']){
           assert.equal(await page.locator('#'+id+' option[value=local]').textContent(),'Только Мак');
         }
-        assert.equal(await panel.getByRole('region',{name:'Моя сеть'}).getByRole('switch').count(),3);
+        assert.equal(await panel.getByRole('region',{name:'Моя сеть'}).getByRole('switch').count(),4);
         assert.equal(await page.locator(':is([data-screen=agents],[data-screen=server]) :is(#access-toggle,#net-full-toggle,#accept-toggle,#log-share-toggle)').count(),0);
         assert.deepEqual(writes,[]);
         for(const [i,change,expected] of [
-          [0,{provider:'all',on:true},['true','true','false','false']],
-          [2,{action:'net_full_access',on:true},['true','true','true','false']],
-          [3,{action:'log_share',on:true},['true','true','true','true']],
-          [1,{action:'accept',on:false},['true','false','true','true']]
+          [0,{provider:'all',on:true},['true','true','false','false','false']],
+          [2,{action:'net_full_access',on:true},['true','true','true','false','false']],
+          [3,{action:'log_share',on:true},['true','true','true','true','false']],
+          [1,{action:'accept',on:false},['true','false','true','true','false']],
+          [4,{action:'share_codex',on:true},['true','false','true','true','true']]
         ]){
           const n=writes.length;
           await switches.nth(i).press('Space');
@@ -203,12 +204,12 @@ if (require.main === module) (async()=>{
         }
         await page.locator('.am-settings-nav [data-tab=agents]').click();
         await tab.click();
-        assert.deepEqual(await states(),['true','false','true','true']);
+        assert.deepEqual(await states(),['true','false','true','true','true']);
         reject=true;
         await panel.locator('#accept-toggle').click();
         await panel.locator('#accept-status').getByText('Изменение отклонено').waitFor();
-        assert.deepEqual(await states(),['true','false','true','true']);
-        assert.equal(writes.length,5);
+        assert.deepEqual(await states(),['true','false','true','true','true']);
+        assert.equal(writes.length,6);
         reject=false;
         await panel.locator('#accept-toggle').click();
         await panel.locator('#accept-toggle[aria-checked=true]').waitFor();
@@ -258,7 +259,7 @@ if (require.main === module) (async()=>{
           assert.deepEqual(await panel.locator('.am-setting-row').evaluateAll(rows=>rows.map(row=>{
             const style=getComputedStyle(row);
             return [style.borderTopWidth,row.scrollWidth<=row.clientWidth+1];
-          })),[['0px',true],['0px',true],['1px',true],['1px',true]]);
+          })),[['0px',true],['0px',true],['1px',true],['1px',true],['1px',true]]);
           if(output)await page.locator('#settings-dialog').screenshot({animations:'disabled',path:path.join(output,'permissions-'+width+'.png')});
         }
         await toggle.click();
@@ -267,7 +268,7 @@ if (require.main === module) (async()=>{
         assert(await drawer.isVisible());
         assert(await panel.evaluate(node=>!node.parentNode.inert));
         assert.equal(await page.locator('#settings-title').textContent(),'Настройки программы');
-        assert.equal(writes.length,6);
+        assert.equal(writes.length,7);
       }finally{await page.close();}
     }
     const nextLimitReset=iso(-189.5),weeklyLimitReset=iso(-(6*1440+150));
@@ -2179,7 +2180,7 @@ if (require.main === module) (async()=>{
       assert.deepEqual(scrollBounds,['hidden',true,true,true,0]);
       const sourceTrigger=modelMenu.locator('[aria-controls="task-draft-model-source-menu"]');
       assert.equal(await sourceTrigger.innerText(),'ПК-1');
-      assert.deepEqual(await draftPage.locator('#task-draft-model-source option').allTextContents(),['Все компьютеры','ПК-1']);
+      assert.deepEqual(await draftPage.locator('#task-draft-model-source option').allTextContents(),['Все компьютеры','ПК-1','Мак','ПК-2']);
       const checkedModel=modelMenu.locator('.am-draft-model-options [aria-selected=true]');
       assert.equal(await checkedModel.textContent(),'Sol 6.2 Medium');
       assert.equal(await modelTrigger.textContent(),'Codex Sol 6.2 Medium');
@@ -2188,7 +2189,7 @@ if (require.main === module) (async()=>{
         const [provider,model]=node.children;
         return getComputedStyle(provider).color!==getComputedStyle(model).color;
       }),true);
-      assert.deepEqual(await modelMenu.locator('.am-model-group-title').allTextContents(),['Claude Code','Codex','Grok Build']);
+      assert.deepEqual(await modelMenu.locator('.am-model-group-title:visible').allTextContents(),['Claude Code','Codex','Grok Build']);
       assert.deepEqual(await modelMenu.getByRole('group').evaluateAll(groups=>groups.map(group=>[
         getComputedStyle(group).paddingBlockStart,
         getComputedStyle(group).paddingBlockEnd,

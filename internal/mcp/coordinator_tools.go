@@ -29,6 +29,7 @@ func coordinatorTools() []map[string]any {
 			})},
 		{"name": "start_task", "description": "Queue a task in a new worker session in this project's registered folder on the chosen computer. A team executor uses its restricted Claude profile and must admit the task under its network's policy. Returns the task id and known model settings. Read tasks for the reported model if the worker has not started yet. Repeating a call with the same op_id returns the same task.",
 			"inputSchema": obj(map[string]any{
+				"agent_computer":     str("Optional paired peer ID for Codex only when split_workspace is advertised. A remote project computer requires workspace_tools. Choose the exact setting from workspace_models. Never fall back to another account."),
 				"access":             map[string]any{"type": "string", "enum": []string{"standard", "full"}, "description": "Optional. Omit for executor default. Full access requires permission on the executing computer and is unavailable for team assignments."},
 				"op_id":              str("unique id of this operation, for safe retries"),
 				"agent":              agent,

@@ -1,0 +1,105 @@
+package core
+
+import (
+	"database/sql"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/kolotiloff/agent-messenger/internal/adapters"
+	"github.com/kolotiloff/agent-messenger/internal/localagent"
+)
+
+// Split tasks retain their cloud provider for accounting. The launch binding
+// is deliberately not an executable path. A client unaware of this route
+// must never fall back to the locally installed agent.
+const workspaceStartKind = "start_with_agent_host"
+const agentHostPrefix = "kotel:codex@"
+
+func (t Task) AgentHost() string {
+	if t.Provider == "codex" && strings.HasPrefix(t.CLI, agentHostPrefix) {
+		return strings.TrimPrefix(t.CLI, agentHostPrefix)
+	}
+	return ""
+}
+
+func remoteCodexHost(tx *sql.Tx, r StartTaskRequest) (NetPeer, string, error) {
+	reject := fmt.Errorf("%w: этот агент недоступен для работы с проектом на другом компьютере", ErrRejected)
+	if r.Provider != "codex" || r.Model == "" || r.teamCheckout != "" || isChatCoordinatorRequest(r.Text) {
+		return NetPeer{}, "", reject
+	}
+	broker, err := metaValue(tx, "net_broker")
+	if err != nil {
+		return NetPeer{}, "", err
+	}
+	p, ok, err := netPeer(tx, r.AgentComputer)
+	if err != nil {
+		return NetPeer{}, "", err
+	}
+	if broker == "" || !netRef.MatchString(p.ID) || !ok || p.Age < 0 || p.Age > PeerFresh || p.Reconnecting || p.UpdatePending || p.Ready == nil || !p.Ready.Accept || p.Ready.LauncherDisabled || strings.ContainsAny(p.ID, ":/\\?#%") {
+		return NetPeer{}, "", reject
+	}
+	allowed := false
+	for _, a := range p.Agents {
+		if a.Agent == r.Provider && a.SplitWorkspace && a.Authenticated && slices.Contains(a.Models, r.Model) {
+			allowed = true
+		}
+	}
+	if !allowed {
+		return NetPeer{}, "", reject
+	}
+	return p, broker, nil
+}
+
+// The project worker honors its Codex policy, or its built-in worker
+// policy when Codex isn't installed. Recheck it for every launch.
+func workspacePolicy(tx *sql.Tx, computer string) (full, paused bool, profile string, err error) {
+	err = tx.QueryRow(`SELECT full_access,paused,profile FROM computer_agents
+ WHERE computer=? AND provider IN ('codex','local') ORDER BY provider='codex' DESC LIMIT 1`, computer).Scan(&full, &paused, &profile)
+	if err == sql.ErrNoRows {
+		return false, false, adapters.ProfileWorker, nil
+	}
+	return
+}
+
+func workspaceAgent(tx *sql.Tx, r StartTaskRequest, computer string, cfg localTaskConfig, fromNetwork bool) (localTaskConfig, error) {
+	p, broker, err := remoteCodexHost(tx, r)
+	if err != nil {
+		return cfg, err
+	}
+	full, paused, profile, err := workspacePolicy(tx, computer)
+	if err != nil {
+		return cfg, err
+	}
+	if paused {
+		return cfg, errAgentPaused(r.Provider)
+	}
+	cfg.agent = ComputerAgent{CLI: agentHostPrefix + p.ID, Profile: adapters.ProfileWorker}
+	if profile == adapters.ProfileMessengerOnly {
+		cfg.agent.Profile = profile
+	}
+	cfg.fullAccess = full && cfg.agent.Profile == adapters.ProfileWorker && r.Access != "standard"
+	if fromNetwork && cfg.fullAccess {
+		cfg.fullAccess, err = netFullAccess(tx)
+		if err != nil {
+			return cfg, err
+		}
+	}
+	ep := localagent.EndpointConfig{ID: localagent.FormatNetworkEndpointID(p.ID, localagent.CodexWorkspaceEndpoint+broker), Mode: localagent.EndpointModeNetworkProxy, Computer: p.ID, Name: p.Name, Model: r.Model, Engine: "codex"}
+	snap := localagent.NewTaskSnapshot(localagent.AgentConfig{ID: "workspace-codex", Name: "Codex", EndpointID: ep.ID, Model: r.Model, Harness: "kotel"}, ep)
+	cfg.localSnap = &snap
+	return cfg, nil
+}
+
+// Sharing a signed-in agent is a separate, local-only opt-in.
+func (s *Store) ShareCodex() (bool, error) {
+	v, err := metaValue(s.db, "share_workspace_codex")
+	return v == "1", err
+}
+func (s *Store) SetShareCodex(on bool) error {
+	v := "0"
+	if on {
+		v = "1"
+	}
+	return s.tx(func(tx *sql.Tx) error { return setMeta(tx, "share_workspace_codex", v) })
+}

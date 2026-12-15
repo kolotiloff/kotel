@@ -59,7 +59,8 @@ type PresenceAgent struct {
 	// Limit is the agent's last reported usage-limit state (T-044).
 	Limit *PresenceLimit `json:"limit,omitempty"`
 	// Authenticated is a recent positive CLI status check on this computer.
-	Authenticated bool `json:"authenticated,omitempty"`
+	SplitWorkspace bool `json:"split_workspace,omitempty"`
+	Authenticated  bool `json:"authenticated,omitempty"`
 }
 
 // PresenceLocalAgent is one named local agent hosted or usable on a computer
@@ -125,6 +126,24 @@ func (l *PresenceLimit) extended() bool {
 	return l != nil && (l.Source != "" || len(l.Windows) > 0)
 }
 
+func (p *Presence) omitSplitWorkspace() bool {
+	omitted := p.Ready != nil && p.Ready.WorkspaceTools
+	if omitted {
+		ready := *p.Ready
+		ready.WorkspaceTools = false
+		p.Ready = &ready
+	}
+	for _, a := range p.Agents {
+		if a.SplitWorkspace {
+			p.Agents = append([]PresenceAgent(nil), p.Agents...)
+			for i := range p.Agents {
+				p.Agents[i].SplitWorkspace = false
+			}
+			return true
+		}
+	}
+	return omitted
+}
 func hasAgentAuthentication(agents []PresenceAgent) bool {
 	for _, a := range agents {
 		if a.Authenticated {
@@ -203,6 +222,7 @@ func (l *PresenceLimit) valid() bool {
 // for which projects it has a folder (T-070). A host before it refuses a
 // report that carries it; the client then reports without it.
 type PresenceReady struct {
+	WorkspaceTools   bool     `json:"workspace_tools,omitempty"`
 	Accept           bool     `json:"accept"`
 	Projects         []string `json:"projects"`
 	LauncherDisabled bool     `json:"launcher_disabled,omitempty"`

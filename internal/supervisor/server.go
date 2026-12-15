@@ -174,6 +174,12 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 		if err := s.store.SetNetAccept(in.On); err != nil {
 			return nil, err
 		}
+	case "share_codex":
+		if err := s.store.SetShareCodex(in.On); err != nil {
+			return nil, err
+		}
+		s.wakeModelProxy()
+		s.server.NotifyPresence()
 	case "net_full_access":
 		if err := s.store.SetNetFullAccess(in.On); err != nil {
 			return nil, err
@@ -269,7 +275,22 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 	if err != nil {
 		return nil, err
 	}
-	return serverView{PairedTeam: paired, Team: team, Status: st, NetFullAccess: full, Updates: updates, UpdateCancellations: cancellations, AutoUpdate: auto, AutoUpdateSupported: s.autoUpdateSupported()}, nil
+	shared, err := s.store.ShareCodex()
+	if err != nil {
+		return nil, err
+	}
+	var ownCodex bool
+	if shared && accept {
+		if agents, _, err := s.store.Presence(); err == nil {
+			for _, agent := range agents {
+				if agent.Agent == "codex" {
+					_, ownCodex = s.workspaceLauncher(agent)
+					break
+				}
+			}
+		}
+	}
+	return serverView{OwnCodex: ownCodex, ShareCodex: shared, PairedTeam: paired, Team: team, Status: st, NetFullAccess: full, Updates: updates, UpdateCancellations: cancellations, AutoUpdate: auto, AutoUpdateSupported: s.autoUpdateSupported()}, nil
 }
 
 // presence describes this computer's agents for its network: the agent
@@ -289,6 +310,9 @@ func (s *Supervisor) presence() (broker.Presence, error) {
 			continue
 		}
 		pa := broker.PresenceAgent{Agent: a.Agent, Running: a.Running, Waiting: a.Waiting, Authenticated: s.agentAuthentication.confirmed(a, time.Now())}
+		if a.Agent == "codex" && pa.Authenticated {
+			_, pa.SplitWorkspace = s.workspaceLauncher(a)
+		}
 		if len(a.Models) > 0 {
 			pa.Models = a.Models
 		}
@@ -381,7 +405,7 @@ func (s *Supervisor) presence() (broker.Presence, error) {
 		if projects, err := s.store.Projects(); err == nil {
 			launcher, canLaunch := s.currentLauncher().(TaskLauncher)
 			ready := &broker.PresenceReady{
-				Accept: accept, Projects: []string{},
+				WorkspaceTools: true, Accept: accept, Projects: []string{},
 				LauncherDisabled: !canLaunch || !launcher.TasksEnabled(), SharedHistory: true, SharedReports: true,
 			}
 			for _, pr := range projects {
@@ -417,11 +441,13 @@ func clipName(name string) string {
 // serverView is the «Сервер» tab: the network status and this computer's
 // settings for other computers' tasks.
 type serverView struct {
+	OwnCodex   bool                `json:"own_workspace_codex,omitempty"`
 	Team       teamView            `json:"team"`
 	PairedTeam *broker.NetworkTeam `json:"paired_team,omitempty"`
 	broker.Status
 	// NetFullAccess: tasks of other computers may use «Любые команды» (T-094).
 	NetFullAccess bool `json:"net_full_access"`
+	ShareCodex    bool `json:"share_codex"`
 	// Updates are the last update requests to the other computers (T-078).
 	Updates []core.NetUpdate `json:"updates"`
 	// UpdateCancellations are exact requests awaiting processing.
