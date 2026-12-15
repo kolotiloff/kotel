@@ -559,6 +559,25 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       assert.equal(await thread.locator('.am-tool pre').filter({hasText:/a\.txt.*56 мс/s}).count(),1);
     }
 
+    // Windows feeds can have three same-kind operations with no displayable
+    // target and a rejected shell request. Do not merge them or charge the
+    // generation time to every file.
+    chatFeed={task:{...localTask,state:'done',updated_at:at(28.45),finished_at:at(28.45)},items:[
+      items[0],openCommand('runner','Qwen Code',''),
+      ...Array.from({length:3},()=>harnessStep('local:harness:2:write_pending:3454:')),
+      harnessStep('local:harness:2:write:30'),harnessStep('local:harness:2:write:30:slot=1'),
+      harnessStep('local:harness:2:write:30:slot=2'),harnessStep('local:harness:3:bash_pending:729:python'),
+      harnessStep('local:harness:3:bash_error:0'),finish('runner','',28.45)]};
+    await page.evaluate(()=>window.messengerRefresh());
+    for(let replay=0;replay<2;replay++){
+      if(replay)await page.reload();
+      await thread.locator('.am-tool pre').filter({hasText:/python.*Шаг 3/s}).waitFor({state:'attached'});
+      assert.equal(await thread.locator('.am-tool pre').filter({hasText:/Шаг 2.*Выполнение инструмента 30 мс/s}).count(),3);
+      assert.equal(await thread.locator('.am-tool pre').filter({hasText:'Запрос к модели 3,45 с'}).count(),1);
+      assert.equal(await thread.locator('.am-tool').filter({hasText:/Запустить скрипт PythonОшибкаpython.*Выполнение инструмента <1 мс/s}).count(),1);
+      assert.equal(await labels.filter({hasText:/Ожидание инструмента|Результат не подтверждён/}).count(),0);
+    }
+
     // A text-only reply has no tool disclosure. Keep measured phases in
     // the steps panel without turning an answer into a completed action.
     chatFeed={task:{...localTask,state:'done',updated_at:at(28.5),finished_at:at(28.5),
