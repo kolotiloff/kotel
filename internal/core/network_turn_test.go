@@ -32,3 +32,31 @@ func TestDeliveryTurn(t *testing.T) {
 		t.Fatal(sent)
 	}
 }
+
+func TestDeliveryTurnVersionProbe(t *testing.T) {
+	for _, barrier := range []NetOutgoing{
+		{kind: "update_cancel_request"},
+		{kind: "unknown"},
+		{kind: "event", task: "upd-p0000000000000000"},
+	} {
+		batch := []NetOutgoing{
+			{Seq: 1, kind: packagePart},
+			{Seq: 2, kind: packagePart},
+			{Seq: 3, kind: "agent_version_request", task: "version-one"},
+			{Seq: 4, kind: "cancel", task: "one"},
+			{Seq: 5, kind: "agent_version", task: "version-two"},
+			barrier,
+			{Seq: 7, kind: "progress", task: "two"},
+		}
+		for limit, want := range map[int][]int64{2: {3, 1}, 8: {3, 4, 5, 1}} {
+			turn, more := deliveryTurn(batch, limit)
+			var got []int64
+			for _, m := range turn {
+				got = append(got, m.Seq)
+			}
+			if !more || !slices.Equal(got, want) {
+				t.Fatalf("barrier %q, limit %d: got %v, more %v", barrier.kind, limit, got, more)
+			}
+		}
+	}
+}
