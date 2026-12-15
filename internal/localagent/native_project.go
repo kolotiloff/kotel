@@ -270,7 +270,11 @@ func runProject(ctx context.Context, o RunOptions, j *SessionJournal, r RunResul
 			if len(fields) >= 4 && fields[0] == "local" && fields[1] == "harness" {
 				switch fields[3] {
 				case "read", "read_error", "bash", "bash_error", "edit", "edit_error", "write", "write_error":
-					tools[fields[3]]++
+					action := fields[3]
+					if action == "bash_error" && fields[len(fields)-1] == "declined" {
+						action = "bash_declined"
+					}
+					tools[action]++
 				}
 			}
 		}

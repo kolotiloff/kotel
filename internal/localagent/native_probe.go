@@ -67,5 +67,18 @@ func workspaceProbeStatus(ok, timeout bool, out, diag string) string {
 			return token
 		}
 	}
+	// Expose only pre-defined categories, never paths, numbers or CLI text.
+	var hints []string
+	for _, token := range []string{
+		"requires", "is required", "not enabled", "disabled", "not configured", "not installed", "not found", "could not find", "no such file", "failed to parse", "failed to load", "missing", "unknown", "unrecognized", "invalid", "version", "experimental",
+		"setup", "elevated", "administrator", "permission", "managed", "config", "profile", "feature", "prefer_mxc", "mxc", "windows", "sandbox", "appcontainer", "lowbox", "hcs", "spawn", "createprocess", "access denied", "os error", "win32", "hresult",
+	} {
+		if strings.Contains(diag, token) {
+			hints = append(hints, token)
+		}
+	}
+	if len(hints) > 0 {
+		return strings.Join(hints, ",")
+	}
 	return "failed"
 }

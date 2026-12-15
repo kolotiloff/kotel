@@ -110,7 +110,8 @@ func TestWorkspaceProbeStatus(t *testing.T) {
 		{false, false, "MXC_OK", "provider error private text", "failed"},
 		{false, true, "MXC_OK", "", "timeout"},
 		{false, false, "", "Private path not allowed by policy", "not allowed"},
-		{false, false, "", "system (os error 25)", "failed"},
+		{false, false, "", "system (os error 25)", "os error"},
+		{false, false, "", "MXC requires feature private-value in C:/secret", "requires,feature,mxc"},
 		{true, false, "MXC_OK extra", "", "failed"},
 	} {
 		if got := workspaceProbeStatus(tt.ok, tt.timeout, tt.out, tt.diag); got != tt.want {
