@@ -75,6 +75,27 @@ PC-1 reported Grok Build 2026.12.10-878bda3 in 3.700 s. The version differs from
 
 Chromium and WebKit exercised partial grants, group disable and enable, refused changes, navigation and equal switch right edges at 1150, 520, 390 and 320 px. First pass took 72.216 and 80.923 s. The final copy review and functional rerun took 71.940 and 81.093 s respectively.
 
+## Private preview 309
+
+Both background clients confirmed 1.0.43-preview.309 from `dffb115ef834f8954fb4c6b3fefef088044c375a`. The Mac window matched. The Windows window was not independently inspected. All Mac grants stayed off and PC-1 still advertised Codex. With PC-1 Codex and a MacBook project, a fresh task returned the correct Darwin marker after one command. The reopened history retained the agent computer, two decisions, one command start and end, and one report.
+
+| Check | Elapsed |
+|---|---:|
+| Focused tests with default temporary path, control socket setup failed | 23.243 s |
+| Focused race tests using the project's short temporary path, passed | 19.220 s |
+| Group permission rollback / server change / four paired providers | 1.57 / 1.87 / 14.46 s |
+| Paired Codex / Antigravity / Grok Build / Claude Code fixtures | 3.64 / 3.60 / 3.59 / 3.63 s |
+| Full check during development, passed, including laptop sleep | 50 min 13.70 s |
+| Signed builds, macOS / Windows | 77.81 / 19.127 s |
+| Mac switch / first Windows send rejected before roster sync | 3.389 / 1.346 s |
+| Transfer interrupted by lid closure, failed without installation | 38 min 26.46 s |
+| Confirmed Windows update after wake | 277.58 s |
+| PC-1 Codex on MacBook, submission to report / active / observed | 16.210 / 16.199 / 17.230 s |
+| Command decision, agent / round trip | 8.744 / 9.628 s |
+| Report decision, agent / round trip | 4.943 / 5.756 s |
+
+The final task used 23,444 input tokens, zero cached and 436 output. Each new transfer followed a definite refusal or terminal failure, a fresh readiness check and confirmation of the old version with no package left in the queue.
+
 ## Remaining acceptance
 
 - Verify isolated tool restrictions for the PC-1 Grok Build version before enabling it. Repeat the Mac workspace test with that sign-in.
