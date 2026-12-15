@@ -227,7 +227,7 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-end-actions { justify-content:flex-end; }
 #am-concept .am-end-actions > .am-danger:not(.am-alone) { margin-right:auto; }
 /* Shared switch descriptions and agent settings. */
-#am-concept #agents-settings-title { margin-bottom:var(--am-gap-section); }
+#am-concept :is(#agents-settings-title,#models-settings-title) { margin-bottom:var(--am-gap-section); }
 #am-concept .am-access-text { flex:1; min-width:0; display:grid; gap:var(--am-space-1); }
 #am-concept .am-access-text p { margin:0; }
 /* A switch with its title and explanation inside a card, under a divider */
@@ -352,12 +352,12 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-harness-arrow { display:grid; place-items:center; flex:none; width:var(--am-button-height); height:var(--am-control-compact); }
 #am-concept .am-harness-arrow.am-opens-left svg { transform:scaleX(-1); }
 #am-concept .am-harness-arrow svg, #am-concept .am-harness-back svg { width:var(--am-space-4); height:var(--am-space-4); fill:none; stroke:currentColor; stroke-width:var(--am-action-icon-stroke); stroke-linecap:round; stroke-linejoin:round; }
-#am-concept .am-harness-menu { width:max-content; min-width:min(196px,calc(100vw - 2 * var(--am-menu-inset))); max-height:calc(100dvh - 2 * var(--am-menu-inset)); }
-#am-concept .am-harness-levels { margin-block-start:var(--am-gap-control); padding-block-start:var(--am-gap-control); border-top:1px solid var(--am-menu-line); font-size:var(--am-text-s); }
-#am-concept .am-harness-levels .am-muted { margin:0 var(--am-space-2) var(--am-gap-control); }
-#am-concept .am-harness-levels .am-segmented-tabs > button { padding-inline:var(--am-space-2); }
+#am-concept .am-harness-menu { --am-effort-menu-width:144px; width:max-content; min-width:min(196px,calc(100vw - 2 * var(--am-menu-inset))); max-height:calc(100dvh - 2 * var(--am-menu-inset)); }
+#am-concept .am-effort-menu { min-width:min(var(--am-effort-menu-width),calc(100vw - 2 * var(--am-menu-inset))); }
+#am-concept .am-harness-menu .am-harness-arrow { margin-inline-start:auto; }
+#am-concept .am-harness-menu .am-select-check + .am-harness-arrow { margin-inline-start:0; }
 #am-concept .am-harness-menu button.am-select-option { width:100%; justify-content:flex-start; text-align:start; border:0; background:transparent; color:inherit; font:inherit; }
-#am-concept .am-harness-menu button.am-select-option:is(:hover,:focus-visible) { background:var(--am-menu-hover); }
+#am-concept .am-harness-menu button.am-select-option:is(:hover,:focus-visible,[aria-expanded=true]) { background:var(--am-menu-hover); }
 #am-concept .am-harness-menu button.am-select-option[aria-disabled=true] { color:var(--am-disabled-text); cursor:default; }
 #am-concept .am-harness-menu button.am-harness-back { color:var(--am-muted); }
 #am-concept .am-searchable-select .am-model-search > svg { inset-block-start:calc(var(--am-button-height) / 2); }
@@ -1992,15 +1992,11 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
   padding-inline-start:calc(var(--am-space-3) + var(--am-space-6));
 }
 #am-concept #team-status:empty { display:none; }
-#am-concept .am-agents-scope-tabs {
-  margin-bottom:var(--am-gap-section);
-}
 #am-concept .am-local-section {
   display:flex;
   flex-direction:column;
   gap:var(--am-gap-section);
 }
-#am-concept .am-local-section[hidden] { display:none; }
 #am-concept .am-settings-roster > .am-local-roster-title {
   justify-content:space-between;
   gap:var(--am-gap-control);

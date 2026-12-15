@@ -1106,29 +1106,9 @@
     }
   }
 
-  function setAgentsTab(tab) {
-    const isLocal = tab === 'local';
-    const cloudTab = $('agents-tab-cloud');
-    const localTab = $('agents-tab-local');
-    const cloudPanel = $('agents-cloud-panel');
-    const localPanel = $('local-agents-section');
-    if (cloudTab) {
-      cloudTab.setAttribute('aria-selected', String(!isLocal));
-      cloudTab.tabIndex = isLocal ? -1 : 0;
-    }
-    if (localTab) {
-      localTab.setAttribute('aria-selected', String(isLocal));
-      localTab.tabIndex = isLocal ? 0 : -1;
-    }
-    if (cloudPanel) cloudPanel.hidden = isLocal;
-    if (localPanel) localPanel.hidden = !isLocal;
-    if (isLocal) refresh();
-  }
-
   function init() {
     if (!$('local-agents-section')) return;
-    $('agents-tab-cloud')?.addEventListener('click', () => setAgentsTab('cloud'));
-    $('agents-tab-local')?.addEventListener('click', () => setAgentsTab('local'));
+    document.querySelector('[data-tab="models"]')?.addEventListener('click', () => refresh());
     $('local-harness-check-updates')?.addEventListener('click', checkHarnessUpdates);
     $('local-engines-check-updates')?.addEventListener('click', checkEngineUpdates);
     $('local-endpoint-add')?.addEventListener('click', () => openEndpointDialog(null));
@@ -1159,10 +1139,6 @@
     $('local-ag-cancel')?.addEventListener('click', () => $('local-agent-dialog')?.close());
     $('local-ag-save')?.addEventListener('click', saveAgent);
 
-    document.addEventListener('click', (ev) => {
-      const tab = ev.target && ev.target.closest && ev.target.closest('[data-tab="agents"]');
-      if (tab && !$('local-agents-section').hidden) refresh();
-    });
     bridge()?.setLocalModelsVersionHandler?.(() => {
       // Draft availability also follows runtime changes while Settings is closed.
       if (busyEndpoints.size > 0) {

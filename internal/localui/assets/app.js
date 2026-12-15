@@ -296,94 +296,130 @@ window.kotelWindowReady=(async () => {
       clearTimeout(hoverTimer);
       if(flyout?.matches(':popover-open'))flyout.hidePopover();
     }
-    function openHarness(row,indexes,levels,focus){
-      clearTimeout(hoverTimer);
-      if(!isOpen()||row.hidden||!row.isConnected)return;
-      if(!flyout){
-        flyout=el('div',undefined,'am-select-menu am-value-menu am-harness-menu');
-        flyout.setAttribute('popover','auto');
-        flyout.setAttribute('role','menu');
-        menu.append(flyout);
-        flyout.addEventListener('beforetoggle',event=>{
-          if(event.newState==='closed'){
-            activeRow?.setAttribute('aria-expanded','false');
-            activeRow=null;
-          }
-        });
-        flyout.addEventListener('keydown',event=>{
-          event.stopPropagation();
-          const items=[...flyout.querySelectorAll('[role=menuitemradio],.am-segmented-tabs button')];
-          const index=items.indexOf(document.activeElement);
-          if(event.key==='Escape'||event.key==='ArrowLeft'){
-            event.preventDefault();
-            activeRow?.focus({preventScroll:true});
-            dismissHarness();
-          }else if(event.key==='ArrowDown'||event.key==='ArrowUp'||event.key==='Home'||event.key==='End'){
-            event.preventDefault();
-            const i=event.key==='Home'?0:event.key==='End'?items.length-1:(index+(event.key==='ArrowUp'?-1:1)+items.length)%items.length;
-            items[i]?.focus();
-          }else if(event.key==='Tab')close(true);
-        });
-      }
-      dismissHarness();
-      if(focus||tooltipAnchor!==row)hideTooltip();
-      activeRow=row;
+    function submenuArrow(row,open){
+      row.classList.add('am-harness-parent');
+      row.setAttribute('aria-haspopup','menu');
+      row.setAttribute('aria-expanded','false');
+      row.showHarness=open;
+      const arrow=el('span',undefined,'am-harness-arrow');
+      arrow.append(svgIcon(['M9 6l6 6-6 6']));
+      arrow.addEventListener('click',event=>{event.stopPropagation();open(true);});
+      row.append(arrow);
+    }
+    function submenuItem(index,caption){
+      const opt=select.options[index];
+      const item=el('button',undefined,'am-select-option');
+      item.type='button';item.tabIndex=-1;
+      item.setAttribute('role','menuitemradio');
+      item.setAttribute('aria-checked',String(opt.selected));
+      item.setAttribute('aria-disabled',String(opt.disabled));
+      item.append(el('span',caption,'am-select-option-label'));
+      if(opt.selected)item.append(selectionCheck(true));
+      item.onclick=()=>choose(index);
+      return item;
+    }
+    function submenu(parent,row,title){
+      const popup=el('div',undefined,'am-select-menu am-value-menu am-harness-menu');
+      popup.setAttribute('popover','auto');
+      popup.setAttribute('role','menu');
+      popup.setAttribute('aria-label',title);
       row.setAttribute('aria-expanded','true');
-      flyout.replaceChildren();
-      const title=select.options[indexes[0]].localRoute.title;
-      flyout.setAttribute('aria-label',title);
       const back=el('button',undefined,'am-select-option am-harness-back');
       back.type='button';back.hidden=true;
       back.append(svgIcon(['M15 6l-6 6 6 6']),el('span',title,'am-select-option-label'));
-      back.onclick=()=>{dismissHarness();row.focus({preventScroll:true});};
-      flyout.append(back);
+      back.onclick=()=>{popup.hidePopover();row.focus({preventScroll:true});};
+      popup.append(back);
+      parent.append(popup);
+      popup.addEventListener('beforetoggle',event=>{
+        if(event.newState==='closed'){
+          row.setAttribute('aria-expanded','false');
+          if(row===activeRow)activeRow=null;
+        }
+      });
+      popup.addEventListener('keydown',event=>{
+        event.stopPropagation();
+        const items=[...popup.querySelectorAll(':scope > [role=menuitemradio]')];
+        const index=items.indexOf(document.activeElement);
+        if(event.key==='Escape'||event.key==='ArrowLeft'){
+          event.preventDefault();
+          back.click();
+        }else if(event.key==='ArrowRight'&&items[index]?.showHarness){
+          event.preventDefault();items[index].showHarness(true);
+        }else if(['ArrowDown','ArrowUp','Home','End'].includes(event.key)){
+          event.preventDefault();
+          const i=event.key==='Home'?0:event.key==='End'?items.length-1:(index+(event.key==='ArrowUp'?-1:1)+items.length)%items.length;
+          items[i]?.focus();
+        }else if(event.key==='Tab')close(true);
+      });
+      return popup;
+    }
+    function showSubmenu(popup,row,focus){
+      popup.showPopover();
+      const parent=popup.parentElement.getBoundingClientRect(),rect=row.getBoundingClientRect(),gap=4,margin=8;
+      const width=popup.offsetWidth;
+      const right=parent.right+gap,left=parent.left-gap-width;
+      // Keep the third menu clear of the model list, even near the window edge.
+      const nested=popup.parentElement!==menu;
+      const roomForLevels=!nested&&popup.querySelector('.am-harness-arrow')?
+        parseFloat(getComputedStyle(popup).getPropertyValue('--am-effort-menu-width'))+gap:0;
+      const opensLeft=nested?parent.right<=menu.getBoundingClientRect().left:
+        right+width>innerWidth-margin||(right+width+roomForLevels>innerWidth-margin&&left-roomForLevels>=margin);
+      const compact=(nested&&!popup.parentElement.firstElementChild.hidden)||
+        (opensLeft?left<margin:right+width>innerWidth-margin);
+      popup.firstElementChild.hidden=!compact;
+      const x=compact?parent.left:opensLeft?left:right;
+      row.querySelector('.am-harness-arrow').classList.toggle('am-opens-left',!compact&&opensLeft);
+      popup.style.left=Math.max(margin,Math.min(x,innerWidth-popup.offsetWidth-margin))+'px';
+      popup.style.top=Math.max(margin,Math.min(rect.top-margin,innerHeight-popup.offsetHeight-margin))+'px';
+      if(focus)(popup.querySelector('[aria-checked=true]')||popup.querySelector('[role=menuitemradio]'))?.focus({preventScroll:true});
+    }
+    function openHarness(row,indexes,levelsBySelector,focus){
+      clearTimeout(hoverTimer);
+      if(!isOpen()||row.hidden||!row.isConnected)return;
+      dismissHarness();
+      flyout?.remove();
+      if(focus||tooltipAnchor!==row)hideTooltip();
+      activeRow=row;
+      flyout=submenu(menu,row,select.options[indexes[0]].localRoute.title);
+      let levelMenu;
+      function dismissLevels(){
+        clearTimeout(hoverTimer);
+        if(levelMenu?.matches(':popover-open'))levelMenu.hidePopover();
+      }
+      flyout.addEventListener('scroll',dismissLevels);
       for(const index of indexes){
         const opt=select.options[index],route=opt.localRoute;
         let caption=harnessLabel(route.harness);
         const duplicate=indexes.some(i=>i!==index&&select.options[i].localRoute.harness===route.harness&&
           select.options[i].value.split('[')[0]!==opt.value.split('[')[0]);
         if(duplicate)caption+=' · '+route.profile;
-        const item=el('button',undefined,'am-select-option');
-        item.type='button';item.tabIndex=-1;
-        item.setAttribute('role','menuitemradio');
-        item.setAttribute('aria-checked',String(opt.selected));
-        item.setAttribute('aria-disabled',String(opt.disabled));
-        item.append(el('span',caption,'am-select-option-label'));
-        if(opt.selected)item.append(selectionCheck(true));
-        item.onclick=()=>choose(index);
+        const item=submenuItem(index,caption);
+        const levels=levelsBySelector.get(opt.value.split('[')[0]);
+        if(levels?.length>1){
+          submenuArrow(item,keyboard=>{
+            if(!item.isConnected||!flyout.matches(':popover-open'))return;
+            dismissLevels();
+            levelMenu?.remove();
+            levelMenu=submenu(flyout,item,tr('Рассуждение модели'));
+            levelMenu.classList.add('am-effort-menu');
+            for(const i of levels){
+              const level=select.options[i].value.match(/\[effort=([\w-]+)\]$/)?.[1];
+              const label=!level?tr('Авто'):level==='xhigh'?'Extra High':capital(level.replace(/[_-]/g,' '));
+              levelMenu.append(submenuItem(i,label));
+            }
+            showSubmenu(levelMenu,item,keyboard);
+          });
+        }
+        item.addEventListener('pointerenter',event=>{
+          if(event.pointerType!=='mouse'||item.getAttribute('aria-expanded')==='true')return;
+          clearTimeout(hoverTimer);
+          hoverTimer=setTimeout(()=>item.showHarness?item.showHarness(false):dismissLevels(),150);
+        });
+        item.addEventListener('pointerleave',()=>clearTimeout(hoverTimer));
         flyout.append(item);
       }
-      if(levels.length>1){
-        const controls=el('div',undefined,'am-segmented-tabs');
-        const heading=tr('Рассуждение модели');
-        controls.setAttribute('role','group');
-        controls.setAttribute('aria-label',heading);
-        const active=levels.find(i=>select.options[i].selected)??levels[0];
-        for(const index of levels){
-          const opt=select.options[index];
-          const level=opt.value.match(/\[effort=([\w-]+)\]$/)?.[1];
-          const button=el('button',!level?tr('Авто'):level==='xhigh'?'Extra High':capital(level.replace(/[_-]/g,' ')));
-          button.type='button';button.tabIndex=-1;button.disabled=opt.disabled;
-          button.setAttribute('aria-pressed',String(index===active));
-          button.onclick=()=>choose(index);
-          controls.append(button);
-        }
-        const section=el('div',undefined,'am-harness-levels');
-        section.append(el('div',heading,'am-muted'),controls);
-        flyout.append(section);
-      }
-      flyout.showPopover();
-      const parent=menu.getBoundingClientRect(),rect=row.getBoundingClientRect(),gap=4,margin=8;
-      const width=flyout.offsetWidth;
-      const right=parent.right+gap,left=parent.left-gap-width;
-      const compact=right+width>innerWidth-margin&&left<margin;
-      back.hidden=!compact;
-      const x=compact?parent.left:right+width<=innerWidth-margin?right:left;
-      row.querySelector('.am-harness-arrow').classList.toggle('am-opens-left',x===left);
-      flyout.style.left=Math.max(margin,Math.min(x,innerWidth-flyout.offsetWidth-margin))+'px';
-      flyout.style.top=Math.max(margin,Math.min(rect.top-margin,innerHeight-flyout.offsetHeight-margin))+'px';
+      showSubmenu(flyout,row,focus);
       if(tooltipAnchor===row&&tooltip.matches(':popover-open'))showTooltip();
-      if(focus)(flyout.querySelector('[aria-checked=true]')||flyout.querySelector('[role=menuitemradio]'))?.focus({preventScroll:true});
     }
     if(harnessPicker){
       list.addEventListener('scroll',dismissHarness);
@@ -471,16 +507,8 @@ window.kotelWindowReady=(async () => {
           if(route.harness!=='kotel')text.textContent+=' ('+harnessTitle(route.harness)+')';
           row.dataset.searchLabelFull=text.textContent;
           row.setAttribute('aria-label',text.textContent);
-          const levels=levelsBySelector.get(option.value.split('[')[0])||[];
-          if(routes.length>1||levels.length>1){
-            row.classList.add('am-harness-parent');
-            row.setAttribute('aria-haspopup','menu');
-            row.setAttribute('aria-expanded','false');
-            row.showHarness=focus=>openHarness(row,routes,levels,focus);
-            const arrow=el('span',undefined,'am-harness-arrow');
-            arrow.append(svgIcon(['M9 6l6 6-6 6']));
-            arrow.addEventListener('click',event=>{event.stopPropagation();row.showHarness(true);});
-            row.append(arrow);
+          if(routes.length>1||levelsBySelector.get(option.value.split('[')[0])?.length>1){
+            submenuArrow(row,focus=>openHarness(row,routes,levelsBySelector,focus));
           }
           index=primary;
         }
@@ -9257,7 +9285,7 @@ window.kotelWindowReady=(async () => {
     $('list-toggle').hidden=!view?.project||(!taskSidebarPreview&&tab!=='tasks');if(tab==='server'||tab==='settings'||tab==='permissions')loadServer();if(tab==='project')renderProjectPage();if(tab==='stats')reloadStats();if(tab==='agents')renderAgents();
     if(tab==='permissions')renderPermissions();
     if(tab==='datasets')window.showBenchmarkPacks?.();
-    $('screen-title').textContent={datasets:tr('Бенчмарки'),tasks:tr('Задачи'),settings:tr('Настройки программы'),agents:tr('Агенты'),voice:tr('Диктовка'),speech:tr('Озвучка'),notifications:tr('Уведомления'),project:tr('Проекты'),server:tr('Сеть'),permissions:tr('Разрешения'),stats:tr('Статистика')}[tab];startWindowWatch();
+    $('screen-title').textContent={datasets:tr('Бенчмарки'),tasks:tr('Задачи'),settings:tr('Настройки программы'),agents:tr('Агенты'),models:tr('Модели'),voice:tr('Диктовка'),speech:tr('Озвучка'),notifications:tr('Уведомления'),project:tr('Проекты'),server:tr('Компьютеры'),permissions:tr('Разрешения'),stats:tr('Статистика')}[tab];startWindowWatch();
     if(tab==='settings')pollSleepSetting();
     if(tab==='voice')composerDictation?.refreshModels();
     if(tab==='speech')conversationAudio?.send('state');
@@ -11533,8 +11561,9 @@ window.kotelWindowReady=(async () => {
     sections.append(el('hr',undefined,'am-settings-nav-divider'));
     const sectionIcons=[
       ['project',svgIcon(['M4 6h5l2 2h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z'])],
-      ['agents',svgIcon(['M7 7h10a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4v-5a4 4 0 0 1 4-4ZM12 7V3m-2 0h4M8.5 12v1m7-1v1M10 16.5h4'])],
       ['server',svgIcon(['M9 2h6v5H9zM12 7v5M5 16v-4h14v4M2 16h6v5H2zM16 16h6v5h-6z'])],
+      ['agents',svgIcon(['M7 7h10a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4v-5a4 4 0 0 1 4-4ZM12 7V3m-2 0h4M8.5 12v1m7-1v1M10 16.5h4'])],
+      ['models',svgIcon(['M12 2 2.5 7 12 12l9.5-5L12 2ZM2.5 12l9.5 5 9.5-5M2.5 17l9.5 5 9.5-5'])],
       ['permissions',svgIcon(['M12 2.25 3.75 6v5.25c0 4.5 3 7.5 8.25 10.5 5.25-3 8.25-6 8.25-10.5V6z','M8.5 12l2.5 2.5 4.5-5'])],
       ['datasets',svgIcon(['M3 18a10 10 0 1 1 18 0M12 15l5-6M5 12h1M12 6v1M18 12h1M10 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0'])],
     ];

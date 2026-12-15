@@ -1589,7 +1589,7 @@ if (require.main === module) (async()=>{
       await settingsDialog.getByRole('heading',{name:'Общие',exact:true}).waitFor();
       const general=settingsDialog.locator('#settings-page');
       await general.waitFor();
-      assert.deepEqual(await settingsNav.locator(':scope > *').evaluateAll(items=>items.map(item=>item.dataset.tab||item.localName)),['settings','voice','speech','notifications','hr','project','agents','server','permissions','datasets','div']);
+      assert.deepEqual(await settingsNav.locator(':scope > *').evaluateAll(items=>items.map(item=>item.dataset.tab||item.localName)),['settings','voice','speech','notifications','hr','project','server','agents','models','permissions','datasets','div']);
       assert.deepEqual(await settingsNav.locator(':scope > hr').evaluate(line=>{
         const bounds=line.getBoundingClientRect();
         const button=line.previousElementSibling.getBoundingClientRect();
@@ -1621,7 +1621,7 @@ if (require.main === module) (async()=>{
       const [screenX,screenY]=await topLeft(general);
       assert.deepEqual(firstContent,[screenX+16,screenY+16]);
       const sectionHeadings=settingsDialog.locator('.am-settings-views h2');
-      assert.equal(await sectionHeadings.count(),8);
+      assert.equal(await sectionHeadings.count(),9);
       assert(await sectionHeadings.evaluateAll(nodes=>nodes.every(node=>
         getComputedStyle(node).position==='absolute'&&getComputedStyle(node).clipPath==='inset(50%)')));
       for(const tab of ['voice','speech','notifications','permissions','datasets','settings']){
@@ -1692,7 +1692,7 @@ if (require.main === module) (async()=>{
       assert.equal(await settingsDialog.locator('.am-sidebar,#project-select').count(),0);
       assert.equal(await draftPage.locator('[data-screen=tasks]').isVisible(),true);
       assert((await settingsDialog.boundingBox()).width>600);
-      for(const section of ['server','project','agents']){
+      for(const section of ['server','project','models','agents']){
         await settingsNav.locator('[data-tab='+section+']').click();
         const screen=settingsDialog.locator('[data-screen='+section+']');
         await screen.waitFor();
@@ -1701,8 +1701,8 @@ if (require.main === module) (async()=>{
           return [style.paddingBlockStart,style.paddingInlineStart];
         }),['16px','16px'],section);
         const height=selector=>screen.locator(selector).evaluate(node=>node.getBoundingClientRect().height);
-        const firstHeading={server:'#computer-title',project:'#project-page-title',agents:'#agents-settings-title'}[section];
-        const start={server:'[data-team-tabs=scope]',project:'.am-card',agents:'.am-agents-scope-tabs'}[section];
+        const firstHeading={server:'#computer-title',project:'#project-page-title',models:'#models-settings-title',agents:'#agents-settings-title'}[section];
+        const start={server:'[data-team-tabs=scope]',project:'.am-card',models:'#local-engines-roster',agents:'#agents'}[section];
         assert.deepEqual(await topLeft(screen.locator(start).first()),firstContent,section);
         assert(await screen.locator(firstHeading).evaluate(node=>!node.closest('.am-card')),section);
         if(section==='server'){
@@ -3095,7 +3095,7 @@ if (require.main === module) (async()=>{
       const sectionsToggle=modal.getByRole('button',{name:'Разделы',exact:true});
       assert(await nav.isHidden());
       await sectionsToggle.click();
-      assert.deepEqual(await nav.locator(':scope > *').evaluateAll(items=>items.map(item=>item.dataset.tab||item.localName)),['settings','voice','notifications','hr','project','agents','server','permissions','datasets','div']);
+      assert.deepEqual(await nav.locator(':scope > *').evaluateAll(items=>items.map(item=>item.dataset.tab||item.localName)),['settings','voice','notifications','hr','project','server','agents','models','permissions','datasets','div']);
       assert.deepEqual(await nav.locator(':scope > hr').evaluate(line=>{
         const bounds=line.getBoundingClientRect();
         const navBounds=line.parentElement.getBoundingClientRect();
@@ -3106,14 +3106,14 @@ if (require.main === module) (async()=>{
       assert.deepEqual(await modal.locator('.am-settings-nav [data-tab] > svg').evaluateAll(icons=>icons.map(icon=>{
         const {width,height}=icon.getBoundingClientRect();
         return [width,height,icon.getAttribute('aria-hidden')];
-      })),Array(8).fill([16,16,'true']));
+      })),Array(9).fill([16,16,'true']));
       await modal.locator('[data-tab=server]').click();
       const name=modal.getByRole('textbox',{name:'Имя в сети',exact:true});
       const nameLabel=modal.locator('label[for=computer-name] > span');
       await expectCentered(nameLabel,name);
       assert((await name.boundingBox()).x>(await nameLabel.boundingBox()).x);
       assert(await nav.isHidden());
-      assert.equal(await modal.locator('#settings-title').textContent(),'Сеть');
+      assert.equal(await modal.locator('#settings-title').textContent(),'Компьютеры');
       await sectionsToggle.click();
       await modal.locator('[data-tab=project]').click();
       assert(await nav.isHidden());

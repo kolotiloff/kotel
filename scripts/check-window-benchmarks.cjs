@@ -208,7 +208,11 @@ const errors = [];
     const local=async()=>{
       await page.click('.am-settings-nav [data-tab=agents]');
       await page.locator('.am-agent-card[data-provider=codex]').getByText('Не установлен',{exact:true}).first().waitFor();
-      await page.locator('#agents-tab-cloud').press('ArrowRight');
+      assert.equal(await page.locator('#local-agents-section').isVisible(),false);
+      await page.locator('.am-settings-nav [data-tab=models]').press('Enter');
+      assert.equal(await page.locator('#agents').isVisible(),false);
+      assert.equal(await page.locator('[data-screen=agents] [role=tablist]').count(),0);
+      if(process.env.SCREENSHOT_DIR)await page.locator('#settings-dialog').screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-models-page.png')});
       await page.locator('#local-harness-list button').first().waitFor();
       const rows=await page.evaluate(()=>['local-engines-list','local-harness-list'].map(id=>{
         const list=document.getElementById(id),row=list.lastElementChild;
@@ -299,8 +303,8 @@ const errors = [];
     await page.locator('#confirm-dialog').waitFor({state:'hidden'});
     assert.equal(removals,1);
     await page.locator('#local-harness-list button[aria-label="Установить External"]').waitFor();
-    await page.click('#agents-tab-cloud');
-    await page.click('#agents-tab-local');
+    await page.click('.am-settings-nav [data-tab=agents]');
+    await page.click('.am-settings-nav [data-tab=models]');
     assert.equal(preferences['messenger-theme'],'dark');
     assert.equal(preferences['kotel-pane-layout'],'grid');
     assert.equal(Object.hasOwn(preferences,'kotel-conversation-audio'),false);
@@ -470,7 +474,7 @@ const errors = [];
     const remoteSwitch=page.locator('#local-endpoints-roster [role=switch][aria-label^="Server "]');
     const refreshModels=async()=>{
       const previous=await remoteSwitch.elementHandle();
-      await page.evaluate(()=>document.getElementById('agents-tab-local').click());
+      await page.evaluate(()=>document.querySelector('.am-settings-nav [data-tab=models]').click());
       await previous.waitForElementState('hidden');
     };
     const switchState=()=>remoteSwitch.evaluate(el=>[el.getAttribute('aria-checked'),el.disabled]);
@@ -528,7 +532,7 @@ const errors = [];
     await original.focus();
     const [refreshed]=await Promise.all([
       page.waitForResponse(r=>new URL(r.url()).pathname==='/api/local-agents' && !new URL(r.url()).search),
-      page.evaluate(()=>document.getElementById('agents-tab-local').click())
+      page.evaluate(()=>document.querySelector('.am-settings-nav [data-tab=models]').click())
     ]);
     await refreshed.finished();
     const rosterAtStart=rosterReads;
@@ -1248,8 +1252,8 @@ const errors = [];
     const gear=page.locator('#dataset-list [data-action=settings]');
     await gear.first().waitFor();
     const datasets=page.locator('#dataset-list');
-    assert.deepEqual(await page.locator('.am-settings-nav > [data-tab]').evaluateAll(tabs=>tabs.slice(-5).map(t=>t.dataset.tab)),
-      ['project','agents','server','permissions','datasets']);
+    assert.deepEqual(await page.locator('.am-settings-nav > [data-tab]').evaluateAll(tabs=>tabs.slice(-6).map(t=>t.dataset.tab)),
+      ['project','server','agents','models','permissions','datasets']);
     assert.doesNotMatch(await datasets.innerText(),/[·•]/);
     assert.equal(await datasets.locator('#pack-hle').innerText(),'Установлен, 5a81a4c7');
     assert.match(await datasets.locator('#pack-gpqa').innerText(),/^Не установлен, 12345678, /);
