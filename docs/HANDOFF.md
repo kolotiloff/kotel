@@ -8,7 +8,7 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-**T-505 · [Local chat picker](reports/2026-12-15-t505-chat-harness.md)** on `feat/t-505-chat-harness`, based on T-504. The Mac preview uses one model row and a harness flyout. The settings panel keeps engines, models and harnesses. The PC-1 background client stays on 296. The existing remote inventory still lists saved routes only. No coordinator API changes.
+**T-505 · [Local chat picker](reports/2026-12-15-t505-chat-harness.md)** on `feat/t-505-chat-harness`, based on T-504. Mac preview 301 uses a model row, a harness flyout and an optional reasoning submenu. The settings navigation now shows Computers, Agents and Models after Projects. See PR #400. The PC-1 background client stays on 296. The existing remote inventory still lists saved routes only. No coordinator API changes.
 
 **T-504 · [Pi and Codex CLI](reports/2026-12-14-t504-harnesses.md)** on `feat/t-504-pi-codex-cli`. Both private packages passed isolated read and write trials on the Mac against the PC-1 NInfer service. The Mac is running private preview 295. PC-1 confirmed signed build 296 with the Pi runtime fix. Both computers confirmed Pi 1.10.0 and Codex CLI 0.177.4. Qwen 4 through NInfer is loaded again. Windows-native model execution with these two harnesses and the Windows foreground window remain unverified. The older status and attachment limits remain separate work.
 
