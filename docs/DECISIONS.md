@@ -2098,3 +2098,19 @@ A 1.0.42 broker rejects the two newer runner names. Omit just those fields and r
 ## D-471 — Preserve supervision in private project trials (T-493)
 
 2026-12-15. A standalone task and an owner task have different tool profiles. Use a fixture-only task reader in the opt-in project check for an already supervised, full-access external runner. It exposes only the current exercise. Only the outer task can contact the owner. Do not expand access for ordinary tasks, benchmarks, read-only runs or unsupervised trials. Keep narrower tool lists experimental. See the [scheduler controls](reports/2026-12-15-t508-paired-harnesses.md#scheduler-repair-with-pc-1-inference).
+
+## D-472 — Share the package send budget across nested sends (T-498)
+
+2026-12-15. One network loop owns the sender. Once an upload yields, nested outbox flushes in that turn defer to the next wake. Give an already buffered inbox response priority on the next turn. Keep existing durable delivery, acknowledgements and full-mailbox behavior. Record receipt-to-reply processing for version requests on the answering peer's own clock, using optional duration metadata. Ignore negative or implausible durations. A clock difference between computers cannot measure transport latency.
+
+## D-473 — Report explicit command refusals separately (T-509)
+
+2026-12-15. Only a structured declined command status gives the declined label. Keep failed commands and nonzero exits as errors. Preserve slot correlation for multiple tool calls. Never publish raw command diagnostics from the CLI in response to a failure. An isolated, opt-in Windows check can report fixed diagnostic categories for one workspace echo. It cannot run setup, change user preferences or relax permissions.
+
+## D-474 — Keep verification failures visible within an edit (T-501)
+
+2026-12-15. When tests are required, retain the hash of each failed test or build command since the latest observed edit. A passing unrelated check cannot discharge it. An identical successful check clears that failure. Reset evidence when files change. Keep the existing reminder and step limits. Do not automatically replay commands or infer failure from unrecognized exit details.
+
+## D-475 — Check all project stores when disconnecting an agent (T-507)
+
+2026-12-15. Use the existing machine write transaction and validated project catalog to check unfinished work in each project database. Reject removal on a read failure or active or waiting task for the local agent. Retain the single-database path.

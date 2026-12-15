@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-15 — T-509 — Windows harnesses, transfer latency and Team follow-up
+
+Codex tested five Windows runners with Qwen4 on NInfer. Four passed the scheduler. Command access for the fifth remains open. Kept declines separate from failed exits and retained failed verification evidence across unrelated successful checks. Bounded consecutive package sends and measured version requests during three private transfers. Fixed disconnecting idle agents after project storage activation and tested Team access and withdrawal on two isolated networks with Qwen3. [Acceptance report](reports/2026-12-15-t509-windows-harnesses.md) and [measurements](reports/2026-12-15-t509-timings.csv). No public release.
+
 ## 2026-12-15 — T-508 — Paired harness selection and private verification
 
 Codex added missing model-to-runner choices, restored metadata through a 1.0.42 broker and prioritized version messages during updates. Private previews 311 and 312 on MacBook and PC-1. [Windows exercises, scheduler controls, benchmark times and remaining gaps](reports/2026-12-15-t508-paired-harnesses.md). Branch `feat/t-508-paired-harnesses` above [PR #403](https://github.com/kolotiloff/kotel/pull/403). No public release.
