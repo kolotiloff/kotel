@@ -620,7 +620,9 @@
     if (benchmarkID === 'bfcl') {
       const calls = /^(\d+)\/(\d+) calls$/.exec(note);
       if (calls) return tr('Количество вызовов — {n} вместо {expected}').replace('{n}', calls[1]).replace('{expected}', calls[2]);
-      if (note === 'invalid call list') return tr('Неверный формат ответа');
+      if (note === 'malformed result json') return tr('В файле answer.json нарушен синтаксис JSON');
+      if (note === 'invalid answer wrapper') return tr('В answer.json нужен объект с единственным полем «answer»');
+      if (note === 'invalid call list') return tr('В поле «answer» нужен массив вызовов с именами функций и аргументами');
       // Earlier runs used one note for both structure and call count.
       if (note === 'invalid answer') return tr('Неверный формат ответа или количество вызовов');
     }

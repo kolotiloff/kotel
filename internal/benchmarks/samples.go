@@ -239,7 +239,18 @@ func publicExercise(set sampleSet, row sample) suiteSpec {
 func (row sample) grade(source string, data []byte) (float64, bool, string) {
 	d := json.NewDecoder(bytes.NewReader(data))
 	var answer map[string]json.RawMessage
-	if checkValue(d, 0, source) != nil || json.Unmarshal(data, &answer) != nil || len(answer) != 1 || answer["answer"] == nil {
+	// Preserve strict validation, including duplicate keys and nested values.
+	// Only classify the failure. Never infer a missing wrapper or change a score.
+	if source == "bfcl" && !json.Valid(data) {
+		return 0, false, "malformed result json"
+	}
+	if checkValue(d, 0, source) != nil {
+		return 0, false, "invalid answer.json"
+	}
+	if json.Unmarshal(data, &answer) != nil || len(answer) != 1 || answer["answer"] == nil {
+		if source == "bfcl" {
+			return 0, false, "invalid answer wrapper"
+		}
 		return 0, false, "invalid answer.json"
 	}
 	if source == "bfcl" {

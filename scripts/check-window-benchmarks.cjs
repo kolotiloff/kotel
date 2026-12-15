@@ -84,6 +84,9 @@ const errors = [];
             trials.push({...timedOut,case_id:'late_file',verifier_note:'timeout with result file'},
               {...timedOut,case_id:'no_file',verifier_note:'timeout without result file'},
               {...trial,benchmark_id:'bfcl',case_id:'extra',verifier_note:'2/1 calls'},
+              {...trial,benchmark_id:'bfcl',case_id:'syntax',verifier_note:'malformed result json'},
+              {...trial,benchmark_id:'bfcl',case_id:'wrapper',verifier_note:'invalid answer wrapper'},
+              {...trial,benchmark_id:'bfcl',case_id:'structure',verifier_note:'invalid call list'},
               {...trial,benchmark_id:'bfcl',case_id:'legacy',verifier_note:'invalid answer'});
           }
           return route.fulfill({json:{ok:true,result:{id:'public',trials,next_offset:offset ? 0 : 50}}});
@@ -1375,6 +1378,11 @@ const errors = [];
     await extraCall.locator('summary').click();
     assert.match(await extraCall.innerText(),/Количество вызовов — 2 вместо 1/);
     assert.doesNotMatch(await extraCall.innerText(),/Неверный формат/);
+    for (const [id,note] of [['syntax','нарушен синтаксис JSON'],['wrapper','единственным полем «answer»'],['structure','массив вызовов']]) {
+      const row = failedTrials.filter({hasText:id});
+      await row.locator('summary').click();
+      assert.ok((await row.innerText()).includes(note));
+    }
     const legacyCall = failedTrials.filter({hasText:'legacy'});
     await legacyCall.locator('summary').click();
     assert.match(await legacyCall.innerText(),/Неверный формат ответа или количество вызовов/);

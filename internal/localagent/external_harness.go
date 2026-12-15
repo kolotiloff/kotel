@@ -293,6 +293,9 @@ func externalPrompt(opts RunOptions, history []Message, user string) (string, er
 		switch opts.Snapshot.Agent.Harness {
 		case "codex-cli":
 			tool = "apply_patch"
+			user = "<exercise>\n" + user + "\n</exercise>\nUse apply_patch to add the file answer.json now. Write the entire requested JSON object, including its outer key. An array or a value on its own is not an object. After the patch succeeds reply only Done."
+		case "pi":
+			user = "<exercise>\n" + user + "\n</exercise>\nCall write now with path set to answer.json and content set to the entire serialized JSON object, including its outer key. Do not print the answer in chat. After the write succeeds reply only Done."
 		case "opencode":
 			user = "Create exactly one file named answer.json in the current working directory. The exercise below specifies its contents.\n<exercise>\n" + user +
 				"\n</exercise>\nUse the write tool now. Put the absolute path to answer.json in filePath and the serialized JSON object in content. Do not answer with JSON in chat. After the write succeeds reply only Done."
@@ -380,7 +383,7 @@ func externalCommand(opts RunOptions, model, bin, home string) (*exec.Cmd, error
 	}
 	switch opts.Snapshot.Agent.Harness {
 	case "pi":
-		flags, err := piCommand(home, base, model, ep.ContextWindow)
+		flags, err := piCommand(home, base, model, ep.ContextWindow, datasetHarness(opts))
 		if err != nil {
 			return nil, err
 		}

@@ -198,3 +198,20 @@ func TestShellReadinessDisclosure(t *testing.T) {
 		}
 	}
 }
+
+func TestPiSubmissionTools(t *testing.T) {
+	for _, dataset := range []bool{true, false} {
+		flags, err := piCommand(t.TempDir(), "http://127.0.0.1/v1", "test", 8192, dataset)
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.Index(flags, "--tools")
+		if i < 0 || i+1 >= len(flags) {
+			t.Fatal("missing tool list")
+		}
+		tools := flags[i+1]
+		if dataset && tools != "read,write" || !dataset && (!strings.Contains(tools, "edit") || !strings.Contains(tools, "ls")) {
+			t.Fatalf("dataset %v tools %s", dataset, tools)
+		}
+	}
+}

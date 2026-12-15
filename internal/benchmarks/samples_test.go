@@ -313,3 +313,20 @@ func TestBFCLCallDiagnostics(t *testing.T) {
 		}
 	}
 }
+
+func TestBFCLRejectedSubmissionShape(t *testing.T) {
+	row := sample{Answer: json.RawMessage(`[{"run":{}}]`)}
+	for raw, want := range map[string]string{
+		`{"answer":[`:                         "malformed result json",
+		`{"answer":[]}{}`:                     "malformed result json",
+		`[{"run":{}}]`:                        "invalid answer wrapper",
+		`{"calls":[{"run":{}}]}`:              "invalid answer wrapper",
+		`{"answer":[{"run":{}}],"other":1}`:   "invalid answer wrapper",
+		`{"answer":[],"answer":[{"run":{}}]}`: "invalid answer.json",
+		`{"answer":[{"run":{"x":1,"x":2}}]}`:  "invalid answer.json",
+	} {
+		if score, passed, note := row.grade("bfcl", []byte(raw)); score != 0 || passed || note != want {
+			t.Errorf("%s: %g %v %q", raw, score, passed, note)
+		}
+	}
+}

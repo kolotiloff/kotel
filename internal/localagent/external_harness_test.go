@@ -326,19 +326,26 @@ func TestExternalContextAndProjectSkillBoundary(t *testing.T) {
 }
 
 func TestExternalDatasetSubmission(t *testing.T) {
-	for harness, tool := range map[string]string{"opencode": "write", "qwen-code": "write_file"} {
+	for harness, tool := range map[string]string{"opencode": "write", "qwen-code": "write_file", "pi": "write", "codex-cli": "apply_patch"} {
 		opts := RunOptions{Workspace: t.TempDir(), Benchmark: true, BenchmarkAnswerFile: true, FullAccess: true}
 		opts.Snapshot.Agent.Harness = harness
 		prompt, err := externalPrompt(opts, nil, "exercise")
 		if err != nil || !strings.Contains(prompt, "calling the "+tool+" tool to create answer.json") || strings.Contains(prompt, opts.Workspace) {
 			t.Fatal(harness, prompt, err)
 		}
-		if harness == "qwen-code" {
-			if !strings.Contains(prompt, "<exercise>\nexercise\n</exercise>") || !strings.Contains(prompt, "file_path to the absolute path of answer.json") || !strings.Contains(prompt, "Set content") {
-				t.Fatal(prompt)
+		if !strings.Contains(prompt, "<exercise>\nexercise\n</exercise>") {
+			t.Fatal(harness, prompt)
+		}
+		required := map[string][]string{
+			"pi":        {"path set to answer.json", "content", "outer key"},
+			"codex-cli": {"apply_patch to add the file answer.json", "outer key"},
+			"qwen-code": {"file_path to the absolute path of answer.json", "Set content"},
+			"opencode":  {"filePath", "content"},
+		}
+		for _, word := range required[harness] {
+			if !strings.Contains(prompt, word) {
+				t.Fatal(harness, word, prompt)
 			}
-		} else if !strings.Contains(prompt, "<exercise>\nexercise\n</exercise>") || !strings.Contains(prompt, "filePath") || !strings.Contains(prompt, "content") {
-			t.Fatal(harness, prompt, err)
 		}
 		for _, mode := range []string{"probe", "regular", "readOnly", "messenger"} {
 			other := opts

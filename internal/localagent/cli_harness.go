@@ -15,7 +15,7 @@ import (
 
 // Each child sees only the short-lived loopback key. Never write the
 // endpoint credential to its config or import the owner's CLI login.
-func piCommand(home, base, model string, window int) ([]string, error) {
+func piCommand(home, base, model string, window int, dataset bool) ([]string, error) {
 	m := map[string]any{"id": model, "name": model}
 	if window > 0 {
 		m["contextWindow"] = window
@@ -35,7 +35,11 @@ func piCommand(home, base, model string, window int) ([]string, error) {
 		return nil, err
 	}
 	tools := "read,write,edit,grep,find,ls,bash"
-	if runtime.GOOS == "windows" {
+	if dataset {
+		// A file submission needs only the supplied input and the answer file.
+		// This limits the advertised tools, not filesystem permissions.
+		tools = "read,write"
+	} else if runtime.GOOS == "windows" {
 		tools = "read,write,edit,grep,find,ls,powershell"
 	}
 	return []string{"--offline", "--print", "--mode", "json", "--no-session", "--no-extensions", "--no-approve", "--no-mcp", "--provider", "kotel", "--model", model, "--tools", tools}, nil
