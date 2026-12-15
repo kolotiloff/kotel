@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-15 — T-510, T-501 and T-494 — independent review and submission controls
+
+Codex extended fixture diagnostics, ran two Windows exercises, checked four paired solutions before and after independent review, and tested Pi and Codex CLI submissions with Qwen3 on the Mac. No new review loop was enabled. See [draft PR #406](https://github.com/kolotiloff/kotel/pull/406), [results](reports/2026-12-15-t510-followup.md) and [timings](reports/2026-12-15-t510-followup.csv). No public release.
+
 ## 2026-12-15 — T-510 — Windows readiness and network status
 
 Codex checked native Windows tasks and twenty short benchmark trials. Added Windows readiness details, a managed Pi path hint and independent task-list status. Retired the extra boundary prompt after a missed case. Distinguished repeated errors from duplicate commands using a real failed task. Private previews only. [Results and remaining work](reports/2026-12-15-t510-readiness.md).

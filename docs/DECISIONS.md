@@ -2132,3 +2132,11 @@ If a presence connection ends with EOF, allow one authenticated read-only contac
 ## D-479 — Preserve the reason for a loop stop (T-510)
 
 2026-12-15. A Windows run tried different commands and stopped after three identical tool errors. The adapter had preserved the reason but the summary grouped every loop stop under duplicate calls. Give the existing verified error detail its own summary. The window recognizes both that summary and the previous summary with its original detail. Keep the generic fallback for older reports without detailed evidence. Do not infer the reason from command text or raise the limit.
+
+## D-480 — Keep evidence separate from guidance in project trials (T-510, T-501)
+
+2026-12-15. Report unexpected entry counts, changed fixed file counts, missing or invalid required file counts and one-based exception positions only after the isolated exercise. Retain the existing binary score and independent integrity requirement. Do not send grader feedback or private file names into a review. In four paired trials a three-step review of the public contract and submitted source took 79.419 seconds and changed no scores. Keep it experimental. See the [controlled checks](reports/2026-12-15-t510-followup.md).
+
+## D-481 — Give file submissions the appropriate tools (T-494)
+
+2026-12-15. Pi advertises just read and write for standalone dataset submissions. Retain the usual tools for project work. Give Pi and Codex CLI explicit file tool guidance for dataset submissions. Keep the existing suite instructions, input data, version and scoring. The change belongs to the runner under test. Distinguish BFCL JSON syntax, missing outer object shape and invalid call lists in the history view. Never infer an answer from a chat message or silently wrap malformed data.
