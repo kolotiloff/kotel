@@ -676,7 +676,11 @@ func TestLocalModelDetailsAcrossPairedComputers(t *testing.T) {
 	if err != nil || len(models) != 1 || models[0].MemoryMode != ep.MemoryMode || models[0].ContextWindow != localagent.DefaultContextWindow || !reflect.DeepEqual(models[0].AgentIDs, []string{"a"}) {
 		t.Fatal(models, err)
 	}
-	if local, err := b.ListNetworkLocalModels("self"); err != nil || len(local) != 1 || local[0].MemoryMode != ep.MemoryMode {
+	want := []NetworkLocalModelAgent{{ID: "a", Name: "Review", Harness: "opencode", HarnessName: "OpenCode"}}
+	if !reflect.DeepEqual(models[0].Agents, want) {
+		t.Fatal(models[0].Agents)
+	}
+	if local, err := b.ListNetworkLocalModels("self"); err != nil || len(local) != 1 || local[0].MemoryMode != ep.MemoryMode || !reflect.DeepEqual(local[0].Agents, want) {
 		t.Fatal(local, err)
 	}
 	before := a.localModelsFingerprint()
@@ -839,6 +843,16 @@ func TestLocalModelOrderAcrossPairedComputers(t *testing.T) {
 	owner.server.ReportPresence(ctx)
 	check("abz")
 	if got := owner.buildPresenceLocalModels(); len(got) != 3 || got[0].ID != "b" || got[1].ID != "z" || got[2].ID != "a" {
+		t.Fatal(got)
+	}
+}
+
+func TestModelAgentNamesPreserveOrderAndMissingDetails(t *testing.T) {
+	got := modelAgentDetails([]string{"legacy", "z", "a", "p"}, map[string]NetworkLocalModelAgent{
+		"z": {Name: "Default", Harness: "kotel"}, "a": {Name: "Alternate", Harness: "other"}, "p": {Name: "Pi", Harness: "pi"},
+	})
+	want := []NetworkLocalModelAgent{{ID: "legacy"}, {ID: "z", Name: "Default", Harness: "kotel", HarnessName: "Kotel Harness"}, {ID: "a", Name: "Alternate", Harness: "other"}, {ID: "p", Name: "Pi", Harness: "pi", HarnessName: "Pi"}}
+	if !reflect.DeepEqual(got, want) {
 		t.Fatal(got)
 	}
 }

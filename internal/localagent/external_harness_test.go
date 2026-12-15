@@ -249,7 +249,7 @@ func TestHarnessFailuresAreSpecificAndPrivate(t *testing.T) {
 		`{"type":"tool_use","part":{"tool":"private","state":{"status":"error","error":"private"}}}`:                          "прервался",
 		`private`: "формат ответа",
 	} {
-		_, err := readHarnessOutput(strings.NewReader(stream), "opencode", func(step int, action string, elapsed time.Duration) {
+		_, err := readHarnessOutput(strings.NewReader(stream), "opencode", func(step int, action string, elapsed time.Duration, _ string) {
 			if step != 1 || action != "tool_error" {
 				t.Fatalf("unexpected public action %d %s", step, action)
 			}
@@ -269,7 +269,7 @@ func TestExternalProgressPairsCallsAndFiltersPayloads(t *testing.T) {
 {"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"4"},{"type":"tool_result","tool_use_id":"5"}]}}
 {"type":"result","subtype":"success","result":"answer","num_turns":3}`
 	var events []string
-	answer, err := readHarnessOutput(strings.NewReader(stream), "qwen-code", func(step int, action string, elapsed time.Duration) {
+	answer, err := readHarnessOutput(strings.NewReader(stream), "qwen-code", func(step int, action string, elapsed time.Duration, _ string) {
 		events = append(events, fmt.Sprintf("%d:%s", step, action))
 	})
 	if err != nil || answer.Text != "answer" || answer.Steps != 3 || strings.Join(events, ",") != "1:start,1:grep_error,1:read,2:start,2:tool,2:write,3:start" {
@@ -445,6 +445,36 @@ func TestQwenManagedDrivePaths(t *testing.T) {
 	} {
 		if strings.Contains(qwenPathHint(tc.mode, tc.dir), tc.dir) {
 			t.Fatal("unexpected path disclosure")
+		}
+	}
+}
+
+func TestQwenProjectShellRequiresFullTaskAccess(t *testing.T) {
+	root := t.TempDir()
+	node, npm := PrivateNodePaths(root)
+	for _, path := range []string{node, npm} {
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("unused"), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, mode := range []string{"worker", "chat", "read", "restricted", "benchmark", "dataset", "messenger", "standalone"} {
+		opts := RunOptions{HarnessRoot: root, Workspace: t.TempDir(), HarnessVersion: "0.30.0", FullAccess: mode != "restricted", OwnerChat: mode == "chat", Benchmark: mode == "benchmark", BenchmarkAnswerFile: mode == "dataset", Messenger: mode == "messenger", Sink: &fakeSink{}}
+		opts.Snapshot.Agent.Harness = "qwen-code"
+		opts.Snapshot.Agent.ReadOnly = mode == "read"
+		opts.Snapshot.Endpoint.BaseURL = "http://localhost:7000/v1"
+		if mode == "standalone" {
+			opts.Sink = nil
+		}
+		cmd, err := externalCommand(opts, "model", filepath.Join(root, "fixture.js"), t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		grant := slices.Index(cmd.Args, "--allowed-tools")
+		if !slices.Contains(cmd.Args, "--safe-mode") || !slices.Contains(cmd.Args, "auto-edit") || (grant >= 0) != (mode == "worker" || mode == "chat") || grant >= 0 && !slices.Equal(cmd.Args[grant+1:], []string{"run_shell_command"}) {
+			t.Fatal(mode, cmd.Args)
 		}
 	}
 }

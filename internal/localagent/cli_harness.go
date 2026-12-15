@@ -53,7 +53,7 @@ func codexCommand(base, model string, window int) []string {
 
 // Consume only public assistant text and the status of executed tools.
 // Provider error details, reasoning, IDs and command output stay private.
-func readCLIOutput(reader io.Reader, id string, progress func(int, string, time.Duration)) (harnessAnswer, error) {
+func readCLIOutput(reader io.Reader, id string, progress harnessProgress) (harnessAnswer, error) {
 	var answer harnessAnswer
 	var finished, stopped bool
 	var text strings.Builder
@@ -68,11 +68,11 @@ func readCLIOutput(reader io.Reader, id string, progress func(int, string, time.
 			continue
 		}
 		var e struct {
-			Type, ToolName   string
-			IsError, Aborted bool
-			DurationMs       int64
-			Message          json.RawMessage
-			Item             struct {
+			Type, ToolName, ToolCallID string
+			IsError, Aborted           bool
+			DurationMs                 int64
+			Message                    json.RawMessage
+			Item                       struct {
 				ID, Type, Text, Status string
 				ExitCode               *int `json:"exit_code"`
 			}
@@ -132,7 +132,7 @@ func readCLIOutput(reader io.Reader, id string, progress func(int, string, time.
 					if e.DurationMs > 0 && e.DurationMs <= 86400000 {
 						d = time.Duration(e.DurationMs) * time.Millisecond
 					}
-					progress(answer.Steps, action, d)
+					progress(answer.Steps, action, d, e.ToolCallID)
 				}
 			case "agent_settled":
 				finished = stopped
@@ -140,7 +140,7 @@ func readCLIOutput(reader io.Reader, id string, progress func(int, string, time.
 		} else {
 			switch e.Type {
 			case "item.started":
-				if e.Item.ID != "" && len(starts) < maxHarnessEvents {
+				if e.Item.ID != "" && len(starts) < maxPendingHarnessTools {
 					starts[e.Item.ID] = time.Now()
 				}
 			case "item.completed":
@@ -159,7 +159,7 @@ func readCLIOutput(reader io.Reader, id string, progress func(int, string, time.
 						action += "_error"
 					}
 					if progress != nil {
-						progress(0, action, elapsed)
+						progress(0, action, elapsed, "")
 					}
 				}
 			case "turn.completed":

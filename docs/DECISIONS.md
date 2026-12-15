@@ -2066,3 +2066,15 @@ Use native presence flags when available. With a broker that rejected those flag
 Use one right-aligned switch in Permissions → My Network for the cloud agents of this computer. This replaces the individual switches in D-464. Save all supported provider grants in one transaction. Keep local model visibility independent so sharing an account cannot publish a private model or change team access.
 
 Preserve partial grants from existing clients until the owner changes them. Show the partial state and explain that the first click clears access and the next grants it to all supported providers. A new sign-in to a supported provider is covered when sharing is on. Keep readiness, version, quota and permission checks per provider. Changing networks still clears grants.
+
+## D-466 — Match harness work to model requests and keep recent activity (T-493)
+
+Keep CLI tool IDs in memory only. Match a result to its request and the occurrence of that tool within the request. Retain support for runners that omit IDs. Charge the request once in the disclosure even when tools finish out of order. Limit outstanding matches to 128. Keep up to 320 harness progress items per local run or remote task and prune 80 at a time. Retain separate limits for command boundaries and visible messages. Advance delivery sequence numbers across pruning and invalidate old window cursors.
+
+A coordinator that asked for a report must see an explicit failure if the built-in runner reaches its step budget or stops a loop. Preserve its partial summary. Keep ordinary direct-chat summaries, saved budgets and benchmark scoring unchanged.
+
+## D-467 — Explicit report attachments and headless shell scope (T-493)
+
+Use the existing preview reader and verified report delivery for up to four explicitly selected project images. Ordinary file references do not upload content. Coordinator-facing external runners can supply a final KOTEL_IMAGES line with a JSON list. Never interpret this line in owner chat or benchmark answers.
+
+For Qwen Code in a supervised project task with full access, request the shell explicitly. Its headless auto-edit mode otherwise excludes the tool. Keep safe mode and auto-edit. Standalone probes, read-only agents, restricted work, messenger-only tasks and benchmarks receive no shell grant. This updates the earlier shell decision for full-access project tasks only.

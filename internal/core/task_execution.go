@@ -83,6 +83,10 @@ func failedRunWhy(ev RunEvidence, identity bool, disposition string) string {
 		return "the agent program's exit was not observed"
 	case !identity && (ev.ExitCode == 0 || disposition != "" || strings.Contains(ev.Detail, "two conversation")):
 		return "the agent answered in a different conversation than the one Messenger started, so its result cannot be trusted"
+	case identity && disposition == "" && (ev.Detail == "max_steps" || strings.HasPrefix(ev.Detail, "max_steps: ")):
+		return "the worker reached its step limit before submitting a report"
+	case identity && disposition == "" && (ev.Detail == "loop_detected" || strings.HasPrefix(ev.Detail, "loop_detected: ")):
+		return "the worker stopped after repeated tool calls before submitting a report"
 	case ev.ExitCode != 0:
 		return fmt.Sprintf("the agent program stopped with an error (exit code %d)", ev.ExitCode)
 	case !identity:

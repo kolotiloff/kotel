@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-15 — T-493 and T-503
+
+Codex extended external progress and image reporting, corrected Qwen Code shell availability and added readable coordinator inventory. [Checks and trial times](reports/2026-12-15-t493-progress.md). Native Windows trials remain open.
+
 ## 2026-12-15 — T-506 — One cloud sharing permission
 
 Codex grouped the four cloud grants under My Network in [PR #401](https://github.com/kolotiloff/kotel/pull/401). Preserved previous partial grants and local model visibility. Verified switches in Chromium and WebKit and live PC-1 Codex on MacBook. The Windows Grok Build version still needs an approved isolation test. See [timings](reports/2026-12-15-t506-network-agents.md).

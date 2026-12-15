@@ -163,7 +163,7 @@ func coordinatorTools() []map[string]any {
 				"computer":   str("computer id from list_agents in your own network; omit for this computer"),
 				"request_id": str("id of an in-progress install request; pass without agent or computer"),
 			})},
-		{"name": "list_local_models", "description": "List local models across this computer and paired computers in My Network, showing VRAM state (loaded/unloaded), auto_load_blocked status, share_scope (local, my_network, team or all), agents, and active tasks.",
+		{"name": "list_local_models", "description": "List local models across this computer and paired computers in My Network, showing VRAM state (loaded/unloaded), auto_load_blocked status, share_scope (local, my_network, team or all), agent_ids, agents (id, name, harness and harness_name when advertised), and active tasks.",
 			"inputSchema": obj(map[string]any{
 				"computer": str("optional computer id or name from list_agents; omit to list across all computers in My Network"),
 			})},

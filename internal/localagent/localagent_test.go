@@ -21,17 +21,19 @@ type fakeSink struct {
 	changes  string
 	tests    string
 	files    []string
+	images   []string
 	asked    string
 }
 
 func (f *fakeSink) ReadTask(includeTask bool) (string, error) {
 	return f.taskText, nil
 }
-func (f *fakeSink) Report(text, changes, tests string, files []string) error {
+func (f *fakeSink) Report(text, changes, tests string, files, images []string) error {
 	f.reported = text
 	f.changes = changes
 	f.tests = tests
 	f.files = files
+	f.images = images
 	return nil
 }
 func (f *fakeSink) Ask(text string) error      { f.asked = text; return nil }
@@ -917,5 +919,42 @@ func TestOwnerPromptKeepsLatestRequestAndRules(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestExplicitReportImages(t *testing.T) {
+	sink := &fakeSink{}
+	tb := NewToolbox(t.TempDir(), false, false, false, sink, time.Second)
+	res := tb.execReport(`{"text":"Done","files":["private.png"],"images":["out/grid.png"]}`)
+	if res.IsError || !res.Terminal || len(sink.images) != 1 || sink.images[0] != "out/grid.png" {
+		t.Fatal(res, sink.images)
+	}
+	tb.MessengerOnly = true
+	if r := tb.execReport(`{"text":"attachment","images":["out.png"]}`); !r.IsError || r.Terminal {
+		t.Fatal(r)
+	}
+	for _, text := range []string{"report [file](other.png)", "KOTEL_IMAGES [\"a.png\"]\nexplanation"} {
+		if body, paths, err := splitHarnessImages(text); err != nil || len(paths) > 0 || body != text {
+			t.Fatal(body, paths, err)
+		}
+	}
+	if body, paths, err := splitHarnessImages("Done\r\nKOTEL_IMAGES [\"out/grid.png\"]\r\n"); err != nil || body != "Done" || len(paths) != 1 || paths[0] != "out/grid.png" {
+		t.Fatal(body, paths, err)
+	}
+	if _, _, err := splitHarnessImages("Done\nKOTEL_IMAGES invalid"); err == nil {
+		t.Fatal("accepted invalid attachments")
+	}
+}
+
+func TestCoordinatorStepLimitIsNotAReport(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte("hello"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	sink := &fakeSink{}
+	var end Event
+	res, err := Run(context.Background(), RunOptions{Workspace: dir, JournalPath: filepath.Join(dir, "test.jsonl"), Client: &maxStepsFakeClient{}, InitialUser: "Explore repo", Sink: sink, Snapshot: TaskSnapshot{Endpoint: EndpointConfig{Model: "fixture"}, Agent: AgentConfig{ID: "test", MaxSteps: 2}}, Emit: func(e Event) { end = e }})
+	if err == nil || res.Completed || res.Failure != "max_steps" || end.Failure != "max_steps" || sink.reported != "" || !strings.Contains(res.FinalText, "лимит шагов (2)") {
+		t.Fatal(res, err, end)
 	}
 }

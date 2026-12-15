@@ -50,6 +50,29 @@ func modelContextWindow(ep localagent.EndpointConfig) int {
 	return max(0, ep.ContextWindow)
 }
 
+type NetworkLocalModelAgent struct {
+	ID          string `json:"id"`
+	Name        string `json:"name,omitempty"`
+	Harness     string `json:"harness,omitempty"`
+	HarnessName string `json:"harness_name,omitempty"`
+}
+
+// Bind only within one computer and retain ID order even for older peers.
+func modelAgentDetails(ids []string, agents map[string]NetworkLocalModelAgent) []NetworkLocalModelAgent {
+	var out []NetworkLocalModelAgent
+	for _, id := range ids {
+		a := agents[id]
+		a.ID = id
+		if a.Harness == "kotel" {
+			a.HarnessName = "Kotel Harness"
+		} else {
+			a.HarnessName = localagent.HarnessPackages[a.Harness].Name
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
 // NetworkLocalModel represents a local model on this computer or on a paired
 // computer in My Network (T-455 Stage 4).
 type NetworkLocalModel struct {
@@ -71,6 +94,7 @@ type NetworkLocalModel struct {
 	ShareScope      string                   `json:"share_scope,omitempty"`
 	ActiveTasks     int                      `json:"active_tasks,omitempty"`
 	BusyQueue       int                      `json:"busy_queue,omitempty"`
+	Agents          []NetworkLocalModelAgent `json:"agents,omitempty"`
 	AgentIDs        []string                 `json:"agent_ids,omitempty"`
 	AffectedTasks   []core.LocalModelTaskRef `json:"affected_tasks,omitempty"`
 }
@@ -216,12 +240,21 @@ func (s *Supervisor) networkLocalModels(computerFilter string, includeSelf bool)
 				return nil, err
 			}
 		}
-		agents, _ := s.store.ListLocalAgents()
+		agents, err := s.store.ListLocalAgents()
+		if err != nil {
+			return nil, err
+		}
+		details := map[string]NetworkLocalModelAgent{}
 		agentsByEP := map[string][]string{}
 		for _, a := range agents {
 			if a.Disabled {
 				continue
 			}
+			h := a.Harness
+			if h == "" {
+				h = "kotel"
+			}
+			details[a.ID] = NetworkLocalModelAgent{Name: a.Name, Harness: h}
 			agentsByEP[a.EndpointID] = append(agentsByEP[a.EndpointID], a.ID)
 		}
 		for _, ep := range eps {
@@ -254,6 +287,7 @@ func (s *Supervisor) networkLocalModels(computerFilter string, includeSelf bool)
 				ShareScope:      scope,
 				ActiveTasks:     len(active),
 				AgentIDs:        agentsByEP[ep.ID],
+				Agents:          modelAgentDetails(agentsByEP[ep.ID], details),
 				AffectedTasks:   active,
 			})
 		}
@@ -274,6 +308,12 @@ func (s *Supervisor) networkLocalModels(computerFilter string, includeSelf bool)
 			}
 			online := p.Age >= 0 && p.Age < 60
 			start := len(out)
+			details := map[string]NetworkLocalModelAgent{}
+			for _, a := range p.LocalAgents {
+				if a.NetworkEndpoint == "" {
+					details[a.ID] = NetworkLocalModelAgent{Name: a.Name, Harness: a.Harness}
+				}
+			}
 			for _, lm := range p.LocalModels {
 				out = append(out, NetworkLocalModel{
 					Computer:        p.ID,
@@ -295,6 +335,7 @@ func (s *Supervisor) networkLocalModels(computerFilter string, includeSelf bool)
 					ActiveTasks:     lm.ActiveTasks,
 					BusyQueue:       lm.BusyQueue,
 					AgentIDs:        lm.AgentIDs,
+					Agents:          modelAgentDetails(lm.AgentIDs, details),
 				})
 			}
 			orderNetworkModels(out[start:], ranks[p.ID])

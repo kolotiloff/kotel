@@ -28,7 +28,7 @@ type projectReport struct {
 func (*projectReport) ReadTask(bool) (string, error) {
 	return "Edit the fixture, check it and report.", nil
 }
-func (p *projectReport) Report(text, changes, tests string, files []string) error {
+func (p *projectReport) Report(text, changes, tests string, files, images []string) error {
 	p.result = text
 	return nil
 }

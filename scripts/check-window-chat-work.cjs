@@ -545,6 +545,20 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await labels.filter({hasText:/Результат не подтверждён.*answer.json/}).waitFor({state:'attached'});
     assert.equal(await labels.filter({hasText:'answer.json'}).count(),1);
 
+    // Parallel reads can complete in reverse order. Charge model time once.
+    chatFeed={task:{...localTask,state:'done',updated_at:at(28.4),finished_at:at(28.4)},items:[
+      items[0],openCommand('runner','Qwen Code',''),harnessStep('local:harness:160:read_pending:2400:a.txt'),
+      harnessStep('local:harness:160:read_pending:2400:b.txt'),harnessStep('local:harness:160:read_error:12:slot=1'),
+      harnessStep('local:harness:160:read:56'),finish('runner','',28.4)]};
+    await page.evaluate(()=>window.messengerRefresh());
+    for(let replay=0;replay<2;replay++){
+      if(replay)await page.reload();
+      await thread.locator('.am-tool pre').filter({hasText:/b\.txt.*Шаг 160.*12 мс/s}).waitFor({state:'attached'});
+      assert.equal(await thread.locator('.am-tool pre').filter({hasText:/Запрос к модели 2,4 с/}).count(),1);
+      assert.equal(await thread.locator('.am-tool').filter({hasText:/b\.txt.*Ошибка/s}).count(),1);
+      assert.equal(await thread.locator('.am-tool pre').filter({hasText:/a\.txt.*56 мс/s}).count(),1);
+    }
+
     // A text-only reply has no tool disclosure. Keep measured phases in
     // the steps panel without turning an answer into a completed action.
     chatFeed={task:{...localTask,state:'done',updated_at:at(28.5),finished_at:at(28.5),

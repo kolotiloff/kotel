@@ -27,7 +27,7 @@ const (
 // ask_owner) to Kotel's store or a test double.
 type TaskSink interface {
 	ReadTask(includeTask bool) (string, error)
-	Report(text, changes, tests string, files []string) error
+	Report(text, changes, tests string, files, images []string) error
 	Ask(text string) error
 	AskOwner(text string) error
 }
@@ -110,7 +110,7 @@ func (t *Toolbox) Definitions() []ToolDef {
 				Function: ToolFunctionDef{
 					Name:        "report",
 					Description: "Finish the task and send the final report (at most 8 short lines). Ends this run.",
-					Parameters:  json.RawMessage(`{"type":"object","properties":{"text":{"type":"string","description":"Concise report of what was done and verified"},"changes":{"type":"string","description":"Commit, branch or summary of changed files"},"tests":{"type":"string","description":"Tests or checks run and their outcome"},"files":{"type":"array","items":{"type":"string"},"description":"Relevant project-relative file paths"}},"required":["text"],"additionalProperties":false}`),
+					Parameters:  json.RawMessage(`{"type":"object","properties":{"text":{"type":"string","description":"Concise report of what was done and verified"},"changes":{"type":"string","description":"Commit, branch or summary of changed files"},"tests":{"type":"string","description":"Tests or checks run and their outcome"},"files":{"type":"array","items":{"type":"string"},"description":"Relevant project-relative file paths"},"images":{"type":"array","maxItems":4,"items":{"type":"string"},"description":"Attach requested PNG, JPEG, GIF or WebP images using project-relative paths, up to 5 MB each"}},"required":["text"],"additionalProperties":false}`),
 				},
 			},
 			ToolDef{
@@ -371,6 +371,7 @@ func (t *Toolbox) execReport(raw string) ToolOutcome {
 		Changes string   `json:"changes"`
 		Tests   string   `json:"tests"`
 		Files   []string `json:"files"`
+		Images  []string `json:"images"`
 	}
 	if err := json.Unmarshal([]byte(raw), &in); err != nil {
 		return ToolOutcome{Output: "invalid report arguments: " + err.Error(), IsError: true}
@@ -378,7 +379,10 @@ func (t *Toolbox) execReport(raw string) ToolOutcome {
 	if strings.TrimSpace(in.Text) == "" {
 		return ToolOutcome{Output: "report text is required", IsError: true}
 	}
-	if err := t.Sink.Report(in.Text, in.Changes, in.Tests, in.Files); err != nil {
+	if t.MessengerOnly && len(in.Images) > 0 {
+		return ToolOutcome{Output: "file attachments are unavailable in messenger-only tasks", IsError: true}
+	}
+	if err := t.Sink.Report(in.Text, in.Changes, in.Tests, in.Files, in.Images); err != nil {
 		return ToolOutcome{Output: err.Error(), IsError: true}
 	}
 	return ToolOutcome{Output: `{"ok":true}`, Terminal: true, Summary: "report"}

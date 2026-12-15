@@ -541,14 +541,15 @@ WHERE id=? AND (remote_live_ordinal<? OR (remote_live_ordinal=? AND (remote_live
 		if b.Event != "text" && b.Event != "tool" && b.Event != "text_delta" && !activity {
 			return nil
 		}
-		var seq, n, deltas int
-		if err := tx.QueryRow(`SELECT COALESCE(MAX(seq),0), COUNT(CASE WHEN kind IN ('text','tool') THEN 1 END), COUNT(CASE WHEN kind='text_delta' THEN 1 END) FROM remote_task_items WHERE task_id=?`, t.ID).Scan(&seq, &n, &deltas); err != nil {
+		description := clip(strings.Join(strings.Fields(b.Description), " "), 200)
+		seq, count, n, deltas, err := itemCounts(tx, t.ID, true, b.Event, description)
+		if err != nil {
 			return err
 		}
-		if runItemLimit(b.Event, seq, n, deltas, maxRunItems) {
+		if runItemLimit(b.Event, count, n, deltas, maxRunItems) {
 			return nil
 		}
-		_, err := tx.Exec(`INSERT INTO remote_task_items(task_id,seq,kind,title,text,description,created_at) VALUES (?,?,?,?,?,?,?)`, t.ID, seq+1, b.Event, clip(b.Title, 200), clip(b.Text, maxForwardedItemText), clip(strings.Join(strings.Fields(b.Description), " "), 200), now())
+		_, err = tx.Exec(`INSERT INTO remote_task_items(task_id,seq,kind,title,text,description,created_at) VALUES (?,?,?,?,?,?,?)`, t.ID, seq+1, b.Event, clip(b.Title, 200), clip(b.Text, maxForwardedItemText), description, now())
 		if err != nil {
 			return err
 		}

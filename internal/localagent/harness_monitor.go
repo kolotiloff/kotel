@@ -22,10 +22,10 @@ import (
 // the model's private output is logged or added to the task transcript.
 type harnessMonitor struct {
 	mu                  sync.Mutex
-	calls, events       int
+	calls               int
 	responses           bool
-	responseTools       map[string][]int
-	earlyTools          map[string]int
+	pendingTools        []harnessTool
+	earlyTools          []harnessTool
 	modelReady          chan struct{}
 	lastTool, lastReply bool
 
@@ -40,42 +40,76 @@ type harnessMonitor struct {
 	window                        int
 }
 
-func (m *harnessMonitor) progress(step int, action string, elapsed time.Duration) {
+// Bound unsettled calls, not the lifetime of a task. Persisted progress
+// is bounded independently in the local and paired task feeds.
+const maxPendingHarnessTools = 128
+
+type harnessTool struct {
+	id, kind   string
+	step, slot int
+	action     string
+	elapsed    time.Duration
+}
+
+// Prefer the tool ID when provided. Some CLIs do not return it or
+// assign a new one, and their turn counters can span several requests.
+func takeHarnessTool(queue *[]harnessTool, id, kind string, step int) (harnessTool, bool) {
+	match := -1
+	for i, tool := range *queue {
+		if tool.kind != kind {
+			continue
+		}
+		if id != "" && tool.id == id {
+			match = i
+			break
+		}
+		if (id == "" || tool.id == "") && (match < 0 || tool.step == step && (*queue)[match].step != step) {
+			match = i
+		}
+	}
+	if match < 0 {
+		return harnessTool{}, false
+	}
+	tool := (*queue)[match]
+	*queue = append((*queue)[:match], (*queue)[match+1:]...)
+	return tool, true
+}
+
+func (m *harnessMonitor) progress(step int, action string, elapsed time.Duration, id string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	// Only the proxy knows when a request actually starts. CLI init can be early or late.
 	if action == "start" {
 		return
 	}
-	if step == 0 {
-		// Codex reports a whole turn, which can span many Responses requests.
-		// Its command completion may arrive after the next request starts.
-		kind := strings.TrimSuffix(action, "_error")
-		step = m.calls
-		if pending := m.responseTools[kind]; len(pending) > 0 {
-			step = pending[0]
-			m.responseTools[kind] = pending[1:]
-		} else if m.responses && m.events < maxHarnessEvents {
-			// A CLI may execute from output_item.done, before response.completed.
-			if m.earlyTools == nil {
-				m.earlyTools = make(map[string]int)
-			}
-			m.earlyTools[kind]++
-		}
+	kind := strings.TrimSuffix(action, "_error")
+	if tool, ok := takeHarnessTool(&m.pendingTools, id, kind, step); ok {
+		m.complete(tool.step, tool.slot, action, elapsed)
+		return
 	}
+	if step == 0 {
+		step = m.calls
+	}
+	// The CLI may receive the final frame before the proxy processes it.
+	// Wait for that frame before assigning a request number and tool slot.
+	if len(m.earlyTools) < maxPendingHarnessTools {
+		m.earlyTools = append(m.earlyTools, harnessTool{id: id, kind: kind, step: step, action: action, elapsed: elapsed})
+	}
+}
+
+func (m *harnessMonitor) complete(step, slot int, action string, elapsed time.Duration) {
 	if elapsed > 0 {
 		action += fmt.Sprintf(":%d", elapsed.Milliseconds())
+	}
+	if slot > 0 {
+		if elapsed <= 0 {
+			action += ":"
+		}
+		action += fmt.Sprintf(":slot=%d", slot)
 	}
 	m.send(step, action)
 }
 
-const maxHarnessEvents = 128
-
 func (m *harnessMonitor) send(step int, action string) {
-	if m.events >= maxHarnessEvents {
-		return
-	}
-	m.events++
 	m.emit(Event{Type: "command_progress", Title: m.call, Text: m.title, Description: fmt.Sprintf("local:harness:%d:%s", step, action)})
 }
 
@@ -96,20 +130,20 @@ func (m *harnessMonitor) observe(step int, result ChatResult, elapsed time.Durat
 	u := result.Usage
 	action := "Ответ модели"
 	if tool {
-		action = harnessAction(result.ToolCalls[0].Function.Name)
-		for _, tc := range result.ToolCalls {
-			kind := harnessAction(tc.Function.Name)
-			if m.responses && m.events < maxHarnessEvents {
-				if m.responseTools == nil {
-					m.responseTools = make(map[string][]int)
-				}
-				if m.earlyTools[kind] > 0 {
-					m.earlyTools[kind]--
-				} else {
-					m.responseTools[kind] = append(m.responseTools[kind], step)
-				}
+		slots := map[string]int{}
+		for i, tc := range result.ToolCalls {
+			kind, args := harnessToolDetails(tc.Function)
+			if i == 0 {
+				action = kind
 			}
-			m.send(step, fmt.Sprintf("%s_pending:%d:%s", kind, elapsed.Milliseconds(), harnessTarget(m.workspace, kind, tc.Function.Arguments)))
+			slot := slots[kind]
+			slots[kind]++
+			m.send(step, fmt.Sprintf("%s_pending:%d:%s", kind, elapsed.Milliseconds(), harnessTarget(m.workspace, kind, args)))
+			if early, ok := takeHarnessTool(&m.earlyTools, tc.ID, kind, step); ok {
+				m.complete(step, slot, early.action, early.elapsed)
+			} else if len(m.pendingTools) < maxPendingHarnessTools {
+				m.pendingTools = append(m.pendingTools, harnessTool{id: tc.ID, kind: kind, step: step, slot: slot})
+			}
 		}
 	} else {
 		m.send(step, fmt.Sprintf("reply:%d", elapsed.Milliseconds()))
@@ -128,6 +162,21 @@ func (m *harnessMonitor) observe(step int, result ChatResult, elapsed time.Durat
 		m.journalErr = m.journal.append(JournalEntry{Kind: "step_telemetry", StepTelemetry: &st})
 	}
 	m.emit(Event{Type: "usage", Model: m.model, Usage: &u, Telemetry: snapshot})
+}
+
+// Qwen Code can defer tool definitions. Unwrap them on both sides
+// of the proxy so confirmations match the action seen by the CLI.
+func harnessToolDetails(f ToolFunction) (string, string) {
+	if f.Name == "tool_call" {
+		var wrapped struct {
+			Name      string
+			Arguments json.RawMessage
+		}
+		if json.Unmarshal([]byte(f.Arguments), &wrapped) == nil {
+			return harnessAction(wrapped.Name), string(wrapped.Arguments)
+		}
+	}
+	return harnessAction(f.Name), f.Arguments
 }
 
 // Only workspace-relative file targets and a command's program and common
@@ -150,8 +199,8 @@ func harnessTarget(workspace, action, raw string) string {
 		if len(parts) == 0 {
 			return ""
 		}
-		name := filepath.Base(parts[0])
-		if strings.ContainsAny(name, "=;&|$<>\"'\x60\\:") || len(name) > 50 {
+		name := filepath.Base(strings.TrimLeft(parts[0], "("))
+		if name == "." || strings.ContainsAny(name, "=;&|$<>\"'\x60\\:") || len(name) > 50 {
 			return ""
 		}
 		if len(parts) > 1 && (name == "git" || name == "cm" || name == "go" || name == "npm") {

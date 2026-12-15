@@ -114,7 +114,7 @@ func TestHarnessMonitorLateObservation(t *testing.T) {
 }
 
 func TestHarnessMonitorActions(t *testing.T) {
-	for raw, want := range map[string]string{`{"command":"cm find changeset private"}`: "cm find", `{"command":"TOKEN=private cmd"}`: "", `{"command":"git show private"}`: "git show"} {
+	for raw, want := range map[string]string{`{"command":"(Get-Content private)"}`: "Get-Content", `{"command":"cm find changeset private"}`: "cm find", `{"command":"TOKEN=private cmd"}`: "", `{"command":"git show private"}`: "git show"} {
 		if got := harnessTarget(".", "bash", raw); got != want {
 			t.Fatal(got)
 		}
@@ -128,7 +128,7 @@ func TestHarnessMonitorActions(t *testing.T) {
 		t.Fatal(diagnostics.problem)
 	}
 	var elapsed time.Duration
-	_, _ = readHarnessOutput(strings.NewReader(`{"type":"tool_use","part":{"tool":"bash","state":{"status":"completed","time":{"start":1000,"end":1350}}}}`), "opencode", func(_ int, _ string, d time.Duration) { elapsed = d })
+	_, _ = readHarnessOutput(strings.NewReader(`{"type":"tool_use","part":{"tool":"bash","state":{"status":"completed","time":{"start":1000,"end":1350}}}}`), "opencode", func(_ int, _ string, d time.Duration, _ string) { elapsed = d })
 	if elapsed != 350*time.Millisecond {
 		t.Fatal(elapsed)
 	}
@@ -204,5 +204,29 @@ func TestBenchmarkGatewayFailureStopsOnlyTheCLI(t *testing.T) {
 	problem, ok := context.Cause(child).(harnessProblem)
 	if !ok || problem != "Сервер модели вернул ошибку HTTP 502" || parent.Err() != nil || hits.Load() != 1 || m.calls != 1 {
 		t.Fatalf("lost failure or repeated request: cause=%v parent=%v hits=%d steps=%d", problem, parent.Err(), hits.Load(), m.calls)
+	}
+}
+
+func TestLongHarnessParallelToolProgress(t *testing.T) {
+	var events []string
+	m := harnessMonitor{emit: func(e Event) { events = append(events, e.Description) }}
+	for i := 1; i <= 160; i++ {
+		m.calls = i
+		a, b := fmt.Sprintf("private-a%d", i), fmt.Sprintf("private-b%d", i)
+		result := ChatResult{ToolCalls: []ToolCall{{ID: a, Function: ToolFunction{Name: "read_file", Arguments: `{"file_path":"a.txt"}`}}, {ID: b, Function: ToolFunction{Name: "tool_call", Arguments: `{"name":"read_file","arguments":{"file_path":"b.txt","private":"hidden"}}`}}}}
+		if i%2 == 0 {
+			m.progress(1, "read_error", 12*time.Millisecond, b)
+		}
+		m.observe(i, result, 2400*time.Millisecond, "")
+		if i%2 != 0 {
+			m.progress(1, "read_error", 12*time.Millisecond, b)
+		}
+		m.progress(1, "read", 56*time.Millisecond, a)
+		for j, want := range []string{"read_pending:2400:a.txt", "read_pending:2400:b.txt", "read_error:12:slot=1", "read:56"} {
+			n := (i-1)*4 + j
+			if len(events) <= n || events[n] != fmt.Sprintf("local:harness:%d:%s", i, want) {
+				t.Fatalf("step %d: %v", i, events[(i-1)*4:])
+			}
+		}
 	}
 }

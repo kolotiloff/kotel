@@ -81,6 +81,34 @@ func runItemLimit(kind string, seq, visible, deltas, limit int) bool {
 	}
 }
 
+// Long CLI tasks produce several progress records per inference. Retain
+// a moving window without evicting command boundaries, reports or text.
+// Sequence numbers remain monotonic for delivery IDs. Deletion invalidates
+// existing feed cursors, so a reopened and a live window see the same rows.
+const harnessHistory = 320
+
+func itemCounts(tx *sql.Tx, id string, remote bool, kind, description string) (seq, count, visible, deltas int, err error) {
+	table, column := "task_run_items", "run_id"
+	if remote {
+		table, column = "remote_task_items", "task_id"
+	}
+	var progress int
+	const harness = "kind='command_progress' AND description GLOB 'local:harness:*'"
+	err = tx.QueryRow(`SELECT COALESCE(MAX(seq),0), COUNT(*),
+ COUNT(CASE WHEN kind IN ('text','tool') THEN 1 END),
+ COUNT(CASE WHEN kind='text_delta' THEN 1 END),
+ COUNT(CASE WHEN `+harness+` THEN 1 END) FROM `+table+` WHERE `+column+`=?`, id).Scan(&seq, &count, &visible, &deltas, &progress)
+	if err != nil || progress < harnessHistory || kind != "command_progress" || !strings.HasPrefix(description, "local:harness:") {
+		return
+	}
+	// Prune in batches to avoid a full window refresh on every event.
+	const batch = harnessHistory / 4
+	_, err = tx.Exec(`DELETE FROM `+table+` WHERE `+column+`=? AND seq IN
+ (SELECT seq FROM `+table+` WHERE `+column+`=? AND `+harness+` ORDER BY seq LIMIT ?)`, id, id, batch)
+	count -= batch
+	return
+}
+
 // AppendTaskRunItem stores one sanitized item of a worker's event stream
 // (its text or a tool action) for the window. Items past the bound are
 // dropped; this never affects verification.
@@ -98,12 +126,12 @@ func (s *Store) AppendTaskRunItem(run, kind, title, text, description string) er
 	}
 	description = clip(strings.Join(strings.Fields(description), " "), 200)
 	return s.tx(func(tx *sql.Tx) error {
-		var seq, n, deltas int
-		if err := tx.QueryRow(`SELECT COALESCE(MAX(seq),0), COUNT(CASE WHEN kind IN ('text','tool') THEN 1 END), COUNT(CASE WHEN kind='text_delta' THEN 1 END) FROM task_run_items WHERE run_id=?`, run).Scan(&seq, &n, &deltas); err != nil {
+		seq, count, n, deltas, err := itemCounts(tx, run, false, kind, description)
+		if err != nil {
 			return err
 		}
 		// Timing records have their own allowance and never displace visible items.
-		if runItemLimit(kind, seq, n, deltas, maxRunItems) {
+		if runItemLimit(kind, count, n, deltas, maxRunItems) {
 			return nil
 		}
 		var task, disposition string
@@ -123,7 +151,7 @@ func (s *Store) AppendTaskRunItem(run, kind, title, text, description string) er
 		if err := refreshCoordinatorRow(tx, task, kind, title, activity); err != nil {
 			return err
 		}
-		if runItemLimit(kind, seq, n, deltas, maxForwardedItems) {
+		if runItemLimit(kind, count, n, deltas, maxForwardedItems) {
 			return nil
 		}
 		link, err := taskLink(tx, task)

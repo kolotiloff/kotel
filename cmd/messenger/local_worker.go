@@ -16,6 +16,7 @@ import (
 
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
+	"github.com/kolotiloff/agent-messenger/internal/supervisor"
 )
 
 type storeTaskSink struct {
@@ -45,7 +46,7 @@ func (s *storeTaskSink) ReadTask(includeTask bool) (string, error) {
 	return string(raw), nil
 }
 
-func (s *storeTaskSink) Report(text, changes, tests string, files []string) error {
+func (s *storeTaskSink) Report(text, changes, tests string, files, images []string) error {
 	parts := core.ReportParts{
 		Text:    strings.TrimSpace(text),
 		Changes: strings.TrimSpace(changes),
@@ -56,7 +57,38 @@ func (s *storeTaskSink) Report(text, changes, tests string, files []string) erro
 	if err != nil {
 		return err
 	}
-	return s.store.RecordDispositionImages(s.run, s.receipt, core.DispositionReport, encoded, nil)
+	var attachments []core.TaskImageFile
+	if len(images) > 0 {
+		folder, err := s.store.RunImageFolder(s.run)
+		if err != nil {
+			return err
+		}
+		attachments, err = reportImages(folder, images)
+		if err != nil {
+			return err
+		}
+	}
+	return s.store.RecordDispositionImages(s.run, s.receipt, core.DispositionReport, encoded, attachments)
+}
+
+// Only explicit attachments go through the project-confined preview reader.
+// A report's ordinary file references must never cause a file upload.
+func reportImages(folder string, paths []string) ([]core.TaskImageFile, error) {
+	if len(paths) > core.MaxTaskImages {
+		return nil, fmt.Errorf("at most %d report images", core.MaxTaskImages)
+	}
+	var out []core.TaskImageFile
+	for i, path := range paths {
+		if !filepath.IsLocal(path) {
+			return nil, fmt.Errorf("image %d requires a project-relative path", i+1)
+		}
+		v, err := supervisor.ReadTaskFileForProject(context.Background(), folder, folder, false, path, "preview")
+		if err != nil || v.Format != "image" {
+			return nil, fmt.Errorf("image %d must be a readable project image up to %d MB", i+1, core.MaxTaskImage>>20)
+		}
+		out = append(out, core.TaskImageFile{Name: v.Name, Data: v.Data})
+	}
+	return out, nil
 }
 
 func (s *storeTaskSink) Ask(text string) error {

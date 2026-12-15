@@ -36,7 +36,7 @@ func TestPiToolReport(t *testing.T) {
 {"type":"agent_end","willRetry":false}
 {"type":"agent_settled","aborted":false}`
 	count := 0
-	a, err := readHarnessOutput(strings.NewReader(events), "pi", func(step int, action string, d time.Duration) {
+	a, err := readHarnessOutput(strings.NewReader(events), "pi", func(step int, action string, d time.Duration, _ string) {
 		count++
 		if step != 1 || action != "read_error" || d != 31*time.Millisecond {
 			t.Error(step, action, d)
@@ -107,7 +107,7 @@ func TestCodexDelayedToolEnd(t *testing.T) {
 	m := harnessMonitor{responses: true, calls: 1, emit: func(e Event) { lines = append(lines, e.Description) }}
 	m.observe(1, ChatResult{ToolCalls: []ToolCall{{Function: ToolFunction{Name: "exec_command"}}}}, time.Second, "")
 	m.calls = 2
-	m.progress(0, "bash_error", 12*time.Millisecond)
+	m.progress(0, "bash_error", 12*time.Millisecond, "")
 	if len(lines) != 2 || lines[1] != "local:harness:1:bash_error:12" {
 		t.Fatal(lines)
 	}
@@ -117,12 +117,12 @@ func TestCodexEarlyThenDelayedToolEnd(t *testing.T) {
 	var lines []string
 	m := harnessMonitor{responses: true, calls: 1, emit: func(e Event) { lines = append(lines, e.Description) }}
 	response := ChatResult{ToolCalls: []ToolCall{{Function: ToolFunction{Name: "exec_command"}}}}
-	m.progress(0, "bash", time.Millisecond)
+	m.progress(0, "bash", time.Millisecond, "")
 	m.observe(1, response, time.Second, "")
 	m.calls = 2
 	m.observe(2, response, time.Second, "")
 	m.calls = 3
-	m.progress(0, "bash", 11*time.Millisecond)
+	m.progress(0, "bash", 11*time.Millisecond, "")
 	if len(lines) != 4 || lines[0] != "local:harness:1:bash:1" || lines[3] != "local:harness:2:bash:11" {
 		t.Fatal(lines)
 	}

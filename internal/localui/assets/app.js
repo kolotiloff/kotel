@@ -6307,7 +6307,7 @@ window.kotelWindowReady=(async () => {
     const millis=ms=>(ms==='0'?'<1':(+ms).toLocaleString(amLocale))+tr(' мс');
     let current;
     for(const {description,at} of steps||[]){
-      const hit=/^local:harness:(\d+):([a-z]+)(?:_(pending|error))?(?::(\d+)(?::(.*))?)?$/.exec(description);
+      const hit=/^local:harness:(\d+):([a-z]+)(?:_(pending|error))?(?::(\d*)(?::(.*))?)?$/.exec(description);
       if(!hit)continue;
       const [,id,name,state,ms,target]=hit;
       if(!Object.hasOwn(names,name)&&name!=='start'&&name!=='reply')continue;
@@ -6325,7 +6325,9 @@ window.kotelWindowReady=(async () => {
       // A fast tool can finish before the last model frame is processed.
       // Match repeated calls independently in each step, in either order.
       const pending=state==='pending';
-      let tool=request.tools.find(t=>t.name===name&&(pending?!t.requested:!t.done));
+      const slot=!pending&&/^slot=(\d+)$/.exec(target||'');
+      let tool=slot?request.tools.filter(t=>t.name===name)[+slot[1]]:
+        request.tools.find(t=>t.name===name&&(pending?!t.requested:!t.done));
       if(!tool){tool={name};request.tools.push(tool);}
       if(pending)Object.assign(tool,{requested:true,target,at});
       else {
@@ -6336,10 +6338,13 @@ window.kotelWindowReady=(async () => {
     for(const request of requests.values()){
       for(const tool of request.tools){
         const target=tool.target||'';
-        const action=toolAction({title:names[tool.name],text:target});
+        const action=toolAction({title:names[tool.name],text:tool.name==='grep'?'':target});
+        if(tool.name==='grep'&&target)action.label=actionTitle(tr('Поиск по содержимому'),target);
+        if(tool.name==='tool')action.kind='integration';
         const reason=tool.failed?tr('Ошибка'):'';
         const duration=tool.ms?tr('Выполнение инструмента')+' '+millis(tool.ms):'';
-        const body=[target,request.label,request.launch,request.duration,duration,raw].filter(Boolean).join('\n');
+        const first=tool===request.tools[0];
+        const body=[target,request.label,first&&request.launch,first&&request.duration,duration,raw].filter(Boolean).join('\n');
         const row={...action,body,reason,shell:false};
         if(!tool.done){
           // A request is not evidence that a file was changed.
@@ -6358,13 +6363,14 @@ window.kotelWindowReady=(async () => {
     }
     // Text-only answers have no tool row. Keep the worker's measured
     // startup and latest request separate from first-token latency.
-    const timing=[requests.get('1')?.launch,current?.duration&&current.step>1?current.label:'',current?.duration].filter(Boolean).join(', ');
+    const recent=requests.size&&!requests.has('1')?tr('Показаны последние шаги'):'';
+    const timing=[recent,requests.get('1')?.launch,current?.duration&&current.step>1?current.label:'',current?.duration].filter(Boolean).join(', ');
     if(pendingRows.length)rows.push(...pendingRows);
     else if(active||(failed&&!current?.tools.some(tool=>!tool.done))){
       const label=current?.reply?tr('Завершение ответа'):current?.tools.length?tr('Ожидание следующего шага'):
         current?tr('Запрос к модели'):tr('Запуск агента');
       rows.push({kind:'integration',runner:true,label,at:current?.at,
-        body:[current?.label,current?.launch,current?.duration,raw].filter(Boolean).join('\n'),shell:false});
+        body:[current?.label,!current?.tools.length&&current?.launch,!current?.tools.length&&current?.duration,raw].filter(Boolean).join('\n'),shell:false});
     }
     return {rows,timing};
   }
@@ -8109,6 +8115,8 @@ window.kotelWindowReady=(async () => {
       if(exit)return name+' — '+tr('Программа завершилась с кодом {code} без подтверждённого ответа').replace('{code}',exit[1]);
       return name+' — '+tr(reason);
     }
+    if(text.includes('the worker reached its step limit'))return tr('Достигнут лимит шагов. Исполнитель остановился до отправки отчёта.');
+    if(text.includes('the worker stopped after repeated tool calls'))return tr('Исполнитель повторял одинаковые вызовы инструментов и остановился до отправки отчёта.');
     if(code)return tr('Программа агента завершилась с ошибкой, код ')+code[1]+'.';
     if(/did not report a successful end/.test(text))return tr('Агент не сообщил об успешном окончании работы: возможно, упал или был остановлен.');
     if(/the agent finished without a final reply/.test(text))return tr('Агент завершил ход без ответа.');

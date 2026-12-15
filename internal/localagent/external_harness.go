@@ -148,6 +148,11 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 	stop()
 	monitor.mu.Lock()
 	defer monitor.mu.Unlock()
+	// Some CLIs run their own tools outside model requests. Keep those
+	// confirmations when there is no corresponding proxy observation.
+	for _, tool := range monitor.earlyTools {
+		monitor.complete(tool.step, 0, tool.action, tool.elapsed)
+	}
 	// The CLI can exit before reporting its final turn count. Keep the
 	// same observed requests as the step timeline, including on failure.
 	r.Steps = monitor.calls
@@ -215,6 +220,13 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 	if r.Usage.PromptTokens > 0 || r.Usage.CompletionTokens > 0 {
 		usage = r.Usage
 	}
+	var images []string
+	if reportAttachments(opts) {
+		text, images, err = splitHarnessImages(text)
+		if err != nil {
+			return failCommand(err)
+		}
+	}
 	if err := j.append(
 		JournalEntry{Kind: "message", Message: &Message{Role: "assistant", Content: text}},
 		JournalEntry{Kind: "tool_result", CallID: call, Tool: title, Output: "completed"},
@@ -223,7 +235,7 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 	}
 	emit(Event{Type: "command_end", Title: call, Text: title, Model: model})
 	if opts.Sink != nil && !opts.OwnerChat {
-		if err := opts.Sink.Report(text, "", "", nil); err != nil {
+		if err := opts.Sink.Report(text, "", "", nil, images); err != nil {
 			return fail(err)
 		}
 	}
@@ -246,6 +258,27 @@ func compactDatasetHarness(opts RunOptions, minimum string) bool {
 
 // Keep the current request separate from previous JSON messages. Each
 // invocation runs in an isolated home, so the CLI needs the previous turns.
+func reportAttachments(opts RunOptions) bool {
+	return opts.Sink != nil && !opts.OwnerChat && !opts.Benchmark && !opts.Messenger
+}
+
+const imageMarker = "KOTEL_IMAGES "
+
+func splitHarnessImages(text string) (string, []string, error) {
+	trimmed := strings.TrimSpace(text)
+	n := strings.LastIndexByte(trimmed, '\n') + 1
+	raw, ok := strings.CutPrefix(trimmed[n:], imageMarker)
+	if !ok {
+		return text, nil, nil
+	}
+	var images []string
+	body := strings.TrimSpace(trimmed[:n])
+	if body == "" || json.Unmarshal([]byte(raw), &images) != nil || len(images) == 0 || len(images) > 4 {
+		return "", nil, errors.New("expected report text followed by KOTEL_IMAGES and a JSON array of 1 to 4 image paths")
+	}
+	return body, images, nil
+}
+
 func externalPrompt(opts RunOptions, history []Message, user string) (string, error) {
 	var b strings.Builder
 	if instructions := strings.TrimSpace(opts.Snapshot.Agent.Instructions); instructions != "" {
@@ -267,6 +300,9 @@ func externalPrompt(opts RunOptions, history []Message, user string) (string, er
 				"\n</exercise>\nUse your write_file tool now. Set file_path to the absolute path of answer.json in the current working directory. Set content to the serialized JSON string. Do not return the JSON in chat. After writing the file reply only Done."
 		}
 		b.WriteString("Submit the requested JSON by calling the " + tool + " tool to create answer.json in the current working directory. Use the exact directory from your environment. A chat reply alone is not a submission. After the write succeeds, reply briefly.\n")
+	}
+	if reportAttachments(opts) {
+		b.WriteString("Kotel sends your final reply as the task report. Only when requested, attach up to 4 project images (5 MB each) by adding a final line with KOTEL_IMAGES followed by a JSON array of project-relative paths, e.g. KOTEL_IMAGES [\"out/view.png\"].\n")
 	}
 	if (opts.Snapshot.Agent.Harness == "qwen-code" || opts.OwnerChat) && !opts.Benchmark && !opts.Messenger {
 		// Keep safe mode. Describe project skills as files within the workspace,
@@ -373,11 +409,14 @@ func externalCommand(opts RunOptions, model, bin, home string) (*exec.Cmd, error
 		args = append(args, "run", "--format", "json", "--model", "kotel/"+model, "--title", "Kotel")
 	case "qwen-code":
 		env = append(env, "OPENAI_BASE_URL="+base, "OPENAI_MODEL="+model)
-		// The headless CLI cannot prompt for an edit. The caller has already
-		// checked the task's access, and shell approval stays unchanged.
+		// Headless auto-edit excludes the shell unless the caller explicitly
+		// grants it. Honor full access only for a supervised project task.
 		// Piped stdin already runs headlessly. An extra --prompt becomes
 		// another instruction and can displace the actual user request.
 		args = append(args, "--safe-mode", "--approval-mode", "auto-edit", "--auth-type", "openai", "--model", model, "--openai-base-url", base, "--output-format", "stream-json")
+		if opts.Sink != nil && opts.FullAccess && !opts.Snapshot.Agent.ReadOnly && !opts.Messenger && !opts.Benchmark && !opts.BenchmarkAnswerFile {
+			args = append(args, "--allowed-tools", "run_shell_command")
+		}
 		if compactDatasetHarness(opts, "0.30.0") {
 			// Safe mode ignores --core-tools. Exclude unused tools and the
 			// deferred tool catalog without bypassing CLI approvals. Excluding
@@ -408,7 +447,7 @@ type harnessAnswer struct {
 // Let os/exec own the pipe so WaitDelay also bounds inherited stdout.
 // Parse the stream concurrently. Closing the reader on failure also unblocks
 // the copier in os/exec. Always join the reader, including on a failed start.
-func runHarnessProcess(ctx context.Context, cmd *exec.Cmd, id string, progress func(int, string, time.Duration)) (answer harnessAnswer, readErr, waitErr error) {
+func runHarnessProcess(ctx context.Context, cmd *exec.Cmd, id string, progress harnessProgress) (answer harnessAnswer, readErr, waitErr error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	reader, writer := io.Pipe()
@@ -454,6 +493,10 @@ func harnessFailure(readErr, waitErr error) string {
 	return "Не удалось подтвердить ответ"
 }
 
+// The last argument is used only to correlate local events. It never
+// becomes part of the activity text or network payload.
+type harnessProgress func(step int, action string, elapsed time.Duration, callID string)
+
 func harnessAction(tool string) string {
 	switch tool {
 	case "read", "edit", "write", "grep", "glob", "bash", "list", "skill":
@@ -490,13 +533,13 @@ type harnessCalls struct {
 	pending map[string]pendingHarnessCall
 }
 
-func (h *harnessCalls) observe(kind, subtype string, raw json.RawMessage, progress func(int, string, time.Duration)) {
+func (h *harnessCalls) observe(kind, subtype string, raw json.RawMessage, progress harnessProgress) {
 	if progress == nil {
 		return
 	}
 	if kind == "system" && subtype == "init" && h.step == 0 {
 		h.step = 1
-		progress(h.step, "start", 0)
+		progress(h.step, "start", 0, "")
 		return
 	}
 	if kind != "assistant" && kind != "user" {
@@ -517,7 +560,7 @@ func (h *harnessCalls) observe(kind, subtype string, raw json.RawMessage, progre
 		h.step = 1
 	}
 	for _, part := range msg.Content {
-		if kind == "assistant" && part.Type == "tool_use" && part.ID != "" && len(h.pending) < 128 {
+		if kind == "assistant" && part.Type == "tool_use" && part.ID != "" && len(h.pending) < maxPendingHarnessTools {
 			if h.pending == nil {
 				h.pending = make(map[string]pendingHarnessCall)
 			}
@@ -541,10 +584,10 @@ func (h *harnessCalls) observe(kind, subtype string, raw json.RawMessage, progre
 			if part.IsError {
 				action += "_error"
 			}
-			progress(h.step, action, time.Since(call.start))
+			progress(h.step, action, time.Since(call.start), part.ToolUseID)
 			if len(h.pending) == 0 {
 				h.step++
-				progress(h.step, "start", 0)
+				progress(h.step, "start", 0, "")
 			}
 		}
 	}
@@ -554,7 +597,7 @@ func harnessOutput(reader io.Reader, id string) (harnessAnswer, error) {
 	return readHarnessOutput(reader, id, nil)
 }
 
-func readHarnessOutput(reader io.Reader, id string, progress func(int, string, time.Duration)) (harnessAnswer, error) {
+func readHarnessOutput(reader io.Reader, id string, progress harnessProgress) (harnessAnswer, error) {
 	if id == "pi" || id == "codex-cli" {
 		return readCLIOutput(reader, id, progress)
 	}
@@ -574,8 +617,8 @@ func readHarnessOutput(reader io.Reader, id string, progress func(int, string, t
 			Error                 json.RawMessage
 			Message               json.RawMessage
 			Part                  struct {
-				Text, Reason, Tool string
-				State              struct {
+				Text, Reason, Tool, CallID string
+				State                      struct {
 					Status string
 					Time   struct{ Start, End int64 }
 				}
@@ -623,7 +666,7 @@ func readHarnessOutput(reader io.Reader, id string, progress func(int, string, t
 			case "step_start":
 				text.Reset()
 				if progress != nil {
-					progress(result.Steps+1, "start", 0)
+					progress(result.Steps+1, "start", 0, "")
 				}
 			case "tool_use":
 				if progress != nil {
@@ -634,9 +677,9 @@ func readHarnessOutput(reader io.Reader, id string, progress func(int, string, t
 					}
 					switch ev.Part.State.Status {
 					case "completed":
-						progress(result.Steps+1, action, elapsed)
+						progress(result.Steps+1, action, elapsed, ev.Part.CallID)
 					case "error":
-						progress(result.Steps+1, action+"_error", elapsed)
+						progress(result.Steps+1, action+"_error", elapsed, ev.Part.CallID)
 					}
 				}
 			case "text":

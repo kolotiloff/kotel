@@ -184,7 +184,7 @@ func runReadTrial(ctx context.Context, o RunOptions, direct bool) (RunResult, st
 		return r, "", false, err
 	}
 	cmd.Stdin = strings.NewReader(prompt)
-	answer, re, we := runHarnessProcess(ctx, cmd, h, func(step int, action string, d time.Duration) {
+	answer, re, we := runHarnessProcess(ctx, cmd, h, func(step int, action string, d time.Duration, _ string) {
 		if action == "read" {
 			read = true
 		}

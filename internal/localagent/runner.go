@@ -808,6 +808,17 @@ stepLoop:
 			if err := recordUsage(turnRes.Usage, "Итог без инструментов", JournalEntry{Kind: "message", Message: &Message{Role: "assistant", Content: summary}}); err != nil {
 				return journalFailure(stepsUsed, err)
 			}
+			// A partial summary is useful to a coordinator but cannot stand
+			// in for a verified report. Preserve the stop reason separately.
+			if opts.Sink != nil && !opts.OwnerChat {
+				reason := "max_steps"
+				if loopBreakReason != "" {
+					reason = "loop_detected"
+				}
+				emit(Event{Type: "text", Text: summary})
+				emit(Event{Type: "failed", Model: model, Failure: reason, Usage: &totalUsage})
+				return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, FinalText: summary, Steps: stepsUsed, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: reason}, errors.New(limitNote)
+			}
 			emit(Event{Type: "completed", Model: model, Text: summary, Usage: &totalUsage})
 			return RunResult{
 				SessionID:       sessionID,
@@ -822,16 +833,22 @@ stepLoop:
 		}
 	}
 
-	msg := fmt.Sprintf("reached step limit (%d steps)", profile.MaxSteps)
-	emit(Event{Type: "failed", Failure: "max_steps", Text: msg})
+	failure, msg := "max_steps", fmt.Sprintf("reached step limit (%d steps)", profile.MaxSteps)
+	if loopBreakReason != "" {
+		failure, msg = "loop_detected", "stopped after repeated tool calls"
+	}
+	if ctx.Err() != nil {
+		failure, msg = "cancelled", ctx.Err().Error()
+	}
+	emit(Event{Type: "failed", Failure: failure, Text: msg, Usage: &totalUsage})
 	return RunResult{
 		SessionID:       sessionID,
 		Model:           model,
 		Usage:           totalUsage,
-		Steps:           profile.MaxSteps,
+		Steps:           stepsUsed,
 		Compactions:     compactions,
 		ReviewReminders: reviewer.remindersSent,
-		Failure:         "max_steps",
+		Failure:         failure,
 	}, errors.New(msg)
 }
 

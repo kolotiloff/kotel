@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+**T-493 and T-503** on `fix/t-493-harness-progress`. [Five runners, local and paired inference](reports/2026-12-15-t493-progress.md). Native Windows and live report attachment checks remain. The owner prioritizes Team sources next.
+
 **T-506 · [Cloud agents across computers](reports/2026-12-15-t506-network-agents.md)** on `feat/t-506-network-agents`, [draft PR #401](https://github.com/kolotiloff/kotel/pull/401) on #400. The owner put this before harness and benchmark work. Preview 309 groups cloud sharing in Permissions → My Network, preserving partial grants and per-model visibility (D-465). MacBook sign-ins for Antigravity, Codex and Grok Build passed on PC-1. PC-1 Codex completed a MacBook file check. PC-1 Grok Build has a different version. Automatic review rejected the PowerShell isolation test. Keep that version unavailable pending verification. Keep Claude paused. No public release.
 
 **T-505 · [Chat picker](reports/2026-12-15-t505-chat-harness.md)** on `feat/t-505-chat-harness`, PR #400 on #399. The picker groups providers by machine with Kotel first. Reorder Settings → Models by dragging or Alt+Arrow.
