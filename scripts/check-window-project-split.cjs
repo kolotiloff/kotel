@@ -178,7 +178,10 @@ if (require.main === module) (async()=>{
         const states=()=>switches.evaluateAll(rows=>rows.map(row=>row.getAttribute('aria-checked')));
         await panel.locator('#accept-toggle[aria-checked=true]').waitFor();
         assert.deepEqual(await states(),['mixed','true','false','false']);
-        assert.equal(await panel.getByRole('region',{name:'На этом компьютере'}).getByRole('switch').count(),1);
+        assert.equal(await panel.getByRole('region',{name:'Мак'}).getByRole('switch').count(),1);
+        for(const id of ['host-scope','local-ep-share']){
+          assert.equal(await page.locator('#'+id+' option[value=local]').textContent(),'Только Мак');
+        }
         assert.equal(await panel.getByRole('region',{name:'Моя сеть'}).getByRole('switch').count(),3);
         assert.equal(await page.locator(':is([data-screen=agents],[data-screen=server]) :is(#access-toggle,#net-full-toggle,#accept-toggle,#log-share-toggle)').count(),0);
         assert.deepEqual(writes,[]);
@@ -316,7 +319,7 @@ if (require.main === module) (async()=>{
     await select(limitsPage,'limits-computer','ПК-1');
     await limits.getByText('Устаревшие данные',{exact:true}).waitFor();
     assert.equal(await loading.count(),0);
-    await select(limitsPage,'limits-computer','Этот компьютер');
+    await select(limitsPage,'limits-computer','Мак');
     await loading.waitFor();
     assert.deepEqual(limitChecks,['codex']);
     const lastStarted=limitsPage.waitForRequest(req=>req.url().endsWith(`/api/check-cli`)&&req.postDataJSON().provider===`cursor`);
@@ -335,7 +338,7 @@ if (require.main === module) (async()=>{
     assert.equal(await weight(plan.locator('..')),'400');
     assert.equal(await weight(limits.locator('.am-agent-limits-percent')),'600');
     assert.equal(await limitsPage.inputValue('#limits-computer'),'local');
-    assert.deepEqual(await limitsPage.locator('#limits-computer option').allTextContents(),['Этот компьютер','Все компьютеры','ПК-1','Без замеров',...Array.from({length:6},(_,i)=>'Компьютер '+i)]);
+    assert.deepEqual(await limitsPage.locator('#limits-computer option').allTextContents(),['Все компьютеры','Мак','ПК-1','Без замеров',...Array.from({length:6},(_,i)=>'Компьютер '+i)]);
     assert.equal(await limits.getByText('Устаревшие данные',{exact:true}).count(),0);
     assert.deepEqual((await limits.locator('.am-agent-limits-percent').allTextContents()).map(x=>x.replace(/\s/g,'')),['5,6%','9,7%']);
     assert.deepEqual(await limits.locator('.am-agent-limits-fill').evaluateAll(nodes=>nodes.map(n=>n.dataset.level)),['good','good']);
@@ -360,7 +363,7 @@ if (require.main === module) (async()=>{
     await localLimits.getByText('Grok Build',{exact:true}).waitFor();
     const computerChoice=limits.locator('.am-agent-limits-header .am-select-trigger');
     assert.equal(await computerChoice.locator('svg').count(),0);
-    assert.equal(await computerChoice.locator('.am-select-value').innerText(),'Этот компьютер');
+    assert.equal(await computerChoice.locator('.am-select-value').innerText(),'Мак');
     assert.equal(await computerChoice.locator('.am-select-chevron').isVisible(),true);
     assert.ok(limitChecks.includes('claude'));
     assert.equal(await limits.getByText('Claude Code',{exact:true}).count(),0);
@@ -473,7 +476,7 @@ if (require.main === module) (async()=>{
     await limits.waitFor();
     assert.equal(await limitsPage.inputValue('#limits-computer'),'limits-5');
     assert.equal(await unknownLimits.count(),1);
-    await select(limitsPage,'limits-computer','Этот компьютер');
+    await select(limitsPage,'limits-computer','Мак');
     assert.equal(await limitsPage.inputValue('#limits-computer'),'local');
     assert.equal(await loading.count(),0);
     assert.equal(await localLimits.getByText('Grok Build',{exact:true}).count(),1);
@@ -2174,9 +2177,12 @@ if (require.main === module) (async()=>{
         return result;
       });
       assert.deepEqual(scrollBounds,['hidden',true,true,true,0]);
-      const checkedModel=modelMenu.locator('[aria-selected=true]');
+      const sourceTrigger=modelMenu.locator('[aria-controls="task-draft-model-source-menu"]');
+      assert.equal(await sourceTrigger.innerText(),'ПК-1');
+      assert.deepEqual(await draftPage.locator('#task-draft-model-source option').allTextContents(),['Все компьютеры','ПК-1']);
+      const checkedModel=modelMenu.locator('.am-draft-model-options [aria-selected=true]');
       assert.equal(await checkedModel.textContent(),'Sol 6.2 Medium');
-      assert.equal(await modelTrigger.textContent(),'ПК-1, Codex Sol 6.2 Medium');
+      assert.equal(await modelTrigger.textContent(),'Codex Sol 6.2 Medium');
       assert.deepEqual(await modelTrigger.locator('.am-select-value > span').allTextContents(),['Codex',' Sol 6.2 Medium']);
       assert.equal(await modelTrigger.locator('.am-select-value').evaluate(node=>{
         const [provider,model]=node.children;
@@ -2852,7 +2858,7 @@ if (require.main === module) (async()=>{
       await browserPreview.locator('#project-dialog').getByRole('heading',{name:'Новый проект'}).waitFor();
       await browserPreview.locator('#project-dialog-close').click();
       assert.equal(await browserPreview.locator('.am-titlebar').isVisible(),false);
-      const localMark=card(browserPreview,'local').getByRole('img',{name:'Этот компьютер — На связи'});
+      const localMark=card(browserPreview,'local').getByRole('img',{name:'Мак — На связи'});
       const remoteMark=card(browserPreview,'pc1').getByRole('img',{name:'На связи',exact:true});
       const offlineMark=card(browserPreview,'pc2').getByRole('img',{name:'Нет связи',exact:true});
       const group=mode=>select(browserPreview,'sidebar-group',mode);

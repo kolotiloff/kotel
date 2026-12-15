@@ -222,7 +222,7 @@
 
   function syncSelects() {
     const source = $('bench-source');
-    const options = [{peer: '', name: tr('Этот компьютер')}, ...state.sources];
+    const options = [{peer: '', name: bridge().computerName('local')}, ...state.sources];
     if (source.options.length !== options.length || options.some((p, i) =>
       source.options[i].value !== p.peer || source.options[i].text !== p.name)) {
       source.replaceChildren(...options.map(p => new Option(p.name, p.peer)));
@@ -1095,7 +1095,7 @@
   function renderComputerPicker(preserve = false) {
     const picker = $('bench-create-computer');
     const host = $('bench-create-participants');
-    const local = tr('Этот компьютер');
+    const local = bridge().computerName('local');
     const groups = new Map([['', {name: local, items: []}]]);
     for (const {peer, name} of state.computers) {
       if (peer) groups.set(peer, {name: name || peer, items: []});
@@ -1105,7 +1105,6 @@
       const peer = participantPeer(p);
       if (!groups.has(peer)) groups.set(peer, {name: p.computer || peer, items: []});
       const group = groups.get(peer);
-      if (!peer && p.computer) group.name = p.computer;
       group.items.push(p);
     }
     const priorScope = picker.value;
@@ -1548,7 +1547,7 @@
     const judge = $('dataset-judge');
     const people = data.participants || [];
     formatParticipants([data]);
-    const groups = new Map([['', tr('Этот компьютер')]]);
+    const groups = new Map([['', bridge().computerName('local')]]);
     for (const c of data.computers || []) if (c.peer) groups.set(c.peer, c.name || c.peer);
     const current = people.find(p => p.id === data.judge_id);
     for (const p of people) {

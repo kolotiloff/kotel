@@ -185,7 +185,7 @@ const errors = [];
       }}});
       if(p.startsWith('/api/')){
         const json={
-          '/api/window':{project:'',projects:[],agents:[{agent:'codex',cli:'/missing',cli_missing:true}],tasks:[],shared:[],tasks_enabled:true},
+          '/api/window':{computer_name:'Рабочая станция',project:'',projects:[],agents:[{agent:'codex',cli:'/missing',cli_missing:true}],tasks:[],shared:[],tasks_enabled:true},
           '/api/server':{host:{addresses:[],devices:[]},member:{},peers:[]},
           '/api/agent-setup-status':[], '/api/discovery':{agents:[{provider:'codex',state:'not_found'}]},
           '/api/sleep-mode':{mode:'off'},'/api/task-metadata-notices':{ok:true,result:[]}
@@ -891,6 +891,7 @@ const errors = [];
     const pick=peer=>page.selectOption('#bench-source',peer,{force:true});
     const reportList=page.locator('#bench-panel-history');
     const source=page.locator('#bench-source-wrap');
+    assert.equal(await page.locator('#bench-source option[value=""]').textContent(),'Рабочая станция');
     await source.waitFor();
     assert.deepEqual(sharedReads,[],'the local history never requests other computers');
     await pick('peer-2');
@@ -978,9 +979,9 @@ const errors = [];
     };
     assert.equal(await create.locator('.am-bench-field-head > span').first().innerText(),'Компьютеры');
     assert.equal(await computer.innerText(),'Все');
-    assert.deepEqual(await page.locator('#bench-create-computer option').allTextContents(),['Все','Этот компьютер',laptop,'Студия','Офис']);
+    assert.deepEqual(await page.locator('#bench-create-computer option').allTextContents(),['Все',office,laptop,'Студия','Офис']);
     assert.equal(await choices.locator('.am-bench-choice-group').count(),3);
-    await pickComputer('Этот компьютер');
+    await pickComputer(office);
     assert.equal(await choices.locator('.am-bench-choice-group').count(),1);
     assert.equal(await choices.getByText(sampleModel,{exact:false}).count(),0);
     await computer.click();
@@ -1206,7 +1207,7 @@ const errors = [];
     await page.click('#bench-new-btn');
     assert.equal(await preset.innerText(),'Все');
     assert.equal(await computer.innerText(),'Все');
-    await pickComputer('Этот компьютер');
+    await pickComputer(office);
     await low.click();
     const orionLow=choices.locator('button[value=Low]');
     await orionLow.click();
@@ -1215,7 +1216,7 @@ const errors = [];
     await pickComputer('Все');
     await choices.getByRole('group',{name:'Студия'}).getByRole('switch').click();
     assert.equal(await choices.locator('[role=switch][aria-checked=true]').count(),4);
-    await pickComputer('Этот компьютер');
+    await pickComputer(office);
     assert.equal(await choices.locator('[role=switch][aria-checked=true]').count(),3);
     await extra.click();
     assert.equal(await choices.getByText('Включить в замер').count(),0);
