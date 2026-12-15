@@ -153,3 +153,48 @@ func TestCodexDeclineAndNonzeroExit(t *testing.T) {
 		t.Fatalf("unexpected decline frames %v", lines)
 	}
 }
+
+func TestWindowsReadinessResponse(t *testing.T) {
+	for input, want := range map[string]string{
+		`{"id":1,"result":{"status":"ready"}}`:          "unconfirmed",
+		`{"id":2,"result":{"status":"ready"}}`:          "ready",
+		`{"id":2,"result":{"status":"notConfigured"}}`:  "notConfigured",
+		`{"id":2,"result":{"status":"updateRequired"}}`: "updateRequired",
+		`{"id":2,"result":{"status":"private path"}}`:   "unconfirmed",
+		`{"id":2,"error":{"message":"private path"}}`:   "rpcError",
+	} {
+		if got := parseReadiness(strings.NewReader("{\"method\":\"notification\"}\n" + input)); got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	}
+}
+
+func TestShellReadinessDisclosure(t *testing.T) {
+	for _, tt := range []struct {
+		actions      []string
+		status, want string
+	}{
+		{[]string{"bash_declined"}, "notConfigured", ""},
+		{[]string{"bash_error", "bash"}, "notConfigured", ""},
+		{[]string{"bash_error"}, "notConfigured", "local:harness:1:workspace::notConfigured"},
+		{[]string{"bash_error", "bash_error"}, "updateRequired", "local:harness:2:workspace::updateRequired"},
+		{[]string{"bash_error"}, "ready", ""},
+		{[]string{"bash_error"}, "private value", ""},
+	} {
+		var got string
+		m := harnessMonitor{emit: func(e Event) { got = e.Description }}
+		for i, action := range tt.actions {
+			m.complete(i+1, 0, action, 0)
+		}
+		got = ""
+		m.diagnoseShell(func() string {
+			if slices.Contains(tt.actions, "bash") || !slices.Contains(tt.actions, "bash_error") {
+				t.Fatal("unexpected probe")
+			}
+			return tt.status
+		})
+		if got != tt.want {
+			t.Fatalf("%v: got %q, want %q", tt.actions, got, tt.want)
+		}
+	}
+}

@@ -209,9 +209,6 @@ func buildSystemPrompt(opts RunOptions, profile EffortProfile, skillsBlock strin
 	} else if profile.RequireTests {
 		b.WriteString("\nAfter editing code, run relevant project tests before reporting.")
 	}
-	if profile.RequireTests && !opts.Benchmark && !opts.Snapshot.Agent.ReadOnly {
-		b.WriteString("\nWhen changing logic, derive a boundary case from the spec that the examples miss. Check it after the edit within the allowed scope. Challenge assumptions your implementation makes about valid inputs, ordering or data structures.")
-	}
 	if extra := strings.TrimSpace(opts.Snapshot.Agent.Instructions); extra != "" {
 		b.WriteString("\n\nAgent instructions:\n")
 		b.WriteString(extra)

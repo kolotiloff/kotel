@@ -1435,6 +1435,8 @@ window.kotelSettingsReady=(async()=>{
   'Смотрит папку':'Listing folder',
   'Просмотрел папку':'Listed folder',
   'Команда отклонена':'Command declined',
+  'Изолированная среда Codex CLI в Windows не настроена':'The Codex CLI Windows sandbox is not configured',
+  'Изолированная среда Codex CLI в Windows требует обновления':'The Codex CLI Windows sandbox needs an update',
   'не выполнено':'unsuccessful',
   'Выполняет команды':'Running commands',
   'Сеть недоступна.':'The network is unavailable.',

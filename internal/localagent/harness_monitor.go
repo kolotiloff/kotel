@@ -28,6 +28,8 @@ type harnessMonitor struct {
 	earlyTools          []harnessTool
 	modelReady          chan struct{}
 	lastTool, lastReply bool
+	failedShellStep     int
+	shellSucceeded      bool
 
 	abort                         context.CancelCauseFunc
 	problem                       harnessProblem
@@ -97,6 +99,12 @@ func (m *harnessMonitor) progress(step int, action string, elapsed time.Duration
 }
 
 func (m *harnessMonitor) complete(step, slot int, action string, elapsed time.Duration) {
+	switch action {
+	case "bash_error":
+		m.failedShellStep = step
+	case "bash":
+		m.shellSucceeded = true
+	}
 	// Preserve the old error frame for readers without a decline label.
 	declined := action == "bash_declined"
 	if declined {
@@ -115,6 +123,17 @@ func (m *harnessMonitor) complete(step, slot int, action string, elapsed time.Du
 		action += ":declined"
 	}
 	m.send(step, action)
+}
+
+// Attach the diagnosis to an existing failed command. Declines, successful
+// commands and a healthy or unknown sandbox need no extra progress row.
+func (m *harnessMonitor) diagnoseShell(check func() string) {
+	if m.failedShellStep <= 0 || m.shellSucceeded {
+		return
+	}
+	if state := check(); state == "notConfigured" || state == "updateRequired" {
+		m.send(m.failedShellStep, "workspace::"+state)
+	}
 }
 
 func (m *harnessMonitor) send(step int, action string) {

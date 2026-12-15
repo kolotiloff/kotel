@@ -6332,6 +6332,12 @@ window.kotelWindowReady=(async () => {
       const hit=/^local:harness:(\d+):([a-z]+)(?:_(pending|error))?(?::(\d*)(?::(.*))?)?$/.exec(description);
       if(!hit)continue;
       const [,id,name,state,ms,target]=hit;
+      if(name==='workspace'){
+        const tool=requests.get(id)?.tools.findLast(t=>t.name==='bash'&&t.failed&&!t.declined);
+        if(tool&&target==='notConfigured')tool.diagnostic=tr('Изолированная среда Codex CLI в Windows не настроена');
+        if(tool&&target==='updateRequired')tool.diagnostic=tr('Изолированная среда Codex CLI в Windows требует обновления');
+        continue;
+      }
       if(!Object.hasOwn(names,name)&&name!=='start'&&name!=='reply')continue;
       let request=requests.get(id);
       if(!request){
@@ -6366,7 +6372,7 @@ window.kotelWindowReady=(async () => {
         const reason=tool.declined?tr('Команда отклонена'):tool.failed?tr('Ошибка'):'';
         const duration=tool.ms?tr('Выполнение инструмента')+' '+millis(tool.ms):'';
         const first=tool===request.tools[0];
-        const body=[target,request.label,first&&request.launch,first&&request.duration,duration,raw].filter(Boolean).join('\n');
+        const body=[target,tool.diagnostic,request.label,first&&request.launch,first&&request.duration,duration,raw].filter(Boolean).join('\n');
         const row={...action,body,reason,shell:false};
         if(!tool.done){
           // A request is not evidence that a file was changed.

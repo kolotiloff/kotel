@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -152,6 +153,9 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 	// confirmations when there is no corresponding proxy observation.
 	for _, tool := range monitor.earlyTools {
 		monitor.complete(tool.step, 0, tool.action, tool.elapsed)
+	}
+	if runtime.GOOS == "windows" && agent.Harness == "codex-cli" && !opts.Benchmark && ctx.Err() == nil {
+		monitor.diagnoseShell(func() string { return checkCodexReadiness(ctx, opts, cliModel, bin) })
 	}
 	// The CLI can exit before reporting its final turn count. Keep the
 	// same observed requests as the step timeline, including on failure.

@@ -3,13 +3,9 @@
 package localagent
 
 import (
-	"bufio"
 	"bytes"
 	"context"
-	"encoding/json"
-	"io"
 	"os"
-	"os/exec"
 	"runtime"
 	"strings"
 	"time"
@@ -94,63 +90,4 @@ func workspaceProbeStatus(ok, timeout bool, out, diag string) string {
 		return strings.Join(hints, ",")
 	}
 	return "failed"
-}
-
-// The stdio server exits on EOF. Keep its input open until the readiness
-// response arrives. No thread, login or setup RPC is allowed in this probe.
-const readinessRequest = `{"id":1,"method":"initialize","params":{"clientInfo":{"name":"kotel","version":"1"},"capabilities":{"experimentalApi":true}}}
-{"method":"initialized","params":{}}
-{"id":2,"method":"windowsSandbox/readiness","params":null}
-`
-
-func windowsReadiness(ctx context.Context, cmd *exec.Cmd, program []string) string {
-	cmd.Args = append(program, "app-server", "--listen", "stdio://")
-	in, err := cmd.StdinPipe()
-	if err != nil {
-		return "unconfirmed"
-	}
-	r, w := io.Pipe()
-	cmd.Stdout = w
-	result := make(chan string, 1)
-	go func() {
-		defer r.Close()
-		defer in.Close()
-		if _, err := io.WriteString(in, readinessRequest); err != nil {
-			result <- "unconfirmed"
-			return
-		}
-		result <- parseReadiness(r)
-	}()
-	sub, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	_ = platform.RunChildGroup(sub, cmd)
-	w.Close()
-	status := <-result
-	if sub.Err() != nil {
-		return "timeout"
-	}
-	return status
-}
-
-func parseReadiness(r io.Reader) string {
-	scan := bufio.NewScanner(io.LimitReader(r, 1<<20))
-	for scan.Scan() {
-		var msg struct {
-			ID     json.RawMessage
-			Result struct{ Status string }
-			Error  json.RawMessage
-		}
-		if json.Unmarshal(scan.Bytes(), &msg) != nil || string(msg.ID) != "2" {
-			continue
-		}
-		if len(msg.Error) > 0 && string(msg.Error) != "null" {
-			return "rpcError"
-		}
-		switch msg.Result.Status {
-		case "ready", "notConfigured", "updateRequired":
-			return msg.Result.Status
-		}
-		break
-	}
-	return "unconfirmed"
 }
