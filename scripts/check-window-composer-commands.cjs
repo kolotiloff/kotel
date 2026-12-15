@@ -15,7 +15,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const textAttachment = '# Plan\n\n  Keep the indentation.';
     const attachment = {path:'plan.md',data:Buffer.from(textAttachment).toString('base64')};
     let incompatible = false, delayNext, delayUsage, pickerStarted, usage = 0;
-    const probes = [], taskStarts = [], errors = [];
+    const probes = [], taskStarts = [], bindings = [], errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.addInitScript(() => { window.amDesktop = 'mac'; });
     await page.route('https://messenger-preview.test/**', async route => {
@@ -35,9 +35,18 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         if (delayUsage) await delayUsage;
         return route.fulfill({json:{ok:true}});
       }
+      if (endpoint === '/api/local-agent-save') {
+        const binding=route.request().postDataJSON();
+        bindings.push(binding);
+        return route.fulfill({json:{ok:true,result:{agents:[binding],endpoints:[]}}});
+      }
       if (endpoint === '/api/task-start') {
         taskStarts.push(route.request().postDataJSON());
         return route.fulfill({json:{ok:true,result:'fixture-new-task'}});
+      }
+      if(endpoint==='/api/task'&&url.searchParams.get('id')==='fixture-new-task'){
+        const task={...taskStarts.at(-1),id:'fixture-new-task',title:'Fixture task',state:'running',created_at:new Date().toISOString()};
+        return route.fulfill({json:{task,items:[{kind:'task',author:'owner',at:task.created_at,text:task.text}]}});
       }
       if (endpoint === '/api/pick') {
         const {kind}=route.request().postDataJSON();
@@ -143,6 +152,9 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await submenu.waitFor();
     assert.deepEqual(await submenu.getByRole('menuitemradio').allTextContents(),['Kotel Harness','OpenCode','Qwen Code','Pi','Codex CLI']);
     assert.equal(await submenu.locator('.am-harness-levels').count(),0);
+    const parentBounds=await modelMenu.boundingBox(),subBounds=await submenu.boundingBox();
+    const gap=Math.max(parentBounds.x-subBounds.x-subBounds.width,subBounds.x-parentBounds.x-parentBounds.width);
+    assert.ok(gap>=0&&gap<=5,'the harness menu should be immediately next to the model menu');
     await submenu.getByRole('menuitemradio',{name:'OpenCode'}).click();
     assert.equal(await trigger.textContent(),'Kotel Qwen3-4B-Q4_K_M (OpenCode Harness)');
     assert.equal(await modelMenu.isVisible(),false);
@@ -321,6 +333,25 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(payload.computer,'');
     assert.equal(payload.text,'Fixture prompt');
     assert.deepEqual(payload.attachments,[attachment]);
+    assert.deepEqual(bindings,[],'picking or searching must not save anything');
+    await page.reload();
+    await page.locator('#task-new').click();
+    await routes();
+    await trigger.click();
+    await draftSearch.fill('Qwen4');
+    await modelOption('Qwen4').locator('.am-harness-arrow').click();
+    await submenu.getByRole('menuitemradio',{name:'Pi'}).click();
+    const start=page.waitForRequest(request=>request.url().endsWith('/api/task-start'));
+    await input.fill('Run locally with a shared model');
+    await input.press('Enter');
+    const local=(await start).postDataJSON();
+    assert.equal(bindings.length,1);
+    assert.match(bindings[0].id,/^[a-z0-9-]{1,32}$/);
+    assert.equal(bindings[0].harness,'pi');
+    assert.equal(bindings[0].endpoint_id,'net:pc1:shared');
+    assert.equal(local.agent,'local');
+    assert.equal(local.computer,'');
+    assert.equal(local.model,bindings[0].id);
     assert.deepEqual(errors,[]);
     console.log('Composer commands passed');
   } finally {

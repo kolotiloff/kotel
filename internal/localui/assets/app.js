@@ -239,7 +239,7 @@ window.kotelWindowReady=(async () => {
     }
     function sync(){
       const option=select.selectedOptions[0];
-      const currentValue=option?.value,currentLabel=option?.textContent||tr('Нет данных');
+      const currentValue=option?.value,currentLabel=option?.localRoute?.caption||option?.textContent||tr('Нет данных');
       if(displayedValue!==currentValue||displayedLabel!==currentLabel){
         displayedValue=currentValue;displayedLabel=currentLabel;
         if(option?.dataset.caption){
@@ -317,7 +317,7 @@ window.kotelWindowReady=(async () => {
       const title=select.options[indexes[0]].localRoute.title;
       flyout.setAttribute('aria-label',title);
       const back=el('button',undefined,'am-select-option am-harness-back');
-      back.type='button';
+      back.type='button';back.hidden=true;
       back.append(svgIcon(['M15 6l-6 6 6 6']),el('span',title,'am-select-option-label'));
       back.onclick=()=>{dismissHarness();row.focus({preventScroll:true});};
       flyout.append(back);
@@ -369,7 +369,7 @@ window.kotelWindowReady=(async () => {
       back.hidden=!compact;
       const x=compact?parent.left:right+width<=innerWidth-margin?right:left;
       row.querySelector('.am-harness-arrow').classList.toggle('am-opens-left',x===left);
-      flyout.style.left=Math.max(margin,Math.min(x,innerWidth-width-margin))+'px';
+      flyout.style.left=Math.max(margin,Math.min(x,innerWidth-flyout.offsetWidth-margin))+'px';
       flyout.style.top=Math.max(margin,Math.min(rect.top-margin,innerHeight-flyout.offsetHeight-margin))+'px';
       if(focus)(flyout.querySelector('[aria-checked=true]')||flyout.querySelector('[role=menuitemradio]'))?.focus({preventScroll:true});
     }
@@ -4166,11 +4166,11 @@ window.kotelWindowReady=(async () => {
       const key=ag?.endpoint_id||ag?.network_endpoint||ep?.id||ep?.agent_ids?.[0]||ag?.endpoint;
       const grouped=!!(key&&harness&&title);
       const label=grouped?title+' ('+harnessTitle(harness)+')':modelName(selector,ag?.name||'');
-      const meta=grouped?{key,title:title+suffix,harness,profile:ag.name}:undefined;
+      const meta=grouped?{key,title:title+suffix,harness,profile:ag.name,caption:names.local+' '+label}:undefined;
       let hint=forDraft?draftModelHint(computer,ag,ep):undefined;
       const level=selector.match(/\[effort=([\w-]+)\]$/)?.[1];
       if(hint&&level&&harness==='kotel')hint+='\n'+tr('Рассуждение модели')+' — '+level;
-      choices.push(['local:'+selector,names.local+' '+label+(grouped?'':suffix),unavailable,hint,meta]);
+      choices.push(['local:'+selector,names.local+' '+label+suffix,unavailable,hint,meta]);
     };
     for(const selector of selectors){
       const {ag,ep}=draftAgent(computer,selector);
@@ -4185,8 +4185,16 @@ window.kotelWindowReady=(async () => {
         for(const harness of installedHarnesses){
           const pair=pairKey(endpoint,harness);
           if(pairs.has(pair))continue;
-          // Do not resurrect disabled routes, or replace a saved restricted profile.
-          if([...localAgentDetails.values()].some(({ag})=>ag.endpoint_id===endpoint&&(ag.harness||'kotel')===harness))continue;
+          // The settings response can arrive before the worker inventory.
+          // Reuse the saved ID and never replace a disabled or restricted profile.
+          const saved=[...localAgentDetails.values()].find(({ag})=>ag.endpoint_id===endpoint&&(ag.harness||'kotel')===harness);
+          if(saved){
+            if(!saved.ag.disabled){
+              const level=harness==='kotel'&&saved.ag.reasoning_effort;
+              add(saved.ag.id+(level?'[effort='+level+']':''),saved.ag,ep);
+            }
+            continue;
+          }
           let ag=draftBindings.get(pair);
           if(!ag){
             ag={id:'la-'+crypto.randomUUID().slice(0,28),endpoint_id:endpoint,harness};
