@@ -92,8 +92,8 @@ func (s *Supervisor) installHarnessVersion(ctx context.Context, id, name, pkg st
 	root := filepath.Join(s.root, "harnesses")
 	dest := filepath.Join(root, id)
 	if old, entry := localagent.ResolveHarness(root, id, ""); old != "" && !buildinfo.Older(old, latest) {
-		if len(localagent.HarnessProgram(root, id, entry)) == 0 {
-			if _, _, err := harnessNodeTools(ctx, root, report); err != nil {
+		if id == "pi" || len(localagent.HarnessProgram(root, id, entry)) == 0 {
+			if _, _, err := harnessNodeTools(ctx, root, id, report); err != nil {
 				return err
 			}
 		}
@@ -108,7 +108,7 @@ func (s *Supervisor) installHarnessVersion(ctx context.Context, id, name, pkg st
 	}
 	defer os.RemoveAll(stage)
 	args := []string{"install", "--prefix", stage, "--ignore-scripts", "--no-fund", "--no-audit", "--no-save", "--registry=https://registry.npmjs.org"}
-	node, npm, err := harnessNodeTools(ctx, root, report)
+	node, npm, err := harnessNodeTools(ctx, root, id, report)
 	if err != nil {
 		return err
 	}

@@ -12,7 +12,10 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
+	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
+	"github.com/kolotiloff/agent-messenger/internal/cliprobe"
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
 )
 
@@ -27,11 +30,22 @@ var nodeDigests = map[string]string{
 	"win-x64":      "97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc",
 }
 
-func harnessNodeTools(ctx context.Context, root string, report func(int64, int64, string)) (string, string, error) {
+// Pi 1.10.0 requires Node >=22.19.0. Use the verified private runtime
+// when the system version is older or cannot be identified.
+func compatibleHarnessNode(ctx context.Context, id, node, root string) bool {
+	if id != "pi" {
+		return true
+	}
+	probe := cliprobe.RunWithTimeout(ctx, node, root, []string{"SystemRoot=" + os.Getenv("SystemRoot")}, []string{"--version"}, 5*time.Second)
+	order, known := buildinfo.CompareVersions(strings.TrimSpace(string(probe.Stdout)), "22.19.0")
+	return probe.Failure == "" && probe.Exit == 0 && known && order >= 0
+}
+
+func harnessNodeTools(ctx context.Context, root, id string, report func(int64, int64, string)) (string, string, error) {
 	if node, npm := localagent.PrivateNodeTools(root); node != "" {
 		return node, npm, nil
 	}
-	if node, npm := localagent.NodeTool("node"), localagent.NodeTool("npm"); node != "" && npm != "" {
+	if node, npm := localagent.NodeTool("node"), localagent.NodeTool("npm"); node != "" && npm != "" && compatibleHarnessNode(ctx, id, node, root) {
 		return node, npm, nil
 	}
 	target := strings.Replace(runtime.GOOS+"-"+runtime.GOARCH, "amd64", "x64", 1)
