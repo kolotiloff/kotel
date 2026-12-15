@@ -149,7 +149,7 @@ if (require.main === module) (async()=>{
     // routes and refresh behavior using an isolated window with mixed access.
     {
       let allAccess=null, reject=false;
-      const network={accept:true,net_full_access:false,log_share:false},writes=[];
+      const network={accept:true,net_full_access:false,log_share:false,shared_workspace_agents:{codex:true,cursor:true,antigravity:false,claude:false}},writes=[];
       const page=await open(projects,{width:1150,height:770},'dark',(url,p,req)=>{
         const server=()=>({...reply(new URL('/api/server',url),p,projects),...network});
         if(url.pathname==='/api/server')return {json:server()};
@@ -165,7 +165,9 @@ if (require.main === module) (async()=>{
           const change=req.postDataJSON();
           writes.push(change);
           if(reject)return {status:400,json:{ok:false,detail:'Изменение отклонено'}};
-          if(change.action==='share_workspace_agent')(network.shared_workspace_agents??={})[change.name]=change.on;
+          if(change.action==='share_workspace_agents'){
+            for(const key of Object.keys(network.shared_workspace_agents))network.shared_workspace_agents[key]=change.on;
+          }
           else network[change.action]=change.on;
           return {json:{ok:true,result:server()}};
         }
@@ -178,20 +180,22 @@ if (require.main === module) (async()=>{
         const switches=panel.getByRole('switch');
         const states=()=>switches.evaluateAll(rows=>rows.map(row=>row.getAttribute('aria-checked')));
         await panel.locator('#accept-toggle[aria-checked=true]').waitFor();
-        assert.deepEqual(await states(),['mixed','true','false','false','false','false','false','false']);
+        assert.deepEqual(await states(),['mixed','true','false','mixed','false']);
+        assert.match(await panel.locator('#share-agents-note').textContent(),/закрыть доступ для всех/);
         assert.equal(await panel.getByRole('region',{name:'Мак'}).getByRole('switch').count(),1);
         for(const id of ['host-scope','local-ep-share']){
           assert.equal(await page.locator('#'+id+' option[value=local]').textContent(),'Только Мак');
         }
-        assert.equal(await panel.getByRole('region',{name:'Моя сеть'}).getByRole('switch').count(),3);
+        assert.equal(await panel.getByRole('region',{name:'Моя сеть'}).getByRole('switch').count(),4);
         assert.equal(await page.locator(':is([data-screen=agents],[data-screen=server]) :is(#access-toggle,#net-full-toggle,#accept-toggle,#log-share-toggle)').count(),0);
         assert.deepEqual(writes,[]);
         for(const [i,change,expected] of [
+          [3,{action:'share_workspace_agents',on:false},['mixed','true','false','false','false']],
           [0,{provider:'all',on:true},['true','true','false','false','false']],
           [2,{action:'net_full_access',on:true},['true','true','true','false','false']],
-          [3,{action:'log_share',on:true},['true','true','true','true','false']],
-          [1,{action:'accept',on:false},['true','false','true','true','false']],
-          [4,{action:'share_workspace_agent',name:'codex',on:true},['true','false','true','true','true']]
+          [4,{action:'log_share',on:true},['true','true','true','false','true']],
+          [3,{action:'share_workspace_agents',on:true},['true','true','true','true','true']],
+          [1,{action:'accept',on:false},['true','false','true','true','true']]
         ]){
           const n=writes.length;
           await switches.nth(i).press('Space');
@@ -201,27 +205,29 @@ if (require.main === module) (async()=>{
           },[i,expected[i]]);
           assert.equal(writes.length,n+1);
           assert.deepEqual(writes.at(-1),change);
-          assert.deepEqual(await states(),[...expected,'false','false','false']);
+          assert.deepEqual(await states(),expected);
         }
+        assert.match(await panel.locator('#share-agents-note').textContent(),/все доступные облачные аккаунты/);
         await page.locator('.am-settings-nav [data-tab=agents]').click();
         await tab.click();
-        assert.deepEqual(await states(),['true','false','true','true','true','false','false','false']);
+        assert.deepEqual(await states(),['true','false','true','true','true']);
         reject=true;
         await panel.locator('#accept-toggle').click();
         await panel.locator('#accept-status').getByText('Изменение отклонено').waitFor();
-        assert.deepEqual(await states(),['true','false','true','true','true','false','false','false']);
-        assert.equal(writes.length,6);
+        assert.deepEqual(await states(),['true','false','true','true','true']);
+        assert.equal(writes.length,7);
+        await panel.locator('#share-agents-toggle').click();
+        await panel.locator('#share-agents-toggle:enabled').waitFor();
+        assert.equal(writes.length,8);
+        assert.deepEqual(await states(),['true','false','true','true','true']);
         reject=false;
         await panel.locator('#accept-toggle').click();
         await panel.locator('#accept-toggle[aria-checked=true]').waitFor();
         await panel.locator('#accept-status').waitFor({state:'hidden'});
-        for(const name of ['antigravity','cursor','claude']){
-          const button=panel.locator('#share-'+name+'-toggle');
-          await button.click();
-          await panel.locator('#share-'+name+'-toggle[aria-checked=true]').waitFor();
-          assert.deepEqual(writes.at(-1),{action:'share_workspace_agent',name,on:true});
-        }
-        assert.deepEqual((await states()).slice(-4),['true','true','true','true']);
+        await panel.locator('#share-agents-toggle').click();
+        await panel.locator('#share-agents-toggle[aria-checked=false]').waitFor();
+        assert.deepEqual(writes.at(-1),{action:'share_workspace_agents',on:false});
+        assert.deepEqual(await states(),['true','true','true','false','true']);
         const drawer=page.locator('.am-settings-nav'),toggle=page.locator('#settings-sections-toggle');
         for(const width of [1150,520,390,320]){
           await page.setViewportSize({width,height:770});
@@ -267,7 +273,9 @@ if (require.main === module) (async()=>{
           assert.deepEqual(await panel.locator('.am-setting-row').evaluateAll(rows=>rows.map(row=>{
             const style=getComputedStyle(row);
             return [style.borderTopWidth,row.scrollWidth<=row.clientWidth+1];
-          })),[['0px',true],['0px',true],['1px',true],['1px',true],['0px',true],['1px',true],['1px',true],['1px',true]]);
+          })),[['0px',true],['0px',true],['1px',true],['1px',true],['1px',true]]);
+          const edges=await switches.evaluateAll(buttons=>buttons.map(button=>button.getBoundingClientRect().right));
+          assert(Math.max(...edges)-Math.min(...edges)<1,'Right edges of permission switches at '+width+': '+edges);
           if(output)await page.locator('#settings-dialog').screenshot({animations:'disabled',path:path.join(output,'permissions-'+width+'.png')});
         }
         await toggle.click();

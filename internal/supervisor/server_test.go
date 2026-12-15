@@ -58,6 +58,23 @@ func TestServerCommandRunsTheHostedBroker(t *testing.T) {
 	if st, _ := serverCall(t, root, "accept", map[string]any{"on": false}); st.Accept {
 		t.Fatal("accept stays on")
 	}
+	// An older window may have left a partial grant. Group changes are
+	// independent of task acceptance and do not make missing CLIs ready.
+	if _, response := serverCall(t, root, "share_codex", map[string]bool{"on": true}); !response.OK {
+		t.Fatal(response.Error)
+	}
+	for _, on := range []bool{false, true, false} {
+		_, response := serverCall(t, root, "share_workspace_agents", map[string]bool{"on": on})
+		var view serverView
+		if !response.OK || json.Unmarshal(response.Overview, &view) != nil || view.Accept || view.ShareCodex != on || len(view.SharedAgents) != len(workspaceProviders) {
+			t.Fatalf("unexpected group change: %+v", response)
+		}
+		for _, p := range workspaceProviders {
+			if view.SharedAgents[p] != on || view.OwnAgents[p] {
+				t.Fatal("incorrect sharing or readiness", p, on)
+			}
+		}
+	}
 	// The owner names this computer for the network.
 	if _, response := serverCall(t, root, "rename", map[string]any{"name": "Студия"}); !response.OK {
 		t.Fatalf("rename %+v", response)

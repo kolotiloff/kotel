@@ -9042,11 +9042,14 @@ window.kotelWindowReady=(async () => {
     if(!server)return;
     $('accept-toggle').setAttribute('aria-checked',String(!!server.accept));
     $('log-share-toggle').setAttribute('aria-checked',String(!!server.log_share));
+    // Keep partial grants from older builds until an explicit group change.
+    const shares=Object.values(server.shared_workspace_agents||{});
+    const shared=shares.length>0&&shares.every(Boolean);
+    const partial=!shared&&(shares.length?shares.some(Boolean):!!server.share_codex);
+    $('share-agents-toggle').setAttribute('aria-checked',partial?'mixed':String(shared));
+    $('share-agents-title').textContent=partial?tr('Доступ открыт для части облачных агентов'):tr('Делиться облачными агентами');
+    $('share-agents-note').textContent=partial?tr('Нажмите, чтобы закрыть доступ для всех. Повторное включение откроет доступ ко всем облачным агентам и их лимитам.'):tr('Другие компьютеры сети смогут использовать все доступные облачные аккаунты и их лимиты. Команды выполняются на компьютере проекта.');
     // D-109: Network tasks inherit the local agent's access unless restricted.
-    for(const button of document.querySelectorAll('[data-share-agent]')){
-      const provider=button.dataset.shareAgent;
-      button.setAttribute('aria-checked',String(!!(server.shared_workspace_agents?.[provider]??(provider==='codex'&&server.share_codex))));
-    }
     $('net-full-toggle').setAttribute('aria-checked',String(server.net_full_access!==false));
   }
   async function toggleAllAccess(){
@@ -11952,14 +11955,9 @@ window.kotelWindowReady=(async () => {
   $('computer-name').addEventListener('change',renameComputer);
   $('computer-name').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();renameComputer();}});
   $('log-share-toggle').addEventListener('click',()=>{if(!server)return;const on=!server.log_share;serverAction({action:'log_share',on},'accept',on?tr('Координаторы других компьютеров смогут прочитать журнал.'):'');});
-  for(const button of document.querySelectorAll('[data-share-agent]')){
-    button.addEventListener('click',async()=>{
-      if(!server||button.disabled)return;
-      button.disabled=true;
-      try{await serverAction({action:'share_workspace_agent',name:button.dataset.shareAgent,on:button.getAttribute('aria-checked')!=='true'},'accept','');}
-      finally{button.disabled=false;}
-    });
-  }
+  $('share-agents-toggle').addEventListener('click',()=>{
+    if(server)serverAction({action:'share_workspace_agents',on:$('share-agents-toggle').getAttribute('aria-checked')==='false'},'accept','');
+  });
   $('net-full-toggle').addEventListener('click',()=>{if(server)serverAction({action:'net_full_access',on:server.net_full_access===false},'accept','');});
   $('accept-toggle').addEventListener('click',()=>{if(!server)return;const on=!server.accept;serverAction({action:'accept',on},'accept',on?'':tr('Новые задачи других компьютеров будут отклоняться. Уже принятые продолжат работу.'));});
   $('member-disconnect').addEventListener('click',()=>serverAction({action:'disconnect'},'member',tr('Отключено. Устройство остаётся в списке сервера, пока его там не отзовут.')));

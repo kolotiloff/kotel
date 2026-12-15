@@ -2060,3 +2060,9 @@ The project computer retains its workspace, tools and access policy. The optiona
 The project computer owns the worker, receipt, files, commands and task history. The selected agent computer supplies a decision using its registered CLI and sign-in. Every provider has a separate, initially disabled My Network permission. Changing networks clears these grants. The host checks the exact CLI contract, authentication, model, limits and permission before a step and verifies availability again before returning the result. The coordinator resolves each computer independently and rejects ambiguous names. No automatic account substitution or retry of uncertain actions.
 
 Use native presence flags when available. With a broker that rejected those flags, query compatible peers through the authenticated model channel. Hints expire after 45 seconds and belong to one membership, machine and build. A hint cannot authorize execution. Keep the earlier client rejection path. Record each agent invocation and request round trip independently of the whole worker run. See [paired checks](reports/2026-12-15-t506-network-agents.md).
+
+## D-465 — One cloud sharing switch in My Network (T-506)
+
+Use one right-aligned switch in Permissions → My Network for the cloud agents of this computer. This replaces the individual switches in D-464. Save all supported provider grants in one transaction. Keep local model visibility independent so sharing an account cannot publish a private model or change team access.
+
+Preserve partial grants from existing clients until the owner changes them. Show the partial state and explain that the first click clears access and the next grants it to all supported providers. A new sign-in to a supported provider is covered when sharing is on. Keep readiness, version, quota and permission checks per provider. Changing networks still clears grants.

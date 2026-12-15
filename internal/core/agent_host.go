@@ -111,12 +111,28 @@ func (s *Store) SetShareCodex(on bool) error {
 	return s.SetShareWorkspaceAgent("codex", on)
 }
 func (s *Store) SetShareWorkspaceAgent(provider string, on bool) error {
-	if !IsAgentCLI(provider) {
+	return s.SetShareWorkspaceAgents([]string{provider}, on)
+}
+
+// Preserve existing per-provider grants until the owner changes the group.
+// Commit the whole group before publishing any change to peers.
+func (s *Store) SetShareWorkspaceAgents(providers []string, on bool) error {
+	if len(providers) == 0 {
 		return ErrRejected
 	}
 	v := "0"
 	if on {
 		v = "1"
 	}
-	return s.tx(func(tx *sql.Tx) error { return setMeta(tx, "share_workspace_"+provider, v) })
+	return s.tx(func(tx *sql.Tx) error {
+		for _, provider := range providers {
+			if !IsAgentCLI(provider) {
+				return ErrRejected
+			}
+			if err := setMeta(tx, "share_workspace_"+provider, v); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }

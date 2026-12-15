@@ -4,7 +4,7 @@
 
 Choose a project computer, then an agent computer from the model picker. The project computer keeps the folder, task lock, receipt, tool process and command policy. The agent computer runs the selected signed-in CLI for one decision at a time in a fresh temporary directory. The task history and tool definitions travel with each request. Project text and tool outputs can therefore reach the selected provider. The sign-in stays on its host. Each step uses a fresh CLI process, so the timings below include startup and repeated context.
 
-The host owner enables sharing separately for each provider in Permissions. The switch covers that provider's configured sign-in on the current personal network. Keep it off for accounts that should remain private. A change of network clears grants. The worker will not choose a different provider or computer after a refusal. A host with an unverified CLI version stays unavailable.
+The host owner controls all supported cloud accounts with one switch in Permissions → My Network. The switch covers their configured sign-ins and quotas, including a later sign-in. Earlier individual permissions remain as saved until changed. The first click on a partial switch disables all grants. Local model visibility remains independent. A change of network clears grants. The worker will not choose a different provider or computer after a refusal. A host with an unverified CLI version stays unavailable.
 
 ## Live run on December 15
 
@@ -63,8 +63,20 @@ The grant tests retained the worker snapshot, revoked each host grant, then requ
 
 The first real Codex probe stopped before the turn because the account had a notification program configured. A process-only override disables notifications for network decisions. The config check is still mandatory. The first reverse fixture used an unversioned developer executable and was rejected by the minimum client check. The signed-version fixture passed. The full check started before the last changes. The affected paths were rerun separately.
 
+## Live continuation and reverse direction on 308
+
+A MacBook Codex continuation using standard access returned the previous Windows marker with no new command. Elapsed time to report was 8.118 s and polling observed completion at 8.347 s. Agent time was 5.583 s of the 6.392 s round trip. All three decisions remained visible. The temporary grant was removed.
+
+The owner enabled PC-1 sharing. Codex on PC-1 used the MacBook workspace for one command that created, read, replaced, checked and removed its own temporary file. The report contained the expected Darwin marker. The Mac recorded 15.217 s of activity and 15.334 s from submission to report. Polling observed completion at 16.216 s. Usage was 23,451 input tokens, zero cached and 331 output. The command decision took 7.994 s of 9.782 s round trip. The report decision took 3.770 s of 4.590 s.
+
+PC-1 reported Grok Build 2026.12.10-878bda3 in 3.700 s. The version differs from the tested build. The Windows acceptance task confirmed the version, then automatic approval review rejected the PowerShell command before either temporary-folder test ran. Time to report was 69.039 s and polling saw completion at 70.590 s. No new version was enabled.
+
+## Group permission checks
+
+Chromium and WebKit exercised partial grants, group disable and enable, refused changes, navigation and equal switch right edges at 1150, 520, 390 and 320 px. First pass took 72.216 and 80.923 s. The final copy review and functional rerun took 71.940 and 81.093 s respectively.
+
 ## Remaining acceptance
 
-- PC-1 advertised signed-in Codex and Grok Build with sharing disabled. Verify a live Mac project with each PC account after the PC owner grants access. No remote change to the account host's permissions.
+- Verify isolated tool restrictions for the PC-1 Grok Build version before enabling it. Repeat the Mac workspace test with that sign-in.
 - Claude Code 2.1.346 was tested with scripted output only. The owner has no active sign-in for this check. Verify live isolation and account behavior before a general release.
 - Exercise cancellation and continuation during a real network interruption, two independent sign-ins and an exhausted account. Preserve the original project and avoid replaying side effects. Check image delivery and the separate shared local model path. Do not treat the synthetic tests as proof of those live scenarios.

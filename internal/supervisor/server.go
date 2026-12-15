@@ -174,11 +174,15 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 		if err := s.store.SetNetAccept(in.On); err != nil {
 			return nil, err
 		}
-	case "share_codex", "share_workspace_agent":
-		if action == "share_codex" {
-			in.Name = "codex"
+	case "share_workspace_agents", "share_codex", "share_workspace_agent":
+		providers := workspaceProviders
+		switch action {
+		case "share_codex":
+			providers = []string{"codex"}
+		case "share_workspace_agent":
+			providers = []string{in.Name}
 		}
-		if err := s.store.SetShareWorkspaceAgent(in.Name, in.On); err != nil {
+		if err := s.store.SetShareWorkspaceAgents(providers, in.On); err != nil {
 			return nil, err
 		}
 		s.wakeModelProxy()

@@ -206,6 +206,12 @@ func TestAgentHostGrantsIndependent(t *testing.T) {
 	}
 	must(f.st.SetNetwork("alpha", "mac", nil))
 	providers := []string{"antigravity", "cursor", "codex", "claude"}
+	if !errors.Is(f.st.SetShareWorkspaceAgents([]string{"codex", "local"}, true), ErrRejected) {
+		t.Fatal("accepted non-cloud provider")
+	}
+	if shared, err := f.st.ShareWorkspaceAgent("codex"); err != nil || shared {
+		t.Fatal("failed batch left a partial grant", err)
+	}
 	for i, p := range providers {
 		must(f.st.SetShareWorkspaceAgent(p, true))
 		for j, other := range providers {
