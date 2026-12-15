@@ -4,7 +4,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-12-15 — T-505 — Model-first local chat picker
 
-Codex grouped local routes, moved launch settings to the Harness header, and tested direct selection, shared-model submission and continuations. See [verification and parameter timings](reports/2026-12-15-t505-chat-harness.md). PR #400 adds separate Computers, Agents and Models sections and a nested reasoning menu. Verified Mac preview 301 locally.
+Codex grouped local routes, moved launch settings to the Harness header, and tested direct selection, shared-model submission and continuations. See [verification and parameter timings](reports/2026-12-15-t505-chat-harness.md). PR #400 adds separate Computers, Agents and Models sections and a nested reasoning menu. Follow-up previews added source filters, local-first model lists, grouped limits and a separate model host in the sidebar. T-506 tracks independent agent placement.
 
 ## 2026-12-14 — T-504 — Two local harnesses
 

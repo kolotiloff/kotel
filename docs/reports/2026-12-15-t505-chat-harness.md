@@ -2,7 +2,7 @@
 
 ## Scope
 
-The local desktop preview groups existing selectors by endpoint in new and continuing chats. Selecting the model chooses the built-in runner when available. If an older computer only advertises an external runner for a model, the row names it explicitly. The flyout offers the available runners. The caption retains the model and harness and includes the server computer for a shared model. Local launch settings are available from the controls icon beside the Harness heading.
+The local desktop preview groups existing selectors by endpoint in new and continuing chats. Selecting the model chooses the built-in runner when available. If an older computer only advertises an external runner for a model, the row names it explicitly. The flyout offers the available runners. The caption includes a separate model host and the name of an external runner when applicable. Local launch settings are available from the controls icon beside the Harness heading.
 
 Changing the selection leaves saved settings untouched. At submission, a new local model and harness pair uses the existing worker registration and task snapshot mechanism. This can create a stored binding. Older named bindings and historical snapshots are preserved. The coordinator protocol and remote inventory are unchanged. A worker on another computer can only advertise selectors that it already supports.
 
@@ -44,3 +44,36 @@ Settings now lists Projects, Computers, Agents, Models, Permissions and Benchmar
 - The picker tests passed in Chromium (2.742 s) and WebKit (3.778 s), including nested keyboard controls, a 390 px back button and choosing Auto after High. A WebKit paired inventory replay took 1.624 s. All four advertised choices on the unloaded manual model stayed disabled. No task was dispatched.
 - Final Go vet passed in 0.779 s and the local UI race tests passed in 20.874 s. A signed Mac preview from `9a37904` took 50.105 s to package. Verified the running window path, connected background process, five runners and unchanged reservation file digest. PC-1 stayed on preview 296.
 - The repeat repository check passed in 14 min 45.18 s. It began during the settings work. The final picker changes were covered separately by the targeted checks above.
+
+## Preview 302
+
+The workspace selector precedes the project. Model search includes a source selector. Agent limits can show groups by computer without combining readings for the same account. Reopening the overview returns to local limits. Progress summaries, status labels and native read reports no longer insert middle dots. No archived data was rewritten.
+
+| Check | Chromium | WebKit |
+| --- | ---: | ---: |
+| Model selection and first send | 3.032 s | 4.283 s |
+| Project, limits, settings and narrow layouts | 72.804 s | 79.709 s |
+| Chat activity | 4.880 s | 5.645 s |
+| Task panes | 16.793 s | 21.702 s |
+| Benchmark interface | 35.932 s | 39.390 s |
+
+- The desktop inventory replay took 1.667 s in WebKit. Go vet took 0.854 s. The local UI and local agent race tests took 20.920 s together.
+- The repository check passed in 15 min 4.52 s. It began before the last UI changes, which were tested separately. Packaging signed Mac preview 302 from `b6b01db` took 48.691 s. The window and background client switched successfully and the reservation digest stayed unchanged.
+
+## Preview 303
+
+The computer names in the sidebar, limits, permissions, sharing settings and benchmark pickers use the network name. The general new task starts with all sources. A computer shortcut or workspace change initially filters by that computer. The local model groups precede the cloud groups. Each group uses only the worker's available routes. The source selector stays visible when only the worker is available. In the chat footer the source name appears only when different from the workspace. The built-in runner is implicit. A selected external runner remains visible when the model name is truncated.
+
+- A WebKit replay of the paired inventory took 2.143 s. It exercised both entry points, all sources, local and shared choices, a worker with only its own models and a narrow layout. The PC worker still advertises only saved routes. No live task, remote upgrade, or public release was part of these checks. T-506 describes the separate agent location proposal.
+- The model picker checks passed in Chromium and WebKit in 3.647 s and 5.131 s. The benchmark views passed in 35.502 s and 39.842 s. The task panes passed in 17.360 s and 21.958 s.
+- A layout assertion still expected search alone to span the menu. The revised test checks the combined search and filter width against the option and scrollbar, plus alignment and separation. The project and limits suite passed in 72.840 s and 82.466 s.
+- Go vet took 0.821 s. The local UI race tests took 21.681 s. Packaging the signed Mac preview from `819f3a9` took 60.46 s. The window and background client reopened on 303, the reservation digest was unchanged and the previously loaded on-demand model was restored.
+
+## Preview 304
+
+For a task on this worker using a network model, the sidebar uses the host ID from the saved endpoint. The current roster name takes precedence over the saved name. The task stays under the workspace computer. A direct local run, a missing snapshot and an inconsistent peer binding do not add a computer prefix. The window receives display metadata only. A peer that does not advertise the task's model source still shows the original task label.
+
+- The two snapshot tests took 3.214 s including compilation. Model selection and local and shared sidebar captions passed in Chromium (3.708 s) and WebKit (5.458 s). These tests use fictional conversations.
+- Go vet took 1.809 s, selected core race tests took 25.341 s, and the local UI race suite took 24.330 s. The full repository suite was run earlier in the session as recorded under preview 302.
+- Signed Mac preview 304 from `4bfb088` took 43.258 s to build. The running window and background client were verified. The client reconnected with an unchanged reservation digest. Restored the idle local on-demand model after the switch. A read-only comparison of two completed tasks against the paired roster took 0.422 s. The first had no separate source. The second matched the remote peer. No new model task was sent.
+- Final project, sidebar, agent limits, settings and narrow layout checks passed in Chromium (72.481 s) and WebKit (80.517 s).
