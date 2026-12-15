@@ -215,3 +215,16 @@ func TestPiSubmissionTools(t *testing.T) {
 		}
 	}
 }
+
+func TestCodexWindowsWorkspace(t *testing.T) {
+	for _, platform := range []string{"windows", "linux", "darwin"} {
+		args := codexCommand("http://localhost:1111/v1", "local", 8192, platform)
+		line := " " + strings.Join(args, " ") + " "
+		if strings.Contains(line, " -c windows.sandbox=mxc ") != (platform == "windows") ||
+			!strings.Contains(line, " --sandbox workspace-write ") ||
+			!strings.Contains(line, " --ephemeral --ignore-user-config ") ||
+			args[len(args)-1] != "-" {
+			t.Fatalf("%s: unexpected isolated CLI arguments %v", platform, args)
+		}
+	}
+}

@@ -45,7 +45,7 @@ const readinessRequest = `{"id":1,"method":"initialize","params":{"clientInfo":{
 `
 
 func windowsReadiness(ctx context.Context, cmd *exec.Cmd, program []string) string {
-	cmd.Args = append(program, "app-server", "--listen", "stdio://")
+	cmd.Args = append(program, "-c", codexWindowsSandbox, "app-server", "--listen", "stdio://")
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return "unconfirmed"

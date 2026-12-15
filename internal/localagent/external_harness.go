@@ -391,7 +391,18 @@ func externalCommand(opts RunOptions, model, bin, home string) (*exec.Cmd, error
 		args = append(args, flags...)
 	case "codex-cli":
 		env = append(env, "CODEX_HOME="+home)
-		args = append(args, codexCommand(base, model, ep.ContextWindow)...)
+		if runtime.GOOS == "windows" {
+			// MXC needs the host drive in addition to SystemRoot and the
+			// isolated LOCALAPPDATA. Do not inherit the owner's profile.
+			drive := os.Getenv("SystemDrive")
+			if drive == "" {
+				drive = filepath.VolumeName(os.Getenv("SystemRoot"))
+			}
+			if drive != "" {
+				env = append(env, "SystemDrive="+drive)
+			}
+		}
+		args = append(args, codexCommand(base, model, ep.ContextWindow, runtime.GOOS)...)
 	case "opencode":
 		// A fresh OpenCode config otherwise downloads its optional plugin
 		// dependencies on every run. Scope npm's offline setting to that

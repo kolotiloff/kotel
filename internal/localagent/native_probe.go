@@ -53,7 +53,7 @@ func checkWindowsWorkspace(ctx context.Context, trial RunOptions, model string) 
 	if err != nil {
 		return probe
 	}
-	cmd.Args = append(program, "-c", "windows.sandbox=mxc", "sandbox", "--include-managed-config", "--permission-profile", ":workspace", "--", "cmd.exe", "/d", "/c", "echo", "MXC_OK")
+	cmd.Args = append(program, "-c", codexWindowsSandbox, "sandbox", "--include-managed-config", "--permission-profile", ":workspace", "--", "cmd.exe", "/d", "/c", "echo", "MXC_OK")
 	var out, diag bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &diag
 	sub, cancel := context.WithTimeout(ctx, 15*time.Second)
@@ -79,7 +79,7 @@ func workspaceProbeStatus(ok, timeout bool, out, diag string) string {
 	// Expose only pre-defined categories, never paths, numbers or CLI text.
 	var hints []string
 	for _, token := range []string{
-		"psec", "processcontainer", "policy working directory", "command working directory", "deny paths", "unicode", "dedicated proxy ports", "requires", "is required", "not enabled", "disabled", "not configured", "not installed", "not found", "could not find", "no such file", "failed to parse", "failed to load", "missing", "unknown", "unrecognized", "invalid", "version", "experimental",
+		"nonempty unicode host systemdrive", "nonempty unicode host systemroot", "nonempty unicode host localappdata", "psec", "processcontainer", "policy working directory", "command working directory", "deny paths", "unicode", "dedicated proxy ports", "requires", "is required", "not enabled", "disabled", "not configured", "not installed", "not found", "could not find", "no such file", "failed to parse", "failed to load", "missing", "unknown", "unrecognized", "invalid", "version", "experimental",
 		"setup", "elevated", "administrator", "permission", "managed", "config", "profile", "feature", "prefer_mxc", "mxc", "windows", "sandbox", "appcontainer", "lowbox", "hcs", "spawn", "createprocess", "access denied", "os error", "win32", "hresult",
 	} {
 		if strings.Contains(diag, token) {

@@ -45,12 +45,20 @@ func piCommand(home, base, model string, window int, dataset bool) ([]string, er
 	return []string{"--offline", "--print", "--mode", "json", "--no-session", "--no-extensions", "--no-approve", "--no-mcp", "--provider", "kotel", "--model", model, "--tools", tools}, nil
 }
 
-func codexCommand(base, model string, window int) []string {
+// The disposable home has no saved Windows sandbox selection. Request MXC
+// explicitly, keeping workspace-write and managed policy. Never retry with
+// a less restrictive mode if Windows cannot start the container.
+const codexWindowsSandbox = "windows.sandbox=mxc"
+
+func codexCommand(base, model string, window int, goos string) []string {
 	// The loopback endpoint is generated locally. Keep the model out of TOML.
 	provider := `model_providers.kotel={name="Kotel",base_url=` + strconv.Quote(base) + `,env_key="OPENAI_API_KEY",wire_api="responses",request_max_retries=0,stream_max_retries=0}`
 	args := []string{"exec", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check", "--sandbox", "workspace-write", "--json", "--model", model, "-c", `model_provider="kotel"`, "-c", provider}
 	if window > 0 {
 		args = append(args, "-c", "model_context_window="+strconv.Itoa(window))
+	}
+	if goos == "windows" {
+		args = append(args, "-c", codexWindowsSandbox)
 	}
 	return append(args, "-")
 }
