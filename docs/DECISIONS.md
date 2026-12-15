@@ -2140,3 +2140,11 @@ If a presence connection ends with EOF, allow one authenticated read-only contac
 ## D-481 — Give file submissions the appropriate tools (T-494)
 
 2026-12-15. Pi advertises just read and write for standalone dataset submissions. Retain the usual tools for project work. Give Pi and Codex CLI explicit file tool guidance for dataset submissions. Keep the existing suite instructions, input data, version and scoring. The change belongs to the runner under test. Distinguish BFCL JSON syntax, missing outer object shape and invalid call lists in the history view. Never infer an answer from a chat message or silently wrap malformed data.
+
+## D-482 — Select the isolated Windows backend explicitly (T-510)
+
+2026-12-15. Use the same MXC selection for Windows Codex CLI execution, the private compatibility check and the readiness query. Pass the system drive with the host system root and disposable profile. Keep the workspace write boundary, managed restrictions, isolated model credentials and absence of user configuration. Do not auto-provision a machine or silently fall back to a weaker backend. A readiness response identifies the configured backend. Require a command result to verify execution. See [Windows controls](reports/2026-12-15-t510-windows-queues.md).
+
+## D-483 — Let independent messages pass one in-flight package part (T-498)
+
+2026-12-15. Extend D-472. Only the HTTP transfer of one package part may run separately. The network loop keeps ownership of selection, inbox application and durable delivery receipts. Existing ordering barriers apply during transfer, including after a cancellation. Hold off on a full recipient until the regular tick. Join the outstanding send on shutdown and retain any unconfirmed operation for normal deduplication. Record broker residence and local inbox waiting separately on version messages when matching clock samples exist. No protocol extension or broker update is required.
