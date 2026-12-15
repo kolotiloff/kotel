@@ -83,6 +83,7 @@ const errors = [];
             const timedOut = {...trial,benchmark_id:'bfcl',steps:2,duration_ms:240001,error_text:'benchmark trial time limit (240 s)'};
             trials.push({...timedOut,case_id:'late_file',verifier_note:'timeout with result file'},
               {...timedOut,case_id:'no_file',verifier_note:'timeout without result file'},
+              {...trial,case_id:'stopped',status:'cancelled',steps:0,input_tokens:0,output_tokens:0,verifier_note:''},
               {...trial,benchmark_id:'bfcl',case_id:'extra',verifier_note:'2/1 calls'},
               {...trial,benchmark_id:'bfcl',case_id:'syntax',verifier_note:'malformed result json'},
               {...trial,benchmark_id:'bfcl',case_id:'wrapper',verifier_note:'invalid answer wrapper'},
@@ -1370,10 +1371,17 @@ const errors = [];
     assert.match(await missingFile.locator('summary').innerText(),/2 с/);
     await missingFile.locator('summary').click();
     assert.match(await missingFile.innerText(),/Агент ответил в чате, но не создал файл answer\.json/);
+    assert.doesNotMatch(await missingFile.innerText(),/Статистика шагов/);
+    const stopped = failedTrials.filter({hasText:'stopped'});
+    await stopped.locator('summary').click();
+    assert.match(await stopped.innerText(),/Шагов —, Ввод —, Вывод —/);
+    assert.match(await stopped.innerText(),/Статистика шагов и токенов может быть неполной/);
     for (const [id,note] of [['late_file','После остановки найден файл answer.json. Ответ не проверялся'],['no_file','После остановки файл answer.json не найден']]) {
       const row = failedTrials.filter({hasText:id});
       assert.match(await row.locator('summary').innerText(),/Время истекло/);
       await row.locator('summary').click();
+      assert.match(await row.innerText(),/Шагов 2, Ввод 100, Вывод 10/);
+      assert.match(await row.innerText(),/Статистика шагов и токенов может быть неполной/);
       assert.ok((await row.innerText()).includes(note));
     }
     const extraCall = failedTrials.filter({hasText:'extra'});

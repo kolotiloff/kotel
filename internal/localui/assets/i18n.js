@@ -1898,6 +1898,7 @@ window.kotelSettingsReady=(async()=>{
   'Попытка':'Attempt',
   'Шагов':'Steps',
   'Время истекло':'Timed out',
+  'Статистика шагов и токенов может быть неполной.':'Step and token counts may be incomplete.',
   'Количество вызовов — {n} вместо {expected}':'Function calls — {n} instead of {expected}',
   'Неверный формат ответа или количество вызовов':'Incorrect answer format or number of function calls',
   'После остановки файл answer.json не найден':'No answer.json file was found after the trial stopped',

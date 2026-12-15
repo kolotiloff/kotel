@@ -588,13 +588,17 @@
           const timeout = t.status === 'failed' && t.error_text?.startsWith('benchmark trial time limit');
           const stateLabel = timeout ? tr('Время истекло') : tr(({passed:'Решено', failed:'Не решено', error:'Ошибка', cancelled:'Остановлено'})[t.status] || 'Нет данных');
           title.textContent = [name, label, run.repeats > 1 ? tr('Попытка') + ' ' + t.attempt : '', stateLabel, time].filter(Boolean).join(', ');
-          const metrics = [tr('Шагов') + ' ' + t.steps, tr('Ввод') + ' ' + t.input_tokens, tr('Вывод') + ' ' + t.output_tokens];
+          const interrupted = timeout || t.status === 'cancelled';
+          const missingUsage = interrupted && !t.input_tokens && !t.output_tokens;
+          const metrics = [tr('Шагов') + ' ' + (interrupted && !t.steps ? '—' : t.steps),
+            tr('Ввод') + ' ' + (missingUsage ? '—' : t.input_tokens), tr('Вывод') + ' ' + (missingUsage ? '—' : t.output_tokens)];
           if (t.status === 'passed' || t.status === 'failed') metrics.unshift(tr('Баллы') + ' ' + scoreLabel(t.score));
           if (t.elapsed_ms && t.duration_ms && t.elapsed_ms !== t.duration_ms) {
             metrics.push((english() ? 'Worker time ' : 'Время исполнителя ') + duration(t.duration_ms));
           }
           if (t.cost_usd > 0) metrics.push('$' + t.cost_usd.toFixed(4));
           row.append(title, el('div', 'am-small am-muted', metrics.join(', ')));
+          if (interrupted) row.append(el('div', 'am-small am-muted', tr('Статистика шагов и токенов может быть неполной.')));
           if (t.question) row.append(el('div', 'am-small am-bench-question', t.question));
           if (t.response) row.append(el('div', 'am-small am-bench-question', t.response));
           if (t.status === 'error') row.append(el('span', 'am-small am-status-bad', messages.cause(t.error_text, model || {}) || tr('Не удалось выполнить задание')));
