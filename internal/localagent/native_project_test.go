@@ -100,3 +100,21 @@ func TestProjectTrialKeepsSupervisedScope(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkspaceProbeStatus(t *testing.T) {
+	for _, tt := range []struct {
+		ok, timeout     bool
+		out, diag, want string
+	}{
+		{true, false, "MXC_OK\r\n", "", "supported"},
+		{false, false, "MXC_OK", "provider error private text", "failed"},
+		{false, true, "MXC_OK", "", "timeout"},
+		{false, false, "", "Private path not allowed by policy", "not allowed"},
+		{false, false, "", "system (os error 25)", "failed"},
+		{true, false, "MXC_OK extra", "", "failed"},
+	} {
+		if got := workspaceProbeStatus(tt.ok, tt.timeout, tt.out, tt.diag); got != tt.want {
+			t.Fatal(got)
+		}
+	}
+}

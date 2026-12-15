@@ -1,0 +1,71 @@
+//go:build kotel_harness_check
+
+package localagent
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/kolotiloff/agent-messenger/internal/platform"
+)
+
+type projectProbe struct {
+	Status string `json:"status"`
+	Millis int64  `json:"elapsed_ms"`
+}
+
+// Run only the fixed compatibility check in a disposable project. Do not
+// run setup or change any saved selection. Never return command output.
+func checkWindowsWorkspace(ctx context.Context, trial RunOptions, model string) *projectProbe {
+	if runtime.GOOS != "windows" || trial.Snapshot.Agent.Harness != "codex-cli" || trial.Sink == nil {
+		return nil
+	}
+	t := time.Now()
+	probe := &projectProbe{Status: "setup_failed"}
+	defer func() { probe.Millis = time.Since(t).Milliseconds() }()
+	_, bin := ResolveHarness(trial.HarnessRoot, "codex-cli", trial.HarnessVersion)
+	if bin == "" {
+		return probe
+	}
+	home, err := os.MkdirTemp("", "kotel-harness-")
+	if err != nil {
+		return probe
+	}
+	defer os.RemoveAll(home)
+	cmd, err := externalCommand(trial, model, bin, home)
+	if err != nil {
+		return probe
+	}
+	program := HarnessProgram(trial.HarnessRoot, "codex-cli", bin)
+	if len(program) == 0 {
+		return probe
+	}
+	cmd.Args = append(program, "-c", "windows.sandbox=mxc", "sandbox", "--include-managed-config", "--permission-profile", ":workspace", "--", "cmd.exe", "/d", "/c", "echo", "MXC_OK")
+	var out, diag bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &diag
+	sub, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	err = platform.RunChildGroup(sub, cmd)
+	probe.Status = workspaceProbeStatus(err == nil, sub.Err() != nil, out.String(), diag.String())
+	return probe
+}
+
+func workspaceProbeStatus(ok, timeout bool, out, diag string) string {
+	if timeout {
+		return "timeout"
+	}
+	if ok && strings.TrimSpace(out) == "MXC_OK" {
+		return "supported"
+	}
+	diag = strings.ToLower(diag)
+	for _, token := range []string{"unsupported", "not supported", "not available", "unavailable", "not allowed", "policy", "access is denied", "os error 2)", "os error 5)", "os error 1385)", "unexpected argument", "invalid value", "unknown variant"} {
+		if strings.Contains(diag, token) {
+			return token
+		}
+	}
+	return "failed"
+}

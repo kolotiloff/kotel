@@ -254,6 +254,8 @@ func runProject(ctx context.Context, o RunOptions, j *SessionJournal, r RunResul
 	emit(Event{Type: "command_start", Title: call, Text: title, Model: r.Model})
 	o.Snapshot.Endpoint.ContextWindow = NativeCheckWindow(o.Snapshot.Endpoint)
 	trial := projectTrialOptions(o, work, root)
+	probe := checkWindowsWorkspace(ctx, trial, r.Model)
+	tools := make(map[string]int)
 	var mu sync.Mutex
 	var peak int64
 	var commands, failed int
@@ -262,6 +264,15 @@ func runProject(ctx context.Context, o RunOptions, j *SessionJournal, r RunResul
 		defer mu.Unlock()
 		if e.Telemetry != nil {
 			peak = max(peak, e.Telemetry.ContextUsed)
+		}
+		if e.Type == "command_progress" {
+			fields := strings.Split(e.Description, ":")
+			if len(fields) >= 4 && fields[0] == "local" && fields[1] == "harness" {
+				switch fields[3] {
+				case "read", "read_error", "bash", "bash_error", "edit", "edit_error", "write", "write_error":
+					tools[fields[3]]++
+				}
+			}
 		}
 		if e.Type == "command_end" {
 			commands++
@@ -302,7 +313,7 @@ func runProject(ctx context.Context, o RunOptions, j *SessionJournal, r RunResul
 			runErr = errors.New("дополнительная проверка прервана")
 		}
 	}
-	report, _ := json.Marshal(map[string]any{"case": f.name, "peak": peak, "commands": commands, "failed_commands": failed, "extra": extra, "harness": harness, "version": o.HarnessVersion, "model": r.Model, "context": o.Snapshot.Endpoint.ContextWindow, "steps": result.Steps, "compactions": result.Compactions, "reviews": result.ReviewReminders, "elapsed_ms": elapsed, "usage": result.Usage, "checks": bits, "intact": intact, "completed": result.Completed && runErr == nil, "failure": result.Failure, "timeout": timedOut})
+	report, _ := json.Marshal(map[string]any{"case": f.name, "tools": tools, "mxc": probe, "peak": peak, "commands": commands, "failed_commands": failed, "extra": extra, "harness": harness, "version": o.HarnessVersion, "model": r.Model, "context": o.Snapshot.Endpoint.ContextWindow, "steps": result.Steps, "compactions": result.Compactions, "reviews": result.ReviewReminders, "elapsed_ms": elapsed, "usage": result.Usage, "checks": bits, "intact": intact, "completed": result.Completed && runErr == nil, "failure": result.Failure, "timeout": timedOut})
 	r.FinalText = string(report)
 	if runErr != nil || gradeErr != nil || !result.Completed {
 		emit(Event{Type: "command_end", Title: call, Text: "failed", Model: r.Model})
