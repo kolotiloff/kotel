@@ -150,6 +150,7 @@ if (require.main === module) (async()=>{
     {
       let allAccess=null, reject=false;
       const network={accept:true,net_full_access:false,log_share:false,shared_workspace_agents:{codex:true,cursor:true,antigravity:false,claude:false}},writes=[];
+      network.task_list_error='общий список задач не получен (код 400)';
       const page=await open(projects,{width:1150,height:770},'dark',(url,p,req)=>{
         const server=()=>({...reply(new URL('/api/server',url),p,projects),...network});
         if(url.pathname==='/api/server')return {json:server()};
@@ -180,6 +181,8 @@ if (require.main === module) (async()=>{
         const switches=panel.getByRole('switch');
         const states=()=>switches.evaluateAll(rows=>rows.map(row=>row.getAttribute('aria-checked')));
         await panel.locator('#accept-toggle[aria-checked=true]').waitFor();
+        await panel.locator('#accept-status').getByText('Общий список задач не получен (код 400)').waitFor();
+        delete network.task_list_error;
         assert.deepEqual(await states(),['mixed','true','false','mixed','false']);
         assert.match(await panel.locator('#share-agents-note').textContent(),/закрыть доступ для всех/);
         assert.equal(await panel.getByRole('region',{name:'Мак'}).getByRole('switch').count(),1);
