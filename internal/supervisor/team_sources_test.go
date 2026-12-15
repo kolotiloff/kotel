@@ -41,13 +41,13 @@ func teamInference(t *testing.T, provider string) {
 	}
 	ga, a := pairedModelComputers(t, ctx)
 	gb, b := pairedModelComputers(t, ctx)
-	must(a.store.RemoveComputerAgent("codex"))
 	if provider == "antigravity" {
 		must(core.ActivateProjectStorage(ctx, filepath.Join(a.root, dbName)))
 		a.store = mustStore(t, a.root)
 		t.Cleanup(func() { a.store.Close() })
 		a.networkRound(ctx)
 	}
+	must(a.store.RemoveComputerAgent("codex"))
 	created, e := ga.Server(ctx, "team-create", json.RawMessage(`{"name":"Studio"}`))
 	must(e)
 	link := created.(serverView).Team.Invitation

@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -123,7 +124,28 @@ func TestProjectAgentsUsesTheComputerName(t *testing.T) {
 
 // T-046: the owner disconnects an agent; one with an unfinished task stays.
 func TestRemoveComputerAgent(t *testing.T) {
-	f := newTaskFixture(t)
+	for _, mode := range []string{"single", "split"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newTaskFixture(t)
+			if mode == "split" {
+				f.st.Close()
+				if err := ActivateProjectStorage(context.Background(), f.path); err != nil {
+					t.Fatal(err)
+				}
+				st, err := Open(f.path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer st.Close()
+				f.st = st
+			}
+			checkRemoveComputerAgent(t, f)
+		})
+	}
+}
+
+func checkRemoveComputerAgent(t *testing.T, f taskFixture) {
+	t.Helper()
 	id := f.start(t, "op-1", "codex", "Fix")
 	if err := f.st.RemoveComputerAgent("codex"); !errors.Is(err, ErrRejected) {
 		t.Fatalf("agent with a running task removed: %v", err)
