@@ -4,7 +4,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-12-14 — T-504 — Two local harnesses
 
-Codex added the managed packages, model routing, stream readers, status and token reporting for Pi and Codex CLI. Verified both through the real paired NInfer service using one-time values in separate directories. The [acceptance record](reports/2026-12-14-t504-harnesses.md) includes timings and test scope.
+Codex added the managed packages, model routing, stream readers, status and token reporting for Pi and Codex CLI. Verified both through the real paired NInfer service using one-time values in separate directories. PC-1 had Node 20.12.2. After adding a version check and private runtime fallback, both installations were confirmed on the Mac and PC-1. The [acceptance record](reports/2026-12-14-t504-harnesses.md) includes timings and test scope.
 
 ## 2026-12-14 — T-490, T-493 to T-502 — Native repairs and signed 293
 
