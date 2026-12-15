@@ -74,3 +74,20 @@ func TestDuringPackageUpload(t *testing.T) {
 		}
 	}
 }
+
+func TestChatStartsDuringPackageUpload(t *testing.T) {
+	for _, kind := range []string{"start", "start_with_access", "start_with_attachments", workspaceStartKind, chatCoordinatorStartKind} {
+		batch := []NetOutgoing{
+			{Seq: 1, kind: packagePart},
+			{Seq: 2, kind: kind, task: "one"},
+			{Seq: 3, kind: "cancel", task: "one"},
+			{Seq: 4, kind: "update_cancel_request"},
+			{Seq: 5, kind: "agent_version_request"},
+		}
+		turn, more := deliveryTurn(batch, 8)
+		controls := DuringPackageUpload(turn)
+		if !more || len(controls) != 2 || controls[0].Seq != 2 || controls[1].Seq != 3 {
+			t.Fatalf("%s: start and cancellation must stay together before the barrier: %v", kind, controls)
+		}
+	}
+}

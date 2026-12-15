@@ -384,7 +384,7 @@ func deliveryTurn(batch []NetOutgoing, limit int) ([]NetOutgoing, bool) {
 
 func canPassPackagePart(kind string) bool {
 	switch kind {
-	case workspaceStartKind, "start", chatCoordinatorStartKind, "agent_version_request", "agent_version":
+	case workspaceStartKind, "start", "start_with_access", "start_with_attachments", chatCoordinatorStartKind, "agent_version_request", "agent_version":
 		return true
 	default:
 		return isProjectRequest(kind) || isProjectResponse(kind)
