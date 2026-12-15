@@ -571,3 +571,35 @@ func TestModelPolicyUpgradeAndValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestWindowModelSourceUsesSavedNetworkBinding(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "kotel.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	snap := localagent.TaskSnapshot{
+		Agent:    localagent.AgentConfig{ID: "la-1", Harness: "opencode", Name: "Custom alias"},
+		Endpoint: localagent.EndpointConfig{ID: "net:pc1:ep", Mode: localagent.EndpointModeNetworkProxy, Computer: "pc1", Name: "Qwen4 (PC-1)", Model: "qwen4-v3", APIKey: "private"},
+	}
+	scoped := &Store{machine: store.db}
+	for _, tc := range []struct {
+		id, mode, computer string
+		want               *WindowModelSource
+	}{
+		{"remote", localagent.EndpointModeNetworkProxy, "pc1", &WindowModelSource{Peer: "pc1", Name: "PC-1", Model: "Qwen4", Harness: "opencode"}},
+		{"direct", localagent.EndpointModeManaged, "pc1", nil},
+		{"mismatch", localagent.EndpointModeNetworkProxy, "other", nil},
+	} {
+		snap.Endpoint.Mode, snap.Endpoint.Computer = tc.mode, tc.computer
+		if err := store.SaveTaskLocalSnapshot(tc.id, snap); err != nil {
+			t.Fatal(err)
+		}
+		if got := scoped.windowModelSource(tc.id); !reflect.DeepEqual(got, tc.want) {
+			t.Fatalf("%s source = %+v, want %+v", tc.id, got, tc.want)
+		}
+	}
+	if scoped.windowModelSource("missing") != nil {
+		t.Fatal("unknown source for old task")
+	}
+}

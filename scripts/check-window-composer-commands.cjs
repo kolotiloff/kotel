@@ -70,6 +70,12 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         }
         if (endpoint === '/api/window') {
           fixture.agents[0].cli = '/fictional/codex';
+          if(fixture.project==='game'){
+            const row={...fixture.tasks[0],agent:'local',state:'done',keep_open:true,model:'Qwen3',ran_model:'Qwen3'};
+            fixture.tasks=[...fixture.tasks,{...row,id:'same-host',title:'Same host'},
+              {...row,id:'network-host',title:'Shared model',model:'Old alias',
+                model_source:{peer:'pc1',name:'Old PC name',model:'Qwen4',harness:'opencode'}}];
+          }
           fixture.agents=[...fixture.agents,{agent:'local',models:['la-fixture',...Array.from({length:24},(_,i)=>'la-list-'+i)]}];
         }
         return route.fulfill({json:fixture});
@@ -84,6 +90,9 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     });
     await page.goto('https://messenger-preview.test/#preview-only');
     await page.locator('#thread').getByText('Сообщение из game',{exact:true}).waitFor();
+    const sidebarDetails=title=>page.locator('.am-sidebar-task').filter({hasText:title}).locator('.am-sidebar-task-meta');
+    await sidebarDetails('Shared model').getByText(/^ПК-1, Kotel Qwen4 \(OpenCode\),/).first().waitFor();
+    assert.match(await sidebarDetails('Same host').textContent(),/^Kotel Qwen3,/);
     await page.locator('#task-new').click();
     const input = page.locator('#task-draft-text');
     const picker = page.locator('#composer-commands');

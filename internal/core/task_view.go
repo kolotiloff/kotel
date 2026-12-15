@@ -150,15 +150,25 @@ type ContextWindow struct {
 	CapacityTokens int64 `json:"capacity_tokens"`
 }
 
+// WindowModelSource identifies a separate model server for a local worker.
+// Keep endpoint credentials, paths and agent instructions out of window data.
+type WindowModelSource struct {
+	Peer    string `json:"peer"`
+	Name    string `json:"name,omitempty"`
+	Model   string `json:"model,omitempty"`
+	Harness string `json:"harness,omitempty"`
+}
+
 // WindowTask is one row of the task list.
 type WindowTask struct {
-	ContextWindow *ContextWindow `json:"context_window,omitempty"`
-	ID            string         `json:"id"`
-	Title         string         `json:"title"`
-	Agent         string         `json:"agent"`
-	State         string         `json:"state"`
-	Folder        string         `json:"folder"`
-	Model         string         `json:"model,omitempty"`
+	ModelSource   *WindowModelSource `json:"model_source,omitempty"`
+	ContextWindow *ContextWindow     `json:"context_window,omitempty"`
+	ID            string             `json:"id"`
+	Title         string             `json:"title"`
+	Agent         string             `json:"agent"`
+	State         string             `json:"state"`
+	Folder        string             `json:"folder"`
+	Model         string             `json:"model,omitempty"`
 	// RanModel is the model the worker's CLI reported at its last start
 	// (T-108); Model is the one the coordinator asked for.
 	RanModel        string `json:"ran_model,omitempty"`
@@ -362,6 +372,27 @@ func taskStartedAt(q interface{ QueryRow(string, ...any) *sql.Row }, task string
 	return at.String, err
 }
 
+// The selected agent can be edited or deleted after the run. Only attribute
+// the model to a different machine when the saved binding confirms it.
+func (s *Store) windowModelSource(id string) *WindowModelSource {
+	snap, ok, err := s.TaskLocalSnapshot(id)
+	if err != nil || !ok || snap.Endpoint.Mode != localagent.EndpointModeNetworkProxy {
+		return nil
+	}
+	peer, _, ok := localagent.ParseNetworkEndpointID(snap.Endpoint.ID)
+	if !ok || (snap.Endpoint.Computer != "" && snap.Endpoint.Computer != peer) {
+		return nil
+	}
+	source := &WindowModelSource{Peer: peer, Model: snap.EffectiveModel(), Harness: snap.Agent.Harness}
+	// The proxy stores the display name as "model (computer)" when discovered.
+	if name, found := strings.CutSuffix(snap.Endpoint.Name, ")"); found && snap.Endpoint.Name != snap.Agent.Name {
+		if i := strings.LastIndex(name, " ("); i > 0 {
+			source.Model, source.Name = name[:i], name[i+2:]
+		}
+	}
+	return source
+}
+
 // fillWindowLaunch keeps the list and the open conversation in sync.
 func (s *Store) fillWindowLaunch(t *WindowTask) error {
 	var err error
@@ -384,6 +415,9 @@ func (s *Store) fillWindowLaunch(t *WindowTask) error {
 			}
 		}
 		return err
+	}
+	if t.Agent == "local" {
+		t.ModelSource = s.windowModelSource(t.ID)
 	}
 	t.StartedAt, err = s.startedAt(t.ID)
 	if err != nil || t.State != "running" {

@@ -2200,10 +2200,12 @@ if (require.main === module) (async()=>{
       }
       assert.equal(await checkedModel.locator('.am-select-check svg').count(),1);
       assert.equal(await checkedModel.evaluate(node=>getComputedStyle(node).backgroundColor),'rgba(0, 0, 0, 0)');
-      const [searchBox,optionBox]=await Promise.all([draftSearch.boundingBox(),checkedModel.boundingBox()]);
+      const [searchBox,sourceBox,optionBox]=await Promise.all([draftSearch.boundingBox(),sourceTrigger.boundingBox(),checkedModel.boundingBox()]);
       const gutter=await modelMenu.getByRole('listbox').evaluate(list=>list.offsetWidth-list.clientWidth);
       assert.equal(searchBox.x,optionBox.x);
-      assert(Math.abs(searchBox.width-optionBox.width-gutter)<1);
+      assert(searchBox.x+searchBox.width<sourceBox.x);
+      assert(Math.abs(searchBox.y-sourceBox.y)<1);
+      assert(Math.abs(sourceBox.x+sourceBox.width-optionBox.x-optionBox.width-gutter)<1);
       await draftSearch.fill('grok build composer');
       assert.equal(await modelMenu.getByRole('group',{name:'Grok Build'}).count(),1);
       assert.equal(await modelMenu.getByRole('group',{name:'Claude Code'}).count(),0);

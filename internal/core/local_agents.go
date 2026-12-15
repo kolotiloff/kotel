@@ -575,7 +575,7 @@ func (s *Store) UpdateTaskLocalSnapshotEndpointURL(taskID, baseURL string) error
 // TaskLocalSnapshot returns the frozen local agent snapshot recorded for taskID.
 func (s *Store) TaskLocalSnapshot(taskID string) (localagent.TaskSnapshot, bool, error) {
 	var raw string
-	err := s.db.QueryRow(`SELECT snapshot_json FROM task_local_snapshots WHERE task_id = ?`, strings.TrimSpace(taskID)).Scan(&raw)
+	err := s.machineDB().QueryRow(`SELECT snapshot_json FROM task_local_snapshots WHERE task_id = ?`, strings.TrimSpace(taskID)).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return localagent.TaskSnapshot{}, false, nil
 	}

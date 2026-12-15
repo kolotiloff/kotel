@@ -3050,7 +3050,11 @@ window.kotelWindowReady=(async () => {
       const meta=el('span',undefined,'am-small am-muted am-sidebar-task-meta am-task-model-line');
       const details=el('span');
       const model=sidebarTaskModel(peer?{...t,shared:true}:t,t.model);
-      const identity=(shortNames[t.agent]||t.agent)+(model?' '+model:'');
+      const source=t.agent==='local'?t.model_source:null;
+      const host=source&&(computerName(source.peer)||source.name);
+      const runner=source?.harness&&source.harness!=='kotel'?' ('+harnessLabel(source.harness)+')':'';
+      const caption=source?.model||model;
+      const identity=(host?host+', ':'')+(shortNames[t.agent]||t.agent)+(caption?' '+caption:'')+runner;
       const [status,color,detail,timer]=peer?sharedStatus(t,peer):taskStatus(t);
       if(color==='am-status-run'){
         details.append(el('span',identity,color));
