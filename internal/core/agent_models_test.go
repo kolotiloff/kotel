@@ -128,6 +128,11 @@ func TestRemoveComputerAgent(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			f := newTaskFixture(t)
 			if mode == "split" {
+				// The first catalog entry is idle. Work in a later project
+				// must still prevent removal from the machine.
+				if err := f.st.CreateProject("Alpha", t.TempDir()); err != nil {
+					t.Fatal(err)
+				}
 				f.st.Close()
 				if err := ActivateProjectStorage(context.Background(), f.path); err != nil {
 					t.Fatal(err)
@@ -149,6 +154,21 @@ func checkRemoveComputerAgent(t *testing.T, f taskFixture) {
 	id := f.start(t, "op-1", "codex", "Fix")
 	if err := f.st.RemoveComputerAgent("codex"); !errors.Is(err, ErrRejected) {
 		t.Fatalf("agent with a running task removed: %v", err)
+	}
+	run := f.launch(t, id, "session-codex")
+	worker, err := f.st.storeForRun(run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	taskFixture{st: worker}.dispose(t, run, DispositionAskOwner, "Continue?")
+	if _, err := f.st.FinishTaskRun(run.ID, cleanExit); err != nil {
+		t.Fatal(err)
+	}
+	if task, err := f.st.TaskByID(id); err != nil || task.State != "waiting_owner" {
+		t.Fatalf("owner question: %s %v", task.State, err)
+	}
+	if err := f.st.RemoveComputerAgent("codex"); !errors.Is(err, ErrRejected) {
+		t.Fatalf("agent awaiting owner answer removed: %v", err)
 	}
 	if err := f.st.RemoveComputerAgent("claude"); err != nil {
 		t.Fatal(err)
