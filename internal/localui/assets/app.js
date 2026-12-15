@@ -949,14 +949,17 @@ window.kotelWindowReady=(async () => {
   }
   const localAgentDetails=new Map();
   let modelEndpoints=new Map();
-  const sharedModel=nm=>nm.share_scope?['my_network','all'].includes(nm.share_scope):nm.shared;
+  const teamSource=id=>/^ta-[a-f0-9]{32}$/.test(id);
+  const teamName=name=>tr('Команда','team')+', '+name;
+  const sharedModel=nm=>nm.share_scope?(teamSource(nm.computer)?['team','all']:['my_network','all']).includes(nm.share_scope):nm.shared;
   function setLocalAgentNames(list,endpoints=[],network=[],harnesses=[]){
     installedHarnesses=harnesses.length?['kotel',...harnesses.filter(h=>h.id!=='kotel'&&h.version).map(h=>h.id)]:[];
     if(!Array.isArray(list))return;
     localAgentDetails.clear();
     modelEndpoints=new Map(endpoints.map(ep=>[ep.id,ep]));
     // Only the proxy route requires sharing. A task on the hosting computer uses its own model.
-    for(const ep of network){
+    for(const item of network){
+      const ep=teamSource(item.computer)?{...item,computer_name:teamName(item.computer_name)}:item;
       const blocked=ep.online===false?'offline':!sharedModel(ep)?'private':'';
       modelEndpoints.set('net:'+ep.computer+':'+ep.id,blocked?{...ep,runtime_state:blocked}:ep);
     }
@@ -986,7 +989,7 @@ window.kotelWindowReady=(async () => {
   }
   let lastLocalModelsVersion='',onLocalModelsVersion=null;
   function setLocalModelsVersionHandler(fn){onLocalModelsVersion=typeof fn==='function'?fn:null;}
-  window.__kotelLocalAPI={api,postAPI,askConfirm,svgIcon,modelName,progressNotice,addNotice,placeNoticesLayer,showError,showNotice,inlineNotice,computerIcon,computerName,providerIcon,engineLabel,harnessLabel,placementLabel,contextLabel,fileBaseName,providerName:id=>names[id]||id,effortRank:id=>effortLevels.indexOf(id.toLowerCase()),downloadNote,downloadNotice,downloadActionIcon,syncSelects,sharedModel,setLocalAgentNames,setLocalModelsVersionHandler};
+  window.__kotelLocalAPI={api,postAPI,askConfirm,svgIcon,modelName,progressNotice,addNotice,placeNoticesLayer,showError,showNotice,inlineNotice,computerIcon,computerName,providerIcon,engineLabel,harnessLabel,placementLabel,contextLabel,fileBaseName,providerName:id=>names[id]||id,effortRank:id=>effortLevels.indexOf(id.toLowerCase()),downloadNote,downloadNotice,downloadActionIcon,syncSelects,sharedModel,teamSource,teamName,setLocalAgentNames,setLocalModelsVersionHandler};
   function durationMinutes(ms){
     const m=Math.max(1,Math.round(ms/60000));
     if(m<60)return m+tr(' мин');
@@ -3484,6 +3487,8 @@ window.kotelWindowReady=(async () => {
     renderTaskList();
   }
   function computerName(id){
+    const src=server?.team_sources?.find(p=>p.id===id);
+    if(src)return teamName(src.name);
     return id==='local'?(view?.computer_name||tr('Этот компьютер')):(server?.peers||[]).find(p=>p.id===id)?.name||teamPeers().find(p=>p.id===id)?.name||(view?.tasks||[]).find(t=>taskComputer(t)===id)?.remote?.name||'';
   }
   function agentComputerName(id){
@@ -4207,7 +4212,7 @@ window.kotelWindowReady=(async () => {
       ...(server?.peers||[]).filter(p=>peerFresh(p)&&!p.update_pending&&p.ready?.accept!==false&&!p.ready?.launcher_disabled&&
         (!Array.isArray(p.ready?.projects)||p.ready.projects.includes(name))),
       ...teamPeers().filter(p=>teamOnline(p)&&(p.project===name||p.projects?.includes(name))&&p.models?.length)
-        .map(p=>({...p,agents:[{agent:'claude',models:p.models}]}))].filter(p=>p.agents?.some(a=>!a.paused&&!a.cli_missing)||networkCloudChoices(p).some(([, ,blocked])=>!blocked));
+        .map(p=>({...p,agents:[{agent:'claude',models:p.models}]}))].filter(p=>p.agents?.some(a=>!a.paused&&!a.cli_missing)||(!p.id&&installedHarnesses.length&&[...modelEndpoints.values()].some(ep=>teamSource(ep.computer)&&sharedModel(ep)))||networkCloudChoices(p).some(([, ,blocked])=>!blocked));
   }
   // Menu order is a presentation choice. Keep custom IDs and saved defaults intact.
   const modelFamilies=['auto','composer','grok','luna','terra','sol','astra','haiku','sonnet','opus','fable','argon','hydrogen','carbon','neon'];
@@ -4272,6 +4277,7 @@ window.kotelWindowReady=(async () => {
       [tr('Харнесс'),harnessLabel(harness)],
       [tr('Размещение'),placementLabel(ep,local)||unknown]
     ].map(([label,value])=>label+' — '+value).concat(contextLabel(ep));
+    if(teamSource(ep?.computer))details.push(tr('Запросы и результаты инструментов передаются через шлюз команды.'));
     if(status)details.push(tr('Статус')+' — '+status);
     if(policy)details.push(tr('Загрузка модели')+' — '+policy);
     return details.join('\n');
@@ -4337,6 +4343,8 @@ window.kotelWindowReady=(async () => {
     for(const selector of selectors){
       const {ag,ep}=draftAgent(computer,selector);
       if(ag?.disabled)continue;
+      const teamBinding=(ag?.endpoint_id||ag?.network_endpoint)?.match(/^net:(ta-[a-f0-9]{32}):/);
+      if(teamBinding&&!modelEndpoints.has(ag.endpoint_id||ag.network_endpoint))continue;
       if(!computer.id&&installedHarnesses.length&&ag?.harness&&!installedHarnesses.includes(ag.harness))continue;
       if(ag?.endpoint_id)pairs.add(pairKey(ag.endpoint_id,ag.harness||'kotel'));
       add(selector,ag,ep);
@@ -4407,12 +4415,17 @@ window.kotelWindowReady=(async () => {
     const self=server?.member?.device_id||(server?.host?.running?'host':'local');
     const hosts=(server?.peers||[]).filter(peer=>peer.id!==workspace.id&&peerFresh(peer)&&
       !peer.reconnecting&&!peer.update_pending&&peer.ready?.accept!==false&&!peer.ready?.launcher_disabled);
+    for(const src of server?.team_sources||[]){
+      hosts.push({id:src.id,name:teamName(src.name),ready:{accept:true},
+        agents:(src.agents||[]).map(a=>({...a,split_workspace:true,authenticated:true}))});
+    }
     if(workspace.id)hosts.unshift({id:self,name:computerName('local'),ready:{accept:server?.accept},agents:(view?.agents||[]).map(a=>({...a,split_workspace:!!server?.own_workspace_agents?.[a.agent],authenticated:!!server?.own_workspace_agents?.[a.agent]}))});
     return hosts.flatMap(host=>(host.agents||[]).filter(a=>names[a.agent]&&a.agent!=='local'&&!a.paused&&!a.cli_missing)
       .flatMap(a=>orderedModels(a.models||[]).map(model=>{
         const source={id:host.id,name:host.name||host.id};
         const enabled=(!workspace.id||workspace.ready?.workspace_tools===true)&&a.split_workspace===true&&a.authenticated===true&&host.ready?.accept===true;
         const hint=[tr('Компьютер проекта')+' — '+workspace.name,tr('Компьютер агента')+' — '+source.name];
+        if(teamSource(source.id))hint.push(tr('Запросы и результаты инструментов передаются через шлюз команды.'));
         if(workspace.id&&!workspace.ready?.workspace_tools)hint.push(tr('Обновите Котёл на компьютере проекта для работы с сетевым агентом.'));
         else if(!a.authenticated&&host.id!==self)hint.push(tr('Вход в аккаунт на компьютере агента не подтверждён.'));
         else if(!enabled)hint.push(tr('Проверьте версию Котла и разрешение на использование агента по сети на компьютере агента.'));
@@ -4450,7 +4463,8 @@ window.kotelWindowReady=(async () => {
     const computers=Array.from(hosts.values(),entry=>entry.host);
     const candidates=computers.filter(host=>hosts.get(host.id).projects.has(name));
     const current=candidates.find(host=>host.id===target);
-    const pinned=preferredComputer===undefined&&modelSelect.selectedOptions[0]?.cloudRoute;
+    const prior=modelSelect.selectedOptions[0];
+    const pinned=preferredComputer===undefined&&(prior?.cloudRoute||teamSource(prior?.localRoute?.source?.id));
     const missing=!current&&(target?.startsWith('team-')||!!pinned);
     const computer=missing?null:current||candidates.find(host=>taskDraftModels(host,true).length)||candidates[0];
     const choicesForHost=hosts.get(computer?.id)?.projects;
@@ -4469,23 +4483,25 @@ window.kotelWindowReady=(async () => {
     const models=workerModels.concat(networkCloudChoices(computer));
     // Keep a selected remote account pinned across a refresh. Losing its
     // presence must never select another computer with the same model.
-    const prior=modelSelect.selectedOptions[0];
-    if(prior?.cloudRoute&&preferredComputer===undefined&&!models.some(([key])=>key===prior.value)){
-      models.push([prior.value,prior.textContent,true,tr('Компьютер агента недоступен.'),undefined,prior.cloudRoute]);
+    if(pinned&&!models.some(([key])=>key===prior.value)){
+      models.push([prior.value,prior.textContent,true,tr('Компьютер агента недоступен.'),prior.localRoute,prior.cloudRoute]);
     }
-    const direct=preferredComputer===undefined?models:workerModels.filter(option=>!option[4]?.source);
-    const defaults=direct.length?direct:models;
+    // Sending to another member network requires a choice in this draft.
+    const personal=models.filter(([, , , ,local,cloud])=>!teamSource((local||cloud)?.source?.id));
+    const direct=preferredComputer===undefined?personal:personal.filter(option=>!option[4]?.source&&!option[5]);
+    const defaults=direct.length?direct:personal;
+    if(!personal.length&&models.length)models.unshift(['',tr('Выберите модель'),true]);
     const available=defaults.filter(([, ,unavailable])=>!unavailable);
     const providerName=available[0]?.[0].split(':')[0];
     const choices=available.map(([key])=>key).filter(key=>key.startsWith(providerName+':'));
     const preferred=choices.find(key=>key===providerName+':'+preferredTaskModels[providerName])||
       choices.find(key=>/\bmedium\b/.test(key))||choices[0]||'';
     const savedDefault=defaultTaskModel;
-    const model=defaults.some(([key])=>key===modelSelect.value)?modelSelect.value:
+    const model=pinned||defaults.some(([key])=>key===modelSelect.value)?modelSelect.value:
       available.some(([key])=>key===savedDefault)?savedDefault:preferred||defaults[0]?.[0]||'';
     modelSelect.dataset.worker=computer?.name||computerName('local');
     projectOptions(modelSelect,models,model,draftSending||!models.length);
-    const unavailable=models.some(([key,,blocked])=>key===model&&blocked);
+    const unavailable=!!model&&models.some(([key,,blocked])=>key===model&&blocked);
     for(const [index,option] of Array.from(modelSelect.options).entries()){
       const disabled=!!models[index][2];
       if(option.disabled!==disabled)option.disabled=disabled;
@@ -4517,7 +4533,7 @@ window.kotelWindowReady=(async () => {
     if(sending.textContent!==sendingText)sending.textContent=sendingText;
     const status=$('task-draft-status');
     if(!draftSending){
-      const caption=draftAttempt?.error||attachmentProblem||(missing?(pinned?tr('Компьютер проекта недоступен.'):tr('Выбранный компьютер команды недоступен. Выберите другой компьютер или дождитесь подключения.')):!computer?tr('Для этого проекта нет доступных компьютеров с агентами.'):!models.length?tr('Включите модель в настройках агента.'):unavailable&&cloud?modelSelect.selectedOptions[0].dataset.modelHint:unavailable?tr('Загрузите модель в разделе «Модели» или выберите другую.'):!online?tr('Клиент недоступен'):'');
+      const caption=draftAttempt?.error||attachmentProblem||(missing?(pinned?tr('Компьютер проекта недоступен.'):tr('Выбранный компьютер команды недоступен. Выберите другой компьютер или дождитесь подключения.')):!computer?tr('Для этого проекта нет доступных компьютеров с агентами.'):!models.length?tr('Включите модель в настройках агента.'):unavailable&&pinned?modelSelect.selectedOptions[0].dataset.modelHint:unavailable?tr('Загрузите модель в разделе «Модели» или выберите другую.'):!online?tr('Клиент недоступен'):'');
       inlineNotice(status,statusCaption(caption),draftAttempt?.error||attachmentProblem?'bad':'warning');
       status.classList.toggle('am-status-bad',!!(draftAttempt?.error||attachmentProblem));
     }
@@ -9048,6 +9064,9 @@ window.kotelWindowReady=(async () => {
     $('access-title').textContent=on&&!all?tr('Полный доступ у части агентов'):tr('Полный доступ для агентов');
     for(const toggle of $('permissions-network').querySelectorAll('[role=switch]'))toggle.disabled=!server||serverBusy;
     if(!server)return;
+    $('permissions-team').hidden=!server.team_source_id;
+    $('share-team-toggle').disabled=serverBusy;
+    $('share-team-toggle').setAttribute('aria-checked',String(!!server.share_team_agents));
     $('accept-toggle').setAttribute('aria-checked',String(!!server.accept));
     $('log-share-toggle').setAttribute('aria-checked',String(!!server.log_share));
     // Keep partial grants from older builds until an explicit group change.
@@ -11963,6 +11982,9 @@ window.kotelWindowReady=(async () => {
   $('computer-name').addEventListener('change',renameComputer);
   $('computer-name').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();renameComputer();}});
   $('log-share-toggle').addEventListener('click',()=>{if(!server)return;const on=!server.log_share;serverAction({action:'log_share',on},'accept',on?tr('Координаторы других компьютеров смогут прочитать журнал.'):'');});
+  $('share-team-toggle').addEventListener('click',()=>{
+    if(server?.team_source_id)serverAction({action:'share_team_agents',revision:server.team_source_id,on:!server.share_team_agents},'accept','');
+  });
   $('share-agents-toggle').addEventListener('click',()=>{
     if(server)serverAction({action:'share_workspace_agents',on:$('share-agents-toggle').getAttribute('aria-checked')==='false'},'accept','');
   });

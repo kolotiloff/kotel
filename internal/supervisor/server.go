@@ -174,6 +174,20 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 		if err := s.store.SetNetAccept(in.On); err != nil {
 			return nil, err
 		}
+	case "share_team_agents":
+		if in.On {
+			n, ok := s.server.Network()
+			if !ok {
+				return nil, broker.ErrNetworkChanged
+			}
+			ch, e := s.server.TeamChannel(ctx, n)
+			if e != nil || ch.Self != in.Revision {
+				return nil, broker.ErrNetworkChanged
+			}
+		}
+		if err := s.store.SetShareTeamCloud(in.Revision, in.On); err != nil {
+			return nil, err
+		}
 	case "share_workspace_agents", "share_codex", "share_workspace_agent":
 		providers := workspaceProviders
 		switch action {
@@ -300,7 +314,8 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 			}
 		}
 	}
-	return serverView{SharedAgents: shares, OwnAgents: own, OwnCodex: own["codex"], ShareCodex: shares["codex"], PairedTeam: paired, Team: team, Status: st, NetFullAccess: full, Updates: updates, UpdateCancellations: cancellations, AutoUpdate: auto, AutoUpdateSupported: s.autoUpdateSupported()}, nil
+	cat := s.store.TeamCatalog()
+	return serverView{TeamSourceID: cat.Channel.Self, TeamSources: cat.Sources, ShareTeamAgents: s.store.ShareTeamCloud(cat.Channel.Self), SharedAgents: shares, OwnAgents: own, OwnCodex: own["codex"], ShareCodex: shares["codex"], PairedTeam: paired, Team: team, Status: st, NetFullAccess: full, Updates: updates, UpdateCancellations: cancellations, AutoUpdate: auto, AutoUpdateSupported: s.autoUpdateSupported()}, nil
 }
 
 // presence describes this computer's agents for its network: the agent
@@ -451,11 +466,14 @@ func clipName(name string) string {
 // serverView is the «Сервер» tab: the network status and this computer's
 // settings for other computers' tasks.
 type serverView struct {
-	SharedAgents map[string]bool     `json:"shared_workspace_agents"`
-	OwnAgents    map[string]bool     `json:"own_workspace_agents"`
-	OwnCodex     bool                `json:"own_workspace_codex,omitempty"`
-	Team         teamView            `json:"team"`
-	PairedTeam   *broker.NetworkTeam `json:"paired_team,omitempty"`
+	TeamSourceID    string              `json:"team_source_id,omitempty"`
+	TeamSources     []broker.TeamSource `json:"team_sources,omitempty"`
+	ShareTeamAgents bool                `json:"share_team_agents,omitempty"`
+	SharedAgents    map[string]bool     `json:"shared_workspace_agents"`
+	OwnAgents       map[string]bool     `json:"own_workspace_agents"`
+	OwnCodex        bool                `json:"own_workspace_codex,omitempty"`
+	Team            teamView            `json:"team"`
+	PairedTeam      *broker.NetworkTeam `json:"paired_team,omitempty"`
 	broker.Status
 	// NetFullAccess: tasks of other computers may use «Любые команды» (T-094).
 	NetFullAccess bool `json:"net_full_access"`

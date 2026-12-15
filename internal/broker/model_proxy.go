@@ -45,6 +45,7 @@ type ModelProxyJob struct {
 }
 
 type modelProxyPending struct {
+	host        string
 	job         ModelProxyJob
 	ctx         context.Context
 	streamReady chan *modelStreamPipe
@@ -110,6 +111,7 @@ func (h *modelProxyHub) enqueue(hostPeer string, job ModelProxyJob, ctx context.
 		return nil, false
 	}
 	p := &modelProxyPending{
+		host:        hostPeer,
 		job:         job,
 		ctx:         ctx,
 		streamReady: make(chan *modelStreamPipe),
@@ -201,9 +203,13 @@ func (h *modelProxyHub) waitForJob(ctx context.Context, hostPeer string) (*model
 	}
 }
 
-func (h *modelProxyHub) attachStream(requestID string, pipe *modelStreamPipe) bool {
+func (h *modelProxyHub) attachStream(host, requestID string, pipe *modelStreamPipe) bool {
 	h.mu.Lock()
 	p, ok := h.active[requestID]
+	if ok && p.host != host {
+		h.mu.Unlock()
+		return false
+	}
 	if ok {
 		delete(h.active, requestID)
 	}
@@ -222,6 +228,7 @@ func (h *modelProxyHub) attachStream(requestID string, pipe *modelStreamPipe) bo
 // handleModelProxy accepts an OpenAI-compatible request from any paired device
 // and streams it through the target peer's shared local model host.
 // Route: /v1/models/proxy/{peer}/{endpoint_id}/{subpath...}
+
 func (b *Broker) handleModelProxy(w http.ResponseWriter, r *http.Request) {
 	d, ok := b.authorized(w, r)
 	if !ok {
@@ -264,18 +271,26 @@ func (b *Broker) handleModelProxy(w http.ResponseWriter, r *http.Request) {
 		Subpath:    subpath,
 		Body:       body,
 	}
+	b.modelProxy.serveRequest(w, r, targetPeer, job)
+}
+
+func (h *modelProxyHub) serveRequest(w http.ResponseWriter, r *http.Request, targetPeer string, job ModelProxyJob) {
 	ctx, cancel := context.WithTimeout(r.Context(), modelStreamTimeout)
 	defer cancel()
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(modelStreamTimeout + time.Second))
-	pending, accepted := b.modelProxy.enqueue(targetPeer, job, ctx)
+	pending, accepted := h.enqueue(targetPeer, job, ctx)
 	if !accepted {
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "очередь модели переполнена"})
 		return
 	}
-	defer b.modelProxy.cancelPending(targetPeer, job.RequestID)
+	defer h.cancelPending(targetPeer, job.RequestID)
 
 	select {
-	case pipe := <-pending.streamReady:
+	case pipe, ok := <-pending.streamReady:
+		if !ok {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Доступ команды прекращён"})
+			return
+		}
 		defer close(pipe.done)
 		defer pipe.reader.Close()
 		stop := context.AfterFunc(ctx, func() { _ = pipe.reader.CloseWithError(ctx.Err()) })
@@ -338,7 +353,8 @@ func (b *Broker) handleModelHostStream(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
-	if _, ok := b.authorized(w, r); !ok {
+	d, ok := b.authorized(w, r)
+	if !ok {
 		return
 	}
 	reqID := strings.TrimPrefix(r.URL.Path, modelHostStreamPref)
@@ -346,6 +362,10 @@ func (b *Broker) handleModelHostStream(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
+	b.modelProxy.serveReply(w, r, d.ID, reqID)
+}
+
+func (h *modelProxyHub) serveReply(w http.ResponseWriter, r *http.Request, host, reqID string) {
 	status := http.StatusOK
 	if raw := r.Header.Get("X-Model-Status"); raw != "" {
 		if n, err := strconv.Atoi(raw); err == nil && n >= 100 && n <= 599 {
@@ -359,7 +379,7 @@ func (b *Broker) handleModelHostStream(w http.ResponseWriter, r *http.Request) {
 		reader:      pr,
 		done:        make(chan struct{}),
 	}
-	if !b.modelProxy.attachStream(reqID, pipe) {
+	if !h.attachStream(host, reqID, pipe) {
 		_ = pr.Close()
 		_ = pw.Close()
 		w.WriteHeader(http.StatusGone)
@@ -469,7 +489,7 @@ func (s *Service) StreamModelProxyReply(ctx context.Context, n Network, requestI
 			reader:      pr,
 			done:        make(chan struct{}),
 		}
-		if !b.modelProxy.attachStream(requestID, pipe) {
+		if !b.modelProxy.attachStream(b.HostPeerID(), requestID, pipe) {
 			_ = pr.Close()
 			_ = pw.Close()
 			return errors.New("proxy caller disconnected")

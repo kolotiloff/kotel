@@ -122,6 +122,7 @@ type Broker struct {
 	updates      updateSignal
 	pair         pairState
 	inboxWaiters inboxWaiters
+	teamAI       teamDirectory
 	modelProxy   *modelProxyHub
 }
 
@@ -153,7 +154,7 @@ func Open(dir string) (*Broker, error) {
 	if err != nil {
 		return nil, err
 	}
-	b := &Broker{dir: dir, db: db, now: time.Now, modelProxy: newModelProxyHub()}
+	b := &Broker{dir: dir, db: db, now: time.Now, teamAI: teamDirectory{hub: newModelProxyHub(), entries: make(map[string]teamEntry)}, modelProxy: newModelProxyHub()}
 	if err := b.init(); err != nil {
 		db.Close()
 		return nil, err
@@ -835,6 +836,8 @@ func (b *Broker) Handler() http.Handler {
 	mux.HandleFunc("/v1/update-watch", b.handleUpdateWatch)
 	mux.HandleFunc("/v1/inbox", b.handleInbox)
 	mux.HandleFunc("/v1/inbox-watch", b.handleInboxWatch)
+	mux.HandleFunc(teamAIPath, b.handleTeamAI)
+	mux.HandleFunc(networkAIPath, b.handleNetworkAI)
 	mux.HandleFunc(modelProxyPrefix, b.handleModelProxy)
 	mux.HandleFunc(modelHostPollPath, b.handleModelHostPoll)
 	mux.HandleFunc(modelHostStreamPref, b.handleModelHostStream)

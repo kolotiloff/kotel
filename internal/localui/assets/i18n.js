@@ -571,6 +571,8 @@ window.kotelSettingsReady=(async()=>{
   'Все компьютеры':'All computers',
   'Источник моделей':'Model source',
   'Делиться облачными агентами':'Share cloud agents',
+  'Запросы и результаты инструментов передаются через шлюз команды.':'Requests and tool results travel through the team gateway.',
+  'Участники команды смогут использовать облачные аккаунты и их лимиты. Файлы и команды остаются на компьютере проекта. Доступ к локальным моделям задаётся в разделе «Модели».':'Team members can use your cloud accounts and their quotas. Files and commands stay on the project computer. Set local model access under Models.',
   'Нажмите, чтобы закрыть доступ для всех. Повторное включение откроет доступ ко всем облачным агентам и их лимитам.':'Switch off to stop sharing all agents. Switching back on will share all cloud agents and their quotas.',
   'Доступ открыт для части облачных агентов':'Some cloud agents are shared',
   'Другие компьютеры сети смогут использовать все доступные облачные аккаунты и их лимиты. Команды выполняются на компьютере проекта.':'Other computers on the network can use all available cloud accounts and their quotas. Commands run on the project computer.',

@@ -641,6 +641,7 @@
           const switchChecked = busyEndpoints.has(key)
             ? busyEndpoints.get(key)
             : (isLoaded || nm.state === 'loading');
+          const isTeam = bridge().teamSource(computer);
           const isManaged = nm.mode === 'managed';
 
           const card = document.createElement('article');
@@ -654,13 +655,18 @@
           heading.className = 'am-provider-heading';
           const compSpan = document.createElement('span');
           compSpan.className = 'am-muted';
-          compSpan.textContent = (nm.computer_name || computer || 'Другой ПК') + ',';
+          const host = nm.computer_name || computer || 'Другой ПК';
+          compSpan.textContent = (isTeam ? bridge().teamName(host) : host) + ',';
           const titleSpan = document.createElement('span');
           titleSpan.textContent = nm.name || nm.model || nm.id;
           heading.append(compSpan, titleSpan);
 
         const parts = [];
-        if (!nm.online) parts.push('Не в сети');
+        if (!nm.online) parts.push(tr('Не в сети'));
+        else if (isTeam && isManaged) {
+          const label = {loaded:'Загружена',loading:'Загружается',unloaded:'Не загружена',unloading:'Выгружается',error:'Ошибка'}[nm.state];
+          if (label) parts.push(tr(label));
+        }
         if (nm.active_tasks > 0) parts.push('Активных задач: ' + nm.active_tasks);
         if (nm.busy_queue > 0) parts.push('В очереди: ' + nm.busy_queue);
         appendModelDetails(details, heading, nm, parts);
@@ -668,7 +674,7 @@
 
         const controls = document.createElement('div');
         controls.className = 'am-agent-roster-actions';
-        if (isManaged) {
+        if (isManaged && !isTeam) {
           const sw = document.createElement('button');
           sw.type = 'button';
           sw.className = 'am-switch';

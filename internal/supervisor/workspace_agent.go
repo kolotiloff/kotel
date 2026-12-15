@@ -23,6 +23,10 @@ import (
 // Only advertise a CLI whose empty-environment contract was exercised with
 // an isolated provider. Recheck the executable and grants for every step.
 func (s *Supervisor) workspaceLauncher(agent core.AgentPresence) ([]string, bool) {
+	return s.scopedLauncher(agent, "")
+}
+
+func (s *Supervisor) scopedLauncher(agent core.AgentPresence, team string) ([]string, bool) {
 	if !core.IsAgentCLI(agent.Agent) {
 		return nil, false
 	}
@@ -35,8 +39,11 @@ func (s *Supervisor) workspaceLauncher(agent core.AgentPresence) ([]string, bool
 	if len(agent.Models) == 0 {
 		return nil, false
 	}
-	shared, err := s.store.ShareWorkspaceAgent(agent.Agent)
-	if err != nil || !shared {
+	if team != "" {
+		if !s.store.ShareTeamCloud(team) {
+			return nil, false
+		}
+	} else if shared, err := s.store.ShareWorkspaceAgent(agent.Agent); err != nil || !shared {
 		return nil, false
 	}
 	launcher, ok := s.currentLauncher().(TaskLauncher)
@@ -61,9 +68,9 @@ func (s *Supervisor) workspaceLauncher(agent core.AgentPresence) ([]string, bool
 	return check.launcher.Program, true
 }
 
-func (s *Supervisor) handleWorkspaceStep(ctx context.Context, n broker.Network, job broker.ModelProxyJob, fail func(int, string)) {
+func (s *Supervisor) handleWorkspaceStep(ctx context.Context, n broker.Network, job broker.ModelProxyJob, fail func(int, string), team, route string) {
 	var req localagent.ChatRequest
-	provider := workspaceProvider(job.EndpointID, n.BrokerID)
+	provider := workspaceProvider(job.EndpointID, route)
 	if job.FromPeer == "" || job.FromPeer == n.Self || provider == "" || job.Method != http.MethodPost || job.Subpath != "/chat/completions" || json.Unmarshal(job.Body, &req) != nil || len(req.Messages) == 0 || req.Model == "" {
 		fail(400, "Запрос к сетевому агенту отклонён")
 		return
@@ -74,7 +81,7 @@ func (s *Supervisor) handleWorkspaceStep(ctx context.Context, n broker.Network, 
 			if a.Agent != provider || !slices.Contains(a.Models, req.Model) {
 				continue
 			}
-			program, ok := s.workspaceLauncher(a)
+			program, ok := s.scopedLauncher(a, team)
 			if !ok {
 				break
 			}
@@ -83,12 +90,12 @@ func (s *Supervisor) handleWorkspaceStep(ctx context.Context, n broker.Network, 
 				fail(502, adapters.ProviderTitle(provider)+" не подтвердил выполнение шага на компьютере агента")
 				return
 			}
-			if _, ok := s.workspaceLauncher(a); !ok {
+			if _, ok := s.scopedLauncher(a, team); !ok {
 				break
 			}
 			reply, cancel := context.WithTimeout(ctx, 10*time.Second)
 			defer cancel()
-			_ = s.server.StreamModelProxyReply(reply, n, job.RequestID, 200, "application/json", bytes.NewReader(raw))
+			_ = s.replyInference(reply, n, team, job.RequestID, 200, "application/json", bytes.NewReader(raw))
 			return
 		}
 	}

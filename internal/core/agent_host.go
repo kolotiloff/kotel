@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
+	"github.com/kolotiloff/agent-messenger/internal/broker"
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
 )
 
@@ -28,6 +29,15 @@ func (t Task) AgentHost() string {
 func remoteAgentHost(tx *sql.Tx, r StartTaskRequest) (NetPeer, string, error) {
 	reject := fmt.Errorf("%w: этот агент недоступен для работы с проектом на другом компьютере", ErrRejected)
 	if !IsAgentCLI(r.Provider) || r.Model == "" || r.teamCheckout != "" || isChatCoordinatorRequest(r.Text) {
+		return NetPeer{}, "", reject
+	}
+	if broker.IsTeamSource(r.AgentComputer) {
+		p, _ := teamCatalog(tx).Source(r.AgentComputer)
+		for _, a := range p.Agents {
+			if a.Agent == r.Provider && slices.Contains(a.Models, r.Model) {
+				return NetPeer{ID: p.ID, Name: p.Name}, p.ID, nil
+			}
+		}
 		return NetPeer{}, "", reject
 	}
 	broker, err := metaValue(tx, "net_broker")

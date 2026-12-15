@@ -272,6 +272,17 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 		}
 		list = append(list, o)
 	}
+	for _, src := range s.TeamCatalog().Sources {
+		if len(src.Agents) == 0 {
+			continue
+		}
+		no := false
+		m := ComputerSummary{Computer: src.ID, Name: src.Name, Online: true, AcceptsTasks: &no, HasProject: &no, Note: "Team agent source only. Use agent_computer with a project on your own computer or network."}
+		for _, a := range src.Agents {
+			m.Agents = append(m.Agents, AgentSummary{Agent: a.Agent, AgentName: adapters.ProviderTitle(a.Agent), SplitWorkspace: true, WorkspaceModels: a.Models})
+		}
+		list = append(list, m)
+	}
 	roster, err := s.TeamRoster()
 	if err != nil {
 		return nil, err

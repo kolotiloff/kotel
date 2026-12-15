@@ -49,6 +49,7 @@ Order set by the owner (2026-11-08): design first (T-061 agent cards and setting
 
 | ID | Task | Owner | Branch / notes |
 |---|---|---|---|
+| T-507 | Use Team cloud agents and shared models on the requesting member’s own computers. | agent | In progress on `feat/t-507-team-agents`. [Isolated checks](reports/2026-12-15-t507-team-agents.md) cover two networks. Live cross-membership acceptance remains. |
 | T-506 | Keep project tools and cloud sign-in on separate computers. | agent | In progress on `feat/t-506-network-agents`. One cloud sharing switch in preview 309. Live Codex passed both ways. Antigravity and Grok Build passed from MacBook to PC-1. Windows Grok compatibility, Claude sign-in and other live checks remain open. See D-464, D-465 and the [test record](reports/2026-12-15-t506-network-agents.md). |
 | T-505 | Pick the model and harness in chat without manual agent setup. | agent | Mac preview 306 on `feat/t-505-chat-harness`. Model order follows the source with manual sorting in Settings. See D-462, D-463 and [verification](reports/2026-12-15-t505-chat-harness.md). |
 | T-504 | Install upstream Pi and Codex CLI as local harnesses. | agent | Implemented on `feat/t-504-pi-codex-cli`. See D-461 and [paired trials](reports/2026-12-14-t504-harnesses.md). |
@@ -312,6 +313,12 @@ See [Qwen 3 harness checks](QWEN3_CHECKS.md) for the direct and integrated timin
 - **T-492 — Measure and reduce harness latency.** Compare OpenCode and Qwen Code directly and through Kotel on the same host with the same CLI, Qwen 3 endpoint, prompt, tools, access, context and cache conditions. Separate first launches from warm runs. Alternate paths and record per-trial results, medians, outliers and correctness. Separate Mac execution, native PC-1 execution and Mac execution with paired inference. Mark native controls unavailable if direct execution cannot be measured. Break down launch, first model request, first token, tool execution and confirmation, subsequent requests and delivery. Use the greater of 0.5 s and 5% of direct median time as a provisional local overhead target for equivalent successful runs. Investigate repeatable overhead and long stalls separately, including the gap between model output and tool confirmation. See [earlier controls](QWEN3_CHECKS.md#candidate-comparison).
 - **T-493 — Optimize the built-in harness and verify live status.** Use the same fixtures as T-492. Check for redundant context, inference turns, tool calls and waits. Verify queue, model loading, generation, tool use, waiting, cancellation, errors and completion against observed events. Compare step counts, timings and usage live and after reopening on both ends. Preserve unknown values when an event source lacks timing.
 - **T-494 — Verify benchmark execution after harness changes.** Trace missing result files and the paired BFCL timeout from [build 278](QWEN3_CHECKS.md#signed-build-278). Test result submission, validation, deadlines and recovery with known fixtures before a fresh short Qwen 3 control on GSM8K and BFCL. Distinguish incorrect answers from incomplete execution in reports and ranking. Reopen results and verify individual, suite and overall timings. Keep the grading rules unchanged.
+
+### T-507 acceptance criteria
+
+- On a project in one member network, explicitly select a shared cloud account or local model from another. Verify the source identity in the picker and coordinator inventory. Check file edits, commands, report and task history on the project computer.
+- Verify independent Team grants, withdrawal and stale sources. Preserve My Network permissions and ordinary Team assignment policies. Run with upgraded clients and gateways in two separately authorized networks.
+- Separate follow-up from fixture setup — investigate removal of a computer agent after split project storage activation. The machine database lookup in `RemoveComputerAgent` failed with a missing tasks table. The Team fixture removes the unused agent before splitting storage.
 
 ### T-506 acceptance criteria
 

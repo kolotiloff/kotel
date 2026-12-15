@@ -270,7 +270,7 @@ if (require.main === module) (async()=>{
           }
           assert(await drawer.evaluate(nav=>nav.scrollWidth<=nav.clientWidth));
           if(narrow)await tab.click();
-          assert.deepEqual(await panel.locator('.am-setting-row').evaluateAll(rows=>rows.map(row=>{
+          assert.deepEqual(await panel.locator('.am-setting-row:visible').evaluateAll(rows=>rows.map(row=>{
             const style=getComputedStyle(row);
             return [style.borderTopWidth,row.scrollWidth<=row.clientWidth+1];
           })),[['0px',true],['0px',true],['1px',true],['1px',true],['1px',true]]);
@@ -285,6 +285,17 @@ if (require.main === module) (async()=>{
         assert(await panel.evaluate(node=>!node.parentNode.inert));
         assert.equal(await page.locator('#settings-title').textContent(),'Настройки программы');
         assert.equal(writes.length,10);
+        assert.equal(await panel.locator('#permissions-team').isVisible(),false);
+        network.team_source_id='ta-'+'a'.repeat(32);
+        await panel.locator('#accept-toggle').click();
+        await panel.locator('#share-team-toggle[aria-checked=false]').waitFor();
+        await panel.locator('#share-team-toggle').click();
+        await panel.locator('#share-team-toggle[aria-checked=true]').waitFor();
+        assert.deepEqual(writes.at(-1),{action:'share_team_agents',revision:network.team_source_id,on:true});
+        assert.equal(await panel.locator('#share-agents-toggle').getAttribute('aria-checked'),'false');
+        const edges=await switches.evaluateAll(buttons=>buttons.map(button=>button.getBoundingClientRect().right));
+        assert(Math.max(...edges)-Math.min(...edges)<1,'Team switch alignment');
+
       }finally{await page.close();}
     }
     const nextLimitReset=iso(-189.5),weeklyLimitReset=iso(-(6*1440+150));

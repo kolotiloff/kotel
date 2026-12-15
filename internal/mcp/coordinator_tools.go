@@ -29,7 +29,7 @@ func coordinatorTools() []map[string]any {
 			})},
 		{"name": "start_task", "description": "Queue a task in a new worker session in this project's registered folder on the chosen computer. A team executor uses its restricted Claude profile and must admit the task under its network's policy. Returns the task id and known model settings. Read tasks for the reported model if the worker has not started yet. Repeating a call with the same op_id returns the same task.",
 			"inputSchema": obj(map[string]any{
-				"agent_computer":     str("Optional computer ID from list_agents for this cloud agent only when split_workspace is advertised. A remote project computer requires workspace_tools. Choose the exact setting from workspace_models. Never fall back to another account."),
+				"agent_computer":     str("Optional provider computer ID from list_agents, including a Team source ID (ta-...). Team sources can supply an agent but cannot be the project computer. Use this field only when split_workspace is advertised. A remote project computer requires workspace_tools. Choose the exact setting from workspace_models. Never fall back to another account."),
 				"access":             map[string]any{"type": "string", "enum": []string{"standard", "full"}, "description": "Optional. Omit for executor default. Full access requires permission on the executing computer and is unavailable for team assignments."},
 				"op_id":              str("unique id of this operation, for safe retries"),
 				"agent":              agent,
@@ -163,7 +163,7 @@ func coordinatorTools() []map[string]any {
 				"computer":   str("computer id from list_agents in your own network; omit for this computer"),
 				"request_id": str("id of an in-progress install request; pass without agent or computer"),
 			})},
-		{"name": "list_local_models", "description": "List local models across this computer and paired computers in My Network, showing VRAM state (loaded/unloaded), auto_load_blocked status, share_scope (local, my_network, team or all), agent_ids, agents (id, name, harness and harness_name when advertised), and active tasks.",
+		{"name": "list_local_models", "description": "List local models on this computer, paired computers and Team sources (ta-... IDs, inference only, no remote management). Shows VRAM state (loaded/unloaded), auto_load_blocked status, share_scope (local, my_network, team or all), agent_ids, agents (id, name, harness and harness_name when advertised), and active tasks.",
 			"inputSchema": obj(map[string]any{
 				"computer": str("optional computer id or name from list_agents; omit to list across all computers in My Network"),
 			})},

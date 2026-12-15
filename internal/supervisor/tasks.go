@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
+	"github.com/kolotiloff/agent-messenger/internal/broker"
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/journal"
@@ -207,7 +208,11 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 			return
 		}
 		network, paired := s.server.Network()
-		if err != nil || !paired || snap.Endpoint.ID != localagent.FormatNetworkEndpointID(splitAgent, localagent.WorkspaceEndpoint(task.Provider, network.BrokerID)) || snap.Endpoint.Mode != localagent.EndpointModeNetworkProxy || snap.Agent.Harness != "kotel" || snap.Endpoint.Computer != splitAgent || snap.Endpoint.Engine != task.Provider || snap.EffectiveModel() != task.Model || snap.Endpoint.BaseURL != "" {
+		route := network.BrokerID
+		if broker.IsTeamSource(splitAgent) {
+			route = splitAgent
+		}
+		if err != nil || !paired || snap.Endpoint.ID != localagent.FormatNetworkEndpointID(splitAgent, localagent.WorkspaceEndpoint(task.Provider, route)) || snap.Endpoint.Mode != localagent.EndpointModeNetworkProxy || snap.Agent.Harness != "kotel" || snap.Endpoint.Computer != splitAgent || snap.Endpoint.Engine != task.Provider || snap.EffectiveModel() != task.Model || snap.Endpoint.BaseURL != "" {
 			s.runNotStarted(runID, task.ID, "Не удалось подтвердить компьютер агента")
 			return
 		}

@@ -2078,3 +2078,9 @@ A coordinator that asked for a report must see an explicit failure if the built-
 Use the existing preview reader and verified report delivery for up to four explicitly selected project images. Ordinary file references do not upload content. Coordinator-facing external runners can supply a final KOTEL_IMAGES line with a JSON list. Never interpret this line in owner chat or benchmark answers.
 
 For Qwen Code in a supervised project task with full access, request the shell explicitly. Its headless auto-edit mode otherwise excludes the tool. Keep safe mode and auto-edit. Standalone probes, read-only agents, restricted work, messenger-only tasks and benchmarks receive no shell grant. This updates the earlier shell decision for full-access project tasks only.
+
+## D-468 — Team inference for projects in a member network (T-507)
+
+Keep project ownership, tools, locks and reports on the requesting computer. A Team source supplies model responses or cloud decisions under its own sign-in and limits. The window requires explicit selection of another member's source. Existing Team task assignment rules continue to govern execution in someone else's project.
+
+Use membership-scoped device identities, authenticated gateways and a separate short-lived inventory and queue. A source cannot be a project target. Cloud sharing requires an independent local grant for the current membership. Local model sharing follows the owner's Team or combined scope. Do not export network proxies, account credentials, private model URLs or personal task history. Prompts and tool outputs cross the gateways and must be treated as shared with the provider. Recheck current access at the host and reject stale or mismatched routes.

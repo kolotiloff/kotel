@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/kolotiloff/agent-messenger/internal/broker"
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
 )
 
@@ -767,6 +768,19 @@ func buildLocalSnapshotTx(tx *sql.Tx, agentSelector string) (localagent.TaskSnap
 	ep.SharedWithNetwork = ep.ShareScope != localagent.ShareScopeLocal
 	ep.AutoLoadBlocked = blocked != 0
 	ep.EffortPresets = decodeEffortPresets(presetsRaw)
+	if peer, id, ok := localagent.ParseNetworkEndpointID(ep.ID); ok && broker.IsTeamSource(peer) {
+		src, _ := teamCatalog(tx).Source(peer)
+		grant := false
+		for _, m := range src.Models {
+			if m.ID == id && m.Model == ep.Model && (a.Model == "" || a.Model == m.Model) {
+				grant = true
+				break
+			}
+		}
+		if !grant || ep.Mode != localagent.EndpointModeNetworkProxy || ep.Computer != peer || ep.BaseURL != "" || ep.APIKey != "" {
+			return localagent.TaskSnapshot{}, fmt.Errorf("%w: модель команды недоступна", ErrRejected)
+		}
+	}
 	if effortOverride != "" {
 		level := localagent.NormalizeEffort(effortOverride)
 		switch {

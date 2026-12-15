@@ -8,7 +8,9 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-**T-493 and T-503** on `fix/t-493-harness-progress`. [Five runners, local and paired inference](reports/2026-12-15-t493-progress.md). Native Windows and live report attachment checks remain. The owner prioritizes Team sources next.
+**T-507** on `feat/t-507-team-agents`, stacked on [PR #402](https://github.com/kolotiloff/kotel/pull/402). [Team agents and models](reports/2026-12-15-t507-team-agents.md) can serve projects on the requesting network. Tested with isolated networks and simulated providers. Preview 309 predates this change. Next verify two separate Team memberships with updated gateways, a disposable project, an authorized account and a shared model. Preserve existing personal permissions.
+
+**T-493 and T-503** on `fix/t-493-harness-progress`. [Five runners, local and paired inference](reports/2026-12-15-t493-progress.md). Native Windows and live report attachment checks remain. Team sharing is tracked under T-507.
 
 **T-506 · [Cloud agents across computers](reports/2026-12-15-t506-network-agents.md)** on `feat/t-506-network-agents`, [draft PR #401](https://github.com/kolotiloff/kotel/pull/401) on #400. The owner put this before harness and benchmark work. Preview 309 groups cloud sharing in Permissions → My Network, preserving partial grants and per-model visibility (D-465). MacBook sign-ins for Antigravity, Codex and Grok Build passed on PC-1. PC-1 Codex completed a MacBook file check. PC-1 Grok Build has a different version. Automatic review rejected the PowerShell isolation test. Keep that version unavailable pending verification. Keep Claude paused. No public release.
 

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-15 — T-507 — Team sources for personal projects
+
+Codex added a Team inference route, an independent cloud grant and explicit picker choices on `feat/t-507-team-agents` above [PR #402](https://github.com/kolotiloff/kotel/pull/402). [Test results and remaining acceptance](reports/2026-12-15-t507-team-agents.md). No real Team membership, account or installed build changed.
+
 ## 2026-12-15 — T-493 and T-503
 
 Codex extended external progress and image reporting, corrected Qwen Code shell availability and added readable coordinator inventory. [Checks and trial times](reports/2026-12-15-t493-progress.md). Native Windows trials remain open.

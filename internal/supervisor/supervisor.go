@@ -365,6 +365,11 @@ func RunWithOptions(parent context.Context, root string, launcher Launcher, opti
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
+		sup.runTeamSources(ctx)
+	}()
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
 		for {
 			select {
 			case <-ctx.Done():

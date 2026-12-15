@@ -299,6 +299,9 @@ func (s *Supervisor) networkLocalModels(computerFilter string, includeSelf bool)
 			return nil, err
 		}
 		status := s.server.Status()
+		for _, src := range s.store.TeamCatalog().Sources {
+			status.Peers = append(status.Peers, broker.Peer{ID: src.ID, Name: src.Name, LocalModels: src.Models})
+		}
 		for _, p := range status.Peers {
 			if p.ID == selfID {
 				continue
@@ -330,7 +333,7 @@ func (s *Supervisor) networkLocalModels(computerFilter string, includeSelf bool)
 					Mode:            lm.Mode,
 					State:           lm.State,
 					AutoLoadBlocked: lm.AutoLoadBlocked,
-					Shared:          lm.Shared || localagent.AllowsMyNetwork(lm.ShareScope),
+					Shared:          broker.IsTeamSource(p.ID) || localagent.AllowsMyNetwork(localagent.NormalizeShareScope(lm.ShareScope, lm.Shared)),
 					ShareScope:      localagent.NormalizeShareScope(lm.ShareScope, lm.Shared),
 					ActiveTasks:     lm.ActiveTasks,
 					BusyQueue:       lm.BusyQueue,
@@ -361,6 +364,9 @@ func orderNetworkModels(models []NetworkLocalModel, ranks map[string]int) {
 // Returns ("", true, nil) when targeting this computer.
 func (s *Supervisor) resolvePeerTarget(computer string) (peerID string, isSelf bool, err error) {
 	target := strings.TrimSpace(computer)
+	if broker.IsTeamSource(target) {
+		return "", false, fmt.Errorf("управлять компьютером команды нельзя")
+	}
 	if target == "" || strings.EqualFold(target, "self") || strings.EqualFold(target, "local") {
 		return "", true, nil
 	}

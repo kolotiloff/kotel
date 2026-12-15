@@ -1,0 +1,433 @@
+package broker
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+const (
+	teamAIPath    = "/v1/team/inference"
+	networkAIPath = "/v1/network/inference"
+	TeamSourceTTL = 20 * time.Second
+)
+
+var teamSourceID = regexp.MustCompile("^ta-[a-f0-9]{32}$")
+var endpointToken = regexp.MustCompile("^[a-zA-Z0-9_-][a-zA-Z0-9._-]{0,63}$")
+
+func IsTeamSource(id string) bool { return teamSourceID.MatchString(id) }
+
+// Only the gateway knows the member key. Device identities are scoped to
+// that membership and cannot be used as ordinary paired task destinations.
+func sourceID(member, device string) string { return "ta-" + hash(member + "/" + device)[:32] }
+
+type TeamSource struct {
+	ID     string               `json:"id"`
+	Name   string               `json:"name"`
+	Agents []TeamAgent          `json:"agents,omitempty"`
+	Models []PresenceLocalModel `json:"local_models,omitempty"`
+}
+type TeamAgent struct {
+	Agent  string   `json:"agent"`
+	Models []string `json:"models"`
+}
+type teamEntry struct {
+	source TeamSource
+	member string
+	seen   time.Time
+}
+type teamDirectory struct {
+	sync.Mutex
+	entries map[string]teamEntry
+	hub     *modelProxyHub
+}
+
+func (s TeamSource) Valid() bool {
+	if !IsTeamSource(s.ID) || !validDeviceName(s.Name) || len(s.Agents) > 4 || len(s.Models) > 32 {
+		return false
+	}
+	for _, a := range s.Agents {
+		if !slices.Contains([]string{"codex", "antigravity", "cursor", "claude"}, a.Agent) || len(a.Models) == 0 || len(a.Models) > 128 {
+			return false
+		}
+		for _, m := range a.Models {
+			if m == "" || len(m) > 256 || strings.ContainsAny(m, "\r\n\x00") {
+				return false
+			}
+		}
+	}
+	for _, m := range s.Models {
+		if !endpointToken.MatchString(m.ID) || strings.HasPrefix(m.ID, "workspace-") || len(m.AgentIDs) > 0 || m.ShareScope != "team" || len(m.Model) > 256 || len(m.Name) > 256 {
+			return false
+		}
+	}
+	return true
+}
+
+func (s TeamSource) offers(endpoint string) bool {
+	for _, a := range s.Agents {
+		if endpoint == "workspace-"+a.Agent+"-"+s.ID {
+			return true
+		}
+	}
+	for _, m := range s.Models {
+		if endpoint == m.ID {
+			return true
+		}
+	}
+	return false
+}
+
+func (b *Broker) activeMember(id string) bool {
+	var ok bool
+	return b.db.QueryRow("SELECT EXISTS(SELECT 1 FROM team_members WHERE id=? AND revoked=0)", id).Scan(&ok) == nil && ok
+}
+
+// Take one membership snapshot per catalog exchange, independent of the
+// number of computers. No database I/O while holding the directory lock.
+func (b *Broker) teamMembers() (map[string]bool, error) {
+	rows, err := b.db.Query("SELECT id FROM team_members WHERE revoked=0")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	active := make(map[string]bool)
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		active[id] = true
+	}
+	return active, rows.Err()
+}
+
+func (d *teamDirectory) exchange(member string, offer TeamSource, active map[string]bool, now time.Time) ([]TeamSource, bool) {
+	d.Lock()
+	defer d.Unlock()
+	var peers []TeamSource
+	for k, e := range d.entries {
+		if now.Sub(e.seen) > TeamSourceTTL || !active[e.member] {
+			delete(d.entries, k)
+			continue
+		}
+		if e.member != member {
+			peers = append(peers, e.source)
+		}
+	}
+	if len(offer.Agents)+len(offer.Models) == 0 {
+		delete(d.entries, offer.ID)
+	} else if len(d.entries) < 256 || d.entries[offer.ID].member == member {
+		d.entries[offer.ID] = teamEntry{offer, member, now}
+	} else {
+		return nil, false
+	}
+	// Requests without a reply must not sit in the queue until the stream
+	// timeout after a host leaves, goes offline, or withdraws an endpoint.
+	d.hub.mu.Lock()
+	defer d.hub.mu.Unlock()
+	for id, p := range d.hub.active {
+		if !active[p.job.FromPeer] || !d.entries[p.host].source.offers(p.job.EndpointID) {
+			delete(d.hub.active, id)
+			p.cancelled = true
+			close(p.streamReady)
+		}
+	}
+	return peers, true
+}
+
+func (b *Broker) handleTeamAI(w http.ResponseWriter, r *http.Request) {
+	if r.Method != "POST" {
+		w.WriteHeader(405)
+		return
+	}
+	key, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	var member string
+	device := r.Header.Get("X-Device")
+	if !ok || !hexKey.MatchString(device) || b.db.QueryRow("SELECT id FROM team_members WHERE key_hash=? AND revoked=0", hash(key)).Scan(&member) != nil {
+		w.WriteHeader(403)
+		return
+	}
+	id := sourceID(member, device)
+	if r.Header.Get("X-Source") != id {
+		w.WriteHeader(409)
+		return
+	}
+	d := &b.teamAI
+	switch r.Header.Get("X-Action") {
+	case "sync":
+		var offer TeamSource
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&offer) != nil || offer.ID != id || !offer.Valid() {
+			w.WriteHeader(400)
+			return
+		}
+		active, err := b.teamMembers()
+		if err != nil || !active[member] {
+			w.WriteHeader(403)
+			return
+		}
+		peers, ok := d.exchange(member, offer, active, time.Now())
+		if !ok {
+			w.WriteHeader(429)
+			return
+		}
+		slices.SortFunc(peers, func(a, b TeamSource) int { return strings.Compare(a.ID, b.ID) })
+		writeJSON(w, 200, peers)
+	case "poll":
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(modelHostPollTimeout))
+		ctx, cancel := context.WithTimeout(r.Context(), modelHostHTTPIdle)
+		defer cancel()
+		p, found := d.hub.waitForJob(ctx, id)
+		if !found {
+			w.WriteHeader(204)
+			return
+		}
+		if !b.activeMember(member) || !b.activeMember(p.job.FromPeer) {
+			w.WriteHeader(403)
+			return
+		}
+		writeJSON(w, 200, p.job)
+	case "reply":
+		ticket := r.Header.Get("X-Request")
+		d.hub.mu.Lock()
+		p := d.hub.active[ticket]
+		d.hub.mu.Unlock()
+		if p == nil || p.host != id || !b.activeMember(p.job.FromPeer) {
+			w.WriteHeader(http.StatusGone)
+			return
+		}
+		d.hub.serveReply(w, r, id, ticket)
+	case "request":
+		var j ModelProxyJob
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, modelProxyMaxBody+4096)).Decode(&j) != nil || !j.ValidTeamRequest() {
+			w.WriteHeader(400)
+			return
+		}
+		target := r.Header.Get("X-Target")
+		d.Lock()
+		e := d.entries[target]
+		d.Unlock()
+		if e.member == member || time.Since(e.seen) > TeamSourceTTL || !e.source.offers(j.EndpointID) || !b.activeMember(e.member) {
+			w.WriteHeader(403)
+			return
+		}
+		j.FromPeer = member
+		j.RequestID = randomProxyID()
+		d.hub.serveRequest(w, r, target, j)
+	default:
+		w.WriteHeader(400)
+	}
+}
+
+func (j ModelProxyJob) ValidTeamRequest() bool {
+	if !endpointToken.MatchString(j.EndpointID) {
+		return false
+	}
+	switch j.Subpath {
+	case "/chat/completions", "/v1/chat/completions":
+		return j.Method == http.MethodPost && len(j.Body) > 0 && len(j.Body) <= modelProxyMaxBody
+	case "/models", "/v1/models":
+		return j.Method == http.MethodGet && len(j.Body) == 0
+	}
+	return false
+}
+
+// The same narrow request travels through the local broker on a paired PC.
+// Never forward caller cookies, authorization, a URL or an arbitrary path.
+func aiCall(ctx context.Context, address, fp, key, path string, h http.Header, body io.Reader) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, "POST", "https://"+address+path, body)
+	if err != nil {
+		return nil, err
+	}
+	for _, k := range []string{"X-Device", "X-Action", "X-Source", "X-Target", "X-Request", "X-Model-Status", "Content-Type"} {
+		req.Header.Set(k, h.Get(k))
+	}
+	req.Header.Set("Authorization", "Bearer "+key)
+	client := pinnedStreamClient(fp)
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return client.Do(req)
+}
+
+func (b *Broker) forwardAI(ctx context.Context, device string, h http.Header, body io.Reader) (*http.Response, error) {
+	c, err := b.teamConnection()
+	if err != nil || c.Key == "" || c.Leaving {
+		return nil, ErrNetworkChanged
+	}
+	h.Set("X-Device", hash(device))
+	if h.Get("X-Source") != sourceID(c.ID(), hash(device)) {
+		return nil, ErrNetworkChanged
+	}
+	return aiCall(ctx, c.Address, c.Fingerprint, c.Key, teamAIPath, h, body)
+}
+
+func (b *Broker) handleNetworkAI(w http.ResponseWriter, r *http.Request) {
+	d, ok := b.authorized(w, r)
+	if !ok {
+		return
+	}
+	if r.Method != "POST" {
+		w.WriteHeader(405)
+		return
+	}
+	if r.Header.Get("X-Action") == "identity" {
+		c, err := b.teamConnection()
+		if err != nil || c.Key == "" || c.Leaving {
+			w.WriteHeader(404)
+			return
+		}
+		writeJSON(w, 200, sourceID(c.ID(), hash(d.ID)))
+		return
+	}
+	rc := http.NewResponseController(w)
+	deadline := time.Now().Add(modelStreamTimeout)
+	_ = rc.SetReadDeadline(deadline)
+	_ = rc.SetWriteDeadline(deadline)
+	ctx, cancel := context.WithDeadline(r.Context(), deadline)
+	defer cancel()
+	resp, err := b.forwardAI(ctx, d.ID, r.Header, r.Body)
+	if err != nil {
+		w.WriteHeader(502)
+		return
+	}
+	defer resp.Body.Close()
+	w.Header().Set("Content-Type", resp.Header.Get("Content-Type"))
+	w.WriteHeader(resp.StatusCode)
+	buf := make([]byte, 16384)
+	for {
+		n, err := resp.Body.Read(buf)
+		if n > 0 {
+			if _, e := w.Write(buf[:n]); e != nil {
+				return
+			}
+			_ = rc.Flush()
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+type TeamChannel struct {
+	Network Network
+	Self    string
+}
+
+func (s *Service) TeamChannel(ctx context.Context, n Network) (TeamChannel, error) {
+	ch := TeamChannel{Network: n}
+	c, err := s.TeamConnection()
+	if err != nil {
+		return ch, err
+	}
+	if c.Key != "" && !c.Leaving {
+		ch.Self = sourceID(c.ID(), hash(n.Self))
+	} else if n.Self != HostPeer {
+		resp, err := s.teamCall(ctx, ch, "identity", http.Header{}, nil)
+		if err != nil {
+			return ch, err
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode == 200 {
+			_ = json.NewDecoder(io.LimitReader(resp.Body, 256)).Decode(&ch.Self)
+		}
+	}
+	if !IsTeamSource(ch.Self) {
+		return ch, ErrNetworkChanged
+	}
+	return ch, nil
+}
+
+func (s *Service) teamCall(ctx context.Context, ch TeamChannel, action string, h http.Header, body io.Reader) (*http.Response, error) {
+	h.Set("X-Action", action)
+	h.Set("X-Source", ch.Self)
+	s.mu.Lock()
+	n, ok := s.networkLocked()
+	if !ok || n != ch.Network {
+		s.mu.Unlock()
+		return nil, ErrNetworkChanged
+	}
+	if b := s.broker; b != nil {
+		s.mu.Unlock()
+		return b.forwardAI(ctx, n.Self, h, body)
+	}
+	c := *s.member
+	s.mu.Unlock()
+	return aiCall(ctx, c.Address, c.Fingerprint, c.DeviceKey, networkAIPath, h, body)
+}
+
+func (s *Service) SyncSources(ctx context.Context, ch TeamChannel, offer TeamSource) ([]TeamSource, error) {
+	raw, err := json.Marshal(offer)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := s.teamCall(ctx, ch, "sync", http.Header{}, bytes.NewReader(raw))
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	var peers []TeamSource
+	if resp.StatusCode != 200 || json.NewDecoder(io.LimitReader(resp.Body, 16<<20)).Decode(&peers) != nil || len(peers) > 256 {
+		return nil, errTeam
+	}
+	for _, p := range peers {
+		if !p.Valid() || p.ID == ch.Self {
+			return nil, errTeam
+		}
+	}
+	return peers, nil
+}
+
+func (s *Service) PollTeamJob(ctx context.Context, ch TeamChannel) (*ModelProxyJob, error) {
+	ctx, cancel := context.WithTimeout(ctx, modelHostPollTimeout)
+	defer cancel()
+	resp, err := s.teamCall(ctx, ch, "poll", http.Header{}, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == 204 {
+		return nil, nil
+	}
+	var j ModelProxyJob
+	if resp.StatusCode != 200 || json.NewDecoder(io.LimitReader(resp.Body, modelProxyMaxBody+4096)).Decode(&j) != nil || !j.ValidTeamRequest() || !teamMemberID.MatchString(j.FromPeer) || len(j.RequestID) != 24 {
+		return nil, errTeam
+	}
+	return &j, nil
+}
+
+func (s *Service) ReplyTeam(ctx context.Context, ch TeamChannel, id string, status int, ct string, body io.Reader) error {
+	h := http.Header{}
+	h.Set("X-Request", id)
+	h.Set("Content-Type", ct)
+	h.Set("X-Model-Status", strconv.Itoa(status))
+	resp, err := s.teamCall(ctx, ch, "reply", h, body)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return errors.New("команда не приняла ответ")
+	}
+	return nil
+}
+
+func (s *Service) RequestTeam(ctx context.Context, ch TeamChannel, target string, j ModelProxyJob) (*http.Response, error) {
+	if !IsTeamSource(target) || !j.ValidTeamRequest() {
+		return nil, errTeam
+	}
+	h := http.Header{}
+	h.Set("X-Target", target)
+	raw, err := json.Marshal(j)
+	if err != nil {
+		return nil, err
+	}
+	return s.teamCall(ctx, ch, "request", h, bytes.NewReader(raw))
+}

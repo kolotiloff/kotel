@@ -121,14 +121,22 @@ func (s *Supervisor) runModelProxyHost(ctx context.Context) {
 }
 
 func (s *Supervisor) handleModelProxyJob(ctx context.Context, n broker.Network, job broker.ModelProxyJob) {
+	s.serveInference(ctx, n, job, "")
+}
+
+func (s *Supervisor) serveInference(ctx context.Context, n broker.Network, job broker.ModelProxyJob, team string) {
+	route := n.BrokerID
+	if team != "" {
+		route = team
+	}
 	sendErr := func(status int, msg string) {
 		raw, _ := json.Marshal(map[string]any{"error": map[string]string{"message": msg}})
 		repCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
-		_ = s.server.StreamModelProxyReply(repCtx, n, job.RequestID, status, "application/json", bytes.NewReader(raw))
+		_ = s.replyInference(repCtx, n, team, job.RequestID, status, "application/json", bytes.NewReader(raw))
 	}
 
-	if job.EndpointID == broker.WorkspaceCapabilities+n.BrokerID {
+	if team == "" && job.EndpointID == broker.WorkspaceCapabilities+n.BrokerID {
 		if job.Method != http.MethodGet || job.Subpath != "/capabilities" || job.FromPeer == "" || job.FromPeer == n.Self || len(job.Body) != 0 {
 			sendErr(400, "Запрос возможностей отклонён")
 			return
@@ -150,8 +158,8 @@ func (s *Supervisor) handleModelProxyJob(ctx context.Context, n broker.Network, 
 		_ = s.server.StreamModelProxyReply(reply, n, job.RequestID, 200, "application/json", bytes.NewReader(raw))
 		return
 	}
-	if workspaceProvider(job.EndpointID, n.BrokerID) != "" {
-		s.handleWorkspaceStep(ctx, n, job, sendErr)
+	if workspaceProvider(job.EndpointID, route) != "" {
+		s.handleWorkspaceStep(ctx, n, job, sendErr, team, route)
 		return
 	}
 	ep, ok, err := s.store.LocalEndpoint(job.EndpointID)
@@ -159,7 +167,16 @@ func (s *Supervisor) handleModelProxyJob(ctx context.Context, n broker.Network, 
 		sendErr(http.StatusNotFound, "локальная модель не найдена на этом компьютере")
 		return
 	}
-	if !localagent.AllowsMyNetwork(ep.ShareScope) {
+	if team != "" {
+		if !teamModelRequest(ep, &job) {
+			sendErr(403, "Модель недоступна команде")
+			return
+		}
+		if job.Method == http.MethodGet {
+			_ = s.replyInference(ctx, n, team, job.RequestID, 200, "application/json", modelList(ep.Model))
+			return
+		}
+	} else if !localagent.AllowsMyNetwork(ep.ShareScope) {
 		sendErr(http.StatusForbidden, "доступ к этой модели по сети отключён владельцем")
 		return
 	}
@@ -168,10 +185,21 @@ func (s *Supervisor) handleModelProxyJob(ctx context.Context, n broker.Network, 
 	if ep.Mode == localagent.EndpointModeManaged {
 		url, release, err := s.acquireManagedModel(ctx, ep, localModelLoadWait)
 		if err != nil {
+			if team != "" {
+				sendErr(503, "Не удалось загрузить модель")
+				return
+			}
 			sendErr(http.StatusServiceUnavailable, err.Error())
 			return
 		}
 		defer release()
+		if team != "" {
+			current, ok, err := s.store.LocalEndpoint(ep.ID)
+			if err != nil || !ok || !localagent.AllowsTeam(current.ShareScope) || current.Model != ep.Model || current.ModelPath != ep.ModelPath {
+				sendErr(403, "Модель недоступна команде")
+				return
+			}
+		}
 		baseURL = strings.TrimRight(url, "/")
 	}
 	if baseURL == "" {
@@ -199,7 +227,7 @@ func (s *Supervisor) handleModelProxyJob(ctx context.Context, n broker.Network, 
 	}
 	req, err := http.NewRequestWithContext(ctx, method, targetURL, bodyReader)
 	if err != nil {
-		sendErr(http.StatusBadRequest, err.Error())
+		sendErr(http.StatusBadRequest, "Некорректный запрос к модели")
 		return
 	}
 	if len(job.Body) > 0 {
@@ -210,15 +238,26 @@ func (s *Supervisor) handleModelProxyJob(ctx context.Context, n broker.Network, 
 	}
 
 	client := &http.Client{Timeout: 10 * time.Minute}
+	if team != "" {
+		client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	}
 	resp, err := client.Do(req)
 	if err != nil {
+		if team != "" {
+			sendErr(502, "Сервер модели недоступен")
+			return
+		}
 		sendErr(http.StatusBadGateway, "ошибка обращения к локальному движку: "+err.Error())
 		return
 	}
 	defer resp.Body.Close()
 
+	if team != "" && resp.StatusCode != 200 {
+		sendErr(502, "Сервер модели отклонил запрос")
+		return
+	}
 	ct := resp.Header.Get("Content-Type")
-	if err := s.server.StreamModelProxyReply(ctx, n, job.RequestID, resp.StatusCode, ct, resp.Body); err != nil {
+	if err := s.replyInference(ctx, n, team, job.RequestID, resp.StatusCode, ct, resp.Body); err != nil {
 		journal.Printf("model proxy reply for %s/%s failed: %v", job.FromPeer, job.EndpointID, err)
 	}
 }
@@ -313,7 +352,18 @@ func (s *Supervisor) handleLoopbackModelProxy(w http.ResponseWriter, r *http.Req
 			return
 		}
 	}
-	resp, err := s.server.DoModelProxy(r.Context(), net, peer, endpointID, r.Method, subpath, body)
+	var resp *http.Response
+	var err error
+	if broker.IsTeamSource(peer) {
+		cat := s.store.TeamCatalog()
+		if _, found := cat.Source(peer); cat.Channel.Network != net || !found {
+			http.Error(w, "Командный источник недоступен", 403)
+			return
+		}
+		resp, err = s.server.RequestTeam(r.Context(), cat.Channel, peer, broker.ModelProxyJob{EndpointID: endpointID, Method: r.Method, Subpath: subpath, Body: body})
+	} else {
+		resp, err = s.server.DoModelProxy(r.Context(), net, peer, endpointID, r.Method, subpath, body)
+	}
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadGateway)

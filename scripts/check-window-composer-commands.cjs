@@ -14,7 +14,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const medium = 'gpt-6.2-sol[effort=medium]', high = 'gpt-6.2-sol[effort=high]';
     const textAttachment = '# Plan\n\n  Keep the indentation.';
     const attachment = {path:'plan.md',data:Buffer.from(textAttachment).toString('base64')};
-    let shareMore = false, incompatible = false, delayNext, delayUsage, pickerStarted, usage = 0;
+    const teamID="ta-"+"a".repeat(32);
+    let onlyTeam=false, shareTeam=false, shareMore = false, incompatible = false, delayNext, delayUsage, pickerStarted, usage = 0;
     const probes = [], taskStarts = [], bindings = [], errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.addInitScript(() => { window.amDesktop = 'mac'; });
@@ -57,6 +58,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         const fixture = reply(url,url.searchParams.get('project') || 'game',projects);
         if (endpoint === '/api/server') {
           fixture.host.running=true;
+          if(shareTeam)fixture.team_sources=[{id:teamID,name:'Студия',agents:[{agent:'codex',models:[high]}]}];
           const peer=fixture.peers.find(p=>p.id==='pc1');
           peer.ready.accept=true;
           peer.ready.workspace_tools=true;
@@ -87,6 +89,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
           }
           fixture.agents=[...fixture.agents,{agent:'local',models:['la-fixture',...Array.from({length:24},(_,i)=>'la-list-'+i)]}];
         }
+        if(onlyTeam&&endpoint==='/api/window')fixture.agents=[];
+        if(onlyTeam&&endpoint==='/api/server')fixture.peers=[];
         return route.fulfill({json:fixture});
       }
       if (endpoint === '/') {
@@ -560,6 +564,43 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       await page.locator('#task-draft').waitFor({state:'hidden'});
       await page.locator('#compose[data-task="fixture-new-task"]:not([inert]) #answer-text').waitFor();
     }
+    shareTeam=true;
+    await page.reload();
+    await page.locator('#thread').getByText('Сообщение из game',{exact:true}).waitFor();
+    for(const cloud of [true,false]){
+      await page.locator('#task-new').click();
+      await page.evaluate(id=>window.__kotelLocalAPI.setLocalAgentNames([],[],[
+        {id:'team-model',name:'Team Qwen',computer:id,computer_name:'Студия',share_scope:'team',mode:'managed',state:'loaded',online:true}
+      ],[{id:'kotel',version:'1.0.0'}]),teamID);
+      await trigger.click();
+      await chooseSource('Команда, Студия');
+      assert.deepEqual(await draftList.locator('.am-model-group-title:visible').allTextContents(),['Kotel','Codex']);
+      if(cloud)await copies.click();
+      else await modelOption('Team Qwen').click();
+      const sent=page.waitForRequest(request=>request.url().endsWith('/api/task-start'));
+      await input.fill('Team on local workspace');
+      await input.press('Enter');
+      const task=(await sent).postDataJSON();
+      assert.equal(task.computer,'');
+      if(cloud)assert.deepEqual([task.agent,task.agent_computer,task.model],['codex',teamID,high]);
+      else{
+        assert.equal(task.agent,'local');
+        assert.equal(bindings.at(-1).endpoint_id,'net:'+teamID+':team-model');
+      }
+      await page.locator('#task-draft').waitFor({state:'hidden'});
+      await page.locator('#compose[data-task="fixture-new-task"]:not([inert]) #answer-text').waitFor();
+    }
+    onlyTeam=true;
+    await page.reload();
+    await page.locator('#thread').getByText('Сообщение из game',{exact:true}).waitFor();
+    await page.locator('#task-new').click();
+    await input.fill('Wait for an explicit choice');
+    assert.equal(await model.inputValue(),'');
+    assert.equal(await page.locator('#task-draft-send').isDisabled(),true);
+    await trigger.click();
+    await chooseSource('Команда, Студия');
+    await copies.click();
+    assert.equal(await page.locator('#task-draft-send').isDisabled(),false);
     assert.deepEqual(errors,[]);
     console.log('Composer commands passed');
   } finally {
