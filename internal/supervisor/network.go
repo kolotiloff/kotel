@@ -25,13 +25,14 @@ const networkStreamInterval = 350 * time.Millisecond
 const peersEvery = 5
 
 type netState struct {
-	rosterMu    sync.Mutex
-	mu          sync.Mutex
-	problem     string
-	listProblem string
-	listNetwork broker.Network
-	broker      string
-	round       int
+	rosterMu         sync.Mutex
+	firstRosterUntil time.Time // guarded by rosterMu
+	mu               sync.Mutex
+	problem          string
+	listProblem      string
+	listNetwork      broker.Network
+	broker           string
+	round            int
 	// fullNoted are mailboxes already reported as full, so the journal does
 	// not repeat the same line every round (T-174).
 	fullNoted map[string]bool
@@ -204,6 +205,11 @@ func (s *Supervisor) runNetwork(ctx context.Context, interval time.Duration) {
 	}()
 
 	if s.server != nil {
+		// The first presence report can arrive a full interval after startup.
+		// Until then a remembered peer may have no age at all.
+		s.net.rosterMu.Lock()
+		s.net.firstRosterUntil = time.Now().Add(broker.PresenceInterval + networkInterval)
+		s.net.rosterMu.Unlock()
 		rosterCtx, cancel := context.WithCancel(ctx)
 		watchDone.Add(1)
 		go func() { defer watchDone.Done(); s.watchRoster(rosterCtx, networkInterval*peersEvery) }()
@@ -374,7 +380,16 @@ func (s *Supervisor) watchRoster(ctx context.Context, period time.Duration) {
 }
 
 func (s *Supervisor) noteContact() {
-	if kind, err := s.store.NoteNetworkContact(time.Now()); err == nil && kind != "" {
+	now := time.Now()
+	s.net.rosterMu.Lock()
+	waiting := now.Before(s.net.firstRosterUntil)
+	s.net.rosterMu.Unlock()
+	if waiting {
+		// Do not extend a planned restart's independent deadline.
+		_ = s.store.CheckExpiredMacUpdateRestart(now)
+		return
+	}
+	if kind, err := s.store.NoteNetworkContact(now); err == nil && kind != "" {
 		journal.Printf("network: %s", kind)
 	}
 }
@@ -425,7 +440,19 @@ func (s *Supervisor) refreshRoster(n broker.Network) error {
 	if now, ok := s.server.Network(); !ok || now != n {
 		return nil
 	}
-	return s.store.SetNetwork(n.BrokerID, n.Self, peers)
+	return s.recordRoster(n, peers)
+}
+
+// Called under rosterMu. One observed age (even stale) ends the startup
+// wait permanently. This never changes readiness or delivery decisions.
+func (s *Supervisor) recordRoster(n broker.Network, peers []core.NetPeer) error {
+	if err := s.store.SetNetwork(n.BrokerID, n.Self, peers); err != nil {
+		return err
+	}
+	if !s.net.firstRosterUntil.IsZero() && slices.ContainsFunc(peers, func(p core.NetPeer) bool { return p.Age >= 0 }) {
+		s.net.firstRosterUntil = time.Time{}
+	}
+	return nil
 }
 
 func (s *Supervisor) exchangeNetworkMessages(ctx context.Context, n broker.Network) string {

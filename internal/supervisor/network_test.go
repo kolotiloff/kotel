@@ -845,3 +845,68 @@ func TestRosterIndependentOfExchange(t *testing.T) {
 	}
 	t.Fatal("roster stayed stale")
 }
+
+func TestInitialRosterContact(t *testing.T) {
+	for _, scenario := range []string{"returns", "stale", "deadline"} {
+		t.Run(scenario, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			s, _ := netComputer(t, ctx, "initial")
+			n := broker.Network{BrokerID: "startup", Self: "worker"}
+			roster := func(peers ...core.NetPeer) {
+				t.Helper()
+				s.net.rosterMu.Lock()
+				defer s.net.rosterMu.Unlock()
+				if err := s.recordRoster(n, peers); err != nil {
+					t.Fatal(err)
+				}
+			}
+			check := func(want ...string) {
+				t.Helper()
+				s.noteContact()
+				events, _, err := s.store.TaskEvents("Game", core.AudienceCoordinator, 0, 50)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var got []string
+				for _, e := range events {
+					if e.Kind == core.NetworkLostEvent || e.Kind == core.NetworkBackEvent {
+						got = append(got, e.Kind)
+					}
+				}
+				if !slices.Equal(got, want) {
+					t.Fatalf("contact events %v, want %v", got, want)
+				}
+			}
+			peer := core.NetPeer{ID: "pc", Name: "Computer", Age: 3}
+			roster(peer)
+			check()
+			// Same store as before the restart, but no broker snapshot yet.
+			s.net.firstRosterUntil = time.Now().Add(broker.PresenceInterval)
+			roster()
+			check()
+			unknown := peer
+			unknown.Age = -1
+			roster(unknown)
+			check()
+			switch scenario {
+			case "returns":
+				roster(peer)
+				check()
+				// The wait cannot restart during a later outage.
+				roster()
+			case "stale":
+				stale := peer
+				stale.Age = core.PeerFresh + 1
+				roster(stale)
+			case "deadline":
+				s.net.firstRosterUntil = time.Now().Add(-time.Second)
+				roster()
+			}
+			check(core.NetworkLostEvent)
+			check(core.NetworkLostEvent)
+			roster(peer)
+			check(core.NetworkLostEvent, core.NetworkBackEvent)
+		})
+	}
+}
