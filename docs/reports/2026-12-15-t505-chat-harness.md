@@ -26,3 +26,12 @@ Installed Mac CLIs were routed to an isolated local HTTP recorder. Each run stop
 | Codex CLI 0.177.4 | 357 | 85 | reasoning.effort = high |
 
 None of the four baseline requests set an explicit effort. This checks the outgoing fields for one provider configuration. It cannot establish which values a real server honors or whether they change the result.
+
+## Picker follow-up
+
+The scroll thumb sits against the menu edge with an 8 px gap to the option. Both menus share a checkmark. Model rows omit the unloaded and on-demand suffixes. The model tooltip reports the selected harness, runtime status and load policy where known. Manual unavailable models stay disabled for new tasks. The harness menu has no duplicate tooltip. No extra menu was added for reasoning levels.
+
+- The first repository check took 14 min 49.13 s and found a missing English translation for the chat visibility switch. All other packages passed. The translation was added. Final Go vet passed in 0.754 s and the affected local UI package passed with race detection in 20.756 s wall time. The full suite was not repeated.
+- The scrollbar and checkmark tests passed in Chromium and WebKit (2.102 s and 3.007 s). Preview 299 was packaged in 58.706 s and was superseded before launch.
+- Final picker tests covered both on-demand policies, manual loading, the active harness and tooltip placement (Chromium 2.630 s, WebKit 3.753 s). Chat tests passed in 4.765 s and 5.053 s. WebKit inventory replays at 1200 and 1512 px passed in 3.251 s and 3.242 s.
+- Signed preview 300 from `40680c3` built in 48.259 s. The Mac window and connected background client were verified on 300 with all five runners. PC-1 reappeared in the peer list on 296 after startup.
