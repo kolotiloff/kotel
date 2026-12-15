@@ -2084,3 +2084,17 @@ For Qwen Code in a supervised project task with full access, request the shell e
 Keep project ownership, tools, locks and reports on the requesting computer. A Team source supplies model responses or cloud decisions under its own sign-in and limits. The window requires explicit selection of another member's source. Existing Team task assignment rules continue to govern execution in someone else's project.
 
 Use membership-scoped device identities, authenticated gateways and a separate short-lived inventory and queue. A source cannot be a project target. Cloud sharing requires an independent local grant for the current membership. Local model sharing follows the owner's Team or combined scope. Do not export network proxies, account credentials, private model URLs or personal task history. Prompts and tool outputs cross the gateways and must be treated as shared with the provider. Recheck current access at the host and reject stale or mismatched routes.
+
+## D-469 — Available harnesses for a paired model (T-508)
+
+2026-12-15. A peer can offer installed runners for an enabled writable local Kotel profile on a model shared with My Network. The picker and coordinator use a stable opaque selector for each missing pair. Resolve the selector on the project computer when freezing a new task. Keep saved profiles, including disabled pairs, authoritative. Do not write convenience profiles, re-export another peer's endpoint or change an existing task.
+
+A 1.0.42 broker rejects the two newer runner names. Omit just those fields and recover them through the paired capability response for IDs already in the roster. Apply the same network, device, version and freshness checks as for workspace hints. This adds display information only. Never infer permissions or invent an agent from a hint.
+
+## D-470 — Keep version requests independent of package chunks (T-498)
+
+2026-12-15. Allow a read-only agent version request and its response to pass a package part in the same bounded turn as project traffic. Preserve the original order among non-package frames, keep one chunk moving, and stop at unknown frames and update barriers. Measure local queue departure separately from the complete round trip. See [paired acceptance](reports/2026-12-15-t508-paired-harnesses.md).
+
+## D-471 — Preserve supervision in private project trials (T-493)
+
+2026-12-15. A standalone task and an owner task have different tool profiles. Use a fixture-only task reader in the opt-in project check for an already supervised, full-access external runner. It exposes only the current exercise. Only the outer task can contact the owner. Do not expand access for ordinary tasks, benchmarks, read-only runs or unsupervised trials. Keep narrower tool lists experimental. See the [scheduler controls](reports/2026-12-15-t508-paired-harnesses.md#scheduler-repair-with-pc-1-inference).

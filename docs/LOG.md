@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-15 — T-508 — Paired harness selection and private verification
+
+Codex added missing model-to-runner choices, restored metadata through a 1.0.42 broker and prioritized version messages during updates. Private previews 311 and 312 on MacBook and PC-1. [Windows exercises, scheduler controls, benchmark times and remaining gaps](reports/2026-12-15-t508-paired-harnesses.md). Branch `feat/t-508-paired-harnesses` above [PR #403](https://github.com/kolotiloff/kotel/pull/403). No public release.
+
 ## 2026-12-15 — T-507 — Team sources for personal projects
 
 Codex added a Team inference route, an independent cloud grant and explicit picker choices on `feat/t-507-team-agents` above [PR #402](https://github.com/kolotiloff/kotel/pull/402). [Test results and remaining acceptance](reports/2026-12-15-t507-team-agents.md). No real Team membership, account or installed build changed.

@@ -8,15 +8,19 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-**T-507** on `feat/t-507-team-agents`, stacked on [PR #402](https://github.com/kolotiloff/kotel/pull/402). [Team agents and models](reports/2026-12-15-t507-team-agents.md) can serve projects on the requesting network. Tested with isolated networks and simulated providers. Preview 309 predates this change. Next verify two separate Team memberships with updated gateways, a disposable project, an authorized account and a shared model. Preserve existing personal permissions.
+**T-508, T-493, T-494 and T-498** on `feat/t-508-paired-harnesses`, stacked on [PR #403](https://github.com/kolotiloff/kotel/pull/403). [Private builds and results](reports/2026-12-15-t508-paired-harnesses.md). Both clients confirmed private preview 312. PC-1 reports all five harnesses for each of three models through the existing 1.0.42 broker. Verified ten native Windows launches and step/token totals on NInfer. All five runners solved the scheduler with Mac tools and PC-1 inference under the profiles described in the report. D-471 changes only the opt-in testing code after preview 312. The Windows foreground window remains unverified. No public release. Do not install a different version on another computer just to refresh the roster.
 
-**T-493 and T-503** on `fix/t-493-harness-progress`. [Five runners, local and paired inference](reports/2026-12-15-t493-progress.md). Native Windows and live report attachment checks remain. Team sharing is tracked under T-507.
+**Next work.** Reproduce Windows Codex CLI command rejection in a disposable workspace with the same isolated CLI home. Preserve approval and isolation. Compare OpenCode writes within an explicitly disposable Windows project against the external-directory case. Instrument receipt and reply times on both sides during a transfer. Retain the separate Team membership check, historical BFCL deadline, occasional task-list HTTP 400 and per-OS rollback as open items. Keep Plastic VCS discovery last.
+
+**T-507** on `feat/t-507-team-agents`, stacked on [PR #402](https://github.com/kolotiloff/kotel/pull/402). [Team agents and models](reports/2026-12-15-t507-team-agents.md) can serve projects on the requesting network. Tested with isolated networks and simulated providers. Preview 312 includes this change. Next verify two separate Team memberships with updated gateways, a disposable project, an authorized account and a shared model. Preserve existing personal permissions.
+
+**T-493 and T-503** on `fix/t-493-harness-progress`. [Five runners, local and paired inference](reports/2026-12-15-t493-progress.md). See T-508 above for the follow-up on Windows and paired attachments. Team sharing is tracked under T-507.
 
 **T-506 · [Cloud agents across computers](reports/2026-12-15-t506-network-agents.md)** on `feat/t-506-network-agents`, [draft PR #401](https://github.com/kolotiloff/kotel/pull/401) on #400. The owner put this before harness and benchmark work. Preview 309 groups cloud sharing in Permissions → My Network, preserving partial grants and per-model visibility (D-465). MacBook sign-ins for Antigravity, Codex and Grok Build passed on PC-1. PC-1 Codex completed a MacBook file check. PC-1 Grok Build has a different version. Automatic review rejected the PowerShell isolation test. Keep that version unavailable pending verification. Keep Claude paused. No public release.
 
 **T-505 · [Chat picker](reports/2026-12-15-t505-chat-harness.md)** on `feat/t-505-chat-harness`, PR #400 on #399. The picker groups providers by machine with Kotel first. Reorder Settings → Models by dragging or Alt+Arrow.
 
-### Proposed working order, December 15
+### Earlier working order, December 15 (see the current results above)
 
 1. **Finish live acceptance (T-506).** Check Grok Build isolation on Windows when an approved test path is available. Keep the exact supported-version check. Follow the remaining cases in the test record.
 2. **Return to harness quality (T-492, T-493, T-500, T-501).** Review the actual long-task transcripts. Compare outcomes against independent acceptance checks. Investigate the 50-step stop, repeated actions, missing final verification, Qwen Code shell access, missing report images, truncated command titles and tool errors. Verify live status and replay. Check step and token attribution once per request even when several tools run. Keep extra turns experimental until natural failures show an improvement. No more harness integrations in this pass.
