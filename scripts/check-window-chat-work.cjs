@@ -446,6 +446,16 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     chatFeed.task.updated_at=at(19);
     await page.evaluate(()=>window.messengerRefresh());
     await thread.getByText(/Подробности ошибки не сохранились/).waitFor();
+    for(const [time,detail,notice] of [
+      [19.1,'the worker stopped after repeated tool calls before submitting a report; loop_detected: stopped after 3 identical tool errors (run_command)',/Инструмент несколько раз вернул одну и ту же ошибку/],
+      [19.2,'the worker stopped after repeated tool calls before submitting a report',/Исполнитель повторял одинаковые вызовы/],
+      [19.3,'the worker stopped after repeated tool errors before submitting a report',/Инструмент несколько раз вернул одну и ту же ошибку/]
+    ]){
+      chatFeed.items.at(-1).text=detail;
+      chatFeed.task.updated_at=at(time);
+      await page.evaluate(()=>window.messengerRefresh());
+      await thread.getByText(notice).waitFor();
+    }
     // Completed runner calls stay individually readable without a shell row.
     chatFeed.items.splice(-2,2,finish('runner','completed',18),item('report',19,{text:'Готово'}));
     Object.assign(chatFeed.task,{state:'done',updated_at:at(20),finished_at:at(20)});

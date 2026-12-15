@@ -443,6 +443,7 @@ window.kotelSettingsReady=(async()=>{
   'Программа агента завершилась с ошибкой, код ':'The agent program stopped with an error, code ',
   'Показаны последние шаги':'Showing the most recent steps',
   'Достигнут лимит шагов. Исполнитель остановился до отправки отчёта.':'The worker reached its step limit before submitting a report.',
+  'Инструмент несколько раз вернул одну и ту же ошибку. Исполнитель остановился до отправки отчёта.':'A tool returned the same error repeatedly. The worker stopped before submitting a report.',
   'Исполнитель повторял одинаковые вызовы инструментов и остановился до отправки отчёта.':'The worker stopped after repeated tool calls before submitting a report.',
   'Агент не сообщил об успешном окончании работы: возможно, упал или был остановлен.':'The agent did not report a successful end: it may have crashed or been stopped.',
   'Завершение запуска не подтверждено':'Run completion was not confirmed',

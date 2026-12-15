@@ -148,7 +148,11 @@ func TestLongHarnessFeedAcrossComputers(t *testing.T) {
 }
 
 func TestCoordinatorHarnessStopReason(t *testing.T) {
-	for failure, reason := range map[string]string{"max_steps": "the worker reached its step limit before submitting a report", "loop_detected": "the worker stopped after repeated tool calls before submitting a report"} {
+	for failure, reason := range map[string]string{
+		"loop_detected: stopped after 3 identical tool errors (run_command)": "the worker stopped after repeated tool errors before submitting a report",
+		"max_steps":     "the worker reached its step limit before submitting a report",
+		"loop_detected": "the worker stopped after repeated tool calls before submitting a report",
+	} {
 		ev := RunEvidence{ExitObserved: true, ExitCode: 1, Detail: failure}
 		if got := failedRunWhy(ev, true, ""); got != reason {
 			t.Fatalf("%q got %q", failure, got)

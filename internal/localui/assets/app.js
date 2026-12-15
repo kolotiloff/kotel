@@ -8144,6 +8144,11 @@ window.kotelWindowReady=(async () => {
       return name+' — '+tr(reason);
     }
     if(text.includes('the worker reached its step limit'))return tr('Достигнут лимит шагов. Исполнитель остановился до отправки отчёта.');
+    // Earlier workers used the duplicate-call heading for repeated errors too.
+    if(text.includes('the worker stopped after repeated tool errors')||
+      (text.includes('the worker stopped after repeated tool calls')&&/loop_detected: stopped after [0-9]+ identical tool errors \(/.test(text))){
+      return tr('Инструмент несколько раз вернул одну и ту же ошибку. Исполнитель остановился до отправки отчёта.');
+    }
     if(text.includes('the worker stopped after repeated tool calls'))return tr('Исполнитель повторял одинаковые вызовы инструментов и остановился до отправки отчёта.');
     if(code)return tr('Программа агента завершилась с ошибкой, код ')+code[1]+'.';
     if(/did not report a successful end/.test(text))return tr('Агент не сообщил об успешном окончании работы: возможно, упал или был остановлен.');
