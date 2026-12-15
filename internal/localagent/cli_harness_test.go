@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -123,7 +124,13 @@ func TestCodexEarlyThenDelayedToolEnd(t *testing.T) {
 	m.observe(2, response, time.Second, "")
 	m.calls = 3
 	m.progress(0, "bash", 11*time.Millisecond, "")
-	if len(lines) != 4 || lines[0] != "local:harness:1:bash:1" || lines[3] != "local:harness:2:bash:11" {
-		t.Fatal(lines)
+	want := []string{
+		"local:harness:1:bash_pending:1000:",
+		"local:harness:1:bash:1",
+		"local:harness:2:bash_pending:1000:",
+		"local:harness:2:bash:11",
+	}
+	if !slices.Equal(lines, want) {
+		t.Fatalf("tool progress = %q, want %q", lines, want)
 	}
 }
