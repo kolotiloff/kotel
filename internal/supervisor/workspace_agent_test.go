@@ -97,7 +97,13 @@ func TestChanged(t *testing.T){b,err:=os.ReadFile("file.txt");if err!=nil||strin
 	}
 }
 
-func TestWorkspacePairedCodex(t *testing.T) {
+func TestWorkspacePairedProviders(t *testing.T) {
+	for _, provider := range workspaceProviders {
+		t.Run(provider, func(t *testing.T) { pairedWorkspace(t, provider) })
+	}
+}
+
+func pairedWorkspace(t *testing.T, provider string) {
 	if runtime.GOOS == "windows" {
 		t.Skip("fixture uses a POSIX shell")
 	}
@@ -110,9 +116,10 @@ func TestWorkspacePairedCodex(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	const model = "gpt-6.2-sol[effort=medium]"
-	cli := filepath.Join(b.root, "codex")
-	must(os.WriteFile(cli, []byte(`#!/bin/sh
+	model := map[string]string{"codex": "gpt-6.2-sol[effort=medium]", "antigravity": "gemini-4-hydrogen-medium", "cursor": "composer-2.5", "claude": "claude-sonnet-5-5[effort=medium]"}[provider]
+	version := map[string]string{"codex": "0.177.3", "antigravity": "1.5.31", "cursor": "2026.12.10-bbb5732", "claude": "2.1.346"}[provider]
+	cli := filepath.Join(b.root, map[string]string{"codex": "codex", "antigravity": "agy", "cursor": "cursor-agent", "claude": "claude"}[provider])
+	script := `#!/bin/sh
 read -r line
 echo '{"id":1,"result":{}}'
 read -r line
@@ -124,12 +131,29 @@ read -r line
 echo '{"id":4,"result":{"turn":{"id":"one"}}}'
 printf '%s\n' '{"method":"item/completed","params":{"threadId":"00000000-0000-4000-8000-000000000001","turnId":"one","item":{"type":"agentMessage","text":"{\"text\":\"from paired host\"}"}}}'
 echo '{"method":"turn/completed","params":{"threadId":"00000000-0000-4000-8000-000000000001","turn":{"id":"one","status":"completed"}}}'
-`), 0700))
+`
+	if provider != "codex" {
+		must(b.store.RemoveComputerAgent("codex"))
+		script = `#!/bin/sh
+cat >/dev/null
+printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"session_id":"00000000-0000-4000-8000-000000000001","result":"{\"text\":\"from paired host\"}"}'
+`
+		if provider == "antigravity" {
+			script = `#!/bin/sh
+cat >/dev/null
+printf '%s\n' '{"event":"init","conversation_id":"00000000-0000-4000-8000-000000000001"}' '{"event":"result","result":{"conversation_id":"00000000-0000-4000-8000-000000000001","status":"SUCCESS","response":"{\"text\":\"from paired host\"}"}}'
+`
+		}
+	}
+	must(os.WriteFile(cli, []byte(script), 0700))
+	if provider != "codex" {
+		must(b.store.SetComputerAgent(provider, cli, "", adapters.ProfileWorker))
+	}
 	must(a.store.RemoveComputerAgent("codex"))
 	must(b.store.SetNetAccept(true))
-	must(b.store.SetAgentModels("codex", []string{model}))
-	must(b.store.SetShareCodex(true))
-	launcher, ok := cliprobe.InspectLauncher("codex", cli)
+	must(b.store.SetAgentModels(provider, []string{model}))
+	must(b.store.SetShareWorkspaceAgent(provider, true))
+	launcher, ok := cliprobe.InspectLauncher(provider, cli)
 	if !ok {
 		t.Fatal("fixture unavailable")
 	}
@@ -137,15 +161,15 @@ echo '{"method":"turn/completed","params":{"threadId":"00000000-0000-4000-8000-0
 	b.launcher = AdapterLauncher{AllowTasks: true}
 	b.launcherMu.Unlock()
 	b.agentAuthentication.Lock()
-	b.agentAuthentication.agents = map[string]agentAuthentication{"codex": {cli: cli, version: "0.177.3", expires: time.Now().Add(time.Minute), launcher: launcher}}
+	b.agentAuthentication.agents = map[string]agentAuthentication{provider: {cli: cli, version: version, expires: time.Now().Add(time.Minute), launcher: launcher}}
 	b.agentAuthentication.Unlock()
 	b.server.ReportPresence(ctx)
 
 	peers := a.server.Status().Peers
 	if len(peers) != 1 || len(peers[0].Agents) != 1 || !peers[0].Agents[0].SplitWorkspace {
-		t.Fatal("missing paired Codex permission")
+		t.Fatal("missing paired agent permission")
 	}
-	id, err := a.OwnerStartWithAgentHost(core.StartTaskRequest{Project: "Game", ByOwner: true, Text: "inspect", Provider: "codex", Model: model, OpID: "paired", AgentComputer: peers[0].ID})
+	id, err := a.OwnerStartWithAgentHost(core.StartTaskRequest{Project: "Game", ByOwner: true, Text: "inspect", Provider: provider, Model: model, OpID: "paired", AgentComputer: peers[0].ID})
 	must(err)
 	snap, err := a.store.LocalTaskLaunchSettings(id)
 	must(err)
@@ -166,7 +190,7 @@ echo '{"method":"turn/completed","params":{"threadId":"00000000-0000-4000-8000-0
 	if !result.Completed || result.FinalText != "from paired host" {
 		t.Fatal(result)
 	}
-	must(b.store.SetShareCodex(false))
+	must(b.store.SetShareWorkspaceAgent(provider, false))
 	b.server.ReportPresence(ctx)
 	if a.server.Status().Peers[0].Agents[0].SplitWorkspace {
 		t.Fatal("permission remained advertised after revocation")

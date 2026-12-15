@@ -25,7 +25,7 @@ type WorkspaceDecision struct {
 var workspaceConfigKey = regexp.MustCompile(`^[a-zA-Z0-9_@-]+$`)
 
 func CodexWorkspaceArgs() []string {
-	return []string{"app-server", "--listen", "stdio://", "-c", `web_search="disabled"`, "--disable", "apps", "--disable", "hooks", "--disable", "multi_agent", "--disable", "shell_tool"}
+	return []string{"app-server", "--listen", "stdio://", "-c", `web_search="disabled"`, "-c", "notify=[]", "--disable", "apps", "--disable", "hooks", "--disable", "multi_agent", "--disable", "shell_tool"}
 }
 
 func CodexWorkspaceStep(ctx context.Context, in io.Writer, out io.Reader, cwd, profile, version, selector, prompt string) (WorkspaceDecision, error) {

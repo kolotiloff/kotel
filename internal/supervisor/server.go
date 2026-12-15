@@ -174,8 +174,11 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 		if err := s.store.SetNetAccept(in.On); err != nil {
 			return nil, err
 		}
-	case "share_codex":
-		if err := s.store.SetShareCodex(in.On); err != nil {
+	case "share_codex", "share_workspace_agent":
+		if action == "share_codex" {
+			in.Name = "codex"
+		}
+		if err := s.store.SetShareWorkspaceAgent(in.Name, in.On); err != nil {
 			return nil, err
 		}
 		s.wakeModelProxy()
@@ -275,22 +278,25 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 	if err != nil {
 		return nil, err
 	}
-	shared, err := s.store.ShareCodex()
-	if err != nil {
-		return nil, err
+	shares := map[string]bool{}
+	own := map[string]bool{}
+	for _, provider := range workspaceProviders {
+		shared, err := s.store.ShareWorkspaceAgent(provider)
+		if err != nil {
+			return nil, err
+		}
+		shares[provider] = shared
 	}
-	var ownCodex bool
-	if shared && accept {
+	if accept {
 		if agents, _, err := s.store.Presence(); err == nil {
-			for _, agent := range agents {
-				if agent.Agent == "codex" {
-					_, ownCodex = s.workspaceLauncher(agent)
-					break
+			for _, a := range agents {
+				if shares[a.Agent] {
+					_, own[a.Agent] = s.workspaceLauncher(a)
 				}
 			}
 		}
 	}
-	return serverView{OwnCodex: ownCodex, ShareCodex: shared, PairedTeam: paired, Team: team, Status: st, NetFullAccess: full, Updates: updates, UpdateCancellations: cancellations, AutoUpdate: auto, AutoUpdateSupported: s.autoUpdateSupported()}, nil
+	return serverView{SharedAgents: shares, OwnAgents: own, OwnCodex: own["codex"], ShareCodex: shares["codex"], PairedTeam: paired, Team: team, Status: st, NetFullAccess: full, Updates: updates, UpdateCancellations: cancellations, AutoUpdate: auto, AutoUpdateSupported: s.autoUpdateSupported()}, nil
 }
 
 // presence describes this computer's agents for its network: the agent
@@ -310,7 +316,7 @@ func (s *Supervisor) presence() (broker.Presence, error) {
 			continue
 		}
 		pa := broker.PresenceAgent{Agent: a.Agent, Running: a.Running, Waiting: a.Waiting, Authenticated: s.agentAuthentication.confirmed(a, time.Now())}
-		if a.Agent == "codex" && pa.Authenticated {
+		if pa.Authenticated {
 			_, pa.SplitWorkspace = s.workspaceLauncher(a)
 		}
 		if len(a.Models) > 0 {
@@ -441,9 +447,11 @@ func clipName(name string) string {
 // serverView is the «Сервер» tab: the network status and this computer's
 // settings for other computers' tasks.
 type serverView struct {
-	OwnCodex   bool                `json:"own_workspace_codex,omitempty"`
-	Team       teamView            `json:"team"`
-	PairedTeam *broker.NetworkTeam `json:"paired_team,omitempty"`
+	SharedAgents map[string]bool     `json:"shared_workspace_agents"`
+	OwnAgents    map[string]bool     `json:"own_workspace_agents"`
+	OwnCodex     bool                `json:"own_workspace_codex,omitempty"`
+	Team         teamView            `json:"team"`
+	PairedTeam   *broker.NetworkTeam `json:"paired_team,omitempty"`
 	broker.Status
 	// NetFullAccess: tasks of other computers may use «Любые команды» (T-094).
 	NetFullAccess bool `json:"net_full_access"`

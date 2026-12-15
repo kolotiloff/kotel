@@ -365,6 +365,21 @@ func RunWithOptions(parent context.Context, root string, launcher Launcher, opti
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(12 * time.Second):
+				if n, ok := server.Network(); ok && server.RefreshWorkspaceHints(ctx, n) {
+					_ = sup.refreshRoster(n)
+					sup.notifyWindowChanges()
+				}
+			}
+		}
+	}()
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
 		sup.runIdleModels(ctx)
 	}()
 	wg.Add(1)

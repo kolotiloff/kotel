@@ -4172,7 +4172,7 @@ window.kotelWindowReady=(async () => {
   }
   function restrictedAccessDetail(provider){
     switch(provider){
-      case 'workspace-codex':return tr('Котёл может читать и изменять файлы проекта. Запуск команд отключён.');
+      case 'workspace':return tr('Котёл может читать и изменять файлы проекта. Запуск команд отключён.');
       case 'codex':return tr('Работает в песочнице с записью в папку проекта.');
       case 'claude':return tr('Может редактировать проект. Команды проверяются по правилам Claude Code.');
       case 'cursor':return tr('Работает в песочнице Grok Build.');
@@ -4407,16 +4407,15 @@ window.kotelWindowReady=(async () => {
     const self=server?.member?.device_id||(server?.host?.running?'host':'local');
     const hosts=(server?.peers||[]).filter(peer=>peer.id!==workspace.id&&peerFresh(peer)&&
       !peer.reconnecting&&!peer.update_pending&&peer.ready?.accept!==false&&!peer.ready?.launcher_disabled);
-    if(workspace.id)hosts.unshift({id:self,name:computerName('local'),ready:{accept:server?.accept},agents:(view?.agents||[]).map(a=>a.agent==='codex'?{...a,split_workspace:server?.own_workspace_codex,authenticated:server?.own_workspace_codex}:a)});
+    if(workspace.id)hosts.unshift({id:self,name:computerName('local'),ready:{accept:server?.accept},agents:(view?.agents||[]).map(a=>({...a,split_workspace:!!server?.own_workspace_agents?.[a.agent],authenticated:!!server?.own_workspace_agents?.[a.agent]}))});
     return hosts.flatMap(host=>(host.agents||[]).filter(a=>names[a.agent]&&a.agent!=='local'&&!a.paused&&!a.cli_missing)
       .flatMap(a=>orderedModels(a.models||[]).map(model=>{
         const source={id:host.id,name:host.name||host.id};
-        const enabled=(!workspace.id||workspace.ready?.workspace_tools===true)&&a.agent==='codex'&&a.split_workspace===true&&a.authenticated===true&&host.ready?.accept===true;
+        const enabled=(!workspace.id||workspace.ready?.workspace_tools===true)&&a.split_workspace===true&&a.authenticated===true&&host.ready?.accept===true;
         const hint=[tr('Компьютер проекта')+' — '+workspace.name,tr('Компьютер агента')+' — '+source.name];
-        if(a.agent!=='codex')hint.push(tr('Агент пока не может работать с проектом на другом компьютере.'));
-        else if(workspace.id&&!workspace.ready?.workspace_tools)hint.push(tr('Обновите Котёл на компьютере проекта для работы с сетевым агентом.'));
-        else if(!a.authenticated&&host.id!==self)hint.push(tr('Вход в Codex на компьютере агента не подтверждён.'));
-        else if(!enabled)hint.push(tr('Проверьте версию Котла и разрешение на использование Codex по сети на компьютере агента.'));
+        if(workspace.id&&!workspace.ready?.workspace_tools)hint.push(tr('Обновите Котёл на компьютере проекта для работы с сетевым агентом.'));
+        else if(!a.authenticated&&host.id!==self)hint.push(tr('Вход в аккаунт на компьютере агента не подтверждён.'));
+        else if(!enabled)hint.push(tr('Проверьте версию Котла и разрешение на использование агента по сети на компьютере агента.'));
         const key=JSON.stringify([host.id,a.agent,model]);
         return [key,names[a.agent]+' '+modelName(model),!enabled,hint.join('\n'),undefined,{source,agent:a.agent,model}];
       })));
@@ -4502,7 +4501,7 @@ window.kotelWindowReady=(async () => {
     if(restricted)access.value='standard';
     access.disabled=draftSending||restricted;
     showComposerAccess(access,access.value?access.value==='full':agent&&!computer.id?!!agent.full_access:null,
-      !access.value&&(agent||cloud)&&computer?.id?(computer.name||tr('компьютере исполнителя')):'',false,cloud?'workspace-codex':provider,
+      !access.value&&(agent||cloud)&&computer?.id?(computer.name||tr('компьютере исполнителя')):'',false,cloud?'workspace':provider,
       access.value==='full'&&!!computer?.id);
     if(restricted)access.title=tr('Исполнитель команды может прочитать задачу, задать вопрос и отправить отчёт.');
     const input=$('task-draft-text');
@@ -4530,15 +4529,15 @@ window.kotelWindowReady=(async () => {
     const button=event.currentTarget,rect=button.getBoundingClientRect();
     const provider=$('task-draft-model').selectedOptions[0]?.cloudRoute?.agent||$('task-draft-model').value.split(':')[0];
     const remote=!!$('task-draft-computer').value;
-    const choices=composerAccessChoices($('task-draft-model').selectedOptions[0]?.cloudRoute?'workspace-codex':provider,remote);
+    const choices=composerAccessChoices($('task-draft-model').selectedOptions[0]?.cloudRoute?'workspace':provider,remote,provider);
     popMenu(rect.left,rect.bottom,choices.map(([value,text,detail])=>({text,detail,accessMode:value,selected:value===button.value,pick:()=>{button.value=value;renderTaskDraft();button.focus();}})),null,'',button);
   });
-  function composerAccessChoices(provider,remote){
+  function composerAccessChoices(provider,remote,agentID){
     const choices=[
       ['',tr('Как на компьютере исполнителя'),tr('Использовать доступ, заданный для этого агента.')],
       ['standard',tr('С ограничениями'),restrictedAccessDetail(provider)]
     ];
-    const policy=provider==='workspace-codex'?(view?.agents?.find(a=>a.agent==='codex')||view?.agents?.find(a=>a.agent==='local')):view?.agents?.find(a=>a.agent===provider);
+    const policy=provider==='workspace'?(view?.agents?.find(a=>a.agent===agentID)||view?.agents?.find(a=>a.agent==='local')):view?.agents?.find(a=>a.agent===provider);
     if(remote||policy?.full_access){
       const detail=remote?tr('Полный доступ действует, только если его разрешил компьютер исполнителя.'):
         tr('Доступ к сети и файлам за пределами проекта без подтверждения.');
@@ -8215,7 +8214,7 @@ window.kotelWindowReady=(async () => {
     access.disabled=!editable;
     const remote=t.remote&&!t.remote.from?(t.remote.name||tr('компьютере исполнителя')):'';
     const inherits=!pending.access||pending.access==='default';
-    showComposerAccess(access,inherits?!!t.full_access:pending.access==='full',inherits?remote:'',true,t.agent_computer?'workspace-codex':t.agent,pending.access==='full'&&!!remote,pending.access==='default');
+    showComposerAccess(access,inherits?!!t.full_access:pending.access==='full',inherits?remote:'',true,t.agent_computer?'workspace':t.agent,pending.access==='full'&&!!remote,pending.access==='default');
     if(!access.disabled)access.title=tr('Уровень защиты следующего запуска')+': '+access.getAttribute('aria-label');
   }
   function setContinuationSetting(task,key,value){
@@ -8236,7 +8235,7 @@ window.kotelWindowReady=(async () => {
     const task=selectedTaskRow(),button=event.currentTarget,rect=button.getBoundingClientRect();
     if(!canSelectContinuationSettings(task))return;
     const pending=continuationSettings.get(task.id);
-    const choices=composerAccessChoices(task.agent_computer?'workspace-codex':task.agent,!!task.remote).map(([value,...labels])=>[value||'default',...labels]);
+    const choices=composerAccessChoices(task.agent_computer?'workspace':task.agent,!!task.remote,task.agent).map(([value,...labels])=>[value||'default',...labels]);
     const currentAccess=task.remote&&!task.remote.from?tr('Доступ задаётся на {computer}').replace('{computer}',()=>task.remote.name||tr('компьютере исполнителя')):
       task.full_access?tr('Полный доступ'):tr('С ограничениями');
     const entries=[['',tr('Оставить текущую настройку'),currentAccess],...choices].map(([value,text,detail])=>({
@@ -9040,7 +9039,10 @@ window.kotelWindowReady=(async () => {
     $('accept-toggle').setAttribute('aria-checked',String(!!server.accept));
     $('log-share-toggle').setAttribute('aria-checked',String(!!server.log_share));
     // D-109: Network tasks inherit the local agent's access unless restricted.
-    $('share-codex-toggle').setAttribute('aria-checked',String(!!server.share_codex));
+    for(const button of document.querySelectorAll('[data-share-agent]')){
+      const provider=button.dataset.shareAgent;
+      button.setAttribute('aria-checked',String(!!(server.shared_workspace_agents?.[provider]??(provider==='codex'&&server.share_codex))));
+    }
     $('net-full-toggle').setAttribute('aria-checked',String(server.net_full_access!==false));
   }
   async function toggleAllAccess(){
@@ -11946,7 +11948,14 @@ window.kotelWindowReady=(async () => {
   $('computer-name').addEventListener('change',renameComputer);
   $('computer-name').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();renameComputer();}});
   $('log-share-toggle').addEventListener('click',()=>{if(!server)return;const on=!server.log_share;serverAction({action:'log_share',on},'accept',on?tr('Координаторы других компьютеров смогут прочитать журнал.'):'');});
-  $('share-codex-toggle').addEventListener('click',()=>{if(server)serverAction({action:'share_codex',on:!server.share_codex},'accept','');});
+  for(const button of document.querySelectorAll('[data-share-agent]')){
+    button.addEventListener('click',async()=>{
+      if(!server||button.disabled)return;
+      button.disabled=true;
+      try{await serverAction({action:'share_workspace_agent',name:button.dataset.shareAgent,on:button.getAttribute('aria-checked')!=='true'},'accept','');}
+      finally{button.disabled=false;}
+    });
+  }
   $('net-full-toggle').addEventListener('click',()=>{if(server)serverAction({action:'net_full_access',on:server.net_full_access===false},'accept','');});
   $('accept-toggle').addEventListener('click',()=>{if(!server)return;const on=!server.accept;serverAction({action:'accept',on},'accept',on?'':tr('Новые задачи других компьютеров будут отклоняться. Уже принятые продолжат работу.'));});
   $('member-disconnect').addEventListener('click',()=>serverAction({action:'disconnect'},'member',tr('Отключено. Устройство остаётся в списке сервера, пока его там не отзовут.')));

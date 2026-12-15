@@ -869,7 +869,7 @@ func writeJSON(w http.ResponseWriter, value any) {
 }
 
 // serverActions are the window's server settings actions.
-var serverActions = map[string]bool{"team-create": true, "team-join": true, "team-policy": true, "team-paired-policy": true, "team-decide": true, "team-rename-network": true, "team-paired-leave": true, "team-leave": true, "enable": true, "disable": true, "invite": true, "revoke": true, "rename-device": true, "server-transfer": true, "server-transfer-cancel": true, "connect": true, "check": true, "disconnect": true, "accept": true, "log_share": true, "auto_update": true, "share_codex": true, "net_full_access": true, "rename": true, "update": true, "send-update": true, "update-watch": true, "cancel-update": true}
+var serverActions = map[string]bool{"team-create": true, "team-join": true, "team-policy": true, "team-paired-policy": true, "team-decide": true, "team-rename-network": true, "team-paired-leave": true, "team-leave": true, "enable": true, "disable": true, "invite": true, "revoke": true, "rename-device": true, "server-transfer": true, "server-transfer-cancel": true, "connect": true, "check": true, "disconnect": true, "accept": true, "log_share": true, "auto_update": true, "share_workspace_agent": true, "share_codex": true, "net_full_access": true, "rename": true, "update": true, "send-update": true, "update-watch": true, "cancel-update": true}
 
 func taskMutation(path string) bool {
 	switch path {
@@ -1004,7 +1004,7 @@ func decodeTaskMutation(path string, decoder *json.Decoder) (control.Request, bo
 			cmd = "task-owner-start-with-attachments"
 		}
 		if in.AgentComputer != "" {
-			if in.Agent != "codex" || !validTaskHistoryFilter(in.Agent, in.AgentComputer) {
+			if !core.IsAgentCLI(in.Agent) || !validTaskHistoryFilter(in.Agent, in.AgentComputer) {
 				return control.Request{}, false
 			}
 			cmd = "task-owner-start-with-agent-host"

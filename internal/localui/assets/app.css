@@ -1731,6 +1731,7 @@ body.am-mac-titlebar #am-concept .am-tabs, body.am-mac-titlebar #am-concept .am-
 /* T-270: the project page is a column of cards, like the server page. */
 #am-concept .am-settings-group { display:flex; flex-direction:column; gap:var(--am-gap-section); }
 #am-concept [data-screen=permissions] .am-settings-card-title + .am-setting-row,
+#am-concept [data-screen=permissions] .am-settings-card-title + .am-access-note + .am-setting-row,
 #am-concept .am-card > .am-setting-row:first-child { padding-top:0; border-top:0; }
 #am-concept .am-voice-model-details > p { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #am-concept :is(#voice-models,#speech-models) { display:grid; grid-template-columns:minmax(0,1fr) max-content max-content; column-gap:var(--am-gap-section); }

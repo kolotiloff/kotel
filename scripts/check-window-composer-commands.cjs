@@ -61,7 +61,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
           peer.ready.accept=true;
           peer.ready.workspace_tools=true;
           fixture.accept=true;
-          fixture.own_workspace_codex=true;
+          fixture.own_workspace_agents={codex:true};
           peer.agents=peer.agents.map(a=>a.agent==='codex'?{...a,authenticated:true,split_workspace:true}:a);
           peer.agents.push({agent:'local',models:['la-fixture','la-api','la-legacy','la-proxy']});
           peer.local_agents=[{id:'la-fixture',name:'Ревью',harness:'opencode'},

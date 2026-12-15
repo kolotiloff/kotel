@@ -207,7 +207,7 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 			return
 		}
 		network, paired := s.server.Network()
-		if err != nil || !paired || snap.Endpoint.ID != localagent.FormatNetworkEndpointID(splitAgent, localagent.CodexWorkspaceEndpoint+network.BrokerID) || snap.Endpoint.Mode != localagent.EndpointModeNetworkProxy || snap.Agent.Harness != "kotel" || snap.Endpoint.Computer != splitAgent || snap.Endpoint.Engine != "codex" || snap.EffectiveModel() != task.Model || snap.Endpoint.BaseURL != "" {
+		if err != nil || !paired || snap.Endpoint.ID != localagent.FormatNetworkEndpointID(splitAgent, localagent.WorkspaceEndpoint(task.Provider, network.BrokerID)) || snap.Endpoint.Mode != localagent.EndpointModeNetworkProxy || snap.Agent.Harness != "kotel" || snap.Endpoint.Computer != splitAgent || snap.Endpoint.Engine != task.Provider || snap.EffectiveModel() != task.Model || snap.Endpoint.BaseURL != "" {
 			s.runNotStarted(runID, task.ID, "Не удалось подтвердить компьютер агента")
 			return
 		}

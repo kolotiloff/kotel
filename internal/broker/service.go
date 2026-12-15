@@ -130,6 +130,7 @@ type Service struct {
 	limitSkip          time.Time
 	authenticationSkip time.Time
 	workspaceSkip      time.Time
+	workspaceHints     map[string]workspaceHint
 	// usageSkip is the same for usage. usageSent is the version of this
 	// computer's usage that usageTo (broker/device) last accepted, at
 	// usageAt; usageCopies holds the other computers' usage from there.
@@ -752,6 +753,7 @@ func (s *Service) Status() Status {
 					age := *p.ContactAge + late
 					p.ContactAge = &age
 				}
+				s.applyWorkspaceHint(&p)
 				peers = append(peers, p)
 			}
 		}

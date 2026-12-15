@@ -60,7 +60,7 @@ func prepareRemoteTask(tx *sql.Tx, r StartTaskRequest) (remoteTaskConfig, error)
 	}
 	split := r.AgentComputer != ""
 	if split {
-		if peer.UpdatePending || peer.Ready == nil || !peer.Ready.WorkspaceTools || !peer.Ready.Accept || peer.Ready.LauncherDisabled || peer.Age < 0 || peer.Age > PeerFresh || peer.Reconnecting || r.Computer == r.AgentComputer || r.Provider != "codex" || r.Model == "" || isChatCoordinatorRequest(r.Text) {
+		if peer.UpdatePending || peer.Ready == nil || !peer.Ready.WorkspaceTools || !peer.Ready.Accept || peer.Ready.LauncherDisabled || peer.Age < 0 || peer.Age > PeerFresh || peer.Reconnecting || r.Computer == r.AgentComputer || !IsAgentCLI(r.Provider) || r.Model == "" || isChatCoordinatorRequest(r.Text) {
 			return cfg, fmt.Errorf("%w: компьютер проекта не поддерживает выбранного сетевого агента", ErrRejected)
 		}
 		me, err := metaValue(tx, "net_self")
@@ -68,12 +68,12 @@ func prepareRemoteTask(tx *sql.Tx, r StartTaskRequest) (remoteTaskConfig, error)
 			return cfg, err
 		}
 		if r.AgentComputer == me {
-			grant, err := metaValue(tx, "share_workspace_codex")
+			grant, err := metaValue(tx, "share_workspace_"+r.Provider)
 			if err != nil || grant != "1" {
 				return cfg, ErrRejected
 			}
 		} else {
-			if _, _, err = remoteCodexHost(tx, r); err != nil {
+			if _, _, err = remoteAgentHost(tx, r); err != nil {
 				return cfg, err
 			}
 		}
@@ -128,7 +128,7 @@ func recordRemoteTask(tx *sql.Tx, r StartTaskRequest, self string, cfg remoteTas
 	title := taskTitle(r.Title, r.Text)
 	binding := ""
 	if r.AgentComputer != "" {
-		binding = agentHostPrefix + r.AgentComputer
+		binding = agentHostPrefix(r.Provider) + r.AgentComputer
 	}
 	sender, senderModel := startTaskSender(r)
 	if _, err := tx.Exec(`INSERT INTO tasks(id,project,op_id,computer,provider,cli_path,environment,profile,folder,title,text,state,detail,created_at,updated_at,model,remote_broker,remote_peer,resource,remote_name,sender_agent,sender_model) VALUES (?,?,?,?,?,?,'','','',?,?,'running',?,?,?,?,?,?,?,?,?,?)`,

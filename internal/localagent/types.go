@@ -11,6 +11,11 @@ import (
 
 const CodexWorkspaceEndpoint = "workspace-codex-"
 
+// WorkspaceEndpoint binds the selected CLI and the current personal network.
+func WorkspaceEndpoint(provider, broker string) string {
+	return "workspace-" + provider + "-" + broker
+}
+
 const (
 	LoadManual         = "manual"
 	LoadOnDemand       = "on_demand"

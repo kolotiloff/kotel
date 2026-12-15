@@ -195,7 +195,7 @@ func decodeNetIncoming(m NetIncoming) (netBody, bool) {
 	valid := json.Unmarshal(m.Body, &b) == nil && b.Kind != "run_usage" && netRef.MatchString(b.Task) &&
 		(b.Question == "" || netRef.MatchString(b.Question))
 	if b.Kind == workspaceStartKind {
-		valid = valid && netRef.MatchString(b.AgentComputer) && b.Agent == "codex" && ValidTaskAccess(b.Access)
+		valid = valid && netRef.MatchString(b.AgentComputer) && IsAgentCLI(b.Agent) && ValidTaskAccess(b.Access)
 		b.Kind = "start"
 	} else if b.AgentComputer != "" {
 		valid = false

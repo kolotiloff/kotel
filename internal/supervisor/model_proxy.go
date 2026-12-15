@@ -41,8 +41,10 @@ func (s *Supervisor) wakeModelProxy() {
 }
 
 func (s *Supervisor) hasSharedLocalModels() bool {
-	if shared, err := s.store.ShareCodex(); err == nil && shared {
-		return true
+	for _, provider := range workspaceProviders {
+		if shared, err := s.store.ShareWorkspaceAgent(provider); err == nil && shared {
+			return true
+		}
 	}
 	eps, err := s.store.ListLocalEndpoints()
 	if err != nil {
@@ -76,7 +78,7 @@ func (s *Supervisor) runModelProxyHost(ctx context.Context) {
 			return
 		default:
 		}
-		if s.server == nil || !s.hasSharedLocalModels() {
+		if s.server == nil || !s.hasSharedLocalModels() && !s.server.LegacyWorkspaceRoster() {
 			select {
 			case <-ctx.Done():
 				return
@@ -126,7 +128,29 @@ func (s *Supervisor) handleModelProxyJob(ctx context.Context, n broker.Network, 
 		_ = s.server.StreamModelProxyReply(repCtx, n, job.RequestID, status, "application/json", bytes.NewReader(raw))
 	}
 
-	if strings.HasPrefix(job.EndpointID, localagent.CodexWorkspaceEndpoint) {
+	if job.EndpointID == broker.WorkspaceCapabilities+n.BrokerID {
+		if job.Method != http.MethodGet || job.Subpath != "/capabilities" || job.FromPeer == "" || job.FromPeer == n.Self || len(job.Body) != 0 {
+			sendErr(400, "Запрос возможностей отклонён")
+			return
+		}
+		p, err := s.presence()
+		if err != nil || p.Ready == nil || !p.Ready.WorkspaceTools || !p.Ready.Accept || p.Ready.LauncherDisabled || p.UpdatePending {
+			sendErr(403, "Компьютер не принимает задачи")
+			return
+		}
+		support := broker.WorkspaceSupport{Version: p.Version}
+		for _, a := range p.Agents {
+			if a.SplitWorkspace && a.Authenticated {
+				support.Providers = append(support.Providers, a.Agent)
+			}
+		}
+		raw, _ := json.Marshal(support)
+		reply, cancel := context.WithTimeout(ctx, 4*time.Second)
+		defer cancel()
+		_ = s.server.StreamModelProxyReply(reply, n, job.RequestID, 200, "application/json", bytes.NewReader(raw))
+		return
+	}
+	if workspaceProvider(job.EndpointID, n.BrokerID) != "" {
 		s.handleWorkspaceStep(ctx, n, job, sendErr)
 		return
 	}

@@ -23,10 +23,19 @@ import (
 // Only advertise a CLI whose empty-environment contract was exercised with
 // an isolated provider. Recheck the executable and grants for every step.
 func (s *Supervisor) workspaceLauncher(agent core.AgentPresence) ([]string, bool) {
-	if agent.Agent != "codex" {
+	if !core.IsAgentCLI(agent.Agent) {
 		return nil, false
 	}
-	shared, err := s.store.ShareCodex()
+	if l := agent.Limit; l != nil && l.State == "exhausted" {
+		reset, err := time.Parse(time.RFC3339, l.ResetsAt)
+		if err != nil || time.Now().Before(reset) {
+			return nil, false
+		}
+	}
+	if len(agent.Models) == 0 {
+		return nil, false
+	}
+	shared, err := s.store.ShareWorkspaceAgent(agent.Agent)
 	if err != nil || !shared {
 		return nil, false
 	}
@@ -46,7 +55,7 @@ func (s *Supervisor) workspaceLauncher(agent core.AgentPresence) ([]string, bool
 	s.agentAuthentication.RLock()
 	check := s.agentAuthentication.agents[agent.Agent]
 	s.agentAuthentication.RUnlock()
-	if check.version != "0.177.3" || !time.Now().Before(check.expires) || check.cli != agent.CLI || check.environment != agent.Environment || !check.launcher.Current() {
+	if !adapters.WorkspaceVersion(agent.Agent, check.version) || !time.Now().Before(check.expires) || check.cli != agent.CLI || check.environment != agent.Environment || !check.launcher.Current() {
 		return nil, false
 	}
 	return check.launcher.Program, true
@@ -54,24 +63,28 @@ func (s *Supervisor) workspaceLauncher(agent core.AgentPresence) ([]string, bool
 
 func (s *Supervisor) handleWorkspaceStep(ctx context.Context, n broker.Network, job broker.ModelProxyJob, fail func(int, string)) {
 	var req localagent.ChatRequest
-	if job.FromPeer == "" || job.FromPeer == n.Self || job.EndpointID != localagent.CodexWorkspaceEndpoint+n.BrokerID || job.Method != http.MethodPost || job.Subpath != "/chat/completions" || json.Unmarshal(job.Body, &req) != nil || len(req.Messages) == 0 || req.Model == "" {
+	provider := workspaceProvider(job.EndpointID, n.BrokerID)
+	if job.FromPeer == "" || job.FromPeer == n.Self || provider == "" || job.Method != http.MethodPost || job.Subpath != "/chat/completions" || json.Unmarshal(job.Body, &req) != nil || len(req.Messages) == 0 || req.Model == "" {
 		fail(400, "Запрос к сетевому агенту отклонён")
 		return
 	}
 	agents, _, err := s.store.Presence()
 	if err == nil {
 		for _, a := range agents {
-			if a.Agent != "codex" || !slices.Contains(a.Models, req.Model) {
+			if a.Agent != provider || !slices.Contains(a.Models, req.Model) {
 				continue
 			}
 			program, ok := s.workspaceLauncher(a)
 			if !ok {
 				break
 			}
-			raw, err := workspaceStep(ctx, program, ProfileEnvironment(os.Environ(), a.Agent, a.Environment), req, job.RequestID)
+			raw, err := workspaceStep(ctx, provider, program, ProfileEnvironment(os.Environ(), a.Agent, a.Environment), req, job.RequestID)
 			if err != nil {
-				fail(502, "Codex не подтвердил выполнение шага на компьютере агента")
+				fail(502, adapters.ProviderTitle(provider)+" не подтвердил выполнение шага на компьютере агента")
 				return
+			}
+			if _, ok := s.workspaceLauncher(a); !ok {
+				break
 			}
 			reply, cancel := context.WithTimeout(ctx, 10*time.Second)
 			defer cancel()
@@ -79,10 +92,21 @@ func (s *Supervisor) handleWorkspaceStep(ctx context.Context, n broker.Network, 
 			return
 		}
 	}
-	fail(403, "Компьютер агента не разрешил использовать эту модель Codex")
+	fail(403, "Компьютер агента не разрешил использовать эту модель")
 }
 
-func workspaceStep(parent context.Context, program, env []string, req localagent.ChatRequest, id string) ([]byte, error) {
+var workspaceProviders = []string{"codex", "antigravity", "cursor", "claude"}
+
+func workspaceProvider(endpoint, broker string) string {
+	for _, provider := range workspaceProviders {
+		if broker != "" && endpoint == localagent.WorkspaceEndpoint(provider, broker) {
+			return provider
+		}
+	}
+	return ""
+}
+
+func workspaceStep(parent context.Context, provider string, program, env []string, req localagent.ChatRequest, id string) ([]byte, error) {
 	if len(program) == 0 {
 		return nil, errors.New("missing agent")
 	}
@@ -96,6 +120,36 @@ func workspaceStep(parent context.Context, program, env []string, req localagent
 	prompt, err := json.Marshal(req)
 	if err != nil {
 		return nil, err
+	}
+	if provider != "codex" {
+		args, input, err := adapters.WorkspaceInvocation(provider, req.Model, dir, string(prompt))
+		if err != nil {
+			return nil, err
+		}
+		cmd := exec.CommandContext(ctx, program[0], append(slices.Clone(program[1:]), args...)...)
+		cmd.Dir = dir
+		cmd.Env = env
+		if provider == "cursor" {
+			cmd.Env = append(slices.Clone(env), adapters.CursorProgramEnv(program[0])...)
+		}
+		cmd.Stdin = bytes.NewReader(input)
+		cmd.WaitDelay = 2 * time.Second
+		out, err := cmd.StdoutPipe()
+		if err != nil {
+			return nil, err
+		}
+		defer out.Close()
+		if err := cmd.Start(); err != nil {
+			return nil, err
+		}
+		d, parseErr := adapters.WorkspaceOutput(provider, out)
+		if parseErr != nil {
+			cancel()
+		}
+		if err := errors.Join(parseErr, cmd.Wait()); err != nil {
+			return nil, err
+		}
+		return workspaceReply(req, d, id)
 	}
 	cmd := exec.CommandContext(ctx, program[0], append(slices.Clone(program[1:]), adapters.CodexWorkspaceArgs()...)...)
 	cmd.Dir = dir

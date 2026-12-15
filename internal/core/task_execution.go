@@ -209,7 +209,7 @@ func beginTaskRunTx(machine, tx *sql.Tx, r *TaskRun, t *Task, reservation string
 		var full int
 		var err error
 		if t.AgentHost() != "" {
-			granted, paused, profile, readErr := workspacePolicy(machine, t.Computer)
+			granted, paused, profile, readErr := workspacePolicy(machine, t.Computer, t.Provider)
 			if readErr != nil {
 				return readErr
 			}

@@ -329,7 +329,7 @@ func (s *Store) SetNetwork(broker, self string, peers []NetPeer) error {
 			return err
 		}
 		if was != broker || broker == "" || oldSelf != self {
-			if err := setMeta(tx, "share_workspace_codex", "0"); err != nil {
+			if _, err := tx.Exec(`DELETE FROM meta WHERE key GLOB 'share_workspace_*'`); err != nil {
 				return err
 			}
 			if _, err := tx.Exec(`DELETE FROM shared_chat_pages; DELETE FROM shared_chat_catalog; DELETE FROM shared_chat_readers`); err != nil {

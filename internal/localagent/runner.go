@@ -139,7 +139,11 @@ func BuildSystemPrompt(opts RunOptions, profile EffortProfile) string {
 func (opts RunOptions) splitWorkspace() bool {
 	ep := opts.Snapshot.Endpoint
 	_, id, ok := ParseNetworkEndpointID(ep.ID)
-	return ok && ep.Mode == EndpointModeNetworkProxy && ep.Engine == "codex" && strings.HasPrefix(id, CodexWorkspaceEndpoint)
+	switch ep.Engine {
+	case "codex", "cursor", "claude", "antigravity":
+		return ok && ep.Mode == EndpointModeNetworkProxy && strings.HasPrefix(id, WorkspaceEndpoint(ep.Engine, ""))
+	}
+	return false
 }
 
 func (opts RunOptions) skillRoots() []string {
