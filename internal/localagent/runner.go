@@ -82,7 +82,10 @@ func (opts RunOptions) formatPrompt(brief string, first bool) string {
 	if h := opts.Snapshot.Agent.Harness; h != "" && h != "kotel" {
 		return brief
 	}
-	return "Current task from read_task. Tools are available for this turn. Follow the latest owner_notes, follow_up or answer. A held_report is only a prior draft.\n" + brief
+	if strings.TrimSpace(brief) == "" {
+		return ""
+	}
+	return "The read_task result is already included below. Start with the requested work. Call read_task again only for missing information or newer instructions. Follow the latest owner_notes, follow_up or answer. A held_report is only a prior draft.\n" + brief
 }
 
 func initialOwnerPrompt(brief string) (string, bool) {

@@ -329,3 +329,56 @@ func TestTimedOutCommandRequiresChangedPlan(t *testing.T) {
 		}
 	}
 }
+
+func TestPrefetchedTaskCanStillRefresh(t *testing.T) {
+	sink := &fakeSink{taskText: `{"task":"Check the fixtures","owner_notes":"No writes"}`}
+	opts := RunOptions{Sink: sink}
+	prompt, err := opts.readPrompt(true)
+	if err != nil || !strings.Contains(prompt, "already included") || !strings.HasSuffix(prompt, sink.taskText) {
+		t.Fatalf("first request lost its brief: %s, %v", prompt, err)
+	}
+	tb := NewToolbox(t.TempDir(), true, false, false, sink, time.Minute)
+	for _, tool := range tb.Definitions() {
+		if tool.Function.Name != "read_task" {
+			continue
+		}
+		if strings.Contains(tool.Function.Description, "Call this first") {
+			t.Fatal("unconditional read conflicts with the supplied task")
+		}
+		sink.taskText = `{"owner_notes":"Start with the last fixture"}`
+		out := tb.Execute(context.Background(), ToolCall{Function: ToolFunction{Name: "read_task", Arguments: "{}"}})
+		if out.IsError || out.Output != sink.taskText {
+			t.Fatalf("refresh lost owner notes: %+v", out)
+		}
+		return
+	}
+	t.Fatal("missing task refresh tool")
+}
+
+func TestTaskPromptWhenBriefIsMissingOrExternal(t *testing.T) {
+	for _, messenger := range []bool{false, true} {
+		client := &scriptedClient{turns: []ChatResult{
+			{ToolCalls: []ToolCall{{ID: "read", Type: "function", Function: ToolFunction{Name: "read_task", Arguments: "{}"}}}},
+			{ToolCalls: []ToolCall{{ID: "report", Type: "function", Function: ToolFunction{Name: "report", Arguments: `{"text":"ok"}`}}}},
+		}}
+		opts := RunOptions{
+			Snapshot: TaskSnapshot{Endpoint: EndpointConfig{Model: "mock-model"}},
+			Client:   client, Workspace: t.TempDir(), JournalPath: filepath.Join(t.TempDir(), "log"),
+			Sink: &fakeSink{taskText: "  "}, Messenger: messenger,
+		}
+		if _, err := Run(context.Background(), opts); err != nil {
+			t.Fatal(err)
+		}
+		msgs := client.calls[0].Messages
+		if got := msgs[len(msgs)-1].Content; got != "Begin by calling read_task." {
+			t.Fatalf("missing brief, messenger=%t: %q", messenger, got)
+		}
+	}
+	const brief = `{"task":"Review"}`
+	for _, h := range []string{"opencode", "qwen-code", "pi", "codex-cli"} {
+		opts := RunOptions{Snapshot: TaskSnapshot{Agent: AgentConfig{Harness: h}}}
+		if got := opts.formatPrompt(brief, true); got != brief {
+			t.Fatalf("changed external brief for %s: %q", h, got)
+		}
+	}
+}

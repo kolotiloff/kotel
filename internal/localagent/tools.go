@@ -102,7 +102,7 @@ func (t *Toolbox) Definitions() []ToolDef {
 				Type: "function",
 				Function: ToolFunctionDef{
 					Name:        "read_task",
-					Description: "Read your Kotel task brief, project folder and any owner notes. Call this first.",
+					Description: "Read the Kotel task brief, project folder and latest owner notes when missing or when you need an update. If the brief is already provided, start working directly.",
 					Parameters:  json.RawMessage(`{"type":"object","properties":{"include_task":{"type":"boolean","description":"Also return the original task text on a resumed run"}},"additionalProperties":false}`),
 				},
 			},

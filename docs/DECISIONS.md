@@ -2264,3 +2264,7 @@ Use the same command labels and highlighting as cloud tools. Keep per-action mea
 ## D-511 — Refresh workspace observations after a command (T-510)
 
 2026-12-16. A shell command can create or modify files even when it fails. After execution or a command timeout, reset only the repeat counts for file reads, directory listings and text searches. Retain the separate command counts, timeout blocks and verification requirements. Avoid claims about unchanged files based solely on the absence of a harness edit.
+
+## D-512 — Reuse the supplied task brief in the built-in loop (T-510)
+
+2026-12-16. When the initial message already includes the result of reading the task, tell the model it can proceed. Keep the tool available for missing information and later owner notes. Whitespace alone is an absent brief and takes the existing initial read path. Preserve the normal owner chat extraction and external CLI inputs. [Verification](reports/2026-12-16-t510-streams.md#supplied-task-instructions).
