@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-16 — T-510, T-494 and T-513 — Delivered answers and Mac replacement
+
+Codex, draft #406, D-505. Preserve accepted report text on empty turns, check explicit CLI phases and distinguish paired 502 errors. [Source trials](reports/2026-12-16-t510-delivery.md) include a wrong transcription, three fresh allocation checks and delayed wakeups during window replacement. Both installations remain on 336.
+
 ## 2026-12-16 — T-487, T-498 and T-515 — Paired 336 and Windows timing
 
 Codex, draft #406. [Delivery and command checks](reports/2026-12-16-t515-adapters.md#private-paired-update-and-six-commands-on-windows) on 336. The Windows preparation test could complete within one clock tick. Make the failure measurable and check the exact error. Runtime timing is unchanged.

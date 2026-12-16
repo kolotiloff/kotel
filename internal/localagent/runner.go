@@ -222,11 +222,17 @@ func buildSystemPrompt(opts RunOptions, profile EffortProfile, skillsBlock strin
 		}
 	}
 	b.WriteString("\nFollow the requested output format exactly. Base your answer on tool results. For file changes, use the editing tools. Printing a tool call or file contents in the reply does not write a file. Verify changes before claiming success.")
+	if opts.Sink != nil && !opts.Benchmark {
+		if opts.OwnerChat {
+			b.WriteString("\nFor a result-only request, reply directly with the requested answer unless the task requires a report.")
+		}
+		b.WriteString("\nIf you call report, put the complete answer in report.text. For an answer-only request send just the text field. Optional fields add visible lines to the reply.")
+	}
 	if !opts.Benchmark {
 		b.WriteString("\nFor multi-step work, briefly tell the user what you are checking and share concrete findings as you go, in their language. Do not expose private reasoning. Prefer narrow searches. If a scan stops early, change the scope or method. A later user message can redirect the task.")
 	}
 	if !opts.Benchmark && !opts.Snapshot.Agent.ReadOnly && !(opts.splitWorkspace() && !opts.FullAccess) {
-		b.WriteString("\nFor computations, bound loops, check invariants and verify the result by a different method or a small hand-checkable case. If checks disagree, isolate the first difference. Once verified, report promptly.")
+		b.WriteString("\nFor computations, bound loops, check invariants and verify the result by a different method or a small hand-checkable case. If checks disagree, isolate the first difference. When calculating an exact answer, print it in the requested final format and copy that verified result without reformatting. Report promptly.")
 	}
 	if opts.Snapshot.Agent.ReadOnly {
 		b.WriteString("\nYou are running in strict read-only mode: do not attempt to modify files or run shell commands.")
@@ -740,6 +746,11 @@ stepLoop:
 			}
 
 			if outcome.Terminal {
+				// A report-only turn has no assistant text. Keep its accepted
+				// body as the final answer instead of an earlier progress note.
+				if outcome.reportText != "" && strings.TrimSpace(parsed.Text) == "" {
+					finalText = outcome.reportText
+				}
 				emit(Event{Type: "completed", Model: model, Text: finalText, Usage: &totalUsage})
 				return RunResult{
 					SessionID:       sessionID,

@@ -34,11 +34,12 @@ type TaskSink interface {
 
 // ToolOutcome is the result of executing one tool call.
 type ToolOutcome struct {
-	Output   string
-	IsError  bool
-	Terminal bool // true after report, ask or ask_owner
-	Summary  string
-	Detail   string // Bounded activity metadata only, never tool output.
+	Output     string
+	IsError    bool
+	Terminal   bool   // true after report, ask or ask_owner
+	reportText string // Set only after the sink accepts a report.
+	Summary    string
+	Detail     string // Bounded activity metadata only, never tool output.
 }
 
 // Toolbox holds workspace state and enforces read-only and path policies.
@@ -110,7 +111,7 @@ func (t *Toolbox) Definitions() []ToolDef {
 				Function: ToolFunctionDef{
 					Name:        "report",
 					Description: "Finish the task and send the final report (at most 8 short lines). Ends this run.",
-					Parameters:  json.RawMessage(`{"type":"object","properties":{"text":{"type":"string","description":"Concise report of what was done and verified"},"changes":{"type":"string","description":"Commit, branch or summary of changed files"},"tests":{"type":"string","description":"Tests or checks run and their outcome"},"files":{"type":"array","items":{"type":"string"},"description":"Relevant project-relative file paths"},"images":{"type":"array","maxItems":4,"items":{"type":"string"},"description":"Attach requested PNG, JPEG, GIF or WebP images using project-relative paths, up to 5 MB each"}},"required":["text"],"additionalProperties":false}`),
+					Parameters:  json.RawMessage(`{"type":"object","properties":{"text":{"type":"string","description":"Complete answer in the requested format. For result-only requests, omit optional commentary and check summaries."},"changes":{"type":"string","description":"Commit, branch or summary of changed files"},"tests":{"type":"string","description":"Optional verification summary for changes. Omit for answer-only requests."},"files":{"type":"array","items":{"type":"string"},"description":"Relevant project-relative file paths"},"images":{"type":"array","maxItems":4,"items":{"type":"string"},"description":"Attach requested PNG, JPEG, GIF or WebP images using project-relative paths, up to 5 MB each"}},"required":["text"],"additionalProperties":false}`),
 				},
 			},
 			ToolDef{
@@ -385,7 +386,7 @@ func (t *Toolbox) execReport(raw string) ToolOutcome {
 	if err := t.Sink.Report(in.Text, in.Changes, in.Tests, in.Files, in.Images); err != nil {
 		return ToolOutcome{Output: err.Error(), IsError: true}
 	}
-	return ToolOutcome{Output: `{"ok":true}`, Terminal: true, Summary: "report"}
+	return ToolOutcome{Output: `{"ok":true}`, Terminal: true, Summary: "report", reportText: strings.TrimSpace(in.Text)}
 }
 
 func (t *Toolbox) execAsk(raw string, owner bool) ToolOutcome {

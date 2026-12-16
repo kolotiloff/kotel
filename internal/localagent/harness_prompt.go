@@ -54,6 +54,9 @@ func externalPrompt(opts RunOptions, history []Message, user string) (string, er
 		user = exercise
 		b.WriteString("Submit the requested JSON by calling the " + tool + " tool to create answer.json in the current working directory. Use the exact directory from your environment. A chat reply alone is not a submission. After the write succeeds, reply briefly.\n")
 	}
+	if (opts.OwnerChat || opts.Sink != nil) && !opts.Benchmark && !opts.Messenger {
+		b.WriteString("Include all requested results in the final reply in the requested format. Intermediate messages and tool outputs are not part of the reply.\n")
+	}
 	if reportAttachments(opts) {
 		b.WriteString("Kotel sends your final reply as the task report. Only when requested, attach up to 4 project images (5 MB each) by adding a final line with KOTEL_IMAGES followed by a JSON array of project-relative paths, e.g. KOTEL_IMAGES [\"out/view.png\"].\n")
 	}

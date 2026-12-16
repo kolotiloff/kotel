@@ -242,7 +242,7 @@ func (s *Supervisor) serveInference(ctx context.Context, n broker.Network, job b
 			sendErr(502, "Сервер модели недоступен")
 			return
 		}
-		sendErr(http.StatusBadGateway, "ошибка обращения к локальному движку: "+err.Error())
+		sendErr(http.StatusBadGateway, "Не удалось подключиться к локальному движку")
 		return
 	}
 	defer resp.Body.Close()
@@ -368,8 +368,15 @@ func (s *Supervisor) handleLoopbackModelProxy(w http.ResponseWriter, r *http.Req
 	} else {
 		resp, err = s.server.DoModelProxy(r.Context(), net, peer, endpointID, r.Method, subpath, body)
 	}
+	writeModelProxyResponse(w, resp, err)
+}
+
+// Only the loopback client needs the distinction. Never copy an origin's
+// diagnostic header or expose transport errors in the response.
+func writeModelProxyResponse(w http.ResponseWriter, resp *http.Response, err error) {
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set(localagent.ModelGatewayHeader, "transport")
 		w.WriteHeader(http.StatusBadGateway)
 		_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"message": modelProxyFailure(err)}})
 		return
@@ -377,6 +384,9 @@ func (s *Supervisor) handleLoopbackModelProxy(w http.ResponseWriter, r *http.Req
 	defer resp.Body.Close()
 	if ct := resp.Header.Get("Content-Type"); ct != "" {
 		w.Header().Set("Content-Type", ct)
+	}
+	if resp.StatusCode == http.StatusBadGateway {
+		w.Header().Set(localagent.ModelGatewayHeader, "upstream")
 	}
 	w.WriteHeader(resp.StatusCode)
 	flusher, canFlush := w.(http.Flusher)

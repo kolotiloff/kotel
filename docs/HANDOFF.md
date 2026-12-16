@@ -8,7 +8,9 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-**Private 336**, f458e51, draft #406. Both hosts confirmed 336. See the [new trial](reports/2026-12-16-t515-adapters.md#private-paired-update-and-six-commands-on-windows). All five histories are archived and checked. Investigate missing values in the built-in short report and the last-number-only external answer. Do not repeat these operations. Windows CI also exposed a same-tick failure in the T-487 timing fixture. The follow-up uses a measurable preparation delay and checks its duration and specific error. No runtime change.
+**T-510, T-494 and T-513**, draft #406, D-505. [Delivery, BFCL and Mac guard checks](reports/2026-12-16-t510-delivery.md). Both installations remain on private 336. Fresh source checks used macOS harnesses and paired Windows inference. Investigate contradictory answers after correct tool output on the held-out route. Verify the new code in the next private paired build, including actual Windows execution and T-498 responsiveness. Check hosted Mac replacement under load. Watch for lookup failures before inference and use the paired 502 classification on new exercises. Do not replay the older failures. The previous external short reply lacks a source trace. Release remains gated.
+
+**Private 336**, f458e51, draft #406. Both hosts confirmed 336. See the [new trial](reports/2026-12-16-t515-adapters.md#private-paired-update-and-six-commands-on-windows). All five histories are archived and checked. See the delivery follow-up above. Do not repeat these operations. Windows CI also exposed a same-tick failure in the T-487 timing fixture. The follow-up uses a measurable preparation delay and checks its duration and specific error. No runtime change.
 
 **T-516**, draft #406, D-504. File models stay configurable before engine installation. The host filters unusable options before network publication. Fresh profiles can pick the first ready model before any saved binding exists. [First-use checks](reports/2026-12-16-t515-adapters.md#first-model). A peer on an older build may still advertise an unavailable model.
 

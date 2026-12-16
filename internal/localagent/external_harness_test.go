@@ -209,7 +209,8 @@ func TestHarnessOnlyFinalStepAndBoundedInput(t *testing.T) {
 	stream := `{"type":"text","part":{"text":"draft"}}
 {"type":"step_finish","part":{"reason":"tool-calls","tokens":{"input":12,"output":3}}}
 {"type":"step_start"}
-{"type":"text","part":{"text":"final"}}
+{"type":"text","part":{"text":"fi"}}
+{"type":"text","part":{"text":"nal"}}
 {"type":"step_finish","part":{"reason":"stop","tokens":{"input":9,"output":4}}}
 `
 	answer, err := harnessOutput(strings.NewReader(stream), "opencode")

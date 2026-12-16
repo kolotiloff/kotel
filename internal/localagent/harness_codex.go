@@ -74,9 +74,9 @@ type codexEvent struct {
 	Type    string
 	Aborted bool
 	Item    struct {
-		ID, Type, Text, Status string
-		CallID                 string `json:"call_id"`
-		ExitCode               *int   `json:"exit_code"`
+		ID, Type, Text, Status, Phase string
+		CallID                        string `json:"call_id"`
+		ExitCode                      *int   `json:"exit_code"`
 	}
 	Usage struct {
 		Input  int64 `json:"input_tokens"`
@@ -117,6 +117,11 @@ func (d *codexDecoder) consume(line []byte, out *harnessOutputState) error {
 		}
 		switch e.Item.Type {
 		case "agent_message":
+			// Older providers omit phase. A completed progress item alone
+			// cannot establish a final answer, even if the turn ended.
+			if e.Item.Phase != "" && e.Item.Phase != "final_answer" {
+				return nil
+			}
 			out.text.Reset()
 			out.text.WriteString(e.Item.Text)
 		case "command_execution", "file_change", "mcp_tool_call":

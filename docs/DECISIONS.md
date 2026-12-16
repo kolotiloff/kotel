@@ -2236,3 +2236,7 @@ Use the same command labels and highlighting as cloud tools. Keep per-action mea
 ## D-504 — Resolve file model engines before offering tasks (T-516)
 
 2026-12-16. A saved engine name alone does not establish availability. The model host resolves the same executable used for loading and advertises only configured choices. Keep incomplete file models editable in Settings. API endpoints use their own server. A first local task can establish a binding at send time without a previously configured provider. Preserve explicit pauses and sharing restrictions.
+
+## D-505 — Distinguish task delivery from progress (T-510)
+
+2026-12-16. Ask for the complete result in the terminal reply. Preserve an explicit current assistant answer. If that turn has no text, an accepted report supplies the answer. Never fill it from a prior progress note, rejected report or raw tool output. Keep optional report fields and attachments intact. An external adapter respects explicit message phases and still requires its own completion evidence. See [delivery checks](reports/2026-12-16-t510-delivery.md).

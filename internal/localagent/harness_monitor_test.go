@@ -176,6 +176,26 @@ func TestHarnessMonitorFinishesAtDone(t *testing.T) {
 	}
 }
 
+func TestPairedFailureSource(t *testing.T) {
+	for _, tc := range []struct {
+		paired       bool
+		status       int
+		origin, want string
+	}{
+		{true, 502, "transport", "Не удалось получить ответ по сети Котла (HTTP 502)"},
+		{true, 502, "upstream", "Сервер в сети Котла вернул ошибку HTTP 502"},
+		{true, 502, "private diagnostic", "Сервер модели вернул ошибку HTTP 502"},
+		{false, 502, "transport", "Сервер модели вернул ошибку HTTP 502"},
+		{true, 503, "transport", "Сервер модели вернул ошибку HTTP 503"},
+	} {
+		resp := &http.Response{StatusCode: tc.status, Header: make(http.Header)}
+		resp.Header.Set(ModelGatewayHeader, tc.origin)
+		if got := harnessHTTPProblem(resp, tc.paired); string(got) != tc.want {
+			t.Errorf("%+v: %s", tc, got)
+		}
+	}
+}
+
 func TestBenchmarkGatewayFailureStopsOnlyTheCLI(t *testing.T) {
 	var hits atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

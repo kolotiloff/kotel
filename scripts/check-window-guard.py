@@ -15,7 +15,9 @@ base.mkdir(exist_ok=True, mode=0o700)
 
 def ready(proc):
     assert select.select([proc.stdout], [], [], 8)[0], "no child"
-    return int(proc.stdout.readline())
+    line = proc.stdout.readline().strip()
+    assert line.isdecimal(), f"no bridge PID from guard (exit={proc.poll()})"
+    return int(line)
 
 
 def gone(pid):

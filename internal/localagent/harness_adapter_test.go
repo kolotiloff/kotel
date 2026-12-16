@@ -124,3 +124,22 @@ func TestHarnessEventFieldsExpire(t *testing.T) {
 		t.Fatal(actions, err)
 	}
 }
+
+func TestCodexMessagePhase(t *testing.T) {
+	const progress = `{"type":"item.completed","item":{"type":"agent_message","phase":"commentary","text":"progress"}}` + "\n"
+	const partial = `{"type":"item.completed","item":{"type":"agent_message","phase":"partial_answer","text":"partial"}}` + "\n"
+	const final = `{"type":"item.completed","item":{"type":"agent_message","phase":"final_answer","text":"answer"}}` + "\n"
+	const legacy = `{"type":"item.completed","item":{"type":"agent_message","text":"answer"}}` + "\n"
+	const done = `{"type":"turn.completed","usage":{"input_tokens":37,"output_tokens":9}}`
+	for _, raw := range []string{progress + partial + final + done, final + progress + done, progress + legacy + done} {
+		got, err := harnessOutput(strings.NewReader(raw), "codex-cli")
+		if err != nil || got.Text != "answer" || got.Usage.PromptTokens != 37 || got.Usage.CompletionTokens != 9 {
+			t.Fatal(got, err)
+		}
+	}
+	for _, raw := range []string{progress + done, partial + done, final, final + `{"type":"turn.failed"}`} {
+		if _, err := harnessOutput(strings.NewReader(raw), "codex-cli"); err == nil {
+			t.Fatalf("accepted incomplete answer %s", raw)
+		}
+	}
+}

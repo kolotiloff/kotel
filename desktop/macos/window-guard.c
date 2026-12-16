@@ -12,9 +12,16 @@
 #include <string.h>
 #include <sys/file.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 extern char **environ;
+
+// Count awake time. On a busy Mac a 50 ms sleep can take much longer,
+// so counting wakeups could keep a replacement waiting past its deadline.
+static uint64_t awake_ns(void) {
+    return clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+}
 
 // A reconnect may overlap the previous bridge's shutdown. A preview and
 // an installed app have separate window locks, just like the Swift shell.
@@ -27,11 +34,14 @@ static int lock_bridge(pid_t owner) {
     if (n < 0 || n >= (int)sizeof path) return -1;
     int fd = open(path, O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0600);
     if (fd < 0) return -1;
-    for (int i = 0; i < 100 && getppid() == owner; ++i) {
+    uint64_t deadline = awake_ns() + 5ULL * 1000000000;
+    while (getppid() == owner && awake_ns() < deadline) {
         if (flock(fd, LOCK_EX | LOCK_NB) == 0) return fd;
+        if (errno == EINTR) continue;
         if (errno != EWOULDBLOCK) break;
         struct pollfd input = {STDIN_FILENO, POLLIN, 0};
-        if (poll(&input, 1, 50) != 0) break;
+        int ready = poll(&input, 1, 50);
+        if (ready > 0 || (ready < 0 && errno != EINTR)) break;
     }
     close(fd);
     return -1;
@@ -68,7 +78,8 @@ static void exit_if_reaped(pid_t child, int flags) {
 }
 
 static void wait_for_exit(pid_t child, int seconds) {
-    for (int i = 0; i < seconds * 20; ++i) {
+    uint64_t deadline = awake_ns() + seconds * 1000000000ULL;
+    while (awake_ns() < deadline) {
         exit_if_reaped(child, WNOHANG);
         usleep(50000);
     }

@@ -922,6 +922,88 @@ func TestOwnerPromptKeepsLatestRequestAndRules(t *testing.T) {
 	}
 }
 
+func TestFinalDeliveryInstructions(t *testing.T) {
+	sink := &fakeSink{}
+	work := t.TempDir()
+	for _, tc := range []struct {
+		name                        string
+		owner, benchmark, messenger bool
+	}{
+		{name: "owner", owner: true}, {name: "worker"},
+		{name: "exercise", benchmark: true}, {name: "messages", messenger: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			opts := RunOptions{Workspace: work, OwnerChat: tc.owner, Sink: sink, Benchmark: tc.benchmark, Messenger: tc.messenger}
+			ordinary := !tc.benchmark && !tc.messenger
+			prompt := buildSystemPrompt(opts, ProfileForEffort("medium", 0, 0), "")
+			if strings.Contains(prompt, "copy that verified result without reformatting") != ordinary {
+				t.Fatal(prompt)
+			}
+			if strings.Contains(prompt, "complete answer in report.text") != ordinary || strings.Contains(prompt, "just the text field") != ordinary {
+				t.Fatal(prompt)
+			}
+			const request = "Return the names in order."
+			for _, h := range ExternalHarnessIDs {
+				opts.Snapshot.Agent.Harness = h
+				got, err := externalPrompt(opts, nil, request)
+				if err != nil || !strings.HasSuffix(got, request) || strings.Contains(got, "all requested results in the final reply") != ordinary || strings.Contains(got, "report.text") {
+					t.Fatal(h, got, err)
+				}
+			}
+		})
+	}
+	tb := NewToolbox(work, false, false, false, sink, time.Second)
+	for _, def := range tb.Definitions() {
+		if def.Function.Name != "report" {
+			continue
+		}
+		var schema struct {
+			Properties map[string]struct{ Description string }
+		}
+		if err := json.Unmarshal(def.Function.Parameters, &schema); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(schema.Properties["text"].Description, "Complete answer in the requested format") {
+			t.Fatal(schema)
+		}
+		result := tb.execReport(`{"text":"Alpha, Beta, Gamma"}`)
+		if !result.Terminal || result.IsError || sink.reported != "Alpha, Beta, Gamma" || sink.tests != "" || sink.changes != "" {
+			t.Fatal(result, sink)
+		}
+		return
+	}
+	t.Fatal("missing report tool")
+}
+
+func TestAcceptedReportCompletesCurrentTurn(t *testing.T) {
+	for _, tc := range []struct{ name, text, want string }{
+		{"report only", "", "Saffron, indigo"},
+		{"separate full answer", "Saffron first, then indigo.", "Saffron first, then indigo."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			work := t.TempDir()
+			sink := &fakeSink{taskText: "List both colors"}
+			client := &scriptedClient{turns: []ChatResult{
+				{Text: "Checking the inputs", ToolCalls: []ToolCall{{ID: "read", Type: "function", Function: ToolFunction{Name: "list_files", Arguments: `{}`}}}},
+				{Text: tc.text, ToolCalls: []ToolCall{{ID: "send", Type: "function", Function: ToolFunction{Name: "report", Arguments: `{"text":"Saffron, indigo","tests":"Checked both"}`}}}},
+			}}
+			var completed []string
+			result, err := Run(context.Background(), RunOptions{
+				Snapshot:  TaskSnapshot{Endpoint: EndpointConfig{Model: "mock-model"}},
+				Workspace: work, JournalPath: filepath.Join(work, "session.jsonl"), Client: client, Sink: sink,
+				Emit: func(e Event) {
+					if e.Type == "completed" {
+						completed = append(completed, e.Text)
+					}
+				},
+			})
+			if err != nil || !result.Completed || result.Steps != 2 || result.FinalText != tc.want || len(completed) != 1 || completed[0] != tc.want || sink.reported != "Saffron, indigo" || sink.tests != "Checked both" {
+				t.Fatal(result, err, completed, sink)
+			}
+		})
+	}
+}
+
 func TestExplicitReportImages(t *testing.T) {
 	sink := &fakeSink{}
 	tb := NewToolbox(t.TempDir(), false, false, false, sink, time.Second)

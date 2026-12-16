@@ -743,6 +743,25 @@ func TestLocalModelDetailsAcrossPairedComputers(t *testing.T) {
 	}
 }
 
+func TestLoopbackModelGatewaySource(t *testing.T) {
+	transport := httptest.NewRecorder()
+	writeModelProxyResponse(transport, nil, &url.Error{Op: "Post", URL: "https://private.invalid/path", Err: io.EOF})
+	if transport.Code != 502 || transport.Header().Get(localagent.ModelGatewayHeader) != "transport" || strings.Contains(transport.Body.String(), "private") {
+		t.Fatal(transport)
+	}
+	for code, source := range map[int]string{200: "", 502: "upstream", 503: ""} {
+		origin := httptest.NewRecorder()
+		origin.Header().Set(localagent.ModelGatewayHeader, "transport")
+		origin.WriteHeader(code)
+		origin.WriteString("payload")
+		got := httptest.NewRecorder()
+		writeModelProxyResponse(got, origin.Result(), nil)
+		if got.Code != code || got.Header().Get(localagent.ModelGatewayHeader) != source || got.Body.String() != "payload" {
+			t.Fatal(got)
+		}
+	}
+}
+
 func TestModelProxyFailureOmitsAddress(t *testing.T) {
 	for cause, want := range map[error]string{
 		io.EOF:                           "Соединение с удалённой моделью прервано",
