@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-16 — T-513 — Mac window ownership
+
+Codex checked CPU on six workstations. On one Mac an unresponsive old bridge outlived its app. After targeted cleanup the live app, bridge and client together used 2.3% of one core over 30 seconds. No other workstation showed comparable load. No server process measurements. On draft #406 the packaged guard passed simulated nonresponse, reconnect, explicit Quit and parent loss with a leaked pipe (5.406 s), real client continuity (1.868 s) and the signed package round trip (20.756 s). Private Mac 333 ran with one guard and one bridge. No public release.
+
 ## 2026-12-15 — T-480, T-493, T-494, T-498 and T-510 — Private 332
 
 Codex checked direct command delivery, history, timing and both short and complete answers for all five runners on draft #406. Removed the bare step block during waits and preserved keyboard focus in statistics. Tested two submission changes in isolation. [Results and limitations](reports/2026-12-15-t510-commands.md). No public release.
