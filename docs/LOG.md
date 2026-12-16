@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-16 — T-513 — Mac comparison
+
+Private 334 passed guard injection (5.519 s), packaged lifecycle (2.033 s) and signed rollback and reinstall (22.286 s). The running Mac used the origin index. Two 60 s samples measured 28.85% and 28.48% of a single core for the client on 333 and 334. The median of 12 window reads changed from 609 to 687 ms. Task count changed during the second sample. No end-to-end improvement established.
+
 ## 2026-12-16 — T-513 — Single-file task lookup
 
 Codex measured a separate source of background CPU time. On the synthetic store, the median batch of 16 mirror lookups fell from 68.98 ms to 0.325 ms with a partial origin index. A regression test reproduced the project-only plan before the fix (6.884 s) and passed on both new and upgraded stores afterward (7.369 s). The full check passed in 1078.830 s. The split catalog already has its own route index.
