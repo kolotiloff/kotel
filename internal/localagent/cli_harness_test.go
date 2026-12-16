@@ -71,7 +71,7 @@ data: {"type":"response.completed","response":{"status":"completed","output":[{"
 	ready := make(chan struct{})
 	close(ready)
 	var events []string
-	m := &harnessMonitor{responses: true, metrics: newSessionMetrics(nil), modelReady: ready, model: "actual", emit: func(e Event) { events = append(events, e.Description) }}
+	m := &harnessMonitor{adapter: HarnessPackages["codex-cli"], metrics: newSessionMetrics(nil), modelReady: ready, model: "actual", emit: func(e Event) { events = append(events, e.Description) }}
 	ep := EndpointConfig{BaseURL: srv.URL + "/v1", APIKey: "private-key"}
 	stop, err := m.start(context.Background(), &ep)
 	if err != nil {
@@ -105,7 +105,7 @@ data: {"type":"response.completed","response":{"status":"completed","output":[{"
 
 func TestCodexDelayedToolEnd(t *testing.T) {
 	var lines []string
-	m := harnessMonitor{responses: true, calls: 1, emit: func(e Event) { lines = append(lines, e.Description) }}
+	m := harnessMonitor{adapter: HarnessPackages["codex-cli"], calls: 1, emit: func(e Event) { lines = append(lines, e.Description) }}
 	m.observe(1, ChatResult{ToolCalls: []ToolCall{{Function: ToolFunction{Name: "exec_command"}}}}, time.Second, "")
 	m.calls = 2
 	m.progress(0, "bash_error", 12*time.Millisecond, "")
@@ -116,7 +116,7 @@ func TestCodexDelayedToolEnd(t *testing.T) {
 
 func TestCodexEarlyThenDelayedToolEnd(t *testing.T) {
 	var lines []string
-	m := harnessMonitor{responses: true, calls: 1, emit: func(e Event) { lines = append(lines, e.Description) }}
+	m := harnessMonitor{adapter: HarnessPackages["codex-cli"], calls: 1, emit: func(e Event) { lines = append(lines, e.Description) }}
 	response := ChatResult{ToolCalls: []ToolCall{{Function: ToolFunction{Name: "exec_command"}}}}
 	m.progress(0, "bash", time.Millisecond, "")
 	m.observe(1, response, time.Second, "")
@@ -141,7 +141,7 @@ func TestCodexDeclineAndNonzeroExit(t *testing.T) {
 {"type":"item.completed","item":{"type":"agent_message","text":"blocked"}}
 {"type":"turn.completed"}`
 	var lines []string
-	m := harnessMonitor{responses: true, calls: 1, emit: func(e Event) { lines = append(lines, e.Description) }}
+	m := harnessMonitor{adapter: HarnessPackages["codex-cli"], calls: 1, emit: func(e Event) { lines = append(lines, e.Description) }}
 	_, err := readHarnessOutput(strings.NewReader(events), "codex-cli", m.progress)
 	if err != nil {
 		t.Fatal(err)

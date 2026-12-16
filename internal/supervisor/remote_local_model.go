@@ -160,11 +160,12 @@ func (s *Supervisor) buildPresenceLocalModels() []broker.PresenceLocalModel {
 		agentsByEP[a.EndpointID] = append(agentsByEP[a.EndpointID], a.ID)
 	}
 	out := make([]broker.PresenceLocalModel, 0, len(eps))
+	resolve := s.engineResolver(nil)
 	for _, ep := range eps {
 		if len(out) >= 32 {
 			break
 		}
-		if ep.Mode == localagent.EndpointModeNetworkProxy {
+		if ep.Mode == localagent.EndpointModeNetworkProxy || (ep.Mode == localagent.EndpointModeManaged && resolve(ep) == "") {
 			continue
 		}
 		rt := s.LocalModelRuntime(ep)
@@ -257,8 +258,9 @@ func (s *Supervisor) networkLocalModels(computerFilter string, includeSelf bool)
 			details[a.ID] = NetworkLocalModelAgent{Name: a.Name, Harness: h}
 			agentsByEP[a.EndpointID] = append(agentsByEP[a.EndpointID], a.ID)
 		}
+		resolve := s.engineResolver(nil)
 		for _, ep := range eps {
-			if ep.Mode == localagent.EndpointModeNetworkProxy {
+			if ep.Mode == localagent.EndpointModeNetworkProxy || (ep.Mode == localagent.EndpointModeManaged && resolve(ep) == "") {
 				continue
 			}
 			rt := s.LocalModelRuntime(ep)

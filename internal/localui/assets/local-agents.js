@@ -578,6 +578,7 @@
 
         const parts = [];
         if (isManaged) {
+          if (ep.engine_missing) parts.push(tr('Движок не установлен'));
           if (ep.share_scope === 'all') parts.push(tr('Сеть и команда'));
           else if (ep.share_scope === 'team') parts.push(tr('Команда'));
           else if (ep.share_scope === 'my_network' || ep.shared_with_network) parts.push(tr('Моя сеть'));
@@ -614,8 +615,9 @@
           sw.setAttribute('role', 'switch');
           sw.setAttribute('aria-checked', String(switchChecked));
           sw.setAttribute('aria-label', (ep.name || 'Модель') + ': загружена в память');
-          sw.title = modelSwitchTitle(isBusy, switchChecked);
-          if (isBusy) sw.disabled = true;
+          const missing = ep.engine_missing && !isLoaded;
+          sw.title = missing ? tr('Движок не установлен') : modelSwitchTitle(isBusy, switchChecked);
+          sw.disabled = !!(isBusy || missing);
           sw.addEventListener('click', () => toggleManagedModel(ep, !isLoaded));
           controls.append(sw);
         }

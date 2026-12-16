@@ -2228,3 +2228,11 @@ Use the same command labels and highlighting as cloud tools. Keep per-action mea
 ## D-502 — Index agent counters and peer routes in single-file queues (T-513)
 
 2026-12-16. Add four indexes after older queues gain the routing columns. Scope agent counts and latest completion by computer, provider and state. Use a separate creation-time range for daily totals, leaving frequently updated usage fields out of both indexes. Include broker and peer when looking up each computer so an unchanged binding can be checked without reading task bodies. Keep the same presence cadence, inbox transactions and split-store routing. [Fixed-load measurements](reports/2026-12-16-t513-window.md) include the additional cost of writing task states.
+
+## D-503 — Give each external CLI a private adapter and per-run decoder (T-515)
+
+2026-12-16. Keep one external process lifecycle in the worker. The registered adapter owns the CLI invocation, submission syntax, private event schema, tool conventions and completion evidence. Installation reads its package requirements from the same registration. Share access checks, conversation history, bounded stream reading, child supervision, telemetry and reporting. Keep broker capability checks independent. The CLI owns its own model loop. Do not treat provider text as process completion. See [adapter checks](reports/2026-12-16-t515-adapters.md).
+
+## D-504 — Resolve file model engines before offering tasks (T-516)
+
+2026-12-16. A saved engine name alone does not establish availability. The model host resolves the same executable used for loading and advertises only configured choices. Keep incomplete file models editable in Settings. API endpoints use their own server. A first local task can establish a binding at send time without a previously configured provider. Preserve explicit pauses and sharing restrictions.

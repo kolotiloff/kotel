@@ -374,6 +374,7 @@ func (s *Supervisor) InstallLocalEngine(ctx context.Context, engineID string) (a
 	if err != nil {
 		return nil, err
 	}
+	s.notifyEndpointChange()
 	return s.LocalAgentsState()
 }
 
@@ -398,6 +399,7 @@ func (s *Supervisor) UninstallLocalEngine(engineID string) (any, error) {
 	if err := os.RemoveAll(managedDir); err != nil {
 		return nil, fmt.Errorf("не удалось удалить движок: %w", err)
 	}
+	s.notifyEndpointChange()
 	return s.LocalAgentsState()
 }
 
@@ -468,6 +470,28 @@ func (s *Supervisor) prepareManagedLocalTask(ctx context.Context, taskID string)
 	return url, release, nil
 }
 
+// Resolve on the model host. Reuse one discovery snapshot for a whole list,
+// and skip filesystem discovery entirely for server-only inventories.
+func (s *Supervisor) engineResolver(engines []LocalEngineInfo) func(localagent.EndpointConfig) string {
+	return func(ep localagent.EndpointConfig) string {
+		if path := strings.TrimSpace(ep.EnginePath); path != "" {
+			if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+				return path
+			}
+			return ""
+		}
+		if engines == nil {
+			engines = s.DiscoverLocalEngines()
+		}
+		for _, eng := range engines {
+			if eng.ID == ep.Engine && eng.State == "installed" {
+				return eng.Path
+			}
+		}
+		return ""
+	}
+}
+
 // LoadLocalModel starts the local inference engine process for a managed model
 // file, waits for /health to become ready, and clears AutoLoadBlocked.
 func (s *Supervisor) LoadLocalModel(ctx context.Context, endpointID string) (any, error) {
@@ -493,15 +517,7 @@ func (s *Supervisor) loadLocalModel(ctx context.Context, endpointID string, auto
 		return nil, fmt.Errorf("файл модели не найден: %s", ep.ModelPath)
 	}
 
-	binPath := strings.TrimSpace(ep.EnginePath)
-	if binPath == "" {
-		for _, eng := range s.DiscoverLocalEngines() {
-			if eng.ID == ep.Engine && eng.State == "installed" && eng.Path != "" {
-				binPath = eng.Path
-				break
-			}
-		}
-	}
+	binPath := s.engineResolver(nil)(ep)
 	if binPath == "" {
 		return nil, fmt.Errorf("движок %s не установлен — установите его в блоке «Движки»", ep.Engine)
 	}

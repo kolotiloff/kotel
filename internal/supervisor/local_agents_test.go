@@ -656,10 +656,22 @@ func TestLocalBenchmarkNativeOptionsAndReplay(t *testing.T) {
 	trial(index[old], "high")
 }
 
+func putEngineFixture(t *testing.T, root, engine, bin string) {
+	t.Helper()
+	dir := filepath.Join(root, "engines", engine)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, exeNames(bin)[0]), []byte("fixture"), 0700); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestLocalModelDetailsAcrossPairedComputers(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	a, b := pairedModelComputers(t, ctx)
+	putEngineFixture(t, b.root, "llama-cpp", "llama-server")
 	ep := localagent.EndpointConfig{ID: "m", Name: "Test", Mode: "managed", Engine: "llama.cpp", ModelPath: "/fixture/private.gguf", MemoryMode: "vram+kv-ram", ShareScope: "my_network"}
 	if err := b.store.SaveLocalEndpoint(ep); err != nil {
 		t.Fatal(err)
@@ -817,6 +829,7 @@ func TestLocalModelOrderAcrossPairedComputers(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	viewer, owner := pairedModelComputers(t, ctx)
+	putEngineFixture(t, owner.root, "llama-cpp", "llama-server")
 	for _, id := range []string{"z", "a", "b"} {
 		if err := owner.store.SaveLocalEndpoint(localagent.EndpointConfig{ID: id, Name: id, Mode: "managed", Engine: "llama.cpp", ModelPath: "/fixture/" + id + ".gguf", ShareScope: "my_network"}); err != nil {
 			t.Fatal(err)
@@ -855,4 +868,75 @@ func TestModelAgentNamesPreserveOrderAndMissingDetails(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatal(got)
 	}
+}
+
+func TestFirstModelEngineInventory(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("HOME", root)
+	t.Setenv("USERPROFILE", root)
+	t.Setenv("PATH", root)
+	db, err := core.Open(filepath.Join(root, dbName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	s := &Supervisor{root: root, store: db}
+	if _, err := s.SaveLocalEndpoint(json.RawMessage(`{"id":"model","name":"First","mode":"managed","engine":"llama.cpp","model_path":"first.gguf","model":"first","share_scope":"all"}`)); err != nil {
+		t.Fatal(err)
+	}
+	check := func(available, bound bool) {
+		t.Helper()
+		state, err := s.LocalAgentsState()
+		if err != nil {
+			t.Fatal(err)
+		}
+		view := state.(LocalAgentsStateView)
+		if len(view.Endpoints) != 1 || view.Endpoints[0].EngineMissing == available || (len(view.Agents) > 0) != bound {
+			t.Fatal(view.Endpoints, view.Agents)
+		}
+		p, err := s.presence()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (len(p.LocalModels) > 0) != available || (len(p.LocalAgents) > 0) != (available && bound) {
+			t.Fatal(p.LocalModels, p.LocalAgents)
+		}
+		for _, a := range p.Agents {
+			if a.Agent == "local" && (len(a.Models) > 0) != (available && bound) {
+				t.Fatal(a.Models)
+			}
+		}
+		models, err := s.ListNetworkLocalModels("self")
+		if err != nil || (len(models) > 0) != available {
+			t.Fatal(models, err)
+		}
+		found := false
+		for _, item := range s.benchmarkParticipants(false) {
+			if item.Local && item.Model == "model" {
+				found = true
+			}
+		}
+		if found != available {
+			t.Fatal("benchmark visibility", found)
+		}
+	}
+	check(false, false)
+	putEngineFixture(t, root, "qwen4-fast", "ninfer-serve")
+	check(false, false)
+	putEngineFixture(t, root, "llama-cpp", "llama-server")
+	check(true, false)
+	if _, err := s.SaveLocalAgent(json.RawMessage(`{"id":"la-first","name":"First","endpoint_id":"model","harness":"kotel"}`)); err != nil {
+		t.Fatal(err)
+	}
+	check(true, true)
+	before := s.localModelsFingerprint()
+	if _, err := s.UninstallLocalEngine("llama.cpp"); err != nil {
+		t.Fatal(err)
+	}
+	if before == s.localModelsFingerprint() {
+		t.Fatal("removal did not invalidate picker")
+	}
+	check(false, true)
+	putEngineFixture(t, root, "llama-cpp", "llama-server")
+	check(true, true)
 }

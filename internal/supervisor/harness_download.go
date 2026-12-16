@@ -59,8 +59,7 @@ func getHarnessRelease(ctx context.Context, pkg, version string) (harnessRelease
 // fixed registry paths. npm handles other dependencies during installation.
 func downloadHarness(ctx context.Context, dir string, rel harnessRelease, report func(int64, int64, string)) ([]string, error) {
 	releases := []harnessRelease{rel}
-	if rel.Name == "opencode-ai" {
-		pkg := localagent.NativeHarnessPackage()
+	if pkg := localagent.HarnessArchive(rel.Name); pkg != "" {
 		if v := rel.Optional[pkg]; buildinfo.IsStable(v) {
 			native, err := getHarnessRelease(ctx, pkg, v)
 			if err != nil {

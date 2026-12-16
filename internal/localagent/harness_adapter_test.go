@@ -1,0 +1,126 @@
+package localagent
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestHarnessAdapterContract(t *testing.T) {
+	streams := map[string]string{
+		"opencode": `{"type":"text","part":{"text":"ok"}}
+{"type":"step_finish","part":{"reason":"stop"}}`,
+		"pi": `{"type":"message_end","message":{"role":"assistant","stopReason":"stop","content":[{"type":"text","text":"ok"}]}}
+{"type":"agent_settled"}`,
+		"codex-cli": `{"type":"item.completed","item":{"type":"agent_message","text":"ok"}}
+{"type":"turn.completed"}`,
+		"qwen-code": `{"type":"result","result":"ok","subtype":"success"}`,
+	}
+	seen := make(map[string]bool)
+	for _, id := range ExternalHarnessIDs {
+		h, ok := HarnessPackages[id]
+		if !ok || seen[id] || h.Name == "" || h.Pkg == "" || h.Bin == "" || h.lineLimit <= 0 || h.harnessAdapter == nil || streams[id] == "" {
+			t.Fatal("incomplete or duplicate registration", id)
+		}
+		seen[id] = true
+		t.Run(id, func(t *testing.T) {
+			t.Parallel()
+			for origin, stream := range streams {
+				answer, err := harnessOutput(strings.NewReader(stream), id)
+				if id == origin {
+					if err != nil || answer.Text != "ok" {
+						t.Fatal(answer, err)
+					}
+				} else if err == nil || answer.Text != "" {
+					t.Fatalf("accepted %s as %s", origin, id)
+				}
+			}
+			for _, tail := range []string{streams[id], "{", `{"type":"error","error":{"message":"PRIVATE"}}`} {
+				answer, err := harnessOutput(strings.NewReader(streams[id]+"\n"+tail), id)
+				if err == nil || answer.Text != "" || strings.Contains(err.Error(), "PRIVATE") {
+					t.Fatalf("unsafe completion %+v, %v", answer, err)
+				}
+			}
+		})
+	}
+	if len(seen) != len(HarnessPackages) || len(streams) != len(seen) {
+		t.Fatal("inconsistent catalog")
+	}
+	for _, id := range []string{"", "kotel", "unknown"} {
+		if _, err := harnessOutput(strings.NewReader(streams["opencode"]), id); !errors.Is(err, unknownHarness) {
+			t.Fatal(id, err)
+		}
+	}
+}
+
+func TestHarnessPerRunToolState(t *testing.T) {
+	// Identical tool IDs in two overlapping sessions must never cross streams.
+	for i := 0; i < 16; i++ {
+		t.Run(fmt.Sprint(i), func(t *testing.T) {
+			t.Parallel()
+			a, b := HarnessPackages["qwen-code"].newDecoder(), HarnessPackages["qwen-code"].newDecoder()
+			var actions []string
+			out := harnessOutputState{progress: func(_ int, action string, _ time.Duration, _ string) { actions = append(actions, action) }}
+			for _, step := range []struct {
+				decoder harnessDecoder
+				event   string
+			}{
+				{a, `{"type":"assistant","message":{"content":[{"type":"tool_use","id":"same","name":"read_file"}]}}`},
+				{b, `{"type":"assistant","message":{"content":[{"type":"tool_use","id":"same","name":"write_file"}]}}`},
+				{a, `{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"same"}]}}`},
+				{b, `{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"same","is_error":true}]}}`},
+			} {
+				if err := step.decoder.consume([]byte(step.event), &out); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if strings.Join(actions, ",") != "read,start,write_error,start" {
+				t.Fatal(actions)
+			}
+		})
+	}
+}
+
+func TestHarnessReverseCommandConfirmation(t *testing.T) {
+	const upstream = `data: {"type":"response.completed","response":{"status":"completed","output":[{"type":"function_call","name":"exec_command","call_id":"private-A"},{"type":"function_call","name":"exec_command","call_id":"private-B"}]}}
+`
+	const cli = `{"type":"item.completed","item":{"id":"i2","call_id":"private-B","type":"command_execution","exit_code":1}}
+{"type":"item.completed","item":{"id":"i1","call_id":"private-A","type":"command_execution","exit_code":0}}
+{"type":"item.completed","item":{"type":"agent_message","text":"ok"}}
+{"type":"turn.completed"}`
+	result, err := decodeHarnessResponses(strings.NewReader(upstream), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, early := range []bool{false, true} {
+		var events []string
+		m := harnessMonitor{adapter: HarnessPackages["codex-cli"], calls: 1, emit: func(e Event) { events = append(events, e.Description) }}
+		if !early {
+			m.observe(1, result, time.Second, "")
+		}
+		if _, err := readHarnessOutput(strings.NewReader(cli), "codex-cli", m.progress); err != nil {
+			t.Fatal(err)
+		}
+		if early {
+			m.observe(1, result, time.Second, "")
+		}
+		joined := strings.Join(events, ",")
+		if len(m.pendingTools) != 0 || len(m.earlyTools) != 0 || len(events) != 4 || !strings.Contains(joined, "bash_error::slot=1") || strings.Contains(joined, "private") {
+			t.Fatal(events)
+		}
+	}
+}
+
+func TestHarnessEventFieldsExpire(t *testing.T) {
+	const cli = `{"type":"item.completed","item":{"type":"command_execution","call_id":"one","exit_code":1}}
+{"type":"item.completed","item":{"type":"command_execution"}}
+{"type":"item.completed","item":{"type":"agent_message","text":"ok"}}
+{"type":"turn.completed"}`
+	var actions []string
+	_, err := readHarnessOutput(strings.NewReader(cli), "codex-cli", func(_ int, action string, _ time.Duration, id string) { actions = append(actions, action+"/"+id) })
+	if err != nil || strings.Join(actions, ",") != "bash_error/one,bash/" {
+		t.Fatal(actions, err)
+	}
+}

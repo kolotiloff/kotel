@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -370,8 +371,31 @@ func (s *Supervisor) presence() (broker.Presence, error) {
 				epByID[ep.ID] = ep
 			}
 		}
+		// Do not advertise saved selectors for a file model omitted by the host.
+		// Keep the saved settings intact for when its engine becomes available.
+		published := make(map[string]bool, len(p.LocalModels))
+		for _, m := range p.LocalModels {
+			published[m.ID] = true
+		}
+		hidden := make(map[string]bool)
 		for _, la := range localAgents {
-			if la.Disabled {
+			ep := epByID[la.EndpointID]
+			if ep.Mode == localagent.EndpointModeManaged && !published[ep.ID] {
+				hidden[la.ID] = true
+			}
+		}
+		if len(hidden) != 0 {
+			for i, provider := range p.Agents {
+				if provider.Agent == "local" {
+					p.Agents[i].Models = slices.DeleteFunc(slices.Clone(provider.Models), func(selector string) bool {
+						id, _, _ := strings.Cut(selector, "[")
+						return hidden[id]
+					})
+				}
+			}
+		}
+		for _, la := range localAgents {
+			if la.Disabled || hidden[la.ID] {
 				continue
 			}
 			if len(p.LocalAgents) >= 32 {

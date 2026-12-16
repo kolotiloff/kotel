@@ -30,7 +30,7 @@ const assets=path.resolve(__dirname,'../internal/localui/assets');
         return route.fulfill({json});
       }
       if(p.startsWith('/api/')){
-        const json={'/api/window':{project:'',projects:[],agents:[],tasks:[],shared:[],tasks_enabled:true},
+        const json={'/api/window':{computer_name:'Laptop',project:'',projects:[],agents:[],tasks:[],shared:[],tasks_enabled:true},
           '/api/agent-setup-status':[],'/api/discovery':{agents:[]},'/api/task-metadata-notices':{ok:true,result:[]}}[p]||{ok:true};
         return route.fulfill({json});
       }
@@ -51,6 +51,7 @@ const assets=path.resolve(__dirname,'../internal/localui/assets');
     await page.click('#settings-open');
     await page.click('.am-settings-nav [data-tab=server]');
     await page.locator('#member-joined').waitFor();
+    assert.equal(await page.getByRole('textbox',{name:'Название компьютера',exact:true}).inputValue(),'Laptop');
     const poll=async()=>{
       const request=page.waitForRequest(req=>req.url().endsWith('/api/server'));
       // The startup poll may still be sending its response. Wait until a
@@ -71,6 +72,7 @@ const assets=path.resolve(__dirname,'../internal/localui/assets');
     release();
     await page.locator('#team-link-status').getByText('Подключено',{exact:true}).waitFor({timeout:2000});
     assert.equal(teamReads,1);
+    assert.equal(await page.getByRole('textbox',{name:'Название сети',exact:true}).inputValue(),'Fixture');
     await page.click('#team-tab-local');
     await poll();
     await page.waitForFunction(()=>document.querySelector('#team-link-status').textContent==='Проверяем…');

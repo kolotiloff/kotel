@@ -1,0 +1,17 @@
+host,participant_id,case_id,status,elapsed_ms,steps,input_tokens,cached_input_tokens,output_tokens,verifier_note,request_ms,first_delta_ms,after_first_delta_ms,other_ms,observed,repeats
+windows,kotel,multiple_54,error,457,0,0,0,0,,0,0,0,457,,0
+windows,kotel,parallel_multiple_61,passed,2450,1,935,399,252,4/4 checks,1732,1153,579,718,write_file,0
+windows,kotel,simple_python_146,passed,1990,1,689,399,79,1/1 checks,1132,862,270,858,write_file,0
+windows,kotel,parallel_66,passed,2445,1,691,512,303,3/3 checks,1671,766,905,774,write_file,0
+windows,codex-cli,multiple_54,passed,7952,2,20154,17793,257,1/1 checks,6445,5636,809,1507,exec_command reply,0
+windows,codex-cli,parallel_multiple_61,passed,5857,2,20475,17977,178,4/4 checks,4392,3930,462,1465,exec_command reply,0
+windows,codex-cli,simple_python_146,passed,5304,2,19922,17647,70,1/1 checks,3843,3841,2,1461,exec_command reply,0
+windows,codex-cli,parallel_66,passed,7037,2,20118,17840,260,3/3 checks,4893,4118,775,2144,exec_command reply,0
+mac,kotel,multiple_54,passed,11338,2,1528,737,641,1/1 checks,11337,1836,9501,1,reply write_file,0
+mac,kotel,parallel_multiple_61,failed,16277,2,1953,1404,970,malformed result json at byte 88,16275,999,15276,2,reply write_file,0
+mac,kotel,simple_python_146,passed,17213,2,1368,1158,927,1/1 checks,17212,555,16657,1,reply write_file,0
+mac,kotel,parallel_66,passed,24291,2,1389,1160,1288,3/3 checks,24289,599,23690,2,reply write_file,0
+mac,codex-cli,multiple_54,passed,50977,3,22184,15177,1605,1/1 checks,49875,15539,34336,1102,write_stdin exec_command reply,0
+mac,codex-cli,parallel_multiple_61,passed,32147,3,22129,19679,1213,4/4 checks,31366,5908,25458,781,write_stdin exec_command reply,0
+mac,codex-cli,simple_python_146,passed,13534,2,13550,11467,386,1/1 checks,12860,5028,7832,674,exec_command reply,0
+mac,codex-cli,parallel_66,passed,29634,3,21005,18878,1080,3/3 checks,28785,5263,23522,849,write_stdin exec_command reply,0

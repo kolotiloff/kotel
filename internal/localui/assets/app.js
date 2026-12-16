@@ -525,8 +525,10 @@ window.kotelWindowReady=(async () => {
         if(routes){
           if(rendered.has(routes))return;
           rendered.add(routes);
-          const order=['kotel','opencode','qwen-code','pi','codex-cli'];
-          const rank=i=>order.indexOf(select.options[i].localRoute.harness);
+          const rank=i=>{
+            const pos=harnessOrder.indexOf(select.options[i].localRoute.harness);
+            return pos<0?harnessOrder.length:pos;
+          };
           routes.sort((a,b)=>rank(a)-rank(b));
           index=routes.find(i=>select.options[i].selected)??routes[0];
         }
@@ -939,15 +941,14 @@ window.kotelWindowReady=(async () => {
     const size=ep?.effective_context_window||ep?.context_window;
     return tr('Контекстное окно')+' — '+(size>0?tokensFull(size):tr('Нет данных'));
   }
+  // The menu and captions share the same fallback catalog for older peers.
+  const harnessLabels=new Map([
+    ['kotel','Kotel Harness'],['opencode','OpenCode'],['qwen-code','Qwen Code'],
+    ['pi','Pi'],['codex-cli','Codex CLI']
+  ]);
+  const harnessOrder=[...harnessLabels.keys()];
   function harnessLabel(id){
-    switch(id){
-      case 'kotel':return 'Kotel Harness';
-      case 'opencode':return 'OpenCode';
-      case 'qwen-code':return 'Qwen Code';
-      case 'pi':return 'Pi';
-      case 'codex-cli':return 'Codex CLI';
-      default:return tr('Нет данных');
-    }
+    return harnessLabels.get(id)??tr('Нет данных');
   }
   const localAgentDetails=new Map();
   let modelEndpoints=new Map();
@@ -2262,11 +2263,11 @@ window.kotelWindowReady=(async () => {
   function renamePeerComputer(peer){
     const field=el('input');
     field.type='text';field.value=peer.name||'';field.maxLength=64;
-    field.setAttribute('aria-label',tr('Имя компьютера'));
+    field.setAttribute('aria-label',tr('Название компьютера'));
     askConfirm(tr('Переименовать компьютер'),tr('Идентификатор компьютера и его задачи сохранятся.'),tr('Сохранить'),async()=>{
       const next=field.value.trim();
       if(!next||next===peer.name)return;
-      await serverAction({action:'rename-device',device:peer.id,name:next},networkActionSection(),tr('Имя компьютера обновлено.'));
+      await serverAction({action:'rename-device',device:peer.id,name:next},networkActionSection(),tr('Название компьютера обновлено.'));
     },true);
     $('confirm-text').append(field);field.select();
     field.addEventListener('keydown',event=>{
@@ -4301,13 +4302,22 @@ window.kotelWindowReady=(async () => {
     else node.append(svgIcon(icon),el('span',label));
     node.title=detail;
   }
+  function draftEndpointVisible(ep){
+    return !ep.engine_missing&&(!ep.computer||(sharedModel(ep)&&ep.online!==false));
+  }
   function taskDraftComputers(name){
     const local={id:'',name:computerName('local'),agents:view?.agents||[]};
+    // The first binding is saved at send time. The picker must also work
+    // before that, without overriding an explicitly paused local provider.
+    const firstModel=installedHarnesses.length&&!local.agents.some(a=>a.agent==='local')&&
+      [...modelEndpoints.values()].some(draftEndpointVisible);
     return [...((view?.projects||[]).find(p=>p.name===name)?.folder&&!['queued','updating'].includes(view.local_update?.state)?[local]:[]),
       ...(server?.peers||[]).filter(p=>peerFresh(p)&&!p.update_pending&&p.ready?.accept!==false&&!p.ready?.launcher_disabled&&
         (!Array.isArray(p.ready?.projects)||p.ready.projects.includes(name))),
       ...teamPeers().filter(p=>server?.team_assignments_enabled&&teamOnline(p)&&(p.project===name||p.projects?.includes(name))&&p.models?.length)
-        .map(p=>({...p,agents:[{agent:'claude',models:p.models}]}))].filter(p=>p.agents?.some(a=>!a.paused&&!a.cli_missing)||(!p.id&&installedHarnesses.length&&[...modelEndpoints.values()].some(ep=>teamSource(ep.computer)&&sharedModel(ep)))||networkCloudChoices(p).some(([, ,blocked])=>!blocked));
+        .map(p=>({...p,agents:[{agent:'claude',models:p.models}]}))].filter(p=>
+          p.agents?.some(a=>!a.paused&&!a.cli_missing)||(!p.id&&firstModel)||
+          networkCloudChoices(p).some(([, ,blocked])=>!blocked));
   }
   // Menu order is a presentation choice. Keep custom IDs and saved defaults intact.
   const modelFamilies=['auto','composer','grok','luna','terra','sol','astra','haiku','sonnet','opus','fable','argon','hydrogen','carbon','neon'];
@@ -4415,6 +4425,7 @@ window.kotelWindowReady=(async () => {
     }
     const pairKey=(endpoint,harness)=>JSON.stringify([endpoint,harness]);
     const add=(selector,ag,ep)=>{
+      if(forDraft&&ep?.engine_missing)return;
       const state=forDraft&&draftRuntime(ep);
       const unavailable=['unloaded','loading','unloading','error','private','offline'].includes(state);
       const suffix=state==='private'?tr(' (доступ для «Моей сети» выключен)'):
@@ -4453,7 +4464,7 @@ window.kotelWindowReady=(async () => {
     }
     if(!computer.id&&forDraft){
       for(const [endpoint,ep] of modelEndpoints){
-        if(ep.computer&&(!sharedModel(ep)||ep.online===false))continue;
+        if(!draftEndpointVisible(ep))continue;
         for(const harness of installedHarnesses){
           const pair=pairKey(endpoint,harness);
           if(pairs.has(pair))continue;
@@ -9082,13 +9093,13 @@ window.kotelWindowReady=(async () => {
       title.id='agents-roster-title';
       const check=iconButton(tr('Проверить обновления CLI'),['M20 4v6h-6m6 0a8 8 0 1 0 0 4'],false,checkCLIReleases);
       check.id='cli-check-updates';
-      title.append(el('span',tr('Доступные агенты')),check);
+      title.append(el('span',tr('Агенты')),check);
       roster.setAttribute('aria-labelledby',title.id);
       roster.append(title);
       live.replaceChildren(roster);
       live.dataset.localGroups='';
     }
-    roster.firstElementChild.firstElementChild.textContent=tr('Доступные агенты');
+    roster.firstElementChild.firstElementChild.textContent=tr('Агенты');
     $('cli-check-updates').disabled=cliChecking||cliUpdating.size>0;
     for(const provider of Object.keys(names)){
       if(provider==='local')continue;
@@ -10676,10 +10687,10 @@ window.kotelWindowReady=(async () => {
     if(!paired)server.host.open_invitations=[...(server.host.open_invitations||[]),code.id];
   }
   async function connectServer(){
-    // The computer joins under its one name, «Имя в сети».
+    // Use the same computer name when joining a network.
     const code=$('member-code').value.trim(),name=$('computer-name').value.trim()||view?.computer_name||'';
     if(!code){note('member',tr('Вставьте код приглашения.'),true);return;}
-    if(!name){note('member',tr('Укажите имя в сети.'),true);return;}
+    if(!name){note('member',tr('Укажите название компьютера.'),true);return;}
     if(await serverAction({action:'connect',code,name},'member',''))$('member-code').value='';
   }
   // «Новый проект» opens a dialog; the current project is set up on its own
@@ -12149,8 +12160,7 @@ window.kotelWindowReady=(async () => {
   $('invite-copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('invite-code').textContent);copyState('done');}catch(_){copyState('failed');}});
   $('member-connect').addEventListener('click',connectServer);
   $('computer-name').addEventListener('input',e=>{e.target.dataset.edited='1';renderServer();});
-  // «Имя в сети» saves by itself when the field is left or Enter is pressed;
-  // only an error is shown.
+  // Save the computer name on blur or Enter and show only errors.
   async function renameComputer(){const cn=$('computer-name'),name=cn.value.trim();if(!name||name===view?.computer_name||!cn.dataset.edited)return;if(await serverAction({action:'rename',name},'computer','')){delete cn.dataset.edited;await refresh();renderServer();}}
   $('computer-name').addEventListener('change',renameComputer);
   $('computer-name').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();renameComputer();}});

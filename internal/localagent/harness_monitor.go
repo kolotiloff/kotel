@@ -24,7 +24,7 @@ import (
 type harnessMonitor struct {
 	mu                  sync.Mutex
 	calls               int
-	responses           bool
+	adapter             harnessPackage
 	ownerCommands       bool
 	pendingTools        []harnessTool
 	earlyTools          []harnessTool
@@ -166,11 +166,10 @@ func (m *harnessMonitor) observe(step int, result ChatResult, elapsed time.Durat
 	} else if tool {
 		slots := map[string]int{}
 		for i, tc := range result.ToolCalls {
-			kind, args := harnessToolDetails(tc.Function)
-			// Codex polls a running process through write_stdin. Its event
-			// stream completes commands, not these follow-up requests. Keep
-			// them out of the command queue and never expose stdin or IDs.
-			if m.responses && tc.Function.Name == "write_stdin" {
+			kind, args := m.adapter.toolDetails(tc.Function)
+			// A poll belongs to the original command. Never expose its input or
+			// let it take a confirmation slot from the next command.
+			if kind == "stdin" {
 				if i == 0 {
 					action = "stdin"
 				}
@@ -213,21 +212,6 @@ func (m *harnessMonitor) observe(step int, result ChatResult, elapsed time.Durat
 		m.journalErr = m.journal.append(JournalEntry{Kind: "step_telemetry", StepTelemetry: &st})
 	}
 	m.emit(Event{Type: "usage", Model: m.model, Usage: &u, Telemetry: snapshot})
-}
-
-// Qwen Code can defer tool definitions. Unwrap them on both sides
-// of the proxy so confirmations match the action seen by the CLI.
-func harnessToolDetails(f ToolFunction) (string, string) {
-	if f.Name == "tool_call" {
-		var wrapped struct {
-			Name      string
-			Arguments json.RawMessage
-		}
-		if json.Unmarshal([]byte(f.Arguments), &wrapped) == nil {
-			return harnessAction(wrapped.Name), string(wrapped.Arguments)
-		}
-	}
-	return harnessAction(f.Name), f.Arguments
 }
 
 // Keep the compact description usable by older clients and non-owner feeds.
@@ -335,7 +319,7 @@ func (m *harnessMonitor) start(ctx context.Context, ep *EndpointConfig) (func(),
 	}
 	srv := &http.Server{ReadHeaderTimeout: 10 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}
 	route := "/chat/completions"
-	if m.responses {
+	if m.adapter.responses {
 		route = "/responses"
 	}
 	srv.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -417,7 +401,7 @@ func (m *harnessMonitor) start(ctx context.Context, ep *EndpointConfig) (func(),
 		// Tee, without replaying or re-encoding bytes, including tool arguments.
 		source := io.TeeReader(resp.Body, dest)
 		var result ChatResult
-		if m.responses {
+		if m.adapter.responses {
 			result, err = decodeHarnessResponses(source, started)
 		} else if strings.Contains(strings.ToLower(ct), "application/json") {
 			result, err = decodeNonStreamingResponse(source, started, StreamCallbacks{})

@@ -10,7 +10,6 @@ import (
 
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
-	"golang.org/x/sys/cpu"
 )
 
 // NodeTool also covers desktop launches without the user's shell PATH.
@@ -34,43 +33,47 @@ func NodeTool(name string) string {
 // ExternalHarnessIDs is also the display order in settings and benchmarks.
 var ExternalHarnessIDs = []string{"opencode", "qwen-code", "pi", "codex-cli"}
 
-var HarnessPackages = map[string]struct{ Name, Pkg, Bin string }{
-	"opencode":  {"OpenCode", "opencode-ai", "opencode"},
-	"qwen-code": {"Qwen Code", "@qwen-code/qwen-code", "qwen"},
-	"pi":        {"Pi", "@earendil-works/pi-coding-agent", "pi"},
-	"codex-cli": {"Codex CLI", "@openai/codex", "codex"},
+// The same registration drives discovery, activation and runtime selection.
+// Entries are immutable. Each invocation gets a new event decoder.
+type harnessPackage struct {
+	Name, Pkg, Bin                  string
+	MinimumNode, VersionPrefix      string
+	ProbeEnv                        []string
+	nativePackage                   func() string
+	nativePlaceholder               string
+	responses, includeProjectSkills bool
+	pathHint                        func(mode, dir string) string
+	lineLimit                       int
+	classifyTool                    func(ToolFunction) (string, string)
+	harnessAdapter
 }
 
-// NativeHarnessPackage selects the same platform archive at download and
-// launch. Recent packages ship a placeholder in the wrapper. Do not run
-// lifecycle scripts to replace it.
-func NativeHarnessPackage() string {
-	arch := runtime.GOARCH
-	if arch == "amd64" {
-		arch = "x64"
-	}
-	name := "opencode-" + runtime.GOOS + "-" + arch
-	if arch == "x64" && !cpu.X86.HasAVX2 {
-		name += "-baseline"
-	}
-	if runtime.GOOS == "linux" {
-		loader := map[string]string{"x64": "x86_64", "arm64": "aarch64"}[arch]
-		if _, err := os.Stat("/lib/ld-musl-" + loader + ".so.1"); err == nil {
-			name += "-musl"
+var HarnessPackages = map[string]harnessPackage{
+	"opencode":  openCodePackage,
+	"qwen-code": qwenPackage,
+	"pi":        piPackage,
+	"codex-cli": codexPackage,
+}
+
+// Optional archives come only from the registered package, never an
+// arbitrary dependency supplied by the manifest.
+func HarnessArchive(pkg string) string {
+	for _, h := range HarnessPackages {
+		if pkg == h.Pkg && h.nativePackage != nil {
+			return h.nativePackage()
 		}
 	}
-	return name
+	return ""
 }
 
-func nativeHarnessEntry(root, version string) string {
-	name := NativeHarnessPackage()
+func nativeHarnessEntry(root, version, name, bin string) string {
 	dir := filepath.Join(root, "node_modules", name)
 	var pkg struct{ Name, Version string }
 	data, err := os.ReadFile(filepath.Join(dir, "package.json"))
 	if err != nil || json.Unmarshal(data, &pkg) != nil || pkg.Name != name || pkg.Version != version {
 		return ""
 	}
-	bin := "opencode"
+
 	if runtime.GOOS == "windows" {
 		bin += ".exe"
 	}
@@ -112,7 +115,7 @@ func PrivateNodeTools(root string) (string, string) {
 // HarnessProgram is shared by the pre-activation probe and the real runner.
 // Its entry must come from InspectHarness or ResolveHarness.
 func HarnessProgram(root, id, entry string) []string {
-	if id == "opencode" && filepath.Base(filepath.Dir(filepath.Dir(entry))) == NativeHarnessPackage() {
+	if native := HarnessPackages[id].nativePackage; native != nil && filepath.Base(filepath.Dir(filepath.Dir(entry))) == native() {
 		return []string{entry}
 	}
 	if node, _ := PrivateNodeTools(root); node != "" {
@@ -149,8 +152,8 @@ func InspectHarness(root, id string) (string, string) {
 		}
 		entry = bins[h.Bin]
 	}
-	if id == "opencode" && filepath.ToSlash(filepath.Clean(entry)) == "bin/opencode.exe" {
-		if native := nativeHarnessEntry(root, pkg.Version); native != "" {
+	if h.nativePackage != nil && filepath.ToSlash(filepath.Clean(entry)) == h.nativePlaceholder {
+		if native := nativeHarnessEntry(root, pkg.Version, h.nativePackage(), h.Bin); native != "" {
 			return pkg.Version, native
 		}
 		return "", ""

@@ -33,7 +33,7 @@ func TestHarnessMonitorStream(t *testing.T) {
 	}))
 	defer server.Close()
 	var events []Event
-	m := &harnessMonitor{window: 4096, metrics: newSessionMetrics(nil), emit: func(e Event) { events = append(events, e) }}
+	m := &harnessMonitor{adapter: HarnessPackages["qwen-code"], window: 4096, metrics: newSessionMetrics(nil), emit: func(e Event) { events = append(events, e) }}
 	ep := EndpointConfig{BaseURL: server.URL + "/v1", APIKey: "private"}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -209,7 +209,7 @@ func TestBenchmarkGatewayFailureStopsOnlyTheCLI(t *testing.T) {
 
 func TestLongHarnessParallelToolProgress(t *testing.T) {
 	var events []string
-	m := harnessMonitor{emit: func(e Event) { events = append(events, e.Description) }}
+	m := harnessMonitor{adapter: HarnessPackages["qwen-code"], emit: func(e Event) { events = append(events, e.Description) }}
 	for i := 1; i <= 160; i++ {
 		m.calls = i
 		a, b := fmt.Sprintf("private-a%d", i), fmt.Sprintf("private-b%d", i)
@@ -233,7 +233,7 @@ func TestLongHarnessParallelToolProgress(t *testing.T) {
 
 func TestCodexStdinKeepsNextCommandSlot(t *testing.T) {
 	var events []string
-	m := harnessMonitor{responses: true, emit: func(e Event) { events = append(events, e.Description) }}
+	m := harnessMonitor{adapter: HarnessPackages["codex-cli"], emit: func(e Event) { events = append(events, e.Description) }}
 	for i, name := range []string{"exec_command", "write_stdin", "exec_command"} {
 		m.calls = i + 1
 		call := ToolCall{Function: ToolFunction{Name: name, Arguments: `{"chars":"private","session_id":42}`}}
@@ -250,7 +250,7 @@ func TestCodexStdinKeepsNextCommandSlot(t *testing.T) {
 func TestHarnessOwnerCommandPreview(t *testing.T) {
 	for _, owner := range []bool{true, false} {
 		var events []Event
-		m := harnessMonitor{ownerCommands: owner, title: "Qwen Code", emit: func(e Event) { events = append(events, e) }}
+		m := harnessMonitor{adapter: HarnessPackages["qwen-code"], ownerCommands: owner, title: "Qwen Code", emit: func(e Event) { events = append(events, e) }}
 		for i, raw := range []string{
 			`{"command":"python scripts/check.py --all","stdin":"PRIVATE"}`,
 			`{"cmd":"python -c \"print(7)\""}`,

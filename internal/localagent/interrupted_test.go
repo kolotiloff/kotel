@@ -90,7 +90,7 @@ func TestHarnessDeadlineDuringOutput(t *testing.T) {
 	}))
 	defer server.Close()
 	for _, deadline := range []bool{false, true} {
-		m := &harnessMonitor{responses: true, metrics: newSessionMetrics(nil), emit: func(Event) {}}
+		m := &harnessMonitor{adapter: HarnessPackages["codex-cli"], metrics: newSessionMetrics(nil), emit: func(Event) {}}
 		ep := EndpointConfig{BaseURL: server.URL + "/v1"}
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		stop, err := m.start(ctx, &ep)

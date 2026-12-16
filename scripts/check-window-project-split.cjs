@@ -1817,7 +1817,7 @@ if (require.main === module) (async()=>{
         }),['16px','16px'],section);
         const height=selector=>screen.locator(selector).evaluate(node=>node.getBoundingClientRect().height);
         const firstHeading={server:'#computer-title',project:'#project-page-title',models:'#models-settings-title',agents:'#agents-settings-title'}[section];
-        const start={server:'[data-team-tabs=scope]',project:'.am-card',models:'#local-engines-roster',agents:'#agents'}[section];
+        const start={server:'[data-team-tabs=scope]',project:'.am-card',models:'#local-endpoints-roster',agents:'#agents'}[section];
         assert.deepEqual(await topLeft(screen.locator(start).first()),firstContent,section);
         assert(await screen.locator(firstHeading).evaluate(node=>!node.closest('.am-card')),section);
         if(section==='server'){
@@ -1923,7 +1923,7 @@ if (require.main === module) (async()=>{
           for(const selector of ['#computer-name','#host-scope + .am-select-trigger','#host-port','#host-enable']){
             assert.equal(await height(selector),28,selector);
           }
-          const name=screen.getByRole('textbox',{name:'Имя в сети',exact:true});
+          const name=screen.getByRole('textbox',{name:'Название компьютера',exact:true});
           const row=screen.locator('label[for=computer-name]');
           const field=await name.boundingBox();
           assert.equal(field.width,settingsControlWidth);
@@ -2056,7 +2056,7 @@ if (require.main === module) (async()=>{
       assert.equal(await settingsNav.locator('[aria-pressed=true]').getAttribute('data-tab'),'settings');
       await settingsNav.locator('[data-tab=agents]').click();
       assert.equal(await settingsDialog.getByRole('button',{name:'Компьютер',exact:true}).count(),0);
-      const roster=settingsDialog.getByRole('region',{name:'Доступные агенты'});
+      const roster=settingsDialog.getByRole('region',{name:'Агенты'});
       assert.deepEqual(await roster.locator('.am-agent-card').evaluateAll(cards=>
         cards.map(card=>card.dataset.provider)),['claude','codex','cursor','antigravity']);
       assert.deepEqual(await roster.locator(':scope > *').evaluateAll(nodes=>
@@ -3229,7 +3229,7 @@ if (require.main === module) (async()=>{
         return [width,height,icon.getAttribute('aria-hidden')];
       })),Array(9).fill([16,16,'true']));
       await modal.locator('[data-tab=server]').click();
-      const name=modal.getByRole('textbox',{name:'Имя в сети',exact:true});
+      const name=modal.getByRole('textbox',{name:'Название компьютера',exact:true});
       const nameLabel=modal.locator('label[for=computer-name] > span');
       await expectCentered(nameLabel,name);
       assert((await name.boundingBox()).x>(await nameLabel.boundingBox()).x);

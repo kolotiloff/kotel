@@ -92,7 +92,7 @@ func (s *Supervisor) installHarnessVersion(ctx context.Context, id, name, pkg st
 	root := filepath.Join(s.root, "harnesses")
 	dest := filepath.Join(root, id)
 	if old, entry := localagent.ResolveHarness(root, id, ""); old != "" && !buildinfo.Older(old, latest) {
-		if id == "pi" || len(localagent.HarnessProgram(root, id, entry)) == 0 {
+		if localagent.HarnessPackages[id].MinimumNode != "" || len(localagent.HarnessProgram(root, id, entry)) == 0 {
 			if _, _, err := harnessNodeTools(ctx, root, id, report); err != nil {
 				return err
 			}
@@ -162,15 +162,14 @@ func checkHarnessExecutable(ctx context.Context, id, name, entry, version, root 
 		return err
 	}
 	defer os.RemoveAll(home)
-	env := []string{"PATH=" + filepath.Dir(program[0]) + string(os.PathListSeparator) + os.Getenv("PATH"), "HOME=" + home, "USERPROFILE=" + home, "SystemRoot=" + os.Getenv("SystemRoot"), "OPENCODE_DISABLE_AUTOUPDATE=1", "OPENCODE_DISABLE_MODELS_FETCH=1", "CI=1"}
+	env := []string{"PATH=" + filepath.Dir(program[0]) + string(os.PathListSeparator) + os.Getenv("PATH"), "HOME=" + home, "USERPROFILE=" + home, "SystemRoot=" + os.Getenv("SystemRoot"), "CI=1"}
+	pkg := localagent.HarnessPackages[id]
+	env = append(env, pkg.ProbeEnv...)
 	out := cliprobe.RunWithTimeout(ctx, program[0], home, env, append(program[1:], "--version"), 20*time.Second)
 	if out.Failure != "" || out.Exit != 0 {
 		return errors.New("не удалось запустить " + name + ". Проверьте совместимость Node.js и операционной системы")
 	}
-	want := version
-	if id == "codex-cli" {
-		want = "codex-cli " + version
-	}
+	want := pkg.VersionPrefix + version
 	if strings.TrimSpace(string(out.Stdout)) != want {
 		return fmt.Errorf("%s не подтвердил версию %s", name, version)
 	}

@@ -2,6 +2,14 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-16 — T-516 — First local model
+
+Codex, draft #406, D-504. Reproduced the empty picker on a fresh profile. Resolved the model engine on the host and let a first local model qualify its computer before the first task. [Checks](reports/2026-12-16-t515-adapters.md#first-model).
+
+## 2026-12-16 — T-514 and T-515 — Settings and CLI adapters
+
+Codex, draft #406, D-503. Separated four CLI adapters, matched command confirmations by call ID when available, clarified the computer name and placed models first. See [adapter checks](reports/2026-12-16-t515-adapters.md) for browser tests and controlled timings. T-493, T-494, T-510 and T-513 [private trials](reports/2026-12-16-t510-traces.md) include strict failures, live status replay and client load. No public release.
+
 ## 2026-12-16 — T-513 — Window and network lookups
 
 Codex, draft #406, D-502. [Offline comparison](reports/2026-12-16-t513-window.md) on a fixed history measured lower CPU time per window read and presence update. A 100-row state change with rollback took 0.27 ms longer. The focused plan test failed before the change and passed with the network tests on fresh and upgraded queues (3.095 s). Full checks including race detection passed on Mac in 931.050 s.

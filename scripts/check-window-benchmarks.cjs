@@ -343,9 +343,19 @@ const errors = [];
     assert.equal(await notes.first().innerText(),placementNote);
     assert.equal(await notes.nth(1).innerText(),'llama.cpp (только RAM), Активных задач: 2');
     assert.equal(await page.locator('#local-agents-roster').count(),0);
-    assert.deepEqual(await page.locator('#local-agents-section > section').evaluateAll(els=>els.map(el=>el.id)),['local-engines-roster','local-endpoints-roster','local-harness-roster']);
+    const assertRosterOrder=async()=>{
+      const rows=await page.locator('#local-agents-section > section').evaluateAll(els=>els.map(el=>{
+        const {top,bottom}=el.getBoundingClientRect();
+        return {id:el.id,top,bottom};
+      }));
+      assert.deepEqual(rows.map(row=>row.id),['local-endpoints-roster','local-engines-roster','local-harness-roster']);
+      assert.deepEqual(await page.locator('#local-agents-section > section > h3 > span:first-child').allTextContents(),['Модели','Движки','Harness']);
+      assert(rows.every((row,i)=>row.bottom>row.top&&(!i||row.top>=rows[i-1].bottom)));
+    };
+    await assertRosterOrder();
     if(process.env.SCREENSHOT_DIR)await page.locator('#local-agents-section').screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-settings.png')});
     await page.setViewportSize({width:490,height:690});
+    await assertRosterOrder();
     assert(await notes.first().evaluate(note=>note.scrollWidth>note.clientWidth&&getComputedStyle(note).textOverflow==='ellipsis'));
     await notes.first().hover();
     const fullPlacement=page.locator('.am-button-tooltip:visible').filter({hasText:placementNote});
@@ -1586,6 +1596,39 @@ const errors = [];
     assert.equal(await page.locator('#toasts .am-notice-icon').count(),2);
     await page.mouse.move(1,1);
     await page.locator('#toasts').waitFor({state:'hidden',timeout:11000});
+    {
+      // First project. A file can be configured before its engine, with no CLI
+      // accounts or saved model/harness bindings. No worker should be created here.
+      await page.close();
+      page=await newWindow();
+      const first={id:'first',name:'First',mode:'managed',model_path:'/fixture/first.gguf',
+        engine:'llama.cpp',load_policy:'on_demand',runtime_state:'unloaded',engine_missing:true};
+      const builtin=[{id:'kotel',name:'Kotel Harness',state:'builtin'}];
+      const fresh={agents:[],endpoints:[first],engines:[{id:'llama.cpp',name:'llama.cpp',state:'not_installed'}],harnesses:builtin};
+      await page.route('**/api/window*',route=>new URL(route.request().url()).pathname==='/api/window'
+        ?route.fulfill({json:{project:'game',folder:'/fixture',projects:[{name:'game',folder:'/fixture'}],agents:[],tasks:[],shared:[],tasks_enabled:true}})
+        :route.fallback());
+      await page.route('**/api/local-agents*',route=>route.fulfill({json:{ok:true,result:fresh}}));
+      await open(42353);
+      await page.click('.am-settings-nav [data-tab=models]');
+      const roster=page.locator('#local-endpoints-roster');
+      await roster.getByText(/Движок не установлен/).waitFor();
+      assert(await roster.getByRole('switch').isDisabled());
+      await page.keyboard.press('Escape');
+      await page.click('#task-new');
+      const choices=page.locator('#task-draft-model');
+      assert(await choices.isDisabled());
+      const inventory=(ep,bindings=[])=>page.evaluate(([model,bindings,builtin])=>
+        window.__kotelLocalAPI.setLocalAgentNames(bindings,[model],[],builtin),[ep,bindings,builtin]);
+      await inventory({...first,engine_missing:false});
+      assert.equal(await choices.isDisabled(),false);
+      assert.match(await choices.innerText(),/First/);
+      assert.equal(await choices.locator('option:enabled').count(),1);
+      await inventory(first,[{id:'la-first',endpoint_id:'first',name:'Saved',harness:'kotel'}]);
+      assert.doesNotMatch(await choices.innerText(),/First|Saved/);
+      await inventory({id:'external',mode:'remote',name:'External server',model:'api'});
+      assert.match(await choices.innerText(),/External server/);
+    }
     assert.deepEqual(errors,[]);
     console.log(engine+': benchmark, harness, profile restart and notice checks passed');
   } catch(e) {console.error(errors); throw e;}
