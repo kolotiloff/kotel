@@ -334,9 +334,27 @@ const errors = [];
     assert.equal(await page.evaluate(()=>window.__kotelLocalAPI.engineLabel('qwen4_fast')),'NInfer');
     const orderedRows=page.locator('#local-endpoints-roster [data-endpoint]');
     const firstPeer=orderedRows.first().locator('[draggable=true]');
-    await firstPeer.press('Alt+ArrowDown');
+    // Refresh between focus and keydown, then deliver a second old snapshot after the save.
+    await firstPeer.focus();
+    await page.evaluate(async()=>{
+      const bridge=window.__kotelLocalAPI, api=bridge.api;
+      const models=document.querySelector('.am-settings-nav [data-tab=models]');
+      const refreshWith=promise=>{
+        bridge.api=()=>promise;
+        try { models.click(); } finally { bridge.api=api; }
+      };
+      const snapshot=api('/api/local-agents',5000);
+      refreshWith(snapshot);
+      const roster=await snapshot;
+      refreshWith(new Promise(resolve=>{window.releaseOldOrder=()=>resolve(roster);}));
+    });
+    const focusedModel=()=>page.evaluate(()=>document.activeElement.closest('[data-endpoint]')?.dataset.endpoint);
+    assert.equal(await focusedModel(),'net:pc:e');
+    await page.keyboard.press('Alt+ArrowDown');
     await page.waitForSelector('#local-endpoints-roster [data-endpoint="net:pc:private"] + [data-endpoint="net:pc:e"]');
-    assert.equal(await page.evaluate(()=>document.activeElement.closest('[data-endpoint]')?.dataset.endpoint),'net:pc:e');
+    await page.evaluate(()=>{window.releaseOldOrder();delete window.releaseOldOrder;});
+    assert.deepEqual(await orderedRows.evaluateAll(rows=>rows.map(row=>row.dataset.endpoint)),['net:pc:private','net:pc:e']);
+    assert.equal(await focusedModel(),'net:pc:e');
     await firstPeer.dragTo(orderedRows.last(),{targetPosition:{x:12,y:52}});
     await page.waitForSelector('#local-endpoints-roster [data-endpoint="net:pc:e"] + [data-endpoint="net:pc:private"]');
     const placementNote='llama.cpp (модель в VRAM, контекст в RAM), Моя сеть';

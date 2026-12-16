@@ -479,7 +479,7 @@
     handle.tabIndex = 0;
     handle.setAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown');
     handle.dataset.tooltip += '\n' + tr('Чтобы изменить порядок, перетащите модель или нажмите Alt и стрелку вверх или вниз.');
-    async function move(from, after, focusID) {
+    async function move(from, after) {
       if (savingOrder || from === model.id) return;
       const ids = items.map(item => item.id).filter(id => id !== from);
       if (ids.length !== items.length - 1) return;
@@ -489,9 +489,9 @@
       const b = bridge();
       try {
         const res = await b.postAPI('/api/local-model-order', {computer, ids}, 6000);
+        // A roster read started before the save may still contain the old order.
+        ++refreshGeneration;
         applyState(res.result);
-        if (focusID) $('local-endpoints-roster').querySelector(
-          '[data-endpoint="' + CSS.escape(focusID) + '"] [draggable=true]')?.focus();
       } catch (err) { b.showError(err); }
       finally { savingOrder = false; }
     }
@@ -500,7 +500,7 @@
       event.preventDefault();
       const index = items.indexOf(model);
       const next = items[index + (event.key === 'ArrowUp' ? -1 : 1)];
-      if (next) move(next.id, event.key === 'ArrowUp', card.dataset.endpoint);
+      if (next) move(next.id, event.key === 'ArrowUp');
     });
     handle.addEventListener('dragstart', event => {
       draggedModel = {computer, id:model.id};
@@ -539,6 +539,7 @@
     const epList = $('local-endpoints-roster');
     if (!epList) return;
 
+    const focusedModel = epList.querySelector('[data-endpoint] [draggable=true]:focus')?.closest('[data-endpoint]').dataset.endpoint;
     clearRosterCards(epList);
     if (!state.endpoints.length && !state.network_models.length) {
       const card = document.createElement('article');
@@ -695,6 +696,8 @@
       }
     }
 
+    if (focusedModel) epList.querySelector(
+      '[data-endpoint="' + CSS.escape(focusedModel) + '"] [draggable=true]')?.focus();
     $('local-launch-settings').disabled = !state.endpoints.length && !state.network_models.some(sharedModel) && !state.saved_bindings.length;
   }
 
