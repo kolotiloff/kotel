@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-16 — T-505 — Finish browser requests before switching composer scenarios
+
+Codex, draft #406. [Composer reloads](reports/2026-12-16-t510-streams.md#composer-reloads) reproduced interrupted requests in WebKit. The updated fixture passed on both browsers and with delayed replies. A stalled response failed as expected. Keep private 340 and public release on hold.
+
 ## 2026-12-16 — T-510, T-498 — Refresh workspace reads after commands
 
 Codex, draft #406. [Measured a fresh five-runner exercise](reports/2026-12-16-t510-streams.md#route-repair-on-b5f6310) and isolated stale file reads, searches and listings after shell changes. D-511 preserves the command and timeout guards. Eight checks passed on b5f6310. Both macOS jobs ran out of hosted capacity before testing twice. Clients remain on private 339.

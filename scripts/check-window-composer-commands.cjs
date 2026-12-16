@@ -18,10 +18,33 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     let personalCloudEnabled=true,teamCloudEnabled=false, onlyTeam=false, shareTeam=false, shareMore = false, incompatible = false, delayNext, delayUsage, pickerStarted, usage = 0;
     const probes = [], taskStarts = [], bindings = [], errors = [];
     page.on('pageerror', error => errors.push(error.message));
+    // WebKit can report an access-control error if navigation cancels a
+    // background request. Let the current scenario finish its API calls,
+    // including follow-up requests issued while handling a response.
+    const pending = new Set();
+    let started = 0;
+    page.on('request', request => {
+      if (!new URL(request.url()).pathname.startsWith('/api/')) return;
+      pending.add(request);
+      started++;
+    });
+    page.on('requestfinished', request => pending.delete(request));
+    page.on('requestfailed', request => pending.delete(request));
+    async function reloadComposer() {
+      const deadline = Date.now() + 5000;
+      for (;;) {
+        const before = started;
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+        if (!pending.size && before === started) break;
+        assert.ok(Date.now() < deadline, 'Composer API requests did not settle before reload');
+      }
+      await page.reload();
+    }
     await page.addInitScript(() => { window.amDesktop = 'mac'; });
     await page.route('https://messenger-preview.test/**', async route => {
       const url = new URL(route.request().url());
       const endpoint = url.pathname;
+      if (endpoint === '/api/task-metadata-notices') return route.fulfill({json:{ok:true,result:[]}});
       if (endpoint === '/api/codex-composer-commands') {
         const payload = route.request().postDataJSON();
         probes.push(payload);
@@ -511,7 +534,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     // Let the first assignment load its conversation before leaving the page.
     await page.locator('#task-draft').waitFor({state:'hidden'});
     await page.locator('#compose[data-task="fixture-new-task"]:not([inert]) #answer-text').waitFor();
-    await page.reload();
+    await reloadComposer();
     await page.locator('#task-new').click();
     await routes();
     await trigger.click();
@@ -564,7 +587,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.locator('#task-draft').waitFor({state:'hidden'});
     await page.locator('#compose[data-task="fixture-new-task"]:not([inert]) #answer-text').waitFor();
     shareMore=true;
-    await page.reload();
+    await reloadComposer();
     await page.locator('#thread').getByText('Сообщение из game',{exact:true}).waitFor();
     for(const [label,agent,selector] of [
       ['Grok Build','cursor','composer-2.5[effort=medium]'],
@@ -590,7 +613,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     // direct CLIs and usable inference sources are eligible in this build.
     personalCloudEnabled=false;
     shareTeam=true;
-    await page.reload();
+    await reloadComposer();
     await page.locator('#thread').getByText('Сообщение из game',{exact:true}).waitFor();
     await page.locator('#task-new').click();
     await routes();
@@ -626,12 +649,13 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const localRequest=(await sentLocal).postDataJSON();
     assert.deepEqual([localRequest.computer,localRequest.agent_computer,localRequest.agent,localRequest.model],['pc1',undefined,'local','la-run-net-kotel']);
     await page.locator('#task-draft').waitFor({state:'hidden'});
-    await page.reload();
+    await page.locator('#compose[data-task="fixture-new-task"]:not([inert]) #answer-text').waitFor();
+    await reloadComposer();
     await page.locator('#thread').getByText('Сообщение из game',{exact:true}).waitFor();
     for(const cloud of [false,true]){
       if(cloud){
         teamCloudEnabled=true;
-        await page.reload();
+        await reloadComposer();
         await page.locator('#thread').getByText('Сообщение из game',{exact:true}).waitFor();
       }
       await page.locator('#task-new').click();
@@ -657,7 +681,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       await page.locator('#compose[data-task="fixture-new-task"]:not([inert]) #answer-text').waitFor();
     }
     onlyTeam=true;
-    await page.reload();
+    await reloadComposer();
     await page.locator('#thread').getByText('Сообщение из game',{exact:true}).waitFor();
     await page.locator('#task-new').click();
     await input.fill('Wait for an explicit choice');

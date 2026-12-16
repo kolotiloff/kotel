@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+**T-505**, draft #406 on `fix/t-510-harness-readiness`. [Composer reloads](reports/2026-12-16-t510-streams.md#composer-reloads) now wait for outstanding API calls in the browser fixture. Both engines passed locally. On 73b8fa4 the hosted WebKit scenario failed and neither macOS test acquired a runner. Keep that workflow closed. Require all ten checks on the updated revision. Both machines remain on private 339. The installation, acceptance and release conditions below still apply.
+
 **T-493, T-494, T-498, T-510, T-515**, draft #406 on `fix/t-510-harness-readiness`. Both hosts remain on [private 339](reports/2026-12-16-t510-streams.md#private-339-acceptance). On b5f6310 and 857640e eight hosted checks passed per revision. Neither macOS job obtained an arm64 runner on either attempt on either revision. Leave both workflows closed. [Route repair and workspace checks](reports/2026-12-16-t510-streams.md#route-repair-on-b5f6310) found a misleading repetition warning. D-511 fixes stale observations after a shell command. D-508 through D-511 await installed verification. Require ten successful jobs on one revision before the next private build on idle hosts. Measure one transfer and verify launch times, Windows output closure and archived histories on fresh tasks. Keep uncertain results failed and public release closed. Evaluate the separate brief reuse candidate after private acceptance.
 
 ### Earlier checkpoints
