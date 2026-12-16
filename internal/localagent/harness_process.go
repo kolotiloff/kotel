@@ -30,6 +30,7 @@ type harnessLaunch struct {
 	opts              RunOptions
 	home, base, model string
 	args, env         []string
+	outputWait        time.Duration
 }
 
 func externalCommand(opts RunOptions, model, bin, home string) (*exec.Cmd, error) {
@@ -65,7 +66,7 @@ func externalCommand(opts RunOptions, model, bin, home string) (*exec.Cmd, error
 	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Dir = opts.Workspace
 	cmd.Env = append(env, "PATH="+filepath.Dir(args[0])+string(os.PathListSeparator)+os.Getenv("PATH"))
-	cmd.WaitDelay = 2 * time.Second
+	cmd.WaitDelay = launch.outputWait // zero uses the common child group limit
 	return cmd, nil
 }
 
@@ -75,9 +76,16 @@ func externalCommand(opts RunOptions, model, bin, home string) (*exec.Cmd, error
 type harnessOutputPipe struct {
 	io.Writer
 	interrupted bool
+	cancelCtx   context.Context
 }
 
 func (s *harnessOutputPipe) ReadFrom(src io.Reader) (int64, error) {
+	// An exited parent may no longer be identifiable on cancellation.
+	// Stop reading our own pipe without signalling an unverified child.
+	if pipe, ok := src.(io.Closer); ok && s.cancelCtx != nil {
+		stop := context.AfterFunc(s.cancelCtx, func() { _ = pipe.Close() })
+		defer stop()
+	}
 	n, err := io.Copy(s.Writer, src)
 	s.interrupted = errors.Is(err, os.ErrClosed)
 	return n, err
@@ -85,7 +93,22 @@ func (s *harnessOutputPipe) ReadFrom(src io.Reader) (int64, error) {
 
 const outputTimeout = "Программа завершилась, но потоки вывода не закрылись вовремя"
 
-func describeOutputTimeout(pid int, stdout, stderr bool) harnessProblem {
+// Only expose fixed categories of known helpers. A job may also contain
+// project-specific programs whose names must stay private.
+func (h harnessPackage) childRoles(members []platform.Member) string {
+	seen := make(map[string]bool)
+	var roles []string
+	for _, member := range members {
+		role := h.childNames[strings.ToLower(member.Name)]
+		if role != "" && !seen[role] {
+			roles = append(roles, role)
+			seen[role] = true
+		}
+	}
+	return strings.Join(roles, ", ")
+}
+
+func (h harnessPackage) describeOutputTimeout(pid int, stdout, stderr bool) harnessProblem {
 	var streams []string
 	if stdout {
 		streams = append(streams, "stdout")
@@ -101,6 +124,12 @@ func describeOutputTimeout(pid int, stdout, stderr bool) harnessProblem {
 	// either handle. Do not signal it or infer that the answer is usable.
 	if empty, err := platform.GroupEmpty(pid); err == nil && !empty {
 		reason += ". Дочерний процесс ещё работает"
+		if len(h.childNames) > 0 {
+			members, _ := platform.GroupMembers(pid)
+			if roles := h.childRoles(members); roles != "" {
+				reason += " (" + roles + ")"
+			}
+		}
 	}
 	return harnessProblem(reason)
 }
@@ -108,12 +137,15 @@ func describeOutputTimeout(pid int, stdout, stderr bool) harnessProblem {
 // Let os/exec own the pipe so WaitDelay also bounds inherited stdout.
 // Parse the stream concurrently. Closing the reader on failure also unblocks
 // the copier in os/exec. Always join the reader, including on a failed start.
-func runHarnessProcess(ctx context.Context, cmd *exec.Cmd, id string, progress harnessProgress) (answer harnessAnswer, readErr, waitErr error) {
-	ctx, cancel := context.WithCancel(ctx)
+func runHarnessProcess(parent context.Context, cmd *exec.Cmd, id string, progress harnessProgress) (answer harnessAnswer, readErr, waitErr error) {
+	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	reader, writer := io.Pipe()
 	stdout := harnessOutputPipe{Writer: writer}
 	stderr := harnessOutputPipe{Writer: cmd.Stderr}
+	if cmd.WaitDelay > 0 {
+		stdout.cancelCtx, stderr.cancelCtx = ctx, ctx
+	}
 	cmd.Stdout = &stdout
 	if _, file := cmd.Stderr.(*os.File); cmd.Stderr != nil && !file {
 		cmd.Stderr = &stderr
@@ -130,8 +162,11 @@ func runHarnessProcess(ctx context.Context, cmd *exec.Cmd, id string, progress h
 	waitErr = platform.RunChildGroup(ctx, cmd)
 	_ = writer.Close()
 	<-done
-	if errors.Is(waitErr, exec.ErrWaitDelay) {
-		waitErr = fmt.Errorf("%w: %w", waitErr, describeOutputTimeout(cmd.Process.Pid, stdout.interrupted, stderr.interrupted))
+	// Closing the pipes and receiving cancellation can race with Wait.
+	if parent.Err() != nil {
+		waitErr = parent.Err()
+	} else if errors.Is(waitErr, exec.ErrWaitDelay) {
+		waitErr = fmt.Errorf("%w: %w", waitErr, HarnessPackages[id].describeOutputTimeout(cmd.Process.Pid, stdout.interrupted, stderr.interrupted))
 	}
 	return
 }

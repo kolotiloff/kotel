@@ -18,9 +18,18 @@ var codexPackage = harnessPackage{
 	responses:      true,
 	lineLimit:      16 << 20,
 	harnessAdapter: codexAdapter{},
+	childNames: map[string]string{
+		"powershell.exe": "PowerShell", "pwsh.exe": "PowerShell", "cmd.exe": "cmd",
+		"python.exe": "Python", "python3.exe": "Python", "node.exe": "Node.js",
+		"codex.exe": "Codex CLI", "codex-command-runner.exe": "Command runner",
+	},
 }
 
 type codexAdapter struct{}
+
+// The Windows workspace helper can inherit both output handles past CLI
+// exit. Bound the wait for actual EOF, without delaying clean exits.
+const codexWindowsOutputWait = 8 * time.Second
 
 func (codexAdapter) newDecoder() harnessDecoder { return &codexDecoder{} }
 
@@ -31,6 +40,7 @@ func (codexAdapter) exercise(user string) (string, string) {
 func (codexAdapter) configure(l *harnessLaunch) error {
 	l.env = append(l.env, "CODEX_HOME="+l.home)
 	if runtime.GOOS == "windows" {
+		l.outputWait = codexWindowsOutputWait
 		// MXC needs the host drive in addition to SystemRoot and the
 		// isolated LOCALAPPDATA. Do not inherit the owner's profile.
 		drive := os.Getenv("SystemDrive")

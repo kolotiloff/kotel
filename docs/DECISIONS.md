@@ -2248,3 +2248,11 @@ Use the same command labels and highlighting as cloud tools. Keep per-action mea
 ## D-507 — Keep execution and delivery evidence separate (T-493, T-494, T-510)
 
 2026-12-16. A command may succeed before the runner fails to confirm its final answer. Keep the command outcome intact and mark finalization separately. When inherited output exceeds the existing wait limit, preserve failure and identify only observed stream interruptions and confirmed group activity. Never infer handle ownership. For paired HTTP 502 errors distinguish transport from upstream only using recognized loopback markers and preserve the lookup stage. Do not copy server text, retry a request or change a task reservation based on these diagnostics.
+
+## D-508 — Bound remote wall time by local observations (T-493)
+
+2026-12-16. Retain the original executor timestamp. For a first launch outside the interval from creation to receipt, use the receipt for display when it is within the task lifetime. Leave an impossible start unknown. Keep worker-reported active time independent of these clocks.
+
+## D-509 — Bound output drain by adapter and require EOF (T-510, T-515)
+
+2026-12-16. After two Windows runs with a complete reply and open output after exit, allow a bounded eight-second drain in the affected execution adapter only. Keep launch checks and other adapters on the common limit. Cancellation can close the client's readers without signalling an unverified child. Never promote a forced close to success. Only adapter-approved process labels may accompany the group observation.

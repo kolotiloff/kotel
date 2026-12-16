@@ -272,6 +272,22 @@ func TestHarnessExitWithOpenOutput(t *testing.T) {
 	cmd := exec.Command(exe, "-test.run=^TestHarnessExitWithOpenOutput$")
 	switch os.Getenv("KOTEL_TEST_PIPE_ROLE") {
 	case "holder":
+		switch os.Getenv("KOTEL_TEST_HOLD") {
+		case "brief":
+			time.Sleep(100 * time.Millisecond)
+			os.Exit(0)
+		case "delayed":
+			time.Sleep(2400 * time.Millisecond)
+			os.Exit(0)
+		case "invalid":
+			time.Sleep(200 * time.Millisecond)
+			fmt.Println(`{"type":"error"}`)
+			os.Exit(0)
+		case "cancel":
+			if os.WriteFile("ready", nil, 0600) != nil {
+				os.Exit(4)
+			}
+		}
 		// Bound the helper even if the test process itself exits unexpectedly.
 		for deadline := time.Now().Add(6 * time.Second); time.Now().Before(deadline); {
 			if _, err := os.Stat("release"); err == nil {
@@ -301,35 +317,93 @@ func TestHarnessExitWithOpenOutput(t *testing.T) {
 	}
 	for _, stream := range []string{"stdout", "stderr", "stdout, stderr"} {
 		t.Run(stream, func(t *testing.T) {
-			checkInheritedOutput(t, exe, stream)
+			checkInheritedOutput(t, exe, stream, "timeout")
+		})
+	}
+	for _, hold := range []string{"brief", "delayed", "invalid", "cancel"} {
+		t.Run(hold, func(t *testing.T) {
+			checkInheritedOutput(t, exe, "stdout, stderr", hold)
 		})
 	}
 }
 
-func checkInheritedOutput(t *testing.T, exe, stream string) {
+func TestHarnessChildDiagnostics(t *testing.T) {
+	members := []platform.Member{{Name: "pwsh.exe"}, {Name: "PowerShell.EXE"}, {Name: "private-project.exe"}, {Name: "node.exe"}}
+	if got := codexPackage.childRoles(members); got != "PowerShell, Node.js" {
+		t.Fatal(got)
+	}
+	if got := piPackage.childRoles(members); got != "" {
+		t.Fatal(got)
+	}
+	var l harnessLaunch
+	if err := (codexAdapter{}).configure(&l); err != nil || (l.outputWait == codexWindowsOutputWait) != (runtime.GOOS == "windows") {
+		t.Fatalf("wait %v, error %v", l.outputWait, err)
+	}
+}
+
+func checkInheritedOutput(t *testing.T, exe, stream, hold string) {
 	cmd := exec.Command(exe, "-test.run=^TestHarnessExitWithOpenOutput$")
 	cmd.Dir = t.TempDir()
 	cmd.Stderr = &harnessDiagnostics{}
-	cmd.Env = append(os.Environ(), "KOTEL_TEST_PIPE_ROLE=cli", "KOTEL_TEST_PIPE_STREAM="+stream)
-	cmd.WaitDelay = 100 * time.Millisecond
+	cmd.Env = append(os.Environ(), "KOTEL_TEST_PIPE_ROLE=cli", "KOTEL_TEST_PIPE_STREAM="+stream, "KOTEL_TEST_HOLD="+hold, "GORACE=atexit_sleep_ms=0")
+	cmd.WaitDelay = codexWindowsOutputWait
+	if hold == "timeout" {
+		cmd.WaitDelay = 100 * time.Millisecond
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	if hold == "cancel" {
+		ready := filepath.Join(cmd.Dir, "ready")
+		cancelled := make(chan struct{})
+		go func() {
+			defer close(cancelled)
+			for ctx.Err() == nil {
+				if _, err := os.Stat(ready); err == nil {
+					time.Sleep(300 * time.Millisecond)
+					cancel()
+					return
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
+		}()
+		defer func() { cancel(); <-cancelled }()
+	}
+	start := time.Now()
 	answer, readErr, waitErr := runHarnessProcess(ctx, cmd, "codex-cli", nil)
+	elapsed := time.Since(start)
 	if err := os.WriteFile(filepath.Join(cmd.Dir, "release"), nil, 0600); err != nil {
 		t.Fatal(err)
 	}
 	// Do not remove the fixture directory while the helper still uses it.
+	deadline := time.Now().Add(10 * time.Second)
 	if cmd.Process != nil {
 		for {
 			empty, err := platform.GroupEmpty(cmd.Process.Pid)
-			if err != nil || ctx.Err() != nil {
-				t.Fatalf("helper did not exit: %v, %v", err, ctx.Err())
+			if err != nil || time.Now().After(deadline) {
+				t.Fatalf("helper did not exit: %v", err)
 			}
 			if empty {
 				break
 			}
 			time.Sleep(50 * time.Millisecond)
 		}
+	}
+	switch hold {
+	case "brief", "delayed":
+		if readErr != nil || waitErr != nil || answer.Text != "ok" || elapsed >= codexWindowsOutputWait {
+			t.Fatalf("clean close %v: answer %q read %v wait %v", elapsed, answer.Text, readErr, waitErr)
+		}
+		return
+	case "invalid":
+		if readErr == nil {
+			t.Fatal("late error ignored")
+		}
+		return
+	case "cancel":
+		if !errors.Is(waitErr, context.Canceled) || elapsed >= 5*time.Second {
+			t.Fatalf("cancel took %v: %v", elapsed, waitErr)
+		}
+		return
 	}
 	want := outputTimeout + " (" + stream + "). Дочерний процесс ещё работает"
 	if readErr != nil || answer.Text != "ok" || !errors.Is(waitErr, exec.ErrWaitDelay) || harnessFailure(readErr, waitErr) != want {

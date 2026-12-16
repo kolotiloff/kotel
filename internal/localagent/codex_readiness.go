@@ -45,6 +45,7 @@ const readinessRequest = `{"id":1,"method":"initialize","params":{"clientInfo":{
 `
 
 func windowsReadiness(ctx context.Context, cmd *exec.Cmd, program []string) string {
+	cmd.WaitDelay = 0 // A status probe uses the ordinary child group limit.
 	cmd.Args = append(program, "-c", codexWindowsSandbox, "app-server", "--listen", "stdio://")
 	in, err := cmd.StdinPipe()
 	if err != nil {

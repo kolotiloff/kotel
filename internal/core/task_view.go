@@ -222,7 +222,7 @@ type WindowTask struct {
 	CanContinue   bool `json:"can_continue,omitempty"`
 	// WaitsForLock is the lock a pending task waits for (T-072).
 	WaitsForLock string `json:"waits_for_lock,omitempty"`
-	// StartedAt is when the first run was launched.
+	// StartedAt is the first launch or its local confirmation on clock skew.
 	StartedAt        string `json:"started_at,omitempty"`
 	ActiveDurationMS *int64 `json:"active_duration_ms"`
 	ActiveStartedAt  string `json:"active_started_at,omitempty"`
@@ -436,11 +436,13 @@ func (s *Store) fillWindowLaunch(t *WindowTask) error {
 		return err
 	}
 	if t.Remote != nil && !t.Remote.From {
-		pending, started, lock, err := remoteLaunch(s.db, t.ID)
-		t.StartedAt = started
+		event, err := remoteLaunch(s.db, t.ID)
+		if event.kind == taskLaunchObserved {
+			t.StartedAt = remoteLaunchTime(t.CreatedAt, event.text, event.received, t.FinishedAt)
+		}
 		// The executor's live report may arrive before the launch event.
-		if t.State == "running" && t.Remote.Worker != "running" {
-			t.PendingLaunch, t.WaitsForLock = pending, lock
+		if t.State == "running" && t.Remote.Worker != "running" && event.kind == taskLaunchQueued {
+			t.PendingLaunch, t.WaitsForLock = true, event.text
 		}
 		if err == nil && t.State == "running" {
 			var tokens sql.NullInt64

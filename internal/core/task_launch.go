@@ -26,24 +26,48 @@ func runPendingLaunch(db taskLaunchQuery, task string) (bool, error) {
 	return state == "intent", err
 }
 
-func remoteLaunch(db taskLaunchQuery, task string) (pending bool, startedAt, lock string, err error) {
-	var kind, text string
-	err = db.QueryRow(`SELECT kind,text FROM task_events WHERE task_id=? AND kind IN ('launch_queued','launch_observed')
- ORDER BY seq DESC LIMIT 1`, task).Scan(&kind, &text)
+type launchEvent struct {
+	kind, text, received string
+}
+
+func remoteLaunch(db taskLaunchQuery, task string) (launchEvent, error) {
+	var event launchEvent
+	err := db.QueryRow(`SELECT kind,text,created_at FROM task_events WHERE task_id=? AND kind IN ('launch_queued','launch_observed')
+ ORDER BY seq DESC LIMIT 1`, task).Scan(&event.kind, &event.text, &event.received)
 	if errors.Is(err, sql.ErrNoRows) {
-		return false, "", "", nil
+		return launchEvent{}, nil
 	}
-	if kind == taskLaunchQueued {
-		return true, "", text, err
+	return event, err
+}
+
+// An executor clock can fall outside the interval in which the origin
+// observed the launch. In that case display the local confirmation time.
+// Keep the original event and the worker's measured duration independent.
+func remoteLaunchTime(created, reported, received, finished string) string {
+	if reported == "" {
+		return ""
 	}
-	return false, text, "", err
+	first, err1 := time.Parse(time.RFC3339Nano, created)
+	last, err2 := time.Parse(time.RFC3339Nano, received)
+	if err1 != nil || err2 != nil || last.Before(first) {
+		return ""
+	}
+	end, _ := time.Parse(time.RFC3339Nano, finished)
+	start, err := time.Parse(time.RFC3339Nano, reported)
+	if err == nil && !start.Before(first) && !start.After(last) && (end.IsZero() || !start.After(end)) {
+		return reported
+	}
+	if !end.IsZero() && last.After(end) {
+		return ""
+	}
+	return received
 }
 
 // Applies task launch metadata from the registered executor without changing
 // the task outcome or reopening a closed task.
 func recordRemoteLaunch(tx *sql.Tx, task Task, kind, text string) error {
-	_, started, _, err := remoteLaunch(tx, task.ID)
-	if err != nil || started != "" {
+	event, err := remoteLaunch(tx, task.ID)
+	if err != nil || event.kind == taskLaunchObserved {
 		return err
 	}
 	if kind == taskLaunchObserved {

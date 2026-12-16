@@ -165,6 +165,7 @@ func tasksForSharing(db *sql.DB, since time.Time, broker string) ([]NetTask, err
 	rows, err := db.Query(`SELECT t.id,t.project,t.title,t.provider,t.state,t.created_at,COALESCE(t.finished_at,''),t.archive_state='archived', t.archive_state='' AND COALESCE(t.sender_agent,'')='owner',t.usage_input+t.usage_output,COALESCE(t.remote_peer,''),
  COALESCE(CASE WHEN launch.kind='launch_observed' THEN launch.text END,
   (SELECT MIN(launched_at) FROM task_runs WHERE task_id=t.id),''),
+ COALESCE(launch.created_at,''),
  COALESCE(t.state='running' AND launch.kind='launch_queued',0),
  CASE WHEN t.state='running' AND launch.kind='launch_queued' THEN launch.text ELSE '' END,
  CASE WHEN t.provider='local' AND COALESCE(t.model,'')<>'' THEN t.model ELSE COALESCE(t.ran_model,'') END,t.origin_title_version,t.archive_version,
@@ -183,10 +184,14 @@ func tasksForSharing(db *sql.DB, since time.Time, broker string) ([]NetTask, err
 	out := []NetTask{}
 	for rows.Next() {
 		var t NetTask
+		var received string
 		revision := brokerapi.TaskEditRevision{}
-		if err := rows.Scan(&t.ID, &t.Project, &t.Title, &t.Agent, &t.State, &t.CreatedAt, &t.FinishedAt, &t.Archived, &t.KeepOpen, &t.Tokens, &t.RunsOnPeer, &t.StartedAt,
+		if err := rows.Scan(&t.ID, &t.Project, &t.Title, &t.Agent, &t.State, &t.CreatedAt, &t.FinishedAt, &t.Archived, &t.KeepOpen, &t.Tokens, &t.RunsOnPeer, &t.StartedAt, &received,
 			&t.PendingLaunch, &t.WaitsForLock, &t.Model, &revision.Title, &revision.Archive, &t.ActiveDurationMS, &t.ActiveStartedAt); err != nil {
 			return nil, err
+		}
+		if t.RunsOnPeer != "" && received != "" {
+			t.StartedAt = remoteLaunchTime(t.CreatedAt, t.StartedAt, received, t.FinishedAt)
 		}
 		if _, _, err := modelcatalog.SplitReported(t.Model); err != nil {
 			t.Model = ""

@@ -44,6 +44,7 @@ type harnessPackage struct {
 	responses, includeProjectSkills bool
 	pathHint                        func(mode, dir string) string
 	lineLimit                       int
+	childNames                      map[string]string
 	classifyTool                    func(ToolFunction) (string, string)
 	replyObserver                   func(RunOptions) func() harnessReplyObserver
 	harnessAdapter

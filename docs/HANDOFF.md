@@ -8,6 +8,10 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+**T-493, T-494, T-498, T-510, T-515, T-517**, draft #406 on `fix/t-510-harness-readiness`. [339 and source follow-up](reports/2026-12-16-t510-streams.md#private-339-acceptance). All ten checks passed on e8f4743. Both clients run private 339. Keep that installation and its trials complete. All 25 commands passed with four exact deliveries. The Windows runner still had both output pipes open after exit. A fresh macOS coding exercise passed on all five with 33 successful proxy requests. D-508 and D-509 apply to the newer sources only. Verify the hosted checks at the new head, then on free hosts check a fresh private transition, launch timing and Windows closure on a different task. Measure only new transfers and requests. Leave the uncertain result failed. Keep public release closed.
+
+### Earlier checkpoints
+
 **T-517, T-498 and T-510**, draft #406. [Dependency repair and test preparation](reports/2026-12-16-t510-streams.md#dependency-repair-on-6d9f2b3). Three correct solutions, two missed self-loops. Preserve this evidence. Both Linux jobs exhausted the core package deadline on 6d9f2b3. Optimized task fixtures only. Verify hosted Linux and macOS before private 339. Both machines still run 337. Keep public release closed.
 
 **T-505, T-498 and T-510**, draft #406. [Model order during refresh](reports/2026-12-16-t510-streams.md#model-order-during-refresh). Fixed keyboard focus loss and stale order after save. All five isolated assignment trials delivered exact reports. Both hosts still run 337. Wait for hosted checks including both macOS jobs on the new revision before paired 339. Measure control traffic during transfer and verify the new Windows command task once per harness. Keep public release closed.
