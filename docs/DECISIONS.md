@@ -2160,3 +2160,17 @@ If a presence connection ends with EOF, allow one authenticated read-only contac
 ## D-486 — Allow one initial presence interval before reporting loss (T-498)
 
 2026-12-15. At supervisor startup only, allow one presence interval plus one ordinary network tick for the first roster with a known peer age. Until then a cached computer without an age is ambiguous. A known stale age ends the wait just like a fresh age. Later empty snapshots receive no additional wait. This applies only to the coordinator's contact notices. Keep existing readiness, outbox, broker errors and planned-restart deadlines unchanged. See the [timing and recovery checks](reports/2026-12-15-t510-night.md).
+
+## D-487 — Optional tool step budget for ordinary Kotel chats (T-510)
+
+Do not stop ordinary Kotel work at the former default of 50 model turns. A blank step field means no fixed turn limit. Persist whether the user explicitly configured the field so a new choice of 50 remains enforceable. Older stores cannot distinguish a typed 50 from the previous automatic value. Treat both as the former default. Preserve other positive limits, including 1,000, and other non-default preset limits. Keep the existing messenger and benchmark budgets, cancellation, command deadlines and repeated-call checks. External harnesses govern their own turn loops.
+
+Report the effective budget and current invocation's model turns separately from cumulative session calls. A compaction or tool-free closing summary consumes tokens without adding an ordinary turn. Old telemetry without a turn count gives no evidence about the limit. An explicit limit can be restored by saving the value in launch settings.
+
+## D-488 — Separate command input from the shell and compare complete results (T-510)
+
+An authorized command can receive literal standard input without interpolating a script into shell syntax. It remains subject to the same execution policy and timeout as other commands. Mark this in the command label without copying input into that label. Keep the input in check identity. Matching command prefixes do not establish a loop. Three different turns with the same complete nonempty command result can trigger a single reminder to verify what remains. The reminder cannot decide the score or terminate the task. Exclude benchmark runs.
+
+## D-489 — Count reported usage on interrupted responses (T-494)
+
+A parsed usage record can survive an invalid or missing finish marker. Record only the reported usage as an interrupted request. Discard the unfinished message and pending tool calls. Do not infer context occupancy from the incomplete response, add a success event or infer token totals from elapsed time. A stream interrupted before it reports usage can still leave a partial total.

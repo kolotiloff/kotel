@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-15 — T-510, T-494 and T-498 — optional chat budget and usage on interruption
+
+Codex added optional turn limits, literal command input, progress reminders and reported usage on incomplete responses. [draft PR #406](https://github.com/kolotiloff/kotel/pull/406), [327 checks](reports/2026-12-15-t510-autonomy.md) and [timings](reports/2026-12-15-t510-autonomy.csv). Signed private 327 verified on both background clients with isolated Mac rollback. The new scheduler completed but failed 12 checks. The cache passed all 15. Both benchmark histories reopened. No release.
+
 ## 2026-12-15 — T-510, T-501, T-494, T-498 and T-502 — five native runners and recovery
 
 Codex ran the [native Windows scheduling comparison](reports/2026-12-15-t510-five.md) and [follow-up controls](reports/2026-12-15-t510-night.md). Separated shell timeouts and input, improved BFCL feedback, flagged incomplete statistics, and bounded startup contact notices. Measured queue responsiveness under load, verified cancellation, signed Mac profile upgrades and rollback, and checked step overrides. T-495 isolated the effect of the Mac VCS profile. [Draft PR #406](https://github.com/kolotiloff/kotel/pull/406). Private previews only.
