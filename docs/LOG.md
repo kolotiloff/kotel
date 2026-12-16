@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-16 — T-498 and T-510 — Isolate chat setup from delivery checks
+
+Codex, draft #406. [Acceptance results](reports/2026-12-16-t510-streams.md#coding-exercises-and-transport-timing-after-7f18eb9). Verified code repairs, measured transport phases and kept unsuccessful instruction experiments out of the app. Reproduced a shared chat test deadline with delayed setup and separated the two phases. No runtime change. Verify hosted checks before the next private update.
+
 ## 2026-12-16 — T-493, T-494, T-498 and T-510 — Completion after successful commands
 
 Codex, draft #406, D-507. [Private 337 and follow-up](reports/2026-12-16-t510-streams.md). Replayed five archived tasks, corrected unconfirmed completion labels and exercised three inherited stream combinations. Added private diagnostics for model discovery and inference. New BFCL 20/20. Kotel delivered two of three new complex exercises. Investigate connection setup and verify the next Windows case without replaying uncertain work.

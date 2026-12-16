@@ -24,24 +24,29 @@ func TestSharedChatAcrossThreeClients(t *testing.T) {
 			name = "split"
 		}
 		t.Run(name, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			// A slow race build can spend most of the fixture budget creating
+			// and populating four stores. Keep the clients alive across both
+			// phases so setup cannot cancel a note already in flight.
+			lifetime, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			a, _ := netComputer(t, ctx, "origin")
-			b, _ := netComputer(t, ctx, "executor")
-			c, _ := netComputer(t, ctx, "reader")
+			setup, finishSetup := context.WithTimeout(lifetime, 30*time.Second)
+			defer finishSetup()
+			a, _ := netComputer(t, lifetime, "origin")
+			b, _ := netComputer(t, lifetime, "executor")
+			c, _ := netComputer(t, lifetime, "reader")
 			if split {
 				for _, sup := range []*Supervisor{a, b, c} {
 					if err := sup.store.Close(); err != nil {
 						t.Fatal(err)
 					}
-					if err := core.ActivateProjectStorage(ctx, filepath.Join(sup.root, dbName)); err != nil {
+					if err := core.ActivateProjectStorage(setup, filepath.Join(sup.root, dbName)); err != nil {
 						t.Fatal(err)
 					}
 					sup.store = mustStore(t, sup.root)
 					t.Cleanup(func() { sup.store.Close() })
 				}
 			}
-			host, _ := netComputer(t, ctx, "dedicated-broker")
+			host, _ := netComputer(t, lifetime, "dedicated-broker")
 			if err := host.server.Enable(broker.ScopeLocal, freeLocalPort(t)); err != nil {
 				t.Fatal(err)
 			}
@@ -50,17 +55,17 @@ func TestSharedChatAcrossThreeClients(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if err := sup.server.Connect(ctx, invite.Code, name); err != nil {
+				if err := sup.server.Connect(setup, invite.Code, name); err != nil {
 					t.Fatal(err)
 				}
-				sup.server.ReportPresence(ctx)
-				sup.networkRound(ctx)
+				sup.server.ReportPresence(setup)
+				sup.networkRound(setup)
 			}
-			a.server.ReportPresence(ctx)
-			b.server.ReportPresence(ctx)
-			c.server.ReportPresence(ctx)
+			a.server.ReportPresence(setup)
+			b.server.ReportPresence(setup)
+			c.server.ReportPresence(setup)
 			a.round(t, 0)
-			a.networkRound(ctx)
+			a.networkRound(setup)
 			executor, ok := b.server.Network()
 			if !ok {
 				t.Fatal("executor is not connected")
@@ -73,9 +78,9 @@ func TestSharedChatAcrossThreeClients(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			a.networkRound(ctx)
-			b.networkRound(ctx)
-			a.networkRound(ctx)
+			a.networkRound(setup)
+			b.networkRound(setup)
+			a.networkRound(setup)
 			runs, err := b.store.NextTaskRunIntents(10)
 			if err != nil || len(runs) != 1 {
 				t.Fatalf("expected executor run, got %v: %v", runs, err)
@@ -112,11 +117,11 @@ func TestSharedChatAcrossThreeClients(t *testing.T) {
 			if err := b.store.AppendTaskRunItem(run, "tool", "shell", "PRIVATE_LOG", ""); err != nil {
 				t.Fatal(err)
 			}
-			b.networkRound(ctx)
+			b.networkRound(setup)
 			a.round(t, 0)
-			a.networkRound(ctx)
+			a.networkRound(setup)
 			c.round(t, 0)
-			c.networkRound(ctx)
+			c.networkRound(setup)
 			// Create a task after publication. Knowing its address must not
 			// give a paired peer access to its text.
 			route.Computer, route.OpID, route.Text = "", "unpublished", "PRIVATE_TASK"
@@ -142,9 +147,13 @@ func TestSharedChatAcrossThreeClients(t *testing.T) {
 			if result, err := a.store.AcceptSharedNote(origin.BrokerID, reader.Self, note); err != nil || result.State != "refused" {
 				t.Fatalf("unpublished task accepted a note: %+v %v", result, err)
 			}
+			if err := setup.Err(); err != nil {
+				t.Fatalf("shared chat setup: %v", err)
+			}
+			finishSetup()
 			var loops sync.WaitGroup
-			networkCtx, stop := context.WithCancel(ctx)
-			executorCtx, stopExecutor := context.WithCancel(networkCtx)
+			ctx, stop := context.WithTimeout(lifetime, 30*time.Second)
+			executorCtx, stopExecutor := context.WithCancel(ctx)
 			executorDone := make(chan struct{})
 			defer stopExecutor()
 			for _, sup := range []*Supervisor{a, b, c} {
@@ -156,7 +165,7 @@ func TestSharedChatAcrossThreeClients(t *testing.T) {
 						sup.runNetwork(executorCtx, 75*time.Millisecond)
 						return
 					}
-					sup.runNetwork(networkCtx, 75*time.Millisecond)
+					sup.runNetwork(ctx, 75*time.Millisecond)
 				}(sup)
 			}
 			defer func() { stop(); loops.Wait() }()
