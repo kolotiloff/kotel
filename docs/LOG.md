@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-16 — T-487, T-498 and T-515 — Paired 336 and Windows timing
+
+Codex, draft #406. [Delivery and command checks](reports/2026-12-16-t515-adapters.md#private-paired-update-and-six-commands-on-windows) on 336. The Windows preparation test could complete within one clock tick. Make the failure measurable and check the exact error. Runtime timing is unchanged.
+
 ## 2026-12-16 — T-516 — First local model
 
 Codex, draft #406, D-504. Reproduced the empty picker on a fresh profile. Resolved the model engine on the host and let a first local model qualify its computer before the first task. [Checks](reports/2026-12-16-t515-adapters.md#first-model).

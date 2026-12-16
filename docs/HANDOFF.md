@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+**Private 336**, f458e51, draft #406. Both hosts confirmed 336. See the [new trial](reports/2026-12-16-t515-adapters.md#private-paired-update-and-six-commands-on-windows). All five histories are archived and checked. Investigate missing values in the built-in short report and the last-number-only external answer. Do not repeat these operations. Windows CI also exposed a same-tick failure in the T-487 timing fixture. The follow-up uses a measurable preparation delay and checks its duration and specific error. No runtime change.
+
 **T-516**, draft #406, D-504. File models stay configurable before engine installation. The host filters unusable options before network publication. Fresh profiles can pick the first ready model before any saved binding exists. [First-use checks](reports/2026-12-16-t515-adapters.md#first-model). A peer on an older build may still advertise an unavailable model.
 
 **T-514 and T-515** on `fix/t-510-harness-readiness`, draft #406, D-503. The four external CLIs own their launch configuration, exercise instructions, decoder and optional tool handling. Tests cover reverse confirmations and cross-session isolation. All 32 installed CLI runs used a fixed local endpoint with one request each. See [adapter checks](reports/2026-12-16-t515-adapters.md). Models precede engines and harnesses. The Agents and Engines headers use the short category names. The computer and network fields have distinct labels.
