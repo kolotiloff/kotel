@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-15 — T-510, T-494 and T-498 — live continuity and submission diagnosis
+
+Codex verified 52 dependent commands on PC-1 and MacBook, the explicit 50 limit, new scheduling inputs and connection setup times. [Results](reports/2026-12-15-t510-continuity.md) in [draft PR #406](https://github.com/kolotiloff/kotel/pull/406). Added BFCL file reasons and preserved partial statistics. Recorded cloud access review in Q-033. No public release.
+
 ## 2026-12-15 — T-510, T-494 and T-498 — optional chat budget and usage on interruption
 
 Codex added optional turn limits, literal command input, progress reminders and reported usage on incomplete responses. [draft PR #406](https://github.com/kolotiloff/kotel/pull/406), [327 checks](reports/2026-12-15-t510-autonomy.md) and [timings](reports/2026-12-15-t510-autonomy.csv). Signed private 327 verified on both background clients with isolated Mac rollback. The new scheduler completed but failed 12 checks. The cache passed all 15. Both benchmark histories reopened. No release.

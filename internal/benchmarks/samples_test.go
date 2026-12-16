@@ -322,8 +322,13 @@ func TestBFCLCallDiagnostics(t *testing.T) {
 func TestBFCLRejectedSubmissionShape(t *testing.T) {
 	row := sample{Answer: json.RawMessage(`[{"run":{}}]`)}
 	for raw, want := range map[string]string{
-		`{"answer":[`:                         "malformed result json",
-		`{"answer":[]}{}`:                     "malformed result json",
+		`{"answer":[`:                         "incomplete result json",
+		`{"answer":[]}{}`:                     "trailing result data",
+		`{"answer":[]} unexpected`:            "trailing result data",
+		" \t\n":                               "empty result json",
+		"  ```json\n{}\n```":                  "fenced result json",
+		`{"answer":[1,]}`:                     "malformed result json at byte 14",
+		`{"answer":"я",}`:                     "malformed result json at byte 16",
 		`[{"run":{}}]`:                        "invalid answer wrapper",
 		`{"calls":[{"run":{}}]}`:              "invalid answer wrapper",
 		`{"answer":[{"run":{}}],"other":1}`:   "invalid answer wrapper",

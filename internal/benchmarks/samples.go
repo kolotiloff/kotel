@@ -242,7 +242,7 @@ func (row sample) grade(source string, data []byte) (float64, bool, string) {
 	// Preserve strict validation, including duplicate keys and nested values.
 	// Only classify the failure. Never infer a missing wrapper or change a score.
 	if source == "bfcl" && !json.Valid(data) {
-		return 0, false, "malformed result json"
+		return 0, false, malformedBFCLNote(data)
 	}
 	if checkValue(d, 0, source) != nil {
 		return 0, false, "invalid answer.json"
@@ -257,6 +257,32 @@ func (row sample) grade(source string, data []byte) (float64, bool, string) {
 		return row.gradeCalls(answer["answer"])
 	}
 	return checkScore(row.match(source, answer["answer"]))
+}
+
+// malformedBFCLNote runs only after strict JSON validation has failed.
+// Store a finite reason or byte position, never parser text or submitted data.
+func malformedBFCLNote(data []byte) string {
+	trimmed := bytes.TrimSpace(data)
+	switch {
+	case len(trimmed) == 0:
+		return "empty result json"
+	case bytes.HasPrefix(trimmed, []byte("```")):
+		return "fenced result json"
+	}
+	var value json.RawMessage
+	var syntax *json.SyntaxError
+	err := json.NewDecoder(bytes.NewReader(data)).Decode(&value)
+	switch {
+	case err == nil:
+		// A complete value exists but the file did not pass json.Valid.
+		return "trailing result data"
+	case errors.Is(err, io.ErrUnexpectedEOF):
+		return "incomplete result json"
+	case errors.As(err, &syntax) && syntax.Offset > 0:
+		return fmt.Sprintf("malformed result json at byte %d", syntax.Offset)
+	default:
+		return "malformed result json"
+	}
 }
 
 func checkScore(matched, total int) (float64, bool, string) {

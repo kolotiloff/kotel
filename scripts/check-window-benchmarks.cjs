@@ -86,6 +86,11 @@ const errors = [];
               {...trial,case_id:'stopped',status:'cancelled',steps:0,input_tokens:0,output_tokens:0,verifier_note:''},
               {...trial,benchmark_id:'bfcl',case_id:'extra',verifier_note:'2/1 calls'},
               {...trial,benchmark_id:'bfcl',case_id:'syntax',verifier_note:'malformed result json'},
+              {...trial,case_id:'lost_stream',status:'error',error_text:'connection lost',steps:0,input_tokens:0,output_tokens:0},
+              {...trial,case_id:'partial_stream',status:'error',error_text:'connection lost'},
+              {...trial,benchmark_id:'bfcl',case_id:'bad_offset',verifier_note:'malformed result json at byte 14'},
+              {...trial,benchmark_id:'bfcl',case_id:'result_eof',verifier_note:'incomplete result json'},
+              {...trial,benchmark_id:'bfcl',case_id:'two_values',verifier_note:'trailing result data'},
               {...trial,benchmark_id:'bfcl',case_id:'wrapper',verifier_note:'invalid answer wrapper'},
               {...trial,benchmark_id:'bfcl',case_id:'structure',verifier_note:'invalid call list'},
               {...trial,benchmark_id:'bfcl',case_id:'wrong_args',verifier_note:'1/3 checks arguments'},
@@ -1392,7 +1397,13 @@ const errors = [];
     await extraCall.locator('summary').click();
     assert.match(await extraCall.innerText(),/Количество вызовов — 2 вместо 1/);
     assert.doesNotMatch(await extraCall.innerText(),/Неверный формат/);
-    for (const [id,note] of [['syntax','нарушен синтаксис JSON'],['wrapper','единственным полем «answer»'],['structure','массив вызовов']]) {
+    for (const [id,counts] of [['lost_stream','Шагов —, Ввод —, Вывод —'],['partial_stream','Шагов 3, Ввод 100, Вывод 10']]) {
+      const row = failedTrials.filter({hasText:id});
+      await row.locator('summary').click();
+      assert.ok((await row.innerText()).includes(counts));
+      assert.match(await row.innerText(),/Статистика шагов и токенов может быть неполной/);
+    }
+    for (const [id,note] of [['bad_offset','на байте 14'],['result_eof','записан неполный JSON'],['two_values','лишние данные'],['syntax','нарушен синтаксис JSON'],['wrapper','единственным полем «answer»'],['structure','массив вызовов']]) {
       const row = failedTrials.filter({hasText:id});
       await row.locator('summary').click();
       assert.ok((await row.innerText()).includes(note));

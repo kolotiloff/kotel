@@ -6,6 +6,12 @@ Format: ID, question, why it matters, options, which tasks it blocks.
 
 ## Open
 
+### Q-033: Which cloud authorizations may cross computers and Team boundaries (T-506 and T-507)?
+
+Asked 2026-12-15. A network grant establishes device permission. It does not establish that the caller is the subscription holder. Both split execution and ordinary task dispatch can consume a signed-in account. Keep local inference separate. Proposed scope for review before release: a personal authorization stays with its named user across their own devices, with a supported provider integration. Other people use their own sign-in or an individually assigned seat. Check both task paths and coordinator actions, including continuation, before enabling a provider. Do not pool personal quotas or switch accounts after exhaustion.
+
+Review the [OpenAI account policy](https://help.openai.com/en/articles/10471989-openai-account-sharing-policy), [Antigravity terms, section 6](https://antigravity.google/terms/), [Grok consumer terms](https://x.ai/legal/terms-of-service) and [Claude Code integration terms](https://code.claude.com/docs/en/legal-and-compliance). Specifically review whether requesting one decision per step from Antigravity would turn it into an inference backend for the external loop. A passing transport test cannot resolve that question. No permissions changed.
+
 ### Q-031: Automatic updates on the Mac, and the update marks once they are on (T-277)?
 Asked 2026-11-24. T-277 adds the per-computer switch on Windows and Linux only: the Mac is installed by its app (Sparkle), which the background client cannot drive, and nothing of the Mac app could be tried here. The owner also wondered whether the update icon and the "update available" marks of other computers are still needed when computers update themselves or the coordinator can be asked to update them. Options for the Mac: (a) leave the button; (b) the open window starts the same update as the button when a release is ready and no task runs. For the marks: (a) keep them; (b) hide the mark of a computer that reports automatic updates on (needs the computers to report the setting). **Cautious choice until answered:** (a) and (a), nothing changed.
 

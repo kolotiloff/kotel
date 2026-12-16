@@ -2174,3 +2174,7 @@ An authorized command can receive literal standard input without interpolating a
 ## D-489 — Count reported usage on interrupted responses (T-494)
 
 A parsed usage record can survive an invalid or missing finish marker. Record only the reported usage as an interrupted request. Discard the unfinished message and pending tool calls. Do not infer context occupancy from the incomplete response, add a success event or infer token totals from elapsed time. A stream interrupted before it reports usage can still leave a partial total.
+
+## D-490 — Classify malformed BFCL files without storing their contents (T-494)
+
+Only inspect the syntax reason after strict validation has already rejected the file. Keep the grade and failure status. Persist a bounded category or a one-based byte offset. Exclude submitted text and parser messages. A short file cannot establish the cause of truncation. Retain the old generic history label. On a provider error, surface potentially partial usage and preserve the counts that did arrive.

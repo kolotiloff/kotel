@@ -588,7 +588,7 @@
           const timeout = t.status === 'failed' && t.error_text?.startsWith('benchmark trial time limit');
           const stateLabel = timeout ? tr('Время истекло') : tr(({passed:'Решено', failed:'Не решено', error:'Ошибка', cancelled:'Остановлено'})[t.status] || 'Нет данных');
           title.textContent = [name, label, run.repeats > 1 ? tr('Попытка') + ' ' + t.attempt : '', stateLabel, time].filter(Boolean).join(', ');
-          const interrupted = timeout || t.status === 'cancelled';
+          const interrupted = timeout || t.status === 'cancelled' || t.status === 'error';
           const missingUsage = interrupted && !t.input_tokens && !t.output_tokens;
           const metrics = [tr('Шагов') + ' ' + (interrupted && !t.steps ? '—' : t.steps),
             tr('Ввод') + ' ' + (missingUsage ? '—' : t.input_tokens), tr('Вывод') + ' ' + (missingUsage ? '—' : t.output_tokens)];
@@ -630,6 +630,12 @@
       const calls = /^(\d+)\/(\d+) calls$/.exec(note);
       if (calls) return tr('Количество вызовов — {n} вместо {expected}').replace('{n}', calls[1]).replace('{expected}', calls[2]);
       if (note === 'malformed result json') return tr('В файле answer.json нарушен синтаксис JSON');
+      if (note === 'empty result json') return tr('В файле answer.json нет данных');
+      if (note === 'fenced result json') return tr('Файл answer.json начинается с разметки Markdown');
+      if (note === 'incomplete result json') return tr('В файле answer.json записан неполный JSON');
+      if (note === 'trailing result data') return tr('После JSON в answer.json есть лишние данные');
+      const syntax = /^malformed result json at byte ([1-9]\d{0,5})$/.exec(note);
+      if (syntax) return tr('Ошибка JSON в файле answer.json на байте {n}').replace('{n}', syntax[1]);
       if (note === 'invalid answer wrapper') return tr('В answer.json нужен объект с единственным полем «answer»');
       if (note === 'invalid call list') return tr('В поле «answer» нужен массив вызовов с именами функций и аргументами');
       // Earlier runs used one note for both structure and call count.
