@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-16 — T-494, T-498, T-510 — Connection loss before model delivery
+
+Codex, draft #406. [Recorded the admission exercise and transport checks](reports/2026-12-16-t510-streams.md#admission-exercise-on-857640e). D-510 allows one additional handshake on a confirmed TLS EOF before HTTP acquisition. The complete macOS check and targeted minimum-version check passed. All 20 fresh BFCL trials passed, with one HTTP write per request. On 857640e the window check passed but both hosted macOS jobs lacked runners twice. No deployment.
+
 ## 2026-12-16 — T-494 — Benchmark restart and paired history
 
 Codex, draft #406. Recorded [20 fresh trials](reports/2026-12-16-t510-streams.md#bfcl-on-67e8e50). Reproduced WebKit reporting an access-control error when a periodic request overlapped navigation between fixture ports. The benchmark fixture checks the method, status and body of the next notice reply before navigating. All page errors still fail the test. Local WebKit, Chromium and the complete macOS check including race tests passed. Hosted checks and private 340 remain pending.

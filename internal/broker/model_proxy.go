@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -622,7 +623,51 @@ func (s *Service) DoModelProxy(ctx context.Context, n Network, peer, endpointID,
 	if len(body) > 0 {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	return pinnedStreamClient(c.Fingerprint).Do(req)
+	client := pinnedStreamClient(c.Fingerprint)
+	inference := method == http.MethodPost && (sub == "v1/chat/completions" || sub == "chat/completions")
+	discovery := method == http.MethodGet && (sub == "v1/models" || sub == "models")
+	if !inference && !discovery {
+		return client.Do(req)
+	}
+	return s.sendModelRequest(client, c, req)
+}
+
+// A fresh connection may close during TLS admission. Only try a second
+// handshake when the first ended with EOF before HTTP had a connection.
+// A dropped reply could mean the model already ran. Never replay it.
+func (s *Service) sendModelRequest(client *http.Client, member Connection, req *http.Request) (*http.Response, error) {
+	var handshakeEOF, acquired atomic.Bool
+	trace := &httptrace.ClientTrace{
+		TLSHandshakeDone: func(_ tls.ConnectionState, err error) { handshakeEOF.Store(errors.Is(err, io.EOF)) },
+		GotConn:          func(httptrace.GotConnInfo) { acquired.Store(true) },
+	}
+	ctx := req.Context()
+	resp, err := client.Do(req.WithContext(httptrace.WithClientTrace(ctx, trace)))
+	if resp != nil || !errors.Is(err, io.EOF) || !handshakeEOF.Load() || acquired.Load() || (req.Body != nil && req.GetBody == nil) {
+		return resp, err
+	}
+
+	// Give a busy listener time to free a slot, within the caller's deadline.
+	timer := time.NewTimer(200 * time.Millisecond)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-timer.C:
+	}
+	s.mu.Lock()
+	same := s.broker == nil && s.member != nil && *s.member == member
+	s.mu.Unlock()
+	if !same {
+		return nil, ErrNetworkChanged
+	}
+	if req.Body != nil {
+		req.Body, err = req.GetBody()
+		if err != nil {
+			return nil, err
+		}
+	}
+	return client.Do(req)
 }
 
 type pipeDoneReadCloser struct {

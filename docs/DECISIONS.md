@@ -2256,3 +2256,7 @@ Use the same command labels and highlighting as cloud tools. Keep per-action mea
 ## D-509 — Bound output drain by adapter and require EOF (T-510, T-515)
 
 2026-12-16. After two Windows runs with a complete reply and open output after exit, allow a bounded eight-second drain in the affected execution adapter only. Keep launch checks and other adapters on the common limit. Cancellation can close the client's readers without signalling an unverified child. Never promote a forced close to success. Only adapter-approved process labels may accompany the group observation.
+
+## D-510 — Recover one model connection before HTTP delivery (T-494, T-498)
+
+2026-12-16. A paired inference attempt ended at TLS EOF before the transport acquired a connection. For personal model discovery and chat completions only, allow one more pinned connection after 200 ms if the handshake and request both report EOF, no connection was acquired, no response exists, the caller is still waiting and membership is unchanged. Keep D-494, the original deadline and the existing admission limits. Never repeat a generation with uncertain delivery. Leave team traffic, host polls and control requests unchanged. [Evidence](reports/2026-12-16-t510-streams.md#connection-closure-before-http).
