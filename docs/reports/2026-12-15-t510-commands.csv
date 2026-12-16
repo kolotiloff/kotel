@@ -1,0 +1,89 @@
+group,test,status,seconds,worker,steps,n_in,cached,n_out,tokens,score,note
+system,darwin-arm64,passed,45.41,,,,,,,,
+system,windows-amd64,passed,15.643,,,,,,,,
+system,bridge,passed,20.244,,,,,,,,
+system,switch,passed,3.591,,,,,,,,
+system,pc,confirmed,273.572,,,,,,,,
+system,load,confirmed,13.362,,,,,,,,
+system,deploy,passed,358.287,,,,,,,,
+system,accept,passed,359.57,,,,,,,,
+system,cmd/legacy,failed,9.509,,,,,,,,
+system,cmd/legacy2,failed,9.278,,,,,,,,
+system,cmd/legacy3,passed,1.389,,,,,,,,
+system,shape/compile,passed,2.104,,,,,,,,
+system,shape/paired,passed,38.896,,,,,,,,
+system,shape/mac,passed,386.389,,,,,,,,
+control,idle1,True,2.872,0.076,,,,,,,peer processing time in worker column
+control,transfer1,True,1.289,0.075,,,,,,,peer processing time in worker column
+control,transfer2,True,1.594,0.058,,,,,,,peer processing time in worker column
+control,transfer3,True,1.591,0.082,,,,,,,peer processing time in worker column
+control,transfer4,True,1.891,0.078,,,,,,,peer processing time in worker column
+control,transfer5,True,4.285,0.076,,,,,,,peer processing time in worker column
+control,transfer6,True,2.184,0.063,,,,,,,peer processing time in worker column
+control,ready1,True,1.583,0.074,,,,,,,peer processing time in worker column
+control,confirm1,True,2.471,0.096,,,,,,,peer processing time in worker column
+control,confirm2,True,1.892,0.083,,,,,,,peer processing time in worker column
+control,confirm3,True,1.898,0.083,,,,,,,peer processing time in worker column
+commands,codex-cli,done,10.527,5.712,3,38907,25988,212,39119,2/2,report pass / full pass / archive pass
+commands,kotel,done,6.244,1.923,3,7429,4976,298,7727,2/2,report pass / full pass / archive pass
+commands,opencode,done,8.487,5.321,3,23582,15827,412,23994,2/2,report pass / full pass / archive pass
+commands,pi,done,8.183,4.831,3,12465,8821,976,13441,2/2,report pass / full pass / archive pass
+commands,qwen-code,done,10.26,6.826,3,28182,19272,1040,29222,2/2,report pass / full pass / archive pass
+experiment/MacBook,kotel/bfcl/multiple_160,passed,5.537,5.536,1,964,0,243,1207,100,1/1 checks
+experiment/MacBook,kotel/gsm8k/1119,passed,18.927,18.927,1,581,424,1233,1814,100,1/1 checks
+experiment/MacBook,kotel/bfcl/parallel_multiple_62,failed,15.412,15.411,1,944,518,925,1869,0,malformed result json at byte 96
+experiment/MacBook,kotel/gsm8k/606,passed,15.306,15.305,1,529,424,995,1524,100,1/1 checks
+experiment/MacBook,codex-cli/bfcl/multiple_160,failed,240.221,240.221,26,291395,282996,8182,299577,0,timeout during model stream without result file
+experiment/MacBook,codex-cli/gsm8k/1119,passed,17.367,17.366,2,13273,11318,367,13640,100,1/1 checks
+experiment/MacBook,codex-cli/bfcl/parallel_multiple_62,passed,27.947,27.947,2,14254,11927,607,14861,100,2/2 checks
+experiment/MacBook,codex-cli/gsm8k/606,passed,45.509,45.509,3,20835,18852,1068,21903,100,1/1 checks
+experiment/MacBook,bfcl,finished,289.119,,,,,,,,
+experiment/MacBook,gsm8k,finished,97.112,,,,,,,,
+experiment/MacBook,overall,completed,386.244,,,,,,,,
+experiment/PC-1,kotel/bfcl/multiple_160,passed,2.489,2.487,1,993,0,170,1163,100,1/1 checks
+experiment/PC-1,kotel/gsm8k/1119,passed,2.49,2.489,1,605,399,327,932,100,1/1 checks
+experiment/PC-1,kotel/bfcl/parallel_multiple_62,passed,3.262,3.261,1,973,399,227,1200,100,2/2 checks
+experiment/PC-1,kotel/gsm8k/606,passed,2.467,2.467,1,555,399,121,676,100,1/1 checks
+experiment/PC-1,codex-cli/bfcl/multiple_160,passed,7.022,7.021,2,20557,10311,160,20717,100,1/1 checks
+experiment/PC-1,codex-cli/gsm8k/1119,passed,6.556,6.555,2,19946,14099,430,20376,100,1/1 checks
+experiment/PC-1,codex-cli/bfcl/parallel_multiple_62,passed,8.794,8.794,2,20686,18153,367,21053,100,2/2 checks
+experiment/PC-1,codex-cli/gsm8k/606,passed,5.025,5.024,2,19692,17564,134,19826,100,1/1 checks
+experiment/PC-1,bfcl,finished,21.568,,,,,,,,
+experiment/PC-1,gsm8k,finished,16.54,,,,,,,,
+experiment/PC-1,overall,completed,38.123,,,,,,,,
+qwen-replay,qwen-code/webkit,passed,1.437,,,,,,,,
+qwen-replay,qwen-code/chromium,passed,1.197,,,,,,,,
+more-replay,opencode/webkit,passed,1.097,,,,,,,,
+more-replay,opencode/chromium,passed,0.66,,,,,,,,
+more-replay,pi/webkit,passed,1.109,,,,,,,,
+more-replay,pi/chromium,passed,0.674,,,,,,,,
+final-replay,codex-cli/webkit,passed,1.117,,,,,,,,
+final-replay,codex-cli/chromium,passed,0.698,,,,,,,,
+final-replay,kotel/webkit,passed,1.048,,,,,,,,
+final-replay,kotel/chromium,passed,0.684,,,,,,,,
+live,qwen-code/webkit,passed,1.494,,,,,,,,
+live,pi/webkit,passed,1.127,,,,,,,,
+live,codex-cli/webkit,passed,1.16,,,,,,,,
+live,kotel/webkit,passed,1.104,,,,,,,,
+candidate,qwen-code/webkit,passed,1.162,,,,,,,,
+candidate,pi/webkit,passed,1.17,,,,,,,,
+candidate,codex-cli/webkit,passed,1.23,,,,,,,,
+candidate,kotel/webkit,passed,1.195,,,,,,,,
+checks,chromium-cmds,passed,5.917,,,,,,,,
+checks,webkit-cmds,passed,7.228,,,,,,,,
+checks,refreshed-ui,passed,20.664,,,,,,,,
+checks,full,passed,1029.312,,,,,,,,
+with_preflight,codex-cli,done,22.754,,,,,,,,
+with_preflight,kotel,done,6.283,,,,,,,,
+with_preflight,opencode,done,8.534,,,,,,,,
+with_preflight,pi,done,8.409,,,,,,,,
+with_preflight,qwen-code,done,10.315,,,,,,,,
+browser,chromium-project-split,pass,72.911,,,,,,,,
+browser,chromium-refresh-after,pass,80.657,,,,,,,,
+browser,chromium-stability,pass,18.176,,,,,,,,
+browser,chromium-task-panes,pass,16.253,,,,,,,,
+browser,webkit-project-split,pass,79.174,,,,,,,,
+browser,webkit-refresh-after,pass,85.417,,,,,,,,
+browser,webkit-refresh-before,fail,53.05,,,,,,,,
+browser,webkit-stability,pass,18.825,,,,,,,,
+browser,webkit-task-panes,pass,21.34,,,,,,,,

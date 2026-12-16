@@ -1348,6 +1348,15 @@ const iconSize = icon => icon.evaluate(node => {
       const focusedTask=statRows.nth(1).getByRole('button');
       await focusedTask.focus();
       assert(await focusedTask.evaluate(node=>node.matches(':focus-visible')));
+      // Exercise a background refresh between focus and pixel sampling.
+      // The first task changes, the focused second task must stay mounted.
+      for(const duration of [43000,42000]){
+        stat.duration_ms=duration;
+        await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+        await statRows.first().getByText(duration/1000+' с',{exact:true}).waitFor();
+        assert(await focusedTask.evaluate(node=>node===document.activeElement&&node.matches(':focus-visible')),
+          'refreshing another task preserves keyboard focus');
+      }
       await expectHighlight(1);
       const unfilteredComputer=await runner.getAttribute('aria-pressed')!=='true';
       if(unfilteredComputer)await runner.press('Enter');

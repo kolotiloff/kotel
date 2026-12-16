@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-15 — T-480, T-493, T-494, T-498 and T-510 — Private 332
+
+Codex checked direct command delivery, history, timing and both short and complete answers for all five runners on draft #406. Removed the bare step block during waits and preserved keyboard focus in statistics. Tested two submission changes in isolation. [Results and limitations](reports/2026-12-15-t510-commands.md). No public release.
+
 ## 2026-12-15 — T-493, T-494, T-498 and T-510 — Owner actions and private 331
 
 Codex verified the native comparison, two sets of held-out trials, private delivery and isolated recovery. Draft #406 adds D-500, a clockwise repeat icon, the caption alignment fix, the closed-source status fast path and a native inherited-output test. [Checks and remaining work](reports/2026-12-15-t510-recovery.md). No public release.

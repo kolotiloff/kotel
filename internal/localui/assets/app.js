@@ -6525,8 +6525,11 @@ window.kotelWindowReady=(async () => {
     else if(active||(failed&&!current?.tools.some(tool=>!tool.done))){
       const label=current?.reply?tr('Завершение ответа'):current?.tools.length?tr('Ожидание следующего шага'):
         current?tr('Запрос к модели'):tr('Запуск агента');
-      rows.push({kind:'integration',runner:true,label,at:current?.at,
-        body:[current?.label,!current?.tools.length&&current?.launch,!current?.tools.length&&current?.duration].filter(Boolean).join('\n'),shell:false});
+      // A bare step number belongs on the live heading. Keep the last
+      // step visible on failure, when the live heading is gone.
+      const measurements=current&&!current.tools.length?[current.launch,current.duration].filter(Boolean):[];
+      rows.push({kind:'integration',runner:true,label,at:current?.at,source:current?.label,
+        body:active&&!measurements.length?'':[current?.label,...measurements].filter(Boolean).join('\n'),shell:false});
     }
     return {rows,timing};
   }
@@ -9994,15 +9997,22 @@ window.kotelWindowReady=(async () => {
     statsBars($('stats-models'),modelGroups,t.tokens);
     statsBars($('stats-computers'),stats.computers,t.tokens);
     const list=statsSort==='recent'?(stats.recent||[]):statsSort==='tokens'?(stats.top||[]):stats.ranked?.[statsSort];
-    const top=$('stats-top');top.replaceChildren();
+    const top=$('stats-top');
     if(!list?.length){
       const emptyLabel=stats.reported&&t.tasks?tr('На этом компьютере нет подходящих записей для таблицы.'):tr('Пока пусто');
       const empty=el('td',list?emptyLabel:tr('Обновите фоновый клиент, чтобы использовать эту сортировку.'),'am-small am-muted');
       empty.colSpan=4;
-      const row=el('tr');row.append(empty);top.append(row);return;
+      const row=el('tr');row.append(empty);top.replaceChildren(row);return;
     }
-    for(const task of list){
+    // Polling must not detach the focused button when a different task
+    // changes. Include the click target as well as its displayed names.
+    for(const [index,task] of list.entries()){
+      const detail=[task.project&&projectTitle(task.project),shortNames[task.agent]||task.agent,task.model&&modelName(task.model),task.computer&&tr('на ')+task.computer].filter(Boolean).join(' ');
+      const key=JSON.stringify([task,detail,amLocale]);
+      const previous=top.children[index];
+      if(previous?.statsKey===key)continue;
       const row=el('tr',undefined,'am-stats-task');
+      row.statsKey=key;
       const words=el('button',undefined,'am-stats-task-text');words.type='button';
       const date=new Date(task.at);
       const when=el('td',undefined,'am-small am-muted');
@@ -10010,7 +10020,6 @@ window.kotelWindowReady=(async () => {
         const stamp=el('time',date.toLocaleDateString(amLocale,{day:'numeric',month:'short'})+' '+clock(task.at));
         stamp.dateTime=task.at;when.append(stamp);
       }
-      const detail=[task.project&&projectTitle(task.project),shortNames[task.agent]||task.agent,task.model&&modelName(task.model),task.computer&&tr('на ')+task.computer].filter(Boolean).join(' ');
       words.append(el('span',task.title||tr('Без названия'),'am-stats-task-title'),el('span',detail,'am-small am-muted'));
       const titleCell=el('td');titleCell.append(words);
       const duration=el('td','—','am-stats-value am-muted');
@@ -10037,8 +10046,9 @@ window.kotelWindowReady=(async () => {
         taskWorkspaceCleared=false;
         selectedTask=task.id;selectedShared=null;feed=null;feedSignature='';show('tasks');renderThread();refresh();
       });
-      top.append(row);
+      if(previous)previous.replaceWith(row);else top.append(row);
     }
+    while(top.children.length>list.length)top.lastElementChild.remove();
   }
   $('stats-project').addEventListener('change',()=>{
     const before=statsProjectScope();
