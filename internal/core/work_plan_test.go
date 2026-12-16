@@ -88,3 +88,28 @@ func TestWorkCountUsesStateIndexes(t *testing.T) {
 	}
 	checkWorkPlan(t, "older "+files[0], db)
 }
+
+// The single-file queue uses tasks directly for every remote mirror
+// lookup in projectNetTasks. Split queues already index task_storage_routes.
+func TestWindowMirrorLookupUsesOriginIndex(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "queue.sqlite")
+	for _, phase := range []string{"fresh", "upgraded"} {
+		st, err := Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan := workPlan(t, st.db, `origin_peer='peer' AND origin_task='task' AND project='game'
+ AND origin_broker=(SELECT value FROM meta WHERE key='net_broker')`)
+		if !strings.Contains(plan, "tasks_origin") {
+			st.Close()
+			t.Fatalf("%s window mirror lookup reads project history: %s", phase, plan)
+		}
+		if phase == "fresh" {
+			_, err = st.db.Exec("DROP INDEX tasks_origin")
+		}
+		st.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-16 — T-513 — Single-file task lookup
+
+Codex measured a separate source of background CPU time. On the synthetic store, the median batch of 16 mirror lookups fell from 68.98 ms to 0.325 ms with a partial origin index. A regression test reproduced the project-only plan before the fix (6.884 s) and passed on both new and upgraded stores afterward (7.369 s). The full check passed in 1078.830 s. The split catalog already has its own route index.
+
 ## 2026-12-16 — T-513 — Mac window ownership
 
 Codex checked CPU on six workstations. On one Mac an unresponsive old bridge outlived its app. After targeted cleanup the live app, bridge and client together used 2.3% of one core over 30 seconds. No other workstation showed comparable load. No server process measurements. On draft #406 the packaged guard passed simulated nonresponse, reconnect, explicit Quit and parent loss with a leaked pipe (5.406 s), real client continuity (1.868 s) and the signed package round trip (20.756 s). Private Mac 333 ran with one guard and one bridge. No public release.

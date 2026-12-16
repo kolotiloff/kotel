@@ -232,8 +232,11 @@ func upgradeQueue(tx *sql.Tx) error {
 			return err
 		}
 	}
-	// hidden_at predates these indexes and is added above on old queues.
-	if _, err := tx.Exec(`CREATE INDEX IF NOT EXISTS tasks_window_history ON tasks(project,created_at)
+	// Older queues receive these columns above. The single-file window
+	// checks each network task against its origin, including archived mirrors.
+	if _, err := tx.Exec(`CREATE INDEX IF NOT EXISTS tasks_origin ON tasks(origin_broker,origin_peer,origin_task,project)
+ WHERE origin_peer IS NOT NULL;
+ CREATE INDEX IF NOT EXISTS tasks_window_history ON tasks(project,created_at)
  WHERE hidden_at IS NULL AND state IN ` + finishedWindowStates + `;
  CREATE INDEX IF NOT EXISTS tasks_window_active ON tasks(project,created_at)
  WHERE hidden_at IS NULL AND state NOT IN ` + finishedWindowStates); err != nil {
