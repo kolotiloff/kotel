@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-16 — T-510, T-498 — Refresh workspace reads after commands
+
+Codex, draft #406. [Measured a fresh five-runner exercise](reports/2026-12-16-t510-streams.md#route-repair-on-b5f6310) and isolated stale file reads, searches and listings after shell changes. D-511 preserves the command and timeout guards. Eight checks passed on b5f6310. Both macOS jobs ran out of hosted capacity before testing twice. Clients remain on private 339.
+
 ## 2026-12-16 — T-494, T-498, T-510 — Connection loss before model delivery
 
 Codex, draft #406. [Recorded the admission exercise and transport checks](reports/2026-12-16-t510-streams.md#admission-exercise-on-857640e). D-510 allows one additional handshake on a confirmed TLS EOF before HTTP acquisition. The complete macOS check and targeted minimum-version check passed. All 20 fresh BFCL trials passed, with one HTTP write per request. On 857640e the window check passed but both hosted macOS jobs lacked runners twice. No deployment.

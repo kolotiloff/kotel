@@ -2260,3 +2260,7 @@ Use the same command labels and highlighting as cloud tools. Keep per-action mea
 ## D-510 — Recover one model connection before HTTP delivery (T-494, T-498)
 
 2026-12-16. A paired inference attempt ended at TLS EOF before the transport acquired a connection. For personal model discovery and chat completions only, allow one more pinned connection after 200 ms if the handshake and request both report EOF, no connection was acquired, no response exists, the caller is still waiting and membership is unchanged. Keep D-494, the original deadline and the existing admission limits. Never repeat a generation with uncertain delivery. Leave team traffic, host polls and control requests unchanged. [Evidence](reports/2026-12-16-t510-streams.md#connection-closure-before-http).
+
+## D-511 — Refresh workspace observations after a command (T-510)
+
+2026-12-16. A shell command can create or modify files even when it fails. After execution or a command timeout, reset only the repeat counts for file reads, directory listings and text searches. Retain the separate command counts, timeout blocks and verification requirements. Avoid claims about unchanged files based solely on the absence of a harness edit.

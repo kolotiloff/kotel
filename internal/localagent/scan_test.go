@@ -247,6 +247,59 @@ func TestWindowsCommandGuidance(t *testing.T) {
 	}
 }
 
+func TestWorkspaceReadsAfterShellChange(t *testing.T) {
+	for _, tc := range []struct{ tool, args, want string }{
+		{"read_file", `{"path":"notes.txt"}`, "revised"},
+		{"grep", `{"path":".","pattern":"revised"}`, "notes.txt"},
+		{"list_files", `{}`, "created.txt"},
+	} {
+		t.Run(tc.tool, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("original\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			read := ToolFunction{Name: tc.tool, Arguments: tc.args}
+			// A command can leave files behind even when it fails.
+			args := `{"command":"echo revised >> notes.txt && echo done > created.txt && exit 1"}`
+			if tc.tool == "list_files" {
+				args = `{"command":"echo revised >> notes.txt && echo done > created.txt"}`
+			}
+			command := ToolFunction{Name: "run_command", Arguments: args}
+			client := &scriptedClient{}
+			for i, fn := range []ToolFunction{read, read, command, read, command, read, command} {
+				call := ToolCall{ID: fmt.Sprint(i), Type: "function", Function: fn}
+				client.turns = append(client.turns, ChatResult{ToolCalls: []ToolCall{call}})
+			}
+			res, err := Run(context.Background(), RunOptions{
+				Workspace: dir, JournalPath: filepath.Join(t.TempDir(), "journal"), Client: client,
+				InitialUser: "Check generated files", FullAccess: true, Snapshot: TaskSnapshot{
+					Endpoint: EndpointConfig{Model: "mock-model"}, Agent: AgentConfig{ID: "local", MaxSteps: 10},
+				},
+			})
+			if err != nil || !res.Completed || len(client.calls) < 5 {
+				t.Fatalf("run: %+v, %v", res, err)
+			}
+			for _, step := range []int{4, 6, 7} {
+				if len(client.calls) <= step {
+					t.Fatalf("stopped after %d requests", len(client.calls))
+				}
+				want := tc.want
+				if step == 7 {
+					want = "Duplicate tool call blocked"
+				}
+				msgs := client.calls[step].Messages
+				if got := msgs[len(msgs)-1].Content; !strings.Contains(got, want) {
+					t.Fatalf("step %d: got %q, want %q", step, got, want)
+				}
+			}
+			data, err := os.ReadFile(filepath.Join(dir, "notes.txt"))
+			if err != nil || strings.Count(string(data), "revised") != 2 {
+				t.Fatalf("command guard: %q, %v", data, err)
+			}
+		})
+	}
+}
+
 func TestTimedOutCommandRequiresChangedPlan(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("uses POSIX sleep")

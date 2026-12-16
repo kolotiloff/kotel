@@ -393,6 +393,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	repeatRejects := 0
 	blockedRepeats := 0
 	callCounts := make(map[string]int)
+	workspaceReads := make(map[string]int)
 	timedOut := make(map[string]bool)
 	loopBreakReason := ""
 	compactions := 0
@@ -453,6 +454,7 @@ stepLoop:
 			}
 			if len(steering) > 0 {
 				clear(callCounts)
+				clear(workspaceReads)
 				progress = commandProgress{}
 				repeatErrs, blockedRepeats, repeatRejects = 0, 0, 0
 				lastErrSig = ""
@@ -608,12 +610,17 @@ stepLoop:
 				continue
 			}
 			callSig := callSignature(tc)
+			counts := callCounts
+			switch tc.Function.Name {
+			case "read_file", "list_files", "grep":
+				counts = workspaceReads
+			}
 			isTerminalCall := tc.Function.Name == "report" || tc.Function.Name == "ask" || tc.Function.Name == "ask_owner"
 			if !isTerminalCall {
-				callCounts[callSig]++
-				if callCounts[callSig] >= 3 || timedOut[callSig] {
+				counts[callSig]++
+				if counts[callSig] >= 3 || timedOut[callSig] {
 					blockedRepeats++
-					blockMsg := fmt.Sprintf("Duplicate tool call blocked: you already called %s with these exact arguments %d times without changing any files. Use the results you already have. Complete the remaining work using a different tool or approach.", tc.Function.Name, callCounts[callSig]-1)
+					blockMsg := fmt.Sprintf("Duplicate tool call blocked: you already called %s with these arguments. Review the previous results and use a different approach if needed.", tc.Function.Name)
 					if timedOut[callSig] && tc.Function.Name == "run_command" {
 						blockMsg = "This command already timed out. Check its effects and choose a bounded alternative."
 					} else if timedOut[callSig] {
@@ -671,7 +678,7 @@ stepLoop:
 				emit(Event{Type: "command_progress", Title: tc.ID, Text: command, Description: detail})
 			}
 			outcome := toolbox.Execute(ctx, tc)
-			if tc.Function.Name == "read_file" && callCounts[callSig] == 2 && !outcome.IsError {
+			if tc.Function.Name == "read_file" && counts[callSig] == 2 && !outcome.IsError {
 				// The real read still runs: shell commands and other editors
 				// can change a file without a harness edit event.
 				if previousReadVisible(history, outcome.Output) {
@@ -680,7 +687,7 @@ stepLoop:
 						outcome.Output = header + "\nThis range is unchanged. Use the identical read_file result above."
 					}
 				} else {
-					callCounts[callSig] = 1
+					counts[callSig] = 1
 				}
 			}
 			if toolbox.dataset && tc.Function.Name == "write_file" && !outcome.IsError {
@@ -695,15 +702,21 @@ stepLoop:
 			}
 			reviewer.ObserveTool(tc.Function.Name, tc.Function.Arguments, outcome)
 
+			// Even failed commands can change files. Allow fresh observations
+			// without resetting command limits or retrying a timed-out scan.
+			if tc.Function.Name == "run_command" && (strings.HasPrefix(outcome.Detail, "local:exec:") || strings.HasPrefix(outcome.Detail, "local:command_timeout:")) {
+				clear(workspaceReads)
+			}
 			// If a file-mutating tool succeeded, clear duplicate-call history so
 			// subsequent reads/tests reflect the updated workspace.
 			if mutating && tc.Function.Name != "run_command" && !outcome.IsError {
 				clear(callCounts)
+				clear(workspaceReads)
 				clear(timedOut)
 				progress = commandProgress{}
 				blockedRepeats = 0
-			} else if !isTerminalCall && !outcome.Terminal && callCounts[callSig] == 2 {
-				outcome.Output += "\n\n[Note: You already ran this exact tool call with no file changes since. Do not repeat it again; use the information you already have or finish your answer.]"
+			} else if !isTerminalCall && !outcome.Terminal && counts[callSig] == 2 {
+				outcome.Output += "\n\n[Note: You already ran this exact tool call. Do not repeat it again; use the information you already have or finish your answer.]"
 			}
 
 			toolMsg := Message{
