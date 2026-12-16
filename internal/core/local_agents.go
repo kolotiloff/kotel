@@ -58,6 +58,7 @@ CREATE TABLE IF NOT EXISTS local_agents (
  disabled INTEGER NOT NULL DEFAULT 0,
  instructions TEXT NOT NULL DEFAULT '',
  max_steps INTEGER NOT NULL DEFAULT 0,
+ step_limit_set INTEGER NOT NULL DEFAULT 0,
  step_timeout_s INTEGER NOT NULL DEFAULT 0,
  updated_at TEXT NOT NULL
 );
@@ -480,8 +481,8 @@ func (s *Store) SaveLocalAgent(agent localagent.AgentConfig) error {
 	_, err := s.db.Exec(`
 		INSERT INTO local_agents (
 			id, name, endpoint_id, model, read_only, effort,
-			instructions, max_steps, step_timeout_s, harness, reasoning_effort, checks, disabled, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			instructions, max_steps, step_limit_set, step_timeout_s, harness, reasoning_effort, checks, disabled, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			name = excluded.name,
 			endpoint_id = excluded.endpoint_id,
@@ -490,6 +491,7 @@ func (s *Store) SaveLocalAgent(agent localagent.AgentConfig) error {
 			effort = excluded.effort,
 			instructions = excluded.instructions,
 			max_steps = excluded.max_steps,
+			step_limit_set = excluded.step_limit_set,
 			step_timeout_s = excluded.step_timeout_s,
 			harness = excluded.harness,
 			reasoning_effort = excluded.reasoning_effort,
@@ -498,7 +500,7 @@ func (s *Store) SaveLocalAgent(agent localagent.AgentConfig) error {
 			updated_at = excluded.updated_at
 	`, agent.ID, agent.Name, agent.EndpointID, strings.TrimSpace(agent.Model),
 		boolInt(agent.ReadOnly), agent.Effort, agent.Instructions,
-		agent.MaxSteps, agent.StepTimeoutS, agent.Harness, agent.ReasoningEffort, agent.Checks, boolInt(agent.Disabled), now())
+		agent.MaxSteps, boolInt(agent.StepLimitSet), agent.StepTimeoutS, agent.Harness, agent.ReasoningEffort, agent.Checks, boolInt(agent.Disabled), now())
 	return err
 }
 
@@ -508,11 +510,11 @@ func (s *Store) LocalAgent(id string) (localagent.AgentConfig, bool, error) {
 	var readOnly int
 	err := s.db.QueryRow(`
 		SELECT id, name, endpoint_id, model, read_only, effort,
-		       instructions, max_steps, step_timeout_s, harness, reasoning_effort, checks, disabled
+		       instructions, max_steps, step_limit_set, step_timeout_s, harness, reasoning_effort, checks, disabled
 		FROM local_agents WHERE id = ?
 	`, strings.TrimSpace(id)).Scan(
 		&a.ID, &a.Name, &a.EndpointID, &a.Model, &readOnly,
-		&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepTimeoutS, &a.Harness, &a.ReasoningEffort, &a.Checks, &a.Disabled,
+		&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepLimitSet, &a.StepTimeoutS, &a.Harness, &a.ReasoningEffort, &a.Checks, &a.Disabled,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return localagent.AgentConfig{}, false, nil
@@ -534,7 +536,7 @@ func listLocalAgents(q interface {
 }) ([]localagent.AgentConfig, error) {
 	rows, err := q.Query(`
 		SELECT id, name, endpoint_id, model, read_only, effort,
-		       instructions, max_steps, step_timeout_s, harness, reasoning_effort, checks, disabled
+		       instructions, max_steps, step_limit_set, step_timeout_s, harness, reasoning_effort, checks, disabled
 		FROM local_agents ORDER BY name, id
 	`)
 	if err != nil {
@@ -547,7 +549,7 @@ func listLocalAgents(q interface {
 		var readOnly int
 		if err := rows.Scan(
 			&a.ID, &a.Name, &a.EndpointID, &a.Model, &readOnly,
-			&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepTimeoutS, &a.Harness, &a.ReasoningEffort, &a.Checks, &a.Disabled,
+			&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepLimitSet, &a.StepTimeoutS, &a.Harness, &a.ReasoningEffort, &a.Checks, &a.Disabled,
 		); err != nil {
 			return nil, err
 		}
@@ -767,19 +769,19 @@ func buildLocalSnapshotTx(tx *sql.Tx, agentSelector string) (localagent.TaskSnap
 	var err error
 	if agentID != "" {
 		err = tx.QueryRow(`
-			SELECT id, name, endpoint_id, model, read_only, effort, instructions, max_steps, step_timeout_s, harness, reasoning_effort, checks, disabled
+			SELECT id, name, endpoint_id, model, read_only, effort, instructions, max_steps, step_limit_set, step_timeout_s, harness, reasoning_effort, checks, disabled
 			FROM local_agents WHERE id = ? AND disabled=0
 		`, agentID).Scan(
 			&a.ID, &a.Name, &a.EndpointID, &a.Model, &readOnly,
-			&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepTimeoutS, &a.Harness, &a.ReasoningEffort, &a.Checks, &a.Disabled,
+			&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepLimitSet, &a.StepTimeoutS, &a.Harness, &a.ReasoningEffort, &a.Checks, &a.Disabled,
 		)
 	} else {
 		err = tx.QueryRow(`
-			SELECT id, name, endpoint_id, model, read_only, effort, instructions, max_steps, step_timeout_s, harness, reasoning_effort, checks, disabled
+			SELECT id, name, endpoint_id, model, read_only, effort, instructions, max_steps, step_limit_set, step_timeout_s, harness, reasoning_effort, checks, disabled
 			FROM local_agents WHERE disabled=0 ORDER BY name COLLATE NOCASE ASC LIMIT 1
 		`).Scan(
 			&a.ID, &a.Name, &a.EndpointID, &a.Model, &readOnly,
-			&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepTimeoutS, &a.Harness, &a.ReasoningEffort, &a.Checks, &a.Disabled,
+			&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepLimitSet, &a.StepTimeoutS, &a.Harness, &a.ReasoningEffort, &a.Checks, &a.Disabled,
 		)
 	}
 	pairedChoice := false

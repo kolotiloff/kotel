@@ -108,13 +108,13 @@ func TestCompactionAndWrapUpUsage(t *testing.T) {
 	mock.turns = append(mock.turns, ChatResult{Text: "Summary", Usage: UsageMetrics{PromptTokens: 117, CachedTokens: 38, CompletionTokens: 7}}, ChatResult{Text: "Done", Usage: UsageMetrics{PromptTokens: 300, CompletionTokens: 4}})
 	snap := NewTaskSnapshot(AgentConfig{ID: "a", MaxSteps: 4}, EndpointConfig{Model: "mock-model", ContextWindow: 8192})
 	res, err := Run(context.Background(), RunOptions{InitialUser: "read", Workspace: ws, Client: mock, Snapshot: snap, Emit: emit, Benchmark: true})
-	if err != nil || res.Compactions != 1 || res.Steps != 4 || res.Usage.PromptTokens != 24417 || res.Usage.CompletionTokens != 41 || res.Usage.CachedTokens != 38 || telemetry == nil || telemetry.Calls != 5 || telemetry.PromptTokens != 24417 || telemetry.ContextUsed != 304 || telemetry.Steps[3].Action != "Сжатие истории" {
+	if err != nil || res.Compactions != 1 || res.Steps != 4 || res.Usage.PromptTokens != 24417 || res.Usage.CompletionTokens != 41 || res.Usage.CachedTokens != 38 || telemetry == nil || telemetry.Calls != 5 || telemetry.RunSteps != 4 || telemetry.PromptTokens != 24417 || telemetry.ContextUsed != 304 || telemetry.Steps[3].Action != "Сжатие истории" {
 		t.Fatal(err, res, telemetry)
 	}
 	snap.Agent.MaxSteps = 1
 	mock = &scriptedClient{turns: mock.turns[:1]}
 	res, err = Run(context.Background(), RunOptions{InitialUser: "read", Workspace: t.TempDir(), Client: mock, Snapshot: snap, Emit: emit, SkillRoots: []string{ws}})
-	if err != nil || res.Steps != 1 || len(mock.calls) != 2 || len(mock.calls[1].Tools) != 0 || telemetry.Calls != 2 || telemetry.PromptTokens != 8100 || telemetry.OutputTokens != 20 {
+	if err != nil || res.Steps != 1 || len(mock.calls) != 2 || len(mock.calls[1].Tools) != 0 || telemetry.Calls != 2 || telemetry.RunSteps != 1 || telemetry.StepLimit != 1 || telemetry.PromptTokens != 8100 || telemetry.OutputTokens != 20 {
 		t.Fatal(err, res, telemetry)
 	}
 	for _, str := range []string{strings.Repeat("э", 105), strings.Repeat("文", 87)} {

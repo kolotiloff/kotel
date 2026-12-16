@@ -288,7 +288,7 @@ func checkLocalTelemetry(t *testing.T, p *netPair) {
 		worker.st = st
 	}
 	tel := localagent.TaskTelemetry{
-		TokensPerSec: 80, AvgTokensPerSec: 75, TTFTMs: 90, CacheHitPercent: 50, Calls: 1,
+		TokensPerSec: 80, AvgTokensPerSec: 75, TTFTMs: 90, CacheHitPercent: 50, Calls: 1, RunSteps: 1, StepLimit: 1000,
 		PromptTokens: 100, CachedTokens: 50, OutputTokens: 20, ContextUsed: 120, ContextCapacity: 8192,
 		Breakdown: &localagent.ContextBreakdown{Tools: 60, Assistant: 40, User: 20},
 		Steps:     []localagent.StepTelemetry{{Step: 1, Action: "read_file", TokensPerSec: 80}},
@@ -614,6 +614,7 @@ func TestPairedHarnessChoices(t *testing.T) {
 	}
 	base := agents[0]
 	base.MaxSteps = 123
+	base.StepLimitSet = true
 	base.Instructions = "keep this"
 	if err := st.SaveLocalAgent(base); err != nil {
 		t.Fatal(err)
@@ -650,7 +651,7 @@ func TestPairedHarnessChoices(t *testing.T) {
 	p.carry(t, true)
 	mirror := p.mirror(t, task)
 	snap, err := st.LocalTaskLaunchSettings(mirror.ID)
-	if err != nil || snap.Agent.ID != id || snap.Agent.Harness != "pi" || snap.Agent.Instructions != base.Instructions || snap.Agent.MaxSteps != base.MaxSteps {
+	if err != nil || snap.Agent.ID != id || snap.Agent.Harness != "pi" || snap.Agent.Instructions != base.Instructions || snap.Agent.MaxSteps != base.MaxSteps || !snap.Agent.StepLimitSet {
 		t.Fatal(err, snap.Agent)
 	}
 	if agents, e := st.ListLocalAgents(); e != nil || len(agents) != 1 || agents[0].Harness != "" {

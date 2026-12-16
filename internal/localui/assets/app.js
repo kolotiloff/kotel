@@ -5212,6 +5212,12 @@ window.kotelWindowReady=(async () => {
     $('answer-context-free').hidden=!hasContext;
     $('answer-context-count').textContent=hasContext?tr('{used} из {capacity}').replace('{used}',tokensText(used)).replace('{capacity}',tokensText(capacity)):'';
     $('answer-free-count').textContent=hasContext?tokensText(free):'';
+    const limit=tel?.step_limit??0,steps=tel?.run_steps;
+    const hasBudget=!cloud&&Number.isSafeInteger(steps)&&steps>0&&Number.isSafeInteger(limit)&&(limit===0||steps<=limit);
+    $('answer-step-budget').hidden=!hasBudget;
+    $('answer-step-count').textContent=!hasBudget?'':limit===0?
+      tr('{n} без лимита').replace('{n}',steps.toLocaleString(amLocale)):
+      tr('{used} из {capacity}').replace('{used}',steps.toLocaleString(amLocale)).replace('{capacity}',limit.toLocaleString(amLocale));
     const spent=$('answer-task-total');
     const live=!hasContext&&current!=null;
     spent.hidden=!live&&(hasUsage||!(task.tokens>0));

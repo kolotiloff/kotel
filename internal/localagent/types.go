@@ -192,7 +192,10 @@ type AgentConfig struct {
 	Checks          string `json:"checks,omitempty"`
 	Instructions    string `json:"instructions,omitempty"`
 	MaxSteps        int    `json:"max_steps,omitempty"`
-	StepTimeoutS    int    `json:"step_timeout_s,omitempty"`
+	// Distinguishes a deliberate limit (including 50) or an explicit blank
+	// from the older form, which saved 50 even when no limit was selected.
+	StepLimitSet bool `json:"step_limit_set,omitempty"`
+	StepTimeoutS int  `json:"step_timeout_s,omitempty"`
 }
 
 // TaskSnapshot freezes the agent and endpoint settings chosen when a task is
@@ -404,6 +407,9 @@ type StepTelemetry struct {
 // TaskTelemetry holds live and final per-session speed, usage, context breakdown,
 // and per-step metrics for a single task.
 type TaskTelemetry struct {
+	// The active invocation's budget excludes compactions and the final summary.
+	RunSteps        int               `json:"run_steps,omitempty"`
+	StepLimit       int               `json:"step_limit,omitempty"`
 	TokensPerSec    float64           `json:"tokens_per_sec,omitempty"`
 	AvgTokensPerSec float64           `json:"avg_tokens_per_sec,omitempty"`
 	TTFTMs          int64             `json:"ttft_ms,omitempty"`

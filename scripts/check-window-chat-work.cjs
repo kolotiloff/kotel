@@ -612,6 +612,22 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       assert.equal(await thread.locator('.am-tool').filter({hasText:'Запрос к запущенной команде'}).count(),1);
     }
 
+    // A continuation has its own step budget. A final summary or
+    // compaction counts as a request but cannot consume a tool step.
+    chatFeed={task:{...localTask,state:'done',updated_at:at(28.45),finished_at:at(28.45),
+      telemetry:{calls:51,run_steps:50,step_limit:50,steps:[{step:51,action:'Итог без инструментов'}]}},items:[items[0],report]};
+    await page.evaluate(()=>window.messengerRefresh());
+    await page.locator('#answer-tokens').click();
+    await page.locator('[data-telemetry-tab=overview]').click();
+    await page.locator('#answer-step-budget').filter({hasText:'50 из 50'}).waitFor();
+    await page.keyboard.press('Escape');
+
+    chatFeed.task.telemetry={calls:53,run_steps:53,steps:[{step:53,action:'read_file'}]};
+    chatFeed.task.updated_at=at(28.48);
+    await page.evaluate(()=>window.messengerRefresh());
+    await page.locator('#answer-tokens').click();
+    await page.locator('#answer-step-budget').filter({hasText:'53 без лимита'}).waitFor();
+    await page.keyboard.press('Escape');
     // A text-only reply has no tool disclosure. Keep measured phases in
     // the steps panel without turning an answer into a completed action.
     chatFeed={task:{...localTask,state:'done',updated_at:at(28.5),finished_at:at(28.5),
@@ -622,6 +638,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const phase=page.locator('#answer-harness-timing');
     await phase.filter({hasText:/До первого запроса 813 мс.*Запрос к модели 1,2 с/s}).waitFor({state:'attached'});
     assert.equal(await labels.count(),0);
+    assert.equal(await page.locator('#answer-step-budget').getAttribute('hidden'),'');
     await page.reload();
     await phase.filter({hasText:'813 мс'}).waitFor({state:'attached'});
     await page.locator('#answer-tokens').click();

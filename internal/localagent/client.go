@@ -309,18 +309,19 @@ func decodeNonStreamingResponse(r io.Reader, started time.Time, cb StreamCallbac
 	if err := json.Unmarshal(body, &chunk); err != nil {
 		return ChatResult{}, err
 	}
-	if err := chunk.chatError(); err != nil {
-		return ChatResult{}, err
-	}
 	var res ChatResult
+	applyChunkUsage(&res.Usage, &chunk)
+	if err := chunk.chatError(); err != nil {
+		return ChatResult{Usage: res.Usage}, err
+	}
 	res.Model = chunk.Model
 	if len(chunk.Choices) == 0 {
-		return ChatResult{}, errors.New("модель не вернула ответ")
+		return ChatResult{Usage: res.Usage}, errors.New("модель не вернула ответ")
 	}
 	choice := chunk.Choices[0]
 	msg := choice.Message
 	if err := validateChatFinish(choice.FinishReason, msg.Content, len(msg.ToolCalls)); err != nil {
-		return ChatResult{}, err
+		return ChatResult{Usage: res.Usage}, err
 	}
 	res.Text = msg.Content
 	res.Reasoning = msg.ReasoningContent
@@ -332,7 +333,6 @@ func decodeNonStreamingResponse(r io.Reader, started time.Time, cb StreamCallbac
 		cb.OnTextDelta(res.Text)
 	}
 	// A buffered response has no observable time to the first token.
-	applyChunkUsage(&res.Usage, &chunk)
 	// The paired host measures the entire CLI invocation, including startup.
 	// Never compare clocks across machines or report a buffered first token.
 	if chunk.Usage != nil && chunk.Usage.AgentMs > 0 {
@@ -379,17 +379,18 @@ func decodeSSEStream(r io.Reader, started time.Time, cb StreamCallbacks) (ChatRe
 		}
 		var chunk sseChunk
 		if err := json.Unmarshal([]byte(data), &chunk); err != nil {
-			return ChatResult{}, errors.New("повреждено событие в потоке ответа модели")
+			return ChatResult{Usage: res.Usage}, errors.New("повреждено событие в потоке ответа модели")
 		}
+		applyChunkUsage(&res.Usage, &chunk)
 		if err := chunk.chatError(); err != nil {
-			return ChatResult{}, err
+			return ChatResult{Usage: res.Usage}, err
 		}
 		if chunk.Model != "" && res.Model == "" {
 			res.Model = chunk.Model
 		}
 		if len(chunk.Choices) > 0 {
 			if finish != "" {
-				return ChatResult{}, errors.New("модель продолжила ответ после завершения")
+				return ChatResult{Usage: res.Usage}, errors.New("модель продолжила ответ после завершения")
 			}
 			finish = chunk.Choices[0].FinishReason
 			delta := chunk.Choices[0].Delta
@@ -435,17 +436,16 @@ func decodeSSEStream(r io.Reader, started time.Time, cb StreamCallbacks) (ChatRe
 				}
 			}
 		}
-		applyChunkUsage(&res.Usage, &chunk)
 	}
 	if err := scanner.Err(); err != nil {
-		return ChatResult{}, err
+		return ChatResult{Usage: res.Usage}, err
 	}
 
 	if !done && finish == "" {
-		return ChatResult{}, errors.New("поток ответа модели оборвался до завершения")
+		return ChatResult{Usage: res.Usage}, errors.New("поток ответа модели оборвался до завершения")
 	}
 	if err := validateChatFinish(finish, textBuf.String(), len(callsByIndex)); err != nil {
-		return ChatResult{}, err
+		return ChatResult{Usage: res.Usage}, err
 	}
 	res.Text = textBuf.String()
 	res.Reasoning = reasonBuf.String()

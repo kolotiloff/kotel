@@ -226,21 +226,22 @@ func decodeHarnessResponses(source io.Reader, started time.Time) (ChatResult, er
 		if json.Unmarshal([]byte(raw), &e) != nil {
 			return ChatResult{}, errors.New("invalid response event")
 		}
+		var r ChatResult
+		u := e.Response.Usage
+		r.Usage = UsageMetrics{PromptTokens: u.Input, CachedTokens: u.Details.Cached, CompletionTokens: u.Output}
 		switch e.Type {
 		case "response.failed", "response.incomplete", "error":
-			return ChatResult{}, incompleteAnswer
+			return r, incompleteAnswer
 		case "response.completed":
 			if e.Response.Status != "completed" {
-				return ChatResult{}, incompleteAnswer
+				return r, incompleteAnswer
 			}
-			var r ChatResult
+
 			for _, item := range e.Response.Output {
 				if item.Type == "function_call" || item.Type == "custom_tool_call" {
 					r.ToolCalls = append(r.ToolCalls, ToolCall{Function: ToolFunction{Name: item.Name, Arguments: item.Arguments}})
 				}
 			}
-			u := e.Response.Usage
-			r.Usage = UsageMetrics{PromptTokens: u.Input, CachedTokens: u.Details.Cached, CompletionTokens: u.Output}
 			if !first.IsZero() {
 				r.Usage.TTFTMs = first.Sub(started).Milliseconds()
 			} else {

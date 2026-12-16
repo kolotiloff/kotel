@@ -1119,7 +1119,9 @@
     // only to initialize this agent, never to infer native model levels.
     const ep = state.endpoints.find(item => item.id === select.value);
     const profile = ep?.effort_presets?.find(p => p.id === (ag?.effort || 'medium'));
-    $('local-ag-steps').value = ag?.max_steps || profile?.max_steps || 50;
+    const legacySteps = ag?.max_steps || profile?.max_steps;
+    $('local-ag-steps').value = ag?.step_limit_set ? (ag.max_steps || '') :
+      (legacySteps && legacySteps !== 50 ? legacySteps : '');
     $('local-ag-timeout').value = ag?.step_timeout_s || profile?.step_timeout_s || 120;
     $('local-ag-checks').value = ag?.checks || (profile?.require_diff_review
       ? (profile.require_tests ? 'both' : 'diff') : (profile && !profile.require_tests ? 'none' : 'tests'));
@@ -1153,9 +1155,10 @@
     if (payload.harness === 'kotel') {
       const steps = $('local-ag-steps'), timeout = $('local-ag-timeout');
       for (const field of [steps, timeout]) {
-        if (!field.checkValidity() || !Number.isSafeInteger(field.valueAsNumber)) return markInvalid(field);
+        if (!field.checkValidity() || (field.value !== '' && !Number.isSafeInteger(field.valueAsNumber))) return markInvalid(field);
       }
-      payload.max_steps = steps.valueAsNumber;
+      payload.max_steps = steps.value === '' ? 0 : steps.valueAsNumber;
+      payload.step_limit_set = true;
       payload.step_timeout_s = timeout.valueAsNumber;
       payload.checks = $('local-ag-checks').value;
       payload.reasoning_effort = $('local-ag-level').value;

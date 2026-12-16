@@ -168,6 +168,7 @@
     <div id="answer-context-breakdown" class="am-telemetry-breakdown" hidden></div>
     <div id="answer-context-usage" class="am-telemetry-row" hidden><span class="am-muted">Занято</span><strong id="answer-context-count"></strong></div>
     <div id="answer-context-free" class="am-telemetry-row" hidden><span class="am-muted">Свободно</span><strong id="answer-free-count"></strong></div>
+    <div id="answer-step-budget" class="am-telemetry-row" hidden><span class="am-muted">Шаги за запуск</span><strong id="answer-step-count"></strong></div>
     <p id="answer-task-total" class="am-muted" hidden></p>
   </div>
   <div id="answer-telemetry-usage" class="am-telemetry-panel" role="tabpanel" hidden>
@@ -731,9 +732,9 @@
       <div class="am-setting-row" data-kotel-harness>
         <div class="am-access-text">
           <label for="local-ag-steps">Максимум шагов</label>
-          <p class="am-access-note">Один шаг — один запрос к модели</p>
+          <p class="am-access-note">Оставьте поле пустым, чтобы работать без лимита</p>
         </div>
-        <input id="local-ag-steps" type="number" min="1" max="1000000" step="1" required>
+        <input id="local-ag-steps" type="number" min="1" max="1000000" step="1" placeholder="Без лимита">
       </div>
       <div class="am-setting-row" data-kotel-harness>
         <label class="am-access-text" for="local-ag-timeout">Время на команду, с</label>

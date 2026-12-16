@@ -151,12 +151,11 @@ func (m *harnessMonitor) observe(step int, result ChatResult, elapsed time.Durat
 		m.lastTool = problem == "" && tool
 		m.lastReply = problem == "" && !tool
 	}
-	if problem != "" {
-		return
-	}
 	u := result.Usage
 	action := "Ответ модели"
-	if tool {
+	if problem != "" {
+		action = interruptedRequest
+	} else if tool {
 		slots := map[string]int{}
 		for i, tc := range result.ToolCalls {
 			kind, args := harnessToolDetails(tc.Function)
@@ -191,7 +190,8 @@ func (m *harnessMonitor) observe(step int, result ChatResult, elapsed time.Durat
 	m.usage.Add(u)
 	st, snapshot := m.metrics.observe(u, action, nil, 0, m.window)
 	// No default or aggregate count is evidence of a context window.
-	if m.window <= 0 || u.PromptTokens <= 0 {
+	if problem != "" || m.window <= 0 || u.PromptTokens <= 0 {
+		snapshot.Breakdown = nil
 		snapshot.ContextCapacity = 0
 		snapshot.ContextUsed = 0
 	}

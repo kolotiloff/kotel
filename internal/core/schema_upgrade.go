@@ -14,6 +14,7 @@ var computerColumns = []schemaColumn{
 	{"local_agents", "reasoning_effort", "TEXT NOT NULL DEFAULT ''"},
 	{"local_agents", "disabled", "INTEGER NOT NULL DEFAULT 0"},
 	{"local_agents", "checks", "TEXT NOT NULL DEFAULT ''"},
+	{"local_agents", "step_limit_set", "INTEGER NOT NULL DEFAULT 0"},
 	{"local_endpoints", "reasoning_levels", "TEXT NOT NULL DEFAULT ''"},
 	{"local_endpoints", "mode", "TEXT NOT NULL DEFAULT 'remote'"},
 	{"local_endpoints", "model_path", "TEXT NOT NULL DEFAULT ''"},

@@ -77,6 +77,7 @@ func (r *reviewTracker) ObserveTool(name, rawArgs string, outcome ToolOutcome) {
 			return
 		}
 		var a struct {
+			Stdin   string `json:"stdin"`
 			Command string `json:"command"`
 		}
 		_ = json.Unmarshal([]byte(rawArgs), &a)
@@ -88,7 +89,7 @@ func (r *reviewTracker) ObserveTool(name, rawArgs string, outcome ToolOutcome) {
 		// A passing lint cannot clear a failed test. Keep only the identity
 		// of each failed check since the last edit. Never replay a command.
 		if r.requireTests && check {
-			key := sha256.Sum256([]byte(strings.TrimSpace(a.Command)))
+			key := sha256.Sum256([]byte(strings.TrimSpace(a.Command) + "\x00" + a.Stdin))
 			if outcome.IsError {
 				code, known := strings.CutPrefix(outcome.Detail, "local:exec:")
 				exit, err := strconv.Atoi(code)
@@ -110,7 +111,7 @@ func (r *reviewTracker) ObserveTool(name, rawArgs string, outcome ToolOutcome) {
 }
 
 func (r *reviewTracker) needsAnotherStep(step, limit int) (string, bool) {
-	if step >= limit {
+	if limit > 0 && step >= limit {
 		return "", false
 	}
 	return r.NeedsVerification()

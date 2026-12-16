@@ -115,6 +115,30 @@ func initialOwnerPrompt(brief string) (string, bool) {
 	return "Task context and project rules: " + string(meta) + "\n\nOwner request (follow the requested output format exactly):\n" + task, true
 }
 
+// Ordinary work has no automatic step cutoff. Keep explicit limits,
+// including custom legacy presets. Benchmarks retain their frozen budgets.
+func (opts RunOptions) stepLimit(profile EffortProfile) int {
+	if opts.Benchmark || opts.Messenger {
+		return profile.MaxSteps
+	}
+	a := opts.Snapshot.Agent
+	if a.StepLimitSet {
+		return a.MaxSteps
+	}
+	if a.MaxSteps > 0 {
+		if a.MaxSteps == 50 {
+			return 0
+		}
+		return a.MaxSteps
+	}
+	for _, pr := range opts.Snapshot.Endpoint.EffortPresets {
+		if strings.EqualFold(strings.TrimSpace(pr.ID), NormalizeEffort(a.Effort)) && pr.MaxSteps > 0 && pr.MaxSteps != 50 {
+			return pr.MaxSteps
+		}
+	}
+	return 0
+}
+
 // RunResult summarizes the outcome of one harness run.
 type RunResult struct {
 	SessionID       string
@@ -200,6 +224,9 @@ func buildSystemPrompt(opts RunOptions, profile EffortProfile, skillsBlock strin
 	if !opts.Benchmark {
 		b.WriteString("\nFor multi-step work, briefly tell the user what you are checking and share concrete findings as you go, in their language. Do not expose private reasoning. Prefer narrow searches. If a scan stops early, change the scope or method. A later user message can redirect the task.")
 	}
+	if !opts.Benchmark && !opts.Snapshot.Agent.ReadOnly && !(opts.splitWorkspace() && !opts.FullAccess) {
+		b.WriteString("\nFor computations, bound loops, check invariants and verify the result by a different method or a small hand-checkable case. If checks disagree, isolate the first difference. Once verified, report promptly.")
+	}
 	if opts.Snapshot.Agent.ReadOnly {
 		b.WriteString("\nYou are running in strict read-only mode: do not attempt to modify files or run shell commands.")
 	} else if profile.RequireDiffRev && !profile.RequireTests {
@@ -250,6 +277,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	}
 
 	profile := ResolveEffortProfile(opts.Snapshot)
+	profile.MaxSteps = opts.stepLimit(profile)
 	journal, err := OpenJournal(opts.JournalPath)
 	if err != nil {
 		return RunResult{SessionID: sessionID, Model: model, Failure: "journal_error"}, err
@@ -333,14 +361,26 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	var lastPromptTokens int64
 	metrics := newSessionMetrics(prevSteps)
 	// Auxiliary inferences consume tokens but do not grant more tool steps.
-	recordUsage := func(usage UsageMetrics, action string, entry JournalEntry) error {
+	recordUsage := func(usage UsageMetrics, action string, runSteps int, entries ...JournalEntry) error {
 		totalUsage.Add(usage)
 		step, snapshot := metrics.observe(usage, action, history, len(skillsBlock), opts.Snapshot.Endpoint.ContextWindow)
-		if err := journal.append(JournalEntry{Kind: "step_telemetry", StepTelemetry: &step}, entry); err != nil {
+		snapshot.RunSteps, snapshot.StepLimit = runSteps, profile.MaxSteps
+		if len(entries) == 0 {
+			// No completed message entered the context.
+			snapshot.ContextUsed, snapshot.ContextCapacity, snapshot.Breakdown = 0, 0, nil
+		}
+		batch := append([]JournalEntry{{Kind: "step_telemetry", StepTelemetry: &step}}, entries...)
+		if err := journal.append(batch...); err != nil {
 			return err
 		}
 		emit(Event{Type: "usage", Model: model, Usage: &usage, Telemetry: snapshot})
 		return nil
+	}
+	recordInterrupted := func(u UsageMetrics, steps int) error {
+		if u.PromptTokens <= 0 && u.CompletionTokens <= 0 {
+			return nil
+		}
+		return recordUsage(u, interruptedRequest, steps)
 	}
 	repeatErrs, lastErrStep := 0, 0
 	repeatRejects := 0
@@ -351,6 +391,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	compactions := 0
 	stepsUsed := 0
 	reviewer := newReviewTracker(opts, profile)
+	var progress commandProgress
 	journalFailure := func(steps int, err error) (RunResult, error) {
 		emit(Event{Type: "failed", Failure: "journal_error", Text: err.Error()})
 		return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: steps, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "journal_error"}, err
@@ -358,7 +399,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 
 	var steering []string
 stepLoop:
-	for step := 1; step <= profile.MaxSteps; step++ {
+	for step := 1; profile.MaxSteps == 0 || step <= profile.MaxSteps; step++ {
 		stepsUsed = step
 		if ctx.Err() != nil {
 			emit(Event{Type: "failed", Failure: "cancelled", Text: ctx.Err().Error()})
@@ -372,7 +413,7 @@ stepLoop:
 			if ok {
 				var err error
 				if usage != nil {
-					err = recordUsage(*usage, "Сжатие истории", JournalEntry{Kind: "compaction", Messages: compacted})
+					err = recordUsage(*usage, "Сжатие истории", step-1, JournalEntry{Kind: "compaction", Messages: compacted})
 				} else {
 					err = journal.RecordCompaction(compacted)
 				}
@@ -405,12 +446,13 @@ stepLoop:
 			}
 			if len(steering) > 0 {
 				clear(callCounts)
+				progress = commandProgress{}
 				repeatErrs, blockedRepeats, repeatRejects = 0, 0, 0
 				lastErrSig = ""
 			}
 		}
 		var interrupt func() bool
-		if step < profile.MaxSteps {
+		if profile.MaxSteps == 0 || step < profile.MaxSteps {
 			interrupt = toolbox.steerPending
 		}
 		thinkingOpen := false
@@ -441,6 +483,9 @@ stepLoop:
 			continue
 		}
 		if err != nil {
+			if usageErr := recordInterrupted(turnRes.Usage, step); usageErr != nil {
+				return journalFailure(step, usageErr)
+			}
 			failure := "provider_error"
 			if ctx.Err() != nil {
 				failure = "cancelled"
@@ -464,7 +509,7 @@ stepLoop:
 			Content:   parsed.Text,
 			ToolCalls: parsed.ToolCalls,
 		}
-		if err := recordUsage(turnRes.Usage, summarizeStepAction(parsed.ToolCalls), JournalEntry{Kind: "message", Message: &assistantMsg}); err != nil {
+		if err := recordUsage(turnRes.Usage, summarizeStepAction(parsed.ToolCalls), step, JournalEntry{Kind: "message", Message: &assistantMsg}); err != nil {
 			return journalFailure(step, err)
 		}
 		history = append(history, assistantMsg)
@@ -500,7 +545,7 @@ stepLoop:
 			}
 			repeatRejects = 0
 			reminder, review := reviewer.needsAnotherStep(step, profile.MaxSteps)
-			if needsSubmission && step < profile.MaxSteps && strings.TrimSpace(parsed.Text) != "" {
+			if needsSubmission && (profile.MaxSteps == 0 || step < profile.MaxSteps) && strings.TrimSpace(parsed.Text) != "" {
 				// A completed text turn is a known outcome. Remind once, within
 				// the same budget, without inspecting or grading its content.
 				needsSubmission = false
@@ -648,6 +693,7 @@ stepLoop:
 			if mutating && tc.Function.Name != "run_command" && !outcome.IsError {
 				clear(callCounts)
 				clear(timedOut)
+				progress = commandProgress{}
 				blockedRepeats = 0
 			} else if !isTerminalCall && !outcome.Terminal && callCounts[callSig] == 2 {
 				outcome.Output += "\n\n[Note: You already ran this exact tool call with no file changes since. Do not repeat it again; use the information you already have or finish your answer.]"
@@ -658,6 +704,13 @@ stepLoop:
 				ToolCallID: tc.ID,
 				Name:       tc.Function.Name,
 				Content:    outcome.Output,
+			}
+			// Keep the observed result intact for the journal, error detection
+			// and review. Only the model gets the progress reminder.
+			if tc.Function.Name == "run_command" && !opts.Benchmark && !outcome.Terminal {
+				if hint := progress.observe(step, profile.MaxSteps, outcome); hint != "" {
+					toolMsg.Content += "\n\n[Kotel: " + hint + "]"
+				}
 			}
 			// Publish command completion only after its message is replayable.
 			// The pre-execution intent still has its own durable write.
@@ -807,7 +860,7 @@ stepLoop:
 			} else {
 				summary = limitNote
 			}
-			if err := recordUsage(turnRes.Usage, "Итог без инструментов", JournalEntry{Kind: "message", Message: &Message{Role: "assistant", Content: summary}}); err != nil {
+			if err := recordUsage(turnRes.Usage, "Итог без инструментов", stepsUsed, JournalEntry{Kind: "message", Message: &Message{Role: "assistant", Content: summary}}); err != nil {
 				return journalFailure(stepsUsed, err)
 			}
 			// A partial summary is useful to a coordinator but cannot stand
@@ -832,6 +885,8 @@ stepLoop:
 				ReviewReminders: reviewer.remindersSent,
 				Completed:       true,
 			}, nil
+		} else if usageErr := recordInterrupted(turnRes.Usage, stepsUsed); usageErr != nil {
+			return journalFailure(stepsUsed, usageErr)
 		}
 	}
 

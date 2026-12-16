@@ -76,7 +76,7 @@ func NewToolbox(workspace string, readOnly, fullAccess, messengerOnly bool, sink
 
 func commandEnvironment(platform string) string {
 	if platform == "windows" {
-		return `Run one Windows cmd.exe /c command line in the project folder. Use Windows syntax (dir, type, NUL). No Unix heredocs or PowerShell syntax. For multiline Python keep the command on one line, e.g. python -B -c "exec('for i in range(3):\n print(i)')". Keep the literal backslash-n in the command. Run the actual computation directly. For quick probes set timeout_seconds to 5 and bound loops and output.`
+		return `Run one Windows cmd.exe /c command line in the project folder. Use Windows syntax (dir, type, NUL). No Unix heredocs or PowerShell syntax. For multiline Python prefer command "python -B -" and put the entire script in stdin with real line breaks. Avoid nested shell quoting. For a short inline example use python -B -c "exec('for i in range(3):\n print(i)')". Keep the literal backslash-n in the command. For quick computations set timeout_seconds to 5, use finite loops and assert forward progress. Run the computation directly.`
 	}
 	return "Run a /bin/sh -c command in the project folder on " + platform + "."
 }
@@ -183,7 +183,7 @@ func (t *Toolbox) Definitions() []ToolDef {
 				Function: ToolFunctionDef{
 					Name:        "run_command",
 					Description: commandEnvironment(runtime.GOOS),
-					Parameters:  json.RawMessage(`{"type":"object","properties":{"command":{"type":"string","description":"Shell command to execute"},"timeout_seconds":{"type":"integer","description":"Optional timeout in seconds"}},"required":["command"],"additionalProperties":false}`),
+					Parameters:  json.RawMessage(`{"type":"object","properties":{"command":{"type":"string","description":"Shell command to execute"},"stdin":{"type":"string","description":"Optional literal text sent to standard input, then EOF. For multiline Python use command python -B - and supply the script here."},"timeout_seconds":{"type":"integer","description":"Optional timeout in seconds"}},"required":["command"],"additionalProperties":false}`),
 				},
 			},
 		)
@@ -535,6 +535,7 @@ func (t *Toolbox) execWriteFile(raw string) ToolOutcome {
 func (t *Toolbox) execRunCommand(ctx context.Context, raw string) ToolOutcome {
 	var in struct {
 		Command        string `json:"command"`
+		Stdin          string `json:"stdin"`
 		TimeoutSeconds int    `json:"timeout_seconds"`
 	}
 	if err := json.Unmarshal([]byte(raw), &in); err != nil || strings.TrimSpace(in.Command) == "" {
@@ -549,6 +550,9 @@ func (t *Toolbox) execRunCommand(ctx context.Context, raw string) ToolOutcome {
 	defer cancel()
 
 	cmd := shellCommand(in.Command)
+	if in.Stdin != "" {
+		cmd.Stdin = strings.NewReader(in.Stdin)
+	}
 	cmd.Dir = t.Workspace
 	if t.splitWorkspace {
 		cmd.Env = slices.DeleteFunc(cmd.Environ(), func(e string) bool { return strings.HasPrefix(strings.ToUpper(e), "KOTEL_MODEL_PROXY_") })

@@ -1,5 +1,7 @@
 package localagent
 
+const interruptedRequest = "Запрос прерван"
+
 // Session totals span continuations. RunResult.Usage only covers the current invocation.
 type sessionMetrics struct {
 	steps      []StepTelemetry
