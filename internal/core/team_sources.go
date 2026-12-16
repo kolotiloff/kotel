@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/broker"
+	"github.com/kolotiloff/agent-messenger/internal/cloudaccess"
 )
 
 // Source-only identities never enter net_peers or the assignment roster.
@@ -59,12 +60,16 @@ func teamCatalog(q catalogReader) TeamCatalog {
 	if err != nil || raw == "" || json.Unmarshal([]byte(raw), &c) != nil || time.Since(c.Seen) < 0 || time.Since(c.Seen) > broker.TeamSourceTTL || !channelCurrent(q, c.Channel) {
 		return TeamCatalog{}
 	}
+	c.Sources = broker.AllowedTeamSources(c.Sources)
 	return c
 }
 
 func (s *Store) TeamCatalog() TeamCatalog { return teamCatalog(s.db) }
 
 func (s *Store) ShareTeamCloud(self string) bool {
+	if !cloudaccess.TeamAgents() {
+		return false
+	}
 	v, e := metaValue(s.db, "share_workspace_team")
 	return e == nil && broker.IsTeamSource(self) && v == self
 }
@@ -72,7 +77,7 @@ func (s *Store) ShareTeamCloud(self string) bool {
 func (s *Store) SetShareTeamCloud(self string, on bool) error {
 	return s.tx(func(tx *sql.Tx) error {
 		if on {
-			if !broker.IsTeamSource(self) || teamCatalog(tx).Channel.Self != self {
+			if !cloudaccess.TeamAgents() || !broker.IsTeamSource(self) || teamCatalog(tx).Channel.Self != self {
 				return ErrRejected
 			}
 		} else {

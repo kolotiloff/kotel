@@ -9,6 +9,7 @@ import (
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/broker"
+	"github.com/kolotiloff/agent-messenger/internal/cloudaccess"
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
 )
 
@@ -28,7 +29,7 @@ func (t Task) AgentHost() string {
 
 func remoteAgentHost(tx *sql.Tx, r StartTaskRequest) (NetPeer, string, error) {
 	reject := fmt.Errorf("%w: этот агент недоступен для работы с проектом на другом компьютере", ErrRejected)
-	if !IsAgentCLI(r.Provider) || r.Model == "" || r.teamCheckout != "" || isChatCoordinatorRequest(r.Text) {
+	if !cloudaccess.Split(r.Provider, broker.IsTeamSource(r.AgentComputer)) || !IsAgentCLI(r.Provider) || r.Model == "" || r.teamCheckout != "" || isChatCoordinatorRequest(r.Text) {
 		return NetPeer{}, "", reject
 	}
 	if broker.IsTeamSource(r.AgentComputer) {
@@ -114,6 +115,9 @@ func (s *Store) ShareWorkspaceAgent(provider string) (bool, error) {
 	if !IsAgentCLI(provider) {
 		return false, ErrRejected
 	}
+	if !cloudaccess.Split(provider, false) {
+		return false, nil
+	}
 	v, err := metaValue(s.db, "share_workspace_"+provider)
 	return v == "1", err
 }
@@ -136,7 +140,7 @@ func (s *Store) SetShareWorkspaceAgents(providers []string, on bool) error {
 	}
 	return s.tx(func(tx *sql.Tx) error {
 		for _, provider := range providers {
-			if !IsAgentCLI(provider) {
+			if !IsAgentCLI(provider) || (on && !cloudaccess.Split(provider, false)) {
 				return ErrRejected
 			}
 			if err := setMeta(tx, "share_workspace_"+provider, v); err != nil {

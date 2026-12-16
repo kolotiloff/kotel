@@ -10,6 +10,7 @@ import (
 
 	"github.com/kolotiloff/agent-messenger/internal/broker"
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
+	"github.com/kolotiloff/agent-messenger/internal/cloudaccess"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
 )
@@ -78,6 +79,9 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 				if action == "team-paired-leave" {
 					req.Action, req.Membership = "team-leave", in.Revision
 				} else {
+					if !cloudaccess.TeamAssignments() && in.Scope != "deny" {
+						return nil, core.ErrRejected
+					}
 					req.Action = "team-policy"
 					req.Grant = &broker.TeamPolicySelection{Revision: in.Revision, Policy: in.Scope, Source: in.Source, Project: in.Project}
 				}
@@ -175,6 +179,9 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 			return nil, err
 		}
 	case "share_team_agents":
+		if in.On && !cloudaccess.TeamAgents() {
+			return nil, core.ErrRejected
+		}
 		if in.On {
 			n, ok := s.server.Network()
 			if !ok {
@@ -189,7 +196,10 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 			return nil, err
 		}
 	case "share_workspace_agents", "share_codex", "share_workspace_agent":
-		providers := workspaceProviders
+		providers := cloudaccess.PersonalProviders()
+		if !in.On {
+			providers = workspaceProviders
+		}
 		switch action {
 		case "share_codex":
 			providers = []string{"codex"}
@@ -299,7 +309,7 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 	}
 	shares := map[string]bool{}
 	own := map[string]bool{}
-	for _, provider := range workspaceProviders {
+	for _, provider := range cloudaccess.PersonalProviders() {
 		shared, err := s.store.ShareWorkspaceAgent(provider)
 		if err != nil {
 			return nil, err
@@ -316,7 +326,7 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 		}
 	}
 	cat := s.store.TeamCatalog()
-	return serverView{TaskListError: s.taskListProblem(), TeamSourceID: cat.Channel.Self, TeamSources: cat.Sources, ShareTeamAgents: s.store.ShareTeamCloud(cat.Channel.Self), SharedAgents: shares, OwnAgents: own, OwnCodex: own["codex"], ShareCodex: shares["codex"], PairedTeam: paired, Team: team, Status: st, NetFullAccess: full, Updates: updates, UpdateCancellations: cancellations, AutoUpdate: auto, AutoUpdateSupported: s.autoUpdateSupported()}, nil
+	return serverView{PersonalCloud: len(shares) > 0, TeamAssignments: cloudaccess.TeamAssignments(), TeamCloud: cloudaccess.TeamAgents(), TaskListError: s.taskListProblem(), TeamSourceID: cat.Channel.Self, TeamSources: cat.Sources, ShareTeamAgents: s.store.ShareTeamCloud(cat.Channel.Self), SharedAgents: shares, OwnAgents: own, OwnCodex: own["codex"], ShareCodex: shares["codex"], PairedTeam: paired, Team: team, Status: st, NetFullAccess: full, Updates: updates, UpdateCancellations: cancellations, AutoUpdate: auto, AutoUpdateSupported: s.autoUpdateSupported()}, nil
 }
 
 // presence describes this computer's agents for its network: the agent
@@ -351,7 +361,7 @@ func (s *Supervisor) presence() (broker.Presence, error) {
 		p.Agents = append(p.Agents, pa)
 	}
 	p.LocalModels = s.buildPresenceLocalModels()
-	if localAgents, err := s.store.ListLocalAgents(); err == nil && len(localAgents) > 0 {
+	if localAgents, err := s.store.ListLocalAgents(); err == nil {
 		epByID := map[string]localagent.EndpointConfig{}
 		if eps, epErr := s.store.ListLocalEndpoints(); epErr == nil {
 			for _, ep := range eps {
@@ -394,6 +404,20 @@ func (s *Supervisor) presence() (broker.Presence, error) {
 			}
 		}
 		addPairedHarnesses(&p, localAgents, installed)
+		for _, provider := range p.Agents {
+			if provider.Agent != "local" || len(p.LocalAgents) >= 32 {
+				continue
+			}
+			if peers, err := s.store.NetPeers(); err == nil {
+				for _, snap := range core.NetworkHarnessChoices(peers, s.store.TeamCatalog(), localAgents, installed) {
+					if len(p.LocalAgents) >= 32 {
+						break
+					}
+					a := snap.Agent
+					p.LocalAgents = append(p.LocalAgents, broker.PresenceLocalAgent{ID: a.ID, Name: a.Harness, Model: a.Model, Endpoint: a.Name, NetworkEndpoint: a.EndpointID, Harness: a.Harness})
+				}
+			}
+		}
 	}
 	// A computer that joined before its window kept the joining name takes
 	// it now, instead of reporting the system's name over it (D-061).
@@ -436,7 +460,7 @@ func (s *Supervisor) presence() (broker.Presence, error) {
 		if projects, err := s.store.Projects(); err == nil {
 			launcher, canLaunch := s.currentLauncher().(TaskLauncher)
 			ready := &broker.PresenceReady{
-				WorkspaceTools: true, Accept: accept, Projects: []string{},
+				WorkspaceTools: len(cloudaccess.PersonalProviders()) > 0, Accept: accept, Projects: []string{},
 				LauncherDisabled: !canLaunch || !launcher.TasksEnabled(), SharedHistory: true, SharedReports: true,
 			}
 			for _, pr := range projects {
@@ -472,6 +496,9 @@ func clipName(name string) string {
 // serverView is the «Сервер» tab: the network status and this computer's
 // settings for other computers' tasks.
 type serverView struct {
+	TeamAssignments bool                `json:"team_assignments_enabled,omitempty"`
+	PersonalCloud   bool                `json:"personal_cloud_enabled,omitempty"`
+	TeamCloud       bool                `json:"team_cloud_enabled,omitempty"`
 	TaskListError   string              `json:"task_list_error,omitempty"`
 	TeamSourceID    string              `json:"team_source_id,omitempty"`
 	TeamSources     []broker.TeamSource `json:"team_sources,omitempty"`

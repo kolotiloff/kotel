@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/broker"
+	"github.com/kolotiloff/agent-messenger/internal/cloudaccess"
 	"github.com/kolotiloff/agent-messenger/internal/control"
 )
 
@@ -33,6 +34,7 @@ func serverCall(t *testing.T, root, action string, payload any) (broker.Status, 
 }
 
 func TestServerCommandRunsTheHostedBroker(t *testing.T) {
+	simulatePersonalProviders(t)
 	isolateUser(t)
 	root := t.TempDir()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -58,6 +60,9 @@ func TestServerCommandRunsTheHostedBroker(t *testing.T) {
 	if st, _ := serverCall(t, root, "accept", map[string]any{"on": false}); st.Accept {
 		t.Fatal("accept stays on")
 	}
+	if _, response := serverCall(t, root, "share_workspace_agent", map[string]any{"name": "antigravity", "on": true}); response.OK {
+		t.Fatal("per-agent action overrode cloud access policy")
+	}
 	// An older window may have left a partial grant. Group changes are
 	// independent of task acceptance and do not make missing CLIs ready.
 	if _, response := serverCall(t, root, "share_codex", map[string]bool{"on": true}); !response.OK {
@@ -66,10 +71,13 @@ func TestServerCommandRunsTheHostedBroker(t *testing.T) {
 	for _, on := range []bool{false, true, false} {
 		_, response := serverCall(t, root, "share_workspace_agents", map[string]bool{"on": on})
 		var view serverView
-		if !response.OK || json.Unmarshal(response.Overview, &view) != nil || view.Accept || view.ShareCodex != on || len(view.SharedAgents) != len(workspaceProviders) {
+		if !response.OK || json.Unmarshal(response.Overview, &view) != nil || view.Accept || view.ShareCodex != on || len(view.SharedAgents) != len(cloudaccess.PersonalProviders()) {
 			t.Fatalf("unexpected group change: %+v", response)
 		}
-		for _, p := range workspaceProviders {
+		if _, ok := view.SharedAgents["antigravity"]; ok {
+			t.Fatal("unavailable personal route in settings")
+		}
+		for _, p := range cloudaccess.PersonalProviders() {
 			if view.SharedAgents[p] != on || view.OwnAgents[p] {
 				t.Fatal("incorrect sharing or readiness", p, on)
 			}

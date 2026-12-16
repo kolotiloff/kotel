@@ -55,7 +55,9 @@ func teamInference(t *testing.T, provider string) {
 	_, e = gb.Server(ctx, "team-join", raw)
 	must(e)
 	model := fixtureWorkspaceHost(t, b, provider)
-	must(b.store.SetShareWorkspaceAgent(provider, true))
+	if err := b.store.SetShareWorkspaceAgent(provider, true); err == nil {
+		t.Fatal("unexpected personal grant", provider, err)
+	}
 	refresh := func(s *Supervisor) broker.TeamChannel {
 		t.Helper()
 		ch, _ := s.syncTeamSources(ctx)
@@ -73,7 +75,12 @@ func teamInference(t *testing.T, provider string) {
 		t.Helper()
 		data, _ := json.Marshal(map[string]any{"on": on, "revision": ch.Self})
 		_, e := b.Server(ctx, "share_team_agents", data)
-		must(e)
+		if on && e == nil {
+			t.Fatal("unexpected team cloud opt-in")
+		}
+		if !on {
+			must(e)
+		}
 	}
 	grant(true)
 	must(b.store.SetShareWorkspaceAgent(provider, false))
@@ -126,7 +133,7 @@ func teamInference(t *testing.T, provider string) {
 	refresh(ga)
 	cat := a.store.TeamCatalog()
 	encoded, _ := json.Marshal(cat)
-	if len(cat.Sources) != 1 || len(cat.Sources[0].Agents) != 1 || len(cat.Sources[0].Models) != 1 || strings.Contains(string(encoded), "private-test-key") || strings.Contains(string(encoded), engine.URL) {
+	if len(cat.Sources) != 1 || len(cat.Sources[0].Agents) != 0 || len(cat.Sources[0].Models) != 1 || strings.Contains(string(encoded), "private-test-key") || strings.Contains(string(encoded), engine.URL) {
 		t.Fatalf("bad catalog: %s", encoded)
 	}
 	if len(ga.store.TeamCatalog().Sources) != 1 {
@@ -139,33 +146,25 @@ func teamInference(t *testing.T, provider string) {
 	}
 	agents, e := a.store.ProjectAgents("Game")
 	must(e)
-	if !strings.Contains(fmt.Sprint(agents), ch.Self) {
-		t.Fatal("coordinator cannot see team source")
+	if strings.Contains(fmt.Sprint(agents), ch.Self) {
+		t.Fatal("coordinator advertised cloud source")
 	}
 	id, e := a.OwnerStartWithAgentHost(core.StartTaskRequest{Project: "Game", ByOwner: true, Text: "inspect", Provider: provider, Model: model, OpID: "team-agent", AgentComputer: ch.Self})
-	must(e)
-	snap, e := a.store.LocalTaskLaunchSettings(id)
-	must(e)
-	peer, endpoint, ok := localagent.ParseNetworkEndpointID(snap.Endpoint.ID)
-	if !ok || peer != ch.Self {
-		t.Fatal("wrong agent host")
+	if e == nil || id != "" {
+		t.Fatal("accepted a team cloud source")
 	}
+	peer := ch.Self
+	endpoint := localagent.WorkspaceEndpoint(provider, peer)
 	url, token, e := a.EnsureModelProxyLoopback()
 	must(e)
 	defer a.closeModelProxy()
 	done := make(chan struct{})
 	go func() { defer close(done); b.pollTeamSources(ctx, ch) }()
 	defer func() { cancel(); <-done; b.bg.Wait() }()
-	snap.Endpoint.BaseURL = url + "/proxy/" + peer + "/" + endpoint
-	snap.Endpoint.APIKey = token
-	result, e := localagent.Run(ctx, localagent.RunOptions{Snapshot: snap, Workspace: filepath.Join(a.root, "game"), OwnerChat: true, InitialUser: "inspect", JournalPath: filepath.Join(a.root, "team.jsonl")})
-	must(e)
-	if !result.Completed || result.FinalText != "from paired host" {
-		t.Fatal(result)
-	}
+	stale := localagent.EndpointConfig{BaseURL: url + "/proxy/" + peer + "/" + endpoint, APIKey: token, Model: model, Mode: localagent.EndpointModeNetworkProxy}
 	grant(false)
 	request := localagent.ChatRequest{Model: model, Messages: []localagent.Message{{Role: "user", Content: "inspect"}}}
-	client := localagent.NewOpenAIClient(snap.Endpoint)
+	client := localagent.NewOpenAIClient(stale)
 	if _, err := client.StreamChat(ctx, request, localagent.StreamCallbacks{}); err == nil || !strings.Contains(err.Error(), "403") {
 		t.Fatal("stale cloud permission", err)
 	}
@@ -178,7 +177,7 @@ func teamInference(t *testing.T, provider string) {
 	}
 	localID, e := startModel("team-model")
 	must(e)
-	snap, e = a.store.LocalTaskLaunchSettings(localID)
+	snap, e := a.store.LocalTaskLaunchSettings(localID)
 	must(e)
 	if snap.EffectiveModel() != ep.Model || snap.Endpoint.ID != binding.EndpointID || snap.Endpoint.APIKey != "" || snap.Endpoint.BaseURL != "" {
 		t.Fatal("wrong team model snapshot")

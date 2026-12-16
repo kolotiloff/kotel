@@ -11,10 +11,19 @@ import (
 	"testing"
 
 	"github.com/kolotiloff/agent-messenger/internal/broker"
+	"github.com/kolotiloff/agent-messenger/internal/cloudaccess"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 )
 
+// Retain the protocol and checkout tests with an explicitly eligible fake
+// executor. No installed CLI is eligible for Team assignments in this build.
+func enableFixtureExecutor(t *testing.T) {
+	old := cloudaccess.TeamExecutorProviders
+	cloudaccess.TeamExecutorProviders = []string{"claude"}
+	t.Cleanup(func() { cloudaccess.TeamExecutorProviders = old })
+}
 func TestTeamAssignment(t *testing.T) {
+	enableFixtureExecutor(t)
 	for _, layout := range []string{"single", "split"} {
 		t.Run(layout, func(t *testing.T) {
 			isolateUser(t)
@@ -327,6 +336,7 @@ func TestTeamCreatorLeaves(t *testing.T)   { testTeamDeparture(t, true) }
 func TestTeamRecipientLeaves(t *testing.T) { testTeamDeparture(t, false) }
 
 func testTeamDeparture(t *testing.T, creator bool) {
+	enableFixtureExecutor(t)
 	isolateUser(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

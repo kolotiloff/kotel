@@ -55,7 +55,7 @@ function reply(url,p,available){
       {kind:'text',author:task.agent,at:sampleReplyAt,text:'Сообщение из '+task.project},
     ]};
   }
-  if(url.pathname==='/api/server')return {host:{addresses:[],devices:[]},member:{},peers:[
+  if(url.pathname==='/api/server')return {host:{addresses:[],devices:[]},member:{},personal_cloud_enabled:true,shared_workspace_agents:{codex:false,cursor:false,claude:false},peers:[
     {...pc1,ready:{projects:['game','tools']},agents:[...agents,{agent:'cursor',models:['composer-2.5[effort=medium]']}]},
     {...pc2,ready:{projects:['game']}},
     {...linux,ready:{projects:['tools','site']},agents:[{agent:'codex',paused:true},{agent:'claude'}]},
@@ -145,11 +145,73 @@ if (require.main === module) (async()=>{
   const chat=(page,name)=>page.locator('#thread').getByText('Сообщение из '+name);
   const total=async(page,n)=>page.waitForFunction(value=>document.querySelector('#stats-total-title').textContent.split(' токен')[0].replace(/[^0-9]/g,'')===value,n);
   try{
+    // T-511. Each group pages only finished chats and bulk actions cover
+    // hidden pages, never running, waiting or read-only conversations.
+    {
+      const chats=Array.from({length:23},(_,i)=>makeTask('chat-'+i,'game','codex','Чат '+i,30+i,
+        {state:['done','failed','cancelled'][i%3],finished_at:iso(i+1),keep_open:true,archive_version:i}));
+      const attention=makeTask('waiting','game','codex','Ожидает ответа',61,{state:'waiting_owner',keep_open:true});
+      const active=makeTask('working','game','codex','В работе',60,{keep_open:true});
+      const old=makeTask('old','game','codex','Старая задача',59,{state:'done',keep_open:false,archived:true});
+      const other=chats.slice(0,2).map(t=>({...t,id:'pc-'+t.id,remote:{id:'pc1',name:'ПК-1'}}));
+      const submissions=[];
+      const page=await open([projects[0]],{width:1210,height:800},'dark',(url,p,req)=>{
+        if(url.pathname==='/api/window'||url.pathname==='/api/project-activity'){
+          return {json:{...reply(url,p,[projects[0]]),tasks:[active,attention,old,...chats,...other]}};
+        }
+        if(url.pathname==='/api/task'){
+          const task=[active,attention,...chats,...other].find(t=>t.id===url.searchParams.get('id'));
+          return {json:{task,items:[{kind:'text',author:'codex',at:iso(0),text:'Сообщение из game'}]}};
+        }
+        if(url.pathname==='/api/task-archive'){
+          const body=req.postDataJSON(),task=chats.find(t=>t.id===body.task);
+          assert(task&&!task.archived);
+          assert.deepEqual(body,{task:task.id,action:'archive',version:task.archive_version});
+          submissions.push(task.id);
+          task.archived=true;task.keep_open=false;
+          return {json:{ok:true}};
+        }
+      },true);
+      const machine=card(page,'local'),rows=machine.locator('.am-sidebar-task');
+      const more=machine.getByRole('button',{name:/^Показать ещё/});
+      assert.equal(await rows.count(),12);
+      assert.equal(await rows.filter({hasText:'Ожидает ответа'}).count(),1);
+      assert.equal(await rows.filter({hasText:'В работе'}).count(),1);
+      await more.scrollIntoViewIfNeeded();
+      if(output)await page.locator('#machines').screenshot({path:path.join(output,'sidebar-more.png')});
+      await more.focus();
+      await more.press('Enter');
+      assert.equal(await rows.count(),22);
+      assert.match(await page.evaluate(()=>document.activeElement.innerText),/Чат 10/);
+      assert.equal(await more.textContent(),'Показать ещё (3)');
+      const bulk=page.locator('#device-menu:popover-open').getByText('Архивировать завершённые',{exact:true});
+      const otherRows=card(page,'pc1').locator('.am-sidebar-task');
+      assert.equal(await otherRows.count(),2);
+      await otherRows.first().click({button:'right'});
+      assert.equal(await bulk.count(),0);
+      await page.keyboard.press('Escape');
+      await rows.first().click({button:'right'});
+      await bulk.click();
+      assert.match(await page.locator('#confirm-text').innerText(),/23 задачи/);
+      await page.keyboard.press('Escape');
+      assert.equal(submissions.length,0);
+      await machine.locator('.am-machine-name').click({button:'right'});
+      await bulk.click();
+      await page.locator('#confirm-go').click();
+      await page.locator('#confirm-dialog').waitFor({state:'hidden'});
+      assert.deepEqual(submissions.sort(),chats.map(t=>t.id).sort());
+      assert.equal(await otherRows.count(),2);
+      assert.equal(await rows.count(),2);
+      assert.equal(await more.count(),0);
+      await rows.first().click({button:'right'});
+      assert.equal(await bulk.count(),0);
+      await page.context().close();
+    }
     // All permissions are local owner controls. Verify the actual write
     // routes and refresh behavior using an isolated window with mixed access.
     {
       let allAccess=null, reject=false;
-      const network={accept:true,net_full_access:false,log_share:false,shared_workspace_agents:{codex:true,cursor:true,antigravity:false,claude:false}},writes=[];
+      const network={accept:true,net_full_access:false,log_share:false,personal_cloud_enabled:true,shared_workspace_agents:{codex:true,cursor:true,claude:false}},writes=[];
       network.task_list_error='общий список задач не получен (код 400)';
       const page=await open(projects,{width:1150,height:770},'dark',(url,p,req)=>{
         const server=()=>({...reply(new URL('/api/server',url),p,projects),...network});
@@ -210,7 +272,9 @@ if (require.main === module) (async()=>{
           assert.deepEqual(writes.at(-1),change);
           assert.deepEqual(await states(),expected);
         }
-        assert.match(await panel.locator('#share-agents-note').textContent(),/все доступные облачные аккаунты/);
+        const note=await panel.locator('#share-agents-note').textContent();
+        assert.match(note,/Только для ваших компьютеров.*Codex, Grok Build, Claude Code/);
+        assert.doesNotMatch(note,/Antigravity/);
         await page.locator('.am-settings-nav [data-tab=agents]').click();
         await tab.click();
         assert.deepEqual(await states(),['true','false','true','true','true']);
@@ -290,6 +354,12 @@ if (require.main === module) (async()=>{
         assert.equal(writes.length,10);
         assert.equal(await panel.locator('#permissions-team').isVisible(),false);
         network.team_source_id='ta-'+'a'.repeat(32);
+        await panel.locator('#accept-toggle').click();
+        assert.equal(await panel.locator('#permissions-team').isVisible(),false);
+        assert.equal(await panel.locator('#share-team-toggle').isDisabled(),true);
+        assert(!writes.some(w=>w.action==='share_team_agents'));
+        // A future capable build can expose the existing switch explicitly.
+        network.team_cloud_enabled=true;
         await panel.locator('#accept-toggle').click();
         await panel.locator('#share-team-toggle[aria-checked=false]').waitFor();
         await panel.locator('#share-team-toggle').click();

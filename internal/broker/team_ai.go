@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/kolotiloff/agent-messenger/internal/cloudaccess"
 )
 
 const (
@@ -73,9 +75,21 @@ func (s TeamSource) Valid() bool {
 	return true
 }
 
+// Strip disabled offers from older peers without dropping their local models.
+func AllowedTeamSources(sources []TeamSource) []TeamSource {
+	out := sources[:0]
+	for _, s := range sources {
+		s.Agents = slices.DeleteFunc(s.Agents, func(a TeamAgent) bool { return !cloudaccess.Split(a.Agent, true) })
+		if len(s.Models)+len(s.Agents) > 0 {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 func (s TeamSource) offers(endpoint string) bool {
 	for _, a := range s.Agents {
-		if endpoint == "workspace-"+a.Agent+"-"+s.ID {
+		if cloudaccess.Split(a.Agent, true) && endpoint == "workspace-"+a.Agent+"-"+s.ID {
 			return true
 		}
 	}
@@ -124,6 +138,7 @@ func (d *teamDirectory) exchange(member string, offer TeamSource, active map[str
 			peers = append(peers, e.source)
 		}
 	}
+	offer.Agents = slices.DeleteFunc(offer.Agents, func(a TeamAgent) bool { return !cloudaccess.Split(a.Agent, true) })
 	if len(offer.Agents)+len(offer.Models) == 0 {
 		delete(d.entries, offer.ID)
 	} else if len(d.entries) < 256 || d.entries[offer.ID].member == member {
@@ -229,6 +244,12 @@ func (b *Broker) handleTeamAI(w http.ResponseWriter, r *http.Request) {
 }
 
 func (j ModelProxyJob) ValidTeamRequest() bool {
+	// Reserve only the split route, not ordinary local IDs such as workspace-1.
+	if suffix, found := strings.CutPrefix(j.EndpointID, "workspace-"); found {
+		if provider, source, ok := strings.Cut(suffix, "-"); ok && IsTeamSource(source) && !cloudaccess.Split(provider, true) {
+			return false
+		}
+	}
 	if !endpointToken.MatchString(j.EndpointID) {
 		return false
 	}
@@ -382,7 +403,7 @@ func (s *Service) SyncSources(ctx context.Context, ch TeamChannel, offer TeamSou
 			return nil, errTeam
 		}
 	}
-	return peers, nil
+	return AllowedTeamSources(peers), nil
 }
 
 func (s *Service) PollTeamJob(ctx context.Context, ch TeamChannel) (*ModelProxyJob, error) {

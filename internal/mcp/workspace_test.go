@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/kolotiloff/agent-messenger/internal/cloudaccess"
+
 	"github.com/kolotiloff/agent-messenger/internal/core"
 )
 
@@ -40,7 +42,14 @@ func TestWorkspaceCoordinatorRoute(t *testing.T) {
 	}
 }
 
+func simulatePersonalProviders(t *testing.T) {
+	previous := cloudaccess.PersonalSplitProviders
+	cloudaccess.PersonalSplitProviders = []string{"codex", "cursor", "claude"}
+	t.Cleanup(func() { cloudaccess.PersonalSplitProviders = previous })
+}
+
 func TestWorkspaceCoordinatorLocalAccount(t *testing.T) {
+	simulatePersonalProviders(t)
 	root, err := os.MkdirTemp("", "kw")
 	if err != nil {
 		t.Fatal(err)

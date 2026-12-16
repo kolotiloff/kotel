@@ -784,6 +784,9 @@ func buildLocalSnapshotTx(tx *sql.Tx, agentSelector string) (localagent.TaskSnap
 			&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepLimitSet, &a.StepTimeoutS, &a.Harness, &a.ReasoningEffort, &a.Checks, &a.Disabled,
 		)
 	}
+	if errors.Is(err, sql.ErrNoRows) && strings.HasPrefix(agentID, "la-run-net-") {
+		return networkSnapshot(tx, agentID, effortOverride)
+	}
 	pairedChoice := false
 	if errors.Is(err, sql.ErrNoRows) && strings.HasPrefix(agentID, "la-run-") && effortOverride == "" {
 		agents, e := listLocalAgents(tx)

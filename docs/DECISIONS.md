@@ -2178,3 +2178,15 @@ A parsed usage record can survive an invalid or missing finish marker. Record on
 ## D-490 — Classify malformed BFCL files without storing their contents (T-494)
 
 Only inspect the syntax reason after strict validation has already rejected the file. Keep the grade and failure status. Persist a bounded category or a one-based byte offset. Exclude submitted text and parser messages. A short file cannot establish the cause of truncation. Retain the old generic history label. On a provider error, surface potentially partial usage and preserve the counts that did arrive.
+
+## D-491 — Suspend remote cloud sign-in reuse (T-506, T-507)
+
+The owner chose a reversible, closed-by-default policy. Keep the protocols for future provider-specific review. Hide permissions, ignore previous grants, omit coordinator offers, reject new routes and check again at launch and at the host. Also disable the cloud-only Team assignment path, including on matching projects. A personal computer can still execute an entire task in its own folder with its own CLI. Local inference remains independent.
+
+## D-492 — Page finished tasks per sidebar group (T-511)
+
+Show ten finished tasks at a time. Keep active, waiting and selected tasks visible. Offer a confirmed group archive for at least three editable finished tasks. Stop the batch on uncertain delivery.
+
+## D-493 — Separate project worker from inference source (T-512)
+
+Offer task-only selectors from the worker's own fresh model inventory and installed harnesses. Resolve them again at task creation. Do not save a profile just to browse or run a network choice. Never silently reroute a stale choice. An additional source must have a usable model, including a permitted automatic load. Keep the project worker's own CLIs and local models together.

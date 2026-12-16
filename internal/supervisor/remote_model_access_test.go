@@ -160,3 +160,42 @@ func TestPairedHarnessInventory(t *testing.T) {
 		t.Fatal(p)
 	}
 }
+
+func TestNetworkHarnessRoster(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	a, b := pairedModelComputers(t, ctx)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	ep := localagent.EndpointConfig{ID: "ep", Model: "Qwen3", Name: "Shared", Mode: localagent.EndpointModeRemote, BaseURL: "http://localhost:1", APIKey: "fixture", ShareScope: "my_network"}
+	must(b.store.SaveLocalEndpoint(ep))
+	must(b.store.SaveLocalAgent(localagent.AgentConfig{ID: "la-local", Name: "Own", EndpointID: ep.ID}))
+	must(b.store.SyncLocalProvider("local-worker"))
+	for _, scope := range []string{"my_network", "local"} {
+		ep.ShareScope = scope
+		must(a.store.SaveLocalEndpoint(ep))
+		a.server.ReportPresence(ctx)
+		b.server.ReportPresence(ctx)
+		n, _ := b.server.Network()
+		must(b.refreshRoster(n))
+		b.server.ReportPresence(ctx)
+		a.server.ReportPresence(ctx)
+		targets := a.server.Status().Peers
+		if len(targets) != 1 {
+			t.Fatal("roster")
+		}
+		found := false
+		for _, choice := range targets[0].LocalAgents {
+			if choice.NetworkEndpoint == "net:host:ep" && choice.Model == ep.Model && choice.Harness == "kotel" {
+				found = true
+			}
+		}
+		if found != (scope == "my_network") {
+			t.Fatal(scope, targets[0].LocalAgents)
+		}
+	}
+}

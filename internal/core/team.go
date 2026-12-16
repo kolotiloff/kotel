@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/broker"
+	"github.com/kolotiloff/agent-messenger/internal/cloudaccess"
 )
 
 const allTeamSources = "*"
@@ -49,6 +50,9 @@ func teamGrant(q teamReader) (g TeamGrant, err error) {
 	g.Policy = "deny"
 	if err = readTeamJSON(q, "team_grant", &g); err == nil {
 		g.Folder, err = metaValue(q, "team_checkout")
+		if !cloudaccess.TeamAssignments() {
+			g.Policy = "deny"
+		}
 	}
 	return
 }
@@ -100,7 +104,7 @@ func (s *Store) RenameTeamNetwork(previous, name string) error {
 }
 
 func (s *Store) SetTeamGrant(g TeamGrant) error {
-	if g.Policy != "ask" && g.Policy != "allow" && g.Policy != "deny" {
+	if g.Policy != "deny" && (!cloudaccess.TeamAssignments() || (g.Policy != "ask" && g.Policy != "allow")) {
 		return ErrRejected
 	}
 	if g.Network != "" && !broker.ValidTeamName(g.Network) {
@@ -159,6 +163,9 @@ func (s *Store) SetTeamRoster(r TeamRoster) error {
 	return s.tx(func(tx *sql.Tx) error { return writeTeamJSON(tx, "team_roster", r) })
 }
 func (p TeamRoster) eligible(project string) []broker.TeamPeer {
+	if !cloudaccess.TeamAssignments() {
+		return nil
+	}
 	var peers []broker.TeamPeer
 	for _, v := range p.Peers {
 		if (v.Project == project || slices.Contains(v.Projects, project)) && time.Now().Unix()-v.Seen <= 60 && len(v.Models) > 0 {
@@ -441,7 +448,7 @@ func (s *Store) DecideTeam(route, from, task string, on bool) error {
 		if err := readTeamJSON(tx, key, &r); err != nil {
 			return err
 		}
-		if r.Decision != "ask" {
+		if r.Decision != "ask" || (on && !cloudaccess.TeamAssignments()) {
 			return ErrRejected
 		}
 		r.Decision = "deny"
@@ -456,7 +463,7 @@ func (s *Store) AdmitTeam(r TeamRequest) error {
 	if err != nil {
 		return err
 	}
-	if r.Decision == "ask" && g.Generation == r.Generation {
+	if g.Policy == "ask" && r.Decision == "ask" && g.Generation == r.Generation {
 		return nil
 	}
 	f := r.Frame

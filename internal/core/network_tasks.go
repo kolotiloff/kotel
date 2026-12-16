@@ -13,6 +13,7 @@ import (
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
+	"github.com/kolotiloff/agent-messenger/internal/cloudaccess"
 	"github.com/kolotiloff/agent-messenger/internal/modelcatalog"
 )
 
@@ -68,6 +69,9 @@ func prepareRemoteTask(tx *sql.Tx, r StartTaskRequest) (remoteTaskConfig, error)
 			return cfg, err
 		}
 		if r.AgentComputer == me {
+			if !cloudaccess.Split(r.Provider, false) {
+				return cfg, ErrRejected
+			}
 			grant, err := metaValue(tx, "share_workspace_"+r.Provider)
 			if err != nil || grant != "1" {
 				return cfg, ErrRejected

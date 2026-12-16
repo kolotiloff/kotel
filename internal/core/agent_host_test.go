@@ -4,9 +4,18 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
+
+	"github.com/kolotiloff/agent-messenger/internal/cloudaccess"
 )
 
+func simulatePersonalProviders(t *testing.T) {
+	previous := cloudaccess.PersonalSplitProviders
+	cloudaccess.PersonalSplitProviders = []string{"codex", "cursor", "claude"}
+	t.Cleanup(func() { cloudaccess.PersonalSplitProviders = previous })
+}
+
 func TestAgentHostSplitWorkspace(t *testing.T) {
+	simulatePersonalProviders(t)
 	f := newTaskFixture(t)
 	if err := f.st.RemoveComputerAgent("codex"); err != nil {
 		t.Fatal(err)
@@ -110,6 +119,7 @@ func TestAgentHostSplitWorkspace(t *testing.T) {
 }
 
 func TestAgentHostRemoteProject(t *testing.T) {
+	simulatePersonalProviders(t)
 	p := newNetPair(t)
 	const model = "gpt-6.2-sol[effort=medium]"
 	w := NetPeer{ID: "dev-b", Name: "Project PC", Age: 1, Version: "1.0.43-preview.305", Ready: &NetReady{Accept: true, Projects: []string{"Game"}}}
@@ -162,6 +172,7 @@ func TestAgentHostRemoteProject(t *testing.T) {
 }
 
 func TestAgentHostWorkspacePolicyAtLaunch(t *testing.T) {
+	simulatePersonalProviders(t)
 	for _, revoke := range []bool{false, true} {
 		f := newTaskFixture(t)
 		must := func(err error) {
@@ -197,6 +208,7 @@ func TestAgentHostWorkspacePolicyAtLaunch(t *testing.T) {
 }
 
 func TestAgentHostGrantsIndependent(t *testing.T) {
+	simulatePersonalProviders(t)
 	f := newTaskFixture(t)
 	must := func(err error) {
 		t.Helper()
@@ -205,7 +217,10 @@ func TestAgentHostGrantsIndependent(t *testing.T) {
 		}
 	}
 	must(f.st.SetNetwork("alpha", "mac", nil))
-	providers := []string{"antigravity", "cursor", "codex", "claude"}
+	providers := []string{"cursor", "codex", "claude"}
+	if !errors.Is(f.st.SetShareWorkspaceAgents([]string{"codex", "antigravity"}, true), ErrRejected) {
+		t.Fatal("unsupported split provider")
+	}
 	if !errors.Is(f.st.SetShareWorkspaceAgents([]string{"codex", "local"}, true), ErrRejected) {
 		t.Fatal("accepted non-cloud provider")
 	}

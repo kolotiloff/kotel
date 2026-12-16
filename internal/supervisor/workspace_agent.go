@@ -16,6 +16,7 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/broker"
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
+	"github.com/kolotiloff/agent-messenger/internal/cloudaccess"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
 )
@@ -27,7 +28,7 @@ func (s *Supervisor) workspaceLauncher(agent core.AgentPresence) ([]string, bool
 }
 
 func (s *Supervisor) scopedLauncher(agent core.AgentPresence, team string) ([]string, bool) {
-	if !core.IsAgentCLI(agent.Agent) {
+	if !cloudaccess.Split(agent.Agent, team != "") || !core.IsAgentCLI(agent.Agent) {
 		return nil, false
 	}
 	if l := agent.Limit; l != nil && l.State == "exhausted" {

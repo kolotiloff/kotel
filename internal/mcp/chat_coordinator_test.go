@@ -117,8 +117,8 @@ func TestChatCoordinatorReceivesRemoteReport(t *testing.T) {
 			client.send(99, "initialize", map[string]any{"protocolVersion": "2025-06-18"})
 			handshake, _ := client.expect(99, 5*time.Second)
 			instructions := handshake["result"].(map[string]any)["instructions"].(string)
-			if !strings.Contains(instructions, "team- id") || !strings.Contains(instructions, "approve each task") {
-				t.Fatal("opted-in chat instructions omit team routing or receiver approval")
+			if !strings.Contains(instructions, "Team sharing is limited to local models") || strings.Contains(instructions, "split_workspace") || !strings.Contains(instructions, "Always run the whole task") || strings.Contains(instructions, "team- id") {
+				t.Fatal("chat instructions do not reflect personal cloud routing")
 			}
 			client.send(100, "tools/list", nil)
 			frame, _ := client.expect(100, 5*time.Second)

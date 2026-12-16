@@ -10,6 +10,7 @@ import (
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
+	"github.com/kolotiloff/agent-messenger/internal/cloudaccess"
 	"github.com/kolotiloff/agent-messenger/internal/modelcatalog"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
 )
@@ -119,7 +120,7 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 			return err
 		}
 		c.Server = self == "host"
-		c.WorkspaceTools = true
+		c.WorkspaceTools = len(cloudaccess.PersonalProviders()) > 0
 		if pending, err := hasPendingUpdate(tx); err != nil {
 			return err
 		} else {
@@ -228,7 +229,7 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 			accept := r.Accept
 			o.AcceptsTasks, o.HasProject = &accept, &has
 			o.LauncherDisabled = o.Online && r.LauncherDisabled
-			o.WorkspaceTools = r.WorkspaceTools
+			o.WorkspaceTools = r.WorkspaceTools && len(cloudaccess.PersonalProviders()) > 0
 			switch {
 			case o.LauncherDisabled:
 				o.Note = "task launching is disabled on this computer: queued tasks cannot start while it stays disabled"
@@ -253,7 +254,7 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 			}
 			counts := activity[agentOnComputer{p.ID, a.Agent}]
 			as := AgentSummary{Agent: a.Agent, Running: counts.Running, Waiting: counts.Waiting, Models: models, Limit: limitView(a.Limit, time.Now())}
-			if a.SplitWorkspace && a.Authenticated && o.Online && !o.UpdatePending && p.Ready != nil && p.Ready.Accept && !p.Ready.LauncherDisabled {
+			if cloudaccess.Split(a.Agent, false) && a.SplitWorkspace && a.Authenticated && o.Online && !o.UpdatePending && p.Ready != nil && p.Ready.Accept && !p.Ready.LauncherDisabled {
 				as.SplitWorkspace = true
 				as.WorkspaceModels = a.Models
 			}

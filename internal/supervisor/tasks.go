@@ -18,6 +18,7 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/broker"
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
+	"github.com/kolotiloff/agent-messenger/internal/cloudaccess"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/journal"
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
@@ -202,6 +203,10 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 	journal.Printf("run %s of %s: launching %s (model %q, %s run)", runID, task.ID, adapters.ProviderTitle(task.Provider), task.Model, run.Kind)
 	splitAgent := task.AgentHost()
 	if splitAgent != "" {
+		if !cloudaccess.Split(task.Provider, broker.IsTeamSource(splitAgent)) {
+			s.runNotStarted(runID, task.ID, "Сетевой агент недоступен")
+			return
+		}
 		snap, err := s.store.LocalTaskLaunchSettings(task.ID)
 		if s.server == nil {
 			s.runNotStarted(runID, task.ID, "Сеть Котла недоступна")

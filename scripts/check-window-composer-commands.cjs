@@ -15,7 +15,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const textAttachment = '# Plan\n\n  Keep the indentation.';
     const attachment = {path:'plan.md',data:Buffer.from(textAttachment).toString('base64')};
     const teamID="ta-"+"a".repeat(32);
-    let onlyTeam=false, shareTeam=false, shareMore = false, incompatible = false, delayNext, delayUsage, pickerStarted, usage = 0;
+    let personalCloudEnabled=true,teamCloudEnabled=false, onlyTeam=false, shareTeam=false, shareMore = false, incompatible = false, delayNext, delayUsage, pickerStarted, usage = 0;
     const probes = [], taskStarts = [], bindings = [], errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.addInitScript(() => { window.amDesktop = 'mac'; });
@@ -58,11 +58,14 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         const fixture = reply(url,url.searchParams.get('project') || 'game',projects);
         if (endpoint === '/api/server') {
           fixture.host.running=true;
+          fixture.team_cloud_enabled=teamCloudEnabled;
           if(shareTeam)fixture.team_sources=[{id:teamID,name:'Студия',agents:[{agent:'codex',models:[high]}]}];
           const peer=fixture.peers.find(p=>p.id==='pc1');
           peer.ready.accept=true;
           peer.ready.workspace_tools=true;
           fixture.accept=true;
+          fixture.personal_cloud_enabled=personalCloudEnabled;
+          fixture.shared_workspace_agents={codex:true,cursor:false,claude:false};
           fixture.own_workspace_agents={codex:true};
           peer.agents=peer.agents.map(a=>a.agent==='codex'?{...a,authenticated:true,split_workspace:true}:a);
           if(shareMore){
@@ -127,7 +130,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const updateRuntime=(state,memory='ram',policy='manual')=>page.evaluate(([state,memory,policy])=>window.__kotelLocalAPI.setLocalAgentNames(
       [{id:'la-fixture',name:'Fixture',endpoint_id:'ep'}],
       [{id:'ep',mode:'managed',engine:'llama.cpp',model_path:'/private/Qwen3.gguf',memory_mode:memory,effective_context_window:32768,
-        runtime_state:state,load_policy:policy}]),[state,memory,policy]);
+        runtime_state:state,load_policy:policy,share_scope:'my_network'}]),[state,memory,policy]);
     await updateRuntime('unloaded');
     const modelMenu=page.locator('#task-draft-model-menu');
     const draftSearch=modelMenu.locator('input');
@@ -153,8 +156,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       [{id:'la-fixture',name:'Fixture',endpoint_id:'net:pc1:shared',harness:'opencode'}],[],
       [{id:'shared',computer:'pc1',computer_name:'ПК-1',name:'Qwen3',mode:'managed',engine:'llama.cpp',memory_mode:'ram',shared:false}]));
     await chooseSource('ПК-1');
-    assert(await fixtureOption.isDisabled());
-    assert.match(await fixtureOption.getAttribute('aria-description'),/Компьютер — Мак.*Сервер модели — ПК-1.*OpenCode.*Только RAM/s);
+    assert.equal(await fixtureOption.count(),0,'private remote model offered');
     await updateRuntime('unloaded');
     // The remote computer is still present through its cloud inventory.
     assert.equal(await sourceButton.innerText(),'ПК-1');
@@ -349,13 +351,15 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await trigger.click();
     assert.equal(await sourceButton.innerText(),'ПК-1');
     await draftSearch.fill('Kotel');
-    const peerRow=modelOption('Qwen3');
+    const peerRow=draftList.getByRole('option',{name:/Qwen3/});
     await peerRow.hover();
     const peerHint='Модель — Qwen3-4B-Q4_K_M\nКомпьютер — ПК-1\nДвижок — llama.cpp\nХарнесс — OpenCode\nРазмещение — Модель в VRAM, контекст в RAM\nКонтекстное окно — 65\u00a0536 токенов';
     await page.locator('.am-button-tooltip:visible').filter({hasText:'OpenCode'}).waitFor();
     assert.equal(await tooltip.innerText(),peerHint);
     if(process.env.SCREENSHOT_DIR)await page.screenshot({animations:'disabled',path:path.join(process.env.SCREENSHOT_DIR,process.env.BROWSER_ENGINE+'-model.png')});
-    assert.match(await modelOption('Другая машина').getAttribute('aria-description'),/Qwen3.*Компьютер — ПК-1.*Сервер модели — Мак.*llama.cpp.*Только RAM/s);
+    await chooseSource('Мак');
+    assert.match(await draftList.getByRole('option',{name:/Qwen3/}).getAttribute('aria-description'),/Qwen3.*Компьютер — ПК-1.*Сервер модели — Мак.*llama.cpp.*Только RAM/s);
+    await chooseSource('ПК-1');
     const apiHint=await modelOption('API').getAttribute('aria-description');
     assert.match(apiHint,/api-model.*OpenAI API.*Qwen Code.*Нет данных/s);
     assert.doesNotMatch(apiHint,/VRAM/);
@@ -554,16 +558,19 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const reverse=(await sendReverse).postDataJSON();
     assert.deepEqual([reverse.project,reverse.computer,reverse.agent_computer,reverse.agent,reverse.model],['game','pc1','host','codex',high]);
     await page.locator('#task-draft').waitFor({state:'hidden'});
+    await page.locator('#compose[data-task="fixture-new-task"]:not([inert]) #answer-text').waitFor();
     shareMore=true;
     await page.reload();
     await page.locator('#thread').getByText('Сообщение из game',{exact:true}).waitFor();
     for(const [label,agent,selector] of [
-      ['Google Antigravity','antigravity','gemini-4-hydrogen-medium'],
       ['Grok Build','cursor','composer-2.5[effort=medium]'],
     ]){
       await page.locator('#task-new').click();
       await trigger.click();
       await chooseSource('Все компьютеры');
+      await chooseSource('ПК-1');
+      await draftSearch.fill('Google Antigravity');
+      assert.equal(await draftList.getByRole('option').count(),0);
       await draftSearch.fill(label);
       await draftList.getByRole('option').first().click();
       assert.equal(await computer.inputValue(),'');
@@ -575,17 +582,57 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       await page.locator('#task-draft').waitFor({state:'hidden'});
       await page.locator('#compose[data-task="fixture-new-task"]:not([inert]) #answer-text').waitFor();
     }
+    // An old host still reports cloud grants. Only the independent worker's
+    // direct CLIs and usable inference sources are eligible in this build.
+    personalCloudEnabled=false;
     shareTeam=true;
     await page.reload();
     await page.locator('#thread').getByText('Сообщение из game',{exact:true}).waitFor();
-    for(const cloud of [true,false]){
+    await page.locator('#task-new').click();
+    await routes();
+    await trigger.click();
+    const sourceNames=()=>page.locator('#task-draft-model-source option').allTextContents();
+    assert.deepEqual(await sourceNames(),['Все компьютеры','Мак','PC-1']);
+    await chooseSource('PC-1');
+    assert.deepEqual(await draftList.locator('.am-model-group-title:visible').allTextContents(),['Kotel']);
+    await draftSearch.press('Escape');
+    await updateRuntime('loaded');
+    await newOn('ПК-1');
+    await trigger.click();
+    assert.deepEqual(await sourceNames(),['Все компьютеры','ПК-1','Мак']);
+    await chooseSource('Мак');
+    assert.deepEqual(await draftList.locator('.am-model-group-title:visible').allTextContents(),['Kotel']);
+    await draftList.getByRole('option',{name:'Qwen3',exact:true}).click();
+    assert.equal(await computer.inputValue(),'pc1');
+    assert.equal(await model.inputValue(),'local:la-proxy');
+    await input.fill('Check the reverse inference path');
+    await updateRuntime('unloaded');
+    assert(await page.locator('#task-draft-send').isDisabled());
+    await trigger.click();
+    assert.deepEqual(await sourceNames(),['Все компьютеры','ПК-1']);
+    await updateRuntime('unloaded','ram','on_demand');
+    assert.deepEqual(await sourceNames(),['Все компьютеры','ПК-1','Мак']);
+    await draftSearch.press('Escape');
+    const sentLocal=page.waitForRequest(request=>request.url().endsWith('/api/task-start'));
+    await input.press('Enter');
+    const localRequest=(await sentLocal).postDataJSON();
+    assert.deepEqual([localRequest.computer,localRequest.agent_computer,localRequest.agent,localRequest.model],['pc1',undefined,'local','la-proxy']);
+    await page.locator('#task-draft').waitFor({state:'hidden'});
+    await page.reload();
+    await page.locator('#thread').getByText('Сообщение из game',{exact:true}).waitFor();
+    for(const cloud of [false,true]){
+      if(cloud){
+        teamCloudEnabled=true;
+        await page.reload();
+        await page.locator('#thread').getByText('Сообщение из game',{exact:true}).waitFor();
+      }
       await page.locator('#task-new').click();
       await page.evaluate(id=>window.__kotelLocalAPI.setLocalAgentNames([],[],[
         {id:'team-model',name:'Team Qwen',computer:id,computer_name:'Студия',share_scope:'team',mode:'managed',state:'loaded',online:true}
       ],[{id:'kotel',version:'1.0.0'}]),teamID);
       await trigger.click();
       await chooseSource('Команда, Студия');
-      assert.deepEqual(await draftList.locator('.am-model-group-title:visible').allTextContents(),['Kotel','Codex']);
+      assert.deepEqual(await draftList.locator('.am-model-group-title:visible').allTextContents(),cloud?['Kotel','Codex']:['Kotel']);
       if(cloud)await copies.click();
       else await modelOption('Team Qwen').click();
       const sent=page.waitForRequest(request=>request.url().endsWith('/api/task-start'));

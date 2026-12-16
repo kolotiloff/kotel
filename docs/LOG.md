@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-15 — T-512, T-511 and T-506 / T-507 — Project worker and model source
+
+Codex implemented D-491 through D-493 for draft PR #406. Cloud split and Team cloud assignment are suspended. The roster and frozen task tests passed for a shared model without a saved binding on the worker. Chromium verified source filtering, manual unload and on-demand eligibility. The sidebar tests passed in Chromium and WebKit. Full regression and private acceptance in progress.
+
 ## 2026-12-15 — T-510, T-494 and T-498 — live continuity and submission diagnosis
 
 Codex verified 52 dependent commands on PC-1 and MacBook, the explicit 50 limit, new scheduling inputs and connection setup times. [Results](reports/2026-12-15-t510-continuity.md) in [draft PR #406](https://github.com/kolotiloff/kotel/pull/406). Added BFCL file reasons and preserved partial statistics. Recorded cloud access review in Q-033. No public release.

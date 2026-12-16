@@ -278,10 +278,13 @@ func TestCoordinatorHandshakeAndTools(t *testing.T) {
 		t.Fatalf("serverInfo = %v", info)
 	}
 	instructions := result["instructions"].(string)
-	for _, want := range []string{"Project: Game", "team- id", "source network and project", "approve each task"} {
+	for _, want := range []string{"Project: Game", "Team sharing is limited to local models", "Always run the whole task where the CLI is installed", "Do not assign tasks to Team computers"} {
 		if !strings.Contains(instructions, want) {
 			t.Errorf("initialize instructions omit %q", want)
 		}
+	}
+	if strings.Contains(instructions, "team- id") || strings.Contains(instructions, "For team tasks, use agent") {
+		t.Fatal("coordinator instructed to dispatch to a Team")
 	}
 	if at, _ := st.CoordinatorLastSeen("Game"); at == "" {
 		t.Fatal("connection not recorded")

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/broker"
+	"github.com/kolotiloff/agent-messenger/internal/cloudaccess"
 	"github.com/kolotiloff/agent-messenger/internal/journal"
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
 )
@@ -348,7 +349,16 @@ func (s *Supervisor) handleLoopbackModelProxy(w http.ResponseWriter, r *http.Req
 	}
 	var resp *http.Response
 	var err error
-	if broker.IsTeamSource(peer) {
+	team := broker.IsTeamSource(peer)
+	route := net.BrokerID
+	if team {
+		route = peer
+	}
+	if provider := workspaceProvider(endpointID, route); provider != "" && !cloudaccess.Split(provider, team) {
+		http.Error(w, "Сетевой агент недоступен", 403)
+		return
+	}
+	if team {
 		cat := s.store.TeamCatalog()
 		if _, found := cat.Source(peer); cat.Channel.Network != net || !found {
 			http.Error(w, "Командный источник недоступен", 403)

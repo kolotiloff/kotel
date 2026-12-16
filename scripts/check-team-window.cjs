@@ -65,7 +65,7 @@ async function freePort() {
     page.on('pageerror',error=>console.error(error.message));
     await page.goto(String(url).trim());
     await page.locator('#settings-open').click();
-    await page.getByRole('button',{name:'Сеть',exact:true}).click();
+    await page.getByRole('button',{name:'Компьютеры',exact:true}).click();
     if(parent){
       const {stdout}=await parent.cli('server','invite');
       const code=stdout.match(/^am1:\S+$/m)?.[0];
@@ -197,6 +197,20 @@ async function freePort() {
     await b.page.locator('#team-roster').getByText('Design',{exact:true}).first().waitFor();
     await nameNetwork(joiner.page,'Art');
     await joiner.page.waitForFunction(()=>document.querySelector('#team-local-name').value==='Art');
+    const current=await (await joiner.page.waitForResponse(r=>r.url().endsWith('/api/server?team=1')&&r.ok())).json();
+    if(!current.team_assignments_enabled){
+      for(const client of [a,b,creator,joiner]){
+        assert(await client.page.locator('label[for=team-policy]').isHidden());
+        assert(await client.page.locator('#team-grant-note').isHidden());
+        assert(await client.page.locator('#team-legacy-grant').isHidden());
+        assert(await client.page.locator('#team-request').isHidden());
+        assert(!(await client.page.locator('#team-policy').isEnabled()));
+        await client.page.locator(client===a||client===creator?'#team-join-link':'#team-joined').waitFor();
+        assert.equal(await client.page.locator('[data-team-connected-name]').textContent(),'Fixture team');
+      }
+      console.log('Team membership and naming work without cloud assignment controls.');
+      return;
+    }
     const savePaired=async(mode)=>{
       const response=joiner.page.waitForResponse(r=>r.url().endsWith('/api/server-action')&&r.request().postDataJSON()?.action==='team-paired-policy');
       await choose(joiner.page,'team-policy',mode);
@@ -271,7 +285,7 @@ async function freePort() {
     assert.equal(await a.page.locator('#task-draft-access').evaluate(button=>button.value),'standard');
     assert(await a.page.locator('#task-draft-add').isDisabled());
     await b.page.locator('#settings-open').click();
-    await b.page.getByRole('button',{name:'Сеть',exact:true}).click();
+    await b.page.getByRole('button',{name:'Компьютеры',exact:true}).click();
     await b.page.locator('#team-tab-shared').click();
     await choose(b.page,'team-policy','Не разрешать');
     await a.page.locator('#task-draft-status').getByText(/Выбранный компьютер команды недоступен/).waitFor({timeout:40000});
@@ -396,7 +410,7 @@ async function freePort() {
     assert.equal(launches.filter(launch=>launch.worker_run).length,1,'the approved task launches exactly one worker');
     async function openTeam(page){
       await page.locator('#settings-open').click();
-      await page.getByRole('button',{name:'Сеть',exact:true}).click();
+      await page.getByRole('button',{name:'Компьютеры',exact:true}).click();
       await page.locator('#team-tab-shared').click();
       await page.locator('#team-tab-join').click();
     }

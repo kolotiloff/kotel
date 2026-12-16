@@ -65,6 +65,15 @@ func TestTeamInferenceIsolation(t *testing.T) {
 		}
 	}
 	lookup(true)
+	legacy := pub
+	legacy.Agents = []TeamAgent{{Agent: "codex", Models: []string{"old"}}}
+	expect(call("source", source, "sync", legacy), 200)
+	response := call("caller", caller, "sync", ask)
+	expect(response, 200)
+	if strings.Contains(response.Body.String(), "codex") || !strings.Contains(response.Body.String(), "first") {
+		t.Fatal("legacy inventory did not keep only the local model")
+	}
+	expect(call("caller", caller, "request", ModelProxyJob{EndpointID: "workspace-codex-" + source, Method: "POST", Subpath: "/chat/completions", Body: json.RawMessage("{}")}), 400)
 	for _, path := range []string{"/admin", "/v1/models?all=true", "/chat/completions/../files", "/capabilities"} {
 		expect(call("caller", caller, "request", ModelProxyJob{EndpointID: "first", Method: "GET", Subpath: path}), 400)
 	}
@@ -111,4 +120,11 @@ func TestTeamInferenceIsolation(t *testing.T) {
 		expect(call("source", source, op, pub), 403)
 	}
 	expect(call("caller", caller, "request", job), 403)
+}
+
+func TestLocalModelWithWorkspacePrefix(t *testing.T) {
+	j := ModelProxyJob{EndpointID: "workspace-1", Method: "GET", Subpath: "/models"}
+	if !j.ValidTeamRequest() {
+		t.Fatal("ordinary local model rejected")
+	}
 }

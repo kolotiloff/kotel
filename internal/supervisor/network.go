@@ -12,6 +12,7 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/broker"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/journal"
+	"github.com/kolotiloff/agent-messenger/internal/localagent"
 )
 
 // networkInterval is how often the client sends its task messages and reads
@@ -408,6 +409,13 @@ func (s *Supervisor) refreshRoster(n broker.Network) error {
 		np := core.NetPeer{ID: p.ID, Name: p.Name, Host: p.Host, Age: p.Age, ContactAge: p.ContactAge, Version: p.Version, Computer: p.Computer, UpdatePending: p.UpdatePending, UpdateRequestID: p.UpdateRequestID}
 		if r := p.Ready; r != nil {
 			np.Ready = &core.NetReady{WorkspaceTools: r.WorkspaceTools, Accept: r.Accept, Projects: r.Projects, LauncherDisabled: r.LauncherDisabled, SharedHistory: r.SharedHistory, SharedReports: r.SharedReports}
+			for _, m := range p.LocalModels {
+				if localagent.AllowsMyNetwork(localagent.NormalizeShareScope(m.ShareScope, m.Shared)) {
+					m.AgentIDs = nil
+					m.ActiveTasks, m.BusyQueue = 0, 0
+					np.Ready.SharedModels = append(np.Ready.SharedModels, m)
+				}
+			}
 		}
 		if o := p.Outbox; o != nil {
 			np.Outbox = &core.NetOutbox{Waiting: o.Waiting, OldestAge: o.OldestAge}

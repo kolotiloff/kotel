@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kolotiloff/agent-messenger/internal/cloudaccess"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 )
 
@@ -40,7 +41,7 @@ func (c *coordinator) projectAgents(ctx context.Context) (map[string]any, string
 	}
 	if id != "" && !machines[0].UpdatePending {
 		for i, a := range machines[0].Agents {
-			if status.Own[a.Agent] && core.IsAgentCLI(a.Agent) {
+			if status.Own[a.Agent] && cloudaccess.Split(a.Agent, false) && core.IsAgentCLI(a.Agent) {
 				machines[0].Agents[i].SplitWorkspace = true
 				machines[0].Agents[i].WorkspaceModels = a.Models
 			}

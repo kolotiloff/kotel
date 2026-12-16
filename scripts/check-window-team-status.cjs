@@ -79,6 +79,7 @@ const assets=path.resolve(__dirname,'../internal/localui/assets');
     await page.locator('#team-joined').waitFor();
     assert.equal(await page.textContent('[data-team-connected-name]'),'Studio');
     assert.equal(await page.isDisabled('#team-policy'),true);
+    assert(await page.locator('label[for=team-policy]').isHidden());
     assert.equal(await page.isDisabled('[data-team-open=leave]'),true);
     pending=null;
     release();

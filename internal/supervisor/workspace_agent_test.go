@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/kolotiloff/agent-messenger/internal/cloudaccess"
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
@@ -98,7 +100,14 @@ func TestChanged(t *testing.T){b,err:=os.ReadFile("file.txt");if err!=nil||strin
 	}
 }
 
+func simulatePersonalProviders(t *testing.T) {
+	previous := cloudaccess.PersonalSplitProviders
+	cloudaccess.PersonalSplitProviders = []string{"codex", "cursor", "claude"}
+	t.Cleanup(func() { cloudaccess.PersonalSplitProviders = previous })
+}
+
 func TestWorkspacePairedProviders(t *testing.T) {
+	simulatePersonalProviders(t)
 	for _, provider := range workspaceProviders {
 		t.Run(provider, func(t *testing.T) { pairedWorkspace(t, provider) })
 	}
@@ -119,6 +128,20 @@ func pairedWorkspace(t *testing.T, provider string) {
 	}
 	model := fixtureWorkspaceHost(t, b, provider)
 	must(a.store.RemoveComputerAgent("codex"))
+	if provider == "antigravity" {
+		if b.store.SetShareWorkspaceAgent(provider, true) == nil {
+			t.Fatal("enabled step backend")
+		}
+		b.server.ReportPresence(ctx)
+		peers := a.server.Status().Peers
+		if len(peers) != 1 || len(peers[0].Agents) != 1 || peers[0].Agents[0].Agent != provider || peers[0].Agents[0].SplitWorkspace {
+			t.Fatal("expected only whole-task support")
+		}
+		if id, err := a.OwnerStartWithAgentHost(core.StartTaskRequest{Project: "Game", ByOwner: true, Text: "inspect", Provider: provider, Model: model, OpID: "restricted", AgentComputer: peers[0].ID}); err == nil || id != "" {
+			t.Fatal("created a split task")
+		}
+		return
+	}
 	must(b.store.SetShareWorkspaceAgent(provider, true))
 	b.server.ReportPresence(ctx)
 

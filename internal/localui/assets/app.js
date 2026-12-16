@@ -476,12 +476,14 @@ window.kotelWindowReady=(async () => {
     function renderOptions(){
       dismissHarness();
       list.replaceChildren();options=[];groups.clear();computers.clear();
-      const indexes=Array.from(select.options,(_,index)=>index).filter(index=>!allowedValues||allowedValues.has(select.options[index].value));
+      let indexes=Array.from(select.options,(_,index)=>index).filter(index=>!allowedValues||allowedValues.has(select.options[index].value));
       const sources=new Map([['@',select.dataset.worker||computerName('local')]]);
       if(sourceSelect)for(const i of indexes){
         const source=optionSource(select.options[i]);
-        if(source&&!sources.has(source.id))sources.set(source.id,source.name);
+        if(source&&(!select.options[i].disabled||select.options[i].cloudRoute)&&!sources.has(source.id))sources.set(source.id,source.name);
       }
+      // A disabled selection stays pinned for safety, but is not a source.
+      if(sourceSelect)indexes=indexes.filter(i=>sources.has(optionSource(select.options[i])?.id||'@'));
       if(grouped){
         const sourceRank=new Map([...sources.keys()].map((id,index)=>[id,index]));
         const hostRank=index=>sourceRank.get(optionSource(select.options[index])?.id||'@');
@@ -951,7 +953,7 @@ window.kotelWindowReady=(async () => {
   let modelEndpoints=new Map();
   const teamSource=id=>/^ta-[a-f0-9]{32}$/.test(id);
   const teamName=name=>tr('Команда','team')+', '+name;
-  const sharedModel=nm=>nm.share_scope?(teamSource(nm.computer)?['team','all']:['my_network','all']).includes(nm.share_scope):nm.shared;
+  const sharedModel=nm=>nm.share_scope?(teamSource(nm.computer)?['team','all']:['my_network','all']).includes(nm.share_scope):(nm.shared??nm.shared_with_network);
   function setLocalAgentNames(list,endpoints=[],network=[],harnesses=[]){
     installedHarnesses=harnesses.length?['kotel',...harnesses.filter(h=>h.id!=='kotel'&&h.version).map(h=>h.id)]:[];
     if(!Array.isArray(list))return;
@@ -1836,6 +1838,8 @@ window.kotelWindowReady=(async () => {
     }else if(inArchive&&finishedStates.includes(t.state)&&(p||!t.archived)){
       entries.push({text:p?tr('Скрыть на этом компьютере'):tr('Удалить из списка'),pick:()=>askRemoveTask(t,p,name)});
     }
+    const scope=event.currentTarget.closest('[data-archive-scope]')?.dataset.archiveScope;
+    if(scope&&!inArchive)entries.push(...archiveGroupMenu(scope));
     if(taskSidebarPreview&&!p&&!taskIsOpen(t.id)){
       if(entries.length)entries.push({separator:true});
       entries.push({text:tr('Открыть во вкладке'),pick:()=>{if(!taskIsOpen(t.id))openTaskPane(t,name);}},
@@ -1909,6 +1913,7 @@ window.kotelWindowReady=(async () => {
       // A timed-out POST may still reach the client. Keep checking its receipt
       // without issuing another POST, even if an early snapshot has no row.
       submission.recheckAt=Date.now()+15000;
+      return false;
     }finally{
       if(taskEditRead)await taskEditRead;
       void readTaskEditNotices();
@@ -2285,7 +2290,8 @@ window.kotelWindowReady=(async () => {
     function open(x,y){
       const peer=device==='local'?null:server?.peers?.find(other=>other.id===device);
       if(!peer&&device!=='local')return;
-      const items=[];
+      const scope=target.dataset.archiveScope;
+      const items=scope?archiveGroupMenu(scope):[];
       if(peer&&target.closest('#team-local-roster')){
         const add=(text,pick)=>items.push({text,pick});
         const manage=canManageNetwork();
@@ -2967,6 +2973,7 @@ window.kotelWindowReady=(async () => {
     if(plus)head.append(plus);
     const key=projectGroup?JSON.stringify([projectGroup,computer]):computer;
     if(!items.length)return;
+    head.dataset.archiveScope=JSON.stringify([computer,projectGroup]);
     const rows=el('div',undefined,'am-sidebar-task-rows');
     body.append(rows);
     const disclosure=el('button',undefined,'am-sidebar-disclosure');disclosure.type='button';
@@ -2992,7 +2999,7 @@ window.kotelWindowReady=(async () => {
     if(groupSelect.value==='nested'){
       appendProjectFolders(rows,items,computer);
     }else{
-      appendSidebarRows(rows,items);
+      appendSidebarRows(rows,items,projectGroup,computer);
     }
   }
   const closedProjectFolder=[...$('closed-folder-icon').content.querySelectorAll('path')].map(path=>path.getAttribute('d'));
@@ -3032,6 +3039,7 @@ window.kotelWindowReady=(async () => {
       const openProjectMenu=(x,y)=>{
         if(!view?.projects.some(item=>item.name===name))return;
         popMenu(x,y,[
+          ...archiveGroupMenu(key),
           {text:tr('Настройки проекта'),pick:()=>{if(project!==name)selectProject(name);show('project');}},
           {text:tr('Удалить локальный проект'),pick:()=>askRemoveProject(name)},
         ]);
@@ -3047,7 +3055,7 @@ window.kotelWindowReady=(async () => {
           openProjectMenu(bounds.left,bounds.bottom);
         }
       });
-      appendRows(rows,tasks,name);
+      appendRows(rows,tasks,name,computer);
       const heading=el('div',undefined,'am-folder-row');
       heading.append(button);
       const plus=!computer&&sidebarNewTask(projectTitle(name),name);
@@ -3055,16 +3063,83 @@ window.kotelWindowReady=(async () => {
       folder.append(heading,rows);container.append(folder);
     }
   }
-  function appendSidebarRows(rows,items){
+  // Keep all live and attention rows visible. Page only finished personal
+  // conversations that would otherwise remain in the sidebar indefinitely.
+  const sidebarPageSize=10,sidebarLimits=new Map();
+  let archivingGroup=false;
+  function archiveCandidates(scope){
+    const [computer,folder]=JSON.parse(scope),matches=new Map();
+    for(const [id,items] of currentTasksByComputer()){
+      if(computer&&computer!==id)continue;
+      for(const {t,peer,name} of items){
+        if((folder&&folder!==name)||!finishedStates.includes(t.state)||isArchiveTask(t))continue;
+        const target=taskEditTarget(t,peer,name);
+        if(target ? !target.finishedAt : (peer||t.remote?.from))continue;
+        if(archiveTransferFor(target,t))continue;
+        const key=JSON.stringify(target?[target.peer,target.task,target.finishedAt,target.edit.archive]:
+          ['',t.id,t.finished_at,t.archive_version||0]);
+        matches.set(key,{t,name,target});
+      }
+    }
+    return matches;
+  }
+  function archiveGroupMenu(scope){
+    if(archivingGroup)return [];
+    const tasks=archiveCandidates(scope);
+    if(tasks.size<3)return [];
+    const [computer,folder]=JSON.parse(scope);
+    const label=[computer&&computerName(computer),folder&&projectTitle(folder)].filter(Boolean).join(', ');
+    return [{text:tr('Архивировать завершённые'),pick:()=>{
+      askConfirm(tr('Архивировать завершённые задачи?'),label+' — '+tasksWord(tasks.size)+'. '+
+        tr('В архив попадут и свёрнутые задачи этой группы. Переписка и статистика сохранятся.'),
+        tr('Отправить в архив'),()=>archiveGroup(scope,tasks),true);
+    }}];
+  }
+  async function archiveGroup(scope,tasks){
+    if(archivingGroup)return;
+    archivingGroup=true;
+    try{
+      // Recheck the scope and revision after confirmation. Stop on the first
+      // uncertain write. A new menu always starts from a fresh snapshot.
+      const current=archiveCandidates(scope);
+      for(const key of tasks.keys()){
+        const item=current.get(key);
+        if(!item)continue;
+        const {t,name,target}=item;
+        if(target){
+          const result=await submitRemoteTaskEdit(target,{action:'archive',finished_at:target.finishedAt,version:target.edit.archive});
+          if(result===false)break;
+        }else{
+          await postAPI('/api/task-archive',{task:t.id,action:'archive',version:t.archive_version||0});
+          taskHistories.delete(name);
+        }
+      }
+    }catch(error){showError(error);}
+    finally{
+      archivingGroup=false;
+      viewSignature='';
+      await refresh();
+      loadProjectActivity();
+    }
+  }
+  function appendSidebarRows(rows,items,folder='',computer=''){
+    const scope=JSON.stringify([computer,folder]);
+    rows.dataset.archiveScope=scope;
+    const limit=sidebarLimits.get(scope)||sidebarPageSize;
+    let finished=0,hidden=0;
     for(const {t,peer,name} of items){
+      const selection=peer?{peer:peer.peer,id:t.id}:null;
+      const selected=paneActive?!selection&&paneActive.project===name&&paneActive.id===t.id:
+        name===project&&(selection?selectedShared?.peer===selection.peer&&selectedShared?.id===selection.id:t.id===selectedTask);
+      if(finishedStates.includes(t.state)){
+        finished++;
+        if(finished>limit&&(draftOpen||!selected)){hidden++;continue;}
+      }
       const row=el('button',undefined,'am-sidebar-task');row.type='button';
       // Keep the rendered row stable while the tooltip is visible during polling.
       row.dataset.tooltip=t.title;
-      const selection=peer?{peer:peer.peer,id:t.id}:null;
       row.dataset.sidebarFocus=JSON.stringify([name,peer?.peer||'',t.id]);
       row.dataset.motionTask=row.dataset.sidebarFocus;
-      const selected=paneActive?!selection&&paneActive.project===name&&paneActive.id===t.id:
-        name===project&&(selection?selectedShared?.peer===selection.peer&&selectedShared?.id===selection.id:t.id===selectedTask);
       row.setAttribute('aria-pressed',String(!draftOpen&&selected));
       const title=el('span',undefined,'am-sidebar-task-title');
       if(groupSelect.value==='project'){
@@ -3117,6 +3192,26 @@ window.kotelWindowReady=(async () => {
       row.addEventListener('contextmenu',event=>taskMenu(event,t,peer,name));
       rows.append(row);
     }
+    if(!hidden){
+      if(finished<=sidebarPageSize)sidebarLimits.delete(scope);
+      return;
+    }
+    const more=el('div',undefined,'am-label am-task-section am-archive-more');
+    const button=el('button',tr('Показать ещё')+' ('+Math.min(hidden,sidebarPageSize)+')','am-task-section-action');
+    button.type='button';
+    button.dataset.sidebarFocus='more:'+scope;
+    button.addEventListener('click',event=>{
+      sidebarLimits.set(scope,limit+sidebarPageSize);
+      const keyboard=event.detail===0;
+      const previous=keyboard&&new Set([...rows.children].map(row=>row.dataset.motionTask));
+      renderMachines();
+      if(!keyboard)return;
+      const updated=$('machines').querySelector('.am-sidebar-task-rows[data-archive-scope="'+CSS.escape(scope)+'"]');
+      const first=[...(updated?.children||[])].find(row=>row.dataset.motionTask&&!previous.has(row.dataset.motionTask));
+      first?.focus({preventScroll:true});
+    });
+    more.append(button);
+    rows.append(more);
   }
   function peerInstalledVersion(peer){
     const mark=updateMark(peer),shared=sharedUpdate(peer.id);
@@ -4211,7 +4306,7 @@ window.kotelWindowReady=(async () => {
     return [...((view?.projects||[]).find(p=>p.name===name)?.folder&&!['queued','updating'].includes(view.local_update?.state)?[local]:[]),
       ...(server?.peers||[]).filter(p=>peerFresh(p)&&!p.update_pending&&p.ready?.accept!==false&&!p.ready?.launcher_disabled&&
         (!Array.isArray(p.ready?.projects)||p.ready.projects.includes(name))),
-      ...teamPeers().filter(p=>teamOnline(p)&&(p.project===name||p.projects?.includes(name))&&p.models?.length)
+      ...teamPeers().filter(p=>server?.team_assignments_enabled&&teamOnline(p)&&(p.project===name||p.projects?.includes(name))&&p.models?.length)
         .map(p=>({...p,agents:[{agent:'claude',models:p.models}]}))].filter(p=>p.agents?.some(a=>!a.paused&&!a.cli_missing)||(!p.id&&installedHarnesses.length&&[...modelEndpoints.values()].some(ep=>teamSource(ep.computer)&&sharedModel(ep)))||networkCloudChoices(p).some(([, ,blocked])=>!blocked));
   }
   // Menu order is a presentation choice. Keep custom IDs and saved defaults intact.
@@ -4341,8 +4436,15 @@ window.kotelWindowReady=(async () => {
       choices.push(['local:'+selector,names.local+' '+label+suffix,unavailable,hint,meta]);
     };
     for(const selector of selectors){
-      const {ag,ep}=draftAgent(computer,selector);
+      let {ag,ep}=draftAgent(computer,selector);
       if(ag?.disabled)continue;
+      if(forDraft&&ag?.network_endpoint){
+        const key=ag.network_endpoint;
+        const here=self&&key.startsWith('net:'+self+':');
+        ep=modelEndpoints.get(here?key.slice(self.length+5):key);
+        if(!ep||!sharedModel(ep)||ep.online===false||ag.model&&ep.model&&ag.model!==ep.model)continue;
+      }
+      if(forDraft&&ag?.endpoint_id?.startsWith('net:')&&(!ep||!sharedModel(ep)||ep.online===false))continue;
       const teamBinding=(ag?.endpoint_id||ag?.network_endpoint)?.match(/^net:(ta-[a-f0-9]{32}):/);
       if(teamBinding&&!modelEndpoints.has(ag.endpoint_id||ag.network_endpoint))continue;
       if(!computer.id&&installedHarnesses.length&&ag?.harness&&!installedHarnesses.includes(ag.harness))continue;
@@ -4351,7 +4453,7 @@ window.kotelWindowReady=(async () => {
     }
     if(!computer.id&&forDraft){
       for(const [endpoint,ep] of modelEndpoints){
-        if(ep.computer&&!sharedModel(ep))continue;
+        if(ep.computer&&(!sharedModel(ep)||ep.online===false))continue;
         for(const harness of installedHarnesses){
           const pair=pairKey(endpoint,harness);
           if(pairs.has(pair))continue;
@@ -4403,7 +4505,7 @@ window.kotelWindowReady=(async () => {
       if(a.agent==='local'){
         const selectors=new Set(a.models||[]);
         if(computer.id&&forDraft)for(const binding of computer.local_agents||[]){
-          if(binding.id?.startsWith('la-run-'))selectors.add(binding.id);
+          if(binding.id?.startsWith('la-run-')||binding.network_endpoint)selectors.add(binding.id);
         }
         return localDraftOptions(computer,selectors,forDraft);
       }
@@ -4421,12 +4523,15 @@ window.kotelWindowReady=(async () => {
     const self=server?.member?.device_id||(server?.host?.running?'host':'local');
     const hosts=(server?.peers||[]).filter(peer=>peer.id!==workspace.id&&peerFresh(peer)&&
       !peer.reconnecting&&!peer.update_pending&&peer.ready?.accept!==false&&!peer.ready?.launcher_disabled);
-    for(const src of server?.team_sources||[]){
+    if(server?.team_cloud_enabled)for(const src of server.team_sources||[]){
       hosts.push({id:src.id,name:teamName(src.name),ready:{accept:true},
         agents:(src.agents||[]).map(a=>({...a,split_workspace:true,authenticated:true}))});
     }
     if(workspace.id)hosts.unshift({id:self,name:computerName('local'),ready:{accept:server?.accept},agents:(view?.agents||[]).map(a=>({...a,split_workspace:!!server?.own_workspace_agents?.[a.agent],authenticated:!!server?.own_workspace_agents?.[a.agent]}))});
-    return hosts.flatMap(host=>(host.agents||[]).filter(a=>names[a.agent]&&a.agent!=='local'&&!a.paused&&!a.cli_missing)
+    // A peer from an earlier build may still advertise a suspended provider.
+    // Values are this host's grants. Keys are the supported personal routes.
+    return hosts.flatMap(host=>(host.agents||[]).filter(a=>names[a.agent]&&a.agent!=='local'&&!a.paused&&!a.cli_missing&&
+      (teamSource(host.id)?server?.team_cloud_enabled:server?.personal_cloud_enabled&&Object.hasOwn(server.shared_workspace_agents||{},a.agent)))
       .flatMap(a=>orderedModels(a.models||[]).map(model=>{
         const source={id:host.id,name:host.name||host.id};
         const enabled=(!workspace.id||workspace.ready?.workspace_tools===true)&&a.split_workspace===true&&a.authenticated===true&&host.ready?.accept===true;
@@ -4470,7 +4575,7 @@ window.kotelWindowReady=(async () => {
     const candidates=computers.filter(host=>hosts.get(host.id).projects.has(name));
     const current=candidates.find(host=>host.id===target);
     const prior=modelSelect.selectedOptions[0];
-    const pinned=preferredComputer===undefined&&(prior?.cloudRoute||teamSource(prior?.localRoute?.source?.id));
+    const pinned=preferredComputer===undefined&&(prior?.cloudRoute||prior?.localRoute?.source);
     const missing=!current&&(target?.startsWith('team-')||!!pinned);
     const computer=missing?null:current||candidates.find(host=>taskDraftModels(host,true).length)||candidates[0];
     const choicesForHost=hosts.get(computer?.id)?.projects;
@@ -9096,18 +9201,20 @@ window.kotelWindowReady=(async () => {
     $('access-title').textContent=on&&!all?tr('Полный доступ у части агентов'):tr('Полный доступ для агентов');
     for(const toggle of $('permissions-network').querySelectorAll('[role=switch]'))toggle.disabled=!server||serverBusy;
     if(!server)return;
-    $('permissions-team').hidden=!server.team_source_id;
-    $('share-team-toggle').disabled=serverBusy;
+    $('permissions-team').hidden=!server.team_cloud_enabled||!server.team_source_id;
+    $('share-team-toggle').disabled=serverBusy||!server.team_cloud_enabled;
     $('share-team-toggle').setAttribute('aria-checked',String(!!server.share_team_agents));
     $('accept-toggle').setAttribute('aria-checked',String(!!server.accept));
     $('log-share-toggle').setAttribute('aria-checked',String(!!server.log_share));
     // Keep partial grants from older builds until an explicit group change.
+    const eligible=server.personal_cloud_enabled?Object.keys(server.shared_workspace_agents||{}):[];
+    $('share-agents-toggle').closest('.am-setting-row').hidden=!eligible.length;
     const shares=Object.values(server.shared_workspace_agents||{});
     const shared=shares.length>0&&shares.every(Boolean);
     const partial=!shared&&(shares.length?shares.some(Boolean):!!server.share_codex);
     $('share-agents-toggle').setAttribute('aria-checked',partial?'mixed':String(shared));
     $('share-agents-title').textContent=partial?tr('Доступ открыт для части облачных агентов'):tr('Делиться облачными агентами');
-    $('share-agents-note').textContent=partial?tr('Нажмите, чтобы закрыть доступ для всех. Повторное включение откроет доступ ко всем облачным агентам и их лимитам.'):tr('Другие компьютеры сети смогут использовать все доступные облачные аккаунты и их лимиты. Команды выполняются на компьютере проекта.');
+    $('share-agents-note').textContent=(partial?tr('Нажмите, чтобы закрыть доступ для всех. При повторном включении будут доступны'):tr('Только для ваших компьютеров. Команды выполняются на компьютере проекта. Доступны'))+' '+eligible.map(id=>names[id]||id).join(', ')+'.';
     // D-109: Network tasks inherit the local agent's access unless restricted.
     $('net-full-toggle').setAttribute('aria-checked',String(server.net_full_access!==false));
   }
@@ -10021,10 +10128,12 @@ window.kotelWindowReady=(async () => {
       grantRevision=(paired?grant?.revision:setup.revision)||'';
       policy.value=grant?.policy||(paired?'':'deny');
     }
-    policy.disabled=serverBusy||!!setup.leaving||!setup.name||(paired&&!grant);
-    const legacy=!!grant?.project&&policy.value!=='deny'&&!editingGrant;
+    const teamAssignments=!!server.team_assignments_enabled;
+    policy.closest('.am-field').hidden=!teamAssignments;
+    policy.disabled=!teamAssignments||serverBusy||!!setup.leaving||!setup.name||(paired&&!grant);
+    const legacy=teamAssignments&&!!grant?.project&&policy.value!=='deny'&&!editingGrant;
     const note=$('team-grant-note');
-    note.hidden=!policy.value||policy.value==='deny';
+    note.hidden=!teamAssignments||!policy.value||policy.value==='deny';
     note.textContent=legacy?tr('Сохранено разрешение для проекта «')+grant.project+'».':tr('Для всех проектов с рабочей копией в вашей сети.');
     $('team-legacy-grant').hidden=!legacy;
     const shared=$('team-shared'),connected=!!setup.name;
@@ -10087,7 +10196,7 @@ window.kotelWindowReady=(async () => {
     }
     roster.replaceChildren(roster.tHead,...groups.values());
     roster.hidden=!groups.size;$('team-roster-empty').hidden=!!groups.size;
-    const r=team.requests?.[0],dialog=$('team-request');
+    const r=teamAssignments&&team.requests?.[0],dialog=$('team-request');
     if(!r){if(dialog.open)dialog.close();requestedTeamTask=null;}
     else if(!dialog.open&&!serverBusy){
       requestedTeamTask=r;
@@ -12015,7 +12124,7 @@ window.kotelWindowReady=(async () => {
   $('computer-name').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();renameComputer();}});
   $('log-share-toggle').addEventListener('click',()=>{if(!server)return;const on=!server.log_share;serverAction({action:'log_share',on},'accept',on?tr('Координаторы других компьютеров смогут прочитать журнал.'):'');});
   $('share-team-toggle').addEventListener('click',()=>{
-    if(server?.team_source_id)serverAction({action:'share_team_agents',revision:server.team_source_id,on:!server.share_team_agents},'accept','');
+    if(server?.team_cloud_enabled&&server.team_source_id)serverAction({action:'share_team_agents',revision:server.team_source_id,on:!server.share_team_agents},'accept','');
   });
   $('share-agents-toggle').addEventListener('click',()=>{
     if(server)serverAction({action:'share_workspace_agents',on:$('share-agents-toggle').getAttribute('aria-checked')==='false'},'accept','');

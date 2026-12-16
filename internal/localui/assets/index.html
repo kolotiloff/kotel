@@ -214,7 +214,7 @@
       <h3 id="permissions-network-title" class="am-settings-card-title">Моя сеть</h3>
       <div class="am-setting-row"><div class="am-access-text"><p id="accept-title" class="am-access-title">Принимать задачи других компьютеров</p><p class="am-access-note">Координаторы других компьютеров сети смогут запускать здесь исполнителей. Задача выполняется в папке проекта с тем же именем на этом компьютере.</p></div><button id="accept-toggle" class="am-switch" type="button" role="switch" aria-checked="false" aria-labelledby="accept-title"></button></div>
       <div class="am-setting-row"><div class="am-access-text"><p id="net-full-title" class="am-access-title">Полный доступ для задач из сети</p><p class="am-access-note">Если выключить, задачи с других компьютеров всегда выполняются с ограничениями.</p></div><button id="net-full-toggle" class="am-switch" type="button" role="switch" aria-checked="true" aria-labelledby="net-full-title"></button></div>
-      <div class="am-setting-row"><div class="am-access-text"><p id="share-agents-title" class="am-access-title">Делиться облачными агентами</p><p id="share-agents-note" class="am-access-note">Другие компьютеры сети смогут использовать все доступные облачные аккаунты и их лимиты. Команды выполняются на компьютере проекта.</p></div><button id="share-agents-toggle" class="am-switch" type="button" role="switch" aria-checked="false" aria-labelledby="share-agents-title" aria-describedby="share-agents-note"></button></div>
+      <div class="am-setting-row" hidden><div class="am-access-text"><p id="share-agents-title" class="am-access-title">Делиться облачными агентами</p><p id="share-agents-note" class="am-access-note"></p></div><button id="share-agents-toggle" class="am-switch" type="button" role="switch" aria-checked="false" aria-labelledby="share-agents-title" aria-describedby="share-agents-note"></button></div>
       <div class="am-setting-row"><div class="am-access-text"><p id="log-share-title" class="am-access-title">Отдавать журнал по сети</p><p class="am-access-note">Координаторы других компьютеров сети смогут прочитать конец журнала программы на этом компьютере, чтобы разобраться с ошибкой. Идентификаторы сессий, коды и ключи из него убираются.</p></div><button id="log-share-toggle" class="am-switch" type="button" role="switch" aria-checked="false" aria-labelledby="log-share-title"></button></div>
       <p id="accept-status" class="am-small am-form-status" role="status" aria-live="polite"></p>
     </section>
@@ -303,7 +303,7 @@
       <span class="am-access-title">Название сети</span>
       <input id="team-local-name" type="text" maxlength="64" autocomplete="off">
     </label>
-    <div class="am-field am-inline-setting">
+    <div class="am-field am-inline-setting" hidden>
       <label class="am-access-title" for="team-policy">Задачи от команды</label>
       <select id="team-policy">
         <option value="deny">Не разрешать</option>
