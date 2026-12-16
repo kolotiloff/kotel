@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-16 — T-517 and T-510 — Prepare independent test stores efficiently
+
+Codex, draft #406. Measured two Linux race suite timeouts during database creation. Reused an empty database image across isolated task fixtures and checked pause isolation. Recorded [five dependency repairs](reports/2026-12-16-t510-streams.md#dependency-repair-on-6d9f2b3) with independent grading and timing. No paired update.
+
 ## 2026-12-16 — T-505, T-498 and T-510 — Preserve model order across refreshes
 
 Codex, draft #406. Reproduced a lost keyboard target and a late response undoing the visible order. Both browser engines passed the new checks. Recorded [five exact assignment reports and connection timings](reports/2026-12-16-t510-streams.md#assignment-check-on-710db60). Both clients remain on 337.

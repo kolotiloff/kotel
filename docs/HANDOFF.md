@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+**T-517, T-498 and T-510**, draft #406. [Dependency repair and test preparation](reports/2026-12-16-t510-streams.md#dependency-repair-on-6d9f2b3). Three correct solutions, two missed self-loops. Preserve this evidence. Both Linux jobs exhausted the core package deadline on 6d9f2b3. Optimized task fixtures only. Verify hosted Linux and macOS before private 339. Both machines still run 337. Keep public release closed.
+
 **T-505, T-498 and T-510**, draft #406. [Model order during refresh](reports/2026-12-16-t510-streams.md#model-order-during-refresh). Fixed keyboard focus loss and stale order after save. All five isolated assignment trials delivered exact reports. Both hosts still run 337. Wait for hosted checks including both macOS jobs on the new revision before paired 339. Measure control traffic during transfer and verify the new Windows command task once per harness. Keep public release closed.
 
 **T-498 and T-510**, draft #406. [Coding and delivery checks](reports/2026-12-16-t510-streams.md#coding-exercises-and-transport-timing-after-7f18eb9). All five passed a scheduler repair. Strict delivery and speed remain open. Experimental prompts were discarded. One other repair failed before sending the final model request during TLS. Preserve the failure. Only the integration test changed after 7f18eb9. Recheck hosted CI before the next private pair, especially stable macOS. Keep both hosts on 337 until then. No public release.
