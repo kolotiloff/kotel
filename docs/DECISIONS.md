@@ -2240,3 +2240,7 @@ Use the same command labels and highlighting as cloud tools. Keep per-action mea
 ## D-505 — Distinguish task delivery from progress (T-510)
 
 2026-12-16. Ask for the complete result in the terminal reply. Preserve an explicit current assistant answer. If that turn has no text, an accepted report supplies the answer. Never fill it from a prior progress note, rejected report or raw tool output. Keep optional report fields and attachments intact. An external adapter respects explicit message phases and still requires its own completion evidence. See [delivery checks](reports/2026-12-16-t510-delivery.md).
+
+## D-506 — Verify repeated text at the adapter boundary (T-510, T-515)
+
+2026-12-16. Keep model bytes and tool calls intact. Only the affected CLI and engine combination opts in to a per-request observer of streamed public text. The observer may verify a bounded prefix duplication from the CLI's own confirmed answer against a digest of the complete model reply. Discard the correction on every new request. Skip attachments, failed or incomplete runs, tool turns and benchmarks. Keep ordinary result-only replies concise without substituting command output. [Evidence](reports/2026-12-16-t510-delivery.md#repeated-prefix-in-qwen-code-0300).

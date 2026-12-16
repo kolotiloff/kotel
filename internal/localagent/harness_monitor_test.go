@@ -298,3 +298,59 @@ func TestHarnessOwnerCommandPreview(t *testing.T) {
 		}
 	}
 }
+
+func TestQwenRepeatedPrefix(t *testing.T) {
+	opts := RunOptions{HarnessVersion: "0.30.0"}
+	opts.Snapshot.Endpoint = EndpointConfig{Engine: EngineQwen4Fast, Mode: EndpointModeNetworkProxy}
+	newObserver := qwenReplyObserver(opts)
+	for _, tc := range []struct{ a, b, tail, cli, want string }{
+		{"6", "6,", "DATA", "6,DATA", "66,DATA"},
+		{"ab", "abc", "def", "abcdef", "ababcdef"},
+		{"ё", "ёж", "ик", "ёжик", "ёёжик"},
+		{"6", "6,", "DATA", "66,DATA", "66,DATA"},
+		{"6", "6,", "DATA", "6,OTHER", "6,OTHER"},
+		{"6", "6", ",DATA", "6,DATA", "6,DATA"},
+		{"66", ",", "DATA", "6,DATA", "6,DATA"},
+		{"6", "6,", "DATA\nKOTEL_IMAGES []", "6,DATA\nKOTEL_IMAGES []", "6,DATA\nKOTEL_IMAGES []"},
+	} {
+		o := newObserver()
+		o.delta(tc.a)
+		o.delta(tc.b)
+		o.delta(tc.tail)
+		got := tc.cli
+		if repair := o.correction(tc.a + tc.b + tc.tail); repair != nil {
+			got = repair(got)
+		}
+		if got != tc.want {
+			t.Errorf("%+v got %q", tc, got)
+		}
+	}
+	opts.HarnessVersion = "0.31.0"
+	if qwenReplyObserver(opts) != nil {
+		t.Fatal("unverified version")
+	}
+	opts.HarnessVersion = "0.30.0"
+	opts.Snapshot.Endpoint.Engine = "llama.cpp"
+	if qwenReplyObserver(opts) != nil {
+		t.Fatal("unverified engine")
+	}
+}
+
+func TestQwenCheckOnlySuccessfulLastReply(t *testing.T) {
+	const prefix = "data: " + `{"choices":[{"delta":{"content":"x"}}]}` + "\n\ndata: " + `{"choices":[{"delta":{"content":"xy"}}]}` + "\n\n"
+	const tool = "data: " + `{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"id","function":{"name":"read_file","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}` + "\n\n"
+	const end = "data: [DONE]\n\n"
+	for _, tc := range []struct {
+		step           int
+		stream         string
+		expect, failed bool
+	}{
+		{2, prefix + end, true, false}, {1, prefix + end, false, false}, {2, prefix + tool + end, false, false}, {2, prefix, false, true},
+	} {
+		m := harnessMonitor{calls: 2, newReplyObserver: func() harnessReplyObserver { return &qwenPrefix{} }}
+		_, err := m.decodeStream(strings.NewReader(tc.stream), time.Now(), tc.step)
+		if (err != nil) != tc.failed || (m.correctReply != nil) != tc.expect {
+			t.Errorf("step %d error %v, correction %t", tc.step, err, m.correctReply != nil)
+		}
+	}
+}

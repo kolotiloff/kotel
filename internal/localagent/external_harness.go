@@ -77,6 +77,9 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 	call := fmt.Sprintf("harness-%d", len(history))
 	monitor := &harnessMonitor{adapter: adapter, call: call, title: title, model: model, metrics: newSessionMetrics(prevSteps), emit: emit, journal: j, window: opts.Snapshot.Endpoint.ContextWindow, workspace: opts.Workspace}
 	monitor.ownerCommands = opts.OwnerChat && !opts.Benchmark && !opts.Messenger
+	if adapter.replyObserver != nil && !opts.Benchmark {
+		monitor.newReplyObserver = adapter.replyObserver(opts)
+	}
 	// A benchmark cannot safely resubmit a failed model request. Stop the
 	// CLI's own retry loop without cancelling the parent trial or its peers.
 	processCtx := ctx
@@ -218,6 +221,9 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 		return failCommand(fmt.Errorf("%s — %s", title, reason))
 	}
 	text, usage := answer.Text, answer.Usage
+	if monitor.lastReply && monitor.correctReply != nil {
+		text = monitor.correctReply(text)
+	}
 	if r.Usage.PromptTokens > 0 || r.Usage.CompletionTokens > 0 {
 		usage = r.Usage
 	}

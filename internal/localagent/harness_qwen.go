@@ -1,12 +1,15 @@
 package localagent
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"strings"
 	"time"
 )
 
 var qwenPackage = harnessPackage{
 	classifyTool:         qwenToolDetails,
+	replyObserver:        qwenReplyObserver,
 	Name:                 "Qwen Code",
 	Pkg:                  "@qwen-code/qwen-code",
 	Bin:                  "qwen",
@@ -14,6 +17,55 @@ var qwenPackage = harnessPackage{
 	pathHint:             qwenPathHint,
 	lineLimit:            4 << 20,
 	harnessAdapter:       qwenAdapter{},
+}
+
+// 0.30.0 can interpret a longer second delta that starts with the first
+// as a cumulative snapshot. NInfer emits increments. Only restore a
+// duplicated prefix when the CLI confirms the entire remaining answer.
+func qwenReplyObserver(opts RunOptions) func() harnessReplyObserver {
+	if opts.HarnessVersion != "0.30.0" || !opts.Snapshot.Endpoint.usesNInferRuntime() {
+		return nil
+	}
+	return func() harnessReplyObserver { return &qwenPrefix{} }
+}
+
+type qwenPrefix struct {
+	parts int
+	first string
+}
+
+func (q *qwenPrefix) delta(s string) {
+	q.parts++
+	switch q.parts {
+	case 1:
+		if len(s) <= 32 && strings.TrimSpace(s) == s {
+			q.first = s
+		}
+	case 2:
+		if len(s) <= len(q.first) || !strings.HasPrefix(s, q.first) {
+			q.first = ""
+		}
+	}
+}
+
+func (q *qwenPrefix) correction(text string) func(string) string {
+	prefix := q.first
+	if prefix == "" || q.parts < 2 || len(text) > 1<<20 || !strings.HasPrefix(text, prefix+prefix) || strings.Contains(text, imageMarker) {
+		return nil
+	}
+	// Keep a digest, never a second copy of the response. Reconstruct
+	// exclusively from the CLI's own text after its successful exit.
+	size := len(prefix)
+	want := sha256.Sum256([]byte(strings.TrimSpace(text)))
+	return func(answer string) string {
+		if len(answer) >= size {
+			candidate := answer[:size] + answer
+			if sha256.Sum256([]byte(candidate)) == want {
+				return candidate
+			}
+		}
+		return answer
+	}
 }
 
 type qwenAdapter struct{}

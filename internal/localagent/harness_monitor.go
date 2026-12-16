@@ -17,6 +17,13 @@ import (
 	"time"
 )
 
+// A CLI adapter can check the framing of streamed public text without
+// changing the bytes delivered to the CLI. One observer per HTTP request.
+type harnessReplyObserver interface {
+	delta(string)
+	correction(modelText string) func(cliText string) string
+}
+
 // The CLI may buffer its first event until inference is over and report only
 // whole-session usage. Observe each chat request at the worker boundary.
 // Only the per-run credential is passed to the CLI. Neither the request nor
@@ -26,6 +33,8 @@ type harnessMonitor struct {
 	calls               int
 	adapter             harnessPackage
 	ownerCommands       bool
+	newReplyObserver    func() harnessReplyObserver
+	correctReply        func(string) string
 	pendingTools        []harnessTool
 	earlyTools          []harnessTool
 	modelReady          chan struct{}
@@ -305,6 +314,23 @@ func (s harnessStream) Write(b []byte) (int, error) {
 	return n, err
 }
 
+func (m *harnessMonitor) decodeStream(source io.Reader, started time.Time, step int) (ChatResult, error) {
+	if m.newReplyObserver == nil {
+		return decodeSSEStream(source, started, StreamCallbacks{})
+	}
+	observer := m.newReplyObserver()
+	result, err := decodeSSEStream(source, started, StreamCallbacks{OnTextDelta: observer.delta})
+	if err == nil && len(result.ToolCalls) == 0 {
+		correct := observer.correction(result.Text)
+		m.mu.Lock()
+		if step == m.calls {
+			m.correctReply = correct
+		}
+		m.mu.Unlock()
+	}
+	return result, err
+}
+
 // ModelGatewayHeader is set by Kotel's loopback model proxy only.
 // Match known values without copying server text into the diagnostic.
 const ModelGatewayHeader = "X-Kotel-Model-Gateway"
@@ -379,6 +405,7 @@ func (m *harnessMonitor) start(ctx context.Context, ep *EndpointConfig) (func(),
 		upstream.applyHeaders(req)
 		m.mu.Lock()
 		m.calls++
+		m.correctReply = nil
 		m.interruptedStream = false
 		step := m.calls
 		action := "start"
@@ -423,7 +450,7 @@ func (m *harnessMonitor) start(ctx context.Context, ep *EndpointConfig) (func(),
 		} else if strings.Contains(strings.ToLower(ct), "application/json") {
 			result, err = decodeNonStreamingResponse(source, started, StreamCallbacks{})
 		} else {
-			result, err = decodeSSEStream(source, started, StreamCallbacks{})
+			result, err = m.decodeStream(source, started, step)
 		}
 		var problem harnessProblem
 		if err != nil {

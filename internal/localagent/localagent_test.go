@@ -936,7 +936,10 @@ func TestFinalDeliveryInstructions(t *testing.T) {
 			opts := RunOptions{Workspace: work, OwnerChat: tc.owner, Sink: sink, Benchmark: tc.benchmark, Messenger: tc.messenger}
 			ordinary := !tc.benchmark && !tc.messenger
 			prompt := buildSystemPrompt(opts, ProfileForEffort("medium", 0, 0), "")
-			if strings.Contains(prompt, "copy that verified result without reformatting") != ordinary {
+			if strings.Contains(prompt, "Reply directly in chat") != (ordinary && tc.owner) ||
+				strings.Contains(prompt, "without a second version in chat") != ordinary ||
+				strings.Contains(prompt, "Unless the user requests only the result") != ordinary ||
+				strings.Contains(prompt, "Check it against the request and copy it exactly") != ordinary {
 				t.Fatal(prompt)
 			}
 			if strings.Contains(prompt, "complete answer in report.text") != ordinary || strings.Contains(prompt, "just the text field") != ordinary {

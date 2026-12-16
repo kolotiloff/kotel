@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-16 — T-510, T-515 and T-498 — Exact delivery across harnesses
+
+Codex, draft #406, D-506. [Paired source checks](reports/2026-12-16-t510-delivery.md#second-series--single-answer-and-external-stream-integrity) compared two prompt variants and four adapters. Isolated a repeated prefix loss on a fixed stream and verified recovery without changing tool traffic. The slower paired response overlapped a network timeout.
+
 ## 2026-12-16 — T-510, T-494 and T-513 — Delivered answers and Mac replacement
 
 Codex, draft #406, D-505. Preserve accepted report text on empty turns, check explicit CLI phases and distinguish paired 502 errors. [Source trials](reports/2026-12-16-t510-delivery.md) include a wrong transcription, three fresh allocation checks and delayed wakeups during window replacement. Both installations remain on 336.
