@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kolotiloff/agent-messenger/internal/platform"
 )
 
 func TestExternalHarnessAdapters(t *testing.T) {
@@ -259,17 +261,56 @@ func TestHarnessProcessFailuresAreSpecificAndPrivate(t *testing.T) {
 	}
 }
 
+// Use the test binary as both a CLI and its helper so Windows exercises
+// real inherited handles and the same job setup as a normal harness.
 func TestHarnessExitWithOpenOutput(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("POSIX inherited pipe fixture")
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
 	}
-	// A valid last event does not make an unsuccessful wait trustworthy.
-	cmd := exec.Command("/bin/sh", "-c", `sleep 0.5 &
-printf '%s\n' '{"type":"item.completed","item":{"type":"agent_message","text":"ok"}}' '{"type":"turn.completed"}'`)
-	cmd.WaitDelay = 80 * time.Millisecond
-	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	cmd := exec.Command(exe, "-test.run=^TestHarnessExitWithOpenOutput$")
+	switch os.Getenv("KOTEL_TEST_PIPE_ROLE") {
+	case "holder":
+		// Bound the helper even if the test process itself exits unexpectedly.
+		for deadline := time.Now().Add(6 * time.Second); time.Now().Before(deadline); {
+			if _, err := os.Stat("release"); err == nil {
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		os.Exit(0)
+	case "cli":
+		cmd.Env = append(os.Environ(), "KOTEL_TEST_PIPE_ROLE=holder")
+		cmd.Stdout = os.Stdout
+		if err := cmd.Start(); err != nil {
+			os.Exit(2)
+		}
+		fmt.Println(`{"type":"item.completed","item":{"type":"agent_message","text":"ok"}}`)
+		fmt.Println(`{"type":"turn.completed"}`)
+		os.Exit(0)
+	}
+	cmd.Dir = t.TempDir()
+	cmd.Env = append(os.Environ(), "KOTEL_TEST_PIPE_ROLE=cli")
+	cmd.WaitDelay = 100 * time.Millisecond
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	answer, readErr, waitErr := runHarnessProcess(ctx, cmd, "codex-cli", nil)
+	if err := os.WriteFile(filepath.Join(cmd.Dir, "release"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	// Do not remove the fixture directory while the helper still uses it.
+	if cmd.Process != nil {
+		for {
+			empty, err := platform.GroupEmpty(cmd.Process.Pid)
+			if err != nil || ctx.Err() != nil {
+				t.Fatalf("helper did not exit: %v, %v", err, ctx.Err())
+			}
+			if empty {
+				break
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
 	if readErr != nil || answer.Text != "ok" || !errors.Is(waitErr, exec.ErrWaitDelay) || !strings.Contains(harnessFailure(readErr, waitErr), "потоки вывода") {
 		t.Fatalf("answer %q read %v wait %v", answer.Text, readErr, waitErr)
 	}

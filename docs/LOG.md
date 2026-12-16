@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-15 — T-493, T-494, T-498 and T-510 — Owner actions and private 331
+
+Codex verified the native comparison, two sets of held-out trials, private delivery and isolated recovery. Draft #406 adds D-500, a clockwise repeat icon, the caption alignment fix, the closed-source status fast path and a native inherited-output test. [Checks and remaining work](reports/2026-12-15-t510-recovery.md). No public release.
+
 ## 2026-12-15 — T-498, T-502 and T-510 — Recovery and structured results
 
 Codex verified both private installs on 330, measured control traffic during transfer, exercised signed profile rollback and checked two assignment matrices and a separate sequence exercise. D-497 through D-499 follow 330. The sequence exercise exposed an unconfirmed CLI answer. [Evidence](reports/2026-12-15-t510-deadlines.md) on [draft PR #406](https://github.com/kolotiloff/kotel/pull/406). No public release.

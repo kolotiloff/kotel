@@ -83,6 +83,7 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 	title := HarnessPackages[agent.Harness].Name + " " + version
 	call := fmt.Sprintf("harness-%d", len(history))
 	monitor := &harnessMonitor{responses: agent.Harness == "codex-cli", call: call, title: title, model: model, metrics: newSessionMetrics(prevSteps), emit: emit, journal: j, window: opts.Snapshot.Endpoint.ContextWindow, workspace: opts.Workspace}
+	monitor.ownerCommands = opts.OwnerChat && !opts.Benchmark && !opts.Messenger
 	// A benchmark cannot safely resubmit a failed model request. Stop the
 	// CLI's own retry loop without cancelling the parent trial or its peers.
 	processCtx := ctx

@@ -755,6 +755,9 @@ const errors = [];
       assert.equal(await button.getAttribute('aria-label'),name);
       assert.equal(await button.locator('svg').isVisible(),true);
     }
+    const repeatIcon = page.locator('#bench-rerun-btn svg path');
+    assert.equal(await repeatIcon.getAttribute('d'),'M20 4v6h-6m6 0a8 8 0 1 0 0 4','clockwise repeat with the arrowhead on the right');
+    if(process.env.SCREENSHOT_DIR)await page.locator('.am-actions:has(#bench-rerun-btn)').screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-benchmark-actions.png')});
     await page.click('#bench-delete-btn');
     await page.locator('#confirm-title').getByText('Удалить результат бенчмарка?').waitFor();
     await page.click('#confirm-cancel');

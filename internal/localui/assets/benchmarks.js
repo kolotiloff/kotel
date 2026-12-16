@@ -678,7 +678,7 @@
     return button;
   }
   const deletePaths = ['M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6m4-6v6'];
-  const repeatPaths = ['M3 11a9 9 0 1 1 2 7M3 5v6h6'];
+  const repeatPaths = ['M20 4v6h-6m6 0a8 8 0 1 0 0 4'];
 
   function renderHistory() {
     const host = $('bench-panel-history');

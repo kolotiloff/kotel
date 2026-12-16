@@ -162,3 +162,41 @@ func TestCoordinatorHarnessStopReason(t *testing.T) {
 		}
 	}
 }
+
+func TestHarnessCommandDelivery(t *testing.T) {
+	for _, owner := range []bool{false, true} {
+		p := newNetPair(t)
+		id, created, err := p.a.st.StartTask(StartTaskRequest{Project: "Game", OpID: "operation", Computer: "dev-b", Provider: "codex", Text: "Check", ByOwner: owner})
+		if err != nil || !created {
+			t.Fatal(err)
+		}
+		p.carry(t, true)
+		mirror := p.mirror(t, id)
+		run := p.b.launch(t, mirror.ID, p.b.sessionOf(t, mirror.ID))
+		const detail = "local:harness:1:bash_pending:100:python"
+		const text = "run_command python check.py --seed 7"
+		if err := p.b.st.AppendTaskRunItem(run.ID, "command_progress", "runner", text, detail); err != nil {
+			t.Fatal(err)
+		}
+		p.carry(t, false)
+		f, err := p.a.st.TaskFeed(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, item := range f.Items {
+			if item.Description == detail {
+				found = true
+				if owner && item.Text != text || !owner && item.Text != "" {
+					t.Fatalf("owner %t got %q", owner, item.Text)
+				}
+				if len(sharedChatParts([]FeedItem{item})) != 0 {
+					t.Fatal("command exposed to shared chat")
+				}
+			}
+		}
+		if !found {
+			t.Fatal("missing normalized action")
+		}
+	}
+}

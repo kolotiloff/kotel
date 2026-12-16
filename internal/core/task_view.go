@@ -158,6 +158,12 @@ func (s *Store) AppendTaskRunItem(run, kind, title, text, description string) er
 		if err != nil || link.origin == nil {
 			return err
 		}
+		// Detailed external commands belong only to the originating owner's
+		// personal task. Other views retain the normalized action.
+		if kind == "command_progress" && strings.HasPrefix(description, "local:harness:") && strings.HasPrefix(text, "run_command ") &&
+			(!link.byOwner || strings.HasPrefix(link.origin.broker, "team:")) {
+			text = ""
+		}
 		return enqueueNet(tx, link.origin.broker, link.origin.peer, fmt.Sprintf("progress.%s.%d", run, seq+1), task,
 			netBody{Kind: "progress", Task: link.origin.task, Event: kind, Title: clip(title, 200), Text: clip(text, maxForwardedItemText), Description: description})
 	})

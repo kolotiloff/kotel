@@ -309,12 +309,12 @@ const iconSize = icon => icon.evaluate(node => {
         for(const scope of ['local','team']){
           await updateRuntime('loaded','manual',false,{share_scope:scope,shared:true,online:true,state:'loaded'});
           assert.equal(await managed.isDisabled(),false);
-          assert.equal(await savedProxy.isDisabled(),true);
-          assert.match(await savedProxy.textContent(),/доступ для «Моей сети» выключен/);
+          // A saved profile must not expose an endpoint that no longer
+          // belongs to this network, even if a stale shared bit is set.
+          assert.equal(await savedProxy.count(),0);
         }
         await updateRuntime('loaded','manual',false,{online:false});
-        assert.match(await savedProxy.textContent(),/компьютер не в сети/);
-        assert.equal(await savedProxy.isDisabled(),true);
+        assert.equal(await savedProxy.count(),0);
         await updateRuntime('loaded','manual',false,{state:'loaded',share_scope:'all'});
         assert.equal(await savedProxy.isDisabled(),false);
         assert.equal(await managed.isDisabled(),false);

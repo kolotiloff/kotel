@@ -246,3 +246,35 @@ func TestCodexStdinKeepsNextCommandSlot(t *testing.T) {
 		t.Fatal(events)
 	}
 }
+
+func TestHarnessOwnerCommandPreview(t *testing.T) {
+	for _, owner := range []bool{true, false} {
+		var events []Event
+		m := harnessMonitor{ownerCommands: owner, title: "Qwen Code", emit: func(e Event) { events = append(events, e) }}
+		for i, raw := range []string{
+			`{"command":"python scripts/check.py --all","stdin":"PRIVATE"}`,
+			`{"cmd":"python -c \"print(7)\""}`,
+			`{"command":"python test.py --api-key PRIVATE"}`,
+			`{"command":"TOKEN=PRIVATE python test.py"}`,
+			`{"command":"curl https://user:PRIVATE@example.org"}`,
+			`{"command":"echo $env:PRIVATE"}`,
+			`{"command":"git status","description":"PRIVATE"}`,
+		} {
+			f := ToolFunction{Name: "tool_call", Arguments: `{"name":"run_shell_command","arguments":` + raw + `}`}
+			m.observe(i+1, ChatResult{ToolCalls: []ToolCall{{Function: f}}}, time.Second, "")
+		}
+		want := []string{"run_command python scripts/check.py --all", `run_command python -c "print(7)"`, "", "", "", "", "run_command git status"}
+		if len(events) != len(want) {
+			t.Fatal(len(events))
+		}
+		for i, e := range events {
+			text := m.title
+			if owner && want[i] != "" {
+				text = want[i]
+			}
+			if e.Text != text || strings.Contains(e.Description, "PRIVATE") || strings.Contains(e.Description, "scripts/check") {
+				t.Fatalf("owner %t event %d: %+v", owner, i, e)
+			}
+		}
+	}
+}

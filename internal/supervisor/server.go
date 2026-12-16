@@ -316,7 +316,9 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 		}
 		shares[provider] = shared
 	}
-	if accept {
+	// Presence visits every project. A status poll needs that scan only
+	// when this computer can offer a workspace agent.
+	if accept && len(shares) > 0 {
 		if agents, _, err := s.store.Presence(); err == nil {
 			for _, a := range agents {
 				if shares[a.Agent] {

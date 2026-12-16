@@ -2214,3 +2214,9 @@ Run the previous signed program on the disposable upgraded profile and then retu
 ## D-499 — Distinguish an unclosed CLI pipe from an unreadable event stream (T-510)
 
 A completed model call or even a final CLI event does not establish a clean exit. If the program exits while a child retains an output stream past the wait deadline, report the stream timeout separately. Keep known protocol errors and numeric exit codes. Emit fixed descriptions for other read and wait failures, with no raw process errors or tool output. Keep the failure, usage, isolation and retry policy intact.
+
+## D-500 — Show the command in a direct owner's task (T-493)
+
+Use the bounded progress text for an external shell command in direct owner chats, including the originating computer in My Network. Keep D-427 normalized descriptions for compatibility. Suppress previews for recognized credential patterns, opaque commands and oversized input. Exclude raw tool objects, separate stdin, edits, stderr and output. Do not send detailed previews to Team, coordinator tasks or shared chat. The owner should treat task history as private, as with built-in commands. Pattern checks cannot identify every secret in arbitrary code.
+
+Use the same command labels and highlighting as cloud tools. Keep per-action measurements on hover and show the runner version in Steps. Preserve the live timer once. Older workers provide only the stored command summary.

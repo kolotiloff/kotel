@@ -6365,7 +6365,11 @@ window.kotelWindowReady=(async () => {
     }
     if(/^(?:python(?:3(?:\.\d+)?)?|node|ruby)$/i.test(executable)){
       const lang=/^python/i.test(executable)?'Python':executable==='node'?'Node.js':'Ruby';
-      return ['command',tr('Запустить скрипт {language}').replace('{language}',lang)];
+      const file=words[1]&&!words[1].startsWith('-')&&/\.(pyw?|m?js|cjs|rb)$/i.test(words[1])?actionFile(words[1]):'';
+      if(lang==='Python'&&words[1]==='-m'&&/^[\w.]+$/.test(words[2]||''))
+        return ['command',actionTitle(tr('Запустить модуль Python'),words[2])];
+      if(lang==='Python'&&words[1]==='-c')return ['command',tr('Выполнить код Python')];
+      return ['command',actionTitle(tr('Запустить скрипт {language}').replace('{language}',lang),file)];
     }
     if((executable==='go'&&words[1]==='test')||(executable==='pytest')){
       return ['test',tr('Запустить тесты')];
@@ -6432,14 +6436,14 @@ window.kotelWindowReady=(async () => {
     update_messenger:()=>tr('Обновить Kotel'), cancel_messenger_update:()=>tr('Отменить обновление Kotel'),
   };
   // Normalize runner events to the same actions as individual provider tools.
-  // Runner metadata belongs in the disclosure, never in the tool name.
+  // Keep measurements in the tooltip and the Steps panel, out of the command.
   function harnessActions(raw,steps,active,failed){
     const names={read:'read',edit:'edit',write:'write',grep:'grep',glob:'glob',list:'list',bash:'bash',
       skill:'skill',lookup:'tool_search',stdin:'',tool:''};
     const rows=[],requests=new Map(),pendingRows=[];
     const millis=ms=>(ms==='0'?'<1':(+ms).toLocaleString(amLocale))+tr(' мс');
     let current;
-    for(const {description,at} of steps||[]){
+    for(const {description,at,text} of steps||[]){
       const hit=/^local:harness:(\d+):([a-z]+)(?:_(pending|error))?(?::(\d*)(?::(.*))?)?$/.exec(description);
       if(!hit)continue;
       const [,id,name,state,ms,target]=hit;
@@ -6472,7 +6476,10 @@ window.kotelWindowReady=(async () => {
       let tool=slot?request.tools.filter(t=>t.name===name)[+slot[1]]:
         request.tools.find(t=>t.name===name&&(pending?!t.requested:!t.done));
       if(!tool){tool={name};request.tools.push(tool);}
-      if(pending)Object.assign(tool,{requested:true,target,at});
+      if(pending){
+        const command=name==='bash'&&text?.startsWith('run_command ')?text.slice('run_command '.length):'';
+        Object.assign(tool,{requested:true,target,command,at});
+      }
       else {
         Object.assign(tool,{done:true,failed:state==='error',declined:state==='error'&&name==='bash'&&!!slot?.[2],ms});
         request.at=at;
@@ -6480,7 +6487,7 @@ window.kotelWindowReady=(async () => {
     }
     for(const request of requests.values()){
       for(const tool of request.tools){
-        const target=tool.target||'';
+        const target=tool.command||tool.target||'';
         const action=toolAction({title:names[tool.name],text:tool.name==='grep'?'':target});
         if(tool.name==='grep'&&target)action.label=actionTitle(tr('Поиск по содержимому'),target);
         if(tool.name==='tool')action.kind='integration';
@@ -6491,8 +6498,10 @@ window.kotelWindowReady=(async () => {
         const reason=tool.declined?tr('Команда отклонена'):tool.failed?tr('Ошибка'):'';
         const duration=tool.ms?tr('Выполнение инструмента')+' '+millis(tool.ms):'';
         const first=tool===request.tools[0];
-        const body=[target,tool.diagnostic,request.label,first&&request.launch,first&&request.duration,duration,raw].filter(Boolean).join('\n');
-        const row={...action,body,reason,shell:false};
+        const source=[request.label,first&&request.launch,first&&request.duration,duration].filter(Boolean).join('\n');
+        const summaryOnly=tool.name==='bash'&&!tool.command;
+        const body=[target,tool.diagnostic,summaryOnly&&tr('Полная команда недоступна')].filter(Boolean).join('\n');
+        const row={...action,body,reason,source,shell:!!tool.command};
         if(!tool.done){
           // A request is not evidence that a file was changed.
           row.kind='integration';
@@ -6511,13 +6520,13 @@ window.kotelWindowReady=(async () => {
     // Text-only answers have no tool row. Keep the worker's measured
     // startup and latest request separate from first-token latency.
     const recent=requests.size&&!requests.has('1')?tr('Показаны последние шаги'):'';
-    const timing=[recent,requests.get('1')?.launch,current?.duration&&current.step>1?current.label:'',current?.duration].filter(Boolean).join(', ');
+    const timing=[requests.size&&raw,recent,requests.get('1')?.launch,current?.duration&&current.step>1?current.label:'',current?.duration].filter(Boolean).join(', ');
     if(pendingRows.length)rows.push(...pendingRows);
     else if(active||(failed&&!current?.tools.some(tool=>!tool.done))){
       const label=current?.reply?tr('Завершение ответа'):current?.tools.length?tr('Ожидание следующего шага'):
         current?tr('Запрос к модели'):tr('Запуск агента');
       rows.push({kind:'integration',runner:true,label,at:current?.at,
-        body:[current?.label,!current?.tools.length&&current?.launch,!current?.tools.length&&current?.duration,raw].filter(Boolean).join('\n'),shell:false});
+        body:[current?.label,!current?.tools.length&&current?.launch,!current?.tools.length&&current?.duration].filter(Boolean).join('\n'),shell:false});
     }
     return {rows,timing};
   }
@@ -6634,17 +6643,18 @@ window.kotelWindowReady=(async () => {
   function toolLine(it,action){
     const isShell=action.shell??isCommandTool((it.title||'').toLowerCase());
     const icon=actionIcon(action.kind);
-    const row=el(it.text?'details':'div',undefined,'am-tool');
-    const label=el(it.text?'summary':'div',undefined,'am-action-label');
+    const detail=action.body??it.text;
+    const row=el(detail?'details':'div',undefined,'am-tool');
+    const label=el(detail?'summary':'div',undefined,'am-action-label');
     label.dataset.tooltip=action.source||'';
     label.append(icon,el('span',action.label,'am-tool-name am-activity-caption'));
     row.append(label);
-    if(it.text){
-      const body=el('pre',action.body??it.text);
+    if(detail){
+      const body=el('pre',detail);
       row.append(body);
       if(isShell)row.addEventListener('toggle',function showSyntax(){
         if(!row.open)return;
-        highlightCommand(body,action.body??it.text);
+        highlightCommand(body,detail);
         if(row.dataset.revealCommand){
           delete row.dataset.revealCommand;
           revealCommand(body);
@@ -7429,6 +7439,7 @@ window.kotelWindowReady=(async () => {
         // Tool disclosures retain focus and their open state when only the
         // group heading or another command changes.
         if(old.matches('summary')&&child.matches('summary')){
+          old.dataset.tooltip=child.dataset.tooltip;
           const icon=old.firstElementChild,newIcon=child.firstElementChild;
           if(!icon.isEqualNode(newIcon))icon.replaceWith(newIcon);
           const heading=old.lastElementChild,updated=child.lastElementChild;
@@ -7690,6 +7701,8 @@ window.kotelWindowReady=(async () => {
           tools.localCaption===tools.latestAction?.label;
         if(lines.length===1&&(!tracked||repeatsTitle)){host.append(lines[0]);}
         else{
+          const phase=tools.latestAction;
+          if(active===1&&phase?.runner&&!phase.body&&phase.label===tools.localCaption)lines.pop();
           const box=el(lines.length?'details':'div',undefined,'am-tool-group');
           box.dataset.key='g'+key;
           const summary=el(lines.length?'summary':'div');
@@ -7737,11 +7750,20 @@ window.kotelWindowReady=(async () => {
           const iconKind=currentKind||latest?.kind||tools.icon||notable||(usesIntegration?'integration':commandsOnly?'command':'group');
           const icon=actionIcon(iconKind);
           summary.className='am-tool-group-label';
-          summary.dataset.tooltip='';
+          summary.dataset.tooltip=liveCommand&&phase?.runner?phase.source||'':'';
           summary.append(icon,heading);
           box.append(summary);
           if(lines.length){
             const steps=el('div',undefined,'am-tool-group-steps');
+            // The live phase is already the heading. Expand directly to its
+            // measurements without naming the same phase twice.
+            if(liveCommand&&active===1&&phase?.runner&&phase.body&&phase.label===label){
+              const detail=el('div',undefined,'am-tool');
+              const pre=el('pre',phase.body);
+              if(phase.shell)highlightCommand(pre,phase.body);
+              detail.append(pre);
+              lines[lines.length-1]=detail;
+            }
             steps.append(...lines);
             box.append(steps);
           }
@@ -11238,7 +11260,7 @@ window.kotelWindowReady=(async () => {
     make('minimize',tr('Свернуть'),['M5 12h14']);
     make('maximize',tr('Развернуть'),['M6 6h12v12H6z']);
     make('close',tr('Закрыть'),closeIconPaths,'am-window-close');
-    if(taskSidebarPreview)bar.prepend($('list-toggle'));
+    bar.prepend($('list-toggle'));
     root.append(bar);
     const dragZone=e=>{
       if(e.button!==0||e.target.closest(titleInteractive))return false;

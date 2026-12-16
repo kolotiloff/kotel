@@ -1549,12 +1549,12 @@ body.am-native #am-concept .am-panel-toggle { margin-left:auto; }
    the task list toggle stands right beside them (owner, 2026-11-14: it hung
    lower and apart from them). */
 body.am-frameless #am-concept:not(.am-task-sidebar-preview) .am-main { padding-top:calc((var(--am-caption-height) - var(--am-control-compact)) / 2); }
-body.am-frameless #am-concept .am-tabs { margin-right:0; padding-right:calc(3 * var(--am-window-button-width) + var(--am-space-1)); }
+body.am-frameless #am-concept .am-tabs { margin-right:0; padding-right:calc(3 * var(--am-window-button-width) + var(--am-control-compact) + 2 * var(--am-space-1)); }
 body.am-frameless #am-concept .am-tabs, body.am-frameless #am-concept .am-sidebar { user-select:none; }
 body.am-native #am-concept.am-task-sidebar-preview { --am-task-top:calc(var(--am-control-compact) + var(--am-space-2)); }
 body.am-frameless #am-concept.am-task-sidebar-preview { --am-task-top:var(--am-caption-height); }
-body.am-frameless #am-concept.am-task-sidebar-preview .am-window-controls { align-items:center; }
-body.am-frameless #am-concept.am-task-sidebar-preview .am-window-controls #list-toggle { margin-inline-end:var(--am-space-1); }
+body.am-frameless #am-concept .am-window-controls { align-items:center; }
+body.am-frameless #am-concept .am-window-controls #list-toggle { margin-inline-end:var(--am-space-1); }
 @media (max-width:620px) {
   body.am-native #am-concept.am-task-sidebar-preview .am-main { --am-task-top:var(--am-gap-content); }
 }

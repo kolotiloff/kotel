@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -24,6 +25,7 @@ type harnessMonitor struct {
 	mu                  sync.Mutex
 	calls               int
 	responses           bool
+	ownerCommands       bool
 	pendingTools        []harnessTool
 	earlyTools          []harnessTool
 	modelReady          chan struct{}
@@ -138,7 +140,11 @@ func (m *harnessMonitor) diagnoseShell(check func() string) {
 }
 
 func (m *harnessMonitor) send(step int, action string) {
-	m.emit(Event{Type: "command_progress", Title: m.call, Text: m.title, Description: fmt.Sprintf("local:harness:%d:%s", step, action)})
+	m.sendDetail(step, action, m.title)
+}
+
+func (m *harnessMonitor) sendDetail(step int, action, text string) {
+	m.emit(Event{Type: "command_progress", Title: m.call, Text: text, Description: fmt.Sprintf("local:harness:%d:%s", step, action)})
 }
 
 func (m *harnessMonitor) observe(step int, result ChatResult, elapsed time.Duration, problem harnessProblem) {
@@ -176,7 +182,13 @@ func (m *harnessMonitor) observe(step int, result ChatResult, elapsed time.Durat
 			}
 			slot := slots[kind]
 			slots[kind]++
-			m.send(step, fmt.Sprintf("%s_pending:%d:%s", kind, elapsed.Milliseconds(), harnessTarget(m.workspace, kind, args)))
+			text := m.title
+			if m.ownerCommands && kind == "bash" {
+				if command := ownerShellCommand(args); command != "" {
+					text = "run_command " + command
+				}
+			}
+			m.sendDetail(step, fmt.Sprintf("%s_pending:%d:%s", kind, elapsed.Milliseconds(), harnessTarget(m.workspace, kind, args)), text)
 			if early, ok := takeHarnessTool(&m.earlyTools, tc.ID, kind, step); ok {
 				m.complete(step, slot, early.action, early.elapsed)
 			} else if len(m.pendingTools) < maxPendingHarnessTools {
@@ -218,9 +230,29 @@ func harnessToolDetails(f ToolFunction) (string, string) {
 	return harnessAction(f.Name), f.Arguments
 }
 
-// Only workspace-relative file targets and a command's program and common
-// subcommand may cross the paired connection. Never forward an edit body,
-// shell arguments, environment assignments, provider IDs or raw tool JSON.
+// Keep the compact description usable by older clients and non-owner feeds.
+// Only a direct owner's progress item can carry the command in its text,
+// like the built-in runner. Never include stdin, tool JSON or command output.
+// Suppress the whole preview for credential-bearing or opaque invocations.
+var sensitiveInvocation = regexp.MustCompile(`(?i)(?:token|secret|password|passwd|api[_-]?key|access[_-]?key|private[_-]?key|authorization|bearer|cookie|credential|://|sk-|gh[pousr]_|[.$]env\b|os\.environ|\bgetenv\b|\bbase64\b|-(?:encodedcommand|enc)\b|(?:^|[;&|])\s*(?:export\s+)?[A-Z_][A-Z_0-9]*=)`)
+
+func ownerShellCommand(raw string) string {
+	var args struct{ Command, Cmd string }
+	if json.Unmarshal([]byte(raw), &args) != nil {
+		return ""
+	}
+	command := args.Command
+	if command == "" {
+		command = args.Cmd
+	}
+	command = strings.TrimSpace(command)
+	if len(command) > 64*1024 || sensitiveInvocation.MatchString(command) || strings.ContainsAny(command, "\x00\x1b") {
+		return ""
+	}
+	return command
+}
+
+// The summary contains only normalized workspace targets and known verbs.
 func harnessTarget(workspace, action, raw string) string {
 	var args struct {
 		Path, FilePath, Command, Cmd, DirPath string
