@@ -28,6 +28,7 @@ type harnessMonitor struct {
 	earlyTools          []harnessTool
 	modelReady          chan struct{}
 	lastTool, lastReply bool
+	interruptedStream   bool
 	failedShellStep     int
 	shellSucceeded      bool
 
@@ -148,6 +149,7 @@ func (m *harnessMonitor) observe(step int, result ChatResult, elapsed time.Durat
 	tool := len(result.ToolCalls) > 0
 	if step == m.calls {
 		m.problem = problem
+		m.interruptedStream = result.interruptedStream
 		m.lastTool = problem == "" && tool
 		m.lastReply = problem == "" && !tool
 	}
@@ -344,6 +346,7 @@ func (m *harnessMonitor) start(ctx context.Context, ep *EndpointConfig) (func(),
 		upstream.applyHeaders(req)
 		m.mu.Lock()
 		m.calls++
+		m.interruptedStream = false
 		step := m.calls
 		action := "start"
 		if step == 1 {
@@ -393,6 +396,9 @@ func (m *harnessMonitor) start(ctx context.Context, ep *EndpointConfig) (func(),
 		if err != nil {
 			problem = "Сервер модели не подтвердил конец ответа. Проверьте соединение и лимит контекста"
 		}
+		// A disconnected request followed by an unrelated CLI timeout
+		// is not evidence that the deadline interrupted model output.
+		result.interruptedStream = result.interruptedStream && ctx.Err() == context.DeadlineExceeded
 		m.observe(step, result, time.Since(started), problem)
 		// A valid SSE response ends at [DONE]. Waiting for upstream EOF
 		// here can stall a CLI that reads the response body to completion.

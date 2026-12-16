@@ -2198,3 +2198,7 @@ Account for requests from enqueue through dispatch and response delivery under t
 ## D-495 — Fit shared task previews into the existing wire limit (T-498)
 
 The 50-row page and character limits do not bound JSON bytes. Measure the encoded snapshot before submission. When it would exceed 256 KiB, shrink long report previews on a copy until the whole page fits. Reject a page whose required fields alone exceed the limit. Never remove tasks or change stored reports. The oversized fixture reproduced HTTP 400. The historical remote failure has no saved triggering body.
+
+## D-496 — Identify an unfinished model stream at the benchmark deadline (T-494)
+
+When the last external request delivered output deltas and its stream was cut short at the trial deadline, record that fact in the missing-file diagnostic. Keep no partial text, reasoning or tool arguments. Headers alone, an earlier lost connection, a finished answer followed by a stalled tool, manual cancellation and a file already on disk do not qualify. Preserve reported usage, the trial deadline, the score and the existing history format. This observation does not measure token counts or establish why the stream failed to finish.

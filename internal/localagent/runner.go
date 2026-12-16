@@ -141,6 +141,7 @@ func (opts RunOptions) stepLimit(profile EffortProfile) int {
 
 // RunResult summarizes the outcome of one harness run.
 type RunResult struct {
+	StreamTimedOut  bool
 	SessionID       string
 	Model           string
 	Usage           UsageMetrics

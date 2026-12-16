@@ -1908,6 +1908,7 @@ window.kotelSettingsReady=(async()=>{
   'Статистика шагов и токенов может быть неполной.':'Step and token counts may be incomplete.',
   'Количество вызовов — {n} вместо {expected}':'Function calls — {n} instead of {expected}',
   'Неверный формат ответа или количество вызовов':'Incorrect answer format or number of function calls',
+  'К концу задания ответ модели пришёл не полностью. Файл answer.json не найден':'The model response was incomplete at the deadline. No answer.json file was found',
   'После остановки файл answer.json не найден':'No answer.json file was found after the trial stopped',
   'После остановки найден файл answer.json. Ответ не проверялся':'Found answer.json after the trial stopped. The answer was not graded',
   'Не удалось проверить наличие answer.json после остановки':'Could not check for answer.json after the trial stopped',

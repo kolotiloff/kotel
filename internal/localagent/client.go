@@ -36,11 +36,14 @@ type StreamCallbacks struct {
 
 // ChatResult is the completed response from one StreamChat call.
 type ChatResult struct {
-	Text      string
-	Reasoning string
-	ToolCalls []ToolCall
-	Usage     UsageMetrics
-	Model     string
+	// Set only on a truncated SSE stream after at least one output delta.
+	// No partial text, reasoning or tool arguments leave the decoder.
+	interruptedStream bool
+	Text              string
+	Reasoning         string
+	ToolCalls         []ToolCall
+	Usage             UsageMetrics
+	Model             string
 }
 
 // LLMClient abstracts the model transport so the harness is decoupled from
@@ -438,11 +441,11 @@ func decodeSSEStream(r io.Reader, started time.Time, cb StreamCallbacks) (ChatRe
 		}
 	}
 	if err := scanner.Err(); err != nil {
-		return ChatResult{Usage: res.Usage}, err
+		return ChatResult{Usage: res.Usage, interruptedStream: !firstTokenAt.IsZero()}, err
 	}
 
 	if !done && finish == "" {
-		return ChatResult{Usage: res.Usage}, errors.New("поток ответа модели оборвался до завершения")
+		return ChatResult{Usage: res.Usage, interruptedStream: !firstTokenAt.IsZero()}, errors.New("поток ответа модели оборвался до завершения")
 	}
 	if err := validateChatFinish(finish, textBuf.String(), len(callsByIndex)); err != nil {
 		return ChatResult{Usage: res.Usage}, err

@@ -159,6 +159,7 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 	}
 	// The CLI can exit before reporting its final turn count. Keep the
 	// same observed requests as the step timeline, including on failure.
+	r.StreamTimedOut = monitor.interruptedStream
 	r.Steps = monitor.calls
 	if r.Steps == 0 {
 		r.Steps = answer.Steps

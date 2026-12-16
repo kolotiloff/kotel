@@ -257,8 +257,9 @@ func decodeHarnessResponses(source io.Reader, started time.Time) (ChatResult, er
 			}
 		}
 	}
+	partial := ChatResult{interruptedStream: !first.IsZero()}
 	if err := scan.Err(); err != nil {
-		return ChatResult{}, err
+		return partial, err
 	}
-	return ChatResult{}, incompleteAnswer
+	return partial, incompleteAnswer
 }

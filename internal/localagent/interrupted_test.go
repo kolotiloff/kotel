@@ -53,3 +53,77 @@ func TestRunKeepsInterruptedUsage(t *testing.T) {
 		t.Fatalf("%+v %+v %v", res, telemetry, err)
 	}
 }
+
+func TestInterruptedStreamNeedsOutput(t *testing.T) {
+	for _, tc := range []struct {
+		responses bool
+		event     string
+		output    bool
+	}{
+		{true, `{"type":"response.created"}`, false},
+		{true, `{"type":"response.output_text.delta","delta":"private"}`, true},
+		{true, `{"type":"response.function_call_arguments.delta","delta":"private"}`, true},
+		{false, `{"choices":[{"delta":{"role":"assistant"}}]}`, false},
+		{false, `{"choices":[{"delta":{"content":"private"}}]}`, true},
+		{false, `{"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"private"}}]}}]}`, true},
+	} {
+		src := strings.NewReader("data: " + tc.event + "\n\n")
+		var result ChatResult
+		var err error
+		if tc.responses {
+			result, err = decodeHarnessResponses(src, time.Now())
+		} else {
+			result, err = decodeSSEStream(src, time.Now(), StreamCallbacks{})
+		}
+		if err == nil || result.interruptedStream != tc.output || result.Text != "" || result.Reasoning != "" || len(result.ToolCalls) != 0 {
+			t.Fatalf("unexpected truncated response: %+v %v", result, err)
+		}
+	}
+}
+
+func TestHarnessDeadlineDuringOutput(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "data: "+`{"type":"response.output_text.delta","delta":"private"}`+"\n\n")
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+	for _, deadline := range []bool{false, true} {
+		m := &harnessMonitor{responses: true, metrics: newSessionMetrics(nil), emit: func(Event) {}}
+		ep := EndpointConfig{BaseURL: server.URL + "/v1"}
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		stop, err := m.start(ctx, &ep)
+		if err != nil {
+			cancel()
+			t.Fatal(err)
+		}
+		req, err := http.NewRequest(http.MethodPost, ep.BaseURL+"/responses", nil)
+		if err != nil {
+			cancel()
+			stop()
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+ep.APIKey)
+		client := &http.Client{Timeout: 4 * time.Second}
+		resp, err := client.Do(req)
+		if err != nil {
+			cancel()
+			stop()
+			t.Fatal(err)
+		}
+		if !deadline {
+			cancel()
+		}
+		_, _ = io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+		cancel()
+		stop()
+		m.mu.Lock()
+		observed := m.interruptedStream
+		m.mu.Unlock()
+		if observed != deadline {
+			t.Fatalf("deadline %v stream timed out %v", deadline, observed)
+		}
+	}
+}

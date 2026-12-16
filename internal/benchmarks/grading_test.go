@@ -112,6 +112,7 @@ func TestBFCLTimeoutObservesFileWithoutGrading(t *testing.T) {
 	spec := publicExercise(set, set.rows()[0])
 	for _, tc := range []struct{ kind, note string }{
 		{"missing", "timeout without result file"},
+		{"stream", "timeout during model stream without result file"},
 		{"present", "timeout with result file"},
 		{"directory", "result file not regular"},
 	} {
@@ -128,7 +129,7 @@ func TestBFCLTimeoutObservesFileWithoutGrading(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				return TrialOutput{Err: ErrTrialTimeLimit, DurationMs: 240001, Steps: 2, Reply: "private"}
+				return TrialOutput{Err: ErrTrialTimeLimit, StreamTimedOut: tc.kind != "missing", DurationMs: 240001, Steps: 2, Reply: "private"}
 			})
 			got := runner.runOneTrial(context.Background(), "run", Participant{ID: "p"}, spec, 1)
 			if got.Status != "failed" || got.VerifierNote != tc.note || got.ErrorText != ErrTrialTimeLimit.Error() || got.Response != "" || got.Score != 0 || got.Passed || got.Steps != 2 || got.DurationMs != 240001 {

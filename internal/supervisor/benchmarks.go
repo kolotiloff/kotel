@@ -630,6 +630,7 @@ func (s *Supervisor) executeLocalBenchmarkTrial(ctx context.Context, in benchmar
 	out.GenTokS = genTokS
 	if context.Cause(trialCtx) == benchmarks.ErrTrialTimeLimit {
 		out.Err = benchmarks.ErrTrialTimeLimit
+		out.StreamTimedOut = res.StreamTimedOut
 	} else if err == nil && !res.Completed {
 		out.Err = errors.New("модель не подтвердила завершение")
 	}

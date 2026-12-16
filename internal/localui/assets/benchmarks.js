@@ -647,6 +647,7 @@
       'result file too large':'Файл ответа больше 256 КиБ', 'result file not regular':'Ожидался обычный файл ответа',
       'result file not UTF-8':'Файл ответа не в UTF-8', 'result file unreadable':'Не удалось прочитать файл ответа',
       'chat reply without result file':'Агент ответил в чате, но не создал файл answer.json',
+      'timeout during model stream without result file':'К концу задания ответ модели пришёл не полностью. Файл answer.json не найден',
       'timeout without result file':'После остановки файл answer.json не найден',
       'timeout with result file':'После остановки найден файл answer.json. Ответ не проверялся',
       'timeout result unknown':'Не удалось проверить наличие answer.json после остановки',

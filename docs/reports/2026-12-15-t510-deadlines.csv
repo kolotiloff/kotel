@@ -1,0 +1,55 @@
+group,test,status,seconds,worker,steps,n_in,cached,n_out,tokens,score,note
+existing,multiple_13,failed,12.142,12.141,2,13549,11407,311,13860,0,invalid answer wrapper
+existing,parallel_89,passed,122.146,122.146,8,76790,74458,5168,81958,100,3/3 checks
+existing,BFCL,complete,134.288,,,,,,,,
+existing,run,completed,134.297,,,,,,,,
+existing,compile,pass,2.550,,,,,,,,
+existing,control,pass,135.050,,,,,,,,
+here-document,multiple_13,failed,25.123,25.122,2,13859,11723,957,14816,0,chat reply without result file
+here-document,parallel_89,failed,15.767,15.766,2,13634,11564,504,14138,0,invalid call list
+here-document,BFCL,complete,40.890,,,,,,,,
+here-document,run,completed,40.899,,,,,,,,
+here-document,compile,pass,2.380,,,,,,,,
+here-document,control,pass,41.711,,,,,,,,
+command,multiple_13,failed,23.006,23.005,2,14064,11933,847,14911,0,malformed result json at byte 49
+command,parallel_89,failed,14.719,14.719,2,13552,11497,454,14006,0,malformed result json at byte 29
+command,BFCL,complete,37.726,,,,,,,,
+command,run,completed,37.735,,,,,,,,
+command,compile,pass,2.853,,,,,,,,
+command,control,pass,38.596,,,,,,,,
+validation,adapters,pass,1.930,,,,,,,,
+validation,builds,pass,51.913,,,,,,,,
+validation,chromium-archive-list,pass,1.219,,,,,,,,
+validation,chromium-archive-scroll,pass,0.992,,,,,,,,
+validation,chromium-project-split,pass,71.970,,,,,,,,
+validation,chromium-task-metadata,pass,19.723,,,,,,,,
+validation,chromium-team-status,pass,0.625,,,,,,,,
+validation,chromium-update-watch,pass,4.063,,,,,,,,
+validation,chromium,pass,35.841,,,,,,,,
+validation,focus,pass,3.249,,,,,,,,
+validation,webkit-archive-list,pass,1.580,,,,,,,,
+validation,webkit-archive-scroll,pass,1.348,,,,,,,,
+validation,webkit-task-metadata,pass,20.260,,,,,,,,
+validation,webkit-team-status,pass,0.955,,,,,,,,
+validation,webkit,pass,38.621,,,,,,,,
+window,kotel,done,4.138,1.939,2,5382,2758,346,5728,digest and count,verified
+window,history,pass,0.512,,,,,,,,
+assignment,codex-cli,done,12.618,10.232,3,40376,27118,850,41226,16/16,verified
+assignment,kotel,done,16.828,13.895,7,29490,25438,3903,33393,0/16,review
+assignment,opencode,done,45.801,41.563,7,100241,91590,12785,113026,16/16,verified
+assignment,pi,done,31.720,25.658,9,69469,65205,7714,77183,16/16,verified
+assignment,qwen-code,done,56.909,55.234,3,55701,41935,16252,71953,16/16,verified
+assignment,all,pass,191.890,,,,,,,,
+assignment,codex-cli-score,pass,0.256,,,,,,,,
+assignment,codex-cli,pass,24.780,,,,,,,,
+assignment,kotel-score,pass,0.251,,,,,,,,
+assignment,kotel,pass,16.936,,,,,,,,
+assignment,opencode-score,pass,0.249,,,,,,,,
+assignment,opencode,pass,45.848,,,,,,,,
+assignment,oracle,pass,0.242,,,,,,,,
+assignment,pi-score,pass,0.319,,,,,,,,
+assignment,pi,pass,46.031,,,,,,,,
+assignment,qwen-code-score,pass,0.245,,,,,,,,
+assignment,qwen-code,pass,56.953,,,,,,,,
+assignment,rejected,excluded before launch,0.059,,,,,,,,
+assignment,rejected2,excluded before launch,0.222,,,,,,,,
