@@ -2,13 +2,17 @@
 """Native Go bridge test. No WebView, providers, real profiles or model calls."""
 import json,os,pathlib,select,socket,subprocess,sys,tempfile,time,urllib.request
 binary=str(pathlib.Path(sys.argv[1]).resolve())
-with tempfile.TemporaryDirectory(prefix='am-app-',dir='/tmp') as temp:
+guard=pathlib.Path(binary).parent.parent/'MacOS/kotel-window-guard'
+base=pathlib.Path.home()/'KotelTest'
+base.mkdir(mode=0o700,exist_ok=True)
+with tempfile.TemporaryDirectory(prefix='am-app-',dir=base) as temp:
  home=pathlib.Path(temp);root=home/'data'
+ (home/'Library/Application Support/AgentMessenger').mkdir(parents=True)
  env=dict(os.environ,HOME=str(home),XDG_DATA_HOME=str(home/'xdg'),APPDATA=str(home/'appdata'))
  def call(*args):
   return subprocess.run([binary,'--root',str(root),*args],env=env,capture_output=True,text=True,check=True,timeout=15)
- def launch():
-  p=subprocess.Popen([binary,'--root',str(root),'desktop'],env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+ def launch(program=binary):
+  p=subprocess.Popen([program,'--root',str(root),'desktop'],env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
   try:
    ready,_,_=select.select([p.stdout],[],[],20);assert ready,'no readiness'
    url=p.stdout.readline().strip();assert url.startswith('http://127.0.0.1:'),p.stderr.read() if p.poll() is not None else url
@@ -17,10 +21,10 @@ with tempfile.TemporaryDirectory(prefix='am-app-',dir='/tmp') as temp:
    return p,status
   except BaseException:
    p.stdin.close();p.wait(timeout=15);raise
- def close(p):p.stdin.close();p.wait(timeout=15)
+ def close(p):p.stdin.close();assert p.wait(timeout=15)==0
  processes=[]
  try:
-  first,status=launch();processes.append(first)
+  first,status=launch(guard if sys.platform=='darwin' and pathlib.Path(binary).parent.name=='Resources' else binary);processes.append(first)
   # D-029: a client the window starts runs task workers at once, without
   # authorizing any session's model calls.
   assert not status['paused'] and status['cli_launch']=='not-authorized' and status.get('tasks_enabled'),status

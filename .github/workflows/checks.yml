@@ -130,6 +130,7 @@ jobs:
         run: |
           bash scripts/build-mac-app.sh "$RUNNER_TEMP/mac-desktop" 1.0.20 "$SOURCE_REVISION" 249
           python3 scripts/check-desktop.py "$RUNNER_TEMP/mac-desktop/Kotel.app/Contents/Resources/kotel"
+          python3 scripts/check-window-guard.py "$RUNNER_TEMP/mac-desktop/Kotel.app/Contents/MacOS/kotel-window-guard"
       - name: Save tested Mac preview archives (not a release)
         if: matrix.package == true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+**T-513** on draft #406, D-501. A detached Mac desktop bridge consumed over four cores even after TERM. The owner approved removal of that single verified process. The current app and client survived. The detached bridge had already lost its executable path. The reason for its CPU loop is unknown. Guard new launches independently of the bridge. Check the signed Mac package, real bridge EOF and continuity of client state. Keep the unrelated monolithic task lookup measurement separate.
+
 **T-480, T-493, T-494, T-498 and T-510** on draft #406. [Paired 332](reports/2026-12-15-t510-commands.md) and [timings](reports/2026-12-15-t510-commands.csv). Mac and Windows on private 332 exchanged ten exact owner commands across five harnesses. Older summaries cannot recover discarded arguments. A subsequent UI change removed a bare step block and preserved focus across statistics polls. Windows CI passed the inherited-pipe test on 10f2f22. A WebKit statistics failure led to a reproducible refresh test. Both browser engines passed locally after the fix.
 
 **Next.** Check the latest CI and private Mac UI. Keep the benchmark experiment separate. Both math submissions missing on 331 were present in this trial but Qwen 3 still failed BFCL on two distinct paths, including a 26-step deadline. Avoid repeating unchanged cases. Investigate tool capability and progress evidence without collecting raw prompts. The prior status stall did not recur during delivery. Do not reopen cloud sharing. No public release until the owner plan and checks are complete.
