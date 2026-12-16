@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-15 — T-498, T-502 and T-510 — Recovery and structured results
+
+Codex verified both private installs on 330, measured control traffic during transfer, exercised signed profile rollback and checked two assignment matrices and a separate sequence exercise. D-497 through D-499 follow 330. The sequence exercise exposed an unconfirmed CLI answer. [Evidence](reports/2026-12-15-t510-deadlines.md) on [draft PR #406](https://github.com/kolotiloff/kotel/pull/406). No public release.
+
 ## 2026-12-15 — T-494 and T-510 — Trial deadlines
 
 Codex separated incomplete streams from other missing submissions, measured local BFCL calls and checked the installed Windows program against the private package. [Evidence](reports/2026-12-15-t510-deadlines.md) on [draft PR #406](https://github.com/kolotiloff/kotel/pull/406). No public release.

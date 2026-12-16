@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"strings"
 	"time"
 )
@@ -342,7 +341,7 @@ func (s *Service) ReportPresence(ctx context.Context) {
 	// traffic is flowing. Verify reachability without resending the report
 	// or advancing the roster, capability or usage timestamps.
 	contact := false
-	if (errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)) && call.Err() == nil {
+	if lostPresenceReply(err) && call.Err() == nil {
 		check, stop := context.WithTimeout(call, 3*time.Second)
 		_, checkErr := Check(check, *c)
 		stop()

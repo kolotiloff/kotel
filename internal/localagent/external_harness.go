@@ -522,6 +522,16 @@ func harnessFailure(readErr, waitErr error) string {
 	if problem != "" {
 		return problem.Error()
 	}
+	// A CLI can emit a complete turn and exit while a child still holds a
+	// pipe. Never accept that answer or expose paths and raw process errors.
+	switch {
+	case errors.Is(waitErr, exec.ErrWaitDelay):
+		return "Программа завершилась, но потоки вывода не закрылись вовремя"
+	case readErr != nil:
+		return "Не удалось прочитать поток событий агента"
+	case waitErr != nil:
+		return "Не удалось подтвердить завершение программы"
+	}
 	return "Не удалось подтвердить ответ"
 }
 

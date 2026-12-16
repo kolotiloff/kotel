@@ -15,6 +15,7 @@ import (
 	"net"
 	"net/http"
 	"regexp"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -159,7 +160,13 @@ func call(ctx context.Context, client *http.Client, method, address, path, key s
 		return resp.StatusCode, fmt.Errorf("сервер %s ответил перенаправлением (код %d); оно не выполняется", address, resp.StatusCode)
 	}
 	if out != nil && resp.StatusCode == http.StatusOK {
-		if err := json.NewDecoder(io.LimitReader(resp.Body, maxResponse)).Decode(out); err != nil {
+		body := &io.LimitedReader{R: resp.Body, N: maxResponse}
+		if err := json.NewDecoder(body).Decode(out); err != nil {
+			// Only a lost presence reply permits a separate read-only check.
+			// Invalid JSON and reaching our own size limit remain protocol errors.
+			if path == "/v1/presence" && body.N > 0 && lostPresenceReply(err) {
+				return resp.StatusCode, io.ErrUnexpectedEOF
+			}
 			return resp.StatusCode, errors.New("сервер ответил непонятно")
 		}
 	}
@@ -295,6 +302,14 @@ func Report(ctx context.Context, c Connection, p Presence) ([]Peer, error) {
 		return nil, err
 	}
 	return out.Peers, nil
+}
+
+func lostPresenceReply(err error) bool {
+	// Go's portable ECONNRESET constant on Windows is distinct from
+	// the Winsock error delivered by the network stack.
+	const wsaConnReset = syscall.Errno(10054)
+	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.Is(err, syscall.ECONNRESET) || (runtime.GOOS == "windows" && errors.Is(err, wsaConnReset))
 }
 
 func reportRoster(ctx context.Context, c Connection, p Presence) (rosterResponse, error) {

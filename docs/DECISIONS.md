@@ -2202,3 +2202,15 @@ The 50-row page and character limits do not bound JSON bytes. Measure the encode
 ## D-496 — Identify an unfinished model stream at the benchmark deadline (T-494)
 
 When the last external request delivered output deltas and its stream was cut short at the trial deadline, record that fact in the missing-file diagnostic. Keep no partial text, reasoning or tool arguments. Headers alone, an earlier lost connection, a finished answer followed by a stalled tool, manual cancellation and a file already on disk do not qualify. Preserve reported usage, the trial deadline, the score and the existing history format. This observation does not measure token counts or establish why the stream failed to finish.
+
+## D-497 — Verify contact after transport loss during a presence report (T-498)
+
+A reset or a truncated success body can lose a presence reply while other traffic continues. Use the same bounded authenticated contact check as a lost connection before headers. Never repeat the report, publish partial data or advance a roster timestamp. Invalid JSON, input limits, rejected credentials and a failed trust check do not establish contact. An inbox read error is a separate event.
+
+## D-498 — Reopen the upgraded profile from both verified packages (T-502)
+
+Run the previous signed program on the disposable upgraded profile and then return to the candidate. Check identity, event history, queue and the edited window preferences without restoring a database snapshot. Apply the check to the modern profile format and same-source signed CI fixtures. Preserve the historical forward bridge for older versions. This is a compatibility test only. It installs no recovery service and grants no remote downgrade permission.
+
+## D-499 — Distinguish an unclosed CLI pipe from an unreadable event stream (T-510)
+
+A completed model call or even a final CLI event does not establish a clean exit. If the program exits while a child retains an output stream past the wait deadline, report the stream timeout separately. Keep known protocol errors and numeric exit codes. Emit fixed descriptions for other read and wait failures, with no raw process errors or tool output. Keep the failure, usage, isolation and retry policy intact.

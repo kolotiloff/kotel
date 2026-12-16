@@ -261,6 +261,17 @@ jobs:
           path: ${{ runner.temp }}/windows-transition
           if-no-files-found: error
           retention-days: 3
+      - name: Reopen the signed Linux fixture with both clients
+        env:
+          BRIDGE_TARGET: linux-amd64
+          CANDIDATE_REVISION: ${{ github.sha }}
+        run: |
+          export KOTEL_SIGNED_FIXTURES="$RUNNER_TEMP/linux-transition"
+          mkdir -p "$KOTEL_SIGNED_FIXTURES"
+          "$RUNNER_TEMP/test-signer" public > "$KOTEL_SIGNED_FIXTURES/test-public-key.txt"
+          ln -s "$RUNNER_TEMP/bridge-signed" "$KOTEL_SIGNED_FIXTURES/v1.0.19-preview.248"
+          ln -s "$RUNNER_TEMP/signed" "$KOTEL_SIGNED_FIXTURES/v1.0.20"
+          PREVIOUS_TAG=v1.0.19-preview.248 VERSION=1.0.20 BUILD_NUMBER=249 python3 scripts/check-signed-install.py
       - name: The Linux download installs and starts the client
         run: |
           dir="$RUNNER_TEMP/smoke"

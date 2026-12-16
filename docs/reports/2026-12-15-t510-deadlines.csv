@@ -19,6 +19,7 @@ command,compile,pass,2.853,,,,,,,,
 command,control,pass,38.596,,,,,,,,
 validation,adapters,pass,1.930,,,,,,,,
 validation,builds,pass,51.913,,,,,,,,
+validation,check,fail,911.030,,,,,,,,
 validation,chromium-archive-list,pass,1.219,,,,,,,,
 validation,chromium-archive-scroll,pass,0.992,,,,,,,,
 validation,chromium-project-split,pass,71.970,,,,,,,,
@@ -27,11 +28,32 @@ validation,chromium-team-status,pass,0.625,,,,,,,,
 validation,chromium-update-watch,pass,4.063,,,,,,,,
 validation,chromium,pass,35.841,,,,,,,,
 validation,focus,pass,3.249,,,,,,,,
+validation,partial-after,pass,1.789,,,,,,,,
+validation,partial-before,expected failure,1.237,,,,,,,,
+validation,partial-race,pass,34.519,,,,,,,,
 validation,webkit-archive-list,pass,1.580,,,,,,,,
 validation,webkit-archive-scroll,pass,1.348,,,,,,,,
+validation,webkit-project-split,pass,78.630,,,,,,,,
 validation,webkit-task-metadata,pass,20.260,,,,,,,,
 validation,webkit-team-status,pass,0.955,,,,,,,,
+validation,webkit-update-watch,pass,6.193,,,,,,,,
 validation,webkit,pass,38.621,,,,,,,,
+final,builds,pass,56.564,,,,,,,,
+final,check,pass,931.680,,,,,,,,
+final,chromium-composer-commands-installed,pass,4.994,,,,,,,,
+final,chromium-composer-commands,fail,0.153,,,,,,,,
+final,chromium-stability-installed,pass,17.982,,,,,,,,
+final,chromium-stability,fail,0.138,,,,,,,,
+final,cli-before,expected failure,1.619,,,,,,,,
+final,cli-build,pass,54.591,,,,,,,,
+final,cli-suites,pass,23.416,,,,,,,,
+final,cli-test,pass,3.902,,,,,,,,
+final,mac-bridge,pass,20.531,,,,,,,,
+final,vet,pass,1.278,,,,,,,,
+final,webkit-composer-commands-installed,pass,7.968,,,,,,,,
+final,webkit-composer-commands,fail,0.149,,,,,,,,
+final,webkit-stability-installed,pass,18.667,,,,,,,,
+final,webkit-stability,fail,0.145,,,,,,,,
 window,kotel,done,4.138,1.939,2,5382,2758,346,5728,digest and count,verified
 window,history,pass,0.512,,,,,,,,
 assignment,codex-cli,done,12.618,10.232,3,40376,27118,850,41226,16/16,verified
@@ -42,6 +64,7 @@ assignment,qwen-code,done,56.909,55.234,3,55701,41935,16252,71953,16/16,verified
 assignment,all,pass,191.890,,,,,,,,
 assignment,codex-cli-score,pass,0.256,,,,,,,,
 assignment,codex-cli,pass,24.780,,,,,,,,
+assignment,history,pass,0.810,,,,,,,,
 assignment,kotel-score,pass,0.251,,,,,,,,
 assignment,kotel,pass,16.936,,,,,,,,
 assignment,opencode-score,pass,0.249,,,,,,,,
@@ -53,3 +76,71 @@ assignment,qwen-code-score,pass,0.245,,,,,,,,
 assignment,qwen-code,pass,56.953,,,,,,,,
 assignment,rejected,excluded before launch,0.059,,,,,,,,
 assignment,rejected2,excluded before launch,0.222,,,,,,,,
+330,load,pass,13.153,,,,,,,,
+330,darwin-arm64,pass,39.324,,,,,,,,
+330,windows-amd64,pass,16.657,,,,,,,,
+330,switch,pass,3.437,,,,,,,,
+330,bridge,pass,20.178,,,,,,,,
+330,pc,pass,236.988,,,,,,,,
+330,deploy,pass,328.130,,,,,,,,
+330,exercise,pass,90.750,,,,,,,,
+330,reopen 1.0.43-preview.329,pass,0.535,,,,,,,,
+330,reopen 1.0.43-preview.330,pass,0.117,,,,,,,,
+330,idle-1,pass,3.375,,,,,,,,0 parts / 70 ms at peer
+330,transfer-1,pass,1.576,,,,,,,,12 parts / 72 ms at peer
+330,transfer-2,pass,1.575,,,,,,,,10 parts / 69 ms at peer
+330,transfer-3,pass,1.333,,,,,,,,12 parts / 69 ms at peer
+330,transfer-4,pass,1.575,,,,,,,,9 parts / 70 ms at peer
+330,transfer-5,pass,1.930,,,,,,,,12 parts / 71 ms at peer
+330,transfer-6,pass,1.575,,,,,,,,12 parts / 70 ms at peer
+330,ready-1,pass,2.174,,,,,,,,0 parts / 70 ms at peer
+330,confirm-1,pass,1.596,,,,,,,,0 parts / 78 ms at peer
+330,confirm-2,pass,1.338,,,,,,,,0 parts / 70 ms at peer
+330,confirm-3,pass,1.873,,,,,,,,0 parts / 70 ms at peer
+window330,kotel,done,6.257,3.508,2,5411,2543,722,6133,digest and count,verified
+window330,history,pass,0.061,,,,,,,,
+guided,oracle,pass,0.240,,,,,,,,
+guided,all,pass,26.551,,,,,,,,
+guided,history,pass,0.135,,,,,,,,
+guided,kotel-score,pass,0.243,,,,,,,,
+guided,kotel,done,12.085,8.988,6,22584,19655,3013,25597,0/16,report miss / full pass
+fresh,oracle,pass,0.265,,,,,,,,
+fresh,excluded,excluded before launch,0.230,,,,,,,,
+fresh,all,pass,43.180,,,,,,,,
+fresh,history,pass,0.256,,,,,,,,
+fresh,kotel-score,pass,0.260,,,,,,,,
+fresh,kotel,done,42.773,38.240,11,64931,58770,11924,76855,16/16,report pass / full pass
+guidedFresh,oracle,pass,0.264,,,,,,,,
+guidedFresh,excluded,excluded before launch,0.229,,,,,,,,
+guidedFresh,all,pass,14.565,,,,,,,,
+guidedFresh,history,pass,0.262,,,,,,,,
+guidedFresh,controls,pass,174.970,,,,,,,,
+guidedFresh,kotel-score,pass,0.269,,,,,,,,
+guidedFresh,pi-score,pass,0.269,,,,,,,,
+guidedFresh,opencode-score,pass,0.269,,,,,,,,
+guidedFresh,qwen-code-score,pass,0.265,,,,,,,,
+guidedFresh,codex-cli-score,pass,0.289,,,,,,,,
+guidedFresh,codex-cli,done,13.374,10.436,3,41259,27953,1427,42686,16/16,report pass / full pass
+guidedFresh,kotel,done,10.130,8.657,5,16658,14783,2451,19109,16/16,report pass / full pass
+guidedFresh,opencode,done,34.697,29.322,4,47723,39398,7275,54998,16/16,report pass / full pass
+guidedFresh,pi,done,18.226,15.054,4,28308,24232,5360,33668,16/16,report pass / full pass
+guidedFresh,qwen-code,done,82.958,80.813,4,101579,71276,22691,124270,16/16,report pass / full pass
+sequence,oracle,pass,0.110,,,,,,,,
+sequence,all,pass,117.471,,,,,,,,
+sequence,history,fail,0.046,,,,,,,,
+sequence,reconcile,pass,0.456,,,,,,,,
+sequence,kotel-score,pass,0.108,,,,,,,,
+sequence,pi-score,pass,0.109,,,,,,,,
+sequence,opencode-score,pass,0.110,,,,,,,,
+sequence,qwen-code-score,pass,0.106,,,,,,,,
+sequence,codex-cli-score,pass,0.107,,,,,,,,
+sequence,codex-cli,failed,10.217,7.271,3,40094,31100,725,40819,0/16,no verified report or final output
+sequence,kotel,done,8.279,4.110,4,12207,10827,1108,13315,16/16,report pass / full pass
+sequence,opencode,done,10.509,7.919,3,26421,25810,1585,28006,16/16,report pass / full pass
+sequence,pi,done,16.207,13.009,4,24295,23015,3800,28095,16/16,report pass / full pass
+sequence,qwen-code,done,49.096,43.382,2,28558,27536,13589,42147,16/16,report pass / full pass
+sequenceHint,oracle,pass,0.115,,,,,,,,
+sequenceHint,all,pass,8.299,,,,,,,,
+sequenceHint,history,pass,0.127,,,,,,,,
+sequenceHint,kotel-score,pass,0.107,,,,,,,,
+sequenceHint,kotel,done,8.046,4.521,4,11872,10676,995,12867,16/16,report pass / full pass

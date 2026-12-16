@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -238,6 +239,39 @@ func TestHarnessCachedUsageAndStepCounts(t *testing.T) {
 				t.Fatalf("%s accepted invalid events after completion", id)
 			}
 		}
+	}
+}
+
+func TestHarnessProcessFailuresAreSpecificAndPrivate(t *testing.T) {
+	for _, tc := range []struct {
+		read, wait error
+		want       string
+	}{
+		{nil, fmt.Errorf("private: %w", exec.ErrWaitDelay), "потоки вывода"},
+		{errors.New("private event"), context.Canceled, "прочитать поток"},
+		{nil, errors.New("private process"), "завершение программы"},
+		{harnessProblem("ошибка формата"), exec.ErrWaitDelay, "ошибка формата"},
+		{incompleteAnswer, nil, "прервался"},
+	} {
+		if got := harnessFailure(tc.read, tc.wait); !strings.Contains(got, tc.want) || strings.Contains(got, "private") {
+			t.Errorf("expected %q in safe status, got %q", tc.want, got)
+		}
+	}
+}
+
+func TestHarnessExitWithOpenOutput(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX inherited pipe fixture")
+	}
+	// A valid last event does not make an unsuccessful wait trustworthy.
+	cmd := exec.Command("/bin/sh", "-c", `sleep 0.5 &
+printf '%s\n' '{"type":"item.completed","item":{"type":"agent_message","text":"ok"}}' '{"type":"turn.completed"}'`)
+	cmd.WaitDelay = 80 * time.Millisecond
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	answer, readErr, waitErr := runHarnessProcess(ctx, cmd, "codex-cli", nil)
+	if readErr != nil || answer.Text != "ok" || !errors.Is(waitErr, exec.ErrWaitDelay) || !strings.Contains(harnessFailure(readErr, waitErr), "потоки вывода") {
+		t.Fatalf("answer %q read %v wait %v", answer.Text, readErr, waitErr)
 	}
 }
 
