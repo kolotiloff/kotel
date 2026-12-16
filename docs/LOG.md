@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-16 — T-494 — Benchmark restart and paired history
+
+Codex, draft #406. Recorded [20 fresh trials](reports/2026-12-16-t510-streams.md#bfcl-on-67e8e50). Reproduced WebKit reporting an access-control error when a periodic request overlapped navigation between fixture ports. The benchmark fixture checks the method, status and body of the next notice reply before navigating. All page errors still fail the test. Local WebKit, Chromium and the complete macOS check including race tests passed. Hosted checks and private 340 remain pending.
+
 ## 2026-12-16 — T-493, T-510, T-515 — Remote launches and Windows output
 
 Codex, draft #406. Recorded [private 339](reports/2026-12-16-t510-streams.md#private-339-acceptance) and hosted T-517 completion. Reproduced the offset in remote starts and bounded the Windows adapter's drain while requiring EOF. Added launch, cancellation, late error and process label checks. Five fresh peak load repairs passed using paired inference. New Windows acceptance and the earlier TLS failure remain open.

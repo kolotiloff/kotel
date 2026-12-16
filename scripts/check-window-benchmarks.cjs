@@ -577,6 +577,12 @@ const errors = [];
     await page.click('#local-ag-cancel');
     downloading=true;
     await page.setViewportSize({width:760,height:720});
+    // Start the cross-origin restart between notice polls. WebKit reports a
+    // poll interrupted by navigation as an access-control error on the old page.
+    const notices=await page.waitForResponse('http://127.0.0.1:42351/api/task-metadata-notices');
+    assert.equal(notices.request().method(),'POST');
+    assert.equal(notices.status(),200);
+    assert.deepEqual(await notices.json(),{ok:true,result:[]});
     await open(42352);
     assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
     assert.equal(await page.evaluate(()=>window.appliedTheme),'dark');

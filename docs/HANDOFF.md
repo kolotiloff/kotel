@@ -8,7 +8,7 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-**T-493, T-494, T-498, T-510, T-515, T-517**, draft #406 on `fix/t-510-harness-readiness`. [339 and source follow-up](reports/2026-12-16-t510-streams.md#private-339-acceptance). All ten checks passed on e8f4743. Both clients run private 339. Keep that installation and its trials complete. All 25 commands passed with four exact deliveries. The Windows runner still had both output pipes open after exit. A fresh macOS coding exercise passed on all five with 33 successful proxy requests. D-508 and D-509 apply to the newer sources only. Verify the hosted checks at the new head, then on free hosts check a fresh private transition, launch timing and Windows closure on a different task. Measure only new transfers and requests. Leave the uncertain result failed. Keep public release closed.
+**T-493, T-494, T-498, T-510, T-515, T-517**, draft #406 on `fix/t-510-harness-readiness`. [Private 339](reports/2026-12-16-t510-streams.md#private-339-acceptance) remains installed on both hosts. It confirmed 25 commands and four deliveries. Leave the failed Windows delivery untouched. D-508 and D-509 apply to the newer sources only. [Fresh BFCL](reports/2026-12-16-t510-streams.md#bfcl-on-67e8e50) passed 20/20 with persisted usage and timings. On 67e8e50 WebKit interrupted a notice poll during fixture navigation and one macOS job had no runner. Both browser engines passed locally after synchronizing the fixture. Verify all hosted jobs at the new head before private 340. On free hosts measure one new transfer, then check launch times, output closure and archived histories on fresh Windows tasks. Keep public release closed.
 
 ### Earlier checkpoints
 
