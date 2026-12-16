@@ -2190,3 +2190,11 @@ Show ten finished tasks at a time. Keep active, waiting and selected tasks visib
 ## D-493 — Separate project worker from inference source (T-512)
 
 Offer task-only selectors from the worker's own fresh model inventory and installed harnesses. Resolve them again at task creation. Do not save a profile just to browse or run a network choice. Never silently reroute a stale choice. An additional source must have a usable model, including a permitted automatic load. Keep the project worker's own CLIs and local models together.
+
+## D-494 — Count all outstanding model requests (T-498)
+
+Account for requests from enqueue through dispatch and response delivery under the same per-host, per-endpoint bound. Keep control calls independent. A short-lived shared HTTP connection reduced simulated setup times, but a disconnect between turns could lose the following request. Keep the current fresh connections and never replay a possibly delivered generation. [Evidence](reports/2026-12-15-t510-verification.md).
+
+## D-495 — Fit shared task previews into the existing wire limit (T-498)
+
+The 50-row page and character limits do not bound JSON bytes. Measure the encoded snapshot before submission. When it would exceed 256 KiB, shrink long report previews on a copy until the whole page fits. Reject a page whose required fields alone exceed the limit. Never remove tasks or change stored reports. The oversized fixture reproduced HTTP 400. The historical remote failure has no saved triggering body.

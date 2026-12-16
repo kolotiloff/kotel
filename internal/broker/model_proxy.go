@@ -31,7 +31,7 @@ const (
 	// host poll can deliver a job or a model finishes its first generation.
 	modelStreamTimeout = 10 * time.Minute
 	modelProxyMaxBody  = 8 << 20 // 8 MiB max OpenAI chat request payload
-	modelProxyMaxQueue = 32      // max queued callers per (peer, endpoint)
+	modelProxyMaxQueue = 32      // max outstanding callers per (peer, endpoint)
 )
 
 // ModelProxyJob is handed to a model host via /v1/models/host-poll.
@@ -53,24 +53,29 @@ type modelProxyPending struct {
 }
 
 type modelStreamPipe struct {
+	release     func()
 	status      int
 	contentType string
 	reader      *io.PipeReader
 	done        chan struct{}
 }
 
+type modelStreamKey struct{ host, endpoint string }
+
 type modelProxyHub struct {
-	mu      sync.Mutex
-	queues  map[string][]*modelProxyPending // keyed by hostPeer
-	active  map[string]*modelProxyPending   // keyed by requestID
-	waiters map[string][]chan struct{}      // keyed by hostPeer (wakes host-poll)
+	streaming map[modelStreamKey]int
+	mu        sync.Mutex
+	queues    map[string][]*modelProxyPending // keyed by hostPeer
+	active    map[string]*modelProxyPending   // keyed by requestID
+	waiters   map[string][]chan struct{}      // keyed by hostPeer (wakes host-poll)
 }
 
 func newModelProxyHub() *modelProxyHub {
 	return &modelProxyHub{
-		queues:  make(map[string][]*modelProxyPending),
-		active:  make(map[string]*modelProxyPending),
-		waiters: make(map[string][]chan struct{}),
+		streaming: make(map[modelStreamKey]int),
+		queues:    make(map[string][]*modelProxyPending),
+		active:    make(map[string]*modelProxyPending),
+		waiters:   make(map[string][]chan struct{}),
 	}
 }
 
@@ -88,10 +93,20 @@ func (h *modelProxyHub) QueueDepth(hostPeer, endpointID string) int {
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	return h.depthLocked(hostPeer, endpointID)
+}
+
+func (h *modelProxyHub) depthLocked(hostPeer, endpointID string) int {
 	count := 0
-	for _, p := range h.queues[hostPeer] {
-		if !p.cancelled && (endpointID == "" || p.job.EndpointID == endpointID) {
+	// Active includes both queued callers and dispatched jobs awaiting a reply.
+	for _, p := range h.active {
+		if p.host == hostPeer && (endpointID == "" || p.job.EndpointID == endpointID) {
 			count++
+		}
+	}
+	for key, n := range h.streaming {
+		if key.host == hostPeer && (endpointID == "" || key.endpoint == endpointID) {
+			count += n
 		}
 	}
 	return count
@@ -100,14 +115,7 @@ func (h *modelProxyHub) QueueDepth(hostPeer, endpointID string) int {
 func (h *modelProxyHub) enqueue(hostPeer string, job ModelProxyJob, ctx context.Context) (*modelProxyPending, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	// Count active/queued jobs for this endpoint to enforce queue bound.
-	epCount := 0
-	for _, existing := range h.queues[hostPeer] {
-		if !existing.cancelled && existing.job.EndpointID == job.EndpointID {
-			epCount++
-		}
-	}
-	if epCount >= modelProxyMaxQueue {
+	if h.depthLocked(hostPeer, job.EndpointID) >= modelProxyMaxQueue {
 		return nil, false
 	}
 	p := &modelProxyPending{
@@ -210,17 +218,28 @@ func (h *modelProxyHub) attachStream(host, requestID string, pipe *modelStreamPi
 		h.mu.Unlock()
 		return false
 	}
-	if ok {
-		delete(h.active, requestID)
-	}
-	h.mu.Unlock()
 	if !ok || p.cancelled || p.ctx.Err() != nil {
+		h.mu.Unlock()
 		return false
+	}
+	delete(h.active, requestID)
+	key := modelStreamKey{host, p.job.EndpointID}
+	h.streaming[key]++
+	h.mu.Unlock()
+	// Do not retain request bodies while a long response is in flight.
+	pipe.release = func() {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		h.streaming[key]--
+		if h.streaming[key] == 0 {
+			delete(h.streaming, key)
+		}
 	}
 	select {
 	case p.streamReady <- pipe:
 		return true
 	case <-p.ctx.Done():
+		pipe.release()
 		return false
 	}
 }
@@ -385,6 +404,7 @@ func (h *modelProxyHub) serveReply(w http.ResponseWriter, r *http.Request, host,
 		w.WriteHeader(http.StatusGone)
 		return
 	}
+	defer pipe.release()
 	rc := http.NewResponseController(w)
 	deadline := time.Now().Add(modelStreamTimeout)
 	_ = rc.SetReadDeadline(deadline)
@@ -494,6 +514,7 @@ func (s *Service) StreamModelProxyReply(ctx context.Context, n Network, requestI
 			_ = pw.Close()
 			return errors.New("proxy caller disconnected")
 		}
+		defer pipe.release()
 		if body != nil {
 			_, copyErr := io.Copy(pw, body)
 			_ = pw.CloseWithError(copyErr)

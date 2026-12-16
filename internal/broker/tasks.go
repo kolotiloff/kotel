@@ -223,6 +223,33 @@ func (b *Broker) handleSharedTasks(w http.ResponseWriter, r *http.Request) {
 // ErrNoSharedTasks means the broker is older than shared task lists.
 var ErrNoSharedTasks = errors.New("сервер не поддерживает общий список задач")
 
+// Bound the encoded page before sending it to a broker. JSON can expand a
+// single report character to six bytes. Shorten only the network previews,
+// preserving every row and the full reports on the originating computer.
+func fitSharedPage(tasks []SharedTask) ([]SharedTask, error) {
+	for limit := MaxSharedReport; ; {
+		raw, err := json.Marshal(sharedRequest{Tasks: tasks})
+		if err != nil {
+			return nil, err
+		}
+		if len(raw) <= maxSharedBody {
+			return tasks, nil
+		}
+		if limit == 0 {
+			return nil, errors.New("список задач превышает допустимый размер")
+		}
+		if limit == MaxSharedReport {
+			tasks = slices.Clone(tasks)
+		}
+		limit /= 2
+		for i := range tasks {
+			if utf8.RuneCountInString(tasks[i].Report) > limit {
+				tasks[i].Report = string([]rune(tasks[i].Report)[:limit])
+			}
+		}
+	}
+}
+
 // PostSharedTasks sends this device's list and returns the others'.
 func PostSharedTasks(ctx context.Context, c Connection, tasks []SharedTask) ([]PeerTasks, error) {
 	if tasks == nil {
@@ -231,6 +258,10 @@ func PostSharedTasks(ctx context.Context, c Connection, tasks []SharedTask) ([]P
 	// Only a valid snapshot may enter the backwards compatibility path.
 	// Every downgrade below removes optional fields or dependent pairs.
 	if err := validateSharedTasks(tasks); err != nil {
+		return nil, err
+	}
+	tasks, err := fitSharedPage(tasks)
+	if err != nil {
 		return nil, err
 	}
 	var out sharedResponse

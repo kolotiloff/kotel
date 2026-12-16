@@ -72,12 +72,16 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
             peer.agents.push({agent:'antigravity',models:['gemini-4-hydrogen-medium']});
             peer.agents=peer.agents.map(a=>({...a,authenticated:true,split_workspace:true}));
           }
-          peer.agents.push({agent:'local',models:['la-fixture','la-api','la-legacy','la-proxy']});
+          peer.agents.push({agent:'local',models:['la-fixture','la-api','la-legacy']});
           peer.local_agents=[{id:'la-fixture',name:'Ревью',harness:'opencode'},
             {id:'la-run-extra',name:'Pi',harness:'pi'},
             {id:'la-api',name:'Сервер',harness:'qwen-code',model:'api-model'},
             {id:'la-legacy',name:'Старая версия'},
-            {id:'la-proxy',name:'Другая машина',network_endpoint:'net:host:ep',harness:'kotel'}];
+            // As on a paired worker, these task-only IDs are outside the
+            // bounded model list. The model host has no saved profile here.
+            ...['kotel','opencode','qwen-code','pi','codex-cli'].map(harness=>({
+              id:'la-run-net-'+harness,name:'Другая машина',network_endpoint:'net:host:ep',harness
+            }))];
           peer.local_models=[
             {id:'qwen',name:'Qwen3',model:'Qwen3-4B-Q4_K_M',engine:'llama.cpp',mode:'managed',memory_mode:'vram+kv-ram',context_window:65536,agent_ids:['la-fixture','la-run-extra']},
             {name:'API',engine:'custom',mode:'remote',memory_mode:'vram',agent_ids:['la-api']},
@@ -602,9 +606,13 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.deepEqual(await sourceNames(),['Все компьютеры','ПК-1','Мак']);
     await chooseSource('Мак');
     assert.deepEqual(await draftList.locator('.am-model-group-title:visible').allTextContents(),['Kotel']);
-    await draftList.getByRole('option',{name:'Qwen3',exact:true}).click();
+    const macModel=draftList.getByRole('option',{name:'Qwen3',exact:true});
+    await macModel.hover();
+    await builtIn.waitFor();
+    assert.deepEqual(await submenu.getByRole('menuitemradio').allTextContents(),['Kotel Harness','OpenCode','Qwen Code','Pi','Codex CLI']);
+    await builtIn.click();
     assert.equal(await computer.inputValue(),'pc1');
-    assert.equal(await model.inputValue(),'local:la-proxy');
+    assert.equal(await model.inputValue(),'local:la-run-net-kotel');
     await input.fill('Check the reverse inference path');
     await updateRuntime('unloaded');
     assert(await page.locator('#task-draft-send').isDisabled());
@@ -616,7 +624,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const sentLocal=page.waitForRequest(request=>request.url().endsWith('/api/task-start'));
     await input.press('Enter');
     const localRequest=(await sentLocal).postDataJSON();
-    assert.deepEqual([localRequest.computer,localRequest.agent_computer,localRequest.agent,localRequest.model],['pc1',undefined,'local','la-proxy']);
+    assert.deepEqual([localRequest.computer,localRequest.agent_computer,localRequest.agent,localRequest.model],['pc1',undefined,'local','la-run-net-kotel']);
     await page.locator('#task-draft').waitFor({state:'hidden'});
     await page.reload();
     await page.locator('#thread').getByText('Сообщение из game',{exact:true}).waitFor();

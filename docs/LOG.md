@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-15 — T-512, T-498, T-510 and T-494 — Paired acceptance
+
+Codex verified the reverse model route and replayed the picker on both browser engines. Private preview 329 on both clients. Added broker admission coverage, discarded unreliable connection reuse, and reproduced and fixed a shared list HTTP 400 on oversized JSON. [Five-runner comparisons, delivery probes and BFCL](reports/2026-12-15-t510-verification.md) on [draft PR #406](https://github.com/kolotiloff/kotel/pull/406). No public release or production broker change.
+
 ## 2026-12-15 — T-512, T-511 and T-506 / T-507 — Project worker and model source
 
 Codex implemented D-491 through D-493 for draft PR #406. Cloud split and Team cloud assignment are suspended. The roster and frozen task tests passed for a shared model without a saved binding on the worker. Chromium verified source filtering, manual unload and on-demand eligibility. The sidebar tests passed in Chromium and WebKit. Full regression and private acceptance in progress.

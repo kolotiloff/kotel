@@ -212,3 +212,106 @@ func TestHostPollKeepsConnectionErrors(t *testing.T) {
 		t.Fatalf("certificate error masked: %v", err)
 	}
 }
+
+func TestModelQueueCountsDispatchedAndStreaming(t *testing.T) {
+	h := newModelProxyHub()
+	c := ctx(t)
+	job := func(ep string) ModelProxyJob { return ModelProxyJob{RequestID: randomProxyID(), EndpointID: ep} }
+	var first *modelProxyPending
+	for i := 0; i < modelProxyMaxQueue; i++ {
+		p, ok := h.enqueue("host", job("ep"), c)
+		if !ok {
+			t.Fatal("unexpected rejection")
+		}
+		if i == 0 {
+			first = p
+		}
+		if got, ok := h.dequeue("host"); !ok || got != p {
+			t.Fatal("missing job")
+		}
+	}
+	checkFull := func() {
+		if _, ok := h.enqueue("host", job("ep"), c); ok || h.QueueDepth("host", "ep") != modelProxyMaxQueue {
+			t.Fatal("dispatched or streaming request lost its slot")
+		}
+	}
+	checkFull()
+	go h.attachStream("host", first.job.RequestID, &modelStreamPipe{})
+	select {
+	case pipe := <-first.streamReady:
+		checkFull()
+		if _, ok := h.enqueue("host", job("other"), c); !ok {
+			t.Fatal("unrelated endpoint blocked")
+		}
+		if _, ok := h.enqueue("other", job("ep"), c); !ok {
+			t.Fatal("unrelated host blocked")
+		}
+		pipe.release()
+	case <-c.Done():
+		t.Fatal(c.Err())
+	}
+	if h.QueueDepth("host", "ep") != modelProxyMaxQueue-1 || h.QueueDepth("host", "") != modelProxyMaxQueue {
+		t.Fatal("incorrect depth after stream ended")
+	}
+	if _, ok := h.enqueue("host", job("ep"), c); !ok {
+		t.Fatal("slot not released")
+	}
+}
+
+// Closing a model connection between turns must not drop the next POST.
+// In particular, do not replay a generation whose delivery is uncertain.
+func TestModelProxyConnectionBetweenTurns(t *testing.T) {
+	b, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	srv := httptest.NewTLSServer(b.Handler())
+	defer srv.Close()
+	addr := srv.Listener.Addr().String()
+	code, err := b.Invite(addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv, err := ParseInvitation(code.Code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, key, err := b.register(inv.Secret, "Caller")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pin := sha256.Sum256(srv.Certificate().Raw)
+	client := &Service{member: &Connection{Address: addr, Fingerprint: hex.EncodeToString(pin[:]), BrokerID: b.ID(), DeviceID: id, DeviceKey: key}}
+	host := &Service{broker: b}
+	n, _ := client.Network()
+	hn, _ := host.Network()
+	for _, value := range []string{"1", "2", "3"} {
+		srv.CloseClientConnections()
+		c := ctx(t)
+		done := make(chan error, 1)
+		go func() {
+			job, ok, err := host.PollModelProxyJob(c, hn)
+			if err != nil || !ok || job.FromPeer != id || string(job.Body) != value {
+				done <- errors.New("missing or incorrect model request")
+				return
+			}
+			done <- host.StreamModelProxyReply(c, hn, job.RequestID, 200, "text/plain", strings.NewReader(value))
+		}()
+		resp, err := client.DoModelProxy(c, n, hn.Self, "ep", http.MethodPost, "/v1/chat/completions", []byte(value))
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if err != nil || resp.StatusCode != 200 || string(data) != value {
+			t.Fatalf("turn %s status=%d read=%v", value, resp.StatusCode, err)
+		}
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		if b.modelProxy.QueueDepth(hn.Self, "ep") != 0 {
+			t.Fatal("request still pending after reply")
+		}
+	}
+}

@@ -194,3 +194,47 @@ func TestInvalidLocalSummaryIsNotSentOrDowngraded(t *testing.T) {
 		t.Fatalf("invalid snapshot, posts %d, error %v", calls.Load(), err)
 	}
 }
+
+// The per-field limits count characters, while the request limit counts
+// bytes after JSON escaping. A full page of valid summaries can exceed it.
+func TestSharedTasksFitEncodedPage(t *testing.T) {
+	srv := serve(t, t.TempDir())
+	code, err := srv.b.Invite(srv.addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv, err := ParseInvitation(code.Code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := Register(ctx(t), inv, "Member")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tasks := make([]SharedTask, MaxSharedTasks)
+	title := strings.Repeat("<", MaxSharedTitle)
+	report := strings.Repeat(">&", MaxSharedReport/2)
+	for i := range tasks {
+		tasks[i] = SharedTask{ID: randomProxyID(), Project: "Game", Agent: "local", State: "done", CreatedAt: "2026-12-15T20:00:00Z", Title: title, Report: report, Tokens: 100}
+	}
+	raw, _ := json.Marshal(sharedRequest{Tasks: tasks})
+	if len(raw) <= maxSharedBody || !validSharedTasks(tasks) {
+		t.Fatal("expected a valid oversized request")
+	}
+	if _, err := PostSharedTasks(ctx(t), conn, tasks); err != nil {
+		t.Fatalf("page of %d bytes: %v", len(raw), err)
+	}
+	got, err := srv.b.ShareTasks(srv.b.HostPeerID(), nil)
+	if err != nil || len(got) != 1 || len(got[0].Tasks) != len(tasks) {
+		t.Fatalf("page not stored: %v", err)
+	}
+	for i, row := range got[0].Tasks {
+		if tasks[i].Report != report || row.Report == "" || !strings.HasPrefix(report, row.Report) {
+			t.Fatal("lost preview or mutated source")
+		}
+		row.Report = report
+		if row != tasks[i] {
+			t.Fatal("changed task metadata")
+		}
+	}
+}
