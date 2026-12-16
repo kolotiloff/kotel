@@ -89,27 +89,38 @@ func TestWorkCountUsesStateIndexes(t *testing.T) {
 	checkWorkPlan(t, "older "+files[0], db)
 }
 
-// The single-file queue uses tasks directly for every remote mirror
-// lookup in projectNetTasks. Split queues already index task_storage_routes.
-func TestWindowMirrorLookupUsesOriginIndex(t *testing.T) {
+// T-513: single-file queues look up mirrors, agent counters and peer
+// bindings in tasks on every refresh, even with no active work.
+func TestWindowAndPeerLookupIndexes(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "queue.sqlite")
+	checks := []struct{ index, where string }{
+		{"tasks_origin", `origin_peer='peer' AND origin_task='task' AND project='game'
+ AND origin_broker=(SELECT value FROM meta WHERE key='net_broker')`},
+		{"tasks_agent_state", `computer='host' AND provider='local' AND state='done'`},
+		{"tasks_agent_day", `computer='host' AND provider='local' AND created_at>='2026-01-01'`},
+		{"tasks_remote_route", `remote_computer='host' AND NOT (remote_broker='net' AND remote_peer='peer')`},
+		{"tasks_incoming_route", `origin_computer='host' AND NOT (origin_broker='net' AND origin_peer='peer')`},
+	}
 	for _, phase := range []string{"fresh", "upgraded"} {
-		st, err := Open(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		plan := workPlan(t, st.db, `origin_peer='peer' AND origin_task='task' AND project='game'
- AND origin_broker=(SELECT value FROM meta WHERE key='net_broker')`)
-		if !strings.Contains(plan, "tasks_origin") {
-			st.Close()
-			t.Fatalf("%s window mirror lookup reads project history: %s", phase, plan)
-		}
-		if phase == "fresh" {
-			_, err = st.db.Exec("DROP INDEX tasks_origin")
-		}
-		st.Close()
-		if err != nil {
-			t.Fatal(err)
-		}
+		t.Run(phase, func(t *testing.T) {
+			st, err := Open(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer st.Close()
+			for _, check := range checks {
+				plan := workPlan(t, st.db, check.where)
+				if !strings.Contains(plan, "SEARCH") || !strings.Contains(plan, check.index+" ") {
+					t.Errorf("expected a lookup using %s, got %s", check.index, plan)
+				}
+			}
+			if phase == "fresh" {
+				for _, check := range checks {
+					if _, err := st.db.Exec("DROP INDEX " + check.index); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+		})
 	}
 }

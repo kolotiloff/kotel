@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-16 — T-513 — Window and network lookups
+
+Codex, draft #406, D-502. [Offline comparison](reports/2026-12-16-t513-window.md) on a fixed history measured lower CPU time per window read and presence update. A 100-row state change with rollback took 0.27 ms longer. The focused plan test failed before the change and passed with the network tests on fresh and upgraded queues (3.095 s). Full checks including race detection passed on Mac in 931.050 s.
+
 ## 2026-12-16 — T-513 — Mac comparison
 
 Private 334 passed guard injection (5.519 s), packaged lifecycle (2.033 s) and signed rollback and reinstall (22.286 s). The running Mac used the origin index. Two 60 s samples measured 28.85% and 28.48% of a single core for the client on 333 and 334. The median of 12 window reads changed from 609 to 687 ms. Task count changed during the second sample. No end-to-end improvement established.

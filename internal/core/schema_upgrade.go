@@ -232,10 +232,15 @@ func upgradeQueue(tx *sql.Tx) error {
 			return err
 		}
 	}
-	// Older queues receive these columns above. The single-file window
-	// checks each network task against its origin, including archived mirrors.
+	// Older queues receive these columns above. Single-file queues look
+	// up mirrors and agent totals per window read, and compare both routes
+	// per peer even when the network has not changed.
 	if _, err := tx.Exec(`CREATE INDEX IF NOT EXISTS tasks_origin ON tasks(origin_broker,origin_peer,origin_task,project)
  WHERE origin_peer IS NOT NULL;
+ CREATE INDEX IF NOT EXISTS tasks_agent_state ON tasks(computer,provider,state,finished_at);
+ CREATE INDEX IF NOT EXISTS tasks_agent_day ON tasks(computer,provider,created_at);
+ CREATE INDEX IF NOT EXISTS tasks_remote_route ON tasks(remote_computer,remote_broker,remote_peer);
+ CREATE INDEX IF NOT EXISTS tasks_incoming_route ON tasks(origin_computer,origin_broker,origin_peer);
  CREATE INDEX IF NOT EXISTS tasks_window_history ON tasks(project,created_at)
  WHERE hidden_at IS NULL AND state IN ` + finishedWindowStates + `;
  CREATE INDEX IF NOT EXISTS tasks_window_active ON tasks(project,created_at)

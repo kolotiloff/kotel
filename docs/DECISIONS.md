@@ -2224,3 +2224,7 @@ Use the same command labels and highlighting as cloud tools. Keep per-action mea
 ## D-501 — Bound the lifetime of the Mac window bridge (T-513)
 
 2026-12-16. The native Mac shell starts a small guard that holds one lock per user and app channel. Only its own unreaped child runs the private desktop server. The guard watches the app pipe and parent independently of the bridge runtime. EOF and parent loss close the bridge pipe. Only an explicit Quit byte reaches the client shutdown path. Allow 2 seconds to detach or 35 seconds for Quit, then a second after TERM before killing a stuck bridge. Never signal a process group, a recorded PID from another launch, a task or the independent background client. A competing guard waits up to five seconds and otherwise refuses to start a second bridge. Existing unguarded processes require separate diagnosis.
+
+## D-502 — Index agent counters and peer routes in single-file queues (T-513)
+
+2026-12-16. Add four indexes after older queues gain the routing columns. Scope agent counts and latest completion by computer, provider and state. Use a separate creation-time range for daily totals, leaving frequently updated usage fields out of both indexes. Include broker and peer when looking up each computer so an unchanged binding can be checked without reading task bodies. Keep the same presence cadence, inbox transactions and split-store routing. [Fixed-load measurements](reports/2026-12-16-t513-window.md) include the additional cost of writing task states.
