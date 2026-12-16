@@ -452,6 +452,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.evaluate(()=>window.messengerRefresh());
     await thread.getByText(/Подробности ошибки не сохранились/).waitFor();
     for(const [time,detail,notice] of [
+      [19.01,'provider_error: Не удалось получить список моделей. Не удалось получить ответ по сети Котла (HTTP 502); CLI error output',/^Не удалось получить список моделей\. Не удалось получить ответ по сети Котла \(HTTP 502\)$/],
+      [19.02,'provider_error: Сервер в сети Котла вернул ошибку HTTP 502',/^Сервер в сети Котла вернул ошибку HTTP 502$/],
       [19.1,'the worker stopped after repeated tool calls before submitting a report; loop_detected: stopped after 3 identical tool errors (run_command)',/Инструмент несколько раз вернул одну и ту же ошибку/],
       [19.2,'the worker stopped after repeated tool calls before submitting a report',/Исполнитель повторял одинаковые вызовы/],
       [19.3,'the worker stopped after repeated tool errors before submitting a report',/Инструмент несколько раз вернул одну и ту же ошибку/]
@@ -647,6 +649,29 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       assert.equal((await measured('Запрос к модели 98,9 с')).length,1);
       assert.doesNotMatch(await actions.textContent(),/Qwen Code|Шаг |Выполнение инструмента/);
       if(process.env.SCREENSHOT_DIR)await actions.screenshot({animations:'disabled',path:path.join(process.env.SCREENSHOT_DIR,process.env.BROWSER_ENGINE+'-commands.png')});
+    }
+
+    // A reply followed by a CLI failure must not blame a successful command.
+    const series=Array.from({length:5},(_,i)=>'python check.py '+i);
+    const pipeFailure='Codex CLI 1.0 — Программа завершилась, но потоки вывода не закрылись вовремя (stderr). Дочерний процесс ещё работает';
+    chatFeed={task:{...localTask,state:'failed',updated_at:at(28.465),finished_at:at(28.465)},items:[
+      items[0],openCommand('runner','Codex CLI 1.0',''),
+      ...series.flatMap((command,i)=>[
+        {...harnessStep('local:harness:'+(i+1)+':bash_pending:240:python'),text:'run_command '+command},
+        harnessStep('local:harness:'+(i+1)+':bash:70')]),
+      harnessStep('local:harness:6:reply:130'),finish('runner','failed',28.465),
+      item('outcome',28.465,{state:'failed',text:'harness_error: '+pipeFailure+'; CLI error output'})]};
+    await page.evaluate(()=>window.messengerRefresh());
+    for(let replay=0;replay<2;replay++){
+      if(replay)await page.reload();
+      const group=thread.locator('.am-tool-group').filter({hasText:'check.py'});
+      await group.waitFor({state:'attached'});
+      assert.deepEqual(await group.locator('pre').allTextContents(),series);
+      assert.equal(await group.locator('.am-tool-group-title').textContent(),'5 команд, 1 ошибка');
+      assert.equal(await group.getByText('Ошибка команды',{exact:true}).count(),0);
+      assert.deepEqual(await group.locator('.am-tool .am-bad-text').allTextContents(),['Ответ не подтверждён']);
+      await thread.getByText(pipeFailure,{exact:true}).waitFor();
+      assert.match(await labels.filter({hasText:'Завершение ответа'}).getAttribute('data-tooltip'),/Шаг 6.*0,13 с/s);
     }
 
     // Keep a declined command distinct from a nonzero exit in the same turn.

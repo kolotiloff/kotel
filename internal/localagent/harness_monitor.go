@@ -331,22 +331,6 @@ func (m *harnessMonitor) decodeStream(source io.Reader, started time.Time, step 
 	return result, err
 }
 
-// ModelGatewayHeader is set by Kotel's loopback model proxy only.
-// Match known values without copying server text into the diagnostic.
-const ModelGatewayHeader = "X-Kotel-Model-Gateway"
-
-func harnessHTTPProblem(resp *http.Response, paired bool) harnessProblem {
-	if paired && resp.StatusCode == http.StatusBadGateway {
-		switch resp.Header.Get(ModelGatewayHeader) {
-		case "transport":
-			return "Не удалось получить ответ по сети Котла (HTTP 502)"
-		case "upstream":
-			return "Сервер в сети Котла вернул ошибку HTTP 502"
-		}
-	}
-	return harnessProblem(fmt.Sprintf("Сервер модели вернул ошибку HTTP %d", resp.StatusCode))
-}
-
 func (m *harnessMonitor) start(ctx context.Context, ep *EndpointConfig) (func(), error) {
 	paired := ep.Mode == EndpointModeNetworkProxy
 	ready := time.Now()
@@ -433,7 +417,7 @@ func (m *harnessMonitor) start(ctx context.Context, ep *EndpointConfig) (func(),
 		w.WriteHeader(resp.StatusCode)
 		dest := harnessStream{w}
 		if resp.StatusCode/100 != 2 {
-			problem := harnessHTTPProblem(resp, paired)
+			problem := harnessProblem(modelHTTPProblem(resp, paired))
 			m.observe(step, ChatResult{}, 0, problem)
 			if m.abort != nil && resp.StatusCode >= 500 {
 				m.abort(problem)

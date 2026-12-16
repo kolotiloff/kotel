@@ -190,8 +190,42 @@ func TestPairedFailureSource(t *testing.T) {
 	} {
 		resp := &http.Response{StatusCode: tc.status, Header: make(http.Header)}
 		resp.Header.Set(ModelGatewayHeader, tc.origin)
-		if got := harnessHTTPProblem(resp, tc.paired); string(got) != tc.want {
+		if got := modelHTTPProblem(resp, tc.paired); string(got) != tc.want {
 			t.Errorf("%+v: %s", tc, got)
+		}
+	}
+}
+
+func TestGatewayFailureDuringLookupAndInference(t *testing.T) {
+	for _, tc := range []struct{ mode, source, want string }{
+		{EndpointModeNetworkProxy, "transport", "Не удалось получить ответ по сети Котла (HTTP 502)"},
+		{EndpointModeNetworkProxy, "upstream", "Сервер в сети Котла вернул ошибку HTTP 502"},
+		{EndpointModeNetworkProxy, "private", "Сервер модели вернул ошибку HTTP 502"},
+		{EndpointModeManaged, "transport", "Сервер модели вернул ошибку HTTP 502"},
+	} {
+		var lookup, chat atomic.Int32
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/v1/models":
+				lookup.Add(1)
+			case "/v1/chat/completions":
+				chat.Add(1)
+			default:
+				t.Error("unexpected route")
+			}
+			w.Header().Set(ModelGatewayHeader, tc.source)
+			http.Error(w, "private response", http.StatusBadGateway)
+		}))
+		ep := EndpointConfig{BaseURL: server.URL, Mode: tc.mode, Engine: EngineQwen4Fast}
+		c := NewOpenAIClient(ep)
+		_, err := c.RuntimeModel(context.Background(), ep, "test")
+		if err != modelHTTPFailure("Не удалось получить список моделей. "+tc.want) || lookup.Load() != 1 || chat.Load() != 0 {
+			t.Errorf("model lookup: %v", err)
+		}
+		_, err = c.StreamChat(context.Background(), ChatRequest{Model: "test"}, StreamCallbacks{})
+		server.Close()
+		if err != modelHTTPFailure(tc.want) || chat.Load() != 1 || lookup.Load() != 1 {
+			t.Errorf("model request: %v", err)
 		}
 	}
 }

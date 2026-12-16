@@ -59,6 +59,7 @@ type OpenAIClient struct {
 	APIKey      string
 	HTTPClient  *http.Client
 	IdleTimeout time.Duration
+	paired      bool
 }
 
 func (ep EndpointConfig) usesNInferRuntime() bool {
@@ -74,6 +75,7 @@ func NewOpenAIClient(endpoint EndpointConfig) *OpenAIClient {
 	}
 	return &OpenAIClient{
 		BaseURL: baseURL,
+		paired:  endpoint.Mode == EndpointModeNetworkProxy,
 		APIKey:  strings.TrimSpace(endpoint.APIKey),
 		HTTPClient: &http.Client{
 			// No total client timeout so long streaming responses are controlled
@@ -98,6 +100,26 @@ func (c *OpenAIClient) applyHeaders(req *http.Request) {
 	}
 }
 
+// ModelGatewayHeader is set by Kotel's loopback model proxy only.
+// Match known values without copying server text into the diagnostic.
+const ModelGatewayHeader = "X-Kotel-Model-Gateway"
+
+type modelHTTPFailure string
+
+func (e modelHTTPFailure) Error() string { return string(e) }
+
+func modelHTTPProblem(resp *http.Response, paired bool) modelHTTPFailure {
+	if paired && resp.StatusCode == http.StatusBadGateway {
+		switch resp.Header.Get(ModelGatewayHeader) {
+		case "transport":
+			return "Не удалось получить ответ по сети Котла (HTTP 502)"
+		case "upstream":
+			return "Сервер в сети Котла вернул ошибку HTTP 502"
+		}
+	}
+	return modelHTTPFailure(fmt.Sprintf("Сервер модели вернул ошибку HTTP %d", resp.StatusCode))
+}
+
 // ListModels queries GET {BaseURL}/models and returns sorted model IDs.
 func (c *OpenAIClient) ListModels(ctx context.Context) ([]string, error) {
 	if c.BaseURL == "" {
@@ -113,6 +135,9 @@ func (c *OpenAIClient) ListModels(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusBadGateway {
+		return nil, modelHTTPFailure("Не удалось получить список моделей. " + modelHTTPProblem(resp, c.paired))
+	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
 		return nil, err
@@ -196,6 +221,9 @@ func (c *OpenAIClient) StreamChat(ctx context.Context, req ChatRequest, cb Strea
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		if resp.StatusCode == http.StatusBadGateway {
+			return ChatResult{}, modelHTTPProblem(resp, c.paired)
+		}
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 		return ChatResult{}, fmt.Errorf("chat completions returned %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}

@@ -130,6 +130,10 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 			id, err := NewOpenAIClient(endpoint).RuntimeModel(processCtx, endpoint, model)
 			if err != nil || id == "" || strings.ContainsAny(id, "\x00\r\n") || processCtx.Err() != nil {
 				lookupErr = errors.New("Не удалось определить загруженную модель NInfer")
+				var failure modelHTTPFailure
+				if errors.As(err, &failure) {
+					lookupErr = failure
+				}
 				abort(lookupErr)
 				return
 			}

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-16 — T-493, T-494, T-498 and T-510 — Completion after successful commands
+
+Codex, draft #406, D-507. [Private 337 and follow-up](reports/2026-12-16-t510-streams.md). Replayed five archived tasks, corrected unconfirmed completion labels and exercised three inherited stream combinations. Added private diagnostics for model discovery and inference. New BFCL 20/20. Kotel delivered two of three new complex exercises. Investigate connection setup and verify the next Windows case without replaying uncertain work.
+
 ## 2026-12-16 — T-510, T-515 and T-498 — Exact delivery across harnesses
 
 Codex, draft #406, D-506. [Paired source checks](reports/2026-12-16-t510-delivery.md#second-series--single-answer-and-external-stream-integrity) compared two prompt variants and four adapters. Isolated a repeated prefix loss on a fixed stream and verified recovery without changing tool traffic. The slower paired response overlapped a network timeout.

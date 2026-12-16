@@ -2244,3 +2244,7 @@ Use the same command labels and highlighting as cloud tools. Keep per-action mea
 ## D-506 — Verify repeated text at the adapter boundary (T-510, T-515)
 
 2026-12-16. Keep model bytes and tool calls intact. Only the affected CLI and engine combination opts in to a per-request observer of streamed public text. The observer may verify a bounded prefix duplication from the CLI's own confirmed answer against a digest of the complete model reply. Discard the correction on every new request. Skip attachments, failed or incomplete runs, tool turns and benchmarks. Keep ordinary result-only replies concise without substituting command output. [Evidence](reports/2026-12-16-t510-delivery.md#repeated-prefix-in-qwen-code-0300).
+
+## D-507 — Keep execution and delivery evidence separate (T-493, T-494, T-510)
+
+2026-12-16. A command may succeed before the runner fails to confirm its final answer. Keep the command outcome intact and mark finalization separately. When inherited output exceeds the existing wait limit, preserve failure and identify only observed stream interruptions and confirmed group activity. Never infer handle ownership. For paired HTTP 502 errors distinguish transport from upstream only using recognized loopback markers and preserve the lookup stage. Do not copy server text, retry a request or change a task reservation based on these diagnostics.

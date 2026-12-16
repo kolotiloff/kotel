@@ -282,7 +282,16 @@ func TestHarnessExitWithOpenOutput(t *testing.T) {
 		os.Exit(0)
 	case "cli":
 		cmd.Env = append(os.Environ(), "KOTEL_TEST_PIPE_ROLE=holder")
-		cmd.Stdout = os.Stdout
+		switch os.Getenv("KOTEL_TEST_PIPE_STREAM") {
+		case "stdout":
+			cmd.Stdout = os.Stdout
+		case "stderr":
+			cmd.Stderr = os.Stderr
+		case "stdout, stderr":
+			cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+		default:
+			os.Exit(3)
+		}
 		if err := cmd.Start(); err != nil {
 			os.Exit(2)
 		}
@@ -290,8 +299,18 @@ func TestHarnessExitWithOpenOutput(t *testing.T) {
 		fmt.Println(`{"type":"turn.completed"}`)
 		os.Exit(0)
 	}
+	for _, stream := range []string{"stdout", "stderr", "stdout, stderr"} {
+		t.Run(stream, func(t *testing.T) {
+			checkInheritedOutput(t, exe, stream)
+		})
+	}
+}
+
+func checkInheritedOutput(t *testing.T, exe, stream string) {
+	cmd := exec.Command(exe, "-test.run=^TestHarnessExitWithOpenOutput$")
 	cmd.Dir = t.TempDir()
-	cmd.Env = append(os.Environ(), "KOTEL_TEST_PIPE_ROLE=cli")
+	cmd.Stderr = &harnessDiagnostics{}
+	cmd.Env = append(os.Environ(), "KOTEL_TEST_PIPE_ROLE=cli", "KOTEL_TEST_PIPE_STREAM="+stream)
 	cmd.WaitDelay = 100 * time.Millisecond
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -312,7 +331,8 @@ func TestHarnessExitWithOpenOutput(t *testing.T) {
 			time.Sleep(50 * time.Millisecond)
 		}
 	}
-	if readErr != nil || answer.Text != "ok" || !errors.Is(waitErr, exec.ErrWaitDelay) || !strings.Contains(harnessFailure(readErr, waitErr), "потоки вывода") {
+	want := outputTimeout + " (" + stream + "). Дочерний процесс ещё работает"
+	if readErr != nil || answer.Text != "ok" || !errors.Is(waitErr, exec.ErrWaitDelay) || harnessFailure(readErr, waitErr) != want {
 		t.Fatalf("answer %q read %v wait %v", answer.Text, readErr, waitErr)
 	}
 }

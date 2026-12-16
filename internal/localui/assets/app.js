@@ -6539,8 +6539,12 @@ window.kotelWindowReady=(async () => {
       // A bare step number belongs on the live heading. Keep the last
       // step visible on failure, when the live heading is gone.
       const measurements=current&&!current.tools.length?[current.launch,current.duration].filter(Boolean):[];
-      rows.push({kind:'integration',runner:true,label,at:current?.at,source:current?.label,
-        body:active&&!measurements.length?'':[current?.label,...measurements].filter(Boolean).join('\n'),shell:false});
+      const detail=[current?.label,...measurements].filter(Boolean).join('\n');
+      // A final model reply does not confirm that the CLI finished cleanly.
+      const unverified=failed&&current?.reply;
+      rows.push({kind:'integration',runner:true,label,at:current?.at,source:unverified?detail:current?.label,
+        failure:failed&&(unverified?tr('Ответ не подтверждён'):tr('Ошибка агента')),
+        body:unverified||(active&&!measurements.length)?'':detail,shell:false});
     }
     return {rows,timing};
   }
@@ -7698,7 +7702,8 @@ window.kotelWindowReady=(async () => {
       batch.latestAction=action;
       batch.latestKind=kind;
       batch.icon=batch.counts.size===0||batch.icon===action.kind?action.kind:null;
-      countAction(batch.counts,kind);
+      // A failed runner is a separate row, not another tool invocation.
+      countAction(batch.counts,action.failure?'runner':kind);
       batch.lines.push(addToolLine(it,'t'+key,action));
       if(action.kind==='read')batch.reads++;
       if(action.kind==='search'||action.kind==='webSearch')batch.searches++;
@@ -7965,12 +7970,13 @@ window.kotelWindowReady=(async () => {
         }
         if(it.text&&commandIssues.has(index)){
           const issue=commandIssues.get(index);
-          batch.lines.at(-1).firstElementChild.append(el('span',tool.localAction?.reason||(issue==='declined'?tr('Команда отклонена'):tr('Ошибка команды')),'am-bad-text'));
+          const failure=issue==='declined'?tr('Команда отклонена'):action?.failure||tool.localAction?.reason||tr('Ошибка команды');
+          batch.lines.at(-1).firstElementChild.append(el('span',failure,'am-bad-text'));
         }
         if(active||batch.tracked===1){
           batch.activity=it.description;
           batch.localCaption=harness?action?.label:tool.localAction?.caption;
-          batch.localFailure=action?.reason;
+          batch.localFailure=action?.reason||(commandIssues.get(index)==='failed'&&action?.failure);
         }
         if(active){
           batch.active++;
@@ -8288,6 +8294,8 @@ window.kotelWindowReady=(async () => {
     if(/stopped at a provider limit/.test(text))return tr('Агент упёрся в лимит.');
     if(/different conversation/.test(text))return tr('Агент ответил не в той сессии, которую запустил Kotel; результату нельзя доверять.');
     if(text.includes("harness_error: rejected: this run's tools are closed"))return tr('Котёл не смог открыть задание. Проверьте версию Котла на компьютере исполнителя.');
+    const gateway=/provider_error: (Не удалось получить список моделей\. )?(Не удалось получить ответ по сети Котла \(HTTP 502\)|Сервер в сети Котла вернул ошибку HTTP 502|Сервер модели вернул ошибку HTTP 502)(?=;|\n|$)/.exec(text);
+    if(gateway)return (gateway[1]?tr('Не удалось получить список моделей.')+' ':'')+tr(gateway[2]);
     const legacyHarness=/harness_error: ((?:OpenCode|Qwen Code|Pi|Codex CLI) [\d.]+) не вернул подтверждённый ответ/.exec(text);
     if(legacyHarness)return tr('{name} не вернул подтверждённый ответ. Подробности ошибки не сохранились.').replace('{name}',legacyHarness[1]);
     const harness=/harness_error: ((?:OpenCode|Qwen Code|Pi|Codex CLI) [\d.]+) — ([^;\n]{1,128})/.exec(text);
@@ -8295,6 +8303,8 @@ window.kotelWindowReady=(async () => {
       const [,name,reason]=harness;
       const http=reason.match(/^Сервер модели вернул ошибку HTTP (\d{3})$/);
       const exit=reason.match(/^Программа завершилась с кодом (\d+) без подтверждённого ответа$/);
+      const pipes=reason.match(/^(Программа завершилась, но потоки вывода не закрылись вовремя)( \((?:stdout, stderr|stdout|stderr)\))?(?:\. (Дочерний процесс ещё работает))?$/);
+      if(pipes)return name+' — '+tr(pipes[1])+(pipes[2]||'')+(pipes[3]?'. '+tr(pipes[3]):'');
       if(http)return name+' — '+tr('Сервер модели вернул ошибку HTTP {code}').replace('{code}',http[1]);
       if(exit)return name+' — '+tr('Программа завершилась с кодом {code} без подтверждённого ответа').replace('{code}',exit[1]);
       return name+' — '+tr(reason);
