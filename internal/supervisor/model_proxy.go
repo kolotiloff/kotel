@@ -143,7 +143,7 @@ func (s *Supervisor) serveInference(ctx context.Context, n broker.Network, job b
 			return
 		}
 		p, err := s.presence()
-		if err != nil || p.Ready == nil || !p.Ready.WorkspaceTools || !p.Ready.Accept || p.Ready.LauncherDisabled || p.UpdatePending {
+		if err != nil || p.Ready == nil || !p.Ready.Accept || p.Ready.LauncherDisabled || p.UpdatePending {
 			sendErr(403, "Компьютер не принимает задачи")
 			return
 		}

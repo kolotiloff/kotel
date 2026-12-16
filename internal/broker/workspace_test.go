@@ -82,3 +82,18 @@ func TestWorkspaceHarnessCompatibility(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkspaceHarnessMetadataWithoutCloud(t *testing.T) {
+	n := Network{BrokerID: "broker", Self: "self"}
+	s := Service{member: &Connection{BrokerID: n.BrokerID, DeviceID: n.Self}, extendedHarnessSkip: time.Now().Add(time.Minute)}
+	p := Peer{ID: "work", Version: "1.0.43-preview.328", Computer: "pc", Ready: &PresenceReady{Accept: true}, Agents: []PresenceAgent{{Agent: "codex", Authenticated: true}}, LocalAgents: []PresenceLocalAgent{{ID: "one"}, {ID: "two"}}}
+	support := WorkspaceSupport{Version: p.Version, Providers: []string{"codex"}, Harnesses: map[string]string{"one": "pi", "two": "codex-cli"}}
+	s.workspaceHints = map[string]workspaceHint{p.ID: {support, n, p.Computer, time.Now().Add(time.Minute)}}
+	if !s.LegacyWorkspaceRoster() {
+		t.Fatal("missing legacy harness discovery")
+	}
+	s.applyWorkspaceHint(&p)
+	if p.Ready.WorkspaceTools || p.Agents[0].SplitWorkspace || p.LocalAgents[0].Harness != "pi" || p.LocalAgents[1].Harness != "codex-cli" {
+		t.Fatal("local inventory and cloud grants must be independent")
+	}
+}

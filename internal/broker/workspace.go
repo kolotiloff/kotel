@@ -52,7 +52,14 @@ type workspaceHint struct {
 func (s *Service) LegacyWorkspaceRoster() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.member != nil && s.broker == nil && time.Now().Before(s.workspaceSkip)
+	return s.legacyWorkspaceRosterLocked()
+}
+
+// Older brokers also drop local harness names when no cloud capability
+// is advertised. Those metadata requests are independent of cloud grants.
+func (s *Service) legacyWorkspaceRosterLocked() bool {
+	now := time.Now()
+	return s.member != nil && s.broker == nil && (now.Before(s.workspaceSkip) || now.Before(s.extendedHarnessSkip))
 }
 
 func workspaceCandidate(p Peer) bool {
@@ -63,16 +70,13 @@ func workspaceCandidate(p Peer) bool {
 
 func (s *Service) applyWorkspaceHint(p *Peer) {
 	h, ok := s.workspaceHints[p.ID]
-	if !ok || !time.Now().Before(s.workspaceSkip) || !time.Now().Before(h.expires) ||
-		!workspaceCandidate(*p) || p.Ready.WorkspaceTools || p.Version != h.Version || p.Computer != h.computer {
+	if !ok || !s.legacyWorkspaceRosterLocked() || !time.Now().Before(h.expires) ||
+		!workspaceCandidate(*p) || p.Version != h.Version || p.Computer != h.computer {
 		return
 	}
 	if n, ok := s.networkLocked(); !ok || h.network != n {
 		return
 	}
-	ready := *p.Ready
-	ready.WorkspaceTools = true
-	p.Ready = &ready
 	if len(h.Harnesses) > 0 {
 		p.LocalAgents = slices.Clone(p.LocalAgents)
 		for i, a := range p.LocalAgents {
@@ -81,6 +85,12 @@ func (s *Service) applyWorkspaceHint(p *Peer) {
 			}
 		}
 	}
+	if p.Ready.WorkspaceTools || !time.Now().Before(s.workspaceSkip) {
+		return
+	}
+	ready := *p.Ready
+	ready.WorkspaceTools = true
+	p.Ready = &ready
 	p.Agents = slices.Clone(p.Agents)
 	for i, a := range p.Agents {
 		p.Agents[i].SplitWorkspace = a.Authenticated && slices.Contains(h.Providers, a.Agent)
