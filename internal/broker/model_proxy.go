@@ -624,26 +624,30 @@ func (s *Service) DoModelProxy(ctx context.Context, n Network, peer, endpointID,
 		req.Header.Set("Content-Type", "application/json")
 	}
 	client := pinnedStreamClient(c.Fingerprint)
-	inference := method == http.MethodPost && (sub == "v1/chat/completions" || sub == "chat/completions")
-	discovery := method == http.MethodGet && (sub == "v1/models" || sub == "models")
+	route := strings.TrimPrefix(sub, "v1/")
+	inference := method == http.MethodPost && (route == "chat/completions" || route == "responses")
+	discovery := method == http.MethodGet && route == "models"
 	if !inference && !discovery {
 		return client.Do(req)
 	}
 	return s.sendModelRequest(client, c, req)
 }
 
-// A fresh connection may close during TLS admission. Only try a second
-// handshake when the first ended with EOF before HTTP had a connection.
+func modelHandshakeClosed(err error) bool {
+	return errors.Is(err, io.EOF) || isConnectionReset(err)
+}
+
+// Only reconnect after EOF or a reset during the initial TLS handshake.
 // A dropped reply could mean the model already ran. Never replay it.
 func (s *Service) sendModelRequest(client *http.Client, member Connection, req *http.Request) (*http.Response, error) {
-	var handshakeEOF, acquired atomic.Bool
+	var handshakeClosed, acquired atomic.Bool
 	trace := &httptrace.ClientTrace{
-		TLSHandshakeDone: func(_ tls.ConnectionState, err error) { handshakeEOF.Store(errors.Is(err, io.EOF)) },
+		TLSHandshakeDone: func(_ tls.ConnectionState, err error) { handshakeClosed.Store(modelHandshakeClosed(err)) },
 		GotConn:          func(httptrace.GotConnInfo) { acquired.Store(true) },
 	}
 	ctx := req.Context()
 	resp, err := client.Do(req.WithContext(httptrace.WithClientTrace(ctx, trace)))
-	if resp != nil || !errors.Is(err, io.EOF) || !handshakeEOF.Load() || acquired.Load() || (req.Body != nil && req.GetBody == nil) {
+	if resp != nil || !modelHandshakeClosed(err) || !handshakeClosed.Load() || acquired.Load() || (req.Body != nil && req.GetBody == nil) {
 		return resp, err
 	}
 

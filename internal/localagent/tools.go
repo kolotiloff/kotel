@@ -533,12 +533,14 @@ func (t *Toolbox) execWriteFile(raw string) ToolOutcome {
 	return ToolOutcome{Output: fmt.Sprintf("wrote %d bytes to %s", len(*in.Content), filepath.ToSlash(in.Path)), Summary: "write_file " + in.Path, Detail: fmt.Sprintf("local:write:%d", len(*in.Content))}
 }
 
+type commandInput struct {
+	Command        string `json:"command"`
+	Stdin          string `json:"stdin"`
+	TimeoutSeconds int    `json:"timeout_seconds"`
+}
+
 func (t *Toolbox) execRunCommand(ctx context.Context, raw string) ToolOutcome {
-	var in struct {
-		Command        string `json:"command"`
-		Stdin          string `json:"stdin"`
-		TimeoutSeconds int    `json:"timeout_seconds"`
-	}
+	var in commandInput
 	if err := json.Unmarshal([]byte(raw), &in); err != nil || strings.TrimSpace(in.Command) == "" {
 		return ToolOutcome{Output: "command is required", IsError: true}
 	}
@@ -565,7 +567,7 @@ func (t *Toolbox) execRunCommand(ctx context.Context, raw string) ToolOutcome {
 	out := buf.String()
 	if errors.Is(cmdCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
 		return ToolOutcome{
-			Output:  fmt.Sprintf("Command timed out after %s. Check for unbounded loops or output and change the command before retrying. Output may be partial.\n%s", timeout, out),
+			Output:  fmt.Sprintf("Command timed out after %s. Check for partial effects first. Inspect loop bounds and actual input size. Reduce the work or change the method, not just the timeout. Output may be partial.\n%s", timeout, out),
 			IsError: true,
 			Summary: in.Command,
 			Detail:  fmt.Sprintf("local:command_timeout:%d", timeout/time.Second),

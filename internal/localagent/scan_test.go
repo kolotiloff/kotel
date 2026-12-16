@@ -322,6 +322,10 @@ func TestTimedOutCommandRequiresChangedPlan(t *testing.T) {
 	if err != nil || !res.Completed || len(client.calls) != 4 {
 		t.Fatalf("%+v %v", res, err)
 	}
+	first := client.calls[1].Messages
+	if msg := first[len(first)-1].Content; !strings.Contains(msg, "actual input size") || !strings.Contains(msg, "partial effects") {
+		t.Fatalf("missing timeout recovery guidance: %q", msg)
+	}
 	for i, want := range []string{"Command timed out after 1s", "This command already timed out", "recovered"} {
 		msgs := client.calls[i+1].Messages
 		if !strings.Contains(msgs[len(msgs)-1].Content, want) {
@@ -379,6 +383,38 @@ func TestTaskPromptWhenBriefIsMissingOrExternal(t *testing.T) {
 		opts := RunOptions{Snapshot: TaskSnapshot{Agent: AgentConfig{Harness: h}}}
 		if got := opts.formatPrompt(brief, true); got != brief {
 			t.Fatalf("changed external brief for %s: %q", h, got)
+		}
+	}
+}
+
+func TestCommandRetryAfterTimeout(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses POSIX shell")
+	}
+	dir := t.TempDir()
+	client := &scriptedClient{}
+	for i, args := range []string{
+		`{"command":"sh","stdin":"echo started >> attempts; sleep 8","timeout_seconds":1}`,
+		`{"timeout_seconds":2,"command":"sh","stdin":"echo started >> attempts; sleep 8"}`,
+		`{"command":"sh","stdin":"echo revised","timeout_seconds":2}`,
+	} {
+		call := ToolCall{ID: fmt.Sprintf("cmd%d", i), Type: "function", Function: ToolFunction{Name: "run_command", Arguments: args}}
+		client.turns = append(client.turns, ChatResult{ToolCalls: []ToolCall{call}})
+	}
+	res, err := Run(context.Background(), RunOptions{
+		SessionID: "command-retry", Workspace: dir, JournalPath: filepath.Join(dir, "journal.jsonl"), Client: client,
+		InitialUser: "test commands", FullAccess: true, Snapshot: TaskSnapshot{Endpoint: EndpointConfig{Model: "fixture"}},
+	})
+	if err != nil || !res.Completed || len(client.calls) != 4 {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "attempts")); err != nil || string(got) != "started\n" {
+		t.Fatalf("command attempts: %q, %v", got, err)
+	}
+	for i, want := range []string{"Command timed out after 1s", "This command already timed out", "revised"} {
+		msgs := client.calls[i+1].Messages
+		if msg := msgs[len(msgs)-1].Content; !strings.Contains(msg, want) {
+			t.Fatalf("turn %d: %s", i, msg)
 		}
 	}
 }

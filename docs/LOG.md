@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-16 — T-498, T-510 — Paired 341, model delivery and repeated commands
+
+Codex, draft #406. [Private 341](reports/2026-12-16-t510-streams.md#private-341-acceptance) passed on both clients. D-513 handles early TLS closures and D-514 blocks a second invocation after only the timeout changes. [Twenty repairs](reports/2026-12-16-t510-streams.md#coding-trials-after-341) exposed long self-checks and a missed complexity bound. [Four further repairs](reports/2026-12-16-t510-streams.md#two-file-checks-after-d-514) passed on both runners. Full local suite passed. Speed and quality parity remain open. No public release.
+
 ## 2026-12-16 — T-493, T-498, T-510, T-515 — Paired 340 and task refresh
 
 Codex, draft #406. [Private 340](reports/2026-12-16-t510-streams.md#private-340-acceptance) passed on both clients with five exact final reports. Confirmed the Windows background client only. Added D-512 to remove conflicting initial task instructions in the built-in loop. Empty input, later notes and external prompts retain coverage. [Four of five](reports/2026-12-16-t510-streams.md#increasing-subsequences-after-340) passed an independent coding exercise. One timed out. No public release.

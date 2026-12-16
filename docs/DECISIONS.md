@@ -2268,3 +2268,11 @@ Use the same command labels and highlighting as cloud tools. Keep per-action mea
 ## D-512 — Reuse the supplied task brief in the built-in loop (T-510)
 
 2026-12-16. When the initial message already includes the result of reading the task, tell the model it can proceed. Keep the tool available for missing information and later owner notes. Whitespace alone is an absent brief and takes the existing initial read path. Preserve the normal owner chat extraction and external CLI inputs. [Verification](reports/2026-12-16-t510-streams.md#supplied-task-instructions).
+
+## D-513 — Recover a reset before a model receives a request (T-498, T-510)
+
+2026-12-16. Two paired trials lost a connection during the initial TLS handshake. D-510 missed a reset on the chat endpoint and an early close on the responses endpoint. Extend the existing single reconnect to connection resets and the exact responses route. Require matching evidence of closure during TLS and a transport failure, without acquiring an HTTP connection or receiving a response. Preserve the original deadline, membership check, certificate pin and body requirement. After uncertain delivery, do not replay. [Checks](reports/2026-12-16-t510-streams.md#connection-reset-before-delivery).
+
+## D-514 — Changing the command timeout does not make a new operation (T-510)
+
+2026-12-16. A command can change the workspace before a timeout. Within the current loop, compare the decoded command and literal standard input against timed-out commands even when the model changes the requested wait. Preserve ordinary duplicate counters, scan identities and the existing reset after an explicit edit. Allow a different script over the same shell. Keep the actual timeout and partial output in the result. This cannot detect an expensive rewrite of the same algorithm. [Regression and limits](reports/2026-12-16-t510-streams.md#repeated-command-after-timeout).

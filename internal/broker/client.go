@@ -305,11 +305,14 @@ func Report(ctx context.Context, c Connection, p Presence) ([]Peer, error) {
 }
 
 func lostPresenceReply(err error) bool {
+	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || isConnectionReset(err)
+}
+
+func isConnectionReset(err error) bool {
 	// Go's portable ECONNRESET constant on Windows is distinct from
 	// the Winsock error delivered by the network stack.
 	const wsaConnReset = syscall.Errno(10054)
-	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
-		errors.Is(err, syscall.ECONNRESET) || (runtime.GOOS == "windows" && errors.Is(err, wsaConnReset))
+	return errors.Is(err, syscall.ECONNRESET) || (runtime.GOOS == "windows" && errors.Is(err, wsaConnReset))
 }
 
 func reportRoster(ctx context.Context, c Connection, p Presence) (rosterResponse, error) {

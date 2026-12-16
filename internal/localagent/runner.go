@@ -42,6 +42,18 @@ func callSignature(tc ToolCall) string {
 	return tc.Function.Name + "\x00" + args
 }
 
+// Changing the wait alone can repeat partial side effects. Compare the
+// actual command and literal input without changing ordinary call counts.
+func timeoutSignature(tc ToolCall, signature string) string {
+	if tc.Function.Name == "run_command" {
+		var in commandInput
+		if json.Unmarshal([]byte(tc.Function.Arguments), &in) == nil {
+			return fmt.Sprintf("run_command\x00%q%q", in.Command, in.Stdin)
+		}
+	}
+	return signature
+}
+
 // RunOptions configures one execution of Kotel's built-in local harness.
 type RunOptions struct {
 	BenchmarkImage              []byte
@@ -621,12 +633,13 @@ stepLoop:
 			isTerminalCall := tc.Function.Name == "report" || tc.Function.Name == "ask" || tc.Function.Name == "ask_owner"
 			if !isTerminalCall {
 				counts[callSig]++
-				if counts[callSig] >= 3 || timedOut[callSig] {
+				previousTimeout := len(timedOut) != 0 && timedOut[timeoutSignature(tc, callSig)]
+				if counts[callSig] >= 3 || previousTimeout {
 					blockedRepeats++
 					blockMsg := fmt.Sprintf("Duplicate tool call blocked: you already called %s with these arguments. Review the previous results and use a different approach if needed.", tc.Function.Name)
-					if timedOut[callSig] && tc.Function.Name == "run_command" {
+					if previousTimeout && tc.Function.Name == "run_command" {
 						blockMsg = "This command already timed out. Check its effects and choose a bounded alternative."
-					} else if timedOut[callSig] {
+					} else if previousTimeout {
 						blockMsg = "This scan already timed out. Narrow the search path or choose another method."
 					}
 					toolMsg := Message{
@@ -701,7 +714,7 @@ stepLoop:
 				finalText = ""
 			}
 			if strings.HasPrefix(outcome.Detail, "local:timeout:") || strings.HasPrefix(outcome.Detail, "local:command_timeout:") {
-				timedOut[callSig] = true
+				timedOut[timeoutSignature(tc, callSig)] = true
 			}
 			reviewer.ObserveTool(tc.Function.Name, tc.Function.Arguments, outcome)
 

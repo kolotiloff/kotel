@@ -13,6 +13,7 @@ import (
 	"net/http/httptrace"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -51,6 +52,9 @@ func TestModelHandshakeClosure(t *testing.T) {
 	}{
 		{"normal", 0, 1, 1, 200},
 		{"before-send", 1, 2, 1, 200},
+		{"responses", 1, 2, 1, 200},
+		{"responses-lost-reply", 0, 1, 1, 0},
+		{"other-response-route", 1, 1, 0, 0},
 		{"discovery", 1, 2, 1, 200},
 		{"both-closed", 2, 2, 0, 0},
 		{"lost-reply", 0, 1, 1, 0},
@@ -64,6 +68,10 @@ func TestModelHandshakeClosure(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			method, route, body := http.MethodPost, "/v1/chat/completions", "{}"
 			switch tc.name {
+			case "responses", "responses-lost-reply":
+				route = "/v1/responses"
+			case "other-response-route":
+				route = "/v1/responses/cancel"
 			case "discovery":
 				method, route, body = http.MethodGet, "/models", ""
 			case "unrelated":
@@ -76,7 +84,7 @@ func TestModelHandshakeClosure(t *testing.T) {
 				if e != nil || string(b) != body || r.Method != method || r.URL.Path != modelProxyPrefix+"p/e"+route || r.Header.Get("Authorization") != "Bearer fixture" {
 					t.Error("unexpected model request")
 				}
-				if tc.name == "lost-reply" {
+				if tc.name == "lost-reply" || tc.name == "responses-lost-reply" {
 					c, _, err := w.(http.Hijacker).Hijack()
 					if err != nil {
 						t.Error(err)
@@ -126,6 +134,52 @@ func TestModelHandshakeClosure(t *testing.T) {
 			want := map[string]error{"untrusted": ErrUntrusted, "cancelled": context.Canceled, "member-changed": ErrNetworkChanged, "both-closed": io.EOF}[tc.name]
 			if want != nil && !errors.Is(err, want) {
 				t.Fatalf("got %v, want %v", err, want)
+			}
+		})
+	}
+}
+
+type modelResetTransport struct {
+	calls    int
+	acquired bool
+}
+
+func (tr *modelResetTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	tr.calls++
+	req.Body.Close()
+	if trace := httptrace.ContextClientTrace(req.Context()); trace != nil {
+		if tr.acquired {
+			trace.GotConn(httptrace.GotConnInfo{})
+		} else {
+			trace.TLSHandshakeDone(tls.ConnectionState{}, &net.OpError{Op: "read", Err: syscall.ECONNRESET})
+		}
+	}
+	return nil, &net.OpError{Op: "read", Err: syscall.ECONNRESET}
+}
+
+func TestModelResetBeforeHTTPOnly(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		acquired, noReplay bool
+		attempts           int
+	}{
+		{"handshake", false, false, 2},
+		{"after-acquisition", true, false, 1},
+		{"single-use-body", false, true, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tr := &modelResetTransport{acquired: tc.acquired}
+			svc := &Service{member: &Connection{}}
+			req, err := http.NewRequest(http.MethodPost, "https://model.invalid/v1/chat/completions", strings.NewReader("{}"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.noReplay {
+				req.GetBody = nil
+			}
+			_, err = svc.sendModelRequest(&http.Client{Transport: tr}, *svc.member, req)
+			if !errors.Is(err, syscall.ECONNRESET) || tr.calls != tc.attempts {
+				t.Fatalf("attempts %d, error %v", tr.calls, err)
 			}
 		})
 	}
