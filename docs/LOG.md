@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-16 — T-510 — Audit command scope and connection costs
+
+Codex, draft #406. [Two series of eight pairs and four fresh projects](reports/2026-12-16-t510-checks.md#locating-a-failed-inline-check). Rejected both proposed hints. The final file set missed an intermediate write. An isolated delayed-link test found no gain with client-only pooling. Documentation only. No release.
+
 ## 2026-12-16 — T-510 — Recover after command failures and validate report drafts
 
 Codex, draft #406. D-515 and D-516. [Eleven new tasks and six pairs of continuations](reports/2026-12-16-t510-checks.md#recovery-after-two-failed-command-turns). Preserved the missed delivery and checked the exact corrected draft offline. Newest three tasks passed on the revised runner. Speed parity remains open. No release.
