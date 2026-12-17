@@ -2,13 +2,17 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-16 — T-510 — Correct two-file trial instructions
+
+Codex, draft #406. Excluded eight trials with conflicting file rules. [All eight new attempts](reports/2026-12-16-t510-streams.md#replacement-two-file-trials) passed with consistent rules. The original 60 algorithm trials had matching scope. [Offline checks](reports/2026-12-16-t510-streams.md#cost-and-correctness-of-self-checks) confirmed the two complexity misses. Four new algorithms passed on both runners. All ten hosted checks passed on affb9445. Documentation only. No release.
+
 ## 2026-12-16 — T-505 — Pause polling during composer test navigation
 
 Codex, draft #406. Nine hosted jobs passed on a2768623. [Reproduced the WebKit failure](reports/2026-12-16-t510-streams.md#composer-navigation-with-an-active-poll) when a poll started during reload. Paused the browser clock during the transition only. Both local engines, delayed responses and the full check script passed. Two stalled requests failed as expected. No application change or release.
 
 ## 2026-12-16 — T-498, T-510 — Paired 341, model delivery and repeated commands
 
-Codex, draft #406. [Private 341](reports/2026-12-16-t510-streams.md#private-341-acceptance) passed on both clients. D-513 handles early TLS closures and D-514 blocks a second invocation after only the timeout changes. [Twenty repairs](reports/2026-12-16-t510-streams.md#coding-trials-after-341) exposed long self-checks and a missed complexity bound. [Four further repairs](reports/2026-12-16-t510-streams.md#two-file-checks-after-d-514) passed on both runners. Full local suite passed. Speed and quality parity remain open. No public release.
+Codex, draft #406. [Private 341](reports/2026-12-16-t510-streams.md#private-341-acceptance) passed on both clients. D-513 handles early TLS closures and D-514 blocks a second invocation after only the timeout changes. [Twenty repairs](reports/2026-12-16-t510-streams.md#coding-trials-after-341) exposed long self-checks and a missed complexity bound. [The earlier two-file fixtures](reports/2026-12-16-t510-streams.md#two-file-checks-after-d-514) were later excluded due to a conflicting file restriction. Full local suite passed. Speed and quality parity remain open. No public release.
 
 ## 2026-12-16 — T-493, T-498, T-510, T-515 — Paired 340 and task refresh
 
