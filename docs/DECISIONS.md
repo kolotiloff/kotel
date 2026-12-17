@@ -2324,3 +2324,7 @@ Use the same command labels and highlighting as cloud tools. Keep per-action mea
 ## D-526 — Prompt a worker to isolate contradictory checks (T-510)
 
 2026-12-16. When a POSIX worker runs inline Python followed by a test and receives a standard-input traceback with a zero shell exit, offer one reminder between edits. Ask for independent verification of the first failing example and preserve the requested report format. Do not infer a command failure from text, alter the raw journal or grant test credit. Other progress reminders take priority. [Acceptance](reports/2026-12-16-t510-conflicting-checks.md) supports the narrow recovery case. The end-to-end runs still show unresolved speed and correctness issues.
+
+## D-527 — Keep verification advice unchanged after controlled counterexamples (T-510)
+
+2026-12-16. [Counterexample study](reports/2026-12-16-t510-counterexamples.md). Neither an extra request for a reference implementation nor a replacement recovery reminder consistently improved speed and quality. Record test intervention separately from final file correctness. Compare speed on shared unaided passes and retain costs for all attempts.

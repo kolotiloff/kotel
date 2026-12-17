@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-16 — T-510 — Separate incorrect checks from implementation bugs
+
+Codex, draft #406. [Counterexample study](reports/2026-12-16-t510-counterexamples.md) compared 20 continuations and nine fresh runs. Two assisted runs are excluded from unaided comparisons. Retain the current prompts, track long generations and bound private resource checks. Native project check passed. No release.
+
 ## 2026-12-16 — T-510 — Isolate contradictory self-checks
 
 Codex, draft #406. [D-526](reports/2026-12-16-t510-conflicting-checks.md) covers 26 controlled continuations and nine fresh project trials. The short reminder helped recovery in the controlled sets. The end-to-end set still missed the time and quality goals. Diagnosed a reverse edge-order bug in a generated implementation and repeated tests of the wrong output type. No release.

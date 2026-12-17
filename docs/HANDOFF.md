@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+**T-510**, draft #406. [Counterexample study](reports/2026-12-16-t510-counterexamples.md) covers 20 continuations and nine fresh runs. Keep D-526 unchanged. The original worker completed all three fresh projects without intervention. On the two shared unaided passes it used 101.3 s vs 59.7 s. Separate long generation from tool time, watch memory growth and verify cleanup for concurrent checks in isolated tests. No release.
+
 **T-510**, draft #406. [D-526](reports/2026-12-16-t510-conflicting-checks.md) helps isolate contradictory inline checks in the built-in POSIX worker. Four held-out continuations passed in 37.1 s vs 3/4 in 61.7 s. Three fresh projects took 222.5 s for 2/3 vs 107.8 s for 3/3 on the reference. The only fresh project that received the reminder still repeated faulty assertions. Next, test shorter diagnostics for repeated assertion failures and missing edge cases with independently checked counterexamples. Verify delivery, intermediate actions and worst-case behavior. Keep the current release unchanged.
 
 **T-510**, draft #406. [D-525](reports/2026-12-16-t510-exact-replies.md) adds an explicit text-only report for built-in workers. On six new projects full passes increased from 3 to 5, with higher latency. On two harder ones both implementations passed, but one worker reached the fixture limit before reporting. Next, reduce repeated generation of faulty self-checks. The private isolation reminder shortened proposed checks but never fired in its two live trials. Test controlled continuations and include worst-case input shapes. Keep raw evidence. No release.
