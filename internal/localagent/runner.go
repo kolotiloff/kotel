@@ -731,8 +731,6 @@ stepLoop:
 				clear(timedOut)
 				progress = initialProgress
 				blockedRepeats = 0
-			} else if !isTerminalCall && !outcome.Terminal && counts[callSig] == 2 {
-				outcome.Output += "\n\n[Note: You already ran this exact tool call. Do not repeat it again; use the information you already have or finish your answer.]"
 			}
 
 			toolMsg := Message{
@@ -741,6 +739,10 @@ stepLoop:
 				Name:       tc.Function.Name,
 				Content:    outcome.Output,
 			}
+			if !isTerminalCall && !outcome.Terminal && counts[callSig] == 2 {
+				toolMsg.Content += "\n\n[Note: You already ran this exact tool call. Do not repeat it again; use the information you already have or finish your answer.]"
+			}
+
 			newFailure := failures.observe(step, tc.Function.Name, outcome)
 			// Keep the observed result intact for the journal, error detection
 			// and review. Only the model gets the progress reminder.

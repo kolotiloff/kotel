@@ -75,3 +75,68 @@ func TestCommandLoopWarning(t *testing.T) {
 		})
 	}
 }
+
+func TestDuplicateNotePreservesCommandEvidence(t *testing.T) {
+	for _, command := range []string{"echo stable", "exit 7"} {
+		t.Run(command, func(t *testing.T) {
+			work := t.TempDir()
+			log := filepath.Join(t.TempDir(), "journal")
+			client := &scriptedClient{}
+			// The second call repeats the arguments. The third has different
+			// input but the same output, so only the result guard applies.
+			for _, id := range []string{"one", "two", "three"} {
+				input := "a"
+				if id == "three" {
+					input = "b"
+				}
+				args, _ := json.Marshal(commandInput{Command: command, Stdin: input})
+				call := ToolCall{ID: id, Type: "function", Function: ToolFunction{Name: "run_command", Arguments: string(args)}}
+				client.turns = append(client.turns, ChatResult{ToolCalls: []ToolCall{call}})
+			}
+			res, err := Run(context.Background(), RunOptions{
+				Snapshot:  TaskSnapshot{Endpoint: EndpointConfig{Model: "mock-model"}},
+				Workspace: work, OwnerChat: true, FullAccess: true,
+				Client: client, JournalPath: log, InitialUser: "Verify", SkillRoots: []string{work},
+			})
+			failed := command == "exit 7"
+			if failed {
+				if err == nil || res.Failure != "loop_detected" || len(client.calls) != 3 {
+					t.Errorf("loop detection: calls=%d failure=%s err=%v", len(client.calls), res.Failure, err)
+				}
+			} else if err != nil || !res.Completed || len(client.calls) != 4 {
+				t.Fatalf("completion: calls=%d err=%v", len(client.calls), err)
+			}
+			data, err := os.ReadFile(log)
+			if err != nil {
+				t.Fatal(err)
+			}
+			const note = "already ran this exact tool call"
+			var raw string
+			n, feedback := 0, 0
+			for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+				var e JournalEntry
+				if err := json.Unmarshal([]byte(line), &e); err != nil {
+					t.Fatal(err)
+				}
+				if e.Kind == "tool_result" {
+					if n == 0 {
+						raw = e.Output
+					}
+					n++
+					if raw == "" || raw != e.Output || strings.Contains(e.Output, note) || (e.Err != "") != failed || (failed && e.Err != raw) {
+						t.Errorf("unexpected raw command result: %+v", e)
+					}
+				}
+				if m := e.Message; m != nil && m.Role == "tool" {
+					feedback++
+					if strings.Contains(m.Content, note) != (m.ToolCallID == "two") || strings.Contains(m.Content, "same output") != (!failed && m.ToolCallID == "three") {
+						t.Errorf("unexpected model feedback: %+v", m)
+					}
+				}
+			}
+			if n != 3 || feedback != 3 {
+				t.Fatalf("outcomes=%d feedback=%d", n, feedback)
+			}
+		})
+	}
+}

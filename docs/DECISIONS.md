@@ -2300,3 +2300,11 @@ Use the same command labels and highlighting as cloud tools. Keep per-action mea
 ## D-520 — Reassess after a command recovers and preserve uncertainty in review (T-510)
 
 2026-12-16. [Paired trials](reports/2026-12-16-t510-recovery-delivery.md) support a conditional reminder after a timeout once a later worker turn returns usable output with a known zero exit. Ask the worker to check remaining requirements and respect answer-only requests. Never infer the requested format from keywords, remove report fields or mark the task complete. Preserve raw command evidence. Treat timed-out verification after an edit as unresolved within the existing bounded review, separately from known failures. A different successful command cannot confirm the earlier result. Keep the duplicate guard, review limits and access controls intact.
+
+## D-521 — Keep duplicate warnings separate from tool results (T-510)
+
+2026-12-16. A second identical call appended advice to the output used for comparison and journaling. This changed the identity of repeated failures. Keep the reminder in model feedback only. Leave the existing call and failure cutoffs, per-turn counting, review and authorization intact. [Reproduction and checks](reports/2026-12-16-t510-worker-input.md#two-fixes).
+
+## D-522 — Preserve operators in the local task brief (T-510)
+
+2026-12-16. Model-facing task briefs are JSON text, including the results of explicit refreshes. Encode them without HTML escapes so comparisons, masks and conjunctions remain legible. Keep normal JSON string escaping, single-line framing, task receipt checks and web encoding unchanged. [Controlled probes and project trials](reports/2026-12-16-t510-worker-input.md#isolating-the-task-representation).

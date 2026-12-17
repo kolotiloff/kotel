@@ -39,11 +39,19 @@ func (s *storeTaskSink) ReadTask(includeTask bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	raw, err := json.Marshal(brief)
-	if err != nil {
+	return encodeLocalTaskBrief(brief)
+}
+
+// This JSON is model input. Keep operators like <= and && readable
+// inside the brief, including when a worker refreshes it with read_task.
+func encodeLocalTaskBrief(brief core.TaskBrief) (string, error) {
+	var buf strings.Builder
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(brief); err != nil {
 		return "", err
 	}
-	return string(raw), nil
+	return strings.TrimSuffix(buf.String(), "\n"), nil
 }
 
 func (s *storeTaskSink) Report(text, changes, tests string, files, images []string) error {

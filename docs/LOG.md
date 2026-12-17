@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-16 — T-510 — Separate repeat warnings and preserve task operators
+
+Codex, draft #406. [D-521 and D-522, 36 project attempts and 72 single responses](reports/2026-12-16-t510-worker-input.md). Kept duplicate advice out of the command evidence and disabled HTML escaping in the model-facing task brief. Both fixes have regression tests. Exact report experiments remain private due to weaker structured controls.
+
 ## 2026-12-16 — T-510 — Preserve uncertainty and improve recovery delivery
 
 Codex, draft #406. [D-520, 48 controlled continuations and six paired projects](reports/2026-12-16-t510-recovery-delivery.md). Kept the worker recovery reminder and a bounded check for unresolved verification timeouts. Faster aggregate project time, more calls and one fewer fully compliant result. Algorithm and report grades are separate. No release.
