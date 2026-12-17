@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-16 — T-510, T-505 — Measure timeout recovery and stabilize window checks
+
+Codex, draft #406. [D-519, verification cost and delivery](reports/2026-12-16-t510-command-budgets.md). A generated check stalled on the first row. No experimental runtime changes retained. Reproduced a navigation error during polling. Both window fixtures, delayed responses and negative controls passed in both browsers. Speed and delivery remain open.
+
 ## 2026-12-16 — T-510 — Separate shell status from verification evidence
 
 Codex, draft #406. [D-518 and 30 fresh trials](reports/2026-12-16-t510-mixed-checks.md). Offline recognition replay covered 483 zero exits. Stronger grading exposed a quadratic algorithm and missing original indices in two different variants. Retained the review fix only. Speed and quality parity remain open. No release.

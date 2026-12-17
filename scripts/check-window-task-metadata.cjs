@@ -3,6 +3,7 @@
 const {strict: assert} = require('node:assert');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const {installNavigationGuard} = require('./window-test-navigation.cjs');
 const playwright = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const assets = path.resolve(__dirname, '../internal/localui/assets');
 
@@ -12,6 +13,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
   try {
     const page = await browser.newPage({viewport: {width: 1250, height: 800}, locale: 'ru'});
     page.setDefaultTimeout(8000);
+    const navigate = await installNavigationGuard(page);
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     const at = new Date().toISOString();
@@ -118,7 +120,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     oldClient = false;
     // Reload the upgraded client first. The edit reply is then lost after the
     // local client records the request, while its list is also unavailable.
-    await page.reload();
+    await navigate(() => page.reload());
     noticesAvailable = false;
     await rename();
     await page.locator('#notices .am-toast').getByText('Ответ не получен, результат неизвестен. Проверьте состояние, прежде чем повторять', {exact: true}).waitFor();
@@ -127,7 +129,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       action: 'rename', previous: 'Первая задача', title: 'Новое название', version: 0});
     assert.equal(await confirmed.count(), 0);
 
-    await page.goto(second + '/#fixture');
+    await navigate(() => page.goto(second + '/#fixture'));
     await row('Первая задача').waitFor({state: 'visible'});
     assert.equal(await confirmed.count(), 0);
     noticesAvailable = true;
@@ -140,7 +142,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     result = 'committed';
     await confirmed.waitFor();
     assert.equal(writes.length, 1);
-    await page.reload();
+    await navigate(() => page.reload());
     await confirmed.waitFor();
     await acknowledge();
     await row('Новое название').click();
@@ -175,7 +177,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await menu.getByText('Синхронизация архива…').waitFor();
     assert.equal(await menuItem('Отправить в архив').count(), 0);
     await page.keyboard.press('Escape');
-    await page.reload();
+    await navigate(() => page.reload());
     await archived.filter({hasText: 'Синхронизация архива'}).waitFor({state: 'attached'});
     await active.waitFor({state: 'detached', timeout: 1500});
     assert.equal(writes.length, 2);
@@ -197,7 +199,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await confirmed.count(), 0);
     assert.equal(seen, '');
     publish = true;
-    await page.reload();
+    await navigate(() => page.reload());
     await archived.filter({hasText: 'В архиве'}).waitFor({state: 'attached'});
     if (!await archived.isVisible()) await page.locator('#list-toggle').click();
     await archived.waitFor();

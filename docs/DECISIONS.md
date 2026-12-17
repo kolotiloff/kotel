@@ -2292,3 +2292,7 @@ Use the same command labels and highlighting as cloud tools. Keep per-action mea
 ## D-518 — Require an unambiguous successful shell check for review evidence (T-510)
 
 2026-12-16. A later successful shell operation can hide a failed project check. For the built-in advisory review, recognize simple commands and unquoted success chains conservatively. Quoted examples do not count as separate commands. Uncertain compound results leave the existing bounded reminder available. Preserve recorded exits, raw output, failure identities, command permissions and execution limits. No automatic replay. [Checks and trade-offs](reports/2026-12-16-t510-mixed-checks.md).
+
+## D-519 — Keep command timeouts and bound navigation waits in window tests (T-510, T-505)
+
+2026-12-16. [Fresh trials](reports/2026-12-16-t510-command-budgets.md) showed that requiring a timeout field did not consistently bound short checks. Stronger recovery hints lost exact deliveries. Keep the command defaults and retain the rule against automatic retries after uncertain outcomes. In window tests, pause timers before draining API calls for a reload or origin change. Share that guard across the composer and task metadata fixtures. Fail on a stalled request and preserve page errors.

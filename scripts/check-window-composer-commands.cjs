@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const {projects, reply} = require('./check-window-project-split.cjs');
+const {installNavigationGuard} = require('./window-test-navigation.cjs');
 const playwright = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const assets = path.resolve(__dirname, '../internal/localui/assets');
 
@@ -11,7 +12,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
   try {
     const page = await browser.newPage({viewport:{width:1200,height:800},locale:'ru-RU'});
     page.setDefaultTimeout(5000);
-    await page.clock.install();
+    const navigate = await installNavigationGuard(page);
+    const reloadComposer = () => navigate(() => page.reload());
     const medium = 'gpt-6.2-sol[effort=medium]', high = 'gpt-6.2-sol[effort=high]';
     const textAttachment = '# Plan\n\n  Keep the indentation.';
     const attachment = {path:'plan.md',data:Buffer.from(textAttachment).toString('base64')};
@@ -19,40 +21,6 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     let personalCloudEnabled=true,teamCloudEnabled=false, onlyTeam=false, shareTeam=false, shareMore = false, incompatible = false, delayNext, delayUsage, pickerStarted, usage = 0;
     const probes = [], taskStarts = [], bindings = [], errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    // WebKit can report an access-control error if navigation cancels a
-    // background request. Let the current scenario finish its API calls,
-    // including follow-up requests issued while handling a response.
-    const pending = new Set();
-    let started = 0;
-    page.on('request', request => {
-      if (!new URL(request.url()).pathname.startsWith('/api/')) return;
-      pending.add(request);
-      started++;
-    });
-    page.on('requestfinished', request => pending.delete(request));
-    page.on('requestfailed', request => pending.delete(request));
-    async function reloadComposer() {
-      const deadline = Date.now() + 5000;
-      for (;;) {
-        const before = started;
-        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
-        if (!pending.size && before === started) break;
-        assert.ok(Date.now() < deadline, 'Composer API requests did not settle before reload');
-      }
-      // A background poll can still start while WebKit waits for the new
-      // document. Pause timers across navigation and drain any requests
-      // that started as the clock advanced to the pause.
-      await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 500);
-      try {
-        while (pending.size) {
-          assert.ok(Date.now() < deadline, 'Composer API requests did not settle at navigation');
-          await page.waitForTimeout(20);
-        }
-        await page.reload();
-      } finally {
-        await page.clock.resume();
-      }
-    }
     await page.addInitScript(() => { window.amDesktop = 'mac'; });
     await page.route('https://messenger-preview.test/**', async route => {
       const url = new URL(route.request().url());
