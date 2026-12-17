@@ -169,6 +169,7 @@ func (m *harnessMonitor) observe(step int, result ChatResult, elapsed time.Durat
 		m.lastReply = problem == "" && !tool
 	}
 	u := result.Usage
+	u.RequestMs = elapsed.Milliseconds()
 	action := "Ответ модели"
 	if problem != "" {
 		action = interruptedRequest

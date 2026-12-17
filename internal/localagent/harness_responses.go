@@ -29,9 +29,10 @@ func decodeHarnessResponses(source io.Reader, started time.Time) (ChatResult, er
 					CallID                string `json:"call_id"`
 				}
 				Usage struct {
-					Input   int64 `json:"input_tokens"`
-					Output  int64 `json:"output_tokens"`
-					Details struct {
+					Input         int64           `json:"input_tokens"`
+					Output        int64           `json:"output_tokens"`
+					OutputDetails json.RawMessage `json:"output_tokens_details"`
+					Details       struct {
 						Cached int64 `json:"cached_tokens"`
 					} `json:"input_tokens_details"`
 				}
@@ -42,7 +43,8 @@ func decodeHarnessResponses(source io.Reader, started time.Time) (ChatResult, er
 		}
 		var r ChatResult
 		u := e.Response.Usage
-		r.Usage = UsageMetrics{PromptTokens: u.Input, CachedTokens: u.Details.Cached, CompletionTokens: u.Output}
+		r.Usage = UsageMetrics{PromptTokens: u.Input, CachedTokens: u.Details.Cached, CompletionTokens: u.Output,
+			ReasoningTokens: reportedReasoning(u.OutputDetails, u.Output)}
 		switch e.Type {
 		case "response.failed", "response.incomplete", "error":
 			return r, incompleteAnswer

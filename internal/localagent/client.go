@@ -228,6 +228,7 @@ func (c *OpenAIClient) StreamChat(ctx context.Context, req ChatRequest, cb Strea
 		return ChatResult{}, fmt.Errorf("chat completions returned %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}
 
+	defer func() { result.Usage.RequestMs = time.Since(started).Milliseconds() }()
 	var body io.Reader = resp.Body
 	if idle != nil {
 		idle.Reset(c.IdleTimeout)
@@ -280,9 +281,10 @@ type sseChunk struct {
 		} `json:"message"`
 	} `json:"choices"`
 	Usage *struct {
-		AgentMs             int64 `json:"kotel_agent_ms"`
-		PromptTokens        int64 `json:"prompt_tokens"`
-		CompletionTokens    int64 `json:"completion_tokens"`
+		AgentMs             int64           `json:"kotel_agent_ms"`
+		PromptTokens        int64           `json:"prompt_tokens"`
+		CompletionTokens    int64           `json:"completion_tokens"`
+		CompletionDetails   json.RawMessage `json:"completion_tokens_details"`
 		PromptTokensDetails *struct {
 			CachedTokens int64 `json:"cached_tokens"`
 		} `json:"prompt_tokens_details"`
@@ -514,6 +516,17 @@ func decodeSSEStream(r io.Reader, started time.Time, cb StreamCallbacks) (ChatRe
 	return res, nil
 }
 
+// A malformed optional breakdown must not invalidate a usable answer.
+func reportedReasoning(details json.RawMessage, output int64) int64 {
+	var counts struct {
+		Reasoning int64 `json:"reasoning_tokens"`
+	}
+	if len(details) == 0 || json.Unmarshal(details, &counts) != nil || counts.Reasoning < 0 || counts.Reasoning > output {
+		return 0
+	}
+	return counts.Reasoning
+}
+
 func applyChunkUsage(u *UsageMetrics, chunk *sseChunk) {
 	if chunk.Usage != nil {
 		if chunk.Usage.PromptTokens > 0 {
@@ -521,6 +534,9 @@ func applyChunkUsage(u *UsageMetrics, chunk *sseChunk) {
 		}
 		if chunk.Usage.CompletionTokens > 0 {
 			u.CompletionTokens = chunk.Usage.CompletionTokens
+		}
+		if len(chunk.Usage.CompletionDetails) > 0 || u.ReasoningTokens > u.CompletionTokens {
+			u.ReasoningTokens = reportedReasoning(chunk.Usage.CompletionDetails, u.CompletionTokens)
 		}
 		if chunk.Usage.PromptTokensDetails != nil && chunk.Usage.PromptTokensDetails.CachedTokens > 0 {
 			u.CachedTokens = chunk.Usage.PromptTokensDetails.CachedTokens

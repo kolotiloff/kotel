@@ -2328,3 +2328,11 @@ Use the same command labels and highlighting as cloud tools. Keep per-action mea
 ## D-527 — Keep verification advice unchanged after controlled counterexamples (T-510)
 
 2026-12-16. [Counterexample study](reports/2026-12-16-t510-counterexamples.md). Neither an extra request for a reference implementation nor a replacement recovery reminder consistently improved speed and quality. Record test intervention separately from final file correctness. Compare speed on shared unaided passes and retain costs for all attempts.
+
+## D-528 — Track request duration and the reported reasoning subset (T-510)
+
+2026-12-17. [Request cost study](reports/2026-12-17-t510-request-cost.md). Record elapsed request milliseconds and the reported reasoning token subset on metered built-in and external requests. Keep output totals, context occupancy and accounting unchanged. Omit unavailable counts. Add no new display text or private reasoning content. Paired tests use current snapshots with the user's effort selection. Older synthetic snapshots can silently select a different default.
+
+## D-529 — Check surviving members after a short-lived shell exits (T-510)
+
+2026-12-17. [Timeout reproduction](reports/2026-12-17-t510-child-timeout.md). A cancelled Unix shell can leave a child running after a group termination signal. Record witnesses alongside the verified leader before termination. Only force the remaining group after the existing grace period if the leader is gone and all visible members still match known identities on the same boot. Skip this fallback for ambiguous evidence. Keep task reservations, supervisor stop proofs, Windows jobs and ordinary successful commands unchanged.

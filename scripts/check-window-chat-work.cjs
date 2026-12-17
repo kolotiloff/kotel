@@ -251,6 +251,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await failedGroupSummary.textContent(),'1 команда, запуск тестов, ожидание события, 1 ошибка');
     await commandGroup.locator(':scope > summary').click();
     await history.getByText('Ошибка команды',{exact:true}).waitFor();
+    await checkDisclosure(commandGroup.locator('summary.am-action-label').filter({hasText:'Ошибка команды'}));
     const otherTools=groups.nth(2);
     const iconLayout=icon=>{
       const {x,y,width,height}=icon.getBoundingClientRect();
@@ -270,8 +271,9 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.deepEqual(await otherTools.locator('.am-tool-group-steps').evaluate(steps=>({
       guide:getComputedStyle(steps).borderInlineStartWidth,
       rowGuides:[...steps.children].filter(row=>getComputedStyle(row).borderInlineStartWidth!=='0px').length,
-      captionGap:getComputedStyle(steps.firstElementChild.firstElementChild).columnGap,
-    })),{guide:'1px',rowGuides:0,captionGap:'8px'});
+      captionGap:steps.querySelector('.am-activity-caption').getBoundingClientRect().left-
+        steps.querySelector('.am-activity-glyph').getBoundingClientRect().right,
+    })),{guide:'1px',rowGuides:0,captionGap:8});
     assert.equal(await otherTools.getByText('Список агентов',{exact:true}).locator('..').getAttribute('data-tooltip'),'kotel.list_agents');
     await otherTools.getByText('Запустить задачу',{exact:true}).waitFor();
     const scriptIcon=otherTools.getByText('Запустить скрипт Python check.py',{exact:true}).locator('..').locator('.am-activity-glyph path:first-child');
@@ -326,6 +328,23 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const searchRow=thread.locator('summary.am-action-label').filter({hasText:fileQuery}).first();
     const runningRow=thread.locator('summary.am-tool-group-label').filter({hasText:'Выполняется'});
     const tooltip=page.locator('.am-button-tooltip:popover-open');
+    async function checkDisclosure(row){
+      const layout=await row.evaluate(async node=>{
+        const icon=node.querySelector('.am-activity-chevron');
+        await Promise.all(icon.getAnimations().map(animation=>animation.finished));
+        const gap=parseFloat(getComputedStyle(node).getPropertyValue('--am-space-1'));
+        const bounds=selector=>node.querySelector(selector)?.getBoundingClientRect();
+        const label=bounds('.am-activity-caption'),timer=bounds('.am-tool-timer');
+        const arrow=bounds('.am-activity-chevron');
+        const center=box=>box.top+box.height/2;
+        return {
+          centered:Math.abs(center(arrow)-center(label))<1,
+          timerGap:!timer||Math.abs(timer.left-label.right-gap)<1,
+          arrowGap:Math.abs(arrow.left-(timer||label).right-gap)<1,
+        };
+      });
+      assert.deepEqual(layout,{centered:true,timerGap:true,arrowGap:true});
+    }
     for(const width of [1100,600]){
       await page.setViewportSize({width,height:760});
       for(const [row,full] of [[searchRow,'Поиск по запросу '+fileQuery],[runningRow,'Выполняется '+command]]){
@@ -334,22 +353,25 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         assert.equal(await label.textContent(),full);
         assert.deepEqual(await row.evaluate(node=>{
           const label=node.querySelector('.am-activity-caption');
-          const chevron=node.matches('.am-action-label')?node:node.querySelector('.am-tool-group-title');
+          const chevron=node.querySelector('.am-activity-chevron');
           const style=getComputedStyle(label);
           const {height,right}=node.getBoundingClientRect();
           return [style.whiteSpace,style.textOverflow,label.scrollWidth>label.clientWidth,
-            height<=Math.ceil(parseFloat(style.lineHeight)),getComputedStyle(chevron,'::after').flexShrink,
+            height<=Math.ceil(parseFloat(style.lineHeight)),getComputedStyle(chevron).flexShrink,
             right<=node.closest('#thread').getBoundingClientRect().right];
         }),['nowrap','ellipsis',true,true,'0',true]);
+        await checkDisclosure(row);
         await label.hover();
         await tooltip.getByText(full,{exact:true}).waitFor();
       }
     }
     await runningRow.locator('.am-tool-timer').waitFor();
     await searchRow.press('Enter');
+    await checkDisclosure(searchRow);
     assert.equal(await searchRow.locator('..').locator('pre').textContent(),fileQuery);
     await searchRow.press('Enter');
     await runningRow.press('Enter');
+    await checkDisclosure(runningRow);
     const expandedCommand=runningRow.locator('..').locator('.am-tool > summary');
     await expandedCommand.press('Enter');
     assert.equal(await expandedCommand.locator('..').locator('pre').textContent(),command);
@@ -493,11 +515,10 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.evaluate(()=>window.messengerRefresh());
     await thread.locator('.am-tool pre').filter({hasText:/^Папка проекта$/}).waitFor({state:'attached'});
     assert.deepEqual(await rendered(),reference);
-    if(process.env.SCREENSHOT_DIR){
-      const block=thread.locator('.am-tool-group').last();
-      if(!await block.evaluate(n=>n.open))await block.locator(':scope > summary').click();
-      await block.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'matching-steps.png')});
-    }
+    const matchingSteps=thread.locator('.am-tool-group').last();
+    if(!await matchingSteps.evaluate(n=>n.open))await matchingSteps.locator(':scope > summary').click();
+    for(const row of await matchingSteps.locator('summary.am-action-label').all())await checkDisclosure(row);
+    if(process.env.SCREENSHOT_DIR)await matchingSteps.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'matching-steps.png')});
     // A standalone confirmed read has one disclosure, like a cloud tool.
     chatFeed={task:{...task,agent:'local',state:'done',updated_at:at(25)},items:[
       items[0],openCommand('runner','OpenCode 1.19.6',''),harnessStep('local:harness:1:read'),

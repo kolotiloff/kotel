@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-17 — T-510 — Measure request cost and align activity rows
+
+Codex, draft #406. [Worker measurements](reports/2026-12-17-t510-request-cost.md) cover request duration, reported reasoning usage and private verification trials. [Timeout checks](reports/2026-12-17-t510-child-timeout.md) cover verified survivors after a Unix shell exits. Chat rows now share a centered disclosure and compact spacing. The Go suite passed before the UI edit. Rechecked vet, local UI race tests and browser fixtures after the edit. No release.
+
 ## 2026-12-16 — T-510 — Separate incorrect checks from implementation bugs
 
 Codex, draft #406. [Counterexample study](reports/2026-12-16-t510-counterexamples.md) compared 20 continuations and nine fresh runs. Two assisted runs are excluded from unaided comparisons. Retain the current prompts, track long generations and bound private resource checks. Native project check passed. No release.

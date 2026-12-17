@@ -342,7 +342,7 @@ window.kotelWindowReady=(async () => {
       row.setAttribute('aria-expanded','false');
       row.showHarness=open;
       const arrow=el('span',undefined,'am-harness-arrow');
-      arrow.append(svgIcon(['M9 6l6 6-6 6']));
+      arrow.append(rightChevron());
       arrow.addEventListener('click',event=>{event.stopPropagation();open(true);});
       row.append(arrow);
     }
@@ -6658,6 +6658,15 @@ window.kotelWindowReady=(async () => {
       pre.append(style?el('span',value,'am-syntax-'+style):value);
     }
   }
+  function rightChevron(){
+    return svgIcon(['M9 6l6 6-6 6']);
+  }
+  function activityChevron(){
+    const arrow=rightChevron();
+    arrow.setAttribute('viewBox','4 4 16 16');
+    arrow.classList.add('am-activity-chevron');
+    return arrow;
+  }
   function toolLine(it,action){
     const isShell=action.shell??isCommandTool((it.title||'').toLowerCase());
     const icon=actionIcon(action.kind);
@@ -6668,6 +6677,7 @@ window.kotelWindowReady=(async () => {
     label.append(icon,el('span',action.label,'am-tool-name am-activity-caption'));
     row.append(label);
     if(detail){
+      label.append(activityChevron());
       const body=el('pre',detail);
       row.append(body);
       if(isShell)row.addEventListener('toggle',function showSyntax(){
@@ -7460,7 +7470,7 @@ window.kotelWindowReady=(async () => {
           old.dataset.tooltip=child.dataset.tooltip;
           const icon=old.firstElementChild,newIcon=child.firstElementChild;
           if(!icon.isEqualNode(newIcon))icon.replaceWith(newIcon);
-          const heading=old.lastElementChild,updated=child.lastElementChild;
+          const heading=old.querySelector('.am-tool-group-title'),updated=child.querySelector('.am-tool-group-title');
           const title=heading.firstElementChild,newTitle=updated.firstElementChild;
           title.className=newTitle.className;
           if(title.textContent!==newTitle.textContent){
@@ -7771,6 +7781,7 @@ window.kotelWindowReady=(async () => {
           summary.className='am-tool-group-label';
           summary.dataset.tooltip=liveCommand&&phase?.runner?phase.source||'':'';
           summary.append(icon,heading);
+          if(lines.length)summary.append(activityChevron());
           box.append(summary);
           if(lines.length){
             const steps=el('div',undefined,'am-tool-group-steps');
@@ -7932,7 +7943,7 @@ window.kotelWindowReady=(async () => {
       const steps=el('div',undefined,'am-work-history-steps');
       const summary=el('summary');
       const duration=Number.isFinite(work.duration)?commandElapsed(0,work.duration):'';
-      summary.textContent=tr('Ход работы')+(duration?' '+duration:'');
+      summary.append(tr('Ход работы')+(duration?' '+duration:''),activityChevron());
       steps.append(...host.children);
       details.append(summary,steps);
       host.append(details);

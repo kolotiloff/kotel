@@ -22,6 +22,8 @@ func (m *sessionMetrics) include(st StepTelemetry) {
 	m.total.PromptTokens += st.PromptTokens
 	m.total.CachedTokens += st.CachedTokens
 	m.total.CompletionTokens += st.OutputTokens
+	m.total.ReasoningTokens += st.ReasoningTokens
+	m.total.RequestMs += st.RequestMs
 	if st.TokensPerSec > 0 {
 		m.speedSum += st.TokensPerSec
 		m.speedCount++
@@ -37,6 +39,7 @@ func cachePercent(cached, prompt int64) float64 {
 
 func (m *sessionMetrics) observe(u UsageMetrics, action string, history []Message, skillBytes, window int) (StepTelemetry, *TaskTelemetry) {
 	st := StepTelemetry{
+		ReasoningTokens: u.ReasoningTokens, RequestMs: u.RequestMs,
 		AgentMs: u.AgentMs, RoundTripMs: u.RoundTripMs,
 		Step: len(m.steps) + 1, Action: action, TokensPerSec: u.TokensPerSec, TTFTMs: u.TTFTMs,
 		PromptTokens: u.PromptTokens, CachedTokens: u.CachedTokens, OutputTokens: u.CompletionTokens,
@@ -50,6 +53,7 @@ func (m *sessionMetrics) observe(u UsageMetrics, action string, history []Messag
 	}
 	used := u.PromptTokens + u.CompletionTokens
 	return st, &TaskTelemetry{
+		ReasoningTokens: m.total.ReasoningTokens, RequestMs: m.total.RequestMs,
 		TokensPerSec: u.TokensPerSec, AvgTokensPerSec: avg, TTFTMs: u.TTFTMs, Calls: len(m.steps),
 		CacheHitPercent: cachePercent(m.total.CachedTokens, m.total.PromptTokens),
 		PromptTokens:    m.total.PromptTokens, CachedTokens: m.total.CachedTokens, OutputTokens: m.total.CompletionTokens,
