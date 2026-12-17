@@ -2320,3 +2320,7 @@ Use the same command labels and highlighting as cloud tools. Keep per-action mea
 ## D-525 — Allow an explicit text-only report after verification (T-510)
 
 2026-12-16. Offer built-in coordinator workers a separate `report_answer` tool with a single required text field. Retain that choice in model history during review. Reject extra fields before submission and use the same validation, receipt and terminal handling as `report`. Leave ordinary reports available for requested details, evidence and attachments. The model must choose what to submit after verification. Never strip fields, replay a submission or send a draft automatically. [Trials](reports/2026-12-16-t510-exact-replies.md) show gains in format compliance and unresolved latency.
+
+## D-526 — Prompt a worker to isolate contradictory checks (T-510)
+
+2026-12-16. When a POSIX worker runs inline Python followed by a test and receives a standard-input traceback with a zero shell exit, offer one reminder between edits. Ask for independent verification of the first failing example and preserve the requested report format. Do not infer a command failure from text, alter the raw journal or grant test credit. Other progress reminders take priority. [Acceptance](reports/2026-12-16-t510-conflicting-checks.md) supports the narrow recovery case. The end-to-end runs still show unresolved speed and correctness issues.

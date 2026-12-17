@@ -266,3 +266,114 @@ func TestRecoveryHintRespectsBudget(t *testing.T) {
 		t.Fatalf("missing recovery hint after budget warning: %q", hint)
 	}
 }
+
+func TestMixedVerificationReminder(t *testing.T) {
+	const script = "python3 -B - <<'PY'\nassert False\nPY\npython3 -B tests.py"
+	const trace = "Traceback (most recent call last):\n  File \"<stdin>\", line 1, in <module>\nAssertionError\nok\n"
+	profile := EffortProfile{MaxSteps: 20}
+	goodExit := ToolOutcome{Summary: script, Output: trace, Detail: "local:exec:0"}
+	hint := func(p *commandProgress, step int, out ToolOutcome) string {
+		return p.reminder(step, profile, out, false, 0)
+	}
+	worker := commandProgress{workerReport: true}
+	p := worker
+	got := hint(&p, 2, goodExit)
+	if runtime.GOOS == "windows" {
+		if got != "" {
+			t.Fatal("POSIX shell advice on Windows")
+		}
+		return
+	}
+	if !strings.Contains(got, "first failing example") || !strings.Contains(got, "independently") || hint(&p, 3, goodExit) != "" {
+		t.Fatalf("expected one isolation reminder, got %q", got)
+	}
+	if got := hint(&commandProgress{}, 2, goodExit); got != "" {
+		t.Fatal("unexpected chat reminder", got)
+	}
+	p = worker
+	if got := hint(&p, 17, goodExit); !strings.Contains(got, "Three steps") {
+		t.Fatal("step budget lost priority", got)
+	}
+	for name, out := range map[string]ToolOutcome{
+		"interpreter option": {Summary: strings.Replace(script, "-B", "-c", 1), Output: trace, Detail: "local:exec:0"},
+		"truncated":          {Summary: script, Output: trace + strings.Repeat("x", maxCommandOutBytes), Detail: "local:exec:0"},
+		"no exit":            {Summary: script, Output: trace},
+		"failed":             {Summary: script, Output: trace, Detail: "local:exec:1", IsError: true},
+		"incomplete":         {Summary: script, Output: "Traceback", Detail: "local:exec:0"},
+		"ordinary":           {Summary: script, Output: "ok\n", Detail: "local:exec:0"},
+		"example":            {Summary: "cat example.log\npython3 tests.py", Output: trace, Detail: "local:exec:0"},
+		"literal":            {Summary: strings.Replace(script, "assert False", "print('Traceback (most recent call last):')", 1), Output: trace, Detail: "local:exec:0"},
+		"single":             {Summary: strings.Split(script, "\nPY")[0] + "\nPY", Output: trace, Detail: "local:exec:0"},
+		"not a check":        {Summary: strings.Replace(script, "tests.py", "convert.py", 1), Output: trace, Detail: "local:exec:0"},
+		"multiple":           {Summary: script + "\necho done", Output: trace, Detail: "local:exec:0"},
+	} {
+		p = worker
+		if got := hint(&p, 1, out); got != "" {
+			t.Errorf("%s: spurious hint %q", name, got)
+		}
+	}
+	// Keep the exit and verification evidence independent of advice.
+	r := reviewTracker{enabled: true, requireTests: true, dirtySinceEdit: true, maxReminders: 1}
+	b, _ := json.Marshal(commandInput{Command: script})
+	r.ObserveTool("run_command", string(b), goodExit)
+	if r.ranCheckAfter || len(r.failedChecks) != 0 {
+		t.Fatal("unexpected verification credit or failure")
+	}
+}
+
+func TestMixedCheckKeepsShellEvidence(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX here-document")
+	}
+	root := t.TempDir()
+	bin := t.TempDir()
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	// Stand in for the interpreter so this test needs only the native shell.
+	script := `#!/bin/sh
+if [ "$1" = - ]; then
+ printf '%s\n' 'Traceback (most recent call last):' '  File "<stdin>", line 1, in <module>' AssertionError >&2
+ exit 1
+fi
+echo ok
+`
+	if err := os.WriteFile(filepath.Join(bin, "python3"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	log := filepath.Join(t.TempDir(), "journal")
+	args, _ := json.Marshal(commandInput{Command: "python3 - <<'END'\nassert False\nEND\npython3 tests.py"})
+	client := &scriptedClient{turns: []ChatResult{
+		{ToolCalls: []ToolCall{{ID: "compound", Type: "function", Function: ToolFunction{Name: "run_command", Arguments: string(args)}}}},
+		{ToolCalls: []ToolCall{{ID: "final", Type: "function", Function: ToolFunction{Name: "report", Arguments: `{"text":"Unresolved check"}`}}}},
+	}}
+	var status string
+	_, err := Run(context.Background(), RunOptions{
+		Snapshot: TaskSnapshot{Endpoint: EndpointConfig{Model: "mock-model"}}, FullAccess: true, InitialUser: "Check", Workspace: root, JournalPath: log, Client: client, SkillRoots: []string{root}, Sink: &countingReportSink{},
+		Emit: func(e Event) {
+			if e.Type == "command_end" {
+				status = e.Description
+			}
+		},
+	})
+	if err != nil || len(client.calls) != 2 || status != "local:exec:0" {
+		t.Fatalf("status=%q calls=%d err=%v", status, len(client.calls), err)
+	}
+	msgs := client.calls[1].Messages
+	feedback := msgs[len(msgs)-1].Content
+	data, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		var e JournalEntry
+		if err := json.Unmarshal([]byte(line), &e); err != nil {
+			t.Fatal(err)
+		}
+		if e.Kind == "tool_result" && e.CallID == "compound" {
+			if e.Err != "" || !strings.HasSuffix(e.Output, "AssertionError\nok\n") || !strings.HasPrefix(feedback, e.Output+"\n\n[Kotel: A later command") {
+				t.Fatalf("evidence=%+v feedback=%q", e, feedback)
+			}
+			return
+		}
+	}
+	t.Fatal("missing shell result")
+}

@@ -1,6 +1,10 @@
 package localagent
 
-import "strings"
+import (
+	"regexp"
+	"runtime"
+	"strings"
+)
 
 // Similar commands can be useful independent checks. Compare complete
 // results across turns, never displayed command prefixes. A reminder
@@ -9,6 +13,7 @@ type commandProgress struct {
 	workerReport            bool
 	timeoutStep, failedStep int
 	recoveryShown           bool
+	mixedShown              bool
 	last                    string
 	turns, lastStep         int
 	reminded, budgetShown   bool
@@ -22,6 +27,13 @@ func (p *commandProgress) reminder(step int, profile EffortProfile, result ToolO
 	}
 	if advanced && turns > 1 && turns == profile.MaxRepeats-1 && result.failedCommandExit() {
 		return "Another identical error will stop the run. Inspect actual values without reasserting the same expectation. Verify the requirement and report any unresolved mismatch honestly."
+	}
+	// A compound shell can exit successfully after an earlier check failed.
+	// Keep the result and review state unchanged. Only prompt the worker
+	// once between edits, without claiming that a traceback proves failure.
+	if p.workerReport && !p.mixedShown && mixedPythonCheck(result) {
+		p.mixedShown = true
+		return "A later command can hide an earlier failure. Check just the first failing example independently against the task in a short, separate call. Verify any fix. Use report_answer for exact replies and report for requested details or unresolved errors."
 	}
 	return ""
 }
@@ -82,6 +94,32 @@ func (p *commandProgress) observe(step, limit int, result ToolOutcome) string {
 		}
 	}
 	return ""
+}
+
+var inlinePython = regexp.MustCompile(`^python3?(?: +-[BEISsu]+)* +- *$`)
+var stdinTrace = regexp.MustCompile(`(?m)^Traceback \(most recent call last\):\n  File "<stdin>", line [0-9]+, in `)
+
+// Recognize a literal Python here-document followed by a separate test.
+// Skip literal traceback examples and truncated output. This is advisory.
+func mixedPythonCheck(result ToolOutcome) bool {
+	if runtime.GOOS == "windows" || result.IsError || result.Detail != "local:exec:0" || len(result.Output) >= maxCommandOutBytes {
+		return false
+	}
+	if !strings.Contains(result.Output, "Traceback (most recent call last):") || !stdinTrace.MatchString(result.Output) {
+		return false
+	}
+	command := strings.TrimSpace(result.Summary)
+	first, rest, ok := strings.Cut(command, "\n")
+	pre, marker, found := strings.Cut(first, "<<")
+	if !ok || !found || !inlinePython.MatchString(pre) || !reviewHereDoc.MatchString(marker) || strings.Contains(command, "Traceback") {
+		return false
+	}
+	_, last, closed := strings.Cut(rest, "\n"+strings.Trim(marker, " '")+"\n")
+	if !closed || len(reviewSuccessChain(last)) != 1 {
+		return false
+	}
+	check, _ := reviewCommand(last)
+	return check
 }
 
 // toolFailureStreak counts identical failures across turns for the loop guard
