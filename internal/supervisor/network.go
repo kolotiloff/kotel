@@ -3,6 +3,7 @@ package supervisor
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -11,6 +12,7 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/broker"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/journal"
+	"github.com/kolotiloff/agent-messenger/internal/localagent"
 )
 
 // networkInterval is how often the client sends its task messages and reads
@@ -24,14 +26,22 @@ const networkStreamInterval = 350 * time.Millisecond
 const peersEvery = 5
 
 type netState struct {
-	rosterMu sync.Mutex
-	mu       sync.Mutex
-	problem  string
-	broker   string
-	round    int
+	rosterMu         sync.Mutex
+	firstRosterUntil time.Time // guarded by rosterMu
+	mu               sync.Mutex
+	problem          string
+	listProblem      string
+	listNetwork      broker.Network
+	broker           string
+	round            int
 	// fullNoted are mailboxes already reported as full, so the journal does
 	// not repeat the same line every round (T-174).
 	fullNoted map[string]bool
+	// Owned only by runNetwork. Nested sends share one package budget.
+	yieldedPart  bool
+	uploadDone   chan partReceipt
+	uploadActive bool
+	fullUploads  []string
 }
 
 func firstProblem(parts ...string) string {
@@ -63,6 +73,35 @@ func (s *Supervisor) setNetworkProblem(p string) {
 	}
 }
 
+// A catalog refusal can persist across many successful inbox exchanges.
+// Keep its warning until a catalog refresh succeeds on the same network.
+func (s *Supervisor) taskListProblem() string {
+	n, ok := s.server.Network()
+	s.net.mu.Lock()
+	defer s.net.mu.Unlock()
+	if ok && n == s.net.listNetwork {
+		return s.net.listProblem
+	}
+	return ""
+}
+
+func (s *Supervisor) setTaskListProblem(n broker.Network, p string) {
+	s.net.mu.Lock()
+	old := s.net.listProblem
+	if n != s.net.listNetwork {
+		old = ""
+	}
+	s.net.listNetwork, s.net.listProblem = n, p
+	s.net.mu.Unlock()
+	if p != old {
+		if p == "" {
+			journal.Printf("task list: problem cleared")
+		} else {
+			journal.Printf("task list: problem: %s", p)
+		}
+	}
+}
+
 // peerName is the name of another computer of the network for the
 // journal, or a short form of its id.
 func (s *Supervisor) peerName(id string) string {
@@ -81,6 +120,15 @@ func (s *Supervisor) peerName(id string) string {
 
 // runNetwork exchanges task messages with the network until ctx ends.
 func (s *Supervisor) runNetwork(ctx context.Context, interval time.Duration) {
+	// Only the network loop selects rows and applies receipts. One package
+	// HTTP request can wait independently of control sends and the inbox.
+	s.net.uploadDone = make(chan partReceipt, 1)
+	defer func() {
+		if s.net.uploadActive {
+			s.finishPart(<-s.net.uploadDone)
+		}
+		s.net.uploadDone = nil
+	}()
 	regular := time.NewTicker(interval)
 	defer regular.Stop()
 	stream := time.NewTicker(networkStreamInterval)
@@ -158,18 +206,69 @@ func (s *Supervisor) runNetwork(ctx context.Context, interval time.Duration) {
 	}()
 
 	if s.server != nil {
+		// The first presence report can arrive a full interval after startup.
+		// Until then a remembered peer may have no age at all.
+		s.net.rosterMu.Lock()
+		s.net.firstRosterUntil = time.Now().Add(broker.PresenceInterval + networkInterval)
+		s.net.rosterMu.Unlock()
 		rosterCtx, cancel := context.WithCancel(ctx)
 		watchDone.Add(1)
 		go func() { defer watchDone.Done(); s.watchRoster(rosterCtx, networkInterval*peersEvery) }()
 		defer cancel()
 	}
+	handleWatch := func(result watchResult) {
+		err := result.err
+		inboxReady = nil
+		if errors.Is(err, broker.ErrNoInboxWatch) {
+			// A broker can be upgraded without changing this network.
+			retryWatchAt = time.Now().Add(time.Minute)
+		}
+		if err != nil {
+			// Ordinary polling continues after a watch error. Transient
+			// failures retry the watch on the next regular round.
+			return
+		}
+		var acknowledge broker.Network
+		if current, ok := s.server.Network(); ok && current == watched {
+			var problem string
+			if len(result.messages) == 0 {
+				problem = s.exchangeNetworkMessages(ctx, current)
+			} else {
+				problem = s.applyInbox(ctx, current, result.messages)
+				if problem == "" {
+					acknowledge = current
+					problem = s.sendNetworkReplies(ctx, current, "")
+				}
+			}
+			s.setNetworkProblem(problem)
+		}
+		// A failing apply must not spin on the same durable message.
+		if s.networkProblem() == "" {
+			refreshWatch(acknowledge)
+		}
+	}
 	streaming := fullRound()
 	refreshWatch(broker.Network{})
 	for {
+		// After an upload, consume an already buffered reply before
+		// another tick or wake can start a second long upload.
+		yielded := s.net.yieldedPart
+		s.net.yieldedPart = false
+		if yielded && ctx.Err() == nil {
+			select {
+			case result := <-inboxReady:
+				handleWatch(result)
+				continue
+			default:
+			}
+		}
 		select {
 		case <-ctx.Done():
 			return
+		case result := <-s.net.uploadDone:
+			s.finishPart(result)
 		case <-regular.C:
+			s.net.fullUploads = nil
 			streaming = fullRound()
 			refreshWatch(broker.Network{})
 		case <-s.networkWake:
@@ -185,35 +284,7 @@ func (s *Supervisor) runNetwork(ctx context.Context, interval time.Duration) {
 				}
 			}
 		case result := <-inboxReady:
-			err := result.err
-			inboxReady = nil
-			if errors.Is(err, broker.ErrNoInboxWatch) {
-				// A broker can be upgraded without changing this network.
-				retryWatchAt = time.Now().Add(time.Minute)
-			}
-			if err != nil {
-				// Ordinary polling continues after a watch error. Transient
-				// failures retry the watch on the next regular round.
-				continue
-			}
-			var acknowledge broker.Network
-			if current, ok := s.server.Network(); ok && current == watched {
-				var problem string
-				if len(result.messages) == 0 {
-					problem = s.exchangeNetworkMessages(ctx, current)
-				} else {
-					problem = s.applyInbox(ctx, current, result.messages)
-					if problem == "" {
-						acknowledge = current
-						problem = s.sendNetworkReplies(ctx, current, "")
-					}
-				}
-				s.setNetworkProblem(problem)
-			}
-			// A failing apply must not spin on the same durable message.
-			if s.networkProblem() == "" {
-				refreshWatch(acknowledge)
-			}
+			handleWatch(result)
 		case <-stream.C:
 			if !streaming {
 				continue
@@ -245,6 +316,7 @@ func (s *Supervisor) runNetwork(ctx context.Context, interval time.Duration) {
 // a delivery retry the broker and the receiver deduplicate, never a second
 // start, answer or cancel.
 func (s *Supervisor) networkRound(ctx context.Context) {
+	s.net.yieldedPart = false
 	if s.server == nil {
 		s.setNetworkProblem(s.answerUpdateRequests(""))
 		return
@@ -280,9 +352,7 @@ func (s *Supervisor) networkRound(ctx context.Context) {
 	}
 	problem := s.exchangeNetworkMessages(ctx, n)
 	if refresh {
-		if p := s.shareTasks(ctx, n); problem == "" {
-			problem = p
-		}
+		problem = firstProblem(problem, s.shareTasks(ctx, n))
 	}
 	s.setNetworkProblem(problem)
 }
@@ -311,7 +381,16 @@ func (s *Supervisor) watchRoster(ctx context.Context, period time.Duration) {
 }
 
 func (s *Supervisor) noteContact() {
-	if kind, err := s.store.NoteNetworkContact(time.Now()); err == nil && kind != "" {
+	now := time.Now()
+	s.net.rosterMu.Lock()
+	waiting := now.Before(s.net.firstRosterUntil)
+	s.net.rosterMu.Unlock()
+	if waiting {
+		// Do not extend a planned restart's independent deadline.
+		_ = s.store.CheckExpiredMacUpdateRestart(now)
+		return
+	}
+	if kind, err := s.store.NoteNetworkContact(now); err == nil && kind != "" {
 		journal.Printf("network: %s", kind)
 	}
 }
@@ -329,7 +408,14 @@ func (s *Supervisor) refreshRoster(n broker.Network) error {
 	for _, p := range s.server.Status().Peers {
 		np := core.NetPeer{ID: p.ID, Name: p.Name, Host: p.Host, Age: p.Age, ContactAge: p.ContactAge, Version: p.Version, Computer: p.Computer, UpdatePending: p.UpdatePending, UpdateRequestID: p.UpdateRequestID}
 		if r := p.Ready; r != nil {
-			np.Ready = &core.NetReady{Accept: r.Accept, Projects: r.Projects, LauncherDisabled: r.LauncherDisabled, SharedHistory: r.SharedHistory, SharedReports: r.SharedReports}
+			np.Ready = &core.NetReady{WorkspaceTools: r.WorkspaceTools, Accept: r.Accept, Projects: r.Projects, LauncherDisabled: r.LauncherDisabled, SharedHistory: r.SharedHistory, SharedReports: r.SharedReports}
+			for _, m := range p.LocalModels {
+				if localagent.AllowsMyNetwork(localagent.NormalizeShareScope(m.ShareScope, m.Shared)) {
+					m.AgentIDs = nil
+					m.ActiveTasks, m.BusyQueue = 0, 0
+					np.Ready.SharedModels = append(np.Ready.SharedModels, m)
+				}
+			}
 		}
 		if o := p.Outbox; o != nil {
 			np.Outbox = &core.NetOutbox{Waiting: o.Waiting, OldestAge: o.OldestAge}
@@ -347,7 +433,7 @@ func (s *Supervisor) refreshRoster(n broker.Network) error {
 			}
 		}
 		for _, a := range p.Agents {
-			na := core.NetAgent{Agent: a.Agent, Running: a.Running, Waiting: a.Waiting, Models: a.Models, Authenticated: a.Authenticated}
+			na := core.NetAgent{Agent: a.Agent, Running: a.Running, Waiting: a.Waiting, Models: a.Models, Authenticated: a.Authenticated, SplitWorkspace: a.SplitWorkspace}
 			if l := a.Limit; l != nil {
 				na.Limit = &core.AgentLimit{State: l.State, UsedPercent: l.UsedPercent, Window: l.Window, ResetsAt: l.ResetsAt, ObservedAt: l.ObservedAt, Source: l.Source}
 				for _, w := range l.Windows {
@@ -362,7 +448,19 @@ func (s *Supervisor) refreshRoster(n broker.Network) error {
 	if now, ok := s.server.Network(); !ok || now != n {
 		return nil
 	}
-	return s.store.SetNetwork(n.BrokerID, n.Self, peers)
+	return s.recordRoster(n, peers)
+}
+
+// Called under rosterMu. One observed age (even stale) ends the startup
+// wait permanently. This never changes readiness or delivery decisions.
+func (s *Supervisor) recordRoster(n broker.Network, peers []core.NetPeer) error {
+	if err := s.store.SetNetwork(n.BrokerID, n.Self, peers); err != nil {
+		return err
+	}
+	if !s.net.firstRosterUntil.IsZero() && slices.ContainsFunc(peers, func(p core.NetPeer) bool { return p.Age >= 0 }) {
+		s.net.firstRosterUntil = time.Time{}
+	}
+	return nil
 }
 
 func (s *Supervisor) exchangeNetworkMessages(ctx context.Context, n broker.Network) string {
@@ -402,10 +500,14 @@ func (s *Supervisor) shareTasks(ctx context.Context, n broker.Network) string {
 }
 
 // An edit needs a fresh catalog without scheduling background history work.
-func (s *Supervisor) exchangeTaskLists(ctx context.Context, n broker.Network, maintainHistory bool) string {
+func (s *Supervisor) exchangeTaskLists(ctx context.Context, n broker.Network, maintainHistory bool) (sendProblem string) {
+	// Only failures sending queued messages during the poll affect streaming.
+	var listProblem string
+	defer func() { s.setTaskListProblem(n, listProblem) }()
 	mine, err := s.store.SharedTasks(time.Now().AddDate(0, 0, -sharedDays))
 	if err != nil {
-		return "список задач не читается: " + err.Error()
+		listProblem = "список задач не читается: " + err.Error()
+		return sendProblem
 	}
 	list := make([]broker.SharedTask, 0, len(mine))
 	for _, t := range mine {
@@ -413,7 +515,6 @@ func (s *Supervisor) exchangeTaskLists(ctx context.Context, n broker.Network, ma
 	}
 	var peers []broker.PeerTasks
 	fetch := func() { peers, err = s.server.ShareTasks(ctx, n, list) }
-	var sendProblem string
 	if maintainHistory {
 		sendProblem = s.duringNetworkPoll(ctx, n, fetch)
 	} else {
@@ -424,10 +525,12 @@ func (s *Supervisor) exchangeTaskLists(ctx context.Context, n broker.Network, ma
 	case errors.Is(err, broker.ErrNoSharedTasks), errors.Is(err, broker.ErrNetworkChanged):
 		return sendProblem
 	case err != nil:
-		return "общий список задач не получен: " + err.Error()
+		listProblem = "общий список задач не получен: " + err.Error()
+		return sendProblem
 	}
 	if err := s.store.RecordSharedTaskEdits(n.BrokerID, mine); err != nil {
-		return "права на изменение общих задач не записаны: " + err.Error()
+		listProblem = "права на изменение общих задач не записаны: " + err.Error()
+		return sendProblem
 	}
 	out := make([]core.NetPeerTasks, 0, len(peers))
 	for _, p := range peers {
@@ -438,7 +541,8 @@ func (s *Supervisor) exchangeTaskLists(ctx context.Context, n broker.Network, ma
 		out = append(out, pt)
 	}
 	if err := s.store.SetNetTasks(out); err != nil {
-		return "общий список задач не записан: " + err.Error()
+		listProblem = "общий список задач не записан: " + err.Error()
+		return sendProblem
 	}
 	if maintainHistory {
 		s.verifyRetainedChats(ctx, n)
@@ -509,6 +613,12 @@ func (s *Supervisor) sendOutbox(ctx context.Context, n broker.Network) string {
 }
 
 func (s *Supervisor) flushOutbox(ctx context.Context, n broker.Network, rounds int) string {
+	// A periodic fetch, its responses and the shared task list can each
+	// flush in the same turn. Re-arm the wake if a later poll consumed it.
+	if s.net.yieldedPart {
+		s.wakeTaskOutbox()
+		return ""
+	}
 	// A mailbox aimed at a computer that has left is not kept forever, and
 	// it does not stop this computer from reporting its agents (T-173, T-174).
 	if retired, recipients, err := s.store.ReleaseAbsentOutbox(time.Now()); err != nil {
@@ -520,13 +630,17 @@ func (s *Supervisor) flushOutbox(ctx context.Context, n broker.Network, rounds i
 	// go, each recipient's in order (audit 2026-11-09). Its messages are
 	// left out of the next batch, so however many wait for it, they never
 	// hold back the others (T-137).
-	var full []string
+	full := slices.Clone(s.net.fullUploads)
 	problem := ""
 	for round := 0; round < rounds; round++ {
 		const batchSize = broker.SendBatchLimit
 		pending, more, err := s.store.NetDeliveryTurn(n.BrokerID, batchSize, full)
 		if err != nil {
 			return "очередь сообщений не читается: " + err.Error()
+		}
+		if s.net.uploadActive {
+			pending = core.DuringPackageUpload(pending)
+			more = false // the receipt will wake the next package turn
 		}
 		if len(pending) == 0 {
 			return problem
@@ -538,61 +652,37 @@ func (s *Supervisor) flushOutbox(ctx context.Context, n broker.Network, rounds i
 				index++
 				continue
 			}
+			if m.IsPackagePart() && s.net.uploadDone != nil {
+				s.startPart(ctx, n, m)
+				return problem
+			}
 			messages := queuedForRecipient(pending[index:])
 			confirmed, err := s.server.SendQueued(ctx, n, m.To, messages)
 			for _, sent := range pending[index : index+confirmed] {
-				if desc, progress := core.NetDescribe(sent.Body); !progress {
-					journal.Printf("sent to %s: %s", s.peerName(sent.To), desc)
-				}
-				if saveErr := s.store.NetDeliverySent(sent); saveErr != nil {
-					return "очередь сообщений не обновлена: " + saveErr.Error()
+				if p := s.recordDelivery(sent, nil); p != "" {
+					return p
 				}
 			}
-			if confirmed > 0 {
-				s.net.mu.Lock()
-				delete(s.net.fullNoted, m.To)
-				s.net.mu.Unlock()
-				index += confirmed
-			}
+			index += confirmed
 			if err == nil {
 				continue
 			}
+			if errors.Is(err, broker.ErrNetworkChanged) {
+				return ""
+			}
 			m = pending[index]
 			index++
-			desc, _ := core.NetDescribe(m.Body)
-			switch {
-			case errors.Is(err, broker.ErrRecipient), errors.Is(err, broker.ErrBadMessage):
-				// Sending it again now cannot help: a reply about another
-				// computer's task waits for that computer (T-146); anything
-				// else is dropped, never retried.
-				journal.Printf("not delivered (a task reply waits for that computer, anything else is dropped): to %s: %s: %v", s.peerName(m.To), desc, err)
-				err = s.store.NetDeliveryRefused(m)
-			case errors.Is(err, broker.ErrNetworkChanged):
-				return ""
-			case errors.Is(err, broker.ErrMailboxFull):
-				s.net.mu.Lock()
-				if s.net.fullNoted == nil {
-					s.net.fullNoted = map[string]bool{}
-				}
-				first := !s.net.fullNoted[m.To]
-				s.net.fullNoted[m.To] = true
-				s.net.mu.Unlock()
-				if first {
-					journal.Printf("mailbox of %s is full; its messages wait, first: %s", s.peerName(m.To), desc)
-				}
+			p := s.recordDelivery(m, err)
+			if errors.Is(err, broker.ErrMailboxFull) {
 				full = append(full, m.To)
 				fullNow = true
-				problem = "задачи не отправлены: " + err.Error()
-				continue
-			default:
-				journal.Printf("send failed, kept for the next round: to %s: %s: %v", s.peerName(m.To), desc, err)
-				return "задачи не отправлены: " + err.Error()
-			}
-			if err != nil {
-				return "очередь сообщений не обновлена: " + err.Error()
+				problem = p
+			} else if p != "" {
+				return p
 			}
 		}
 		if more && !fullNow {
+			s.net.yieldedPart = true
 			// Yield to the inbox and wakes between chunks. Keep the sole sender
 			// and do not spin on a full or failed mailbox.
 			if problem == "" {
@@ -622,7 +712,7 @@ func queuedForRecipient(pending []core.NetOutgoing) []broker.OutgoingMessage {
 	var batch []broker.OutgoingMessage
 	bytes := 0
 	for _, m := range pending {
-		if m.To != pending[0].To || len(batch) == broker.SendBatchLimit {
+		if m.To != pending[0].To || len(batch) == broker.SendBatchLimit || len(batch) > 0 && m.IsPackagePart() {
 			break
 		}
 		bytes += len(m.OpID) + len(m.Body) + 64
@@ -710,6 +800,12 @@ func (s *Supervisor) applyInbox(ctx context.Context, n broker.Network, messages 
 			continue
 		}
 		if desc, progress := core.NetDescribe(m.Body); !progress {
+			if strings.HasPrefix(desc, "agent_version ") || strings.HasPrefix(desc, "agent_version_request ") {
+				if held, local, ok := m.DeliveryTiming(); ok && held <= 2*time.Minute && local <= 2*time.Minute {
+					// Older brokers round enqueue times down to a second.
+					desc += fmt.Sprintf(" broker wait <=%dms local inbox %dms", held.Milliseconds()+1, local.Milliseconds())
+				}
+			}
 			journal.Printf("received from %s: %s", s.peerName(m.From), desc)
 		}
 		if err := s.store.ApplyNet(n.BrokerID, core.NetIncoming{Seq: m.Seq, From: m.From, OpID: m.OpID, Body: m.Body}); err != nil {
@@ -731,13 +827,88 @@ func (s *Supervisor) applyInbox(ctx context.Context, n broker.Network, messages 
 	// requester. Coalesce the batch. A failed refresh must not delay a
 	// durable reply until the following periodic publication succeeds.
 	if refreshTasks {
-		if problem := s.exchangeTaskLists(ctx, n, false); problem != "" {
-			journal.Printf("task edit catalog refresh: %s", problem)
-		}
+		s.exchangeTaskLists(ctx, n, false)
 	}
 	if messages[len(messages)-1].Seq > cursor {
 		s.wakeTaskDispatch()
 		s.notifyWindowChanges()
+	}
+	return ""
+}
+
+type partReceipt struct {
+	network broker.Network
+	message core.NetOutgoing
+	err     error
+}
+
+func (s *Supervisor) startPart(ctx context.Context, n broker.Network, m core.NetOutgoing) {
+	done := s.net.uploadDone
+	s.net.uploadActive = true
+	go func() {
+		done <- partReceipt{n, m, s.server.Send(ctx, n, m.To, m.OpID, m.Body)}
+	}()
+}
+
+func (s *Supervisor) finishPart(r partReceipt) {
+	s.net.uploadActive = false
+	if errors.Is(r.err, broker.ErrNetworkChanged) {
+		return
+	}
+	current, ok := s.server.Network()
+	if !ok || current != r.network {
+		return
+	}
+	if problem := s.recordDelivery(r.message, r.err); problem != "" {
+		s.setNetworkProblem(problem)
+		if errors.Is(r.err, broker.ErrMailboxFull) {
+			// Leave this recipient out until the regular tick, and let
+			// other computers continue immediately.
+			s.net.fullUploads = append(s.net.fullUploads, r.message.To)
+			s.wakeTaskOutbox()
+		}
+		return
+	}
+	s.net.yieldedPart = true
+	s.wakeTaskOutbox()
+}
+
+// Only confirmed operations leave the durable queue. An ambiguous transport
+// error retains the operation ID for the broker's normal replay protection.
+func (s *Supervisor) recordDelivery(m core.NetOutgoing, err error) string {
+	switch {
+	case err == nil:
+		if desc, progress := core.NetDescribe(m.Body); !progress {
+			journal.Printf("sent to %s: %s", s.peerName(m.To), desc)
+		}
+		err = s.store.NetDeliverySent(m)
+		s.net.mu.Lock()
+		delete(s.net.fullNoted, m.To)
+		s.net.mu.Unlock()
+	case errors.Is(err, broker.ErrRecipient), errors.Is(err, broker.ErrBadMessage):
+		desc, _ := core.NetDescribe(m.Body)
+		journal.Printf("not delivered (a task reply waits for that computer, anything else is dropped): to %s: %s: %v", s.peerName(m.To), desc, err)
+		err = s.store.NetDeliveryRefused(m)
+	case errors.Is(err, broker.ErrMailboxFull):
+		s.net.mu.Lock()
+		if s.net.fullNoted == nil {
+			s.net.fullNoted = map[string]bool{}
+		}
+		first := !s.net.fullNoted[m.To]
+		s.net.fullNoted[m.To] = true
+		s.net.mu.Unlock()
+		if first {
+			desc, _ := core.NetDescribe(m.Body)
+			journal.Printf("mailbox of %s is full; its messages wait, first: %s", s.peerName(m.To), desc)
+		}
+		return "задачи не отправлены: " + err.Error()
+	default:
+		desc, _ := core.NetDescribe(m.Body)
+		journal.Printf("send failed, kept for the next round: to %s: %s: %v", s.peerName(m.To), desc, err)
+		return "задачи не отправлены: " + err.Error()
+	}
+	if err != nil {
+		return "очередь сообщений не обновлена: " + err.Error()
 	}
 	return ""
 }

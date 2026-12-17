@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -410,8 +411,8 @@ func (s *Store) RemoveComputerAgent(provider string) error {
 		if err != nil {
 			return err
 		}
-		var busy int
-		if err := tx.QueryRow(`SELECT COUNT(*) FROM tasks WHERE computer=? AND provider=? AND state IN ('running','waiting_coordinator','waiting_owner')`, computer, provider).Scan(&busy); err != nil {
+		busy, err := s.unfinishedAgentTasks(tx, computer, provider)
+		if err != nil {
 			return err
 		}
 		if busy > 0 {
@@ -426,4 +427,32 @@ func (s *Store) RemoveComputerAgent(provider string) error {
 		}
 		return nil
 	})
+}
+
+// Keep the catalog writer reserved while checking every project, including
+// those hidden from the sidebar. Any unreadable project blocks removal.
+func (s *Store) unfinishedAgentTasks(tx *sql.Tx, computer, provider string) (int, error) {
+	const count = `SELECT COUNT(*) FROM tasks WHERE computer=? AND provider=? AND state IN ('running','waiting_coordinator','waiting_owner')`
+	var total int
+	if s.split == nil {
+		err := tx.QueryRow(count, computer, provider).Scan(&total)
+		return total, err
+	}
+	ctx := context.Background()
+	files, err := splitProjectFiles(ctx, tx)
+	if err != nil {
+		return 0, err
+	}
+	for _, file := range files {
+		db, err := s.split.open(file)
+		if err != nil {
+			return 0, err
+		}
+		var n int
+		if err := db.QueryRowContext(ctx, count, computer, provider).Scan(&n); err != nil {
+			return 0, err
+		}
+		total += n
+	}
+	return total, nil
 }

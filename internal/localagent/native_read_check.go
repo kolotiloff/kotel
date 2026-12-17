@@ -78,7 +78,7 @@ func compareNativeReads(ctx context.Context, opts RunOptions, journal *SessionJo
 	}
 	emit(Event{Type: "command_start", Title: call, Text: title, Model: model})
 	var report strings.Builder
-	fmt.Fprintf(&report, "%s %s · %s · ctx %d\n", opts.Snapshot.Agent.Harness, opts.HarnessVersion, model, opts.Snapshot.Endpoint.ContextWindow)
+	fmt.Fprintf(&report, "%s %s, %s, ctx %d\n", opts.Snapshot.Agent.Harness, opts.HarnessVersion, model, opts.Snapshot.Endpoint.ContextWindow)
 	start := time.Now()
 	for i, marker := range []string{"LIME538", "JADE810", "DOVE673", "PINE205"} {
 		file := filepath.Join(work, "alpha.txt")
@@ -184,7 +184,7 @@ func runReadTrial(ctx context.Context, o RunOptions, direct bool) (RunResult, st
 		return r, "", false, err
 	}
 	cmd.Stdin = strings.NewReader(prompt)
-	answer, re, we := runHarnessProcess(ctx, cmd, h, func(step int, action string, d time.Duration) {
+	answer, re, we := runHarnessProcess(ctx, cmd, h, func(step int, action string, d time.Duration, _ string) {
 		if action == "read" {
 			read = true
 		}

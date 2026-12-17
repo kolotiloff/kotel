@@ -161,7 +161,7 @@ func waitingEvents(store *core.Store, project string, after int64) ([]core.TaskE
 	return events, err
 }
 
-var errWatchUpdateRestartOverdue = errors.New("planned Messenger restart deadline expired")
+var errWatchUpdateRestartOverdue = errors.New("planned Kotel restart deadline expired")
 var errWatchProjectNotice = errors.New("a project notice is ready")
 
 func watchCoordinator(ctx context.Context, read func(context.Context, string, string, int64, int) ([]core.TaskEvent, int64, error), project string, after int64, out io.Writer, signals ...<-chan struct{}) error {

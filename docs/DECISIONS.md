@@ -2038,3 +2038,351 @@ Use Kotel for the Mac executable and bundle metadata, new feedback exports, diag
 ## D-460 — Keep the final harness outcome tied to the newest request (T-493)
 
 A streaming client can see the end marker and submit its next request before the proxy records usage. Keep the delivery path streaming. Record counters from every completed response while letting only the most recently started request set the final tool, reply and connection state. Verify request starts and usage observations independently, including a deliberately late older response after a success or an interruption.
+
+## D-461 — Keep upstream harnesses separate from cloud identities (T-504)
+
+Use the original Pi and Codex CLI packages with a temporary home per invocation. Select the local provider explicitly. The external runner retains its full-access eligibility check. Only its per-run loopback credential reaches the child. Forward the native Responses stream for Codex CLI and Chat Completions for Pi, with the same paired model lookup and single source of usage as the other local runners. Never fall back to a cloud model. Continue to develop one built-in Kotel Harness.
+
+## D-462 — Group local launches by model in the chat picker (T-505)
+
+Use the model endpoint as the visible group and keep the exact worker selector for delivery. Selecting a model uses Kotel Harness when available. Offer a third menu inside the specific built-in runner when it advertises multiple reasoning selectors. The compact layout opens one level at a time with a back button. Show settings for engines, models and harnesses in Models. Put Computers immediately after Projects, followed by Agents and Models. Keep external harness defaults independent. Bind a missing local pair on first send through the existing settings API. Retain saved limits, instructions, access flags and old task snapshots. A remote worker continues to own its available routes.
+
+In chat, select the workspace computer before the project. Filter models by source beside search. Selecting a shared endpoint changes only where the model runs. Show Kotel models first. Put the all-computers option first and select it for a general new task. Starting from a computer selects its own models and agents by default. Keep the filter available even with one source. Prefix the selected application and model with the source computer and a comma only for a separate model host. Omit the built-in harness in this compact label and show an external runner by name in parentheses. Retain the explicit runner in the picker and hint. Keep the agent limits default local and offer an opt-in overview grouped by computer. Do not add together account limits reported on different computers. Use the saved task binding to identify a separate model host in sidebar history. Do not infer it from the current agent profile.
+
+## D-463 — Separate model order, agent location and project execution (T-505, T-506)
+
+The source picker groups providers under the network name of each computer. Use the endpoint inventory order, independent of saved agent aliases, selected harness, load state and recent activity. The owner's default order uses insertion order. Save manual permutations by endpoint ID. Publish the owner's list in that order. A viewer can override a peer's order locally without changing the peer. New rows follow the saved rows. Changes to the list do not edit bindings or start models.
+
+The project computer retains its workspace, tools and access policy. The optional agent computer supplies a supported agent under its own sign-in. The first experimental adapter is Codex in a personal network. Sharing starts off. Require an explicit grant, compatible clients and fresh authenticated availability. Keep project tools on the worker and keep credentials on the agent host. Unsupported choices stay unavailable. Do not fall back to a different account.
+
+## D-464 — Choose a cloud account host independently of a project (T-506)
+
+The project computer owns the worker, receipt, files, commands and task history. The selected agent computer supplies a decision using its registered CLI and sign-in. Every provider has a separate, initially disabled My Network permission. Changing networks clears these grants. The host checks the exact CLI contract, authentication, model, limits and permission before a step and verifies availability again before returning the result. The coordinator resolves each computer independently and rejects ambiguous names. No automatic account substitution or retry of uncertain actions.
+
+Use native presence flags when available. With a broker that rejected those flags, query compatible peers through the authenticated model channel. Hints expire after 45 seconds and belong to one membership, machine and build. A hint cannot authorize execution. Keep the earlier client rejection path. Record each agent invocation and request round trip independently of the whole worker run. See [paired checks](reports/2026-12-15-t506-network-agents.md).
+
+## D-465 — One cloud sharing switch in My Network (T-506)
+
+Use one right-aligned switch in Permissions → My Network for the cloud agents of this computer. This replaces the individual switches in D-464. Save all supported provider grants in one transaction. Keep local model visibility independent so sharing an account cannot publish a private model or change team access.
+
+Preserve partial grants from existing clients until the owner changes them. Show the partial state and explain that the first click clears access and the next grants it to all supported providers. A new sign-in to a supported provider is covered when sharing is on. Keep readiness, version, quota and permission checks per provider. Changing networks still clears grants.
+
+## D-466 — Match harness work to model requests and keep recent activity (T-493)
+
+Keep CLI tool IDs in memory only. Match a result to its request and the occurrence of that tool within the request. Retain support for runners that omit IDs. Charge the request once in the disclosure even when tools finish out of order. Limit outstanding matches to 128. Keep up to 320 harness progress items per local run or remote task and prune 80 at a time. Retain separate limits for command boundaries and visible messages. Advance delivery sequence numbers across pruning and invalidate old window cursors.
+
+A coordinator that asked for a report must see an explicit failure if the built-in runner reaches its step budget or stops a loop. Preserve its partial summary. Keep ordinary direct-chat summaries, saved budgets and benchmark scoring unchanged.
+
+## D-467 — Explicit report attachments and headless shell scope (T-493)
+
+Use the existing preview reader and verified report delivery for up to four explicitly selected project images. Ordinary file references do not upload content. Coordinator-facing external runners can supply a final KOTEL_IMAGES line with a JSON list. Never interpret this line in owner chat or benchmark answers.
+
+For Qwen Code in a supervised project task with full access, request the shell explicitly. Its headless auto-edit mode otherwise excludes the tool. Keep safe mode and auto-edit. Standalone probes, read-only agents, restricted work, messenger-only tasks and benchmarks receive no shell grant. This updates the earlier shell decision for full-access project tasks only.
+
+## D-468 — Team inference for projects in a member network (T-507)
+
+Keep project ownership, tools, locks and reports on the requesting computer. A Team source supplies model responses or cloud decisions under its own sign-in and limits. The window requires explicit selection of another member's source. Existing Team task assignment rules continue to govern execution in someone else's project.
+
+Use membership-scoped device identities, authenticated gateways and a separate short-lived inventory and queue. A source cannot be a project target. Cloud sharing requires an independent local grant for the current membership. Local model sharing follows the owner's Team or combined scope. Do not export network proxies, account credentials, private model URLs or personal task history. Prompts and tool outputs cross the gateways and must be treated as shared with the provider. Recheck current access at the host and reject stale or mismatched routes.
+
+## D-469 — Available harnesses for a paired model (T-508)
+
+2026-12-15. A peer can offer installed runners for an enabled writable local Kotel profile on a model shared with My Network. The picker and coordinator use a stable opaque selector for each missing pair. Resolve the selector on the project computer when freezing a new task. Keep saved profiles, including disabled pairs, authoritative. Do not write convenience profiles, re-export another peer's endpoint or change an existing task.
+
+A 1.0.42 broker rejects the two newer runner names. Omit just those fields and recover them through the paired capability response for IDs already in the roster. Apply the same network, device, version and freshness checks as for workspace hints. This adds display information only. Never infer permissions or invent an agent from a hint.
+
+## D-470 — Keep version requests independent of package chunks (T-498)
+
+2026-12-15. Allow a read-only agent version request and its response to pass a package part in the same bounded turn as project traffic. Preserve the original order among non-package frames, keep one chunk moving, and stop at unknown frames and update barriers. Measure local queue departure separately from the complete round trip. See [paired acceptance](reports/2026-12-15-t508-paired-harnesses.md).
+
+## D-471 — Preserve supervision in private project trials (T-493)
+
+2026-12-15. A standalone task and an owner task have different tool profiles. Use a fixture-only task reader in the opt-in project check for an already supervised, full-access external runner. It exposes only the current exercise. Only the outer task can contact the owner. Do not expand access for ordinary tasks, benchmarks, read-only runs or unsupervised trials. Keep narrower tool lists experimental. See the [scheduler controls](reports/2026-12-15-t508-paired-harnesses.md#scheduler-repair-with-pc-1-inference).
+
+## D-472 — Share the package send budget across nested sends (T-498)
+
+2026-12-15. One network loop owns the sender. Once an upload yields, nested outbox flushes in that turn defer to the next wake. Give an already buffered inbox response priority on the next turn. Keep existing durable delivery, acknowledgements and full-mailbox behavior. Record receipt-to-reply processing for version requests on the answering peer's own clock, using optional duration metadata. Ignore negative or implausible durations. A clock difference between computers cannot measure transport latency.
+
+## D-473 — Report explicit command refusals separately (T-509)
+
+2026-12-15. Only a structured declined command status gives the declined label. Keep failed commands and nonzero exits as errors. Preserve slot correlation for multiple tool calls. Never publish raw command diagnostics from the CLI in response to a failure. An isolated, opt-in Windows check can report fixed diagnostic categories for one workspace echo. It cannot run setup, change user preferences or relax permissions.
+
+## D-474 — Keep verification failures visible within an edit (T-501)
+
+2026-12-15. When tests are required, retain the hash of each failed test or build command since the latest observed edit. A passing unrelated check cannot discharge it. An identical successful check clears that failure. Reset evidence when files change. Keep the existing reminder and step limits. Do not automatically replay commands or infer failure from unrecognized exit details.
+
+## D-475 — Check all project stores when disconnecting an agent (T-507)
+
+2026-12-15. Use the existing machine write transaction and validated project catalog to check unfinished work in each project database. Reject removal on a read failure or active or waiting task for the local agent. Retain the single-database path.
+
+## D-476 — Explain Windows shell failures without changing the machine (T-510)
+
+2026-12-15. If a Windows Codex CLI run records a failed shell command and no successful one, ask the installed CLI for Windows sandbox readiness once after the run. Use a clean home outside the project, remove the model key, allow three seconds and send only initialization and a status query. Attach a recognized setup or update state to the last failed step. Keep the CLI's answer, task result and tool counts unchanged. No probe on benchmark runs, explicit declines alone or successful commands. No automatic setup, elevated access or use of the owner's account. The probe describes the isolated environment. It cannot establish the reason for each exit.
+
+## D-477 — Separate task list synchronization, message delivery and server contact (T-498, T-510)
+
+2026-12-15. Keep the last catalog failure scoped to the network until another catalog exchange clears it. A successful mailbox poll cannot clear it. A failed catalog poll cannot suppress fast messaging. Preserve failures from actual sends during the poll. Validate private task summaries before publication and report only fixed error categories. Retain compatibility downgrades after explicit refusal of a valid list.
+
+If a presence connection ends with EOF, allow one authenticated read-only contact check within the remaining report deadline, capped at three seconds. On success show a stale roster warning and retain the previous snapshot and timestamp. Never resend the presence update to settle an ambiguous outcome. A failed contact check or revoked device still shows a connection failure.
+
+## D-478 — Measure path hints and independent checks separately (T-501, T-510)
+
+2026-12-15. Give Pi the project directory only for a managed Windows endpoint in ordinary owner tasks. Keep path hints out of benchmark prompts. The additional boundary-case instruction in diagnostic build 316 did not fix the missed case and increased work on the dependency problem. Retire it from the standard build. Keep the existing verification gates and step budget.
+
+## D-479 — Preserve the reason for a loop stop (T-510)
+
+2026-12-15. A Windows run tried different commands and stopped after three identical tool errors. The adapter had preserved the reason but the summary grouped every loop stop under duplicate calls. Give the existing verified error detail its own summary. The window recognizes both that summary and the previous summary with its original detail. Keep the generic fallback for older reports without detailed evidence. Do not infer the reason from command text or raise the limit.
+
+## D-480 — Keep evidence separate from guidance in project trials (T-510, T-501)
+
+2026-12-15. Report unexpected entry counts, changed fixed file counts, missing or invalid required file counts and one-based exception positions only after the isolated exercise. Retain the existing binary score and independent integrity requirement. Do not send grader feedback or private file names into a review. In four paired trials a three-step review of the public contract and submitted source took 79.419 seconds and changed no scores. Keep it experimental. See the [controlled checks](reports/2026-12-15-t510-followup.md).
+
+## D-481 — Give file submissions the appropriate tools (T-494)
+
+2026-12-15. Pi advertises just read and write for standalone dataset submissions. Retain the usual tools for project work. Give Pi and Codex CLI explicit file tool guidance for dataset submissions. Keep the existing suite instructions, input data, version and scoring. The change belongs to the runner under test. Distinguish BFCL JSON syntax, missing outer object shape and invalid call lists in the history view. Never infer an answer from a chat message or silently wrap malformed data.
+
+## D-482 — Select the isolated Windows backend explicitly (T-510)
+
+2026-12-15. Use the same MXC selection for Windows Codex CLI execution, the private compatibility check and the readiness query. Pass the system drive with the host system root and disposable profile. Keep the workspace write boundary, managed restrictions, isolated model credentials and absence of user configuration. Do not auto-provision a machine or silently fall back to a weaker backend. A readiness response identifies the configured backend. Require a command result to verify execution. See [Windows controls](reports/2026-12-15-t510-windows-queues.md).
+
+## D-483 — Let independent messages pass one in-flight package part (T-498)
+
+2026-12-15. Extend D-472. Only the HTTP transfer of one package part may run separately. The network loop keeps ownership of selection, inbox application and durable delivery receipts. Existing ordering barriers apply during transfer, including after a cancellation. Hold off on a full recipient until the regular tick. Join the outstanding send on shutdown and retain any unconfirmed operation for normal deduplication. Record broker residence and local inbox waiting separately on version messages when matching clock samples exist. No protocol extension or broker update is required.
+
+## D-484 — Keep native quality and command latency separate (T-510, T-501)
+
+2026-12-15. Compare fresh sessions on one build and one explicit task, with an independently checked solution. Preserve missing results and separate repeat attempts. Scope Windows command syntax guidance to the built-in Windows shell. Distinguish a command deadline from cancellation and block immediate identical replays after a timeout. Preserve the configured task budget. A follow-up to a running command is a separate action that cannot consume the next shell result. Only count unexpected fixture entries by category. Never use a passing functional score to waive the workspace integrity check. See the [native comparison](reports/2026-12-15-t510-five.md).
+
+## D-485 — Show uncertainty in interrupted trial metrics (T-494)
+
+2026-12-15. A model request can start and generate for minutes without returning final usage. Keep the measured steps, tokens and durations on failure, including an empty CLI response when the monitor has observations. Show incomplete accounting in the history view after a timeout or cancellation. Do not synthesize tokens from elapsed time or regrade a late answer. Report which part of a BFCL comparison failed without exposing expected values or changing points.
+
+## D-486 — Allow one initial presence interval before reporting loss (T-498)
+
+2026-12-15. At supervisor startup only, allow one presence interval plus one ordinary network tick for the first roster with a known peer age. Until then a cached computer without an age is ambiguous. A known stale age ends the wait just like a fresh age. Later empty snapshots receive no additional wait. This applies only to the coordinator's contact notices. Keep existing readiness, outbox, broker errors and planned-restart deadlines unchanged. See the [timing and recovery checks](reports/2026-12-15-t510-night.md).
+
+## D-487 — Optional tool step budget for ordinary Kotel chats (T-510)
+
+Do not stop ordinary Kotel work at the former default of 50 model turns. A blank step field means no fixed turn limit. Persist whether the user explicitly configured the field so a new choice of 50 remains enforceable. Older stores cannot distinguish a typed 50 from the previous automatic value. Treat both as the former default. Preserve other positive limits, including 1,000, and other non-default preset limits. Keep the existing messenger and benchmark budgets, cancellation, command deadlines and repeated-call checks. External harnesses govern their own turn loops.
+
+Report the effective budget and current invocation's model turns separately from cumulative session calls. A compaction or tool-free closing summary consumes tokens without adding an ordinary turn. Old telemetry without a turn count gives no evidence about the limit. An explicit limit can be restored by saving the value in launch settings.
+
+## D-488 — Separate command input from the shell and compare complete results (T-510)
+
+An authorized command can receive literal standard input without interpolating a script into shell syntax. It remains subject to the same execution policy and timeout as other commands. Mark this in the command label without copying input into that label. Keep the input in check identity. Matching command prefixes do not establish a loop. Three different turns with the same complete nonempty command result can trigger a single reminder to verify what remains. The reminder cannot decide the score or terminate the task. Exclude benchmark runs.
+
+## D-489 — Count reported usage on interrupted responses (T-494)
+
+A parsed usage record can survive an invalid or missing finish marker. Record only the reported usage as an interrupted request. Discard the unfinished message and pending tool calls. Do not infer context occupancy from the incomplete response, add a success event or infer token totals from elapsed time. A stream interrupted before it reports usage can still leave a partial total.
+
+## D-490 — Classify malformed BFCL files without storing their contents (T-494)
+
+Only inspect the syntax reason after strict validation has already rejected the file. Keep the grade and failure status. Persist a bounded category or a one-based byte offset. Exclude submitted text and parser messages. A short file cannot establish the cause of truncation. Retain the old generic history label. On a provider error, surface potentially partial usage and preserve the counts that did arrive.
+
+## D-491 — Suspend remote cloud sign-in reuse (T-506, T-507)
+
+The owner chose a reversible, closed-by-default policy. Keep the protocols for future provider-specific review. Hide permissions, ignore previous grants, omit coordinator offers, reject new routes and check again at launch and at the host. Also disable the cloud-only Team assignment path, including on matching projects. A personal computer can still execute an entire task in its own folder with its own CLI. Local inference remains independent.
+
+## D-492 — Page finished tasks per sidebar group (T-511)
+
+Show ten finished tasks at a time. Keep active, waiting and selected tasks visible. Offer a confirmed group archive for at least three editable finished tasks. Stop the batch on uncertain delivery.
+
+## D-493 — Separate project worker from inference source (T-512)
+
+Offer task-only selectors from the worker's own fresh model inventory and installed harnesses. Resolve them again at task creation. Do not save a profile just to browse or run a network choice. Never silently reroute a stale choice. An additional source must have a usable model, including a permitted automatic load. Keep the project worker's own CLIs and local models together.
+
+## D-494 — Count all outstanding model requests (T-498)
+
+Account for requests from enqueue through dispatch and response delivery under the same per-host, per-endpoint bound. Keep control calls independent. A short-lived shared HTTP connection reduced simulated setup times, but a disconnect between turns could lose the following request. Keep the current fresh connections and never replay a possibly delivered generation. [Evidence](reports/2026-12-15-t510-verification.md).
+
+## D-495 — Fit shared task previews into the existing wire limit (T-498)
+
+The 50-row page and character limits do not bound JSON bytes. Measure the encoded snapshot before submission. When it would exceed 256 KiB, shrink long report previews on a copy until the whole page fits. Reject a page whose required fields alone exceed the limit. Never remove tasks or change stored reports. The oversized fixture reproduced HTTP 400. The historical remote failure has no saved triggering body.
+
+## D-496 — Identify an unfinished model stream at the benchmark deadline (T-494)
+
+When the last external request delivered output deltas and its stream was cut short at the trial deadline, record that fact in the missing-file diagnostic. Keep no partial text, reasoning or tool arguments. Headers alone, an earlier lost connection, a finished answer followed by a stalled tool, manual cancellation and a file already on disk do not qualify. Preserve reported usage, the trial deadline, the score and the existing history format. This observation does not measure token counts or establish why the stream failed to finish.
+
+## D-497 — Verify contact after transport loss during a presence report (T-498)
+
+A reset or a truncated success body can lose a presence reply while other traffic continues. Use the same bounded authenticated contact check as a lost connection before headers. Never repeat the report, publish partial data or advance a roster timestamp. Invalid JSON, input limits, rejected credentials and a failed trust check do not establish contact. An inbox read error is a separate event.
+
+## D-498 — Reopen the upgraded profile from both verified packages (T-502)
+
+Run the previous signed program on the disposable upgraded profile and then return to the candidate. Check identity, event history, queue and the edited window preferences without restoring a database snapshot. Apply the check to the modern profile format and same-source signed CI fixtures. Preserve the historical forward bridge for older versions. This is a compatibility test only. It installs no recovery service and grants no remote downgrade permission.
+
+## D-499 — Distinguish an unclosed CLI pipe from an unreadable event stream (T-510)
+
+A completed model call or even a final CLI event does not establish a clean exit. If the program exits while a child retains an output stream past the wait deadline, report the stream timeout separately. Keep known protocol errors and numeric exit codes. Emit fixed descriptions for other read and wait failures, with no raw process errors or tool output. Keep the failure, usage, isolation and retry policy intact.
+
+## D-500 — Show the command in a direct owner's task (T-493)
+
+Use the bounded progress text for an external shell command in direct owner chats, including the originating computer in My Network. Keep D-427 normalized descriptions for compatibility. Suppress previews for recognized credential patterns, opaque commands and oversized input. Exclude raw tool objects, separate stdin, edits, stderr and output. Do not send detailed previews to Team, coordinator tasks or shared chat. The owner should treat task history as private, as with built-in commands. Pattern checks cannot identify every secret in arbitrary code.
+
+Use the same command labels and highlighting as cloud tools. Keep per-action measurements on hover and show the runner version in Steps. Preserve the live timer once. Older workers provide only the stored command summary.
+
+## D-501 — Bound the lifetime of the Mac window bridge (T-513)
+
+2026-12-16. The native Mac shell starts a small guard that holds one lock per user and app channel. Only its own unreaped child runs the private desktop server. The guard watches the app pipe and parent independently of the bridge runtime. EOF and parent loss close the bridge pipe. Only an explicit Quit byte reaches the client shutdown path. Allow 2 seconds to detach or 35 seconds for Quit, then a second after TERM before killing a stuck bridge. Never signal a process group, a recorded PID from another launch, a task or the independent background client. A competing guard waits up to five seconds and otherwise refuses to start a second bridge. Existing unguarded processes require separate diagnosis.
+
+## D-502 — Index agent counters and peer routes in single-file queues (T-513)
+
+2026-12-16. Add four indexes after older queues gain the routing columns. Scope agent counts and latest completion by computer, provider and state. Use a separate creation-time range for daily totals, leaving frequently updated usage fields out of both indexes. Include broker and peer when looking up each computer so an unchanged binding can be checked without reading task bodies. Keep the same presence cadence, inbox transactions and split-store routing. [Fixed-load measurements](reports/2026-12-16-t513-window.md) include the additional cost of writing task states.
+
+## D-503 — Give each external CLI a private adapter and per-run decoder (T-515)
+
+2026-12-16. Keep one external process lifecycle in the worker. The registered adapter owns the CLI invocation, submission syntax, private event schema, tool conventions and completion evidence. Installation reads its package requirements from the same registration. Share access checks, conversation history, bounded stream reading, child supervision, telemetry and reporting. Keep broker capability checks independent. The CLI owns its own model loop. Do not treat provider text as process completion. See [adapter checks](reports/2026-12-16-t515-adapters.md).
+
+## D-504 — Resolve file model engines before offering tasks (T-516)
+
+2026-12-16. A saved engine name alone does not establish availability. The model host resolves the same executable used for loading and advertises only configured choices. Keep incomplete file models editable in Settings. API endpoints use their own server. A first local task can establish a binding at send time without a previously configured provider. Preserve explicit pauses and sharing restrictions.
+
+## D-505 — Distinguish task delivery from progress (T-510)
+
+2026-12-16. Ask for the complete result in the terminal reply. Preserve an explicit current assistant answer. If that turn has no text, an accepted report supplies the answer. Never fill it from a prior progress note, rejected report or raw tool output. Keep optional report fields and attachments intact. An external adapter respects explicit message phases and still requires its own completion evidence. See [delivery checks](reports/2026-12-16-t510-delivery.md).
+
+## D-506 — Verify repeated text at the adapter boundary (T-510, T-515)
+
+2026-12-16. Keep model bytes and tool calls intact. Only the affected CLI and engine combination opts in to a per-request observer of streamed public text. The observer may verify a bounded prefix duplication from the CLI's own confirmed answer against a digest of the complete model reply. Discard the correction on every new request. Skip attachments, failed or incomplete runs, tool turns and benchmarks. Keep ordinary result-only replies concise without substituting command output. [Evidence](reports/2026-12-16-t510-delivery.md#repeated-prefix-in-qwen-code-0300).
+
+## D-507 — Keep execution and delivery evidence separate (T-493, T-494, T-510)
+
+2026-12-16. A command may succeed before the runner fails to confirm its final answer. Keep the command outcome intact and mark finalization separately. When inherited output exceeds the existing wait limit, preserve failure and identify only observed stream interruptions and confirmed group activity. Never infer handle ownership. For paired HTTP 502 errors distinguish transport from upstream only using recognized loopback markers and preserve the lookup stage. Do not copy server text, retry a request or change a task reservation based on these diagnostics.
+
+## D-508 — Bound remote wall time by local observations (T-493)
+
+2026-12-16. Retain the original executor timestamp. For a first launch outside the interval from creation to receipt, use the receipt for display when it is within the task lifetime. Leave an impossible start unknown. Keep worker-reported active time independent of these clocks.
+
+## D-509 — Bound output drain by adapter and require EOF (T-510, T-515)
+
+2026-12-16. After two Windows runs with a complete reply and open output after exit, allow a bounded eight-second drain in the affected execution adapter only. Keep launch checks and other adapters on the common limit. Cancellation can close the client's readers without signalling an unverified child. Never promote a forced close to success. Only adapter-approved process labels may accompany the group observation.
+
+## D-510 — Recover one model connection before HTTP delivery (T-494, T-498)
+
+2026-12-16. A paired inference attempt ended at TLS EOF before the transport acquired a connection. For personal model discovery and chat completions only, allow one more pinned connection after 200 ms if the handshake and request both report EOF, no connection was acquired, no response exists, the caller is still waiting and membership is unchanged. Keep D-494, the original deadline and the existing admission limits. Never repeat a generation with uncertain delivery. Leave team traffic, host polls and control requests unchanged. [Evidence](reports/2026-12-16-t510-streams.md#connection-closure-before-http).
+
+## D-511 — Refresh workspace observations after a command (T-510)
+
+2026-12-16. A shell command can create or modify files even when it fails. After execution or a command timeout, reset only the repeat counts for file reads, directory listings and text searches. Retain the separate command counts, timeout blocks and verification requirements. Avoid claims about unchanged files based solely on the absence of a harness edit.
+
+## D-512 — Reuse the supplied task brief in the built-in loop (T-510)
+
+2026-12-16. When the initial message already includes the result of reading the task, tell the model it can proceed. Keep the tool available for missing information and later owner notes. Whitespace alone is an absent brief and takes the existing initial read path. Preserve the normal owner chat extraction and external CLI inputs. [Verification](reports/2026-12-16-t510-streams.md#supplied-task-instructions).
+
+## D-513 — Recover a reset before a model receives a request (T-498, T-510)
+
+2026-12-16. Two paired trials lost a connection during the initial TLS handshake. D-510 missed a reset on the chat endpoint and an early close on the responses endpoint. Extend the existing single reconnect to connection resets and the exact responses route. Require matching evidence of closure during TLS and a transport failure, without acquiring an HTTP connection or receiving a response. Preserve the original deadline, membership check, certificate pin and body requirement. After uncertain delivery, do not replay. [Checks](reports/2026-12-16-t510-streams.md#connection-reset-before-delivery).
+
+## D-514 — Changing the command timeout does not make a new operation (T-510)
+
+2026-12-16. A command can change the workspace before a timeout. Within the current loop, compare the decoded command and literal standard input against timed-out commands even when the model changes the requested wait. Preserve ordinary duplicate counters, scan identities and the existing reset after an explicit edit. Allow a different script over the same shell. Keep the actual timeout and partial output in the result. This cannot detect an expensive rewrite of the same algorithm. [Regression and limits](reports/2026-12-16-t510-streams.md#repeated-command-after-timeout).
+
+## D-515 — Give a recovery suggestion after adjacent failed command turns (T-510)
+
+2026-12-16. The built-in loop suggests checking the smallest failing case against the task after two adjacent model turns with positive command exit codes. Count multiple calls in one turn once. Clear the failure state on success, interruption, unknown exit or a successful file edit. Leave raw events, command outcomes, D-474 review, the benchmark path and the step budget intact. No automatic retries. [Paired checks](reports/2026-12-16-t510-checks.md#recovery-after-two-failed-command-turns).
+
+## D-516 — Check optional report fields before reaching the sink (T-510)
+
+2026-12-16. A correct repair missed strict delivery when a tests summary exceeded the existing 500-character limit. Use the same metadata limits and validation in the local report tool and the core composer. Expose the limits in both tool schemas. Reject invalid drafts with a field error so the model can revise them. Preserve complete text, path handling, attachment checks and the single delivery boundary. Never resend after an uncertain outcome.
+
+## D-517 — Warn before a repeated command error stops the run (T-510)
+
+2026-12-16. A correct implementation lost its report after three matching failures of an auxiliary check. Share the existing count of identical tool errors across turns with the built-in runner's feedback. After at least two matching turns, warn one turn before the cutoff if a command returned a known positive exit code and no higher-priority reminder applies. Preserve the actual tool evidence, review, stop threshold, step budget and benchmark behavior. [Paired checks and limitations](reports/2026-12-16-t510-diagnostics.md).
+
+## D-518 — Require an unambiguous successful shell check for review evidence (T-510)
+
+2026-12-16. A later successful shell operation can hide a failed project check. For the built-in advisory review, recognize simple commands and unquoted success chains conservatively. Quoted examples do not count as separate commands. Uncertain compound results leave the existing bounded reminder available. Preserve recorded exits, raw output, failure identities, command permissions and execution limits. No automatic replay. [Checks and trade-offs](reports/2026-12-16-t510-mixed-checks.md).
+
+## D-519 — Keep command timeouts and bound navigation waits in window tests (T-510, T-505)
+
+2026-12-16. [Fresh trials](reports/2026-12-16-t510-command-budgets.md) showed that requiring a timeout field did not consistently bound short checks. Stronger recovery hints lost exact deliveries. Keep the command defaults and retain the rule against automatic retries after uncertain outcomes. In window tests, pause timers before draining API calls for a reload or origin change. Share that guard across the composer and task metadata fixtures. Fail on a stalled request and preserve page errors.
+
+## D-520 — Reassess after a command recovers and preserve uncertainty in review (T-510)
+
+2026-12-16. [Paired trials](reports/2026-12-16-t510-recovery-delivery.md) support a conditional reminder after a timeout once a later worker turn returns usable output with a known zero exit. Ask the worker to check remaining requirements and respect answer-only requests. Never infer the requested format from keywords, remove report fields or mark the task complete. Preserve raw command evidence. Treat timed-out verification after an edit as unresolved within the existing bounded review, separately from known failures. A different successful command cannot confirm the earlier result. Keep the duplicate guard, review limits and access controls intact.
+
+## D-521 — Keep duplicate warnings separate from tool results (T-510)
+
+2026-12-16. A second identical call appended advice to the output used for comparison and journaling. This changed the identity of repeated failures. Keep the reminder in model feedback only. Leave the existing call and failure cutoffs, per-turn counting, review and authorization intact. [Reproduction and checks](reports/2026-12-16-t510-worker-input.md#two-fixes).
+
+## D-522 — Preserve operators in the local task brief (T-510)
+
+2026-12-16. Model-facing task briefs are JSON text, including the results of explicit refreshes. Encode them without HTML escapes so comparisons, masks and conjunctions remain legible. Keep normal JSON string escaping, single-line framing, task receipt checks and web encoding unchanged. [Controlled probes and project trials](reports/2026-12-16-t510-worker-input.md#isolating-the-task-representation).
+
+## D-523 — Skip plugin synchronization in the disposable local CLI profile (T-510)
+
+2026-12-16. The isolated Responses CLI starts with an empty home on every invocation. Its default plugin synchronization can launch repository downloads that outlive the CLI and race cleanup. Disable plugins in that adapter's ephemeral invocation only. Leave installed CLI settings, cloud launches, workspace restrictions, shell access and other adapters unchanged. Do not signal leftover processes or extend task completion waits. [Isolation checks](reports/2026-12-16-t510-disposition.md#disposable-cli-profile).
+
+## D-524 — Remind a worker once when its direct answer cannot reach the coordinator (T-510)
+
+2026-12-16. After ordinary review, a nonempty plain reply from a built-in coordinator worker has no delivery disposition. Allow one reminder inside the current step budget before any attempted report or question. The model still chooses a tool and supplies all fields. Never turn an earlier message into a report, prompt for resubmission after an attempted delivery or weaken receipt and exit verification. Owner chats, benchmarks, messenger-only runs and external harnesses keep their current behavior. [Reproduction and verification](reports/2026-12-16-t510-disposition.md#direct-answers-and-coordinator-delivery).
+
+## D-525 — Allow an explicit text-only report after verification (T-510)
+
+2026-12-16. Offer built-in coordinator workers a separate `report_answer` tool with a single required text field. Retain that choice in model history during review. Reject extra fields before submission and use the same validation, receipt and terminal handling as `report`. Leave ordinary reports available for requested details, evidence and attachments. The model must choose what to submit after verification. Never strip fields, replay a submission or send a draft automatically. [Trials](reports/2026-12-16-t510-exact-replies.md) show gains in format compliance and unresolved latency.
+
+## D-526 — Prompt a worker to isolate contradictory checks (T-510)
+
+2026-12-16. When a POSIX worker runs inline Python followed by a test and receives a standard-input traceback with a zero shell exit, offer one reminder between edits. Ask for independent verification of the first failing example and preserve the requested report format. Do not infer a command failure from text, alter the raw journal or grant test credit. Other progress reminders take priority. [Acceptance](reports/2026-12-16-t510-conflicting-checks.md) supports the narrow recovery case. The end-to-end runs still show unresolved speed and correctness issues.
+
+## D-527 — Keep verification advice unchanged after controlled counterexamples (T-510)
+
+2026-12-16. [Counterexample study](reports/2026-12-16-t510-counterexamples.md). Neither an extra request for a reference implementation nor a replacement recovery reminder consistently improved speed and quality. Record test intervention separately from final file correctness. Compare speed on shared unaided passes and retain costs for all attempts.
+
+## D-528 — Track request duration and the reported reasoning subset (T-510)
+
+2026-12-17. [Request cost study](reports/2026-12-17-t510-request-cost.md). Record elapsed request milliseconds and the reported reasoning token subset on metered built-in and external requests. Keep output totals, context occupancy and accounting unchanged. Omit unavailable counts. Add no new display text or private reasoning content. Paired tests use current snapshots with the user's effort selection. Older synthetic snapshots can silently select a different default.
+
+## D-529 — Check surviving members after a short-lived shell exits (T-510)
+
+2026-12-17. [Timeout reproduction](reports/2026-12-17-t510-child-timeout.md). A cancelled Unix shell can leave a child running after a group termination signal. Record witnesses alongside the verified leader before termination. Only force the remaining group after the existing grace period if the leader is gone and all visible members still match known identities on the same boot. Skip this fallback for ambiguous evidence. Keep task reservations, supervisor stop proofs, Windows jobs and ordinary successful commands unchanged.
+
+## D-530 — Separate built-in reply instructions from CLI defaults (T-510)
+
+2026-12-17. [Worker format trials](reports/2026-12-17-t510-worker-format.md). A built-in worker with a coordinator sink uses its own reporting instructions and the shared project rules. Use the text-only tool for verified exact answers, preserve ordinary reports with files and checks, and disclose unresolved failures. Keep the generic CLI protocol, owner chat, exercises, permissions, review and uncertainty handling unchanged. The independent calculation prompt remains experimental.
+
+## D-531 — Bound TLS reuse for paired model inference (T-510)
+
+2026-12-17. [Replay and mixed traffic](reports/2026-12-17-t510-model-connections.md). Reuse only an explicitly requested paired inference channel after successful authorization and a successful host response status. Limit retained connections to one per source and four per server. Retire the member transport on change or close. Preserve certificate pinning, per-request checks, listener limits, single-use team and control traffic, and D-510/D-513 recovery boundaries. No automatic replay of uncertain deliveries. Keep the interruption reminder experimental.
+
+## D-532 — Block literal shell replays after unknown exits (T-510)
+
+2026-12-17. [Interrupted checks](reports/2026-12-17-t510-interrupted-checks.md). The built-in worker remembers an unknown exit separately from a deadline. Changing only the requested wait cannot justify repeating partial side effects. Retain existing review criteria and step budgets. Leave synthetic workload advice and ordinary message reuse experimental.
+
+## D-533 — Keep coordinator delivery consistent after verification (T-510)
+
+2026-12-17. [Recovery checks](reports/2026-12-17-t510-recovery-delivery.md). Gate reminders on the actual availability of the text-only tool. Keep exact answers and detailed reports distinct after a draft, a verification request or recovery from a timeout. Preserve failure disclosure, step budgets and the existing ban on retrying uncertain delivery.
+
+## D-534 — Warn at the first unknown shell exit (T-510)
+
+2026-12-17. [Interrupted verification](reports/2026-12-17-t510-interrupted-verification.md). Give the worker immediate guidance to inspect partial effects, avoid repackaging the same workload and limit any different check. Use structured command evidence only. Preserve the raw result, current budget warning and literal replay guard. Retain the general computation and consecutive failure instructions.
+
+## D-535 — Keep standalone exit prints inside the replay guard (T-510)
+
+2026-12-17. [Checks and measurements](reports/2026-12-17-t510-buffered-delivery.md). For blocked POSIX commands, match one exact trailing status print. Preserve standard input and treat the command result as the only evidence of exit.
+
+## D-536 — Commit already buffered plain worker text in small groups (T-510)
+
+2026-12-17. [Checks and measurements](reports/2026-12-17-t510-buffered-delivery.md). Store at most 16 consecutive plain messages before another read could block. Preserve individual feed rows, visibility limits and delivery records. Keep process verification independent.
+
+## D-537 — Reuse the paired inference transport for accepted mailbox sends (T-510)
+
+2026-12-17. [Checks and measurements](reports/2026-12-17-t510-buffered-delivery.md). Require bilateral opt-in and complete acceptance. Recheck the caller on each request and share the existing retention limits. Keep receipt deadlines off streaming inference.
+
+## D-538 — Explain suppressed command previews without exposing their contents (T-493, T-510)
+
+2026-12-17. [Windows checks](reports/2026-12-17-t510-command-previews.md). Use a fixed marker when owner preview filtering withholds a command. Preserve neutral summaries for missing data. A normalized Python inline target may identify the mode but carries no code.
+
+## D-539 — Measure reply model text with the reply font (T-505)
+
+2026-12-17. The reply footer uses the chat font. Apply its measured cap-height correction to the model label alone. The enhanced select must not inherit a second correction from the system control font. Keep the button, arrow and action icons centered. Exercise both the usual layout and a different inherited text offset with the same half-pixel tolerance.
+
+## D-540 — Keep the transport reason on the loopback model route (T-498, T-510)
+
+2026-12-17. A paired request failed before the gateway received a response. The stored failure identified the stage but lost the reason. On a transport 502 the loopback proxy can now mark interruption, timeout, cancellation, network change or a failed server identity check. Ignore origin headers and response bodies when choosing the diagnostic. Use the existing generic message for unknown or absent codes. Do not infer a reason for earlier failures or repeat an uncertain request.
+
+## D-541 — Constrain diagnostics and use the corrected Windows path conversion (T-518)
+
+2026-12-17. Use only fixed marker prefixes between error stream writes. Check the executable token before extracting its basename so that a hidden command cannot reappear through a URL or assignment. Keep the model row, hint and preview check on the same resolved option without selecting another computer on hover.
+
+The corrected system library requires Go 1.25.0 to compile. Raise the pinned compatibility jobs with it, retaining both minimum and stable checks. Installed users do not need a toolchain. See the [release audit](reports/2026-12-17-t518-release-audit.md).

@@ -869,7 +869,7 @@ func writeJSON(w http.ResponseWriter, value any) {
 }
 
 // serverActions are the window's server settings actions.
-var serverActions = map[string]bool{"team-create": true, "team-join": true, "team-policy": true, "team-paired-policy": true, "team-decide": true, "team-rename-network": true, "team-paired-leave": true, "team-leave": true, "enable": true, "disable": true, "invite": true, "revoke": true, "rename-device": true, "server-transfer": true, "server-transfer-cancel": true, "connect": true, "check": true, "disconnect": true, "accept": true, "log_share": true, "auto_update": true, "net_full_access": true, "rename": true, "update": true, "send-update": true, "update-watch": true, "cancel-update": true}
+var serverActions = map[string]bool{"team-create": true, "team-join": true, "team-policy": true, "team-paired-policy": true, "team-decide": true, "team-rename-network": true, "team-paired-leave": true, "team-leave": true, "enable": true, "disable": true, "invite": true, "revoke": true, "rename-device": true, "server-transfer": true, "server-transfer-cancel": true, "connect": true, "check": true, "disconnect": true, "accept": true, "log_share": true, "auto_update": true, "share_team_agents": true, "share_workspace_agents": true, "share_workspace_agent": true, "share_codex": true, "net_full_access": true, "rename": true, "update": true, "send-update": true, "update-watch": true, "cancel-update": true}
 
 func taskMutation(path string) bool {
 	switch path {
@@ -981,14 +981,15 @@ func decodeTaskMutation(path string, decoder *json.Decoder) (control.Request, bo
 		return control.Request{Cmd: strings.TrimPrefix(path, "/api/"), Alias: in.Project, Provider: in.Agent}, true
 	case "/api/task-start":
 		var in struct {
-			Attachments []core.TaskAttachment `json:"attachments"`
-			Access      string                `json:"access"`
-			Project     string                `json:"project"`
-			Computer    string                `json:"computer"`
-			Agent       string                `json:"agent"`
-			Model       string                `json:"model"`
-			OpID        string                `json:"op_id"`
-			Text        string                `json:"text"`
+			AgentComputer string                `json:"agent_computer"`
+			Attachments   []core.TaskAttachment `json:"attachments"`
+			Access        string                `json:"access"`
+			Project       string                `json:"project"`
+			Computer      string                `json:"computer"`
+			Agent         string                `json:"agent"`
+			Model         string                `json:"model"`
+			OpID          string                `json:"op_id"`
+			Text          string                `json:"text"`
 		}
 		if decoder.Decode(&in) != nil || !core.ValidProjectName(in.Project) || !core.TaskProviders[in.Agent] ||
 			!validTaskHistoryFilter(in.Agent, in.Computer) || !core.ValidTaskModel(in.Model) || !core.ValidTaskAccess(in.Access) ||
@@ -1002,7 +1003,13 @@ func decodeTaskMutation(path string, decoder *json.Decoder) (control.Request, bo
 		if len(in.Attachments) != 0 {
 			cmd = "task-owner-start-with-attachments"
 		}
-		return control.Request{Cmd: cmd, Access: in.Access, Project: in.Project, Computer: in.Computer, Provider: in.Agent, Model: in.Model, Confirmation: in.OpID, Text: in.Text, Attachments: in.Attachments}, true
+		if in.AgentComputer != "" {
+			if !core.IsAgentCLI(in.Agent) || !validTaskHistoryFilter(in.Agent, in.AgentComputer) {
+				return control.Request{}, false
+			}
+			cmd = "task-owner-start-with-agent-host"
+		}
+		return control.Request{Cmd: cmd, AgentComputer: in.AgentComputer, Access: in.Access, Project: in.Project, Computer: in.Computer, Provider: in.Agent, Model: in.Model, Confirmation: in.OpID, Text: in.Text, Attachments: in.Attachments}, true
 	case "/api/task-note-delete", "/api/task-note-steer":
 		var in struct {
 			Task string `json:"task"`

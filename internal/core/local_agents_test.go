@@ -288,7 +288,7 @@ func checkLocalTelemetry(t *testing.T, p *netPair) {
 		worker.st = st
 	}
 	tel := localagent.TaskTelemetry{
-		TokensPerSec: 80, AvgTokensPerSec: 75, TTFTMs: 90, CacheHitPercent: 50, Calls: 1,
+		TokensPerSec: 80, AvgTokensPerSec: 75, TTFTMs: 90, CacheHitPercent: 50, Calls: 1, RunSteps: 1, StepLimit: 1000,
 		PromptTokens: 100, CachedTokens: 50, OutputTokens: 20, ContextUsed: 120, ContextCapacity: 8192,
 		Breakdown: &localagent.ContextBreakdown{Tools: 60, Assistant: 40, User: 20},
 		Steps:     []localagent.StepTelemetry{{Step: 1, Action: "read_file", TokensPerSec: 80}},
@@ -570,4 +570,104 @@ func TestModelPolicyUpgradeAndValidation(t *testing.T) {
 			t.Fatal(list, err)
 		}
 	}
+}
+
+func TestWindowModelSourceUsesSavedNetworkBinding(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "kotel.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	snap := localagent.TaskSnapshot{
+		Agent:    localagent.AgentConfig{ID: "la-1", Harness: "opencode", Name: "Custom alias"},
+		Endpoint: localagent.EndpointConfig{ID: "net:pc1:ep", Mode: localagent.EndpointModeNetworkProxy, Computer: "pc1", Name: "Qwen4 (PC-1)", Model: "qwen4-v3", APIKey: "private"},
+	}
+	scoped := &Store{machine: store.db}
+	for _, tc := range []struct {
+		id, mode, computer string
+		want               *WindowModelSource
+	}{
+		{"remote", localagent.EndpointModeNetworkProxy, "pc1", &WindowModelSource{Peer: "pc1", Name: "PC-1", Model: "Qwen4", Harness: "opencode"}},
+		{"direct", localagent.EndpointModeManaged, "pc1", nil},
+		{"mismatch", localagent.EndpointModeNetworkProxy, "other", nil},
+	} {
+		snap.Endpoint.Mode, snap.Endpoint.Computer = tc.mode, tc.computer
+		if err := store.SaveTaskLocalSnapshot(tc.id, snap); err != nil {
+			t.Fatal(err)
+		}
+		if got := scoped.windowModelSource(tc.id); !reflect.DeepEqual(got, tc.want) {
+			t.Fatalf("%s source = %+v, want %+v", tc.id, got, tc.want)
+		}
+	}
+	if scoped.windowModelSource("missing") != nil {
+		t.Fatal("unknown source for old task")
+	}
+}
+
+func TestPairedHarnessChoices(t *testing.T) {
+	p := newNetPair(t)
+	startRemoteLocalAgent(t, p)
+	st := p.b.st
+	agents, err := st.ListLocalAgents()
+	if err != nil || len(agents) != 1 {
+		t.Fatal(err)
+	}
+	base := agents[0]
+	base.MaxSteps = 123
+	base.StepLimitSet = true
+	base.Instructions = "keep this"
+	if err := st.SaveLocalAgent(base); err != nil {
+		t.Fatal(err)
+	}
+	choices := PairedHarnessChoices([]localagent.AgentConfig{base}, []string{"pi", "pi", "unknown"})
+	if len(choices) != 1 {
+		t.Fatal(choices)
+	}
+	id := choices[0].ID
+	denied := func() {
+		t.Helper()
+		tx, e := st.db.Begin()
+		if e != nil {
+			t.Fatal(e)
+		}
+		defer tx.Rollback()
+		if _, err := buildLocalSnapshotTx(tx, id); err == nil {
+			t.Fatal("accepted unavailable choice")
+		}
+	}
+	denied()
+	ep, _, err := st.LocalEndpoint(base.EndpointID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ep.ShareScope = "my_network"
+	if err := st.SaveLocalEndpoint(ep); err != nil {
+		t.Fatal(err)
+	}
+	task, _, err := p.a.st.StartTask(StartTaskRequest{Project: "Game", OpID: "run-pi", Computer: "dev-b", Provider: "local", Model: id, Text: "inspect"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.carry(t, true)
+	mirror := p.mirror(t, task)
+	snap, err := st.LocalTaskLaunchSettings(mirror.ID)
+	if err != nil || snap.Agent.ID != id || snap.Agent.Harness != "pi" || snap.Agent.Instructions != base.Instructions || snap.Agent.MaxSteps != base.MaxSteps || !snap.Agent.StepLimitSet {
+		t.Fatal(err, snap.Agent)
+	}
+	if agents, e := st.ListLocalAgents(); e != nil || len(agents) != 1 || agents[0].Harness != "" {
+		t.Fatal("changed stored agents")
+	}
+	base.ReadOnly = true
+	if err := st.SaveLocalAgent(base); err != nil {
+		t.Fatal(err)
+	}
+	denied()
+	base.ReadOnly = false
+	if err := st.SaveLocalAgent(base); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveLocalAgent(localagent.AgentConfig{ID: "blocked", Name: "Blocked", EndpointID: ep.ID, Harness: "pi", Disabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	denied()
 }

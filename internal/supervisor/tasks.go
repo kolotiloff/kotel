@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,7 +17,9 @@ import (
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
+	"github.com/kolotiloff/agent-messenger/internal/broker"
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
+	"github.com/kolotiloff/agent-messenger/internal/cloudaccess"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/journal"
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
@@ -199,6 +202,28 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 		defer s.server.NotifyPresence()
 	}
 	journal.Printf("run %s of %s: launching %s (model %q, %s run)", runID, task.ID, adapters.ProviderTitle(task.Provider), task.Model, run.Kind)
+	splitAgent := task.AgentHost()
+	if splitAgent != "" {
+		if !cloudaccess.Split(task.Provider, broker.IsTeamSource(splitAgent)) {
+			s.runNotStarted(runID, task.ID, "Сетевой агент недоступен")
+			return
+		}
+		snap, err := s.store.LocalTaskLaunchSettings(task.ID)
+		if s.server == nil {
+			s.runNotStarted(runID, task.ID, "Сеть Котла недоступна")
+			return
+		}
+		network, paired := s.server.Network()
+		route := network.BrokerID
+		if broker.IsTeamSource(splitAgent) {
+			route = splitAgent
+		}
+		if err != nil || !paired || snap.Endpoint.ID != localagent.FormatNetworkEndpointID(splitAgent, localagent.WorkspaceEndpoint(task.Provider, route)) || snap.Endpoint.Mode != localagent.EndpointModeNetworkProxy || snap.Agent.Harness != "kotel" || snap.Endpoint.Computer != splitAgent || snap.Endpoint.Engine != task.Provider || snap.EffectiveModel() != task.Model || snap.Endpoint.BaseURL != "" {
+			s.runNotStarted(runID, task.ID, "Не удалось подтвердить компьютер агента")
+			return
+		}
+		task.Provider = "local"
+	}
 	exe, err := workerProgram()
 	if err != nil {
 		s.runNotStarted(runID, task.ID, "messenger executable not found")
@@ -224,6 +249,10 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 		if granted.ID != "" {
 			spec.CoordinatorDB = machineDB
 		}
+	}
+	if splitAgent != "" {
+		// The complete cloud selector is already frozen in the worker snapshot.
+		spec.Model = ""
 	}
 	args, err := adapters.TaskArgs(spec)
 	if err != nil {
@@ -383,9 +412,8 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 		var partialAt time.Time
 		var partialTimer *time.Timer
 		const partialInterval = 60 * time.Millisecond
-		appendItem := func(kind, title, text, description string) {
-			started := time.Now()
-			if err := s.store.AppendTaskRunItem(runID, kind, title, text, description); err == nil {
+		stored := func(kind string, started time.Time, err error) {
+			if err == nil {
 				firstStored.Do(func() {
 					journal.Printf("first public %s event processed for %s after %s (store call %s)", kind, task.Provider, time.Since(launched).Round(time.Millisecond), time.Since(started).Round(time.Millisecond))
 				})
@@ -397,6 +425,21 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 			} else {
 				firstStoreError.Do(func() { journal.Printf("worker feed: failed to save a public %s event for %s", kind, task.Provider) })
 			}
+		}
+		// Complete lines already in the reader can share a write. Never
+		// wait for another line, or batch across an action or turn boundary.
+		var texts []string
+		flushTexts := func() {
+			if len(texts) > 0 {
+				started := time.Now()
+				stored("text", started, s.store.AppendTaskRunText(runID, texts))
+				clear(texts)
+				texts = texts[:0]
+			}
+		}
+		appendItem := func(kind, title, text, description string) {
+			started := time.Now()
+			stored(kind, started, s.store.AppendTaskRunItem(runID, kind, title, text, description))
 		}
 		flushPartial := func() {
 			if partial.Len() > 0 {
@@ -435,6 +478,11 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 				outputNoted = time.Now()
 				_ = s.store.NoteRunOutput(runID)
 			}
+			entries := adapters.TaskFeedEntries(task.Provider, line)
+			plain := !codexStream && len(entries) == 1 && entries[0].Kind == "text" && entries[0].Title == "" && entries[0].Description == ""
+			if !plain {
+				flushTexts()
+			}
 			model := result.Model
 			previousUsage := result.Usage
 			adapters.ParseTaskEvent(task.Provider, line, &result)
@@ -472,7 +520,7 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 			if result.Model != model {
 				_ = s.store.SetTaskRunModel(runID, result.Model)
 			}
-			for _, item := range adapters.TaskFeedEntries(task.Provider, line) {
+			for _, item := range entries {
 				switch item.Kind {
 				case "thinking_start":
 					if item.Title == thinkingID {
@@ -532,7 +580,11 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 				flushPartial()
 				partialAt = time.Time{}
 				partialMu.Unlock()
-				appendItem(item.Kind, item.Title, item.Text, item.Description)
+				if plain {
+					texts = append(texts, item.Text)
+				} else {
+					appendItem(item.Kind, item.Title, item.Text, item.Description)
+				}
 			}
 			if !bound && result.Session != "" {
 				if err := bind(result.Session); err != nil {
@@ -580,6 +632,12 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 				line, err := reader.ReadBytes('\n')
 				if len(line) > 0 {
 					processLine(line)
+				}
+				if len(texts) > 0 {
+					buffer, _ := reader.Peek(reader.Buffered())
+					if len(texts) >= 16 || err != nil || bytes.IndexByte(buffer, '\n') < 0 {
+						flushTexts()
+					}
 				}
 				if err != nil {
 					if !errors.Is(err, io.EOF) {
@@ -715,9 +773,9 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 	}
 	// T-044: keep the agent's last reported limit for the coordinator. It
 	// only informs; it never changes the run's outcome.
-	if limit, ok := agentLimit(result); ok {
+	if limit, ok := agentLimit(result); ok && splitAgent == "" {
 		_ = s.store.RecordAgentLimit(task.Provider, limit)
-	} else if ev.ProviderOK {
+	} else if ev.ProviderOK && splitAgent == "" {
 		// A run that completed shows the limit was not exhausted.
 		_ = s.store.AgentLimitCleared(task.Provider, time.Now())
 	}

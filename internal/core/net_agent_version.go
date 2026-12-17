@@ -46,6 +46,7 @@ type AgentVersion struct {
 
 type AgentVersionRequest struct {
 	Broker, Peer, ID, Agent string
+	receivedAt              string
 }
 
 func versionRequestCutoff(age time.Duration) string {
@@ -117,9 +118,9 @@ func (s *Store) AgentVersion(id string) (AgentVersion, error) {
 func (s *Store) ClaimAgentVersionRequest(broker string) (AgentVersionRequest, error) {
 	r := AgentVersionRequest{Broker: broker}
 	err := s.tx(func(tx *sql.Tx) error {
-		err := tx.QueryRow(`SELECT peer,id,agent FROM net_agent_version_requests
+		err := tx.QueryRow(`SELECT peer,id,agent,created_at FROM net_agent_version_requests
  WHERE broker=? AND claimed=0 AND created_at>=? ORDER BY created_at,id LIMIT 1`, broker, versionRequestCutoff(time.Minute)).
-			Scan(&r.Peer, &r.ID, &r.Agent)
+			Scan(&r.Peer, &r.ID, &r.Agent, &r.receivedAt)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
@@ -132,10 +133,19 @@ func (s *Store) ClaimAgentVersionRequest(broker string) (AgentVersionRequest, er
 	return r, err
 }
 
+const versionTimingLimit = 2 * time.Minute
+
 func (s *Store) ReplyAgentVersion(r AgentVersionRequest, version, reason string) error {
 	return s.tx(func(tx *sql.Tx) error {
-		return enqueueNet(tx, r.Broker, r.Peer, "reply."+r.ID, r.ID,
-			netBody{Kind: "agent_version", Task: r.ID, Agent: r.Agent, Text: version, Reason: reason, CheckedAt: now()})
+		// Time both ends of this interval on the answering computer.
+		// Include the wait to claim the request but exclude network delivery.
+		end := time.Now().UTC()
+		body := netBody{Kind: "agent_version", Task: r.ID, Agent: r.Agent, Text: version, Reason: reason, CheckedAt: end.Format(time.RFC3339Nano)}
+		if start, err := time.Parse(time.RFC3339Nano, r.receivedAt); err == nil && !end.Before(start) && end.Sub(start) <= versionTimingLimit {
+			ms := end.Sub(start).Milliseconds()
+			body.DurationMS = &ms
+		}
+		return enqueueNet(tx, r.Broker, r.Peer, "reply."+r.ID, r.ID, body)
 	})
 }
 

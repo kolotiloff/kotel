@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
@@ -40,6 +41,28 @@ func callSignature(tc ToolCall) string {
 		}
 	}
 	return tc.Function.Name + "\x00" + args
+}
+
+// Changing the wait alone can repeat partial side effects. Compare the
+// actual command and literal input without changing ordinary call counts.
+func replaySignature(tc ToolCall, signature string) string {
+	if tc.Function.Name == "run_command" {
+		var in commandInput
+		if json.Unmarshal([]byte(tc.Function.Arguments), &in) == nil {
+			// A trailing status print can mask an interrupted child. Match only a
+			// literal standalone shell line, never a status found in tool output.
+			if runtime.GOOS != "windows" {
+				for _, suffix := range []string{"\necho $?", "\necho EXIT=$?"} {
+					if cmd, ok := strings.CutSuffix(in.Command, suffix); ok && cmd != "" && !strings.HasSuffix(cmd, "\\") {
+						in.Command = cmd
+						break
+					}
+				}
+			}
+			return fmt.Sprintf("run_command\x00%q%q", in.Command, in.Stdin)
+		}
+	}
+	return signature
 }
 
 // RunOptions configures one execution of Kotel's built-in local harness.
@@ -82,7 +105,10 @@ func (opts RunOptions) formatPrompt(brief string, first bool) string {
 	if h := opts.Snapshot.Agent.Harness; h != "" && h != "kotel" {
 		return brief
 	}
-	return "Current task from read_task. Tools are available for this turn. Follow the latest owner_notes, follow_up or answer. A held_report is only a prior draft.\n" + brief
+	if strings.TrimSpace(brief) == "" {
+		return ""
+	}
+	return "The read_task result is already included below. Start with the requested work. Call read_task again only for missing information or newer instructions. Follow the latest owner_notes, follow_up or answer. A held_report is only a prior draft.\n" + brief
 }
 
 func initialOwnerPrompt(brief string) (string, bool) {
@@ -115,8 +141,33 @@ func initialOwnerPrompt(brief string) (string, bool) {
 	return "Task context and project rules: " + string(meta) + "\n\nOwner request (follow the requested output format exactly):\n" + task, true
 }
 
+// Ordinary work has no automatic step cutoff. Keep explicit limits,
+// including custom legacy presets. Benchmarks retain their frozen budgets.
+func (opts RunOptions) stepLimit(profile EffortProfile) int {
+	if opts.Benchmark || opts.Messenger {
+		return profile.MaxSteps
+	}
+	a := opts.Snapshot.Agent
+	if a.StepLimitSet {
+		return a.MaxSteps
+	}
+	if a.MaxSteps > 0 {
+		if a.MaxSteps == 50 {
+			return 0
+		}
+		return a.MaxSteps
+	}
+	for _, pr := range opts.Snapshot.Endpoint.EffortPresets {
+		if strings.EqualFold(strings.TrimSpace(pr.ID), NormalizeEffort(a.Effort)) && pr.MaxSteps > 0 && pr.MaxSteps != 50 {
+			return pr.MaxSteps
+		}
+	}
+	return 0
+}
+
 // RunResult summarizes the outcome of one harness run.
 type RunResult struct {
+	StreamTimedOut  bool
 	SessionID       string
 	Model           string
 	Usage           UsageMetrics
@@ -136,7 +187,20 @@ func BuildSystemPrompt(opts RunOptions, profile EffortProfile) string {
 
 // Benchmarks must be repeatable across computers without sending a local
 // skill inventory and private paths to the inference endpoint.
+func (opts RunOptions) splitWorkspace() bool {
+	ep := opts.Snapshot.Endpoint
+	_, id, ok := ParseNetworkEndpointID(ep.ID)
+	switch ep.Engine {
+	case "codex", "cursor", "claude", "antigravity":
+		return ok && ep.Mode == EndpointModeNetworkProxy && strings.HasPrefix(id, WorkspaceEndpoint(ep.Engine, ""))
+	}
+	return false
+}
+
 func (opts RunOptions) skillRoots() []string {
+	if opts.splitWorkspace() {
+		return nil
+	}
 	if opts.Messenger || opts.Benchmark {
 		return nil
 	}
@@ -175,17 +239,30 @@ func buildSystemPrompt(opts RunOptions, profile EffortProfile, skillsBlock strin
 		b.WriteString("Explore only the files you need, read files before editing, and verify code changes with project tests when available. ")
 		if !opts.Benchmark {
 			if opts.Sink != nil {
-				b.WriteString("Finish with exactly one of report, ask, or ask_owner, then stop.")
+				b.WriteString("Finish with exactly one of report_answer, report, ask, or ask_owner, then stop. For a verified exact-format or answer-only request, send only the requested output via report_answer with just the text field, even after editing files. Otherwise use report for a concise summary with relevant changes, checks, files and up to 4 attached images. Disclose unresolved failures.\n")
+				b.WriteString(adapters.WorkerProjectRules)
+			} else {
+				b.WriteString("\n" + adapters.WorkerProtocolRules)
 			}
-			b.WriteString("\n")
-			b.WriteString(adapters.WorkerProtocolRules)
 		} else {
 			b.WriteString("Return your final answer as text.")
 		}
 	}
 	b.WriteString("\nFollow the requested output format exactly. Base your answer on tool results. For file changes, use the editing tools. Printing a tool call or file contents in the reply does not write a file. Verify changes before claiming success.")
+	if opts.Sink != nil && !opts.Benchmark {
+		if opts.OwnerChat {
+			b.WriteString("\nDeliver the answer once. Reply directly in chat unless a report or attachments are required.")
+		}
+		b.WriteString("\nIf using report, give the complete answer in report.text without a second version in chat.")
+		if opts.OwnerChat {
+			b.WriteString(" For an answer-only request use just the text field and omit commentary, checks and other optional fields.")
+		}
+	}
 	if !opts.Benchmark {
-		b.WriteString("\nFor multi-step work, briefly tell the user what you are checking and share concrete findings as you go, in their language. Do not expose private reasoning. Prefer narrow searches. If a scan stops early, change the scope or method. A later user message can redirect the task.")
+		b.WriteString("\nUnless the user requests only the result, for multi-step work briefly tell the user what you are checking and share concrete findings as you go, in their language. Do not expose private reasoning. Prefer narrow searches. If a scan stops early, change the scope or method. A later user message can redirect the task.")
+	}
+	if !opts.Benchmark && !opts.Snapshot.Agent.ReadOnly && !(opts.splitWorkspace() && !opts.FullAccess) {
+		b.WriteString("\nFor computations, bound loops, check invariants and verify the result by a different method or a small hand-checkable case. If checks disagree, isolate the first difference. For exact answers, have the calculation print a single final line in the requested format after verification. Check it against the request and copy it exactly. Keep scratch work out of the answer.")
 	}
 	if opts.Snapshot.Agent.ReadOnly {
 		b.WriteString("\nYou are running in strict read-only mode: do not attempt to modify files or run shell commands.")
@@ -237,6 +314,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	}
 
 	profile := ResolveEffortProfile(opts.Snapshot)
+	profile.MaxSteps = opts.stepLimit(profile)
 	journal, err := OpenJournal(opts.JournalPath)
 	if err != nil {
 		return RunResult{SessionID: sessionID, Model: model, Failure: "journal_error"}, err
@@ -269,10 +347,13 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	if steer != nil && !opts.Messenger && !opts.Benchmark {
 		toolbox.steerPending = steer.SteerPending
 	}
+	toolbox.splitWorkspace = opts.splitWorkspace()
 	toolbox.ExtraReadRoots = opts.skillRoots()
 	skillsBlock := skillPrompt(toolbox.ExtraReadRoots)
 	toolbox.dataset = opts.Benchmark && opts.BenchmarkAnswerFile && !opts.Messenger
 	needsSubmission := toolbox.dataset && !toolbox.ReadOnly
+	needsDisposition := opts.Sink != nil && !opts.OwnerChat && !opts.Benchmark && !opts.Messenger
+	toolbox.allowReportAnswer = needsDisposition
 	tools := toolbox.Definitions()
 	known := toolbox.KnownToolMap()
 
@@ -315,28 +396,42 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 
 	var totalUsage UsageMetrics
 	var finalText string
-	var lastErrSig string
 	var lastPromptTokens int64
 	metrics := newSessionMetrics(prevSteps)
 	// Auxiliary inferences consume tokens but do not grant more tool steps.
-	recordUsage := func(usage UsageMetrics, action string, entry JournalEntry) error {
+	recordUsage := func(usage UsageMetrics, action string, runSteps int, entries ...JournalEntry) error {
 		totalUsage.Add(usage)
 		step, snapshot := metrics.observe(usage, action, history, len(skillsBlock), opts.Snapshot.Endpoint.ContextWindow)
-		if err := journal.append(JournalEntry{Kind: "step_telemetry", StepTelemetry: &step}, entry); err != nil {
+		snapshot.RunSteps, snapshot.StepLimit = runSteps, profile.MaxSteps
+		if len(entries) == 0 {
+			// No completed message entered the context.
+			snapshot.ContextUsed, snapshot.ContextCapacity, snapshot.Breakdown = 0, 0, nil
+		}
+		batch := append([]JournalEntry{{Kind: "step_telemetry", StepTelemetry: &step}}, entries...)
+		if err := journal.append(batch...); err != nil {
 			return err
 		}
 		emit(Event{Type: "usage", Model: model, Usage: &usage, Telemetry: snapshot})
 		return nil
 	}
-	repeatErrs, lastErrStep := 0, 0
+	recordInterrupted := func(u UsageMetrics, steps int) error {
+		if u.PromptTokens <= 0 && u.CompletionTokens <= 0 {
+			return nil
+		}
+		return recordUsage(u, interruptedRequest, steps)
+	}
+	var failures toolFailureStreak
 	repeatRejects := 0
 	blockedRepeats := 0
 	callCounts := make(map[string]int)
-	timedOut := make(map[string]bool)
+	workspaceReads := make(map[string]int)
+	replayBlocks := make(map[string]string)
 	loopBreakReason := ""
 	compactions := 0
 	stepsUsed := 0
 	reviewer := newReviewTracker(opts, profile)
+	initialProgress := commandProgress{workerReport: toolbox.allowReportAnswer}
+	progress := initialProgress
 	journalFailure := func(steps int, err error) (RunResult, error) {
 		emit(Event{Type: "failed", Failure: "journal_error", Text: err.Error()})
 		return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: steps, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "journal_error"}, err
@@ -344,7 +439,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 
 	var steering []string
 stepLoop:
-	for step := 1; step <= profile.MaxSteps; step++ {
+	for step := 1; profile.MaxSteps == 0 || step <= profile.MaxSteps; step++ {
 		stepsUsed = step
 		if ctx.Err() != nil {
 			emit(Event{Type: "failed", Failure: "cancelled", Text: ctx.Err().Error()})
@@ -358,7 +453,7 @@ stepLoop:
 			if ok {
 				var err error
 				if usage != nil {
-					err = recordUsage(*usage, "Сжатие истории", JournalEntry{Kind: "compaction", Messages: compacted})
+					err = recordUsage(*usage, "Сжатие истории", step-1, JournalEntry{Kind: "compaction", Messages: compacted})
 				} else {
 					err = journal.RecordCompaction(compacted)
 				}
@@ -391,12 +486,14 @@ stepLoop:
 			}
 			if len(steering) > 0 {
 				clear(callCounts)
-				repeatErrs, blockedRepeats, repeatRejects = 0, 0, 0
-				lastErrSig = ""
+				clear(workspaceReads)
+				progress = initialProgress
+				failures = toolFailureStreak{}
+				blockedRepeats, repeatRejects = 0, 0
 			}
 		}
 		var interrupt func() bool
-		if step < profile.MaxSteps {
+		if profile.MaxSteps == 0 || step < profile.MaxSteps {
 			interrupt = toolbox.steerPending
 		}
 		thinkingOpen := false
@@ -427,6 +524,9 @@ stepLoop:
 			continue
 		}
 		if err != nil {
+			if usageErr := recordInterrupted(turnRes.Usage, step); usageErr != nil {
+				return journalFailure(step, usageErr)
+			}
 			failure := "provider_error"
 			if ctx.Err() != nil {
 				failure = "cancelled"
@@ -450,7 +550,7 @@ stepLoop:
 			Content:   parsed.Text,
 			ToolCalls: parsed.ToolCalls,
 		}
-		if err := recordUsage(turnRes.Usage, summarizeStepAction(parsed.ToolCalls), JournalEntry{Kind: "message", Message: &assistantMsg}); err != nil {
+		if err := recordUsage(turnRes.Usage, summarizeStepAction(parsed.ToolCalls), step, JournalEntry{Kind: "message", Message: &assistantMsg}); err != nil {
 			return journalFailure(step, err)
 		}
 		history = append(history, assistantMsg)
@@ -486,11 +586,20 @@ stepLoop:
 			}
 			repeatRejects = 0
 			reminder, review := reviewer.needsAnotherStep(step, profile.MaxSteps)
-			if needsSubmission && step < profile.MaxSteps && strings.TrimSpace(parsed.Text) != "" {
+			if needsSubmission && (profile.MaxSteps == 0 || step < profile.MaxSteps) && strings.TrimSpace(parsed.Text) != "" {
 				// A completed text turn is a known outcome. Remind once, within
 				// the same budget, without inspecting or grading its content.
 				needsSubmission = false
 				reminder = "No file was written. Call write_file now with path answer.json and the complete JSON object as the content string."
+				review = true
+			}
+			// A coordinator cannot receive a plain assistant message as a report.
+			// Ask once before the first delivery attempt, within the same budget.
+			if needsDisposition && review {
+				reminder += " " + workerDeliveryHint
+			} else if needsDisposition && (profile.MaxSteps == 0 || step < profile.MaxSteps) && strings.TrimSpace(parsed.Text) != "" {
+				needsDisposition = false
+				reminder = "Your plain reply was not delivered. Use ask or ask_owner if blocked. " + workerDeliveryHint
 				review = true
 			}
 			if review {
@@ -542,14 +651,23 @@ stepLoop:
 				continue
 			}
 			callSig := callSignature(tc)
-			isTerminalCall := tc.Function.Name == "report" || tc.Function.Name == "ask" || tc.Function.Name == "ask_owner"
+			counts := callCounts
+			switch tc.Function.Name {
+			case "read_file", "list_files", "grep":
+				counts = workspaceReads
+			}
+			isReport := tc.Function.Name == "report" || tc.Function.Name == "report_answer"
+			isTerminalCall := isReport || tc.Function.Name == "ask" || tc.Function.Name == "ask_owner"
 			if !isTerminalCall {
-				callCounts[callSig]++
-				if callCounts[callSig] >= 3 || timedOut[callSig] {
+				counts[callSig]++
+				var blockMsg string
+				if len(replayBlocks) > 0 {
+					blockMsg = replayBlocks[replaySignature(tc, callSig)]
+				}
+				if counts[callSig] >= 3 || blockMsg != "" {
 					blockedRepeats++
-					blockMsg := fmt.Sprintf("Duplicate tool call blocked: you already called %s with these exact arguments %d times without changing any files. Use the results you already have. Complete the remaining work using a different tool or approach.", tc.Function.Name, callCounts[callSig]-1)
-					if timedOut[callSig] {
-						blockMsg = "This scan already timed out. Narrow the search path or choose another method."
+					if blockMsg == "" {
+						blockMsg = fmt.Sprintf("Duplicate tool call blocked: you already called %s with these arguments. Review the previous results and use a different approach if needed.", tc.Function.Name)
 					}
 					toolMsg := Message{
 						Role:       "tool",
@@ -569,8 +687,11 @@ stepLoop:
 			}
 
 			// Apply the same review rule to terminal reports and direct answers.
-			if tc.Function.Name == "report" {
+			if isReport {
 				if reminder, ok := reviewer.needsAnotherStep(step, profile.MaxSteps); ok {
+					if toolbox.allowReportAnswer {
+						reminder += " " + workerDeliveryHint
+					}
 					emit(Event{Type: "self_review", Model: model, Text: reminder})
 					toolMsg := Message{
 						Role:       "tool",
@@ -602,8 +723,12 @@ stepLoop:
 			toolbox.onProgress = func(detail string) {
 				emit(Event{Type: "command_progress", Title: tc.ID, Text: command, Description: detail})
 			}
+			if isTerminalCall {
+				// A failed delivery may have an uncertain outcome. Never prompt a retry.
+				needsDisposition = false
+			}
 			outcome := toolbox.Execute(ctx, tc)
-			if tc.Function.Name == "read_file" && callCounts[callSig] == 2 && !outcome.IsError {
+			if tc.Function.Name == "read_file" && counts[callSig] == 2 && !outcome.IsError {
 				// The real read still runs: shell commands and other editors
 				// can change a file without a harness edit event.
 				if previousReadVisible(history, outcome.Output) {
@@ -612,7 +737,7 @@ stepLoop:
 						outcome.Output = header + "\nThis range is unchanged. Use the identical read_file result above."
 					}
 				} else {
-					callCounts[callSig] = 1
+					counts[callSig] = 1
 				}
 			}
 			if toolbox.dataset && tc.Function.Name == "write_file" && !outcome.IsError {
@@ -622,19 +747,29 @@ stepLoop:
 				outcome.Terminal = true
 				finalText = ""
 			}
-			if strings.HasPrefix(outcome.Detail, "local:timeout:") {
-				timedOut[callSig] = true
+			switch {
+			case strings.HasPrefix(outcome.Detail, "local:timeout:"):
+				replayBlocks[callSig] = "This scan already timed out. Narrow the search path or choose another method."
+			case outcome.commandTimedOut():
+				replayBlocks[replaySignature(tc, callSig)] = "This command already timed out. Check its effects and choose a bounded alternative."
+			case outcome.commandExitUnknown():
+				replayBlocks[replaySignature(tc, callSig)] = "The previous command has no confirmed exit code. Check for partial effects and use a different bounded check."
 			}
 			reviewer.ObserveTool(tc.Function.Name, tc.Function.Arguments, outcome)
 
+			// Even failed commands can change files. Allow fresh observations
+			// without resetting command limits or retrying a timed-out scan.
+			if tc.Function.Name == "run_command" && (strings.HasPrefix(outcome.Detail, "local:exec:") || outcome.commandTimedOut()) {
+				clear(workspaceReads)
+			}
 			// If a file-mutating tool succeeded, clear duplicate-call history so
 			// subsequent reads/tests reflect the updated workspace.
 			if mutating && tc.Function.Name != "run_command" && !outcome.IsError {
 				clear(callCounts)
-				clear(timedOut)
+				clear(workspaceReads)
+				clear(replayBlocks)
+				progress = initialProgress
 				blockedRepeats = 0
-			} else if !isTerminalCall && !outcome.Terminal && callCounts[callSig] == 2 {
-				outcome.Output += "\n\n[Note: You already ran this exact tool call with no file changes since. Do not repeat it again; use the information you already have or finish your answer.]"
 			}
 
 			toolMsg := Message{
@@ -642,6 +777,18 @@ stepLoop:
 				ToolCallID: tc.ID,
 				Name:       tc.Function.Name,
 				Content:    outcome.Output,
+			}
+			if !isTerminalCall && !outcome.Terminal && counts[callSig] == 2 {
+				toolMsg.Content += "\n\n[Note: You already ran this exact tool call. Do not repeat it again; use the information you already have or finish your answer.]"
+			}
+
+			newFailure := failures.observe(step, tc.Function.Name, outcome)
+			// Keep the observed result intact for the journal, error detection
+			// and review. Only the model gets the progress reminder.
+			if tc.Function.Name == "run_command" && !opts.Benchmark && !outcome.Terminal {
+				if hint := progress.reminder(step, profile, outcome, newFailure, failures.turns); hint != "" {
+					toolMsg.Content += "\n\n[Kotel: " + hint + "]"
+				}
 			}
 			// Publish command completion only after its message is replayable.
 			// The pre-execution intent still has its own durable write.
@@ -670,6 +817,11 @@ stepLoop:
 			}
 
 			if outcome.Terminal {
+				// A report-only turn has no assistant text. Keep its accepted
+				// body as the final answer instead of an earlier progress note.
+				if outcome.reportText != "" && strings.TrimSpace(parsed.Text) == "" {
+					finalText = outcome.reportText
+				}
 				emit(Event{Type: "completed", Model: model, Text: finalText, Usage: &totalUsage})
 				return RunResult{
 					SessionID:       sessionID,
@@ -683,35 +835,18 @@ stepLoop:
 				}, nil
 			}
 
-			if outcome.IsError {
-				sig := tc.Function.Name + ":" + outcome.Output
-				if sig == lastErrSig {
-					// Batched calls precede feedback. Count a repeated failure
-					// only once per turn in which the model could correct it.
-					if step != lastErrStep {
-						repeatErrs++
-					}
-				} else {
-					lastErrSig = sig
-					repeatErrs = 1
-				}
-				lastErrStep = step
-				if repeatErrs >= profile.MaxRepeats {
-					msg := fmt.Sprintf("stopped after %d identical tool errors (%s)", repeatErrs, tc.Function.Name)
-					emit(Event{Type: "failed", Failure: "loop_detected", Text: msg})
-					return RunResult{
-						SessionID:       sessionID,
-						Model:           model,
-						Usage:           totalUsage,
-						Steps:           step,
-						Compactions:     compactions,
-						ReviewReminders: reviewer.remindersSent,
-						Failure:         "loop_detected",
-					}, errors.New(msg)
-				}
-			} else {
-				lastErrSig = ""
-				repeatErrs = 0
+			if outcome.IsError && failures.turns >= profile.MaxRepeats {
+				msg := fmt.Sprintf("stopped after %d identical tool errors (%s)", failures.turns, tc.Function.Name)
+				emit(Event{Type: "failed", Failure: "loop_detected", Text: msg})
+				return RunResult{
+					SessionID:       sessionID,
+					Model:           model,
+					Usage:           totalUsage,
+					Steps:           step,
+					Compactions:     compactions,
+					ReviewReminders: reviewer.remindersSent,
+					Failure:         "loop_detected",
+				}, errors.New(msg)
 			}
 		}
 		if loopBreakReason != "" {
@@ -791,8 +926,19 @@ stepLoop:
 			} else {
 				summary = limitNote
 			}
-			if err := recordUsage(turnRes.Usage, "Итог без инструментов", JournalEntry{Kind: "message", Message: &Message{Role: "assistant", Content: summary}}); err != nil {
+			if err := recordUsage(turnRes.Usage, "Итог без инструментов", stepsUsed, JournalEntry{Kind: "message", Message: &Message{Role: "assistant", Content: summary}}); err != nil {
 				return journalFailure(stepsUsed, err)
+			}
+			// A partial summary is useful to a coordinator but cannot stand
+			// in for a verified report. Preserve the stop reason separately.
+			if opts.Sink != nil && !opts.OwnerChat {
+				reason := "max_steps"
+				if loopBreakReason != "" {
+					reason = "loop_detected"
+				}
+				emit(Event{Type: "text", Text: summary})
+				emit(Event{Type: "failed", Model: model, Failure: reason, Usage: &totalUsage})
+				return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, FinalText: summary, Steps: stepsUsed, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: reason}, errors.New(limitNote)
 			}
 			emit(Event{Type: "completed", Model: model, Text: summary, Usage: &totalUsage})
 			return RunResult{
@@ -805,19 +951,27 @@ stepLoop:
 				ReviewReminders: reviewer.remindersSent,
 				Completed:       true,
 			}, nil
+		} else if usageErr := recordInterrupted(turnRes.Usage, stepsUsed); usageErr != nil {
+			return journalFailure(stepsUsed, usageErr)
 		}
 	}
 
-	msg := fmt.Sprintf("reached step limit (%d steps)", profile.MaxSteps)
-	emit(Event{Type: "failed", Failure: "max_steps", Text: msg})
+	failure, msg := "max_steps", fmt.Sprintf("reached step limit (%d steps)", profile.MaxSteps)
+	if loopBreakReason != "" {
+		failure, msg = "loop_detected", "stopped after repeated tool calls"
+	}
+	if ctx.Err() != nil {
+		failure, msg = "cancelled", ctx.Err().Error()
+	}
+	emit(Event{Type: "failed", Failure: failure, Text: msg, Usage: &totalUsage})
 	return RunResult{
 		SessionID:       sessionID,
 		Model:           model,
 		Usage:           totalUsage,
-		Steps:           profile.MaxSteps,
+		Steps:           stepsUsed,
 		Compactions:     compactions,
 		ReviewReminders: reviewer.remindersSent,
-		Failure:         "max_steps",
+		Failure:         failure,
 	}, errors.New(msg)
 }
 

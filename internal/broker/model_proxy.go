@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -31,7 +32,7 @@ const (
 	// host poll can deliver a job or a model finishes its first generation.
 	modelStreamTimeout = 10 * time.Minute
 	modelProxyMaxBody  = 8 << 20 // 8 MiB max OpenAI chat request payload
-	modelProxyMaxQueue = 32      // max queued callers per (peer, endpoint)
+	modelProxyMaxQueue = 32      // max outstanding callers per (peer, endpoint)
 )
 
 // ModelProxyJob is handed to a model host via /v1/models/host-poll.
@@ -45,6 +46,7 @@ type ModelProxyJob struct {
 }
 
 type modelProxyPending struct {
+	host        string
 	job         ModelProxyJob
 	ctx         context.Context
 	streamReady chan *modelStreamPipe
@@ -52,24 +54,29 @@ type modelProxyPending struct {
 }
 
 type modelStreamPipe struct {
+	release     func()
 	status      int
 	contentType string
 	reader      *io.PipeReader
 	done        chan struct{}
 }
 
+type modelStreamKey struct{ host, endpoint string }
+
 type modelProxyHub struct {
-	mu      sync.Mutex
-	queues  map[string][]*modelProxyPending // keyed by hostPeer
-	active  map[string]*modelProxyPending   // keyed by requestID
-	waiters map[string][]chan struct{}      // keyed by hostPeer (wakes host-poll)
+	streaming map[modelStreamKey]int
+	mu        sync.Mutex
+	queues    map[string][]*modelProxyPending // keyed by hostPeer
+	active    map[string]*modelProxyPending   // keyed by requestID
+	waiters   map[string][]chan struct{}      // keyed by hostPeer (wakes host-poll)
 }
 
 func newModelProxyHub() *modelProxyHub {
 	return &modelProxyHub{
-		queues:  make(map[string][]*modelProxyPending),
-		active:  make(map[string]*modelProxyPending),
-		waiters: make(map[string][]chan struct{}),
+		streaming: make(map[modelStreamKey]int),
+		queues:    make(map[string][]*modelProxyPending),
+		active:    make(map[string]*modelProxyPending),
+		waiters:   make(map[string][]chan struct{}),
 	}
 }
 
@@ -87,10 +94,20 @@ func (h *modelProxyHub) QueueDepth(hostPeer, endpointID string) int {
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	return h.depthLocked(hostPeer, endpointID)
+}
+
+func (h *modelProxyHub) depthLocked(hostPeer, endpointID string) int {
 	count := 0
-	for _, p := range h.queues[hostPeer] {
-		if !p.cancelled && (endpointID == "" || p.job.EndpointID == endpointID) {
+	// Active includes both queued callers and dispatched jobs awaiting a reply.
+	for _, p := range h.active {
+		if p.host == hostPeer && (endpointID == "" || p.job.EndpointID == endpointID) {
 			count++
+		}
+	}
+	for key, n := range h.streaming {
+		if key.host == hostPeer && (endpointID == "" || key.endpoint == endpointID) {
+			count += n
 		}
 	}
 	return count
@@ -99,17 +116,11 @@ func (h *modelProxyHub) QueueDepth(hostPeer, endpointID string) int {
 func (h *modelProxyHub) enqueue(hostPeer string, job ModelProxyJob, ctx context.Context) (*modelProxyPending, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	// Count active/queued jobs for this endpoint to enforce queue bound.
-	epCount := 0
-	for _, existing := range h.queues[hostPeer] {
-		if !existing.cancelled && existing.job.EndpointID == job.EndpointID {
-			epCount++
-		}
-	}
-	if epCount >= modelProxyMaxQueue {
+	if h.depthLocked(hostPeer, job.EndpointID) >= modelProxyMaxQueue {
 		return nil, false
 	}
 	p := &modelProxyPending{
+		host:        hostPeer,
 		job:         job,
 		ctx:         ctx,
 		streamReady: make(chan *modelStreamPipe),
@@ -201,20 +212,35 @@ func (h *modelProxyHub) waitForJob(ctx context.Context, hostPeer string) (*model
 	}
 }
 
-func (h *modelProxyHub) attachStream(requestID string, pipe *modelStreamPipe) bool {
+func (h *modelProxyHub) attachStream(host, requestID string, pipe *modelStreamPipe) bool {
 	h.mu.Lock()
 	p, ok := h.active[requestID]
-	if ok {
-		delete(h.active, requestID)
-	}
-	h.mu.Unlock()
-	if !ok || p.cancelled || p.ctx.Err() != nil {
+	if ok && p.host != host {
+		h.mu.Unlock()
 		return false
+	}
+	if !ok || p.cancelled || p.ctx.Err() != nil {
+		h.mu.Unlock()
+		return false
+	}
+	delete(h.active, requestID)
+	key := modelStreamKey{host, p.job.EndpointID}
+	h.streaming[key]++
+	h.mu.Unlock()
+	// Do not retain request bodies while a long response is in flight.
+	pipe.release = func() {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		h.streaming[key]--
+		if h.streaming[key] == 0 {
+			delete(h.streaming, key)
+		}
 	}
 	select {
 	case p.streamReady <- pipe:
 		return true
 	case <-p.ctx.Done():
+		pipe.release()
 		return false
 	}
 }
@@ -222,6 +248,7 @@ func (h *modelProxyHub) attachStream(requestID string, pipe *modelStreamPipe) bo
 // handleModelProxy accepts an OpenAI-compatible request from any paired device
 // and streams it through the target peer's shared local model host.
 // Route: /v1/models/proxy/{peer}/{endpoint_id}/{subpath...}
+
 func (b *Broker) handleModelProxy(w http.ResponseWriter, r *http.Request) {
 	d, ok := b.authorized(w, r)
 	if !ok {
@@ -264,18 +291,26 @@ func (b *Broker) handleModelProxy(w http.ResponseWriter, r *http.Request) {
 		Subpath:    subpath,
 		Body:       body,
 	}
+	b.modelProxy.serveRequest(w, r, targetPeer, job)
+}
+
+func (h *modelProxyHub) serveRequest(w http.ResponseWriter, r *http.Request, targetPeer string, job ModelProxyJob) {
 	ctx, cancel := context.WithTimeout(r.Context(), modelStreamTimeout)
 	defer cancel()
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(modelStreamTimeout + time.Second))
-	pending, accepted := b.modelProxy.enqueue(targetPeer, job, ctx)
+	pending, accepted := h.enqueue(targetPeer, job, ctx)
 	if !accepted {
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "очередь модели переполнена"})
 		return
 	}
-	defer b.modelProxy.cancelPending(targetPeer, job.RequestID)
+	defer h.cancelPending(targetPeer, job.RequestID)
 
 	select {
-	case pipe := <-pending.streamReady:
+	case pipe, ok := <-pending.streamReady:
+		if !ok {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Доступ команды прекращён"})
+			return
+		}
 		defer close(pipe.done)
 		defer pipe.reader.Close()
 		stop := context.AfterFunc(ctx, func() { _ = pipe.reader.CloseWithError(ctx.Err()) })
@@ -286,6 +321,9 @@ func (b *Broker) handleModelProxy(w http.ResponseWriter, r *http.Request) {
 		status := pipe.status
 		if status < 100 || status > 599 {
 			status = http.StatusOK
+		}
+		if status == http.StatusOK {
+			allowModelReuse(w, r, job)
 		}
 		w.WriteHeader(status)
 		flusher, canFlush := w.(http.Flusher)
@@ -338,7 +376,8 @@ func (b *Broker) handleModelHostStream(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
-	if _, ok := b.authorized(w, r); !ok {
+	d, ok := b.authorized(w, r)
+	if !ok {
 		return
 	}
 	reqID := strings.TrimPrefix(r.URL.Path, modelHostStreamPref)
@@ -346,6 +385,10 @@ func (b *Broker) handleModelHostStream(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
+	b.modelProxy.serveReply(w, r, d.ID, reqID)
+}
+
+func (h *modelProxyHub) serveReply(w http.ResponseWriter, r *http.Request, host, reqID string) {
 	status := http.StatusOK
 	if raw := r.Header.Get("X-Model-Status"); raw != "" {
 		if n, err := strconv.Atoi(raw); err == nil && n >= 100 && n <= 599 {
@@ -359,12 +402,13 @@ func (b *Broker) handleModelHostStream(w http.ResponseWriter, r *http.Request) {
 		reader:      pr,
 		done:        make(chan struct{}),
 	}
-	if !b.modelProxy.attachStream(reqID, pipe) {
+	if !h.attachStream(host, reqID, pipe) {
 		_ = pr.Close()
 		_ = pw.Close()
 		w.WriteHeader(http.StatusGone)
 		return
 	}
+	defer pipe.release()
 	rc := http.NewResponseController(w)
 	deadline := time.Now().Add(modelStreamTimeout)
 	_ = rc.SetReadDeadline(deadline)
@@ -469,11 +513,12 @@ func (s *Service) StreamModelProxyReply(ctx context.Context, n Network, requestI
 			reader:      pr,
 			done:        make(chan struct{}),
 		}
-		if !b.modelProxy.attachStream(requestID, pipe) {
+		if !b.modelProxy.attachStream(b.HostPeerID(), requestID, pipe) {
 			_ = pr.Close()
 			_ = pw.Close()
 			return errors.New("proxy caller disconnected")
 		}
+		defer pipe.release()
 		if body != nil {
 			_, copyErr := io.Copy(pw, body)
 			_ = pw.CloseWithError(copyErr)
@@ -565,6 +610,11 @@ func (s *Service) DoModelProxy(ctx context.Context, n Network, peer, endpointID,
 		}
 	}
 	c := *s.member
+	inference := inferenceRequest(method, subpath)
+	var client *http.Client
+	if inference {
+		client = s.modelClientLocked()
+	}
 	s.mu.Unlock()
 
 	sub := strings.TrimPrefix(subpath, "/")
@@ -581,7 +631,58 @@ func (s *Service) DoModelProxy(ctx context.Context, n Network, peer, endpointID,
 	if len(body) > 0 {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	return pinnedStreamClient(c.Fingerprint).Do(req)
+	if inference {
+		req.Header.Set(modelReuseHeader, "1")
+	} else {
+		client = pinnedStreamClient(c.Fingerprint)
+	}
+	route := strings.TrimPrefix(sub, "v1/")
+	discovery := method == http.MethodGet && route == "models"
+	if !inference && !discovery {
+		return client.Do(req)
+	}
+	return s.sendModelRequest(client, c, req)
+}
+
+func modelHandshakeClosed(err error) bool {
+	return errors.Is(err, io.EOF) || isConnectionReset(err)
+}
+
+// Only reconnect after EOF or a reset during the initial TLS handshake.
+// A dropped reply could mean the model already ran. Never replay it.
+func (s *Service) sendModelRequest(client *http.Client, member Connection, req *http.Request) (*http.Response, error) {
+	var handshakeClosed, acquired atomic.Bool
+	trace := &httptrace.ClientTrace{
+		TLSHandshakeDone: func(_ tls.ConnectionState, err error) { handshakeClosed.Store(modelHandshakeClosed(err)) },
+		GotConn:          func(httptrace.GotConnInfo) { acquired.Store(true) },
+	}
+	ctx := req.Context()
+	resp, err := client.Do(req.WithContext(httptrace.WithClientTrace(ctx, trace)))
+	if resp != nil || !modelHandshakeClosed(err) || !handshakeClosed.Load() || acquired.Load() || (req.Body != nil && req.GetBody == nil) {
+		return resp, err
+	}
+
+	// Give a busy listener time to free a slot, within the caller's deadline.
+	timer := time.NewTimer(200 * time.Millisecond)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-timer.C:
+	}
+	s.mu.Lock()
+	same := s.broker == nil && s.member != nil && *s.member == member
+	s.mu.Unlock()
+	if !same {
+		return nil, ErrNetworkChanged
+	}
+	if req.Body != nil {
+		req.Body, err = req.GetBody()
+		if err != nil {
+			return nil, err
+		}
+	}
+	return client.Do(req)
 }
 
 type pipeDoneReadCloser struct {

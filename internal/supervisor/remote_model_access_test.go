@@ -151,3 +151,51 @@ func TestModelAccessRejectsInvalidCommands(t *testing.T) {
 		t.Fatal("unknown scope")
 	}
 }
+
+func TestPairedHarnessInventory(t *testing.T) {
+	agents := []localagent.AgentConfig{{ID: "a", EndpointID: "q"}, {ID: "b", EndpointID: "q", Harness: "opencode"}, {ID: "c", EndpointID: "hidden"}}
+	p := broker.Presence{Agents: []broker.PresenceAgent{{Agent: "local", Models: make([]string, 11)}}, LocalModels: []broker.PresenceLocalModel{{ID: "q", Model: "Qwen", ShareScope: "my_network", AgentIDs: []string{"a", "b"}}, {ID: "hidden", ShareScope: "team"}}}
+	addPairedHarnesses(&p, agents, []string{"opencode", "pi", "codex-cli"})
+	if len(p.Agents[0].Models) != 12 || len(p.LocalAgents) != 2 || len(p.LocalModels[0].AgentIDs) != 4 || len(p.LocalModels[1].AgentIDs) != 0 || p.LocalAgents[1].Harness != "codex-cli" || p.LocalAgents[1].ID != p.LocalModels[0].AgentIDs[3] {
+		t.Fatal(p)
+	}
+}
+
+func TestNetworkHarnessRoster(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	a, b := pairedModelComputers(t, ctx)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	ep := localagent.EndpointConfig{ID: "ep", Model: "Qwen3", Name: "Shared", Mode: localagent.EndpointModeRemote, BaseURL: "http://localhost:1", APIKey: "fixture", ShareScope: "my_network"}
+	must(b.store.SaveLocalEndpoint(ep))
+	must(b.store.SaveLocalAgent(localagent.AgentConfig{ID: "la-local", Name: "Own", EndpointID: ep.ID}))
+	must(b.store.SyncLocalProvider("local-worker"))
+	for _, scope := range []string{"my_network", "local"} {
+		ep.ShareScope = scope
+		must(a.store.SaveLocalEndpoint(ep))
+		a.server.ReportPresence(ctx)
+		b.server.ReportPresence(ctx)
+		n, _ := b.server.Network()
+		must(b.refreshRoster(n))
+		b.server.ReportPresence(ctx)
+		a.server.ReportPresence(ctx)
+		targets := a.server.Status().Peers
+		if len(targets) != 1 {
+			t.Fatal("roster")
+		}
+		found := false
+		for _, choice := range targets[0].LocalAgents {
+			if choice.NetworkEndpoint == "net:host:ep" && choice.Model == ep.Model && choice.Harness == "kotel" {
+				found = true
+			}
+		}
+		if found != (scope == "my_network") {
+			t.Fatal(scope, targets[0].LocalAgents)
+		}
+	}
+}

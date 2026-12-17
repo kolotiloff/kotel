@@ -48,10 +48,11 @@ func isCoordinatorActivity(tool string) bool {
 
 const taskBrandingPrompt = " Refer to this product as Kotel when talking to the owner."
 
-// WorkerProtocolRules are universal Kotel-level protocol, VCS hygiene, token
-// economy and escalation defaults shared across CLI and local workers.
-const WorkerProtocolRules = "Protocol: finish via report or ask (never only stdout); max 4 attached images; keep report compact (3-5 key facts plus Changes / Checks / Files). " +
-	"VCS hygiene: never commit or revert unrelated or unknown working-tree changes (list them in report instead); if an optimization or experiment yields no verified gain, revert cleanly and report only the audit; commit only task files and cite the commit/changeset ID (or state \"no commit per task\"). " +
+// WorkerProtocolRules include the default delivery format for CLI workers.
+const WorkerProtocolRules = "Protocol: finish via report or ask (never only stdout); max 4 attached images; keep report compact (3-5 key facts plus Changes / Checks / Files). " + WorkerProjectRules
+
+// WorkerProjectRules apply independently of the available reporting tools.
+const WorkerProjectRules = "VCS hygiene: never commit or revert unrelated or unknown working-tree changes (list them in report instead); if an optimization or experiment yields no verified gain, revert cleanly and report only the audit; commit only task files and cite the commit/changeset ID (or state \"no commit per task\"). " +
 	"Token economy: read large files selectively (grep and targeted line ranges); run targeted tests for the changed module first instead of the full suite unnecessarily; never paste large raw logs into report (outcome and key numbers only). " +
 	"Escalation: decide technical details within scope autonomously, but stop and call ask before unclear product decisions, deleting contested files, expanding scope, resolving conflicts with others' edits, or touching production or external services."
 
@@ -75,8 +76,8 @@ const TaskTestPrompt = "Kotel test run. Use ONLY the " + TaskServerName + " tool
 // CoordinatorRoutingInstructions apply to external coordinators and opted-in chats.
 const CoordinatorRoutingInstructions = "Use list_agents to choose an executor for this project. Use agent_name in messages to the owner. Grok Build accepts grok-build and its legacy cursor ID. Respect accepts_tasks and has_project when known. " +
 	"Pass its exact computer id to start_task, or omit computer to use this computer. The task uses the selected executor's registered project folder, operating system, CLI account and permissions. Use project-relative paths and ask the worker to verify any tools or files it needs. " +
-	"Eligible team computers appear as Network / Computer with a team- id. Use them only for work the owner permits sharing with that network. The receiving network controls access for the source network and project: deny, ask its owner to approve each task, or allow matching requests. A listed offer can change before launch. A queue receipt does not establish acceptance or launch. " +
-	"For team tasks, use agent claude and the receiver's restricted profile and checkout. Use team executors for work they can do from the task text: their Kotel tools let them read the brief, ask questions and report, with no shell or file tools. Choose an advertised model or omit model to use the first offered model. Team tasks do not support full access, attachments, custom locks, notes or continuation. Follow the forwarded events and answer task questions through Kotel."
+	"Cloud agents are personal. Always run the whole task where the CLI is installed. Never switch accounts or use a different computer to bypass a limit. " +
+	"Team sharing is limited to local models with permission. Do not assign tasks to Team computers or select a Team cloud account. A queue receipt does not establish acceptance or launch."
 
 // ChatCoordinatorInstructions describe the opt-in workflow for a direct chat.
 const ChatCoordinatorInstructions = "The owner enabled coordination for this conversation. First call read_task to read their request. " +

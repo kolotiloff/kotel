@@ -251,6 +251,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await failedGroupSummary.textContent(),'1 команда, запуск тестов, ожидание события, 1 ошибка');
     await commandGroup.locator(':scope > summary').click();
     await history.getByText('Ошибка команды',{exact:true}).waitFor();
+    await checkDisclosure(commandGroup.locator('summary.am-action-label').filter({hasText:'Ошибка команды'}));
     const otherTools=groups.nth(2);
     const iconLayout=icon=>{
       const {x,y,width,height}=icon.getBoundingClientRect();
@@ -270,11 +271,12 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.deepEqual(await otherTools.locator('.am-tool-group-steps').evaluate(steps=>({
       guide:getComputedStyle(steps).borderInlineStartWidth,
       rowGuides:[...steps.children].filter(row=>getComputedStyle(row).borderInlineStartWidth!=='0px').length,
-      captionGap:getComputedStyle(steps.firstElementChild.firstElementChild).columnGap,
-    })),{guide:'1px',rowGuides:0,captionGap:'8px'});
+      captionGap:steps.querySelector('.am-activity-caption').getBoundingClientRect().left-
+        steps.querySelector('.am-activity-glyph').getBoundingClientRect().right,
+    })),{guide:'1px',rowGuides:0,captionGap:8});
     assert.equal(await otherTools.getByText('Список агентов',{exact:true}).locator('..').getAttribute('data-tooltip'),'kotel.list_agents');
     await otherTools.getByText('Запустить задачу',{exact:true}).waitFor();
-    const scriptIcon=otherTools.getByText('Запустить скрипт Python',{exact:true}).locator('..').locator('.am-activity-glyph path:first-child');
+    const scriptIcon=otherTools.getByText('Запустить скрипт Python check.py',{exact:true}).locator('..').locator('.am-activity-glyph path:first-child');
     assert.equal(await scriptIcon.getAttribute('d'),terminal);
     const allActionIcons=await history.locator('.am-tool .am-activity-glyph path:first-child').evaluateAll(paths=>paths.map(path=>path.getAttribute('d')));
     const unknownToolIcon=otherTools.getByText('CustomTool',{exact:true}).locator('..').locator('.am-activity-glyph path:first-child');
@@ -326,6 +328,23 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const searchRow=thread.locator('summary.am-action-label').filter({hasText:fileQuery}).first();
     const runningRow=thread.locator('summary.am-tool-group-label').filter({hasText:'Выполняется'});
     const tooltip=page.locator('.am-button-tooltip:popover-open');
+    async function checkDisclosure(row){
+      const layout=await row.evaluate(async node=>{
+        const icon=node.querySelector('.am-activity-chevron');
+        await Promise.all(icon.getAnimations().map(animation=>animation.finished));
+        const gap=parseFloat(getComputedStyle(node).getPropertyValue('--am-space-1'));
+        const bounds=selector=>node.querySelector(selector)?.getBoundingClientRect();
+        const label=bounds('.am-activity-caption'),timer=bounds('.am-tool-timer');
+        const arrow=bounds('.am-activity-chevron');
+        const center=box=>box.top+box.height/2;
+        return {
+          centered:Math.abs(center(arrow)-center(label))<1,
+          timerGap:!timer||Math.abs(timer.left-label.right-gap)<1,
+          arrowGap:Math.abs(arrow.left-(timer||label).right-gap)<1,
+        };
+      });
+      assert.deepEqual(layout,{centered:true,timerGap:true,arrowGap:true});
+    }
     for(const width of [1100,600]){
       await page.setViewportSize({width,height:760});
       for(const [row,full] of [[searchRow,'Поиск по запросу '+fileQuery],[runningRow,'Выполняется '+command]]){
@@ -334,22 +353,25 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         assert.equal(await label.textContent(),full);
         assert.deepEqual(await row.evaluate(node=>{
           const label=node.querySelector('.am-activity-caption');
-          const chevron=node.matches('.am-action-label')?node:node.querySelector('.am-tool-group-title');
+          const chevron=node.querySelector('.am-activity-chevron');
           const style=getComputedStyle(label);
           const {height,right}=node.getBoundingClientRect();
           return [style.whiteSpace,style.textOverflow,label.scrollWidth>label.clientWidth,
-            height<=Math.ceil(parseFloat(style.lineHeight)),getComputedStyle(chevron,'::after').flexShrink,
+            height<=Math.ceil(parseFloat(style.lineHeight)),getComputedStyle(chevron).flexShrink,
             right<=node.closest('#thread').getBoundingClientRect().right];
         }),['nowrap','ellipsis',true,true,'0',true]);
+        await checkDisclosure(row);
         await label.hover();
         await tooltip.getByText(full,{exact:true}).waitFor();
       }
     }
     await runningRow.locator('.am-tool-timer').waitFor();
     await searchRow.press('Enter');
+    await checkDisclosure(searchRow);
     assert.equal(await searchRow.locator('..').locator('pre').textContent(),fileQuery);
     await searchRow.press('Enter');
     await runningRow.press('Enter');
+    await checkDisclosure(runningRow);
     const expandedCommand=runningRow.locator('..').locator('.am-tool > summary');
     await expandedCommand.press('Enter');
     assert.equal(await expandedCommand.locator('..').locator('pre').textContent(),command);
@@ -416,36 +438,58 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     chatFeed.task.updated_at=at(16);
     await page.evaluate(()=>window.messengerRefresh());
     await steps.last().locator('summary').getByText('Истекло время поиска').waitFor();
+    chatFeed.items.push(openCommand('slow','run_command python check.py',''),localEnd('slow','failed','local:command_timeout:120'));
+    chatFeed.task.updated_at=at(16.25);
+    await page.evaluate(()=>window.messengerRefresh());
+    await steps.last().locator('summary').getByText('Истекло время выполнения команды (120 с)').waitFor();
     const harnessStep=description=>item('command_progress',17,{title:'runner',text:'OpenCode 1.19.6',description});
     chatFeed.items.push(openCommand('runner','OpenCode 1.19.6',''));
     chatFeed.task.updated_at=at(16.5);
     await page.evaluate(()=>window.messengerRefresh());
-    await steps.last().locator('summary').getByText('Запуск агента',{exact:true}).waitFor();
-    chatFeed.items.push(harnessStep('local:harness:1:start'),harnessStep('local:harness:1:read'),harnessStep('local:harness:1:grep_error'),harnessStep('local:harness:1:hidden'),harnessStep('local:harness:2:start'));
+    await localGroupLabel.getByText('Запуск агента',{exact:true}).waitFor();
+    chatFeed.items.push(harnessStep('local:harness:1:start'),harnessStep('local:harness:1:read_pending:500:docs/check.txt'),harnessStep('local:harness:1:read'),harnessStep('local:harness:1:grep_error'),harnessStep('local:harness:1:hidden'),harnessStep('local:harness:2:start'));
     chatFeed.task.updated_at=at(17);
     await page.evaluate(()=>window.messengerRefresh());
-    await steps.last().locator('summary').getByText('Запрос к модели',{exact:true}).waitFor();
-    const harnessRead=steps.filter({has:page.getByText('Прочитать файл',{exact:true})});
-    assert.equal(await harnessRead.locator('summary').textContent(),'Прочитать файл');
+    await localGroupLabel.getByText('Запрос к модели',{exact:true}).waitFor();
+    const harnessRead=steps.filter({has:page.getByText('Прочитать файл check.txt',{exact:true})});
+    assert.equal(await harnessRead.locator('summary').textContent(),'Прочитать файл check.txt');
     assert.doesNotMatch((await names.allTextContents()).join(' '),/OpenCode|Шаг| · /);
-    assert.match(await steps.nth(-2).locator('summary').textContent(),/Поиск по содержимому.*Ошибка/);
+    assert.match(await steps.last().locator('.am-action-label').textContent(),/Поиск по содержимому.*Ошибка/);
     assert.doesNotMatch(await group.textContent(),/hidden/);
     await harnessRead.locator('summary').click();
     await harnessRead.locator('pre').waitFor();
-    await steps.last().locator('summary').click();
-    assert.equal(await harnessRead.locator('pre').textContent(),'Шаг 1\nOpenCode 1.19.6');
-    assert.equal(await steps.last().locator('pre').textContent(),'Шаг 2\nOpenCode 1.19.6');
+    assert.equal(await group.getByText('Запрос к модели',{exact:true}).count(),1);
+    assert.equal(await harnessRead.locator('pre').textContent(),'docs/check.txt');
+    assert.equal(await localGroupLabel.getAttribute('data-tooltip'),'Шаг 2');
+    assert.equal(await group.getByText('Шаг 2',{exact:true}).count(),0);
     chatFeed.items.push(finish('runner','failed',18),item('outcome',18,{state:'failed',
       text:'stopped with an error (exit code 1); harness_error: OpenCode 1.19.6 — Сервер модели вернул ошибку HTTP 400; CLI error output'}));
     Object.assign(chatFeed.task,{state:'failed',updated_at:at(18),finished_at:at(18)});
     await page.evaluate(()=>window.messengerRefresh());
     await thread.getByText('OpenCode 1.19.6 — Сервер модели вернул ошибку HTTP 400',{exact:true}).waitFor();
-    assert.equal(await harnessRead.locator('pre').textContent(),'Шаг 1\nOpenCode 1.19.6');
-    assert.equal(await steps.last().locator('pre').textContent(),'Шаг 2\nOpenCode 1.19.6');
+    assert.equal(await harnessRead.locator('pre').textContent(),'docs/check.txt');
+    assert.equal(await steps.last().locator('pre').textContent(),'Шаг 2');
     chatFeed.items.at(-1).text='stopped with an error (exit code 1); harness_error: OpenCode 1.19.6 не вернул подтверждённый ответ. Проверьте совместимость модели и harness';
     chatFeed.task.updated_at=at(19);
     await page.evaluate(()=>window.messengerRefresh());
     await thread.getByText(/Подробности ошибки не сохранились/).waitFor();
+    for(const [time,detail,notice] of [
+      [19.01,'provider_error: Не удалось получить список моделей. Не удалось получить ответ по сети Котла (HTTP 502); CLI error output',/^Не удалось получить список моделей\. Не удалось получить ответ по сети Котла \(HTTP 502\)$/],
+      [19.02,'provider_error: Сервер в сети Котла вернул ошибку HTTP 502',/^Сервер в сети Котла вернул ошибку HTTP 502$/],
+      [19.03,'provider_error: Соединение с удалённой моделью прервано (HTTP 502); private',/^Соединение с удалённой моделью прервано \(HTTP 502\)$/],
+      [19.04,'provider_error: Не удалось получить список моделей. Истекло время ожидания удалённой модели (HTTP 502)',/^Не удалось получить список моделей\. Истекло время ожидания удалённой модели \(HTTP 502\)$/],
+      [19.05,'provider_error: Запрос к удалённой модели отменён (HTTP 502)',/^Запрос к удалённой модели отменён \(HTTP 502\)$/],
+      [19.06,'provider_error: Сеть Котла изменилась (HTTP 502)',/^Сеть Котла изменилась \(HTTP 502\)$/],
+      [19.07,'provider_error: Не удалось подтвердить подлинность сервера (HTTP 502)',/^Не удалось подтвердить подлинность сервера \(HTTP 502\)$/],
+      [19.1,'the worker stopped after repeated tool calls before submitting a report; loop_detected: stopped after 3 identical tool errors (run_command)',/Инструмент несколько раз вернул одну и ту же ошибку/],
+      [19.2,'the worker stopped after repeated tool calls before submitting a report',/Исполнитель повторял одинаковые вызовы/],
+      [19.3,'the worker stopped after repeated tool errors before submitting a report',/Инструмент несколько раз вернул одну и ту же ошибку/]
+    ]){
+      chatFeed.items.at(-1).text=detail;
+      chatFeed.task.updated_at=at(time);
+      await page.evaluate(()=>window.messengerRefresh());
+      await thread.getByText(notice).waitFor();
+    }
     // Completed runner calls stay individually readable without a shell row.
     chatFeed.items.splice(-2,2,finish('runner','completed',18),item('report',19,{text:'Готово'}));
     Object.assign(chatFeed.task,{state:'done',updated_at:at(20),finished_at:at(20)});
@@ -453,10 +497,11 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await names.filter({hasText:'Запрос к модели'}).waitFor({state:'detached'});
     await harnessRead.locator('pre').waitFor();
     assert.equal(await names.filter({hasText:/OpenCode/}).count(),0);
-    assert.match(await steps.last().locator('summary').textContent(),/Поиск по содержимому.*Ошибка/);
+    assert.match(await steps.last().locator('.am-action-label').textContent(),/Поиск по содержимому.*Ошибка/);
     if(process.env.SCREENSHOT_DIR)await group.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'harness-chat.png')});
     // Compare provider tool events and local command pairs through the live renderer.
     const labels=thread.locator('.am-tool .am-action-label');
+    const measured=text=>labels.evaluateAll((nodes,text)=>nodes.map(n=>n.dataset.tooltip).filter(t=>t.includes(text)),text);
     const rendered=()=>labels.evaluateAll(nodes=>nodes.map(n=>[n.textContent,n.querySelector('svg')?.outerHTML]));
     const pairs=[
       ['Bash','ls .','list_files .'],['read','AGENTS.md','read_file AGENTS.md'],
@@ -475,11 +520,10 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.evaluate(()=>window.messengerRefresh());
     await thread.locator('.am-tool pre').filter({hasText:/^Папка проекта$/}).waitFor({state:'attached'});
     assert.deepEqual(await rendered(),reference);
-    if(process.env.SCREENSHOT_DIR){
-      const block=thread.locator('.am-tool-group').last();
-      if(!await block.evaluate(n=>n.open))await block.locator(':scope > summary').click();
-      await block.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'matching-steps.png')});
-    }
+    const matchingSteps=thread.locator('.am-tool-group').last();
+    if(!await matchingSteps.evaluate(n=>n.open))await matchingSteps.locator(':scope > summary').click();
+    for(const row of await matchingSteps.locator('summary.am-action-label').all())await checkDisclosure(row);
+    if(process.env.SCREENSHOT_DIR)await matchingSteps.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'matching-steps.png')});
     // A standalone confirmed read has one disclosure, like a cloud tool.
     chatFeed={task:{...task,agent:'local',state:'done',updated_at:at(25)},items:[
       items[0],openCommand('runner','OpenCode 1.19.6',''),harnessStep('local:harness:1:read'),
@@ -500,11 +544,29 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await labels.filter({hasText:'Найти упоминания needle'}).first().waitFor({state:'attached'});
     assert.deepEqual((await rendered()).map(row=>row[0]),['Найти упоминания needle','Найти упоминания needle','Запустить тесты','Посмотреть файлы в папке']);
     const localTask={...task,agent:'local',model:'la-one',state:'running',remote:undefined,finished_at:undefined};
+    const currentPhase=thread.locator('.am-tool-group-label [role=status]');
+    const qwen='Qwen Code 0.29.10';
+    chatFeed={task:{...localTask,updated_at:at(26.5)},items:[
+      items[0],openCommand('runner',qwen,''),item('command_progress',17,
+        {title:'runner',text:qwen,description:'local:harness:1:start:1378'})]};
+    await page.evaluate(()=>window.messengerRefresh());
+    await currentPhase.filter({hasText:'Запрос к модели'}).waitFor();
+    const requestGroup=thread.locator('.am-tool-group:has([role=status])');
+    assert.equal(await requestGroup.locator('.am-tool-timer[data-command-start]').count(),1);
+    assert.equal(await requestGroup.locator('summary').count(),1);
+    await requestGroup.locator('summary').click();
+    const requestDetail=requestGroup.locator('pre');
+    await requestDetail.waitFor();
+    assert.match(await requestDetail.textContent(),/^Шаг 1\nДо первого запроса 1\s378 мс$/);
+    if(process.env.SCREENSHOT_DIR)await requestGroup.screenshot({path:path.join(process.env.SCREENSHOT_DIR,process.env.BROWSER_ENGINE+'-request.png')});
+    await page.evaluate(()=>window.messengerRefresh());
+    await requestDetail.waitFor();
+    await requestGroup.locator('summary').click();
     chatFeed={task:{...localTask,updated_at:at(27)},items:[
       items[0],openCommand('runner','OpenCode 1.19.6',''),harnessStep('local:harness:1:start:813'),
       harnessStep('local:harness:1:read_pending:1200:docs/test.txt')]};
     await page.evaluate(()=>window.messengerRefresh());
-    await labels.filter({hasText:/Ожидание инструмента.*test.txt/}).waitFor({state:'attached'});
+    await currentPhase.filter({hasText:/Ожидание инструмента.*test.txt/}).waitFor({state:'attached'});
     const runtime=state=>page.evaluate(state=>window.__kotelLocalAPI.setLocalAgentNames(
       [{id:'la-two',endpoint_id:'ep'}],[{id:'ep',mode:'managed',load_policy:'manual',runtime_state:state}]),state);
     const option=page.locator('#answer-model option[value="local:la-two"]');
@@ -513,18 +575,27 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await option.isDisabled(),false);
     await runtime('loaded');
     assert.doesNotMatch(await option.textContent(),/не загружена/);
-    chatFeed.items.push(harnessStep('local:harness:1:read:320'),harnessStep('local:harness:2:start'));
+    chatFeed.items.push(harnessStep('local:harness:1:read:320'));
+    chatFeed.task.updated_at=at(27.5);
+    await page.evaluate(()=>window.messengerRefresh());
+    await currentPhase.filter({hasText:'Ожидание следующего шага'}).waitFor();
+    assert.equal(await requestGroup.locator('.am-tool-timer[data-command-start]').count(),1);
+    assert.equal(await requestGroup.locator('.am-tool-group-label').getAttribute('data-tooltip'),'Шаг 1');
+    assert.deepEqual(await requestGroup.locator('pre').allTextContents(),['docs/test.txt']);
+    chatFeed.items.push(harnessStep('local:harness:2:start'));
     chatFeed.task.updated_at=at(28);
     await page.evaluate(()=>window.messengerRefresh());
-    await thread.locator('.am-tool pre').filter({hasText:/docs\/test.txt.*Запрос к модели 1,2 с.*Выполнение инструмента 320 мс/s}).waitFor({state:'attached'});
+    await labels.filter({hasText:'test.txt'}).waitFor({state:'attached'});
     assert.equal(await labels.filter({hasText:'test.txt'}).count(),1);
-    await thread.locator('.am-tool pre').filter({hasText:/До первого запроса 813 мс/}).waitFor({state:'attached'});
+    assert.deepEqual(await measured('До первого запроса'),['Шаг 1\nДо первого запроса 813 мс\nЗапрос к модели 1,2 с\nВыполнение инструмента 320 мс']);
+    assert.equal(await thread.locator('.am-tool pre').first().textContent(),'docs/test.txt');
     // A fast read can be confirmed before the proxy sees the final model frame.
     chatFeed.items.splice(-3,3,harnessStep('local:harness:1:read:5'),
       harnessStep('local:harness:1:read_pending:16772:alpha.txt'),harnessStep('local:harness:2:start'));
     chatFeed.task.updated_at=at(28.05);
     await page.evaluate(()=>window.messengerRefresh());
-    await thread.locator('.am-tool pre').filter({hasText:/alpha\.txt.*Запрос к модели 16,77 с.*Выполнение инструмента 5 мс/s}).waitFor({state:'attached'});
+    await labels.filter({hasText:'alpha.txt'}).waitFor({state:'attached'});
+    assert.match((await measured('Запрос к модели 16,77 с'))[0],/Выполнение инструмента 5 мс/);
     assert.equal(await labels.filter({hasText:'alpha.txt'}).count(),1);
     assert.equal(await labels.filter({hasText:/Ожидание инструмента|Результат не подтверждён/}).count(),0);
     // A delayed CLI result must not move the live indicator back a step.
@@ -532,7 +603,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       harnessStep('local:harness:2:start'),harnessStep('local:harness:1:read:320'));
     chatFeed.task.updated_at=at(28.1);
     await page.evaluate(()=>window.messengerRefresh());
-    await labels.filter({hasText:'Запрос к модели'}).waitFor({state:'attached'});
+    await currentPhase.filter({hasText:'Запрос к модели'}).waitFor({state:'attached'});
     assert.equal(await labels.filter({hasText:'Ожидание следующего шага'}).count(),0);
     // A stopped worker may have sent only the requested action. Never
     // present a file mutation as completed or leave a running indicator.
@@ -545,6 +616,143 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await labels.filter({hasText:/Результат не подтверждён.*answer.json/}).waitFor({state:'attached'});
     assert.equal(await labels.filter({hasText:'answer.json'}).count(),1);
 
+    // Parallel reads can complete in reverse order. Charge model time once.
+    chatFeed={task:{...localTask,state:'done',updated_at:at(28.4),finished_at:at(28.4)},items:[
+      items[0],openCommand('runner','Qwen Code',''),harnessStep('local:harness:160:read_pending:2400:a.txt'),
+      harnessStep('local:harness:160:read_pending:2400:b.txt'),harnessStep('local:harness:160:read_error:12:slot=1'),
+      harnessStep('local:harness:160:read:56'),finish('runner','',28.4)]};
+    await page.evaluate(()=>window.messengerRefresh());
+    for(let replay=0;replay<2;replay++){
+      if(replay)await page.reload();
+      await labels.filter({hasText:'b.txt'}).waitFor({state:'attached'});
+      assert.equal((await measured('Запрос к модели 2,4 с')).length,1);
+      assert.match(await labels.filter({hasText:'b.txt'}).getAttribute('data-tooltip'),/Шаг 160.*12 мс/s);
+      assert.match(await labels.filter({hasText:'a.txt'}).getAttribute('data-tooltip'),/56 мс/);
+      assert.equal(await thread.locator('.am-tool').filter({hasText:/b\.txt.*Ошибка/s}).count(),1);
+      assert.deepEqual(await thread.locator('.am-tool pre').allTextContents(),['a.txt','b.txt']);
+    }
+
+    // Windows feeds can have three same-kind operations with no displayable
+    // target and a rejected shell request. Do not merge them or charge the
+    // generation time to every file.
+    chatFeed={task:{...localTask,state:'done',updated_at:at(28.45),finished_at:at(28.45)},items:[
+      items[0],openCommand('runner','Qwen Code',''),
+      ...Array.from({length:3},()=>harnessStep('local:harness:2:write_pending:3454:')),
+      harnessStep('local:harness:2:write:30'),harnessStep('local:harness:2:write:30:slot=1'),
+      harnessStep('local:harness:2:write:30:slot=2'),harnessStep('local:harness:3:bash_pending:729:python'),
+      harnessStep('local:harness:3:bash_error:0'),finish('runner','',28.45)]};
+    await page.evaluate(()=>window.messengerRefresh());
+    for(let replay=0;replay<2;replay++){
+      if(replay)await page.reload();
+      await labels.filter({hasText:'Запустить скрипт Python'}).waitFor({state:'attached'});
+      assert.equal((await measured('Выполнение инструмента 30 мс')).filter(t=>t.includes('Шаг 2')).length,3);
+      assert.equal((await measured('Запрос к модели 3,45 с')).length,1);
+      assert.match((await measured('Шаг 3'))[0],/Выполнение инструмента <1 мс/);
+      assert.equal(await thread.locator('.am-tool').filter({hasText:/Запустить скрипт PythonОшибкаpython.*Полная команда недоступна/s}).count(),1);
+      assert.equal(await labels.filter({hasText:/Ожидание инструмента|Результат не подтверждён/}).count(),0);
+    }
+
+    // Commands use the same labels and syntax highlighting as cloud tools.
+    // Two Python launches in one turn must retain different commands on replay.
+    const commands=['python tools/solve.py --seed 7','python -c "print(2 < 3)"'];
+    chatFeed={task:{...localTask,state:'done',updated_at:at(28.46),finished_at:at(28.46)},items:[
+      items[0],openCommand('runner',qwen,''),
+      ...commands.map(command=>({...harnessStep('local:harness:1:bash_pending:98895:python'),text:'run_command '+command})),
+      harnessStep('local:harness:1:bash_error:432:slot=1'),harnessStep('local:harness:1:bash:432'),
+      finish('runner','',28.46)]};
+    await page.evaluate(()=>window.messengerRefresh());
+    for(let replay=0;replay<2;replay++){
+      if(replay)await page.reload();
+      const actions=thread.locator('.am-tool-group').filter({hasText:'solve.py'});
+      await actions.waitFor();
+      if(!await actions.evaluate(e=>e.open))await actions.locator('summary.am-tool-group-label').click();
+      assert.deepEqual(await labels.allTextContents(),['Запустить скрипт Python solve.py','Выполнить код PythonОшибка']);
+      for(const row of await labels.all()){
+        if(!await row.evaluate(e=>e.parentElement.open))await row.click();
+      }
+      await actions.locator('pre .am-syntax-name').first().waitFor();
+      assert.deepEqual(await actions.locator('pre').allTextContents(),commands);
+      assert.equal((await measured('Запрос к модели 98,9 с')).length,1);
+      assert.doesNotMatch(await actions.textContent(),/Qwen Code|Шаг |Выполнение инструмента/);
+      if(process.env.SCREENSHOT_DIR)await actions.screenshot({animations:'disabled',path:path.join(process.env.SCREENSHOT_DIR,process.env.BROWSER_ENGINE+'-commands.png')});
+    }
+
+    // Redacted previews keep the operation, without treating a marker as shell text.
+    chatFeed={task:{...localTask,state:'done',updated_at:at(28.462),finished_at:at(28.462)},items:[
+      items[0],openCommand('runner',qwen,''),
+      {...harnessStep('local:harness:1:bash_pending:230:python -c'),text:'command_hidden'},
+      harnessStep('local:harness:1:bash:42'),
+      {...harnessStep('local:harness:2:bash_pending:250:python -c'),text:'run_command python -I -B -S -c "print(7)"'},
+      harnessStep('local:harness:2:bash:40'),finish('runner','',28.462)]};
+    await page.evaluate(()=>window.messengerRefresh());
+    for(let replay=0;replay<2;replay++){
+      if(replay)await page.reload();
+      const hidden=thread.locator('.am-tool pre').filter({hasText:'Команда скрыта для защиты данных'});
+      await hidden.waitFor({state:'attached'});
+      assert.equal(await hidden.textContent(),'python -c\nКоманда скрыта для защиты данных');
+      assert.deepEqual(await labels.allTextContents(),['Выполнить код Python','Выполнить код Python']);
+      assert.doesNotMatch(await thread.textContent(),/command_hidden/);
+    }
+
+    // A reply followed by a CLI failure must not blame a successful command.
+    const series=Array.from({length:5},(_,i)=>'python check.py '+i);
+    const pipeFailure='Codex CLI 1.0 — Программа завершилась, но потоки вывода не закрылись вовремя (stderr). Дочерний процесс ещё работает';
+    chatFeed={task:{...localTask,state:'failed',updated_at:at(28.465),finished_at:at(28.465)},items:[
+      items[0],openCommand('runner','Codex CLI 1.0',''),
+      ...series.flatMap((command,i)=>[
+        {...harnessStep('local:harness:'+(i+1)+':bash_pending:240:python'),text:'run_command '+command},
+        harnessStep('local:harness:'+(i+1)+':bash:70')]),
+      harnessStep('local:harness:6:reply:130'),finish('runner','failed',28.465),
+      item('outcome',28.465,{state:'failed',text:'harness_error: '+pipeFailure+'; CLI error output'})]};
+    await page.evaluate(()=>window.messengerRefresh());
+    for(let replay=0;replay<2;replay++){
+      if(replay)await page.reload();
+      const group=thread.locator('.am-tool-group').filter({hasText:'check.py'});
+      await group.waitFor({state:'attached'});
+      assert.deepEqual(await group.locator('pre').allTextContents(),series);
+      assert.equal(await group.locator('.am-tool-group-title').textContent(),'5 команд, 1 ошибка');
+      assert.equal(await group.getByText('Ошибка команды',{exact:true}).count(),0);
+      assert.deepEqual(await group.locator('.am-tool .am-bad-text').allTextContents(),['Ответ не подтверждён']);
+      await thread.getByText(pipeFailure,{exact:true}).waitFor();
+      assert.match(await labels.filter({hasText:'Завершение ответа'}).getAttribute('data-tooltip'),/Шаг 6.*0,13 с/s);
+    }
+
+    // Keep a declined command distinct from a nonzero exit in the same turn.
+    chatFeed={task:{...localTask,state:'done',updated_at:at(28.47),finished_at:at(28.47)},items:[
+      items[0],openCommand('runner','Codex CLI',''),
+      harnessStep('local:harness:1:bash_pending:240:node'),
+      harnessStep('local:harness:1:bash_pending:240:python'),
+      harnessStep('local:harness:2:stdin:175'),
+      harnessStep('local:harness:1:bash_error::slot=1:declined'),
+      harnessStep('local:harness:1:bash_error:32'),
+      harnessStep('local:harness:1:workspace::notConfigured'),finish('runner','',28.47)]};
+    await page.evaluate(()=>window.messengerRefresh());
+    for(let replay=0;replay<2;replay++){
+      if(replay)await page.reload();
+      await thread.locator('.am-tool pre').filter({hasText:/python.*Полная команда недоступна/s}).waitFor({state:'attached'});
+      assert.equal(await thread.locator('.am-tool').filter({hasText:/Команда отклоненаpython/}).count(),1);
+      assert.equal(await thread.locator('.am-tool').filter({hasText:/Ошибкаnode/}).count(),1);
+      assert.equal(await thread.locator('.am-tool pre').filter({hasText:/node.*Изолированная среда Codex CLI в Windows не настроена/s}).count(),1);
+      assert.equal(await thread.locator('.am-tool pre').filter({hasText:/python.*Изолированная среда/s}).count(),0);
+      assert.equal(await thread.locator('.am-tool').filter({hasText:'Запрос к запущенной команде'}).count(),1);
+    }
+
+    // A continuation has its own step budget. A final summary or
+    // compaction counts as a request but cannot consume a tool step.
+    chatFeed={task:{...localTask,state:'done',updated_at:at(28.45),finished_at:at(28.45),
+      telemetry:{calls:51,run_steps:50,step_limit:50,steps:[{step:51,action:'Итог без инструментов'}]}},items:[items[0],report]};
+    await page.evaluate(()=>window.messengerRefresh());
+    await page.locator('#answer-tokens').click();
+    await page.locator('[data-telemetry-tab=overview]').click();
+    await page.locator('#answer-step-budget').filter({hasText:'50 из 50'}).waitFor();
+    await page.keyboard.press('Escape');
+
+    chatFeed.task.telemetry={calls:53,run_steps:53,steps:[{step:53,action:'read_file'}]};
+    chatFeed.task.updated_at=at(28.48);
+    await page.evaluate(()=>window.messengerRefresh());
+    await page.locator('#answer-tokens').click();
+    await page.locator('#answer-step-budget').filter({hasText:'53 без лимита'}).waitFor();
+    await page.keyboard.press('Escape');
     // A text-only reply has no tool disclosure. Keep measured phases in
     // the steps panel without turning an answer into a completed action.
     chatFeed={task:{...localTask,state:'done',updated_at:at(28.5),finished_at:at(28.5),
@@ -555,6 +763,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const phase=page.locator('#answer-harness-timing');
     await phase.filter({hasText:/До первого запроса 813 мс.*Запрос к модели 1,2 с/s}).waitFor({state:'attached'});
     assert.equal(await labels.count(),0);
+    assert.equal(await page.locator('#answer-step-budget').getAttribute('hidden'),'');
     await page.reload();
     await phase.filter({hasText:'813 мс'}).waitFor({state:'attached'});
     await page.locator('#answer-tokens').click();
@@ -568,6 +777,15 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.evaluate(()=>window.messengerRefresh());
     await phase.filter({hasText:'813 мс'}).waitFor({state:'detached'});
     assert.ok(await phase.isHidden());
+
+    chatFeed={task:{...task,agent:'codex',agent_computer:'pc1',state:'done',updated_at:at(28.9),finished_at:at(28.9),
+      telemetry:{steps:[{step:1,action:'run_command',agent_ms:700,round_trip_ms:879}]}},items:[items[0],report]};
+    await page.evaluate(()=>window.messengerRefresh());
+    await page.locator('#answer-tokens').click();
+    await page.locator('[data-telemetry-tab=steps]').click();
+    await page.locator('#answer-steps-body td').filter({hasText:'879 мс'}).waitFor();
+    assert.deepEqual(await page.locator('#answer-steps-body td').allTextContents(),['1','Выполнение команды','700 мс','879 мс']);
+    await page.keyboard.press('Escape');
 
     chatFeed={task:{...localTask,updated_at:at(29)},items:[items[0],
       item('command_start',-125,{title:'vcs',text:'run_command cm find changeset'})]};

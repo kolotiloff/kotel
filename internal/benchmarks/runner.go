@@ -37,6 +37,7 @@ type TrialInput struct {
 
 // TrialOutput captures the raw execution result and telemetry from the executor.
 type TrialOutput struct {
+	StreamTimedOut    bool
 	TaskID            string
 	Reply             string
 	DurationMs        int64
@@ -447,6 +448,9 @@ func (r *Runner) runOneTrial(ctx context.Context, runID string, p Participant, s
 			switch {
 			case errors.Is(err, os.ErrNotExist):
 				trial.VerifierNote = "timeout without result file"
+				if out.StreamTimedOut {
+					trial.VerifierNote = "timeout during model stream without result file"
+				}
 			case err == nil && info.Mode().IsRegular():
 				trial.VerifierNote = "timeout with result file"
 			case err == nil:

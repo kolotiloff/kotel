@@ -6,8 +6,8 @@ The `.github/workflows/checks.yml` workflow runs on pull requests, on changes to
 
 | Job | What is checked |
 |---|---|
-| Ubuntu 24.04, Go 1.22.2 | Formatting, module integrity, vet, the full suite with race; compiling the product and test binaries for macOS arm64/amd64, Linux amd64 and Windows amd64 |
-| macOS 15, Go 1.22.2 | Native checks of compatibility with the baseline Go version |
+| Ubuntu 24.04, Go 1.25.0 | Formatting, module integrity, vet, the full suite with race; compiling the product and test binaries for macOS arm64/amd64, Linux amd64 and Windows amd64 |
+| macOS 15, Go 1.25.0 | Native checks of compatibility with the baseline Go version |
 | macOS 15, current stable Go | Native checks; two preview archives, SHA-256, clean install, refusal to update a live client, update of a stopped client with a non-empty queue and outgoing prepared/queued messages; no automatic sending and no duplicate after the update |
 | Ubuntu 24.04, current stable Go | Compatibility of code and tests with the current stable Go version; the actual version is recorded in the log |
 | Windows Server 2025, current stable Go | `scripts/check-windows.sh`: vet, the lock, job objects, the background client and task runs with fake workers (required); setup receipt/PowerShell discovery/terminal plan and UDP discovery regressions are also required; the whole suite runs after them for information only, since many tests use POSIX fake CLIs |
@@ -39,7 +39,7 @@ bash scripts/check.sh
 bash scripts/check-builds.sh
 ```
 
-You can set `GO_BIN=/absolute/path/to/go`. The first script does not change formatting but reports differences; it checks dependencies and runs native race tests. On Mac it uses the external linker for compatibility with the already verified Go 1.22.2. A short temporary directory is needed because of Unix socket path length limits; only the directory the script itself created is deleted.
+You can set `GO_BIN=/absolute/path/to/go`. The first script does not change formatting but reports differences; it checks dependencies and runs native race tests. On Mac it uses the external linker for race tests. A short temporary directory is needed because of Unix socket path length limits; only the directory the script itself created is deleted.
 
 The second script compiles every test package but does not run it under a foreign OS. It does not substitute a fake successful run result.
 
@@ -64,4 +64,4 @@ After a successful Mac job, the archives are available in that run's Artifacts. 
 
 ## Builder version
 
-CI archives are built with the current stable Go on Mac; Go 1.22.2 is kept only for source compatibility. The actual version is in the log and in `messenger version`. For an accepted release, the Go version must be recorded together with the source SHA and checksums. The old minimum `go` in go.mod is not a recommendation to ship binaries with an old runtime. [Go release policy](https://go.dev/doc/devel/release#policy): the two most recent major versions are supported.
+CI archives are built with the current stable Go on Mac; Go 1.25.0 is kept only for source compatibility. The actual version is in the log and in `messenger version`. For an accepted release, the Go version must be recorded together with the source SHA and checksums. The old minimum `go` in go.mod is not a recommendation to ship binaries with an old runtime. [Go release policy](https://go.dev/doc/devel/release#policy): the two most recent major versions are supported.

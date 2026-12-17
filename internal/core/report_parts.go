@@ -3,16 +3,12 @@ package core
 import (
 	"fmt"
 	"strings"
-	"unicode"
-	"unicode/utf8"
+
+	"github.com/kolotiloff/agent-messenger/internal/reportfields"
 )
 
-// Limits of a structured report's fields (T-050).
-const (
-	MaxReportFiles     = 20
-	maxReportFieldText = 500
-	maxReportPath      = 300
-)
+// MaxReportFiles is the number of paths a worker can include.
+const MaxReportFiles = reportfields.MaxFiles
 
 // ReportParts is a worker's report with optional fields. It is stored and
 // sent as one text with labelled lines, so it travels to other computers and
@@ -30,39 +26,19 @@ func (p ReportParts) Compose() (string, error) {
 	if text == "" {
 		return "", fmt.Errorf("%w: report needs text", ErrRejected)
 	}
-	oneLine := func(name, v string, limit int) (string, error) {
-		v = strings.TrimSpace(v)
-		if utf8.RuneCountInString(v) > limit || strings.IndexFunc(v, unicode.IsControl) >= 0 {
-			return "", fmt.Errorf("%w: %s is one line of up to %d characters", ErrRejected, name, limit)
-		}
-		return v, nil
+	if err := reportfields.Validate(p.Changes, p.Tests, p.Files); err != nil {
+		return "", fmt.Errorf("%w: %v", ErrRejected, err)
 	}
 	lines := []string{text}
-	for _, field := range []struct{ name, label, value string }{
-		{"changes", "Изменения", p.Changes},
-		{"tests", "Тесты", p.Tests},
-	} {
-		v, err := oneLine(field.name, field.value, maxReportFieldText)
-		if err != nil {
-			return "", err
-		}
-		if v != "" {
-			lines = append(lines, field.label+": "+v)
-		}
+	if v := strings.TrimSpace(p.Changes); v != "" {
+		lines = append(lines, "Изменения: "+v)
 	}
-	if len(p.Files) > MaxReportFiles {
-		return "", fmt.Errorf("%w: at most %d files; put a longer list in a file", ErrRejected, MaxReportFiles)
+	if v := strings.TrimSpace(p.Tests); v != "" {
+		lines = append(lines, "Тесты: "+v)
 	}
 	files := make([]string, 0, len(p.Files))
 	for _, f := range p.Files {
-		v, err := oneLine("a file path", f, maxReportPath)
-		if err != nil {
-			return "", err
-		}
-		if v == "" {
-			return "", fmt.Errorf("%w: empty file path", ErrRejected)
-		}
-		files = append(files, v)
+		files = append(files, strings.TrimSpace(f))
 	}
 	if len(files) > 0 {
 		lines = append(lines, "Файлы: "+strings.Join(files, ", "))

@@ -1,0 +1,128 @@
+group,test,status,seconds,worker,steps,n_in,cached,n_out,tokens,score,note
+suite,bf,pass,224.520,,,,,,,,
+suite,bfui-chromium,pass,36.209,,,,,,,,
+suite,bfui-webkit,pass,45.651,,,,,,,,
+suite,builds,pass,45.165,,,,,,,,
+suite,full,pass,944.380,,,,,,,,
+full-package,cmd/messenger,pass,35.687,,,,,,,,
+full-package,internal/adapters,pass,4.542,,,,,,,,
+full-package,internal/benchmarks,pass,11.994,,,,,,,,
+full-package,internal/broker,pass,44.817,,,,,,,,
+full-package,internal/cliprobe,pass,3.323,,,,,,,,
+full-package,internal/control,pass,5.220,,,,,,,,
+full-package,internal/core,pass,933.163,,,,,,,,
+full-package,internal/diagnostics,pass,11.352,,,,,,,,
+full-package,internal/distribution,pass,6.741,,,,,,,,
+full-package,internal/journal,pass,6.823,,,,,,,,
+full-package,internal/localagent,pass,21.984,,,,,,,,
+full-package,internal/localui,pass,31.263,,,,,,,,
+full-package,internal/mcp,pass,196.649,,,,,,,,
+full-package,internal/platform,pass,5.714,,,,,,,,
+full-package,internal/selfupdate,pass,18.772,,,,,,,,
+full-package,internal/speech,pass,6.481,,,,,,,,
+full-package,internal/supervisor,pass,788.145,,,,,,,,
+full-package,internal/updatefeed,pass,4.592,,,,,,,,
+full-package,scripts/gen-icon,pass,12.359,,,,,,,,
+suite,gateway,pass,3.888,,,,,,,,
+suite,guided,pass,109.750,,,,,,,,
+suite,held,pass,241.520,,,,,,,,
+suite,latency,pass,0.032,,,,,,,,
+suite,pair_validated,pass,0.037,,,,,,,,
+suite,reasons,pass,3.735,,,,,,,,
+reasons-package,internal/benchmarks,pass,1.809,,,,,,,,
+reasons-case,TestBFCLTimeoutObservesFileWithoutGrading,pass,0.170,,,,,,,,
+reasons-case,TestBFCLTimeoutObservesFileWithoutGrading/missing,pass,0.000,,,,,,,,
+reasons-case,TestBFCLTimeoutObservesFileWithoutGrading/present,pass,0.000,,,,,,,,
+reasons-case,TestBFCLTimeoutObservesFileWithoutGrading/directory,pass,0.000,,,,,,,,
+reasons-case,TestBFCLSubmissionInstructions,pass,0.000,,,,,,,,
+reasons-case,TestBFCLCallDiagnostics,pass,0.000,,,,,,,,
+reasons-case,TestBFCLRejectedSubmissionShape,pass,0.000,,,,,,,,
+suite,run,pass,20.646,,,,,,,,
+suite,scores,pass,0.163,,,,,,,,
+suite,synthetic,pass,2.689,,,,,,,,
+synthetic-package,internal/benchmarks,pass,1.645,,,,,,,,
+synthetic-case,TestClassifiedFilesAfterRestart,pass,0.240,,,,,,,,
+suite,verified,pass,0.030,,,,,,,,
+suite,verify_pair,analyst error,0.031,,,,,,,,wrong working directory for offline checks
+held,cross,recorded,0.129,,,,,,,,
+held,guided-score,recorded,0.037,,,,,,,,
+held,guided,recorded,85.329,,,,,,,,
+held,oracle,recorded,0.092,,,,,,,,
+held,plain-score,recorded,0.043,,,,,,,,
+held,plain,recorded,155.718,,,,,,,,
+cache,runner,recorded,28.188,,,,,,,,
+sched,runner,recorded,81.461,,,,,,,,
+simulated-bfcl,a,expected failure,0.002,,,,,,,,empty result json
+simulated-bfcl,b,expected failure,0.002,,,,,,,,incomplete result json
+simulated-bfcl,c,expected failure,0.002,,,,,,,,trailing result data
+simulated-bfcl,d,expected failure,0.002,,,,,,,,fenced result json
+simulated-bfcl,e,expected failure,0.002,,,,,,,,malformed result json at byte 14
+bfcl-test,compile,pass,1.687,,,,,,,,
+bfcl-test,run,pass,219.844,,,,,,,,
+bfcl-test,reopen,pass,2.975,,,,,,,,
+bfcl,all,completed,217.689,,,,,,,7/12,
+bfcl,suite,recorded,217.670,,,,,,,,
+bfcl,kotel case 1 attempt 1,passed,28.178,28.177,2,1564,751,1828,3392,,1/1 checks
+bfcl,kotel case 2 attempt 1,passed,15.529,15.528,2,1493,1190,1037,2530,,3/3 checks
+bfcl,kotel case 1 attempt 2,passed,17.868,17.867,2,1564,1501,1224,2788,,1/1 checks
+bfcl,kotel case 2 attempt 2,passed,15.665,15.664,2,1493,1383,1006,2499,,3/3 checks
+bfcl,opencode case 1 attempt 1,passed,23.140,23.140,3,7463,5315,1057,8520,,1/1 checks
+bfcl,opencode case 2 attempt 1,failed,17.063,17.062,2,4537,2693,702,5239,,malformed result json
+bfcl,opencode case 1 attempt 2,failed,33.925,33.923,3,8194,6202,1677,9871,,2/1 calls
+bfcl,opencode case 2 attempt 2,passed,17.061,17.059,2,4626,2863,797,5423,,3/3 checks
+bfcl,pi case 1 attempt 1,failed,22.630,22.629,2,3996,2591,1208,5204,,2/1 calls
+bfcl,pi case 2 attempt 1,failed,8.013,8.012,2,3075,2254,403,3478,,1/3 checks arguments
+bfcl,pi case 1 attempt 2,failed,9.328,9.328,2,3257,2380,475,3732,,2/1 calls
+bfcl,pi case 2 attempt 2,passed,9.266,9.265,2,3123,2301,452,3575,,3/3 checks
+cache,guided-kotel,done,22.095,18.061,6,26217,22207,5928,32145,15/15,11111 11111 11111
+sequence,chain-kotel,done,20.594,14.741,53,262090,260641,4063,266153,7/7,52 dependent transitions checked
+held,guided-kotel,done,83.270,80.277,11,96125,85995,27336,123461,15/15,11111 11111 11111
+held,plain-kotel,done,155.527,150.158,7,40121,34659,9963,50084,15/15,11111 11111 11111
+sched,guided-kotel,done,81.419,76.479,13,126885,115058,28189,155074,15/15,11111 11111 11111
+paired,compile,pass,1.512,,,,,,,,
+paired,explicit,pass,60.610,60.020,50,167528,160637,3890,171418,limit respected,"50 transitions, 51 calls"
+paired,legacy,pass,59.350,59.161,53,179052,177714,3394,182446,7/7,"52 transitions, 53 calls"
+trace,compile,pass,2.416,,,,,,,,
+trace,run,pass,14.394,13.539,13,23225,22686,865,24090,7/7,12 transitions and 14 proxy requests
+trace,verify,analyst error,0.031,,,,,,,,first analysis assumed one request per turn
+trace,corrected,pass,0.033,,,,,,,,
+control-delivery,idle 1,pass,0.025,,,,,,,,
+control-delivery,idle 2,pass,0.022,,,,,,,,
+control-delivery,idle 3,pass,0.021,,,,,,,,
+control-delivery,idle 4,pass,0.022,,,,,,,,
+control-delivery,idle 5,pass,0.021,,,,,,,,
+control-delivery,idle 6,pass,0.021,,,,,,,,
+control-delivery,idle 7,pass,0.021,,,,,,,,
+control-delivery,idle 8,pass,0.021,,,,,,,,
+control-delivery,idle 9,pass,0.021,,,,,,,,
+control-delivery,idle 10,pass,0.022,,,,,,,,
+control-delivery,idle 11,pass,0.021,,,,,,,,
+control-delivery,idle 12,pass,0.021,,,,,,,,
+control-delivery,idle 13,pass,0.021,,,,,,,,
+control-delivery,idle 14,pass,0.021,,,,,,,,
+control-delivery,idle 15,pass,0.021,,,,,,,,
+control-delivery,idle 16,pass,0.021,,,,,,,,
+control-delivery,idle 17,pass,0.021,,,,,,,,
+control-delivery,idle 18,pass,0.021,,,,,,,,
+control-delivery,idle 19,pass,0.021,,,,,,,,
+control-delivery,idle 20,pass,0.021,,,,,,,,
+control-delivery,held 1,pass,0.021,,,,,,,,
+control-delivery,held 2,pass,0.021,,,,,,,,
+control-delivery,held 3,pass,0.021,,,,,,,,
+control-delivery,held 4,pass,0.021,,,,,,,,
+control-delivery,held 5,pass,0.021,,,,,,,,
+control-delivery,held 6,pass,0.021,,,,,,,,
+control-delivery,held 7,pass,0.022,,,,,,,,
+control-delivery,held 8,pass,0.021,,,,,,,,
+control-delivery,held 9,pass,0.021,,,,,,,,
+control-delivery,held 10,pass,0.021,,,,,,,,
+control-delivery,held 11,pass,0.021,,,,,,,,
+control-delivery,held 12,pass,0.021,,,,,,,,
+control-delivery,held 13,pass,0.022,,,,,,,,
+control-delivery,held 14,pass,0.022,,,,,,,,
+control-delivery,held 15,pass,0.022,,,,,,,,
+control-delivery,held 16,pass,0.021,,,,,,,,
+control-delivery,held 17,pass,0.021,,,,,,,,
+control-delivery,held 18,pass,0.021,,,,,,,,
+control-delivery,held 19,pass,0.021,,,,,,,,
+control-delivery,held 20,pass,0.021,,,,,,,,

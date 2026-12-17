@@ -5,11 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/broker"
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
+	"github.com/kolotiloff/agent-messenger/internal/cloudaccess"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
 )
@@ -78,6 +80,9 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 				if action == "team-paired-leave" {
 					req.Action, req.Membership = "team-leave", in.Revision
 				} else {
+					if !cloudaccess.TeamAssignments() && in.Scope != "deny" {
+						return nil, core.ErrRejected
+					}
 					req.Action = "team-policy"
 					req.Grant = &broker.TeamPolicySelection{Revision: in.Revision, Policy: in.Scope, Source: in.Source, Project: in.Project}
 				}
@@ -174,6 +179,39 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 		if err := s.store.SetNetAccept(in.On); err != nil {
 			return nil, err
 		}
+	case "share_team_agents":
+		if in.On && !cloudaccess.TeamAgents() {
+			return nil, core.ErrRejected
+		}
+		if in.On {
+			n, ok := s.server.Network()
+			if !ok {
+				return nil, broker.ErrNetworkChanged
+			}
+			ch, e := s.server.TeamChannel(ctx, n)
+			if e != nil || ch.Self != in.Revision {
+				return nil, broker.ErrNetworkChanged
+			}
+		}
+		if err := s.store.SetShareTeamCloud(in.Revision, in.On); err != nil {
+			return nil, err
+		}
+	case "share_workspace_agents", "share_codex", "share_workspace_agent":
+		providers := cloudaccess.PersonalProviders()
+		if !in.On {
+			providers = workspaceProviders
+		}
+		switch action {
+		case "share_codex":
+			providers = []string{"codex"}
+		case "share_workspace_agent":
+			providers = []string{in.Name}
+		}
+		if err := s.store.SetShareWorkspaceAgents(providers, in.On); err != nil {
+			return nil, err
+		}
+		s.wakeModelProxy()
+		s.server.NotifyPresence()
 	case "net_full_access":
 		if err := s.store.SetNetFullAccess(in.On); err != nil {
 			return nil, err
@@ -222,6 +260,7 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 		// The last exchange's problem belongs to the network before the
 		// change; the next round reports the new one's.
 		s.setNetworkProblem("")
+		s.setTaskListProblem(broker.Network{}, "")
 		s.server.NotifyPresence()
 		s.wakeNetwork()
 	}
@@ -269,7 +308,28 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 	if err != nil {
 		return nil, err
 	}
-	return serverView{PairedTeam: paired, Team: team, Status: st, NetFullAccess: full, Updates: updates, UpdateCancellations: cancellations, AutoUpdate: auto, AutoUpdateSupported: s.autoUpdateSupported()}, nil
+	shares := map[string]bool{}
+	own := map[string]bool{}
+	for _, provider := range cloudaccess.PersonalProviders() {
+		shared, err := s.store.ShareWorkspaceAgent(provider)
+		if err != nil {
+			return nil, err
+		}
+		shares[provider] = shared
+	}
+	// Presence visits every project. A status poll needs that scan only
+	// when this computer can offer a workspace agent.
+	if accept && len(shares) > 0 {
+		if agents, _, err := s.store.Presence(); err == nil {
+			for _, a := range agents {
+				if shares[a.Agent] {
+					_, own[a.Agent] = s.workspaceLauncher(a)
+				}
+			}
+		}
+	}
+	cat := s.store.TeamCatalog()
+	return serverView{PersonalCloud: len(shares) > 0, TeamAssignments: cloudaccess.TeamAssignments(), TeamCloud: cloudaccess.TeamAgents(), TaskListError: s.taskListProblem(), TeamSourceID: cat.Channel.Self, TeamSources: cat.Sources, ShareTeamAgents: s.store.ShareTeamCloud(cat.Channel.Self), SharedAgents: shares, OwnAgents: own, OwnCodex: own["codex"], ShareCodex: shares["codex"], PairedTeam: paired, Team: team, Status: st, NetFullAccess: full, Updates: updates, UpdateCancellations: cancellations, AutoUpdate: auto, AutoUpdateSupported: s.autoUpdateSupported()}, nil
 }
 
 // presence describes this computer's agents for its network: the agent
@@ -289,6 +349,9 @@ func (s *Supervisor) presence() (broker.Presence, error) {
 			continue
 		}
 		pa := broker.PresenceAgent{Agent: a.Agent, Running: a.Running, Waiting: a.Waiting, Authenticated: s.agentAuthentication.confirmed(a, time.Now())}
+		if pa.Authenticated {
+			_, pa.SplitWorkspace = s.workspaceLauncher(a)
+		}
 		if len(a.Models) > 0 {
 			pa.Models = a.Models
 		}
@@ -300,15 +363,39 @@ func (s *Supervisor) presence() (broker.Presence, error) {
 		}
 		p.Agents = append(p.Agents, pa)
 	}
-	if localAgents, err := s.store.ListLocalAgents(); err == nil && len(localAgents) > 0 {
+	p.LocalModels = s.buildPresenceLocalModels()
+	if localAgents, err := s.store.ListLocalAgents(); err == nil {
 		epByID := map[string]localagent.EndpointConfig{}
 		if eps, epErr := s.store.ListLocalEndpoints(); epErr == nil {
 			for _, ep := range eps {
 				epByID[ep.ID] = ep
 			}
 		}
+		// Do not advertise saved selectors for a file model omitted by the host.
+		// Keep the saved settings intact for when its engine becomes available.
+		published := make(map[string]bool, len(p.LocalModels))
+		for _, m := range p.LocalModels {
+			published[m.ID] = true
+		}
+		hidden := make(map[string]bool)
 		for _, la := range localAgents {
-			if la.Disabled {
+			ep := epByID[la.EndpointID]
+			if ep.Mode == localagent.EndpointModeManaged && !published[ep.ID] {
+				hidden[la.ID] = true
+			}
+		}
+		if len(hidden) != 0 {
+			for i, provider := range p.Agents {
+				if provider.Agent == "local" {
+					p.Agents[i].Models = slices.DeleteFunc(slices.Clone(provider.Models), func(selector string) bool {
+						id, _, _ := strings.Cut(selector, "[")
+						return hidden[id]
+					})
+				}
+			}
+		}
+		for _, la := range localAgents {
+			if la.Disabled || hidden[la.ID] {
 				continue
 			}
 			if len(p.LocalAgents) >= 32 {
@@ -336,9 +423,27 @@ func (s *Supervisor) presence() (broker.Presence, error) {
 				ReadOnly:        la.ReadOnly,
 			})
 		}
-	}
-	if localModels := s.buildPresenceLocalModels(); len(localModels) > 0 {
-		p.LocalModels = localModels
+		var installed []string
+		for _, h := range s.harnesses(nil) {
+			if h.State == "installed" {
+				installed = append(installed, h.ID)
+			}
+		}
+		addPairedHarnesses(&p, localAgents, installed)
+		for _, provider := range p.Agents {
+			if provider.Agent != "local" || len(p.LocalAgents) >= 32 {
+				continue
+			}
+			if peers, err := s.store.NetPeers(); err == nil {
+				for _, snap := range core.NetworkHarnessChoices(peers, s.store.TeamCatalog(), localAgents, installed) {
+					if len(p.LocalAgents) >= 32 {
+						break
+					}
+					a := snap.Agent
+					p.LocalAgents = append(p.LocalAgents, broker.PresenceLocalAgent{ID: a.ID, Name: a.Harness, Model: a.Model, Endpoint: a.Name, NetworkEndpoint: a.EndpointID, Harness: a.Harness})
+				}
+			}
+		}
 	}
 	// A computer that joined before its window kept the joining name takes
 	// it now, instead of reporting the system's name over it (D-061).
@@ -381,7 +486,7 @@ func (s *Supervisor) presence() (broker.Presence, error) {
 		if projects, err := s.store.Projects(); err == nil {
 			launcher, canLaunch := s.currentLauncher().(TaskLauncher)
 			ready := &broker.PresenceReady{
-				Accept: accept, Projects: []string{},
+				WorkspaceTools: len(cloudaccess.PersonalProviders()) > 0, Accept: accept, Projects: []string{},
 				LauncherDisabled: !canLaunch || !launcher.TasksEnabled(), SharedHistory: true, SharedReports: true,
 			}
 			for _, pr := range projects {
@@ -417,11 +522,22 @@ func clipName(name string) string {
 // serverView is the «Сервер» tab: the network status and this computer's
 // settings for other computers' tasks.
 type serverView struct {
-	Team       teamView            `json:"team"`
-	PairedTeam *broker.NetworkTeam `json:"paired_team,omitempty"`
+	TeamAssignments bool                `json:"team_assignments_enabled,omitempty"`
+	PersonalCloud   bool                `json:"personal_cloud_enabled,omitempty"`
+	TeamCloud       bool                `json:"team_cloud_enabled,omitempty"`
+	TaskListError   string              `json:"task_list_error,omitempty"`
+	TeamSourceID    string              `json:"team_source_id,omitempty"`
+	TeamSources     []broker.TeamSource `json:"team_sources,omitempty"`
+	ShareTeamAgents bool                `json:"share_team_agents,omitempty"`
+	SharedAgents    map[string]bool     `json:"shared_workspace_agents"`
+	OwnAgents       map[string]bool     `json:"own_workspace_agents"`
+	OwnCodex        bool                `json:"own_workspace_codex,omitempty"`
+	Team            teamView            `json:"team"`
+	PairedTeam      *broker.NetworkTeam `json:"paired_team,omitempty"`
 	broker.Status
 	// NetFullAccess: tasks of other computers may use «Любые команды» (T-094).
 	NetFullAccess bool `json:"net_full_access"`
+	ShareCodex    bool `json:"share_codex"`
 	// Updates are the last update requests to the other computers (T-078).
 	Updates []core.NetUpdate `json:"updates"`
 	// UpdateCancellations are exact requests awaiting processing.
@@ -436,4 +552,32 @@ func autoUpdateRefusal() string {
 		return "На Mac автообновление пока недоступно: программа обновляется кнопкой в окне."
 	}
 	return "Этот фоновый клиент не умеет обновляться сам: перезапустите его из окна программы."
+}
+
+// The broker limits the general model list to 12 selectors. The per-model
+// inventory also carries the choices for larger installations.
+func addPairedHarnesses(p *broker.Presence, agents []localagent.AgentConfig, installed []string) {
+	for i := range p.Agents {
+		a := &p.Agents[i]
+		if a.Agent != "local" {
+			continue
+		}
+		for _, choice := range core.PairedHarnessChoices(agents, installed) {
+			if len(p.LocalAgents) >= 32 {
+				return
+			}
+			for j := range p.LocalModels {
+				m := &p.LocalModels[j]
+				if m.ID != choice.EndpointID || !localagent.AllowsMyNetwork(m.ShareScope) || len(m.AgentIDs) >= 32 {
+					continue
+				}
+				p.LocalAgents = append(p.LocalAgents, broker.PresenceLocalAgent{ID: choice.ID, Name: choice.Name, Model: cmp.Or(choice.Model, m.Model), Endpoint: m.Name, Harness: choice.Harness})
+				m.AgentIDs = append(m.AgentIDs, choice.ID)
+				if len(a.Models) < 12 {
+					a.Models = append(a.Models, choice.ID)
+				}
+				break
+			}
+		}
+	}
 }

@@ -125,7 +125,7 @@ func enqueueTaskMessage(machine, tx *sql.Tx, remote netLink, messageID, task, op
 			return err
 		}
 		if !found || !buildinfo.IsRelease(peer.Version) || !peerBuildAtLeast(peer.Version, messageAttachmentsSince) {
-			return fmt.Errorf("%w: update the executor's Messenger to send attachments with a message", ErrRejected)
+			return fmt.Errorf("%w: update Kotel on the executor to send attachments with a message", ErrRejected)
 		}
 		if err := json.Unmarshal(raw, &body.Attachments); err != nil {
 			return err

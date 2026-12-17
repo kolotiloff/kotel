@@ -1,9 +1,11 @@
 package localagent
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 )
@@ -21,6 +23,8 @@ type reviewTracker struct {
 	editedFiles    map[string]struct{}
 	dirtySinceEdit bool
 	ranCheckAfter  bool
+	timedOutCheck  bool
+	failedChecks   map[[32]byte]struct{}
 	ranDiffAfter   bool
 	lastReminder   string
 }
@@ -45,7 +49,7 @@ func newReviewTracker(opts RunOptions, profile EffortProfile) *reviewTracker {
 
 // ObserveTool records the effect of an executed tool call.
 func (r *reviewTracker) ObserveTool(name, rawArgs string, outcome ToolOutcome) {
-	if r == nil || !r.enabled || outcome.IsError {
+	if r == nil || !r.enabled || (outcome.IsError && name != "run_command") {
 		return
 	}
 	switch name {
@@ -66,6 +70,8 @@ func (r *reviewTracker) ObserveTool(name, rawArgs string, outcome ToolOutcome) {
 		r.editedFiles[path] = struct{}{}
 		r.dirtySinceEdit = true
 		r.ranCheckAfter = false
+		r.timedOutCheck = false
+		clear(r.failedChecks)
 		r.lastReminder = ""
 		r.ranDiffAfter = false
 	case "run_command":
@@ -73,19 +79,53 @@ func (r *reviewTracker) ObserveTool(name, rawArgs string, outcome ToolOutcome) {
 			return
 		}
 		var a struct {
+			Stdin   string `json:"stdin"`
 			Command string `json:"command"`
 		}
 		_ = json.Unmarshal([]byte(rawArgs), &a)
-		for _, command := range strings.Split(a.Command, "&&") {
-			check, diff := reviewCommand(command)
-			r.ranCheckAfter = r.ranCheckAfter || check
-			r.ranDiffAfter = r.ranDiffAfter || diff
+		var check, diff bool
+		var commands []string
+		timedOut := outcome.IsError && outcome.commandTimedOut()
+		if outcome.IsError && !timedOut {
+			// Keep existing failure identities even for compound commands.
+			commands = strings.Split(a.Command, "&&")
+		} else {
+			commands = reviewSuccessChain(a.Command)
+		}
+		for _, command := range commands {
+			c, d := reviewCommand(command)
+			check, diff = check || c, diff || d
+		}
+		// A passing lint cannot clear a failed test. Keep only the identity
+		// of each failed check since the last edit. Never replay a command.
+		if r.requireTests && check {
+			// No exit code is known. A different passing check cannot settle
+			// this timeout, and repeating the command is blocked until an edit.
+			if timedOut {
+				r.timedOutCheck = true
+				return
+			}
+			key := sha256.Sum256([]byte(strings.TrimSpace(a.Command) + "\x00" + a.Stdin))
+			if outcome.IsError {
+				if outcome.failedCommandExit() {
+					if r.failedChecks == nil {
+						r.failedChecks = make(map[[32]byte]struct{})
+					}
+					r.failedChecks[key] = struct{}{}
+				}
+				return
+			}
+			delete(r.failedChecks, key)
+			r.ranCheckAfter = true
+		}
+		if !outcome.IsError && diff {
+			r.ranDiffAfter = true
 		}
 	}
 }
 
 func (r *reviewTracker) needsAnotherStep(step, limit int) (string, bool) {
-	if step >= limit {
+	if limit > 0 && step >= limit {
 		return "", false
 	}
 	return r.NeedsVerification()
@@ -99,7 +139,7 @@ func (r *reviewTracker) NeedsVerification() (string, bool) {
 	if r == nil || !r.enabled || !r.dirtySinceEdit || r.remindersSent >= r.maxReminders {
 		return "", false
 	}
-	missingTests := r.requireTests && !r.ranCheckAfter
+	missingTests := r.requireTests && (!r.ranCheckAfter || r.timedOutCheck || len(r.failedChecks) > 0)
 	missingDiff := r.requireDiffRev && !r.ranDiffAfter
 	if !missingTests && !missingDiff {
 		return "", false
@@ -116,7 +156,12 @@ func (r *reviewTracker) NeedsVerification() (string, bool) {
 	if missingDiff {
 		parts = append(parts, "inspect your changes with git diff")
 	}
-	if missingTests {
+	if len(r.failedChecks) > 0 {
+		parts = append(parts, "review the failed verification after your edit, fix any regression and verify it, or report the remaining failure with evidence")
+	}
+	if r.timedOutCheck {
+		parts = append(parts, "account for the verification that timed out, check for partial effects and use a different bounded check or report the uncertainty without repeating the command")
+	} else if missingTests && len(r.failedChecks) == 0 {
 		parts = append(parts, "run relevant project tests or build checks")
 	}
 	// A repeated answer without new edits or checks needs no duplicate request.
@@ -133,6 +178,71 @@ func (r *reviewTracker) NeedsVerification() (string, bool) {
 		fileList, request,
 	), true
 }
+
+// A zero exit from a shell can come from a later command even when a test
+// failed. Credit only simple invocations and chains joined by unquoted &&.
+// Uncertain syntax leaves the bounded review reminder available. Never
+// alter commands or reinterpret their output as an exit status.
+func reviewSuccessChain(command string) []string {
+	const windows = runtime.GOOS == "windows"
+	command = strings.TrimSpace(command)
+	var parts []string
+	var quote byte
+	start := 0
+	for i := 0; i < len(command); i++ {
+		c := command[i]
+		if (!windows && c == '\\' && quote != '\'') || (windows && c == '^' && quote == 0) {
+			i++
+			continue
+		}
+		if quote != 0 {
+			if c == quote {
+				quote = 0
+			}
+			continue
+		}
+		switch c {
+		case '"', '\'':
+			if c == '"' || !windows {
+				quote = c
+			}
+		case '>':
+			// A descriptor redirection such as 2>&1 keeps the exit status.
+			if i+2 < len(command) && command[i+1] == '&' && command[i+2] >= '0' && command[i+2] <= '9' {
+				i++
+			}
+		case '&':
+			if !strings.HasPrefix(command[i:], "&&") {
+				return nil
+			}
+			parts = append(parts, command[start:i])
+			i++
+			start = i + 1
+		case '<':
+			if strings.HasPrefix(command[i:], "<<") {
+				// A final inline script may follow a project check. Only accept
+				// one literal delimiter and no commands after its closing line.
+				marker, body, ok := strings.Cut(command[i+2:], "\n")
+				if windows || !ok || !reviewHereDoc.MatchString(marker) {
+					return nil
+				}
+				marker = strings.Trim(marker, " '")
+				if _, tail, found := strings.Cut("\n"+body+"\n", "\n"+marker+"\n"); !found || tail != "" {
+					return nil
+				}
+				return append(parts, command[start:i])
+			}
+		case '|', ';', '\n', '\r', '#', '`', '(', ')':
+			return nil
+		}
+	}
+	if quote != 0 {
+		return nil
+	}
+	return append(parts, command[start:])
+}
+
+var reviewHereDoc = regexp.MustCompile(`^ *(?:'[a-zA-Z0-9_]+'|[a-zA-Z0-9_]+)$`)
 
 // An advisory reminder is not proof of a passing suite. Recognize common
 // test/build entry points, including scripts. Unknown commands leave the

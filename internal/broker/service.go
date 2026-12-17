@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -113,6 +114,7 @@ type Service struct {
 	sharedHistorySkip    time.Time
 	sharedReportsSkip    time.Time
 	nativeLevelsSkip     time.Time
+	extendedHarnessSkip  time.Time
 	modelDetailsSkip     time.Time
 	localInventorySkip   time.Time
 	// versionSkip is the same for the program version (T-078).
@@ -129,6 +131,8 @@ type Service struct {
 	// limitSkip is the same for the checked limit fields (T-191).
 	limitSkip          time.Time
 	authenticationSkip time.Time
+	workspaceSkip      time.Time
+	workspaceHints     map[string]workspaceHint
 	// usageSkip is the same for usage. usageSent is the version of this
 	// computer's usage that usageTo (broker/device) last accepted, at
 	// usageAt; usageCopies holds the other computers' usage from there.
@@ -144,6 +148,7 @@ type Service struct {
 	discoveryErr string
 
 	member           *Connection
+	modelClient      *http.Client
 	batchSkipNetwork Network
 	batchSkipUntil   time.Time
 	// former are this computer's own devices from earlier connections.
@@ -319,7 +324,7 @@ func (s *Service) startLocked() error {
 			return err
 		}
 		s.mu.Lock()
-		s.member = &conn
+		s.setMemberLocked(&conn)
 		s.reachable = true
 		s.memberErr = ""
 		s.settings.Enabled = false
@@ -469,12 +474,13 @@ func (s *Service) saveSettingsLocked() error {
 	return writeFile(s.settingsPath(), raw)
 }
 
-// Close stops the hosted broker.
+// Close stops the hosted broker and releases idle model connections.
 func (s *Service) Close() {
 	s.op.Lock()
 	defer s.op.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.closeModelClientLocked()
 	s.stopLocked()
 }
 
@@ -585,7 +591,8 @@ func (s *Service) Connect(ctx context.Context, code, name string) error {
 	if err := writeFile(s.connectionPath(), raw); err != nil {
 		return err
 	}
-	s.member, s.checkedAt, s.reachable, s.memberErr = &c, time.Now().UTC().Format(time.RFC3339), true, ""
+	s.setMemberLocked(&c)
+	s.checkedAt, s.reachable, s.memberErr = time.Now().UTC().Format(time.RFC3339), true, ""
 	return nil
 }
 
@@ -642,7 +649,8 @@ func (s *Service) Disconnect(ctx context.Context) error {
 	if c != nil {
 		s.rememberFormerLocked(c.BrokerID, c.DeviceID)
 	}
-	s.member, s.checkedAt, s.reachable, s.memberErr, s.damaged, s.peers = nil, "", false, "", false, nil
+	s.setMemberLocked(nil)
+	s.checkedAt, s.reachable, s.memberErr, s.damaged, s.peers = "", false, "", false, nil
 	return nil
 }
 
@@ -751,6 +759,7 @@ func (s *Service) Status() Status {
 					age := *p.ContactAge + late
 					p.ContactAge = &age
 				}
+				s.applyWorkspaceHint(&p)
 				peers = append(peers, p)
 			}
 		}
@@ -832,10 +841,9 @@ func (s *Service) Send(ctx context.Context, n Network, to, opID string, body []b
 		return b.Send(b.HostPeerID(), to, opID, body)
 	}
 	c := *s.member
+	client := s.mailClientLocked()
 	s.mu.Unlock()
-	call, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	return SendMessage(call, c, to, opID, body)
+	return sendMessageWith(ctx, client, c, to, opID, body)
 }
 
 // Inbox acknowledges this computer's messages up to after and returns the

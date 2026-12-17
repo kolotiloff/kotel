@@ -76,6 +76,10 @@ Asked 2026-11-08 (T-061). The approved cards run the agent's own removal command
 
 ## Answered
 
+### Q-033: Which cloud accounts may be used across computers?
+
+2026-12-15, owner decision D-491. Suspend separate cloud account hosts on personal and Team routes. Also suspend the existing cloud-only Team executor. Keep personal whole-task dispatch to the computer running its own CLI and authorized local inference. Revisit specific providers and use cases only after review. Stored grants are not proof of entitlement.
+
 ### Q-032: Where should local reasoning and iteration controls live (T-464)?
 
 Answered 2026-12-12. The owner approved separate model capabilities and agent work settings, a single chat choice, and manual selection of additional levels for comparisons. Local models keep the local provider icon regardless of the runner. See D-401.

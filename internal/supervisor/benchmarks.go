@@ -332,8 +332,9 @@ func (s *Supervisor) benchmarkParticipants(legacy bool) []benchmarks.Participant
 	// 1. Local models configured on this computer (with effort variants).
 	agents, _ := s.store.ListLocalAgents()
 	if eps, err := s.store.ListLocalEndpoints(); err == nil {
+		resolve := s.engineResolver(nil)
 		for _, ep := range eps {
-			if ep.Mode == localagent.EndpointModeNetworkProxy {
+			if ep.Mode == localagent.EndpointModeNetworkProxy || (ep.Mode == localagent.EndpointModeManaged && resolve(ep) == "") {
 				continue
 			}
 			eng := ep.Engine
@@ -630,6 +631,7 @@ func (s *Supervisor) executeLocalBenchmarkTrial(ctx context.Context, in benchmar
 	out.GenTokS = genTokS
 	if context.Cause(trialCtx) == benchmarks.ErrTrialTimeLimit {
 		out.Err = benchmarks.ErrTrialTimeLimit
+		out.StreamTimedOut = res.StreamTimedOut
 	} else if err == nil && !res.Completed {
 		out.Err = errors.New("модель не подтвердила завершение")
 	}

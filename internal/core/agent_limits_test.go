@@ -108,7 +108,7 @@ func TestCheckedLimitWindows(t *testing.T) {
 	if got.Source != LimitSourceCheck || len(got.Windows) != 2 || !got.Windows[0].ResetPassed || got.Windows[1].ResetPassed || got.ResetPassed {
 		t.Fatalf("checked limit %+v", got)
 	}
-	if note := LimitNote(got); !strings.Contains(note, "Messenger checked") || !strings.Contains(note, "95% used") {
+	if note := LimitNote(got); !strings.Contains(note, "Kotel checked") || !strings.Contains(note, "95% used") {
 		t.Fatalf("note %q", note)
 	}
 	for _, bad := range []AgentLimit{

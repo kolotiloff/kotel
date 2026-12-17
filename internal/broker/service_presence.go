@@ -97,14 +97,16 @@ func (s *Service) ReportPresence(ctx context.Context) {
 	if s.usageTo != to {
 		// Capabilities learned on the previous network do not apply here.
 		s.usageTo, s.usageSent, s.usageCopies = to, "", nil
+		s.workspaceSkip, s.workspaceHints = time.Time{}, nil
 		s.sharedReportsSkip, s.sharedHistorySkip = time.Time{}, time.Time{}
-		s.modelDetailsSkip = time.Time{}
+		s.extendedHarnessSkip, s.modelDetailsSkip = time.Time{}, time.Time{}
 		s.nativeLevelsSkip, s.localInventorySkip, s.launcherDisabledSkip = time.Time{}, time.Time{}, time.Time{}
 	}
 	skipReady := time.Now().Before(s.readySkip)
 	skipLauncherDisabled := time.Now().Before(s.launcherDisabledSkip)
 	skipSharedReports := time.Now().Before(s.sharedReportsSkip)
 	skipSharedHistory := time.Now().Before(s.sharedHistorySkip)
+	skipExtendedHarnesses := time.Now().Before(s.extendedHarnessSkip)
 	skipModelDetails := time.Now().Before(s.modelDetailsSkip)
 	skipNativeLevels := time.Now().Before(s.nativeLevelsSkip)
 	skipInventory := time.Now().Before(s.localInventorySkip)
@@ -122,6 +124,9 @@ func (s *Service) ReportPresence(ctx context.Context) {
 	}
 	if !p.UpdatePending || time.Now().Before(s.updateRequestSkip) {
 		p.UpdateRequestID = ""
+	}
+	if time.Now().Before(s.workspaceSkip) {
+		p.omitSplitWorkspace()
 	}
 	if time.Now().Before(s.authenticationSkip) {
 		p.Agents = withoutAgentAuthentication(p.Agents)
@@ -155,6 +160,8 @@ func (s *Service) ReportPresence(ctx context.Context) {
 	}
 	if skipModelDetails {
 		p.omitModelDetails()
+	} else if skipExtendedHarnesses {
+		p.omitExtendedHarnesses()
 	}
 	if skipNativeLevels {
 		p.omitNativeLevels()
@@ -166,6 +173,18 @@ func (s *Service) ReportPresence(ctx context.Context) {
 		p.Ready = &ready
 	}
 	resp, err := reportRoster(call, *c, p)
+	if errors.Is(err, errPresenceRefused) && p.omitSplitWorkspace() {
+		s.mu.Lock()
+		s.workspaceSkip = time.Now().Add(readyRetry)
+		s.mu.Unlock()
+		resp, err = reportRoster(call, *c, p)
+	}
+	// 1.0.42 validates harness names but understands placement, context and
+	// the first three runners. Keep those fields across the downgrade.
+	omitExtended := errors.Is(err, errPresenceRefused) && p.omitExtendedHarnesses()
+	if omitExtended {
+		resp, err = reportRoster(call, *c, p)
+	}
 	omitDetails := errors.Is(err, errPresenceRefused) && p.omitModelDetails()
 	if omitDetails {
 		resp, err = reportRoster(call, *c, p)
@@ -318,17 +337,37 @@ func (s *Service) ReportPresence(ctx context.Context) {
 		p.Ready = nil
 		peers, err = Report(call, *c, p)
 	}
+	// A truncated connection can lose just the presence reply while other
+	// traffic is flowing. Verify reachability without resending the report
+	// or advancing the roster, capability or usage timestamps.
+	contact := false
+	if lostPresenceReply(err) && call.Err() == nil {
+		check, stop := context.WithTimeout(call, 3*time.Second)
+		_, checkErr := Check(check, *c)
+		stop()
+		contact = checkErr == nil
+		if checkErr != nil {
+			err = checkErr
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.member == nil || s.member.DeviceID != c.DeviceID {
+	if s.member == nil || *s.member != *c {
 		return
 	}
 	s.checkedAt, s.reachable, s.memberErr = time.Now().UTC().Format(time.RFC3339), err == nil, ""
 	if err != nil {
 		s.memberErr = err.Error()
+		if contact {
+			s.reachable = true
+			s.memberErr = "Сервер доступен, обновление списка компьютеров не подтверждено"
+		}
 		return
 	}
 	retry := time.Now().Add(readyRetry)
+	if omitExtended {
+		s.extendedHarnessSkip = retry
+	}
 	if omitDetails {
 		s.modelDetailsSkip = retry
 	}

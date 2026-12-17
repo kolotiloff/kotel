@@ -309,12 +309,12 @@ const iconSize = icon => icon.evaluate(node => {
         for(const scope of ['local','team']){
           await updateRuntime('loaded','manual',false,{share_scope:scope,shared:true,online:true,state:'loaded'});
           assert.equal(await managed.isDisabled(),false);
-          assert.equal(await savedProxy.isDisabled(),true);
-          assert.match(await savedProxy.textContent(),/доступ для «Моей сети» выключен/);
+          // A saved profile must not expose an endpoint that no longer
+          // belongs to this network, even if a stale shared bit is set.
+          assert.equal(await savedProxy.count(),0);
         }
         await updateRuntime('loaded','manual',false,{online:false});
-        assert.match(await savedProxy.textContent(),/компьютер не в сети/);
-        assert.equal(await savedProxy.isDisabled(),true);
+        assert.equal(await savedProxy.count(),0);
         await updateRuntime('loaded','manual',false,{state:'loaded',share_scope:'all'});
         assert.equal(await savedProxy.isDisabled(),false);
         assert.equal(await managed.isDisabled(),false);
@@ -1348,6 +1348,15 @@ const iconSize = icon => icon.evaluate(node => {
       const focusedTask=statRows.nth(1).getByRole('button');
       await focusedTask.focus();
       assert(await focusedTask.evaluate(node=>node.matches(':focus-visible')));
+      // Exercise a background refresh between focus and pixel sampling.
+      // The first task changes, the focused second task must stay mounted.
+      for(const duration of [43000,42000]){
+        stat.duration_ms=duration;
+        await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+        await statRows.first().getByText(duration/1000+' с',{exact:true}).waitFor();
+        assert(await focusedTask.evaluate(node=>node===document.activeElement&&node.matches(':focus-visible')),
+          'refreshing another task preserves keyboard focus');
+      }
       await expectHighlight(1);
       const unfilteredComputer=await runner.getAttribute('aria-pressed')!=='true';
       if(unfilteredComputer)await runner.press('Enter');
@@ -1545,7 +1554,10 @@ const iconSize = icon => icon.evaluate(node => {
         return [group.marginBlockStart,group.marginBlockEnd,row.marginBlockStart,row.paddingBlockStart];
       }),['16px','16px','0px','4px']);
       assert.deepEqual(await labels.allInnerTexts(),['Найти файл RuntimePanelUtils.cs','Найти упоминания Mouse и UIOwnsKeys в файле FreeCamera.cs','Прочитать шаги ручной проверки','Посмотреть файлы в папке Infantry/Client','Запустить скрипт Python']);
-      assert.equal(await labels.locator('svg').count(),5);
+      for(const label of await labels.all()){
+        assert.equal(await label.locator('svg.am-activity-glyph').count(),1);
+        assert.equal(await label.locator('svg.am-activity-chevron').count(),1);
+      }
       await labels.nth(1).click();
       assert.equal(await actionGroup.locator('details[open] pre').innerText(),"cm cat FreeCamera.cs#cs:3474 | rg -n -C 2 'Mouse|UIOwnsKeys'");
       mixedActions=true;

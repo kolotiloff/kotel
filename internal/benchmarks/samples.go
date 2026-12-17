@@ -239,13 +239,50 @@ func publicExercise(set sampleSet, row sample) suiteSpec {
 func (row sample) grade(source string, data []byte) (float64, bool, string) {
 	d := json.NewDecoder(bytes.NewReader(data))
 	var answer map[string]json.RawMessage
-	if checkValue(d, 0, source) != nil || json.Unmarshal(data, &answer) != nil || len(answer) != 1 || answer["answer"] == nil {
+	// Preserve strict validation, including duplicate keys and nested values.
+	// Only classify the failure. Never infer a missing wrapper or change a score.
+	if source == "bfcl" && !json.Valid(data) {
+		return 0, false, malformedBFCLNote(data)
+	}
+	if checkValue(d, 0, source) != nil {
+		return 0, false, "invalid answer.json"
+	}
+	if json.Unmarshal(data, &answer) != nil || len(answer) != 1 || answer["answer"] == nil {
+		if source == "bfcl" {
+			return 0, false, "invalid answer wrapper"
+		}
 		return 0, false, "invalid answer.json"
 	}
 	if source == "bfcl" {
 		return row.gradeCalls(answer["answer"])
 	}
 	return checkScore(row.match(source, answer["answer"]))
+}
+
+// malformedBFCLNote runs only after strict JSON validation has failed.
+// Store a finite reason or byte position, never parser text or submitted data.
+func malformedBFCLNote(data []byte) string {
+	trimmed := bytes.TrimSpace(data)
+	switch {
+	case len(trimmed) == 0:
+		return "empty result json"
+	case bytes.HasPrefix(trimmed, []byte("```")):
+		return "fenced result json"
+	}
+	var value json.RawMessage
+	var syntax *json.SyntaxError
+	err := json.NewDecoder(bytes.NewReader(data)).Decode(&value)
+	switch {
+	case err == nil:
+		// A complete value exists but the file did not pass json.Valid.
+		return "trailing result data"
+	case errors.Is(err, io.ErrUnexpectedEOF):
+		return "incomplete result json"
+	case errors.As(err, &syntax) && syntax.Offset > 0:
+		return fmt.Sprintf("malformed result json at byte %d", syntax.Offset)
+	default:
+		return "malformed result json"
+	}
 }
 
 func checkScore(matched, total int) (float64, bool, string) {
@@ -398,7 +435,42 @@ func (row sample) gradeCalls(raw json.RawMessage) (float64, bool, string) {
 			n++
 		}
 	}
-	return checkScore(n, len(want))
+	score, pass, note := checkScore(n, len(want))
+	if !pass && len(want) > 0 {
+		note += " " + callMismatch(want, got)
+	}
+	return score, pass, note
+}
+
+// Explain a partial match without publishing reference values or changing
+// the matching algorithm. Repeated function names matter, order does not.
+func callMismatch(want []callOptions, got []proposedCall) string {
+	remaining := make(map[string]int)
+	for _, call := range want {
+		if len(call) != 1 {
+			return "mismatch"
+		}
+		for name := range call {
+			remaining[name]++
+		}
+	}
+	for _, call := range got {
+		if len(call) != 1 {
+			return "structure"
+		}
+		for name, args := range call {
+			if args == nil {
+				return "structure"
+			}
+			remaining[name]--
+		}
+	}
+	for _, count := range remaining {
+		if count != 0 {
+			return "functions"
+		}
+	}
+	return "arguments"
 }
 
 // Retain only the submitted value of a bundled exercise, for local paged

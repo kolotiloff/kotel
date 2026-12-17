@@ -11,10 +11,18 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
 )
+
+// A CLI adapter can check the framing of streamed public text without
+// changing the bytes delivered to the CLI. One observer per HTTP request.
+type harnessReplyObserver interface {
+	delta(string)
+	correction(modelText string) func(cliText string) string
+}
 
 // The CLI may buffer its first event until inference is over and report only
 // whole-session usage. Observe each chat request at the worker boundary.
@@ -22,9 +30,18 @@ import (
 // the model's private output is logged or added to the task transcript.
 type harnessMonitor struct {
 	mu                  sync.Mutex
-	calls, events       int
+	calls               int
+	adapter             harnessPackage
+	ownerCommands       bool
+	newReplyObserver    func() harnessReplyObserver
+	correctReply        func(string) string
+	pendingTools        []harnessTool
+	earlyTools          []harnessTool
 	modelReady          chan struct{}
 	lastTool, lastReply bool
+	interruptedStream   bool
+	failedShellStep     int
+	shellSucceeded      bool
 
 	abort                         context.CancelCauseFunc
 	problem                       harnessProblem
@@ -37,25 +54,106 @@ type harnessMonitor struct {
 	window                        int
 }
 
-func (m *harnessMonitor) progress(step int, action string, elapsed time.Duration) {
+// Bound unsettled calls, not the lifetime of a task. Persisted progress
+// is bounded independently in the local and paired task feeds.
+const maxPendingHarnessTools = 128
+
+type harnessTool struct {
+	id, kind   string
+	step, slot int
+	action     string
+	elapsed    time.Duration
+}
+
+// Prefer the tool ID when provided. Some CLIs do not return it or
+// assign a new one, and their turn counters can span several requests.
+func takeHarnessTool(queue *[]harnessTool, id, kind string, step int) (harnessTool, bool) {
+	match := -1
+	for i, tool := range *queue {
+		if tool.kind != kind {
+			continue
+		}
+		if id != "" && tool.id == id {
+			match = i
+			break
+		}
+		if (id == "" || tool.id == "") && (match < 0 || tool.step == step && (*queue)[match].step != step) {
+			match = i
+		}
+	}
+	if match < 0 {
+		return harnessTool{}, false
+	}
+	tool := (*queue)[match]
+	*queue = append((*queue)[:match], (*queue)[match+1:]...)
+	return tool, true
+}
+
+func (m *harnessMonitor) progress(step int, action string, elapsed time.Duration, id string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	// Only the proxy knows when a request actually starts. CLI init can be early or late.
 	if action == "start" {
 		return
+	}
+	kind := strings.TrimSuffix(strings.TrimSuffix(action, "_error"), "_declined")
+	if tool, ok := takeHarnessTool(&m.pendingTools, id, kind, step); ok {
+		m.complete(tool.step, tool.slot, action, elapsed)
+		return
+	}
+	if step == 0 {
+		step = m.calls
+	}
+	// The CLI may receive the final frame before the proxy processes it.
+	// Wait for that frame before assigning a request number and tool slot.
+	if len(m.earlyTools) < maxPendingHarnessTools {
+		m.earlyTools = append(m.earlyTools, harnessTool{id: id, kind: kind, step: step, action: action, elapsed: elapsed})
+	}
+}
+
+func (m *harnessMonitor) complete(step, slot int, action string, elapsed time.Duration) {
+	switch action {
+	case "bash_error":
+		m.failedShellStep = step
+	case "bash":
+		m.shellSucceeded = true
+	}
+	// Preserve the old error frame for readers without a decline label.
+	declined := action == "bash_declined"
+	if declined {
+		action = "bash_error"
 	}
 	if elapsed > 0 {
 		action += fmt.Sprintf(":%d", elapsed.Milliseconds())
 	}
+	if slot > 0 || declined {
+		if elapsed <= 0 {
+			action += ":"
+		}
+		action += fmt.Sprintf(":slot=%d", slot)
+	}
+	if declined {
+		action += ":declined"
+	}
 	m.send(step, action)
 }
 
-func (m *harnessMonitor) send(step int, action string) {
-	if m.events >= 128 {
+// Attach the diagnosis to an existing failed command. Declines, successful
+// commands and a healthy or unknown sandbox need no extra progress row.
+func (m *harnessMonitor) diagnoseShell(check func() string) {
+	if m.failedShellStep <= 0 || m.shellSucceeded {
 		return
 	}
-	m.events++
-	m.emit(Event{Type: "command_progress", Title: m.call, Text: m.title, Description: fmt.Sprintf("local:harness:%d:%s", step, action)})
+	if state := check(); state == "notConfigured" || state == "updateRequired" {
+		m.send(m.failedShellStep, "workspace::"+state)
+	}
+}
+
+func (m *harnessMonitor) send(step int, action string) {
+	m.sendDetail(step, action, m.title)
+}
+
+func (m *harnessMonitor) sendDetail(step int, action, text string) {
+	m.emit(Event{Type: "command_progress", Title: m.call, Text: text, Description: fmt.Sprintf("local:harness:%d:%s", step, action)})
 }
 
 func (m *harnessMonitor) observe(step int, result ChatResult, elapsed time.Duration, problem harnessProblem) {
@@ -66,19 +164,47 @@ func (m *harnessMonitor) observe(step int, result ChatResult, elapsed time.Durat
 	tool := len(result.ToolCalls) > 0
 	if step == m.calls {
 		m.problem = problem
+		m.interruptedStream = result.interruptedStream
 		m.lastTool = problem == "" && tool
 		m.lastReply = problem == "" && !tool
 	}
-	if problem != "" {
-		return
-	}
 	u := result.Usage
+	u.RequestMs = elapsed.Milliseconds()
 	action := "Ответ модели"
-	if tool {
-		action = harnessAction(result.ToolCalls[0].Function.Name)
-		for _, tc := range result.ToolCalls {
-			kind := harnessAction(tc.Function.Name)
-			m.send(step, fmt.Sprintf("%s_pending:%d:%s", kind, elapsed.Milliseconds(), harnessTarget(m.workspace, kind, tc.Function.Arguments)))
+	if problem != "" {
+		action = interruptedRequest
+	} else if tool {
+		slots := map[string]int{}
+		for i, tc := range result.ToolCalls {
+			kind, args := m.adapter.toolDetails(tc.Function)
+			// A poll belongs to the original command. Never expose its input or
+			// let it take a confirmation slot from the next command.
+			if kind == "stdin" {
+				if i == 0 {
+					action = "stdin"
+				}
+				m.send(step, fmt.Sprintf("stdin:%d", elapsed.Milliseconds()))
+				continue
+			}
+			if i == 0 {
+				action = kind
+			}
+			slot := slots[kind]
+			slots[kind]++
+			text := m.title
+			if m.ownerCommands && kind == "bash" {
+				if command, hidden := ownerShellCommand(args); hidden {
+					text = "command_hidden"
+				} else if command != "" {
+					text = "run_command " + command
+				}
+			}
+			m.sendDetail(step, fmt.Sprintf("%s_pending:%d:%s", kind, elapsed.Milliseconds(), harnessTarget(m.workspace, kind, args)), text)
+			if early, ok := takeHarnessTool(&m.earlyTools, tc.ID, kind, step); ok {
+				m.complete(step, slot, early.action, early.elapsed)
+			} else if len(m.pendingTools) < maxPendingHarnessTools {
+				m.pendingTools = append(m.pendingTools, harnessTool{id: tc.ID, kind: kind, step: step, slot: slot})
+			}
 		}
 	} else {
 		m.send(step, fmt.Sprintf("reply:%d", elapsed.Milliseconds()))
@@ -89,7 +215,8 @@ func (m *harnessMonitor) observe(step int, result ChatResult, elapsed time.Durat
 	m.usage.Add(u)
 	st, snapshot := m.metrics.observe(u, action, nil, 0, m.window)
 	// No default or aggregate count is evidence of a context window.
-	if m.window <= 0 || u.PromptTokens <= 0 {
+	if problem != "" || m.window <= 0 || u.PromptTokens <= 0 {
+		snapshot.Breakdown = nil
 		snapshot.ContextCapacity = 0
 		snapshot.ContextUsed = 0
 	}
@@ -99,26 +226,67 @@ func (m *harnessMonitor) observe(step int, result ChatResult, elapsed time.Durat
 	m.emit(Event{Type: "usage", Model: m.model, Usage: &u, Telemetry: snapshot})
 }
 
-// Only workspace-relative file targets and a command's program and common
-// subcommand may cross the paired connection. Never forward an edit body,
-// shell arguments, environment assignments, provider IDs or raw tool JSON.
+// Keep the compact description usable by older clients and non-owner feeds.
+// Only a direct owner's progress item can carry the command in its text,
+// like the built-in runner. Never include stdin, tool JSON or command output.
+// Suppress the whole preview for credential-bearing or opaque invocations.
+var sensitiveInvocation = regexp.MustCompile(`(?i)(?:` +
+	`token|secret|password|passwd|api[_-]?key|access[_-]?key|private[_-]?key|authorization|bearer|cookie|credential|` +
+	`://|sk-|gh[pousr]_|[.$]env\b|os\.environ|\bgetenv\b|\bbase64\b|-(?:encodedcommand|enc)\b|` +
+	`(?:^|\s)(?:--(?:proxy-)?user(?:=|\s)|-u\s*(?:["']|[^\s:]*:))|` +
+	`(?:^|[;&|\r\n]|(?:^|\s|[;&|])(?:export|env)\s)\s*[A-Z_][A-Z_0-9]*=)`)
+
+func ownerShellCommand(raw string) (preview string, hidden bool) {
+	var args struct{ Command, Cmd string }
+	if json.Unmarshal([]byte(raw), &args) != nil {
+		return "", false
+	}
+	command := args.Command
+	if command == "" {
+		command = args.Cmd
+	}
+	command = strings.TrimSpace(command)
+	if len(command) > 64*1024 || sensitiveInvocation.MatchString(command) || strings.ContainsAny(command, "\x00\x1b") {
+		return "", true
+	}
+	return command, false
+}
+
+// The summary contains only normalized workspace targets and known verbs.
 func harnessTarget(workspace, action, raw string) string {
 	var args struct {
-		Path, FilePath, Command, DirPath string
-		File                             string `json:"file_path"`
-		Dir                              string `json:"dir_path"`
+		Path, FilePath, Command, Cmd, DirPath string
+		File                                  string `json:"file_path"`
+		Dir                                   string `json:"dir_path"`
 	}
 	if json.Unmarshal([]byte(raw), &args) != nil {
 		return ""
 	}
 	if action == "bash" {
+		if args.Command == "" {
+			args.Command = args.Cmd
+		}
 		parts := strings.Fields(args.Command)
 		if len(parts) == 0 {
 			return ""
 		}
-		name := filepath.Base(parts[0])
-		if strings.ContainsAny(name, "=;&|$<>\"'\x60\\:") || len(name) > 50 {
+		name := filepath.Base(strings.TrimLeft(parts[0], "("))
+		// Check before stripping directories. A URL or assignment can end in a secret.
+		if strings.Contains(parts[0], "=") || sensitiveInvocation.MatchString(parts[0]) {
 			return ""
+		}
+		if name == "." || strings.ContainsAny(name, "=;&|$<>\"'\x60\\:") || len(name) > 50 {
+			return ""
+		}
+		if name == "python" || name == "python3" || name == "python.exe" {
+			for _, flag := range parts[1:] {
+				if flag == "-c" {
+					return name + " -c"
+				}
+				if flag != "-I" && flag != "-B" && flag != "-S" && flag != "-u" {
+					break
+				}
+			}
 		}
 		if len(parts) > 1 && (name == "git" || name == "cm" || name == "go" || name == "npm") {
 			switch parts[1] {
@@ -167,7 +335,25 @@ func (s harnessStream) Write(b []byte) (int, error) {
 	return n, err
 }
 
+func (m *harnessMonitor) decodeStream(source io.Reader, started time.Time, step int) (ChatResult, error) {
+	if m.newReplyObserver == nil {
+		return decodeSSEStream(source, started, StreamCallbacks{})
+	}
+	observer := m.newReplyObserver()
+	result, err := decodeSSEStream(source, started, StreamCallbacks{OnTextDelta: observer.delta})
+	if err == nil && len(result.ToolCalls) == 0 {
+		correct := observer.correction(result.Text)
+		m.mu.Lock()
+		if step == m.calls {
+			m.correctReply = correct
+		}
+		m.mu.Unlock()
+	}
+	return result, err
+}
+
 func (m *harnessMonitor) start(ctx context.Context, ep *EndpointConfig) (func(), error) {
+	paired := ep.Mode == EndpointModeNetworkProxy
 	ready := time.Now()
 	upstream := NewOpenAIClient(*ep)
 	var key [24]byte
@@ -180,8 +366,12 @@ func (m *harnessMonitor) start(ctx context.Context, ep *EndpointConfig) (func(),
 		return nil, err
 	}
 	srv := &http.Server{ReadHeaderTimeout: 10 * time.Second, BaseContext: func(net.Listener) context.Context { return ctx }}
+	route := "/chat/completions"
+	if m.adapter.responses {
+		route = "/responses"
+	}
 	srv.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || r.URL.Path != "/v1/chat/completions" || r.Header.Get("Authorization") != "Bearer "+token {
+		if r.Method != http.MethodPost || r.URL.Path != "/v1"+route || r.Header.Get("Authorization") != "Bearer "+token {
 			http.NotFound(w, r)
 			return
 		}
@@ -209,7 +399,7 @@ func (m *harnessMonitor) start(ctx context.Context, ep *EndpointConfig) (func(),
 			}
 			body, length = bytes.NewReader(raw), int64(len(raw))
 		}
-		req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, upstream.BaseURL+"/chat/completions", body)
+		req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, upstream.BaseURL+route, body)
 		if err != nil {
 			http.Error(w, "invalid model endpoint", 400)
 			return
@@ -220,6 +410,8 @@ func (m *harnessMonitor) start(ctx context.Context, ep *EndpointConfig) (func(),
 		upstream.applyHeaders(req)
 		m.mu.Lock()
 		m.calls++
+		m.correctReply = nil
+		m.interruptedStream = false
 		step := m.calls
 		action := "start"
 		if step == 1 {
@@ -246,7 +438,7 @@ func (m *harnessMonitor) start(ctx context.Context, ep *EndpointConfig) (func(),
 		w.WriteHeader(resp.StatusCode)
 		dest := harnessStream{w}
 		if resp.StatusCode/100 != 2 {
-			problem := harnessProblem(fmt.Sprintf("Сервер модели вернул ошибку HTTP %d", resp.StatusCode))
+			problem := harnessProblem(modelHTTPProblem(resp, paired))
 			m.observe(step, ChatResult{}, 0, problem)
 			if m.abort != nil && resp.StatusCode >= 500 {
 				m.abort(problem)
@@ -258,15 +450,20 @@ func (m *harnessMonitor) start(ctx context.Context, ep *EndpointConfig) (func(),
 		// Tee, without replaying or re-encoding bytes, including tool arguments.
 		source := io.TeeReader(resp.Body, dest)
 		var result ChatResult
-		if strings.Contains(strings.ToLower(ct), "application/json") {
+		if m.adapter.responses {
+			result, err = decodeHarnessResponses(source, started)
+		} else if strings.Contains(strings.ToLower(ct), "application/json") {
 			result, err = decodeNonStreamingResponse(source, started, StreamCallbacks{})
 		} else {
-			result, err = decodeSSEStream(source, started, StreamCallbacks{})
+			result, err = m.decodeStream(source, started, step)
 		}
 		var problem harnessProblem
 		if err != nil {
 			problem = "Сервер модели не подтвердил конец ответа. Проверьте соединение и лимит контекста"
 		}
+		// A disconnected request followed by an unrelated CLI timeout
+		// is not evidence that the deadline interrupted model output.
+		result.interruptedStream = result.interruptedStream && ctx.Err() == context.DeadlineExceeded
 		m.observe(step, result, time.Since(started), problem)
 		// A valid SSE response ends at [DONE]. Waiting for upstream EOF
 		// here can stall a CLI that reads the response body to completion.

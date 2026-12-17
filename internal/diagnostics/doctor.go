@@ -137,7 +137,7 @@ func collectPrograms() []Agent {
 }
 
 func WriteText(w io.Writer, r Report) {
-	fmt.Fprintf(w, "Диагностика Messenger (%s/%s)\n", r.OS, r.Arch)
+	fmt.Fprintf(w, "Диагностика Kotel (%s/%s)\n", r.OS, r.Arch)
 	if r.Controller.State == "reachable" {
 		s := r.Controller.Status
 		fmt.Fprintf(w, "Клиент доступен: pid=%d, пауза=%t, вызовы CLI=%s, очередь=%d, занятых сессий=%d.\n", s.Supervisor, s.Paused, s.CLILaunch, s.Queued, s.Held)

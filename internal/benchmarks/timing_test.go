@@ -30,9 +30,17 @@ func TestBenchmarkElapsed(t *testing.T) {
 
 func TestTrialIncludesPreparationFailure(t *testing.T) {
 	r := NewRunner(nil, t.TempDir(), nil)
-	trial := r.runOneTrial(context.Background(), "run", Participant{}, suiteSpec{prepare: func(string) (string, error) { return "", errors.New("prepare") }}, 1)
+	var preparation time.Duration
+	trial := r.runOneTrial(context.Background(), "run", Participant{}, suiteSpec{prepare: func(string) (string, error) {
+		// An immediate error can start and finish in the same Windows clock
+		// tick. Measure a real preparation interval on the timestamp clock.
+		start := time.Now().UTC()
+		time.Sleep(20 * time.Millisecond)
+		preparation = time.Now().UTC().Sub(start)
+		return "", errors.New("prepare")
+	}}, 1)
 	trial.measure()
-	if trial.Status != "error" || trial.ElapsedMs < 1 || trial.DurationMs != 0 {
+	if trial.Status != "error" || trial.ErrorText != "prepare" || trial.ElapsedMs < max(1, preparation.Milliseconds()) || trial.DurationMs != 0 {
 		t.Fatal(trial)
 	}
 }

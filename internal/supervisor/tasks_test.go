@@ -417,10 +417,28 @@ func TestRequestedTaskAccessReachesWorkerProcess(t *testing.T) {
 // The worker's last line is read even when it exits right after writing it.
 func TestTaskOutputIsReadToTheEnd(t *testing.T) {
 	for i := 0; i < 3; i++ {
-		h := newTaskHarness(t, "chatty", AdapterLauncher{AllowTasks: true})
-		id := h.startTask(fmt.Sprintf("op-%d", i), "codex", "Fix the menu")
-		h.waitState(id, "done")
-		h.stop()
+		t.Run(strconv.Itoa(i), func(t *testing.T) {
+			h := newTaskHarness(t, "chatty", AdapterLauncher{AllowTasks: true})
+			defer h.stop()
+			id := h.startTask(fmt.Sprintf("op-%d", i), "codex", "Fix the menu")
+			h.waitState(id, "done")
+			feed, err := h.st.TaskFeed(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			n := 0
+			for _, item := range feed.Items {
+				if item.Kind == "text" {
+					if item.Text != fmt.Sprintf("step %d %s", n, strings.Repeat("x", 200)) || item.Description != "after_report" {
+						t.Fatalf("unexpected transcript item %d, description %q", n, item.Description)
+					}
+					n++
+				}
+			}
+			if n != 400 {
+				t.Fatalf("read %d of 400 transcript items", n)
+			}
+		})
 	}
 }
 

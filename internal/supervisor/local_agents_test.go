@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/benchmarks"
+	"github.com/kolotiloff/agent-messenger/internal/broker"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
 )
@@ -656,10 +657,22 @@ func TestLocalBenchmarkNativeOptionsAndReplay(t *testing.T) {
 	trial(index[old], "high")
 }
 
+func putEngineFixture(t *testing.T, root, engine, bin string) {
+	t.Helper()
+	dir := filepath.Join(root, "engines", engine)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, exeNames(bin)[0]), []byte("fixture"), 0700); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestLocalModelDetailsAcrossPairedComputers(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	a, b := pairedModelComputers(t, ctx)
+	putEngineFixture(t, b.root, "llama-cpp", "llama-server")
 	ep := localagent.EndpointConfig{ID: "m", Name: "Test", Mode: "managed", Engine: "llama.cpp", ModelPath: "/fixture/private.gguf", MemoryMode: "vram+kv-ram", ShareScope: "my_network"}
 	if err := b.store.SaveLocalEndpoint(ep); err != nil {
 		t.Fatal(err)
@@ -676,7 +689,11 @@ func TestLocalModelDetailsAcrossPairedComputers(t *testing.T) {
 	if err != nil || len(models) != 1 || models[0].MemoryMode != ep.MemoryMode || models[0].ContextWindow != localagent.DefaultContextWindow || !reflect.DeepEqual(models[0].AgentIDs, []string{"a"}) {
 		t.Fatal(models, err)
 	}
-	if local, err := b.ListNetworkLocalModels("self"); err != nil || len(local) != 1 || local[0].MemoryMode != ep.MemoryMode {
+	want := []NetworkLocalModelAgent{{ID: "a", Name: "Review", Harness: "opencode", HarnessName: "OpenCode"}}
+	if !reflect.DeepEqual(models[0].Agents, want) {
+		t.Fatal(models[0].Agents)
+	}
+	if local, err := b.ListNetworkLocalModels("self"); err != nil || len(local) != 1 || local[0].MemoryMode != ep.MemoryMode || !reflect.DeepEqual(local[0].Agents, want) {
 		t.Fatal(local, err)
 	}
 	before := a.localModelsFingerprint()
@@ -727,17 +744,222 @@ func TestLocalModelDetailsAcrossPairedComputers(t *testing.T) {
 	}
 }
 
-func TestModelProxyFailureOmitsAddress(t *testing.T) {
-	for cause, want := range map[error]string{
-		io.EOF:                           "Соединение с удалённой моделью прервано",
-		syscall.ECONNRESET:               "Соединение с удалённой моделью прервано",
-		context.DeadlineExceeded:         "context deadline exceeded",
-		context.Canceled:                 "context canceled",
-		fmt.Errorf("private diagnostic"): "Модель недоступна по сети",
-	} {
-		err := &url.Error{Op: "Post", URL: "https://private.invalid/v1/models/proxy/private", Err: cause}
-		if got := modelProxyFailure(err); got != want {
-			t.Errorf("got %q want %q", got, want)
+func TestLoopbackModelGatewaySource(t *testing.T) {
+	transport := httptest.NewRecorder()
+	writeModelProxyResponse(transport, nil, &url.Error{Op: "Post", URL: "https://private.invalid/path", Err: io.EOF})
+	if transport.Code != 502 || transport.Header().Get(localagent.ModelGatewayHeader) != "transport" || transport.Header().Get(localagent.ModelGatewayReasonHeader) != "interrupted" || strings.Contains(transport.Body.String(), "private") {
+		t.Fatal(transport)
+	}
+	for code, source := range map[int]string{200: "", 502: "upstream", 503: ""} {
+		origin := httptest.NewRecorder()
+		origin.Header().Set(localagent.ModelGatewayHeader, "transport")
+		origin.Header().Set(localagent.ModelGatewayReasonHeader, "untrusted")
+		origin.WriteHeader(code)
+		origin.WriteString("payload")
+		got := httptest.NewRecorder()
+		writeModelProxyResponse(got, origin.Result(), nil)
+		if got.Code != code || got.Header().Get(localagent.ModelGatewayHeader) != source || got.Header().Get(localagent.ModelGatewayReasonHeader) != "" || got.Body.String() != "payload" {
+			t.Fatal(got)
 		}
 	}
+}
+
+func TestModelProxyFailureOmitsAddress(t *testing.T) {
+	for cause, want := range map[error][2]string{
+		io.EOF:                           {"interrupted", "Соединение с удалённой моделью прервано"},
+		syscall.ECONNRESET:               {"interrupted", "Соединение с удалённой моделью прервано"},
+		context.DeadlineExceeded:         {"timeout", "context deadline exceeded"},
+		context.Canceled:                 {"canceled", "context canceled"},
+		broker.ErrNetworkChanged:         {"network-changed", "Сеть Котла изменилась"},
+		broker.ErrUntrusted:              {"untrusted", "Не удалось подтвердить подлинность сервера"},
+		fmt.Errorf("private diagnostic"): {"", "Модель недоступна по сети"},
+	} {
+		err := &url.Error{Op: "Post", URL: "https://private.invalid/v1/models/proxy/private", Err: cause}
+		if reason, message := modelProxyFailure(err); reason != want[0] || message != want[1] {
+			t.Errorf("got %q %q want %q", reason, message, want)
+		}
+	}
+}
+
+func TestLocalModelInventoryOrder(t *testing.T) {
+	root := t.TempDir()
+	dbPath := filepath.Join(root, dbName)
+	st, err := core.Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { st.Close() }()
+	sup := &Supervisor{root: root, store: st}
+	save := func(id, name string) {
+		t.Helper()
+		if err := st.SaveLocalEndpoint(localagent.EndpointConfig{ID: id, Name: name, Model: id, BaseURL: "http://localhost:8080"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(want ...string) {
+		t.Helper()
+		var got []string
+		for _, ep := range sup.buildPresenceLocalModels() {
+			got = append(got, ep.ID)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("presence %v, want %v", got, want)
+		}
+	}
+	save("z", "Z")
+	save("a", "A")
+	save("b", "B")
+	check("z", "a", "b")
+	for _, invalid := range []string{`{"ids":["a","a","b"]}`, `{"ids":["z","a"]}`, `{"ids":["a","b","z"],"computer":"missing"}`} {
+		if _, err := sup.OrderLocalModels(json.RawMessage(invalid)); err == nil {
+			t.Fatal(invalid)
+		}
+	}
+	check("z", "a", "b")
+	if _, err := sup.OrderLocalModels(json.RawMessage(`{"ids":["b","z","a"]}`)); err != nil {
+		t.Fatal(err)
+	}
+	save("b", "Updated")
+	save("c", "First by name")
+	if err := st.SaveModelOrder("peer", []string{"a", "b"}); err != nil {
+		t.Fatal(err)
+	}
+	st.Close()
+	st, err = core.Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sup.store = st
+	check("b", "z", "a", "c")
+	ranks, err := st.PeerModelRanks()
+	if err != nil {
+		t.Fatal(err)
+	}
+	models := []NetworkLocalModel{{ID: "z"}, {ID: "b"}, {ID: "c"}, {ID: "a"}}
+	orderNetworkModels(models, ranks["peer"])
+	for i, want := range []string{"a", "b", "z", "c"} {
+		if models[i].ID != want {
+			t.Fatal(models)
+		}
+	}
+	if err := st.DeleteLocalEndpoint("z"); err != nil {
+		t.Fatal(err)
+	}
+	check("b", "a", "c")
+}
+
+func TestLocalModelOrderAcrossPairedComputers(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	viewer, owner := pairedModelComputers(t, ctx)
+	putEngineFixture(t, owner.root, "llama-cpp", "llama-server")
+	for _, id := range []string{"z", "a", "b"} {
+		if err := owner.store.SaveLocalEndpoint(localagent.EndpointConfig{ID: id, Name: id, Mode: "managed", Engine: "llama.cpp", ModelPath: "/fixture/" + id + ".gguf", ShareScope: "my_network"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	owner.server.ReportPresence(ctx)
+	check := func(want string) string {
+		t.Helper()
+		models, err := viewer.ListNetworkLocalModels("Target")
+		if err != nil || len(models) != 3 || models[0].ID+models[1].ID+models[2].ID != want {
+			t.Fatal(models, err)
+		}
+		return models[0].Computer
+	}
+	id := check("zab")
+	if _, err := owner.OrderLocalModels(json.RawMessage(`{"ids":["b","z","a"]}`)); err != nil {
+		t.Fatal(err)
+	}
+	owner.server.ReportPresence(ctx)
+	check("bza")
+	if _, err := viewer.OrderLocalModels(json.RawMessage(fmt.Sprintf(`{"computer":%q,"ids":["a","b","z"]}`, id))); err != nil {
+		t.Fatal(err)
+	}
+	owner.server.ReportPresence(ctx)
+	check("abz")
+	if got := owner.buildPresenceLocalModels(); len(got) != 3 || got[0].ID != "b" || got[1].ID != "z" || got[2].ID != "a" {
+		t.Fatal(got)
+	}
+}
+
+func TestModelAgentNamesPreserveOrderAndMissingDetails(t *testing.T) {
+	got := modelAgentDetails([]string{"legacy", "z", "a", "p"}, map[string]NetworkLocalModelAgent{
+		"z": {Name: "Default", Harness: "kotel"}, "a": {Name: "Alternate", Harness: "other"}, "p": {Name: "Pi", Harness: "pi"},
+	})
+	want := []NetworkLocalModelAgent{{ID: "legacy"}, {ID: "z", Name: "Default", Harness: "kotel", HarnessName: "Kotel Harness"}, {ID: "a", Name: "Alternate", Harness: "other"}, {ID: "p", Name: "Pi", Harness: "pi", HarnessName: "Pi"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatal(got)
+	}
+}
+
+func TestFirstModelEngineInventory(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("HOME", root)
+	t.Setenv("USERPROFILE", root)
+	t.Setenv("PATH", root)
+	db, err := core.Open(filepath.Join(root, dbName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	s := &Supervisor{root: root, store: db}
+	if _, err := s.SaveLocalEndpoint(json.RawMessage(`{"id":"model","name":"First","mode":"managed","engine":"llama.cpp","model_path":"first.gguf","model":"first","share_scope":"all"}`)); err != nil {
+		t.Fatal(err)
+	}
+	check := func(available, bound bool) {
+		t.Helper()
+		state, err := s.LocalAgentsState()
+		if err != nil {
+			t.Fatal(err)
+		}
+		view := state.(LocalAgentsStateView)
+		if len(view.Endpoints) != 1 || view.Endpoints[0].EngineMissing == available || (len(view.Agents) > 0) != bound {
+			t.Fatal(view.Endpoints, view.Agents)
+		}
+		p, err := s.presence()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (len(p.LocalModels) > 0) != available || (len(p.LocalAgents) > 0) != (available && bound) {
+			t.Fatal(p.LocalModels, p.LocalAgents)
+		}
+		for _, a := range p.Agents {
+			if a.Agent == "local" && (len(a.Models) > 0) != (available && bound) {
+				t.Fatal(a.Models)
+			}
+		}
+		models, err := s.ListNetworkLocalModels("self")
+		if err != nil || (len(models) > 0) != available {
+			t.Fatal(models, err)
+		}
+		found := false
+		for _, item := range s.benchmarkParticipants(false) {
+			if item.Local && item.Model == "model" {
+				found = true
+			}
+		}
+		if found != available {
+			t.Fatal("benchmark visibility", found)
+		}
+	}
+	check(false, false)
+	putEngineFixture(t, root, "qwen4-fast", "ninfer-serve")
+	check(false, false)
+	putEngineFixture(t, root, "llama-cpp", "llama-server")
+	check(true, false)
+	if _, err := s.SaveLocalAgent(json.RawMessage(`{"id":"la-first","name":"First","endpoint_id":"model","harness":"kotel"}`)); err != nil {
+		t.Fatal(err)
+	}
+	check(true, true)
+	before := s.localModelsFingerprint()
+	if _, err := s.UninstallLocalEngine("llama.cpp"); err != nil {
+		t.Fatal(err)
+	}
+	if before == s.localModelsFingerprint() {
+		t.Fatal("removal did not invalidate picker")
+	}
+	check(false, true)
+	putEngineFixture(t, root, "llama-cpp", "llama-server")
+	check(true, true)
 }

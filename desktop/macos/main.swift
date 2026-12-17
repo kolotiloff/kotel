@@ -478,7 +478,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         let version = generation
         refreshPageScripts(web.configuration.userContentController)
         showConnecting()
-        guard let executable = Bundle.main.url(forResource: "kotel", withExtension: nil) else { message("В приложении отсутствует клиент. Заново распакуйте проверенную сборку."); return }
+        // The guard owns just this window's HTTP bridge, including after a
+        // crash of the app itself. It forwards the endpoint and Quit byte.
+        guard let executable = Bundle.main.url(forAuxiliaryExecutable: "kotel-window-guard") else { message("В приложении отсутствует помощник окна. Заново распакуйте проверенную сборку."); return }
         let process = Process(); process.executableURL = executable
         var args: [String] = []
         let installedRoot = localPreview ? UserDefaults.standard.persistentDomain(forName: "io.github.kolotiloff.agent-messenger")?["dataRoot"] as? String : nil

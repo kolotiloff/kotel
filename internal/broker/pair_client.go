@@ -22,7 +22,7 @@ var (
 	// ErrShortGone means the host has no usable short invitation.
 	ErrShortGone = errors.New("код больше не действует: он использован, устарел или было три ошибки. Создайте новое приглашение")
 	// ErrNoHost means no host answered on the local network.
-	ErrNoHost = errors.New("сервер не ответил на поиск по шести цифрам. На сервере должны быть выбраны «Локальная сеть» и открыто новое приглашение. На Windows проверьте разрешение Messenger в брандмауэре (UDP 47100 для поиска). Гостевая Wi-Fi-сеть или VPN могут блокировать поиск. Попробуйте длинный код")
+	ErrNoHost = errors.New("сервер не ответил на поиск по шести цифрам. На сервере должны быть выбраны «Локальная сеть» и открыто новое приглашение. На Windows проверьте разрешение Kotel в брандмауэре (UDP 47100 для поиска). Гостевая Wi-Fi-сеть или VPN могут блокировать поиск. Попробуйте длинный код")
 )
 
 // observingClient accepts any certificate and remembers its fingerprint.
@@ -106,7 +106,7 @@ func pairExchange(ctx context.Context, address, code string, skip map[string]boo
 		return Invitation{}, err
 	}
 	if status != http.StatusOK || !brokerID.MatchString(h.BrokerID) {
-		return Invitation{}, errors.New("по этому адресу отвечает не сервер Messenger")
+		return Invitation{}, errors.New("по этому адресу отвечает не сервер Kotel")
 	}
 	if h.Protocol != Protocol {
 		return Invitation{}, fmt.Errorf("версия сервера (%d) не совпадает с этой программой (%d): обновите обе стороны", h.Protocol, Protocol)

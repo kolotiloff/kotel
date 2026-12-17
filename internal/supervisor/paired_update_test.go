@@ -99,18 +99,37 @@ func TestSignedUpdateOverLocalBroker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < 14; i++ {
+	// One upload per network turn, including sends during a fetch and
+	// sends made while collecting replies. The receiver still gets all parts.
+	local, _ := host.server.Network()
+	previous := 0
+	checked := false
+	for i := 0; i < updatefeed.WindowParts+10; i++ {
 		for _, s := range []*Supervisor{host, remote} {
 			s.networkRound(ctx)
 			if problem := s.networkProblem(); problem != "" {
 				t.Fatal(problem)
 			}
 		}
+		pending, err := host.store.NetPending(local.BrokerID, updatefeed.WindowParts+1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if previous > 1 {
+			checked = true
+			if previous-len(pending) > 1 {
+				t.Fatalf("sent multiple package parts without yielding: %d -> %d", previous, len(pending))
+			}
+		}
+		previous = len(pending)
 		updates, err := host.store.NetUpdates()
 		if err != nil {
 			t.Fatal(err)
 		}
 		if len(updates) == 1 && updates[0].State == core.UpdateDone && updates[0].ID == id && updates[0].Version == m.Version && starts == 1 {
+			if !checked {
+				t.Fatal("did not observe a transfer window")
+			}
 			return
 		}
 	}

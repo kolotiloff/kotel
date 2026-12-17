@@ -581,7 +581,7 @@ func (s *Service) acceptServerTransfer(ctx context.Context, c Connection, tr Ser
 	}
 	s.mu.Lock()
 	_ = s.saveSettingsLocked()
-	s.member = nil
+	s.setMemberLocked(nil)
 	s.reachable = false
 	s.memberErr = ""
 	_ = os.Remove(s.connectionPath())
@@ -616,7 +616,7 @@ func (s *Service) followServerRedirect(ctx context.Context, c Connection, redir 
 	if err := writeFile(s.connectionPath(), raw); err != nil {
 		return
 	}
-	s.member = &next
+	s.setMemberLocked(&next)
 	s.reachable = true
 	s.memberErr = ""
 }

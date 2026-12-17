@@ -6,12 +6,15 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kolotiloff/agent-messenger/internal/platform"
 )
 
 func TestExternalHarnessAdapters(t *testing.T) {
@@ -53,6 +56,16 @@ case "$1" in
    echo '{"type":"step_start"}'
    echo '{"type":"text","part":{"text":"answer"}}'
    echo '{"type":"step_finish","part":{"tokens":{"input":4,"output":2}}}' ;;
+ */pi-coding-agent/tool.js)
+   [ "$PI_CODING_AGENT_DIR" = "$HOME" ] && [ -f "$HOME/models.json" ] || exit 11
+   case "$(/bin/cat "$HOME/models.json")" in *127.0.0.1:*/v1*local-model*) ;; *) exit 12;; esac
+   echo '{"type":"message_end","message":{"role":"assistant","stopReason":"stop","content":[{"type":"text","text":"answer"}],"usage":{"input":3,"cacheRead":1,"output":2}}}'
+   echo '{"type":"agent_settled","aborted":false}' ;;
+ */codex/tool.js)
+   [ "$CODEX_HOME" = "$HOME" ] && [ "$2" = exec ] || exit 13
+   case "$*" in *--ephemeral*--ignore-user-config*--json*local-model*127.0.0.1:*/v1*responses*) ;; *) exit 14;; esac
+   echo '{"type":"item.completed","item":{"type":"agent_message","text":"answer"}}'
+   echo '{"type":"turn.completed","usage":{"input_tokens":4,"output_tokens":2}}' ;;
  */qwen-code/tool.js)
    [ "$2" = --safe-mode ] && [ "$3" = --approval-mode ] && [ "$4" = auto-edit ] || exit 9
    case " $* " in *" --prompt "*|*" -p "*|*" brief "*) exit 10;; esac
@@ -196,7 +209,8 @@ func TestHarnessOnlyFinalStepAndBoundedInput(t *testing.T) {
 	stream := `{"type":"text","part":{"text":"draft"}}
 {"type":"step_finish","part":{"reason":"tool-calls","tokens":{"input":12,"output":3}}}
 {"type":"step_start"}
-{"type":"text","part":{"text":"final"}}
+{"type":"text","part":{"text":"fi"}}
+{"type":"text","part":{"text":"nal"}}
 {"type":"step_finish","part":{"reason":"stop","tokens":{"input":9,"output":4}}}
 `
 	answer, err := harnessOutput(strings.NewReader(stream), "opencode")
@@ -231,6 +245,172 @@ func TestHarnessCachedUsageAndStepCounts(t *testing.T) {
 	}
 }
 
+func TestHarnessProcessFailuresAreSpecificAndPrivate(t *testing.T) {
+	for _, tc := range []struct {
+		read, wait error
+		want       string
+	}{
+		{nil, fmt.Errorf("private: %w", exec.ErrWaitDelay), "потоки вывода"},
+		{errors.New("private event"), context.Canceled, "прочитать поток"},
+		{nil, errors.New("private process"), "завершение программы"},
+		{harnessProblem("ошибка формата"), exec.ErrWaitDelay, "ошибка формата"},
+		{incompleteAnswer, nil, "прервался"},
+	} {
+		if got := harnessFailure(tc.read, tc.wait); !strings.Contains(got, tc.want) || strings.Contains(got, "private") {
+			t.Errorf("expected %q in safe status, got %q", tc.want, got)
+		}
+	}
+}
+
+// Use the test binary as both a CLI and its helper so Windows exercises
+// real inherited handles and the same job setup as a normal harness.
+func TestHarnessExitWithOpenOutput(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(exe, "-test.run=^TestHarnessExitWithOpenOutput$")
+	switch os.Getenv("KOTEL_TEST_PIPE_ROLE") {
+	case "holder":
+		switch os.Getenv("KOTEL_TEST_HOLD") {
+		case "brief":
+			time.Sleep(100 * time.Millisecond)
+			os.Exit(0)
+		case "delayed":
+			time.Sleep(2400 * time.Millisecond)
+			os.Exit(0)
+		case "invalid":
+			time.Sleep(200 * time.Millisecond)
+			fmt.Println(`{"type":"error"}`)
+			os.Exit(0)
+		case "cancel":
+			if os.WriteFile("ready", nil, 0600) != nil {
+				os.Exit(4)
+			}
+		}
+		// Bound the helper even if the test process itself exits unexpectedly.
+		for deadline := time.Now().Add(6 * time.Second); time.Now().Before(deadline); {
+			if _, err := os.Stat("release"); err == nil {
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		os.Exit(0)
+	case "cli":
+		cmd.Env = append(os.Environ(), "KOTEL_TEST_PIPE_ROLE=holder")
+		switch os.Getenv("KOTEL_TEST_PIPE_STREAM") {
+		case "stdout":
+			cmd.Stdout = os.Stdout
+		case "stderr":
+			cmd.Stderr = os.Stderr
+		case "stdout, stderr":
+			cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+		default:
+			os.Exit(3)
+		}
+		if err := cmd.Start(); err != nil {
+			os.Exit(2)
+		}
+		fmt.Println(`{"type":"item.completed","item":{"type":"agent_message","text":"ok"}}`)
+		fmt.Println(`{"type":"turn.completed"}`)
+		os.Exit(0)
+	}
+	for _, stream := range []string{"stdout", "stderr", "stdout, stderr"} {
+		t.Run(stream, func(t *testing.T) {
+			checkInheritedOutput(t, exe, stream, "timeout")
+		})
+	}
+	for _, hold := range []string{"brief", "delayed", "invalid", "cancel"} {
+		t.Run(hold, func(t *testing.T) {
+			checkInheritedOutput(t, exe, "stdout, stderr", hold)
+		})
+	}
+}
+
+func TestHarnessChildDiagnostics(t *testing.T) {
+	members := []platform.Member{{Name: "pwsh.exe"}, {Name: "PowerShell.EXE"}, {Name: "private-project.exe"}, {Name: "node.exe"}}
+	if got := codexPackage.childRoles(members); got != "PowerShell, Node.js" {
+		t.Fatal(got)
+	}
+	if got := piPackage.childRoles(members); got != "" {
+		t.Fatal(got)
+	}
+	var l harnessLaunch
+	if err := (codexAdapter{}).configure(&l); err != nil || (l.outputWait == codexWindowsOutputWait) != (runtime.GOOS == "windows") {
+		t.Fatalf("wait %v, error %v", l.outputWait, err)
+	}
+}
+
+func checkInheritedOutput(t *testing.T, exe, stream, hold string) {
+	cmd := exec.Command(exe, "-test.run=^TestHarnessExitWithOpenOutput$")
+	cmd.Dir = t.TempDir()
+	cmd.Stderr = &harnessDiagnostics{}
+	cmd.Env = append(os.Environ(), "KOTEL_TEST_PIPE_ROLE=cli", "KOTEL_TEST_PIPE_STREAM="+stream, "KOTEL_TEST_HOLD="+hold, "GORACE=atexit_sleep_ms=0")
+	cmd.WaitDelay = codexWindowsOutputWait
+	if hold == "timeout" {
+		cmd.WaitDelay = 100 * time.Millisecond
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if hold == "cancel" {
+		ready := filepath.Join(cmd.Dir, "ready")
+		cancelled := make(chan struct{})
+		go func() {
+			defer close(cancelled)
+			for ctx.Err() == nil {
+				if _, err := os.Stat(ready); err == nil {
+					time.Sleep(300 * time.Millisecond)
+					cancel()
+					return
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
+		}()
+		defer func() { cancel(); <-cancelled }()
+	}
+	start := time.Now()
+	answer, readErr, waitErr := runHarnessProcess(ctx, cmd, "codex-cli", nil)
+	elapsed := time.Since(start)
+	if err := os.WriteFile(filepath.Join(cmd.Dir, "release"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	// Do not remove the fixture directory while the helper still uses it.
+	deadline := time.Now().Add(10 * time.Second)
+	if cmd.Process != nil {
+		for {
+			empty, err := platform.GroupEmpty(cmd.Process.Pid)
+			if err != nil || time.Now().After(deadline) {
+				t.Fatalf("helper did not exit: %v", err)
+			}
+			if empty {
+				break
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+	switch hold {
+	case "brief", "delayed":
+		if readErr != nil || waitErr != nil || answer.Text != "ok" || elapsed >= codexWindowsOutputWait {
+			t.Fatalf("clean close %v: answer %q read %v wait %v", elapsed, answer.Text, readErr, waitErr)
+		}
+		return
+	case "invalid":
+		if readErr == nil {
+			t.Fatal("late error ignored")
+		}
+		return
+	case "cancel":
+		if !errors.Is(waitErr, context.Canceled) || elapsed >= 5*time.Second {
+			t.Fatalf("cancel took %v: %v", elapsed, waitErr)
+		}
+		return
+	}
+	want := outputTimeout + " (" + stream + "). Дочерний процесс ещё работает"
+	if readErr != nil || answer.Text != "ok" || !errors.Is(waitErr, exec.ErrWaitDelay) || harnessFailure(readErr, waitErr) != want {
+		t.Fatalf("answer %q read %v wait %v", answer.Text, readErr, waitErr)
+	}
+}
+
 func TestHarnessFailuresAreSpecificAndPrivate(t *testing.T) {
 	for stream, want := range map[string]string{
 		`{"type":"error","error":{"name":"APIError","data":{"statusCode":400,"message":"private","responseBody":"private"}}}`: "HTTP 400",
@@ -239,7 +419,7 @@ func TestHarnessFailuresAreSpecificAndPrivate(t *testing.T) {
 		`{"type":"tool_use","part":{"tool":"private","state":{"status":"error","error":"private"}}}`:                          "прервался",
 		`private`: "формат ответа",
 	} {
-		_, err := readHarnessOutput(strings.NewReader(stream), "opencode", func(step int, action string, elapsed time.Duration) {
+		_, err := readHarnessOutput(strings.NewReader(stream), "opencode", func(step int, action string, elapsed time.Duration, _ string) {
 			if step != 1 || action != "tool_error" {
 				t.Fatalf("unexpected public action %d %s", step, action)
 			}
@@ -259,7 +439,7 @@ func TestExternalProgressPairsCallsAndFiltersPayloads(t *testing.T) {
 {"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"4"},{"type":"tool_result","tool_use_id":"5"}]}}
 {"type":"result","subtype":"success","result":"answer","num_turns":3}`
 	var events []string
-	answer, err := readHarnessOutput(strings.NewReader(stream), "qwen-code", func(step int, action string, elapsed time.Duration) {
+	answer, err := readHarnessOutput(strings.NewReader(stream), "qwen-code", func(step int, action string, elapsed time.Duration, _ string) {
 		events = append(events, fmt.Sprintf("%d:%s", step, action))
 	})
 	if err != nil || answer.Text != "answer" || answer.Steps != 3 || strings.Join(events, ",") != "1:start,1:grep_error,1:read,2:start,2:tool,2:write,3:start" {
@@ -316,19 +496,26 @@ func TestExternalContextAndProjectSkillBoundary(t *testing.T) {
 }
 
 func TestExternalDatasetSubmission(t *testing.T) {
-	for harness, tool := range map[string]string{"opencode": "write", "qwen-code": "write_file"} {
+	for harness, tool := range map[string]string{"opencode": "write", "qwen-code": "write_file", "pi": "write", "codex-cli": "apply_patch"} {
 		opts := RunOptions{Workspace: t.TempDir(), Benchmark: true, BenchmarkAnswerFile: true, FullAccess: true}
 		opts.Snapshot.Agent.Harness = harness
 		prompt, err := externalPrompt(opts, nil, "exercise")
 		if err != nil || !strings.Contains(prompt, "calling the "+tool+" tool to create answer.json") || strings.Contains(prompt, opts.Workspace) {
 			t.Fatal(harness, prompt, err)
 		}
-		if harness == "qwen-code" {
-			if !strings.Contains(prompt, "<exercise>\nexercise\n</exercise>") || !strings.Contains(prompt, "file_path to the absolute path of answer.json") || !strings.Contains(prompt, "Set content") {
-				t.Fatal(prompt)
+		if !strings.Contains(prompt, "<exercise>\nexercise\n</exercise>") {
+			t.Fatal(harness, prompt)
+		}
+		required := map[string][]string{
+			"pi":        {"path set to answer.json", "content", "outer key"},
+			"codex-cli": {"apply_patch to add the file answer.json", "outer key"},
+			"qwen-code": {"file_path to the absolute path of answer.json", "Set content"},
+			"opencode":  {"filePath", "content"},
+		}
+		for _, word := range required[harness] {
+			if !strings.Contains(prompt, word) {
+				t.Fatal(harness, word, prompt)
 			}
-		} else if !strings.Contains(prompt, "<exercise>\nexercise\n</exercise>") || !strings.Contains(prompt, "filePath") || !strings.Contains(prompt, "content") {
-			t.Fatal(harness, prompt, err)
 		}
 		for _, mode := range []string{"probe", "regular", "readOnly", "messenger"} {
 			other := opts
@@ -436,5 +623,73 @@ func TestQwenManagedDrivePaths(t *testing.T) {
 		if strings.Contains(qwenPathHint(tc.mode, tc.dir), tc.dir) {
 			t.Fatal("unexpected path disclosure")
 		}
+	}
+}
+
+func TestQwenProjectShellRequiresFullTaskAccess(t *testing.T) {
+	root := t.TempDir()
+	node, npm := PrivateNodePaths(root)
+	for _, path := range []string{node, npm} {
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("unused"), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, mode := range []string{"worker", "chat", "read", "restricted", "benchmark", "dataset", "messenger", "standalone"} {
+		opts := RunOptions{HarnessRoot: root, Workspace: t.TempDir(), HarnessVersion: "0.30.0", FullAccess: mode != "restricted", OwnerChat: mode == "chat", Benchmark: mode == "benchmark", BenchmarkAnswerFile: mode == "dataset", Messenger: mode == "messenger", Sink: &fakeSink{}}
+		opts.Snapshot.Agent.Harness = "qwen-code"
+		opts.Snapshot.Agent.ReadOnly = mode == "read"
+		opts.Snapshot.Endpoint.BaseURL = "http://localhost:7000/v1"
+		if mode == "standalone" {
+			opts.Sink = nil
+		}
+		cmd, err := externalCommand(opts, "model", filepath.Join(root, "fixture.js"), t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		grant := slices.Index(cmd.Args, "--allowed-tools")
+		if !slices.Contains(cmd.Args, "--safe-mode") || !slices.Contains(cmd.Args, "auto-edit") || (grant >= 0) != (mode == "worker" || mode == "chat") || grant >= 0 && !slices.Equal(cmd.Args[grant+1:], []string{"run_shell_command"}) {
+			t.Fatal(mode, cmd.Args)
+		}
+	}
+}
+
+func TestPiManagedDriveRead(t *testing.T) {
+	o := RunOptions{OwnerChat: true, Workspace: "D:/My Files/Example"}
+	o.Snapshot.Agent.Harness = "pi"
+	o.Snapshot.Endpoint.Mode = EndpointModeManaged
+	for _, mode := range []string{"local", "remote", "benchmark", "messenger", "other", "unix", "newline"} {
+		other := o
+		switch mode {
+		case "remote":
+			other.Snapshot.Endpoint.Mode = EndpointModeRemote
+		case "benchmark":
+			other.Benchmark = true
+		case "messenger":
+			other.Messenger = true
+		case "other":
+			other.Snapshot.Agent.Harness = "opencode"
+		case "unix":
+			other.Workspace = "/My Files/Example"
+		case "newline":
+			other.Workspace += "\nrequest"
+		}
+		got, err := externalPrompt(other, nil, "Read notes.md")
+		if err != nil || !strings.HasSuffix(got, "Read notes.md") || strings.Contains(got, "My Files") != (mode == "local") {
+			t.Fatal(mode, got, err)
+		}
+		if mode == "local" && (!strings.Contains(got, `"D:/My Files/Example/"`) || strings.Contains(got, "Pass relative paths")) {
+			t.Fatal(got)
+		}
+	}
+}
+
+func TestHarnessEmptyAnswerRetainsReportedUsage(t *testing.T) {
+	const raw = `{"type":"result","subtype":"success","result":"","num_turns":2,"usage":{"input_tokens":20,"output_tokens":4,"cache_read_input_tokens":8}}`
+	answer, err := harnessOutput(strings.NewReader(raw), "qwen-code")
+	if err == nil || answer.Text != "" || answer.Steps != 2 || answer.Usage != (UsageMetrics{PromptTokens: 20, CompletionTokens: 4, CachedTokens: 8}) {
+		t.Fatalf("answer %+v, err %v", answer, err)
 	}
 }

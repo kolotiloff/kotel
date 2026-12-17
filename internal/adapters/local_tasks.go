@@ -94,7 +94,7 @@ func parseLocalTaskEvent(e map[string]any, r *TaskEventResult, note func(string)
 // LocalCommandText exposes only the tool target, never file contents or edit bodies.
 func LocalCommandText(name, arguments string) string {
 	var args struct {
-		Command, Path, Pattern, Query string
+		Command, Path, Pattern, Query, Stdin string
 	}
 	if json.Unmarshal([]byte(arguments), &args) != nil {
 		return name
@@ -108,6 +108,10 @@ func LocalCommandText(name, arguments string) string {
 	target := strings.TrimSpace(args.Pattern + " " + args.Path)
 	if args.Command != "" {
 		target = args.Command
+		if name == "run_command" && args.Stdin != "" {
+			// The input may contain an entire script or data supplied by the user.
+			target += " [stdin]"
+		}
 	}
 	return strings.TrimSpace(name + " " + target)
 }

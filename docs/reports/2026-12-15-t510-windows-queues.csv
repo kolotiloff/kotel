@@ -1,0 +1,85 @@
+build,check,number,elapsed_ms,worker_ms,result,model_calls,input_tokens,cached_input_tokens,output_tokens,queue_seen_ms,departure_seen_ms,reply_seen_ms,peer_ms,broker_upper_ms,local_inbox_ms
+320,baseline-codex-cli,1,14218,11430,fail,3,41204,28318,1849,,,,,,
+321,windows-amd64,1,15988,,pass,,,,,,,,,,
+321,darwin-arm64,1,61321,,pass,,,,,,,,,,
+321,pc,1,277908,,confirmed,,,,,,,,,,
+321,model load (monotonic),1,135931,,confirmed,,,,,,,,,,
+321,load,1,16871739,,wall including host clock gap,,,,,,,,,,
+source,full,1,17737710,,pass (wall includes host clock gap),,,,,,,,,,
+source,cmd/messenger,1,23551,,pass,,,,,,,,,,
+source,internal/adapters,1,1938,,pass,,,,,,,,,,
+source,internal/benchmarks,1,9293,,pass,,,,,,,,,,
+source,internal/broker,1,37660,,pass,,,,,,,,,,
+source,internal/cliprobe,1,4939,,pass,,,,,,,,,,
+source,internal/control,1,4423,,pass,,,,,,,,,,
+source,internal/core,1,924146,,pass,,,,,,,,,,
+source,internal/diagnostics,1,5914,,pass,,,,,,,,,,
+source,internal/distribution,1,1647,,pass,,,,,,,,,,
+source,internal/journal,1,3131,,pass,,,,,,,,,,
+source,internal/localagent,1,15989,,pass,,,,,,,,,,
+source,internal/localui,1,22125,,pass,,,,,,,,,,
+source,internal/mcp,1,185861,,pass,,,,,,,,,,
+source,internal/platform,1,3901,,pass,,,,,,,,,,
+source,internal/selfupdate,1,14884,,pass,,,,,,,,,,
+source,internal/speech,1,4604,,pass,,,,,,,,,,
+source,internal/supervisor,1,772671,,pass,,,,,,,,,,
+source,internal/updatefeed,1,4026,,pass,,,,,,,,,,
+source,scripts/gen-icon,1,7610,,pass,,,,,,,,,,
+321,version-idle,1,1668,,reported,,,,,173,780,1664,70,,
+321,version-transfer,1,6693,,reported,,,,,90,3655,6616,71,,
+321,version-transfer,2,6486,,reported,,,,,515,2178,6361,73,,
+321,version-transfer,3,5272,,reported,,,,,89,1827,5221,73,,
+321,version-transfer,4,4645,,reported,,,,,90,1584,4575,73,,
+321,version-transfer,5,7687,,reported,,,,,260,2203,7534,72,,
+321,version-transfer,6,8851,,reported,,,,,85,2041,8847,70,,
+321,version-ready,1,2217,,reported,,,,,171,1227,2093,421,,
+321,route-codex-cli,1,180333,176505,11111111 integrity=False,35,832554,813549,18103,,,,,,
+321,native exercise,1,174982,,8 of 8,,,,,,,,,,
+321,MXC echo,1,212,,supported,,,,,,,,,,
+321,readiness,1,619,,ready,,,,,,,,,,
+322,windows-amd64,1,18117,,pass,,,,,,,,,,
+322,darwin-arm64,1,69967,,pass,,,,,,,,,,
+322,pc,1,248866,,confirmed,,,,,,,,,,
+322,switch,1,3996,,pass,,,,,,,,,,
+322,load,1,13267,,recorded,,,,,,,,,,
+322,cross,1,584800,,pass,,,,,,,,,,
+322,version-restart,1,88,,unconfirmed,,,,,,,,,,
+322,version-idle,1,2177,,reported,,,,,88,854,2036,73,1157,0
+322,version-transfer,1,1575,,reported,,,,,89,771,1531,70,876,2
+322,version-transfer,2,2617,,reported,,,,,507,1271,2546,71,1337,0
+322,version-transfer,3,1587,,reported,,,,,88,680,1361,73,970,0
+322,version-transfer,4,1597,,reported,,,,,172,762,1437,71,612,0
+322,version-transfer,5,2513,,reported,,,,,178,859,2390,76,1316,0
+322,version-transfer,6,1577,,reported,,,,,86,770,1444,69,1000,1
+322,version-ready,1,1585,,reported,,,,,85,958,1570,71,774,2
+322,version-confirm,1,1584,,reported,,,,,88,697,1392,82,935,2
+322,version-confirm,2,1584,,reported,,,,,89,872,1568,82,762,1
+322,version-confirm,3,2484,,reported,,,,,89,776,2260,83,2014,154
+322,proof-codex-cli,1,18144,15451,pass,5,70880,57304,2916,,,,,,
+323,windows-amd64,1,17632,,pass,,,,,,,,,,
+323,darwin-arm64,1,52135,,pass,,,,,,,,,,
+323,pc,1,272883,,confirmed,,,,,,,,,,
+323,switch,1,3762,,pass,,,,,,,,,,
+323,load,1,14140,,recorded,,,,,,,,,,
+323,cross,1,52758,,pass,,,,,,,,,,
+323,vet,1,3186,,pass,,,,,,,,,,
+323,version-idle,1,3399,,reported,,,,,89,785,3391,71,3255,0
+323,version-transfer,1,1290,,reported,,,,,88,869,1215,74,462,91
+323,version-transfer,2,3689,,reported,,,,,88,774,3567,71,3234,1
+323,version-transfer,3,1608,,reported,,,,,86,694,1399,70,1020,0
+323,version-transfer,4,1608,,reported,,,,,89,789,1571,74,1175,1
+323,version-transfer,5,2542,,reported,,,,,92,787,2530,71,1349,1
+323,version-transfer,6,1610,,reported,,,,,92,868,1480,71,1444,4
+323,version-ready,1,1886,,reported,,,,,89,694,1657,78,923,1
+323,version-confirm,1,1580,,reported,,,,,86,700,1395,73,1119,1
+323,version-confirm,2,1930,,reported,,,,,90,789,1920,72,1270,1
+323,version-confirm,3,1892,,reported,,,,,85,691,1826,71,1251,0
+323,proof-codex-cli,1,20856,17328,pass,4,59386,45990,3801,,,,,,
+source,runner tagged race,1,10645,,pass,,,,,,,,,,
+source,chat starts and mailbox tests,1,21073,,pass,,,,,,,,,,
+source,delivery fixture initial,1,15279,,fail: missing test peer,,,,,,,,,,
+source,delivery fixture presence,1,4956,,fail: missing test peer,,,,,,,,,,
+source,delivery fixture registered peer twice,1,7607,,pass,,,,,,,,,,
+source,timing check,1,16969,,fail: broker timestamp truncated,,,,,,,,,,
+source,timing and network focused suite,1,24600,,pass,,,,,,,,,,
+source,control and cancellation twice,1,11303,,pass,,,,,,,,,,

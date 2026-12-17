@@ -29,7 +29,7 @@ func rejectStagedDatabase(db *sql.DB) error {
 		return err
 	}
 	if snapshot {
-		return fmt.Errorf("%w: a staged project database cannot be used as the Messenger queue", ErrRejected)
+		return fmt.Errorf("%w: a staged project database cannot be used as the Kotel queue", ErrRejected)
 	}
 	return nil
 }

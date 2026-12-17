@@ -15,7 +15,8 @@ const harnessModelAlias = "kotel-ninfer"
 func pairedHarnessLookup(opts RunOptions) bool {
 	ep := opts.Snapshot.Endpoint
 	h := opts.Snapshot.Agent.Harness
-	return opts.Client == nil && (h == "opencode" || h == "qwen-code") &&
+	_, external := HarnessPackages[h]
+	return opts.Client == nil && external &&
 		ep.Mode == EndpointModeNetworkProxy && ep.usesNInferRuntime() && opts.Snapshot.EffectiveModel() != ""
 }
 

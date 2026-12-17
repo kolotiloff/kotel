@@ -88,10 +88,10 @@ jobs:
       matrix:
         include:
           - runner: ubuntu-24.04
-            go: '1.22.2'
+            go: '1.25.0'
             cross: true
           - runner: macos-15
-            go: '1.22.2'
+            go: '1.25.0'
           - runner: macos-15
             go: stable
             package: true
@@ -130,6 +130,7 @@ jobs:
         run: |
           bash scripts/build-mac-app.sh "$RUNNER_TEMP/mac-desktop" 1.0.20 "$SOURCE_REVISION" 249
           python3 scripts/check-desktop.py "$RUNNER_TEMP/mac-desktop/Kotel.app/Contents/Resources/kotel"
+          python3 scripts/check-window-guard.py "$RUNNER_TEMP/mac-desktop/Kotel.app/Contents/MacOS/kotel-window-guard"
       - name: Save tested Mac preview archives (not a release)
         if: matrix.package == true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -261,6 +262,17 @@ jobs:
           path: ${{ runner.temp }}/windows-transition
           if-no-files-found: error
           retention-days: 3
+      - name: Reopen the signed Linux fixture with both clients
+        env:
+          BRIDGE_TARGET: linux-amd64
+          CANDIDATE_REVISION: ${{ github.sha }}
+        run: |
+          export KOTEL_SIGNED_FIXTURES="$RUNNER_TEMP/linux-transition"
+          mkdir -p "$KOTEL_SIGNED_FIXTURES"
+          "$RUNNER_TEMP/test-signer" public > "$KOTEL_SIGNED_FIXTURES/test-public-key.txt"
+          ln -s "$RUNNER_TEMP/bridge-signed" "$KOTEL_SIGNED_FIXTURES/v1.0.19-preview.248"
+          ln -s "$RUNNER_TEMP/signed" "$KOTEL_SIGNED_FIXTURES/v1.0.20"
+          PREVIOUS_TAG=v1.0.19-preview.248 VERSION=1.0.20 BUILD_NUMBER=249 python3 scripts/check-signed-install.py
       - name: The Linux download installs and starts the client
         run: |
           dir="$RUNNER_TEMP/smoke"

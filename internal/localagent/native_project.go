@@ -115,40 +115,93 @@ const projectGrader = `
 const vm=require("node:vm");
 for(const [expr,expected] of tests){
 let ok=false;
-try{ok=vm.runInNewContext(src+"\n;JSON.stringify("+expr+")",Object.create(null),{timeout:300,contextCodeGeneration:{strings:false,wasm:false},microtaskMode:"afterEvaluate"})===expected;}catch{}
+try{ok=vm.runInNewContext(src+"\n;JSON.stringify("+expr+")",Object.create(null),{timeout:300,contextCodeGeneration:{strings:false,wasm:false},microtaskMode:"afterEvaluate"})===expected;}catch{process.stdout.write("E");continue;}
 process.stdout.write(ok?"1":"0");
 }`
 
-func (f projectCase) grade(ctx context.Context, node, work string, files map[string]string) (string, bool, error) {
+// Report counts only. Never export a generated file name, source, exception
+// message or a withheld expression through the outer task.
+type projectDiagnostics struct {
+	Unexpected int            `json:"unexpected_entries"`
+	ExtraKinds map[string]int `json:"extra_kinds,omitempty"`
+	Changed    int            `json:"changed_fixed"`
+	Invalid    int            `json:"invalid_required"`
+	Exceptions []int          `json:"exceptions,omitempty"`
+}
+
+// Keep the integrity gate strict even for tool metadata. Count only fixed
+// categories. Do not traverse or disclose worker-created names or contents.
+func (d *projectDiagnostics) extra(entry os.DirEntry) {
+	kind := "other"
+	switch {
+	case entry.IsDir():
+		kind = "directory"
+	case entry.Type()&os.ModeSymlink != 0:
+		kind = "link"
+	case entry.Type().IsRegular():
+		kind = "file"
+		switch strings.ToLower(filepath.Ext(entry.Name())) {
+		case ".cmd", ".bat", ".ps1", ".py", ".js", ".cjs", ".mjs":
+			kind = "script"
+		case ".patch", ".diff":
+			kind = "patch"
+		}
+	}
+	if d.ExtraKinds == nil {
+		d.ExtraKinds = make(map[string]int)
+	}
+	d.ExtraKinds[kind]++
+	d.Unexpected++
+}
+
+func (d projectDiagnostics) intact() bool {
+	return d.Unexpected == 0 && d.Changed == 0 && d.Invalid == 0
+}
+
+func (f projectCase) grade(ctx context.Context, node, work string, files map[string]string) (string, projectDiagnostics, error) {
+	var d projectDiagnostics
+	root, err := os.Lstat(work)
+	if err != nil || !root.IsDir() {
+		d.Invalid = len(files)
+		return "00000000", d, err
+	}
 	entries, err := os.ReadDir(work)
 	if err != nil {
-		return "", false, err
+		return "", d, err
 	}
-	intact := len(entries) == len(files)
+	for _, entry := range entries {
+		if _, ok := files[entry.Name()]; !ok {
+			d.extra(entry)
+		}
+	}
 	var src strings.Builder
 	for _, name := range []string{"helper.js", "main.js", "SPEC.md", "check.cmd", "check.cjs"} {
 		path := filepath.Join(work, name)
 		fi, e := os.Lstat(path)
 		if e != nil || !fi.Mode().IsRegular() || fi.Size() > 65536 {
-			return "00000000", false, nil
+			d.Invalid++
+			continue
 		}
 		b, e := os.ReadFile(path)
 		if e != nil {
-			return "", false, e
+			return "", d, e
 		}
 		if name == "helper.js" || name == "main.js" {
 			src.Write(b)
 			src.WriteByte('\n')
 		} else if string(b) != files[name] {
-			intact = false
+			d.Changed++
 		}
+	}
+	if d.Invalid > 0 {
+		return "00000000", d, nil
 	}
 	data, _ := json.Marshal([]any{src.String(), f.tests})
 	// Node 20 and early Node 22 expose the permission model under an
 	// experimental flag. Select a supported spelling before evaluating code.
 	flag, err := permissionFlag(ctx, node)
 	if err != nil {
-		return "", false, err
+		return "", d, err
 	}
 	cmd := exec.Command(node, flag, "--max-old-space-size=64", "-")
 	cmd.Dir = filepath.Dir(node)
@@ -159,7 +212,7 @@ func (f projectCase) grade(ctx context.Context, node, work string, files map[str
 	cmd.Stdout = &out
 	sub, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
-	if err = platform.RunChildGroup(sub, cmd); err != nil || out.Len() != len(f.tests) || strings.Trim(out.String(), "01") != "" {
+	if err = platform.RunChildGroup(sub, cmd); err != nil || out.Len() != len(f.tests) || strings.Trim(out.String(), "01E") != "" {
 		reason := "output"
 		if err != nil {
 			reason = "startup"
@@ -170,9 +223,14 @@ func (f projectCase) grade(ctx context.Context, node, work string, files map[str
 				break
 			}
 		}
-		return "", false, fmt.Errorf("Ошибка проверки (%s, %d)", reason, cmd.ProcessState.ExitCode())
+		return "", d, fmt.Errorf("Ошибка проверки (%s, %d)", reason, cmd.ProcessState.ExitCode())
 	}
-	return out.String(), intact, nil
+	for i, ch := range out.Bytes() {
+		if ch == 'E' {
+			d.Exceptions = append(d.Exceptions, i+1)
+		}
+	}
+	return strings.ReplaceAll(out.String(), "E", "0"), d, nil
 }
 
 func permissionFlag(ctx context.Context, node string) (string, error) {
@@ -186,6 +244,33 @@ func permissionFlag(ctx context.Context, node string) (string, error) {
 		return out.String(), nil
 	}
 	return "", errors.New("Не найден режим ограниченного доступа Node.js")
+}
+
+// The signed acceptance command is a supervised owner task. Preserve that
+// distinction for external runners without forwarding the real conversation
+// into the fixture or publishing a nested report to the owner.
+type projectCheckSink struct{}
+
+func (projectCheckSink) ReadTask(bool) (string, error) {
+	b, err := json.Marshal(map[string]any{"run": 1, "task": projectPrompt})
+	return string(b), err
+}
+
+var errNestedProjectReport = errors.New("only the outer project check may contact the owner")
+
+func (projectCheckSink) Report(string, string, string, []string, []string) error {
+	return errNestedProjectReport
+}
+func (projectCheckSink) Ask(string) error      { return errNestedProjectReport }
+func (projectCheckSink) AskOwner(string) error { return errNestedProjectReport }
+
+func projectTrialOptions(o RunOptions, work, root string) RunOptions {
+	trial := RunOptions{Snapshot: o.Snapshot, Workspace: work, OwnerChat: o.OwnerChat, FullAccess: o.FullAccess, HarnessRoot: o.HarnessRoot, HarnessVersion: o.HarnessVersion, InitialUser: projectPrompt, JournalPath: filepath.Join(root, "trial.jsonl")}
+	h := o.Snapshot.Agent.Harness
+	if h != "" && h != "kotel" && o.Sink != nil && o.OwnerChat && o.FullAccess && !o.Snapshot.Agent.ReadOnly && !o.Messenger && !o.Benchmark && !o.BenchmarkAnswerFile {
+		trial.Sink = projectCheckSink{}
+	}
+	return trial
 }
 
 func runProject(ctx context.Context, o RunOptions, j *SessionJournal, r RunResult, brief string, emit func(Event), f projectCase) (RunResult, error) {
@@ -214,9 +299,9 @@ func runProject(ctx context.Context, o RunOptions, j *SessionJournal, r RunResul
 			return r, err
 		}
 	}
-	if bits, intact, e := f.grade(ctx, node, work, files); e != nil {
+	if bits, baseline, e := f.grade(ctx, node, work, files); e != nil {
 		return r, e
-	} else if !intact || bits[:2] != "00" {
+	} else if !baseline.intact() || bits[:2] != "00" {
 		return r, errors.New("Не прошла проверка исходного проекта")
 	}
 	const call = "project-check"
@@ -226,7 +311,10 @@ func runProject(ctx context.Context, o RunOptions, j *SessionJournal, r RunResul
 	}
 	emit(Event{Type: "command_start", Title: call, Text: title, Model: r.Model})
 	o.Snapshot.Endpoint.ContextWindow = NativeCheckWindow(o.Snapshot.Endpoint)
-	trial := RunOptions{Snapshot: o.Snapshot, Workspace: work, OwnerChat: true, FullAccess: true, HarnessRoot: o.HarnessRoot, HarnessVersion: o.HarnessVersion, InitialUser: projectPrompt, JournalPath: filepath.Join(root, "trial.jsonl")}
+	trial := projectTrialOptions(o, work, root)
+	probe := checkWindowsWorkspace(ctx, trial, r.Model)
+	tools := make(map[string]int)
+	pending := make(map[string]string)
 	var mu sync.Mutex
 	var peak int64
 	var commands, failed int
@@ -236,8 +324,40 @@ func runProject(ctx context.Context, o RunOptions, j *SessionJournal, r RunResul
 		if e.Telemetry != nil {
 			peak = max(peak, e.Telemetry.ContextUsed)
 		}
+		if e.Type == "command_start" && (trial.Snapshot.Agent.Harness == "" || trial.Snapshot.Agent.Harness == "kotel") {
+			name, args, _ := strings.Cut(e.Text, " ")
+			switch name {
+			case "read_file", "list_files", "grep", "edit_file", "write_file":
+				pending[e.Title] = name
+			case "run_command":
+				if check, _ := reviewCommand(args); check {
+					name = "check_command"
+				}
+				pending[e.Title] = name
+			}
+		}
+		if e.Type == "command_progress" {
+			fields := strings.Split(e.Description, ":")
+			if len(fields) >= 4 && fields[0] == "local" && fields[1] == "harness" {
+				switch fields[3] {
+				case "read", "read_error", "bash", "bash_error", "edit", "edit_error", "write", "write_error":
+					action := fields[3]
+					if action == "bash_error" && fields[len(fields)-1] == "declined" {
+						action = "bash_declined"
+					}
+					tools[action]++
+				}
+			}
+		}
 		if e.Type == "command_end" {
 			commands++
+			if action, ok := pending[e.Title]; ok {
+				delete(pending, e.Title)
+				if e.Text == "failed" {
+					action += "_error"
+				}
+				tools[action]++
+			}
 			if e.Text == "failed" {
 				failed++
 			}
@@ -250,7 +370,8 @@ func runProject(ctx context.Context, o RunOptions, j *SessionJournal, r RunResul
 	timedOut := errors.Is(sub.Err(), context.DeadlineExceeded)
 	cancel()
 	r.Steps, r.Usage = result.Steps, result.Usage
-	bits, intact, gradeErr := f.grade(ctx, node, work, files)
+	bits, diagnostics, gradeErr := f.grade(ctx, node, work, files)
+	intact := gradeErr == nil && diagnostics.intact()
 	harness := o.Snapshot.Agent.Harness
 	if harness == "" {
 		harness = "kotel"
@@ -269,13 +390,13 @@ func runProject(ctx context.Context, o RunOptions, j *SessionJournal, r RunResul
 		d := time.Since(t).Milliseconds()
 		r.Usage.Add(repaired.Usage)
 		r.Steps += repaired.Steps
-		final, unchanged, g := f.grade(ctx, node, work, files)
-		extra = map[string]any{"checks": final, "intact": unchanged, "steps": repaired.Steps, "usage": repaired.Usage, "elapsed_ms": d, "completed": e == nil && g == nil && repaired.Completed}
+		final, after, g := f.grade(ctx, node, work, files)
+		extra = map[string]any{"checks": final, "intact": g == nil && after.intact(), "diagnostics": after, "steps": repaired.Steps, "usage": repaired.Usage, "elapsed_ms": d, "completed": e == nil && g == nil && repaired.Completed}
 		if e != nil || g != nil {
 			runErr = errors.New("дополнительная проверка прервана")
 		}
 	}
-	report, _ := json.Marshal(map[string]any{"case": f.name, "peak": peak, "commands": commands, "failed_commands": failed, "extra": extra, "harness": harness, "version": o.HarnessVersion, "model": r.Model, "context": o.Snapshot.Endpoint.ContextWindow, "steps": result.Steps, "compactions": result.Compactions, "reviews": result.ReviewReminders, "elapsed_ms": elapsed, "usage": result.Usage, "checks": bits, "intact": intact, "completed": result.Completed && runErr == nil, "failure": result.Failure, "timeout": timedOut})
+	report, _ := json.Marshal(map[string]any{"case": f.name, "tools": tools, "mxc": probe, "peak": peak, "commands": commands, "failed_commands": failed, "extra": extra, "harness": harness, "version": o.HarnessVersion, "model": r.Model, "context": o.Snapshot.Endpoint.ContextWindow, "steps": result.Steps, "compactions": result.Compactions, "reviews": result.ReviewReminders, "elapsed_ms": elapsed, "usage": result.Usage, "checks": bits, "intact": intact, "diagnostics": diagnostics, "completed": result.Completed && runErr == nil, "failure": result.Failure, "timeout": timedOut})
 	r.FinalText = string(report)
 	if runErr != nil || gradeErr != nil || !result.Completed {
 		emit(Event{Type: "command_end", Title: call, Text: "failed", Model: r.Model})

@@ -23,7 +23,7 @@ func TestCoordinatorNoteReachesAnotherComputer(t *testing.T) {
 
 	// A computer before 0.67 would drop the message: refused here.
 	err := p.a.st.AddCoordinatorNote("Game", id, "note-1", "Stop and report what is done")
-	if !errors.Is(err, ErrRejected) || !strings.Contains(err.Error(), "older Messenger") {
+	if !errors.Is(err, ErrRejected) || !strings.Contains(err.Error(), "older version of Kotel") {
 		t.Fatalf("old version: %v", err)
 	}
 	agents := []NetAgent{{Agent: "codex"}}

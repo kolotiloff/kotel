@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"sync"
@@ -20,6 +21,28 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
 )
+
+func TestLocalTaskBriefKeepsOperatorsReadable(t *testing.T) {
+	for _, brief := range []core.TaskBrief{
+		{Run: 1, Task: "0 < x-y <= k && n >= 0", Title: "a & b", Rules: "Use <name>"},
+		{Run: 2, FollowUp: "a > b && c <= d", OwnerNotes: "x < y", HeldReport: "A&B"},
+	} {
+		brief.Note = "Keep literal \\u003c and a quoted \"value\"\n"
+		raw, err := encodeLocalTaskBrief(brief)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, value := range []string{brief.Task, brief.Title, brief.Rules, brief.FollowUp, brief.OwnerNotes, brief.HeldReport} {
+			if value != "" && !strings.Contains(raw, value) {
+				t.Errorf("missing verbatim %q in %s", value, raw)
+			}
+		}
+		var got core.TaskBrief
+		if strings.ContainsAny(raw, "\r\n") || json.Unmarshal([]byte(raw), &got) != nil || !reflect.DeepEqual(got, brief) {
+			t.Fatalf("brief did not round-trip as one JSON line: %q", raw)
+		}
+	}
+}
 
 func TestApplyLocalWorkerModelOverridePreservesEndpointModelForAgentSelector(t *testing.T) {
 	snap := localagent.TaskSnapshot{

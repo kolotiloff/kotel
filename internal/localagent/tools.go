@@ -8,10 +8,13 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/platform"
+	"github.com/kolotiloff/agent-messenger/internal/reportfields"
 )
 
 const (
@@ -22,22 +25,43 @@ const (
 	maxListEntries     = 200
 )
 
-// TaskSink connects the 4 Kotel worker operations (read_task, report, ask,
+// TaskSink connects the four Kotel worker operations (read_task, report, ask,
 // ask_owner) to Kotel's store or a test double.
 type TaskSink interface {
 	ReadTask(includeTask bool) (string, error)
-	Report(text, changes, tests string, files []string) error
+	Report(text, changes, tests string, files, images []string) error
 	Ask(text string) error
 	AskOwner(text string) error
 }
 
 // ToolOutcome is the result of executing one tool call.
 type ToolOutcome struct {
-	Output   string
-	IsError  bool
-	Terminal bool // true after report, ask or ask_owner
-	Summary  string
-	Detail   string // Bounded activity metadata only, never tool output.
+	Output     string
+	IsError    bool
+	Terminal   bool   // true after report, ask or ask_owner
+	reportText string // Set only after the sink accepts a report.
+	Summary    string
+	Detail     string // Bounded activity metadata only, never tool output.
+}
+
+func (o ToolOutcome) commandTimedOut() bool {
+	return strings.HasPrefix(o.Detail, "local:command_timeout:")
+}
+
+// The shell returned no usable exit code. Its effects are unknown.
+func (o ToolOutcome) commandExitUnknown() bool {
+	return o.IsError && o.Detail == "local:exec:-1"
+}
+
+// Timeouts, cancellation and unknown exits are not evidence of a
+// command returning a failure code. Never infer it from output text.
+func (o ToolOutcome) failedCommandExit() bool {
+	if !o.IsError {
+		return false
+	}
+	code, known := strings.CutPrefix(o.Detail, "local:exec:")
+	exit, err := strconv.Atoi(code)
+	return known && err == nil && exit > 0
 }
 
 // Toolbox holds workspace state and enforces read-only and path policies.
@@ -45,15 +69,17 @@ type Toolbox struct {
 	Workspace      string
 	ReadOnly       bool
 	FullAccess     bool
+	splitWorkspace bool
 	MessengerOnly  bool
 	ExtraReadRoots []string
 	Sink           TaskSink
 	StepTimeout    time.Duration
 
-	dataset      bool
-	readFiles    map[string]bool
-	onProgress   func(string)
-	steerPending func() bool
+	allowReportAnswer bool // Also offer a text-only report to coordinator workers.
+	dataset           bool
+	readFiles         map[string]bool
+	onProgress        func(string)
+	steerPending      func() bool
 }
 
 // NewToolbox creates a Toolbox scoped to workspace.
@@ -74,7 +100,7 @@ func NewToolbox(workspace string, readOnly, fullAccess, messengerOnly bool, sink
 
 func commandEnvironment(platform string) string {
 	if platform == "windows" {
-		return "Run a Windows cmd.exe /c command in the project folder. Use Windows syntax (dir, type, NUL). Do not assume Unix commands, /dev/null or PowerShell syntax."
+		return `Run one Windows cmd.exe /c command line in the project folder. Use Windows syntax (dir, type, NUL). No Unix heredocs or PowerShell syntax. For multiline Python prefer command "python -B -" and put the entire script in stdin with real line breaks. Avoid nested shell quoting. For a short inline example use python -B -c "exec('for i in range(3):\n print(i)')". Keep the literal backslash-n in the command. For quick computations set timeout_seconds to 5, use finite loops and assert forward progress. Run the computation directly.`
 	}
 	return "Run a /bin/sh -c command in the project folder on " + platform + "."
 }
@@ -99,16 +125,27 @@ func (t *Toolbox) Definitions() []ToolDef {
 				Type: "function",
 				Function: ToolFunctionDef{
 					Name:        "read_task",
-					Description: "Read your Kotel task brief, project folder and any owner notes. Call this first.",
+					Description: "Read the Kotel task brief, project folder and latest owner notes when missing or when you need an update. If the brief is already provided, start working directly.",
 					Parameters:  json.RawMessage(`{"type":"object","properties":{"include_task":{"type":"boolean","description":"Also return the original task text on a resumed run"}},"additionalProperties":false}`),
 				},
 			},
+		)
+		reportDescription := "Finish the task and send the final report (at most 8 short lines). Ends this run."
+		if t.allowReportAnswer {
+			defs = append(defs, ToolDef{Type: "function", Function: ToolFunctionDef{
+				Name:        "report_answer",
+				Description: "Finish with only the exact requested answer. No other lines or fields. For files, tests or attachments use report instead.",
+				Parameters:  json.RawMessage(`{"type":"object","properties":{"text":{"type":"string","description":"Only the requested result, in the requested format."}},"required":["text"],"additionalProperties":false}`),
+			}})
+			reportDescription = "Deliver a summary with files, checks, changes or attachments. For answer-only requests use report_answer instead."
+		}
+		defs = append(defs,
 			ToolDef{
 				Type: "function",
 				Function: ToolFunctionDef{
 					Name:        "report",
-					Description: "Finish the task and send the final report (at most 8 short lines). Ends this run.",
-					Parameters:  json.RawMessage(`{"type":"object","properties":{"text":{"type":"string","description":"Concise report of what was done and verified"},"changes":{"type":"string","description":"Commit, branch or summary of changed files"},"tests":{"type":"string","description":"Tests or checks run and their outcome"},"files":{"type":"array","items":{"type":"string"},"description":"Relevant project-relative file paths"}},"required":["text"],"additionalProperties":false}`),
+					Description: reportDescription,
+					Parameters:  json.RawMessage(fmt.Sprintf(`{"type":"object","properties":{"text":{"type":"string","description":"Complete answer in the requested format. For result-only requests, omit optional commentary and check summaries."},"changes":{"type":"string","maxLength":%d,"description":"One line with commit, branch or summary of changed files."},"tests":{"type":"string","maxLength":%d,"description":"Optional one-line verification summary for changes. Omit for answer-only requests."},"files":{"type":"array","maxItems":%d,"items":{"type":"string","maxLength":%d},"description":"Relevant project-relative file paths"},"images":{"type":"array","maxItems":4,"items":{"type":"string"},"description":"Attach requested PNG, JPEG, GIF or WebP images using project-relative paths, up to 5 MB each"}},"required":["text"],"additionalProperties":false}`, reportfields.MaxText, reportfields.MaxText, reportfields.MaxFiles, reportfields.MaxPath)),
 				},
 			},
 			ToolDef{
@@ -181,7 +218,7 @@ func (t *Toolbox) Definitions() []ToolDef {
 				Function: ToolFunctionDef{
 					Name:        "run_command",
 					Description: commandEnvironment(runtime.GOOS),
-					Parameters:  json.RawMessage(`{"type":"object","properties":{"command":{"type":"string","description":"Shell command to execute"},"timeout_seconds":{"type":"integer","description":"Optional timeout in seconds"}},"required":["command"],"additionalProperties":false}`),
+					Parameters:  json.RawMessage(`{"type":"object","properties":{"command":{"type":"string","description":"Shell command to execute"},"stdin":{"type":"string","description":"Optional literal text sent to standard input, then EOF. For multiline Python use command python -B - and supply the script here."},"timeout_seconds":{"type":"integer","description":"Optional timeout in seconds"}},"required":["command"],"additionalProperties":false}`),
 				},
 			},
 		)
@@ -203,6 +240,9 @@ func (t *Toolbox) Definitions() []ToolDef {
 		}
 		return filtered
 	}
+	if t.splitWorkspace && !t.FullAccess {
+		defs = slices.DeleteFunc(defs, func(d ToolDef) bool { return d.Function.Name == "run_command" })
+	}
 	return defs
 }
 
@@ -219,6 +259,9 @@ func (t *Toolbox) KnownToolMap() map[string]bool {
 // Execute runs one validated tool call while enforcing read-only and workspace rules.
 func (t *Toolbox) Execute(ctx context.Context, tc ToolCall) ToolOutcome {
 	name := tc.Function.Name
+	if t.splitWorkspace && !t.FullAccess && name == "run_command" {
+		return ToolOutcome{IsError: true, Output: "Shell access is disabled on the project computer."}
+	}
 	if t.dataset {
 		var args struct {
 			Path string `json:"path"`
@@ -244,6 +287,16 @@ func (t *Toolbox) Execute(ctx context.Context, tc ToolCall) ToolOutcome {
 	switch name {
 	case "read_task":
 		return t.execReadTask(tc.Function.Arguments)
+	case "report_answer":
+		if !t.allowReportAnswer {
+			return ToolOutcome{IsError: true, Output: "report_answer is unavailable"}
+		}
+		// Reject extra fields before delivery. Never silently discard attachments or checks.
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(tc.Function.Arguments), &fields); err != nil || len(fields) != 1 || fields["text"] == nil {
+			return ToolOutcome{IsError: true, Output: "report_answer accepts only text. Use report for files, tests, changes or attachments."}
+		}
+		fallthrough
 	case "report":
 		return t.execReport(tc.Function.Arguments)
 	case "ask":
@@ -267,7 +320,7 @@ func (t *Toolbox) Execute(ctx context.Context, tc ToolCall) ToolOutcome {
 
 func isKotelOp(name string) bool {
 	switch name {
-	case "read_task", "report", "ask", "ask_owner":
+	case "read_task", "report", "report_answer", "ask", "ask_owner":
 		return true
 	default:
 		return false
@@ -295,6 +348,17 @@ func (t *Toolbox) resolvePath(rel string) (string, error) {
 		relCheck, err := filepath.Rel(root, target)
 		if err != nil || relCheck == ".." || strings.HasPrefix(relCheck, ".."+string(filepath.Separator)) {
 			return "", fmt.Errorf("path %q escapes workspace", rel)
+		}
+		if t.splitWorkspace {
+			for part := target; part != root; part = filepath.Dir(part) {
+				info, err := os.Lstat(part)
+				if os.IsNotExist(err) {
+					continue
+				}
+				if err != nil || info.Mode()&os.ModeSymlink != 0 || filepath.Dir(part) == part {
+					return "", fmt.Errorf("cannot verify workspace path %q", rel)
+				}
+			}
 		}
 	}
 	return target, nil
@@ -352,6 +416,7 @@ func (t *Toolbox) execReport(raw string) ToolOutcome {
 		Changes string   `json:"changes"`
 		Tests   string   `json:"tests"`
 		Files   []string `json:"files"`
+		Images  []string `json:"images"`
 	}
 	if err := json.Unmarshal([]byte(raw), &in); err != nil {
 		return ToolOutcome{Output: "invalid report arguments: " + err.Error(), IsError: true}
@@ -359,10 +424,17 @@ func (t *Toolbox) execReport(raw string) ToolOutcome {
 	if strings.TrimSpace(in.Text) == "" {
 		return ToolOutcome{Output: "report text is required", IsError: true}
 	}
-	if err := t.Sink.Report(in.Text, in.Changes, in.Tests, in.Files); err != nil {
+	if t.MessengerOnly && len(in.Images) > 0 {
+		return ToolOutcome{Output: "file attachments are unavailable in messenger-only tasks", IsError: true}
+	}
+	// A malformed draft can be corrected without a delivery attempt.
+	if err := reportfields.Validate(in.Changes, in.Tests, in.Files); err != nil {
 		return ToolOutcome{Output: err.Error(), IsError: true}
 	}
-	return ToolOutcome{Output: `{"ok":true}`, Terminal: true, Summary: "report"}
+	if err := t.Sink.Report(in.Text, in.Changes, in.Tests, in.Files, in.Images); err != nil {
+		return ToolOutcome{Output: err.Error(), IsError: true}
+	}
+	return ToolOutcome{Output: `{"ok":true}`, Terminal: true, Summary: "report", reportText: strings.TrimSpace(in.Text)}
 }
 
 func (t *Toolbox) execAsk(raw string, owner bool) ToolOutcome {
@@ -509,11 +581,14 @@ func (t *Toolbox) execWriteFile(raw string) ToolOutcome {
 	return ToolOutcome{Output: fmt.Sprintf("wrote %d bytes to %s", len(*in.Content), filepath.ToSlash(in.Path)), Summary: "write_file " + in.Path, Detail: fmt.Sprintf("local:write:%d", len(*in.Content))}
 }
 
+type commandInput struct {
+	Command        string `json:"command"`
+	Stdin          string `json:"stdin"`
+	TimeoutSeconds int    `json:"timeout_seconds"`
+}
+
 func (t *Toolbox) execRunCommand(ctx context.Context, raw string) ToolOutcome {
-	var in struct {
-		Command        string `json:"command"`
-		TimeoutSeconds int    `json:"timeout_seconds"`
-	}
+	var in commandInput
 	if err := json.Unmarshal([]byte(raw), &in); err != nil || strings.TrimSpace(in.Command) == "" {
 		return ToolOutcome{Output: "command is required", IsError: true}
 	}
@@ -526,12 +601,26 @@ func (t *Toolbox) execRunCommand(ctx context.Context, raw string) ToolOutcome {
 	defer cancel()
 
 	cmd := shellCommand(in.Command)
+	if in.Stdin != "" {
+		cmd.Stdin = strings.NewReader(in.Stdin)
+	}
 	cmd.Dir = t.Workspace
+	if t.splitWorkspace {
+		cmd.Env = slices.DeleteFunc(cmd.Environ(), func(e string) bool { return strings.HasPrefix(strings.ToUpper(e), "KOTEL_MODEL_PROXY_") })
+	}
 	var buf commandOutput
 	cmd.Stdout = &buf
 	cmd.Stderr = &buf
 	waitErr := platform.RunChildGroup(cmdCtx, cmd)
 	out := buf.String()
+	if errors.Is(cmdCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
+		return ToolOutcome{
+			Output:  fmt.Sprintf("Command timed out after %s. Check for partial effects first. Inspect loop bounds and actual input size. Reduce the work or change the method, not just the timeout. Output may be partial.\n%s", timeout, out),
+			IsError: true,
+			Summary: in.Command,
+			Detail:  fmt.Sprintf("local:command_timeout:%d", timeout/time.Second),
+		}
+	}
 	if cmdCtx.Err() != nil {
 		return ToolOutcome{
 			Output:  fmt.Sprintf("command stopped (%v)\n%s", cmdCtx.Err(), out),

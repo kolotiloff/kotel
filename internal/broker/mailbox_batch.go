@@ -64,6 +64,9 @@ func (b *Broker) handleSendBatch(w http.ResponseWriter, r *http.Request) {
 		}
 		ack.Stored++
 	}
+	if ack.Failure == "" {
+		allowPairedReuse(w, r, mailReuseHeader)
+	}
 	writeJSON(w, http.StatusOK, ack)
 }
 
@@ -95,9 +98,10 @@ func (s *Service) SendQueued(ctx context.Context, n Network, to string, msgs []O
 		return single()
 	}
 	c := *s.member
+	client := s.mailClientLocked()
 	s.mu.Unlock()
 	var ack batchReceipt
-	code, err := call(ctx, pinnedClient(c.Fingerprint), http.MethodPost, c.Address, "/v1/send-batch", c.DeviceKey, batchRequest{to, msgs}, &ack)
+	code, err := call(ctx, client, http.MethodPost, c.Address, "/v1/send-batch", c.DeviceKey, batchRequest{to, msgs}, &ack)
 	if err != nil {
 		return 0, err
 	}

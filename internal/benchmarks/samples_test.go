@@ -298,7 +298,12 @@ func TestBFCLCallDiagnostics(t *testing.T) {
 		note   string
 	}{
 		{`[{"open":{"id":3}}, {"find":{"id":2}}]`, 100, "2/2 checks"},
-		{`[{"find":{"id":"1"}},{"open":{"id":3}}]`, 50, "1/2 checks"},
+		{`[{"find":{"id":"1"}},{"open":{"id":3}}]`, 50, "1/2 checks arguments"},
+		{`[{"open":{"id":3}},{"find":{"id":9}}]`, 50, "1/2 checks arguments"},
+		{`[{"open":{"id":3}},{"open":{"id":3}}]`, 50, "1/2 checks functions"},
+		{`[{"wrong":{}},{"open":{"id":3}}]`, 50, "1/2 checks functions"},
+		{`[{"open":{"id":3}},{}]`, 50, "1/2 checks structure"},
+		{`[{"open":{"id":3}},{"find":null}]`, 50, "1/2 checks structure"},
 		{`[{"find":{"id":1}},{"open":{"id":3}},{"extra":{}}]`, 0, "3/2 calls"},
 		{`[{"find":{"id":1}}]`, 0, "1/2 calls"},
 		{`[]`, 0, "0/2 calls"},
@@ -310,6 +315,28 @@ func TestBFCLCallDiagnostics(t *testing.T) {
 		score, pass, note := row.grade("bfcl", []byte(`{"answer":`+tc.answer+`}`))
 		if score != tc.score || pass != (tc.score == 100) || note != tc.note {
 			t.Errorf("%s: got %v %v %q", tc.answer, score, pass, note)
+		}
+	}
+}
+
+func TestBFCLRejectedSubmissionShape(t *testing.T) {
+	row := sample{Answer: json.RawMessage(`[{"run":{}}]`)}
+	for raw, want := range map[string]string{
+		`{"answer":[`:                         "incomplete result json",
+		`{"answer":[]}{}`:                     "trailing result data",
+		`{"answer":[]} unexpected`:            "trailing result data",
+		" \t\n":                               "empty result json",
+		"  ```json\n{}\n```":                  "fenced result json",
+		`{"answer":[1,]}`:                     "malformed result json at byte 14",
+		`{"answer":"я",}`:                     "malformed result json at byte 16",
+		`[{"run":{}}]`:                        "invalid answer wrapper",
+		`{"calls":[{"run":{}}]}`:              "invalid answer wrapper",
+		`{"answer":[{"run":{}}],"other":1}`:   "invalid answer wrapper",
+		`{"answer":[],"answer":[{"run":{}}]}`: "invalid answer.json",
+		`{"answer":[{"run":{"x":1,"x":2}}]}`:  "invalid answer.json",
+	} {
+		if score, passed, note := row.grade("bfcl", []byte(raw)); score != 0 || passed || note != want {
+			t.Errorf("%s: %g %v %q", raw, score, passed, note)
 		}
 	}
 }

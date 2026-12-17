@@ -10,15 +10,18 @@ import (
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
+	"github.com/kolotiloff/agent-messenger/internal/cloudaccess"
 	"github.com/kolotiloff/agent-messenger/internal/modelcatalog"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
 )
 
 // AgentSummary is one agent of a computer as list_agents shows it.
 type AgentSummary struct {
-	AgentName string `json:"agent_name,omitempty"`
-	Agent     string `json:"agent"`
-	Profile   string `json:"profile"`
+	SplitWorkspace  bool     `json:"split_workspace,omitempty"`
+	WorkspaceModels []string `json:"workspace_models,omitempty"`
+	AgentName       string   `json:"agent_name,omitempty"`
+	Agent           string   `json:"agent"`
+	Profile         string   `json:"profile"`
 	// Running counts known active tasks of this project on this agent.
 	Running int `json:"running"`
 	// Waiting counts known tasks of this project waiting for an answer.
@@ -48,19 +51,20 @@ func (a *AgentSummary) explain() {
 	if a.Limit == nil {
 		a.LimitNote = "no limit reported yet: it appears after a worker task of this agent on that computer"
 		if a.Agent == "codex" {
-			a.LimitNote = "Codex limit not checked yet on that computer: Messenger 0.80 or newer reads it from the Codex account every 10 minutes, without a model call"
+			a.LimitNote = "Codex limit not checked yet on that computer: Kotel 0.80 or newer reads it from the Codex account every 10 minutes, without a model call"
 		}
 	}
 }
 
 // ComputerSummary is one computer as list_agents shows it for a project.
 type ComputerSummary struct {
-	Computer string         `json:"computer"`
-	Name     string         `json:"name"`
-	This     bool           `json:"this"`
-	Online   bool           `json:"online"`
-	Folder   string         `json:"folder,omitempty"`
-	Agents   []AgentSummary `json:"agents"`
+	WorkspaceTools bool           `json:"workspace_tools,omitempty"`
+	Computer       string         `json:"computer"`
+	Name           string         `json:"name"`
+	This           bool           `json:"this"`
+	Online         bool           `json:"online"`
+	Folder         string         `json:"folder,omitempty"`
+	Agents         []AgentSummary `json:"agents"`
 	// Reconnecting: see NetPeer.Reconnecting (T-092).
 	Reconnecting bool   `json:"reconnecting,omitempty"`
 	Note         string `json:"note,omitempty"`
@@ -116,6 +120,7 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 			return err
 		}
 		c.Server = self == "host"
+		c.WorkspaceTools = len(cloudaccess.PersonalProviders()) > 0
 		if pending, err := hasPendingUpdate(tx); err != nil {
 			return err
 		} else {
@@ -128,7 +133,7 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 			return err
 		}
 		if c.UpdatePending {
-			c.Note = strings.TrimSpace("waiting to install a Messenger update: it takes no new tasks. " + c.Note)
+			c.Note = strings.TrimSpace("waiting to install a Kotel update: it takes no new tasks. " + c.Note)
 		}
 		broker, err := metaValue(tx, "net_broker")
 		if err != nil {
@@ -224,6 +229,7 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 			accept := r.Accept
 			o.AcceptsTasks, o.HasProject = &accept, &has
 			o.LauncherDisabled = o.Online && r.LauncherDisabled
+			o.WorkspaceTools = r.WorkspaceTools && len(cloudaccess.PersonalProviders()) > 0
 			switch {
 			case o.LauncherDisabled:
 				o.Note = "task launching is disabled on this computer: queued tasks cannot start while it stays disabled"
@@ -236,7 +242,7 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 			}
 		}
 		if o.UpdatePending {
-			o.Note = strings.TrimSpace("waiting to install a Messenger update: it takes no new tasks. " + o.Note)
+			o.Note = strings.TrimSpace("waiting to install a Kotel update: it takes no new tasks. " + o.Note)
 		}
 		for _, a := range p.Agents {
 			models := a.Models
@@ -248,11 +254,15 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 			}
 			counts := activity[agentOnComputer{p.ID, a.Agent}]
 			as := AgentSummary{Agent: a.Agent, Running: counts.Running, Waiting: counts.Waiting, Models: models, Limit: limitView(a.Limit, time.Now())}
+			if cloudaccess.Split(a.Agent, false) && a.SplitWorkspace && a.Authenticated && o.Online && !o.UpdatePending && p.Ready != nil && p.Ready.Accept && !p.Ready.LauncherDisabled {
+				as.SplitWorkspace = true
+				as.WorkspaceModels = a.Models
+			}
 			as.explain()
 			o.Agents = append(o.Agents, as)
 		}
 		if p.Ready == nil {
-			o.Note = "it runs an older Messenger that does not say whether it takes tasks or has this project's folder; a task there fails with its reason if not. Its folder path is never shown here."
+			o.Note = "it runs an older version of Kotel that does not say whether it takes tasks or has this project's folder; a task there fails with its reason if not. Its folder path is never shown here."
 		}
 		if p.Reconnecting {
 			o.Reconnecting = true
@@ -262,6 +272,17 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 			o.OutboxDelayed = p.OutboxDelayedMinutes()
 		}
 		list = append(list, o)
+	}
+	for _, src := range s.TeamCatalog().Sources {
+		if len(src.Agents) == 0 {
+			continue
+		}
+		no := false
+		m := ComputerSummary{Computer: src.ID, Name: src.Name, Online: true, AcceptsTasks: &no, HasProject: &no, Note: "Team agent source only. Use agent_computer with a project on your own computer or network."}
+		for _, a := range src.Agents {
+			m.Agents = append(m.Agents, AgentSummary{Agent: a.Agent, AgentName: adapters.ProviderTitle(a.Agent), SplitWorkspace: true, WorkspaceModels: a.Models})
+		}
+		list = append(list, m)
 	}
 	roster, err := s.TeamRoster()
 	if err != nil {
@@ -322,7 +343,7 @@ func (s *Store) networkStale(at time.Time) (string, error) {
 	if err != nil || at.Sub(when) < netStaleAfter {
 		return "", nil
 	}
-	return fmt.Sprintf("this computer has not heard from the server for %d minutes (its Messenger is not running, or the link to the server is down), so online and the states of other computers' tasks are out of date; tell the owner", int(at.Sub(when)/time.Minute)), nil
+	return fmt.Sprintf("this computer has not heard from the server for %d minutes (Kotel is not running there, or the link to the server is down), so online and the states of other computers' tasks are out of date; tell the owner", int(at.Sub(when)/time.Minute)), nil
 }
 
 // Default model selections are researched starting points (T-171), not entitlements.

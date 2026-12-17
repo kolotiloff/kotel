@@ -20,7 +20,7 @@ import (
 
 func (s *Supervisor) harnesses(ctx context.Context) []componentVersion {
 	list := []componentVersion{{ID: "kotel", Name: "Kotel Harness", Version: buildinfo.Version, State: "builtin"}}
-	for _, id := range []string{"opencode", "qwen-code"} {
+	for _, id := range localagent.ExternalHarnessIDs {
 		v := componentVersion{ID: id, Name: localagent.HarnessPackages[id].Name, State: "not_installed"}
 		v.Version, _ = localagent.ResolveHarness(filepath.Join(s.root, "harnesses"), id, "")
 		s.localRT.mu.Lock()
@@ -92,8 +92,8 @@ func (s *Supervisor) installHarnessVersion(ctx context.Context, id, name, pkg st
 	root := filepath.Join(s.root, "harnesses")
 	dest := filepath.Join(root, id)
 	if old, entry := localagent.ResolveHarness(root, id, ""); old != "" && !buildinfo.Older(old, latest) {
-		if len(localagent.HarnessProgram(root, id, entry)) == 0 {
-			if _, _, err := harnessNodeTools(ctx, root, report); err != nil {
+		if localagent.HarnessPackages[id].MinimumNode != "" || len(localagent.HarnessProgram(root, id, entry)) == 0 {
+			if _, _, err := harnessNodeTools(ctx, root, id, report); err != nil {
 				return err
 			}
 		}
@@ -108,7 +108,7 @@ func (s *Supervisor) installHarnessVersion(ctx context.Context, id, name, pkg st
 	}
 	defer os.RemoveAll(stage)
 	args := []string{"install", "--prefix", stage, "--ignore-scripts", "--no-fund", "--no-audit", "--no-save", "--registry=https://registry.npmjs.org"}
-	node, npm, err := harnessNodeTools(ctx, root, report)
+	node, npm, err := harnessNodeTools(ctx, root, id, report)
 	if err != nil {
 		return err
 	}
@@ -162,12 +162,15 @@ func checkHarnessExecutable(ctx context.Context, id, name, entry, version, root 
 		return err
 	}
 	defer os.RemoveAll(home)
-	env := []string{"PATH=" + filepath.Dir(program[0]) + string(os.PathListSeparator) + os.Getenv("PATH"), "HOME=" + home, "USERPROFILE=" + home, "SystemRoot=" + os.Getenv("SystemRoot"), "OPENCODE_DISABLE_AUTOUPDATE=1", "OPENCODE_DISABLE_MODELS_FETCH=1", "CI=1"}
+	env := []string{"PATH=" + filepath.Dir(program[0]) + string(os.PathListSeparator) + os.Getenv("PATH"), "HOME=" + home, "USERPROFILE=" + home, "SystemRoot=" + os.Getenv("SystemRoot"), "CI=1"}
+	pkg := localagent.HarnessPackages[id]
+	env = append(env, pkg.ProbeEnv...)
 	out := cliprobe.RunWithTimeout(ctx, program[0], home, env, append(program[1:], "--version"), 20*time.Second)
 	if out.Failure != "" || out.Exit != 0 {
 		return errors.New("не удалось запустить " + name + ". Проверьте совместимость Node.js и операционной системы")
 	}
-	if strings.TrimSpace(string(out.Stdout)) != version {
+	want := pkg.VersionPrefix + version
+	if strings.TrimSpace(string(out.Stdout)) != want {
 		return fmt.Errorf("%s не подтвердил версию %s", name, version)
 	}
 	return nil
@@ -195,7 +198,7 @@ func activateHarness(ctx context.Context, stage, dest, version string) error {
 // Remove only the managed installations of a known external harness.
 // Leave agent profiles, journals, shared Node tools and global CLIs alone.
 func (s *Supervisor) uninstallHarness(id string) (any, error) {
-	if id != "opencode" && id != "qwen-code" {
+	if _, ok := localagent.HarnessPackages[id]; !ok {
 		return nil, errors.New("этот harness нельзя удалить")
 	}
 	if !s.localRT.harnessMu.TryLock() {

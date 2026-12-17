@@ -1,12 +1,14 @@
 package core
 
 import (
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 
+	"github.com/kolotiloff/agent-messenger/internal/broker"
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
 )
 
@@ -56,6 +58,7 @@ CREATE TABLE IF NOT EXISTS local_agents (
  disabled INTEGER NOT NULL DEFAULT 0,
  instructions TEXT NOT NULL DEFAULT '',
  max_steps INTEGER NOT NULL DEFAULT 0,
+ step_limit_set INTEGER NOT NULL DEFAULT 0,
  step_timeout_s INTEGER NOT NULL DEFAULT 0,
  updated_at TEXT NOT NULL
 );
@@ -256,13 +259,54 @@ func (s *Store) LocalEndpointStates() ([]localagent.EndpointConfig, error) {
 	return states, rows.Err()
 }
 
+// SaveModelOrder changes presentation only. The empty computer is this
+// machine. A peer override stays here and never changes its configuration.
+func (s *Store) SaveModelOrder(computer string, ids []string) error {
+	raw, err := json.Marshal(ids)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`INSERT INTO meta(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, "model_order:"+computer, string(raw))
+	return err
+}
+
+// PeerModelRanks uses zero-based ranks. New and unlisted models retain
+// the order advertised by their owner after all explicitly ordered rows.
+func (s *Store) PeerModelRanks() (map[string]map[string]int, error) {
+	rows, err := s.db.Query(`SELECT key,value FROM meta WHERE key GLOB 'model_order:?*'`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ranks := map[string]map[string]int{}
+	for rows.Next() {
+		var computer, raw string
+		if err := rows.Scan(&computer, &raw); err != nil {
+			return nil, err
+		}
+		var ids []string
+		if err := json.Unmarshal([]byte(raw), &ids); err != nil {
+			return nil, err
+		}
+		computer = strings.TrimPrefix(computer, "model_order:")
+		ranks[computer] = map[string]int{}
+		for index, id := range ids {
+			ranks[computer][id] = index
+		}
+	}
+	return ranks, rows.Err()
+}
+
 // ListLocalEndpoints returns all configured local/remote model endpoints.
 func (s *Store) ListLocalEndpoints() ([]localagent.EndpointConfig, error) {
 	rows, err := s.db.Query(`
 		SELECT id, name, mode, base_url, api_key, model, model_path, engine, engine_path,
 		       allow_text_tool_calls, context_window, memory_mode, extra_args, effort_presets_json, reasoning_levels,
 		       shared_with_network, share_scope, auto_load_blocked, load_policy, idle_minutes, computer
-		FROM local_endpoints ORDER BY name, id
+		FROM local_endpoints AS e
+		LEFT JOIN (SELECT key AS position, value AS endpoint FROM json_each(
+		    (SELECT value FROM meta WHERE key='model_order:'))) AS saved ON saved.endpoint=e.id
+		ORDER BY saved.position IS NULL, saved.position, e.rowid
 	`)
 	if err != nil {
 		return nil, err
@@ -411,9 +455,10 @@ func (s *Store) SaveLocalAgent(agent localagent.AgentConfig) error {
 	switch agent.Harness {
 	case "", "kotel":
 		agent.Harness = ""
-	case "opencode", "qwen-code":
 	default:
-		return errors.New("unsupported local harness")
+		if _, ok := localagent.HarnessPackages[agent.Harness]; !ok {
+			return errors.New("unsupported local harness")
+		}
 	}
 	agent.Effort = localagent.NormalizeEffort(agent.Effort)
 	switch agent.Checks {
@@ -436,8 +481,8 @@ func (s *Store) SaveLocalAgent(agent localagent.AgentConfig) error {
 	_, err := s.db.Exec(`
 		INSERT INTO local_agents (
 			id, name, endpoint_id, model, read_only, effort,
-			instructions, max_steps, step_timeout_s, harness, reasoning_effort, checks, disabled, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			instructions, max_steps, step_limit_set, step_timeout_s, harness, reasoning_effort, checks, disabled, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			name = excluded.name,
 			endpoint_id = excluded.endpoint_id,
@@ -446,6 +491,7 @@ func (s *Store) SaveLocalAgent(agent localagent.AgentConfig) error {
 			effort = excluded.effort,
 			instructions = excluded.instructions,
 			max_steps = excluded.max_steps,
+			step_limit_set = excluded.step_limit_set,
 			step_timeout_s = excluded.step_timeout_s,
 			harness = excluded.harness,
 			reasoning_effort = excluded.reasoning_effort,
@@ -454,7 +500,7 @@ func (s *Store) SaveLocalAgent(agent localagent.AgentConfig) error {
 			updated_at = excluded.updated_at
 	`, agent.ID, agent.Name, agent.EndpointID, strings.TrimSpace(agent.Model),
 		boolInt(agent.ReadOnly), agent.Effort, agent.Instructions,
-		agent.MaxSteps, agent.StepTimeoutS, agent.Harness, agent.ReasoningEffort, agent.Checks, boolInt(agent.Disabled), now())
+		agent.MaxSteps, boolInt(agent.StepLimitSet), agent.StepTimeoutS, agent.Harness, agent.ReasoningEffort, agent.Checks, boolInt(agent.Disabled), now())
 	return err
 }
 
@@ -464,11 +510,11 @@ func (s *Store) LocalAgent(id string) (localagent.AgentConfig, bool, error) {
 	var readOnly int
 	err := s.db.QueryRow(`
 		SELECT id, name, endpoint_id, model, read_only, effort,
-		       instructions, max_steps, step_timeout_s, harness, reasoning_effort, checks, disabled
+		       instructions, max_steps, step_limit_set, step_timeout_s, harness, reasoning_effort, checks, disabled
 		FROM local_agents WHERE id = ?
 	`, strings.TrimSpace(id)).Scan(
 		&a.ID, &a.Name, &a.EndpointID, &a.Model, &readOnly,
-		&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepTimeoutS, &a.Harness, &a.ReasoningEffort, &a.Checks, &a.Disabled,
+		&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepLimitSet, &a.StepTimeoutS, &a.Harness, &a.ReasoningEffort, &a.Checks, &a.Disabled,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return localagent.AgentConfig{}, false, nil
@@ -482,9 +528,15 @@ func (s *Store) LocalAgent(id string) (localagent.AgentConfig, bool, error) {
 
 // ListLocalAgents returns all named local agents ordered by name.
 func (s *Store) ListLocalAgents() ([]localagent.AgentConfig, error) {
-	rows, err := s.db.Query(`
+	return listLocalAgents(s.db)
+}
+
+func listLocalAgents(q interface {
+	Query(string, ...any) (*sql.Rows, error)
+}) ([]localagent.AgentConfig, error) {
+	rows, err := q.Query(`
 		SELECT id, name, endpoint_id, model, read_only, effort,
-		       instructions, max_steps, step_timeout_s, harness, reasoning_effort, checks, disabled
+		       instructions, max_steps, step_limit_set, step_timeout_s, harness, reasoning_effort, checks, disabled
 		FROM local_agents ORDER BY name, id
 	`)
 	if err != nil {
@@ -497,7 +549,7 @@ func (s *Store) ListLocalAgents() ([]localagent.AgentConfig, error) {
 		var readOnly int
 		if err := rows.Scan(
 			&a.ID, &a.Name, &a.EndpointID, &a.Model, &readOnly,
-			&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepTimeoutS, &a.Harness, &a.ReasoningEffort, &a.Checks, &a.Disabled,
+			&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepLimitSet, &a.StepTimeoutS, &a.Harness, &a.ReasoningEffort, &a.Checks, &a.Disabled,
 		); err != nil {
 			return nil, err
 		}
@@ -574,7 +626,7 @@ func (s *Store) UpdateTaskLocalSnapshotEndpointURL(taskID, baseURL string) error
 // TaskLocalSnapshot returns the frozen local agent snapshot recorded for taskID.
 func (s *Store) TaskLocalSnapshot(taskID string) (localagent.TaskSnapshot, bool, error) {
 	var raw string
-	err := s.db.QueryRow(`SELECT snapshot_json FROM task_local_snapshots WHERE task_id = ?`, strings.TrimSpace(taskID)).Scan(&raw)
+	err := s.machineDB().QueryRow(`SELECT snapshot_json FROM task_local_snapshots WHERE task_id = ?`, strings.TrimSpace(taskID)).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return localagent.TaskSnapshot{}, false, nil
 	}
@@ -674,6 +726,42 @@ func (s *Store) SyncLocalProvider(cliPath string) error {
 	})
 }
 
+// PairedHarnessChoices provides task-only alternatives to an enabled native
+// binding. A saved pair (including a disabled one) always takes precedence.
+// The destination recomputes the opaque selector when it freezes the task.
+func PairedHarnessChoices(agents []localagent.AgentConfig, installed []string) []localagent.AgentConfig {
+	type pair struct{ endpoint, harness string }
+	used := map[pair]bool{}
+	ids := map[string]bool{}
+	for _, a := range agents {
+		used[pair{a.EndpointID, a.Harness}] = true
+		ids[a.ID] = true
+	}
+	var extra []localagent.AgentConfig
+	for _, a := range agents {
+		if a.Disabled || a.ReadOnly || a.Harness != "" && a.Harness != "kotel" {
+			continue
+		}
+		for _, h := range installed {
+			k := pair{a.EndpointID, h}
+			if _, ok := localagent.HarnessPackages[h]; !ok || used[k] {
+				continue
+			}
+			digest := sha256.Sum256([]byte(a.ID + "\x00" + a.EndpointID + "\x00" + a.Model + "\x00" + h))
+			id := fmt.Sprintf("la-run-%x", digest[:12])
+			if ids[id] {
+				continue
+			}
+			choice := a
+			choice.ID, choice.Harness, choice.ReasoningEffort = id, h, ""
+			choice.Name = localagent.HarnessPackages[h].Name
+			extra = append(extra, choice)
+			used[k] = true
+		}
+	}
+	return extra
+}
+
 func buildLocalSnapshotTx(tx *sql.Tx, agentSelector string) (localagent.TaskSnapshot, error) {
 	agentID, effortOverride := localagent.ParseAgentEffortSelector(agentSelector)
 	var a localagent.AgentConfig
@@ -681,20 +769,36 @@ func buildLocalSnapshotTx(tx *sql.Tx, agentSelector string) (localagent.TaskSnap
 	var err error
 	if agentID != "" {
 		err = tx.QueryRow(`
-			SELECT id, name, endpoint_id, model, read_only, effort, instructions, max_steps, step_timeout_s, harness, reasoning_effort, checks, disabled
+			SELECT id, name, endpoint_id, model, read_only, effort, instructions, max_steps, step_limit_set, step_timeout_s, harness, reasoning_effort, checks, disabled
 			FROM local_agents WHERE id = ? AND disabled=0
 		`, agentID).Scan(
 			&a.ID, &a.Name, &a.EndpointID, &a.Model, &readOnly,
-			&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepTimeoutS, &a.Harness, &a.ReasoningEffort, &a.Checks, &a.Disabled,
+			&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepLimitSet, &a.StepTimeoutS, &a.Harness, &a.ReasoningEffort, &a.Checks, &a.Disabled,
 		)
 	} else {
 		err = tx.QueryRow(`
-			SELECT id, name, endpoint_id, model, read_only, effort, instructions, max_steps, step_timeout_s, harness, reasoning_effort, checks, disabled
+			SELECT id, name, endpoint_id, model, read_only, effort, instructions, max_steps, step_limit_set, step_timeout_s, harness, reasoning_effort, checks, disabled
 			FROM local_agents WHERE disabled=0 ORDER BY name COLLATE NOCASE ASC LIMIT 1
 		`).Scan(
 			&a.ID, &a.Name, &a.EndpointID, &a.Model, &readOnly,
-			&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepTimeoutS, &a.Harness, &a.ReasoningEffort, &a.Checks, &a.Disabled,
+			&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepLimitSet, &a.StepTimeoutS, &a.Harness, &a.ReasoningEffort, &a.Checks, &a.Disabled,
 		)
+	}
+	if errors.Is(err, sql.ErrNoRows) && strings.HasPrefix(agentID, "la-run-net-") {
+		return networkSnapshot(tx, agentID, effortOverride)
+	}
+	pairedChoice := false
+	if errors.Is(err, sql.ErrNoRows) && strings.HasPrefix(agentID, "la-run-") && effortOverride == "" {
+		agents, e := listLocalAgents(tx)
+		if e != nil {
+			return localagent.TaskSnapshot{}, e
+		}
+		for _, choice := range PairedHarnessChoices(agents, localagent.ExternalHarnessIDs) {
+			if choice.ID == agentID {
+				a, err, pairedChoice = choice, nil, true
+				break
+			}
+		}
 	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return localagent.TaskSnapshot{}, fmt.Errorf("%w: local agent %q not found", ErrRejected, agentID)
@@ -725,6 +829,22 @@ func buildLocalSnapshotTx(tx *sql.Tx, agentSelector string) (localagent.TaskSnap
 	ep.SharedWithNetwork = ep.ShareScope != localagent.ShareScopeLocal
 	ep.AutoLoadBlocked = blocked != 0
 	ep.EffortPresets = decodeEffortPresets(presetsRaw)
+	if pairedChoice && (ep.Mode == localagent.EndpointModeNetworkProxy || !localagent.AllowsMyNetwork(ep.ShareScope)) {
+		return localagent.TaskSnapshot{}, fmt.Errorf("%w: модель недоступна для выбранного харнеса", ErrRejected)
+	}
+	if peer, id, ok := localagent.ParseNetworkEndpointID(ep.ID); ok && broker.IsTeamSource(peer) {
+		src, _ := teamCatalog(tx).Source(peer)
+		grant := false
+		for _, m := range src.Models {
+			if m.ID == id && m.Model == ep.Model && (a.Model == "" || a.Model == m.Model) {
+				grant = true
+				break
+			}
+		}
+		if !grant || ep.Mode != localagent.EndpointModeNetworkProxy || ep.Computer != peer || ep.BaseURL != "" || ep.APIKey != "" {
+			return localagent.TaskSnapshot{}, fmt.Errorf("%w: модель команды недоступна", ErrRejected)
+		}
+	}
 	if effortOverride != "" {
 		level := localagent.NormalizeEffort(effortOverride)
 		switch {

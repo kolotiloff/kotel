@@ -108,13 +108,13 @@ func TestCompactionAndWrapUpUsage(t *testing.T) {
 	mock.turns = append(mock.turns, ChatResult{Text: "Summary", Usage: UsageMetrics{PromptTokens: 117, CachedTokens: 38, CompletionTokens: 7}}, ChatResult{Text: "Done", Usage: UsageMetrics{PromptTokens: 300, CompletionTokens: 4}})
 	snap := NewTaskSnapshot(AgentConfig{ID: "a", MaxSteps: 4}, EndpointConfig{Model: "mock-model", ContextWindow: 8192})
 	res, err := Run(context.Background(), RunOptions{InitialUser: "read", Workspace: ws, Client: mock, Snapshot: snap, Emit: emit, Benchmark: true})
-	if err != nil || res.Compactions != 1 || res.Steps != 4 || res.Usage.PromptTokens != 24417 || res.Usage.CompletionTokens != 41 || res.Usage.CachedTokens != 38 || telemetry == nil || telemetry.Calls != 5 || telemetry.PromptTokens != 24417 || telemetry.ContextUsed != 304 || telemetry.Steps[3].Action != "Сжатие истории" {
+	if err != nil || res.Compactions != 1 || res.Steps != 4 || res.Usage.PromptTokens != 24417 || res.Usage.CompletionTokens != 41 || res.Usage.CachedTokens != 38 || telemetry == nil || telemetry.Calls != 5 || telemetry.RunSteps != 4 || telemetry.PromptTokens != 24417 || telemetry.ContextUsed != 304 || telemetry.Steps[3].Action != "Сжатие истории" {
 		t.Fatal(err, res, telemetry)
 	}
 	snap.Agent.MaxSteps = 1
 	mock = &scriptedClient{turns: mock.turns[:1]}
 	res, err = Run(context.Background(), RunOptions{InitialUser: "read", Workspace: t.TempDir(), Client: mock, Snapshot: snap, Emit: emit, SkillRoots: []string{ws}})
-	if err != nil || res.Steps != 1 || len(mock.calls) != 2 || len(mock.calls[1].Tools) != 0 || telemetry.Calls != 2 || telemetry.PromptTokens != 8100 || telemetry.OutputTokens != 20 {
+	if err != nil || res.Steps != 1 || len(mock.calls) != 2 || len(mock.calls[1].Tools) != 0 || telemetry.Calls != 2 || telemetry.RunSteps != 1 || telemetry.StepLimit != 1 || telemetry.PromptTokens != 8100 || telemetry.OutputTokens != 20 {
 		t.Fatal(err, res, telemetry)
 	}
 	for _, str := range []string{strings.Repeat("э", 105), strings.Repeat("文", 87)} {
@@ -192,5 +192,50 @@ func TestLocalChatEmptyTurnCannotCompleteFromPreamble(t *testing.T) {
 	res, err := Run(context.Background(), RunOptions{Client: client, Workspace: root, OwnerChat: true, InitialUser: "inspect", SkillRoots: []string{root}, Snapshot: NewTaskSnapshot(AgentConfig{MaxSteps: 2}, EndpointConfig{Model: "fixture"})})
 	if err == nil || res.Completed || res.Failure != "empty_answer" || len(client.calls) != 2 {
 		t.Fatal(res, err)
+	}
+}
+
+func TestReviewKeepsFailedChecksAfterSuccessfulCommand(t *testing.T) {
+	review := newReviewTracker(RunOptions{}, ProfileForEffort("medium", 0, 0))
+	edit := func() { review.ObserveTool("write_file", `{"path":"app.go"}`, ToolOutcome{}) }
+	command := func(text string, failed bool) {
+		args, _ := json.Marshal(map[string]string{"command": text})
+		outcome := ToolOutcome{Detail: "local:exec:0"}
+		if failed {
+			outcome = ToolOutcome{Detail: "local:exec:1", IsError: true, Output: "PRIVATE"}
+		}
+		review.ObserveTool("run_command", string(args), outcome)
+	}
+	edit()
+	command("go test ./...", false)
+	command("go build ./...", true)
+	command("go test ./...", false)
+	if _, ok := review.needsAnotherStep(10, 10); ok {
+		t.Fatal("exceeded step limit")
+	}
+	prompt, ok := review.needsAnotherStep(8, 10)
+	if !ok || !strings.Contains(prompt, "failed") || strings.Contains(prompt, "PRIVATE") {
+		t.Fatal(prompt)
+	}
+	if _, ok = review.NeedsVerification(); ok {
+		t.Fatal("unbounded reminder")
+	}
+
+	review = newReviewTracker(RunOptions{}, ProfileForEffort("medium", 0, 0))
+	edit()
+	command("go build ./...", true)
+	command("go build ./...", false)
+	command("echo test", true)
+	for _, detail := range []string{"local:exec:-1", "local:exec:0", "local:exec:unknown", "1", "denied"} {
+		review.ObserveTool("run_command", `{"command":"go vet && go test"}`, ToolOutcome{Detail: detail, IsError: true})
+	}
+	if msg, ok := review.NeedsVerification(); ok {
+		t.Fatal(msg)
+	}
+	command("go test ./...", true)
+	edit()
+	command("go test ./...", false)
+	if msg, ok := review.NeedsVerification(); ok {
+		t.Fatal(msg)
 	}
 }

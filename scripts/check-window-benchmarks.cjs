@@ -82,8 +82,20 @@ const errors = [];
           if (offset) {
             const timedOut = {...trial,benchmark_id:'bfcl',steps:2,duration_ms:240001,error_text:'benchmark trial time limit (240 s)'};
             trials.push({...timedOut,case_id:'late_file',verifier_note:'timeout with result file'},
+              {...timedOut,case_id:'live_stream',verifier_note:'timeout during model stream without result file'},
               {...timedOut,case_id:'no_file',verifier_note:'timeout without result file'},
+              {...trial,case_id:'stopped',status:'cancelled',steps:0,input_tokens:0,output_tokens:0,verifier_note:''},
               {...trial,benchmark_id:'bfcl',case_id:'extra',verifier_note:'2/1 calls'},
+              {...trial,benchmark_id:'bfcl',case_id:'syntax',verifier_note:'malformed result json'},
+              {...trial,case_id:'lost_stream',status:'error',error_text:'connection lost',steps:0,input_tokens:0,output_tokens:0},
+              {...trial,case_id:'partial_stream',status:'error',error_text:'connection lost'},
+              {...trial,benchmark_id:'bfcl',case_id:'bad_offset',verifier_note:'malformed result json at byte 14'},
+              {...trial,benchmark_id:'bfcl',case_id:'result_eof',verifier_note:'incomplete result json'},
+              {...trial,benchmark_id:'bfcl',case_id:'two_values',verifier_note:'trailing result data'},
+              {...trial,benchmark_id:'bfcl',case_id:'wrapper',verifier_note:'invalid answer wrapper'},
+              {...trial,benchmark_id:'bfcl',case_id:'structure',verifier_note:'invalid call list'},
+              {...trial,benchmark_id:'bfcl',case_id:'wrong_args',verifier_note:'1/3 checks arguments'},
+              {...trial,benchmark_id:'bfcl',case_id:'wrong_names',verifier_note:'1/2 checks functions'},
               {...trial,benchmark_id:'bfcl',case_id:'legacy',verifier_note:'invalid answer'});
           }
           return route.fulfill({json:{ok:true,result:{id:'public',trials,next_offset:offset ? 0 : 50}}});
@@ -136,6 +148,13 @@ const errors = [];
       }
       if(p==='/api/local-endpoint-probe')return route.fulfill({json:{ok:true,result:probeResult}});
       if(p==='/api/local-model-inspect')return route.fulfill({json:{ok:true,result:{context_length:131072}}});
+      if(p==='/api/local-model-order'){
+        const {computer,ids}=req.postDataJSON();
+        assert.equal(computer,'pc');
+        assert.deepEqual([...ids].sort(),['e','private']);
+        network_models.splice(0,2,...ids.map(id=>network_models.find(item=>item.id===id)));
+        return route.fulfill({json:{ok:true,result:{endpoints:[savedModel],network_models,saved_bindings}}});
+      }
       if(p==='/api/local-endpoint-save'){
         const payload=req.postDataJSON();
         assert.equal(payload.context_window,0);
@@ -185,7 +204,7 @@ const errors = [];
       }}});
       if(p.startsWith('/api/')){
         const json={
-          '/api/window':{project:'',projects:[],agents:[{agent:'codex',cli:'/missing',cli_missing:true}],tasks:[],shared:[],tasks_enabled:true},
+          '/api/window':{computer_name:'Рабочая станция',project:'',projects:[],agents:[{agent:'codex',cli:'/missing',cli_missing:true}],tasks:[],shared:[],tasks_enabled:true},
           '/api/server':{host:{addresses:[],devices:[]},member:{},peers:[]},
           '/api/agent-setup-status':[], '/api/discovery':{agents:[{provider:'codex',state:'not_found'}]},
           '/api/sleep-mode':{mode:'off'},'/api/task-metadata-notices':{ok:true,result:[]}
@@ -208,7 +227,11 @@ const errors = [];
     const local=async()=>{
       await page.click('.am-settings-nav [data-tab=agents]');
       await page.locator('.am-agent-card[data-provider=codex]').getByText('Не установлен',{exact:true}).first().waitFor();
-      await page.locator('#agents-tab-cloud').press('ArrowRight');
+      assert.equal(await page.locator('#local-agents-section').isVisible(),false);
+      await page.locator('.am-settings-nav [data-tab=models]').press('Enter');
+      assert.equal(await page.locator('#agents').isVisible(),false);
+      assert.equal(await page.locator('[data-screen=agents] [role=tablist]').count(),0);
+      if(process.env.SCREENSHOT_DIR)await page.locator('#settings-dialog').screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-models-page.png')});
       await page.locator('#local-harness-list button').first().waitFor();
       const rows=await page.evaluate(()=>['local-engines-list','local-harness-list'].map(id=>{
         const list=document.getElementById(id),row=list.lastElementChild;
@@ -218,13 +241,13 @@ const errors = [];
       }));
       const insets=await page.locator('.am-local-roster-title:visible').evaluateAll(titles=>titles.flatMap(title=>{
         const right=title.getBoundingClientRect().right;
-        const header=title.querySelector('button').getBoundingClientRect();
+        const header=Array.from(title.querySelectorAll('button')).at(-1).getBoundingClientRect();
         return [...title.parentElement.querySelectorAll('.am-agent-roster-actions > :last-child')].filter(n=>n.offsetWidth).map(last=>{
           const rect=last.getBoundingClientRect();
           return {id:title.id,icon:last.classList.contains('am-card-icon'),x:rect.right,header:header.right,right,width:rect.width};
         });
       }));
-      assert.ok(new Set(insets.filter(item=>item.icon).map(item=>item.id)).size>=4);
+      assert.deepEqual([...new Set(insets.filter(item=>item.icon).map(item=>item.id))].sort(),['local-engines-title','local-harness-title','local-models-title']);
       for(const {id,icon,x,header,right,width} of insets){
         if(icon){
           assert.equal(width,28,id);
@@ -299,8 +322,8 @@ const errors = [];
     await page.locator('#confirm-dialog').waitFor({state:'hidden'});
     assert.equal(removals,1);
     await page.locator('#local-harness-list button[aria-label="Установить External"]').waitFor();
-    await page.click('#agents-tab-cloud');
-    await page.click('#agents-tab-local');
+    await page.click('.am-settings-nav [data-tab=agents]');
+    await page.click('.am-settings-nav [data-tab=models]');
     assert.equal(preferences['messenger-theme'],'dark');
     assert.equal(preferences['kotel-pane-layout'],'grid');
     assert.equal(Object.hasOwn(preferences,'kotel-conversation-audio'),false);
@@ -309,12 +332,48 @@ const errors = [];
     await notes.first().waitFor();
     assert.equal(await page.locator('#local-ep-engine option[value="qwen4_fast"]').textContent(),'NInfer');
     assert.equal(await page.evaluate(()=>window.__kotelLocalAPI.engineLabel('qwen4_fast')),'NInfer');
+    const orderedRows=page.locator('#local-endpoints-roster [data-endpoint]');
+    const firstPeer=orderedRows.first().locator('[draggable=true]');
+    // Refresh between focus and keydown, then deliver a second old snapshot after the save.
+    await firstPeer.focus();
+    await page.evaluate(async()=>{
+      const bridge=window.__kotelLocalAPI, api=bridge.api;
+      const models=document.querySelector('.am-settings-nav [data-tab=models]');
+      const refreshWith=promise=>{
+        bridge.api=()=>promise;
+        try { models.click(); } finally { bridge.api=api; }
+      };
+      const snapshot=api('/api/local-agents',5000);
+      refreshWith(snapshot);
+      const roster=await snapshot;
+      refreshWith(new Promise(resolve=>{window.releaseOldOrder=()=>resolve(roster);}));
+    });
+    const focusedModel=()=>page.evaluate(()=>document.activeElement.closest('[data-endpoint]')?.dataset.endpoint);
+    assert.equal(await focusedModel(),'net:pc:e');
+    await page.keyboard.press('Alt+ArrowDown');
+    await page.waitForSelector('#local-endpoints-roster [data-endpoint="net:pc:private"] + [data-endpoint="net:pc:e"]');
+    await page.evaluate(()=>{window.releaseOldOrder();delete window.releaseOldOrder;});
+    assert.deepEqual(await orderedRows.evaluateAll(rows=>rows.map(row=>row.dataset.endpoint)),['net:pc:private','net:pc:e']);
+    assert.equal(await focusedModel(),'net:pc:e');
+    await firstPeer.dragTo(orderedRows.last(),{targetPosition:{x:12,y:52}});
+    await page.waitForSelector('#local-endpoints-roster [data-endpoint="net:pc:e"] + [data-endpoint="net:pc:private"]');
     const placementNote='llama.cpp (модель в VRAM, контекст в RAM), Моя сеть';
     assert.equal(await notes.first().innerText(),placementNote);
     assert.equal(await notes.nth(1).innerText(),'llama.cpp (только RAM), Активных задач: 2');
-    assert.equal(await page.innerText('#local-agents-roster .am-access-note'),'Fixture, Kotel Harness');
+    assert.equal(await page.locator('#local-agents-roster').count(),0);
+    const assertRosterOrder=async()=>{
+      const rows=await page.locator('#local-agents-section > section').evaluateAll(els=>els.map(el=>{
+        const {top,bottom}=el.getBoundingClientRect();
+        return {id:el.id,top,bottom};
+      }));
+      assert.deepEqual(rows.map(row=>row.id),['local-endpoints-roster','local-engines-roster','local-harness-roster']);
+      assert.deepEqual(await page.locator('#local-agents-section > section > h3 > span:first-child').allTextContents(),['Модели','Движки','Harness']);
+      assert(rows.every((row,i)=>row.bottom>row.top&&(!i||row.top>=rows[i-1].bottom)));
+    };
+    await assertRosterOrder();
     if(process.env.SCREENSHOT_DIR)await page.locator('#local-agents-section').screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-settings.png')});
     await page.setViewportSize({width:490,height:690});
+    await assertRosterOrder();
     assert(await notes.first().evaluate(note=>note.scrollWidth>note.clientWidth&&getComputedStyle(note).textOverflow==='ellipsis'));
     await notes.first().hover();
     const fullPlacement=page.locator('.am-button-tooltip:visible').filter({hasText:placementNote});
@@ -359,7 +418,7 @@ const errors = [];
     assert.match(await result.innerText(),/Нет подключения/);
     await result.locator('.am-close-x').click();
     const agentForm=page.locator('#local-agent-dialog');
-    const editAgent=page.locator('#local-agents-roster button[aria-label="Настройки"]');
+    const editAgent=page.locator('#local-launch-settings');
     await editAgent.click();
     assert.equal(await page.locator('#local-ag-level-row').isVisible(),false);
     assert.equal(await page.inputValue('#local-ag-steps'),'37');
@@ -440,6 +499,7 @@ const errors = [];
     await agentForm.waitFor({state:'hidden'});
     assert.equal(savedAgent.reasoning_effort,'xhigh');
     assert.equal(savedAgent.max_steps,28);
+    assert.equal(savedAgent.step_limit_set,true);
     assert.equal(savedAgent.step_timeout_s,90);
     assert.equal(savedAgent.checks,'both');
     await editAgent.click();
@@ -459,16 +519,20 @@ const errors = [];
     await page.setViewportSize(size);
     await page.selectOption('#local-ag-ep','net:pc:e',{force:true});
     assert.equal(await page.locator('#local-ag-level-row').isVisible(),false);
-    assert.equal(await page.inputValue('#local-ag-steps'),'28');
+    assert.equal(await page.inputValue('#local-ag-steps'),'','a new binding has no automatic cutoff');
+    assert.equal(await page.getAttribute('#local-ag-steps','placeholder'),'Без лимита');
     assert.equal(await page.locator('#local-ag-ep option[value="net:pc:private"]').count(),0);
     await page.click('#local-ag-save');
     await agentForm.waitFor({state:'hidden'});
-    await page.locator('#local-agents-roster').getByText('Server (Peer), Kotel Harness',{exact:true}).waitFor();
+    assert.equal(savedAgent.endpoint_id,'net:pc:e');
+    assert.equal(savedAgent.max_steps,0);
+    assert.equal(savedAgent.step_limit_set,true);
+    assert.equal(savedAgent.harness,'kotel');
     // The remote result is newer than the last two inventory reads.
     const remoteSwitch=page.locator('#local-endpoints-roster [role=switch][aria-label^="Server "]');
     const refreshModels=async()=>{
       const previous=await remoteSwitch.elementHandle();
-      await page.evaluate(()=>document.getElementById('agents-tab-local').click());
+      await page.evaluate(()=>document.querySelector('.am-settings-nav [data-tab=models]').click());
       await previous.waitForElementState('hidden');
     };
     const switchState=()=>remoteSwitch.evaluate(el=>[el.getAttribute('aria-checked'),el.disabled]);
@@ -493,9 +557,18 @@ const errors = [];
     assert.deepEqual(await switchState(),['false',false]);
     assert.equal(modelCommands,3);
     await page.evaluate(()=>window.__kotelLocalAPI.showError(null));
+    network_models.push({...network_models[0],computer:'ta-'+'b'.repeat(32),computer_name:'Studio',share_scope:'team',state:'loaded'});
+    await refreshModels();
+    const teamCard=page.locator('#local-endpoints-roster article').filter({hasText:'Команда, Studio'});
+    assert.equal(await teamCard.count(),1);
+    assert.match(await teamCard.innerText(),/Загружена/);
+    assert.equal(await teamCard.locator('[role=switch]').count(),0);
     network_models.length=0;
-    await page.locator('#local-agents-roster [role=switch]').click();
-    await page.locator('#local-agents-roster [aria-checked=false]').waitFor();
+    await editAgent.click();
+    assert.equal(await page.getAttribute('#local-ag-enabled','aria-checked'),'true');
+    await page.click('#local-ag-enabled');
+    await page.click('#local-ag-save');
+    await agentForm.waitFor({state:'hidden'});
     assert.equal(savedAgent.disabled,true);
     await editAgent.click();
     assert.equal(await page.inputValue('#local-ag-ep'),'net:pc:e');
@@ -504,14 +577,22 @@ const errors = [];
     await page.click('#local-ag-cancel');
     downloading=true;
     await page.setViewportSize({width:760,height:720});
+    // Start the cross-origin restart between notice polls. WebKit reports a
+    // poll interrupted by navigation as an access-control error on the old page.
+    const notices=await page.waitForResponse('http://127.0.0.1:42351/api/task-metadata-notices');
+    assert.equal(notices.request().method(),'POST');
+    assert.equal(notices.status(),200);
+    assert.deepEqual(await notices.json(),{ok:true,result:[]});
     await open(42352);
     assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
     assert.equal(await page.evaluate(()=>window.appliedTheme),'dark');
     assert.equal(await page.inputValue('#notice-dismissal'),'automatic');
     await local();
-    await page.locator('#local-agents-roster [aria-checked=false]').waitFor();
-    await page.locator('#local-agents-roster [role=switch]').click();
-    await page.locator('#local-agents-roster [aria-checked=true]').waitFor();
+    await editAgent.click();
+    assert.equal(await page.getAttribute('#local-ag-enabled','aria-checked'),'false');
+    await page.click('#local-ag-enabled');
+    await page.click('#local-ag-save');
+    await agentForm.waitFor({state:'hidden'});
     assert.equal(savedAgent.disabled,false);
     const stopTransfer=page.locator('#local-harness-list button[aria-label*="Отменить"]');
     await stopTransfer.waitFor();
@@ -521,7 +602,7 @@ const errors = [];
     await original.focus();
     const [refreshed]=await Promise.all([
       page.waitForResponse(r=>new URL(r.url()).pathname==='/api/local-agents' && !new URL(r.url()).search),
-      page.evaluate(()=>document.getElementById('agents-tab-local').click())
+      page.evaluate(()=>document.querySelector('.am-settings-nav [data-tab=models]').click())
     ]);
     await refreshed.finished();
     const rosterAtStart=rosterReads;
@@ -708,6 +789,9 @@ const errors = [];
       assert.equal(await button.getAttribute('aria-label'),name);
       assert.equal(await button.locator('svg').isVisible(),true);
     }
+    const repeatIcon = page.locator('#bench-rerun-btn svg path');
+    assert.equal(await repeatIcon.getAttribute('d'),'M20 4v6h-6m6 0a8 8 0 1 0 0 4','clockwise repeat with the arrowhead on the right');
+    if(process.env.SCREENSHOT_DIR)await page.locator('.am-actions:has(#bench-rerun-btn)').screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-benchmark-actions.png')});
     await page.click('#bench-delete-btn');
     await page.locator('#confirm-title').getByText('Удалить результат бенчмарка?').waitFor();
     await page.click('#confirm-cancel');
@@ -765,7 +849,7 @@ const errors = [];
     assert.match(await page.locator('.am-bench-summary-card').first().innerText(),/50\s*%/);
     assert.equal(await page.locator('#bench-compare-select option').count(),1);
     await page.selectOption('#bench-run-select','incomplete',{force:true});
-    assert.deepEqual(await reasons().allTextContents(),['Решено 1/3 · Ошибок 2 · Время ожидания истекло','Решено 0/4']);
+    assert.deepEqual(await reasons().allTextContents(),['Решено 1/3, Ошибок 2, Время ожидания истекло','Решено 0/4']);
     assert.equal(await page.locator('#bench-panel-bars .am-bench-bar-label').first().textContent(),'Kotel Sample (PC, NInfer, Kotel Harness, 50 шагов)');
     assert.equal(await page.locator('#bench-panel-bars .am-bench-bar-val').count(),0);
     await page.selectOption('#bench-run-select','text-only',{force:true});
@@ -880,6 +964,7 @@ const errors = [];
     const pick=peer=>page.selectOption('#bench-source',peer,{force:true});
     const reportList=page.locator('#bench-panel-history');
     const source=page.locator('#bench-source-wrap');
+    assert.equal(await page.locator('#bench-source option[value=""]').textContent(),'Рабочая станция');
     await source.waitFor();
     assert.deepEqual(sharedReads,[],'the local history never requests other computers');
     await pick('peer-2');
@@ -967,9 +1052,9 @@ const errors = [];
     };
     assert.equal(await create.locator('.am-bench-field-head > span').first().innerText(),'Компьютеры');
     assert.equal(await computer.innerText(),'Все');
-    assert.deepEqual(await page.locator('#bench-create-computer option').allTextContents(),['Все','Этот компьютер',laptop,'Студия','Офис']);
+    assert.deepEqual(await page.locator('#bench-create-computer option').allTextContents(),['Все',office,laptop,'Студия','Офис']);
     assert.equal(await choices.locator('.am-bench-choice-group').count(),3);
-    await pickComputer('Этот компьютер');
+    await pickComputer(office);
     assert.equal(await choices.locator('.am-bench-choice-group').count(),1);
     assert.equal(await choices.getByText(sampleModel,{exact:false}).count(),0);
     await computer.click();
@@ -1195,7 +1280,7 @@ const errors = [];
     await page.click('#bench-new-btn');
     assert.equal(await preset.innerText(),'Все');
     assert.equal(await computer.innerText(),'Все');
-    await pickComputer('Этот компьютер');
+    await pickComputer(office);
     await low.click();
     const orionLow=choices.locator('button[value=Low]');
     await orionLow.click();
@@ -1204,7 +1289,7 @@ const errors = [];
     await pickComputer('Все');
     await choices.getByRole('group',{name:'Студия'}).getByRole('switch').click();
     assert.equal(await choices.locator('[role=switch][aria-checked=true]').count(),4);
-    await pickComputer('Этот компьютер');
+    await pickComputer(office);
     assert.equal(await choices.locator('[role=switch][aria-checked=true]').count(),3);
     await extra.click();
     assert.equal(await choices.getByText('Включить в замер').count(),0);
@@ -1241,8 +1326,8 @@ const errors = [];
     const gear=page.locator('#dataset-list [data-action=settings]');
     await gear.first().waitFor();
     const datasets=page.locator('#dataset-list');
-    assert.deepEqual(await page.locator('.am-settings-nav > [data-tab]').evaluateAll(tabs=>tabs.slice(-5).map(t=>t.dataset.tab)),
-      ['project','agents','server','permissions','datasets']);
+    assert.deepEqual(await page.locator('.am-settings-nav > [data-tab]').evaluateAll(tabs=>tabs.slice(-6).map(t=>t.dataset.tab)),
+      ['project','server','agents','models','permissions','datasets']);
     assert.doesNotMatch(await datasets.innerText(),/[·•]/);
     assert.equal(await datasets.locator('#pack-hle').innerText(),'Установлен, 5a81a4c7');
     assert.match(await datasets.locator('#pack-gpqa').innerText(),/^Не установлен, 12345678, /);
@@ -1333,16 +1418,39 @@ const errors = [];
     assert.match(await missingFile.locator('summary').innerText(),/2 с/);
     await missingFile.locator('summary').click();
     assert.match(await missingFile.innerText(),/Агент ответил в чате, но не создал файл answer\.json/);
-    for (const [id,note] of [['late_file','После остановки найден файл answer.json. Ответ не проверялся'],['no_file','После остановки файл answer.json не найден']]) {
+    assert.doesNotMatch(await missingFile.innerText(),/Статистика шагов/);
+    const stopped = failedTrials.filter({hasText:'stopped'});
+    await stopped.locator('summary').click();
+    assert.match(await stopped.innerText(),/Шагов —, Ввод —, Вывод —/);
+    assert.match(await stopped.innerText(),/Статистика шагов и токенов может быть неполной/);
+    for (const [id,note] of [['live_stream','К концу задания ответ модели пришёл не полностью. Файл answer.json не найден'],['late_file','После остановки найден файл answer.json. Ответ не проверялся'],['no_file','После остановки файл answer.json не найден']]) {
       const row = failedTrials.filter({hasText:id});
       assert.match(await row.locator('summary').innerText(),/Время истекло/);
       await row.locator('summary').click();
+      assert.match(await row.innerText(),/Шагов 2, Ввод 100, Вывод 10/);
+      assert.match(await row.innerText(),/Статистика шагов и токенов может быть неполной/);
       assert.ok((await row.innerText()).includes(note));
     }
     const extraCall = failedTrials.filter({hasText:'extra'});
     await extraCall.locator('summary').click();
     assert.match(await extraCall.innerText(),/Количество вызовов — 2 вместо 1/);
     assert.doesNotMatch(await extraCall.innerText(),/Неверный формат/);
+    for (const [id,counts] of [['lost_stream','Шагов —, Ввод —, Вывод —'],['partial_stream','Шагов 3, Ввод 100, Вывод 10']]) {
+      const row = failedTrials.filter({hasText:id});
+      await row.locator('summary').click();
+      assert.ok((await row.innerText()).includes(counts));
+      assert.match(await row.innerText(),/Статистика шагов и токенов может быть неполной/);
+    }
+    for (const [id,note] of [['bad_offset','на байте 14'],['result_eof','записан неполный JSON'],['two_values','лишние данные'],['syntax','нарушен синтаксис JSON'],['wrapper','единственным полем «answer»'],['structure','массив вызовов']]) {
+      const row = failedTrials.filter({hasText:id});
+      await row.locator('summary').click();
+      assert.ok((await row.innerText()).includes(note));
+    }
+    for (const [id,note] of [['wrong_args','Ошибка в аргументах функций. Пройдено проверок 1/3'],['wrong_names','Неверный набор функций. Пройдено проверок 1/2']]) {
+      const row = failedTrials.filter({hasText:id});
+      await row.locator('summary').click();
+      assert.ok((await row.innerText()).includes(note));
+    }
     const legacyCall = failedTrials.filter({hasText:'legacy'});
     await legacyCall.locator('summary').click();
     assert.match(await legacyCall.innerText(),/Неверный формат ответа или количество вызовов/);
@@ -1512,6 +1620,39 @@ const errors = [];
     assert.equal(await page.locator('#toasts .am-notice-icon').count(),2);
     await page.mouse.move(1,1);
     await page.locator('#toasts').waitFor({state:'hidden',timeout:11000});
+    {
+      // First project. A file can be configured before its engine, with no CLI
+      // accounts or saved model/harness bindings. No worker should be created here.
+      await page.close();
+      page=await newWindow();
+      const first={id:'first',name:'First',mode:'managed',model_path:'/fixture/first.gguf',
+        engine:'llama.cpp',load_policy:'on_demand',runtime_state:'unloaded',engine_missing:true};
+      const builtin=[{id:'kotel',name:'Kotel Harness',state:'builtin'}];
+      const fresh={agents:[],endpoints:[first],engines:[{id:'llama.cpp',name:'llama.cpp',state:'not_installed'}],harnesses:builtin};
+      await page.route('**/api/window*',route=>new URL(route.request().url()).pathname==='/api/window'
+        ?route.fulfill({json:{project:'game',folder:'/fixture',projects:[{name:'game',folder:'/fixture'}],agents:[],tasks:[],shared:[],tasks_enabled:true}})
+        :route.fallback());
+      await page.route('**/api/local-agents*',route=>route.fulfill({json:{ok:true,result:fresh}}));
+      await open(42353);
+      await page.click('.am-settings-nav [data-tab=models]');
+      const roster=page.locator('#local-endpoints-roster');
+      await roster.getByText(/Движок не установлен/).waitFor();
+      assert(await roster.getByRole('switch').isDisabled());
+      await page.keyboard.press('Escape');
+      await page.click('#task-new');
+      const choices=page.locator('#task-draft-model');
+      assert(await choices.isDisabled());
+      const inventory=(ep,bindings=[])=>page.evaluate(([model,bindings,builtin])=>
+        window.__kotelLocalAPI.setLocalAgentNames(bindings,[model],[],builtin),[ep,bindings,builtin]);
+      await inventory({...first,engine_missing:false});
+      assert.equal(await choices.isDisabled(),false);
+      assert.match(await choices.innerText(),/First/);
+      assert.equal(await choices.locator('option:enabled').count(),1);
+      await inventory(first,[{id:'la-first',endpoint_id:'first',name:'Saved',harness:'kotel'}]);
+      assert.doesNotMatch(await choices.innerText(),/First|Saved/);
+      await inventory({id:'external',mode:'remote',name:'External server',model:'api'});
+      assert.match(await choices.innerText(),/External server/);
+    }
     assert.deepEqual(errors,[]);
     console.log(engine+': benchmark, harness, profile restart and notice checks passed');
   } catch(e) {console.error(errors); throw e;}

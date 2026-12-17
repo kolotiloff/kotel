@@ -19,6 +19,7 @@ import (
 // repeated call with the same OpID returns the same task and launches nothing
 // new; the same OpID with different arguments is refused (D-022).
 type StartTaskRequest struct {
+	AgentComputer                                  string
 	Project, OpID, Computer, Provider, Title, Text string
 	// Access is empty for the executor default, standard, or full within its policy.
 	Access string
@@ -152,12 +153,12 @@ func normalizeStartTask(r StartTaskRequest) (StartTaskRequest, error) {
 
 func existingStartTask(tx *sql.Tx, r StartTaskRequest) (string, error) {
 	var id string
-	var old struct{ computer, provider, title, text, model, lock, sender, access string }
-	err := tx.QueryRow(`SELECT id,computer,provider,title,text,COALESCE(model,''),resource,COALESCE(sender_agent,''),requested_access FROM tasks WHERE project=? AND op_id=?`, r.Project, r.OpID).Scan(&id, &old.computer, &old.provider, &old.title, &old.text, &old.model, &old.lock, &old.sender, &old.access)
+	var old struct{ computer, provider, title, text, model, lock, sender, access, cli string }
+	err := tx.QueryRow(`SELECT id,computer,provider,title,text,COALESCE(model,''),resource,COALESCE(sender_agent,''),requested_access,cli_path FROM tasks WHERE project=? AND op_id=?`, r.Project, r.OpID).Scan(&id, &old.computer, &old.provider, &old.title, &old.text, &old.model, &old.lock, &old.sender, &old.access, &old.cli)
 	if err != nil {
 		return id, err
 	}
-	if old.access != r.Access || old.computer != r.Computer || old.provider != r.Provider || old.text != r.Text || old.title != taskTitle(r.Title, r.Text) || old.model != r.Model || old.lock != r.Lock || (old.sender == AudienceOwner) != r.ByOwner {
+	if (Task{Provider: old.provider, CLI: old.cli}).AgentHost() != r.AgentComputer || old.access != r.Access || old.computer != r.Computer || old.provider != r.Provider || old.text != r.Text || old.title != taskTitle(r.Title, r.Text) || old.model != r.Model || old.lock != r.Lock || (old.sender == AudienceOwner) != r.ByOwner {
 		return id, fmt.Errorf("%w: this operation id was used for a different task", ErrRejected)
 	}
 	files, err := getTaskAttachments(tx, id)
@@ -218,7 +219,10 @@ func prepareLocalTask(tx *sql.Tx, r StartTaskRequest, computer string, fromNetwo
 	if pending, err := hasPendingUpdate(tx); err != nil {
 		return cfg, err
 	} else if pending {
-		return cfg, fmt.Errorf("%w: this computer is waiting to install a Messenger update and takes no new tasks", ErrRejected)
+		return cfg, fmt.Errorf("%w: this computer is waiting to install a Kotel update and takes no new tasks", ErrRejected)
+	}
+	if r.AgentComputer != "" {
+		return workspaceAgent(tx, r, computer, cfg, fromNetwork)
 	}
 	var models string
 	var fullAccess int

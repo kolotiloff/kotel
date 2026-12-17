@@ -34,8 +34,11 @@ func RunChildGroup(ctx context.Context, cmd *exec.Cmd) error {
 	case err := <-done:
 		return err
 	case <-ctx.Done():
+		cleanup := childCleanup(obs)
 		if owned, e := OwnsObservation(obs); e == nil && owned {
-			_ = SignalGroup(obs.PGID)
+			if SignalGroup(obs.PGID) == nil && cleanup != nil {
+				defer cleanup(time.Now().Add(2 * time.Second))
+			}
 		} else {
 			_ = cmd.Process.Kill()
 		}

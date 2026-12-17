@@ -2,6 +2,270 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-17 — T-518 — Release audit and model defaults
+
+Reviewed the delivery and execution boundaries. Reproduced and fixed lost diagnostics, command preview disclosure and a missing harness check. Updated the Windows dependency and source baseline. [Audit and remaining risks](reports/2026-12-17-t518-release-audit.md). Check publication separately from integration.
+
+## 2026-12-17 — T-498, T-494 and T-510 — Paired model diagnostics
+
+Codex, draft #406. Traced one live 502 to transport. Kept five safe categories across the loopback boundary (D-540). Checked lookup, generation, origin spoofing and single attempts with synthetic failures. Chat and benchmark checks passed in Chromium and WebKit. Reopened 30 isolated BFCL trials. No changes to grading, deadlines or adapter prompts.
+
+## 2026-12-17 — T-505, T-506, T-507 and T-502 — Reply footer and stale grants
+
+Codex, draft #406. Fixed the inherited font shift (D-539) and exercised two control offsets in both window engines. Tested stale permissions at the coordinator and account host with isolated providers. Updated visible Kotel names and reviewed profile reopen evidence. Live Team validation remains open. The complete check script passed on macOS. A separate test held inference open until recipients confirmed delivery of 96 messages, with no duplicates across six runs.
+
+## 2026-12-17 — T-510 and T-514 — Distinguish hidden commands and model settings
+
+Codex, draft #406. [D-538](reports/2026-12-17-t510-command-previews.md). Checked ten Windows tasks and replayed progress in two browser engines. Preserved command suppression and distinguished the Models icon from grouping. A fresh paired BFCL control passed 20/20. No public release.
+
+## 2026-12-17 — T-510 — Guard interrupted checks and shorten paired delivery
+
+Codex, draft #406. [D-535 through D-537](reports/2026-12-17-t510-buffered-delivery.md) cover a literal shell wrapper, bounded output writes and opt-in mailbox reuse. Full native macOS race checks passed. Four paired projects, four controlled continuations and simulated CLI deliveries exposed remaining verification costs. Check hosted Windows and measure installed delivery next.
+
+## 2026-12-17 — T-510 — Warn at the first unknown exit
+
+Codex, draft #406. [D-534](reports/2026-12-17-t510-interrupted-verification.md) preserves budget guidance and replay protection. Verified four controlled interruption cases. Six new projects and four diagnostic continuations ruled out two broader prompt changes. No deployment.
+
+## 2026-12-17 — T-510 — Align delivery after verification
+
+Codex, draft #406. [D-533](reports/2026-12-17-t510-recovery-delivery.md) fixes conflicting worker instructions. Three focused race runs passed. Verified six controlled continuations and four fresh built-in runs. Independent checks found five mistaken expected values in extra tests. No deployment.
+
+## 2026-12-17 — T-510 — Check interrupted commands and measure live paired inference
+
+Codex, draft #406. [D-532](reports/2026-12-17-t510-interrupted-checks.md) blocks uncertain shell replays and records nine diagnostic continuations. Private Linux server updated to build 342. Verified 96 short calls, 32 paced calls and four coding runs from a private Mac client. Both installed desktops remain on 341. Fixed the standalone handler close default after a Linux failure. Slow outliers and rewritten expensive checks remain open. No public release.
+
+## 2026-12-17 — T-510 — Limit retained connections for paired inference
+
+Codex, draft #406. [D-531](reports/2026-12-17-t510-model-connections.md) covers 217 replayed calls, mixed load, compatibility, cancellation and trust changes. Six fresh runs with the existing broker exposed a long verification loop. Four assisted continuations did not justify changing instructions. Native macOS project check passed, including race tests. No server update or release.
+
+## 2026-12-17 — T-510 — Separate exact worker replies from ordinary summaries
+
+Codex, draft #406. [D-530 trials](reports/2026-12-17-t510-worker-format.md) cover 27 runs and 217 requests. Both workers passed three new projects. The native macOS project check passed, including race tests. Private TLS checks covered dropped replies, credential revocation and idle connection pressure. Network behavior is unchanged. No release.
+
+## 2026-12-17 — T-510 — Measure request cost and align activity rows
+
+Codex, draft #406. [Worker measurements](reports/2026-12-17-t510-request-cost.md) cover request duration, reported reasoning usage and private verification trials. [Timeout checks](reports/2026-12-17-t510-child-timeout.md) cover verified survivors after a Unix shell exits. Chat rows now share a centered disclosure and compact spacing. The Go suite passed before the UI edit. Rechecked vet, local UI race tests and browser fixtures after the edit. No release.
+
+## 2026-12-16 — T-510 — Separate incorrect checks from implementation bugs
+
+Codex, draft #406. [Counterexample study](reports/2026-12-16-t510-counterexamples.md) compared 20 continuations and nine fresh runs. Two assisted runs are excluded from unaided comparisons. Retain the current prompts, track long generations and bound private resource checks. Native project check passed. No release.
+
+## 2026-12-16 — T-510 — Isolate contradictory self-checks
+
+Codex, draft #406. [D-526](reports/2026-12-16-t510-conflicting-checks.md) covers 26 controlled continuations and nine fresh project trials. The short reminder helped recovery in the controlled sets. The end-to-end set still missed the time and quality goals. Diagnosed a reverse edge-order bug in a generated implementation and repeated tests of the wrong output type. No release.
+
+## 2026-12-16 — T-510 — Preserve the answer format across review
+
+Codex, draft #406. [D-525](reports/2026-12-16-t510-exact-replies.md) covers 66 project runs, 40 report proposals, 24 diagnostic proposals and two store fixtures. Native checks passed. The new option keeps the requested reply separate from a descriptive report. Repeated self-checks still dominate the slowest run. No release.
+
+## 2026-12-16 — T-510 — Verify report delivery and disposable profile cleanup
+
+Codex, draft #406. [D-523 and D-524](reports/2026-12-16-t510-disposition.md). Tested 56 project attempts, 24 report proposals and eight controlled continuations. The two changes passed native checks. A separate answer tool improved initial proposals but failed both exact delivery cases after review. It remains outside the product.
+
+## 2026-12-16 — T-510 — Separate repeat warnings and preserve task operators
+
+Codex, draft #406. [D-521 and D-522, 36 project attempts and 72 single responses](reports/2026-12-16-t510-worker-input.md). Kept duplicate advice out of the command evidence and disabled HTML escaping in the model-facing task brief. Both fixes have regression tests. Exact report experiments remain private due to weaker structured controls.
+
+## 2026-12-16 — T-510 — Preserve uncertainty and improve recovery delivery
+
+Codex, draft #406. [D-520, 48 controlled continuations and six paired projects](reports/2026-12-16-t510-recovery-delivery.md). Kept the worker recovery reminder and a bounded check for unresolved verification timeouts. Faster aggregate project time, more calls and one fewer fully compliant result. Algorithm and report grades are separate. No release.
+
+## 2026-12-16 — T-510, T-505 — Measure timeout recovery and stabilize window checks
+
+Codex, draft #406. [D-519, verification cost and delivery](reports/2026-12-16-t510-command-budgets.md). A generated check stalled on the first row. No experimental runtime changes retained. Reproduced a navigation error during polling. Both window fixtures, delayed responses and negative controls passed in both browsers. Speed and delivery remain open.
+
+## 2026-12-16 — T-510 — Separate shell status from verification evidence
+
+Codex, draft #406. [D-518 and 30 fresh trials](reports/2026-12-16-t510-mixed-checks.md). Offline recognition replay covered 483 zero exits. Stronger grading exposed a quadratic algorithm and missing original indices in two different variants. Retained the review fix only. Speed and quality parity remain open. No release.
+
+## 2026-12-16 — T-510 — Warn before identical command errors stop a run
+
+Codex, draft #406. [D-517 and diagnostic experiments](reports/2026-12-16-t510-diagnostics.md). Verified the existing cutoff, raw failures and benchmark isolation. Rejected the general diagnostic suggestion after longer runs on all three fresh tasks where it fired. The narrow warning preserved four full passes on controlled continuations. No release.
+
+## 2026-12-16 — T-510 — Audit command scope and connection costs
+
+Codex, draft #406. [Two series of eight pairs and four fresh projects](reports/2026-12-16-t510-checks.md#locating-a-failed-inline-check). Rejected both proposed hints. The final file set missed an intermediate write. An isolated delayed-link test found no gain with client-only pooling. Documentation only. No release.
+
+## 2026-12-16 — T-510 — Recover after command failures and validate report drafts
+
+Codex, draft #406. D-515 and D-516. [Eleven new tasks and six pairs of continuations](reports/2026-12-16-t510-checks.md#recovery-after-two-failed-command-turns). Preserved the missed delivery and checked the exact corrected draft offline. Newest three tasks passed on the revised runner. Speed parity remains open. No release.
+
+## 2026-12-16 — T-510 — Measure independent check failures
+
+Codex, draft #406. [Paired results](reports/2026-12-16-t510-checks.md) include all 40 valid tasks. Both controls passed 38. The built-in runner took less time on 14 of 19 later shared passes but used more calls. Rejected three changes to command guidance. All ten hosted checks passed on 15f76568. Documentation only. No release.
+
+## 2026-12-16 — T-510 — Correct two-file trial instructions
+
+Codex, draft #406. Excluded eight trials with conflicting file rules. [All eight new attempts](reports/2026-12-16-t510-streams.md#replacement-two-file-trials) passed with consistent rules. The original 60 algorithm trials had matching scope. [Offline checks](reports/2026-12-16-t510-streams.md#cost-and-correctness-of-self-checks) confirmed the two complexity misses. Four new algorithms passed on both runners. All ten hosted checks passed on affb9445. Documentation only. No release.
+
+## 2026-12-16 — T-505 — Pause polling during composer test navigation
+
+Codex, draft #406. Nine hosted jobs passed on a2768623. [Reproduced the WebKit failure](reports/2026-12-16-t510-streams.md#composer-navigation-with-an-active-poll) when a poll started during reload. Paused the browser clock during the transition only. Both local engines, delayed responses and the full check script passed. Two stalled requests failed as expected. No application change or release.
+
+## 2026-12-16 — T-498, T-510 — Paired 341, model delivery and repeated commands
+
+Codex, draft #406. [Private 341](reports/2026-12-16-t510-streams.md#private-341-acceptance) passed on both clients. D-513 handles early TLS closures and D-514 blocks a second invocation after only the timeout changes. [Twenty repairs](reports/2026-12-16-t510-streams.md#coding-trials-after-341) exposed long self-checks and a missed complexity bound. [The earlier two-file fixtures](reports/2026-12-16-t510-streams.md#two-file-checks-after-d-514) were later excluded due to a conflicting file restriction. Full local suite passed. Speed and quality parity remain open. No public release.
+
+## 2026-12-16 — T-493, T-498, T-510, T-515 — Paired 340 and task refresh
+
+Codex, draft #406. [Private 340](reports/2026-12-16-t510-streams.md#private-340-acceptance) passed on both clients with five exact final reports. Confirmed the Windows background client only. Added D-512 to remove conflicting initial task instructions in the built-in loop. Empty input, later notes and external prompts retain coverage. [Four of five](reports/2026-12-16-t510-streams.md#increasing-subsequences-after-340) passed an independent coding exercise. One timed out. No public release.
+
+## 2026-12-16 — T-505 — Finish browser requests before switching composer scenarios
+
+Codex, draft #406. [Composer reloads](reports/2026-12-16-t510-streams.md#composer-reloads) reproduced interrupted requests in WebKit. The updated fixture passed on both browsers and with delayed replies. A stalled response failed as expected. Keep private 340 and public release on hold.
+
+## 2026-12-16 — T-510, T-498 — Refresh workspace reads after commands
+
+Codex, draft #406. [Measured a fresh five-runner exercise](reports/2026-12-16-t510-streams.md#route-repair-on-b5f6310) and isolated stale file reads, searches and listings after shell changes. D-511 preserves the command and timeout guards. Eight checks passed on b5f6310. Both macOS jobs ran out of hosted capacity before testing twice. Clients remain on private 339.
+
+## 2026-12-16 — T-494, T-498, T-510 — Connection loss before model delivery
+
+Codex, draft #406. [Recorded the admission exercise and transport checks](reports/2026-12-16-t510-streams.md#admission-exercise-on-857640e). D-510 allows one additional handshake on a confirmed TLS EOF before HTTP acquisition. The complete macOS check and targeted minimum-version check passed. All 20 fresh BFCL trials passed, with one HTTP write per request. On 857640e the window check passed but both hosted macOS jobs lacked runners twice. No deployment.
+
+## 2026-12-16 — T-494 — Benchmark restart and paired history
+
+Codex, draft #406. Recorded [20 fresh trials](reports/2026-12-16-t510-streams.md#bfcl-on-67e8e50). Reproduced WebKit reporting an access-control error when a periodic request overlapped navigation between fixture ports. The benchmark fixture checks the method, status and body of the next notice reply before navigating. All page errors still fail the test. Local WebKit, Chromium and the complete macOS check including race tests passed. Hosted checks and private 340 remain pending.
+
+## 2026-12-16 — T-493, T-510, T-515 — Remote launches and Windows output
+
+Codex, draft #406. Recorded [private 339](reports/2026-12-16-t510-streams.md#private-339-acceptance) and hosted T-517 completion. Reproduced the offset in remote starts and bounded the Windows adapter's drain while requiring EOF. Added launch, cancellation, late error and process label checks. Five fresh peak load repairs passed using paired inference. New Windows acceptance and the earlier TLS failure remain open.
+
+## 2026-12-16 — T-517 and T-510 — Prepare independent test stores efficiently
+
+Codex, draft #406. Measured two Linux race suite timeouts during database creation. Reused an empty database image across isolated task fixtures and checked pause isolation. Recorded [five dependency repairs](reports/2026-12-16-t510-streams.md#dependency-repair-on-6d9f2b3) with independent grading and timing. No paired update.
+
+## 2026-12-16 — T-505, T-498 and T-510 — Preserve model order across refreshes
+
+Codex, draft #406. Reproduced a lost keyboard target and a late response undoing the visible order. Both browser engines passed the new checks. Recorded [five exact assignment reports and connection timings](reports/2026-12-16-t510-streams.md#assignment-check-on-710db60). Both clients remain on 337.
+
+## 2026-12-16 — T-498 and T-510 — Isolate chat setup from delivery checks
+
+Codex, draft #406. [Acceptance results](reports/2026-12-16-t510-streams.md#coding-exercises-and-transport-timing-after-7f18eb9). Verified code repairs, measured transport phases and kept unsuccessful instruction experiments out of the app. Reproduced a shared chat test deadline with delayed setup and separated the two phases. No runtime change. Verify hosted checks before the next private update.
+
+## 2026-12-16 — T-493, T-494, T-498 and T-510 — Completion after successful commands
+
+Codex, draft #406, D-507. [Private 337 and follow-up](reports/2026-12-16-t510-streams.md). Replayed five archived tasks, corrected unconfirmed completion labels and exercised three inherited stream combinations. Added private diagnostics for model discovery and inference. New BFCL 20/20. Kotel delivered two of three new complex exercises. Investigate connection setup and verify the next Windows case without replaying uncertain work.
+
+## 2026-12-16 — T-510, T-515 and T-498 — Exact delivery across harnesses
+
+Codex, draft #406, D-506. [Paired source checks](reports/2026-12-16-t510-delivery.md#second-series--single-answer-and-external-stream-integrity) compared two prompt variants and four adapters. Isolated a repeated prefix loss on a fixed stream and verified recovery without changing tool traffic. The slower paired response overlapped a network timeout.
+
+## 2026-12-16 — T-510, T-494 and T-513 — Delivered answers and Mac replacement
+
+Codex, draft #406, D-505. Preserve accepted report text on empty turns, check explicit CLI phases and distinguish paired 502 errors. [Source trials](reports/2026-12-16-t510-delivery.md) include a wrong transcription, three fresh allocation checks and delayed wakeups during window replacement. Both installations remain on 336.
+
+## 2026-12-16 — T-487, T-498 and T-515 — Paired 336 and Windows timing
+
+Codex, draft #406. [Delivery and command checks](reports/2026-12-16-t515-adapters.md#private-paired-update-and-six-commands-on-windows) on 336. The Windows preparation test could complete within one clock tick. Make the failure measurable and check the exact error. Runtime timing is unchanged.
+
+## 2026-12-16 — T-516 — First local model
+
+Codex, draft #406, D-504. Reproduced the empty picker on a fresh profile. Resolved the model engine on the host and let a first local model qualify its computer before the first task. [Checks](reports/2026-12-16-t515-adapters.md#first-model).
+
+## 2026-12-16 — T-514 and T-515 — Settings and CLI adapters
+
+Codex, draft #406, D-503. Separated four CLI adapters, matched command confirmations by call ID when available, clarified the computer name and placed models first. See [adapter checks](reports/2026-12-16-t515-adapters.md) for browser tests and controlled timings. T-493, T-494, T-510 and T-513 [private trials](reports/2026-12-16-t510-traces.md) include strict failures, live status replay and client load. No public release.
+
+## 2026-12-16 — T-513 — Window and network lookups
+
+Codex, draft #406, D-502. [Offline comparison](reports/2026-12-16-t513-window.md) on a fixed history measured lower CPU time per window read and presence update. A 100-row state change with rollback took 0.27 ms longer. The focused plan test failed before the change and passed with the network tests on fresh and upgraded queues (3.095 s). Full checks including race detection passed on Mac in 931.050 s.
+
+## 2026-12-16 — T-513 — Mac comparison
+
+Private 334 passed guard injection (5.519 s), packaged lifecycle (2.033 s) and signed rollback and reinstall (22.286 s). The running Mac used the origin index. Two 60 s samples measured 28.85% and 28.48% of a single core for the client on 333 and 334. The median of 12 window reads changed from 609 to 687 ms. Task count changed during the second sample. No end-to-end improvement established.
+
+## 2026-12-16 — T-513 — Single-file task lookup
+
+Codex measured a separate source of background CPU time. On the synthetic store, the median batch of 16 mirror lookups fell from 68.98 ms to 0.325 ms with a partial origin index. A regression test reproduced the project-only plan before the fix (6.884 s) and passed on both new and upgraded stores afterward (7.369 s). The full check passed in 1078.830 s. The split catalog already has its own route index.
+
+## 2026-12-16 — T-513 — Mac window ownership
+
+Codex checked CPU on six workstations. On one Mac an unresponsive old bridge outlived its app. After targeted cleanup the live app, bridge and client together used 2.3% of one core over 30 seconds. No other workstation showed comparable load. No server process measurements. On draft #406 the packaged guard passed simulated nonresponse, reconnect, explicit Quit and parent loss with a leaked pipe (5.406 s), real client continuity (1.868 s) and the signed package round trip (20.756 s). Private Mac 333 ran with one guard and one bridge. No public release.
+
+## 2026-12-15 — T-480, T-493, T-494, T-498 and T-510 — Private 332
+
+Codex checked direct command delivery, history, timing and both short and complete answers for all five runners on draft #406. Removed the bare step block during waits and preserved keyboard focus in statistics. Tested two submission changes in isolation. [Results and limitations](reports/2026-12-15-t510-commands.md). No public release.
+
+## 2026-12-15 — T-493, T-494, T-498 and T-510 — Owner actions and private 331
+
+Codex verified the native comparison, two sets of held-out trials, private delivery and isolated recovery. Draft #406 adds D-500, a clockwise repeat icon, the caption alignment fix, the closed-source status fast path and a native inherited-output test. [Checks and remaining work](reports/2026-12-15-t510-recovery.md). No public release.
+
+## 2026-12-15 — T-498, T-502 and T-510 — Recovery and structured results
+
+Codex verified both private installs on 330, measured control traffic during transfer, exercised signed profile rollback and checked two assignment matrices and a separate sequence exercise. D-497 through D-499 follow 330. The sequence exercise exposed an unconfirmed CLI answer. [Evidence](reports/2026-12-15-t510-deadlines.md) on [draft PR #406](https://github.com/kolotiloff/kotel/pull/406). No public release.
+
+## 2026-12-15 — T-494 and T-510 — Trial deadlines
+
+Codex separated incomplete streams from other missing submissions, measured local BFCL calls and checked the installed Windows program against the private package. [Evidence](reports/2026-12-15-t510-deadlines.md) on [draft PR #406](https://github.com/kolotiloff/kotel/pull/406). No public release.
+
+## 2026-12-15 — T-512, T-498, T-510 and T-494 — Paired acceptance
+
+Codex verified the reverse model route and replayed the picker on both browser engines. Private preview 329 on both clients. Added broker admission coverage, discarded unreliable connection reuse, and reproduced and fixed a shared list HTTP 400 on oversized JSON. [Five-runner comparisons, delivery probes and BFCL](reports/2026-12-15-t510-verification.md) on [draft PR #406](https://github.com/kolotiloff/kotel/pull/406). No public release or production broker change.
+
+## 2026-12-15 — T-512, T-511 and T-506 / T-507 — Project worker and model source
+
+Codex implemented D-491 through D-493 for draft PR #406. Cloud split and Team cloud assignment are suspended. The roster and frozen task tests passed for a shared model without a saved binding on the worker. Chromium verified source filtering, manual unload and on-demand eligibility. The sidebar tests passed in Chromium and WebKit. Full regression and private acceptance in progress.
+
+## 2026-12-15 — T-510, T-494 and T-498 — live continuity and submission diagnosis
+
+Codex verified 52 dependent commands on PC-1 and MacBook, the explicit 50 limit, new scheduling inputs and connection setup times. [Results](reports/2026-12-15-t510-continuity.md) in [draft PR #406](https://github.com/kolotiloff/kotel/pull/406). Added BFCL file reasons and preserved partial statistics. Recorded cloud access review in Q-033. No public release.
+
+## 2026-12-15 — T-510, T-494 and T-498 — optional chat budget and usage on interruption
+
+Codex added optional turn limits, literal command input, progress reminders and reported usage on incomplete responses. [draft PR #406](https://github.com/kolotiloff/kotel/pull/406), [327 checks](reports/2026-12-15-t510-autonomy.md) and [timings](reports/2026-12-15-t510-autonomy.csv). Signed private 327 verified on both background clients with isolated Mac rollback. The new scheduler completed but failed 12 checks. The cache passed all 15. Both benchmark histories reopened. No release.
+
+## 2026-12-15 — T-510, T-501, T-494, T-498 and T-502 — five native runners and recovery
+
+Codex ran the [native Windows scheduling comparison](reports/2026-12-15-t510-five.md) and [follow-up controls](reports/2026-12-15-t510-night.md). Separated shell timeouts and input, improved BFCL feedback, flagged incomplete statistics, and bounded startup contact notices. Measured queue responsiveness under load, verified cancellation, signed Mac profile upgrades and rollback, and checked step overrides. T-495 isolated the effect of the Mac VCS profile. [Draft PR #406](https://github.com/kolotiloff/kotel/pull/406). Private previews only.
+
+## 2026-12-15 — T-510 and T-498 — Windows MXC and network delivery
+
+Codex fixed the missing Windows sandbox selection and system drive for Codex CLI. Verified actual commands on PC-1, kept the failed integrity check visible and tested message delivery during package transfers. [Report and timings](reports/2026-12-15-t510-windows-queues.md), [draft PR #406](https://github.com/kolotiloff/kotel/pull/406). Private builds only.
+
+## 2026-12-15 — T-510, T-501 and T-494 — independent review and submission controls
+
+Codex extended fixture diagnostics, ran two Windows exercises, checked four paired solutions before and after independent review, and tested Pi and Codex CLI submissions with Qwen3 on the Mac. No new review loop was enabled. See [draft PR #406](https://github.com/kolotiloff/kotel/pull/406), [results](reports/2026-12-15-t510-followup.md) and [timings](reports/2026-12-15-t510-followup.csv). No public release.
+
+## 2026-12-15 — T-510 — Windows readiness and network status
+
+Codex checked native Windows tasks and twenty short benchmark trials. Added Windows readiness details, a managed Pi path hint and independent task-list status. Retired the extra boundary prompt after a missed case. Distinguished repeated errors from duplicate commands using a real failed task. Private previews only. [Results and remaining work](reports/2026-12-15-t510-readiness.md).
+
+## 2026-12-15 — T-509 — Windows harnesses, transfer latency and Team follow-up
+
+Codex tested five Windows runners with Qwen4 on NInfer. Four passed the scheduler. Command access for the fifth remains open. Kept declines separate from failed exits and retained failed verification evidence across unrelated successful checks. Bounded consecutive package sends and measured version requests during three private transfers. Fixed disconnecting idle agents after project storage activation and tested Team access and withdrawal on two isolated networks with Qwen3. [Acceptance report](reports/2026-12-15-t509-windows-harnesses.md) and [measurements](reports/2026-12-15-t509-timings.csv). No public release.
+
+## 2026-12-15 — T-508 — Paired harness selection and private verification
+
+Codex added missing model-to-runner choices, restored metadata through a 1.0.42 broker and prioritized version messages during updates. Private previews 311 and 312 on MacBook and PC-1. [Windows exercises, scheduler controls, benchmark times and remaining gaps](reports/2026-12-15-t508-paired-harnesses.md). Branch `feat/t-508-paired-harnesses` above [PR #403](https://github.com/kolotiloff/kotel/pull/403). No public release.
+
+## 2026-12-15 — T-507 — Team sources for personal projects
+
+Codex added a Team inference route, an independent cloud grant and explicit picker choices on `feat/t-507-team-agents` above [PR #402](https://github.com/kolotiloff/kotel/pull/402). [Test results and remaining acceptance](reports/2026-12-15-t507-team-agents.md). No real Team membership, account or installed build changed.
+
+## 2026-12-15 — T-493 and T-503
+
+Codex extended external progress and image reporting, corrected Qwen Code shell availability and added readable coordinator inventory. [Checks and trial times](reports/2026-12-15-t493-progress.md). Native Windows trials remain open.
+
+## 2026-12-15 — T-506 — One cloud sharing permission
+
+Codex grouped the four cloud grants under My Network in [PR #401](https://github.com/kolotiloff/kotel/pull/401). Preserved previous partial grants and local model visibility. Verified switches in Chromium and WebKit and live PC-1 Codex on MacBook. The Windows Grok Build version still needs an approved isolation test. See [timings](reports/2026-12-15-t506-network-agents.md).
+
+## 2026-12-15 — T-506 — Cloud agent hosts
+
+Codex added per-provider sharing, fallback discovery for older brokers, coordinator routing and step timing on `feat/t-506-network-agents`. Three MacBook sign-ins completed tasks on PC-1. The reverse direction passed isolated tests and awaits PC-side grants. [Verification and limitations](reports/2026-12-15-t506-network-agents.md).
+
+## 2026-12-15 — T-505 and T-506 — Model order and separate project tools
+
+Codex grouped the picker by machine and added persistent model order. The opt-in Codex path passed isolated two-client trials with scripted inference. The live network still needs compatible installations. See [timings and limits](reports/2026-12-15-t505-chat-harness.md) and [working order](HANDOFF.md#current-state). PR #400.
+
+## 2026-12-15 — T-505 — Model-first local chat picker
+
+Codex grouped local routes, moved launch settings to the Harness header, and tested direct selection, shared-model submission and continuations. See [verification and parameter timings](reports/2026-12-15-t505-chat-harness.md). PR #400 adds separate Computers, Agents and Models sections and a nested reasoning menu. Follow-up previews added source filters, local-first model lists, grouped limits and a separate model host in the sidebar. T-506 tracks independent agent placement.
+
+## 2026-12-14 — T-504 — Two local harnesses
+
+Codex added the managed packages, model routing, stream readers, status and token reporting for Pi and Codex CLI. Verified both through the real paired NInfer service using one-time values in separate directories. PC-1 had Node 20.12.2. After adding a version check and private runtime fallback, both installations were confirmed on the Mac and PC-1. The [acceptance record](reports/2026-12-14-t504-harnesses.md) includes timings and test scope.
+
 ## 2026-12-14 — T-490, T-493 to T-502 — Native repairs and signed 293
 
 Codex on [#398](https://github.com/kolotiloff/kotel/pull/398). Implemented D-454 through D-460 and corrected narrow navigation tests. Verified the 120k input probe, twelve native repairs, independent roster refresh, private upgrades, benchmark reopening, ordinary task telemetry and the [Plastic follow-up](reports/2026-12-14-t493-multistep.md). Full final race check passed in 927.755 s. Recovery is a design, additional steps remain experimental, and signed path migration awaits D-248 acceptance.

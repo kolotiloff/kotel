@@ -89,43 +89,48 @@ type sharedResponse struct {
 var sharedState = regexp.MustCompile(`^[a-z_]{1,32}$`)
 
 func validSharedTasks(tasks []SharedTask) bool {
+	return validateSharedTasks(tasks) == nil
+}
+
+// Return only fixed categories. Summaries can contain private project data.
+func validateSharedTasks(tasks []SharedTask) error {
 	if len(tasks) > MaxSharedTasks {
-		return false
+		return errors.New("список задач не прошёл проверку: слишком много задач")
 	}
 	for _, t := range tasks {
 		if t.ActiveDurationMS != nil && (*t.ActiveDurationMS < 0 || *t.ActiveDurationMS > 1<<53-1) {
-			return false
+			return errors.New("список задач не прошёл проверку: длительность")
 		}
 		if t.Edit != nil && (t.Edit.Title < 0 || t.Edit.Archive < 0) {
-			return false
+			return errors.New("список задач не прошёл проверку: версия изменения")
 		}
 		if len(t.RunsOnPeer) > 64 || !utf8.ValidString(t.RunsOn) || utf8.RuneCountInString(t.RunsOn) > MaxDeviceName {
-			return false
+			return errors.New("список задач не прошёл проверку: компьютер")
 		}
 		if t.ID == "" || len(t.ID) > 64 || !validDeviceName(t.Project) || !agentName.MatchString(t.Agent) || !sharedState.MatchString(t.State) || t.Tokens < 0 {
-			return false
+			return errors.New("список задач не прошёл проверку: сведения о задаче")
 		}
 		if !utf8.ValidString(t.Title) || utf8.RuneCountInString(t.Title) > MaxSharedTitle || !utf8.ValidString(t.Report) || utf8.RuneCountInString(t.Report) > MaxSharedReport {
-			return false
+			return errors.New("список задач не прошёл проверку: заголовок или отчёт")
 		}
 		if t.WaitsForLock != "" && (!t.PendingLaunch || !utf8.ValidString(t.WaitsForLock) || utf8.RuneCountInString(t.WaitsForLock) > MaxDeviceName) {
-			return false
+			return errors.New("список задач не прошёл проверку: ожидание ресурса")
 		}
 		if _, err := time.Parse(time.RFC3339Nano, t.CreatedAt); err != nil {
-			return false
+			return errors.New("список задач не прошёл проверку: дата создания")
 		}
 		for _, at := range []string{t.StartedAt, t.FinishedAt, t.ActiveStartedAt} {
 			if at != "" {
 				if _, err := time.Parse(time.RFC3339Nano, at); err != nil {
-					return false
+					return errors.New("список задач не прошёл проверку: время выполнения")
 				}
 			}
 		}
 		if _, _, err := modelcatalog.SplitReported(t.Model); err != nil {
-			return false
+			return errors.New("список задач не прошёл проверку: модель")
 		}
 	}
-	return true
+	return nil
 }
 
 func (b *Broker) initSharedTasks() error {
@@ -136,8 +141,8 @@ func (b *Broker) initSharedTasks() error {
 // ShareTasks stores peer's list and returns the lists of the other
 // computers that are not revoked.
 func (b *Broker) ShareTasks(peer string, tasks []SharedTask) ([]PeerTasks, error) {
-	if !validSharedTasks(tasks) {
-		return nil, errors.New("список задач не прошёл проверку")
+	if err := validateSharedTasks(tasks); err != nil {
+		return nil, err
 	}
 	if tasks == nil {
 		tasks = []SharedTask{}
@@ -218,17 +223,53 @@ func (b *Broker) handleSharedTasks(w http.ResponseWriter, r *http.Request) {
 // ErrNoSharedTasks means the broker is older than shared task lists.
 var ErrNoSharedTasks = errors.New("сервер не поддерживает общий список задач")
 
+// Bound the encoded page before sending it to a broker. JSON can expand a
+// single report character to six bytes. Shorten only the network previews,
+// preserving every row and the full reports on the originating computer.
+func fitSharedPage(tasks []SharedTask) ([]SharedTask, error) {
+	for limit := MaxSharedReport; ; {
+		raw, err := json.Marshal(sharedRequest{Tasks: tasks})
+		if err != nil {
+			return nil, err
+		}
+		if len(raw) <= maxSharedBody {
+			return tasks, nil
+		}
+		if limit == 0 {
+			return nil, errors.New("список задач превышает допустимый размер")
+		}
+		if limit == MaxSharedReport {
+			tasks = slices.Clone(tasks)
+		}
+		limit /= 2
+		for i := range tasks {
+			if utf8.RuneCountInString(tasks[i].Report) > limit {
+				tasks[i].Report = string([]rune(tasks[i].Report)[:limit])
+			}
+		}
+	}
+}
+
 // PostSharedTasks sends this device's list and returns the others'.
 func PostSharedTasks(ctx context.Context, c Connection, tasks []SharedTask) ([]PeerTasks, error) {
 	if tasks == nil {
 		tasks = []SharedTask{}
+	}
+	// Only a valid snapshot may enter the backwards compatibility path.
+	// Every downgrade below removes optional fields or dependent pairs.
+	if err := validateSharedTasks(tasks); err != nil {
+		return nil, err
+	}
+	tasks, err := fitSharedPage(tasks)
+	if err != nil {
+		return nil, err
 	}
 	var out sharedResponse
 	client := pinnedClient(c.Fingerprint)
 	code, err := call(ctx, client, http.MethodPost, c.Address, "/v1/tasks", c.DeviceKey, sharedRequest{Tasks: tasks}, &out)
 	// 1.0.41 rejects unknown fields but understands all earlier chat and
 	// editing fields. Preserve those when downgrading a refused snapshot.
-	if err == nil && code == http.StatusBadRequest && validSharedTasks(tasks) &&
+	if err == nil && code == http.StatusBadRequest &&
 		slices.ContainsFunc(tasks, func(t SharedTask) bool { return t.ActiveDurationMS != nil || t.ActiveStartedAt != "" }) {
 		tasks = slices.Clone(tasks)
 		for i := range tasks {
@@ -237,7 +278,7 @@ func PostSharedTasks(ctx context.Context, c Connection, tasks []SharedTask) ([]P
 		out = sharedResponse{}
 		code, err = call(ctx, client, http.MethodPost, c.Address, "/v1/tasks", c.DeviceKey, sharedRequest{Tasks: tasks}, &out)
 	}
-	if err == nil && code == http.StatusBadRequest && validSharedTasks(tasks) {
+	if err == nil && code == http.StatusBadRequest {
 		if slices.ContainsFunc(tasks, func(t SharedTask) bool { return t.ChatWrite }) {
 			tasks = slices.Clone(tasks)
 			for i := range tasks {
@@ -247,7 +288,7 @@ func PostSharedTasks(ctx context.Context, c Connection, tasks []SharedTask) ([]P
 			code, err = call(ctx, client, http.MethodPost, c.Address, "/v1/tasks", c.DeviceKey, sharedRequest{Tasks: tasks}, &out)
 		}
 	}
-	if err == nil && code == http.StatusBadRequest && validSharedTasks(tasks) {
+	if err == nil && code == http.StatusBadRequest {
 		// Older brokers strictly decode fields. Retain the summary on them.
 		for _, t := range tasks {
 			if t.Chat {
@@ -261,7 +302,7 @@ func PostSharedTasks(ctx context.Context, c Connection, tasks []SharedTask) ([]P
 			}
 		}
 	}
-	if err == nil && code == http.StatusBadRequest && validSharedTasks(tasks) {
+	if err == nil && code == http.StatusBadRequest {
 		for _, t := range tasks {
 			if t.Edit != nil {
 				tasks = append([]SharedTask(nil), tasks...)
@@ -274,7 +315,7 @@ func PostSharedTasks(ctx context.Context, c Connection, tasks []SharedTask) ([]P
 			}
 		}
 	}
-	if err == nil && code == http.StatusBadRequest && validSharedTasks(tasks) {
+	if err == nil && code == http.StatusBadRequest {
 		for _, t := range tasks {
 			if t.KeepOpen {
 				tasks = append([]SharedTask(nil), tasks...)
@@ -287,7 +328,7 @@ func PostSharedTasks(ctx context.Context, c Connection, tasks []SharedTask) ([]P
 			}
 		}
 	}
-	if err == nil && code == http.StatusBadRequest && validSharedTasks(tasks) {
+	if err == nil && code == http.StatusBadRequest {
 		for _, t := range tasks {
 			if t.PendingLaunch {
 				tasks = append([]SharedTask(nil), tasks...)
@@ -300,7 +341,7 @@ func PostSharedTasks(ctx context.Context, c Connection, tasks []SharedTask) ([]P
 			}
 		}
 	}
-	if err == nil && code == http.StatusBadRequest && validSharedTasks(tasks) {
+	if err == nil && code == http.StatusBadRequest {
 		// Older brokers strictly decode the list. After an explicit refusal,
 		// submit the same snapshot without the new optional fields.
 		var legacy []SharedTask

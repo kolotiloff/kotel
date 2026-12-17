@@ -21,17 +21,19 @@ type fakeSink struct {
 	changes  string
 	tests    string
 	files    []string
+	images   []string
 	asked    string
 }
 
 func (f *fakeSink) ReadTask(includeTask bool) (string, error) {
 	return f.taskText, nil
 }
-func (f *fakeSink) Report(text, changes, tests string, files []string) error {
+func (f *fakeSink) Report(text, changes, tests string, files, images []string) error {
 	f.reported = text
 	f.changes = changes
 	f.tests = tests
 	f.files = files
+	f.images = images
 	return nil
 }
 func (f *fakeSink) Ask(text string) error      { f.asked = text; return nil }
@@ -917,5 +919,127 @@ func TestOwnerPromptKeepsLatestRequestAndRules(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestFinalDeliveryInstructions(t *testing.T) {
+	sink := &fakeSink{}
+	work := t.TempDir()
+	for _, tc := range []struct {
+		name                        string
+		owner, benchmark, messenger bool
+	}{
+		{name: "owner", owner: true}, {name: "worker"},
+		{name: "exercise", benchmark: true}, {name: "messages", messenger: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			opts := RunOptions{Workspace: work, OwnerChat: tc.owner, Sink: sink, Benchmark: tc.benchmark, Messenger: tc.messenger}
+			ordinary := !tc.benchmark && !tc.messenger
+			prompt := buildSystemPrompt(opts, ProfileForEffort("medium", 0, 0), "")
+			if strings.Contains(prompt, "Reply directly in chat") != (ordinary && tc.owner) ||
+				strings.Contains(prompt, "without a second version in chat") != ordinary ||
+				strings.Contains(prompt, "Unless the user requests only the result") != ordinary ||
+				strings.Contains(prompt, "Check it against the request and copy it exactly") != ordinary {
+				t.Fatal(prompt)
+			}
+			if strings.Contains(prompt, "complete answer in report.text") != ordinary || strings.Contains(prompt, "just the text field") != ordinary {
+				t.Fatal(prompt)
+			}
+			const request = "Return the names in order."
+			for _, h := range ExternalHarnessIDs {
+				opts.Snapshot.Agent.Harness = h
+				got, err := externalPrompt(opts, nil, request)
+				if err != nil || !strings.HasSuffix(got, request) || strings.Contains(got, "all requested results in the final reply") != ordinary || strings.Contains(got, "report.text") {
+					t.Fatal(h, got, err)
+				}
+			}
+		})
+	}
+	tb := NewToolbox(work, false, false, false, sink, time.Second)
+	for _, def := range tb.Definitions() {
+		if def.Function.Name != "report" {
+			continue
+		}
+		var schema struct {
+			Properties map[string]struct{ Description string }
+		}
+		if err := json.Unmarshal(def.Function.Parameters, &schema); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(schema.Properties["text"].Description, "Complete answer in the requested format") {
+			t.Fatal(schema)
+		}
+		result := tb.execReport(`{"text":"Alpha, Beta, Gamma"}`)
+		if !result.Terminal || result.IsError || sink.reported != "Alpha, Beta, Gamma" || sink.tests != "" || sink.changes != "" {
+			t.Fatal(result, sink)
+		}
+		return
+	}
+	t.Fatal("missing report tool")
+}
+
+func TestAcceptedReportCompletesCurrentTurn(t *testing.T) {
+	for _, tc := range []struct{ name, text, want string }{
+		{"report only", "", "Saffron, indigo"},
+		{"separate full answer", "Saffron first, then indigo.", "Saffron first, then indigo."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			work := t.TempDir()
+			sink := &fakeSink{taskText: "List both colors"}
+			client := &scriptedClient{turns: []ChatResult{
+				{Text: "Checking the inputs", ToolCalls: []ToolCall{{ID: "read", Type: "function", Function: ToolFunction{Name: "list_files", Arguments: `{}`}}}},
+				{Text: tc.text, ToolCalls: []ToolCall{{ID: "send", Type: "function", Function: ToolFunction{Name: "report", Arguments: `{"text":"Saffron, indigo","tests":"Checked both"}`}}}},
+			}}
+			var completed []string
+			result, err := Run(context.Background(), RunOptions{
+				Snapshot:  TaskSnapshot{Endpoint: EndpointConfig{Model: "mock-model"}},
+				Workspace: work, JournalPath: filepath.Join(work, "session.jsonl"), Client: client, Sink: sink,
+				Emit: func(e Event) {
+					if e.Type == "completed" {
+						completed = append(completed, e.Text)
+					}
+				},
+			})
+			if err != nil || !result.Completed || result.Steps != 2 || result.FinalText != tc.want || len(completed) != 1 || completed[0] != tc.want || sink.reported != "Saffron, indigo" || sink.tests != "Checked both" {
+				t.Fatal(result, err, completed, sink)
+			}
+		})
+	}
+}
+
+func TestExplicitReportImages(t *testing.T) {
+	sink := &fakeSink{}
+	tb := NewToolbox(t.TempDir(), false, false, false, sink, time.Second)
+	res := tb.execReport(`{"text":"Done","files":["private.png"],"images":["out/grid.png"]}`)
+	if res.IsError || !res.Terminal || len(sink.images) != 1 || sink.images[0] != "out/grid.png" {
+		t.Fatal(res, sink.images)
+	}
+	tb.MessengerOnly = true
+	if r := tb.execReport(`{"text":"attachment","images":["out.png"]}`); !r.IsError || r.Terminal {
+		t.Fatal(r)
+	}
+	for _, text := range []string{"report [file](other.png)", "KOTEL_IMAGES [\"a.png\"]\nexplanation"} {
+		if body, paths, err := splitHarnessImages(text); err != nil || len(paths) > 0 || body != text {
+			t.Fatal(body, paths, err)
+		}
+	}
+	if body, paths, err := splitHarnessImages("Done\r\nKOTEL_IMAGES [\"out/grid.png\"]\r\n"); err != nil || body != "Done" || len(paths) != 1 || paths[0] != "out/grid.png" {
+		t.Fatal(body, paths, err)
+	}
+	if _, _, err := splitHarnessImages("Done\nKOTEL_IMAGES invalid"); err == nil {
+		t.Fatal("accepted invalid attachments")
+	}
+}
+
+func TestCoordinatorStepLimitIsNotAReport(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "README.md"), []byte("hello"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	sink := &fakeSink{}
+	var end Event
+	res, err := Run(context.Background(), RunOptions{Workspace: dir, JournalPath: filepath.Join(dir, "test.jsonl"), Client: &maxStepsFakeClient{}, InitialUser: "Explore repo", Sink: sink, Snapshot: TaskSnapshot{Endpoint: EndpointConfig{Model: "fixture"}, Agent: AgentConfig{ID: "test", MaxSteps: 2}}, Emit: func(e Event) { end = e }})
+	if err == nil || res.Completed || res.Failure != "max_steps" || end.Failure != "max_steps" || sink.reported != "" || !strings.Contains(res.FinalText, "лимит шагов (2)") {
+		t.Fatal(res, err, end)
 	}
 }

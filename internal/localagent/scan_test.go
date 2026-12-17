@@ -3,10 +3,12 @@ package localagent
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -235,5 +237,236 @@ func TestModelIdleBeforeHeadersAndParentCancellation(t *testing.T) {
 	_, err = client.StreamChat(ctx, ChatRequest{}, StreamCallbacks{})
 	if !errors.Is(err, context.Canceled) || errors.As(err, &idle) {
 		t.Fatalf("cancelled parent reported as idle: %v", err)
+	}
+}
+
+func TestWindowsCommandGuidance(t *testing.T) {
+	hint := commandEnvironment("windows")
+	if strings.ContainsAny(hint, "\r\n") || !strings.Contains(hint, `python -B -c "exec('for i in range(3):\n print(i)')"`) || !strings.Contains(hint, "timeout_seconds") {
+		t.Fatal(hint)
+	}
+}
+
+func TestWorkspaceReadsAfterShellChange(t *testing.T) {
+	for _, tc := range []struct{ tool, args, want string }{
+		{"read_file", `{"path":"notes.txt"}`, "revised"},
+		{"grep", `{"path":".","pattern":"revised"}`, "notes.txt"},
+		{"list_files", `{}`, "created.txt"},
+	} {
+		t.Run(tc.tool, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("original\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			read := ToolFunction{Name: tc.tool, Arguments: tc.args}
+			// A command can leave files behind even when it fails.
+			args := `{"command":"echo revised >> notes.txt && echo done > created.txt && exit 1"}`
+			if tc.tool == "list_files" {
+				args = `{"command":"echo revised >> notes.txt && echo done > created.txt"}`
+			}
+			command := ToolFunction{Name: "run_command", Arguments: args}
+			client := &scriptedClient{}
+			for i, fn := range []ToolFunction{read, read, command, read, command, read, command} {
+				call := ToolCall{ID: fmt.Sprint(i), Type: "function", Function: fn}
+				client.turns = append(client.turns, ChatResult{ToolCalls: []ToolCall{call}})
+			}
+			res, err := Run(context.Background(), RunOptions{
+				Workspace: dir, JournalPath: filepath.Join(t.TempDir(), "journal"), Client: client,
+				InitialUser: "Check generated files", FullAccess: true, Snapshot: TaskSnapshot{
+					Endpoint: EndpointConfig{Model: "mock-model"}, Agent: AgentConfig{ID: "local", MaxSteps: 10},
+				},
+			})
+			if err != nil || !res.Completed || len(client.calls) < 5 {
+				t.Fatalf("run: %+v, %v", res, err)
+			}
+			for _, step := range []int{4, 6, 7} {
+				if len(client.calls) <= step {
+					t.Fatalf("stopped after %d requests", len(client.calls))
+				}
+				want := tc.want
+				if step == 7 {
+					want = "Duplicate tool call blocked"
+				}
+				msgs := client.calls[step].Messages
+				if got := msgs[len(msgs)-1].Content; !strings.Contains(got, want) {
+					t.Fatalf("step %d: got %q, want %q", step, got, want)
+				}
+			}
+			data, err := os.ReadFile(filepath.Join(dir, "notes.txt"))
+			if err != nil || strings.Count(string(data), "revised") != 2 {
+				t.Fatalf("command guard: %q, %v", data, err)
+			}
+		})
+	}
+}
+
+func TestTimedOutCommandRequiresChangedPlan(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses POSIX sleep")
+	}
+	dir := t.TempDir()
+	client := &scriptedClient{}
+	for i, command := range []string{"sleep 8", "sleep 8", "echo recovered"} {
+		call := ToolCall{
+			ID: fmt.Sprintf("cmd%d", i), Type: "function",
+			Function: ToolFunction{Name: "run_command", Arguments: `{"command":"` + command + `","timeout_seconds":1}`},
+		}
+		client.turns = append(client.turns, ChatResult{ToolCalls: []ToolCall{call}})
+	}
+	res, err := Run(context.Background(), RunOptions{
+		SessionID: "timeout", Workspace: dir, JournalPath: filepath.Join(dir, "session.jsonl"), Client: client,
+		InitialUser: "test the command", FullAccess: true, Snapshot: TaskSnapshot{
+			Endpoint: EndpointConfig{Model: "mock-model"}, Agent: AgentConfig{ID: "local", MaxSteps: 6},
+		},
+	})
+	if err != nil || !res.Completed || len(client.calls) != 4 {
+		t.Fatalf("%+v %v", res, err)
+	}
+	first := client.calls[1].Messages
+	if msg := first[len(first)-1].Content; !strings.Contains(msg, "actual input size") || !strings.Contains(msg, "partial effects") {
+		t.Fatalf("missing timeout recovery guidance: %q", msg)
+	}
+	for i, want := range []string{"Command timed out after 1s", "This command already timed out", "recovered"} {
+		msgs := client.calls[i+1].Messages
+		if !strings.Contains(msgs[len(msgs)-1].Content, want) {
+			t.Fatalf("turn %d: %+v", i, msgs[len(msgs)-1])
+		}
+	}
+}
+
+func TestPrefetchedTaskCanStillRefresh(t *testing.T) {
+	sink := &fakeSink{taskText: `{"task":"Check the fixtures","owner_notes":"No writes"}`}
+	opts := RunOptions{Sink: sink}
+	prompt, err := opts.readPrompt(true)
+	if err != nil || !strings.Contains(prompt, "already included") || !strings.HasSuffix(prompt, sink.taskText) {
+		t.Fatalf("first request lost its brief: %s, %v", prompt, err)
+	}
+	tb := NewToolbox(t.TempDir(), true, false, false, sink, time.Minute)
+	for _, tool := range tb.Definitions() {
+		if tool.Function.Name != "read_task" {
+			continue
+		}
+		if strings.Contains(tool.Function.Description, "Call this first") {
+			t.Fatal("unconditional read conflicts with the supplied task")
+		}
+		sink.taskText = `{"owner_notes":"Start with the last fixture"}`
+		out := tb.Execute(context.Background(), ToolCall{Function: ToolFunction{Name: "read_task", Arguments: "{}"}})
+		if out.IsError || out.Output != sink.taskText {
+			t.Fatalf("refresh lost owner notes: %+v", out)
+		}
+		return
+	}
+	t.Fatal("missing task refresh tool")
+}
+
+func TestTaskPromptWhenBriefIsMissingOrExternal(t *testing.T) {
+	for _, messenger := range []bool{false, true} {
+		client := &scriptedClient{turns: []ChatResult{
+			{ToolCalls: []ToolCall{{ID: "read", Type: "function", Function: ToolFunction{Name: "read_task", Arguments: "{}"}}}},
+			{ToolCalls: []ToolCall{{ID: "report", Type: "function", Function: ToolFunction{Name: "report", Arguments: `{"text":"ok"}`}}}},
+		}}
+		opts := RunOptions{
+			Snapshot: TaskSnapshot{Endpoint: EndpointConfig{Model: "mock-model"}},
+			Client:   client, Workspace: t.TempDir(), JournalPath: filepath.Join(t.TempDir(), "log"),
+			Sink: &fakeSink{taskText: "  "}, Messenger: messenger,
+		}
+		if _, err := Run(context.Background(), opts); err != nil {
+			t.Fatal(err)
+		}
+		msgs := client.calls[0].Messages
+		if got := msgs[len(msgs)-1].Content; got != "Begin by calling read_task." {
+			t.Fatalf("missing brief, messenger=%t: %q", messenger, got)
+		}
+	}
+	const brief = `{"task":"Review"}`
+	for _, h := range []string{"opencode", "qwen-code", "pi", "codex-cli"} {
+		opts := RunOptions{Snapshot: TaskSnapshot{Agent: AgentConfig{Harness: h}}}
+		if got := opts.formatPrompt(brief, true); got != brief {
+			t.Fatalf("changed external brief for %s: %q", h, got)
+		}
+	}
+}
+
+func TestCommandRetryAfterTimeout(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses POSIX shell")
+	}
+	checkCommandReplay(t, "sh", "sh", "echo started >> attempts; sleep 8", "Command timed out after 1s", "This command already timed out")
+}
+
+func TestCommandRetryAfterSignal(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses POSIX signals")
+	}
+	cmd := "echo started >> attempts; kill -TERM $$"
+	checkCommandReplay(t, cmd, cmd, "", "command exited with error", "no confirmed exit code", "no confirmed exit code", "partial effects")
+}
+
+func TestCommandRetryWithStatusPrint(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses POSIX shell")
+	}
+	cmd := "echo started >> attempts; kill -TERM $$"
+	checkCommandReplay(t, cmd, cmd+"\necho EXIT=$?", "", "command exited with error", "no confirmed exit code")
+}
+
+func TestCommandReplayKeepsDifferentWork(t *testing.T) {
+	key := func(cmd, stdin string) string {
+		call := ToolCall{Function: ToolFunction{Name: "run_command", Arguments: fmt.Sprintf(`{"command":%q,"stdin":%q}`, cmd, stdin)}}
+		return replaySignature(call, "")
+	}
+	base := key("check", "input")
+	if same := base == key("check\necho $?", "input"); same != (runtime.GOOS != "windows") {
+		t.Fatal("status syntax must match the shell")
+	}
+	for _, other := range []string{
+		key("check\necho EXIT=$?", "new input"),
+		key("check small\necho EXIT=$?", "input"),
+		key("check\necho EXIT=143", "input"),
+		key("check\necho EXIT=$? > result", "input"),
+		key("check\necho EXIT=$?\ninspect", "input"),
+	} {
+		if other == base {
+			t.Fatal("different work matched an interrupted check")
+		}
+	}
+	if key("check\\", "") == key("check\\\necho $?", "") {
+		t.Fatal("escaped newline matched a standalone status line")
+	}
+}
+
+func checkCommandReplay(t *testing.T, command, retry, stdin, first, blocked string, guidance ...string) {
+	t.Helper()
+	dir := t.TempDir()
+	client := &scriptedClient{}
+	for i, args := range []string{
+		fmt.Sprintf(`{"command":%q,"stdin":%q,"timeout_seconds":1}`, command, stdin),
+		fmt.Sprintf(`{"timeout_seconds":2,"command":%q,"stdin":%q}`, retry, stdin),
+		`{"command":"sh","stdin":"echo revised","timeout_seconds":2}`,
+	} {
+		call := ToolCall{ID: fmt.Sprintf("cmd%d", i), Type: "function", Function: ToolFunction{Name: "run_command", Arguments: args}}
+		client.turns = append(client.turns, ChatResult{ToolCalls: []ToolCall{call}})
+	}
+	res, err := Run(context.Background(), RunOptions{
+		SessionID: "command-retry", Workspace: dir, JournalPath: filepath.Join(dir, "journal.jsonl"), Client: client,
+		InitialUser: "test commands", FullAccess: true, Snapshot: TaskSnapshot{Endpoint: EndpointConfig{Model: "fixture"}},
+	})
+	if err != nil || !res.Completed || len(client.calls) != 4 {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "attempts")); err != nil || string(got) != "started\n" {
+		t.Fatalf("command attempts: %q, %v", got, err)
+	}
+	firstTurn := client.calls[1].Messages
+	for _, part := range guidance {
+		if msg := firstTurn[len(firstTurn)-1].Content; !strings.Contains(msg, part) {
+			t.Fatalf("missing initial guidance %q in %q", part, msg)
+		}
+	}
+	for i, want := range []string{first, blocked, "revised"} {
+		msgs := client.calls[i+1].Messages
+		if msg := msgs[len(msgs)-1].Content; !strings.Contains(msg, want) {
+			t.Fatalf("turn %d: %s", i, msg)
+		}
 	}
 }

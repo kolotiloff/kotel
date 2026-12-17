@@ -255,7 +255,9 @@ client("project-add", "--name", "bridge", "--folder", work)
 _, previous_computer = probe_coordinator(exe, root, work, previous, env)
 # The per-profile endpoint was introduced after build 268. Retain the
 # historical bridge checks between earlier releases, which lack this route.
-check_profile = new_meta["build"] > 268
+# Locally staged CI fixtures use old version numbers with today's code.
+same_source_fixture = candidate_key != key and old_meta["revision"] == new_meta["revision"]
+check_profile = new_meta["build"] > 268 or same_source_fixture
 if check_profile:
     choices = {"messenger-theme": "dark", "messenger-chat-font": "source-sans",
                "messenger-lang": "en", "messenger-notice-dismissal": "automatic",
@@ -340,7 +342,40 @@ finally:
     stop()
 print(f"{platform.system()} {target}: {previous} -> {version}, signed package, queue and coordinator verified")
 
-if system in ("linux", "darwin"):
+# Exercise profile compatibility in both directions. Only use the private
+# installation above and the two verified packages. Do not restore a database
+# snapshot: that could hide loss of the edit made on the newer client.
+# The historical bridge from build 227 predates the profile API. CI also
+# stages two versions of the same revision with historical version numbers.
+if old_meta["build"] > 268 or same_source_fixture:
+    current_exe = exe
+    recovery = work / "recovery"
+    recovery.mkdir()
+    recovery_exe = unpack(old_zip, recovery)
+    for exe, expected in ((recovery_exe, previous), (current_exe, version)):
+        started = time.monotonic()
+        assert json.loads(run(exe, "version", env=env))["version"] == expected
+        assert probe_coordinator(exe, root, work, expected, env) == (name, computer)
+        client("start")
+        try:
+            restored = wait_ready()
+            if check_profile:
+                verify_window_profile(choices)
+                assert json.loads(profile.read_bytes()) == dict(choices, future={"value": 1})
+            events = restored.pop("Events")
+            assert events[:len(new_events)] == new_events
+            assert all(row["kind"] == "pause" for row in events[len(new_events):])
+            assert restored == before
+            new_events = events
+        finally:
+            stop()
+        print(f"{target}: reopened profile with {expected} in {time.monotonic() - started:.3f} s")
+
+if system == "linux" and same_source_fixture:
+    # The packaged client only trusts the release key. Exercise the local
+    # updater above with the CI key and leave the remote bridge to release CI.
+    print(f"{target}: local fixture only, remote bridge requires the release key")
+elif system in ("linux", "darwin"):
     remote = work / "net"
     remote.mkdir()
     installed = remote / "installed"

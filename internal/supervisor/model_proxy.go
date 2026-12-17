@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/broker"
+	"github.com/kolotiloff/agent-messenger/internal/cloudaccess"
 	"github.com/kolotiloff/agent-messenger/internal/journal"
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
 )
@@ -41,6 +42,11 @@ func (s *Supervisor) wakeModelProxy() {
 }
 
 func (s *Supervisor) hasSharedLocalModels() bool {
+	for _, provider := range workspaceProviders {
+		if shared, err := s.store.ShareWorkspaceAgent(provider); err == nil && shared {
+			return true
+		}
+	}
 	eps, err := s.store.ListLocalEndpoints()
 	if err != nil {
 		return false
@@ -73,7 +79,7 @@ func (s *Supervisor) runModelProxyHost(ctx context.Context) {
 			return
 		default:
 		}
-		if s.server == nil || !s.hasSharedLocalModels() {
+		if s.server == nil || !s.hasSharedLocalModels() && !s.server.LegacyWorkspaceRoster() {
 			select {
 			case <-ctx.Done():
 				return
@@ -116,19 +122,56 @@ func (s *Supervisor) runModelProxyHost(ctx context.Context) {
 }
 
 func (s *Supervisor) handleModelProxyJob(ctx context.Context, n broker.Network, job broker.ModelProxyJob) {
+	s.serveInference(ctx, n, job, "")
+}
+
+func (s *Supervisor) serveInference(ctx context.Context, n broker.Network, job broker.ModelProxyJob, team string) {
+	route := n.BrokerID
+	if team != "" {
+		route = team
+	}
 	sendErr := func(status int, msg string) {
 		raw, _ := json.Marshal(map[string]any{"error": map[string]string{"message": msg}})
 		repCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
-		_ = s.server.StreamModelProxyReply(repCtx, n, job.RequestID, status, "application/json", bytes.NewReader(raw))
+		_ = s.replyInference(repCtx, n, team, job.RequestID, status, "application/json", bytes.NewReader(raw))
 	}
 
+	if team == "" && job.EndpointID == broker.WorkspaceCapabilities+n.BrokerID {
+		if job.Method != http.MethodGet || job.Subpath != "/capabilities" || job.FromPeer == "" || job.FromPeer == n.Self || len(job.Body) != 0 {
+			sendErr(400, "Запрос возможностей отклонён")
+			return
+		}
+		p, err := s.presence()
+		if err != nil || p.Ready == nil || !p.Ready.Accept || p.Ready.LauncherDisabled || p.UpdatePending {
+			sendErr(403, "Компьютер не принимает задачи")
+			return
+		}
+		raw, _ := json.Marshal(p.WorkspaceSupport())
+		reply, cancel := context.WithTimeout(ctx, 4*time.Second)
+		defer cancel()
+		_ = s.server.StreamModelProxyReply(reply, n, job.RequestID, 200, "application/json", bytes.NewReader(raw))
+		return
+	}
+	if workspaceProvider(job.EndpointID, route) != "" {
+		s.handleWorkspaceStep(ctx, n, job, sendErr, team, route)
+		return
+	}
 	ep, ok, err := s.store.LocalEndpoint(job.EndpointID)
 	if err != nil || !ok {
 		sendErr(http.StatusNotFound, "локальная модель не найдена на этом компьютере")
 		return
 	}
-	if !localagent.AllowsMyNetwork(ep.ShareScope) {
+	if team != "" {
+		if !teamModelRequest(ep, &job) {
+			sendErr(403, "Модель недоступна команде")
+			return
+		}
+		if job.Method == http.MethodGet {
+			_ = s.replyInference(ctx, n, team, job.RequestID, 200, "application/json", modelList(ep.Model))
+			return
+		}
+	} else if !localagent.AllowsMyNetwork(ep.ShareScope) {
 		sendErr(http.StatusForbidden, "доступ к этой модели по сети отключён владельцем")
 		return
 	}
@@ -137,10 +180,21 @@ func (s *Supervisor) handleModelProxyJob(ctx context.Context, n broker.Network, 
 	if ep.Mode == localagent.EndpointModeManaged {
 		url, release, err := s.acquireManagedModel(ctx, ep, localModelLoadWait)
 		if err != nil {
+			if team != "" {
+				sendErr(503, "Не удалось загрузить модель")
+				return
+			}
 			sendErr(http.StatusServiceUnavailable, err.Error())
 			return
 		}
 		defer release()
+		if team != "" {
+			current, ok, err := s.store.LocalEndpoint(ep.ID)
+			if err != nil || !ok || !localagent.AllowsTeam(current.ShareScope) || current.Model != ep.Model || current.ModelPath != ep.ModelPath {
+				sendErr(403, "Модель недоступна команде")
+				return
+			}
+		}
 		baseURL = strings.TrimRight(url, "/")
 	}
 	if baseURL == "" {
@@ -168,7 +222,7 @@ func (s *Supervisor) handleModelProxyJob(ctx context.Context, n broker.Network, 
 	}
 	req, err := http.NewRequestWithContext(ctx, method, targetURL, bodyReader)
 	if err != nil {
-		sendErr(http.StatusBadRequest, err.Error())
+		sendErr(http.StatusBadRequest, "Некорректный запрос к модели")
 		return
 	}
 	if len(job.Body) > 0 {
@@ -179,15 +233,26 @@ func (s *Supervisor) handleModelProxyJob(ctx context.Context, n broker.Network, 
 	}
 
 	client := &http.Client{Timeout: 10 * time.Minute}
+	if team != "" {
+		client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	}
 	resp, err := client.Do(req)
 	if err != nil {
-		sendErr(http.StatusBadGateway, "ошибка обращения к локальному движку: "+err.Error())
+		if team != "" {
+			sendErr(502, "Сервер модели недоступен")
+			return
+		}
+		sendErr(http.StatusBadGateway, "Не удалось подключиться к локальному движку")
 		return
 	}
 	defer resp.Body.Close()
 
+	if team != "" && resp.StatusCode != 200 {
+		sendErr(502, "Сервер модели отклонил запрос")
+		return
+	}
 	ct := resp.Header.Get("Content-Type")
-	if err := s.server.StreamModelProxyReply(ctx, n, job.RequestID, resp.StatusCode, ct, resp.Body); err != nil {
+	if err := s.replyInference(ctx, n, team, job.RequestID, resp.StatusCode, ct, resp.Body); err != nil {
 		journal.Printf("model proxy reply for %s/%s failed: %v", job.FromPeer, job.EndpointID, err)
 	}
 }
@@ -282,16 +347,50 @@ func (s *Supervisor) handleLoopbackModelProxy(w http.ResponseWriter, r *http.Req
 			return
 		}
 	}
-	resp, err := s.server.DoModelProxy(r.Context(), net, peer, endpointID, r.Method, subpath, body)
+	var resp *http.Response
+	var err error
+	team := broker.IsTeamSource(peer)
+	route := net.BrokerID
+	if team {
+		route = peer
+	}
+	if provider := workspaceProvider(endpointID, route); provider != "" && !cloudaccess.Split(provider, team) {
+		http.Error(w, "Сетевой агент недоступен", 403)
+		return
+	}
+	if team {
+		cat := s.store.TeamCatalog()
+		if _, found := cat.Source(peer); cat.Channel.Network != net || !found {
+			http.Error(w, "Командный источник недоступен", 403)
+			return
+		}
+		resp, err = s.server.RequestTeam(r.Context(), cat.Channel, peer, broker.ModelProxyJob{EndpointID: endpointID, Method: r.Method, Subpath: subpath, Body: body})
+	} else {
+		resp, err = s.server.DoModelProxy(r.Context(), net, peer, endpointID, r.Method, subpath, body)
+	}
+	writeModelProxyResponse(w, resp, err)
+}
+
+// Only the loopback client needs the distinction. Never copy an origin's
+// diagnostic header or expose transport errors in the response.
+func writeModelProxyResponse(w http.ResponseWriter, resp *http.Response, err error) {
 	if err != nil {
+		reason, message := modelProxyFailure(err)
 		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set(localagent.ModelGatewayHeader, "transport")
+		if reason != "" {
+			w.Header().Set(localagent.ModelGatewayReasonHeader, reason)
+		}
 		w.WriteHeader(http.StatusBadGateway)
-		_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"message": modelProxyFailure(err)}})
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"message": message}})
 		return
 	}
 	defer resp.Body.Close()
 	if ct := resp.Header.Get("Content-Type"); ct != "" {
 		w.Header().Set("Content-Type", ct)
+	}
+	if resp.StatusCode == http.StatusBadGateway {
+		w.Header().Set(localagent.ModelGatewayHeader, "upstream")
 	}
 	w.WriteHeader(resp.StatusCode)
 	flusher, canFlush := w.(http.Flusher)
@@ -314,20 +413,20 @@ func (s *Supervisor) handleLoopbackModelProxy(w http.ResponseWriter, r *http.Req
 
 // Errors from the HTTP client can include the broker URL, device and model IDs.
 // Return a reason that is safe to retain in a benchmark or task history.
-func modelProxyFailure(err error) string {
+func modelProxyFailure(err error) (reason, message string) {
 	var netErr net.Error
 	switch {
 	case errors.Is(err, context.Canceled):
-		return "context canceled"
+		return "canceled", "context canceled"
 	case errors.Is(err, context.DeadlineExceeded) || errors.As(err, &netErr) && netErr.Timeout():
-		return "context deadline exceeded"
+		return "timeout", "context deadline exceeded"
 	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, syscall.ECONNRESET), errors.Is(err, syscall.EPIPE):
-		return "Соединение с удалённой моделью прервано"
+		return "interrupted", "Соединение с удалённой моделью прервано"
 	case errors.Is(err, broker.ErrNetworkChanged):
-		return "Сеть Котла изменилась"
+		return "network-changed", "Сеть Котла изменилась"
 	case errors.Is(err, broker.ErrUntrusted):
-		return "Не удалось подтвердить подлинность сервера"
+		return "untrusted", "Не удалось подтвердить подлинность сервера"
 	default:
-		return "Модель недоступна по сети"
+		return "", "Модель недоступна по сети"
 	}
 }

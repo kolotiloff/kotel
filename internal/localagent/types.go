@@ -9,6 +9,13 @@ import (
 	"time"
 )
 
+const CodexWorkspaceEndpoint = "workspace-codex-"
+
+// WorkspaceEndpoint binds the selected CLI and the current personal network.
+func WorkspaceEndpoint(provider, broker string) string {
+	return "workspace-" + provider + "-" + broker
+}
+
 const (
 	LoadManual         = "manual"
 	LoadOnDemand       = "on_demand"
@@ -185,7 +192,10 @@ type AgentConfig struct {
 	Checks          string `json:"checks,omitempty"`
 	Instructions    string `json:"instructions,omitempty"`
 	MaxSteps        int    `json:"max_steps,omitempty"`
-	StepTimeoutS    int    `json:"step_timeout_s,omitempty"`
+	// Distinguishes a deliberate limit (including 50) or an explicit blank
+	// from the older form, which saved 50 even when no limit was selected.
+	StepLimitSet bool `json:"step_limit_set,omitempty"`
+	StepTimeoutS int  `json:"step_timeout_s,omitempty"`
 }
 
 // TaskSnapshot freezes the agent and endpoint settings chosen when a task is
@@ -348,7 +358,14 @@ type ToolFunctionDef struct {
 }
 
 // UsageMetrics records token usage and speed from one or more model calls.
+// ReasoningTokens counts only reported subsets of completion tokens.
+// RequestMs sums observed request durations, including transport and streaming.
+// Concurrent requests can overlap, so the sum is not wall time.
 type UsageMetrics struct {
+	ReasoningTokens  int64   `json:"reasoning_tokens,omitempty"`
+	RequestMs        int64   `json:"request_ms,omitempty"`
+	AgentMs          int64   `json:"agent_ms,omitempty"`
+	RoundTripMs      int64   `json:"round_trip_ms,omitempty"`
 	PromptTokens     int64   `json:"prompt_tokens"`
 	CachedTokens     int64   `json:"cached_tokens"`
 	CompletionTokens int64   `json:"completion_tokens"`
@@ -361,6 +378,8 @@ func (u *UsageMetrics) Add(other UsageMetrics) {
 	u.PromptTokens += other.PromptTokens
 	u.CachedTokens += other.CachedTokens
 	u.CompletionTokens += other.CompletionTokens
+	u.ReasoningTokens += other.ReasoningTokens
+	u.RequestMs += other.RequestMs
 	if other.TokensPerSec > 0 {
 		u.TokensPerSec = other.TokensPerSec
 	}
@@ -380,6 +399,10 @@ type ContextBreakdown struct {
 
 // StepTelemetry records speed, latency, and token metrics for one model call.
 type StepTelemetry struct {
+	ReasoningTokens int64   `json:"reasoning_tokens,omitempty"`
+	RequestMs       int64   `json:"request_ms,omitempty"`
+	AgentMs         int64   `json:"agent_ms,omitempty"`
+	RoundTripMs     int64   `json:"round_trip_ms,omitempty"`
 	Step            int     `json:"step"`
 	Action          string  `json:"action"`
 	TokensPerSec    float64 `json:"tokens_per_sec,omitempty"`
@@ -393,6 +416,11 @@ type StepTelemetry struct {
 // TaskTelemetry holds live and final per-session speed, usage, context breakdown,
 // and per-step metrics for a single task.
 type TaskTelemetry struct {
+	ReasoningTokens int64 `json:"reasoning_tokens,omitempty"`
+	RequestMs       int64 `json:"request_ms,omitempty"`
+	// The active invocation's budget excludes compactions and the final summary.
+	RunSteps        int               `json:"run_steps,omitempty"`
+	StepLimit       int               `json:"step_limit,omitempty"`
 	TokensPerSec    float64           `json:"tokens_per_sec,omitempty"`
 	AvgTokensPerSec float64           `json:"avg_tokens_per_sec,omitempty"`
 	TTFTMs          int64             `json:"ttft_ms,omitempty"`

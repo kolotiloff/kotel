@@ -22,6 +22,7 @@ type LocalEndpointView struct {
 	Model              string                    `json:"model"`
 	ModelPath          string                    `json:"model_path,omitempty"`
 	Engine             string                    `json:"engine"`
+	EngineMissing      bool                      `json:"engine_missing,omitempty"`
 	EnginePath         string                    `json:"engine_path,omitempty"`
 	AllowTextToolCalls bool                      `json:"allow_text_tool_calls,omitempty"`
 	ContextWindow      int                       `json:"context_window,omitempty"`
@@ -110,6 +111,7 @@ func (s *Supervisor) LocalAgentsState() (any, error) {
 		Endpoints: make([]LocalEndpointView, 0, len(eps)),
 		Agents:    make([]localagent.AgentConfig, 0, len(agents)),
 	}
+	resolve := s.engineResolver(out.Engines)
 	for _, ep := range eps {
 		if ep.Mode == localagent.EndpointModeNetworkProxy {
 			// Keep existing assignments readable when the peer stops advertising.
@@ -117,7 +119,9 @@ func (s *Supervisor) LocalAgentsState() (any, error) {
 			out.SavedBindings = append(out.SavedBindings, LocalEndpointView{ID: ep.ID, Name: ep.Name, ReasoningLevels: ep.ReasoningLevels})
 			continue
 		}
-		out.Endpoints = append(out.Endpoints, s.endpointToView(ep))
+		view := s.endpointToView(ep)
+		view.EngineMissing = view.Mode == localagent.EndpointModeManaged && resolve(ep) == ""
+		out.Endpoints = append(out.Endpoints, view)
 	}
 	if netModels, nErr := s.networkLocalModels("", false); nErr == nil {
 		out.NetworkModels = netModels
@@ -191,6 +195,55 @@ func (s *Supervisor) notifyLocalSettings() {
 	if s.server != nil {
 		s.server.NotifyPresence()
 	}
+}
+
+// OrderLocalModels accepts a permutation of one inventory. Reject stale
+// views instead of losing rows or applying a drag to a different source.
+func (s *Supervisor) OrderLocalModels(payload json.RawMessage) (any, error) {
+	var in struct {
+		Computer string   `json:"computer"`
+		IDs      []string `json:"ids"`
+	}
+	if err := json.Unmarshal(payload, &in); err != nil {
+		return nil, err
+	}
+	available := map[string]bool{}
+	if in.Computer == "" {
+		endpoints, err := s.store.ListLocalEndpoints()
+		if err != nil {
+			return nil, err
+		}
+		for _, ep := range endpoints {
+			if ep.Mode != localagent.EndpointModeNetworkProxy {
+				available[ep.ID] = true
+			}
+		}
+	} else {
+		models, err := s.networkLocalModels(in.Computer, false)
+		if err != nil {
+			return nil, err
+		}
+		for _, ep := range models {
+			if ep.Computer == in.Computer {
+				available[ep.ID] = true
+			}
+		}
+	}
+	stale := errors.New("Список моделей изменился. Обновите список и повторите.")
+	if len(in.IDs) < 2 || len(available) != len(in.IDs) {
+		return nil, stale
+	}
+	for _, id := range in.IDs {
+		if !available[id] {
+			return nil, stale
+		}
+		delete(available, id)
+	}
+	if err := s.store.SaveModelOrder(in.Computer, in.IDs); err != nil {
+		return nil, err
+	}
+	s.notifyLocalSettings()
+	return s.LocalAgentsState()
 }
 
 // DeleteLocalEndpoint removes a saved model endpoint by ID.

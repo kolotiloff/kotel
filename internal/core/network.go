@@ -71,12 +71,13 @@ const PeerFresh = 45
 
 // NetAgent is one agent of another computer, as it reported it.
 type NetAgent struct {
-	Agent         string      `json:"agent"`
-	Running       int         `json:"running"`
-	Waiting       int         `json:"waiting_owner"`
-	Models        []string    `json:"models,omitempty"`
-	Limit         *AgentLimit `json:"limit,omitempty"`
-	Authenticated bool        `json:"authenticated,omitempty"`
+	Agent          string      `json:"agent"`
+	Running        int         `json:"running"`
+	Waiting        int         `json:"waiting_owner"`
+	Models         []string    `json:"models,omitempty"`
+	Limit          *AgentLimit `json:"limit,omitempty"`
+	SplitWorkspace bool        `json:"split_workspace,omitempty"`
+	Authenticated  bool        `json:"authenticated,omitempty"`
 }
 
 // NetPeer is another computer of this computer's network.
@@ -124,11 +125,13 @@ const reconnectGrace = 15 * time.Minute
 // NetReady says whether a computer runs tasks from other computers and for
 // which projects it has a folder.
 type NetReady struct {
-	Accept           bool     `json:"accept"`
-	Projects         []string `json:"projects"`
-	LauncherDisabled bool     `json:"launcher_disabled,omitempty"`
-	SharedHistory    bool     `json:"shared_history,omitempty"`
-	SharedReports    bool     `json:"shared_reports,omitempty"`
+	SharedModels     []brokerapi.PresenceLocalModel `json:"shared_models,omitempty"`
+	WorkspaceTools   bool                           `json:"workspace_tools,omitempty"`
+	Accept           bool                           `json:"accept"`
+	Projects         []string                       `json:"projects"`
+	LauncherDisabled bool                           `json:"launcher_disabled,omitempty"`
+	SharedHistory    bool                           `json:"shared_history,omitempty"`
+	SharedReports    bool                           `json:"shared_reports,omitempty"`
 }
 
 // NetOutgoing is one message waiting to be sent.
@@ -180,6 +183,7 @@ func taskLink(tx *sql.Tx, task string) (taskLinks, error) {
 
 // netBody is the content of a message. Task is always the origin's task ID.
 type netBody struct {
+	AgentComputer   string             `json:"agent_computer,omitempty"`
 	Package         *updatePacket      `json:"package,omitempty"`
 	LocalSteer      bool               `json:"local_steer,omitempty"`
 	PreviousVersion string             `json:"previous_version,omitempty"`
@@ -326,6 +330,9 @@ func (s *Store) SetNetwork(broker, self string, peers []NetPeer) error {
 			return err
 		}
 		if was != broker || broker == "" || oldSelf != self {
+			if _, err := tx.Exec(`DELETE FROM meta WHERE key GLOB 'share_workspace_*' OR key='team_inference'`); err != nil {
+				return err
+			}
 			if _, err := tx.Exec(`DELETE FROM shared_chat_pages; DELETE FROM shared_chat_catalog; DELETE FROM shared_chat_readers`); err != nil {
 				return err
 			}
@@ -725,6 +732,9 @@ func NetDescribe(body []byte) (desc string, progress bool) {
 	}
 	if b.Agent != "" {
 		parts = append(parts, "agent "+clip(b.Agent, 40))
+	}
+	if b.Kind == "agent_version" && b.DurationMS != nil && *b.DurationMS >= 0 && *b.DurationMS <= versionTimingLimit.Milliseconds() {
+		parts = append(parts, fmt.Sprintf("peer processing %dms", *b.DurationMS))
 	}
 	if b.Failure != "" {
 		parts = append(parts, "reason "+clip(b.Failure, 40))

@@ -1,10 +1,15 @@
 package broker
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -670,6 +675,89 @@ func TestPresenceMixedReleaseLocalModels(t *testing.T) {
 			!reflect.DeepEqual(peers[0].Agents, agents) || !reflect.DeepEqual(peers[0].LocalModels, models) ||
 			!reflect.DeepEqual(peers[0].LocalAgents, named) {
 			t.Fatalf("native levels and shared history not restored (changed network: %t)", changedNetwork)
+		}
+	}
+}
+
+func TestPresenceLostReplyChecksContactWithoutPublishingAgain(t *testing.T) {
+	b, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	var mode, posts, pings atomic.Int32
+	h := b.Handler()
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/presence":
+			posts.Add(1)
+			switch mode.Load() {
+			case 1, 2:
+				panic(http.ErrAbortHandler)
+			case 4:
+				w.Header().Set("Content-Length", "100")
+				_, _ = w.Write([]byte(`{"peers":[`))
+				return
+			case 5:
+				_, _ = w.Write([]byte("malformed"))
+				return
+			case 3:
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+		case "/v1/ping":
+			pings.Add(1)
+			if mode.Load() == 2 {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+		}
+		h.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+	code, err := b.Invite(strings.TrimPrefix(srv.URL, "https://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv, err := ParseInvitation(code.Code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fp := sha256.Sum256(srv.Certificate().Raw)
+	inv.Fingerprint = hex.EncodeToString(fp[:])
+	s := newService(t, t.TempDir())
+	if err = s.Connect(ctx(t), inv.String(), "Client"); err != nil {
+		t.Fatal(err)
+	}
+	s.SetPresence(func() (Presence, error) { return Presence{}, nil })
+	s.ReportPresence(ctx(t))
+	stamp := s.peersAt
+	if stamp.IsZero() {
+		t.Fatal("initial roster missing")
+	}
+	pings.Store(0)
+	posts.Store(0)
+	for i, tc := range []struct {
+		mode, checks int32
+		reachable    bool
+	}{{1, 1, true}, {2, 2, false}, {3, 2, false}, {4, 3, true}, {5, 3, false}, {0, 3, true}} {
+		mode.Store(tc.mode)
+		s.ReportPresence(ctx(t))
+		m := s.Status().Member
+		if posts.Load() != int32(i+1) || pings.Load() != tc.checks || m.Reachable != tc.reachable ||
+			(m.Error != "") != (tc.mode != 0) || s.peersAt.Equal(stamp) != (tc.mode != 0) {
+			t.Fatalf("mode %d, reports %d, checks %d, reachable %v, error %q", tc.mode, posts.Load(), pings.Load(), m.Reachable, m.Error)
+		}
+	}
+}
+
+func TestLostPresenceReplyClassifiesTransportOnly(t *testing.T) {
+	if !lostPresenceReply(&net.OpError{Op: "read", Net: "tcp", Err: syscall.ECONNRESET}) {
+		t.Fatal("a reset during the reply should permit checking contact")
+	}
+	for _, err := range []error{nil, ErrUntrusted, ErrRevoked, errPresenceRefused, syscall.ECONNREFUSED} {
+		if lostPresenceReply(err) {
+			t.Fatalf("unexpected contact check for %v", err)
 		}
 	}
 }

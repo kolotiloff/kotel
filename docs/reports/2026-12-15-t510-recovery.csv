@@ -1,0 +1,107 @@
+group,test,status,seconds,worker,steps,n_in,cached,n_out,tokens,score,note
+spanning-tree,codex-cli,done,14.081,9.581,3,41033,27796,1305,42338,16/16,report pass / full pass
+spanning-tree,kotel,done,10.774,7.806,4,14202,11866,2525,16727,16/16,report pass / full pass
+spanning-tree,opencode,done,74.437,70.023,2,39367,31259,23661,63028,16/16,report pass / full pass
+spanning-tree,pi,done,18.175,15.408,2,12235,8283,4703,16938,16/16,report pass / full pass
+spanning-tree,qwen-code,done,154.690,151.042,4,146611,105490,46799,193410,16/16,report pass / full pass
+heldout/MacBook,kotel/bfcl/multiple_160,passed,13.776,13.776,3,3109,1999,780,3889,100,1/1 checks
+heldout/MacBook,kotel/gsm8k/1119,passed,14.063,14.063,1,552,424,883,1435,100,1/1 checks
+heldout/MacBook,kotel/bfcl/parallel_multiple_62,failed,20.124,20.124,2,1927,1422,1101,3028,0,malformed result json at byte 109
+heldout/MacBook,kotel/gsm8k/606,passed,17.061,17.061,1,500,439,987,1487,100,1/1 checks
+heldout/MacBook,codex-cli/bfcl/multiple_160,passed,44.209,44.208,3,21611,14750,995,22606,100,1/1 checks
+heldout/MacBook,codex-cli/gsm8k/1119,failed,63.214,63.213,2,13261,11325,595,13856,0,chat reply without result file
+heldout/MacBook,codex-cli/bfcl/parallel_multiple_62,failed,75.683,75.680,3,21663,19286,958,22621,0,malformed result json at byte 109
+heldout/MacBook,codex-cli/gsm8k/606,failed,44.382,44.379,2,13184,11299,706,13890,0,chat reply without result file
+heldout/MacBook,bfcl,complete,153.794,,,,,,,,
+heldout/MacBook,gsm8k,complete,138.721,,,,,,,,
+heldout/MacBook,run,completed,292.531,,,,,,,,
+heldout/PC-1,kotel/bfcl/multiple_160,passed,2.592,2.591,1,973,0,95,1068,100,1/1 checks
+heldout/PC-1,kotel/gsm8k/1119,passed,3.474,3.474,1,575,399,192,767,100,1/1 checks
+heldout/PC-1,kotel/bfcl/parallel_multiple_62,passed,2.300,2.300,1,953,399,139,1092,100,2/2 checks
+heldout/PC-1,kotel/gsm8k/606,passed,3.787,3.786,2,1153,918,209,1362,100,1/1 checks
+heldout/PC-1,codex-cli/bfcl/multiple_160,passed,7.016,7.015,2,20441,10257,133,20574,100,1/1 checks
+heldout/PC-1,codex-cli/gsm8k/1119,passed,9.547,9.546,3,30265,24422,641,30906,100,1/1 checks
+heldout/PC-1,codex-cli/bfcl/parallel_multiple_62,passed,7.429,7.429,2,20415,17939,161,20576,100,2/2 checks
+heldout/PC-1,codex-cli/gsm8k/606,passed,7.142,7.142,2,19542,17482,216,19758,100,1/1 checks
+heldout/PC-1,bfcl,complete,19.339,,,,,,,,
+heldout/PC-1,gsm8k,complete,23.952,,,,,,,,
+heldout/PC-1,run,completed,43.305,,,,,,,,
+331,idle-1,pass,3.073,,,,,,,,0 parts / 70 ms at peer
+331,transfer-1,pass,1.857,,,,,,,,12 parts / 76 ms at peer
+331,transfer-2,pass,3.679,,,,,,,,9 parts / 71 ms at peer
+331,transfer-3,pass,2.501,,,,,,,,12 parts / 78 ms at peer
+331,transfer-4,pass,6.096,,,,,,,,12 parts / 79 ms at peer
+331,transfer-5,pass,2.201,,,,,,,,9 parts / 69 ms at peer
+331,transfer-6,pass,2.197,,,,,,,,12 parts / 74 ms at peer
+331,ready-1,pass,2.175,,,,,,,,0 parts / 71 ms at peer
+331,confirm-1,pass,2.282,,,,,,,,0 parts / 71 ms at peer
+331,confirm-2,pass,2.194,,,,,,,,0 parts / 74 ms at peer
+331,confirm-3,pass,1.876,,,,,,,,0 parts / 72 ms at peer
+isolated CI,Windows previous,pass,0.703,,,,,,,,
+isolated CI,Windows candidate,pass,0.657,,,,,,,,
+isolated CI,Linux previous,pass,0.074,,,,,,,,
+isolated CI,Linux candidate,pass,0.075,,,,,,,,
+331,reopen 1.0.43-preview.330,pass,0.554,,,,,,,,
+331,reopen 1.0.43-preview.331,pass,0.114,,,,,,,,
+331,Windows package,partial,6.420,2.659,2,5403,2541,554,5957,digest match,"counts reported, command body unavailable"
+331,accept,fail,532.090,,,,,,,,
+331,bridge,pass,20.248,,,,,,,,
+331,darwin-arm64,pass,43.407,,,,,,,,
+331,deploy,pass,524.303,,,,,,,,
+331,load,pass,14.595,,,,,,,,
+331,pc,pass,434.833,,,,,,,,
+331,switch,pass,2.919,,,,,,,,
+331,windows-amd64,pass,17.314,,,,,,,,
+heldout,compile,pass,1.748,,,,,,,,
+heldout,mac,pass,293.160,,,,,,,,
+heldout,paired,pass,43.450,,,,,,,,
+window,reconcile,pass,0.576,,,,,,,,
+window,run,pass,6.596,,,,,,,,
+trees,all,fail,14.383,,,,,,,,
+trees,codex-cli,pass,14.299,,,,,,,,
+trees,history,pass,0.276,,,,,,,,
+trees,kotel-score,pass,0.088,,,,,,,,
+trees,kotel,pass,22.883,,,,,,,,
+trees,opencode-score,pass,0.103,,,,,,,,
+trees,opencode,pass,74.482,,,,,,,,
+trees,oracle,pass,0.102,,,,,,,,
+trees,pi-score,pass,0.084,,,,,,,,
+trees,pi,pass,18.225,,,,,,,,
+trees,qwen-code-score,pass,0.096,,,,,,,,
+trees,qwen-code,pass,154.740,,,,,,,,
+trees,remaining,pass,270.710,,,,,,,,
+trees,score-only,pass,0.078,,,,,,,,
+checks,after-builds,pass,51.788,,,,,,,,
+checks,after-race,pass,23.111,,,,,,,,
+checks,after-vet,pass,1.851,,,,,,,,
+checks,builds,pass,45.499,,,,,,,,
+checks,chromium-agent-lifecycle-fix,pass,3.185,,,,,,,,
+checks,chromium-cmds,pass,5.422,,,,,,,,
+checks,chromium-controls-bar,pass,80.441,,,,,,,,
+checks,chromium-controls-fix,fail,20.257,,,,,,,,
+checks,chromium-phase,pass,5.057,,,,,,,,
+checks,chromium-preview,fail,11.210,,,,,,,,
+checks,chromium-repeat,pass,35.269,,,,,,,,
+checks,chromium-status,fail,4.171,,,,,,,,
+checks,chromium-ui,pass,35.332,,,,,,,,
+checks,command-net,pass,21.116,,,,,,,,
+checks,command-race,fail,10.068,,,,,,,,
+checks,command-verified,pass,10.458,,,,,,,,
+checks,cost-after,pass,2.552,,,,,,,,
+checks,cost-before,pass,3.612,,,,,,,,
+checks,full,pass,1093.680,,,,,,,,
+checks,geometry,fail,0.615,,,,,,,,
+checks,native-pipe,pass,6.786,,,,,,,,
+checks,pipe,pass,6.180,,,,,,,,
+checks,reflow,pass,61.957,,,,,,,,
+checks,retina,pass,40.472,,,,,,,,
+checks,status-race,pass,62.627,,,,,,,,
+checks,vet,pass,1.054,,,,,,,,
+checks,webkit-agent-lifecycle-fix,pass,3.604,,,,,,,,
+checks,webkit-cmds,pass,6.054,,,,,,,,
+checks,webkit-controls-bar,pass,87.794,,,,,,,,
+checks,webkit-controls-fix,fail,24.631,,,,,,,,
+checks,webkit-phase,pass,5.753,,,,,,,,
+checks,webkit-repeat,pass,38.617,,,,,,,,
+checks,webkit-ui,pass,38.831,,,,,,,,
+checks,windows-pipe,pass,0.833,,,,,,,,

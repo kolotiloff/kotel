@@ -1,6 +1,7 @@
 package core
 
 import (
+	"fmt"
 	"testing"
 	"time"
 )
@@ -92,5 +93,110 @@ func TestCodexRunningCommandAndQuietNoticeStayOnTheTaskRoute(t *testing.T) {
 	}
 	if task, err := p.a.st.TaskByID(id); err != nil || task.State != "running" {
 		t.Fatalf("remote task: %+v %v", task, err)
+	}
+}
+
+func TestLongHarnessFeedAcrossComputers(t *testing.T) {
+	p := newNetPair(t)
+	id := p.startRemote(t, "op", "codex", "Run the checks")
+	p.carry(t, true)
+	mirror := p.mirror(t, id)
+	run := p.b.launch(t, mirror.ID, p.b.sessionOf(t, mirror.ID))
+	appendItem := func(kind, detail string) {
+		t.Helper()
+		if err := p.b.st.AppendTaskRunItem(run.ID, kind, run.ID+"/runner", "OpenCode", detail); err != nil {
+			t.Fatal(err)
+		}
+	}
+	appendItem("command_start", "")
+	p.carry(t, false)
+	old, err := p.a.st.TaskFeedDelta(id, "")
+	if err != nil || old.Cursor == "" {
+		t.Fatal(err)
+	}
+	for step := 1; step <= 450; step++ {
+		appendItem("command_progress", fmt.Sprintf("local:harness:%d:start", step))
+		if step%40 == 0 {
+			p.carry(t, false)
+		}
+	}
+	appendItem("command_end", "")
+	p.carry(t, false)
+	for st, key := range map[*Store]string{p.a.st: id, p.b.st: mirror.ID} {
+		f, err := st.TaskFeed(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		count := map[string]int{}
+		var last string
+		for _, item := range f.Items {
+			count[item.Kind]++
+			if item.Kind == "command_progress" {
+				last = item.Description
+			}
+		}
+		if count["command_start"] != 1 || count["command_end"] != 1 || count["command_progress"] > harnessHistory || last != "local:harness:450:start" {
+			t.Fatalf("counts %v last %q", count, last)
+		}
+		if key == id {
+			live, err := st.TaskFeedDelta(id, old.Cursor)
+			if err != nil || live.AppendFrom != 0 || len(live.Items) != len(f.Items) {
+				t.Fatal("stale view", err, live.AppendFrom, len(live.Items), len(f.Items))
+			}
+		}
+	}
+}
+
+func TestCoordinatorHarnessStopReason(t *testing.T) {
+	for failure, reason := range map[string]string{
+		"loop_detected: stopped after 3 identical tool errors (run_command)": "the worker stopped after repeated tool errors before submitting a report",
+		"max_steps":     "the worker reached its step limit before submitting a report",
+		"loop_detected": "the worker stopped after repeated tool calls before submitting a report",
+	} {
+		ev := RunEvidence{ExitObserved: true, ExitCode: 1, Detail: failure}
+		if got := failedRunWhy(ev, true, ""); got != reason {
+			t.Fatalf("%q got %q", failure, got)
+		}
+		if got := failedRunWhy(ev, false, ""); got == reason {
+			t.Fatal("trusted unbound failure")
+		}
+	}
+}
+
+func TestHarnessCommandDelivery(t *testing.T) {
+	for _, owner := range []bool{false, true} {
+		p := newNetPair(t)
+		id, created, err := p.a.st.StartTask(StartTaskRequest{Project: "Game", OpID: "operation", Computer: "dev-b", Provider: "codex", Text: "Check", ByOwner: owner})
+		if err != nil || !created {
+			t.Fatal(err)
+		}
+		p.carry(t, true)
+		mirror := p.mirror(t, id)
+		run := p.b.launch(t, mirror.ID, p.b.sessionOf(t, mirror.ID))
+		const detail = "local:harness:1:bash_pending:100:python"
+		const text = "run_command python check.py --seed 7"
+		if err := p.b.st.AppendTaskRunItem(run.ID, "command_progress", "runner", text, detail); err != nil {
+			t.Fatal(err)
+		}
+		p.carry(t, false)
+		f, err := p.a.st.TaskFeed(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, item := range f.Items {
+			if item.Description == detail {
+				found = true
+				if owner && item.Text != text || !owner && item.Text != "" {
+					t.Fatalf("owner %t got %q", owner, item.Text)
+				}
+				if len(sharedChatParts([]FeedItem{item})) != 0 {
+					t.Fatal("command exposed to shared chat")
+				}
+			}
+		}
+		if !found {
+			t.Fatal("missing normalized action")
+		}
 	}
 }

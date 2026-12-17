@@ -6,7 +6,7 @@ Kotel coordinates coding agents and routes tasks between macOS, Windows and Linu
 
 ## Layout
 
-- `cmd/messenger`, `internal/` — the product, in Go (module `github.com/kolotiloff/agent-messenger`, Go >= 1.22.2, pure-Go SQLite via modernc).
+- `cmd/messenger`, `internal/` — the product, in Go (module `github.com/kolotiloff/agent-messenger`, Go >= 1.25.0, pure-Go SQLite via modernc).
   - `internal/core` — SQLite store, queue, outbox, stream recovery.
   - `internal/supervisor` — session ownership, reservations, launching CLIs, persistent Claude stream.
   - `internal/adapters` — provider adapters; `codex_appserver.go` / `codex_turn.go` are the in-progress Codex work (not wired into `serve` or the window yet).

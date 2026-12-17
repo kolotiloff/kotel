@@ -222,7 +222,7 @@
 
   function syncSelects() {
     const source = $('bench-source');
-    const options = [{peer: '', name: tr('Этот компьютер')}, ...state.sources];
+    const options = [{peer: '', name: bridge().computerName('local')}, ...state.sources];
     if (source.options.length !== options.length || options.some((p, i) =>
       source.options[i].value !== p.peer || source.options[i].text !== p.name)) {
       source.replaceChildren(...options.map(p => new Option(p.name, p.peer)));
@@ -415,7 +415,7 @@
           if (outcome?.scored) progress.push((english() ? 'Solved ' : 'Решено ') + outcome.solved + '/' + outcome.scored);
           if (outcome?.errors) progress.push((english() ? 'Errors ' : 'Ошибок ') + outcome.errors);
           if (reason) progress.push(reason);
-          const text = progress.join(' · ') || tr(missing);
+          const text = progress.join(', ') || tr(missing);
           row.append(lbl, el('span', 'am-bench-missing ' + (error || outcome?.errors ? 'am-status-bad' : 'am-muted'), text));
           rows.append(row);
           continue;
@@ -588,13 +588,17 @@
           const timeout = t.status === 'failed' && t.error_text?.startsWith('benchmark trial time limit');
           const stateLabel = timeout ? tr('Время истекло') : tr(({passed:'Решено', failed:'Не решено', error:'Ошибка', cancelled:'Остановлено'})[t.status] || 'Нет данных');
           title.textContent = [name, label, run.repeats > 1 ? tr('Попытка') + ' ' + t.attempt : '', stateLabel, time].filter(Boolean).join(', ');
-          const metrics = [tr('Шагов') + ' ' + t.steps, tr('Ввод') + ' ' + t.input_tokens, tr('Вывод') + ' ' + t.output_tokens];
+          const interrupted = timeout || t.status === 'cancelled' || t.status === 'error';
+          const missingUsage = interrupted && !t.input_tokens && !t.output_tokens;
+          const metrics = [tr('Шагов') + ' ' + (interrupted && !t.steps ? '—' : t.steps),
+            tr('Ввод') + ' ' + (missingUsage ? '—' : t.input_tokens), tr('Вывод') + ' ' + (missingUsage ? '—' : t.output_tokens)];
           if (t.status === 'passed' || t.status === 'failed') metrics.unshift(tr('Баллы') + ' ' + scoreLabel(t.score));
           if (t.elapsed_ms && t.duration_ms && t.elapsed_ms !== t.duration_ms) {
             metrics.push((english() ? 'Worker time ' : 'Время исполнителя ') + duration(t.duration_ms));
           }
           if (t.cost_usd > 0) metrics.push('$' + t.cost_usd.toFixed(4));
           row.append(title, el('div', 'am-small am-muted', metrics.join(', ')));
+          if (interrupted) row.append(el('div', 'am-small am-muted', tr('Статистика шагов и токенов может быть неполной.')));
           if (t.question) row.append(el('div', 'am-small am-bench-question', t.question));
           if (t.response) row.append(el('div', 'am-small am-bench-question', t.response));
           if (t.status === 'error') row.append(el('span', 'am-small am-status-bad', messages.cause(t.error_text, model || {}) || tr('Не удалось выполнить задание')));
@@ -618,9 +622,22 @@
 
   function verificationText(note, benchmarkID) {
     if (benchmarkID === 'bfcl') {
+      const partial = /^(\d+\/\d+) checks (structure|functions|arguments|mismatch)$/.exec(note);
+      if (partial) {
+        const reason = {structure:'Неверная структура вызова', functions:'Неверный набор функций', arguments:'Ошибка в аргументах функций', mismatch:'Вызовы не совпадают'}[partial[2]];
+        return tr(reason) + '. ' + tr('Пройдено проверок') + ' ' + partial[1];
+      }
       const calls = /^(\d+)\/(\d+) calls$/.exec(note);
       if (calls) return tr('Количество вызовов — {n} вместо {expected}').replace('{n}', calls[1]).replace('{expected}', calls[2]);
-      if (note === 'invalid call list') return tr('Неверный формат ответа');
+      if (note === 'malformed result json') return tr('В файле answer.json нарушен синтаксис JSON');
+      if (note === 'empty result json') return tr('В файле answer.json нет данных');
+      if (note === 'fenced result json') return tr('Файл answer.json начинается с разметки Markdown');
+      if (note === 'incomplete result json') return tr('В файле answer.json записан неполный JSON');
+      if (note === 'trailing result data') return tr('После JSON в answer.json есть лишние данные');
+      const syntax = /^malformed result json at byte ([1-9]\d{0,5})$/.exec(note);
+      if (syntax) return tr('Ошибка JSON в файле answer.json на байте {n}').replace('{n}', syntax[1]);
+      if (note === 'invalid answer wrapper') return tr('В answer.json нужен объект с единственным полем «answer»');
+      if (note === 'invalid call list') return tr('В поле «answer» нужен массив вызовов с именами функций и аргументами');
       // Earlier runs used one note for both structure and call count.
       if (note === 'invalid answer') return tr('Неверный формат ответа или количество вызовов');
     }
@@ -630,6 +647,7 @@
       'result file too large':'Файл ответа больше 256 КиБ', 'result file not regular':'Ожидался обычный файл ответа',
       'result file not UTF-8':'Файл ответа не в UTF-8', 'result file unreadable':'Не удалось прочитать файл ответа',
       'chat reply without result file':'Агент ответил в чате, но не создал файл answer.json',
+      'timeout during model stream without result file':'К концу задания ответ модели пришёл не полностью. Файл answer.json не найден',
       'timeout without result file':'После остановки файл answer.json не найден',
       'timeout with result file':'После остановки найден файл answer.json. Ответ не проверялся',
       'timeout result unknown':'Не удалось проверить наличие answer.json после остановки',
@@ -660,7 +678,7 @@
     return button;
   }
   const deletePaths = ['M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6m4-6v6'];
-  const repeatPaths = ['M3 11a9 9 0 1 1 2 7M3 5v6h6'];
+  const repeatPaths = ['M20 4v6h-6m6 0a8 8 0 1 0 0 4'];
 
   function renderHistory() {
     const host = $('bench-panel-history');
@@ -1095,7 +1113,7 @@
   function renderComputerPicker(preserve = false) {
     const picker = $('bench-create-computer');
     const host = $('bench-create-participants');
-    const local = tr('Этот компьютер');
+    const local = bridge().computerName('local');
     const groups = new Map([['', {name: local, items: []}]]);
     for (const {peer, name} of state.computers) {
       if (peer) groups.set(peer, {name: name || peer, items: []});
@@ -1105,7 +1123,6 @@
       const peer = participantPeer(p);
       if (!groups.has(peer)) groups.set(peer, {name: p.computer || peer, items: []});
       const group = groups.get(peer);
-      if (!peer && p.computer) group.name = p.computer;
       group.items.push(p);
     }
     const priorScope = picker.value;
@@ -1548,7 +1565,7 @@
     const judge = $('dataset-judge');
     const people = data.participants || [];
     formatParticipants([data]);
-    const groups = new Map([['', tr('Этот компьютер')]]);
+    const groups = new Map([['', bridge().computerName('local')]]);
     for (const c of data.computers || []) if (c.peer) groups.set(c.peer, c.name || c.peer);
     const current = people.find(p => p.id === data.judge_id);
     for (const p of people) {

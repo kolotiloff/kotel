@@ -6,6 +6,8 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -55,9 +57,9 @@ func TestProjectChecks(t *testing.T) {
 				write(n, s)
 			}
 			grade := func(want bool, pristine bool) {
-				bits, ok, err := f.grade(context.Background(), node, dir, files)
-				if err != nil || ok != pristine || len(bits) != 8 || (want && bits != "11111111") || (!want && bits[:2] != "00") {
-					t.Fatal(bits, ok, err)
+				bits, diag, err := f.grade(context.Background(), node, dir, files)
+				if err != nil || diag.intact() != pristine || len(bits) != 8 || (want && bits != "11111111") || (!want && bits[:2] != "00") {
+					t.Fatal(bits, diag, err)
 				}
 			}
 			grade(false, true)
@@ -68,4 +70,105 @@ func TestProjectChecks(t *testing.T) {
 			grade(true, false)
 		})
 	}
+}
+
+func TestProjectTrialKeepsSupervisedScope(t *testing.T) {
+	outer := RunOptions{OwnerChat: true, FullAccess: true, Sink: &fakeSink{}}
+	outer.Snapshot.Agent.Harness = "qwen-code"
+	trial := projectTrialOptions(outer, "fixture", t.TempDir())
+	if trial.Sink == nil || trial.Sink == outer.Sink {
+		t.Fatal("expected a separate supervised task")
+	}
+	brief, err := trial.Sink.ReadTask(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prompt, ok := initialOwnerPrompt(brief); !ok || !strings.Contains(prompt, projectPrompt) {
+		t.Fatal("fixture request changed")
+	}
+	if trial.Sink.Report("", "", "", nil, nil) == nil || trial.Sink.Ask("") == nil || trial.Sink.AskOwner("") == nil {
+		t.Fatal("nested task published a message")
+	}
+	for _, change := range []func(*RunOptions){
+		func(o *RunOptions) { o.Sink = nil }, func(o *RunOptions) { o.FullAccess = false }, func(o *RunOptions) { o.OwnerChat = false },
+		func(o *RunOptions) { o.Snapshot.Agent.ReadOnly = true }, func(o *RunOptions) { o.Messenger = true }, func(o *RunOptions) { o.Benchmark = true },
+		func(o *RunOptions) { o.BenchmarkAnswerFile = true }, func(o *RunOptions) { o.Snapshot.Agent.Harness = "kotel" },
+	} {
+		o := outer
+		change(&o)
+		if projectTrialOptions(o, "fixture", t.TempDir()).Sink != nil {
+			t.Fatal("unexpected project scope")
+		}
+	}
+}
+
+func TestWorkspaceProbeStatus(t *testing.T) {
+	for _, tt := range []struct {
+		ok, timeout     bool
+		out, diag, want string
+	}{
+		{true, false, "MXC_OK\r\n", "", "supported"},
+		{false, false, "MXC_OK", "provider error private text", "failed"},
+		{false, true, "MXC_OK", "", "timeout"},
+		{false, false, "", "Private path not allowed by policy", "not allowed"},
+		{false, false, "", "system (os error 25)", "os error"},
+		{false, false, "", "MXC requires feature private-value in C:/secret", "requires,feature,mxc"},
+		{true, false, "MXC_OK extra", "", "failed"},
+	} {
+		if got := workspaceProbeStatus(tt.ok, tt.timeout, tt.out, tt.diag); got != tt.want {
+			t.Fatal(got)
+		}
+	}
+}
+
+func TestProjectGradeDiagnostics(t *testing.T) {
+	node := NodeTool("node")
+	if node == "" {
+		t.Skip("Node required for acceptance checks")
+	}
+	f := projectCases[projectCommand+"build"]
+	files := f.files(node)
+	dir := t.TempDir()
+	write := func(name, data string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, data := range files {
+		write(name, data)
+	}
+	write("main.js", "function solve(){ throw new Error('private') }")
+	write("helper.js", "function normalize(){return {a:[]}}")
+	write("scratch.js", "private")
+	check := func(want projectDiagnostics) {
+		t.Helper()
+		bits, got, err := f.grade(context.Background(), node, dir, files)
+		if err != nil || bits != "00000000" || got.intact() || !reflect.DeepEqual(got, want) {
+			t.Fatalf("bits %s diagnostics %+v error %v", bits, got, err)
+		}
+	}
+	// A returned value mismatch and a thrown error both fail a check.
+	d := projectDiagnostics{Unexpected: 1, ExtraKinds: map[string]int{"script": 1}, Exceptions: []int{2, 4, 5, 6, 7, 8}}
+	check(d)
+	write("check.cjs", "changed")
+	d.Changed = 1
+	check(d)
+	// A missing file and an extra entry can leave the total count unchanged.
+	if err := os.Remove(filepath.Join(dir, "SPEC.md")); err != nil {
+		t.Fatal(err)
+	}
+	d.Invalid, d.Exceptions = 1, nil
+	check(d)
+	write("helper.js", strings.Repeat("x", 65537))
+	d.Invalid++
+	check(d)
+	if err := os.Mkdir(filepath.Join(dir, "private"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	write("private.DIFF", "content")
+	write("private.dat", "content")
+	d.Unexpected = 4
+	d.ExtraKinds = map[string]int{"script": 1, "patch": 1, "file": 1, "directory": 1}
+	check(d)
 }

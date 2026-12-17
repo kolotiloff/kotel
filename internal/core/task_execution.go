@@ -82,15 +82,21 @@ func failedRunWhy(ev RunEvidence, identity bool, disposition string) string {
 	case !ev.ExitObserved:
 		return "the agent program's exit was not observed"
 	case !identity && (ev.ExitCode == 0 || disposition != "" || strings.Contains(ev.Detail, "two conversation")):
-		return "the agent answered in a different conversation than the one Messenger started, so its result cannot be trusted"
+		return "the agent answered in a different conversation than the one Kotel started, so its result cannot be trusted"
+	case identity && disposition == "" && (ev.Detail == "max_steps" || strings.HasPrefix(ev.Detail, "max_steps: ")):
+		return "the worker reached its step limit before submitting a report"
+	case identity && disposition == "" && strings.HasPrefix(ev.Detail, "loop_detected: stopped after ") && strings.Contains(ev.Detail, " identical tool errors ("):
+		return "the worker stopped after repeated tool errors before submitting a report"
+	case identity && disposition == "" && (ev.Detail == "loop_detected" || strings.HasPrefix(ev.Detail, "loop_detected: ")):
+		return "the worker stopped after repeated tool calls before submitting a report"
 	case ev.ExitCode != 0:
 		return fmt.Sprintf("the agent program stopped with an error (exit code %d)", ev.ExitCode)
 	case !identity:
-		return "the agent answered in a different conversation than the one Messenger started, so its result cannot be trusted"
+		return "the agent answered in a different conversation than the one Kotel started, so its result cannot be trusted"
 	case !ev.ProviderOK:
 		return "the agent did not report a successful end of its work; it may have crashed or been stopped"
 	case disposition == "":
-		return "the worker ended without sending its report or a question through Messenger (report, ask or ask_owner were never called); with the owner's consent continue_task asks the same conversation to send it"
+		return "the worker ended without sending its report or a question through Kotel (report, ask or ask_owner were never called); with the owner's consent continue_task asks the same conversation to send it"
 	}
 	return "the run was not accepted"
 }
@@ -205,9 +211,23 @@ func beginTaskRunTx(machine, tx *sql.Tx, r *TaskRun, t *Task, reservation string
 	// asked for now: it takes the agent's current «Любые команды», so
 	// turning it on helps a task started before (T-056). Without the
 	// agent row the task keeps what it had.
-	if t.RequestedAccess != "" || r.Kind == "answer" || r.Kind == "continue" || r.Kind == "note" {
+	if t.AgentHost() != "" || t.RequestedAccess != "" || r.Kind == "answer" || r.Kind == "continue" || r.Kind == "note" {
 		var full int
-		err := machine.QueryRow(`SELECT full_access FROM computer_agents WHERE computer=? AND provider=?`, t.Computer, t.Provider).Scan(&full)
+		var err error
+		if t.AgentHost() != "" {
+			granted, paused, profile, readErr := workspacePolicy(machine, t.Computer, t.Provider)
+			if readErr != nil {
+				return readErr
+			}
+			if paused || t.Profile != profile {
+				t.TeamRefusal = "Разрешения на компьютере проекта изменились. Создайте новую задачу."
+			}
+			if granted && profile == "worker" && !paused {
+				full = 1
+			}
+		} else {
+			err = machine.QueryRow(`SELECT full_access FROM computer_agents WHERE computer=? AND provider=?`, t.Computer, t.Provider).Scan(&full)
+		}
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}

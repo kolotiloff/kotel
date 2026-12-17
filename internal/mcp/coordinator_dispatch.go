@@ -82,7 +82,7 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 	case "review_task":
 		return nil, errors.New("review_task was retired; continue with the normal task workflow")
 	case "list_agents":
-		out, err := c.store.ProjectAgents(c.project)
+		out, _, err := c.projectAgents(ctx)
 		if err == nil {
 			c.addNewestRelease(out)
 		}
@@ -105,6 +105,7 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 			Text             string `json:"text"`
 			Title            string `json:"title"`
 			Computer         string `json:"computer"`
+			AgentComputer    string `json:"agent_computer"`
 			Model            string `json:"model"`
 			SenderModel      string `json:"coordinator_model"`
 			Lock             string `json:"lock"`
@@ -123,12 +124,19 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 			return nil, err
 		}
 		a.Agent = adapters.ProviderID(a.Agent)
+		if a.AgentComputer != "" {
+			workspace, host, err := c.workspaceRoute(ctx, a.Computer, a.AgentComputer)
+			if err != nil {
+				return nil, err
+			}
+			a.Computer, a.AgentComputer = workspace, host
+		}
 		queuedBehind, err := c.checkMachineDispatch(a.Computer, a.OverrideHold, a.Parallel)
 		if err != nil {
 			return nil, err
 		}
 		sender := c.messageSender(a.SenderModel)
-		id, created, err := c.store.StartTask(core.StartTaskRequest{Project: c.project, Access: a.Access, OpID: a.OpID, Computer: a.Computer, Provider: a.Agent, Title: a.Title, Text: a.Text, Model: a.Model, Lock: a.Lock, SenderAgent: sender.Agent, SenderModel: sender.Model})
+		id, created, err := c.store.StartTask(core.StartTaskRequest{Project: c.project, AgentComputer: a.AgentComputer, Access: a.Access, OpID: a.OpID, Computer: a.Computer, Provider: a.Agent, Title: a.Title, Text: a.Text, Model: a.Model, Lock: a.Lock, SenderAgent: sender.Agent, SenderModel: sender.Model})
 		if err != nil {
 			return nil, err
 		}

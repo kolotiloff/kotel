@@ -58,7 +58,7 @@ func TestStageNodeTools(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(filepath.Dir(node), "extra")); !os.IsNotExist(err) {
 		t.Fatal("unexpected extra file", err)
 	}
-	n, m, err := harnessNodeTools(ctx, root, func(int64, int64, string) { t.Fatal("second download") })
+	n, m, err := harnessNodeTools(ctx, root, "pi", func(int64, int64, string) { t.Fatal("second download") })
 	if err != nil || node != n || npm != m {
 		t.Fatal(n, m, err)
 	}
@@ -73,6 +73,30 @@ func TestNodeArchivePins(t *testing.T) {
 			if len(d) != 64 || strings.Trim(d, "0123456789abcdef") != "" {
 				t.Fatal(osname, arch, d)
 			}
+		}
+	}
+}
+
+func TestPiSystemNodeCompatibility(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell fixture")
+	}
+	root := t.TempDir()
+	node := filepath.Join(root, "node")
+	for _, tc := range []struct {
+		output string
+		ok     bool
+	}{
+		{"v20.12.2", false}, {"v22.18.9", false}, {"v22.19.0", true}, {"v24.24.0", true}, {"unknown", false},
+	} {
+		if err := os.WriteFile(node, []byte("#!/bin/sh\n[ \"$1\" = --version ] || exit 1\necho "+tc.output+"\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if compatibleHarnessNode(context.Background(), "pi", node, root) != tc.ok {
+			t.Errorf("unexpected compatibility for %s", tc.output)
+		}
+		if !compatibleHarnessNode(context.Background(), "qwen-code", node, root) {
+			t.Fatal("Pi requirement applied to another harness")
 		}
 	}
 }

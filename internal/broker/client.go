@@ -15,6 +15,7 @@ import (
 	"net"
 	"net/http"
 	"regexp"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -47,7 +48,7 @@ func (i Invitation) String() string {
 // ParseInvitation reads an invitation code.
 func ParseInvitation(code string) (Invitation, error) {
 	var i Invitation
-	bad := errors.New("это не приглашение Messenger: скопируйте код целиком")
+	bad := errors.New("это не приглашение Kotel: скопируйте код целиком")
 	rest, ok := strings.CutPrefix(strings.TrimSpace(code), InvitePrefix)
 	if !ok || rest == "" || len(rest) > 1024 {
 		return i, bad
@@ -159,7 +160,13 @@ func call(ctx context.Context, client *http.Client, method, address, path, key s
 		return resp.StatusCode, fmt.Errorf("сервер %s ответил перенаправлением (код %d); оно не выполняется", address, resp.StatusCode)
 	}
 	if out != nil && resp.StatusCode == http.StatusOK {
-		if err := json.NewDecoder(io.LimitReader(resp.Body, maxResponse)).Decode(out); err != nil {
+		body := &io.LimitedReader{R: resp.Body, N: maxResponse}
+		if err := json.NewDecoder(body).Decode(out); err != nil {
+			// Only a lost presence reply permits a separate read-only check.
+			// Invalid JSON and reaching our own size limit remain protocol errors.
+			if path == "/v1/presence" && body.N > 0 && lostPresenceReply(err) {
+				return resp.StatusCode, io.ErrUnexpectedEOF
+			}
 			return resp.StatusCode, errors.New("сервер ответил непонятно")
 		}
 	}
@@ -207,7 +214,7 @@ func identify(ctx context.Context, client *http.Client, address, expected string
 		return err
 	}
 	if code != http.StatusOK {
-		return errors.New("по этому адресу отвечает не сервер Messenger")
+		return errors.New("по этому адресу отвечает не сервер Kotel")
 	}
 	if h.BrokerID != expected {
 		return ErrIdentity
@@ -297,6 +304,17 @@ func Report(ctx context.Context, c Connection, p Presence) ([]Peer, error) {
 	return out.Peers, nil
 }
 
+func lostPresenceReply(err error) bool {
+	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || isConnectionReset(err)
+}
+
+func isConnectionReset(err error) bool {
+	// Go's portable ECONNRESET constant on Windows is distinct from
+	// the Winsock error delivered by the network stack.
+	const wsaConnReset = syscall.Errno(10054)
+	return errors.Is(err, syscall.ECONNRESET) || (runtime.GOOS == "windows" && errors.Is(err, wsaConnReset))
+}
+
 func reportRoster(ctx context.Context, c Connection, p Presence) (rosterResponse, error) {
 	var out rosterResponse
 	code, err := call(ctx, pinnedClient(c.Fingerprint), http.MethodPost, c.Address, "/v1/presence", c.DeviceKey, p, &out)
@@ -321,8 +339,12 @@ func reportRoster(ctx context.Context, c Connection, p Presence) (rosterResponse
 // SendMessage stores a message for another computer of the broker. It is
 // safe to send the same opID again after a lost answer.
 func SendMessage(ctx context.Context, c Connection, to, opID string, body []byte) error {
+	return sendMessageWith(ctx, pinnedClient(c.Fingerprint), c, to, opID, body)
+}
+
+func sendMessageWith(ctx context.Context, client *http.Client, c Connection, to, opID string, body []byte) error {
 	var fail apiError
-	code, err := call(ctx, pinnedClient(c.Fingerprint), http.MethodPost, c.Address, "/v1/send", c.DeviceKey, sendRequest{To: to, OpID: opID, Body: json.RawMessage(body)}, &fail)
+	code, err := call(ctx, client, http.MethodPost, c.Address, "/v1/send", c.DeviceKey, sendRequest{To: to, OpID: opID, Body: json.RawMessage(body)}, &fail)
 	if err != nil {
 		return err
 	}

@@ -1,19 +1,12 @@
 package localagent
 
 import (
-	"bufio"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
-	"time"
 
-	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
 )
 
@@ -79,9 +72,14 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 		return fail(err)
 	}
 	defer os.RemoveAll(home)
-	title := HarnessPackages[agent.Harness].Name + " " + version
+	adapter := HarnessPackages[agent.Harness]
+	title := adapter.Name + " " + version
 	call := fmt.Sprintf("harness-%d", len(history))
-	monitor := &harnessMonitor{call: call, title: title, model: model, metrics: newSessionMetrics(prevSteps), emit: emit, journal: j, window: opts.Snapshot.Endpoint.ContextWindow, workspace: opts.Workspace}
+	monitor := &harnessMonitor{adapter: adapter, call: call, title: title, model: model, metrics: newSessionMetrics(prevSteps), emit: emit, journal: j, window: opts.Snapshot.Endpoint.ContextWindow, workspace: opts.Workspace}
+	monitor.ownerCommands = opts.OwnerChat && !opts.Benchmark && !opts.Messenger
+	if adapter.replyObserver != nil && !opts.Benchmark {
+		monitor.newReplyObserver = adapter.replyObserver(opts)
+	}
 	// A benchmark cannot safely resubmit a failed model request. Stop the
 	// CLI's own retry loop without cancelling the parent trial or its peers.
 	processCtx := ctx
@@ -123,7 +121,7 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 	emit(Event{Type: "command_start", Title: call, Text: title, Model: model})
 	var stderr harnessDiagnostics
 	cmd.Stderr = &stderr
-	// Qwen Code 0.30 stops reading an empty pipe after 500 ms. Give the CLI
+	// Some CLIs stop reading an empty pipe after 500 ms. Give the CLI
 	// stdin immediately and hold its HTTP requests until discovery completes.
 	var lookupErr error
 	if paired {
@@ -132,6 +130,10 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 			id, err := NewOpenAIClient(endpoint).RuntimeModel(processCtx, endpoint, model)
 			if err != nil || id == "" || strings.ContainsAny(id, "\x00\r\n") || processCtx.Err() != nil {
 				lookupErr = errors.New("Не удалось определить загруженную модель NInfer")
+				var failure modelHTTPFailure
+				if errors.As(err, &failure) {
+					lookupErr = failure
+				}
 				abort(lookupErr)
 				return
 			}
@@ -148,8 +150,17 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 	stop()
 	monitor.mu.Lock()
 	defer monitor.mu.Unlock()
+	// Some CLIs run their own tools outside model requests. Keep those
+	// confirmations when there is no corresponding proxy observation.
+	for _, tool := range monitor.earlyTools {
+		monitor.complete(tool.step, 0, tool.action, tool.elapsed)
+	}
+	if probe, ok := adapter.harnessAdapter.(shellProbe); ok && !opts.Benchmark && ctx.Err() == nil {
+		monitor.diagnoseShell(func() string { return probe.shellReadiness(ctx, opts, cliModel, bin) })
+	}
 	// The CLI can exit before reporting its final turn count. Keep the
 	// same observed requests as the step timeline, including on failure.
+	r.StreamTimedOut = monitor.interruptedStream
 	r.Steps = monitor.calls
 	if r.Steps == 0 {
 		r.Steps = answer.Steps
@@ -177,6 +188,8 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 	}
 	if monitor.usage.PromptTokens > 0 || monitor.usage.CompletionTokens > 0 {
 		r.Usage = monitor.usage
+	} else if answer.Usage.PromptTokens > 0 || answer.Usage.CompletionTokens > 0 {
+		r.Usage = answer.Usage
 	}
 	if problem, ok := context.Cause(processCtx).(harnessProblem); ok && ctx.Err() == nil {
 		return failCommand(fmt.Errorf("%s — %s", title, problem))
@@ -212,8 +225,18 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 		return failCommand(fmt.Errorf("%s — %s", title, reason))
 	}
 	text, usage := answer.Text, answer.Usage
+	if monitor.lastReply && monitor.correctReply != nil {
+		text = monitor.correctReply(text)
+	}
 	if r.Usage.PromptTokens > 0 || r.Usage.CompletionTokens > 0 {
 		usage = r.Usage
+	}
+	var images []string
+	if reportAttachments(opts) {
+		text, images, err = splitHarnessImages(text)
+		if err != nil {
+			return failCommand(err)
+		}
 	}
 	if err := j.append(
 		JournalEntry{Kind: "message", Message: &Message{Role: "assistant", Content: text}},
@@ -223,7 +246,7 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 	}
 	emit(Event{Type: "command_end", Title: call, Text: title, Model: model})
 	if opts.Sink != nil && !opts.OwnerChat {
-		if err := opts.Sink.Report(text, "", "", nil); err != nil {
+		if err := opts.Sink.Report(text, "", "", nil, images); err != nil {
 			return fail(err)
 		}
 	}
@@ -232,471 +255,4 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 	r.FinalText = text
 	emit(Event{Type: "completed", Model: model, Text: text, Usage: &usage})
 	return r, nil
-}
-
-func datasetHarness(opts RunOptions) bool {
-	return opts.Benchmark && opts.BenchmarkAnswerFile && opts.FullAccess && !opts.Messenger && !opts.Snapshot.Agent.ReadOnly
-}
-
-// Older installed CLIs keep their original command line and configuration.
-func compactDatasetHarness(opts RunOptions, minimum string) bool {
-	order, known := buildinfo.CompareVersions(opts.HarnessVersion, minimum)
-	return datasetHarness(opts) && known && order >= 0
-}
-
-// Keep the current request separate from previous JSON messages. Each
-// invocation runs in an isolated home, so the CLI needs the previous turns.
-func externalPrompt(opts RunOptions, history []Message, user string) (string, error) {
-	var b strings.Builder
-	if instructions := strings.TrimSpace(opts.Snapshot.Agent.Instructions); instructions != "" {
-		b.WriteString(instructions + "\n")
-	}
-	if datasetHarness(opts) {
-		tool := "write"
-		switch opts.Snapshot.Agent.Harness {
-		case "opencode":
-			user = "Create exactly one file named answer.json in the current working directory. The exercise below specifies its contents.\n<exercise>\n" + user +
-				"\n</exercise>\nUse the write tool now. Put the absolute path to answer.json in filePath and the serialized JSON object in content. Do not answer with JSON in chat. After the write succeeds reply only Done."
-		case "qwen-code":
-			tool = "write_file"
-			// This CLI requires absolute paths. Refer to the directory it
-			// already knows without adding a host path to the exercise.
-			user = "Create one file in your current directory. The following describes the file contents.\n<exercise>\n" + user +
-				"\n</exercise>\nUse your write_file tool now. Set file_path to the absolute path of answer.json in the current working directory. Set content to the serialized JSON string. Do not return the JSON in chat. After writing the file reply only Done."
-		}
-		b.WriteString("Submit the requested JSON by calling the " + tool + " tool to create answer.json in the current working directory. Use the exact directory from your environment. A chat reply alone is not a submission. After the write succeeds, reply briefly.\n")
-	}
-	if (opts.Snapshot.Agent.Harness == "qwen-code" || opts.OwnerChat) && !opts.Benchmark && !opts.Messenger {
-		// Keep safe mode. Describe project skills as files within the workspace,
-		// without importing configuration, hooks or user-global directories.
-		if skills := projectSkillPrompt(opts.Workspace); skills != "" {
-			b.WriteString(skills + "\n")
-		}
-	}
-	if opts.OwnerChat && !opts.Benchmark && !opts.Messenger {
-		if opts.Snapshot.Agent.Harness == "qwen-code" {
-			b.WriteString(qwenPathHint(opts.Snapshot.Endpoint.Mode, filepath.ToSlash(opts.Workspace)))
-		} else {
-			b.WriteString("Use the current working directory as the project root. Pass relative paths to file tools. Do not invent an absolute path. ")
-		}
-		b.WriteString("Follow the owner's output format. Omit tool-added line numbers when quoting file contents.\n")
-	}
-	if len(history) > 0 {
-		prior, err := json.Marshal(history)
-		if err != nil {
-			return "", err
-		}
-		b.WriteString("Previous conversation for context only:\n")
-		b.Write(prior)
-		b.WriteString("\nRespond to the current request. Follow the latest follow_up, answer or owner_notes.\n")
-	}
-	b.WriteString(user)
-	return b.String(), nil
-}
-
-// A drive path with forward slashes can be copied into tool JSON without
-// backslash escapes. Only give the extra prefix to a local managed server.
-func qwenPathHint(mode, dir string) string {
-	if mode == EndpointModeManaged && len(dir) >= 3 && dir[1:3] == ":/" && !strings.ContainsAny(dir, "\r\n") {
-		prefix, _ := json.Marshal(strings.TrimRight(dir, "/") + "/")
-		return "Use absolute paths with forward slashes for Windows file tools. For file_path copy this exact directory prefix and append the requested relative path: " + string(prefix) + ". "
-	}
-	return "File tools require absolute paths. Use the exact current working directory from your environment as the prefix. Never guess a directory. "
-}
-
-func externalCommand(opts RunOptions, model, bin, home string) (*exec.Cmd, error) {
-	ep := opts.Snapshot.Endpoint
-	base := NewOpenAIClient(ep).BaseURL
-	if base == "" || model == "" || strings.ContainsAny(model, "\x00\r\n") {
-		return nil, errors.New("не указан сервер или ID модели")
-	}
-	key := ep.APIKey
-	if key == "" {
-		key = "kotel-local"
-	}
-	// Do not inherit cloud credentials, MCP receipts or user CLI preferences.
-	env := []string{"HOME=" + home, "USERPROFILE=" + home, "XDG_CONFIG_HOME=" + home, "XDG_DATA_HOME=" + home, "XDG_CACHE_HOME=" + home, "APPDATA=" + home, "LOCALAPPDATA=" + home, "NO_COLOR=1", "CI=1", "OPENAI_API_KEY=" + key}
-	for _, name := range []string{"SystemRoot", "WINDIR", "PATHEXT", "ComSpec", "TMP", "TEMP", "TMPDIR", "LANG", "LC_ALL"} {
-		if value := os.Getenv(name); value != "" {
-			env = append(env, name+"="+value)
-		}
-	}
-	args := HarnessProgram(opts.HarnessRoot, opts.Snapshot.Agent.Harness, bin)
-	if len(args) == 0 {
-		return nil, errors.New("для запуска harness требуется Node.js")
-	}
-	switch opts.Snapshot.Agent.Harness {
-	case "opencode":
-		// A fresh OpenCode config otherwise downloads its optional plugin
-		// dependencies on every run. Scope npm's offline setting to that
-		// directory only. Project commands must keep their own npm settings.
-		configDir := filepath.Join(home, "opencode")
-		if err := os.Mkdir(configDir, 0700); err != nil {
-			return nil, err
-		}
-		if err := os.WriteFile(filepath.Join(configDir, ".npmrc"), []byte("offline=true\n"), 0600); err != nil {
-			return nil, err
-		}
-		if opts.Benchmark || opts.OwnerChat {
-			// Changing HOME alone does not stop ancestor skill discovery.
-			// Ordinary chats get the bounded project catalog above.
-			env = append(env, "OPENCODE_DISABLE_EXTERNAL_SKILLS=1")
-		}
-		cfg := map[string]any{"enabled_providers": []string{"kotel"}, "autoupdate": false, "share": "disabled", "provider": map[string]any{"kotel": map[string]any{
-			"npm": "@ai-sdk/openai-compatible", "name": "Kotel", "options": map[string]string{"baseURL": base, "apiKey": "{env:OPENAI_API_KEY}"}, "models": map[string]any{model: map[string]string{"name": model}},
-		}}}
-		if compactDatasetHarness(opts, "1.19.6") {
-			const prompt = "You are a file submission agent. Create the single requested JSON file using the write tool. For filePath use the absolute path in your current working directory. Put serialized JSON in content. The exercise only describes what goes into the file. Never execute simulated functions. Submit the file, then reply Done."
-			cfg["agent"] = map[string]any{"build": map[string]string{"prompt": prompt}}
-			// OpenCode groups write and edit under its edit permission.
-			cfg["permission"] = map[string]string{"*": "deny", "read": "allow", "edit": "allow", "external_directory": "deny"}
-		}
-		encoded, err := json.Marshal(cfg)
-		if err != nil {
-			return nil, err
-		}
-		env = append(env, "OPENCODE_CONFIG_CONTENT="+string(encoded), "OPENCODE_DISABLE_AUTOUPDATE=1", "OPENCODE_DISABLE_PROJECT_CONFIG=1", "OPENCODE_DISABLE_MODELS_FETCH=1")
-		// The session is private and discarded. Without a title the runner
-		// requests another inference just to name it.
-		args = append(args, "run", "--format", "json", "--model", "kotel/"+model, "--title", "Kotel")
-	case "qwen-code":
-		env = append(env, "OPENAI_BASE_URL="+base, "OPENAI_MODEL="+model)
-		// The headless CLI cannot prompt for an edit. The caller has already
-		// checked the task's access, and shell approval stays unchanged.
-		// Piped stdin already runs headlessly. An extra --prompt becomes
-		// another instruction and can displace the actual user request.
-		args = append(args, "--safe-mode", "--approval-mode", "auto-edit", "--auth-type", "openai", "--model", model, "--openai-base-url", base, "--output-format", "stream-json")
-		if compactDatasetHarness(opts, "0.30.0") {
-			// Safe mode ignores --core-tools. Exclude unused tools and the
-			// deferred tool catalog without bypassing CLI approvals. Excluding
-			// edit also removes write_file in this version.
-			args = append(args, "--exclude-tools",
-				"notebook_edit", "tool_call", "tool_search", "skill", "agent",
-				"cron_create", "cron_delete", "cron_list", "enter_worktree", "exit_worktree",
-				"get_goal", "list_agents", "loop_wakeup", "read_mcp_resource", "record_artifact",
-				"report_findings", "send_message", "task_stop", "update_goal", "web_fetch",
-				"zoom_image", "glob", "grep_search", "run_shell_command", "write_todo", "todo_write")
-		}
-	default:
-		return nil, errors.New("неизвестный harness")
-	}
-	cmd := exec.Command(args[0], args[1:]...)
-	cmd.Dir = opts.Workspace
-	cmd.Env = append(env, "PATH="+filepath.Dir(args[0])+string(os.PathListSeparator)+os.Getenv("PATH"))
-	cmd.WaitDelay = 2 * time.Second
-	return cmd, nil
-}
-
-type harnessAnswer struct {
-	Text  string
-	Steps int
-	Usage UsageMetrics
-}
-
-// Let os/exec own the pipe so WaitDelay also bounds inherited stdout.
-// Parse the stream concurrently. Closing the reader on failure also unblocks
-// the copier in os/exec. Always join the reader, including on a failed start.
-func runHarnessProcess(ctx context.Context, cmd *exec.Cmd, id string, progress func(int, string, time.Duration)) (answer harnessAnswer, readErr, waitErr error) {
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	reader, writer := io.Pipe()
-	cmd.Stdout = writer
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		defer reader.Close()
-		answer, readErr = readHarnessOutput(reader, id, progress)
-		if readErr != nil {
-			cancel()
-		}
-	}()
-	waitErr = platform.RunChildGroup(ctx, cmd)
-	_ = writer.Close()
-	<-done
-	return
-}
-
-// Only locally assigned descriptions and numeric status codes may leave
-// the parser. Provider messages, stderr and HTTP bodies can contain secrets.
-type harnessProblem string
-
-const incompleteAnswer harnessProblem = "Ответ прервался до завершения работы"
-
-func (p harnessProblem) Error() string { return string(p) }
-
-func harnessFailure(readErr, waitErr error) string {
-	var problem harnessProblem
-	if errors.As(readErr, &problem) && problem != incompleteAnswer {
-		return problem.Error()
-	}
-	var exit *exec.ExitError
-	if errors.As(waitErr, &exit) && exit.ExitCode() > 0 {
-		return fmt.Sprintf("Программа завершилась с кодом %d без подтверждённого ответа", exit.ExitCode())
-	}
-	if problem == incompleteAnswer {
-		return "Ответ прервался до завершения работы. Проверьте последний шаг и доступность модели"
-	}
-	if problem != "" {
-		return problem.Error()
-	}
-	return "Не удалось подтвердить ответ"
-}
-
-func harnessAction(tool string) string {
-	switch tool {
-	case "read", "edit", "write", "grep", "glob", "bash", "list", "skill":
-		return tool
-	case "tool_search":
-		return "lookup"
-	case "read_file", "read_many_files":
-		return "read"
-	case "write_file":
-		return "write"
-	case "apply_patch", "edit_file", "replace":
-		return "edit"
-	case "list_directory":
-		return "list"
-	case "grep_search", "search_file_content":
-		return "grep"
-	case "run_shell_command":
-		return "bash"
-	}
-	return "tool"
-}
-
-// Streamed assistant messages declare tools. Only a corresponding user
-// tool_result is evidence that the call finished. Keep the untrusted payload
-// out of progress descriptions, including paths, tool IDs and provider text.
-type pendingHarnessCall struct {
-	action string
-	start  time.Time
-}
-type harnessCalls struct {
-	step    int
-	pending map[string]pendingHarnessCall
-}
-
-func (h *harnessCalls) observe(kind, subtype string, raw json.RawMessage, progress func(int, string, time.Duration)) {
-	if progress == nil {
-		return
-	}
-	if kind == "system" && subtype == "init" && h.step == 0 {
-		h.step = 1
-		progress(h.step, "start", 0)
-		return
-	}
-	if kind != "assistant" && kind != "user" {
-		return
-	}
-	var msg struct {
-		Content []struct {
-			Type, ID, Name string
-			Input          json.RawMessage
-			ToolUseID      string `json:"tool_use_id"`
-			IsError        bool   `json:"is_error"`
-		}
-	}
-	if json.Unmarshal(raw, &msg) != nil {
-		return
-	}
-	if h.step == 0 {
-		h.step = 1
-	}
-	for _, part := range msg.Content {
-		if kind == "assistant" && part.Type == "tool_use" && part.ID != "" && len(h.pending) < 128 {
-			if h.pending == nil {
-				h.pending = make(map[string]pendingHarnessCall)
-			}
-			name := part.Name
-			if name == "tool_call" {
-				// Deferred tools have their actual name inside the wrapper.
-				var call struct{ Name string }
-				if json.Unmarshal(part.Input, &call) == nil {
-					name = call.Name
-				}
-			}
-			h.pending[part.ID] = pendingHarnessCall{harnessAction(name), time.Now()}
-		}
-		if kind == "user" && part.Type == "tool_result" {
-			call, found := h.pending[part.ToolUseID]
-			if !found {
-				continue
-			}
-			delete(h.pending, part.ToolUseID)
-			action := call.action
-			if part.IsError {
-				action += "_error"
-			}
-			progress(h.step, action, time.Since(call.start))
-			if len(h.pending) == 0 {
-				h.step++
-				progress(h.step, "start", 0)
-			}
-		}
-	}
-}
-
-func harnessOutput(reader io.Reader, id string) (harnessAnswer, error) {
-	return readHarnessOutput(reader, id, nil)
-}
-
-func readHarnessOutput(reader io.Reader, id string, progress func(int, string, time.Duration)) (harnessAnswer, error) {
-	var text strings.Builder
-	complete := false
-	var result harnessAnswer
-	var calls harnessCalls
-	usage := &result.Usage
-	limited := &io.LimitedReader{R: reader, N: (16 << 20) + 1}
-	scan := bufio.NewScanner(limited)
-	scan.Buffer(make([]byte, 64<<10), 4<<20)
-	for scan.Scan() {
-		var ev struct {
-			Type, Result, Subtype string
-			IsError               bool `json:"is_error"`
-			Turns                 int  `json:"num_turns"`
-			Error                 json.RawMessage
-			Message               json.RawMessage
-			Part                  struct {
-				Text, Reason, Tool string
-				State              struct {
-					Status string
-					Time   struct{ Start, End int64 }
-				}
-				Tokens struct {
-					Input, Output int64
-					Cache         struct{ Read, Write int64 }
-				}
-			}
-			Usage struct {
-				Input  int64 `json:"input_tokens"`
-				Output int64 `json:"output_tokens"`
-				Cached int64 `json:"cache_read_input_tokens"`
-			}
-		}
-		if json.Unmarshal(scan.Bytes(), &ev) != nil {
-			if strings.TrimSpace(scan.Text()) == "" {
-				continue
-			}
-			return harnessAnswer{}, harnessProblem("Не удалось прочитать формат ответа")
-		}
-		if ev.Type == "" || ev.Type == "error" || ev.IsError {
-			var failure struct {
-				Name string
-				Data struct{ StatusCode int }
-			}
-			_ = json.Unmarshal(ev.Error, &failure)
-			if code := failure.Data.StatusCode; code >= 400 && code <= 599 {
-				return harnessAnswer{}, harnessProblem(fmt.Sprintf("Сервер модели вернул ошибку HTTP %d", code))
-			}
-			switch failure.Name {
-			case "ContextOverflowError":
-				return harnessAnswer{}, harnessProblem("Запрос не поместился в контекст модели")
-			case "ProviderAuthError":
-				return harnessAnswer{}, harnessProblem("Сервер модели отклонил авторизацию")
-			case "APIError":
-				return harnessAnswer{}, harnessProblem("Не удалось получить ответ от сервера модели")
-			}
-			return harnessAnswer{}, harnessProblem("Агент сообщил об ошибке при выполнении задания")
-		}
-		if complete && (ev.Type == "step_finish" || ev.Type == "result" || ev.Type == "step_start" || ev.Type == "text" || ev.Type == "assistant" || ev.Type == "tool_use") {
-			return harnessAnswer{}, harnessProblem("Получено несколько завершений одного ответа")
-		}
-		if id == "opencode" {
-			switch ev.Type {
-			case "step_start":
-				text.Reset()
-				if progress != nil {
-					progress(result.Steps+1, "start", 0)
-				}
-			case "tool_use":
-				if progress != nil {
-					action := harnessAction(ev.Part.Tool)
-					var elapsed time.Duration
-					if span := ev.Part.State.Time; span.Start > 0 && span.End > span.Start && span.End-span.Start <= 86400000 {
-						elapsed = time.Duration(span.End-span.Start) * time.Millisecond
-					}
-					switch ev.Part.State.Status {
-					case "completed":
-						progress(result.Steps+1, action, elapsed)
-					case "error":
-						progress(result.Steps+1, action+"_error", elapsed)
-					}
-				}
-			case "text":
-				text.WriteString(ev.Part.Text)
-			case "step_finish":
-				result.Steps++
-				switch ev.Part.Reason {
-				case "stop", "":
-					complete = true
-				case "length":
-					return harnessAnswer{}, harnessProblem("Модель исчерпала лимит токенов ответа")
-				case "tool-calls":
-					complete = false
-					text.Reset()
-				default:
-					return harnessAnswer{}, harnessProblem("Модель не завершила шаг")
-				}
-				// This runner reports uncached input separately. The shared
-				// prompt count includes both reads and writes to the cache.
-				tok := ev.Part.Tokens
-				usage.PromptTokens += tok.Input + tok.Cache.Read + tok.Cache.Write
-				usage.CachedTokens += tok.Cache.Read
-				usage.CompletionTokens += tok.Output
-			}
-		} else if id == "qwen-code" {
-			if ev.Type != "result" {
-				if !complete {
-					calls.observe(ev.Type, ev.Subtype, ev.Message, progress)
-				}
-				continue
-			}
-			if ev.Subtype != "" && ev.Subtype != "success" {
-				return harnessAnswer{}, harnessProblem("Агент сообщил об ошибке при выполнении задания")
-			}
-			complete = true
-			result.Steps = ev.Turns
-			text.Reset()
-			text.WriteString(ev.Result)
-			// The result event already includes cache reads in input_tokens.
-			usage.PromptTokens, usage.CompletionTokens = ev.Usage.Input, ev.Usage.Output
-			usage.CachedTokens = ev.Usage.Cached
-		}
-		if text.Len() > 1<<20 {
-			return harnessAnswer{}, harnessProblem("Ответ превысил допустимый размер")
-		}
-	}
-	if err := scan.Err(); err != nil {
-		return harnessAnswer{}, err
-	}
-	if limited.N == 0 {
-		return harnessAnswer{}, harnessProblem("Поток данных превысил допустимый размер")
-	}
-	if !complete {
-		return harnessAnswer{}, incompleteAnswer
-	}
-	result.Text = strings.TrimSpace(text.String())
-	if result.Text == "" {
-		return harnessAnswer{}, harnessProblem("Модель вернула пустой ответ")
-	}
-	return result, nil
-}
-
-// Keep fixed diagnostic categories only. Child stderr can contain credentials,
-// project contents and provider payloads.
-type harnessDiagnostics struct{ problem harnessProblem }
-
-func (d *harnessDiagnostics) Write(p []byte) (int, error) {
-	if d.problem == "" {
-		line := strings.ToLower(string(p))
-		switch {
-		case strings.Contains(line, "context_length_exceeded"), strings.Contains(line, "contextoverflowerror"):
-			d.problem = "Запрос не поместился в контекст модели"
-		case strings.Contains(line, "econnrefused"), strings.Contains(line, "econnreset"), strings.Contains(line, "socket hang up"):
-			d.problem = "Не удалось подключиться к модели. Проверьте доступность сервера"
-		case strings.Contains(line, "heap out of memory"):
-			d.problem = "Агенту не хватило памяти. Закройте лишние приложения и повторите запуск"
-		}
-	}
-	return len(p), nil
 }

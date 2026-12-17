@@ -81,16 +81,57 @@ func runItemLimit(kind string, seq, visible, deltas, limit int) bool {
 	}
 }
 
+// Long CLI tasks produce several progress records per inference. Retain
+// a moving window without evicting command boundaries, reports or text.
+// Sequence numbers remain monotonic for delivery IDs. Deletion invalidates
+// existing feed cursors, so a reopened and a live window see the same rows.
+const harnessHistory = 320
+
+func itemCounts(tx *sql.Tx, id string, remote bool, kind, description string) (seq, count, visible, deltas int, err error) {
+	table, column := "task_run_items", "run_id"
+	if remote {
+		table, column = "remote_task_items", "task_id"
+	}
+	var progress int
+	const harness = "kind='command_progress' AND description GLOB 'local:harness:*'"
+	err = tx.QueryRow(`SELECT COALESCE(MAX(seq),0), COUNT(*),
+ COUNT(CASE WHEN kind IN ('text','tool') THEN 1 END),
+ COUNT(CASE WHEN kind='text_delta' THEN 1 END),
+ COUNT(CASE WHEN `+harness+` THEN 1 END) FROM `+table+` WHERE `+column+`=?`, id).Scan(&seq, &count, &visible, &deltas, &progress)
+	if err != nil || progress < harnessHistory || kind != "command_progress" || !strings.HasPrefix(description, "local:harness:") {
+		return
+	}
+	// Prune in batches to avoid a full window refresh on every event.
+	const batch = harnessHistory / 4
+	_, err = tx.Exec(`DELETE FROM `+table+` WHERE `+column+`=? AND seq IN
+ (SELECT seq FROM `+table+` WHERE `+column+`=? AND `+harness+` ORDER BY seq LIMIT ?)`, id, id, batch)
+	count -= batch
+	return
+}
+
 // AppendTaskRunItem stores one sanitized item of a worker's event stream
 // (its text or a tool action) for the window. Items past the bound are
 // dropped; this never affects verification.
 func (s *Store) AppendTaskRunItem(run, kind, title, text, description string) error {
+	return s.appendRunItems(run, kind, title, description, []string{text})
+}
+
+// AppendTaskRunText stores consecutive plain messages in one transaction.
+// Each still has its own sequence number, size limit and delivery record.
+func (s *Store) AppendTaskRunText(run string, texts []string) error {
+	if len(texts) == 0 {
+		return nil
+	}
+	return s.appendRunItems(run, "text", "", "", texts)
+}
+
+func (s *Store) appendRunItems(run, kind, title, description string, texts []string) error {
 	if s.split != nil {
 		project, err := s.storeForRun(run)
 		if err != nil {
 			return err
 		}
-		return project.AppendTaskRunItem(run, kind, title, text, description)
+		return project.appendRunItems(run, kind, title, description, texts)
 	}
 	activity := isRunActivity(kind)
 	if kind != "text" && kind != "tool" && kind != "text_delta" && !activity {
@@ -98,12 +139,12 @@ func (s *Store) AppendTaskRunItem(run, kind, title, text, description string) er
 	}
 	description = clip(strings.Join(strings.Fields(description), " "), 200)
 	return s.tx(func(tx *sql.Tx) error {
-		var seq, n, deltas int
-		if err := tx.QueryRow(`SELECT COALESCE(MAX(seq),0), COUNT(CASE WHEN kind IN ('text','tool') THEN 1 END), COUNT(CASE WHEN kind='text_delta' THEN 1 END) FROM task_run_items WHERE run_id=?`, run).Scan(&seq, &n, &deltas); err != nil {
+		seq, count, n, deltas, err := itemCounts(tx, run, false, kind, description)
+		if err != nil {
 			return err
 		}
 		// Timing records have their own allowance and never displace visible items.
-		if runItemLimit(kind, seq, n, deltas, maxRunItems) {
+		if runItemLimit(kind, count, n, deltas, maxRunItems) {
 			return nil
 		}
 		var task, disposition string
@@ -115,23 +156,41 @@ func (s *Store) AppendTaskRunItem(run, kind, title, text, description string) er
 		if disposition == DispositionReport && (kind == "text" || kind == "text_delta") {
 			description = "after_report"
 		}
-		if _, err := tx.Exec(`INSERT INTO task_run_items(run_id,seq,kind,title,text,description,created_at) VALUES (?,?,?,?,?,?,?)`, run, seq+1, kind, clip(title, 200), clip(text, maxRunItemText), description, now()); err != nil {
-			return err
+		var link taskLinks
+		if !runItemLimit(kind, count, n, deltas, maxForwardedItems) {
+			link, err = taskLink(tx, task)
+			if err != nil {
+				return err
+			}
 		}
-		// A task another computer started shows its progress there too
-		// (D-055), in the same transaction.
-		if err := refreshCoordinatorRow(tx, task, kind, title, activity); err != nil {
-			return err
+		// Only plain text can have multiple entries. Each consumes one visible row.
+		for i, text := range texts {
+			if i > 0 && n+i >= maxRunItems {
+				break
+			}
+			if _, err := tx.Exec(`INSERT INTO task_run_items(run_id,seq,kind,title,text,description,created_at) VALUES (?,?,?,?,?,?,?)`, run, seq+i+1, kind, clip(title, 200), clip(text, maxRunItemText), description, now()); err != nil {
+				return err
+			}
+			// A task another computer started shows its progress there too
+			// (D-055), in the same transaction.
+			if err := refreshCoordinatorRow(tx, task, kind, title, activity); err != nil {
+				return err
+			}
+			if link.origin == nil || runItemLimit(kind, count+i, n+i, deltas, maxForwardedItems) {
+				continue
+			}
+			// Detailed external commands belong only to the originating owner's
+			// personal task. Other views retain the normalized action.
+			if kind == "command_progress" && strings.HasPrefix(description, "local:harness:") && strings.HasPrefix(text, "run_command ") &&
+				(!link.byOwner || strings.HasPrefix(link.origin.broker, "team:")) {
+				text = ""
+			}
+			if err := enqueueNet(tx, link.origin.broker, link.origin.peer, fmt.Sprintf("progress.%s.%d", run, seq+i+1), task,
+				netBody{Kind: "progress", Task: link.origin.task, Event: kind, Title: clip(title, 200), Text: clip(text, maxForwardedItemText), Description: description}); err != nil {
+				return err
+			}
 		}
-		if runItemLimit(kind, seq, n, deltas, maxForwardedItems) {
-			return nil
-		}
-		link, err := taskLink(tx, task)
-		if err != nil || link.origin == nil {
-			return err
-		}
-		return enqueueNet(tx, link.origin.broker, link.origin.peer, fmt.Sprintf("progress.%s.%d", run, seq+1), task,
-			netBody{Kind: "progress", Task: link.origin.task, Event: kind, Title: clip(title, 200), Text: clip(text, maxForwardedItemText), Description: description})
+		return nil
 	})
 }
 
@@ -150,15 +209,26 @@ type ContextWindow struct {
 	CapacityTokens int64 `json:"capacity_tokens"`
 }
 
+// WindowModelSource identifies a separate model server for a local worker.
+// Keep endpoint credentials, paths and agent instructions out of window data.
+type WindowModelSource struct {
+	Peer    string `json:"peer"`
+	Name    string `json:"name,omitempty"`
+	Model   string `json:"model,omitempty"`
+	Harness string `json:"harness,omitempty"`
+}
+
 // WindowTask is one row of the task list.
 type WindowTask struct {
-	ContextWindow *ContextWindow `json:"context_window,omitempty"`
-	ID            string         `json:"id"`
-	Title         string         `json:"title"`
-	Agent         string         `json:"agent"`
-	State         string         `json:"state"`
-	Folder        string         `json:"folder"`
-	Model         string         `json:"model,omitempty"`
+	AgentComputer string             `json:"agent_computer,omitempty"`
+	ModelSource   *WindowModelSource `json:"model_source,omitempty"`
+	ContextWindow *ContextWindow     `json:"context_window,omitempty"`
+	ID            string             `json:"id"`
+	Title         string             `json:"title"`
+	Agent         string             `json:"agent"`
+	State         string             `json:"state"`
+	Folder        string             `json:"folder"`
+	Model         string             `json:"model,omitempty"`
 	// RanModel is the model the worker's CLI reported at its last start
 	// (T-108); Model is the one the coordinator asked for.
 	RanModel        string `json:"ran_model,omitempty"`
@@ -177,7 +247,7 @@ type WindowTask struct {
 	CanContinue   bool `json:"can_continue,omitempty"`
 	// WaitsForLock is the lock a pending task waits for (T-072).
 	WaitsForLock string `json:"waits_for_lock,omitempty"`
-	// StartedAt is when the first run was launched.
+	// StartedAt is the first launch or its local confirmation on clock skew.
 	StartedAt        string `json:"started_at,omitempty"`
 	ActiveDurationMS *int64 `json:"active_duration_ms"`
 	ActiveStartedAt  string `json:"active_started_at,omitempty"`
@@ -362,6 +432,27 @@ func taskStartedAt(q interface{ QueryRow(string, ...any) *sql.Row }, task string
 	return at.String, err
 }
 
+// The selected agent can be edited or deleted after the run. Only attribute
+// the model to a different machine when the saved binding confirms it.
+func (s *Store) windowModelSource(id string) *WindowModelSource {
+	snap, ok, err := s.TaskLocalSnapshot(id)
+	if err != nil || !ok || snap.Endpoint.Mode != localagent.EndpointModeNetworkProxy {
+		return nil
+	}
+	peer, _, ok := localagent.ParseNetworkEndpointID(snap.Endpoint.ID)
+	if !ok || (snap.Endpoint.Computer != "" && snap.Endpoint.Computer != peer) {
+		return nil
+	}
+	source := &WindowModelSource{Peer: peer, Model: snap.EffectiveModel(), Harness: snap.Agent.Harness}
+	// The proxy stores the display name as "model (computer)" when discovered.
+	if name, found := strings.CutSuffix(snap.Endpoint.Name, ")"); found && snap.Endpoint.Name != snap.Agent.Name {
+		if i := strings.LastIndex(name, " ("); i > 0 {
+			source.Model, source.Name = name[:i], name[i+2:]
+		}
+	}
+	return source
+}
+
 // fillWindowLaunch keeps the list and the open conversation in sync.
 func (s *Store) fillWindowLaunch(t *WindowTask) error {
 	var err error
@@ -370,11 +461,13 @@ func (s *Store) fillWindowLaunch(t *WindowTask) error {
 		return err
 	}
 	if t.Remote != nil && !t.Remote.From {
-		pending, started, lock, err := remoteLaunch(s.db, t.ID)
-		t.StartedAt = started
+		event, err := remoteLaunch(s.db, t.ID)
+		if event.kind == taskLaunchObserved {
+			t.StartedAt = remoteLaunchTime(t.CreatedAt, event.text, event.received, t.FinishedAt)
+		}
 		// The executor's live report may arrive before the launch event.
-		if t.State == "running" && t.Remote.Worker != "running" {
-			t.PendingLaunch, t.WaitsForLock = pending, lock
+		if t.State == "running" && t.Remote.Worker != "running" && event.kind == taskLaunchQueued {
+			t.PendingLaunch, t.WaitsForLock = true, event.text
 		}
 		if err == nil && t.State == "running" {
 			var tokens sql.NullInt64
@@ -384,6 +477,9 @@ func (s *Store) fillWindowLaunch(t *WindowTask) error {
 			}
 		}
 		return err
+	}
+	if t.Agent == "local" {
+		t.ModelSource = s.windowModelSource(t.ID)
 	}
 	t.StartedAt, err = s.startedAt(t.ID)
 	if err != nil || t.State != "running" {
@@ -643,7 +739,7 @@ func (s *Store) windowTaskRows(selection string, args ...any) ([]WindowTask, err
 	rows.Close()
 	out := make([]WindowTask, 0, len(tasks))
 	for _, t := range tasks {
-		w := WindowTask{ID: t.ID, Title: t.Title, Agent: t.Provider, State: t.State, Folder: t.Folder, Model: t.Model, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, FinishedAt: t.FinishedAt, FailureReason: t.FailureReason, FailureReset: t.FailureReset, FullAccess: t.FullAccess}
+		w := WindowTask{AgentComputer: t.AgentHost(), ID: t.ID, Title: t.Title, Agent: t.Provider, State: t.State, Folder: t.Folder, Model: t.Model, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, FinishedAt: t.FinishedAt, FailureReason: t.FailureReason, FailureReset: t.FailureReset, FullAccess: t.FullAccess}
 		w.KeepOpen = t.archiveState == "" && t.SenderAgent == AudienceOwner
 		if t.SenderAgent == AudienceOwner {
 			if w.ChatCoordinator, err = s.windowChatCoordinator(t.ID); err != nil {
@@ -730,7 +826,7 @@ func (s *Store) taskFeedHeader(id string) (TaskFeed, Task, error) {
 	if err != nil {
 		return f, t, err
 	}
-	f.Task = WindowTask{ID: t.ID, Title: t.Title, Agent: t.Provider, State: t.State, Folder: t.Folder, Model: t.Model, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, FinishedAt: t.FinishedAt, RanModel: t.RanModel, FullAccess: t.FullAccess}
+	f.Task = WindowTask{AgentComputer: t.AgentHost(), ID: t.ID, Title: t.Title, Agent: t.Provider, State: t.State, Folder: t.Folder, Model: t.Model, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, FinishedAt: t.FinishedAt, RanModel: t.RanModel, FullAccess: t.FullAccess}
 	f.Task.KeepOpen = t.archiveState == "" && t.SenderAgent == AudienceOwner
 	if t.SenderAgent == AudienceOwner {
 		if f.Task.ChatCoordinator, err = s.windowChatCoordinator(t.ID); err != nil {

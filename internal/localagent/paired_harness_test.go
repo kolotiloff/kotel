@@ -39,9 +39,9 @@ func TestPairedHarnessBody(t *testing.T) {
 
 func TestPairedHarnessLookupScope(t *testing.T) {
 	opts := RunOptions{Snapshot: TaskSnapshot{Endpoint: EndpointConfig{Engine: EngineQwen4Fast, Mode: EndpointModeNetworkProxy, Model: "saved"}, Agent: AgentConfig{Harness: "opencode"}}}
-	for _, h := range []string{"opencode", "qwen-code", "", "kotel", "other"} {
+	for _, h := range []string{"opencode", "qwen-code", "codex-cli", "pi", "", "kotel", "other"} {
 		opts.Snapshot.Agent.Harness = h
-		if pairedHarnessLookup(opts) != (h == "opencode" || h == "qwen-code") {
+		if pairedHarnessLookup(opts) != (h == "opencode" || h == "qwen-code" || h == "pi" || h == "codex-cli") {
 			t.Fatal(h)
 		}
 	}
@@ -61,7 +61,7 @@ func TestPairedHarnessStartup(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX child fixture")
 	}
-	for _, mode := range []string{"success", "ambiguous", "cancel"} {
+	for _, mode := range []string{"success", "ambiguous", "gateway", "cancel"} {
 		t.Run(mode, func(t *testing.T) {
 			root := t.TempDir()
 			h := HarnessPackages["qwen-code"]
@@ -112,6 +112,9 @@ echo '{"type":"result","subtype":"success","result":"ok"}'
 					fmt.Fprint(w, `{"data":[{"id":"runtime"}]}`)
 				case "ambiguous":
 					fmt.Fprint(w, `{"data":[{"id":"one"},{"id":"two"}]}`)
+				case "gateway":
+					w.Header().Set(ModelGatewayHeader, "transport")
+					http.Error(w, "private network details", http.StatusBadGateway)
 				default:
 					cancel()
 					<-r.Context().Done()
@@ -134,6 +137,9 @@ echo '{"type":"result","subtype":"success","result":"ok"}'
 			}
 			if mode == "ambiguous" && res.Failure != "provider_error" {
 				t.Fatal(res.Failure)
+			}
+			if mode == "gateway" && (res.Failure != "provider_error" || !strings.Contains(err.Error(), "Не удалось получить список моделей. Не удалось получить ответ по сети Котла (HTTP 502)")) {
+				t.Fatalf("lost lookup failure %v %v", res, err)
 			}
 			if mode == "cancel" && res.Failure != "cancelled" {
 				t.Fatal(res.Failure)

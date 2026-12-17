@@ -105,7 +105,7 @@ func (s *Store) requestUpdateCancellation(computer, project, expectedBroker, exp
 				return fmt.Errorf("%w: компьютер сейчас не на связи", ErrRejected)
 			}
 			if !buildinfo.IsStable(p.Version) && buildinfo.LegacyBuild(updateVersion(p.Version)) < updateCancelMinBuild {
-				return fmt.Errorf("%w: компьютер «%s» пока не поддерживает отмену обновления. Установите Messenger 0.100 или новее на том компьютере", ErrRejected, p.Name)
+				return fmt.Errorf("%w: компьютер «%s» пока не поддерживает отмену обновления. Установите Kotel 0.100 или новее на том компьютере", ErrRejected, p.Name)
 			}
 			if expectedBroker != "" && expectedBroker != r.Broker {
 				return fmt.Errorf("%w: сеть изменилась", ErrRejected)
@@ -296,5 +296,5 @@ func cancellationNotice(name, state, reason string) string {
 	if state == UpdateCancelled {
 		return messengerUpdateEvent(name, state, "", "")
 	}
-	return "Cancellation of the Messenger update of computer «" + name + "» was not confirmed: " + reason + "."
+	return "Cancellation of the Kotel update on computer «" + name + "» was not confirmed: " + reason + "."
 }

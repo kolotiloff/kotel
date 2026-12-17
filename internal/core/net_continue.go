@@ -93,10 +93,10 @@ func continueRemoteTask(machine, tx *sql.Tx, task string, remote netLink, opID, 
 		return fmt.Errorf("%w: the computer that ran this task is no longer in this network; start a new task that names what is already done", ErrRejected)
 	}
 	if !peerReadsContinue(peer.Version) {
-		return fmt.Errorf("%w: %s runs an older Messenger that cannot continue a task; update it, or start a new task that names what is already done", ErrRejected, peer.Name)
+		return fmt.Errorf("%w: %s runs an older version of Kotel that cannot continue a task; update it, or start a new task that names what is already done", ErrRejected, peer.Name)
 	}
 	if t.State == "interrupted" && !peerBuildAtLeast(peer.Version, netContinueInterruptedSince) {
-		return fmt.Errorf("%w: %s runs an older Messenger that cannot continue an interrupted task; update it, cancel the task, or start a new task that names what is already done", ErrRejected, peer.Name)
+		return fmt.Errorf("%w: %s runs an older version of Kotel that cannot continue an interrupted task; update it, cancel the task, or start a new task that names what is already done", ErrRejected, peer.Name)
 	}
 	kind := "continue"
 	if options != (TaskContinuation{}) {

@@ -36,11 +36,14 @@ type StreamCallbacks struct {
 
 // ChatResult is the completed response from one StreamChat call.
 type ChatResult struct {
-	Text      string
-	Reasoning string
-	ToolCalls []ToolCall
-	Usage     UsageMetrics
-	Model     string
+	// Set only on a truncated SSE stream after at least one output delta.
+	// No partial text, reasoning or tool arguments leave the decoder.
+	interruptedStream bool
+	Text              string
+	Reasoning         string
+	ToolCalls         []ToolCall
+	Usage             UsageMetrics
+	Model             string
 }
 
 // LLMClient abstracts the model transport so the harness is decoupled from
@@ -56,6 +59,7 @@ type OpenAIClient struct {
 	APIKey      string
 	HTTPClient  *http.Client
 	IdleTimeout time.Duration
+	paired      bool
 }
 
 func (ep EndpointConfig) usesNInferRuntime() bool {
@@ -71,6 +75,7 @@ func NewOpenAIClient(endpoint EndpointConfig) *OpenAIClient {
 	}
 	return &OpenAIClient{
 		BaseURL: baseURL,
+		paired:  endpoint.Mode == EndpointModeNetworkProxy,
 		APIKey:  strings.TrimSpace(endpoint.APIKey),
 		HTTPClient: &http.Client{
 			// No total client timeout so long streaming responses are controlled
@@ -95,6 +100,40 @@ func (c *OpenAIClient) applyHeaders(req *http.Request) {
 	}
 }
 
+// ModelGatewayHeader is set by Kotel's loopback model proxy only.
+// Match known values without copying server text into the diagnostic.
+const ModelGatewayHeader = "X-Kotel-Model-Gateway"
+const ModelGatewayReasonHeader = "X-Kotel-Model-Gateway-Reason"
+
+type modelHTTPFailure string
+
+func (e modelHTTPFailure) Error() string { return string(e) }
+
+func modelHTTPProblem(resp *http.Response, paired bool) modelHTTPFailure {
+	if paired && resp.StatusCode == http.StatusBadGateway {
+		switch resp.Header.Get(ModelGatewayHeader) {
+		case "transport":
+			// Do not forward response bodies or unrecognized diagnostic values.
+			switch resp.Header.Get(ModelGatewayReasonHeader) {
+			case "interrupted":
+				return "Соединение с удалённой моделью прервано (HTTP 502)"
+			case "timeout":
+				return "Истекло время ожидания удалённой модели (HTTP 502)"
+			case "canceled":
+				return "Запрос к удалённой модели отменён (HTTP 502)"
+			case "network-changed":
+				return "Сеть Котла изменилась (HTTP 502)"
+			case "untrusted":
+				return "Не удалось подтвердить подлинность сервера (HTTP 502)"
+			}
+			return "Не удалось получить ответ по сети Котла (HTTP 502)"
+		case "upstream":
+			return "Сервер в сети Котла вернул ошибку HTTP 502"
+		}
+	}
+	return modelHTTPFailure(fmt.Sprintf("Сервер модели вернул ошибку HTTP %d", resp.StatusCode))
+}
+
 // ListModels queries GET {BaseURL}/models and returns sorted model IDs.
 func (c *OpenAIClient) ListModels(ctx context.Context) ([]string, error) {
 	if c.BaseURL == "" {
@@ -110,6 +149,9 @@ func (c *OpenAIClient) ListModels(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusBadGateway {
+		return nil, modelHTTPFailure("Не удалось получить список моделей. " + modelHTTPProblem(resp, c.paired))
+	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
 		return nil, err
@@ -193,10 +235,14 @@ func (c *OpenAIClient) StreamChat(ctx context.Context, req ChatRequest, cb Strea
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		if resp.StatusCode == http.StatusBadGateway {
+			return ChatResult{}, modelHTTPProblem(resp, c.paired)
+		}
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 		return ChatResult{}, fmt.Errorf("chat completions returned %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}
 
+	defer func() { result.Usage.RequestMs = time.Since(started).Milliseconds() }()
 	var body io.Reader = resp.Body
 	if idle != nil {
 		idle.Reset(c.IdleTimeout)
@@ -249,8 +295,10 @@ type sseChunk struct {
 		} `json:"message"`
 	} `json:"choices"`
 	Usage *struct {
-		PromptTokens        int64 `json:"prompt_tokens"`
-		CompletionTokens    int64 `json:"completion_tokens"`
+		AgentMs             int64           `json:"kotel_agent_ms"`
+		PromptTokens        int64           `json:"prompt_tokens"`
+		CompletionTokens    int64           `json:"completion_tokens"`
+		CompletionDetails   json.RawMessage `json:"completion_tokens_details"`
 		PromptTokensDetails *struct {
 			CachedTokens int64 `json:"cached_tokens"`
 		} `json:"prompt_tokens_details"`
@@ -308,18 +356,19 @@ func decodeNonStreamingResponse(r io.Reader, started time.Time, cb StreamCallbac
 	if err := json.Unmarshal(body, &chunk); err != nil {
 		return ChatResult{}, err
 	}
-	if err := chunk.chatError(); err != nil {
-		return ChatResult{}, err
-	}
 	var res ChatResult
+	applyChunkUsage(&res.Usage, &chunk)
+	if err := chunk.chatError(); err != nil {
+		return ChatResult{Usage: res.Usage}, err
+	}
 	res.Model = chunk.Model
 	if len(chunk.Choices) == 0 {
-		return ChatResult{}, errors.New("модель не вернула ответ")
+		return ChatResult{Usage: res.Usage}, errors.New("модель не вернула ответ")
 	}
 	choice := chunk.Choices[0]
 	msg := choice.Message
 	if err := validateChatFinish(choice.FinishReason, msg.Content, len(msg.ToolCalls)); err != nil {
-		return ChatResult{}, err
+		return ChatResult{Usage: res.Usage}, err
 	}
 	res.Text = msg.Content
 	res.Reasoning = msg.ReasoningContent
@@ -331,7 +380,15 @@ func decodeNonStreamingResponse(r io.Reader, started time.Time, cb StreamCallbac
 		cb.OnTextDelta(res.Text)
 	}
 	// A buffered response has no observable time to the first token.
-	applyChunkUsage(&res.Usage, &chunk)
+	// The paired host measures the entire CLI invocation, including startup.
+	// Never compare clocks across machines or report a buffered first token.
+	if chunk.Usage != nil && chunk.Usage.AgentMs > 0 {
+		elapsed := time.Since(started).Milliseconds()
+		if chunk.Usage.AgentMs <= elapsed {
+			res.Usage.AgentMs = chunk.Usage.AgentMs
+			res.Usage.RoundTripMs = elapsed
+		}
+	}
 	return res, nil
 }
 
@@ -369,17 +426,18 @@ func decodeSSEStream(r io.Reader, started time.Time, cb StreamCallbacks) (ChatRe
 		}
 		var chunk sseChunk
 		if err := json.Unmarshal([]byte(data), &chunk); err != nil {
-			return ChatResult{}, errors.New("повреждено событие в потоке ответа модели")
+			return ChatResult{Usage: res.Usage}, errors.New("повреждено событие в потоке ответа модели")
 		}
+		applyChunkUsage(&res.Usage, &chunk)
 		if err := chunk.chatError(); err != nil {
-			return ChatResult{}, err
+			return ChatResult{Usage: res.Usage}, err
 		}
 		if chunk.Model != "" && res.Model == "" {
 			res.Model = chunk.Model
 		}
 		if len(chunk.Choices) > 0 {
 			if finish != "" {
-				return ChatResult{}, errors.New("модель продолжила ответ после завершения")
+				return ChatResult{Usage: res.Usage}, errors.New("модель продолжила ответ после завершения")
 			}
 			finish = chunk.Choices[0].FinishReason
 			delta := chunk.Choices[0].Delta
@@ -425,17 +483,16 @@ func decodeSSEStream(r io.Reader, started time.Time, cb StreamCallbacks) (ChatRe
 				}
 			}
 		}
-		applyChunkUsage(&res.Usage, &chunk)
 	}
 	if err := scanner.Err(); err != nil {
-		return ChatResult{}, err
+		return ChatResult{Usage: res.Usage, interruptedStream: !firstTokenAt.IsZero()}, err
 	}
 
 	if !done && finish == "" {
-		return ChatResult{}, errors.New("поток ответа модели оборвался до завершения")
+		return ChatResult{Usage: res.Usage, interruptedStream: !firstTokenAt.IsZero()}, errors.New("поток ответа модели оборвался до завершения")
 	}
 	if err := validateChatFinish(finish, textBuf.String(), len(callsByIndex)); err != nil {
-		return ChatResult{}, err
+		return ChatResult{Usage: res.Usage}, err
 	}
 	res.Text = textBuf.String()
 	res.Reasoning = reasonBuf.String()
@@ -473,6 +530,17 @@ func decodeSSEStream(r io.Reader, started time.Time, cb StreamCallbacks) (ChatRe
 	return res, nil
 }
 
+// A malformed optional breakdown must not invalidate a usable answer.
+func reportedReasoning(details json.RawMessage, output int64) int64 {
+	var counts struct {
+		Reasoning int64 `json:"reasoning_tokens"`
+	}
+	if len(details) == 0 || json.Unmarshal(details, &counts) != nil || counts.Reasoning < 0 || counts.Reasoning > output {
+		return 0
+	}
+	return counts.Reasoning
+}
+
 func applyChunkUsage(u *UsageMetrics, chunk *sseChunk) {
 	if chunk.Usage != nil {
 		if chunk.Usage.PromptTokens > 0 {
@@ -480,6 +548,9 @@ func applyChunkUsage(u *UsageMetrics, chunk *sseChunk) {
 		}
 		if chunk.Usage.CompletionTokens > 0 {
 			u.CompletionTokens = chunk.Usage.CompletionTokens
+		}
+		if len(chunk.Usage.CompletionDetails) > 0 || u.ReasoningTokens > u.CompletionTokens {
+			u.ReasoningTokens = reportedReasoning(chunk.Usage.CompletionDetails, u.CompletionTokens)
 		}
 		if chunk.Usage.PromptTokensDetails != nil && chunk.Usage.PromptTokensDetails.CachedTokens > 0 {
 			u.CachedTokens = chunk.Usage.PromptTokensDetails.CachedTokens
