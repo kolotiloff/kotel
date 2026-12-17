@@ -68,3 +68,65 @@ func TestCorrectDraftBeforeFirstReport(t *testing.T) {
 		t.Fatalf("bad feedback: %+v", last)
 	}
 }
+
+func TestWorkerReplyNeedsExplicitDelivery(t *testing.T) {
+	report := ChatResult{ToolCalls: []ToolCall{{ID: "send", Type: "function", Function: ToolFunction{
+		Name: "report", Arguments: `{"text":"delivered","tests":"passed","files":["main.go"]}`,
+	}}}}
+	text := ChatResult{Text: "draft"}
+	for _, tc := range []struct {
+		name                        string
+		turns                       []ChatResult
+		owner, benchmark, messenger bool
+		limit, calls, deliveries    int
+	}{
+		{name: "worker", turns: []ChatResult{text, report}, calls: 2, deliveries: 1},
+		{name: "only once", turns: []ChatResult{text, text, report}, calls: 2},
+		{name: "last step", turns: []ChatResult{text, report}, limit: 1, calls: 1},
+		{name: "owner", turns: []ChatResult{text, report}, owner: true, calls: 1},
+		{name: "benchmark", turns: []ChatResult{text, report}, benchmark: true, calls: 1},
+		{name: "messenger", turns: []ChatResult{text, report}, messenger: true, calls: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &scriptedClient{turns: tc.turns}
+			sink := &countingReportSink{}
+			work := t.TempDir()
+			_, err := Run(context.Background(), RunOptions{
+				Snapshot:  TaskSnapshot{Endpoint: EndpointConfig{Model: "mock-model"}, Agent: AgentConfig{MaxSteps: tc.limit}},
+				Workspace: work, JournalPath: work + "/journal", InitialUser: "Verify", Sink: sink, Client: client,
+				OwnerChat: tc.owner, Benchmark: tc.benchmark, Messenger: tc.messenger, SkillRoots: []string{work},
+			})
+			if err != nil || len(client.calls) != tc.calls || sink.deliveries != tc.deliveries {
+				t.Fatalf("calls=%d reports=%d err=%v", len(client.calls), sink.deliveries, err)
+			}
+			if tc.deliveries > 0 && (sink.reported != "delivered" || sink.tests != "passed" || len(sink.files) != 1 || sink.files[0] != "main.go") {
+				t.Fatalf("unexpected report: %+v", sink)
+			}
+		})
+	}
+}
+
+type uncertainReportSink struct {
+	countingReportSink
+}
+
+func (s *uncertainReportSink) Report(string, string, string, []string, []string) error {
+	s.deliveries++
+	return context.DeadlineExceeded
+}
+
+func TestNoDeliveryReminderAfterUncertainReport(t *testing.T) {
+	sink := &uncertainReportSink{}
+	client := &scriptedClient{turns: []ChatResult{
+		{ToolCalls: []ToolCall{{ID: "first", Type: "function", Function: ToolFunction{Name: "report", Arguments: `{"text":"answer"}`}}}},
+		{Text: "Delivery status unknown"},
+	}}
+	work := t.TempDir()
+	_, err := Run(context.Background(), RunOptions{
+		Snapshot:  TaskSnapshot{Endpoint: EndpointConfig{Model: "mock-model"}},
+		Workspace: work, JournalPath: work + "/journal", InitialUser: "Summarize", Sink: sink, Client: client, SkillRoots: []string{work},
+	})
+	if err != nil || len(client.calls) != 2 || sink.deliveries != 1 {
+		t.Fatalf("calls=%d reports=%d err=%v", len(client.calls), sink.deliveries, err)
+	}
+}

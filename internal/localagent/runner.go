@@ -337,6 +337,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	skillsBlock := skillPrompt(toolbox.ExtraReadRoots)
 	toolbox.dataset = opts.Benchmark && opts.BenchmarkAnswerFile && !opts.Messenger
 	needsSubmission := toolbox.dataset && !toolbox.ReadOnly
+	needsDisposition := opts.Sink != nil && !opts.OwnerChat && !opts.Benchmark && !opts.Messenger
 	tools := toolbox.Definitions()
 	known := toolbox.KnownToolMap()
 
@@ -576,6 +577,13 @@ stepLoop:
 				reminder = "No file was written. Call write_file now with path answer.json and the complete JSON object as the content string."
 				review = true
 			}
+			// A coordinator cannot receive a plain assistant message as a report.
+			// Ask once before the first delivery attempt, within the same budget.
+			if needsDisposition && !review && (profile.MaxSteps == 0 || step < profile.MaxSteps) && strings.TrimSpace(parsed.Text) != "" {
+				needsDisposition = false
+				reminder = "Your reply was plain text. Finish via report now, or use ask or ask_owner if blocked. For answer-only requests put only the requested answer in report.text and omit all other fields."
+				review = true
+			}
 			if review {
 				emit(Event{Type: "self_review", Model: model, Text: reminder})
 				remMsg := Message{Role: "user", Content: reminder}
@@ -692,6 +700,10 @@ stepLoop:
 
 			toolbox.onProgress = func(detail string) {
 				emit(Event{Type: "command_progress", Title: tc.ID, Text: command, Description: detail})
+			}
+			if isTerminalCall {
+				// A failed delivery may have an uncertain outcome. Never prompt a retry.
+				needsDisposition = false
 			}
 			outcome := toolbox.Execute(ctx, tc)
 			if tc.Function.Name == "read_file" && counts[callSig] == 2 && !outcome.IsError {

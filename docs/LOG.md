@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-16 — T-510 — Verify report delivery and disposable profile cleanup
+
+Codex, draft #406. [D-523 and D-524](reports/2026-12-16-t510-disposition.md). Tested 56 project attempts, 24 report proposals and eight controlled continuations. The two changes passed native checks. A separate answer tool improved initial proposals but failed both exact delivery cases after review. It remains outside the product.
+
 ## 2026-12-16 — T-510 — Separate repeat warnings and preserve task operators
 
 Codex, draft #406. [D-521 and D-522, 36 project attempts and 72 single responses](reports/2026-12-16-t510-worker-input.md). Kept duplicate advice out of the command evidence and disabled HTML escaping in the model-facing task brief. Both fixes have regression tests. Exact report experiments remain private due to weaker structured controls.

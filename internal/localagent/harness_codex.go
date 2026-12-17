@@ -64,6 +64,9 @@ func codexCommand(base, model string, window int, goos string) []string {
 	// The loopback endpoint is generated locally. Keep the model out of TOML.
 	provider := `model_providers.kotel={name="Kotel",base_url=` + strconv.Quote(base) + `,env_key="OPENAI_API_KEY",wire_api="responses",request_max_retries=0,stream_max_retries=0}`
 	args := []string{"exec", "--ephemeral", "--ignore-user-config", "--skip-git-repo-check", "--sandbox", "workspace-write", "--json", "--model", model, "-c", `model_provider="kotel"`, "-c", provider}
+	// A fresh harness home has no installed plugins. Avoid starting a
+	// marketplace clone that can outlive the CLI and race home cleanup.
+	args = append(args, "-c", "features.plugins=false")
 	if window > 0 {
 		args = append(args, "-c", "model_context_window="+strconv.Itoa(window))
 	}

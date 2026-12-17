@@ -2308,3 +2308,11 @@ Use the same command labels and highlighting as cloud tools. Keep per-action mea
 ## D-522 — Preserve operators in the local task brief (T-510)
 
 2026-12-16. Model-facing task briefs are JSON text, including the results of explicit refreshes. Encode them without HTML escapes so comparisons, masks and conjunctions remain legible. Keep normal JSON string escaping, single-line framing, task receipt checks and web encoding unchanged. [Controlled probes and project trials](reports/2026-12-16-t510-worker-input.md#isolating-the-task-representation).
+
+## D-523 — Skip plugin synchronization in the disposable local CLI profile (T-510)
+
+2026-12-16. The isolated Responses CLI starts with an empty home on every invocation. Its default plugin synchronization can launch repository downloads that outlive the CLI and race cleanup. Disable plugins in that adapter's ephemeral invocation only. Leave installed CLI settings, cloud launches, workspace restrictions, shell access and other adapters unchanged. Do not signal leftover processes or extend task completion waits. [Isolation checks](reports/2026-12-16-t510-disposition.md#disposable-cli-profile).
+
+## D-524 — Remind a worker once when its direct answer cannot reach the coordinator (T-510)
+
+2026-12-16. After ordinary review, a nonempty plain reply from a built-in coordinator worker has no delivery disposition. Allow one reminder inside the current step budget before any attempted report or question. The model still chooses a tool and supplies all fields. Never turn an earlier message into a report, prompt for resubmission after an attempted delivery or weaken receipt and exit verification. Owner chats, benchmarks, messenger-only runs and external harnesses keep their current behavior. [Reproduction and verification](reports/2026-12-16-t510-disposition.md#direct-answers-and-coordinator-delivery).

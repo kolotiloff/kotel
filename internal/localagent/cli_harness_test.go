@@ -223,6 +223,7 @@ func TestCodexWindowsWorkspace(t *testing.T) {
 		if strings.Contains(line, " -c windows.sandbox=mxc ") != (platform == "windows") ||
 			!strings.Contains(line, " --sandbox workspace-write ") ||
 			!strings.Contains(line, " --ephemeral --ignore-user-config ") ||
+			!strings.Contains(line, " -c features.plugins=false ") ||
 			args[len(args)-1] != "-" {
 			t.Fatalf("%s: unexpected isolated CLI arguments %v", platform, args)
 		}
