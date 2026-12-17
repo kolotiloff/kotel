@@ -11,6 +11,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
   try {
     const page = await browser.newPage({viewport:{width:1200,height:800},locale:'ru-RU'});
     page.setDefaultTimeout(5000);
+    await page.clock.install();
     const medium = 'gpt-6.2-sol[effort=medium]', high = 'gpt-6.2-sol[effort=high]';
     const textAttachment = '# Plan\n\n  Keep the indentation.';
     const attachment = {path:'plan.md',data:Buffer.from(textAttachment).toString('base64')};
@@ -38,7 +39,19 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         if (!pending.size && before === started) break;
         assert.ok(Date.now() < deadline, 'Composer API requests did not settle before reload');
       }
-      await page.reload();
+      // A background poll can still start while WebKit waits for the new
+      // document. Pause timers across navigation and drain any requests
+      // that started as the clock advanced to the pause.
+      await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 500);
+      try {
+        while (pending.size) {
+          assert.ok(Date.now() < deadline, 'Composer API requests did not settle at navigation');
+          await page.waitForTimeout(20);
+        }
+        await page.reload();
+      } finally {
+        await page.clock.resume();
+      }
     }
     await page.addInitScript(() => { window.amDesktop = 'mac'; });
     await page.route('https://messenger-preview.test/**', async route => {
