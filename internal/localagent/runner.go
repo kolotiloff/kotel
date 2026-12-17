@@ -228,7 +228,7 @@ func buildSystemPrompt(opts RunOptions, profile EffortProfile, skillsBlock strin
 		b.WriteString("Explore only the files you need, read files before editing, and verify code changes with project tests when available. ")
 		if !opts.Benchmark {
 			if opts.Sink != nil {
-				b.WriteString("Finish with exactly one of report, ask, or ask_owner, then stop.")
+				b.WriteString("Finish with exactly one of report, report_answer, ask, or ask_owner, then stop.")
 			}
 			b.WriteString("\n")
 			b.WriteString(adapters.WorkerProtocolRules)
@@ -241,7 +241,12 @@ func buildSystemPrompt(opts RunOptions, profile EffortProfile, skillsBlock strin
 		if opts.OwnerChat {
 			b.WriteString("\nDeliver the answer once. Reply directly in chat unless a report or attachments are required.")
 		}
-		b.WriteString("\nIf using report, give the complete answer in report.text without a second version in chat. For an answer-only request use just the text field and omit commentary, checks and other optional fields.")
+		b.WriteString("\nIf using report, give the complete answer in report.text without a second version in chat.")
+		if opts.OwnerChat {
+			b.WriteString(" For an answer-only request use just the text field and omit commentary, checks and other optional fields.")
+		} else {
+			b.WriteString(" If the user wants only an answer or an exact output format, use report_answer with just the text field. Otherwise use report with any requested fields.")
+		}
 	}
 	if !opts.Benchmark {
 		b.WriteString("\nUnless the user requests only the result, for multi-step work briefly tell the user what you are checking and share concrete findings as you go, in their language. Do not expose private reasoning. Prefer narrow searches. If a scan stops early, change the scope or method. A later user message can redirect the task.")
@@ -338,6 +343,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	toolbox.dataset = opts.Benchmark && opts.BenchmarkAnswerFile && !opts.Messenger
 	needsSubmission := toolbox.dataset && !toolbox.ReadOnly
 	needsDisposition := opts.Sink != nil && !opts.OwnerChat && !opts.Benchmark && !opts.Messenger
+	toolbox.allowReportAnswer = needsDisposition
 	tools := toolbox.Definitions()
 	known := toolbox.KnownToolMap()
 
@@ -638,7 +644,8 @@ stepLoop:
 			case "read_file", "list_files", "grep":
 				counts = workspaceReads
 			}
-			isTerminalCall := tc.Function.Name == "report" || tc.Function.Name == "ask" || tc.Function.Name == "ask_owner"
+			isReport := tc.Function.Name == "report" || tc.Function.Name == "report_answer"
+			isTerminalCall := isReport || tc.Function.Name == "ask" || tc.Function.Name == "ask_owner"
 			if !isTerminalCall {
 				counts[callSig]++
 				previousTimeout := len(timedOut) != 0 && timedOut[timeoutSignature(tc, callSig)]
@@ -668,8 +675,11 @@ stepLoop:
 			}
 
 			// Apply the same review rule to terminal reports and direct answers.
-			if tc.Function.Name == "report" {
+			if isReport {
 				if reminder, ok := reviewer.needsAnotherStep(step, profile.MaxSteps); ok {
+					if toolbox.allowReportAnswer {
+						reminder += " After checking, keep the requested final format. For an exact answer use report_answer only if verified. Include requested files and tests via report. Always disclose unresolved failures."
+					}
 					emit(Event{Type: "self_review", Model: model, Text: reminder})
 					toolMsg := Message{
 						Role:       "tool",

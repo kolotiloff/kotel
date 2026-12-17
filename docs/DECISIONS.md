@@ -2316,3 +2316,7 @@ Use the same command labels and highlighting as cloud tools. Keep per-action mea
 ## D-524 — Remind a worker once when its direct answer cannot reach the coordinator (T-510)
 
 2026-12-16. After ordinary review, a nonempty plain reply from a built-in coordinator worker has no delivery disposition. Allow one reminder inside the current step budget before any attempted report or question. The model still chooses a tool and supplies all fields. Never turn an earlier message into a report, prompt for resubmission after an attempted delivery or weaken receipt and exit verification. Owner chats, benchmarks, messenger-only runs and external harnesses keep their current behavior. [Reproduction and verification](reports/2026-12-16-t510-disposition.md#direct-answers-and-coordinator-delivery).
+
+## D-525 — Allow an explicit text-only report after verification (T-510)
+
+2026-12-16. Offer built-in coordinator workers a separate `report_answer` tool with a single required text field. Retain that choice in model history during review. Reject extra fields before submission and use the same validation, receipt and terminal handling as `report`. Leave ordinary reports available for requested details, evidence and attachments. The model must choose what to submit after verification. Never strip fields, replay a submission or send a draft automatically. [Trials](reports/2026-12-16-t510-exact-replies.md) show gains in format compliance and unresolved latency.

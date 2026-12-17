@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-16 — T-510 — Preserve the answer format across review
+
+Codex, draft #406. [D-525](reports/2026-12-16-t510-exact-replies.md) covers 66 project runs, 40 report proposals, 24 diagnostic proposals and two store fixtures. Native checks passed. The new option keeps the requested reply separate from a descriptive report. Repeated self-checks still dominate the slowest run. No release.
+
 ## 2026-12-16 — T-510 — Verify report delivery and disposable profile cleanup
 
 Codex, draft #406. [D-523 and D-524](reports/2026-12-16-t510-disposition.md). Tested 56 project attempts, 24 report proposals and eight controlled continuations. The two changes passed native checks. A separate answer tool improved initial proposals but failed both exact delivery cases after review. It remains outside the product.

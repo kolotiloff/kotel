@@ -25,7 +25,7 @@ const (
 	maxListEntries     = 200
 )
 
-// TaskSink connects the 4 Kotel worker operations (read_task, report, ask,
+// TaskSink connects the four Kotel worker operations (read_task, report, ask,
 // ask_owner) to Kotel's store or a test double.
 type TaskSink interface {
 	ReadTask(includeTask bool) (string, error)
@@ -70,10 +70,11 @@ type Toolbox struct {
 	Sink           TaskSink
 	StepTimeout    time.Duration
 
-	dataset      bool
-	readFiles    map[string]bool
-	onProgress   func(string)
-	steerPending func() bool
+	allowReportAnswer bool // Also offer a text-only report to coordinator workers.
+	dataset           bool
+	readFiles         map[string]bool
+	onProgress        func(string)
+	steerPending      func() bool
 }
 
 // NewToolbox creates a Toolbox scoped to workspace.
@@ -123,11 +124,22 @@ func (t *Toolbox) Definitions() []ToolDef {
 					Parameters:  json.RawMessage(`{"type":"object","properties":{"include_task":{"type":"boolean","description":"Also return the original task text on a resumed run"}},"additionalProperties":false}`),
 				},
 			},
+		)
+		reportDescription := "Finish the task and send the final report (at most 8 short lines). Ends this run."
+		if t.allowReportAnswer {
+			defs = append(defs, ToolDef{Type: "function", Function: ToolFunctionDef{
+				Name:        "report_answer",
+				Description: "Finish with only the exact requested answer. No other lines or fields. For files, tests or attachments use report instead.",
+				Parameters:  json.RawMessage(`{"type":"object","properties":{"text":{"type":"string","description":"Only the requested result, in the requested format."}},"required":["text"],"additionalProperties":false}`),
+			}})
+			reportDescription = "Deliver a summary with files, checks, changes or attachments. For answer-only requests use report_answer instead."
+		}
+		defs = append(defs,
 			ToolDef{
 				Type: "function",
 				Function: ToolFunctionDef{
 					Name:        "report",
-					Description: "Finish the task and send the final report (at most 8 short lines). Ends this run.",
+					Description: reportDescription,
 					Parameters:  json.RawMessage(fmt.Sprintf(`{"type":"object","properties":{"text":{"type":"string","description":"Complete answer in the requested format. For result-only requests, omit optional commentary and check summaries."},"changes":{"type":"string","maxLength":%d,"description":"One line with commit, branch or summary of changed files."},"tests":{"type":"string","maxLength":%d,"description":"Optional one-line verification summary for changes. Omit for answer-only requests."},"files":{"type":"array","maxItems":%d,"items":{"type":"string","maxLength":%d},"description":"Relevant project-relative file paths"},"images":{"type":"array","maxItems":4,"items":{"type":"string"},"description":"Attach requested PNG, JPEG, GIF or WebP images using project-relative paths, up to 5 MB each"}},"required":["text"],"additionalProperties":false}`, reportfields.MaxText, reportfields.MaxText, reportfields.MaxFiles, reportfields.MaxPath)),
 				},
 			},
@@ -270,6 +282,16 @@ func (t *Toolbox) Execute(ctx context.Context, tc ToolCall) ToolOutcome {
 	switch name {
 	case "read_task":
 		return t.execReadTask(tc.Function.Arguments)
+	case "report_answer":
+		if !t.allowReportAnswer {
+			return ToolOutcome{IsError: true, Output: "report_answer is unavailable"}
+		}
+		// Reject extra fields before delivery. Never silently discard attachments or checks.
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(tc.Function.Arguments), &fields); err != nil || len(fields) != 1 || fields["text"] == nil {
+			return ToolOutcome{IsError: true, Output: "report_answer accepts only text. Use report for files, tests, changes or attachments."}
+		}
+		fallthrough
 	case "report":
 		return t.execReport(tc.Function.Arguments)
 	case "ask":
@@ -293,7 +315,7 @@ func (t *Toolbox) Execute(ctx context.Context, tc ToolCall) ToolOutcome {
 
 func isKotelOp(name string) bool {
 	switch name {
-	case "read_task", "report", "ask", "ask_owner":
+	case "read_task", "report", "report_answer", "ask", "ask_owner":
 		return true
 	default:
 		return false
