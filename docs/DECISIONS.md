@@ -2348,3 +2348,7 @@ Use the same command labels and highlighting as cloud tools. Keep per-action mea
 ## D-532 — Block literal shell replays after unknown exits (T-510)
 
 2026-12-17. [Interrupted checks](reports/2026-12-17-t510-interrupted-checks.md). The built-in worker remembers an unknown exit separately from a deadline. Changing only the requested wait cannot justify repeating partial side effects. Retain existing review criteria and step budgets. Leave synthetic workload advice and ordinary message reuse experimental.
+
+## D-533 — Keep coordinator delivery consistent after verification (T-510)
+
+2026-12-17. [Recovery checks](reports/2026-12-17-t510-recovery-delivery.md). Gate reminders on the actual availability of the text-only tool. Keep exact answers and detailed reports distinct after a draft, a verification request or recovery from a timeout. Preserve failure disclosure, step budgets and the existing ban on retrying uncertain delivery.

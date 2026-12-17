@@ -6,6 +6,10 @@ import (
 	"strings"
 )
 
+// Only coordinator workers have report_answer. Keep recovery advice aligned
+// with the tools the worker can actually use.
+const workerDeliveryHint = "Use report_answer with just the text field for verified exact-format or answer-only replies. Use report for requested details, checks or files and disclose unresolved failures in report.text."
+
 // Similar commands can be useful independent checks. Compare complete
 // results across turns, never displayed command prefixes. A reminder
 // changes neither the execution policy nor the available step budget.
@@ -33,7 +37,7 @@ func (p *commandProgress) reminder(step int, profile EffortProfile, result ToolO
 	// once between edits, without claiming that a traceback proves failure.
 	if p.workerReport && !p.mixedShown && mixedPythonCheck(result) {
 		p.mixedShown = true
-		return "A later command can hide an earlier failure. Check just the first failing example independently against the task in a short, separate call. Verify any fix. Use report_answer for exact replies and report for requested details or unresolved errors."
+		return "A later command can hide an earlier failure. Check just the first failing example independently against the task in a short, separate call. Verify any fix. " + workerDeliveryHint
 	}
 	return ""
 }
@@ -81,7 +85,7 @@ func (p *commandProgress) observe(step, limit int, result ToolOutcome) string {
 	if p.timeoutStep != 0 && step > p.timeoutStep && result.Detail == "local:exec:0" {
 		p.timeoutStep = 0
 		p.last, p.turns, p.lastStep = text, 1, step
-		return "Check this result against the request. If verification is complete, finish now. Otherwise check only what remains. For an answer-only request send exactly the answer in report.text, with no other fields."
+		return "Check this result against the request. If verification is complete, finish now. Otherwise check only what remains. " + workerDeliveryHint
 	}
 	if p.last != text {
 		p.last, p.turns, p.lastStep = text, 1, step

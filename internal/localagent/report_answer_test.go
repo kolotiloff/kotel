@@ -122,3 +122,48 @@ func TestReportAnswerDoesNotRemindAfterUncertainDelivery(t *testing.T) {
 		t.Fatalf("calls=%d attempts=%d error=%v", len(client.calls), sink.deliveries, err)
 	}
 }
+
+func TestWorkerDeliveryGuidanceAfterPlainReply(t *testing.T) {
+	call := func(id, name, args string) ChatResult {
+		fn := ToolFunction{Name: name, Arguments: args}
+		return ChatResult{ToolCalls: []ToolCall{{ID: id, Type: "function", Function: fn}}}
+	}
+	for _, tc := range []struct {
+		name        string
+		edit        bool
+		final       ChatResult
+		want, tests string
+	}{
+		{"plain", false, call("answer", "report_answer", `{"text":"42"}`), "42", ""},
+		{"pending verification", true, call("summary", "report", `{"text":"partial","tests":"No tests available"}`), "partial", "No tests available"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			work := t.TempDir()
+			sink := &countingReportSink{}
+			var turns []ChatResult
+			if tc.edit {
+				turns = append(turns, call("edit", "write_file", `{"path":"a.txt","content":"value"}`))
+			}
+			turns = append(turns, ChatResult{Text: "draft"}, tc.final)
+			client := &scriptedClient{turns: turns}
+			result, err := Run(context.Background(), RunOptions{
+				Snapshot:  TaskSnapshot{Agent: AgentConfig{Effort: EffortMedium}, Endpoint: EndpointConfig{Model: "mock-model"}},
+				Workspace: work, JournalPath: work + "/journal", SkillRoots: []string{work},
+				InitialUser: "Check the result", Sink: sink, Client: client,
+			})
+			if err != nil || !result.Completed || len(client.calls) != len(turns) || sink.deliveries != 1 || sink.reported != tc.want || sink.tests != tc.tests {
+				t.Fatalf("error %v, calls %d, sink %+v", err, len(client.calls), sink)
+			}
+			msgs := client.calls[len(client.calls)-1].Messages
+			guidance := msgs[len(msgs)-1].Content
+			if strings.Contains(guidance, "Self-review") != tc.edit || strings.Contains(guidance, "answer in report.text") {
+				t.Fatalf("inconsistent worker guidance: %q", guidance)
+			}
+			for _, phrase := range []string{"report_answer", "verified", "unresolved failures"} {
+				if !strings.Contains(guidance, phrase) {
+					t.Fatalf("missing %q in %q", phrase, guidance)
+				}
+			}
+		})
+	}
+}

@@ -419,7 +419,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	compactions := 0
 	stepsUsed := 0
 	reviewer := newReviewTracker(opts, profile)
-	initialProgress := commandProgress{workerReport: opts.Sink != nil && !opts.OwnerChat}
+	initialProgress := commandProgress{workerReport: toolbox.allowReportAnswer}
 	progress := initialProgress
 	journalFailure := func(steps int, err error) (RunResult, error) {
 		emit(Event{Type: "failed", Failure: "journal_error", Text: err.Error()})
@@ -584,9 +584,11 @@ stepLoop:
 			}
 			// A coordinator cannot receive a plain assistant message as a report.
 			// Ask once before the first delivery attempt, within the same budget.
-			if needsDisposition && !review && (profile.MaxSteps == 0 || step < profile.MaxSteps) && strings.TrimSpace(parsed.Text) != "" {
+			if needsDisposition && review {
+				reminder += " " + workerDeliveryHint
+			} else if needsDisposition && (profile.MaxSteps == 0 || step < profile.MaxSteps) && strings.TrimSpace(parsed.Text) != "" {
 				needsDisposition = false
-				reminder = "Your reply was plain text. Finish via report now, or use ask or ask_owner if blocked. For answer-only requests put only the requested answer in report.text and omit all other fields."
+				reminder = "Your plain reply was not delivered. Use ask or ask_owner if blocked. " + workerDeliveryHint
 				review = true
 			}
 			if review {
@@ -677,7 +679,7 @@ stepLoop:
 			if isReport {
 				if reminder, ok := reviewer.needsAnotherStep(step, profile.MaxSteps); ok {
 					if toolbox.allowReportAnswer {
-						reminder += " After checking, keep the requested final format. For an exact answer use report_answer only if verified. Include requested files and tests via report. Always disclose unresolved failures."
+						reminder += " " + workerDeliveryHint
 					}
 					emit(Event{Type: "self_review", Model: model, Text: reminder})
 					toolMsg := Message{

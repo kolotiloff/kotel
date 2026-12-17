@@ -238,7 +238,7 @@ func TestWorkerReassessesAfterTimeout(t *testing.T) {
 			t.Fatalf("premature hint at %d: %q", i, hint)
 		}
 	}
-	if hint := p.observe(7, 0, success); !strings.Contains(hint, "report.text") || !strings.Contains(hint, "If verification is complete") {
+	if hint := p.observe(7, 0, success); !strings.Contains(hint, "report.text") || !strings.Contains(hint, "report_answer") || strings.Contains(hint, "answer in report.text") || !strings.Contains(hint, "If verification is complete") {
 		t.Fatalf("missing worker guidance: %q", hint)
 	}
 	if hint := p.observe(8, 0, success); hint != "" {
@@ -262,7 +262,7 @@ func TestRecoveryHintRespectsBudget(t *testing.T) {
 	if hint := p.observe(7, 10, success); !strings.Contains(hint, "Three steps") {
 		t.Fatalf("lost budget hint: %q", hint)
 	}
-	if hint := p.observe(8, 10, success); !strings.Contains(hint, "report.text") {
+	if hint := p.observe(8, 10, success); !strings.Contains(hint, "report.text") || !strings.Contains(hint, "report_answer") || strings.Contains(hint, "answer in report.text") {
 		t.Fatalf("missing recovery hint after budget warning: %q", hint)
 	}
 }
