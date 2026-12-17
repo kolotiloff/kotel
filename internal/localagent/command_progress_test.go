@@ -79,6 +79,99 @@ func TestProgressHints(t *testing.T) {
 	}
 }
 
+func TestCommandFailureHints(t *testing.T) {
+	failed := ToolOutcome{IsError: true, Detail: "local:exec:1", Output: "failure"}
+	var p commandProgress
+	check := func(step int, want bool) {
+		t.Helper()
+		got := p.observe(step, 30, failed)
+		if strings.Contains(got, "Two consecutive") != want {
+			t.Fatalf("step %d: got %q, want recovery hint %t", step, got, want)
+		}
+	}
+	check(1, false)
+	check(1, false)
+	check(2, true)
+	check(3, false)
+	for _, gap := range []ToolOutcome{
+		{Detail: "local:exec:0", Output: "failure"},
+		{IsError: true, Detail: "local:command_timeout:30"},
+		{IsError: true, Detail: "local:exec:-1"},
+		{IsError: true, Detail: "local:exec:?"},
+		{IsError: true, Detail: "local:exec:0"},
+		{IsError: true},
+	} {
+		p = commandProgress{}
+		check(1, false)
+		p.observe(1, 30, gap)
+		check(2, false)
+		check(3, true)
+		p.observe(3, 30, gap)
+		check(4, false)
+		check(5, true)
+	}
+	p = commandProgress{}
+	check(8, false)
+	check(10, false)
+	check(11, true)
+	p = commandProgress{}
+	check(26, false)
+	if !strings.Contains(p.observe(27, 30, failed), "Three steps") {
+		t.Fatal("expected budget warning first")
+	}
+}
+
+func TestCommandRecoveryEvidence(t *testing.T) {
+	root := t.TempDir()
+	log := filepath.Join(t.TempDir(), "journal")
+	failed := func(id, code string) ChatResult {
+		cmd := ToolFunction{Name: "run_command", Arguments: `{"command":"exit ` + code + `"}`}
+		return ChatResult{ToolCalls: []ToolCall{{ID: id, Type: "function", Function: cmd}}}
+	}
+	client := &scriptedClient{turns: []ChatResult{failed("first", "7"), failed("second", "8"), {Text: "Stopped after failures."}}}
+	var ends []Event
+	res, err := Run(context.Background(), RunOptions{
+		Snapshot:  TaskSnapshot{Endpoint: EndpointConfig{Model: "mock-model"}},
+		OwnerChat: true, FullAccess: true, InitialUser: "Check",
+		Workspace: root, JournalPath: log, Client: client, SkillRoots: []string{root},
+		Emit: func(e Event) {
+			if e.Type == "command_end" {
+				ends = append(ends, e)
+			}
+		},
+	})
+	if err != nil || !res.Completed || len(client.calls) != 3 || len(ends) != 2 || ends[0].Description != "local:exec:7" || ends[1].Description != "local:exec:8" {
+		t.Fatalf("run=%+v err=%v ends=%+v", res, err, ends)
+	}
+	for i, id := range []string{"first", "second"} {
+		msgs := client.calls[i+1].Messages
+		last := msgs[len(msgs)-1]
+		if last.ToolCallID != id || strings.Contains(last.Content, "Two consecutive") != (i == 1) {
+			t.Fatalf("unexpected result %+v", last)
+		}
+	}
+	data, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		var e JournalEntry
+		if err := json.Unmarshal([]byte(line), &e); err != nil {
+			t.Fatal(err)
+		}
+		if e.Kind == "tool_result" {
+			n++
+			if e.Err == "" || e.Err != e.Output || strings.Contains(e.Output, "[Kotel:") {
+				t.Fatalf("changed evidence %+v", e)
+			}
+		}
+	}
+	if n != 2 {
+		t.Fatalf("recorded %d outcomes", n)
+	}
+}
+
 func TestOrdinaryChatContinuesPastFifty(t *testing.T) {
 	root := t.TempDir()
 	client := &scriptedClient{}

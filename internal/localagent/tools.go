@@ -9,10 +9,12 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/platform"
+	"github.com/kolotiloff/agent-messenger/internal/reportfields"
 )
 
 const (
@@ -40,6 +42,17 @@ type ToolOutcome struct {
 	reportText string // Set only after the sink accepts a report.
 	Summary    string
 	Detail     string // Bounded activity metadata only, never tool output.
+}
+
+// Timeouts, cancellation and unknown exits are not evidence of a
+// command returning a failure code. Never infer it from output text.
+func (o ToolOutcome) failedCommandExit() bool {
+	if !o.IsError {
+		return false
+	}
+	code, known := strings.CutPrefix(o.Detail, "local:exec:")
+	exit, err := strconv.Atoi(code)
+	return known && err == nil && exit > 0
 }
 
 // Toolbox holds workspace state and enforces read-only and path policies.
@@ -111,7 +124,7 @@ func (t *Toolbox) Definitions() []ToolDef {
 				Function: ToolFunctionDef{
 					Name:        "report",
 					Description: "Finish the task and send the final report (at most 8 short lines). Ends this run.",
-					Parameters:  json.RawMessage(`{"type":"object","properties":{"text":{"type":"string","description":"Complete answer in the requested format. For result-only requests, omit optional commentary and check summaries."},"changes":{"type":"string","description":"Commit, branch or summary of changed files"},"tests":{"type":"string","description":"Optional verification summary for changes. Omit for answer-only requests."},"files":{"type":"array","items":{"type":"string"},"description":"Relevant project-relative file paths"},"images":{"type":"array","maxItems":4,"items":{"type":"string"},"description":"Attach requested PNG, JPEG, GIF or WebP images using project-relative paths, up to 5 MB each"}},"required":["text"],"additionalProperties":false}`),
+					Parameters:  json.RawMessage(fmt.Sprintf(`{"type":"object","properties":{"text":{"type":"string","description":"Complete answer in the requested format. For result-only requests, omit optional commentary and check summaries."},"changes":{"type":"string","maxLength":%d,"description":"One line with commit, branch or summary of changed files."},"tests":{"type":"string","maxLength":%d,"description":"Optional one-line verification summary for changes. Omit for answer-only requests."},"files":{"type":"array","maxItems":%d,"items":{"type":"string","maxLength":%d},"description":"Relevant project-relative file paths"},"images":{"type":"array","maxItems":4,"items":{"type":"string"},"description":"Attach requested PNG, JPEG, GIF or WebP images using project-relative paths, up to 5 MB each"}},"required":["text"],"additionalProperties":false}`, reportfields.MaxText, reportfields.MaxText, reportfields.MaxFiles, reportfields.MaxPath)),
 				},
 			},
 			ToolDef{
@@ -382,6 +395,10 @@ func (t *Toolbox) execReport(raw string) ToolOutcome {
 	}
 	if t.MessengerOnly && len(in.Images) > 0 {
 		return ToolOutcome{Output: "file attachments are unavailable in messenger-only tasks", IsError: true}
+	}
+	// A malformed draft can be corrected without a delivery attempt.
+	if err := reportfields.Validate(in.Changes, in.Tests, in.Files); err != nil {
+		return ToolOutcome{Output: err.Error(), IsError: true}
 	}
 	if err := t.Sink.Report(in.Text, in.Changes, in.Tests, in.Files, in.Images); err != nil {
 		return ToolOutcome{Output: err.Error(), IsError: true}

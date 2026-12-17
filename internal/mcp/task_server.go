@@ -14,6 +14,7 @@ import (
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/core"
+	"github.com/kolotiloff/agent-messenger/internal/reportfields"
 )
 
 // The worker tools of one task run (T-024, T-026). The server is bound to one
@@ -40,9 +41,9 @@ func taskTools() []map[string]any {
 			"inputSchema": map[string]any{"type": "object", "additionalProperties": false, "required": []string{"text"},
 				"properties": map[string]any{
 					"text":    map[string]any{"type": "string", "minLength": 1, "maxLength": core.MaxDispositionText, "description": "the report, at most 8 short lines"},
-					"changes": map[string]any{"type": "string", "maxLength": 500, "description": "the change you made: commit, changeset or branch; leave out when nothing changed"},
-					"tests":   map[string]any{"type": "string", "maxLength": 500, "description": "the tests or checks you ran and their result, one line"},
-					"files":   map[string]any{"type": "array", "maxItems": core.MaxReportFiles, "items": map[string]any{"type": "string", "maxLength": 300}, "description": "paths of files the coordinator should read, such as a detailed report"},
+					"changes": map[string]any{"type": "string", "maxLength": reportfields.MaxText, "description": "the change you made: commit, changeset or branch; leave out when nothing changed"},
+					"tests":   map[string]any{"type": "string", "maxLength": reportfields.MaxText, "description": "the tests or checks you ran and their result, one line"},
+					"files":   map[string]any{"type": "array", "maxItems": core.MaxReportFiles, "items": map[string]any{"type": "string", "maxLength": reportfields.MaxPath}, "description": "paths of files the coordinator should read, such as a detailed report"},
 					"images":  images,
 				}}},
 		{"name": "ask", "description": "Ask the coordinator a question you cannot resolve yourself. Ends this run; the task resumes with the answer.",

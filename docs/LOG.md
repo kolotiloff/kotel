@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-16 — T-510 — Recover after command failures and validate report drafts
+
+Codex, draft #406. D-515 and D-516. [Eleven new tasks and six pairs of continuations](reports/2026-12-16-t510-checks.md#recovery-after-two-failed-command-turns). Preserved the missed delivery and checked the exact corrected draft offline. Newest three tasks passed on the revised runner. Speed parity remains open. No release.
+
 ## 2026-12-16 — T-510 — Measure independent check failures
 
 Codex, draft #406. [Paired results](reports/2026-12-16-t510-checks.md) include all 40 valid tasks. Both controls passed 38. The built-in runner took less time on 14 of 19 later shared passes but used more calls. Rejected three changes to command guidance. All ten hosted checks passed on 15f76568. Documentation only. No release.

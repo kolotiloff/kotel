@@ -2276,3 +2276,11 @@ Use the same command labels and highlighting as cloud tools. Keep per-action mea
 ## D-514 — Changing the command timeout does not make a new operation (T-510)
 
 2026-12-16. A command can change the workspace before a timeout. Within the current loop, compare the decoded command and literal standard input against timed-out commands even when the model changes the requested wait. Preserve ordinary duplicate counters, scan identities and the existing reset after an explicit edit. Allow a different script over the same shell. Keep the actual timeout and partial output in the result. This cannot detect an expensive rewrite of the same algorithm. [Regression and limits](reports/2026-12-16-t510-streams.md#repeated-command-after-timeout).
+
+## D-515 — Give a recovery suggestion after adjacent failed command turns (T-510)
+
+2026-12-16. The built-in loop suggests checking the smallest failing case against the task after two adjacent model turns with positive command exit codes. Count multiple calls in one turn once. Clear the failure state on success, interruption, unknown exit or a successful file edit. Leave raw events, command outcomes, D-474 review, the benchmark path and the step budget intact. No automatic retries. [Paired checks](reports/2026-12-16-t510-checks.md#recovery-after-two-failed-command-turns).
+
+## D-516 — Check optional report fields before reaching the sink (T-510)
+
+2026-12-16. A correct repair missed strict delivery when a tests summary exceeded the existing 500-character limit. Use the same metadata limits and validation in the local report tool and the core composer. Expose the limits in both tool schemas. Reject invalid drafts with a field error so the model can revise them. Preserve complete text, path handling, attachment checks and the single delivery boundary. Never resend after an uncertain outcome.

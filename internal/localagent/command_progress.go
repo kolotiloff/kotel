@@ -6,12 +6,23 @@ import "strings"
 // results across turns, never displayed command prefixes. A reminder
 // changes neither the execution policy nor the available step budget.
 type commandProgress struct {
+	failedStep            int
+	recoveryShown         bool
 	last                  string
 	turns, lastStep       int
 	reminded, budgetShown bool
 }
 
 func (p *commandProgress) observe(step, limit int, result ToolOutcome) string {
+	// Count adjacent turns, not individual calls in a batch. An edit
+	// resets the whole tracker in the runner.
+	suggestRecovery := false
+	if result.failedCommandExit() {
+		suggestRecovery = !p.recoveryShown && p.failedStep > 0 && step == p.failedStep+1
+		p.failedStep = step
+	} else {
+		p.failedStep, p.recoveryShown = 0, false
+	}
 	if !p.budgetShown && limit >= 8 && limit-step == 3 {
 		p.budgetShown = true
 		return "Three steps remain including your answer. Prioritize the outstanding check, then report verified results and any remaining gap."
@@ -20,6 +31,11 @@ func (p *commandProgress) observe(step, limit int, result ToolOutcome) string {
 		p.last = ""
 		p.turns = 0
 		return "Before another long computation, isolate a small case, bound the iteration count and check that each iteration advances."
+	}
+	if suggestRecovery {
+		p.recoveryShown = true
+		p.last, p.turns = "", 0
+		return "Two consecutive turns failed. Compare actual and expected results on the smallest failing case against the task before retrying. Keep the supplied tests intact."
 	}
 	if p.reminded {
 		return ""

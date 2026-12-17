@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 )
 
@@ -91,9 +90,7 @@ func (r *reviewTracker) ObserveTool(name, rawArgs string, outcome ToolOutcome) {
 		if r.requireTests && check {
 			key := sha256.Sum256([]byte(strings.TrimSpace(a.Command) + "\x00" + a.Stdin))
 			if outcome.IsError {
-				code, known := strings.CutPrefix(outcome.Detail, "local:exec:")
-				exit, err := strconv.Atoi(code)
-				if known && err == nil && exit > 0 {
+				if outcome.failedCommandExit() {
 					if r.failedChecks == nil {
 						r.failedChecks = make(map[[32]byte]struct{})
 					}
