@@ -44,7 +44,7 @@ func callSignature(tc ToolCall) string {
 
 // Changing the wait alone can repeat partial side effects. Compare the
 // actual command and literal input without changing ordinary call counts.
-func timeoutSignature(tc ToolCall, signature string) string {
+func replaySignature(tc ToolCall, signature string) string {
 	if tc.Function.Name == "run_command" {
 		var in commandInput
 		if json.Unmarshal([]byte(tc.Function.Arguments), &in) == nil {
@@ -414,7 +414,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	blockedRepeats := 0
 	callCounts := make(map[string]int)
 	workspaceReads := make(map[string]int)
-	timedOut := make(map[string]bool)
+	replayBlocks := make(map[string]string)
 	loopBreakReason := ""
 	compactions := 0
 	stepsUsed := 0
@@ -647,14 +647,14 @@ stepLoop:
 			isTerminalCall := isReport || tc.Function.Name == "ask" || tc.Function.Name == "ask_owner"
 			if !isTerminalCall {
 				counts[callSig]++
-				previousTimeout := len(timedOut) != 0 && timedOut[timeoutSignature(tc, callSig)]
-				if counts[callSig] >= 3 || previousTimeout {
+				var blockMsg string
+				if len(replayBlocks) > 0 {
+					blockMsg = replayBlocks[replaySignature(tc, callSig)]
+				}
+				if counts[callSig] >= 3 || blockMsg != "" {
 					blockedRepeats++
-					blockMsg := fmt.Sprintf("Duplicate tool call blocked: you already called %s with these arguments. Review the previous results and use a different approach if needed.", tc.Function.Name)
-					if previousTimeout && tc.Function.Name == "run_command" {
-						blockMsg = "This command already timed out. Check its effects and choose a bounded alternative."
-					} else if previousTimeout {
-						blockMsg = "This scan already timed out. Narrow the search path or choose another method."
+					if blockMsg == "" {
+						blockMsg = fmt.Sprintf("Duplicate tool call blocked: you already called %s with these arguments. Review the previous results and use a different approach if needed.", tc.Function.Name)
 					}
 					toolMsg := Message{
 						Role:       "tool",
@@ -734,8 +734,13 @@ stepLoop:
 				outcome.Terminal = true
 				finalText = ""
 			}
-			if strings.HasPrefix(outcome.Detail, "local:timeout:") || outcome.commandTimedOut() {
-				timedOut[timeoutSignature(tc, callSig)] = true
+			switch {
+			case strings.HasPrefix(outcome.Detail, "local:timeout:"):
+				replayBlocks[callSig] = "This scan already timed out. Narrow the search path or choose another method."
+			case outcome.commandTimedOut():
+				replayBlocks[replaySignature(tc, callSig)] = "This command already timed out. Check its effects and choose a bounded alternative."
+			case outcome.commandExitUnknown():
+				replayBlocks[replaySignature(tc, callSig)] = "The previous command has no confirmed exit code. Check for partial effects and use a different bounded check."
 			}
 			reviewer.ObserveTool(tc.Function.Name, tc.Function.Arguments, outcome)
 
@@ -749,7 +754,7 @@ stepLoop:
 			if mutating && tc.Function.Name != "run_command" && !outcome.IsError {
 				clear(callCounts)
 				clear(workspaceReads)
-				clear(timedOut)
+				clear(replayBlocks)
 				progress = initialProgress
 				blockedRepeats = 0
 			}

@@ -2344,3 +2344,7 @@ Use the same command labels and highlighting as cloud tools. Keep per-action mea
 ## D-531 — Bound TLS reuse for paired model inference (T-510)
 
 2026-12-17. [Replay and mixed traffic](reports/2026-12-17-t510-model-connections.md). Reuse only an explicitly requested paired inference channel after successful authorization and a successful host response status. Limit retained connections to one per source and four per server. Retire the member transport on change or close. Preserve certificate pinning, per-request checks, listener limits, single-use team and control traffic, and D-510/D-513 recovery boundaries. No automatic replay of uncertain deliveries. Keep the interruption reminder experimental.
+
+## D-532 — Block literal shell replays after unknown exits (T-510)
+
+2026-12-17. [Interrupted checks](reports/2026-12-17-t510-interrupted-checks.md). The built-in worker remembers an unknown exit separately from a deadline. Changing only the requested wait cannot justify repeating partial side effects. Retain existing review criteria and step budgets. Leave synthetic workload advice and ordinary message reuse experimental.

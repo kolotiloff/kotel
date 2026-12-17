@@ -48,6 +48,11 @@ func (o ToolOutcome) commandTimedOut() bool {
 	return strings.HasPrefix(o.Detail, "local:command_timeout:")
 }
 
+// The shell returned no usable exit code. Its effects are unknown.
+func (o ToolOutcome) commandExitUnknown() bool {
+	return o.IsError && o.Detail == "local:exec:-1"
+}
+
 // Timeouts, cancellation and unknown exits are not evidence of a
 // command returning a failure code. Never infer it from output text.
 func (o ToolOutcome) failedCommandExit() bool {

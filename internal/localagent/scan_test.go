@@ -391,11 +391,23 @@ func TestCommandRetryAfterTimeout(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("uses POSIX shell")
 	}
+	checkBlockedCommand(t, "sh", "echo started >> attempts; sleep 8", "Command timed out after 1s", "This command already timed out")
+}
+
+func TestCommandRetryAfterSignal(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses POSIX signals")
+	}
+	checkBlockedCommand(t, "echo started >> attempts; kill -TERM $$", "", "command exited with error", "no confirmed exit code")
+}
+
+func checkBlockedCommand(t *testing.T, command, stdin, first, blocked string) {
+	t.Helper()
 	dir := t.TempDir()
 	client := &scriptedClient{}
 	for i, args := range []string{
-		`{"command":"sh","stdin":"echo started >> attempts; sleep 8","timeout_seconds":1}`,
-		`{"timeout_seconds":2,"command":"sh","stdin":"echo started >> attempts; sleep 8"}`,
+		fmt.Sprintf(`{"command":%q,"stdin":%q,"timeout_seconds":1}`, command, stdin),
+		fmt.Sprintf(`{"timeout_seconds":2,"command":%q,"stdin":%q}`, command, stdin),
 		`{"command":"sh","stdin":"echo revised","timeout_seconds":2}`,
 	} {
 		call := ToolCall{ID: fmt.Sprintf("cmd%d", i), Type: "function", Function: ToolFunction{Name: "run_command", Arguments: args}}
@@ -411,7 +423,7 @@ func TestCommandRetryAfterTimeout(t *testing.T) {
 	if got, err := os.ReadFile(filepath.Join(dir, "attempts")); err != nil || string(got) != "started\n" {
 		t.Fatalf("command attempts: %q, %v", got, err)
 	}
-	for i, want := range []string{"Command timed out after 1s", "This command already timed out", "revised"} {
+	for i, want := range []string{first, blocked, "revised"} {
 		msgs := client.calls[i+1].Messages
 		if msg := msgs[len(msgs)-1].Content; !strings.Contains(msg, want) {
 			t.Fatalf("turn %d: %s", i, msg)

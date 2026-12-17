@@ -841,7 +841,12 @@ func (b *Broker) Handler() http.Handler {
 	mux.HandleFunc(modelProxyPrefix, b.handleModelProxy)
 	mux.HandleFunc(modelHostPollPath, b.handleModelHostPoll)
 	mux.HandleFunc(modelHostStreamPref, b.handleModelHostStream)
-	return mux
+	// Handlers served without connection tracking must also close by
+	// default. Only an eligible model stream with a reserved slot opts in.
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Connection", "close")
+		mux.ServeHTTP(w, r)
+	})
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {

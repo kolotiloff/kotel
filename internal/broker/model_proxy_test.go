@@ -307,6 +307,9 @@ func TestModelProxyConnectionBetweenTurns(t *testing.T) {
 		if err != nil || resp.StatusCode != 200 || string(data) != value {
 			t.Fatalf("turn %s status=%d read=%v", value, resp.StatusCode, err)
 		}
+		if !resp.Close {
+			t.Fatal("a handler without connection tracking must close the stream connection")
+		}
 		if err := <-done; err != nil {
 			t.Fatal(err)
 		}

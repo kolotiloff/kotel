@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-17 — T-510 — Check interrupted commands and measure live paired inference
+
+Codex, draft #406. [D-532](reports/2026-12-17-t510-interrupted-checks.md) blocks uncertain shell replays and records nine diagnostic continuations. Private Linux server updated to build 342. Verified 96 short calls, 32 paced calls and four coding runs from a private Mac client. Both installed desktops remain on 341. Fixed the standalone handler close default after a Linux failure. Slow outliers and rewritten expensive checks remain open. No public release.
+
 ## 2026-12-17 — T-510 — Limit retained connections for paired inference
 
 Codex, draft #406. [D-531](reports/2026-12-17-t510-model-connections.md) covers 217 replayed calls, mixed load, compatibility, cancellation and trust changes. Six fresh runs with the existing broker exposed a long verification loop. Four assisted continuations did not justify changing instructions. Native macOS project check passed, including race tests. No server update or release.

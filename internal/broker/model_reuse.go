@@ -93,11 +93,6 @@ func configureModelConnections(server *http.Server) {
 		return context.WithValue(ctx, modelConnKey{}, func(source string) bool { return slots.retain(c, source) })
 	}
 	server.ConnState = slots.release
-	next := server.Handler
-	server.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Connection", "close")
-		next.ServeHTTP(w, r)
-	})
 }
 
 // The stream handler is also used by teams. Only successful authenticated
