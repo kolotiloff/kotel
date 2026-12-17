@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-17 — T-510 — Limit retained connections for paired inference
+
+Codex, draft #406. [D-531](reports/2026-12-17-t510-model-connections.md) covers 217 replayed calls, mixed load, compatibility, cancellation and trust changes. Six fresh runs with the existing broker exposed a long verification loop. Four assisted continuations did not justify changing instructions. Native macOS project check passed, including race tests. No server update or release.
+
 ## 2026-12-17 — T-510 — Separate exact worker replies from ordinary summaries
 
 Codex, draft #406. [D-530 trials](reports/2026-12-17-t510-worker-format.md) cover 27 runs and 217 requests. Both workers passed three new projects. The native macOS project check passed, including race tests. Private TLS checks covered dropped replies, credential revocation and idle connection pressure. Network behavior is unchanged. No release.

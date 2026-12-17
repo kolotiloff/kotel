@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -147,6 +148,7 @@ type Service struct {
 	discoveryErr string
 
 	member           *Connection
+	modelClient      *http.Client
 	batchSkipNetwork Network
 	batchSkipUntil   time.Time
 	// former are this computer's own devices from earlier connections.
@@ -322,7 +324,7 @@ func (s *Service) startLocked() error {
 			return err
 		}
 		s.mu.Lock()
-		s.member = &conn
+		s.setMemberLocked(&conn)
 		s.reachable = true
 		s.memberErr = ""
 		s.settings.Enabled = false
@@ -472,12 +474,13 @@ func (s *Service) saveSettingsLocked() error {
 	return writeFile(s.settingsPath(), raw)
 }
 
-// Close stops the hosted broker.
+// Close stops the hosted broker and releases idle model connections.
 func (s *Service) Close() {
 	s.op.Lock()
 	defer s.op.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.closeModelClientLocked()
 	s.stopLocked()
 }
 
@@ -588,7 +591,8 @@ func (s *Service) Connect(ctx context.Context, code, name string) error {
 	if err := writeFile(s.connectionPath(), raw); err != nil {
 		return err
 	}
-	s.member, s.checkedAt, s.reachable, s.memberErr = &c, time.Now().UTC().Format(time.RFC3339), true, ""
+	s.setMemberLocked(&c)
+	s.checkedAt, s.reachable, s.memberErr = time.Now().UTC().Format(time.RFC3339), true, ""
 	return nil
 }
 
@@ -645,7 +649,8 @@ func (s *Service) Disconnect(ctx context.Context) error {
 	if c != nil {
 		s.rememberFormerLocked(c.BrokerID, c.DeviceID)
 	}
-	s.member, s.checkedAt, s.reachable, s.memberErr, s.damaged, s.peers = nil, "", false, "", false, nil
+	s.setMemberLocked(nil)
+	s.checkedAt, s.reachable, s.memberErr, s.damaged, s.peers = "", false, "", false, nil
 	return nil
 }
 

@@ -705,7 +705,7 @@ func (c *slotConn) Close() error {
 func (b *Broker) Serve(ctx context.Context, ln net.Listener) error {
 	server := &http.Server{Handler: b.Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 5 * time.Second, MaxHeaderBytes: 16 << 10, ErrorLog: log.New(io.Discard, "", 0)}
 	server.BaseContext = func(net.Listener) context.Context { return ctx }
-	server.SetKeepAlivesEnabled(false)
+	configureModelConnections(server)
 	stopped := make(chan struct{})
 	served := make(chan struct{})
 	go func() {

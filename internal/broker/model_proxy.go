@@ -322,6 +322,9 @@ func (h *modelProxyHub) serveRequest(w http.ResponseWriter, r *http.Request, tar
 		if status < 100 || status > 599 {
 			status = http.StatusOK
 		}
+		if status == http.StatusOK {
+			allowModelReuse(w, r, job)
+		}
 		w.WriteHeader(status)
 		flusher, canFlush := w.(http.Flusher)
 		buf := make([]byte, 16*1024)
@@ -607,6 +610,11 @@ func (s *Service) DoModelProxy(ctx context.Context, n Network, peer, endpointID,
 		}
 	}
 	c := *s.member
+	inference := inferenceRequest(method, subpath)
+	var client *http.Client
+	if inference {
+		client = s.modelClientLocked()
+	}
 	s.mu.Unlock()
 
 	sub := strings.TrimPrefix(subpath, "/")
@@ -623,9 +631,12 @@ func (s *Service) DoModelProxy(ctx context.Context, n Network, peer, endpointID,
 	if len(body) > 0 {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	client := pinnedStreamClient(c.Fingerprint)
+	if inference {
+		req.Header.Set(modelReuseHeader, "1")
+	} else {
+		client = pinnedStreamClient(c.Fingerprint)
+	}
 	route := strings.TrimPrefix(sub, "v1/")
-	inference := method == http.MethodPost && (route == "chat/completions" || route == "responses")
 	discovery := method == http.MethodGet && route == "models"
 	if !inference && !discovery {
 		return client.Do(req)

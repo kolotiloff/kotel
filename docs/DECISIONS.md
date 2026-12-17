@@ -2340,3 +2340,7 @@ Use the same command labels and highlighting as cloud tools. Keep per-action mea
 ## D-530 — Separate built-in reply instructions from CLI defaults (T-510)
 
 2026-12-17. [Worker format trials](reports/2026-12-17-t510-worker-format.md). A built-in worker with a coordinator sink uses its own reporting instructions and the shared project rules. Use the text-only tool for verified exact answers, preserve ordinary reports with files and checks, and disclose unresolved failures. Keep the generic CLI protocol, owner chat, exercises, permissions, review and uncertainty handling unchanged. The independent calculation prompt remains experimental.
+
+## D-531 — Bound TLS reuse for paired model inference (T-510)
+
+2026-12-17. [Replay and mixed traffic](reports/2026-12-17-t510-model-connections.md). Reuse only an explicitly requested paired inference channel after successful authorization and a successful host response status. Limit retained connections to one per source and four per server. Retire the member transport on change or close. Preserve certificate pinning, per-request checks, listener limits, single-use team and control traffic, and D-510/D-513 recovery boundaries. No automatic replay of uncertain deliveries. Keep the interruption reminder experimental.
