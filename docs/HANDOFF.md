@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+**T-510**, draft #406, WIP. [D-535 through D-537](reports/2026-12-17-t510-buffered-delivery.md) cover interrupted checks, buffered text delivery and connection reuse for paired mailbox sends. The built-in worker met all four project contracts, the reference three with complexity included. The built-in worker still took 3.659 s longer in aggregate. Keep the failed assertion prompt experiment private. Verify the hosted Windows output test, then measure mailbox delivery on the installed pair before claiming a live improvement. No public release.
+
 **T-510**, draft #406, WIP. [D-534](reports/2026-12-17-t510-interrupted-verification.md) gives the worker immediate guidance on unknown shell exits. Both versions detected the controlled defect. The baseline passed six fresh projects. A faster private verification variant needed external intervention on one project and stays experimental. Next investigate repeated checks after a successful shell masks an interrupted child. Preserve raw results, verification and existing step budgets. Installed builds unchanged.
 
 **T-510**, draft #406, WIP. [D-533](reports/2026-12-17-t510-recovery-delivery.md) aligns coordinator worker guidance after review, plain drafts and recovered timeouts. Three of three controlled continuations now delivered the exact value. Four fresh projects passed independently. All five failed inline assertions used incorrect expected values. Next compare independently computed expectations on fresh tasks and include genuine regressions. Keep review and uncertain delivery protections. Private server stays on 342, installed desktops on 341.

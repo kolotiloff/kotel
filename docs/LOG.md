@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-17 — T-510 — Guard interrupted checks and shorten paired delivery
+
+Codex, draft #406. [D-535 through D-537](reports/2026-12-17-t510-buffered-delivery.md) cover a literal shell wrapper, bounded output writes and opt-in mailbox reuse. Full native macOS race checks passed. Four paired projects, four controlled continuations and simulated CLI deliveries exposed remaining verification costs. Check hosted Windows and measure installed delivery next.
+
 ## 2026-12-17 — T-510 — Warn at the first unknown exit
 
 Codex, draft #406. [D-534](reports/2026-12-17-t510-interrupted-verification.md) preserves budget guidance and replay protection. Verified four controlled interruption cases. Six new projects and four diagnostic continuations ruled out two broader prompt changes. No deployment.

@@ -2356,3 +2356,15 @@ Use the same command labels and highlighting as cloud tools. Keep per-action mea
 ## D-534 — Warn at the first unknown shell exit (T-510)
 
 2026-12-17. [Interrupted verification](reports/2026-12-17-t510-interrupted-verification.md). Give the worker immediate guidance to inspect partial effects, avoid repackaging the same workload and limit any different check. Use structured command evidence only. Preserve the raw result, current budget warning and literal replay guard. Retain the general computation and consecutive failure instructions.
+
+## D-535 — Keep standalone exit prints inside the replay guard (T-510)
+
+2026-12-17. [Checks and measurements](reports/2026-12-17-t510-buffered-delivery.md). For blocked POSIX commands, match one exact trailing status print. Preserve standard input and treat the command result as the only evidence of exit.
+
+## D-536 — Commit already buffered plain worker text in small groups (T-510)
+
+2026-12-17. [Checks and measurements](reports/2026-12-17-t510-buffered-delivery.md). Store at most 16 consecutive plain messages before another read could block. Preserve individual feed rows, visibility limits and delivery records. Keep process verification independent.
+
+## D-537 — Reuse the paired inference transport for accepted mailbox sends (T-510)
+
+2026-12-17. [Checks and measurements](reports/2026-12-17-t510-buffered-delivery.md). Require bilateral opt-in and complete acceptance. Recheck the caller on each request and share the existing retention limits. Keep receipt deadlines off streaming inference.

@@ -245,14 +245,15 @@ func (b *Broker) handleSend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in sendRequest
-	decoder := json.NewDecoder(io.LimitReader(r.Body, maxSendRequest))
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxSendRequest))
 	decoder.DisallowUnknownFields()
-	if decoder.Decode(&in) != nil {
+	if decoder.Decode(&in) != nil || decoder.Decode(&struct{}{}) != io.EOF {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request"})
 		return
 	}
 	switch err := b.Send(d.ID, in.To, in.OpID, in.Body); {
 	case err == nil:
+		allowPairedReuse(w, r, mailReuseHeader)
 		writeJSON(w, http.StatusOK, map[string]string{"broker_id": b.id})
 	case errors.Is(err, ErrRevoked):
 		http.Error(w, "device", http.StatusUnauthorized)

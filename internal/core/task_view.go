@@ -113,12 +113,25 @@ func itemCounts(tx *sql.Tx, id string, remote bool, kind, description string) (s
 // (its text or a tool action) for the window. Items past the bound are
 // dropped; this never affects verification.
 func (s *Store) AppendTaskRunItem(run, kind, title, text, description string) error {
+	return s.appendRunItems(run, kind, title, description, []string{text})
+}
+
+// AppendTaskRunText stores consecutive plain messages in one transaction.
+// Each still has its own sequence number, size limit and delivery record.
+func (s *Store) AppendTaskRunText(run string, texts []string) error {
+	if len(texts) == 0 {
+		return nil
+	}
+	return s.appendRunItems(run, "text", "", "", texts)
+}
+
+func (s *Store) appendRunItems(run, kind, title, description string, texts []string) error {
 	if s.split != nil {
 		project, err := s.storeForRun(run)
 		if err != nil {
 			return err
 		}
-		return project.AppendTaskRunItem(run, kind, title, text, description)
+		return project.appendRunItems(run, kind, title, description, texts)
 	}
 	activity := isRunActivity(kind)
 	if kind != "text" && kind != "tool" && kind != "text_delta" && !activity {
@@ -143,29 +156,41 @@ func (s *Store) AppendTaskRunItem(run, kind, title, text, description string) er
 		if disposition == DispositionReport && (kind == "text" || kind == "text_delta") {
 			description = "after_report"
 		}
-		if _, err := tx.Exec(`INSERT INTO task_run_items(run_id,seq,kind,title,text,description,created_at) VALUES (?,?,?,?,?,?,?)`, run, seq+1, kind, clip(title, 200), clip(text, maxRunItemText), description, now()); err != nil {
-			return err
+		var link taskLinks
+		if !runItemLimit(kind, count, n, deltas, maxForwardedItems) {
+			link, err = taskLink(tx, task)
+			if err != nil {
+				return err
+			}
 		}
-		// A task another computer started shows its progress there too
-		// (D-055), in the same transaction.
-		if err := refreshCoordinatorRow(tx, task, kind, title, activity); err != nil {
-			return err
+		// Only plain text can have multiple entries. Each consumes one visible row.
+		for i, text := range texts {
+			if i > 0 && n+i >= maxRunItems {
+				break
+			}
+			if _, err := tx.Exec(`INSERT INTO task_run_items(run_id,seq,kind,title,text,description,created_at) VALUES (?,?,?,?,?,?,?)`, run, seq+i+1, kind, clip(title, 200), clip(text, maxRunItemText), description, now()); err != nil {
+				return err
+			}
+			// A task another computer started shows its progress there too
+			// (D-055), in the same transaction.
+			if err := refreshCoordinatorRow(tx, task, kind, title, activity); err != nil {
+				return err
+			}
+			if link.origin == nil || runItemLimit(kind, count+i, n+i, deltas, maxForwardedItems) {
+				continue
+			}
+			// Detailed external commands belong only to the originating owner's
+			// personal task. Other views retain the normalized action.
+			if kind == "command_progress" && strings.HasPrefix(description, "local:harness:") && strings.HasPrefix(text, "run_command ") &&
+				(!link.byOwner || strings.HasPrefix(link.origin.broker, "team:")) {
+				text = ""
+			}
+			if err := enqueueNet(tx, link.origin.broker, link.origin.peer, fmt.Sprintf("progress.%s.%d", run, seq+i+1), task,
+				netBody{Kind: "progress", Task: link.origin.task, Event: kind, Title: clip(title, 200), Text: clip(text, maxForwardedItemText), Description: description}); err != nil {
+				return err
+			}
 		}
-		if runItemLimit(kind, count, n, deltas, maxForwardedItems) {
-			return nil
-		}
-		link, err := taskLink(tx, task)
-		if err != nil || link.origin == nil {
-			return err
-		}
-		// Detailed external commands belong only to the originating owner's
-		// personal task. Other views retain the normalized action.
-		if kind == "command_progress" && strings.HasPrefix(description, "local:harness:") && strings.HasPrefix(text, "run_command ") &&
-			(!link.byOwner || strings.HasPrefix(link.origin.broker, "team:")) {
-			text = ""
-		}
-		return enqueueNet(tx, link.origin.broker, link.origin.peer, fmt.Sprintf("progress.%s.%d", run, seq+1), task,
-			netBody{Kind: "progress", Task: link.origin.task, Event: kind, Title: clip(title, 200), Text: clip(text, maxForwardedItemText), Description: description})
+		return nil
 	})
 }
 

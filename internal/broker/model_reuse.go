@@ -19,8 +19,8 @@ func inferenceRequest(method, subpath string) bool {
 	return method == http.MethodPost && (route == "chat/completions" || route == "responses")
 }
 
-// The caller holds s.mu. Only inference shares a transport, scoped to the
-// current membership. Pin verification and redirect handling are unchanged.
+// The caller holds s.mu. Inference and mailbox sends share one transport
+// scoped to the current membership. Pin verification and redirect handling are unchanged.
 func (s *Service) modelClientLocked() *http.Client {
 	if s.modelClient == nil {
 		client := pinnedStreamClient(s.member.Fingerprint)
@@ -98,7 +98,16 @@ func configureModelConnections(server *http.Server) {
 // The stream handler is also used by teams. Only successful authenticated
 // inference through the paired model route can opt into reuse.
 func allowModelReuse(w http.ResponseWriter, r *http.Request, job ModelProxyJob) {
-	if r.Close || r.Header.Get(modelReuseHeader) != "1" || !strings.HasPrefix(r.URL.Path, modelProxyPrefix) || !inferenceRequest(job.Method, job.Subpath) {
+	if !strings.HasPrefix(r.URL.Path, modelProxyPrefix) || !inferenceRequest(job.Method, job.Subpath) {
+		return
+	}
+	allowPairedReuse(w, r, modelReuseHeader)
+}
+
+// A successful send and an inference stream compete for the same bounded
+// slot. Authentication and membership checks run on every request.
+func allowPairedReuse(w http.ResponseWriter, r *http.Request, header string) {
+	if r.Close || r.Header.Get(header) != "1" {
 		return
 	}
 	if retain, ok := r.Context().Value(modelConnKey{}).(func(string) bool); ok && retain(requestSource(r)) {

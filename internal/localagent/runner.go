@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
@@ -48,6 +49,16 @@ func replaySignature(tc ToolCall, signature string) string {
 	if tc.Function.Name == "run_command" {
 		var in commandInput
 		if json.Unmarshal([]byte(tc.Function.Arguments), &in) == nil {
+			// A trailing status print can mask an interrupted child. Match only a
+			// literal standalone shell line, never a status found in tool output.
+			if runtime.GOOS != "windows" {
+				for _, suffix := range []string{"\necho $?", "\necho EXIT=$?"} {
+					if cmd, ok := strings.CutSuffix(in.Command, suffix); ok && cmd != "" && !strings.HasSuffix(cmd, "\\") {
+						in.Command = cmd
+						break
+					}
+				}
+			}
 			return fmt.Sprintf("run_command\x00%q%q", in.Command, in.Stdin)
 		}
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -578,6 +579,56 @@ func TestNetPeersAndAcceptSetting(t *testing.T) {
 
 // D-055: the computer that started a task sees that it was accepted and the
 // worker's progress lines from the computer that runs it.
+func TestBufferedTextPreservesLocalAndRemoteLimits(t *testing.T) {
+	p := newNetPair(t)
+	if err := p.b.st.SetNetAccept(true); err != nil {
+		t.Fatal(err)
+	}
+	id := p.startRemote(t, "op1", "codex", "Build level 1")
+	p.carry(t, true)
+	p.carry(t, false)
+	m := p.mirror(t, id)
+	r := p.b.launch(t, m.ID, "019a0000-0000-7000-8000-0000000000b1")
+	p.carry(t, false)
+	// Cross each limit in the middle of a batch.
+	texts := make([]string, maxRunItems+1)
+	for i := range texts {
+		texts[i] = strconv.Itoa(i)
+	}
+	texts[1] = strings.Repeat("x", maxRunItemText+1)
+	for i := 0; i < len(texts); i += 13 {
+		if err := p.b.st.AppendTaskRunText(r.ID, texts[i:min(i+13, len(texts))]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pending, err := p.b.st.NetPending(testBroker, maxRunItems+1)
+	if err != nil || len(pending) != maxForwardedItems {
+		t.Fatalf("pending %d, error %v", len(pending), err)
+	}
+	for i, msg := range pending {
+		var body netBody
+		if json.Unmarshal(msg.Body, &body) != nil || body.Event != "text" || body.Text != clip(texts[i], maxForwardedItemText) {
+			t.Fatalf("unexpected forwarded text at %d", i)
+		}
+	}
+	feed, err := p.b.st.TaskFeed(m.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, item := range feed.Items {
+		if item.Kind == "text" {
+			if n >= maxRunItems || item.Text != clip(texts[n], maxRunItemText) {
+				t.Fatalf("unexpected local text at %d", n)
+			}
+			n++
+		}
+	}
+	if n != maxRunItems {
+		t.Fatalf("stored %d messages", n)
+	}
+}
+
 func TestRemoteTaskProgressReachesTheStarter(t *testing.T) {
 	p := newNetPair(t)
 	if err := p.b.st.SetNetAccept(true); err != nil {

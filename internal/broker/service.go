@@ -841,10 +841,9 @@ func (s *Service) Send(ctx context.Context, n Network, to, opID string, body []b
 		return b.Send(b.HostPeerID(), to, opID, body)
 	}
 	c := *s.member
+	client := s.mailClientLocked()
 	s.mu.Unlock()
-	call, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	return SendMessage(call, c, to, opID, body)
+	return sendMessageWith(ctx, client, c, to, opID, body)
 }
 
 // Inbox acknowledges this computer's messages up to after and returns the

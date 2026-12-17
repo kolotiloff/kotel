@@ -339,8 +339,12 @@ func reportRoster(ctx context.Context, c Connection, p Presence) (rosterResponse
 // SendMessage stores a message for another computer of the broker. It is
 // safe to send the same opID again after a lost answer.
 func SendMessage(ctx context.Context, c Connection, to, opID string, body []byte) error {
+	return sendMessageWith(ctx, pinnedClient(c.Fingerprint), c, to, opID, body)
+}
+
+func sendMessageWith(ctx context.Context, client *http.Client, c Connection, to, opID string, body []byte) error {
 	var fail apiError
-	code, err := call(ctx, pinnedClient(c.Fingerprint), http.MethodPost, c.Address, "/v1/send", c.DeviceKey, sendRequest{To: to, OpID: opID, Body: json.RawMessage(body)}, &fail)
+	code, err := call(ctx, client, http.MethodPost, c.Address, "/v1/send", c.DeviceKey, sendRequest{To: to, OpID: opID, Body: json.RawMessage(body)}, &fail)
 	if err != nil {
 		return err
 	}

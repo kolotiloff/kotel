@@ -391,23 +391,57 @@ func TestCommandRetryAfterTimeout(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("uses POSIX shell")
 	}
-	checkBlockedCommand(t, "sh", "echo started >> attempts; sleep 8", "Command timed out after 1s", "This command already timed out")
+	checkCommandReplay(t, "sh", "sh", "echo started >> attempts; sleep 8", "Command timed out after 1s", "This command already timed out")
 }
 
 func TestCommandRetryAfterSignal(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("uses POSIX signals")
 	}
-	checkBlockedCommand(t, "echo started >> attempts; kill -TERM $$", "", "command exited with error", "no confirmed exit code", "no confirmed exit code", "partial effects")
+	cmd := "echo started >> attempts; kill -TERM $$"
+	checkCommandReplay(t, cmd, cmd, "", "command exited with error", "no confirmed exit code", "no confirmed exit code", "partial effects")
 }
 
-func checkBlockedCommand(t *testing.T, command, stdin, first, blocked string, guidance ...string) {
+func TestCommandRetryWithStatusPrint(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses POSIX shell")
+	}
+	cmd := "echo started >> attempts; kill -TERM $$"
+	checkCommandReplay(t, cmd, cmd+"\necho EXIT=$?", "", "command exited with error", "no confirmed exit code")
+}
+
+func TestCommandReplayKeepsDifferentWork(t *testing.T) {
+	key := func(cmd, stdin string) string {
+		call := ToolCall{Function: ToolFunction{Name: "run_command", Arguments: fmt.Sprintf(`{"command":%q,"stdin":%q}`, cmd, stdin)}}
+		return replaySignature(call, "")
+	}
+	base := key("check", "input")
+	if same := base == key("check\necho $?", "input"); same != (runtime.GOOS != "windows") {
+		t.Fatal("status syntax must match the shell")
+	}
+	for _, other := range []string{
+		key("check\necho EXIT=$?", "new input"),
+		key("check small\necho EXIT=$?", "input"),
+		key("check\necho EXIT=143", "input"),
+		key("check\necho EXIT=$? > result", "input"),
+		key("check\necho EXIT=$?\ninspect", "input"),
+	} {
+		if other == base {
+			t.Fatal("different work matched an interrupted check")
+		}
+	}
+	if key("check\\", "") == key("check\\\necho $?", "") {
+		t.Fatal("escaped newline matched a standalone status line")
+	}
+}
+
+func checkCommandReplay(t *testing.T, command, retry, stdin, first, blocked string, guidance ...string) {
 	t.Helper()
 	dir := t.TempDir()
 	client := &scriptedClient{}
 	for i, args := range []string{
 		fmt.Sprintf(`{"command":%q,"stdin":%q,"timeout_seconds":1}`, command, stdin),
-		fmt.Sprintf(`{"timeout_seconds":2,"command":%q,"stdin":%q}`, command, stdin),
+		fmt.Sprintf(`{"timeout_seconds":2,"command":%q,"stdin":%q}`, retry, stdin),
 		`{"command":"sh","stdin":"echo revised","timeout_seconds":2}`,
 	} {
 		call := ToolCall{ID: fmt.Sprintf("cmd%d", i), Type: "function", Function: ToolFunction{Name: "run_command", Arguments: args}}
