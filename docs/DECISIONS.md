@@ -2296,3 +2296,7 @@ Use the same command labels and highlighting as cloud tools. Keep per-action mea
 ## D-519 — Keep command timeouts and bound navigation waits in window tests (T-510, T-505)
 
 2026-12-16. [Fresh trials](reports/2026-12-16-t510-command-budgets.md) showed that requiring a timeout field did not consistently bound short checks. Stronger recovery hints lost exact deliveries. Keep the command defaults and retain the rule against automatic retries after uncertain outcomes. In window tests, pause timers before draining API calls for a reload or origin change. Share that guard across the composer and task metadata fixtures. Fail on a stalled request and preserve page errors.
+
+## D-520 — Reassess after a command recovers and preserve uncertainty in review (T-510)
+
+2026-12-16. [Paired trials](reports/2026-12-16-t510-recovery-delivery.md) support a conditional reminder after a timeout once a later worker turn returns usable output with a known zero exit. Ask the worker to check remaining requirements and respect answer-only requests. Never infer the requested format from keywords, remove report fields or mark the task complete. Preserve raw command evidence. Treat timed-out verification after an edit as unresolved within the existing bounded review, separately from known failures. A different successful command cannot confirm the earlier result. Keep the duplicate guard, review limits and access controls intact.

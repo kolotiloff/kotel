@@ -23,6 +23,7 @@ type reviewTracker struct {
 	editedFiles    map[string]struct{}
 	dirtySinceEdit bool
 	ranCheckAfter  bool
+	timedOutCheck  bool
 	failedChecks   map[[32]byte]struct{}
 	ranDiffAfter   bool
 	lastReminder   string
@@ -69,6 +70,7 @@ func (r *reviewTracker) ObserveTool(name, rawArgs string, outcome ToolOutcome) {
 		r.editedFiles[path] = struct{}{}
 		r.dirtySinceEdit = true
 		r.ranCheckAfter = false
+		r.timedOutCheck = false
 		clear(r.failedChecks)
 		r.lastReminder = ""
 		r.ranDiffAfter = false
@@ -83,7 +85,8 @@ func (r *reviewTracker) ObserveTool(name, rawArgs string, outcome ToolOutcome) {
 		_ = json.Unmarshal([]byte(rawArgs), &a)
 		var check, diff bool
 		var commands []string
-		if outcome.IsError {
+		timedOut := outcome.IsError && outcome.commandTimedOut()
+		if outcome.IsError && !timedOut {
 			// Keep existing failure identities even for compound commands.
 			commands = strings.Split(a.Command, "&&")
 		} else {
@@ -96,6 +99,12 @@ func (r *reviewTracker) ObserveTool(name, rawArgs string, outcome ToolOutcome) {
 		// A passing lint cannot clear a failed test. Keep only the identity
 		// of each failed check since the last edit. Never replay a command.
 		if r.requireTests && check {
+			// No exit code is known. A different passing check cannot settle
+			// this timeout, and repeating the command is blocked until an edit.
+			if timedOut {
+				r.timedOutCheck = true
+				return
+			}
 			key := sha256.Sum256([]byte(strings.TrimSpace(a.Command) + "\x00" + a.Stdin))
 			if outcome.IsError {
 				if outcome.failedCommandExit() {
@@ -130,7 +139,7 @@ func (r *reviewTracker) NeedsVerification() (string, bool) {
 	if r == nil || !r.enabled || !r.dirtySinceEdit || r.remindersSent >= r.maxReminders {
 		return "", false
 	}
-	missingTests := r.requireTests && (!r.ranCheckAfter || len(r.failedChecks) > 0)
+	missingTests := r.requireTests && (!r.ranCheckAfter || r.timedOutCheck || len(r.failedChecks) > 0)
 	missingDiff := r.requireDiffRev && !r.ranDiffAfter
 	if !missingTests && !missingDiff {
 		return "", false
@@ -149,7 +158,10 @@ func (r *reviewTracker) NeedsVerification() (string, bool) {
 	}
 	if len(r.failedChecks) > 0 {
 		parts = append(parts, "review the failed verification after your edit, fix any regression and verify it, or report the remaining failure with evidence")
-	} else if missingTests {
+	}
+	if r.timedOutCheck {
+		parts = append(parts, "account for the verification that timed out, check for partial effects and use a different bounded check or report the uncertainty without repeating the command")
+	} else if missingTests && len(r.failedChecks) == 0 {
 		parts = append(parts, "run relevant project tests or build checks")
 	}
 	// A repeated answer without new edits or checks needs no duplicate request.

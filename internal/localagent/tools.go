@@ -44,6 +44,10 @@ type ToolOutcome struct {
 	Detail     string // Bounded activity metadata only, never tool output.
 }
 
+func (o ToolOutcome) commandTimedOut() bool {
+	return strings.HasPrefix(o.Detail, "local:command_timeout:")
+}
+
 // Timeouts, cancellation and unknown exits are not evidence of a
 // command returning a failure code. Never infer it from output text.
 func (o ToolOutcome) failedCommandExit() bool {

@@ -219,3 +219,50 @@ func TestChatAndBenchmarkStepLimits(t *testing.T) {
 		t.Fatal("missing verification on unbounded run")
 	}
 }
+
+func TestWorkerReassessesAfterTimeout(t *testing.T) {
+	timeout := ToolOutcome{IsError: true, Detail: "local:command_timeout:30"}
+	success := ToolOutcome{Detail: "local:exec:0", Output: "42"}
+	p := commandProgress{workerReport: true}
+	if p.observe(1, 0, success) != "" || p.observe(2, 0, timeout) == "" {
+		t.Fatal("unexpected guidance before recovery")
+	}
+	for i, result := range []ToolOutcome{
+		success, // still in the batch that timed out
+		{Detail: "local:exec:1", IsError: true, Output: "42"},
+		{Detail: "local:exec:0", Output: "(exit 0, no output)"},
+		{Detail: "local:exec:0", Output: strings.Repeat("a", maxCommandOutBytes)},
+		{Output: "42"},
+	} {
+		if hint := p.observe(2+i, 0, result); hint != "" {
+			t.Fatalf("premature hint at %d: %q", i, hint)
+		}
+	}
+	if hint := p.observe(7, 0, success); !strings.Contains(hint, "report.text") || !strings.Contains(hint, "If verification is complete") {
+		t.Fatalf("missing worker guidance: %q", hint)
+	}
+	if hint := p.observe(8, 0, success); hint != "" {
+		t.Fatalf("duplicate recovery hint: %q", hint)
+	}
+	if hint := p.observe(9, 0, success); !strings.Contains(hint, "Three turns") {
+		t.Fatalf("lost repeated output detection: %q", hint)
+	}
+	p = commandProgress{}
+	p.observe(1, 30, timeout)
+	if hint := p.observe(2, 30, success); hint != "" {
+		t.Fatalf("report hint outside a worker: %q", hint)
+	}
+}
+
+func TestRecoveryHintRespectsBudget(t *testing.T) {
+	timeout := ToolOutcome{IsError: true, Detail: "local:command_timeout:1"}
+	success := ToolOutcome{Detail: "local:exec:0", Output: "verified"}
+	p := commandProgress{workerReport: true}
+	p.observe(6, 10, timeout)
+	if hint := p.observe(7, 10, success); !strings.Contains(hint, "Three steps") {
+		t.Fatalf("lost budget hint: %q", hint)
+	}
+	if hint := p.observe(8, 10, success); !strings.Contains(hint, "report.text") {
+		t.Fatalf("missing recovery hint after budget warning: %q", hint)
+	}
+}

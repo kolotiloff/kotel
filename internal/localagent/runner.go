@@ -413,7 +413,8 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	compactions := 0
 	stepsUsed := 0
 	reviewer := newReviewTracker(opts, profile)
-	var progress commandProgress
+	initialProgress := commandProgress{workerReport: opts.Sink != nil && !opts.OwnerChat}
+	progress := initialProgress
 	journalFailure := func(steps int, err error) (RunResult, error) {
 		emit(Event{Type: "failed", Failure: "journal_error", Text: err.Error()})
 		return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: steps, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "journal_error"}, err
@@ -469,7 +470,7 @@ stepLoop:
 			if len(steering) > 0 {
 				clear(callCounts)
 				clear(workspaceReads)
-				progress = commandProgress{}
+				progress = initialProgress
 				failures = toolFailureStreak{}
 				blockedRepeats, repeatRejects = 0, 0
 			}
@@ -712,14 +713,14 @@ stepLoop:
 				outcome.Terminal = true
 				finalText = ""
 			}
-			if strings.HasPrefix(outcome.Detail, "local:timeout:") || strings.HasPrefix(outcome.Detail, "local:command_timeout:") {
+			if strings.HasPrefix(outcome.Detail, "local:timeout:") || outcome.commandTimedOut() {
 				timedOut[timeoutSignature(tc, callSig)] = true
 			}
 			reviewer.ObserveTool(tc.Function.Name, tc.Function.Arguments, outcome)
 
 			// Even failed commands can change files. Allow fresh observations
 			// without resetting command limits or retrying a timed-out scan.
-			if tc.Function.Name == "run_command" && (strings.HasPrefix(outcome.Detail, "local:exec:") || strings.HasPrefix(outcome.Detail, "local:command_timeout:")) {
+			if tc.Function.Name == "run_command" && (strings.HasPrefix(outcome.Detail, "local:exec:") || outcome.commandTimedOut()) {
 				clear(workspaceReads)
 			}
 			// If a file-mutating tool succeeded, clear duplicate-call history so
@@ -728,7 +729,7 @@ stepLoop:
 				clear(callCounts)
 				clear(workspaceReads)
 				clear(timedOut)
-				progress = commandProgress{}
+				progress = initialProgress
 				blockedRepeats = 0
 			} else if !isTerminalCall && !outcome.Terminal && counts[callSig] == 2 {
 				outcome.Output += "\n\n[Note: You already ran this exact tool call. Do not repeat it again; use the information you already have or finish your answer.]"

@@ -3,6 +3,7 @@ package localagent
 import (
 	"encoding/json"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -59,5 +60,36 @@ func TestMaskedExitKeepsReviewPending(t *testing.T) {
 	}
 	if _, ok := r.NeedsVerification(); ok {
 		t.Fatal("duplicate reminder")
+	}
+}
+
+func TestReviewRetainsTimedOutCheck(t *testing.T) {
+	r := newReviewTracker(RunOptions{}, ProfileForEffort("medium", 0, 0))
+	edit := func() { r.ObserveTool("edit_file", `{"path":"app.go"}`, ToolOutcome{}) }
+	passed := ToolOutcome{Detail: "local:exec:0"}
+	timeout := ToolOutcome{IsError: true, Detail: "local:command_timeout:30", Output: "PRIVATE"}
+	edit()
+	r.ObserveTool("run_command", `{"command":"go build ./..."}`, passed)
+	r.ObserveTool("run_command", `{"command":"go test ./...","stdin":"PRIVATE"}`, timeout)
+	r.ObserveTool("run_command", `{"command":"go build ./..."}`, passed)
+	if _, ok := r.needsAnotherStep(10, 10); ok {
+		t.Fatal("no steps left")
+	}
+	msg, ok := r.needsAnotherStep(8, 10)
+	if !ok || !strings.Contains(msg, "timed out") || strings.Contains(msg, "PRIVATE") || len(r.failedChecks) != 0 {
+		t.Fatalf("missing timeout evidence or leaked details: %q", msg)
+	}
+	if _, ok := r.NeedsVerification(); ok {
+		t.Fatal("repeated review")
+	}
+
+	r = newReviewTracker(RunOptions{}, ProfileForEffort("medium", 0, 0))
+	edit()
+	r.ObserveTool("run_command", `{"command":"go test ./..."}`, timeout)
+	edit()
+	r.ObserveTool("run_command", `{"command":"go test ./..."}`, passed)
+	r.ObserveTool("run_command", `{"command":"echo 'demo && go test ./...'"}`, timeout)
+	if msg, ok := r.NeedsVerification(); ok {
+		t.Fatalf("unexpected reminder after edit and successful verification: %q", msg)
 	}
 }

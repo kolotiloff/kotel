@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-16 — T-510 — Preserve uncertainty and improve recovery delivery
+
+Codex, draft #406. [D-520, 48 controlled continuations and six paired projects](reports/2026-12-16-t510-recovery-delivery.md). Kept the worker recovery reminder and a bounded check for unresolved verification timeouts. Faster aggregate project time, more calls and one fewer fully compliant result. Algorithm and report grades are separate. No release.
+
 ## 2026-12-16 — T-510, T-505 — Measure timeout recovery and stabilize window checks
 
 Codex, draft #406. [D-519, verification cost and delivery](reports/2026-12-16-t510-command-budgets.md). A generated check stalled on the first row. No experimental runtime changes retained. Reproduced a navigation error during polling. Both window fixtures, delayed responses and negative controls passed in both browsers. Speed and delivery remain open.

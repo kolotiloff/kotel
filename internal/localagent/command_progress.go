@@ -6,11 +6,12 @@ import "strings"
 // results across turns, never displayed command prefixes. A reminder
 // changes neither the execution policy nor the available step budget.
 type commandProgress struct {
-	failedStep            int
-	recoveryShown         bool
-	last                  string
-	turns, lastStep       int
-	reminded, budgetShown bool
+	workerReport            bool
+	timeoutStep, failedStep int
+	recoveryShown           bool
+	last                    string
+	turns, lastStep         int
+	reminded, budgetShown   bool
 }
 
 // Existing guidance takes priority. If it has already been given, a repeated
@@ -35,13 +36,18 @@ func (p *commandProgress) observe(step, limit int, result ToolOutcome) string {
 	} else {
 		p.failedStep, p.recoveryShown = 0, false
 	}
+	timedOut := result.commandTimedOut()
+	if timedOut {
+		p.last, p.turns = "", 0
+		if p.workerReport && result.IsError {
+			p.timeoutStep = step
+		}
+	}
 	if !p.budgetShown && limit >= 8 && limit-step == 3 {
 		p.budgetShown = true
 		return "Three steps remain including your answer. Prioritize the outstanding check, then report verified results and any remaining gap."
 	}
-	if strings.HasPrefix(result.Detail, "local:command_timeout:") {
-		p.last = ""
-		p.turns = 0
+	if timedOut {
 		return "Before another long computation, isolate a small case, bound the iteration count and check that each iteration advances."
 	}
 	if suggestRecovery {
@@ -57,6 +63,13 @@ func (p *commandProgress) observe(step, limit int, result ToolOutcome) string {
 		p.last = ""
 		p.turns = 0
 		return ""
+	}
+	// Only a later turn can have acted on a timeout. Let the worker assess
+	// the successful result before deciding whether it can finish.
+	if p.timeoutStep != 0 && step > p.timeoutStep && result.Detail == "local:exec:0" {
+		p.timeoutStep = 0
+		p.last, p.turns, p.lastStep = text, 1, step
+		return "Check this result against the request. If verification is complete, finish now. Otherwise check only what remains. For an answer-only request send exactly the answer in report.text, with no other fields."
 	}
 	if p.last != text {
 		p.last, p.turns, p.lastStep = text, 1, step
