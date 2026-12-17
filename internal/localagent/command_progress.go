@@ -13,6 +13,18 @@ type commandProgress struct {
 	reminded, budgetShown bool
 }
 
+// Existing guidance takes priority. If it has already been given, a repeated
+// command failure can still warrant a warning before the loop guard fires.
+func (p *commandProgress) reminder(step int, profile EffortProfile, result ToolOutcome, advanced bool, turns int) string {
+	if hint := p.observe(step, profile.MaxSteps, result); hint != "" {
+		return hint
+	}
+	if advanced && turns > 1 && turns == profile.MaxRepeats-1 && result.failedCommandExit() {
+		return "Another identical error will stop the run. Inspect actual values without reasserting the same expectation. Verify the requirement and report any unresolved mismatch honestly."
+	}
+	return ""
+}
+
 func (p *commandProgress) observe(step, limit int, result ToolOutcome) string {
 	// Count adjacent turns, not individual calls in a batch. An edit
 	// resets the whole tracker in the runner.
@@ -57,4 +69,30 @@ func (p *commandProgress) observe(step, limit int, result ToolOutcome) string {
 		}
 	}
 	return ""
+}
+
+// toolFailureStreak counts identical failures across turns for the loop guard
+// and its warning. Calls in a single batch precede any feedback to the model.
+type toolFailureStreak struct {
+	signature   string
+	step, turns int
+}
+
+// observe reports whether this failure advanced the count.
+func (s *toolFailureStreak) observe(step int, tool string, result ToolOutcome) bool {
+	if !result.IsError {
+		*s = toolFailureStreak{}
+		return false
+	}
+	signature := tool + ":" + result.Output
+	if signature != s.signature {
+		*s = toolFailureStreak{signature: signature, step: step, turns: 1}
+		return true
+	}
+	if step == s.step {
+		return false
+	}
+	s.step = step
+	s.turns++
+	return true
 }

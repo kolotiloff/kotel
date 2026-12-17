@@ -2284,3 +2284,7 @@ Use the same command labels and highlighting as cloud tools. Keep per-action mea
 ## D-516 — Check optional report fields before reaching the sink (T-510)
 
 2026-12-16. A correct repair missed strict delivery when a tests summary exceeded the existing 500-character limit. Use the same metadata limits and validation in the local report tool and the core composer. Expose the limits in both tool schemas. Reject invalid drafts with a field error so the model can revise them. Preserve complete text, path handling, attachment checks and the single delivery boundary. Never resend after an uncertain outcome.
+
+## D-517 — Warn before a repeated command error stops the run (T-510)
+
+2026-12-16. A correct implementation lost its report after three matching failures of an auxiliary check. Share the existing count of identical tool errors across turns with the built-in runner's feedback. After at least two matching turns, warn one turn before the cutoff if a command returned a known positive exit code and no higher-priority reminder applies. Preserve the actual tool evidence, review, stop threshold, step budget and benchmark behavior. [Paired checks and limitations](reports/2026-12-16-t510-diagnostics.md).

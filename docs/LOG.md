@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-16 — T-510 — Warn before identical command errors stop a run
+
+Codex, draft #406. [D-517 and diagnostic experiments](reports/2026-12-16-t510-diagnostics.md). Verified the existing cutoff, raw failures and benchmark isolation. Rejected the general diagnostic suggestion after longer runs on all three fresh tasks where it fired. The narrow warning preserved four full passes on controlled continuations. No release.
+
 ## 2026-12-16 — T-510 — Audit command scope and connection costs
 
 Codex, draft #406. [Two series of eight pairs and four fresh projects](reports/2026-12-16-t510-checks.md#locating-a-failed-inline-check). Rejected both proposed hints. The final file set missed an intermediate write. An isolated delayed-link test found no gain with client-only pooling. Documentation only. No release.

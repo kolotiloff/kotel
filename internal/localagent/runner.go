@@ -379,7 +379,6 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 
 	var totalUsage UsageMetrics
 	var finalText string
-	var lastErrSig string
 	var lastPromptTokens int64
 	metrics := newSessionMetrics(prevSteps)
 	// Auxiliary inferences consume tokens but do not grant more tool steps.
@@ -404,7 +403,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 		}
 		return recordUsage(u, interruptedRequest, steps)
 	}
-	repeatErrs, lastErrStep := 0, 0
+	var failures toolFailureStreak
 	repeatRejects := 0
 	blockedRepeats := 0
 	callCounts := make(map[string]int)
@@ -471,8 +470,8 @@ stepLoop:
 				clear(callCounts)
 				clear(workspaceReads)
 				progress = commandProgress{}
-				repeatErrs, blockedRepeats, repeatRejects = 0, 0, 0
-				lastErrSig = ""
+				failures = toolFailureStreak{}
+				blockedRepeats, repeatRejects = 0, 0
 			}
 		}
 		var interrupt func() bool
@@ -741,10 +740,11 @@ stepLoop:
 				Name:       tc.Function.Name,
 				Content:    outcome.Output,
 			}
+			newFailure := failures.observe(step, tc.Function.Name, outcome)
 			// Keep the observed result intact for the journal, error detection
 			// and review. Only the model gets the progress reminder.
 			if tc.Function.Name == "run_command" && !opts.Benchmark && !outcome.Terminal {
-				if hint := progress.observe(step, profile.MaxSteps, outcome); hint != "" {
+				if hint := progress.reminder(step, profile, outcome, newFailure, failures.turns); hint != "" {
 					toolMsg.Content += "\n\n[Kotel: " + hint + "]"
 				}
 			}
@@ -793,35 +793,18 @@ stepLoop:
 				}, nil
 			}
 
-			if outcome.IsError {
-				sig := tc.Function.Name + ":" + outcome.Output
-				if sig == lastErrSig {
-					// Batched calls precede feedback. Count a repeated failure
-					// only once per turn in which the model could correct it.
-					if step != lastErrStep {
-						repeatErrs++
-					}
-				} else {
-					lastErrSig = sig
-					repeatErrs = 1
-				}
-				lastErrStep = step
-				if repeatErrs >= profile.MaxRepeats {
-					msg := fmt.Sprintf("stopped after %d identical tool errors (%s)", repeatErrs, tc.Function.Name)
-					emit(Event{Type: "failed", Failure: "loop_detected", Text: msg})
-					return RunResult{
-						SessionID:       sessionID,
-						Model:           model,
-						Usage:           totalUsage,
-						Steps:           step,
-						Compactions:     compactions,
-						ReviewReminders: reviewer.remindersSent,
-						Failure:         "loop_detected",
-					}, errors.New(msg)
-				}
-			} else {
-				lastErrSig = ""
-				repeatErrs = 0
+			if outcome.IsError && failures.turns >= profile.MaxRepeats {
+				msg := fmt.Sprintf("stopped after %d identical tool errors (%s)", failures.turns, tc.Function.Name)
+				emit(Event{Type: "failed", Failure: "loop_detected", Text: msg})
+				return RunResult{
+					SessionID:       sessionID,
+					Model:           model,
+					Usage:           totalUsage,
+					Steps:           step,
+					Compactions:     compactions,
+					ReviewReminders: reviewer.remindersSent,
+					Failure:         "loop_detected",
+				}, errors.New(msg)
 			}
 		}
 		if loopBreakReason != "" {
