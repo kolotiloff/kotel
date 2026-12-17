@@ -26,7 +26,13 @@ type commandProgress struct {
 // Existing guidance takes priority. If it has already been given, a repeated
 // command failure can still warrant a warning before the loop guard fires.
 func (p *commandProgress) reminder(step int, profile EffortProfile, result ToolOutcome, advanced bool, turns int) string {
-	if hint := p.observe(step, profile.MaxSteps, result); hint != "" {
+	hint := p.observe(step, profile.MaxSteps, result)
+	// Warn on the first interruption. A rewritten command can repeat the
+	// same work without matching the literal replay guard.
+	if result.commandExitUnknown() {
+		return strings.TrimSpace(hint + " The command has no confirmed exit code. Check for partial effects. Do not repeat the workload in a wrapper. Use a smaller independent check with bounded time and memory, or report the unresolved result.")
+	}
+	if hint != "" {
 		return hint
 	}
 	if advanced && turns > 1 && turns == profile.MaxRepeats-1 && result.failedCommandExit() {

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-17 — T-510 — Warn at the first unknown exit
+
+Codex, draft #406. [D-534](reports/2026-12-17-t510-interrupted-verification.md) preserves budget guidance and replay protection. Verified four controlled interruption cases. Six new projects and four diagnostic continuations ruled out two broader prompt changes. No deployment.
+
 ## 2026-12-17 — T-510 — Align delivery after verification
 
 Codex, draft #406. [D-533](reports/2026-12-17-t510-recovery-delivery.md) fixes conflicting worker instructions. Three focused race runs passed. Verified six controlled continuations and four fresh built-in runs. Independent checks found five mistaken expected values in extra tests. No deployment.

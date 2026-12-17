@@ -2352,3 +2352,7 @@ Use the same command labels and highlighting as cloud tools. Keep per-action mea
 ## D-533 — Keep coordinator delivery consistent after verification (T-510)
 
 2026-12-17. [Recovery checks](reports/2026-12-17-t510-recovery-delivery.md). Gate reminders on the actual availability of the text-only tool. Keep exact answers and detailed reports distinct after a draft, a verification request or recovery from a timeout. Preserve failure disclosure, step budgets and the existing ban on retrying uncertain delivery.
+
+## D-534 — Warn at the first unknown shell exit (T-510)
+
+2026-12-17. [Interrupted verification](reports/2026-12-17-t510-interrupted-verification.md). Give the worker immediate guidance to inspect partial effects, avoid repackaging the same workload and limit any different check. Use structured command evidence only. Preserve the raw result, current budget warning and literal replay guard. Retain the general computation and consecutive failure instructions.

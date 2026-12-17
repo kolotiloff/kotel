@@ -398,10 +398,10 @@ func TestCommandRetryAfterSignal(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("uses POSIX signals")
 	}
-	checkBlockedCommand(t, "echo started >> attempts; kill -TERM $$", "", "command exited with error", "no confirmed exit code")
+	checkBlockedCommand(t, "echo started >> attempts; kill -TERM $$", "", "command exited with error", "no confirmed exit code", "no confirmed exit code", "partial effects")
 }
 
-func checkBlockedCommand(t *testing.T, command, stdin, first, blocked string) {
+func checkBlockedCommand(t *testing.T, command, stdin, first, blocked string, guidance ...string) {
 	t.Helper()
 	dir := t.TempDir()
 	client := &scriptedClient{}
@@ -422,6 +422,12 @@ func checkBlockedCommand(t *testing.T, command, stdin, first, blocked string) {
 	}
 	if got, err := os.ReadFile(filepath.Join(dir, "attempts")); err != nil || string(got) != "started\n" {
 		t.Fatalf("command attempts: %q, %v", got, err)
+	}
+	firstTurn := client.calls[1].Messages
+	for _, part := range guidance {
+		if msg := firstTurn[len(firstTurn)-1].Content; !strings.Contains(msg, part) {
+			t.Fatalf("missing initial guidance %q in %q", part, msg)
+		}
 	}
 	for i, want := range []string{first, blocked, "revised"} {
 		msgs := client.calls[i+1].Messages

@@ -377,3 +377,28 @@ echo ok
 	}
 	t.Fatal("missing shell result")
 }
+
+func TestInterruptedCommandGuidance(t *testing.T) {
+	profile := EffortProfile{MaxSteps: 10}
+	for _, tc := range []struct {
+		result ToolOutcome
+		want   bool
+	}{
+		{ToolOutcome{IsError: true, Detail: "local:exec:-1"}, true},
+		{ToolOutcome{IsError: true, Detail: "local:exec:1", Output: "signal: terminated"}, false},
+		{ToolOutcome{Detail: "local:exec:0", Output: "EXIT=143"}, false},
+		{ToolOutcome{IsError: true, Detail: "local:stopped"}, false},
+		{ToolOutcome{IsError: true, Detail: "local:command_timeout:1"}, false},
+	} {
+		var p commandProgress
+		hint := p.reminder(7, profile, tc.result, false, 0)
+		if !strings.Contains(hint, "Three steps") {
+			t.Fatalf("lost budget hint for %s: %q", tc.result.Detail, hint)
+		}
+		for _, part := range []string{"no confirmed exit code", "partial effects", "smaller", "memory", "unresolved"} {
+			if strings.Contains(hint, part) != tc.want {
+				t.Fatalf("%s: unexpected guidance %q", tc.result.Detail, hint)
+			}
+		}
+	}
+}
