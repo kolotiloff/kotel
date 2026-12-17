@@ -228,10 +228,11 @@ func buildSystemPrompt(opts RunOptions, profile EffortProfile, skillsBlock strin
 		b.WriteString("Explore only the files you need, read files before editing, and verify code changes with project tests when available. ")
 		if !opts.Benchmark {
 			if opts.Sink != nil {
-				b.WriteString("Finish with exactly one of report, report_answer, ask, or ask_owner, then stop.")
+				b.WriteString("Finish with exactly one of report_answer, report, ask, or ask_owner, then stop. For a verified exact-format or answer-only request, send only the requested output via report_answer with just the text field, even after editing files. Otherwise use report for a concise summary with relevant changes, checks, files and up to 4 attached images. Disclose unresolved failures.\n")
+				b.WriteString(adapters.WorkerProjectRules)
+			} else {
+				b.WriteString("\n" + adapters.WorkerProtocolRules)
 			}
-			b.WriteString("\n")
-			b.WriteString(adapters.WorkerProtocolRules)
 		} else {
 			b.WriteString("Return your final answer as text.")
 		}
@@ -244,8 +245,6 @@ func buildSystemPrompt(opts RunOptions, profile EffortProfile, skillsBlock strin
 		b.WriteString("\nIf using report, give the complete answer in report.text without a second version in chat.")
 		if opts.OwnerChat {
 			b.WriteString(" For an answer-only request use just the text field and omit commentary, checks and other optional fields.")
-		} else {
-			b.WriteString(" If the user wants only an answer or an exact output format, use report_answer with just the text field. Otherwise use report with any requested fields.")
 		}
 	}
 	if !opts.Benchmark {

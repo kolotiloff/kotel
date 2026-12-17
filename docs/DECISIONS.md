@@ -2336,3 +2336,7 @@ Use the same command labels and highlighting as cloud tools. Keep per-action mea
 ## D-529 — Check surviving members after a short-lived shell exits (T-510)
 
 2026-12-17. [Timeout reproduction](reports/2026-12-17-t510-child-timeout.md). A cancelled Unix shell can leave a child running after a group termination signal. Record witnesses alongside the verified leader before termination. Only force the remaining group after the existing grace period if the leader is gone and all visible members still match known identities on the same boot. Skip this fallback for ambiguous evidence. Keep task reservations, supervisor stop proofs, Windows jobs and ordinary successful commands unchanged.
+
+## D-530 — Separate built-in reply instructions from CLI defaults (T-510)
+
+2026-12-17. [Worker format trials](reports/2026-12-17-t510-worker-format.md). A built-in worker with a coordinator sink uses its own reporting instructions and the shared project rules. Use the text-only tool for verified exact answers, preserve ordinary reports with files and checks, and disclose unresolved failures. Keep the generic CLI protocol, owner chat, exercises, permissions, review and uncertainty handling unchanged. The independent calculation prompt remains experimental.

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/kolotiloff/agent-messenger/internal/adapters"
 )
 
 func TestReportAnswerOnlyForCoordinatorWorker(t *testing.T) {
@@ -49,7 +51,18 @@ func TestReportAnswerOnlyForCoordinatorWorker(t *testing.T) {
 					t.Fatalf("wrong schema %s", def.Function.Parameters)
 				}
 			}
-			if found != worker || strings.Contains(req.Messages[0].Content, "report_answer") != worker {
+			prompt := req.Messages[0].Content
+			if worker {
+				if strings.Contains(prompt, "3-5 key facts") || strings.Contains(prompt, "finish via report or ask") {
+					t.Fatal("default CLI summary conflicts with the text-only report")
+				}
+				for _, rule := range []string{adapters.WorkerProjectRules, "verified exact-format", "up to 4 attached images", "Disclose unresolved failures"} {
+					if !strings.Contains(prompt, rule) {
+						t.Fatalf("missing reporting or project rule %q", rule)
+					}
+				}
+			}
+			if found != worker || strings.Contains(prompt, "report_answer") != worker {
 				t.Fatalf("wrong prompt or tools for %s", tc.name)
 			}
 		})

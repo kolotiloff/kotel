@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-17 — T-510 — Separate exact worker replies from ordinary summaries
+
+Codex, draft #406. [D-530 trials](reports/2026-12-17-t510-worker-format.md) cover 27 runs and 217 requests. Both workers passed three new projects. The native macOS project check passed, including race tests. Private TLS checks covered dropped replies, credential revocation and idle connection pressure. Network behavior is unchanged. No release.
+
 ## 2026-12-17 — T-510 — Measure request cost and align activity rows
 
 Codex, draft #406. [Worker measurements](reports/2026-12-17-t510-request-cost.md) cover request duration, reported reasoning usage and private verification trials. [Timeout checks](reports/2026-12-17-t510-child-timeout.md) cover verified survivors after a Unix shell exits. Chat rows now share a centered disclosure and compact spacing. The Go suite passed before the UI edit. Rechecked vet, local UI race tests and browser fixtures after the edit. No release.
