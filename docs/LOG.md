@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-16 — T-510 — Separate shell status from verification evidence
+
+Codex, draft #406. [D-518 and 30 fresh trials](reports/2026-12-16-t510-mixed-checks.md). Offline recognition replay covered 483 zero exits. Stronger grading exposed a quadratic algorithm and missing original indices in two different variants. Retained the review fix only. Speed and quality parity remain open. No release.
+
 ## 2026-12-16 — T-510 — Warn before identical command errors stop a run
 
 Codex, draft #406. [D-517 and diagnostic experiments](reports/2026-12-16-t510-diagnostics.md). Verified the existing cutoff, raw failures and benchmark isolation. Rejected the general diagnostic suggestion after longer runs on all three fresh tasks where it fired. The narrow warning preserved four full passes on controlled continuations. No release.

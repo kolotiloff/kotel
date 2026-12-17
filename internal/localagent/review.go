@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 )
@@ -81,7 +82,14 @@ func (r *reviewTracker) ObserveTool(name, rawArgs string, outcome ToolOutcome) {
 		}
 		_ = json.Unmarshal([]byte(rawArgs), &a)
 		var check, diff bool
-		for _, command := range strings.Split(a.Command, "&&") {
+		var commands []string
+		if outcome.IsError {
+			// Keep existing failure identities even for compound commands.
+			commands = strings.Split(a.Command, "&&")
+		} else {
+			commands = reviewSuccessChain(a.Command)
+		}
+		for _, command := range commands {
 			c, d := reviewCommand(command)
 			check, diff = check || c, diff || d
 		}
@@ -158,6 +166,71 @@ func (r *reviewTracker) NeedsVerification() (string, bool) {
 		fileList, request,
 	), true
 }
+
+// A zero exit from a shell can come from a later command even when a test
+// failed. Credit only simple invocations and chains joined by unquoted &&.
+// Uncertain syntax leaves the bounded review reminder available. Never
+// alter commands or reinterpret their output as an exit status.
+func reviewSuccessChain(command string) []string {
+	const windows = runtime.GOOS == "windows"
+	command = strings.TrimSpace(command)
+	var parts []string
+	var quote byte
+	start := 0
+	for i := 0; i < len(command); i++ {
+		c := command[i]
+		if (!windows && c == '\\' && quote != '\'') || (windows && c == '^' && quote == 0) {
+			i++
+			continue
+		}
+		if quote != 0 {
+			if c == quote {
+				quote = 0
+			}
+			continue
+		}
+		switch c {
+		case '"', '\'':
+			if c == '"' || !windows {
+				quote = c
+			}
+		case '>':
+			// A descriptor redirection such as 2>&1 keeps the exit status.
+			if i+2 < len(command) && command[i+1] == '&' && command[i+2] >= '0' && command[i+2] <= '9' {
+				i++
+			}
+		case '&':
+			if !strings.HasPrefix(command[i:], "&&") {
+				return nil
+			}
+			parts = append(parts, command[start:i])
+			i++
+			start = i + 1
+		case '<':
+			if strings.HasPrefix(command[i:], "<<") {
+				// A final inline script may follow a project check. Only accept
+				// one literal delimiter and no commands after its closing line.
+				marker, body, ok := strings.Cut(command[i+2:], "\n")
+				if windows || !ok || !reviewHereDoc.MatchString(marker) {
+					return nil
+				}
+				marker = strings.Trim(marker, " '")
+				if _, tail, found := strings.Cut("\n"+body+"\n", "\n"+marker+"\n"); !found || tail != "" {
+					return nil
+				}
+				return append(parts, command[start:i])
+			}
+		case '|', ';', '\n', '\r', '#', '`', '(', ')':
+			return nil
+		}
+	}
+	if quote != 0 {
+		return nil
+	}
+	return append(parts, command[start:])
+}
+
+var reviewHereDoc = regexp.MustCompile(`^ *(?:'[a-zA-Z0-9_]+'|[a-zA-Z0-9_]+)$`)
 
 // An advisory reminder is not proof of a passing suite. Recognize common
 // test/build entry points, including scripts. Unknown commands leave the
