@@ -7,6 +7,7 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 The owner asked the agent to finish the program without them ("доделай бе меня полностью"), update the documentation on GitHub and clean out old code. Same rules as before: fake CLIs only, no real models, `active-runs.json` untouched, nothing retried on an unclear result, questions go to `QUESTIONS.md` with the most cautious option chosen. Removing the persistent paths (T-028) still needs the owner's explicit consent (Q-012).
 
 ## Current state
+**T-523** on `docs/t-523-roadmap`. Start with the [roadmap after 1.0.44](ROADMAP.md#resume-here). Follow the requested stage independently. By default start at [stage 1](ROADMAP.md#1-finish-pending-fixes), reproduce the Whisper download check on [#412](https://github.com/kolotiloff/kotel/pull/412) and recheck [#411](https://github.com/kolotiloff/kotel/pull/411) before integration. Keep PC-1 free for coordinator work while reserved.
 
 **T-520**, `release/t-520-kotel-1.0.44`. Integrate [#408](https://github.com/kolotiloff/kotel/pull/408) and [#409](https://github.com/kolotiloff/kotel/pull/409) for 1.0.44, build 345. D-553 gates remote generation on executor readiness. The integrated source passed local checks and a targeted replay of 15 generation tests. Verify the signed upgrade matrix and public update channel on the merged revision. Live image generation with a matching projector, remote performance and prolonged idle acceptance remain open. The experimental large-file transport and desktop dictation work are outside this release.
 

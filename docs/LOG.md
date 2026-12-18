@@ -1,6 +1,9 @@
 # Work log
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
+## 2026-12-18 — T-523 — Independent roadmap stages
+
+Codex mapped the next cycle to ten [standalone assignments](ROADMAP.md), each with task IDs, starting evidence, checks and completion criteria. The default first step is the pending browser failure in #412. The project instructions now route requests without a stage number to the next unfinished step. Verified the ten prompts, all 41 checklist items, internal links and source paths. This documentation change leaves running clients, model hosts and release state untouched.
 
 ## 2026-12-18 — T-520 — Release integration
 
