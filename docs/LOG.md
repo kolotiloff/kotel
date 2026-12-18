@@ -2,6 +2,42 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-18 — T-520 — Release integration
+
+Codex integrated #408 and #409, resolving the worker and model catalog overlaps. The program and test sources match the verified integration tree. The isolated full check passed on rerun after a loopback connection reset during concurrent network experiments. The affected case passed five isolated repeats. Cross-build checks and focused composer checks in both browser engines passed. Replayed 15 generation tests under the race detector, including executor compatibility and a missing projector. No live photo run or device installation was performed. Keep the existing attachment budget.
+
+## 2026-12-18 — T-264, T-498 — Browser deadline and upload recovery
+
+Codex traced the hosted window cancellation on #409 to the 20-minute job deadline. Kept both browser suites and set the job budget to 35 minutes. Set the initial mode of a temporary coordinator fixture explicitly. Verified it three times under each of two file creation masks. The full local race suite and the last three WebKit checks passed. An isolated transfer prototype exercised reconnection and revocation with fictional files. No change to the running application.
+
+## 2026-12-18 — T-505, T-498 — Draft inventory and transfer checks
+
+Codex reproduced stale worker selectors in the model picker, isolated catalog resolution and indexed saved pairs (D-551, draft #409). Browser fixtures cover deletion, disabling and restoring a binding. [Loopback measurements](reports/2026-12-17-t510-overnight.md#mailbox-window-experiment-t-498) show the effect of limiting in-flight data on a queued control message. No change to attachment limits.
+
+## 2026-12-18 — T-510, T-494, T-513, T-497 — Local activity and replay
+
+Codex reproduced a misplaced error on a parallel read, moved local progress handling into a separate reader and added a browser regression (D-550, draft #409). The footer uses the shared download icon and the size of its neighbours. [Checks](reports/2026-12-17-t510-overnight.md) cover replay, benchmark recovery and the Mac guard. No release.
+
+## 2026-12-18 — T-505, T-497, T-461 — Model and update controls
+
+Codex moved launch options to the model gear, sorted harness names, unified download icons and filtered redundant package offers in draft #409. Chromium and WebKit covered an equal release in both menus, active updates, cancellation and saved network options. Confirmed the missing Windows dictation path in source. Installed clients were unchanged.
+
+## 2026-12-18 — T-510 — Preserve progress across unchanged writes
+
+Codex reproduced a second launch of an interrupted command after an unchanged write in the built-in runner. Fixed the progress and verification reset and checked replay, changed contents and duplicate batches with isolated fixtures. See D-547 and [overnight checks](reports/2026-12-17-t510-overnight.md). Draft #409 remains isolated from installed clients.
+
+## 2026-12-17 — T-480, T-510, T-498, T-494 — Overnight checks
+
+Codex isolated task statistics and draft defaults, added scoped quota and usage checks, and corrected command repeat accounting. Verified broker delivery during a held model request, reopened an isolated mixed run and checked mandatory file delivery in nine pairs and three fresh trials (#409). [Verification boundaries](reports/2026-12-17-t510-overnight.md). Windows live checks and deployment remain pending.
+
+## 2026-12-17 — T-519 — Dust photo references
+
+Codex extended [#408](https://github.com/kolotiloff/kotel/pull/408) with photo selection, per-turn isolation and automatic projector pairing. Chromium and WebKit covered four oversized originals, paste, drop, invalid images and the fifth-photo warning. An isolated worker sent four views then a plain description to a simulated server. The owner’s separate direct photo trial used a temporary model server. Live testing through the updated app is still pending.
+
+## 2026-12-17 — T-519 — Dust text generation
+
+Codex added automatic routing, a matching connection check and composer guidance on `feat/t-519-dust-generation`. A standalone acceptance session sent one cube description to an idle paired 9B model, received 154 output tokens and matched a direct reference byte for byte. Parsed the returned Python without executing it. No deployment.
+
 ## 2026-12-17 — T-518 — Release audit and model defaults
 
 Reviewed the delivery and execution boundaries. Reproduced and fixed lost diagnostics, command preview disclosure and a missing harness check. Updated the Windows dependency and source baseline. [Audit and remaining risks](reports/2026-12-17-t518-release-audit.md). Check publication separately from integration.

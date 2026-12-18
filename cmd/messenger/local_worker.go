@@ -42,6 +42,23 @@ func (s *storeTaskSink) ReadTask(includeTask bool) (string, error) {
 	return encodeLocalTaskBrief(brief)
 }
 
+// Keep binary input out of the task JSON and the agent transcript.
+func (s *storeTaskSink) ReadGenerationInput() (string, [][]byte, error) {
+	brief, err := s.store.ReadTask(s.run, s.receipt, true)
+	if err != nil {
+		return "", nil, err
+	}
+	var photos [][]byte
+	for _, file := range brief.CurrentAttachments {
+		if file.Dir {
+			return "", nil, errors.New("Выберите фотографии вместо папки")
+		}
+		photos = append(photos, file.Data)
+	}
+	raw, err := encodeLocalTaskBrief(brief)
+	return raw, photos, err
+}
+
 // This JSON is model input. Keep operators like <= and && readable
 // inside the brief, including when a worker refreshes it with read_task.
 func encodeLocalTaskBrief(brief core.TaskBrief) (string, error) {
@@ -152,9 +169,10 @@ func runLocalWorker(args []string) error {
 		}
 		defer store.Close()
 
-		sink = &storeTaskSink{store: store, run: runID, receipt: receipt}
 		snap = cfg.Snapshot
-		if snap.Endpoint.Engine != "codex" && !benchmark && !messengerOnly && (snap.Agent.Harness == "" || snap.Agent.Harness == "kotel") {
+		dust := localagent.IsDustModel(snap.EffectiveModel())
+		sink = &storeTaskSink{store: store, run: runID, receipt: receipt}
+		if !dust && snap.Endpoint.Engine != "codex" && !benchmark && !messengerOnly && (snap.Agent.Harness == "" || snap.Agent.Harness == "kotel") {
 			if err := store.EnableLocalSteer(runID, receipt); err != nil {
 				return err
 			}

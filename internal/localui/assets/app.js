@@ -429,7 +429,7 @@ window.kotelWindowReady=(async () => {
       flyout.addEventListener('scroll',dismissLevels);
       for(const index of indexes){
         const opt=select.options[index],route=opt.localRoute;
-        let caption=harnessLabel(route.harness);
+        let caption=harnessLabel(route.harness)+(route.sand3d?' (Sand3D)':'');
         const duplicate=indexes.some(i=>i!==index&&select.options[i].localRoute.harness===route.harness&&
           select.options[i].value.split('[')[0]!==opt.value.split('[')[0]);
         if(duplicate)caption+=' ('+route.profile+')';
@@ -952,11 +952,10 @@ window.kotelWindowReady=(async () => {
   function harnessLabel(id){
     return harnessLabels.get(id)??tr('Нет данных');
   }
+  const {teamSource,sharedModel,orderedModels,draftRuntime,draftEndpointVisible,draftModelSelection,localChoices,dustModel}=window.modelCatalog;
   const localAgentDetails=new Map();
   let modelEndpoints=new Map();
-  const teamSource=id=>/^ta-[a-f0-9]{32}$/.test(id);
   const teamName=name=>tr('Команда','team')+', '+name;
-  const sharedModel=nm=>nm.share_scope?(teamSource(nm.computer)?['team','all']:['my_network','all']).includes(nm.share_scope):(nm.shared??nm.shared_with_network);
   function setLocalAgentNames(list,endpoints=[],network=[],harnesses=[]){
     installedHarnesses=harnesses.length?['kotel',...harnesses.filter(h=>h.id!=='kotel'&&h.version).map(h=>h.id)]:[];
     if(!Array.isArray(list))return;
@@ -994,7 +993,7 @@ window.kotelWindowReady=(async () => {
   }
   let lastLocalModelsVersion='',onLocalModelsVersion=null;
   function setLocalModelsVersionHandler(fn){onLocalModelsVersion=typeof fn==='function'?fn:null;}
-  window.__kotelLocalAPI={api,postAPI,askConfirm,svgIcon,modelName,progressNotice,addNotice,placeNoticesLayer,showError,showNotice,inlineNotice,computerIcon,computerName,providerIcon,engineLabel,harnessLabel,placementLabel,contextLabel,fileBaseName,providerName:id=>names[id]||id,effortRank:id=>effortLevels.indexOf(id.toLowerCase()),downloadNote,downloadNotice,downloadActionIcon,syncSelects,sharedModel,teamSource,teamName,setLocalAgentNames,setLocalModelsVersionHandler};
+  window.__kotelLocalAPI={api,postAPI,askConfirm,svgIcon,modelName,progressNotice,addNotice,placeNoticesLayer,showError,showNotice,inlineNotice,computerIcon,computerName,providerIcon,engineLabel,harnessLabel,placementLabel,contextLabel,fileBaseName,providerName:id=>names[id]||id,effortRank:window.modelCatalog.effortRank,downloadNote,downloadNotice,downloadActionIcon,syncSelects,sharedModel,dustModel,teamSource,teamName,setLocalAgentNames,setLocalModelsVersionHandler};
   function durationMinutes(ms){
     const m=Math.max(1,Math.round(ms/60000));
     if(m<60)return m+tr(' мин');
@@ -2244,12 +2243,24 @@ window.kotelWindowReady=(async () => {
       footer.dataset.device=device;
       menu.append(footer);
       renderDeviceMenuFooter(footer);
+      const peer=server?.peers?.find(item=>item.id===device);
+      if(canSendPackage(peer)){
+        api('/api/update-package').then(({version})=>{
+          if(footer.parentNode!==menu||!menu.matches(':popover-open'))return;
+          footer.dataset.packageVersion=version||'';
+          renderDeviceMenuFooter(footer);
+          positionMenu();
+        }).catch(()=>{}); // A missing local cache must not block the release check.
+      }
     }
     menu.returnFocus=trigger;
     menu.showPopover();
     if(trigger?.getAttribute('aria-controls')===menu.id)trigger.setAttribute('aria-expanded','true');
-    menu.style.left=Math.max(0,Math.min(x,window.innerWidth-menu.offsetWidth))+'px';
-    menu.style.top=Math.max(0,Math.min(y,window.innerHeight-menu.offsetHeight))+'px';
+    function positionMenu(){
+      menu.style.left=Math.max(0,Math.min(x,window.innerWidth-menu.offsetWidth))+'px';
+      menu.style.top=Math.max(0,Math.min(y,window.innerHeight-menu.offsetHeight))+'px';
+    }
+    positionMenu();
     const initialItem=device?null:(menu.querySelector('[aria-checked=true]')||menu.querySelector('button[role^=menuitem]:not(:disabled)'));
     (initialItem||menu).focus({preventScroll:true});
   }
@@ -2305,12 +2316,6 @@ window.kotelWindowReady=(async () => {
             add(tr('Удалить из сети'),()=>confirmRemovePeer(peer));
         }
       }
-      const installed=peer&&peerInstalledVersion(peer);
-      if(peer&&peerFresh(peer)&&!peer.reconnecting&&!updateInProgress(updateMark(peer))&&
-        supportsPackageUpdate(installed)){
-        items.push({text:tr('Передать обновление'),pick:()=>askConfirm(tr('Передать обновление на ')+(peer.name||tr('компьютер'))+'?',
-          tr('Котёл отправит подходящий подписанный пакет с этого компьютера. После завершения задач программа перезапустится.'),tr('Передать'),()=>requestUpdate(peer,'send-update'),true)});
-      }
       popMenu(x,y,items,null,device,target);
     }
     target.setAttribute('aria-haspopup','menu');
@@ -2325,6 +2330,10 @@ window.kotelWindowReady=(async () => {
       const bounds=target.getBoundingClientRect();
       open(bounds.left,bounds.bottom);
     });
+  }
+  function canSendPackage(peer){
+    return peer&&peerFresh(peer)&&!peer.reconnecting&&!peer.update_pending&&
+      !updateInProgress(updateMark(peer))&&supportsPackageUpdate(peerInstalledVersion(peer));
   }
   function renderDeviceMenuFooter(footer=$('device-menu')?.matches(':popover-open')?$('device-menu').querySelector('.am-context-device'):null){
     if(!footer)return;
@@ -2361,12 +2370,21 @@ window.kotelWindowReady=(async () => {
     label.title=version?tr('Версия ')+version.replace(/^v/,''):tr('Версия неизвестна');
     if(!label.isEqualNode(footer.firstChild))footer.replaceChildren(label);
     if(!caption){
-      caption=tr('Проверить обновления');
+      caption=tr('Проверить наличие обновления');
       if(!updateCheckScope&&!localUpdateRunning()&&(local||peerFresh(peer||{}))){
         pick=()=>void manualUpdateCheck(device);
       }
     }
     const previous=menu.querySelector('[data-device-update]');
+    const transfer=menu.querySelector('[data-device-transfer]');
+    if(canSendPackage(peer)&&versionOlder(installed,footer.dataset.packageVersion)){
+      if(!transfer){
+        const item=contextMenuItem(menu,tr('Передать обновление'),()=>askConfirm(tr('Передать обновление на ')+(peer.name||tr('компьютер'))+'?',
+          tr('Котёл отправит подходящий подписанный пакет с этого компьютера. После завершения задач программа перезапустится.'),tr('Передать'),()=>requestUpdate(peer,'send-update'),true));
+        item.dataset.deviceTransfer='';
+        (previous||footer).before(item);
+      }
+    }else transfer?.remove();
     if(previous?.textContent===caption&&(previous.tagName==='BUTTON')===!!pick){
       if(pick)previous.onclick=()=>{menu.hidePopover();pick();};
       return;
@@ -4304,9 +4322,6 @@ window.kotelWindowReady=(async () => {
     else node.append(svgIcon(icon),el('span',label));
     node.title=detail;
   }
-  function draftEndpointVisible(ep){
-    return !ep.engine_missing&&(!ep.computer||(sharedModel(ep)&&ep.online!==false));
-  }
   function taskDraftComputers(name){
     const local={id:'',name:computerName('local'),agents:view?.agents||[]};
     // The first binding is saved at send time. The picker must also work
@@ -4321,26 +4336,6 @@ window.kotelWindowReady=(async () => {
           p.agents?.some(a=>!a.paused&&!a.cli_missing)||(!p.id&&firstModel)||
           networkCloudChoices(p).some(([, ,blocked])=>!blocked));
   }
-  // Menu order is a presentation choice. Keep custom IDs and saved defaults intact.
-  const modelFamilies=['auto','composer','grok','luna','terra','sol','astra','haiku','sonnet','opus','fable','argon','hydrogen','carbon','neon'];
-  const effortLevels=['','minimal','low','medium','high','xhigh','max','ultra'];
-  const modelCollator=new Intl.Collator('en',{numeric:true});
-  function orderedModels(ids){
-    const entries=Array.from(ids,id=>{
-      const family=id.split(/[-[]/).find(word=>modelFamilies.includes(word));
-      const effort=id.match(/(?:\[effort=|-)(minimal|low|medium|high|xhigh|max|ultra)(?:\]|-fast)?$/);
-      const base=(effort?id.slice(0,effort.index):id).replace(/^cursor-/,'').replace(/-fast$/,'');
-      return {id,base,family:family?modelFamilies.indexOf(family):modelFamilies.length,effort:effortLevels.indexOf(effort?.[1]||'')};
-    });
-    return entries.sort((a,b)=>a.family-b.family||modelCollator.compare(a.base,b.base)||
-      a.effort-b.effort||modelCollator.compare(a.id,b.id)).map(entry=>entry.id);
-  }
-  function draftAgent(computer,model){
-    const id=model.split('[')[0];
-    if(!computer.id)return localAgentDetails.get(id)||{};
-    return {ag:computer.local_agents?.find(item=>item.id===id),
-      ep:computer.local_models?.find(item=>item.agent_ids?.includes(id))};
-  }
   function modelSource(computer,ag,ep){
     const proxy=ag?.network_endpoint?.match(/^net:([^:]+):(.+)$/);
     if(!proxy)return ep?.computer?{id:ep.computer,name:ep.computer_name||computerName(ep.computer)||ep.computer}:null;
@@ -4349,6 +4344,9 @@ window.kotelWindowReady=(async () => {
     const id=proxy[1];
     if(id===(computer.id||self))return null;
     return {id,name:id===self?computerName('local'):modelEndpoints.get(proxy[0])?.computer_name||computerName(id)||tr('Нет данных')};
+  }
+  function dustSelected(select){
+    return !!select?.selectedOptions[0]?.localRoute?.sand3d;
   }
   function draftModelHint(computer,ag,ep){
     const unknown=tr('Нет данных');
@@ -4389,12 +4387,6 @@ window.kotelWindowReady=(async () => {
     if(policy)details.push(tr('Загрузка модели')+' — '+policy);
     return details.join('\n');
   }
-  function draftRuntime(ep){
-    const state=ep?.runtime_state||(ep?.mode==='managed'?ep.state:'');
-    // Peers advertise the effective auto_load_blocked flag, including manual mode.
-    if(state==='unloaded'&&!ep.auto_load_blocked&&ep.load_policy!=='manual')return 'on_demand';
-    return state;
-  }
   // A saved selector remains the worker contract. Bind new pairs only when
   // sending, so browsing the menu never creates or edits a configuration.
   const draftBindings=paneHost?.messengerDraftBindings||new Map();
@@ -4408,26 +4400,19 @@ window.kotelWindowReady=(async () => {
   }
   function localDraftOptions(computer,selectors,forDraft){
     const choices=[];
-    const pairs=new Set();
-    // A saved agent or a previously used harness can precede every other
-    // selector. The menu follows the model inventory, independent of bindings.
-    const positions=new Map([...modelEndpoints.keys()].map((id,i)=>[id,i]));
     const network=paneHost?paneHost.messengerPaneServer?.():server;
     const self=network?.member?.device_id||(network?.host?.running?'host':'');
-    function position(ag,ep){
-      if(ag.network_endpoint){
-        const key=ag.network_endpoint;
-        const prefix='net:'+self+':';
-        return positions.get(key.startsWith(prefix)?key.slice(prefix.length):key);
+    function binding(pair,endpoint,harness,ep){
+      let ag=draftBindings.get(pair);
+      if(!ag){
+        ag={id:'la-'+crypto.randomUUID().slice(0,28),endpoint_id:endpoint,harness};
+        draftBindings.set(pair,ag);
       }
-      if(!computer.id)return positions.get(ag.endpoint_id);
-      const peerRank=positions.get('net:'+computer.id+':'+ep?.id);
-      const index=computer.local_models?.indexOf(ep);
-      return peerRank??(index>=0?positions.size+index:undefined);
+      ag.name=Array.from(localModelTitle(null,ep)+' ('+harnessTitle(harness)+')').slice(0,64).join('');
+      return ag;
     }
-    const pairKey=(endpoint,harness)=>JSON.stringify([endpoint,harness]);
-    const add=(selector,ag,ep)=>{
-      if(forDraft&&ep?.engine_missing)return;
+    const options=localChoices({computer,selectors,forDraft,modelEndpoints,localAgentDetails,installedHarnesses,self,binding});
+    for(const {selector,ag,ep,position} of options){
       const state=forDraft&&draftRuntime(ep);
       const unavailable=['unloaded','loading','unloading','error','private','offline'].includes(state);
       const suffix=state==='private'?tr(' (доступ для «Моей сети» выключен)'):
@@ -4435,63 +4420,20 @@ window.kotelWindowReady=(async () => {
         state==='on_demand'?tr(' (по запросу)'):
         unavailable?(state==='loading'?tr(' (загружается)'):tr(' (не загружена)')):'';
       const harness=ag?.harness||(ag&&!computer.id?'kotel':'');
+      const sand3d=dustModel(ag,ep);
       const title=localModelTitle(ag,ep);
       const key=ag?.endpoint_id||ag?.network_endpoint||ep?.id||ep?.agent_ids?.[0]||ag?.endpoint;
       const grouped=!!(key&&harness&&title);
       const label=grouped?title+' ('+harnessTitle(harness)+')':modelName(selector,ag?.name||'');
       const visibleSuffix=['unloaded','on_demand','unloading','error'].includes(state)?'':suffix;
       const source=grouped?modelSource(computer,ag,ep):null;
-      const meta=grouped?{key,position:position(ag,ep),title:title+visibleSuffix,harness,profile:ag.name,source,
+      const meta=grouped?{key,position,title:title+visibleSuffix,harness,profile:ag.name,source,sand3d,
         caption:names.local+' '+title}:undefined;
       let hint=forDraft?draftModelHint(computer,ag,ep):undefined;
       const level=selector.match(/\[effort=([\w-]+)\]$/)?.[1];
+      if(sand3d&&hint)hint+='\n'+tr('Dust создаёт код Sand3D по описанию или 1–4 фотографиям одного объекта. Код не запускается.');
       if(hint&&level&&harness==='kotel')hint+='\n'+tr('Рассуждение модели')+' — '+level;
       choices.push(['local:'+selector,names.local+' '+label+suffix,unavailable,hint,meta]);
-    };
-    for(const selector of selectors){
-      let {ag,ep}=draftAgent(computer,selector);
-      if(ag?.disabled)continue;
-      if(forDraft&&ag?.network_endpoint){
-        const key=ag.network_endpoint;
-        const here=self&&key.startsWith('net:'+self+':');
-        ep=modelEndpoints.get(here?key.slice(self.length+5):key);
-        if(!ep||!sharedModel(ep)||ep.online===false||ag.model&&ep.model&&ag.model!==ep.model)continue;
-      }
-      if(forDraft&&ag?.endpoint_id?.startsWith('net:')&&(!ep||!sharedModel(ep)||ep.online===false))continue;
-      const teamBinding=(ag?.endpoint_id||ag?.network_endpoint)?.match(/^net:(ta-[a-f0-9]{32}):/);
-      if(teamBinding&&!modelEndpoints.has(ag.endpoint_id||ag.network_endpoint))continue;
-      if(!computer.id&&installedHarnesses.length&&ag?.harness&&!installedHarnesses.includes(ag.harness))continue;
-      if(ag?.endpoint_id)pairs.add(pairKey(ag.endpoint_id,ag.harness||'kotel'));
-      add(selector,ag,ep);
-    }
-    if(!computer.id&&forDraft){
-      for(const [endpoint,ep] of modelEndpoints){
-        if(!draftEndpointVisible(ep))continue;
-        for(const harness of installedHarnesses){
-          const pair=pairKey(endpoint,harness);
-          if(pairs.has(pair))continue;
-          // The settings response can arrive before the worker inventory.
-          // Reuse the saved ID and never replace a disabled or restricted profile.
-          const saved=[...localAgentDetails.values()].find(({ag})=>ag.endpoint_id===endpoint&&(ag.harness||'kotel')===harness);
-          if(saved){
-            if(!saved.ag.disabled){
-              const level=harness==='kotel'&&saved.ag.reasoning_effort;
-              add(saved.ag.id+(level?'[effort='+level+']':''),saved.ag,ep);
-            }
-            continue;
-          }
-          let ag=draftBindings.get(pair);
-          if(!ag){
-            ag={id:'la-'+crypto.randomUUID().slice(0,28),endpoint_id:endpoint,harness};
-            draftBindings.set(pair,ag);
-          }
-          ag.name=Array.from(localModelTitle(null,ep)+' ('+harnessTitle(harness)+')').slice(0,64).join('');
-          add(ag.id,ag,ep);
-          if(harness==='kotel'&&ep.reasoning_levels){
-            for(const level of ep.reasoning_levels.split(','))add(ag.id+'[effort='+level+']',ag,ep);
-          }
-        }
-      }
     }
     return choices;
   }
@@ -4567,7 +4509,7 @@ window.kotelWindowReady=(async () => {
     const dictation=composerDictation?.submissionState(input);
     const send=$('task-draft-send');
     send.hidden=!dictation&&!taskDraftMessage(input);
-    send.disabled=send.hidden||!draftCanSend||!!composerAttachmentProblem(input)||dictation==='queued';
+    send.disabled=send.hidden||!draftCanSend||dustPreparing.has(input)||!!composerAttachmentProblem(input)||dictation==='queued';
   }
   function renderTaskDraft(preferredProject,preferredComputer){
     const projectSelect=$('task-draft-project'),computerSelect=$('task-draft-computer'),modelSelect=$('task-draft-model');
@@ -4610,19 +4552,11 @@ window.kotelWindowReady=(async () => {
     if(pinned&&!models.some(([key])=>key===prior.value)){
       models.push([prior.value,prior.textContent,true,tr('Компьютер агента недоступен.'),prior.localRoute,prior.cloudRoute]);
     }
-    // Sending to another member network requires a choice in this draft.
-    const personal=models.filter(([, , , ,local,cloud])=>!teamSource((local||cloud)?.source?.id));
-    const direct=preferredComputer===undefined?personal:personal.filter(option=>!option[4]?.source&&!option[5]);
-    const defaults=direct.length?direct:personal;
-    if(!personal.length&&models.length)models.unshift(['',tr('Выберите модель'),true]);
-    const available=defaults.filter(([, ,unavailable])=>!unavailable);
-    const providerName=available[0]?.[0].split(':')[0];
-    const choices=available.map(([key])=>key).filter(key=>key.startsWith(providerName+':'));
-    const preferred=choices.find(key=>key===providerName+':'+preferredTaskModels[providerName])||
-      choices.find(key=>/\bmedium\b/.test(key))||choices[0]||'';
-    const savedDefault=defaultTaskModel;
-    const model=pinned||defaults.some(([key])=>key===modelSelect.value)?modelSelect.value:
-      available.some(([key])=>key===savedDefault)?savedDefault:preferred||defaults[0]?.[0]||'';
+    const {model,needsChoice}=draftModelSelection(models,{
+      current:modelSelect.value,pinned,savedDefault:defaultTaskModel,preferredTaskModels,
+      preferDirect:preferredComputer!==undefined
+    });
+    if(needsChoice)models.unshift(['',tr('Выберите модель'),true]);
     modelSelect.dataset.worker=computer?.name||computerName('local');
     projectOptions(modelSelect,models,model,draftSending||!models.length);
     const unavailable=!!model&&models.some(([key,,blocked])=>key===model&&blocked);
@@ -4645,6 +4579,7 @@ window.kotelWindowReady=(async () => {
       access.value==='full'&&!!computer?.id);
     if(restricted)access.title=tr('Исполнитель команды может прочитать задачу, задать вопрос и отправить отчёт.');
     const input=$('task-draft-text');
+    input.placeholder=dustSelected(modelSelect)?tr('Опишите объект или прикрепите до 4 фото…'):tr('Опишите задачу…');
     if(input.readOnly!==draftSending){
       input.readOnly=draftSending;
       sizeComposer(input,!draftSending);
@@ -4721,8 +4656,49 @@ window.kotelWindowReady=(async () => {
     return [input.value.trim(),...(composerAttachments.get(input)||[]).map(item=>item.text)].filter(Boolean).join('\n\n');
   }
   function teamDraftSelected(){return $('task-draft-computer').value.startsWith('team-');}
+  function dustComposer(input){
+    return dustSelected(input.id==='task-draft-text'?$('task-draft-model'):input.id==='answer-text'?$('answer-model'):null);
+  }
+  const dustPhotoLimit=tr('Для Dust можно прикрепить до четырёх фотографий');
+  const dustPhotoOnly=tr('Отправьте фотографии или текстовое описание отдельно');
+  const dustPhotoType=tr('Выберите фотографии в формате JPEG, PNG или WebP');
+  const dustPreparing=new WeakSet();
+  // The task envelope has a shared byte budget. Resize only in the photo
+  // picker, before uploading. Keep the originals on the sender's computer.
+  async function dustPhoto(file,budget){
+    if(!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error(dustPhotoType);
+    const image=new Image(),url=URL.createObjectURL(file);
+    try{
+      image.src=url;
+      await image.decode();
+    }catch{throw Error(dustPhotoType);}
+    finally{URL.revokeObjectURL(url);}
+    const w=image.naturalWidth,h=image.naturalHeight;
+    const canvas=document.createElement('canvas');
+    const ctx=canvas.getContext('2d',{alpha:false});
+    const fit=Math.min(1,512/Math.sqrt(w*h));
+    for(let scale=fit;;scale*=0.8){
+      const round=scale===1?Math.round:Math.floor;
+      const cols=Math.min(256,Math.max(1,round(w*scale/32)));
+      const rows=Math.min(Math.floor(256/cols),Math.max(1,round(h*scale/32)));
+      canvas.width=cols*32;canvas.height=rows*32;
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.imageSmoothingQuality='high';
+      ctx.drawImage(image,0,0,canvas.width,canvas.height);
+      for(const quality of [0.94,0.85,0.72,0.58]){
+        const data=canvas.toDataURL('image/jpeg',quality).split(',')[1];
+        if(data&&atob(data).length<=budget)return data;
+      }
+      if(cols===1&&rows===1)throw Error(composerAttachmentLimit);
+    }
+  }
   function composerAttachmentProblem(input){
     const attachments=composerAttachments.get(input)||[];
+    if(attachments.length&&dustComposer(input)){
+      if(attachments.length>4)return dustPhotoLimit;
+      if(attachments.some(item=>!item.dustPhoto))return dustPhotoType;
+      if(input.value.trim())return dustPhotoOnly;
+    }
     if(input.id==='task-draft-text'&&teamDraftSelected()&&attachments.length)return tr('Для задачи команды уберите вложения.');
     const files=attachments.flatMap(item=>item.files||[]);
     const bytes=files.reduce((sum,file)=>sum+(file.data?atob(file.data).length:0),0);
@@ -4840,6 +4816,7 @@ window.kotelWindowReady=(async () => {
       trigger.addEventListener('click',()=>{
         if(isOpen()){menu.hidePopover();return;}
         if(busy)return;
+        if(dustComposer(input)){pickDustPhotos(input);return;}
         target={trigger,input,isDraft,computer:draftComputer.value,task:selectedTask,pane:paneActive,
           project:isDraft?$('task-draft-project').value:project,draftContext:draftAttachmentContext};
         manual.hidden=true;showPath.setAttribute('aria-expanded','false');
@@ -4901,7 +4878,66 @@ window.kotelWindowReady=(async () => {
       text||=composerAttachmentProblem(input);
       inlineNotice(node,statusCaption(text),'bad');node.classList.toggle('am-status-bad',!!text);
     };
+    async function addDustPhotos(input,files,current){
+      if(!files.length||!current()||!dustComposer(input)||dustPreparing.has(input))return;
+      const existing=composerAttachments.get(input)||[];
+      const count=existing.length+files.length;
+      if(count>4){report(input,dustPhotoLimit);return;}
+      if(existing.some(item=>!item.dustPhoto)){report(input,dustPhotoType);return;}
+      dustPreparing.add(input);
+      const refresh=()=>input.id==='task-draft-text'?renderDraftAction():renderAnswerAction();
+      refresh();
+      let error='';
+      try{
+        const budget=Math.floor(composerAttachmentBytes/count);
+        const prepared=[];
+        for(const item of existing){
+          const data=item.files[0].data;
+          if(atob(data).length<=budget)prepared.push(data);
+          else{
+            const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
+            prepared.push(await dustPhoto(new Blob([bytes],{type:'image/jpeg'}),budget));
+          }
+        }
+        for(const file of files)prepared.push(await dustPhoto(file,budget));
+        if(!current()||!dustComposer(input)||(composerAttachments.get(input)||[]).some((item,i)=>item!==existing[i])||
+            (composerAttachments.get(input)?.length||0)!==existing.length)return;
+        // The receiving store sorts paths. Preserve the user's order even
+        // when several camera files have the same name.
+        const groups=prepared.map((data,i)=>{
+          const name='dust-'+(i+1)+'.jpg';
+          return {name,dustPhoto:true,files:[{path:name,data}]};
+        });
+        updateComposerAttachments(input,groups);
+        input.focus();input.dispatchEvent(new Event('input',{bubbles:true}));
+      }catch(e){error=e.message||dustPhotoType;}
+      finally{
+        dustPreparing.delete(input);
+        refresh();
+        if(current())report(input,error);
+      }
+    }
+    function photoContext(input){
+      const draft=draftAttachmentContext,task=selectedTask,pane=paneActive;
+      const select=$(input.id==='task-draft-text'?'task-draft-model':'answer-model'),model=select.value;
+      return ()=>pane===paneActive&&input===dropTarget()&&select.value===model&&dustComposer(input)&&
+        (input.id==='task-draft-text'?draftAttachmentContext===draft:selectedTask===task);
+    }
+    function pickDustPhotos(input){
+      const picker=document.createElement('input'),current=photoContext(input);
+      picker.type='file';picker.multiple=true;picker.accept='image/jpeg,image/png,image/webp';
+      picker.addEventListener('change',()=>addDustPhotos(input,[...picker.files],current),{once:true});
+      picker.click();
+    }
+    for(const input of [$('task-draft-text'),$('answer-text')]){
+      input.addEventListener('paste',event=>{
+        if(!dustComposer(input)||!event.clipboardData?.files.length)return;
+        event.preventDefault();
+        addDustPhotos(input,[...event.clipboardData.files],photoContext(input));
+      });
+    }
     function addPaths(input,paths){
+      if(input&&dustComposer(input)){report(input,dustPhotoType);return;}
       if(!input)return;
       if(!isLocal(input)){report(input,tr('Укажите путь на компьютере исполнителя через меню вложений'));return;}
       if(paths.length>16){report(input,tr('В одно сообщение можно добавить до 16 вложений'));return;}
@@ -4939,6 +4975,11 @@ window.kotelWindowReady=(async () => {
       const input=dropTarget();
       if(!input)return;
       const data=event.dataTransfer;
+      if(dustComposer(input)){
+        if(!data.files.length){report(input,dustPhotoType);return;}
+        addDustPhotos(input,[...data.files],photoContext(input));
+        return;
+      }
       if(data.files.length||[...data.items].some(item=>item.kind==='file')){
         const context=draftAttachmentContext,task=selectedTask;
         const current=()=>input===dropTarget()&&(input.id==='task-draft-text'?context===draftAttachmentContext:task===selectedTask);
@@ -5004,52 +5045,10 @@ window.kotelWindowReady=(async () => {
     }
     return items;
   }
-  let composerTelemetryTab='overview';
-  function setComposerTelemetryTab(name){
-    const tabs=$('answer-telemetry-tabs');
-    const buttons=[...tabs.querySelectorAll('[data-telemetry-tab]')];
-    const target=buttons.find(b=>b.dataset.telemetryTab===name&&!b.hidden)?name:'overview';
-    composerTelemetryTab=target;
-    for(const btn of buttons){
-      const active=btn.dataset.telemetryTab===target;
-      btn.setAttribute('aria-selected',String(active));
-      btn.tabIndex=active?0:-1;
-      const panel=$('answer-telemetry-'+btn.dataset.telemetryTab);
-      panel.hidden=btn.hidden;
-      panel.toggleAttribute('inert',!active);
-    }
-  }
-  let activeTokenTrigger=null,sharedTokenTask=null;
-  function setupComposerTokens(){
-    const trigger=$('answer-tokens'),sharedTrigger=$('shared-tokens'),menu=$('answer-token-menu'),tabs=$('answer-telemetry-tabs');
-    const toggleFor=(btn)=>{
-      if(menu.matches(':popover-open')&&activeTokenTrigger===btn){menu.hidePopover();return;}
-      activeTokenTrigger=btn;
-      if(btn===sharedTrigger&&sharedTokenTask){
-        renderComposerTokens(sharedTokenTask,taskModelLabel(sharedTokenTask),true,true);
-      }
-      menu.showPopover({source:btn});
-      positionPopover(menu,btn,null,true);
-      menu.focus({preventScroll:true});
-    };
-    trigger.addEventListener('click',()=>toggleFor(trigger));
-    sharedTrigger?.addEventListener('click',()=>toggleFor(sharedTrigger));
-    tabs.addEventListener('click',event=>{
-      const btn=event.target.closest('button[data-telemetry-tab]');
-      if(!btn||btn.hidden)return;
-      setComposerTelemetryTab(btn.dataset.telemetryTab);
-    });
-    menu.addEventListener('toggle',()=>{
-      const open=menu.matches(':popover-open');
-      trigger.setAttribute('aria-expanded',String(open&&activeTokenTrigger===trigger));
-      sharedTrigger?.setAttribute('aria-expanded',String(open&&activeTokenTrigger===sharedTrigger));
-    });
-    menu.addEventListener('keydown',event=>{
-      if(event.key!=='Escape')return;
-      event.preventDefault();event.stopPropagation();menu.hidePopover();(activeTokenTrigger||trigger).focus();
-    });
-    window.addEventListener('resize',()=>menu.hidePopover());
-  }
+  const {setupComposerTokens,renderComposerTokens,renderSharedTokens,clearSharedTokens,
+    sharedTokensActive,usageParts,renderTelemetryBar}=window.createTaskTelemetry({
+    $,el,positionPopover,taskModelLabel,tokensText,tokensFull
+  });
   function setupComposerCommands(){
     const menu=el('div',undefined,'am-select-menu am-composer-commands');
     menu.setAttribute('popover','manual');
@@ -5192,197 +5191,6 @@ window.kotelWindowReady=(async () => {
       }
     }catch(error){showError(error);}
   }
-  function formatTTFT(ms){
-    if(!(ms>0))return '—';
-    return ms>=1000?(ms/1000).toFixed(2)+tr(' с'):Math.round(ms)+tr(' мс');
-  }
-  function formatTokRate(v){
-    if(!(v>0))return '—';
-    return (v>=100?Math.round(v):v.toFixed(1))+' tok/s';
-  }
-  function usageParts(input,cached,output){
-    return [
-      {label:tr('Новый ввод'),value:input-cached,color:'var(--am-data-amber)'},
-      {label:tr('Чтение кэша'),value:cached,color:'var(--am-data-blue)'},
-      {label:tr('Вывод'),value:output,color:'var(--am-data-teal)'}
-    ];
-  }
-  function renderTelemetryBar(container,parts){
-    const total=parts.reduce((sum,p)=>sum+(p.value>0?p.value:0),0);
-    if(!(total>0)){container.replaceChildren();container.hidden=true;return;}
-    container.hidden=false;
-    container.replaceChildren(...parts.filter(p=>p.value>0).map(p=>{
-      const seg=el('span',undefined,'am-telemetry-seg');
-      seg.style.flexGrow=String(p.value);
-      seg.style.background=p.color;
-      seg.title=p.label+': '+tokensText(p.value);
-      return seg;
-    }));
-  }
-  function renderTokenRows(box,items){
-    box.hidden=!items.length;
-    box.replaceChildren(...items.map(({label,value,color})=>{
-      const row=el('div',undefined,'am-telemetry-row');
-      const left=el('span',undefined,'am-telemetry-row-label');
-      const dot=el('span',undefined,'am-telemetry-dot');
-      dot.style.background=color;
-      left.append(dot,el('span',label));
-      row.append(left,el('strong',tokensText(value)));
-      return row;
-    }));
-  }
-  function tokenKpi(id,value,unit=''){
-    const node=$(id);
-    node.parentElement.hidden=!value;
-    node.textContent=value||'';
-    if(value&&unit)node.append(' ',el('span',unit,'am-small am-muted'));
-  }
-  function stepActionLabel(value){
-    if(!value)return '—';
-    const [,name,suffix]=/^(.*?)( \(\+\d+\))?$/s.exec(value);
-    let label;
-    switch(name){
-      case 'read': case 'read_file': label=tr('Чтение файла');break;
-      case 'edit': case 'edit_file': label=tr('Изменение файла');break;
-      case 'write': case 'write_file': label=tr('Запись файла');break;
-      case 'list': case 'list_files': label=tr('Просмотр папки');break;
-      case 'bash': case 'run_command': label=tr('Выполнение команды');break;
-      case 'grep': label=tr('Поиск по содержимому');break;
-      case 'glob': label=tr('Поиск файлов');break;
-      case 'tool': label=tr('Вызов инструмента');break;
-      case 'lookup': label=tr('Найти инструмент');break;
-      case 'skill': label=tr('Загрузить навык');break;
-      default: label=tr(name);
-    }
-    return label+(suffix||'');
-  }
-  function renderTokenSteps(steps,cloud,split){
-    const cache=steps.some(s=>s.prompt_tokens>0);
-    const columns=split?['№',tr('Действие'),tr('Агент'),tr('Всего')]:cloud?[tr('Ход'),tr('ток/с')]:['№',tr('Действие'),tr('ток/с'),tr('1-й токен')];
-    if(cache)columns.push(tr('Кэш'));
-    $('answer-steps-head').replaceChildren(...columns.map(label=>el('th',label)));
-    $('answer-steps-body').replaceChildren(...steps.map(step=>{
-      const row=el('tr');
-      const rate=step.tokens_per_sec>0?step.tokens_per_sec.toLocaleString(amLocale,{maximumFractionDigits:1}):'—';
-      if(split){
-        const action=el('td',stepActionLabel(step.action));
-        action.title=action.textContent;
-        row.append(el('td',String(step.step)),action,el('td',formatTTFT(step.agent_ms)),el('td',formatTTFT(step.round_trip_ms)));
-      }else if(cloud)row.append(el('td',tr('Ход {count}').replace('{count}',step.step)),el('td',rate));
-      else{
-        const action=el('td',stepActionLabel(step.action));
-        action.title=action.textContent;
-        row.append(el('td',String(step.step)),action,el('td',rate),el('td',formatTTFT(step.ttft_ms)));
-      }
-      if(cache)row.append(el('td',step.prompt_tokens>0?Math.round(step.cache_hit_percent||0)+'%':'—'));
-      return row;
-    }));
-    $('answer-telemetry-steps').classList.toggle('is-cloud',cloud&&!split);
-  }
-  function renderComposerTokens(task,model,available,menuOnly=false){
-    const trigger=$('answer-tokens'),menu=$('answer-token-menu'),speedEl=$('answer-token-speed');
-    const current=task.state==='running'?task.quiet?.live_tokens:null;
-    const tel=task.telemetry??null;
-    const {used_tokens:used,capacity_tokens:capacity}=task.context_window??{};
-    const hasContext=Number.isSafeInteger(used)&&used>=0&&Number.isSafeInteger(capacity)&&capacity>0;
-    const liveSpeed=tel?(tel.tokens_per_sec||tel.avg_tokens_per_sec||0):0;
-    const hasSpeed=liveSpeed>0;
-    const hasSteps=Array.isArray(tel?.steps)&&tel.steps.length>0;
-    const cloud=Boolean(task.agent&&task.agent!=='local');
-    // A reported zero belongs to this sample. Never splice in a counter from another snapshot.
-    const measuredUsage=tel?.prompt_tokens>0||tel?.output_tokens>0;
-    const usageIn=(measuredUsage?tel.prompt_tokens:task.usage?.input_tokens)||0;
-    const usageOut=(measuredUsage?tel.output_tokens:task.usage?.output_tokens)||0;
-    const usageCache=Math.min(usageIn,(measuredUsage?tel.cached_tokens:task.usage?.cached_tokens??task.usage?.cache_read_tokens)||0);
-    const hasUsage=(usageIn+usageOut)>0;
-    const hasRich=Boolean(tel||hasUsage);
-    const hidden=!available||(!model&&!hasContext&&current==null&&!task.usage&&!tel);
-    if(!menuOnly){
-      if(trigger.dataset.task!==task.id||hidden){
-        menu.hidePopover();
-        composerTelemetryTab='overview';
-      }
-      trigger.dataset.task=task.id;
-      trigger.hidden=hidden;
-      trigger.toggleAttribute('data-context-known',hasContext);
-      trigger.classList.toggle('has-speed',hasSpeed);
-      speedEl.hidden=!hasSpeed;
-      speedEl.textContent=hasSpeed?formatTokRate(liveSpeed):'';
-    }
-
-    const tabs=$('answer-telemetry-tabs');
-    tabs.hidden=!hasUsage&&!hasSteps;
-    const usageTabBtn=tabs.querySelector('[data-telemetry-tab="usage"]');
-    const stepsTabBtn=tabs.querySelector('[data-telemetry-tab="steps"]');
-    if(usageTabBtn)usageTabBtn.hidden=!hasUsage;
-    if(stepsTabBtn)stepsTabBtn.hidden=!hasSteps;
-    setComposerTelemetryTab(hasRich?composerTelemetryTab:'overview');
-
-    const progress=$('answer-context-progress');
-    progress.toggleAttribute('hidden',!hasContext);
-    const fraction=hasContext?Math.min(used/capacity,1):0;
-    const free=hasContext?Math.max(capacity-used,0):0;
-    progress.setAttribute('stroke-dasharray',fraction*100+' 100');
-    $('answer-context-summary').textContent=hasContext?tr('Контекстное окно'):
-      task.agent==='cursor'?tr('Grok Build не передал замер контекстного окна.'):tr('Контекстное окно')+' '+tr('нет данных');
-    $('answer-context-percent').textContent=hasContext?fraction.toLocaleString(amLocale,{style:'percent'}):'';
-    $('answer-context-usage').hidden=!hasContext;
-    $('answer-context-free').hidden=!hasContext;
-    $('answer-context-count').textContent=hasContext?tr('{used} из {capacity}').replace('{used}',tokensText(used)).replace('{capacity}',tokensText(capacity)):'';
-    $('answer-free-count').textContent=hasContext?tokensText(free):'';
-    const limit=tel?.step_limit??0,steps=tel?.run_steps;
-    const hasBudget=!cloud&&Number.isSafeInteger(steps)&&steps>0&&Number.isSafeInteger(limit)&&(limit===0||steps<=limit);
-    $('answer-step-budget').hidden=!hasBudget;
-    $('answer-step-count').textContent=!hasBudget?'':limit===0?
-      tr('{n} без лимита').replace('{n}',steps.toLocaleString(amLocale)):
-      tr('{used} из {capacity}').replace('{used}',steps.toLocaleString(amLocale)).replace('{capacity}',limit.toLocaleString(amLocale));
-    const spent=$('answer-task-total');
-    const live=!hasContext&&current!=null;
-    spent.hidden=!live&&(hasUsage||!(task.tokens>0));
-    spent.textContent=live?tr('{tokens} за текущий ход').replace('{tokens}',tokensFull(current)):
-      spent.hidden?'':tr('{tokens} по задаче').replace('{tokens}',tokensFull(task.tokens));
-
-    const cachePct=usageIn>0?(usageCache/usageIn).toLocaleString(amLocale,{style:'percent',maximumFractionDigits:1}):'';
-    const unavailable=task.agent==='local'&&hasRich?tr('нет данных'):'';
-    const kpis=$('answer-telemetry-kpis');
-    $('answer-speed-label').textContent=cloud?tr('Скорость за ход'):tr('Генерация');
-    $('answer-latency-label').textContent=cloud?tr('Завершено ходов'):tr('Первый токен');
-    const rate=value=>value>0?value.toLocaleString(amLocale,{minimumFractionDigits:value<100?1:0,maximumFractionDigits:1}):'';
-    tokenKpi('answer-kpi-speed',rate(tel?.tokens_per_sec)||unavailable,tel?.tokens_per_sec>0?tr('ток/с'):'');
-    tokenKpi('answer-kpi-avg',rate(tel?.avg_tokens_per_sec),tr('ток/с'));
-    tokenKpi('answer-kpi-ttft',cloud?(hasSteps?String(tel.steps.at(-1).step):''):tel?.ttft_ms>0?formatTTFT(tel.ttft_ms):unavailable);
-    tokenKpi('answer-kpi-cache',tel?cachePct:'');
-    kpis.hidden=!kpis.querySelector(':scope > :not([hidden])');
-
-    const bd=tel?.breakdown;
-    const items=bd?[
-      {label:tr('Инструменты'),value:bd.tools,color:'#2ea07b'},
-      {label:tr('Ответы модели'),value:bd.assistant,color:'#4c8bf5'},
-      {label:tr('Навыки'),value:bd.skills,color:'#34a853'},
-      {label:tr('Промпт'),value:bd.system,color:'#8e8ea0'},
-      {label:tr('Задача'),value:bd.user,color:'#9b6df0'}
-    ].filter(i=>i.value>0):[];
-    // Breakdown estimates describe occupied space, not the entire window.
-    const sum=items.reduce((n,item)=>n+item.value,0);
-    const parts=sum?items.map(item=>({...item,value:hasContext?item.value*used/sum:item.value})):
-      hasContext?[{label:tr('Занято'),value:used,color:'var(--am-check)'}]:[];
-    if(free)parts.push({label:tr('Свободно'),value:free,color:'transparent'});
-    renderTelemetryBar($('answer-context-bar'),parts);
-    renderTokenRows($('answer-context-breakdown'),items);
-
-    if(hasUsage){
-      tokenKpi('answer-usage-total',tokensText(usageIn+usageOut));
-      tokenKpi('answer-usage-cache-pct',cachePct);
-      const uParts=usageParts(usageIn,usageCache,usageOut);
-      renderTelemetryBar($('answer-usage-bar'),uParts);
-      renderTokenRows($('answer-usage-rows'),uParts);
-    }
-    const timing=$('answer-harness-timing');
-    timing.textContent=hasSteps&&!cloud?task.harnessTiming||'':'';
-    timing.hidden=!timing.textContent;
-    renderTokenSteps(hasSteps?tel.steps:[],cloud,!!task.agent_computer);
-    if(menu.matches(':popover-open'))positionPopover(menu,activeTokenTrigger||trigger,null,true);
-  }
   async function sendTaskDraft(event){
     event?.preventDefault();
     if(!draftOpen||$('task-draft-send').disabled)return;
@@ -5398,6 +5206,7 @@ window.kotelWindowReady=(async () => {
       agent:cloud?.agent||selection.slice(0,split),model:cloud?.model||selection.slice(split+1),text:taskDraftMessage($('task-draft-text')),
       ...(cloud?{agent_computer:cloud.source.id}:{})
     };
+    if(choice.localRoute?.sand3d)payload.sand3d=true;
     if($('task-draft-access').value)payload.access=$('task-draft-access').value;
     const files=(composerAttachments.get($('task-draft-text'))||[]).flatMap(item=>item.files||[]);
     if(files.length)payload.attachments=files;
@@ -5530,7 +5339,7 @@ window.kotelWindowReady=(async () => {
       return;
     }
     if(task){renderFeed({...task,quiet:feed.task.quiet,context_window:feed.task.context_window,telemetry:feed.task.telemetry,usage:feed.task.usage??task.usage},prependHistory);restoreRecalledNotes();return;}
-    if(!shared||activeTokenTrigger!==$('shared-tokens')||sharedChat?.peer!==shared.p.peer||sharedChat?.task.id!==shared.t.id){
+    if(!shared||!sharedTokensActive()||sharedChat?.peer!==shared.p.peer||sharedChat?.task.id!==shared.t.id){
       $('answer-token-menu').hidePopover();
     }
     $('compose').hidden=true;$('lost-bar').hidden=true;feedSignature='';$('to-bottom').hidden=true;
@@ -5688,7 +5497,7 @@ window.kotelWindowReady=(async () => {
   function closeSharedChat(){
     sharedChat?.pending?.abort();
     sharedChat=null;
-    sharedTokenTask=null;
+    clearSharedTokens();
     $('shared-compose').hidden=true;
     $('shared-context').hidden=true;
   }
@@ -5715,35 +5524,7 @@ window.kotelWindowReady=(async () => {
       modelEl.hidden=false;
     }else modelEl.hidden=true;
     showComposerAccess($('shared-access'),null,compName,true,t.agent);
-    const tokBtn=$('shared-tokens'),tokCount=$('shared-token-count');
-    const hasSharedStats=Boolean(t.tokens>0||t.usage||t.telemetry||t.context_window||textLabel);
-    if(hasSharedStats){
-      sharedTokenTask=t;
-      const speed=t.telemetry?.tokens_per_sec||t.telemetry?.avg_tokens_per_sec||0;
-      if(speed>0){
-        tokCount.textContent=formatTokRate(speed);
-        tokCount.hidden=false;
-        tokBtn.classList.add('has-speed');
-        tokBtn.title=tr('Контекстное окно и статистика');
-      }else if(t.tokens>0){
-        tokCount.textContent=tokensText(t.tokens)+tr(' т.');
-        tokCount.hidden=false;
-        tokBtn.classList.add('has-speed');
-        tokBtn.title=tokensText(t.tokens)+tr(' токенов');
-      }else{
-        tokCount.textContent='';
-        tokCount.hidden=true;
-        tokBtn.classList.remove('has-speed');
-        tokBtn.title=tr('Контекстное окно и статистика');
-      }
-      tokBtn.hidden=false;
-      if(activeTokenTrigger===tokBtn&&$('answer-token-menu').matches(':popover-open')){
-        renderComposerTokens(sharedTokenTask,taskModelLabel(sharedTokenTask),true,true);
-      }
-    }else{
-      sharedTokenTask=null;
-      tokBtn.hidden=true;
-    }
+    renderSharedTokens(t,textLabel);
     field.hidden=!showInput;
     if(!showInput)$('shared-note-status').hidden=true;
     ctx.hidden=false;
@@ -5760,7 +5541,7 @@ window.kotelWindowReady=(async () => {
     // Reserve their final geometry before painting even a cached transcript.
     if(!chat.task.archived&&!chat.loaded&&!chat.metrics){
       form.hidden=true;
-      sharedTokenTask=null;
+      clearSharedTokens();
       return;
     }
     const running=chat.task.state==='running'&&!chat.task.archived;
@@ -6450,153 +6231,7 @@ window.kotelWindowReady=(async () => {
     export_feedback:()=>tr('Экспорт отзывов'), clear_feedback:()=>tr('Очистить отзывы'),
     update_messenger:()=>tr('Обновить Kotel'), cancel_messenger_update:()=>tr('Отменить обновление Kotel'),
   };
-  // Normalize runner events to the same actions as individual provider tools.
-  // Keep measurements in the tooltip and the Steps panel, out of the command.
-  function harnessActions(raw,steps,active,failed){
-    const names={read:'read',edit:'edit',write:'write',grep:'grep',glob:'glob',list:'list',bash:'bash',
-      skill:'skill',lookup:'tool_search',stdin:'',tool:''};
-    const rows=[],requests=new Map(),pendingRows=[];
-    const millis=ms=>(ms==='0'?'<1':(+ms).toLocaleString(amLocale))+tr(' мс');
-    let current;
-    for(const {description,at,text} of steps||[]){
-      const hit=/^local:harness:(\d+):([a-z]+)(?:_(pending|error))?(?::(\d*)(?::(.*))?)?$/.exec(description);
-      if(!hit)continue;
-      const [,id,name,state,ms,target]=hit;
-      if(name==='workspace'){
-        const tool=requests.get(id)?.tools.findLast(t=>t.name==='bash'&&t.failed&&!t.declined);
-        if(tool&&target==='notConfigured')tool.diagnostic=tr('Изолированная среда Codex CLI в Windows не настроена');
-        if(tool&&target==='updateRequired')tool.diagnostic=tr('Изолированная среда Codex CLI в Windows требует обновления');
-        continue;
-      }
-      if(!Object.hasOwn(names,name)&&name!=='start'&&name!=='reply')continue;
-      let request=requests.get(id);
-      if(!request){
-        request={step:+id,label:tr('Шаг {n}').replace('{n}',id),tools:[],at};
-        requests.set(id,request);
-      }
-      // A CLI can confirm a tool after a newer model request has started.
-      if(!current||request.step>current.step)current=request;
-      if(name==='start'&&ms&&request.step===1)request.launch=tr('До первого запроса')+' '+millis(ms);
-      if(ms&&(name==='reply'||name==='stdin'||state==='pending'))request.duration=tr('Запрос к модели')+' '+(+ms/1000).toLocaleString(amLocale,{maximumFractionDigits:2})+tr(' с');
-      if(name==='stdin'){
-        request.tools.push({name,done:true,at});
-        continue;
-      }
-      if(name==='start')continue;
-      if(name==='reply'){request.reply=true;request.at=at;continue;}
-      // A fast tool can finish before the last model frame is processed.
-      // Match repeated calls independently in each step, in either order.
-      const pending=state==='pending';
-      const slot=!pending&&/^slot=(\d+)(:declined)?$/.exec(target||'');
-      let tool=slot?request.tools.filter(t=>t.name===name)[+slot[1]]:
-        request.tools.find(t=>t.name===name&&(pending?!t.requested:!t.done));
-      if(!tool){tool={name};request.tools.push(tool);}
-      if(pending){
-        const command=name==='bash'&&text?.startsWith('run_command ')?text.slice('run_command '.length):'';
-        Object.assign(tool,{requested:true,target,command,hidden:text==='command_hidden',at});
-      }
-      else {
-        Object.assign(tool,{done:true,failed:state==='error',declined:state==='error'&&name==='bash'&&!!slot?.[2],ms});
-        request.at=at;
-      }
-    }
-    for(const request of requests.values()){
-      for(const tool of request.tools){
-        const target=tool.command||tool.target||'';
-        const action=toolAction({title:names[tool.name],text:tool.name==='grep'?'':target});
-        if(tool.name==='grep'&&target)action.label=actionTitle(tr('Поиск по содержимому'),target);
-        if(tool.name==='tool')action.kind='integration';
-        if(tool.name==='stdin'){
-          action.kind='integration';
-          action.label=tr('Запрос к запущенной команде');
-        }
-        const reason=tool.declined?tr('Команда отклонена'):tool.failed?tr('Ошибка'):'';
-        const duration=tool.ms?tr('Выполнение инструмента')+' '+millis(tool.ms):'';
-        const first=tool===request.tools[0];
-        const source=[request.label,first&&request.launch,first&&request.duration,duration].filter(Boolean).join('\n');
-        const summaryOnly=tool.name==='bash'&&!tool.command;
-        const body=[target,tool.diagnostic,summaryOnly&&(tool.hidden?tr('Команда скрыта для защиты данных'):tr('Полная команда недоступна'))].filter(Boolean).join('\n');
-        const row={...action,body,reason,source,shell:!!tool.command};
-        if(!tool.done){
-          // A request is not evidence that a file was changed.
-          row.kind='integration';
-          if(active&&request===current){
-            row.runner=true;
-            row.at=tool.at;
-            row.label=tr('Ожидание инструмента')+' — '+action.label;
-            pendingRows.push(row);
-            continue;
-          }
-          row.label=tr('Результат не подтверждён')+' — '+action.label;
-        }
-        rows.push(row);
-      }
-    }
-    // Text-only answers have no tool row. Keep the worker's measured
-    // startup and latest request separate from first-token latency.
-    const recent=requests.size&&!requests.has('1')?tr('Показаны последние шаги'):'';
-    const timing=[requests.size&&raw,recent,requests.get('1')?.launch,current?.duration&&current.step>1?current.label:'',current?.duration].filter(Boolean).join(', ');
-    if(pendingRows.length)rows.push(...pendingRows);
-    else if(active||(failed&&!current?.tools.some(tool=>!tool.done))){
-      const label=current?.reply?tr('Завершение ответа'):current?.tools.length?tr('Ожидание следующего шага'):
-        current?tr('Запрос к модели'):tr('Запуск агента');
-      // A bare step number belongs on the live heading. Keep the last
-      // step visible on failure, when the live heading is gone.
-      const measurements=current&&!current.tools.length?[current.launch,current.duration].filter(Boolean):[];
-      const detail=[current?.label,...measurements].filter(Boolean).join('\n');
-      // A final model reply does not confirm that the CLI finished cleanly.
-      const unverified=failed&&current?.reply;
-      rows.push({kind:'integration',runner:true,label,at:current?.at,source:unverified?detail:current?.label,
-        failure:failed&&(unverified?tr('Ответ не подтверждён'):tr('Ошибка агента')),
-        body:unverified||(active&&!measurements.length)?'':detail,shell:false});
-    }
-    return {rows,timing};
-  }
-  // Both current and historical built-in calls use the normal tool group.
-  // Counts come only from the worker, never from parsing file contents.
-  function localAction(raw,detail,active,failed){
-    const match=/^(list_files|read_file|grep|write_file|edit_file|run_command) ([\s\S]+)$/.exec(raw);
-    if(!match)return;
-    const [,name,arg]=match;
-    const [,kind,a,b,c,d]=/^local:(\w+)(?::(-?\d+))?(?::(\d+))?(?::(\d+|true|false))?(?::(true|false))?$/.exec(detail||'')||[];
-    const files=n=>actionCount(+n,[tr('файл'),tr('файла'),tr('файлов')]);
-    const hits=n=>actionCount(+n,[tr('совпадение'),tr('совпадения'),tr('совпадений')]);
-    const extra=tr('достигнут лимит');
-    const root=tr('Папка проекта');
-    let body=arg,stats='',reason='',activity='';
-    if(name==='list_files'){
-      if(arg==='.')body=root;
-      activity='list:'+arg;
-      if(kind==='list')stats=[files(a),actionCount(+b,[tr('папка'),tr('папки'),tr('папок')]),c==='true'&&extra].filter(Boolean).join(', ');
-    }else if(name==='read_file'){
-      activity='read:'+arg;
-      if(kind==='read')stats=+c===0?tr('Пустой файл'):+a===1&&+b===+c
-        ?actionCount(+c,[tr('строка'),tr('строки'),tr('строк')])
-        :tr('строки {range} из {total}').replace('{range}',a+'–'+b).replace('{total}',c);
-    }else if(name==='grep'){
-      const project=arg.endsWith(' .'),query=project?arg.slice(0,-2):arg;
-      activity='search:'+query;
-      body=[query,project&&root].filter(Boolean).join('\n');
-      if(kind==='scan')stats=tr('Проверено файлов — {n}').replace('{n}',a)+', '+hits(b);
-      if(kind==='grep'){
-        stats=+a?tr('{hits} в {files}').replace('{hits}',hits(a)).replace('{files}',actionCount(+b,[tr('файле'),tr('файлах'),tr('файлах')])):tr('Совпадений нет');
-        body+='\n'+tr('Проверено файлов — {n}').replace('{n}',c);
-      }
-    }else if(name==='run_command'){
-      if(kind==='exec'&&+a>=0)stats=tr('Код выхода — {n}').replace('{n}',a);
-      if(kind==='command_timeout')reason=tr('Истекло время выполнения команды ({n} с)').replace('{n}',a);
-    }else{
-      if(kind==='edit')stats=a+' → '+b+' '+tr('байт');
-      if(kind==='write')stats=a+' '+tr('байт');
-    }
-    if(kind==='timeout')reason=tr('Истекло время поиска');
-    if(kind==='interrupted')stats=tr('Остановлено для уточнения');
-    if(kind==='stopped')reason=tr('Команда остановлена');
-    const shell=name==='run_command';
-    const action=toolAction({title:shell||activity?'Bash':'Edit',text:arg},activity);
-    const caption=failed||reason||(!shell&&!activity)?action.label:commandCaption(shell?commandText(arg):arg,activity,active);
-    return {...action,caption,body:[body,stats,reason].filter(Boolean).join('\n'),reason,shell};
-  }
+  const localActivity=window.createLocalActivity({toolAction,actionTitle,actionCount,commandText,commandCaption});
   function toolAction(it,activity){
     if(it.localAction)return it.localAction;
     const name=(it.title||'').toLowerCase();
@@ -7214,9 +6849,7 @@ window.kotelWindowReady=(async () => {
         const key=commandIdentity(it),start=pending.get(key);
         if(start&&it.description?.startsWith('local:')){
           const result=results.get(start)||{title:'Bash',text:start.text};
-          if(it.description.startsWith('local:harness:')){
-            (result.harnessSteps??=[]).push(it);
-          }else result.localDetail=it.description;
+          localActivity.record(result,it);
           results.set(start,result);
         }
         if(it.kind==='command_progress'){
@@ -7957,8 +7590,7 @@ window.kotelWindowReady=(async () => {
       if(it.kind==='command_start'){
         const active=live.has(index);
         const tool=it.commandResult||{title:'Bash',text:it.text};
-        const harness=tool.harnessSteps||t.agent==='local'&&/^(OpenCode|Qwen Code|Pi|Codex CLI) \d/.test(it.text);
-        const details=harness?harnessActions(it.text,tool.harnessSteps,active,commandIssues.has(index)||unfinished.has(index)):null;
+        const details=localActivity.harness(t.agent,it.text,tool,active,commandIssues.has(index)||unfinished.has(index));
         harnessTiming=details?.timing||'';
         const rows=details?.rows;
         if(rows?.length===0)continue;
@@ -7979,7 +7611,7 @@ window.kotelWindowReady=(async () => {
           }
         }else if(it.text){
           if(t.agent==='local'||tool.localDetail){
-            tool.localAction=localAction(it.text,tool.localDetail,active,commandIssues.has(index)||(!active&&unfinished.has(index)));
+            tool.localAction=localActivity.builtin(it.text,tool.localDetail,active,commandIssues.has(index)||(!active&&unfinished.has(index)));
           }
           action=appendTool(batch,tool,it.sourceIndex,it.description);
         }
@@ -7990,7 +7622,7 @@ window.kotelWindowReady=(async () => {
         }
         if(active||batch.tracked===1){
           batch.activity=it.description;
-          batch.localCaption=harness?action?.label:tool.localAction?.caption;
+          batch.localCaption=details?action?.label:tool.localAction?.caption;
           batch.localFailure=action?.reason||(commandIssues.get(index)==='failed'&&action?.failure);
         }
         if(active){
@@ -8435,6 +8067,7 @@ window.kotelWindowReady=(async () => {
     }
     model.dataset.worker=computerName(taskComputer(t))||t.remote?.name||'';
     projectOptions(model,modelOptions,selectedKey,!editable||!choices.some(([id])=>id!==key));
+    if(canDraftTaskMessage(t)&&!t.owner_question)$('answer-text').placeholder=dustSelected(model)?tr('Новое описание или до 4 фото объекта…'):taskMessagePlaceholder(t);
     const picker=selectViews.get(model.id);
     picker?.sync();
     if(picker)picker.trigger.title=picker.trigger.dataset.tooltip?'':model.disabled?taskModelDetail(t):tr('Модель следующего запуска');
@@ -8487,7 +8120,7 @@ window.kotelWindowReady=(async () => {
     renderAnswerAction();
     const status=$('answer-status');
     if(problem)inlineNotice(status,problem,'bad');
-    else if(status.textContent===composerAttachmentLimit||status.textContent===tr('Сообщение с вложениями слишком длинное'))status.textContent='';
+    else if([dustPhotoLimit,dustPhotoOnly,dustPhotoType].includes(status.textContent)||status.textContent===composerAttachmentLimit||status.textContent===tr('Сообщение с вложениями слишком длинное'))status.textContent='';
     composerDictation?.sync();
   }
   function renderAnswerAction(){
@@ -8505,7 +8138,7 @@ window.kotelWindowReady=(async () => {
     const label=task?.state==='running'&&!task.owner_question?tr('В очередь'):tr('Отправить сообщение');
     send.title=box.title||label;
     send.setAttribute('aria-label',label);
-    send.disabled=sending||hasRecallPreview(task?.id)||!canSendTaskMessage(task)||!!composerAttachmentProblem(box)||
+    send.disabled=sending||dustPreparing.has(box)||hasRecallPreview(task?.id)||!canSendTaskMessage(task)||!!composerAttachmentProblem(box)||
       (dictation?dictation==='queued':!hasText);
   }
   function replyContent(input){
@@ -8726,7 +8359,7 @@ window.kotelWindowReady=(async () => {
     const task=selectedTaskRow(),question=task?.owner_question?.id;
     const compose=$('compose');
     if(compose.hidden||compose.inert||compose.dataset.task!==task?.id||replySending()||hasRecallPreview(task?.id)||!canSendTaskMessage(task))return;
-    if(composerAttachmentProblem(box))return;
+    if(dustPreparing.has(box)||composerAttachmentProblem(box))return;
     if(composerDictation?.finishFor(box,sendAnswer))return;
     const {text,attachments}=replyContent(box);
     if(!text)return;
@@ -8823,6 +8456,10 @@ window.kotelWindowReady=(async () => {
   // length (T-080). Unknown names are left out.
   function limitWindow(w){
     if(!w)return '';
+    if(w==='gemini-5h')return tr('Gemini, за 5 часов');
+    if(w==='gemini-weekly')return tr('Gemini, за неделю');
+    if(w==='3p-5h')return tr('Claude и GPT, за 5 часов');
+    if(w==='3p-weekly')return tr('Claude и GPT, за неделю');
     if(w==='five_hour'||w==='5h')return tr('Лимит на 5 часов');
     if(w==='seven_day'||w==='7d')return tr('Недельный лимит');
     if(w==='seven_day_opus')return tr('Недельный лимит Opus');
@@ -8898,7 +8535,14 @@ window.kotelWindowReady=(async () => {
             status.dataset.tooltip=hint;
             status.setAttribute('aria-description',hint);
           }
-        }else status.textContent=expired?tr('Ожидаем новый замер'):tr('Нет данных');
+        }else{
+          status.textContent=expired?tr('Ожидаем новый замер'):tr('Нет данных');
+          if(!expired&&agent==='cursor'){
+            const hint=tr('Grok Build не передал остаток лимита.');
+            status.dataset.tooltip=hint;
+            status.setAttribute('aria-description',hint);
+          }
+        }
         top.append(status);
       }
       if(!expired&&Number.isFinite(reset))row.append(el('span',limitResetLabel(reset,now),'am-agent-limits-meta'));
@@ -11376,7 +11020,8 @@ window.kotelWindowReady=(async () => {
           if(r.width&&r.height&&zones.some(z=>r.left<z.right&&r.right>z.left&&r.top<z.bottom&&r.bottom>z.top))holes.push(r);
         }
       }
-      const fileDrop=tab==='tasks'&&!root.querySelector('dialog:modal')?
+      // Let WebKit deliver File objects for photos, including large originals.
+      const fileDrop=tab==='tasks'&&!dustSelected($(draftOpen?'task-draft-model':'answer-model'))&&!root.querySelector('dialog:modal')?
         [...root.querySelectorAll('.am-chat-body,.am-pane-chat')].filter(node=>node.offsetWidth&&getComputedStyle(node).visibility==='visible').map(node=>node.getBoundingClientRect()):[];
       const message={zones:zones.map(box),holes:holes.map(box),fileDrop:fileDrop.map(box),fileDropDraft:draftOpen?draftAttachmentContext:null},text=JSON.stringify(message);
       if(text!==last){last=text;bridge.postMessage(message);}
@@ -11390,6 +11035,7 @@ window.kotelWindowReady=(async () => {
     $('task-draft-computer').addEventListener('change',later);
     if(navToggle)new MutationObserver(later).observe(navToggle,{attributeFilter:['aria-expanded']});
     for(const node of document.querySelectorAll('.am-tabs,.am-sidebar,.am-task-toolbar'))new MutationObserver(later).observe(node,{childList:true,subtree:true,attributes:true});
+    for(const id of ['task-draft-model','answer-model'])$(id)?.addEventListener('change',later);
     const modalObserver=new MutationObserver(later);
     for(const dialog of root.querySelectorAll('dialog'))modalObserver.observe(dialog,{attributeFilter:['open']});
     addEventListener('resize',later);
@@ -11427,6 +11073,7 @@ window.kotelWindowReady=(async () => {
   // (owner); the release tag stays as it is because updates compare it. The
   // Mac app already reports the short form (0.58).
   function versionName(version){
+    version=version.replace(/^v(?=\d)/,'');
     const preview=version.match(/^0\.0\.0-preview\.(\d+)$/);
     if(preview)return 'v0.'+preview[1];
     const release=version.match(/^([1-9]\d*\.\d+\.\d+)-preview\.\d+$/);
@@ -11795,6 +11442,7 @@ window.kotelWindowReady=(async () => {
     if(window.webkit?.messageHandlers?.updates)startMacUpdate();
     else startUpdate();
   });
+  appendUpdateGlyphs($('app-update-button'));
   $('app-update-button').append(updateProgressIcon());
   if(!paneHost){
     if(!window.webkit?.messageHandlers?.updates){selfUpdateTimer=setInterval(loadSelfUpdate,60000);loadSelfUpdate();}
@@ -12235,7 +11883,6 @@ window.kotelWindowReady=(async () => {
   if($('local-ep-load'))enhanceSelect($('local-ep-load'));
   if($('local-ep-idle'))enhanceSelect($('local-ep-idle'));
   if($('local-ep-share'))enhanceSelect($('local-ep-share'));
-  if($('local-ag-ep'))enhanceSelect($('local-ag-ep'));
   if($('local-ag-harness'))enhanceSelect($('local-ag-harness'));
   if($('local-ag-level'))enhanceSelect($('local-ag-level'));
   if($('local-ag-checks'))enhanceSelect($('local-ag-checks'));

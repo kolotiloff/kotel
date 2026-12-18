@@ -42,7 +42,7 @@ func TestPairedUpdateTransfer(t *testing.T) {
 	if _, err := sender.CacheTarget(context.Background(), target, dir); err != nil {
 		t.Fatal(err)
 	}
-	for _, scenario := range []string{"single", "split", "regular-preview", "changed", "wrong-key", "old", "legacy"} {
+	for _, scenario := range []string{"single", "split", "same-version", "newer-peer", "regular-preview", "changed", "wrong-key", "old", "legacy"} {
 		t.Run(scenario, func(t *testing.T) {
 			p := newUpdatePair(t)
 			if scenario == "split" {
@@ -69,6 +69,12 @@ func TestPairedUpdateTransfer(t *testing.T) {
 				return
 			}
 			version := "0.0.0-preview.474"
+			if scenario == "same-version" {
+				version = m.Version
+			}
+			if scenario == "newer-peer" {
+				version = "1.0.43"
+			}
 			if scenario == "regular-preview" {
 				version = "1.0.42-preview.272"
 			}
@@ -76,6 +82,12 @@ func TestPairedUpdateTransfer(t *testing.T) {
 				t.Fatal(err)
 			}
 			id, err := p.a.st.requestPackage("dev-b", "", sender)
+			if scenario == "same-version" || scenario == "newer-peer" {
+				if err == nil || !strings.Contains(err.Error(), "нет более новой версии") || id != "" {
+					t.Fatalf("unexpected transfer %q, %v", id, err)
+				}
+				return
+			}
 			if err != nil {
 				t.Fatal(err)
 			}

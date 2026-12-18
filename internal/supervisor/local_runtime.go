@@ -853,10 +853,36 @@ func buildEngineArgs(ep localagent.EndpointConfig, port int) []string {
 			args = append(args, "--fit", "on")
 		}
 	}
-	if extra := splitExtraArgs(ep.ExtraArgs); len(extra) > 0 {
-		args = append(args, extra...)
+	extra := splitExtraArgs(ep.ExtraArgs)
+	if ep.Engine == localagent.EngineLlamaCpp {
+		if projector := dustProjector(ep, extra); projector != "" {
+			args = append(args, "--mmproj", projector)
+		}
 	}
-	return args
+	return append(args, extra...)
+}
+
+// Only pair the matching Dust release and parameter count. Never pick the
+// first projector in a shared models directory. Explicit CLI flags win.
+func dustProjector(ep localagent.EndpointConfig, extra []string) string {
+	family := localagent.DustFamily(ep.Model)
+	if family == "" || !strings.EqualFold(filepath.Ext(ep.ModelPath), ".gguf") || localagent.DustFamily(filepath.Base(ep.ModelPath)) != family {
+		return ""
+	}
+	for _, flag := range extra {
+		key, _, _ := strings.Cut(flag, "=")
+		switch key {
+		case "--no-mmproj", "-mm", "--mmproj", "--mmproj-url":
+			return ""
+		}
+	}
+	for _, suffix := range []string{".mmproj-bf16.gguf", ".mmproj-q8_0.gguf"} {
+		path := filepath.Join(filepath.Dir(ep.ModelPath), family+suffix)
+		if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() && info.Size() > 0 {
+			return path
+		}
+	}
+	return ""
 }
 
 // findCompanionNgramTable scans the directory of modelPath for a companion

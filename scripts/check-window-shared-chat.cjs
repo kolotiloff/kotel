@@ -190,7 +190,7 @@ const shots = process.env.SCREENSHOT_DIR;
       };
       if (pathname.startsWith('/api/')) return route.fulfill({json: api[pathname] || {ok: true}});
       const filename = pathname === '/' ? 'index.html' : pathname.slice(1);
-      if (!['index.html', 'window-state.js', 'app.js', 'app.css', 'i18n.js', 'file-viewer.js', 'file-viewer.css', 'activity-mark.png'].includes(filename)) {
+      if (!['index.html', 'window-state.js', 'model-catalog.js', 'local-activity.js', 'app.js', 'app.css', 'i18n.js', 'file-viewer.js', 'file-viewer.css', 'activity-mark.png'].includes(filename)) {
         return route.fulfill({status: 404, body: ''});
       }
       if (filename.endsWith('.png')) return route.fulfill({body: await fs.readFile(path.join(assets, filename)), contentType: 'image/png'});

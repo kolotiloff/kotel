@@ -17,8 +17,9 @@ jobs:
   window-controls:
     name: Window controls (fictional data)
     runs-on: ubuntu-24.04
-    # The browser system packages alone took 9.5 minutes on one run (T-264).
-    timeout-minutes: 20
+    # Both browser suites take over 19 minutes together. Allow time for
+    # system packages (up to 9.5 minutes) and the native frame check (T-264).
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

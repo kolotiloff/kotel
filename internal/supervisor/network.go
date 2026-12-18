@@ -409,6 +409,12 @@ func (s *Supervisor) refreshRoster(n broker.Network) error {
 		np := core.NetPeer{ID: p.ID, Name: p.Name, Host: p.Host, Age: p.Age, ContactAge: p.ContactAge, Version: p.Version, Computer: p.Computer, UpdatePending: p.UpdatePending, UpdateRequestID: p.UpdateRequestID}
 		if r := p.Ready; r != nil {
 			np.Ready = &core.NetReady{WorkspaceTools: r.WorkspaceTools, Accept: r.Accept, Projects: r.Projects, LauncherDisabled: r.LauncherDisabled, SharedHistory: r.SharedHistory, SharedReports: r.SharedReports}
+			np.Ready.Sand3D = r.Sand3D
+			for _, a := range p.LocalAgents {
+				if (a.Harness == "kotel" || a.Harness == "") && localagent.IsDustModel(a.Model) {
+					np.Ready.DustSelectors = append(np.Ready.DustSelectors, a.ID)
+				}
+			}
 			for _, m := range p.LocalModels {
 				if localagent.AllowsMyNetwork(localagent.NormalizeShareScope(m.ShareScope, m.Shared)) {
 					m.AgentIDs = nil

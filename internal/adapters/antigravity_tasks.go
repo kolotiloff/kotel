@@ -164,6 +164,18 @@ func parseAntigravityEvent(e map[string]any, r *TaskEventResult, note func(strin
 			r.Failure = "Antigravity reported more than one result"
 			return
 		}
+		if id != "" && id == r.Session && !r.Conflicting && r.Failure == "" && r.Usage == nil {
+			// The final result already includes cache reads in input and
+			// reasoning in output. Neither total describes window occupancy.
+			u, _ := result["usage"].(map[string]any)
+			input, iok := count(u["input_tokens"])
+			output, ook := count(u["output_tokens"])
+			cached, cok := count(u["cache_read_tokens"])
+			if iok && ook && input <= 1<<53 && output <= 1<<53 && input+output > 0 &&
+				(u["cache_read_tokens"] == nil || cok && cached <= input) {
+				r.Usage = &Usage{Input: input, Cached: cached, Output: output}
+			}
+		}
 		text, _ := result["response"].(string)
 		if status == "SUCCESS" {
 			r.noteReply(text)

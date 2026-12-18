@@ -159,7 +159,7 @@ const iconSize = icon => icon.evaluate(node => {
         };
         if (pathname.startsWith('/api/')) return route.fulfill({json: fixtures[pathname] || {ok: true}});
         const filename = pathname === '/' ? 'index.html' : pathname.slice(1);
-        if (!['index.html', 'window-state.js', 'app.js', 'app.css', 'i18n.js', 'file-viewer.js', 'file-viewer.css'].includes(filename)) return route.fulfill({status: 404, body: ''});
+        if (!['index.html', 'window-state.js', 'model-catalog.js', 'local-activity.js', 'app.js', 'app.css', 'i18n.js', 'file-viewer.js', 'file-viewer.css'].includes(filename)) return route.fulfill({status: 404, body: ''});
         let body = await fs.readFile(path.join(assets, filename), 'utf8');
         if (filename === 'index.html' && setupFeature) body = body.replace('data-window-setup="off"', 'data-window-setup="on"');
         await route.fulfill({body, contentType:
@@ -1188,9 +1188,9 @@ const iconSize = icon => icon.evaluate(node => {
       await page.locator('[data-tab=tasks]').click();
       const runningTaskStatus=taskRow.locator('.am-task-status.am-status-run');
       await runningTaskStatus.waitFor({state:'visible'});
-      for (const [theme,arrow,muted,runningColor,waitingColor] of [
-        ['light','rgb(129, 83, 5)','rgb(107, 107, 107)','rgb(40, 123, 215)','rgb(201, 138, 0)'],
-        ['dark','rgb(242, 198, 91)','rgb(172, 172, 170)','rgb(142, 173, 210)','rgb(206, 178, 113)']
+      for (const [theme,muted,runningColor,waitingColor] of [
+        ['light','rgb(107, 107, 107)','rgb(40, 123, 215)','rgb(201, 138, 0)'],
+        ['dark','rgb(172, 172, 170)','rgb(142, 173, 210)','rgb(206, 178, 113)']
       ]) {
         await page.evaluate(theme=>{document.documentElement.dataset.theme=theme;},theme);
         assert.equal(await page.locator('#am-concept').evaluate(node=>getComputedStyle(node).color),theme==='dark'?'rgb(229, 229, 227)':'rgb(48, 48, 48)');
@@ -1207,7 +1207,7 @@ const iconSize = icon => icon.evaluate(node => {
           const css=getComputedStyle(node);
           return {color:css.color,background:css.backgroundColor};
         });
-        assert.deepEqual(style,{color:arrow,background:'rgba(0, 0, 0, 0)'});
+        assert.deepEqual(style,{color:muted,background:'rgba(0, 0, 0, 0)'});
         assert.equal(await peerVersion.evaluate(node=>getComputedStyle(node).color),muted);
         await peerUpdate.hover();
         assert.notEqual(await peerUpdate.evaluate(node=>getComputedStyle(node).backgroundColor),style.background);

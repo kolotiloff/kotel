@@ -150,6 +150,16 @@ func (l AgentLimit) valid() bool {
 
 // RecordAgentLimit keeps the limit state an agent of this computer reported.
 func (s *Store) RecordAgentLimit(provider string, l AgentLimit) error {
+	return s.recordAgentLimit(provider, l, nil)
+}
+
+// RecordCheckedAgentLimit discards a delayed account reading after an agent
+// has been disabled or its launcher or profile has changed.
+func (s *Store) RecordCheckedAgentLimit(agent ComputerAgent, l AgentLimit) error {
+	return s.recordAgentLimit(agent.Provider, l, &agent)
+}
+
+func (s *Store) recordAgentLimit(provider string, l AgentLimit, checked *ComputerAgent) error {
 	if l.ObservedAt == "" {
 		l.ObservedAt = time.Now().UTC().Format(time.RFC3339)
 	}
@@ -160,6 +170,10 @@ func (s *Store) RecordAgentLimit(provider string, l AgentLimit) error {
 	return s.tx(func(tx *sql.Tx) error {
 		computer, err := localComputer(tx)
 		if err != nil {
+			return err
+		}
+		if checked != nil {
+			_, err = tx.Exec(`UPDATE computer_agents SET limit_state=? WHERE computer=? AND provider=? AND paused=0 AND cli_path=? AND environment=? AND profile=?`, string(raw), computer, provider, checked.CLI, checked.Environment, checked.Profile)
 			return err
 		}
 		_, err = tx.Exec(`UPDATE computer_agents SET limit_state=? WHERE computer=? AND provider=?`, string(raw), computer, provider)

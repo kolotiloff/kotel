@@ -31,6 +31,8 @@ type TaskBrief struct {
 	HeldReport  string           `json:"held_report,omitempty"`
 	ActiveHolds []string         `json:"active_holds,omitempty"`
 	Attachments []TaskAttachment `json:"-"`
+	// CurrentAttachments excludes the original task files on later turns.
+	CurrentAttachments []TaskAttachment `json:"-"`
 }
 
 // continuedTaskNote tells a continued worker what this run is.
@@ -121,9 +123,14 @@ func (s *Store) ReadTask(run, receipt string, includeTask bool) (TaskBrief, erro
 		if b.Attachments, err = getTaskAttachments(tx, t.ID); err != nil {
 			return err
 		}
+		firstCurrent := 0
+		if r.Ordinal > 1 {
+			firstCurrent = len(b.Attachments)
+		}
 		if b.Attachments, err = appendRunAttachments(tx, r, b.Attachments); err != nil {
 			return err
 		}
+		b.CurrentAttachments = b.Attachments[firstCurrent:]
 		if b.OwnerNotes, err = ownerNotesOf(tx, r.ID); err != nil {
 			return err
 		}

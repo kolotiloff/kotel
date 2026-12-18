@@ -17,7 +17,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const cancellations=[];
     const updateRequests=[], transfers=[];
     let cancelResponse='ok';
-    let published='1.0.1-preview.104';
+    let published='1.0.1-preview.104', packageVersion='';
     function publish(state, version, id = 'upd-fixture') {
       mark = {id, state, version, at: Date.now() / 1000};
       cursor++;
@@ -61,6 +61,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         '/api/client-info':{client:'running',client_version:'1.0.0-preview.104'},
         '/api/self-update':{installed_version:'1.0.1-preview.104',...(releaseChecked?{state:'available',version:'1.0.1-preview.104'}:{})},
         '/api/update-check':{ok:true,installed_version:'1.0.1-preview.104',version:published},
+        '/api/update-package':{version:packageVersion},
         '/api/update-progress':downloadProgress,
         '/api/sleep-mode':{ok:true,mode:'always',active:true},
         '/api/server':server,
@@ -88,12 +89,12 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const menu=page.locator('#device-menu');
     const header=card.locator('.am-machine-name');
     await header.click({button:'right'});
-    await menu.getByRole('menuitem',{name:'Проверить обновления'}).waitFor();
+    await menu.getByRole('menuitem',{name:'Проверить наличие обновления'}).waitFor();
     assert.equal(await card.getByRole('button',{name:'Обновить версию'}).count(),0);
-    assert.deepEqual(await menu.getByRole('menuitem').allTextContents(),['Проверить обновления'],'sidebar has no management actions on the host');
+    assert.deepEqual(await menu.getByRole('menuitem').allTextContents(),['Проверить наличие обновления'],'sidebar has no management actions on the host');
     const oldVersion=peer.version;
     peer.version=published;
-    await menu.getByRole('menuitem',{name:'Проверить обновления'}).click();
+    await menu.getByRole('menuitem',{name:'Проверить наличие обновления'}).click();
     const arrow=card.getByRole('button',{name:/Обновить версию/});
     await page.getByText('Установлена последняя версия',{exact:true}).first().waitFor();
     await header.click({button:'right'});
@@ -103,14 +104,23 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     delete peer.version;
     await refreshServer();
     await header.click({button:'right'});
-    await menu.getByRole('menuitem',{name:'Проверить обновления'}).waitFor();
+    await menu.getByRole('menuitem',{name:'Проверить наличие обновления'}).waitFor();
     await page.keyboard.press('Escape');
-    for (const version of ['1.0.40','0.0.0-preview.473','1.0.42-preview.271','0.0.0-preview.474','1.0.42-preview.272','1.0.41']) {
+    peer.version='1.0.41';
+    await refreshServer();
+    await header.click({button:'right'});
+    await menu.locator('[data-package-version=""]').waitFor();
+    assert.equal(await menu.getByRole('menuitem',{name:'Передать обновление',exact:true}).count(),0);
+    await page.keyboard.press('Escape');
+    packageVersion='1.0.43';
+    for (const version of ['1.0.43','v1.0.43','1.0.44','1.0.40','0.0.0-preview.473','1.0.42-preview.271','0.0.0-preview.474','1.0.42-preview.272','1.0.41']) {
       peer.version=version;
       await refreshServer();
       await header.click({button:'right'});
+      if(['1.0.43','v1.0.43','1.0.44'].includes(version))await menu.locator('[data-package-version="1.0.43"]').waitFor();
+      if(version==='v1.0.43')assert.equal(await menu.locator('.am-version').innerText(),'v1.0.43');
       const offer=menu.getByRole('menuitem',{name:'Передать обновление',exact:true});
-      if(['1.0.40','0.0.0-preview.473','1.0.42-preview.271'].includes(version)){
+      if(['1.0.43','v1.0.43','1.0.44','1.0.40','0.0.0-preview.473','1.0.42-preview.271'].includes(version)){
         assert.equal(await offer.count(),0);
         await page.keyboard.press('Escape');
         continue;
@@ -120,6 +130,17 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       await page.locator(version==='1.0.41'?'#confirm-go':'#confirm-cancel').click();
       await page.locator('#confirm-dialog').waitFor({state:'hidden'});
     }
+    peer.version='1.0.41';
+    await refreshServer();
+    await header.click({button:'right'});
+    const transfer=menu.getByRole('menuitem',{name:'Передать обновление',exact:true});
+    await transfer.waitFor();
+    publish('queued',undefined,'upd-menu');
+    await transfer.waitFor({state:'detached'});
+    assert(await menu.isVisible());
+    mark=undefined;cursor++;wake?.();
+    await transfer.waitFor();
+    await page.keyboard.press('Escape');
     assert.deepEqual(transfers,['dev-pc']);
     assert.deepEqual(updateRequests,[]);
     peer.version=oldVersion;
@@ -170,12 +191,12 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await cancelUpdate.getAttribute('title'),'Отменить обновление');
     assert.equal(await cancelUpdate.getAttribute('aria-description'),'Обновление запрошено');
     const arrowAnimation=icon=>icon.locator('path').first().evaluate(arrow=>getComputedStyle(arrow).animationName);
-    assert.equal(await arrowAnimation(cancelUpdate.locator('.am-update-progress-glyph')),'am-update-arrow-drop');
+    assert.equal(await arrowAnimation(cancelUpdate.locator('.am-update-progress-glyph')),'none');
     await shot('waiting');
     await cancelUpdate.hover();
     assert.equal(await cancelUpdate.locator('svg').last().isVisible(),true);
     assert.equal(await cancelUpdate.locator('svg').first().isVisible(),false);
-    assert.equal(await cancelUpdate.locator('svg').last().evaluate(e=>getComputedStyle(e).color),'rgb(242, 139, 130)');
+    assert.equal(await cancelUpdate.locator('svg').last().evaluate(e=>getComputedStyle(e).color),await cancelUpdate.evaluate(e=>getComputedStyle(e).color));
     await shot('cancel');
     await card.locator('.am-machine-name').click({button:'right'});
     await menu.locator('.am-version').hover();
@@ -228,21 +249,19 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await card.getByRole('button').count(),0);
     await page.mouse.move(0,0);
     const indicator=installing.locator('.am-update-progress-glyph');
-    assert.equal(await arrowAnimation(indicator),'am-update-arrow-drop');
+    assert.equal(await arrowAnimation(indicator),'none');
     await shot('installing');
-    const dropsIntoTray=icon=>icon.evaluate(svg=>{
-      const [arrow,tray]=svg.querySelectorAll('path');
-      const animation=arrow.getAnimations()[0];
-      animation.pause();
-      const [start,end]=[375,1125].map(time=>{
-        animation.currentTime=time;
-        return new DOMMatrix(getComputedStyle(arrow).transform);
-      });
-      const trayStill=getComputedStyle(tray).transform==='none'&&!tray.getAnimations().length;
-      animation.play();
-      return end.f>start.f&&start.e===0&&end.e===0&&start.b===0&&end.b===0&&trayStill;
+    const staticDownload=icon=>icon.evaluate(svg=>{
+      const probe=document.createElement('span');
+      probe.style.color='var(--am-muted)';
+      svg.parentNode.append(probe);
+      const muted=getComputedStyle(probe).color;
+      probe.remove();
+      const paths=[...svg.querySelectorAll('path')];
+      return paths.length===2&&paths.every(path=>getComputedStyle(path).stroke===muted&&
+        getComputedStyle(path).transform==='none'&&!path.getAnimations().length);
     });
-    assert(await dropsIntoTray(indicator),'the computer arrow must move down into a stationary tray');
+    assert(await staticDownload(indicator),'the computer download arrow must be static and muted');
     let releaseNoticeCheck;
     holdVersionCheck=new Promise(resolve=>{releaseNoticeCheck=resolve;});
     await page.locator('#settings-open').click();
@@ -250,7 +269,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.locator('#settings-close').click();
     const noticeGlyph=page.locator('#notices .am-notice-updating .am-update-progress-glyph');
     await noticeGlyph.waitFor();
-    assert(await dropsIntoTray(noticeGlyph),'the notification arrow must move down into a stationary tray');
+    assert(await staticDownload(noticeGlyph),'the notification arrow must be static and muted');
     releaseNoticeCheck();holdVersionCheck=null;
     await noticeGlyph.waitFor({state:'hidden'});
     await page.emulateMedia({reducedMotion:'reduce'});
@@ -367,7 +386,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.reload();
     const priorRequests=updateRequests.length;
     await card.locator('.am-machine-name').click({button:'right'});
-    await menu.getByRole('menuitem',{name:'Проверить обновления'}).click();
+    await menu.getByRole('menuitem',{name:'Проверить наличие обновления'}).click();
     await page.locator('#notices').getByText('Доступна версия v1.0.7',{exact:true}).waitFor();
     if(process.env.SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'manual-peer-available.png')});
     assert.equal(updateRequests.length,priorRequests,'checking a release must not request an update');
@@ -437,7 +456,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await localUpdate.click();
     await dialog.waitFor();
     assert(await localGlyph.isVisible()&&await download.isHidden()&&await localUpdate.isDisabled());
-    assert.equal(await arrowAnimation(localGlyph),'am-update-arrow-drop');
+    assert.equal(await arrowAnimation(localGlyph),'none');
     downloadProgress={downloading:true,version:'1.0.5-preview.108',done:32,total:100};
     const immediateReads=await page.evaluate(()=>{
       // Several native status callbacks can arrive before the first read settles.
@@ -582,6 +601,21 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await networkRow.waitFor({state:'hidden'});
     await page.locator('#settings-dialog [data-tab=settings]').click();
     assert(await page.locator('#settings-menu-update').isEnabled());
+    await page.keyboard.press('Escape');
+    // The Computers page and sidebar must agree even before a release check.
+    server.peers=[{id:'same',name:'PC-2',age:0,version:'1.0.43'}];
+    server.updates=[];
+    releaseChecked=false;
+    await networkState({running:true,scope:'lan',addresses:['192.0.2.10:47100']},{});
+    await page.reload();
+    await page.locator('#settings-open').click();
+    await page.locator('#settings-dialog [data-tab=server]').click();
+    await roster.locator('[data-device="same"]').click({button:'right'});
+    await menu.locator('[data-package-version="1.0.43"]').waitFor();
+    assert.equal(await transfer.count(),0);
+    assert.equal(await menu.locator('.am-version').innerText(),'v1.0.43');
+    await menu.getByRole('menuitem',{name:'Проверить наличие обновления'}).waitFor();
+    if(process.env.SCREENSHOT_DIR)await menu.screenshot({path:path.join(process.env.SCREENSHOT_DIR,'same-version.png')});
     await page.keyboard.press('Escape');
     console.log('Sidebar update, hover, exact cancellation and installation states passed.');
     await page.close();

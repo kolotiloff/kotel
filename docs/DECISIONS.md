@@ -2386,3 +2386,59 @@ Use the same command labels and highlighting as cloud tools. Keep per-action mea
 2026-12-17. Use only fixed marker prefixes between error stream writes. Check the executable token before extracting its basename so that a hidden command cannot reappear through a URL or assignment. Keep the model row, hint and preview check on the same resolved option without selecting another computer on hover.
 
 The corrected system library requires Go 1.25.0 to compile. Raise the pinned compatibility jobs with it, retaining both minimum and stable checks. Installed users do not need a toolchain. See the [release audit](reports/2026-12-17-t518-release-audit.md).
+
+## D-542 — Route Dust Research v1 to a single Sand3D request (T-519)
+
+2026-12-17. A general agent request returned a stop token with no visible answer. The same loaded model produced a program with its documented generation format. Match the technical model ID, including common weight suffixes, independently of editable labels. Keep the existing task computer, model host and transport. No additional harness installation is needed.
+
+For text tasks the built-in worker binds the session, checks journal recovery and reads the current authorized description. It sends only the fixed system message and one Sand3D generation request. Continuations describe a new object in full. Project instructions, previous code, tool schemas and reasoning settings stay out of the request. Explicit external routes cannot silently switch harness. The settings probe uses a cube description and makes no tool-support claim.
+
+Return code to the owner or report it to the coordinator as text. Never interpret it as a tool call or execute it. Image inputs and rendering are separate work. The specialized mode does not change the agent benchmark protocol.
+
+## D-543 — Treat Dust photo references as one independent generation (T-519)
+
+2026-12-17. Follow the [Dust input format](https://huggingface.co/Sandflow/dust-research-v1-9b#inputs). Each request has either a full description or one to four ordered photos of the same object. The limit applies to views per request. The composer prepares white-backed JPEG copies within the existing task transport budget. It keeps originals on the sending device and blocks captions. The worker validates current attachments, excludes earlier turns and puts image data only in the inference payload. Existing task attachment storage rules still apply.
+
+At managed llama.cpp startup, look beside matching Dust weights for a nonempty projector of the same release and parameter count. Prefer BF16 then Q8_0. Explicit projector options take precedence. Never download files, restart an active server or retry a rejected image as text automatically. Photo support requires a compatible projector loaded on the model host.
+
+## D-544 — Keep cloud usage, context and account windows independent (T-480)
+
+2026-12-17. Count the terminal usage for the bound conversation once. Cache reads are part of input and reasoning is part of output. A total over the whole turn does not establish the occupancy of the last context window. Compute completed-turn speed only from reported output and elapsed time.
+
+Read account windows through a verified launcher with a known quota command. Store only recognized group and period identifiers, usage percentages and reset times. Discard a delayed reading if the registered CLI, environment, profile or enabled state changed. One exhausted model family cannot establish an account-wide block. Missing and expired readings must remain distinguishable from a measured zero.
+
+## D-545 — Count duplicate commands by effective arguments and feedback turns (T-510)
+
+2026-12-17. Compare the command and its literal standard input. Changing a timeout or supplying unused fields does not change the work. Keep the stronger interrupted-command rule separate. Block every redundant execution, pair each result with its call, and count at most one strike until the model can see the feedback. The existing terminal, review and verification requirements remain in force.
+
+## D-546 — Require a native tool for managed file submissions (T-494)
+
+2026-12-17. In the built-in runner, a writable dataset exercise requires a file. Request a tool call on the managed llama.cpp path with native tools. Keep both reading and writing available so the model can read supplied input first. A valid submission still requires a successful write and independent grading. Keep the existing reminder if an endpoint returns prose. Leave ordinary chat, read-only work, external harnesses, text tools, endpoint checks, proxies and other engines unchanged.
+
+## D-547 — Preserve verification and loop evidence on unchanged writes (T-510)
+
+2026-12-18. Compare proposed bytes with the current regular file during ordinary writes. A match succeeds without changing the file or resetting evidence of a timed-out command, failed check or repeated operation. Use the normalized path and literal contents as the write identity. Retain normal writes for new or changed files and the separate dataset submission contract. A cached previous write cannot establish the current file contents.
+
+## D-548 — Scope launch settings to a saved model (T-505)
+
+2026-12-18. Open launch settings from the model gear and keep the model fixed while editing its harness options. A shared network model has a gear for its local binding, including a saved binding when offline. Sort harness names in settings independently of the model order and select the built-in harness explicitly on open.
+
+## D-549 — Offer a transfer only for a newer cached package (T-497)
+
+2026-12-18. Look at verified local packages when the computer menu opens and recheck against current peer state before queuing a request. The running sender and the published release may differ from the cached packages. Peer reports do not include the target platform. The receiver selects its platform and verifies the signed build before fetching any bytes. Keep release discovery independent. Use the muted download glyph for availability and progress, retaining progress text and cancellation.
+
+## D-550 — Keep parallel tool results attached to their requests (T-510)
+
+2026-12-18. The local activity reader owns progress decoding for a single command. Match a numbered result by model step, tool kind and ordinal even when the request has yet to appear. Keep unmatched confirmations visible in truncated history. Ignore a second confirmation of the same numbered slot. For unnumbered results retain the first unconfirmed position for compatibility. The shared transcript renders normalized rows and the worker protocol stays unchanged.
+
+## D-551 — Resolve draft models against their source inventory (T-505)
+
+2026-12-18. Once the local settings inventory is available, a new draft can use a saved selector only if both its binding and endpoint still exist. A stale worker list must not add an option for a removed model. A disabled saved pair still reserves its place, preventing an implicit binding for the same endpoint and harness. Keep legacy selectors on peers that do not advertise details. The window owns temporary IDs and persistence. Catalog ordering, availability and default selection live in `model-catalog.js`.
+
+## D-552 — Budget the full hosted window check (T-264)
+
+2026-12-18. Allow 35 minutes for the existing window job. On draft #409 the first browser took 8 min 24 s and the second had run for 10 min 18 s when the runner started the last three checks. The job stopped at its 20-minute deadline. System packages alone have taken 9.5 minutes. Keep the same job name, native frame check, both browser engines, individual timeouts and failure handling.
+
+## D-553 — Require executor support for remote Sand3D starts (T-519, T-520)
+
+2026-12-18. A legacy executor could handle photo generation as an ordinary tool task and lose the references. A new owner request checks the selected local model and the project computer's advertised generation capability. Use a distinct start kind so an executor downgrade cannot reinterpret a queued request. The model server can be on a different computer. When an older broker rejects the new capability, omit it while retaining unrelated readiness fields. Missing confirmation never authorizes automatic resubmission.

@@ -92,3 +92,13 @@ func TestShortVersion(t *testing.T) {
 		}
 	}
 }
+
+func TestLatestPackageVersion(t *testing.T) {
+	if got := LatestPackageVersion(nil); got != "" {
+		t.Fatalf("empty cache returned %q", got)
+	}
+	cached := map[string]string{"a": "1.0.42", "b": "1.0.43", "c": "1.0.42-preview.272"}
+	if got := LatestPackageVersion(cached); got != "1.0.43" {
+		t.Fatalf("newest package = %q", got)
+	}
+}

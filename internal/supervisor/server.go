@@ -494,6 +494,12 @@ func (s *Supervisor) presence() (broker.Presence, error) {
 					ready.Projects = append(ready.Projects, pr.Name)
 				}
 			}
+			for _, a := range p.LocalAgents {
+				if a.Harness == "kotel" && localagent.IsDustModel(a.Model) {
+					ready.Sand3D = true
+					break
+				}
+			}
 			p.Ready = ready
 		}
 	}

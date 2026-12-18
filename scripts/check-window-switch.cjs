@@ -197,7 +197,7 @@ async function assertOpening(loader) {
         const filename = ['/', '/task-pane'].includes(url.pathname) ? 'index.html'
           : url.pathname === '/html-preview' ? 'html-preview.html' : url.pathname.slice(1);
         if (filename === 'activity-mark.png') return route.fulfill({contentType:'image/png',body:await fs.readFile(path.join(assets,filename))});
-        if (!['index.html', 'window-state.js', 'app.js', 'app.css', 'i18n.js', 'file-viewer.js', 'file-viewer.css', 'html-preview.html', 'icon.svg'].includes(filename)) return route.fulfill({status: 404, body: ''});
+        if (!['index.html', 'window-state.js', 'model-catalog.js', 'local-activity.js', 'app.js', 'app.css', 'i18n.js', 'file-viewer.js', 'file-viewer.css', 'html-preview.html', 'icon.svg'].includes(filename)) return route.fulfill({status: 404, body: ''});
         const source = await fs.readFile(path.join(assets, filename), 'utf8');
         const body = (firstRun || desktopPreview) && filename === 'index.html'
           ? source.replace('<body>', '<body class="am-mac-titlebar">')

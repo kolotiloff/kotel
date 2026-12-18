@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"runtime"
 	"strings"
 
@@ -26,6 +27,19 @@ func previousReadVisible(history []Message, output string) bool {
 }
 
 func callSignature(tc ToolCall) string {
+	// A different wait or an ignored argument does not change the work.
+	if tc.Function.Name == "run_command" {
+		var in commandInput
+		if json.Unmarshal([]byte(tc.Function.Arguments), &in) == nil {
+			return commandKey(in)
+		}
+	}
+	if tc.Function.Name == "write_file" {
+		var in writeFileInput
+		if json.Unmarshal([]byte(tc.Function.Arguments), &in) == nil && in.Content != nil {
+			return fmt.Sprintf("write_file\x00%q%q", filepath.Clean(strings.TrimSpace(in.Path)), *in.Content)
+		}
+	}
 	args := strings.TrimSpace(tc.Function.Arguments)
 	var obj map[string]any
 	decoder := json.NewDecoder(strings.NewReader(args))
@@ -43,8 +57,11 @@ func callSignature(tc ToolCall) string {
 	return tc.Function.Name + "\x00" + args
 }
 
-// Changing the wait alone can repeat partial side effects. Compare the
-// actual command and literal input without changing ordinary call counts.
+func commandKey(in commandInput) string {
+	return fmt.Sprintf("run_command\x00%q%q", in.Command, in.Stdin)
+}
+
+// Interrupted commands also match a retry followed by a status print.
 func replaySignature(tc ToolCall, signature string) string {
 	if tc.Function.Name == "run_command" {
 		var in commandInput
@@ -59,7 +76,7 @@ func replaySignature(tc ToolCall, signature string) string {
 					}
 				}
 			}
-			return fmt.Sprintf("run_command\x00%q%q", in.Command, in.Stdin)
+			return commandKey(in)
 		}
 	}
 	return signature
@@ -339,6 +356,9 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 		return RunResult{SessionID: sessionID, Model: model, Failure: "uncertain_tool_outcome"}, unresolved
 	}
 
+	if !opts.Benchmark && IsDustModel(opts.Snapshot.EffectiveModel()) {
+		return runDust(ctx, opts, client, journal, prevSteps, sessionID, model, emit)
+	}
 	if h := opts.Snapshot.Agent.Harness; h != "" && h != "kotel" {
 		return runExternalHarness(ctx, opts, journal, history, prevSteps, sessionID, model, emit)
 	}
@@ -352,6 +372,12 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	skillsBlock := skillPrompt(toolbox.ExtraReadRoots)
 	toolbox.dataset = opts.Benchmark && opts.BenchmarkAnswerFile && !opts.Messenger
 	needsSubmission := toolbox.dataset && !toolbox.ReadOnly
+	// A plain response cannot submit a dataset file. Require a native call
+	// without forcing a write before the model has read any supplied inputs.
+	toolChoice := ""
+	if ep := opts.Snapshot.Endpoint; needsSubmission && ep.Mode == EndpointModeManaged && ep.Engine == EngineLlamaCpp && !ep.AllowTextToolCalls {
+		toolChoice = "required"
+	}
 	needsDisposition := opts.Sink != nil && !opts.OwnerChat && !opts.Benchmark && !opts.Messenger
 	toolbox.allowReportAnswer = needsDisposition
 	tools := toolbox.Definitions()
@@ -437,6 +463,10 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 		return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: steps, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "journal_error"}, err
 	}
 
+	var images [][]byte
+	if len(opts.BenchmarkImage) > 0 {
+		images = [][]byte{opts.BenchmarkImage}
+	}
 	var steering []string
 stepLoop:
 	for step := 1; profile.MaxSteps == 0 || step <= profile.MaxSteps; step++ {
@@ -499,7 +529,8 @@ stepLoop:
 		thinkingOpen := false
 		turnRes, err := redirectableChat(ctx, client, ChatRequest{
 			Model:    model,
-			Messages: history, Image: opts.BenchmarkImage,
+			Messages: history, Images: images,
+			ToolChoice:      toolChoice,
 			Tools:           tools,
 			ReasoningEffort: profile.Effort,
 		}, StreamCallbacks{
@@ -632,6 +663,9 @@ stepLoop:
 		}
 
 		repeatRejects = 0
+		// The model sees all results of one batch together. Count a single
+		// strike until it has actually seen the feedback and can change plans.
+		blockedThisTurn := false
 		for _, tc := range parsed.ToolCalls {
 			if ctx.Err() != nil {
 				emit(Event{Type: "failed", Failure: "cancelled", Text: ctx.Err().Error()})
@@ -665,7 +699,10 @@ stepLoop:
 					blockMsg = replayBlocks[replaySignature(tc, callSig)]
 				}
 				if counts[callSig] >= 3 || blockMsg != "" {
-					blockedRepeats++
+					if !blockedThisTurn {
+						blockedRepeats++
+						blockedThisTurn = true
+					}
 					if blockMsg == "" {
 						blockMsg = fmt.Sprintf("Duplicate tool call blocked: you already called %s with these arguments. Review the previous results and use a different approach if needed.", tc.Function.Name)
 					}
@@ -762,14 +799,15 @@ stepLoop:
 			if tc.Function.Name == "run_command" && (strings.HasPrefix(outcome.Detail, "local:exec:") || outcome.commandTimedOut()) {
 				clear(workspaceReads)
 			}
-			// If a file-mutating tool succeeded, clear duplicate-call history so
+			// Clear duplicate-call history only after an actual file change so
 			// subsequent reads/tests reflect the updated workspace.
-			if mutating && tc.Function.Name != "run_command" && !outcome.IsError {
+			if mutating && tc.Function.Name != "run_command" && !outcome.IsError && !outcome.unchanged {
 				clear(callCounts)
 				clear(workspaceReads)
 				clear(replayBlocks)
 				progress = initialProgress
 				blockedRepeats = 0
+				blockedThisTurn = false
 			}
 
 			toolMsg := Message{

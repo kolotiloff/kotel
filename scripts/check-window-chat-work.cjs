@@ -44,7 +44,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       if (url.pathname==='/api/server') return route.fulfill({json:{host:{running:false},member:{connected:false},peers:[],updates:[]}});
       if (url.pathname.startsWith('/api/')) return route.fulfill({json:{ok:true}});
       const filename = ['/','/task-pane'].includes(url.pathname) ? 'index.html' : url.pathname.slice(1);
-      if (!['index.html','window-state.js','app.js','app.css','i18n.js','file-viewer.js','file-viewer.css'].includes(filename))
+      if (!['index.html','window-state.js','model-catalog.js','local-activity.js','app.js','app.css','i18n.js','file-viewer.js','file-viewer.css'].includes(filename))
         return route.fulfill({status:404,body:''});
       let body = await fs.readFile(path.join(assets,filename),'utf8');
       if (filename==='index.html') body=body.replace('id="am-concept"','id="am-concept" class="am-task-sidebar-preview"');
@@ -631,6 +631,20 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       assert.equal(await thread.locator('.am-tool').filter({hasText:/b\.txt.*Ошибка/s}).count(),1);
       assert.deepEqual(await thread.locator('.am-tool pre').allTextContents(),['a.txt','b.txt']);
     }
+
+    // A partial replay can deliver slot 1 before either request. Its failure
+    // belongs to the second file, including when a stale snapshot repeats it.
+    chatFeed={task:{...chatFeed.task,updated_at:at(28.42)},items:[
+      items[0],openCommand('runner','Pi 1.0',''),harnessStep('local:harness:161:read_error:19:slot=1'),
+      harnessStep('local:harness:161:read_pending:300:first.txt'),harnessStep('local:harness:161:read_pending:300:second.txt'),
+      harnessStep('local:harness:161:read:24'),harnessStep('local:harness:161:read_error:19:slot=1'),
+      finish('runner','',28.42)]};
+    await page.evaluate(()=>window.messengerRefresh());
+    await labels.filter({hasText:'second.txt'}).waitFor({state:'attached'});
+    assert.match(await labels.filter({hasText:'first.txt'}).getAttribute('data-tooltip'),/24 мс/);
+    assert.match(await labels.filter({hasText:'second.txt'}).getAttribute('data-tooltip'),/19 мс/);
+    assert.equal(await thread.locator('.am-tool').filter({hasText:/second\.txt.*Ошибка/s}).count(),1);
+    assert.deepEqual(await thread.locator('.am-tool pre').allTextContents(),['first.txt','second.txt']);
 
     // Windows feeds can have three same-kind operations with no displayable
     // target and a rejected shell request. Do not merge them or charge the

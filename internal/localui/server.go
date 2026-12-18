@@ -178,7 +178,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 		}
 		if !strings.HasPrefix(r.URL.Path, "/api/") {
 			files := map[string]string{
-				"/": "index.html", "/task-pane": "index.html", "/window-state.js": "window-state.js", "/app.js": "app.js", "/i18n.js": "i18n.js", "/app.css": "app.css", "/design-v1.css": "design-v1.css", "/icon.svg": "icon.svg",
+				"/": "index.html", "/task-pane": "index.html", "/window-state.js": "window-state.js", "/model-catalog.js": "model-catalog.js", "/local-activity.js": "local-activity.js", "/app.js": "app.js", "/i18n.js": "i18n.js", "/app.css": "app.css", "/design-v1.css": "design-v1.css", "/icon.svg": "icon.svg",
 				"/conversation-speech.js": "conversation-speech.js", "/file-viewer.js": "file-viewer.js", "/file-viewer.css": "file-viewer.css", "/local-agents.js": "local-agents.js", "/benchmarks.js": "benchmarks.js",
 				"/benchmark-messages.js": "benchmark-messages.js",
 				"/html-preview":          "html-preview.html",
@@ -264,6 +264,15 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 				return
 			}
 			writeJSON(w, map[string]any{"models": modelcatalog.Selections(provider), "limit": core.MaxAgentModels})
+			return
+		}
+		if r.URL.Path == "/api/update-package" {
+			// Read the same local cache as send-update, only on menu open.
+			var version string
+			if local, err := updatefeed.LocalChannel(); err == nil {
+				version = updatefeed.LatestPackageVersion(local.Offer().Versions(local.PublicKey))
+			}
+			writeJSON(w, map[string]string{"version": version})
 			return
 		}
 		if r.URL.Path == "/api/update-progress" {
@@ -981,6 +990,7 @@ func decodeTaskMutation(path string, decoder *json.Decoder) (control.Request, bo
 		return control.Request{Cmd: strings.TrimPrefix(path, "/api/"), Alias: in.Project, Provider: in.Agent}, true
 	case "/api/task-start":
 		var in struct {
+			Sand3D        bool                  `json:"sand3d"`
 			AgentComputer string                `json:"agent_computer"`
 			Attachments   []core.TaskAttachment `json:"attachments"`
 			Access        string                `json:"access"`
@@ -1008,6 +1018,12 @@ func decodeTaskMutation(path string, decoder *json.Decoder) (control.Request, bo
 				return control.Request{}, false
 			}
 			cmd = "task-owner-start-with-agent-host"
+		}
+		if in.Sand3D {
+			if in.Agent != "local" || in.AgentComputer != "" || in.Model == "" {
+				return control.Request{}, false
+			}
+			cmd = "task-owner-start-sand3d"
 		}
 		return control.Request{Cmd: cmd, AgentComputer: in.AgentComputer, Access: in.Access, Project: in.Project, Computer: in.Computer, Provider: in.Agent, Model: in.Model, Confirmation: in.OpID, Text: in.Text, Attachments: in.Attachments}, true
 	case "/api/task-note-delete", "/api/task-note-steer":

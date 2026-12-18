@@ -49,7 +49,7 @@ func newReviewTracker(opts RunOptions, profile EffortProfile) *reviewTracker {
 
 // ObserveTool records the effect of an executed tool call.
 func (r *reviewTracker) ObserveTool(name, rawArgs string, outcome ToolOutcome) {
-	if r == nil || !r.enabled || (outcome.IsError && name != "run_command") {
+	if r == nil || !r.enabled || outcome.unchanged || (outcome.IsError && name != "run_command") {
 		return
 	}
 	switch name {

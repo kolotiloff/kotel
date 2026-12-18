@@ -1163,3 +1163,21 @@ func TestCursorTaskDoesNotStartOverABrokenMCPConfig(t *testing.T) {
 	}
 	h.stop()
 }
+
+func TestAntigravityTaskRecordsSpeedWithoutInventingContext(t *testing.T) {
+	h := newTaskHarness(t, "antigravity-usage", AdapterLauncher{AllowTasks: true})
+	defer h.stop()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = h.st.SetComputerAgent("antigravity", self, "", "worker"); err != nil {
+		t.Fatal(err)
+	}
+	id := h.startTask("usage", "antigravity", "Measure")
+	h.waitState(id, "done")
+	tel, err := h.st.TaskTelemetry(id)
+	if err != nil || tel == nil || tel.TokensPerSec <= 0 || tel.PromptTokens != 1000 || tel.CachedTokens != 800 || tel.OutputTokens != 70 || tel.ContextCapacity != 0 || tel.ContextUsed != 0 || len(tel.Steps) != 1 {
+		t.Fatalf("telemetry %+v, %v", tel, err)
+	}
+}

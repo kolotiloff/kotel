@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>Kotel</title><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/app.css"><script src="/i18n.js" defer></script><link rel="stylesheet" href="/file-viewer.css"><script src="/file-viewer.js" defer></script><script src="/window-state.js" defer></script><script src="/app.js" defer></script><script src="/local-agents.js" defer></script><script src="/benchmark-messages.js" defer></script><script src="/benchmarks.js" defer></script></head>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>Kotel</title><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/app.css"><script src="/i18n.js" defer></script><link rel="stylesheet" href="/file-viewer.css"><script src="/file-viewer.js" defer></script><script src="/window-state.js" defer></script><script src="/model-catalog.js" defer></script><script src="/local-activity.js" defer></script><script src="/app.js" defer></script><script src="/local-agents.js" defer></script><script src="/benchmark-messages.js" defer></script><script src="/benchmarks.js" defer></script></head>
 <body><div id="am-concept" data-chat-font="inter" data-window-setup="off"><div class="am-window"><div id="boot-cover" class="am-boot" role="status" aria-live="polite"><span class="am-activity-mark" aria-hidden="true"></span><p class="am-boot-title">Kotel</p><p id="boot-text" class="am-boot-text">Запуск…</p></div>
 <template id="closed-folder-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 20Q2 20 2 17V7Q2 4 5 4h3.4c1.8 0 2.8 2.5 4.6 2.5h6q3 0 3 3V17q0 3-3 3Z"/></svg></template>
 <header class="am-titlebar"><div class="am-brand">Kotel</div><span class="am-demo">Локальный клиент, альфа</span></header>
@@ -23,7 +23,7 @@
 <div id="agent-limits-body" class="am-agent-limits-body" tabindex="0" role="region" aria-label="Лимит использования"></div>
 </div>
 </div>
-<div class="am-version-row"><p id="app-installed-version" class="am-version" hidden></p><button id="app-update-button" class="am-update-icon" type="button" aria-label="Обновить" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></svg></button></div>
+<div class="am-version-row"><p id="app-installed-version" class="am-version" hidden></p><button id="app-update-button" class="am-update-icon" type="button" aria-label="Обновить" hidden></button></div>
 </div>
 <p id="connection" hidden>Нет данных</p></div></aside>
 <main class="am-main"><h2 id="screen-title" hidden>Задачи</h2>
@@ -254,7 +254,6 @@
     <h3 id="local-harness-title" class="am-settings-card-title am-local-roster-title">
       <span>Harness</span>
       <span class="am-agent-roster-actions">
-        <button id="local-launch-settings" class="am-icon-btn am-card-icon" type="button" aria-label="Параметры запуска" title="Параметры запуска" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h5m4 0h9M3 12h10m4 0h4M3 18h3m4 0h11M10 4v4m5 2v4m-7 2v4"/></svg></button>
         <button id="local-harness-check-updates" class="am-icon-btn am-card-icon" type="button" aria-label="Проверить обновления harness" title="Проверить обновления"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v6h-6m6 0a8 8 0 1 0 0 4"/></svg></button>
       </span>
     </h3>
@@ -563,6 +562,10 @@
         <label class="am-access-text" for="local-ep-name">Название</label>
         <input id="local-ep-name" type="text" maxlength="64" autocomplete="off" placeholder="Например, Qwen3 4B или RTX 4090 Qwen4">
       </div>
+      <div id="local-ep-launch-row" class="am-setting-row" hidden>
+        <span class="am-access-text">Параметры запуска</span>
+        <div class="am-actions"><button id="local-launch-settings" type="button" aria-haspopup="dialog" aria-label="Параметры запуска">Изменить</button></div>
+      </div>
       <div id="local-ep-engine-row" class="am-setting-row">
         <label class="am-access-text" for="local-ep-engine">Движок</label>
         <select id="local-ep-engine"><option value="llama.cpp">llama.cpp</option><option value="qwen4_fast">NInfer</option><option value="strata">Strata</option></select>
@@ -714,8 +717,8 @@
     <input id="local-ag-id" type="hidden">
     <div class="am-agent-settings-rows am-local-settings-rows">
       <div class="am-setting-row">
-        <label class="am-access-text" for="local-ag-ep">Модель</label>
-        <select id="local-ag-ep"></select>
+        <span class="am-access-text">Модель</span>
+        <span id="local-ag-model-name"></span>
       </div>
       <div class="am-setting-row">
         <div class="am-access-text"><label for="local-ag-harness">Harness</label><p id="local-harness-note" class="am-access-note" hidden>Внешний harness использует свои инструменты. Требуется полный доступ.</p></div>

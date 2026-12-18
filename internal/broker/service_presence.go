@@ -98,10 +98,12 @@ func (s *Service) ReportPresence(ctx context.Context) {
 		// Capabilities learned on the previous network do not apply here.
 		s.usageTo, s.usageSent, s.usageCopies = to, "", nil
 		s.workspaceSkip, s.workspaceHints = time.Time{}, nil
+		s.sand3DSkip = time.Time{}
 		s.sharedReportsSkip, s.sharedHistorySkip = time.Time{}, time.Time{}
 		s.extendedHarnessSkip, s.modelDetailsSkip = time.Time{}, time.Time{}
 		s.nativeLevelsSkip, s.localInventorySkip, s.launcherDisabledSkip = time.Time{}, time.Time{}, time.Time{}
 	}
+	skipSand3D := time.Now().Before(s.sand3DSkip)
 	skipReady := time.Now().Before(s.readySkip)
 	skipLauncherDisabled := time.Now().Before(s.launcherDisabledSkip)
 	skipSharedReports := time.Now().Before(s.sharedReportsSkip)
@@ -166,13 +168,23 @@ func (s *Service) ReportPresence(ctx context.Context) {
 	if skipNativeLevels {
 		p.omitNativeLevels()
 	}
-	if p.Ready != nil && (skipSharedHistory || skipSharedReports) {
+	if p.Ready != nil && (skipSand3D || skipSharedHistory || skipSharedReports) {
 		ready := *p.Ready
+		ready.Sand3D = ready.Sand3D && !skipSand3D
 		ready.SharedReports = ready.SharedReports && !skipSharedReports
 		ready.SharedHistory = ready.SharedHistory && !skipSharedHistory
 		p.Ready = &ready
 	}
+	// Never remove unrelated capabilities when an older broker rejects
+	// the new flag. Leave the caller's readiness snapshot untouched.
 	resp, err := reportRoster(call, *c, p)
+	omitSand3D := errors.Is(err, errPresenceRefused) && p.Ready != nil && p.Ready.Sand3D
+	if omitSand3D {
+		r := *p.Ready
+		r.Sand3D = false
+		p.Ready = &r
+		resp, err = reportRoster(call, *c, p)
+	}
 	if errors.Is(err, errPresenceRefused) && p.omitSplitWorkspace() {
 		s.mu.Lock()
 		s.workspaceSkip = time.Now().Add(readyRetry)
@@ -365,6 +377,9 @@ func (s *Service) ReportPresence(ctx context.Context) {
 		return
 	}
 	retry := time.Now().Add(readyRetry)
+	if omitSand3D {
+		s.sand3DSkip = retry
+	}
 	if omitExtended {
 		s.extendedHarnessSkip = retry
 	}

@@ -285,3 +285,15 @@ func (o Offer) Versions(key string) map[string]string {
 	}
 	return out
 }
+
+// LatestPackageVersion returns the newest verified candidate. The receiving
+// client selects its own platform and checks the signed build before transfer.
+func LatestPackageVersion(versions map[string]string) string {
+	var latest string
+	for _, version := range versions {
+		if latest == "" || buildinfo.Older(latest, version) {
+			latest = version
+		}
+	}
+	return latest
+}

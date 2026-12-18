@@ -76,7 +76,7 @@ func TestDuringPackageUpload(t *testing.T) {
 }
 
 func TestChatStartsDuringPackageUpload(t *testing.T) {
-	for _, kind := range []string{"start", "start_with_access", "start_with_attachments", workspaceStartKind, chatCoordinatorStartKind} {
+	for _, kind := range []string{"start", "start_with_access", "start_with_attachments", sand3DStartKind, workspaceStartKind, chatCoordinatorStartKind} {
 		batch := []NetOutgoing{
 			{Seq: 1, kind: packagePart},
 			{Seq: 2, kind: kind, task: "one"},

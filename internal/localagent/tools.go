@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -39,6 +40,7 @@ type ToolOutcome struct {
 	Output     string
 	IsError    bool
 	Terminal   bool   // true after report, ask or ask_owner
+	unchanged  bool   // A successful write found the requested bytes already on disk.
 	reportText string // Set only after the sink accepts a report.
 	Summary    string
 	Detail     string // Bounded activity metadata only, never tool output.
@@ -559,17 +561,39 @@ func (t *Toolbox) execEditFile(raw string) ToolOutcome {
 	return ToolOutcome{Output: fmt.Sprintf("updated %s", filepath.ToSlash(in.Path)), Summary: "edit_file " + in.Path, Detail: fmt.Sprintf("local:edit:%d:%d", len(data), len(updated))}
 }
 
-func (t *Toolbox) execWriteFile(raw string) ToolOutcome {
-	var in struct {
-		Path    string  `json:"path"`
-		Content *string `json:"content"`
+type writeFileInput struct {
+	Path    string  `json:"path"`
+	Content *string `json:"content"`
+}
+
+// Check the current file rather than trusting a previous tool call. A command
+// or another editor may have changed it. Bound the read even if the file grows.
+func sameFileContent(path, content string) bool {
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() != int64(len(content)) {
+		return false
 	}
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, info.Size()+1))
+	return err == nil && string(data) == content
+}
+
+func (t *Toolbox) execWriteFile(raw string) ToolOutcome {
+	var in writeFileInput
 	if err := json.Unmarshal([]byte(raw), &in); err != nil || strings.TrimSpace(in.Path) == "" || in.Content == nil {
 		return ToolOutcome{Output: "path and content are required", IsError: true}
 	}
 	target, err := t.resolvePath(in.Path)
 	if err != nil {
 		return ToolOutcome{Output: err.Error(), IsError: true}
+	}
+	if !t.dataset && sameFileContent(target, *in.Content) {
+		t.readFiles[target] = true
+		return ToolOutcome{unchanged: true, Output: fmt.Sprintf("%s is unchanged. The requested content is already present. Use the previous checks or address any failures.", filepath.ToSlash(in.Path)), Summary: "write_file " + in.Path}
 	}
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		return ToolOutcome{Output: err.Error(), IsError: true}

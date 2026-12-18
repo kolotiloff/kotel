@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/cloudaccess"
+	"github.com/kolotiloff/agent-messenger/internal/localagent"
 	"github.com/kolotiloff/agent-messenger/internal/modelcatalog"
 )
 
@@ -35,6 +37,7 @@ type remoteTaskConfig struct {
 	broker        string
 	peer          NetPeer
 	centralModels bool
+	sand3D        bool
 }
 
 func prepareRemoteTask(tx *sql.Tx, r StartTaskRequest) (remoteTaskConfig, error) {
@@ -98,6 +101,14 @@ func prepareRemoteTask(tx *sql.Tx, r StartTaskRequest) (remoteTaskConfig, error)
 	if len(r.Attachments) > 0 && (!buildinfo.IsRelease(peer.Version) || !peerBuildAtLeast(peer.Version, 120)) {
 		return cfg, fmt.Errorf("%w: update the executor to build 120 or later before sending attachments", ErrRejected)
 	}
+	// Use the executor's capabilities, not the version of the model host.
+	selector, _ := localagent.ParseAgentEffortSelector(r.Model)
+	dust := r.Provider == "local" && peer.Ready != nil && slices.Contains(peer.Ready.DustSelectors, selector)
+	if r.RequireSand3D || dust {
+		if !dust || r.Model != selector || isChatCoordinatorRequest(r.Text) || !peer.Ready.Sand3D || !peer.Ready.Accept || peer.Ready.LauncherDisabled || peer.Age < 0 || peer.Age > PeerFresh || peer.Reconnecting {
+			return cfg, fmt.Errorf("%w: компьютер проекта не подтвердил поддержку выбранной модели Dust. Проверьте модель и версию Котла на нём", ErrRejected)
+		}
+	}
 	centralModels := !split && usesCoordinatorModels(peer.Version)
 	if centralModels && r.Provider != "local" {
 		self, err := localComputer(tx)
@@ -119,7 +130,7 @@ func prepareRemoteTask(tx *sql.Tx, r StartTaskRequest) (remoteTaskConfig, error)
 		// T-211: an older computer refuses such a name as invalid.
 		return cfg, fmt.Errorf("%w: computer «%s» runs Kotel %s, which reads model settings such as [effort=…] only from build %d; update it with update_messenger first, or name the model without settings", ErrRejected, peer.Name, peerVersionText(peer.Version), netModelSettingsSince)
 	}
-	return remoteTaskConfig{broker, peer, centralModels}, nil
+	return remoteTaskConfig{broker: broker, peer: peer, centralModels: centralModels, sand3D: dust}, nil
 }
 
 func recordRemoteTask(tx *sql.Tx, r StartTaskRequest, self string, cfg remoteTaskConfig) (string, error) {
@@ -152,6 +163,9 @@ func recordRemoteTask(tx *sql.Tx, r StartTaskRequest, self string, cfg remoteTas
 	}
 	if len(r.Attachments) > 0 {
 		kind = "start_with_attachments"
+	}
+	if cfg.sand3D {
+		kind = sand3DStartKind
 	}
 	if r.AgentComputer != "" {
 		kind = workspaceStartKind
@@ -404,7 +418,7 @@ func remoteStartRequest(tx *sql.Tx, from netLink, b netBody) (StartTaskRequest, 
 	if !ValidTaskAccess(b.Access) {
 		return r, fmt.Errorf("%w: invalid task access", ErrRejected)
 	}
-	r = StartTaskRequest{AgentComputer: b.AgentComputer, Access: b.Access, Project: b.Project, OpID: mirrorOp(from), Provider: b.Agent, Title: b.Title, Text: strings.TrimSpace(b.Text), Model: strings.TrimSpace(b.Model), Rules: strings.TrimSpace(b.Rules), SenderAgent: b.SenderAgent, SenderModel: b.SenderModel, ByOwner: b.ByOwner}
+	r = StartTaskRequest{RequireSand3D: b.sand3D, AgentComputer: b.AgentComputer, Access: b.Access, Project: b.Project, OpID: mirrorOp(from), Provider: b.Agent, Title: b.Title, Text: strings.TrimSpace(b.Text), Model: strings.TrimSpace(b.Model), Rules: strings.TrimSpace(b.Rules), SenderAgent: b.SenderAgent, SenderModel: b.SenderModel, ByOwner: b.ByOwner}
 	if strings.HasPrefix(from.broker, "team:") {
 		if b.AgentComputer != "" {
 			return r, ErrRejected
