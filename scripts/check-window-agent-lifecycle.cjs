@@ -16,9 +16,31 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     const original='/fixture/old/codex',replacement='/fixture/new/codex';
     let cli=original,missing=false,reads=0,agent={provider:'codex',action:'install',id:'initial',state:'connected',cli};
     let removal=null;
+    const apiCalls=[],endpointSaves=[];
+    let copy='cancel-copy';
+    const endpoint={id:'fixture',name:'Fixture',mode:'remote',base_url:'https://example.org/v1',has_api_key:true};
+    const settings={revision:'',configured:false,enabled:false,available:{local:['kotel','pi'],pc:['kotel']}};
+
     await page.route('**/*',async route=>{
       const req=route.request(),p=new URL(req.url()).pathname;
       const send=json=>route.fulfill({json});
+      if(p==='/api/local-agents')return send({ok:true,result:{endpoints:[endpoint]}});
+      if(p==='/api/local-endpoint-save'){
+        const payload=req.postDataJSON();
+        endpointSaves.push(payload);
+        if(payload.clear_api_key)endpoint.has_api_key=false;
+        return send({ok:true,result:{endpoints:[endpoint]}});
+      }
+      if(p==='/api/openai-settings'){
+        const payload=req.postDataJSON();
+        apiCalls.push(payload);
+        if(payload.action==='copy-pending')return send({ok:true,result:{token:'one-'+copy,name:'Test PC',peer:'id-1'}});
+        if(payload.action==='copy-decision')copy=payload.approve?'':'allow-copy';
+        if(payload.action==='save')Object.assign(settings,{revision:'one',configured:true,enabled:payload.enabled,harness:payload.harness});
+        if(payload.action==='delete')Object.assign(settings,{configured:false,enabled:false});
+        if(payload.action==='toggle')settings.enabled=payload.enabled;
+        return send({ok:true,result:settings});
+      }
       if(p==='/api/agent-uninstall'){
         uninstalls.push(req.postDataJSON());
         removal={ok:true,id:'attempt-'+uninstalls.length,action:'uninstall',provider:'codex',state:'unknown'};
@@ -44,21 +66,113 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
         return send({ok:true,check:{version:{state:'reported',value:old?'1.0.0':'2.0.0'},authentication:{state:old?'authenticated':'not_authenticated'}}});
       }
       if(p.startsWith('/api/'))return send({
-        '/api/window':{project:'',projects:[],agents:[{agent:'codex',cli,cli_missing:missing,paused:true}],tasks:[],shared:[],tasks_enabled:true},
+        '/api/window':{openai_copy:copy,project:'',projects:[],agents:[{agent:'codex',cli,cli_missing:missing,paused:true}],tasks:[],shared:[],tasks_enabled:true},
         '/api/discovery':{agents:[missing?{provider:'codex',state:'not_found'}:{provider:'codex',state:'candidate_found',cli}]},
-        '/api/server':{host:{addresses:[],devices:[]},member:{},peers:[]},
+        '/api/server':{host:{addresses:[],devices:[]},member:{},peers:[{id:'pc',name:'Desktop'}]},
         '/api/sleep-mode':{mode:'off'},'/api/task-metadata-notices':{ok:true,result:[]}
       }[p]||{ok:true});
       if(p==='/'){
         const html=(await fs.readFile(path.join(assets,'index.html'),'utf8')).replace('id="am-concept"','id="am-concept" class="am-task-sidebar-preview"');
-        return route.fulfill({contentType:'text/html; charset=utf-8',body:html});
+        return route.fulfill({contentType:'text/html; charset=utf-8',body:html.replace('<script src="/app.js"','<script src="/api-keys.js" defer></script><script src="/app.js"')});
       }
       if(!/^\/(fonts\/)?[a-zA-Z0-9_.-]+$/.test(p))return route.abort();
       return route.fulfill({path:path.join(assets,p)});
     });
     await page.goto('http://127.0.0.1:43283/#fixture');
     await page.locator('#boot-cover').waitFor({state:'hidden'});
+    const approval=page.locator('#openai-copy-dialog');
+    await approval.waitFor();
+    assert.match(await approval.innerText(),/Test PC/);
+    assert.match(await approval.innerText(),/оплачиваться/);
+    const decision=()=>page.waitForResponse(r=>r.url().endsWith('/api/openai-settings')&&r.request().postDataJSON().action==='copy-decision');
+    await Promise.all([decision(),page.keyboard.press('Escape')]);
+    await approval.waitFor();
+    await Promise.all([decision(),approval.getByRole('button',{name:'Скопировать и включить'}).click()]);
+    await approval.waitFor({state:'hidden'});
+    assert.deepEqual(apiCalls.filter(a=>a.action==='copy-decision'),[
+      {action:'copy-decision',id:'cancel-copy',token:'one-cancel-copy',approve:false},
+      {action:'copy-decision',id:'allow-copy',token:'one-allow-copy',approve:true}
+    ]);
     await page.click('#settings-open');
+    await page.click('.am-settings-nav [data-tab=agents]');
+    assert.equal(await page.locator('#api-endpoints-roster').isVisible(),false);
+    await page.click('.am-settings-nav [data-tab=models]');
+    await page.click('#models-api');
+    const keys=page.locator('#api-endpoints-roster'),modal=page.locator('#api-key-dialog');
+    await keys.getByRole('switch').click();
+    const field=modal.locator('input');
+    assert.equal(await field.getAttribute('type'),'password');
+    assert.equal(await field.getAttribute('placeholder'),'sk-…');
+    await field.fill('sk-example');
+    const options=modal.locator('select option');
+    assert.deepEqual(await options.allTextContents(),['Kotel Harness','Pi']);
+    assert.equal(await modal.getByRole('switch').count(),0);
+    assert.deepEqual(await options.allTextContents(),['Kotel Harness','Pi']);
+    await modal.getByText('Сохранить',{exact:true}).click();
+    await modal.waitFor({state:'hidden'});
+    assert.deepEqual(apiCalls.at(-1),{action:'save',key:'sk-example',enabled:false,harness:'kotel',revision:''});
+    await keys.getByText('Ключ сохранён, API выключен').waitFor();
+    assert.equal(await keys.getByRole('switch').getAttribute('aria-checked'),'false');
+    await keys.getByRole('switch').click();
+    await keys.getByText('Kotel Harness',{exact:true}).waitFor();
+    await keys.getByRole('button',{name:'Настройки API OpenAI'}).click();
+    assert.equal(await field.getAttribute('placeholder'),'••••••••••••');
+    assert.equal(await field.inputValue(),'');
+    await field.fill('sk-replacement');
+    assert.equal(await field.inputValue(),'sk-replacement');
+    await field.clear();
+    assert.equal(await field.evaluate(input=>input.matches(':placeholder-shown')),true);
+    assert.equal(await modal.getByRole('switch').count(),0);
+    await modal.getByText('Сохранить',{exact:true}).click();
+    await modal.waitFor({state:'hidden'});
+    assert(!Object.hasOwn(apiCalls.at(-1),'remote_tasks'));
+    assert.equal(apiCalls.at(-1).enabled,true);
+    assert.equal(apiCalls.at(-1).key,'');
+    await keys.getByText('Kotel Harness',{exact:true}).waitFor();
+    await keys.getByRole('switch').click();
+    await keys.locator('[aria-checked=false]').waitFor();
+    assert.deepEqual(apiCalls.at(-1),{action:'toggle',enabled:false,revision:'one'});
+    await keys.getByRole('button',{name:'Настройки API OpenAI'}).click();
+    assert.equal(await field.inputValue(),'');
+    assert.equal(await field.getAttribute('placeholder'),'••••••••••••');
+    assert.equal(await modal.getByText('Удалить ключ',{exact:true}).count(),0);
+    const beforeErase=apiCalls.length;
+    await field.press('Backspace');
+    assert.equal(await field.getAttribute('placeholder'),'Ключ будет удалён при сохранении');
+    await modal.getByText('Отмена').click();
+    await keys.getByRole('button',{name:'Настройки API OpenAI'}).click();
+    assert.equal(await field.getAttribute('placeholder'),'••••••••••••');
+    assert.equal(apiCalls.length,beforeErase);
+    await field.press('Backspace');
+    await field.fill('sk-new');
+    await field.press('Backspace');
+    await modal.getByText('Сохранить',{exact:true}).click();
+    await modal.waitFor({state:'hidden'});
+    assert.equal(apiCalls.at(-1).action,'save');
+    assert.equal(apiCalls.at(-1).key,'sk-ne');
+    await keys.getByRole('button',{name:'Настройки API OpenAI'}).click();
+    await field.press('Backspace');
+    await modal.getByText('Сохранить',{exact:true}).click();
+    await page.locator('#confirm-go').waitFor();
+    assert.equal(apiCalls.at(-1).action,'save');
+    await page.click('#confirm-go');
+    await keys.getByText('Ключ не добавлен').waitFor();
+    assert.deepEqual(apiCalls.at(-1),{action:'delete',revision:'one'});
+    const editEndpoint=keys.locator('article').filter({hasText:'Fixture'}).getByRole('button',{name:'Настройки',exact:true});
+    await editEndpoint.click();
+    const endpointField=page.locator('#local-ep-key');
+    assert.equal(await endpointField.getAttribute('placeholder'),'••••••••••••');
+    await endpointField.press('Backspace');
+    await page.fill('#local-ep-url',endpoint.base_url+'/');
+    assert.equal(await endpointField.getAttribute('placeholder'),'Ключ будет удалён при сохранении');
+    await page.click('#local-ep-save');
+    await page.locator('#local-endpoint-dialog').waitFor({state:'hidden'});
+    assert.equal(endpointSaves.length,1);
+    assert.equal(endpointSaves[0].clear_api_key,true);
+    assert.equal(endpointSaves[0].api_key,'');
+    await editEndpoint.click();
+    assert.equal(await endpointField.getAttribute('placeholder'),'Если сервис требует ключ');
+    await page.click('#local-endpoint-close');
     await page.click('.am-settings-nav [data-tab=agents]');
     const card=page.locator('#agents article[data-provider=codex]');
     const action=name=>card.getByRole('button',{name,exact:true});

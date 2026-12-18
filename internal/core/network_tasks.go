@@ -34,10 +34,11 @@ func startRemoteTask(tx *sql.Tx, r StartTaskRequest) (string, error) {
 }
 
 type remoteTaskConfig struct {
-	broker        string
-	peer          NetPeer
-	centralModels bool
-	sand3D        bool
+	apiRoute, apiHarness, apiComputer string
+	broker                            string
+	peer                              NetPeer
+	centralModels                     bool
+	sand3D                            bool
 }
 
 func prepareRemoteTask(tx *sql.Tx, r StartTaskRequest) (remoteTaskConfig, error) {
@@ -64,7 +65,7 @@ func prepareRemoteTask(tx *sql.Tx, r StartTaskRequest) (remoteTaskConfig, error)
 	}
 	split := r.AgentComputer != ""
 	if split {
-		if peer.UpdatePending || peer.Ready == nil || !peer.Ready.WorkspaceTools || !peer.Ready.Accept || peer.Ready.LauncherDisabled || peer.Age < 0 || peer.Age > PeerFresh || peer.Reconnecting || r.Computer == r.AgentComputer || !IsAgentCLI(r.Provider) || r.Model == "" || isChatCoordinatorRequest(r.Text) {
+		if peer.UpdatePending || peer.Ready == nil || !peer.Ready.WorkspaceTools || cloudaccess.Native(r.Provider) && !peer.Ready.NativeTools || !peer.Ready.Accept || peer.Ready.LauncherDisabled || peer.Age < 0 || peer.Age > PeerFresh || peer.Reconnecting || r.Computer == r.AgentComputer || !IsAgentCLI(r.Provider) || r.Model == "" || isChatCoordinatorRequest(r.Text) {
 			return cfg, fmt.Errorf("%w: компьютер проекта не поддерживает выбранного сетевого агента", ErrRejected)
 		}
 		me, err := metaValue(tx, "net_self")
@@ -72,11 +73,11 @@ func prepareRemoteTask(tx *sql.Tx, r StartTaskRequest) (remoteTaskConfig, error)
 			return cfg, err
 		}
 		if r.AgentComputer == me {
-			if !cloudaccess.Split(r.Provider, false) {
+			if !cloudaccess.Workspace(r.Provider, false) {
 				return cfg, ErrRejected
 			}
-			grant, err := metaValue(tx, "share_workspace_"+r.Provider)
-			if err != nil || grant != "1" {
+			grant, err := personalAgentAllowed(tx, r.Provider)
+			if err != nil || !grant {
 				return cfg, ErrRejected
 			}
 		} else {
@@ -85,7 +86,7 @@ func prepareRemoteTask(tx *sql.Tx, r StartTaskRequest) (remoteTaskConfig, error)
 			}
 		}
 	}
-	has := split
+	has := split || r.apiSource != ""
 	for _, a := range peer.Agents {
 		has = has || a.Agent == r.Provider
 	}
@@ -110,7 +111,39 @@ func prepareRemoteTask(tx *sql.Tx, r StartTaskRequest) (remoteTaskConfig, error)
 		}
 	}
 	centralModels := !split && usesCoordinatorModels(peer.Version)
-	if centralModels && r.Provider != "local" {
+	if r.apiSource != "" {
+		route, e := selectedAPI(tx, r.apiSource)
+		if e != nil {
+			return cfg, e
+		}
+		if r.Harness != "" {
+			route.Harness = r.Harness
+		}
+		if route.Harness != "kotel" && r.Access == "standard" {
+			return cfg, ErrRejected
+		}
+		if r.apiSource == localagent.OpenAISelf {
+			me, _ := metaValue(tx, "net_self")
+			settings, e := readOpenAI(tx)
+			if e != nil || me == "" || settings.Broker != "" && (settings.Owner != me || settings.Broker != broker) {
+				return cfg, ErrRejected
+			}
+		}
+		if peer.Ready == nil || !peer.Ready.Accept || peer.Ready.LauncherDisabled || !slices.Contains(peer.Ready.APIHarnesses, ExplicitBilling) || !slices.Contains(peer.Ready.APIHarnesses, route.Harness) || peer.Age < 0 || peer.Age > PeerFresh || peer.Reconnecting || isChatCoordinatorRequest(r.Text) {
+			return cfg, fmt.Errorf("%w: компьютер не подтвердил поддержку OpenAI API и выбранного Harness", ErrRejected)
+		}
+		model, _, parseErr := modelcatalog.Resolve("codex", r.Model)
+		if parseErr != nil || !slices.Contains(route.Models, model) {
+			return cfg, fmt.Errorf("%w: модель недоступна для этого ключа OpenAI", ErrRejected)
+		}
+		cfg.apiRoute, cfg.apiHarness = route.Route, route.Harness
+		if r.apiSource != localagent.OpenAISelf {
+			cfg.apiComputer = r.apiSource
+		}
+	} else if r.Provider == "codex" && !split && peer.Ready != nil && len(peer.Ready.APIHarnesses) > 0 && !slices.Contains(peer.Ready.APIHarnesses, ExplicitBilling) {
+		return cfg, fmt.Errorf("%w: обновите Котёл на компьютере проекта для раздельного запуска Codex и OpenAI API", ErrRejected)
+	}
+	if cfg.apiRoute == "" && centralModels && r.Provider != "local" {
 		self, err := localComputer(tx)
 		if err != nil {
 			return cfg, err
@@ -130,7 +163,7 @@ func prepareRemoteTask(tx *sql.Tx, r StartTaskRequest) (remoteTaskConfig, error)
 		// T-211: an older computer refuses such a name as invalid.
 		return cfg, fmt.Errorf("%w: computer «%s» runs Kotel %s, which reads model settings such as [effort=…] only from build %d; update it with update_messenger first, or name the model without settings", ErrRejected, peer.Name, peerVersionText(peer.Version), netModelSettingsSince)
 	}
-	return remoteTaskConfig{broker: broker, peer: peer, centralModels: centralModels, sand3D: dust}, nil
+	return remoteTaskConfig{broker: broker, peer: peer, centralModels: centralModels, sand3D: dust, apiComputer: cfg.apiComputer, apiRoute: cfg.apiRoute, apiHarness: cfg.apiHarness}, nil
 }
 
 func recordRemoteTask(tx *sql.Tx, r StartTaskRequest, self string, cfg remoteTaskConfig) (string, error) {
@@ -144,6 +177,8 @@ func recordRemoteTask(tx *sql.Tx, r StartTaskRequest, self string, cfg remoteTas
 	binding := ""
 	if r.AgentComputer != "" {
 		binding = agentHostPrefix(r.Provider) + r.AgentComputer
+	} else if cfg.apiRoute != "" {
+		binding = apiBinding + r.apiSource + "/" + cfg.apiRoute + "/" + cfg.apiHarness
 	}
 	sender, senderModel := startTaskSender(r)
 	if _, err := tx.Exec(`INSERT INTO tasks(id,project,op_id,computer,provider,cli_path,environment,profile,folder,title,text,state,detail,created_at,updated_at,model,remote_broker,remote_peer,resource,remote_name,sender_agent,sender_model) VALUES (?,?,?,?,?,?,'','','',?,?,'running',?,?,?,?,?,?,?,?,?,?)`,
@@ -164,6 +199,12 @@ func recordRemoteTask(tx *sql.Tx, r StartTaskRequest, self string, cfg remoteTas
 	if len(r.Attachments) > 0 {
 		kind = "start_with_attachments"
 	}
+	if cfg.apiRoute != "" {
+		kind = openAIStartKind
+		if cfg.apiComputer != "" {
+			kind = peerAPIStartKind
+		}
+	}
 	if cfg.sand3D {
 		kind = sand3DStartKind
 	}
@@ -179,7 +220,7 @@ func recordRemoteTask(tx *sql.Tx, r StartTaskRequest, self string, cfg remoteTas
 	if err := putTaskAttachments(tx, id, r.Attachments); err != nil {
 		return "", err
 	}
-	return id, enqueueNetFrom(tx, self, cfg.broker, r.Computer, "start."+id, id, netBody{Kind: kind, AgentComputer: r.AgentComputer, Attachments: r.Attachments, Access: r.Access, Task: id, Project: r.Project, Agent: r.Provider, Title: title, Text: r.Text, Model: r.Model, CoordinatorModel: cfg.centralModels, ByOwner: r.ByOwner, Rules: r.Rules, Lock: r.Lock, SenderAgent: sender, SenderModel: senderModel})
+	return id, enqueueNetFrom(tx, self, cfg.broker, r.Computer, "start."+id, id, netBody{Kind: kind, APIComputer: cfg.apiComputer, APIRoute: cfg.apiRoute, APIHarness: cfg.apiHarness, AgentComputer: r.AgentComputer, Attachments: r.Attachments, Access: r.Access, Task: id, Project: r.Project, Agent: r.Provider, Title: title, Text: r.Text, Model: r.Model, CoordinatorModel: cfg.centralModels, ByOwner: r.ByOwner, Rules: r.Rules, Lock: r.Lock, SenderAgent: sender, SenderModel: senderModel})
 }
 
 // answerRemoteTask sends an answer to the computer that runs the task.
@@ -420,7 +461,7 @@ func remoteStartRequest(tx *sql.Tx, from netLink, b netBody) (StartTaskRequest, 
 	}
 	r = StartTaskRequest{RequireSand3D: b.sand3D, AgentComputer: b.AgentComputer, Access: b.Access, Project: b.Project, OpID: mirrorOp(from), Provider: b.Agent, Title: b.Title, Text: strings.TrimSpace(b.Text), Model: strings.TrimSpace(b.Model), Rules: strings.TrimSpace(b.Rules), SenderAgent: b.SenderAgent, SenderModel: b.SenderModel, ByOwner: b.ByOwner}
 	if strings.HasPrefix(from.broker, "team:") {
-		if b.AgentComputer != "" {
+		if b.AgentComputer != "" || b.APIRoute != "" {
 			return r, ErrRejected
 		}
 		g, err := checkTeamGrant(tx, from, b.Project)
@@ -438,6 +479,24 @@ func remoteStartRequest(tx *sql.Tx, from netLink, b netBody) (StartTaskRequest, 
 			return r, err
 		}
 		r.teamCheckout = g.Folder
+	}
+	if b.APIRoute != "" {
+		if b.APIComputer == "" {
+			r.apiFrom = from.peer
+		} else {
+			if from.peer == b.APIComputer || b.APIComputer == localagent.OpenAISelf || b.APIComputer == "local" || strings.HasPrefix(b.APIComputer, "team-") || teamProjectTarget(b.APIComputer) {
+				return r, ErrRejected
+			}
+			r.apiSource = b.APIComputer
+			me, e := metaValue(tx, "net_self")
+			if e != nil || me == "" {
+				return r, ErrRejected
+			}
+			if r.apiSource == me {
+				r.apiSource = localagent.OpenAISelf
+			}
+		}
+		r.apiRoute, r.apiTask, r.apiHarness = b.APIRoute, b.Task, b.APIHarness
 	}
 	if b.Kind == chatCoordinatorStartKind {
 		if !b.ByOwner || b.SenderAgent != AudienceOwner || !isChatCoordinatorRequest(r.Text) {

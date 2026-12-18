@@ -172,7 +172,7 @@ func runLocalWorker(args []string) error {
 		snap = cfg.Snapshot
 		dust := localagent.IsDustModel(snap.EffectiveModel())
 		sink = &storeTaskSink{store: store, run: runID, receipt: receipt}
-		if !dust && snap.Endpoint.Engine != "codex" && !benchmark && !messengerOnly && (snap.Agent.Harness == "" || snap.Agent.Harness == "kotel") {
+		if !dust && !strings.HasPrefix(snap.Agent.ID, "team-project-") && snap.Endpoint.Engine != "codex" && !benchmark && !messengerOnly && (snap.Agent.Harness == "" || snap.Agent.Harness == "kotel") {
 			if err := store.EnableLocalSteer(runID, receipt); err != nil {
 				return err
 			}
@@ -255,6 +255,7 @@ func runLocalWorker(args []string) error {
 	enc := json.NewEncoder(os.Stdout)
 	res, err := localagent.Run(ctx, localagent.RunOptions{
 		WaitSession: wait,
+		TeamRun:     supervisor.RunTeamAgent,
 		HarnessRoot: filepath.Join(filepath.Dir(machineDBPath), "harnesses"),
 		SessionID:   sessionID,
 		Snapshot:    snap,

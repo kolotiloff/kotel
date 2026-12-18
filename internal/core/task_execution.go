@@ -214,7 +214,11 @@ func beginTaskRunTx(machine, tx *sql.Tx, r *TaskRun, t *Task, reservation string
 	if t.AgentHost() != "" || t.RequestedAccess != "" || r.Kind == "answer" || r.Kind == "continue" || r.Kind == "note" {
 		var full int
 		var err error
-		if t.AgentHost() != "" {
+		if t.TeamProject() != "" {
+			if t.FromNetwork || t.RequestedAccess != "standard" || t.Folder != "" {
+				t.TeamRefusal = "Недопустимая задача команды"
+			}
+		} else if t.AgentHost() != "" {
 			granted, paused, profile, readErr := workspacePolicy(machine, t.Computer, t.Provider)
 			if readErr != nil {
 				return readErr
@@ -225,11 +229,20 @@ func beginTaskRunTx(machine, tx *sql.Tx, r *TaskRun, t *Task, reservation string
 			if granted && profile == "worker" && !paused {
 				full = 1
 			}
+		} else if t.OpenAIHost() != "" {
+			// A continuation keeps its own access, independent of the Codex CLI.
+			if t.FullAccess {
+				full = 1
+			}
 		} else {
 			err = machine.QueryRow(`SELECT full_access FROM computer_agents WHERE computer=? AND provider=?`, t.Computer, t.Provider).Scan(&full)
 		}
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
+		}
+		if errors.Is(err, sql.ErrNoRows) && t.Provider == "local" && strings.HasPrefix(t.Model, "la-run-net-") && t.CLI == "local-worker" {
+			full = 1
+			err = nil
 		}
 		if t.RequestedAccess == "standard" || (t.RequestedAccess != "" && errors.Is(err, sql.ErrNoRows)) {
 			full = 0

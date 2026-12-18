@@ -55,9 +55,7 @@ func teamInference(t *testing.T, provider string) {
 	_, e = gb.Server(ctx, "team-join", raw)
 	must(e)
 	model := fixtureWorkspaceHost(t, b, provider)
-	if err := b.store.SetShareWorkspaceAgent(provider, true); err == nil {
-		t.Fatal("unexpected personal grant", provider, err)
-	}
+	must(b.store.SetShareWorkspaceAgent(provider, true))
 	refresh := func(s *Supervisor) broker.TeamChannel {
 		t.Helper()
 		ch, _ := s.syncTeamSources(ctx)
@@ -128,6 +126,12 @@ func teamInference(t *testing.T, provider string) {
 	hidden.ID = "hidden"
 	hidden.ShareScope = "my_network"
 	must(b.store.SaveLocalEndpoint(hidden))
+	if len(b.teamOffer(ch).Models) != 0 {
+		t.Fatal("API shared without team permission")
+	}
+	enableAPI, _ := json.Marshal(map[string]any{"on": true, "revision": ch.Self})
+	_, e = b.Server(ctx, "share_team_api", enableAPI)
+	must(e)
 	refresh(b)
 	refresh(a)
 	refresh(ga)

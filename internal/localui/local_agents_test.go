@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/control"
 )
 
@@ -481,5 +482,61 @@ func TestLocalModelOrderRoute(t *testing.T) {
 	})
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"result":{}`) {
 		t.Fatal(w.Code, w.Body.String())
+	}
+}
+
+func TestOpenAISettingsDesktopOnly(t *testing.T) {
+	const host = "127.0.0.1:1234"
+	for _, mode := range []string{"desktop", "preview", "web"} {
+		d := Desktop{}
+		if mode != "web" {
+			d.setupRoot = t.TempDir()
+		}
+		t.Setenv("KOTEL_API_KEYS_PREVIEW", "1")
+		t.Run(mode, func(t *testing.T) {
+			old := buildinfo.LocalDesktopPreview
+			defer func() { buildinfo.LocalDesktopPreview = old }()
+			buildinfo.LocalDesktopPreview = "0"
+			if mode == "preview" {
+				buildinfo.LocalDesktopPreview = "1"
+			}
+			h := newDesktopHandler(host, "fixture", func(_ context.Context, req control.Request) (control.Response, error) {
+				if mode == "web" || req.Cmd != "openai-settings" || (mode == "preview" && string(req.Payload) != `{"action":"read"}`) {
+					t.Fatal("unexpected settings request")
+				}
+				return control.Response{OK: true, Overview: json.RawMessage(`{"configured":true}`)}, nil
+			}, nil, nil, d)
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, httptest.NewRequest("GET", "http://"+host+"/", nil))
+			html := w.Body.String()
+			if strings.Contains(html, "/api-keys.js") != (mode != "web") || strings.Contains(html, `/api-keys.js" data-preview`) != (mode == "preview") {
+				t.Fatal("wrong script mode")
+			}
+			if mode == "preview" {
+				w = httptest.NewRecorder()
+				req := httptest.NewRequest("GET", "http://"+host+"/api/api-source-status", nil)
+				req.Header.Set("Authorization", "Bearer fixture")
+				h.ServeHTTP(w, req)
+				if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"configured":true`) {
+					t.Fatal("missing saved-key status")
+				}
+			}
+			for _, token := range []string{"wrong", "fixture"} {
+				w = httptest.NewRecorder()
+				req := httptest.NewRequest("POST", "http://"+host+"/api/openai-settings", strings.NewReader(`{"action":"read"}`))
+				req.Header.Set("Authorization", "Bearer "+token)
+				h.ServeHTTP(w, req)
+				want := 401
+				if token == "fixture" {
+					want = 404
+					if mode == "desktop" {
+						want = 200
+					}
+				}
+				if w.Code != want {
+					t.Fatalf("got %d, want %d", w.Code, want)
+				}
+			}
+		})
 	}
 }

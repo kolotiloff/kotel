@@ -105,6 +105,8 @@ type Supervisor struct {
 	localRT              localEngineManager
 	localSettingsVersion atomic.Uint64
 	modelProxy           modelProxyState
+	teamProjects         projectAccess
+	openAI               openAIService
 	benchMu              sync.Mutex
 	benchStore           *benchmarks.Store
 	benchRunner          *benchmarks.Runner

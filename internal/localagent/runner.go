@@ -83,7 +83,10 @@ func replaySignature(tc ToolCall, signature string) string {
 }
 
 // RunOptions configures one execution of Kotel's built-in local harness.
+type TeamRun func(context.Context, TaskSnapshot, string, string, func(Event)) NativeReply
+
 type RunOptions struct {
+	TeamRun                     TeamRun
 	BenchmarkImage              []byte
 	BenchmarkAnswerFile         bool
 	WaitSession                 func(context.Context) error
@@ -315,7 +318,11 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	}
 
 	client := opts.Client
-	if client == nil && !pairedHarnessLookup(opts) {
+	team := strings.HasPrefix(opts.Snapshot.Agent.ID, "team-project-")
+	if team && (opts.TeamRun == nil || opts.FullAccess || opts.Benchmark || opts.Messenger) {
+		return RunResult{}, errors.New("недоступен агент для проекта команды")
+	}
+	if client == nil && !team && !opts.nativeWorkspace() && !pairedHarnessLookup(opts) {
 		transport := NewOpenAIClient(opts.Snapshot.Endpoint)
 		transport.IdleTimeout = ResolveEffortProfile(opts.Snapshot).StepTimeout
 		client = transport
@@ -356,6 +363,9 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 		return RunResult{SessionID: sessionID, Model: model, Failure: "uncertain_tool_outcome"}, unresolved
 	}
 
+	if team || opts.nativeWorkspace() {
+		return runNativeWorkspace(ctx, opts, journal, history, sessionID, model, emit)
+	}
 	if !opts.Benchmark && IsDustModel(opts.Snapshot.EffectiveModel()) {
 		return runDust(ctx, opts, client, journal, prevSteps, sessionID, model, emit)
 	}
@@ -367,6 +377,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	if steer != nil && !opts.Messenger && !opts.Benchmark {
 		toolbox.steerPending = steer.SteerPending
 	}
+	toolbox.allowLongCommands = !opts.Benchmark && !opts.Messenger && opts.Snapshot.Agent.StepTimeoutS == 0 && !opts.splitWorkspace()
 	toolbox.splitWorkspace = opts.splitWorkspace()
 	toolbox.ExtraReadRoots = opts.skillRoots()
 	skillsBlock := skillPrompt(toolbox.ExtraReadRoots)

@@ -11,6 +11,11 @@ import (
 
 const CodexWorkspaceEndpoint = "workspace-codex-"
 
+// NativeEndpoint is distinct from the retired per-decision protocol.
+func NativeEndpoint(provider, network string) string {
+	return "native-agent-" + provider + "-" + network
+}
+
 // WorkspaceEndpoint binds the selected CLI and the current personal network.
 func WorkspaceEndpoint(provider, broker string) string {
 	return "workspace-" + provider + "-" + broker
@@ -180,6 +185,7 @@ func (ep EndpointConfig) IdleTimeout() time.Duration {
 
 // AgentConfig describes one named local agent backed by a model endpoint.
 type AgentConfig struct {
+	DefaultHarness  bool   `json:"default_harness,omitempty"`
 	Harness         string `json:"harness,omitempty"`
 	ID              string `json:"id"`
 	Name            string `json:"name"`

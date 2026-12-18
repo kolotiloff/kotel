@@ -17,15 +17,16 @@ import (
 const WorkspaceCapabilities = "workspace-capabilities-"
 
 type WorkspaceSupport struct {
-	Version   string            `json:"version"`
-	Providers []string          `json:"providers"`
-	Harnesses map[string]string `json:"harnesses,omitempty"`
+	NativeTools bool              `json:"native_tools,omitempty"`
+	Version     string            `json:"version"`
+	Providers   []string          `json:"providers"`
+	Harnesses   map[string]string `json:"harnesses,omitempty"`
 }
 
 // Carry only the two names rejected by the older broker. The IDs and
 // harnesses are already part of this peer's personal network inventory.
 func (p Presence) WorkspaceSupport() WorkspaceSupport {
-	support := WorkspaceSupport{Version: p.Version}
+	support := WorkspaceSupport{Version: p.Version, NativeTools: p.Ready != nil && p.Ready.NativeTools}
 	for _, a := range p.Agents {
 		if a.SplitWorkspace && a.Authenticated {
 			support.Providers = append(support.Providers, a.Agent)
@@ -89,6 +90,7 @@ func (s *Service) applyWorkspaceHint(p *Peer) {
 		return
 	}
 	ready := *p.Ready
+	ready.NativeTools = h.NativeTools
 	ready.WorkspaceTools = true
 	p.Ready = &ready
 	p.Agents = slices.Clone(p.Agents)
@@ -120,7 +122,7 @@ func (s *Service) RefreshWorkspaceHints(ctx context.Context, n Network) bool {
 	changed := len(s.workspaceHints) != len(next)
 	for id, h := range next {
 		prev := s.workspaceHints[id]
-		if prev.network != n || prev.computer != h.computer || prev.Version != h.Version || !slices.Equal(prev.Providers, h.Providers) || !maps.Equal(prev.Harnesses, h.Harnesses) || !time.Now().Before(prev.expires) {
+		if prev.network != n || prev.computer != h.computer || prev.Version != h.Version || prev.NativeTools != h.NativeTools || !slices.Equal(prev.Providers, h.Providers) || !maps.Equal(prev.Harnesses, h.Harnesses) || !time.Now().Before(prev.expires) {
 			changed = true
 		}
 	}

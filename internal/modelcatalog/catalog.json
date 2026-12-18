@@ -17,6 +17,22 @@
       "name": "Gemini 4 Hydrogen (Extra High)"
     },
     {
+      "model": "gemini-helium-low",
+      "name": "Gemini Helium (Low)"
+    },
+    {
+      "model": "gemini-helium-medium",
+      "name": "Gemini Helium (Medium)"
+    },
+    {
+      "model": "gemini-helium-high",
+      "name": "Gemini Helium (High)"
+    },
+    {
+      "model": "gemini-helium-xhigh",
+      "name": "Gemini Helium (Extra High)"
+    },
+    {
       "model": "gemini-4-carbon-low",
       "name": "Gemini 4 Carbon (Low)"
     },

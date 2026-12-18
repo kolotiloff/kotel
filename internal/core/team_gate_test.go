@@ -67,8 +67,8 @@ func TestStaleWorkspaceAgentGrant(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			if enabled, err := s.ShareWorkspaceAgent(provider); err != nil || enabled {
-				t.Fatal("stale grant active", err)
+			if enabled, err := s.ShareWorkspaceAgent(provider); err != nil || !enabled {
+				t.Fatal("personal native agent missing", err)
 			}
 			if err := s.tx(func(tx *sql.Tx) error {
 				if v, err := metaValue(tx, "share_workspace_"+provider); v != "1" || err != nil {
@@ -82,8 +82,26 @@ func TestStaleWorkspaceAgentGrant(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if s.SetShareWorkspaceAgent(provider, true) == nil {
-				t.Fatal("enabled suspended grant")
+			if err := s.SetShareWorkspaceAgent(provider, true); err != nil {
+				t.Fatal(err)
+			}
+			if ok, err := s.ShareWorkspaceAgent(provider); err != nil || !ok {
+				t.Fatal("explicit native grant unavailable", err)
+			}
+			if _, _, err := s.StartTask(StartTaskRequest{Project: "Game", Provider: provider, AgentComputer: peer.ID, Model: model, OpID: "stale", Text: "inspect"}); err == nil {
+				t.Fatal("legacy peer accepted after granting native access")
+			}
+			if err := s.SetShareWorkspaceAgent(provider, false); err != nil {
+				t.Fatal(err)
+			}
+			if enabled, err := s.ShareWorkspaceAgent(provider); err != nil || enabled {
+				t.Fatal("explicit denial ignored")
+			}
+			if err := s.SetNetwork("beta", "other", nil); err != nil {
+				t.Fatal(err)
+			}
+			if grant, err := s.ShareWorkspaceAgent(provider); err != nil || !grant {
+				t.Fatal("previous network override leaked")
 			}
 			if err := s.SetShareWorkspaceAgent(provider, false); err != nil {
 				t.Fatal(err)

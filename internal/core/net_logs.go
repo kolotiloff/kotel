@@ -10,8 +10,7 @@ import (
 // Logs of other computers (T-057, D-083). A coordinator asks another
 // computer of its network for the end of its Messenger log. The request and
 // the reply travel through the mailbox like task messages. The other
-// computer answers only when its owner turned on «Отдавать журнал по сети»
-// (off by default); otherwise it replies with a refusal. The client of the
+// computer answers only for a paired computer, unless sharing was explicitly disabled. The client of the
 // answering computer reads and cleans the log (the supervisor), the store
 // only carries the request and the reply.
 
@@ -67,12 +66,12 @@ func logLines(n int) int {
 }
 
 // NetLogShare reports whether this computer gives its log to the other
-// computers of its network. Off until the owner turns it on.
+// computers of its network. Enabled by default for paired computers.
 func (s *Store) NetLogShare() (bool, error) {
 	var on bool
 	err := s.tx(func(tx *sql.Tx) error {
 		v, err := metaValue(tx, "net_log_share")
-		on = v == "1"
+		on = v != "0"
 		return err
 	})
 	return on, err

@@ -49,9 +49,10 @@ var versionName = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$`)
 
 // PresenceAgent is one agent program of a computer.
 type PresenceAgent struct {
-	Agent   string `json:"agent"`
-	Running int    `json:"running"`
-	Waiting int    `json:"waiting_owner"`
+	DefaultAccess string `json:"default_access,omitempty"`
+	Agent         string `json:"agent"`
+	Running       int    `json:"running"`
+	Waiting       int    `json:"waiting_owner"`
 	// Models are the model names the owner listed for the agent (T-043).
 	// Left out when empty, so a host before preview.37 still accepts the
 	// report of a computer without a list.
@@ -67,6 +68,7 @@ type PresenceAgent struct {
 // (T-455). Unlike PresenceAgent (unique per provider), a computer may report
 // multiple named local agents distinguished by permanent ID.
 type PresenceLocalAgent struct {
+	DefaultHarness  bool   `json:"default_harness,omitempty"`
 	NetworkEndpoint string `json:"network_endpoint,omitempty"`
 	Harness         string `json:"harness,omitempty"`
 	ID              string `json:"id"`
@@ -127,17 +129,19 @@ func (l *PresenceLimit) extended() bool {
 }
 
 func (p *Presence) omitSplitWorkspace() bool {
-	omitted := p.Ready != nil && p.Ready.WorkspaceTools
+	omitted := p.Ready != nil && (p.Ready.WorkspaceTools || p.Ready.NativeTools)
 	if omitted {
 		ready := *p.Ready
 		ready.WorkspaceTools = false
+		ready.NativeTools = false
 		p.Ready = &ready
 	}
 	for _, a := range p.Agents {
-		if a.SplitWorkspace {
+		if a.SplitWorkspace || a.DefaultAccess != "" {
 			p.Agents = append([]PresenceAgent(nil), p.Agents...)
 			for i := range p.Agents {
 				p.Agents[i].SplitWorkspace = false
+				p.Agents[i].DefaultAccess = ""
 			}
 			return true
 		}
@@ -218,22 +222,62 @@ func (l *PresenceLimit) valid() bool {
 	return true
 }
 
+// OpenAIGrant publishes only a revocable route and the selected personal devices.
+type OpenAIGrant struct {
+	Models  []string `json:"models,omitempty"`
+	Harness string   `json:"harness"`
+	Route   string   `json:"route"`
+	Devices []string `json:"devices"`
+}
+
 // PresenceReady says whether a computer runs tasks from other computers and
 // for which projects it has a folder (T-070). A host before it refuses a
 // report that carries it; the client then reports without it.
 type PresenceReady struct {
-	Sand3D           bool     `json:"sand3d,omitempty"`
-	WorkspaceTools   bool     `json:"workspace_tools,omitempty"`
-	Accept           bool     `json:"accept"`
-	Projects         []string `json:"projects"`
-	LauncherDisabled bool     `json:"launcher_disabled,omitempty"`
-	SharedHistory    bool     `json:"shared_history,omitempty"`
-	SharedReports    bool     `json:"shared_reports,omitempty"`
+	APIHarnesses     []string     `json:"api_harnesses,omitempty"`
+	OpenAI           *OpenAIGrant `json:"openai,omitempty"`
+	Sand3D           bool         `json:"sand3d,omitempty"`
+	NativeTools      bool         `json:"native_tools,omitempty"`
+	WorkspaceTools   bool         `json:"workspace_tools,omitempty"`
+	Accept           bool         `json:"accept"`
+	Projects         []string     `json:"projects"`
+	LauncherDisabled bool         `json:"launcher_disabled,omitempty"`
+	SharedHistory    bool         `json:"shared_history,omitempty"`
+	SharedReports    bool         `json:"shared_reports,omitempty"`
 }
 
 func (r *PresenceReady) valid() bool {
 	if r == nil {
 		return true
+	}
+	if len(r.APIHarnesses) > 8 {
+		return false
+	}
+	for _, id := range r.APIHarnesses {
+		if len(id) > 32 {
+			return false
+		}
+	}
+	if g := r.OpenAI; g != nil {
+		if len(g.Models) > 64 {
+			return false
+		}
+		for _, model := range g.Models {
+			if !modelcatalog.OpenAITextModel(model) {
+				return false
+			}
+		}
+		if len(g.Harness) > 32 {
+			return false
+		}
+		if len(g.Devices) == 0 || len(g.Devices) > 64 || len(g.Route) != 32 || strings.Trim(g.Route, "0123456789abcdef") != "" {
+			return false
+		}
+		for _, id := range g.Devices {
+			if id == "" || len(id) > 128 || id == "local" || IsTeamSource(id) {
+				return false
+			}
+		}
 	}
 	if len(r.Projects) > maxReadyProjects {
 		return false
@@ -473,7 +517,7 @@ func (p Presence) valid() bool {
 	}
 	seen := map[string]bool{}
 	for _, a := range p.Agents {
-		if !agentName.MatchString(a.Agent) || seen[a.Agent] || a.Running < 0 || a.Waiting < 0 || a.Running > maxAgentCount || a.Waiting > maxAgentCount {
+		if (a.DefaultAccess != "" && a.DefaultAccess != "standard" && a.DefaultAccess != "full") || !agentName.MatchString(a.Agent) || seen[a.Agent] || a.Running < 0 || a.Waiting < 0 || a.Running > maxAgentCount || a.Waiting > maxAgentCount {
 			return false
 		}
 		seen[a.Agent] = true
@@ -919,4 +963,18 @@ func validAgentSelection(provider, value string) bool {
 func validModelSelection(value string) bool {
 	_, _, err := modelcatalog.Split(value)
 	return value != "" && err == nil
+}
+
+func (p *Presence) omitHarnessDefaults() bool {
+	changed := false
+	for i, agent := range p.LocalAgents {
+		if agent.DefaultHarness {
+			if !changed {
+				p.LocalAgents = append([]PresenceLocalAgent(nil), p.LocalAgents...)
+				changed = true
+			}
+			p.LocalAgents[i].DefaultHarness = false
+		}
+	}
+	return changed
 }

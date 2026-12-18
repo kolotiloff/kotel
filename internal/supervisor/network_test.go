@@ -361,6 +361,7 @@ func TestLogOfAnotherComputer(t *testing.T) {
 	}
 	b.server.ReportPresence(ctx)
 	a.server.ReportPresence(ctx)
+	b.server.ReportPresence(ctx)
 	a.networkRound(ctx)
 	peers, _ := a.store.NetPeers()
 	if len(peers) != 1 {
@@ -386,8 +387,13 @@ func TestLogOfAnotherComputer(t *testing.T) {
 		}
 		return l
 	}
-	// Off by default: the other computer refuses.
-	if l := ask(); l.State != "refused" || !strings.Contains(l.Text, "Отдавать журнал по сети") || !strings.Contains(l.Text, "Разрешения") {
+	if l := ask(); l.State != "done" || strings.Contains(l.Text, "0f8fad5b") {
+		t.Fatal("paired log default or redaction", l.State)
+	}
+	if err := b.store.SetNetLogShare(false); err != nil {
+		t.Fatal(err)
+	}
+	if l := ask(); l.State != "refused" || !strings.Contains(l.Text, logRefusedOff) {
 		t.Fatalf("default %+v", l)
 	}
 	if err := b.store.SetNetLogShare(true); err != nil {

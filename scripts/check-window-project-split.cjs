@@ -46,7 +46,7 @@ const coordinator = p=>({connected:true,active:p==='tools',client:'codex'});
 // A stored worker message keeps its timestamp when the window polls again.
 const sampleReplyAt=iso(5);
 function reply(url,p,available,replyAt=sampleReplyAt){
-  if(url.pathname==='/api/window')return {project:p,projects:available,computer_name:'Мак',agents,tasks:tasks[p],shared:[],tasks_enabled:true,history_paged:true,coordinator:coordinator(p)};
+  if(url.pathname==='/api/window')return {explicit_billing:true,project:p,projects:available,computer_name:'Мак',agents,tasks:tasks[p],shared:[],tasks_enabled:true,history_paged:true,coordinator:coordinator(p)};
   if(url.pathname==='/api/project-activity')return {project:p,tasks:tasks[p],shared:[],coordinator:coordinator(p)};
   if(url.pathname==='/api/task'){
     const task=Object.values(tasks).flat().find(t=>t.id===url.searchParams.get('id'));
@@ -60,7 +60,7 @@ function reply(url,p,available,replyAt=sampleReplyAt){
     {...pc2,ready:{projects:['game']}},
     {...linux,ready:{projects:['tools','site']},agents:[{agent:'codex',paused:true},{agent:'claude'}]},
     {id:'vps',name:'VPS-PC2',host:true,ready:{projects:[]},agents:[]}
-  ].map(peer=>({age:0,version:'1.0.5',agents,...peer}))};
+  ].map(peer=>({age:0,version:'1.0.5',agents,...peer,ready:{...peer.ready,native_tools:true}}))};
   if(url.pathname==='/api/discovery')return {agents:[{provider:'cursor',state:'not_found'}]};
   if(url.pathname==='/api/client-info')return {client:'running',outdated:false,window_version:'1.0.9'};
   if(url.pathname==='/api/self-update')return {installed_version:'1.0.9',state:'idle'};
@@ -213,7 +213,7 @@ if (require.main === module) (async()=>{
     // routes and refresh behavior using an isolated window with mixed access.
     {
       let allAccess=null, reject=false;
-      const network={accept:true,net_full_access:false,log_share:false,personal_cloud_enabled:true,shared_workspace_agents:{codex:true,cursor:true,claude:false}},writes=[];
+      const network={accept:true,team_project_policy:'ask',team_source_id:'ta-'+'a'.repeat(32),team_model_sharing:{local:false,api:false}},writes=[];
       network.task_list_error='общий список задач не получен (код 400)';
       const page=await open(projects,{width:1150,height:770},'dark',(url,p,req)=>{
         const server=()=>({...reply(new URL('/api/server',url),p,projects),...network});
@@ -230,10 +230,13 @@ if (require.main === module) (async()=>{
           const change=req.postDataJSON();
           writes.push(change);
           if(reject)return {status:400,json:{ok:false,detail:'Изменение отклонено'}};
-          if(change.action==='share_workspace_agents'){
-            for(const key of Object.keys(network.shared_workspace_agents))network.shared_workspace_agents[key]=change.on;
+          assert.equal(change.revision,network.team_source_id);
+          if(change.action==='team-project-policy'){
+            network.team_project_policy=change.scope;
+            return {json:{ok:true,result:server()}};
           }
-          else network[change.action]=change.on;
+          assert(['share_team_api','share_team_models'].includes(change.action));
+          network.team_model_sharing[change.action==='share_team_api'?'api':'local']=change.on;
           return {json:{ok:true,result:server()}};
         }
       },true,'mac-audio');
@@ -244,59 +247,51 @@ if (require.main === module) (async()=>{
         const panel=page.locator('[data-screen=permissions]');
         const switches=panel.getByRole('switch');
         const states=()=>switches.evaluateAll(rows=>rows.map(row=>row.getAttribute('aria-checked')));
-        await panel.locator('#accept-toggle[aria-checked=true]').waitFor();
+        await panel.locator('#team-local-toggle:enabled').waitFor();
         await panel.locator('#accept-status').getByText('Общий список задач не получен (код 400)').waitFor();
         delete network.task_list_error;
-        assert.deepEqual(await states(),['mixed','true','false','mixed','false']);
-        assert.match(await panel.locator('#share-agents-note').textContent(),/закрыть доступ для всех/);
+        assert.deepEqual(await states(),['mixed','false','false']);
         assert.equal(await panel.getByRole('region',{name:'Мак'}).getByRole('switch').count(),1);
         for(const id of ['host-scope','local-ep-share']){
           assert.equal(await page.locator('#'+id+' option[value=local]').textContent(),'Только Мак');
         }
-        assert.equal(await panel.getByRole('region',{name:'Моя сеть'}).getByRole('switch').count(),4);
-        assert.equal(await page.locator(':is([data-screen=agents],[data-screen=server]) :is(#access-toggle,#net-full-toggle,#accept-toggle,#log-share-toggle)').count(),0);
+        assert.equal(await panel.locator('#permissions-network,#share-team-toggle').count(),0);
+        assert.equal(await panel.locator('#permissions-team [role=switch]').count(),2);
         assert.deepEqual(writes,[]);
-        for(const [i,change,expected] of [
-          [3,{action:'share_workspace_agents',on:false},['mixed','true','false','false','false']],
-          [0,{provider:'all',on:true},['true','true','false','false','false']],
-          [2,{action:'net_full_access',on:true},['true','true','true','false','false']],
-          [4,{action:'log_share',on:true},['true','true','true','false','true']],
-          [3,{action:'share_workspace_agents',on:true},['true','true','true','true','true']],
-          [1,{action:'accept',on:false},['true','false','true','true','true']]
-        ]){
-          const n=writes.length;
-          await switches.nth(i).press('Space');
-          await page.waitForFunction(([index,state])=>{
-            const btn=document.querySelectorAll('[data-screen=permissions] [role=switch]')[index];
-            return !btn.disabled&&btn.getAttribute('aria-checked')===state;
-          },[i,expected[i]]);
-          assert.equal(writes.length,n+1);
-          assert.deepEqual(writes.at(-1),change);
-          assert.deepEqual(await states(),expected);
-        }
-        const note=await panel.locator('#share-agents-note').textContent();
-        assert.match(note,/Только для ваших компьютеров.*Codex, Grok Build, Claude Code/);
-        assert.doesNotMatch(note,/Antigravity/);
+        await panel.locator('#access-toggle').press('Space');
+        await panel.locator('#access-toggle[aria-checked=true]:enabled').waitFor();
+        assert.deepEqual(writes.at(-1),{provider:'all',on:true});
+        await panel.locator('#team-local-toggle').press('Space');
+        await panel.locator('#team-local-toggle[aria-checked=true]:enabled').waitFor();
+        assert.deepEqual(writes.at(-1),{action:'share_team_models',revision:network.team_source_id,on:true});
+        assert.deepEqual(await states(),['true','true','false']);
+        await panel.locator('#team-api-toggle').click();
+        await page.keyboard.press('Escape');
+        assert.equal(writes.length,2);
+        await panel.locator('#team-api-toggle').click();
+        await page.locator('#confirm-go').click();
+        await panel.locator('#team-api-toggle[aria-checked=true]:enabled').waitFor();
+        assert.deepEqual(writes.at(-1),{action:'share_team_api',revision:network.team_source_id,on:true});
         await page.locator('.am-settings-nav [data-tab=agents]').click();
         await tab.click();
-        assert.deepEqual(await states(),['true','false','true','true','true']);
+        assert.deepEqual(await states(),['true','true','true']);
         reject=true;
-        await panel.locator('#accept-toggle').click();
+        await panel.locator('#team-local-toggle').click();
         await panel.locator('#accept-status').getByText('Изменение отклонено').waitFor();
-        assert.deepEqual(await states(),['true','false','true','true','true']);
-        assert.equal(writes.length,7);
-        await panel.locator('#share-agents-toggle').click();
-        await panel.locator('#share-agents-toggle:enabled').waitFor();
-        assert.equal(writes.length,8);
-        assert.deepEqual(await states(),['true','false','true','true','true']);
+        assert.deepEqual(await states(),['true','true','true']);
         reject=false;
-        await panel.locator('#accept-toggle').click();
-        await panel.locator('#accept-toggle[aria-checked=true]').waitFor();
-        await panel.locator('#accept-status').waitFor({state:'hidden'});
-        await panel.locator('#share-agents-toggle').click();
-        await panel.locator('#share-agents-toggle[aria-checked=false]').waitFor();
-        assert.deepEqual(writes.at(-1),{action:'share_workspace_agents',on:false});
-        assert.deepEqual(await states(),['true','true','true','false','true']);
+        await panel.locator('#team-api-toggle').click();
+        await panel.locator('#team-api-toggle[aria-checked=false]:enabled').waitFor();
+        assert.deepEqual(await states(),['true','true','false']);
+        const policy=panel.locator('#team-project-policy');
+        assert.equal(await policy.inputValue(),'ask');
+        for(const scope of ['deny','allow','ask']){
+          await policy.selectOption(scope,{force:true});
+          await panel.locator('#team-project-policy:enabled').waitFor({state:'attached'});
+          assert.deepEqual(writes.at(-1),{action:'team-project-policy',revision:network.team_source_id,scope});
+          assert.equal(await policy.inputValue(),scope);
+          assert.deepEqual(await states(),['true','true','false']);
+        }
         const drawer=page.locator('.am-settings-nav'),toggle=page.locator('#settings-sections-toggle');
         for(const width of [1150,520,390,320]){
           await page.setViewportSize({width,height:770});
@@ -342,7 +337,7 @@ if (require.main === module) (async()=>{
           assert.deepEqual(await panel.locator('.am-setting-row:visible').evaluateAll(rows=>rows.map(row=>{
             const style=getComputedStyle(row);
             return [style.borderTopWidth,row.scrollWidth<=row.clientWidth+1];
-          })),[['0px',true],['0px',true],['1px',true],['1px',true],['1px',true]]);
+          })),[['0px',true],['0px',true],['1px',true],['1px',true]]);
           const edges=await switches.evaluateAll(buttons=>buttons.map(button=>button.getBoundingClientRect().right));
           assert(Math.max(...edges)-Math.min(...edges)<1,'Right edges of permission switches at '+width+': '+edges);
           if(output)await page.locator('#settings-dialog').screenshot({animations:'disabled',path:path.join(output,'permissions-'+width+'.png')});
@@ -353,21 +348,8 @@ if (require.main === module) (async()=>{
         assert(await drawer.isVisible());
         assert(await panel.evaluate(node=>!node.parentNode.inert));
         assert.equal(await page.locator('#settings-title').textContent(),'Настройки программы');
-        assert.equal(writes.length,10);
-        assert.equal(await panel.locator('#permissions-team').isVisible(),false);
-        network.team_source_id='ta-'+'a'.repeat(32);
-        await panel.locator('#accept-toggle').click();
-        assert.equal(await panel.locator('#permissions-team').isVisible(),false);
-        assert.equal(await panel.locator('#share-team-toggle').isDisabled(),true);
+        assert.equal(writes.length,8);
         assert(!writes.some(w=>w.action==='share_team_agents'));
-        // A future capable build can expose the existing switch explicitly.
-        network.team_cloud_enabled=true;
-        await panel.locator('#accept-toggle').click();
-        await panel.locator('#share-team-toggle[aria-checked=false]').waitFor();
-        await panel.locator('#share-team-toggle').click();
-        await panel.locator('#share-team-toggle[aria-checked=true]').waitFor();
-        assert.deepEqual(writes.at(-1),{action:'share_team_agents',revision:network.team_source_id,on:true});
-        assert.equal(await panel.locator('#share-agents-toggle').getAttribute('aria-checked'),'false');
         const edges=await switches.evaluateAll(buttons=>buttons.map(button=>button.getBoundingClientRect().right));
         assert(Math.max(...edges)-Math.min(...edges)<1,'Team switch alignment');
 
@@ -1746,12 +1728,12 @@ if (require.main === module) (async()=>{
       await settingsDialog.getByRole('heading',{name:'Общие',exact:true}).waitFor();
       const general=settingsDialog.locator('#settings-page');
       await general.waitFor();
-      assert.deepEqual(await settingsNav.locator(':scope > *').evaluateAll(items=>items.map(item=>item.dataset.tab||item.localName)),['settings','voice','speech','notifications','hr','project','server','agents','models','permissions','datasets','div']);
-      assert.deepEqual(await settingsNav.locator(':scope > hr').evaluate(line=>{
+      assert.deepEqual(await settingsNav.locator(':scope > *').evaluateAll(items=>items.map(item=>item.dataset.tab||item.localName)),['settings','voice','speech','notifications','hr','project','server','hr','agents','models','harness','permissions','hr','datasets','div']);
+      assert.deepEqual(await settingsNav.locator(':scope > hr').evaluateAll(lines=>lines.map(line=>{
         const bounds=line.getBoundingClientRect();
         const button=line.previousElementSibling.getBoundingClientRect();
         return [bounds.left-button.left,button.right-bounds.right,bounds.height];
-      }),[8,8,1]);
+      })),Array(3).fill([8,8,1]));
       assert.deepEqual(await general.evaluate(screen=>{
         const card=screen.querySelector('.am-card');
         return [getComputedStyle(screen).paddingTop,getComputedStyle(screen).paddingLeft,
@@ -1778,7 +1760,7 @@ if (require.main === module) (async()=>{
       const [screenX,screenY]=await topLeft(general);
       assert.deepEqual(firstContent,[screenX+16,screenY+16]);
       const sectionHeadings=settingsDialog.locator('.am-settings-views h2');
-      assert.equal(await sectionHeadings.count(),9);
+      assert.equal(await sectionHeadings.count(),10);
       assert(await sectionHeadings.evaluateAll(nodes=>nodes.every(node=>
         getComputedStyle(node).position==='absolute'&&getComputedStyle(node).clipPath==='inset(50%)')));
       for(const tab of ['voice','speech','notifications','permissions','datasets','settings']){
@@ -1859,9 +1841,14 @@ if (require.main === module) (async()=>{
         }),['16px','16px'],section);
         const height=selector=>screen.locator(selector).evaluate(node=>node.getBoundingClientRect().height);
         const firstHeading={server:'#computer-title',project:'#project-page-title',models:'#models-settings-title',agents:'#agents-settings-title'}[section];
-        const start={server:'[data-team-tabs=scope]',project:'.am-card',models:'#local-endpoints-roster',agents:'#agents'}[section];
+        const start={server:'[data-team-tabs=scope]',project:'.am-card',models:'.am-model-sources',agents:'#agents'}[section];
         assert.deepEqual(await topLeft(screen.locator(start).first()),firstContent,section);
         assert(await screen.locator(firstHeading).evaluate(node=>!node.closest('.am-card')),section);
+        if(section==='models'){
+          const tabs=await screen.locator('.am-model-sources').boundingBox();
+          const roster=await screen.locator('#local-endpoints-roster').boundingBox();
+          assert.equal(roster.y-tabs.y-tabs.height,16,'space below model tabs');
+        }
         if(section==='server'){
           const scope=await screen.locator('[data-team-tabs=scope]').boundingBox();
           assert.deepEqual(await topLeft(screen.locator('#computer-name')),[generalField[0],generalField[1]+scope.height+16],section);
@@ -1993,8 +1980,8 @@ if (require.main === module) (async()=>{
           for(const row of await rows.all()){
             await expectCentered(row.locator('.am-access-text'),row.locator('button'));
           }
-          const plugins=screen.getByRole('region',{name:'MCP-плагины',exact:true});
-          assert.equal(await plugins.getByRole('heading',{name:'MCP-плагины',exact:true}).count(),1);
+          const plugins=screen.getByRole('region',{name:'MCP-плагины для координатора',exact:true});
+          assert.equal(await plugins.getByRole('heading',{name:'MCP-плагины для координатора',exact:true}).count(),1);
           assert.equal(await plugins.locator('summary').count(),0);
           const sidebarFilter=await draftPage.locator('#project-select').inputValue();
           await select(draftPage,'project-settings-select','Инструменты');
@@ -2120,10 +2107,10 @@ if (require.main === module) (async()=>{
       await agentSettings.waitFor();
       assert.equal(await headerHeight('#agent-setup .am-dialog-header'),dialogHeaderHeight);
       assert(await agentSettings.locator('.am-agent-settings-rows > .am-setting-row').evaluateAll(rows=>
-        rows.every(row=>{
+        rows.filter(row=>!row.hidden).every((row,index)=>{
           const [label,controls]=row.children;
           const center=element=>{const box=element.getBoundingClientRect();return box.top+box.height/2;};
-          return getComputedStyle(row).borderTopWidth==='1px'&&Math.abs(center(label)-center(controls))<1;
+          return getComputedStyle(row).borderTopWidth===(index?'1px':'0px')&&Math.abs(center(label)-center(controls))<1;
         })
       ));
       await agentSettings.getByRole('button',{name:'Изменить модели'}).click();
@@ -2239,11 +2226,10 @@ if (require.main === module) (async()=>{
         return node.getBoundingClientRect().top>=field.getBoundingClientRect().bottom;
       }),true);
       await shield.press('Space');
-      const defaultAccess=draftPage.getByRole('menuitemradio',{name:'Как на компьютере исполнителя'});
-      await defaultAccess.waitFor();
-      assert.equal(await defaultAccess.getAttribute('aria-checked'),'true');
-      await defaultAccess.press('ArrowDown');
       const standardAccess=draftPage.getByRole('menuitemradio',{name:'С ограничениями'});
+      await standardAccess.waitFor();
+      assert.equal(await standardAccess.getAttribute('aria-checked'),'true');
+      assert.equal(await draftPage.getByRole('menuitemradio',{name:'Как на компьютере исполнителя'}).count(),0);
       assert.match(await standardAccess.locator('.am-menu-option-detail').textContent(),/песочнице|правилам Claude Code/);
       assert.equal(await standardAccess.evaluate(node=>node===document.activeElement),true);
       await standardAccess.press('Escape');
@@ -2447,13 +2433,11 @@ if (require.main === module) (async()=>{
       assert.equal(await replyAccess.getAttribute('aria-label'),'Доступ на ПК-1');
       assert.equal(await replyAccess.getAttribute('title'),'Уровень защиты следующего запуска: Доступ на ПК-1');
       await replyAccess.click();
-      const keepAccess=draftPage.getByRole('menuitemradio',{name:'Оставить текущую настройку'});
-      assert.equal(await keepAccess.locator('.am-menu-option-detail').textContent(),'Доступ задаётся на ПК-1');
-      await draftPage.getByRole('menuitemradio',{name:'Как на компьютере исполнителя'}).click();
-      assert.equal(await replyAccess.getAttribute('aria-label'),'Как на компьютере исполнителя');
-      assert.equal(await replyAccess.getAttribute('data-access-mode'),null);
-      await replyAccess.click();
-      await keepAccess.click();
+      assert.equal(await draftPage.getByRole('menuitemradio',{name:'Оставить текущую настройку'}).count(),0);
+      assert.equal(await draftPage.getByRole('menuitemradio',{name:'Как на компьютере исполнителя'}).count(),0);
+      await draftPage.getByRole('menuitemradio',{name:'С ограничениями'}).waitFor();
+      await draftPage.getByRole('menuitemradio',{name:'Полный доступ'}).waitFor();
+      await draftPage.keyboard.press('Escape');
       assert.equal(await accessBelow(replyAccess),true);
       assert.equal(await draftPage.locator('#answer-project').textContent(),'Инструменты');
       assert.equal(await draftPage.locator('#answer-computer').textContent(),'ПК-1');
@@ -3267,18 +3251,18 @@ if (require.main === module) (async()=>{
       const sectionsToggle=modal.getByRole('button',{name:'Разделы',exact:true});
       assert(await nav.isHidden());
       await sectionsToggle.click();
-      assert.deepEqual(await nav.locator(':scope > *').evaluateAll(items=>items.map(item=>item.dataset.tab||item.localName)),['settings','voice','notifications','hr','project','server','agents','models','permissions','datasets','div']);
-      assert.deepEqual(await nav.locator(':scope > hr').evaluate(line=>{
+      assert.deepEqual(await nav.locator(':scope > *').evaluateAll(items=>items.map(item=>item.dataset.tab||item.localName)),['settings','voice','notifications','hr','project','server','hr','agents','models','harness','permissions','hr','datasets','div']);
+      assert.deepEqual(await nav.locator(':scope > hr').evaluateAll(lines=>lines.map(line=>{
         const bounds=line.getBoundingClientRect();
         const navBounds=line.parentElement.getBoundingClientRect();
         const before=line.previousElementSibling.getBoundingClientRect();
         const after=line.nextElementSibling.getBoundingClientRect();
         return [bounds.left>navBounds.left,bounds.right<navBounds.right,bounds.top>=before.bottom,bounds.bottom<=after.top,bounds.height];
-      }),[true,true,true,true,1]);
+      })),Array(3).fill([true,true,true,true,1]));
       assert.deepEqual(await modal.locator('.am-settings-nav [data-tab] > svg').evaluateAll(icons=>icons.map(icon=>{
         const {width,height}=icon.getBoundingClientRect();
         return [width,height,icon.getAttribute('aria-hidden')];
-      })),Array(9).fill([16,16,'true']));
+      })),Array(10).fill([16,16,'true']));
       await modal.locator('[data-tab=server]').click();
       const name=modal.getByRole('textbox',{name:'Название компьютера',exact:true});
       const nameLabel=modal.locator('label[for=computer-name] > span');

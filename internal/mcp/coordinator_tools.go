@@ -31,9 +31,11 @@ func coordinatorTools() []map[string]any {
 			"inputSchema": obj(map[string]any{
 				"access":             map[string]any{"type": "string", "enum": []string{"standard", "full"}, "description": "Optional. Omit for executor default. Full access requires permission on the executing computer."},
 				"op_id":              str("unique id of this operation, for safe retries"),
-				"agent":              agent,
+				"agent":              map[string]any{"type": "string", "enum": []string{"claude", "codex", "openai", "grok-build", "antigravity", "cursor", "local"}, "description": "codex uses the signed-in agent. Choose openai only for an explicitly requested paid OpenAI API task."},
 				"text":               map[string]any{"type": "string", "minLength": 1, "maxLength": core.MaxTaskText, "description": "the task: what to do and what to report"},
 				"title":              map[string]any{"type": "string", "maxLength": core.MaxTaskTitle, "description": "short title shown in the window"},
+				"harness":            map[string]any{"type": "string", "enum": append([]string{"kotel"}, localagent.ExternalHarnessIDs...), "description": "OpenAI API only. Omit to use the key host default. Override only for this task when requested. External harnesses must be installed on the project computer and require full access."},
+				"agent_computer":     str("For openai, select the personal computer with the enabled API key (default: project computer). Otherwise, optional separate personal computer running the signed-in agent for the whole task. Only with workspace_tools on the project computer and a matching workspace_models entry on the agent computer. Never Team."),
 				"computer":           str("executor id from list_agents: this computer (the default) or another computer on your own network"),
 				"model":              map[string]any{"type": "string", "maxLength": 80, "description": "Choose a suitable exact value from this agent's models in list_agents. Copy effort selections unchanged, e.g. gpt-6.2-astra[effort=high]. Omit to use the executor's CLI default on your own network. Never guess a model or retry after rejection."},
 				"lock":               map[string]any{"type": "string", "maxLength": core.MaxTaskLock, "description": "optional name of a shared resource, for example shared-device; set it only if another task must not use that same resource at the same time"},
@@ -177,12 +179,14 @@ func coordinatorTools() []map[string]any {
 				"computer": str("computer id or name from list_local_models; omit for this computer"),
 				"model_id": str("model id from list_local_models"),
 			}, "model_id")},
-		{"name": "set_local_model_access", "description": "Change access for exactly one model on this computer or an online computer in My Network. Only on explicit request. Does not load, unload or restart the model. Returns the scope confirmed by the owner. Requires updated clients on both computers.",
+		{"name": "set_local_model_access", "description": "Change access for a URL connection on this computer or an online computer in My Network. Managed models use a single team permission. Only on explicit request. Does not load, unload or restart the model. Returns the scope confirmed by the owner. Requires updated clients on both computers.",
 			"inputSchema": obj(map[string]any{
 				"computer":    str("Computer ID or unique name from list_local_models, or self"),
 				"model_id":    str("Exact endpoint ID from list_local_models on that computer"),
 				"share_scope": map[string]any{"type": "string", "enum": []string{"local", "my_network", "team", "all"}, "description": "local = only that computer, my_network = paired computers, team = team, all = both groups"},
 			}, "computer", "model_id", "share_scope")},
+		{"name": "copy_openai_key", "description": "Only on explicit owner request, ask the local Kotel desktop to confirm copying and enabling its saved OpenAI API key on one online computer in My Network. No overwrite or Team. Never ask for a key or attempt to approve the prompt. Check the recipient after an unknown result, never retry automatically.",
+			"inputSchema": obj(map[string]any{"computer": str("Unique destination computer name or ID in My Network")}, "computer")},
 		{"name": "install_harness", "description": "Install or update a supported local agent harness on one explicitly selected online computer in My Network. Installs private Node.js and npm when missing. Wait for the result. If the outcome is unknown, check the target before retrying.",
 			"inputSchema": obj(map[string]any{
 				"computer": str("Computer ID, unique computer name, or self for this computer"),

@@ -32,11 +32,19 @@ func IsTeamSource(id string) bool { return teamSourceID.MatchString(id) }
 // that membership and cannot be used as ordinary paired task destinations.
 func sourceID(member, device string) string { return "ta-" + hash(member + "/" + device)[:32] }
 
+// TeamProjectEndpoint accepts only project operations. It cannot carry a
+// completion request, an agent invocation or credentials.
+const TeamProjectEndpoint = "kotel-project-v1"
+const TeamProjectPath = "/project/v1"
+
+func ProjectTag(target, project string) string { return hash(target + "/" + project) }
+
 type TeamSource struct {
-	ID     string               `json:"id"`
-	Name   string               `json:"name"`
-	Agents []TeamAgent          `json:"agents,omitempty"`
-	Models []PresenceLocalModel `json:"local_models,omitempty"`
+	Projects []string             `json:"project_tags,omitempty"`
+	ID       string               `json:"id"`
+	Name     string               `json:"name"`
+	Agents   []TeamAgent          `json:"agents,omitempty"`
+	Models   []PresenceLocalModel `json:"local_models,omitempty"`
 }
 type TeamAgent struct {
 	Agent  string   `json:"agent"`
@@ -54,6 +62,9 @@ type teamDirectory struct {
 }
 
 func (s TeamSource) Valid() bool {
+	if len(s.Projects) > 256 || slices.ContainsFunc(s.Projects, func(v string) bool { return !hexKey.MatchString(v) }) {
+		return false
+	}
 	if !IsTeamSource(s.ID) || !validDeviceName(s.Name) || len(s.Agents) > 4 || len(s.Models) > 32 {
 		return false
 	}
@@ -68,7 +79,7 @@ func (s TeamSource) Valid() bool {
 		}
 	}
 	for _, m := range s.Models {
-		if !endpointToken.MatchString(m.ID) || strings.HasPrefix(m.ID, "workspace-") || len(m.AgentIDs) > 0 || m.ShareScope != "team" || len(m.Model) > 256 || len(m.Name) > 256 {
+		if m.ID == TeamProjectEndpoint || !endpointToken.MatchString(m.ID) || strings.HasPrefix(m.ID, "workspace-") || len(m.AgentIDs) > 0 || m.ShareScope != "team" || len(m.Model) > 256 || len(m.Name) > 256 {
 			return false
 		}
 	}
@@ -80,7 +91,7 @@ func AllowedTeamSources(sources []TeamSource) []TeamSource {
 	out := sources[:0]
 	for _, s := range sources {
 		s.Agents = slices.DeleteFunc(s.Agents, func(a TeamAgent) bool { return !cloudaccess.Split(a.Agent, true) })
-		if len(s.Models)+len(s.Agents) > 0 {
+		if len(s.Models)+len(s.Agents)+len(s.Projects) > 0 {
 			out = append(out, s)
 		}
 	}
@@ -88,6 +99,9 @@ func AllowedTeamSources(sources []TeamSource) []TeamSource {
 }
 
 func (s TeamSource) offers(endpoint string) bool {
+	if endpoint == TeamProjectEndpoint {
+		return len(s.Projects) > 0
+	}
 	for _, a := range s.Agents {
 		if cloudaccess.Split(a.Agent, true) && endpoint == "workspace-"+a.Agent+"-"+s.ID {
 			return true
@@ -139,7 +153,7 @@ func (d *teamDirectory) exchange(member string, offer TeamSource, active map[str
 		}
 	}
 	offer.Agents = slices.DeleteFunc(offer.Agents, func(a TeamAgent) bool { return !cloudaccess.Split(a.Agent, true) })
-	if len(offer.Agents)+len(offer.Models) == 0 {
+	if len(offer.Agents)+len(offer.Models)+len(offer.Projects) == 0 {
 		delete(d.entries, offer.ID)
 	} else if len(d.entries) < 256 || d.entries[offer.ID].member == member {
 		d.entries[offer.ID] = teamEntry{offer, member, now}
@@ -235,7 +249,17 @@ func (b *Broker) handleTeamAI(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(403)
 			return
 		}
+		// Bind project requests to the authenticated device, never a caller's label.
 		j.FromPeer = member
+		j.ProjectDevice, j.ProjectNetwork = "", ""
+		if j.EndpointID == TeamProjectEndpoint {
+			var raw string
+			var sender TeamOffer
+			if b.db.QueryRow("SELECT COALESCE(offer,'') FROM team_members WHERE id=? AND revoked=0", member).Scan(&raw) == nil && json.Unmarshal([]byte(raw), &sender) == nil && validDeviceName(sender.Network) {
+				j.ProjectNetwork = sender.Network
+			}
+			j.ProjectDevice = id
+		}
 		j.RequestID = randomProxyID()
 		d.hub.serveRequest(w, r, target, j)
 	default:
@@ -244,6 +268,9 @@ func (b *Broker) handleTeamAI(w http.ResponseWriter, r *http.Request) {
 }
 
 func (j ModelProxyJob) ValidTeamRequest() bool {
+	if j.EndpointID == TeamProjectEndpoint {
+		return j.Method == http.MethodPost && j.Subpath == TeamProjectPath && len(j.Body) > 0 && len(j.Body) <= 2<<20
+	}
 	// Reserve only the split route, not ordinary local IDs such as workspace-1.
 	if suffix, found := strings.CutPrefix(j.EndpointID, "workspace-"); found {
 		if provider, source, ok := strings.Cut(suffix, "-"); ok && IsTeamSource(source) && !cloudaccess.Split(provider, true) {
@@ -418,7 +445,7 @@ func (s *Service) PollTeamJob(ctx context.Context, ch TeamChannel) (*ModelProxyJ
 		return nil, nil
 	}
 	var j ModelProxyJob
-	if resp.StatusCode != 200 || json.NewDecoder(io.LimitReader(resp.Body, modelProxyMaxBody+4096)).Decode(&j) != nil || !j.ValidTeamRequest() || !teamMemberID.MatchString(j.FromPeer) || len(j.RequestID) != 24 {
+	if resp.StatusCode != 200 || json.NewDecoder(io.LimitReader(resp.Body, modelProxyMaxBody+4096)).Decode(&j) != nil || !j.ValidTeamRequest() || !teamMemberID.MatchString(j.FromPeer) || (j.EndpointID == TeamProjectEndpoint && !IsTeamSource(j.ProjectDevice)) || len(j.RequestID) != 24 {
 		return nil, errTeam
 	}
 	return &j, nil

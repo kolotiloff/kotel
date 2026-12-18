@@ -51,10 +51,11 @@ func modelContextWindow(ep localagent.EndpointConfig) int {
 }
 
 type NetworkLocalModelAgent struct {
-	ID          string `json:"id"`
-	Name        string `json:"name,omitempty"`
-	Harness     string `json:"harness,omitempty"`
-	HarnessName string `json:"harness_name,omitempty"`
+	DefaultHarness bool   `json:"default_harness,omitempty"`
+	ID             string `json:"id"`
+	Name           string `json:"name,omitempty"`
+	Harness        string `json:"harness,omitempty"`
+	HarnessName    string `json:"harness_name,omitempty"`
 }
 
 // Bind only within one computer and retain ID order even for older peers.
@@ -143,6 +144,10 @@ func randomOpToken() string {
 }
 
 func (s *Supervisor) buildPresenceLocalModels() []broker.PresenceLocalModel {
+	return s.modelsForMembership(s.store.TeamCatalog().Channel.Self)
+}
+func (s *Supervisor) modelsForMembership(self string) []broker.PresenceLocalModel {
+	sharing := s.store.ModelSharing(self)
 	eps, err := s.store.ListLocalEndpoints()
 	if err != nil || len(eps) == 0 {
 		return nil
@@ -174,7 +179,7 @@ func (s *Supervisor) buildPresenceLocalModels() []broker.PresenceLocalModel {
 			state = "remote"
 		}
 		active := tasks[ep.ID]
-		scope := localagent.NormalizeShareScope(ep.ShareScope, ep.SharedWithNetwork)
+		scope := sharing.Scope(ep.Mode, localagent.NormalizeShareScope(ep.ShareScope, ep.SharedWithNetwork))
 		out = append(out, broker.PresenceLocalModel{
 			ID:              ep.ID,
 			Name:            ep.Name,
@@ -255,10 +260,11 @@ func (s *Supervisor) networkLocalModels(computerFilter string, includeSelf bool)
 			if h == "" {
 				h = "kotel"
 			}
-			details[a.ID] = NetworkLocalModelAgent{Name: a.Name, Harness: h}
+			details[a.ID] = NetworkLocalModelAgent{Name: a.Name, Harness: h, DefaultHarness: a.DefaultHarness}
 			agentsByEP[a.EndpointID] = append(agentsByEP[a.EndpointID], a.ID)
 		}
 		resolve := s.engineResolver(nil)
+		sharing := s.store.ModelSharing(s.store.TeamCatalog().Channel.Self)
 		for _, ep := range eps {
 			if ep.Mode == localagent.EndpointModeNetworkProxy || (ep.Mode == localagent.EndpointModeManaged && resolve(ep) == "") {
 				continue
@@ -269,7 +275,7 @@ func (s *Supervisor) networkLocalModels(computerFilter string, includeSelf bool)
 				state = "remote"
 			}
 			active := tasks[ep.ID]
-			scope := localagent.NormalizeShareScope(ep.ShareScope, ep.SharedWithNetwork)
+			scope := sharing.Scope(ep.Mode, ep.ShareScope)
 			out = append(out, NetworkLocalModel{
 				Computer:        selfID,
 				ComputerName:    selfName,
@@ -316,7 +322,7 @@ func (s *Supervisor) networkLocalModels(computerFilter string, includeSelf bool)
 			details := map[string]NetworkLocalModelAgent{}
 			for _, a := range p.LocalAgents {
 				if a.NetworkEndpoint == "" {
-					details[a.ID] = NetworkLocalModelAgent{Name: a.Name, Harness: a.Harness}
+					details[a.ID] = NetworkLocalModelAgent{Name: a.Name, Harness: a.Harness, DefaultHarness: a.DefaultHarness}
 				}
 			}
 			for _, lm := range p.LocalModels {

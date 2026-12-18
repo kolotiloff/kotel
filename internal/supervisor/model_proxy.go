@@ -10,8 +10,10 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -22,11 +24,13 @@ import (
 )
 
 type modelProxyState struct {
-	mu      sync.Mutex
-	srv     *http.Server
-	baseURL string
-	token   string
-	wake    chan struct{}
+	native    map[nativeID]*nativeSession
+	mu        sync.Mutex
+	srv       *http.Server
+	baseURL   string
+	verifiers atomic.Int64
+	token     string
+	wake      chan struct{}
 }
 
 func (s *Supervisor) wakeModelProxy() {
@@ -42,9 +46,14 @@ func (s *Supervisor) wakeModelProxy() {
 }
 
 func (s *Supervisor) hasSharedLocalModels() bool {
+	if v, e := s.store.OpenAISettings(); e == nil && v.Enabled {
+		return true
+	}
 	for _, provider := range workspaceProviders {
-		if shared, err := s.store.ShareWorkspaceAgent(provider); err == nil && shared {
-			return true
+		if a, err := s.store.WorkspacePresence(provider); err == nil && s.agentAuthentication.confirmed(a, time.Now()) {
+			if _, ok := s.workspaceLauncher(a); ok {
+				return true
+			}
 		}
 	}
 	eps, err := s.store.ListLocalEndpoints()
@@ -52,10 +61,7 @@ func (s *Supervisor) hasSharedLocalModels() bool {
 		return false
 	}
 	for _, ep := range eps {
-		if ep.Mode == localagent.EndpointModeNetworkProxy {
-			continue
-		}
-		if localagent.AllowsMyNetwork(ep.ShareScope) || localagent.AllowsTeam(ep.ShareScope) {
+		if ep.Mode == localagent.EndpointModeManaged || ep.Mode == localagent.EndpointModeRemote && localagent.AllowsMyNetwork(ep.ShareScope) {
 			return true
 		}
 	}
@@ -79,7 +85,7 @@ func (s *Supervisor) runModelProxyHost(ctx context.Context) {
 			return
 		default:
 		}
-		if s.server == nil || !s.hasSharedLocalModels() && !s.server.LegacyWorkspaceRoster() {
+		if s.server == nil || !s.hasSharedLocalModels() && !s.server.LegacyWorkspaceRoster() && s.modelProxy.verifiers.Load() == 0 {
 			select {
 			case <-ctx.Done():
 				return
@@ -153,8 +159,39 @@ func (s *Supervisor) serveInference(ctx context.Context, n broker.Network, job b
 		_ = s.server.StreamModelProxyReply(reply, n, job.RequestID, 200, "application/json", bytes.NewReader(raw))
 		return
 	}
+	if strings.HasPrefix(job.EndpointID, "native-agent-") {
+		if team != "" || job.Method != http.MethodPost || job.Subpath != localagent.NativeTurnPath {
+			sendErr(403, "Только для своих компьютеров")
+			return
+		}
+		s.nativeExchange(ctx, n, job, sendErr)
+		return
+	}
 	if workspaceProvider(job.EndpointID, route) != "" {
 		s.handleWorkspaceStep(ctx, n, job, sendErr, team, route)
+		return
+	}
+	if job.EndpointID == "verify-openai-"+n.BrokerID && team == "" {
+		var q apiProof
+		if job.Method != http.MethodPost || job.Subpath != "/verify" || job.FromPeer == n.Self || json.Unmarshal(job.Body, &q) != nil || !s.store.ConfirmOpenAI(job.FromPeer, q.Task, q.Route, q.Harness, q.Model) {
+			sendErr(403, "OpenAI API")
+			return
+		}
+		_ = s.replyInference(ctx, n, "", job.RequestID, 200, "application/json", bytes.NewReader([]byte("true")))
+		return
+	}
+	if strings.HasPrefix(job.EndpointID, localagent.OpenAIEndpoint) {
+		if team != "" || job.FromPeer == "local" || job.Method != http.MethodPost {
+			sendErr(403, "Запрос OpenAI API отклонён")
+			return
+		}
+		resp, e := s.openAIChat(ctx, n, job.FromPeer, job.EndpointID, job.Subpath, job.Body)
+		if e != nil {
+			sendErr(403, e.Error())
+			return
+		}
+		defer resp.Body.Close()
+		_ = s.replyInference(ctx, n, "", job.RequestID, 200, resp.Header.Get("Content-Type"), resp.Body)
 		return
 	}
 	ep, ok, err := s.store.LocalEndpoint(job.EndpointID)
@@ -162,6 +199,7 @@ func (s *Supervisor) serveInference(ctx context.Context, n broker.Network, job b
 		sendErr(http.StatusNotFound, "локальная модель не найдена на этом компьютере")
 		return
 	}
+	ep.ShareScope = s.store.ModelSharing(team).Scope(ep.Mode, ep.ShareScope)
 	if team != "" {
 		if !teamModelRequest(ep, &job) {
 			sendErr(403, "Модель недоступна команде")
@@ -190,7 +228,7 @@ func (s *Supervisor) serveInference(ctx context.Context, n broker.Network, job b
 		defer release()
 		if team != "" {
 			current, ok, err := s.store.LocalEndpoint(ep.ID)
-			if err != nil || !ok || !localagent.AllowsTeam(current.ShareScope) || current.Model != ep.Model || current.ModelPath != ep.ModelPath {
+			if err != nil || !ok || !localagent.AllowsTeam(s.store.ModelSharing(team).Scope(current.Mode, current.ShareScope)) || current.Model != ep.Model || current.ModelPath != ep.ModelPath {
 				sendErr(403, "Модель недоступна команде")
 				return
 			}
@@ -322,6 +360,24 @@ func (s *Supervisor) handleLoopbackModelProxy(w http.ResponseWriter, r *http.Req
 		return
 	}
 	peer, endpointID, subpath := parts[0], parts[1], "/"+parts[2]
+	if peer == localagent.OpenAISelf {
+		if !strings.HasPrefix(endpointID, localagent.OpenAIEndpoint) || r.Method != http.MethodPost || r.URL.RawQuery != "" {
+			http.NotFound(w, r)
+			return
+		}
+		body, e := io.ReadAll(http.MaxBytesReader(w, r.Body, 8<<20))
+		if e != nil {
+			http.Error(w, "Запрос слишком большой", 413)
+			return
+		}
+		resp, e := s.openAIChat(r.Context(), broker.Network{}, "local", endpointID, subpath, body)
+		if e != nil {
+			http.Error(w, e.Error(), 403)
+			return
+		}
+		writeModelProxyResponse(w, resp, nil)
+		return
+	}
 	if r.URL.RawQuery != "" {
 		subpath += "?" + r.URL.RawQuery
 	}
@@ -360,7 +416,11 @@ func (s *Supervisor) handleLoopbackModelProxy(w http.ResponseWriter, r *http.Req
 	}
 	if team {
 		cat := s.store.TeamCatalog()
-		if _, found := cat.Source(peer); cat.Channel.Network != net || !found {
+		_, found := cat.Source(peer)
+		if endpointID == broker.TeamProjectEndpoint {
+			found = cat.Channel.Self != "" && r.Header.Get("X-Kotel-Membership") == cat.Channel.Self && slices.ContainsFunc(cat.Workspaces, func(w broker.TeamSource) bool { return w.ID == peer })
+		}
+		if cat.Channel.Network != net || !found {
 			http.Error(w, "Командный источник недоступен", 403)
 			return
 		}

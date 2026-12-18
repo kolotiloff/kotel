@@ -105,6 +105,7 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 			Text             string `json:"text"`
 			Title            string `json:"title"`
 			Computer         string `json:"computer"`
+			Harness          string `json:"harness"`
 			AgentComputer    string `json:"agent_computer"`
 			Model            string `json:"model"`
 			SenderModel      string `json:"coordinator_model"`
@@ -124,7 +125,7 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 			return nil, err
 		}
 		a.Agent = adapters.ProviderID(a.Agent)
-		if a.AgentComputer != "" {
+		if a.AgentComputer != "" && a.Agent != "openai" {
 			workspace, host, err := c.workspaceRoute(ctx, a.Computer, a.AgentComputer)
 			if err != nil {
 				return nil, err
@@ -136,7 +137,7 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 			return nil, err
 		}
 		sender := c.messageSender(a.SenderModel)
-		id, created, err := c.store.StartTask(core.StartTaskRequest{Project: c.project, AgentComputer: a.AgentComputer, Access: a.Access, OpID: a.OpID, Computer: a.Computer, Provider: a.Agent, Title: a.Title, Text: a.Text, Model: a.Model, Lock: a.Lock, SenderAgent: sender.Agent, SenderModel: sender.Model})
+		id, created, err := c.store.StartTask(core.StartTaskRequest{Project: c.project, Harness: a.Harness, AgentComputer: a.AgentComputer, Access: a.Access, OpID: a.OpID, Computer: a.Computer, Provider: a.Agent, Title: a.Title, Text: a.Text, Model: a.Model, Lock: a.Lock, SenderAgent: sender.Agent, SenderModel: sender.Model})
 		if err != nil {
 			return nil, err
 		}
@@ -567,6 +568,14 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 			return nil, err
 		}
 		return c.setLocalModelAccess(ctx, a.Computer, a.ModelID, a.ShareScope)
+	case "copy_openai_key":
+		var a struct {
+			Computer string `json:"computer"`
+		}
+		if err := strict(&a); err != nil || strings.TrimSpace(a.Computer) == "" {
+			return nil, errors.New("specify only the destination computer")
+		}
+		return c.callLocalModelControl(ctx, "openai-copy", "", map[string]string{"computer": a.Computer}, 3*time.Minute)
 	case "install_harness":
 		var a struct {
 			Computer string `json:"computer"`

@@ -7,6 +7,19 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 The owner asked the agent to finish the program without them ("доделай бе меня полностью"), update the documentation on GitHub and clean out old code. Same rules as before: fake CLIs only, no real models, `active-runs.json` untouched, nothing retried on an unclear result, questions go to `QUESTIONS.md` with the most cautious option chosen. Removing the persistent paths (T-028) still needs the owner's explicit consent (Q-012).
 
 ## Current state
+
+**T-524** — [#414](https://github.com/kolotiloff/kotel/pull/414), D-557 through D-564. The owner authorized Kotel 1.0.45, build 346, then asked to pause. Verify publication against the [release channel](https://github.com/kolotiloff/kotel/releases/tag/v1.0.45). Do not update PC-1 or interrupt tasks. Resume roadmap work only on request.
+
+**Harness selection (D-564).** Local model and OpenAI settings choose a default. The composer and coordinator can override it for one task. Existing task snapshots and saved limits survive. A compatible background client is required for separate billing and team grants.
+
+This release includes a personal native agent path for the four supported CLIs, explicit OpenAI key copy with sender desktop consent and a network-only project worker. Team has separate opt-ins for managed models and eligible URL connections. The old step proxy and Team subscriptions remain closed. Native changes require compatible clients. PC-2 currently offers no local worker, so a new window on the sender can only explain unavailable on-demand models. Keep the working Mac background client and PC-1 intact. Real paired launches and billing checks remain outstanding.
+
+**Team projects (D-562).** The sender runs its signed-in CLI with four project file tools. The receiver offers matching project folders with deny, ask per run (default) or allow. Revocation removes the project offer and invalidates active grants. This path needs compatible clients and gateways. Only simulated CLI runs have been exercised. Do not enable the old decision proxy or subscription sharing. Validate on isolated machines before relying on this path.
+
+**Picker and billing (D-563).** Codex uses the signed-in CLI. The separate OpenAI API entry charges the explicitly selected personal key host, which must stay online. The project computer runs the harness. No per-key remote toggle, automatic redirect, or automatic key transfer. The composer and MCP use the same dispatch logic. [Access audit and checks](reports/2026-12-19-t524-access.md).
+
+**Deferred acceptance.** Exercise real compatible clients and mixed versions in a separate acceptance run. The second window on the older background client can show the choices but cannot dispatch them safely. Local review edits are temporary. Other built-in API provider editors still need persistence and runtime support.
+
 **T-523** on `docs/t-523-roadmap`. Start with the [roadmap after 1.0.44](ROADMAP.md#resume-here). Follow the requested stage independently. By default start at [stage 1](ROADMAP.md#1-finish-pending-fixes), reproduce the Whisper download check on [#412](https://github.com/kolotiloff/kotel/pull/412) and recheck [#411](https://github.com/kolotiloff/kotel/pull/411) before integration. Keep PC-1 free for coordinator work while reserved.
 
 **T-520**, `release/t-520-kotel-1.0.44`. Integrate [#408](https://github.com/kolotiloff/kotel/pull/408) and [#409](https://github.com/kolotiloff/kotel/pull/409) for 1.0.44, build 345. D-553 gates remote generation on executor readiness. The integrated source passed local checks and a targeted replay of 15 generation tests. Verify the signed upgrade matrix and public update channel on the merged revision. Live image generation with a matching projector, remote performance and prolonged idle acceptance remain open. The experimental large-file transport and desktop dictation work are outside this release.

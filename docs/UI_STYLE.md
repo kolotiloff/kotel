@@ -23,7 +23,7 @@ Scale: 4, 8, 12, 16, 24 (`--am-space-1/2/3/4/6`). Pick the gap by meaning:
 | Popover menus | 8 px | 8 px |
 | Settings cards | 16 px | 16 px |
 
-In settings rosters, align the last compact icon button with the title action. The 28 px target ends 8 px inside the card, leaving the visible glyph about 16 px from the edge. A trailing switch keeps the full section inset. Benchmark computer group headings use the sidebar computer glyph. A computer selector uses the standard label and chevron.
+In settings rosters, place the switch immediately before the settings gear. Keep the gear last and align the last compact icon button with the title action. The 28 px target ends 8 px inside the card, leaving the visible glyph about 16 px from the edge. A trailing switch keeps the full section inset. Benchmark computer group headings use the sidebar computer glyph. A computer selector uses the standard label and chevron.
 
 Expanded efficiency details start 16 px inside the parent row and share its trailing edge. The 12 px inner inset aligns the first metric label with the model name. The detail table adds no extra padding at its outer edges.
 

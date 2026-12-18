@@ -93,3 +93,11 @@ func networkSnapshot(tx *sql.Tx, id, effort string) (localagent.TaskSnapshot, er
 	}
 	return localagent.TaskSnapshot{}, fmt.Errorf("%w: сетевая модель недоступна, обновите список моделей", ErrRejected)
 }
+
+// A project computer can run the built-in worker without its own model.
+// A paused registration must never be replaced with an implicit one.
+func (s *Store) LocalWorkerMissing() bool {
+	var missing bool
+	return s.db.QueryRow(`SELECT NOT EXISTS(SELECT 1 FROM computer_agents
+        WHERE computer=(SELECT value FROM meta WHERE key='computer_id') AND provider='local')`).Scan(&missing) == nil && missing
+}

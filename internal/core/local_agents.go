@@ -478,8 +478,17 @@ func (s *Store) SaveLocalAgent(agent localagent.AgentConfig) error {
 			return errors.New("выбранный уровень недоступен для этой модели")
 		}
 	}
-	_, err := s.db.Exec(`
-		INSERT INTO local_agents (
+	return s.tx(func(tx *sql.Tx) error {
+		if agent.DefaultHarness {
+			if agent.Disabled {
+				return ErrRejected
+			}
+			if err := setMeta(tx, "default_harness:"+agent.EndpointID, agent.ID); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(`
+        INSERT INTO local_agents (
 			id, name, endpoint_id, model, read_only, effort,
 			instructions, max_steps, step_limit_set, step_timeout_s, harness, reasoning_effort, checks, disabled, updated_at
 		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -499,9 +508,10 @@ func (s *Store) SaveLocalAgent(agent localagent.AgentConfig) error {
 			disabled = excluded.disabled,
 			updated_at = excluded.updated_at
 	`, agent.ID, agent.Name, agent.EndpointID, strings.TrimSpace(agent.Model),
-		boolInt(agent.ReadOnly), agent.Effort, agent.Instructions,
-		agent.MaxSteps, boolInt(agent.StepLimitSet), agent.StepTimeoutS, agent.Harness, agent.ReasoningEffort, agent.Checks, boolInt(agent.Disabled), now())
-	return err
+			boolInt(agent.ReadOnly), agent.Effort, agent.Instructions,
+			agent.MaxSteps, boolInt(agent.StepLimitSet), agent.StepTimeoutS, agent.Harness, agent.ReasoningEffort, agent.Checks, boolInt(agent.Disabled), now())
+		return err
+	})
 }
 
 // LocalAgent loads one named local agent by its permanent ID.
@@ -536,8 +546,9 @@ func listLocalAgents(q interface {
 }) ([]localagent.AgentConfig, error) {
 	rows, err := q.Query(`
 		SELECT id, name, endpoint_id, model, read_only, effort,
-		       instructions, max_steps, step_limit_set, step_timeout_s, harness, reasoning_effort, checks, disabled
-		FROM local_agents ORDER BY name, id
+		       instructions, max_steps, step_limit_set, step_timeout_s, harness, reasoning_effort, checks, disabled,
+            EXISTS (SELECT 1 FROM meta WHERE key='default_harness:'||local_agents.endpoint_id AND value=local_agents.id)
+        FROM local_agents ORDER BY name, id
 	`)
 	if err != nil {
 		return nil, err
@@ -549,7 +560,7 @@ func listLocalAgents(q interface {
 		var readOnly int
 		if err := rows.Scan(
 			&a.ID, &a.Name, &a.EndpointID, &a.Model, &readOnly,
-			&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepLimitSet, &a.StepTimeoutS, &a.Harness, &a.ReasoningEffort, &a.Checks, &a.Disabled,
+			&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepLimitSet, &a.StepTimeoutS, &a.Harness, &a.ReasoningEffort, &a.Checks, &a.Disabled, &a.DefaultHarness,
 		); err != nil {
 			return nil, err
 		}
@@ -753,6 +764,7 @@ func PairedHarnessChoices(agents []localagent.AgentConfig, installed []string) [
 				continue
 			}
 			choice := a
+			choice.DefaultHarness = false
 			choice.ID, choice.Harness, choice.ReasoningEffort = id, h, ""
 			choice.Name = localagent.HarnessPackages[h].Name
 			extra = append(extra, choice)
@@ -778,7 +790,9 @@ func buildLocalSnapshotTx(tx *sql.Tx, agentSelector string) (localagent.TaskSnap
 	} else {
 		err = tx.QueryRow(`
 			SELECT id, name, endpoint_id, model, read_only, effort, instructions, max_steps, step_limit_set, step_timeout_s, harness, reasoning_effort, checks, disabled
-			FROM local_agents WHERE disabled=0 ORDER BY name COLLATE NOCASE ASC LIMIT 1
+			FROM local_agents WHERE disabled=0 ORDER BY
+            EXISTS (SELECT 1 FROM meta WHERE key='default_harness:'||local_agents.endpoint_id AND value=local_agents.id) DESC,
+            name COLLATE NOCASE ASC LIMIT 1
 		`).Scan(
 			&a.ID, &a.Name, &a.EndpointID, &a.Model, &readOnly,
 			&a.Effort, &a.Instructions, &a.MaxSteps, &a.StepLimitSet, &a.StepTimeoutS, &a.Harness, &a.ReasoningEffort, &a.Checks, &a.Disabled,

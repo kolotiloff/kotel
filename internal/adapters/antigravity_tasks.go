@@ -14,6 +14,7 @@ import (
 
 var antigravityEffortFamilies = []string{
 	"gemini-4-hydrogen",
+	"gemini-helium",
 	"gemini-4-carbon",
 	"gemini-4-neon",
 	"claude-sonnet-5-5",

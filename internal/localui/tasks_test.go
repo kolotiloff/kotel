@@ -124,7 +124,18 @@ func TestTaskWindowRoutes(t *testing.T) {
 	if err := json.Unmarshal([]byte(catalog), &choices); catalogCode != 200 || err != nil {
 		t.Fatalf("Antigravity catalog: status %d, %v", catalogCode, err)
 	}
-	if len(choices.Models) != 20 || choices.Limit != core.MaxAgentModels {
+	for _, level := range []string{"low", "medium", "high", "xhigh"} {
+		count := 0
+		for _, m := range choices.Models {
+			if m.Model == "gemini-helium-"+level {
+				count++
+			}
+		}
+		if count != 1 {
+			t.Fatalf("expected one Helium %s option, got %d", level, count)
+		}
+	}
+	if len(choices.Models) != 24 || choices.Limit != core.MaxAgentModels {
 		t.Fatalf("Antigravity catalog has %d models with limit %d", len(choices.Models), choices.Limit)
 	}
 	if code, _ := do("GET", "/api/window?project=Game", ""); code != 200 || got[0].Cmd != "window-view" || got[0].Alias != "Game" {
@@ -294,8 +305,12 @@ func TestTaskWindowRoutes(t *testing.T) {
 		req.Text != "dev-1" || req.Provider != "codex" || req.Model != "gpt-6.2-sol[effort=low]" {
 		t.Fatalf("export did not pass all the filters: %d %+v", code, req)
 	}
+	code, _ = do("POST", "/api/task-start", `{"project":"Game","computer":"dev-1","agent":"openai","agent_computer":"dev-2","model":"gpt-6.2-sol[effort=low]","op_id":"op-api","text":"Build"}`)
+	if req := got[len(got)-1]; code != 200 || req.Cmd != "task-owner-start-explicit" || req.Provider != "openai" || req.Computer != "dev-1" || req.AgentComputer != "dev-2" {
+		t.Fatalf("API start %d %+v", code, req)
+	}
 	code, _ = do("POST", "/api/task-start", `{"project":"Game","computer":"dev-1","agent":"codex","model":"gpt-6.2-sol[effort=low]","op_id":"op-start","text":"Build the menu"}`)
-	if req := got[len(got)-1]; code != 200 || req.Cmd != "task-owner-start" || req.Project != "Game" || req.Computer != "dev-1" ||
+	if req := got[len(got)-1]; code != 200 || req.Cmd != "task-owner-start-explicit" || req.Project != "Game" || req.Computer != "dev-1" ||
 		req.Provider != "codex" || req.Model != "gpt-6.2-sol[effort=low]" || req.Confirmation != "op-start" || req.Text != "Build the menu" {
 		t.Fatalf("start %d %+v", code, req)
 	}

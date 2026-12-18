@@ -22,7 +22,7 @@ window.modelCatalog=(()=>{
   }
 
   // Menu order is a presentation choice. Keep custom IDs and saved defaults intact.
-  const modelFamilies=['auto','composer','grok','luna','terra','sol','astra','haiku','sonnet','opus','fable','argon','hydrogen','carbon','neon'];
+  const modelFamilies=['auto','composer','grok','luna','terra','sol','astra','haiku','sonnet','opus','fable','argon','hydrogen','helium','carbon','neon'];
   const effortLevels=['','minimal','low','medium','high','xhigh','max','ultra'];
   const effortRank=id=>effortLevels.indexOf(id.toLowerCase());
   const modelCollator=new Intl.Collator('en',{numeric:true});
@@ -41,7 +41,8 @@ window.modelCatalog=(()=>{
   // selection and a pinned account must survive a temporary loss of presence.
   function draftModelSelection(models,{current,pinned,savedDefault,preferredTaskModels,preferDirect}){
     // Sending to another member network requires a choice in this draft.
-    const personal=models.filter(([, , , ,local,cloud])=>!teamSource((local||cloud)?.source?.id));
+    const personal=models.filter(([key, , , ,local,cloud])=>!teamSource((local||cloud)?.source?.id)&&
+      (!key.startsWith('api-openai:')||key===current&&!preferDirect));
     const direct=!preferDirect?personal:personal.filter(option=>!option[4]?.source&&!option[5]);
     const defaults=direct.length?direct:personal;
     const available=defaults.filter(([, ,unavailable])=>!unavailable);
@@ -51,7 +52,10 @@ window.modelCatalog=(()=>{
       choices.find(key=>/\bmedium\b/.test(key))||choices[0]||'';
     const model=pinned||defaults.some(([key])=>key===current)?current:
       available.some(([key])=>key===savedDefault)?savedDefault:preferred||defaults[0]?.[0]||'';
-    return {model,needsChoice:!personal.length&&models.length>0};
+    const route=available.find(([key])=>key===model)?.[4];
+    const initial=route&&!route.api&&!pinned&&(!current||preferDirect)
+      ?available.find(item=>item[4]?.key===route.key&&item[4].preferred)?.[0]:null;
+    return {model:initial||model,needsChoice:!personal.length&&models.length>0};
   }
 
   function localChoices({computer,selectors,forDraft,modelEndpoints,localAgentDetails,installedHarnesses,self,binding}){

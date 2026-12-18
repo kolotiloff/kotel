@@ -9,6 +9,9 @@ import (
 )
 
 func simulatePersonalProviders(t *testing.T) {
+	native := cloudaccess.NativeProviders
+	cloudaccess.NativeProviders = nil
+	t.Cleanup(func() { cloudaccess.NativeProviders = native })
 	previous := cloudaccess.PersonalSplitProviders
 	cloudaccess.PersonalSplitProviders = []string{"codex", "cursor", "claude"}
 	t.Cleanup(func() { cloudaccess.PersonalSplitProviders = previous })
@@ -245,5 +248,36 @@ func TestAgentHostGrantsIndependent(t *testing.T) {
 		if err != nil || shared {
 			t.Fatal(p, err)
 		}
+	}
+}
+
+func TestAgentHostThreeComputers(t *testing.T) {
+	p := newNetPair(t)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	const model = "gpt-6.2-sol[effort=medium]"
+	w := NetPeer{ID: "dev-b", Name: "Project", Age: 1, Version: "1.0.44", Ready: &NetReady{Accept: true, Projects: []string{"Game"}, WorkspaceTools: true, NativeTools: true}}
+	agent := NetPeer{ID: "dev-c", Name: "Agent", Age: 1, Version: w.Version, Ready: &NetReady{Accept: true, WorkspaceTools: true, NativeTools: true}, Agents: []NetAgent{{Agent: "codex", Models: []string{model}, Authenticated: true, SplitWorkspace: true}}}
+	must(p.b.st.RemoveComputerAgent("codex"))
+	must(p.b.st.SetNetwork(testBroker, w.ID, []NetPeer{{ID: HostPeerID, Name: "Owner", Host: true, Age: 1}, agent}))
+	req := StartTaskRequest{Project: "Game", OpID: "third", Provider: "codex", Computer: w.ID, AgentComputer: agent.ID, Model: model, Text: "Inspect the project"}
+	w.Ready.NativeTools = false
+	must(p.a.st.SetNetwork(testBroker, HostPeerID, []NetPeer{w, agent}))
+	if _, _, err := p.a.st.StartTask(req); err == nil {
+		t.Fatal("legacy project accepted a native agent")
+	}
+	w.Ready.NativeTools = true
+	must(p.a.st.SetNetwork(testBroker, HostPeerID, []NetPeer{w, agent}))
+	id, _, err := p.a.st.StartTask(req)
+	must(err)
+	p.carry(t, true)
+	p.carry(t, false)
+	mirror := p.mirror(t, id)
+	if mirror.AgentHost() != agent.ID || mirror.Folder != p.b.folder || mirror.OpenAIHost() != "" {
+		t.Fatal("wrong execution route")
 	}
 }

@@ -295,8 +295,11 @@ func TestCoordinatorHandshakeAndTools(t *testing.T) {
 	for _, tool := range resp["result"].(map[string]any)["tools"].([]any) {
 		names = append(names, tool.(map[string]any)["name"].(string))
 	}
-	if strings.Join(names, ",") != "list_agents,agent_version,start_task,wait,tasks,answer,continue_task,archive_task,shared_task_cards,hide_task,note_task,task_images,task_output,task_messages,cancel,report_feedback,export_feedback,clear_feedback,update_messenger,cancel_messenger_update,rename_computer,network_invite,remove_computer,transfer_network_server,update_agent_cli,install_agent_cli,list_local_models,unload_local_model,load_local_model,set_local_model_access,install_harness,list_benchmarks,run_benchmark,benchmark_report,project_brief,save_project_context,search_task_archive,set_machine_state" {
+	if strings.Join(names, ",") != "list_agents,agent_version,start_task,wait,tasks,answer,continue_task,archive_task,shared_task_cards,hide_task,note_task,task_images,task_output,task_messages,cancel,report_feedback,export_feedback,clear_feedback,update_messenger,cancel_messenger_update,rename_computer,network_invite,remove_computer,transfer_network_server,update_agent_cli,install_agent_cli,list_local_models,unload_local_model,load_local_model,set_local_model_access,copy_openai_key,install_harness,list_benchmarks,run_benchmark,benchmark_report,project_brief,save_project_context,search_task_archive,set_machine_state" {
 		t.Fatalf("tools %v", names)
+	}
+	if text, ok := c.tool("copy_openai_key", map[string]any{"computer": "Test", "approve": true, "key": "fake-value"}, nil); ok || strings.Contains(text, "fake-value") {
+		t.Fatal("copy accepted approval or reflected secret")
 	}
 	var agents struct {
 		Computers []core.ComputerSummary `json:"computers"`
@@ -401,6 +404,46 @@ func TestCoordinatorHidesCardsAndOnlyCancelsItsOwnTasks(t *testing.T) {
 	}
 	if msg, ok := c.tool("shared_task_cards", map[string]any{}, &listing); !ok || len(listing.Cards) != 0 {
 		t.Fatalf("hidden card was still listed: %+v, %s", listing, msg)
+	}
+}
+
+func TestCoordinatorExplicitOpenAI(t *testing.T) {
+	st := newCoordinatorStore(t)
+	c := startCoordinator(t, st, "Game")
+	const model = "gpt-6.2-sol[effort=medium]"
+	if err := st.SetAgentModels("codex", []string{model}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetOpenAISettings("", core.OpenAISettings{Enabled: true, Devices: []string{"local"}, Models: []string{"gpt-6.2-sol"}, Route: strings.Repeat("a", 32), KeyRef: "fixture"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, agent := range []string{"codex", "openai"} {
+		args := map[string]any{"agent": agent, "op_id": "choose-" + agent, "model": model, "text": "Inspect"}
+		if agent == "openai" {
+			args["agent_computer"] = "local"
+			args["harness"] = "pi"
+		}
+		var result struct {
+			ID string `json:"task_id"`
+		}
+		if msg, ok := c.tool("start_task", args, &result); !ok {
+			t.Fatal(msg)
+		}
+		task, err := st.TaskByID(result.ID)
+		if err != nil || (task.OpenAIHost() != "") != (agent == "openai") {
+			t.Fatal("unexpected billing source", agent, err)
+		}
+		if agent == "openai" {
+			snap, ok, e := st.TaskLocalSnapshot(result.ID)
+			if e != nil || !ok || snap.Agent.Harness != "pi" {
+				t.Fatal("MCP override missing", snap.Agent.Harness, e)
+			}
+			args["harness"] = "opencode"
+			if _, ok := c.tool("start_task", args, nil); ok {
+				t.Fatal("accepted a different harness on retry")
+			}
+		}
+		finishRun(t, st, result.ID, core.DispositionReport, "Done")
 	}
 }
 

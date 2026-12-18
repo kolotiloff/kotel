@@ -117,16 +117,19 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         if(url.pathname==='/api/usage-stats')json.recent.push({
           ...json.recent.find(task=>task.project==='game'),id:'game-3',project:'game',title:'Звуки меню'
         });
+        if(url.pathname==='/api/window')json.agents=json.agents.map(a=>a.agent==='codex'?{...a,full_access:true}:a);
         if(url.pathname==='/api/window')json.tasks=json.tasks.map(task=>{
           // Identical window queries have the same state across documents.
           if(task.id==='game-1')return {...task,state:'interrupted',can_continue:true,remote:{id:'pc1',name:'Проверочный компьютер'}};
           if(task.id==='game-2')return {...task,remote:undefined,created_at:'',started_at:undefined,owner_question:{id:'fixture-question',text:'Подтвердите проверку'}};
           if(task.id==='game-4'&&remoteCoordinatorStage)return {...task,state:'running',chat_coordinator:remoteCoordinatorStage!=='pending',updated_at:'2026-11-29T12:55:15Z',remote:{id:'pc1',name:'ПК-1',lost:true}};
+          if(task.id==='game-4')task={...task,full_access:!resumedPrimary};
           if(task.id==='game-4'&&stoppedPrimary)return {...task,state:resumedPrimary?'running':'cancelled',can_continue:!resumedPrimary};
           return task;
         });
         if(url.pathname==='/api/task'){
           json.task={...json.task};
+          if(json.task.id==='game-4'&&!remoteCoordinatorStage)json.task.full_access=!resumedPrimary;
           delete json.task.project;
           json.items[1].text='Ответ по задаче '+json.task.id;
           if(json.task.id==='game-1'){
@@ -1266,6 +1269,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.locator('#answer-context').getByRole('button',{name:'Модель',exact:true}).click();
     await page.locator('#answer-model-menu').getByRole('option',{name:'Codex Astra 6.2 High',exact:true}).click();
     await page.locator('#answer-access').click();
+    assert.equal(await page.getByRole('menuitemradio',{name:/Полный доступ/}).getAttribute('aria-checked'),'true');
     await page.getByRole('menuitemradio',{name:/С ограничениями/}).click();
     await primary.fill('Продолжи проверку');
     assert(await page.locator('#answer-send').isDisabled());

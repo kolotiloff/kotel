@@ -1,6 +1,71 @@
 # Work log
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
+
+## 2026-12-19 — T-524 — Kotel 1.0.45, build 346
+
+Codex added default and per-task harness choices in the composer and MCP, simplified settings and preserved older roster compatibility in [#414](https://github.com/kolotiloff/kotel/pull/414). Focused checks covered all five OpenAI harness paths using fixtures. Check the PR and release workflow for final platform results. Real paired acceptance remains open. The owner requested a pause after publication.
+
+## 2026-12-19 — T-524 — Explicit personal OpenAI billing (WIP)
+
+Codex separated subscription and API starts, removed the remote billing switch and checked personal and Team access in [#414](https://github.com/kolotiloff/kotel/pull/414). [Audit](reports/2026-12-19-t524-access.md). The second macOS window runs against the unchanged older client. Real paired acceptance remains open.
+
+## 2026-12-19 — T-524 — Project grants and model sources (WIP)
+
+Codex added per-run approval, denial and standing permission for team project file tools in [#414](https://github.com/kolotiloff/kotel/pull/414). Four fixture CLIs read and edited a second network’s project. Added withdrawal, replay and file boundary checks. The picker distinguishes model and project computers and explains remote API permission. Browser fixtures cover both grant states. No production settings, keys or peer installations changed.
+
+## 2026-12-19 — T-524 — Separate personal and team execution (WIP)
+
+Codex added the personal native CLI route, owner-confirmed key copy, on-demand choices for workers without local models, team grants and the Helium catalog in [#414](https://github.com/kolotiloff/kotel/pull/414). Checked the picker and permissions in Chromium and WebKit. Paired tests use fixture CLIs and credentials. The second Mac window uses the existing background client. No live key transfer, provider acceptance, remote update or release.
+
+## 2026-12-18 — T-524 — Use the chosen mesh and dismiss API dialogs (WIP)
+
+Codex applied the owner's third network icon in [#414](https://github.com/kolotiloff/kotel/pull/414). Backdrop handling now includes dialogs added after startup. WebKit and Chromium verified nested dismissal, drags starting inside the dialog and discarding unsaved input using synthetic data.
+
+## 2026-12-18 — T-524 — Show a neural network for Models (WIP)
+
+Codex replaced the settings cube with six connected nodes in three layers in [#414](https://github.com/kolotiloff/kotel/pull/414). Verified alignment at 16 px in WebKit and Chromium. The owner requested a network without a brain outline.
+
+## 2026-12-18 — T-524 — Distinguish Agents and Harness in settings (WIP)
+
+Codex applied the selected icons in [#414](https://github.com/kolotiloff/kotel/pull/414). Agents uses a larger robot face without an antenna. Harness uses linked blocks. Models keeps its cube. Checked size and alignment in WebKit and Chromium.
+
+## 2026-12-18 — T-524 — Place dividers between visible settings (WIP)
+
+Codex fixed the extra top line and gap when fields are hidden in [#414](https://github.com/kolotiloff/kotel/pull/414). Verified all three API providers, custom URLs and 53 first-row cases per browser in WebKit and Chromium. Added the API settings scenario to the window check suite. Icon proposals remain outside the app.
+
+## 2026-12-18 — T-524 — Clear a saved key in the field (WIP)
+
+Codex localized the tab and list heading as “API-ключи” and “API keys” and removed the separate key delete button in [#414](https://github.com/kolotiloff/kotel/pull/414). Backspace clears the mask in one step. Saving a replacement takes priority over deletion. WebKit and Chromium tested editing, cancellation and deletion with fake settings. No real credentials were changed.
+
+## 2026-12-18 — T-524 — Match API and agent control order (WIP)
+
+Codex updated [#414](https://github.com/kolotiloff/kotel/pull/414). Provider and custom rows put the switch before the gear. WebKit and Chromium checked the order, vertical centering and alignment with the add action.
+
+## 2026-12-18 — T-524 — Separate API sources in the desktop UI (WIP)
+
+Codex updated [#414](https://github.com/kolotiloff/kotel/pull/414) for D-557. The second Mac window uses a single API roster, matching name examples, the shared catalog and independent switches. Saving preserves activation, with new services off by default. Project settings identify the coordinator plugins. WebKit and Chromium covered model selection, custom endpoints, settings navigation, agents and harnesses. The local UI race checks passed. API changes in the second window are temporary. Leave existing tasks, the running client and PC-1 alone until routing and acceptance are complete.
+
+## 2026-12-18 — T-524 — Saved key display (WIP)
+
+Codex updated [#414](https://github.com/kolotiloff/kotel/pull/414). After local work finished, the Mac client recognized the existing key and the settings window listed all five harnesses. The new window shows twelve dots for a saved key. WebKit and Chromium verified entry, replacement, clearing the draft and saving settings without submitting the mask.
+
+## 2026-12-18 — T-524 — Optional sender billing (WIP)
+
+Codex updated [#414](https://github.com/kolotiloff/kotel/pull/414) and D-556. A single off-by-default switch replaces per-device grants. Only assigned tasks may use the sender's route. WebKit and Chromium exercised the switch. Two isolated clients ran a compiled worker against simulated inference and verified both payers. No installed client or peer changes.
+
+## 2026-12-18 — T-524 — Configured Codex choices and Luna tools (WIP)
+
+Codex updated [#414](https://github.com/kolotiloff/kotel/pull/414). The picker uses one API heading and the existing model preferences. A two-store test checks sender billing and refusal of unsupported executors. All five isolated Luna High trials produced the optimal schedule using a trial bridge or native Responses. The final streaming bridge has simulated coverage. Live verification of the rebuilt client remains open. No peer changes.
+
+## 2026-12-18 — T-524 — OpenAI model selection and local acceptance (WIP)
+
+Codex added credential readback, catalog discovery and API-specific choices in the composer and coordinator to [#414](https://github.com/kolotiloff/kotel/pull/414). The local test build is ready for the owner's key. WebKit and Chromium submitted a synthetic model choice. Paired fixtures streamed a tool call and a response. A compiled worker continued a simulated session. Native credential confirmation and paid acceptance remain open.
+
+## 2026-12-18 — T-524 — Personal OpenAI API routing (WIP)
+
+Codex built a second macOS preview and added Agents settings, OS credential storage, per-device access, harness selection and task billing checks on `feat/t-524-api-settings-preview`. WebKit and Chromium covered the settings. Two test clients ran the built-in harness over a local broker with a simulated upstream. No paid calls, production updates or release.
+
 ## 2026-12-18 — T-523 — Independent roadmap stages
 
 Codex mapped the next cycle to ten [standalone assignments](ROADMAP.md), each with task IDs, starting evidence, checks and completion criteria. The default first step is the pending browser failure in #412. The project instructions now route requests without a stage number to the next unfinished step. Verified the ten prompts, all 41 checklist items, internal links and source paths. This documentation change leaves running clients, model hosts and release state untouched.

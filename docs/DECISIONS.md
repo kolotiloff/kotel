@@ -2442,3 +2442,53 @@ Read account windows through a verified launcher with a known quota command. Sto
 ## D-553 — Require executor support for remote Sand3D starts (T-519, T-520)
 
 2026-12-18. A legacy executor could handle photo generation as an ordinary tool task and lose the references. A new owner request checks the selected local model and the project computer's advertised generation capability. Use a distinct start kind so an executor downgrade cannot reinterpret a queued request. The model server can be on a different computer. When an older broker rejects the new capability, omit it while retaining unrelated readiness fields. Missing confirmation never authorizes automatic resubmission.
+
+## D-556 — Select the OpenAI API payer per task (T-524)
+
+2026-12-18. Keep a personal API credential in the key owner's OS credential store. The local API switch controls use of the key. A separate switch in the key settings opts new outgoing tasks into sender billing on the owner's personal network. It defaults to off, including for earlier previews with per-device grants. The selected harness defaults to the built-in harness. The executor must support it. Team grants and subscription sharing remain closed.
+
+With both switches on, route supported assignments through the sender, which must stay online. Send only the route reference and harness with the task. Check the network, executor, running task, model and current authorization on every request. With remote billing off, use the executor's enabled local key or its usual subscription. A manual start on that computer always uses its own settings. Pin the payer for an existing task. Reject incompatible executors and stale or revoked routes without silently switching accounts.
+
+Discover text model IDs when the owner saves a new key. Check the stored credential before committing its reference. Use the API catalog only to check availability. Reuse configured Codex selectors, ordering, effort and labels. Mark the group once as Codex API. Keep unavailable choices disabled with an explanation. Advertise only usable configured selectors to coordinators. The owner's current settings authorize each request, including requests from peers with a cached catalog. A failed replacement must leave the previous credential and route in place.
+
+## D-557 — Share model catalogs and select the source explicitly (T-524)
+
+2026-12-18. Supersedes automatic billing selection in D-556 for the planned split. The owner wants to choose an agent or an API for each new task. Both use the same model editor and provider catalog with independent selections. Catalog entries describe known model and effort choices. Each API requires its own capability check. Enabling a key must leave agent starts alone. Keep existing sessions bound to their original source and reject unavailable routes without changing the payer.
+
+Group project and computer settings together. Keep agents, models, harnesses and permissions together. Local files and engines belong in Local. The API keys tab has one list with an add action for custom URLs. Backspace clears the saved key mask in one step. Cancel preserves the credential. Save applies an explicit removal unless a replacement was entered. A service may accept requests without a key. Sender use is opt-in for selected outgoing tasks on the personal network. The executor does not receive a reusable key. Team sharing and remote subscription access remain closed. The window-only implementation precedes persistence and dispatch.
+
+## D-558 — Confirm a personal OpenAI key copy on the sending desktop (T-524)
+
+Ordinary remote API use still leaves the key on the sender. The separate coordinator operation takes only a paired destination and requires confirmation in the sender's desktop window. Only this explicit operation may store a reusable copy. Bind the sealed transfer to both peers, the personal network and a single-use challenge. Refuse an existing destination key and changes during approval. The personal broker remains trusted for peer identity. Team cannot request or receive a copy. A copied key is independent and must be revoked separately.
+
+## D-559 — Keep personal project tools separate from hosted model requests (T-524)
+
+A personal agent host runs a single native CLI session and gives it a task-scoped MCP channel to the project computer. The project side checks file and command access. Both ends require compatible capabilities. The old per-step decision proxy remains closed. A signed-in agent may be used by its owner's paired computers by default. Team has no subscription executor or agent host. Never turn an unsupported choice into a different provider, payer or machine.
+
+## D-560 — Run network models from a project computer without a local model (T-524)
+
+Derive built-in harness choices from the current shared inventory even on a clean project computer. Rebuild the selector at admission. Reject stale, private, manually unloaded and paused routes. Do not persist a local registration by browsing. Earlier clients without an advertised route may show available personal inventory as disabled.
+
+## D-561 — Separate personal defaults from team permissions (T-524)
+
+Paired computers use managed models without a per-model visibility choice. Logs are redacted and checked against personal membership. Task acceptance and network full access default on, subject to agent policy, explicit restrictions and the per-task standard setting. A restricted task can still write in the project. Only advertise a known default access mode. Preserve old protocol overrides for compatibility.
+
+Team grants start off and are bound to the current membership. Separate local models from compatible URL connections already marked for team use. The team API permission never enables the built-in OpenAI payer, subscription sharing, another peer's endpoint or credential export. Recheck scope at execution. A team assignment requiring the recipient to authorize a local run is a possible future design, not an available subscription route.
+
+## D-562 — Team project access is independent of model access (T-524)
+
+A project computer announces matching names by device-scoped hash and applies its own team policy. Ask on each run by default. Deny removes the offer. Allow admits requests from current team members. Changing the policy clears outstanding grants. Authenticate the requesting network and device on each operation, check the project folder and sequence number, and expire idle grants. The sender runs its own supported native agent. Only project file listing, reading, writing and exact edits cross the gateway. No team shell, attachments, full access, legacy executor grants or access to the receiver’s signed-in agents. Local model and eligible API model sharing retain separate switches.
+
+The source selector groups choices by the computer providing inference or the API connection. Display the project computer separately when it differs. An enabled API connection with remote use disabled remains visible but unavailable for a personal remote project. Never enable billing merely by browsing the picker.
+
+## D-563 — Choose the personal key host for each OpenAI API task (T-524)
+
+The old remote billing switch predates a separate API entry. Remove it from both settings editors. Enabling a key lists it on the personal network. Codex keeps the signed-in CLI and its own model choices. Only an explicit OpenAI API task can charge the chosen host. A missing key, stale route or unsupported project worker cannot cause a change of account. An ordinary start never acquires a key implicitly. The sender, workspace and key host may be three different personal devices.
+
+Keep the existing stored provider and request snapshots for running tasks. Pin the key host on each new paid task and compare it on operation retries. The key stays in the host's credential store. Check the sender's active assignment or request confirmation of the executing project's bound task on every remote turn. Reject Team projects and Team sources on this route. The explicit credential copy flow remains separate and requires confirmation. Older background clients cannot safely interpret the new choice.
+
+## D-564 — Choose a default harness and override it per task (T-524)
+
+Local models and OpenAI API connections use Kotel Harness until the owner chooses a different default. The composer can override the selection for one task. Coordinators use the named local agent or the optional OpenAI `harness` argument to `start_task`. The project computer must support the selected harness. The task records its choice independently of later settings changes. A retry with a conflicting explicit choice is rejected.
+
+Keep the settings focused on the default and use project instructions. Preserve legacy agent settings and existing task snapshots. Standard interactive Kotel commands get 120 seconds unless a longer timeout is requested up front, up to 600 seconds. Explicit caps, parent deadlines, split runs and benchmark limits still apply. A timeout never triggers a replay.

@@ -761,3 +761,61 @@ func TestLostPresenceReplyClassifiesTransportOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenAIPresence(t *testing.T) {
+	g := &OpenAIGrant{Route: strings.Repeat("a", 32), Harness: "kotel", Devices: []string{"worker"}, Models: []string{"gpt-4.1-mini"}}
+	ready := &PresenceReady{APIHarnesses: []string{"kotel"}, OpenAI: g}
+	if !ready.valid() {
+		t.Fatal("valid model catalog rejected")
+	}
+	for _, id := range []string{"gpt-5-audio", "gpt-5[effort=medium]", "gpt-5/other", "gpt-5\n", "unrelated"} {
+		g.Models = []string{id}
+		if ready.valid() {
+			t.Fatalf("invalid model accepted: %q", id)
+		}
+	}
+	g.Models = make([]string, 65)
+	for i := range g.Models {
+		g.Models[i] = "gpt-5"
+	}
+	if ready.valid() {
+		t.Fatal("oversized catalog")
+	}
+	g.Models = nil // Previous peers did not publish a model list.
+	if !ready.valid() {
+		t.Fatal("missing catalog should not invalidate all presence data")
+	}
+	for _, id := range []string{"", "local", "ta-" + strings.Repeat("a", 32)} {
+		g.Devices = []string{id}
+		if ready.valid() {
+			t.Fatalf("invalid personal grant target %q", id)
+		}
+	}
+}
+
+func TestPresenceAccessFallback(t *testing.T) {
+	p := Presence{Agents: []PresenceAgent{{Agent: "local", DefaultAccess: "full"}}, Ready: &PresenceReady{NativeTools: true, WorkspaceTools: true}}
+	old := p
+	if !old.omitSplitWorkspace() || old.Agents[0].DefaultAccess != "" || old.Ready.NativeTools || old.Ready.WorkspaceTools {
+		t.Fatal("legacy report includes unsupported access fields")
+	}
+	if p.Agents[0].DefaultAccess != "full" || !p.Ready.NativeTools {
+		t.Fatal("mutated current report")
+	}
+	if old.omitSplitWorkspace() {
+		t.Fatal("legacy retry would loop")
+	}
+}
+
+func TestPresenceOmitHarnessDefaults(t *testing.T) {
+	original := []PresenceLocalAgent{{Harness: "pi", DefaultHarness: true}, {Harness: "kotel", DefaultHarness: true}}
+	p := Presence{LocalAgents: original}
+	if !p.omitHarnessDefaults() || p.omitHarnessDefaults() {
+		t.Fatal("expected exactly one downgrade")
+	}
+	for i, a := range p.LocalAgents {
+		if a.DefaultHarness || !original[i].DefaultHarness || a.Harness != original[i].Harness {
+			t.Fatal("downgrade must preserve caller and inventory")
+		}
+	}
+}

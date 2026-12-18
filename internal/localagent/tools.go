@@ -68,14 +68,15 @@ func (o ToolOutcome) failedCommandExit() bool {
 
 // Toolbox holds workspace state and enforces read-only and path policies.
 type Toolbox struct {
-	Workspace      string
-	ReadOnly       bool
-	FullAccess     bool
-	splitWorkspace bool
-	MessengerOnly  bool
-	ExtraReadRoots []string
-	Sink           TaskSink
-	StepTimeout    time.Duration
+	allowLongCommands bool
+	Workspace         string
+	ReadOnly          bool
+	FullAccess        bool
+	splitWorkspace    bool
+	MessengerOnly     bool
+	ExtraReadRoots    []string
+	Sink              TaskSink
+	StepTimeout       time.Duration
 
 	allowReportAnswer bool // Also offer a text-only report to coordinator workers.
 	dataset           bool
@@ -220,7 +221,7 @@ func (t *Toolbox) Definitions() []ToolDef {
 				Function: ToolFunctionDef{
 					Name:        "run_command",
 					Description: commandEnvironment(runtime.GOOS),
-					Parameters:  json.RawMessage(`{"type":"object","properties":{"command":{"type":"string","description":"Shell command to execute"},"stdin":{"type":"string","description":"Optional literal text sent to standard input, then EOF. For multiline Python use command python -B - and supply the script here."},"timeout_seconds":{"type":"integer","description":"Optional timeout in seconds"}},"required":["command"],"additionalProperties":false}`),
+					Parameters:  json.RawMessage(`{"type":"object","properties":{"command":{"type":"string","description":"Shell command to execute"},"stdin":{"type":"string","description":"Optional literal text sent to standard input, then EOF. For multiline Python use command python -B - and supply the script here."},"timeout_seconds":{"type":"integer","description":"Optional timeout in seconds. For long builds and tests request up to 600 seconds when supported."}},"required":["command"],"additionalProperties":false}`),
 				},
 			},
 		)
@@ -611,16 +612,25 @@ type commandInput struct {
 	TimeoutSeconds int    `json:"timeout_seconds"`
 }
 
+// Only standard interactive tasks can ask for more time up front. Never
+// replay a timed-out command. Keep explicit limits and parent deadlines.
+func (t *Toolbox) commandTimeout(seconds int) time.Duration {
+	limit := t.StepTimeout
+	if t.allowLongCommands && limit == 120*time.Second {
+		limit = 10 * time.Minute
+	}
+	if seconds > 0 && seconds <= int(limit/time.Second) {
+		return time.Duration(seconds) * time.Second
+	}
+	return t.StepTimeout
+}
+
 func (t *Toolbox) execRunCommand(ctx context.Context, raw string) ToolOutcome {
 	var in commandInput
 	if err := json.Unmarshal([]byte(raw), &in); err != nil || strings.TrimSpace(in.Command) == "" {
 		return ToolOutcome{Output: "command is required", IsError: true}
 	}
-	timeout := t.StepTimeout
-	// A tool request may shorten the agent's command timeout, never extend it.
-	if in.TimeoutSeconds > 0 && int64(in.TimeoutSeconds) <= int64(timeout/time.Second) {
-		timeout = time.Duration(in.TimeoutSeconds) * time.Second
-	}
+	timeout := t.commandTimeout(in.TimeoutSeconds)
 	cmdCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 

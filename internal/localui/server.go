@@ -17,6 +17,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -130,6 +131,7 @@ func newHandlerWithChecks(host, token string, call caller, discover func(context
 func newDesktopHandler(host, token string, call caller, discover func(context.Context) any, checker cliChecker, desktop Desktop) http.Handler {
 	channel, restart, self := desktop.Channel, desktop.Restart, desktop.SelfUpdate
 	setup := &agentSetup{root: desktop.setupRoot}
+	apiPreview := buildinfo.LocalDesktopPreview == "1" && desktop.setupRoot != "" && os.Getenv("KOTEL_API_KEYS_PREVIEW") == "1"
 	var packOp packTransfer
 	busy := make(chan struct{}, 1)
 	restarting := make(chan struct{}, 1)
@@ -185,6 +187,12 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 				"/activity-mark.png":     "activity-mark.png",
 				"/fonts/Inter.woff2":     "fonts/Inter.woff2", "/fonts/SourceSans3.woff2": "fonts/SourceSans3.woff2",
 			}
+			if desktop.setupRoot != "" {
+				files["/api-keys.js"] = "api-keys.js"
+				if apiPreview {
+					files["/api-keys.js"] = "api-sources.js"
+				}
+			}
 			name, ok := files[r.URL.Path]
 			if !ok {
 				http.NotFound(w, r)
@@ -213,6 +221,13 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 				data = []byte(strings.Replace(string(data), `id="am-concept"`, `id="am-concept" class="am-task-sidebar-preview"`, 1))
 				if desktop.setupRoot != "" && name == "index.html" {
 					data = []byte(strings.Replace(string(data), "<html ", `<html data-profile-settings="true" `, 1))
+				}
+				if desktop.setupRoot != "" && r.URL.Path == "/" {
+					script := `<script src="/api-keys.js" defer></script>`
+					if apiPreview {
+						script = `<script src="/api-keys.js" data-preview defer></script>`
+					}
+					data = []byte(strings.Replace(string(data), `<script src="/app.js"`, script+`<script src="/app.js"`, 1))
 				}
 				if desktop.Speech != nil && (name == "index.html") {
 					data = []byte(strings.Replace(string(data), `<script src="/app.js"`, `<script src="/conversation-speech.js" defer></script><script src="/app.js"`, 1))
@@ -243,6 +258,23 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 		}
 		if r.URL.Path == taskFileRoute {
 			serveTaskFile(w, r, call, desktop.setupRoot)
+			return
+		}
+		// This client only needs public settings. Do not forward a browser
+		// payload to an older supervisor with the single-route billing policy.
+		if apiPreview && r.URL.Path == "/api/api-source-status" && r.Method == http.MethodGet {
+			ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+			defer cancel()
+			resp, err := call(ctx, control.Request{Cmd: "openai-settings", Payload: json.RawMessage(`{"action":"read"}`)})
+			if err != nil || !resp.OK {
+				http.Error(w, "settings unavailable", http.StatusServiceUnavailable)
+				return
+			}
+			writeJSON(w, map[string]any{"ok": true, "result": resp.Overview})
+			return
+		}
+		if r.URL.Path == "/api/openai-settings" && (desktop.setupRoot == "" || apiPreview) {
+			http.NotFound(w, r)
 			return
 		}
 		if isLocalAgentRoute(r.URL.Path) {
@@ -878,7 +910,7 @@ func writeJSON(w http.ResponseWriter, value any) {
 }
 
 // serverActions are the window's server settings actions.
-var serverActions = map[string]bool{"team-create": true, "team-join": true, "team-policy": true, "team-paired-policy": true, "team-decide": true, "team-rename-network": true, "team-paired-leave": true, "team-leave": true, "enable": true, "disable": true, "invite": true, "revoke": true, "rename-device": true, "server-transfer": true, "server-transfer-cancel": true, "connect": true, "check": true, "disconnect": true, "accept": true, "log_share": true, "auto_update": true, "share_team_agents": true, "share_workspace_agents": true, "share_workspace_agent": true, "share_codex": true, "net_full_access": true, "rename": true, "update": true, "send-update": true, "update-watch": true, "cancel-update": true}
+var serverActions = map[string]bool{"team-project-policy": true, "team-project-decide": true, "team-create": true, "team-join": true, "team-policy": true, "team-paired-policy": true, "team-decide": true, "team-rename-network": true, "team-paired-leave": true, "team-leave": true, "enable": true, "disable": true, "invite": true, "revoke": true, "rename-device": true, "server-transfer": true, "server-transfer-cancel": true, "connect": true, "check": true, "disconnect": true, "accept": true, "log_share": true, "auto_update": true, "share_team_models": true, "share_team_api": true, "share_team_agents": true, "share_workspace_agents": true, "share_workspace_agent": true, "share_codex": true, "net_full_access": true, "rename": true, "update": true, "send-update": true, "update-watch": true, "cancel-update": true}
 
 func taskMutation(path string) bool {
 	switch path {
@@ -991,6 +1023,7 @@ func decodeTaskMutation(path string, decoder *json.Decoder) (control.Request, bo
 	case "/api/task-start":
 		var in struct {
 			Sand3D        bool                  `json:"sand3d"`
+			Harness       string                `json:"harness"`
 			AgentComputer string                `json:"agent_computer"`
 			Attachments   []core.TaskAttachment `json:"attachments"`
 			Access        string                `json:"access"`
@@ -1001,8 +1034,8 @@ func decodeTaskMutation(path string, decoder *json.Decoder) (control.Request, bo
 			OpID          string                `json:"op_id"`
 			Text          string                `json:"text"`
 		}
-		if decoder.Decode(&in) != nil || !core.ValidProjectName(in.Project) || !core.TaskProviders[in.Agent] ||
-			!validTaskHistoryFilter(in.Agent, in.Computer) || !core.ValidTaskModel(in.Model) || !core.ValidTaskAccess(in.Access) ||
+		if decoder.Decode(&in) != nil || !core.ValidProjectName(in.Project) || (!core.TaskProviders[in.Agent] && in.Agent != "openai") ||
+			!validTaskHistoryFilter("", in.Computer) || !core.ValidTaskModel(in.Model) || !core.ValidTaskAccess(in.Access) ||
 			in.OpID == "" || len(in.OpID) > 128 || strings.TrimSpace(in.Text) == "" || len(in.Text) > 4*core.MaxTaskText {
 			return control.Request{}, false
 		}
@@ -1013,11 +1046,17 @@ func decodeTaskMutation(path string, decoder *json.Decoder) (control.Request, bo
 		if len(in.Attachments) != 0 {
 			cmd = "task-owner-start-with-attachments"
 		}
+		if in.Harness != "" && in.Agent != "openai" {
+			return control.Request{}, false
+		}
 		if in.AgentComputer != "" {
-			if !core.IsAgentCLI(in.Agent) || !validTaskHistoryFilter(in.Agent, in.AgentComputer) {
+			if (!core.IsAgentCLI(in.Agent) && in.Agent != "openai") || !validTaskHistoryFilter("", in.AgentComputer) {
 				return control.Request{}, false
 			}
 			cmd = "task-owner-start-with-agent-host"
+		}
+		if in.Agent == "openai" || in.Agent == "codex" && in.AgentComputer == "" {
+			cmd = "task-owner-start-explicit"
 		}
 		if in.Sand3D {
 			if in.Agent != "local" || in.AgentComputer != "" || in.Model == "" {
@@ -1025,7 +1064,7 @@ func decodeTaskMutation(path string, decoder *json.Decoder) (control.Request, bo
 			}
 			cmd = "task-owner-start-sand3d"
 		}
-		return control.Request{Cmd: cmd, AgentComputer: in.AgentComputer, Access: in.Access, Project: in.Project, Computer: in.Computer, Provider: in.Agent, Model: in.Model, Confirmation: in.OpID, Text: in.Text, Attachments: in.Attachments}, true
+		return control.Request{Cmd: cmd, Harness: in.Harness, AgentComputer: in.AgentComputer, Access: in.Access, Project: in.Project, Computer: in.Computer, Provider: in.Agent, Model: in.Model, Confirmation: in.OpID, Text: in.Text, Attachments: in.Attachments}, true
 	case "/api/task-note-delete", "/api/task-note-steer":
 		var in struct {
 			Task string `json:"task"`

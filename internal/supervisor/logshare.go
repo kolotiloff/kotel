@@ -13,8 +13,7 @@ import (
 )
 
 // Giving this computer's log to the network (T-057, D-083). The client
-// answers other computers' requests only when the owner turned on
-// «Отдавать журнал по сети»; it sends the last lines of its newest
+// answers other computers' requests only for current personal peers; it sends the last lines of its newest
 // background log, at most maxLogBytes, with session ids, invitation codes,
 // keys and long tokens removed. Paths and task texts stay: they are what a
 // debugging coordinator needs.
@@ -23,7 +22,7 @@ const maxLogBytes = core.MaxLogText
 const omittedLogLine = "[слишком длинная строка журнала пропущена]\n"
 
 // logRefusedOff is the reply when the owner did not turn sharing on.
-const logRefusedOff = "the owner of that computer has not turned on «Отдавать журнал по сети» in «Разрешения»"
+const logRefusedOff = "journal access unavailable for this computer"
 
 // answerLogRequests answers the other computers' log requests.
 func (s *Supervisor) answerLogRequests(broker string) string {
@@ -40,7 +39,8 @@ func (s *Supervisor) answerLogRequests(broker string) string {
 	}
 	for _, r := range reqs {
 		text, refusal := "", logRefusedOff
-		if share {
+		n, paired := s.server.Network()
+		if share && paired && n.BrokerID == r.Broker && s.personalPeer(n, r.Peer) {
 			if t, err := logTail(s.root, r.Lines); err != nil {
 				refusal = err.Error()
 			} else {

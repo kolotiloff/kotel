@@ -8,8 +8,8 @@ import (
 
 func TestNetLogRequestAndReply(t *testing.T) {
 	p := newNetPair(t)
-	if on, err := p.b.st.NetLogShare(); err != nil || on {
-		t.Fatalf("log sharing must start off: %v %v", on, err)
+	if on, err := p.b.st.NetLogShare(); err != nil || !on {
+		t.Fatalf("personal log sharing must start on: %v %v", on, err)
 	}
 	if _, err := p.a.st.RequestNetLog("dev-x", 50); !errors.Is(err, ErrRejected) {
 		t.Fatalf("unknown computer: %v", err)

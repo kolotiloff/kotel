@@ -79,6 +79,10 @@ func TestAntigravityModelEffortSplit(t *testing.T) {
 	cases := []struct {
 		in, model, effort string
 	}{
+		{"gemini-helium-low", "gemini-helium", "low"},
+		{"gemini-helium-medium", "gemini-helium", "medium"},
+		{"gemini-helium-high", "gemini-helium", "high"},
+		{"gemini-helium-xhigh", "gemini-helium", "xhigh"},
 		{"gemini-4-hydrogen-low", "gemini-4-hydrogen", "low"},
 		{"gemini-4-hydrogen-xhigh", "gemini-4-hydrogen", "xhigh"},
 		{"gemini-4-carbon-medium", "gemini-4-carbon", "medium"},

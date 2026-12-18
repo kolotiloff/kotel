@@ -23,6 +23,7 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/journal"
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
+	"github.com/kolotiloff/agent-messenger/internal/modelcatalog"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
 )
 
@@ -202,9 +203,35 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 		defer s.server.NotifyPresence()
 	}
 	journal.Printf("run %s of %s: launching %s (model %q, %s run)", runID, task.ID, adapters.ProviderTitle(task.Provider), task.Model, run.Kind)
+	apiHost := task.OpenAIHost()
+	if apiHost != "" {
+		snap, e := s.store.LocalTaskLaunchSettings(task.ID)
+
+		ep := snap.Endpoint
+		model, _, _ := modelcatalog.Resolve("codex", task.Model)
+		if e != nil || !s.store.OpenAIEndpointMatches(task, snap) || ep.Engine != "openai" || ep.BaseURL != "" || ep.APIKey != "" || model != snap.EffectiveModel() {
+			s.runNotStarted(runID, task.ID, "Подключение OpenAI API изменилось или недоступно")
+			return
+		}
+		if apiHost != localagent.OpenAISelf {
+			s.modelProxy.verifiers.Add(1)
+			defer s.modelProxy.verifiers.Add(-1)
+			s.wakeModelProxy()
+		}
+		task.Provider = "local"
+	}
 	splitAgent := task.AgentHost()
-	if splitAgent != "" {
-		if !cloudaccess.Split(task.Provider, broker.IsTeamSource(splitAgent)) {
+	var teamLaunch string
+	if task.TeamProject() != "" {
+		var e error
+		teamLaunch, e = s.teamAgentLaunch(task)
+		if e != nil {
+			s.runNotStarted(runID, task.ID, e.Error())
+			return
+		}
+		task.Provider = "local"
+	} else if splitAgent != "" {
+		if !cloudaccess.Workspace(task.Provider, broker.IsTeamSource(splitAgent)) {
 			s.runNotStarted(runID, task.ID, "Сетевой агент недоступен")
 			return
 		}
@@ -218,7 +245,11 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 		if broker.IsTeamSource(splitAgent) {
 			route = splitAgent
 		}
-		if err != nil || !paired || snap.Endpoint.ID != localagent.FormatNetworkEndpointID(splitAgent, localagent.WorkspaceEndpoint(task.Provider, route)) || snap.Endpoint.Mode != localagent.EndpointModeNetworkProxy || snap.Agent.Harness != "kotel" || snap.Endpoint.Computer != splitAgent || snap.Endpoint.Engine != task.Provider || snap.EffectiveModel() != task.Model || snap.Endpoint.BaseURL != "" {
+		endpoint := localagent.WorkspaceEndpoint(task.Provider, route)
+		if cloudaccess.Native(task.Provider) {
+			endpoint = localagent.NativeEndpoint(task.Provider, route)
+		}
+		if err != nil || !paired || snap.Endpoint.ID != localagent.FormatNetworkEndpointID(splitAgent, endpoint) || snap.Endpoint.Mode != localagent.EndpointModeNetworkProxy || snap.Agent.Harness != "kotel" || snap.Endpoint.Computer != splitAgent || snap.Endpoint.Engine != task.Provider || snap.EffectiveModel() != task.Model || snap.Endpoint.BaseURL != "" {
 			s.runNotStarted(runID, task.ID, "Не удалось подтвердить компьютер агента")
 			return
 		}
@@ -250,7 +281,7 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 			spec.CoordinatorDB = machineDB
 		}
 	}
-	if splitAgent != "" {
+	if splitAgent != "" || apiHost != "" {
 		// The complete cloud selector is already frozen in the worker snapshot.
 		spec.Model = ""
 	}
@@ -284,6 +315,9 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 	cmd.Env = append(cmd.Env, adapters.WorkerRunVariable+"="+spec.RunID)
 	if task.Provider == "local" {
 		cmd.Args = append(cmd.Args, "--wait-session")
+		if teamLaunch != "" {
+			cmd.Env = append(cmd.Env, teamRunEnv+"="+teamLaunch)
+		}
 		_, release, prepErr := s.prepareManagedLocalTask(ctx, task.ID)
 		if prepErr != nil {
 			s.runNotStarted(runID, task.ID, prepErr.Error())

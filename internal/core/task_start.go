@@ -19,9 +19,11 @@ import (
 // repeated call with the same OpID returns the same task and launches nothing
 // new; the same OpID with different arguments is refused (D-022).
 type StartTaskRequest struct {
-	RequireSand3D                                  bool
-	AgentComputer                                  string
-	Project, OpID, Computer, Provider, Title, Text string
+	Harness                                           string // Optional OpenAI API override for this task only.
+	apiSource, apiFrom, apiRoute, apiTask, apiHarness string
+	RequireSand3D                                     bool
+	AgentComputer                                     string
+	Project, OpID, Computer, Provider, Title, Text    string
 	// Access is empty for the executor default, standard, or full within its policy.
 	Access string
 	// Sender metadata describe the assigning chat, independently of the worker.
@@ -95,10 +97,13 @@ func (s *Store) StartTask(r StartTaskRequest) (string, bool, error) {
 		if err != nil {
 			return err
 		}
+		if r.apiSource == computer {
+			r.apiSource = localagent.OpenAISelf
+		}
 		if r.Computer == "" {
 			r.Computer = computer
 		}
-		id, err = existingStartTask(tx, r)
+		id, err = existingStartTask(tx, tx, r)
 		if !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
@@ -106,7 +111,9 @@ func (s *Store) StartTask(r StartTaskRequest) (string, bool, error) {
 		if err != nil {
 			return err
 		}
-		if r.Computer != computer {
+		if teamProjectTarget(r.Computer) {
+			id, err = recordTeamProject(tx, tx, r, computer)
+		} else if r.Computer != computer {
 			id, err = startRemoteTask(tx, r)
 		} else {
 			id, err = startLocalTask(tx, r, computer, nil, false)
@@ -122,6 +129,26 @@ func ValidTaskAccess(access string) bool {
 }
 
 func normalizeStartTask(r StartTaskRequest) (StartTaskRequest, error) {
+	// "openai" is an explicit paid choice. Keep the stored provider for
+	// compatibility with existing task snapshots and continuation code.
+	if r.Harness != "" && (r.Provider != "openai" || !localagent.ValidAPIHarness(r.Harness)) {
+		return r, fmt.Errorf("%w: выберите доступный Harness для OpenAI API", ErrRejected)
+	}
+	if r.Provider == "openai" {
+		if strings.HasPrefix(r.Computer, "team-") || teamProjectTarget(r.Computer) || isChatCoordinatorRequest(r.Text) || r.Model == "" {
+			return r, ErrRejected
+		}
+		r.apiSource = r.AgentComputer
+		if r.apiSource == "" {
+			r.apiSource = r.Computer
+		}
+		if r.apiSource == "" || r.apiSource == "local" {
+			r.apiSource = localagent.OpenAISelf
+		} else if !netRef.MatchString(r.apiSource) || r.apiSource == localagent.OpenAISelf || teamProjectTarget(r.apiSource) || strings.HasPrefix(r.apiSource, "team-") {
+			return r, ErrRejected
+		}
+		r.Provider, r.AgentComputer = "codex", ""
+	}
 	if r.RequireSand3D && (!r.ByOwner || r.Provider != "local" || r.AgentComputer != "" || r.Model == "" || strings.HasPrefix(r.Computer, "team-") || isChatCoordinatorRequest(r.Text)) {
 		return r, ErrRejected
 	}
@@ -155,15 +182,37 @@ func normalizeStartTask(r StartTaskRequest) (StartTaskRequest, error) {
 	return r, nil
 }
 
-func existingStartTask(tx *sql.Tx, r StartTaskRequest) (string, error) {
+func existingStartTask(tx, common *sql.Tx, r StartTaskRequest) (string, error) {
 	var id string
 	var old struct{ computer, provider, title, text, model, lock, sender, access, cli string }
 	err := tx.QueryRow(`SELECT id,computer,provider,title,text,COALESCE(model,''),resource,COALESCE(sender_agent,''),requested_access,cli_path FROM tasks WHERE project=? AND op_id=?`, r.Project, r.OpID).Scan(&id, &old.computer, &old.provider, &old.title, &old.text, &old.model, &old.lock, &old.sender, &old.access, &old.cli)
 	if err != nil {
 		return id, err
 	}
-	if (Task{Provider: old.provider, CLI: old.cli}).AgentHost() != r.AgentComputer || old.access != r.Access || old.computer != r.Computer || old.provider != r.Provider || old.text != r.Text || old.title != taskTitle(r.Title, r.Text) || old.model != r.Model || old.lock != r.Lock || (old.sender == AudienceOwner) != r.ByOwner {
+	stored := Task{Provider: old.provider, CLI: old.cli}
+	if peer := stored.TeamProject(); peer != "" {
+		old.computer = peer
+	}
+	if stored.OpenAIHost() != r.apiSource || stored.AgentHost() != r.AgentComputer || old.access != r.Access || old.computer != r.Computer || old.provider != r.Provider || old.text != r.Text || old.title != taskTitle(r.Title, r.Text) || old.model != r.Model || old.lock != r.Lock || (old.sender == AudienceOwner) != r.ByOwner {
 		return id, fmt.Errorf("%w: this operation id was used for a different task", ErrRejected)
+	}
+	if r.Harness != "" {
+		// Sender-side remote tasks keep the selected harness in the binding.
+		// Local tasks freeze it in the snapshot in the common store.
+		var selected string
+		if strings.Count(old.cli, "/") == 2 {
+			selected = old.cli[strings.LastIndex(old.cli, "/")+1:]
+		} else {
+			if err := common.QueryRow("SELECT json_extract(snapshot_json,'$.agent.harness') FROM task_local_snapshots WHERE task_id=?", id).Scan(&selected); err != nil {
+				if errors.Is(err, sql.ErrNoRows) {
+					return id, fmt.Errorf("%w: missing API task snapshot", ErrRejected)
+				}
+				return id, err
+			}
+		}
+		if selected != r.Harness {
+			return id, fmt.Errorf("%w: this operation id was used with a different harness", ErrRejected)
+		}
 	}
 	files, err := getTaskAttachments(tx, id)
 	if err != nil {
@@ -228,10 +277,50 @@ func prepareLocalTask(tx *sql.Tx, r StartTaskRequest, computer string, fromNetwo
 	if r.AgentComputer != "" {
 		return workspaceAgent(tx, r, computer, cfg, fromNetwork)
 	}
+	if r.apiFrom != "" || r.apiSource != "" {
+		if r.Provider != "codex" || r.teamCheckout != "" {
+			return cfg, ErrRejected
+		}
+		cfg.agent = ComputerAgent{Provider: "codex", Profile: adapters.ProfileWorker}
+		if err := bindOpenAI(tx, r, &cfg, fromNetwork); err != nil {
+			return cfg, err
+		}
+		cfg.fullAccess = r.Access != "standard"
+		if cfg.fullAccess && fromNetwork {
+			allow, e := netFullAccess(tx)
+			if e != nil {
+				return cfg, e
+			}
+			cfg.fullAccess = allow
+		}
+		if !cfg.fullAccess && cfg.localSnap.Agent.Harness != "kotel" {
+			return cfg, fmt.Errorf("%w: для ограниченного доступа выберите Kotel Harness", ErrRejected)
+		}
+		return cfg, nil
+	}
 	var models string
 	var fullAccess int
 	var paused int
 	if err := tx.QueryRow(`SELECT cli_path,environment,profile,models,full_access,paused FROM computer_agents WHERE computer=? AND provider=?`, computer, r.Provider).Scan(&cfg.agent.CLI, &cfg.agent.Environment, &cfg.agent.Profile, &models, &fullAccess, &paused); err != nil {
+		if errors.Is(err, sql.ErrNoRows) && r.Provider == "local" && strings.HasPrefix(r.Model, "la-run-net-") {
+			// Only a verified task-only network choice may run without a
+			// local registration. Honor a task-specific restriction.
+			id, effort := localagent.ParseAgentEffortSelector(r.Model)
+			snap, e := networkSnapshot(tx, id, effort)
+			if e != nil {
+				return cfg, e
+			}
+			if snap.Agent.Harness != "kotel" || r.RequireSand3D && !localagent.IsDustModel(snap.EffectiveModel()) {
+				return cfg, ErrRejected
+			}
+			cfg.agent = ComputerAgent{Provider: "local", CLI: "local-worker", Profile: adapters.ProfileWorker}
+			cfg.localSnap = &snap
+			cfg.fullAccess = r.Access != "standard"
+			if fromNetwork && cfg.fullAccess {
+				cfg.fullAccess, e = netFullAccess(tx)
+			}
+			return cfg, e
+		}
 		if errors.Is(err, sql.ErrNoRows) {
 			return cfg, fmt.Errorf("%w: agent %s is not set up on this computer", ErrRejected, adapters.ProviderTitle(r.Provider))
 		}
@@ -261,12 +350,16 @@ func prepareLocalTask(tx *sql.Tx, r StartTaskRequest, computer string, fromNetwo
 			return cfg, fmt.Errorf("%w: выберите модель Dust и встроенный Harness заново", ErrRejected)
 		}
 		cfg.localSnap = &snap
-	} else if coordinatorModel {
+
+	}
+	if cfg.localSnap == nil && coordinatorModel {
 		if _, _, err := modelcatalog.Resolve(r.Provider, r.Model); err != nil {
 			return cfg, fmt.Errorf("%w: %v", ErrRejected, err)
 		}
-	} else if err := modelAllowed(r.Provider, r.Model, splitModels(models)); err != nil {
-		return cfg, err
+	} else if cfg.localSnap == nil {
+		if err := modelAllowed(r.Provider, r.Model, splitModels(models)); err != nil {
+			return cfg, err
+		}
 	}
 	cfg.fullAccess = fullAccess != 0 && r.Access != "standard"
 	if cfg.fullAccess && fromNetwork {
@@ -308,6 +401,10 @@ func recordLocalTask(tx *sql.Tx, snapshotTx *sql.Tx, r StartTaskRequest, compute
 		}
 	}
 	if cfg.localSnap != nil {
+		if r.apiSource != "" && r.apiSource != localagent.OpenAISelf {
+			cfg.localSnap.Endpoint.ID += "-proof-" + id
+			cfg.localSnap.Agent.EndpointID = cfg.localSnap.Endpoint.ID
+		}
 		if err := saveTaskLocalSnapshotTx(snapshotTx, id, *cfg.localSnap); err != nil {
 			return "", err
 		}

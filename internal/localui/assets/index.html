@@ -111,7 +111,7 @@
     </div>
   </div>
 </section>
-<nav class="am-tabs" aria-label="Разделы"><button id="settings-general" class="am-tab" type="button" data-tab="settings" aria-pressed="false" hidden>Общие</button><button class="am-tab" data-tab="tasks" aria-pressed="true">Задачи</button><button class="am-tab" data-tab="project" aria-pressed="false">Проекты</button><button class="am-tab" data-tab="server" aria-pressed="false">Компьютеры</button><button class="am-tab" data-tab="agents" aria-pressed="false">Агенты</button><button class="am-tab" type="button" data-tab="models" aria-pressed="false">Модели</button><button class="am-tab" type="button" data-tab="permissions" aria-pressed="false">Разрешения</button><button class="am-tab" data-tab="datasets" aria-pressed="false">Бенчмарки</button><button class="am-tab" data-tab="stats" aria-pressed="false">Статистика</button><button id="list-toggle" class="am-panel-toggle am-icon-btn am-chrome-icon" type="button" aria-label="Скрыть список задач" title="Скрыть список задач" aria-expanded="true" aria-controls="task-panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="am-panel-pane" d="M15 4h3a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-3z"/><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg></button></nav>
+<nav class="am-tabs" aria-label="Разделы"><button id="settings-general" class="am-tab" type="button" data-tab="settings" aria-pressed="false" hidden>Общие</button><button class="am-tab" data-tab="tasks" aria-pressed="true">Задачи</button><button class="am-tab" data-tab="project" aria-pressed="false">Проекты</button><button class="am-tab" data-tab="server" aria-pressed="false">Компьютеры</button><button class="am-tab" data-tab="agents" aria-pressed="false">Агенты</button><button class="am-tab" type="button" data-tab="models" aria-pressed="false">Модели</button><button class="am-tab" type="button" data-tab="harness" aria-pressed="false">Harness</button><button class="am-tab" type="button" data-tab="permissions" aria-pressed="false">Разрешения</button><button class="am-tab" data-tab="datasets" aria-pressed="false">Бенчмарки</button><button class="am-tab" data-tab="stats" aria-pressed="false">Статистика</button><button id="list-toggle" class="am-panel-toggle am-icon-btn am-chrome-icon" type="button" aria-label="Скрыть список задач" title="Скрыть список задач" aria-expanded="true" aria-controls="task-panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="am-panel-pane" d="M15 4h3a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-3z"/><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg></button></nav>
 <section data-screen="settings" id="settings-page" class="am-screen" aria-label="Настройки программы" hidden></section>
 <section data-screen="tasks" class="am-screen"><div class="am-chat-layout" id="task-layout"><div class="am-chat"><div class="am-chat-head" id="task-head"></div><div class="am-chat-body"><div class="am-thread" id="thread" role="region" aria-label="Задача" tabindex="0" aria-live="polite"><p class="am-muted">Подключаемся к локальному клиенту…</p></div><button id="to-bottom" class="am-to-bottom" type="button" aria-label="Вниз, к новым сообщениям" hidden><span class="am-to-bottom-text">Новые сообщения</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v13"/><path d="M6 12l6 6 6-6"/></svg></button><div class="am-chat-footer"><div id="toasts" class="am-toasts" role="alert" hidden></div><div id="lost-bar" class="am-lost-bar" hidden><p id="lost-text" class="am-small am-muted"></p><button id="lost-close" type="button">Закрыть</button></div><form class="am-compose" id="task-draft" hidden>
   <label for="task-draft-text">Описание новой задачи</label>
@@ -210,17 +210,20 @@
       <h3 id="permissions-local-title" class="am-settings-card-title">На этом компьютере</h3>
       <div class="am-setting-row"><div class="am-access-text"><p id="access-title" class="am-access-title">Полный доступ для агентов</p><p class="am-access-note">Разрешает агентам этого компьютера работать с файлами и сетью без подтверждения.</p></div><button id="access-toggle" class="am-switch" type="button" role="switch" aria-checked="false" aria-labelledby="access-title"></button></div>
     </section>
-    <section id="permissions-network" class="am-card" aria-labelledby="permissions-network-title">
-      <h3 id="permissions-network-title" class="am-settings-card-title">Моя сеть</h3>
-      <div class="am-setting-row"><div class="am-access-text"><p id="accept-title" class="am-access-title">Принимать задачи других компьютеров</p><p class="am-access-note">Координаторы других компьютеров сети смогут запускать здесь исполнителей. Задача выполняется в папке проекта с тем же именем на этом компьютере.</p></div><button id="accept-toggle" class="am-switch" type="button" role="switch" aria-checked="false" aria-labelledby="accept-title"></button></div>
-      <div class="am-setting-row"><div class="am-access-text"><p id="net-full-title" class="am-access-title">Полный доступ для задач из сети</p><p class="am-access-note">Если выключить, задачи с других компьютеров всегда выполняются с ограничениями.</p></div><button id="net-full-toggle" class="am-switch" type="button" role="switch" aria-checked="true" aria-labelledby="net-full-title"></button></div>
-      <div class="am-setting-row" hidden><div class="am-access-text"><p id="share-agents-title" class="am-access-title">Делиться облачными агентами</p><p id="share-agents-note" class="am-access-note"></p></div><button id="share-agents-toggle" class="am-switch" type="button" role="switch" aria-checked="false" aria-labelledby="share-agents-title" aria-describedby="share-agents-note"></button></div>
-      <div class="am-setting-row"><div class="am-access-text"><p id="log-share-title" class="am-access-title">Отдавать журнал по сети</p><p class="am-access-note">Координаторы других компьютеров сети смогут прочитать конец журнала программы на этом компьютере, чтобы разобраться с ошибкой. Идентификаторы сессий, коды и ключи из него убираются.</p></div><button id="log-share-toggle" class="am-switch" type="button" role="switch" aria-checked="false" aria-labelledby="log-share-title"></button></div>
-      <p id="accept-status" class="am-small am-form-status" role="status" aria-live="polite"></p>
-    </section>
-    <section id="permissions-team" class="am-card" aria-labelledby="permissions-team-title" hidden>
+    <section id="permissions-team" class="am-card" aria-labelledby="permissions-team-title">
       <h3 id="permissions-team-title" class="am-settings-card-title" data-i18n-context="team">Команда</h3>
-      <div class="am-setting-row"><div class="am-access-text"><p id="share-team-title" class="am-access-title">Делиться облачными агентами</p><p id="share-team-note" class="am-access-note">Участники команды смогут использовать облачные аккаунты и их лимиты. Файлы и команды остаются на компьютере проекта. Доступ к локальным моделям задаётся в разделе «Модели».</p></div><button id="share-team-toggle" class="am-switch" type="button" role="switch" aria-checked="false" aria-labelledby="share-team-title" aria-describedby="share-team-note"></button></div>
+      <div class="am-setting-row">
+        <label class="am-access-text" for="team-project-policy"><span class="am-access-title">Задачи от команды</span><span class="am-access-note">Участники команды смогут читать и изменять файлы проектов на этом компьютере.</span></label>
+        <select id="team-project-policy" disabled>
+          <option value="deny">Не разрешать</option>
+          <option value="ask" selected>Спрашивать каждый раз</option>
+          <option value="allow">Всегда разрешать</option>
+        </select>
+      </div>
+      <div class="am-setting-row"><div class="am-access-text"><p id="team-local-title" class="am-access-title">Делиться локальными моделями</p><p id="team-local-note" class="am-access-note">Участники команды смогут использовать локальные модели этого компьютера.</p></div><button id="team-local-toggle" class="am-switch" type="button" role="switch" aria-checked="false" aria-labelledby="team-local-title" aria-describedby="team-local-note" disabled></button></div>
+      <div class="am-setting-row"><div class="am-access-text"><p id="team-api-title" class="am-access-title">Делиться моделями по API</p><p id="team-api-note" class="am-access-note">Участники команды смогут использовать модели через API-подключения этого компьютера.</p></div><button id="team-api-toggle" class="am-switch" type="button" role="switch" aria-checked="false" aria-labelledby="team-api-title" aria-describedby="team-api-note" disabled></button></div>
+      <p id="team-sharing-status" class="am-small am-form-status am-muted" hidden></p>
+      <p id="accept-status" class="am-small am-form-status" role="status" aria-live="polite"></p>
     </section>
   </div>
 </section>
@@ -236,7 +239,11 @@
 <div id="agents" class="am-cards"></div>
 </section>
 <section data-screen="models" class="am-screen" hidden><h2 id="models-settings-title">Модели</h2>
-<div id="local-agents-section" class="am-local-section">
+<div class="am-segmented-tabs am-model-sources" role="tablist" aria-label="Источник модели">
+  <button id="models-local" type="button" role="tab" aria-selected="true" aria-controls="local-agents-section">Локальные</button>
+  <button id="models-api" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="api-models-section">API-ключи</button>
+</div>
+<div id="local-agents-section" class="am-local-section" role="tabpanel" aria-labelledby="models-local">
   <section id="local-endpoints-roster" class="am-agent-roster am-settings-roster" aria-labelledby="local-models-title">
     <h3 id="local-models-title" class="am-settings-card-title am-local-roster-title">
       <span>Модели</span>
@@ -250,6 +257,18 @@
     </h3>
     <div id="local-engines-list"></div>
   </section>
+</div>
+<div id="api-models-section" class="am-local-section" role="tabpanel" aria-labelledby="models-api" hidden>
+  <section id="api-endpoints-roster" class="am-agent-roster am-settings-roster" aria-labelledby="api-endpoints-title">
+    <h3 id="api-endpoints-title" class="am-settings-card-title am-local-roster-title">
+      <span>API-ключи</span>
+      <button id="api-endpoint-add" class="am-icon-btn am-card-icon" type="button" aria-label="Добавить подключение" title="Добавить подключение"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></button>
+    </h3>
+  </section>
+</div>
+</section>
+<section data-screen="harness" class="am-screen" hidden><h2>Harness</h2>
+<div class="am-local-section">
   <section id="local-harness-roster" class="am-settings-roster" aria-labelledby="local-harness-title">
     <h3 id="local-harness-title" class="am-settings-card-title am-local-roster-title">
       <span>Harness</span>
@@ -560,10 +579,25 @@
     <div class="am-agent-settings-rows am-local-settings-rows">
       <div class="am-setting-row">
         <label class="am-access-text" for="local-ep-name">Название</label>
-        <input id="local-ep-name" type="text" maxlength="64" autocomplete="off" placeholder="Например, Qwen3 4B или RTX 4090 Qwen4">
+        <input id="local-ep-name" type="text" maxlength="64" autocomplete="off" placeholder="Например, Qwen3 4B">
       </div>
+      <div id="local-ep-remote-fields" class="am-local-mode-rows" hidden>
+        <div class="am-setting-row">
+          <label class="am-access-text" for="local-ep-url">Адрес API</label>
+          <input id="local-ep-url" type="url" autocomplete="off" spellcheck="false" placeholder="https://example.com/v1">
+        </div>
+        <div class="am-setting-row">
+          <label class="am-access-text" for="local-ep-key">API-ключ</label>
+          <input id="local-ep-key" type="password" autocomplete="off" spellcheck="false" placeholder="Если сервис требует ключ">
+        </div>
+        <div class="am-setting-row">
+          <label class="am-access-text" for="local-ep-model">Модель</label>
+          <input id="local-ep-model" type="text" autocomplete="off" spellcheck="false" placeholder="ID модели на сервере">
+        </div>
+      </div>
+      <button id="api-advanced" type="button" aria-expanded="false" hidden>Дополнительно</button>
       <div id="local-ep-launch-row" class="am-setting-row" hidden>
-        <span class="am-access-text">Параметры запуска</span>
+        <span class="am-access-text">Harness по умолчанию</span>
         <div class="am-actions"><button id="local-launch-settings" type="button" aria-haspopup="dialog" aria-label="Параметры запуска">Изменить</button></div>
       </div>
       <div id="local-ep-engine-row" class="am-setting-row">
@@ -620,11 +654,13 @@
           <option value="all">Моя сеть и команда</option>
         </select>
       </div>
-      <div class="am-setting-row">
-        <span class="am-access-text" id="local-ep-mode-label">Подключение</span>
-        <div class="am-segmented-tabs" role="tablist" aria-labelledby="local-ep-mode-label">
-          <button id="local-ep-tab-managed" type="button" role="tab" aria-selected="true">Файл на этом ПК</button>
-          <button id="local-ep-tab-remote" type="button" role="tab" aria-selected="false" tabindex="-1">Внешний сервер</button>
+      <div id="api-tools" hidden>
+        <div class="am-setting-row">
+          <div class="am-access-text">
+            <span id="local-ep-text-tools-label">Текстовый разбор tool_call</span>
+            <p class="am-access-note">Включайте, если сервер отдаёт вызовы инструментов текстом</p>
+          </div>
+          <button id="local-ep-text-tools" class="am-switch" type="button" role="switch" aria-checked="false" aria-labelledby="local-ep-text-tools-label"></button>
         </div>
       </div>
       <div id="local-ep-managed-fields" class="am-local-mode-rows">
@@ -638,27 +674,6 @@
             <p class="am-access-note">Необязательно, передаются движку при запуске</p>
           </div>
           <input id="local-ep-extra-args" type="text" maxlength="512" autocomplete="off" spellcheck="false" placeholder="Например, -ctk q4_0 -ctv q4_0">
-        </div>
-      </div>
-      <div id="local-ep-remote-fields" class="am-local-mode-rows" hidden>
-        <div class="am-setting-row">
-          <label class="am-access-text" for="local-ep-url">Адрес API</label>
-          <input id="local-ep-url" type="url" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:8080">
-        </div>
-        <div class="am-setting-row">
-          <label class="am-access-text" for="local-ep-key">API-ключ</label>
-          <input id="local-ep-key" type="password" autocomplete="off" spellcheck="false" placeholder="Необязательно">
-        </div>
-        <div class="am-setting-row">
-          <label class="am-access-text" for="local-ep-model">Модель</label>
-          <input id="local-ep-model" type="text" autocomplete="off" spellcheck="false" placeholder="Определяется автоматически с сервера">
-        </div>
-        <div class="am-setting-row">
-          <div class="am-access-text">
-            <span id="local-ep-text-tools-label">Текстовый разбор tool_call</span>
-            <p class="am-access-note">Включайте, если сервер отдаёт вызовы инструментов текстом</p>
-          </div>
-          <button id="local-ep-text-tools" class="am-switch" type="button" role="switch" aria-checked="false" aria-labelledby="local-ep-text-tools-label"></button>
         </div>
       </div>
     </div>
@@ -721,46 +736,12 @@
         <span id="local-ag-model-name"></span>
       </div>
       <div class="am-setting-row">
-        <div class="am-access-text"><label for="local-ag-harness">Harness</label><p id="local-harness-note" class="am-access-note" hidden>Внешний harness использует свои инструменты. Требуется полный доступ.</p></div>
+        <div class="am-access-text"><label for="local-ag-harness">Harness по умолчанию</label><p id="local-harness-note" class="am-access-note" hidden>Внешний harness использует свои инструменты. Требуется полный доступ.</p></div>
         <select id="local-ag-harness"><option value="kotel">Kotel Harness</option></select>
       </div>
       <div class="am-setting-row">
         <label class="am-access-text" for="local-ag-enabled">Доступно в чате</label>
         <button type="button" id="local-ag-enabled" class="am-switch" role="switch" aria-checked="true"></button>
-      </div>
-      <div id="local-ag-level-row" class="am-setting-row" hidden>
-        <label class="am-access-text" for="local-ag-level">Рассуждение модели</label>
-        <select id="local-ag-level"></select>
-      </div>
-      <div class="am-setting-row" data-kotel-harness>
-        <div class="am-access-text">
-          <label for="local-ag-steps">Максимум шагов</label>
-          <p class="am-access-note">Оставьте поле пустым, чтобы работать без лимита</p>
-        </div>
-        <input id="local-ag-steps" type="number" min="1" max="1000000" step="1" placeholder="Без лимита">
-      </div>
-      <div class="am-setting-row" data-kotel-harness>
-        <label class="am-access-text" for="local-ag-timeout">Время на команду, с</label>
-        <input id="local-ag-timeout" type="number" min="1" max="86400" step="1" required>
-      </div>
-      <div class="am-setting-row" data-kotel-harness>
-        <div class="am-access-text">
-          <label for="local-ag-checks">После правок</label>
-          <p class="am-access-note">Напомнить агенту</p>
-        </div>
-        <select id="local-ag-checks">
-          <option value="none">Без напоминаний</option>
-          <option value="tests">Запустить тесты</option>
-          <option value="diff">Проверить изменения</option>
-          <option value="both">Тесты и проверка изменений</option>
-        </select>
-      </div>
-      <div class="am-setting-row am-local-row-top">
-        <div class="am-access-text">
-          <label for="local-ag-instructions">Инструкции</label>
-          <p class="am-access-note">Необязательно</p>
-        </div>
-        <textarea id="local-ag-instructions" rows="3" maxlength="2000" placeholder="Например, отвечай кратко и всегда проверяй diff перед отчётом"></textarea>
       </div>
     </div>
   </div>

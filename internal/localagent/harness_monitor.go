@@ -354,6 +354,9 @@ func (m *harnessMonitor) decodeStream(source io.Reader, started time.Time, step 
 
 func (m *harnessMonitor) start(ctx context.Context, ep *EndpointConfig) (func(), error) {
 	paired := ep.Mode == EndpointModeNetworkProxy
+	_, routeID, network := ParseNetworkEndpointID(ep.ID)
+	openAI := paired && network && strings.HasPrefix(routeID, OpenAIEndpoint) && ep.Engine == "openai"
+	model, effort := ep.Model, ep.ReasoningLevels
 	ready := time.Now()
 	upstream := NewOpenAIClient(*ep)
 	var key [24]byte
@@ -395,6 +398,13 @@ func (m *harnessMonitor) start(ctx context.Context, ep *EndpointConfig) (func(),
 			raw, err := pairedHarnessBody(r.Body, id)
 			if err != nil {
 				http.Error(w, "invalid model request", http.StatusBadRequest)
+				return
+			}
+			body, length = bytes.NewReader(raw), int64(len(raw))
+		} else if openAI {
+			raw, err := openAIHarnessBody(body, model, effort, m.adapter.responses)
+			if err != nil {
+				http.Error(w, "invalid OpenAI request", 400)
 				return
 			}
 			body, length = bytes.NewReader(raw), int64(len(raw))

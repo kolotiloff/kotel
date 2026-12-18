@@ -17,6 +17,7 @@ import (
 
 // AgentSummary is one agent of a computer as list_agents shows it.
 type AgentSummary struct {
+	DefaultHarness  string   `json:"default_harness,omitempty"`
 	SplitWorkspace  bool     `json:"split_workspace,omitempty"`
 	WorkspaceModels []string `json:"workspace_models,omitempty"`
 	AgentName       string   `json:"agent_name,omitempty"`
@@ -97,7 +98,8 @@ type ComputerSummary struct {
 // computer that is only known when it answers.
 func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 	var c ComputerSummary
-	var catalog map[string][]string
+	var catalog, apiModels map[string][]string
+	defaults := map[string]string{}
 	type agentOnComputer struct{ computer, agent string }
 	activity := map[agentOnComputer]AgentSummary{}
 	err := s.tx(func(tx *sql.Tx) error {
@@ -110,6 +112,10 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 			return err
 		}
 		catalog, err = coordinatorModelLists(tx, computer)
+		if err != nil {
+			return err
+		}
+		apiModels, err = openAIChoices(tx, catalog["codex"], defaults)
 		if err != nil {
 			return err
 		}
@@ -139,11 +145,11 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 		if err != nil {
 			return err
 		}
-		query := `SELECT computer,provider,COUNT(CASE WHEN state='running' THEN 1 END),
+		query := `SELECT computer,CASE WHEN provider='codex' AND cli_path GLOB ? THEN 'openai' ELSE provider END,COUNT(CASE WHEN state='running' THEN 1 END),
  COUNT(CASE WHEN state IN ('waiting_coordinator','waiting_owner') THEN 1 END)
  FROM tasks WHERE project=? AND state IN ('running','waiting_coordinator','waiting_owner')
- AND (remote_peer IS NULL OR remote_broker=?) GROUP BY computer,provider`
-		if err := s.visitProjectTaskRows(tx, project, query, []any{project, broker}, func(rows *sql.Rows) error {
+ AND (remote_peer IS NULL OR remote_broker=?) GROUP BY 1,2`
+		if err := s.visitProjectTaskRows(tx, project, query, []any{apiBinding + "*", project, broker}, func(rows *sql.Rows) error {
 			for rows.Next() {
 				var key agentOnComputer
 				var counts AgentSummary
@@ -213,6 +219,15 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 	} else if b.Waiting > 0 && time.Duration(b.OldestAge)*time.Second >= OutboxDelayedAfter {
 		c.OutboxDelayed = b.OldestAge / 60
 	}
+	addAPI := func(c *ComputerSummary, host string) {
+		a := activity[agentOnComputer{c.Computer, "openai"}]
+		a.Agent, a.Models = "openai", apiModels[host]
+		a.DefaultHarness = defaults[host]
+		if len(a.Models) > 0 || a.Running+a.Waiting > 0 {
+			c.Agents = append(c.Agents, a)
+		}
+	}
+	addAPI(&c, "local")
 	list := []ComputerSummary{c}
 	peers, err := s.NetPeers()
 	if err != nil {
@@ -229,7 +244,7 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 			accept := r.Accept
 			o.AcceptsTasks, o.HasProject = &accept, &has
 			o.LauncherDisabled = o.Online && r.LauncherDisabled
-			o.WorkspaceTools = r.WorkspaceTools && len(cloudaccess.PersonalProviders()) > 0
+			o.WorkspaceTools = r.WorkspaceTools && (len(cloudaccess.NativeProviders) == 0 || r.NativeTools) && len(cloudaccess.PersonalProviders()) > 0
 			switch {
 			case o.LauncherDisabled:
 				o.Note = "task launching is disabled on this computer: queued tasks cannot start while it stays disabled"
@@ -254,13 +269,14 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 			}
 			counts := activity[agentOnComputer{p.ID, a.Agent}]
 			as := AgentSummary{Agent: a.Agent, Running: counts.Running, Waiting: counts.Waiting, Models: models, Limit: limitView(a.Limit, time.Now())}
-			if cloudaccess.Split(a.Agent, false) && a.SplitWorkspace && a.Authenticated && o.Online && !o.UpdatePending && p.Ready != nil && p.Ready.Accept && !p.Ready.LauncherDisabled {
+			if cloudaccess.Workspace(a.Agent, false) && (!cloudaccess.Native(a.Agent) || p.Ready != nil && p.Ready.NativeTools) && a.SplitWorkspace && a.Authenticated && o.Online && !o.UpdatePending && p.Ready != nil && p.Ready.Accept && !p.Ready.LauncherDisabled {
 				as.SplitWorkspace = true
 				as.WorkspaceModels = a.Models
 			}
 			as.explain()
 			o.Agents = append(o.Agents, as)
 		}
+		addAPI(&o, p.ID)
 		if p.Ready == nil {
 			o.Note = "it runs an older version of Kotel that does not say whether it takes tasks or has this project's folder; a task there fails with its reason if not. Its folder path is never shown here."
 		}
