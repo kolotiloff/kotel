@@ -2394,3 +2394,9 @@ The corrected system library requires Go 1.25.0 to compile. Raise the pinned com
 For text tasks the built-in worker binds the session, checks journal recovery and reads the current authorized description. It sends only the fixed system message and one Sand3D generation request. Continuations describe a new object in full. Project instructions, previous code, tool schemas and reasoning settings stay out of the request. Explicit external routes cannot silently switch harness. The settings probe uses a cube description and makes no tool-support claim.
 
 Return code to the owner or report it to the coordinator as text. Never interpret it as a tool call or execute it. Image inputs and rendering are separate work. The specialized mode does not change the agent benchmark protocol.
+
+## D-543 — Treat Dust photo references as one independent generation (T-519)
+
+2026-12-17. Follow the [Dust input format](https://huggingface.co/Sandflow/dust-research-v1-9b#inputs). Each request has either a full description or one to four ordered photos of the same object. The limit applies to views per request. The composer prepares white-backed JPEG copies within the existing task transport budget. It keeps originals on the sending device and blocks captions. The worker validates current attachments, excludes earlier turns and puts image data only in the inference payload. Existing task attachment storage rules still apply.
+
+At managed llama.cpp startup, look beside matching Dust weights for a nonempty projector of the same release and parameter count. Prefer BF16 then Q8_0. Explicit projector options take precedence. Never download files, restart an active server or retry a rejected image as text automatically. Photo support requires a compatible projector loaded on the model host.

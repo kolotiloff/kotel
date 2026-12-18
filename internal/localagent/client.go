@@ -17,7 +17,7 @@ import (
 
 // ChatRequest is one turn sent to an OpenAI-compatible chat completions server.
 type ChatRequest struct {
-	Image           []byte    `json:"-"`
+	Images          [][]byte  `json:"-"`
 	Model           string    `json:"model"`
 	Messages        []Message `json:"messages"`
 	Tools           []ToolDef `json:"tools,omitempty"`

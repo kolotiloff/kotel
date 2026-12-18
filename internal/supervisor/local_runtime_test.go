@@ -232,3 +232,48 @@ func TestLocalEngineReportedLevels(t *testing.T) {
 		}
 	}
 }
+
+func TestDustProjectorPairing(t *testing.T) {
+	dir := t.TempDir()
+	ep := localagent.EndpointConfig{Engine: localagent.EngineLlamaCpp, Model: "dust-research-v1-9b.BF16", ModelPath: filepath.Join(dir, "dust-research-v1-9b.BF16.gguf")}
+	write := func(name string) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("GGUF"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	check := func(want string) {
+		t.Helper()
+		args := buildEngineArgs(ep, 5000)
+		var matches []string
+		for i, flag := range args {
+			if flag == "--mmproj" {
+				matches = append(matches, args[i+1])
+			}
+		}
+		if len(matches) > 1 || strings.Join(matches, "") != want {
+			t.Fatalf("got %v, want %q", matches, want)
+		}
+	}
+	write("dust-research-v1-4b.mmproj-bf16.gguf")
+	write("mmproj.gguf")
+	check("")
+	q := write("dust-research-v1-9b.mmproj-q8_0.gguf")
+	check(q)
+	bf := write("dust-research-v1-9b.mmproj-bf16.gguf")
+	check(bf)
+	ep.ExtraArgs = "--no-mmproj-offload"
+	check(bf)
+	ep.ExtraArgs = "--mmproj=custom.gguf"
+	check("")
+	ep.ExtraArgs = "--mmproj custom.gguf"
+	check("custom.gguf")
+	ep.ExtraArgs = "--no-mmproj"
+	check("")
+	ep.ExtraArgs = ""
+	ep.Model = "dust-research-v1-4b"
+	check("")
+	ep.Model = "ordinary-model"
+	check("")
+}

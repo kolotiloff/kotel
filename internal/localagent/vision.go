@@ -17,7 +17,7 @@ import (
 // Only the transport sees the attachment. Do not copy it into the chat journal,
 // tool arguments, or context summarization requests.
 func chatPayload(req ChatRequest) ([]byte, error) {
-	if len(req.Image) == 0 {
+	if len(req.Images) == 0 {
 		return json.Marshal(req)
 	}
 	messages := make([]any, len(req.Messages))
@@ -25,11 +25,15 @@ func chatPayload(req ChatRequest) ([]byte, error) {
 	for i, m := range req.Messages {
 		messages[i] = m
 		if !attached && m.Role == "user" {
-			url := "data:" + http.DetectContentType(req.Image) + ";base64," + base64.StdEncoding.EncodeToString(req.Image)
-			messages[i] = map[string]any{"role": m.Role, "content": []any{
-				map[string]string{"type": "text", "text": m.Content},
-				map[string]any{"type": "image_url", "image_url": map[string]string{"url": url}},
-			}}
+			parts := []any{map[string]string{"type": "text", "text": m.Content}}
+			for index, photo := range req.Images {
+				if index > 0 {
+					parts = append(parts, map[string]string{"type": "text", "text": "\n"})
+				}
+				url := "data:" + http.DetectContentType(photo) + ";base64," + base64.StdEncoding.EncodeToString(photo)
+				parts = append(parts, map[string]any{"type": "image_url", "image_url": map[string]string{"url": url}})
+			}
+			messages[i] = map[string]any{"role": m.Role, "content": parts}
 			attached = true
 		}
 	}
@@ -68,6 +72,6 @@ func CheckVision(ctx context.Context, c LLMClient, model string) bool {
 	if png.Encode(&buf, picture) != nil {
 		return false
 	}
-	result, err := c.StreamChat(ctx, ChatRequest{Model: model, Image: buf.Bytes(), Messages: []Message{{Role: "user", Content: "Read the four squares from left to right. Reply with four letters only. Use R for red, G for green, B for blue, Y for yellow. Repeats are allowed."}}}, StreamCallbacks{})
+	result, err := c.StreamChat(ctx, ChatRequest{Model: model, Images: [][]byte{buf.Bytes()}, Messages: []Message{{Role: "user", Content: "Read the four squares from left to right. Reply with four letters only. Use R for red, G for green, B for blue, Y for yellow. Repeats are allowed."}}}, StreamCallbacks{})
 	return err == nil && strings.Join(strings.Fields(strings.ToUpper(result.Text)), "") == expected
 }

@@ -8,7 +8,7 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-**T-519**, `feat/t-519-dust-generation`, D-542. Dust Research v1 text generation now uses a dedicated request inside the built-in harness on the task computer. The model host can keep serving the existing weights. A paired 9B check returned the same program as a direct reference request. No installed client was changed. An older task computer still uses the old prompt. Image input, executing generated code and asset export are outside this change.
+**T-519**, `feat/t-519-dust-generation`, [PR #408](https://github.com/kolotiloff/kotel/pull/408), D-542 and D-543. The built-in worker accepts one Dust description or up to four views. Text matched a direct paired 9B request. The composer and worker photo path passed simulated checks. Live photo acceptance through the updated client is pending. When the owner schedules an update, verify a fresh managed launch with the matching projector, then compare one and four views of the same object. Leave existing inference processes running. No code execution or export.
 
 **T-518**, `release/t-518-kotel-1.0.43`. [Release audit](reports/2026-12-17-t518-release-audit.md), D-541. Integrate the stack through #406 for 1.0.43, build 344. The owner requested a pause after this update. Leave working clients alone. Check the main revision, release workflow, signed matrix and public channel before recording publication. Open acceptance and performance work stays open.
 

@@ -4459,7 +4459,7 @@ window.kotelWindowReady=(async () => {
         caption:names.local+' '+title}:undefined;
       let hint=forDraft?draftModelHint(computer,ag,ep):undefined;
       const level=selector.match(/\[effort=([\w-]+)\]$/)?.[1];
-      if(sand3d&&hint)hint+='\n'+tr('Dust создаёт код Sand3D по описанию одного объекта. Код не запускается.');
+      if(sand3d&&hint)hint+='\n'+tr('Dust создаёт код Sand3D по описанию или 1–4 фотографиям одного объекта. Код не запускается.');
       if(hint&&level&&harness==='kotel')hint+='\n'+tr('Рассуждение модели')+' — '+level;
       choices.push(['local:'+selector,names.local+' '+label+suffix,unavailable,hint,meta]);
     };
@@ -4583,7 +4583,7 @@ window.kotelWindowReady=(async () => {
     const dictation=composerDictation?.submissionState(input);
     const send=$('task-draft-send');
     send.hidden=!dictation&&!taskDraftMessage(input);
-    send.disabled=send.hidden||!draftCanSend||!!composerAttachmentProblem(input)||dictation==='queued';
+    send.disabled=send.hidden||!draftCanSend||dustPreparing.has(input)||!!composerAttachmentProblem(input)||dictation==='queued';
   }
   function renderTaskDraft(preferredProject,preferredComputer){
     const projectSelect=$('task-draft-project'),computerSelect=$('task-draft-computer'),modelSelect=$('task-draft-model');
@@ -4661,12 +4661,12 @@ window.kotelWindowReady=(async () => {
       access.value==='full'&&!!computer?.id);
     if(restricted)access.title=tr('Исполнитель команды может прочитать задачу, задать вопрос и отправить отчёт.');
     const input=$('task-draft-text');
-    input.placeholder=dustSelected(modelSelect)?tr('Опишите 3D-объект и его размеры…'):tr('Опишите задачу…');
+    input.placeholder=dustSelected(modelSelect)?tr('Опишите объект или прикрепите до 4 фото…'):tr('Опишите задачу…');
     if(input.readOnly!==draftSending){
       input.readOnly=draftSending;
       sizeComposer(input,!draftSending);
     }
-    $('task-draft-add').disabled=draftSending||restricted||dustSelected(modelSelect);
+    $('task-draft-add').disabled=draftSending||restricted;
     const attachmentProblem=composerAttachmentProblem(input);
     draftCanSend=!unavailable&&!draftSending&&online&&!!name&&!!computer&&!!model;
     renderDraftAction();
@@ -4738,10 +4738,49 @@ window.kotelWindowReady=(async () => {
     return [input.value.trim(),...(composerAttachments.get(input)||[]).map(item=>item.text)].filter(Boolean).join('\n\n');
   }
   function teamDraftSelected(){return $('task-draft-computer').value.startsWith('team-');}
+  function dustComposer(input){
+    return dustSelected(input.id==='task-draft-text'?$('task-draft-model'):input.id==='answer-text'?$('answer-model'):null);
+  }
+  const dustPhotoLimit=tr('Для Dust можно прикрепить до четырёх фотографий');
+  const dustPhotoOnly=tr('Отправьте фотографии или текстовое описание отдельно');
+  const dustPhotoType=tr('Выберите фотографии в формате JPEG, PNG или WebP');
+  const dustPreparing=new WeakSet();
+  // The task envelope has a shared byte budget. Resize only in the photo
+  // picker, before uploading. Keep the originals on the sender's computer.
+  async function dustPhoto(file,budget){
+    if(!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error(dustPhotoType);
+    const image=new Image(),url=URL.createObjectURL(file);
+    try{
+      image.src=url;
+      await image.decode();
+    }catch{throw Error(dustPhotoType);}
+    finally{URL.revokeObjectURL(url);}
+    const w=image.naturalWidth,h=image.naturalHeight;
+    const canvas=document.createElement('canvas');
+    const ctx=canvas.getContext('2d',{alpha:false});
+    const fit=Math.min(1,512/Math.sqrt(w*h));
+    for(let scale=fit;;scale*=0.8){
+      const round=scale===1?Math.round:Math.floor;
+      const cols=Math.min(256,Math.max(1,round(w*scale/32)));
+      const rows=Math.min(Math.floor(256/cols),Math.max(1,round(h*scale/32)));
+      canvas.width=cols*32;canvas.height=rows*32;
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.imageSmoothingQuality='high';
+      ctx.drawImage(image,0,0,canvas.width,canvas.height);
+      for(const quality of [0.94,0.85,0.72,0.58]){
+        const data=canvas.toDataURL('image/jpeg',quality).split(',')[1];
+        if(data&&atob(data).length<=budget)return data;
+      }
+      if(cols===1&&rows===1)throw Error(composerAttachmentLimit);
+    }
+  }
   function composerAttachmentProblem(input){
     const attachments=composerAttachments.get(input)||[];
-    const modelPicker=input.id==='task-draft-text'?$('task-draft-model'):input.id==='answer-text'?$('answer-model'):null;
-    if(attachments.length&&dustSelected(modelPicker))return tr('Для Dust отправьте текстовое описание объекта без вложений');
+    if(attachments.length&&dustComposer(input)){
+      if(attachments.length>4)return dustPhotoLimit;
+      if(attachments.some(item=>!item.dustPhoto))return dustPhotoType;
+      if(input.value.trim())return dustPhotoOnly;
+    }
     if(input.id==='task-draft-text'&&teamDraftSelected()&&attachments.length)return tr('Для задачи команды уберите вложения.');
     const files=attachments.flatMap(item=>item.files||[]);
     const bytes=files.reduce((sum,file)=>sum+(file.data?atob(file.data).length:0),0);
@@ -4859,6 +4898,7 @@ window.kotelWindowReady=(async () => {
       trigger.addEventListener('click',()=>{
         if(isOpen()){menu.hidePopover();return;}
         if(busy)return;
+        if(dustComposer(input)){pickDustPhotos(input);return;}
         target={trigger,input,isDraft,computer:draftComputer.value,task:selectedTask,pane:paneActive,
           project:isDraft?$('task-draft-project').value:project,draftContext:draftAttachmentContext};
         manual.hidden=true;showPath.setAttribute('aria-expanded','false');
@@ -4920,7 +4960,66 @@ window.kotelWindowReady=(async () => {
       text||=composerAttachmentProblem(input);
       inlineNotice(node,statusCaption(text),'bad');node.classList.toggle('am-status-bad',!!text);
     };
+    async function addDustPhotos(input,files,current){
+      if(!files.length||!current()||!dustComposer(input)||dustPreparing.has(input))return;
+      const existing=composerAttachments.get(input)||[];
+      const count=existing.length+files.length;
+      if(count>4){report(input,dustPhotoLimit);return;}
+      if(existing.some(item=>!item.dustPhoto)){report(input,dustPhotoType);return;}
+      dustPreparing.add(input);
+      const refresh=()=>input.id==='task-draft-text'?renderDraftAction():renderAnswerAction();
+      refresh();
+      let error='';
+      try{
+        const budget=Math.floor(composerAttachmentBytes/count);
+        const prepared=[];
+        for(const item of existing){
+          const data=item.files[0].data;
+          if(atob(data).length<=budget)prepared.push(data);
+          else{
+            const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
+            prepared.push(await dustPhoto(new Blob([bytes],{type:'image/jpeg'}),budget));
+          }
+        }
+        for(const file of files)prepared.push(await dustPhoto(file,budget));
+        if(!current()||!dustComposer(input)||(composerAttachments.get(input)||[]).some((item,i)=>item!==existing[i])||
+            (composerAttachments.get(input)?.length||0)!==existing.length)return;
+        // The receiving store sorts paths. Preserve the user's order even
+        // when several camera files have the same name.
+        const groups=prepared.map((data,i)=>{
+          const name='dust-'+(i+1)+'.jpg';
+          return {name,dustPhoto:true,files:[{path:name,data}]};
+        });
+        updateComposerAttachments(input,groups);
+        input.focus();input.dispatchEvent(new Event('input',{bubbles:true}));
+      }catch(e){error=e.message||dustPhotoType;}
+      finally{
+        dustPreparing.delete(input);
+        refresh();
+        if(current())report(input,error);
+      }
+    }
+    function photoContext(input){
+      const draft=draftAttachmentContext,task=selectedTask,pane=paneActive;
+      const select=$(input.id==='task-draft-text'?'task-draft-model':'answer-model'),model=select.value;
+      return ()=>pane===paneActive&&input===dropTarget()&&select.value===model&&dustComposer(input)&&
+        (input.id==='task-draft-text'?draftAttachmentContext===draft:selectedTask===task);
+    }
+    function pickDustPhotos(input){
+      const picker=document.createElement('input'),current=photoContext(input);
+      picker.type='file';picker.multiple=true;picker.accept='image/jpeg,image/png,image/webp';
+      picker.addEventListener('change',()=>addDustPhotos(input,[...picker.files],current),{once:true});
+      picker.click();
+    }
+    for(const input of [$('task-draft-text'),$('answer-text')]){
+      input.addEventListener('paste',event=>{
+        if(!dustComposer(input)||!event.clipboardData?.files.length)return;
+        event.preventDefault();
+        addDustPhotos(input,[...event.clipboardData.files],photoContext(input));
+      });
+    }
     function addPaths(input,paths){
+      if(input&&dustComposer(input)){report(input,dustPhotoType);return;}
       if(!input)return;
       if(!isLocal(input)){report(input,tr('Укажите путь на компьютере исполнителя через меню вложений'));return;}
       if(paths.length>16){report(input,tr('В одно сообщение можно добавить до 16 вложений'));return;}
@@ -4958,6 +5057,11 @@ window.kotelWindowReady=(async () => {
       const input=dropTarget();
       if(!input)return;
       const data=event.dataTransfer;
+      if(dustComposer(input)){
+        if(!data.files.length){report(input,dustPhotoType);return;}
+        addDustPhotos(input,[...data.files],photoContext(input));
+        return;
+      }
       if(data.files.length||[...data.items].some(item=>item.kind==='file')){
         const context=draftAttachmentContext,task=selectedTask;
         const current=()=>input===dropTarget()&&(input.id==='task-draft-text'?context===draftAttachmentContext:task===selectedTask);
@@ -8454,8 +8558,7 @@ window.kotelWindowReady=(async () => {
     }
     model.dataset.worker=computerName(taskComputer(t))||t.remote?.name||'';
     projectOptions(model,modelOptions,selectedKey,!editable||!choices.some(([id])=>id!==key));
-    $('answer-add').disabled=dustSelected(model);
-    if(canDraftTaskMessage(t)&&!t.owner_question)$('answer-text').placeholder=dustSelected(model)?tr('Опишите 3D-объект заново, включая размеры…'):taskMessagePlaceholder(t);
+    if(canDraftTaskMessage(t)&&!t.owner_question)$('answer-text').placeholder=dustSelected(model)?tr('Новое описание или до 4 фото объекта…'):taskMessagePlaceholder(t);
     const picker=selectViews.get(model.id);
     picker?.sync();
     if(picker)picker.trigger.title=picker.trigger.dataset.tooltip?'':model.disabled?taskModelDetail(t):tr('Модель следующего запуска');
@@ -8508,7 +8611,7 @@ window.kotelWindowReady=(async () => {
     renderAnswerAction();
     const status=$('answer-status');
     if(problem)inlineNotice(status,problem,'bad');
-    else if(status.textContent===composerAttachmentLimit||status.textContent===tr('Сообщение с вложениями слишком длинное'))status.textContent='';
+    else if([dustPhotoLimit,dustPhotoOnly,dustPhotoType].includes(status.textContent)||status.textContent===composerAttachmentLimit||status.textContent===tr('Сообщение с вложениями слишком длинное'))status.textContent='';
     composerDictation?.sync();
   }
   function renderAnswerAction(){
@@ -8526,7 +8629,7 @@ window.kotelWindowReady=(async () => {
     const label=task?.state==='running'&&!task.owner_question?tr('В очередь'):tr('Отправить сообщение');
     send.title=box.title||label;
     send.setAttribute('aria-label',label);
-    send.disabled=sending||hasRecallPreview(task?.id)||!canSendTaskMessage(task)||!!composerAttachmentProblem(box)||
+    send.disabled=sending||dustPreparing.has(box)||hasRecallPreview(task?.id)||!canSendTaskMessage(task)||!!composerAttachmentProblem(box)||
       (dictation?dictation==='queued':!hasText);
   }
   function replyContent(input){
@@ -8747,7 +8850,7 @@ window.kotelWindowReady=(async () => {
     const task=selectedTaskRow(),question=task?.owner_question?.id;
     const compose=$('compose');
     if(compose.hidden||compose.inert||compose.dataset.task!==task?.id||replySending()||hasRecallPreview(task?.id)||!canSendTaskMessage(task))return;
-    if(composerAttachmentProblem(box))return;
+    if(dustPreparing.has(box)||composerAttachmentProblem(box))return;
     if(composerDictation?.finishFor(box,sendAnswer))return;
     const {text,attachments}=replyContent(box);
     if(!text)return;
@@ -11397,7 +11500,8 @@ window.kotelWindowReady=(async () => {
           if(r.width&&r.height&&zones.some(z=>r.left<z.right&&r.right>z.left&&r.top<z.bottom&&r.bottom>z.top))holes.push(r);
         }
       }
-      const fileDrop=tab==='tasks'&&!root.querySelector('dialog:modal')?
+      // Let WebKit deliver File objects for photos, including large originals.
+      const fileDrop=tab==='tasks'&&!dustSelected($(draftOpen?'task-draft-model':'answer-model'))&&!root.querySelector('dialog:modal')?
         [...root.querySelectorAll('.am-chat-body,.am-pane-chat')].filter(node=>node.offsetWidth&&getComputedStyle(node).visibility==='visible').map(node=>node.getBoundingClientRect()):[];
       const message={zones:zones.map(box),holes:holes.map(box),fileDrop:fileDrop.map(box),fileDropDraft:draftOpen?draftAttachmentContext:null},text=JSON.stringify(message);
       if(text!==last){last=text;bridge.postMessage(message);}
@@ -11411,6 +11515,7 @@ window.kotelWindowReady=(async () => {
     $('task-draft-computer').addEventListener('change',later);
     if(navToggle)new MutationObserver(later).observe(navToggle,{attributeFilter:['aria-expanded']});
     for(const node of document.querySelectorAll('.am-tabs,.am-sidebar,.am-task-toolbar'))new MutationObserver(later).observe(node,{childList:true,subtree:true,attributes:true});
+    for(const id of ['task-draft-model','answer-model'])$(id)?.addEventListener('change',later);
     const modalObserver=new MutationObserver(later);
     for(const dialog of root.querySelectorAll('dialog'))modalObserver.observe(dialog,{attributeFilter:['open']});
     addEventListener('resize',later);

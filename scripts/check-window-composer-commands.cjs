@@ -198,8 +198,73 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await model.inputValue(),'local:la-fixture');
     assert.deepEqual(await model.evaluate(sel=>Array.from(sel.options).filter(o=>o.localRoute?.title==='CAD').map(o=>o.localRoute.harness)),['kotel']);
     assert.match(await trigger.getAttribute('aria-description'),/Sand3D/);
-    assert.match(await page.locator('#task-draft-text').getAttribute('placeholder'),/3D/);
-    assert(await page.locator('#task-draft-add').isDisabled());
+    assert.match(await input.getAttribute('placeholder'),/до 4 фото/);
+    const photoAdd=page.locator('#task-draft-add');
+    const photos=page.locator('#task-draft .am-composer-attachments .am-attachment');
+    const photoStatus=page.locator('#task-draft-status');
+    const photoSend=page.locator('#task-draft-send');
+    const choosePhotos=async files=>{
+      const opened=page.waitForEvent('filechooser');
+      await photoAdd.click();
+      const picker=await opened;
+      assert(picker.isMultiple());
+      await picker.setFiles(files);
+    };
+    const noise=await page.evaluate(()=>{
+      const c=document.createElement('canvas');
+      c.width=780;c.height=520;
+      const g=c.getContext('2d'),pixels=g.createImageData(c.width,c.height);
+      for(let i=0;i<pixels.data.length;i+=65536)crypto.getRandomValues(pixels.data.subarray(i,i+65536));
+      g.putImageData(pixels,0,0);
+      return c.toDataURL().split(',')[1];
+    });
+    const shot={name:'camera.png',mimeType:'image/png',buffer:Buffer.from(noise,'base64')};
+    assert(shot.buffer.length>112*1024);
+    await choosePhotos([shot]);
+    await photos.first().waitFor();
+    await choosePhotos([shot,shot,shot]);
+    await photos.nth(3).waitFor();
+    assert(await photoSend.isEnabled());
+    await choosePhotos([shot]);
+    await page.waitForFunction(()=>document.getElementById('task-draft-status').textContent.includes('четырёх'));
+    assert.equal(await photos.count(),4);
+    const pictures=await photos.locator('img').evaluateAll(async imgs=>Promise.all(imgs.map(async im=>{
+      await im.decode();
+      return [im.naturalWidth,im.naturalHeight];
+    })));
+    assert.equal(pictures.length,4);
+    assert(pictures.every(([w,h])=>w%32===0&&h%32===0&&w*h<=512*512));
+    // Capture the actual request without leaving the draft or starting work.
+    let photoRequest;
+    await page.route('**/api/task-start',route=>{
+      photoRequest=route.request().postDataJSON();
+      return route.fulfill({status:400,json:{ok:false,detail:'Photo fixture'}});
+    },{times:1});
+    await photoSend.click();
+    await page.waitForFunction(()=>!document.getElementById('task-draft-text').readOnly);
+    assert.deepEqual(photoRequest.attachments.map(f=>f.path),['dust-1.jpg','dust-2.jpg','dust-3.jpg','dust-4.jpg']);
+    assert(photoRequest.attachments.reduce((n,f)=>n+Buffer.from(f.data,'base64').length,0)<=112*1024);
+    await input.fill('Caption');
+    assert(await photoSend.isDisabled());
+    assert.match(await photoStatus.innerText(),/отдельно/);
+    await input.fill('');
+    assert(await photoSend.isEnabled());
+    for(let i=0;i<4;i++)await photos.first().locator('button').click();
+    for(const type of ['paste','drop']){
+      await input.evaluate((target,{type,noise})=>{
+        const data=new DataTransfer();
+        data.items.add(new File([Uint8Array.from(atob(noise),c=>c.charCodeAt(0))],'camera.png',{type:'image/png'}));
+        const event=new Event(type,{bubbles:true,cancelable:true});
+        Object.defineProperty(event,type==='paste'?'clipboardData':'dataTransfer',{value:data});
+        target.dispatchEvent(event);
+      },{type,noise});
+      await photos.first().waitFor();
+      assert(await photoSend.isEnabled());
+      await photos.first().locator('button').click();
+    }
+    await choosePhotos([{name:'bogus.jpg',mimeType:'image/jpeg',buffer:Buffer.from('invalid')}]);
+    await page.waitForFunction(()=>document.getElementById('task-draft-status').textContent.includes('JPEG'));
+    assert.equal(await photos.count(),0);
     // The composer must show a single model even if it has several saved routes.
     const routes=()=>page.evaluate(()=>window.__kotelLocalAPI.setLocalAgentNames(
       [{id:'la-fixture',name:'Legacy alias',endpoint_id:'ep'}],

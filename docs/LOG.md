@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-17 — T-519 — Dust photo references
+
+Codex extended [#408](https://github.com/kolotiloff/kotel/pull/408) with photo selection, per-turn isolation and automatic projector pairing. Chromium and WebKit covered four oversized originals, paste, drop, invalid images and the fifth-photo warning. An isolated worker sent four views then a plain description to a simulated server. The owner’s separate direct photo trial used a temporary model server. Live testing through the updated app is still pending.
+
 ## 2026-12-17 — T-519 — Dust text generation
 
 Codex added automatic routing, a matching connection check and composer guidance on `feat/t-519-dust-generation`. A standalone acceptance session sent one cube description to an idle paired 9B model, received 154 output tokens and matched a direct reference byte for byte. Parsed the returned Python without executing it. No deployment.

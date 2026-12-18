@@ -20,10 +20,9 @@ import (
 )
 
 type storeTaskSink struct {
-	store    *core.Store
-	run      string
-	receipt  string
-	textOnly bool
+	store   *core.Store
+	run     string
+	receipt string
 }
 
 func (s *storeTaskSink) SteerPending() bool {
@@ -40,10 +39,24 @@ func (s *storeTaskSink) ReadTask(includeTask bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if s.textOnly && len(brief.Attachments) > 0 {
-		return "", errors.New("Для Dust отправьте текстовое описание объекта без вложений")
-	}
 	return encodeLocalTaskBrief(brief)
+}
+
+// Keep binary input out of the task JSON and the agent transcript.
+func (s *storeTaskSink) ReadGenerationInput() (string, [][]byte, error) {
+	brief, err := s.store.ReadTask(s.run, s.receipt, true)
+	if err != nil {
+		return "", nil, err
+	}
+	var photos [][]byte
+	for _, file := range brief.CurrentAttachments {
+		if file.Dir {
+			return "", nil, errors.New("Выберите фотографии вместо папки")
+		}
+		photos = append(photos, file.Data)
+	}
+	raw, err := encodeLocalTaskBrief(brief)
+	return raw, photos, err
 }
 
 // This JSON is model input. Keep operators like <= and && readable
@@ -158,7 +171,7 @@ func runLocalWorker(args []string) error {
 
 		snap = cfg.Snapshot
 		dust := localagent.IsDustModel(snap.EffectiveModel())
-		sink = &storeTaskSink{store: store, run: runID, receipt: receipt, textOnly: dust}
+		sink = &storeTaskSink{store: store, run: runID, receipt: receipt}
 		if !dust && snap.Endpoint.Engine != "codex" && !benchmark && !messengerOnly && (snap.Agent.Harness == "" || snap.Agent.Harness == "kotel") {
 			if err := store.EnableLocalSteer(runID, receipt); err != nil {
 				return err
