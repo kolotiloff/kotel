@@ -8,7 +8,7 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-**T-480, T-510, T-498, T-494**, WIP on `fix/t-510-night-verification`, D-544 and D-545. [Overnight checks](reports/2026-12-17-t510-overnight.md) cover separate usage, speed and context, grouped quota readings, command repeats, a held inference and 18 local trials. The task pane owns its telemetry state. Draft defaults remain separate from DOM updates. Keep installed clients unchanged during scheduled work. Recheck new cloud turns after an approved upgrade, then measure on the available Windows host. No release.
+**T-480, T-510, T-498, T-494**, WIP on `fix/t-510-night-verification`, D-544 through D-546. Managed native file exercises now require a tool call. [Overnight checks](reports/2026-12-17-t510-overnight.md) cover separate usage, speed and context, grouped quota readings, command repeats, a held inference and 18 local trials. The task pane owns its telemetry state. Draft defaults remain separate from DOM updates. Keep installed clients unchanged during scheduled work. Recheck new cloud turns after an approved upgrade, then measure on the available Windows host. No release.
 
 **T-518**, `release/t-518-kotel-1.0.43`. [Release audit](reports/2026-12-17-t518-release-audit.md), D-541. Integrate the stack through #406 for 1.0.43, build 344. The owner requested a pause after this update. Leave working clients alone. Check the main revision, release workflow, signed matrix and public channel before recording publication. Open acceptance and performance work stays open.
 

@@ -4,7 +4,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-12-17 — T-480, T-510, T-498, T-494 — Overnight checks
 
-Codex isolated task statistics and draft defaults, added scoped quota and usage checks, and corrected command repeat accounting. Verified broker delivery during a held model request and reopened an isolated mixed run. [Verification boundaries](reports/2026-12-17-t510-overnight.md). Windows live checks and deployment remain pending.
+Codex isolated task statistics and draft defaults, added scoped quota and usage checks, and corrected command repeat accounting. Verified broker delivery during a held model request, reopened an isolated mixed run and checked mandatory file delivery in nine pairs and three fresh trials (#409). [Verification boundaries](reports/2026-12-17-t510-overnight.md). Windows live checks and deployment remain pending.
 
 ## 2026-12-17 — T-518 — Release audit and model defaults
 

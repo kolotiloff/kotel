@@ -2396,3 +2396,7 @@ Read account windows through a verified launcher with a known quota command. Sto
 ## D-545 — Count duplicate commands by effective arguments and feedback turns (T-510)
 
 2026-12-17. Compare the command and its literal standard input. Changing a timeout or supplying unused fields does not change the work. Keep the stronger interrupted-command rule separate. Block every redundant execution, pair each result with its call, and count at most one strike until the model can see the feedback. The existing terminal, review and verification requirements remain in force.
+
+## D-546 — Require a native tool for managed file submissions (T-494)
+
+2026-12-17. In the built-in runner, a writable dataset exercise requires a file. Request a tool call on the managed llama.cpp path with native tools. Keep both reading and writing available so the model can read supplied input first. A valid submission still requires a successful write and independent grading. Keep the existing reminder if an endpoint returns prose. Leave ordinary chat, read-only work, external harnesses, text tools, endpoint checks, proxies and other engines unchanged.

@@ -2,6 +2,7 @@ package localagent
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
@@ -196,5 +197,46 @@ func TestDatasetEndsOnlyOnSuccessfulWrite(t *testing.T) {
 	data, readErr := os.ReadFile(filepath.Join(opts.Workspace, "answer.json"))
 	if err != nil || !res.Completed || res.FinalText != "" || res.Steps != 2 || len(client.calls) != 2 || readErr != nil || string(data) != "malformed" {
 		t.Fatalf("expected the original file for independent grading: %+v %v %v", res, err, readErr)
+	}
+}
+
+func TestDatasetRequiresToolOnlyForManagedNativeSubmission(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		change   func(*RunOptions)
+		required bool
+	}{
+		{"file", nil, true},
+		{"image", func(o *RunOptions) { o.BenchmarkImage = []byte{1, 2, 3} }, true},
+		{"chat", func(o *RunOptions) { o.Benchmark = false }, false},
+		{"probe", func(o *RunOptions) { o.BenchmarkAnswerFile = false }, false},
+		{"read only", func(o *RunOptions) { o.Snapshot.Agent.ReadOnly = true }, false},
+		{"remote", func(o *RunOptions) { o.Snapshot.Endpoint.Mode = EndpointModeRemote }, false},
+		{"paired", func(o *RunOptions) { o.Snapshot.Endpoint.Mode = EndpointModeNetworkProxy }, false},
+		{"other engine", func(o *RunOptions) { o.Snapshot.Endpoint.Engine = EngineQwen4Fast }, false},
+		{"text tools", func(o *RunOptions) { o.Snapshot.Endpoint.AllowTextToolCalls = true }, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &scriptedClient{turns: []ChatResult{{Text: "done"}}}
+			opts := RunOptions{Workspace: t.TempDir(), InitialUser: "exercise", Benchmark: true, BenchmarkAnswerFile: true, FullAccess: true, Client: client, Snapshot: NewTaskSnapshot(AgentConfig{Model: "mock", MaxSteps: 1}, EndpointConfig{Mode: EndpointModeManaged, Engine: EngineLlamaCpp, Model: "mock"})}
+			if tc.change != nil {
+				tc.change(&opts)
+			}
+			if _, err := Run(context.Background(), opts); err != nil || len(client.calls) != 1 {
+				t.Fatalf("requests %d, err %v", len(client.calls), err)
+			}
+			data, err := chatPayload(client.calls[0])
+			if err != nil {
+				t.Fatal(err)
+			}
+			var body map[string]any
+			if err := json.Unmarshal(data, &body); err != nil {
+				t.Fatal(err)
+			}
+			choice, ok := body["tool_choice"]
+			if ok != tc.required || ok && choice != "required" {
+				t.Errorf("tool_choice = %v, present = %v", choice, ok)
+			}
+		})
 	}
 }

@@ -362,6 +362,12 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	skillsBlock := skillPrompt(toolbox.ExtraReadRoots)
 	toolbox.dataset = opts.Benchmark && opts.BenchmarkAnswerFile && !opts.Messenger
 	needsSubmission := toolbox.dataset && !toolbox.ReadOnly
+	// A plain response cannot submit a dataset file. Require a native call
+	// without forcing a write before the model has read any supplied inputs.
+	toolChoice := ""
+	if ep := opts.Snapshot.Endpoint; needsSubmission && ep.Mode == EndpointModeManaged && ep.Engine == EngineLlamaCpp && !ep.AllowTextToolCalls {
+		toolChoice = "required"
+	}
 	needsDisposition := opts.Sink != nil && !opts.OwnerChat && !opts.Benchmark && !opts.Messenger
 	toolbox.allowReportAnswer = needsDisposition
 	tools := toolbox.Definitions()
@@ -510,6 +516,7 @@ stepLoop:
 		turnRes, err := redirectableChat(ctx, client, ChatRequest{
 			Model:    model,
 			Messages: history, Image: opts.BenchmarkImage,
+			ToolChoice:      toolChoice,
 			Tools:           tools,
 			ReasoningEffort: profile.Effort,
 		}, StreamCallbacks{
