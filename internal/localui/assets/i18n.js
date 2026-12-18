@@ -1391,6 +1391,7 @@ window.kotelSettingsReady=(async()=>{
   'Истекло время выполнения команды ({n} с)':'Command timed out ({n} s)',
   'Запуск агента':'Starting agent',
   'Полная команда недоступна':'Full command unavailable',
+  'Команда скрыта для защиты данных':'Command hidden to protect sensitive data',
   'Выполнить код Python':'Run Python code',
   'Запустить модуль Python':'Run Python module',
   'До первого запроса':'Time to first request',

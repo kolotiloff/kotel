@@ -193,7 +193,9 @@ func (m *harnessMonitor) observe(step int, result ChatResult, elapsed time.Durat
 			slots[kind]++
 			text := m.title
 			if m.ownerCommands && kind == "bash" {
-				if command := ownerShellCommand(args); command != "" {
+				if command, hidden := ownerShellCommand(args); hidden {
+					text = "command_hidden"
+				} else if command != "" {
 					text = "run_command " + command
 				}
 			}
@@ -230,10 +232,10 @@ func (m *harnessMonitor) observe(step int, result ChatResult, elapsed time.Durat
 // Suppress the whole preview for credential-bearing or opaque invocations.
 var sensitiveInvocation = regexp.MustCompile(`(?i)(?:token|secret|password|passwd|api[_-]?key|access[_-]?key|private[_-]?key|authorization|bearer|cookie|credential|://|sk-|gh[pousr]_|[.$]env\b|os\.environ|\bgetenv\b|\bbase64\b|-(?:encodedcommand|enc)\b|(?:^|[;&|])\s*(?:export\s+)?[A-Z_][A-Z_0-9]*=)`)
 
-func ownerShellCommand(raw string) string {
+func ownerShellCommand(raw string) (preview string, hidden bool) {
 	var args struct{ Command, Cmd string }
 	if json.Unmarshal([]byte(raw), &args) != nil {
-		return ""
+		return "", false
 	}
 	command := args.Command
 	if command == "" {
@@ -241,9 +243,9 @@ func ownerShellCommand(raw string) string {
 	}
 	command = strings.TrimSpace(command)
 	if len(command) > 64*1024 || sensitiveInvocation.MatchString(command) || strings.ContainsAny(command, "\x00\x1b") {
-		return ""
+		return "", true
 	}
-	return command
+	return command, false
 }
 
 // The summary contains only normalized workspace targets and known verbs.
@@ -267,6 +269,16 @@ func harnessTarget(workspace, action, raw string) string {
 		name := filepath.Base(strings.TrimLeft(parts[0], "("))
 		if name == "." || strings.ContainsAny(name, "=;&|$<>\"'\x60\\:") || len(name) > 50 {
 			return ""
+		}
+		if name == "python" || name == "python3" || name == "python.exe" {
+			for _, flag := range parts[1:] {
+				if flag == "-c" {
+					return name + " -c"
+				}
+				if flag != "-I" && flag != "-B" && flag != "-S" && flag != "-u" {
+					break
+				}
+			}
 		}
 		if len(parts) > 1 && (name == "git" || name == "cm" || name == "go" || name == "npm") {
 			switch parts[1] {

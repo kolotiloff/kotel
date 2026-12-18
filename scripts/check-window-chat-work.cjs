@@ -672,6 +672,23 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       if(process.env.SCREENSHOT_DIR)await actions.screenshot({animations:'disabled',path:path.join(process.env.SCREENSHOT_DIR,process.env.BROWSER_ENGINE+'-commands.png')});
     }
 
+    // Redacted previews keep the operation, without treating a marker as shell text.
+    chatFeed={task:{...localTask,state:'done',updated_at:at(28.462),finished_at:at(28.462)},items:[
+      items[0],openCommand('runner',qwen,''),
+      {...harnessStep('local:harness:1:bash_pending:230:python -c'),text:'command_hidden'},
+      harnessStep('local:harness:1:bash:42'),
+      {...harnessStep('local:harness:2:bash_pending:250:python -c'),text:'run_command python -I -B -S -c "print(7)"'},
+      harnessStep('local:harness:2:bash:40'),finish('runner','',28.462)]};
+    await page.evaluate(()=>window.messengerRefresh());
+    for(let replay=0;replay<2;replay++){
+      if(replay)await page.reload();
+      const hidden=thread.locator('.am-tool pre').filter({hasText:'Команда скрыта для защиты данных'});
+      await hidden.waitFor({state:'attached'});
+      assert.equal(await hidden.textContent(),'python -c\nКоманда скрыта для защиты данных');
+      assert.deepEqual(await labels.allTextContents(),['Выполнить код Python','Выполнить код Python']);
+      assert.doesNotMatch(await thread.textContent(),/command_hidden/);
+    }
+
     // A reply followed by a CLI failure must not blame a successful command.
     const series=Array.from({length:5},(_,i)=>'python check.py '+i);
     const pipeFailure='Codex CLI 1.0 — Программа завершилась, но потоки вывода не закрылись вовремя (stderr). Дочерний процесс ещё работает';

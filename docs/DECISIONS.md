@@ -2368,3 +2368,7 @@ Use the same command labels and highlighting as cloud tools. Keep per-action mea
 ## D-537 — Reuse the paired inference transport for accepted mailbox sends (T-510)
 
 2026-12-17. [Checks and measurements](reports/2026-12-17-t510-buffered-delivery.md). Require bilateral opt-in and complete acceptance. Recheck the caller on each request and share the existing retention limits. Keep receipt deadlines off streaming inference.
+
+## D-538 — Explain suppressed command previews without exposing their contents (T-493, T-510)
+
+2026-12-17. [Windows checks](reports/2026-12-17-t510-command-previews.md). Use a fixed marker when owner preview filtering withholds a command. Preserve neutral summaries for missing data. A normalized Python inline target may identify the mode but carries no code.

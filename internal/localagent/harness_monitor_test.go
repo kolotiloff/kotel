@@ -305,26 +305,35 @@ func TestHarnessOwnerCommandPreview(t *testing.T) {
 	for _, owner := range []bool{true, false} {
 		var events []Event
 		m := harnessMonitor{adapter: HarnessPackages["qwen-code"], ownerCommands: owner, title: "Qwen Code", emit: func(e Event) { events = append(events, e) }}
-		for i, raw := range []string{
-			`{"command":"python scripts/check.py --all","stdin":"PRIVATE"}`,
-			`{"cmd":"python -c \"print(7)\""}`,
-			`{"command":"python test.py --api-key PRIVATE"}`,
-			`{"command":"TOKEN=PRIVATE python test.py"}`,
-			`{"command":"curl https://user:PRIVATE@example.org"}`,
-			`{"command":"echo $env:PRIVATE"}`,
-			`{"command":"git status","description":"PRIVATE"}`,
-		} {
-			f := ToolFunction{Name: "tool_call", Arguments: `{"name":"run_shell_command","arguments":` + raw + `}`}
+		cases := []struct {
+			raw, preview string
+			inline       bool
+		}{
+			{`{"command":"python scripts/check.py --all","stdin":"PRIVATE"}`, "run_command python scripts/check.py --all", false},
+			{`{"cmd":"python -c \"print(7)\""}`, `run_command python -c "print(7)"`, true},
+			{`{"command":"python test.py --api-key PRIVATE"}`, "command_hidden", false},
+			{`{"command":"TOKEN=PRIVATE python test.py"}`, "command_hidden", false},
+			{`{"command":"curl https://user:PRIVATE@example.org"}`, "command_hidden", false},
+			{`{"command":"echo $env:PRIVATE"}`, "command_hidden", false},
+			{`{"command":"git status","description":"PRIVATE"}`, "run_command git status", false},
+			{`{"command":"python -I -B -S -c \"import sys; value='PRIVATE'\""}`, "command_hidden", true},
+			{`{"command":"python -B solve.py -c 1"}`, "run_command python -B solve.py -c 1", false},
+			{`{"command":""}`, "", false},
+		}
+		for i, tc := range cases {
+			f := ToolFunction{Name: "tool_call", Arguments: `{"name":"run_shell_command","arguments":` + tc.raw + `}`}
 			m.observe(i+1, ChatResult{ToolCalls: []ToolCall{{Function: f}}}, time.Second, "")
 		}
-		want := []string{"run_command python scripts/check.py --all", `run_command python -c "print(7)"`, "", "", "", "", "run_command git status"}
-		if len(events) != len(want) {
+		if len(events) != len(cases) {
 			t.Fatal(len(events))
 		}
 		for i, e := range events {
 			text := m.title
-			if owner && want[i] != "" {
-				text = want[i]
+			if owner && cases[i].preview != "" {
+				text = cases[i].preview
+			}
+			if cases[i].inline != strings.HasSuffix(e.Description, ":python -c") {
+				t.Fatalf("unexpected inline mode for event %d: %s", i, e.Description)
 			}
 			if e.Text != text || strings.Contains(e.Description, "PRIVATE") || strings.Contains(e.Description, "scripts/check") {
 				t.Fatalf("owner %t event %d: %+v", owner, i, e)

@@ -6376,10 +6376,12 @@ window.kotelWindowReady=(async () => {
     }
     if(/^(?:python(?:3(?:\.\d+)?)?|node|ruby)$/i.test(executable)){
       const lang=/^python/i.test(executable)?'Python':executable==='node'?'Node.js':'Ruby';
-      const file=words[1]&&!words[1].startsWith('-')&&/\.(pyw?|m?js|cjs|rb)$/i.test(words[1])?actionFile(words[1]):'';
-      if(lang==='Python'&&words[1]==='-m'&&/^[\w.]+$/.test(words[2]||''))
-        return ['command',actionTitle(tr('Запустить модуль Python'),words[2])];
-      if(lang==='Python'&&words[1]==='-c')return ['command',tr('Выполнить код Python')];
+      let arg=1;
+      if(lang==='Python')while(/^-[IBSu]$/.test(words[arg]))arg++;
+      const file=words[arg]&&!words[arg].startsWith('-')&&/\.(pyw?|m?js|cjs|rb)$/i.test(words[arg])?actionFile(words[arg]):'';
+      if(lang==='Python'&&words[arg]==='-m'&&/^[\w.]+$/.test(words[arg+1]||''))
+        return ['command',actionTitle(tr('Запустить модуль Python'),words[arg+1])];
+      if(lang==='Python'&&words[arg]==='-c')return ['command',tr('Выполнить код Python')];
       return ['command',actionTitle(tr('Запустить скрипт {language}').replace('{language}',lang),file)];
     }
     if((executable==='go'&&words[1]==='test')||(executable==='pytest')){
@@ -6489,7 +6491,7 @@ window.kotelWindowReady=(async () => {
       if(!tool){tool={name};request.tools.push(tool);}
       if(pending){
         const command=name==='bash'&&text?.startsWith('run_command ')?text.slice('run_command '.length):'';
-        Object.assign(tool,{requested:true,target,command,at});
+        Object.assign(tool,{requested:true,target,command,hidden:text==='command_hidden',at});
       }
       else {
         Object.assign(tool,{done:true,failed:state==='error',declined:state==='error'&&name==='bash'&&!!slot?.[2],ms});
@@ -6511,7 +6513,7 @@ window.kotelWindowReady=(async () => {
         const first=tool===request.tools[0];
         const source=[request.label,first&&request.launch,first&&request.duration,duration].filter(Boolean).join('\n');
         const summaryOnly=tool.name==='bash'&&!tool.command;
-        const body=[target,tool.diagnostic,summaryOnly&&tr('Полная команда недоступна')].filter(Boolean).join('\n');
+        const body=[target,tool.diagnostic,summaryOnly&&(tool.hidden?tr('Команда скрыта для защиты данных'):tr('Полная команда недоступна'))].filter(Boolean).join('\n');
         const row={...action,body,reason,source,shell:!!tool.command};
         if(!tool.done){
           // A request is not evidence that a file was changed.
@@ -11995,7 +11997,7 @@ window.kotelWindowReady=(async () => {
       ['project',svgIcon(['M4 6h5l2 2h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z'])],
       ['server',svgIcon(['M9 2h6v5H9zM12 7v5M5 16v-4h14v4M2 16h6v5H2zM16 16h6v5h-6z'])],
       ['agents',svgIcon(['M7 7h10a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4v-5a4 4 0 0 1 4-4ZM12 7V3m-2 0h4M8.5 12v1m7-1v1M10 16.5h4'])],
-      ['models',svgIcon(['M12 2 2.5 7 12 12l9.5-5L12 2ZM2.5 12l9.5 5 9.5-5M2.5 17l9.5 5 9.5-5'])],
+      ['models',svgIcon(['M12 2 21 7v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10'])],
       ['permissions',svgIcon(['M12 2.25 3.75 6v5.25c0 4.5 3 7.5 8.25 10.5 5.25-3 8.25-6 8.25-10.5V6z','M8.5 12l2.5 2.5 4.5-5'])],
       ['datasets',svgIcon(['M3 18a10 10 0 1 1 18 0M12 15l5-6M5 12h1M12 6v1M18 12h1M10 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0'])],
     ];
