@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-18 — T-510 — Preserve progress across unchanged writes
+
+Codex reproduced a second launch of an interrupted command after an unchanged write in the built-in runner. Fixed the progress and verification reset and checked replay, changed contents and duplicate batches with isolated fixtures. See D-547 and [overnight checks](reports/2026-12-17-t510-overnight.md). Draft #409 remains isolated from installed clients.
+
 ## 2026-12-17 — T-480, T-510, T-498, T-494 — Overnight checks
 
 Codex isolated task statistics and draft defaults, added scoped quota and usage checks, and corrected command repeat accounting. Verified broker delivery during a held model request, reopened an isolated mixed run and checked mandatory file delivery in nine pairs and three fresh trials (#409). [Verification boundaries](reports/2026-12-17-t510-overnight.md). Windows live checks and deployment remain pending.

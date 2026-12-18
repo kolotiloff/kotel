@@ -2400,3 +2400,7 @@ Read account windows through a verified launcher with a known quota command. Sto
 ## D-546 — Require a native tool for managed file submissions (T-494)
 
 2026-12-17. In the built-in runner, a writable dataset exercise requires a file. Request a tool call on the managed llama.cpp path with native tools. Keep both reading and writing available so the model can read supplied input first. A valid submission still requires a successful write and independent grading. Keep the existing reminder if an endpoint returns prose. Leave ordinary chat, read-only work, external harnesses, text tools, endpoint checks, proxies and other engines unchanged.
+
+## D-547 — Preserve verification and loop evidence on unchanged writes (T-510)
+
+2026-12-18. Compare proposed bytes with the current regular file during ordinary writes. A match succeeds without changing the file or resetting evidence of a timed-out command, failed check or repeated operation. Use the normalized path and literal contents as the write identity. Retain normal writes for new or changed files and the separate dataset submission contract. A cached previous write cannot establish the current file contents.

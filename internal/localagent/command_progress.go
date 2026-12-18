@@ -141,6 +141,9 @@ type toolFailureStreak struct {
 
 // observe reports whether this failure advanced the count.
 func (s *toolFailureStreak) observe(step int, tool string, result ToolOutcome) bool {
+	if result.unchanged {
+		return false
+	}
 	if !result.IsError {
 		*s = toolFailureStreak{}
 		return false

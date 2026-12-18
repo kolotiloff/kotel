@@ -527,3 +527,91 @@ func TestDuplicateBatchGetsOneChanceToChangePlan(t *testing.T) {
 		t.Fatalf("blocked %d, last message: %s", blocks, msgs[len(msgs)-1].Content)
 	}
 }
+
+func TestSameWriteKeepsVerificationAndFile(t *testing.T) {
+	dir := t.TempDir()
+	tb := NewToolbox(dir, false, true, false, nil, time.Minute)
+	const args = `{"path":"note.txt","content":"old"}`
+	path := filepath.Join(dir, "note.txt")
+	r := newReviewTracker(RunOptions{}, EffortProfile{RequireTests: true})
+	initial := tb.execWriteFile(args)
+	if initial.IsError {
+		t.Fatal(initial.Output)
+	}
+	r.ObserveTool("write_file", args, initial)
+	r.ObserveTool("run_command", `{"command":"go test ./..."}`, ToolOutcome{IsError: true, Detail: "local:exec:1"})
+	if len(r.failedChecks) != 1 {
+		t.Fatal("missing failed check")
+	}
+	stamp := time.Unix(1600000000, 0)
+	if err := os.Chtimes(path, stamp, stamp); err != nil {
+		t.Fatal(err)
+	}
+	same := tb.execWriteFile(args)
+	var failures toolFailureStreak
+	failed := ToolOutcome{IsError: true, Output: "failed"}
+	failures.observe(1, "run_command", failed)
+	failures.observe(2, "write_file", same)
+	failures.observe(3, "run_command", failed)
+	if failures.turns != 2 {
+		t.Error("unchanged file reset command failures")
+	}
+	r.ObserveTool("write_file", args, same)
+	if same.IsError || !strings.Contains(same.Output, "unchanged") || len(r.failedChecks) != 1 {
+		t.Errorf("same write erased a failed check or claimed a change: %+v, failures %d", same, len(r.failedChecks))
+	}
+	if st, err := os.Stat(path); err != nil || !st.ModTime().Equal(stamp) {
+		t.Errorf("unchanged file touched: %v %v", st, err)
+	}
+	if err := os.WriteFile(path, []byte("new"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	changed := tb.execWriteFile(args)
+	r.ObserveTool("write_file", args, changed)
+	if b, err := os.ReadFile(path); err != nil || string(b) != "old" || changed.IsError || len(r.failedChecks) != 0 {
+		t.Fatalf("missed actual write: %q %v %+v", b, err, changed)
+	}
+}
+
+func TestRepeatedSameWriteStopsWithoutExhaustingBudget(t *testing.T) {
+	client := &scriptedClient{}
+	for i := 0; i < 8; i++ {
+		path := []string{"notes.txt", "./notes.txt"}[i%2]
+		call := ToolCall{ID: fmt.Sprint(i), Type: "function", Function: ToolFunction{Name: "write_file", Arguments: fmt.Sprintf(`{"path":%q,"content":"ok","ignored":%d}`, path, i)}}
+		client.turns = append(client.turns, ChatResult{ToolCalls: []ToolCall{call}})
+	}
+	res, err := Run(context.Background(), RunOptions{
+		Workspace: t.TempDir(), InitialUser: "Save a note", Client: client, FullAccess: true,
+		Snapshot: TaskSnapshot{Endpoint: EndpointConfig{Model: "mock-model"}, Agent: AgentConfig{ID: "local", MaxSteps: 10}},
+	})
+	if err != nil || !res.Completed || res.Steps != 5 || len(client.calls) != 6 || len(client.calls[5].Tools) != 0 {
+		t.Fatalf("one write followed by two unchanged results and two blocked turns: %d steps, %d calls, %v", res.Steps, len(client.calls), err)
+	}
+}
+
+func TestSameWriteCannotRearmInterruptedCommand(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell fixture")
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "note.txt"), []byte("ok"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	client := &scriptedClient{}
+	cmd := ToolFunction{Name: "run_command", Arguments: `{"command":"echo started >> attempts; sleep 5","timeout_seconds":1}`}
+	for i, f := range []ToolFunction{cmd, {Name: "write_file", Arguments: `{"path":"note.txt","content":"ok"}`}, cmd} {
+		client.turns = append(client.turns, ChatResult{ToolCalls: []ToolCall{{ID: fmt.Sprint(i), Type: "function", Function: f}}})
+	}
+	res, err := Run(context.Background(), RunOptions{Workspace: dir, InitialUser: "check command", Client: client, FullAccess: true,
+		Snapshot: TaskSnapshot{Endpoint: EndpointConfig{Model: "mock-model"}, Agent: AgentConfig{ID: "local", MaxSteps: 7}}})
+	if err != nil || !res.Completed || len(client.calls) != 4 {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "attempts")); err != nil || string(got) != "started\n" {
+		t.Fatalf("attempts: %q %v", got, err)
+	}
+	msgs := client.calls[3].Messages
+	if !strings.Contains(msgs[len(msgs)-1].Content, "already timed out") {
+		t.Fatal("timeout was forgotten")
+	}
+}

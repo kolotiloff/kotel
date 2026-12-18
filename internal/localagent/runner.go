@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"runtime"
 	"strings"
 
@@ -31,6 +32,12 @@ func callSignature(tc ToolCall) string {
 		var in commandInput
 		if json.Unmarshal([]byte(tc.Function.Arguments), &in) == nil {
 			return commandKey(in)
+		}
+	}
+	if tc.Function.Name == "write_file" {
+		var in writeFileInput
+		if json.Unmarshal([]byte(tc.Function.Arguments), &in) == nil && in.Content != nil {
+			return fmt.Sprintf("write_file\x00%q%q", filepath.Clean(strings.TrimSpace(in.Path)), *in.Content)
 		}
 	}
 	args := strings.TrimSpace(tc.Function.Arguments)
@@ -785,9 +792,9 @@ stepLoop:
 			if tc.Function.Name == "run_command" && (strings.HasPrefix(outcome.Detail, "local:exec:") || outcome.commandTimedOut()) {
 				clear(workspaceReads)
 			}
-			// If a file-mutating tool succeeded, clear duplicate-call history so
+			// Clear duplicate-call history only after an actual file change so
 			// subsequent reads/tests reflect the updated workspace.
-			if mutating && tc.Function.Name != "run_command" && !outcome.IsError {
+			if mutating && tc.Function.Name != "run_command" && !outcome.IsError && !outcome.unchanged {
 				clear(callCounts)
 				clear(workspaceReads)
 				clear(replayBlocks)
