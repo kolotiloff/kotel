@@ -1,6 +1,6 @@
 # Tasks
 
-The task list shared by all tools. Stages and exit conditions are in [RELEASE_PLAN.md](RELEASE_PLAN.md); this file is the working breakdown.
+The task list shared by all tools. Use the [current roadmap](ROADMAP.md) to start any stage independently. The [release plan](RELEASE_PLAN.md) covers the overall delivery process.
 
 How to use it:
 
@@ -524,6 +524,7 @@ Order of the task model (D-021), following the review's first slice ([RETHINK_RE
 | T-036 | Standalone broker for a VPS and its setup wizard. Optional (D-040): only for computers in different networks. | agent + owner | Released in 0.77 (D-138): one-command installer `install-server.sh` (systemd service, internet scope, invitation printed), `messenger server run/enable/invite/status/disable/revoke`; the server computer is labelled «сервер» in the window and `server: true` in `list_agents`. Checked in a Linux container with a stand-in systemd; on 2026-11-15 the owner installed it on a new Debian VPS and joined all 5 computers over the internet. |
 
 ## Done
+- T-523 — Documented the [ten-stage roadmap](ROADMAP.md) in `docs/t-523-roadmap`. Each stage includes a standalone assignment, evidence, checks and an exit condition.
 
 - T-517 — Isolated task fixture preparation. Both hosted Linux core suites finished within budget on e8f4743. All ten checks passed. [339](reports/2026-12-16-t510-streams.md#private-339-acceptance).
 

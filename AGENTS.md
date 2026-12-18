@@ -49,6 +49,8 @@ Cloud sessions may run on Linux. Mac-only code (Swift shell, Sparkle, `*_darwin.
 
 ## Working documents and switching between tools
 
+When the owner asks to follow or resume the roadmap, use [docs/ROADMAP.md](docs/ROADMAP.md). A named stage can start independently. Without a stage number, reconcile the current stage and next action with the latest handoff, task status and actual revisions. Resume the first unfinished, unblocked step in priority order. Before stopping, update the roadmap checkboxes, current stage, next action and any deferred checks together with the handoff.
+
 The user may stop one agent (Claude Code, Cursor, Codex) and continue in another. Nothing is shared between them except the repository. The working documents are listed in [docs/README.md](docs/README.md).
 
 **At the start of a session:**

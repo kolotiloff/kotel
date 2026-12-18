@@ -9,6 +9,7 @@ These change all the time. Every tool reads them at the start and updates them a
 | File | What it holds | When to update it |
 |---|---|---|
 | [HANDOFF.md](HANDOFF.md) | Current state: what is on `main`, what is in progress on which branch, what is next | At the end of every session |
+| [ROADMAP.md](ROADMAP.md) | Current priorities, standalone stage prompts, starting evidence and completion checks | When a stage advances or its priority changes |
 | [TASKS.md](TASKS.md) | Task list with stable IDs: Now / Next / Backlog / Done | When a task starts, finishes or is found |
 | [DECISIONS.md](DECISIONS.md) | Decisions already made, with links to the reasoning | When something is decided; never silently reverse an entry |
 | [QUESTIONS.md](QUESTIONS.md) | Questions for the owner and open discussions | Instead of guessing; when an answer arrives |
