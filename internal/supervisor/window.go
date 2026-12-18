@@ -299,7 +299,7 @@ func (s *Supervisor) OwnerStartTaskWithAttachments(project, computer, provider, 
 }
 func (s *Supervisor) OwnerStartWithAgentHost(r core.StartTaskRequest) (string, error) {
 	// Use the same roster the picker just saw, even between polling rounds.
-	if r.AgentComputer != "" && s.server != nil {
+	if (r.AgentComputer != "" || r.RequireSand3D && r.Computer != "") && s.server != nil {
 		if n, ok := s.server.Network(); ok {
 			if err := s.refreshRoster(n); err != nil {
 				return "", err

@@ -19,6 +19,7 @@ import (
 // repeated call with the same OpID returns the same task and launches nothing
 // new; the same OpID with different arguments is refused (D-022).
 type StartTaskRequest struct {
+	RequireSand3D                                  bool
 	AgentComputer                                  string
 	Project, OpID, Computer, Provider, Title, Text string
 	// Access is empty for the executor default, standard, or full within its policy.
@@ -121,6 +122,9 @@ func ValidTaskAccess(access string) bool {
 }
 
 func normalizeStartTask(r StartTaskRequest) (StartTaskRequest, error) {
+	if r.RequireSand3D && (!r.ByOwner || r.Provider != "local" || r.AgentComputer != "" || r.Model == "" || strings.HasPrefix(r.Computer, "team-") || isChatCoordinatorRequest(r.Text)) {
+		return r, ErrRejected
+	}
 	if !ValidTaskAccess(r.Access) {
 		return r, fmt.Errorf("%w: invalid task access", ErrRejected)
 	}
@@ -252,6 +256,9 @@ func prepareLocalTask(tx *sql.Tx, r StartTaskRequest, computer string, fromNetwo
 		snap, err := buildLocalSnapshotTx(tx, r.Model)
 		if err != nil {
 			return cfg, err
+		}
+		if r.RequireSand3D && (snap.Agent.Harness != "" && snap.Agent.Harness != "kotel" || !localagent.IsDustModel(snap.EffectiveModel())) {
+			return cfg, fmt.Errorf("%w: выберите модель Dust и встроенный Harness заново", ErrRejected)
 		}
 		cfg.localSnap = &snap
 	} else if coordinatorModel {

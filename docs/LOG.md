@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-18 — T-520 — Release integration
+
+Codex integrated #408 and #409, resolving the worker and model catalog overlaps. The program and test sources match the verified integration tree. The isolated full check passed on rerun after a loopback connection reset during concurrent network experiments. The affected case passed five isolated repeats. Cross-build checks and focused composer checks in both browser engines passed. Replayed 15 generation tests under the race detector, including executor compatibility and a missing projector. No live photo run or device installation was performed. Keep the existing attachment budget.
+
 ## 2026-12-18 — T-264, T-498 — Browser deadline and upload recovery
 
 Codex traced the hosted window cancellation on #409 to the 20-minute job deadline. Kept both browser suites and set the job budget to 35 minutes. Set the initial mode of a temporary coordinator fixture explicitly. Verified it three times under each of two file creation masks. The full local race suite and the last three WebKit checks passed. An isolated transfer prototype exercised reconnection and revocation with fictional files. No change to the running application.

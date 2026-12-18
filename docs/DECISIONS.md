@@ -2438,3 +2438,7 @@ Read account windows through a verified launcher with a known quota command. Sto
 ## D-552 — Budget the full hosted window check (T-264)
 
 2026-12-18. Allow 35 minutes for the existing window job. On draft #409 the first browser took 8 min 24 s and the second had run for 10 min 18 s when the runner started the last three checks. The job stopped at its 20-minute deadline. System packages alone have taken 9.5 minutes. Keep the same job name, native frame check, both browser engines, individual timeouts and failure handling.
+
+## D-553 — Require executor support for remote Sand3D starts (T-519, T-520)
+
+2026-12-18. A legacy executor could handle photo generation as an ordinary tool task and lose the references. A new owner request checks the selected local model and the project computer's advertised generation capability. Use a distinct start kind so an executor downgrade cannot reinterpret a queued request. The model server can be on a different computer. When an older broker rejects the new capability, omit it while retaining unrelated readiness fields. Missing confirmation never authorizes automatic resubmission.

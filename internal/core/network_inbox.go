@@ -188,6 +188,9 @@ func claimNetDelivery(tx *sql.Tx, broker string, m NetIncoming) (bool, error) {
 	return n != 0 && !seen, err
 }
 
+// Incompatible executors must not reinterpret the task after a downgrade.
+const sand3DStartKind = "start_sand3d"
+
 func decodeNetIncoming(m NetIncoming) (netBody, bool) {
 	var b netBody
 	// Claim and acknowledge retired usage frames without applying a task change.
@@ -199,6 +202,9 @@ func decodeNetIncoming(m NetIncoming) (netBody, bool) {
 		b.Kind = "start"
 	} else if b.AgentComputer != "" {
 		valid = false
+	} else if b.Kind == sand3DStartKind {
+		valid = valid && b.Agent == "local" && b.Model != "" && ValidTaskAccess(b.Access) && !isChatCoordinatorRequest(b.Text)
+		b.Kind, b.sand3D = "start", true
 	} else if b.Kind == "start_with_attachments" {
 		valid = valid && len(b.Attachments) > 0 && ValidTaskAccess(b.Access)
 		b.Kind = "start"

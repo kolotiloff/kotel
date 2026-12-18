@@ -49,6 +49,7 @@ Order set by the owner (2026-11-08): design first (T-061 agent cards and setting
 
 | ID | Task | Owner | Branch / notes |
 |---|---|---|---|
+| T-520 | Integrate and publish 1.0.44, build 345. | agent | `release/t-520-kotel-1.0.44`. D-553. Check the signed upgrade matrix and public channel on the merged commit. |
 | T-519 | Route Dust Research v1 text and photos to Sand3D. | agent | [#408](https://github.com/kolotiloff/kotel/pull/408), D-542 and D-543. Paired text verified. Photo selection, worker transport and projector pairing tested offline. Pending review and live photo acceptance. No rollout. |
 | T-518 | Audit and integrate 1.0.43, build 344. | agent | `release/t-518-kotel-1.0.43`, D-541. [Findings and verification](reports/2026-12-17-t518-release-audit.md). Verify the signed upgrade matrix and public feed on the merged revision. |
 | T-516 | Make the first model selectable only after engine installation. | agent | `fix/t-510-harness-readiness`, draft #406, D-504. The model host checks the engine. Settings retain the file. [First-use checks](reports/2026-12-16-t515-adapters.md#first-model). |

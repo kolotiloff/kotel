@@ -990,6 +990,7 @@ func decodeTaskMutation(path string, decoder *json.Decoder) (control.Request, bo
 		return control.Request{Cmd: strings.TrimPrefix(path, "/api/"), Alias: in.Project, Provider: in.Agent}, true
 	case "/api/task-start":
 		var in struct {
+			Sand3D        bool                  `json:"sand3d"`
 			AgentComputer string                `json:"agent_computer"`
 			Attachments   []core.TaskAttachment `json:"attachments"`
 			Access        string                `json:"access"`
@@ -1017,6 +1018,12 @@ func decodeTaskMutation(path string, decoder *json.Decoder) (control.Request, bo
 				return control.Request{}, false
 			}
 			cmd = "task-owner-start-with-agent-host"
+		}
+		if in.Sand3D {
+			if in.Agent != "local" || in.AgentComputer != "" || in.Model == "" {
+				return control.Request{}, false
+			}
+			cmd = "task-owner-start-sand3d"
 		}
 		return control.Request{Cmd: cmd, AgentComputer: in.AgentComputer, Access: in.Access, Project: in.Project, Computer: in.Computer, Provider: in.Agent, Model: in.Model, Confirmation: in.OpID, Text: in.Text, Attachments: in.Attachments}, true
 	case "/api/task-note-delete", "/api/task-note-steer":

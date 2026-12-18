@@ -573,14 +573,18 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 			return Response{Error: err.Error()}
 		}
 		return Response{OK: true}
-	case "task-owner-start-with-agent-host":
+	case "task-owner-start-sand3d", "task-owner-start-with-agent-host":
+		sand3D := request.Cmd == "task-owner-start-sand3d"
 		h, ok := handler.(interface {
 			OwnerStartWithAgentHost(core.StartTaskRequest) (string, error)
 		})
-		if !ok || request.AgentComputer == "" {
+		if sand3D && (request.AgentComputer != "" || request.Provider != "local" || request.Model == "") {
+			return Response{Error: "Выберите модель Dust заново"}
+		}
+		if !ok || (!sand3D && request.AgentComputer == "") {
 			return Response{Error: "Обновите Котёл на компьютере проекта"}
 		}
-		id, err := h.OwnerStartWithAgentHost(core.StartTaskRequest{Project: request.Project, Computer: request.Computer, AgentComputer: request.AgentComputer, Provider: request.Provider, Model: request.Model, OpID: request.Confirmation, Text: request.Text, ByOwner: true, Access: request.Access, Attachments: request.Attachments})
+		id, err := h.OwnerStartWithAgentHost(core.StartTaskRequest{RequireSand3D: sand3D, Project: request.Project, Computer: request.Computer, AgentComputer: request.AgentComputer, Provider: request.Provider, Model: request.Model, OpID: request.Confirmation, Text: request.Text, ByOwner: true, Access: request.Access, Attachments: request.Attachments})
 		if err != nil {
 			return Response{Error: err.Error()}
 		}

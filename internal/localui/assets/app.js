@@ -5206,6 +5206,7 @@ window.kotelWindowReady=(async () => {
       agent:cloud?.agent||selection.slice(0,split),model:cloud?.model||selection.slice(split+1),text:taskDraftMessage($('task-draft-text')),
       ...(cloud?{agent_computer:cloud.source.id}:{})
     };
+    if(choice.localRoute?.sand3d)payload.sand3d=true;
     if($('task-draft-access').value)payload.access=$('task-draft-access').value;
     const files=(composerAttachments.get($('task-draft-text'))||[]).flatMap(item=>item.files||[]);
     if(files.length)payload.attachments=files;
