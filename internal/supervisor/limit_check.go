@@ -11,6 +11,7 @@ import (
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
+	"github.com/kolotiloff/agent-messenger/internal/cliprobe"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/journal"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
@@ -28,7 +29,7 @@ var (
 	limitCheckTimeout = 30 * time.Second
 )
 
-// checkLimits reads the Codex account limits of this computer now and then
+// checkLimits reads enabled account limits on this computer periodically
 // and keeps them for list_agents and the other computers (T-191). A failed
 // read keeps the last stored limit and is tried again only at the next
 // round: nothing is retried at once.
@@ -49,6 +50,9 @@ func (s *Supervisor) checkLimits(ctx context.Context, read LimitReader) {
 				journal.Printf("codex limits read again")
 			}
 			failed = why
+		}
+		if ctx.Err() == nil {
+			s.checkAntigravityLimits(ctx, readAntigravityLimits)
 		}
 		timer.Reset(limitCheckEvery)
 	}
@@ -93,7 +97,7 @@ func (s *Supervisor) checkCodexLimits(ctx context.Context, read LimitReader, exp
 		if err != nil {
 			return err.Error()
 		}
-		if err := s.store.RecordAgentLimit("codex", checkedLimit(l, time.Now())); err != nil {
+		if err := s.store.RecordCheckedAgentLimit(a, checkedLimit(l, time.Now())); err != nil {
 			return "not stored: " + err.Error()
 		}
 		return ""
@@ -102,6 +106,50 @@ func (s *Supervisor) checkCodexLimits(ctx context.Context, read LimitReader, exp
 		return "Включите Codex в настройках агентов."
 	}
 	return ""
+}
+
+// Skip older versions before passing a subcommand that might be interpreted
+// as a prompt. Run outside the project with the registered profile.
+func readAntigravityLimits(ctx context.Context, cli, environment, dir string) (adapters.LimitState, error) {
+	unavailable := errors.New("Antigravity usage unavailable")
+	launcher, ok := cliprobe.InspectLauncher("antigravity", cli)
+	if !ok || !launcher.Executable() {
+		return adapters.LimitState{}, unavailable
+	}
+	program := launcher.Program
+	env := ProfileEnvironment(os.Environ(), "antigravity", environment)
+	version, _ := cliprobe.Version("antigravity", cliprobe.Run(ctx, program[0], dir, env, append(program[1:], "--version")))
+	if order, known := buildinfo.CompareVersions(version, "1.5.22"); !known || order < 0 || !launcher.Current() {
+		return adapters.LimitState{}, unavailable
+	}
+	out := cliprobe.RunWithTimeout(ctx, program[0], dir, env, append(program[1:], "usage", "--json"), limitCheckTimeout)
+	if out.Failure != "" || out.Exit != 0 || !launcher.Current() {
+		return adapters.LimitState{}, unavailable
+	}
+	return adapters.ParseAntigravityLimits(out.Stdout, time.Now())
+}
+
+func (s *Supervisor) checkAntigravityLimits(ctx context.Context, read LimitReader) {
+	agents, err := s.store.ComputerAgents()
+	if err != nil {
+		return
+	}
+	for _, a := range agents {
+		if a.Provider != "antigravity" || a.CLI == "" || a.Paused {
+			continue
+		}
+		call, cancel := context.WithTimeout(ctx, limitCheckTimeout)
+		defer cancel()
+		limit, err := read(call, a.CLI, a.Environment, s.root)
+		if err != nil || call.Err() != nil {
+			return
+		}
+		// A failed probe leaves the previous reading intact. Never log the response.
+		if err := s.store.RecordCheckedAgentLimit(a, checkedLimit(limit, time.Now())); err != nil {
+			journal.Printf("Antigravity limits could not be stored")
+		}
+		return
+	}
 }
 
 // checkedLimit is what a check read, in the stored form.

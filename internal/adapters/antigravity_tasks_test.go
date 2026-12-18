@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -250,6 +251,30 @@ func TestAntigravityTaskServerUpdatesOlderManagedEntry(t *testing.T) {
 		after, _ := os.ReadFile(path)
 		if string(after) != foreign {
 			t.Fatalf("foreign entry was modified: %s", after)
+		}
+	}
+}
+
+func TestAntigravityTerminalUsage(t *testing.T) {
+	const init = `{"event":"init","conversation_id":"10000000-0000-4000-8000-000000000001"}`
+	const success = `{"event":"result","result":{"conversation_id":"10000000-0000-4000-8000-000000000001","status":"SUCCESS","response":"done","usage":{"input_tokens":1000,"output_tokens":70,"cache_read_tokens":800,"thinking_tokens":50,"total_tokens":1070}}}`
+	var r TaskEventResult
+	for _, line := range []string{init, success} {
+		ParseTaskEvent("antigravity", []byte(line), &r)
+	}
+	if r.Usage == nil || *r.Usage != (Usage{Input: 1000, Cached: 800, Output: 70}) || r.ContextCapacity != 0 || !r.Completed || r.Failure != "" {
+		t.Fatalf("unexpected counters %+v", r.Usage)
+	}
+	ParseTaskEvent("antigravity", []byte(success), &r)
+	if r.Failure == "" || r.Usage.Output != 70 {
+		t.Fatal("duplicate result changed the usage or succeeded")
+	}
+	for _, line := range []string{strings.Replace(success, "800,", "1200,", 1), strings.Replace(success, "000000000001", "000000000002", 1), strings.Replace(success, ":1000,", ":-1,", 1)} {
+		var bad TaskEventResult
+		ParseTaskEvent("antigravity", []byte(init), &bad)
+		ParseTaskEvent("antigravity", []byte(line), &bad)
+		if bad.Usage != nil {
+			t.Fatalf("invalid usage %+v", bad.Usage)
 		}
 	}
 }

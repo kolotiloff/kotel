@@ -93,3 +93,49 @@ func TestCodexLimitCheck(t *testing.T) {
 		t.Fatalf("paused agent checked: %q, %d calls", why, calls)
 	}
 }
+
+func TestAntigravityLimitCheck(t *testing.T) {
+	root := t.TempDir()
+	st := mustStore(t, root)
+	defer st.Close()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = st.SetComputerAgent("antigravity", exe, "", "worker"); err != nil {
+		t.Fatal(err)
+	}
+	s := &Supervisor{store: st, root: root}
+	calls := 0
+	read := func(ctx context.Context, cli, environment, dir string) (adapters.LimitState, error) {
+		calls++
+		if calls == 2 {
+			if err := st.SetAgentPaused("antigravity", true); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return adapters.LimitState{State: adapters.LimitOK, Windows: []adapters.LimitWindow{{Window: "gemini-5h", UsedPercent: float64(calls * 10), ResetAt: time.Now().Add(time.Hour)}}}, nil
+	}
+	for i := 0; i < 3; i++ {
+		s.checkAntigravityLimits(t.Context(), read)
+	}
+	if calls != 2 {
+		t.Fatalf("paused agent probed: %d", calls)
+	}
+	if err := st.SetAgentPaused("antigravity", false); err != nil {
+		t.Fatal(err)
+	}
+	s.checkAntigravityLimits(t.Context(), func(context.Context, string, string, string) (adapters.LimitState, error) {
+		return adapters.LimitState{}, errors.New("unavailable")
+	})
+	agents, _, err := st.Presence()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range agents {
+		if a.Agent == "antigravity" && a.Limit != nil && len(a.Limit.Windows) == 1 && a.Limit.Windows[0].UsedPercent == 10 && a.Limit.Source == "check" {
+			return
+		}
+	}
+	t.Fatal("missing last valid reading")
+}

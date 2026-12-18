@@ -45,14 +45,14 @@ const agents = [{agent:'codex',models:[orderedCodex[2],orderedCodex[5],orderedCo
 const coordinator = p=>({connected:true,active:p==='tools',client:'codex'});
 // A stored worker message keeps its timestamp when the window polls again.
 const sampleReplyAt=iso(5);
-function reply(url,p,available){
+function reply(url,p,available,replyAt=sampleReplyAt){
   if(url.pathname==='/api/window')return {project:p,projects:available,computer_name:'Мак',agents,tasks:tasks[p],shared:[],tasks_enabled:true,history_paged:true,coordinator:coordinator(p)};
   if(url.pathname==='/api/project-activity')return {project:p,tasks:tasks[p],shared:[],coordinator:coordinator(p)};
   if(url.pathname==='/api/task'){
     const task=Object.values(tasks).flat().find(t=>t.id===url.searchParams.get('id'));
     return {task,items:[
       {kind:'task',author:'coordinator',sender_agent:'codex',at:task.created_at,text:task.title},
-      {kind:'text',author:task.agent,at:sampleReplyAt,text:'Сообщение из '+task.project},
+      {kind:'text',author:task.agent,at:replyAt,text:'Сообщение из '+task.project},
     ]};
   }
   if(url.pathname==='/api/server')return {host:{addresses:[],devices:[]},member:{},personal_cloud_enabled:true,shared_workspace_agents:{codex:false,cursor:false,claude:false},peers:[
@@ -108,6 +108,8 @@ if (require.main === module) (async()=>{
       if(engine==='webkit'&&/\/api\/[^ ]* due to access control checks\.$/.test(error.message))return;
       errors.push(error.message);
     });
+    // Anchor relative time to this window even in a long suite. Polls keep the same timestamp.
+    const replyAt=iso(5);
     await page.route('**/*',async route=>{
       const req=route.request(),url=new URL(req.url());
       if(url.hostname!=='messenger-preview.test')return route.abort();
@@ -115,7 +117,7 @@ if (require.main === module) (async()=>{
         seen.push({path:url.pathname,params:url.searchParams,body:req.postData()});
         const p=url.searchParams.get('project')||available[0].name;
         const override=await beforeReply(url,p,req);
-        return route.fulfill(override||{json:reply(url,p,available)});
+        return route.fulfill(override||{json:reply(url,p,available,replyAt)});
       }
       const files={'/':['index.html','text/html; charset=utf-8'],'/window-state.js':['window-state.js','application/javascript'],'/app.js':['app.js','application/javascript'],'/i18n.js':['i18n.js','application/javascript'],'/file-viewer.js':['file-viewer.js','application/javascript'],'/file-viewer.css':['file-viewer.css','text/css'],'/app.css':['app.css','text/css'],'/icon.svg':['icon.svg','image/svg+xml'],
         '/activity-mark.png':['activity-mark.png','image/png'],
@@ -405,7 +407,12 @@ if (require.main === module) (async()=>{
         {...fixture.peers[0],age:100,agents:[{agent:'cursor',authenticated:true,limit:{state:'ok',window:'7d',used_percent:0}},{agent:'claude',limit:{state:'ok',window:'7d',resets_at:iso(60)}}]},
         {id:'empty',name:'Без агентов',age:0,agents:[]},
         {id:'signed-out',name:'Без замеров',age:0,agents:[{agent:'codex',authenticated:false}]},
-        ...Array.from({length:6},(_,index)=>({id:'limits-'+index,name:'Компьютер '+index,age:0,agents:[
+        ...Array.from({length:7},(_,index)=>({id:'limits-'+index,name:'Компьютер '+index,age:0,agents:[
+          index===6?{agent:'antigravity',authenticated:true,limit:{state:'ok',windows:[
+            {window:'gemini-5h',used_percent:12,resets_at:nextLimitReset},
+            {window:'gemini-weekly',used_percent:40,resets_at:weeklyLimitReset},
+            {window:'3p-weekly',used_percent:100,resets_at:weeklyLimitReset}
+          ]}}:
           index===0?{agent:'antigravity',authenticated:true,limit:{state:'exhausted',observed_at:iso(120)}}:
             {agent:'cursor',authenticated:true,limit:{state:'ok',window:'7d'}}
         ]}))
@@ -439,7 +446,7 @@ if (require.main === module) (async()=>{
     assert.equal(await weight(plan.locator('..')),'400');
     assert.equal(await weight(limits.locator('.am-agent-limits-percent')),'600');
     assert.equal(await limitsPage.inputValue('#limits-computer'),'local');
-    assert.deepEqual(await limitsPage.locator('#limits-computer option').allTextContents(),['Все компьютеры','Мак','ПК-1','Без замеров',...Array.from({length:6},(_,i)=>'Компьютер '+i)]);
+    assert.deepEqual(await limitsPage.locator('#limits-computer option').allTextContents(),['Все компьютеры','Мак','ПК-1','Без замеров',...Array.from({length:7},(_,i)=>'Компьютер '+i)]);
     assert.equal(await limits.getByText('Устаревшие данные',{exact:true}).count(),0);
     assert.deepEqual((await limits.locator('.am-agent-limits-percent').allTextContents()).map(x=>x.replace(/\s/g,'')),['5,6%','9,7%']);
     assert.deepEqual(await limits.locator('.am-agent-limits-fill').evaluateAll(nodes=>nodes.map(n=>n.dataset.level)),['good','good']);
@@ -471,6 +478,7 @@ if (require.main === module) (async()=>{
     assert.equal(await limits.getByText('Google Antigravity',{exact:true}).count(),0);
     const unknownLimits=limits.getByText('Нет данных',{exact:true}).locator('../..');
     assert.equal(await unknownLimits.count(),1);
+    assert.equal(await unknownLimits.locator('.am-agent-limits-status').getAttribute('aria-description'),'Grok Build не передал остаток лимита.');
     assert.equal(await unknownLimits.locator('.am-agent-limits-track').count(),0);
     assert.equal(await localLimits.locator('.am-agent-limits-track').count(),2);
     assert.equal(await limitsButton.locator('svg > circle.am-usage-ring-track').count(),1);
@@ -541,9 +549,9 @@ if (require.main === module) (async()=>{
     assert.match(await limitsFilter.getAttribute('aria-label'),/ПК-1/);
     await select(limitsPage,'limits-computer','Все компьютеры');
     const headings=limits.locator('.am-limits-computer-name');
-    assert.deepEqual(await headings.allTextContents(),['Мак','ПК-1',...Array.from({length:6},(_,i)=>'Компьютер '+i)]);
-    assert.equal(await headings.locator('svg').count(),8);
-    assert.equal(await limits.locator('.am-agent-limits-provider').count(),9);
+    assert.deepEqual(await headings.allTextContents(),['Мак','ПК-1',...Array.from({length:7},(_,i)=>'Компьютер '+i)]);
+    assert.equal(await headings.locator('svg').count(),9);
+    assert.equal(await limits.locator('.am-agent-limits-provider').count(),10);
     assert.equal(await limits.locator('.am-agent-limits-group').nth(1).locator('.am-agent-limits-fill[data-level=stale]').count(),1);
     if(output)await limits.screenshot({path:path.join(output,engine+'-all-limits.png')});
     await limitsButton.click();
@@ -564,9 +572,14 @@ if (require.main === module) (async()=>{
     const hint=limitsPage.locator('.am-button-tooltip:popover-open');
     await hint.waitFor();
     assert.match(await hint.textContent(),/^Последние данные от .*\d{2}:\d{2}/);
+    await select(limitsPage,'limits-computer','Компьютер 6');
+    assert.deepEqual(await limits.locator('.am-agent-limits-top > span:first-child').allTextContents(),
+      ['Gemini, за 5 часов','Gemini, за неделю','Claude и GPT, за неделю']);
+    assert.deepEqual(await limits.locator('.am-agent-limits-percent').evaluateAll(nodes=>nodes.map(n=>parseInt(n.textContent))),[12,40,100]);
     for(let index=1;index<6;index++){
       await select(limitsPage,'limits-computer','Компьютер '+index);
       assert.equal(await unknownLimits.count(),1);
+    assert.equal(await unknownLimits.locator('.am-agent-limits-status').getAttribute('aria-description'),'Grok Build не передал остаток лимита.');
       assert.equal(await limits.locator('.am-agent-limits-track').count(),0);
     }
     await limitsPage.keyboard.press('Escape');
@@ -577,6 +590,7 @@ if (require.main === module) (async()=>{
     await limits.waitFor();
     assert.equal(await limitsPage.inputValue('#limits-computer'),'limits-5');
     assert.equal(await unknownLimits.count(),1);
+    assert.equal(await unknownLimits.locator('.am-agent-limits-status').getAttribute('aria-description'),'Grok Build не передал остаток лимита.');
     await select(limitsPage,'limits-computer','Мак');
     assert.equal(await limitsPage.inputValue('#limits-computer'),'local');
     assert.equal(await loading.count(),0);
@@ -1102,6 +1116,27 @@ if (require.main === module) (async()=>{
       'delivery updates preserve the bubble, timestamp and copy action');
     assert.deepEqual(await cursorPage.evaluate(()=>window.fixtureMessageEnters),[replyText]);
     await cursorPage.context().close();
+
+    // A final usage sample gives a speed even when the CLI has no window reading.
+    for(const [agent,name,model] of [['antigravity','Antigravity','gemini-4-neon'],['cursor','Grok Build','composer-2.5']]){
+      const sample=makeTask('usage-'+agent,'game',agent,'Проверка скорости',1,{
+        state:'done',keep_open:true,ran_model:model,finished_at:iso(0),
+        telemetry:{tokens_per_sec:35,prompt_tokens:1000,cached_tokens:800,output_tokens:70}
+      });
+      const page=await open([projects[0]],{width:1060,height:790},'dark',url=>{
+        if(url.pathname==='/api/window'||url.pathname==='/api/project-activity'){
+          return {json:{...reply(url,'game',[projects[0]]),tasks:[sample]}};
+        }
+        if(url.pathname==='/api/task')return {json:{task:sample,items:[{kind:'task',author:'owner',at:sample.created_at,text:sample.title}]}};
+      },true,'mac',sample.title);
+      const speed=page.locator('#answer-token-speed');
+      await speed.waitFor();
+      assert.equal(await speed.innerText(),'35.0 tok/s');
+      await page.locator('#answer-tokens').click();
+      await page.locator('#answer-token-menu').getByText(name+' не передал замер контекстного окна.',{exact:true}).waitFor();
+      assert.equal(await page.locator('#answer-context-usage').isVisible(),false);
+      await page.context().close();
+    }
 
     const lookup=makeTask('exploration-counts','game','codex','Проверить навигацию',1,{keep_open:true});
     const lookupItems=[{kind:'task',author:'owner',at:lookup.created_at,text:lookup.title}];

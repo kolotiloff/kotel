@@ -115,6 +115,22 @@ func taskWorkerFixture(mode string) int {
 			session = fmt.Sprintf("cursor-chat-%d", time.Now().UnixNano())
 		}
 	}
+	if mode == "antigravity-usage" {
+		home, _ := os.UserHomeDir()
+		raw, err := os.ReadFile(filepath.Join(home, ".gemini", "config", "mcp_config.json"))
+		var cfg struct {
+			MCPServers map[string]struct {
+				Command string
+				Args    []string
+			} `json:"mcpServers"`
+		}
+		if err != nil || json.Unmarshal(raw, &cfg) != nil {
+			return 7
+		}
+		entry := cfg.MCPServers[adapters.TaskServerName]
+		command, mcpArgs = entry.Command, entry.Args
+		session = "10000000-0000-4000-8000-000000000002"
+	}
 	if codex && session == "" {
 		session = "019a0000-0000-7000-8000-" + fmt.Sprintf("%012d", time.Now().UnixNano()%1e12)
 	}
@@ -208,6 +224,8 @@ func taskWorkerFixture(mode string) int {
 				return 7
 			}
 		}
+	} else if mode == "antigravity-usage" {
+		emit(map[string]any{"event": "init", "conversation_id": session})
 	} else {
 		emit(map[string]any{"type": "system", "subtype": "init", "session_id": session})
 	}
@@ -288,6 +306,16 @@ func taskWorkerFixture(mode string) int {
 		}
 	}
 	switch mode {
+	case "antigravity-usage":
+		if _, accepted := tool("report", map[string]any{"text": "done"}); !ok || !accepted {
+			return 7
+		}
+		time.Sleep(80 * time.Millisecond)
+		emit(map[string]any{"event": "result", "result": map[string]any{
+			"conversation_id": session, "status": "SUCCESS", "response": "done",
+			"usage": map[string]any{"input_tokens": 1000, "cache_read_tokens": 800, "output_tokens": 70, "thinking_tokens": 50, "total_tokens": 1070},
+		}})
+		return 0
 	case "team-report":
 		if !ok {
 			return 9

@@ -5324,7 +5324,8 @@ window.kotelWindowReady=(async () => {
     const free=hasContext?Math.max(capacity-used,0):0;
     progress.setAttribute('stroke-dasharray',fraction*100+' 100');
     $('answer-context-summary').textContent=hasContext?tr('Контекстное окно'):
-      task.agent==='cursor'?tr('Grok Build не передал замер контекстного окна.'):tr('Контекстное окно')+' '+tr('нет данных');
+      task.agent==='cursor'?tr('Grok Build не передал замер контекстного окна.'):
+      task.agent==='antigravity'?tr('Antigravity не передал замер контекстного окна.'):tr('Контекстное окно')+' '+tr('нет данных');
     $('answer-context-percent').textContent=hasContext?fraction.toLocaleString(amLocale,{style:'percent'}):'';
     $('answer-context-usage').hidden=!hasContext;
     $('answer-context-free').hidden=!hasContext;
@@ -8823,6 +8824,10 @@ window.kotelWindowReady=(async () => {
   // length (T-080). Unknown names are left out.
   function limitWindow(w){
     if(!w)return '';
+    if(w==='gemini-5h')return tr('Gemini, за 5 часов');
+    if(w==='gemini-weekly')return tr('Gemini, за неделю');
+    if(w==='3p-5h')return tr('Claude и GPT, за 5 часов');
+    if(w==='3p-weekly')return tr('Claude и GPT, за неделю');
     if(w==='five_hour'||w==='5h')return tr('Лимит на 5 часов');
     if(w==='seven_day'||w==='7d')return tr('Недельный лимит');
     if(w==='seven_day_opus')return tr('Недельный лимит Opus');
@@ -8898,7 +8903,14 @@ window.kotelWindowReady=(async () => {
             status.dataset.tooltip=hint;
             status.setAttribute('aria-description',hint);
           }
-        }else status.textContent=expired?tr('Ожидаем новый замер'):tr('Нет данных');
+        }else{
+          status.textContent=expired?tr('Ожидаем новый замер'):tr('Нет данных');
+          if(!expired&&agent==='cursor'){
+            const hint=tr('Grok Build не передал остаток лимита.');
+            status.dataset.tooltip=hint;
+            status.setAttribute('aria-description',hint);
+          }
+        }
         top.append(status);
       }
       if(!expired&&Number.isFinite(reset))row.append(el('span',limitResetLabel(reset,now),'am-agent-limits-meta'));
