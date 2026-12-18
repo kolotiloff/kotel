@@ -346,15 +346,15 @@ window.kotelWindowReady=(async () => {
       arrow.addEventListener('click',event=>{event.stopPropagation();open(true);});
       row.append(arrow);
     }
-    function submenuItem(index,caption){
+    function submenuItem(index,caption,checked){
       const opt=select.options[index];
       const item=el('button',undefined,'am-select-option');
       item.type='button';item.tabIndex=-1;
       item.setAttribute('role','menuitemradio');
-      item.setAttribute('aria-checked',String(opt.selected));
+      item.setAttribute('aria-checked',String(checked));
       item.setAttribute('aria-disabled',String(opt.disabled));
       item.append(el('span',caption,'am-select-option-label'));
-      if(opt.selected)item.append(selectionCheck(true));
+      if(checked)item.append(selectionCheck(true));
       item.onclick=()=>choose(index);
       return item;
     }
@@ -413,7 +413,7 @@ window.kotelWindowReady=(async () => {
       popup.style.top=Math.max(margin,Math.min(rect.top-margin,innerHeight-popup.offsetHeight-margin))+'px';
       if(focus)(popup.querySelector('[aria-checked=true]')||popup.querySelector('[role=menuitemradio]'))?.focus({preventScroll:true});
     }
-    function openHarness(row,indexes,levelsBySelector,focus){
+    function openHarness(row,indexes,levelsBySelector,current,focus){
       clearTimeout(hoverTimer);
       if(!isOpen()||row.hidden||!row.isConnected)return;
       dismissHarness();
@@ -433,7 +433,7 @@ window.kotelWindowReady=(async () => {
         const duplicate=indexes.some(i=>i!==index&&select.options[i].localRoute.harness===route.harness&&
           select.options[i].value.split('[')[0]!==opt.value.split('[')[0]);
         if(duplicate)caption+=' ('+route.profile+')';
-        const item=submenuItem(index,caption);
+        const item=submenuItem(index,caption,opt===current);
         const levels=levelsBySelector.get(opt.value.split('[')[0]);
         if(levels?.length>1){
           submenuArrow(item,keyboard=>{
@@ -445,7 +445,7 @@ window.kotelWindowReady=(async () => {
             for(const i of levels){
               const level=select.options[i].value.match(/\[effort=([\w-]+)\]$/)?.[1];
               const label=!level?tr('Авто'):level==='xhigh'?'Extra High':capital(level.replace(/[_-]/g,' '));
-              levelMenu.append(submenuItem(i,label));
+              levelMenu.append(submenuItem(i,label,i===index));
             }
             showSubmenu(levelMenu,item,keyboard);
           });
@@ -530,6 +530,8 @@ window.kotelWindowReady=(async () => {
             return pos<0?harnessOrder.length:pos;
           };
           routes.sort((a,b)=>rank(a)-rank(b));
+          // A submenu previews this model even when the draft selects another one.
+          // Resolve the check and tooltip together without changing the draft.
           index=routes.find(i=>select.options[i].selected)??routes[0];
         }
         const option=select.options[index];
@@ -580,7 +582,7 @@ window.kotelWindowReady=(async () => {
           row.dataset.searchLabelFull=text.textContent;
           row.setAttribute('aria-label',text.textContent);
           if(routes.length>1||levelsBySelector.get(option.value.split('[')[0])?.length>1){
-            submenuArrow(row,focus=>openHarness(row,routes,levelsBySelector,focus));
+            submenuArrow(row,focus=>openHarness(row,routes,levelsBySelector,option,focus));
           }
           index=primary;
         }

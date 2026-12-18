@@ -319,6 +319,16 @@ func TestHarnessOwnerCommandPreview(t *testing.T) {
 			{`{"command":"python scripts/check.py --all","stdin":"PRIVATE"}`, "run_command python scripts/check.py --all", false},
 			{`{"cmd":"python -c \"print(7)\""}`, `run_command python -c "print(7)"`, true},
 			{`{"command":"python test.py --api-key PRIVATE"}`, "command_hidden", false},
+			{`{"command":"echo ready\n  export LOGIN=PRIVATE"}`, "command_hidden", false},
+			{`{"command":"env LOGIN=PRIVATE python run.py"}`, "command_hidden", false},
+			{`{"command":"curl -u demo:PRIVATE example.test"}`, "command_hidden", false},
+			{`{"command":"curl -u 'a b:PRIVATE' example.test"}`, "command_hidden", false},
+			{`{"command":"curl --user=demo:PRIVATE example.test"}`, "command_hidden", false},
+			{`{"command":"python -u worker.py"}`, "run_command python -u worker.py", false},
+			{`{"command":"https://example.test/PRIVATE"}`, "command_hidden", false},
+			{`{"command":"LOGIN=path/PRIVATE python test.py"}`, "command_hidden", false},
+			{`{"command":"sudo env LOGIN=PRIVATE python test.py"}`, "command_hidden", false},
+			{`{"command":"curl --proxy-user 'a b:PRIVATE' example.test"}`, "command_hidden", false},
 			{`{"command":"TOKEN=PRIVATE python test.py"}`, "command_hidden", false},
 			{`{"command":"curl https://user:PRIVATE@example.org"}`, "command_hidden", false},
 			{`{"command":"echo $env:PRIVATE"}`, "command_hidden", false},
@@ -402,5 +412,38 @@ func TestQwenCheckOnlySuccessfulLastReply(t *testing.T) {
 		if (err != nil) != tc.failed || (m.correctReply != nil) != tc.expect {
 			t.Errorf("step %d error %v, correction %t", tc.step, err, m.correctReply != nil)
 		}
+	}
+}
+
+func TestHarnessDiagnosticsAcrossWrites(t *testing.T) {
+	for _, marker := range []string{"context_length_exceeded", "ContextOverflowError", "ECONNREFUSED", "ECONNRESET", "socket hang up", "heap out of memory"} {
+		var whole harnessDiagnostics
+		_, _ = io.WriteString(&whole, marker)
+		if whole.problem == "" {
+			t.Fatal("missing category", marker)
+		}
+		for i := 1; i < len(marker); i++ {
+			var split harnessDiagnostics
+			_, _ = io.WriteString(&split, "private "+marker[:i])
+			_, _ = split.Write(nil)
+			_, _ = io.WriteString(&split, marker[i:]+" private")
+			if split.problem != whole.problem || strings.Contains(fmt.Sprint(split), "private") {
+				t.Fatalf("marker %s split at %d: %q", marker, i, split.problem)
+			}
+		}
+		var single harnessDiagnostics
+		for _, b := range []byte(marker) {
+			_, _ = single.Write([]byte{b})
+		}
+		if single.problem != whole.problem {
+			t.Fatal("byte stream", marker)
+		}
+	}
+	var unrelated harnessDiagnostics
+	for _, chunk := range []string{"ECONN", "\nRESET", " private"} {
+		_, _ = io.WriteString(&unrelated, chunk)
+	}
+	if unrelated.problem != "" || strings.Contains(fmt.Sprint(unrelated), "private") {
+		t.Fatal("unrelated fragments were combined or retained")
 	}
 }

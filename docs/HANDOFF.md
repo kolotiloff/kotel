@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+**T-518**, `release/t-518-kotel-1.0.43`. [Release audit](reports/2026-12-17-t518-release-audit.md), D-541. Integrate the stack through #406 for 1.0.43, build 344. The owner requested a pause after this update. Leave working clients alone. Check the main revision, release workflow, signed matrix and public channel before recording publication. Open acceptance and performance work stays open.
+
 **T-498, T-494, T-510**, draft #406, WIP. D-540 retains five safe reasons for a paired transport 502 in discovery and inference. The earlier live incident only identified the transport. Its cause is still unknown. Two isolated BFCL runs reopened with all 30 statuses, timings, steps and usage counts intact. One local trial repeated failing commands until the deadline. Keep the submission experiments private. Check portability and tasks requiring file reads before changing any adapter. No installed change or public release.
 
 **T-505, T-506, T-507, T-502**, draft #406, WIP. D-539 corrects a reply label that inherited the wrong font offset. Both window engines passed project split and composer checks. A stale coordinator status cannot restore a cloud route. Direct requests reached the account host in isolated tests and were refused for all four providers on both routes. Keep D-491 closed. Two independent live Team networks are still unavailable. D-459 now covers visible account, pairing, task and update messages. Keep legacy protocol markers and install identity intact. Verified the previous Mac client can reopen the upgraded disposable profile and return to the candidate. No public update.
@@ -1348,6 +1350,6 @@ Work in a regular clone of the [repository](https://github.com/kolotiloff/kotel)
 bash scripts/check.sh
 ```
 
-Go 1.22.2 or later is required. If needed, point to the installed Go with `GO_BIN`. The script itself selects the external linker for race tests on Mac. An additional model-free check of the installed Codex is described in the report; it is skipped by default. Real models are not run in the regular tests.
+Go 1.25.0 or later is required. If needed, point to the installed Go with `GO_BIN`. The script itself selects the external linker for race tests on Mac. An additional model-free check of the installed Codex is described in the report; it is skipped by default. Real models are not run in the regular tests.
 
 Deliverable of the next stage: a PR with the implementation, failure tests and updated documentation; list separately what actually passed and what remains. For audit, hand over the PR link and the exact SHA. Publish a new application package after the functional step is finished and verified, not for the sake of an intermediate library.

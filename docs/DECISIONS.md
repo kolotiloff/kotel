@@ -2380,3 +2380,9 @@ Use the same command labels and highlighting as cloud tools. Keep per-action mea
 ## D-540 — Keep the transport reason on the loopback model route (T-498, T-510)
 
 2026-12-17. A paired request failed before the gateway received a response. The stored failure identified the stage but lost the reason. On a transport 502 the loopback proxy can now mark interruption, timeout, cancellation, network change or a failed server identity check. Ignore origin headers and response bodies when choosing the diagnostic. Use the existing generic message for unknown or absent codes. Do not infer a reason for earlier failures or repeat an uncertain request.
+
+## D-541 — Constrain diagnostics and use the corrected Windows path conversion (T-518)
+
+2026-12-17. Use only fixed marker prefixes between error stream writes. Check the executable token before extracting its basename so that a hidden command cannot reappear through a URL or assignment. Keep the model row, hint and preview check on the same resolved option without selecting another computer on hover.
+
+The corrected system library requires Go 1.25.0 to compile. Raise the pinned compatibility jobs with it, retaining both minimum and stable checks. Installed users do not need a toolchain. See the [release audit](reports/2026-12-17-t518-release-audit.md).

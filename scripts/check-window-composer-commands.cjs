@@ -248,6 +248,14 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await chooseSource('PC-1');
     assert.equal(await modelOption('Qwen3-4B-Q4_K_M').isVisible(),false);
     assert.equal(await computer.inputValue(),'');
+    // Previewing another computer's model shows its default without changing the draft.
+    const beforePreview=await model.inputValue();
+    await modelOption('Qwen4').locator('.am-harness-arrow').click();
+    const firstMenu=modelMenu.locator(':scope > .am-harness-menu');
+    assert.deepEqual(await firstMenu.getByRole('menuitemradio',{checked:true}).allTextContents(),['Kotel Harness']);
+    assert.equal(await firstMenu.locator('.am-select-check svg').count(),1);
+    assert.equal(await model.inputValue(),beforePreview);
+    await page.keyboard.press('ArrowLeft');
     await chooseSource('Мак');
     await draftSearch.fill('');
     const qwen=modelOption('Qwen3-4B-Q4_K_M');

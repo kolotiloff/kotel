@@ -230,7 +230,11 @@ func (m *harnessMonitor) observe(step int, result ChatResult, elapsed time.Durat
 // Only a direct owner's progress item can carry the command in its text,
 // like the built-in runner. Never include stdin, tool JSON or command output.
 // Suppress the whole preview for credential-bearing or opaque invocations.
-var sensitiveInvocation = regexp.MustCompile(`(?i)(?:token|secret|password|passwd|api[_-]?key|access[_-]?key|private[_-]?key|authorization|bearer|cookie|credential|://|sk-|gh[pousr]_|[.$]env\b|os\.environ|\bgetenv\b|\bbase64\b|-(?:encodedcommand|enc)\b|(?:^|[;&|])\s*(?:export\s+)?[A-Z_][A-Z_0-9]*=)`)
+var sensitiveInvocation = regexp.MustCompile(`(?i)(?:` +
+	`token|secret|password|passwd|api[_-]?key|access[_-]?key|private[_-]?key|authorization|bearer|cookie|credential|` +
+	`://|sk-|gh[pousr]_|[.$]env\b|os\.environ|\bgetenv\b|\bbase64\b|-(?:encodedcommand|enc)\b|` +
+	`(?:^|\s)(?:--(?:proxy-)?user(?:=|\s)|-u\s*(?:["']|[^\s:]*:))|` +
+	`(?:^|[;&|\r\n]|(?:^|\s|[;&|])(?:export|env)\s)\s*[A-Z_][A-Z_0-9]*=)`)
 
 func ownerShellCommand(raw string) (preview string, hidden bool) {
 	var args struct{ Command, Cmd string }
@@ -267,6 +271,10 @@ func harnessTarget(workspace, action, raw string) string {
 			return ""
 		}
 		name := filepath.Base(strings.TrimLeft(parts[0], "("))
+		// Check before stripping directories. A URL or assignment can end in a secret.
+		if strings.Contains(parts[0], "=") || sensitiveInvocation.MatchString(parts[0]) {
+			return ""
+		}
 		if name == "." || strings.ContainsAny(name, "=;&|$<>\"'\x60\\:") || len(name) > 50 {
 			return ""
 		}

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-17 — T-518 — Release audit and model defaults
+
+Reviewed the delivery and execution boundaries. Reproduced and fixed lost diagnostics, command preview disclosure and a missing harness check. Updated the Windows dependency and source baseline. [Audit and remaining risks](reports/2026-12-17-t518-release-audit.md). Check publication separately from integration.
+
 ## 2026-12-17 — T-498, T-494 and T-510 — Paired model diagnostics
 
 Codex, draft #406. Traced one live 502 to transport. Kept five safe categories across the loopback boundary (D-540). Checked lookup, generation, origin spoofing and single attempts with synthetic failures. Chat and benchmark checks passed in Chromium and WebKit. Reopened 30 isolated BFCL trials. No changes to grading, deadlines or adapter prompts.

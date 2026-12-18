@@ -210,20 +210,44 @@ func harnessFailure(readErr, waitErr error) string {
 	return "Не удалось подтвердить ответ"
 }
 
-// Keep fixed diagnostic categories only. Child stderr can contain credentials,
-// project contents and provider payloads.
-type harnessDiagnostics struct{ problem harnessProblem }
+// Only store a category or a prefix of a fixed marker. Child stderr can
+// contain credentials, project contents and provider payloads.
+type harnessDiagnostics struct {
+	problem harnessProblem
+	prefix  string
+}
+
+var harnessDiagnosticMarkers = []struct {
+	marker  string
+	problem harnessProblem
+}{
+	{"context_length_exceeded", "Запрос не поместился в контекст модели"},
+	{"contextoverflowerror", "Запрос не поместился в контекст модели"},
+	{"econnrefused", "Не удалось подключиться к модели. Проверьте доступность сервера"},
+	{"econnreset", "Не удалось подключиться к модели. Проверьте доступность сервера"},
+	{"socket hang up", "Не удалось подключиться к модели. Проверьте доступность сервера"},
+	{"heap out of memory", "Агенту не хватило памяти. Закройте лишние приложения и повторите запуск"},
+}
 
 func (d *harnessDiagnostics) Write(p []byte) (int, error) {
-	if d.problem == "" {
-		line := strings.ToLower(string(p))
-		switch {
-		case strings.Contains(line, "context_length_exceeded"), strings.Contains(line, "contextoverflowerror"):
-			d.problem = "Запрос не поместился в контекст модели"
-		case strings.Contains(line, "econnrefused"), strings.Contains(line, "econnreset"), strings.Contains(line, "socket hang up"):
-			d.problem = "Не удалось подключиться к модели. Проверьте доступность сервера"
-		case strings.Contains(line, "heap out of memory"):
-			d.problem = "Агенту не хватило памяти. Закройте лишние приложения и повторите запуск"
+	if d.problem != "" || len(p) == 0 {
+		return len(p), nil
+	}
+	line := d.prefix + strings.ToLower(string(p))
+	d.prefix = ""
+	for _, m := range harnessDiagnosticMarkers {
+		if strings.Contains(line, m.marker) {
+			d.problem = m.problem
+			d.prefix = ""
+			break
+		}
+		// A pipe can split a marker at any byte. Retain the longest
+		// possible prefix from the constant table, never a slice of line.
+		for n := min(len(m.marker)-1, len(line)); n > len(d.prefix); n-- {
+			if strings.HasSuffix(line, m.marker[:n]) {
+				d.prefix = m.marker[:n]
+				break
+			}
 		}
 	}
 	return len(p), nil

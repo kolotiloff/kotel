@@ -88,10 +88,10 @@ jobs:
       matrix:
         include:
           - runner: ubuntu-24.04
-            go: '1.22.2'
+            go: '1.25.0'
             cross: true
           - runner: macos-15
-            go: '1.22.2'
+            go: '1.25.0'
           - runner: macos-15
             go: stable
             package: true
