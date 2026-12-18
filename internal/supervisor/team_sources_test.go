@@ -168,6 +168,22 @@ func teamInference(t *testing.T, provider string) {
 	if _, err := client.StreamChat(ctx, request, localagent.StreamCallbacks{}); err == nil || !strings.Contains(err.Error(), "403") {
 		t.Fatal("stale cloud permission", err)
 	}
+	// The loopback proxy rejects stale routes before delivery. Exercise the
+	// account host independently, as if the caller were still on an old build.
+	body, err := json.Marshal(request)
+	must(err)
+	for _, team := range []string{"", ch.Self} {
+		route := ch.Network.BrokerID
+		if team != "" {
+			route = team
+		}
+		job := broker.ModelProxyJob{FromPeer: "old-client", EndpointID: localagent.WorkspaceEndpoint(provider, route), Method: http.MethodPost, Subpath: "/chat/completions", Body: body}
+		status := 0
+		b.handleWorkspaceStep(ctx, ch.Network, job, func(code int, _ string) { status = code }, team, route)
+		if status != http.StatusForbidden {
+			t.Fatalf("host received stale request (team=%t), status %d", team != "", status)
+		}
+	}
 	binding := localagent.AgentConfig{ID: "la-team", Name: "Shared", EndpointID: localagent.FormatNetworkEndpointID(peer, ep.ID), Harness: "kotel"}
 	saved, _ := json.Marshal(binding)
 	_, e = a.SaveLocalAgent(saved)

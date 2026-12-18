@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"github.com/kolotiloff/agent-messenger/internal/control"
 	"os"
 	"path/filepath"
@@ -107,5 +108,35 @@ func TestWorkspaceCoordinatorLocalAccount(t *testing.T) {
 	must(err)
 	if w != "dev-b" || h != "dev-a" {
 		t.Fatal(w, h)
+	}
+
+	// An upgraded coordinator can still receive an old permission from the
+	// background client. Keep the account and project unchanged throughout.
+	approved := cloudaccess.PersonalSplitProviders
+	cloudaccess.PersonalSplitProviders = nil
+	out, _, err = c.projectAgents(context.Background())
+	must(err)
+	found = false
+	for _, a := range out["computers"].([]core.ComputerSummary)[0].Agents {
+		if a.SplitWorkspace || len(a.WorkspaceModels) != 0 {
+			t.Fatal("stale client permission advertised")
+		}
+		if a.Agent == "codex" && len(a.Models) == 1 && a.Models[0] == model {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("missing whole-task model")
+	}
+	request := json.RawMessage(`{"name":"start_task","arguments":{"agent":"codex","model":"gpt-6.2-sol[effort=medium]","op_id":"old-route","computer":"PC-1","agent_computer":"Agent Mac","text":"inspect"}}`)
+	if _, err := c.call(context.Background(), request); !errors.Is(err, core.ErrRejected) {
+		t.Fatal("stale route", err)
+	}
+	// Prove the exact same request is valid under the simulated old policy.
+	cloudaccess.PersonalSplitProviders = approved
+	result, err := c.call(context.Background(), request)
+	must(err)
+	if result.(map[string]any)["created"] != true {
+		t.Fatal("expected a fresh task under the simulated policy")
 	}
 }
