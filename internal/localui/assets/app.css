@@ -596,12 +596,21 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 /* Keep the button centered in the compact header without making the row taller. */
 #am-concept.am-task-sidebar-preview .am-card-update:has(> button.am-update-icon) { height:var(--am-computer-update-size); align-items:center; }
 #am-concept button.am-update-icon:disabled { opacity:.6; cursor:default; }
-#am-concept :is(#app-update-button,.am-local-update-copy):not(.am-update-active) > .am-update-progress-glyph,
-#am-concept :is(#app-update-button,.am-local-update-copy).am-update-active > svg:first-child { display:none; }
+#am-concept #app-update-button:not(.am-update-active) > .am-update-progress-glyph,
+#am-concept #app-update-button.am-update-active > svg:first-child { display:none; }
 #am-concept button.am-update-icon.am-update-active:disabled { opacity:1; }
 #am-concept .am-update-icon.am-update-wait { flex-shrink:0; width:22px; height:22px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; background:transparent; color:var(--am-muted); cursor:default; }
 #am-concept .am-update-progress-glyph { color:var(--am-muted); }
 #am-concept .am-update-progress-glyph > path { stroke-width:var(--am-action-icon-stroke); }
+@keyframes am-update-arrow-drop {
+  from { transform:translateY(-2px); opacity:.3; }
+  25%, 65% { opacity:1; }
+  to { transform:translateY(2px); opacity:.3; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  #am-concept .am-update-progress-glyph > path:first-child { animation:am-update-arrow-drop 1.5s linear infinite; }
+}
+#am-concept #update-step { display:flex; align-items:center; gap:var(--am-gap-control); }
 #am-concept .am-update-icon svg { width:var(--am-action-icon-size); height:var(--am-action-icon-size); fill:none; stroke:currentColor; stroke-width:var(--am-action-icon-stroke); stroke-linecap:round; stroke-linejoin:round; }
 #am-concept.am-task-sidebar-preview .am-version-row > .am-update-wait { width:var(--am-control-compact); height:var(--am-control-compact); border-radius:var(--am-radius-s); }
 

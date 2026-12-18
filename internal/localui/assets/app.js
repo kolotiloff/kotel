@@ -11319,6 +11319,7 @@ window.kotelWindowReady=(async () => {
     $('app-installed-version').textContent=versionText(installed);
     $('app-update-version').textContent=s.message||(done?tr('Обновлено. Окно откроется заново.'):'');
     updateTip(version,s.state==='downloading'?'downloading':installing?'installing':'');
+    $('app-update-button').classList.toggle('am-update-active',installing&&!done);
     $('app-update-button').disabled=installing;
     renderManualUpdateControls(installed);
     if(releaseChanged)renderMachines();
@@ -11333,6 +11334,15 @@ window.kotelWindowReady=(async () => {
   // dialog shows each step (owner, 2026-11-15: a download first and the same
   // icon again after it was confusing).
   let updateRun=null,updateRunTimer=0;
+  const updateStep=$('update-step');
+  const updateStepIcon=updateProgressIcon();
+  updateStepIcon.classList.add('am-notice-icon');
+  const updateStepText=el('span');
+  updateStep.append(updateStepIcon,updateStepText);
+  function renderUpdateStep(text,error){
+    updateStepIcon.toggleAttribute('hidden',!!error);
+    if(updateStepText.textContent!==text)updateStepText.textContent=text;
+  }
   function renderUpdateRunNotice(title,step){
     if(!updateRun.global)return;
     const text=updateRun.error||step;
@@ -11361,7 +11371,7 @@ window.kotelWindowReady=(async () => {
     else if(state==='installing'){step=tr('Установка…');share=1;}
     else if(p&&p.total>0){share=Math.min(1,p.done/p.total);step=tr('Загрузка…')+' '+Math.floor(100*share)+'%';}
     else{step=tr('Загрузка…');share=0;}
-    $('update-step').textContent=step;
+    renderUpdateStep(step,updateRun.error);
     renderUpdateRunNotice($('update-title').textContent,step);
     $('update-bar-fill').style.setProperty('--am-update-share',String(share));
     inlineNotice($('update-error'),updateRun.error||'','bad');$('update-error').hidden=!updateRun.error;
@@ -11405,7 +11415,7 @@ window.kotelWindowReady=(async () => {
     else if(r.phase==='installing'){step=tr('Установка…');share=1;}
     else if(r.total>0){share=Math.min(1,r.done/r.total);step=tr('Загрузка…')+' '+Math.floor(100*share)+'%';}
     else{step=tr('Загрузка…');share=0;}
-    $('update-step').textContent=step;
+    renderUpdateStep(step,updateRun.error);
     renderUpdateRunNotice($('update-title').textContent,step);
     $('update-bar-fill').style.setProperty('--am-update-share',String(share));
     inlineNotice($('update-error'),r.error||'','bad');$('update-error').hidden=!r.error;

@@ -257,6 +257,11 @@ const errors = [];
       assert.equal(rows[1].overflow,false);
       assert.equal(rows[1].left,rows[0].left);
       if(rows[0].right!==null)assert.equal(rows[1].right,rows[0].right);
+      const harnessProgress=page.locator('#local-harness-list .am-update-progress-glyph');
+      assert.equal(await harnessProgress.count(),downloading?1:0);
+      if(downloading){
+        assert.equal(await harnessProgress.locator('path').first().evaluate(node=>getComputedStyle(node).animationName),'am-update-arrow-drop');
+      }
       if(process.env.SCREENSHOT_DIR)await page.locator('#local-harness-roster').screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-harness-'+downloading+'.png')});
     };
     await open(42351);
