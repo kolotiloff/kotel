@@ -375,10 +375,14 @@ func (s *Supervisor) handleLoopbackModelProxy(w http.ResponseWriter, r *http.Req
 // diagnostic header or expose transport errors in the response.
 func writeModelProxyResponse(w http.ResponseWriter, resp *http.Response, err error) {
 	if err != nil {
+		reason, message := modelProxyFailure(err)
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set(localagent.ModelGatewayHeader, "transport")
+		if reason != "" {
+			w.Header().Set(localagent.ModelGatewayReasonHeader, reason)
+		}
 		w.WriteHeader(http.StatusBadGateway)
-		_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"message": modelProxyFailure(err)}})
+		_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"message": message}})
 		return
 	}
 	defer resp.Body.Close()
@@ -409,20 +413,20 @@ func writeModelProxyResponse(w http.ResponseWriter, resp *http.Response, err err
 
 // Errors from the HTTP client can include the broker URL, device and model IDs.
 // Return a reason that is safe to retain in a benchmark or task history.
-func modelProxyFailure(err error) string {
+func modelProxyFailure(err error) (reason, message string) {
 	var netErr net.Error
 	switch {
 	case errors.Is(err, context.Canceled):
-		return "context canceled"
+		return "canceled", "context canceled"
 	case errors.Is(err, context.DeadlineExceeded) || errors.As(err, &netErr) && netErr.Timeout():
-		return "context deadline exceeded"
+		return "timeout", "context deadline exceeded"
 	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, syscall.ECONNRESET), errors.Is(err, syscall.EPIPE):
-		return "Соединение с удалённой моделью прервано"
+		return "interrupted", "Соединение с удалённой моделью прервано"
 	case errors.Is(err, broker.ErrNetworkChanged):
-		return "Сеть Котла изменилась"
+		return "network-changed", "Сеть Котла изменилась"
 	case errors.Is(err, broker.ErrUntrusted):
-		return "Не удалось подтвердить подлинность сервера"
+		return "untrusted", "Не удалось подтвердить подлинность сервера"
 	default:
-		return "Модель недоступна по сети"
+		return "", "Модель недоступна по сети"
 	}
 }

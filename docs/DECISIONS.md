@@ -2376,3 +2376,7 @@ Use the same command labels and highlighting as cloud tools. Keep per-action mea
 ## D-539 — Measure reply model text with the reply font (T-505)
 
 2026-12-17. The reply footer uses the chat font. Apply its measured cap-height correction to the model label alone. The enhanced select must not inherit a second correction from the system control font. Keep the button, arrow and action icons centered. Exercise both the usual layout and a different inherited text offset with the same half-pixel tolerance.
+
+## D-540 — Keep the transport reason on the loopback model route (T-498, T-510)
+
+2026-12-17. A paired request failed before the gateway received a response. The stored failure identified the stage but lost the reason. On a transport 502 the loopback proxy can now mark interruption, timeout, cancellation, network change or a failed server identity check. Ignore origin headers and response bodies when choosing the diagnostic. Use the existing generic message for unknown or absent codes. Do not infer a reason for earlier failures or repeat an uncertain request.

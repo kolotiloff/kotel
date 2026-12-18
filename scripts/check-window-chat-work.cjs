@@ -476,6 +476,11 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     for(const [time,detail,notice] of [
       [19.01,'provider_error: Не удалось получить список моделей. Не удалось получить ответ по сети Котла (HTTP 502); CLI error output',/^Не удалось получить список моделей\. Не удалось получить ответ по сети Котла \(HTTP 502\)$/],
       [19.02,'provider_error: Сервер в сети Котла вернул ошибку HTTP 502',/^Сервер в сети Котла вернул ошибку HTTP 502$/],
+      [19.03,'provider_error: Соединение с удалённой моделью прервано (HTTP 502); private',/^Соединение с удалённой моделью прервано \(HTTP 502\)$/],
+      [19.04,'provider_error: Не удалось получить список моделей. Истекло время ожидания удалённой модели (HTTP 502)',/^Не удалось получить список моделей\. Истекло время ожидания удалённой модели \(HTTP 502\)$/],
+      [19.05,'provider_error: Запрос к удалённой модели отменён (HTTP 502)',/^Запрос к удалённой модели отменён \(HTTP 502\)$/],
+      [19.06,'provider_error: Сеть Котла изменилась (HTTP 502)',/^Сеть Котла изменилась \(HTTP 502\)$/],
+      [19.07,'provider_error: Не удалось подтвердить подлинность сервера (HTTP 502)',/^Не удалось подтвердить подлинность сервера \(HTTP 502\)$/],
       [19.1,'the worker stopped after repeated tool calls before submitting a report; loop_detected: stopped after 3 identical tool errors (run_command)',/Инструмент несколько раз вернул одну и ту же ошибку/],
       [19.2,'the worker stopped after repeated tool calls before submitting a report',/Исполнитель повторял одинаковые вызовы/],
       [19.3,'the worker stopped after repeated tool errors before submitting a report',/Инструмент несколько раз вернул одну и ту же ошибку/]

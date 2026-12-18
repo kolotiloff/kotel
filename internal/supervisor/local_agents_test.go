@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/benchmarks"
+	"github.com/kolotiloff/agent-messenger/internal/broker"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
 )
@@ -746,33 +747,36 @@ func TestLocalModelDetailsAcrossPairedComputers(t *testing.T) {
 func TestLoopbackModelGatewaySource(t *testing.T) {
 	transport := httptest.NewRecorder()
 	writeModelProxyResponse(transport, nil, &url.Error{Op: "Post", URL: "https://private.invalid/path", Err: io.EOF})
-	if transport.Code != 502 || transport.Header().Get(localagent.ModelGatewayHeader) != "transport" || strings.Contains(transport.Body.String(), "private") {
+	if transport.Code != 502 || transport.Header().Get(localagent.ModelGatewayHeader) != "transport" || transport.Header().Get(localagent.ModelGatewayReasonHeader) != "interrupted" || strings.Contains(transport.Body.String(), "private") {
 		t.Fatal(transport)
 	}
 	for code, source := range map[int]string{200: "", 502: "upstream", 503: ""} {
 		origin := httptest.NewRecorder()
 		origin.Header().Set(localagent.ModelGatewayHeader, "transport")
+		origin.Header().Set(localagent.ModelGatewayReasonHeader, "untrusted")
 		origin.WriteHeader(code)
 		origin.WriteString("payload")
 		got := httptest.NewRecorder()
 		writeModelProxyResponse(got, origin.Result(), nil)
-		if got.Code != code || got.Header().Get(localagent.ModelGatewayHeader) != source || got.Body.String() != "payload" {
+		if got.Code != code || got.Header().Get(localagent.ModelGatewayHeader) != source || got.Header().Get(localagent.ModelGatewayReasonHeader) != "" || got.Body.String() != "payload" {
 			t.Fatal(got)
 		}
 	}
 }
 
 func TestModelProxyFailureOmitsAddress(t *testing.T) {
-	for cause, want := range map[error]string{
-		io.EOF:                           "Соединение с удалённой моделью прервано",
-		syscall.ECONNRESET:               "Соединение с удалённой моделью прервано",
-		context.DeadlineExceeded:         "context deadline exceeded",
-		context.Canceled:                 "context canceled",
-		fmt.Errorf("private diagnostic"): "Модель недоступна по сети",
+	for cause, want := range map[error][2]string{
+		io.EOF:                           {"interrupted", "Соединение с удалённой моделью прервано"},
+		syscall.ECONNRESET:               {"interrupted", "Соединение с удалённой моделью прервано"},
+		context.DeadlineExceeded:         {"timeout", "context deadline exceeded"},
+		context.Canceled:                 {"canceled", "context canceled"},
+		broker.ErrNetworkChanged:         {"network-changed", "Сеть Котла изменилась"},
+		broker.ErrUntrusted:              {"untrusted", "Не удалось подтвердить подлинность сервера"},
+		fmt.Errorf("private diagnostic"): {"", "Модель недоступна по сети"},
 	} {
 		err := &url.Error{Op: "Post", URL: "https://private.invalid/v1/models/proxy/private", Err: cause}
-		if got := modelProxyFailure(err); got != want {
-			t.Errorf("got %q want %q", got, want)
+		if reason, message := modelProxyFailure(err); reason != want[0] || message != want[1] {
+			t.Errorf("got %q %q want %q", reason, message, want)
 		}
 	}
 }

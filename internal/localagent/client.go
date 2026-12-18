@@ -103,6 +103,7 @@ func (c *OpenAIClient) applyHeaders(req *http.Request) {
 // ModelGatewayHeader is set by Kotel's loopback model proxy only.
 // Match known values without copying server text into the diagnostic.
 const ModelGatewayHeader = "X-Kotel-Model-Gateway"
+const ModelGatewayReasonHeader = "X-Kotel-Model-Gateway-Reason"
 
 type modelHTTPFailure string
 
@@ -112,6 +113,19 @@ func modelHTTPProblem(resp *http.Response, paired bool) modelHTTPFailure {
 	if paired && resp.StatusCode == http.StatusBadGateway {
 		switch resp.Header.Get(ModelGatewayHeader) {
 		case "transport":
+			// Do not forward response bodies or unrecognized diagnostic values.
+			switch resp.Header.Get(ModelGatewayReasonHeader) {
+			case "interrupted":
+				return "Соединение с удалённой моделью прервано (HTTP 502)"
+			case "timeout":
+				return "Истекло время ожидания удалённой модели (HTTP 502)"
+			case "canceled":
+				return "Запрос к удалённой модели отменён (HTTP 502)"
+			case "network-changed":
+				return "Сеть Котла изменилась (HTTP 502)"
+			case "untrusted":
+				return "Не удалось подтвердить подлинность сервера (HTTP 502)"
+			}
 			return "Не удалось получить ответ по сети Котла (HTTP 502)"
 		case "upstream":
 			return "Сервер в сети Котла вернул ошибку HTTP 502"

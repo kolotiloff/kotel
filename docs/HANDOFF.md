@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+**T-498, T-494, T-510**, draft #406, WIP. D-540 retains five safe reasons for a paired transport 502 in discovery and inference. The earlier live incident only identified the transport. Its cause is still unknown. Two isolated BFCL runs reopened with all 30 statuses, timings, steps and usage counts intact. One local trial repeated failing commands until the deadline. Keep the submission experiments private. Check portability and tasks requiring file reads before changing any adapter. No installed change or public release.
+
 **T-505, T-506, T-507, T-502**, draft #406, WIP. D-539 corrects a reply label that inherited the wrong font offset. Both window engines passed project split and composer checks. A stale coordinator status cannot restore a cloud route. Direct requests reached the account host in isolated tests and were refused for all four providers on both routes. Keep D-491 closed. Two independent live Team networks are still unavailable. D-459 now covers visible account, pairing, task and update messages. Keep legacy protocol markers and install identity intact. Verified the previous Mac client can reopen the upgraded disposable profile and return to the candidate. No public update.
 
 **T-510**, draft #406, WIP. [D-538](reports/2026-12-17-t510-command-previews.md) explains withheld owner previews and Python inline mode. Two Windows controls on private 343 returned the expected answers. Twenty external file command previews were unavailable. The new labels and model settings icon have browser coverage. Installed verification of the new labels and direct Windows controls remain open.

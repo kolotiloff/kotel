@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-17 — T-498, T-494 and T-510 — Paired model diagnostics
+
+Codex, draft #406. Traced one live 502 to transport. Kept five safe categories across the loopback boundary (D-540). Checked lookup, generation, origin spoofing and single attempts with synthetic failures. Chat and benchmark checks passed in Chromium and WebKit. Reopened 30 isolated BFCL trials. No changes to grading, deadlines or adapter prompts.
+
 ## 2026-12-17 — T-505, T-506, T-507 and T-502 — Reply footer and stale grants
 
 Codex, draft #406. Fixed the inherited font shift (D-539) and exercised two control offsets in both window engines. Tested stale permissions at the coordinator and account host with isolated providers. Updated visible Kotel names and reviewed profile reopen evidence. Live Team validation remains open. The complete check script passed on macOS. A separate test held inference open until recipients confirmed delivery of 96 messages, with no duplicates across six runs.

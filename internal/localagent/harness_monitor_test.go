@@ -197,11 +197,17 @@ func TestPairedFailureSource(t *testing.T) {
 }
 
 func TestGatewayFailureDuringLookupAndInference(t *testing.T) {
-	for _, tc := range []struct{ mode, source, want string }{
-		{EndpointModeNetworkProxy, "transport", "Не удалось получить ответ по сети Котла (HTTP 502)"},
-		{EndpointModeNetworkProxy, "upstream", "Сервер в сети Котла вернул ошибку HTTP 502"},
-		{EndpointModeNetworkProxy, "private", "Сервер модели вернул ошибку HTTP 502"},
-		{EndpointModeManaged, "transport", "Сервер модели вернул ошибку HTTP 502"},
+	for _, tc := range []struct{ mode, source, reason, want string }{
+		{EndpointModeNetworkProxy, "transport", "", "Не удалось получить ответ по сети Котла (HTTP 502)"},
+		{EndpointModeNetworkProxy, "transport", "private", "Не удалось получить ответ по сети Котла (HTTP 502)"},
+		{EndpointModeNetworkProxy, "transport", "interrupted", "Соединение с удалённой моделью прервано (HTTP 502)"},
+		{EndpointModeNetworkProxy, "transport", "timeout", "Истекло время ожидания удалённой модели (HTTP 502)"},
+		{EndpointModeNetworkProxy, "transport", "network-changed", "Сеть Котла изменилась (HTTP 502)"},
+		{EndpointModeNetworkProxy, "transport", "canceled", "Запрос к удалённой модели отменён (HTTP 502)"},
+		{EndpointModeNetworkProxy, "transport", "untrusted", "Не удалось подтвердить подлинность сервера (HTTP 502)"},
+		{EndpointModeNetworkProxy, "upstream", "timeout", "Сервер в сети Котла вернул ошибку HTTP 502"},
+		{EndpointModeNetworkProxy, "private", "timeout", "Сервер модели вернул ошибку HTTP 502"},
+		{EndpointModeManaged, "transport", "timeout", "Сервер модели вернул ошибку HTTP 502"},
 	} {
 		var lookup, chat atomic.Int32
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -214,6 +220,7 @@ func TestGatewayFailureDuringLookupAndInference(t *testing.T) {
 				t.Error("unexpected route")
 			}
 			w.Header().Set(ModelGatewayHeader, tc.source)
+			w.Header().Set(ModelGatewayReasonHeader, tc.reason)
 			http.Error(w, "private response", http.StatusBadGateway)
 		}))
 		ep := EndpointConfig{BaseURL: server.URL, Mode: tc.mode, Engine: EngineQwen4Fast}

@@ -8307,7 +8307,8 @@ window.kotelWindowReady=(async () => {
     if(/stopped at a provider limit/.test(text))return tr('Агент упёрся в лимит.');
     if(/different conversation/.test(text))return tr('Агент ответил не в той сессии, которую запустил Kotel; результату нельзя доверять.');
     if(text.includes("harness_error: rejected: this run's tools are closed"))return tr('Котёл не смог открыть задание. Проверьте версию Котла на компьютере исполнителя.');
-    const gateway=/provider_error: (Не удалось получить список моделей\. )?(Не удалось получить ответ по сети Котла \(HTTP 502\)|Сервер в сети Котла вернул ошибку HTTP 502|Сервер модели вернул ошибку HTTP 502)(?=;|\n|$)/.exec(text);
+    // Only translate known loopback errors. Do not display arbitrary provider output.
+    const gateway=/provider_error: (Не удалось получить список моделей\. )?((?:Не удалось получить ответ по сети Котла|Соединение с удалённой моделью прервано|Истекло время ожидания удалённой модели|Запрос к удалённой модели отменён|Сеть Котла изменилась|Не удалось подтвердить подлинность сервера) \(HTTP 502\)|Сервер в сети Котла вернул ошибку HTTP 502|Сервер модели вернул ошибку HTTP 502)(?=;|\n|$)/.exec(text);
     if(gateway)return (gateway[1]?tr('Не удалось получить список моделей.')+' ':'')+tr(gateway[2]);
     const legacyHarness=/harness_error: ((?:OpenCode|Qwen Code|Pi|Codex CLI) [\d.]+) не вернул подтверждённый ответ/.exec(text);
     if(legacyHarness)return tr('{name} не вернул подтверждённый ответ. Подробности ошибки не сохранились.').replace('{name}',legacyHarness[1]);
