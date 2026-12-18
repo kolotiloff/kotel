@@ -23,6 +23,12 @@ func TestCursorCoordinatorKeepsSettings(t *testing.T) {
 	if err := os.WriteFile(path, []byte(original), 0o640); err != nil {
 		t.Fatal(err)
 	}
+	// Set the fixture's initial permissions explicitly, even with a private umask.
+	if runtime.GOOS != "windows" {
+		if err := os.Chmod(path, 0o640); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := EnsureCursorCoordinator(path, messenger, root, "Game"); err != nil {
 		t.Fatal(err)
 	}

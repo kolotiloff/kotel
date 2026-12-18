@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-18 — T-264, T-498 — Browser deadline and upload recovery
+
+Codex traced the hosted window cancellation on #409 to the 20-minute job deadline. Kept both browser suites and set the job budget to 35 minutes. Set the initial mode of a temporary coordinator fixture explicitly. Verified it three times under each of two file creation masks. The full local race suite and the last three WebKit checks passed. An isolated transfer prototype exercised reconnection and revocation with fictional files. No change to the running application.
+
 ## 2026-12-18 — T-505, T-498 — Draft inventory and transfer checks
 
 Codex reproduced stale worker selectors in the model picker, isolated catalog resolution and indexed saved pairs (D-551, draft #409). Browser fixtures cover deletion, disabling and restoring a binding. [Loopback measurements](reports/2026-12-17-t510-overnight.md#mailbox-window-experiment-t-498) show the effect of limiting in-flight data on a queued control message. No change to attachment limits.

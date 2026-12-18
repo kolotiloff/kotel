@@ -2420,3 +2420,7 @@ Read account windows through a verified launcher with a known quota command. Sto
 ## D-551 — Resolve draft models against their source inventory (T-505)
 
 2026-12-18. Once the local settings inventory is available, a new draft can use a saved selector only if both its binding and endpoint still exist. A stale worker list must not add an option for a removed model. A disabled saved pair still reserves its place, preventing an implicit binding for the same endpoint and harness. Keep legacy selectors on peers that do not advertise details. The window owns temporary IDs and persistence. Catalog ordering, availability and default selection live in `model-catalog.js`.
+
+## D-552 — Budget the full hosted window check (T-264)
+
+2026-12-18. Allow 35 minutes for the existing window job. On draft #409 the first browser took 8 min 24 s and the second had run for 10 min 18 s when the runner started the last three checks. The job stopped at its 20-minute deadline. System packages alone have taken 9.5 minutes. Keep the same job name, native frame check, both browser engines, individual timeouts and failure handling.

@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+**T-264, T-498**, WIP on `fix/t-510-night-verification`, draft #409. The hosted browser job ran out of time in its second suite. D-552 keeps the same checks and allows 35 minutes. Recheck the new hosted run including the cancelled Mac job. The [isolated transfer experiment](reports/2026-12-17-t510-overnight.md#durable-transfer-experiment-t-498) identified a recovery boundary after project commit. Large task attachments remain disabled.
+
 **T-505, T-498**, WIP on `fix/t-510-night-verification`, draft #409. D-551 moved model selection into a dedicated catalog and filters stale local bindings. [Overnight checks](reports/2026-12-17-t510-overnight.md) include a loopback experiment with a synthetic upload. Larger-file delivery still needs a negotiated protocol. No changes to the production wire format or installed clients.
 
 **T-510, T-494, T-513, T-497**, WIP on `fix/t-510-night-verification`, draft #409. D-550 isolates local progress in `local-activity.js`. Check the [overnight report](reports/2026-12-17-t510-overnight.md) for parallel tool replay, benchmark recovery and isolated Mac guard tests. The footer now uses the shared download drawing. No deployment or live worker changes.
