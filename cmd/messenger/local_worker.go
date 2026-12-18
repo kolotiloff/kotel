@@ -20,9 +20,10 @@ import (
 )
 
 type storeTaskSink struct {
-	store   *core.Store
-	run     string
-	receipt string
+	store    *core.Store
+	run      string
+	receipt  string
+	textOnly bool
 }
 
 func (s *storeTaskSink) SteerPending() bool {
@@ -38,6 +39,9 @@ func (s *storeTaskSink) ReadTask(includeTask bool) (string, error) {
 	brief, err := s.store.ReadTask(s.run, s.receipt, includeTask)
 	if err != nil {
 		return "", err
+	}
+	if s.textOnly && len(brief.Attachments) > 0 {
+		return "", errors.New("Для Dust отправьте текстовое описание объекта без вложений")
 	}
 	return encodeLocalTaskBrief(brief)
 }
@@ -152,9 +156,10 @@ func runLocalWorker(args []string) error {
 		}
 		defer store.Close()
 
-		sink = &storeTaskSink{store: store, run: runID, receipt: receipt}
 		snap = cfg.Snapshot
-		if snap.Endpoint.Engine != "codex" && !benchmark && !messengerOnly && (snap.Agent.Harness == "" || snap.Agent.Harness == "kotel") {
+		dust := localagent.IsDustModel(snap.EffectiveModel())
+		sink = &storeTaskSink{store: store, run: runID, receipt: receipt, textOnly: dust}
+		if !dust && snap.Endpoint.Engine != "codex" && !benchmark && !messengerOnly && (snap.Agent.Harness == "" || snap.Agent.Harness == "kotel") {
 			if err := store.EnableLocalSteer(runID, receipt); err != nil {
 				return err
 			}

@@ -23,6 +23,7 @@ type ChatRequest struct {
 	Tools           []ToolDef `json:"tools,omitempty"`
 	Stream          bool      `json:"stream"`
 	ReasoningEffort string    `json:"reasoning_effort,omitempty"`
+	Temperature     *float64  `json:"temperature,omitempty"`
 	StreamOptions   *struct {
 		IncludeUsage bool `json:"include_usage"`
 	} `json:"stream_options,omitempty"`
@@ -598,8 +599,7 @@ func selectNInferModel(requested string, models []string) (string, error) {
 	}
 }
 
-// ProbeEndpoint checks /v1/models and runs a short tool-call round-trip probe
-// to verify that the endpoint + model can actually invoke tools.
+// ProbeEndpoint tests the selected model with its native request format.
 func ProbeEndpoint(ctx context.Context, endpoint EndpointConfig) ProbeResult {
 	client := NewOpenAIClient(endpoint)
 	models, err := client.ListModels(ctx)
@@ -621,6 +621,16 @@ func ProbeEndpoint(ctx context.Context, endpoint EndpointConfig) ProbeResult {
 	}
 	if model == "" {
 		res.Error = "server returned no models"
+		return res
+	}
+
+	if IsDustModel(model) {
+		turn, err := generateDust(ctx, client, dustRequest(model, "A solid cube with 50 mm sides."))
+		res.TTFTMs, res.TokensPerSec = turn.Usage.TTFTMs, turn.Usage.TokensPerSec
+		res.OK = err == nil
+		if err != nil {
+			res.Error = err.Error()
+		}
 		return res
 	}
 

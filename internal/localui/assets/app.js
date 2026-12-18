@@ -429,7 +429,7 @@ window.kotelWindowReady=(async () => {
       flyout.addEventListener('scroll',dismissLevels);
       for(const index of indexes){
         const opt=select.options[index],route=opt.localRoute;
-        let caption=harnessLabel(route.harness);
+        let caption=harnessLabel(route.harness)+(route.sand3d?' (Sand3D)':'');
         const duplicate=indexes.some(i=>i!==index&&select.options[i].localRoute.harness===route.harness&&
           select.options[i].value.split('[')[0]!==opt.value.split('[')[0]);
         if(duplicate)caption+=' ('+route.profile+')';
@@ -994,7 +994,7 @@ window.kotelWindowReady=(async () => {
   }
   let lastLocalModelsVersion='',onLocalModelsVersion=null;
   function setLocalModelsVersionHandler(fn){onLocalModelsVersion=typeof fn==='function'?fn:null;}
-  window.__kotelLocalAPI={api,postAPI,askConfirm,svgIcon,modelName,progressNotice,addNotice,placeNoticesLayer,showError,showNotice,inlineNotice,computerIcon,computerName,providerIcon,engineLabel,harnessLabel,placementLabel,contextLabel,fileBaseName,providerName:id=>names[id]||id,effortRank:id=>effortLevels.indexOf(id.toLowerCase()),downloadNote,downloadNotice,downloadActionIcon,syncSelects,sharedModel,teamSource,teamName,setLocalAgentNames,setLocalModelsVersionHandler};
+  window.__kotelLocalAPI={api,postAPI,askConfirm,svgIcon,modelName,progressNotice,addNotice,placeNoticesLayer,showError,showNotice,inlineNotice,computerIcon,computerName,providerIcon,engineLabel,harnessLabel,placementLabel,contextLabel,fileBaseName,providerName:id=>names[id]||id,effortRank:id=>effortLevels.indexOf(id.toLowerCase()),downloadNote,downloadNotice,downloadActionIcon,syncSelects,sharedModel,dustModel,teamSource,teamName,setLocalAgentNames,setLocalModelsVersionHandler};
   function durationMinutes(ms){
     const m=Math.max(1,Math.round(ms/60000));
     if(m<60)return m+tr(' мин');
@@ -4350,6 +4350,14 @@ window.kotelWindowReady=(async () => {
     if(id===(computer.id||self))return null;
     return {id,name:id===self?computerName('local'):modelEndpoints.get(proxy[0])?.computer_name||computerName(id)||tr('Нет данных')};
   }
+  // Mirror localagent.IsDustModel for the picker, including older peer catalogues.
+  function dustModel(ag,ep){
+    const id=(ag?.model||ep?.model||'').trim();
+    return /(^|[\/\\])dust-research-v1-(2|4|9)b([._:-](gguf|bf16|f16|fp16|f32|fp32|i?q[0-9][a-z0-9_-]*))*$/i.test(id);
+  }
+  function dustSelected(select){
+    return !!select?.selectedOptions[0]?.localRoute?.sand3d;
+  }
   function draftModelHint(computer,ag,ep){
     const unknown=tr('Нет данных');
     const worker=computer.name||computerName('local');
@@ -4435,16 +4443,23 @@ window.kotelWindowReady=(async () => {
         state==='on_demand'?tr(' (по запросу)'):
         unavailable?(state==='loading'?tr(' (загружается)'):tr(' (не загружена)')):'';
       const harness=ag?.harness||(ag&&!computer.id?'kotel':'');
+      const sand3d=dustModel(ag,ep);
+      if(sand3d){
+        if(harness&&harness!=='kotel')return;
+        selector=selector.split('[')[0];
+        if(choices.some(([key])=>key==='local:'+selector))return;
+      }
       const title=localModelTitle(ag,ep);
       const key=ag?.endpoint_id||ag?.network_endpoint||ep?.id||ep?.agent_ids?.[0]||ag?.endpoint;
       const grouped=!!(key&&harness&&title);
       const label=grouped?title+' ('+harnessTitle(harness)+')':modelName(selector,ag?.name||'');
       const visibleSuffix=['unloaded','on_demand','unloading','error'].includes(state)?'':suffix;
       const source=grouped?modelSource(computer,ag,ep):null;
-      const meta=grouped?{key,position:position(ag,ep),title:title+visibleSuffix,harness,profile:ag.name,source,
+      const meta=grouped?{key,position:position(ag,ep),title:title+visibleSuffix,harness,profile:ag.name,source,sand3d,
         caption:names.local+' '+title}:undefined;
       let hint=forDraft?draftModelHint(computer,ag,ep):undefined;
       const level=selector.match(/\[effort=([\w-]+)\]$/)?.[1];
+      if(sand3d&&hint)hint+='\n'+tr('Dust создаёт код Sand3D по описанию одного объекта. Код не запускается.');
       if(hint&&level&&harness==='kotel')hint+='\n'+tr('Рассуждение модели')+' — '+level;
       choices.push(['local:'+selector,names.local+' '+label+suffix,unavailable,hint,meta]);
     };
@@ -4468,6 +4483,7 @@ window.kotelWindowReady=(async () => {
       for(const [endpoint,ep] of modelEndpoints){
         if(!draftEndpointVisible(ep))continue;
         for(const harness of installedHarnesses){
+          if(harness!=='kotel'&&dustModel(null,ep))continue;
           const pair=pairKey(endpoint,harness);
           if(pairs.has(pair))continue;
           // The settings response can arrive before the worker inventory.
@@ -4475,7 +4491,7 @@ window.kotelWindowReady=(async () => {
           const saved=[...localAgentDetails.values()].find(({ag})=>ag.endpoint_id===endpoint&&(ag.harness||'kotel')===harness);
           if(saved){
             if(!saved.ag.disabled){
-              const level=harness==='kotel'&&saved.ag.reasoning_effort;
+              const level=!dustModel(saved.ag,ep)&&harness==='kotel'&&saved.ag.reasoning_effort;
               add(saved.ag.id+(level?'[effort='+level+']':''),saved.ag,ep);
             }
             continue;
@@ -4487,7 +4503,7 @@ window.kotelWindowReady=(async () => {
           }
           ag.name=Array.from(localModelTitle(null,ep)+' ('+harnessTitle(harness)+')').slice(0,64).join('');
           add(ag.id,ag,ep);
-          if(harness==='kotel'&&ep.reasoning_levels){
+          if(harness==='kotel'&&!dustModel(ag,ep)&&ep.reasoning_levels){
             for(const level of ep.reasoning_levels.split(','))add(ag.id+'[effort='+level+']',ag,ep);
           }
         }
@@ -4645,11 +4661,12 @@ window.kotelWindowReady=(async () => {
       access.value==='full'&&!!computer?.id);
     if(restricted)access.title=tr('Исполнитель команды может прочитать задачу, задать вопрос и отправить отчёт.');
     const input=$('task-draft-text');
+    input.placeholder=dustSelected(modelSelect)?tr('Опишите 3D-объект и его размеры…'):tr('Опишите задачу…');
     if(input.readOnly!==draftSending){
       input.readOnly=draftSending;
       sizeComposer(input,!draftSending);
     }
-    $('task-draft-add').disabled=draftSending||restricted;
+    $('task-draft-add').disabled=draftSending||restricted||dustSelected(modelSelect);
     const attachmentProblem=composerAttachmentProblem(input);
     draftCanSend=!unavailable&&!draftSending&&online&&!!name&&!!computer&&!!model;
     renderDraftAction();
@@ -4723,6 +4740,8 @@ window.kotelWindowReady=(async () => {
   function teamDraftSelected(){return $('task-draft-computer').value.startsWith('team-');}
   function composerAttachmentProblem(input){
     const attachments=composerAttachments.get(input)||[];
+    const modelPicker=input.id==='task-draft-text'?$('task-draft-model'):input.id==='answer-text'?$('answer-model'):null;
+    if(attachments.length&&dustSelected(modelPicker))return tr('Для Dust отправьте текстовое описание объекта без вложений');
     if(input.id==='task-draft-text'&&teamDraftSelected()&&attachments.length)return tr('Для задачи команды уберите вложения.');
     const files=attachments.flatMap(item=>item.files||[]);
     const bytes=files.reduce((sum,file)=>sum+(file.data?atob(file.data).length:0),0);
@@ -8435,6 +8454,8 @@ window.kotelWindowReady=(async () => {
     }
     model.dataset.worker=computerName(taskComputer(t))||t.remote?.name||'';
     projectOptions(model,modelOptions,selectedKey,!editable||!choices.some(([id])=>id!==key));
+    $('answer-add').disabled=dustSelected(model);
+    if(canDraftTaskMessage(t)&&!t.owner_question)$('answer-text').placeholder=dustSelected(model)?tr('Опишите 3D-объект заново, включая размеры…'):taskMessagePlaceholder(t);
     const picker=selectViews.get(model.id);
     picker?.sync();
     if(picker)picker.trigger.title=picker.trigger.dataset.tooltip?'':model.disabled?taskModelDetail(t):tr('Модель следующего запуска');

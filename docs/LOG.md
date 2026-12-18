@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-17 — T-519 — Dust text generation
+
+Codex added automatic routing, a matching connection check and composer guidance on `feat/t-519-dust-generation`. A standalone acceptance session sent one cube description to an idle paired 9B model, received 154 output tokens and matched a direct reference byte for byte. Parsed the returned Python without executing it. No deployment.
+
 ## 2026-12-17 — T-518 — Release audit and model defaults
 
 Reviewed the delivery and execution boundaries. Reproduced and fixed lost diagnostics, command preview disclosure and a missing harness check. Updated the Windows dependency and source baseline. [Audit and remaining risks](reports/2026-12-17-t518-release-audit.md). Check publication separately from integration.

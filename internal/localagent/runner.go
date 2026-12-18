@@ -339,6 +339,9 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 		return RunResult{SessionID: sessionID, Model: model, Failure: "uncertain_tool_outcome"}, unresolved
 	}
 
+	if !opts.Benchmark && IsDustModel(opts.Snapshot.EffectiveModel()) {
+		return runDust(ctx, opts, client, journal, prevSteps, sessionID, model, emit)
+	}
 	if h := opts.Snapshot.Agent.Harness; h != "" && h != "kotel" {
 		return runExternalHarness(ctx, opts, journal, history, prevSteps, sessionID, model, emit)
 	}

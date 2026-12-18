@@ -2386,3 +2386,11 @@ Use the same command labels and highlighting as cloud tools. Keep per-action mea
 2026-12-17. Use only fixed marker prefixes between error stream writes. Check the executable token before extracting its basename so that a hidden command cannot reappear through a URL or assignment. Keep the model row, hint and preview check on the same resolved option without selecting another computer on hover.
 
 The corrected system library requires Go 1.25.0 to compile. Raise the pinned compatibility jobs with it, retaining both minimum and stable checks. Installed users do not need a toolchain. See the [release audit](reports/2026-12-17-t518-release-audit.md).
+
+## D-542 — Route Dust Research v1 to a single Sand3D request (T-519)
+
+2026-12-17. A general agent request returned a stop token with no visible answer. The same loaded model produced a program with its documented generation format. Match the technical model ID, including common weight suffixes, independently of editable labels. Keep the existing task computer, model host and transport. No additional harness installation is needed.
+
+For text tasks the built-in worker binds the session, checks journal recovery and reads the current authorized description. It sends only the fixed system message and one Sand3D generation request. Continuations describe a new object in full. Project instructions, previous code, tool schemas and reasoning settings stay out of the request. Explicit external routes cannot silently switch harness. The settings probe uses a cube description and makes no tool-support claim.
+
+Return code to the owner or report it to the coordinator as text. Never interpret it as a tool call or execute it. Image inputs and rendering are separate work. The specialized mode does not change the agent benchmark protocol.

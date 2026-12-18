@@ -189,6 +189,17 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
 
     const trigger=page.locator('[aria-controls="task-draft-model-menu"]');
     assert.match(await trigger.getAttribute('aria-description'),/Только RAM/);
+    // A custom display name must not hide a specialized generation protocol.
+    await page.evaluate(()=>window.__kotelLocalAPI.setLocalAgentNames(
+      [{id:'la-fixture',name:'Custom',endpoint_id:'net:pc1:shared',harness:'kotel'}],[],
+      [{id:'shared',computer:'pc1',computer_name:'PC-1',name:'CAD',model:'dust-research-v1-9b.BF16',
+        mode:'managed',engine:'llama.cpp',reasoning_levels:'low,high',shared:true,state:'loaded'}],
+      [{id:'kotel',version:'1.0.0'},{id:'pi',version:'1.0.0'}]));
+    assert.equal(await model.inputValue(),'local:la-fixture');
+    assert.deepEqual(await model.evaluate(sel=>Array.from(sel.options).filter(o=>o.localRoute?.title==='CAD').map(o=>o.localRoute.harness)),['kotel']);
+    assert.match(await trigger.getAttribute('aria-description'),/Sand3D/);
+    assert.match(await page.locator('#task-draft-text').getAttribute('placeholder'),/3D/);
+    assert(await page.locator('#task-draft-add').isDisabled());
     // The composer must show a single model even if it has several saved routes.
     const routes=()=>page.evaluate(()=>window.__kotelLocalAPI.setLocalAgentNames(
       [{id:'la-fixture',name:'Legacy alias',endpoint_id:'ep'}],
@@ -196,6 +207,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       [{id:'shared',name:'Qwen4-35B-A3B',computer:'pc1',computer_name:'PC-1',engine:'qwen4_fast',mode:'managed',shared:true,state:'loaded'}],
       ['kotel','opencode','qwen-code','pi','codex-cli'].map(id=>({id,version:'1.0.0'}))));
     await routes();
+    assert.equal(await page.locator('#task-draft-text').getAttribute('placeholder'),'Опишите задачу…');
     await page.locator('#task-new').click();
     await trigger.click();
     assert.equal(await sourceButton.innerText(),'Все компьютеры');
