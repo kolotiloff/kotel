@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-18 — T-522 — Update activity icons
+
+Codex restored motion on the muted download arrow used in computer rows, component downloads and notifications. The local update dialog displays the same glyph during download, installation and restart. Chromium and WebKit passed the computer update, window controls and Harness checks with fixture data. The update tests covered the stationary offer, active animation, reduced motion and failure.
+
 ## 2026-12-18 — T-520 — Release integration
 
 Codex integrated #408 and #409, resolving the worker and model catalog overlaps. The program and test sources match the verified integration tree. The isolated full check passed on rerun after a loopback connection reset during concurrent network experiments. The affected case passed five isolated repeats. Cross-build checks and focused composer checks in both browser engines passed. Replayed 15 generation tests under the race detector, including executor compatibility and a missing projector. No live photo run or device installation was performed. Keep the existing attachment budget.

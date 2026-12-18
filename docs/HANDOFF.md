@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+**T-522**, `fix/t-522-update-animation`. Restore the muted download arrow animation for pending updates and show the same progress glyph in the install dialog. See D-555.
+
 **T-520**, `release/t-520-kotel-1.0.44`. Integrate [#408](https://github.com/kolotiloff/kotel/pull/408) and [#409](https://github.com/kolotiloff/kotel/pull/409) for 1.0.44, build 345. D-553 gates remote generation on executor readiness. The integrated source passed local checks and a targeted replay of 15 generation tests. Verify the signed upgrade matrix and public update channel on the merged revision. Live image generation with a matching projector, remote performance and prolonged idle acceptance remain open. The experimental large-file transport and desktop dictation work are outside this release.
 
 **T-264, T-498**, WIP on `fix/t-510-night-verification`, draft #409. The hosted browser job ran out of time in its second suite. D-552 keeps the same checks and allows 35 minutes. Recheck the new hosted run including the cancelled Mac job. The [isolated transfer experiment](reports/2026-12-17-t510-overnight.md#durable-transfer-experiment-t-498) identified a recovery boundary after project commit. Large task attachments remain disabled.

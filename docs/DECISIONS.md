@@ -2442,3 +2442,7 @@ Read account windows through a verified launcher with a known quota command. Sto
 ## D-553 — Require executor support for remote Sand3D starts (T-519, T-520)
 
 2026-12-18. A legacy executor could handle photo generation as an ordinary tool task and lose the references. A new owner request checks the selected local model and the project computer's advertised generation capability. Use a distinct start kind so an executor downgrade cannot reinterpret a queued request. The model server can be on a different computer. When an older broker rejects the new capability, omit it while retaining unrelated readiness fields. Missing confirmation never authorizes automatic resubmission.
+
+## D-555 — Use the same progress animation for update icons (T-522)
+
+2026-12-18. Keep the muted download icon and animate only its arrow during progress. Show the same icon throughout download, installation and restart in the progress dialog, then hide it on error. The offer remains stationary. Honour the system preference for reduced motion.
