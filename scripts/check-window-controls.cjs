@@ -1512,7 +1512,7 @@ const iconSize = icon => icon.evaluate(node => {
         await actionGroup.locator(':scope > summary').click();
       }
       const timer=actionGroup.locator('.am-tool-timer');
-      assert.match((await timer.innerText()).trim(),/^1 мин \d{1,2} с$/);
+      assert.match((await timer.innerText()).trim(),/^1мин \d{1,2}с$/);
       const label=actionGroup.getByRole('status').getByText("Выполняется rg --files | rg 'RuntimePanelUtils\\.cs$'",{exact:true});
       const fontSize=locator=>locator.evaluate(node=>getComputedStyle(node).fontSize);
       const color=locator=>locator.evaluate(node=>getComputedStyle(node).color);

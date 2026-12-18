@@ -2,9 +2,13 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-18 — T-521 — Coordinator model selection and chat activity
+
+Codex added the optional `model` field to `continue_task` using the existing local and remote session continuation paths. The full local check passed, including race tests. Focused tests covered retries, refusals and retention of the selected model. Chromium and WebKit fixtures covered a 17-command group, a short check and a live counter at 5, 20 and 80 seconds. No live conversations were used.
+
 ## 2026-12-18 — T-520 — Release integration
 
-Codex integrated #408 and #409, resolving the worker and model catalog overlaps. The program and test sources match the verified integration tree. The isolated full check passed on rerun after a loopback connection reset during concurrent network experiments. The affected case passed five isolated repeats. Cross-build checks and focused composer checks in both browser engines passed. Replayed 15 generation tests under the race detector, including executor compatibility and a missing projector. No live photo run or device installation was performed. Keep the existing attachment budget.
+Codex integrated #408 and #409, resolving the worker and model catalog overlaps. The program and test sources match the verified integration tree. The isolated full check passed on rerun after a loopback connection reset during concurrent network experiments. The affected case passed five isolated repeats. Cross-build checks and focused composer checks in both browser engines passed. Replayed 15 generation tests under the race detector, including executor compatibility and a missing projector. No live photo run or device installation was performed. Keep the existing attachment budget. Merged #410 and published 1.0.44, build 345. All five public manifests match the merged revision.
 
 ## 2026-12-18 — T-264, T-498 — Browser deadline and upload recovery
 

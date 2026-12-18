@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -358,6 +359,9 @@ func checkLocalTelemetry(t *testing.T, p *netPair) {
 	}
 	p.carry(t, false)
 	check(p.a.st, id)
+	if err := p.a.st.ContinueTaskWithModel(id, "switch-local", "Next", "la-other", CheckWorkerGone); !errors.Is(err, ErrRejected) {
+		t.Fatalf("changed the saved local model: %v", err)
+	}
 	if err := p.a.st.ContinueTask(id, "local-continue", "Next", AudienceCoordinator); err != nil {
 		t.Fatal(err)
 	}

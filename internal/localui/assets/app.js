@@ -6301,8 +6301,8 @@ window.kotelWindowReady=(async () => {
     return svgIcon(['M9 6l6 6-6 6']);
   }
   function activityChevron(){
-    const arrow=rightChevron();
-    arrow.setAttribute('viewBox','4 4 16 16');
+    const arrow=svgIcon(['M6.5 3l7 7-7 7']);
+    arrow.setAttribute('viewBox','0 0 20 20');
     arrow.classList.add('am-activity-chevron');
     return arrow;
   }
@@ -6344,7 +6344,15 @@ window.kotelWindowReady=(async () => {
   function commandElapsed(start,end=Date.now()){
     const seconds=Math.max(0,Math.floor((end-start)/1000));
     const minutes=Math.floor(seconds/60);
-    return (minutes?minutes+tr(' мин')+' ':'')+(seconds%60)+tr(' с');
+    return (minutes?minutes+tr(' мин').trim()+' ':'')+(seconds%60)+tr(' с').trim();
+  }
+  // Avoid flashing a counter on short checks. Use the existing clock so
+  // hidden panes catch up without scheduling a timer for each command.
+  function updateCommandTimer(timer,now){
+    const start=Number(timer.dataset.commandStart);
+    timer.hidden=now-start<5000;
+    const text=timer.hidden?'':' '+commandElapsed(start,now);
+    if(timer.textContent!==text)timer.textContent=text;
   }
   const messageAgeFormat=new Intl.RelativeTimeFormat(amLocale);
   function messageAge(sent,now){
@@ -6373,7 +6381,7 @@ window.kotelWindowReady=(async () => {
       if(now>=Number(status.dataset.hideAfter))status.hidden=true;
     }
     for(const timer of root.querySelectorAll('[data-command-start]')){
-      timer.textContent=' '+commandElapsed(Number(timer.dataset.commandStart));
+      updateCommandTimer(timer,now);
     }
     const minute=Math.floor(now/60000);
     if(minute!==lastMessageAgeMinute){
@@ -7406,8 +7414,9 @@ window.kotelWindowReady=(async () => {
           if(tools.issues)box.dataset.commandIssue='';
           heading.append(caption);
           if(start&&liveCommand&&tools.current){
-            const timer=el('span',' '+commandElapsed(start),'am-tool-timer');
+            const timer=el('span',undefined,'am-tool-timer');
             timer.dataset.commandStart=start;
+            updateCommandTimer(timer,Date.now());
             heading.append(timer);
           }
           const currentKind=liveCommand&&active===1?tools.activeKind:undefined;

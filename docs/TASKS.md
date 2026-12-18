@@ -49,8 +49,8 @@ Order set by the owner (2026-11-08): design first (T-061 agent cards and setting
 
 | ID | Task | Owner | Branch / notes |
 |---|---|---|---|
-| T-520 | Integrate and publish 1.0.44, build 345. | agent | `release/t-520-kotel-1.0.44`. D-553. Check the signed upgrade matrix and public channel on the merged commit. |
-| T-519 | Route Dust Research v1 text and photos to Sand3D. | agent | [#408](https://github.com/kolotiloff/kotel/pull/408), D-542 and D-543. Paired text verified. Photo selection, worker transport and projector pairing tested offline. Pending review and live photo acceptance. No rollout. |
+| T-521 | Choose a model when resuming a worker and align activity rows. | agent | `fix/t-521-continuation-and-progress`, D-554. Separate from 1.0.44. |
+| T-519 | Route Dust Research v1 text and photos to Sand3D. | agent | [#408](https://github.com/kolotiloff/kotel/pull/408), D-542 and D-543. Paired text verified. Photo selection, worker transport and projector pairing tested offline. Released in 1.0.44. Live photo acceptance remains open. |
 | T-518 | Audit and integrate 1.0.43, build 344. | agent | `release/t-518-kotel-1.0.43`, D-541. [Findings and verification](reports/2026-12-17-t518-release-audit.md). Verify the signed upgrade matrix and public feed on the merged revision. |
 | T-516 | Make the first model selectable only after engine installation. | agent | `fix/t-510-harness-readiness`, draft #406, D-504. The model host checks the engine. Settings retain the file. [First-use checks](reports/2026-12-16-t515-adapters.md#first-model). |
 | T-515 | Isolate external CLI behavior and verify the worker boundary. | agent | D-509, bounded output on Windows with fixed process labels. [Private 340](reports/2026-12-16-t510-streams.md#private-340-acceptance) confirmed one complete exit and delivery. [339](reports/2026-12-16-t510-streams.md#private-339-acceptance) confirmed both streams remained open after exit. D-506, corrected a repeated prefix lost in the CLI. Six controlled cases passed. [Evidence](reports/2026-12-16-t510-delivery.md#second-series--single-answer-and-external-stream-integrity). `fix/t-510-harness-readiness`, draft #406, D-503. Four adapters and per-run decoders. The [adapter checks](reports/2026-12-16-t515-adapters.md) include 32/32 installed CLI invocations using fixed local replies. Live Windows parity remains open. [Private 336](reports/2026-12-16-t515-adapters.md#private-paired-update-and-six-commands-on-windows) confirmed command order on all five. Two answers failed strict checks. |
@@ -524,6 +524,8 @@ Order of the task model (D-021), following the review's first slice ([RETHINK_RE
 | T-036 | Standalone broker for a VPS and its setup wizard. Optional (D-040): only for computers in different networks. | agent + owner | Released in 0.77 (D-138): one-command installer `install-server.sh` (systemd service, internet scope, invitation printed), `messenger server run/enable/invite/status/disable/revoke`; the server computer is labelled «сервер» in the window and `server: true` in `list_agents`. Checked in a Linux container with a stand-in systemd; on 2026-11-15 the owner installed it on a new Debian VPS and joined all 5 computers over the internet. |
 
 ## Done
+
+- T-520 — Published [Kotel 1.0.44](https://github.com/kolotiloff/kotel/releases/tag/v1.0.44), build 345, from `1e6e3b7a` ([#410](https://github.com/kolotiloff/kotel/pull/410), D-553). All five signed upgrades and the [public channel check](https://github.com/kolotiloff/kotel/actions/runs/50237268474) passed.
 
 - T-517 — Isolated task fixture preparation. Both hosted Linux core suites finished within budget on e8f4743. All ten checks passed. [339](reports/2026-12-16-t510-streams.md#private-339-acceptance).
 

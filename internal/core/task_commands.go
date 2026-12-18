@@ -145,22 +145,44 @@ type WorkerGone func(platform.Observation) (string, error)
 // ContinueTaskChecked also accepts an explicit follow-up after interruption
 // or blockage once the old worker can be confirmed gone (D-108).
 func (s *Store) ContinueTaskChecked(task, opID, text, by string, gone WorkerGone, senders ...MessageSender) error {
+	if by != AudienceCoordinator {
+		return fmt.Errorf("%w: only the coordinator continues a task", ErrRejected)
+	}
+	return s.ContinueTaskWithModel(task, opID, text, "", gone, senders...)
+}
+
+// ContinueTaskWithModel is the coordinator path. Only the worker model can
+// change. The executor resolves the selection against the saved provider.
+func (s *Store) ContinueTaskWithModel(task, opID, text, model string, gone WorkerGone, senders ...MessageSender) error {
 	text = strings.TrimSpace(text)
 	if opID == "" || len(opID) > 128 || text == "" || utf8.RuneCountInString(text) > MaxTaskText {
 		return fmt.Errorf("%w: continue needs an operation id and 1..%d characters", ErrRejected, MaxTaskText)
 	}
-	if by != AudienceCoordinator {
-		return fmt.Errorf("%w: only the coordinator continues a task", ErrRejected)
+	options := TaskContinuation{Model: model}
+	if !options.Valid() {
+		return fmt.Errorf("%w: invalid model for follow-up", ErrRejected)
 	}
+	sender := coordinatorSender(AudienceCoordinator, senders)
 	return s.taskTx(task, func(machine, tx *sql.Tx) error {
+		if model != "" {
+			// Local selections identify an immutable model and harness snapshot.
+			// Do not relabel the task while leaving that snapshot in place.
+			var pinned bool
+			if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM tasks WHERE id=? AND provider='local' AND COALESCE(model,'')<>?)`, task, model).Scan(&pinned); err != nil {
+				return err
+			}
+			if pinned {
+				return fmt.Errorf("%w: a local task keeps its original model and harness", ErrRejected)
+			}
+		}
 		link, err := taskLink(tx, task)
 		if err != nil {
 			return err
 		}
 		if link.remote != nil {
-			return continueRemoteTask(machine, tx, task, *link.remote, opID, text, coordinatorSender(by, senders), TaskContinuation{})
+			return continueRemoteTask(machine, tx, task, *link.remote, opID, text, sender, options)
 		}
-		return continueTaskTx(machine, tx, task, opID, text, gone, false, coordinatorSender(by, senders), TaskContinuation{})
+		return continueTaskTx(machine, tx, task, opID, text, gone, false, sender, options)
 	})
 }
 

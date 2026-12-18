@@ -2442,3 +2442,7 @@ Read account windows through a verified launcher with a known quota command. Sto
 ## D-553 — Require executor support for remote Sand3D starts (T-519, T-520)
 
 2026-12-18. A legacy executor could handle photo generation as an ordinary tool task and lose the references. A new owner request checks the selected local model and the project computer's advertised generation capability. Use a distinct start kind so an executor downgrade cannot reinterpret a queued request. The model server can be on a different computer. When an older broker rejects the new capability, omit it while retaining unrelated readiness fields. Missing confirmation never authorizes automatic resubmission.
+
+## D-554 — Select a worker model for a coordinator follow-up (T-521)
+
+2026-12-18. The coordinator may pass `model` to `continue_task` for the next turn of a saved conversation. Use the window's existing continuation checks and the same network message. The executor validates the model for the original provider. The agent, computer, session and requested access remain fixed. A local task keeps its model and harness snapshot. A repeat must use the same operation ID, text and model selection. Omitting the selection preserves the existing behavior. A running worker must finish before a model change.
