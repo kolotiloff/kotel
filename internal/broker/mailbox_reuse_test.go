@@ -173,3 +173,56 @@ func TestMailboxReuseRequiresOptInAndOneCompleteMessage(t *testing.T) {
 		t.Fatalf("inbox size %d, error %v", len(got), err)
 	}
 }
+
+// Hold the model response until the same client has delivered a full inbox
+// page. A serialized connection pool would stall before the first receipt.
+func TestMailboxProgressDuringPendingInference(t *testing.T) {
+	host, caller, receiver := joined(t)
+	hn, _ := host.Network()
+	cn, _ := caller.Network()
+	rn, _ := receiver.Network()
+	c := ctx(t)
+	done := make(chan error, 1)
+	go func() {
+		resp, err := caller.DoModelProxy(c, cn, hn.Self, "ep", http.MethodPost, "/v1/responses", []byte("1"))
+		if err == nil {
+			defer resp.Body.Close()
+			body, readErr := io.ReadAll(resp.Body)
+			if readErr != nil || resp.StatusCode != http.StatusOK || string(body) != "data: [DONE]\n\n" {
+				err = fmt.Errorf("model reply %d, %q, %v", resp.StatusCode, body, readErr)
+			}
+		}
+		done <- err
+	}()
+	job, ok, err := host.PollModelProxyJob(c, hn)
+	if err != nil || !ok || job.FromPeer != cn.Self {
+		t.Fatalf("missing model request: %v", err)
+	}
+	begin := time.Now()
+	for i := 0; i < InboxBatch; i++ {
+		id := fmt.Sprintf("progress-%d", i)
+		n, err := caller.SendQueued(c, cn, rn.Self, []OutgoingMessage{{id, []byte("{}")}})
+		if err != nil || n != 1 {
+			t.Fatalf("receipt %d: %d, %v", i, n, err)
+		}
+	}
+	page, err := receiver.Inbox(c, rn, 0)
+	if err != nil || len(page) != InboxBatch {
+		t.Fatalf("got %d messages: %v", len(page), err)
+	}
+	for i, m := range page {
+		if m.From != cn.Self || m.OpID != fmt.Sprintf("progress-%d", i) {
+			t.Fatalf("unexpected message at %d: %s", i, m.OpID)
+		}
+	}
+	if rest, err := receiver.Inbox(c, rn, page[len(page)-1].Seq); err != nil || len(rest) != 0 {
+		t.Fatalf("pending after acknowledgement: %d, %v", len(rest), err)
+	}
+	t.Logf("%d receipts and acknowledgement during inference in %v", len(page), time.Since(begin))
+	if err := host.StreamModelProxyReply(c, hn, job.RequestID, 200, "text/event-stream", strings.NewReader("data: [DONE]\n\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}

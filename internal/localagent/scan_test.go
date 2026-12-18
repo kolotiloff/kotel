@@ -470,3 +470,60 @@ func checkCommandReplay(t *testing.T, command, retry, stdin, first, blocked stri
 		}
 	}
 }
+
+func TestCommandLoopUsesEffectiveInputs(t *testing.T) {
+	key := func(args string) string {
+		return callSignature(ToolCall{Function: ToolFunction{Name: "run_command", Arguments: args}})
+	}
+	base := key(`{"command":"check"}`)
+	for _, args := range []string{
+		`{"command":"check","timeout_seconds":5}`,
+		`{"stdin":"","command":"check","timeout_seconds":10,"ignored":"value"}`,
+	} {
+		if key(args) != base {
+			t.Errorf("different duplicate key for %s", args)
+		}
+	}
+	for _, args := range []string{
+		`{"command":"check","stdin":" "}`,
+		`{"command":"check\necho $?"}`,
+		`{"command":"check","timeout_seconds":"bad"}`,
+	} {
+		if key(args) == base {
+			t.Errorf("distinct command collapsed for %s", args)
+		}
+	}
+}
+
+func TestDuplicateBatchGetsOneChanceToChangePlan(t *testing.T) {
+	var batch ChatResult
+	for i := 0; i < 4; i++ {
+		batch.ToolCalls = append(batch.ToolCalls, ToolCall{ID: fmt.Sprint(i), Type: "function", Function: ToolFunction{Name: "list_files", Arguments: "{}"}})
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("changed plan"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	client := &scriptedClient{turns: []ChatResult{batch, {ToolCalls: []ToolCall{
+		{ID: "different", Type: "function", Function: ToolFunction{Name: "read_file", Arguments: `{"path":"notes.txt"}`}},
+	}}}}
+	res, err := Run(context.Background(), RunOptions{
+		Workspace: dir, JournalPath: filepath.Join(t.TempDir(), "journal"), Client: client,
+		InitialUser: "Read the notes", Snapshot: TaskSnapshot{
+			Endpoint: EndpointConfig{Model: "mock-model"}, Agent: AgentConfig{ID: "local", MaxSteps: 8},
+		},
+	})
+	if err != nil || !res.Completed || len(client.calls) != 3 {
+		t.Fatalf("stopped before changing plan: %d calls, %v", len(client.calls), err)
+	}
+	blocks := 0
+	for _, m := range client.calls[1].Messages {
+		if m.Role == "tool" && strings.Contains(m.Content, "Duplicate tool call blocked") {
+			blocks++
+		}
+	}
+	msgs := client.calls[2].Messages
+	if blocks != 2 || !strings.Contains(msgs[len(msgs)-1].Content, "changed plan") {
+		t.Fatalf("blocked %d, last message: %s", blocks, msgs[len(msgs)-1].Content)
+	}
+}

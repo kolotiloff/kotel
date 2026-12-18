@@ -26,6 +26,13 @@ func previousReadVisible(history []Message, output string) bool {
 }
 
 func callSignature(tc ToolCall) string {
+	// A different wait or an ignored argument does not change the work.
+	if tc.Function.Name == "run_command" {
+		var in commandInput
+		if json.Unmarshal([]byte(tc.Function.Arguments), &in) == nil {
+			return commandKey(in)
+		}
+	}
 	args := strings.TrimSpace(tc.Function.Arguments)
 	var obj map[string]any
 	decoder := json.NewDecoder(strings.NewReader(args))
@@ -43,8 +50,11 @@ func callSignature(tc ToolCall) string {
 	return tc.Function.Name + "\x00" + args
 }
 
-// Changing the wait alone can repeat partial side effects. Compare the
-// actual command and literal input without changing ordinary call counts.
+func commandKey(in commandInput) string {
+	return fmt.Sprintf("run_command\x00%q%q", in.Command, in.Stdin)
+}
+
+// Interrupted commands also match a retry followed by a status print.
 func replaySignature(tc ToolCall, signature string) string {
 	if tc.Function.Name == "run_command" {
 		var in commandInput
@@ -59,7 +69,7 @@ func replaySignature(tc ToolCall, signature string) string {
 					}
 				}
 			}
-			return fmt.Sprintf("run_command\x00%q%q", in.Command, in.Stdin)
+			return commandKey(in)
 		}
 	}
 	return signature
@@ -632,6 +642,9 @@ stepLoop:
 		}
 
 		repeatRejects = 0
+		// The model sees all results of one batch together. Count a single
+		// strike until it has actually seen the feedback and can change plans.
+		blockedThisTurn := false
 		for _, tc := range parsed.ToolCalls {
 			if ctx.Err() != nil {
 				emit(Event{Type: "failed", Failure: "cancelled", Text: ctx.Err().Error()})
@@ -665,7 +678,10 @@ stepLoop:
 					blockMsg = replayBlocks[replaySignature(tc, callSig)]
 				}
 				if counts[callSig] >= 3 || blockMsg != "" {
-					blockedRepeats++
+					if !blockedThisTurn {
+						blockedRepeats++
+						blockedThisTurn = true
+					}
 					if blockMsg == "" {
 						blockMsg = fmt.Sprintf("Duplicate tool call blocked: you already called %s with these arguments. Review the previous results and use a different approach if needed.", tc.Function.Name)
 					}
@@ -770,6 +786,7 @@ stepLoop:
 				clear(replayBlocks)
 				progress = initialProgress
 				blockedRepeats = 0
+				blockedThisTurn = false
 			}
 
 			toolMsg := Message{
