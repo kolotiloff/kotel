@@ -42,7 +42,7 @@ async function setup(browser, native, routeSpeech) {
       return route.fulfill({json:reply(url, url.searchParams.get('project') || 'game', projects)});
     }
     const name = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
-    if (!['index.html', 'window-state.js', 'app.js', 'app.css', 'i18n.js', 'file-viewer.js', 'file-viewer.css', 'conversation-speech.js'].includes(name)) {
+    if (!['index.html', 'window-state.js', 'local-activity.js', 'app.js', 'app.css', 'i18n.js', 'file-viewer.js', 'file-viewer.css', 'conversation-speech.js'].includes(name)) {
       return route.fulfill({status:404});
     }
     let body = await fs.readFile(path.join(assets, name), 'utf8');

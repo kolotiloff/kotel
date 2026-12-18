@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-18 — T-510, T-494, T-513, T-497 — Local activity and replay
+
+Codex reproduced a misplaced error on a parallel read, moved local progress handling into a separate reader and added a browser regression (D-550, draft #409). The footer uses the shared download icon and the size of its neighbours. [Checks](reports/2026-12-17-t510-overnight.md) cover replay, benchmark recovery and the Mac guard. No release.
+
 ## 2026-12-18 — T-505, T-497, T-461 — Model and update controls
 
 Codex moved launch options to the model gear, sorted harness names, unified download icons and filtered redundant package offers in draft #409. Chromium and WebKit covered an equal release in both menus, active updates, cancellation and saved network options. Confirmed the missing Windows dictation path in source. Installed clients were unchanged.

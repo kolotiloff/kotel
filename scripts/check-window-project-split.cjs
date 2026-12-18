@@ -119,7 +119,7 @@ if (require.main === module) (async()=>{
         const override=await beforeReply(url,p,req);
         return route.fulfill(override||{json:reply(url,p,available,replyAt)});
       }
-      const files={'/':['index.html','text/html; charset=utf-8'],'/window-state.js':['window-state.js','application/javascript'],'/app.js':['app.js','application/javascript'],'/i18n.js':['i18n.js','application/javascript'],'/file-viewer.js':['file-viewer.js','application/javascript'],'/file-viewer.css':['file-viewer.css','text/css'],'/app.css':['app.css','text/css'],'/icon.svg':['icon.svg','image/svg+xml'],
+      const files={'/':['index.html','text/html; charset=utf-8'],'/window-state.js':['window-state.js','application/javascript'],'/local-activity.js':['local-activity.js','application/javascript'],'/app.js':['app.js','application/javascript'],'/i18n.js':['i18n.js','application/javascript'],'/file-viewer.js':['file-viewer.js','application/javascript'],'/file-viewer.css':['file-viewer.css','text/css'],'/app.css':['app.css','text/css'],'/icon.svg':['icon.svg','image/svg+xml'],
         '/activity-mark.png':['activity-mark.png','image/png'],
         '/fonts/Inter.woff2':['fonts/Inter.woff2','font/woff2'],'/fonts/SourceSans3.woff2':['fonts/SourceSans3.woff2','font/woff2']};
       const file=files[url.pathname];
@@ -1643,11 +1643,18 @@ if (require.main === module) (async()=>{
       });
       const settings=footer.locator('#settings-open'),limits=footer.locator('#limits-open');
       const footerIcons=[settings,limits,localUpdate];
+      const footerGlyph=button=>button.locator('svg').first().evaluate(icon=>{
+        const style=getComputedStyle(icon);
+        return [style.stroke,style.strokeWidth,style.animationName];
+      });
+      assert.deepEqual(await footerGlyph(localUpdate),await footerGlyph(settings));
+      assert.deepEqual(await localUpdate.locator('svg').first().locator('path').evaluateAll(paths=>paths.map(p=>p.getAttribute('d'))),
+        ['M12 3v12m-5-5 5 5 5-5','M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4']);
       const hoverFills=[];
-      for(const [index,button] of footerIcons.entries()){
+      for(const button of footerIcons){
         assert.deepEqual(await buttonShape(button),['28px','28px','8px']);
         const art=await button.locator('svg').first().boundingBox();
-        assert.deepEqual([art.width,art.height],index===2?[18,18]:[16,16]);
+        assert.deepEqual([art.width,art.height],[16,16]);
         await button.hover();
         hoverFills.push(await button.evaluate(async node=>{
           await Promise.all(node.getAnimations().map(animation=>animation.finished));

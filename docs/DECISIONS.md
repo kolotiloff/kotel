@@ -2412,3 +2412,7 @@ Read account windows through a verified launcher with a known quota command. Sto
 ## D-549 — Offer a transfer only for a newer cached package (T-497)
 
 2026-12-18. Look at verified local packages when the computer menu opens and recheck against current peer state before queuing a request. The running sender and the published release may differ from the cached packages. Peer reports do not include the target platform. The receiver selects its platform and verifies the signed build before fetching any bytes. Keep release discovery independent. Use the muted download glyph for availability and progress, retaining progress text and cancellation.
+
+## D-550 — Keep parallel tool results attached to their requests (T-510)
+
+2026-12-18. The local activity reader owns progress decoding for a single command. Match a numbered result by model step, tool kind and ordinal even when the request has yet to appear. Keep unmatched confirmations visible in truncated history. Ignore a second confirmation of the same numbered slot. For unnumbered results retain the first unconfirmed position for compatibility. The shared transcript renders normalized rows and the worker protocol stays unchanged.

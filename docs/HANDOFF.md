@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+**T-510, T-494, T-513, T-497**, WIP on `fix/t-510-night-verification`, draft #409. D-550 isolates local progress in `local-activity.js`. Check the [overnight report](reports/2026-12-17-t510-overnight.md) for parallel tool replay, benchmark recovery and isolated Mac guard tests. The footer now uses the shared download drawing. No deployment or live worker changes.
+
 **T-505, T-497**, WIP on `fix/t-510-night-verification`, [draft #409](https://github.com/kolotiloff/kotel/pull/409). D-548 and D-549 cover per-model launch settings and signed package availability. The settings and sidebar checks passed with synthetic data in Chromium and WebKit. No live transfer. T-461 still needs a cross-platform microphone and recognition path. Do not update installed clients during scheduled work.
 
 **T-480, T-510, T-498, T-494**, WIP on `fix/t-510-night-verification`, D-544 through D-547. Rewriting identical bytes no longer resets command or verification evidence. Managed native file exercises now require a tool call. [Overnight checks](reports/2026-12-17-t510-overnight.md) cover separate usage, speed and context, grouped quota readings, command repeats, a held inference and 18 local trials. The task pane owns its telemetry state. Draft defaults remain separate from DOM updates. Keep installed clients unchanged during scheduled work. Recheck new cloud turns after an approved upgrade, then measure on the available Windows host. No release.
