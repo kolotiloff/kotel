@@ -312,7 +312,7 @@ func classifyCodexConfig(name, raw, messenger, root, project string) (string, []
 		return LinkUnknown, nil, errors.New("codex config is too large to update safely")
 	}
 	if strings.Contains(raw, `"""`) || strings.Contains(raw, "'''") {
-		return LinkUnknown, nil, errors.New("codex config has a multiline string; Messenger does not change it")
+		return LinkUnknown, nil, errors.New("codex config has a multiline string; Kotel does not change it")
 	}
 	lines := strings.Split(raw, "\n")
 	// A trailing newline becomes a final empty line. Drop it so joining

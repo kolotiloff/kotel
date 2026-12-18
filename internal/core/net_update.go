@@ -719,29 +719,29 @@ func joinNames(names []string) string {
 func messengerUpdateEvent(name, state, version, text string) string {
 	switch state {
 	case UpdateQueued:
-		msg := "Messenger update of computer «" + name + "» is waiting until its running tasks end. It takes no new tasks."
+		msg := "Kotel update on computer «" + name + "» is waiting until its running tasks end. It takes no new tasks."
 		if text != "" {
 			msg += " " + text
 		}
 		return msg + " Nothing is retried. The result comes as a later messenger_update event."
 	case UpdateUpdating:
-		return "Messenger update of computer «" + name + "» has started. Nothing is retried."
+		return "Kotel update on computer «" + name + "» has started. Nothing is retried."
 	case UpdateDone:
 		if version != "" && text == "" {
-			return "Messenger on computer «" + name + "» is updated to " + version + "."
+			return "Kotel on computer «" + name + "» is updated to " + version + "."
 		}
 		if text != "" {
-			return "Messenger update of computer «" + name + "»: " + text
+			return "Kotel update on computer «" + name + "»: " + text
 		}
-		return "Messenger on computer «" + name + "» is updated."
+		return "Kotel on computer «" + name + "» is updated."
 	case UpdateRefused:
-		return "Messenger update of computer «" + name + "» was refused: " + text + " Nothing is retried."
+		return "Kotel update on computer «" + name + "» was refused: " + text + " Nothing is retried."
 	case UpdateFailed:
-		return "Messenger update of computer «" + name + "» failed: " + text + " Nothing is retried."
+		return "Kotel update on computer «" + name + "» failed: " + text + " Nothing is retried."
 	case UpdateCancelled:
-		return "The queued Messenger update of computer «" + name + "» was cancelled. Running tasks were left alone."
+		return "The queued Kotel update on computer «" + name + "» was cancelled. Running tasks were left alone."
 	}
-	return "Messenger update of computer «" + name + "»: " + state
+	return "Kotel update on computer «" + name + "»: " + state
 }
 
 func insertCoordinatorNotice(tx *sql.Tx, project, kind, text string) error {

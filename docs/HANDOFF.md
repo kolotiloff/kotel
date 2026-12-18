@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+**T-505, T-506, T-507, T-502**, draft #406, WIP. D-539 corrects a reply label that inherited the wrong font offset. Both window engines passed project split and composer checks. A stale coordinator status cannot restore a cloud route. Direct requests reached the account host in isolated tests and were refused for all four providers on both routes. Keep D-491 closed. Two independent live Team networks are still unavailable. D-459 now covers visible account, pairing, task and update messages. Keep legacy protocol markers and install identity intact. Verified the previous Mac client can reopen the upgraded disposable profile and return to the candidate. No public update.
+
 **T-510**, draft #406, WIP. [D-538](reports/2026-12-17-t510-command-previews.md) explains withheld owner previews and Python inline mode. Two Windows controls on private 343 returned the expected answers. Twenty external file command previews were unavailable. The new labels and model settings icon have browser coverage. Installed verification of the new labels and direct Windows controls remain open.
 
 **T-510**, draft #406, WIP. [D-535 through D-537](reports/2026-12-17-t510-buffered-delivery.md) cover interrupted checks, buffered text delivery and connection reuse for paired mailbox sends. The built-in worker met all four project contracts, the reference three with complexity included. The built-in worker still took 3.659 s longer in aggregate. Keep the failed assertion prompt experiment private. Verify the hosted Windows output test, then measure mailbox delivery on the installed pair before claiming a live improvement. No public release.

@@ -48,7 +48,7 @@ func (i Invitation) String() string {
 // ParseInvitation reads an invitation code.
 func ParseInvitation(code string) (Invitation, error) {
 	var i Invitation
-	bad := errors.New("это не приглашение Messenger: скопируйте код целиком")
+	bad := errors.New("это не приглашение Kotel: скопируйте код целиком")
 	rest, ok := strings.CutPrefix(strings.TrimSpace(code), InvitePrefix)
 	if !ok || rest == "" || len(rest) > 1024 {
 		return i, bad
@@ -214,7 +214,7 @@ func identify(ctx context.Context, client *http.Client, address, expected string
 		return err
 	}
 	if code != http.StatusOK {
-		return errors.New("по этому адресу отвечает не сервер Messenger")
+		return errors.New("по этому адресу отвечает не сервер Kotel")
 	}
 	if h.BrokerID != expected {
 		return ErrIdentity

@@ -42,7 +42,7 @@ func (s *Store) NoteMacUpdateRestart(at time.Time) error {
 		if err := setMeta(tx, "mac_update_restart", broker+"|"+at.Add(macUpdateRestartGrace).UTC().Format(time.RFC3339Nano)); err != nil {
 			return err
 		}
-		return noticeAllProjects(tx, MacUpdateRestartEvent, "Messenger on this Mac is updating. Its background client will restart and network contact may briefly go away. Keep waiting for task updates. Tell the owner if network_lost follows; no warning is needed for the planned restart itself.")
+		return noticeAllProjects(tx, MacUpdateRestartEvent, "Kotel on this Mac is updating. Its background client will restart and network contact may briefly go away. Keep waiting for task updates. Tell the owner if network_lost follows; no warning is needed for the planned restart itself.")
 	})
 }
 
@@ -194,7 +194,7 @@ func networkLostText(peers []NetPeer, open int) string {
 	if open > 0 {
 		text += fmt.Sprintf(" The %d open task(s) of this project may still run and report when contact is back.", open)
 	}
-	text += " Nothing is retried, cancelled or moved. Do not start the same work again; tell the owner, who can start Messenger on the server computer again. A network_back event follows when contact returns."
+	text += " Nothing is retried, cancelled or moved. Do not start the same work again; tell the owner, who can start Kotel on the server computer again. A network_back event follows when contact returns."
 	return text
 }
 

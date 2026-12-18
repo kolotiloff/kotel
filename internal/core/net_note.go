@@ -42,7 +42,7 @@ func noteRemoteTask(machine, tx *sql.Tx, t Task, remote netLink, opID, text, aut
 		return fmt.Errorf("%w: no contact with the computer that runs this task; the note was not sent", ErrRejected)
 	}
 	if !peerBuildAtLeast(peer.Version, netNoteSince) {
-		return fmt.Errorf("%w: %s runs an older Messenger that does not take notes for its workers; update it", ErrRejected, peer.Name)
+		return fmt.Errorf("%w: %s runs an older version of Kotel that does not take notes for its workers; update it", ErrRejected, peer.Name)
 	}
 	id, err := randomID()
 	if err != nil {

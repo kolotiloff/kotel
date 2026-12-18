@@ -219,7 +219,7 @@ func prepareLocalTask(tx *sql.Tx, r StartTaskRequest, computer string, fromNetwo
 	if pending, err := hasPendingUpdate(tx); err != nil {
 		return cfg, err
 	} else if pending {
-		return cfg, fmt.Errorf("%w: this computer is waiting to install a Messenger update and takes no new tasks", ErrRejected)
+		return cfg, fmt.Errorf("%w: this computer is waiting to install a Kotel update and takes no new tasks", ErrRejected)
 	}
 	if r.AgentComputer != "" {
 		return workspaceAgent(tx, r, computer, cfg, fromNetwork)

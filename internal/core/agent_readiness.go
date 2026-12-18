@@ -51,7 +51,7 @@ func (a *AgentSummary) explain() {
 	if a.Limit == nil {
 		a.LimitNote = "no limit reported yet: it appears after a worker task of this agent on that computer"
 		if a.Agent == "codex" {
-			a.LimitNote = "Codex limit not checked yet on that computer: Messenger 0.80 or newer reads it from the Codex account every 10 minutes, without a model call"
+			a.LimitNote = "Codex limit not checked yet on that computer: Kotel 0.80 or newer reads it from the Codex account every 10 minutes, without a model call"
 		}
 	}
 }
@@ -133,7 +133,7 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 			return err
 		}
 		if c.UpdatePending {
-			c.Note = strings.TrimSpace("waiting to install a Messenger update: it takes no new tasks. " + c.Note)
+			c.Note = strings.TrimSpace("waiting to install a Kotel update: it takes no new tasks. " + c.Note)
 		}
 		broker, err := metaValue(tx, "net_broker")
 		if err != nil {
@@ -242,7 +242,7 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 			}
 		}
 		if o.UpdatePending {
-			o.Note = strings.TrimSpace("waiting to install a Messenger update: it takes no new tasks. " + o.Note)
+			o.Note = strings.TrimSpace("waiting to install a Kotel update: it takes no new tasks. " + o.Note)
 		}
 		for _, a := range p.Agents {
 			models := a.Models
@@ -262,7 +262,7 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 			o.Agents = append(o.Agents, as)
 		}
 		if p.Ready == nil {
-			o.Note = "it runs an older Messenger that does not say whether it takes tasks or has this project's folder; a task there fails with its reason if not. Its folder path is never shown here."
+			o.Note = "it runs an older version of Kotel that does not say whether it takes tasks or has this project's folder; a task there fails with its reason if not. Its folder path is never shown here."
 		}
 		if p.Reconnecting {
 			o.Reconnecting = true
@@ -343,7 +343,7 @@ func (s *Store) networkStale(at time.Time) (string, error) {
 	if err != nil || at.Sub(when) < netStaleAfter {
 		return "", nil
 	}
-	return fmt.Sprintf("this computer has not heard from the server for %d minutes (its Messenger is not running, or the link to the server is down), so online and the states of other computers' tasks are out of date; tell the owner", int(at.Sub(when)/time.Minute)), nil
+	return fmt.Sprintf("this computer has not heard from the server for %d minutes (Kotel is not running there, or the link to the server is down), so online and the states of other computers' tasks are out of date; tell the owner", int(at.Sub(when)/time.Minute)), nil
 }
 
 // Default model selections are researched starting points (T-171), not entitlements.

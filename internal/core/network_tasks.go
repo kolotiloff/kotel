@@ -113,11 +113,11 @@ func prepareRemoteTask(tx *sql.Tx, r StartTaskRequest) (remoteTaskConfig, error)
 		}
 	}
 	if peer.UpdatePending {
-		return cfg, fmt.Errorf("%w: computer «%s» is waiting to install a Messenger update and takes no new tasks", ErrRejected, peer.Name)
+		return cfg, fmt.Errorf("%w: computer «%s» is waiting to install a Kotel update and takes no new tasks", ErrRejected, peer.Name)
 	}
 	if strings.Contains(r.Model, "[") && !peerBuildAtLeast(peer.Version, netModelSettingsSince) {
 		// T-211: an older computer refuses such a name as invalid.
-		return cfg, fmt.Errorf("%w: computer «%s» runs Messenger %s, which reads model settings such as [effort=…] only from build %d; update it with update_messenger first, or name the model without settings", ErrRejected, peer.Name, peerVersionText(peer.Version), netModelSettingsSince)
+		return cfg, fmt.Errorf("%w: computer «%s» runs Kotel %s, which reads model settings such as [effort=…] only from build %d; update it with update_messenger first, or name the model without settings", ErrRejected, peer.Name, peerVersionText(peer.Version), netModelSettingsSince)
 	}
 	return remoteTaskConfig{broker, peer, centralModels}, nil
 }
@@ -399,7 +399,7 @@ func remoteStartRequest(tx *sql.Tx, from netLink, b netBody) (StartTaskRequest, 
 	if pending, err := hasPendingUpdate(tx); err != nil {
 		return r, err
 	} else if pending {
-		return r, fmt.Errorf("%w: this computer is waiting to install a Messenger update and takes no new tasks", ErrRejected)
+		return r, fmt.Errorf("%w: this computer is waiting to install a Kotel update and takes no new tasks", ErrRejected)
 	}
 	if !ValidTaskAccess(b.Access) {
 		return r, fmt.Errorf("%w: invalid task access", ErrRejected)

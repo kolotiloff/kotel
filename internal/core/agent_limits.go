@@ -84,7 +84,7 @@ func LimitNote(l *AgentLimit) string {
 	}
 	said := "this agent reported"
 	if l.Source == LimitSourceCheck {
-		said = "Messenger checked this agent's account and found"
+		said = "Kotel checked this agent's account and found"
 	}
 	used := ""
 	if l.UsedPercent != nil {

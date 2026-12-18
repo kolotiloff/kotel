@@ -82,7 +82,7 @@ func failedRunWhy(ev RunEvidence, identity bool, disposition string) string {
 	case !ev.ExitObserved:
 		return "the agent program's exit was not observed"
 	case !identity && (ev.ExitCode == 0 || disposition != "" || strings.Contains(ev.Detail, "two conversation")):
-		return "the agent answered in a different conversation than the one Messenger started, so its result cannot be trusted"
+		return "the agent answered in a different conversation than the one Kotel started, so its result cannot be trusted"
 	case identity && disposition == "" && (ev.Detail == "max_steps" || strings.HasPrefix(ev.Detail, "max_steps: ")):
 		return "the worker reached its step limit before submitting a report"
 	case identity && disposition == "" && strings.HasPrefix(ev.Detail, "loop_detected: stopped after ") && strings.Contains(ev.Detail, " identical tool errors ("):
@@ -92,11 +92,11 @@ func failedRunWhy(ev RunEvidence, identity bool, disposition string) string {
 	case ev.ExitCode != 0:
 		return fmt.Sprintf("the agent program stopped with an error (exit code %d)", ev.ExitCode)
 	case !identity:
-		return "the agent answered in a different conversation than the one Messenger started, so its result cannot be trusted"
+		return "the agent answered in a different conversation than the one Kotel started, so its result cannot be trusted"
 	case !ev.ProviderOK:
 		return "the agent did not report a successful end of its work; it may have crashed or been stopped"
 	case disposition == "":
-		return "the worker ended without sending its report or a question through Messenger (report, ask or ask_owner were never called); with the owner's consent continue_task asks the same conversation to send it"
+		return "the worker ended without sending its report or a question through Kotel (report, ask or ask_owner were never called); with the owner's consent continue_task asks the same conversation to send it"
 	}
 	return "the run was not accepted"
 }

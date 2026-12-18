@@ -838,7 +838,7 @@ func TestListAgentsExplainsEmptyFields(t *testing.T) {
 			t.Fatalf("agent %+v", a)
 		}
 	}
-	if other.Folder != "" || !strings.Contains(other.Note, "older Messenger") {
+	if other.Folder != "" || !strings.Contains(other.Note, "older version of Kotel") {
 		t.Fatalf("computer %+v", other)
 	}
 }

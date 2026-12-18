@@ -77,7 +77,7 @@ func ensureWorkerMCPConfig(path, messenger string, entry func(string) map[string
 	case err == nil:
 		if len(bytes.TrimSpace(raw)) > 0 {
 			if err := json.Unmarshal(raw, &top); err != nil {
-				return fmt.Errorf("%s is not valid JSON; Messenger does not change it: %w", path, err)
+				return fmt.Errorf("%s is not valid JSON; Kotel does not change it: %w", path, err)
 			}
 		}
 	case errors.Is(err, os.ErrNotExist):
@@ -90,7 +90,7 @@ func ensureWorkerMCPConfig(path, messenger string, entry func(string) map[string
 	servers := map[string]json.RawMessage{}
 	if existing, ok := top["mcpServers"]; ok && string(existing) != "null" {
 		if err := json.Unmarshal(existing, &servers); err != nil {
-			return fmt.Errorf("%s: mcpServers is not an object; Messenger does not change it", path)
+			return fmt.Errorf("%s: mcpServers is not an object; Kotel does not change it", path)
 		}
 	}
 	want, _ := json.Marshal(entry(messenger))
