@@ -8,7 +8,9 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-**T-520**, `release/t-520-kotel-1.0.44`. Integrate [#408](https://github.com/kolotiloff/kotel/pull/408) and [#409](https://github.com/kolotiloff/kotel/pull/409) for 1.0.44, build 345. D-553 gates remote generation on executor readiness. The integrated source passed local checks and a targeted replay of 15 generation tests. Verify the signed upgrade matrix and public update channel on the merged revision. Live image generation with a matching projector, remote performance and prolonged idle acceptance remain open. The experimental large-file transport and desktop dictation work are outside this release.
+**T-521**, `fix/t-521-continuation-and-progress`. D-554 adds the optional worker model to coordinator follow-ups. Chat activity uses compact elapsed times, aligned disclosures and a five-second threshold for the live command counter. These changes follow the 1.0.44 release cut. Tests use simulated workers and browser fixtures.
+
+**T-520**. [Kotel 1.0.44](https://github.com/kolotiloff/kotel/releases/tag/v1.0.44), build 345, was published from `1e6e3b7a` ([#410](https://github.com/kolotiloff/kotel/pull/410), incorporating #408 and #409). All ten main checks passed. The [release workflow](https://github.com/kolotiloff/kotel/actions/runs/50237268474) exercised five signed upgrades and verified the public channel. D-553 gates remote generation on executor readiness. Live image generation with a matching projector, remote performance and prolonged idle acceptance remain open. The experimental large-file transport and desktop dictation work are outside this release.
 
 **T-264, T-498**, WIP on `fix/t-510-night-verification`, draft #409. The hosted browser job ran out of time in its second suite. D-552 keeps the same checks and allows 35 minutes. Recheck the new hosted run including the cancelled Mac job. The [isolated transfer experiment](reports/2026-12-17-t510-overnight.md#durable-transfer-experiment-t-498) identified a recovery boundary after project commit. Large task attachments remain disabled.
 

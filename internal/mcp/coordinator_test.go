@@ -1616,3 +1616,66 @@ func TestCoordinatorCLIUpdateBatch(t *testing.T) {
 		t.Fatalf("unexpected update %+v %v", next, err)
 	}
 }
+
+func TestCoordinatorSelectsModelOnContinue(t *testing.T) {
+	const initial = "gpt-6.2-sol[effort=medium]"
+	const next = "gpt-6-luna[effort=high]"
+	st := newCoordinatorStore(t)
+	if err := st.SetAgentModels("codex", []string{initial, next}); err != nil {
+		t.Fatal(err)
+	}
+	c := startCoordinator(t, st, "Game")
+	id, _, err := st.StartTask(core.StartTaskRequest{Project: "Game", OpID: "initial", Provider: "codex", Model: initial, Text: "Check"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := map[string]any{"task_id": id, "op_id": "change", "text": "Review", "model": next, "coordinator_model": "sender"}
+	if _, ok := c.tool("continue_task", args, nil); ok {
+		t.Fatal("changed active task")
+	}
+	finishRun(t, st, id, core.DispositionReport, "Ready")
+	before, err := st.TaskByID(id)
+	if err != nil || before.SessionID == "" || before.Model != initial {
+		t.Fatalf("initial task: %+v %v", before, err)
+	}
+	for _, bad := range []string{"bad model", "gemini-4-neon-high", "gpt-6-luna[effort=low]"} {
+		args["model"] = bad
+		if _, ok := c.tool("continue_task", args, nil); ok {
+			t.Fatalf("accepted %q", bad)
+		}
+	}
+	args["model"] = next
+	for _, key := range []string{"agent", "computer", "access"} {
+		args[key] = "full"
+		if _, ok := c.tool("continue_task", args, nil); ok {
+			t.Fatalf("accepted %s", key)
+		}
+		delete(args, key)
+	}
+	for range 2 {
+		if result, ok := c.tool("continue_task", args, nil); !ok {
+			t.Fatalf("resume: %s", result)
+		}
+	}
+	args["model"] = initial
+	if _, ok := c.tool("continue_task", args, nil); ok {
+		t.Fatal("reused operation for a different selection")
+	}
+	delete(args, "model")
+	if _, ok := c.tool("continue_task", args, nil); ok {
+		t.Fatal("reused operation without its selection")
+	}
+	runs, err := st.NextTaskRunIntents(10)
+	if err != nil || len(runs) != 1 {
+		t.Fatalf("pending runs: %v %v", runs, err)
+	}
+	finishRun(t, st, id, core.DispositionReport, "Reviewed")
+	args["op_id"] = "keep"
+	if result, ok := c.tool("continue_task", args, nil); !ok {
+		t.Fatalf("omitted selection: %s", result)
+	}
+	after, err := st.TaskByID(id)
+	if err != nil || after.SessionID != before.SessionID || after.Provider != before.Provider || after.Model != next || after.RequestedAccess != before.RequestedAccess || after.Computer != before.Computer {
+		t.Fatalf("resumed task: %+v %v", after, err)
+	}
+}
