@@ -178,7 +178,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 		}
 		if !strings.HasPrefix(r.URL.Path, "/api/") {
 			files := map[string]string{
-				"/": "index.html", "/task-pane": "index.html", "/window-state.js": "window-state.js", "/local-activity.js": "local-activity.js", "/app.js": "app.js", "/i18n.js": "i18n.js", "/app.css": "app.css", "/design-v1.css": "design-v1.css", "/icon.svg": "icon.svg",
+				"/": "index.html", "/task-pane": "index.html", "/window-state.js": "window-state.js", "/model-catalog.js": "model-catalog.js", "/local-activity.js": "local-activity.js", "/app.js": "app.js", "/i18n.js": "i18n.js", "/app.css": "app.css", "/design-v1.css": "design-v1.css", "/icon.svg": "icon.svg",
 				"/conversation-speech.js": "conversation-speech.js", "/file-viewer.js": "file-viewer.js", "/file-viewer.css": "file-viewer.css", "/local-agents.js": "local-agents.js", "/benchmarks.js": "benchmarks.js",
 				"/benchmark-messages.js": "benchmark-messages.js",
 				"/html-preview":          "html-preview.html",

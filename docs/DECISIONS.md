@@ -2416,3 +2416,7 @@ Read account windows through a verified launcher with a known quota command. Sto
 ## D-550 — Keep parallel tool results attached to their requests (T-510)
 
 2026-12-18. The local activity reader owns progress decoding for a single command. Match a numbered result by model step, tool kind and ordinal even when the request has yet to appear. Keep unmatched confirmations visible in truncated history. Ignore a second confirmation of the same numbered slot. For unnumbered results retain the first unconfirmed position for compatibility. The shared transcript renders normalized rows and the worker protocol stays unchanged.
+
+## D-551 — Resolve draft models against their source inventory (T-505)
+
+2026-12-18. Once the local settings inventory is available, a new draft can use a saved selector only if both its binding and endpoint still exist. A stale worker list must not add an option for a removed model. A disabled saved pair still reserves its place, preventing an implicit binding for the same endpoint and harness. Keep legacy selectors on peers that do not advertise details. The window owns temporary IDs and persistence. Catalog ordering, availability and default selection live in `model-catalog.js`.

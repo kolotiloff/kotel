@@ -119,7 +119,7 @@ if (require.main === module) (async()=>{
         const override=await beforeReply(url,p,req);
         return route.fulfill(override||{json:reply(url,p,available,replyAt)});
       }
-      const files={'/':['index.html','text/html; charset=utf-8'],'/window-state.js':['window-state.js','application/javascript'],'/local-activity.js':['local-activity.js','application/javascript'],'/app.js':['app.js','application/javascript'],'/i18n.js':['i18n.js','application/javascript'],'/file-viewer.js':['file-viewer.js','application/javascript'],'/file-viewer.css':['file-viewer.css','text/css'],'/app.css':['app.css','text/css'],'/icon.svg':['icon.svg','image/svg+xml'],
+      const files={'/':['index.html','text/html; charset=utf-8'],'/window-state.js':['window-state.js','application/javascript'],'/model-catalog.js':['model-catalog.js','application/javascript'],'/local-activity.js':['local-activity.js','application/javascript'],'/app.js':['app.js','application/javascript'],'/i18n.js':['i18n.js','application/javascript'],'/file-viewer.js':['file-viewer.js','application/javascript'],'/file-viewer.css':['file-viewer.css','text/css'],'/app.css':['app.css','text/css'],'/icon.svg':['icon.svg','image/svg+xml'],
         '/activity-mark.png':['activity-mark.png','image/png'],
         '/fonts/Inter.woff2':['fonts/Inter.woff2','font/woff2'],'/fonts/SourceSans3.woff2':['fonts/SourceSans3.woff2','font/woff2']};
       const file=files[url.pathname];

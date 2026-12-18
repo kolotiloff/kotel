@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-18 — T-505, T-498 — Draft inventory and transfer checks
+
+Codex reproduced stale worker selectors in the model picker, isolated catalog resolution and indexed saved pairs (D-551, draft #409). Browser fixtures cover deletion, disabling and restoring a binding. [Loopback measurements](reports/2026-12-17-t510-overnight.md#mailbox-window-experiment-t-498) show the effect of limiting in-flight data on a queued control message. No change to attachment limits.
+
 ## 2026-12-18 — T-510, T-494, T-513, T-497 — Local activity and replay
 
 Codex reproduced a misplaced error on a parallel read, moved local progress handling into a separate reader and added a browser regression (D-550, draft #409). The footer uses the shared download icon and the size of its neighbours. [Checks](reports/2026-12-17-t510-overnight.md) cover replay, benchmark recovery and the Mac guard. No release.

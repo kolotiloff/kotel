@@ -366,23 +366,6 @@ window.createWindowNotices=function({$,el,remember,paneHost,activityMark,updateP
     updateNoticeTooltips,setWindowNotice,rescheduleNotices};
 };
 
-// Model selection has no DOM side effects. Team routes require a deliberate
-// selection and a pinned account must survive a temporary loss of presence.
-window.draftModelSelection=function(models,{current,pinned,savedDefault,preferredTaskModels,preferDirect,teamSource}){
-  // Sending to another member network requires a choice in this draft.
-  const personal=models.filter(([, , , ,local,cloud])=>!teamSource((local||cloud)?.source?.id));
-  const direct=!preferDirect?personal:personal.filter(option=>!option[4]?.source&&!option[5]);
-  const defaults=direct.length?direct:personal;
-  const available=defaults.filter(([, ,unavailable])=>!unavailable);
-  const providerName=available[0]?.[0].split(':')[0];
-  const choices=available.map(([key])=>key).filter(key=>key.startsWith(providerName+':'));
-  const preferred=choices.find(key=>key===providerName+':'+preferredTaskModels[providerName])||
-    choices.find(key=>/\bmedium\b/.test(key))||choices[0]||'';
-  const model=pinned||defaults.some(([key])=>key===current)?current:
-    available.some(([key])=>key===savedDefault)?savedDefault:preferred||defaults[0]?.[0]||'';
-  return {model,needsChoice:!personal.length&&models.length>0};
-};
-
 // One view per pane. Local and shared conversations use the same menu and
 // the same distinction between completed usage and a window measurement.
 window.createTaskTelemetry=function({$,el,positionPopover,taskModelLabel,tokensText,tokensFull}){

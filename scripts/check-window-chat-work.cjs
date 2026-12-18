@@ -44,7 +44,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       if (url.pathname==='/api/server') return route.fulfill({json:{host:{running:false},member:{connected:false},peers:[],updates:[]}});
       if (url.pathname.startsWith('/api/')) return route.fulfill({json:{ok:true}});
       const filename = ['/','/task-pane'].includes(url.pathname) ? 'index.html' : url.pathname.slice(1);
-      if (!['index.html','window-state.js','local-activity.js','app.js','app.css','i18n.js','file-viewer.js','file-viewer.css'].includes(filename))
+      if (!['index.html','window-state.js','model-catalog.js','local-activity.js','app.js','app.css','i18n.js','file-viewer.js','file-viewer.css'].includes(filename))
         return route.fulfill({status:404,body:''});
       let body = await fs.readFile(path.join(assets,filename),'utf8');
       if (filename==='index.html') body=body.replace('id="am-concept"','id="am-concept" class="am-task-sidebar-preview"');

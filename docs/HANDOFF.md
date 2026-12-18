@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+**T-505, T-498**, WIP on `fix/t-510-night-verification`, draft #409. D-551 moved model selection into a dedicated catalog and filters stale local bindings. [Overnight checks](reports/2026-12-17-t510-overnight.md) include a loopback experiment with a synthetic upload. Larger-file delivery still needs a negotiated protocol. No changes to the production wire format or installed clients.
+
 **T-510, T-494, T-513, T-497**, WIP on `fix/t-510-night-verification`, draft #409. D-550 isolates local progress in `local-activity.js`. Check the [overnight report](reports/2026-12-17-t510-overnight.md) for parallel tool replay, benchmark recovery and isolated Mac guard tests. The footer now uses the shared download drawing. No deployment or live worker changes.
 
 **T-505, T-497**, WIP on `fix/t-510-night-verification`, [draft #409](https://github.com/kolotiloff/kotel/pull/409). D-548 and D-549 cover per-model launch settings and signed package availability. The settings and sidebar checks passed with synthetic data in Chromium and WebKit. No live transfer. T-461 still needs a cross-platform microphone and recognition path. Do not update installed clients during scheduled work.

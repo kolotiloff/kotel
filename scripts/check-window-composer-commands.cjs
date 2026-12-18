@@ -191,13 +191,18 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.match(await trigger.getAttribute('aria-description'),/Только RAM/);
     // The composer must show a single model even if it has several saved routes.
     const routes=()=>page.evaluate(()=>window.__kotelLocalAPI.setLocalAgentNames(
-      [{id:'la-fixture',name:'Legacy alias',endpoint_id:'ep'}],
+      [{id:'la-fixture',name:'Legacy alias',endpoint_id:'ep'},
+       {id:'la-list-0',name:'Former model',endpoint_id:'removed'}],
       [{id:'ep',name:'Qwen3-4B-Q4_K_M',mode:'managed',engine:'llama.cpp',memory_mode:'ram',runtime_state:'loaded'}],
       [{id:'shared',name:'Qwen4-35B-A3B',computer:'pc1',computer_name:'PC-1',engine:'qwen4_fast',mode:'managed',shared:true,state:'loaded'}],
       ['kotel','opencode','qwen-code','pi','codex-cli'].map(id=>({id,version:'1.0.0'}))));
     await routes();
     await page.locator('#task-new').click();
     await trigger.click();
+    // The worker may still list deleted bindings after a settings refresh.
+    // Only pairs in the current local inventory can be launched.
+    assert.equal(await model.locator('option[value^="local:la-list-"]').count(),0);
+    assert.equal(await model.locator('option[value^="local:"]').count(),10);
     assert.equal(await sourceButton.innerText(),'Все компьютеры');
     assert.deepEqual(await page.locator('#task-draft-model-source option').allTextContents(),['Все компьютеры','Мак','PC-1','ПК-2']);
     const sections=draftList.locator('.am-model-computer:visible');

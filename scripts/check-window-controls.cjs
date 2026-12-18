@@ -159,7 +159,7 @@ const iconSize = icon => icon.evaluate(node => {
         };
         if (pathname.startsWith('/api/')) return route.fulfill({json: fixtures[pathname] || {ok: true}});
         const filename = pathname === '/' ? 'index.html' : pathname.slice(1);
-        if (!['index.html', 'window-state.js', 'local-activity.js', 'app.js', 'app.css', 'i18n.js', 'file-viewer.js', 'file-viewer.css'].includes(filename)) return route.fulfill({status: 404, body: ''});
+        if (!['index.html', 'window-state.js', 'model-catalog.js', 'local-activity.js', 'app.js', 'app.css', 'i18n.js', 'file-viewer.js', 'file-viewer.css'].includes(filename)) return route.fulfill({status: 404, body: ''});
         let body = await fs.readFile(path.join(assets, filename), 'utf8');
         if (filename === 'index.html' && setupFeature) body = body.replace('data-window-setup="off"', 'data-window-setup="on"');
         await route.fulfill({body, contentType:

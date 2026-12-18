@@ -1659,7 +1659,13 @@ const errors = [];
       assert.equal(await choices.isDisabled(),false);
       assert.match(await choices.innerText(),/First/);
       assert.equal(await choices.locator('option:enabled').count(),1);
-      await inventory(first,[{id:'la-first',endpoint_id:'first',name:'Saved',harness:'kotel'}]);
+      // Disabled settings must not be replaced by a new implicit binding.
+      const binding={id:'la-first',endpoint_id:'first',name:'Saved',harness:'kotel'};
+      await inventory({...first,engine_missing:false},[{...binding,disabled:true}]);
+      assert.equal(await choices.locator('option:enabled').count(),0);
+      await inventory({...first,engine_missing:false},[binding]);
+      assert.equal(await choices.inputValue(),'local:la-first');
+      await inventory(first,[binding]);
       assert.doesNotMatch(await choices.innerText(),/First|Saved/);
       await inventory({id:'external',mode:'remote',name:'External server',model:'api'});
       assert.match(await choices.innerText(),/External server/);
