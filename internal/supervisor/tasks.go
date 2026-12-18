@@ -773,7 +773,7 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 	}
 	// T-044: keep the agent's last reported limit for the coordinator. It
 	// only informs; it never changes the run's outcome.
-	if limit, ok := agentLimit(result); ok && splitAgent == "" {
+	if limit, ok := agentLimit(task.Provider, result); ok && splitAgent == "" {
 		_ = s.store.RecordAgentLimit(task.Provider, limit)
 	} else if ev.ProviderOK && splitAgent == "" {
 		// A run that completed shows the limit was not exhausted.
@@ -886,8 +886,13 @@ func ensureCursorTaskServer(messenger, profile string) error {
 
 // agentLimit is the limit state a run showed: what the agent reported, or
 // "exhausted" when the run failed on its usage limit.
-func agentLimit(r adapters.TaskEventResult) (core.AgentLimit, bool) {
+func agentLimit(provider string, r adapters.TaskEventResult) (core.AgentLimit, bool) {
 	var l core.AgentLimit
+	// A failed request identifies only one model family. Preserve its
+	// task-level error without overwriting independent account windows.
+	if provider == "antigravity" && r.Limit == nil {
+		return l, false
+	}
 	switch {
 	case r.Limit != nil:
 		l.State, l.Window, l.Reported = r.Limit.State, r.Limit.Window, r.Limit.Reported

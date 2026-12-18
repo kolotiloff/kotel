@@ -365,3 +365,298 @@ window.createWindowNotices=function({$,el,remember,paneHost,activityMark,updateP
   return {addNotice,progressNotice,updateNotice,placeNoticesLayer,protectDialogClose,noticeIcon,renderNotices,
     updateNoticeTooltips,setWindowNotice,rescheduleNotices};
 };
+
+// Model selection has no DOM side effects. Team routes require a deliberate
+// selection and a pinned account must survive a temporary loss of presence.
+window.draftModelSelection=function(models,{current,pinned,savedDefault,preferredTaskModels,preferDirect,teamSource}){
+  // Sending to another member network requires a choice in this draft.
+  const personal=models.filter(([, , , ,local,cloud])=>!teamSource((local||cloud)?.source?.id));
+  const direct=!preferDirect?personal:personal.filter(option=>!option[4]?.source&&!option[5]);
+  const defaults=direct.length?direct:personal;
+  const available=defaults.filter(([, ,unavailable])=>!unavailable);
+  const providerName=available[0]?.[0].split(':')[0];
+  const choices=available.map(([key])=>key).filter(key=>key.startsWith(providerName+':'));
+  const preferred=choices.find(key=>key===providerName+':'+preferredTaskModels[providerName])||
+    choices.find(key=>/\bmedium\b/.test(key))||choices[0]||'';
+  const model=pinned||defaults.some(([key])=>key===current)?current:
+    available.some(([key])=>key===savedDefault)?savedDefault:preferred||defaults[0]?.[0]||'';
+  return {model,needsChoice:!personal.length&&models.length>0};
+};
+
+// One view per pane. Local and shared conversations use the same menu and
+// the same distinction between completed usage and a window measurement.
+window.createTaskTelemetry=function({$,el,positionPopover,taskModelLabel,tokensText,tokensFull}){
+  let composerTelemetryTab='overview';
+  function setComposerTelemetryTab(name){
+    const tabs=$('answer-telemetry-tabs');
+    const buttons=[...tabs.querySelectorAll('[data-telemetry-tab]')];
+    const target=buttons.find(b=>b.dataset.telemetryTab===name&&!b.hidden)?name:'overview';
+    composerTelemetryTab=target;
+    for(const btn of buttons){
+      const active=btn.dataset.telemetryTab===target;
+      btn.setAttribute('aria-selected',String(active));
+      btn.tabIndex=active?0:-1;
+      const panel=$('answer-telemetry-'+btn.dataset.telemetryTab);
+      panel.hidden=btn.hidden;
+      panel.toggleAttribute('inert',!active);
+    }
+  }
+  let activeTokenTrigger=null,sharedTokenTask=null;
+  function setupComposerTokens(){
+    const trigger=$('answer-tokens'),sharedTrigger=$('shared-tokens'),menu=$('answer-token-menu'),tabs=$('answer-telemetry-tabs');
+    const toggleFor=(btn)=>{
+      if(menu.matches(':popover-open')&&activeTokenTrigger===btn){menu.hidePopover();return;}
+      activeTokenTrigger=btn;
+      if(btn===sharedTrigger&&sharedTokenTask){
+        renderComposerTokens(sharedTokenTask,taskModelLabel(sharedTokenTask),true,true);
+      }
+      menu.showPopover({source:btn});
+      positionPopover(menu,btn,null,true);
+      menu.focus({preventScroll:true});
+    };
+    trigger.addEventListener('click',()=>toggleFor(trigger));
+    sharedTrigger?.addEventListener('click',()=>toggleFor(sharedTrigger));
+    tabs.addEventListener('click',event=>{
+      const btn=event.target.closest('button[data-telemetry-tab]');
+      if(!btn||btn.hidden)return;
+      setComposerTelemetryTab(btn.dataset.telemetryTab);
+    });
+    menu.addEventListener('toggle',()=>{
+      const open=menu.matches(':popover-open');
+      trigger.setAttribute('aria-expanded',String(open&&activeTokenTrigger===trigger));
+      sharedTrigger?.setAttribute('aria-expanded',String(open&&activeTokenTrigger===sharedTrigger));
+    });
+    menu.addEventListener('keydown',event=>{
+      if(event.key!=='Escape')return;
+      event.preventDefault();event.stopPropagation();menu.hidePopover();(activeTokenTrigger||trigger).focus();
+    });
+    window.addEventListener('resize',()=>menu.hidePopover());
+  }
+  function formatTTFT(ms){
+    if(!(ms>0))return '—';
+    return ms>=1000?(ms/1000).toFixed(2)+tr(' с'):Math.round(ms)+tr(' мс');
+  }
+  function formatTokRate(v){
+    if(!(v>0))return '—';
+    return (v>=100?Math.round(v):v.toFixed(1))+' tok/s';
+  }
+  function usageParts(input,cached,output){
+    return [
+      {label:tr('Новый ввод'),value:input-cached,color:'var(--am-data-amber)'},
+      {label:tr('Чтение кэша'),value:cached,color:'var(--am-data-blue)'},
+      {label:tr('Вывод'),value:output,color:'var(--am-data-teal)'}
+    ];
+  }
+  function renderTelemetryBar(container,parts){
+    const total=parts.reduce((sum,p)=>sum+(p.value>0?p.value:0),0);
+    if(!(total>0)){container.replaceChildren();container.hidden=true;return;}
+    container.hidden=false;
+    container.replaceChildren(...parts.filter(p=>p.value>0).map(p=>{
+      const seg=el('span',undefined,'am-telemetry-seg');
+      seg.style.flexGrow=String(p.value);
+      seg.style.background=p.color;
+      seg.title=p.label+': '+tokensText(p.value);
+      return seg;
+    }));
+  }
+  function renderTokenRows(box,items){
+    box.hidden=!items.length;
+    box.replaceChildren(...items.map(({label,value,color})=>{
+      const row=el('div',undefined,'am-telemetry-row');
+      const left=el('span',undefined,'am-telemetry-row-label');
+      const dot=el('span',undefined,'am-telemetry-dot');
+      dot.style.background=color;
+      left.append(dot,el('span',label));
+      row.append(left,el('strong',tokensText(value)));
+      return row;
+    }));
+  }
+  function tokenKpi(id,value,unit=''){
+    const node=$(id);
+    node.parentElement.hidden=!value;
+    node.textContent=value||'';
+    if(value&&unit)node.append(' ',el('span',unit,'am-small am-muted'));
+  }
+  function stepActionLabel(value){
+    if(!value)return '—';
+    const [,name,suffix]=/^(.*?)( \(\+\d+\))?$/s.exec(value);
+    let label;
+    switch(name){
+      case 'read': case 'read_file': label=tr('Чтение файла');break;
+      case 'edit': case 'edit_file': label=tr('Изменение файла');break;
+      case 'write': case 'write_file': label=tr('Запись файла');break;
+      case 'list': case 'list_files': label=tr('Просмотр папки');break;
+      case 'bash': case 'run_command': label=tr('Выполнение команды');break;
+      case 'grep': label=tr('Поиск по содержимому');break;
+      case 'glob': label=tr('Поиск файлов');break;
+      case 'tool': label=tr('Вызов инструмента');break;
+      case 'lookup': label=tr('Найти инструмент');break;
+      case 'skill': label=tr('Загрузить навык');break;
+      default: label=tr(name);
+    }
+    return label+(suffix||'');
+  }
+  function renderTokenSteps(steps,cloud,split){
+    const cache=steps.some(s=>s.prompt_tokens>0);
+    const columns=split?['№',tr('Действие'),tr('Агент'),tr('Всего')]:cloud?[tr('Ход'),tr('ток/с')]:['№',tr('Действие'),tr('ток/с'),tr('1-й токен')];
+    if(cache)columns.push(tr('Кэш'));
+    $('answer-steps-head').replaceChildren(...columns.map(label=>el('th',label)));
+    $('answer-steps-body').replaceChildren(...steps.map(step=>{
+      const row=el('tr');
+      const rate=step.tokens_per_sec>0?step.tokens_per_sec.toLocaleString(amLocale,{maximumFractionDigits:1}):'—';
+      if(split){
+        const action=el('td',stepActionLabel(step.action));
+        action.title=action.textContent;
+        row.append(el('td',String(step.step)),action,el('td',formatTTFT(step.agent_ms)),el('td',formatTTFT(step.round_trip_ms)));
+      }else if(cloud)row.append(el('td',tr('Ход {count}').replace('{count}',step.step)),el('td',rate));
+      else{
+        const action=el('td',stepActionLabel(step.action));
+        action.title=action.textContent;
+        row.append(el('td',String(step.step)),action,el('td',rate),el('td',formatTTFT(step.ttft_ms)));
+      }
+      if(cache)row.append(el('td',step.prompt_tokens>0?Math.round(step.cache_hit_percent||0)+'%':'—'));
+      return row;
+    }));
+    $('answer-telemetry-steps').classList.toggle('is-cloud',cloud&&!split);
+  }
+  function renderComposerTokens(task,model,available,menuOnly=false){
+    const trigger=$('answer-tokens'),menu=$('answer-token-menu'),speedEl=$('answer-token-speed');
+    const current=task.state==='running'?task.quiet?.live_tokens:null;
+    const tel=task.telemetry??null;
+    const {used_tokens:used,capacity_tokens:capacity}=task.context_window??{};
+    const hasContext=Number.isSafeInteger(used)&&used>=0&&Number.isSafeInteger(capacity)&&capacity>0;
+    const liveSpeed=tel?(tel.tokens_per_sec||tel.avg_tokens_per_sec||0):0;
+    const hasSpeed=liveSpeed>0;
+    const hasSteps=Array.isArray(tel?.steps)&&tel.steps.length>0;
+    const cloud=Boolean(task.agent&&task.agent!=='local');
+    // A reported zero belongs to this sample. Never splice in a counter from another snapshot.
+    const measuredUsage=tel?.prompt_tokens>0||tel?.output_tokens>0;
+    const usageIn=(measuredUsage?tel.prompt_tokens:task.usage?.input_tokens)||0;
+    const usageOut=(measuredUsage?tel.output_tokens:task.usage?.output_tokens)||0;
+    const usageCache=Math.min(usageIn,(measuredUsage?tel.cached_tokens:task.usage?.cached_tokens??task.usage?.cache_read_tokens)||0);
+    const hasUsage=(usageIn+usageOut)>0;
+    const hasRich=Boolean(tel||hasUsage);
+    const hidden=!available||(!model&&!hasContext&&current==null&&!task.usage&&!tel);
+    if(!menuOnly){
+      if(trigger.dataset.task!==task.id||hidden){
+        menu.hidePopover();
+        composerTelemetryTab='overview';
+      }
+      trigger.dataset.task=task.id;
+      trigger.hidden=hidden;
+      trigger.toggleAttribute('data-context-known',hasContext);
+      trigger.classList.toggle('has-speed',hasSpeed);
+      speedEl.hidden=!hasSpeed;
+      speedEl.textContent=hasSpeed?formatTokRate(liveSpeed):'';
+    }
+
+    const tabs=$('answer-telemetry-tabs');
+    tabs.hidden=!hasUsage&&!hasSteps;
+    const usageTabBtn=tabs.querySelector('[data-telemetry-tab="usage"]');
+    const stepsTabBtn=tabs.querySelector('[data-telemetry-tab="steps"]');
+    if(usageTabBtn)usageTabBtn.hidden=!hasUsage;
+    if(stepsTabBtn)stepsTabBtn.hidden=!hasSteps;
+    setComposerTelemetryTab(hasRich?composerTelemetryTab:'overview');
+
+    const progress=$('answer-context-progress');
+    progress.toggleAttribute('hidden',!hasContext);
+    const fraction=hasContext?Math.min(used/capacity,1):0;
+    const free=hasContext?Math.max(capacity-used,0):0;
+    progress.setAttribute('stroke-dasharray',fraction*100+' 100');
+    $('answer-context-summary').textContent=hasContext?tr('Контекстное окно'):
+      task.agent==='cursor'?tr('Grok Build не передал замер контекстного окна.'):
+      task.agent==='antigravity'?tr('Antigravity не передал замер контекстного окна.'):tr('Контекстное окно')+' '+tr('нет данных');
+    $('answer-context-percent').textContent=hasContext?fraction.toLocaleString(amLocale,{style:'percent'}):'';
+    $('answer-context-usage').hidden=!hasContext;
+    $('answer-context-free').hidden=!hasContext;
+    $('answer-context-count').textContent=hasContext?tr('{used} из {capacity}').replace('{used}',tokensText(used)).replace('{capacity}',tokensText(capacity)):'';
+    $('answer-free-count').textContent=hasContext?tokensText(free):'';
+    const limit=tel?.step_limit??0,steps=tel?.run_steps;
+    const hasBudget=!cloud&&Number.isSafeInteger(steps)&&steps>0&&Number.isSafeInteger(limit)&&(limit===0||steps<=limit);
+    $('answer-step-budget').hidden=!hasBudget;
+    $('answer-step-count').textContent=!hasBudget?'':limit===0?
+      tr('{n} без лимита').replace('{n}',steps.toLocaleString(amLocale)):
+      tr('{used} из {capacity}').replace('{used}',steps.toLocaleString(amLocale)).replace('{capacity}',limit.toLocaleString(amLocale));
+    const spent=$('answer-task-total');
+    const live=!hasContext&&current!=null;
+    spent.hidden=!live&&(hasUsage||!(task.tokens>0));
+    spent.textContent=live?tr('{tokens} за текущий ход').replace('{tokens}',tokensFull(current)):
+      spent.hidden?'':tr('{tokens} по задаче').replace('{tokens}',tokensFull(task.tokens));
+
+    const cachePct=usageIn>0?(usageCache/usageIn).toLocaleString(amLocale,{style:'percent',maximumFractionDigits:1}):'';
+    const unavailable=task.agent==='local'&&hasRich?tr('нет данных'):'';
+    const kpis=$('answer-telemetry-kpis');
+    $('answer-speed-label').textContent=cloud?tr('Скорость за ход'):tr('Генерация');
+    $('answer-latency-label').textContent=cloud?tr('Завершено ходов'):tr('Первый токен');
+    const rate=value=>value>0?value.toLocaleString(amLocale,{minimumFractionDigits:value<100?1:0,maximumFractionDigits:1}):'';
+    tokenKpi('answer-kpi-speed',rate(tel?.tokens_per_sec)||unavailable,tel?.tokens_per_sec>0?tr('ток/с'):'');
+    tokenKpi('answer-kpi-avg',rate(tel?.avg_tokens_per_sec),tr('ток/с'));
+    tokenKpi('answer-kpi-ttft',cloud?(hasSteps?String(tel.steps.at(-1).step):''):tel?.ttft_ms>0?formatTTFT(tel.ttft_ms):unavailable);
+    tokenKpi('answer-kpi-cache',tel?cachePct:'');
+    kpis.hidden=!kpis.querySelector(':scope > :not([hidden])');
+
+    const bd=tel?.breakdown;
+    const items=bd?[
+      {label:tr('Инструменты'),value:bd.tools,color:'#2ea07b'},
+      {label:tr('Ответы модели'),value:bd.assistant,color:'#4c8bf5'},
+      {label:tr('Навыки'),value:bd.skills,color:'#34a853'},
+      {label:tr('Промпт'),value:bd.system,color:'#8e8ea0'},
+      {label:tr('Задача'),value:bd.user,color:'#9b6df0'}
+    ].filter(i=>i.value>0):[];
+    // Breakdown estimates describe occupied space, not the entire window.
+    const sum=items.reduce((n,item)=>n+item.value,0);
+    const parts=sum?items.map(item=>({...item,value:hasContext?item.value*used/sum:item.value})):
+      hasContext?[{label:tr('Занято'),value:used,color:'var(--am-check)'}]:[];
+    if(free)parts.push({label:tr('Свободно'),value:free,color:'transparent'});
+    renderTelemetryBar($('answer-context-bar'),parts);
+    renderTokenRows($('answer-context-breakdown'),items);
+
+    if(hasUsage){
+      tokenKpi('answer-usage-total',tokensText(usageIn+usageOut));
+      tokenKpi('answer-usage-cache-pct',cachePct);
+      const uParts=usageParts(usageIn,usageCache,usageOut);
+      renderTelemetryBar($('answer-usage-bar'),uParts);
+      renderTokenRows($('answer-usage-rows'),uParts);
+    }
+    const timing=$('answer-harness-timing');
+    timing.textContent=hasSteps&&!cloud?task.harnessTiming||'':'';
+    timing.hidden=!timing.textContent;
+    renderTokenSteps(hasSteps?tel.steps:[],cloud,!!task.agent_computer);
+    if(menu.matches(':popover-open'))positionPopover(menu,activeTokenTrigger||trigger,null,true);
+  }
+  function renderSharedTokens(t,textLabel){
+    const tokBtn=$('shared-tokens'),tokCount=$('shared-token-count');
+    const hasSharedStats=Boolean(t.tokens>0||t.usage||t.telemetry||t.context_window||textLabel);
+    if(hasSharedStats){
+      sharedTokenTask=t;
+      const speed=t.telemetry?.tokens_per_sec||t.telemetry?.avg_tokens_per_sec||0;
+      if(speed>0){
+        tokCount.textContent=formatTokRate(speed);
+        tokCount.hidden=false;
+        tokBtn.classList.add('has-speed');
+        tokBtn.title=tr('Контекстное окно и статистика');
+      }else if(t.tokens>0){
+        tokCount.textContent=tokensText(t.tokens)+tr(' т.');
+        tokCount.hidden=false;
+        tokBtn.classList.add('has-speed');
+        tokBtn.title=tokensText(t.tokens)+tr(' токенов');
+      }else{
+        tokCount.textContent='';
+        tokCount.hidden=true;
+        tokBtn.classList.remove('has-speed');
+        tokBtn.title=tr('Контекстное окно и статистика');
+      }
+      tokBtn.hidden=false;
+      if(activeTokenTrigger===tokBtn&&$('answer-token-menu').matches(':popover-open')){
+        renderComposerTokens(sharedTokenTask,taskModelLabel(sharedTokenTask),true,true);
+      }
+    }else{
+      sharedTokenTask=null;
+      tokBtn.hidden=true;
+    }
+  }
+  function clearSharedTokens(){sharedTokenTask=null;}
+  function sharedTokensActive(){return activeTokenTrigger===$('shared-tokens');}
+  return {setupComposerTokens,renderComposerTokens,renderSharedTokens,clearSharedTokens,
+    sharedTokensActive,usageParts,renderTelemetryBar};
+};

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-17 — T-480, T-510, T-498, T-494 — Overnight checks
+
+Codex isolated task statistics and draft defaults, added scoped quota and usage checks, and corrected command repeat accounting. Verified broker delivery during a held model request and reopened an isolated mixed run. [Verification boundaries](reports/2026-12-17-t510-overnight.md). Windows live checks and deployment remain pending.
+
 ## 2026-12-17 — T-518 — Release audit and model defaults
 
 Reviewed the delivery and execution boundaries. Reproduced and fixed lost diagnostics, command preview disclosure and a missing harness check. Updated the Windows dependency and source baseline. [Audit and remaining risks](reports/2026-12-17-t518-release-audit.md). Check publication separately from integration.

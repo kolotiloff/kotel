@@ -2386,3 +2386,13 @@ Use the same command labels and highlighting as cloud tools. Keep per-action mea
 2026-12-17. Use only fixed marker prefixes between error stream writes. Check the executable token before extracting its basename so that a hidden command cannot reappear through a URL or assignment. Keep the model row, hint and preview check on the same resolved option without selecting another computer on hover.
 
 The corrected system library requires Go 1.25.0 to compile. Raise the pinned compatibility jobs with it, retaining both minimum and stable checks. Installed users do not need a toolchain. See the [release audit](reports/2026-12-17-t518-release-audit.md).
+
+## D-544 — Keep cloud usage, context and account windows independent (T-480)
+
+2026-12-17. Count the terminal usage for the bound conversation once. Cache reads are part of input and reasoning is part of output. A total over the whole turn does not establish the occupancy of the last context window. Compute completed-turn speed only from reported output and elapsed time.
+
+Read account windows through a verified launcher with a known quota command. Store only recognized group and period identifiers, usage percentages and reset times. Discard a delayed reading if the registered CLI, environment, profile or enabled state changed. One exhausted model family cannot establish an account-wide block. Missing and expired readings must remain distinguishable from a measured zero.
+
+## D-545 — Count duplicate commands by effective arguments and feedback turns (T-510)
+
+2026-12-17. Compare the command and its literal standard input. Changing a timeout or supplying unused fields does not change the work. Keep the stronger interrupted-command rule separate. Block every redundant execution, pair each result with its call, and count at most one strike until the model can see the feedback. The existing terminal, review and verification requirements remain in force.

@@ -139,3 +139,13 @@ func TestAntigravityLimitCheck(t *testing.T) {
 	}
 	t.Fatal("missing last valid reading")
 }
+
+func TestModelQuotaErrorDoesNotReplaceGroupedLimits(t *testing.T) {
+	result := adapters.TaskEventResult{Reason: adapters.ReasonUsageLimit}
+	if _, ok := agentLimit("antigravity", result); ok {
+		t.Fatal("one family exhausted the whole account")
+	}
+	if l, ok := agentLimit("codex", result); !ok || l.State != adapters.LimitExhausted {
+		t.Fatal("lost ungrouped exhaustion")
+	}
+}
