@@ -976,6 +976,10 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-compose-access { display:inline-flex; align-items:center; justify-content:center; flex:none; color:var(--am-text); }
 #am-concept .am-composer-details > .am-compose-access { width:var(--am-control-compact); height:var(--am-control-compact); }
 #am-concept #answer-context .am-compose-access:disabled { background:transparent; }
+/* The reply font has its own measured cap height. Keep the chevron centered
+   on the button and apply that correction only to the model label. */
+#am-concept #answer-context .am-select-trigger { --am-text-nudge:0px; }
+#am-concept #answer-context .am-select-value { translate:0 var(--am-reply-label-offset,0px); }
 #am-concept #answer-context .am-select-trigger:disabled .am-select-chevron { display:none; }
 #am-concept .am-composer-context .am-compose-access[data-access-mode=full],
 #am-concept .am-menu-option-copy > [data-access-mode=full] { color:var(--am-bad); }

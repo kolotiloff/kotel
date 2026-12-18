@@ -2416,7 +2416,8 @@ if (require.main === module) (async()=>{
       assert.equal(await draftPage.locator('#answer-project').textContent(),'Инструменты');
       assert.equal(await draftPage.locator('#answer-computer').textContent(),'ПК-1');
       assert.equal(await draftPage.locator('#answer-context .am-composer-route button').count(),0);
-      const footerCenters=await draftPage.locator('#answer-context').evaluate(async footer=>{
+      const replyFooter=draftPage.locator('#answer-context');
+      const measureFooterCenters=()=>replyFooter.evaluate(async footer=>{
         await document.fonts.ready;
         const canvas=document.createElement('canvas').getContext('2d');
         return [...footer.querySelectorAll('.am-select-value,#answer-access > svg,#answer-tokens > svg')].map(node=>{
@@ -2435,8 +2436,16 @@ if (require.main === module) (async()=>{
           return center;
         });
       });
-      assert.equal(footerCenters.length,3);
-      assert(Math.max(...footerCenters)-Math.min(...footerCenters)<=0.5,JSON.stringify(footerCenters));
+      const checkFooterCenters=async()=>{
+        const centers=await measureFooterCenters();
+        assert.equal(centers.length,3);
+        assert(Math.max(...centers)-Math.min(...centers)<=0.5,JSON.stringify(centers));
+      };
+      await checkFooterCenters();
+      // A different system control font must not shift the reply font.
+      await replyFooter.evaluate(footer=>footer.style.setProperty('--am-text-nudge','1.5px'));
+      await checkFooterCenters();
+      await replyFooter.evaluate(footer=>footer.style.removeProperty('--am-text-nudge'));
       const viewportEnd=await draftPage.locator('#thread').evaluate(thread=>{
         const footer=thread.parentElement.querySelector('.am-chat-footer').getBoundingClientRect();
         return [thread.getBoundingClientRect().bottom,footer.bottom,footer.height];

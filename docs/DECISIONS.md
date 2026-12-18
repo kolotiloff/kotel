@@ -2372,3 +2372,7 @@ Use the same command labels and highlighting as cloud tools. Keep per-action mea
 ## D-538 — Explain suppressed command previews without exposing their contents (T-493, T-510)
 
 2026-12-17. [Windows checks](reports/2026-12-17-t510-command-previews.md). Use a fixed marker when owner preview filtering withholds a command. Preserve neutral summaries for missing data. A normalized Python inline target may identify the mode but carries no code.
+
+## D-539 — Measure reply model text with the reply font (T-505)
+
+2026-12-17. The reply footer uses the chat font. Apply its measured cap-height correction to the model label alone. The enhanced select must not inherit a second correction from the system control font. Keep the button, arrow and action icons centered. Exercise both the usual layout and a different inherited text offset with the same half-pixel tolerance.
