@@ -15,7 +15,7 @@ type visionReader struct {
 }
 
 func (v visionReader) StreamChat(_ context.Context, in ChatRequest, _ StreamCallbacks) (ChatResult, error) {
-	im, err := png.Decode(bytes.NewReader(in.Image))
+	im, err := png.Decode(bytes.NewReader(in.Images[0]))
 	if err != nil {
 		return ChatResult{}, err
 	}
@@ -45,7 +45,7 @@ func TestBenchmarkVisionTransport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req.Image = []byte("\x89PNG\r\n\x1a\n")
+	req.Images = [][]byte{[]byte("\x89PNG\r\n\x1a\n")}
 	journal, err := json.Marshal(req)
 	if err != nil || !bytes.Equal(normal, journal) {
 		t.Fatal("image went into text history")

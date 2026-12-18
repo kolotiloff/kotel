@@ -256,3 +256,32 @@ func TestOwnerMessageAttachmentsReachOnlyTheirRun(t *testing.T) {
 		})
 	}
 }
+
+func TestCurrentAttachmentsExcludeFirstTurnOnResume(t *testing.T) {
+	f := newTaskFixture(t)
+	files := []TaskAttachment{{Path: "first.jpg", Data: []byte{1}}}
+	id, _, err := f.st.StartTask(StartTaskRequest{Project: "Game", OpID: "first", Text: "First", Provider: "codex", ByOwner: true, Attachments: files})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const session = "019a0000-0000-7000-8000-0000000000b3"
+	for i, expected := range []int{1, 1, 0} {
+		if i == 1 {
+			err = f.st.AddOwnerMessageWithAttachments(id, "", "next", "Next", []TaskAttachment{{Path: "second.jpg", Data: []byte{2}}})
+		} else if i == 2 {
+			err = f.st.AddOwnerNote(id, "plain", "Plain text")
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := f.launch(t, id, session)
+		brief, err := f.st.ReadTask(r.ID, r.Receipt, true)
+		if err != nil || len(brief.CurrentAttachments) != expected || expected > 0 && brief.CurrentAttachments[0].Data[0] != byte(i+1) || len(brief.Attachments) == 0 {
+			t.Fatalf("turn %d: %+v, %v", i, brief.CurrentAttachments, err)
+		}
+		f.dispose(t, r, DispositionReport, "Done")
+		if _, err := f.st.FinishTaskRun(r.ID, cleanExit); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

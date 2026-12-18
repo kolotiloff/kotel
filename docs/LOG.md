@@ -26,6 +26,14 @@ Codex reproduced a second launch of an interrupted command after an unchanged wr
 
 Codex isolated task statistics and draft defaults, added scoped quota and usage checks, and corrected command repeat accounting. Verified broker delivery during a held model request, reopened an isolated mixed run and checked mandatory file delivery in nine pairs and three fresh trials (#409). [Verification boundaries](reports/2026-12-17-t510-overnight.md). Windows live checks and deployment remain pending.
 
+## 2026-12-17 — T-519 — Dust photo references
+
+Codex extended [#408](https://github.com/kolotiloff/kotel/pull/408) with photo selection, per-turn isolation and automatic projector pairing. Chromium and WebKit covered four oversized originals, paste, drop, invalid images and the fifth-photo warning. An isolated worker sent four views then a plain description to a simulated server. The owner’s separate direct photo trial used a temporary model server. Live testing through the updated app is still pending.
+
+## 2026-12-17 — T-519 — Dust text generation
+
+Codex added automatic routing, a matching connection check and composer guidance on `feat/t-519-dust-generation`. A standalone acceptance session sent one cube description to an idle paired 9B model, received 154 output tokens and matched a direct reference byte for byte. Parsed the returned Python without executing it. No deployment.
+
 ## 2026-12-17 — T-518 — Release audit and model defaults
 
 Reviewed the delivery and execution boundaries. Reproduced and fixed lost diagnostics, command preview disclosure and a missing harness check. Updated the Windows dependency and source baseline. [Audit and remaining risks](reports/2026-12-17-t518-release-audit.md). Check publication separately from integration.

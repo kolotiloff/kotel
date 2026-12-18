@@ -601,7 +601,8 @@
           const checkBtn = document.createElement('button');
           checkBtn.type = 'button';
           checkBtn.className = checking ? 'am-icon-btn am-card-icon am-local-check-spin' : 'am-icon-btn am-card-icon';
-          const checkLabel = checking ? 'Проверяем модель…' : 'Проверить скорость и инструменты';
+          const checkLabel = checking ? 'Проверяем модель…' :
+            bridge()?.dustModel(null,ep) ? tr('Проверить генерацию Sand3D') : 'Проверить скорость и инструменты';
           checkBtn.setAttribute('aria-label', checkLabel);
           checkBtn.title = checkLabel;
           checkBtn.disabled = checking || isBusy;
@@ -1061,10 +1062,12 @@
         notify('bad', r.error || tr('Не удалось проверить модель'));
         return;
       }
-      const parts = [r.tool_calling_ok ? tr('Подключение и инструменты работают') : tr('Модель отвечает, но работа инструментов не подтверждена')];
+      const sand3d = b.dustModel(null, {model:r.selected_model || ep.model});
+      const parts = [sand3d ? tr('Dust ответила на запрос Sand3D') :
+        r.tool_calling_ok ? tr('Подключение и инструменты работают') : tr('Модель отвечает, но работа инструментов не подтверждена')];
       if (r.ttft_ms) parts.push(tr('Первый токен') + ' ' + (r.ttft_ms / 1000).toLocaleString(window.amLocale, {maximumFractionDigits: 2}) + ' ' + tr('с'));
       if (r.tokens_per_sec) parts.push(r.tokens_per_sec.toLocaleString(window.amLocale, {maximumFractionDigits: 1}) + ' ' + tr('ток/с'));
-      notify(r.tool_calling_ok ? 'good' : 'warning', parts.join(', '));
+      notify(sand3d || r.tool_calling_ok ? 'good' : 'warning', parts.join(', '));
     } catch (err) {
       if (err.command || err.hint) b.showError(err);
       else notify('bad', err.message);

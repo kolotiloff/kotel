@@ -6,6 +6,11 @@ window.modelCatalog=(()=>{
   const teamSource=id=>/^ta-[a-f0-9]{32}$/.test(id);
   const sharedModel=nm=>nm.share_scope?(teamSource(nm.computer)?['team','all']:['my_network','all']).includes(nm.share_scope):(nm.shared??nm.shared_with_network);
 
+  // Mirror localagent.IsDustModel for the picker, including older peer catalogues.
+  function dustModel(ag,ep){
+    const id=(ag?.model||ep?.model||'').trim();
+    return /(^|[\/\\])dust-research-v1-(2|4|9)b([._:-](gguf|bf16|f16|fp16|f32|fp32|i?q[0-9][a-z0-9_-]*))*$/i.test(id);
+  }
   function draftEndpointVisible(ep){
     return !ep.engine_missing&&(!ep.computer||(sharedModel(ep)&&ep.online!==false));
   }
@@ -74,6 +79,11 @@ window.modelCatalog=(()=>{
     }
     const pairKey=(endpoint,harness)=>JSON.stringify([endpoint,harness]);
     function add(selector,ag,ep){
+      if(dustModel(ag,ep)){
+        if(ag?.harness&&ag.harness!=='kotel')return;
+        selector=selector.split('[')[0];
+        if(options.some(choice=>choice.selector===selector))return;
+      }
       options.push({selector,ag,ep,position:ag?position(ag,ep):undefined});
     }
     for(const selector of selectors){
@@ -105,6 +115,7 @@ window.modelCatalog=(()=>{
       for(const [endpoint,ep] of modelEndpoints){
         if(!draftEndpointVisible(ep))continue;
         for(const harness of installedHarnesses){
+          if(harness!=='kotel'&&dustModel(null,ep))continue;
           const pair=pairKey(endpoint,harness);
           if(pairs.has(pair))continue;
           // The settings response can arrive before the worker inventory.
@@ -112,14 +123,14 @@ window.modelCatalog=(()=>{
           const saved=savedPairs.get(pair);
           if(saved){
             if(!saved.disabled){
-              const level=harness==='kotel'&&saved.reasoning_effort;
+              const level=!dustModel(saved,ep)&&harness==='kotel'&&saved.reasoning_effort;
               add(saved.id+(level?'[effort='+level+']':''),saved,ep);
             }
             continue;
           }
           const ag=binding(pair,endpoint,harness,ep);
           add(ag.id,ag,ep);
-          if(harness==='kotel'&&ep.reasoning_levels){
+          if(harness==='kotel'&&!dustModel(ag,ep)&&ep.reasoning_levels){
             for(const level of ep.reasoning_levels.split(','))add(ag.id+'[effort='+level+']',ag,ep);
           }
         }
@@ -127,5 +138,5 @@ window.modelCatalog=(()=>{
     }
     return options;
   }
-  return {teamSource,sharedModel,effortRank,orderedModels,draftRuntime,draftEndpointVisible,draftModelSelection,localChoices};
+  return {teamSource,sharedModel,effortRank,orderedModels,draftRuntime,draftEndpointVisible,draftModelSelection,localChoices,dustModel};
 })();

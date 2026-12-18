@@ -356,6 +356,9 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 		return RunResult{SessionID: sessionID, Model: model, Failure: "uncertain_tool_outcome"}, unresolved
 	}
 
+	if !opts.Benchmark && IsDustModel(opts.Snapshot.EffectiveModel()) {
+		return runDust(ctx, opts, client, journal, prevSteps, sessionID, model, emit)
+	}
 	if h := opts.Snapshot.Agent.Harness; h != "" && h != "kotel" {
 		return runExternalHarness(ctx, opts, journal, history, prevSteps, sessionID, model, emit)
 	}
@@ -460,6 +463,10 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 		return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: steps, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "journal_error"}, err
 	}
 
+	var images [][]byte
+	if len(opts.BenchmarkImage) > 0 {
+		images = [][]byte{opts.BenchmarkImage}
+	}
 	var steering []string
 stepLoop:
 	for step := 1; profile.MaxSteps == 0 || step <= profile.MaxSteps; step++ {
@@ -522,7 +529,7 @@ stepLoop:
 		thinkingOpen := false
 		turnRes, err := redirectableChat(ctx, client, ChatRequest{
 			Model:    model,
-			Messages: history, Image: opts.BenchmarkImage,
+			Messages: history, Images: images,
 			ToolChoice:      toolChoice,
 			Tools:           tools,
 			ReasoningEffort: profile.Effort,
