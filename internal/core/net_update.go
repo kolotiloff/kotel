@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
+	"github.com/kolotiloff/agent-messenger/internal/updatefeed"
 )
 
 // Pilot and regular preview builds use different sequences. A signed
@@ -174,6 +175,14 @@ func (s *Store) requestUpdate(computer, project string, offer *updatePacket) (st
 		if err == nil && updateInFlight(state, created) {
 			return fmt.Errorf("%w: обновление этого компьютера уже запрошено; дождитесь ответа", ErrRejected)
 		}
+		if offer != nil {
+			if !supportsPackageUpdate(p.Version) {
+				return fmt.Errorf("%w: сначала установите на этом компьютере версию с приёмом пакетов", ErrRejected)
+			}
+			if !buildinfo.Older(p.Version, updatefeed.LatestPackageVersion(offer.versions)) {
+				return fmt.Errorf("%w: нет более новой версии для передачи", ErrRejected)
+			}
+		}
 		r, err := randomID()
 		if err != nil {
 			return err
@@ -181,9 +190,6 @@ func (s *Store) requestUpdate(computer, project string, offer *updatePacket) (st
 		id = "upd-" + r[:16]
 		kind := "update_request"
 		if offer != nil {
-			if !supportsPackageUpdate(p.Version) {
-				return fmt.Errorf("%w: сначала установите на этом компьютере версию с приёмом пакетов", ErrRejected)
-			}
 			id = "upd-p" + r[:16]
 			kind = packageOffer
 			if err := rememberOffer(tx, computer, id, offer.versions); err != nil {

@@ -170,7 +170,7 @@
     $('local-harness-note').hidden = builtin;
     for (const row of $('local-agent-dialog').querySelectorAll('[data-kotel-harness]')) row.hidden = !builtin;
     const select = $('local-ag-level');
-    const selected = $('local-ag-ep').value;
+    const selected = $('local-agent-dialog').dataset.endpoint;
     const ep = agentEndpoint(selected);
     const levels = (ep?.reasoning_levels || '').split(',').map(s => s.trim()).filter(Boolean);
     const previous = select.dataset.endpoint === selected ? select.value : '';
@@ -390,14 +390,17 @@
     finally { harnessBusy=''; renderHarnesses(); syncDownloadPoll(); }
   }
 
+  const compareHarnessNames = (a, b) => a.name.localeCompare(b.name, undefined, {sensitivity:'base', numeric:true});
+
   function renderHarnesses() {
     const list = $('local-harness-list');
     if (!list) return;
-    retainDownloads(list,harnesses,true);
+    const ordered = [...harnesses].sort(compareHarnessNames);
+    retainDownloads(list,ordered,true);
     $('local-harness-roster').hidden = !harnesses.length;
     const busy = Boolean(harnessBusy) || harnesses.some(item=>item.state==='downloading');
     $('local-harness-check-updates').disabled = busy;
-    for (const [index,h] of harnesses.entries()) {
+    for (const [index,h] of ordered.entries()) {
       if (activeRows.has(h.id)) continue;
       const row = document.createElement('div');
       row.className = 'am-setting-row';
@@ -541,7 +544,9 @@
 
     const focusedModel = epList.querySelector('[data-endpoint] [draggable=true]:focus')?.closest('[data-endpoint]').dataset.endpoint;
     clearRosterCards(epList);
-    if (!state.endpoints.length && !state.network_models.length) {
+    const offline = state.saved_bindings.filter(saved =>
+      !state.network_models.some(nm => networkID(nm) === saved.id) && !state.endpoints.some(ep => ep.id === saved.id));
+    if (!state.endpoints.length && !state.network_models.length && !offline.length) {
       const card = document.createElement('article');
       card.className = 'am-card am-agent-card';
       const head = document.createElement('div');
@@ -689,16 +694,38 @@
           sw.addEventListener('click', () => toggleRemoteNetworkModel(nm, !isLoaded));
           controls.append(sw);
         }
+          if (sharedModel(nm)) controls.append(launchGear(key));
           head.append(details, controls);
           card.append(head);
           epList.append(card);
         }
       }
+      // Saved network bindings remain editable when their host disconnects.
+      for (const saved of offline) {
+        const card = document.createElement('article');
+        card.className = 'am-card am-agent-card';
+        const head = document.createElement('div');
+        head.className = 'am-agent-head';
+        const details = document.createElement('div');
+        details.className = 'am-access-text';
+        const heading = document.createElement('h4');
+        heading.className = 'am-provider-heading';
+        heading.textContent = saved.name;
+        const note = document.createElement('p');
+        note.className = 'am-access-note';
+        note.textContent = tr('Не в сети');
+        details.append(heading, note);
+        const controls = document.createElement('div');
+        controls.className = 'am-agent-roster-actions';
+        controls.append(launchGear(saved.id, true));
+        head.append(details, controls);
+        card.append(head);
+        epList.append(card);
+      }
     }
 
     if (focusedModel) epList.querySelector(
       '[data-endpoint="' + CSS.escape(focusedModel) + '"] [draggable=true]')?.focus();
-    $('local-launch-settings').disabled = !state.endpoints.length && !state.network_models.some(sharedModel) && !state.saved_bindings.length;
   }
 
   async function refresh(progressOnly=false) {
@@ -935,6 +962,7 @@
     syncEngineOptions();
     $('local-endpoint-title').textContent = ep ? 'Настроить модель' : 'Добавить модель';
     $('local-ep-id').value = ep ? ep.id : '';
+    $('local-ep-launch-row').hidden = !ep?.id;
     suggestedName = fileBaseName(ep?.model_path) || ep?.model || '';
     $('local-ep-name').value = ep?.name || suggestedName;
     $('local-ep-engine').value = ep ? (ep.engine || 'llama.cpp') : 'llama.cpp';
@@ -1088,41 +1116,39 @@
     }
   }
 
-  function openLaunchSettings() {
+  function launchGear(endpointID, offline = false) {
+    const button = makeIconBtn(tr('Параметры запуска'), 'settings-open', () => openLaunchSettings(endpointID, offline));
+    button.dataset.launchEndpoint = endpointID;
+    button.setAttribute('aria-haspopup', 'dialog');
+    return button;
+  }
+
+  function openLaunchSettings(endpointID, offline = false) {
+    const model = agentEndpoint(endpointID);
+    if (!model) return;
     const dlg = $('local-agent-dialog');
-    const select = $('local-ag-ep');
+    dlg.dataset.endpoint = endpointID;
+    const name = model.name || fileBaseName(model.model_path) || model.model || endpointID;
+    $('local-ag-model-name').textContent = name + (offline ? ' (' + tr('Не в сети') + ')' : '');
     const harness = $('local-ag-harness');
-    select.replaceChildren();
-    for (const ep of state.endpoints) select.append(new Option(ep.name || fileBaseName(ep.model_path) || ep.model, ep.id));
-    for (const nm of state.network_models) {
-      if (sharedModel(nm)) select.append(new Option(networkName(nm), networkID(nm)));
-    }
-    for (const saved of state.saved_bindings) {
-      if (!Array.from(select.options).some(option => option.value === saved.id)) {
-        select.append(new Option(saved.name + ' (' + tr('Не в сети') + ')', saved.id));
-      }
-    }
-    harness.replaceChildren(new Option('Kotel Harness','kotel'));
-    for (const h of harnesses) {
-      if (h.id !== 'kotel' && h.version) harness.append(new Option(h.name+' '+h.version,h.id));
-    }
-    const previous=state.agents.find(a=>Array.from(select.options).some(opt=>opt.value===a.endpoint_id));
-    if (previous) select.value=previous.endpoint_id;
-    select.onchange=harness.onchange=populateLaunchSettings;
+    const choices = [{id:'kotel', name:'Kotel Harness'}, ...harnesses.filter(h => h.id !== 'kotel' && h.version)];
+    harness.replaceChildren(...choices.sort(compareHarnessNames).map(h => new Option(h.name + (h.version ? ' ' + h.version : ''), h.id)));
+    harness.value = 'kotel';
+    harness.onchange = populateLaunchSettings;
     populateLaunchSettings();
     dlg.showModal();
   }
 
   function populateLaunchSettings() {
     const dlg = $('local-agent-dialog');
-    const select = $('local-ag-ep');
+    const endpointID = dlg.dataset.endpoint;
     const harness = $('local-ag-harness');
-    const ag = state.agents.find(a=>a.endpoint_id===select.value && (a.harness||'kotel')===harness.value);
+    const ag = state.agents.find(a=>a.endpoint_id===endpointID && (a.harness||'kotel')===harness.value);
     $('local-ag-id').value = ag?.id || '';
     $('local-ag-enabled').setAttribute('aria-checked', String(!ag?.disabled));
     // Older stores keep the original presets on the endpoint. Use them
     // only to initialize this agent, never to infer native model levels.
-    const ep = state.endpoints.find(item => item.id === select.value);
+    const ep = state.endpoints.find(item => item.id === endpointID);
     const profile = ep?.effort_presets?.find(p => p.id === (ag?.effort || 'medium'));
     const legacySteps = ag?.max_steps || profile?.max_steps;
     $('local-ag-steps').value = ag?.step_limit_set ? (ag.max_steps || '') :
@@ -1141,13 +1167,10 @@
   async function saveAgent() {
     const b = bridge();
     if (!b) return;
-    const endpointID = $('local-ag-ep').value || '';
+    const endpointID = $('local-agent-dialog').dataset.endpoint;
+    if (!endpointID) return;
     const existing = state.agents.find(a => a.id === $('local-ag-id').value);
     const name = existing?.name || Array.from(agentEndpoint(endpointID)?.name + ' (' + b.harnessLabel($('local-ag-harness').value) + ')').slice(0,64).join('');
-    if (!endpointID) {
-      markInvalid($('local-ag-ep'));
-      return;
-    }
     const payload = {
       id: ($('local-ag-id').value || '').trim() || makeID('la'),
       name,
@@ -1206,7 +1229,7 @@
     });
     $('local-ep-save')?.addEventListener('click', saveEndpoint);
 
-    $('local-launch-settings')?.addEventListener('click', openLaunchSettings);
+    $('local-launch-settings')?.addEventListener('click', () => openLaunchSettings($('local-ep-id').value));
     $('local-ag-enabled')?.addEventListener('click', ({currentTarget: button}) => {
       button.setAttribute('aria-checked', String(button.getAttribute('aria-checked') !== 'true'));
     });

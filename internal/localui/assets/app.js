@@ -2244,12 +2244,24 @@ window.kotelWindowReady=(async () => {
       footer.dataset.device=device;
       menu.append(footer);
       renderDeviceMenuFooter(footer);
+      const peer=server?.peers?.find(item=>item.id===device);
+      if(canSendPackage(peer)){
+        api('/api/update-package').then(({version})=>{
+          if(footer.parentNode!==menu||!menu.matches(':popover-open'))return;
+          footer.dataset.packageVersion=version||'';
+          renderDeviceMenuFooter(footer);
+          positionMenu();
+        }).catch(()=>{}); // A missing local cache must not block the release check.
+      }
     }
     menu.returnFocus=trigger;
     menu.showPopover();
     if(trigger?.getAttribute('aria-controls')===menu.id)trigger.setAttribute('aria-expanded','true');
-    menu.style.left=Math.max(0,Math.min(x,window.innerWidth-menu.offsetWidth))+'px';
-    menu.style.top=Math.max(0,Math.min(y,window.innerHeight-menu.offsetHeight))+'px';
+    function positionMenu(){
+      menu.style.left=Math.max(0,Math.min(x,window.innerWidth-menu.offsetWidth))+'px';
+      menu.style.top=Math.max(0,Math.min(y,window.innerHeight-menu.offsetHeight))+'px';
+    }
+    positionMenu();
     const initialItem=device?null:(menu.querySelector('[aria-checked=true]')||menu.querySelector('button[role^=menuitem]:not(:disabled)'));
     (initialItem||menu).focus({preventScroll:true});
   }
@@ -2305,12 +2317,6 @@ window.kotelWindowReady=(async () => {
             add(tr('Удалить из сети'),()=>confirmRemovePeer(peer));
         }
       }
-      const installed=peer&&peerInstalledVersion(peer);
-      if(peer&&peerFresh(peer)&&!peer.reconnecting&&!updateInProgress(updateMark(peer))&&
-        supportsPackageUpdate(installed)){
-        items.push({text:tr('Передать обновление'),pick:()=>askConfirm(tr('Передать обновление на ')+(peer.name||tr('компьютер'))+'?',
-          tr('Котёл отправит подходящий подписанный пакет с этого компьютера. После завершения задач программа перезапустится.'),tr('Передать'),()=>requestUpdate(peer,'send-update'),true)});
-      }
       popMenu(x,y,items,null,device,target);
     }
     target.setAttribute('aria-haspopup','menu');
@@ -2325,6 +2331,10 @@ window.kotelWindowReady=(async () => {
       const bounds=target.getBoundingClientRect();
       open(bounds.left,bounds.bottom);
     });
+  }
+  function canSendPackage(peer){
+    return peer&&peerFresh(peer)&&!peer.reconnecting&&!peer.update_pending&&
+      !updateInProgress(updateMark(peer))&&supportsPackageUpdate(peerInstalledVersion(peer));
   }
   function renderDeviceMenuFooter(footer=$('device-menu')?.matches(':popover-open')?$('device-menu').querySelector('.am-context-device'):null){
     if(!footer)return;
@@ -2361,12 +2371,21 @@ window.kotelWindowReady=(async () => {
     label.title=version?tr('Версия ')+version.replace(/^v/,''):tr('Версия неизвестна');
     if(!label.isEqualNode(footer.firstChild))footer.replaceChildren(label);
     if(!caption){
-      caption=tr('Проверить обновления');
+      caption=tr('Проверить наличие обновления');
       if(!updateCheckScope&&!localUpdateRunning()&&(local||peerFresh(peer||{}))){
         pick=()=>void manualUpdateCheck(device);
       }
     }
     const previous=menu.querySelector('[data-device-update]');
+    const transfer=menu.querySelector('[data-device-transfer]');
+    if(canSendPackage(peer)&&versionOlder(installed,footer.dataset.packageVersion)){
+      if(!transfer){
+        const item=contextMenuItem(menu,tr('Передать обновление'),()=>askConfirm(tr('Передать обновление на ')+(peer.name||tr('компьютер'))+'?',
+          tr('Котёл отправит подходящий подписанный пакет с этого компьютера. После завершения задач программа перезапустится.'),tr('Передать'),()=>requestUpdate(peer,'send-update'),true));
+        item.dataset.deviceTransfer='';
+        (previous||footer).before(item);
+      }
+    }else transfer?.remove();
     if(previous?.textContent===caption&&(previous.tagName==='BUTTON')===!!pick){
       if(pick)previous.onclick=()=>{menu.hidePopover();pick();};
       return;
@@ -11169,6 +11188,7 @@ window.kotelWindowReady=(async () => {
   // (owner); the release tag stays as it is because updates compare it. The
   // Mac app already reports the short form (0.58).
   function versionName(version){
+    version=version.replace(/^v(?=\d)/,'');
     const preview=version.match(/^0\.0\.0-preview\.(\d+)$/);
     if(preview)return 'v0.'+preview[1];
     const release=version.match(/^([1-9]\d*\.\d+\.\d+)-preview\.\d+$/);
@@ -11977,7 +11997,6 @@ window.kotelWindowReady=(async () => {
   if($('local-ep-load'))enhanceSelect($('local-ep-load'));
   if($('local-ep-idle'))enhanceSelect($('local-ep-idle'));
   if($('local-ep-share'))enhanceSelect($('local-ep-share'));
-  if($('local-ag-ep'))enhanceSelect($('local-ag-ep'));
   if($('local-ag-harness'))enhanceSelect($('local-ag-harness'));
   if($('local-ag-level'))enhanceSelect($('local-ag-level'));
   if($('local-ag-checks'))enhanceSelect($('local-ag-checks'));

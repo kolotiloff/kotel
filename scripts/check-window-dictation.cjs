@@ -167,7 +167,7 @@ const shots = process.env.SCREENSHOT_DIR;
     await cancelTiny.evaluate(button=>button.blur());
     const drop=cancelTiny.locator('svg').first(),cross=cancelTiny.locator('svg').last();
     assert(await drop.isVisible()&&await cross.isHidden());
-    assert.equal(await drop.locator('path').first().evaluate(n=>getComputedStyle(n).animationName),'am-update-arrow-drop');
+    assert.equal(await drop.locator('path').first().evaluate(n=>getComputedStyle(n).animationName),'none');
     await page.emulateMedia({reducedMotion:'reduce'});
     assert.equal(await drop.locator('path').first().evaluate(n=>getComputedStyle(n).animationName),'none');
     await page.emulateMedia({reducedMotion:'no-preference'});

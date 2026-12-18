@@ -2404,3 +2404,11 @@ Read account windows through a verified launcher with a known quota command. Sto
 ## D-547 — Preserve verification and loop evidence on unchanged writes (T-510)
 
 2026-12-18. Compare proposed bytes with the current regular file during ordinary writes. A match succeeds without changing the file or resetting evidence of a timed-out command, failed check or repeated operation. Use the normalized path and literal contents as the write identity. Retain normal writes for new or changed files and the separate dataset submission contract. A cached previous write cannot establish the current file contents.
+
+## D-548 — Scope launch settings to a saved model (T-505)
+
+2026-12-18. Open launch settings from the model gear and keep the model fixed while editing its harness options. A shared network model has a gear for its local binding, including a saved binding when offline. Sort harness names in settings independently of the model order and select the built-in harness explicitly on open.
+
+## D-549 — Offer a transfer only for a newer cached package (T-497)
+
+2026-12-18. Look at verified local packages when the computer menu opens and recheck against current peer state before queuing a request. The running sender and the published release may differ from the cached packages. Peer reports do not include the target platform. The receiver selects its platform and verifies the signed build before fetching any bytes. Keep release discovery independent. Use the muted download glyph for availability and progress, retaining progress text and cancellation.

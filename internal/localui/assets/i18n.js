@@ -763,6 +763,7 @@ window.kotelSettingsReady=(async()=>{
   'Задача закроется в этом окне, а что с ней на том компьютере, неизвестно. Если связь вернётся, ему придёт отмена.':'The task closes in this window; what happens to it on that computer is unknown. If contact comes back, it gets the cancellation.',
   '» не отвечает по этой задаче.':'» does not answer about this task.',
   '» на связи, но не отвечает по этой задаче. Что с ней там, неизвестно: она могла и выполниться.':'» is online but does not answer about this task. What happened to it there is unknown: it may have run.',
+  'Проверить наличие обновления':'Check for an update',
   'Передать обновление':'Send update',
   'Передать обновление на ':'Send the update to ',
   'Передать':'Send',

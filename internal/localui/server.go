@@ -266,6 +266,15 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			writeJSON(w, map[string]any{"models": modelcatalog.Selections(provider), "limit": core.MaxAgentModels})
 			return
 		}
+		if r.URL.Path == "/api/update-package" {
+			// Read the same local cache as send-update, only on menu open.
+			var version string
+			if local, err := updatefeed.LocalChannel(); err == nil {
+				version = updatefeed.LatestPackageVersion(local.Offer().Versions(local.PublicKey))
+			}
+			writeJSON(w, map[string]string{"version": version})
+			return
+		}
 		if r.URL.Path == "/api/update-progress" {
 			// How much of an update has downloaded, for the update icon.
 			out := map[string]any{"ok": true, "downloading": false}
