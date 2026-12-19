@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-19 — T-524 — Explicit personal OpenAI billing (WIP)
+
+Codex separated subscription and API starts, removed the remote billing switch and checked personal and Team access in [#414](https://github.com/kolotiloff/kotel/pull/414). [Audit](reports/2026-12-19-t524-access.md). The second macOS window runs against the unchanged older client. Real paired acceptance remains open.
+
 ## 2026-12-19 — T-524 — Project grants and model sources (WIP)
 
 Codex added per-run approval, denial and standing permission for team project file tools in [#414](https://github.com/kolotiloff/kotel/pull/414). Four fixture CLIs read and edited a second network’s project. Added withdrawal, replay and file boundary checks. The picker distinguishes model and project computers and explains remote API permission. Browser fixtures cover both grant states. No production settings, keys or peer installations changed.
