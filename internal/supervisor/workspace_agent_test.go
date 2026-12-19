@@ -196,7 +196,7 @@ func fixtureWorkspaceHost(t *testing.T, b *Supervisor, provider string, nativeSc
 		}
 	}
 	model := map[string]string{"codex": "gpt-6.2-sol[effort=medium]", "antigravity": "gemini-4-hydrogen-medium", "cursor": "composer-2.5", "claude": "claude-sonnet-5-5[effort=medium]"}[provider]
-	version := map[string]string{"codex": "0.177.3", "antigravity": "1.5.31", "cursor": "2026.12.10-bbb5732", "claude": "2.1.346"}[provider]
+	version := map[string]string{"codex": "0.177.3", "antigravity": "1.6.1", "cursor": "2026.12.10-bbb5732", "claude": "2.1.346"}[provider]
 	cli := filepath.Join(b.root, map[string]string{"codex": "codex", "antigravity": "agy", "cursor": "cursor-agent", "claude": "claude"}[provider])
 	script := `#!/bin/sh
 read -r line

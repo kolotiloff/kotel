@@ -576,7 +576,7 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-version { font-size:var(--am-text-xs); color:var(--am-muted); line-height:1.4; }
 #am-concept .am-side-footer { display:flex; align-items:center; justify-content:space-between; gap:var(--am-gap-control); min-width:0; }
 #am-concept .am-side-actions { display:flex; gap:var(--am-icon-button-gap); }
-/* An available update is a separate amber arrow next to the version (T-228). */
+/* An available update shows a still download icon next to the version. */
 #am-concept .am-version-row { display:flex; align-items:center; justify-content:flex-end; gap:var(--am-space-1); min-width:0; }
 #am-concept.am-task-sidebar-preview :is(.am-machine-meta,.am-version-row) { gap:var(--am-space-1); }
 #am-concept .am-version-row:not(:has(> :not([hidden]))) { display:none; }
@@ -602,6 +602,14 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-update-icon.am-update-wait { flex-shrink:0; width:22px; height:22px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; background:transparent; color:var(--am-muted); cursor:default; }
 #am-concept .am-update-progress-glyph { color:var(--am-muted); }
 #am-concept .am-update-progress-glyph > path { stroke-width:var(--am-action-icon-stroke); }
+@keyframes am-update-arrow-drop {
+  from { transform:translateY(-2px); opacity:0; }
+  25%, 65% { opacity:1; }
+  to { transform:translateY(2px); opacity:0; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  #am-concept .am-update-progress-glyph > path:first-child { animation:am-update-arrow-drop 1.5s linear infinite; }
+}
 #am-concept .am-update-icon svg { width:var(--am-action-icon-size); height:var(--am-action-icon-size); fill:none; stroke:currentColor; stroke-width:var(--am-action-icon-stroke); stroke-linecap:round; stroke-linejoin:round; }
 #am-concept.am-task-sidebar-preview .am-version-row > .am-update-wait { width:var(--am-control-compact); height:var(--am-control-compact); border-radius:var(--am-radius-s); }
 

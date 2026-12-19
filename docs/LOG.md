@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-19 — T-525 — Paired agent audit and download feedback
+
+Codex verified live personal-network routes, restored the moving gray arrow and aligned the API status. Updated the native Codex tool grant and Antigravity 1.6.1 launch contract. See [T-525 results and remaining checks](reports/2026-12-19-t525-native-audit.md). No release or in-place upgrade.
+
 ## 2026-12-19 — T-524 — Kotel 1.0.45, build 346
 
 Codex added default and per-task harness choices in the composer and MCP, simplified settings and preserved older roster compatibility in [#414](https://github.com/kolotiloff/kotel/pull/414). Focused checks covered all five OpenAI harness paths using fixtures. Check the PR and release workflow for final platform results. Real paired acceptance remains open. The owner requested a pause after publication.

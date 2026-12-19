@@ -1833,6 +1833,7 @@ const iconSize = icon => icon.evaluate(node => {
       await page.evaluate(() => window.messengerRefresh());
       await page.locator('#task-head').getByText('Ждёт запуска',{exact:true}).waitFor();
       assert.equal(await taskSection(siteTask.title),'Активные');
+      await page.emulateMedia({reducedMotion:'no-preference'});
       // One update button: the dialog follows the download, the install and
       // the restart; a failed install says so and offers to try again.
       const updateButton = page.locator('#app-update-button');
@@ -1848,10 +1849,14 @@ const iconSize = icon => icon.evaluate(node => {
       update.done = 40;
       await page.waitForFunction(() => document.querySelector('#update-step').textContent === 'Загрузка… 40%');
       assert.equal(await page.locator('#update-title').innerText(), 'Обновление v0.99');
+      assert(await progressGlyph.isVisible());
+      assert.equal(await animation(progressGlyph.locator('path').first()),'am-update-arrow-drop');
       update.state = 'installing';
       await page.waitForFunction(() => document.querySelector('#update-step').textContent === 'Установка…');
+      assert(await progressGlyph.isVisible());
       update.state = 'available';
       await page.locator('#update-error').waitFor({state: 'visible'});
+      assert(await progressGlyph.isHidden());
       assert.equal(await page.locator('#update-error').innerText(), 'Обновление не установлено. Программа осталась прежней.');
       await page.keyboard.press('Escape');
       await page.locator('#update-dialog').waitFor({state: 'hidden'});

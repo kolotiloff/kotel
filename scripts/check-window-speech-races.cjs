@@ -101,8 +101,11 @@ async function desktop(browser) {
     const transfer = page.locator('#speech-models .am-setting-row').filter({hasText:'Dmitri'});
     const notice=page.locator('#notice-cards [data-key^="download-speech-'+transferID+'-"]');
     assert.equal(await notice.count(),0,'no notification during download');
-    await transfer.locator('[data-action=cancel]').click();
+    const cancel=transfer.locator('[data-action=cancel]');
+    assert.deepEqual(await cancel.locator('svg').first().locator('path').evaluateAll(paths=>paths.map(n=>getComputedStyle(n).animationName)),['am-update-arrow-drop','none']);
+    await cancel.click();
     await transfer.locator('[data-action=download]').waitFor();
+    assert.equal(await transfer.locator('[data-action=download] path').first().evaluate(n=>getComputedStyle(n).animationName),'none');
     assert.equal(await notice.count(),0,'no notification after cancellation');
     assert.equal(downloading, false, 'cancel can reach the installer while a voice selection is waiting');
     assert.equal(await page.locator('#speech-voice').inputValue(), lj);

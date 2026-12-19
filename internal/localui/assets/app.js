@@ -11402,10 +11402,13 @@ window.kotelWindowReady=(async () => {
   $('network-update-install').onclick=confirmNetworkInstall;
   $('network-update-check').onclick=()=>void manualUpdateCheck('network');
   // The update icon names the action or shows its active progress.
-  function updateTip(version,busy){
+  function renderUpdateButton(version,busy){
     let text=busy==='installing'?tr('Обновление устанавливается'):busy?tr('Обновление загружается'):version?tr('Обновить версию'):tr('Обновить');
     if(busy==='downloading'&&updateProgress)text=tr('Загружается обновление')+(updateProgress.version?' '+versionName(updateProgress.version):'')+': '+Math.floor(100*updateProgress.done/updateProgress.total)+'%';
-    $('app-update-button').title=text;$('app-update-button').setAttribute('aria-label',text);
+    const button=$('app-update-button');
+    button.title=text;button.setAttribute('aria-label',text);
+    button.classList.toggle('am-update-active',!!busy);
+    button.disabled=!!busy;
   }
   // The download helper writes progress for the dialog. The window checks
   // often while a transfer is visible and rarely otherwise.
@@ -11452,9 +11455,7 @@ window.kotelWindowReady=(async () => {
     if(releaseChanged)knownUpdate=version;
     $('app-update-version').hidden=true;button.hidden=!version&&!busy;
     $('app-installed-version').textContent=versionText(installed);
-    updateTip(version,busy);
-    button.classList.toggle('am-update-active',!!busy);
-    button.disabled=!!busy;
+    renderUpdateButton(version,busy);
     renderManualUpdateControls(installed);
     if(releaseChanged)renderMachines();
   }
@@ -11477,8 +11478,7 @@ window.kotelWindowReady=(async () => {
     $('app-update-version').hidden=!s.message&&!done;$('app-update-button').hidden=!shown||done;
     $('app-installed-version').textContent=versionText(installed);
     $('app-update-version').textContent=s.message||(done?tr('Обновлено. Окно откроется заново.'):'');
-    updateTip(version,s.state==='downloading'?'downloading':installing?'installing':'');
-    $('app-update-button').disabled=installing;
+    renderUpdateButton(version,s.state==='downloading'?'downloading':installing?'installing':'');
     renderManualUpdateControls(installed);
     if(releaseChanged)renderMachines();
     renderUpdateDialog();

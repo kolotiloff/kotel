@@ -30,7 +30,17 @@ func NativeInvocation(provider, selector, dir, exe string) ([]string, error) {
 		config, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{TaskServerName: map[string]any{"command": exe, "args": []string{"task-mcp", "--from-env"}}}})
 		args = []string{"--output-format", "stream-json", "--verbose", "--mcp-config", string(config), "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--settings", `{"disableAllHooks":true}`, "--disable-slash-commands", "--no-chrome", "--permission-mode", "dontAsk", "--allowedTools", "mcp__kotel_task__*", "--model", model}
 	case "codex":
-		args = []string{"exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--json", "--sandbox", "read-only", "--disable", "shell_tool", "--disable", "multi_agent", "--disable", "hooks", "--disable", "apps", "-c", `web_search="disabled"`, "-c", "mcp_servers.kotel_task.command=" + strconv.Quote(exe), "-c", `mcp_servers.kotel_task.args=["task-mcp","--from-env"]`, "-c", `mcp_servers.kotel_task.env_vars=["AGENT_MESSENGER_TASK"]`, "-c", "mcp_servers.kotel_task.required=true", "--model", model}
+		// Non-interactive exec rejects permission prompts. Approve only this
+		// task's MCP channel. The project worker still checks each operation.
+		args = disableCodexHostTools([]string{"exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--json", "--sandbox", "read-only"})
+		args = append(args,
+			"-c", `web_search="disabled"`,
+			"-c", "mcp_servers.kotel_task.command="+strconv.Quote(exe),
+			"-c", `mcp_servers.kotel_task.args=["task-mcp","--from-env"]`,
+			"-c", `mcp_servers.kotel_task.env_vars=["AGENT_MESSENGER_TASK"]`,
+			"-c", "mcp_servers.kotel_task.required=true",
+			"-c", `mcp_servers.kotel_task.default_tools_approval_mode="approve"`,
+			"--model", model)
 		if effort != "" {
 			args = append(args, "-c", "model_reasoning_effort="+strconv.Quote(effort))
 		}
