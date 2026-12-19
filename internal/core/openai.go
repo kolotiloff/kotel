@@ -42,7 +42,7 @@ func (v OpenAISettings) Grant(network broker.Network) *broker.OpenAIGrant {
 	if v.Broker == "" || network.BrokerID != v.Broker || network.Self != v.Owner || !v.Enabled {
 		return nil
 	}
-	g := &broker.OpenAIGrant{Route: v.Route, Harness: v.Harness}
+	g := &broker.OpenAIGrant{Route: v.Route, Harness: v.Harness, Models: v.Models[:min(64, len(v.Models))]}
 	for _, id := range v.Devices {
 		if id != "local" {
 			g.Devices = append(g.Devices, id)
@@ -92,6 +92,7 @@ func (s *Store) SetOpenAISettings(previous string, v OpenAISettings) error {
 // Resolve the mode on the project computer, for UI and coordinator starts alike.
 // Pin the route to the task so an existing session cannot switch billing mode.
 type OpenAIRoute struct {
+	Models                     []string
 	Host, Name, Route, Harness string
 	Unavailable                bool
 }
@@ -106,7 +107,7 @@ func openAIRoute(tx *sql.Tx, required string) (r OpenAIRoute, err error) {
 		return r, err
 	}
 	if (required == "" || required == localagent.OpenAISelf) && cfg.Allows("local") {
-		return OpenAIRoute{Host: localagent.OpenAISelf, Route: cfg.Route, Harness: cfg.Harness}, nil
+		return OpenAIRoute{Host: localagent.OpenAISelf, Models: cfg.Models, Route: cfg.Route, Harness: cfg.Harness}, nil
 	}
 	peers, err := netPeers(tx)
 	if err != nil {
@@ -123,7 +124,7 @@ func openAIRoute(tx *sql.Tx, required string) (r OpenAIRoute, err error) {
 		if h == "" {
 			h = "kotel"
 		}
-		r = OpenAIRoute{Host: p.ID, Name: p.Name, Route: p.Ready.OpenAI, Harness: h, Unavailable: p.Age < 0 || p.Age > PeerFresh || p.Reconnecting || p.UpdatePending}
+		r = OpenAIRoute{Host: p.ID, Models: p.Ready.OpenAIModels, Name: p.Name, Route: p.Ready.OpenAI, Harness: h, Unavailable: p.Age < 0 || p.Age > PeerFresh || p.Reconnecting || p.UpdatePending}
 	}
 	return r, nil
 }
@@ -158,11 +159,8 @@ func bindOpenAI(tx *sql.Tx, r StartTaskRequest, cfg *localTaskConfig, fromNetwor
 	if err != nil || !strings.HasPrefix(model, "gpt-") || r.teamCheckout != "" || broker.IsTeamSource(route.Host) || isChatCoordinatorRequest(r.Text) {
 		return fmt.Errorf("%w: выберите модель OpenAI для задачи через API", ErrRejected)
 	}
-	if route.Host == localagent.OpenAISelf {
-		v, err := readOpenAI(tx)
-		if err != nil || !slices.Contains(v.Models, model) {
-			return fmt.Errorf("%w: модель недоступна для этого ключа OpenAI", ErrRejected)
-		}
+	if (route.Host == localagent.OpenAISelf || len(route.Models) > 0) && !slices.Contains(route.Models, model) {
+		return fmt.Errorf("%w: модель недоступна для этого ключа OpenAI", ErrRejected)
 	}
 	ep := localagent.EndpointConfig{ID: localagent.FormatNetworkEndpointID(route.Host, localagent.OpenAIEndpoint+route.Route), Mode: localagent.EndpointModeNetworkProxy, Computer: route.Host, Name: "OpenAI API", Engine: "openai", Model: model, ReasoningLevels: effort}
 	snap := localagent.NewTaskSnapshot(localagent.AgentConfig{ID: "openai-api", Name: "OpenAI API", EndpointID: ep.ID, Model: model, Harness: route.Harness, ReasoningEffort: effort, StepLimitSet: true}, ep)
@@ -170,4 +168,60 @@ func bindOpenAI(tx *sql.Tx, r StartTaskRequest, cfg *localTaskConfig, fromNetwor
 	cfg.agent.CLI = apiBinding + route.Host
 	cfg.agent.Environment = ""
 	return nil
+}
+
+// Keep the stored CLI preferences intact. Only new tasks use this catalog.
+// Retain the owner's exact effort selectors where the API offers their base ID.
+func openAIChoices(tx *sql.Tx, configured []string) (map[string][]string, error) {
+	v, err := readOpenAI(tx)
+	if err != nil {
+		return nil, err
+	}
+	choices := map[string][]string{}
+	list := func(available []string) []string {
+		var result []string
+		for _, id := range configured {
+			model, _, e := modelcatalog.Resolve("codex", id)
+			if e == nil && slices.Contains(available, model) {
+				result = append(result, id)
+			}
+		}
+		for _, id := range available {
+			if !slices.Contains(result, id) {
+				result = append(result, id)
+			}
+		}
+		return result
+	}
+	if v.Enabled {
+		brokerID, e := metaValue(tx, "net_broker")
+		if e != nil {
+			return nil, e
+		}
+		self, e := metaValue(tx, "net_self")
+		if e != nil {
+			return nil, e
+		}
+		models := list(v.Models)
+		for _, id := range v.Devices {
+			if id == "local" || v.Owner == self && v.Broker == brokerID && brokerID != "" {
+				choices[id] = models
+			}
+		}
+	}
+	if !v.Allows("local") {
+		var grant bool
+		if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM net_peers WHERE ready LIKE '%"openai":%')`).Scan(&grant); err != nil {
+			return nil, err
+		}
+		if grant {
+			r, e := openAIRoute(tx, "")
+			if e != nil || r.Unavailable {
+				choices["local"] = []string{}
+			} else if r.Host != "" {
+				choices["local"] = list(r.Models)
+			}
+		}
+	}
+	return choices, nil
 }

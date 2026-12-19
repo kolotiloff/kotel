@@ -262,15 +262,17 @@ func prepareLocalTask(tx *sql.Tx, r StartTaskRequest, computer string, fromNetwo
 			return cfg, fmt.Errorf("%w: выберите модель Dust и встроенный Harness заново", ErrRejected)
 		}
 		cfg.localSnap = &snap
-	} else if coordinatorModel {
+	} else if r.Provider == "codex" {
+		if err := bindOpenAI(tx, r, &cfg, fromNetwork); err != nil {
+			return cfg, err
+		}
+	}
+	if cfg.localSnap == nil && coordinatorModel {
 		if _, _, err := modelcatalog.Resolve(r.Provider, r.Model); err != nil {
 			return cfg, fmt.Errorf("%w: %v", ErrRejected, err)
 		}
-	} else if err := modelAllowed(r.Provider, r.Model, splitModels(models)); err != nil {
-		return cfg, err
-	}
-	if r.Provider == "codex" {
-		if err := bindOpenAI(tx, r, &cfg, fromNetwork); err != nil {
+	} else if cfg.localSnap == nil {
+		if err := modelAllowed(r.Provider, r.Model, splitModels(models)); err != nil {
 			return cfg, err
 		}
 	}

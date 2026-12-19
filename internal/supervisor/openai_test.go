@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -34,7 +35,7 @@ func TestOpenAIService(t *testing.T) {
 		if r.URL.Host != "api.openai.com" || r.URL.Scheme != "https" || r.Header.Get("Authorization") != "Bearer sk-fiction" {
 			t.Fatal("invalid destination or credential")
 		}
-		out := `{"data":[{"id":"gpt-test"}]}`
+		out := `{"data":[{"id":"gpt-5-test"}]}`
 		if r.Method == "POST" {
 			if r.URL.Path != wantPath {
 				t.Fatal(r.URL.Path)
@@ -64,7 +65,7 @@ func TestOpenAIService(t *testing.T) {
 	defer s.closeModelProxy()
 	endpoint := localagent.OpenAIEndpoint + v.Route
 	c := localagent.NewOpenAIClient(localagent.EndpointConfig{APIKey: token, BaseURL: host + "/proxy/" + localagent.OpenAISelf + "/" + endpoint})
-	reply, e := c.StreamChat(ctx, localagent.ChatRequest{Model: "gpt-test", Messages: []localagent.Message{{Role: "user", Content: "hello"}}}, localagent.StreamCallbacks{})
+	reply, e := c.StreamChat(ctx, localagent.ChatRequest{Model: "gpt-5-test", Messages: []localagent.Message{{Role: "user", Content: "hello"}}}, localagent.StreamCallbacks{})
 	if e != nil || reply.Text != "ok" {
 		t.Fatal(reply, e)
 	}
@@ -73,12 +74,12 @@ func TestOpenAIService(t *testing.T) {
 		t.Fatal(e)
 	}
 	wantPath = "/v1/responses"
-	for _, invalid := range []string{`{"model":"gpt-test","tools":[{"type":"web_search"}]}`, `{"model":"gpt-test","tools":[{"type":"file_search"}]}`} {
+	for _, invalid := range []string{`{"model":"gpt-5-test","tools":[{"type":"web_search"}]}`, `{"model":"gpt-5-test","tools":[{"type":"file_search"}]}`} {
 		if _, e = s.openAIChat(ctx, broker.Network{}, "local", endpoint, "/responses", []byte(invalid)); e == nil {
 			t.Fatal("provider tool accepted")
 		}
 	}
-	response, e := s.openAIChat(ctx, broker.Network{}, "local", endpoint, "/responses", []byte(`{"model":"gpt-test","input":"hello","store":true}`))
+	response, e := s.openAIChat(ctx, broker.Network{}, "local", endpoint, "/responses", []byte(`{"model":"gpt-5-test","input":"hello","store":true}`))
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -97,7 +98,7 @@ func TestOpenAIService(t *testing.T) {
 	if v.Grant(n) == nil || v.Grant(broker.Network{}) != nil {
 		t.Fatal("network binding")
 	}
-	body := []byte(`{"model":"gpt-test","metadata":{"private":true}}`)
+	body := []byte(`{"model":"gpt-5-test","metadata":{"private":true}}`)
 	for _, peer := range []string{"local", "other", "owner", ""} {
 		if _, e = s.openAIChat(ctx, n, peer, endpoint, "/chat/completions", body); e == nil {
 			t.Fatal("unexpected access", peer)
@@ -158,15 +159,35 @@ func TestOpenAIPairedHarness(t *testing.T) {
 	if !ok {
 		t.Fatal("missing network")
 	}
+	must(os.WriteFile(filepath.Join(b.root, "game", "sample.txt"), []byte("workspace-confirmed"), 0600))
 	a.openAI.transport = openAITransport(func(r *http.Request) (*http.Response, error) {
 		if r.Header.Get("Authorization") != "Bearer sk-test-only" {
 			t.Error("unexpected auth")
 		}
-		out := `{"data":[{"id":"gpt-6.2-sol"}]}`
+		out, mime := `{"data":[{"id":"gpt-6.2-sol"}]}`, "application/json"
 		if r.Method == "POST" {
-			out = `{"choices":[{"message":{"role":"assistant","content":"paired answer"},"finish_reason":"stop"}]}`
+			var req localagent.ChatRequest
+			if json.NewDecoder(r.Body).Decode(&req) != nil || !req.Stream || len(req.Messages) == 0 || len(req.Tools) == 0 {
+				t.Error("expected streaming request with tools")
+				return nil, io.ErrUnexpectedEOF
+			}
+			last := req.Messages[len(req.Messages)-1]
+			mime = "text/event-stream"
+			switch last.Role {
+			case "user":
+				out = `data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"read1","type":"function","function":{"name":"read_file","arguments":"{\"path\":\"sample.txt\"}"}}]},"finish_reason":"tool_calls"}]}`
+			case "tool":
+				if last.ToolCallID != "read1" || !strings.Contains(last.Content, "workspace-confirmed") {
+					t.Error("expected file content from the executor")
+				}
+				out = `data: {"choices":[{"delta":{"content":"paired answer"},"finish_reason":"stop"}]}`
+			default:
+				t.Errorf("unexpected role %q", last.Role)
+				return nil, io.ErrUnexpectedEOF
+			}
+			out += "\n\ndata: [DONE]\n\n"
 		}
-		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(out))}, nil
+		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": []string{mime}}, Body: io.NopCloser(strings.NewReader(out))}, nil
 	})
 	data, err := json.Marshal(map[string]any{"action": "save", "key": "sk-test-only", "enabled": true, "devices": []string{n.Self}})
 	must(err)
@@ -216,5 +237,81 @@ func TestOpenAIPairedHarness(t *testing.T) {
 	must(err)
 	if frozen.Endpoint.ID != snap.Endpoint.ID {
 		t.Fatal("revocation rewrote existing billing")
+	}
+}
+
+func TestOpenAIModelDiscoveryAndKeyValidation(t *testing.T) {
+	for _, invalid := range []string{"sk-", "sk-bad key", "sk-bad\nkey", "sk-\t", "api", "sk-\x00"} {
+		if validOpenAIKey(invalid) {
+			t.Fatal("bad key accepted")
+		}
+	}
+	api := openAIService{transport: openAITransport(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path != "/v1/models" || r.Method != "GET" {
+			t.Fatal("unexpected generation request")
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"data":[{"id":"gpt-5-mini"},{"id":"gpt-4o-realtime-preview"},{"id":"gpt-4o-mini-tts"},{"id":"gpt-image-1"},{"id":"gpt-5-mini"},{"id":"gpt-5-unsafe/other"},{"id":"gpt-4o"}]}`))}, nil
+	})}
+	ids, err := api.models(t.Context(), "sk-dummy")
+	if err != nil || strings.Join(ids, ",") != "gpt-4o,gpt-5-mini" {
+		t.Fatal(ids, err)
+	}
+}
+
+func TestOpenAIReplaceCredential(t *testing.T) {
+	keyring.MockInit()
+	st, err := core.Open(filepath.Join(t.TempDir(), dbName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	s := &Supervisor{store: st}
+	s.openAI.transport = openAITransport(func(r *http.Request) (*http.Response, error) {
+		code, body := http.StatusOK, `{"data":[{"id":"gpt-5-test"}]}`
+		if r.Header.Get("Authorization") == "Bearer sk-rejected" {
+			code, body = http.StatusUnauthorized, "sk-rejected"
+		}
+		return &http.Response{StatusCode: code, Body: io.NopCloser(strings.NewReader(body))}, nil
+	})
+	save := func(key, revision string) error {
+		data, e := json.Marshal(map[string]any{"action": "save", "key": key, "enabled": true, "devices": []string{"local"}, "revision": revision})
+		if e != nil {
+			t.Fatal(e)
+		}
+		_, e = s.ConfigureOpenAI(t.Context(), data)
+		return e
+	}
+	if err := save("sk-first", ""); err != nil {
+		t.Fatal(err)
+	}
+	first, err := st.OpenAISettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := save("sk-rejected", first.Revision); err == nil || strings.Contains(err.Error(), "sk-rejected") {
+		t.Fatal("failed replacement must not expose the rejected credential")
+	}
+	unchanged, err := st.OpenAISettings()
+	if err != nil || unchanged.Revision != first.Revision || unchanged.Route != first.Route || !unchanged.Allows("local") {
+		t.Fatal("rejected key changed the active route")
+	}
+	if k, e := keyring.Get(keyService, unchanged.KeyRef); e != nil || k != "sk-first" {
+		t.Fatal("lost the original credential")
+	}
+	if err := save("sk-second", first.Revision); err != nil {
+		t.Fatal(err)
+	}
+	second, err := st.OpenAISettings()
+	if err != nil || first.KeyRef == second.KeyRef || first.Route == second.Route {
+		t.Fatal("replacement reused an old reference")
+	}
+	if _, e := keyring.Get(keyService, first.KeyRef); e != keyring.ErrNotFound {
+		t.Fatal("superseded credential still present")
+	}
+	if k, e := keyring.Get(keyService, second.KeyRef); e != nil || k != "sk-second" {
+		t.Fatal("replacement credential missing")
+	}
+	if _, e := s.openAIChat(t.Context(), broker.Network{}, "local", localagent.OpenAIEndpoint+first.Route, "/chat/completions", []byte(`{"model":"gpt-5-test"}`)); e == nil {
+		t.Fatal("existing task switched to the new key")
 	}
 }

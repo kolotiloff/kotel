@@ -125,6 +125,7 @@ const reconnectGrace = 15 * time.Minute
 // NetReady says whether a computer runs tasks from other computers and for
 // which projects it has a folder.
 type NetReady struct {
+	OpenAIModels     []string                       `json:"openai_models,omitempty"`
 	APIHarnesses     []string                       `json:"api_harnesses,omitempty"`
 	OpenAIHarness    string                         `json:"openai_harness,omitempty"`
 	OpenAI           string                         `json:"openai,omitempty"`

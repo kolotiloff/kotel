@@ -19,6 +19,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const attachment = {path:'plan.md',data:Buffer.from(textAttachment).toString('base64')};
     const teamID="ta-"+"a".repeat(32);
     let personalCloudEnabled=true,teamCloudEnabled=false, onlyTeam=false, shareTeam=false, shareMore = false, incompatible = false, delayNext, delayUsage, pickerStarted, usage = 0;
+    let apiEnabled=false;
     const probes = [], taskStarts = [], bindings = [], errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.addInitScript(() => { window.amDesktop = 'mac'; });
@@ -92,6 +93,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
             {name:'Legacy',engine:'llama.cpp',mode:'managed',agent_ids:['la-legacy']}];
         }
         if (endpoint === '/api/window') {
+          if(apiEnabled)fixture.openai_models={local:['gpt-4.1-mini']};
           fixture.agents[0].cli = '/fictional/codex';
           if(fixture.project==='game'){
             const row={...fixture.tasks[0],agent:'local',state:'done',keep_open:true,model:'Qwen3',ran_model:'Qwen3'};
@@ -751,6 +753,21 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       await page.locator('#task-draft').waitFor({state:'hidden'});
       await page.locator('#compose[data-task="fixture-new-task"]:not([inert]) #answer-text').waitFor();
     }
+    apiEnabled=true;
+    await reloadComposer();
+    await page.locator('#thread').getByText('Сообщение из game',{exact:true}).waitFor();
+    await page.locator('#task-new').click();
+    await trigger.click();
+    await chooseSource('Мак');
+    await modelOption('OpenAI API gpt-4.1-mini').click();
+    assert.equal(await model.inputValue(),'codex:gpt-4.1-mini');
+    const paidStart=page.waitForRequest(request=>request.url().endsWith('/api/task-start'),{timeout:5000});
+    await input.fill('API fixture');
+    await input.press('Enter');
+    const paid=(await paidStart).postDataJSON();
+    assert.deepEqual([paid.computer,paid.agent,paid.model],['','codex','gpt-4.1-mini']);
+    await page.locator('#task-draft').waitFor({state:'hidden'});
+    apiEnabled=false;
     onlyTeam=true;
     await reloadComposer();
     await page.locator('#thread').getByText('Сообщение из game',{exact:true}).waitFor();

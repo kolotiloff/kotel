@@ -95,7 +95,8 @@ func serveLocalAgentRoute(w http.ResponseWriter, r *http.Request, call caller) {
 	case "/api/local-model-order":
 		req = control.Request{Cmd: "local-model-order", Payload: body}
 	case "/api/openai-settings":
-		deadline = 25 * time.Second
+		deadline = 2 * time.Minute
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(deadline + time.Second))
 		req = control.Request{Cmd: "openai-settings", Payload: body}
 	case "/api/local-endpoint-save":
 		req = control.Request{Cmd: "local-endpoint-save", Payload: body}

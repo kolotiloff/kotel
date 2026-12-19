@@ -4464,6 +4464,8 @@ window.kotelWindowReady=(async () => {
         }
         return localDraftOptions(computer,selectors,forDraft);
       }
+      const apiModels=a.agent==='codex'&&forDraft&&!computer.network&&view?.openai_models?.[computer.id||'local'];
+      if(apiModels)return orderedModels(apiModels).map(model=>[a.agent+':'+model,'OpenAI API '+model]);
       const configured=view?.coordinator_models?.[a.agent]??a.models??[];
       const available=computer.id&&!usesCoordinatorModels
         ?configured.filter(id=>a.models?.includes(id)):configured;
@@ -13169,7 +13171,7 @@ window.kotelWindowReady=(async () => {
   loadSleep();setInterval(pollSleepSetting,5000);
   document.addEventListener('visibilitychange',pollSleepSetting);
   show('tasks');loadMachineOrder();refresh();loadDiscovery();pollSetup();
-  window.initAPIKeys?.({$,root,el,tr,providerIcon,iconButton,computerOptions,askConfirm,postAPI,enhanceSelect,syncSelects,harnessLabels,show});
+  window.initAPIKeys?.({$,root,el,tr,providerIcon,iconButton,computerOptions,askConfirm,postAPI,enhanceSelect,syncSelects,harnessLabels,show,refresh});
   setInterval(updateTimers,1000);
   setInterval(loadProjectActivity,3000);
   setInterval(pollWindowViews,2000);

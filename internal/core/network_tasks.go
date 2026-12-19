@@ -111,7 +111,24 @@ func prepareRemoteTask(tx *sql.Tx, r StartTaskRequest) (remoteTaskConfig, error)
 		}
 	}
 	centralModels := !split && usesCoordinatorModels(peer.Version)
-	if centralModels && r.Provider != "local" {
+	if r.Provider == "codex" && !split {
+		settings, e := readOpenAI(tx)
+		if e != nil {
+			return cfg, e
+		}
+		if settings.Allows(peer.ID) {
+			me, e := metaValue(tx, "net_self")
+			if e != nil || settings.Owner != me || settings.Broker != broker || peer.Ready == nil || !slices.Contains(peer.Ready.APIHarnesses, settings.Harness) || peer.Age < 0 || peer.Age > PeerFresh || peer.Reconnecting || isChatCoordinatorRequest(r.Text) {
+				return cfg, fmt.Errorf("%w: компьютер не подтвердил поддержку OpenAI API и выбранного Harness", ErrRejected)
+			}
+			model, _, parseErr := modelcatalog.Resolve("codex", r.Model)
+			if parseErr != nil || !slices.Contains(settings.Models, model) {
+				return cfg, fmt.Errorf("%w: модель недоступна для этого ключа OpenAI", ErrRejected)
+			}
+			cfg.apiRoute = settings.Route
+		}
+	}
+	if cfg.apiRoute == "" && centralModels && r.Provider != "local" {
 		self, err := localComputer(tx)
 		if err != nil {
 			return cfg, err
@@ -130,19 +147,6 @@ func prepareRemoteTask(tx *sql.Tx, r StartTaskRequest) (remoteTaskConfig, error)
 	if strings.Contains(r.Model, "[") && !peerBuildAtLeast(peer.Version, netModelSettingsSince) {
 		// T-211: an older computer refuses such a name as invalid.
 		return cfg, fmt.Errorf("%w: computer «%s» runs Kotel %s, which reads model settings such as [effort=…] only from build %d; update it with update_messenger first, or name the model without settings", ErrRejected, peer.Name, peerVersionText(peer.Version), netModelSettingsSince)
-	}
-	if r.Provider == "codex" && !split {
-		settings, e := readOpenAI(tx)
-		if e != nil {
-			return cfg, e
-		}
-		if settings.Allows(peer.ID) {
-			me, e := metaValue(tx, "net_self")
-			if e != nil || settings.Owner != me || settings.Broker != broker || peer.Ready == nil || !slices.Contains(peer.Ready.APIHarnesses, settings.Harness) || peer.Age < 0 || peer.Age > PeerFresh || peer.Reconnecting || isChatCoordinatorRequest(r.Text) {
-				return cfg, fmt.Errorf("%w: компьютер не подтвердил поддержку OpenAI API и выбранного Harness", ErrRejected)
-			}
-			cfg.apiRoute = settings.Route
-		}
 	}
 	return remoteTaskConfig{broker: broker, peer: peer, centralModels: centralModels, sand3D: dust, apiRoute: cfg.apiRoute}, nil
 }

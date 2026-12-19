@@ -1,6 +1,11 @@
 # Work log
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
+
+## 2026-12-18 — T-524 — OpenAI model selection and local acceptance (WIP)
+
+Codex added credential readback, catalog discovery and API-specific choices in the composer and coordinator to [#414](https://github.com/kolotiloff/kotel/pull/414). The local test build is ready for the owner's key. WebKit and Chromium submitted a synthetic model choice. Paired fixtures streamed a tool call and a response. A compiled worker continued a simulated session. Native credential confirmation and paid acceptance remain open.
+
 ## 2026-12-18 — T-524 — Personal OpenAI API routing (WIP)
 
 Codex built a second macOS preview and added Agents settings, OS credential storage, per-device access, harness selection and task billing checks on `feat/t-524-api-settings-preview`. WebKit and Chromium covered the settings. Two test clients ran the built-in harness over a local broker with a simulated upstream. No paid calls, production updates or release.

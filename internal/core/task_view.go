@@ -539,6 +539,7 @@ type WindowView struct {
 	Name              string              `json:"computer_name"`
 	Coordinator       windowCoordinator   `json:"coordinator"`
 	CoordinatorModels map[string][]string `json:"coordinator_models"`
+	OpenAIModels      map[string][]string `json:"openai_models,omitempty"`
 	Agents            []WindowAgent       `json:"agents"`
 	Tasks             []WindowTask        `json:"tasks"`
 	// HistoryNext identifies the last completed row of the first page.
@@ -618,6 +619,10 @@ func (s *Store) WindowViewFiltered(project, today, agent, computer, historyVersi
 		}
 		v.Computer = computer
 		v.CoordinatorModels, err = coordinatorModelLists(tx, computer)
+		if err != nil {
+			return err
+		}
+		v.OpenAIModels, err = openAIChoices(tx, v.CoordinatorModels["codex"])
 		if err != nil {
 			return err
 		}

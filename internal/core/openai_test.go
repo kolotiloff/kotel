@@ -166,3 +166,51 @@ func TestOpenAIPayerFollowsAuthenticatedSender(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenAIChoicesSeparateFromSubscription(t *testing.T) {
+	f := newTaskFixture(t)
+	const selector = "gpt-6.2-sol[effort=medium]"
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(f.st.SetAgentModels("codex", []string{selector, "gpt-6-luna[effort=high]"}))
+	cfg := OpenAISettings{Revision: "a", KeyRef: "ref", Route: strings.Repeat("d", 32), Enabled: true, Devices: []string{"local"}, Models: []string{"gpt-5-mini", "gpt-6.2-sol"}}
+	must(f.st.SetOpenAISettings("", cfg))
+	view, err := f.st.WindowView("Game", "")
+	must(err)
+	if got := view.OpenAIModels["local"]; strings.Join(got, ",") != "gpt-6.2-sol[effort=medium],gpt-5-mini,gpt-6.2-sol" {
+		t.Fatal(got)
+	}
+	overview, err := f.st.ProjectAgents("Game")
+	must(err)
+	var matched bool
+	for _, a := range overview["computers"].([]ComputerSummary)[0].Agents {
+		if a.Agent == "codex" {
+			matched = strings.Join(a.Models, ",") == strings.Join(view.OpenAIModels["local"], ",")
+		}
+	}
+	if !matched {
+		t.Fatal("coordinator and window disagree")
+	}
+	req := StartTaskRequest{Project: "Game", OpID: "api-only", Provider: "codex", Model: "gpt-5-mini", Text: "check", ByOwner: true}
+	id, _, err := f.st.StartTask(req)
+	must(err)
+	snap, err := f.st.LocalTaskLaunchSettings(id)
+	must(err)
+	if snap.EffectiveModel() != req.Model {
+		t.Fatal("wrong API model")
+	}
+	must(f.st.SetOpenAISettings("a", OpenAISettings{}))
+	req.OpID = "off"
+	if _, _, err := f.st.StartTask(req); err == nil {
+		t.Fatal("API model leaked into subscription")
+	}
+	view, err = f.st.WindowView("Game", "")
+	must(err)
+	if len(view.OpenAIModels) != 0 || len(view.CoordinatorModels["codex"]) != 2 {
+		t.Fatal("changed subscription")
+	}
+}

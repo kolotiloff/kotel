@@ -2,7 +2,7 @@
 
 // The review window never accepts secrets or sends a configuration request.
 const apiKeyPreview=document.currentScript?.hasAttribute('data-preview')===true;
-window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,computerOptions,askConfirm,postAPI,enhanceSelect,syncSelects,harnessLabels,show})=>{
+window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,computerOptions,askConfirm,postAPI,enhanceSelect,syncSelects,harnessLabels,show,refresh})=>{
   const preview=apiKeyPreview;
   if(preview)show('agents');
   const section=el('section',undefined,'am-agent-roster am-settings-roster');
@@ -138,9 +138,11 @@ window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,computerOptions,askCon
     power.disabled=gear.disabled=save.disabled=remove.disabled=true;
     failure.hidden=true;
     try{
-      const {result}=await postAPI('/api/openai-settings',{...data,revision},26000);
+      if(data.action==='save')save.textContent=tr('Проверка ключа…');
+      const {result}=await postAPI('/api/openai-settings',{...data,revision},122000);
       if(dialog.open)dialog.close();
       apply(result);
+      if(data.action!=='read')void refresh();
     }catch(error){
       const target=dialog.open?failure:status;
       target.hidden=false;
@@ -150,7 +152,10 @@ window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,computerOptions,askCon
       remove.disabled=false;
       gear.disabled=!preview&&info.revision===undefined;
       power.disabled=gear.disabled||!!info.source&&!saved;
-      if(dialog.open)sync();
+      if(dialog.open){
+        save.textContent=activate?tr('Сохранить и включить'):tr('Сохранить');
+        sync();
+      }
     }
   }
   const switches=new Map();
@@ -161,6 +166,7 @@ window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,computerOptions,askCon
     const names=computerOptions().filter(([id])=>saved?.ids.has(id)).map(([,name])=>name);
     status.textContent=!saved?tr('Ключ не добавлен'):!enabled?tr('Ключ сохранён, API выключен'):
       harnessLabels.get(saved.harness)+', '+(names.length&&names.length<=2?names.join(', '):tr('Компьютеры')+' ('+saved.ids.size+')');
+    if(info.model_count)status.textContent+=', '+tr('моделей API')+' '+info.model_count;
   }
   const all=toggle(tr('Все компьютеры'),false,()=>{
     draft.ids=draft.ids.size===switches.size?new Set():new Set(switches.keys());

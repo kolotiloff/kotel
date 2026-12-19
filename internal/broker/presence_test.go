@@ -761,3 +761,34 @@ func TestLostPresenceReplyClassifiesTransportOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenAIPresence(t *testing.T) {
+	g := &OpenAIGrant{Route: strings.Repeat("a", 32), Harness: "kotel", Devices: []string{"worker"}, Models: []string{"gpt-4.1-mini"}}
+	ready := &PresenceReady{APIHarnesses: []string{"kotel"}, OpenAI: g}
+	if !ready.valid() {
+		t.Fatal("valid model catalog rejected")
+	}
+	for _, id := range []string{"gpt-5-audio", "gpt-5[effort=medium]", "gpt-5/other", "gpt-5\n", "unrelated"} {
+		g.Models = []string{id}
+		if ready.valid() {
+			t.Fatalf("invalid model accepted: %q", id)
+		}
+	}
+	g.Models = make([]string, 65)
+	for i := range g.Models {
+		g.Models[i] = "gpt-5"
+	}
+	if ready.valid() {
+		t.Fatal("oversized catalog")
+	}
+	g.Models = nil // Previous peers did not publish a model list.
+	if !ready.valid() {
+		t.Fatal("missing catalog should not invalidate all presence data")
+	}
+	for _, id := range []string{"", "local", "ta-" + strings.Repeat("a", 32)} {
+		g.Devices = []string{id}
+		if ready.valid() {
+			t.Fatalf("invalid personal grant target %q", id)
+		}
+	}
+}

@@ -220,6 +220,7 @@ func (l *PresenceLimit) valid() bool {
 
 // OpenAIGrant publishes only a revocable route and the selected personal devices.
 type OpenAIGrant struct {
+	Models  []string `json:"models,omitempty"`
 	Harness string   `json:"harness"`
 	Route   string   `json:"route"`
 	Devices []string `json:"devices"`
@@ -253,6 +254,14 @@ func (r *PresenceReady) valid() bool {
 		}
 	}
 	if g := r.OpenAI; g != nil {
+		if len(g.Models) > 64 {
+			return false
+		}
+		for _, model := range g.Models {
+			if !modelcatalog.OpenAITextModel(model) {
+				return false
+			}
+		}
 		if len(g.Harness) > 32 {
 			return false
 		}

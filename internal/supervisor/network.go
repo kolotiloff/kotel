@@ -415,6 +415,7 @@ func (s *Supervisor) refreshRoster(n broker.Network) error {
 				for _, id := range g.Devices {
 					if id == n.Self && id != "local" {
 						np.Ready.OpenAI = g.Route
+						np.Ready.OpenAIModels = g.Models
 						np.Ready.OpenAIHarness = g.Harness
 					}
 				}

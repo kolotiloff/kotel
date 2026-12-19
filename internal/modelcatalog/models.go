@@ -4,6 +4,7 @@ package modelcatalog
 import (
 	"fmt"
 	"regexp"
+	"strings"
 )
 
 var plain = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/\[\]-]{0,79}$`)
@@ -109,4 +110,18 @@ func Describe(provider string, listed []string) []Option {
 		}
 	}
 	return out
+}
+
+// The account catalog also includes dedicated audio, image and realtime
+// endpoints. A listed model can still reject particular tools or effort levels.
+func OpenAITextModel(id string) bool {
+	if !plain.MatchString(id) || !strings.HasPrefix(id, "gpt-") || len(id) < 5 || id[4] < '0' || id[4] > '9' || strings.ContainsAny(id, ":/[]") {
+		return false
+	}
+	for _, token := range []string{"-tts", "-audio", "-realtime", "-transcribe", "-image", "-instruct", "-search", "-embedding", "-moderation"} {
+		if strings.Contains(id, token) {
+			return false
+		}
+	}
+	return true
 }

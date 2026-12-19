@@ -17,6 +17,7 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/broker"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
+	"github.com/kolotiloff/agent-messenger/internal/modelcatalog"
 	"github.com/zalando/go-keyring"
 )
 
@@ -27,6 +28,7 @@ type openAIService struct {
 	transport http.RoundTripper
 }
 type openAIView struct {
+	ModelCount    int                 `json:"model_count,omitempty"`
 	SourceHarness string              `json:"source_harness,omitempty"`
 	Harness       string              `json:"harness"`
 	Available     map[string][]string `json:"available"`
@@ -62,7 +64,7 @@ func (s *Supervisor) openAIView() openAIView {
 	if err != nil {
 		return openAIView{Warning: "Не удалось прочитать настройки OpenAI"}
 	}
-	out := openAIView{Available: s.availableAPIHarnesses(), Harness: v.Harness, Configured: v.KeyRef != "", Enabled: v.Enabled, Revision: v.Revision, Devices: v.Devices}
+	out := openAIView{ModelCount: len(v.Models), Available: s.availableAPIHarnesses(), Harness: v.Harness, Configured: v.KeyRef != "", Enabled: v.Enabled, Revision: v.Revision, Devices: v.Devices}
 	if r, e := s.store.OpenAIRoute(""); e != nil {
 		out.Warning = "Проверьте настройки OpenAI в моей сети"
 	} else if r.Host != "" && r.Host != localagent.OpenAISelf {
@@ -73,6 +75,18 @@ func (s *Supervisor) openAIView() openAIView {
 		}
 	}
 	return out
+}
+
+func validOpenAIKey(key string) bool {
+	if !strings.HasPrefix(key, "sk-") || len(key) <= 3 || len(key) > 512 {
+		return false
+	}
+	for _, c := range key {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
+			return false
+		}
+	}
+	return true
 }
 
 func apiID() string {
@@ -98,6 +112,9 @@ func (s *Supervisor) ConfigureOpenAI(ctx context.Context, raw json.RawMessage) (
 	}
 	if in.Action == "read" {
 		return s.openAIView(), nil
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
 	}
 	if old.Revision != in.Revision {
 		return nil, errors.New("Настройки изменились. Откройте их заново.")
@@ -139,7 +156,7 @@ func (s *Supervisor) ConfigureOpenAI(ctx context.Context, raw json.RawMessage) (
 			}
 		}
 		if key := strings.TrimSpace(in.Key); key != "" {
-			if len(key) > 512 || !strings.HasPrefix(key, "sk-") || strings.ContainsAny(key, " \t\r\n") {
+			if !validOpenAIKey(key) {
 				return nil, errors.New("Проверьте формат ключа OpenAI")
 			}
 			models, e := s.openAI.models(ctx, key)
@@ -150,7 +167,11 @@ func (s *Supervisor) ConfigureOpenAI(ctx context.Context, raw json.RawMessage) (
 			next.KeyRef = apiID()
 			next.Route = apiID()
 			if e = keyring.Set(keyService, next.KeyRef, key); e != nil {
-				return nil, errors.New("Системное хранилище ключей недоступно")
+				return nil, errors.New("Ключ не сохранён. Проверьте доступ к системному хранилищу ключей.")
+			}
+			if stored, err := keyring.Get(keyService, next.KeyRef); err != nil || stored != key {
+				_ = keyring.Delete(keyService, next.KeyRef)
+				return nil, errors.New("Не удалось проверить сохранённый ключ OpenAI")
 			}
 		} else if next.KeyRef == "" {
 			return nil, errors.New("Введите API-ключ OpenAI")
@@ -159,7 +180,10 @@ func (s *Supervisor) ConfigureOpenAI(ctx context.Context, raw json.RawMessage) (
 		return nil, core.ErrRejected
 	}
 	next.Revision = apiID()
-	if err = s.store.SetOpenAISettings(old.Revision, next); err != nil {
+	if err = ctx.Err(); err == nil {
+		err = s.store.SetOpenAISettings(old.Revision, next)
+	}
+	if err != nil {
 		if next.KeyRef != "" && next.KeyRef != old.KeyRef {
 			_ = keyring.Delete(keyService, next.KeyRef)
 		}
@@ -219,13 +243,14 @@ func (a *openAIService) models(ctx context.Context, key string) ([]string, error
 	}
 	var models []string
 	for _, m := range list.Data {
-		if strings.HasPrefix(m.ID, "gpt-") && len(m.ID) <= 100 {
+		if modelcatalog.OpenAITextModel(m.ID) && !slices.Contains(models, m.ID) {
 			models = append(models, m.ID)
 		}
 	}
 	if len(models) == 0 {
 		return nil, errors.New("Для ключа не найдены модели GPT")
 	}
+	slices.Sort(models)
 	return models, nil
 }
 

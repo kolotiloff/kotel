@@ -97,7 +97,7 @@ type ComputerSummary struct {
 // computer that is only known when it answers.
 func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 	var c ComputerSummary
-	var catalog map[string][]string
+	var catalog, apiModels map[string][]string
 	type agentOnComputer struct{ computer, agent string }
 	activity := map[agentOnComputer]AgentSummary{}
 	err := s.tx(func(tx *sql.Tx) error {
@@ -110,6 +110,10 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 			return err
 		}
 		catalog, err = coordinatorModelLists(tx, computer)
+		if err != nil {
+			return err
+		}
+		apiModels, err = openAIChoices(tx, catalog["codex"])
 		if err != nil {
 			return err
 		}
@@ -199,6 +203,10 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 			a.Running, a.Waiting = counts.Running, counts.Waiting
 			a.Models = splitModels(models)
 			a.Limit = limitView(parseAgentLimit(limit), time.Now())
+			if ids, ok := apiModels["local"]; ok && a.Agent == "codex" {
+				a.Models = ids
+				a.Limit = nil
+			}
 			a.explain()
 			c.Agents = append(c.Agents, a)
 		}
@@ -257,6 +265,10 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 			if cloudaccess.Split(a.Agent, false) && a.SplitWorkspace && a.Authenticated && o.Online && !o.UpdatePending && p.Ready != nil && p.Ready.Accept && !p.Ready.LauncherDisabled {
 				as.SplitWorkspace = true
 				as.WorkspaceModels = a.Models
+			}
+			if ids, ok := apiModels[p.ID]; ok && a.Agent == "codex" {
+				as.Models = ids
+				as.Limit = nil
 			}
 			as.explain()
 			o.Agents = append(o.Agents, as)
