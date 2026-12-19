@@ -139,21 +139,36 @@ func (s *Supervisor) nativeExchange(ctx context.Context, n broker.Network, job b
 	if req.Stop {
 		session.cancel()
 	}
-	if !session.poll.TryLock() {
-		fail(409, "Сессия занята")
+	reply, status, message := s.nextNativeReply(ctx, id, session, req)
+	if status != http.StatusOK {
+		if status != 0 {
+			fail(status, message)
+		}
 		return
 	}
+	raw, _ := json.Marshal(reply)
+	send, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if err := s.server.StreamModelProxyReply(send, n, job.RequestID, 200, "application/json", bytes.NewReader(raw)); err != nil {
+		session.cancel()
+	}
+}
+
+// Serialize the state transition, including the expected tool result ID.
+// Release the lock before sending. The project can receive the call and
+// return its result while the broker is still acknowledging delivery.
+func (s *Supervisor) nextNativeReply(ctx context.Context, id nativeID, session *nativeSession, req localagent.NativeExchange) (reply localagent.NativeReply, status int, message string) {
+	if !session.poll.TryLock() {
+		return reply, 409, "Сессия занята"
+	}
 	defer session.poll.Unlock()
-	var reply localagent.NativeReply
 	if !req.Stop {
 		if _, program := s.nativeGrant(id, session.model); len(program) == 0 {
 			session.cancel()
-			fail(403, "Доступ к агенту закрыт")
-			return
+			return reply, 403, "Доступ к агенту закрыт"
 		}
 		if req.ResultID != session.awaiting {
-			fail(409, "Неожиданный ответ инструмента")
-			return
+			return reply, 409, "Неожиданный ответ инструмента"
 		}
 		session.lease.Reset(35 * time.Second)
 		if req.ResultID != "" {
@@ -167,20 +182,14 @@ func (s *Supervisor) nativeExchange(ctx context.Context, n broker.Network, job b
 				session.awaiting = reply.Call.ID
 			}
 		case <-session.ctx.Done():
-			fail(409, "Сессия завершена")
-			return
+			return reply, 409, "Сессия завершена"
 		case <-ctx.Done():
 			session.cancel()
-			return
+			return reply, 0, ""
 		case <-time.After(5 * time.Second):
 		}
 	}
-	raw, _ := json.Marshal(reply)
-	send, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	if err := s.server.StreamModelProxyReply(send, n, job.RequestID, 200, "application/json", bytes.NewReader(raw)); err != nil {
-		session.cancel()
-	}
+	return reply, http.StatusOK, ""
 }
 
 func (w *nativeSession) serve(path string, rw http.ResponseWriter, r *http.Request) {

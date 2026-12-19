@@ -53,6 +53,8 @@ func TestModelHandshakeClosure(t *testing.T) {
 		{"normal", 0, 1, 1, 200},
 		{"before-send", 1, 2, 1, 200},
 		{"responses", 1, 2, 1, 200},
+		{"native-turn", 1, 2, 1, 200},
+		{"native-lost-reply", 0, 1, 1, 0},
 		{"responses-lost-reply", 0, 1, 1, 0},
 		{"other-response-route", 1, 1, 0, 0},
 		{"discovery", 1, 2, 1, 200},
@@ -68,6 +70,8 @@ func TestModelHandshakeClosure(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			method, route, body := http.MethodPost, "/v1/chat/completions", "{}"
 			switch tc.name {
+			case "native-turn", "native-lost-reply":
+				route = "/agent/turn"
 			case "responses", "responses-lost-reply":
 				route = "/v1/responses"
 			case "other-response-route":
@@ -84,7 +88,7 @@ func TestModelHandshakeClosure(t *testing.T) {
 				if e != nil || string(b) != body || r.Method != method || r.URL.Path != modelProxyPrefix+"p/e"+route || r.Header.Get("Authorization") != "Bearer fixture" {
 					t.Error("unexpected model request")
 				}
-				if tc.name == "lost-reply" || tc.name == "responses-lost-reply" {
+				if tc.name == "native-lost-reply" || tc.name == "lost-reply" || tc.name == "responses-lost-reply" {
 					c, _, err := w.(http.Hijacker).Hijack()
 					if err != nil {
 						t.Error(err)
@@ -180,6 +184,58 @@ func TestModelResetBeforeHTTPOnly(t *testing.T) {
 			_, err = svc.sendModelRequest(&http.Client{Transport: tr}, *svc.member, req)
 			if !errors.Is(err, syscall.ECONNRESET) || tr.calls != tc.attempts {
 				t.Fatalf("attempts %d, error %v", tr.calls, err)
+			}
+		})
+	}
+}
+
+// A caller has already executed its project tool when the agent sends the
+// final JSON. Losing the TLS greeting must not strand that caller. Losing an
+// acknowledgement after HTTP delivery must not replay the response.
+func TestAgentReplyHandshake(t *testing.T) {
+	for _, tc := range []struct {
+		name                        string
+		drops, attempts, deliveries int32
+	}{
+		{"before-send", 1, 2, 1},
+		{"both-closed", 2, 2, 0},
+		{"lost-ack", 0, 1, 1},
+		{"stream", 1, 1, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const reply = `{"final":"read completed"}`
+			var deliveries atomic.Int32
+			srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				deliveries.Add(1)
+				raw, err := io.ReadAll(r.Body)
+				if err != nil || string(raw) != reply || r.URL.Path != modelHostStreamPref+"turn" || r.Header.Get("X-Model-Status") != "200" || r.Header.Get("Authorization") != "Bearer fixture" || r.Header.Get("Content-Type") != "application/json" {
+					t.Error("unexpected reply")
+				}
+				if tc.name == "lost-ack" {
+					c, _, err := w.(http.Hijacker).Hijack()
+					if err != nil {
+						t.Error(err)
+						return
+					}
+					c.Close()
+				}
+			}))
+			l := &dropModelGreetings{Listener: srv.Listener, drops: tc.drops}
+			srv.Listener = l
+			srv.StartTLS()
+			defer srv.Close()
+			digest := sha256.Sum256(srv.Certificate().Raw)
+			svc := &Service{member: &Connection{Address: srv.Listener.Addr().String(), DeviceKey: "fixture", DeviceID: "a", BrokerID: "b", Fingerprint: hex.EncodeToString(digest[:])}}
+			n, _ := svc.Network()
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			var body io.Reader = strings.NewReader(reply)
+			if tc.name == "stream" {
+				body = io.LimitReader(body, 1024)
+			}
+			err := svc.StreamModelProxyReply(ctx, n, "turn", 200, "application/json", body)
+			if (err == nil) != (tc.name == "before-send") || l.attempts.Load() != tc.attempts || deliveries.Load() != tc.deliveries {
+				t.Fatalf("connections %d, deliveries %d, error %v", l.attempts.Load(), deliveries.Load(), err)
 			}
 		})
 	}

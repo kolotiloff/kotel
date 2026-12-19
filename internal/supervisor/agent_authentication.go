@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"context"
+	"maps"
 	"os"
 	"sync"
 	"time"
@@ -62,9 +63,23 @@ func (s *Supervisor) refreshAgentAuthentication(ctx context.Context) {
 			confirmed[agent.Provider] = check
 		}
 	}
-	s.agentAuthentication.Lock()
-	s.agentAuthentication.agents = confirmed
-	s.agentAuthentication.Unlock()
+	if s.agentAuthentication.replace(confirmed, time.Now()) {
+		// Initial presence can precede the CLI probes. Publish the new
+		// capabilities now instead of waiting for the next periodic report.
+		s.server.NotifyPresence()
+		s.wakeModelProxy()
+	}
+}
+
+func (c *agentAuthenticationCache) replace(next map[string]agentAuthentication, now time.Time) bool {
+	c.Lock()
+	defer c.Unlock()
+	unchanged := maps.EqualFunc(c.agents, next, func(old, fresh agentAuthentication) bool {
+		return old.cli == fresh.cli && old.environment == fresh.environment &&
+			old.version == fresh.version && now.Before(old.expires)
+	})
+	c.agents = next
+	return !unchanged
 }
 
 func probeRegisteredAuthentication(ctx context.Context, agent core.ComputerAgent) (agentAuthentication, bool) {

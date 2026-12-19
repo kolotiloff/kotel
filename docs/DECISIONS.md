@@ -2498,3 +2498,11 @@ Keep the settings focused on the default and use project instructions. Preserve 
 Noninteractive Codex can approve tools on the private task server only. Keep host tools disabled and enforce actual permission checks on the project worker. Antigravity 1.6.1 uses its embedded server to isolate per-task MCP settings. Keep earlier tested versions on their existing launch paths. Other versions still require explicit validation. Require a final reply even after progress messages.
 
 A muted moving arrow distinguishes active transfers from available updates. Respect reduced motion and keep the cancel action accessible. The API roster labels the default harness in the same text column as the connection hint.
+
+## D-566 — Recover paired agent exchanges before delivery (T-527)
+
+Use the existing single reconnect for native turns and buffered agent replies only when TLS closed before the client acquired a connection. Keep the request deadline and recheck membership. Never replay an uncertain delivery, a live stream or a project action. Keep private proxy addresses out of task errors.
+
+Publish changes to confirmed agent availability as soon as the authentication probes finish. Renewing an unchanged, valid entry needs no extra announcement.
+
+Serialize each agent turn until its next expected tool result ID is recorded. Release the poll lock before sending the reply. A valid result can arrive before the broker acknowledges the previous delivery. Reject stale IDs and overlapping polls during the state transition.
