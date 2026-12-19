@@ -111,6 +111,16 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     assert.equal(await studio.getAttribute('aria-checked'),'true');
     assert.equal(await page.evaluate(()=>window.apiSources.choices({id:''}).some(([id])=>id.endsWith(':model'))),true);
     assert.equal(await keys.getByRole('switch').count(),4);
+    // Both built-in and custom services use the agent and model action order.
+    const add=await keys.locator('#api-endpoint-add').boundingBox();
+    const gears=keys.locator('[data-source] [role=switch] + .am-card-icon:last-child');
+    assert.equal(await gears.count(),4);
+    for(const gear of await gears.all()){
+      const [toggle,button]=await gear.evaluate(node=>[node.previousElementSibling,node].map(el=>el.getBoundingClientRect().toJSON()));
+      assert.ok(toggle.right<button.left);
+      assert.ok(Math.abs(toggle.y+toggle.height/2-button.y-button.height/2)<=1);
+      assert.ok(Math.abs(button.right-add.x-add.width)<=1);
+    }
     await page.click('#models-local');
     assert.equal(await keys.isVisible(),false);
     await page.click('.am-settings-nav [data-tab=harness]');

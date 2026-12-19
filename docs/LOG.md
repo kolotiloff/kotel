@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-18 — T-524 — Match API and agent control order (WIP)
+
+Codex updated [#414](https://github.com/kolotiloff/kotel/pull/414). Provider and custom rows put the switch before the gear. WebKit and Chromium checked the order, vertical centering and alignment with the add action.
+
 ## 2026-12-18 — T-524 — Separate API sources in the desktop UI (WIP)
 
 Codex updated [#414](https://github.com/kolotiloff/kotel/pull/414) for D-557. The second Mac window uses a single API roster, matching name examples, the shared catalog and independent switches. Saving preserves activation, with new services off by default. Project settings identify the coordinator plugins. WebKit and Chromium covered model selection, custom endpoints, settings navigation, agents and harnesses. The local UI race checks passed. API changes in the second window are temporary. Leave existing tasks, the running client and PC-1 alone until routing and acceptance are complete.

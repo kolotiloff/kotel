@@ -60,7 +60,7 @@ window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,askConfirm,enhanceSele
       });
       if(status)power.setAttribute('aria-describedby',source.id+'-note');
       gear.disabled=power.disabled=!loaded||(source===openai&&failed);
-      actions.append(gear,power);
+      actions.append(power,gear);
       head.append(details,actions);
       card.append(head);
       rows.append(card);
