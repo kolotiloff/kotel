@@ -69,6 +69,7 @@ window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,askConfirm,postAPI,enh
     return line;
   };
   const key=el('div',undefined,'am-folder-pick');
+  const savedMask='••••••••••••';
   const mask=el('input');
   mask.type=preview?'text':'password';
   mask.readOnly=preview;
@@ -173,7 +174,7 @@ window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,askConfirm,postAPI,enh
   function sync(){
     remote.disabled=pending;
     remote.setAttribute('aria-checked',String(draft.remote));
-    if(preview)mask.value=draft.example?'••••••••••••'+(draft.example===1?'1234':'5678'):'';
+    if(preview)mask.value=draft.example?savedMask+(draft.example===1?'1234':'5678'):'';
     example.textContent=draft.example?tr('Заменить'):tr('Подставить пример');
     const allowed=[...harnessLabels].filter(([id])=>id==='kotel'||preview||info.available?.local?.includes(id));
     if([...harness.options].map(o=>o.value).join()!==allowed.map(([id])=>id).join()){
@@ -191,7 +192,12 @@ window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,askConfirm,postAPI,enh
     activate=turnOn;
     failure.hidden=true;
     mask.value='';
-    if(!preview)mask.placeholder=saved?tr('Оставьте пустым, чтобы сохранить ключ'):'sk-…';
+    if(!preview){
+      mask.placeholder=saved?savedMask:'sk-…';
+      mask.classList.toggle('am-key-saved',!!saved);
+      if(saved)mask.setAttribute('aria-description',tr('Оставьте пустым, чтобы сохранить ключ'));
+      else mask.removeAttribute('aria-description');
+    }
     draft={harness:saved?.harness||'kotel',example:saved?.example||0,remote:!!saved?.remote};
     remove.hidden=!saved;
     save.textContent=activate?tr('Сохранить и включить'):tr('Сохранить');

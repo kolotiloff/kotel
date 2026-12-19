@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-18 — T-524 — Saved key display (WIP)
+
+Codex updated [#414](https://github.com/kolotiloff/kotel/pull/414). After local work finished, the Mac client recognized the existing key and the settings window listed all five harnesses. The new window shows twelve dots for a saved key. WebKit and Chromium verified entry, replacement, clearing the draft and saving settings without submitting the mask.
+
 ## 2026-12-18 — T-524 — Optional sender billing (WIP)
 
 Codex updated [#414](https://github.com/kolotiloff/kotel/pull/414) and D-556. A single off-by-default switch replaces per-device grants. Only assigned tasks may use the sender's route. WebKit and Chromium exercised the switch. Two isolated clients ran a compiled worker against simulated inference and verified both payers. No installed client or peer changes.
