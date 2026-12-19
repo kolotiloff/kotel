@@ -1987,15 +1987,17 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
   padding-inline-start:calc(var(--am-space-3) + var(--am-space-6));
 }
 #am-concept #team-status:empty { display:none; }
+#am-concept .am-model-sources { width:fit-content; margin-block:0 var(--am-gap-section); }
+#am-concept #api-advanced { margin-block:var(--am-gap-control); }
 #am-concept .am-local-section {
   display:flex;
   flex-direction:column;
   gap:var(--am-gap-section);
 }
-#am-concept #local-endpoints-roster [draggable=true] { cursor:grab; }
-#am-concept #local-endpoints-roster [draggable=true]:active { cursor:grabbing; }
-#am-concept #local-endpoints-roster [data-drop-edge=before] { box-shadow:inset 0 var(--am-gap-line) var(--am-run); }
-#am-concept #local-endpoints-roster [data-drop-edge=after] { box-shadow:inset 0 calc(-1 * var(--am-gap-line)) var(--am-run); }
+#am-concept :is(#local-endpoints-roster,#api-endpoints-roster) [draggable=true] { cursor:grab; }
+#am-concept :is(#local-endpoints-roster,#api-endpoints-roster) [draggable=true]:active { cursor:grabbing; }
+#am-concept :is(#local-endpoints-roster,#api-endpoints-roster) [data-drop-edge=before] { box-shadow:inset 0 var(--am-gap-line) var(--am-run); }
+#am-concept :is(#local-endpoints-roster,#api-endpoints-roster) [data-drop-edge=after] { box-shadow:inset 0 calc(-1 * var(--am-gap-line)) var(--am-run); }
 #am-concept .am-settings-roster > .am-local-roster-title {
   justify-content:space-between;
   gap:var(--am-gap-control);
@@ -2172,3 +2174,5 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
   #am-concept .am-bench-create-grid { grid-template-columns:minmax(0, 1fr); }
   #am-concept .am-bench-participants { max-height:none; overflow:visible; scrollbar-gutter:auto; padding-inline-end:var(--am-gap-section); }
 }
+
+#am-concept #api-endpoints-roster .am-access-note { white-space:normal; }

@@ -199,6 +199,7 @@ window.kotelWindowReady=(async () => {
     const list=searchable?el('div',undefined,'am-draft-model-options'):menu;
     const grouped=['task-draft-model','answer-model','dataset-judge'].includes(select.id);
     const optionProvider=opt=>opt?.dataset.groupProvider||opt?.value.split(':',1)[0];
+    const groupName=id=>window.apiSources?.name(id)||names[id];
     const groups=new Map(),computers=new Map();
     const optionSource=opt=>opt?.localRoute?.source||opt?.cloudRoute?.source;
     if(searchable){
@@ -262,7 +263,7 @@ window.kotelWindowReady=(async () => {
     }
     function renderLabel(node,option,provider=''){
       const fullLabel=option?.textContent||tr('Нет данных');
-      const prefix=provider?names[provider]+' ':'';
+      const prefix=provider?groupName(provider)+' ':'';
       const label=prefix&&fullLabel.startsWith(prefix)?fullLabel.slice(prefix.length):fullLabel;
       const effort=searchable&&option?.value.match(/\[effort=([a-z0-9_-]+)\]$/i)?.[1];
       node.textContent=label;
@@ -300,7 +301,7 @@ window.kotelWindowReady=(async () => {
           value.removeAttribute('title');
           trigger.removeAttribute('aria-description');
         }
-        const provider=grouped&&names[optionProvider(option)];
+        const provider=grouped&&groupName(optionProvider(option));
         value.classList.toggle('am-model-with-harness',!!suffix);
         if(provider&&currentLabel.startsWith(provider+' ')){
           const parts=[prefix,el('span',provider,'am-model-trigger-provider'),
@@ -488,7 +489,7 @@ window.kotelWindowReady=(async () => {
         const sourceRank=new Map([...sources.keys()].map((id,index)=>[id,index]));
         const hostRank=index=>sourceRank.get(optionSource(select.options[index])?.id||'@');
         const order=harnessPicker?['local',...Object.keys(names).filter(id=>id!=='local')]:Object.keys(names);
-        const rank=index=>order.indexOf(optionProvider(select.options[index]));
+        const rank=index=>{const pos=order.indexOf(optionProvider(select.options[index]));return pos<0?order.length:pos;};
         const position=index=>select.options[index].localRoute?.position??Number.MAX_SAFE_INTEGER;
         indexes.sort((left,right)=>hostRank(left)-hostRank(right)||rank(left)-rank(right)||position(left)-position(right));
       }
@@ -544,7 +545,7 @@ window.kotelWindowReady=(async () => {
           row.classList.add('am-team-target');
           row.setAttribute('aria-label',option.dataset.network+' / '+option.textContent);
         }
-        if(provider&&names[provider]){
+        if(provider&&groupName(provider)){
           const host=optionSource(option)?.id||'@';
           if(sourceSelect&&!computers.has(host)){
             const block=el('div',undefined,'am-model-computer');
@@ -561,7 +562,7 @@ window.kotelWindowReady=(async () => {
             section=el('div',undefined,'am-model-group');section.setAttribute('role','group');
             const header=el('div',undefined,'am-model-group-title');header.id=menu.id+'-'+provider+(host==='@'?'':'-'+groups.size);
             const api=provider==='codex'&&!option.cloudRoute&&select.hasAttribute('data-openai');
-            header.append(providerIcon(provider),names[provider]+(api?' API':''));
+            header.append(providerIcon(window.apiSources?.icon(provider)||provider),groupName(provider)+(api?' API':''));
             section.setAttribute('aria-labelledby',header.id);section.append(header);
             groups.set(groupKey,section);(computers.get(host)||list).append(section);
           }
@@ -4175,7 +4176,7 @@ window.kotelWindowReady=(async () => {
   // The coordinator registrations on the Project page are scoped to its folder.
   function renderCoordinatorRow(){
     const box=$('coord-box'),settings=projectSettingsView();if(!box||!settings)return;
-    const heading=el('h3',tr('MCP-плагины'),'am-settings-card-title');
+    const heading=el('h3',tr('MCP-плагины для координатора'),'am-settings-card-title');
     heading.id='coord-title';
     const roster=el('div',undefined,'am-agent-roster am-settings-roster');
     roster.append(heading);
@@ -4452,6 +4453,7 @@ window.kotelWindowReady=(async () => {
     setLocalAgentNames(result.agents,result.endpoints||[],result.network_models||[],result.harnesses);
   }
   function draftAPIModels(computer){
+    if(window.apiSources)return;
     return computer&&!computer.network?view?.openai_models?.[computer.id||'local']:undefined;
   }
   function taskDraftModels(computer,forDraft=false,continuation=false){
@@ -4555,7 +4557,7 @@ window.kotelWindowReady=(async () => {
     }
     if(missing&&selected?.dataset.network)computerSelect.selectedOptions[0].dataset.network=selected.dataset.network;
     const workerModels=taskDraftModels(computer,true);
-    const models=workerModels.concat(networkCloudChoices(computer));
+    const models=workerModels.concat(networkCloudChoices(computer),window.apiSources?.choices(computer)||[]);
     // Keep a selected remote account pinned across a refresh. Losing its
     // presence must never select another computer with the same model.
     if(pinned&&!models.some(([key])=>key===prior.value)){
@@ -4596,11 +4598,13 @@ window.kotelWindowReady=(async () => {
     }
     $('task-draft-add').disabled=draftSending||restricted;
     const attachmentProblem=composerAttachmentProblem(input);
-    draftCanSend=!unavailable&&!draftSending&&online&&!!name&&!!computer&&!!model;
+    const unboundRoute=window.apiSources&&(provider==='codex'||window.apiSources.name(provider));
+    draftCanSend=!unboundRoute&&!unavailable&&!draftSending&&online&&!!name&&!!computer&&!!model;
     renderDraftAction();
     const sending=$('task-draft-sending'),sendingText=draftSending?tr('Отправляем задачу…'):'';
     if(sending.textContent!==sendingText)sending.textContent=sendingText;
     const status=$('task-draft-status');
+    if(window.apiSources)$('task-draft-send').title=unboundRoute?tr('Раздельный запуск задач пока недоступен'):tr('Запустить задачу');
     if(!draftSending){
       const blockedHint=unavailable&&(pinned||modelSelect.hasAttribute('data-openai')&&provider==='codex')
         ?modelSelect.selectedOptions[0]?.dataset.modelHint:'';
@@ -9367,10 +9371,11 @@ window.kotelWindowReady=(async () => {
     }
     renderNotices();
     if(tab==='server')renderNetworkRoster();
-    $('list-toggle').hidden=!view?.project||(!taskSidebarPreview&&tab!=='tasks');if(tab==='server'||tab==='settings'||tab==='permissions')loadServer();if(tab==='project')renderProjectPage();if(tab==='stats')reloadStats();if(tab==='agents'){renderAgents();window.refreshAPIKeys?.();}
+    $('list-toggle').hidden=!view?.project||(!taskSidebarPreview&&tab!=='tasks');if(tab==='server'||tab==='settings'||tab==='permissions')loadServer();if(tab==='project')renderProjectPage();if(tab==='stats')reloadStats();if(tab==='agents')renderAgents();
+    if(tab==='models'&&!$('api-models-section').hidden)window.refreshAPIKeys?.();
     if(tab==='permissions')renderPermissions();
     if(tab==='datasets')window.showBenchmarkPacks?.();
-    $('screen-title').textContent={datasets:tr('Бенчмарки'),tasks:tr('Задачи'),settings:tr('Настройки программы'),agents:tr('Агенты'),models:tr('Модели'),voice:tr('Диктовка'),speech:tr('Озвучка'),notifications:tr('Уведомления'),project:tr('Проекты'),server:tr('Компьютеры'),permissions:tr('Разрешения'),stats:tr('Статистика')}[tab];startWindowWatch();
+    $('screen-title').textContent={datasets:tr('Бенчмарки'),tasks:tr('Задачи'),settings:tr('Настройки программы'),agents:tr('Агенты'),models:tr('Модели'),harness:'Harness',voice:tr('Диктовка'),speech:tr('Озвучка'),notifications:tr('Уведомления'),project:tr('Проекты'),server:tr('Компьютеры'),permissions:tr('Разрешения'),stats:tr('Статистика')}[tab];startWindowWatch();
     if(tab==='settings')pollSleepSetting();
     if(tab==='voice')composerDictation?.refreshModels();
     if(tab==='speech')conversationAudio?.send('state');
@@ -10917,17 +10922,21 @@ window.kotelWindowReady=(async () => {
     }
     modelEdit.enabled.add(id);modelStatus();return true;
   }
-  async function openModelPicker(){
-    const provider=setupProvider;
-    const saved=configuredModels(provider);
-    const edit={provider,saved,enabled:new Set(saved),options:[],limit:12,busy:false,catalogLoaded:false};
+  function openModelPicker(){
+    return editSourceModels(setupProvider,configuredModels(setupProvider));
+  }
+  // The caller owns the selection and its save action. Only the catalog is shared.
+  async function editSourceModels(provider,saved,apply,accept){
+    const edit={provider,saved:[...saved],enabled:new Set(saved),options:[],limit:12,busy:false,catalogLoaded:!provider,apply};
     modelEdit=edit;modelSearch.value='';
     renderModelOptions();modelStatus();
     modelPicker.showModal();
+    if(!provider)return;
     try{
       const catalog=await api('/api/model-catalog?provider='+encodeURIComponent(provider));
       if(modelEdit!==edit)return;
-      edit.options=catalog.models||[];edit.limit=catalog.limit??edit.limit;edit.catalogLoaded=true;
+      edit.options=(catalog.models||[]).filter(option=>!accept||accept(option.model));
+      edit.limit=catalog.limit??edit.limit;edit.catalogLoaded=true;
       renderModelOptions();
       if(!edit.busy)modelStatus();
     }catch(error){if(modelEdit===edit&&!edit.busy)modelStatus(error.message);}
@@ -10936,6 +10945,7 @@ window.kotelWindowReady=(async () => {
     const edit=modelEdit;
     if(!edit||edit.busy)return;
     const models=[...edit.enabled];
+    if(edit.apply){edit.apply(models);modelPicker.close();return;}
     if(models.join('\n')===configuredModels(edit.provider).join('\n')){modelPicker.close();return;}
     edit.busy=true;
     $('agent-model-cancel').disabled=$('agent-model-save').disabled=true;
@@ -11662,10 +11672,12 @@ window.kotelWindowReady=(async () => {
       ['server',svgIcon(['M9 2h6v5H9zM12 7v5M5 16v-4h14v4M2 16h6v5H2zM16 16h6v5h-6z'])],
       ['agents',svgIcon(['M7 7h10a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4v-5a4 4 0 0 1 4-4ZM12 7V3m-2 0h4M8.5 12v1m7-1v1M10 16.5h4'])],
       ['models',svgIcon(['M12 2 21 7v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10'])],
+      ['harness',svgIcon(['M3 6h3m4 0h11M3 12h10m4 0h4M3 18h5m4 0h9','M6 4h4v4H6zM13 10h4v4h-4zM8 16h4v4H8z'])],
       ['permissions',svgIcon(['M12 2.25 3.75 6v5.25c0 4.5 3 7.5 8.25 10.5 5.25-3 8.25-6 8.25-10.5V6z','M8.5 12l2.5 2.5 4.5-5'])],
       ['datasets',svgIcon(['M3 18a10 10 0 1 1 18 0M12 15l5-6M5 12h1M12 6v1M18 12h1M10 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0'])],
     ];
     for(const [section,icon] of sectionIcons){
+      if(section==='agents'||section==='datasets')sections.append(el('hr',undefined,'am-settings-nav-divider'));
       const button=root.querySelector(`.am-tabs [data-tab=${section}]`);
       button.prepend(icon);
       sections.append(button);
@@ -13182,7 +13194,18 @@ window.kotelWindowReady=(async () => {
   loadSleep();setInterval(pollSleepSetting,5000);
   document.addEventListener('visibilitychange',pollSleepSetting);
   show('tasks');loadMachineOrder();refresh();loadDiscovery();pollSetup();
-  window.initAPIKeys?.({$,root,el,tr,providerIcon,iconButton,askConfirm,postAPI,enhanceSelect,syncSelects,harnessLabels,show,refresh});
+  for(const button of root.querySelectorAll('.am-model-sources button')){
+    button.addEventListener('click',()=>{
+      for(const choice of button.parentElement.children){
+        const active=choice===button;
+        choice.setAttribute('aria-selected',String(active));
+        choice.tabIndex=active?0:-1;
+        $(choice.getAttribute('aria-controls')).hidden=!active;
+      }
+      if(button.id==='models-api')window.refreshAPIKeys?.();
+    });
+  }
+  window.initAPIKeys?.({$,root,el,tr,providerIcon,iconButton,askConfirm,postAPI,enhanceSelect,syncSelects,harnessLabels,show,refresh,api,modelName,orderedModels,editSourceModels,initialModels:provider=>provider==='codex'&&view?.openai_models?.local||defaultModels[provider]||[],redraw:()=>{if(draftOpen)renderTaskDraft();}});
   setInterval(updateTimers,1000);
   setInterval(loadProjectActivity,3000);
   setInterval(pollWindowViews,2000);

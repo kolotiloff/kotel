@@ -1,0 +1,137 @@
+// Exercise the shared catalog and independent API switches without sending credentials.
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const playwright=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const assets=path.resolve(__dirname,'../internal/localui/assets');
+const engine=process.env.BROWSER_ENGINE||'chromium';
+
+(async()=>{
+  const browser=await playwright[engine].launch({headless:true});
+  try {
+    const page=await browser.newPage({viewport:{width:1180,height:850},colorScheme:'dark'});
+    page.setDefaultTimeout(7500);
+    const errors=[],apiCalls=[];
+    const catalogs=JSON.parse(await fs.readFile(path.join(assets,'../../modelcatalog/catalog.json'),'utf8'));
+    page.on('pageerror',e=>errors.push(e.message));
+    const settings={available:{local:['kotel','pi']}};
+    await page.route('**/*',async route=>{
+      const req=route.request(),p=new URL(req.url()).pathname;
+      const send=json=>route.fulfill({json});
+      if(p==='/api/api-source-status')return send({ok:true,result:{...settings,configured:true,enabled:true,harness:'kotel'}});
+      if(p==='/api/model-catalog'){
+        const provider=new URL(req.url()).searchParams.get('provider');
+        return send({models:catalogs[provider],limit:12});
+      }
+      if(p==='/api/openai-settings'||p==='/api/agent-models')apiCalls.push(p);
+      if(p.startsWith('/api/'))return send({
+        '/api/window':{project:'demo',folder:'/fixture',projects:[{name:'demo',folder:'/fixture'}],openai_models:{local:['gpt-6-luna[effort=high]','gpt-6.2-sol[effort=medium]']},agents:[{agent:'codex',cli:'/fixture/codex',models:['gpt-6-luna[effort=high]','gpt-6.2-sol[effort=medium]']},{agent:'antigravity',models:['Gemini 4 Neon']}],tasks:[],shared:[],tasks_enabled:true},
+        '/api/discovery':{agents:[]},
+        '/api/server':{host:{addresses:[],devices:[]},member:{},peers:[{id:'pc',name:'Desktop'}]},
+        '/api/sleep-mode':{mode:'off'},'/api/task-metadata-notices':{ok:true,result:[]}
+      }[p]||{ok:true});
+      if(p==='/'){
+        const html=(await fs.readFile(path.join(assets,'index.html'),'utf8')).replace('id="am-concept"','id="am-concept" class="am-task-sidebar-preview"');
+        return route.fulfill({contentType:'text/html; charset=utf-8',body:html.replace('<script src="/app.js"','<script src="/api-sources.js" defer></script><script src="/app.js"')});
+      }
+      if(!/^\/(fonts\/)?[a-zA-Z0-9_.-]+$/.test(p))return route.abort();
+      return route.fulfill({path:path.join(assets,p)});
+    });
+    await page.goto('http://127.0.0.1:43283/#fixture');
+    await page.locator('#boot-cover').waitFor({state:'hidden'});
+    const screen=async name=>{if(process.env.SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-'+name+'.png')});};
+    const keys=page.locator('#api-endpoints-roster');
+    const openai=keys.getByRole('switch',{name:'OpenAI API'});
+    await page.waitForSelector('#api-endpoints-roster [data-source=api-openai] [aria-checked=true]');
+    assert.equal(await keys.getByRole('switch').count(),3);
+    assert.equal(await page.locator('#api-models-section .am-settings-roster').count(),1);
+    assert.equal(await keys.locator('h3 span').innerText(),'API-ключи');
+    assert.equal(await keys.locator('h3 #api-endpoint-add').count(),1);
+    assert.equal(await page.locator(':is([data-screen=agents],.am-local-section) > .am-access-note').count(),0);
+    await screen('sources');
+    await keys.getByRole('button',{name:'Настройки OpenAI API'}).click();
+    const dialog=page.locator('#api-key-dialog');
+    const key=dialog.locator('input[type=password]');
+    assert.equal(await key.inputValue(),'');
+    assert.equal(await key.getAttribute('placeholder'),'••••••••••••');
+    assert.doesNotMatch(await dialog.innerText(),/Предпросмотр|Тестовый ключ|Подставить пример/);
+    await dialog.locator('#api-models-open').click();
+    const apps=page.locator('#agent-model-options [role=switch]');
+    async function expectCatalog(expected){
+      const ids=expected.map(option=>option.model).sort();
+      await page.waitForFunction(n=>document.querySelectorAll('#agent-model-options [role=switch]').length===n,ids.length);
+      assert.deepEqual((await apps.evaluateAll(rows=>rows.map(row=>row.dataset.model))).sort(),ids);
+    }
+    await expectCatalog(catalogs.codex);
+    await screen('source-detail');
+    const sol=page.locator('#agent-model-options [data-model="gpt-6.2-sol[effort=medium]"]');
+    const astra=page.locator('#agent-model-options [data-model="gpt-6.3-astra[effort=max]"]');
+    assert.equal(await astra.getAttribute('aria-checked'),'false');
+    await sol.click();
+    await page.click('#agent-model-cancel');
+    await page.click('#api-models-open');
+    await expectCatalog(catalogs.codex);
+    assert.equal(await sol.getAttribute('aria-checked'),'true');
+    await sol.click();
+    await astra.click();
+    await page.click('#agent-model-save');
+    await screen('source-settings');
+    await dialog.locator('#api-key-harness').selectOption('pi',{force:true});
+    await dialog.getByRole('switch',{name:'Использовать ключ для удалённых задач'}).click();
+    await dialog.getByText('Сохранить',{exact:true}).click();
+    await openai.click();
+    assert.equal(await openai.getAttribute('aria-checked'),'false');
+    await openai.click();
+    for(const [name,options] of [['Google',catalogs.antigravity.filter(m=>m.model.startsWith('gemini-'))],['Anthropic',catalogs.claude]]){
+      await keys.getByRole('button',{name:'Настройки '+name+' API'}).click();
+      await page.click('#api-models-open');
+      await expectCatalog(options);
+      await page.click('#agent-model-cancel');
+      await dialog.getByText('Отмена',{exact:true}).click();
+    }
+    await page.click('#api-endpoint-add');
+    const name=dialog.getByLabel('Название',{exact:true});
+    assert.equal(await name.getAttribute('placeholder'),'Например, OpenRouter');
+    assert.equal(await name.inputValue(),'');
+    assert.equal(await key.getAttribute('placeholder'),'Если сервис требует ключ');
+    assert.equal(await dialog.getByRole('switch',{name:'Использовать подключение для удалённых задач'}).getAttribute('aria-checked'),'false');
+    await screen('source-add');
+    await name.fill('Studio');
+    await dialog.getByLabel('Адрес API').fill('https://example.com/v1');
+    await page.click('#api-models-open');
+    await page.fill('#agent-model-search','model');
+    await page.click('#agent-model-add');
+    await page.click('#agent-model-save');
+    await dialog.getByText('Сохранить',{exact:true}).click();
+    const studio=keys.getByRole('switch',{name:'Studio API'});
+    await studio.waitFor();
+    assert.equal(await studio.getAttribute('aria-checked'),'false');
+    assert.equal(await page.evaluate(()=>window.apiSources.choices({id:''}).some(([id])=>id.endsWith(':model'))),false);
+    await studio.click();
+    assert.equal(await studio.getAttribute('aria-checked'),'true');
+    assert.equal(await page.evaluate(()=>window.apiSources.choices({id:''}).some(([id])=>id.endsWith(':model'))),true);
+    assert.equal(await keys.getByRole('switch').count(),4);
+    await page.click('#models-local');
+    assert.equal(await keys.isVisible(),false);
+    await page.click('.am-settings-nav [data-tab=harness]');
+    await screen('harness');
+    await page.click('#settings-close');
+    await page.click('#task-new');
+    const picker=page.locator('#task-draft-model');
+    await page.waitForSelector('#task-draft-model option[value^="api-openai:"]',{state:'attached'});
+    const values=await picker.locator('option').allTextContents();
+    assert.equal(values.filter(name=>name.startsWith('Codex ')).length,2,values);
+    assert.equal(values.filter(name=>name.startsWith('OpenAI API ')).length,2,values);
+    assert.equal(await picker.locator('option[value="api-openai:gpt-6.3-astra[effort=max]"]').count(),1);
+    assert.equal(await picker.locator('option[value="api-openai:gpt-6.2-sol[effort=medium]"]').count(),0);
+    assert.equal(await picker.locator('option[value="codex:gpt-6.2-sol[effort=medium]"]').count(),1);
+    await page.click('[popovertarget="task-draft-model-menu"]');
+    await screen('picker');
+    await page.locator('#task-draft-model-menu [data-value="api-openai:gpt-6.3-astra[effort=max]"]').click();
+    await page.fill('#task-draft-text','example');
+    assert.equal(await page.locator('#task-draft-send').isDisabled(),true);
+    assert.equal(apiCalls.length,0);
+    assert.deepEqual(errors,[]);
+    console.log(engine,'API source picker passed');
+  } finally {await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

@@ -4,12 +4,7 @@
 const apiKeyPreview=document.currentScript?.hasAttribute('data-preview')===true;
 window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,askConfirm,postAPI,enhanceSelect,syncSelects,harnessLabels,show,refresh})=>{
   const preview=apiKeyPreview;
-  if(preview)show('agents');
-  const section=el('section',undefined,'am-agent-roster am-settings-roster');
-  section.id='api-keys-preview';
-  const title=el('h3',undefined,'am-settings-card-title am-local-roster-title');
-  title.append(el('span',tr('API-ключи')));
-  if(preview)title.append(el('span',tr('Предпросмотр'),'am-small am-muted'));
+  const section=$('api-endpoints-roster');
   const card=el('article',undefined,'am-card am-agent-card');
   const head=el('div',undefined,'am-agent-head');
   const details=el('div',undefined,'am-access-text');
@@ -17,7 +12,9 @@ window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,askConfirm,postAPI,enh
   heading.append(providerIcon('codex'),el('span','OpenAI'));
   const status=el('p',undefined,'am-access-note am-agent-version');
   status.setAttribute('aria-live','polite');
-  details.append(heading,status);
+  const hint=el('p',tr('Включите, чтобы оплачивать новые задачи Codex по API вместо подписки. Список моделей останется прежним.'),'am-access-note');
+  hint.id='openai-hint';
+  details.append(heading,hint,status);
   const controls=el('div',undefined,'am-agent-roster-actions');
   const button=(text,fn,cls)=>{
     const b=el('button',text,cls);
@@ -33,18 +30,19 @@ window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,askConfirm,postAPI,enh
     return b;
   };
   const power=toggle(tr('Использовать API OpenAI'),false,()=>{
-    if(!saved){edit(true);return;}
+    if(!saved){edit();return;}
     if(preview){enabled=!enabled;render();return;}
     update({action:'toggle',enabled:!enabled});
   });
-  const gear=iconButton(tr('Настройки API OpenAI'),[],false,()=>edit(false));
+  const gear=iconButton(tr('Настройки API OpenAI'),[],false,edit);
   gear.setAttribute('aria-haspopup','dialog');
   gear.replaceChildren($('settings-open').querySelector('svg').cloneNode(true));
+  power.setAttribute('aria-describedby',hint.id);
   controls.append(power,gear);
   head.append(details,controls);
   card.append(head);
-  section.append(title,card);
-  if(preview)$('agents').append(section);
+  card.dataset.source='api-openai';
+  $('api-endpoints-title').after(card);
 
   const dialog=el('dialog',undefined,'am-session-dialog');
   dialog.id='api-key-dialog';
@@ -118,11 +116,10 @@ window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,askConfirm,postAPI,enh
   },'am-danger');
   const save=button(tr('Сохранить'),()=>{
     if(!preview){
-      update({action:'save',remote_tasks:draft.remote,key:mask.value.trim(),enabled:enabled||activate,harness:harness.value});
+      update({action:'save',remote_tasks:draft.remote,key:mask.value.trim(),enabled,harness:harness.value});
       return;
     }
     saved=draft;
-    enabled=enabled||activate;
     dialog.close();
     render();
   },'am-primary');
@@ -132,7 +129,7 @@ window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,askConfirm,postAPI,enh
 
   enhanceSelect(harness);
   harness.addEventListener('change',()=>{draft.harness=harness.value;sync();});
-  let saved=null,enabled=false,draft,activate,revision='',pending=false,info={};
+  let saved=null,enabled=false,draft,revision='',pending=false,info={};
   function apply(result){
     info=result;
     revision=info.revision;
@@ -161,7 +158,7 @@ window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,askConfirm,postAPI,enh
       gear.disabled=!preview&&info.revision===undefined;
       power.disabled=gear.disabled;
       if(dialog.open){
-        save.textContent=activate?tr('Сохранить и включить'):tr('Сохранить');
+        save.textContent=tr('Сохранить');
         sync();
       }
     }
@@ -188,8 +185,7 @@ window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,askConfirm,postAPI,enh
       tr('Стороннему Harness нужен полный доступ к проекту.');
     save.disabled=pending||missing||(preview?!draft.example:!saved&&!mask.value.trim());
   }
-  function edit(turnOn){
-    activate=turnOn;
+  function edit(){
     failure.hidden=true;
     mask.value='';
     if(!preview){
@@ -200,7 +196,7 @@ window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,askConfirm,postAPI,enh
     }
     draft={harness:saved?.harness||'kotel',example:saved?.example||0,remote:!!saved?.remote};
     remove.hidden=!saved;
-    save.textContent=activate?tr('Сохранить и включить'):tr('Сохранить');
+    save.textContent=tr('Сохранить');
     sync();
     dialog.showModal();
     body.scrollTop=0;
@@ -210,8 +206,6 @@ window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,askConfirm,postAPI,enh
   else{
     power.disabled=gear.disabled=true;
     window.refreshAPIKeys=()=>{
-      if(!$('agents').querySelector('[data-agent-group=local]'))return;
-      if(!section.isConnected)$('agents').append(section);
       if(!dialog.open)update({action:'read'});
     };
   }

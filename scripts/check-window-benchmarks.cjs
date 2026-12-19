@@ -232,21 +232,25 @@ const errors = [];
       assert.equal(await page.locator('#agents').isVisible(),false);
       assert.equal(await page.locator('[data-screen=agents] [role=tablist]').count(),0);
       if(process.env.SCREENSHOT_DIR)await page.locator('#settings-dialog').screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-models-page.png')});
-      await page.locator('#local-harness-list button').first().waitFor();
-      const rows=await page.evaluate(()=>['local-engines-list','local-harness-list'].map(id=>{
-        const list=document.getElementById(id),row=list.lastElementChild;
-        const rect=row.getBoundingClientRect(),title=row.querySelector('.am-access-title').getBoundingClientRect();
-        const button=row.querySelector('button')?.getBoundingClientRect();
-        return {left:Math.round(title.x-rect.x),right:button?Math.round(rect.right-button.right):null,overflow:row.scrollWidth>row.clientWidth+1};
-      }));
-      const insets=await page.locator('.am-local-roster-title:visible').evaluateAll(titles=>titles.flatMap(title=>{
-        const right=title.getBoundingClientRect().right;
-        const header=Array.from(title.querySelectorAll('button')).at(-1).getBoundingClientRect();
-        return [...title.parentElement.querySelectorAll('.am-agent-roster-actions > :last-child')].filter(n=>n.offsetWidth).map(last=>{
-          const rect=last.getBoundingClientRect();
-          return {id:title.id,icon:last.classList.contains('am-card-icon'),x:rect.right,header:header.right,right,width:rect.width};
-        });
-      }));
+      const rows=[],insets=[];
+      for(const id of ['local-engines-list','local-harness-list']){
+        if(id==='local-harness-list')await page.click('.am-settings-nav [data-tab=harness]');
+        await page.locator('#'+id+' button').first().waitFor();
+        rows.push(await page.evaluate(id=>{
+          const list=document.getElementById(id),row=list.lastElementChild;
+          const rect=row.getBoundingClientRect(),title=row.querySelector('.am-access-title').getBoundingClientRect();
+          const button=row.querySelector('button')?.getBoundingClientRect();
+          return {left:Math.round(title.x-rect.x),right:button?Math.round(rect.right-button.right):null,overflow:row.scrollWidth>row.clientWidth+1};
+        },id));
+        insets.push(...await page.locator('.am-local-roster-title:visible').evaluateAll(titles=>titles.flatMap(title=>{
+          const right=title.getBoundingClientRect().right;
+          const header=Array.from(title.querySelectorAll('button')).at(-1).getBoundingClientRect();
+          return [...title.parentElement.querySelectorAll('.am-agent-roster-actions > :last-child')].filter(n=>n.offsetWidth).map(last=>{
+            const rect=last.getBoundingClientRect();
+            return {id:title.id,icon:last.classList.contains('am-card-icon'),x:rect.right,header:header.right,right,width:rect.width};
+          });
+        })));
+      }
       assert.deepEqual([...new Set(insets.filter(item=>item.icon).map(item=>item.id))].sort(),['local-engines-title','local-harness-title','local-models-title']);
       for(const {id,icon,x,header,right,width} of insets){
         if(icon){
@@ -254,6 +258,8 @@ const errors = [];
           assert.ok(Math.abs(x-header)<=1,id+' aligns the last button with the header');
         }else assert.ok(Math.abs(right-x-16)<=1,id+' keeps the switch inset');
       }
+      const builtIn=page.locator('#local-harness-list .am-setting-row').filter({hasText:'Kotel Harness'});
+      assert.equal(await builtIn.locator('.am-access-note').innerText(),'Установлен по умолчанию');
       assert.equal(rows[1].overflow,false);
       assert.equal(rows[1].left,rows[0].left);
       if(rows[0].right!==null)assert.equal(rows[1].right,rows[0].right);
@@ -366,8 +372,9 @@ const errors = [];
         const {top,bottom}=el.getBoundingClientRect();
         return {id:el.id,top,bottom};
       }));
-      assert.deepEqual(rows.map(row=>row.id),['local-endpoints-roster','local-engines-roster','local-harness-roster']);
-      assert.deepEqual(await page.locator('#local-agents-section > section > h3 > span:first-child').allTextContents(),['Модели','Движки','Harness']);
+      assert.deepEqual(rows.map(row=>row.id),['local-endpoints-roster','local-engines-roster']);
+      assert.deepEqual(await page.locator('#local-agents-section > section > h3 > span:first-child').allTextContents(),['Модели','Движки']);
+      assert.equal(await page.locator('[data-screen=harness] #local-harness-title').isVisible(),false);
       assert(rows.every((row,i)=>row.bottom>row.top&&(!i||row.top>=rows[i-1].bottom)));
     };
     await assertRosterOrder();
@@ -386,6 +393,7 @@ const errors = [];
     await page.setViewportSize(desktopSize);
     await page.click('#local-endpoint-add');
     const file=page.locator('#local-ep-model-path'),nameField=page.locator('#local-ep-name');
+    assert.equal(await nameField.getAttribute('placeholder'),'Например, Qwen3 4B');
     for(const [fileName,title] of [['/fixture/first.gguf','first'],['C:\\Models\\second.gguf','second'],['/fixture/third.gguf','Edited']]){
       if(title==='Edited')await nameField.fill('Edited');
       await file.fill(fileName);
@@ -393,14 +401,18 @@ const errors = [];
       assert.equal(await nameField.inputValue(),title);
     }
     await page.click('#local-endpoint-close');
-    await page.click('#local-endpoint-add');
-    await page.click('#local-ep-tab-remote');
+    await page.click('#models-api');
+    await page.click('#api-endpoint-add');
+    assert.equal(await nameField.getAttribute('placeholder'),'Например, OpenRouter');
+    assert.equal(await page.locator('#local-ep-load-row').isVisible(),false);
+    assert.equal(await page.locator('#local-ep-idle-row').isVisible(),false);
     await page.fill('#local-ep-model','api-model');
     assert.equal(await nameField.inputValue(),'api-model');
     await nameField.fill('Review');
     await page.fill('#local-ep-model','another-model');
     assert.equal(await nameField.inputValue(),'Review');
     await page.click('#local-endpoint-close');
+    await page.click('#models-local');
     const probe=page.locator('#local-endpoints-roster [aria-label="Проверить скорость и инструменты"]');
     const result=page.locator('#notice-cards [data-key^=probe-]');
     await probe.click();
@@ -460,10 +472,8 @@ const errors = [];
     if(process.env.SCREENSHOT_DIR)await page.locator('#local-endpoint-dialog').screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-idle.png')});
     await idleTrigger.click();
     await page.locator('#local-ep-idle-menu').getByText('15 минут простоя',{exact:true}).click();
-    await page.click('#local-ep-tab-remote');
-    assert.equal(await policyTrigger.isVisible(),false);
-    assert.equal(await idleTrigger.isVisible(),false);
-    await page.click('#local-ep-tab-managed');
+    assert.equal(await page.locator('#local-ep-tab-remote').count(),0);
+    assert.equal(await page.locator('#local-ep-remote-fields').isVisible(),false);
     assert.equal(await idleTrigger.innerText(),'15 минут простоя');
     await page.setViewportSize({width:900,height:550});
     const anchored=await page.locator('#local-endpoint-dialog').evaluate(dialog=>{
@@ -603,12 +613,14 @@ const errors = [];
     assert.equal(await page.evaluate(()=>window.appliedTheme),'dark');
     assert.equal(await page.inputValue('#notice-dismissal'),'automatic');
     await local();
+    await page.click('.am-settings-nav [data-tab=models]');
     await networkGear.click();
     assert.equal(await page.getAttribute('#local-ag-enabled','aria-checked'),'false');
     await page.click('#local-ag-enabled');
     await page.click('#local-ag-save');
     await agentForm.waitFor({state:'hidden'});
     assert.equal(savedAgent.disabled,false);
+    await page.click('.am-settings-nav [data-tab=harness]');
     const stopTransfer=page.locator('#local-harness-list button[aria-label*="Отменить"]');
     await stopTransfer.waitFor();
     const original=await stopTransfer.elementHandle();
@@ -617,7 +629,7 @@ const errors = [];
     await original.focus();
     const [refreshed]=await Promise.all([
       page.waitForResponse(r=>new URL(r.url()).pathname==='/api/local-agents' && !new URL(r.url()).search),
-      page.evaluate(()=>document.querySelector('.am-settings-nav [data-tab=models]').click())
+      page.evaluate(()=>document.querySelector('.am-settings-nav [data-tab=harness]').click())
     ]);
     await refreshed.finished();
     const rosterAtStart=rosterReads;
@@ -1341,8 +1353,8 @@ const errors = [];
     const gear=page.locator('#dataset-list [data-action=settings]');
     await gear.first().waitFor();
     const datasets=page.locator('#dataset-list');
-    assert.deepEqual(await page.locator('.am-settings-nav > [data-tab]').evaluateAll(tabs=>tabs.slice(-6).map(t=>t.dataset.tab)),
-      ['project','server','agents','models','permissions','datasets']);
+    assert.deepEqual(await page.locator('.am-settings-nav > [data-tab]').evaluateAll(tabs=>tabs.slice(-7).map(t=>t.dataset.tab)),
+      ['project','server','agents','models','harness','permissions','datasets']);
     assert.doesNotMatch(await datasets.innerText(),/[·•]/);
     assert.equal(await datasets.locator('#pack-hle').innerText(),'Установлен, 5a81a4c7');
     assert.match(await datasets.locator('#pack-gpqa').innerText(),/^Не установлен, 12345678, /);

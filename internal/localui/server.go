@@ -189,6 +189,9 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			}
 			if desktop.setupRoot != "" {
 				files["/api-keys.js"] = "api-keys.js"
+				if apiPreview {
+					files["/api-keys.js"] = "api-sources.js"
+				}
 			}
 			name, ok := files[r.URL.Path]
 			if !ok {
@@ -255,6 +258,19 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 		}
 		if r.URL.Path == taskFileRoute {
 			serveTaskFile(w, r, call, desktop.setupRoot)
+			return
+		}
+		// This client only needs public settings. Do not forward a browser
+		// payload to an older supervisor with the single-route billing policy.
+		if apiPreview && r.URL.Path == "/api/api-source-status" && r.Method == http.MethodGet {
+			ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+			defer cancel()
+			resp, err := call(ctx, control.Request{Cmd: "openai-settings", Payload: json.RawMessage(`{"action":"read"}`)})
+			if err != nil || !resp.OK {
+				http.Error(w, "settings unavailable", http.StatusServiceUnavailable)
+				return
+			}
+			writeJSON(w, map[string]any{"ok": true, "result": resp.Overview})
 			return
 		}
 		if r.URL.Path == "/api/openai-settings" && (desktop.setupRoot == "" || apiPreview) {

@@ -66,7 +66,7 @@ Kotel runs on Apple Silicon Macs with macOS 15 or later, and on x64 and ARM64 Wi
 1. [Download and start](docs/DOWNLOAD.md) the app on each computer.
 2. Create a project from the welcome screen. On each worker computer, use the same project name and choose its local folder.
 3. Open **Agents**. Install or find the CLI, sign in and confirm folder trust when prompted.
-4. In **Settings → Projects → MCP plugins**, connect Kotel for your coordinator. Open a new chat in that project folder and ask it to run `list_agents`.
+4. In **Settings → Projects → MCP plugins for the coordinator**, connect Kotel to the app you will use to assign tasks. Open a new chat in that project folder and ask it to run `list_agents`.
 5. For a network of computers, open **Settings → Network → My network** on the host and [invite each worker computer](docs/DOWNLOAD.md#connect-more-computers).
 
 ## Status

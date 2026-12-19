@@ -1746,12 +1746,12 @@ if (require.main === module) (async()=>{
       await settingsDialog.getByRole('heading',{name:'Общие',exact:true}).waitFor();
       const general=settingsDialog.locator('#settings-page');
       await general.waitFor();
-      assert.deepEqual(await settingsNav.locator(':scope > *').evaluateAll(items=>items.map(item=>item.dataset.tab||item.localName)),['settings','voice','speech','notifications','hr','project','server','agents','models','permissions','datasets','div']);
-      assert.deepEqual(await settingsNav.locator(':scope > hr').evaluate(line=>{
+      assert.deepEqual(await settingsNav.locator(':scope > *').evaluateAll(items=>items.map(item=>item.dataset.tab||item.localName)),['settings','voice','speech','notifications','hr','project','server','hr','agents','models','harness','permissions','hr','datasets','div']);
+      assert.deepEqual(await settingsNav.locator(':scope > hr').evaluateAll(lines=>lines.map(line=>{
         const bounds=line.getBoundingClientRect();
         const button=line.previousElementSibling.getBoundingClientRect();
         return [bounds.left-button.left,button.right-bounds.right,bounds.height];
-      }),[8,8,1]);
+      })),Array(3).fill([8,8,1]));
       assert.deepEqual(await general.evaluate(screen=>{
         const card=screen.querySelector('.am-card');
         return [getComputedStyle(screen).paddingTop,getComputedStyle(screen).paddingLeft,
@@ -1778,7 +1778,7 @@ if (require.main === module) (async()=>{
       const [screenX,screenY]=await topLeft(general);
       assert.deepEqual(firstContent,[screenX+16,screenY+16]);
       const sectionHeadings=settingsDialog.locator('.am-settings-views h2');
-      assert.equal(await sectionHeadings.count(),9);
+      assert.equal(await sectionHeadings.count(),10);
       assert(await sectionHeadings.evaluateAll(nodes=>nodes.every(node=>
         getComputedStyle(node).position==='absolute'&&getComputedStyle(node).clipPath==='inset(50%)')));
       for(const tab of ['voice','speech','notifications','permissions','datasets','settings']){
@@ -1859,9 +1859,14 @@ if (require.main === module) (async()=>{
         }),['16px','16px'],section);
         const height=selector=>screen.locator(selector).evaluate(node=>node.getBoundingClientRect().height);
         const firstHeading={server:'#computer-title',project:'#project-page-title',models:'#models-settings-title',agents:'#agents-settings-title'}[section];
-        const start={server:'[data-team-tabs=scope]',project:'.am-card',models:'#local-endpoints-roster',agents:'#agents'}[section];
+        const start={server:'[data-team-tabs=scope]',project:'.am-card',models:'.am-model-sources',agents:'#agents'}[section];
         assert.deepEqual(await topLeft(screen.locator(start).first()),firstContent,section);
         assert(await screen.locator(firstHeading).evaluate(node=>!node.closest('.am-card')),section);
+        if(section==='models'){
+          const tabs=await screen.locator('.am-model-sources').boundingBox();
+          const roster=await screen.locator('#local-endpoints-roster').boundingBox();
+          assert.equal(roster.y-tabs.y-tabs.height,16,'space below model tabs');
+        }
         if(section==='server'){
           const scope=await screen.locator('[data-team-tabs=scope]').boundingBox();
           assert.deepEqual(await topLeft(screen.locator('#computer-name')),[generalField[0],generalField[1]+scope.height+16],section);
@@ -1993,8 +1998,8 @@ if (require.main === module) (async()=>{
           for(const row of await rows.all()){
             await expectCentered(row.locator('.am-access-text'),row.locator('button'));
           }
-          const plugins=screen.getByRole('region',{name:'MCP-плагины',exact:true});
-          assert.equal(await plugins.getByRole('heading',{name:'MCP-плагины',exact:true}).count(),1);
+          const plugins=screen.getByRole('region',{name:'MCP-плагины для координатора',exact:true});
+          assert.equal(await plugins.getByRole('heading',{name:'MCP-плагины для координатора',exact:true}).count(),1);
           assert.equal(await plugins.locator('summary').count(),0);
           const sidebarFilter=await draftPage.locator('#project-select').inputValue();
           await select(draftPage,'project-settings-select','Инструменты');
@@ -3267,18 +3272,18 @@ if (require.main === module) (async()=>{
       const sectionsToggle=modal.getByRole('button',{name:'Разделы',exact:true});
       assert(await nav.isHidden());
       await sectionsToggle.click();
-      assert.deepEqual(await nav.locator(':scope > *').evaluateAll(items=>items.map(item=>item.dataset.tab||item.localName)),['settings','voice','notifications','hr','project','server','agents','models','permissions','datasets','div']);
-      assert.deepEqual(await nav.locator(':scope > hr').evaluate(line=>{
+      assert.deepEqual(await nav.locator(':scope > *').evaluateAll(items=>items.map(item=>item.dataset.tab||item.localName)),['settings','voice','notifications','hr','project','server','hr','agents','models','harness','permissions','hr','datasets','div']);
+      assert.deepEqual(await nav.locator(':scope > hr').evaluateAll(lines=>lines.map(line=>{
         const bounds=line.getBoundingClientRect();
         const navBounds=line.parentElement.getBoundingClientRect();
         const before=line.previousElementSibling.getBoundingClientRect();
         const after=line.nextElementSibling.getBoundingClientRect();
         return [bounds.left>navBounds.left,bounds.right<navBounds.right,bounds.top>=before.bottom,bounds.bottom<=after.top,bounds.height];
-      }),[true,true,true,true,1]);
+      })),Array(3).fill([true,true,true,true,1]));
       assert.deepEqual(await modal.locator('.am-settings-nav [data-tab] > svg').evaluateAll(icons=>icons.map(icon=>{
         const {width,height}=icon.getBoundingClientRect();
         return [width,height,icon.getAttribute('aria-hidden')];
-      })),Array(9).fill([16,16,'true']));
+      })),Array(10).fill([16,16,'true']));
       await modal.locator('[data-tab=server]').click();
       const name=modal.getByRole('textbox',{name:'Название компьютера',exact:true});
       const nameLabel=modal.locator('label[for=computer-name] > span');

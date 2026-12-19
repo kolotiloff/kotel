@@ -214,7 +214,7 @@
   }
 
   function clearRosterCards(roster) {
-    for (const old of Array.from(roster.querySelectorAll(':scope > .am-agent-card, :scope > .am-local-group-title'))) {
+    for (const old of Array.from(roster.querySelectorAll(':scope > .am-agent-card:not([data-source]), :scope > .am-local-group-title'))) {
       old.remove();
     }
   }
@@ -411,7 +411,7 @@
       title.textContent = h.name;
       const note = document.createElement('p');
       note.className = 'am-access-note';
-      const text = {builtin:'Обновляется вместе с Котлом', installed:'Установлен', not_installed:'При необходимости Котёл установит Node.js и npm для себя',
+      const text = {builtin:'Установлен по умолчанию', installed:'Установлен', not_installed:'При необходимости Котёл установит Node.js и npm для себя',
         current:'Последняя версия', newer:'Установленная версия новее', unknown:'Не удалось проверить обновления', available:'Доступно обновление'};
       note.textContent = (harnessBusy === 'check' && h.version && h.id !== 'kotel') ? tr('Проверяем обновления…') :
         tr(text[h.state] || '') + (h.version && h.state !== 'builtin' ? ' ' + h.version : '') + (h.state === 'available' ? ' → ' + h.latest_version : '');
@@ -462,7 +462,7 @@
   function appendModelDetails(container, heading, ep, details, local = false) {
     const note = document.createElement('p');
     note.className = 'am-access-note am-local-model-note';
-    const engine = bridge().engineLabel(ep.engine);
+    const engine = ep.mode === 'remote' ? 'API' : bridge().engineLabel(ep.engine);
     // Start prose in parentheses in lowercase, keeping RAM and VRAM intact.
     const placement = bridge().placementLabel(ep, local).replace(/^\p{Lu}(?=\p{Ll})/u, ch => ch.toLowerCase());
     const runtime = placement ? engine + ' (' + placement + ')' : engine;
@@ -491,7 +491,10 @@
       savingOrder = true;
       const b = bridge();
       try {
-        const res = await b.postAPI('/api/local-model-order', {computer, ids}, 6000);
+        // The store orders the whole inventory. Keep the other source in place.
+        let index = 0;
+        const order = computer ? ids : state.endpoints.map(ep => ep.mode === model.mode ? ids[index++] : ep.id);
+        const res = await b.postAPI('/api/local-model-order', {computer, ids:order}, 6000);
         // A roster read started before the save may still contain the old order.
         ++refreshGeneration;
         applyState(res.result);
@@ -506,16 +509,16 @@
       if (next) move(next.id, event.key === 'ArrowUp');
     });
     handle.addEventListener('dragstart', event => {
-      draggedModel = {computer, id:model.id};
+      draggedModel = {computer, id:model.id, mode:model.mode};
       event.dataTransfer.effectAllowed = 'move';
       event.dataTransfer.setData('text/plain', model.name || model.id);
     });
     handle.addEventListener('dragend', () => {
       draggedModel = null;
-      for (const row of $('local-endpoints-roster').querySelectorAll('[data-drop-edge]')) delete row.dataset.dropEdge;
+      for (const row of document.querySelectorAll('[data-drop-edge]')) delete row.dataset.dropEdge;
     });
     card.addEventListener('dragover', event => {
-      if (draggedModel?.computer !== computer || draggedModel.id === model.id) return;
+      if (draggedModel?.computer !== computer || (!computer && draggedModel.mode !== model.mode) || draggedModel.id === model.id) return;
       event.preventDefault();
       event.dataTransfer.dropEffect = 'move';
       const rect = card.getBoundingClientRect();
@@ -525,7 +528,7 @@
       if (!card.contains(event.relatedTarget)) delete card.dataset.dropEdge;
     });
     card.addEventListener('drop', event => {
-      if (draggedModel?.computer !== computer) return;
+      if (draggedModel?.computer !== computer || (!computer && draggedModel.mode !== model.mode)) return;
       event.preventDefault();
       const after = card.dataset.dropEdge === 'after';
       delete card.dataset.dropEdge;
@@ -542,11 +545,16 @@
     const epList = $('local-endpoints-roster');
     if (!epList) return;
 
-    const focusedModel = epList.querySelector('[data-endpoint] [draggable=true]:focus')?.closest('[data-endpoint]').dataset.endpoint;
+    const apiList = $('api-endpoints-roster');
+    const managed = state.endpoints.filter(ep => ep.mode === 'managed');
+    const external = state.endpoints.filter(ep => ep.mode !== 'managed');
+    const activeList = $('api-models-section').hidden ? epList : apiList;
+    const focusedModel = activeList.querySelector('[data-endpoint] [draggable=true]:focus')?.closest('[data-endpoint]').dataset.endpoint;
     clearRosterCards(epList);
+    clearRosterCards(apiList);
     const offline = state.saved_bindings.filter(saved =>
       !state.network_models.some(nm => networkID(nm) === saved.id) && !state.endpoints.some(ep => ep.id === saved.id));
-    if (!state.endpoints.length && !state.network_models.length && !offline.length) {
+    if (!managed.length && !state.network_models.length && !offline.length) {
       const card = document.createElement('article');
       card.className = 'am-card am-agent-card';
       const head = document.createElement('div');
@@ -555,12 +563,13 @@
       details.className = 'am-access-text';
       const note = document.createElement('p');
       note.className = 'am-access-note';
-      note.textContent = 'Моделей пока нет. Нажмите +, чтобы выбрать файл модели на этом компьютере или подключить внешний сервер.';
+      note.textContent = tr('Нажмите «+», чтобы выбрать файл модели.');
       details.append(note);
       head.append(details);
       card.append(head);
       epList.append(card);
-    } else {
+    }
+    {
       for (const ep of state.endpoints) {
         const isManaged = ep.mode === 'managed';
         const isBusy = busyEndpoints.has(ep.id) || ep.runtime_state === 'loading' || ep.runtime_state === 'unloading';
@@ -592,7 +601,7 @@
           parts.push(ep.base_url);
         }
         appendModelDetails(details, heading, ep, parts, true);
-        enableModelOrder(card, details, ep, state.endpoints);
+        enableModelOrder(card, details, ep, isManaged ? managed : external);
 
         const controls = document.createElement('div');
         controls.className = 'am-agent-roster-actions';
@@ -635,7 +644,7 @@
 
         head.append(details, controls);
         card.append(head);
-        epList.append(card);
+        (isManaged ? epList : apiList).append(card);
       }
       const byComputer = new Map();
       for (const nm of state.network_models) {
@@ -725,7 +734,7 @@
       }
     }
 
-    if (focusedModel) epList.querySelector(
+    if (focusedModel) activeList.querySelector(
       '[data-endpoint="' + CSS.escape(focusedModel) + '"] [draggable=true]')?.focus();
   }
 
@@ -875,21 +884,23 @@
     $('local-ep-load-note').hidden = !managed || policy === 'manual' || !saved?.auto_load_blocked || saved.runtime_state === 'loaded';
   }
 
+  function setAdvanced(expanded) {
+    const api = dialogMode === 'remote';
+    $('api-advanced').setAttribute('aria-expanded', String(expanded));
+    $('api-advanced').textContent = expanded ? tr('Скрыть дополнительные параметры') : tr('Дополнительно');
+    for (const id of ['local-ep-ctx','local-ep-levels','local-ep-share']) {
+      $(id).closest('.am-setting-row').hidden = api && !expanded;
+    }
+    $('api-tools').hidden = !api || !expanded;
+  }
+
   function setDialogMode(mode) {
     dialogMode = mode === 'remote' ? 'remote' : 'managed';
     const isManaged = dialogMode === 'managed';
     suggestName(isManaged ? fileBaseName($('local-ep-model-path').value.trim()) : $('local-ep-model').value.trim());
     syncLoadPolicy();
-    const tabManaged = $('local-ep-tab-managed');
-    const tabRemote = $('local-ep-tab-remote');
-    if (tabManaged) {
-      tabManaged.setAttribute('aria-selected', String(isManaged));
-      tabManaged.tabIndex = isManaged ? 0 : -1;
-    }
-    if (tabRemote) {
-      tabRemote.setAttribute('aria-selected', String(!isManaged));
-      tabRemote.tabIndex = isManaged ? -1 : 0;
-    }
+    $('api-advanced').hidden = isManaged;
+    setAdvanced(false);
     const managedFields = $('local-ep-managed-fields');
     const remoteFields = $('local-ep-remote-fields');
     if (managedFields) managedFields.hidden = !isManaged;
@@ -957,11 +968,21 @@
     input.value = suggestedName;
   }
 
-  function openEndpointDialog(ep) {
+  function syncKeyMask() {
+    const saved = state.endpoints.find(ep => ep.id === $('local-ep-id').value);
+    const same = saved?.has_api_key && saved.base_url === $('local-ep-url').value.trim().replace(/\/+$/, '');
+    $('local-ep-key').placeholder = same ? '••••••••••••' : tr('Если сервис требует ключ');
+    $('local-ep-key').classList.toggle('am-key-saved', !!same);
+  }
+
+  function openEndpointDialog(ep, mode = 'managed') {
     const dlg = $('local-endpoint-dialog');
     if (!dlg) return;
     syncEngineOptions();
-    $('local-endpoint-title').textContent = ep ? 'Настроить модель' : 'Добавить модель';
+    const api = ep ? ep.mode !== 'managed' : mode === 'remote';
+    $('local-endpoint-title').textContent = api ? (ep ? tr('Настроить подключение') : tr('Добавить подключение')) :
+      (ep ? tr('Настроить модель') : tr('Добавить модель'));
+    $('local-ep-name').placeholder = api ? tr('Например, OpenRouter') : tr('Например, Qwen3 4B');
     $('local-ep-id').value = ep ? ep.id : '';
     $('local-ep-launch-row').hidden = !ep?.id;
     suggestedName = fileBaseName(ep?.model_path) || ep?.model || '';
@@ -970,7 +991,7 @@
     $('local-ep-model-path').value = ep ? (ep.model_path || '') : '';
     $('local-ep-url').value = ep ? (ep.base_url || '') : '';
     $('local-ep-key').value = '';
-    $('local-ep-key').placeholder = ep && ep.has_api_key ? 'Ключ сохранён (введите новый для замены)' : 'Оставьте пустым для локального сервера';
+    syncKeyMask();
     $('local-ep-model').value = ep ? (ep.model || '') : '';
     $('local-ep-ctx').value = ep && ep.context_window ? String(ep.context_window) : '';
     const ctxNote = $('local-ep-ctx-note');
@@ -986,10 +1007,10 @@
     $('local-ep-levels').value = (ep?.reasoning_levels || '').split(',').join(', ');
     const shareSel = $('local-ep-share');
     if (shareSel) {
-      shareSel.value = ep ? (ep.share_scope || (ep.shared_with_network ? 'my_network' : 'local')) : 'my_network';
+      shareSel.value = ep ? (ep.share_scope || (ep.shared_with_network ? 'my_network' : 'local')) : (api ? 'local' : 'my_network');
     }
     $('local-ep-text-tools')?.setAttribute('aria-checked', String(Boolean(ep && ep.allow_text_tool_calls)));
-    setDialogMode(ep ? (ep.mode || (ep.model_path ? 'managed' : 'remote')) : 'managed');
+    setDialogMode(api ? 'remote' : 'managed');
     clearInvalid(dlg);
     bridge()?.syncSelects?.();
     dlg.showModal();
@@ -1088,7 +1109,7 @@
       }
       if (!ep.name) ep.name = fileBaseName(ep.model_path);
     } else {
-      if (!ep.base_url) {
+      if (!ep.base_url || !$('local-ep-url').checkValidity() || !/^https?:\/\//i.test(ep.base_url)) {
         markInvalid($('local-ep-url'));
         return;
       }
@@ -1214,8 +1235,11 @@
     $('local-engines-check-updates')?.addEventListener('click', checkEngineUpdates);
     $('local-endpoint-add')?.addEventListener('click', () => openEndpointDialog(null));
     $('local-endpoint-close')?.addEventListener('click', () => $('local-endpoint-dialog')?.close());
-    $('local-ep-tab-managed')?.addEventListener('click', () => setDialogMode('managed'));
-    $('local-ep-tab-remote')?.addEventListener('click', () => setDialogMode('remote'));
+    $('api-endpoint-add').addEventListener('click', () => window.apiSources ? window.apiSources.add() : openEndpointDialog(null, 'remote'));
+    $('api-advanced').addEventListener('click', event => setAdvanced(event.currentTarget.getAttribute('aria-expanded') !== 'true'));
+    $('local-endpoint-dialog').addEventListener('close', () => { $('local-ep-key').value = ''; });
+    $('local-ep-url').addEventListener('input', syncKeyMask);
+    document.querySelector('[data-tab="harness"]').addEventListener('click', () => refresh());
     $('local-ep-load')?.addEventListener('change', syncLoadPolicy);
     $('local-ep-model-pick')?.addEventListener('click', pickModelFile);
     $('local-ep-model')?.addEventListener('input', (ev) => suggestName(ev.target.value.trim()));

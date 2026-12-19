@@ -501,7 +501,7 @@ func TestOpenAISettingsDesktopOnly(t *testing.T) {
 				buildinfo.LocalDesktopPreview = "1"
 			}
 			h := newDesktopHandler(host, "fixture", func(_ context.Context, req control.Request) (control.Response, error) {
-				if mode != "desktop" || req.Cmd != "openai-settings" {
+				if mode == "web" || req.Cmd != "openai-settings" || (mode == "preview" && string(req.Payload) != `{"action":"read"}`) {
 					t.Fatal("unexpected settings request")
 				}
 				return control.Response{OK: true, Overview: json.RawMessage(`{"configured":true}`)}, nil
@@ -511,6 +511,15 @@ func TestOpenAISettingsDesktopOnly(t *testing.T) {
 			html := w.Body.String()
 			if strings.Contains(html, "/api-keys.js") != (mode != "web") || strings.Contains(html, `/api-keys.js" data-preview`) != (mode == "preview") {
 				t.Fatal("wrong script mode")
+			}
+			if mode == "preview" {
+				w = httptest.NewRecorder()
+				req := httptest.NewRequest("GET", "http://"+host+"/api/api-source-status", nil)
+				req.Header.Set("Authorization", "Bearer fixture")
+				h.ServeHTTP(w, req)
+				if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"configured":true`) {
+					t.Fatal("missing saved-key status")
+				}
 			}
 			for _, token := range []string{"wrong", "fixture"} {
 				w = httptest.NewRecorder()
