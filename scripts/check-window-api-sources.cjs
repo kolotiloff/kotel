@@ -53,6 +53,15 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await keys.getByRole('button',{name:'Настройки OpenAI API'}).click();
     const dialog=page.locator('#api-key-dialog');
     const key=dialog.locator('input[type=password]');
+    async function checkDividers(){
+      const rows=await dialog.locator('.am-setting-row:visible').evaluateAll(items=>items.map(item=>{
+        const style=getComputedStyle(item);
+        return [style.borderTopWidth,style.paddingTop];
+      }));
+      assert.deepEqual(rows[0],['0px','0px']);
+      assert.ok(rows.length>1&&rows.slice(1).every(([width])=>width==='1px'));
+    }
+    await checkDividers();
     assert.equal(await key.inputValue(),'');
     assert.equal(await key.getAttribute('placeholder'),'••••••••••••');
     assert.doesNotMatch(await dialog.innerText(),/Предпросмотр|Тестовый ключ|Подставить пример|Удалить ключ/);
@@ -94,12 +103,14 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await openai.click();
     for(const [name,options] of [['Google',catalogs.antigravity.filter(m=>m.model.startsWith('gemini-'))],['Anthropic',catalogs.claude]]){
       await keys.getByRole('button',{name:'Настройки '+name+' API'}).click();
+      await checkDividers();
       await page.click('#api-models-open');
       await expectCatalog(options);
       await page.click('#agent-model-cancel');
       await dialog.getByText('Отмена',{exact:true}).click();
     }
     await page.click('#api-endpoint-add');
+    await checkDividers();
     const name=dialog.getByLabel('Название',{exact:true});
     assert.equal(await name.getAttribute('placeholder'),'Например, OpenRouter');
     assert.equal(await name.inputValue(),'');

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-18 — T-524 — Place dividers between visible settings (WIP)
+
+Codex fixed the extra top line and gap when fields are hidden in [#414](https://github.com/kolotiloff/kotel/pull/414). Verified all three API providers, custom URLs and 53 first-row cases per browser in WebKit and Chromium. Added the API settings scenario to the window check suite. Icon proposals remain outside the app.
+
 ## 2026-12-18 — T-524 — Clear a saved key in the field (WIP)
 
 Codex localized the tab and list heading as “API-ключи” and “API keys” and removed the separate key delete button in [#414](https://github.com/kolotiloff/kotel/pull/414). Backspace clears the mask in one step. Saving a replacement takes priority over deletion. WebKit and Chromium tested editing, cancellation and deletion with fake settings. No real credentials were changed.
