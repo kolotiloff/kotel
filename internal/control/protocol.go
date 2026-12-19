@@ -212,7 +212,7 @@ func ServeDuringStartup(ln net.Listener, handler Handler, startup func(Request) 
 					return
 				}
 			}
-			if request.Cmd == "openai-settings" || request.Cmd == "cli-update-status" || request.Cmd == "wait-coordinator-event" || request.Cmd == "window-changes" || request.Cmd == "usage-stats" || request.Cmd == "benchmarks-shared" || request.Cmd == "shared-task-history" || request.Cmd == "shared-task-chat" || request.Cmd == "shared-task-note" || request.Cmd == "usage-export" || request.Cmd == "codex-composer-commands" || request.Cmd == "local-endpoint-probe" || request.Cmd == "local-endpoint-benchmark" || request.Cmd == "harness-install" || request.Cmd == "harness-remote-install" || request.Cmd == "local-model-remote-access" {
+			if request.Cmd == "openai-copy" || request.Cmd == "openai-settings" || request.Cmd == "cli-update-status" || request.Cmd == "wait-coordinator-event" || request.Cmd == "window-changes" || request.Cmd == "usage-stats" || request.Cmd == "benchmarks-shared" || request.Cmd == "shared-task-history" || request.Cmd == "shared-task-chat" || request.Cmd == "shared-task-note" || request.Cmd == "usage-export" || request.Cmd == "codex-composer-commands" || request.Cmd == "local-endpoint-probe" || request.Cmd == "local-endpoint-benchmark" || request.Cmd == "harness-install" || request.Cmd == "harness-remote-install" || request.Cmd == "local-model-remote-access" {
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
 				go func() {
@@ -1148,6 +1148,22 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 		"benchmarks-run-delete",
 		"benchmarks-run-report":
 		return dispatchBenchmark(ctx, handler, request)
+	case "openai-copy":
+		h, ok := handler.(interface {
+			RequestOpenAICopy(context.Context, json.RawMessage) (any, error)
+		})
+		if !ok {
+			return Response{Error: "unsupported"}
+		}
+		result, err := h.RequestOpenAICopy(ctx, request.Payload)
+		if err != nil {
+			return Response{Error: err.Error()}
+		}
+		raw, err := json.Marshal(result)
+		if err != nil {
+			return Response{Error: "invalid result"}
+		}
+		return Response{OK: true, Overview: raw}
 	case "openai-settings":
 		h, ok := handler.(interface {
 			ConfigureOpenAI(context.Context, json.RawMessage) (any, error)

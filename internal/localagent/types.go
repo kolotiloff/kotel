@@ -11,6 +11,11 @@ import (
 
 const CodexWorkspaceEndpoint = "workspace-codex-"
 
+// NativeEndpoint is distinct from the retired per-decision protocol.
+func NativeEndpoint(provider, network string) string {
+	return "native-agent-" + provider + "-" + network
+}
+
 // WorkspaceEndpoint binds the selected CLI and the current personal network.
 func WorkspaceEndpoint(provider, broker string) string {
 	return "workspace-" + provider + "-" + broker

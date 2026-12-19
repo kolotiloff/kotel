@@ -1,0 +1,56 @@
+package adapters
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"github.com/kolotiloff/agent-messenger/internal/modelcatalog"
+)
+
+const NativeTaskPrompt = "Call kotel_task.read_task first to receive the task. You are the sole agent for a remote project. Its files and commands are available only through kotel_task MCP tools. Use project-relative paths. Do not use host files, other tools, shell or subagents. Return your final answer directly. If the project tools are unavailable, stop."
+
+// The agent owns the full interaction. Its only project is on the paired
+// worker. Never inherit the project computer's CLI flags or local permissions.
+func NativeInvocation(provider, selector, dir, exe string) ([]string, error) {
+	model, effort, err := modelcatalog.Resolve(provider, selector)
+	if err != nil || model == "" || strings.HasPrefix(model, "-") {
+		return nil, errors.New("missing agent model")
+	}
+	var args []string
+	switch provider {
+	case "antigravity":
+		model, effort = splitAntigravityModelEffort(model, effort)
+		settings := `{"permissions":{"allow":["mcp(kotel_task/*)"],"deny":["read_file(*)","write_file(*)","command(*)","read_url(*)","execute_url(*)"]}}`
+		args = []string{"--output-format", "stream-json", "--disable-slash-commands", "--sandbox", "--settings", settings, "--model", model}
+	case "claude":
+		config, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{TaskServerName: map[string]any{"command": exe, "args": []string{"task-mcp", "--from-env"}}}})
+		args = []string{"--output-format", "stream-json", "--verbose", "--mcp-config", string(config), "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--settings", `{"disableAllHooks":true}`, "--disable-slash-commands", "--no-chrome", "--permission-mode", "dontAsk", "--allowedTools", "mcp__kotel_task__*", "--model", model}
+	case "codex":
+		args = []string{"exec", "--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check", "--json", "--sandbox", "read-only", "--disable", "shell_tool", "--disable", "multi_agent", "--disable", "hooks", "--disable", "apps", "-c", `web_search="disabled"`, "-c", "mcp_servers.kotel_task.command=" + strconv.Quote(exe), "-c", `mcp_servers.kotel_task.args=["task-mcp","--from-env"]`, "-c", `mcp_servers.kotel_task.env_vars=["AGENT_MESSENGER_TASK"]`, "-c", "mcp_servers.kotel_task.required=true", "--model", model}
+		if effort != "" {
+			args = append(args, "-c", "model_reasoning_effort="+strconv.Quote(effort))
+		}
+		return append(args, NativeTaskPrompt), nil
+	case "cursor":
+		cfg := filepath.Join(dir, ".cursor")
+		if err := os.Mkdir(cfg, 0700); err != nil {
+			return nil, err
+		}
+		for name, body := range map[string]string{"cli.json": `{"permissions":{"allow":["Mcp(kotel_task:*)"],"deny":["Read(**)","Write(**)","Shell(*)","Shell(**)","WebFetch(*)"]}}`, "sandbox.json": `{"readBoundary":"workspace"}`} {
+			if err := os.WriteFile(filepath.Join(cfg, name), []byte(body), 0600); err != nil {
+				return nil, err
+			}
+		}
+		return []string{"-p", "--output-format", "stream-json", "--sandbox", "enabled", "--trust", "--model", selector, NativeTaskPrompt}, nil
+	default:
+		return nil, errors.New("unsupported agent")
+	}
+	if effort != "" {
+		args = append(args, "--effort", effort)
+	}
+	return append(args, "-p", NativeTaskPrompt), nil
+}

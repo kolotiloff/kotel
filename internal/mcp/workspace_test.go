@@ -44,6 +44,9 @@ func TestWorkspaceCoordinatorRoute(t *testing.T) {
 }
 
 func simulatePersonalProviders(t *testing.T) {
+	native := cloudaccess.NativeProviders
+	cloudaccess.NativeProviders = nil
+	t.Cleanup(func() { cloudaccess.NativeProviders = native })
 	previous := cloudaccess.PersonalSplitProviders
 	cloudaccess.PersonalSplitProviders = []string{"codex", "cursor", "claude"}
 	t.Cleanup(func() { cloudaccess.PersonalSplitProviders = previous })

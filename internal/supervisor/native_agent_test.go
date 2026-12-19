@@ -1,0 +1,147 @@
+package supervisor
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kolotiloff/agent-messenger/internal/broker"
+	"github.com/kolotiloff/agent-messenger/internal/core"
+	"github.com/kolotiloff/agent-messenger/internal/localagent"
+)
+
+// The fake CLI receives a private MCP channel, never the project folder.
+const nativeScript = `#!/bin/sh
+exec python3 - <<'PY'
+import os, urllib.request, json
+url=os.environ['AGENT_MESSENGER_TASK'].split('native:',1)[1]
+def rpc(method, **params):
+    raw=json.dumps(dict(method=method,params=params,id=1)).encode()
+    with urllib.request.urlopen(url,raw,timeout=8) as f:
+        return json.load(f)['result']
+def call(name,**args):
+    return rpc('tools/call',name=name,arguments=args)
+assert call('read_file',path='source.txt')['isError']
+assert 'inspect' in call('read_task')['content'][0]['text']
+assert 'run_command' not in [t['name'] for t in rpc('tools/list')['tools']]
+assert call('run_command',command='true')['isError']
+assert 'original' in call('read_file',path='source.txt')['content'][0]['text']
+assert not call('write_file',path='answer.txt',content='done')['isError']
+assert not os.path.exists('answer.txt')
+if 'PROVIDER'=='antigravity':
+    print('{"event":"init","conversation_id":"00000000-0000-4000-8000-000000000001"}')
+    print('{"event":"result","result":{"conversation_id":"00000000-0000-4000-8000-000000000001","status":"SUCCESS","response":"official agent done"}}')
+    exit()
+if 'PROVIDER'!='codex':
+    print('{"type":"result","subtype":"success","is_error":false,"session_id":"00000000-0000-4000-8000-000000000001","result":"official agent done"}')
+    exit()
+print('{"type":"thread.started","thread_id":"00000000-0000-4000-8000-000000000001"}')
+print('{"type":"item.completed","item":{"type":"agent_message","text":"official agent done"}}')
+print('{"type":"turn.completed"}')
+PY
+`
+
+func TestNativePaired(t *testing.T) {
+	for _, provider := range []string{"codex", "claude", "antigravity", "cursor"} {
+		t.Run(provider, func(t *testing.T) { testNativePaired(t, provider) })
+	}
+}
+func testNativePaired(t *testing.T, provider string) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX CLI fixture")
+	}
+	t.Setenv("HOME", t.TempDir())
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	defer cancel()
+	a, b := pairedModelComputers(t, ctx)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	model := fixtureWorkspaceHost(t, b, provider, strings.ReplaceAll(nativeScript, "PROVIDER", provider))
+	must(a.store.RemoveComputerAgent("codex"))
+	must(b.store.SetShareWorkspaceAgent(provider, true))
+	b.server.ReportPresence(ctx)
+	peers := a.server.Status().Peers
+	if len(peers) != 1 || !peers[0].Ready.NativeTools || len(peers[0].Agents) != 1 || !peers[0].Agents[0].SplitWorkspace {
+		t.Fatalf("missing native permission %+v", peers)
+	}
+	id, err := a.OwnerStartWithAgentHost(core.StartTaskRequest{Project: "Game", ByOwner: true, Text: "inspect", Provider: provider, Model: model, OpID: "native", AgentComputer: peers[0].ID, Access: "standard"})
+	must(err)
+	snap, err := a.store.LocalTaskLaunchSettings(id)
+	must(err)
+	peer, endpoint, ok := localagent.ParseNetworkEndpointID(snap.Endpoint.ID)
+	if !ok || peer != peers[0].ID {
+		t.Fatal("endpoint")
+	}
+	url, token, err := a.EnsureModelProxyLoopback()
+	must(err)
+	defer a.closeModelProxy()
+	done := make(chan struct{})
+	go func() { defer close(done); b.runModelProxyHost(ctx) }()
+	defer func() { cancel(); <-done }()
+	snap.Endpoint.BaseURL = url + "/proxy/" + peer + "/" + endpoint
+	snap.Endpoint.APIKey = token
+	dir := filepath.Join(a.root, "game")
+	must(os.MkdirAll(dir, 0700))
+	must(os.WriteFile(filepath.Join(dir, "source.txt"), []byte("original"), 0600))
+	opts := localagent.RunOptions{Snapshot: snap, Workspace: dir, OwnerChat: true, InitialUser: "inspect", JournalPath: filepath.Join(a.root, "native.jsonl")}
+	result, err := localagent.Run(ctx, opts)
+	must(err)
+	data, err := os.ReadFile(filepath.Join(dir, "answer.txt"))
+	must(err)
+	if !result.Completed || result.FinalText != "official agent done" || result.Steps != 2 || string(data) != "done" {
+		t.Fatal(result)
+	}
+	must(b.store.SetShareWorkspaceAgent(provider, false))
+	opts.JournalPath = filepath.Join(a.root, "revoked.jsonl")
+	if _, err = localagent.Run(ctx, opts); err == nil {
+		t.Fatal("revoked agent started")
+	}
+}
+
+func TestNetworkOnlyPresence(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	s, _ := netComputer(t, ctx, "project")
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	peer := core.NetPeer{ID: "host", Name: "MacBook", Host: true, Age: 1, Ready: &core.NetReady{SharedModels: []broker.PresenceLocalModel{
+		{ID: "ep-mac", Model: "Qwen3", Name: "Qwen 3", Mode: "managed", State: "unloaded", ShareScope: "my_network"},
+		{ID: "ep-secret", Model: "Internal", Name: "Private", Mode: "managed", State: "loaded", ShareScope: "local"},
+	}}}
+	must(s.store.SetNetwork("personal", "dev-b", []core.NetPeer{peer}))
+	presence, err := s.presence()
+	must(err)
+	if len(presence.LocalAgents) != 1 || presence.LocalAgents[0].NetworkEndpoint != "net:host:ep-mac" || presence.LocalAgents[0].Harness != "kotel" {
+		t.Fatal("missing or private binding", presence.LocalAgents)
+	}
+	found := false
+	for _, a := range presence.Agents {
+		if a.Agent == "local" && a.DefaultAccess == "full" && len(a.Models) == 1 && a.Models[0] == presence.LocalAgents[0].ID {
+			found = true
+		}
+	}
+	if !found || !s.store.LocalWorkerMissing() {
+		t.Fatal("implicit worker registration")
+	}
+	exe, err := os.Executable()
+	must(err)
+	must(s.store.SetComputerAgent("local", exe, "", "worker"))
+	must(s.store.SetAgentPaused("local", true))
+	presence, err = s.presence()
+	must(err)
+	if len(presence.LocalAgents) > 0 {
+		t.Fatal("paused worker offered a network model")
+	}
+}

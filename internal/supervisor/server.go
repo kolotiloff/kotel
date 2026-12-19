@@ -179,6 +179,23 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 		if err := s.store.SetNetAccept(in.On); err != nil {
 			return nil, err
 		}
+	case "share_team_models", "share_team_api":
+		n, ok := s.server.Network()
+		if !ok {
+			return nil, broker.ErrNetworkChanged
+		}
+		ch, e := s.server.TeamChannel(ctx, n)
+		if e != nil || ch.Self != in.Revision {
+			return nil, broker.ErrNetworkChanged
+		}
+		mode := localagent.EndpointModeManaged
+		if action == "share_team_api" {
+			mode = localagent.EndpointModeRemote
+		}
+		if err := s.store.SetModelSharing(ch.Self, mode, in.On); err != nil {
+			return nil, err
+		}
+		s.notifyEndpointChange()
 	case "share_team_agents":
 		if in.On && !cloudaccess.TeamAgents() {
 			return nil, core.ErrRejected
@@ -317,19 +334,18 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 		}
 		shares[provider] = shared
 	}
-	// Presence visits every project. A status poll needs that scan only
-	// when this computer can offer a workspace agent.
-	if accept && len(shares) > 0 {
-		if agents, _, err := s.store.Presence(); err == nil {
-			for _, a := range agents {
-				if shares[a.Agent] {
-					_, own[a.Agent] = s.workspaceLauncher(a)
-				}
+	if accept {
+		for provider, shared := range shares {
+			if !shared {
+				continue
+			}
+			if agent, e := s.store.WorkspacePresence(provider); e == nil {
+				_, own[provider] = s.workspaceLauncher(agent)
 			}
 		}
 	}
 	cat := s.store.TeamCatalog()
-	return serverView{PersonalCloud: len(shares) > 0, TeamAssignments: cloudaccess.TeamAssignments(), TeamCloud: cloudaccess.TeamAgents(), TaskListError: s.taskListProblem(), TeamSourceID: cat.Channel.Self, TeamSources: cat.Sources, ShareTeamAgents: s.store.ShareTeamCloud(cat.Channel.Self), SharedAgents: shares, OwnAgents: own, OwnCodex: own["codex"], ShareCodex: shares["codex"], PairedTeam: paired, Team: team, Status: st, NetFullAccess: full, Updates: updates, UpdateCancellations: cancellations, AutoUpdate: auto, AutoUpdateSupported: s.autoUpdateSupported()}, nil
+	return serverView{ModelSharing: s.store.ModelSharing(cat.Channel.Self), PersonalCloud: len(shares) > 0, TeamAssignments: cloudaccess.TeamAssignments(), TeamCloud: cloudaccess.TeamAgents(), TaskListError: s.taskListProblem(), TeamSourceID: cat.Channel.Self, TeamSources: cat.Sources, ShareTeamAgents: s.store.ShareTeamCloud(cat.Channel.Self), SharedAgents: shares, OwnAgents: own, OwnCodex: own["codex"], ShareCodex: shares["codex"], PairedTeam: paired, Team: team, Status: st, NetFullAccess: full, Updates: updates, UpdateCancellations: cancellations, AutoUpdate: auto, AutoUpdateSupported: s.autoUpdateSupported()}, nil
 }
 
 // presence describes this computer's agents for its network: the agent
@@ -344,11 +360,19 @@ func (s *Supervisor) presence() (broker.Presence, error) {
 		p.UpdatePending, p.UpdateRequestID = true, pending.ID
 		p.UpdateInstalling = s.updateBusy()
 	}
+	networkFull, err := s.store.NetFullAccess()
+	if err != nil {
+		return broker.Presence{}, err
+	}
 	for _, a := range agents {
 		if core.IsAgentCLI(a.Agent) && resolveCLIPath(a.CLI) == "" {
 			continue
 		}
 		pa := broker.PresenceAgent{Agent: a.Agent, Running: a.Running, Waiting: a.Waiting, Authenticated: s.agentAuthentication.confirmed(a, time.Now())}
+		pa.DefaultAccess = "standard"
+		if networkFull && a.FullAccess {
+			pa.DefaultAccess = "full"
+		}
 		if pa.Authenticated {
 			_, pa.SplitWorkspace = s.workspaceLauncher(a)
 		}
@@ -426,20 +450,7 @@ func (s *Supervisor) presence() (broker.Presence, error) {
 		}
 		installed := apiHarnesses[1:]
 		addPairedHarnesses(&p, localAgents, installed)
-		for _, provider := range p.Agents {
-			if provider.Agent != "local" || len(p.LocalAgents) >= 32 {
-				continue
-			}
-			if peers, err := s.store.NetPeers(); err == nil {
-				for _, snap := range core.NetworkHarnessChoices(peers, s.store.TeamCatalog(), localAgents, installed) {
-					if len(p.LocalAgents) >= 32 {
-						break
-					}
-					a := snap.Agent
-					p.LocalAgents = append(p.LocalAgents, broker.PresenceLocalAgent{ID: a.ID, Name: a.Harness, Model: a.Model, Endpoint: a.Name, NetworkEndpoint: a.EndpointID, Harness: a.Harness})
-				}
-			}
-		}
+		s.addNetworkHarnesses(&p, localAgents, installed, networkFull)
 	}
 	// A computer that joined before its window kept the joining name takes
 	// it now, instead of reporting the system's name over it (D-061).
@@ -482,7 +493,7 @@ func (s *Supervisor) presence() (broker.Presence, error) {
 		if projects, err := s.store.Projects(); err == nil {
 			launcher, canLaunch := s.currentLauncher().(TaskLauncher)
 			ready := &broker.PresenceReady{
-				WorkspaceTools: len(cloudaccess.PersonalProviders()) > 0, Accept: accept, Projects: []string{},
+				NativeTools: len(cloudaccess.NativeProviders) > 0, WorkspaceTools: len(cloudaccess.PersonalProviders()) > 0, Accept: accept, Projects: []string{},
 				LauncherDisabled: !canLaunch || !launcher.TasksEnabled(), SharedHistory: true, SharedReports: true,
 			}
 			for _, pr := range projects {
@@ -525,6 +536,7 @@ func clipName(name string) string {
 // serverView is the «Сервер» tab: the network status and this computer's
 // settings for other computers' tasks.
 type serverView struct {
+	ModelSharing    core.ModelSharing   `json:"team_model_sharing"`
 	TeamAssignments bool                `json:"team_assignments_enabled,omitempty"`
 	PersonalCloud   bool                `json:"personal_cloud_enabled,omitempty"`
 	TeamCloud       bool                `json:"team_cloud_enabled,omitempty"`
@@ -581,6 +593,43 @@ func addPairedHarnesses(p *broker.Presence, agents []localagent.AgentConfig, ins
 				}
 				break
 			}
+		}
+	}
+}
+
+// Publish available network bindings even on a project PC with no local
+// engine, model or saved worker. The selector is verified again on receipt.
+func (s *Supervisor) addNetworkHarnesses(p *broker.Presence, saved []localagent.AgentConfig, installed []string, networkFull bool) {
+	if len(p.LocalAgents) >= 32 {
+		return
+	}
+	idx := slices.IndexFunc(p.Agents, func(a broker.PresenceAgent) bool { return a.Agent == "local" })
+	if idx < 0 {
+		if !s.store.LocalWorkerMissing() {
+			return
+		}
+		installed = nil
+	}
+	peers, err := s.store.NetPeers()
+	if err != nil {
+		return
+	}
+	for _, snap := range core.NetworkHarnessChoices(peers, s.store.TeamCatalog(), saved, installed) {
+		if len(p.LocalAgents) >= 32 {
+			break
+		}
+		if idx < 0 {
+			idx = len(p.Agents)
+			mode := "standard"
+			if networkFull {
+				mode = "full"
+			}
+			p.Agents = append(p.Agents, broker.PresenceAgent{Agent: "local", DefaultAccess: mode})
+		}
+		a := snap.Agent
+		p.LocalAgents = append(p.LocalAgents, broker.PresenceLocalAgent{ID: a.ID, Name: a.Harness, Model: a.Model, Endpoint: a.Name, NetworkEndpoint: a.EndpointID, Harness: a.Harness})
+		if len(p.Agents[idx].Models) < core.MaxAgentModels {
+			p.Agents[idx].Models = append(p.Agents[idx].Models, a.ID)
 		}
 	}
 }

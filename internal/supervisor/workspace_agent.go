@@ -28,7 +28,7 @@ func (s *Supervisor) workspaceLauncher(agent core.AgentPresence) ([]string, bool
 }
 
 func (s *Supervisor) scopedLauncher(agent core.AgentPresence, team string) ([]string, bool) {
-	if !cloudaccess.Split(agent.Agent, team != "") || !core.IsAgentCLI(agent.Agent) {
+	if !cloudaccess.Workspace(agent.Agent, team != "") || !core.IsAgentCLI(agent.Agent) {
 		return nil, false
 	}
 	if l := agent.Limit; l != nil && l.State == "exhausted" {
@@ -72,6 +72,10 @@ func (s *Supervisor) scopedLauncher(agent core.AgentPresence, team string) ([]st
 func (s *Supervisor) handleWorkspaceStep(ctx context.Context, n broker.Network, job broker.ModelProxyJob, fail func(int, string), team, route string) {
 	var req localagent.ChatRequest
 	provider := workspaceProvider(job.EndpointID, route)
+	if !cloudaccess.Split(provider, team != "") {
+		fail(403, "Доступ к агенту закрыт")
+		return
+	}
 	if job.FromPeer == "" || job.FromPeer == n.Self || provider == "" || job.Method != http.MethodPost || job.Subpath != "/chat/completions" || json.Unmarshal(job.Body, &req) != nil || len(req.Messages) == 0 || req.Model == "" {
 		fail(400, "Запрос к сетевому агенту отклонён")
 		return

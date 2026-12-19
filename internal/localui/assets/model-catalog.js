@@ -22,7 +22,7 @@ window.modelCatalog=(()=>{
   }
 
   // Menu order is a presentation choice. Keep custom IDs and saved defaults intact.
-  const modelFamilies=['auto','composer','grok','luna','terra','sol','astra','haiku','sonnet','opus','fable','argon','hydrogen','carbon','neon'];
+  const modelFamilies=['auto','composer','grok','luna','terra','sol','astra','haiku','sonnet','opus','fable','argon','hydrogen','helium','carbon','neon'];
   const effortLevels=['','minimal','low','medium','high','xhigh','max','ultra'];
   const effortRank=id=>effortLevels.indexOf(id.toLowerCase());
   const modelCollator=new Intl.Collator('en',{numeric:true});

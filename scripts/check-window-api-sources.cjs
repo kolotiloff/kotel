@@ -23,11 +23,11 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
         const provider=new URL(req.url()).searchParams.get('provider');
         return send({models:catalogs[provider],limit:12});
       }
-      if(p==='/api/openai-settings'||p==='/api/agent-models')apiCalls.push(p);
+      if(p==='/api/server-action'||p==='/api/openai-settings'||p==='/api/agent-models')apiCalls.push(p);
       if(p.startsWith('/api/'))return send({
         '/api/window':{project:'demo',folder:'/fixture',projects:[{name:'demo',folder:'/fixture'}],openai_models:{local:['gpt-6-luna[effort=high]','gpt-6.2-sol[effort=medium]']},agents:[{agent:'codex',cli:'/fixture/codex',models:['gpt-6-luna[effort=high]','gpt-6.2-sol[effort=medium]']},{agent:'antigravity',models:['Gemini 4 Neon']}],tasks:[],shared:[],tasks_enabled:true},
         '/api/discovery':{agents:[]},
-        '/api/server':{host:{addresses:[],devices:[]},member:{},peers:[{id:'pc',name:'Desktop'}]},
+        '/api/server':{host:{addresses:[],devices:[]},member:{device_id:'mac'},team_source_id:'ta-'+'b'.repeat(32),peers:[{id:'pc',name:'Desktop',age:0,ready:{accept:true,projects:['demo']}}]},
         '/api/sleep-mode':{mode:'off'},'/api/task-metadata-notices':{ok:true,result:[]}
       }[p]||{ok:true});
       if(p==='/'){
@@ -188,6 +188,13 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     assert.equal(await keys.isVisible(),false);
     await page.click('.am-settings-nav [data-tab=harness]');
     await screen('harness');
+    await page.click('.am-settings-nav [data-tab=permissions]');
+    assert.equal(await page.locator('#permissions-network').count(),0);
+    assert.equal(await page.locator('#team-local-toggle').isDisabled(),true);
+    assert.equal(await page.locator('#team-api-toggle').isDisabled(),true);
+    assert.equal(await page.locator('#team-sharing-status').isVisible(),false);
+    assert.match(await page.locator('#team-api-toggle').locator('..').getAttribute('title'),/Фоновый клиент/);
+    await screen('permissions');
     await page.click('#settings-close');
     await page.click('#task-new');
     const picker=page.locator('#task-draft-model');
@@ -203,6 +210,29 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await page.locator('#task-draft-model-menu [data-value="api-openai:gpt-6.3-astra[effort=max]"]').click();
     await page.fill('#task-draft-text','example');
     assert.equal(await page.locator('#task-draft-send').isDisabled(),true);
+    await page.locator('#task-draft-computer').selectOption('pc',{force:true,timeout:2000});
+    await page.evaluate(()=>{
+      const ep={mode:'managed',state:'unloaded',share_scope:'my_network',online:true};
+      const host={...ep,computer:'pc1',computer_name:'PC-1'};
+      window.__kotelLocalAPI.setLocalAgentNames([],[
+        {...ep,id:'ep-mac',name:'Qwen 3',runtime_state:'unloaded'}
+      ],[
+        {...host,id:'ep-q4',name:'Qwen 4'},
+        {...host,id:'ep-manual',name:'Manual',auto_load_blocked:true},
+        {...host,id:'ep-private',name:'Private',share_scope:'local'},
+        {...host,id:'ep-team',name:'Team',computer:'ta-'+'a'.repeat(32),share_scope:'all'}
+      ],[{id:'kotel',version:'1'}]);
+    });
+    const missing=picker.locator('option[value^="unavailable:"]');
+    assert.deepEqual(await missing.evaluateAll(rows=>rows.map(row=>[row.localRoute.title,row.disabled])),[['Qwen 3',true],['Qwen 4',true]]);
+    await page.click('[popovertarget="task-draft-model-menu"]');
+    assert.equal(await page.locator('#task-draft-model-source option[value="pc1"]').count(),1);
+    await page.keyboard.press('Escape');
+    const remote=picker.locator('option').filter({hasText:'Antigravity'}).first();
+    await remote.waitFor({state:'attached'});
+    await picker.selectOption(await remote.getAttribute('value'),{force:true,timeout:2000});
+    assert.equal(await page.locator('#task-draft-send').isDisabled(),true);
+    await page.keyboard.press('Enter');
     assert.equal(apiCalls.length,0);
     assert.deepEqual(errors,[]);
     console.log(engine,'API source picker passed');

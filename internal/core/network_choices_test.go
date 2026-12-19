@@ -84,3 +84,50 @@ func TestNetworkHarnessChoices(t *testing.T) {
 		t.Fatal(c)
 	}
 }
+
+func TestNetworkOnlyProjectWorker(t *testing.T) {
+	p := newNetPair(t)
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := broker.PresenceLocalModel{ID: "ep-pc1", Model: "Qwen4", Name: "Qwen 4", Mode: "managed", State: "unloaded", ShareScope: "my_network"}
+	agent := NetPeer{ID: "dev-c", Name: "PC-1", Age: 1, Ready: &NetReady{SharedModels: []broker.PresenceLocalModel{m}}}
+	owner := NetPeer{ID: HostPeerID, Name: "MacBook", Host: true, Age: 1}
+	worker := NetPeer{ID: "dev-b", Name: "PC-2", Age: 1, Version: "1.0.44", Ready: &NetReady{Projects: []string{"Game"}, Accept: true}, Agents: []NetAgent{{Agent: "local"}}}
+	must(p.b.st.SetNetwork(testBroker, worker.ID, []NetPeer{owner, agent}))
+	must(p.a.st.SetNetwork(testBroker, HostPeerID, []NetPeer{worker, agent}))
+	if !p.b.st.LocalWorkerMissing() {
+		t.Fatal("expected a clean project computer")
+	}
+	opts := NetworkHarnessChoices([]NetPeer{agent}, TeamCatalog{}, nil, []string{"pi"})
+	if len(opts) != 2 {
+		t.Fatal("on-demand choices", len(opts))
+	}
+	id, _, err := p.a.st.StartTask(StartTaskRequest{Project: "Game", OpID: "third-local", Computer: worker.ID, Provider: "local", Model: opts[0].Agent.ID, Text: "inspect", Access: "full"})
+	must(err)
+	p.carry(t, true)
+	mirror := p.mirror(t, id)
+	snap, err := p.b.st.LocalTaskLaunchSettings(mirror.ID)
+	must(err)
+	if snap.Endpoint.Computer != agent.ID || snap.Agent.Harness != "kotel" || snap.EffectiveModel() != "Qwen4" || !mirror.FullAccess || !p.b.st.LocalWorkerMissing() {
+		t.Fatal("unexpected network binding or permissions")
+	}
+	run := p.b.launch(t, mirror.ID, "local-worker-on-demand")
+	p.b.dispose(t, run, DispositionReport, "done")
+	_, err = p.b.st.FinishTaskRun(run.ID, cleanExit)
+	must(err)
+	reject := func(selector string) {
+		t.Helper()
+		if _, _, e := p.b.st.StartTask(StartTaskRequest{Project: "Game", OpID: "refused", Provider: "local", Model: selector, Text: "inspect"}); e == nil {
+			t.Fatal("unavailable selector accepted")
+		}
+	}
+	reject(opts[1].Agent.ID)
+	reject("la-run-net-unknown")
+	agent.Ready.SharedModels[0].AutoLoadBlocked = true
+	must(p.b.st.SetNetwork(testBroker, worker.ID, []NetPeer{owner, agent}))
+	reject(opts[0].Agent.ID)
+}

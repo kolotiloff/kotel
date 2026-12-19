@@ -17,6 +17,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     let cli=original,missing=false,reads=0,agent={provider:'codex',action:'install',id:'initial',state:'connected',cli};
     let removal=null;
     const apiCalls=[],endpointSaves=[];
+    let copy='cancel-copy';
     const endpoint={id:'fixture',name:'Fixture',mode:'remote',base_url:'https://example.org/v1',has_api_key:true};
     const settings={revision:'',configured:false,enabled:false,available:{local:['kotel','pi'],pc:['kotel']}};
 
@@ -33,6 +34,8 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       if(p==='/api/openai-settings'){
         const payload=req.postDataJSON();
         apiCalls.push(payload);
+        if(payload.action==='copy-pending')return send({ok:true,result:{token:'one-'+copy,name:'Test PC',peer:'id-1'}});
+        if(payload.action==='copy-decision')copy=payload.approve?'':'allow-copy';
         if(payload.action==='save')Object.assign(settings,{revision:'one',configured:true,enabled:payload.enabled,remote_tasks:payload.remote_tasks,harness:payload.harness});
         if(payload.action==='delete')Object.assign(settings,{configured:false,enabled:false});
         if(payload.action==='toggle')settings.enabled=payload.enabled;
@@ -63,7 +66,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
         return send({ok:true,check:{version:{state:'reported',value:old?'1.0.0':'2.0.0'},authentication:{state:old?'authenticated':'not_authenticated'}}});
       }
       if(p.startsWith('/api/'))return send({
-        '/api/window':{project:'',projects:[],agents:[{agent:'codex',cli,cli_missing:missing,paused:true}],tasks:[],shared:[],tasks_enabled:true},
+        '/api/window':{openai_copy:copy,project:'',projects:[],agents:[{agent:'codex',cli,cli_missing:missing,paused:true}],tasks:[],shared:[],tasks_enabled:true},
         '/api/discovery':{agents:[missing?{provider:'codex',state:'not_found'}:{provider:'codex',state:'candidate_found',cli}]},
         '/api/server':{host:{addresses:[],devices:[]},member:{},peers:[{id:'pc',name:'Desktop'}]},
         '/api/sleep-mode':{mode:'off'},'/api/task-metadata-notices':{ok:true,result:[]}
@@ -77,6 +80,19 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     });
     await page.goto('http://127.0.0.1:43283/#fixture');
     await page.locator('#boot-cover').waitFor({state:'hidden'});
+    const approval=page.locator('#openai-copy-dialog');
+    await approval.waitFor();
+    assert.match(await approval.innerText(),/Test PC/);
+    assert.match(await approval.innerText(),/оплачиваться/);
+    const decision=()=>page.waitForResponse(r=>r.url().endsWith('/api/openai-settings')&&r.request().postDataJSON().action==='copy-decision');
+    await Promise.all([decision(),page.keyboard.press('Escape')]);
+    await approval.waitFor();
+    await Promise.all([decision(),approval.getByRole('button',{name:'Скопировать и включить'}).click()]);
+    await approval.waitFor({state:'hidden'});
+    assert.deepEqual(apiCalls.filter(a=>a.action==='copy-decision'),[
+      {action:'copy-decision',id:'cancel-copy',token:'one-cancel-copy',approve:false},
+      {action:'copy-decision',id:'allow-copy',token:'one-allow-copy',approve:true}
+    ]);
     await page.click('#settings-open');
     await page.click('.am-settings-nav [data-tab=agents]');
     assert.equal(await page.locator('#api-endpoints-roster').isVisible(),false);

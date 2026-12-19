@@ -22,6 +22,7 @@ import (
 )
 
 type modelProxyState struct {
+	native  map[nativeID]*nativeSession
 	mu      sync.Mutex
 	srv     *http.Server
 	baseURL string
@@ -46,8 +47,10 @@ func (s *Supervisor) hasSharedLocalModels() bool {
 		return true
 	}
 	for _, provider := range workspaceProviders {
-		if shared, err := s.store.ShareWorkspaceAgent(provider); err == nil && shared {
-			return true
+		if a, err := s.store.WorkspacePresence(provider); err == nil && s.agentAuthentication.confirmed(a, time.Now()) {
+			if _, ok := s.workspaceLauncher(a); ok {
+				return true
+			}
 		}
 	}
 	eps, err := s.store.ListLocalEndpoints()
@@ -55,10 +58,7 @@ func (s *Supervisor) hasSharedLocalModels() bool {
 		return false
 	}
 	for _, ep := range eps {
-		if ep.Mode == localagent.EndpointModeNetworkProxy {
-			continue
-		}
-		if localagent.AllowsMyNetwork(ep.ShareScope) || localagent.AllowsTeam(ep.ShareScope) {
+		if ep.Mode == localagent.EndpointModeManaged || ep.Mode == localagent.EndpointModeRemote && localagent.AllowsMyNetwork(ep.ShareScope) {
 			return true
 		}
 	}
@@ -156,6 +156,14 @@ func (s *Supervisor) serveInference(ctx context.Context, n broker.Network, job b
 		_ = s.server.StreamModelProxyReply(reply, n, job.RequestID, 200, "application/json", bytes.NewReader(raw))
 		return
 	}
+	if strings.HasPrefix(job.EndpointID, "native-agent-") {
+		if team != "" || job.Method != http.MethodPost || job.Subpath != localagent.NativeTurnPath {
+			sendErr(403, "Только для своих компьютеров")
+			return
+		}
+		s.nativeExchange(ctx, n, job, sendErr)
+		return
+	}
 	if workspaceProvider(job.EndpointID, route) != "" {
 		s.handleWorkspaceStep(ctx, n, job, sendErr, team, route)
 		return
@@ -179,6 +187,7 @@ func (s *Supervisor) serveInference(ctx context.Context, n broker.Network, job b
 		sendErr(http.StatusNotFound, "локальная модель не найдена на этом компьютере")
 		return
 	}
+	ep.ShareScope = s.store.ModelSharing(team).Scope(ep.Mode, ep.ShareScope)
 	if team != "" {
 		if !teamModelRequest(ep, &job) {
 			sendErr(403, "Модель недоступна команде")
@@ -207,7 +216,7 @@ func (s *Supervisor) serveInference(ctx context.Context, n broker.Network, job b
 		defer release()
 		if team != "" {
 			current, ok, err := s.store.LocalEndpoint(ep.ID)
-			if err != nil || !ok || !localagent.AllowsTeam(current.ShareScope) || current.Model != ep.Model || current.ModelPath != ep.ModelPath {
+			if err != nil || !ok || !localagent.AllowsTeam(s.store.ModelSharing(team).Scope(current.Mode, current.ShareScope)) || current.Model != ep.Model || current.ModelPath != ep.ModelPath {
 				sendErr(403, "Модель недоступна команде")
 				return
 			}

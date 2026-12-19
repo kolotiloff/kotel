@@ -231,6 +231,10 @@ func beginTaskRunTx(machine, tx *sql.Tx, r *TaskRun, t *Task, reservation string
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
+		if errors.Is(err, sql.ErrNoRows) && t.Provider == "local" && strings.HasPrefix(t.Model, "la-run-net-") && t.CLI == "local-worker" {
+			full = 1
+			err = nil
+		}
 		if t.RequestedAccess == "standard" || (t.RequestedAccess != "" && errors.Is(err, sql.ErrNoRows)) {
 			full = 0
 			err = nil

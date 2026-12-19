@@ -49,9 +49,10 @@ var versionName = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$`)
 
 // PresenceAgent is one agent program of a computer.
 type PresenceAgent struct {
-	Agent   string `json:"agent"`
-	Running int    `json:"running"`
-	Waiting int    `json:"waiting_owner"`
+	DefaultAccess string `json:"default_access,omitempty"`
+	Agent         string `json:"agent"`
+	Running       int    `json:"running"`
+	Waiting       int    `json:"waiting_owner"`
 	// Models are the model names the owner listed for the agent (T-043).
 	// Left out when empty, so a host before preview.37 still accepts the
 	// report of a computer without a list.
@@ -127,17 +128,19 @@ func (l *PresenceLimit) extended() bool {
 }
 
 func (p *Presence) omitSplitWorkspace() bool {
-	omitted := p.Ready != nil && p.Ready.WorkspaceTools
+	omitted := p.Ready != nil && (p.Ready.WorkspaceTools || p.Ready.NativeTools)
 	if omitted {
 		ready := *p.Ready
 		ready.WorkspaceTools = false
+		ready.NativeTools = false
 		p.Ready = &ready
 	}
 	for _, a := range p.Agents {
-		if a.SplitWorkspace {
+		if a.SplitWorkspace || a.DefaultAccess != "" {
 			p.Agents = append([]PresenceAgent(nil), p.Agents...)
 			for i := range p.Agents {
 				p.Agents[i].SplitWorkspace = false
+				p.Agents[i].DefaultAccess = ""
 			}
 			return true
 		}
@@ -233,6 +236,7 @@ type PresenceReady struct {
 	APIHarnesses     []string     `json:"api_harnesses,omitempty"`
 	OpenAI           *OpenAIGrant `json:"openai,omitempty"`
 	Sand3D           bool         `json:"sand3d,omitempty"`
+	NativeTools      bool         `json:"native_tools,omitempty"`
 	WorkspaceTools   bool         `json:"workspace_tools,omitempty"`
 	Accept           bool         `json:"accept"`
 	Projects         []string     `json:"projects"`
@@ -512,7 +516,7 @@ func (p Presence) valid() bool {
 	}
 	seen := map[string]bool{}
 	for _, a := range p.Agents {
-		if !agentName.MatchString(a.Agent) || seen[a.Agent] || a.Running < 0 || a.Waiting < 0 || a.Running > maxAgentCount || a.Waiting > maxAgentCount {
+		if (a.DefaultAccess != "" && a.DefaultAccess != "standard" && a.DefaultAccess != "full") || !agentName.MatchString(a.Agent) || seen[a.Agent] || a.Running < 0 || a.Waiting < 0 || a.Running > maxAgentCount || a.Waiting > maxAgentCount {
 			return false
 		}
 		seen[a.Agent] = true

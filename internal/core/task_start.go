@@ -233,6 +233,25 @@ func prepareLocalTask(tx *sql.Tx, r StartTaskRequest, computer string, fromNetwo
 	var fullAccess int
 	var paused int
 	if err := tx.QueryRow(`SELECT cli_path,environment,profile,models,full_access,paused FROM computer_agents WHERE computer=? AND provider=?`, computer, r.Provider).Scan(&cfg.agent.CLI, &cfg.agent.Environment, &cfg.agent.Profile, &models, &fullAccess, &paused); err != nil {
+		if errors.Is(err, sql.ErrNoRows) && r.Provider == "local" && strings.HasPrefix(r.Model, "la-run-net-") {
+			// Only a verified task-only network choice may run without a
+			// local registration. Honor a task-specific restriction.
+			id, effort := localagent.ParseAgentEffortSelector(r.Model)
+			snap, e := networkSnapshot(tx, id, effort)
+			if e != nil {
+				return cfg, e
+			}
+			if snap.Agent.Harness != "kotel" || r.RequireSand3D && !localagent.IsDustModel(snap.EffectiveModel()) {
+				return cfg, ErrRejected
+			}
+			cfg.agent = ComputerAgent{Provider: "local", CLI: "local-worker", Profile: adapters.ProfileWorker}
+			cfg.localSnap = &snap
+			cfg.fullAccess = r.Access != "standard"
+			if fromNetwork && cfg.fullAccess {
+				cfg.fullAccess, e = netFullAccess(tx)
+			}
+			return cfg, e
+		}
 		if errors.Is(err, sql.ErrNoRows) {
 			return cfg, fmt.Errorf("%w: agent %s is not set up on this computer", ErrRejected, adapters.ProviderTitle(r.Provider))
 		}

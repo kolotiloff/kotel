@@ -217,7 +217,7 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 	}
 	splitAgent := task.AgentHost()
 	if splitAgent != "" {
-		if !cloudaccess.Split(task.Provider, broker.IsTeamSource(splitAgent)) {
+		if !cloudaccess.Workspace(task.Provider, broker.IsTeamSource(splitAgent)) {
 			s.runNotStarted(runID, task.ID, "Сетевой агент недоступен")
 			return
 		}
@@ -231,7 +231,11 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 		if broker.IsTeamSource(splitAgent) {
 			route = splitAgent
 		}
-		if err != nil || !paired || snap.Endpoint.ID != localagent.FormatNetworkEndpointID(splitAgent, localagent.WorkspaceEndpoint(task.Provider, route)) || snap.Endpoint.Mode != localagent.EndpointModeNetworkProxy || snap.Agent.Harness != "kotel" || snap.Endpoint.Computer != splitAgent || snap.Endpoint.Engine != task.Provider || snap.EffectiveModel() != task.Model || snap.Endpoint.BaseURL != "" {
+		endpoint := localagent.WorkspaceEndpoint(task.Provider, route)
+		if cloudaccess.Native(task.Provider) {
+			endpoint = localagent.NativeEndpoint(task.Provider, route)
+		}
+		if err != nil || !paired || snap.Endpoint.ID != localagent.FormatNetworkEndpointID(splitAgent, endpoint) || snap.Endpoint.Mode != localagent.EndpointModeNetworkProxy || snap.Agent.Harness != "kotel" || snap.Endpoint.Computer != splitAgent || snap.Endpoint.Engine != task.Provider || snap.EffectiveModel() != task.Model || snap.Endpoint.BaseURL != "" {
 			s.runNotStarted(runID, task.ID, "Не удалось подтвердить компьютер агента")
 			return
 		}

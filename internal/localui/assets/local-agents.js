@@ -594,9 +594,6 @@
         const parts = [];
         if (isManaged) {
           if (ep.engine_missing) parts.push(tr('Движок не установлен'));
-          if (ep.share_scope === 'all') parts.push(tr('Сеть и команда'));
-          else if (ep.share_scope === 'team') parts.push(tr('Команда'));
-          else if (ep.share_scope === 'my_network' || ep.shared_with_network) parts.push(tr('Моя сеть'));
         } else if (ep.base_url && ep.base_url !== titleSpan.textContent) {
           parts.push(ep.base_url);
         }
@@ -889,7 +886,7 @@
     $('api-advanced').setAttribute('aria-expanded', String(expanded));
     $('api-advanced').textContent = expanded ? tr('Скрыть дополнительные параметры') : tr('Дополнительно');
     for (const id of ['local-ep-ctx','local-ep-levels','local-ep-share']) {
-      $(id).closest('.am-setting-row').hidden = api && !expanded;
+      $(id).closest('.am-setting-row').hidden = id === 'local-ep-share' ? !api || !expanded : api && !expanded;
     }
     $('api-tools').hidden = !api || !expanded;
   }
@@ -1008,7 +1005,7 @@
     $('local-ep-levels').value = (ep?.reasoning_levels || '').split(',').join(', ');
     const shareSel = $('local-ep-share');
     if (shareSel) {
-      shareSel.value = ep ? (ep.share_scope || (ep.shared_with_network ? 'my_network' : 'local')) : (api ? 'local' : 'my_network');
+      shareSel.value = !api ? 'my_network' : ep?.share_scope || (ep?.shared_with_network ? 'my_network' : 'local');
     }
     $('local-ep-text-tools')?.setAttribute('aria-checked', String(Boolean(ep && ep.allow_text_tool_calls)));
     setDialogMode(api ? 'remote' : 'managed');

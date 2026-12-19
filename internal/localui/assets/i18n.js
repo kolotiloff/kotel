@@ -22,6 +22,10 @@ window.kotelSettingsReady=(async()=>{
   let lang='ru';
   try{if((window.kotelSettings?.['messenger-lang']??localStorage.getItem('messenger-lang'))==='en')lang='en';}catch(_){}
   const EN={
+  'Скопировать и включить API-ключ OpenAI?':'Copy and enable the OpenAI API key?',
+  'Получатель':'Destination',
+  'Ключ останется на этом компьютере и сохранится у получателя. Новые задачи Codex на нём будут оплачиваться через этот ключ, даже когда вы не в сети.':'The key will stay here and be saved on the destination computer. New Codex tasks there will use this key for billing even when you are offline.',
+  'Скопировать и включить':'Copy and enable',
   'API-ключ OpenAI':'OpenAI API key',
   'Включите, чтобы оплачивать новые задачи Codex по API вместо подписки. Список моделей останется прежним.':'Enable API billing for new Codex tasks. Your model list stays the same.',
   'Раздельный запуск задач пока недоступен':'Starting tasks on separate routes is not available yet',
@@ -618,6 +622,15 @@ window.kotelSettingsReady=(async()=>{
   'Отправить сообщение':'Send message',
   'Все компьютеры':'All computers',
   'Источник моделей':'Model source',
+  'Делиться локальными моделями':'Share local models',
+  'Участники команды смогут использовать локальные модели этого компьютера.':'Team members can use local models on this computer.',
+  'Делиться моделями по API':'Share API models',
+  'Только подключения по URL с доступом для команды. Запросы оплачиваются по вашему тарифу.':'Only URL connections enabled for the team. Requests are billed to your account.',
+  'Подключитесь к команде в разделе «Компьютеры».':'Join a team in Computers.',
+  'Фоновый клиент пока не поддерживает эту настройку.':'The background client does not support this setting yet.',
+  'Делиться моделями по API?':'Share API models?',
+  'Участники команды смогут отправлять запросы за ваш счёт. Сам ключ останется на этом компьютере.':'Team members can send requests billed to you. Your key stays on this computer.',
+  'Компьютер проекта не предлагает сетевые модели. Проверьте версию Котла на нём.':'The project computer offers no network models. Check its Kotel version.',
   'Делиться облачными агентами':'Share cloud agents',
   'Запросы и результаты инструментов передаются через шлюз команды.':'Requests and tool results travel through the team gateway.',
   'Участники команды смогут использовать облачные аккаунты и их лимиты. Файлы и команды остаются на компьютере проекта. Доступ к локальным моделям задаётся в разделе «Модели».':'Team members can use your cloud accounts and their quotas. Files and commands stay on the project computer. Set local model access under Models.',

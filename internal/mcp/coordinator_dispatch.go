@@ -567,6 +567,14 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 			return nil, err
 		}
 		return c.setLocalModelAccess(ctx, a.Computer, a.ModelID, a.ShareScope)
+	case "copy_openai_key":
+		var a struct {
+			Computer string `json:"computer"`
+		}
+		if err := strict(&a); err != nil || strings.TrimSpace(a.Computer) == "" {
+			return nil, errors.New("specify only the destination computer")
+		}
+		return c.callLocalModelControl(ctx, "openai-copy", "", map[string]string{"computer": a.Computer}, 3*time.Minute)
 	case "install_harness":
 		var a struct {
 			Computer string `json:"computer"`

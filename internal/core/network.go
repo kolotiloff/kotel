@@ -129,6 +129,7 @@ type NetReady struct {
 	Sand3D           bool                           `json:"sand3d,omitempty"`
 	DustSelectors    []string                       `json:"dust_selectors,omitempty"`
 	SharedModels     []brokerapi.PresenceLocalModel `json:"shared_models,omitempty"`
+	NativeTools      bool                           `json:"native_tools,omitempty"`
 	WorkspaceTools   bool                           `json:"workspace_tools,omitempty"`
 	Accept           bool                           `json:"accept"`
 	Projects         []string                       `json:"projects"`
@@ -336,7 +337,7 @@ func (s *Store) SetNetwork(broker, self string, peers []NetPeer) error {
 			return err
 		}
 		if was != broker || broker == "" || oldSelf != self {
-			if _, err := tx.Exec(`DELETE FROM meta WHERE key GLOB 'share_workspace_*' OR key='team_inference'`); err != nil {
+			if _, err := tx.Exec(`DELETE FROM meta WHERE key GLOB 'share_workspace_*' OR key GLOB 'share_models_*' OR key='team_inference'`); err != nil {
 				return err
 			}
 			if _, err := tx.Exec(`DELETE FROM shared_chat_pages; DELETE FROM shared_chat_catalog; DELETE FROM shared_chat_readers`); err != nil {
@@ -648,7 +649,7 @@ func linkComputer(machine *sql.Tx, link netLink) (id, name string, err error) {
 }
 
 // NetAccept reports whether this computer runs tasks that other computers
-// of its network start. It is off until the owner turns it on (Q-014).
+// of its network start. Paired computers are trusted by default.
 func (s *Store) NetAccept() (bool, error) {
 	var on bool
 	err := s.tx(func(tx *sql.Tx) error {

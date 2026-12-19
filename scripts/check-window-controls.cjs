@@ -729,6 +729,8 @@ const iconSize = icon => icon.evaluate(node => {
       await agyPicker.locator('[data-model="gemini-4-carbon-medium"]').waitFor();
       const available=await agyPicker.locator('[data-model]').evaluateAll(nodes=>nodes.map(node=>node.dataset.model));
       assert.deepEqual(new Set(available),new Set([...antigravityCatalog.map(option=>option.model),'legacy-custom-id']));
+      assert.deepEqual(available.filter(id=>id.startsWith('gemini-helium-')),
+        ['gemini-helium-low','gemini-helium-medium','gemini-helium-high','gemini-helium-xhigh']);
       assert.deepEqual(available.filter(id=>id.startsWith('gemini-4-neon-')),
         ['gemini-4-neon-low','gemini-4-neon-medium','gemini-4-neon-high','gemini-4-neon-xhigh']);
       assert.equal(await agyPicker.locator('[data-model="gemini-4-neon-xhigh"]').getAttribute('aria-checked'),'false');

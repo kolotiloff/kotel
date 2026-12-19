@@ -792,3 +792,17 @@ func TestOpenAIPresence(t *testing.T) {
 		}
 	}
 }
+
+func TestPresenceAccessFallback(t *testing.T) {
+	p := Presence{Agents: []PresenceAgent{{Agent: "local", DefaultAccess: "full"}}, Ready: &PresenceReady{NativeTools: true, WorkspaceTools: true}}
+	old := p
+	if !old.omitSplitWorkspace() || old.Agents[0].DefaultAccess != "" || old.Ready.NativeTools || old.Ready.WorkspaceTools {
+		t.Fatal("legacy report includes unsupported access fields")
+	}
+	if p.Agents[0].DefaultAccess != "full" || !p.Ready.NativeTools {
+		t.Fatal("mutated current report")
+	}
+	if old.omitSplitWorkspace() {
+		t.Fatal("legacy retry would loop")
+	}
+}

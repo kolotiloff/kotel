@@ -24,6 +24,7 @@ import (
 const keyService = "Kotel.OpenAI"
 
 type openAIService struct {
+	copies    copyState
 	mu        sync.Mutex
 	transport http.RoundTripper
 }
@@ -78,12 +79,17 @@ func apiID() string {
 func (s *Supervisor) ConfigureOpenAI(ctx context.Context, raw json.RawMessage) (any, error) {
 	var in struct {
 		Action, Revision, Key, Harness string
+		ID, Token                      string
+		Approve                        bool
 		Enabled                        bool
 		Devices                        []string
 		RemoteTasks                    bool `json:"remote_tasks"`
 	}
 	if json.Unmarshal(raw, &in) != nil {
 		return nil, core.ErrRejected
+	}
+	if in.Action == "copy-pending" || in.Action == "copy-decision" {
+		return s.copyDialog(in.Action, in.ID, in.Token, in.Approve)
 	}
 	s.openAI.mu.Lock()
 	defer s.openAI.mu.Unlock()

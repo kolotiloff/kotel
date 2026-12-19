@@ -68,6 +68,10 @@ func validModelAccessRequest(m broker.Message, req remoteLocalModelMsg) bool {
 
 func (s *Supervisor) setModelAccess(id, scope string) LocalModelOpResult {
 	result := LocalModelOpResult{EndpointID: id}
+	if ep, ok, err := s.store.LocalEndpoint(id); err == nil && ok && ep.Mode == localagent.EndpointModeManaged && scope != localagent.ShareScopeMyNetwork {
+		result.Error = "Локальные модели доступны в своей сети. Доступ команды задаётся в разрешениях."
+		return result
+	}
 	if err := s.store.SetLocalEndpointShareScope(id, scope); err != nil {
 		result.Error = err.Error()
 		return result

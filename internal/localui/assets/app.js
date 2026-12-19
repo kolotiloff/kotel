@@ -481,7 +481,7 @@ window.kotelWindowReady=(async () => {
       const sources=new Map([['@',select.dataset.worker||computerName('local')]]);
       if(sourceSelect)for(const i of indexes){
         const source=optionSource(select.options[i]);
-        if(source&&(!select.options[i].disabled||select.options[i].cloudRoute)&&!sources.has(source.id))sources.set(source.id,source.name);
+        if(source&&(!select.options[i].disabled||select.options[i].cloudRoute||select.options[i].localRoute?.missingWorker)&&!sources.has(source.id))sources.set(source.id,source.name);
       }
       // A disabled selection stays pinned for safety, but is not a source.
       if(sourceSelect)indexes=indexes.filter(i=>sources.has(optionSource(select.options[i])?.id||'@'));
@@ -4336,14 +4336,14 @@ window.kotelWindowReady=(async () => {
       default:return tr('Применяются ограничения агента.');
     }
   }
-  function showComposerAccess(node,enabled,remote='',compact=false,provider='',requestedFull=false,executorDefault=false){
-    node.hidden=enabled==null&&!remote&&!executorDefault;
+  function showComposerAccess(node,enabled,remote='',compact=false,provider='',requestedFull=false){
+    node.hidden=enabled==null&&!remote;
     const remoteDetail=tr('Доступ задаётся на {computer}').replace('{computer}',()=>remote);
-    const label=requestedFull?tr('Запрошен полный доступ'):executorDefault?tr('Как на компьютере исполнителя'):remote?(compact?tr('Доступ на {computer}').replace('{computer}',()=>remote):remoteDetail):enabled?tr('Полный доступ'):tr('С ограничениями');
+    const label=requestedFull?tr('Запрошен полный доступ'):remote?(compact?tr('Доступ на {computer}').replace('{computer}',()=>remote):remoteDetail):enabled?tr('Полный доступ'):tr('С ограничениями');
     const detail=requestedFull?tr('Полный доступ действует, только если его разрешил компьютер исполнителя.'):
-      executorDefault?tr('Использовать доступ, заданный для этого агента.'):remote?remoteDetail:enabled?tr('Доступ к сети и файлам за пределами проекта без подтверждения.'):restrictedAccessDetail(provider);
-    if(requestedFull||!executorDefault&&!remote&&enabled===true)node.dataset.accessMode='full';
-    else if(!executorDefault&&!remote&&enabled===false)node.dataset.accessMode='standard';
+      remote?remoteDetail:enabled?tr('Доступ к сети и файлам за пределами проекта без подтверждения.'):restrictedAccessDetail(provider);
+    if(requestedFull||!remote&&enabled===true)node.dataset.accessMode='full';
+    else if(!remote&&enabled===false)node.dataset.accessMode='standard';
     else delete node.dataset.accessMode;
     node.title=node.hidden?'':detail;
     node.setAttribute('aria-label',label);
@@ -4515,28 +4515,52 @@ window.kotelWindowReady=(async () => {
       });
     });
   }
+  // Older project computers without a local registration publish no routes.
+  // Explain visible personal inventory without fabricating a worker selector.
+  function missingNetworkWorkerOptions(computer){
+    if(!computer?.id||computer.network||computer.id.startsWith('team-')||computer.ready?.native_tools||
+      computer.agents?.some(a=>a.agent==='local')||computer.local_agents?.length)return [];
+    const self=server?.member?.device_id||(server?.host?.running?'host':'');
+    const rows=[];
+    for(const [key,ep] of modelEndpoints){
+      const id=ep.computer||self;
+      if(!id||id===computer.id||teamSource(id)||ep.mode!=='managed'||!sharedModel(ep)||
+        !draftEndpointVisible(ep)||!['loaded','on_demand'].includes(draftRuntime(ep)))continue;
+      const source={id,name:ep.computer_name||computerName(id===self?'local':id)||id};
+      const title=localModelTitle(null,ep);
+      rows.push(['unavailable:'+key,names.local+' '+title,true,
+        tr('Компьютер проекта не предлагает сетевые модели. Проверьте версию Котла на нём.'),
+        {key,source,title,harness:'kotel',missingWorker:true}]);
+    }
+    return rows;
+  }
   // Agent hosts do not need a checkout. Never borrow the workspace's cloud
   // catalog or use a display name to address a different signed-in account.
+  function localGrantEditor(){
+    return server&&!server.personal_cloud_enabled?window.apiSources:null;
+  }
   function networkCloudChoices(workspace){
+    const editor=localGrantEditor();
     if(!workspace||workspace.network||workspace.id?.startsWith('team-'))return [];
     const self=server?.member?.device_id||(server?.host?.running?'host':'local');
-    const hosts=(server?.peers||[]).filter(peer=>peer.id!==workspace.id&&peerFresh(peer)&&
+    const hosts=(server?.peers||[]).filter(peer=>peer.id!==workspace.id&&peerFresh(peer)&&peer.ready?.native_tools===true&&
       !peer.reconnecting&&!peer.update_pending&&peer.ready?.accept!==false&&!peer.ready?.launcher_disabled);
     if(server?.team_cloud_enabled)for(const src of server.team_sources||[]){
       hosts.push({id:src.id,name:teamName(src.name),ready:{accept:true},
         agents:(src.agents||[]).map(a=>({...a,split_workspace:true,authenticated:true}))});
     }
-    if(workspace.id)hosts.unshift({id:self,name:computerName('local'),ready:{accept:server?.accept},agents:(view?.agents||[]).map(a=>({...a,split_workspace:!!server?.own_workspace_agents?.[a.agent],authenticated:!!server?.own_workspace_agents?.[a.agent]}))});
+    if(workspace.id&&(workspace.ready?.native_tools===true||editor))hosts.unshift({id:self,name:computerName('local'),ready:{accept:server?.accept},agents:(view?.agents||[]).map(a=>({...a,split_workspace:!!server?.own_workspace_agents?.[a.agent],authenticated:!!server?.own_workspace_agents?.[a.agent]}))});
     // A peer from an earlier build may still advertise a suspended provider.
     // Values are this host's grants. Keys are the supported personal routes.
     return hosts.flatMap(host=>(host.agents||[]).filter(a=>names[a.agent]&&a.agent!=='local'&&!a.paused&&!a.cli_missing&&
-      (teamSource(host.id)?server?.team_cloud_enabled:server?.personal_cloud_enabled&&Object.hasOwn(server.shared_workspace_agents||{},a.agent)))
+      (teamSource(host.id)?server?.team_cloud_enabled:(editor?host.id===self&&editor.agentIDs.includes(a.agent):server?.personal_cloud_enabled&&Object.hasOwn(server.shared_workspace_agents||{},a.agent))))
       .flatMap(a=>orderedModels(a.models||[]).map(model=>{
         const source={id:host.id,name:host.name||host.id};
-        const enabled=(!workspace.id||workspace.ready?.workspace_tools===true)&&a.split_workspace===true&&a.authenticated===true&&host.ready?.accept===true;
+        const enabled=!!editor||(!workspace.id||workspace.ready?.workspace_tools===true&&workspace.ready?.native_tools===true)&&a.split_workspace===true&&a.authenticated===true&&host.ready?.accept===true;
         const hint=[tr('Компьютер проекта')+' — '+workspace.name,tr('Компьютер агента')+' — '+source.name];
         if(teamSource(source.id))hint.push(tr('Запросы и результаты инструментов передаются через шлюз команды.'));
-        if(workspace.id&&!workspace.ready?.workspace_tools)hint.push(tr('Обновите Котёл на компьютере проекта для работы с сетевым агентом.'));
+        if(editor)hint.push(tr('Раздельный запуск задач пока недоступен'));
+        else if(workspace.id&&(!workspace.ready?.workspace_tools||!workspace.ready?.native_tools))hint.push(tr('Обновите Котёл на компьютере проекта для работы с сетевым агентом.'));
         else if(!a.authenticated&&host.id!==self)hint.push(tr('Вход в аккаунт на компьютере агента не подтверждён.'));
         else if(!enabled)hint.push(tr('Проверьте версию Котла и разрешение на использование агента по сети на компьютере агента.'));
         const key=JSON.stringify([host.id,a.agent,model]);
@@ -4600,7 +4624,9 @@ window.kotelWindowReady=(async () => {
       current:modelSelect.value,pinned,savedDefault:defaultTaskModel,preferredTaskModels,
       preferDirect:preferredComputer!==undefined
     });
-    if(needsChoice)models.unshift(['',tr('Выберите модель'),true]);
+    const unavailableRoutes=missingNetworkWorkerOptions(computer);
+    models.push(...unavailableRoutes);
+    if(needsChoice||(!model&&unavailableRoutes.length))models.unshift(['',tr('Выберите модель'),true]);
     modelSelect.dataset.worker=computer?.name||computerName('local');
     modelSelect.toggleAttribute('data-openai',!!draftAPIModels(computer));
     projectOptions(modelSelect,models,model,draftSending||!models.length);
@@ -4619,8 +4645,9 @@ window.kotelWindowReady=(async () => {
     const restricted=teamDraftSelected();
     if(restricted)access.value='standard';
     access.disabled=draftSending||restricted;
-    showComposerAccess(access,access.value?access.value==='full':agent&&!computer.id?!!agent.full_access:null,
-      !access.value&&(agent||cloud)&&computer?.id?(computer.name||tr('компьютере исполнителя')):'',false,cloud?'workspace':provider,
+    const mode=access.value||(computer?.id?agent?.default_access:'');
+    showComposerAccess(access,mode?mode==='full':agent&&!computer.id?!!agent.full_access:null,
+      !mode&&(agent||cloud)&&computer?.id?(computer.name||tr('компьютере исполнителя')):'',false,cloud?'workspace':provider,
       access.value==='full'&&!!computer?.id);
     if(restricted)access.title=tr('Исполнитель команды может прочитать задачу, задать вопрос и отправить отчёт.');
     const input=$('task-draft-text');
@@ -4631,7 +4658,7 @@ window.kotelWindowReady=(async () => {
     }
     $('task-draft-add').disabled=draftSending||restricted;
     const attachmentProblem=composerAttachmentProblem(input);
-    const unboundRoute=window.apiSources&&(provider==='codex'||window.apiSources.name(provider));
+    const unboundRoute=window.apiSources&&(!!cloud||provider==='codex'||window.apiSources.name(provider));
     draftCanSend=!unboundRoute&&!unavailable&&!draftSending&&online&&!!name&&!!computer&&!!model;
     renderDraftAction();
     const sending=$('task-draft-sending'),sendingText=draftSending?tr('Отправляем задачу…'):'';
@@ -4654,11 +4681,10 @@ window.kotelWindowReady=(async () => {
     const provider=$('task-draft-model').selectedOptions[0]?.cloudRoute?.agent||$('task-draft-model').value.split(':')[0];
     const remote=!!$('task-draft-computer').value;
     const choices=composerAccessChoices($('task-draft-model').selectedOptions[0]?.cloudRoute?'workspace':provider,remote,provider);
-    popMenu(rect.left,rect.bottom,choices.map(([value,text,detail])=>({text,detail,accessMode:value,selected:value===button.value,pick:()=>{button.value=value;renderTaskDraft();button.focus();}})),null,'',button);
+    popMenu(rect.left,rect.bottom,choices.map(([value,text,detail])=>({text,detail,accessMode:value,selected:value===(button.value||button.dataset.accessMode),pick:()=>{button.value=value;renderTaskDraft();button.focus();}})),null,'',button);
   });
   function composerAccessChoices(provider,remote,agentID){
     const choices=[
-      ['',tr('Как на компьютере исполнителя'),tr('Использовать доступ, заданный для этого агента.')],
       ['standard',tr('С ограничениями'),restrictedAccessDetail(provider)]
     ];
     const policy=provider==='workspace'?(view?.agents?.find(a=>a.agent===agentID)||view?.agents?.find(a=>a.agent==='local')):view?.agents?.find(a=>a.agent===provider);
@@ -8123,8 +8149,8 @@ window.kotelWindowReady=(async () => {
     if(picker)picker.trigger.title=picker.trigger.dataset.tooltip?'':model.disabled?taskModelDetail(t):tr('Модель следующего запуска');
     access.disabled=!editable;
     const remote=t.remote&&!t.remote.from?(t.remote.name||tr('компьютере исполнителя')):'';
-    const inherits=!pending.access||pending.access==='default';
-    showComposerAccess(access,inherits?!!t.full_access:pending.access==='full',inherits?remote:'',true,t.agent_computer?'workspace':t.agent,pending.access==='full'&&!!remote,pending.access==='default');
+    const mode=pending.access||(remote?remoteTaskAccess(t):'');
+    showComposerAccess(access,mode?mode==='full':!!t.full_access,mode?'':remote,true,t.agent_computer?'workspace':t.agent,mode==='full'&&!!remote);
     if(!access.disabled)access.title=tr('Уровень защиты следующего запуска')+': '+access.getAttribute('aria-label');
   }
   function setContinuationSetting(task,key,value){
@@ -8141,16 +8167,23 @@ window.kotelWindowReady=(async () => {
     const model=event.currentTarget.value.slice(task.agent.length+1);
     setContinuationSetting(task,'model',model===effectiveTaskModel(task)?'':model);
   });
+  function remoteTaskAccess(task){
+    if(task.requested_access)return task.requested_access;
+    const peer=server?.peers?.find(p=>p.id===task.remote?.id);
+    if(!peer||!peerFresh(peer))return '';
+    const policy=peer.agents?.find(a=>a.agent===task.agent)||
+      (task.agent_computer&&peer.agents?.find(a=>a.agent==='local'));
+    return policy?.default_access||'';
+  }
   $('answer-access').addEventListener('click',event=>{
     const task=selectedTaskRow(),button=event.currentTarget,rect=button.getBoundingClientRect();
     if(!canSelectContinuationSettings(task))return;
     const pending=continuationSettings.get(task.id);
-    const choices=composerAccessChoices(task.agent_computer?'workspace':task.agent,!!task.remote,task.agent).map(([value,...labels])=>[value||'default',...labels]);
-    const currentAccess=task.remote&&!task.remote.from?tr('Доступ задаётся на {computer}').replace('{computer}',()=>task.remote.name||tr('компьютере исполнителя')):
-      task.full_access?tr('Полный доступ'):tr('С ограничениями');
-    const entries=[['',tr('Оставить текущую настройку'),currentAccess],...choices].map(([value,text,detail])=>({
-      text,detail,accessMode:value,selected:(pending?.access||'')===value,pick:()=>{
-        setContinuationSetting(task,'access',value);
+    const choices=composerAccessChoices(task.agent_computer?'workspace':task.agent,!!task.remote,task.agent);
+    const current=task.remote&&!task.remote.from?remoteTaskAccess(task):task.full_access?'full':'standard';
+    const entries=choices.map(([value,text,detail])=>({
+      text,detail,accessMode:value,selected:(pending?.access||current)===value,pick:()=>{
+        setContinuationSetting(task,'access',value===current?'':value);
         button.focus();
       }
     }));
@@ -8955,24 +8988,17 @@ window.kotelWindowReady=(async () => {
     const on=agents.filter(a=>a.full_access).length,all=!!agents.length&&on===agents.length;
     $('access-toggle').setAttribute('aria-checked',all?'true':on?'mixed':'false');
     $('access-title').textContent=on&&!all?tr('Полный доступ у части агентов'):tr('Полный доступ для агентов');
-    for(const toggle of $('permissions-network').querySelectorAll('[role=switch]'))toggle.disabled=!server||serverBusy;
-    if(!server)return;
-    $('permissions-team').hidden=!server.team_cloud_enabled||!server.team_source_id;
-    $('share-team-toggle').disabled=serverBusy||!server.team_cloud_enabled;
-    $('share-team-toggle').setAttribute('aria-checked',String(!!server.share_team_agents));
-    $('accept-toggle').setAttribute('aria-checked',String(!!server.accept));
-    $('log-share-toggle').setAttribute('aria-checked',String(!!server.log_share));
-    // Keep partial grants from older builds until an explicit group change.
-    const eligible=server.personal_cloud_enabled?Object.keys(server.shared_workspace_agents||{}):[];
-    $('share-agents-toggle').closest('.am-setting-row').hidden=!eligible.length;
-    const shares=Object.values(server.shared_workspace_agents||{});
-    const shared=shares.length>0&&shares.every(Boolean);
-    const partial=!shared&&(shares.length?shares.some(Boolean):!!server.share_codex);
-    $('share-agents-toggle').setAttribute('aria-checked',partial?'mixed':String(shared));
-    $('share-agents-title').textContent=partial?tr('Доступ открыт для части облачных агентов'):tr('Делиться облачными агентами');
-    $('share-agents-note').textContent=(partial?tr('Нажмите, чтобы закрыть доступ для всех. При повторном включении будут доступны'):tr('Только для ваших компьютеров. Команды выполняются на компьютере проекта. Доступны'))+' '+eligible.map(id=>names[id]||id).join(', ')+'.';
-    // D-109: Network tasks inherit the local agent's access unless restricted.
-    $('net-full-toggle').setAttribute('aria-checked',String(server.net_full_access!==false));
+    const sharing=server?.team_model_sharing;
+    const connected=!!server?.team_source_id;
+    for(const key of ['local','api']){
+      const toggle=$('team-'+key+'-toggle');
+      toggle.disabled=serverBusy||!connected||!sharing;
+      toggle.closest('.am-setting-row').title=connected&&!sharing?tr('Фоновый клиент пока не поддерживает эту настройку.'):'';
+      toggle.setAttribute('aria-checked',String(connected&&!!sharing?.[key]));
+    }
+    const note=$('team-sharing-status');
+    note.textContent=!connected?tr('Подключитесь к команде в разделе «Компьютеры».'):'';
+    note.hidden=!note.textContent;
   }
   async function toggleAllAccess(){
     const on=$('access-toggle').getAttribute('aria-checked')!=='true';
@@ -9319,6 +9345,7 @@ window.kotelWindowReady=(async () => {
         onLocalModelsVersion?.(lmVersion);
         window.dispatchEvent(new Event('kotel-local-models-changed'));
       }
+      window.showOpenAICopy?.(v.openai_copy);
       const signature=JSON.stringify(v);
       if(signature!==viewSignature||(v.history_paged&&previousScope!==windowHistoryScope)){
         syncTaskHistory(v);
@@ -11903,15 +11930,15 @@ window.kotelWindowReady=(async () => {
   async function renameComputer(){const cn=$('computer-name'),name=cn.value.trim();if(!name||name===view?.computer_name||!cn.dataset.edited)return;if(await serverAction({action:'rename',name},'computer','')){delete cn.dataset.edited;await refresh();renderServer();}}
   $('computer-name').addEventListener('change',renameComputer);
   $('computer-name').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();renameComputer();}});
-  $('log-share-toggle').addEventListener('click',()=>{if(!server)return;const on=!server.log_share;serverAction({action:'log_share',on},'accept',on?tr('Координаторы других компьютеров смогут прочитать журнал.'):'');});
-  $('share-team-toggle').addEventListener('click',()=>{
-    if(server?.team_cloud_enabled&&server.team_source_id)serverAction({action:'share_team_agents',revision:server.team_source_id,on:!server.share_team_agents},'accept','');
-  });
-  $('share-agents-toggle').addEventListener('click',()=>{
-    if(server)serverAction({action:'share_workspace_agents',on:$('share-agents-toggle').getAttribute('aria-checked')==='false'},'accept','');
-  });
-  $('net-full-toggle').addEventListener('click',()=>{if(server)serverAction({action:'net_full_access',on:server.net_full_access===false},'accept','');});
-  $('accept-toggle').addEventListener('click',()=>{if(!server)return;const on=!server.accept;serverAction({action:'accept',on},'accept',on?'':tr('Новые задачи других компьютеров будут отклоняться. Уже принятые продолжат работу.'));});
+  for(const [key,action] of [['local','share_team_models'],['api','share_team_api']]){
+    $('team-'+key+'-toggle').addEventListener('click',()=>{
+      if(!server?.team_model_sharing||!server.team_source_id)return;
+      const revision=server.team_source_id,on=!server.team_model_sharing[key];
+      const save=()=>serverAction({action,revision,on},'accept','');
+      if(key==='api'&&on)askConfirm(tr('Делиться моделями по API?'),tr('Участники команды смогут отправлять запросы за ваш счёт. Сам ключ останется на этом компьютере.'),tr('Разрешить'),save,true);
+      else save();
+    });
+  }
   $('member-disconnect').addEventListener('click',()=>serverAction({action:'disconnect'},'member',tr('Отключено. Устройство остаётся в списке сервера, пока его там не отзовут.')));
   let serverPolls=0;
   // The sidebar lists devices from the server state, so it is read on every

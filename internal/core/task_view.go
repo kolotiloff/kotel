@@ -264,7 +264,8 @@ type WindowTask struct {
 	Telemetry *localagent.TaskTelemetry `json:"telemetry,omitempty"`
 	// FullAccess: the worker runs with «Любые команды» (T-115). Only for
 	// tasks that run on this computer.
-	FullAccess bool `json:"full_access,omitempty"`
+	FullAccess      bool   `json:"full_access,omitempty"`
+	RequestedAccess string `json:"requested_access,omitempty"`
 	// Quiet describes the live run of a running task of this computer:
 	// its last output and, when its final message is out but the run has
 	// not ended, the processes still running (T-172).
@@ -745,7 +746,7 @@ func (s *Store) windowTaskRows(selection string, args ...any) ([]WindowTask, err
 	rows.Close()
 	out := make([]WindowTask, 0, len(tasks))
 	for _, t := range tasks {
-		w := WindowTask{OpenAIAPI: t.OpenAIHost() != "", AgentComputer: t.AgentHost(), ID: t.ID, Title: t.Title, Agent: t.Provider, State: t.State, Folder: t.Folder, Model: t.Model, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, FinishedAt: t.FinishedAt, FailureReason: t.FailureReason, FailureReset: t.FailureReset, FullAccess: t.FullAccess}
+		w := WindowTask{RequestedAccess: t.RequestedAccess, OpenAIAPI: t.OpenAIHost() != "", AgentComputer: t.AgentHost(), ID: t.ID, Title: t.Title, Agent: t.Provider, State: t.State, Folder: t.Folder, Model: t.Model, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, FinishedAt: t.FinishedAt, FailureReason: t.FailureReason, FailureReset: t.FailureReset, FullAccess: t.FullAccess}
 		w.KeepOpen = t.archiveState == "" && t.SenderAgent == AudienceOwner
 		if t.SenderAgent == AudienceOwner {
 			if w.ChatCoordinator, err = s.windowChatCoordinator(t.ID); err != nil {
@@ -832,7 +833,7 @@ func (s *Store) taskFeedHeader(id string) (TaskFeed, Task, error) {
 	if err != nil {
 		return f, t, err
 	}
-	f.Task = WindowTask{OpenAIAPI: t.OpenAIHost() != "", AgentComputer: t.AgentHost(), ID: t.ID, Title: t.Title, Agent: t.Provider, State: t.State, Folder: t.Folder, Model: t.Model, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, FinishedAt: t.FinishedAt, RanModel: t.RanModel, FullAccess: t.FullAccess}
+	f.Task = WindowTask{RequestedAccess: t.RequestedAccess, OpenAIAPI: t.OpenAIHost() != "", AgentComputer: t.AgentHost(), ID: t.ID, Title: t.Title, Agent: t.Provider, State: t.State, Folder: t.Folder, Model: t.Model, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, FinishedAt: t.FinishedAt, RanModel: t.RanModel, FullAccess: t.FullAccess}
 	f.Task.KeepOpen = t.archiveState == "" && t.SenderAgent == AudienceOwner
 	if t.SenderAgent == AudienceOwner {
 		if f.Task.ChatCoordinator, err = s.windowChatCoordinator(t.ID); err != nil {
@@ -1199,6 +1200,7 @@ func (s *Store) WindowAnswer(task, question, opID, text string) error {
 // AgentPresence is one agent program of this computer as other computers
 // see it: how many of its tasks run and how many wait for the owner.
 type AgentPresence struct {
+	FullAccess       bool
 	Agent            string
 	CLI, Environment string
 	Running          int
@@ -1227,14 +1229,14 @@ func (s *Store) Presence() (agents []AgentPresence, coordinator string, err erro
 		query := `SELECT a.provider,
  (SELECT COUNT(*) FROM tasks t WHERE t.computer=a.computer AND t.provider=a.provider AND t.state='running'),
  (SELECT COUNT(*) FROM tasks t WHERE t.computer=a.computer AND t.provider=a.provider AND t.state='waiting_owner'),
- a.models, a.limit_state, a.cli_path, a.environment
+ a.models, a.limit_state, a.cli_path, a.environment, a.full_access
  FROM computer_agents a WHERE a.computer=? AND a.paused=0 ORDER BY a.provider`
 		if s.split != nil {
 			activity, err = s.splitAgentActivity(tx, "", computer)
 			if err != nil {
 				return err
 			}
-			query = `SELECT provider,0,0,models,limit_state,cli_path,environment FROM computer_agents WHERE computer=? AND paused=0 ORDER BY provider`
+			query = `SELECT provider,0,0,models,limit_state,cli_path,environment,full_access FROM computer_agents WHERE computer=? AND paused=0 ORDER BY provider`
 		}
 		rows, err := tx.Query(query, computer)
 		if err != nil {
@@ -1243,7 +1245,7 @@ func (s *Store) Presence() (agents []AgentPresence, coordinator string, err erro
 		for rows.Next() {
 			var a AgentPresence
 			var models, limit string
-			if err := rows.Scan(&a.Agent, &a.Running, &a.Waiting, &models, &limit, &a.CLI, &a.Environment); err != nil {
+			if err := rows.Scan(&a.Agent, &a.Running, &a.Waiting, &models, &limit, &a.CLI, &a.Environment, &a.FullAccess); err != nil {
 				rows.Close()
 				return err
 			}

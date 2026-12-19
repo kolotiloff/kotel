@@ -2456,3 +2456,21 @@ Discover text model IDs when the owner saves a new key. Check the stored credent
 2026-12-18. Supersedes automatic billing selection in D-556 for the planned split. The owner wants to choose an agent or an API for each new task. Both use the same model editor and provider catalog with independent selections. Catalog entries describe known model and effort choices. Each API requires its own capability check. Enabling a key must leave agent starts alone. Keep existing sessions bound to their original source and reject unavailable routes without changing the payer.
 
 Group project and computer settings together. Keep agents, models, harnesses and permissions together. Local files and engines belong in Local. The API keys tab has one list with an add action for custom URLs. Backspace clears the saved key mask in one step. Cancel preserves the credential. Save applies an explicit removal unless a replacement was entered. A service may accept requests without a key. Sender use is opt-in for selected outgoing tasks on the personal network. The executor does not receive a reusable key. Team sharing and remote subscription access remain closed. The window-only implementation precedes persistence and dispatch.
+
+## D-558 — Confirm a personal OpenAI key copy on the sending desktop (T-524)
+
+Ordinary remote API use still leaves the key on the sender. The separate coordinator operation takes only a paired destination and requires confirmation in the sender's desktop window. Only this explicit operation may store a reusable copy. Bind the sealed transfer to both peers, the personal network and a single-use challenge. Refuse an existing destination key and changes during approval. The personal broker remains trusted for peer identity. Team cannot request or receive a copy. A copied key is independent and must be revoked separately.
+
+## D-559 — Keep personal project tools separate from hosted model requests (T-524)
+
+A personal agent host runs a single native CLI session and gives it a task-scoped MCP channel to the project computer. The project side checks file and command access. Both ends require compatible capabilities. The old per-step decision proxy remains closed. A signed-in agent may be used by its owner's paired computers by default. Team has no subscription executor or agent host. Never turn an unsupported choice into a different provider, payer or machine.
+
+## D-560 — Run network models from a project computer without a local model (T-524)
+
+Derive built-in harness choices from the current shared inventory even on a clean project computer. Rebuild the selector at admission. Reject stale, private, manually unloaded and paused routes. Do not persist a local registration by browsing. Earlier clients without an advertised route may show available personal inventory as disabled.
+
+## D-561 — Separate personal defaults from team permissions (T-524)
+
+Paired computers use managed models without a per-model visibility choice. Logs are redacted and checked against personal membership. Task acceptance and network full access default on, subject to agent policy, explicit restrictions and the per-task standard setting. A restricted task can still write in the project. Only advertise a known default access mode. Preserve old protocol overrides for compatibility.
+
+Team grants start off and are bound to the current membership. Separate local models from compatible URL connections already marked for team use. The team API permission never enables the built-in OpenAI payer, subscription sharing, another peer's endpoint or credential export. Recheck scope at execution. A team assignment requiring the recipient to authorize a local run is a possible future design, not an available subscription route.

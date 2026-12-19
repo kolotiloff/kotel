@@ -183,7 +183,10 @@ window.initAPIKeys=({$,root,savedKeyField,el,tr,providerIcon,iconButton,askConfi
     dialog.showModal();
     body.scrollTop=0;
   }
+  // An older running client cannot save native grants. Leave its network
+  // untouched and let the owner inspect this computer in the source picker.
   window.apiSources={
+    agentIDs:['antigravity','claude','codex','cursor'],
     name:id=>sources.has(id)?group(sources.get(id)):'',
     icon:id=>sources.get(id)?.custom?'local':sources.get(id)?.provider,
     add:()=>edit({...service('api-'+crypto.randomUUID(),''),custom:true}),

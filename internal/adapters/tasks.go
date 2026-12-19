@@ -76,7 +76,7 @@ const TaskTestPrompt = "Kotel test run. Use ONLY the " + TaskServerName + " tool
 // CoordinatorRoutingInstructions apply to external coordinators and opted-in chats.
 const CoordinatorRoutingInstructions = "Use list_agents to choose an executor for this project. Use agent_name in messages to the owner. Grok Build accepts grok-build and its legacy cursor ID. Respect accepts_tasks and has_project when known. " +
 	"Pass its exact computer id to start_task, or omit computer to use this computer. The task uses the selected executor's registered project folder, operating system, CLI account and permissions. Use project-relative paths and ask the worker to verify any tools or files it needs. " +
-	"Cloud agents are personal. Always run the whole task where the CLI is installed. Never switch accounts or use a different computer to bypass a limit. " +
+	"Cloud agents are personal. Always run the whole task where the CLI is installed. On explicit request choose agent_computer for that CLI and computer for its project tools on another personal computer, only with workspace_tools and a matching workspace_models selection. Never switch accounts or use a different computer to bypass a limit. " +
 	"Team sharing is limited to local models with permission. Do not assign tasks to Team computers or select a Team cloud account. A queue receipt does not establish acceptance or launch."
 
 // ChatCoordinatorInstructions describe the opt-in workflow for a direct chat.

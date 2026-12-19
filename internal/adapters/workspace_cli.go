@@ -19,7 +19,7 @@ func WorkspaceVersion(provider, version string) bool {
 	case "codex":
 		return version == "0.177.3"
 	case "antigravity":
-		return version == "1.5.31"
+		return version == "1.5.31" || version == "1.6.0"
 	case "cursor":
 		return version == "2026.12.10-bbb5732"
 	case "claude":

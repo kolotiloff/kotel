@@ -101,6 +101,9 @@ func TestChanged(t *testing.T){b,err:=os.ReadFile("file.txt");if err!=nil||strin
 }
 
 func simulatePersonalProviders(t *testing.T) {
+	native := cloudaccess.NativeProviders
+	cloudaccess.NativeProviders = nil
+	t.Cleanup(func() { cloudaccess.NativeProviders = native })
 	previous := cloudaccess.PersonalSplitProviders
 	cloudaccess.PersonalSplitProviders = []string{"codex", "cursor", "claude"}
 	t.Cleanup(func() { cloudaccess.PersonalSplitProviders = previous })
@@ -184,7 +187,7 @@ func pairedWorkspace(t *testing.T, provider string) {
 	}
 }
 
-func fixtureWorkspaceHost(t *testing.T, b *Supervisor, provider string) string {
+func fixtureWorkspaceHost(t *testing.T, b *Supervisor, provider string, nativeScript ...string) string {
 	t.Helper()
 	must := func(err error) {
 		t.Helper()
@@ -220,6 +223,9 @@ cat >/dev/null
 printf '%s\n' '{"event":"init","conversation_id":"00000000-0000-4000-8000-000000000001"}' '{"event":"result","result":{"conversation_id":"00000000-0000-4000-8000-000000000001","status":"SUCCESS","response":"{\"text\":\"from paired host\"}"}}'
 `
 		}
+	}
+	if len(nativeScript) > 0 {
+		script = nativeScript[0]
 	}
 	must(os.WriteFile(cli, []byte(script), 0700))
 	if provider != "codex" {

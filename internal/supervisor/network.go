@@ -408,7 +408,7 @@ func (s *Supervisor) refreshRoster(n broker.Network) error {
 	for _, p := range s.server.Status().Peers {
 		np := core.NetPeer{ID: p.ID, Name: p.Name, Host: p.Host, Age: p.Age, ContactAge: p.ContactAge, Version: p.Version, Computer: p.Computer, UpdatePending: p.UpdatePending, UpdateRequestID: p.UpdateRequestID}
 		if r := p.Ready; r != nil {
-			np.Ready = &core.NetReady{WorkspaceTools: r.WorkspaceTools, Accept: r.Accept, Projects: r.Projects, LauncherDisabled: r.LauncherDisabled, SharedHistory: r.SharedHistory, SharedReports: r.SharedReports}
+			np.Ready = &core.NetReady{WorkspaceTools: r.WorkspaceTools, NativeTools: r.NativeTools, Accept: r.Accept, Projects: r.Projects, LauncherDisabled: r.LauncherDisabled, SharedHistory: r.SharedHistory, SharedReports: r.SharedReports}
 			np.Ready.APIHarnesses = r.APIHarnesses
 			np.Ready.Sand3D = r.Sand3D
 			for _, a := range p.LocalAgents {
@@ -791,6 +791,12 @@ func (s *Supervisor) applyInbox(ctx context.Context, n broker.Network, messages 
 			return "сообщение сети не применено: " + err.Error()
 		}
 		if handled {
+			continue
+		}
+		if handled, err := s.handleKeyCopy(n, m); handled {
+			if err != nil {
+				return "сообщение сети не применено: " + err.Error()
+			}
 			continue
 		}
 		handled, err = s.handleRemoteLocalModel(ctx, n, m)

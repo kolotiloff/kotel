@@ -65,7 +65,7 @@ func prepareRemoteTask(tx *sql.Tx, r StartTaskRequest) (remoteTaskConfig, error)
 	}
 	split := r.AgentComputer != ""
 	if split {
-		if peer.UpdatePending || peer.Ready == nil || !peer.Ready.WorkspaceTools || !peer.Ready.Accept || peer.Ready.LauncherDisabled || peer.Age < 0 || peer.Age > PeerFresh || peer.Reconnecting || r.Computer == r.AgentComputer || !IsAgentCLI(r.Provider) || r.Model == "" || isChatCoordinatorRequest(r.Text) {
+		if peer.UpdatePending || peer.Ready == nil || !peer.Ready.WorkspaceTools || cloudaccess.Native(r.Provider) && !peer.Ready.NativeTools || !peer.Ready.Accept || peer.Ready.LauncherDisabled || peer.Age < 0 || peer.Age > PeerFresh || peer.Reconnecting || r.Computer == r.AgentComputer || !IsAgentCLI(r.Provider) || r.Model == "" || isChatCoordinatorRequest(r.Text) {
 			return cfg, fmt.Errorf("%w: компьютер проекта не поддерживает выбранного сетевого агента", ErrRejected)
 		}
 		me, err := metaValue(tx, "net_self")
@@ -73,11 +73,11 @@ func prepareRemoteTask(tx *sql.Tx, r StartTaskRequest) (remoteTaskConfig, error)
 			return cfg, err
 		}
 		if r.AgentComputer == me {
-			if !cloudaccess.Split(r.Provider, false) {
+			if !cloudaccess.Workspace(r.Provider, false) {
 				return cfg, ErrRejected
 			}
-			grant, err := metaValue(tx, "share_workspace_"+r.Provider)
-			if err != nil || grant != "1" {
+			grant, err := personalAgentAllowed(tx, r.Provider)
+			if err != nil || !grant {
 				return cfg, ErrRejected
 			}
 		} else {

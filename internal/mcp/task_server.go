@@ -302,6 +302,9 @@ func parseTaskEnvironment(value string) (taskEnvironment, bool) {
 // and for `messenger task-mcp --from-env` (Cursor, D-049).
 func TaskMain(args []string) error {
 	if len(args) == 1 && args[0] == "--from-env" {
+		if endpoint, ok := strings.CutPrefix(os.Getenv(TaskEnvVariable), "native:"); ok {
+			return nativeTask(endpoint)
+		}
 		v, ok := parseTaskEnvironment(os.Getenv(TaskEnvVariable))
 		if !ok {
 			return serveTask(nil, "", "", os.Stdin, os.Stdout)

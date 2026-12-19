@@ -237,7 +237,7 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 			accept := r.Accept
 			o.AcceptsTasks, o.HasProject = &accept, &has
 			o.LauncherDisabled = o.Online && r.LauncherDisabled
-			o.WorkspaceTools = r.WorkspaceTools && len(cloudaccess.PersonalProviders()) > 0
+			o.WorkspaceTools = r.WorkspaceTools && (len(cloudaccess.NativeProviders) == 0 || r.NativeTools) && len(cloudaccess.PersonalProviders()) > 0
 			switch {
 			case o.LauncherDisabled:
 				o.Note = "task launching is disabled on this computer: queued tasks cannot start while it stays disabled"
@@ -262,7 +262,7 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 			}
 			counts := activity[agentOnComputer{p.ID, a.Agent}]
 			as := AgentSummary{Agent: a.Agent, Running: counts.Running, Waiting: counts.Waiting, Models: models, Limit: limitView(a.Limit, time.Now())}
-			if cloudaccess.Split(a.Agent, false) && a.SplitWorkspace && a.Authenticated && o.Online && !o.UpdatePending && p.Ready != nil && p.Ready.Accept && !p.Ready.LauncherDisabled {
+			if cloudaccess.Workspace(a.Agent, false) && (!cloudaccess.Native(a.Agent) || p.Ready != nil && p.Ready.NativeTools) && a.SplitWorkspace && a.Authenticated && o.Online && !o.UpdatePending && p.Ready != nil && p.Ready.Accept && !p.Ready.LauncherDisabled {
 				as.SplitWorkspace = true
 				as.WorkspaceModels = a.Models
 			}

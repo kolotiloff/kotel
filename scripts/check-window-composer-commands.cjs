@@ -68,6 +68,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
           const peer=fixture.peers.find(p=>p.id==='pc1');
           peer.ready.accept=true;
           peer.ready.workspace_tools=true;
+          peer.ready.native_tools=true;
           fixture.accept=true;
           fixture.personal_cloud_enabled=personalCloudEnabled;
           fixture.shared_workspace_agents={codex:true,cursor:false,claude:false};

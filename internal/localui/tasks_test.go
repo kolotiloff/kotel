@@ -124,7 +124,18 @@ func TestTaskWindowRoutes(t *testing.T) {
 	if err := json.Unmarshal([]byte(catalog), &choices); catalogCode != 200 || err != nil {
 		t.Fatalf("Antigravity catalog: status %d, %v", catalogCode, err)
 	}
-	if len(choices.Models) != 20 || choices.Limit != core.MaxAgentModels {
+	for _, level := range []string{"low", "medium", "high", "xhigh"} {
+		count := 0
+		for _, m := range choices.Models {
+			if m.Model == "gemini-helium-"+level {
+				count++
+			}
+		}
+		if count != 1 {
+			t.Fatalf("expected one Helium %s option, got %d", level, count)
+		}
+	}
+	if len(choices.Models) != 24 || choices.Limit != core.MaxAgentModels {
 		t.Fatalf("Antigravity catalog has %d models with limit %d", len(choices.Models), choices.Limit)
 	}
 	if code, _ := do("GET", "/api/window?project=Game", ""); code != 200 || got[0].Cmd != "window-view" || got[0].Alias != "Game" {

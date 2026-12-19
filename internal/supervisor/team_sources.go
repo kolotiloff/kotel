@@ -22,7 +22,7 @@ func (s *Supervisor) teamOffer(ch broker.TeamChannel) broker.TeamSource {
 		name = "Kotel"
 	}
 	offer := broker.TeamSource{ID: ch.Self, Name: name}
-	for _, m := range s.buildPresenceLocalModels() {
+	for _, m := range s.modelsForMembership(ch.Self) {
 		if !localagent.AllowsTeam(m.ShareScope) || m.Model == "" || strings.HasPrefix(m.Model, "/") || strings.Contains(m.Model, "\\") {
 			continue
 		}

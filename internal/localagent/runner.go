@@ -315,7 +315,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	}
 
 	client := opts.Client
-	if client == nil && !pairedHarnessLookup(opts) {
+	if client == nil && !opts.nativeWorkspace() && !pairedHarnessLookup(opts) {
 		transport := NewOpenAIClient(opts.Snapshot.Endpoint)
 		transport.IdleTimeout = ResolveEffortProfile(opts.Snapshot).StepTimeout
 		client = transport
@@ -356,6 +356,9 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 		return RunResult{SessionID: sessionID, Model: model, Failure: "uncertain_tool_outcome"}, unresolved
 	}
 
+	if opts.nativeWorkspace() {
+		return runNativeWorkspace(ctx, opts, journal, history, sessionID, model, emit)
+	}
 	if !opts.Benchmark && IsDustModel(opts.Snapshot.EffectiveModel()) {
 		return runDust(ctx, opts, client, journal, prevSteps, sessionID, model, emit)
 	}

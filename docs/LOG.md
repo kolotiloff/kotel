@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-19 — T-524 — Separate personal and team execution (WIP)
+
+Codex added the personal native CLI route, owner-confirmed key copy, on-demand choices for workers without local models, team grants and the Helium catalog in [#414](https://github.com/kolotiloff/kotel/pull/414). Checked the picker and permissions in Chromium and WebKit. Paired tests use fixture CLIs and credentials. The second Mac window uses the existing background client. No live key transfer, provider acceptance, remote update or release.
+
 ## 2026-12-18 — T-524 — Use the chosen mesh and dismiss API dialogs (WIP)
 
 Codex applied the owner's third network icon in [#414](https://github.com/kolotiloff/kotel/pull/414). Backdrop handling now includes dialogs added after startup. WebKit and Chromium verified nested dismissal, drags starting inside the dialog and discarding unsaved input using synthetic data.

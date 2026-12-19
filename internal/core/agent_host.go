@@ -29,7 +29,7 @@ func (t Task) AgentHost() string {
 
 func remoteAgentHost(tx *sql.Tx, r StartTaskRequest) (NetPeer, string, error) {
 	reject := fmt.Errorf("%w: этот агент недоступен для работы с проектом на другом компьютере", ErrRejected)
-	if !cloudaccess.Split(r.Provider, broker.IsTeamSource(r.AgentComputer)) || !IsAgentCLI(r.Provider) || r.Model == "" || r.teamCheckout != "" || isChatCoordinatorRequest(r.Text) {
+	if !cloudaccess.Workspace(r.Provider, broker.IsTeamSource(r.AgentComputer)) || !IsAgentCLI(r.Provider) || r.Model == "" || r.teamCheckout != "" || isChatCoordinatorRequest(r.Text) {
 		return NetPeer{}, "", reject
 	}
 	if broker.IsTeamSource(r.AgentComputer) {
@@ -49,7 +49,7 @@ func remoteAgentHost(tx *sql.Tx, r StartTaskRequest) (NetPeer, string, error) {
 	if err != nil {
 		return NetPeer{}, "", err
 	}
-	if broker == "" || !netRef.MatchString(p.ID) || !ok || p.Age < 0 || p.Age > PeerFresh || p.Reconnecting || p.UpdatePending || p.Ready == nil || !p.Ready.Accept || p.Ready.LauncherDisabled || strings.ContainsAny(p.ID, ":/\\?#%") {
+	if broker == "" || !netRef.MatchString(p.ID) || !ok || p.Age < 0 || p.Age > PeerFresh || p.Reconnecting || p.UpdatePending || p.Ready == nil || cloudaccess.Native(r.Provider) && !p.Ready.NativeTools || !p.Ready.Accept || p.Ready.LauncherDisabled || strings.ContainsAny(p.ID, ":/\\?#%") {
 		return NetPeer{}, "", reject
 	}
 	allowed := false
@@ -73,7 +73,7 @@ func workspacePolicy(tx *sql.Tx, computer, provider string) (full, paused bool, 
 	err = tx.QueryRow(`SELECT full_access,paused,profile FROM computer_agents
  WHERE computer=? AND provider IN (?,'local') ORDER BY provider=? DESC LIMIT 1`, computer, provider, provider).Scan(&full, &paused, &profile)
 	if err == sql.ErrNoRows {
-		return false, false, adapters.ProfileWorker, nil
+		return cloudaccess.Native(provider), false, adapters.ProfileWorker, nil
 	}
 	return
 }
@@ -101,25 +101,42 @@ func workspaceAgent(tx *sql.Tx, r StartTaskRequest, computer string, cfg localTa
 			return cfg, err
 		}
 	}
-	ep := localagent.EndpointConfig{ID: localagent.FormatNetworkEndpointID(p.ID, localagent.WorkspaceEndpoint(r.Provider, broker)), Mode: localagent.EndpointModeNetworkProxy, Computer: p.ID, Name: p.Name, Model: r.Model, Engine: r.Provider}
+	endpoint := localagent.WorkspaceEndpoint(r.Provider, broker)
+	if cloudaccess.Native(r.Provider) {
+		endpoint = localagent.NativeEndpoint(r.Provider, broker)
+	}
+	ep := localagent.EndpointConfig{ID: localagent.FormatNetworkEndpointID(p.ID, endpoint), Mode: localagent.EndpointModeNetworkProxy, Computer: p.ID, Name: p.Name, Model: r.Model, Engine: r.Provider}
 	snap := localagent.NewTaskSnapshot(localagent.AgentConfig{ID: "workspace-" + r.Provider, Name: adapters.ProviderTitle(r.Provider), EndpointID: ep.ID, Model: r.Model, Harness: "kotel"}, ep)
 	cfg.localSnap = &snap
 	return cfg, nil
 }
 
-// Sharing a signed-in agent is a separate, local-only opt-in.
+// Native access is personal only. Retired split providers still require a grant.
 func (s *Store) ShareCodex() (bool, error) {
 	return s.ShareWorkspaceAgent("codex")
+}
+func workspaceGrant(provider string) string {
+	if cloudaccess.Native(provider) {
+		return "share_workspace_native_" + provider
+	}
+	return "share_workspace_" + provider
 }
 func (s *Store) ShareWorkspaceAgent(provider string) (bool, error) {
 	if !IsAgentCLI(provider) {
 		return false, ErrRejected
 	}
-	if !cloudaccess.Split(provider, false) {
+	if !cloudaccess.Workspace(provider, false) {
 		return false, nil
 	}
-	v, err := metaValue(s.db, "share_workspace_"+provider)
-	return v == "1", err
+	return personalAgentAllowed(s.db, provider)
+}
+func personalAgentAllowed(q catalogReader, provider string) (bool, error) {
+	v, err := metaValue(q, workspaceGrant(provider))
+	if err != nil || v != "" || !cloudaccess.Native(provider) {
+		return v == "1", err
+	}
+	id, err := metaValue(q, "net_broker")
+	return id != "" && err == nil, err
 }
 func (s *Store) SetShareCodex(on bool) error {
 	return s.SetShareWorkspaceAgent("codex", on)
@@ -140,13 +157,27 @@ func (s *Store) SetShareWorkspaceAgents(providers []string, on bool) error {
 	}
 	return s.tx(func(tx *sql.Tx) error {
 		for _, provider := range providers {
-			if !IsAgentCLI(provider) || (on && !cloudaccess.Split(provider, false)) {
+			if !IsAgentCLI(provider) || (on && !cloudaccess.Workspace(provider, false)) {
 				return ErrRejected
 			}
-			if err := setMeta(tx, "share_workspace_"+provider, v); err != nil {
+			if err := setMeta(tx, workspaceGrant(provider), v); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
+}
+
+// WorkspacePresence checks only the current agent registration. Polling an
+// active project tool must not scan every project's task history.
+func (s *Store) WorkspacePresence(provider string) (a AgentPresence, err error) {
+	var models, limit string
+	err = s.db.QueryRow(`SELECT provider,models,limit_state,cli_path,environment FROM computer_agents
+        WHERE computer=(SELECT value FROM meta WHERE key='computer_id') AND provider=? AND paused=0`, provider).Scan(&a.Agent, &models, &limit, &a.CLI, &a.Environment)
+	if err == nil {
+		a.CLI = grokBuildCLI(a.Agent, a.CLI)
+		a.Models = splitModels(models)
+		a.Limit = parseAgentLimit(limit)
+	}
+	return
 }

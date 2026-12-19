@@ -22,6 +22,47 @@ window.initAPIKeys=({$,root,savedKeyField,el,tr,providerIcon,iconButton,askConfi
     b.addEventListener('click',fn);
     return b;
   };
+  // Only the main desktop loads this module. No new polling or secrets
+  // in the shared window snapshot. A stale prompt cannot approve a later copy.
+  if(!preview){
+    let pending='',active;
+    window.showOpenAICopy=async(id='')=>{
+      if(id===pending)return;
+      pending=id;
+      active?.close();
+      if(!id)return;
+      let prompt;
+      try{
+        ({result:prompt}=await postAPI('/api/openai-settings',{action:'copy-pending',id}));
+      }catch{if(id===pending)pending='';return;}
+      if(id!==pending||!prompt?.token)return;
+      const box=el('dialog',undefined,'am-alert');
+      active=box;
+      box.id='openai-copy-dialog';
+      box.setAttribute('role','alertdialog');
+      box.setAttribute('aria-labelledby','openai-copy-title');
+      const title=el('h3',tr('Скопировать и включить API-ключ OpenAI?'));
+      title.id='openai-copy-title';
+      const target=el('p',tr('Получатель')+' — '+prompt.name+' ('+prompt.peer+')');
+      const note=el('p',tr('Ключ останется на этом компьютере и сохранится у получателя. Новые задачи Codex на нём будут оплачиваться через этот ключ, даже когда вы не в сети.'),'am-muted');
+      const actions=el('div',undefined,'am-actions am-alert-actions');
+      const cancel=button(tr('Отмена'),()=>box.close());
+      cancel.autofocus=true;
+      const approve=button(tr('Скопировать и включить'),()=>box.close('approve'),'am-primary');
+      actions.append(cancel,approve);
+      box.append(title,target,note,actions);
+      root.append(box);
+      box.addEventListener('close',async()=>{
+        box.remove();
+        if(active===box)active=null;
+        if(pending!==id)return;
+        try{
+          await postAPI('/api/openai-settings',{action:'copy-decision',id,token:prompt.token,approve:box.returnValue==='approve'});
+        }catch(error){show(error.message,'bad');}
+      },{once:true});
+      box.showModal();
+    };
+  }
   const toggle=(label,checked,fn)=>{
     const b=button('',fn,'am-switch');
     b.setAttribute('role','switch');
