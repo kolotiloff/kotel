@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-18 — T-524 — Show a neural network for Models (WIP)
+
+Codex replaced the settings cube with six connected nodes in three layers in [#414](https://github.com/kolotiloff/kotel/pull/414). Verified alignment at 16 px in WebKit and Chromium. The owner requested a network without a brain outline.
+
 ## 2026-12-18 — T-524 — Distinguish Agents and Harness in settings (WIP)
 
 Codex applied the selected icons in [#414](https://github.com/kolotiloff/kotel/pull/414). Agents uses a larger robot face without an antenna. Harness uses linked blocks. Models keeps its cube. Checked size and alignment in WebKit and Chromium.
