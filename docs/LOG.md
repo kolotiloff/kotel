@@ -4,7 +4,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-12-18 — T-524 — Clear a saved key in the field (WIP)
 
-Codex set both the tab and list heading to API keys and removed the separate key delete button in [#414](https://github.com/kolotiloff/kotel/pull/414). Backspace clears the mask in one step. Saving a replacement takes priority over deletion. WebKit and Chromium tested editing, cancellation and deletion with fake settings. No real credentials were changed.
+Codex localized the tab and list heading as “API-ключи” and “API keys” and removed the separate key delete button in [#414](https://github.com/kolotiloff/kotel/pull/414). Backspace clears the mask in one step. Saving a replacement takes priority over deletion. WebKit and Chromium tested editing, cancellation and deletion with fake settings. No real credentials were changed.
 
 ## 2026-12-18 — T-524 — Match API and agent control order (WIP)
 

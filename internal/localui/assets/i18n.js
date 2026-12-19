@@ -41,6 +41,7 @@ window.kotelSettingsReady=(async()=>{
   'Введите название':'Enter a name',
   'Проверьте адрес API':'Check the API URL',
   'Удалить подключение':'Remove connection',
+  'API-ключи':'API keys',
   'Модель недоступна для этого ключа OpenAI.':'This model is unavailable for this OpenAI key.',
   'Проверка ключа…':'Checking key…',
   'Использовать ключ для удалённых задач':'Use this key for remote tasks',
