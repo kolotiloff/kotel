@@ -169,6 +169,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await row.waitFor();
     assert.equal(await row.locator('.am-task-status').evaluate(e=>getComputedStyle(e).color),'rgb(206, 178, 113)');
     assert.match(await arrow.locator('path').last().getAttribute('d'),/M3 15v4/);
+    const arrowAnimation=icon=>icon.locator('path').first().evaluate(arrow=>getComputedStyle(arrow).animationName);
+    assert.equal(await arrowAnimation(arrow),'none');
     await shot('available');
     await header.click({button:'right'});
     const menuOffer=menu.getByRole('menuitem',{name:/Обновить версию/});
@@ -190,8 +192,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await cancelUpdate.waitFor();
     assert.equal(await cancelUpdate.getAttribute('title'),'Отменить обновление');
     assert.equal(await cancelUpdate.getAttribute('aria-description'),'Обновление запрошено');
-    const arrowAnimation=icon=>icon.locator('path').first().evaluate(arrow=>getComputedStyle(arrow).animationName);
-    assert.equal(await arrowAnimation(cancelUpdate.locator('.am-update-progress-glyph')),'none');
+    assert.equal(await arrowAnimation(cancelUpdate.locator('.am-update-progress-glyph')),'am-update-arrow-drop');
     await shot('waiting');
     await cancelUpdate.hover();
     assert.equal(await cancelUpdate.locator('svg').last().isVisible(),true);
@@ -249,19 +250,27 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await card.getByRole('button').count(),0);
     await page.mouse.move(0,0);
     const indicator=installing.locator('.am-update-progress-glyph');
-    assert.equal(await arrowAnimation(indicator),'none');
+    assert.equal(await arrowAnimation(indicator),'am-update-arrow-drop');
     await shot('installing');
-    const staticDownload=icon=>icon.evaluate(svg=>{
+    const dropsIntoTray=icon=>icon.evaluate(svg=>{
       const probe=document.createElement('span');
       probe.style.color='var(--am-muted)';
       svg.parentNode.append(probe);
       const muted=getComputedStyle(probe).color;
       probe.remove();
-      const paths=[...svg.querySelectorAll('path')];
-      return paths.length===2&&paths.every(path=>getComputedStyle(path).stroke===muted&&
-        getComputedStyle(path).transform==='none'&&!path.getAnimations().length);
+      const [arrow,tray]=svg.querySelectorAll('path');
+      if(![arrow,tray].every(path=>getComputedStyle(path).stroke===muted))return false;
+      const animation=arrow.getAnimations()[0];
+      animation.pause();
+      const [start,end]=[375,1125].map(time=>{
+        animation.currentTime=time;
+        return new DOMMatrix(getComputedStyle(arrow).transform);
+      });
+      animation.play();
+      return end.f>start.f&&start.e===0&&end.e===0&&start.b===0&&end.b===0&&
+        getComputedStyle(tray).transform==='none'&&!tray.getAnimations().length;
     });
-    assert(await staticDownload(indicator),'the computer download arrow must be static and muted');
+    assert(await dropsIntoTray(indicator),'only the muted arrow should move down into the tray');
     let releaseNoticeCheck;
     holdVersionCheck=new Promise(resolve=>{releaseNoticeCheck=resolve;});
     await page.locator('#settings-open').click();
@@ -269,7 +278,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.locator('#settings-close').click();
     const noticeGlyph=page.locator('#notices .am-notice-updating .am-update-progress-glyph');
     await noticeGlyph.waitFor();
-    assert(await staticDownload(noticeGlyph),'the notification arrow must be static and muted');
+    assert(await dropsIntoTray(noticeGlyph),'the notification must use the same animated download icon');
     releaseNoticeCheck();holdVersionCheck=null;
     await noticeGlyph.waitFor({state:'hidden'});
     await page.emulateMedia({reducedMotion:'reduce'});
@@ -453,10 +462,11 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const localGlyph=localUpdate.locator('.am-update-progress-glyph');
     const download=localUpdate.locator('svg').first();
     await download.waitFor();
+    assert.equal(await arrowAnimation(download),'none');
     await localUpdate.click();
     await dialog.waitFor();
     assert(await localGlyph.isVisible()&&await download.isHidden()&&await localUpdate.isDisabled());
-    assert.equal(await arrowAnimation(localGlyph),'none');
+    assert(await dropsIntoTray(localGlyph));
     downloadProgress={downloading:true,version:'1.0.5-preview.108',done:32,total:100};
     const immediateReads=await page.evaluate(()=>{
       // Several native status callbacks can arrive before the first read settles.

@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+**T-525** — `feat/t-525-download-motion-workspace`, D-565. The owner authorized new isolated live tasks on the updated personal network. See [acceptance results](reports/2026-12-19-t525-native-audit.md). Download feedback and the API status were updated. Real Codex and Antigravity both passed against paired test instances on one Mac. After an authorized upgrade recheck both Codex directions and Antigravity on physical hosts. Do not restart working sessions to test. The reverse HTTP failure on 1.0.45 lacks detail. Review the API sidebar label and verify team prompts with a second participant when available.
+
 **T-524** — [#414](https://github.com/kolotiloff/kotel/pull/414), D-557 through D-564. The owner authorized Kotel 1.0.45, build 346, then asked to pause. Verify publication against the [release channel](https://github.com/kolotiloff/kotel/releases/tag/v1.0.45). Do not update PC-1 or interrupt tasks. Resume roadmap work only on request.
 
 **Harness selection (D-564).** Local model and OpenAI settings choose a default. The composer and coordinator can override it for one task. Existing task snapshots and saved limits survive. A compatible background client is required for separate billing and team grants.

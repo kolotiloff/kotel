@@ -1752,6 +1752,7 @@ window.kotelSettingsReady=(async()=>{
   'Модель не найдена':'Model not found',
   'Уровни рассуждения':'Reasoning levels',
   'Только уровни сервера через запятую. Если не уверены, оставьте пустым.':'Enter only reasoning_effort values supported by the server, separated by commas. If unsure, leave blank.',
+  'По умолчанию':'Default',
   'По умолчанию сервера':'Server default',
   'Доступно в чате':'Available in chat',
   'Рассуждение модели':'Model reasoning',

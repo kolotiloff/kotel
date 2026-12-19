@@ -66,6 +66,11 @@ func (s *Supervisor) scopedLauncher(agent core.AgentPresence, team string) ([]st
 	if !adapters.WorkspaceVersion(agent.Agent, check.version) || !time.Now().Before(check.expires) || check.cli != agent.CLI || check.environment != agent.Environment || !check.launcher.Current() {
 		return nil, false
 	}
+	// Keep the task-specific MCP environment out of the shared agy server.
+	// Older verified versions retain their existing launch contract.
+	if agent.Agent == "antigravity" && check.version == "1.6.1" {
+		return append(slices.Clone(check.launcher.Program), "--no-server"), true
+	}
 	return check.launcher.Program, true
 }
 

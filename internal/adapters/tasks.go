@@ -248,9 +248,7 @@ func codexTaskArgs(s TaskRunSpec) ([]string, error) {
 	args := []string{s.CLI, "exec", "--json", "--skip-git-repo-check"}
 	if s.Profile == ProfileMessengerOnly {
 		args = append(args, "--ignore-user-config", "--sandbox", "read-only")
-		for _, feature := range []string{"shell_tool", "apps", "plugins", "hooks", "multi_agent", "browser_use", "computer_use"} {
-			args = append(args, "--disable", feature)
-		}
+		args = disableCodexHostTools(args)
 	} else {
 		// D-023: normal tools in the project folder, which is writable. The
 		// project's own .codex/config.toml applies when the folder is trusted.
@@ -266,6 +264,13 @@ func codexTaskArgs(s TaskRunSpec) ([]string, error) {
 		return args, ExplicitResume(args, s.Session)
 	}
 	return append(args, taskPrompt(s)), nil
+}
+
+func disableCodexHostTools(args []string) []string {
+	for _, feature := range []string{"shell_tool", "apps", "plugins", "hooks", "multi_agent", "browser_use", "computer_use"} {
+		args = append(args, "--disable", feature)
+	}
+	return args
 }
 
 func appendCodexTaskConfig(args []string, s TaskRunSpec) []string {

@@ -16,8 +16,17 @@ import (
 
 // The fake CLI receives a private MCP channel, never the project folder.
 const nativeScript = `#!/bin/sh
-exec python3 - <<'PY'
-import os, urllib.request, json
+exec python3 - "$@" <<'PY'
+import os, urllib.request, json, sys
+assert os.environ['AGENT_MESSENGER_WORKER_RUN']=='native'
+if 'PROVIDER'=='antigravity':
+    assert '--no-server' in sys.argv
+if 'PROVIDER'=='codex':
+    assert 'mcp_servers.kotel_task.default_tools_approval_mode="approve"' in sys.argv
+    assert '--ignore-user-config' in sys.argv and '--sandbox' in sys.argv and 'read-only' in sys.argv
+    assert '--trust' not in sys.argv and '--dangerously-bypass-approvals-and-sandbox' not in sys.argv
+    for feature in ['shell_tool','multi_agent','hooks','apps','plugins','browser_use','computer_use']:
+        assert sys.argv[sys.argv.index(feature)-1]=='--disable'
 url=os.environ['AGENT_MESSENGER_TASK'].split('native:',1)[1]
 def rpc(method, **params):
     raw=json.dumps(dict(method=method,params=params,id=1)).encode()
@@ -47,10 +56,11 @@ PY
 
 func TestNativePaired(t *testing.T) {
 	for _, provider := range []string{"codex", "claude", "antigravity", "cursor"} {
-		t.Run(provider, func(t *testing.T) { testNativePaired(t, provider) })
+		t.Run(provider, func(t *testing.T) { testNativePaired(t, provider, false) })
 	}
+	t.Run("codex-reverse", func(t *testing.T) { testNativePaired(t, "codex", true) })
 }
-func testNativePaired(t *testing.T, provider string) {
+func testNativePaired(t *testing.T, provider string, reverse bool) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX CLI fixture")
 	}
@@ -58,6 +68,9 @@ func testNativePaired(t *testing.T, provider string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
 	a, b := pairedModelComputers(t, ctx)
+	if reverse {
+		a, b = b, a
+	}
 	must := func(err error) {
 		t.Helper()
 		if err != nil {
@@ -68,6 +81,7 @@ func testNativePaired(t *testing.T, provider string) {
 	must(a.store.RemoveComputerAgent("codex"))
 	must(b.store.SetShareWorkspaceAgent(provider, true))
 	b.server.ReportPresence(ctx)
+	a.server.ReportPresence(ctx)
 	peers := a.server.Status().Peers
 	if len(peers) != 1 || !peers[0].Ready.NativeTools || len(peers[0].Agents) != 1 || !peers[0].Agents[0].SplitWorkspace {
 		t.Fatalf("missing native permission %+v", peers)

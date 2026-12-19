@@ -160,4 +160,6 @@ Extend the caption divider across the open archive when it is beside the file re
 
 Mutually exclusive settings pages can use `.am-segmented-tabs` with at least 16 px on either side of each label and a single inset indicator on a soft track. Only the indicator moves, over 160 ms after user input. Reduced motion switches it immediately. Use tab and tabpanel semantics, arrow-key navigation and a visible keyboard focus ring. Navigating between tabs changes the view only.
 
+An available download has a still muted arrow. During an active transfer or update, only the arrow moves down every 1.5 seconds. The tray stays still. Reduced motion keeps both paths still. Cancellable transfers show a cross on hover or keyboard focus. Align the API status with the explanatory text under the provider heading (T-525).
+
 Speech voice packs use the same two-line rows, size column, transfer progress and neutral cancel action as dictation models. Both lists label ready files as downloaded. The voice selector above the list holds the playback preference. From the trailing edge, both lists place the transfer action first and size next. A downloaded voice has a sample button before its size on row hover or keyboard focus, always visible on touch screens and during its sample.

@@ -10,7 +10,7 @@ window.initAPIKeys=({$,root,savedKeyField,el,tr,providerIcon,iconButton,askConfi
   const details=el('div',undefined,'am-access-text');
   const heading=el('h4',undefined,'am-provider-heading');
   heading.append(providerIcon('codex'),el('span','OpenAI'));
-  const status=el('p',undefined,'am-access-note am-agent-version');
+  const status=el('p',undefined,'am-access-note');
   status.setAttribute('aria-live','polite');
   const hint=el('p',tr('Выберите OpenAI API при создании задачи. Компьютер с ключом должен оставаться в сети.'),'am-access-note');
   hint.id='openai-hint';
@@ -192,7 +192,7 @@ window.initAPIKeys=({$,root,savedKeyField,el,tr,providerIcon,iconButton,askConfi
   function render(){
     power.setAttribute('aria-checked',String(enabled));
     status.textContent=info.warning||(!saved?tr('Ключ не добавлен'):!enabled?tr('Ключ сохранён, API выключен'):
-      harnessLabels.get(saved.harness));
+      tr('По умолчанию')+' — '+(harnessLabels.get(saved.harness)||harnessLabels.get('kotel')));
   }
   function sync(){
     if(preview)mask.value=draft.example?savedMask+(draft.example===1?'1234':'5678'):'';

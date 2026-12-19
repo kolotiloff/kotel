@@ -151,6 +151,20 @@ func TestAntigravityTaskServerPreservesMCPConfig(t *testing.T) {
 	}
 }
 
+func TestAntigravityNativeInvocation(t *testing.T) {
+	const settings = `{"permissions":{"allow":["mcp(kotel_task/*)"],"deny":["read_file(*)","write_file(*)","command(*)","read_url(*)","execute_url(*)"]}}`
+	want := []string{
+		"--output-format", "stream-json", "--disable-slash-commands", "--sandbox", "--settings", settings,
+		"--model", "gemini-4-hydrogen", "--effort", "medium", "-p", NativeTaskPrompt,
+	}
+	for _, model := range []string{"gemini-4-hydrogen-medium", "gemini-4-hydrogen[effort=medium]"} {
+		args, err := NativeInvocation("antigravity", model, t.TempDir(), "messenger")
+		if err != nil || !slices.Equal(args, want) {
+			t.Fatalf("%s: native argv = %q, error = %v", model, args, err)
+		}
+	}
+}
+
 func TestAntigravityTaskPermissions(t *testing.T) {
 	base := TaskRunSpec{
 		Provider: "antigravity", CLI: "agy", Messenger: "messenger", DB: "test.db",

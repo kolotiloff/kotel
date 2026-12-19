@@ -312,10 +312,14 @@ func runNativeAgent(w *nativeSession, a core.AgentPresence, program []string) lo
 	if a.Agent == "cursor" {
 		cmd.Env = append(cmd.Env, adapters.CursorProgramEnv(program[0])...)
 	}
-	cmd.Env = append(cmd.Env, adapters.TaskEnvVariable+"=native:http://"+ln.Addr().String()+path)
+	cmd.Env = append(cmd.Env, adapters.WorkerRunVariable+"=native", adapters.TaskEnvVariable+"=native:http://"+ln.Addr().String()+path)
 	var output nativeOutput
 	cmd.Stdout = &output
-	if platform.RunChildGroup(w.ctx, cmd) != nil || !w.read.Load() {
+	if platform.RunChildGroup(w.ctx, cmd) != nil {
+		return failure
+	}
+	if !w.read.Load() {
+		failure.Error = "Агент не смог получить задание через kotel_task. Проверьте подключение MCP на компьютере агента."
 		return failure
 	}
 	var result adapters.TaskEventResult
@@ -325,9 +329,6 @@ func runNativeAgent(w *nativeSession, a core.AgentPresence, program []string) lo
 		adapters.ParseTaskEvent(a.Agent, scan.Bytes(), &result)
 	}
 	text := strings.TrimSpace(result.ReplyText)
-	if text == "" {
-		text = strings.TrimSpace(result.FinalText)
-	}
 	if scan.Err() != nil || result.Conflicting || !result.Completed || result.Failure != "" || text == "" {
 		return failure
 	}

@@ -8,6 +8,19 @@ import (
 	"testing"
 )
 
+func TestAntigravityWorkspaceVersion(t *testing.T) {
+	for _, version := range []string{"1.5.31", "1.6.0", "1.6.1"} {
+		if !WorkspaceVersion("antigravity", version) {
+			t.Errorf("rejected supported agy version %q", version)
+		}
+	}
+	for _, version := range []string{"", "1.5.32", "1.6", "1.6.1-rc.1", "1.6.2", "1.6.10", "1.7.0"} {
+		if WorkspaceVersion("antigravity", version) {
+			t.Errorf("accepted unsupported agy version %q", version)
+		}
+	}
+}
+
 func TestWorkspaceInvocation(t *testing.T) {
 	for _, tc := range []struct {
 		provider, model, version string

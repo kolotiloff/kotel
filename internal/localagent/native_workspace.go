@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -65,8 +66,17 @@ func nativeExchange(ctx context.Context, ep EndpointConfig, exchange NativeExcha
 		return reply, err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return reply, errors.New("Компьютер агента недоступен. Проверьте версию Котла и разрешение на доступ к агенту.")
+	// Never surface a remote response body, URL or session ID in task history.
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusForbidden:
+		return reply, errors.New("Компьютер агента отклонил запрос (HTTP 403). Проверьте доступ к агенту и его вход в аккаунт.")
+	case http.StatusConflict:
+		return reply, errors.New("Сессия удалённого агента недоступна или занята (HTTP 409).")
+	case http.StatusBadGateway:
+		return reply, modelHTTPProblem(resp, true)
+	default:
+		return reply, fmt.Errorf("Не удалось связаться с компьютером агента (HTTP %d).", resp.StatusCode)
 	}
 	if json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&reply) != nil {
 		return reply, errors.New("не удалось прочитать ответ агента")

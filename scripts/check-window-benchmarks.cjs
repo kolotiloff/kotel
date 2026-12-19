@@ -43,6 +43,8 @@ const errors = [];
     const reportReady=new Promise(resolve=>{releaseReport=resolve;});
     let removals=0,downloading=false,active=null,started=0,cancelled=0,historyReads=0;
     let progressReads=0,rosterReads=0,downloadCancels=0;
+    let cancelPack;
+    const packCancelled=new Promise(resolve=>{cancelPack=resolve;});
     const completed={...run,id:'old',status:'completed',participants:participants.slice(0,1),errors:{}};
     const early={...completed,id:'legacy',kotel_version:'1.0.38',grader_version:undefined,finished_at:run.created_at,
       participants,scores:{first:{a:100,b:0},second:{a:0,b:0}}};
@@ -61,6 +63,16 @@ const errors = [];
         return route.fulfill({json:preferences});
       }
       if(p==='/api/benchmarks/datasets'){
+        const query=new URL(req.url()).searchParams;
+        if(query.has('progress'))return route.fulfill({json:{key:'gpqa',bytes:686746}});
+        if(query.get('op')==='download'){
+          await packCancelled;
+          return route.fulfill({json:{ok:false,error:'Загрузка отменена'}});
+        }
+        if(query.get('op')==='cancel'){
+          cancelPack();
+          return route.fulfill({json:{ok:true}});
+        }
         return route.fulfill({json:{included:[{name:'BFCL v4 (Python)',count:1000,version:'6ea57973c7a6097f'}],packs:[
           {key:'hle',name:'Humanity’s Last Exam',count:2500,version:'5a81a4c7',installed:true,filename:'test.parquet',source:'https://huggingface.co/datasets/cais/hle'},
           {key:'gpqa',name:'GPQA Diamond',count:198,version:'12345678',installed:false,filename:'gpqa_diamond.csv',size:1373492,source:'https://huggingface.co/datasets/Idavidrein/gpqa'}
@@ -602,6 +614,12 @@ const errors = [];
     await page.click('.am-settings-nav [data-tab=harness]');
     const stopTransfer=page.locator('#local-harness-list button[aria-label*="Отменить"]');
     await stopTransfer.waitFor();
+    const checkDownload=async button=>{
+      const icon=button.locator('.am-update-progress-glyph');
+      assert.ok(await icon.isVisible());
+      assert.deepEqual(await icon.locator('path').evaluateAll(paths=>paths.map(n=>getComputedStyle(n).animationName)),['am-update-arrow-drop','none']);
+    };
+    await checkDownload(stopTransfer);
     const original=await stopTransfer.elementHandle();
     // Refresh the full roster while the cancel button has keyboard focus.
     // Wait for the response to reach the page before checking the next progress tick.
@@ -618,7 +636,9 @@ const errors = [];
     assert.equal(rosterReads,rosterAtStart);
     assert.ok(await original.evaluate(el=>el.isConnected && el.getAttribute('aria-label').includes('OpenCode')));
     await stopTransfer.click();
-    await page.locator('#local-harness-list button[aria-label*="Установить"]').waitFor();
+    const installHarness=page.locator('#local-harness-list button[aria-label*="Установить"]');
+    await installHarness.waitFor();
+    assert.equal(await installHarness.locator('path').first().evaluate(n=>getComputedStyle(n).animationName),'none');
     assert.equal(downloadCancels,1);
     assert.ok(rosterReads>rosterAtStart);
     await page.click('#settings-close');
@@ -1350,6 +1370,14 @@ const errors = [];
     await page.locator('#dataset-file').setInputFiles({name:'gpqa_diamond.csv',mimeType:'text/csv',buffer:Buffer.from('example')});
     assert.equal(await page.locator('#dataset-download').innerText(),'Установить');
     await page.click('#dataset-cancel');
+    await gear.last().click();
+    await page.fill('#dataset-token','fixture');
+    await page.click('#dataset-download');
+    const stopPack=datasets.locator('[data-action=cancel]');
+    await datasets.locator('#pack-gpqa[aria-valuenow="50"]').waitFor();
+    await checkDownload(stopPack);
+    await stopPack.click();
+    await stopPack.waitFor({state:'detached'});
     await gear.first().click();
     const dialog=page.locator('#dataset-dialog');
     await dialog.waitFor();

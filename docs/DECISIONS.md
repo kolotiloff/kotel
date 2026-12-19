@@ -2492,3 +2492,9 @@ Keep the existing stored provider and request snapshots for running tasks. Pin t
 Local models and OpenAI API connections use Kotel Harness until the owner chooses a different default. The composer can override the selection for one task. Coordinators use the named local agent or the optional OpenAI `harness` argument to `start_task`. The project computer must support the selected harness. The task records its choice independently of later settings changes. A retry with a conflicting explicit choice is rejected.
 
 Keep the settings focused on the default and use project instructions. Preserve legacy agent settings and existing task snapshots. Standard interactive Kotel commands get 120 seconds unless a longer timeout is requested up front, up to 600 seconds. Explicit caps, parent deadlines, split runs and benchmark limits still apply. A timeout never triggers a replay.
+
+## D-565 — Scope native agent permissions and restore download motion (T-525)
+
+Noninteractive Codex can approve tools on the private task server only. Keep host tools disabled and enforce actual permission checks on the project worker. Antigravity 1.6.1 uses its embedded server to isolate per-task MCP settings. Keep earlier tested versions on their existing launch paths. Other versions still require explicit validation. Require a final reply even after progress messages.
+
+A muted moving arrow distinguishes active transfers from available updates. Respect reduced motion and keep the cancel action accessible. The API roster labels the default harness in the same text column as the connection hint.
