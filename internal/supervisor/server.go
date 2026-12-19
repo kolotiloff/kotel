@@ -179,7 +179,7 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 		if err := s.store.SetNetAccept(in.On); err != nil {
 			return nil, err
 		}
-	case "share_team_models", "share_team_api":
+	case "team-project-policy", "team-project-decide", "share_team_models", "share_team_api":
 		n, ok := s.server.Network()
 		if !ok {
 			return nil, broker.ErrNetworkChanged
@@ -187,6 +187,13 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 		ch, e := s.server.TeamChannel(ctx, n)
 		if e != nil || ch.Self != in.Revision {
 			return nil, broker.ErrNetworkChanged
+		}
+		if action == "team-project-policy" || action == "team-project-decide" {
+			if err := s.changeProjectAccess(ch, action, in.Scope, in.RequestID, in.On); err != nil {
+				return nil, err
+			}
+			s.notifyWindowChanges()
+			break
 		}
 		mode := localagent.EndpointModeManaged
 		if action == "share_team_api" {
@@ -345,7 +352,7 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 		}
 	}
 	cat := s.store.TeamCatalog()
-	return serverView{ModelSharing: s.store.ModelSharing(cat.Channel.Self), PersonalCloud: len(shares) > 0, TeamAssignments: cloudaccess.TeamAssignments(), TeamCloud: cloudaccess.TeamAgents(), TaskListError: s.taskListProblem(), TeamSourceID: cat.Channel.Self, TeamSources: cat.Sources, ShareTeamAgents: s.store.ShareTeamCloud(cat.Channel.Self), SharedAgents: shares, OwnAgents: own, OwnCodex: own["codex"], ShareCodex: shares["codex"], PairedTeam: paired, Team: team, Status: st, NetFullAccess: full, Updates: updates, UpdateCancellations: cancellations, AutoUpdate: auto, AutoUpdateSupported: s.autoUpdateSupported()}, nil
+	return serverView{ProjectPolicy: s.store.TeamProjectPolicy(cat.Channel.Self), ProjectRequest: s.pendingProject(cat.Channel.Self), TeamProjects: s.store.TeamWorkspaces(cat), ModelSharing: s.store.ModelSharing(cat.Channel.Self), PersonalCloud: len(shares) > 0, TeamAssignments: cloudaccess.TeamAssignments(), TeamCloud: cloudaccess.TeamAgents(), TaskListError: s.taskListProblem(), TeamSourceID: cat.Channel.Self, TeamSources: cat.Sources, ShareTeamAgents: s.store.ShareTeamCloud(cat.Channel.Self), SharedAgents: shares, OwnAgents: own, OwnCodex: own["codex"], ShareCodex: shares["codex"], PairedTeam: paired, Team: team, Status: st, NetFullAccess: full, Updates: updates, UpdateCancellations: cancellations, AutoUpdate: auto, AutoUpdateSupported: s.autoUpdateSupported()}, nil
 }
 
 // presence describes this computer's agents for its network: the agent
@@ -536,19 +543,22 @@ func clipName(name string) string {
 // serverView is the «Сервер» tab: the network status and this computer's
 // settings for other computers' tasks.
 type serverView struct {
-	ModelSharing    core.ModelSharing   `json:"team_model_sharing"`
-	TeamAssignments bool                `json:"team_assignments_enabled,omitempty"`
-	PersonalCloud   bool                `json:"personal_cloud_enabled,omitempty"`
-	TeamCloud       bool                `json:"team_cloud_enabled,omitempty"`
-	TaskListError   string              `json:"task_list_error,omitempty"`
-	TeamSourceID    string              `json:"team_source_id,omitempty"`
-	TeamSources     []broker.TeamSource `json:"team_sources,omitempty"`
-	ShareTeamAgents bool                `json:"share_team_agents,omitempty"`
-	SharedAgents    map[string]bool     `json:"shared_workspace_agents"`
-	OwnAgents       map[string]bool     `json:"own_workspace_agents"`
-	OwnCodex        bool                `json:"own_workspace_codex,omitempty"`
-	Team            teamView            `json:"team"`
-	PairedTeam      *broker.NetworkTeam `json:"paired_team,omitempty"`
+	ProjectPolicy   string               `json:"team_project_policy"`
+	ProjectRequest  *projectPrompt       `json:"team_project_request,omitempty"`
+	TeamProjects    []core.TeamWorkspace `json:"team_projects,omitempty"`
+	ModelSharing    core.ModelSharing    `json:"team_model_sharing"`
+	TeamAssignments bool                 `json:"team_assignments_enabled,omitempty"`
+	PersonalCloud   bool                 `json:"personal_cloud_enabled,omitempty"`
+	TeamCloud       bool                 `json:"team_cloud_enabled,omitempty"`
+	TaskListError   string               `json:"task_list_error,omitempty"`
+	TeamSourceID    string               `json:"team_source_id,omitempty"`
+	TeamSources     []broker.TeamSource  `json:"team_sources,omitempty"`
+	ShareTeamAgents bool                 `json:"share_team_agents,omitempty"`
+	SharedAgents    map[string]bool      `json:"shared_workspace_agents"`
+	OwnAgents       map[string]bool      `json:"own_workspace_agents"`
+	OwnCodex        bool                 `json:"own_workspace_codex,omitempty"`
+	Team            teamView             `json:"team"`
+	PairedTeam      *broker.NetworkTeam  `json:"paired_team,omitempty"`
 	broker.Status
 	// NetFullAccess: tasks of other computers may use «Любые команды» (T-094).
 	NetFullAccess bool `json:"net_full_access"`

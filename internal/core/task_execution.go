@@ -214,7 +214,11 @@ func beginTaskRunTx(machine, tx *sql.Tx, r *TaskRun, t *Task, reservation string
 	if t.AgentHost() != "" || t.RequestedAccess != "" || r.Kind == "answer" || r.Kind == "continue" || r.Kind == "note" {
 		var full int
 		var err error
-		if t.AgentHost() != "" {
+		if t.TeamProject() != "" {
+			if t.FromNetwork || t.RequestedAccess != "standard" || t.Folder != "" {
+				t.TeamRefusal = "Недопустимая задача команды"
+			}
+		} else if t.AgentHost() != "" {
 			granted, paused, profile, readErr := workspacePolicy(machine, t.Computer, t.Provider)
 			if readErr != nil {
 				return readErr

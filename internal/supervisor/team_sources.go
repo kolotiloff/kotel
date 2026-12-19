@@ -14,14 +14,22 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
 )
 
-// The team gateway receives only this allowlist. In particular no project,
-// launcher, agent binding, usage or credential is included.
+// Share only scoped project tags, never folder paths or subscription details.
 func (s *Supervisor) teamOffer(ch broker.TeamChannel) broker.TeamSource {
 	name, _ := s.store.ComputerName()
 	if !broker.ValidTeamName(name) {
 		name = "Kotel"
 	}
 	offer := broker.TeamSource{ID: ch.Self, Name: name}
+	if s.store.TeamProjectPolicy(ch.Self) != "deny" {
+		if projects, err := s.store.Projects(); err == nil {
+			for _, p := range projects {
+				if p.Folder != "" && len(offer.Projects) < 256 {
+					offer.Projects = append(offer.Projects, broker.ProjectTag(ch.Self, p.Name))
+				}
+			}
+		}
+	}
 	for _, m := range s.modelsForMembership(ch.Self) {
 		if !localagent.AllowsTeam(m.ShareScope) || m.Model == "" || strings.HasPrefix(m.Model, "/") || strings.Contains(m.Model, "\\") {
 			continue
@@ -41,7 +49,7 @@ func (s *Supervisor) teamOffer(ch broker.TeamChannel) broker.TeamSource {
 			}
 		}
 	}
-	if len(offer.Models)+len(offer.Agents) == 0 {
+	if len(offer.Models)+len(offer.Agents)+len(offer.Projects) == 0 {
 		offer.Name = "Kotel"
 	}
 	return offer
@@ -61,14 +69,14 @@ func (s *Supervisor) syncTeamSources(ctx context.Context) (broker.TeamChannel, b
 	offer := s.teamOffer(ch)
 	old := s.store.TeamCatalog()
 	peers, err := s.server.SyncSources(ctx, ch, offer)
-	changed := old.Channel != ch || !reflect.DeepEqual(old.Sources, peers)
+	changed := old.Channel != ch || !reflect.DeepEqual(old.Inventory, peers)
 	if err != nil || ((changed || time.Since(old.Seen) >= broker.TeamSourceTTL/2) && s.store.SaveTeamCatalog(ch, peers) != nil) {
 		return broker.TeamChannel{}, false
 	}
 	if changed {
 		s.notifyLocalSettings()
 	}
-	return ch, len(offer.Models)+len(offer.Agents) > 0
+	return ch, len(offer.Models)+len(offer.Agents)+len(offer.Projects) > 0
 }
 
 func (s *Supervisor) runTeamSources(ctx context.Context) {
@@ -139,6 +147,10 @@ func (s *Supervisor) pollTeamSources(ctx context.Context, ch broker.TeamChannel)
 			defer func() { <-slots }()
 			job, cancel := context.WithTimeout(ctx, 10*time.Minute)
 			defer cancel()
+			if j.EndpointID == broker.TeamProjectEndpoint {
+				s.serveTeamProject(job, ch, *j)
+				return
+			}
 			s.serveInference(job, ch.Network, *j, ch.Self)
 		}()
 	}

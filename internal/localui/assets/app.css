@@ -1841,6 +1841,10 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
 #am-concept .am-model-computer-title { display:flex; align-items:center; gap:var(--am-gap-control); margin:0; padding:var(--am-space-1) var(--am-space-3); font:inherit; color:inherit; overflow-wrap:anywhere; }
 #am-concept .am-model-computer:not([hidden]) ~ .am-model-computer:not([hidden]) { border-block-start:1px solid var(--am-menu-line); padding-block-start:var(--am-space-2); margin-block-start:var(--am-space-1); }
 #am-concept .am-model-group { padding-block:var(--am-space-1); }
+#am-concept .am-model-worker-note { margin:var(--am-space-1) var(--am-space-3); white-space:normal; }
+#am-concept .am-setting-row:has(> #team-project-policy) { flex-wrap:wrap; }
+#am-concept label[for=team-project-policy] { flex:1 1 15rem; overflow-wrap:anywhere; }
+#am-concept #team-project-policy + button { flex:0 1 auto; max-width:100%; width:auto; }
 #am-concept .am-model-group-title { display:flex; align-items:center; gap:var(--am-space-2); padding:var(--am-space-1) var(--am-space-3); color:var(--am-muted); font-size:var(--am-text-s); }
 #am-concept .am-model-group-title .am-provider-icon,
 #am-concept .am-model-group-title svg { width:var(--am-space-4); height:var(--am-space-4); }

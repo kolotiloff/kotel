@@ -212,8 +212,16 @@
     </section>
     <section id="permissions-team" class="am-card" aria-labelledby="permissions-team-title">
       <h3 id="permissions-team-title" class="am-settings-card-title" data-i18n-context="team">Команда</h3>
+      <div class="am-setting-row">
+        <label class="am-access-text" for="team-project-policy"><span class="am-access-title">Задачи от команды</span><span class="am-access-note">Участники команды смогут читать и изменять файлы проектов на этом компьютере.</span></label>
+        <select id="team-project-policy" disabled>
+          <option value="deny">Не разрешать</option>
+          <option value="ask" selected>Спрашивать каждый раз</option>
+          <option value="allow">Всегда разрешать</option>
+        </select>
+      </div>
       <div class="am-setting-row"><div class="am-access-text"><p id="team-local-title" class="am-access-title">Делиться локальными моделями</p><p id="team-local-note" class="am-access-note">Участники команды смогут использовать локальные модели этого компьютера.</p></div><button id="team-local-toggle" class="am-switch" type="button" role="switch" aria-checked="false" aria-labelledby="team-local-title" aria-describedby="team-local-note" disabled></button></div>
-      <div class="am-setting-row"><div class="am-access-text"><p id="team-api-title" class="am-access-title">Делиться моделями по API</p><p id="team-api-note" class="am-access-note">Только подключения по URL с доступом для команды. Запросы оплачиваются по вашему тарифу.</p></div><button id="team-api-toggle" class="am-switch" type="button" role="switch" aria-checked="false" aria-labelledby="team-api-title" aria-describedby="team-api-note" disabled></button></div>
+      <div class="am-setting-row"><div class="am-access-text"><p id="team-api-title" class="am-access-title">Делиться моделями по API</p><p id="team-api-note" class="am-access-note">Участники команды смогут использовать модели через API-подключения этого компьютера.</p></div><button id="team-api-toggle" class="am-switch" type="button" role="switch" aria-checked="false" aria-labelledby="team-api-title" aria-describedby="team-api-note" disabled></button></div>
       <p id="team-sharing-status" class="am-small am-form-status am-muted" hidden></p>
       <p id="accept-status" class="am-small am-form-status" role="status" aria-live="polite"></p>
     </section>

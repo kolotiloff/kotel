@@ -337,7 +337,7 @@ func (s *Store) SetNetwork(broker, self string, peers []NetPeer) error {
 			return err
 		}
 		if was != broker || broker == "" || oldSelf != self {
-			if _, err := tx.Exec(`DELETE FROM meta WHERE key GLOB 'share_workspace_*' OR key GLOB 'share_models_*' OR key='team_inference'`); err != nil {
+			if _, err := tx.Exec(`DELETE FROM meta WHERE key GLOB 'share_workspace_*' OR key GLOB 'share_models_*' OR key GLOB 'team_project_policy:*' OR key='team_inference'`); err != nil {
 				return err
 			}
 			if _, err := tx.Exec(`DELETE FROM shared_chat_pages; DELETE FROM shared_chat_catalog; DELETE FROM shared_chat_readers`); err != nil {

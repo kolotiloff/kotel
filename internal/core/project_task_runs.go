@@ -53,7 +53,9 @@ func startSplitTask(ctx context.Context, computer *sql.DB, openProject func(stri
 		if err != nil {
 			return "", false, err
 		}
-		if r.Computer == self {
+		if teamProjectTarget(r.Computer) {
+			id, err = recordTeamProject(project, common, r, self)
+		} else if r.Computer == self {
 			cfg, prepareErr := prepareLocalTask(common, r, self, false, false)
 			if prepareErr != nil {
 				return "", false, prepareErr

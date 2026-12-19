@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-19 — T-524 — Project grants and model sources (WIP)
+
+Codex added per-run approval, denial and standing permission for team project file tools in [#414](https://github.com/kolotiloff/kotel/pull/414). Four fixture CLIs read and edited a second network’s project. Added withdrawal, replay and file boundary checks. The picker distinguishes model and project computers and explains remote API permission. Browser fixtures cover both grant states. No production settings, keys or peer installations changed.
+
 ## 2026-12-19 — T-524 — Separate personal and team execution (WIP)
 
 Codex added the personal native CLI route, owner-confirmed key copy, on-demand choices for workers without local models, team grants and the Helium catalog in [#414](https://github.com/kolotiloff/kotel/pull/414). Checked the picker and permissions in Chromium and WebKit. Paired tests use fixture CLIs and credentials. The second Mac window uses the existing background client. No live key transfer, provider acceptance, remote update or release.

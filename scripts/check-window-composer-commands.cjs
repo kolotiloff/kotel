@@ -19,7 +19,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const attachment = {path:'plan.md',data:Buffer.from(textAttachment).toString('base64')};
     const teamID="ta-"+"a".repeat(32);
     let personalCloudEnabled=true,teamCloudEnabled=false, onlyTeam=false, shareTeam=false, shareMore = false, incompatible = false, delayNext, delayUsage, pickerStarted, usage = 0;
-    let apiEnabled=false;
+    let apiEnabled=false,teamProject=false,projectRequest;
+    const projectDecisions=[];
     const probes = [], taskStarts = [], bindings = [], errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.addInitScript(() => { window.amDesktop = 'mac'; });
@@ -59,6 +60,11 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         await new Promise(resolve=>pickerStarted(resolve));
         return route.fulfill({json:{ok:true,attachments:kind==='attach-file'?[attachment]:[]}});
       }
+      if(endpoint==='/api/server-action'&&projectRequest){
+        projectDecisions.push(route.request().postDataJSON());
+        projectRequest=undefined;
+        return route.fulfill({json:{ok:true,result:reply(new URL('/api/server',url),'game',projects)}});
+      }
       if (endpoint.startsWith('/api/')) {
         const fixture = reply(url,url.searchParams.get('project') || 'game',projects);
         if (endpoint === '/api/server') {
@@ -73,6 +79,12 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
           fixture.personal_cloud_enabled=personalCloudEnabled;
           fixture.shared_workspace_agents={codex:true,cursor:false,claude:false};
           fixture.own_workspace_agents={codex:true};
+          if(projectRequest){
+            fixture.team_source_id=teamID;
+            fixture.team_project_policy='ask';
+            fixture.team_project_request=projectRequest;
+          }
+          if(teamProject)fixture.team_projects=[{id:teamID,name:'Студия',projects:projects.map(p=>p.name)}];
           peer.agents=peer.agents.map(a=>a.agent==='codex'?{...a,authenticated:true,split_workspace:true}:a);
           if(shareMore){
             peer.agents.push({agent:'antigravity',models:['gemini-4-hydrogen-medium']});
@@ -152,7 +164,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await fixtureOption.hover();
     assert.equal(await fixtureOption.innerText(),'Qwen3');
     assert.equal(await fixtureOption.getAttribute('aria-disabled'),'true');
-    assert.equal(await tooltip.innerText(),'Модель — Qwen3\nКомпьютер — Мак\nДвижок — llama.cpp\nХарнесс — Kotel Harness\nРазмещение — Только RAM\nКонтекстное окно — 32\u00a0768 токенов\nСтатус — Не загружена\nЗагрузка модели — Только вручную');
+    assert.equal(await tooltip.innerText(),'Компьютер модели — Мак\nМодель — Qwen3\nДвижок — llama.cpp\nХарнесс — Kotel Harness\nРазмещение — Только RAM\nКонтекстное окно — 32\u00a0768 токенов\nСтатус — Не загружена\nЗагрузка модели — Только вручную');
     for(const [policy,caption] of [['on_demand','По запросу'],['on_demand_idle','По запросу с выгрузкой']]){
       await updateRuntime('unloaded','ram',policy);
       assert.equal(await fixtureOption.innerText(),'Qwen3');
@@ -440,7 +452,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert(await submenu.evaluate(node=>{const r=node.getBoundingClientRect();return r.x>=0&&r.y>=0&&r.right<=innerWidth&&r.bottom<=innerHeight;}));
     await submenu.getByRole('menuitemradio',{name:'Pi'}).click();
     assert.equal(await trigger.textContent(),'PC-1, Kotel Qwen4-35B-A3B (Pi)');
-    assert.match(await trigger.getAttribute('aria-description'),/Сервер модели — PC-1/);
+    assert.match(await trigger.getAttribute('aria-description'),/^Компьютер модели — PC-1\nМодель — Qwen4.*Харнесс — Pi.*Компьютер проекта — Мак/s);
     await trigger.click();
     assert.equal(await sourceButton.innerText(),'PC-1');
     await draftSearch.press('Escape');
@@ -454,12 +466,12 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await draftSearch.fill('Kotel');
     const peerRow=draftList.getByRole('option',{name:/Qwen3/});
     await peerRow.hover();
-    const peerHint='Модель — Qwen3-4B-Q4_K_M\nКомпьютер — ПК-1\nДвижок — llama.cpp\nХарнесс — OpenCode\nРазмещение — Модель в VRAM, контекст в RAM\nКонтекстное окно — 65\u00a0536 токенов';
+    const peerHint='Компьютер модели — ПК-1\nМодель — Qwen3-4B-Q4_K_M\nДвижок — llama.cpp\nХарнесс — OpenCode\nРазмещение — Модель в VRAM, контекст в RAM\nКонтекстное окно — 65\u00a0536 токенов';
     await page.locator('.am-button-tooltip:visible').filter({hasText:'OpenCode'}).waitFor();
     assert.equal(await tooltip.innerText(),peerHint);
     if(process.env.SCREENSHOT_DIR)await page.screenshot({animations:'disabled',path:path.join(process.env.SCREENSHOT_DIR,process.env.BROWSER_ENGINE+'-model.png')});
     await chooseSource('Мак');
-    assert.match(await draftList.getByRole('option',{name:/Qwen3/}).getAttribute('aria-description'),/Qwen3.*Компьютер — ПК-1.*Сервер модели — Мак.*llama.cpp.*Только RAM/s);
+    assert.match(await draftList.getByRole('option',{name:/Qwen3/}).getAttribute('aria-description'),/^Компьютер модели — Мак\nМодель — Qwen3[^\n]*\nДвижок — llama\.cpp\nХарнесс — .*Только RAM.*Компьютер проекта — ПК-1/s);
     await chooseSource('ПК-1');
     const apiHint=await modelOption('API').getAttribute('aria-description');
     assert.match(apiHint,/api-model.*OpenAI API.*Qwen Code.*Нет данных/s);
@@ -787,6 +799,37 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await chooseSource('Команда, Студия');
     await copies.click();
     assert.equal(await page.locator('#task-draft-send').isDisabled(),false);
+    assert.deepEqual(errors,[]);
+    onlyTeam=false;teamProject=true;shareTeam=false;teamCloudEnabled=false;
+    await reloadComposer();
+    await page.locator('#task-new').click();
+    await computer.selectOption(teamID,{force:true});
+    assert.equal(await page.locator('#task-draft-access').evaluate(node=>node.value),'standard');
+    assert(await page.locator('#task-draft-access').isDisabled());
+    assert(await page.locator('#task-draft-add').isDisabled());
+    assert.deepEqual(await model.locator('option').evaluateAll(os=>[...new Set(os.map(o=>o.value.split(':')[0]))]),['codex']);
+    await model.selectOption('codex:'+high,{force:true});
+    const submitted=page.waitForRequest(r=>r.url().endsWith('/api/task-start'),{timeout:5000});
+    await input.fill('Team project fixture');
+    await input.press('Enter');
+    const request=(await submitted).postDataJSON();
+    assert.deepEqual([request.computer,request.agent_computer,request.agent,request.model,request.access],[teamID,'local','codex',high,'standard']);
+    assert.deepEqual(errors,[]);
+    for(const allow of [false,true]){
+      const id=allow?'second':'first';
+      projectRequest={id,source:'Other network',project:'game',text:'File request '+id};
+      await reloadComposer();
+      const dialog=page.locator('#team-request');
+      await dialog.waitFor();
+      assert.equal(await dialog.locator('#team-request-text').innerText(),'File request '+id);
+      assert.match(await dialog.locator('#team-request-source').innerText(),/Other network.*game/);
+      const posted=page.waitForResponse(r=>r.url().endsWith('/api/server-action'),{timeout:5000});
+      await dialog.locator(allow?'button[value=allow]':'button[value=deny]').click();
+      await posted;
+      await dialog.waitFor({state:'hidden'});
+      assert.deepEqual(projectDecisions.at(-1),{action:'team-project-decide',revision:teamID,request_id:id,on:allow});
+    }
+    assert.equal(projectDecisions.length,2);
     assert.deepEqual(errors,[]);
     console.log('Composer commands passed');
   } finally {

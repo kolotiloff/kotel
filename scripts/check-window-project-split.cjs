@@ -213,7 +213,7 @@ if (require.main === module) (async()=>{
     // routes and refresh behavior using an isolated window with mixed access.
     {
       let allAccess=null, reject=false;
-      const network={accept:true,team_source_id:'ta-'+'a'.repeat(32),team_model_sharing:{local:false,api:false}},writes=[];
+      const network={accept:true,team_project_policy:'ask',team_source_id:'ta-'+'a'.repeat(32),team_model_sharing:{local:false,api:false}},writes=[];
       network.task_list_error='общий список задач не получен (код 400)';
       const page=await open(projects,{width:1150,height:770},'dark',(url,p,req)=>{
         const server=()=>({...reply(new URL('/api/server',url),p,projects),...network});
@@ -231,6 +231,10 @@ if (require.main === module) (async()=>{
           writes.push(change);
           if(reject)return {status:400,json:{ok:false,detail:'Изменение отклонено'}};
           assert.equal(change.revision,network.team_source_id);
+          if(change.action==='team-project-policy'){
+            network.team_project_policy=change.scope;
+            return {json:{ok:true,result:server()}};
+          }
           assert(['share_team_api','share_team_models'].includes(change.action));
           network.team_model_sharing[change.action==='share_team_api'?'api':'local']=change.on;
           return {json:{ok:true,result:server()}};
@@ -279,6 +283,15 @@ if (require.main === module) (async()=>{
         await panel.locator('#team-api-toggle').click();
         await panel.locator('#team-api-toggle[aria-checked=false]:enabled').waitFor();
         assert.deepEqual(await states(),['true','true','false']);
+        const policy=panel.locator('#team-project-policy');
+        assert.equal(await policy.inputValue(),'ask');
+        for(const scope of ['deny','allow','ask']){
+          await policy.selectOption(scope,{force:true});
+          await panel.locator('#team-project-policy:enabled').waitFor({state:'attached'});
+          assert.deepEqual(writes.at(-1),{action:'team-project-policy',revision:network.team_source_id,scope});
+          assert.equal(await policy.inputValue(),scope);
+          assert.deepEqual(await states(),['true','true','false']);
+        }
         const drawer=page.locator('.am-settings-nav'),toggle=page.locator('#settings-sections-toggle');
         for(const width of [1150,520,390,320]){
           await page.setViewportSize({width,height:770});
@@ -324,7 +337,7 @@ if (require.main === module) (async()=>{
           assert.deepEqual(await panel.locator('.am-setting-row:visible').evaluateAll(rows=>rows.map(row=>{
             const style=getComputedStyle(row);
             return [style.borderTopWidth,row.scrollWidth<=row.clientWidth+1];
-          })),[['0px',true],['0px',true],['1px',true]]);
+          })),[['0px',true],['0px',true],['1px',true],['1px',true]]);
           const edges=await switches.evaluateAll(buttons=>buttons.map(button=>button.getBoundingClientRect().right));
           assert(Math.max(...edges)-Math.min(...edges)<1,'Right edges of permission switches at '+width+': '+edges);
           if(output)await page.locator('#settings-dialog').screenshot({animations:'disabled',path:path.join(output,'permissions-'+width+'.png')});
@@ -335,7 +348,7 @@ if (require.main === module) (async()=>{
         assert(await drawer.isVisible());
         assert(await panel.evaluate(node=>!node.parentNode.inert));
         assert.equal(await page.locator('#settings-title').textContent(),'Настройки программы');
-        assert.equal(writes.length,5);
+        assert.equal(writes.length,8);
         assert(!writes.some(w=>w.action==='share_team_agents'));
         const edges=await switches.evaluateAll(buttons=>buttons.map(button=>button.getBoundingClientRect().right));
         assert(Math.max(...edges)-Math.min(...edges)<1,'Team switch alignment');

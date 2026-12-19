@@ -51,6 +51,13 @@ func withMessageAttachments(tx *sql.Tx, task, opID, kind, text string, input []T
 	if len(input) == 0 {
 		return apply()
 	}
+	var target Task
+	if err := tx.QueryRow("SELECT provider,cli_path FROM tasks WHERE id=?", task).Scan(&target.Provider, &target.CLI); err != nil {
+		return err
+	}
+	if target.TeamProject() != "" {
+		return ErrRejected
+	}
 	files, err := normalizeTaskAttachments(input)
 	if err != nil {
 		return err

@@ -113,6 +113,7 @@ window.initAPIKeys=({$,root,savedKeyField,el,tr,providerIcon,iconButton,askConfi
   const harness=el('select');
   harness.id='api-key-harness';
   row('Harness',harness);
+  const remoteTitle=s=>s.custom?tr('Использовать подключение для удалённых задач'):tr('Использовать ключ для удалённых задач');
   const remote=toggle('',false,()=>remote.setAttribute('aria-checked',String(remote.getAttribute('aria-checked')!=='true')));
   const remoteRow=row(tr('Использовать ключ для удалённых задач'),remote,
     tr('Только для задач, отправленных отсюда на свои компьютеры. Этот компьютер должен оставаться в сети.'));
@@ -136,7 +137,7 @@ window.initAPIKeys=({$,root,savedKeyField,el,tr,providerIcon,iconButton,askConfi
     harness.replaceChildren(...[...harnessLabels].filter(([id])=>id==='kotel'||available.includes(id)).map(([id,name])=>new Option(name,id)));
     harness.value=source.harness;
     syncSelects();
-    const remoteLabel=source.custom?tr('Использовать подключение для удалённых задач'):tr('Использовать ключ для удалённых задач');
+    const remoteLabel=remoteTitle(source);
     remoteRow.querySelector('.am-access-text > span').textContent=remoteLabel;
     remote.setAttribute('aria-label',remoteLabel);
     remote.setAttribute('aria-checked',String(source.remote));
@@ -188,12 +189,22 @@ window.initAPIKeys=({$,root,savedKeyField,el,tr,providerIcon,iconButton,askConfi
   window.apiSources={
     agentIDs:['antigravity','claude','codex','cursor'],
     name:id=>sources.has(id)?group(sources.get(id)):'',
+    provider:id=>sources.get(id)?.provider,
     icon:id=>sources.get(id)?.custom?'local':sources.get(id)?.provider,
     add:()=>edit({...service('api-'+crypto.randomUUID(),''),custom:true}),
-    choices:computer=>{
-      if(!computer||computer.network||computer.id?.startsWith('team-'))return [];
-      return [...sources.values()].filter(s=>s.enabled&&(!computer.id||s.remote)).flatMap(s=>
-        orderedModels(selection(s)).map(id=>[s.id+':'+id,group(s)+' '+modelName(id),false,harnessLabels.get(s.harness)]));
+    choices:(computer,origin)=>{
+      if(!computer||computer.network||computer.id?.startsWith('team-')||computer.id?.startsWith('ta-'))return [];
+      return [...sources.values()].filter(s=>s.enabled).flatMap(s=>{
+        const source=computer.id?origin:null;
+        const remoteDisabled=!!computer.id&&!s.remote;
+        const hint=remoteDisabled
+          ?tr('В настройках {service} включите «{option}».').replace('{option}',()=>remoteTitle(s)).replace('{service}',()=>group(s))
+          :harnessLabels.get(s.harness);
+        return orderedModels(selection(s)).map(model=>[
+          s.id+':'+model,group(s)+' '+modelName(model),remoteDisabled,hint,undefined,
+          source?{source,agent:s.id,model,remoteDisabled}:undefined
+        ]);
+      });
     }
   };
   render();

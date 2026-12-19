@@ -22,6 +22,9 @@ func agentHostPrefix(provider string) string { return "kotel:" + provider + "@" 
 
 func (t Task) AgentHost() string {
 	if IsAgentCLI(t.Provider) && strings.HasPrefix(t.CLI, agentHostPrefix(t.Provider)) {
+		if t.TeamProject() != "" {
+			return "local"
+		}
 		return strings.TrimPrefix(t.CLI, agentHostPrefix(t.Provider))
 	}
 	return ""

@@ -37,12 +37,14 @@ const (
 
 // ModelProxyJob is handed to a model host via /v1/models/host-poll.
 type ModelProxyJob struct {
-	RequestID  string          `json:"request_id"`
-	FromPeer   string          `json:"from_peer"`
-	EndpointID string          `json:"endpoint_id"`
-	Method     string          `json:"method"`
-	Subpath    string          `json:"subpath"`
-	Body       json.RawMessage `json:"body,omitempty"`
+	ProjectNetwork string          `json:"project_network,omitempty"`
+	ProjectDevice  string          `json:"project_device,omitempty"`
+	RequestID      string          `json:"request_id"`
+	FromPeer       string          `json:"from_peer"`
+	EndpointID     string          `json:"endpoint_id"`
+	Method         string          `json:"method"`
+	Subpath        string          `json:"subpath"`
+	Body           json.RawMessage `json:"body,omitempty"`
 }
 
 type modelProxyPending struct {

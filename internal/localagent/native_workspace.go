@@ -127,7 +127,7 @@ func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal,
 	id := hex.EncodeToString(nonce[:])
 	exchange := NativeExchange{Session: id, Model: model, Brief: brief, Tools: tools}
 	defer func() {
-		if !r.Completed {
+		if !r.Completed && !strings.HasPrefix(opts.Snapshot.Agent.ID, "team-project-") {
 			stop, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			defer cancel()
 			_, _ = nativeExchange(stop, ep, NativeExchange{Session: id, Stop: true})
@@ -135,7 +135,24 @@ func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal,
 	}()
 	seen := map[string]bool{}
 	for {
-		reply, e := nativeExchange(ctx, ep, exchange)
+		var reply NativeReply
+		var e error
+		if strings.HasPrefix(opts.Snapshot.Agent.ID, "team-project-") {
+			reply = opts.TeamRun(ctx, opts.Snapshot, user, brief, func(ev Event) {
+				if ev.Type == "command_start" {
+					r.Steps++
+				}
+				emit(ev)
+			})
+			if reply.Error != "" {
+				return r, errors.New(reply.Error)
+			}
+			if reply.Final == "" || reply.Call != nil {
+				return r, errors.New("нет ответа агента")
+			}
+		} else {
+			reply, e = nativeExchange(ctx, ep, exchange)
+		}
 		if e != nil {
 			return r, e
 		}

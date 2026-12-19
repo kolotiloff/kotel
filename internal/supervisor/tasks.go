@@ -216,7 +216,16 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 		task.Provider = "local"
 	}
 	splitAgent := task.AgentHost()
-	if splitAgent != "" {
+	var teamLaunch string
+	if task.TeamProject() != "" {
+		var e error
+		teamLaunch, e = s.teamAgentLaunch(task)
+		if e != nil {
+			s.runNotStarted(runID, task.ID, e.Error())
+			return
+		}
+		task.Provider = "local"
+	} else if splitAgent != "" {
 		if !cloudaccess.Workspace(task.Provider, broker.IsTeamSource(splitAgent)) {
 			s.runNotStarted(runID, task.ID, "Сетевой агент недоступен")
 			return
@@ -301,6 +310,9 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 	cmd.Env = append(cmd.Env, adapters.WorkerRunVariable+"="+spec.RunID)
 	if task.Provider == "local" {
 		cmd.Args = append(cmd.Args, "--wait-session")
+		if teamLaunch != "" {
+			cmd.Env = append(cmd.Env, teamRunEnv+"="+teamLaunch)
+		}
 		_, release, prepErr := s.prepareManagedLocalTask(ctx, task.ID)
 		if prepErr != nil {
 			s.runNotStarted(runID, task.ID, prepErr.Error())

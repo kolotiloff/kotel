@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -404,7 +405,11 @@ func (s *Supervisor) handleLoopbackModelProxy(w http.ResponseWriter, r *http.Req
 	}
 	if team {
 		cat := s.store.TeamCatalog()
-		if _, found := cat.Source(peer); cat.Channel.Network != net || !found {
+		_, found := cat.Source(peer)
+		if endpointID == broker.TeamProjectEndpoint {
+			found = cat.Channel.Self != "" && r.Header.Get("X-Kotel-Membership") == cat.Channel.Self && slices.ContainsFunc(cat.Workspaces, func(w broker.TeamSource) bool { return w.ID == peer })
+		}
+		if cat.Channel.Network != net || !found {
 			http.Error(w, "Командный источник недоступен", 403)
 			return
 		}

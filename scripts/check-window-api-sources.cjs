@@ -25,7 +25,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       }
       if(p==='/api/server-action'||p==='/api/openai-settings'||p==='/api/agent-models')apiCalls.push(p);
       if(p.startsWith('/api/'))return send({
-        '/api/window':{project:'demo',folder:'/fixture',projects:[{name:'demo',folder:'/fixture'}],openai_models:{local:['gpt-6-luna[effort=high]','gpt-6.2-sol[effort=medium]']},agents:[{agent:'codex',cli:'/fixture/codex',models:['gpt-6-luna[effort=high]','gpt-6.2-sol[effort=medium]']},{agent:'antigravity',models:['Gemini 4 Neon']}],tasks:[],shared:[],tasks_enabled:true},
+        '/api/window':{computer_name:'MacBook',project:'demo',folder:'/fixture',projects:[{name:'demo',folder:'/fixture'}],openai_models:{local:['gpt-6-luna[effort=high]','gpt-6.2-sol[effort=medium]']},agents:[{agent:'codex',cli:'/fixture/codex',models:['gpt-6-luna[effort=high]','gpt-6.2-sol[effort=medium]']},{agent:'antigravity',models:['Gemini 4 Neon']}],tasks:[],shared:[],tasks_enabled:true},
         '/api/discovery':{agents:[]},
         '/api/server':{host:{addresses:[],devices:[]},member:{device_id:'mac'},team_source_id:'ta-'+'b'.repeat(32),peers:[{id:'pc',name:'Desktop',age:0,ready:{accept:true,projects:['demo']}}]},
         '/api/sleep-mode':{mode:'off'},'/api/task-metadata-notices':{ok:true,result:[]}
@@ -194,6 +194,8 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     assert.equal(await page.locator('#team-api-toggle').isDisabled(),true);
     assert.equal(await page.locator('#team-sharing-status').isVisible(),false);
     assert.match(await page.locator('#team-api-toggle').locator('..').getAttribute('title'),/Фоновый клиент/);
+    assert.equal(await page.locator('#team-project-policy').inputValue(),'ask');
+    assert.deepEqual(await page.locator('#team-project-policy option').allTextContents(),['Не разрешать','Спрашивать каждый раз','Всегда разрешать']);
     await screen('permissions');
     await page.click('#settings-close');
     await page.click('#task-new');
@@ -227,12 +229,43 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     assert.deepEqual(await missing.evaluateAll(rows=>rows.map(row=>[row.localRoute.title,row.disabled])),[['Qwen 3',true],['Qwen 4',true]]);
     await page.click('[popovertarget="task-draft-model-menu"]');
     assert.equal(await page.locator('#task-draft-model-source option[value="pc1"]').count(),1);
+    const source=page.locator('#task-draft-model-source');
+    for(const [host,name] of [['pc1','Qwen 4'],['mac','Qwen 3']]){
+      await source.selectOption(host,{force:true,timeout:2000});
+      const row=page.locator('#task-draft-model-menu [role=option]:visible').filter({hasText:name});
+      assert.equal(await row.count(),1);
+      assert.equal(await row.getAttribute('aria-disabled'),'true');
+      assert.equal(await page.locator('#task-draft-model-menu .am-select-empty').isVisible(),false);
+      await screen('source-'+host);
+    }
+    const apiRow=page.locator('#task-draft-model-menu [data-value="api-openai:gpt-6.3-astra[effort=max]"]');
+    assert(await apiRow.isVisible());
+    assert.equal(await apiRow.getAttribute('data-source'),'mac');
+    assert.notEqual(await apiRow.getAttribute('aria-disabled'),'true');
+    await screen('remote-api-on');
+    await source.selectOption('@',{force:true});
+    assert(!await apiRow.isVisible());
     await page.keyboard.press('Escape');
     const remote=picker.locator('option').filter({hasText:'Antigravity'}).first();
     await remote.waitFor({state:'attached'});
     await picker.selectOption(await remote.getAttribute('value'),{force:true,timeout:2000});
     assert.equal(await page.locator('#task-draft-send').isDisabled(),true);
     await page.keyboard.press('Enter');
+    assert.equal(apiCalls.length,0);
+    await page.reload();
+    await page.waitForSelector('#api-endpoints-roster [data-source=api-openai] [aria-checked=true]');
+    await page.click('#settings-close');
+    await page.click('#task-new');
+    await page.locator('#task-draft-computer').selectOption('pc',{force:true});
+    await page.click('[popovertarget="task-draft-model-menu"]');
+    await source.selectOption('mac',{force:true});
+    const disabledAPI=page.locator('#task-draft-model-menu [data-value^="api-openai:"]:visible');
+    assert.equal(await disabledAPI.count(),2);
+    assert.equal(await disabledAPI.first().getAttribute('aria-disabled'),'true');
+    assert.equal(await disabledAPI.first().getAttribute('data-source'),'mac');
+    await page.locator('#task-draft-model-menu .am-model-worker-note').filter({hasText:'В настройках OpenAI API включите «Использовать ключ для удалённых задач».'}).waitFor();
+    await screen('remote-api-off');
+    assert.equal(await page.evaluate(()=>window.apiSources.choices({id:'ta-'+'a'.repeat(32)},{id:'mac'}).length),0);
     assert.equal(apiCalls.length,0);
     assert.deepEqual(errors,[]);
     console.log(engine,'API source picker passed');

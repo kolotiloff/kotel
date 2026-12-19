@@ -125,7 +125,7 @@ func (s *Supervisor) nativeExchange(ctx context.Context, n broker.Network, job b
 				delete(pool.native, id)
 				pool.mu.Unlock()
 			}()
-			reply := s.runNativeAgent(session, agent, program)
+			reply := runNativeAgent(session, agent, program)
 			select {
 			case session.replies <- reply:
 			case <-live.Done():
@@ -266,7 +266,7 @@ func (b *nativeOutput) Write(p []byte) (int, error) {
 	return b.buf.Write(p)
 }
 
-func (s *Supervisor) runNativeAgent(w *nativeSession, a core.AgentPresence, program []string) localagent.NativeReply {
+func runNativeAgent(w *nativeSession, a core.AgentPresence, program []string) localagent.NativeReply {
 	failure := localagent.NativeReply{Error: "Агент не подтвердил выполнение задачи через инструменты проекта"}
 	dir, err := os.MkdirTemp("", "kotel-native-")
 	if err != nil {
@@ -300,7 +300,15 @@ func (s *Supervisor) runNativeAgent(w *nativeSession, a core.AgentPresence, prog
 	defer srv.Close()
 	cmd := exec.Command(program[0], append(slices.Clone(program[1:]), args...)...)
 	cmd.Dir = dir
-	cmd.Env = ProfileEnvironment(os.Environ(), a.Agent, a.Environment)
+	env := slices.DeleteFunc(os.Environ(), func(kv string) bool {
+		k, _, _ := strings.Cut(kv, "=")
+		switch strings.ToUpper(k) {
+		case teamRunEnv, "KOTEL_MODEL_PROXY_URL", "KOTEL_MODEL_PROXY_TOKEN", adapters.TaskEnvVariable, adapters.WorkerRunVariable:
+			return true
+		}
+		return false
+	})
+	cmd.Env = ProfileEnvironment(env, a.Agent, a.Environment)
 	if a.Agent == "cursor" {
 		cmd.Env = append(cmd.Env, adapters.CursorProgramEnv(program[0])...)
 	}

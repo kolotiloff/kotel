@@ -107,7 +107,9 @@ func (s *Store) StartTask(r StartTaskRequest) (string, bool, error) {
 		if err != nil {
 			return err
 		}
-		if r.Computer != computer {
+		if teamProjectTarget(r.Computer) {
+			id, err = recordTeamProject(tx, tx, r, computer)
+		} else if r.Computer != computer {
 			id, err = startRemoteTask(tx, r)
 		} else {
 			id, err = startLocalTask(tx, r, computer, nil, false)
@@ -163,7 +165,11 @@ func existingStartTask(tx *sql.Tx, r StartTaskRequest) (string, error) {
 	if err != nil {
 		return id, err
 	}
-	if (Task{Provider: old.provider, CLI: old.cli}).AgentHost() != r.AgentComputer || old.access != r.Access || old.computer != r.Computer || old.provider != r.Provider || old.text != r.Text || old.title != taskTitle(r.Title, r.Text) || old.model != r.Model || old.lock != r.Lock || (old.sender == AudienceOwner) != r.ByOwner {
+	stored := Task{Provider: old.provider, CLI: old.cli}
+	if peer := stored.TeamProject(); peer != "" {
+		old.computer = peer
+	}
+	if stored.AgentHost() != r.AgentComputer || old.access != r.Access || old.computer != r.Computer || old.provider != r.Provider || old.text != r.Text || old.title != taskTitle(r.Title, r.Text) || old.model != r.Model || old.lock != r.Lock || (old.sender == AudienceOwner) != r.ByOwner {
 		return id, fmt.Errorf("%w: this operation id was used for a different task", ErrRejected)
 	}
 	files, err := getTaskAttachments(tx, id)
