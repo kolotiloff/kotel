@@ -514,7 +514,14 @@ func (s *Supervisor) presence() (broker.Presence, error) {
 					break
 				}
 			}
-			ready.APIHarnesses = apiHarnesses
+			ready.APIHarnesses = append(apiHarnesses, core.ExplicitBilling)
+			if s.server != nil {
+				if n, ok := s.server.Network(); ok {
+					if v, e := s.store.OpenAISettings(); e == nil && v.RemoteEnabled(n) {
+						ready.OpenAI = &broker.OpenAIGrant{Devices: []string{n.Self}, Route: v.Route, Harness: v.Harness, Models: v.Models[:min(len(v.Models), 64)]}
+					}
+				}
+			}
 			p.Ready = ready
 		}
 	}

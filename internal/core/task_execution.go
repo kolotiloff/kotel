@@ -229,6 +229,11 @@ func beginTaskRunTx(machine, tx *sql.Tx, r *TaskRun, t *Task, reservation string
 			if granted && profile == "worker" && !paused {
 				full = 1
 			}
+		} else if t.OpenAIHost() != "" {
+			// A continuation keeps its own access, independent of the Codex CLI.
+			if t.FullAccess {
+				full = 1
+			}
 		} else {
 			err = machine.QueryRow(`SELECT full_access FROM computer_agents WHERE computer=? AND provider=?`, t.Computer, t.Provider).Scan(&full)
 		}

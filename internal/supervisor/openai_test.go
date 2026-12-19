@@ -88,7 +88,6 @@ func TestOpenAIService(t *testing.T) {
 	v.Harness = "kotel"
 	n := broker.Network{Self: "owner", BrokerID: "network"}
 	body := []byte(`{"model":"gpt-5-test","metadata":{"private":true}}`)
-	v.RemoteTasks = true
 	v.Owner, v.Broker = n.Self, n.BrokerID
 	if e = st.SetNetwork(n.BrokerID, n.Self, nil); e != nil {
 		t.Fatal(e)
@@ -145,6 +144,9 @@ func TestOpenAIPairedHarness(t *testing.T) {
 	defer cancel()
 	keyring.MockInit()
 	a, b := pairedModelComputers(t, ctx)
+	b.launcherMu.Lock()
+	b.launcher = AdapterLauncher{AllowTasks: true}
+	b.launcherMu.Unlock()
 	must := func(e error) {
 		t.Helper()
 		if e != nil {
@@ -185,7 +187,7 @@ func TestOpenAIPairedHarness(t *testing.T) {
 		}
 		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": []string{mime}}, Body: io.NopCloser(strings.NewReader(out))}, nil
 	})
-	data, err := json.Marshal(map[string]any{"action": "save", "key": "sk-test-only", "enabled": true, "remote_tasks": true})
+	data, err := json.Marshal(map[string]any{"action": "save", "key": "sk-test-only", "enabled": true})
 	must(err)
 	_, err = a.ConfigureOpenAI(ctx, data)
 	must(err)
@@ -201,7 +203,20 @@ func TestOpenAIPairedHarness(t *testing.T) {
 	if task, e := b.store.TaskByID(manual); e != nil || task.OpenAIHost() != "" {
 		t.Fatal("manual task borrowed API", e)
 	}
-	_, _, err = a.store.StartTask(core.StartTaskRequest{Project: "Game", Computer: n.Self, Text: "hello", Provider: "codex", Model: model, OpID: "assigned"})
+	hostNetwork, _ := a.server.Network()
+	for {
+		b.server.ReportPresence(ctx)
+		a.server.ReportPresence(ctx)
+		must(a.refreshRoster(hostNetwork))
+		peers, e := a.store.NetPeers()
+		must(e)
+		if len(peers) > 0 && peers[0].Ready != nil && !peers[0].Ready.LauncherDisabled {
+			break
+		}
+		must(ctx.Err())
+		time.Sleep(15 * time.Millisecond)
+	}
+	_, _, err = a.store.StartTask(core.StartTaskRequest{Project: "Game", Computer: n.Self, Text: "hello", Provider: "openai", AgentComputer: "local", Model: model, OpID: "assigned"})
 	must(err)
 	a.networkRound(ctx)
 	b.networkRound(ctx)
@@ -234,6 +249,38 @@ func TestOpenAIPairedHarness(t *testing.T) {
 	must(err)
 	if !result.Completed || result.FinalText != "paired answer" {
 		t.Fatal(result.Failure, result.FinalText)
+	}
+	// Select the host's key from the project end of the network.
+	// The host must verify the actual running project before every turn.
+	for {
+		a.server.ReportPresence(ctx)
+		b.server.ReportPresence(ctx)
+		must(b.refreshRoster(n))
+		peers, e := b.store.NetPeers()
+		must(e)
+		if len(peers) > 0 && peers[0].Ready != nil && peers[0].Ready.OpenAI != nil {
+			break
+		}
+		must(ctx.Err())
+		time.Sleep(15 * time.Millisecond)
+	}
+	other, _, e := b.store.StartTask(core.StartTaskRequest{Project: "Game", OpID: "from-workspace", ByOwner: true, Text: "read", Model: model, Provider: "openai", AgentComputer: peer})
+	must(e)
+	fromWorkspace, e := b.store.LocalTaskLaunchSettings(other)
+	must(e)
+	if !b.store.ConfirmOpenAI(peer, other, strings.Split(strings.TrimPrefix(endpoint, localagent.OpenAIEndpoint), "-")[0], "kotel", "gpt-6.2-sol") {
+		t.Fatal("missing project proof")
+	}
+	b.modelProxy.verifiers.Add(1)
+	verifyDone := make(chan struct{})
+	go func() { defer close(verifyDone); b.runModelProxyHost(ctx) }()
+	defer func() { cancel(); <-verifyDone; b.modelProxy.verifiers.Add(-1) }()
+	fromWorkspace.Endpoint.BaseURL = url + "/proxy/" + peer + "/" + strings.TrimPrefix(fromWorkspace.Endpoint.ID, "net:"+peer+":")
+	fromWorkspace.Endpoint.APIKey = token
+	otherResult, e := localagent.Run(ctx, localagent.RunOptions{Snapshot: fromWorkspace, Workspace: filepath.Join(b.root, "game"), OwnerChat: true, InitialUser: "hello", JournalPath: filepath.Join(b.root, "other.jsonl")})
+	must(e)
+	if !otherResult.Completed || otherResult.FinalText != "paired answer" {
+		t.Fatal(otherResult.Failure, otherResult.FinalText)
 	}
 	settings, err := a.store.OpenAISettings()
 	must(err)

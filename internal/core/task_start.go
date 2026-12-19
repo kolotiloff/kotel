@@ -19,10 +19,10 @@ import (
 // repeated call with the same OpID returns the same task and launches nothing
 // new; the same OpID with different arguments is refused (D-022).
 type StartTaskRequest struct {
-	apiFrom, apiRoute, apiTask, apiHarness         string
-	RequireSand3D                                  bool
-	AgentComputer                                  string
-	Project, OpID, Computer, Provider, Title, Text string
+	apiSource, apiFrom, apiRoute, apiTask, apiHarness string
+	RequireSand3D                                     bool
+	AgentComputer                                     string
+	Project, OpID, Computer, Provider, Title, Text    string
 	// Access is empty for the executor default, standard, or full within its policy.
 	Access string
 	// Sender metadata describe the assigning chat, independently of the worker.
@@ -96,6 +96,9 @@ func (s *Store) StartTask(r StartTaskRequest) (string, bool, error) {
 		if err != nil {
 			return err
 		}
+		if r.apiSource == computer {
+			r.apiSource = localagent.OpenAISelf
+		}
 		if r.Computer == "" {
 			r.Computer = computer
 		}
@@ -125,6 +128,23 @@ func ValidTaskAccess(access string) bool {
 }
 
 func normalizeStartTask(r StartTaskRequest) (StartTaskRequest, error) {
+	// "openai" is an explicit paid choice. Keep the stored provider for
+	// compatibility with existing task snapshots and continuation code.
+	if r.Provider == "openai" {
+		if strings.HasPrefix(r.Computer, "team-") || teamProjectTarget(r.Computer) || isChatCoordinatorRequest(r.Text) || r.Model == "" {
+			return r, ErrRejected
+		}
+		r.apiSource = r.AgentComputer
+		if r.apiSource == "" {
+			r.apiSource = r.Computer
+		}
+		if r.apiSource == "" || r.apiSource == "local" {
+			r.apiSource = localagent.OpenAISelf
+		} else if !netRef.MatchString(r.apiSource) || r.apiSource == localagent.OpenAISelf || teamProjectTarget(r.apiSource) || strings.HasPrefix(r.apiSource, "team-") {
+			return r, ErrRejected
+		}
+		r.Provider, r.AgentComputer = "codex", ""
+	}
 	if r.RequireSand3D && (!r.ByOwner || r.Provider != "local" || r.AgentComputer != "" || r.Model == "" || strings.HasPrefix(r.Computer, "team-") || isChatCoordinatorRequest(r.Text)) {
 		return r, ErrRejected
 	}
@@ -169,7 +189,7 @@ func existingStartTask(tx *sql.Tx, r StartTaskRequest) (string, error) {
 	if peer := stored.TeamProject(); peer != "" {
 		old.computer = peer
 	}
-	if stored.AgentHost() != r.AgentComputer || old.access != r.Access || old.computer != r.Computer || old.provider != r.Provider || old.text != r.Text || old.title != taskTitle(r.Title, r.Text) || old.model != r.Model || old.lock != r.Lock || (old.sender == AudienceOwner) != r.ByOwner {
+	if stored.OpenAIHost() != r.apiSource || stored.AgentHost() != r.AgentComputer || old.access != r.Access || old.computer != r.Computer || old.provider != r.Provider || old.text != r.Text || old.title != taskTitle(r.Title, r.Text) || old.model != r.Model || old.lock != r.Lock || (old.sender == AudienceOwner) != r.ByOwner {
 		return id, fmt.Errorf("%w: this operation id was used for a different task", ErrRejected)
 	}
 	files, err := getTaskAttachments(tx, id)
@@ -235,6 +255,27 @@ func prepareLocalTask(tx *sql.Tx, r StartTaskRequest, computer string, fromNetwo
 	if r.AgentComputer != "" {
 		return workspaceAgent(tx, r, computer, cfg, fromNetwork)
 	}
+	if r.apiFrom != "" || r.apiSource != "" {
+		if r.Provider != "codex" || r.teamCheckout != "" {
+			return cfg, ErrRejected
+		}
+		cfg.agent = ComputerAgent{Provider: "codex", Profile: adapters.ProfileWorker}
+		if err := bindOpenAI(tx, r, &cfg, fromNetwork); err != nil {
+			return cfg, err
+		}
+		cfg.fullAccess = r.Access != "standard"
+		if cfg.fullAccess && fromNetwork {
+			allow, e := netFullAccess(tx)
+			if e != nil {
+				return cfg, e
+			}
+			cfg.fullAccess = allow
+		}
+		if !cfg.fullAccess && cfg.localSnap.Agent.Harness != "kotel" {
+			return cfg, fmt.Errorf("%w: для ограниченного доступа выберите Kotel Harness", ErrRejected)
+		}
+		return cfg, nil
+	}
 	var models string
 	var fullAccess int
 	var paused int
@@ -287,10 +328,7 @@ func prepareLocalTask(tx *sql.Tx, r StartTaskRequest, computer string, fromNetwo
 			return cfg, fmt.Errorf("%w: выберите модель Dust и встроенный Harness заново", ErrRejected)
 		}
 		cfg.localSnap = &snap
-	} else if r.Provider == "codex" {
-		if err := bindOpenAI(tx, r, &cfg, fromNetwork); err != nil {
-			return cfg, err
-		}
+
 	}
 	if cfg.localSnap == nil && coordinatorModel {
 		if _, _, err := modelcatalog.Resolve(r.Provider, r.Model); err != nil {
@@ -309,9 +347,6 @@ func prepareLocalTask(tx *sql.Tx, r StartTaskRequest, computer string, fromNetwo
 			return cfg, err
 		}
 		cfg.fullAccess = on
-	}
-	if r.Provider == "codex" && cfg.localSnap != nil && cfg.localSnap.Agent.Harness != "kotel" && (!cfg.fullAccess || cfg.agent.Profile == "messenger-only") {
-		return cfg, fmt.Errorf("%w: для ограниченного доступа выберите Kotel Harness", ErrRejected)
 	}
 	return cfg, nil
 }
@@ -344,6 +379,10 @@ func recordLocalTask(tx *sql.Tx, snapshotTx *sql.Tx, r StartTaskRequest, compute
 		}
 	}
 	if cfg.localSnap != nil {
+		if r.apiSource != "" && r.apiSource != localagent.OpenAISelf {
+			cfg.localSnap.Endpoint.ID += "-proof-" + id
+			cfg.localSnap.Agent.EndpointID = cfg.localSnap.Endpoint.ID
+		}
 		if err := saveTaskLocalSnapshotTx(snapshotTx, id, *cfg.localSnap); err != nil {
 			return "", err
 		}

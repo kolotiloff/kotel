@@ -121,7 +121,7 @@ func TestOpenAICopyPair(t *testing.T) {
 	stop()
 	stop = nil
 	v, _ := b.store.OpenAISettings()
-	if !v.Allows("local") || v.RemoteTasks || v.KeyRef == before.KeyRef || v.Harness != "kotel" {
+	if !v.Allows("local") || v.KeyRef == before.KeyRef || v.Harness != "kotel" {
 		t.Fatal("missing independent local settings")
 	}
 	if now, _ := a.store.OpenAISettings(); before.Revision != now.Revision || now.Enabled {

@@ -305,8 +305,12 @@ func TestTaskWindowRoutes(t *testing.T) {
 		req.Text != "dev-1" || req.Provider != "codex" || req.Model != "gpt-6.2-sol[effort=low]" {
 		t.Fatalf("export did not pass all the filters: %d %+v", code, req)
 	}
+	code, _ = do("POST", "/api/task-start", `{"project":"Game","computer":"dev-1","agent":"openai","agent_computer":"dev-2","model":"gpt-6.2-sol[effort=low]","op_id":"op-api","text":"Build"}`)
+	if req := got[len(got)-1]; code != 200 || req.Cmd != "task-owner-start-explicit" || req.Provider != "openai" || req.Computer != "dev-1" || req.AgentComputer != "dev-2" {
+		t.Fatalf("API start %d %+v", code, req)
+	}
 	code, _ = do("POST", "/api/task-start", `{"project":"Game","computer":"dev-1","agent":"codex","model":"gpt-6.2-sol[effort=low]","op_id":"op-start","text":"Build the menu"}`)
-	if req := got[len(got)-1]; code != 200 || req.Cmd != "task-owner-start" || req.Project != "Game" || req.Computer != "dev-1" ||
+	if req := got[len(got)-1]; code != 200 || req.Cmd != "task-owner-start-explicit" || req.Project != "Game" || req.Computer != "dev-1" ||
 		req.Provider != "codex" || req.Model != "gpt-6.2-sol[effort=low]" || req.Confirmation != "op-start" || req.Text != "Build the menu" {
 		t.Fatalf("start %d %+v", code, req)
 	}

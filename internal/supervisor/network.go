@@ -410,6 +410,7 @@ func (s *Supervisor) refreshRoster(n broker.Network) error {
 		if r := p.Ready; r != nil {
 			np.Ready = &core.NetReady{WorkspaceTools: r.WorkspaceTools, NativeTools: r.NativeTools, Accept: r.Accept, Projects: r.Projects, LauncherDisabled: r.LauncherDisabled, SharedHistory: r.SharedHistory, SharedReports: r.SharedReports}
 			np.Ready.APIHarnesses = r.APIHarnesses
+			np.Ready.OpenAI = r.OpenAI
 			np.Ready.Sand3D = r.Sand3D
 			for _, a := range p.LocalAgents {
 				if (a.Harness == "kotel" || a.Harness == "") && localagent.IsDustModel(a.Model) {

@@ -124,7 +124,7 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 			return nil, err
 		}
 		a.Agent = adapters.ProviderID(a.Agent)
-		if a.AgentComputer != "" {
+		if a.AgentComputer != "" && a.Agent != "openai" {
 			workspace, host, err := c.workspaceRoute(ctx, a.Computer, a.AgentComputer)
 			if err != nil {
 				return nil, err

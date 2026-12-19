@@ -125,6 +125,7 @@ const reconnectGrace = 15 * time.Minute
 // NetReady says whether a computer runs tasks from other computers and for
 // which projects it has a folder.
 type NetReady struct {
+	OpenAI           *brokerapi.OpenAIGrant         `json:"openai,omitempty"`
 	APIHarnesses     []string                       `json:"api_harnesses,omitempty"`
 	Sand3D           bool                           `json:"sand3d,omitempty"`
 	DustSelectors    []string                       `json:"dust_selectors,omitempty"`
@@ -188,6 +189,7 @@ func taskLink(tx *sql.Tx, task string) (taskLinks, error) {
 // netBody is the content of a message. Task is always the origin's task ID.
 type netBody struct {
 	APIHarness      string             `json:"api_harness,omitempty"`
+	APIComputer     string             `json:"api_computer,omitempty"`
 	APIRoute        string             `json:"api_route,omitempty"`
 	sand3D          bool               // Derived only from the wire kind, never from a JSON flag.
 	AgentComputer   string             `json:"agent_computer,omitempty"`

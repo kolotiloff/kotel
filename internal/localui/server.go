@@ -1033,8 +1033,8 @@ func decodeTaskMutation(path string, decoder *json.Decoder) (control.Request, bo
 			OpID          string                `json:"op_id"`
 			Text          string                `json:"text"`
 		}
-		if decoder.Decode(&in) != nil || !core.ValidProjectName(in.Project) || !core.TaskProviders[in.Agent] ||
-			!validTaskHistoryFilter(in.Agent, in.Computer) || !core.ValidTaskModel(in.Model) || !core.ValidTaskAccess(in.Access) ||
+		if decoder.Decode(&in) != nil || !core.ValidProjectName(in.Project) || (!core.TaskProviders[in.Agent] && in.Agent != "openai") ||
+			!validTaskHistoryFilter("", in.Computer) || !core.ValidTaskModel(in.Model) || !core.ValidTaskAccess(in.Access) ||
 			in.OpID == "" || len(in.OpID) > 128 || strings.TrimSpace(in.Text) == "" || len(in.Text) > 4*core.MaxTaskText {
 			return control.Request{}, false
 		}
@@ -1046,10 +1046,13 @@ func decodeTaskMutation(path string, decoder *json.Decoder) (control.Request, bo
 			cmd = "task-owner-start-with-attachments"
 		}
 		if in.AgentComputer != "" {
-			if !core.IsAgentCLI(in.Agent) || !validTaskHistoryFilter(in.Agent, in.AgentComputer) {
+			if (!core.IsAgentCLI(in.Agent) && in.Agent != "openai") || !validTaskHistoryFilter("", in.AgentComputer) {
 				return control.Request{}, false
 			}
 			cmd = "task-owner-start-with-agent-host"
+		}
+		if in.Agent == "openai" || in.Agent == "codex" && in.AgentComputer == "" {
+			cmd = "task-owner-start-explicit"
 		}
 		if in.Sand3D {
 			if in.Agent != "local" || in.AgentComputer != "" || in.Model == "" {

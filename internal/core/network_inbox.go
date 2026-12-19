@@ -189,6 +189,7 @@ func claimNetDelivery(tx *sql.Tx, broker string, m NetIncoming) (bool, error) {
 }
 
 // Incompatible executors must not reinterpret the task after a downgrade.
+const peerAPIStartKind = "start_peer_openai_api"
 const openAIStartKind = "start_openai_api"
 const sand3DStartKind = "start_sand3d"
 
@@ -198,7 +199,10 @@ func decodeNetIncoming(m NetIncoming) (netBody, bool) {
 	// Ignore IDs that cannot travel back in a reply.
 	valid := json.Unmarshal(m.Body, &b) == nil && b.Kind != "run_usage" && netRef.MatchString(b.Task) &&
 		(b.Question == "" || netRef.MatchString(b.Question))
-	if b.Kind == openAIStartKind {
+	if (b.Kind == peerAPIStartKind) != (b.APIComputer != "") || b.APIComputer != "" && !netRef.MatchString(b.APIComputer) {
+		return b, false
+	}
+	if b.Kind == openAIStartKind || b.Kind == peerAPIStartKind {
 		valid = valid && b.Agent == "codex" && b.AgentComputer == "" && len(b.APIRoute) == 32 && ValidTaskAccess(b.Access) && !isChatCoordinatorRequest(b.Text)
 		b.Kind = "start"
 	} else if b.APIRoute != "" || b.APIHarness != "" {

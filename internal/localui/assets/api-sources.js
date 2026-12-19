@@ -4,7 +4,7 @@
 // Keep unsaved presentation choices in this window and never retain credentials.
 window.initAPIKeys=({$,root,savedKeyField,el,tr,providerIcon,iconButton,askConfirm,enhanceSelect,syncSelects,harnessLabels,show,api,modelName,orderedModels,editSourceModels,initialModels,redraw})=>{
   const sources=new Map();
-  const service=(id,name,provider,accept)=>({id,name,provider,accept,harness:'kotel',enabled:false,remote:false,configured:false,selected:null});
+  const service=(id,name,provider,accept)=>({id,name,provider,accept,harness:'kotel',enabled:false,configured:false,selected:null});
   const openai=service('api-openai','OpenAI','codex');
   const google=service('api-google','Google','antigravity',id=>id.startsWith('gemini-'));
   const anthropic=service('api-anthropic','Anthropic','claude');
@@ -113,12 +113,6 @@ window.initAPIKeys=({$,root,savedKeyField,el,tr,providerIcon,iconButton,askConfi
   const harness=el('select');
   harness.id='api-key-harness';
   row('Harness',harness);
-  const remoteTitle=s=>s.custom?tr('Использовать подключение для удалённых задач'):tr('Использовать ключ для удалённых задач');
-  const remote=toggle('',false,()=>remote.setAttribute('aria-checked',String(remote.getAttribute('aria-checked')!=='true')));
-  const remoteRow=row(tr('Использовать ключ для удалённых задач'),remote,
-    tr('Только для задач, отправленных отсюда на свои компьютеры. Этот компьютер должен оставаться в сети.'));
-  remoteRow.querySelector('p').id='api-remote-hint';
-  remote.setAttribute('aria-describedby','api-remote-hint');
   const error=el('p',undefined,'am-access-note am-bad');
   error.setAttribute('role','alert');
   body.append(fields,error);
@@ -137,10 +131,6 @@ window.initAPIKeys=({$,root,savedKeyField,el,tr,providerIcon,iconButton,askConfi
     harness.replaceChildren(...[...harnessLabels].filter(([id])=>id==='kotel'||available.includes(id)).map(([id,name])=>new Option(name,id)));
     harness.value=source.harness;
     syncSelects();
-    const remoteLabel=remoteTitle(source);
-    remoteRow.querySelector('.am-access-text > span').textContent=remoteLabel;
-    remote.setAttribute('aria-label',remoteLabel);
-    remote.setAttribute('aria-checked',String(source.remote));
     let selected=selection(source);
     editModels.onclick=()=>{
       editSourceModels(source.provider,selected,chosen=>{selected=chosen;},source.accept);
@@ -164,7 +154,7 @@ window.initAPIKeys=({$,root,savedKeyField,el,tr,providerIcon,iconButton,askConfi
       if(configured&&!harness.value)return invalid(harness,tr('Выберите установленный Harness.'));
       if(!configured)source.enabled=false;
       key.value='';
-      Object.assign(source,{selected,configured,hasKey,remote:configured&&remote.getAttribute('aria-checked')==='true',harness:harness.value||'kotel'});
+      Object.assign(source,{selected,configured,hasKey,harness:harness.value||'kotel'});
       sources.set(source.id,source);
       dialog.close();
       render();
@@ -196,13 +186,10 @@ window.initAPIKeys=({$,root,savedKeyField,el,tr,providerIcon,iconButton,askConfi
       if(!computer||computer.network||computer.id?.startsWith('team-')||computer.id?.startsWith('ta-'))return [];
       return [...sources.values()].filter(s=>s.enabled).flatMap(s=>{
         const source=computer.id?origin:null;
-        const remoteDisabled=!!computer.id&&!s.remote;
-        const hint=remoteDisabled
-          ?tr('В настройках {service} включите «{option}».').replace('{option}',()=>remoteTitle(s)).replace('{service}',()=>group(s))
-          :harnessLabels.get(s.harness);
+        const hint=harnessLabels.get(s.harness);
         return orderedModels(selection(s)).map(model=>[
-          s.id+':'+model,group(s)+' '+modelName(model),remoteDisabled,hint,undefined,
-          source?{source,agent:s.id,model,remoteDisabled}:undefined
+          s.id+':'+model,group(s)+' '+modelName(model),false,hint,undefined,
+          source?{source,agent:s.id,model}:undefined
         ]);
       });
     }
@@ -213,6 +200,6 @@ window.initAPIKeys=({$,root,savedKeyField,el,tr,providerIcon,iconButton,askConfi
   api('/api/api-source-status').then(({result})=>{
     if(!result||result.warning)throw Error();
     available=result.available?.local||[];
-    Object.assign(openai,{configured:result.configured,hasKey:result.configured,enabled:result.enabled,harness:result.harness||'kotel',remote:!!result.remote_tasks});
+    Object.assign(openai,{configured:result.configured,hasKey:result.configured,enabled:result.enabled,harness:result.harness||'kotel'});
   }).catch(()=>{failed=true;}).finally(()=>{loaded=true;render();redraw();});
 };

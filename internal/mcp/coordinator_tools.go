@@ -31,10 +31,10 @@ func coordinatorTools() []map[string]any {
 			"inputSchema": obj(map[string]any{
 				"access":             map[string]any{"type": "string", "enum": []string{"standard", "full"}, "description": "Optional. Omit for executor default. Full access requires permission on the executing computer."},
 				"op_id":              str("unique id of this operation, for safe retries"),
-				"agent":              agent,
+				"agent":              map[string]any{"type": "string", "enum": []string{"claude", "codex", "openai", "grok-build", "antigravity", "cursor", "local"}, "description": "codex uses the signed-in agent. Choose openai only for an explicitly requested paid OpenAI API task."},
 				"text":               map[string]any{"type": "string", "minLength": 1, "maxLength": core.MaxTaskText, "description": "the task: what to do and what to report"},
 				"title":              map[string]any{"type": "string", "maxLength": core.MaxTaskTitle, "description": "short title shown in the window"},
-				"agent_computer":     str("Optional separate personal computer running the signed-in agent for the whole task. Only with workspace_tools on the project computer and a matching workspace_models entry on the agent computer. Never Team."),
+				"agent_computer":     str("For openai, select the personal computer with the enabled API key (default: project computer). Otherwise, optional separate personal computer running the signed-in agent for the whole task. Only with workspace_tools on the project computer and a matching workspace_models entry on the agent computer. Never Team."),
 				"computer":           str("executor id from list_agents: this computer (the default) or another computer on your own network"),
 				"model":              map[string]any{"type": "string", "maxLength": 80, "description": "Choose a suitable exact value from this agent's models in list_agents. Copy effort selections unchanged, e.g. gpt-6.2-astra[effort=high]. Omit to use the executor's CLI default on your own network. Never guess a model or retry after rejection."},
 				"lock":               map[string]any{"type": "string", "maxLength": core.MaxTaskLock, "description": "optional name of a shared resource, for example shared-device; set it only if another task must not use that same resource at the same time"},

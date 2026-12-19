@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -23,12 +24,13 @@ import (
 )
 
 type modelProxyState struct {
-	native  map[nativeID]*nativeSession
-	mu      sync.Mutex
-	srv     *http.Server
-	baseURL string
-	token   string
-	wake    chan struct{}
+	native    map[nativeID]*nativeSession
+	mu        sync.Mutex
+	srv       *http.Server
+	baseURL   string
+	verifiers atomic.Int64
+	token     string
+	wake      chan struct{}
 }
 
 func (s *Supervisor) wakeModelProxy() {
@@ -44,7 +46,7 @@ func (s *Supervisor) wakeModelProxy() {
 }
 
 func (s *Supervisor) hasSharedLocalModels() bool {
-	if v, e := s.store.OpenAISettings(); e == nil && v.Enabled && v.RemoteTasks && v.Broker != "" {
+	if v, e := s.store.OpenAISettings(); e == nil && v.Enabled {
 		return true
 	}
 	for _, provider := range workspaceProviders {
@@ -83,7 +85,7 @@ func (s *Supervisor) runModelProxyHost(ctx context.Context) {
 			return
 		default:
 		}
-		if s.server == nil || !s.hasSharedLocalModels() && !s.server.LegacyWorkspaceRoster() {
+		if s.server == nil || !s.hasSharedLocalModels() && !s.server.LegacyWorkspaceRoster() && s.modelProxy.verifiers.Load() == 0 {
 			select {
 			case <-ctx.Done():
 				return
@@ -167,6 +169,15 @@ func (s *Supervisor) serveInference(ctx context.Context, n broker.Network, job b
 	}
 	if workspaceProvider(job.EndpointID, route) != "" {
 		s.handleWorkspaceStep(ctx, n, job, sendErr, team, route)
+		return
+	}
+	if job.EndpointID == "verify-openai-"+n.BrokerID && team == "" {
+		var q apiProof
+		if job.Method != http.MethodPost || job.Subpath != "/verify" || job.FromPeer == n.Self || json.Unmarshal(job.Body, &q) != nil || !s.store.ConfirmOpenAI(job.FromPeer, q.Task, q.Route, q.Harness, q.Model) {
+			sendErr(403, "OpenAI API")
+			return
+		}
+		_ = s.replyInference(ctx, n, "", job.RequestID, 200, "application/json", bytes.NewReader([]byte("true")))
 		return
 	}
 	if strings.HasPrefix(job.EndpointID, localagent.OpenAIEndpoint) {

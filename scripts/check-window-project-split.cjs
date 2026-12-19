@@ -46,7 +46,7 @@ const coordinator = p=>({connected:true,active:p==='tools',client:'codex'});
 // A stored worker message keeps its timestamp when the window polls again.
 const sampleReplyAt=iso(5);
 function reply(url,p,available,replyAt=sampleReplyAt){
-  if(url.pathname==='/api/window')return {project:p,projects:available,computer_name:'Мак',agents,tasks:tasks[p],shared:[],tasks_enabled:true,history_paged:true,coordinator:coordinator(p)};
+  if(url.pathname==='/api/window')return {explicit_billing:true,project:p,projects:available,computer_name:'Мак',agents,tasks:tasks[p],shared:[],tasks_enabled:true,history_paged:true,coordinator:coordinator(p)};
   if(url.pathname==='/api/project-activity')return {project:p,tasks:tasks[p],shared:[],coordinator:coordinator(p)};
   if(url.pathname==='/api/task'){
     const task=Object.values(tasks).flat().find(t=>t.id===url.searchParams.get('id'));

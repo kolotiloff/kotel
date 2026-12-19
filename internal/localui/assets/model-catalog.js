@@ -41,7 +41,8 @@ window.modelCatalog=(()=>{
   // selection and a pinned account must survive a temporary loss of presence.
   function draftModelSelection(models,{current,pinned,savedDefault,preferredTaskModels,preferDirect}){
     // Sending to another member network requires a choice in this draft.
-    const personal=models.filter(([, , , ,local,cloud])=>!teamSource((local||cloud)?.source?.id));
+    const personal=models.filter(([key, , , ,local,cloud])=>!teamSource((local||cloud)?.source?.id)&&
+      (!key.startsWith('api-openai:')||key===current&&!preferDirect));
     const direct=!preferDirect?personal:personal.filter(option=>!option[4]?.source&&!option[5]);
     const defaults=direct.length?direct:personal;
     const available=defaults.filter(([, ,unavailable])=>!unavailable);

@@ -213,6 +213,11 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 			s.runNotStarted(runID, task.ID, "Подключение OpenAI API изменилось или недоступно")
 			return
 		}
+		if apiHost != localagent.OpenAISelf {
+			s.modelProxy.verifiers.Add(1)
+			defer s.modelProxy.verifiers.Add(-1)
+			s.wakeModelProxy()
+		}
 		task.Provider = "local"
 	}
 	splitAgent := task.AgentHost()

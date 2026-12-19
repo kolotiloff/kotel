@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+
+	"github.com/kolotiloff/agent-messenger/internal/localagent"
 )
 
 // startSplitTask records the task and its launch intent or start message
@@ -25,6 +27,9 @@ func startSplitTask(ctx context.Context, computer *sql.DB, openProject func(stri
 	self, err := localComputer(common)
 	if err != nil {
 		return "", false, err
+	}
+	if r.apiSource == self {
+		r.apiSource = localagent.OpenAISelf
 	}
 	if r.Computer == "" {
 		r.Computer = self

@@ -407,6 +407,35 @@ func TestCoordinatorHidesCardsAndOnlyCancelsItsOwnTasks(t *testing.T) {
 	}
 }
 
+func TestCoordinatorExplicitOpenAI(t *testing.T) {
+	st := newCoordinatorStore(t)
+	c := startCoordinator(t, st, "Game")
+	const model = "gpt-6.2-sol[effort=medium]"
+	if err := st.SetAgentModels("codex", []string{model}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetOpenAISettings("", core.OpenAISettings{Enabled: true, Devices: []string{"local"}, Models: []string{"gpt-6.2-sol"}, Route: strings.Repeat("a", 32), KeyRef: "fixture"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, agent := range []string{"codex", "openai"} {
+		args := map[string]any{"agent": agent, "op_id": "choose-" + agent, "model": model, "text": "Inspect"}
+		if agent == "openai" {
+			args["agent_computer"] = "local"
+		}
+		var result struct {
+			ID string `json:"task_id"`
+		}
+		if msg, ok := c.tool("start_task", args, &result); !ok {
+			t.Fatal(msg)
+		}
+		task, err := st.TaskByID(result.ID)
+		if err != nil || (task.OpenAIHost() != "") != (agent == "openai") {
+			t.Fatal("unexpected billing source", agent, err)
+		}
+		finishRun(t, st, result.ID, core.DispositionReport, "Done")
+	}
+}
+
 func TestCoordinatorAcceptsCallsFromOldToolSchema(t *testing.T) {
 	st := newCoordinatorStore(t)
 	c := startCoordinator(t, st, "Game")

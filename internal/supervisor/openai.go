@@ -29,14 +29,13 @@ type openAIService struct {
 	transport http.RoundTripper
 }
 type openAIView struct {
-	ModelCount  int                 `json:"model_count,omitempty"`
-	RemoteTasks bool                `json:"remote_tasks"`
-	Harness     string              `json:"harness"`
-	Available   map[string][]string `json:"available"`
-	Configured  bool                `json:"configured"`
-	Enabled     bool                `json:"enabled"`
-	Revision    string              `json:"revision"`
-	Devices     []string            `json:"devices"`
+	ModelCount int                 `json:"model_count,omitempty"`
+	Harness    string              `json:"harness"`
+	Available  map[string][]string `json:"available"`
+	Configured bool                `json:"configured"`
+	Enabled    bool                `json:"enabled"`
+	Revision   string              `json:"revision"`
+	Devices    []string            `json:"devices"`
 
 	Warning string `json:"warning,omitempty"`
 }
@@ -55,7 +54,7 @@ func (s *Supervisor) openAIView() openAIView {
 	if err != nil {
 		return openAIView{Warning: "Не удалось прочитать настройки OpenAI"}
 	}
-	return openAIView{ModelCount: len(v.Models), Available: map[string][]string{"local": s.apiHarnesses()}, Harness: v.Harness, Configured: v.KeyRef != "", Enabled: v.Allows("local"), Revision: v.Revision, Devices: []string{"local"}, RemoteTasks: v.RemoteTasks}
+	return openAIView{ModelCount: len(v.Models), Available: map[string][]string{"local": s.apiHarnesses()}, Harness: v.Harness, Configured: v.KeyRef != "", Enabled: v.Allows("local"), Revision: v.Revision, Devices: []string{"local"}}
 }
 
 func validOpenAIKey(key string) bool {
@@ -83,7 +82,6 @@ func (s *Supervisor) ConfigureOpenAI(ctx context.Context, raw json.RawMessage) (
 		Approve                        bool
 		Enabled                        bool
 		Devices                        []string
-		RemoteTasks                    bool `json:"remote_tasks"`
 	}
 	if json.Unmarshal(raw, &in) != nil {
 		return nil, core.ErrRejected
@@ -125,18 +123,8 @@ func (s *Supervisor) ConfigureOpenAI(ctx context.Context, raw json.RawMessage) (
 		if !slices.Contains(s.apiHarnesses(), in.Harness) {
 			return nil, errors.New("Выберите установленный Harness")
 		}
-		next.Harness, next.Devices, next.Enabled, next.RemoteTasks = in.Harness, []string{"local"}, in.Enabled, in.RemoteTasks
+		next.Harness, next.Devices, next.Enabled = in.Harness, []string{"local"}, in.Enabled
 		next.Broker, next.Owner = "", ""
-		if in.RemoteTasks {
-			if s.server == nil {
-				return nil, errors.New("Подключитесь к моей сети")
-			}
-			n, ok := s.server.Network()
-			if !ok {
-				return nil, errors.New("Подключитесь к моей сети")
-			}
-			next.Broker, next.Owner = n.BrokerID, n.Self
-		}
 		if key := strings.TrimSpace(in.Key); key != "" {
 			if !validOpenAIKey(key) {
 				return nil, errors.New("Проверьте формат ключа OpenAI")
@@ -236,6 +224,24 @@ func (a *openAIService) models(ctx context.Context, key string) ([]string, error
 	return models, nil
 }
 
+type apiProof struct{ Task, Route, Harness, Model string }
+
+func (s *Supervisor) confirmPeerAPI(ctx context.Context, n broker.Network, v core.OpenAISettings, peer, id, model string) bool {
+	if !v.RemoteEnabled(n) || s.server == nil || peer == n.Self || broker.IsTeamSource(peer) {
+		return false
+	}
+	q, _ := json.Marshal(apiProof{id, v.Route, v.Harness, model})
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	resp, err := s.server.DoModelProxy(ctx, n, peer, "verify-openai-"+n.BrokerID, http.MethodPost, "/verify", q)
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 5))
+	return err == nil && resp.StatusCode == 200 && string(data) == "true"
+}
+
 // The caller supplies no URL, authentication headers, billing project or tools
 // hosted by the provider. The owner authorizes every turn against live settings.
 func (s *Supervisor) openAIChat(ctx context.Context, n broker.Network, peer, endpoint, path string, body []byte) (*http.Response, error) {
@@ -258,7 +264,11 @@ func (s *Supervisor) openAIChat(ctx context.Context, n broker.Network, peer, end
 	}
 	if peer != "local" {
 		id, ok := strings.CutPrefix(endpoint, base+"-")
-		if !ok || !s.store.OpenAIAssignment(v, n, peer, id, model) {
+		if task, proof := strings.CutPrefix(id, "proof-"); ok && proof {
+			if !s.confirmPeerAPI(ctx, n, v, peer, task, model) {
+				return nil, denied
+			}
+		} else if !ok || !s.store.OpenAIAssignment(v, n, peer, id, model) {
 			return nil, denied
 		}
 	}

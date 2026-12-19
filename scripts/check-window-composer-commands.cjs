@@ -73,6 +73,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
           if(shareTeam)fixture.team_sources=[{id:teamID,name:'Студия',agents:[{agent:'codex',models:[high]}]}];
           const peer=fixture.peers.find(p=>p.id==='pc1');
           peer.ready.accept=true;
+          if(apiEnabled)peer.ready.api_harnesses=["kotel","billing-v2"];
           peer.ready.workspace_tools=true;
           peer.ready.native_tools=true;
           fixture.accept=true;
@@ -106,7 +107,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
             {name:'Legacy',engine:'llama.cpp',mode:'managed',agent_ids:['la-legacy']}];
         }
         if (endpoint === '/api/window') {
-          if(apiEnabled)fixture.openai_models={local:[medium,'gpt-6-luna[effort=high]','gpt-4.1-mini','gpt-6-luna']};
+          fixture.explicit_billing=true;
+          if(apiEnabled)fixture.openai_models={pc1:[high],local:[medium,'gpt-6-luna[effort=high]','gpt-4.1-mini','gpt-6-luna']};
           fixture.agents[0].cli = '/fictional/codex';
           if(fixture.project==='game'){
             const row={...fixture.tasks[0],agent:'local',state:'done',keep_open:true,model:'Qwen3',ran_model:'Qwen3'};
@@ -772,21 +774,40 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.locator('#task-new').click();
     await trigger.click();
     await chooseSource('Мак');
-    const apiGroup=modelMenu.locator('.am-model-group:visible').filter({hasText:'Codex API'});
-    assert.equal(await apiGroup.locator('.am-model-group-title').textContent(),'Codex API');
-    assert.deepEqual(await apiGroup.locator('[role=option]').allTextContents(),
+    const apiGroup=modelMenu.locator('.am-model-group:visible').filter({hasText:'OpenAI API'});
+    assert.equal(await apiGroup.locator('.am-model-group-title').textContent(),'OpenAI API');
+    const subscription=modelMenu.locator('.am-model-group:visible').filter({hasText:'Codex'});
+    assert.deepEqual(await subscription.locator('[role=option]').allTextContents(),
       ['Luna 6 High','Terra 6.1 Medium','Sol 6.2 Medium','Sol 6.2 High','Astra 6.2 Medium','Astra 6.2 High']);
-    assert.equal(await modelOption('gpt-4.1-mini').count(),0);
-    assert.equal(await modelOption('Terra 6.1 Medium').getAttribute('aria-disabled'),'true');
-    assert.match(await modelOption('Terra 6.1 Medium').getAttribute('aria-description'),/ключа OpenAI/);
-    await modelOption('Luna 6 High').click();
-    assert.equal(await model.inputValue(),'codex:gpt-6-luna[effort=high]');
+    assert.equal(await apiGroup.locator('[role=option]').count(),4);
+    assert.equal(await apiGroup.getByText('Terra 6.1 Medium').count(),0);
+    assert.notEqual(await modelOption('Terra 6.1 Medium').getAttribute('aria-disabled'),'true');
+    await apiGroup.getByText('Luna 6 High',{exact:true}).click();
+    assert.equal(await model.inputValue(),'api-openai:gpt-6-luna[effort=high]');
     const paidStart=page.waitForRequest(request=>request.url().endsWith('/api/task-start'),{timeout:5000});
     await input.fill('API fixture');
     await input.press('Enter');
     const paid=(await paidStart).postDataJSON();
-    assert.deepEqual([paid.computer,paid.agent,paid.model],['','codex','gpt-6-luna[effort=high]']);
+    assert.deepEqual([paid.computer,paid.agent,paid.agent_computer,paid.model],['','openai','local','gpt-6-luna[effort=high]']);
     await page.locator('#task-draft').waitFor({state:'hidden'});
+    for(const [projectLabel,target,keyLabel,keyHost,label,selector] of [
+      ['ПК-1','pc1','Мак','local','Luna 6 High','gpt-6-luna[effort=high]'],
+      ['Мак','','ПК-1','pc1','Sol 6.2 High',high],
+      ['ПК-1','pc1','ПК-1','pc1','Sol 6.2 High',high]
+    ]){
+      await page.locator('#compose[data-task="fixture-new-task"]:not([inert]) #answer-text').waitFor();
+      await newOn(projectLabel);
+      assert(!(await model.inputValue()).startsWith('api-openai:'));
+      await trigger.click();
+      await chooseSource(keyLabel);
+      await apiGroup.getByText(label,{exact:true}).click();
+      const request=page.waitForRequest(request=>request.url().endsWith('/api/task-start'),{timeout:5000});
+      await input.fill('Explicit API fixture');
+      await input.press('Enter');
+      const sent=(await request).postDataJSON();
+      assert.deepEqual([sent.computer,sent.agent,sent.agent_computer,sent.model],[target,'openai',keyHost,selector]);
+      await page.locator('#task-draft').waitFor({state:'hidden'});
+    }
     apiEnabled=false;
     onlyTeam=true;
     await reloadComposer();

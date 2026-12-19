@@ -531,8 +531,9 @@ type WindowAgent struct {
 
 // WindowView is what the window shows for one project.
 type WindowView struct {
-	Projects []Project `json:"projects"`
-	Project  string    `json:"project"`
+	ExplicitBilling bool      `json:"explicit_billing"`
+	Projects        []Project `json:"projects"`
+	Project         string    `json:"project"`
 	// ProjectTitle is the name the window shows for the project (T-065).
 	ProjectTitle string `json:"project_title"`
 	Folder       string `json:"folder"`
@@ -625,6 +626,7 @@ func (s *Store) WindowViewFiltered(project, today, agent, computer, historyVersi
 		if err != nil {
 			return err
 		}
+		v.ExplicitBilling = true
 		v.OpenAIModels, err = openAIChoices(tx, v.CoordinatorModels["codex"])
 		if err != nil {
 			return err

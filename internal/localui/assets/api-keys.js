@@ -12,7 +12,7 @@ window.initAPIKeys=({$,root,savedKeyField,el,tr,providerIcon,iconButton,askConfi
   heading.append(providerIcon('codex'),el('span','OpenAI'));
   const status=el('p',undefined,'am-access-note am-agent-version');
   status.setAttribute('aria-live','polite');
-  const hint=el('p',tr('Включите, чтобы оплачивать новые задачи Codex по API вместо подписки. Список моделей останется прежним.'),'am-access-note');
+  const hint=el('p',tr('Выберите OpenAI API при создании задачи. Компьютер с ключом должен оставаться в сети.'),'am-access-note');
   hint.id='openai-hint';
   details.append(heading,hint,status);
   const controls=el('div',undefined,'am-agent-roster-actions');
@@ -131,16 +131,6 @@ window.initAPIKeys=({$,root,savedKeyField,el,tr,providerIcon,iconButton,askConfi
   harness.id='api-key-harness';
   harness.setAttribute('aria-label','Harness');
   fields.append(row('Harness',harness));
-  const remoteLabel=tr('Использовать ключ для удалённых задач');
-  const remote=toggle(remoteLabel,false,()=>{
-    draft.remote=!draft.remote;
-    sync();
-  });
-  const remoteRow=row(remoteLabel,remote,tr('Удалённые задачи используют этот API-ключ. Компьютер с ключом должен оставаться в сети. Если опция выключена, исполнитель использует свой ключ или подписку.'));
-  remoteRow.classList.add('am-local-row-top');
-  remoteRow.querySelector('p').id='api-remote-hint';
-  remote.setAttribute('aria-describedby','api-remote-hint');
-  fields.append(remoteRow);
   const warning=el('p',undefined,'am-access-note');
   const failure=el('p',undefined,'am-small am-bad');
   failure.setAttribute('role','alert');
@@ -153,7 +143,7 @@ window.initAPIKeys=({$,root,savedKeyField,el,tr,providerIcon,iconButton,askConfi
       return;
     }
     if(!preview){
-      update({action:'save',remote_tasks:draft.remote,key:mask.value.trim(),enabled,harness:harness.value});
+      update({action:'save',key:mask.value.trim(),enabled,harness:harness.value});
       return;
     }
     saved=draft;
@@ -171,13 +161,13 @@ window.initAPIKeys=({$,root,savedKeyField,el,tr,providerIcon,iconButton,askConfi
     info=result;
     revision=info.revision;
     enabled=info.enabled;
-    saved=info.configured?{remote:!!info.remote_tasks,harness:info.harness||'kotel'}:null;
+    saved=info.configured?{harness:info.harness||'kotel'}:null;
     render();
   }
   async function update(data){
     if(pending)return;
     pending=true;
-    remote.disabled=power.disabled=gear.disabled=save.disabled=true;
+    power.disabled=gear.disabled=save.disabled=true;
     failure.hidden=true;
     try{
       if(data.action==='save')save.textContent=tr('Проверка ключа…');
@@ -202,11 +192,9 @@ window.initAPIKeys=({$,root,savedKeyField,el,tr,providerIcon,iconButton,askConfi
   function render(){
     power.setAttribute('aria-checked',String(enabled));
     status.textContent=info.warning||(!saved?tr('Ключ не добавлен'):!enabled?tr('Ключ сохранён, API выключен'):
-      harnessLabels.get(saved.harness)+', '+(saved.remote?tr('локальные и удалённые задачи'):tr('только локальные задачи')));
+      harnessLabels.get(saved.harness));
   }
   function sync(){
-    remote.disabled=pending;
-    remote.setAttribute('aria-checked',String(draft.remote));
     if(preview)mask.value=draft.example?savedMask+(draft.example===1?'1234':'5678'):'';
     example.textContent=draft.example?tr('Заменить'):tr('Подставить пример');
     const allowed=[...harnessLabels].filter(([id])=>id==='kotel'||preview||info.available?.local?.includes(id));
@@ -224,7 +212,7 @@ window.initAPIKeys=({$,root,savedKeyField,el,tr,providerIcon,iconButton,askConfi
   function edit(){
     failure.hidden=true;
     if(!preview)keyState.reset(saved,'sk-…');
-    draft={harness:saved?.harness||'kotel',example:saved?.example||0,remote:!!saved?.remote};
+    draft={harness:saved?.harness||'kotel',example:saved?.example||0};
     save.textContent=tr('Сохранить');
     sync();
     dialog.showModal();
