@@ -42,6 +42,9 @@ func (s *Supervisor) wakeModelProxy() {
 }
 
 func (s *Supervisor) hasSharedLocalModels() bool {
+	if v, e := s.store.OpenAISettings(); e == nil && v.Enabled && v.Broker != "" && (len(v.Devices) > 1 || !v.Allows("local")) {
+		return true
+	}
 	for _, provider := range workspaceProviders {
 		if shared, err := s.store.ShareWorkspaceAgent(provider); err == nil && shared {
 			return true
@@ -155,6 +158,20 @@ func (s *Supervisor) serveInference(ctx context.Context, n broker.Network, job b
 	}
 	if workspaceProvider(job.EndpointID, route) != "" {
 		s.handleWorkspaceStep(ctx, n, job, sendErr, team, route)
+		return
+	}
+	if strings.HasPrefix(job.EndpointID, localagent.OpenAIEndpoint) {
+		if team != "" || job.FromPeer == "local" || job.Method != http.MethodPost {
+			sendErr(403, "Запрос OpenAI API отклонён")
+			return
+		}
+		resp, e := s.openAIChat(ctx, n, job.FromPeer, job.EndpointID, job.Subpath, job.Body)
+		if e != nil {
+			sendErr(403, e.Error())
+			return
+		}
+		defer resp.Body.Close()
+		_ = s.replyInference(ctx, n, "", job.RequestID, 200, resp.Header.Get("Content-Type"), resp.Body)
 		return
 	}
 	ep, ok, err := s.store.LocalEndpoint(job.EndpointID)
@@ -322,6 +339,24 @@ func (s *Supervisor) handleLoopbackModelProxy(w http.ResponseWriter, r *http.Req
 		return
 	}
 	peer, endpointID, subpath := parts[0], parts[1], "/"+parts[2]
+	if peer == localagent.OpenAISelf {
+		if !strings.HasPrefix(endpointID, localagent.OpenAIEndpoint) || r.Method != http.MethodPost || r.URL.RawQuery != "" {
+			http.NotFound(w, r)
+			return
+		}
+		body, e := io.ReadAll(http.MaxBytesReader(w, r.Body, 8<<20))
+		if e != nil {
+			http.Error(w, "Запрос слишком большой", 413)
+			return
+		}
+		resp, e := s.openAIChat(r.Context(), broker.Network{}, "local", endpointID, subpath, body)
+		if e != nil {
+			http.Error(w, e.Error(), 403)
+			return
+		}
+		writeModelProxyResponse(w, resp, nil)
+		return
+	}
 	if r.URL.RawQuery != "" {
 		subpath += "?" + r.URL.RawQuery
 	}

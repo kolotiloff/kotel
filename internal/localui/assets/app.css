@@ -2009,10 +2009,10 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
 #am-concept input[type="number"]::-webkit-inner-spin-button,
 #am-concept input[type="number"]::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
 #am-concept #local-ag-model-name { min-width:0; max-width:65%; overflow-wrap:anywhere; text-align:right; }
-#am-concept #local-agent-dialog { width:min(540px,calc(100vw - 48px)); }
-#am-concept :is(#local-endpoint-dialog, #local-agent-dialog) { max-height:90dvh; }
-#am-concept :is(#local-endpoint-dialog, #local-agent-dialog) .am-setup-body { padding-block-end:var(--am-gap-content); }
-#am-concept :is(#local-endpoint-dialog, #local-agent-dialog) > .am-end-actions { flex:none; padding:0 var(--am-pane-inset) var(--am-pane-inset); }
+#am-concept :is(#local-agent-dialog,#api-key-dialog) { width:min(540px,calc(100vw - 48px)); }
+#am-concept :is(#local-endpoint-dialog, #local-agent-dialog, #api-key-dialog) { max-height:90dvh; }
+#am-concept :is(#local-endpoint-dialog, #local-agent-dialog, #api-key-dialog) .am-setup-body { padding-block-end:var(--am-gap-content); }
+#am-concept :is(#local-endpoint-dialog, #local-agent-dialog, #api-key-dialog) > .am-end-actions { flex:none; padding:0 var(--am-pane-inset) var(--am-pane-inset); }
 #am-concept .am-local-settings-rows .am-access-note:empty { display:none; }
 #am-concept .am-local-settings-rows > :last-child.am-setting-row,
 #am-concept .am-local-settings-rows .am-local-mode-rows > .am-setting-row:last-child { padding-block-end:0; }

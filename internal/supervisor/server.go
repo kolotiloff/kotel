@@ -363,6 +363,7 @@ func (s *Supervisor) presence() (broker.Presence, error) {
 		}
 		p.Agents = append(p.Agents, pa)
 	}
+	apiHarnesses := s.apiHarnesses()
 	p.LocalModels = s.buildPresenceLocalModels()
 	if localAgents, err := s.store.ListLocalAgents(); err == nil {
 		epByID := map[string]localagent.EndpointConfig{}
@@ -423,12 +424,7 @@ func (s *Supervisor) presence() (broker.Presence, error) {
 				ReadOnly:        la.ReadOnly,
 			})
 		}
-		var installed []string
-		for _, h := range s.harnesses(nil) {
-			if h.State == "installed" {
-				installed = append(installed, h.ID)
-			}
-		}
+		installed := apiHarnesses[1:]
 		addPairedHarnesses(&p, localAgents, installed)
 		for _, provider := range p.Agents {
 			if provider.Agent != "local" || len(p.LocalAgents) >= 32 {
@@ -500,6 +496,14 @@ func (s *Supervisor) presence() (broker.Presence, error) {
 					break
 				}
 			}
+			if s.server != nil {
+				if n, ok := s.server.Network(); ok {
+					if v, err := s.store.OpenAISettings(); err == nil {
+						ready.OpenAI = v.Grant(n)
+					}
+				}
+			}
+			ready.APIHarnesses = apiHarnesses
 			p.Ready = ready
 		}
 	}

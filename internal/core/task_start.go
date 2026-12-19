@@ -19,6 +19,7 @@ import (
 // repeated call with the same OpID returns the same task and launches nothing
 // new; the same OpID with different arguments is refused (D-022).
 type StartTaskRequest struct {
+	apiFrom, apiRoute                              string
 	RequireSand3D                                  bool
 	AgentComputer                                  string
 	Project, OpID, Computer, Provider, Title, Text string
@@ -268,6 +269,11 @@ func prepareLocalTask(tx *sql.Tx, r StartTaskRequest, computer string, fromNetwo
 	} else if err := modelAllowed(r.Provider, r.Model, splitModels(models)); err != nil {
 		return cfg, err
 	}
+	if r.Provider == "codex" {
+		if err := bindOpenAI(tx, r, &cfg, fromNetwork); err != nil {
+			return cfg, err
+		}
+	}
 	cfg.fullAccess = fullAccess != 0 && r.Access != "standard"
 	if cfg.fullAccess && fromNetwork {
 		// Network tasks also need the owner's explicit permission (T-094).
@@ -276,6 +282,9 @@ func prepareLocalTask(tx *sql.Tx, r StartTaskRequest, computer string, fromNetwo
 			return cfg, err
 		}
 		cfg.fullAccess = on
+	}
+	if r.Provider == "codex" && cfg.localSnap != nil && cfg.localSnap.Agent.Harness != "kotel" && (!cfg.fullAccess || cfg.agent.Profile == "messenger-only") {
+		return cfg, fmt.Errorf("%w: для ограниченного доступа выберите Kotel Harness", ErrRejected)
 	}
 	return cfg, nil
 }

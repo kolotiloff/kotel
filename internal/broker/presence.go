@@ -218,22 +218,52 @@ func (l *PresenceLimit) valid() bool {
 	return true
 }
 
+// OpenAIGrant publishes only a revocable route and the selected personal devices.
+type OpenAIGrant struct {
+	Harness string   `json:"harness"`
+	Route   string   `json:"route"`
+	Devices []string `json:"devices"`
+}
+
 // PresenceReady says whether a computer runs tasks from other computers and
 // for which projects it has a folder (T-070). A host before it refuses a
 // report that carries it; the client then reports without it.
 type PresenceReady struct {
-	Sand3D           bool     `json:"sand3d,omitempty"`
-	WorkspaceTools   bool     `json:"workspace_tools,omitempty"`
-	Accept           bool     `json:"accept"`
-	Projects         []string `json:"projects"`
-	LauncherDisabled bool     `json:"launcher_disabled,omitempty"`
-	SharedHistory    bool     `json:"shared_history,omitempty"`
-	SharedReports    bool     `json:"shared_reports,omitempty"`
+	APIHarnesses     []string     `json:"api_harnesses,omitempty"`
+	OpenAI           *OpenAIGrant `json:"openai,omitempty"`
+	Sand3D           bool         `json:"sand3d,omitempty"`
+	WorkspaceTools   bool         `json:"workspace_tools,omitempty"`
+	Accept           bool         `json:"accept"`
+	Projects         []string     `json:"projects"`
+	LauncherDisabled bool         `json:"launcher_disabled,omitempty"`
+	SharedHistory    bool         `json:"shared_history,omitempty"`
+	SharedReports    bool         `json:"shared_reports,omitempty"`
 }
 
 func (r *PresenceReady) valid() bool {
 	if r == nil {
 		return true
+	}
+	if len(r.APIHarnesses) > 8 {
+		return false
+	}
+	for _, id := range r.APIHarnesses {
+		if len(id) > 32 {
+			return false
+		}
+	}
+	if g := r.OpenAI; g != nil {
+		if len(g.Harness) > 32 {
+			return false
+		}
+		if len(g.Devices) == 0 || len(g.Devices) > 64 || len(g.Route) != 32 || strings.Trim(g.Route, "0123456789abcdef") != "" {
+			return false
+		}
+		for _, id := range g.Devices {
+			if id == "" || len(id) > 128 || id == "local" || IsTeamSource(id) {
+				return false
+			}
+		}
 	}
 	if len(r.Projects) > maxReadyProjects {
 		return false

@@ -75,7 +75,7 @@ func checkContinuationOptions(tx *sql.Tx, task, opID string, options TaskContinu
 
 func applyContinuationOptions(machine, tx *sql.Tx, task Task, opID string, options TaskContinuation) error {
 	if options.Model != "" {
-		if task.AgentHost() != "" {
+		if task.AgentHost() != "" || task.OpenAIHost() != "" {
 			return fmt.Errorf("%w: смена модели для сетевого агента недоступна", ErrRejected)
 		}
 		var models string

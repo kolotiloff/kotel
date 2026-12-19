@@ -9354,7 +9354,7 @@ window.kotelWindowReady=(async () => {
     }
     renderNotices();
     if(tab==='server')renderNetworkRoster();
-    $('list-toggle').hidden=!view?.project||(!taskSidebarPreview&&tab!=='tasks');if(tab==='server'||tab==='settings'||tab==='permissions')loadServer();if(tab==='project')renderProjectPage();if(tab==='stats')reloadStats();if(tab==='agents')renderAgents();
+    $('list-toggle').hidden=!view?.project||(!taskSidebarPreview&&tab!=='tasks');if(tab==='server'||tab==='settings'||tab==='permissions')loadServer();if(tab==='project')renderProjectPage();if(tab==='stats')reloadStats();if(tab==='agents'){renderAgents();window.refreshAPIKeys?.();}
     if(tab==='permissions')renderPermissions();
     if(tab==='datasets')window.showBenchmarkPacks?.();
     $('screen-title').textContent={datasets:tr('Бенчмарки'),tasks:tr('Задачи'),settings:tr('Настройки программы'),agents:tr('Агенты'),models:tr('Модели'),voice:tr('Диктовка'),speech:tr('Озвучка'),notifications:tr('Уведомления'),project:tr('Проекты'),server:tr('Компьютеры'),permissions:tr('Разрешения'),stats:tr('Статистика')}[tab];startWindowWatch();
@@ -13169,6 +13169,7 @@ window.kotelWindowReady=(async () => {
   loadSleep();setInterval(pollSleepSetting,5000);
   document.addEventListener('visibilitychange',pollSleepSetting);
   show('tasks');loadMachineOrder();refresh();loadDiscovery();pollSetup();
+  window.initAPIKeys?.({$,root,el,tr,providerIcon,iconButton,computerOptions,askConfirm,postAPI,enhanceSelect,syncSelects,harnessLabels,show});
   setInterval(updateTimers,1000);
   setInterval(loadProjectActivity,3000);
   setInterval(pollWindowViews,2000);

@@ -2442,3 +2442,9 @@ Read account windows through a verified launcher with a known quota command. Sto
 ## D-553 — Require executor support for remote Sand3D starts (T-519, T-520)
 
 2026-12-18. A legacy executor could handle photo generation as an ordinary tool task and lose the references. A new owner request checks the selected local model and the project computer's advertised generation capability. Use a distinct start kind so an executor downgrade cannot reinterpret a queued request. The model server can be on a different computer. When an older broker rejects the new capability, omit it while retaining unrelated readiness fields. Missing confirmation never authorizes automatic resubmission.
+
+## D-556 — Select the OpenAI API payer per task (T-524)
+
+2026-12-18. Keep a personal API credential in the key owner's OS credential store. The owner enables specific personal devices and selects a harness they all support. The built-in harness is the default. The key owner forwards authorized inference requests. A receiver gets a revocable route and never needs the secret. Team grants and subscription sharing remain outside this feature.
+
+A task sent with an explicit API route uses the authenticated sender's key. A new manual task first uses the executing computer's enabled key for that computer. Otherwise it may use one current grant. Never infer a grant from the last assignment. Refuse ambiguous grants or an unavailable chosen source. After explicit revocation and synchronization, a new task without a key follows the usual provider configuration. Pin existing API tasks to the chosen owner and route. A replaced or revoked route must fail before any new charge under a different account.

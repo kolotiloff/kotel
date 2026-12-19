@@ -17,6 +17,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -130,6 +131,7 @@ func newHandlerWithChecks(host, token string, call caller, discover func(context
 func newDesktopHandler(host, token string, call caller, discover func(context.Context) any, checker cliChecker, desktop Desktop) http.Handler {
 	channel, restart, self := desktop.Channel, desktop.Restart, desktop.SelfUpdate
 	setup := &agentSetup{root: desktop.setupRoot}
+	apiPreview := buildinfo.LocalDesktopPreview == "1" && desktop.setupRoot != "" && os.Getenv("KOTEL_API_KEYS_PREVIEW") == "1"
 	var packOp packTransfer
 	busy := make(chan struct{}, 1)
 	restarting := make(chan struct{}, 1)
@@ -185,6 +187,9 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 				"/activity-mark.png":     "activity-mark.png",
 				"/fonts/Inter.woff2":     "fonts/Inter.woff2", "/fonts/SourceSans3.woff2": "fonts/SourceSans3.woff2",
 			}
+			if desktop.setupRoot != "" {
+				files["/api-keys.js"] = "api-keys.js"
+			}
 			name, ok := files[r.URL.Path]
 			if !ok {
 				http.NotFound(w, r)
@@ -213,6 +218,13 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 				data = []byte(strings.Replace(string(data), `id="am-concept"`, `id="am-concept" class="am-task-sidebar-preview"`, 1))
 				if desktop.setupRoot != "" && name == "index.html" {
 					data = []byte(strings.Replace(string(data), "<html ", `<html data-profile-settings="true" `, 1))
+				}
+				if desktop.setupRoot != "" && r.URL.Path == "/" {
+					script := `<script src="/api-keys.js" defer></script>`
+					if apiPreview {
+						script = `<script src="/api-keys.js" data-preview defer></script>`
+					}
+					data = []byte(strings.Replace(string(data), `<script src="/app.js"`, script+`<script src="/app.js"`, 1))
 				}
 				if desktop.Speech != nil && (name == "index.html") {
 					data = []byte(strings.Replace(string(data), `<script src="/app.js"`, `<script src="/conversation-speech.js" defer></script><script src="/app.js"`, 1))
@@ -243,6 +255,10 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 		}
 		if r.URL.Path == taskFileRoute {
 			serveTaskFile(w, r, call, desktop.setupRoot)
+			return
+		}
+		if r.URL.Path == "/api/openai-settings" && (desktop.setupRoot == "" || apiPreview) {
+			http.NotFound(w, r)
 			return
 		}
 		if isLocalAgentRoute(r.URL.Path) {

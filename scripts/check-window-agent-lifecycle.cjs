@@ -16,9 +16,19 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     const original='/fixture/old/codex',replacement='/fixture/new/codex';
     let cli=original,missing=false,reads=0,agent={provider:'codex',action:'install',id:'initial',state:'connected',cli};
     let removal=null;
+    const apiCalls=[];
+    const settings={revision:'',configured:false,enabled:false,available:{local:['kotel','pi'],pc:['kotel']}};
+
     await page.route('**/*',async route=>{
       const req=route.request(),p=new URL(req.url()).pathname;
       const send=json=>route.fulfill({json});
+      if(p==='/api/openai-settings'){
+        const payload=req.postDataJSON();
+        apiCalls.push(payload);
+        if(payload.action==='save')Object.assign(settings,{revision:'one',configured:true,enabled:payload.enabled,devices:payload.devices,harness:payload.harness});
+        if(payload.action==='toggle')settings.enabled=payload.enabled;
+        return send({ok:true,result:settings});
+      }
       if(p==='/api/agent-uninstall'){
         uninstalls.push(req.postDataJSON());
         removal={ok:true,id:'attempt-'+uninstalls.length,action:'uninstall',provider:'codex',state:'unknown'};
@@ -46,12 +56,12 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       if(p.startsWith('/api/'))return send({
         '/api/window':{project:'',projects:[],agents:[{agent:'codex',cli,cli_missing:missing,paused:true}],tasks:[],shared:[],tasks_enabled:true},
         '/api/discovery':{agents:[missing?{provider:'codex',state:'not_found'}:{provider:'codex',state:'candidate_found',cli}]},
-        '/api/server':{host:{addresses:[],devices:[]},member:{},peers:[]},
+        '/api/server':{host:{addresses:[],devices:[]},member:{},peers:[{id:'pc',name:'Desktop'}]},
         '/api/sleep-mode':{mode:'off'},'/api/task-metadata-notices':{ok:true,result:[]}
       }[p]||{ok:true});
       if(p==='/'){
         const html=(await fs.readFile(path.join(assets,'index.html'),'utf8')).replace('id="am-concept"','id="am-concept" class="am-task-sidebar-preview"');
-        return route.fulfill({contentType:'text/html; charset=utf-8',body:html});
+        return route.fulfill({contentType:'text/html; charset=utf-8',body:html.replace('<script src="/app.js"','<script src="/api-keys.js" defer></script><script src="/app.js"')});
       }
       if(!/^\/(fonts\/)?[a-zA-Z0-9_.-]+$/.test(p))return route.abort();
       return route.fulfill({path:path.join(assets,p)});
@@ -60,6 +70,24 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await page.locator('#boot-cover').waitFor({state:'hidden'});
     await page.click('#settings-open');
     await page.click('.am-settings-nav [data-tab=agents]');
+    const keys=page.locator('#api-keys-preview'),modal=page.locator('#api-key-dialog');
+    await keys.getByRole('switch').click();
+    const field=modal.locator('input');
+    assert.equal(await field.getAttribute('type'),'password');
+    await field.fill('sk-example');
+    const options=modal.locator('select option');
+    assert.deepEqual(await options.allTextContents(),['Kotel Harness','Pi']);
+    await modal.getByRole('switch',{name:'Desktop'}).click();
+    assert.deepEqual(await options.allTextContents(),['Kotel Harness']);
+    await modal.getByText('Сохранить и включить').click();
+    await modal.waitFor({state:'hidden'});
+    assert.deepEqual(apiCalls.at(-1),{action:'save',devices:['local','pc'],key:'sk-example',enabled:true,harness:'kotel',revision:''});
+    await keys.getByRole('switch').click();
+    await keys.locator('[aria-checked=false]').waitFor();
+    assert.deepEqual(apiCalls.at(-1),{action:'toggle',enabled:false,revision:'one'});
+    await keys.locator('.am-card-icon').click();
+    assert.equal(await field.inputValue(),'');
+    await modal.getByText('Отмена').click();
     const card=page.locator('#agents article[data-provider=codex]');
     const action=name=>card.getByRole('button',{name,exact:true});
     const notices=page.locator('#notice-cards');

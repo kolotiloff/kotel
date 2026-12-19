@@ -19,6 +19,7 @@ func isLocalAgentMutation(path string) bool {
 	switch path {
 	case "/api/cli-check-updates", "/api/cli-update", "/api/cli-update-status", "/api/harness-check-updates", "/api/harness-install", "/api/harness-uninstall", "/api/component-cancel",
 		"/api/local-model-order",
+		"/api/openai-settings",
 		"/api/local-endpoint-save",
 		"/api/local-endpoint-delete",
 		"/api/local-endpoint-probe",
@@ -93,6 +94,9 @@ func serveLocalAgentRoute(w http.ResponseWriter, r *http.Request, call caller) {
 		req = control.Request{Cmd: strings.TrimPrefix(r.URL.Path, "/api/"), Payload: body}
 	case "/api/local-model-order":
 		req = control.Request{Cmd: "local-model-order", Payload: body}
+	case "/api/openai-settings":
+		deadline = 25 * time.Second
+		req = control.Request{Cmd: "openai-settings", Payload: body}
 	case "/api/local-endpoint-save":
 		req = control.Request{Cmd: "local-endpoint-save", Payload: body}
 	case "/api/local-endpoint-delete":

@@ -293,7 +293,7 @@ func (s *Store) netUndeliverable(seq int64, opID, broker, recipient string) erro
 			return nil
 		}
 		switch kind {
-		case sand3DStartKind, workspaceStartKind, "start", "start_with_access", "start_with_attachments", chatCoordinatorStartKind:
+		case openAIStartKind, sand3DStartKind, workspaceStartKind, "start", "start_with_access", "start_with_attachments", chatCoordinatorStartKind:
 			const why = "the other computer is no longer in the network; the task never reached it"
 			if err := setTaskState(tx, task, "failed", why); err != nil {
 				return err
@@ -384,7 +384,7 @@ func deliveryTurn(batch []NetOutgoing, limit int) ([]NetOutgoing, bool) {
 
 func canPassPackagePart(kind string) bool {
 	switch kind {
-	case sand3DStartKind, workspaceStartKind, "start", "start_with_access", "start_with_attachments", chatCoordinatorStartKind, "agent_version_request", "agent_version":
+	case openAIStartKind, sand3DStartKind, workspaceStartKind, "start", "start_with_access", "start_with_attachments", chatCoordinatorStartKind, "agent_version_request", "agent_version":
 		return true
 	default:
 		return isProjectRequest(kind) || isProjectResponse(kind)

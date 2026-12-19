@@ -99,10 +99,12 @@ func (s *Service) ReportPresence(ctx context.Context) {
 		s.usageTo, s.usageSent, s.usageCopies = to, "", nil
 		s.workspaceSkip, s.workspaceHints = time.Time{}, nil
 		s.sand3DSkip = time.Time{}
+		s.openAISkip = time.Time{}
 		s.sharedReportsSkip, s.sharedHistorySkip = time.Time{}, time.Time{}
 		s.extendedHarnessSkip, s.modelDetailsSkip = time.Time{}, time.Time{}
 		s.nativeLevelsSkip, s.localInventorySkip, s.launcherDisabledSkip = time.Time{}, time.Time{}, time.Time{}
 	}
+	skipOpenAI := time.Now().Before(s.openAISkip)
 	skipSand3D := time.Now().Before(s.sand3DSkip)
 	skipReady := time.Now().Before(s.readySkip)
 	skipLauncherDisabled := time.Now().Before(s.launcherDisabledSkip)
@@ -168,8 +170,12 @@ func (s *Service) ReportPresence(ctx context.Context) {
 	if skipNativeLevels {
 		p.omitNativeLevels()
 	}
-	if p.Ready != nil && (skipSand3D || skipSharedHistory || skipSharedReports) {
+	if p.Ready != nil && (skipOpenAI || skipSand3D || skipSharedHistory || skipSharedReports) {
 		ready := *p.Ready
+		if skipOpenAI {
+			ready.OpenAI = nil
+			ready.APIHarnesses = nil
+		}
 		ready.Sand3D = ready.Sand3D && !skipSand3D
 		ready.SharedReports = ready.SharedReports && !skipSharedReports
 		ready.SharedHistory = ready.SharedHistory && !skipSharedHistory
@@ -178,6 +184,14 @@ func (s *Service) ReportPresence(ctx context.Context) {
 	// Never remove unrelated capabilities when an older broker rejects
 	// the new flag. Leave the caller's readiness snapshot untouched.
 	resp, err := reportRoster(call, *c, p)
+	omitOpenAI := errors.Is(err, errPresenceRefused) && p.Ready != nil && (p.Ready.OpenAI != nil || len(p.Ready.APIHarnesses) > 0)
+	if omitOpenAI {
+		r := *p.Ready
+		r.OpenAI = nil
+		r.APIHarnesses = nil
+		p.Ready = &r
+		resp, err = reportRoster(call, *c, p)
+	}
 	omitSand3D := errors.Is(err, errPresenceRefused) && p.Ready != nil && p.Ready.Sand3D
 	if omitSand3D {
 		r := *p.Ready
@@ -377,6 +391,9 @@ func (s *Service) ReportPresence(ctx context.Context) {
 		return
 	}
 	retry := time.Now().Add(readyRetry)
+	if omitOpenAI {
+		s.openAISkip = retry
+	}
 	if omitSand3D {
 		s.sand3DSkip = retry
 	}
