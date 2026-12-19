@@ -2,7 +2,7 @@
 
 // Local desktop UI build only. Read public metadata from the running client.
 // Keep unsaved presentation choices in this window and never retain credentials.
-window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,askConfirm,enhanceSelect,syncSelects,harnessLabels,show,api,modelName,orderedModels,editSourceModels,initialModels,redraw})=>{
+window.initAPIKeys=({$,root,savedKeyField,el,tr,providerIcon,iconButton,askConfirm,enhanceSelect,syncSelects,harnessLabels,show,api,modelName,orderedModels,editSourceModels,initialModels,redraw})=>{
   const sources=new Map();
   const service=(id,name,provider,accept)=>({id,name,provider,accept,harness:'kotel',enabled:false,remote:false,configured:false,selected:null});
   const openai=service('api-openai','OpenAI','codex');
@@ -102,6 +102,7 @@ window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,askConfirm,enhanceSele
     return field;
   }
   const label=input('text',tr('Например, OpenRouter')),url=input('url','https://example.com/v1'),key=input('password','');
+  const keyState=savedKeyField(key);
   label.maxLength=64;
   const customFields=[row(tr('Название'),label),row(tr('Адрес API'),url)];
   row(tr('API-ключ'),key);
@@ -131,9 +132,7 @@ window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,askConfirm,enhanceSele
     label.value=source.name;
     url.value=source.url||'';
 
-    key.value='';
-    key.placeholder=source.configured&&source.hasKey?'••••••••••••':source.custom?tr('Если сервис требует ключ'):tr('Введите API-ключ');
-    key.classList.toggle('am-key-saved',!!source.hasKey);
+    keyState.reset(source.hasKey,source.custom?tr('Если сервис требует ключ'):tr('Введите API-ключ'));
     harness.replaceChildren(...[...harnessLabels].filter(([id])=>id==='kotel'||available.includes(id)).map(([id,name])=>new Option(name,id)));
     harness.value=source.harness;
     syncSelects();
@@ -159,21 +158,22 @@ window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,askConfirm,enhanceSele
         source.url=url.value;
         source.note=new URL(url.value).host;
       }else if(!source.configured&&!key.value.trim())return invalid(key,tr('Введите API-ключ'));
-      if(!harness.value)return invalid(harness,tr('Выберите установленный Harness.'));
-      source.hasKey=!!key.value.trim()||source.hasKey;
+      const hasKey=!keyState.removing&&(!!key.value.trim()||!!source.hasKey);
+      const configured=!!source.custom||hasKey;
+      if(configured&&!harness.value)return invalid(harness,tr('Выберите установленный Harness.'));
+      if(!configured)source.enabled=false;
       key.value='';
-      Object.assign(source,{selected,configured:true,remote:remote.getAttribute('aria-checked')==='true',harness:harness.value});
+      Object.assign(source,{selected,configured,hasKey,remote:configured&&remote.getAttribute('aria-checked')==='true',harness:harness.value||'kotel'});
       sources.set(source.id,source);
       dialog.close();
       render();
       redraw();
     },'am-primary');
     actions.replaceChildren();
-    if(source.configured){
-      const remove=source.custom?tr('Удалить подключение'):tr('Удалить ключ');
+    if(source.custom&&source.configured){
+      const remove=tr('Удалить подключение');
       actions.append(button(remove,()=>askConfirm(remove+'?',group(source),tr('Удалить'),()=>{
-        if(source.custom)sources.delete(source.id);
-        else Object.assign(source,{enabled:false,configured:false,hasKey:false,selected:null,harness:'kotel',remote:false});
+        sources.delete(source.id);
         dialog.close();
         render();
         redraw();

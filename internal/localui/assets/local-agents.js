@@ -936,6 +936,7 @@
       engine: dialogMode === 'managed' ? ($('local-ep-engine').value || saved?.engine || 'llama.cpp') : (saved?.engine || 'custom'),
       model_path: dialogMode === 'managed' ? modelPath : '',
       base_url: dialogMode === 'remote' ? ($('local-ep-url').value || '').trim() : '',
+      clear_api_key: dialogMode === 'remote' && endpointKey.removing,
       api_key: dialogMode === 'remote' ? ($('local-ep-key').value || '').trim() : '',
       model: dialogMode === 'managed' ? (saved?.model || '') : $('local-ep-model').value.trim(),
       context_window: parseInt($('local-ep-ctx').value, 10) || 0,
@@ -968,11 +969,11 @@
     input.value = suggestedName;
   }
 
+  let endpointKey;
   function syncKeyMask() {
     const saved = state.endpoints.find(ep => ep.id === $('local-ep-id').value);
     const same = saved?.has_api_key && saved.base_url === $('local-ep-url').value.trim().replace(/\/+$/, '');
-    $('local-ep-key').placeholder = same ? '••••••••••••' : tr('Если сервис требует ключ');
-    $('local-ep-key').classList.toggle('am-key-saved', !!same);
+    endpointKey.setAvailable(same);
   }
 
   function openEndpointDialog(ep, mode = 'managed') {
@@ -990,7 +991,7 @@
     $('local-ep-engine').value = ep ? (ep.engine || 'llama.cpp') : 'llama.cpp';
     $('local-ep-model-path').value = ep ? (ep.model_path || '') : '';
     $('local-ep-url').value = ep ? (ep.base_url || '') : '';
-    $('local-ep-key').value = '';
+    endpointKey.reset(false, tr('Если сервис требует ключ'));
     syncKeyMask();
     $('local-ep-model').value = ep ? (ep.model || '') : '';
     $('local-ep-ctx').value = ep && ep.context_window ? String(ep.context_window) : '';
@@ -1238,6 +1239,7 @@
     $('api-endpoint-add').addEventListener('click', () => window.apiSources ? window.apiSources.add() : openEndpointDialog(null, 'remote'));
     $('api-advanced').addEventListener('click', event => setAdvanced(event.currentTarget.getAttribute('aria-expanded') !== 'true'));
     $('local-endpoint-dialog').addEventListener('close', () => { $('local-ep-key').value = ''; });
+    endpointKey = bridge().savedKeyField($('local-ep-key'));
     $('local-ep-url').addEventListener('input', syncKeyMask);
     document.querySelector('[data-tab="harness"]').addEventListener('click', () => refresh());
     $('local-ep-load')?.addEventListener('change', syncLoadPolicy);

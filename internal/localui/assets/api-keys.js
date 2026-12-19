@@ -2,7 +2,7 @@
 
 // The review window never accepts secrets or sends a configuration request.
 const apiKeyPreview=document.currentScript?.hasAttribute('data-preview')===true;
-window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,askConfirm,postAPI,enhanceSelect,syncSelects,harnessLabels,show,refresh})=>{
+window.initAPIKeys=({$,root,savedKeyField,el,tr,providerIcon,iconButton,askConfirm,postAPI,enhanceSelect,syncSelects,harnessLabels,show,refresh})=>{
   const preview=apiKeyPreview;
   const section=$('api-endpoints-roster');
   const card=el('article',undefined,'am-card am-agent-card');
@@ -74,7 +74,8 @@ window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,askConfirm,postAPI,enh
   mask.autocomplete='off';
   mask.spellcheck=false;
   mask.maxLength=512;
-  mask.addEventListener('input',()=>sync());
+  const keyState=savedKeyField(mask,sync);
+  mask.addEventListener('input',sync);
   dialog.addEventListener('close',()=>{mask.value='';});
   mask.placeholder=tr('Тестовый ключ');
   mask.setAttribute('aria-label',tr('API-ключ'));
@@ -105,16 +106,11 @@ window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,askConfirm,postAPI,enh
   body.append(fields,warning,failure);
   if(preview)body.append(el('p',tr('Предпросмотр. Ключ тестовый, настройки сети не изменятся.'),'am-small am-muted'));
   const actions=el('div',undefined,'am-actions am-end-actions');
-  const remove=button(tr('Удалить ключ'),()=>{
-    askConfirm(tr('Удалить ключ OpenAI?'),tr('Задачи, запущенные с этим ключом, потеряют доступ к API.'),tr('Удалить'),()=>{
-      if(!preview)return update({action:'delete'});
-      saved=null;
-      enabled=false;
-      dialog.close();
-      render();
-    });
-  },'am-danger');
   const save=button(tr('Сохранить'),()=>{
+    if(keyState.removing){
+      askConfirm(tr('Удалить ключ OpenAI?'),tr('Задачи, запущенные с этим ключом, потеряют доступ к API.'),tr('Удалить'),()=>update({action:'delete'}));
+      return;
+    }
     if(!preview){
       update({action:'save',remote_tasks:draft.remote,key:mask.value.trim(),enabled,harness:harness.value});
       return;
@@ -123,7 +119,7 @@ window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,askConfirm,postAPI,enh
     dialog.close();
     render();
   },'am-primary');
-  actions.append(remove,button(tr('Отмена'),()=>dialog.close()),save);
+  actions.append(button(tr('Отмена'),()=>dialog.close()),save);
   dialog.append(header,body,actions);
   root.append(dialog);
 
@@ -140,7 +136,7 @@ window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,askConfirm,postAPI,enh
   async function update(data){
     if(pending)return;
     pending=true;
-    remote.disabled=power.disabled=gear.disabled=save.disabled=remove.disabled=true;
+    remote.disabled=power.disabled=gear.disabled=save.disabled=true;
     failure.hidden=true;
     try{
       if(data.action==='save')save.textContent=tr('Проверка ключа…');
@@ -154,7 +150,6 @@ window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,askConfirm,postAPI,enh
       target.textContent=error.message;
     }finally{
       pending=false;
-      remove.disabled=false;
       gear.disabled=!preview&&info.revision===undefined;
       power.disabled=gear.disabled;
       if(dialog.open){
@@ -183,19 +178,12 @@ window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,askConfirm,postAPI,enh
     warning.hidden=!missing&&harness.value==='kotel';
     warning.textContent=missing?tr('Выберите установленный Harness.'):
       tr('Стороннему Harness нужен полный доступ к проекту.');
-    save.disabled=pending||missing||(preview?!draft.example:!saved&&!mask.value.trim());
+    save.disabled=pending||(!keyState.removing&&(missing||(preview?!draft.example:!saved&&!mask.value.trim())));
   }
   function edit(){
     failure.hidden=true;
-    mask.value='';
-    if(!preview){
-      mask.placeholder=saved?savedMask:'sk-…';
-      mask.classList.toggle('am-key-saved',!!saved);
-      if(saved)mask.setAttribute('aria-description',tr('Оставьте пустым, чтобы сохранить ключ'));
-      else mask.removeAttribute('aria-description');
-    }
+    if(!preview)keyState.reset(saved,'sk-…');
     draft={harness:saved?.harness||'kotel',example:saved?.example||0,remote:!!saved?.remote};
-    remove.hidden=!saved;
     save.textContent=tr('Сохранить');
     sync();
     dialog.showModal();

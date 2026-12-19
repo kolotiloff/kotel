@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-18 — T-524 — Clear a saved key in the field (WIP)
+
+Codex renamed the API keys tab and removed the separate key delete button in [#414](https://github.com/kolotiloff/kotel/pull/414). Backspace clears the mask in one step. Saving a replacement takes priority over deletion. WebKit and Chromium tested editing, cancellation and deletion with fake settings. No real credentials were changed.
+
 ## 2026-12-18 — T-524 — Match API and agent control order (WIP)
 
 Codex updated [#414](https://github.com/kolotiloff/kotel/pull/414). Provider and custom rows put the switch before the gear. WebKit and Chromium checked the order, vertical centering and alignment with the add action.

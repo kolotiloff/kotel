@@ -995,7 +995,40 @@ window.kotelWindowReady=(async () => {
   }
   let lastLocalModelsVersion='',onLocalModelsVersion=null;
   function setLocalModelsVersionHandler(fn){onLocalModelsVersion=typeof fn==='function'?fn:null;}
-  window.__kotelLocalAPI={api,postAPI,askConfirm,svgIcon,modelName,progressNotice,addNotice,placeNoticesLayer,showError,showNotice,inlineNotice,computerIcon,computerName,providerIcon,engineLabel,harnessLabel,placementLabel,contextLabel,fileBaseName,providerName:id=>names[id]||id,effortRank:window.modelCatalog.effortRank,downloadNote,downloadNotice,downloadActionIcon,syncSelects,sharedModel,dustModel,teamSource,teamName,setLocalAgentNames,setLocalModelsVersionHandler};
+  // A saved key is only a placeholder. An untouched empty input preserves it.
+  function savedKeyField(input,onChange=()=>{}){
+    let saved=false,cleared=false,hint='';
+    function render(){
+      const masked=saved&&!cleared;
+      input.placeholder=masked?'••••••••••••':saved&&cleared?tr('Ключ будет удалён при сохранении'):hint;
+      input.classList.toggle('am-key-saved',masked);
+    }
+    function erase(event){
+      if(!saved||cleared||input.value||input.readOnly||input.disabled||event.isComposing)return;
+      event.preventDefault();
+      cleared=true;
+      render();
+      onChange();
+    }
+    input.addEventListener('keydown',event=>{
+      if(event.key==='Backspace'||event.key==='Delete')erase(event);
+    });
+    input.addEventListener('beforeinput',event=>{
+      if(event.inputType?.startsWith('delete'))erase(event);
+    });
+    return {
+      reset(hasKey,placeholder){
+        input.value='';
+        saved=!!hasKey;
+        cleared=false;
+        hint=placeholder;
+        render();
+      },
+      setAvailable(hasKey){saved=!!hasKey;render();},
+      get removing(){return cleared&&!input.value.trim();}
+    };
+  }
+  window.__kotelLocalAPI={savedKeyField,api,postAPI,askConfirm,svgIcon,modelName,progressNotice,addNotice,placeNoticesLayer,showError,showNotice,inlineNotice,computerIcon,computerName,providerIcon,engineLabel,harnessLabel,placementLabel,contextLabel,fileBaseName,providerName:id=>names[id]||id,effortRank:window.modelCatalog.effortRank,downloadNote,downloadNotice,downloadActionIcon,syncSelects,sharedModel,dustModel,teamSource,teamName,setLocalAgentNames,setLocalModelsVersionHandler};
   function durationMinutes(ms){
     const m=Math.max(1,Math.round(ms/60000));
     if(m<60)return m+tr(' мин');
@@ -13205,7 +13238,7 @@ window.kotelWindowReady=(async () => {
       if(button.id==='models-api')window.refreshAPIKeys?.();
     });
   }
-  window.initAPIKeys?.({$,root,el,tr,providerIcon,iconButton,askConfirm,postAPI,enhanceSelect,syncSelects,harnessLabels,show,refresh,api,modelName,orderedModels,editSourceModels,initialModels:provider=>provider==='codex'&&view?.openai_models?.local||defaultModels[provider]||[],redraw:()=>{if(draftOpen)renderTaskDraft();}});
+  window.initAPIKeys?.({$,root,savedKeyField,el,tr,providerIcon,iconButton,askConfirm,postAPI,enhanceSelect,syncSelects,harnessLabels,show,refresh,api,modelName,orderedModels,editSourceModels,initialModels:provider=>provider==='codex'&&view?.openai_models?.local||defaultModels[provider]||[],redraw:()=>{if(draftOpen)renderTaskDraft();}});
   setInterval(updateTimers,1000);
   setInterval(loadProjectActivity,3000);
   setInterval(pollWindowViews,2000);
