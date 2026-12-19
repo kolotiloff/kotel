@@ -53,6 +53,12 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await keys.getByRole('button',{name:'Настройки OpenAI API'}).click();
     const dialog=page.locator('#api-key-dialog');
     const key=dialog.locator('input[type=password]');
+    const clickOutside=async target=>{
+      const rect=await target.boundingBox();
+      await page.mouse.click(rect.x+rect.width+12,rect.y+rect.height/2);
+      assert.equal(await target.isVisible(),false);
+      assert.ok(await page.locator('#settings-dialog').isVisible());
+    };
     async function checkDividers(){
       const rows=await dialog.locator('.am-setting-row:visible').evaluateAll(items=>items.map(item=>{
         const style=getComputedStyle(item);
@@ -106,7 +112,18 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       await checkDividers();
       await page.click('#api-models-open');
       await expectCatalog(options);
-      await page.click('#agent-model-cancel');
+      await clickOutside(page.locator('#agent-model-picker'));
+      assert.ok(await dialog.isVisible());
+      await key.fill('discard-me');
+      const box=await dialog.boundingBox();
+      await page.mouse.move(box.x+60,box.y+20);
+      await page.mouse.down();
+      await page.mouse.move(box.x+box.width+12,box.y+20);
+      await page.mouse.up();
+      assert.ok(await dialog.isVisible());
+      await clickOutside(dialog);
+      await keys.getByRole('button',{name:'Настройки '+name+' API'}).click();
+      assert.equal(await key.inputValue(),'');
       await dialog.getByText('Отмена',{exact:true}).click();
     }
     await page.click('#api-endpoint-add');

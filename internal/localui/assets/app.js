@@ -11705,8 +11705,8 @@ window.kotelWindowReady=(async () => {
       ['server',svgIcon(['M9 2h6v5H9zM12 7v5M5 16v-4h14v4M2 16h6v5H2zM16 16h6v5h-6z'])],
       ['agents',svgIcon(['M8 4h8a5 5 0 0 1 5 5v6a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5V9a5 5 0 0 1 5-5ZM8.5 10v4m7-4v4M1 10.5v3m22-3v3'])],
       ['models',svgIcon([
-        'M4.3 5.1l6.4.8M4.1 11.3l6.8-4.6M4.1 12.7l6.8 4.6M4.3 18.9l6.4-.8M13.1 6.7l6.8 4.6M13.1 17.3l6.8-4.6',
-        ...[[3,5],[3,12],[3,19],[12,6],[12,18],[21,12]].map(([x,y])=>'M'+(x-1.3)+' '+y+'a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0-2.6 0Z')
+        'M5 6.5l7-3M5 7.5l5 4M13 4l-2 7M14 4l6 5M12 12l8-2M12 13l5 6M10 13l-4 5M21 11l-3 8M17 20L6 19M4 8l1 10',
+        ...[[4,7],[13,3],[11,12],[21,10],[18,20],[5,19]].map(([x,y])=>'M'+(x-1)+' '+y+'a1 1 0 1 0 2 0 1 1 0 1 0-2 0Z')
       ])],
       ['harness',svgIcon(['M4 3h5q1 0 1 1v5q0 1-1 1H4q-1 0-1-1V4q0-1 1-1ZM15 14h5q1 0 1 1v5q0 1-1 1h-5q-1 0-1-1v-5q0-1 1-1ZM6.5 10v4.5a3 3 0 0 0 3 3H14M10 6.5h4.5a3 3 0 0 1 3 3V14'])],
       ['permissions',svgIcon(['M12 2.25 3.75 6v5.25c0 4.5 3 7.5 8.25 10.5 5.25-3 8.25-6 8.25-10.5V6z','M8.5 12l2.5 2.5 4.5-5'])],
@@ -11814,21 +11814,25 @@ window.kotelWindowReady=(async () => {
   fbShot.addEventListener('drop',e=>{e.preventDefault();fbShot.classList.remove('am-drop');fbTake(e.dataTransfer.files[0]);});
   $('invite-close').addEventListener('click',()=>$('invite-dialog').close());
   // A closed invitation is not shown again; a new one can be made at any time.
-  // A click on the dimmed area outside an open dialog closes it, like its ✕
-  // (owner, T-152). Keep the restart and active update dialogs open.
-  for(const dialog of document.querySelectorAll('dialog')){
-    if(dialog.id==='restart-dialog')continue;
-    let downOutside=false;
-    const outside=event=>{const r=dialog.getBoundingClientRect();return event.target===dialog&&(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom);};
-    dialog.addEventListener('mousedown',event=>{downOutside=outside(event);});
-    dialog.addEventListener('click',event=>{
-      if(downOutside&&outside(event)&&(dialog.id!=='update-dialog'||updateRun?.error)){
-        if(dialog===settingsDialog)closeSettings(true);
-        else dialog.close();
-      }
-      downOutside=false;
-    });
+  // Delegate so dialogs created after startup also dismiss on a backdrop click.
+  // A drag from the dialog or a different modal must never dismiss this one.
+  function backdropDialog(event){
+    const dialog=event.target;
+    if(!(dialog instanceof HTMLDialogElement)||!dialog.open)return null;
+    const r=dialog.getBoundingClientRect();
+    return event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom?dialog:null;
   }
+  let backdropDown=null;
+  document.addEventListener('mousedown',event=>{backdropDown=backdropDialog(event);});
+  document.addEventListener('click',event=>{
+    const dialog=backdropDown;
+    backdropDown=null;
+    if(!dialog||dialog!==backdropDialog(event))return;
+    if(dialog.id==='restart-dialog'||dialog.id==='window-setup-dialog')return;
+    if(dialog.id==='update-dialog'&&!updateRun?.error)return;
+    if(dialog===settingsDialog)closeSettings(true);
+    else dialog.close();
+  });
   $('invite-dialog').addEventListener('close',()=>{invitation=null;clearInterval(inviteTimer);});
   $('project-save').addEventListener('click',createProject);
   $('project-page-rules').addEventListener('input',()=>{clearTimeout(rulesTimer);rulesTimer=setTimeout(flushProjectRules,800);});

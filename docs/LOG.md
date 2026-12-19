@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-18 — T-524 — Use the chosen mesh and dismiss API dialogs (WIP)
+
+Codex applied the owner's third network icon in [#414](https://github.com/kolotiloff/kotel/pull/414). Backdrop handling now includes dialogs added after startup. WebKit and Chromium verified nested dismissal, drags starting inside the dialog and discarding unsaved input using synthetic data.
+
 ## 2026-12-18 — T-524 — Show a neural network for Models (WIP)
 
 Codex replaced the settings cube with six connected nodes in three layers in [#414](https://github.com/kolotiloff/kotel/pull/414). Verified alignment at 16 px in WebKit and Chromium. The owner requested a network without a brain outline.
