@@ -303,5 +303,8 @@ func (s *Supervisor) openAIChat(ctx context.Context, n broker.Network, peer, end
 	if e != nil || key == "" {
 		return nil, errors.New("Ключ OpenAI недоступен в системном хранилище")
 	}
+	if path == "/chat/completions" && model == "gpt-6-luna" && len(tools) > 0 && len(args["reasoning_effort"]) > 0 {
+		return s.openAI.lunaChat(ctx, key, args)
+	}
 	return s.openAI.request(ctx, key, path[1:], payload)
 }

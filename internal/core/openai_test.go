@@ -15,6 +15,7 @@ func TestOpenAIRouteForNewTasks(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := OpenAISettings{Revision: "v1", KeyRef: "reference-only", Route: strings.Repeat("a", 32), Enabled: true, Devices: []string{"local"}, Models: []string{"gpt-6.2-sol"}}
+	ids := map[string]string{}
 	start := func(op, host string) {
 		t.Helper()
 		r := StartTaskRequest{Project: "Game", OpID: op, Text: "Check files", Provider: "codex", Model: model, ByOwner: true}
@@ -28,6 +29,7 @@ func TestOpenAIRouteForNewTasks(t *testing.T) {
 		if err != nil || !created {
 			t.Fatal(op, err)
 		}
+		ids[op] = id
 		task, e := f.st.TaskByID(id)
 		if e != nil || task.OpenAIHost() != host {
 			t.Fatal(op, task.CLI, e)
@@ -52,6 +54,18 @@ func TestOpenAIRouteForNewTasks(t *testing.T) {
 		t.Fatal(e)
 	}
 	start("off", "")
+	// Opening a task after a settings change must use its original billing mode.
+	for op, id := range ids {
+		api := op == "own"
+		feed, _, err := f.st.taskFeedHeader(id)
+		if err != nil || feed.Task.OpenAIAPI != api {
+			t.Fatal(op, "wrong feed mode", err)
+		}
+		rows, err := f.st.windowTaskRows("WHERE id=?", id)
+		if err != nil || len(rows) != 1 || rows[0].OpenAIAPI != api {
+			t.Fatal(op, "wrong window mode", err)
+		}
+	}
 	p := NetPeer{ID: "host-a", Name: "Owner", Age: 1, Ready: &NetReady{OpenAI: cfg.Route, Accept: true}}
 	if e := f.st.SetNetwork("broker", "pc", []NetPeer{p}); e != nil {
 		t.Fatal(e)
@@ -131,9 +145,25 @@ func TestOpenAIPayerFollowsAuthenticatedSender(t *testing.T) {
 		t.Fatal(err)
 	}
 	req := StartTaskRequest{Project: "Game", Computer: "dev-b", Provider: "codex", Model: model, Text: "Run", OpID: "from-owner"}
+	// A coordinator sends the usual selector. An incompatible worker must
+	// never receive a subscription start for an explicitly funded device.
+	legacy := worker
+	legacy.Ready = &NetReady{Accept: true}
+	if err := a.SetNetwork(testBroker, HostPeerID, []NetPeer{legacy}); err != nil {
+		t.Fatal(err)
+	}
+	if _, created, err := a.StartTask(req); err == nil || created || !strings.Contains(err.Error(), "OpenAI API") {
+		t.Fatal("incompatible worker", created, err)
+	}
+	if err := a.SetNetwork(testBroker, HostPeerID, []NetPeer{worker}); err != nil {
+		t.Fatal(err)
+	}
 	id, _, e := a.StartTask(req)
 	if e != nil {
 		t.Fatal(e)
+	}
+	if feed, _, err := a.taskFeedHeader(id); err != nil || !feed.Task.OpenAIAPI {
+		t.Fatal("missing sender billing in task feed", err)
 	}
 	msgs := p.carry(t, true)
 	if len(msgs) != 1 || strings.Contains(string(msgs[0].Body), "host-ref") {
@@ -181,7 +211,7 @@ func TestOpenAIChoicesSeparateFromSubscription(t *testing.T) {
 	must(f.st.SetOpenAISettings("", cfg))
 	view, err := f.st.WindowView("Game", "")
 	must(err)
-	if got := view.OpenAIModels["local"]; strings.Join(got, ",") != "gpt-6.2-sol[effort=medium],gpt-5-mini,gpt-6.2-sol" {
+	if got := view.OpenAIModels["local"]; strings.Join(got, ",") != selector {
 		t.Fatal(got)
 	}
 	overview, err := f.st.ProjectAgents("Game")

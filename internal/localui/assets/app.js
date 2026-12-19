@@ -560,7 +560,8 @@ window.kotelWindowReady=(async () => {
           if(!section){
             section=el('div',undefined,'am-model-group');section.setAttribute('role','group');
             const header=el('div',undefined,'am-model-group-title');header.id=menu.id+'-'+provider+(host==='@'?'':'-'+groups.size);
-            header.append(providerIcon(provider),names[provider]);
+            const api=provider==='codex'&&!option.cloudRoute&&select.hasAttribute('data-openai');
+            header.append(providerIcon(provider),names[provider]+(api?' API':''));
             section.setAttribute('aria-labelledby',header.id);section.append(header);
             groups.set(groupKey,section);(computers.get(host)||list).append(section);
           }
@@ -3887,6 +3888,7 @@ window.kotelWindowReady=(async () => {
   }
   function effectiveTaskModel(t){
     if(!t)return '';
+    if(t.openai_api&&t.model)return t.model;
     if(t.agent==='local')return t.model||t.ran_model||'';
     return t.ran_model||t.model||'';
   }
@@ -4449,7 +4451,10 @@ window.kotelWindowReady=(async () => {
     draftBindings.delete(pair);
     setLocalAgentNames(result.agents,result.endpoints||[],result.network_models||[],result.harnesses);
   }
-  function taskDraftModels(computer,forDraft=false){
+  function draftAPIModels(computer){
+    return computer&&!computer.network?view?.openai_models?.[computer.id||'local']:undefined;
+  }
+  function taskDraftModels(computer,forDraft=false,continuation=false){
     const usesCoordinatorModels=computer?.version==='dev'||
       (isStableVersion(computer?.version)||(/^\d+\.\d+\.\d+-preview\.\d+$/.test(computer?.version)&&updateBuildNumber(computer.version)>=82));
     const agents=computer?.agents||[];
@@ -4464,13 +4469,15 @@ window.kotelWindowReady=(async () => {
         }
         return localDraftOptions(computer,selectors,forDraft);
       }
-      const apiModels=a.agent==='codex'&&forDraft&&!computer.network&&view?.openai_models?.[computer.id||'local'];
-      if(apiModels)return orderedModels(apiModels).map(model=>[a.agent+':'+model,'OpenAI API '+model]);
       const configured=view?.coordinator_models?.[a.agent]??a.models??[];
       const available=computer.id&&!usesCoordinatorModels
         ?configured.filter(id=>a.models?.includes(id)):configured;
-      return orderedModels(available)
-        .map(model=>[a.agent+':'+model,agent+' '+modelName(model)]);
+      const apiModels=forDraft&&!continuation&&a.agent==='codex'&&draftAPIModels(computer);
+      return orderedModels(available).map(model=>{
+        const option=[a.agent+':'+model,agent+' '+modelName(model)];
+        if(apiModels&&!apiModels.includes(model))option.push(true,tr('Модель недоступна для этого ключа OpenAI.'));
+        return option;
+      });
     });
   }
   // Agent hosts do not need a checkout. Never borrow the workspace's cloud
@@ -4560,6 +4567,7 @@ window.kotelWindowReady=(async () => {
     });
     if(needsChoice)models.unshift(['',tr('Выберите модель'),true]);
     modelSelect.dataset.worker=computer?.name||computerName('local');
+    modelSelect.toggleAttribute('data-openai',!!draftAPIModels(computer));
     projectOptions(modelSelect,models,model,draftSending||!models.length);
     const unavailable=!!model&&models.some(([key,,blocked])=>key===model&&blocked);
     for(const [index,option] of Array.from(modelSelect.options).entries()){
@@ -4594,7 +4602,9 @@ window.kotelWindowReady=(async () => {
     if(sending.textContent!==sendingText)sending.textContent=sendingText;
     const status=$('task-draft-status');
     if(!draftSending){
-      const caption=draftAttempt?.error||attachmentProblem||(missing?(pinned?tr('Компьютер проекта недоступен.'):tr('Выбранный компьютер команды недоступен. Выберите другой компьютер или дождитесь подключения.')):!computer?tr('Для этого проекта нет доступных компьютеров с агентами.'):!models.length?tr('Включите модель в настройках агента.'):unavailable&&pinned?modelSelect.selectedOptions[0].dataset.modelHint:unavailable?tr('Загрузите модель в разделе «Модели» или выберите другую.'):!online?tr('Клиент недоступен'):'');
+      const blockedHint=unavailable&&(pinned||modelSelect.hasAttribute('data-openai')&&provider==='codex')
+        ?modelSelect.selectedOptions[0]?.dataset.modelHint:'';
+      const caption=draftAttempt?.error||attachmentProblem||(missing?(pinned?tr('Компьютер проекта недоступен.'):tr('Выбранный компьютер команды недоступен. Выберите другой компьютер или дождитесь подключения.')):!computer?tr('Для этого проекта нет доступных компьютеров с агентами.'):!models.length?tr('Включите модель в настройках агента.'):unavailable?blockedHint||tr('Загрузите модель в разделе «Модели» или выберите другую.'):!online?tr('Клиент недоступен'):'');
       inlineNotice(status,statusCaption(caption),draftAttempt?.error||attachmentProblem?'bad':'warning');
       status.classList.toggle('am-status-bad',!!(draftAttempt?.error||attachmentProblem));
     }
@@ -8042,12 +8052,12 @@ window.kotelWindowReady=(async () => {
   const continuationSettings=paneHost?.messengerContinuationSettings||new Map();
   if(!paneHost)window.messengerContinuationSettings=continuationSettings;
   function continuationModels(t){
-    if(t.agent_computer)return [];
+    if(t.agent_computer||t.openai_api)return [];
     const network=paneHost?paneHost.messengerPaneServer?.():server;
     const computer=t.remote&&!t.remote.from ? network?.peers?.find(p=>p.id===t.remote.id) : {agents:view?.agents};
     // Readiness is informational on an existing task. Keep the agent's
     // original continuation eligibility, including its current selection.
-    return taskDraftModels(computer,true).filter(([key])=>key.startsWith(t.agent+':'))
+    return taskDraftModels(computer,true,true).filter(([key])=>key.startsWith(t.agent+':'))
       .map(([key,label,,hint,meta])=>[key,label,false,hint,meta]);
   }
   function canSelectContinuationSettings(t){
@@ -8067,6 +8077,7 @@ window.kotelWindowReady=(async () => {
     if(pending.model&&!modelOptions.some(([id])=>id===selectedKey)){
       modelOptions.push([selectedKey,(names[t.agent]||t.agent)+' '+modelName(pending.model)]);
     }
+    model.toggleAttribute('data-openai',!!t.openai_api);
     model.dataset.worker=computerName(taskComputer(t))||t.remote?.name||'';
     projectOptions(model,modelOptions,selectedKey,!editable||!choices.some(([id])=>id!==key));
     if(canDraftTaskMessage(t)&&!t.owner_question)$('answer-text').placeholder=dustSelected(model)?tr('Новое описание или до 4 фото объекта…'):taskMessagePlaceholder(t);

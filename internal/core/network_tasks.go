@@ -162,6 +162,8 @@ func recordRemoteTask(tx *sql.Tx, r StartTaskRequest, self string, cfg remoteTas
 	binding := ""
 	if r.AgentComputer != "" {
 		binding = agentHostPrefix(r.Provider) + r.AgentComputer
+	} else if cfg.apiRoute != "" {
+		binding = apiBinding + localagent.OpenAISelf
 	}
 	sender, senderModel := startTaskSender(r)
 	if _, err := tx.Exec(`INSERT INTO tasks(id,project,op_id,computer,provider,cli_path,environment,profile,folder,title,text,state,detail,created_at,updated_at,model,remote_broker,remote_peer,resource,remote_name,sender_agent,sender_model) VALUES (?,?,?,?,?,?,'','','',?,?,'running',?,?,?,?,?,?,?,?,?,?)`,

@@ -166,7 +166,6 @@ window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,computerOptions,askCon
     const names=computerOptions().filter(([id])=>saved?.ids.has(id)).map(([,name])=>name);
     status.textContent=!saved?tr('Ключ не добавлен'):!enabled?tr('Ключ сохранён, API выключен'):
       harnessLabels.get(saved.harness)+', '+(names.length&&names.length<=2?names.join(', '):tr('Компьютеры')+' ('+saved.ids.size+')');
-    if(info.model_count)status.textContent+=', '+tr('моделей API')+' '+info.model_count;
   }
   const all=toggle(tr('Все компьютеры'),false,()=>{
     draft.ids=draft.ids.size===switches.size?new Set():new Set(switches.keys());

@@ -24,7 +24,7 @@ window.kotelSettingsReady=(async()=>{
   const EN={
   'API-ключ OpenAI':'OpenAI API key',
   'API-ключи':'API keys',
-  'моделей API':'API models',
+  'Модель недоступна для этого ключа OpenAI.':'This model is unavailable for this OpenAI key.',
   'Проверка ключа…':'Checking key…',
   'В списке только компьютеры с поддержкой API. По сети передаются запросы, ключ остаётся здесь.':'Only computers with API support appear here. Requests travel over the network. The key stays here.',
   'Выберите Harness, доступный на всех выбранных компьютерах.':'Choose a harness available on all selected computers.',

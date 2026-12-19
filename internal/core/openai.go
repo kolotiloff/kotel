@@ -179,15 +179,10 @@ func openAIChoices(tx *sql.Tx, configured []string) (map[string][]string, error)
 	}
 	choices := map[string][]string{}
 	list := func(available []string) []string {
-		var result []string
+		result := []string{}
 		for _, id := range configured {
 			model, _, e := modelcatalog.Resolve("codex", id)
 			if e == nil && slices.Contains(available, model) {
-				result = append(result, id)
-			}
-		}
-		for _, id := range available {
-			if !slices.Contains(result, id) {
 				result = append(result, id)
 			}
 		}
