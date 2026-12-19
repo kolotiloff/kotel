@@ -292,6 +292,7 @@ func buildSystemPrompt(opts RunOptions, profile EffortProfile, skillsBlock strin
 		b.WriteString("\nUnless the user requests only the result, for multi-step work briefly tell the user what you are checking and share concrete findings as you go, in their language. Do not expose private reasoning. Prefer narrow searches. If a scan stops early, change the scope or method. A later user message can redirect the task.")
 	}
 	if !opts.Benchmark && !opts.Snapshot.Agent.ReadOnly && !(opts.splitWorkspace() && !opts.FullAccess) {
+		b.WriteString("\nFor a requested change to an existing file, first read the relevant section when permitted, unless you already have it. Use that evidence to make the smallest complete edit. Check the saved result against the request.")
 		b.WriteString("\nFor computations, bound loops, check invariants and verify the result by a different method or a small hand-checkable case. If checks disagree, isolate the first difference. When using a calculation tool for exact answers, have it print a single final line in the requested format after verification. Check it against the request and copy it exactly. Keep scratch work out of the answer.")
 	}
 	if opts.Snapshot.Agent.ReadOnly {

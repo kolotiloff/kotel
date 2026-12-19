@@ -2528,3 +2528,9 @@ For OpenAI API discovery, filter the configured Codex selectors by the model IDs
 ## D-569 — Respect the task's verification limits during self-review (T-534)
 
 Ask for tests and diff review only where available and permitted. When the task rules preclude commands, use existing evidence to review the edit and boundary cases. Honor the requested final format on success. An observed failed check, a timeout or an unknown exit still calls for disclosure if unresolved. A reminder cannot certify a file, grant permissions or enforce a command ban. Keep the existing reminder budget and independent grading.
+
+## D-570 — Check state transitions before finishing an edit (T-535)
+
+When allowed and necessary, read the relevant existing code first. In the existing bounded review, derive the expected outcome separately from tracing the saved code. Check progress and partial work across branches. Respect the task's restrictions and keep the dedicated instructions for observed failures. An exact final reply does not certify the saved files.
+
+Distinguish a finished reasoning-only response from an explicit token limit, empty response and interrupted stream. Keep the reported usage, discard partial output and never infer permission to retry. The private output-limit experiment does not set a product default.

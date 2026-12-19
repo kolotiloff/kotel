@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-20 — T-535 — Scheduler and review controls
+
+Codex and three parallel reviewers reproduced two scheduler defects, checked the saved files for [15 fresh trials](reports/2026-12-20-t535-harness-boundaries.md) and isolated the wording of the review on fixed drafts. D-570 keeps the review within the existing limits. No release.
+
 ## 2026-12-20 — T-534 — Review restrictions and complex tasks
 
 Codex and three parallel reviewers checked the [five-way results and failure controls](reports/2026-12-20-t534-harness-review.md). D-569 updates the advice for permitted checks, stopping on failure and exact replies. All 15 primary runs are recorded, including four incomplete scheduler tasks. Only private test sessions were used. No update was published.

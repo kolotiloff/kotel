@@ -37,7 +37,15 @@ func TestReviewRespectsRestrictionsWithoutSkippingReview(t *testing.T) {
 					t.Errorf("missing %q in %q", phrase, system)
 				}
 			}
-			for _, phrase := range []string{"Where allowed and available", "project tests", "silently review", "boundary cases", "allowed tools", "Never claim unperformed checks passed", "exactly the requested answer", "unresolved failure"} {
+			for _, phrase := range []string{
+				"Where allowed and available", "project tests", "silently review",
+				"trace a supplied example", "expected result from the request",
+				"Trace the edited code as written", "values that stay unchanged",
+				"progress toward termination", "partial work is accounted for exactly once",
+				"concrete mismatch", "Check the proposed fix on the same case",
+				"leave it alone", "boundary cases", "allowed tools",
+				"Never claim unperformed checks passed", "exactly the requested answer", "unresolved failure",
+			} {
 				if !strings.Contains(review, phrase) {
 					t.Errorf("missing %q in %q", phrase, review)
 				}
@@ -77,6 +85,27 @@ func TestReviewDistinguishesMissingFromUnresolvedChecks(t *testing.T) {
 			r.ObserveTool("edit_file", `{"path":"app.go"}`, ToolOutcome{})
 			if _, ok := r.NeedsVerification(); ok {
 				t.Fatal("new edit exceeded the review budget")
+			}
+		})
+	}
+}
+
+func TestReadBeforeDesigningEdits(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		opts RunOptions
+		want bool
+	}{
+		{"owner", RunOptions{OwnerChat: true}, true},
+		{"worker", RunOptions{}, true},
+		{"read-only", RunOptions{OwnerChat: true, Snapshot: NewTaskSnapshot(AgentConfig{ReadOnly: true}, EndpointConfig{})}, false},
+		{"messenger", RunOptions{Messenger: true}, false},
+		{"benchmark", RunOptions{Benchmark: true}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prompt := buildSystemPrompt(tc.opts, ProfileForEffort(EffortMedium, 0, 0), "")
+			if strings.Contains(prompt, "first read the relevant section when permitted, unless you already have it") != tc.want {
+				t.Fatalf("unexpected file guidance: %s", prompt)
 			}
 		})
 	}

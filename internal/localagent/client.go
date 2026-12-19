@@ -328,7 +328,7 @@ func (chunk sseChunk) chatError() error {
 
 // A complete JSON message or the stream sentinel can stand in for an
 // omitted finish reason. An explicit failure always takes precedence.
-func validateChatFinish(reason, text string, calls int) error {
+func validateChatFinish(reason string, res ChatResult, calls int) error {
 	switch reason {
 	case "", "stop":
 	case "tool_calls":
@@ -340,7 +340,10 @@ func validateChatFinish(reason, text string, calls int) error {
 	default:
 		return fmt.Errorf("модель не подтвердила завершение ответа (%q)", reason)
 	}
-	if calls == 0 && strings.TrimSpace(text) == "" {
+	if calls == 0 && strings.TrimSpace(res.Text) == "" {
+		if res.Usage.ReasoningTokens > 0 || strings.TrimSpace(res.Reasoning) != "" {
+			return errors.New("модель завершила рассуждение без ответа и вызова инструмента")
+		}
 		return errors.New("модель вернула пустой ответ")
 	}
 	return nil
@@ -369,11 +372,11 @@ func decodeNonStreamingResponse(r io.Reader, started time.Time, cb StreamCallbac
 	}
 	choice := chunk.Choices[0]
 	msg := choice.Message
-	if err := validateChatFinish(choice.FinishReason, msg.Content, len(msg.ToolCalls)); err != nil {
-		return ChatResult{Usage: res.Usage}, err
-	}
 	res.Text = msg.Content
 	res.Reasoning = msg.ReasoningContent
+	if err := validateChatFinish(choice.FinishReason, res, len(msg.ToolCalls)); err != nil {
+		return ChatResult{Usage: res.Usage}, err
+	}
 	res.ToolCalls = msg.ToolCalls
 	if res.Reasoning != "" && cb.OnReasoningDelta != nil {
 		cb.OnReasoningDelta(res.Reasoning)
@@ -493,11 +496,11 @@ func decodeSSEStream(r io.Reader, started time.Time, cb StreamCallbacks) (ChatRe
 	if !done && finish == "" {
 		return ChatResult{Usage: res.Usage, interruptedStream: !firstTokenAt.IsZero()}, errors.New("поток ответа модели оборвался до завершения")
 	}
-	if err := validateChatFinish(finish, textBuf.String(), len(callsByIndex)); err != nil {
-		return ChatResult{Usage: res.Usage}, err
-	}
 	res.Text = textBuf.String()
 	res.Reasoning = reasonBuf.String()
+	if err := validateChatFinish(finish, res, len(callsByIndex)); err != nil {
+		return ChatResult{Usage: res.Usage}, err
+	}
 	if !firstTokenAt.IsZero() {
 		res.Usage.TTFTMs = firstTokenAt.Sub(started).Milliseconds()
 	}

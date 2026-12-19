@@ -194,8 +194,12 @@ func (r *reviewTracker) NeedsVerification() (string, bool) {
 			"If the previous answer already reports the failure correctly in the requested format, repeat it verbatim. Otherwise correct it without a review summary or a success claim.", true
 	}
 	return prefix + "Where allowed and available, " + request + ". " +
-		"If the user prohibited tests or commands, silently review the edit against the requirements and boundary cases using available evidence. " +
-		"Correct any mistake with allowed tools. Never claim unperformed checks passed. " +
+		"If tests or commands are prohibited, silently review the saved edit using available evidence. " +
+		"For code, trace a supplied example if available, then a small boundary case that takes a different path. " +
+		"Derive the expected result from the request. Trace the edited code as written, tracking actual values across branches, including values that stay unchanged. " +
+		"Check each loop for progress toward termination and that partial work is accounted for exactly once. " +
+		"Only edit again for a concrete mismatch. Check the proposed fix on the same case before applying it with allowed tools, then recheck affected boundary cases. " +
+		"If the evidence supports the saved edit, leave it alone. Never claim unperformed checks passed. " +
 		"If the task is complete, return exactly the requested answer without adding a review summary. Report any unresolved failure.", true
 }
 
