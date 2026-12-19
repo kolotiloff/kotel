@@ -247,6 +247,16 @@ func (s *Supervisor) confirmPeerAPI(ctx context.Context, n broker.Network, v cor
 func (s *Supervisor) openAIChat(ctx context.Context, n broker.Network, peer, endpoint, path string, body []byte) (*http.Response, error) {
 	denied := errors.New("Доступ к API OpenAI отключён для этого компьютера")
 	v, e := s.store.OpenAISettings()
+	token, harness, ok := localagent.ParseAPIEndpoint(endpoint)
+	if !ok {
+		return nil, denied
+	}
+	if harness != "" {
+		// The task, not the current preference, determines the wire format.
+		// Remote callers must prove this exact harness in the checks below.
+		v.Harness = harness
+	}
+	endpoint = localagent.OpenAIEndpoint + token
 	base := localagent.OpenAIEndpoint + v.Route
 	if e != nil || !v.Allows(peer) || peer == "local" && endpoint != base {
 		return nil, denied

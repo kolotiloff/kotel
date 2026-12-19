@@ -112,7 +112,7 @@ window.initAPIKeys=({$,root,savedKeyField,el,tr,providerIcon,iconButton,askConfi
   fields.append(modelRow);
   const harness=el('select');
   harness.id='api-key-harness';
-  row('Harness',harness);
+  row(tr('Harness по умолчанию'),harness);
   const error=el('p',undefined,'am-access-note am-bad');
   error.setAttribute('role','alert');
   body.append(fields,error);
@@ -189,7 +189,7 @@ window.initAPIKeys=({$,root,savedKeyField,el,tr,providerIcon,iconButton,askConfi
         const hint=harnessLabels.get(s.harness);
         return orderedModels(selection(s)).map(model=>[
           s.id+':'+model,group(s)+' '+modelName(model),false,hint,undefined,
-          source?{source,agent:s.id,model}:undefined
+          {source,agent:s.id,model,preferred:s.harness,available}
         ]);
       });
     }

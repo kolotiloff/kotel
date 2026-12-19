@@ -119,7 +119,16 @@ func openAIRoute(tx *sql.Tx, r StartTaskRequest, fromNetwork bool) (OpenAIRoute,
 	if err != nil {
 		return OpenAIRoute{}, err
 	}
-	if fromNetwork && (r.apiRoute != route.Route || r.apiHarness != route.Harness) {
+	if fromNetwork {
+		if r.apiRoute != route.Route || !localagent.ValidAPIHarness(r.apiHarness) {
+			return OpenAIRoute{}, ErrRejected
+		}
+		r.Harness = r.apiHarness
+	}
+	if r.Harness != "" {
+		route.Harness = r.Harness
+	}
+	if !localagent.ValidAPIHarness(route.Harness) {
 		return OpenAIRoute{}, ErrRejected
 	}
 	return route, nil
@@ -172,10 +181,13 @@ func (s *Store) OpenAIEndpointMatches(t Task, snap localagent.TaskSnapshot) bool
 	if !ok || peer != host || !strings.HasPrefix(ep, localagent.OpenAIEndpoint) {
 		return false
 	}
-	route := strings.TrimPrefix(ep, localagent.OpenAIEndpoint)
+	route, bound, valid := localagent.ParseAPIEndpoint(ep)
+	if !valid || bound != "" && bound != snap.Agent.Harness {
+		return false
+	}
 	if host == localagent.OpenAISelf {
 		v, e := s.OpenAISettings()
-		return e == nil && v.Allows("local") && v.Route == route && v.Harness == snap.Agent.Harness
+		return e == nil && v.Allows("local") && v.Route == route && (bound != "" || v.Harness == snap.Agent.Harness)
 	}
 	if token, id, ok := strings.Cut(route, "-proof-"); ok {
 		b, e := metaValue(s.db, "net_broker")
@@ -209,7 +221,9 @@ func (s *Store) ConfirmOpenAI(host, id, route, harness, model string) bool {
 		return false
 	}
 	snap, err := s.LocalTaskLaunchSettings(id)
-	return err == nil && s.OpenAIEndpointMatches(t, snap) && snap.Agent.Harness == harness && snap.EffectiveModel() == model && snap.Endpoint.ID == localagent.FormatNetworkEndpointID(host, localagent.OpenAIEndpoint+route+"-proof-"+id)
+	_, ep, _ := localagent.ParseNetworkEndpointID(snap.Endpoint.ID)
+	token, _, ok := localagent.ParseAPIEndpoint(ep)
+	return err == nil && ok && s.OpenAIEndpointMatches(t, snap) && snap.Agent.Harness == harness && snap.EffectiveModel() == model && token == route+"-proof-"+id
 }
 
 func (t Task) OpenAIHost() string {
@@ -236,7 +250,7 @@ func bindOpenAI(tx *sql.Tx, r StartTaskRequest, cfg *localTaskConfig, fromNetwor
 	if (route.Host == localagent.OpenAISelf || len(route.Models) > 0) && !slices.Contains(route.Models, model) {
 		return fmt.Errorf("%w: модель недоступна для этого ключа OpenAI", ErrRejected)
 	}
-	ep := localagent.EndpointConfig{ID: localagent.FormatNetworkEndpointID(route.Host, localagent.OpenAIEndpoint+route.Route), Mode: localagent.EndpointModeNetworkProxy, Computer: route.Host, Name: "OpenAI API", Engine: "openai", Model: model, ReasoningLevels: effort}
+	ep := localagent.EndpointConfig{ID: localagent.FormatNetworkEndpointID(route.Host, localagent.APIEndpoint(route.Route, route.Harness)), Mode: localagent.EndpointModeNetworkProxy, Computer: route.Host, Name: "OpenAI API", Engine: "openai", Model: model, ReasoningLevels: effort}
 	snap := localagent.NewTaskSnapshot(localagent.AgentConfig{ID: "openai-api", Name: "OpenAI API", EndpointID: ep.ID, Model: model, Harness: route.Harness, ReasoningEffort: effort, StepLimitSet: true}, ep)
 	cfg.localSnap = &snap
 	cfg.agent.CLI = apiBinding + route.Host
@@ -253,7 +267,7 @@ func bindOpenAI(tx *sql.Tx, r StartTaskRequest, cfg *localTaskConfig, fromNetwor
 
 // Keep the stored CLI preferences intact. Only new tasks use this catalog.
 // Retain the owner's exact effort selectors where the API offers their base ID.
-func openAIChoices(tx *sql.Tx, configured []string) (map[string][]string, error) {
+func openAIChoices(tx *sql.Tx, configured []string, defaults map[string]string) (map[string][]string, error) {
 	v, err := readOpenAI(tx)
 	if err != nil {
 		return nil, err
@@ -276,6 +290,7 @@ func openAIChoices(tx *sql.Tx, configured []string) (map[string][]string, error)
 	}
 	if v.Allows("local") {
 		choices["local"] = list(v.Models)
+		defaults["local"] = v.Harness
 	}
 	peers, e := netPeers(tx)
 	if e != nil {
@@ -284,6 +299,7 @@ func openAIChoices(tx *sql.Tx, configured []string) (map[string][]string, error)
 	for _, p := range peers {
 		if g := availableGrant(p); g != nil {
 			choices[p.ID] = list(g.Models)
+			defaults[p.ID] = g.Harness
 		}
 	}
 	return choices, nil

@@ -52,7 +52,10 @@ window.modelCatalog=(()=>{
       choices.find(key=>/\bmedium\b/.test(key))||choices[0]||'';
     const model=pinned||defaults.some(([key])=>key===current)?current:
       available.some(([key])=>key===savedDefault)?savedDefault:preferred||defaults[0]?.[0]||'';
-    return {model,needsChoice:!personal.length&&models.length>0};
+    const route=available.find(([key])=>key===model)?.[4];
+    const initial=route&&!route.api&&!pinned&&(!current||preferDirect)
+      ?available.find(item=>item[4]?.key===route.key&&item[4].preferred)?.[0]:null;
+    return {model:initial||model,needsChoice:!personal.length&&models.length>0};
   }
 
   function localChoices({computer,selectors,forDraft,modelEndpoints,localAgentDetails,installedHarnesses,self,binding}){

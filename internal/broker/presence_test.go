@@ -806,3 +806,16 @@ func TestPresenceAccessFallback(t *testing.T) {
 		t.Fatal("legacy retry would loop")
 	}
 }
+
+func TestPresenceOmitHarnessDefaults(t *testing.T) {
+	original := []PresenceLocalAgent{{Harness: "pi", DefaultHarness: true}, {Harness: "kotel", DefaultHarness: true}}
+	p := Presence{LocalAgents: original}
+	if !p.omitHarnessDefaults() || p.omitHarnessDefaults() {
+		t.Fatal("expected exactly one downgrade")
+	}
+	for i, a := range p.LocalAgents {
+		if a.DefaultHarness || !original[i].DefaultHarness || a.Harness != original[i].Harness {
+			t.Fatal("downgrade must preserve caller and inventory")
+		}
+	}
+}

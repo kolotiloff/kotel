@@ -116,6 +116,12 @@ func prepareRemoteTask(tx *sql.Tx, r StartTaskRequest) (remoteTaskConfig, error)
 		if e != nil {
 			return cfg, e
 		}
+		if r.Harness != "" {
+			route.Harness = r.Harness
+		}
+		if route.Harness != "kotel" && r.Access == "standard" {
+			return cfg, ErrRejected
+		}
 		if r.apiSource == localagent.OpenAISelf {
 			me, _ := metaValue(tx, "net_self")
 			settings, e := readOpenAI(tx)

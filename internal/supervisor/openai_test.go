@@ -268,7 +268,8 @@ func TestOpenAIPairedHarness(t *testing.T) {
 	must(e)
 	fromWorkspace, e := b.store.LocalTaskLaunchSettings(other)
 	must(e)
-	if !b.store.ConfirmOpenAI(peer, other, strings.Split(strings.TrimPrefix(endpoint, localagent.OpenAIEndpoint), "-")[0], "kotel", "gpt-6.2-sol") {
+	binding, runner, valid := localagent.ParseAPIEndpoint(endpoint)
+	if !valid || runner != "kotel" || !b.store.ConfirmOpenAI(peer, other, strings.Split(binding, "-")[0], "kotel", "gpt-6.2-sol") {
 		t.Fatal("missing project proof")
 	}
 	b.modelProxy.verifiers.Add(1)

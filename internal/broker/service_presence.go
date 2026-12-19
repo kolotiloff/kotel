@@ -100,10 +100,12 @@ func (s *Service) ReportPresence(ctx context.Context) {
 		s.workspaceSkip, s.workspaceHints = time.Time{}, nil
 		s.sand3DSkip = time.Time{}
 		s.openAISkip = time.Time{}
+		s.harnessDefaultSkip = time.Time{}
 		s.sharedReportsSkip, s.sharedHistorySkip = time.Time{}, time.Time{}
 		s.extendedHarnessSkip, s.modelDetailsSkip = time.Time{}, time.Time{}
 		s.nativeLevelsSkip, s.localInventorySkip, s.launcherDisabledSkip = time.Time{}, time.Time{}, time.Time{}
 	}
+	skipHarnessDefault := time.Now().Before(s.harnessDefaultSkip)
 	skipOpenAI := time.Now().Before(s.openAISkip)
 	skipSand3D := time.Now().Before(s.sand3DSkip)
 	skipReady := time.Now().Before(s.readySkip)
@@ -167,6 +169,9 @@ func (s *Service) ReportPresence(ctx context.Context) {
 	} else if skipExtendedHarnesses {
 		p.omitExtendedHarnesses()
 	}
+	if skipHarnessDefault {
+		p.omitHarnessDefaults()
+	}
 	if skipNativeLevels {
 		p.omitNativeLevels()
 	}
@@ -184,6 +189,10 @@ func (s *Service) ReportPresence(ctx context.Context) {
 	// Never remove unrelated capabilities when an older broker rejects
 	// the new flag. Leave the caller's readiness snapshot untouched.
 	resp, err := reportRoster(call, *c, p)
+	omitHarnessDefault := errors.Is(err, errPresenceRefused) && p.omitHarnessDefaults()
+	if omitHarnessDefault {
+		resp, err = reportRoster(call, *c, p)
+	}
 	omitOpenAI := errors.Is(err, errPresenceRefused) && p.Ready != nil && (p.Ready.OpenAI != nil || len(p.Ready.APIHarnesses) > 0)
 	if omitOpenAI {
 		r := *p.Ready
@@ -391,6 +400,9 @@ func (s *Service) ReportPresence(ctx context.Context) {
 		return
 	}
 	retry := time.Now().Add(readyRetry)
+	if omitHarnessDefault {
+		s.harnessDefaultSkip = retry
+	}
 	if omitOpenAI {
 		s.openAISkip = retry
 	}

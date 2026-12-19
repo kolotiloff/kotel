@@ -543,6 +543,7 @@ type WindowView struct {
 	Name              string              `json:"computer_name"`
 	Coordinator       windowCoordinator   `json:"coordinator"`
 	CoordinatorModels map[string][]string `json:"coordinator_models"`
+	OpenAIHarnesses   map[string]string   `json:"openai_harnesses,omitempty"`
 	OpenAIModels      map[string][]string `json:"openai_models,omitempty"`
 	Agents            []WindowAgent       `json:"agents"`
 	Tasks             []WindowTask        `json:"tasks"`
@@ -627,7 +628,8 @@ func (s *Store) WindowViewFiltered(project, today, agent, computer, historyVersi
 			return err
 		}
 		v.ExplicitBilling = true
-		v.OpenAIModels, err = openAIChoices(tx, v.CoordinatorModels["codex"])
+		v.OpenAIHarnesses = map[string]string{}
+		v.OpenAIModels, err = openAIChoices(tx, v.CoordinatorModels["codex"], v.OpenAIHarnesses)
 		if err != nil {
 			return err
 		}

@@ -31,6 +31,7 @@ const SocketName = "control.sock"
 const MaxRequestBytes = 4 << 20
 
 type Request struct {
+	Harness       string                `json:"harness,omitempty"`
 	AgentComputer string                `json:"agent_computer,omitempty"`
 	Attachments   []core.TaskAttachment `json:"attachments,omitempty"`
 	Access        string                `json:"access,omitempty"`
@@ -585,7 +586,7 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 		if !ok || explicit && request.Provider != "openai" && request.Provider != "codex" || (!explicit && !sand3D && request.AgentComputer == "") {
 			return Response{Error: "Обновите Котёл на компьютере проекта"}
 		}
-		id, err := h.OwnerStartWithAgentHost(core.StartTaskRequest{RequireSand3D: sand3D, Project: request.Project, Computer: request.Computer, AgentComputer: request.AgentComputer, Provider: request.Provider, Model: request.Model, OpID: request.Confirmation, Text: request.Text, ByOwner: true, Access: request.Access, Attachments: request.Attachments})
+		id, err := h.OwnerStartWithAgentHost(core.StartTaskRequest{RequireSand3D: sand3D, Project: request.Project, Computer: request.Computer, Harness: request.Harness, AgentComputer: request.AgentComputer, Provider: request.Provider, Model: request.Model, OpID: request.Confirmation, Text: request.Text, ByOwner: true, Access: request.Access, Attachments: request.Attachments})
 		if err != nil {
 			return Response{Error: err.Error()}
 		}

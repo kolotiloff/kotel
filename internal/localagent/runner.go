@@ -377,6 +377,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	if steer != nil && !opts.Messenger && !opts.Benchmark {
 		toolbox.steerPending = steer.SteerPending
 	}
+	toolbox.allowLongCommands = !opts.Benchmark && !opts.Messenger && opts.Snapshot.Agent.StepTimeoutS == 0 && !opts.splitWorkspace()
 	toolbox.splitWorkspace = opts.splitWorkspace()
 	toolbox.ExtraReadRoots = opts.skillRoots()
 	skillsBlock := skillPrompt(toolbox.ExtraReadRoots)

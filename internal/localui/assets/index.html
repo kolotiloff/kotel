@@ -597,7 +597,7 @@
       </div>
       <button id="api-advanced" type="button" aria-expanded="false" hidden>Дополнительно</button>
       <div id="local-ep-launch-row" class="am-setting-row" hidden>
-        <span class="am-access-text">Параметры запуска</span>
+        <span class="am-access-text">Harness по умолчанию</span>
         <div class="am-actions"><button id="local-launch-settings" type="button" aria-haspopup="dialog" aria-label="Параметры запуска">Изменить</button></div>
       </div>
       <div id="local-ep-engine-row" class="am-setting-row">
@@ -736,46 +736,12 @@
         <span id="local-ag-model-name"></span>
       </div>
       <div class="am-setting-row">
-        <div class="am-access-text"><label for="local-ag-harness">Harness</label><p id="local-harness-note" class="am-access-note" hidden>Внешний harness использует свои инструменты. Требуется полный доступ.</p></div>
+        <div class="am-access-text"><label for="local-ag-harness">Harness по умолчанию</label><p id="local-harness-note" class="am-access-note" hidden>Внешний harness использует свои инструменты. Требуется полный доступ.</p></div>
         <select id="local-ag-harness"><option value="kotel">Kotel Harness</option></select>
       </div>
       <div class="am-setting-row">
         <label class="am-access-text" for="local-ag-enabled">Доступно в чате</label>
         <button type="button" id="local-ag-enabled" class="am-switch" role="switch" aria-checked="true"></button>
-      </div>
-      <div id="local-ag-level-row" class="am-setting-row" hidden>
-        <label class="am-access-text" for="local-ag-level">Рассуждение модели</label>
-        <select id="local-ag-level"></select>
-      </div>
-      <div class="am-setting-row" data-kotel-harness>
-        <div class="am-access-text">
-          <label for="local-ag-steps">Максимум шагов</label>
-          <p class="am-access-note">Оставьте поле пустым, чтобы работать без лимита</p>
-        </div>
-        <input id="local-ag-steps" type="number" min="1" max="1000000" step="1" placeholder="Без лимита">
-      </div>
-      <div class="am-setting-row" data-kotel-harness>
-        <label class="am-access-text" for="local-ag-timeout">Время на команду, с</label>
-        <input id="local-ag-timeout" type="number" min="1" max="86400" step="1" required>
-      </div>
-      <div class="am-setting-row" data-kotel-harness>
-        <div class="am-access-text">
-          <label for="local-ag-checks">После правок</label>
-          <p class="am-access-note">Напомнить агенту</p>
-        </div>
-        <select id="local-ag-checks">
-          <option value="none">Без напоминаний</option>
-          <option value="tests">Запустить тесты</option>
-          <option value="diff">Проверить изменения</option>
-          <option value="both">Тесты и проверка изменений</option>
-        </select>
-      </div>
-      <div class="am-setting-row am-local-row-top">
-        <div class="am-access-text">
-          <label for="local-ag-instructions">Инструкции</label>
-          <p class="am-access-note">Необязательно</p>
-        </div>
-        <textarea id="local-ag-instructions" rows="3" maxlength="2000" placeholder="Например, отвечай кратко и всегда проверяй diff перед отчётом"></textarea>
       </div>
     </div>
   </div>

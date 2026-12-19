@@ -17,6 +17,7 @@ import (
 
 // AgentSummary is one agent of a computer as list_agents shows it.
 type AgentSummary struct {
+	DefaultHarness  string   `json:"default_harness,omitempty"`
 	SplitWorkspace  bool     `json:"split_workspace,omitempty"`
 	WorkspaceModels []string `json:"workspace_models,omitempty"`
 	AgentName       string   `json:"agent_name,omitempty"`
@@ -98,6 +99,7 @@ type ComputerSummary struct {
 func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 	var c ComputerSummary
 	var catalog, apiModels map[string][]string
+	defaults := map[string]string{}
 	type agentOnComputer struct{ computer, agent string }
 	activity := map[agentOnComputer]AgentSummary{}
 	err := s.tx(func(tx *sql.Tx) error {
@@ -113,7 +115,7 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 		if err != nil {
 			return err
 		}
-		apiModels, err = openAIChoices(tx, catalog["codex"])
+		apiModels, err = openAIChoices(tx, catalog["codex"], defaults)
 		if err != nil {
 			return err
 		}
@@ -220,6 +222,7 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 	addAPI := func(c *ComputerSummary, host string) {
 		a := activity[agentOnComputer{c.Computer, "openai"}]
 		a.Agent, a.Models = "openai", apiModels[host]
+		a.DefaultHarness = defaults[host]
 		if len(a.Models) > 0 || a.Running+a.Waiting > 0 {
 			c.Agents = append(c.Agents, a)
 		}

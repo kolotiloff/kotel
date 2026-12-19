@@ -51,7 +51,7 @@ func startSplitTask(ctx context.Context, computer *sql.DB, openProject func(stri
 	if err := checkSplitProject(ctx, project, r.Project); err != nil {
 		return "", false, err
 	}
-	id, err := existingStartTask(project, r)
+	id, err := existingStartTask(project, common, r)
 	created := errors.Is(err, sql.ErrNoRows)
 	if created {
 		r.Rules, err = startProjectRules(common, r.Project)

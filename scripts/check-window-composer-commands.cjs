@@ -73,7 +73,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
           if(shareTeam)fixture.team_sources=[{id:teamID,name:'Студия',agents:[{agent:'codex',models:[high]}]}];
           const peer=fixture.peers.find(p=>p.id==='pc1');
           peer.ready.accept=true;
-          if(apiEnabled)peer.ready.api_harnesses=["kotel","billing-v2"];
+          if(apiEnabled)peer.ready.api_harnesses=["kotel","pi","billing-v2"];
           peer.ready.workspace_tools=true;
           peer.ready.native_tools=true;
           fixture.accept=true;
@@ -108,6 +108,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         }
         if (endpoint === '/api/window') {
           fixture.explicit_billing=true;
+          if(apiEnabled)fixture.openai_harnesses={local:'pi',pc1:'kotel'};
           if(apiEnabled)fixture.openai_models={pc1:[high],local:[medium,'gpt-6-luna[effort=high]','gpt-4.1-mini','gpt-6-luna']};
           fixture.agents[0].cli = '/fictional/codex';
           if(fixture.project==='game'){
@@ -800,11 +801,24 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       assert(!(await model.inputValue()).startsWith('api-openai:'));
       await trigger.click();
       await chooseSource(keyLabel);
-      await apiGroup.getByText(label,{exact:true}).click();
+      const apiModel=apiGroup.getByText(label,{exact:true});
+      await apiModel.scrollIntoViewIfNeeded();
+      await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+      if(target && keyHost==='local'){
+        await apiModel.locator('..').locator('.am-harness-arrow').click();
+        const submenu=page.locator('.am-harness-menu:visible');
+        await submenu.getByText('Pi',{exact:true}).waitFor();
+        assert.equal(await submenu.locator('[aria-checked=true]').innerText(),'Pi');
+        await submenu.getByText('Kotel Harness',{exact:true}).click();
+      }else if(target){
+        await apiModel.locator('..').locator('.am-harness-arrow').click();
+        await page.locator('.am-harness-menu:visible').getByText('Pi',{exact:true}).click();
+      }else await apiModel.click();
       const request=page.waitForRequest(request=>request.url().endsWith('/api/task-start'),{timeout:5000});
       await input.fill('Explicit API fixture');
       await input.press('Enter');
       const sent=(await request).postDataJSON();
+      assert.equal(sent.harness,target&&keyHost==='pc1'?'pi':'kotel');
       assert.deepEqual([sent.computer,sent.agent,sent.agent_computer,sent.model],[target,'openai',keyHost,selector]);
       await page.locator('#task-draft').waitFor({state:'hidden'});
     }

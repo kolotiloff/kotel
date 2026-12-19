@@ -68,6 +68,7 @@ type PresenceAgent struct {
 // (T-455). Unlike PresenceAgent (unique per provider), a computer may report
 // multiple named local agents distinguished by permanent ID.
 type PresenceLocalAgent struct {
+	DefaultHarness  bool   `json:"default_harness,omitempty"`
 	NetworkEndpoint string `json:"network_endpoint,omitempty"`
 	Harness         string `json:"harness,omitempty"`
 	ID              string `json:"id"`
@@ -962,4 +963,18 @@ func validAgentSelection(provider, value string) bool {
 func validModelSelection(value string) bool {
 	_, _, err := modelcatalog.Split(value)
 	return value != "" && err == nil
+}
+
+func (p *Presence) omitHarnessDefaults() bool {
+	changed := false
+	for i, agent := range p.LocalAgents {
+		if agent.DefaultHarness {
+			if !changed {
+				p.LocalAgents = append([]PresenceLocalAgent(nil), p.LocalAgents...)
+				changed = true
+			}
+			p.LocalAgents[i].DefaultHarness = false
+		}
+	}
+	return changed
 }

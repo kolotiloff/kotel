@@ -445,14 +445,14 @@ func (s *Supervisor) presence() (broker.Presence, error) {
 				binding = ep.ID
 			}
 			p.LocalAgents = append(p.LocalAgents, broker.PresenceLocalAgent{
-				NetworkEndpoint: binding,
-				ID:              la.ID,
-				Name:            la.Name,
-				Model:           model,
-				Endpoint:        ep.Name,
-				Harness:         cmp.Or(la.Harness, "kotel"),
-				Effort:          advertisedEffort(la),
-				ReadOnly:        la.ReadOnly,
+				NetworkEndpoint: binding, DefaultHarness: la.DefaultHarness,
+				ID:       la.ID,
+				Name:     la.Name,
+				Model:    model,
+				Endpoint: ep.Name,
+				Harness:  cmp.Or(la.Harness, "kotel"),
+				Effort:   advertisedEffort(la),
+				ReadOnly: la.ReadOnly,
 			})
 		}
 		installed := apiHarnesses[1:]

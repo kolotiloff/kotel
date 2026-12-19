@@ -117,6 +117,7 @@ type Service struct {
 	extendedHarnessSkip  time.Time
 	sand3DSkip           time.Time
 	openAISkip           time.Time
+	harnessDefaultSkip   time.Time
 	modelDetailsSkip     time.Time
 	localInventorySkip   time.Time
 	// versionSkip is the same for the program version (T-078).

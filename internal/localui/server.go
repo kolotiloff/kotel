@@ -1023,6 +1023,7 @@ func decodeTaskMutation(path string, decoder *json.Decoder) (control.Request, bo
 	case "/api/task-start":
 		var in struct {
 			Sand3D        bool                  `json:"sand3d"`
+			Harness       string                `json:"harness"`
 			AgentComputer string                `json:"agent_computer"`
 			Attachments   []core.TaskAttachment `json:"attachments"`
 			Access        string                `json:"access"`
@@ -1045,6 +1046,9 @@ func decodeTaskMutation(path string, decoder *json.Decoder) (control.Request, bo
 		if len(in.Attachments) != 0 {
 			cmd = "task-owner-start-with-attachments"
 		}
+		if in.Harness != "" && in.Agent != "openai" {
+			return control.Request{}, false
+		}
 		if in.AgentComputer != "" {
 			if (!core.IsAgentCLI(in.Agent) && in.Agent != "openai") || !validTaskHistoryFilter("", in.AgentComputer) {
 				return control.Request{}, false
@@ -1060,7 +1064,7 @@ func decodeTaskMutation(path string, decoder *json.Decoder) (control.Request, bo
 			}
 			cmd = "task-owner-start-sand3d"
 		}
-		return control.Request{Cmd: cmd, AgentComputer: in.AgentComputer, Access: in.Access, Project: in.Project, Computer: in.Computer, Provider: in.Agent, Model: in.Model, Confirmation: in.OpID, Text: in.Text, Attachments: in.Attachments}, true
+		return control.Request{Cmd: cmd, Harness: in.Harness, AgentComputer: in.AgentComputer, Access: in.Access, Project: in.Project, Computer: in.Computer, Provider: in.Agent, Model: in.Model, Confirmation: in.OpID, Text: in.Text, Attachments: in.Attachments}, true
 	case "/api/task-note-delete", "/api/task-note-steer":
 		var in struct {
 			Task string `json:"task"`

@@ -161,26 +161,13 @@
   const sharedModel = nm => bridge().sharedModel(nm);
   function agentEndpoint(id) {
     const network = state.network_models.find(nm => networkID(nm) === id && sharedModel(nm));
-    if (network) return {name: networkName(network), reasoning_levels: network.reasoning_levels};
+    if (network) return {name: networkName(network), model: network.model, reasoning_levels: network.reasoning_levels};
     return state.endpoints.find(item => item.id === id) || state.saved_bindings.find(item => item.id === id);
   }
 
-  function syncAgentOptions() {
-    const builtin = $('local-ag-harness').value === 'kotel';
-    $('local-harness-note').hidden = builtin;
-    for (const row of $('local-agent-dialog').querySelectorAll('[data-kotel-harness]')) row.hidden = !builtin;
-    const select = $('local-ag-level');
-    const selected = $('local-agent-dialog').dataset.endpoint;
-    const ep = agentEndpoint(selected);
-    const levels = (ep?.reasoning_levels || '').split(',').map(s => s.trim()).filter(Boolean);
-    const previous = select.dataset.endpoint === selected ? select.value : '';
-    select.dataset.endpoint = selected;
-    select.replaceChildren(new Option(tr('По умолчанию сервера'), ''));
-    for (const id of levels) select.append(new Option(id === 'xhigh' ? 'Extra High' : id.charAt(0).toUpperCase() + id.slice(1), id));
-    if (levels.includes(previous)) select.value = previous;
-    $('local-ag-level-row').hidden = !builtin || !levels.length;
-    bridge()?.syncSelects?.();
-  }
+  // An older desktop client cannot store a default. Keep review-window
+  // changes in memory instead of saving a new binding on the live client.
+  const reviewDefaults = new Map();
 
   const fileBaseName = path => bridge().fileBaseName(path);
 
@@ -1153,9 +1140,12 @@
     const name = model.name || fileBaseName(model.model_path) || model.model || endpointID;
     $('local-ag-model-name').textContent = name + (offline ? ' (' + tr('Не в сети') + ')' : '');
     const harness = $('local-ag-harness');
-    const choices = [{id:'kotel', name:'Kotel Harness'}, ...harnesses.filter(h => h.id !== 'kotel' && h.version)];
+    const choices = [{id:'kotel', name:'Kotel Harness'}];
+    if (!bridge().dustModel(null,model)) choices.push(...harnesses.filter(h => h.id !== 'kotel' && h.version));
     harness.replaceChildren(...choices.sort(compareHarnessNames).map(h => new Option(h.name + (h.version ? ' ' + h.version : ''), h.id)));
-    harness.value = 'kotel';
+    const saved = state.agents.find(a => a.endpoint_id === endpointID && a.default_harness && !a.disabled);
+    const preferred = reviewDefaults.get(endpointID) || saved?.harness || 'kotel';
+    harness.value = choices.some(h => h.id === preferred) ? preferred : 'kotel';
     harness.onchange = populateLaunchSettings;
     populateLaunchSettings();
     dlg.showModal();
@@ -1168,20 +1158,10 @@
     const ag = state.agents.find(a=>a.endpoint_id===endpointID && (a.harness||'kotel')===harness.value);
     $('local-ag-id').value = ag?.id || '';
     $('local-ag-enabled').setAttribute('aria-checked', String(!ag?.disabled));
-    // Older stores keep the original presets on the endpoint. Use them
-    // only to initialize this agent, never to infer native model levels.
-    const ep = state.endpoints.find(item => item.id === endpointID);
-    const profile = ep?.effort_presets?.find(p => p.id === (ag?.effort || 'medium'));
-    const legacySteps = ag?.max_steps || profile?.max_steps;
-    $('local-ag-steps').value = ag?.step_limit_set ? (ag.max_steps || '') :
-      (legacySteps && legacySteps !== 50 ? legacySteps : '');
-    $('local-ag-timeout').value = ag?.step_timeout_s || profile?.step_timeout_s || 120;
-    $('local-ag-checks').value = ag?.checks || (profile?.require_diff_review
-      ? (profile.require_tests ? 'both' : 'diff') : (profile && !profile.require_tests ? 'none' : 'tests'));
-    syncAgentOptions();
-    $('local-ag-level').value = ag?.reasoning_effort || '';
-    if ($('local-ag-level').selectedIndex < 0) $('local-ag-level').value = '';
-    $('local-ag-instructions').value = ag ? (ag.instructions || '') : '';
+    $('local-harness-note').hidden = harness.value === 'kotel';
+    // Previously disabled bindings must be explicitly re-enabled.
+    $('local-ag-enabled').closest('.am-setting-row').hidden = !ag?.disabled;
+    bridge()?.syncSelects?.();
     clearInvalid(dlg);
     bridge()?.syncSelects?.();
   }
@@ -1200,18 +1180,15 @@
       harness: $('local-ag-harness').value,
       read_only: Boolean(existing?.read_only),
       disabled: $('local-ag-enabled').getAttribute('aria-checked') !== 'true',
-      instructions: ($('local-ag-instructions').value || '').trim(),
+      default_harness: true,
     };
-    if (payload.harness === 'kotel') {
-      const steps = $('local-ag-steps'), timeout = $('local-ag-timeout');
-      for (const field of [steps, timeout]) {
-        if (!field.checkValidity() || (field.value !== '' && !Number.isSafeInteger(field.valueAsNumber))) return markInvalid(field);
-      }
-      payload.max_steps = steps.value === '' ? 0 : steps.valueAsNumber;
-      payload.step_limit_set = true;
-      payload.step_timeout_s = timeout.valueAsNumber;
-      payload.checks = $('local-ag-checks').value;
-      payload.reasoning_effort = $('local-ag-level').value;
+    if (payload.disabled) return markInvalid($('local-ag-enabled'));
+    if (window.apiSources) {
+      reviewDefaults.set(endpointID, payload.harness);
+      window.apiSources.localDefaults = reviewDefaults;
+      $('local-agent-dialog').close();
+      b.setLocalAgentNames(state.agents,state.endpoints,state.network_models,harnesses);
+      return;
     }
     const btn = $('local-ag-save');
     if (btn) btn.disabled = true;

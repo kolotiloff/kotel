@@ -217,6 +217,25 @@ func testOpenAIAssignment(t *testing.T, p *netPair) {
 	if _, _, e := a.StartTask(withPeer); e == nil {
 		t.Fatal("retry changed key source")
 	}
+	withPeer.OpID = "third-override"
+	withPeer.Harness = "pi"
+	if _, _, e := a.StartTask(withPeer); e == nil {
+		t.Fatal("unavailable remote harness")
+	}
+	worker.Ready.APIHarnesses = append(worker.Ready.APIHarnesses, "pi")
+	if e := a.SetNetwork(testBroker, HostPeerID, []NetPeer{worker, third}); e != nil {
+		t.Fatal(e)
+	}
+	override, _, e := a.StartTask(withPeer)
+	if e != nil {
+		t.Fatal(e)
+	}
+	p.carry(t, true)
+	overrideTask := p.mirror(t, override)
+	if !b.ConfirmOpenAI("dev-c", overrideTask.ID, third.Ready.OpenAI.Route, "pi", owner.Models[0]) || b.ConfirmOpenAI("dev-c", overrideTask.ID, third.Ready.OpenAI.Route, "kotel", owner.Models[0]) {
+		t.Fatal("third computer lost override")
+	}
+	withPeer.Harness = ""
 	withPeer.OpID = "third-device"
 	thirdID, _, e := a.StartTask(withPeer)
 	if e != nil {
@@ -332,5 +351,67 @@ func TestOpenAIChoicesSeparateFromSubscription(t *testing.T) {
 	must(err)
 	if len(view.OpenAIModels) != 0 || len(view.CoordinatorModels["codex"]) != 2 {
 		t.Fatal("changed subscription")
+	}
+}
+
+func TestAPITaskHarnessDefaults(t *testing.T) {
+	f := newTaskFixture(t)
+	cfg := OpenAISettings{KeyRef: "ref", Enabled: true, Route: strings.Repeat("f", 32), Devices: []string{"local"}, Harness: "pi", Models: []string{"gpt-5-mini"}}
+	if err := f.st.SetOpenAISettings("", cfg); err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range append([]string{"", "kotel"}, localagent.ExternalHarnessIDs...) {
+		r := StartTaskRequest{Project: "Game", OpID: "choose-" + h, Text: "read", Model: cfg.Models[0], Provider: "openai", Harness: h}
+		id, _, e := f.st.StartTask(r)
+		if e != nil {
+			t.Fatal(h, e)
+		}
+		want := h
+		if want == "" {
+			want = "pi"
+		}
+		task, _ := f.st.TaskByID(id)
+		snap, ok, e := f.st.TaskLocalSnapshot(id)
+		if e != nil || !ok || snap.Agent.Harness != want || !f.st.OpenAIEndpointMatches(task, snap) {
+			t.Fatal(h, snap.Agent, e)
+		}
+		if got, created, e := f.st.StartTask(r); e != nil || created || got != id {
+			t.Fatal("retry", h, e)
+		}
+		snap.Agent.Harness = "mismatch"
+		if f.st.OpenAIEndpointMatches(task, snap) {
+			t.Fatal("accepted changed harness")
+		}
+	}
+	got, _ := f.st.OpenAISettings()
+	if got.Harness != cfg.Harness {
+		t.Fatal("overwrote default")
+	}
+	for _, v := range []struct{ provider, h, access string }{{"codex", "pi", ""}, {"openai", "unknown", ""}, {"openai", "pi", "standard"}} {
+		r := StartTaskRequest{Project: "Game", OpID: "deny", Text: "read", Model: cfg.Models[0], Provider: v.provider, Harness: v.h, Access: v.access}
+		if _, _, e := f.st.StartTask(r); e == nil {
+			t.Fatal("accepted", v)
+		}
+	}
+}
+
+func TestLocalHarnessPreference(t *testing.T) {
+	s := newTaskFixture(t).st
+	if e := s.SaveLocalEndpoint(localagent.EndpointConfig{ID: "one", Name: "One", Mode: localagent.EndpointModeRemote, BaseURL: "http://localhost:8000", Model: "tiny"}); e != nil {
+		t.Fatal(e)
+	}
+	for _, h := range []string{"pi", "kotel", "pi"} {
+		if e := s.SaveLocalAgent(localagent.AgentConfig{ID: h, Name: h, EndpointID: "one", Harness: h, DefaultHarness: true}); e != nil {
+			t.Fatal(e)
+		}
+		list, e := s.ListLocalAgents()
+		if e != nil || len(list) == 0 {
+			t.Fatal(e)
+		}
+		for _, a := range list {
+			if a.DefaultHarness != (a.ID == h) {
+				t.Fatalf("wrong default: %+v", a)
+			}
+		}
 	}
 }

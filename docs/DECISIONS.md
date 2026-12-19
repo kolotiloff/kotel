@@ -2486,3 +2486,9 @@ The source selector groups choices by the computer providing inference or the AP
 The old remote billing switch predates a separate API entry. Remove it from both settings editors. Enabling a key lists it on the personal network. Codex keeps the signed-in CLI and its own model choices. Only an explicit OpenAI API task can charge the chosen host. A missing key, stale route or unsupported project worker cannot cause a change of account. An ordinary start never acquires a key implicitly. The sender, workspace and key host may be three different personal devices.
 
 Keep the existing stored provider and request snapshots for running tasks. Pin the key host on each new paid task and compare it on operation retries. The key stays in the host's credential store. Check the sender's active assignment or request confirmation of the executing project's bound task on every remote turn. Reject Team projects and Team sources on this route. The explicit credential copy flow remains separate and requires confirmation. Older background clients cannot safely interpret the new choice.
+
+## D-564 — Choose a default harness and override it per task (T-524)
+
+Local models and OpenAI API connections use Kotel Harness until the owner chooses a different default. The composer can override the selection for one task. Coordinators use the named local agent or the optional OpenAI `harness` argument to `start_task`. The project computer must support the selected harness. The task records its choice independently of later settings changes. A retry with a conflicting explicit choice is rejected.
+
+Keep the settings focused on the default and use project instructions. Preserve legacy agent settings and existing task snapshots. Standard interactive Kotel commands get 120 seconds unless a longer timeout is requested up front, up to 600 seconds. Explicit caps, parent deadlines, split runs and benchmark limits still apply. A timeout never triggers a replay.

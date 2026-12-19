@@ -129,8 +129,8 @@ window.initAPIKeys=({$,root,savedKeyField,el,tr,providerIcon,iconButton,askConfi
   fields.append(row(tr('API-ключ'),key));
   const harness=el('select');
   harness.id='api-key-harness';
-  harness.setAttribute('aria-label','Harness');
-  fields.append(row('Harness',harness));
+  harness.setAttribute('aria-label',tr('Harness по умолчанию'));
+  fields.append(row(tr('Harness по умолчанию'),harness));
   const warning=el('p',undefined,'am-access-note');
   const failure=el('p',undefined,'am-small am-bad');
   failure.setAttribute('role','alert');

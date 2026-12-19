@@ -1906,6 +1906,7 @@ window.kotelSettingsReady=(async()=>{
   'Нужен только для скачивания. В Котле не сохраняется.':'Used only for downloading. Kotel does not store the token.',
   'Файл на компьютере':'Local file',
   'Параметры запуска':'Run settings',
+  'Harness по умолчанию':'Default harness',
   'Дополнительные параметры':'Additional settings',
   'Судья не засчитал ответ':'The judge rejected this answer',
   'Текст с выбором':'Text choices',

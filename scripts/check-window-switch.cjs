@@ -107,14 +107,14 @@ async function assertOpening(loader) {
           if (windowUnavailable) return route.fulfill({status:503, json:{detail:'Клиент Kotel не запущен или не отвечает. Данные не обновляются.'}});
           if (windowMalformed) return route.fulfill({json:{}});
           if (firstRun) return route.fulfill({json: {projects: [{name: 'Frame', folder}], project: 'Frame', folder,
-            agents: modelReady ? [{agent: 'codex', models: ['gpt-6.2-sol[effort=medium]']}] : [],
+            explicit_billing: true, agents: modelReady ? [{agent: 'codex', models: ['gpt-6.2-sol[effort=medium]']}] : [],
             tasks: [], shared: [], computer_name: 'Fixture Mac', tasks_enabled: true}});
           const name = url.searchParams.get('project') || 'Frame';
           const shortArchivePane=new URL(route.request().frame().url()).searchParams.get('task')==='archive-short';
           if (windowDelay) await wait(windowDelay);
           return route.fulfill({json: {projects: Object.keys(tasks).map(name => ({name, ...(draftProjectReady ? {folder: '/fictional/' + name} : {})})), project: name,
             folder: '/fictional/' + name, messenger: '/fictional/messenger', data_root: '/fictional/data',
-            agents: [{agent: 'codex', cli: '/fictional/codex', models: desktopPreview ? ['gpt-6.2-sol[effort=medium]', 'gpt-6.2-astra[effort=high]'] : []}], tasks: tasks[name],
+            explicit_billing: true, agents: [{agent: 'codex', cli: '/fictional/codex', models: desktopPreview ? ['gpt-6.2-sol[effort=medium]', 'gpt-6.2-astra[effort=high]'] : []}], tasks: tasks[name],
             shared: name==='Frame'&&sharedArchive?[{peer:'pc2',name:'ПК-2',age:0,tasks:[sharedArchive]}]:[],
             coordinator: {connected: true, client: 'codex', active: true}, cursor_link: {state: 'connected'},
             computer_name: 'Fixture Mac', tasks_enabled: true, change_watch:shortArchivePane, ...launchState}});

@@ -185,6 +185,7 @@ func (ep EndpointConfig) IdleTimeout() time.Duration {
 
 // AgentConfig describes one named local agent backed by a model endpoint.
 type AgentConfig struct {
+	DefaultHarness  bool   `json:"default_harness,omitempty"`
 	Harness         string `json:"harness,omitempty"`
 	ID              string `json:"id"`
 	Name            string `json:"name"`

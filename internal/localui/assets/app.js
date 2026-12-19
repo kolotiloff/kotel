@@ -435,7 +435,7 @@ window.kotelWindowReady=(async () => {
           select.options[i].value.split('[')[0]!==opt.value.split('[')[0]);
         if(duplicate)caption+=' ('+route.profile+')';
         const item=submenuItem(index,caption,opt===current);
-        const levels=levelsBySelector.get(opt.value.split('[')[0]);
+        const levels=!route.api&&levelsBySelector.get(opt.value.split('[')[0]);
         if(levels?.length>1){
           submenuArrow(item,keyboard=>{
             if(!item.isConnected||!flyout.matches(':popover-open'))return;
@@ -506,6 +506,7 @@ window.kotelWindowReady=(async () => {
         // The provider advertises its preferred selector first, followed by
         // other model reasoning levels. Keep a current chat's exact selector.
         const group=models.get(route.key);
+        if(route.api){group.push(i);continue;}
         const base=select.options[i].value.split('[')[0];
         if(route.harness==='kotel'){
           if(!levelsBySelector.has(base))levelsBySelector.set(base,[]);
@@ -538,7 +539,7 @@ window.kotelWindowReady=(async () => {
           routes.sort((a,b)=>rank(a)-rank(b));
           // A submenu previews this model even when the draft selects another one.
           // Resolve the check and tooltip together without changing the draft.
-          index=routes.find(i=>select.options[i].selected)??routes[0];
+          index=routes.find(i=>select.options[i].selected)??routes.find(i=>select.options[i].localRoute.preferred&&!select.options[i].disabled)??routes[0];
         }
         const option=select.options[index];
         const row=document.createElement('div');row.className='am-select-option';row.setAttribute('role','option');row.setAttribute('aria-selected',String(option.selected));row.tabIndex=-1;
@@ -583,13 +584,13 @@ window.kotelWindowReady=(async () => {
         row.append(text,selectionCheck(option.selected));
         if(option.disabled)row.setAttribute('aria-disabled','true');
         if(routes){
-          const primary=routes[0],route=select.options[primary].localRoute;
+          const primary=routes.find(i=>select.options[i].localRoute.preferred&&!select.options[i].disabled)??routes[0],route=select.options[primary].localRoute;
           row.dataset.searchLabel=routes.map(i=>select.options[i].textContent).join(' ').toLocaleLowerCase();
           text.textContent=route.title;
-          if(route.harness!=='kotel')text.textContent+=' ('+harnessLabel(route.harness)+')';
+          if(route.harness!=='kotel'&&!route.api)text.textContent+=' ('+harnessLabel(route.harness)+')';
           row.dataset.searchLabelFull=text.textContent;
           row.setAttribute('aria-label',text.textContent);
-          if(routes.length>1||levelsBySelector.get(option.value.split('[')[0])?.length>1){
+          if(routes.length>1||!route.api&&levelsBySelector.get(option.value.split('[')[0])?.length>1){
             submenuArrow(row,focus=>openHarness(row,routes,levelsBySelector,option,focus));
           }
           index=primary;
@@ -4473,7 +4474,9 @@ window.kotelWindowReady=(async () => {
       const label=grouped?title+' ('+harnessTitle(harness)+')':modelName(selector,ag?.name||'');
       const visibleSuffix=['unloaded','on_demand','unloading','error'].includes(state)?'':suffix;
       const source=grouped?modelSource(computer,ag,ep):null;
-      const meta=grouped?{key,position,title:title+visibleSuffix,harness,profile:ag.name,source,sand3d,
+      const review=!computer.id&&window.apiSources?.localDefaults?.get(key);
+      const preferred=review?review===harness:!!ag?.default_harness;
+      const meta=grouped?{key,position,title:title+visibleSuffix,harness,preferred,profile:ag.name,source,sand3d,
         caption:names.local+' '+title}:undefined;
       let hint=forDraft?draftModelHint(computer,ag,ep):undefined;
       const level=selector.match(/\[effort=([\w-]+)\]$/)?.[1];
@@ -4495,13 +4498,29 @@ window.kotelWindowReady=(async () => {
     draftBindings.delete(pair);
     setLocalAgentNames(result.agents,result.endpoints||[],result.network_models||[],result.harnesses);
   }
+  // Each API model/effort has its own submenu. Only the project
+  // computer's installed runners can execute tools for this task.
+  function apiHarnessChoices(computer,choices){
+    return choices.flatMap(([key,label,blocked,hint,,cloud])=>{
+      const preferred=cloud.preferred||view?.openai_harnesses?.[cloud.keyHost]||'kotel';
+      const installed=computer.id?computer.ready?.api_harnesses:cloud.available||installedHarnesses;
+      const runners=harnessOrder.filter(id=>id==='kotel'||!blocked&&installed?.includes(id));
+      return runners.map(harness=>{
+        const value=harness==='kotel'?key:key+'|h='+harness;
+        const route={api:true,key:'api:'+key,harness,preferred:harness===preferred,
+          title:modelName(cloud.model),caption:label,source:cloud.source};
+        const note=blocked?hint:[cloud.keyHost?hint:'',tr('Харнесс')+' — '+harnessLabel(harness)].filter(Boolean).join('\n');
+        return [value,label,blocked,note,route,{...cloud,harness}];
+      });
+    });
+  }
   function apiDraftChoices(computer){
     if(!computer||computer.network||teamSource(computer.id)||computer.id?.startsWith('team-'))return [];
     const origin={id:server?.member?.device_id||(server?.host?.running?'host':'local'),name:computerName('local')};
-    if(window.apiSources&&!view?.explicit_billing)return window.apiSources.choices(computer,origin);
+    if(window.apiSources&&!view?.explicit_billing)return apiHarnessChoices(computer,window.apiSources.choices(computer,origin));
     if(!view?.explicit_billing)return [];
     const supported=!computer.id||computer.ready?.api_harnesses?.includes('billing-v2');
-    return Object.entries(view.openai_models||{}).flatMap(([id,models])=>{
+    const choices=Object.entries(view.openai_models||{}).flatMap(([id,models])=>{
       const local=id==='local';
       const host=local?origin:server?.peers?.find(p=>p.id===id&&peerFresh(p)&&!p.reconnecting&&!p.update_pending);
       if(!host||teamSource(id)||id.startsWith('team-'))return [];
@@ -4512,6 +4531,7 @@ window.kotelWindowReady=(async () => {
         {source,agent:'api-openai',model,keyHost:id,incompatible:!supported}
       ]);
     });
+    return apiHarnessChoices(computer,choices);
   }
   function taskDraftModels(computer,forDraft=false,continuation=false){
     const usesCoordinatorModels=computer?.version==='dev'||
@@ -5314,6 +5334,7 @@ window.kotelWindowReady=(async () => {
     if(cloud?.keyHost){
       payload.agent='openai';
       payload.agent_computer=cloud.keyHost;
+      payload.harness=cloud.harness;
     }
     if(choice.localRoute?.sand3d)payload.sand3d=true;
     if($('task-draft-access').value)payload.access=$('task-draft-access').value;
@@ -12031,8 +12052,6 @@ window.kotelWindowReady=(async () => {
   if($('local-ep-idle'))enhanceSelect($('local-ep-idle'));
   if($('local-ep-share'))enhanceSelect($('local-ep-share'));
   if($('local-ag-harness'))enhanceSelect($('local-ag-harness'));
-  if($('local-ag-level'))enhanceSelect($('local-ag-level'));
-  if($('local-ag-checks'))enhanceSelect($('local-ag-checks'));
   enhanceSelect($('team-policy'));
   enhanceSelect($('team-project-policy'));
   enhanceSelect($('project-settings-select'),false,null,$('project-name-control'));

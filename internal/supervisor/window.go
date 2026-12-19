@@ -204,7 +204,7 @@ func (s *Supervisor) localModelsFingerprint() string {
 		for _, p := range status.Peers {
 			online := p.Age >= 0 && p.Age < 60
 			for _, a := range p.LocalAgents {
-				parts = append(parts, fmt.Sprintf("agent:%q:%q:%q:%q:%q:%q:%q", p.ID, a.ID, a.Name, a.Model, a.Harness, a.NetworkEndpoint, a.Endpoint))
+				parts = append(parts, fmt.Sprintf("agent:%q:%q:%q:%q:%q:%q:%q:%t", p.ID, a.ID, a.Name, a.Model, a.Harness, a.NetworkEndpoint, a.Endpoint, a.DefaultHarness))
 			}
 			for _, lm := range p.LocalModels {
 				parts = append(parts, fmt.Sprintf("model:%q:%q:%q:%q:%q:%q:%q:%q:%d:%q", p.ID, p.Name, lm.ID, lm.Name, lm.Model, lm.Engine, lm.Mode, lm.MemoryMode, lm.ContextWindow, lm.AgentIDs))

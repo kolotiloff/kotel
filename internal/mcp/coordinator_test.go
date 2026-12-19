@@ -421,6 +421,7 @@ func TestCoordinatorExplicitOpenAI(t *testing.T) {
 		args := map[string]any{"agent": agent, "op_id": "choose-" + agent, "model": model, "text": "Inspect"}
 		if agent == "openai" {
 			args["agent_computer"] = "local"
+			args["harness"] = "pi"
 		}
 		var result struct {
 			ID string `json:"task_id"`
@@ -431,6 +432,16 @@ func TestCoordinatorExplicitOpenAI(t *testing.T) {
 		task, err := st.TaskByID(result.ID)
 		if err != nil || (task.OpenAIHost() != "") != (agent == "openai") {
 			t.Fatal("unexpected billing source", agent, err)
+		}
+		if agent == "openai" {
+			snap, ok, e := st.TaskLocalSnapshot(result.ID)
+			if e != nil || !ok || snap.Agent.Harness != "pi" {
+				t.Fatal("MCP override missing", snap.Agent.Harness, e)
+			}
+			args["harness"] = "opencode"
+			if _, ok := c.tool("start_task", args, nil); ok {
+				t.Fatal("accepted a different harness on retry")
+			}
 		}
 		finishRun(t, st, result.ID, core.DispositionReport, "Done")
 	}
