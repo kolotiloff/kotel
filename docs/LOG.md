@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-18 — T-524 — Optional sender billing (WIP)
+
+Codex updated [#414](https://github.com/kolotiloff/kotel/pull/414) and D-556. A single off-by-default switch replaces per-device grants. Only assigned tasks may use the sender's route. WebKit and Chromium exercised the switch. Two isolated clients ran a compiled worker against simulated inference and verified both payers. No installed client or peer changes.
+
 ## 2026-12-18 — T-524 — Configured Codex choices and Luna tools (WIP)
 
 Codex updated [#414](https://github.com/kolotiloff/kotel/pull/414). The picker uses one API heading and the existing model preferences. A two-store test checks sender billing and refusal of unsupported executors. All five isolated Luna High trials produced the optimal schedule using a trial bridge or native Responses. The final streaming bridge has simulated coverage. Live verification of the rebuilt client remains open. No peer changes.

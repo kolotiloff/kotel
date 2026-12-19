@@ -201,7 +201,7 @@ func decodeNetIncoming(m NetIncoming) (netBody, bool) {
 	if b.Kind == openAIStartKind {
 		valid = valid && b.Agent == "codex" && b.AgentComputer == "" && len(b.APIRoute) == 32 && ValidTaskAccess(b.Access) && !isChatCoordinatorRequest(b.Text)
 		b.Kind = "start"
-	} else if b.APIRoute != "" {
+	} else if b.APIRoute != "" || b.APIHarness != "" {
 		valid = false
 	} else if b.Kind == workspaceStartKind {
 		valid = valid && netRef.MatchString(b.AgentComputer) && IsAgentCLI(b.Agent) && ValidTaskAccess(b.Access)

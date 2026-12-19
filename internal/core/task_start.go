@@ -19,7 +19,7 @@ import (
 // repeated call with the same OpID returns the same task and launches nothing
 // new; the same OpID with different arguments is refused (D-022).
 type StartTaskRequest struct {
-	apiFrom, apiRoute                              string
+	apiFrom, apiRoute, apiTask, apiHarness         string
 	RequireSand3D                                  bool
 	AgentComputer                                  string
 	Project, OpID, Computer, Provider, Title, Text string

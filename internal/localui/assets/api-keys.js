@@ -2,7 +2,7 @@
 
 // The review window never accepts secrets or sends a configuration request.
 const apiKeyPreview=document.currentScript?.hasAttribute('data-preview')===true;
-window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,computerOptions,askConfirm,postAPI,enhanceSelect,syncSelects,harnessLabels,show,refresh})=>{
+window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,askConfirm,postAPI,enhanceSelect,syncSelects,harnessLabels,show,refresh})=>{
   const preview=apiKeyPreview;
   if(preview)show('agents');
   const section=el('section',undefined,'am-agent-roster am-settings-roster');
@@ -85,22 +85,29 @@ window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,computerOptions,askCon
   });
   key.append(mask);
   if(preview)key.append(example);
-  const source=el('span');
-  fields.append(row(tr('API-ключ'),key),row(tr('Ключ хранится на'),source));
+  fields.append(row(tr('API-ключ'),key));
   const harness=el('select');
   harness.id='api-key-harness';
   harness.setAttribute('aria-label','Harness');
   fields.append(row('Harness',harness));
-  const machines=el('div',undefined,'am-agent-settings-rows am-local-settings-rows');
-  const note=el('p',undefined,'am-access-note');
+  const remoteLabel=tr('Использовать ключ для удалённых задач');
+  const remote=toggle(remoteLabel,false,()=>{
+    draft.remote=!draft.remote;
+    sync();
+  });
+  const remoteRow=row(remoteLabel,remote,tr('Удалённые задачи используют этот API-ключ. Компьютер с ключом должен оставаться в сети. Если опция выключена, исполнитель использует свой ключ или подписку.'));
+  remoteRow.classList.add('am-local-row-top');
+  remoteRow.querySelector('p').id='api-remote-hint';
+  remote.setAttribute('aria-describedby','api-remote-hint');
+  fields.append(remoteRow);
   const warning=el('p',undefined,'am-access-note');
   const failure=el('p',undefined,'am-small am-bad');
   failure.setAttribute('role','alert');
-  body.append(fields,note,warning,machines,failure);
-  body.append(el('p',preview?tr('Предпросмотр. Ключ тестовый, настройки сети не изменятся.'):tr('В списке только компьютеры с поддержкой API. По сети передаются запросы, ключ остаётся здесь.'),'am-small am-muted'));
+  body.append(fields,warning,failure);
+  if(preview)body.append(el('p',tr('Предпросмотр. Ключ тестовый, настройки сети не изменятся.'),'am-small am-muted'));
   const actions=el('div',undefined,'am-actions am-end-actions');
   const remove=button(tr('Удалить ключ'),()=>{
-    askConfirm(tr('Удалить ключ OpenAI?'),tr('Доступ по этому ключу отключится на всех выбранных компьютерах.'),tr('Удалить'),()=>{
+    askConfirm(tr('Удалить ключ OpenAI?'),tr('Задачи, запущенные с этим ключом, потеряют доступ к API.'),tr('Удалить'),()=>{
       if(!preview)return update({action:'delete'});
       saved=null;
       enabled=false;
@@ -110,7 +117,7 @@ window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,computerOptions,askCon
   },'am-danger');
   const save=button(tr('Сохранить'),()=>{
     if(!preview){
-      update({action:'save',devices:[...draft.ids],key:mask.value.trim(),enabled:enabled||activate,harness:harness.value});
+      update({action:'save',remote_tasks:draft.remote,key:mask.value.trim(),enabled:enabled||activate,harness:harness.value});
       return;
     }
     saved=draft;
@@ -129,13 +136,13 @@ window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,computerOptions,askCon
     info=result;
     revision=info.revision;
     enabled=info.enabled;
-    saved=info.configured?{ids:new Set(info.devices),harness:info.harness||'kotel'}:null;
+    saved=info.configured?{remote:!!info.remote_tasks,harness:info.harness||'kotel'}:null;
     render();
   }
   async function update(data){
     if(pending)return;
     pending=true;
-    power.disabled=gear.disabled=save.disabled=remove.disabled=true;
+    remote.disabled=power.disabled=gear.disabled=save.disabled=remove.disabled=true;
     failure.hidden=true;
     try{
       if(data.action==='save')save.textContent=tr('Проверка ключа…');
@@ -151,33 +158,24 @@ window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,computerOptions,askCon
       pending=false;
       remove.disabled=false;
       gear.disabled=!preview&&info.revision===undefined;
-      power.disabled=gear.disabled||!!info.source&&!saved;
+      power.disabled=gear.disabled;
       if(dialog.open){
         save.textContent=activate?tr('Сохранить и включить'):tr('Сохранить');
         sync();
       }
     }
   }
-  const switches=new Map();
   function render(){
-    power.setAttribute('aria-checked',String(enabled||!!info.source&&!saved));
-    if(info.warning){status.textContent=info.warning;return;}
-    if(info.source&&!enabled){status.textContent=tr('Ключ хранится на')+' '+info.source+', '+harnessLabels.get(info.source_harness);return;}
-    const names=computerOptions().filter(([id])=>saved?.ids.has(id)).map(([,name])=>name);
-    status.textContent=!saved?tr('Ключ не добавлен'):!enabled?tr('Ключ сохранён, API выключен'):
-      harnessLabels.get(saved.harness)+', '+(names.length&&names.length<=2?names.join(', '):tr('Компьютеры')+' ('+saved.ids.size+')');
+    power.setAttribute('aria-checked',String(enabled));
+    status.textContent=info.warning||(!saved?tr('Ключ не добавлен'):!enabled?tr('Ключ сохранён, API выключен'):
+      harnessLabels.get(saved.harness)+', '+(saved.remote?tr('локальные и удалённые задачи'):tr('только локальные задачи')));
   }
-  const all=toggle(tr('Все компьютеры'),false,()=>{
-    draft.ids=draft.ids.size===switches.size?new Set():new Set(switches.keys());
-    sync();
-  });
   function sync(){
+    remote.disabled=pending;
+    remote.setAttribute('aria-checked',String(draft.remote));
     if(preview)mask.value=draft.example?'••••••••••••'+(draft.example===1?'1234':'5678'):'';
     example.textContent=draft.example?tr('Заменить'):tr('Подставить пример');
-    for(const [id,sw] of switches)sw.setAttribute('aria-checked',String(draft.ids.has(id)));
-    all.setAttribute('aria-checked',String(draft.ids.size===switches.size));
-    const allowed=[...harnessLabels].filter(([id])=>id==='kotel'||draft.ids.size&&[...draft.ids].every(device=>
-      preview||(info.available?.[device]||[]).includes(id)));
+    const allowed=[...harnessLabels].filter(([id])=>id==='kotel'||preview||info.available?.local?.includes(id));
     if([...harness.options].map(o=>o.value).join()!==allowed.map(([id])=>id).join()){
       harness.replaceChildren(...allowed.map(([id,label])=>new Option(label,id)));
     }
@@ -185,30 +183,16 @@ window.initAPIKeys=({$,root,el,tr,providerIcon,iconButton,computerOptions,askCon
     syncSelects();
     const missing=!harness.value;
     warning.hidden=!missing&&harness.value==='kotel';
-    warning.textContent=missing?tr('Выберите Harness, доступный на всех выбранных компьютерах.'):
+    warning.textContent=missing?tr('Выберите установленный Harness.'):
       tr('Стороннему Harness нужен полный доступ к проекту.');
-    note.textContent=tr('Для задач отсюда выбранные компьютеры используют этот ключ. При ручном запуске на них сначала используется свой включённый ключ, если его нет — этот.');
-    save.disabled=pending||missing||!draft.ids.size||(preview?!draft.example:!saved&&!mask.value.trim());
+    save.disabled=pending||missing||(preview?!draft.example:!saved&&!mask.value.trim());
   }
   function edit(turnOn){
     activate=turnOn;
-    const devices=computerOptions().filter(([id])=>preview||id==='local'||info.available?.[id]?.includes('kotel')||saved?.ids.has(id));
-    source.textContent=devices[0][1];
     failure.hidden=true;
     mask.value='';
     if(!preview)mask.placeholder=saved?tr('Оставьте пустым, чтобы сохранить ключ'):'sk-…';
-    draft={harness:saved?.harness||'kotel',example:saved?.example||0,ids:new Set(devices.filter(([id])=>saved?saved.ids.has(id):id==='local').map(([id])=>id))};
-    switches.clear();
-    machines.replaceChildren(row(tr('Все компьютеры'),all));
-    for(const [id,label] of devices){
-      const sw=toggle(label,false,()=>{
-        if(draft.ids.has(id))draft.ids.delete(id);
-        else draft.ids.add(id);
-        sync();
-      });
-      switches.set(id,sw);
-      machines.append(row(label,sw));
-    }
+    draft={harness:saved?.harness||'kotel',example:saved?.example||0,remote:!!saved?.remote};
     remove.hidden=!saved;
     save.textContent=activate?tr('Сохранить и включить'):tr('Сохранить');
     sync();

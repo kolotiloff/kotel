@@ -411,15 +411,6 @@ func (s *Supervisor) refreshRoster(n broker.Network) error {
 			np.Ready = &core.NetReady{WorkspaceTools: r.WorkspaceTools, Accept: r.Accept, Projects: r.Projects, LauncherDisabled: r.LauncherDisabled, SharedHistory: r.SharedHistory, SharedReports: r.SharedReports}
 			np.Ready.APIHarnesses = r.APIHarnesses
 			np.Ready.Sand3D = r.Sand3D
-			if g := r.OpenAI; g != nil {
-				for _, id := range g.Devices {
-					if id == n.Self && id != "local" {
-						np.Ready.OpenAI = g.Route
-						np.Ready.OpenAIModels = g.Models
-						np.Ready.OpenAIHarness = g.Harness
-					}
-				}
-			}
 			for _, a := range p.LocalAgents {
 				if (a.Harness == "kotel" || a.Harness == "") && localagent.IsDustModel(a.Model) {
 					np.Ready.DustSelectors = append(np.Ready.DustSelectors, a.ID)

@@ -13182,7 +13182,7 @@ window.kotelWindowReady=(async () => {
   loadSleep();setInterval(pollSleepSetting,5000);
   document.addEventListener('visibilitychange',pollSleepSetting);
   show('tasks');loadMachineOrder();refresh();loadDiscovery();pollSetup();
-  window.initAPIKeys?.({$,root,el,tr,providerIcon,iconButton,computerOptions,askConfirm,postAPI,enhanceSelect,syncSelects,harnessLabels,show,refresh});
+  window.initAPIKeys?.({$,root,el,tr,providerIcon,iconButton,askConfirm,postAPI,enhanceSelect,syncSelects,harnessLabels,show,refresh});
   setInterval(updateTimers,1000);
   setInterval(loadProjectActivity,3000);
   setInterval(pollWindowViews,2000);

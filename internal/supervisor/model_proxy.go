@@ -42,7 +42,7 @@ func (s *Supervisor) wakeModelProxy() {
 }
 
 func (s *Supervisor) hasSharedLocalModels() bool {
-	if v, e := s.store.OpenAISettings(); e == nil && v.Enabled && v.Broker != "" && (len(v.Devices) > 1 || !v.Allows("local")) {
+	if v, e := s.store.OpenAISettings(); e == nil && v.Enabled && v.RemoteTasks && v.Broker != "" {
 		return true
 	}
 	for _, provider := range workspaceProviders {

@@ -16,7 +16,7 @@ import (
 // Only opaque references and public configuration belong in SQLite.
 type OpenAISettings struct {
 	KeyRef, Revision, Route, Broker, Owner, Harness string
-	Enabled                                         bool
+	Enabled, RemoteTasks                            bool
 	Devices                                         []string
 	Models                                          []string
 }
@@ -35,24 +35,34 @@ func readOpenAI(q apiReader) (v OpenAISettings, err error) {
 }
 func (s *Store) OpenAISettings() (OpenAISettings, error) { return readOpenAI(s.db) }
 
+// The personal network is pinned when the owner opts in. No incoming task
+// may implicitly borrow another computer's payment settings.
 func (v OpenAISettings) Allows(peer string) bool {
-	return v.Enabled && v.KeyRef != "" && v.Route != "" && slices.Contains(v.Devices, peer)
+	return v.Enabled && v.KeyRef != "" && v.Route != "" && (peer == "local" && slices.Contains(v.Devices, peer) ||
+		v.RemoteTasks && peer != "" && peer != "local" && peer != v.Owner && peer != localagent.OpenAISelf && !broker.IsTeamSource(peer))
 }
-func (v OpenAISettings) Grant(network broker.Network) *broker.OpenAIGrant {
-	if v.Broker == "" || network.BrokerID != v.Broker || network.Self != v.Owner || !v.Enabled {
-		return nil
-	}
-	g := &broker.OpenAIGrant{Route: v.Route, Harness: v.Harness, Models: v.Models[:min(64, len(v.Models))]}
-	for _, id := range v.Devices {
-		if id != "local" {
-			g.Devices = append(g.Devices, id)
-		}
-	}
-	if len(g.Devices) == 0 {
-		return nil
-	}
-	return g
+func (v OpenAISettings) RemoteEnabled(n broker.Network) bool {
+	return v.Enabled && v.RemoteTasks && v.Broker != "" && v.Owner != "" && n.BrokerID == v.Broker && n.Self == v.Owner
 }
+
+// A task-specific request must match an actual active assignment recorded
+// on the payer. Never expose a reusable network-wide proxy to a peer.
+func (s *Store) OpenAIAssignment(v OpenAISettings, n broker.Network, peer, id, model string) bool {
+	if !v.RemoteEnabled(n) || !v.Allows(peer) || peer == "local" || !strings.HasPrefix(id, "task-") || len(id) != 21 {
+		return false
+	}
+	t, err := s.TaskByID(id)
+	if err != nil || t.State != "running" || t.CancelRequested || t.Computer != peer || t.Provider != "codex" || t.CLI != assignmentBinding(v.Route, v.Harness) {
+		return false
+	}
+	selected, _, err := modelcatalog.Resolve("codex", t.Model)
+	return err == nil && selected == model
+}
+
+func assignmentBinding(route, harness string) string {
+	return apiBinding + localagent.OpenAISelf + "/" + route + "/" + harness
+}
+
 func (s *Store) SetOpenAISettings(previous string, v OpenAISettings) error {
 	if v.Harness == "" {
 		v.Harness = "kotel"
@@ -68,17 +78,11 @@ func (s *Store) SetOpenAISettings(previous string, v OpenAISettings) error {
 		if old.Revision != previous {
 			return errors.New("Настройки OpenAI изменились. Откройте их заново.")
 		}
-		if v.Enabled {
-			for _, id := range v.Devices {
-				if id == "local" {
-					continue
-				}
-				p, found, e := netPeer(tx, id)
-				b, _ := metaValue(tx, "net_broker")
-				self, _ := metaValue(tx, "net_self")
-				if e != nil || !found || p.Ready == nil || !slices.Contains(p.Ready.APIHarnesses, v.Harness) || p.ID == "" || id == localagent.OpenAISelf || id == self || broker.IsTeamSource(id) || b == "" || v.Broker != b || v.Owner != self {
-					return errors.New("Проверьте список компьютеров в моей сети")
-				}
+		if v.Enabled && v.RemoteTasks {
+			b, err := metaValue(tx, "net_broker")
+			self, e := metaValue(tx, "net_self")
+			if err != nil || e != nil || v.Broker == "" || v.Owner == "" || v.Broker != b || v.Owner != self {
+				return errors.New("Проверьте подключение к моей сети")
 			}
 		}
 		raw, e := json.Marshal(v)
@@ -92,68 +96,75 @@ func (s *Store) SetOpenAISettings(previous string, v OpenAISettings) error {
 // Resolve the mode on the project computer, for UI and coordinator starts alike.
 // Pin the route to the task so an existing session cannot switch billing mode.
 type OpenAIRoute struct {
-	Models                     []string
-	Host, Name, Route, Harness string
-	Unavailable                bool
+	Models               []string
+	Host, Route, Harness string
 }
 
-func (s *Store) OpenAIRoute(host string) (r OpenAIRoute, err error) {
-	err = s.tx(func(tx *sql.Tx) error { var e error; r, e = openAIRoute(tx, host); return e })
-	return
-}
-func openAIRoute(tx *sql.Tx, required string) (r OpenAIRoute, err error) {
+func openAIRoute(tx *sql.Tx, r StartTaskRequest, fromNetwork bool) (OpenAIRoute, error) {
+	if r.apiFrom != "" {
+		if !fromNetwork || r.apiFrom == localagent.OpenAISelf || broker.IsTeamSource(r.apiFrom) || !validAssignment(r.apiRoute, r.apiTask, r.apiHarness) {
+			return OpenAIRoute{}, ErrRejected
+		}
+		return OpenAIRoute{Host: r.apiFrom, Route: r.apiRoute + "-" + r.apiTask, Harness: r.apiHarness}, nil
+	}
 	cfg, err := readOpenAI(tx)
-	if err != nil {
-		return r, err
+	if err != nil || !cfg.Allows("local") {
+		return OpenAIRoute{}, err
 	}
-	if (required == "" || required == localagent.OpenAISelf) && cfg.Allows("local") {
-		return OpenAIRoute{Host: localagent.OpenAISelf, Models: cfg.Models, Route: cfg.Route, Harness: cfg.Harness}, nil
-	}
-	peers, err := netPeers(tx)
-	if err != nil {
-		return r, err
-	}
-	for _, p := range peers {
-		if p.ID == "" || p.ID == localagent.OpenAISelf || broker.IsTeamSource(p.ID) || (required != "" && p.ID != required) || p.Ready == nil || p.Ready.OpenAI == "" {
-			continue
-		}
-		if r.Host != "" {
-			return r, errors.New("Для этого компьютера включено несколько ключей OpenAI. Оставьте один.")
-		}
-		h := p.Ready.OpenAIHarness
-		if h == "" {
-			h = "kotel"
-		}
-		r = OpenAIRoute{Host: p.ID, Models: p.Ready.OpenAIModels, Name: p.Name, Route: p.Ready.OpenAI, Harness: h, Unavailable: p.Age < 0 || p.Age > PeerFresh || p.Reconnecting || p.UpdatePending}
-	}
-	return r, nil
+	return OpenAIRoute{Host: localagent.OpenAISelf, Models: cfg.Models, Route: cfg.Route, Harness: cfg.Harness}, nil
 }
+
+func validAssignment(route, task, harness string) bool {
+	_, external := localagent.HarnessPackages[harness]
+	return len(route) == 32 && strings.Trim(route, "0123456789abcdef") == "" && len(task) == 21 && strings.HasPrefix(task, "task-") && strings.Trim(task[5:], "0123456789abcdef") == "" && (harness == "kotel" || external)
+}
+
+// Check the original task and network before allowing a worker to use the
+// frozen endpoint. Authorization is checked again on every upstream call.
+func (s *Store) OpenAIEndpointMatches(t Task, snap localagent.TaskSnapshot) bool {
+	host := t.OpenAIHost()
+	peer, ep, ok := localagent.ParseNetworkEndpointID(snap.Endpoint.ID)
+	if !ok || peer != host || !strings.HasPrefix(ep, localagent.OpenAIEndpoint) {
+		return false
+	}
+	route := strings.TrimPrefix(ep, localagent.OpenAIEndpoint)
+	if host == localagent.OpenAISelf {
+		v, e := s.OpenAISettings()
+		return e == nil && v.Allows("local") && v.Route == route && v.Harness == snap.Agent.Harness
+	}
+	token, task, _ := strings.Cut(route, "-")
+	if !t.FromNetwork || !validAssignment(token, task, snap.Agent.Harness) || broker.IsTeamSource(host) {
+		return false
+	}
+	b, err := metaValue(s.db, "net_broker")
+	if err != nil || b == "" {
+		return false
+	}
+	project, err := s.storeForTask(t.ID)
+	if err != nil {
+		return false
+	}
+	var found bool
+	err = project.db.QueryRow("SELECT EXISTS(SELECT 1 FROM tasks WHERE id=? AND origin_broker=? AND origin_peer=? AND origin_task=?)", t.ID, b, host, task).Scan(&found)
+	return err == nil && found
+}
+
 func (t Task) OpenAIHost() string {
 	if t.Provider == "codex" && strings.HasPrefix(t.CLI, apiBinding) {
-		return strings.TrimPrefix(t.CLI, apiBinding)
+		host, _, _ := strings.Cut(strings.TrimPrefix(t.CLI, apiBinding), "/")
+		return host
 	}
 	return ""
 }
 func bindOpenAI(tx *sql.Tx, r StartTaskRequest, cfg *localTaskConfig, fromNetwork bool) error {
-	route, err := openAIRoute(tx, r.apiFrom)
-	if r.apiFrom != "" && (!fromNetwork || r.apiFrom == localagent.OpenAISelf || route.Host != r.apiFrom || route.Route != r.apiRoute) {
-		return fmt.Errorf("%w: компьютер отправителя не подтвердил доступ к API OpenAI", ErrRejected)
-	}
+	route, err := openAIRoute(tx, r, fromNetwork)
 	if err != nil || route.Host == "" {
 		return err
-	}
-	// A manual start may inherit one shared key. An ordinary incoming
-	// task cannot borrow a grant belonging to an unrelated third peer.
-	if fromNetwork && r.apiFrom == "" && route.Host != localagent.OpenAISelf {
-		return fmt.Errorf("%w: отправитель не указал источник оплаты OpenAI", ErrRejected)
 	}
 	if route.Harness != "kotel" {
 		if _, ok := localagent.HarnessPackages[route.Harness]; !ok {
 			return ErrRejected
 		}
-	}
-	if route.Unavailable {
-		return fmt.Errorf("%w: компьютер с ключом OpenAI недоступен", ErrRejected)
 	}
 	model, effort, err := modelcatalog.Resolve("codex", r.Model)
 	if err != nil || !strings.HasPrefix(model, "gpt-") || r.teamCheckout != "" || broker.IsTeamSource(route.Host) || isChatCoordinatorRequest(r.Text) {
@@ -188,33 +199,18 @@ func openAIChoices(tx *sql.Tx, configured []string) (map[string][]string, error)
 		}
 		return result
 	}
-	if v.Enabled {
-		brokerID, e := metaValue(tx, "net_broker")
-		if e != nil {
-			return nil, e
-		}
-		self, e := metaValue(tx, "net_self")
+	if v.Allows("local") {
+		choices["local"] = list(v.Models)
+	}
+	if v.Enabled && v.RemoteTasks {
+		peers, e := netPeers(tx)
 		if e != nil {
 			return nil, e
 		}
 		models := list(v.Models)
-		for _, id := range v.Devices {
-			if id == "local" || v.Owner == self && v.Broker == brokerID && brokerID != "" {
-				choices[id] = models
-			}
-		}
-	}
-	if !v.Allows("local") {
-		var grant bool
-		if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM net_peers WHERE ready LIKE '%"openai":%')`).Scan(&grant); err != nil {
-			return nil, err
-		}
-		if grant {
-			r, e := openAIRoute(tx, "")
-			if e != nil || r.Unavailable {
-				choices["local"] = []string{}
-			} else if r.Host != "" {
-				choices["local"] = list(r.Models)
+		for _, p := range peers {
+			if v.Allows(p.ID) {
+				choices[p.ID] = models
 			}
 		}
 	}

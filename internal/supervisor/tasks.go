@@ -206,10 +206,10 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 	apiHost := task.OpenAIHost()
 	if apiHost != "" {
 		snap, e := s.store.LocalTaskLaunchSettings(task.ID)
-		route, err := s.store.OpenAIRoute(apiHost)
+
 		ep := snap.Endpoint
 		model, _, _ := modelcatalog.Resolve("codex", task.Model)
-		if e != nil || err != nil || route.Host != apiHost || route.Unavailable || ep.ID != localagent.FormatNetworkEndpointID(apiHost, localagent.OpenAIEndpoint+route.Route) || ep.Engine != "openai" || snap.Agent.Harness != route.Harness || ep.BaseURL != "" || ep.APIKey != "" || model != snap.EffectiveModel() {
+		if e != nil || !s.store.OpenAIEndpointMatches(task, snap) || ep.Engine != "openai" || ep.BaseURL != "" || ep.APIKey != "" || model != snap.EffectiveModel() {
 			s.runNotStarted(runID, task.ID, "Подключение OpenAI API изменилось или недоступно")
 			return
 		}

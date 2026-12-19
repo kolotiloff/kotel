@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kolotiloff/agent-messenger/internal/broker"
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
 )
 
@@ -20,12 +21,6 @@ func TestOpenAIRouteForNewTasks(t *testing.T) {
 		t.Helper()
 		r := StartTaskRequest{Project: "Game", OpID: op, Text: "Check files", Provider: "codex", Model: model, ByOwner: true}
 		id, created, err := f.st.StartTask(r)
-		if host == "reject" {
-			if err == nil || created {
-				t.Fatal("unavailable host used subscription")
-			}
-			return
-		}
 		if err != nil || !created {
 			t.Fatal(op, err)
 		}
@@ -66,50 +61,23 @@ func TestOpenAIRouteForNewTasks(t *testing.T) {
 			t.Fatal(op, "wrong window mode", err)
 		}
 	}
-	p := NetPeer{ID: "host-a", Name: "Owner", Age: 1, Ready: &NetReady{OpenAI: cfg.Route, Accept: true}}
-	if e := f.st.SetNetwork("broker", "pc", []NetPeer{p}); e != nil {
-		t.Fatal(e)
-	}
-	start("network", p.ID)
+	// Only a real incoming assignment can select another payer.
 	if err := f.st.tx(func(tx *sql.Tx) error {
-		req := StartTaskRequest{Model: model, Provider: "codex"}
-		if bindOpenAI(tx, req, &localTaskConfig{}, true) == nil {
-			t.Fatal("implicit third-party charge")
+		req := StartTaskRequest{Model: model, Provider: "codex", apiFrom: "host-a", apiRoute: strings.Repeat("a", 32), apiTask: "task-0123456789abcdef", apiHarness: "kotel"}
+		if bindOpenAI(tx, req, &localTaskConfig{}, false) == nil {
+			t.Fatal("manual request claimed sender billing")
 		}
-		req.apiFrom, req.apiRoute = p.ID, strings.Repeat("e", 32)
+		req.apiFrom = localagent.OpenAISelf
 		if bindOpenAI(tx, req, &localTaskConfig{}, true) == nil {
-			t.Fatal("accepted a replaced route")
+			t.Fatal("forged owner")
 		}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
-	p.Age = PeerFresh + 1
-	if e := f.st.SetNetwork("broker", "pc", []NetPeer{p}); e != nil {
-		t.Fatal(e)
-	}
-	start("absent", "reject")
-	p.Age = 1
-	other := NetPeer{ID: "host-b", Name: "Another", Age: 1, Ready: &NetReady{OpenAI: strings.Repeat("b", 32)}}
-	if e := f.st.SetNetwork("broker", "pc", []NetPeer{p, other}); e != nil {
-		t.Fatal(e)
-	}
-	start("ambiguous", "reject")
-	// A configured but disabled key must not hide an active permission.
-	cfg.Enabled = false
 	if e := f.st.SetOpenAISettings("", cfg); e != nil {
 		t.Fatal(e)
 	}
-	other.Ready.OpenAI = ""
-	if e := f.st.SetNetwork("broker", "pc", []NetPeer{p, other}); e != nil {
-		t.Fatal(e)
-	}
-	start("disabled-own", p.ID)
-	p.Ready.OpenAI = ""
-	if e := f.st.SetNetwork("broker", "pc", []NetPeer{p, other}); e != nil {
-		t.Fatal(e)
-	}
-	start("revoked", "")
 	cfg.Enabled, cfg.Harness = true, "pi"
 	if e := f.st.SetOpenAISettings(cfg.Revision, cfg); e != nil {
 		t.Fatal(e)
@@ -119,11 +87,38 @@ func TestOpenAIRouteForNewTasks(t *testing.T) {
 	}
 }
 
+func TestOpenAIDisableAfterNetworkChange(t *testing.T) {
+	st := newTaskFixture(t).st
+	v := OpenAISettings{RemoteTasks: true, Broker: "old-network", Owner: "old-device", KeyRef: "ref", Route: strings.Repeat("a", 32), Devices: []string{"local"}, Models: []string{"gpt-6.2-sol"}}
+	if err := st.SetOpenAISettings("", v); err != nil {
+		t.Fatal("cannot disable after leaving the network", err)
+	}
+	v.Enabled = true
+	if err := st.SetOpenAISettings("", v); err == nil {
+		t.Fatal("enabled remote billing for a different network")
+	}
+}
+
 func TestOpenAIPayerFollowsAuthenticatedSender(t *testing.T) {
-	p := newNetPair(t)
+	t.Run("regular", func(t *testing.T) { testOpenAIAssignment(t, newNetPair(t)) })
+	t.Run("split", func(t *testing.T) {
+		p := &netPair{}
+		for _, f := range []*taskFixture{&p.a, &p.b} {
+			st, err := openSplitStore(t.Context(), newSplitRunFixture(t).root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { st.Close() })
+			f.st = st
+		}
+		testOpenAIAssignment(t, p)
+	})
+}
+
+func testOpenAIAssignment(t *testing.T, p *netPair) {
 	const model = "gpt-6.2-sol[effort=medium]"
 	a, b := p.a.st, p.b.st
-	owner := OpenAISettings{Revision: "v1", KeyRef: "host-ref", Route: strings.Repeat("a", 32), Enabled: true, Devices: []string{"dev-b"}, Models: []string{"gpt-6.2-sol"}, Broker: testBroker, Owner: HostPeerID, Harness: "kotel"}
+	owner := OpenAISettings{Revision: "v1", KeyRef: "host-ref", Route: strings.Repeat("a", 32), Enabled: true, Devices: []string{"local"}, RemoteTasks: true, Models: []string{"gpt-6.2-sol"}, Broker: testBroker, Owner: HostPeerID, Harness: "kotel"}
 	self := OpenAISettings{Revision: "v2", KeyRef: "self-ref", Route: strings.Repeat("b", 32), Enabled: true, Devices: []string{"local"}, Models: owner.Models, Harness: "kotel"}
 	for _, st := range []*Store{a, b} {
 		if e := st.SetAgentModels("codex", []string{model}); e != nil {
@@ -131,7 +126,7 @@ func TestOpenAIPayerFollowsAuthenticatedSender(t *testing.T) {
 		}
 	}
 	worker := NetPeer{ID: "dev-b", Name: "Worker", Age: 1, Version: "1.0.44", Agents: []NetAgent{{Agent: "codex", Models: []string{model}}}, Ready: &NetReady{APIHarnesses: []string{"kotel"}, Accept: true}}
-	host := NetPeer{ID: HostPeerID, Name: "Host", Host: true, Age: 1, Ready: &NetReady{OpenAI: owner.Route, OpenAIHarness: "kotel", Accept: true}}
+	host := NetPeer{ID: HostPeerID, Name: "Host", Host: true, Age: 1, Ready: &NetReady{Accept: true}}
 	if err := a.SetNetwork(testBroker, HostPeerID, []NetPeer{worker}); err != nil {
 		t.Fatal(err)
 	}
@@ -162,28 +157,61 @@ func TestOpenAIPayerFollowsAuthenticatedSender(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if feed, _, err := a.taskFeedHeader(id); err != nil || !feed.Task.OpenAIAPI {
+	project, err := a.projectStore("Game")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if feed, _, err := project.taskFeedHeader(id); err != nil || !feed.Task.OpenAIAPI {
 		t.Fatal("missing sender billing in task feed", err)
+	}
+	network := broker.Network{BrokerID: testBroker, Self: HostPeerID}
+	if !a.OpenAIAssignment(owner, network, "dev-b", id, "gpt-6.2-sol") || a.OpenAIAssignment(owner, network, "another", id, "gpt-6.2-sol") || a.OpenAIAssignment(owner, network, "dev-b", id, "other") {
+		t.Fatal("assignment scope")
 	}
 	msgs := p.carry(t, true)
 	if len(msgs) != 1 || strings.Contains(string(msgs[0].Body), "host-ref") {
 		t.Fatal("invalid grant envelope")
 	}
-	var mirrorID string
-	if e = b.db.QueryRow("SELECT id FROM tasks WHERE origin_task=?", id).Scan(&mirrorID); e != nil {
+	remote := p.mirror(t, id)
+	if remote.OpenAIHost() != HostPeerID {
+		t.Fatal("wrong sender billing", remote.CLI)
+	}
+	snap, e := b.LocalTaskLaunchSettings(remote.ID)
+	if e != nil || !b.OpenAIEndpointMatches(remote, snap) {
+		t.Fatal("bad frozen route", e)
+	}
+	owner.RemoteTasks = false
+	if e = a.SetOpenAISettings(owner.Revision, owner); e != nil {
 		t.Fatal(e)
 	}
-	remote, e := b.TaskByID(mirrorID)
-	if e != nil || remote.OpenAIHost() != HostPeerID {
-		t.Fatal("wrong sender billing", remote.CLI, e)
+	if a.OpenAIAssignment(owner, network, "dev-b", id, "gpt-6.2-sol") {
+		t.Fatal("revocation ignored")
 	}
+	checkExecutor := func(op, want string) {
+		t.Helper()
+		req.OpID = op
+		id, _, err := a.StartTask(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if messages := p.carry(t, true); len(messages) != 1 || strings.Contains(string(messages[0].Body), "api_route") {
+			t.Fatal("remote API off")
+		}
+		if tsk := p.mirror(t, id); tsk.OpenAIHost() != want {
+			t.Fatal(op, "executor payment", tsk.CLI)
+		}
+	}
+	checkExecutor("executor-pays", localagent.OpenAISelf)
 	req.Computer = ""
 	req.ByOwner = true
-	for i, host := range []string{localagent.OpenAISelf, HostPeerID} {
+	for i, host := range []string{localagent.OpenAISelf, ""} {
 		if i == 1 {
 			if e = b.SetOpenAISettings(self.Revision, OpenAISettings{}); e != nil {
 				t.Fatal(e)
 			}
+			req.Computer = "dev-b"
+			checkExecutor("subscription", "")
+			req.Computer = ""
 		}
 		req.OpID = "manual-" + host
 		id, _, e = b.StartTask(req)

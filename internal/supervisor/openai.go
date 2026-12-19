@@ -28,16 +28,16 @@ type openAIService struct {
 	transport http.RoundTripper
 }
 type openAIView struct {
-	ModelCount    int                 `json:"model_count,omitempty"`
-	SourceHarness string              `json:"source_harness,omitempty"`
-	Harness       string              `json:"harness"`
-	Available     map[string][]string `json:"available"`
-	Configured    bool                `json:"configured"`
-	Enabled       bool                `json:"enabled"`
-	Revision      string              `json:"revision"`
-	Devices       []string            `json:"devices"`
-	Source        string              `json:"source,omitempty"`
-	Warning       string              `json:"warning,omitempty"`
+	ModelCount  int                 `json:"model_count,omitempty"`
+	RemoteTasks bool                `json:"remote_tasks"`
+	Harness     string              `json:"harness"`
+	Available   map[string][]string `json:"available"`
+	Configured  bool                `json:"configured"`
+	Enabled     bool                `json:"enabled"`
+	Revision    string              `json:"revision"`
+	Devices     []string            `json:"devices"`
+
+	Warning string `json:"warning,omitempty"`
 }
 
 func (s *Supervisor) apiHarnesses() []string {
@@ -49,32 +49,12 @@ func (s *Supervisor) apiHarnesses() []string {
 	}
 	return ids
 }
-func (s *Supervisor) availableAPIHarnesses() map[string][]string {
-	hosts := map[string][]string{"local": s.apiHarnesses()}
-	peers, _ := s.store.NetPeers()
-	for _, p := range peers {
-		if p.Ready != nil {
-			hosts[p.ID] = p.Ready.APIHarnesses
-		}
-	}
-	return hosts
-}
 func (s *Supervisor) openAIView() openAIView {
 	v, err := s.store.OpenAISettings()
 	if err != nil {
 		return openAIView{Warning: "Не удалось прочитать настройки OpenAI"}
 	}
-	out := openAIView{ModelCount: len(v.Models), Available: s.availableAPIHarnesses(), Harness: v.Harness, Configured: v.KeyRef != "", Enabled: v.Enabled, Revision: v.Revision, Devices: v.Devices}
-	if r, e := s.store.OpenAIRoute(""); e != nil {
-		out.Warning = "Проверьте настройки OpenAI в моей сети"
-	} else if r.Host != "" && r.Host != localagent.OpenAISelf {
-		out.Source = r.Name
-		out.SourceHarness = r.Harness
-		if r.Unavailable {
-			out.Warning = "Компьютер с ключом недоступен"
-		}
-	}
-	return out
+	return openAIView{ModelCount: len(v.Models), Available: map[string][]string{"local": s.apiHarnesses()}, Harness: v.Harness, Configured: v.KeyRef != "", Enabled: v.Allows("local"), Revision: v.Revision, Devices: []string{"local"}, RemoteTasks: v.RemoteTasks}
 }
 
 func validOpenAIKey(key string) bool {
@@ -100,6 +80,7 @@ func (s *Supervisor) ConfigureOpenAI(ctx context.Context, raw json.RawMessage) (
 		Action, Revision, Key, Harness string
 		Enabled                        bool
 		Devices                        []string
+		RemoteTasks                    bool `json:"remote_tasks"`
 	}
 	if json.Unmarshal(raw, &in) != nil {
 		return nil, core.ErrRejected
@@ -129,31 +110,26 @@ func (s *Supervisor) ConfigureOpenAI(ctx context.Context, raw json.RawMessage) (
 		}
 		next.Enabled = in.Enabled
 	case "save":
-		if len(in.Devices) == 0 || len(in.Devices) > 64 {
-			return nil, errors.New("Выберите компьютеры")
+		if len(in.Devices) > 0 && !slices.Equal(in.Devices, []string{"local"}) {
+			return nil, core.ErrRejected
 		}
 		if in.Harness == "" {
 			in.Harness = "kotel"
 		}
-		options := s.availableAPIHarnesses()
-		for _, device := range in.Devices {
-			if !slices.Contains(options[device], in.Harness) {
-				return nil, errors.New("Проверьте версию Котла и наличие Harness на выбранных компьютерах")
-			}
+		if !slices.Contains(s.apiHarnesses(), in.Harness) {
+			return nil, errors.New("Выберите установленный Harness")
 		}
-		next.Harness = in.Harness
-		next.Devices = in.Devices
-		next.Enabled = in.Enabled
-		if s.server != nil {
-			if n, ok := s.server.Network(); ok {
-				next.Broker = n.BrokerID
-				next.Owner = n.Self
-			}
-		}
-		for _, id := range in.Devices {
-			if id != "local" && next.Broker == "" {
+		next.Harness, next.Devices, next.Enabled, next.RemoteTasks = in.Harness, []string{"local"}, in.Enabled, in.RemoteTasks
+		next.Broker, next.Owner = "", ""
+		if in.RemoteTasks {
+			if s.server == nil {
 				return nil, errors.New("Подключитесь к моей сети")
 			}
+			n, ok := s.server.Network()
+			if !ok {
+				return nil, errors.New("Подключитесь к моей сети")
+			}
+			next.Broker, next.Owner = n.BrokerID, n.Self
 		}
 		if key := strings.TrimSpace(in.Key); key != "" {
 			if !validOpenAIKey(key) {
@@ -259,10 +235,8 @@ func (a *openAIService) models(ctx context.Context, key string) ([]string, error
 func (s *Supervisor) openAIChat(ctx context.Context, n broker.Network, peer, endpoint, path string, body []byte) (*http.Response, error) {
 	denied := errors.New("Доступ к API OpenAI отключён для этого компьютера")
 	v, e := s.store.OpenAISettings()
-	if e != nil || !v.Allows(peer) || endpoint != localagent.OpenAIEndpoint+v.Route {
-		return nil, denied
-	}
-	if peer != "local" && (peer == "" || peer == n.Self || broker.IsTeamSource(peer) || v.Grant(n) == nil) {
+	base := localagent.OpenAIEndpoint + v.Route
+	if e != nil || !v.Allows(peer) || peer == "local" && endpoint != base {
 		return nil, denied
 	}
 	if path != "/chat/completions" && path != "/responses" {
@@ -275,6 +249,12 @@ func (s *Supervisor) openAIChat(ctx context.Context, n broker.Network, peer, end
 	var model string
 	if json.Unmarshal(body, &args) != nil || json.Unmarshal(args["model"], &model) != nil || !slices.Contains(v.Models, model) {
 		return nil, errors.New("Модель недоступна для ключа OpenAI")
+	}
+	if peer != "local" {
+		id, ok := strings.CutPrefix(endpoint, base+"-")
+		if !ok || !s.store.OpenAIAssignment(v, n, peer, id, model) {
+			return nil, denied
+		}
 	}
 	for field := range args {
 		switch field {

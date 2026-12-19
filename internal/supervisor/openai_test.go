@@ -87,30 +87,26 @@ func TestOpenAIService(t *testing.T) {
 	wantPath = "/v1/chat/completions"
 	v.Harness = "kotel"
 	n := broker.Network{Self: "owner", BrokerID: "network"}
-	if e = st.SetNetwork(n.BrokerID, n.Self, []core.NetPeer{{ID: "pc", Name: "PC", Age: 1, Ready: &core.NetReady{APIHarnesses: []string{"kotel"}}}}); e != nil {
+	body := []byte(`{"model":"gpt-5-test","metadata":{"private":true}}`)
+	v.RemoteTasks = true
+	v.Owner, v.Broker = n.Self, n.BrokerID
+	if e = st.SetNetwork(n.BrokerID, n.Self, nil); e != nil {
 		t.Fatal(e)
 	}
-	v.Devices = []string{"pc"}
-	v.Owner, v.Broker = n.Self, n.BrokerID
 	if e = st.SetOpenAISettings(v.Revision, v); e != nil {
 		t.Fatal(e)
 	}
-	if v.Grant(n) == nil || v.Grant(broker.Network{}) != nil {
-		t.Fatal("network binding")
-	}
-	body := []byte(`{"model":"gpt-5-test","metadata":{"private":true}}`)
-	for _, peer := range []string{"local", "other", "owner", ""} {
-		if _, e = s.openAIChat(ctx, n, peer, endpoint, "/chat/completions", body); e == nil {
-			t.Fatal("unexpected access", peer)
+	for _, peer := range []string{"pc", "owner", "other", ""} {
+		for _, ep := range []string{endpoint, endpoint + "-task-0123456789abcdef"} {
+			if _, e = s.openAIChat(ctx, n, peer, ep, "/chat/completions", body); e == nil {
+				t.Fatal("unassigned request", peer)
+			}
 		}
 	}
-	if _, e = s.openAIChat(ctx, broker.Network{}, "pc", endpoint, "/chat/completions", body); e == nil {
-		t.Fatal("wrong network")
-	}
-	if _, e = s.openAIChat(ctx, n, "pc", endpoint, "/chat/completions", []byte(`{"model":"gpt-other"}`)); e == nil {
+	if _, e = s.openAIChat(ctx, n, "local", endpoint, "/chat/completions", []byte(`{"model":"gpt-other"}`)); e == nil {
 		t.Fatal("wrong model")
 	}
-	resp, e := s.openAIChat(ctx, n, "pc", endpoint, "/chat/completions", body)
+	resp, e := s.openAIChat(ctx, n, "local", endpoint, "/chat/completions", body)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -122,7 +118,7 @@ func TestOpenAIService(t *testing.T) {
 	if _, e = keyring.Get(keyService, v.KeyRef); e == nil {
 		t.Fatal("old key retained")
 	}
-	if _, e = s.openAIChat(ctx, n, "pc", endpoint, "/chat/completions", body); e == nil || calls != 4 {
+	if _, e = s.openAIChat(ctx, n, "local", endpoint, "/chat/completions", body); e == nil || calls != 4 {
 		t.Fatal("revoked grant", calls)
 	}
 }
@@ -189,17 +185,37 @@ func TestOpenAIPairedHarness(t *testing.T) {
 		}
 		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": []string{mime}}, Body: io.NopCloser(strings.NewReader(out))}, nil
 	})
-	data, err := json.Marshal(map[string]any{"action": "save", "key": "sk-test-only", "enabled": true, "devices": []string{n.Self}})
+	data, err := json.Marshal(map[string]any{"action": "save", "key": "sk-test-only", "enabled": true, "remote_tasks": true})
 	must(err)
 	_, err = a.ConfigureOpenAI(ctx, data)
 	must(err)
-	a.server.ReportPresence(ctx)
-	b.server.ReportPresence(ctx)
-	must(b.refreshRoster(n))
 	const model = "gpt-6.2-sol[effort=medium]"
 	must(b.store.SetAgentModels("codex", []string{model}))
-	id, _, err := b.store.StartTask(core.StartTaskRequest{Project: "Game", ByOwner: true, Text: "hello", Provider: "codex", Model: model, OpID: "manual"})
+	must(a.store.SetAgentModels("codex", []string{model}))
+	a.server.ReportPresence(ctx)
+	b.server.ReportPresence(ctx)
+	a.networkRound(ctx)
+	b.networkRound(ctx)
+	manual, _, err := b.store.StartTask(core.StartTaskRequest{Project: "Game", ByOwner: true, Text: "manual", Provider: "codex", Model: model, OpID: "manual"})
 	must(err)
+	if task, e := b.store.TaskByID(manual); e != nil || task.OpenAIHost() != "" {
+		t.Fatal("manual task borrowed API", e)
+	}
+	_, _, err = a.store.StartTask(core.StartTaskRequest{Project: "Game", Computer: n.Self, Text: "hello", Provider: "codex", Model: model, OpID: "assigned"})
+	must(err)
+	a.networkRound(ctx)
+	b.networkRound(ctx)
+	tasks, e := b.store.Tasks("Game", 10)
+	must(e)
+	var id string
+	for _, task := range tasks {
+		if task.FromNetwork {
+			id = task.ID
+		}
+	}
+	if id == "" {
+		t.Fatal("missing assigned task")
+	}
 	snap, err := b.store.LocalTaskLaunchSettings(id)
 	must(err)
 	peer, endpoint, ok := localagent.ParseNetworkEndpointID(snap.Endpoint.ID)
@@ -228,9 +244,9 @@ func TestOpenAIPairedHarness(t *testing.T) {
 	a.server.ReportPresence(ctx)
 	b.server.ReportPresence(ctx)
 	must(b.refreshRoster(n))
-	route, err := b.store.OpenAIRoute("")
+	revoked, err := a.store.OpenAISettings()
 	must(err)
-	if route.Host != "" {
+	if revoked.Enabled || a.hasSharedLocalModels() {
 		t.Fatal("revoked grant still visible")
 	}
 	frozen, err := b.store.LocalTaskLaunchSettings(id)

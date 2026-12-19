@@ -496,13 +496,6 @@ func (s *Supervisor) presence() (broker.Presence, error) {
 					break
 				}
 			}
-			if s.server != nil {
-				if n, ok := s.server.Network(); ok {
-					if v, err := s.store.OpenAISettings(); err == nil {
-						ready.OpenAI = v.Grant(n)
-					}
-				}
-			}
 			ready.APIHarnesses = apiHarnesses
 			p.Ready = ready
 		}
