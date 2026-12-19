@@ -11703,9 +11703,9 @@ window.kotelWindowReady=(async () => {
     const sectionIcons=[
       ['project',svgIcon(['M4 6h5l2 2h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z'])],
       ['server',svgIcon(['M9 2h6v5H9zM12 7v5M5 16v-4h14v4M2 16h6v5H2zM16 16h6v5h-6z'])],
-      ['agents',svgIcon(['M7 7h10a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4v-5a4 4 0 0 1 4-4ZM12 7V3m-2 0h4M8.5 12v1m7-1v1M10 16.5h4'])],
+      ['agents',svgIcon(['M8 4h8a5 5 0 0 1 5 5v6a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5V9a5 5 0 0 1 5-5ZM8.5 10v4m7-4v4M1 10.5v3m22-3v3'])],
       ['models',svgIcon(['M12 2 21 7v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10'])],
-      ['harness',svgIcon(['M3 6h3m4 0h11M3 12h10m4 0h4M3 18h5m4 0h9','M6 4h4v4H6zM13 10h4v4h-4zM8 16h4v4H8z'])],
+      ['harness',svgIcon(['M4 3h5q1 0 1 1v5q0 1-1 1H4q-1 0-1-1V4q0-1 1-1ZM15 14h5q1 0 1 1v5q0 1-1 1h-5q-1 0-1-1v-5q0-1 1-1ZM6.5 10v4.5a3 3 0 0 0 3 3H14M10 6.5h4.5a3 3 0 0 1 3 3V14'])],
       ['permissions',svgIcon(['M12 2.25 3.75 6v5.25c0 4.5 3 7.5 8.25 10.5 5.25-3 8.25-6 8.25-10.5V6z','M8.5 12l2.5 2.5 4.5-5'])],
       ['datasets',svgIcon(['M3 18a10 10 0 1 1 18 0M12 15l5-6M5 12h1M12 6v1M18 12h1M10 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0'])],
     ];
