@@ -88,6 +88,14 @@ Open checks | exact next action, required hardware or permission
 
 **Done when** each of the five has a recorded outcome on each task and the report identifies the fastest fully correct run per task, including where Kotel exceeds its time or misses a requirement. Return reproducible gaps to T-510. Keep a missing control marked pending.
 
+### Deferred local engine evaluation (T-526)
+
+The owner requested planning only. This is outside the five-harness comparison and the 1.0.46 release. Wait for a separate go-ahead before installing software or downloading weights.
+
+- [ ] Check PC-1's GPU, driver, available memory and disk space against [Meta's requirements](https://github.com/meta-models/muse-inference). The CUDA package targets Linux. On Windows, verify whether an existing WSL 2 environment can run the server and expose it on loopback. Compatibility is unconfirmed.
+- [ ] If compatible, select the [Muse Glimmer 1.5 30B package](https://github.com/meta-models/muse-inference/blob/main/models.yaml) for the device. Budget about 16.5 GB for CUDA INT4 text weights alone, plus space for the runtime and cache. Check the current size before downloading on PC-1.
+- [ ] Evaluate muse-inference as a local engine with the existing harness selector. Verify discovery, loading on demand, tool calls, cancellation and unloading. Test a fresh read-only task locally and from a paired computer without changing existing model settings.
+
 ## 4. Network and queues
 
 > Run stage 4 of docs/ROADMAP.md only (T-497, T-498). Reproduce queue delays and HTTP 502 failures in isolation. Measure paired traffic when both machines are free. Implement and test resumable attachments without blocking control messages.

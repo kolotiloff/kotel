@@ -2,6 +2,14 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-19 — T-526 — Deferred local engine evaluation
+
+Codex recorded the [Muse Glimmer 1.5 plan](ROADMAP.md#deferred-local-engine-evaluation-t-526) at the owner's request. Windows compatibility remains unverified. No engine or weights were installed.
+
+## 2026-12-19 — T-525 — Kotel 1.0.46, build 347
+
+Codex merged [#415](https://github.com/kolotiloff/kotel/pull/415) at `7fa3c830` after the WebKit checks passed locally and on the hosted rerun. The [release workflow](https://github.com/kolotiloff/kotel/actions/runs/50493364065) verified signed upgrades on all five targets and published [1.0.46](https://github.com/kolotiloff/kotel/releases/tag/v1.0.46). Physical Codex and Antigravity retests await the owner's updates.
+
 ## 2026-12-19 — T-525 — Paired agent audit and download feedback
 
 Codex verified live personal-network routes, restored the moving gray arrow and aligned the API status. Updated the native Codex tool grant and Antigravity 1.6.1 launch contract. See [T-525 results and remaining checks](reports/2026-12-19-t525-native-audit.md). No release or in-place upgrade.
