@@ -73,13 +73,28 @@ func checkContinuationOptions(tx *sql.Tx, task, opID string, options TaskContinu
 	return nil
 }
 
+// Check the saved binding on both the sender and the executor. A task with a
+// local launch snapshot must never be relabelled as another worker model.
+func (o TaskContinuation) checkBinding(task Task) error {
+	if o.Model == "" {
+		return nil
+	}
+	if task.AgentHost() != "" || task.OpenAIHost() != "" {
+		return fmt.Errorf("%w: для продолжения с закреплённым агентом или API-ключом не указывайте модель", ErrRejected)
+	}
+	if task.Provider == "local" && o.Model != task.Model {
+		return fmt.Errorf("%w: локальная задача сохраняет исходную модель и Harness", ErrRejected)
+	}
+	return nil
+}
+
 func applyContinuationOptions(machine, tx *sql.Tx, task Task, opID string, options TaskContinuation) error {
 	if task.TeamProject() != "" && options.Access != "" && options.Access != "standard" {
 		return ErrRejected
 	}
 	if options.Model != "" {
-		if task.AgentHost() != "" || task.OpenAIHost() != "" {
-			return fmt.Errorf("%w: смена модели для сетевого агента недоступна", ErrRejected)
+		if err := options.checkBinding(task); err != nil {
+			return err
 		}
 		var models string
 		if err := machine.QueryRow(`SELECT models FROM computer_agents WHERE computer=? AND provider=?`, task.Computer, task.Provider).Scan(&models); err != nil {

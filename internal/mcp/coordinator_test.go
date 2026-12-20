@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -293,7 +294,15 @@ func TestCoordinatorHandshakeAndTools(t *testing.T) {
 	resp, _ = c.expect(2, 2*time.Second)
 	var names []string
 	for _, tool := range resp["result"].(map[string]any)["tools"].([]any) {
-		names = append(names, tool.(map[string]any)["name"].(string))
+		entry := tool.(map[string]any)
+		names = append(names, entry["name"].(string))
+		if entry["name"] == "continue_task" {
+			schema := entry["inputSchema"].(map[string]any)
+			props := schema["properties"].(map[string]any)
+			if props["model"] == nil || props["coordinator_model"] == nil || slices.Contains(schema["required"].([]any), any("model")) {
+				t.Fatal("worker selection must be optional and separate from the coordinator model")
+			}
+		}
 	}
 	if strings.Join(names, ",") != "list_agents,agent_version,start_task,wait,tasks,answer,continue_task,archive_task,shared_task_cards,hide_task,note_task,task_images,task_output,task_messages,cancel,report_feedback,export_feedback,clear_feedback,update_messenger,cancel_messenger_update,rename_computer,network_invite,remove_computer,transfer_network_server,update_agent_cli,install_agent_cli,list_local_models,unload_local_model,load_local_model,set_local_model_access,copy_openai_key,install_harness,list_benchmarks,run_benchmark,benchmark_report,project_brief,save_project_context,search_task_archive,set_machine_state" {
 		t.Fatalf("tools %v", names)
@@ -1657,5 +1666,68 @@ func TestCoordinatorCLIUpdateBatch(t *testing.T) {
 	}
 	if next, err := st.ClaimAgentInstallRequest(""); err != nil || next.ID != "" {
 		t.Fatalf("unexpected update %+v %v", next, err)
+	}
+}
+
+func TestCoordinatorSelectsModelOnContinue(t *testing.T) {
+	const initial = "gpt-6.2-sol[effort=medium]"
+	const next = "gpt-6-luna[effort=high]"
+	st := newCoordinatorStore(t)
+	if err := st.SetAgentModels("codex", []string{initial, next}); err != nil {
+		t.Fatal(err)
+	}
+	c := startCoordinator(t, st, "Game")
+	id, _, err := st.StartTask(core.StartTaskRequest{Project: "Game", OpID: "initial", Provider: "codex", Model: initial, Text: "Check"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := map[string]any{"task_id": id, "op_id": "change", "text": "Review", "model": next, "coordinator_model": "sender"}
+	if _, ok := c.tool("continue_task", args, nil); ok {
+		t.Fatal("changed active task")
+	}
+	finishRun(t, st, id, core.DispositionReport, "Ready")
+	before, err := st.TaskByID(id)
+	if err != nil || before.SessionID == "" || before.Model != initial {
+		t.Fatalf("initial task: %+v %v", before, err)
+	}
+	for _, bad := range []string{"bad model", "gemini-4-neon-high", "gpt-6-luna[effort=low]"} {
+		args["model"] = bad
+		if _, ok := c.tool("continue_task", args, nil); ok {
+			t.Fatalf("accepted %q", bad)
+		}
+	}
+	args["model"] = next
+	for _, key := range []string{"agent", "agent_computer", "computer", "access", "harness"} {
+		args[key] = "full"
+		if _, ok := c.tool("continue_task", args, nil); ok {
+			t.Fatalf("accepted %s", key)
+		}
+		delete(args, key)
+	}
+	for range 2 {
+		if result, ok := c.tool("continue_task", args, nil); !ok {
+			t.Fatalf("resume: %s", result)
+		}
+	}
+	args["model"] = initial
+	if _, ok := c.tool("continue_task", args, nil); ok {
+		t.Fatal("reused operation for a different selection")
+	}
+	delete(args, "model")
+	if _, ok := c.tool("continue_task", args, nil); ok {
+		t.Fatal("reused operation without its selection")
+	}
+	runs, err := st.NextTaskRunIntents(10)
+	if err != nil || len(runs) != 1 {
+		t.Fatalf("pending runs: %v %v", runs, err)
+	}
+	finishRun(t, st, id, core.DispositionReport, "Reviewed")
+	args["op_id"] = "keep"
+	if result, ok := c.tool("continue_task", args, nil); !ok {
+		t.Fatalf("omitted selection: %s", result)
+	}
+	after, err := st.TaskByID(id)
+	if err != nil || after.SessionID != before.SessionID || after.Provider != before.Provider || after.Model != next || after.RequestedAccess != before.RequestedAccess || after.Computer != before.Computer {
+		t.Fatalf("resumed task: %+v %v", after, err)
 	}
 }

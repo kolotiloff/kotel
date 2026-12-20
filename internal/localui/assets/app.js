@@ -6433,8 +6433,8 @@ window.kotelWindowReady=(async () => {
     return svgIcon(['M9 6l6 6-6 6']);
   }
   function activityChevron(){
-    const arrow=rightChevron();
-    arrow.setAttribute('viewBox','4 4 16 16');
+    const arrow=svgIcon(['M6.5 3l7 7-7 7']);
+    arrow.setAttribute('viewBox','0 0 20 20');
     arrow.classList.add('am-activity-chevron');
     return arrow;
   }
@@ -6476,7 +6476,15 @@ window.kotelWindowReady=(async () => {
   function commandElapsed(start,end=Date.now()){
     const seconds=Math.max(0,Math.floor((end-start)/1000));
     const minutes=Math.floor(seconds/60);
-    return (minutes?minutes+tr(' мин')+' ':'')+(seconds%60)+tr(' с');
+    return (minutes?minutes+tr(' мин').trim()+' ':'')+(seconds%60)+tr(' с').trim();
+  }
+  // Avoid flashing a counter on short checks. Use the existing clock so
+  // hidden panes catch up without scheduling a timer for each command.
+  function updateCommandTimer(timer,now){
+    const start=Number(timer.dataset.commandStart);
+    timer.hidden=now-start<5000;
+    const text=timer.hidden?'':' '+commandElapsed(start,now);
+    if(timer.textContent!==text)timer.textContent=text;
   }
   const messageAgeFormat=new Intl.RelativeTimeFormat(amLocale);
   function messageAge(sent,now){
@@ -6505,7 +6513,7 @@ window.kotelWindowReady=(async () => {
       if(now>=Number(status.dataset.hideAfter))status.hidden=true;
     }
     for(const timer of root.querySelectorAll('[data-command-start]')){
-      timer.textContent=' '+commandElapsed(Number(timer.dataset.commandStart));
+      updateCommandTimer(timer,now);
     }
     const minute=Math.floor(now/60000);
     if(minute!==lastMessageAgeMinute){
@@ -7538,8 +7546,9 @@ window.kotelWindowReady=(async () => {
           if(tools.issues)box.dataset.commandIssue='';
           heading.append(caption);
           if(start&&liveCommand&&tools.current){
-            const timer=el('span',' '+commandElapsed(start),'am-tool-timer');
+            const timer=el('span',undefined,'am-tool-timer');
             timer.dataset.commandStart=start;
+            updateCommandTimer(timer,Date.now());
             heading.append(timer);
           }
           const currentKind=liveCommand&&active===1?tools.activeKind:undefined;
@@ -11492,8 +11501,15 @@ window.kotelWindowReady=(async () => {
   // dialog shows each step (owner, 2026-11-15: a download first and the same
   // icon again after it was confusing).
   let updateRun=null,updateRunTimer=0;
-  function renderUpdateRunNotice(title,step){
+  const updateStepIcon=updateProgressIcon(),updateStepText=el('span');
+  updateStepIcon.classList.add('am-notice-icon');
+  $('update-step').append(updateStepIcon,updateStepText);
+  function renderUpdateStep(step){
+    // Keep the arrow moving across progress ticks without restarting the animation.
+    updateStepIcon.toggleAttribute('hidden',!!updateRun.error);
+    if(updateStepText.textContent!==step)updateStepText.textContent=step;
     if(!updateRun.global)return;
+    const title=$('update-title').textContent;
     const text=updateRun.error||step;
     const signature=title+'\n'+text;
     if(signature===updateRun.noticeSignature)return;
@@ -11520,8 +11536,7 @@ window.kotelWindowReady=(async () => {
     else if(state==='installing'){step=tr('Установка…');share=1;}
     else if(p&&p.total>0){share=Math.min(1,p.done/p.total);step=tr('Загрузка…')+' '+Math.floor(100*share)+'%';}
     else{step=tr('Загрузка…');share=0;}
-    $('update-step').textContent=step;
-    renderUpdateRunNotice($('update-title').textContent,step);
+    renderUpdateStep(step);
     $('update-bar-fill').style.setProperty('--am-update-share',String(share));
     inlineNotice($('update-error'),updateRun.error||'','bad');$('update-error').hidden=!updateRun.error;
     $('update-actions').hidden=!updateRun.error;
@@ -11564,8 +11579,7 @@ window.kotelWindowReady=(async () => {
     else if(r.phase==='installing'){step=tr('Установка…');share=1;}
     else if(r.total>0){share=Math.min(1,r.done/r.total);step=tr('Загрузка…')+' '+Math.floor(100*share)+'%';}
     else{step=tr('Загрузка…');share=0;}
-    $('update-step').textContent=step;
-    renderUpdateRunNotice($('update-title').textContent,step);
+    renderUpdateStep(step);
     $('update-bar-fill').style.setProperty('--am-update-share',String(share));
     inlineNotice($('update-error'),r.error||'','bad');$('update-error').hidden=!r.error;
     $('update-actions').hidden=!r.error;

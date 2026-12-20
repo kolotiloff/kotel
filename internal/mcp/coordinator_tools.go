@@ -19,7 +19,7 @@ func coordinatorTools() []map[string]any {
 	agent := map[string]any{"type": "string", "enum": []string{"claude", "codex", "grok-build", "antigravity", "cursor", "local"}, "description": "Use grok-build for Grok Build, local for a configured local agent. The legacy cursor ID is also accepted."}
 	str := func(desc string) map[string]any { return map[string]any{"type": "string", "description": desc} }
 	return []map[string]any{
-		{"name": "list_agents", "description": "List this project's computers (this one and its own network), the project folder on this one, and their agents with this project's known running and waiting counts, the model names the owner listed for them and their last known usage limit (Codex: read from its account every 10 minutes, in percent per window). Another computer also shows accepts_tasks and has_project (this project's folder) when it reported them. messenger_version is the Kotel version each computer runs (left out when an older computer did not report it); check it before reporting a problem a newer version may already fix. newest_release is the newest Kotel release this computer has downloaded, with its notes; update_available marks a computer that runs an older version.",
+		{"name": "list_agents", "description": "List this project's computers (this one and its own network), the project folder on this one, and their agents with this project's known running and waiting counts, the model names the owner listed for them and their last known usage limit (Codex: read from its account every 10 minutes, in percent per window). For paid OpenAI API models look for agent=openai on the key host. codex uses a signed-in account. local model_options map executor-specific IDs to names, runtime models and harnesses. Never infer API billing from a local ID. Another computer also shows accepts_tasks and has_project (this project's folder) when it reported them. messenger_version is the Kotel version each computer runs (left out when an older computer did not report it); check it before reporting a problem a newer version may already fix. newest_release is the newest Kotel release this computer has downloaded, with its notes; update_available marks a computer that runs an older version.",
 			"inputSchema": obj(map[string]any{})},
 		{"name": "agent_version", "description": "Check the installed CLI version of one registered Claude Code, Codex, Grok Build or Google Antigravity agent. Defaults to this computer. On another computer, waits up to 20 seconds; if waiting, pass only the returned request_id to read the reply.",
 			"inputSchema": obj(map[string]any{
@@ -67,11 +67,12 @@ func coordinatorTools() []map[string]any {
 				"text":              map[string]any{"type": "string", "minLength": 1, "maxLength": core.MaxTaskText},
 				"coordinator_model": str("optional: your current model, only if known"),
 			}, "task_id", "question_id", "op_id", "text")},
-		{"name": "continue_task", "description": "Continue a saved worker conversation on your own network after it finished, stopped, or was interrupted or blocked. The executor checks that any previous worker is gone and resumes the same session with your text. Repeating with the same op_id is safe.",
+		{"name": "continue_task", "description": "Continue a saved worker conversation on your own network after it finished, stopped, or was interrupted or blocked. The executor checks that any previous worker is gone and resumes the same session with your text. Optionally select another model of that same agent. Repeat an op_id only with identical text and selection.",
 			"inputSchema": obj(map[string]any{
 				"task_id":           str("task id"),
 				"op_id":             str("unique id of this operation"),
 				"text":              map[string]any{"type": "string", "minLength": 1, "maxLength": core.MaxTaskText},
+				"model":             map[string]any{"type": "string", "maxLength": 80, "description": "Optional worker model. Copy an exact selection, including effort, from list_agents for this task's agent and computer. Omit to keep the current model. Omit for local models, OpenAI API and agents hosted separately from the project."},
 				"coordinator_model": str("optional: your current model, only if known"),
 			}, "task_id", "op_id", "text")},
 		{"name": "archive_task", "description": "Move a finished task from this project's coordinator to the archive, keeping its conversation. Use archive_version from tasks. Personal chats are archived by their owner.",

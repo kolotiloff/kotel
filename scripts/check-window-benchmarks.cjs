@@ -538,8 +538,8 @@ const errors = [];
     await page.setViewportSize(size);
     await page.click('#local-ag-cancel');
     await page.click('#local-endpoint-close');
-    const networkGear=page.locator('#local-endpoints-roster button[data-launch-endpoint="net:pc:e"]');
-    await networkGear.click();
+    const networkGear=()=>page.locator('#local-endpoints-roster button[data-launch-endpoint="net:pc:e"]');
+    await networkGear().click();
     assert.equal(await page.inputValue('#local-ag-harness'),'kotel');
     assert.equal(await agentForm.locator('textarea,input[type=number]').count(),0);
     assert.equal(await page.locator('#local-endpoints-roster button[data-launch-endpoint="net:pc:private"]').count(),0);
@@ -585,31 +585,33 @@ const errors = [];
     assert.equal(await teamCard.locator('[role=switch]').count(),0);
     network_models.length=0;
     await refreshModels();
-    await networkGear.click();
+    await networkGear().click();
     assert.equal(await page.locator('#local-ag-enabled').isVisible(),false);
     assert.equal(await agentForm.getAttribute('data-endpoint'),'net:pc:e');
     assert.match(await page.locator('#local-ag-model-name').innerText(),/Server.*Не в сети/);
     savedAgent.disabled=true; // Older profile, preserved until explicitly re-enabled.
     await page.click('#local-ag-cancel');
     downloading=true;
-    await page.setViewportSize({width:760,height:720});
-    // Start the cross-origin restart between notice polls. WebKit reports a
-    // poll interrupted by navigation as an access-control error on the old page.
+    // Keep the existing notice check, then replace the WebView as on restart.
+    // Navigating the old page cross-origin can interrupt an unrelated server poll.
     const notices=await page.waitForResponse('http://127.0.0.1:42351/api/task-metadata-notices');
     assert.equal(notices.request().method(),'POST');
     assert.equal(notices.status(),200);
     assert.deepEqual(await notices.json(),{ok:true,result:[]});
+    await page.close();
+    page=await newWindow();
+    await page.setViewportSize({width:760,height:720});
     await open(42352);
     assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
     assert.equal(await page.evaluate(()=>window.appliedTheme),'dark');
     assert.equal(await page.inputValue('#notice-dismissal'),'automatic');
     await local();
     await page.click('.am-settings-nav [data-tab=models]');
-    await networkGear.click();
+    await networkGear().click();
     assert.equal(await page.getAttribute('#local-ag-enabled','aria-checked'),'false');
     await page.click('#local-ag-enabled');
     await page.click('#local-ag-save');
-    await agentForm.waitFor({state:'hidden'});
+    await page.locator('#local-agent-dialog').waitFor({state:'hidden'});
     assert.equal(savedAgent.disabled,false);
     await page.click('.am-settings-nav [data-tab=harness]');
     const stopTransfer=page.locator('#local-harness-list button[aria-label*="Отменить"]');
@@ -619,6 +621,14 @@ const errors = [];
       assert.ok(await icon.isVisible());
       assert.deepEqual(await icon.locator('path').evaluateAll(paths=>paths.map(n=>getComputedStyle(n).animationName)),['am-update-arrow-drop','none']);
     };
+    await checkDownload(stopTransfer);
+    const transferArrow=stopTransfer.locator('svg').first(),transferCancel=stopTransfer.locator('svg').last();
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.deepEqual(await transferArrow.locator('path').evaluateAll(paths=>paths.map(n=>getComputedStyle(n).animationName)),['none','none']);
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await stopTransfer.hover();
+    assert.ok(await transferArrow.isHidden()&&await transferCancel.isVisible());
+    await page.mouse.move(0,0);
     await checkDownload(stopTransfer);
     const original=await stopTransfer.elementHandle();
     // Refresh the full roster while the cancel button has keyboard focus.

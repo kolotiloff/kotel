@@ -101,6 +101,9 @@ func (t *Toolbox) execListFiles(ctx context.Context, raw string) ToolOutcome {
 			return nil
 		}
 		if p == target {
+			if !d.IsDir() {
+				return fmt.Errorf("expected a directory. Use read_file for a file")
+			}
 			return nil
 		}
 		name := d.Name()
@@ -122,6 +125,9 @@ func (t *Toolbox) execListFiles(ctx context.Context, raw string) ToolOutcome {
 		entries = append(entries, rel)
 		return nil
 	})
+	if path := strings.TrimSpace(in.Path); os.IsNotExist(err) && filepath.IsLocal(path) && filepath.Clean(path) != "." {
+		return ToolOutcome{Output: "Directory not found. Paths are relative to the current project. Omit path in list_files to see the project root.", IsError: true}
+	}
 	if err != nil {
 		return ToolOutcome{Output: err.Error(), IsError: true}
 	}

@@ -34,6 +34,18 @@ enum CheckMacBundleName {
         try files.moveItem(at: renamed, to: installed)
         try files.createSymbolicLink(atPath: renamed.path, withDestinationPath: "./Kotel.app")
         precondition(BundleName.migrate(installed)?.path == renamed.path)
+        // The legacy symlink is the same installation. A regular copy in
+        // another folder must not silently use the installed profile.
+        let other = parent.appendingPathComponent("review", isDirectory: true)
+        try files.createDirectory(at: other, withIntermediateDirectories: false)
+        defer { try? files.removeItem(at: other) }
+        let duplicate = other.appendingPathComponent(BundleName.current, isDirectory: true)
+        try files.copyItem(at: renamed, to: duplicate)
+        precondition(BundleName.installedAlternative(to: duplicate, in: [parent])?.path == renamed.path)
+        precondition(BundleName.installedAlternative(to: duplicate, in: [other, parent]) == nil)
+        precondition(BundleName.installedAlternative(to: installed, in: [parent]) == nil)
+        precondition(BundleName.installedAlternative(to: renamed, in: [parent, other]) == nil)
+        precondition(BundleName.installedAlternative(to: duplicate, in: []) == nil)
         print("Bundle file identity, saved bookmark, legacy path and name collision verified")
     }
 }

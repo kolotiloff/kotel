@@ -7,6 +7,23 @@ enum BundleName {
     private static let compatibilityTarget = "./Kotel.app"
     private static let identifier = "io.github.kolotiloff.agent-messenger"
 
+    // A second production bundle must not take over the installed client's
+    // profile while project integrations keep launching the installed binary.
+    static func installedAlternative(to source: URL, in directories: [URL]) -> URL? {
+        let app = source.standardizedFileURL.resolvingSymlinksInPath()
+        guard Bundle(url: app)?.bundleIdentifier == identifier else { return nil }
+        let candidates = directories.map {
+            $0.appendingPathComponent(current, isDirectory: true).standardizedFileURL.resolvingSymlinksInPath()
+        }
+        if candidates.contains(where: { $0.path == app.path }) { return nil }
+        return candidates.first { url in
+            guard let bundle = Bundle(url: url), bundle.bundleIdentifier == identifier,
+                  let executable = bundle.executableURL,
+                  FileManager.default.isExecutableFile(atPath: executable.path) else { return false }
+            return FileManager.default.isExecutableFile(atPath: url.appendingPathComponent("Contents/Resources/kotel").path)
+        }
+    }
+
     // Sparkle replaces the installed bundle at its existing path. Keep the
     // legacy path usable for managed commands and bookmarks, including later
     // Sparkle updates that replace the directory at the new path.

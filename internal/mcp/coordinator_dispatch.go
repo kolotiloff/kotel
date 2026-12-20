@@ -269,6 +269,7 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 			TaskID      string `json:"task_id"`
 			OpID        string `json:"op_id"`
 			Text        string `json:"text"`
+			Model       string `json:"model"`
 			SenderModel string `json:"coordinator_model"`
 		}
 		if err := strict(&a); err != nil {
@@ -277,10 +278,10 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 		if err := c.ownTask(a.TaskID); err != nil {
 			return nil, err
 		}
-		if err := c.store.ContinueTaskChecked(a.TaskID, a.OpID, a.Text, core.AudienceCoordinator, core.CheckWorkerGone, c.messageSender(a.SenderModel)); err != nil {
+		if err := c.store.ContinueTaskWithModel(a.TaskID, a.OpID, a.Text, a.Model, core.CheckWorkerGone, c.messageSender(a.SenderModel)); err != nil {
 			return nil, err
 		}
-		return map[string]any{"continued": true, "next": "The worker resumes its conversation; call wait for its report or question.", "waiting": c.waitingInstructions()}, nil
+		return map[string]any{"continued": true, "next": "Follow-up submitted. Call wait for the report, question or executor refusal.", "waiting": c.waitingInstructions()}, nil
 	case "archive_task":
 		var a struct {
 			TaskID  string `json:"task_id"`

@@ -279,9 +279,10 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const noticeGlyph=page.locator('#notices .am-notice-updating .am-update-progress-glyph');
     await noticeGlyph.waitFor();
     assert(await dropsIntoTray(noticeGlyph),'the notification must use the same animated download icon');
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.equal(await arrowAnimation(noticeGlyph),'none');
     releaseNoticeCheck();holdVersionCheck=null;
     await noticeGlyph.waitFor({state:'hidden'});
-    await page.emulateMedia({reducedMotion:'reduce'});
     assert.equal(await arrowAnimation(indicator),'none');
     // The requester's inbox can confirm the install while the watch and
     // presence responses still carry the old state.
@@ -467,6 +468,12 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await dialog.waitFor();
     assert(await localGlyph.isVisible()&&await download.isHidden()&&await localUpdate.isDisabled());
     assert(await dropsIntoTray(localGlyph));
+    const dialogGlyph=dialog.locator('#update-step .am-update-progress-glyph');
+    const originalGlyph=await dialogGlyph.elementHandle();
+    assert(await dropsIntoTray(dialogGlyph));
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.equal(await arrowAnimation(dialogGlyph),'none');
+    await page.emulateMedia({reducedMotion:'no-preference'});
     downloadProgress={downloading:true,version:'1.0.5-preview.108',done:32,total:100};
     const immediateReads=await page.evaluate(()=>{
       // Several native status callbacks can arrive before the first read settles.
@@ -483,6 +490,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     });
     assert(immediateReads<=1,'simultaneous callbacks started '+immediateReads+' progress reads');
     await page.getByText('Загрузка… 32%',{exact:true}).waitFor();
+    assert(await originalGlyph.isVisible(),'a progress tick must preserve the moving arrow');
     const bounds=await dialog.boundingBox();
     await page.mouse.click(bounds.x+bounds.width+10,bounds.y+10);
     assert(await dialog.isVisible(),'a backdrop click must keep the active update dialog open');
@@ -496,11 +504,13 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     });
     await page.getByText('Установка…',{exact:true}).waitFor();
     assert(await localGlyph.isVisible()&&await download.isHidden()&&await localUpdate.isDisabled());
+    assert(await dialogGlyph.isVisible());
     await page.evaluate(()=>{
       window.messengerUpdateRun({phase:'error',error:'Пакет не установлен'});
       window.messengerUpdateStatus({installedVersion:'1.0.4-preview.107',version:'1.0.5-preview.108'});
     });
     await page.getByText('Пакет не установлен',{exact:true}).waitFor();
+    assert(await dialogGlyph.isHidden());
     await page.mouse.click(bounds.x+bounds.width+10,bounds.y+10);
     await dialog.waitFor({state:'hidden'});
     assert(await download.isVisible()&&await localGlyph.isHidden()&&await localUpdate.isEnabled());
@@ -509,6 +519,10 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await dialog.waitFor();
     assert.equal(await page.evaluate(()=>window.installRequests),2);
     assert(await localUpdate.isDisabled());
+    assert(await dialogGlyph.isVisible());
+    await page.evaluate(()=>window.messengerUpdateRun({phase:'restarting'}));
+    await dialog.getByText('Перезапуск…',{exact:true}).waitFor();
+    assert(await dropsIntoTray(dialogGlyph));
     desktopSettings=true;
     await page.reload();
     await page.locator('.am-peer-card[data-peer="dev-pc"]').waitFor();

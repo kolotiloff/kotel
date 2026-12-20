@@ -1,10 +1,12 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -14,6 +16,14 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/modelcatalog"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
 )
+
+// AgentModelOption keeps the exact launch selector separate from the
+// underlying model and harness of a local binding.
+type AgentModelOption struct {
+	modelcatalog.Option
+	RuntimeModel string `json:"runtime_model,omitempty"`
+	Harness      string `json:"harness,omitempty"`
+}
 
 // AgentSummary is one agent of a computer as list_agents shows it.
 type AgentSummary struct {
@@ -27,10 +37,9 @@ type AgentSummary struct {
 	Running int `json:"running"`
 	// Waiting counts known tasks of this project waiting for an answer.
 	Waiting int `json:"waiting"`
-	// Models are the names the owner listed; for Codex and Cursor only
-	// these may be passed to start_task (T-043).
-	Models       []string              `json:"models"`
-	ModelOptions []modelcatalog.Option `json:"model_options,omitempty"`
+	// Models are exact selectors for start_task on this computer.
+	Models       []string           `json:"models"`
+	ModelOptions []AgentModelOption `json:"model_options,omitempty"`
 	// Limit is the last usage-limit state the agent reported (T-044).
 	Limit *AgentLimit `json:"limit,omitempty"`
 	// FullAccess: the owner allowed this agent any command (T-054). Only
@@ -45,7 +54,13 @@ type AgentSummary struct {
 // explain fills the notes of an agent with no models or no limit (T-093).
 func (a *AgentSummary) explain() {
 	a.AgentName = adapters.ProviderTitle(a.Agent)
-	a.ModelOptions = modelcatalog.Describe(a.Agent, a.Models)
+	for _, o := range modelcatalog.Describe(a.Agent, a.Models) {
+		a.ModelOptions = append(a.ModelOptions, AgentModelOption{Option: o})
+	}
+	if a.Agent == "openai" {
+		a.AgentName = "OpenAI API"
+		return
+	}
 	if len(a.Models) == 0 && a.Agent != "claude" {
 		a.ModelsNote = "the owner listed no models for this agent on that computer (window, agent settings): leave model out to use the agent's own default"
 	}
@@ -53,6 +68,65 @@ func (a *AgentSummary) explain() {
 		a.LimitNote = "no limit reported yet: it appears after a worker task of this agent on that computer"
 		if a.Agent == "codex" {
 			a.LimitNote = "Codex limit not checked yet on that computer: Kotel 0.80 or newer reads it from the Codex account every 10 minutes, without a model call"
+		}
+	}
+}
+
+// LocalModelBinding is the public subset shared by the paired roster
+// and this computer's local agent records.
+type LocalModelBinding struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Model   string `json:"model"`
+	Harness string `json:"harness"`
+}
+
+func (c *ComputerSummary) describeLocalBindings(tx *sql.Tx) error {
+	if !slices.ContainsFunc(c.Agents, func(a AgentSummary) bool { return a.Agent == "local" && len(a.Models) > 0 }) {
+		return nil
+	}
+	rows, err := tx.Query(`SELECT a.id,a.name,COALESCE(NULLIF(TRIM(a.model),''),e.model),a.harness
+			FROM local_agents a JOIN local_endpoints e ON e.id=a.endpoint_id WHERE a.disabled=0`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var bindings []LocalModelBinding
+	for rows.Next() {
+		var b LocalModelBinding
+		if err := rows.Scan(&b.ID, &b.Name, &b.Model, &b.Harness); err != nil {
+			return err
+		}
+		bindings = append(bindings, b)
+	}
+	c.DescribeLocalAgents(bindings)
+	return rows.Err()
+}
+
+// DescribeLocalAgents labels only an executor's existing launch selectors.
+// Never synthesize a launch choice from a host's inventory.
+func (c *ComputerSummary) DescribeLocalAgents(bindings []LocalModelBinding) {
+	for i := range c.Agents {
+		a := &c.Agents[i]
+		if a.Agent != "local" {
+			continue
+		}
+		byID := make(map[string]LocalModelBinding, len(bindings))
+		for _, b := range bindings {
+			byID[b.ID] = b
+		}
+		a.ModelOptions = nil
+		for _, selector := range a.Models {
+			id, _, err := modelcatalog.Resolve("local", selector)
+			if err != nil || id == "" {
+				continue
+			}
+			if b, ok := byID[id]; ok {
+				a.ModelOptions = append(a.ModelOptions, AgentModelOption{
+					Option:  modelcatalog.Option{Model: selector, Name: cmp.Or(b.Name, b.Model, id)},
+					Harness: cmp.Or(b.Harness, "kotel"), RuntimeModel: b.Model,
+				})
+			}
 		}
 	}
 }
@@ -208,7 +282,10 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 			a.explain()
 			c.Agents = append(c.Agents, a)
 		}
-		return rows.Err()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		return c.describeLocalBindings(tx)
 	})
 	if err != nil {
 		return nil, err
@@ -224,6 +301,7 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 		a.Agent, a.Models = "openai", apiModels[host]
 		a.DefaultHarness = defaults[host]
 		if len(a.Models) > 0 || a.Running+a.Waiting > 0 {
+			a.explain()
 			c.Agents = append(c.Agents, a)
 		}
 	}
@@ -261,7 +339,7 @@ func (s *Store) ProjectAgents(project string) (map[string]any, error) {
 		}
 		for _, a := range p.Agents {
 			models := a.Models
-			if usesCoordinatorModels(p.Version) {
+			if a.Agent != "local" && usesCoordinatorModels(p.Version) {
 				models = catalog[a.Agent]
 			}
 			if models == nil {

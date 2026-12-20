@@ -24,6 +24,7 @@ type reviewTracker struct {
 	dirtySinceEdit bool
 	ranCheckAfter  bool
 	timedOutCheck  bool
+	unknownExit    bool
 	failedChecks   map[[32]byte]struct{}
 	ranDiffAfter   bool
 	lastReminder   string
@@ -71,6 +72,7 @@ func (r *reviewTracker) ObserveTool(name, rawArgs string, outcome ToolOutcome) {
 		r.dirtySinceEdit = true
 		r.ranCheckAfter = false
 		r.timedOutCheck = false
+		r.unknownExit = false
 		clear(r.failedChecks)
 		r.lastReminder = ""
 		r.ranDiffAfter = false
@@ -86,7 +88,10 @@ func (r *reviewTracker) ObserveTool(name, rawArgs string, outcome ToolOutcome) {
 		var check, diff bool
 		var commands []string
 		timedOut := outcome.IsError && outcome.commandTimedOut()
-		if outcome.IsError && !timedOut {
+		unknownExit := outcome.commandExitUnknown()
+		if timedOut || unknownExit {
+			commands = reviewSuccessChain(interruptedCommand(a.Command))
+		} else if outcome.IsError {
 			// Keep existing failure identities even for compound commands.
 			commands = strings.Split(a.Command, "&&")
 		} else {
@@ -100,9 +105,10 @@ func (r *reviewTracker) ObserveTool(name, rawArgs string, outcome ToolOutcome) {
 		// of each failed check since the last edit. Never replay a command.
 		if r.requireTests && check {
 			// No exit code is known. A different passing check cannot settle
-			// this timeout, and repeating the command is blocked until an edit.
-			if timedOut {
-				r.timedOutCheck = true
+			// an interruption, and repeating the command is blocked until an edit.
+			if timedOut || unknownExit {
+				r.timedOutCheck = r.timedOutCheck || timedOut
+				r.unknownExit = r.unknownExit || unknownExit
 				return
 			}
 			key := sha256.Sum256([]byte(strings.TrimSpace(a.Command) + "\x00" + a.Stdin))
@@ -139,7 +145,7 @@ func (r *reviewTracker) NeedsVerification() (string, bool) {
 	if r == nil || !r.enabled || !r.dirtySinceEdit || r.remindersSent >= r.maxReminders {
 		return "", false
 	}
-	missingTests := r.requireTests && (!r.ranCheckAfter || r.timedOutCheck || len(r.failedChecks) > 0)
+	missingTests := r.requireTests && (!r.ranCheckAfter || r.timedOutCheck || r.unknownExit || len(r.failedChecks) > 0)
 	missingDiff := r.requireDiffRev && !r.ranDiffAfter
 	if !missingTests && !missingDiff {
 		return "", false
@@ -159,8 +165,15 @@ func (r *reviewTracker) NeedsVerification() (string, bool) {
 	if len(r.failedChecks) > 0 {
 		parts = append(parts, "review the failed verification after your edit, fix any regression and verify it, or report the remaining failure with evidence")
 	}
-	if r.timedOutCheck {
-		parts = append(parts, "account for the verification that timed out, check for partial effects and use a different bounded check or report the uncertainty without repeating the command")
+	if r.timedOutCheck || r.unknownExit {
+		var reasons []string
+		if r.timedOutCheck {
+			reasons = append(reasons, "timed out")
+		}
+		if r.unknownExit {
+			reasons = append(reasons, "had no confirmed exit code")
+		}
+		parts = append(parts, "account for checks that "+strings.Join(reasons, " or ")+", check for partial effects and use a different bounded check if permitted or report the uncertainty without repeating the command")
 	} else if missingTests && len(r.failedChecks) == 0 {
 		parts = append(parts, "run relevant project tests or build checks")
 	}
@@ -171,12 +184,23 @@ func (r *reviewTracker) NeedsVerification() (string, bool) {
 	}
 	r.lastReminder = request
 	r.remindersSent++
-	return fmt.Sprintf(
-		"Self-review check before finishing: you modified %s. I could not confirm all checks after the last edit. "+
-			"Please %s. If the project has no tests or the build was already failing before your edit, "+
-			"state that evidence clearly and then finish.",
-		fileList, request,
-	), true
+	prefix := fmt.Sprintf("Self-review check before finishing: you modified %s. Respect the task restrictions. ", fileList)
+	// A missing check can be intentional. An observed failure or interruption
+	// still needs to be addressed, even for an answer-only task.
+	if r.timedOutCheck || r.unknownExit || len(r.failedChecks) > 0 {
+		return prefix + "If the task requires stopping on failure, stop now without further tool calls. " +
+			"Otherwise, use only allowed tools to " + request + ". " +
+			"Disclose unresolved failures or uncertainty with evidence. Follow the requested failure format and length. " +
+			"If the previous answer already reports the failure correctly in the requested format, repeat it verbatim. Otherwise correct it without a review summary or a success claim.", true
+	}
+	return prefix + "Where allowed and available, " + request + ". " +
+		"If tests or commands are prohibited, silently review the saved edit using available evidence. " +
+		"For code, trace a supplied example if available, then a small boundary case that takes a different path. " +
+		"Derive the expected result from the request. Trace the edited code as written, tracking actual values across branches, including values that stay unchanged. " +
+		"Check each loop for progress toward termination and that partial work is accounted for exactly once. " +
+		"Only edit again for a concrete mismatch. Check the proposed fix on the same case before applying it with allowed tools, then recheck affected boundary cases. " +
+		"If the evidence supports the saved edit, leave it alone. Never claim unperformed checks passed. " +
+		"If the task is complete, return exactly the requested answer without adding a review summary. Report any unresolved failure.", true
 }
 
 // A zero exit from a shell can come from a later command even when a test

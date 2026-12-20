@@ -1514,7 +1514,7 @@ const iconSize = icon => icon.evaluate(node => {
         await actionGroup.locator(':scope > summary').click();
       }
       const timer=actionGroup.locator('.am-tool-timer');
-      assert.match((await timer.innerText()).trim(),/^1 мин \d{1,2} с$/);
+      assert.match((await timer.innerText()).trim(),/^1мин \d{1,2}с$/);
       const label=actionGroup.getByRole('status').getByText("Выполняется rg --files | rg 'RuntimePanelUtils\\.cs$'",{exact:true});
       const fontSize=locator=>locator.evaluate(node=>getComputedStyle(node).fontSize);
       const color=locator=>locator.evaluate(node=>getComputedStyle(node).color);
@@ -1851,12 +1851,18 @@ const iconSize = icon => icon.evaluate(node => {
       assert.equal(await page.locator('#update-title').innerText(), 'Обновление v0.99');
       assert(await progressGlyph.isVisible());
       assert.equal(await animation(progressGlyph.locator('path').first()),'am-update-arrow-drop');
+      const dialogGlyph=page.locator('#update-step .am-update-progress-glyph');
+      assert(await dialogGlyph.isVisible());
+      assert.equal(await animation(dialogGlyph.locator('path').first()),'am-update-arrow-drop');
+      assert.equal(await animation(dialogGlyph.locator('path').last()),'none');
       update.state = 'installing';
       await page.waitForFunction(() => document.querySelector('#update-step').textContent === 'Установка…');
       assert(await progressGlyph.isVisible());
+      assert(await dialogGlyph.isVisible());
       update.state = 'available';
       await page.locator('#update-error').waitFor({state: 'visible'});
       assert(await progressGlyph.isHidden());
+      assert(await dialogGlyph.isHidden());
       assert.equal(await page.locator('#update-error').innerText(), 'Обновление не установлено. Программа осталась прежней.');
       await page.keyboard.press('Escape');
       await page.locator('#update-dialog').waitFor({state: 'hidden'});
@@ -1867,6 +1873,8 @@ const iconSize = icon => icon.evaluate(node => {
       assert(await page.locator('#update-dialog').isVisible(), 'the update dialog closed while downloading');
       update.state = 'installed';
       await page.waitForFunction(() => document.querySelector('#update-step').textContent === 'Перезапуск…');
+      assert(await dialogGlyph.isVisible());
+      assert.equal(await animation(dialogGlyph.locator('path').first()),'am-update-arrow-drop');
       assert(await page.locator('#update-actions').isHidden(), 'buttons shown while restarting');
       assert.equal(updates.length, 2);
       if (process.env.SCREENSHOT_DIR) await page.screenshot({path: path.join(process.env.SCREENSHOT_DIR, 'update-dialog.png')});

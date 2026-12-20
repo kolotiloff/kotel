@@ -61,21 +61,31 @@ func commandKey(in commandInput) string {
 	return fmt.Sprintf("run_command\x00%q%q", in.Command, in.Stdin)
 }
 
+// Only use this for matching an interruption. A successful wrapper
+// does not prove its child succeeded.
+func interruptedCommand(command string) string {
+	// A trailing status print can mask an interrupted child. Match only a
+	// literal final command, never a status found in tool output.
+	if runtime.GOOS != "windows" {
+		for _, suffix := range []string{"\necho $?", "\necho EXIT=$?", "; echo $?", "; echo EXIT=$?"} {
+			if cmd, ok := strings.CutSuffix(command, suffix); ok && cmd != "" && !strings.HasSuffix(cmd, "\\") {
+				// A semicolon inside a comment or here-document may be data.
+				if suffix[0] == ';' && strings.ContainsAny(cmd, "#\r\n") {
+					break
+				}
+				return cmd
+			}
+		}
+	}
+	return command
+}
+
 // Interrupted commands also match a retry followed by a status print.
 func replaySignature(tc ToolCall, signature string) string {
 	if tc.Function.Name == "run_command" {
 		var in commandInput
 		if json.Unmarshal([]byte(tc.Function.Arguments), &in) == nil {
-			// A trailing status print can mask an interrupted child. Match only a
-			// literal standalone shell line, never a status found in tool output.
-			if runtime.GOOS != "windows" {
-				for _, suffix := range []string{"\necho $?", "\necho EXIT=$?"} {
-					if cmd, ok := strings.CutSuffix(in.Command, suffix); ok && cmd != "" && !strings.HasSuffix(cmd, "\\") {
-						in.Command = cmd
-						break
-					}
-				}
-			}
+			in.Command = interruptedCommand(in.Command)
 			return commandKey(in)
 		}
 	}
@@ -256,7 +266,7 @@ func buildSystemPrompt(opts RunOptions, profile EffortProfile, skillsBlock strin
 		if opts.Sink != nil {
 			b.WriteString("Follow the current task brief and project rules. ")
 		}
-		b.WriteString("Explore only the files you need, read files before editing, and verify code changes with project tests when available. ")
+		b.WriteString("Explore only the files you need and read files before editing. ")
 		if !opts.Benchmark {
 			if opts.Sink != nil {
 				b.WriteString("Finish with exactly one of report_answer, report, ask, or ask_owner, then stop. For a verified exact-format or answer-only request, send only the requested output via report_answer with just the text field, even after editing files. Otherwise use report for a concise summary with relevant changes, checks, files and up to 4 attached images. Disclose unresolved failures.\n")
@@ -268,7 +278,7 @@ func buildSystemPrompt(opts RunOptions, profile EffortProfile, skillsBlock strin
 			b.WriteString("Return your final answer as text.")
 		}
 	}
-	b.WriteString("\nFollow the requested output format exactly. Base your answer on tool results. For file changes, use the editing tools. Printing a tool call or file contents in the reply does not write a file. Verify changes before claiming success.")
+	b.WriteString("\nFollow the requested output format exactly. Base your answer on tool results. For file changes, use the editing tools. Printing a tool call or file contents in the reply does not write a file. Task restrictions take precedence over default verification advice. Verify changes using only permitted checks before claiming success.")
 	if opts.Sink != nil && !opts.Benchmark {
 		if opts.OwnerChat {
 			b.WriteString("\nDeliver the answer once. Reply directly in chat unless a report or attachments are required.")
@@ -282,16 +292,21 @@ func buildSystemPrompt(opts RunOptions, profile EffortProfile, skillsBlock strin
 		b.WriteString("\nUnless the user requests only the result, for multi-step work briefly tell the user what you are checking and share concrete findings as you go, in their language. Do not expose private reasoning. Prefer narrow searches. If a scan stops early, change the scope or method. A later user message can redirect the task.")
 	}
 	if !opts.Benchmark && !opts.Snapshot.Agent.ReadOnly && !(opts.splitWorkspace() && !opts.FullAccess) {
-		b.WriteString("\nFor computations, bound loops, check invariants and verify the result by a different method or a small hand-checkable case. If checks disagree, isolate the first difference. For exact answers, have the calculation print a single final line in the requested format after verification. Check it against the request and copy it exactly. Keep scratch work out of the answer.")
+		b.WriteString("\nFor a requested change to an existing file, first read the relevant section when permitted, unless you already have it. Use that evidence to make the smallest complete edit. Check the saved result against the request.")
+		b.WriteString("\nFor computations, bound loops, check invariants and verify the result by a different method or a small hand-checkable case. If checks disagree, isolate the first difference. When using a calculation tool for exact answers, have it print a single final line in the requested format after verification. Check it against the request and copy it exactly. Keep scratch work out of the answer.")
 	}
 	if opts.Snapshot.Agent.ReadOnly {
 		b.WriteString("\nYou are running in strict read-only mode: do not attempt to modify files or run shell commands.")
-	} else if profile.RequireDiffRev && !profile.RequireTests {
-		b.WriteString("\nBefore finishing after code changes, review git diff.")
-	} else if profile.RequireDiffRev {
-		b.WriteString("\nBefore finishing after code changes, review git diff and verify relevant tests pass. If tests were already failing before your edit, report that evidence clearly.")
-	} else if profile.RequireTests {
-		b.WriteString("\nAfter editing code, run relevant project tests before reporting.")
+	} else {
+		if profile.RequireTests || !opts.OwnerChat {
+			b.WriteString("\nAfter editing code, run relevant project tests when permitted and available.")
+		}
+		if profile.RequireDiffRev {
+			b.WriteString("\nReview git diff after code changes when permitted and available.")
+		}
+		if profile.RequireTests || profile.RequireDiffRev {
+			b.WriteString(" If tests or commands are prohibited, silently review the edit using available evidence. Never claim unperformed checks passed. Disclose unresolved failures.")
+		}
 	}
 	if extra := strings.TrimSpace(opts.Snapshot.Agent.Instructions); extra != "" {
 		b.WriteString("\n\nAgent instructions:\n")

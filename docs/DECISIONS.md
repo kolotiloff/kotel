@@ -2443,6 +2443,14 @@ Read account windows through a verified launcher with a known quota command. Sto
 
 2026-12-18. A legacy executor could handle photo generation as an ordinary tool task and lose the references. A new owner request checks the selected local model and the project computer's advertised generation capability. Use a distinct start kind so an executor downgrade cannot reinterpret a queued request. The model server can be on a different computer. When an older broker rejects the new capability, omit it while retaining unrelated readiness fields. Missing confirmation never authorizes automatic resubmission.
 
+## D-554 — Select a worker model for a coordinator follow-up (T-521)
+
+The coordinator can pass `model` to `continue_task` for the next turn of a saved conversation. The executor validates it against the original provider. The agent, computer, session and requested access stay fixed. Local tasks retain their model and harness. Omit the selection for a separate cloud agent host or a pinned OpenAI key host. A repeated operation must match the original text and selection. Finish a running turn before changing models.
+
+## D-555 — Share the update progress icon across surfaces (T-522)
+
+Retain D-565's moving arrow and stationary tray in lists and notifications. Use the same icon in the installation dialog until completion or failure. Keep it still under reduced motion. Preserve cancellation by hover or focus where supported.
+
 ## D-556 — Select the OpenAI API payer per task (T-524)
 
 2026-12-18. Keep a personal API credential in the key owner's OS credential store. The local API switch controls use of the key. A separate switch in the key settings opts new outgoing tasks into sender billing on the owner's personal network. It defaults to off, including for earlier previews with per-device grants. The selected harness defaults to the built-in harness. The executor must support it. Team grants and subscription sharing remain closed.
@@ -2506,3 +2514,23 @@ Use the existing single reconnect for native turns and buffered agent replies on
 Publish changes to confirmed agent availability as soon as the authentication probes finish. Renewing an unchanged, valid entry needs no extra announcement.
 
 Serialize each agent turn until its next expected tool result ID is recorded. Release the poll lock before sending the reply. A valid result can arrive before the broker acknowledges the previous delivery. Reject stale IDs and overlapping polls during the state transition.
+
+## D-567 — Preserve evidence of an interrupted verification (T-529)
+
+A shell that stopped without a confirmed exit code leaves a recognized check unresolved. Keep its advisory review pending across unrelated successes and unchanged writes. Reset on an actual edit. Match a literal final POSIX status print for replay protection and interrupted check recognition. Never infer a successful child exit from a wrapper or parse the printed text as proof. Preserve the raw command, input and evidence. Keep the review budget unchanged.
+
+## D-568 — Keep installed and model identities consistent (T-531)
+
+Keep the primary Mac profile with the installed production application. When that installation exists, an ordinary copy outside both Applications folders can activate it or offer to open it. Never silently fall back to the duplicate after a failed handoff. Keep dedicated previews separate and preserve the legacy name alias.
+
+For OpenAI API discovery, filter the configured Codex selectors by the model IDs available at the key host. Preserve effort variants, explicit billing and the API harness selection. Keep executable local IDs scoped to their computer and supplement them with metadata from that computer only.
+
+## D-569 — Respect the task's verification limits during self-review (T-534)
+
+Ask for tests and diff review only where available and permitted. When the task rules preclude commands, use existing evidence to review the edit and boundary cases. Honor the requested final format on success. An observed failed check, a timeout or an unknown exit still calls for disclosure if unresolved. A reminder cannot certify a file, grant permissions or enforce a command ban. Keep the existing reminder budget and independent grading.
+
+## D-570 — Check state transitions before finishing an edit (T-535)
+
+When allowed and necessary, read the relevant existing code first. In the existing bounded review, derive the expected outcome separately from tracing the saved code. Check progress and partial work across branches. Respect the task's restrictions and keep the dedicated instructions for observed failures. An exact final reply does not certify the saved files.
+
+Distinguish a finished reasoning-only response from an explicit token limit, empty response and interrupted stream. Keep the reported usage, discard partial output and never infer permission to retry. The private output-limit experiment does not set a product default.

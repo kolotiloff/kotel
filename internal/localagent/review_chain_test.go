@@ -93,3 +93,21 @@ func TestReviewRetainsTimedOutCheck(t *testing.T) {
 		t.Fatalf("unexpected reminder after edit and successful verification: %q", msg)
 	}
 }
+
+func TestReviewRetainsInterruptedWrappedCheck(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX status print")
+	}
+	for _, detail := range []string{"local:exec:-1", "local:command_timeout:30"} {
+		for _, cmd := range []string{"go test ./...; echo $?", "go test ./...\necho EXIT=$?"} {
+			r := newReviewTracker(RunOptions{}, ProfileForEffort("medium", 0, 0))
+			r.ObserveTool("edit_file", `{"path":"app.go"}`, ToolOutcome{})
+			args, _ := json.Marshal(commandInput{Command: cmd})
+			r.ObserveTool("run_command", string(args), ToolOutcome{Detail: detail, IsError: true})
+			r.ObserveTool("run_command", `{"command":"go build ./..."}`, ToolOutcome{Detail: "local:exec:0"})
+			if _, ok := r.NeedsVerification(); !ok {
+				t.Errorf("lost interrupted check %q with %s", cmd, detail)
+			}
+		}
+	}
+}

@@ -143,3 +143,65 @@ func TestRemoteContinuationSettingsRespectExecutorPolicy(t *testing.T) {
 		t.Fatalf("remote settings or executor policy not applied: %+v", task)
 	}
 }
+
+func TestCoordinatorRemoteContinuationModel(t *testing.T) {
+	p := newNetPair(t)
+	const next = "gpt-6-luna[effort=high]"
+	if err := p.b.st.SetAgentModels("codex", []string{next}); err != nil {
+		t.Fatal(err)
+	}
+	setVersion := func(v string) {
+		t.Helper()
+		if err := p.a.st.SetNetwork(testBroker, HostPeerID, []NetPeer{{ID: "dev-b", Name: "Worker", Age: 1, Version: v, Agents: []NetAgent{{Agent: "codex"}}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setVersion("1.0.17-preview.149")
+	id := p.startRemote(t, "remote", "codex", "Initial")
+	p.carry(t, true)
+	mirror := p.mirror(t, id)
+	const session = "019a0000-0000-7000-8000-0000000000b1"
+	r := p.b.launch(t, mirror.ID, session)
+	p.b.dispose(t, r, DispositionReport, "Ready")
+	if _, err := p.b.st.FinishTaskRun(r.ID, cleanExit); err != nil {
+		t.Fatal(err)
+	}
+	p.carry(t, false)
+	resume := func(op, model string) error {
+		return p.a.st.ContinueTaskWithModel(id, op, "Review", model, CheckWorkerGone, MessageSender{Agent: "claude", Model: "sender"})
+	}
+	if err := resume("old", next); !errors.Is(err, ErrRejected) {
+		t.Fatalf("unsupported executor: %v", err)
+	}
+	setVersion("1.0.43")
+	if err := resume("wrong", "other-provider"); err != nil {
+		t.Fatal(err)
+	}
+	p.carry(t, true)
+	p.carry(t, false)
+	for _, x := range []struct {
+		s  *Store
+		id string
+	}{{p.a.st, id}, {p.b.st, mirror.ID}} {
+		tk, err := x.s.TaskByID(x.id)
+		if err != nil || tk.State != "done" || tk.Model == "other-provider" {
+			t.Fatalf("refusal changed task: %+v %v", tk, err)
+		}
+	}
+	for range 2 {
+		if err := resume("change", next); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := resume("change", ""); !errors.Is(err, ErrRejected) {
+		t.Fatalf("conflicting retry: %v", err)
+	}
+	if deliveries := p.carry(t, true); len(deliveries) != 1 {
+		t.Fatalf("expected one follow-up, got %d", len(deliveries))
+	}
+	r = p.b.launch(t, mirror.ID, session)
+	after, err := p.b.st.TaskByID(mirror.ID)
+	if err != nil || after.SessionID != session || after.Model != next || after.Provider != "codex" || r.Kind != "continue" || after.RequestedAccess != mirror.RequestedAccess {
+		t.Fatalf("executor: %+v %v", after, err)
+	}
+}

@@ -1,6 +1,39 @@
 # Work log
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
+
+## 2026-12-20 — T-535 — Scheduler and review controls
+
+Codex and three parallel reviewers reproduced two scheduler defects, checked the saved files for [15 fresh trials](reports/2026-12-20-t535-harness-boundaries.md) and isolated the wording of the review on fixed drafts. D-570 keeps the review within the existing limits. No release.
+
+## 2026-12-20 — T-534 — Review restrictions and complex tasks
+
+Codex and three parallel reviewers checked the [five-way results and failure controls](reports/2026-12-20-t534-harness-review.md). D-569 updates the advice for permitted checks, stopping on failure and exact replies. All 15 primary runs are recorded, including four incomplete scheduler tasks. Only private test sessions were used. No update was published.
+
+## 2026-12-19 — T-533 — Same-model trials and review behavior
+
+Codex and three parallel reviewers checked the [five-harness comparison](reports/2026-12-19-t533-comparison.md), [verification behavior](reports/2026-12-19-t533-feedback.md) and [local connection saturation](reports/2026-12-19-t533-queues.md) on `cba7857c`. Archived all 15 supervised tasks. No production behavior or access settings changed. See [the next experiment](ROADMAP.md#resume-here).
+
+## 2026-12-19 — T-532 — Parallel roadmap checks
+
+Codex tested conditional reminders on fresh isolated Qwen tasks, regraded the saved workspaces, reproduced control traffic under synthetic stalls and sampled the connected Mac. The [roadmap](ROADMAP.md#resume-here) links the evidence and remaining conditions. No release or paid API call.
+
+## 2026-12-19 — T-531 — Installed Mac and catalog
+
+Codex restored the verified Mac application and Dock target. A fresh coordinator read reproduced the separate catalog issue on 1.0.47. The [candidate checks](reports/2026-12-19-t531-catalog-and-mac.md) cover the shared selector list, local tool metadata, duplicate launches and status mark. Publication deferred.
+
+## 2026-12-19 — T-529 and T-530 — Local verification
+
+Codex exercised the release and candidate workers on a Mac. See the [local comparison](reports/2026-12-19-t529-harness-checks.md). The interrupted check no longer ran twice. The independent grader rejected two proposed solutions without edits. Seven fresh stage 3 fixtures passed positive and negative controls. The owner then cleared PC-1. All five harnesses passed the Windows in-memory command with per-task full access. See [live pilots](reports/2026-12-19-t530-harness-trials.md) for the separate Mac file checks.
+
+## 2026-12-19 — T-528 — Roadmap integration
+
+Codex combined the pending coordinator and timer work with the installation dialog fix on the released baseline. [Stage 1 evidence](reports/2026-12-19-t528-roadmap-integration.md).
+
+## 2026-12-19 — T-527 — Kotel 1.0.47, build 348
+
+Codex published [#417](https://github.com/kolotiloff/kotel/pull/417) after all ten checks passed. Verified five native upgrade routes and downloaded and verified the five public updates from the Mac.
+
 ## 2026-12-19 — T-527 — Paired Codex delivery
 
 Codex reproduced a pre-delivery disconnect in a local transport test and extended the existing single reconnect to native turns and buffered replies. The Mac candidate passed both physical directions and a two-read task with a Windows peer on 1.0.46. During release preparation Codex reproduced and fixed the early-result conflict in [#417](https://github.com/kolotiloff/kotel/pull/417). See [verification and limits](reports/2026-12-19-t527-native-response.md).
