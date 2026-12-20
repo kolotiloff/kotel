@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-20 — T-534 — Review restrictions and complex tasks
+
+Codex and three parallel reviewers checked the [five-way results and failure controls](reports/2026-12-20-t534-harness-review.md). D-569 updates the advice for permitted checks, stopping on failure and exact replies. All 15 primary runs are recorded, including four incomplete scheduler tasks. Only private test sessions were used. No update was published.
+
 ## 2026-12-19 — T-533 — Same-model trials and review behavior
 
 Codex and three parallel reviewers checked the [five-harness comparison](reports/2026-12-19-t533-comparison.md), [verification behavior](reports/2026-12-19-t533-feedback.md) and [local connection saturation](reports/2026-12-19-t533-queues.md) on `cba7857c`. Archived all 15 supervised tasks. No production behavior or access settings changed. See [the next experiment](ROADMAP.md#resume-here).

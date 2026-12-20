@@ -2,10 +2,10 @@
 
 ## Resume here
 
-- **Current stage** — [2 of 10, improve Kotel Harness](#2-improve-kotel-harness) on `test/t-533-harness-comparison`, stacked on [#420](https://github.com/kolotiloff/kotel/pull/420). Stage 1 passed its combined checks. Stages 3–5 have independent measurements.
-- **Next action** — Follow the [review trials](reports/2026-12-19-t533-feedback.md) with tasks covering allowed and forbidden verification, failed and interrupted checks, and exact replies. Check completed edits independently. Preserve failure evidence and run the long dependent repair on a quiet machine.
+- **Current stage** — [2 of 10, improve Kotel Harness](#2-improve-kotel-harness) on `fix/t-534-harness-review`, stacked on [#421](https://github.com/kolotiloff/kotel/pull/421). Stage 1 passed its combined checks. Stages 3–5 have independent measurements.
+- **Next action** — Use the [harder comparisons](reports/2026-12-20-t534-harness-review.md) to test whether self-review catches a missed boundary condition on unseen tasks. Regrade intermediate and final versions independently. Measure extra turns against an alternating baseline on a quiet host. Keep failure evidence and exact successful replies.
 - **Deferred checks** — Stage 2 speed and autonomous completion, supervised Windows file edits, direct CLI controls, paired network measurements and sustained idle recovery checks remain open. Keep Muse planning only. The owner deferred a new release and paid API testing.
-- **Last reconciled** — 19 December 2026 against `cba7857c` and [1.0.47, build 348](https://github.com/kolotiloff/kotel/releases/tag/v1.0.47), `4db0823b`. The [Mac launch and catalog changes](reports/2026-12-19-t531-catalog-and-mac.md) are pending release.
+- **Last reconciled** — 20 December 2026 against `1f15a180` and [1.0.47, build 348](https://github.com/kolotiloff/kotel/releases/tag/v1.0.47), `4db0823b`. The [Mac launch and catalog changes](reports/2026-12-19-t531-catalog-and-mac.md) are pending release.
 
 ## Start any stage
 
@@ -72,6 +72,7 @@ Open checks | exact next action, required hardware or permission
 
 **Start here.** The [four-project comparison](reports/2026-12-17-t510-buffered-delivery.md) found 4/4 complete contracts in 76.223 s and 46 calls for Kotel versus 3/4 in 72.564 s and 32 calls for the reference. The [repeat checks](reports/2026-12-17-t510-overnight.md) already cover unchanged writes. In `internal/localagent/`, inspect `runner.go`, `review.go`, `tools.go` and `compaction.go`. The original comparison ran alongside other tests. Repeat on an idle host before drawing conclusions about small timing differences.
 
+- [x] Distinguish prohibited checks from unresolved failures in the instructions and bounded review reminder. Exercise exact replies, failures and interrupted commands. [T-534](reports/2026-12-20-t534-harness-review.md) records the limits of prompt-based review.
 - [x] Compare isolated newline feedback with the unchanged worker and trace an unwanted review turn on real file edits. See [T-533](reports/2026-12-19-t533-feedback.md).
 - [x] Reproduce a false self-check, a real defect, an interrupted child hidden by a successful wrapper and an unchanged write. Trace each extra model turn back to its cause.
 - [ ] Reduce repeated commands, redundant context and waiting. Retain evidence of failed or interrupted checks until a meaningful change or a valid result resolves it.
@@ -90,6 +91,7 @@ Open checks | exact next action, required hardware or permission
 
 **Start here.** Use [Windows controls](reports/2026-12-15-t509-windows-harnesses.md), [adapter checks](reports/2026-12-16-t515-adapters.md) and the [comparison criteria](TASKS.md#t-492-through-t-494-acceptance-criteria). Prepare clean workspaces and independent graders on the Mac. Record the actual installed versions, model, context, tools, permissions and cache state before a trial.
 
+- [x] Compare the five on cycle optimization, a three-module repair and preemptive scheduling with the same remote model. Keep incomplete runs, independent scores and command restrictions visible in [T-534](reports/2026-12-20-t534-harness-review.md).
 - [x] Compare a command and a function in supervised Windows tasks, then grade one-file and two-file repairs on the Mac with the same Windows model. [T-533](reports/2026-12-19-t533-comparison.md) separates file correctness and answer format.
 - [ ] Use Kotel Harness, Pi, Codex CLI, OpenCode and Qwen Code. Start with a read, a shell command and a project edit. Check relative paths, Windows quoting and approval handling. Compare live and reopened tool rows with the command, file, exit code and error actually observed. Keep version and timing diagnostics out of the command body.
 - [ ] Include new algorithm, bug repair, multi-file, terminal, Blender LOD and long autonomous tasks. Give each run a fresh copy with no access to previous answers. Check LOD budgets, topology, re-import and report attachments independently.

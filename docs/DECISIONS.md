@@ -2524,3 +2524,7 @@ A shell that stopped without a confirmed exit code leaves a recognized check unr
 Keep the primary Mac profile with the installed production application. When that installation exists, an ordinary copy outside both Applications folders can activate it or offer to open it. Never silently fall back to the duplicate after a failed handoff. Keep dedicated previews separate and preserve the legacy name alias.
 
 For OpenAI API discovery, filter the configured Codex selectors by the model IDs available at the key host. Preserve effort variants, explicit billing and the API harness selection. Keep executable local IDs scoped to their computer and supplement them with metadata from that computer only.
+
+## D-569 — Respect the task's verification limits during self-review (T-534)
+
+Ask for tests and diff review only where available and permitted. When the task rules preclude commands, use existing evidence to review the edit and boundary cases. Honor the requested final format on success. An observed failed check, a timeout or an unknown exit still calls for disclosure if unresolved. A reminder cannot certify a file, grant permissions or enforce a command ban. Keep the existing reminder budget and independent grading.

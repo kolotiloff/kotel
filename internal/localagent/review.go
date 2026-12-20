@@ -173,7 +173,7 @@ func (r *reviewTracker) NeedsVerification() (string, bool) {
 		if r.unknownExit {
 			reasons = append(reasons, "had no confirmed exit code")
 		}
-		parts = append(parts, "account for checks that "+strings.Join(reasons, " or ")+", check for partial effects and use a different bounded check or report the uncertainty without repeating the command")
+		parts = append(parts, "account for checks that "+strings.Join(reasons, " or ")+", check for partial effects and use a different bounded check if permitted or report the uncertainty without repeating the command")
 	} else if missingTests && len(r.failedChecks) == 0 {
 		parts = append(parts, "run relevant project tests or build checks")
 	}
@@ -184,12 +184,19 @@ func (r *reviewTracker) NeedsVerification() (string, bool) {
 	}
 	r.lastReminder = request
 	r.remindersSent++
-	return fmt.Sprintf(
-		"Self-review check before finishing: you modified %s. I could not confirm all checks after the last edit. "+
-			"Please %s. If the project has no tests or the build was already failing before your edit, "+
-			"state that evidence clearly and then finish.",
-		fileList, request,
-	), true
+	prefix := fmt.Sprintf("Self-review check before finishing: you modified %s. Respect the task restrictions. ", fileList)
+	// A missing check can be intentional. An observed failure or interruption
+	// still needs to be addressed, even for an answer-only task.
+	if r.timedOutCheck || r.unknownExit || len(r.failedChecks) > 0 {
+		return prefix + "If the task requires stopping on failure, stop now without further tool calls. " +
+			"Otherwise, use only allowed tools to " + request + ". " +
+			"Disclose unresolved failures or uncertainty with evidence. Follow the requested failure format and length. " +
+			"If the previous answer already reports the failure correctly in the requested format, repeat it verbatim. Otherwise correct it without a review summary or a success claim.", true
+	}
+	return prefix + "Where allowed and available, " + request + ". " +
+		"If the user prohibited tests or commands, silently review the edit against the requirements and boundary cases using available evidence. " +
+		"Correct any mistake with allowed tools. Never claim unperformed checks passed. " +
+		"If the task is complete, return exactly the requested answer without adding a review summary. Report any unresolved failure.", true
 }
 
 // A zero exit from a shell can come from a later command even when a test
