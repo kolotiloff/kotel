@@ -2,10 +2,10 @@
 
 ## Resume here
 
-- **Current stage** — [1 of 10, finish pending fixes](#1-finish-pending-fixes).
-- **Next action** — Check the latest head of [#412](https://github.com/kolotiloff/kotel/pull/412) and reproduce the Whisper download assertion in `scripts/check-window-dictation.cjs` if still failing. This can run on MacBook.
-- **Deferred checks** — Native PC-1 trials wait until the coordinator releases the machine. Recheck availability before scheduling them.
-- **Last reconciled** — 18 December 2026 against [1.0.44, build 345](https://github.com/kolotiloff/kotel/releases/tag/v1.0.44). The main engineering goal is to match the fastest correct harness on each task while preserving independent quality checks.
+- **Current stage** — [1 of 10, finish pending fixes](#1-finish-pending-fixes). Integration branch `feat/t-528-roadmap-integration`.
+- **Next action** — Verify hosted platform results on the combined T-528 head. Continue [stage 2](#2-improve-kotel-harness) independently from the same released baseline.
+- **Deferred checks** — Confirm PC-1 availability before any new trials. Muse remains planning only. Publishing a release does not imply installation on any owner device.
+- **Last reconciled** — 19 December 2026 against [1.0.47, build 348](https://github.com/kolotiloff/kotel/releases/tag/v1.0.47), `4db0823b`. The goal is to match the fastest correct harness on each task while preserving independent quality checks.
 
 ## Start any stage
 
@@ -25,7 +25,7 @@ A stage can start against the published baseline even when an earlier change is 
 
 | Stage | Starting point | What needs a free machine |
 | --- | --- | --- |
-| [1. Finish pending fixes](#1-finish-pending-fixes) | Two open PRs | Local checks and hosted runners suffice |
+| [1. Finish pending fixes](#1-finish-pending-fixes) | [T-528 combined checks](reports/2026-12-19-t528-roadmap-integration.md) | Local checks and hosted runners suffice |
 | [2. Improve Kotel Harness](#2-improve-kotel-harness) | Repeat guards shipped, timing target open | Local exercises first |
 | [3. Compare five harnesses](#3-compare-five-harnesses) | Previous Windows measurements | Native trials on PC-1 |
 | [4. Network and queues](#4-network-and-queues) | Local stress tests passed | Paired measurements on MacBook and PC-1 |
@@ -53,11 +53,11 @@ Open checks | exact next action, required hardware or permission
 
 > Run stage 1 of docs/ROADMAP.md only (T-521, T-522). Verify the two PRs, repair the update animation check and test the combined changes locally. Report both revisions and outstanding checks. Keep PC-1 free.
 
-**Start here.** [#411](https://github.com/kolotiloff/kotel/pull/411) at `e280c6fe` passed its [hosted checks](https://github.com/kolotiloff/kotel/actions/runs/50241605454). [#412](https://github.com/kolotiloff/kotel/pull/412) at `652557ee` failed the [dictation scenario](https://github.com/kolotiloff/kotel/actions/runs/50272227211) in both browsers. Check the latest heads before editing. Use the PR branches if the code is absent from main.
+**Integration.** [#411](https://github.com/kolotiloff/kotel/pull/411) at `e280c6fe` and [#412](https://github.com/kolotiloff/kotel/pull/412) at `652557ee` predate the API routing changes and the moving arrow shipped in 1.0.46. Use the [combined verification](reports/2026-12-19-t528-roadmap-integration.md) to avoid applying the old patches twice.
 
-- [ ] Reproduce the Whisper Tiny download in `scripts/check-window-dictation.cjs`. Check the active arrow with motion enabled, a stationary arrow with reduced motion and the cancel control on hover. Keep available updates stationary.
-- [ ] Check the same progress states in computer rows, notifications, the install dialog and Harness settings. Exercise failure, retry and restart. Check vertical alignment of the icon, label, timer and chevron. Verify compact labels at 5, 20 and 80 seconds and hidden counters before five seconds.
-- [ ] Exercise coordinator `continue_task` with and without `model`. Verify the same conversation, agent, computer and access. Reject a live switch, a different provider, a pinned local model change and conflicting retries. Confirm a repeated identical request starts one follow-up.
+- [x] Reproduce the Whisper Tiny download in `scripts/check-window-dictation.cjs`. Check the active arrow with motion enabled, a stationary arrow with reduced motion and the cancel control on hover. Keep available updates stationary.
+- [x] Check the same progress states in computer rows, notifications, the install dialog and Harness settings. Exercise failure, retry and restart. Check vertical alignment of the icon, label, timer and chevron. Verify compact labels at 5, 20 and 80 seconds and hidden counters before five seconds.
+- [x] Exercise coordinator `continue_task` with and without `model`. Verify the same conversation, agent, computer and access. Reject a live switch, a different provider, a pinned local model change and conflicting retries. Confirm a repeated identical request starts one follow-up.
 - [ ] Combine the reviewed changes on a test branch. Resolve overlapping task and handoff entries. Run `bash scripts/check-window.sh` and `bash scripts/check.sh`. Recheck hosted jobs including the cancelled Mac job.
 
 **Done when** the combined revision passes both browser engines and the platform checks, and the continuation and update cases above have recorded results.

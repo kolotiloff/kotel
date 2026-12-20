@@ -67,11 +67,12 @@ func coordinatorTools() []map[string]any {
 				"text":              map[string]any{"type": "string", "minLength": 1, "maxLength": core.MaxTaskText},
 				"coordinator_model": str("optional: your current model, only if known"),
 			}, "task_id", "question_id", "op_id", "text")},
-		{"name": "continue_task", "description": "Continue a saved worker conversation on your own network after it finished, stopped, or was interrupted or blocked. The executor checks that any previous worker is gone and resumes the same session with your text. Repeating with the same op_id is safe.",
+		{"name": "continue_task", "description": "Continue a saved worker conversation on your own network after it finished, stopped, or was interrupted or blocked. The executor checks that any previous worker is gone and resumes the same session with your text. Optionally select another model of that same agent. Repeat an op_id only with identical text and selection.",
 			"inputSchema": obj(map[string]any{
 				"task_id":           str("task id"),
 				"op_id":             str("unique id of this operation"),
 				"text":              map[string]any{"type": "string", "minLength": 1, "maxLength": core.MaxTaskText},
+				"model":             map[string]any{"type": "string", "maxLength": 80, "description": "Optional worker model. Copy an exact selection, including effort, from list_agents for this task's agent and computer. Omit to keep the current model. Omit for local models, OpenAI API and agents hosted separately from the project."},
 				"coordinator_model": str("optional: your current model, only if known"),
 			}, "task_id", "op_id", "text")},
 		{"name": "archive_task", "description": "Move a finished task from this project's coordinator to the archive, keeping its conversation. Use archive_version from tasks. Personal chats are archived by their owner.",

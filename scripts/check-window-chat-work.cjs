@@ -228,10 +228,10 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.deepEqual(await icons(groups.first()),[readIcon,folderIcon,
       'M4.4 10.2a5.9 5.9 0 1 0 11.8 0a5.9 5.9 0 1 0 -11.8 0Z M14.8 14.5l4.6 4.4',
       readIcon]);
-    await commandGroup.getByText('Думал 2 с',{exact:true}).waitFor();
+    await commandGroup.getByText('Думал 2с',{exact:true}).waitFor();
     assert.equal(await commandGroup.locator('.am-tool-group-steps').getByText('Ожидание события',{exact:true}).count(),2);
     await commandGroup.locator(':scope > summary').click();
-    assert.equal(await thread.getByText('Думал 2 с',{exact:true}).isVisible(),false);
+    assert.equal(await thread.getByText('Думал 2с',{exact:true}).isVisible(),false);
     items.push(finish('first','',10),finish('second','failed',11),plan('completed',12),
       item('text',12,{title:'commentary',text:'Checking the remaining tools.'}),
       ...[
@@ -296,7 +296,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await failedGroupSummary.textContent(),'1 команда, запуск тестов, ожидание события, 1 ошибка');
     await page.reload();
     await thread.getByText('Both commands finished.',{exact:true}).waitFor();
-    assert.match(await summary.innerText(),/^Ход работы \d+ с$/);
+    assert.match(await summary.innerText(),/^Ход работы \d+с$/);
     assert.equal(await history.evaluate(details=>details.open),false);
     assert.equal(await history.getByText('Проверить два шага',{exact:true}).count(),0);
     assert.equal(preferenceWrites.some(entry=>entry.key==='kotel-chat-work-display'),false);
@@ -335,15 +335,16 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
         const gap=parseFloat(getComputedStyle(node).getPropertyValue('--am-space-1'));
         const bounds=selector=>node.querySelector(selector)?.getBoundingClientRect();
         const label=bounds('.am-activity-caption'),timer=bounds('.am-tool-timer');
-        const arrow=bounds('.am-activity-chevron');
+        const arrow=bounds('.am-activity-chevron'),glyph=bounds('.am-activity-glyph');
         const center=box=>box.top+box.height/2;
         return {
-          centered:Math.abs(center(arrow)-center(label))<1,
+          centered:[glyph,arrow,timer].filter(Boolean).every(box=>Math.abs(center(box)-center(label))<1),
+          iconHeight:arrow.height===glyph.height,
           timerGap:!timer||Math.abs(timer.left-label.right-gap)<1,
           arrowGap:Math.abs(arrow.left-(timer||label).right-gap)<1,
         };
       });
-      assert.deepEqual(layout,{centered:true,timerGap:true,arrowGap:true});
+      assert.deepEqual(layout,{centered:true,iconHeight:true,timerGap:true,arrowGap:true});
     }
     for(const width of [1100,600]){
       await page.setViewportSize({width,height:760});
@@ -375,6 +376,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const expandedCommand=runningRow.locator('..').locator('.am-tool > summary');
     await expandedCommand.press('Enter');
     assert.equal(await expandedCommand.locator('..').locator('pre').textContent(),command);
+    assert.match(await runningRow.locator('.am-tool-timer').innerText(),/^\s*(?:\d+мин )?\d+с$/);
     // An earlier command can outlive several commands after a progress message.
     chatFeed.items.push(item('text',8,{title:'commentary',text:'Continuing the audit.'}),
       item('command_start',10,{title:'quick',text:'go version'}));
@@ -397,6 +399,39 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.evaluate(()=>window.messengerRefresh());
     await timer.waitFor({state:'detached'});
     assert.equal(await earlierRun.count(),0);
+
+    // A burst of short shell checks leaves no counters in the history.
+    const checks=Array.from({length:17},(_,i)=>[
+      openCommand('check'+i,'echo '+i,''),finish('check'+i,'',6),
+    ]).flat();
+    const tick=await page.evaluate(()=>Date.now());
+    chatFeed={task:{...task,agent:'cursor',remote:undefined,state:'running',finished_at:undefined,updated_at:at(13)},items:[
+      items[0],...checks,item('text',8,{title:'commentary',text:'Checking again.'}),
+      {...openCommand('last','git status',''),at:new Date(tick).toISOString()},
+    ]};
+    const doneRow=thread.locator('summary.am-tool-group-label').filter({hasText:'Выполнено 17 команд'});
+    await page.evaluate(start=>{window.originalNow=Date.now;Date.now=()=>start+4999;},tick);
+    try{
+      await page.evaluate(()=>window.messengerRefresh());
+      await doneRow.waitFor();
+      await checkDisclosure(doneRow);
+      await thread.getByText('Выполняется git status',{exact:true}).waitFor();
+      assert.equal(await timer.count(),1);
+      assert.equal(await timer.isVisible(),false);
+      for(const [seconds,label] of [[5,'5с'],[20,'20с'],[80,'1мин 20с']]){
+        await page.evaluate(now=>{Date.now=()=>now;},tick+seconds*1000);
+        await timer.filter({hasText:label}).waitFor();
+        assert.equal((await timer.innerText()).trim(),label);
+        await checkDisclosure(thread.locator('summary.am-tool-group-label:has(.am-tool-timer)'));
+      }
+    }finally{
+      await page.evaluate(()=>{Date.now=window.originalNow;delete window.originalNow;});
+    }
+    chatFeed.items.push(finish('last','',14));
+    chatFeed.task.updated_at=at(14);
+    await page.evaluate(()=>window.messengerRefresh());
+    await timer.waitFor({state:'detached'});
+    await doneRow.waitFor();
 
     // A remote built-in search updates the original row. No file bodies, raw
     // tool names or working-directory dots are needed for its disclosure.

@@ -172,6 +172,22 @@ func TestAgentHostRemoteProject(t *testing.T) {
 	if _, err := p.b.st.ReadTask(run.ID, "wrong", true); err == nil {
 		t.Fatal("attachment accessible outside run")
 	}
+	p.b.dispose(t, run, DispositionReport, "Done")
+	_, err = p.b.st.FinishTaskRun(run.ID, cleanExit)
+	must(err)
+	p.carry(t, false)
+	if err := p.a.st.ContinueTaskWithModel(id, "switch", "Next", "gpt-6-luna[effort=high]", CheckWorkerGone); !errors.Is(err, ErrRejected) {
+		t.Fatalf("changed a remote agent binding: %v", err)
+	}
+	for range 2 {
+		must(p.a.st.ContinueTaskWithModel(id, "keep", "Next", "", CheckWorkerGone))
+	}
+	p.carry(t, true)
+	resumed, err := p.b.st.TaskByID(mirror.ID)
+	must(err)
+	if resumed.AgentHost() != a.ID || resumed.Model != model || resumed.SessionID != "local-split" || resumed.State != "running" {
+		t.Fatal("lost remote agent on continuation", resumed)
+	}
 }
 
 func TestAgentHostWorkspacePolicyAtLaunch(t *testing.T) {

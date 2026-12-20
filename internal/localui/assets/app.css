@@ -596,8 +596,9 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 /* Keep the button centered in the compact header without making the row taller. */
 #am-concept.am-task-sidebar-preview .am-card-update:has(> button.am-update-icon) { height:var(--am-computer-update-size); align-items:center; }
 #am-concept button.am-update-icon:disabled { opacity:.6; cursor:default; }
-#am-concept :is(#app-update-button,.am-local-update-copy):not(.am-update-active) > .am-update-progress-glyph,
-#am-concept :is(#app-update-button,.am-local-update-copy).am-update-active > svg:first-child { display:none; }
+#am-concept #app-update-button:not(.am-update-active) > .am-update-progress-glyph,
+#am-concept #app-update-button.am-update-active > svg:first-child { display:none; }
+#am-concept #update-step { display:flex; align-items:center; gap:var(--am-gap-control); }
 #am-concept button.am-update-icon.am-update-active:disabled { opacity:1; }
 #am-concept .am-update-icon.am-update-wait { flex-shrink:0; width:22px; height:22px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; background:transparent; color:var(--am-muted); cursor:default; }
 #am-concept .am-update-progress-glyph { color:var(--am-muted); }
@@ -809,13 +810,13 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept :is(.am-tool-group,.am-file-changes-more) > summary { cursor:pointer; list-style:none; }
 /* Disclosure chevron after the text: right when closed, down when open (owner, 2026-11-12). */
 #am-concept :is(.am-tool,.am-tool-group,.am-file-changes-more) > summary::-webkit-details-marker { display:none; }
-#am-concept .am-activity-chevron { flex:none; width:var(--am-space-3); height:var(--am-space-3); fill:none; stroke:currentColor; stroke-width:var(--am-action-icon-stroke); stroke-linecap:round; stroke-linejoin:round; transition:transform .15s; }
+#am-concept .am-activity-chevron { flex:none; width:var(--am-chat-activity-icon-size); height:var(--am-chat-activity-icon-size); fill:none; stroke:currentColor; stroke-width:var(--am-action-icon-stroke); stroke-linecap:round; stroke-linejoin:round; transition:transform .15s; }
 #am-concept details[open] > summary > .am-activity-chevron { transform:rotate(90deg); }
 #am-concept :is(.am-tool,.am-tool-group,.am-file-changes-more) > summary:is(:hover,:focus-visible) { color:var(--am-text); }
 #am-concept :is(.am-tool,.am-tool-group) > summary > .am-activity-glyph { color:var(--am-muted); }
 #am-concept .am-tool-group-steps { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--am-space-1); margin-block-start:var(--am-gap-control); margin-inline-start:calc(var(--am-chat-activity-icon-size) / 2); padding-inline-start:var(--am-gap-content); border-inline-start:1px solid var(--am-line); }
 #am-concept .am-tool-group-steps > :is(.am-tool,.am-thought-summary) { margin-block:0; padding-block:var(--am-space-1); }
-#am-concept .am-tool-group-title { color:var(--am-muted); }
+#am-concept .am-tool-group-title { display:flex; align-items:baseline; min-width:0; color:var(--am-muted); }
 #am-concept .am-work-history-steps { margin-block-start:var(--am-gap-content); color:var(--am-text); }
 #am-concept .am-work-history-steps > :is(.am-rich,.am-chat-status):not(:first-child) { margin-block-start:var(--am-gap-content); }
 #am-concept .am-turn-progress { display:flex; align-items:center; gap:var(--am-gap-control); min-block-size:1lh; }
@@ -830,8 +831,8 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
   }
 }
 @keyframes am-activity-sweep { to { background-position:0 0; } }
-#am-concept :is(.am-action-label,.am-tool-group-label,.am-tool-group-title,.am-work-history > summary) { display:flex; align-items:center; min-width:0; }
-#am-concept .am-tool-timer { margin-inline-start:var(--am-space-1); color:var(--am-muted); font-variant-numeric:tabular-nums; }
+#am-concept :is(.am-action-label,.am-tool-group-label,.am-work-history > summary) { display:flex; align-items:center; min-width:0; }
+#am-concept .am-tool-timer { margin-inline-start:var(--am-space-1); color:var(--am-muted); }
 #am-concept :is(.am-activity-chevron,.am-action-label > .am-bad-text) { margin-inline-start:var(--am-space-1); }
 #am-concept :is(.am-activity-caption,.am-turn-phase,.am-action-label > .am-bad-text) { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #am-concept .am-tool-group-title > .am-tool-timer { flex:none; white-space:nowrap; }

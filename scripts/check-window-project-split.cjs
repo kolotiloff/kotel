@@ -723,7 +723,7 @@ if (require.main === module) (async()=>{
     assert.equal(await personalThread.getByText('Задача завершена',{exact:true}).count(),0);
     const history=personalThread.locator('details.am-work-history');
     const summary=history.locator(':scope > summary');
-    await summary.getByText('Ход работы 12 с',{exact:true}).waitFor();
+    await summary.getByText('Ход работы 12с',{exact:true}).waitFor();
     assert.equal(await history.getAttribute('open'),null);
     assert.equal(await personalThread.getByText('Итоговый ответ',{exact:true}).count(),1);
     assert.equal(await history.getByText('Запущу тесты интерфейса.').isVisible(),false);
@@ -735,7 +735,7 @@ if (require.main === module) (async()=>{
     await thoughtSummary.waitFor();
     assert.equal(await thoughtSummary.evaluate(node=>getComputedStyle(node).marginBlockStart),'8px');
     assert.deepEqual(await history.locator('.am-work-history-steps > *').allTextContents(),[
-      'Первый фрагмент готов','Думал 3 с Сверены входные данные.','Запущу тесты интерфейса.','Выполнено go test ./internal/localuiЗапустить тестыgo test ./internal/localui',
+      'Первый фрагмент готов','Думал 3с Сверены входные данные.','Запущу тесты интерфейса.','Выполнено go test ./internal/localuiЗапустить тестыgo test ./internal/localui',
     ]);
     await history.locator('.am-tool-group > summary').click();
     await history.getByText('Запустить тесты',{exact:true}).click();
@@ -771,7 +771,7 @@ if (require.main === module) (async()=>{
     );
     personal={...personal,updated_at:atSecond(24),finished_at:atSecond(24),active_duration_ms:16000};
     await personalPage.evaluate(()=>window.messengerRefresh());
-    const secondSummary=history.locator(':scope > summary').getByText('Ход работы 4 с',{exact:true});
+    const secondSummary=history.locator(':scope > summary').getByText('Ход работы 4с',{exact:true});
     await secondSummary.waitFor();
     await personalThread.getByText('Повторная проверка готова.',{exact:true}).waitFor();
     assert.equal(await history.count(),2);

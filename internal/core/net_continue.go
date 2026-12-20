@@ -66,6 +66,9 @@ func continueRemoteTask(machine, tx *sql.Tx, task string, remote netLink, opID, 
 	if err != nil {
 		return err
 	}
+	if err := options.checkBinding(t); err != nil {
+		return err
+	}
 	if t.archiveState == archiveRemoved || (t.archiveState == archiveStored && sender.Agent != AudienceOwner) {
 		return fmt.Errorf("%w: продолжить можно после восстановления задачи из архива", ErrRejected)
 	}

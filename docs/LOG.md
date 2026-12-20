@@ -1,6 +1,15 @@
 # Work log
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
+
+## 2026-12-19 — T-528 — Roadmap integration
+
+Codex combined the pending coordinator and timer work with the installation dialog fix on the released baseline. [Stage 1 evidence](reports/2026-12-19-t528-roadmap-integration.md).
+
+## 2026-12-19 — T-527 — Kotel 1.0.47, build 348
+
+Codex published [#417](https://github.com/kolotiloff/kotel/pull/417) after all ten checks passed. Verified five native upgrade routes and downloaded and verified the five public updates from the Mac.
+
 ## 2026-12-19 — T-527 — Paired Codex delivery
 
 Codex reproduced a pre-delivery disconnect in a local transport test and extended the existing single reconnect to native turns and buffered replies. The Mac candidate passed both physical directions and a two-read task with a Windows peer on 1.0.46. During release preparation Codex reproduced and fixed the early-result conflict in [#417](https://github.com/kolotiloff/kotel/pull/417). See [verification and limits](reports/2026-12-19-t527-native-response.md).

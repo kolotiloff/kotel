@@ -2443,6 +2443,14 @@ Read account windows through a verified launcher with a known quota command. Sto
 
 2026-12-18. A legacy executor could handle photo generation as an ordinary tool task and lose the references. A new owner request checks the selected local model and the project computer's advertised generation capability. Use a distinct start kind so an executor downgrade cannot reinterpret a queued request. The model server can be on a different computer. When an older broker rejects the new capability, omit it while retaining unrelated readiness fields. Missing confirmation never authorizes automatic resubmission.
 
+## D-554 — Select a worker model for a coordinator follow-up (T-521)
+
+The coordinator can pass `model` to `continue_task` for the next turn of a saved conversation. The executor validates it against the original provider. The agent, computer, session and requested access stay fixed. Local tasks retain their model and harness. Omit the selection for a separate cloud agent host or a pinned OpenAI key host. A repeated operation must match the original text and selection. Finish a running turn before changing models.
+
+## D-555 — Share the update progress icon across surfaces (T-522)
+
+Retain D-565's moving arrow and stationary tray in lists and notifications. Use the same icon in the installation dialog until completion or failure. Keep it still under reduced motion. Preserve cancellation by hover or focus where supported.
+
 ## D-556 — Select the OpenAI API payer per task (T-524)
 
 2026-12-18. Keep a personal API credential in the key owner's OS credential store. The local API switch controls use of the key. A separate switch in the key settings opts new outgoing tasks into sender billing on the owner's personal network. It defaults to off, including for earlier previews with per-device grants. The selected harness defaults to the built-in harness. The executor must support it. Team grants and subscription sharing remain closed.
