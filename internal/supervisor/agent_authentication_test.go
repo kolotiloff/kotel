@@ -65,3 +65,29 @@ esac
 		t.Fatal("replacement inherited stale login")
 	}
 }
+
+func TestAgentAuthenticationPresenceChanges(t *testing.T) {
+	var c agentAuthenticationCache
+	now := time.Now()
+	checks := func(version string, expiry time.Time) map[string]agentAuthentication {
+		return map[string]agentAuthentication{"codex": {version: version, expires: expiry}}
+	}
+	if !c.replace(checks("1", now.Add(time.Minute)), now) {
+		t.Fatal("missing first login notification")
+	}
+	if c.replace(checks("1", now.Add(2*time.Minute)), now) {
+		t.Fatal("renewal should not publish unchanged credentials")
+	}
+	if c.replace(checks("1", now.Add(3*time.Minute)), now.Add(90*time.Second)) {
+		t.Fatal("renewal did not retain the new expiry")
+	}
+	if !c.replace(checks("2", now.Add(4*time.Minute)), now) {
+		t.Fatal("version change can affect remote capabilities")
+	}
+	if !c.replace(checks("2", now.Add(6*time.Minute)), now.Add(5*time.Minute)) {
+		t.Fatal("recovery after expiry was not published")
+	}
+	if !c.replace(nil, now) || c.replace(nil, now) {
+		t.Fatal("expected one sign-out notification")
+	}
+}

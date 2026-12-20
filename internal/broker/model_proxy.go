@@ -551,7 +551,9 @@ func (s *Service) StreamModelProxyReply(ctx context.Context, n Network, requestI
 	if status > 0 {
 		req.Header.Set("X-Model-Status", strconv.Itoa(status))
 	}
-	resp, err := pinnedStreamClient(c.Fingerprint).Do(req)
+	// The caller is already waiting for this request ID. A buffered agent
+	// reply can reconnect before delivery. Never rewind a live model stream.
+	resp, err := s.sendModelRequest(pinnedStreamClient(c.Fingerprint), c, req)
 	if err != nil {
 		return err
 	}
@@ -640,7 +642,8 @@ func (s *Service) DoModelProxy(ctx context.Context, n Network, peer, endpointID,
 	}
 	route := strings.TrimPrefix(sub, "v1/")
 	discovery := method == http.MethodGet && route == "models"
-	if !inference && !discovery {
+	nativeTurn := method == http.MethodPost && subpath == "/agent/turn"
+	if !inference && !discovery && !nativeTurn {
 		return client.Do(req)
 	}
 	return s.sendModelRequest(client, c, req)

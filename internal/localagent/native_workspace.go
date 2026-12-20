@@ -63,7 +63,14 @@ func nativeExchange(ctx context.Context, ep EndpointConfig, exchange NativeExcha
 	client := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Do(req)
 	if err != nil {
-		return reply, err
+		// A url.Error would put the private loopback route in task history.
+		if ctx.Err() == context.Canceled {
+			return reply, context.Canceled
+		}
+		if errors.Is(err, context.DeadlineExceeded) {
+			return reply, fmt.Errorf("Компьютер агента не ответил вовремя: %w", context.DeadlineExceeded)
+		}
+		return reply, errors.New("Соединение с компьютером агента прервано")
 	}
 	defer resp.Body.Close()
 	// Never surface a remote response body, URL or session ID in task history.

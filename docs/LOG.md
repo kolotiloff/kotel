@@ -1,6 +1,9 @@
 # Work log
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
+## 2026-12-19 — T-527 — Paired Codex delivery
+
+Codex reproduced a pre-delivery disconnect in a local transport test and extended the existing single reconnect to native turns and buffered replies. The Mac candidate passed both physical directions and a two-read task with a Windows peer on 1.0.46. See [verification and limits](reports/2026-12-19-t527-native-response.md).
 
 ## 2026-12-19 — T-525 — Paired agent audit and download feedback
 
