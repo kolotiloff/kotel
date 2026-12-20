@@ -23,3 +23,9 @@ All three tasks finished with the expected editor version. Each read produced ex
 ## Regression coverage
 
 The transport tests count connections and HTTP deliveries. A single dropped greeting permits one successful delivery. A second dropped greeting ends the attempt. A lost acknowledgement or a non-rewindable body never causes a replay. Separate checks cover private error details and changes to the confirmed agent roster.
+
+## Release follow-up
+
+The [macOS Antigravity fixture](https://github.com/kolotiloff/kotel/actions/runs/50509802620/job/155851340156) returned HTTP 409. A paired regression test held the first reply open while submitting its tool result. The host still held the poll lock until the broker acknowledged delivery. This reproduced HTTP 409 before the fix.
+
+The host now records the next expected tool result and unlocks before sending. The test accepts the matching result, rejects a duplicate after advancing to the next tool, and verifies the final reply. Three consecutive runs passed locally under the race detector. The physical timings above predate this additional change.

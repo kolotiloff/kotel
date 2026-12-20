@@ -2504,3 +2504,5 @@ A muted moving arrow distinguishes active transfers from available updates. Resp
 Use the existing single reconnect for native turns and buffered agent replies only when TLS closed before the client acquired a connection. Keep the request deadline and recheck membership. Never replay an uncertain delivery, a live stream or a project action. Keep private proxy addresses out of task errors.
 
 Publish changes to confirmed agent availability as soon as the authentication probes finish. Renewing an unchanged, valid entry needs no extra announcement.
+
+Serialize each agent turn until its next expected tool result ID is recorded. Release the poll lock before sending the reply. A valid result can arrive before the broker acknowledges the previous delivery. Reject stale IDs and overlapping polls during the state transition.

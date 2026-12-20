@@ -2,6 +2,8 @@ package supervisor
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -157,5 +159,79 @@ func TestNetworkOnlyPresence(t *testing.T) {
 	must(err)
 	if len(presence.LocalAgents) > 0 {
 		t.Fatal("paused worker offered a network model")
+	}
+}
+
+// The project can read a complete call before the broker acknowledges it
+// to the host. Hold the first response open to force that ordering.
+func TestNativeResultBeforeAcknowledgement(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX CLI fixture")
+	}
+	t.Setenv("HOME", t.TempDir())
+	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
+	defer cancel()
+	project, host := pairedModelComputers(t, ctx)
+	const provider = "antigravity"
+	model := fixtureWorkspaceHost(t, host, provider, strings.ReplaceAll(nativeScript, "PROVIDER", provider))
+	if err := host.store.SetShareWorkspaceAgent(provider, true); err != nil {
+		t.Fatal(err)
+	}
+	host.server.ReportPresence(ctx)
+	project.server.ReportPresence(ctx)
+	n, _ := project.server.Network()
+	hn, _ := host.server.Network()
+	done := make(chan struct{})
+	go func() { defer close(done); host.runModelProxyHost(ctx) }()
+	defer func() { cancel(); <-done; host.bg.Wait() }()
+	const id = "1234567890abcdef1234567890abcdef"
+	turn := func(req localagent.NativeExchange, status int) localagent.NativeReply {
+		t.Helper()
+		req.Session = id
+		body, err := json.Marshal(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := project.server.DoModelProxy(ctx, n, hn.Self, localagent.NativeEndpoint(provider, n.BrokerID), http.MethodPost, localagent.NativeTurnPath, body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { resp.Body.Close() })
+		if resp.StatusCode != status {
+			t.Fatalf("turn status %d, want %d", resp.StatusCode, status)
+		}
+		var reply localagent.NativeReply
+		if status == http.StatusConflict {
+			var problem struct{ Error struct{ Message string } }
+			if err := json.NewDecoder(resp.Body).Decode(&problem); err != nil || problem.Error.Message != "Неожиданный ответ инструмента" {
+				t.Fatalf("unexpected conflict: %v %v", problem, err)
+			}
+			return reply
+		}
+		if err := json.NewDecoder(resp.Body).Decode(&reply); err != nil {
+			t.Fatal(err)
+		}
+		return reply
+	}
+	tools := localagent.NewToolbox("", false, false, false, nil, time.Minute).Definitions()
+	var defs []localagent.ToolDef
+	for _, d := range tools {
+		if d.Function.Name == "read_file" || d.Function.Name == "write_file" {
+			defs = append(defs, d)
+		}
+	}
+	first := turn(localagent.NativeExchange{Model: model, Brief: "inspect", Tools: defs}, http.StatusOK)
+	if first.Call == nil || first.Call.Function.Name != "read_file" {
+		t.Fatal("expected read")
+	}
+	result := localagent.NativeExchange{ResultID: first.Call.ID, Output: "original"}
+	second := turn(result, http.StatusOK)
+	if second.Call == nil || second.Call.Function.Name != "write_file" {
+		t.Fatal("expected write")
+	}
+	turn(result, http.StatusConflict)
+	final := turn(localagent.NativeExchange{ResultID: second.Call.ID, Output: "done"}, http.StatusOK)
+	if final.Final != "official agent done" {
+		t.Fatal("missing final answer")
 	}
 }
