@@ -2514,3 +2514,7 @@ Use the existing single reconnect for native turns and buffered agent replies on
 Publish changes to confirmed agent availability as soon as the authentication probes finish. Renewing an unchanged, valid entry needs no extra announcement.
 
 Serialize each agent turn until its next expected tool result ID is recorded. Release the poll lock before sending the reply. A valid result can arrive before the broker acknowledges the previous delivery. Reject stale IDs and overlapping polls during the state transition.
+
+## D-567 — Preserve evidence of an interrupted verification (T-529)
+
+A shell that stopped without a confirmed exit code leaves a recognized check unresolved. Keep its advisory review pending across unrelated successes and unchanged writes. Reset on an actual edit. Match a literal final POSIX status print for replay protection and interrupted check recognition. Never infer a successful child exit from a wrapper or parse the printed text as proof. Preserve the raw command, input and evidence. Keep the review budget unchanged.

@@ -2,10 +2,10 @@
 
 ## Resume here
 
-- **Current stage** — [1 of 10, finish pending fixes](#1-finish-pending-fixes). Integration branch `feat/t-528-roadmap-integration`.
-- **Next action** — Verify hosted platform results on the combined T-528 head. Continue [stage 2](#2-improve-kotel-harness) independently from the same released baseline.
-- **Deferred checks** — Confirm PC-1 availability before any new trials. Muse remains planning only. Publishing a release does not imply installation on any owner device.
-- **Last reconciled** — 19 December 2026 against [1.0.47, build 348](https://github.com/kolotiloff/kotel/releases/tag/v1.0.47), `4db0823b`. The goal is to match the fastest correct harness on each task while preserving independent quality checks.
+- **Current stage** — [2 of 10, improve Kotel Harness](#2-improve-kotel-harness) on `fix/t-529-harness-checks`. Stage 3 has independent pilot results.
+- **Next action** — Evaluate a bounded correction for unmet, explicit file requirements alongside read-only questions that ask for sample code. Use fresh isolated projects on an idle host and the same independent grader. Keep ordinary replies free of forced edits.
+- **Deferred checks** — Stage 2 speed and autonomous completion remain open. Stage 3 needs a disposable Windows project, matched direct controls and verified cache conditions. Keep Muse planning only.
+- **Last reconciled** — 19 December 2026 against T-528 `ec9bac5c` on [1.0.47, build 348](https://github.com/kolotiloff/kotel/releases/tag/v1.0.47), `4db0823b`. The goal is to match the fastest correct harness on each task while preserving independent quality checks.
 
 ## Start any stage
 
@@ -26,8 +26,8 @@ A stage can start against the published baseline even when an earlier change is 
 | Stage | Starting point | What needs a free machine |
 | --- | --- | --- |
 | [1. Finish pending fixes](#1-finish-pending-fixes) | [T-528 combined checks](reports/2026-12-19-t528-roadmap-integration.md) | Local checks and hosted runners suffice |
-| [2. Improve Kotel Harness](#2-improve-kotel-harness) | Repeat guards shipped, timing target open | Local exercises first |
-| [3. Compare five harnesses](#3-compare-five-harnesses) | Previous Windows measurements | Native trials on PC-1 |
+| [2. Improve Kotel Harness](#2-improve-kotel-harness) | [T-529 local comparison](reports/2026-12-19-t529-harness-checks.md), speed target open | Local exercises first |
+| [3. Compare five harnesses](#3-compare-five-harnesses) | [live pilots](reports/2026-12-19-t530-harness-trials.md) | Native trials on PC-1 |
 | [4. Network and queues](#4-network-and-queues) | Local stress tests passed | Paired measurements on MacBook and PC-1 |
 | [5. Process safety and recovery](#5-process-safety-and-recovery) | Mac guard tested, recovery designed | Idle observation and disposable recovery targets |
 | [6. Cloud agents and statistics](#6-cloud-agents-and-statistics) | Adapter tests available | Each signed-in provider on its own host |
@@ -36,7 +36,7 @@ A stage can start against the published baseline even when an earlier change is 
 | [9. Desktop dictation](#9-desktop-dictation) | Native Mac bridge only | Windows and Linux audio devices |
 | [10. Audit and release](#10-audit-and-release) | Previous audit available | Clean upgrade targets for the release candidate |
 
-**PC-1 is reserved for coordinator work.** While reserved, prepare fixtures, inspect existing evidence and run isolated local checks. Defer updates, restarts, model changes and competing runs there. A missing machine or account leaves the affected check pending. Record the precise next action. Do not infer a pass from a simulation.
+**Availability.** The owner cleared the personal computers for testing. Confirm the host is free before each run, preserve working sessions and keep test projects isolated. A missing machine or account leaves the affected check pending. Record the precise next action. Do not infer a pass from a simulation.
 
 When a stage advances, update its checkboxes and the current stage here. Record the task IDs in [TASKS.md](TASKS.md), results in [LOG.md](LOG.md) and the exact next action in [HANDOFF.md](HANDOFF.md). Include the revision, environment, checks passed, failures and pending live checks. Mark a stage complete only when its exit condition is met. Keep release approval separate from a request to work on one stage.
 
@@ -58,7 +58,7 @@ Open checks | exact next action, required hardware or permission
 - [x] Reproduce the Whisper Tiny download in `scripts/check-window-dictation.cjs`. Check the active arrow with motion enabled, a stationary arrow with reduced motion and the cancel control on hover. Keep available updates stationary.
 - [x] Check the same progress states in computer rows, notifications, the install dialog and Harness settings. Exercise failure, retry and restart. Check vertical alignment of the icon, label, timer and chevron. Verify compact labels at 5, 20 and 80 seconds and hidden counters before five seconds.
 - [x] Exercise coordinator `continue_task` with and without `model`. Verify the same conversation, agent, computer and access. Reject a live switch, a different provider, a pinned local model change and conflicting retries. Confirm a repeated identical request starts one follow-up.
-- [ ] Combine the reviewed changes on a test branch. Resolve overlapping task and handoff entries. Run `bash scripts/check-window.sh` and `bash scripts/check.sh`. Recheck hosted jobs including the cancelled Mac job.
+- [x] Combine the reviewed changes on a test branch. Resolve overlapping task and handoff entries. Run `bash scripts/check-window.sh` and `bash scripts/check.sh`. Recheck hosted jobs including the cancelled Mac job.
 
 **Done when** the combined revision passes both browser engines and the platform checks, and the continuation and update cases above have recorded results.
 
@@ -66,18 +66,22 @@ Open checks | exact next action, required hardware or permission
 
 > Run stage 2 of docs/ROADMAP.md only (T-510, T-493, T-500, T-501). Use fresh isolated projects on the Mac to diagnose redundant checks, then compare the original and changed worker. Preserve the grader and record quality, calls, time and token use.
 
+**T-529 in progress.** The [local comparison](reports/2026-12-19-t529-harness-checks.md) covers interrupted checks, a real defect, unchanged writes and both compaction controls. On the Mac the new worker passed two short contracts out of four. Keep the speed and dependent repair checks open.
+
 **Start here.** The [four-project comparison](reports/2026-12-17-t510-buffered-delivery.md) found 4/4 complete contracts in 76.223 s and 46 calls for Kotel versus 3/4 in 72.564 s and 32 calls for the reference. The [repeat checks](reports/2026-12-17-t510-overnight.md) already cover unchanged writes. In `internal/localagent/`, inspect `runner.go`, `review.go`, `tools.go` and `compaction.go`. The original comparison ran alongside other tests. Repeat on an idle host before drawing conclusions about small timing differences.
 
-- [ ] Reproduce a false self-check, a real defect, an interrupted child hidden by a successful wrapper and an unchanged write. Trace each extra model turn back to its cause.
+- [x] Reproduce a false self-check, a real defect, an interrupted child hidden by a successful wrapper and an unchanged write. Trace each extra model turn back to its cause.
 - [ ] Reduce repeated commands, redundant context and waiting. Retain evidence of failed or interrupted checks until a meaningful change or a valid result resolves it.
 - [ ] Run a long dependent repair without hints or a hidden 50-step cutoff. Exercise context compaction, retained requirements and completion. Try up to four extra correction turns only as a controlled experiment with new evidence.
-- [ ] Alternate baseline and candidate on fresh held-out tasks. Record pass counts, time to first token, end-to-end time, calls, steps, input, cached input and output. Keep failures in the results.
+- [x] Alternate baseline and candidate on fresh held-out tasks. Record pass counts, time to first token, end-to-end time, calls, steps, input, cached input and output. Keep failures in the results.
 
 **Done when** a reproducible comparison shows fewer unnecessary turns or lower elapsed time with all previously correct cases intact, genuine defects caught and no new loops. Record any gap to the fastest correct reference. A Mac result establishes the local result only.
 
 ## 3. Compare five harnesses
 
 > Run stage 3 of docs/ROADMAP.md only (T-492, T-493, T-509, T-510, T-515). Prepare an identical five-harness comparison on fresh tasks. Run Qwen 4 through NInfer on PC-1 only when it is free for tests. Compare each task with its fastest correct result.
+
+**T-530 in progress.** Seven private exercises passed positive and negative controls, including two Blender 5.3.0 mesh imports. The [live pilots](reports/2026-12-19-t530-harness-trials.md) cover a Windows command and Mac workspaces with Windows inference. A full native comparison needs a separate disposable Windows project.
 
 **Start here.** Use [Windows controls](reports/2026-12-15-t509-windows-harnesses.md), [adapter checks](reports/2026-12-16-t515-adapters.md) and the [comparison criteria](TASKS.md#t-492-through-t-494-acceptance-criteria). Prepare clean workspaces and independent graders on the Mac. Record the actual installed versions, model, context, tools, permissions and cache state before a trial.
 

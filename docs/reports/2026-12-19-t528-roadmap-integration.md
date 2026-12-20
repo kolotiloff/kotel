@@ -13,6 +13,6 @@ Chromium and WebKit passed the focused controls, dictation, update-watch, benchm
 
 Command counters stay hidden for the first five seconds. At 5, 20 and 80 seconds the tests check compact labels, alignment and chevron placement, including the split project view.
 
-These changes are under review separately from the published release. Verify the full browser and platform runs on the integration PR before marking stage 1 complete.
+These changes are under review separately from the published release. All ten [hosted checks](https://github.com/kolotiloff/kotel/actions/runs/50524968536) passed on [#418](https://github.com/kolotiloff/kotel/pull/418) at `ec9bac5cdb0767db5aa16c60f21b4cdc7989966e`, including both Mac jobs and the Linux cross-build.
 
 The complete macOS window suite passed all 26 groups on each of Chromium and WebKit.

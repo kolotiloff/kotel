@@ -51,7 +51,9 @@ Order set by the owner (2026-11-08): design first (T-061 agent cards and setting
 |---|---|---|---|
 | T-525 | Restore download motion, align API details and verify paired agents. | agent | `feat/t-525-download-motion-workspace`, D-565. [Acceptance](reports/2026-12-19-t525-native-audit.md). Physical retest after upgrade remains open. |
 | T-524 | Separate agent and API model choices for personal devices. | agent | 1.0.45, build 346. D-557–564, [#414](https://github.com/kolotiloff/kotel/pull/414). Explicit Codex and OpenAI selection, per-task harness choice, network model hosts and separate Team permissions. [Access audit](reports/2026-12-19-t524-access.md). Real paired and mixed-version trials and other built-in API providers remain deferred. |
-| T-528 | Integrate T-521 and T-522 against 1.0.47. | agent | `feat/t-528-roadmap-integration`. [Verification](reports/2026-12-19-t528-roadmap-integration.md). |
+| T-530 | Compare the five harnesses. | agent | Seven private fixtures checked. Windows command and Mac [live pilots](reports/2026-12-19-t530-harness-trials.md). Native file edits and matched controls pending. |
+| T-529 | Preserve interrupted checks and clarify file tool errors. | agent | `fix/t-529-harness-checks`, D-567. [local comparison](reports/2026-12-19-t529-harness-checks.md). Speed and live dependent repair open. |
+| T-528 | Integrate T-521 and T-522 against 1.0.47. | agent | [#418](https://github.com/kolotiloff/kotel/pull/418). [Verification](reports/2026-12-19-t528-roadmap-integration.md). |
 | T-527 | Recover paired agent replies and publish agent availability promptly. | agent | [#417](https://github.com/kolotiloff/kotel/pull/417), D-566. Published 1.0.47, build 348. |
 | T-522 | Restore update progress across desktop surfaces. | agent | D-555, D-565. T-525 shipped the shared motion. T-528 covers the dialog. |
 | T-521 | Allow coordinator model selection on continuation and align activity counters. | agent | D-554. Integrated with newer agent and API routing in T-528. |

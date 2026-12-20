@@ -61,21 +61,31 @@ func commandKey(in commandInput) string {
 	return fmt.Sprintf("run_command\x00%q%q", in.Command, in.Stdin)
 }
 
+// Only use this for matching an interruption. A successful wrapper
+// does not prove its child succeeded.
+func interruptedCommand(command string) string {
+	// A trailing status print can mask an interrupted child. Match only a
+	// literal final command, never a status found in tool output.
+	if runtime.GOOS != "windows" {
+		for _, suffix := range []string{"\necho $?", "\necho EXIT=$?", "; echo $?", "; echo EXIT=$?"} {
+			if cmd, ok := strings.CutSuffix(command, suffix); ok && cmd != "" && !strings.HasSuffix(cmd, "\\") {
+				// A semicolon inside a comment or here-document may be data.
+				if suffix[0] == ';' && strings.ContainsAny(cmd, "#\r\n") {
+					break
+				}
+				return cmd
+			}
+		}
+	}
+	return command
+}
+
 // Interrupted commands also match a retry followed by a status print.
 func replaySignature(tc ToolCall, signature string) string {
 	if tc.Function.Name == "run_command" {
 		var in commandInput
 		if json.Unmarshal([]byte(tc.Function.Arguments), &in) == nil {
-			// A trailing status print can mask an interrupted child. Match only a
-			// literal standalone shell line, never a status found in tool output.
-			if runtime.GOOS != "windows" {
-				for _, suffix := range []string{"\necho $?", "\necho EXIT=$?"} {
-					if cmd, ok := strings.CutSuffix(in.Command, suffix); ok && cmd != "" && !strings.HasSuffix(cmd, "\\") {
-						in.Command = cmd
-						break
-					}
-				}
-			}
+			in.Command = interruptedCommand(in.Command)
 			return commandKey(in)
 		}
 	}

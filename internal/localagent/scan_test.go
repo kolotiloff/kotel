@@ -416,8 +416,10 @@ func TestCommandReplayKeepsDifferentWork(t *testing.T) {
 		return replaySignature(call, "")
 	}
 	base := key("check", "input")
-	if same := base == key("check\necho $?", "input"); same != (runtime.GOOS != "windows") {
-		t.Fatal("status syntax must match the shell")
+	for _, suffix := range []string{"\necho $?", "\necho EXIT=$?", "; echo $?", "; echo EXIT=$?"} {
+		if same := base == key("check"+suffix, "input"); same != (runtime.GOOS != "windows") {
+			t.Fatalf("status syntax %q must match the shell", suffix)
+		}
 	}
 	for _, other := range []string{
 		key("check\necho EXIT=$?", "new input"),
@@ -425,9 +427,18 @@ func TestCommandReplayKeepsDifferentWork(t *testing.T) {
 		key("check\necho EXIT=143", "input"),
 		key("check\necho EXIT=$? > result", "input"),
 		key("check\necho EXIT=$?\ninspect", "input"),
+		key("check; echo $?", "new input"),
+		key("check; echo $? > result", "input"),
+		key("check; echo $?; inspect", "input"),
+		key("check; echo 143", "input"),
 	} {
 		if other == base {
 			t.Fatal("different work matched an interrupted check")
+		}
+	}
+	for _, cmd := range []string{`echo 'check; echo $?'`, `echo "check; echo $?"`, `check\; echo $?`, "check # example; echo $?", "cat <<END\ncheck; echo $?"} {
+		if key(cmd, "") != commandKey(commandInput{Command: cmd}) {
+			t.Errorf("status text treated as a command in %q", cmd)
 		}
 	}
 	if key("check\\", "") == key("check\\\necho $?", "") {
@@ -613,5 +624,84 @@ func TestSameWriteCannotRearmInterruptedCommand(t *testing.T) {
 	msgs := client.calls[3].Messages
 	if !strings.Contains(msgs[len(msgs)-1].Content, "already timed out") {
 		t.Fatal("timeout was forgotten")
+	}
+}
+
+// A project check is interrupted after its first side effect. A request to
+// print the status must not run it again, and an unrelated successful check
+// cannot establish its exit code. A real repair permits a fresh check.
+func TestInterruptedCheckReview(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell fixture")
+	}
+	const check = "test -s check.sh && echo started >> attempts && . ./check.sh"
+	for _, tc := range []struct {
+		name, retry, edit, verdict string
+		attempts, reminders        int
+	}{
+		{"status", check + "; echo $?", "kill -TERM $$", "unresolved", 1, 1},
+		{"repair", check, "true", "verified", 2, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			client := &scriptedClient{}
+			add := func(id, tool, args string) {
+				call := ToolCall{ID: id, Type: "function", Function: ToolFunction{Name: tool, Arguments: args}}
+				client.turns = append(client.turns, ChatResult{ToolCalls: []ToolCall{call}})
+			}
+			add("create", "write_file", `{"path":"check.sh","content":"kill -TERM $$"}`)
+			add("first", "run_command", fmt.Sprintf(`{"command":%q}`, check))
+			add("edit", "write_file", fmt.Sprintf(`{"path":"check.sh","content":%q}`, tc.edit))
+			add("retry", "run_command", fmt.Sprintf(`{"command":%q}`, tc.retry))
+			add("other", "run_command", `{"command":"test -s attempts"}`)
+			client.turns = append(client.turns, ChatResult{Text: "verified"}, ChatResult{Text: "unresolved"})
+			var exits []string
+			res, err := Run(t.Context(), RunOptions{
+				Workspace: dir, InitialUser: "Verify", Client: client, FullAccess: true, SkillRoots: []string{dir},
+				Snapshot: TaskSnapshot{Endpoint: EndpointConfig{Model: "mock-model"}, Agent: AgentConfig{Effort: EffortMedium}},
+				Emit: func(e Event) {
+					if e.Type == "command_end" && strings.HasPrefix(e.Description, "local:exec:") {
+						exits = append(exits, e.Description)
+					}
+				},
+			})
+			if err != nil || !res.Completed {
+				t.Fatalf("completion=%t err=%v", res.Completed, err)
+			}
+			data, err := os.ReadFile(filepath.Join(dir, "attempts"))
+			t.Logf("commands=%v model calls=%d reminders=%d verdict=%s", exits, len(client.calls), res.ReviewReminders, res.FinalText)
+			if err != nil || string(data) != strings.Repeat("started\n", tc.attempts) || strings.Join(exits, " ") != "local:exec:-1"+strings.Repeat(" local:exec:0", tc.attempts) {
+				t.Errorf("attempts=%q exits=%v err=%v", data, exits, err)
+			}
+			if res.ReviewReminders != tc.reminders || res.FinalText != tc.verdict {
+				t.Errorf("reminders=%d verdict=%q", res.ReviewReminders, res.FinalText)
+			}
+		})
+	}
+}
+
+func TestListFilesDistinguishesFilesAndMissingDirectories(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "item"), []byte("PRIVATE"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(root, "empty"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	box := NewToolbox(root, true, false, false, nil, time.Minute)
+	for _, tc := range []struct {
+		args, want string
+		failed     bool
+	}{
+		{`{"path":"item"}`, "read_file", true},
+		{`{"path":"missing"}`, "project root", true},
+		{`{"path":"empty"}`, "(empty directory)", false},
+		{`{"path":"../outside"}`, "escapes workspace", true},
+		{`{}`, "item", false},
+	} {
+		got := box.Execute(t.Context(), ToolCall{Function: ToolFunction{Name: "list_files", Arguments: tc.args}})
+		if got.IsError != tc.failed || !strings.Contains(got.Output, tc.want) || strings.Contains(got.Output, root) || strings.Contains(got.Output, "PRIVATE") {
+			t.Errorf("%s: %+v", tc.args, got)
+		}
 	}
 }

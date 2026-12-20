@@ -226,7 +226,7 @@ func TestReviewKeepsFailedChecksAfterSuccessfulCommand(t *testing.T) {
 	command("go build ./...", true)
 	command("go build ./...", false)
 	command("echo test", true)
-	for _, detail := range []string{"local:exec:-1", "local:exec:0", "local:exec:unknown", "1", "denied"} {
+	for _, detail := range []string{"local:exec:0", "local:exec:unknown", "1", "denied"} {
 		review.ObserveTool("run_command", `{"command":"go vet && go test"}`, ToolOutcome{Detail: detail, IsError: true})
 	}
 	if msg, ok := review.NeedsVerification(); ok {
@@ -237,5 +237,22 @@ func TestReviewKeepsFailedChecksAfterSuccessfulCommand(t *testing.T) {
 	command("go test ./...", false)
 	if msg, ok := review.NeedsVerification(); ok {
 		t.Fatal(msg)
+	}
+
+	// A missing exit is distinct from both a known failure and a
+	// successful check. Preserve it even when a different check passes.
+	review.ObserveTool("run_command", `{"command":"go vet && go test"}`, ToolOutcome{Detail: "local:exec:-1", IsError: true})
+	if len(review.failedChecks) != 0 {
+		t.Fatal("unknown exit was counted as a failed check")
+	}
+	command("go test ./...", true)
+	review.ObserveTool("run_command", `{"command":"go test ./extra"}`, ToolOutcome{Detail: "local:command_timeout:1", IsError: true})
+	command("go build ./...", false)
+	if msg, ok := review.NeedsVerification(); !ok || !strings.Contains(msg, "failed verification") || !strings.Contains(msg, "no confirmed exit code") || !strings.Contains(msg, "timed out") {
+		t.Fatal(msg)
+	}
+	edit()
+	if review.unknownExit || review.timedOutCheck || len(review.failedChecks) != 0 {
+		t.Fatal("a real edit must start a fresh verification")
 	}
 }

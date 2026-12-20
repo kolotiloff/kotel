@@ -8,7 +8,11 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-**T-528** — Stage 1, `feat/t-528-roadmap-integration` from `4db0823b`. Combined the T-521 continuation and timer changes with T-522's remaining installation dialog work. See [scope and verification](reports/2026-12-19-t528-roadmap-integration.md). Keep the next release separate. T-529 tests harness behavior on a separate branch from the same baseline.
+**T-529** — Stage 2 on `fix/t-529-harness-checks`, stacked on [#418](https://github.com/kolotiloff/kotel/pull/418) at `ec9bac5c`. D-567 and directory feedback are covered by the [local comparison](reports/2026-12-19-t529-harness-checks.md). Next, distinguish a model proposing code from a verified edit without adding work to ordinary questions. Use fresh isolated Mac tasks. The long task and speed target remain open.
+
+**T-530** — Stage 3 [live pilots](reports/2026-12-19-t530-harness-trials.md). All five harnesses returned the correct Windows digest with per-task full access. Inspect the Mac tool traces separately. Continue with a disposable Windows project on an idle host. Direct comparisons and GUI replay remain open.
+
+**T-528** — Stage 1 verified on #418 at `ec9bac5c`, `feat/t-528-roadmap-integration` from `4db0823b`. Combined the T-521 continuation and timer changes with T-522's remaining installation dialog work. See [scope and verification](reports/2026-12-19-t528-roadmap-integration.md). Keep the next release separate. T-529 uses this integration as its base after measuring the published worker.
 
 **T-527** — [1.0.47, build 348](https://github.com/kolotiloff/kotel/releases/tag/v1.0.47) shipped from [#417](https://github.com/kolotiloff/kotel/pull/417) at `4db0823b`. The [release workflow](https://github.com/kolotiloff/kotel/actions/runs/50519088352) passed all five native upgrades. An independent Mac download verified the public manifests, archive hashes and signatures. [Physical Codex results](reports/2026-12-19-t527-native-response.md) supersede the earlier pending directions in T-525. Publication does not confirm owner installation.
 

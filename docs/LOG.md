@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-19 — T-529 and T-530 — Local verification
+
+Codex exercised the release and candidate workers on a Mac. See the [local comparison](reports/2026-12-19-t529-harness-checks.md). The interrupted check no longer ran twice. The independent grader rejected two proposed solutions without edits. Seven fresh stage 3 fixtures passed positive and negative controls. The owner then cleared PC-1. All five harnesses passed the Windows in-memory command with per-task full access. See [live pilots](reports/2026-12-19-t530-harness-trials.md) for the separate Mac file checks.
+
 ## 2026-12-19 — T-528 — Roadmap integration
 
 Codex combined the pending coordinator and timer work with the installation dialog fix on the released baseline. [Stage 1 evidence](reports/2026-12-19-t528-roadmap-integration.md).
