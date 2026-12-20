@@ -8,7 +8,9 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-**T-532** — Continue [stage 2](ROADMAP.md#2-improve-kotel-harness). [Explicit edit trial](reports/2026-12-19-t532-edit-trial.md), [trace replay](reports/2026-12-19-t532-harness-replay.md), [queue measurements](reports/2026-12-19-t532-queues.md) and [short Mac observation](reports/2026-12-19-t531-catalog-and-mac.md). The reminder experiment stays outside production. Confirm tool access and command evidence before comparing speed.
+**T-533** — `test/t-533-harness-comparison` on [#420](https://github.com/kolotiloff/kotel/pull/420), `cba7857c`. All ten hosted checks on #420 passed. Continue stage 2 with the [review results](reports/2026-12-19-t533-feedback.md). Keep all experiments outside production. Regrade final files and distinguish forbidden checks from actual failed or interrupted checks. The [same-model pilot](reports/2026-12-19-t533-comparison.md) records two commands per harness, one algorithm and two file tasks. Use a disposable Windows project for native editing and matched direct controls. A [loopback reproduction](reports/2026-12-19-t533-queues.md) cannot attribute the physical 502 without corresponding server observations. No release or paid API testing.
+
+**T-532** — Prior work on [stage 2](ROADMAP.md#2-improve-kotel-harness). [Explicit edit trial](reports/2026-12-19-t532-edit-trial.md), [trace replay](reports/2026-12-19-t532-harness-replay.md), [queue measurements](reports/2026-12-19-t532-queues.md) and [short Mac observation](reports/2026-12-19-t531-catalog-and-mac.md). The reminder experiment stays outside production. Confirm tool access and command evidence before comparing speed.
 
 **T-531** — `fix/t-531-model-catalog` on [#419](https://github.com/kolotiloff/kotel/pull/419) at `08029d18`. [Catalog and Mac launch evidence](reports/2026-12-19-t531-catalog-and-mac.md). The Mac now runs official 1.0.47. The peer reported 1.0.46. Keep the menu bar, duplicate guard and catalog changes for a future release. The owner deferred publication and API use.
 

@@ -2,10 +2,10 @@
 
 ## Resume here
 
-- **Current stage** — [2 of 10, improve Kotel Harness](#2-improve-kotel-harness) on `fix/t-531-model-catalog`, stacked on [#419](https://github.com/kolotiloff/kotel/pull/419). Stage 1 passed its combined checks. Stages 3–5 have independent measurements.
-- **Next action** — Use the [edit trial](reports/2026-12-19-t532-edit-trial.md) to isolate the line-break diagnostic on fresh multiline, ambiguous and sample-only requests with an unmodified worker as control. Preserve all verification controls. Continue with the long dependent repair on a quiet machine.
-- **Deferred checks** — Stage 2 speed and autonomous completion, supervised Windows comparisons, paired network measurements and sustained idle recovery checks remain open. Keep Muse planning only. The owner deferred a new release and paid API testing.
-- **Last reconciled** — 19 December 2026 against `08029d18` and [1.0.47, build 348](https://github.com/kolotiloff/kotel/releases/tag/v1.0.47), `4db0823b`. The [Mac launch and catalog changes](reports/2026-12-19-t531-catalog-and-mac.md) are pending release.
+- **Current stage** — [2 of 10, improve Kotel Harness](#2-improve-kotel-harness) on `test/t-533-harness-comparison`, stacked on [#420](https://github.com/kolotiloff/kotel/pull/420). Stage 1 passed its combined checks. Stages 3–5 have independent measurements.
+- **Next action** — Follow the [review trials](reports/2026-12-19-t533-feedback.md) with tasks covering allowed and forbidden verification, failed and interrupted checks, and exact replies. Check completed edits independently. Preserve failure evidence and run the long dependent repair on a quiet machine.
+- **Deferred checks** — Stage 2 speed and autonomous completion, supervised Windows file edits, direct CLI controls, paired network measurements and sustained idle recovery checks remain open. Keep Muse planning only. The owner deferred a new release and paid API testing.
+- **Last reconciled** — 19 December 2026 against `cba7857c` and [1.0.47, build 348](https://github.com/kolotiloff/kotel/releases/tag/v1.0.47), `4db0823b`. The [Mac launch and catalog changes](reports/2026-12-19-t531-catalog-and-mac.md) are pending release.
 
 ## Start any stage
 
@@ -27,7 +27,7 @@ A stage can start against the published baseline even when an earlier change is 
 | --- | --- | --- |
 | [1. Finish pending fixes](#1-finish-pending-fixes) | [T-528 combined checks](reports/2026-12-19-t528-roadmap-integration.md) | Local checks and hosted runners suffice |
 | [2. Improve Kotel Harness](#2-improve-kotel-harness) | [T-529 local comparison](reports/2026-12-19-t529-harness-checks.md), speed target open | Local exercises first |
-| [3. Compare five harnesses](#3-compare-five-harnesses) | [live pilots](reports/2026-12-19-t530-harness-trials.md) | Native trials on PC-1 |
+| [3. Compare five harnesses](#3-compare-five-harnesses) | [same-model pilot](reports/2026-12-19-t533-comparison.md) | Disposable Windows project |
 | [4. Network and queues](#4-network-and-queues) | Local stress tests passed | Paired measurements on MacBook and PC-1 |
 | [5. Process safety and recovery](#5-process-safety-and-recovery) | Mac guard tested, recovery designed | Idle observation and disposable recovery targets |
 | [6. Cloud agents and statistics](#6-cloud-agents-and-statistics) | Adapter tests available | Each signed-in provider on its own host |
@@ -72,6 +72,7 @@ Open checks | exact next action, required hardware or permission
 
 **Start here.** The [four-project comparison](reports/2026-12-17-t510-buffered-delivery.md) found 4/4 complete contracts in 76.223 s and 46 calls for Kotel versus 3/4 in 72.564 s and 32 calls for the reference. The [repeat checks](reports/2026-12-17-t510-overnight.md) already cover unchanged writes. In `internal/localagent/`, inspect `runner.go`, `review.go`, `tools.go` and `compaction.go`. The original comparison ran alongside other tests. Repeat on an idle host before drawing conclusions about small timing differences.
 
+- [x] Compare isolated newline feedback with the unchanged worker and trace an unwanted review turn on real file edits. See [T-533](reports/2026-12-19-t533-feedback.md).
 - [x] Reproduce a false self-check, a real defect, an interrupted child hidden by a successful wrapper and an unchanged write. Trace each extra model turn back to its cause.
 - [ ] Reduce repeated commands, redundant context and waiting. Retain evidence of failed or interrupted checks until a meaningful change or a valid result resolves it.
 - [ ] Run a long dependent repair without hints or a hidden 50-step cutoff. Exercise context compaction, retained requirements and completion. Try up to four extra correction turns only as a controlled experiment with new evidence.
@@ -89,6 +90,7 @@ Open checks | exact next action, required hardware or permission
 
 **Start here.** Use [Windows controls](reports/2026-12-15-t509-windows-harnesses.md), [adapter checks](reports/2026-12-16-t515-adapters.md) and the [comparison criteria](TASKS.md#t-492-through-t-494-acceptance-criteria). Prepare clean workspaces and independent graders on the Mac. Record the actual installed versions, model, context, tools, permissions and cache state before a trial.
 
+- [x] Compare a command and a function in supervised Windows tasks, then grade one-file and two-file repairs on the Mac with the same Windows model. [T-533](reports/2026-12-19-t533-comparison.md) separates file correctness and answer format.
 - [ ] Use Kotel Harness, Pi, Codex CLI, OpenCode and Qwen Code. Start with a read, a shell command and a project edit. Check relative paths, Windows quoting and approval handling. Compare live and reopened tool rows with the command, file, exit code and error actually observed. Keep version and timing diagnostics out of the command body.
 - [ ] Include new algorithm, bug repair, multi-file, terminal, Blender LOD and long autonomous tasks. Give each run a fresh copy with no access to previous answers. Check LOD budgets, topology, re-import and report attachments independently.
 - [ ] Rotate run order. Separate cold and warm trials. Compare direct and Kotel launches for each available external CLI, then measure paired delivery separately. Log unavailable direct controls.
@@ -105,6 +107,7 @@ Open checks | exact next action, required hardware or permission
 **Start here.** Read the [delivery and upload experiments](reports/2026-12-17-t510-overnight.md) and [broker contract](BROKER.md). Inspect `internal/broker/mailbox.go`, `internal/core/network_inbox.go` and `internal/supervisor/remote_local_model.go`. The current ordinary task allowance is 112 KiB total. The mailbox limits encoded messages to 256 KiB.
 
 - [ ] Measure idle traffic and repeat with a stalled model, an update transfer and simultaneous local and cloud tasks. Trace queue wait, transport, execution, response and UI refresh. Report median, 95th percentile, disconnects and missed messages separately.
+- [x] Reproduce pre-delivery 502 responses at both connection limits in isolation. The [T-533 trace](reports/2026-12-19-t533-queues.md) describes missing physical evidence.
 - [ ] Reproduce the earlier 502 or identify which transport evidence is still missing. Exercise status, cancellation, update and recovery requests while bulk traffic is in flight.
 - [ ] Negotiate transfer support with both peers. Bind chunks to the operation and devices, reserve bounded space, persist offsets and check size and digest before launch. Preserve the legacy path for older peers.
 - [ ] Test disconnect, duplicate final receipt, lost acknowledgement, revoked access, full storage and restart after project commit. Reconcile durable task state before retry or cleanup.

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-19 — T-533 — Same-model trials and review behavior
+
+Codex and three parallel reviewers checked the [five-harness comparison](reports/2026-12-19-t533-comparison.md), [verification behavior](reports/2026-12-19-t533-feedback.md) and [local connection saturation](reports/2026-12-19-t533-queues.md) on `cba7857c`. Archived all 15 supervised tasks. No production behavior or access settings changed. See [the next experiment](ROADMAP.md#resume-here).
+
 ## 2026-12-19 — T-532 — Parallel roadmap checks
 
 Codex tested conditional reminders on fresh isolated Qwen tasks, regraded the saved workspaces, reproduced control traffic under synthetic stalls and sampled the connected Mac. The [roadmap](ROADMAP.md#resume-here) links the evidence and remaining conditions. No release or paid API call.
