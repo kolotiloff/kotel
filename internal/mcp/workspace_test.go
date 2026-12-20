@@ -70,7 +70,7 @@ func TestWorkspaceCoordinatorLocalAccount(t *testing.T) {
 		}
 	}
 	must(st.SetComputerName("Agent Mac"))
-	must(st.SetNetwork("broker", "dev-a", []core.NetPeer{{ID: "dev-b", Name: "PC-1", Age: 1, Version: "1.0.43-preview.308", Ready: &core.NetReady{Accept: true, WorkspaceTools: true}}}))
+	must(st.SetNetwork("broker", "dev-a", []core.NetPeer{{ID: "dev-b", Name: "PC-1", Age: 1, Version: "1.0.43-preview.308", Agents: []core.NetAgent{{Agent: "local", Models: []string{"la-shared[effort=high]"}}}, Ready: &core.NetReady{Accept: true, WorkspaceTools: true}}}))
 	cli := filepath.Join(root, exeName("agent"))
 	must(st.SetComputerAgent("codex", cli, "", "worker"))
 	model := "gpt-6.2-sol[effort=medium]"
@@ -87,7 +87,7 @@ func TestWorkspaceCoordinatorLocalAccount(t *testing.T) {
 			}
 			var req control.Request
 			if json.NewDecoder(conn).Decode(&req) == nil && req.Cmd == "server" && req.Action == "status" {
-				_ = json.NewEncoder(conn).Encode(control.Response{OK: true, Overview: json.RawMessage(`{"member":{"device_id":"dev-a"},"own_workspace_agents":{"codex":true}}`)})
+				_ = json.NewEncoder(conn).Encode(control.Response{OK: true, Overview: json.RawMessage(`{"member":{"device_id":"dev-a"},"own_workspace_agents":{"codex":true},"peers":[{"id":"other","local_agents":[{"id":"la-shared","name":"Wrong host"}]},{"id":"dev-b","local_agents":[{"id":"la-shared","model":"Qwen4","name":"Local coding","harness":"codex-cli"},{"id":"la-hidden","name":"Unavailable"}]}]}`)})
 			}
 			conn.Close()
 		}
@@ -106,6 +106,14 @@ func TestWorkspaceCoordinatorLocalAccount(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("missing local agent host")
+	}
+	peer := out["computers"].([]core.ComputerSummary)[1]
+	if len(peer.Agents) != 1 || len(peer.Agents[0].ModelOptions) != 1 {
+		t.Fatalf("peer metadata: %+v", peer.Agents)
+	}
+	o := peer.Agents[0].ModelOptions[0]
+	if o.Model != "la-shared[effort=high]" || o.Name != "Local coding" || o.Harness != "codex-cli" || o.RuntimeModel != "Qwen4" {
+		t.Fatalf("wrong peer model: %+v", o)
 	}
 	w, h, err := c.workspaceRoute(context.Background(), "PC-1", "Agent Mac")
 	must(err)

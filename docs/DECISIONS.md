@@ -2518,3 +2518,9 @@ Serialize each agent turn until its next expected tool result ID is recorded. Re
 ## D-567 — Preserve evidence of an interrupted verification (T-529)
 
 A shell that stopped without a confirmed exit code leaves a recognized check unresolved. Keep its advisory review pending across unrelated successes and unchanged writes. Reset on an actual edit. Match a literal final POSIX status print for replay protection and interrupted check recognition. Never infer a successful child exit from a wrapper or parse the printed text as proof. Preserve the raw command, input and evidence. Keep the review budget unchanged.
+
+## D-568 — Keep installed and model identities consistent (T-531)
+
+Keep the primary Mac profile with the installed production application. When that installation exists, an ordinary copy outside both Applications folders can activate it or offer to open it. Never silently fall back to the duplicate after a failed handoff. Keep dedicated previews separate and preserve the legacy name alias.
+
+For OpenAI API discovery, filter the configured Codex selectors by the model IDs available at the key host. Preserve effort variants, explicit billing and the API harness selection. Keep executable local IDs scoped to their computer and supplement them with metadata from that computer only.

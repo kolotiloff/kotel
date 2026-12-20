@@ -224,6 +224,30 @@ func startRemoteLocalAgent(t *testing.T, p *netPair) (string, Task) {
 		t.Fatal(err)
 	}
 
+	list, err := p.a.st.ProjectAgents("Game")
+	if err != nil {
+		t.Fatal(err)
+	}
+	computers := list["computers"].([]ComputerSummary)
+	var local, remote AgentSummary
+	for _, c := range computers {
+		for _, a := range c.Agents {
+			if a.Agent != "local" {
+				continue
+			}
+			if c.This {
+				local = a
+			} else if c.Computer == "dev-b" {
+				remote = a
+			}
+		}
+	}
+	if len(local.ModelOptions) == 0 || local.ModelOptions[0].Name != "Mac Coder" || local.ModelOptions[0].RuntimeModel != "Qwen3-4B" || local.ModelOptions[0].Harness != "kotel" || local.ModelOptions[0].Model != local.Models[0] {
+		t.Fatalf("local options: %+v", local)
+	}
+	if !reflect.DeepEqual(remote.Models, peerAgents[2].Models) || len(remote.ModelOptions) != 0 {
+		t.Fatalf("peer inherited sender bindings: %+v", remote)
+	}
 	id, created, err := p.a.st.StartTask(StartTaskRequest{
 		Project:  "Game",
 		OpID:     "op-remote-local-1",

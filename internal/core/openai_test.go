@@ -350,7 +350,7 @@ func TestOpenAIChoicesSeparateFromSubscription(t *testing.T) {
 	must(f.st.SetOpenAISettings("", cfg))
 	view, err := f.st.WindowView("Game", "")
 	must(err)
-	if got := view.OpenAIModels["local"]; strings.Join(got, ",") != selector+",gpt-5-mini" {
+	if got := view.OpenAIModels["local"]; strings.Join(got, ",") != selector {
 		t.Fatal(got)
 	}
 	overview, err := f.st.ProjectAgents("Game")
@@ -362,11 +362,15 @@ func TestOpenAIChoicesSeparateFromSubscription(t *testing.T) {
 		}
 		if a.Agent == "openai" {
 			matched = strings.Join(a.Models, ",") == strings.Join(view.OpenAIModels["local"], ",")
+			if a.AgentName != "OpenAI API" || a.DefaultHarness != "kotel" || len(a.ModelOptions) != 1 || a.ModelOptions[0].Name != "GPT-6.2 Sol Medium" || a.ModelOptions[0].Model != selector {
+				t.Fatalf("missing API model metadata: %+v", a)
+			}
 		}
 	}
 	if !matched {
 		t.Fatal("coordinator and window disagree")
 	}
+	// An explicit supported ID is still valid even when omitted from the picker.
 	req := StartTaskRequest{Project: "Game", OpID: "api-only", Provider: "openai", Model: "gpt-5-mini", Text: "check", ByOwner: true}
 	id, _, err := f.st.StartTask(req)
 	must(err)
@@ -452,6 +456,42 @@ func TestLocalHarnessPreference(t *testing.T) {
 			if a.DefaultHarness != (a.ID == h) {
 				t.Fatalf("wrong default: %+v", a)
 			}
+		}
+	}
+}
+
+func TestOpenAIPeerChoicesFollowConfiguredSelectors(t *testing.T) {
+	f := newTaskFixture(t)
+	want := []string{"gpt-6.3-astra[effort=high]", "gpt-6.1-terra[effort=medium]", "gpt-6.3-astra[effort=medium]"}
+	if err := f.st.SetAgentModels("codex", append(want, "gpt-6-luna[effort=high]")); err != nil {
+		t.Fatal(err)
+	}
+	g := &broker.OpenAIGrant{Devices: []string{"dev-b"}, Models: []string{"gpt-6.1-terra-healthcare", "gpt-6.1-terra", "gpt-6.3-astra", "gpt-4.1"}, Route: strings.Repeat("a", 32), Harness: "pi"}
+	peer := NetPeer{ID: "dev-b", Name: "Keys", Version: "1.0.47", Age: 1, Ready: &NetReady{OpenAI: g, APIHarnesses: []string{ExplicitBilling, "pi"}}}
+	if err := f.st.SetNetwork(testBroker, HostPeerID, []NetPeer{peer}); err != nil {
+		t.Fatal(err)
+	}
+	v, err := f.st.WindowView("Game", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := v.OpenAIModels[peer.ID]; strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("remote picker: %v", got)
+	}
+	out, err := f.st.ProjectAgents("Game")
+	if err != nil {
+		t.Fatal(err)
+	}
+	agents := out["computers"].([]ComputerSummary)[1].Agents
+	if len(agents) != 1 || agents[0].Agent != "openai" || agents[0].DefaultHarness != "pi" || len(agents[0].ModelOptions) != len(want) {
+		t.Fatalf("peer API options: %+v", agents)
+	}
+	if got := agents[0].ModelOptions[1].Name; got != "GPT-6.1 Terra Medium" {
+		t.Fatalf("saved model name: %q", got)
+	}
+	for i, o := range agents[0].ModelOptions {
+		if o.Model != want[i] || o.Name == "" || o.Name == o.Model {
+			t.Fatalf("model %d: %+v", i, o)
 		}
 	}
 }

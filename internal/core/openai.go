@@ -266,7 +266,8 @@ func bindOpenAI(tx *sql.Tx, r StartTaskRequest, cfg *localTaskConfig, fromNetwor
 }
 
 // Keep the stored CLI preferences intact. Only new tasks use this catalog.
-// Retain the owner's exact effort selectors where the API offers their base ID.
+// The account list filters the owner's Codex selectors. It never adds
+// unselected account models to the composer or coordinator.
 func openAIChoices(tx *sql.Tx, configured []string, defaults map[string]string) (map[string][]string, error) {
 	v, err := readOpenAI(tx)
 	if err != nil {
@@ -279,11 +280,6 @@ func openAIChoices(tx *sql.Tx, configured []string, defaults map[string]string) 
 			model, _, e := modelcatalog.Resolve("codex", id)
 			if e == nil && slices.Contains(available, model) {
 				result = append(result, id)
-			}
-		}
-		for _, model := range available {
-			if modelcatalog.OpenAITextModel(model) && !slices.ContainsFunc(result, func(id string) bool { base, _, _ := modelcatalog.Resolve("codex", id); return base == model }) {
-				result = append(result, model)
 			}
 		}
 		return result

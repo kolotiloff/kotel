@@ -2,10 +2,10 @@
 
 ## Resume here
 
-- **Current stage** — [2 of 10, improve Kotel Harness](#2-improve-kotel-harness) on `fix/t-529-harness-checks`. Stage 3 has independent pilot results.
-- **Next action** — Evaluate a bounded correction for unmet, explicit file requirements alongside read-only questions that ask for sample code. Use fresh isolated projects on an idle host and the same independent grader. Keep ordinary replies free of forced edits.
-- **Deferred checks** — Stage 2 speed and autonomous completion remain open. Stage 3 needs a disposable Windows project, matched direct controls and verified cache conditions. Keep Muse planning only.
-- **Last reconciled** — 19 December 2026 against T-528 `ec9bac5c` on [1.0.47, build 348](https://github.com/kolotiloff/kotel/releases/tag/v1.0.47), `4db0823b`. The goal is to match the fastest correct harness on each task while preserving independent quality checks.
+- **Current stage** — [2 of 10, improve Kotel Harness](#2-improve-kotel-harness) on `fix/t-531-model-catalog`, stacked on [#419](https://github.com/kolotiloff/kotel/pull/419). Stage 1 passed its combined checks. Stages 3–5 have independent measurements.
+- **Next action** — Use the [edit trial](reports/2026-12-19-t532-edit-trial.md) to isolate the line-break diagnostic on fresh multiline, ambiguous and sample-only requests with an unmodified worker as control. Preserve all verification controls. Continue with the long dependent repair on a quiet machine.
+- **Deferred checks** — Stage 2 speed and autonomous completion, supervised Windows comparisons, paired network measurements and sustained idle recovery checks remain open. Keep Muse planning only. The owner deferred a new release and paid API testing.
+- **Last reconciled** — 19 December 2026 against `08029d18` and [1.0.47, build 348](https://github.com/kolotiloff/kotel/releases/tag/v1.0.47), `4db0823b`. The [Mac launch and catalog changes](reports/2026-12-19-t531-catalog-and-mac.md) are pending release.
 
 ## Start any stage
 
@@ -68,6 +68,8 @@ Open checks | exact next action, required hardware or permission
 
 **T-529 in progress.** The [local comparison](reports/2026-12-19-t529-harness-checks.md) covers interrupted checks, a real defect, unchanged writes and both compaction controls. On the Mac the new worker passed two short contracts out of four. Keep the speed and dependent repair checks open.
 
+**T-532.** [Missing edit experiment](reports/2026-12-19-t532-edit-trial.md) with separate checks for the file, command and exact answer. Keep this experiment private to the test driver.
+
 **Start here.** The [four-project comparison](reports/2026-12-17-t510-buffered-delivery.md) found 4/4 complete contracts in 76.223 s and 46 calls for Kotel versus 3/4 in 72.564 s and 32 calls for the reference. The [repeat checks](reports/2026-12-17-t510-overnight.md) already cover unchanged writes. In `internal/localagent/`, inspect `runner.go`, `review.go`, `tools.go` and `compaction.go`. The original comparison ran alongside other tests. Repeat on an idle host before drawing conclusions about small timing differences.
 
 - [x] Reproduce a false self-check, a real defect, an interrupted child hidden by a successful wrapper and an unchanged write. Trace each extra model turn back to its cause.
@@ -83,6 +85,8 @@ Open checks | exact next action, required hardware or permission
 
 **T-530 in progress.** Seven private exercises passed positive and negative controls, including two Blender 5.3.0 mesh imports. The [live pilots](reports/2026-12-19-t530-harness-trials.md) cover a Windows command and Mac workspaces with Windows inference. A full native comparison needs a separate disposable Windows project.
 
+**T-532.** [Trace replay](reports/2026-12-19-t532-harness-replay.md) separates file grades, exact commands and exit evidence. Verify supervised tool availability before further comparisons.
+
 **Start here.** Use [Windows controls](reports/2026-12-15-t509-windows-harnesses.md), [adapter checks](reports/2026-12-16-t515-adapters.md) and the [comparison criteria](TASKS.md#t-492-through-t-494-acceptance-criteria). Prepare clean workspaces and independent graders on the Mac. Record the actual installed versions, model, context, tools, permissions and cache state before a trial.
 
 - [ ] Use Kotel Harness, Pi, Codex CLI, OpenCode and Qwen Code. Start with a read, a shell command and a project edit. Check relative paths, Windows quoting and approval handling. Compare live and reopened tool rows with the command, file, exit code and error actually observed. Keep version and timing diagnostics out of the command body.
@@ -96,6 +100,8 @@ Open checks | exact next action, required hardware or permission
 
 > Run stage 4 of docs/ROADMAP.md only (T-497, T-498). Reproduce queue delays and HTTP 502 failures in isolation. Measure paired traffic when both machines are free. Implement and test resumable attachments without blocking control messages.
 
+**T-532.** [Queue diagnostic](reports/2026-12-19-t532-queues.md) records the loopback cases and a repeatable fault injection. Paired load and the original physical 502 are open.
+
 **Start here.** Read the [delivery and upload experiments](reports/2026-12-17-t510-overnight.md) and [broker contract](BROKER.md). Inspect `internal/broker/mailbox.go`, `internal/core/network_inbox.go` and `internal/supervisor/remote_local_model.go`. The current ordinary task allowance is 112 KiB total. The mailbox limits encoded messages to 256 KiB.
 
 - [ ] Measure idle traffic and repeat with a stalled model, an update transfer and simultaneous local and cloud tasks. Trace queue wait, transport, execution, response and UI refresh. Report median, 95th percentile, disconnects and missed messages separately.
@@ -108,6 +114,8 @@ Open checks | exact next action, required hardware or permission
 ## 5. Process safety and recovery
 
 > Run stage 5 of docs/ROADMAP.md only (T-513, T-499). Inspect process ownership and idle CPU read-only. Reproduce leaks and exercise a separately enrolled recovery helper on disposable targets. Protect active work and record recovery evidence.
+
+**T-532.** [Mac observation](reports/2026-12-19-t531-catalog-and-mac.md#t-532--short-process-observation-for-stage-5) covers three minutes with active remote work. Remaining platforms and independent recovery tests are open.
 
 **Start here.** Use the [recovery design and scenarios](reports/2026-12-14-t499-recovery.md), `scripts/check-window-guard.py`, `internal/platform`, `internal/supervisor` and `internal/selfupdate`. Short Mac guard checks passed. Sustained idle behavior and independent recovery are still open.
 

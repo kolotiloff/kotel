@@ -163,22 +163,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private weak var dictationView: WKWebView?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        if let renamed = BundleName.migrate(Bundle.main.bundleURL) {
-            let configuration = NSWorkspace.OpenConfiguration()
-            configuration.createsNewApplicationInstance = true
-            configuration.promptsUserIfNeeded = false
-            NSWorkspace.shared.openApplication(at: renamed, configuration: configuration) { [weak self] application, _ in
-                DispatchQueue.main.async {
-                    if let application, application.processIdentifier != getpid(), !application.isTerminated {
-                        NSApp.terminate(nil)
-                    } else {
-                        self?.startDesktop()
-                    }
+        let files = FileManager.default
+        let installations = [files.homeDirectoryForCurrentUser.appendingPathComponent("Applications"),
+                             URL(fileURLWithPath: "/Applications", isDirectory: true)]
+        if !localPreview, let installed = BundleName.installedAlternative(to: Bundle.main.bundleURL, in: installations) {
+            if let running = NSWorkspace.shared.runningApplications.first(where: {
+                $0.bundleURL?.resolvingSymlinksInPath().path == installed.path && $0.processIdentifier != getpid()
+            }) {
+                running.activate(options: [.activateAllWindows])
+                NSApp.terminate(nil)
+                return
+            }
+            let alert = NSAlert()
+            alert.messageText = "Kotel уже установлен"
+            alert.informativeText = "Откройте установленную программу, чтобы окно и координатор использовали одну версию. Для обновления замените установленную копию.\n\n" + installed.path
+            alert.addButton(withTitle: "Открыть установленный Kotel")
+            alert.addButton(withTitle: "Отмена")
+            guard alert.runModal() == .alertFirstButtonReturn else { NSApp.terminate(nil); return }
+            openReplacement(installed, migrated: false)
+        } else if let renamed = BundleName.migrate(Bundle.main.bundleURL) {
+            openReplacement(renamed, migrated: true)
+        } else {
+            startDesktop()
+        }
+    }
+
+    private func openReplacement(_ target: URL, migrated: Bool) {
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = true
+        configuration.promptsUserIfNeeded = !migrated
+        NSWorkspace.shared.openApplication(at: target, configuration: configuration) { [weak self] application, _ in
+            DispatchQueue.main.async {
+                if let application, application.processIdentifier != getpid(), !application.isTerminated {
+                    NSApp.terminate(nil)
+                } else if migrated {
+                    // A rename preserves the same installation. A second copy must never take over.
+                    self?.startDesktop()
+                } else {
+                    self?.fatalLaunch("Не удалось открыть установленный Kotel.")
                 }
             }
-            return
         }
-        startDesktop()
     }
 
     private func startDesktop() {
@@ -314,11 +339,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     func buildStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         guard let button = item.button else { return }
-        if let image = NSImage(systemSymbolName: "bubble.left.fill", accessibilityDescription: "Kotel") {
+        if let resource = Bundle.main.url(forResource: "KotelStatusTemplate", withExtension: "png"),
+           let image = NSImage(contentsOf: resource) {
+            image.size = NSSize(width: 18, height: 18)
             image.isTemplate = true
+            image.accessibilityDescription = "Kotel"
             button.image = image
         } else {
-            button.title = "AM"
+            button.title = "K"
         }
         button.toolTip = "Kotel"
         button.target = self

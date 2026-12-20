@@ -4,6 +4,7 @@ package modelcatalog
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -101,12 +102,36 @@ func Defaults(provider string) []string {
 
 func Describe(provider string, listed []string) []Option {
 	var out []Option
+	options := catalog[provider]
+	useCodex := provider == "codex" || provider == "openai"
+	if useCodex {
+		options = Selections("codex")
+	}
 	for _, model := range listed {
-		for _, o := range catalog[provider] {
-			if o.Model == model {
-				out = append(out, o)
-				break
+		i := slices.IndexFunc(options, func(o Option) bool { return o.Model == model })
+		if i >= 0 {
+			out = append(out, options[i])
+			continue
+		}
+		// Owner selections can outlive a catalog snapshot. Preserve their
+		// exact IDs without guessing their capabilities.
+		if useCodex {
+			base, effort, err := Resolve("codex", model)
+			if err != nil || base == "" {
+				continue
 			}
+			name := base
+			if id, ok := strings.CutPrefix(base, "gpt-"); ok {
+				version, family, _ := strings.Cut(id, "-")
+				name = "GPT-" + version
+				if family != "" {
+					name += " " + strings.ToUpper(family[:1]) + family[1:]
+				}
+			}
+			if effort != "" {
+				name += " " + strings.ToUpper(effort[:1]) + effort[1:]
+			}
+			out = append(out, Option{Model: model, Name: name})
 		}
 	}
 	return out

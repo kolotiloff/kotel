@@ -30,10 +30,25 @@ func (c *coordinator) projectAgents(ctx context.Context) (map[string]any, string
 		Member struct {
 			ID string `json:"device_id"`
 		}
+		Peers []struct {
+			ID          string                   `json:"id"`
+			LocalAgents []core.LocalModelBinding `json:"local_agents"`
+		} `json:"peers"`
 		Own map[string]bool `json:"own_workspace_agents"`
 	}
 	if err != nil || json.Unmarshal(raw, &status) != nil {
 		return out, "", nil
+	}
+	for i := range machines {
+		if machines[i].This {
+			continue
+		}
+		for _, peer := range status.Peers {
+			if peer.ID == machines[i].Computer {
+				machines[i].DescribeLocalAgents(peer.LocalAgents)
+				break
+			}
+		}
 	}
 	id := status.Member.ID
 	if status.Host.Running {

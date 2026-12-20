@@ -8,9 +8,13 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-**T-529** — Stage 2 on `fix/t-529-harness-checks`, stacked on [#418](https://github.com/kolotiloff/kotel/pull/418) at `ec9bac5c`. D-567 and directory feedback are covered by the [local comparison](reports/2026-12-19-t529-harness-checks.md). Next, distinguish a model proposing code from a verified edit without adding work to ordinary questions. Use fresh isolated Mac tasks. The long task and speed target remain open.
+**T-532** — Continue [stage 2](ROADMAP.md#2-improve-kotel-harness). [Explicit edit trial](reports/2026-12-19-t532-edit-trial.md), [trace replay](reports/2026-12-19-t532-harness-replay.md), [queue measurements](reports/2026-12-19-t532-queues.md) and [short Mac observation](reports/2026-12-19-t531-catalog-and-mac.md). The reminder experiment stays outside production. Confirm tool access and command evidence before comparing speed.
 
-**T-530** — Stage 3 [live pilots](reports/2026-12-19-t530-harness-trials.md). All five harnesses returned the correct Windows digest with per-task full access. Inspect the Mac tool traces separately. Continue with a disposable Windows project on an idle host. Direct comparisons and GUI replay remain open.
+**T-531** — `fix/t-531-model-catalog` on [#419](https://github.com/kolotiloff/kotel/pull/419) at `08029d18`. [Catalog and Mac launch evidence](reports/2026-12-19-t531-catalog-and-mac.md). The Mac now runs official 1.0.47. The peer reported 1.0.46. Keep the menu bar, duplicate guard and catalog changes for a future release. The owner deferred publication and API use.
+
+**T-529** — Stage 2 on `fix/t-529-harness-checks`, stacked on [#418](https://github.com/kolotiloff/kotel/pull/418) at `ec9bac5c`. D-567 and directory feedback are covered by the [local comparison](reports/2026-12-19-t529-harness-checks.md). T-532 records the first proposed-code comparison. All ten hosted jobs passed on [#419](https://github.com/kolotiloff/kotel/pull/419). The long task and speed target remain open.
+
+**T-530** — Stage 3 [live pilots](reports/2026-12-19-t530-harness-trials.md). All five harnesses returned the correct Windows digest with per-task full access. T-532 regraded the Mac traces. Continue with a supervised disposable Windows project on an idle host. Direct comparisons and GUI replay remain open.
 
 **T-528** — Stage 1 verified on #418 at `ec9bac5c`, `feat/t-528-roadmap-integration` from `4db0823b`. Combined the T-521 continuation and timer changes with T-522's remaining installation dialog work. See [scope and verification](reports/2026-12-19-t528-roadmap-integration.md). Keep the next release separate. T-529 uses this integration as its base after measuring the published worker.
 
