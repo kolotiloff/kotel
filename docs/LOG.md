@@ -4,7 +4,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-12-21 — T-538 — Cancellation and dictation (in progress)
 
-Codex reproduced [lost jobs on cancelled polls](reports/2026-12-20-t538-queues.md#cancelled-model-polls) with and without contention. The fix passed eight race runs after integration. A [delayed recording event](reports/2026-12-20-t538-fixtures.md#stage-9) re-enabled a stopped microphone control in Chromium. The revised test passed on Chromium and WebKit.
+Codex reproduced [lost jobs on cancelled polls](reports/2026-12-20-t538-queues.md#cancelled-model-polls) with and without contention. The fix passed eight race runs after integration. A [delayed recording event](reports/2026-12-20-t538-fixtures.md#stage-9) re-enabled a stopped microphone control in Chromium. The revised test passed on Chromium and WebKit. A separate [shared history check](reports/2026-12-20-t538-fixtures.md#shared-history) exposed delayed wheel movement after a fast prepend. The new guard kept the reply within half a pixel in three traces.
 
 ## 2026-12-21 — T-538 — Compaction follow-up (in progress)
 

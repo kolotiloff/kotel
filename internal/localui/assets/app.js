@@ -12922,14 +12922,19 @@ window.kotelWindowReady=(async () => {
       void loadSharedChat(chat,!refresh,refresh);
     }
     else void loadOlderLocalFeed();
+    return true;
   }
   taskThread.addEventListener('pointerdown',event=>{
     if(event.target===taskThread&&event.pointerType==='mouse'&&taskThread.scrollTop>historyLead)
       historyEdge={route:historyScrollRoute(),until:performance.now()+3000};
   });
   taskThread.addEventListener('wheel',event=>{
-    if(!event.ctrlKey)pullHistory(-event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?taskThread.clientHeight:1),false,0);
-  },{passive:true});
+    if(event.ctrlKey)return;
+    const atTop=taskThread.scrollTop<=0;
+    const requested=pullHistory(-event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?taskThread.clientHeight:1),false,0);
+    // A fast prepend can land before the browser applies this upward wheel delta.
+    if(requested&&atTop&&event.cancelable)event.preventDefault();
+  },{passive:false});
   taskThread.addEventListener('touchstart',event=>{
     historyPull=0;historyGestureUsed=false;historyTouchY=event.touches[0].clientY;
   },{passive:true});
