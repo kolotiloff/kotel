@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-21 — T-538 — Live benchmark and read controls (in progress)
+
+Codex reconciled [all eight live submissions](reports/2026-12-20-t538-benchmark.md#live-controls), including a malformed result at byte 188. Qwen 3 scored 3/4 and Qwen 4 scored 4/4. Both histories matched after reopening. [Direct and integrated reads](reports/2026-12-20-t538-review.md#direct-read-controls) recovered all 32 markers, with shell use in eight trials. Full Go checks, cross-builds and 52 browser checks passed on the implementation through `1fb3f479`.
+
 ## 2026-12-21 — T-538 — Full-context repair (in progress)
 
 Codex verified the eight [Elm and Fir runs](reports/2026-12-20-t538-review.md#full-context-comparison) and independently replayed the Kotel edits. Review corrected eight of eleven errors. Two of five workers met the full Elm contract. Both Fir attempts timed out before review. No retry. The private file-count experiment stays out of the application.

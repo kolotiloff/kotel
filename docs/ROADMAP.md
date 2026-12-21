@@ -3,8 +3,8 @@
 ## Resume here
 
 - **Current stage** — [2 of 10, improve Kotel Harness](#2-improve-kotel-harness). T-538 on `fix/t-538-harness-review` starts at 1.0.48, build 349, `33509ae1`. Stage 1 is complete. Separate fixes for task labels and token rates are in [#424](https://github.com/kolotiloff/kotel/pull/424).
-- **Next action** — Check the existing [T-538 trials](reports/2026-12-20-t538-review.md) before starting any new work. All 106 slots through [Elm and Fir](reports/2026-12-20-t538-review.md#full-context-comparison) are graded. Check the queued benchmark history, direct reads and fixed-draft reply trials before scheduling work. Keep exact delivery separate from correct files. Preserve every interrupted slot.
-- **Deferred checks** — Stage 2 speed and reliable state correction, supervised Windows edits, direct controls, paired traffic under load and sustained idle recovery checks remain open. Muse stays at planning. No release or paid API experiments.
+- **Next action** — Check the existing [T-538 trials](reports/2026-12-20-t538-review.md) before starting any new work. All 106 slots through [Elm and Fir](reports/2026-12-20-t538-review.md#full-context-comparison) are graded. The eight live benchmark submissions and 32 read trials are reconciled. Check the reply and propagation trials and the separate fresh-server measurements before scheduling work. Keep exact delivery separate from correct files. Preserve every interrupted slot.
+- **Deferred checks** — Stage 2 speed and reliable state correction, supervised Windows edits, controlled cache measurements, paired traffic under load and sustained idle recovery checks remain open. Muse stays at planning. No release or paid API experiments.
 - **Last reconciled** — 21 December 2026 against [1.0.48, build 349](https://github.com/kolotiloff/kotel/releases/tag/v1.0.48).
 
 ## Start any stage
@@ -32,7 +32,7 @@ A stage can start against the published baseline even when an earlier change is 
 | [5. Process safety and recovery](#5-process-safety-and-recovery) | Mac guard tested, recovery designed | Idle observation and disposable recovery targets |
 | [6. Cloud agents and statistics](#6-cloud-agents-and-statistics) | Adapter tests available | Each signed-in provider on its own host |
 | [7. Dust photo generation](#7-dust-photo-generation) | Text checked, photo flow simulated | Host with matching weights and projector |
-| [8. Benchmark accuracy](#8-benchmark-accuracy) | Scripted timeout cases covered | Live control on a free model host |
+| [8. Benchmark accuracy](#8-benchmark-accuracy) | [Eight live cases and 14 fixtures](reports/2026-12-20-t538-benchmark.md) verified | Repeat after relevant changes |
 | [9. Desktop dictation](#9-desktop-dictation) | Native Mac bridge only | Windows and Linux audio devices |
 | [10. Audit and release](#10-audit-and-release) | Previous audit available | Clean upgrade targets for the release candidate |
 
@@ -93,6 +93,8 @@ Open checks | exact next action, required hardware or permission
 **T-538.** [Five tasks on the same model](reports/2026-12-20-t538-review.md#five-way-outcome) yielded three full Kotel contracts. It led reservations and scheduling, trailed the fastest battery repair by 15.662 seconds and missed cycle and traffic accounting.
 
 **T-538 follow-up.** [Four more exercises](reports/2026-12-20-t538-review.md#additional-project-trials) cover Unicode paths, an intentional nonzero exit, ledger reconciliation and offline mesh re-imports. The [long repair](reports/2026-12-20-t538-review.md#full-context-comparison) improved from 44 to 52 correct records after review. Two other harnesses passed all 55 within the restrictions. Keep numeric exit, attachment and reopened UI evidence separate.
+
+**T-538 read timing.** [Direct and integrated calls](reports/2026-12-20-t538-review.md#direct-read-controls) recovered the right value in 32/32 attempts. The required read tool appeared in 24. Cache order affected the slow pairs.
 
 **T-530 in progress.** Seven private exercises passed positive and negative controls, including two Blender 5.3.0 mesh imports. The [live pilots](reports/2026-12-19-t530-harness-trials.md) cover a Windows command and Mac workspaces with Windows inference. A full native comparison needs a separate disposable Windows project.
 
@@ -181,12 +183,12 @@ Open checks | exact next action, required hardware or permission
 
 **Start here.** Read [the grading and timing contract](BENCHMARKS.md) and [the recovery results](reports/2026-12-17-t510-overnight.md#recovery-checks-t-494-t-513). Inspect `internal/localagent/benchmark.go`, `internal/benchmarks` and `scripts/check-window-benchmarks.cjs`. Earlier tests reproduced a 240-second stream timeout and a malformed parallel-call submission.
 
-**T-538.** [Fourteen scripted BFCL attempts](reports/2026-12-20-t538-benchmark.md) cover the first three checks with separate worker and UI fixtures. Live model trials are pending.
+**T-538.** [Fourteen scripted BFCL attempts](reports/2026-12-20-t538-benchmark.md) cover the first three checks with separate worker and UI fixtures. [Eight live controls](reports/2026-12-20-t538-benchmark.md#live-controls) passed submission and history reconciliation, including one correctly scored malformed file. The earlier stream timeout remains unexplained.
 
 - [x] Replay a correct answer, incorrect answer, malformed JSON, absent file, late file, model stream timeout and provider deadline. Record which layer stopped the attempt and whether scoring applies.
 - [x] Check the required file call, actual submission, validation, ranking and attribution to model, harness, engine or infrastructure. Keep original cases and grader inputs for comparison.
 - [x] Reopen the store and reconcile each attempt, suite and run with its status, time, steps and tokens. Verify compact and expanded history.
-- [ ] Run the short Qwen 3 GSM8K and BFCL control from [T-494](TASKS.md#t-492-through-t-494-acceptance-criteria). Then compare fresh Qwen 4 cases on the selected harness revision. For an independent start, record the baseline and the pending rerun after harness changes.
+- [x] Run the short Qwen 3 GSM8K and BFCL control from [T-494](TASKS.md#t-492-through-t-494-acceptance-criteria). Then compare fresh Qwen 4 cases on the selected harness revision. For an independent start, record the baseline and the pending rerun after harness changes.
 
 **Done when** every fixture receives the expected score or unscored reason, results survive reopening and live outcomes have a traceable submission or failure. Keep unresolved timeouts visible.
 
