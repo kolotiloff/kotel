@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-20 — T-537 — OpenAI API task identity and speed
+
+Codex added the saved API host and selected model to task list labels. The rate now uses the full request because Luna can deliver a tool call on response completion. Saved rates are derived from recorded request timings when available. No live provider request.
+
 ## 2026-12-20 — T-535 — Scheduler and review controls
 
 Codex and three parallel reviewers reproduced two scheduler defects, checked the saved files for [15 fresh trials](reports/2026-12-20-t535-harness-boundaries.md) and isolated the wording of the review on fixed drafts. D-570 keeps the review within the existing limits. No release.

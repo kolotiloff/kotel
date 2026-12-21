@@ -316,6 +316,13 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.evaluate(()=>window.messengerRefresh());
     await coordinator.getByText('координатор с ПК-2',{exact:false}).waitFor();
     assert.equal(await coordinator.textContent(),'Codex Sol 6.2 High, координатор с ПК-2');
+    chatFeed={...chatFeed,task:{...task,remote:undefined,state:'running',finished_at:undefined,openai_api:true,openai_computer:'local',
+      model:'gpt-6-luna[effort=high]',ran_model:'gpt-6-luna',updated_at:at(18)}};
+    await page.evaluate(()=>window.messengerRefresh());
+    const apiRow=page.locator('.am-sidebar-task-meta').filter({hasText:'Fixture Mac, OpenAI API Luna 6 High'});
+    try{await apiRow.waitFor({state:'attached'});}catch(error){
+      throw new Error('Sidebar labels: '+JSON.stringify(await page.locator('.am-sidebar-task-meta').allTextContents()),{cause:error});
+    }
     const fileQuery='/fixture/repository/'+ 'feature/worker-events/'.repeat(8)+'Handler.cs';
     const command='node scripts/check.js --project '+fileQuery;
     chatFeed={task:{...task,remote:undefined,state:'running',finished_at:undefined,updated_at:at(20)},items:[

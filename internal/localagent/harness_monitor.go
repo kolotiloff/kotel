@@ -354,8 +354,7 @@ func (m *harnessMonitor) decodeStream(source io.Reader, started time.Time, step 
 
 func (m *harnessMonitor) start(ctx context.Context, ep *EndpointConfig) (func(), error) {
 	paired := ep.Mode == EndpointModeNetworkProxy
-	_, routeID, network := ParseNetworkEndpointID(ep.ID)
-	openAI := paired && network && strings.HasPrefix(routeID, OpenAIEndpoint) && ep.Engine == "openai"
+	openAI := ep.isOpenAIRoute()
 	model, effort := ep.Model, ep.ReasoningLevels
 	ready := time.Now()
 	upstream := NewOpenAIClient(*ep)
@@ -474,7 +473,11 @@ func (m *harnessMonitor) start(ctx context.Context, ep *EndpointConfig) (func(),
 		// A disconnected request followed by an unrelated CLI timeout
 		// is not evidence that the deadline interrupted model output.
 		result.interruptedStream = result.interruptedStream && ctx.Err() == context.DeadlineExceeded
-		m.observe(step, result, time.Since(started), problem)
+		elapsed := time.Since(started)
+		if openAI {
+			result.Usage.TokensPerSec = apiRequestSpeed(result.Usage.CompletionTokens, elapsed.Milliseconds())
+		}
+		m.observe(step, result, elapsed, problem)
 		// A valid SSE response ends at [DONE]. Waiting for upstream EOF
 		// here can stall a CLI that reads the response body to completion.
 		// If our observer could not parse the stream, keep passing it through.

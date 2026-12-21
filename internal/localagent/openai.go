@@ -6,6 +6,11 @@ import "strings"
 const OpenAIEndpoint = "kotel-openai-"
 const OpenAISelf = "kotel-self"
 
+func (ep EndpointConfig) isOpenAIRoute() bool {
+	_, route, network := ParseNetworkEndpointID(ep.ID)
+	return ep.Mode == EndpointModeNetworkProxy && network && strings.HasPrefix(route, OpenAIEndpoint) && ep.Engine == "openai"
+}
+
 func ValidAPIHarness(id string) bool {
 	_, ok := HarnessPackages[id]
 	return id == "kotel" || ok

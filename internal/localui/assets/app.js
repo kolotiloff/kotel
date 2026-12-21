@@ -2620,7 +2620,7 @@ window.kotelWindowReady=(async () => {
   }
   function sidebarTaskModel(task,requestedModel=''){
     // Shared rows already carry the worker's confirmed model in model.
-    const model=task.shared?task.model:(task.agent==='local'?(task.model||requestedModel||task.ran_model):(task.ran_model||requestedModel));
+    const model=task.openai_api?effectiveTaskModel(task):task.shared?task.model:(task.agent==='local'?(task.model||requestedModel||task.ran_model):(task.ran_model||requestedModel));
     return model?modelName(model).replace(/ Medium$/,' Med'):'';
   }
   function parallelAgentLine(computer,provider,state,running,waiting,name){
@@ -3215,10 +3215,10 @@ window.kotelWindowReady=(async () => {
       const details=el('span');
       const model=sidebarTaskModel(peer?{...t,shared:true}:t,t.model);
       const source=t.agent==='local'?t.model_source:null;
-      const host=t.agent_computer?agentComputerName(t.agent_computer):source&&(computerName(source.peer)||source.name);
+      const host=t.openai_computer?agentComputerName(t.openai_computer):t.agent_computer?agentComputerName(t.agent_computer):source&&(computerName(source.peer)||source.name);
       const runner=source?.harness&&source.harness!=='kotel'?' ('+harnessLabel(source.harness)+')':'';
       const caption=source?.model||model;
-      const identity=(host?host+', ':'')+(shortNames[t.agent]||t.agent)+(caption?' '+caption:'')+runner;
+      const identity=(host?host+', ':'')+(t.openai_api?taskProviderLabel(t):shortNames[t.agent]||t.agent)+(caption?' '+caption:'')+runner;
       const [status,color,detail,timer]=peer?sharedStatus(t,peer):taskStatus(t);
       if(color==='am-status-run'){
         details.append(el('span',identity,color));
@@ -3957,7 +3957,9 @@ window.kotelWindowReady=(async () => {
     if(!sidebarProject)title.append(el('span',projectTitle(name)+', ','am-muted'));
     title.append(t.title);
     const model=peer?(t.model?modelName(t.model):''):taskModelLabel(t);
-    const author=(shortNames[t.agent]||t.agent)+(model?' '+model:'');
+    const author=t.openai_api?
+      (t.openai_computer?agentComputerName(t.openai_computer)+', ':'')+taskProviderLabel(t)+' '+model:
+      (shortNames[t.agent]||t.agent)+(model?' '+model:'');
     const tokens=peer?t.tokens:t.usage&&t.usage.input_tokens+t.usage.output_tokens;
     const [text,color]=status;
     const meta=el('span',undefined,'am-archive-task-meta am-muted am-task-model-line');

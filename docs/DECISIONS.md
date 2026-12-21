@@ -2534,3 +2534,8 @@ Ask for tests and diff review only where available and permitted. When the task 
 When allowed and necessary, read the relevant existing code first. In the existing bounded review, derive the expected outcome separately from tracing the saved code. Check progress and partial work across branches. Respect the task's restrictions and keep the dedicated instructions for observed failures. An exact final reply does not certify the saved files.
 
 Distinguish a finished reasoning-only response from an explicit token limit, empty response and interrupted stream. Keep the reported usage, discard partial output and never infer permission to retry. The private output-limit experiment does not set a product default.
+
+
+## D-571 — Show the key host and request speed for OpenAI API tasks (T-537)
+
+Use the saved API assignment to name the computer and the selected API model on the task row. Keep the project computer as the task's executor. For OpenAI API, divide the reported output count by the full request duration. Hidden reasoning and terminal tool arguments can arrive as part of the final usage report. Recalculate saved steps from their counts and recorded durations. Leave the rate unavailable when no request duration was recorded.
