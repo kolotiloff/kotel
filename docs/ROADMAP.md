@@ -3,7 +3,7 @@
 ## Resume here
 
 - **Current stage** — [2 of 10, improve Kotel Harness](#2-improve-kotel-harness). T-538 on `fix/t-538-harness-review` starts at 1.0.48, build 349, `33509ae1`. Stage 1 is complete. Separate fixes for task labels and token rates are in [#424](https://github.com/kolotiloff/kotel/pull/424).
-- **Next action** — Check the existing [T-538 trials](reports/2026-12-20-t538-review.md) before starting any new work. All 90 original slots are graded. Evaluate the revised summary on fresh long chains, then compare working in smaller batches on two new chains. Preserve every interrupted slot.
+- **Next action** — Check the existing [T-538 trials](reports/2026-12-20-t538-review.md) before starting any new work. All 98 initial trials are graded. Check the five-way long repair and the paired file-list experiment before running any further tests. Keep exact delivery separate from correct files. Preserve every interrupted slot.
 - **Deferred checks** — Stage 2 speed and reliable state correction, supervised Windows edits, direct controls, paired traffic under load and sustained idle recovery checks remain open. Muse stays at planning. No release or paid API experiments.
 - **Last reconciled** — 21 December 2026 against [1.0.48, build 349](https://github.com/kolotiloff/kotel/releases/tag/v1.0.48).
 
@@ -80,7 +80,8 @@ Open checks | exact next action, required hardware or permission
 - [x] Reproduce a false self-check, a real defect, an interrupted child hidden by a successful wrapper and an unchanged write. Trace each extra model turn back to its cause.
 - [ ] Reduce repeated commands, redundant context and waiting. Retain evidence of failed or interrupted checks until a meaningful change or a valid result resolves it.
 - [x] Run a long dependent repair without hints or a hidden 50-step cutoff. [T-538](reports/2026-12-20-t538-review.md#linked-records) finished all 55 records in 60 steps at normal context.
-- [ ] Verify completion after compaction with the revised summary. The reduced run repaired 55/55 but lost delivery. Try up to four extra correction turns only as a controlled experiment with new evidence.
+- [x] Verify completion after compaction with the revised summary. [Cedar](reports/2026-12-20-t538-review.md#completion-after-compaction) delivered exactly with 55/55 after four compactions. Only one of four revised runs met the contract.
+- [ ] Improve reliability after compaction. Separate transport stalls from lost context and wrong final replies. Try up to four extra correction turns only as a controlled experiment with new evidence.
 - [x] Alternate baseline and candidate on fresh held-out tasks. Record pass counts, time to first token, end-to-end time, calls, steps, input, cached input and output. Keep failures in the results.
 
 **Done when** a reproducible comparison shows fewer unnecessary turns or lower elapsed time with all previously correct cases intact, genuine defects caught and no new loops. Record any gap to the fastest correct reference. A Mac result establishes the local result only.
@@ -113,7 +114,7 @@ Open checks | exact next action, required hardware or permission
 
 > Run stage 4 of docs/ROADMAP.md only (T-497, T-498). Reproduce queue delays and HTTP 502 failures in isolation. Measure paired traffic when both machines are free. Implement and test resumable attachments without blocking control messages.
 
-**T-538.** [Control traffic during bulk transfer](reports/2026-12-20-t538-queues.md) recovered all 12 synthetic control messages on a public-mode loopback listener. Physical attribution and paired operation checks remain open.
+**T-538.** [Control traffic during bulk transfer](reports/2026-12-20-t538-queues.md) recovered all 12 synthetic control messages on a public-mode loopback listener. [Cancelled polls](reports/2026-12-20-t538-queues.md#cancelled-model-polls) could also consume undelivered jobs. Physical attribution and paired operation checks remain open.
 
 **T-532.** [Queue diagnostic](reports/2026-12-19-t532-queues.md) records the loopback cases and a repeatable fault injection. Paired load and the original physical 502 are open.
 
@@ -194,6 +195,8 @@ Open checks | exact next action, required hardware or permission
 > Run stage 9 of docs/ROADMAP.md only (T-461). Implement local dictation on Windows and Linux from microphone permission to insertion in the composer. Test cancellation, offline recognition and the existing Mac path. List the native devices actually tested.
 
 **Start here.** The reference flow is in `desktop/macos/Dictation.swift` and `internal/localui/assets/app.js` under `composerDictation`. The released desktop bridge is Mac-specific. Inspect [the Windows and Linux notes](WINDOWS_LINUX.md) and `scripts/check-window-dictation.cjs`. Check the current update icon behavior in [#412](https://github.com/kolotiloff/kotel/pull/412) before accepting a test expectation.
+
+**T-538.** [The composer fixture](reports/2026-12-20-t538-fixtures.md#stage-9) covers late recording events, duplicate results and selection replacement on both browser engines. Device acceptance remains open.
 
 - [ ] Trace microphone capabilities and permissions on both systems. Implement recording, stop and cancel through the desktop integration and local recognition through the backend. Keep audio local.
 - [ ] Reuse the model settings for download, progress, cancel, removal and offline readiness. Cover a missing model, no microphone, blocked permission and recognition failure.

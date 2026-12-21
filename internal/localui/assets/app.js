@@ -12512,6 +12512,7 @@ window.kotelWindowReady=(async () => {
       const {target,key,value,start,end,submit}=active;
       if(context(target)!==key){cancel();return;}
       if(event==='recording'||event==='processing'){
+        if(event==='recording'&&active.event==='processing')return;
         active.event=event;
         paint(target,event);
         if(event==='recording'&&active.stopOnStart)finishFor(target.input);

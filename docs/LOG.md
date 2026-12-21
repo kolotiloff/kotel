@@ -2,6 +2,14 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-21 — T-538 — Cancellation and dictation (in progress)
+
+Codex reproduced [lost jobs on cancelled polls](reports/2026-12-20-t538-queues.md#cancelled-model-polls) with and without contention. The fix passed eight race runs after integration. A [delayed recording event](reports/2026-12-20-t538-fixtures.md#stage-9) re-enabled a stopped microphone control in Chromium. The revised test passed on Chromium and WebKit.
+
+## 2026-12-21 — T-538 — Compaction follow-up (in progress)
+
+Codex verified [eight independent trials](reports/2026-12-20-t538-review.md#completion-after-compaction), including a correct 55-record repair after four compactions. Six attempts timed out. The machine was confirmed unloaded after both sets. Scripted checks reproduced and fixed loss of previous findings and the end of command diagnostics. Only three of 585 recurring file ranges were still visible in full.
+
 ## 2026-12-21 — T-538 — Declarations across writes (in progress)
 
 Codex reproduced four missed reminders across initial and repeated writes, retained confirmed declarations, and passed five focused race runs. The [live grades](reports/2026-12-20-t538-review.md) remain attached to the worker that ran them. The 22 further controls exposed a scheduler regression and an incorrect final reply after a correction. Neither experimental prompt is included.
