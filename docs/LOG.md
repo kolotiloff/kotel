@@ -4,7 +4,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-12-21 — T-538 — Stream interruption and original-request controls (in progress)
 
-Codex reconciled 16 [original-request controls](reports/2026-12-20-t538-review.md#original-request-during-review) in [#425](https://github.com/kolotiloff/kotel/pull/425). Both groups delivered 2/8. One POST timed out without a response byte. No retry. All model queues ended and the host confirmed unload. D-579 covers [stream interruption](reports/2026-12-20-t538-queues.md#stream-interruption-after-dispatch) after dispatch. Four isolated regression tests passed 20 times with race detection. Physical attribution remains open. No release.
+Codex reconciled 16 [original-request controls](reports/2026-12-20-t538-review.md#original-request-during-review) in [#425](https://github.com/kolotiloff/kotel/pull/425). Both groups delivered 2/8. One POST timed out without a response byte. No retry. All model queues ended and the host confirmed unload. D-579 covers [stream interruption](reports/2026-12-20-t538-queues.md#stream-interruption-after-dispatch) after dispatch. Four isolated regression tests passed 20 times with race detection. The [20 additional timing records](reports/2026-12-20-t538-review.md#additional-project-timing) match their token totals. Future shell trials need filesystem isolation. Physical attribution remains open. No release.
 
 ## 2026-12-21 — T-538 — Review delivery and dependencies (in progress)
 
