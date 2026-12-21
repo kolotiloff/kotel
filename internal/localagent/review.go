@@ -277,9 +277,43 @@ var reviewHereDoc = regexp.MustCompile(`^ *(?:'[a-zA-Z0-9_]+'|[a-zA-Z0-9_]+)$`)
 // exercising it. Apply this only to verification credit. Keep command
 // identity, failures and interruptions independent of these hints.
 func checkPreview(exe string, args []string) bool {
-	goTest := exe == "go" && len(args) > 0 && args[0] == "test"
+	goTest := exe == "go" && len(args) > 0 && strings.Trim(args[0], "'\"") == "test"
 	pytest := exe == "pytest" || slices.Contains(args, "pytest")
-	for _, arg := range args {
+	binaryArgs := false
+	for _, word := range args {
+		arg := strings.Trim(word, "'\"")
+		if goTest {
+			// -args forwards flags directly to the generated test binary.
+			// It still recognizes -test.list, while -- ends flag parsing.
+			if arg == "--" {
+				return false
+			}
+			if arg == "-args" {
+				binaryArgs = true
+				continue
+			}
+			flag, value, assigned := strings.Cut(arg, "=")
+			if strings.HasPrefix(flag, "--") {
+				flag = flag[1:]
+			}
+			switch flag {
+			case "-list", "-test.list":
+				if (!binaryArgs || flag == "-test.list") && (!assigned || value != "") {
+					return true
+				}
+			case "-n":
+				if !binaryArgs && (!assigned || value == "true" || value == "1" || value == "t") {
+					return true
+				}
+			case "-h":
+				if !binaryArgs {
+					return true
+				}
+			}
+			if binaryArgs {
+				continue
+			}
+		}
 		switch arg {
 		case "--help", "--version", "--dry-run", "--listtests":
 			return true
@@ -287,14 +321,6 @@ func checkPreview(exe string, args []string) bool {
 			if pytest {
 				return true
 			}
-		case "--", "-args":
-			// A test binary can accept flags of its own.
-			if goTest {
-				return false
-			}
-		}
-		if goTest && (arg == "-h" || arg == "-n" || arg == "-list" || strings.HasPrefix(arg, "-list=")) {
-			return true
 		}
 	}
 	return false

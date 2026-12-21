@@ -118,6 +118,18 @@ func TestReviewDistinguishesDiscoveryFromExecution(t *testing.T) {
 		ran     bool
 	}{
 		{"go test -list . ./...", false},
+		{"go test --list=TestAPI ./...", false},
+		{"go test -test.list=TestAPI", false},
+		{"go test ./... --test.list .", false},
+		{`go test "-list=TestAPI"`, false},
+		{`go test -run TestAPI -- --list=foo`, true},
+		{"go test -run TestAPI ./... -args --test.list=foo", false},
+		{"go test -- --test.list=foo", true},
+		{"go test --n ./...", false},
+		{"go test -listXYZ", true},
+		{"go test -n=false ./...", true},
+		{"go test -list= ./...", true},
+		{`python3 -m pytest "--collect-only"`, false},
 		{"go.exe test ./... -list=TestAPI", false},
 		{"go test -n ./...", false},
 		{"python3 -m pytest --collect-only -q", false},

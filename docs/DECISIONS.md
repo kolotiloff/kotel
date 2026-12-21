@@ -2566,3 +2566,7 @@ Keep the existing evidence for failed and interrupted commands. On success, list
 ## D-579 — Preserve interruptions during model forwarding (T-538)
 
 An upstream read error after response headers must terminate the stream as incomplete. Use the same behavior on the broker, team relay and loopback route. Stop reading an idle HTTP upload after its only caller disconnects and release the stream slot. A closed connection gives no permission to replay the request. See [stream interruption tests](reports/2026-12-20-t538-queues.md#stream-interruption-after-dispatch).
+
+## D-581 — Keep Go test discovery out of review credit (T-538)
+
+Extend D-578 to quoted flags, double dashes and the generated test binary's list flag. A forwarded argument after `-args` can still list tests. A literal `--` ends option parsing. An empty list filter and a disabled print-only flag allow execution. Keep this a bounded hint and preserve failure tracking. [Control module and comparison](reports/2026-12-20-t538-review.md#forwarded-test-flags).

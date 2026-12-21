@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-21 — T-538 — Isolated review comparison (in progress)
+
+Codex ran two new tasks on five harnesses plus the separate 1.0.48 control in [#425](https://github.com/kolotiloff/kotel/pull/425). [Ring and leases](reports/2026-12-20-t538-review.md#ring-and-leases) document a real repair from 88 to 120 cases and an extra explanation that cost the exact reply. D-581 excludes additional discovery flags from verification credit. Next check delivery after corrections. No release.
+
 ## 2026-12-21 — T-538 — Candidate reconciliation (in progress)
 
 Codex compared 32 trial rows, six summaries and 20 timing rows against private records in [#425](https://github.com/kolotiloff/kotel/pull/425). [Two failed tasks](reports/2026-12-20-t538-review.md#matched-totals-and-limits) account for almost the entire time difference. [Local audit](reports/2026-12-21-t538-audit.md) through `6647dc64` includes the full Go checks, four cross-builds and 52 browser scenarios. Verify the hosted head separately. No release.
