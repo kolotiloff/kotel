@@ -92,7 +92,7 @@ type inboxNotification struct {
 
 // Subscribe before reading the cursor gap to catch a send racing this call.
 // Waiting holds no database connection or transaction and never acknowledges messages.
-func (b *Broker) waitInbox(parent context.Context, peer string, after int64) (bool, error) {
+func (b *Broker) waitInbox(parent context.Context, peer string, after int64, allowWait bool) (bool, error) {
 	ctx, cancel := context.WithTimeout(parent, inboxWatchTime)
 	defer cancel()
 	for {
@@ -101,6 +101,10 @@ func (b *Broker) waitInbox(parent context.Context, peer string, after int64) (bo
 		err := b.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM messages
  WHERE recipient=? AND seq>?)`, peer, after).Scan(&ready)
 		if err == nil && !ready {
+			if !allowWait {
+				release()
+				return false, errPollCapacity
+			}
 			select {
 			case <-ctx.Done():
 				err = ctx.Err()
@@ -137,7 +141,11 @@ func (b *Broker) handleInboxWatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer release()
-	ready, err := b.waitInbox(r.Context(), d.ID, after)
+	slot := b.polls.reserve(r)
+	if slot != nil {
+		defer slot()
+	}
+	ready, err := b.waitInbox(r.Context(), d.ID, after, slot != nil)
 	if err != nil {
 		http.Error(w, "unavailable", http.StatusServiceUnavailable)
 		return
@@ -180,7 +188,7 @@ func (s *Service) waitInboxResponse(ctx context.Context, n Network, after int64,
 	}
 	if b := s.broker; b != nil {
 		s.mu.Unlock()
-		ready, err := b.waitInbox(ctx, n.Self, after)
+		ready, err := b.waitInbox(ctx, n.Self, after, true)
 		var batch []Message
 		if err == nil && ready && messages {
 			batch, err = b.peekInbox(n.Self, after)

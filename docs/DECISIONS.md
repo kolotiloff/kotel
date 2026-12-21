@@ -2534,3 +2534,15 @@ Ask for tests and diff review only where available and permitted. When the task 
 When allowed and necessary, read the relevant existing code first. In the existing bounded review, derive the expected outcome separately from tracing the saved code. Check progress and partial work across branches. Respect the task's restrictions and keep the dedicated instructions for observed failures. An exact final reply does not certify the saved files.
 
 Distinguish a finished reasoning-only response from an explicit token limit, empty response and interrupted stream. Keep the reported usage, discard partial output and never infer permission to retry. The private output-limit experiment does not set a product default.
+
+## D-572 — Report lost requested declarations as evidence (T-538)
+
+When review is enabled, remember simple function declarations observed in a file whose names the user mentioned as calls. After a successful edit or overwrite, tell the worker if a matching declaration disappeared. The message is advisory because moving or renaming a function may be intentional. Keep the existing turn budget, tool restrictions and independent grading.
+
+## D-573 — Reserve listener capacity for active requests (T-538)
+
+Limit empty long polls across inbox, update and model handlers to half the existing listener budgets. Serve ready results immediately. Return a retryable capacity response for additional idle waits so existing clients back off. Preserve authentication, per-device checks and the hard connection limits.
+
+## D-574 — Derive answer previews from validated submissions (T-538)
+
+Use the verifier's parsed answer for benchmark history. Suppress ambiguous previews in older invalid records and omit private submissions. Preserve the observed timeout budget in peer summaries even when another attempt makes the final score unavailable.

@@ -60,9 +60,10 @@ func displayRun(src Run) Run {
 					r.Scores[suite] = map[string]float64{}
 				}
 				r.Scores[suite][key] = v
-				if seconds := src.Timeouts[suite][p.ID]; seconds > 0 {
-					r.recordTimeout(suite, key, seconds)
-				}
+			}
+			// A scored timeout can coexist with an unscored provider error.
+			if seconds := src.Timeouts[suite][p.ID]; seconds > 0 {
+				r.recordTimeout(suite, key, seconds)
 			}
 			if _, ok := src.Errors[suite][p.ID]; ok {
 				if r.Errors[suite] == nil {

@@ -81,6 +81,8 @@ type Toolbox struct {
 	allowReportAnswer bool // Also offer a text-only report to coordinator workers.
 	dataset           bool
 	readFiles         map[string]bool
+	requestedCalls    map[string]bool
+	declarations      map[string][]string
 	onProgress        func(string)
 	steerPending      func() bool
 }
@@ -499,6 +501,9 @@ func (t *Toolbox) execReadFile(raw string) ToolOutcome {
 		end = total
 	}
 	t.readFiles[target] = true
+	if len(t.requestedCalls) > 0 {
+		t.rememberDeclarations(target, string(data))
+	}
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "Showing lines %d-%d of %d (%s):\n", start, end, total, filepath.ToSlash(in.Path))
@@ -559,7 +564,7 @@ func (t *Toolbox) execEditFile(raw string) ToolOutcome {
 	if err := os.WriteFile(target, []byte(updated), 0o644); err != nil {
 		return ToolOutcome{Output: err.Error(), IsError: true}
 	}
-	return ToolOutcome{Output: fmt.Sprintf("updated %s", filepath.ToSlash(in.Path)), Summary: "edit_file " + in.Path, Detail: fmt.Sprintf("local:edit:%d:%d", len(data), len(updated))}
+	return ToolOutcome{Output: fmt.Sprintf("updated %s", filepath.ToSlash(in.Path)) + t.reviewDeclarations(target, updated), Summary: "edit_file " + in.Path, Detail: fmt.Sprintf("local:edit:%d:%d", len(data), len(updated))}
 }
 
 type writeFileInput struct {
@@ -603,7 +608,7 @@ func (t *Toolbox) execWriteFile(raw string) ToolOutcome {
 		return ToolOutcome{Output: err.Error(), IsError: true}
 	}
 	t.readFiles[target] = true
-	return ToolOutcome{Output: fmt.Sprintf("wrote %d bytes to %s", len(*in.Content), filepath.ToSlash(in.Path)), Summary: "write_file " + in.Path, Detail: fmt.Sprintf("local:write:%d", len(*in.Content))}
+	return ToolOutcome{Output: fmt.Sprintf("wrote %d bytes to %s", len(*in.Content), filepath.ToSlash(in.Path)) + t.reviewDeclarations(target, *in.Content), Summary: "write_file " + in.Path, Detail: fmt.Sprintf("local:write:%d", len(*in.Content))}
 }
 
 type commandInput struct {

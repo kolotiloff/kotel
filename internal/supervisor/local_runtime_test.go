@@ -259,6 +259,11 @@ func TestDustProjectorPairing(t *testing.T) {
 	write("dust-research-v1-4b.mmproj-bf16.gguf")
 	write("mmproj.gguf")
 	check("")
+	// An empty preferred companion must not mask a usable fallback.
+	if err := os.WriteFile(filepath.Join(dir, "dust-research-v1-9b.mmproj-bf16.gguf"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	check("")
 	q := write("dust-research-v1-9b.mmproj-q8_0.gguf")
 	check(q)
 	bf := write("dust-research-v1-9b.mmproj-bf16.gguf")

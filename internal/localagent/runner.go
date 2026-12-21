@@ -482,6 +482,9 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	compactions := 0
 	stepsUsed := 0
 	reviewer := newReviewTracker(opts, profile)
+	if reviewer.enabled && !reviewer.answerFile {
+		toolbox.requestedCalls = requestedCalls(initialUser)
+	}
 	initialProgress := commandProgress{workerReport: toolbox.allowReportAnswer}
 	progress := initialProgress
 	journalFailure := func(steps int, err error) (RunResult, error) {

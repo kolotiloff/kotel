@@ -122,6 +122,7 @@ type Broker struct {
 	updates      updateSignal
 	pair         pairState
 	inboxWaiters inboxWaiters
+	polls        longPollSlots
 	teamAI       teamDirectory
 	modelProxy   *modelProxyHub
 }

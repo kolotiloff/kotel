@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-20 — T-538 — Review and night trials (in progress)
+
+Codex prepared the [five-harness comparison](reports/2026-12-20-t538-review.md) and added focused edit feedback. Parallel checks recovered 12/12 synthetic control frames under load and verified 14 benchmark records after reopening. The full project check, four cross-compile targets, all 52 browser scenarios and three isolated Mac guard trials passed. Keep release work paused.
+
 ## 2026-12-20 — T-535 — Scheduler and review controls
 
 Codex and three parallel reviewers reproduced two scheduler defects, checked the saved files for [15 fresh trials](reports/2026-12-20-t535-harness-boundaries.md) and isolated the wording of the review on fixed drafts. D-570 keeps the review within the existing limits. No release.

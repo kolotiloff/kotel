@@ -213,11 +213,8 @@ func (b *Broker) handleTeamAI(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, peers)
 	case "poll":
 		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(modelHostPollTimeout))
-		ctx, cancel := context.WithTimeout(r.Context(), modelHostHTTPIdle)
-		defer cancel()
-		p, found := d.hub.waitForJob(ctx, id)
-		if !found {
-			w.WriteHeader(204)
+		p := b.pollJob(w, r, d.hub, id)
+		if p == nil {
 			return
 		}
 		if !b.activeMember(member) || !b.activeMember(p.job.FromPeer) {

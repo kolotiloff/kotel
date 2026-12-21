@@ -126,7 +126,7 @@ func TestEveryReferenceGradesAndEveryCaseHasAnID(t *testing.T) {
 				answer, _ = json.Marshal(guesses)
 			}
 			data := []byte(fmt.Sprintf(`{"answer":%s}`, answer))
-			if score, passed, _ := row.grade(set.id, data); !passed || score != 100 {
+			if score, passed, _, _ := row.grade(set.id, data); !passed || score != 100 {
 				t.Fatalf("reference rejected for %s %s", set.id, row.ID)
 			}
 		}
@@ -255,12 +255,13 @@ func TestHistoryPagedMetricsAndPrivacy(t *testing.T) {
 }
 
 func TestSubmittedAnswerPreview(t *testing.T) {
+	s := publicExercise(publicSets[0], publicSets[0].rows()[0])
 	for data, want := range map[string]string{`{"answer":"a\nb"}`: "a\nb", `{"answer":[1,2]}`: "[1,2]", `{"other":"private"}`: "", `{"answer":1,"log":"private"}`: "", `{"answer":"` + strings.Repeat("猫", 4100) + `"}`: strings.Repeat("猫", 4095) + "…"} {
 		dir := t.TempDir()
 		if err := writeFiles(dir, map[string]string{"answer.json": data}); err != nil {
 			t.Fatal(err)
 		}
-		if got := submittedAnswer(dir); got != want {
+		if _, _, _, got := s.verify(dir, ""); got != want {
 			t.Fatal(len(got))
 		}
 	}
@@ -312,7 +313,7 @@ func TestBFCLCallDiagnostics(t *testing.T) {
 		{`[{"open":null}]`, 0, "invalid call list"},
 		{`{"open":{"id":3}}`, 0, "invalid call list"},
 	} {
-		score, pass, note := row.grade("bfcl", []byte(`{"answer":`+tc.answer+`}`))
+		score, pass, note, _ := row.grade("bfcl", []byte(`{"answer":`+tc.answer+`}`))
 		if score != tc.score || pass != (tc.score == 100) || note != tc.note {
 			t.Errorf("%s: got %v %v %q", tc.answer, score, pass, note)
 		}
@@ -335,7 +336,7 @@ func TestBFCLRejectedSubmissionShape(t *testing.T) {
 		`{"answer":[],"answer":[{"run":{}}]}`: "invalid answer.json",
 		`{"answer":[{"run":{"x":1,"x":2}}]}`:  "invalid answer.json",
 	} {
-		if score, passed, note := row.grade("bfcl", []byte(raw)); score != 0 || passed || note != want {
+		if score, passed, note, response := row.grade("bfcl", []byte(raw)); score != 0 || passed || note != want || response != "" {
 			t.Errorf("%s: %g %v %q", raw, score, passed, note)
 		}
 	}

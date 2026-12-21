@@ -55,7 +55,7 @@ func TestGradingRejectsMissingUnsafeAndAmbiguousArtifacts(t *testing.T) {
 		if err := writeFiles(d, map[string]string{"answer.json": val}); err != nil {
 			t.Fatal(err)
 		}
-		if _, ok, _ := s.verify(d, `{"answer":"g"}`); ok {
+		if _, ok, _, _ := s.verify(d, `{"answer":"g"}`); ok {
 			t.Fatal(val)
 		}
 	}
@@ -71,12 +71,12 @@ func TestArtifactDiagnostics(t *testing.T) {
 	s := publicExercise(publicSets[0], publicSets[0].rows()[0])
 	check := func(want string) {
 		t.Helper()
-		if _, pass, note := s.verify(d, ""); pass || note != want {
+		if _, pass, note, _ := s.verify(d, ""); pass || note != want {
 			t.Fatalf("pass=%t, note=%q, want %q", pass, note, want)
 		}
 	}
 	check("required result file missing")
-	if score, pass, note := s.verify(d, `{"answer":"g"}`); score != 0 || pass || note != "chat reply without result file" {
+	if score, pass, note, _ := s.verify(d, `{"answer":"g"}`); score != 0 || pass || note != "chat reply without result file" {
 		t.Fatalf("chat must not count as a submission: %v %v %q", score, pass, note)
 	}
 	path := filepath.Join(d, "answer.json")

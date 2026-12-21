@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -195,8 +196,10 @@ func (r *reviewTracker) NeedsVerification() (string, bool) {
 	}
 	return prefix + "Where allowed and available, " + request + ". " +
 		"If tests or commands are prohibited, silently review the saved edit using available evidence. " +
-		"For code, trace a supplied example if available, then a small boundary case that takes a different path. " +
+		"For code, check the exact public names, argument order and return shape against the request. " +
+		"Then trace a supplied example if available and a boundary case that takes a different path. " +
 		"Derive the expected result from the request. Trace the edited code as written, tracking actual values across branches, including values that stay unchanged. " +
+		"For state changes, compare the state before and after each event, especially when two events coincide. " +
 		"Check each loop for progress toward termination and that partial work is accounted for exactly once. " +
 		"Only edit again for a concrete mismatch. Check the proposed fix on the same case before applying it with allowed tools, then recheck affected boundary cases. " +
 		"If the evidence supports the saved edit, leave it alone. Never claim unperformed checks passed. " +
@@ -294,4 +297,43 @@ func reviewCommand(command string) (check, diff bool) {
 		}
 	}
 	return checkEntry.MatchString(exe), false
+}
+
+// A removed declaration is evidence for review, not proof of a bad edit.
+// Use only names the user called out and declarations observed in this run.
+var callName = regexp.MustCompile(`\b([A-Za-z_][A-Za-z_0-9]{0,79})\(`)
+var declaration = regexp.MustCompile(`(?m)^[ \t]*(?:(?:async|export|pub)[ \t]+)*(?:def|function|func|fn)[ \t]+([A-Za-z_][A-Za-z_0-9]{0,79})[ \t]*\(`)
+
+func requestedCalls(prompt string) map[string]bool {
+	names := make(map[string]bool)
+	for _, m := range callName.FindAllStringSubmatch(prompt, 32) {
+		names[m[1]] = true
+	}
+	return names
+}
+
+func (t *Toolbox) rememberDeclarations(path, content string) {
+	if t.declarations == nil {
+		t.declarations = make(map[string][]string)
+	}
+	delete(t.declarations, path)
+	for _, m := range declaration.FindAllStringSubmatch(content, 128) {
+		if t.requestedCalls[m[1]] {
+			t.declarations[path] = append(t.declarations[path], strings.Clone(m[1]))
+		}
+	}
+}
+
+func (t *Toolbox) reviewDeclarations(path, content string) string {
+	previous := t.declarations[path]
+	if len(previous) == 0 {
+		return ""
+	}
+	t.rememberDeclarations(path, content)
+	for _, name := range previous {
+		if !slices.Contains(t.declarations[path], name) {
+			return fmt.Sprintf("\nThe request mentions %s(). Its previous declaration is no longer visible in this file. Check whether the change was intended before finishing.", name)
+		}
+	}
+	return ""
 }

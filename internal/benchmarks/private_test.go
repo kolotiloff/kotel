@@ -46,7 +46,7 @@ func TestPrivateDatasetIsolation(t *testing.T) {
 	}
 	runner.Wait()
 	report, ok, err := s.ReportPage(run.ID, 0)
-	if !ok || err != nil || report.Scores[id]["test"] != 100 {
+	if !ok || err != nil || report.Scores[id]["test"] != 100 || len(report.Trials) != 1 || report.Trials[0].Response != "" {
 		t.Fatal(report, err)
 	}
 	if data, _ := json.Marshal(report); strings.Contains(string(data), "Synthetic exercise") {
@@ -97,10 +97,10 @@ func TestInstructionScoring(t *testing.T) {
 		}
 	}
 	row := sample{Checks: []constraint{{Kind: "no_comma"}, {Kind: "title"}}}
-	if points, pass, _ := row.grade("ifeval", []byte(`{"answer":"a"}`)); pass || points != 50 {
+	if points, pass, _, _ := row.grade("ifeval", []byte(`{"answer":"a"}`)); pass || points != 50 {
 		t.Fatal(pass, points)
 	}
-	if points, pass, _ := row.grade("ifeval", []byte(`{"answer":"<<A>>"}`)); !pass || points != 100 {
+	if points, pass, _, _ := row.grade("ifeval", []byte(`{"answer":"<<A>>"}`)); !pass || points != 100 {
 		t.Fatal(pass, points)
 	}
 }

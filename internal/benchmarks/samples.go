@@ -225,38 +225,47 @@ func publicExercise(set sampleSet, row sample) suiteSpec {
 			return instructions + "Read grids.json. Infer the same transformation from all training input/output examples. For each test input, in order, supply one or two candidate output grids. Each grid is a rectangular array of rows of integers 0 to 9. Every test input must have an exact match. Example with one test input and two candidate grids: {\"answer\":[[[[1,2],[3,4]],[[2,1],[4,3]]]]}.", err
 		}
 		return instructions + "Select the single best answer. Return only its uppercase option letter as the JSON string value of answer.\n\n" + row.Input, nil
-	}, verify: func(dir, reply string) (float64, bool, string) {
+	}, verify: func(dir, reply string) (float64, bool, string, string) {
 		data, err := artifact(dir, "answer.json")
 		if err != nil {
 			if errors.Is(err, os.ErrNotExist) && strings.TrimSpace(reply) != "" {
-				return 0, false, "chat reply without result file"
+				return 0, false, "chat reply without result file", ""
 			}
-			return 0, false, artifactNote(err)
+			return 0, false, artifactNote(err), ""
 		}
 		return row.grade(set.id, data)
 	}}
 }
-func (row sample) grade(source string, data []byte) (float64, bool, string) {
+
+// Grade and record the same validated submission. Reading the file again or
+// decoding a rejected duplicate key could show a different answer in history.
+func (row sample) grade(source string, data []byte) (score float64, passed bool, note, response string) {
 	d := json.NewDecoder(bytes.NewReader(data))
 	var answer map[string]json.RawMessage
 	// Preserve strict validation, including duplicate keys and nested values.
 	// Only classify the failure. Never infer a missing wrapper or change a score.
 	if source == "bfcl" && !json.Valid(data) {
-		return 0, false, malformedBFCLNote(data)
+		return 0, false, malformedBFCLNote(data), ""
 	}
 	if checkValue(d, 0, source) != nil {
-		return 0, false, "invalid answer.json"
+		return 0, false, "invalid answer.json", ""
 	}
 	if json.Unmarshal(data, &answer) != nil || len(answer) != 1 || answer["answer"] == nil {
 		if source == "bfcl" {
-			return 0, false, "invalid answer wrapper"
+			return 0, false, "invalid answer wrapper", ""
 		}
-		return 0, false, "invalid answer.json"
+		return 0, false, "invalid answer.json", ""
 	}
+	value := answer["answer"]
 	if source == "bfcl" {
-		return row.gradeCalls(answer["answer"])
+		score, passed, note = row.gradeCalls(value)
+	} else {
+		score, passed, note = checkScore(row.match(source, value))
 	}
-	return checkScore(row.match(source, answer["answer"]))
+	if _, public := dataset(source); public {
+		response = submittedAnswer(value)
+	}
+	return score, passed, note, response
 }
 
 // malformedBFCLNote runs only after strict JSON validation has failed.
@@ -475,16 +484,7 @@ func callMismatch(want []callOptions, got []proposedCall) string {
 
 // Retain only the submitted value of a bundled exercise, for local paged
 // history. Never store a worker transcript, grader answer or private dataset.
-func submittedAnswer(dir string) string {
-	data, err := artifact(dir, "answer.json")
-	if err != nil {
-		return ""
-	}
-	var fields map[string]json.RawMessage
-	if json.Unmarshal(data, &fields) != nil || len(fields) != 1 || fields["answer"] == nil {
-		return ""
-	}
-	answer := fields["answer"]
+func submittedAnswer(answer json.RawMessage) string {
 	text := string(answer)
 	if answer[0] == '"' {
 		_ = json.Unmarshal(answer, &text)

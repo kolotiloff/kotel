@@ -361,14 +361,29 @@ func (b *Broker) handleModelHostPoll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(modelHostPollTimeout + time.Second))
-	pollCtx, cancel := context.WithTimeout(r.Context(), modelHostHTTPIdle)
+	if pending := b.pollJob(w, r, b.modelProxy, d.ID); pending != nil {
+		writeJSON(w, http.StatusOK, pending.job)
+	}
+}
+
+// Both the personal and team routes check their own credentials before polling.
+func (b *Broker) pollJob(w http.ResponseWriter, r *http.Request, hub *modelProxyHub, host string) *modelProxyPending {
+	release := b.polls.reserve(r)
+	if release == nil {
+		if pending, ok := hub.dequeue(host); ok {
+			return pending
+		}
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return nil
+	}
+	defer release()
+	ctx, cancel := context.WithTimeout(r.Context(), modelHostHTTPIdle)
 	defer cancel()
-	pending, found := b.modelProxy.waitForJob(pollCtx, d.ID)
+	pending, found := hub.waitForJob(ctx, host)
 	if !found {
 		w.WriteHeader(http.StatusNoContent)
-		return
 	}
-	writeJSON(w, http.StatusOK, pending.job)
+	return pending
 }
 
 // handleModelHostStream receives the streaming HTTP response from a model host

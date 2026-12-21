@@ -1,6 +1,8 @@
 package localagent
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -106,6 +108,40 @@ func TestReadBeforeDesigningEdits(t *testing.T) {
 			prompt := buildSystemPrompt(tc.opts, ProfileForEffort(EffortMedium, 0, 0), "")
 			if strings.Contains(prompt, "first read the relevant section when permitted, unless you already have it") != tc.want {
 				t.Fatalf("unexpected file guidance: %s", prompt)
+			}
+		})
+	}
+}
+
+func TestReviewDetectsLostRequestedDeclaration(t *testing.T) {
+	for _, test := range []struct {
+		name, prompt, tool, args string
+		warn                     bool
+	}{
+		{"overwrite", "Fix merge(items)", "write_file", `{"path":"./data.py","content":"def merge_all(items): return items"}`, true},
+		{"edit", "Keep merge(items)", "edit_file", `{"path":"data.py","target":"def merge(","replacement":"def transform("}`, true},
+		{"body only", "Fix merge(items)", "write_file", `{"path":"data.py","content":"def merge(items): return sorted(items)"}`, false},
+		{"unrelated name", "Repair other()", "write_file", `{"path":"data.py","content":"def other(): return 42"}`, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			root := t.TempDir()
+			if err := os.WriteFile(filepath.Join(root, "data.py"), []byte("def merge(items): return []"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			client := &scriptedClient{turns: []ChatResult{
+				{ToolCalls: []ToolCall{{ID: "read", Type: "function", Function: ToolFunction{Name: "read_file", Arguments: `{"path":"data.py"}`}}}},
+				{ToolCalls: []ToolCall{{ID: "change", Type: "function", Function: ToolFunction{Name: test.tool, Arguments: test.args}}}},
+				{Text: "DONE"}, {Text: "DONE"},
+			}}
+			result, err := Run(t.Context(), RunOptions{Workspace: root, SkillRoots: []string{root}, Client: client, OwnerChat: true, InitialUser: test.prompt,
+				Snapshot: NewTaskSnapshot(AgentConfig{Effort: EffortMedium}, EndpointConfig{Model: "mock-model"})})
+			if err != nil || !result.Completed || result.ReviewReminders != 1 || len(client.calls) != 4 {
+				t.Fatalf("calls=%d result=%+v err=%v", len(client.calls), result, err)
+			}
+			messages := client.calls[2].Messages
+			reply := messages[len(messages)-1]
+			if reply.ToolCallID != "change" || strings.Contains(reply.Content, "request mentions merge()") != test.warn {
+				t.Fatalf("unexpected edit feedback: %v", reply)
 			}
 		})
 	}

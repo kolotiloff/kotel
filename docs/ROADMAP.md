@@ -2,10 +2,10 @@
 
 ## Resume here
 
-- **Current stage** — [2 of 10, improve Kotel Harness](#2-improve-kotel-harness) on `fix/t-535-harness-boundaries`, stacked on [#422](https://github.com/kolotiloff/kotel/pull/422). Stage 1 passed its combined checks. Stages 3–5 have independent measurements.
-- **Next action** — Continue stage 2 from [T-535](reports/2026-12-20-t535-harness-boundaries.md). Check whether the worker catches a state transition error and preserves a correct first draft on new exercises. Alternate revisions, grade both drafts and separate inference failures from missed reviews. Correlate timeouts with server observations before changing defaults.
-- **Deferred checks** — Stage 2 speed and autonomous completion, supervised Windows file edits, direct CLI controls, paired network measurements and sustained idle recovery checks remain open. Keep Muse planning only. The owner deferred a new release and paid API testing.
-- **Last reconciled** — 20 December 2026 against `52859abb` and [1.0.47, build 348](https://github.com/kolotiloff/kotel/releases/tag/v1.0.47), `4db0823b`. The [Mac launch and catalog changes](reports/2026-12-19-t531-catalog-and-mac.md) are pending release.
+- **Current stage** — [2 of 10, improve Kotel Harness](#2-improve-kotel-harness). T-538 on `fix/t-538-harness-review` starts at 1.0.48, build 349, `33509ae1`. Stage 1 is complete. Separate fixes for task labels and token rates are in [#424](https://github.com/kolotiloff/kotel/pull/424).
+- **Next action** — Check the existing [T-538 trials](reports/2026-12-20-t538-review.md) before starting any new work. Grade the first and final files separately, compare the five harnesses, then check the seeded drafts and long chain. Preserve every interrupted slot.
+- **Deferred checks** — Stage 2 speed and reliable state correction, supervised Windows edits, direct controls, paired traffic under load and sustained idle recovery checks remain open. Muse stays at planning. No release or paid API experiments.
+- **Last reconciled** — 20 December 2026 against [1.0.48, build 349](https://github.com/kolotiloff/kotel/releases/tag/v1.0.48).
 
 ## Start any stage
 
@@ -66,6 +66,8 @@ Open checks | exact next action, required hardware or permission
 
 > Run stage 2 of docs/ROADMAP.md only (T-510, T-493, T-500, T-501). Use fresh isolated projects on the Mac to diagnose redundant checks, then compare the original and changed worker. Preserve the grader and record quality, calls, time and token use.
 
+**T-538 in progress.** [Self-review and comparison protocol](reports/2026-12-20-t538-review.md) covers lost declarations, state changes, correct drafts and the long repair.
+
 **T-529 in progress.** The [local comparison](reports/2026-12-19-t529-harness-checks.md) covers interrupted checks, a real defect, unchanged writes and both compaction controls. On the Mac the new worker passed two short contracts out of four. Keep the speed and dependent repair checks open.
 
 **T-532.** [Missing edit experiment](reports/2026-12-19-t532-edit-trial.md) with separate checks for the file, command and exact answer. Keep this experiment private to the test driver.
@@ -106,6 +108,8 @@ Open checks | exact next action, required hardware or permission
 
 > Run stage 4 of docs/ROADMAP.md only (T-497, T-498). Reproduce queue delays and HTTP 502 failures in isolation. Measure paired traffic when both machines are free. Implement and test resumable attachments without blocking control messages.
 
+**T-538.** [Control traffic during bulk transfer](reports/2026-12-20-t538-queues.md) recovered all 12 synthetic control messages on a public-mode loopback listener. Physical attribution and paired operation checks remain open.
+
 **T-532.** [Queue diagnostic](reports/2026-12-19-t532-queues.md) records the loopback cases and a repeatable fault injection. Paired load and the original physical 502 are open.
 
 **Start here.** Read the [delivery and upload experiments](reports/2026-12-17-t510-overnight.md) and [broker contract](BROKER.md). Inspect `internal/broker/mailbox.go`, `internal/core/network_inbox.go` and `internal/supervisor/remote_local_model.go`. The current ordinary task allowance is 112 KiB total. The mailbox limits encoded messages to 256 KiB.
@@ -122,6 +126,8 @@ Open checks | exact next action, required hardware or permission
 
 > Run stage 5 of docs/ROADMAP.md only (T-513, T-499). Inspect process ownership and idle CPU read-only. Reproduce leaks and exercise a separately enrolled recovery helper on disposable targets. Protect active work and record recovery evidence.
 
+**T-538.** [Three isolated Mac guard runs](reports/2026-12-20-t538-fixtures.md#stage-5) passed. Keep the sustained observations and failed upgrade checks open.
+
 **T-532.** [Mac observation](reports/2026-12-19-t531-catalog-and-mac.md#t-532--short-process-observation-for-stage-5) covers three minutes with active remote work. Remaining platforms and independent recovery tests are open.
 
 **Start here.** Use the [recovery design and scenarios](reports/2026-12-14-t499-recovery.md), `scripts/check-window-guard.py`, `internal/platform`, `internal/supervisor` and `internal/selfupdate`. Short Mac guard checks passed. Sustained idle behavior and independent recovery are still open.
@@ -137,6 +143,8 @@ Open checks | exact next action, required hardware or permission
 
 > Run stage 6 of docs/ROADMAP.md only (T-480, T-506, T-507, T-521). Verify usage, speed, context, quotas, tool events and same-agent continuation for each available provider. Use its authorized host. Preserve the current cloud access policy.
 
+**T-538.** [Counter matrix](reports/2026-12-20-t538-fixtures.md#stage-6) covers fixture events. Live account checks remain open.
+
 **Start here.** Review [measurement boundaries](reports/2026-12-17-t510-overnight.md#measurement-boundaries), [task semantics](TASK_MODEL.md), D-491 and D-544 in [DECISIONS.md](DECISIONS.md), and [#411](https://github.com/kolotiloff/kotel/pull/411) for the optional continuation model. Inspect `internal/supervisor/cloud_telemetry.go`, `internal/core/agent_limits.go` and `internal/cloudaccess/policy.go`.
 
 - [ ] Build a matrix for Codex, Antigravity, Grok Build and Claude Code. Use fixture events first and fresh isolated turns for available signed-in accounts. Label any unavailable account and the reason.
@@ -150,11 +158,13 @@ Open checks | exact next action, required hardware or permission
 
 > Run stage 7 of docs/ROADMAP.md only (T-519). Verify Dust v1 9B with text and with one to four views of a single object. Confirm the projector on the model host, compare direct and Kotel requests and report Sand3D validation. Leave a busy host running.
 
+**T-538.** [Photo input checks](reports/2026-12-20-t538-fixtures.md#stage-7) cover the scripted path. Projector loading and live generation remain open.
+
 **Start here.** Text generation passed a paired check in the [1.0.44 integration](https://github.com/kolotiloff/kotel/pull/410). Photos were simulated. Read D-542, D-543 and D-553 in [DECISIONS.md](DECISIONS.md). Inspect `internal/localagent/dust.go`, `internal/localagent/dust_images.go` and `internal/supervisor/sand3d_compat_test.go`.
 
 - [ ] Verify model identification by technical ID and the executor's photo support. Confirm that a matching nonempty mmproj is actually loaded. If the host is busy, use fixture checks and record the pending fresh launch.
 - [ ] Run a text-only baseline and separate photo-only requests with one and four ordered views of one object. Cover two and three views in fixtures. Compare image count, ordering and request format with the direct endpoint.
-- [ ] Verify the fixed system message, isolated turn and absence of agent tools. Test missing projector, fifth image, caption, oversized input, older executor and an interrupted request. Confirm a clear result without silent resubmission.
+- [x] Verify the fixed system message, isolated turn and absence of agent tools. Test missing projector, fifth image, caption, oversized input, older executor and an interrupted request. Confirm a clear result without silent resubmission.
 - [ ] Validate returned Sand3D as data. Document a possible isolated Blender import and export workflow for later review. Keep generated code execution outside this test.
 
 **Done when** text, one-view and four-view live trials produce valid Sand3D through the intended route, invalid inputs fail clearly and the report identifies the engine, model, projector and executor version.
@@ -165,9 +175,11 @@ Open checks | exact next action, required hardware or permission
 
 **Start here.** Read [the grading and timing contract](BENCHMARKS.md) and [the recovery results](reports/2026-12-17-t510-overnight.md#recovery-checks-t-494-t-513). Inspect `internal/localagent/benchmark.go`, `internal/benchmarks` and `scripts/check-window-benchmarks.cjs`. Earlier tests reproduced a 240-second stream timeout and a malformed parallel-call submission.
 
-- [ ] Replay a correct answer, incorrect answer, malformed JSON, absent file, late file, model stream timeout and provider deadline. Record which layer stopped the attempt and whether scoring applies.
-- [ ] Check the required file call, actual submission, validation, ranking and attribution to model, harness, engine or infrastructure. Keep original cases and grader inputs for comparison.
-- [ ] Reopen the store and reconcile each attempt, suite and run with its status, time, steps and tokens. Verify compact and expanded history.
+**T-538.** [Fourteen scripted BFCL attempts](reports/2026-12-20-t538-benchmark.md) cover the first three checks with separate worker and UI fixtures. Live model trials are pending.
+
+- [x] Replay a correct answer, incorrect answer, malformed JSON, absent file, late file, model stream timeout and provider deadline. Record which layer stopped the attempt and whether scoring applies.
+- [x] Check the required file call, actual submission, validation, ranking and attribution to model, harness, engine or infrastructure. Keep original cases and grader inputs for comparison.
+- [x] Reopen the store and reconcile each attempt, suite and run with its status, time, steps and tokens. Verify compact and expanded history.
 - [ ] Run the short Qwen 3 GSM8K and BFCL control from [T-494](TASKS.md#t-492-through-t-494-acceptance-criteria). Then compare fresh Qwen 4 cases on the selected harness revision. For an independent start, record the baseline and the pending rerun after harness changes.
 
 **Done when** every fixture receives the expected score or unscored reason, results survive reopening and live outcomes have a traceable submission or failure. Keep unresolved timeouts visible.
