@@ -160,9 +160,15 @@ func (h *modelProxyHub) cancelPending(hostPeer, requestID string) {
 	}
 }
 
-func (h *modelProxyHub) dequeue(hostPeer string) (*modelProxyPending, bool) {
+func (h *modelProxyHub) dequeue(ctx context.Context, hostPeer string) (*modelProxyPending, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	// The host can abandon its poll just as a job arrives. Check the poll
+	// under the queue lock before taking ownership, even on the fast path.
+	// Once dispatched, a job with uncertain delivery must not be replayed.
+	if ctx.Err() != nil {
+		return nil, false
+	}
 	q := h.queues[hostPeer]
 	for len(q) > 0 {
 		p := q[0]
@@ -183,7 +189,7 @@ func (h *modelProxyHub) dequeue(hostPeer string) (*modelProxyPending, bool) {
 }
 
 func (h *modelProxyHub) waitForJob(ctx context.Context, hostPeer string) (*modelProxyPending, bool) {
-	if p, ok := h.dequeue(hostPeer); ok {
+	if p, ok := h.dequeue(ctx, hostPeer); ok {
 		return p, true
 	}
 	ch := make(chan struct{}, 1)
@@ -191,14 +197,14 @@ func (h *modelProxyHub) waitForJob(ctx context.Context, hostPeer string) (*model
 	// Re-check under lock before registering waiter.
 	if q := h.queues[hostPeer]; len(q) > 0 {
 		h.mu.Unlock()
-		return h.dequeue(hostPeer)
+		return h.dequeue(ctx, hostPeer)
 	}
 	h.waiters[hostPeer] = append(h.waiters[hostPeer], ch)
 	h.mu.Unlock()
 
 	select {
 	case <-ch:
-		return h.dequeue(hostPeer)
+		return h.dequeue(ctx, hostPeer)
 	case <-ctx.Done():
 		h.mu.Lock()
 		if i := slices.Index(h.waiters[hostPeer], ch); i >= 0 {
@@ -370,7 +376,7 @@ func (b *Broker) handleModelHostPoll(w http.ResponseWriter, r *http.Request) {
 func (b *Broker) pollJob(w http.ResponseWriter, r *http.Request, hub *modelProxyHub, host string) *modelProxyPending {
 	release := b.polls.reserve(r)
 	if release == nil {
-		if pending, ok := hub.dequeue(host); ok {
+		if pending, ok := hub.dequeue(r.Context(), host); ok {
 			return pending
 		}
 		w.WriteHeader(http.StatusServiceUnavailable)

@@ -226,7 +226,7 @@ func TestModelQueueCountsDispatchedAndStreaming(t *testing.T) {
 		if i == 0 {
 			first = p
 		}
-		if got, ok := h.dequeue("host"); !ok || got != p {
+		if got, ok := h.dequeue(c, "host"); !ok || got != p {
 			t.Fatal("missing job")
 		}
 	}

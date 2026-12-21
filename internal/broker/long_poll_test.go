@@ -152,3 +152,41 @@ func TestBusyWatchesStillDeliverReadyWork(t *testing.T) {
 	}
 	expect("POST", modelHostPollPath, 503, nil)
 }
+
+func TestCancelledModelPollLeavesJobForNextHost(t *testing.T) {
+	for _, full := range []bool{false, true} {
+		t.Run(fmt.Sprintf("atCapacity=%t", full), func(t *testing.T) {
+			b := &Broker{}
+			h := newModelProxyHub()
+			owner := t.Context()
+			p, ok := h.enqueue("host", ModelProxyJob{RequestID: "fixture"}, owner)
+			if !ok {
+				t.Fatal("enqueue")
+			}
+			r := httptest.NewRequest("POST", "/", nil)
+			r.RemoteAddr = "203.0.113.1:8000"
+			if full {
+				for i := 0; i < maxConnectionsPerPublicSource/2; i++ {
+					release := b.polls.reserve(r)
+					if release == nil {
+						t.Fatal("unexpected refusal")
+					}
+					defer release()
+				}
+			}
+			ctx, cancel := context.WithCancel(owner)
+			cancel()
+			if got := b.pollJob(httptest.NewRecorder(), r.WithContext(ctx), h, "host"); got != nil {
+				t.Fatal("canceled poll consumed the queued request")
+			}
+			live, stop := context.WithTimeout(owner, time.Second)
+			defer stop()
+			if got := b.pollJob(httptest.NewRecorder(), r.WithContext(live), h, "host"); got != p {
+				t.Fatal("next live poll lost the original request")
+			}
+			if len(h.queues["host"]) != 0 || h.QueueDepth("host", "") != 1 {
+				t.Fatal("expected one dispatched request without a queued copy")
+			}
+		})
+	}
+}

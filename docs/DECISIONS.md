@@ -2554,3 +2554,7 @@ Use the discovery deadline's own cause to identify an expired NInfer model list 
 ## D-576 — Preserve recent findings and counters through compaction (T-538)
 
 Keep a UTF-8-safe beginning and end of an oversized generated summary, including when it becomes input to a later summary. Preserve the count of recorded compactions and issued reviews when a later turn fails. An interrupted delivery remains a failure even if offline grading finds correct files.
+
+## D-577 — Leave model requests queued for a live host poll (T-538)
+
+Check the polling context before dequeue under the hub lock, including the immediate path under load. Cancellation of a host poll does not cancel the caller's request. Do not retry an uncertain dispatch. See the [isolated queue test](reports/2026-12-20-t538-queues.md#cancelled-model-polls).
