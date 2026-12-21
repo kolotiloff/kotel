@@ -2562,3 +2562,7 @@ Check the polling context before dequeue under the hub lock, including the immed
 ## D-578 — Separate check discovery from verification (T-538)
 
 Keep the existing evidence for failed and interrupted commands. On success, listing tests, showing help or previewing a run cannot by itself satisfy the worker's request for a project check. A real check in the same successful chain still counts. Keep the existing review budget and task restrictions. See the [discovery regression](reports/2026-12-20-t538-review.md#check-discovery).
+
+## D-579 — Preserve interruptions during model forwarding (T-538)
+
+An upstream read error after response headers must terminate the stream as incomplete. Use the same behavior on the broker, team relay and loopback route. Stop reading an idle HTTP upload after its only caller disconnects and release the stream slot. A closed connection gives no permission to replay the request. See [stream interruption tests](reports/2026-12-20-t538-queues.md#stream-interruption-after-dispatch).

@@ -453,22 +453,7 @@ func writeModelProxyResponse(w http.ResponseWriter, resp *http.Response, err err
 		w.Header().Set(localagent.ModelGatewayHeader, "upstream")
 	}
 	w.WriteHeader(resp.StatusCode)
-	flusher, canFlush := w.(http.Flusher)
-	buf := make([]byte, 16*1024)
-	for {
-		n, rErr := resp.Body.Read(buf)
-		if n > 0 {
-			if _, wErr := w.Write(buf[:n]); wErr != nil {
-				return
-			}
-			if canFlush {
-				flusher.Flush()
-			}
-		}
-		if rErr != nil {
-			return
-		}
-	}
+	broker.ForwardModelBody(w, resp.Body)
 }
 
 // Errors from the HTTP client can include the broker URL, device and model IDs.

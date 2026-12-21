@@ -334,24 +334,34 @@ func (h *modelProxyHub) serveRequest(w http.ResponseWriter, r *http.Request, tar
 			allowModelReuse(w, r, job)
 		}
 		w.WriteHeader(status)
-		flusher, canFlush := w.(http.Flusher)
-		buf := make([]byte, 16*1024)
-		for {
-			n, err := pipe.reader.Read(buf)
-			if n > 0 {
-				if _, wErr := w.Write(buf[:n]); wErr != nil {
-					return
-				}
-				if canFlush {
-					flusher.Flush()
-				}
+		ForwardModelBody(w, pipe.reader)
+	case <-ctx.Done():
+		return
+	}
+}
+
+// ForwardModelBody relays a model response after its status is committed.
+// Returning normally on a read failure would turn a broken upstream stream
+// into a successful HTTP EOF on the next hop. Abort without exposing details.
+func ForwardModelBody(w http.ResponseWriter, src io.Reader) {
+	rc := http.NewResponseController(w)
+	buf := make([]byte, 16*1024)
+	for {
+		n, err := src.Read(buf)
+		if n > 0 {
+			if _, writeErr := w.Write(buf[:n]); writeErr != nil {
+				return
 			}
-			if err != nil {
+			if flushErr := rc.Flush(); flushErr != nil && !errors.Is(flushErr, http.ErrNotSupported) {
 				return
 			}
 		}
-	case <-ctx.Done():
-		return
+		if err == io.EOF {
+			return
+		}
+		if err != nil {
+			panic(http.ErrAbortHandler)
+		}
 	}
 }
 
@@ -436,10 +446,32 @@ func (h *modelProxyHub) serveReply(w http.ResponseWriter, r *http.Request, host,
 	deadline := time.Now().Add(modelStreamTimeout)
 	_ = rc.SetReadDeadline(deadline)
 	_ = rc.SetWriteDeadline(deadline.Add(time.Second))
+	// Closing the pipe reader unblocks writes, but the host may be idle
+	// between chunks. Interrupt that read when its only consumer leaves.
+	readDone := make(chan struct{})
+	callerGone := make(chan bool)
+	go func() {
+		select {
+		case <-pipe.done:
+			_ = rc.SetReadDeadline(time.Now())
+			callerGone <- true
+		case <-readDone:
+			callerGone <- false
+		}
+	}()
 	_, copyErr := io.Copy(pw, r.Body)
+	close(readDone)
+	gone := <-callerGone
 	_ = pw.CloseWithError(copyErr)
 	<-pipe.done
-	w.WriteHeader(http.StatusOK)
+	switch {
+	case gone || errors.Is(copyErr, io.ErrClosedPipe):
+		w.WriteHeader(http.StatusGone)
+	case copyErr != nil:
+		w.WriteHeader(http.StatusBadRequest)
+	default:
+		w.WriteHeader(http.StatusOK)
+	}
 }
 
 func pinnedStreamClient(fingerprint string) *http.Client {
@@ -542,15 +574,14 @@ func (s *Service) StreamModelProxyReply(ctx context.Context, n Network, requestI
 			return errors.New("proxy caller disconnected")
 		}
 		defer pipe.release()
+		var copyErr error
 		if body != nil {
-			_, copyErr := io.Copy(pw, body)
-			_ = pw.CloseWithError(copyErr)
-		} else {
-			_ = pw.Close()
+			_, copyErr = io.Copy(pw, body)
 		}
+		_ = pw.CloseWithError(copyErr)
 		select {
 		case <-pipe.done:
-			return nil
+			return copyErr
 		case <-ctx.Done():
 			return ctx.Err()
 		}
