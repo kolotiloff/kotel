@@ -487,9 +487,12 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	}
 	initialProgress := commandProgress{workerReport: toolbox.allowReportAnswer}
 	progress := initialProgress
+	failed := func(steps int, failure string, err error) (RunResult, error) {
+		emit(Event{Type: "failed", Failure: failure, Text: err.Error()})
+		return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: steps, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: failure}, err
+	}
 	journalFailure := func(steps int, err error) (RunResult, error) {
-		emit(Event{Type: "failed", Failure: "journal_error", Text: err.Error()})
-		return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: steps, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "journal_error"}, err
+		return failed(steps, "journal_error", err)
 	}
 
 	var images [][]byte
@@ -501,8 +504,7 @@ stepLoop:
 	for step := 1; profile.MaxSteps == 0 || step <= profile.MaxSteps; step++ {
 		stepsUsed = step
 		if ctx.Err() != nil {
-			emit(Event{Type: "failed", Failure: "cancelled", Text: ctx.Err().Error()})
-			return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step - 1, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "cancelled"}, ctx.Err()
+			return failed(step-1, "cancelled", ctx.Err())
 		}
 
 		// Compact older middle steps if approaching the endpoint's context window,
@@ -591,8 +593,7 @@ stepLoop:
 			if ctx.Err() != nil {
 				failure = "cancelled"
 			}
-			emit(Event{Type: "failed", Failure: failure, Text: err.Error()})
-			return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Failure: failure}, err
+			return failed(step, failure, err)
 		}
 
 		lastPromptTokens = turnRes.Usage.PromptTokens
@@ -674,8 +675,7 @@ stepLoop:
 			// Never substitute a previous tool preamble for a missing answer.
 			if strings.TrimSpace(parsed.Text) == "" {
 				msg := "модель не вернула итоговый ответ"
-				emit(Event{Type: "failed", Failure: "empty_answer", Text: msg})
-				return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Failure: "empty_answer"}, errors.New(msg)
+				return failed(step, "empty_answer", errors.New(msg))
 			}
 			// Direct final answer without tool calls completes the turn.
 			emit(Event{Type: "completed", Model: model, Text: finalText, Usage: &totalUsage})
@@ -697,8 +697,7 @@ stepLoop:
 		blockedThisTurn := false
 		for _, tc := range parsed.ToolCalls {
 			if ctx.Err() != nil {
-				emit(Event{Type: "failed", Failure: "cancelled", Text: ctx.Err().Error()})
-				return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "cancelled"}, ctx.Err()
+				return failed(step, "cancelled", ctx.Err())
 			}
 
 			// Guard against identical non-terminal tool calls looping indefinitely
@@ -930,8 +929,7 @@ stepLoop:
 		if ctx.Err() != nil {
 			failure, msg = "cancelled", ctx.Err().Error()
 		}
-		emit(Event{Type: "failed", Failure: failure, Text: msg})
-		return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: stepsUsed, Failure: failure}, errors.New(msg)
+		return failed(stepsUsed, failure, errors.New(msg))
 	}
 
 	// Reached profile.MaxSteps or broke out of a repeated-call loop: run one

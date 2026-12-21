@@ -2546,3 +2546,11 @@ Limit empty long polls across inbox, update and model handlers to half the exist
 ## D-574 — Derive answer previews from validated submissions (T-538)
 
 Use the verifier's parsed answer for benchmark history. Suppress ambiguous previews in older invalid records and omit private submissions. Preserve the observed timeout budget in peer summaries even when another attempt makes the final score unavailable.
+
+## D-575 — Distinguish model discovery failures (T-538)
+
+Use the discovery deadline's own cause to identify an expired NInfer model list request. Preserve parent cancellation and distinguish empty and ambiguous lists. Forward only known safe diagnostics through the paired worker. Do not retry or select an arbitrary model.
+
+## D-576 — Preserve recent findings and counters through compaction (T-538)
+
+Keep a UTF-8-safe beginning and end of an oversized generated summary, including when it becomes input to a later summary. Preserve the count of recorded compactions and issued reviews when a later turn fails. An interrupted delivery remains a failure even if offline grading finds correct files.

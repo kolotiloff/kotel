@@ -579,10 +579,16 @@ func (c *OpenAIClient) RuntimeModel(ctx context.Context, endpoint EndpointConfig
 	if !endpoint.usesNInferRuntime() {
 		return requested, nil
 	}
-	listCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	// Only label our discovery deadline. A shorter parent task or a
+	// failed transport must not be reported as a 20-second lookup.
+	const lookupTimeout modelHTTPFailure = "NInfer не вернул список моделей за 20 секунд"
+	listCtx, cancel := context.WithTimeoutCause(ctx, 20*time.Second, lookupTimeout)
 	defer cancel()
 	models, err := c.ListModels(listCtx)
 	if err != nil {
+		if context.Cause(listCtx) == lookupTimeout && errors.Is(err, context.DeadlineExceeded) {
+			return "", lookupTimeout
+		}
 		return "", err
 	}
 	return selectNInferModel(requested, models)
@@ -593,13 +599,13 @@ func (c *OpenAIClient) RuntimeModel(ctx context.Context, endpoint EndpointConfig
 func selectNInferModel(requested string, models []string) (string, error) {
 	switch {
 	case len(models) == 0:
-		return "", errors.New("NInfer не вернул список загруженных моделей")
+		return "", modelHTTPFailure("NInfer не вернул список загруженных моделей")
 	case len(models) == 1:
 		return models[0], nil
 	case slices.Contains(models, requested):
 		return requested, nil
 	default:
-		return "", errors.New("NInfer вернул несколько моделей, укажите точный ID модели")
+		return "", modelHTTPFailure("NInfer вернул несколько моделей, укажите точный ID модели")
 	}
 }
 

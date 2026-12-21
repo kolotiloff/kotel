@@ -130,10 +130,25 @@ func summarizeMiddle(ctx context.Context, client LLMClient, model string, middle
 	}
 	parsed := ParseAssistantOutput(res.Text, res.Reasoning, nil, nil, false)
 	text := strings.TrimSpace(parsed.Text)
-	if len(text) > 3000 {
-		text = compactPrefix(text, 3000) + "\n... [summary truncated]"
+	return compactSummaryText(text, 3000), &res.Usage
+}
+
+// A long list of earlier files must leave space for the latest findings
+// and outstanding work, including when a summary is compacted again.
+func compactSummaryText(text string, limit int) string {
+	if len(text) <= limit {
+		return text
 	}
-	return text, &res.Usage
+	const gap = "\n... [middle of summary omitted]\n"
+	if limit <= len(gap) {
+		return compactPrefix(text, limit)
+	}
+	head := compactPrefix(text, (limit-len(gap))/3)
+	start := len(text) - (limit - len(head) - len(gap))
+	for start < len(text) && !utf8.RuneStart(text[start]) {
+		start++
+	}
+	return head + gap + text[start:]
 }
 
 // Transcript limits are in bytes. Never split a UTF-8 character.
@@ -204,7 +219,9 @@ func writeCompactEntry(out *strings.Builder, m Message) {
 		}
 	}
 	if c := strings.TrimSpace(m.Content); c != "" {
-		if len(c) > 600 {
+		if m.Role == "user" && strings.HasPrefix(c, "<compacted_history>\n") {
+			c = compactSummaryText(c, 600)
+		} else if len(c) > 600 {
 			c = compactPrefix(c, 600) + "..."
 		}
 		b.WriteString(" ")

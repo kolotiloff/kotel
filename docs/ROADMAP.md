@@ -3,9 +3,9 @@
 ## Resume here
 
 - **Current stage** — [2 of 10, improve Kotel Harness](#2-improve-kotel-harness). T-538 on `fix/t-538-harness-review` starts at 1.0.48, build 349, `33509ae1`. Stage 1 is complete. Separate fixes for task labels and token rates are in [#424](https://github.com/kolotiloff/kotel/pull/424).
-- **Next action** — Check the existing [T-538 trials](reports/2026-12-20-t538-review.md) before starting any new work. Grade the first and final files separately, compare the five harnesses, then check the seeded drafts and long chain. Preserve every interrupted slot.
+- **Next action** — Check the existing [T-538 trials](reports/2026-12-20-t538-review.md) before starting any new work. The first 68 slots are graded. Compare the additional review controls and evaluate the revised summary on fresh long chains. Preserve every interrupted slot.
 - **Deferred checks** — Stage 2 speed and reliable state correction, supervised Windows edits, direct controls, paired traffic under load and sustained idle recovery checks remain open. Muse stays at planning. No release or paid API experiments.
-- **Last reconciled** — 20 December 2026 against [1.0.48, build 349](https://github.com/kolotiloff/kotel/releases/tag/v1.0.48).
+- **Last reconciled** — 21 December 2026 against [1.0.48, build 349](https://github.com/kolotiloff/kotel/releases/tag/v1.0.48).
 
 ## Start any stage
 
@@ -79,7 +79,8 @@ Open checks | exact next action, required hardware or permission
 - [x] Compare isolated newline feedback with the unchanged worker and trace an unwanted review turn on real file edits. See [T-533](reports/2026-12-19-t533-feedback.md).
 - [x] Reproduce a false self-check, a real defect, an interrupted child hidden by a successful wrapper and an unchanged write. Trace each extra model turn back to its cause.
 - [ ] Reduce repeated commands, redundant context and waiting. Retain evidence of failed or interrupted checks until a meaningful change or a valid result resolves it.
-- [ ] Run a long dependent repair without hints or a hidden 50-step cutoff. Exercise context compaction, retained requirements and completion. Try up to four extra correction turns only as a controlled experiment with new evidence.
+- [x] Run a long dependent repair without hints or a hidden 50-step cutoff. [T-538](reports/2026-12-20-t538-review.md#linked-records) finished all 55 records in 60 steps at normal context.
+- [ ] Verify completion after compaction with the revised summary. The reduced run repaired 55/55 but lost delivery. Try up to four extra correction turns only as a controlled experiment with new evidence.
 - [x] Alternate baseline and candidate on fresh held-out tasks. Record pass counts, time to first token, end-to-end time, calls, steps, input, cached input and output. Keep failures in the results.
 
 **Done when** a reproducible comparison shows fewer unnecessary turns or lower elapsed time with all previously correct cases intact, genuine defects caught and no new loops. Record any gap to the fastest correct reference. A Mac result establishes the local result only.
@@ -87,6 +88,10 @@ Open checks | exact next action, required hardware or permission
 ## 3. Compare five harnesses
 
 > Run stage 3 of docs/ROADMAP.md only (T-492, T-493, T-509, T-510, T-515). Prepare an identical five-harness comparison on fresh tasks. Run Qwen 4 through NInfer on PC-1 only when it is free for tests. Compare each task with its fastest correct result.
+
+**T-538.** [Five tasks on the same model](reports/2026-12-20-t538-review.md#five-way-outcome) yielded three full Kotel contracts. It led reservations and scheduling, trailed the fastest battery repair by 15.662 seconds and missed cycle and traffic accounting.
+
+**T-538 follow-up.** [Four more exercises](reports/2026-12-20-t538-review.md#additional-project-trials) cover Unicode paths, an intentional nonzero exit, ledger reconciliation and offline mesh re-imports. Keep numeric exit, attachment and reopened UI evidence separate.
 
 **T-530 in progress.** Seven private exercises passed positive and negative controls, including two Blender 5.3.0 mesh imports. The [live pilots](reports/2026-12-19-t530-harness-trials.md) cover a Windows command and Mac workspaces with Windows inference. A full native comparison needs a separate disposable Windows project.
 
@@ -126,7 +131,7 @@ Open checks | exact next action, required hardware or permission
 
 > Run stage 5 of docs/ROADMAP.md only (T-513, T-499). Inspect process ownership and idle CPU read-only. Reproduce leaks and exercise a separately enrolled recovery helper on disposable targets. Protect active work and record recovery evidence.
 
-**T-538.** [Three isolated Mac guard runs](reports/2026-12-20-t538-fixtures.md#stage-5) passed. Keep the sustained observations and failed upgrade checks open.
+**T-538.** [Three isolated Mac guard runs](reports/2026-12-20-t538-fixtures.md#stage-5) passed. A [two-hour Mac observation](reports/2026-12-20-t538-fixtures.md#two-hours-on-the-installed-mac) found the same window and guard in 121 samples under load. Keep the multi-platform idle and failed upgrade checks open.
 
 **T-532.** [Mac observation](reports/2026-12-19-t531-catalog-and-mac.md#t-532--short-process-observation-for-stage-5) covers three minutes with active remote work. Remaining platforms and independent recovery tests are open.
 

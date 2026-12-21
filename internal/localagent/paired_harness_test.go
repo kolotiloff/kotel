@@ -3,6 +3,7 @@ package localagent
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -61,7 +63,7 @@ func TestPairedHarnessStartup(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX child fixture")
 	}
-	for _, mode := range []string{"success", "ambiguous", "gateway", "cancel"} {
+	for _, mode := range []string{"success", "ambiguous", "empty", "gateway", "cancel"} {
 		t.Run(mode, func(t *testing.T) {
 			root := t.TempDir()
 			h := HarnessPackages["qwen-code"]
@@ -110,6 +112,8 @@ echo '{"type":"result","subtype":"success","result":"ok"}'
 				switch mode {
 				case "success":
 					fmt.Fprint(w, `{"data":[{"id":"runtime"}]}`)
+				case "empty":
+					fmt.Fprint(w, `{"data":[]}`)
 				case "ambiguous":
 					fmt.Fprint(w, `{"data":[{"id":"one"},{"id":"two"}]}`)
 				case "gateway":
@@ -135,8 +139,11 @@ echo '{"type":"result","subtype":"success","result":"ok"}'
 			} else if err == nil || res.Completed || strings.Contains(err.Error(), "private") {
 				t.Fatalf("unsafe failure %v %v", res, err)
 			}
-			if mode == "ambiguous" && res.Failure != "provider_error" {
-				t.Fatal(res.Failure)
+			if mode == "ambiguous" && (res.Failure != "provider_error" || !strings.Contains(err.Error(), "несколько моделей")) {
+				t.Fatalf("lost ambiguous model diagnostic %v %v", res, err)
+			}
+			if mode == "empty" && (res.Failure != "provider_error" || !strings.Contains(err.Error(), "список загруженных моделей")) {
+				t.Fatalf("lost empty list diagnostic %v %v", res, err)
 			}
 			if mode == "gateway" && (res.Failure != "provider_error" || !strings.Contains(err.Error(), "Не удалось получить список моделей. Не удалось получить ответ по сети Котла (HTTP 502)")) {
 				t.Fatalf("lost lookup failure %v %v", res, err)
@@ -208,4 +215,32 @@ func TestPairedHarnessLiveModelOnEveryTurn(t *testing.T) {
 	if hits.Load() != 2 {
 		t.Fatal("unexpected requests", hits.Load())
 	}
+}
+
+type stalledDiscovery struct{ calls int }
+
+func (s *stalledDiscovery) RoundTrip(req *http.Request) (*http.Response, error) {
+	s.calls++
+	<-req.Context().Done()
+	return nil, req.Context().Err()
+}
+
+func TestRuntimeModelDiscoveryDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ep := EndpointConfig{Engine: EngineQwen4Fast, Mode: EndpointModeNetworkProxy, BaseURL: "http://private.invalid"}
+		c := NewOpenAIClient(ep)
+		stall := &stalledDiscovery{}
+		c.HTTPClient.Transport = stall
+		start := time.Now()
+		_, err := c.RuntimeModel(t.Context(), ep, "saved")
+		if err != modelHTTPFailure("NInfer не вернул список моделей за 20 секунд") || time.Since(start) != 20*time.Second || stall.calls != 1 {
+			t.Fatalf("unexpected discovery %v after %v (%d calls)", err, time.Since(start), stall.calls)
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		_, err = c.RuntimeModel(ctx, ep, "saved")
+		if !errors.Is(err, context.DeadlineExceeded) || stall.calls != 2 {
+			t.Fatalf("lost parent deadline %v (%d calls)", err, stall.calls)
+		}
+	})
 }
