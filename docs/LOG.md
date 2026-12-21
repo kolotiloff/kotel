@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-21 — T-538 — Candidate reconciliation (in progress)
+
+Codex compared 32 trial rows, six summaries and 20 timing rows against private records in [#425](https://github.com/kolotiloff/kotel/pull/425). [Two failed tasks](reports/2026-12-20-t538-review.md#matched-totals-and-limits) account for almost the entire time difference. [Local audit](reports/2026-12-21-t538-audit.md) through `6647dc64` includes the full Go checks, four cross-builds and 52 browser scenarios. Verify the hosted head separately. No release.
+
 ## 2026-12-21 — T-538 — Stream interruption and original-request controls (in progress)
 
 Codex reconciled 16 [original-request controls](reports/2026-12-20-t538-review.md#original-request-during-review) in [#425](https://github.com/kolotiloff/kotel/pull/425). Both groups delivered 2/8. One POST timed out without a response byte. No retry. All model queues ended and the host confirmed unload. D-579 covers [stream interruption](reports/2026-12-20-t538-queues.md#stream-interruption-after-dispatch) after dispatch. Four isolated regression tests passed 20 times with race detection. The [20 additional timing records](reports/2026-12-20-t538-review.md#additional-project-timing) match their token totals. Future shell trials need filesystem isolation. Physical attribution remains open. No release.
