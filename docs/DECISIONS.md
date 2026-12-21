@@ -2558,3 +2558,7 @@ Keep a UTF-8-safe beginning and end of an oversized generated summary, including
 ## D-577 — Leave model requests queued for a live host poll (T-538)
 
 Check the polling context before dequeue under the hub lock, including the immediate path under load. Cancellation of a host poll does not cancel the caller's request. Do not retry an uncertain dispatch. See the [isolated queue test](reports/2026-12-20-t538-queues.md#cancelled-model-polls).
+
+## D-578 — Separate check discovery from verification (T-538)
+
+Keep the existing evidence for failed and interrupted commands. On success, listing tests, showing help or previewing a run cannot by itself satisfy the worker's request for a project check. A real check in the same successful chain still counts. Keep the existing review budget and task restrictions. See the [discovery regression](reports/2026-12-20-t538-review.md#check-discovery).

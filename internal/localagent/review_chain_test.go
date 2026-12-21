@@ -111,3 +111,53 @@ func TestReviewRetainsInterruptedWrappedCheck(t *testing.T) {
 		}
 	}
 }
+
+func TestReviewDistinguishesDiscoveryFromExecution(t *testing.T) {
+	for _, tc := range []struct {
+		command string
+		ran     bool
+	}{
+		{"go test -list . ./...", false},
+		{"go.exe test ./... -list=TestAPI", false},
+		{"go test -n ./...", false},
+		{"python3 -m pytest --collect-only -q", false},
+		{"pytest --co", false},
+		{"npm test --help", false},
+		{"npx jest --listTests", false},
+		{"make test --dry-run", false},
+		{"go test -list . && go test ./...", true},
+		{"go test ./... && pytest --collect-only", true},
+		{"go test -run TestAPI ./...", true},
+		{"pytest -n 2", true},
+		{"go test ./... -args -list items", true},
+		{"npm test -- --testNamePattern=--help", true},
+		{"python3 -B check.py --list-inputs", true},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			r := newReviewTracker(RunOptions{}, ProfileForEffort("high", 0, 0))
+			r.ObserveTool("edit_file", `{"path":"app.go"}`, ToolOutcome{})
+			args, _ := json.Marshal(commandInput{Command: tc.command + " && git diff"})
+			r.ObserveTool("run_command", string(args), ToolOutcome{Detail: "local:exec:0"})
+			prompt, pending := r.NeedsVerification()
+			if r.ranCheckAfter != tc.ran || !r.ranDiffAfter || pending == tc.ran ||
+				(pending && !strings.Contains(prompt, "project tests")) {
+				t.Fatalf("check=%v diff=%v prompt=%q", r.ranCheckAfter, r.ranDiffAfter, prompt)
+			}
+			if _, again := r.NeedsVerification(); again {
+				t.Fatal("duplicate reminder")
+			}
+		})
+	}
+}
+
+func TestReviewKeepsUnresolvedCheckAfterDiscovery(t *testing.T) {
+	for _, detail := range []string{"local:exec:1", "local:command_timeout:30", "local:exec:-1"} {
+		r := newReviewTracker(RunOptions{}, ProfileForEffort("medium", 0, 0))
+		r.ObserveTool("edit_file", `{"path":"app.go"}`, ToolOutcome{})
+		r.ObserveTool("run_command", `{"command":"go test ./..."}`, ToolOutcome{Detail: detail, IsError: true})
+		r.ObserveTool("run_command", `{"command":"go test -list ."}`, ToolOutcome{Detail: "local:exec:0"})
+		if _, ok := r.NeedsVerification(); !ok || r.ranCheckAfter {
+			t.Fatalf("list command credited after %s", detail)
+		}
+	}
+}

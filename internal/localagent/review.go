@@ -86,7 +86,7 @@ func (r *reviewTracker) ObserveTool(name, rawArgs string, outcome ToolOutcome) {
 			Command string `json:"command"`
 		}
 		_ = json.Unmarshal([]byte(rawArgs), &a)
-		var check, diff bool
+		var check, executed, diff bool
 		var commands []string
 		timedOut := outcome.IsError && outcome.commandTimedOut()
 		unknownExit := outcome.commandExitUnknown()
@@ -99,8 +99,10 @@ func (r *reviewTracker) ObserveTool(name, rawArgs string, outcome ToolOutcome) {
 			commands = reviewSuccessChain(a.Command)
 		}
 		for _, command := range commands {
-			c, d := reviewCommand(command)
+			exe, args := reviewWords(command)
+			c, d := reviewEntry(exe, args)
 			check, diff = check || c, diff || d
+			executed = executed || (c && !outcome.IsError && !checkPreview(exe, args))
 		}
 		// A passing lint cannot clear a failed test. Keep only the identity
 		// of each failed check since the last edit. Never replay a command.
@@ -123,7 +125,7 @@ func (r *reviewTracker) ObserveTool(name, rawArgs string, outcome ToolOutcome) {
 				return
 			}
 			delete(r.failedChecks, key)
-			r.ranCheckAfter = true
+			r.ranCheckAfter = r.ranCheckAfter || executed
 		}
 		if !outcome.IsError && diff {
 			r.ranDiffAfter = true
@@ -271,25 +273,60 @@ func reviewSuccessChain(command string) []string {
 
 var reviewHereDoc = regexp.MustCompile(`^ *(?:'[a-zA-Z0-9_]+'|[a-zA-Z0-9_]+)$`)
 
+// A successful listing or help command can identify a check without
+// exercising it. Apply this only to verification credit. Keep command
+// identity, failures and interruptions independent of these hints.
+func checkPreview(exe string, args []string) bool {
+	goTest := exe == "go" && len(args) > 0 && args[0] == "test"
+	pytest := exe == "pytest" || slices.Contains(args, "pytest")
+	for _, arg := range args {
+		switch arg {
+		case "--help", "--version", "--dry-run", "--listtests":
+			return true
+		case "--collect-only", "--co":
+			if pytest {
+				return true
+			}
+		case "--", "-args":
+			// A test binary can accept flags of its own.
+			if goTest {
+				return false
+			}
+		}
+		if goTest && (arg == "-h" || arg == "-n" || arg == "-list" || strings.HasPrefix(arg, "-list=")) {
+			return true
+		}
+	}
+	return false
+}
+
 // An advisory reminder is not proof of a passing suite. Recognize common
 // test/build entry points, including scripts. Unknown commands leave the
 // bounded reminder in place. Do not search arbitrary arguments or output.
 var checkEntry = regexp.MustCompile(`(^|[./:_-])(tests?|verify|check|build|lint|typecheck|pytest|vitest|jest|ctest|unittest)([.:_-]|$)`)
 
-func reviewCommand(command string) (check, diff bool) {
+func reviewWords(command string) (string, []string) {
 	words := strings.Fields(strings.ToLower(strings.TrimSpace(command)))
 	if len(words) == 0 {
-		return false, false
+		return "", nil
 	}
 	exe := strings.TrimSuffix(strings.Trim(words[0], "'\""), ".exe")
 	if i := strings.LastIndexAny(exe, "/\\"); i >= 0 {
 		exe = exe[i+1:]
 	}
+	return exe, words[1:]
+}
+
+func reviewCommand(command string) (check, diff bool) {
+	return reviewEntry(reviewWords(command))
+}
+
+func reviewEntry(exe string, args []string) (check, diff bool) {
 	switch exe {
 	case "git":
-		return false, len(words) > 1 && words[1] == "diff"
+		return false, len(args) > 0 && args[0] == "diff"
 	case "go", "cargo", "dotnet", "swift", "make", "mvn", "mvnw", "gradle", "gradlew", "npm", "pnpm", "yarn", "bun", "deno", "npx", "uv", "python", "python3", "bash", "sh", "node", "ruby":
-		for _, w := range words[1:] {
+		for _, w := range args {
 			if w == "run" || strings.HasPrefix(w, "-") {
 				continue
 			}

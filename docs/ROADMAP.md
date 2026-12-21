@@ -3,8 +3,8 @@
 ## Resume here
 
 - **Current stage** — [2 of 10, improve Kotel Harness](#2-improve-kotel-harness). T-538 on `fix/t-538-harness-review` starts at 1.0.48, build 349, `33509ae1`. Stage 1 is complete. Separate fixes for task labels and token rates are in [#424](https://github.com/kolotiloff/kotel/pull/424).
-- **Next action** — Check the existing [T-538 trials](reports/2026-12-20-t538-review.md) before starting any new work. All 106 slots through [Elm and Fir](reports/2026-12-20-t538-review.md#full-context-comparison) are graded. The eight live benchmark submissions and 32 read trials are reconciled. Check the reply and propagation trials and the separate fresh-server measurements before scheduling work. Keep exact delivery separate from correct files. Preserve every interrupted slot.
-- **Deferred checks** — Stage 2 speed and reliable state correction, supervised Windows edits, controlled cache measurements, paired traffic under load and sustained idle recovery checks remain open. Muse stays at planning. No release or paid API experiments.
+- **Next action** — Check the existing [T-538 trials](reports/2026-12-20-t538-review.md) before starting any new work. All 106 slots through [Elm and Fir](reports/2026-12-20-t538-review.md#full-context-comparison) are graded. The eight live benchmark submissions and 32 read trials are reconciled. The [22 reply and propagation controls](reports/2026-12-20-t538-review.md#reply-and-propagation-controls) ruled out two more prompt changes. Reconcile the original-request comparison before scheduling work. Keep exact delivery separate from correct files. Preserve every interrupted slot.
+- **Deferred checks** — Stage 2 speed and reliable state correction, supervised Windows edits, paired traffic under load and sustained idle recovery checks remain open. Muse stays at planning. No release or paid API experiments.
 - **Last reconciled** — 21 December 2026 against [1.0.48, build 349](https://github.com/kolotiloff/kotel/releases/tag/v1.0.48).
 
 ## Start any stage
@@ -66,7 +66,7 @@ Open checks | exact next action, required hardware or permission
 
 > Run stage 2 of docs/ROADMAP.md only (T-510, T-493, T-500, T-501). Use fresh isolated projects on the Mac to diagnose redundant checks, then compare the original and changed worker. Preserve the grader and record quality, calls, time and token use.
 
-**T-538 in progress.** [Self-review and comparison protocol](reports/2026-12-20-t538-review.md) covers lost declarations, state changes, correct drafts and the long repair.
+**T-538 in progress.** [Self-review and comparison protocol](reports/2026-12-20-t538-review.md) covers lost declarations, state changes, correct drafts and the long repair. D-578 separates [check discovery](reports/2026-12-20-t538-review.md#check-discovery) from successful execution.
 
 **T-529 in progress.** The [local comparison](reports/2026-12-19-t529-harness-checks.md) covers interrupted checks, a real defect, unchanged writes and both compaction controls. On the Mac the new worker passed two short contracts out of four. Keep the speed and dependent repair checks open.
 
@@ -94,7 +94,7 @@ Open checks | exact next action, required hardware or permission
 
 **T-538 follow-up.** [Four more exercises](reports/2026-12-20-t538-review.md#additional-project-trials) cover Unicode paths, an intentional nonzero exit, ledger reconciliation and offline mesh re-imports. The [long repair](reports/2026-12-20-t538-review.md#full-context-comparison) improved from 44 to 52 correct records after review. Two other harnesses passed all 55 within the restrictions. Keep numeric exit, attachment and reopened UI evidence separate.
 
-**T-538 read timing.** [Direct and integrated calls](reports/2026-12-20-t538-review.md#direct-read-controls) recovered the right value in 32/32 attempts. The required read tool appeared in 24. Cache order affected the slow pairs.
+**T-538 read timing.** [Direct and integrated calls](reports/2026-12-20-t538-review.md#direct-read-controls) recovered the right value in 32/32 attempts. The required read tool appeared in 24. Cache order affected the slow pairs. The [64 isolated reads](reports/2026-12-20-t538-review.md#fresh-and-reused-server-controls) all found the marker, with 48 tool-compliant reads and one timing exceedance among 32 pairs. Paired network delivery remains open.
 
 **T-530 in progress.** Seven private exercises passed positive and negative controls, including two Blender 5.3.0 mesh imports. The [live pilots](reports/2026-12-19-t530-harness-trials.md) cover a Windows command and Mac workspaces with Windows inference. A full native comparison needs a separate disposable Windows project.
 
@@ -116,7 +116,7 @@ Open checks | exact next action, required hardware or permission
 
 > Run stage 4 of docs/ROADMAP.md only (T-497, T-498). Reproduce queue delays and HTTP 502 failures in isolation. Measure paired traffic when both machines are free. Implement and test resumable attachments without blocking control messages.
 
-**T-538.** [Control traffic during bulk transfer](reports/2026-12-20-t538-queues.md) recovered all 12 synthetic control messages on a public-mode loopback listener. [Cancelled polls](reports/2026-12-20-t538-queues.md#cancelled-model-polls) could also consume undelivered jobs. Physical attribution and paired operation checks remain open.
+**T-538.** [Control traffic during bulk transfer](reports/2026-12-20-t538-queues.md) recovered all 12 synthetic control messages on a public-mode loopback listener. [Cancelled polls](reports/2026-12-20-t538-queues.md#cancelled-model-polls) could also consume undelivered jobs. [Client traces](reports/2026-12-20-t538-queues.md#client-trace-during-review) reconciled 49 generation requests. Physical attribution and paired operation checks remain open.
 
 **T-532.** [Queue diagnostic](reports/2026-12-19-t532-queues.md) records the loopback cases and a repeatable fault injection. Paired load and the original physical 502 are open.
 

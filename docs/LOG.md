@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-21 — T-538 — Review delivery and dependencies (in progress)
+
+Codex checked [22 reply and propagation controls](reports/2026-12-20-t538-review.md#reply-and-propagation-controls) in [#425](https://github.com/kolotiloff/kotel/pull/425). Shortening the review lost the two complete deliveries. Explicit dependency tracing improved two records on one draft and failed to complete either broken case. Neither change entered the product. [Client traces](reports/2026-12-20-t538-queues.md#client-trace-during-review) closed all 49 generations. The [64 isolated reads](reports/2026-12-20-t538-review.md#fresh-and-reused-server-controls) showed one timing exceedance across 32 pairs and 16 shell lookups. Ten hosted checks passed on `96e2bc7e`. D-578 reproduced eight false credits for [check discovery](reports/2026-12-20-t538-review.md#check-discovery) and passed five focused race runs after the change. No release.
+
 ## 2026-12-21 — T-538 — Live benchmark and read controls (in progress)
 
 Codex reconciled [all eight live submissions](reports/2026-12-20-t538-benchmark.md#live-controls), including a malformed result at byte 188. Qwen 3 scored 3/4 and Qwen 4 scored 4/4. Both histories matched after reopening. [Direct and integrated reads](reports/2026-12-20-t538-review.md#direct-read-controls) recovered all 32 markers, with shell use in eight trials. Full Go checks, cross-builds and 52 browser checks passed on the implementation through `1fb3f479`.
