@@ -211,6 +211,8 @@ Open checks | exact next action, required hardware or permission
 
 **Start here.** Use the [previous audit](reports/2026-12-17-t518-release-audit.md), [update procedure](UPDATES.md) and [published baseline](https://github.com/kolotiloff/kotel/releases/tag/v1.0.44). If launched independently, audit the chosen revision and name exactly which stage results are included, missing or deferred.
 
+**T-538.** [Candidate review through 1fb3f479](reports/2026-12-21-t538-audit.md) records the release boundary and scores. Reconcile the final revision and pending checks before closing this stage.
+
 - [ ] Compare the candidate with the latest published tag. Review adapter boundaries, duplication, task and process ownership, permissions, network recovery and idle resource use. Score each area out of ten with evidence and the remaining risk.
 - [ ] Check visible Kotel and NInfer names on new and upgraded profiles. Preserve existing registrations, shortcuts, configuration and migration compatibility. Verify light and dark themes, narrow windows, history and progress.
 - [ ] Run `bash scripts/check.sh`, `bash scripts/check-builds.sh` and `bash scripts/check-window.sh`. Check the hosted results for the exact candidate. Verify profile preservation, recovery and the signed upgrade paths on disposable targets.

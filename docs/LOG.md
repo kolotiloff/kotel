@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-21 — T-538 — Candidate review (in progress)
+
+Codex checked the tag and main branch against the local candidate for [#425](https://github.com/kolotiloff/kotel/pull/425). The [initial audit](reports/2026-12-21-t538-audit.md) records eight areas of risk through `1fb3f479`. All 52 browser checks passed on that revision. Combined validation and final reconciliation remain open. No release.
+
 ## 2026-12-21 — T-538 — Cancellation and dictation (in progress)
 
 Codex reproduced [lost jobs on cancelled polls](reports/2026-12-20-t538-queues.md#cancelled-model-polls) with and without contention. The fix passed eight race runs after integration. A [delayed recording event](reports/2026-12-20-t538-fixtures.md#stage-9) re-enabled a stopped microphone control in Chromium. The revised test passed on Chromium and WebKit. A separate [shared history check](reports/2026-12-20-t538-fixtures.md#shared-history) exposed delayed wheel movement after a fast prepend. The new guard kept the reply within half a pixel in three traces.
