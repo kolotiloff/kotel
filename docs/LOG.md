@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-21 — T-538 — Declarations across writes (in progress)
+
+Codex reproduced four missed reminders across initial and repeated writes, retained confirmed declarations, and passed five focused race runs. The [live grades](reports/2026-12-20-t538-review.md) remain attached to the worker that ran them. The 22 further controls exposed a scheduler regression and an incorrect final reply after a correction. Neither experimental prompt is included.
+
 ## 2026-12-21 — T-538 — Live trials (in progress)
 
 Codex started the private Mac trials with Windows inference on [#425](https://github.com/kolotiloff/kotel/pull/425) after the owner finished. All ten hosted checks passed on `416dfec4`. [The first file diagnostics](reports/2026-12-20-t538-review.md) reproduced two review misses. The first 68 trials are graded. All eight delivered meshes re-imported, but every second level had local folds. Kotel delivered 3/5. The 60-step run completed. The reduced-context run repaired the files but timed out. Five focused race runs covered discovery, summary truncation and lost review counters. Preserve the running queue and all failed slots.

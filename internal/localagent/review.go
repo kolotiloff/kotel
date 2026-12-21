@@ -313,6 +313,9 @@ func requestedCalls(prompt string) map[string]bool {
 }
 
 func (t *Toolbox) rememberDeclarations(path, content string) {
+	if len(t.requestedCalls) == 0 {
+		return
+	}
 	if t.declarations == nil {
 		t.declarations = make(map[string][]string)
 	}
@@ -326,9 +329,8 @@ func (t *Toolbox) rememberDeclarations(path, content string) {
 
 func (t *Toolbox) reviewDeclarations(path, content string) string {
 	previous := t.declarations[path]
-	if len(previous) == 0 {
-		return ""
-	}
+	// A successful write can introduce or restore a requested declaration
+	// even without a preceding read. Track it for subsequent edits.
 	t.rememberDeclarations(path, content)
 	for _, name := range previous {
 		if !slices.Contains(t.declarations[path], name) {

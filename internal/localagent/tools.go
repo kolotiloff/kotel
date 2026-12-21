@@ -599,6 +599,7 @@ func (t *Toolbox) execWriteFile(raw string) ToolOutcome {
 	}
 	if !t.dataset && sameFileContent(target, *in.Content) {
 		t.readFiles[target] = true
+		t.rememberDeclarations(target, *in.Content)
 		return ToolOutcome{unchanged: true, Output: fmt.Sprintf("%s is unchanged. The requested content is already present. Use the previous checks or address any failures.", filepath.ToSlash(in.Path)), Summary: "write_file " + in.Path}
 	}
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {

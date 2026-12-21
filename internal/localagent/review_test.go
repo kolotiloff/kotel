@@ -146,3 +146,35 @@ func TestReviewDetectsLostRequestedDeclaration(t *testing.T) {
 		})
 	}
 }
+
+func TestReviewTracksDeclarationsAcrossWrites(t *testing.T) {
+	const original = `{"path":"data.py","content":"def merge(items): return items"}`
+	const renamed = `{"path":"data.py","content":"def renamed(items): return items"}`
+	for _, same := range []bool{false, true} {
+		root := t.TempDir()
+		if same {
+			if err := os.WriteFile(filepath.Join(root, "data.py"), []byte("def merge(items): return items"), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		box := NewToolbox(root, false, false, false, nil, 0)
+		box.requestedCalls = requestedCalls("Keep merge(items)")
+		first := box.execWriteFile(original)
+		if first.IsError || first.unchanged != same || strings.Contains(first.Output, "request mentions") {
+			t.Fatalf("unexpected first write %+v", first)
+		}
+		for _, action := range []struct {
+			args string
+			warn bool
+		}{
+			{renamed, true},
+			{original, false},
+			{renamed, true},
+		} {
+			got := box.execWriteFile(action.args)
+			if got.IsError || strings.Contains(got.Output, "request mentions merge()") != action.warn {
+				t.Errorf("initial unchanged=%v feedback=%+v want warning=%v", same, got, action.warn)
+			}
+		}
+	}
+}

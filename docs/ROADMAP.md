@@ -3,7 +3,7 @@
 ## Resume here
 
 - **Current stage** — [2 of 10, improve Kotel Harness](#2-improve-kotel-harness). T-538 on `fix/t-538-harness-review` starts at 1.0.48, build 349, `33509ae1`. Stage 1 is complete. Separate fixes for task labels and token rates are in [#424](https://github.com/kolotiloff/kotel/pull/424).
-- **Next action** — Check the existing [T-538 trials](reports/2026-12-20-t538-review.md) before starting any new work. The first 68 slots are graded. Compare the additional review controls and evaluate the revised summary on fresh long chains. Preserve every interrupted slot.
+- **Next action** — Check the existing [T-538 trials](reports/2026-12-20-t538-review.md) before starting any new work. All 90 original slots are graded. Evaluate the revised summary on fresh long chains, then compare working in smaller batches on two new chains. Preserve every interrupted slot.
 - **Deferred checks** — Stage 2 speed and reliable state correction, supervised Windows edits, direct controls, paired traffic under load and sustained idle recovery checks remain open. Muse stays at planning. No release or paid API experiments.
 - **Last reconciled** — 21 December 2026 against [1.0.48, build 349](https://github.com/kolotiloff/kotel/releases/tag/v1.0.48).
 
