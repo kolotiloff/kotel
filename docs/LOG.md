@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-21 — T-538 — Full-context repair (in progress)
+
+Codex verified the eight [Elm and Fir runs](reports/2026-12-20-t538-review.md#full-context-comparison) and independently replayed the Kotel edits. Review corrected eight of eleven errors. Two of five workers met the full Elm contract. Both Fir attempts timed out before review. No retry. The private file-count experiment stays out of the application.
+
 ## 2026-12-21 — T-538 — Candidate review (in progress)
 
 Codex checked the tag and main branch against the local candidate for [#425](https://github.com/kolotiloff/kotel/pull/425). The [initial audit](reports/2026-12-21-t538-audit.md) records eight areas of risk through `1fb3f479`. All 52 browser checks passed on that revision. Combined validation and final reconciliation remain open. No release.

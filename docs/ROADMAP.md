@@ -3,7 +3,7 @@
 ## Resume here
 
 - **Current stage** — [2 of 10, improve Kotel Harness](#2-improve-kotel-harness). T-538 on `fix/t-538-harness-review` starts at 1.0.48, build 349, `33509ae1`. Stage 1 is complete. Separate fixes for task labels and token rates are in [#424](https://github.com/kolotiloff/kotel/pull/424).
-- **Next action** — Check the existing [T-538 trials](reports/2026-12-20-t538-review.md) before starting any new work. All 98 initial trials are graded. Check the five-way long repair and the paired file-list experiment before running any further tests. Keep exact delivery separate from correct files. Preserve every interrupted slot.
+- **Next action** — Check the existing [T-538 trials](reports/2026-12-20-t538-review.md) before starting any new work. All 106 slots through [Elm and Fir](reports/2026-12-20-t538-review.md#full-context-comparison) are graded. Check the queued benchmark history, direct reads and fixed-draft reply trials before scheduling work. Keep exact delivery separate from correct files. Preserve every interrupted slot.
 - **Deferred checks** — Stage 2 speed and reliable state correction, supervised Windows edits, direct controls, paired traffic under load and sustained idle recovery checks remain open. Muse stays at planning. No release or paid API experiments.
 - **Last reconciled** — 21 December 2026 against [1.0.48, build 349](https://github.com/kolotiloff/kotel/releases/tag/v1.0.48).
 
@@ -92,7 +92,7 @@ Open checks | exact next action, required hardware or permission
 
 **T-538.** [Five tasks on the same model](reports/2026-12-20-t538-review.md#five-way-outcome) yielded three full Kotel contracts. It led reservations and scheduling, trailed the fastest battery repair by 15.662 seconds and missed cycle and traffic accounting.
 
-**T-538 follow-up.** [Four more exercises](reports/2026-12-20-t538-review.md#additional-project-trials) cover Unicode paths, an intentional nonzero exit, ledger reconciliation and offline mesh re-imports. Keep numeric exit, attachment and reopened UI evidence separate.
+**T-538 follow-up.** [Four more exercises](reports/2026-12-20-t538-review.md#additional-project-trials) cover Unicode paths, an intentional nonzero exit, ledger reconciliation and offline mesh re-imports. The [long repair](reports/2026-12-20-t538-review.md#full-context-comparison) improved from 44 to 52 correct records after review. Two other harnesses passed all 55 within the restrictions. Keep numeric exit, attachment and reopened UI evidence separate.
 
 **T-530 in progress.** Seven private exercises passed positive and negative controls, including two Blender 5.3.0 mesh imports. The [live pilots](reports/2026-12-19-t530-harness-trials.md) cover a Windows command and Mac workspaces with Windows inference. A full native comparison needs a separate disposable Windows project.
 
