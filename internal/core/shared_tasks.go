@@ -13,7 +13,7 @@ import (
 )
 
 // Shared task lists (T-047, D-080). Every computer of a network sends the
-// tasks it started in the last days and keeps the latest lists of the other
+// open owner conversations and recent tasks and keeps the latest lists of other
 // computers; the window shows them read-only. A task that another computer
 // started and that runs here is not shared by this computer (its origin
 // shares it), and the window hides another computer's task that already has
@@ -162,7 +162,8 @@ func (s *Store) SharedTasks(since time.Time) ([]NetTask, error) {
 // A task sent in an earlier network is left out: its peer id there may
 // name another computer of this one (linkComputer).
 func tasksForSharing(db *sql.DB, since time.Time, broker string) ([]NetTask, error) {
-	rows, err := db.Query(`SELECT t.id,t.project,t.title,t.provider,t.state,t.created_at,COALESCE(t.finished_at,''),t.archive_state='archived', t.archive_state='' AND COALESCE(t.sender_agent,'')='owner',t.usage_input+t.usage_output,COALESCE(t.remote_peer,''),
+	const sharedOpen = `(t.archive_state='' AND COALESCE(t.sender_agent,'')='owner')`
+	rows, err := db.Query(`SELECT t.id,t.project,t.title,t.provider,t.state,t.created_at,COALESCE(t.finished_at,''),t.archive_state='archived', `+sharedOpen+`,t.usage_input+t.usage_output,COALESCE(t.remote_peer,''),
  COALESCE(CASE WHEN launch.kind='launch_observed' THEN launch.text END,
   (SELECT MIN(launched_at) FROM task_runs WHERE task_id=t.id),''),
  COALESCE(launch.created_at,''),
@@ -172,9 +173,10 @@ func tasksForSharing(db *sql.DB, since time.Time, broker string) ([]NetTask, err
  `+taskActiveDurationSQL+`,COALESCE(`+taskActiveStartSQL+`,'')
  FROM tasks t LEFT JOIN task_events launch ON t.remote_peer IS NOT NULL AND launch.seq=(
   SELECT seq FROM task_events WHERE task_id=t.id AND kind IN ('launch_queued','launch_observed') ORDER BY seq DESC LIMIT 1)
- WHERE t.origin_peer IS NULL AND t.hidden_at IS NULL AND t.created_at>=?
+ WHERE t.origin_peer IS NULL AND t.hidden_at IS NULL
+ AND (t.created_at>=? OR `+sharedOpen+`)
  AND t.archive_state<>'removed' AND (t.remote_peer IS NULL OR t.remote_broker=?)
- ORDER BY CASE WHEN t.state NOT IN `+finishedWindowStates+` THEN 0 WHEN t.archive_state='' AND COALESCE(t.sender_agent,'')='owner' THEN 1 ELSE 2 END,
+ ORDER BY CASE WHEN t.state NOT IN `+finishedWindowStates+` THEN 0 WHEN `+sharedOpen+` THEN 1 ELSE 2 END,
  t.created_at DESC, t.rowid DESC LIMIT ?`,
 		since.UTC().Format(time.RFC3339Nano), broker, MaxSharedTasks)
 	if err != nil {

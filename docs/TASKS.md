@@ -49,6 +49,7 @@ Order set by the owner (2026-11-08): design first (T-061 agent cards and setting
 
 | ID | Task | Owner | Branch / notes |
 |---|---|---|---|
+| T-539 | Keep old owner conversations eligible for remote archive and sync retained state. | agent | `fix/t-539-archive-age`, D-580. Source archive confirmed for six stale cards. Reader reconciled. Awaiting review and packaged verification. |
 | T-525 | Restore download motion, align API details and verify paired agents. | agent | `feat/t-525-download-motion-workspace`, D-565. [Acceptance](reports/2026-12-19-t525-native-audit.md). Physical retest after upgrade remains open. |
 | T-524 | Separate agent and API model choices for personal devices. | agent | 1.0.45, build 346. D-557–564, [#414](https://github.com/kolotiloff/kotel/pull/414). Explicit Codex and OpenAI selection, per-task harness choice, network model hosts and separate Team permissions. [Access audit](reports/2026-12-19-t524-access.md). Real paired and mixed-version trials and other built-in API providers remain deferred. |
 | T-535 | Investigate scheduler completion, improve self-review and compare hard repairs on Qwen 4. | agent | `fix/t-535-harness-boundaries`, D-570. [Reproduction and live trials](reports/2026-12-20-t535-harness-boundaries.md). Consistent review on unseen tasks, reliable delivery and speed remain open. |

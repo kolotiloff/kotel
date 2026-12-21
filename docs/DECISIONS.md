@@ -2534,3 +2534,9 @@ Ask for tests and diff review only where available and permitted. When the task 
 When allowed and necessary, read the relevant existing code first. In the existing bounded review, derive the expected outcome separately from tracing the saved code. Check progress and partial work across branches. Respect the task's restrictions and keep the dedicated instructions for observed failures. An exact final reply does not certify the saved files.
 
 Distinguish a finished reasoning-only response from an explicit token limit, empty response and interrupted stream. Keep the reported usage, discard partial output and never infer permission to retry. The private output-limit experiment does not set a product default.
+
+## D-580 — Keep open owner conversations available across paired computers (T-539)
+
+Revise D-397 so the seven-day cutoff excludes open owner conversations from its scope. Keep the 50-card publication limit and give live work first priority. Continue to require the originating computer's published edit revision, matching completion time and confirmed result. A saved transcript alone grants no edit permission.
+
+An authenticated retained status includes the archive and open flags at the task revision. Older senders can omit them. For those senders, an archived history entry can clear a stale open flag only for the same project, task, creation time, terminal state and finish time. A revisioned archive status takes precedence over history pages and transcript replays.

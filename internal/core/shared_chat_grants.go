@@ -9,6 +9,7 @@ import (
 
 type retainedChatSummary struct {
 	NetTask
+	ArchiveKnown   bool  `json:"archive_known,omitempty"`
 	StatusRevision int64 `json:"status_revision,omitempty"`
 	WorkerSeenAt   int64 `json:"worker_seen_at,omitempty"`
 }
@@ -92,6 +93,10 @@ func recordRetainedChatStatus(tx *sql.Tx, broker, peer, task string, status Shar
 		observed = time.Now().Unix()
 	}
 	changed := row.State != status.State || row.FinishedAt != status.FinishedAt || row.WorkerSeenAt != observed
+	if status.Archived != nil {
+		changed = changed || !row.ArchiveKnown || row.Archived != *status.Archived || row.KeepOpen != status.KeepOpen
+		row.ArchiveKnown, row.Archived, row.KeepOpen = true, *status.Archived, status.KeepOpen
+	}
 	if !changed && row.StatusRevision == status.Revision {
 		return nil
 	}
@@ -100,12 +105,16 @@ func recordRetainedChatStatus(tx *sql.Tx, broker, peer, task string, status Shar
 	if row.State != "running" {
 		row.PendingLaunch, row.WaitsForLock = false, ""
 	}
+	return saveRetainedStatus(tx, broker, peer, row, changed)
+}
+
+func saveRetainedStatus(tx *sql.Tx, broker, peer string, row retainedChatSummary, changed bool) error {
 	raw, err := json.Marshal(row)
 	if err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`UPDATE shared_chat_catalog SET summary=? WHERE broker=? AND peer=? AND task=?`,
-		string(raw), broker, peer, task); err != nil || !changed {
+		string(raw), broker, peer, row.ID); err != nil || !changed {
 		return err
 	}
 	_, err = tx.Exec(`INSERT INTO window_revisions(scope,item,revision) VALUES('project',?,1)

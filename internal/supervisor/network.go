@@ -497,7 +497,7 @@ func (s *Supervisor) sendNetworkReplies(ctx context.Context, n broker.Network, p
 	return problem
 }
 
-// sharedDays is how far back a computer shares the tasks it started.
+// sharedDays limits recent history. Open owner conversations have no age cutoff.
 const sharedDays = 7
 
 // shareTasks sends the tasks this computer started and keeps the lists of

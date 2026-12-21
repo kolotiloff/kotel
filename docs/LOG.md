@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-21 — T-539 — Archive old personal network tasks
+
+Codex removed the age cutoff for open owner conversations and propagated archive state through retained checks. Matched six stale entries to their archived source records and reconciled just those summaries through the new history reader. Verified zero open duplicates and six readable archive cards. The full race suite and cross-builds passed. Focused race tests covered paired edits and executor mirrors. Chromium and WebKit passed the bulk action, metadata, shared chat and archive checks. No release.
+
 ## 2026-12-20 — T-535 — Scheduler and review controls
 
 Codex and three parallel reviewers reproduced two scheduler defects, checked the saved files for [15 fresh trials](reports/2026-12-20-t535-harness-boundaries.md) and isolated the wording of the review on fixed drafts. D-570 keeps the review within the existing limits. No release.
