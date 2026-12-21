@@ -8,6 +8,9 @@ import (
 )
 
 const (
+	compactStart = "<compacted_history>\nEarlier conversation steps were compacted to preserve context space:\n"
+	compactEnd   = "\n</compacted_history>"
+
 	// DefaultContextWindow is used when an endpoint does not specify its context size.
 	DefaultContextWindow = 32768
 	// CompactionThresholdRatio triggers history compaction when estimated or
@@ -97,7 +100,7 @@ func compactHistory(ctx context.Context, client LLMClient, model string, history
 	compacted = append(compacted, history[:prefixLen]...)
 	compacted = append(compacted, Message{
 		Role:    "user",
-		Content: "<compacted_history>\nEarlier conversation steps were compacted to preserve context space:\n" + summary + "\n</compacted_history>",
+		Content: compactStart + summary + compactEnd,
 	})
 	compacted = append(compacted, history[tailStart:]...)
 	return compacted, summary, true, usage
@@ -136,10 +139,13 @@ func summarizeMiddle(ctx context.Context, client LLMClient, model string, middle
 // A long list of earlier files must leave space for the latest findings
 // and outstanding work, including when a summary is compacted again.
 func compactSummaryText(text string, limit int) string {
+	return compactEnds(text, limit, "\n... [middle of summary omitted]\n")
+}
+
+func compactEnds(text string, limit int, gap string) string {
 	if len(text) <= limit {
 		return text
 	}
-	const gap = "\n... [middle of summary omitted]\n"
 	if limit <= len(gap) {
 		return compactPrefix(text, limit)
 	}
@@ -221,6 +227,9 @@ func writeCompactEntry(out *strings.Builder, m Message) {
 	if c := strings.TrimSpace(m.Content); c != "" {
 		if m.Role == "user" && strings.HasPrefix(c, "<compacted_history>\n") {
 			c = compactSummaryText(c, 600)
+		} else if m.Role == "tool" && m.Name == "run_command" {
+			// The exit or timeout is at the start, the diagnostic often at the end.
+			c = compactEnds(c, 600, "\n... [output omitted]\n")
 		} else if len(c) > 600 {
 			c = compactPrefix(c, 600) + "..."
 		}
@@ -233,6 +242,20 @@ func writeCompactEntry(out *strings.Builder, m Message) {
 
 func deterministicCompactSummary(middle []Message) string {
 	var lines []string
+	// A prior recap occupies the first position after the fixed task. Carry
+	// its contents forward once, without repeatedly nesting the wrapper.
+	if len(middle) > 0 && middle[0].Role == "user" {
+		old, start := strings.CutPrefix(middle[0].Content, compactStart)
+		old, end := strings.CutSuffix(old, compactEnd)
+		if start && end {
+			for line := range strings.SplitSeq(old, "\n") {
+				if line != "" {
+					lines = append(lines, compactSummaryText(line, 200))
+				}
+			}
+			middle = middle[1:]
+		}
+	}
 	for _, m := range middle {
 		switch m.Role {
 		case "assistant":
@@ -252,7 +275,9 @@ func deterministicCompactSummary(middle []Message) string {
 			}
 		case "tool":
 			c := strings.TrimSpace(m.Content)
-			if idx := strings.IndexByte(c, '\n'); idx >= 0 {
+			if m.Name == "run_command" {
+				c = strings.Join(strings.Fields(compactEnds(c, 140, " ... ")), " ")
+			} else if idx := strings.IndexByte(c, '\n'); idx >= 0 {
 				c = c[:idx]
 			}
 			if len(c) > 140 {
