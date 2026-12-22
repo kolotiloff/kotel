@@ -8,8 +8,9 @@ import (
 )
 
 const (
-	compactStart = "<compacted_history>\nEarlier conversation steps were compacted to preserve context space:\n"
-	compactEnd   = "\n</compacted_history>"
+	maxOwnerUpdateBytes = 2048
+	compactStart        = "<compacted_history>\nEarlier conversation steps were compacted to preserve context space:\n"
+	compactEnd          = "\n</compacted_history>"
 
 	// DefaultContextWindow is used when an endpoint does not specify its context size.
 	DefaultContextWindow = 32768
@@ -64,11 +65,11 @@ func ShouldCompact(history []Message, lastPromptTokens int64, contextWindow int)
 // CompactHistory summarizes the middle of history while keeping the system prompt,
 // initial user task, and a safe recent tail (never splitting a tool_calls/tool pair).
 func CompactHistory(ctx context.Context, client LLMClient, model string, history []Message, keepTail int) ([]Message, string, bool) {
-	messages, summary, ok, _ := compactHistory(ctx, client, model, history, keepTail)
+	messages, summary, ok, _ := compactHistory(ctx, client, model, history, keepTail, "")
 	return messages, summary, ok
 }
 
-func compactHistory(ctx context.Context, client LLMClient, model string, history []Message, keepTail int) ([]Message, string, bool, *UsageMetrics) {
+func compactHistory(ctx context.Context, client LLMClient, model string, history []Message, keepTail int, ownerUpdate string) ([]Message, string, bool, *UsageMetrics) {
 	if len(history) < minMessagesForCompaction {
 		return history, "", false, nil
 	}
@@ -96,13 +97,28 @@ func compactHistory(ctx context.Context, client LLMClient, model string, history
 		summary = deterministicCompactSummary(middle)
 	}
 
-	compacted := make([]Message, 0, prefixLen+1+len(history)-tailStart)
+	compacted := make([]Message, 0, prefixLen+2+len(history)-tailStart)
 	compacted = append(compacted, history[:prefixLen]...)
 	compacted = append(compacted, Message{
 		Role:    "user",
 		Content: compactStart + summary + compactEnd,
 	})
-	compacted = append(compacted, history[tailStart:]...)
+	// Only a directly claimed update from this run can survive verbatim.
+	// Keep it outside the generated recap, once, before later tool results.
+	// Never truncate a condition or extract a reply from a longer note.
+	tail := history[tailStart:]
+	if ownerUpdate != "" && len(ownerUpdate) <= maxOwnerUpdateBytes {
+		for _, msg := range tail {
+			if msg.Role == "user" && msg.Content == ownerUpdate {
+				ownerUpdate = ""
+				break
+			}
+		}
+		if ownerUpdate != "" {
+			compacted = append(compacted, Message{Role: "user", Content: ownerUpdate})
+		}
+	}
+	compacted = append(compacted, tail...)
 	return compacted, summary, true, usage
 }
 

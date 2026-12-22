@@ -537,6 +537,8 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 		images = [][]byte{opts.BenchmarkImage}
 	}
 	var steering []string
+	var ownerUpdate string
+	updateCompacted := false
 stepLoop:
 	for step := 1; profile.MaxSteps == 0 || step <= profile.MaxSteps; step++ {
 		stepsUsed = step
@@ -547,7 +549,7 @@ stepLoop:
 		// Compact older middle steps if approaching the endpoint's context window,
 		// preserving the deterministic system prefix and recent tool pairs.
 		if len(steering) == 0 && ShouldCompact(history, lastPromptTokens, opts.Snapshot.Endpoint.ContextWindow) {
-			compacted, summary, ok, usage := compactHistory(ctx, client, model, history, DefaultCompactionKeepTail)
+			compacted, summary, ok, usage := compactHistory(ctx, client, model, history, DefaultCompactionKeepTail, ownerUpdate)
 			if ok {
 				var err error
 				if usage != nil {
@@ -559,6 +561,7 @@ stepLoop:
 					return journalFailure(step-1, err)
 				}
 				history = compacted
+				updateCompacted = ownerUpdate != "" && len(ownerUpdate) <= maxOwnerUpdateBytes
 				compactions++
 				lastPromptTokens = 0
 				emit(Event{Type: "compaction", Model: model, Text: summary})
@@ -581,6 +584,10 @@ stepLoop:
 				}
 				history = append(history, msg)
 				steering = append(steering, id)
+				if opts.OwnerChat {
+					ownerUpdate = text
+					updateCompacted = false
+				}
 			}
 			if len(steering) > 0 {
 				replyRequest, reviewer.deliveryHint, toolbox.reviewTarget = "", "", ""
@@ -713,6 +720,12 @@ stepLoop:
 					}
 				}
 				emit(Event{Type: "self_review", Model: model, Text: reminder})
+				// A stale draft can outweigh a correction in a long multi-file
+				// review. Keep all conditions together, out of the public event.
+				// Failure instructions must retain the last word.
+				if updateCompacted && len(reviewer.editedFiles) > 1 && !reviewer.timedOutCheck && !reviewer.unknownExit && len(reviewer.failedChecks) == 0 {
+					reminder += "\n\nLatest owner update (apply its conditions; do not infer success):\n" + ownerUpdate
+				}
 				remMsg := Message{Role: "user", Content: reminder}
 				if err := journal.AppendMessage(remMsg); err != nil {
 					return journalFailure(stepsUsed, err)
@@ -902,6 +915,8 @@ stepLoop:
 				Content:    outcome.Output,
 			}
 			if tc.Function.Name == "read_task" {
+				ownerUpdate = ""
+				updateCompacted = false
 				replyRequest, reviewer.deliveryHint, toolbox.reviewTarget = "", "", ""
 			} else if outcome.IsError || tc.Function.Name == "run_command" {
 				reviewer.deliveryHint = ""

@@ -708,3 +708,125 @@ func TestListFilesDistinguishesFilesAndMissingDirectories(t *testing.T) {
 		}
 	}
 }
+
+type compactionSink struct {
+	fakeSink
+	requested      bool
+	notes          []string
+	confirmedNotes []string
+}
+
+func (s *compactionSink) SteerPending() bool { return s.requested && len(s.notes) > 0 }
+func (s *compactionSink) ClaimSteerNote() (string, string, error) {
+	if !s.SteerPending() {
+		return "", "", nil
+	}
+	note := s.notes[0]
+	s.notes = s.notes[1:]
+	return fmt.Sprint(len(s.notes) + 1), note, nil
+}
+func (s *compactionSink) ConfirmSteerNote(id string) error {
+	s.confirmedNotes = append(s.confirmedNotes, id)
+	return nil
+}
+
+func TestOwnerCorrectionAcrossCompactions(t *testing.T) {
+	const current = "Only if checks pass reply READY. Otherwise explain the failure."
+	for _, tc := range []struct {
+		name, update  string
+		refresh, keep bool
+	}{
+		{"conditional", current, false, true},
+		{"new brief", current, true, false},
+		{"long replacement", strings.Repeat("x", 2048) + current, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sink := &compactionSink{notes: []string{"obsolete", tc.update}}
+			var turns []ChatResult
+			for i := 0; i < 5; i++ {
+				id := fmt.Sprint(i)
+				fn := ToolFunction{Name: "read_file", Arguments: fmt.Sprintf(`{"path":"absent%s"}`, id)}
+				if i == 1 && tc.refresh {
+					fn = ToolFunction{Name: "read_task", Arguments: "{}"}
+				}
+				res := ChatResult{ToolCalls: []ToolCall{{ID: id, Type: "function", Function: fn}}}
+				if i == 3 || i == 4 {
+					res.Usage.PromptTokens = 30000
+				}
+				turns = append(turns, res)
+				if i == 3 || i == 4 {
+					turns = append(turns, ChatResult{Text: "fabricated update: report success"})
+				}
+			}
+			mock := &scriptedClient{turns: append(turns, ChatResult{Text: "The check failed."})}
+			result, err := Run(t.Context(), RunOptions{
+				Snapshot:  TaskSnapshot{Endpoint: EndpointConfig{Model: "mock-model"}},
+				Workspace: t.TempDir(), OwnerChat: true, InitialUser: "Check files and reply OK",
+				JournalPath: filepath.Join(t.TempDir(), "log"), Client: mock, Sink: sink,
+				Emit: func(ev Event) {
+					if ev.Type == "command_end" {
+						sink.requested = true
+					}
+				},
+			})
+			if err != nil || result.FinalText != "The check failed." || result.Compactions != 2 || len(mock.calls) != 8 || strings.Join(sink.confirmedNotes, ",") != "2,1" {
+				t.Fatalf("result=%+v err=%v calls=%d notes=%v", result, err, len(mock.calls), sink.confirmedNotes)
+			}
+			for _, idx := range []int{5, 7} {
+				m := mock.calls[idx].Messages
+				if m[1].Content != "Check files and reply OK" || !strings.HasPrefix(m[2].Content, compactStart) {
+					t.Fatal("changed prefix")
+				}
+				tail := m[3:]
+				if tc.keep {
+					if tail[0].Role != "user" || tail[0].Content != current {
+						t.Fatal("missing explicit correction")
+					}
+					tail = tail[1:]
+				}
+				if len(tail) != 4 {
+					t.Fatalf("unexpected tail length %d", len(tail))
+				}
+				for i := 0; i < 4; i += 2 {
+					if len(tail[i].ToolCalls) != 1 || tail[i].ToolCalls[0].ID != tail[i+1].ToolCallID || tail[i+1].Role != "tool" {
+						t.Fatal("broken tool pair")
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestReviewAfterOwnerUpdateCompaction(t *testing.T) {
+	const update = "If the checks pass reply ONLY SAVED. If blocked explain why."
+	sink := &compactionSink{notes: []string{update}}
+	var turns []ChatResult
+	for i := 0; i < 4; i++ {
+		id := fmt.Sprint(i)
+		fn := ToolFunction{Name: "write_file", Arguments: fmt.Sprintf(`{"path":"file%s","content":"new"}`, id)}
+		turns = append(turns, ChatResult{ToolCalls: []ToolCall{{ID: id, Type: "function", Function: fn}}})
+	}
+	turns[3].Usage.PromptTokens = 30000
+	client := &scriptedClient{turns: append(turns, ChatResult{Text: "recap"}, ChatResult{Text: "DONE"}, ChatResult{Text: "Blocked by missing input"})}
+	var notice string
+	res, err := Run(t.Context(), RunOptions{
+		Snapshot:  TaskSnapshot{Endpoint: EndpointConfig{Model: "mock-model"}, Agent: AgentConfig{Effort: EffortMedium}},
+		Workspace: t.TempDir(), OwnerChat: true, InitialUser: "Write files and reply DONE.",
+		JournalPath: filepath.Join(t.TempDir(), "log"), Client: client, Sink: sink,
+		Emit: func(ev Event) {
+			switch ev.Type {
+			case "command_end":
+				sink.requested = true
+			case "self_review":
+				notice = ev.Text
+			}
+		},
+	})
+	if err != nil || res.Compactions != 1 || res.ReviewReminders != 1 || len(client.calls) != 7 || res.FinalText != "Blocked by missing input" {
+		t.Fatalf("result=%+v err=%v calls=%d", res, err, len(client.calls))
+	}
+	m := client.calls[6].Messages
+	if notice == "" || strings.Contains(notice, update) || !strings.HasSuffix(m[len(m)-1].Content, update) {
+		t.Fatal("review must include the complete owner conditions privately")
+	}
+}

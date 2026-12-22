@@ -135,3 +135,15 @@ func TestFallbackKeepsPriorEndingAlongsideRecentResults(t *testing.T) {
 		}
 	}
 }
+
+func TestCompactionDoesNotRepeatRecentOwnerUpdate(t *testing.T) {
+	const update = "Check the result first."
+	h := []Message{
+		{Role: "system"}, {Role: "user"}, {Role: "assistant"}, {Role: "user", Content: "old"},
+		{Role: "assistant"}, {Role: "user", Content: update}, {Role: "assistant"}, {Role: "tool", Content: "check failed"},
+	}
+	got, _, ok, _ := compactHistory(t.Context(), nil, "", h, 4, update)
+	if !ok || len(got) != 7 || got[4].Content != update || got[6].Content != "check failed" {
+		t.Fatal("recent update or evidence duplicated or lost")
+	}
+}

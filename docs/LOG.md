@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-22 — T-538 — Preserve owner updates through compaction (in progress)
+
+Codex ran [same-model experiments](reports/2026-12-22-t538-owner-update.md), checked competing instructions and repeated independent grading. On one model across two tasks run twice, Kotel, Qwen Code and OpenCode each passed 3/4. Pi and Codex CLI passed 0/4. Kotel fixed an empty-selection bug and preserved two correct drafts. One attempt timed out before editing. On a saved checkpoint the updated reply and correct records coincided in three of four runs with the repeated owner instruction, up from zero of four. One damaged copy still timed out. No reliable speedup. A full-length control got all 55 records and the draft reply right, then stalled after 113 review reads. No final reply was delivered. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
 ## 2026-12-22 — T-538 — Compare first actions and matched repairs (in progress)
 
 Codex ran [five adapters and three native builds](reports/2026-12-22-t538-read.md). Kotel completed one of two repeat tasks in 84.483 s total. Previous completed neither in 113.913 s. Pi completed neither in 59.654 s and Qwen Code passed both in 198.105 s. Kotel repaired three of six faulty drafts and kept all six working controls unchanged. The opening still varies and the new review missed a reconstruction error. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.

@@ -2646,3 +2646,9 @@ A final constraint can be lost before a model sees the history to summarize. Kee
 ## D-600 — Preserve earlier constraints during fallback (T-538)
 
 Shorten the preceding recap before a long series of new results can displace its ending in the local fallback. Keep the existing 24-line budget and preserve at least four closing lines of a long recap. This keeps more of the prior conclusions at the cost of details from the middle. Do not retain the transition prompt, first-write hint or short large-file review. The early hint required more calls and missed a repair. In the clean replay the short review damaged four records. Keep grading for regressions and explicit delivery separately. See [first writes and transition checks](reports/2026-12-22-t538-first-write.md).
+
+## D-601 — Keep explicit owner updates separate from summaries (T-538)
+
+Retain only the latest explicit in-run owner update outside the generated recap. Keep it ahead of the recent results and preserve tool pairs. Do not recover instructions from generated text, tool outputs or an old journal. The 2,048-byte limit bounds the extra context. Longer notes remain subject to normal compaction without copying a fragment that could drop a condition. A replacement supersedes the earlier note even when too long. A task reread clears the extra copy for future compactions.
+
+After compression, include the complete short update in a multi-file review, without extracting or supplying an answer. Keep it out of the public review event. An unresolved check failure, timeout or unknown exit still takes priority. The change adds no model call or tool permission. The model still decides whether the evidence is sufficient. Keep the extra instruction about a disputed result out of the product. See [owner updates and review](reports/2026-12-22-t538-owner-update.md).
