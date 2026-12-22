@@ -30,6 +30,7 @@ type reviewTracker struct {
 	ranDiffAfter   bool
 	lastReminder   string
 	deliveryHint   string
+	queueHint      string
 }
 
 func newReviewTracker(opts RunOptions, profile EffortProfile) *reviewTracker {
@@ -71,6 +72,7 @@ func (r *reviewTracker) ObserveTool(name, rawArgs string, outcome ToolOutcome) {
 			path = "(edited file)"
 		}
 		r.editedFiles[path] = struct{}{}
+		r.queueHint = outcome.queueHint
 		r.dirtySinceEdit = true
 		r.ranCheckAfter = false
 		r.timedOutCheck = false
@@ -79,6 +81,7 @@ func (r *reviewTracker) ObserveTool(name, rawArgs string, outcome ToolOutcome) {
 		r.lastReminder = ""
 		r.ranDiffAfter = false
 	case "run_command":
+		r.queueHint = ""
 		if !r.dirtySinceEdit {
 			return
 		}
@@ -165,6 +168,39 @@ func (r *reviewTracker) needsAnotherStep(step, limit int) (string, bool) {
 	return r.NeedsVerification()
 }
 
+// A paired insertion and removal is a reason to check membership, not
+// evidence of a defect. Keep only line numbers, never source text.
+// Match standalone calls and simple list comprehensions on one line.
+// Groups are the target name, the method or the filter's input name.
+var collectionMutation = regexp.MustCompile(`(?m)^[ \t]*([A-Za-z_][A-Za-z_0-9]{0,79})` +
+	`(?:\.(append|pop|popleft|remove)\(` +
+	`|[ \t]*=[ \t]*\[[^\n\]]{1,100}\bfor[ \t]+\w+[ \t]+in[ \t]+([A-Za-z_][A-Za-z_0-9]{0,79})[ \t]+if\b)`)
+
+func queueReview(path, content string) string {
+	if len(content) > 64<<10 || !strings.HasSuffix(path, ".py") || !strings.Contains(content, ".append(") {
+		return ""
+	}
+	added := make(map[string]int)
+	for _, m := range collectionMutation.FindAllStringSubmatchIndex(content, 64) {
+		name := content[m[2]:m[3]]
+		if m[4] >= 0 && content[m[4]:m[5]] == "append" {
+			added[name] = m[0]
+			continue
+		}
+		at, ok := added[name]
+		if !ok || (m[6] >= 0 && content[m[6]:m[7]] != name) {
+			continue
+		}
+		first := 1 + strings.Count(content[:at], "\n")
+		last := first + strings.Count(content[at:m[0]], "\n")
+		if m[6] >= 0 {
+			return fmt.Sprintf("Check the collection at lines %d and %d. Trace a completed item that still passes the filter. What stops it being processed again on the next iteration? ", first, last)
+		}
+		return fmt.Sprintf("Check the collection at lines %d and %d. Suppose two items are admitted but only one is removed. Trace the other through the next scan. What prevents a duplicate entry? ", first, last)
+	}
+	return ""
+}
+
 // NeedsVerification returns a non-empty self-review prompt if the agent edited
 // files and has not yet satisfied the effort profile's verification gate.
 // It is strictly bounded by maxReminders so broken pre-existing builds can
@@ -220,6 +256,9 @@ func (r *reviewTracker) NeedsVerification() (string, bool) {
 			"Otherwise, use only allowed tools to " + request + ". " +
 			"Disclose unresolved failures or uncertainty with evidence. Follow the requested failure format and length. " +
 			"If the previous answer already reports the failure correctly in the requested format, repeat it verbatim. Otherwise correct it without a review summary or a success claim.", true
+	}
+	if len(files) == 1 && r.queueHint != "" {
+		prefix += r.queueHint
 	}
 	if r.deliveryHint != "" {
 		return prefix + "Where allowed and available, " + request + ". " +

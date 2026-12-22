@@ -41,6 +41,7 @@ type ToolOutcome struct {
 	IsError    bool
 	Terminal   bool   // true after report, ask or ask_owner
 	unchanged  bool   // A successful write found the requested bytes already on disk.
+	queueHint  string // Local review guidance for the latest saved code.
 	reportText string // Set only after the sink accepts a report.
 	Summary    string
 	Detail     string // Bounded activity metadata only, never tool output.
@@ -564,7 +565,7 @@ func (t *Toolbox) execEditFile(raw string) ToolOutcome {
 	if err := os.WriteFile(target, []byte(updated), 0o644); err != nil {
 		return ToolOutcome{Output: err.Error(), IsError: true}
 	}
-	return ToolOutcome{Output: fmt.Sprintf("updated %s", filepath.ToSlash(in.Path)) + t.reviewDeclarations(target, updated), Summary: "edit_file " + in.Path, Detail: fmt.Sprintf("local:edit:%d:%d", len(data), len(updated))}
+	return ToolOutcome{Output: fmt.Sprintf("updated %s", filepath.ToSlash(in.Path)) + t.reviewDeclarations(target, updated), queueHint: queueReview(in.Path, updated), Summary: "edit_file " + in.Path, Detail: fmt.Sprintf("local:edit:%d:%d", len(data), len(updated))}
 }
 
 type writeFileInput struct {
@@ -609,7 +610,7 @@ func (t *Toolbox) execWriteFile(raw string) ToolOutcome {
 		return ToolOutcome{Output: err.Error(), IsError: true}
 	}
 	t.readFiles[target] = true
-	return ToolOutcome{Output: fmt.Sprintf("wrote %d bytes to %s", len(*in.Content), filepath.ToSlash(in.Path)) + t.reviewDeclarations(target, *in.Content), Summary: "write_file " + in.Path, Detail: fmt.Sprintf("local:write:%d", len(*in.Content))}
+	return ToolOutcome{Output: fmt.Sprintf("wrote %d bytes to %s", len(*in.Content), filepath.ToSlash(in.Path)) + t.reviewDeclarations(target, *in.Content), queueHint: queueReview(in.Path, *in.Content), Summary: "write_file " + in.Path, Detail: fmt.Sprintf("local:write:%d", len(*in.Content))}
 }
 
 type commandInput struct {

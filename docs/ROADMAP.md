@@ -3,7 +3,7 @@
 ## Resume here
 
 - **Current stage** — [2 of 10, improve Kotel Harness](#2-improve-kotel-harness). T-538 on `fix/t-538-harness-review` starts at 1.0.48, build 349, `33509ae1`. Stage 1 is complete. Separate fixes for task labels and token rates are in [#424](https://github.com/kolotiloff/kotel/pull/424).
-- **Next action** — Start with [the matched drafts](reports/2026-12-21-t538-replies.md#four-harder-saved-drafts). Check progress and state invariants in a fresh scheduling and reconstruction pair. Include known good files, repeated pending entries and an index compared with a cost. Keep hidden inputs outside the worker. Measure review calls and elapsed time separately for repairs and correct files. Verify exact conditional replies on unseen instructions. Preserve model output and interrupted slots.
+- **Next action** — Reproduce the [missed position shift](reports/2026-12-21-t538-logic.md#autonomous-repeat-with-the-filter) and scheduler rewrites on fresh faulty and correct drafts. Check whether tracking relative positions and preserving unrelated transitions improves repairs without more calls. Separate the time to first read from review time. Repeat on new held-out tasks with fixed tool restrictions. Preserve interrupted attempts and grade exact replies independently.
 - **Deferred checks** — Requests lost before response headers, stage 2 speed on difficult drafts, conditional delivery and reliable state correction, supervised Windows edits, paired traffic under load and sustained idle recovery checks remain open. Muse stays at planning. No release or paid API experiments.
 - **Last reconciled** — 21 December 2026 against [1.0.48, build 349](https://github.com/kolotiloff/kotel/releases/tag/v1.0.48).
 
@@ -79,6 +79,7 @@ Open checks | exact next action, required hardware or permission
 - [x] Compare isolated newline feedback with the unchanged worker and trace an unwanted review turn on real file edits. See [T-533](reports/2026-12-19-t533-feedback.md).
 - [x] Reproduce a false self-check, a real defect, an interrupted child hidden by a successful wrapper and an unchanged write. Trace each extra model turn back to its cause.
 - [ ] Reduce repeated commands, redundant context and waiting. Retain evidence of failed or interrupted checks until a meaningful change or a valid result resolves it.
+- [x] Trace repeated admission and completed entries on [the same saved code](reports/2026-12-21-t538-logic.md#retained-items-and-repeated-admission). Keep the two rounds separate. The filter reminder helped in the pilot and lost two repairs on confirmation.
 - [x] Replay correct and faulty drafts in both languages and separate incorrect success from extra commentary. [Delivery and timing](reports/2026-12-21-t538-replies.md#matched-review-controls) include two blocked tasks and four harder saved drafts.
 - [x] Capture the [draft and final files](reports/2026-12-20-t538-review.md#ring-and-leases) on unseen ring and renewal tasks. Distinguish repaired code from delivery. Reproduce [forwarded test flags](reports/2026-12-20-t538-review.md#forwarded-test-flags) that only enumerate tests.
 - [x] Run a long dependent repair without hints or a hidden 50-step cutoff. [T-538](reports/2026-12-20-t538-review.md#linked-records) finished all 55 records in 60 steps at normal context.
@@ -104,6 +105,7 @@ Open checks | exact next action, required hardware or permission
 
 **Start here.** Use [Windows controls](reports/2026-12-15-t509-windows-harnesses.md), [adapter checks](reports/2026-12-16-t515-adapters.md) and the [comparison criteria](TASKS.md#t-492-through-t-494-acceptance-criteria). Prepare clean workspaces and independent graders on the Mac. Record the actual installed versions, model, context, tools, permissions and cache state before a trial.
 
+- [x] Compare five workers on [route reconstruction and scheduling](reports/2026-12-21-t538-logic.md#autonomous-comparison-before-narrowing) with the same model. Keep the final repeat and earlier candidates separate.
 - [x] Compare five workers on [segments and dispatch](reports/2026-12-21-t538-replies.md#two-new-tasks) using one remote model. Grade 120 inputs and six larger probes per task. Keep the second Kotel pass separate.
 - [x] Compare five adapters and the separate release on [ring and leases](reports/2026-12-20-t538-review.md#ring-and-leases) with filesystem isolation. Preserve preflight failures, grade replies separately and check the effect of the individual corrections.
 - [x] Repeat the three exercises on the same model with fresh copies and report each file grade, observed shell use and delivery separately in [T-535](reports/2026-12-20-t535-harness-boundaries.md).

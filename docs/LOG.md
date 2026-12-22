@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-21 — T-538 — Check pending and completed items (in progress)
+
+Codex added line references to the existing review for a single Python edit and tested it against known faults and good controls. [Two new tasks and repeated repairs](reports/2026-12-21-t538-logic.md) show inconsistent repair and latency. [#425](https://github.com/kolotiloff/kotel/pull/425) stays in draft. Stage 2 and release approval remain open.
+
 ## 2026-12-21 — T-538 — Review delivery and timing (in progress)
 
 Codex compared five workers on [two new tasks](reports/2026-12-21-t538-replies.md) and replayed fixed drafts in [#425](https://github.com/kolotiloff/kotel/pull/425). D-582 reinforces explicit acknowledgements during owner review. The ring repair kept its one-word answer. Complex review time and missed algorithm errors remain open. No release.
