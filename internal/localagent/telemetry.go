@@ -62,3 +62,33 @@ func (m *sessionMetrics) observe(u UsageMetrics, action string, history []Messag
 		Steps:     append([]StepTelemetry(nil), m.steps...),
 	}
 }
+
+// API output usage includes hidden reasoning and tool arguments. A proxy
+// can deliver them together at the end, so use the entire request duration.
+func apiRequestSpeed(tokens, requestMs int64) float64 {
+	if tokens <= 0 || requestMs <= 0 {
+		return 0
+	}
+	return float64(tokens) * 1000 / float64(requestMs)
+}
+
+// UseAPIRequestSpeed also corrects saved measurements from older workers.
+func (t *TaskTelemetry) UseAPIRequestSpeed() {
+	t.TokensPerSec, t.AvgTokensPerSec = 0, 0
+	var sum float64
+	var count int
+	for i := range t.Steps {
+		step := &t.Steps[i]
+		step.TokensPerSec = apiRequestSpeed(step.OutputTokens, step.RequestMs)
+		if step.TokensPerSec > 0 {
+			sum += step.TokensPerSec
+			count++
+		}
+	}
+	if len(t.Steps) != 0 {
+		t.TokensPerSec = t.Steps[len(t.Steps)-1].TokensPerSec
+	}
+	if count > 0 {
+		t.AvgTokensPerSec = sum / float64(count)
+	}
+}

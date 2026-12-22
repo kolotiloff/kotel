@@ -26,6 +26,64 @@ func previousReadVisible(history []Message, output string) bool {
 	return false
 }
 
+// A review can refer to an immediately preceding write instead of sending
+// the whole file twice. Require the exact bytes from a fresh local read and
+// an intact call/result pair in the active context, even after compaction.
+func visibleWriteMatches(history []Message, readArgs, content string) bool {
+	if content == "" {
+		return false
+	}
+	var read struct {
+		Path string `json:"path"`
+	}
+	if json.Unmarshal([]byte(readArgs), &read) != nil || read.Path == "" {
+		return false
+	}
+	// A batch of file reads can follow a batch of writes. Only refer back
+	// to the nearest complete write batch. Never cross a different mutation.
+	lower := max(0, len(history)-24)
+	for end := len(history) - 1; end > lower; end-- {
+		result := history[end]
+		if result.Role != "tool" || result.Name == "read_file" {
+			continue
+		}
+		if result.Name != "write_file" {
+			return false
+		}
+		start := end - 1
+		for start > lower && history[start].Role == "tool" {
+			start--
+		}
+		prev := history[start]
+		if prev.Role != "assistant" || len(prev.ToolCalls) != end-start {
+			return false
+		}
+		matched := false
+		seen := make(map[string]bool, len(prev.ToolCalls))
+		budget := 128 << 10 // Bound JSON decoding when the model writes large files together.
+		for n, call := range prev.ToolCalls {
+			m := history[start+n+1]
+			budget -= len(call.Function.Arguments)
+			if budget < 0 || call.ID == "" || seen[call.ID] || call.ID != m.ToolCallID {
+				return false
+			}
+			seen[call.ID] = true
+			if call.Function.Name != "write_file" || m.Name != "write_file" || !strings.HasPrefix(m.Content, "wrote ") {
+				return false
+			}
+			var in writeFileInput
+			if json.Unmarshal([]byte(call.Function.Arguments), &in) != nil || in.Content == nil {
+				return false
+			}
+			if in.Path == read.Path {
+				matched = *in.Content == content
+			}
+		}
+		return matched
+	}
+	return false
+}
+
 func callSignature(tc ToolCall) string {
 	// A different wait or an ignored argument does not change the work.
 	if tc.Function.Name == "run_command" {
@@ -255,6 +313,10 @@ func buildSystemPrompt(opts RunOptions, profile EffortProfile, skillsBlock strin
 	if opts.Benchmark && opts.BenchmarkAnswerFile && !opts.Snapshot.Agent.ReadOnly {
 		return `Solve the supplied exercise in this isolated workspace. Submit your answer by calling write_file with path "answer.json" and content containing the JSON object requested in the exercise. A text reply alone is not a submission. Use only the supplied data and files. There is no project to explore or test. Your first successful write ends this exercise. Submit the complete file in one call.`
 	}
+	editing := !opts.Benchmark && !opts.Snapshot.Agent.ReadOnly && !(opts.splitWorkspace() && !opts.FullAccess)
+	if editing {
+		b.WriteString("When editing an existing file, first read the relevant section when permitted, unless you already have it. If you need a known file, call read_file immediately and wait for its result before designing the solution. Make the smallest complete change. Verify using the successful edit. Reread only for missing evidence.\n")
+	}
 	if opts.OwnerChat {
 		b.WriteString("You are a local coding agent replying directly to the owner inside Kotel. ")
 		if opts.Sink != nil {
@@ -291,9 +353,8 @@ func buildSystemPrompt(opts RunOptions, profile EffortProfile, skillsBlock strin
 	if !opts.Benchmark {
 		b.WriteString("\nUnless the user requests only the result, for multi-step work briefly tell the user what you are checking and share concrete findings as you go, in their language. Do not expose private reasoning. Prefer narrow searches. If a scan stops early, change the scope or method. A later user message can redirect the task.")
 	}
-	if !opts.Benchmark && !opts.Snapshot.Agent.ReadOnly && !(opts.splitWorkspace() && !opts.FullAccess) {
-		b.WriteString("\nFor a requested change to an existing file, first read the relevant section when permitted, unless you already have it. Use that evidence to make the smallest complete edit. Check the saved result against the request.")
-		b.WriteString("\nFor computations, bound loops, check invariants and verify the result by a different method or a small hand-checkable case. If checks disagree, isolate the first difference. When using a calculation tool for exact answers, have it print a single final line in the requested format after verification. Check it against the request and copy it exactly. Keep scratch work out of the answer.")
+	if editing {
+		b.WriteString("\nFor calculations, bound loops and cross-check the result on a small case or by a different method. If checks disagree, isolate the first difference. When using a calculation tool for exact answers, have it print a single final line in the requested format after verification. Check it against the request and copy it exactly. Keep scratch work out of the answer.")
 	}
 	if opts.Snapshot.Agent.ReadOnly {
 		b.WriteString("\nYou are running in strict read-only mode: do not attempt to modify files or run shell commands.")
@@ -318,6 +379,8 @@ func buildSystemPrompt(opts RunOptions, profile EffortProfile, skillsBlock strin
 	}
 	return b.String()
 }
+
+const skippedToolResult = "Skipped because the current plan was interrupted."
 
 // Run executes the local agent loop until completion, cancellation, unresolved
 // crash intent, loop limit, or step limit.
@@ -482,11 +545,23 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	compactions := 0
 	stepsUsed := 0
 	reviewer := newReviewTracker(opts, profile)
+	protectDrafts := reviewer.enabled && opts.OwnerChat && !opts.Benchmark && !opts.Messenger
+	if protectDrafts {
+		toolbox.savedDrafts = make(map[string]*reviewRead)
+	}
+	correctionHintSent := false
+	replyRequest := initialUser
+	if reviewer.enabled && !reviewer.answerFile {
+		toolbox.requestedCalls = requestedCalls(initialUser)
+	}
 	initialProgress := commandProgress{workerReport: toolbox.allowReportAnswer}
 	progress := initialProgress
+	failed := func(steps int, failure string, err error) (RunResult, error) {
+		emit(Event{Type: "failed", Failure: failure, Text: err.Error()})
+		return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: steps, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: failure}, err
+	}
 	journalFailure := func(steps int, err error) (RunResult, error) {
-		emit(Event{Type: "failed", Failure: "journal_error", Text: err.Error()})
-		return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: steps, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "journal_error"}, err
+		return failed(steps, "journal_error", err)
 	}
 
 	var images [][]byte
@@ -494,18 +569,19 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 		images = [][]byte{opts.BenchmarkImage}
 	}
 	var steering []string
+	var ownerUpdate string
+	updateCompacted := false
 stepLoop:
 	for step := 1; profile.MaxSteps == 0 || step <= profile.MaxSteps; step++ {
 		stepsUsed = step
 		if ctx.Err() != nil {
-			emit(Event{Type: "failed", Failure: "cancelled", Text: ctx.Err().Error()})
-			return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step - 1, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "cancelled"}, ctx.Err()
+			return failed(step-1, "cancelled", ctx.Err())
 		}
 
 		// Compact older middle steps if approaching the endpoint's context window,
 		// preserving the deterministic system prefix and recent tool pairs.
 		if len(steering) == 0 && ShouldCompact(history, lastPromptTokens, opts.Snapshot.Endpoint.ContextWindow) {
-			compacted, summary, ok, usage := compactHistory(ctx, client, model, history, DefaultCompactionKeepTail)
+			compacted, summary, ok, usage := compactHistory(ctx, client, model, history, DefaultCompactionKeepTail, ownerUpdate)
 			if ok {
 				var err error
 				if usage != nil {
@@ -517,6 +593,7 @@ stepLoop:
 					return journalFailure(step-1, err)
 				}
 				history = compacted
+				updateCompacted = ownerUpdate != "" && len(ownerUpdate) <= maxOwnerUpdateBytes
 				compactions++
 				lastPromptTokens = 0
 				emit(Event{Type: "compaction", Model: model, Text: summary})
@@ -539,8 +616,13 @@ stepLoop:
 				}
 				history = append(history, msg)
 				steering = append(steering, id)
+				if opts.OwnerChat {
+					ownerUpdate = text
+					updateCompacted = false
+				}
 			}
 			if len(steering) > 0 {
+				replyRequest, reviewer.deliveryHint, toolbox.reviewFiles = "", "", nil
 				clear(callCounts)
 				clear(workspaceReads)
 				progress = initialProgress
@@ -588,8 +670,7 @@ stepLoop:
 			if ctx.Err() != nil {
 				failure = "cancelled"
 			}
-			emit(Event{Type: "failed", Failure: failure, Text: err.Error()})
-			return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Failure: failure}, err
+			return failed(step, failure, err)
 		}
 
 		lastPromptTokens = turnRes.Usage.PromptTokens
@@ -642,6 +723,9 @@ stepLoop:
 				continue
 			}
 			repeatRejects = 0
+			if reviewer.enabled && opts.OwnerChat && !opts.Benchmark && !opts.Messenger {
+				reviewer.deliveryHint = reviewer.replyHint(replyRequest, parsed.Text)
+			}
 			reminder, review := reviewer.needsAnotherStep(step, profile.MaxSteps)
 			if needsSubmission && (profile.MaxSteps == 0 || step < profile.MaxSteps) && strings.TrimSpace(parsed.Text) != "" {
 				// A completed text turn is a known outcome. Remind once, within
@@ -660,7 +744,29 @@ stepLoop:
 				review = true
 			}
 			if review {
+				// A read of one edited file cannot authorize replacing the
+				// others. Keep targeted edits available during review.
+				if protectDrafts && (len(reviewer.editedFiles) > 1 || reviewer.deliveryHint != "" && reviewer.deliveryHint != conditionalReply) {
+					toolbox.reviewFiles = make(map[string]*reviewRead, len(reviewer.editedFiles))
+					for path := range reviewer.editedFiles {
+						if target, err := toolbox.resolvePath(path); err == nil {
+							toolbox.reviewFiles[target] = toolbox.savedDrafts[target]
+						}
+					}
+				}
 				emit(Event{Type: "self_review", Model: model, Text: reminder})
+				// A stale draft can outweigh a correction in a long multi-file
+				// review. Keep all conditions together, out of the public event.
+				// Failure instructions must retain the last word.
+				if len(reviewer.editedFiles) > 1 && !reviewer.timedOutCheck && !reviewer.unknownExit && len(reviewer.failedChecks) == 0 {
+					changed := toolbox.changedDrafts()
+					if len(changed) > 0 {
+						reminder += "\n\nChanged since your last write: " + strings.Join(changed, ", ") + ". Where permitted, re-read these files first and check their dependencies. Preserve valid changes. Correct only verified errors."
+					}
+					if updateCompacted || len(changed) > 0 && ownerUpdate != "" && len(ownerUpdate) <= maxOwnerUpdateBytes {
+						reminder += "\n\nLatest owner update (apply its conditions; do not infer success):\n" + ownerUpdate
+					}
+				}
 				remMsg := Message{Role: "user", Content: reminder}
 				if err := journal.AppendMessage(remMsg); err != nil {
 					return journalFailure(stepsUsed, err)
@@ -671,8 +777,7 @@ stepLoop:
 			// Never substitute a previous tool preamble for a missing answer.
 			if strings.TrimSpace(parsed.Text) == "" {
 				msg := "модель не вернула итоговый ответ"
-				emit(Event{Type: "failed", Failure: "empty_answer", Text: msg})
-				return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Failure: "empty_answer"}, errors.New(msg)
+				return failed(step, "empty_answer", errors.New(msg))
 			}
 			// Direct final answer without tool calls completes the turn.
 			emit(Event{Type: "completed", Model: model, Text: finalText, Usage: &totalUsage})
@@ -694,8 +799,7 @@ stepLoop:
 		blockedThisTurn := false
 		for _, tc := range parsed.ToolCalls {
 			if ctx.Err() != nil {
-				emit(Event{Type: "failed", Failure: "cancelled", Text: ctx.Err().Error()})
-				return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: step, Compactions: compactions, ReviewReminders: reviewer.remindersSent, Failure: "cancelled"}, ctx.Err()
+				return failed(step, "cancelled", ctx.Err())
 			}
 
 			// Guard against identical non-terminal tool calls looping indefinitely
@@ -703,7 +807,7 @@ stepLoop:
 			if redirect() || loopBreakReason != "" {
 				// Keep the provider history paired even when a correction supersedes
 				// the remaining calls, including writes and terminal reports.
-				msg := Message{Role: "tool", ToolCallID: tc.ID, Name: tc.Function.Name, Content: "Skipped because the current plan was interrupted."}
+				msg := Message{Role: "tool", ToolCallID: tc.ID, Name: tc.Function.Name, Content: skippedToolResult}
 				if err := journal.AppendMessage(msg); err != nil {
 					return journalFailure(step, err)
 				}
@@ -791,7 +895,16 @@ stepLoop:
 				needsDisposition = false
 			}
 			outcome := toolbox.Execute(ctx, tc)
-			if tc.Function.Name == "read_file" && counts[callSig] == 2 && !outcome.IsError {
+			if tc.Function.Name == "read_file" && reviewer.remindersSent > 0 && !outcome.IsError && visibleWriteMatches(history, tc.Function.Arguments, outcome.fullRead) {
+				header, _, _ := strings.Cut(outcome.Output, "\n")
+				outcome.Output = header + "\nThe entire file matches write_file above byte for byte. Use that content. "
+				// Matching bytes confirm the write, not correctness. Retain the
+				// concrete check before repeating the requested acknowledgement.
+				if reviewer.deliveryHint != "" && reviewer.deliveryHint != conditionalReply && len(reviewer.editedFiles) == 1 {
+					outcome.Output += reviewer.reviewHint
+				}
+				outcome.Output += "Preserve working code. If you verified a mismatch, use edit_file on just the failing lines. Otherwise finish without rewriting."
+			} else if tc.Function.Name == "read_file" && counts[callSig] == 2 && !outcome.IsError {
 				// The real read still runs: shell commands and other editors
 				// can change a file without a harness edit event.
 				if previousReadVisible(history, outcome.Output) {
@@ -841,6 +954,23 @@ stepLoop:
 				ToolCallID: tc.ID,
 				Name:       tc.Function.Name,
 				Content:    outcome.Output,
+			}
+			if tc.Function.Name == "read_task" {
+				ownerUpdate = ""
+				updateCompacted = false
+				replyRequest, reviewer.deliveryHint, toolbox.reviewFiles = "", "", nil
+			} else if outcome.IsError || tc.Function.Name == "run_command" {
+				reviewer.deliveryHint = ""
+			} else if reviewer.deliveryHint == conditionalReply && tc.Function.Name == "read_file" {
+				toolMsg.Content += "\n\n[Kotel: File read succeeded. Check its contents against the task. When done, copy only the exact reply for the actual outcome from the user's request. No review notes.]"
+			} else if reviewer.deliveryHint != "" && (tc.Function.Name == "read_file" || tc.Function.Name == "edit_file" || tc.Function.Name == "write_file") {
+				hint := reviewer.deliveryHint
+				if !correctionHintSent && hint != conditionalReply && len(reviewer.editedFiles) == 1 &&
+					!outcome.unchanged && tc.Function.Name != "read_file" {
+					hint = "Before undoing this edit, check a concrete case where the previous version works and this one fails. " + hint
+					correctionHintSent = true
+				}
+				toolMsg.Content += "\n\n[Kotel: " + hint + "]"
 			}
 			if !isTerminalCall && !outcome.Terminal && counts[callSig] == 2 {
 				toolMsg.Content += "\n\n[Note: You already ran this exact tool call. Do not repeat it again; use the information you already have or finish your answer.]"
@@ -927,8 +1057,7 @@ stepLoop:
 		if ctx.Err() != nil {
 			failure, msg = "cancelled", ctx.Err().Error()
 		}
-		emit(Event{Type: "failed", Failure: failure, Text: msg})
-		return RunResult{SessionID: sessionID, Model: model, Usage: totalUsage, Steps: stepsUsed, Failure: failure}, errors.New(msg)
+		return failed(stepsUsed, failure, errors.New(msg))
 	}
 
 	// Reached profile.MaxSteps or broke out of a repeated-call loop: run one

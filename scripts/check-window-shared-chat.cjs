@@ -435,7 +435,11 @@ const shots = process.env.SCREENSHOT_DIR;
     await pull();
     await message('Сообщение 0').waitFor();
     await olderLoading.waitFor({state:'detached'});
-    assert.ok(Math.abs((await secondAnchor.boundingBox()).y - secondY) <= 2, 'second prepend moved the visible reply');
+    // Check after painting as well. A native wheel animation may start after the prepend.
+    const checkSecondAnchor = async () => assert.ok(Math.abs((await secondAnchor.boundingBox()).y - secondY) <= 2, 'second prepend moved the visible reply');
+    await checkSecondAnchor();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    await checkSecondAnchor();
     assert.deepEqual(olderRequests(longArchive.id).map(q => q.before), ['30.29', '30.29', '15.14']);
     assert.equal(await thread.locator('.am-chat-date').count(), 1, 'reached the confirmed beginning');
     await openTop();

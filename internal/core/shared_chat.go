@@ -53,6 +53,9 @@ type SharedChatStatus struct {
 	State      string `json:"state"`
 	FinishedAt string `json:"finished_at,omitempty"`
 	WorkerSeen bool   `json:"worker_seen,omitempty"`
+	// Older sources omit both fields. A missing flag must not restore a task.
+	Archived *bool `json:"archived,omitempty"`
+	KeepOpen bool  `json:"keep_open,omitempty"`
 }
 
 // restoreBefore keeps a partially recorded page navigable when an older copy
@@ -157,9 +160,9 @@ func (s *Store) ReadSharedChat(broker, peer, task, before, known, after string) 
 		}
 	}
 	var status SharedChatStatus
-	err = scope.db.QueryRow(`SELECT version,state,COALESCE(finished_at,'') FROM tasks
+	err = scope.db.QueryRow(`SELECT version,state,COALESCE(finished_at,''),archive_state='archived',`+openConversation+` FROM tasks
  WHERE id=? AND origin_peer IS NULL AND hidden_at IS NULL AND archive_state<>'removed' AND (remote_peer IS NULL OR remote_broker=?)`,
-		task, broker).Scan(&status.Revision, &status.State, &status.FinishedAt)
+		task, broker).Scan(&status.Revision, &status.State, &status.FinishedAt, &status.Archived, &status.KeepOpen)
 	if errors.Is(err, sql.ErrNoRows) {
 		return refused, nil
 	}

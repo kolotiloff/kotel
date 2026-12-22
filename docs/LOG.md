@@ -2,6 +2,190 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-22 — T-461, T-519 and T-537–539 — Integration (in progress)
+
+Codex integrated #424 through #427 on `integration/t-461-t-519-t-537-t-538-t-539`, preserving both sides of the documentation overlaps. GitHub reported unavailable hosted Mac capacity before either check started. See the [combined verification](reports/2026-12-22-t461-candidate-audit.md#integrated-candidate) for build and update tests. The owner will test microphones. No release.
+
+## 2026-12-22 — T-461 — Russian voice control (in progress)
+
+Codex reproduced the Tiny recognition error outside the window. Small recognized the same local recording correctly. [#427](https://github.com/kolotiloff/kotel/pull/427) now tests Small with a one-second device lead-in and unchanged word checks. The combined local candidate passed the full macOS race suite on Go 1.25.0 and 1.27.5. No change to user model selection.
+
+## 2026-12-22 — T-461 and T-519 — Desktop acceptance and audit (in progress)
+
+Codex checked an uncaptioned photograph through Dust and the direct route, added an opt-in file-backed Russian dictation test to [#427](https://github.com/kolotiloff/kotel/pull/427) and audited the pending product changes together in an isolated worktree. See the [candidate audit](reports/2026-12-22-t461-candidate-audit.md). No publication or installation.
+
+## 2026-12-22 — T-461 — Windows ARM64 recognizer build (in progress)
+
+Codex traced the Windows ARM64 configuration failure in [#427](https://github.com/kolotiloff/kotel/pull/427) to the pinned ggml compiler check and selected ClangCL on that target. Shell syntax and simulated argument and staging checks passed for all four targets. Check native builds and packages before device acceptance. See the [dictation report](reports/2026-12-22-t461-desktop-dictation.md#native-build-checks).
+
+## 2026-12-22 — T-461 and T-519 — Desktop voice input and photo generation (in progress)
+
+Windows and Linux [desktop dictation](reports/2026-12-22-t461-desktop-dictation.md) uses the existing settings and composer with local Whisper. Chromium and WebKit inserted a synthesized Russian sentence through the real local recognizer on macOS. Paired [Dust photo input](reports/2026-12-22-t519-dust-photos.md) passed for one and four rendered views on a Windows model host. Both image sets produced the same Sand3D as direct requests. No generated code was executed. Check packaged native recognition with real Windows and Linux microphones, including denial, offline operation and cancellation. Confirm the projector file on the model host when available. Keep Harness and the remaining roadmap paused until after the next update. No release authorized.
+
+## 2026-12-22 — T-538 — Check the lower bound on exact counts (in progress)
+
+Codex ran [same-model experiments](reports/2026-12-22-t538-exact-count.md), checked saved files and repeated grading. Freeze the current Harness behavior. The exact-count experiment repaired four previously missed lower bounds but broke a valid solution and slowed review of valid drafts. Discard the experiment. Stage 2 stays open. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
+## 2026-12-22 — T-538 — Time review after a correct edit (in progress)
+
+Codex ran [same-model experiments](reports/2026-12-22-t538-compact-review.md), checked changing files and repeated independent grading. On matched working drafts Compact reduced median review from 7.35 to 4.96 seconds, preserved all six runs and matched one of four repairs. Keep the existing zero-choice check. In independent runs on two new requests Qwen Code passed 4/4, Kotel, Pi and OpenCode 3/4 each, Codex CLI 0/4. Pi produced correct code in all four but missed one exact acknowledgement. Median wall time was 13.97 seconds for Kotel and 13.28 for Pi. All four Kotel runs used existing focused checks. The independent results cannot establish an effect from Compact. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
+## 2026-12-22 — T-538 — Check changing signs and owner requests (in progress)
+
+Codex ran [same-model experiments](reports/2026-12-22-t538-signed-terms.md), checked changing files and repeated independent grading. On paired single-file drafts a check for a changing multiplier repaired 5/6 faults versus 1/6 and kept all six working controls unchanged. Median continuation time fell from 6.23 to 3.08 seconds. In the independent series Qwen Code passed 4/4, Kotel 3/4, OpenCode 1/4, Pi and Codex CLI 0/4. One Kotel attempt failed during model discovery. A separate follow-up missed the empty-selection case. Median wall time for Kotel was 23.38 seconds versus 9.95 for Pi. The new check did not trigger in the independent series. General speed and correctness remain open. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
+## 2026-12-22 — T-538 — Review initial arguments and zero choices (in progress)
+
+Codex ran [same-model experiments](reports/2026-12-22-t538-entry-cases.md), checked changing files and repeated independent grading. On the saved drafts, entry checks repaired 8/8 faults versus 2/8, kept all six working controls unchanged and reduced median review time from 5.39 to 3.75 seconds. None of four fresh Kotel sessions triggered these checks. Qwen Code passed 4/4, OpenCode 2/4, Kotel and Pi 1/4 each and Codex CLI 0/4. Kotel's median was 20.02 seconds versus Pi's 10.01. No general speedup is established. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
+## 2026-12-22 — T-538 — Check early replacements and measure first edits (in progress)
+
+Codex ran [same-model experiments](reports/2026-12-22-t538-early-write-guard.md), checked changing files and repeated independent grading. Kotel, OpenCode and Qwen Code met the full contract in 3/4 sessions each, Pi in 2/4 and Codex CLI in 0/4. Kotel's median was 18.52 seconds versus 7.93 for Pi. Review kept three correct drafts but missed arithmetic on a missing value. The early guard blocked blind overwrites, yet later targeted edits still damaged two correct replays temporarily. No general speedup is established. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
+## 2026-12-22 — T-538 — Keep confirmed edits and protect targeted corrections (in progress)
+
+Codex ran [same-model experiments](reports/2026-12-22-t538-file-evidence.md), checked changing files and repeated independent grading. On one model Kotel and Qwen Code passed 4/4 independent runs. Kotel's median was 23.25 seconds, Qwen Code's 35.47. Pi was fastest at 9.031 but passed none. OpenCode passed one full contract and both selection code checks. Codex CLI passed none. Review preserved four working drafts. One earlier rewrite briefly broke a correct solution. In separate multi-file tests Kotel fixed one observed outside change. Two runs timed out before review. No general speedup is established. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
+## 2026-12-22 — T-538 — Guard multi-file drafts and trace inference delays (in progress)
+
+Codex ran [same-model experiments](reports/2026-12-22-t538-review-progress.md), checked changing files and repeated independent grading. On the same model Kotel, Pi, OpenCode and Qwen Code each passed 3/4. Codex CLI passed 0/4. Pi had the fastest median at 7.969 seconds. Kotel took 12.659 seconds and spent more time after the first edit. Kotel fixed one faulty draft and preserved two correct drafts. Separate 16-record checks exposed two remaining problems. Review broke two previously correct records in one run and missed a concurrent edit in the other. The 55-record runs failed before review. No general speedup is established. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
+## 2026-12-22 — T-538 — Preserve owner updates through compaction (in progress)
+
+Codex ran [same-model experiments](reports/2026-12-22-t538-owner-update.md), checked competing instructions and repeated independent grading. On one model across two tasks run twice, Kotel, Qwen Code and OpenCode each passed 3/4. Pi and Codex CLI passed 0/4. Kotel fixed an empty-selection bug and preserved two correct drafts. One attempt timed out before editing. On a saved checkpoint the updated reply and correct records coincided in three of four runs with the repeated owner instruction, up from zero of four. One damaged copy still timed out. No reliable speedup. A full-length control got all 55 records and the draft reply right, then stalled after 113 review reads. No final reply was delivered. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
+## 2026-12-22 — T-538 — Compare first actions and matched repairs (in progress)
+
+Codex ran [five adapters and three native builds](reports/2026-12-22-t538-read.md). Kotel completed one of two repeat tasks in 84.483 s total. Previous completed neither in 113.913 s. Pi completed neither in 59.654 s and Qwen Code passed both in 198.105 s. Kotel repaired three of six faulty drafts and kept all six working controls unchanged. The opening still varies and the new review missed a reconstruction error. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
+## 2026-12-22 — T-538 — Compare first writes and transition checks (in progress)
+
+Codex ran [same-model experiments](reports/2026-12-22-t538-first-write.md), checked the messages after shortening and repeated independent grading. On one model across two tasks run twice, the retained Kotel behavior passed 3/4 in 55.349 seconds, Pi 1/4 in 41.610, OpenCode 3/4 in 98.153, Qwen Code 4/4 in 67.283 and Codex CLI 0/4 in 279.490. No reliable speedup. The shorter large review fixed the stale record but damaged four correct records in a separate clean copy. It was withdrawn. The retained fallback change preserved the correction in nine of nine recorded compactions, up from four. Long-session delivery remains open. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
+## 2026-12-22 — T-538 — Check backtracking and long corrections (in progress)
+
+Codex ran [same-model experiments](reports/2026-12-22-t538-backtracking.md), checked the messages after shortening and repeated independent grading. Kotel preserved all six working controls and fixed three of six faulty drafts in the backtracking experiment. Previous fixed two and was faster overall. Across two independent tasks run twice, Kotel and Previous passed 3/4 in 63.198 and 62.765 seconds respectively. Qwen Code passed 4/4 in 88.538, OpenCode 3/4 in 96.975, Pi 1/4 in 28.220 and Codex CLI 0/4 in 123.560. The stack question was never triggered by the four new Kotel drafts. The results do not establish a speedup. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
+## 2026-12-22 — T-538 — Check corrections and repeat all five adapters (in progress)
+
+Codex ran [independent repairs and identical draft comparisons](reports/2026-12-22-t538-corrections.md). Kotel corrected four of eight faulty drafts, up from three, and preserved all eight working files at completion. One control included extra commentary. Over two new tasks run twice, Kotel met 2/4 contracts in 62.170 seconds versus 3/4 in 70.093 for the previous build. Pi was fastest at 48.979 with 1/4. OpenCode passed 3/4 in 87.732. No consistent speed or accuracy gain is established. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
+## 2026-12-22 — T-538 — Check optional steps and review reversals (in progress)
+
+Codex ran [independent repairs, fixed drafts and delivery checks](reports/2026-12-22-t538-skips.md). Kotel fixed eight of nine matched faults, up from seven, preserved all nine working files and met all four conditional contracts. Both independent solutions passed every code check, but extra commentary cost one of the two full passes. Together they took 34.951 seconds against 37.056 previously and 34.546 for Pi. OpenCode met both contracts in 36.804 seconds and Qwen Code in 77.244. These single runs do not establish a general speed gain. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
+## 2026-12-22 — T-538 — Trace nested writes and unfinished input (in progress)
+
+Codex ran [five adapters, fixed drafts and delivery checks](reports/2026-12-22-t538-bindings.md). Kotel, Pi, OpenCode and Qwen Code passed both independent tasks. Pi took 15.051 seconds and Kotel 31.492. Kotel fixed four of six matched faults, preserved all six working files and met four conditional contracts. It also fixed the incomplete partition on a separate replay. A working control took almost two minutes. No general speed gain is established. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
+## 2026-12-22 — T-538 — Check scope, pair ordering and stream headers (in progress)
+
+Codex ran [five adapters, matched reviews and conditional deliveries](reports/2026-12-22-t538-scope.md). Kotel, Qwen Code and OpenCode passed both new tasks. Pi was fastest but passed neither. Kotel fixed three of five matched faults, preserved all five working controls and passed all four conditional deliveries. Previous fixed one fault. Kotel still missed an enclosing assignment and full coverage. Most of the speed gap to Pi arose before review. No general speed gain is established. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
+## 2026-12-22 — T-538 — Check multiple defects and delayed prerequisites (in progress)
+
+Codex ran [five adapters with four versions of the native review](reports/2026-12-22-t538-dual.md). On two fresh tasks Kotel and Qwen Code each met one full contract, on different tasks. Previous met both. Kotel fixed three of six matched faults and left all six working files intact. One working reply timed out. A separate shorter review fixed four of five non-Clock faults but missed three acknowledgements. The shorter review also encountered a wait before response headers. No general speed gain established. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
+## 2026-12-22 — T-538 — Check recursive results before editing (in progress)
+
+Codex ran [five adapters and three native builds](reports/2026-12-22-t538-guards.md). Kotel preserved all six working controls and fixed the stalled Clock, its only repair in six faulty drafts. The new write check stopped a recorded blind replacement in a controlled replay. Kotel passed Passes but missed Freight, taking 176.172 s overall. Pi passed both in 36.640 s. Keep the candidate experimental. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
+## 2026-12-22 — T-538 — Separate opening and review effects (in progress)
+
+Codex ran [five adapters and three native builds](reports/2026-12-22-t538-opening.md). Kotel passed both fresh tasks in 81.503 s versus Pi in 61.839 s. It repaired one of six faulty drafts, preserved all five working controls byte for byte and delivered three of their five exact replies. On one of the two fresh tasks, three edits temporarily broke a correct draft before a fourth restored it. Keep the candidate experimental. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
+## 2026-12-22 — T-538 — Check terminal validity and count regressions (in progress)
+
+Codex compared [five harnesses and matched reviews](reports/2026-12-22-t538-terminal.md). Kotel read the file in under a second on both tasks and was fastest on Optional. Kotel, Qwen Code and OpenCode each delivered one of two full contracts. Pi and Codex CLI delivered neither. Previous and Kotel preserved all three working files. The combined experiment repaired none of four faulty files versus three with the previous build in the same trial. Reject the combined change for release. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
+## 2026-12-22 — T-538 — Compare tied choices and guarded clocks (in progress)
+
+Codex ran [five harnesses and three review variants](reports/2026-12-22-t538-ties.md). Kotel, Pi and OpenCode each delivered one of two independent tasks. Qwen Code delivered both. Codex CLI left both starter files unchanged. Kotel preserved all three working files but missed one exact reply and delivered no complete repair out of four. One rewrite corrected 32 failing cases and broke 232 previously passing ones. Keep stage 2 open. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
+## 2026-12-22 — T-538 — Trace boundaries and reconstruction (in progress)
+
+Codex compared [five harnesses and matched reviews](reports/2026-12-22-t538-boundary.md). Kotel corrected a tie error in a saved file and preserved all five working controls. Both builds delivered one of five primary repairs. On the independent tasks Kotel passed both sets of 120. It missed 48 additional Stops cases and took longer on intact drafts. Stage 2 stays open. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
+## 2026-12-22 — T-538 — Reuse visible edits and check state transitions (in progress)
+
+Codex compared [five harnesses and matched reviews](reports/2026-12-22-t538-readback.md). Kotel preserved six working files and their replies in 34.1 seconds versus 41.4. Three of eight faulty files became correct, two with full delivery versus one previously. The independent Jump run regressed. Discovery and response timeouts remain open. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
+## 2026-12-22 — T-538 — Check independent choices and separate review time (in progress)
+
+Codex compared [five adapters, fixed drafts and first-read latency](reports/2026-12-22-t538-focus.md). The final worker passed fresh Merge, Gates and Stride on one model. Keep the earlier failed Jump run, four unresolved faults, review cost and reply delivery open. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
+## 2026-12-22 — T-538 — Review Python state and repeat sequence tests (in progress)
+
+Codex checked [five adapters, 54,120 short inputs and matched reviews](reports/2026-12-22-t538-sequence.md) against an identical remote model. The revised Kotel worker passed Gates and missed six original Merge cases. Keep eligibility, tie ordering and review cost open. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
+## 2026-12-22 — T-538 — Review relative positions and preserve working code (in progress)
+
+Codex checked [matched corrections and two new tasks](reports/2026-12-22-t538-transitions.md) with five adapters and one remote model. Previous and new workers kept all four correct controls. The focused review missed a shift once and damaged progress once. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
+## 2026-12-21 — T-538 — Check pending and completed items (in progress)
+
+Codex added line references to the existing review for a single Python edit and tested it against known faults and good controls. [Two new tasks and repeated repairs](reports/2026-12-21-t538-logic.md) show inconsistent repair and latency. [#425](https://github.com/kolotiloff/kotel/pull/425) stays in draft. Stage 2 and release approval remain open.
+
+## 2026-12-21 — T-538 — Review delivery and timing (in progress)
+
+Codex compared five workers on [two new tasks](reports/2026-12-21-t538-replies.md) and replayed fixed drafts in [#425](https://github.com/kolotiloff/kotel/pull/425). D-582 reinforces explicit acknowledgements during owner review. The ring repair kept its one-word answer. Complex review time and missed algorithm errors remain open. No release.
+
+## 2026-12-21 — T-538 — Isolated review comparison (in progress)
+
+Codex ran two new tasks on five harnesses plus the separate 1.0.48 control in [#425](https://github.com/kolotiloff/kotel/pull/425). [Ring and leases](reports/2026-12-20-t538-review.md#ring-and-leases) document a real repair from 88 to 120 cases and an extra explanation that cost the exact reply. D-581 excludes additional discovery flags from verification credit. Next check delivery after corrections. No release.
+
+## 2026-12-21 — T-538 — Candidate reconciliation (in progress)
+
+Codex compared 32 trial rows, six summaries and 20 timing rows against private records in [#425](https://github.com/kolotiloff/kotel/pull/425). [Two failed tasks](reports/2026-12-20-t538-review.md#matched-totals-and-limits) account for almost the entire time difference. [Local audit](reports/2026-12-21-t538-audit.md) through `6647dc64` includes the full Go checks, four cross-builds and 52 browser scenarios. Verify the hosted head separately. No release.
+
+## 2026-12-21 — T-538 — Stream interruption and original-request controls (in progress)
+
+Codex reconciled 16 [original-request controls](reports/2026-12-20-t538-review.md#original-request-during-review) in [#425](https://github.com/kolotiloff/kotel/pull/425). Both groups delivered 2/8. One POST timed out without a response byte. No retry. All model queues ended and the host confirmed unload. D-579 covers [stream interruption](reports/2026-12-20-t538-queues.md#stream-interruption-after-dispatch) after dispatch. Four isolated regression tests passed 20 times with race detection. The [20 additional timing records](reports/2026-12-20-t538-review.md#additional-project-timing) match their token totals. Future shell trials need filesystem isolation. Physical attribution remains open. No release.
+
+## 2026-12-21 — T-538 — Review delivery and dependencies (in progress)
+
+Codex checked [22 reply and propagation controls](reports/2026-12-20-t538-review.md#reply-and-propagation-controls) in [#425](https://github.com/kolotiloff/kotel/pull/425). Shortening the review lost the two complete deliveries. Explicit dependency tracing improved two records on one draft and failed to complete either broken case. Neither change entered the product. [Client traces](reports/2026-12-20-t538-queues.md#client-trace-during-review) closed all 49 generations. The [64 isolated reads](reports/2026-12-20-t538-review.md#fresh-and-reused-server-controls) showed one timing exceedance across 32 pairs and 16 shell lookups. Ten hosted checks passed on `96e2bc7e`. D-578 reproduced eight false credits for [check discovery](reports/2026-12-20-t538-review.md#check-discovery) and passed five focused race runs after the change. No release.
+
+## 2026-12-21 — T-538 — Live benchmark and read controls (in progress)
+
+Codex reconciled [all eight live submissions](reports/2026-12-20-t538-benchmark.md#live-controls), including a malformed result at byte 188. Qwen 3 scored 3/4 and Qwen 4 scored 4/4. Both histories matched after reopening. [Direct and integrated reads](reports/2026-12-20-t538-review.md#direct-read-controls) recovered all 32 markers, with shell use in eight trials. Full Go checks, cross-builds and 52 browser checks passed on the implementation through `1fb3f479`.
+
+## 2026-12-21 — T-538 — Full-context repair (in progress)
+
+Codex verified the eight [Elm and Fir runs](reports/2026-12-20-t538-review.md#full-context-comparison) and independently replayed the Kotel edits. Review corrected eight of eleven errors. Two of five workers met the full Elm contract. Both Fir attempts timed out before review. No retry. The private file-count experiment stays out of the application.
+
+## 2026-12-21 — T-538 — Candidate review (in progress)
+
+Codex checked the tag and main branch against the local candidate for [#425](https://github.com/kolotiloff/kotel/pull/425). The [initial audit](reports/2026-12-21-t538-audit.md) records eight areas of risk through `1fb3f479`. All 52 browser checks passed on that revision. Combined validation and final reconciliation remain open. No release.
+
+## 2026-12-21 — T-538 — Cancellation and dictation (in progress)
+
+Codex reproduced [lost jobs on cancelled polls](reports/2026-12-20-t538-queues.md#cancelled-model-polls) with and without contention. The fix passed eight race runs after integration. A [delayed recording event](reports/2026-12-20-t538-fixtures.md#stage-9) re-enabled a stopped microphone control in Chromium. The revised test passed on Chromium and WebKit. A separate [shared history check](reports/2026-12-20-t538-fixtures.md#shared-history) exposed delayed wheel movement after a fast prepend. The new guard kept the reply within half a pixel in three traces.
+
+## 2026-12-21 — T-538 — Compaction follow-up (in progress)
+
+Codex verified [eight independent trials](reports/2026-12-20-t538-review.md#completion-after-compaction), including a correct 55-record repair after four compactions. Six attempts timed out. The machine was confirmed unloaded after both sets. Scripted checks reproduced and fixed loss of previous findings and the end of command diagnostics. Only three of 585 recurring file ranges were still visible in full.
+
+## 2026-12-21 — T-538 — Declarations across writes (in progress)
+
+Codex reproduced four missed reminders across initial and repeated writes, retained confirmed declarations, and passed five focused race runs. The [live grades](reports/2026-12-20-t538-review.md) remain attached to the worker that ran them. The 22 further controls exposed a scheduler regression and an incorrect final reply after a correction. Neither experimental prompt is included.
+
+## 2026-12-21 — T-538 — Live trials (in progress)
+
+Codex started the private Mac trials with Windows inference on [#425](https://github.com/kolotiloff/kotel/pull/425) after the owner finished. All ten hosted checks passed on `416dfec4`. [The first file diagnostics](reports/2026-12-20-t538-review.md) reproduced two review misses. The first 68 trials are graded. All eight delivered meshes re-imported, but every second level had local folds. Kotel delivered 3/5. The 60-step run completed. The reduced-context run repaired the files but timed out. Five focused race runs covered discovery, summary truncation and lost review counters. Preserve the running queue and all failed slots.
+
+## 2026-12-21 — T-539 — Archive old personal network tasks
+
+Codex removed the age cutoff for open owner conversations and propagated archive state through retained checks. Matched six stale entries to their archived source records and reconciled just those summaries through the new history reader. Verified zero open duplicates and six readable archive cards. The full race suite and cross-builds passed. Focused race tests covered paired edits and executor mirrors. Chromium and WebKit passed the bulk action, metadata, shared chat and archive checks. No release.
+
+## 2026-12-20 — T-538 — Review and night trials (in progress)
+
+Codex prepared the [five-harness comparison](reports/2026-12-20-t538-review.md) and added focused edit feedback. Parallel checks recovered 12/12 synthetic control frames under load and verified 14 benchmark records after reopening. The full project check, four cross-compile targets, all 52 browser scenarios and three isolated Mac guard trials passed. Keep release work paused.
+
+## 2026-12-20 — T-537 — OpenAI API task identity and speed
+
+Codex added the saved API host and selected model to task list labels. The rate now uses the full request because Luna can deliver a tool call on response completion. Saved rates are derived from recorded request timings when available. No live provider request.
+
 ## 2026-12-20 — T-535 — Scheduler and review controls
 
 Codex and three parallel reviewers reproduced two scheduler defects, checked the saved files for [15 fresh trials](reports/2026-12-20-t535-harness-boundaries.md) and isolated the wording of the review on fixed drafts. D-570 keeps the review within the existing limits. No release.

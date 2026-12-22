@@ -62,6 +62,7 @@ type OpenAIClient struct {
 	HTTPClient  *http.Client
 	IdleTimeout time.Duration
 	paired      bool
+	apiRoute    bool
 }
 
 func (ep EndpointConfig) usesNInferRuntime() bool {
@@ -76,9 +77,10 @@ func NewOpenAIClient(endpoint EndpointConfig) *OpenAIClient {
 		baseURL += "/v1"
 	}
 	return &OpenAIClient{
-		BaseURL: baseURL,
-		paired:  endpoint.Mode == EndpointModeNetworkProxy,
-		APIKey:  strings.TrimSpace(endpoint.APIKey),
+		BaseURL:  baseURL,
+		paired:   endpoint.Mode == EndpointModeNetworkProxy,
+		apiRoute: endpoint.isOpenAIRoute(),
+		APIKey:   strings.TrimSpace(endpoint.APIKey),
 		HTTPClient: &http.Client{
 			// No total client timeout so long streaming responses are controlled
 			// strictly by ctx cancellation and step deadlines.
@@ -182,10 +184,14 @@ func (c *OpenAIClient) ListModels(ctx context.Context) ([]string, error) {
 // Keep a silent model connection distinct from a cancelled task or a
 // benchmark that exhausted its overall budget. Do not retain endpoint URLs.
 type modelIdleError struct {
-	timeout time.Duration
+	timeout       time.Duration
+	beforeHeaders bool
 }
 
 func (e modelIdleError) Error() string {
+	if e.beforeHeaders {
+		return fmt.Sprintf("Не получено начало ответа модели за %g с", e.timeout.Seconds())
+	}
 	return fmt.Sprintf("Нет данных от модели в течение %g с", e.timeout.Seconds())
 }
 
@@ -200,15 +206,18 @@ func (c *OpenAIClient) StreamChat(ctx context.Context, req ChatRequest, cb Strea
 	// Bound stalled connections while allowing a healthy stream to run
 	// longer than a single inactivity interval.
 	var idle *time.Timer
+	var gotHeaders bool
 	if c.IdleTimeout > 0 {
 		streamCtx, cancel := context.WithCancelCause(ctx)
 		defer cancel(nil)
 		ctx = streamCtx
-		idleErr := modelIdleError{c.IdleTimeout}
+		idleErr := modelIdleError{timeout: c.IdleTimeout}
 		idle = time.AfterFunc(c.IdleTimeout, func() { cancel(idleErr) })
 		defer func() {
 			if err != nil && context.Cause(streamCtx) == idleErr {
-				err = idleErr
+				// Only the request goroutine observes the response. Leave
+				// the timer's cancellation cause immutable.
+				err = modelIdleError{timeout: idleErr.timeout, beforeHeaders: !gotHeaders}
 			}
 		}()
 		defer idle.Stop()
@@ -234,6 +243,7 @@ func (c *OpenAIClient) StreamChat(ctx context.Context, req ChatRequest, cb Strea
 	if err != nil {
 		return ChatResult{}, err
 	}
+	gotHeaders = true
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
@@ -244,7 +254,12 @@ func (c *OpenAIClient) StreamChat(ctx context.Context, req ChatRequest, cb Strea
 		return ChatResult{}, fmt.Errorf("chat completions returned %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}
 
-	defer func() { result.Usage.RequestMs = time.Since(started).Milliseconds() }()
+	defer func() {
+		result.Usage.RequestMs = time.Since(started).Milliseconds()
+		if c.apiRoute {
+			result.Usage.TokensPerSec = apiRequestSpeed(result.Usage.CompletionTokens, result.Usage.RequestMs)
+		}
+	}()
 	var body io.Reader = resp.Body
 	if idle != nil {
 		idle.Reset(c.IdleTimeout)
@@ -579,10 +594,16 @@ func (c *OpenAIClient) RuntimeModel(ctx context.Context, endpoint EndpointConfig
 	if !endpoint.usesNInferRuntime() {
 		return requested, nil
 	}
-	listCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	// Only label our discovery deadline. A shorter parent task or a
+	// failed transport must not be reported as a 20-second lookup.
+	const lookupTimeout modelHTTPFailure = "NInfer не вернул список моделей за 20 секунд"
+	listCtx, cancel := context.WithTimeoutCause(ctx, 20*time.Second, lookupTimeout)
 	defer cancel()
 	models, err := c.ListModels(listCtx)
 	if err != nil {
+		if context.Cause(listCtx) == lookupTimeout && errors.Is(err, context.DeadlineExceeded) {
+			return "", lookupTimeout
+		}
 		return "", err
 	}
 	return selectNInferModel(requested, models)
@@ -593,13 +614,13 @@ func (c *OpenAIClient) RuntimeModel(ctx context.Context, endpoint EndpointConfig
 func selectNInferModel(requested string, models []string) (string, error) {
 	switch {
 	case len(models) == 0:
-		return "", errors.New("NInfer не вернул список загруженных моделей")
+		return "", modelHTTPFailure("NInfer не вернул список загруженных моделей")
 	case len(models) == 1:
 		return models[0], nil
 	case slices.Contains(models, requested):
 		return requested, nil
 	default:
-		return "", errors.New("NInfer вернул несколько моделей, укажите точный ID модели")
+		return "", modelHTTPFailure("NInfer вернул несколько моделей, укажите точный ID модели")
 	}
 }
 

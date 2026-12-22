@@ -80,6 +80,55 @@ jobs:
           go build -o "$KOTEL_SPEECH_BINARY" ./cmd/messenger
           go test -v -count=1 -timeout=8m ./internal/localui -run '^TestDesktopSpeechAcceptance$'
 
+  # Opt in via the PR description. Default checks do not download speech
+  # recognition weights. Never capture room audio on a runner.
+  desktop-dictation:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && contains(github.event.pull_request.body, '[x] Run desktop dictation acceptance')
+    needs: recognizers
+    name: Russian dictation / ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: windows-2025, target: windows-amd64}
+          - {runner: ubuntu-24.04, target: linux-amd64}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: whisper-${{ matrix.target }}
+          path: ${{ runner.temp }}/recognizer
+      - name: Record a synthetic sentence and verify local recognition and cancellation
+        shell: bash
+        run: |
+          npm install --prefix "$RUNNER_TEMP/voice-browser" --no-save --ignore-scripts playwright@1.62.1
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/voice-browser/node_modules/playwright"
+          export KOTEL_DICTATION_TEST_ROOT="$HOME/KotelTest"
+          export KOTEL_SPEECH_BINARY="$RUNNER_TEMP/kotel-voice"
+          mkdir -p "$KOTEL_DICTATION_TEST_ROOT" internal/dictation/bundle/staging
+          cli=whisper-cli
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            cli=whisper-cli.exe
+            export KOTEL_SPEECH_BINARY="$(cygpath -m "$KOTEL_SPEECH_BINARY.exe")"
+            export KOTEL_DICTATION_TEST_ROOT="$(cygpath -m "$KOTEL_DICTATION_TEST_ROOT")"
+            export PLAYWRIGHT_MODULE="$(cygpath -m "$PLAYWRIGHT_MODULE")"
+          else
+            node "$PLAYWRIGHT_MODULE/cli.js" install --with-deps --only-shell chromium
+          fi
+          cp "$RUNNER_TEMP/recognizer/$cli" internal/dictation/bundle/staging/whisper.payload
+          cp "$RUNNER_TEMP/recognizer/LICENSE" internal/dictation/bundle/staging/
+          go build -tags kotel_whisper -o "$KOTEL_SPEECH_BINARY" ./cmd/messenger
+          go test -tags kotel_whisper -v -count=1 -timeout=10m ./internal/localui -run '^TestDesktopDictationAcceptance$'
+
+
   native:
     name: Tests / ${{ matrix.runner }} / Go ${{ matrix.go }}
     runs-on: ${{ matrix.runner }}
@@ -186,7 +235,11 @@ jobs:
         run: go test -count=1 -timeout=15m ./... 2>&1 | tail -n 200
 
 
+  recognizers:
+    uses: ./.github/workflows/whisper.yml
+
   packages:
+    needs: recognizers
     name: Windows and Linux downloads
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -198,7 +251,13 @@ jobs:
         with:
           go-version: stable
           cache: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          pattern: whisper-*
+          path: ${{ runner.temp }}/recognizers
       - name: Build the downloads (the release builds them the same way)
+        env:
+          KOTEL_RECOGNIZERS: ${{ runner.temp }}/recognizers
         run: |
           bash scripts/package-others.sh 1.0.20 "$GITHUB_SHA" "$RUNNER_TEMP/others" "$RUNNER_TEMP/updates" 249
           bash scripts/package-others.sh 1.0.19-preview.248 "$GITHUB_SHA" "$RUNNER_TEMP/bridge" "$RUNNER_TEMP/bridge-updates" 248

@@ -259,6 +259,13 @@ func TestDustProjectorPairing(t *testing.T) {
 	write("dust-research-v1-4b.mmproj-bf16.gguf")
 	write("mmproj.gguf")
 	check("")
+	// An empty preferred companion must not mask a usable fallback.
+	if err := os.WriteFile(filepath.Join(dir, "dust-research-v1-9b.mmproj-bf16.gguf"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	check("")
+	check(write("mmproj-dust-research-v1-9b-f16.gguf"))
+	check(write("dust-research-v1-9b.mmproj-f16.gguf"))
 	q := write("dust-research-v1-9b.mmproj-q8_0.gguf")
 	check(q)
 	bf := write("dust-research-v1-9b.mmproj-bf16.gguf")
@@ -276,4 +283,37 @@ func TestDustProjectorPairing(t *testing.T) {
 	check("")
 	ep.Model = "ordinary-model"
 	check("")
+}
+
+func TestDustProjectorDistributionNames(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		match bool
+	}{
+		{"dust-research-v1-9b.mmproj-f16.gguf", true},
+		{"dust-research-v1-9b.mmproj-Q8_0.gguf", true},
+		{"mmproj-Dust-research-v1-9B-F16.gguf", true},
+		{"mmproj-dust-research-v1-9b-Q8_0.gguf", true},
+		{"mmproj-F16.gguf", false},
+		{"mmproj-dust-research-v1-4b-Q8_0.gguf", false},
+		{"mmproj-dust-research-v2-9b-Q8_0.gguf", false},
+		{"mmproj-dust-research-v1-9b-custom-BF16.gguf", false},
+		{"dust-research-v1-9b.mmproj-F16.gguf.part", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			ep := localagent.EndpointConfig{Model: "dust-research-v1-9b.BF16", ModelPath: filepath.Join(dir, "Dust-research-v1-9B.BF16.gguf")}
+			path := filepath.Join(dir, tc.name)
+			if err := os.WriteFile(path, []byte("GGUF"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			want := ""
+			if tc.match {
+				want = path
+			}
+			if got := dustProjector(ep, nil); got != want {
+				t.Fatalf("got %q, want %q", got, want)
+			}
+		})
+	}
 }

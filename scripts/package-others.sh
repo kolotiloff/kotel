@@ -18,14 +18,31 @@ mkdir -p "$out"
 public_key="$(cat desktop/macos/update-public-key.txt)"
 [[ "$public_key" =~ ^[A-Za-z0-9/+]{43}=$ ]] || { echo 'Invalid update public key' >&2; exit 1; }
 flags="-X github.com/kolotiloff/agent-messenger/internal/buildinfo.Version=$version -X github.com/kolotiloff/agent-messenger/internal/buildinfo.Build=$build -X github.com/kolotiloff/agent-messenger/internal/buildinfo.Revision=$revision -X github.com/kolotiloff/agent-messenger/internal/buildinfo.UpdatePublicKey=$public_key"
+# The updater accepts exactly one executable. Embed the native CPU CLI and
+# its license before signing. Developer builds may omit the runtime.
 names=()
+bundle=internal/dictation/bundle
+tags=()
+if [[ -n "${KOTEL_RECOGNIZERS:-}" ]]; then
+  mkdir "$bundle/staging"
+  trap 'rm -f "$bundle/staging/whisper.payload" "$bundle/staging/LICENSE"; rmdir "$bundle/staging"' EXIT
+  tags=(-tags=kotel_whisper)
+fi
 for target in windows/amd64:AgentMessenger-Windows-x64.exe windows/arm64:AgentMessenger-Windows-ARM64.exe \
   linux/amd64:AgentMessenger-Linux-x64 linux/arm64:AgentMessenger-Linux-ARM64; do
   platform="${target%%:*}"
   name="${target#*:}"
   os="${platform%/*}"
   arch="${platform#*/}"
-  CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" "$go_bin" build -trimpath -buildvcs=false -ldflags "$flags" -o "$out/$name" ./cmd/messenger
+  if [[ -n "${KOTEL_RECOGNIZERS:-}" ]]; then
+    source_dir="$KOTEL_RECOGNIZERS/whisper-$os-$arch"
+    program=whisper-cli
+    [[ "$os" != windows ]] || program=whisper-cli.exe
+    test -s "$source_dir/$program" && test -s "$source_dir/LICENSE" || exit 1
+    cp "$source_dir/$program" "$bundle/staging/whisper.payload"
+    cp "$source_dir/LICENSE" "$bundle/staging/LICENSE"
+  fi
+  CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" "$go_bin" build ${tags[@]+"${tags[@]}"} -trimpath -buildvcs=false -ldflags "$flags" -o "$out/$name" ./cmd/messenger
   chmod 0755 "$out/$name"
   names+=("$name")
   if [[ -n "$updates" ]]; then

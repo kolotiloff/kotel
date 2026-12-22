@@ -48,11 +48,12 @@ type ModelProxyJob struct {
 }
 
 type modelProxyPending struct {
-	host        string
-	job         ModelProxyJob
-	ctx         context.Context
-	streamReady chan *modelStreamPipe
-	cancelled   bool
+	queuedAt, dispatchedAt time.Time // protected by the hub lock
+	host                   string
+	job                    ModelProxyJob
+	ctx                    context.Context
+	streamReady            chan *modelStreamPipe
+	cancelled              bool
 }
 
 type modelStreamPipe struct {
@@ -122,6 +123,7 @@ func (h *modelProxyHub) enqueue(hostPeer string, job ModelProxyJob, ctx context.
 		return nil, false
 	}
 	p := &modelProxyPending{
+		queuedAt:    time.Now(),
 		host:        hostPeer,
 		job:         job,
 		ctx:         ctx,
@@ -160,9 +162,15 @@ func (h *modelProxyHub) cancelPending(hostPeer, requestID string) {
 	}
 }
 
-func (h *modelProxyHub) dequeue(hostPeer string) (*modelProxyPending, bool) {
+func (h *modelProxyHub) dequeue(ctx context.Context, hostPeer string) (*modelProxyPending, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	// The host can abandon its poll just as a job arrives. Check the poll
+	// under the queue lock before taking ownership, even on the fast path.
+	// Once dispatched, a job with uncertain delivery must not be replayed.
+	if ctx.Err() != nil {
+		return nil, false
+	}
 	q := h.queues[hostPeer]
 	for len(q) > 0 {
 		p := q[0]
@@ -176,6 +184,7 @@ func (h *modelProxyHub) dequeue(hostPeer string) (*modelProxyPending, bool) {
 		} else {
 			h.queues[hostPeer] = q
 		}
+		p.dispatchedAt = time.Now()
 		return p, true
 	}
 	delete(h.queues, hostPeer)
@@ -183,7 +192,7 @@ func (h *modelProxyHub) dequeue(hostPeer string) (*modelProxyPending, bool) {
 }
 
 func (h *modelProxyHub) waitForJob(ctx context.Context, hostPeer string) (*modelProxyPending, bool) {
-	if p, ok := h.dequeue(hostPeer); ok {
+	if p, ok := h.dequeue(ctx, hostPeer); ok {
 		return p, true
 	}
 	ch := make(chan struct{}, 1)
@@ -191,14 +200,14 @@ func (h *modelProxyHub) waitForJob(ctx context.Context, hostPeer string) (*model
 	// Re-check under lock before registering waiter.
 	if q := h.queues[hostPeer]; len(q) > 0 {
 		h.mu.Unlock()
-		return h.dequeue(hostPeer)
+		return h.dequeue(ctx, hostPeer)
 	}
 	h.waiters[hostPeer] = append(h.waiters[hostPeer], ch)
 	h.mu.Unlock()
 
 	select {
 	case <-ch:
-		return h.dequeue(hostPeer)
+		return h.dequeue(ctx, hostPeer)
 	case <-ctx.Done():
 		h.mu.Lock()
 		if i := slices.Index(h.waiters[hostPeer], ch); i >= 0 {
@@ -228,9 +237,11 @@ func (h *modelProxyHub) attachStream(host, requestID string, pipe *modelStreamPi
 	delete(h.active, requestID)
 	key := modelStreamKey{host, p.job.EndpointID}
 	h.streaming[key]++
-	h.mu.Unlock()
 	// Do not retain request bodies while a long response is in flight.
-	pipe.release = func() {
+	timing := ModelProxyJob{Method: p.job.Method, Subpath: p.job.Subpath, RequestID: requestID}
+	queued, dispatched, attached := p.queuedAt, p.dispatchedAt, time.Now()
+	h.mu.Unlock()
+	release := func() {
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		h.streaming[key]--
@@ -238,11 +249,17 @@ func (h *modelProxyHub) attachStream(host, requestID string, pipe *modelStreamPi
 			delete(h.streaming, key)
 		}
 	}
+	// The host releases the slot after forwarding, for both local and
+	// remote callers. The caller handles cancellation before attachment.
+	pipe.release = func() {
+		release()
+		timing.logBrokerTiming(queued, dispatched, attached, false)
+	}
 	select {
 	case p.streamReady <- pipe:
 		return true
 	case <-p.ctx.Done():
-		pipe.release()
+		release()
 		return false
 	}
 }
@@ -305,10 +322,9 @@ func (h *modelProxyHub) serveRequest(w http.ResponseWriter, r *http.Request, tar
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "очередь модели переполнена"})
 		return
 	}
-	defer h.cancelPending(targetPeer, job.RequestID)
-
 	select {
 	case pipe, ok := <-pending.streamReady:
+		defer h.cancelPending(targetPeer, job.RequestID)
 		if !ok {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Доступ команды прекращён"})
 			return
@@ -328,24 +344,44 @@ func (h *modelProxyHub) serveRequest(w http.ResponseWriter, r *http.Request, tar
 			allowModelReuse(w, r, job)
 		}
 		w.WriteHeader(status)
-		flusher, canFlush := w.(http.Flusher)
-		buf := make([]byte, 16*1024)
-		for {
-			n, err := pipe.reader.Read(buf)
-			if n > 0 {
-				if _, wErr := w.Write(buf[:n]); wErr != nil {
-					return
-				}
-				if canFlush {
-					flusher.Flush()
-				}
+		ForwardModelBody(w, pipe.reader)
+	case <-ctx.Done():
+		h.cancelPending(targetPeer, job.RequestID)
+		job.logBrokerTiming(pending.queuedAt, pending.dispatchedAt, time.Time{}, true)
+		return
+	}
+}
+
+// ForwardModelBody relays a model response after its status is committed.
+// Returning normally on a read failure would turn a broken upstream stream
+// into a successful HTTP EOF on the next hop. Abort without exposing details.
+func ForwardModelBody(w http.ResponseWriter, src io.Reader) {
+	rc := http.NewResponseController(w)
+	// A streaming host may send its status long before the first token.
+	// Let callers distinguish this wait from a request still in the queue.
+	media, _, _ := strings.Cut(w.Header().Get("Content-Type"), ";")
+	if strings.EqualFold(strings.TrimSpace(media), "text/event-stream") {
+		if err := rc.Flush(); err != nil && !errors.Is(err, http.ErrNotSupported) {
+			return
+		}
+	}
+	buf := make([]byte, 16*1024)
+	for {
+		n, err := src.Read(buf)
+		if n > 0 {
+			if _, writeErr := w.Write(buf[:n]); writeErr != nil {
+				return
 			}
-			if err != nil {
+			if flushErr := rc.Flush(); flushErr != nil && !errors.Is(flushErr, http.ErrNotSupported) {
 				return
 			}
 		}
-	case <-ctx.Done():
-		return
+		if err == io.EOF {
+			return
+		}
+		if err != nil {
+			panic(http.ErrAbortHandler)
+		}
 	}
 }
 
@@ -361,14 +397,29 @@ func (b *Broker) handleModelHostPoll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(modelHostPollTimeout + time.Second))
-	pollCtx, cancel := context.WithTimeout(r.Context(), modelHostHTTPIdle)
+	if pending := b.pollJob(w, r, b.modelProxy, d.ID); pending != nil {
+		writeJSON(w, http.StatusOK, pending.job)
+	}
+}
+
+// Both the personal and team routes check their own credentials before polling.
+func (b *Broker) pollJob(w http.ResponseWriter, r *http.Request, hub *modelProxyHub, host string) *modelProxyPending {
+	release := b.polls.reserve(r)
+	if release == nil {
+		if pending, ok := hub.dequeue(r.Context(), host); ok {
+			return pending
+		}
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return nil
+	}
+	defer release()
+	ctx, cancel := context.WithTimeout(r.Context(), modelHostHTTPIdle)
 	defer cancel()
-	pending, found := b.modelProxy.waitForJob(pollCtx, d.ID)
+	pending, found := hub.waitForJob(ctx, host)
 	if !found {
 		w.WriteHeader(http.StatusNoContent)
-		return
 	}
-	writeJSON(w, http.StatusOK, pending.job)
+	return pending
 }
 
 // handleModelHostStream receives the streaming HTTP response from a model host
@@ -415,10 +466,32 @@ func (h *modelProxyHub) serveReply(w http.ResponseWriter, r *http.Request, host,
 	deadline := time.Now().Add(modelStreamTimeout)
 	_ = rc.SetReadDeadline(deadline)
 	_ = rc.SetWriteDeadline(deadline.Add(time.Second))
+	// Closing the pipe reader unblocks writes, but the host may be idle
+	// between chunks. Interrupt that read when its only consumer leaves.
+	readDone := make(chan struct{})
+	callerGone := make(chan bool)
+	go func() {
+		select {
+		case <-pipe.done:
+			_ = rc.SetReadDeadline(time.Now())
+			callerGone <- true
+		case <-readDone:
+			callerGone <- false
+		}
+	}()
 	_, copyErr := io.Copy(pw, r.Body)
+	close(readDone)
+	gone := <-callerGone
 	_ = pw.CloseWithError(copyErr)
 	<-pipe.done
-	w.WriteHeader(http.StatusOK)
+	switch {
+	case gone || errors.Is(copyErr, io.ErrClosedPipe):
+		w.WriteHeader(http.StatusGone)
+	case copyErr != nil:
+		w.WriteHeader(http.StatusBadRequest)
+	default:
+		w.WriteHeader(http.StatusOK)
+	}
 }
 
 func pinnedStreamClient(fingerprint string) *http.Client {
@@ -521,15 +594,14 @@ func (s *Service) StreamModelProxyReply(ctx context.Context, n Network, requestI
 			return errors.New("proxy caller disconnected")
 		}
 		defer pipe.release()
+		var copyErr error
 		if body != nil {
-			_, copyErr := io.Copy(pw, body)
-			_ = pw.CloseWithError(copyErr)
-		} else {
-			_ = pw.Close()
+			_, copyErr = io.Copy(pw, body)
 		}
+		_ = pw.CloseWithError(copyErr)
 		select {
 		case <-pipe.done:
-			return nil
+			return copyErr
 		case <-ctx.Done():
 			return ctx.Err()
 		}
@@ -610,6 +682,7 @@ func (s *Service) DoModelProxy(ctx context.Context, n Network, peer, endpointID,
 			}, nil
 		case <-ctx.Done():
 			b.modelProxy.cancelPending(peer, job.RequestID)
+			job.logBrokerTiming(pending.queuedAt, pending.dispatchedAt, time.Time{}, true)
 			return nil, ctx.Err()
 		}
 	}

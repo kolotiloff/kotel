@@ -220,17 +220,18 @@ type WindowModelSource struct {
 
 // WindowTask is one row of the task list.
 type WindowTask struct {
-	OpenAIAPI     bool               `json:"openai_api,omitempty"`
-	TeamProject   string             `json:"team_project,omitempty"`
-	AgentComputer string             `json:"agent_computer,omitempty"`
-	ModelSource   *WindowModelSource `json:"model_source,omitempty"`
-	ContextWindow *ContextWindow     `json:"context_window,omitempty"`
-	ID            string             `json:"id"`
-	Title         string             `json:"title"`
-	Agent         string             `json:"agent"`
-	State         string             `json:"state"`
-	Folder        string             `json:"folder"`
-	Model         string             `json:"model,omitempty"`
+	OpenAIComputer string             `json:"openai_computer,omitempty"`
+	OpenAIAPI      bool               `json:"openai_api,omitempty"`
+	TeamProject    string             `json:"team_project,omitempty"`
+	AgentComputer  string             `json:"agent_computer,omitempty"`
+	ModelSource    *WindowModelSource `json:"model_source,omitempty"`
+	ContextWindow  *ContextWindow     `json:"context_window,omitempty"`
+	ID             string             `json:"id"`
+	Title          string             `json:"title"`
+	Agent          string             `json:"agent"`
+	State          string             `json:"state"`
+	Folder         string             `json:"folder"`
+	Model          string             `json:"model,omitempty"`
 	// RanModel is the model the worker's CLI reported at its last start
 	// (T-108); Model is the one the coordinator asked for.
 	RanModel        string `json:"ran_model,omitempty"`
@@ -751,7 +752,7 @@ func (s *Store) windowTaskRows(selection string, args ...any) ([]WindowTask, err
 	rows.Close()
 	out := make([]WindowTask, 0, len(tasks))
 	for _, t := range tasks {
-		w := WindowTask{RequestedAccess: t.RequestedAccess, OpenAIAPI: t.OpenAIHost() != "", AgentComputer: t.AgentHost(), TeamProject: t.TeamProject(), ID: t.ID, Title: t.Title, Agent: t.Provider, State: t.State, Folder: t.Folder, Model: t.Model, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, FinishedAt: t.FinishedAt, FailureReason: t.FailureReason, FailureReset: t.FailureReset, FullAccess: t.FullAccess}
+		w := WindowTask{RequestedAccess: t.RequestedAccess, OpenAIAPI: t.OpenAIHost() != "", OpenAIComputer: t.openAIComputer(), AgentComputer: t.AgentHost(), TeamProject: t.TeamProject(), ID: t.ID, Title: t.Title, Agent: t.Provider, State: t.State, Folder: t.Folder, Model: t.Model, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, FinishedAt: t.FinishedAt, FailureReason: t.FailureReason, FailureReset: t.FailureReset, FullAccess: t.FullAccess}
 		w.KeepOpen = t.archiveState == "" && t.SenderAgent == AudienceOwner
 		if t.SenderAgent == AudienceOwner {
 			if w.ChatCoordinator, err = s.windowChatCoordinator(t.ID); err != nil {
@@ -838,7 +839,7 @@ func (s *Store) taskFeedHeader(id string) (TaskFeed, Task, error) {
 	if err != nil {
 		return f, t, err
 	}
-	f.Task = WindowTask{RequestedAccess: t.RequestedAccess, OpenAIAPI: t.OpenAIHost() != "", AgentComputer: t.AgentHost(), TeamProject: t.TeamProject(), ID: t.ID, Title: t.Title, Agent: t.Provider, State: t.State, Folder: t.Folder, Model: t.Model, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, FinishedAt: t.FinishedAt, RanModel: t.RanModel, FullAccess: t.FullAccess}
+	f.Task = WindowTask{RequestedAccess: t.RequestedAccess, OpenAIAPI: t.OpenAIHost() != "", OpenAIComputer: t.openAIComputer(), AgentComputer: t.AgentHost(), TeamProject: t.TeamProject(), ID: t.ID, Title: t.Title, Agent: t.Provider, State: t.State, Folder: t.Folder, Model: t.Model, CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt, FinishedAt: t.FinishedAt, RanModel: t.RanModel, FullAccess: t.FullAccess}
 	f.Task.KeepOpen = t.archiveState == "" && t.SenderAgent == AudienceOwner
 	if t.SenderAgent == AudienceOwner {
 		if f.Task.ChatCoordinator, err = s.windowChatCoordinator(t.ID); err != nil {
@@ -871,6 +872,9 @@ func (s *Store) taskFeedHeader(id string) (TaskFeed, Task, error) {
 	}
 	if f.Task.Telemetry, err = s.TaskTelemetry(t.ID); err != nil {
 		return f, t, err
+	}
+	if f.Task.OpenAIAPI && f.Task.Telemetry != nil {
+		f.Task.Telemetry.UseAPIRequestSpeed()
 	}
 	if snapshot.Ordinal == 0 && f.Task.Telemetry != nil && f.Task.Telemetry.ContextCapacity > 0 {
 		f.Task.ContextWindow = &ContextWindow{

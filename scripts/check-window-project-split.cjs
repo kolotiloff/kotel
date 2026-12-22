@@ -156,10 +156,24 @@ if (require.main === module) (async()=>{
       const active=makeTask('working','game','codex','В работе',60,{keep_open:true});
       const old=makeTask('old','game','codex','Старая задача',59,{state:'done',keep_open:false,archived:true});
       const other=chats.slice(0,2).map(t=>({...t,id:'pc-'+t.id,remote:{id:'pc1',name:'ПК-1'}}));
-      const submissions=[];
+      // An old conversation still published by its origin can be archived
+      // in bulk. A saved read-only transcript cannot authorize an edit.
+      const shared=chats.slice(0,6).map((t,i)=>({...t,id:'shared-'+i,state:i?'done':'failed',
+        created_at:archiveDate(40+i),finished_at:archiveDate(39+i),edit:{title:0,archive:i}}));
+      const saved={...chats[0],id:'saved',created_at:archiveDate(50),finished_at:archiveDate(49)};
+      const submissions=[],remoteWrites=[];
       const page=await open([projects[0]],{width:1210,height:800},'dark',(url,p,req)=>{
         if(url.pathname==='/api/window'||url.pathname==='/api/project-activity'){
-          return {json:{...reply(url,p,[projects[0]]),tasks:[active,attention,old,...chats,...other]}};
+          return {json:{...reply(url,p,[projects[0]]),tasks:[active,attention,old,...chats,...other],
+            shared:[{peer:pc2.id,name:pc2.name,age:0,tasks:[saved,...shared],retained_tasks:{saved:false}}]}};
+        }
+        if(url.pathname==='/api/task-metadata-submit'){
+          const body=req.postDataJSON();
+          remoteWrites.push(body);
+          return {json:{ok:true,result:{state:'pending'}}};
+        }
+        if(url.pathname==='/api/task-metadata-notices'){
+          return {json:{ok:true,result:remoteWrites.map(body=>({...body,state:'pending'}))}};
         }
         if(url.pathname==='/api/task'){
           const task=[active,attention,...chats,...other].find(t=>t.id===url.searchParams.get('id'));
@@ -197,6 +211,16 @@ if (require.main === module) (async()=>{
       assert.match(await page.locator('#confirm-text').innerText(),/23 задачи/);
       await page.keyboard.press('Escape');
       assert.equal(submissions.length,0);
+      await card(page,pc2.id).locator('.am-machine-name').click({button:'right'});
+      await bulk.click();
+      assert.match(await page.locator('#confirm-text').innerText(),/6 задач/);
+      await page.locator('#confirm-go').click();
+      await page.locator('#confirm-dialog').waitFor({state:'hidden'});
+      assert.deepEqual(remoteWrites.map(r=>r.task).sort(),shared.map(t=>t.id).sort());
+      for(const {id,...body} of remoteWrites){
+        const t=shared.find(t=>t.id===body.task);
+        assert.deepEqual(body,{peer:pc2.id,task:t.id,action:'archive',finished_at:t.finished_at,version:t.edit.archive});
+      }
       await machine.locator('.am-machine-name').click({button:'right'});
       await bulk.click();
       await page.locator('#confirm-go').click();

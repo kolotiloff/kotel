@@ -213,11 +213,8 @@ func (b *Broker) handleTeamAI(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, peers)
 	case "poll":
 		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(modelHostPollTimeout))
-		ctx, cancel := context.WithTimeout(r.Context(), modelHostHTTPIdle)
-		defer cancel()
-		p, found := d.hub.waitForJob(ctx, id)
-		if !found {
-			w.WriteHeader(204)
+		p := b.pollJob(w, r, d.hub, id)
+		if p == nil {
 			return
 		}
 		if !b.activeMember(member) || !b.activeMember(p.job.FromPeer) {
@@ -349,19 +346,7 @@ func (b *Broker) handleNetworkAI(w http.ResponseWriter, r *http.Request) {
 	defer resp.Body.Close()
 	w.Header().Set("Content-Type", resp.Header.Get("Content-Type"))
 	w.WriteHeader(resp.StatusCode)
-	buf := make([]byte, 16384)
-	for {
-		n, err := resp.Body.Read(buf)
-		if n > 0 {
-			if _, e := w.Write(buf[:n]); e != nil {
-				return
-			}
-			_ = rc.Flush()
-		}
-		if err != nil {
-			return
-		}
-	}
+	ForwardModelBody(w, resp.Body)
 }
 
 type TeamChannel struct {

@@ -2,10 +2,10 @@
 
 ## Resume here
 
-- **Current stage** — [2 of 10, improve Kotel Harness](#2-improve-kotel-harness) on `fix/t-535-harness-boundaries`, stacked on [#422](https://github.com/kolotiloff/kotel/pull/422). Stage 1 passed its combined checks. Stages 3–5 have independent measurements.
-- **Next action** — Continue stage 2 from [T-535](reports/2026-12-20-t535-harness-boundaries.md). Check whether the worker catches a state transition error and preserves a correct first draft on new exercises. Alternate revisions, grade both drafts and separate inference failures from missed reviews. Correlate timeouts with server observations before changing defaults.
-- **Deferred checks** — Stage 2 speed and autonomous completion, supervised Windows file edits, direct CLI controls, paired network measurements and sustained idle recovery checks remain open. Keep Muse planning only. The owner deferred a new release and paid API testing.
-- **Last reconciled** — 20 December 2026 against `52859abb` and [1.0.47, build 348](https://github.com/kolotiloff/kotel/releases/tag/v1.0.47), `4db0823b`. The [Mac launch and catalog changes](reports/2026-12-19-t531-catalog-and-mac.md) are pending release.
+- **Current stage** — [combined verification](reports/2026-12-22-t461-candidate-audit.md#integrated-candidate) on `integration/t-461-t-519-t-537-t-538-t-539`. The [dictation](#9-desktop-dictation), [Dust](#7-dust-photo-generation), frozen Harness, API telemetry and archive changes are together at `935b9ef7`.
+- **Next action** — Check hosted results on the integration PR. The owner handles physical microphone acceptance. Keep the remaining roadmap paused. No release authorized.
+- **Deferred checks** — Physical timeouts, preservation of working fallback branches, stage 2 speed on difficult drafts, conditional delivery and reliable state correction, supervised Windows edits, paired traffic under load and sustained idle recovery checks remain open. Muse stays at planning. No release or paid API experiments.
+- **Last reconciled** — 22 December 2026 against [1.0.48, build 349](https://github.com/kolotiloff/kotel/releases/tag/v1.0.48).
 
 ## Start any stage
 
@@ -15,7 +15,7 @@ Read the project's [working rules](../AGENTS.md), [current handoff](HANDOFF.md),
 
 If the working branch lacks this file, read it from the latest main branch or, before integration, use `git show origin/docs/t-523-roadmap:docs/ROADMAP.md` after fetching the documentation branch. There is no need to switch branches to read the plan. All paths below are relative to the repository root unless they are Markdown links.
 
-**When asked to follow the roadmap without a number**, use this order.
+**Until the next update**, limit work to stages 9 and 7. After that update use this order for requests without a stage number.
 
 1. Check **Resume here** against the latest handoff, task records and actual revisions. Reconcile stale checkboxes with recorded evidence. Continue a partially completed step from its last verified result.
 2. Take the first unfinished step in priority order. If it needs a busy computer, an account or approval, record what would unblock it. Do the remaining independent work in that stage. If the entire stage is waiting, take the next available stage. Revisit deferred checks when the blocker clears.
@@ -31,9 +31,9 @@ A stage can start against the published baseline even when an earlier change is 
 | [4. Network and queues](#4-network-and-queues) | Local stress tests passed | Paired measurements on MacBook and PC-1 |
 | [5. Process safety and recovery](#5-process-safety-and-recovery) | Mac guard tested, recovery designed | Idle observation and disposable recovery targets |
 | [6. Cloud agents and statistics](#6-cloud-agents-and-statistics) | Adapter tests available | Each signed-in provider on its own host |
-| [7. Dust photo generation](#7-dust-photo-generation) | Text checked, photo flow simulated | Host with matching weights and projector |
-| [8. Benchmark accuracy](#8-benchmark-accuracy) | Scripted timeout cases covered | Live control on a free model host |
-| [9. Desktop dictation](#9-desktop-dictation) | Native Mac bridge only | Windows and Linux audio devices |
+| [7. Dust photo generation](#7-dust-photo-generation) | Text, one and four views verified | Host with matching weights and projector |
+| [8. Benchmark accuracy](#8-benchmark-accuracy) | [Eight live cases and 14 fixtures](reports/2026-12-20-t538-benchmark.md) verified | Repeat after relevant changes |
+| [9. Desktop dictation](#9-desktop-dictation) | Desktop bridge checked with synthetic audio | Windows and Linux audio devices |
 | [10. Audit and release](#10-audit-and-release) | Previous audit available | Clean upgrade targets for the release candidate |
 
 **Availability.** The owner cleared the personal computers for testing. Confirm the host is free before each run, preserve working sessions and keep test projects isolated. A missing machine or account leaves the affected check pending. Record the precise next action. Do not infer a pass from a simulation.
@@ -66,6 +66,8 @@ Open checks | exact next action, required hardware or permission
 
 > Run stage 2 of docs/ROADMAP.md only (T-510, T-493, T-500, T-501). Use fresh isolated projects on the Mac to diagnose redundant checks, then compare the original and changed worker. Preserve the grader and record quality, calls, time and token use.
 
+**T-538 in progress.** [Self-review and comparison protocol](reports/2026-12-20-t538-review.md) covers lost declarations, state changes, correct drafts and the long repair. D-578 separates [check discovery](reports/2026-12-20-t538-review.md#check-discovery) from successful execution.
+
 **T-529 in progress.** The [local comparison](reports/2026-12-19-t529-harness-checks.md) covers interrupted checks, a real defect, unchanged writes and both compaction controls. On the Mac the new worker passed two short contracts out of four. Keep the speed and dependent repair checks open.
 
 **T-532.** [Missing edit experiment](reports/2026-12-19-t532-edit-trial.md) with separate checks for the file, command and exact answer. Keep this experiment private to the test driver.
@@ -77,7 +79,37 @@ Open checks | exact next action, required hardware or permission
 - [x] Compare isolated newline feedback with the unchanged worker and trace an unwanted review turn on real file edits. See [T-533](reports/2026-12-19-t533-feedback.md).
 - [x] Reproduce a false self-check, a real defect, an interrupted child hidden by a successful wrapper and an unchanged write. Trace each extra model turn back to its cause.
 - [ ] Reduce repeated commands, redundant context and waiting. Retain evidence of failed or interrupted checks until a meaningful change or a valid result resolves it.
-- [ ] Run a long dependent repair without hints or a hidden 50-step cutoff. Exercise context compaction, retained requirements and completion. Try up to four extra correction turns only as a controlled experiment with new evidence.
+- [x] Compare [exact count](reports/2026-12-22-t538-exact-count.md) on 32 fixed review drafts and freeze the current implementation.
+- [x] Compare [compact review](reports/2026-12-22-t538-compact-review.md) on fixed review drafts, linked records and fresh tasks with all five adapters.
+- [x] Compare [signed terms](reports/2026-12-22-t538-signed-terms.md) on fixed review drafts, linked records and fresh tasks with all five adapters.
+- [x] Compare [entry cases](reports/2026-12-22-t538-entry-cases.md) on fixed review drafts, linked records and fresh tasks with all five adapters.
+- [x] Compare [early write protection](reports/2026-12-22-t538-early-write-guard.md) on repeated writes, changed dependencies and fresh tasks with all five adapters.
+- [x] Compare [file evidence and corrections](reports/2026-12-22-t538-file-evidence.md) on saved drafts, changed files and two fresh tasks on all five adapters.
+- [x] Compare [draft protection and timing](reports/2026-12-22-t538-review-progress.md) on clean and changed checkpoints, two long sessions and two new tasks on all five adapters.
+- [x] Compare [owner updates and review](reports/2026-12-22-t538-owner-update.md) on clean and changed checkpoints, a long session and two new tasks on all five adapters.
+- [x] Compare [first writes and transition checks](reports/2026-12-22-t538-first-write.md) using matched drafts, two new tasks on all five adapters and two long sessions with a correction.
+- [x] Compare [backtracking checks](reports/2026-12-22-t538-backtracking.md) against faulty and working drafts. Replay long review messages through both compaction paths and repeat all five adapters.
+- [x] Check [corrections and repeated runs](reports/2026-12-22-t538-corrections.md) on the same model. Separate improvements to the first write from later corrections and exact delivery.
+- [x] Check [optional steps and review reversals](reports/2026-12-22-t538-skips.md) using opposite tie rules. Grade the file between edits and separate the initial choice from later choices.
+- [x] Check [nested writes, incomplete results and first edit cost](reports/2026-12-22-t538-bindings.md) against working controls with an intentional local assignment.
+- [x] Compare [scope, opposite ordering rules and stream headers](reports/2026-12-22-t538-scope.md) with independent repairs, matched controls and conditional replies.
+- [x] Check [two new repairs and six matched controls](reports/2026-12-22-t538-dual.md) with delayed prerequisites, stack restoration, nested returns and identical rereads.
+- [x] Compare [time to the first tool and matched repairs](reports/2026-12-22-t538-read.md) with controls and intermediate edits.
+- [x] Check [guarded and unguarded continuations](reports/2026-12-22-t538-guards.md#matched-reviews) on six faults and six controls. Reconstruct intermediate writes and grade newly failing cases.
+- [x] Separate [opening and review effects](reports/2026-12-22-t538-opening.md#matched-reviews) on six faults and five controls. Reconstruct intermediate writes and grade newly failing cases.
+- [x] Check [terminal states and tie order](reports/2026-12-22-t538-terminal.md#matched-reviews) with required and optional actions, three correct files and per-input regression counts.
+- [x] Compare [flag choices and guarded clocks](reports/2026-12-22-t538-ties.md#matched-reviews) on four errors and three working controls with the previous and experimental reviews. Separate time spent on repeated reads from actual repairs.
+- [x] Trace [initial rows, returned sequences and equal-score branches](reports/2026-12-22-t538-boundary.md#same-saved-drafts) against correct files, including one identical file with a different required result.
+- [x] Compare [eight faults and six correct files](reports/2026-12-22-t538-readback.md#matched-reviews) and test reuse of visible edits after a complete read.
+- [x] Measure [focused reviews](reports/2026-12-22-t538-focus.md#previous-vs-final) on six faults and six working controls. Record extra repeats separately.
+- [x] Test [immutable state and cached failures](reports/2026-12-22-t538-sequence.md#matched-reviews) on fixed drafts and working controls. Track edits and exact replies independently.
+- [x] Recheck [suffix positions and repeated admissions](reports/2026-12-22-t538-transitions.md#matched-drafts) against the previous branch. Compare calls, edits and costs on both correct and faulty inputs.
+- [x] Trace repeated admission and completed entries on [the same saved code](reports/2026-12-21-t538-logic.md#retained-items-and-repeated-admission). Keep the two rounds separate. The filter reminder helped in the pilot and lost two repairs on confirmation.
+- [x] Replay correct and faulty drafts in both languages and separate incorrect success from extra commentary. [Delivery and timing](reports/2026-12-21-t538-replies.md#matched-review-controls) include two blocked tasks and four harder saved drafts.
+- [x] Capture the [draft and final files](reports/2026-12-20-t538-review.md#ring-and-leases) on unseen ring and renewal tasks. Distinguish repaired code from delivery. Reproduce [forwarded test flags](reports/2026-12-20-t538-review.md#forwarded-test-flags) that only enumerate tests.
+- [x] Run a long dependent repair without hints or a hidden 50-step cutoff. [T-538](reports/2026-12-20-t538-review.md#linked-records) finished all 55 records in 60 steps at normal context.
+- [x] Verify completion after compaction with the revised summary. [Cedar](reports/2026-12-20-t538-review.md#completion-after-compaction) delivered exactly with 55/55 after four compactions. Only one of four revised runs met the contract.
+- [ ] Improve reliability after compaction. Separate transport stalls from lost context and wrong final replies. Try up to four extra correction turns only as a controlled experiment with new evidence.
 - [x] Alternate baseline and candidate on fresh held-out tasks. Record pass counts, time to first token, end-to-end time, calls, steps, input, cached input and output. Keep failures in the results.
 
 **Done when** a reproducible comparison shows fewer unnecessary turns or lower elapsed time with all previously correct cases intact, genuine defects caught and no new loops. Record any gap to the fastest correct reference. A Mac result establishes the local result only.
@@ -86,12 +118,30 @@ Open checks | exact next action, required hardware or permission
 
 > Run stage 3 of docs/ROADMAP.md only (T-492, T-493, T-509, T-510, T-515). Prepare an identical five-harness comparison on fresh tasks. Run Qwen 4 through NInfer on PC-1 only when it is free for tests. Compare each task with its fastest correct result.
 
+**T-538.** [Five tasks on the same model](reports/2026-12-20-t538-review.md#five-way-outcome) yielded three full Kotel contracts. It led reservations and scheduling, trailed the fastest battery repair by 15.662 seconds and missed cycle and traffic accounting.
+
+**T-538 follow-up.** [Four more exercises](reports/2026-12-20-t538-review.md#additional-project-trials) cover Unicode paths, an intentional nonzero exit, ledger reconciliation and offline mesh re-imports. The [long repair](reports/2026-12-20-t538-review.md#full-context-comparison) improved from 44 to 52 correct records after review. Two other harnesses passed all 55 within the restrictions. The [additional timing](reports/2026-12-20-t538-review.md#additional-project-timing) reconciles 20 more token totals. Use filesystem isolation for future shell trials. Keep numeric exit, attachment and reopened UI evidence separate.
+
+**T-538 read timing.** [Direct and integrated calls](reports/2026-12-20-t538-review.md#direct-read-controls) recovered the right value in 32/32 attempts. The required read tool appeared in 24. Cache order affected the slow pairs. The [64 isolated reads](reports/2026-12-20-t538-review.md#fresh-and-reused-server-controls) all found the marker, with 48 tool-compliant reads and one timing exceedance among 32 pairs. Paired network delivery remains open.
+
 **T-530 in progress.** Seven private exercises passed positive and negative controls, including two Blender 5.3.0 mesh imports. The [live pilots](reports/2026-12-19-t530-harness-trials.md) cover a Windows command and Mac workspaces with Windows inference. A full native comparison needs a separate disposable Windows project.
 
 **T-532.** [Trace replay](reports/2026-12-19-t532-harness-replay.md) separates file grades, exact commands and exit evidence. Verify supervised tool availability before further comparisons.
 
 **Start here.** Use [Windows controls](reports/2026-12-15-t509-windows-harnesses.md), [adapter checks](reports/2026-12-16-t515-adapters.md) and the [comparison criteria](TASKS.md#t-492-through-t-494-acceptance-criteria). Prepare clean workspaces and independent graders on the Mac. Record the actual installed versions, model, context, tools, permissions and cache state before a trial.
 
+- [x] Compare [five adapters on Passes and Freight](reports/2026-12-22-t538-guards.md#independent-runs) and grade intermediate native versions.
+- [x] Run [five adapters on Loads and Tolls](reports/2026-12-22-t538-opening.md#independent-runs) with a separate build changing only the first instruction.
+- [x] Compare [five adapters and the shorter review](reports/2026-12-22-t538-terminal.md#independent-runs) on a required and an optional action. Record time before reading and during review separately.
+- [x] Run [five adapters on Groups and Stops](reports/2026-12-22-t538-ties.md#independent-runs) and count the extended cases in the result.
+- [x] Run [five adapters on Jump and Stops](reports/2026-12-22-t538-boundary.md#independent-runs) and grade small binary inputs separately.
+- [x] Run [five adapters on Gates, Jump, Stride and Weave](reports/2026-12-22-t538-readback.md#same-model-comparison) on one model. Keep discovery failures and incomplete attempts visible.
+- [x] Compare [five adapters on Stride](reports/2026-12-22-t538-focus.md#follow-up) and measure [time before the first read](reports/2026-12-22-t538-focus.md#where-the-time-went) on the same model.
+- [x] Repeat [Merge and Gates](reports/2026-12-22-t538-sequence.md#repeated-autonomous-comparison) on the same model with all five adapters. Check short sequences with an independent, exhaustive oracle.
+- [x] Give five adapters [new interleaving and gate tasks](reports/2026-12-22-t538-transitions.md#autonomous-runs) with independent grading, fixed tool rules and reversed ordering.
+- [x] Compare five workers on [route reconstruction and scheduling](reports/2026-12-21-t538-logic.md#autonomous-comparison-before-narrowing) with the same model. Keep the final repeat and earlier candidates separate.
+- [x] Compare five workers on [segments and dispatch](reports/2026-12-21-t538-replies.md#two-new-tasks) using one remote model. Grade 120 inputs and six larger probes per task. Keep the second Kotel pass separate.
+- [x] Compare five adapters and the separate release on [ring and leases](reports/2026-12-20-t538-review.md#ring-and-leases) with filesystem isolation. Preserve preflight failures, grade replies separately and check the effect of the individual corrections.
 - [x] Repeat the three exercises on the same model with fresh copies and report each file grade, observed shell use and delivery separately in [T-535](reports/2026-12-20-t535-harness-boundaries.md).
 - [x] Compare the five on cycle optimization, a three-module repair and preemptive scheduling with the same remote model. Keep incomplete runs, independent scores and command restrictions visible in [T-534](reports/2026-12-20-t534-harness-review.md).
 - [x] Compare a command and a function in supervised Windows tasks, then grade one-file and two-file repairs on the Mac with the same Windows model. [T-533](reports/2026-12-19-t533-comparison.md) separates file correctness and answer format.
@@ -105,6 +155,8 @@ Open checks | exact next action, required hardware or permission
 ## 4. Network and queues
 
 > Run stage 4 of docs/ROADMAP.md only (T-497, T-498). Reproduce queue delays and HTTP 502 failures in isolation. Measure paired traffic when both machines are free. Implement and test resumable attachments without blocking control messages.
+
+**T-538.** [Control traffic during bulk transfer](reports/2026-12-20-t538-queues.md) recovered all 12 synthetic control messages on a public-mode loopback listener. [Cancelled polls](reports/2026-12-20-t538-queues.md#cancelled-model-polls) could also consume undelivered jobs. [Client traces](reports/2026-12-20-t538-queues.md#client-trace-during-review) reconciled 49 generation requests. A further 45 requests included one timeout before any response. D-579 covers [stream interruption](reports/2026-12-20-t538-queues.md#stream-interruption-after-dispatch) after an attached reply. Physical attribution and paired operation checks remain open.
 
 **T-532.** [Queue diagnostic](reports/2026-12-19-t532-queues.md) records the loopback cases and a repeatable fault injection. Paired load and the original physical 502 are open.
 
@@ -122,6 +174,8 @@ Open checks | exact next action, required hardware or permission
 
 > Run stage 5 of docs/ROADMAP.md only (T-513, T-499). Inspect process ownership and idle CPU read-only. Reproduce leaks and exercise a separately enrolled recovery helper on disposable targets. Protect active work and record recovery evidence.
 
+**T-538.** [Three isolated Mac guard runs](reports/2026-12-20-t538-fixtures.md#stage-5) passed. A [two-hour Mac observation](reports/2026-12-20-t538-fixtures.md#two-hours-on-the-installed-mac) found the same window and guard in 121 samples under load. Keep the multi-platform idle and failed upgrade checks open.
+
 **T-532.** [Mac observation](reports/2026-12-19-t531-catalog-and-mac.md#t-532--short-process-observation-for-stage-5) covers three minutes with active remote work. Remaining platforms and independent recovery tests are open.
 
 **Start here.** Use the [recovery design and scenarios](reports/2026-12-14-t499-recovery.md), `scripts/check-window-guard.py`, `internal/platform`, `internal/supervisor` and `internal/selfupdate`. Short Mac guard checks passed. Sustained idle behavior and independent recovery are still open.
@@ -137,6 +191,8 @@ Open checks | exact next action, required hardware or permission
 
 > Run stage 6 of docs/ROADMAP.md only (T-480, T-506, T-507, T-521). Verify usage, speed, context, quotas, tool events and same-agent continuation for each available provider. Use its authorized host. Preserve the current cloud access policy.
 
+**T-538.** [Counter matrix](reports/2026-12-20-t538-fixtures.md#stage-6) covers fixture events. Live account checks remain open.
+
 **Start here.** Review [measurement boundaries](reports/2026-12-17-t510-overnight.md#measurement-boundaries), [task semantics](TASK_MODEL.md), D-491 and D-544 in [DECISIONS.md](DECISIONS.md), and [#411](https://github.com/kolotiloff/kotel/pull/411) for the optional continuation model. Inspect `internal/supervisor/cloud_telemetry.go`, `internal/core/agent_limits.go` and `internal/cloudaccess/policy.go`.
 
 - [ ] Build a matrix for Codex, Antigravity, Grok Build and Claude Code. Use fixture events first and fresh isolated turns for available signed-in accounts. Label any unavailable account and the reason.
@@ -150,12 +206,14 @@ Open checks | exact next action, required hardware or permission
 
 > Run stage 7 of docs/ROADMAP.md only (T-519). Verify Dust v1 9B with text and with one to four views of a single object. Confirm the projector on the model host, compare direct and Kotel requests and report Sand3D validation. Leave a busy host running.
 
+**T-538.** [Photo input checks](reports/2026-12-20-t538-fixtures.md#stage-7) cover the scripted path. Live [Dust photo input](reports/2026-12-22-t519-dust-photos.md) passed. A [real photograph](reports/2026-12-22-t519-dust-photos.md#real-photograph) gave matching programs, with material errors. Exact host projector file identity remains open.
+
 **Start here.** Text generation passed a paired check in the [1.0.44 integration](https://github.com/kolotiloff/kotel/pull/410). Photos were simulated. Read D-542, D-543 and D-553 in [DECISIONS.md](DECISIONS.md). Inspect `internal/localagent/dust.go`, `internal/localagent/dust_images.go` and `internal/supervisor/sand3d_compat_test.go`.
 
 - [ ] Verify model identification by technical ID and the executor's photo support. Confirm that a matching nonempty mmproj is actually loaded. If the host is busy, use fixture checks and record the pending fresh launch.
-- [ ] Run a text-only baseline and separate photo-only requests with one and four ordered views of one object. Cover two and three views in fixtures. Compare image count, ordering and request format with the direct endpoint.
-- [ ] Verify the fixed system message, isolated turn and absence of agent tools. Test missing projector, fifth image, caption, oversized input, older executor and an interrupted request. Confirm a clear result without silent resubmission.
-- [ ] Validate returned Sand3D as data. Document a possible isolated Blender import and export workflow for later review. Keep generated code execution outside this test.
+- [x] Run a text-only baseline and separate photo-only requests with one and four ordered views of one object. Cover two and three views in fixtures. Compare image count, ordering and request format with the direct endpoint.
+- [x] Verify the fixed system message, isolated turn and absence of agent tools. Test missing projector, fifth image, caption, oversized input, older executor and an interrupted request. Confirm a clear result without silent resubmission.
+- [x] Validate returned Sand3D as data. Document a possible isolated Blender import and export workflow for later review. Keep generated code execution outside this test.
 
 **Done when** text, one-view and four-view live trials produce valid Sand3D through the intended route, invalid inputs fail clearly and the report identifies the engine, model, projector and executor version.
 
@@ -165,10 +223,12 @@ Open checks | exact next action, required hardware or permission
 
 **Start here.** Read [the grading and timing contract](BENCHMARKS.md) and [the recovery results](reports/2026-12-17-t510-overnight.md#recovery-checks-t-494-t-513). Inspect `internal/localagent/benchmark.go`, `internal/benchmarks` and `scripts/check-window-benchmarks.cjs`. Earlier tests reproduced a 240-second stream timeout and a malformed parallel-call submission.
 
-- [ ] Replay a correct answer, incorrect answer, malformed JSON, absent file, late file, model stream timeout and provider deadline. Record which layer stopped the attempt and whether scoring applies.
-- [ ] Check the required file call, actual submission, validation, ranking and attribution to model, harness, engine or infrastructure. Keep original cases and grader inputs for comparison.
-- [ ] Reopen the store and reconcile each attempt, suite and run with its status, time, steps and tokens. Verify compact and expanded history.
-- [ ] Run the short Qwen 3 GSM8K and BFCL control from [T-494](TASKS.md#t-492-through-t-494-acceptance-criteria). Then compare fresh Qwen 4 cases on the selected harness revision. For an independent start, record the baseline and the pending rerun after harness changes.
+**T-538.** [Fourteen scripted BFCL attempts](reports/2026-12-20-t538-benchmark.md) cover the first three checks with separate worker and UI fixtures. [Eight live controls](reports/2026-12-20-t538-benchmark.md#live-controls) passed submission and history reconciliation, including one correctly scored malformed file. The earlier stream timeout remains unexplained.
+
+- [x] Replay a correct answer, incorrect answer, malformed JSON, absent file, late file, model stream timeout and provider deadline. Record which layer stopped the attempt and whether scoring applies.
+- [x] Check the required file call, actual submission, validation, ranking and attribution to model, harness, engine or infrastructure. Keep original cases and grader inputs for comparison.
+- [x] Reopen the store and reconcile each attempt, suite and run with its status, time, steps and tokens. Verify compact and expanded history.
+- [x] Run the short Qwen 3 GSM8K and BFCL control from [T-494](TASKS.md#t-492-through-t-494-acceptance-criteria). Then compare fresh Qwen 4 cases on the selected harness revision. For an independent start, record the baseline and the pending rerun after harness changes.
 
 **Done when** every fixture receives the expected score or unscored reason, results survive reopening and live outcomes have a traceable submission or failure. Keep unresolved timeouts visible.
 
@@ -176,12 +236,17 @@ Open checks | exact next action, required hardware or permission
 
 > Run stage 9 of docs/ROADMAP.md only (T-461). Implement local dictation on Windows and Linux from microphone permission to insertion in the composer. Test cancellation, offline recognition and the existing Mac path. List the native devices actually tested.
 
-**Start here.** The reference flow is in `desktop/macos/Dictation.swift` and `internal/localui/assets/app.js` under `composerDictation`. The released desktop bridge is Mac-specific. Inspect [the Windows and Linux notes](WINDOWS_LINUX.md) and `scripts/check-window-dictation.cjs`. Check the current update icon behavior in [#412](https://github.com/kolotiloff/kotel/pull/412) before accepting a test expectation.
+**Start here.** The reference flow is in `desktop/macos/Dictation.swift` and `internal/localui/assets/app.js` under `composerDictation`. The published bridge is Mac-specific. The current branch adds [desktop dictation](reports/2026-12-22-t461-desktop-dictation.md). Inspect [the Windows and Linux notes](WINDOWS_LINUX.md) and `scripts/check-window-dictation.cjs`. Check the current update icon behavior in [#412](https://github.com/kolotiloff/kotel/pull/412) before accepting a test expectation.
 
-- [ ] Trace microphone capabilities and permissions on both systems. Implement recording, stop and cancel through the desktop integration and local recognition through the backend. Keep audio local.
-- [ ] Reuse the model settings for download, progress, cancel, removal and offline readiness. Cover a missing model, no microphone, blocked permission and recognition failure.
-- [ ] Insert recognized text once at the cursor without submitting the draft. Check existing text, selection, repeated start, cancel, switching tasks and release of the audio device.
-- [ ] Run the browser dictation and speech race checks. On Windows and Linux, dictate a short Russian phrase into a test draft, repeat offline after installation and verify cancellation. Recheck Mac behavior.
+**T-538.** [The composer fixture](reports/2026-12-20-t538-fixtures.md#stage-9) covers late recording events, duplicate results and selection replacement on both browser engines. Device acceptance remains open.
+
+- [x] Trace microphone capabilities and permissions on both systems. Implement recording, stop and cancel through the desktop integration and local recognition through the backend. Keep audio local.
+- [x] Reuse the model settings for download, progress, cancel, removal and offline readiness. Cover a missing model, no microphone, blocked permission and recognition failure.
+- [x] Insert recognized text once at the cursor without submitting the draft. Check existing text, selection, repeated start, cancel, switching tasks and release of the audio device.
+- [x] Run the browser dictation and speech race checks.
+- [x] Check the Windows ARM64 ClangCL build and the desktop packages in [#427](https://github.com/kolotiloff/kotel/pull/427).
+- [x] Verify Russian speech from a virtual input with the local recognizer on Windows and Linux, including cancellation and draft preservation.
+- [ ] Owner device check. On Windows and Linux, dictate a short Russian phrase into a test draft, repeat offline after installation and verify cancellation. Recheck Mac behavior.
 
 **Done when** a native recording on each target produces editable text, cancellation leaves the draft intact, recording resources are released and Mac regression checks pass. A browser simulation alone leaves native acceptance open.
 
@@ -191,7 +256,9 @@ Open checks | exact next action, required hardware or permission
 
 **Start here.** Use the [previous audit](reports/2026-12-17-t518-release-audit.md), [update procedure](UPDATES.md) and [published baseline](https://github.com/kolotiloff/kotel/releases/tag/v1.0.44). If launched independently, audit the chosen revision and name exactly which stage results are included, missing or deferred.
 
-- [ ] Compare the candidate with the latest published tag. Review adapter boundaries, duplication, task and process ownership, permissions, network recovery and idle resource use. Score each area out of ten with evidence and the remaining risk.
+**T-538.** [Candidate review through 6647dc64](reports/2026-12-21-t538-audit.md) records the release boundary and scores. The [candidate audit](reports/2026-12-22-t461-candidate-audit.md) covers the later desktop and standalone changes. Reconcile the final revision and pending checks before closing this stage.
+
+- [x] Compare the candidate with the latest published tag. Review adapter boundaries, duplication, task and process ownership, permissions, network recovery and idle resource use. Score each area out of ten with evidence and the remaining risk.
 - [ ] Check visible Kotel and NInfer names on new and upgraded profiles. Preserve existing registrations, shortcuts, configuration and migration compatibility. Verify light and dark themes, narrow windows, history and progress.
 - [ ] Run `bash scripts/check.sh`, `bash scripts/check-builds.sh` and `bash scripts/check-window.sh`. Check the hosted results for the exact candidate. Verify profile preservation, recovery and the signed upgrade paths on disposable targets.
 - [ ] With release approval, verify the exact revision, version and build, review the signed draft, publish the tested assets and check all five public manifests. Record the tag, build, workflow and remaining live acceptance. Without approval, stop at a reviewable candidate.

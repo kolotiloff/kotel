@@ -2,6 +2,7 @@ package localagent
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"image"
@@ -143,5 +144,38 @@ func TestDustMissingProjector(t *testing.T) {
 	opts := RunOptions{Snapshot: NewTaskSnapshot(AgentConfig{}, EndpointConfig{Model: dustTestID, BaseURL: srv.URL}), Sink: &dustPhotoSink{files: [][]byte{dustFixture(t, 32, 32, 1)}}}
 	if r, err := Run(t.Context(), opts); err == nil || !strings.Contains(err.Error(), "подключите совместимый mmproj") || r.Completed || r.Steps != 1 {
 		t.Fatalf("missing projector %+v %v", r, err)
+	}
+}
+
+type interruptedDustClient struct {
+	scriptedClient
+	cancel context.CancelFunc
+}
+
+func (c *interruptedDustClient) StreamChat(ctx context.Context, req ChatRequest, cb StreamCallbacks) (ChatResult, error) {
+	turn, err := c.scriptedClient.StreamChat(ctx, req, cb)
+	c.cancel()
+	return turn, err
+}
+
+func TestDustInterruptedPhotoTurn(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	c := &interruptedDustClient{cancel: cancel}
+	c.turns = []ChatResult{{Text: "partial program", Usage: UsageMetrics{PromptTokens: 75, CompletionTokens: 2}}}
+	s := &dustPhotoSink{files: [][]byte{dustFixture(t, 32, 32, 1)}}
+	opts := RunOptions{Client: c, Snapshot: NewTaskSnapshot(AgentConfig{}, EndpointConfig{Model: dustTestID}), Sink: s}
+	r, err := Run(ctx, opts)
+	if err == nil || r.Failure != "cancelled" || r.Completed || r.FinalText != "" || s.reported != "" || len(c.calls) != 1 || r.Usage.CompletionTokens != 2 {
+		t.Fatalf("interrupted photo, calls=%d report=%q result=%+v err=%v", len(c.calls), s.reported, r, err)
+	}
+}
+
+func TestDustOversizedPhoto(t *testing.T) {
+	c := &scriptedClient{}
+	s := &dustPhotoSink{files: [][]byte{dustFixture(t, 16385, 1, 1)}}
+	r, err := Run(t.Context(), RunOptions{Client: c, Snapshot: NewTaskSnapshot(AgentConfig{}, EndpointConfig{Model: dustTestID}), Sink: s})
+	if err == nil || !strings.Contains(err.Error(), "Слишком большое") || len(c.calls) != 0 || r.Completed || s.reported != "" {
+		t.Fatalf("oversized photo, calls=%d result=%+v err=%v", len(c.calls), r, err)
 	}
 }

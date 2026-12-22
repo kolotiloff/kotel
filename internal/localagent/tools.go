@@ -2,6 +2,7 @@ package localagent
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -41,6 +42,8 @@ type ToolOutcome struct {
 	IsError    bool
 	Terminal   bool   // true after report, ask or ask_owner
 	unchanged  bool   // A successful write found the requested bytes already on disk.
+	fullRead   string // Complete local read for exact comparison with a visible write.
+	reviewHint string // Local review guidance for the latest saved code.
 	reportText string // Set only after the sink accepts a report.
 	Summary    string
 	Detail     string // Bounded activity metadata only, never tool output.
@@ -81,6 +84,10 @@ type Toolbox struct {
 	allowReportAnswer bool // Also offer a text-only report to coordinator workers.
 	dataset           bool
 	readFiles         map[string]bool
+	savedDrafts       map[string]*reviewRead // Last bytes written by file tools, keyed by resolved path.
+	reviewFiles       map[string]*reviewRead // Current evidence for each protected draft.
+	requestedCalls    map[string]bool
+	declarations      map[string][]string
 	onProgress        func(string)
 	steerPending      func() bool
 }
@@ -479,7 +486,8 @@ func (t *Toolbox) execReadFile(raw string) ToolOutcome {
 	if err != nil {
 		return ToolOutcome{Output: err.Error(), IsError: true}
 	}
-	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+	content := string(data)
+	lines := strings.Split(strings.TrimSuffix(content, "\n"), "\n")
 	total := len(lines)
 	start := in.StartLine
 	if start < 1 {
@@ -499,6 +507,16 @@ func (t *Toolbox) execReadFile(raw string) ToolOutcome {
 		end = total
 	}
 	t.readFiles[target] = true
+	if prior, draft := t.reviewFiles[target]; draft {
+		// A range refreshes evidence for targeted edits only. Keep an earlier
+		// full read valid only while the whole file is still identical.
+		current := fingerprint(data)
+		current.full = start == 1 && end == total || prior != nil && prior.full && prior.digest == current.digest
+		t.reviewFiles[target] = current
+	}
+	if len(t.requestedCalls) > 0 {
+		t.rememberDeclarations(target, content)
+	}
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "Showing lines %d-%d of %d (%s):\n", start, end, total, filepath.ToSlash(in.Path))
@@ -506,12 +524,15 @@ func (t *Toolbox) execReadFile(raw string) ToolOutcome {
 		fmt.Fprintf(&b, "%d: %s\n", i, lines[i-1])
 	}
 	n := total
+	var fullRead string
 	if len(data) == 0 {
 		n = 0
 	} else if start > 1 || end < n {
 		b.WriteString("Partial read. Check the remaining lines before concluding that text is missing.\n")
+	} else if len(content) > 512 && len(content) <= 64<<10 {
+		fullRead = content
 	}
-	return ToolOutcome{Output: b.String(), Summary: fmt.Sprintf("read_file %s (%d-%d)", in.Path, start, end),
+	return ToolOutcome{fullRead: fullRead, Output: b.String(), Summary: fmt.Sprintf("read_file %s (%d-%d)", in.Path, start, end),
 		Detail: fmt.Sprintf("local:read:%d:%d:%d", min(start, n), min(end, n), n)}
 }
 
@@ -538,6 +559,9 @@ func (t *Toolbox) execEditFile(raw string) ToolOutcome {
 	if err != nil {
 		return ToolOutcome{Output: err.Error(), IsError: true}
 	}
+	if prior := t.reviewFiles[target]; prior != nil && (int64(len(data)) != prior.size || sha256.Sum256(data) != prior.digest) {
+		return ToolOutcome{IsError: true, Output: "No change made. The draft changed. Re-read the relevant lines with read_file before editing and preserve other edits."}
+	}
 	content := string(data)
 	count := strings.Count(content, in.Target)
 	if count == 0 {
@@ -556,10 +580,12 @@ func (t *Toolbox) execEditFile(raw string) ToolOutcome {
 		return ToolOutcome{IsError: true, Output: "No change made. The replacement is identical to the target. Check the requested change and read the relevant lines before retrying."}
 	}
 	updated := strings.Replace(content, in.Target, *in.Replacement, 1)
-	if err := os.WriteFile(target, []byte(updated), 0o644); err != nil {
+	saved := []byte(updated)
+	if err := os.WriteFile(target, saved, 0o644); err != nil {
 		return ToolOutcome{Output: err.Error(), IsError: true}
 	}
-	return ToolOutcome{Output: fmt.Sprintf("updated %s", filepath.ToSlash(in.Path)), Summary: "edit_file " + in.Path, Detail: fmt.Sprintf("local:edit:%d:%d", len(data), len(updated))}
+	t.rememberDraft(target, saved)
+	return ToolOutcome{Output: fmt.Sprintf("updated %s", filepath.ToSlash(in.Path)) + t.reviewDeclarations(target, updated), reviewHint: editReview(in.Path, updated), Summary: "edit_file " + in.Path, Detail: fmt.Sprintf("local:edit:%d:%d", len(data), len(updated))}
 }
 
 type writeFileInput struct {
@@ -567,20 +593,99 @@ type writeFileInput struct {
 	Content *string `json:"content"`
 }
 
-// Check the current file rather than trusting a previous tool call. A command
-// or another editor may have changed it. Bound the read even if the file grows.
-func sameFileContent(path, content string) bool {
+type reviewRead struct {
+	size   int64
+	digest [sha256.Size]byte
+	full   bool // Whole-file replacement requires a full read during review.
+}
+
+func fingerprint(data []byte) *reviewRead {
+	return &reviewRead{size: int64(len(data)), digest: sha256.Sum256(data)}
+}
+
+func (t *Toolbox) rememberDraft(target string, data []byte) {
+	if t.savedDrafts == nil {
+		return
+	}
+	current := fingerprint(data)
+	t.savedDrafts[target] = current
+	if _, protected := t.reviewFiles[target]; protected {
+		t.reviewFiles[target] = current
+	}
+}
+
+// changedDrafts gives the reviewer a place to start when the saved bytes
+// have changed. This is a bounded observation, never permission to edit.
+// Only compare small, regular files inside the workspace, even in full access.
+func (t *Toolbox) changedDrafts() []string {
+	const maxDrafts = 64
+	if len(t.reviewFiles) < 2 || len(t.reviewFiles) > maxDrafts {
+		return nil
+	}
+	workspace, err := filepath.Abs(t.Workspace)
+	if err != nil {
+		return nil
+	}
+	root, err := os.OpenRoot(workspace)
+	if err != nil {
+		return nil
+	}
+	defer root.Close()
+	var changed []string
+	for path, prior := range t.reviewFiles {
+		if prior == nil || prior.size > 16<<10 {
+			continue
+		}
+		rel, err := filepath.Rel(workspace, path)
+		if err != nil || !filepath.IsLocal(rel) {
+			continue
+		}
+		info, err := root.Lstat(rel)
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		if info.Size() == prior.size {
+			f, err := root.Open(rel)
+			if err != nil {
+				continue
+			}
+			data, err := io.ReadAll(io.LimitReader(f, prior.size+1))
+			f.Close()
+			if err != nil || sha256.Sum256(data) == prior.digest {
+				continue
+			}
+		}
+		changed = append(changed, strconv.Quote(filepath.ToSlash(rel)))
+	}
+	slices.Sort(changed)
+	return changed
+}
+
+// Check both the proposed content and the last full review read in one
+// bounded pass. File size and modification time alone cannot detect an
+// intervening edit. A no-op needs no permission to overwrite the draft.
+func checkWrite(path, content string, prior *reviewRead) (unchanged, current bool) {
 	info, err := os.Stat(path)
-	if err != nil || !info.Mode().IsRegular() || info.Size() != int64(len(content)) {
-		return false
+	if err != nil || !info.Mode().IsRegular() {
+		return false, false
+	}
+	size := info.Size()
+	if size != int64(len(content)) && (prior == nil || size != prior.size) {
+		return false, false
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		return false
+		return false, false
 	}
 	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, info.Size()+1))
-	return err == nil && string(data) == content
+	data, err := io.ReadAll(io.LimitReader(f, size+1))
+	if err != nil || int64(len(data)) != size {
+		return false, false
+	}
+	if string(data) == content {
+		return true, false
+	}
+	return false, prior != nil && size == prior.size && sha256.Sum256(data) == prior.digest
 }
 
 func (t *Toolbox) execWriteFile(raw string) ToolOutcome {
@@ -592,18 +697,39 @@ func (t *Toolbox) execWriteFile(raw string) ToolOutcome {
 	if err != nil {
 		return ToolOutcome{Output: err.Error(), IsError: true}
 	}
-	if !t.dataset && sameFileContent(target, *in.Content) {
-		t.readFiles[target] = true
-		return ToolOutcome{unchanged: true, Output: fmt.Sprintf("%s is unchanged. The requested content is already present. Use the previous checks or address any failures.", filepath.ToSlash(in.Path)), Summary: "write_file " + in.Path}
+	if !t.dataset {
+		prior, draft := t.reviewFiles[target]
+		unchanged, current := checkWrite(target, *in.Content, prior)
+		if unchanged {
+			t.readFiles[target] = true
+			t.rememberDeclarations(target, *in.Content)
+			return ToolOutcome{unchanged: true, Output: fmt.Sprintf("%s is unchanged. The requested content is already present. Use the previous checks or address any failures.", filepath.ToSlash(in.Path)), Summary: "write_file " + in.Path}
+		}
+		if draft && (prior == nil || !prior.full || !current) {
+			if prior != nil && !current {
+				return ToolOutcome{IsError: true, Output: "No change made. The draft changed or is unavailable. Re-read it with read_file before replacing it and preserve other edits."}
+			}
+			return ToolOutcome{IsError: true, Output: "No change made. Keep the saved draft unless you found a concrete error. Use edit_file for the smallest correction. Before replacing the whole file, read it in full with read_file."}
+		}
 	}
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		return ToolOutcome{Output: err.Error(), IsError: true}
 	}
-	if err := os.WriteFile(target, []byte(*in.Content), 0o644); err != nil {
+	saved := []byte(*in.Content)
+	if err := os.WriteFile(target, saved, 0o644); err != nil {
 		return ToolOutcome{Output: err.Error(), IsError: true}
 	}
+	t.rememberDraft(target, saved)
+	// The next turn can already discard a working draft before the first
+	// proposed answer. Require the same evidence as during final review.
+	if t.savedDrafts != nil {
+		if t.reviewFiles == nil {
+			t.reviewFiles = make(map[string]*reviewRead)
+		}
+		t.reviewFiles[target] = t.savedDrafts[target]
+	}
 	t.readFiles[target] = true
-	return ToolOutcome{Output: fmt.Sprintf("wrote %d bytes to %s", len(*in.Content), filepath.ToSlash(in.Path)), Summary: "write_file " + in.Path, Detail: fmt.Sprintf("local:write:%d", len(*in.Content))}
+	return ToolOutcome{Output: fmt.Sprintf("wrote %d bytes to %s", len(*in.Content), filepath.ToSlash(in.Path)) + t.reviewDeclarations(target, *in.Content), reviewHint: editReview(in.Path, *in.Content), Summary: "write_file " + in.Path, Detail: fmt.Sprintf("local:write:%d", len(*in.Content))}
 }
 
 type commandInput struct {

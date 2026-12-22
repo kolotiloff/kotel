@@ -91,7 +91,7 @@ func TestTeamInferenceIsolation(t *testing.T) {
 		t.Fatal("queue refused test job")
 	}
 	expect(call("caller", caller, "reply", nil), 410)
-	if popped, ok := b.teamAI.hub.dequeue(source); !ok || popped != pending {
+	if popped, ok := b.teamAI.hub.dequeue(ctx, source); !ok || popped != pending {
 		t.Fatal("unauthorized reply consumed the job")
 	}
 	expect(call("source", source, "sync", TeamSource{ID: source, Name: "Off"}), 200)

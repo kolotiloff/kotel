@@ -471,14 +471,8 @@ func (r *Runner) runOneTrial(ctx context.Context, runID string, p Participant, s
 	} else if sp.item != nil && sp.item.Free {
 		r.judgeHLE(ctx, &trial, workDir, sp)
 	} else {
-		score, passed, note := sp.verify(workDir, out.Reply)
-		if _, public := dataset(trial.BenchmarkID); public && sp.item != nil {
-			trial.Response = submittedAnswer(workDir)
-		}
-		trial.Score = score
-		trial.Passed = passed
-		trial.VerifierNote = note
-		if passed {
+		trial.Score, trial.Passed, trial.VerifierNote, trial.Response = sp.verify(workDir, out.Reply)
+		if trial.Passed {
 			trial.Status = "passed"
 		} else {
 			trial.Status = "failed"

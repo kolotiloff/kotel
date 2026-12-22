@@ -2534,3 +2534,179 @@ Ask for tests and diff review only where available and permitted. When the task 
 When allowed and necessary, read the relevant existing code first. In the existing bounded review, derive the expected outcome separately from tracing the saved code. Check progress and partial work across branches. Respect the task's restrictions and keep the dedicated instructions for observed failures. An exact final reply does not certify the saved files.
 
 Distinguish a finished reasoning-only response from an explicit token limit, empty response and interrupted stream. Keep the reported usage, discard partial output and never infer permission to retry. The private output-limit experiment does not set a product default.
+
+## D-571 — Show the key host and request speed for OpenAI API tasks (T-537)
+
+Use the saved API assignment to name the computer and the selected API model on the task row. Keep the project computer as the task's executor. For OpenAI API, divide the reported output count by the full request duration. Hidden reasoning and terminal tool arguments can arrive as part of the final usage report. Recalculate saved steps from their counts and recorded durations. Leave the rate unavailable when no request duration was recorded.
+
+## D-572 — Report lost requested declarations as evidence (T-538)
+
+When review is enabled, remember simple function declarations observed in a file whose names the user mentioned as calls. After a successful edit or overwrite, tell the worker if a matching declaration disappeared. The message is advisory because moving or renaming a function may be intentional. Keep the existing turn budget, tool restrictions and independent grading.
+
+## D-573 — Reserve listener capacity for active requests (T-538)
+
+Limit empty long polls across inbox, update and model handlers to half the existing listener budgets. Serve ready results immediately. Return a retryable capacity response for additional idle waits so existing clients back off. Preserve authentication, per-device checks and the hard connection limits.
+
+## D-574 — Derive answer previews from validated submissions (T-538)
+
+Use the verifier's parsed answer for benchmark history. Suppress ambiguous previews in older invalid records and omit private submissions. Preserve the observed timeout budget in peer summaries even when another attempt makes the final score unavailable.
+
+## D-575 — Distinguish model discovery failures (T-538)
+
+Use the discovery deadline's own cause to identify an expired NInfer model list request. Preserve parent cancellation and distinguish empty and ambiguous lists. Forward only known safe diagnostics through the paired worker. Do not retry or select an arbitrary model.
+
+## D-576 — Preserve recent findings and counters through compaction (T-538)
+
+Keep a UTF-8-safe beginning and end of an oversized generated summary, including when it becomes input to a later summary. Preserve the count of recorded compactions and issued reviews when a later turn fails. An interrupted delivery remains a failure even if offline grading finds correct files.
+
+## D-577 — Leave model requests queued for a live host poll (T-538)
+
+Check the polling context before dequeue under the hub lock, including the immediate path under load. Cancellation of a host poll does not cancel the caller's request. Do not retry an uncertain dispatch. See the [isolated queue test](reports/2026-12-20-t538-queues.md#cancelled-model-polls).
+
+## D-578 — Separate check discovery from verification (T-538)
+
+Keep the existing evidence for failed and interrupted commands. On success, listing tests, showing help or previewing a run cannot by itself satisfy the worker's request for a project check. A real check in the same successful chain still counts. Keep the existing review budget and task restrictions. See the [discovery regression](reports/2026-12-20-t538-review.md#check-discovery).
+
+## D-579 — Preserve interruptions during model forwarding (T-538)
+
+An upstream read error after response headers must terminate the stream as incomplete. Use the same behavior on the broker, team relay and loopback route. Stop reading an idle HTTP upload after its only caller disconnects and release the stream slot. A closed connection gives no permission to replay the request. See [stream interruption tests](reports/2026-12-20-t538-queues.md#stream-interruption-after-dispatch).
+
+## D-580 — Keep open owner conversations available across paired computers (T-539)
+
+Revise D-397 so the seven-day cutoff excludes open owner conversations from its scope. Keep the 50-card publication limit and give live work first priority. Continue to require the originating computer's published edit revision, matching completion time and confirmed result. A saved transcript alone grants no edit permission.
+
+An authenticated retained status includes the archive and open flags at the task revision. Older senders can omit them. For those senders, an archived history entry can clear a stale open flag only for the same project, task, creation time, terminal state and finish time. A revisioned archive status takes precedence over history pages and transcript replays.
+
+## D-581 — Keep Go test discovery out of review credit (T-538)
+
+Extend D-578 to quoted flags, double dashes and the generated test binary's list flag. A forwarded argument after `-args` can still list tests. A literal `--` ends option parsing. An empty list filter and a disabled print-only flag allow execution. Keep this a bounded hint and preserve failure tracking. [Control module and comparison](reports/2026-12-20-t538-review.md#forwarded-test-flags).
+
+## D-582 — Preserve requested acknowledgements during review (T-538)
+
+On 2026-12-21, limit format reminders to explicit short owner requests matching the model's proposed reply. After corrective edits, preserve the owner's format when the work is complete. Competing replies require evidence for the actual outcome. Keep verification failures, limits and the model's final answer intact. The [matched drafts](reports/2026-12-21-t538-replies.md#matched-review-controls) expose false success when the reminder stresses a single answer without its prerequisites.
+
+## D-583 — Check collection membership within the existing review (T-538)
+
+On 2026-12-21, keep the general instructions after broader wording lost exact replies on correct files. For a single Python file up to 64 KiB, examine at most 64 candidate operations. When an append precedes removal or a filter of the same list, ask the model to trace the item across iterations. Pass only line numbers. Clear the hint on a command or replacement edit. Keep the check advisory because names can repeat across scopes. Preserve verification failures, reply conditions and the step limit. The [paired controls](reports/2026-12-21-t538-logic.md#retained-items-and-repeated-admission) justify further testing. They do not establish an overall speed gain.
+
+## D-584 — Focus the existing review on one state transition (T-538)
+
+Use the existing single-file reminder for simple Python sequence prefixes and queue operations. Ask whether a position is relative or absolute. With an explicit acknowledgement, ask for a minimal correction only on evidence, in place of another generic trace. Preserve test and diff obligations, failed-check precedence, conditional replies and the model's authority over its edits. A pattern match never proves a defect. The [matched comparison](reports/2026-12-22-t538-transitions.md#matched-drafts) showed intermittent misses, and requiring evidence per expression lost an exact reply on a correct file.
+
+## D-585 — Report possible invalid state operations during existing review (T-538)
+
+Prefer a nearby indexed write to a simple Python tuple over a possible cache miss on a stored None. Supply line numbers and a bounded question inside the existing reminder. Keep failed checks, reply constraints and the single-file limit intact. The worker decides whether the path is reachable. These patterns cannot establish correctness or justify executing the file. Drop the pilot queue wording after a [working scheduler regressed](reports/2026-12-22-t538-sequence.md#matched-reviews). Track full task delivery and expanded tie cases separately.
+
+## D-586 — Prefer a demonstrated failure before changing a saved draft (T-538)
+
+Use existing single-file review to check independent alternatives, downstream tuple reads and guarded queue progress. Prefer a small edit when a concrete failing case is known. Reuse visible evidence and repeat explicit delivery constraints after a successful read. Keep permissions, budgets and interrupted-check handling unchanged. The [matched trials](reports/2026-12-22-t538-focus.md#previous-vs-final) preserved working behavior but took longer. These advisory checks do not guarantee repair. Track initial reasoning separately from verification.
+
+## D-587 — Reuse a visible write only after a complete matching read (T-538)
+
+Ask for necessary and permitted file evidence before planning. During review, do the actual local read. A recent visible successful single write with the same path and exact bytes can stand in for repeated content above 512 bytes through 64 KiB. Preserve normal handling for other reads. Ask about dependent alternatives and stalled clocks within the existing verification budget. Require a concrete reason for a correction. The [matched reviews](reports/2026-12-22-t538-readback.md#matched-reviews) cannot establish a general speed gain or guarantee detection. Continue checking both successful code and exact replies.
+
+## D-588 — Trace the first transition and matching score branches (T-538)
+
+Ask a bounded question in the existing Python review when a forward loop reads its current row after skipping the initial row, a returned prefix may include the starting position or several branches can commit on the same score. Keep higher-priority checks, the review budget and the model's authority to leave the file alone. The [matched reviews](reports/2026-12-22-t538-boundary.md#same-saved-drafts) include a required prefix control. Pattern matches supply locations only and cannot establish correctness.
+
+## D-589 — Ask about ties before committing a flag (T-538)
+
+Limit the experimental question to competing score checks with opposite assignments to the same flag and a nearby break in a candidate loop. Reuse the review turn, preserve failed-check evidence and require a concrete counterexample before editing. The [matched reviews](reports/2026-12-22-t538-ties.md#matched-reviews) show that the broader question can exhaust the deadline and the narrower one still misses a real error. Do not treat either pattern as proof or automatically rewrite a working file.
+
+## D-590 — Review terminal validity before positions (T-538)
+
+A correct position can belong to an invalid path. Check required and optional actions before discussing suffix positions. Cover both equal and different tails when checking order. Preserve existing permission checks and the bounded review. Compare [fixed and newly failing inputs](reports/2026-12-22-t538-terminal.md#changes-on-the-extended-cases) separately. A net score alone can hide a regression.
+
+## D-591 — Separate the opening from the review (T-538)
+
+Use the same review with both opening instructions to measure first reads. In a separate build, check the return shape before tracing a focused issue and preserve the ability to defer an action. Keep failed-check handling first and the existing verification budget. Compare [intermediate and final edits](reports/2026-12-22-t538-opening.md#matched-reviews) with independent grading. A shorter first read does not by itself establish faster correct delivery.
+
+## D-592 — Check consumers of optional results (T-538)
+
+Prioritize an immediate index into a potentially missing recursive result. When alternative calls differ in the last flag, check whether acting immediately is mandatory before narrowing a guard. Keep these questions advisory and omit source expressions. After a blind rewrite broke a working clock, require a complete reread before a whole-file replacement of a single reviewed draft with an exact owner acknowledgement. Keep targeted edits available. Keep failed-check handling first and the existing verification budget. Compare [intermediate and final edits](reports/2026-12-22-t538-guards.md#matched-reviews) with independent grading. A correct final file alone cannot prove that the edits were safe.
+
+## D-593 — Separate the first tool request from the first token (T-538)
+
+Time the first tool request independently of response start. Compare the first action and reported reasoning counts on the same tasks. Front-load permitted reads of existing files without forcing a tool or changing reasoning settings. For simple Python drafts use the position of a possibly missing recursive result before unpacking or one apparently unused argument as a review question. Check return fields on a tiny input. Reinforce targeted corrections after a matching reread. Check whether both prerequisites are needed before changing a working clock. Keep the existing review budget and protections on replacement. Record [both regressions and recoveries](reports/2026-12-22-t538-read.md) including intermediate versions.
+
+## D-594 — Preserve the question after a matching reread (T-538)
+
+An identical read verifies the saved bytes. Retain the single-file check before a fixed acknowledgement. Distinguish a possible stack restoration from queue removal. Check both orders of delayed prerequisites before changing a clock. Keep all questions advisory and the normal review budget intact. Distinguish a timeout before response headers from an idle response stream without retrying the operation. Physical attribution for the earlier stall remains open. Grade [new repairs and working controls](reports/2026-12-22-t538-dual.md) separately from acknowledgement, timing and intermediate changes.
+
+## D-595 — Check the binding and both ordering directions (T-538)
+
+Ask about the effect of deleting an orphaned Python nonlocal name on the enclosing return. When a newly constructed pair competes with the current best, ask which direction applies to each field on a tie. Do not prescribe an ordering or require another inference. Flush event stream headers before waiting for a body and keep the existing inactivity checks. Do not resend a failed request. The [paired experiments](reports/2026-12-22-t538-scope.md) separate delivery failures from file quality. Keep the shorter review experimental.
+
+## D-596 — Trace the value seen by the caller (T-538)
+
+An inner assignment can leave the enclosing result at its initializer even when the code compiles. Point to those lines in a simple nested function when there is no evidence of a declared binding or an intentional local read. Ask whether a zero-budget recursive solution can leave input unfinished. Keep these questions advisory. Measure [unchanged bytes and correct behavior](reports/2026-12-22-t538-bindings.md) separately. A passing result does not justify removing a working fallback. Keep both alternative prompts private.
+
+## D-597 — Separate selection from complete coverage (T-538)
+
+Ask about tie direction alongside early termination only when the compared result comes from a branch that keeps the budget unchanged. Retain the original verification and delivery rules. Keep the abbreviated variants private. [Intermediate grades](reports/2026-12-22-t538-skips.md) show that a model can undo a correct fix in a single review. Neither numerical parity on a subset nor an exact acknowledgement establishes preservation. Check every successful edit in the isolated grader. Never execute workspace code inside the production reminder.
+
+## D-598 — Check a binding before suggesting a shape change (T-538)
+
+An outer result can have the correct shape and the wrong value. When a nested write may be local, check the binding first. For a single requested acknowledgement ask for silent verification. After the first successful single-file correction, ask once for evidence before reversing it. Allow subsequent changes and preserve the model's actual reply and failure handling. [Repeated trials](reports/2026-12-22-t538-corrections.md) distinguish a byte-identical result from one that was never edited. Keep both exploratory prompts private until further tests show a repeatable gain.
+
+## D-599 — Preserve the end of long corrections (T-538)
+
+A final constraint can be lost before a model sees the history to summarize. Keep both ends of a long user or review message within the existing transcript and fallback budgets. Preserve the separate handling of command diagnostics and prior recaps. Keep the generic review question unchanged. For backtracking, check saved references and completion at the base case within the existing single reminder. Treat this as a candidate. The two rounds found one more repair but also missed one alias and took longer overall. See [backtracking and long corrections](reports/2026-12-22-t538-backtracking.md).
+
+## D-600 — Preserve earlier constraints during fallback (T-538)
+
+Shorten the preceding recap before a long series of new results can displace its ending in the local fallback. Keep the existing 24-line budget and preserve at least four closing lines of a long recap. This keeps more of the prior conclusions at the cost of details from the middle. Do not retain the transition prompt, first-write hint or short large-file review. The early hint required more calls and missed a repair. In the clean replay the short review damaged four records. Keep grading for regressions and explicit delivery separately. See [first writes and transition checks](reports/2026-12-22-t538-first-write.md).
+
+## D-601 — Keep explicit owner updates separate from summaries (T-538)
+
+Retain only the latest explicit in-run owner update outside the generated recap. Keep it ahead of the recent results and preserve tool pairs. Do not recover instructions from generated text, tool outputs or an old journal. The 2,048-byte limit bounds the extra context. Longer notes remain subject to normal compaction without copying a fragment that could drop a condition. A replacement supersedes the earlier note even when too long. A task reread clears the extra copy for future compactions.
+
+After compression, include the complete short update in a multi-file review, without extracting or supplying an answer. Keep it out of the public review event. An unresolved check failure, timeout or unknown exit still takes priority. The change adds no model call or tool permission. The model still decides whether the evidence is sufficient. Keep the extra instruction about a disputed result out of the product. See [owner updates and review](reports/2026-12-22-t538-owner-update.md).
+
+## D-602 — Recheck drafts and measure request stages (T-538)
+
+In owner chat, track each file from a multi-file draft separately during self-review. Keep the existing single-file rule for an explicit acknowledgement. Before a whole-file replacement, require a full read of that draft and check the current bytes against the digest of that read. Compare the proposed content and the last read in one bounded pass. Identical writes remain no-ops. A read of another file does not unlock this one. Targeted edits remain available. This check is local to the current review. It does not prevent a write racing after the comparison or a logically wrong targeted edit.
+
+Reuse a visible batch of successful writes only after a fresh full read matches the exact path and bytes. Check IDs, order and intact results within a bounded history and decoding budget. Preserve the file contents when evidence is missing, mismatched or no longer visible. Reuse changes the model's readback, never the underlying file read.
+
+Record slow or interrupted inference stages with a short per-request tag shared by the broker and local model host. Omit payloads, endpoints, raw request identifiers, keys and error text. Missing boundaries use -1. Keep the same transport, retry policy and deadlines. See [draft protection and timing](reports/2026-12-22-t538-review-progress.md).
+
+## D-603 — Keep confirmed file evidence and protect targeted edits (T-538)
+
+Keep fingerprints of successful file writes for protected owner reviews. Compare targeted edits to the exact bytes used for replacement, even when the matched substring is unchanged. A range read refreshes the comparison for a targeted edit. It cannot grant whole-file replacement. Refresh the fingerprint after each successful correction. No automatic retry or rollback. The comparison does not make the final operating system write atomic against a simultaneous writer.
+
+At a multi-file review, check up to 64 drafts of at most 16 KiB each under the workspace root. Skip the scan above the file-count limit. Only identify observed changes, never infer correctness or grant write access. Keep the bounded owner correction with that evidence and preserve failure instructions. A missing file, unavailable read or larger draft gives no positive evidence.
+
+When a stretch of file operations fits in a 3,000-byte history summary, preserve ordered reads and confirmed targeted replacements directly. Require matched tool IDs and intact edit receipts. Preserve the current bounded owner update separately and leave the recent tail intact. Fall back to the existing summary path for other conversation, unconfirmed edits, commands, prior summaries or overflow. Keep file data out of the compaction event. No new model call, threshold change or retry. See [file evidence and corrections](reports/2026-12-22-t538-file-evidence.md).
+
+## D-604 — Protect saved drafts before review and retain recent tool results (T-538)
+
+Protect a complete draft immediately after a successful whole-file write in an interactive run with draft tracking. Unchanged writes remain no-ops. A second whole-file replacement needs a full read of the current bytes. Reading a different file or just a range is insufficient. A targeted edit still needs matching bytes and a unique target. This checks freshness, not semantic correctness. It provides no automatic rollback or guarantee against a concurrent write after the check.
+
+Allow a bounded local history summary to include whole writes with matching path and byte-count receipts. Record an interrupted read explicitly as skipped. Never count it as evidence. If the recent conversation prevents a direct summary, consider one earlier split after the last complete mutation batch within 24 messages. Preserve the entire remaining tail verbatim, including review requests and delivery failures. Extend the tail by at most 1,024 estimated tokens and only if the estimated savings reach a quarter of the original history. Preserve bounded owner updates once. Keep the existing fallback for incomplete pairs, mismatched receipts, errors in the proposed summary or insufficient savings. No extra inference call or automatic retry. See [early write protection](reports/2026-12-22-t538-early-write-guard.md).
+
+## D-605 — Trace initial conditions before ranking alternatives (T-538)
+
+In a small Python edit, check two possible entry failures before offering softer hints about ties. An immediate positional call can pass None into arithmetic in a nearby function. Identify the call line and parameter position and ask the model to follow the initial flags to the reachable branch. A direct zero guard can return a singleton zero score even if the contract requires more. Ask whether the empty choice is feasible. A guard may already be correct. Never infer a fix from a match.
+
+Inspect only bounded text and plain positional arguments. Do not execute code or reproduce identifiers in the reminder. For a single-file exact acknowledgement, keep verification focused on the observed entry condition, preserve task restrictions and require a concrete mismatch before editing. Leave conditional delivery, failure reporting, timeout handling and turn limits intact. No additional inference call. See [entry cases](reports/2026-12-22-t538-entry-cases.md).
+
+## D-606 — Check how a multiplier changes between contributions (T-538)
+
+When a small Python edit accumulates an indexed term with a multiplier and passes the negated multiplier in the next position, ask which sign the next term actually receives. Check the first three contributions including any prefilled total. Addition and subtraction can each be correct. Prefer this question over a general tuple-order check. Keep stronger evidence about bindings, missing inputs and invalid initial conditions. Inspect bounded text only and omit identifiers from the question. Use the existing review budget and preserve task restrictions, confirmation conditions and failure reporting. See [signed terms](reports/2026-12-22-t538-signed-terms.md).
+
+## D-607 — Shorten single-file review without dropping focused checks (T-538)
+
+When exactly one file changed, the reply is an unconditional exact acknowledgement and there is no more specific diagnostic, prompt for one bounded review of a boundary case. Keep the two transitions, return shape, nesting, decisive constraint, terminal state and tie question together. Require a concrete counterexample before editing. Preserve command restrictions, verification requests, failure and conditional replies, and the existing step budget. Retain the targeted checks for initial state, zero choices and sign changes. See [compact review](reports/2026-12-22-t538-compact-review.md).
+
+## D-608 — Check whether a required occurrence can be missing (T-538)
+
+Retain D-607 unchanged. A broad question about zero occurrences can repair a missing minimum at the expense of an independent requirement. Reject the new prompt. In future comparisons require the working controls to remain correct, including intermediate edits, and report reply compliance separately from code correctness. See [exact count](reports/2026-12-22-t538-exact-count.md).
+
+## D-609 — Local speech input for the desktop window (T-461)
+
+Keep macOS on its native bridge. On Windows and Linux use a single recorder in the main window for all chat panes. Ask for microphone access after an explicit action. Bound capture and send only mono samples to the authenticated loopback handler. Embed the pinned native recognizer in the existing single-file update, fetch verified multilingual weights on request, and keep inference offline. See [desktop dictation](reports/2026-12-22-t461-desktop-dictation.md) for acceptance limits.
+
+## D-610 — Dust companion files (T-519)
+
+Accept the full Dust family with the projector marker before or after it, independent of case. Prefer the original BF16 and Q8_0 names. Keep explicit launch options and exclude empty files and symlinks. Interpret the returned program only as data. See [Dust photo input](reports/2026-12-22-t519-dust-photos.md).

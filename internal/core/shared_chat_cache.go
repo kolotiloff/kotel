@@ -78,6 +78,9 @@ func recordSharedChatPage(tx *sql.Tx, broker, self, peer, task, boundary string,
 			row.State, row.FinishedAt = saved.State, saved.FinishedAt
 			row.PendingLaunch, row.WaitsForLock = saved.PendingLaunch, saved.WaitsForLock
 		}
+		if saved.ArchiveKnown || saved.Archived {
+			row.Archived, row.KeepOpen = saved.Archived, saved.KeepOpen
+		}
 		saved.NetTask = row
 		raw, err := json.Marshal(saved)
 		if err != nil {

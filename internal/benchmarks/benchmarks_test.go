@@ -94,7 +94,7 @@ func TestAllCatalogSuitesPrepareAndVerify(t *testing.T) {
 		if prompt == "" {
 			t.Fatalf("suite %s returned empty prompt", s.def.ID)
 		}
-		score, passed, _ := s.verify(d, "")
+		score, passed, _, _ := s.verify(d, "")
 		if passed || score != 0 {
 			t.Fatalf("suite %s should not pass on untouched workspace (score=%v passed=%v)", s.def.ID, score, passed)
 		}

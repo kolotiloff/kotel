@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -876,13 +877,31 @@ func dustProjector(ep localagent.EndpointConfig, extra []string) string {
 			return ""
 		}
 	}
-	for _, suffix := range []string{".mmproj-bf16.gguf", ".mmproj-q8_0.gguf"} {
-		path := filepath.Join(filepath.Dir(ep.ModelPath), family+suffix)
+	// GGUF publishers put mmproj before or after the model family. Keep
+	// the original pair first and retain the actual casing on Linux.
+	dir := filepath.Dir(ep.ModelPath)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return ""
+	}
+	preferred := []string{
+		family + ".mmproj-bf16.gguf", family + ".mmproj-q8_0.gguf",
+		family + ".mmproj-f16.gguf", "mmproj-" + family + "-bf16.gguf",
+		"mmproj-" + family + "-q8_0.gguf", "mmproj-" + family + "-f16.gguf",
+	}
+	var best string
+	for _, entry := range entries {
+		rank := slices.Index(preferred, strings.ToLower(entry.Name()))
+		if rank < 0 {
+			continue
+		}
+		path := filepath.Join(dir, entry.Name())
 		if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() && info.Size() > 0 {
-			return path
+			best = path
+			preferred = preferred[:rank]
 		}
 	}
-	return ""
+	return best
 }
 
 // findCompanionNgramTable scans the directory of modelPath for a companion

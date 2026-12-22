@@ -42,7 +42,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  recognizers:
+    if: inputs.resume_revision == '' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/whisper.yml
+
   others:
+    needs: recognizers
     name: Windows and Linux programs
     if: inputs.resume_revision == ''
     runs-on: ubuntu-24.04
@@ -68,7 +73,13 @@ jobs:
           python3 scripts/release_version.py "$VERSION" "$BUILD_NUMBER"
       - name: Checks (no real models)
         run: bash scripts/check.sh
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          pattern: whisper-*
+          path: ${{ runner.temp }}/recognizers
       - name: Build programs and update archives
+        env:
+          KOTEL_RECOGNIZERS: ${{ runner.temp }}/recognizers
         run: bash scripts/package-others.sh "$VERSION" "$GITHUB_SHA" "$RUNNER_TEMP/others" "$RUNNER_TEMP/others-updates" "$BUILD_NUMBER"
       - name: Smoke test the Linux build
         run: |

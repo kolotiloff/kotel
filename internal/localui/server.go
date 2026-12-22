@@ -154,6 +154,11 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			policy += "; frame-ancestors 'none'"
 		}
 		w.Header().Set("Content-Security-Policy", policy)
+		if desktop.Dictation != nil && (r.URL.Path == "/" || r.URL.Path == "/task-pane") {
+			w.Header().Set("Permissions-Policy", "microphone=(self), camera=()")
+		} else {
+			w.Header().Set("Permissions-Policy", "microphone=(), camera=()")
+		}
 		if r.Host != host {
 			http.Error(w, "invalid host", http.StatusForbidden)
 			return
@@ -167,7 +172,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			return
 		}
 		mutation := (r.URL.Path == packRoute && r.Method != http.MethodGet) || r.URL.Path == "/api/enqueue" || r.URL.Path == "/api/pause" || r.URL.Path == "/api/resume" || r.URL.Path == "/api/outbox/ack" || r.URL.Path == "/api/check-cli" || r.URL.Path == "/api/setup-claude" || r.URL.Path == "/api/setup-codex" || r.URL.Path == "/api/authorize-setup" || r.URL.Path == "/api/restart-client" || r.URL.Path == "/api/pick" || r.URL.Path == "/api/agent-login" || r.URL.Path == "/api/agent-logout" || r.URL.Path == "/api/agent-install" || r.URL.Path == "/api/agent-find" || r.URL.Path == "/api/agent-setup-finish" || r.URL.Path == "/api/agent-page" || r.URL.Path == "/api/agent-uninstall" || r.URL.Path == "/api/agent-trust" || r.URL.Path == taskFileRoute || r.URL.Path == taskFileStatusRoute || r.URL.Path == managedAgentProfileRoute || taskMutation(r.URL.Path) || isLocalAgentMutation(r.URL.Path) || isBenchmarkMutation(r.URL.Path) ||
-			r.URL.Path == "/api/update-check" || r.URL.Path == speechAudioRoute || (r.URL.Path == speechRoute && r.Method != http.MethodGet) ||
+			r.URL.Path == "/api/update-check" || r.URL.Path == transcribeRoute || (r.URL.Path == dictationRoute && r.Method != http.MethodGet) || r.URL.Path == speechAudioRoute || (r.URL.Path == speechRoute && r.Method != http.MethodGet) ||
 			((r.URL.Path == "/api/self-update" || r.URL.Path == machineOrderRoute || r.URL.Path == preferencesRoute || r.URL.Path == sleepModeRoute || r.URL.Path == onboardingRoute) && r.Method != http.MethodGet)
 		method := http.MethodGet
 		if mutation {
@@ -181,7 +186,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 		if !strings.HasPrefix(r.URL.Path, "/api/") {
 			files := map[string]string{
 				"/": "index.html", "/task-pane": "index.html", "/window-state.js": "window-state.js", "/model-catalog.js": "model-catalog.js", "/local-activity.js": "local-activity.js", "/app.js": "app.js", "/i18n.js": "i18n.js", "/app.css": "app.css", "/design-v1.css": "design-v1.css", "/icon.svg": "icon.svg",
-				"/conversation-speech.js": "conversation-speech.js", "/file-viewer.js": "file-viewer.js", "/file-viewer.css": "file-viewer.css", "/local-agents.js": "local-agents.js", "/benchmarks.js": "benchmarks.js",
+				"/desktop-dictation.js": "desktop-dictation.js", "/dictation-processor.js": "dictation-processor.js", "/conversation-speech.js": "conversation-speech.js", "/file-viewer.js": "file-viewer.js", "/file-viewer.css": "file-viewer.css", "/local-agents.js": "local-agents.js", "/benchmarks.js": "benchmarks.js",
 				"/benchmark-messages.js": "benchmark-messages.js",
 				"/html-preview":          "html-preview.html",
 				"/activity-mark.png":     "activity-mark.png",
@@ -229,6 +234,9 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 					}
 					data = []byte(strings.Replace(string(data), `<script src="/app.js"`, script+`<script src="/app.js"`, 1))
 				}
+				if desktop.Dictation != nil && r.URL.Path == "/" {
+					data = []byte(strings.Replace(string(data), `<script src="/app.js"`, `<script src="/desktop-dictation.js" defer></script><script src="/app.js"`, 1))
+				}
 				if desktop.Speech != nil && (name == "index.html") {
 					data = []byte(strings.Replace(string(data), `<script src="/app.js"`, `<script src="/conversation-speech.js" defer></script><script src="/app.js"`, 1))
 				}
@@ -242,6 +250,10 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 		}
 		if r.Method == http.MethodGet && r.URL.Path == preferencesRoute {
 			servePreferences(w, desktop.setupRoot, nil)
+			return
+		}
+		if r.URL.Path == dictationRoute || r.URL.Path == transcribeRoute {
+			serveDictation(w, r, desktop.Dictation, "http://"+host)
 			return
 		}
 		if r.URL.Path == speechRoute || r.URL.Path == speechAudioRoute {

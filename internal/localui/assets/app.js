@@ -2109,6 +2109,10 @@ window.kotelWindowReady=(async () => {
   const sidebarSnapshots=new Map(),collapsedComputers=new Set();
   let sidebarProject='',sidebarRequest=null,draftOpen=false,draftSending=false,draftAttempt=null,submittedTask='';
   let draftOutgoing=null;
+  if(!paneHost&&window.createDesktopDictation&&!nativeHandlers?.composerDictation)
+    window.kotelDesktopDictation=window.createDesktopDictation(token);
+  const desktopDictation=(paneHost||window).kotelDesktopDictation;
+  const dictationBridge=nativeHandlers?.composerDictation||desktopDictation;
   let composerDictation=null,conversationAudio=null;
   function sidebarProjects(){
     return sidebarProject?[sidebarProject]:(view?.projects||[]).map(entry=>entry.name);
@@ -2620,7 +2624,7 @@ window.kotelWindowReady=(async () => {
   }
   function sidebarTaskModel(task,requestedModel=''){
     // Shared rows already carry the worker's confirmed model in model.
-    const model=task.shared?task.model:(task.agent==='local'?(task.model||requestedModel||task.ran_model):(task.ran_model||requestedModel));
+    const model=task.openai_api?effectiveTaskModel(task):task.shared?task.model:(task.agent==='local'?(task.model||requestedModel||task.ran_model):(task.ran_model||requestedModel));
     return model?modelName(model).replace(/ Medium$/,' Med'):'';
   }
   function parallelAgentLine(computer,provider,state,running,waiting,name){
@@ -3215,10 +3219,10 @@ window.kotelWindowReady=(async () => {
       const details=el('span');
       const model=sidebarTaskModel(peer?{...t,shared:true}:t,t.model);
       const source=t.agent==='local'?t.model_source:null;
-      const host=t.agent_computer?agentComputerName(t.agent_computer):source&&(computerName(source.peer)||source.name);
+      const host=t.openai_computer?agentComputerName(t.openai_computer):t.agent_computer?agentComputerName(t.agent_computer):source&&(computerName(source.peer)||source.name);
       const runner=source?.harness&&source.harness!=='kotel'?' ('+harnessLabel(source.harness)+')':'';
       const caption=source?.model||model;
-      const identity=(host?host+', ':'')+(shortNames[t.agent]||t.agent)+(caption?' '+caption:'')+runner;
+      const identity=(host?host+', ':'')+(t.openai_api?taskProviderLabel(t):shortNames[t.agent]||t.agent)+(caption?' '+caption:'')+runner;
       const [status,color,detail,timer]=peer?sharedStatus(t,peer):taskStatus(t);
       if(color==='am-status-run'){
         details.append(el('span',identity,color));
@@ -3957,7 +3961,9 @@ window.kotelWindowReady=(async () => {
     if(!sidebarProject)title.append(el('span',projectTitle(name)+', ','am-muted'));
     title.append(t.title);
     const model=peer?(t.model?modelName(t.model):''):taskModelLabel(t);
-    const author=(shortNames[t.agent]||t.agent)+(model?' '+model:'');
+    const author=t.openai_api?
+      (t.openai_computer?agentComputerName(t.openai_computer)+', ':'')+taskProviderLabel(t)+' '+model:
+      (shortNames[t.agent]||t.agent)+(model?' '+model:'');
     const tokens=peer?t.tokens:t.usage&&t.usage.input_tokens+t.usage.output_tokens;
     const [text,color]=status;
     const meta=el('span',undefined,'am-archive-task-meta am-muted am-task-model-line');
@@ -11795,7 +11801,7 @@ window.kotelWindowReady=(async () => {
     general.prepend($('settings-open').querySelector('svg').cloneNode(true));
     sections.append(general);
     views.append($('settings-page'));
-    if(nativeHandlers?.composerDictation){
+    if(dictationBridge){
       const voiceTab=el('button',tr('Диктовка'),'am-tab');
       voiceTab.type='button';voiceTab.dataset.tab='voice';voiceTab.setAttribute('aria-pressed','false');
       voiceTab.prepend(svgIcon(microphonePaths));
@@ -12244,12 +12250,13 @@ window.kotelWindowReady=(async () => {
     };
   }
   function setupComposerDictation(){
-    const bridge=nativeHandlers?.composerDictation;
+    const bridge=dictationBridge;
+    if(desktopDictation)$('voice-shortcut-row').querySelector('kbd').textContent='Ctrl ⇧ D';
     if(!bridge)return null;
     const messages={
       recording:tr('Идёт диктовка'),
       processing:tr('Распознаём речь…'),
-      'microphone-denied':tr('Разрешите Kotel доступ к микрофону в настройках macOS.'),
+      'microphone-denied':desktopDictation?tr('Разрешите Котлу доступ к микрофону в настройках системы.'):tr('Разрешите Kotel доступ к микрофону в настройках macOS.'),
       'microphone-unavailable':tr('Микрофон недоступен.'),
       'model-not-ready':tr('Выберите загруженную модель в разделе «Диктовка»'),
       empty:tr('Не удалось расслышать речь'),
@@ -12512,6 +12519,7 @@ window.kotelWindowReady=(async () => {
       const {target,key,value,start,end,submit}=active;
       if(context(target)!==key){cancel();return;}
       if(event==='recording'||event==='processing'){
+        if(event==='recording'&&active.event==='processing')return;
         active.event=event;
         paint(target,event);
         if(event==='recording'&&active.stopOnStart)finishFor(target.input);
@@ -12536,7 +12544,8 @@ window.kotelWindowReady=(async () => {
     window.messengerCancelDictation=cancel;
     document.addEventListener('keydown',event=>{
       if(event.isComposing)return;
-      const shortcut=event.code==='KeyD'&&event.metaKey&&event.shiftKey&&!event.ctrlKey&&!event.altKey;
+      const shortcut=event.code==='KeyD'&&event.shiftKey&&!event.altKey&&
+        (desktopDictation?event.ctrlKey&&!event.metaKey:event.metaKey&&!event.ctrlKey);
       const target=targets.find(item=>item.input===document.activeElement);
       if(shortcut&&target&&ready&&context(target)){
         event.preventDefault();
@@ -12555,7 +12564,7 @@ window.kotelWindowReady=(async () => {
       cancel();
     },true);
     document.addEventListener('keyup',event=>{
-      if(!['KeyD','MetaLeft','MetaRight','ShiftLeft','ShiftRight'].includes(event.code)||!heldShortcut)return;
+      if(!['KeyD','MetaLeft','MetaRight','ControlLeft','ControlRight','ShiftLeft','ShiftRight'].includes(event.code)||!heldShortcut)return;
       const id=heldShortcut;
       heldShortcut=null;
       if(active?.id!==id)return;
@@ -12921,14 +12930,19 @@ window.kotelWindowReady=(async () => {
       void loadSharedChat(chat,!refresh,refresh);
     }
     else void loadOlderLocalFeed();
+    return true;
   }
   taskThread.addEventListener('pointerdown',event=>{
     if(event.target===taskThread&&event.pointerType==='mouse'&&taskThread.scrollTop>historyLead)
       historyEdge={route:historyScrollRoute(),until:performance.now()+3000};
   });
   taskThread.addEventListener('wheel',event=>{
-    if(!event.ctrlKey)pullHistory(-event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?taskThread.clientHeight:1),false,0);
-  },{passive:true});
+    if(event.ctrlKey)return;
+    const atTop=taskThread.scrollTop<=0;
+    const requested=pullHistory(-event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?taskThread.clientHeight:1),false,0);
+    // A fast prepend can land before the browser applies this upward wheel delta.
+    if(requested&&atTop&&event.cancelable)event.preventDefault();
+  },{passive:false});
   taskThread.addEventListener('touchstart',event=>{
     historyPull=0;historyGestureUsed=false;historyTouchY=event.touches[0].clientY;
   },{passive:true});

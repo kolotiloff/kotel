@@ -205,7 +205,7 @@ func testOpenAIAssignment(t *testing.T, p *netPair) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if feed, _, err := project.taskFeedHeader(id); err != nil || !feed.Task.OpenAIAPI {
+	if feed, _, err := project.taskFeedHeader(id); err != nil || !feed.Task.OpenAIAPI || feed.Task.OpenAIComputer != "local" {
 		t.Fatal("missing sender billing in task feed", err)
 	}
 	network := broker.Network{BrokerID: testBroker, Self: HostPeerID}
@@ -224,6 +224,14 @@ func testOpenAIAssignment(t *testing.T, p *netPair) {
 	remote := p.mirror(t, id)
 	if remote.OpenAIHost() != HostPeerID {
 		t.Fatal("wrong sender billing", remote.CLI)
+	}
+	workerProject, err := b.projectStore("Game")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := workerProject.windowTaskRows("WHERE id=?", remote.ID)
+	if err != nil || len(rows) != 1 || !rows[0].OpenAIAPI || rows[0].OpenAIComputer != HostPeerID {
+		t.Fatalf("worker list lost the API source: %+v, %v", rows, err)
 	}
 	snap, e := b.LocalTaskLaunchSettings(remote.ID)
 	if e != nil || !b.OpenAIEndpointMatches(remote, snap) {

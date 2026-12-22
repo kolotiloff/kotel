@@ -625,6 +625,10 @@ func (s *Store) trialsLocked(run *Run, limit, offset int) ([]Trial, error) {
 		t.Local = localInt != 0
 		t.Passed = passedInt != 0
 		t.PromptTokS = run.promptRate(t.PromptTokS)
+		// Older previews could retain the last of several conflicting keys.
+		if t.VerifierNote == "invalid answer.json" {
+			t.Response = ""
+		}
 		out = append(out, t)
 	}
 	return out, rows.Err()

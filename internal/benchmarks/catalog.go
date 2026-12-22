@@ -29,7 +29,7 @@ type suiteSpec struct {
 	caseID                     string
 	def                        SuiteDef
 	prepare                    func(dir string) (string, error)
-	verify                     func(dir, reply string) (float64, bool, string)
+	verify                     func(dir, reply string) (score float64, passed bool, note, response string)
 }
 
 func dataset(id string) (sampleSet, bool) {

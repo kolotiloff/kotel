@@ -256,3 +256,47 @@ func TestReviewKeepsFailedChecksAfterSuccessfulCommand(t *testing.T) {
 		t.Fatal("a real edit must start a fresh verification")
 	}
 }
+
+type interruptedReview struct{ scriptedClient }
+
+func (c *interruptedReview) StreamChat(ctx context.Context, req ChatRequest, cb StreamCallbacks) (ChatResult, error) {
+	if len(c.calls) == len(c.turns) {
+		return ChatResult{}, os.ErrDeadlineExceeded
+	}
+	return c.scriptedClient.StreamChat(ctx, req, cb)
+}
+
+func TestInterruptedReviewRetainsCounters(t *testing.T) {
+	root := t.TempDir()
+	client := &interruptedReview{scriptedClient{turns: []ChatResult{
+		{ToolCalls: []ToolCall{{ID: "write", Type: "function", Function: ToolFunction{Name: "write_file", Arguments: `{"path":"value.txt","content":"37"}`}}}},
+		{ToolCalls: []ToolCall{{ID: "read", Type: "function", Function: ToolFunction{Name: "read_file", Arguments: `{"path":"value.txt"}`}}}},
+		{Text: "draft", Usage: UsageMetrics{PromptTokens: 8000}},
+		{Text: "File saved", Usage: UsageMetrics{PromptTokens: 100}},
+	}}}
+	result, err := Run(t.Context(), RunOptions{
+		Workspace: root, SkillRoots: []string{root}, Client: client,
+		Snapshot:    NewTaskSnapshot(AgentConfig{Effort: EffortMedium}, EndpointConfig{Model: "mock-model", ContextWindow: 8192}),
+		InitialUser: "Save a file", OwnerChat: true,
+	})
+	if err == nil || result.Completed || result.Failure != "provider_error" || result.Steps != 4 || result.Compactions != 1 || result.ReviewReminders != 1 || result.Usage.PromptTokens != 8100 {
+		t.Fatalf("lost review or compaction after interruption: %+v %v", result, err)
+	}
+}
+
+func TestCompactionRetainsSummaryEnd(t *testing.T) {
+	long := "initial requirement\n" + strings.Repeat("履歴📝", 510) + "\nlast check failed"
+	short := strings.Repeat("文", 1000)
+	client := &scriptedClient{turns: []ChatResult{{Text: long}, {Text: short}}}
+	got, _ := summarizeMiddle(t.Context(), client, "mock-model", nil)
+	if !utf8.ValidString(got) || len(got) > 3000 || !strings.HasPrefix(got, "initial requirement") || !strings.HasSuffix(got, "last check failed") || !strings.Contains(got, "omitted") {
+		t.Fatalf("summary lost evidence or exceeded budget: %d bytes", len(got))
+	}
+	again := buildCompactionTranscript([]Message{{Role: "user", Content: "<compacted_history>\n" + got + "\n</compacted_history>"}}, 12000)
+	if !utf8.ValidString(again) || len(again) > 610 || !strings.Contains(again, "initial requirement") || !strings.Contains(again, "last check failed") {
+		t.Fatal("lost prior summary during the next compaction")
+	}
+	if got, _ := summarizeMiddle(t.Context(), client, "mock-model", nil); got != short {
+		t.Fatal("changed a summary that fits")
+	}
+}

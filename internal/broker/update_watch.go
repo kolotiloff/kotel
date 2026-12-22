@@ -155,11 +155,14 @@ func (b *Broker) updateSnapshot(self string) (UpdateSnapshot, error) {
 	s.Cursor = hex.EncodeToString(sum[:])
 	return s, nil
 }
-func (b *Broker) watchUpdates(ctx context.Context, self, after string) (UpdateSnapshot, error) {
+func (b *Broker) watchUpdates(ctx context.Context, self, after string, allowWait bool) (UpdateSnapshot, error) {
 	change := b.updates.listen()
 	s, err := b.updateSnapshot(self)
 	if err != nil || s.Cursor != after {
 		return s, err
+	}
+	if !allowWait {
+		return s, errPollCapacity
 	}
 	timer := time.NewTimer(6 * time.Second)
 	defer timer.Stop()
@@ -186,7 +189,11 @@ func (b *Broker) handleUpdateWatch(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "cursor", 400)
 		return
 	}
-	s, err := b.watchUpdates(r.Context(), d.ID, after)
+	release := b.polls.reserve(r)
+	if release != nil {
+		defer release()
+	}
+	s, err := b.watchUpdates(r.Context(), d.ID, after, release != nil)
 	if err != nil {
 		http.Error(w, "unavailable", 503)
 		return
@@ -211,7 +218,7 @@ func (s *Service) WatchUpdates(ctx context.Context, after string) (UpdateSnapsho
 		return UpdateSnapshot{}, ErrNetworkChanged
 	}
 	if b != nil {
-		return b.watchUpdates(ctx, n.Self, after)
+		return b.watchUpdates(ctx, n.Self, after, true)
 	}
 	var snap UpdateSnapshot
 	code, err := call(ctx, pinnedClient(c.Fingerprint), http.MethodGet, c.Address, "/v1/update-watch?after="+url.QueryEscape(after), c.DeviceKey, nil, &snap)
