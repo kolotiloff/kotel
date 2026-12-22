@@ -517,6 +517,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	compactions := 0
 	stepsUsed := 0
 	reviewer := newReviewTracker(opts, profile)
+	correctionHintSent := false
 	replyRequest := initialUser
 	if reviewer.enabled && !reviewer.answerFile {
 		toolbox.requestedCalls = requestedCalls(initialUser)
@@ -907,7 +908,13 @@ stepLoop:
 			} else if reviewer.deliveryHint == conditionalReply && tc.Function.Name == "read_file" {
 				toolMsg.Content += "\n\n[Kotel: File read succeeded. Check its contents against the task. When done, copy only the exact reply for the actual outcome from the user's request. No review notes.]"
 			} else if reviewer.deliveryHint != "" && (tc.Function.Name == "read_file" || tc.Function.Name == "edit_file" || tc.Function.Name == "write_file") {
-				toolMsg.Content += "\n\n[Kotel: " + reviewer.deliveryHint + "]"
+				hint := reviewer.deliveryHint
+				if !correctionHintSent && hint != conditionalReply && len(reviewer.editedFiles) == 1 &&
+					!outcome.unchanged && tc.Function.Name != "read_file" {
+					hint = "Before undoing this edit, check a concrete case where the previous version works and this one fails. " + hint
+					correctionHintSent = true
+				}
+				toolMsg.Content += "\n\n[Kotel: " + hint + "]"
 			}
 			if !isTerminalCall && !outcome.Terminal && counts[callSig] == 2 {
 				toolMsg.Content += "\n\n[Note: You already ran this exact tool call. Do not repeat it again; use the information you already have or finish your answer.]"

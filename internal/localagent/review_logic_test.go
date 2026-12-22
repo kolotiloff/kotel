@@ -268,6 +268,16 @@ func TestReviewNestedAssignmentAndReturn(t *testing.T) {
 		{strings.Replace(src, "hidden = x", "# hidden = x", 1), false},
 	} {
 		hint := editReview("a.py", tc.code)
+		if tc.want {
+			r := newReviewTracker(RunOptions{OwnerChat: true}, ProfileForEffort(EffortMedium, 0, 0))
+			r.ObserveTool("write_file", `{"path":"a.py"}`, ToolOutcome{reviewHint: hint})
+			r.deliveryHint = r.replyHint("Edit a.py. Reply exactly DONE.", "DONE")
+			msg, ok := r.NeedsVerification()
+			scope, shape := strings.Index(msg, "nonlocal"), strings.Index(msg, "return shape")
+			if !ok || scope < 0 || scope >= shape || strings.Count(msg, hint) != 1 || strings.Contains(msg, "hidden") {
+				t.Fatalf("check the binding before the result: %q", msg)
+			}
+		}
 		if strings.Contains(hint, "lines 2, 7 and 9") != tc.want || strings.Contains(hint, "hidden") {
 			t.Errorf("%s unexpected hint %q", tc.code, hint)
 		}

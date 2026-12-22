@@ -2634,3 +2634,7 @@ An inner assignment can leave the enclosing result at its initializer even when 
 ## D-597 — Separate selection from complete coverage (T-538)
 
 Ask about tie direction alongside early termination only when the compared result comes from a branch that keeps the budget unchanged. Retain the original verification and delivery rules. Keep the abbreviated variants private. [Intermediate grades](reports/2026-12-22-t538-skips.md) show that a model can undo a correct fix in a single review. Neither numerical parity on a subset nor an exact acknowledgement establishes preservation. Check every successful edit in the isolated grader. Never execute workspace code inside the production reminder.
+
+## D-598 — Check a binding before suggesting a shape change (T-538)
+
+An outer result can have the correct shape and the wrong value. When a nested write may be local, check the binding first. For a single requested acknowledgement ask for silent verification. After the first successful single-file correction, ask once for evidence before reversing it. Allow subsequent changes and preserve the model's actual reply and failure handling. [Repeated trials](reports/2026-12-22-t538-corrections.md) distinguish a byte-identical result from one that was never edited. Keep both exploratory prompts private until further tests show a repeatable gain.

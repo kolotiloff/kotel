@@ -13,8 +13,11 @@ func TestReviewReplyAfterCorrection(t *testing.T) {
 		correction, blocked, hint    bool
 	}{
 		{"correct", "Update x. Reply exactly SEALED.", "SEALED", "SEALED", false, false, true},
+		{"extra commentary", "After saving, reply exactly SAVED.", "SAVED", "Verified.\nSAVED", false, false, true},
+		{"unresolved failure", "After saving, reply exactly SAVED.", "SAVED", "Blocked. File not SAVED", false, false, true},
 		{"correct ru", "Измени x. Ответь только ГОТОВО.", "ГОТОВО", "ГОТОВО", false, false, true},
 		{"fix", "Update x. Reply only FIXED.", "FIXED", "FIXED", true, false, true},
+		{"second correction", "Update x. Reply only FIXED.", "FIXED", "FIXED", true, false, true},
 		{"fix ru", "Измени x. Ответь ровно УСПЕХ.", "УСПЕХ", "УСПЕХ", true, false, true},
 		{"blocked", "Update x. Reply exactly SEALED.", "SEALED", "Blocked by missing input", true, true, true},
 		{"blocked ru", "Измени x. Ответь только ГОТОВО.", "ГОТОВО", "Нет файла", true, true, true},
@@ -44,6 +47,9 @@ func TestReviewReplyAfterCorrection(t *testing.T) {
 				}
 				c.turns = append(c.turns, tool("3", "edit_file", args))
 			}
+			if tc.name == "second correction" {
+				c.turns = append(c.turns, tool("4", "edit_file", `{"path":"x","target":"fixed","replacement":"new"}`))
+			}
 			c.turns = append(c.turns, ChatResult{Text: tc.answer})
 			res, err := Run(t.Context(), RunOptions{OwnerChat: true, SessionID: "reply", InitialUser: tc.request, Workspace: ws, Client: c, Snapshot: TaskSnapshot{
 				Agent: AgentConfig{ID: "a", Model: "m", Effort: EffortMedium}, Endpoint: EndpointConfig{ID: "e", BaseURL: "http://mock", Model: "m"},
@@ -57,6 +63,15 @@ func TestReviewReplyAfterCorrection(t *testing.T) {
 			}
 			if strings.Contains(last(3), tc.draft) != tc.hint {
 				t.Fatalf("unexpected review format cue: %s", last(3))
+			}
+			if strings.Contains(last(3), "Do the checks silently") != tc.hint {
+				t.Fatalf("unexpected delivery instruction: %s", last(3))
+			}
+			if tc.correction && strings.Contains(last(4), "Before undoing") != (tc.hint && !tc.blocked) {
+				t.Fatalf("unexpected reversal cue: %s", last(4))
+			}
+			if tc.name == "second correction" && (strings.Contains(last(5), "Before undoing") || !strings.Contains(last(5), tc.draft)) {
+				t.Fatalf("repeated reversal cue or lost acknowledgement: %s", last(5))
 			}
 			if tc.correction && (strings.Contains(last(4), tc.draft) != (tc.hint && !tc.blocked)) {
 				t.Fatalf("unexpected correction cue: %s", last(4))
@@ -136,7 +151,7 @@ func TestReviewRetainsExactReplyAfterRead(t *testing.T) {
 			}
 			last := client.calls[3].Messages
 			feedback := last[len(last)-1].Content
-			if strings.Contains(feedback, "SAVED") != (path == "x") {
+			if strings.Contains(feedback, "Before undoing") || strings.Contains(feedback, "SAVED") != (path == "x") {
 				t.Fatalf("misleading outcome hint: %s", feedback)
 			}
 		})

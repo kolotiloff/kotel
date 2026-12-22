@@ -652,6 +652,8 @@ func pairOrderLine(lines []string, incumbent string) (int, bool) {
 
 var simpleWrite = regexp.MustCompile(`^([A-Za-z_]\w*)\s*=\s*[^=\s]`)
 
+const scopeReviewPrefix = "Trace scope first. "
+
 // Look for one outer initializer, a write in a nested function and a
 // reference in the outer return. Any extra mention (parameter, nonlocal,
 // local read, later overwrite) makes the evidence too weak.
@@ -701,7 +703,7 @@ func nestedWriteReview(lines []string) string {
 			b.count++
 			names[word] = b
 			if b.write != 0 && b.count == 3 && depth == outer && strings.HasPrefix(stmt, "return ") {
-				return fmt.Sprintf("Check lines %d, %d and %d. The inner assignment is local. If the returned value must change, include the assignment target of line %d in nonlocal. Removing a stale name alone leaves the initial value unchanged. ", b.init, b.write, i+1, b.write)
+				return scopeReviewPrefix + fmt.Sprintf("Check lines %d, %d and %d. The inner assignment is local. If the returned value must change, include the assignment target of line %d in nonlocal. Removing a stale name alone leaves the initial value unchanged. ", b.init, b.write, i+1, b.write)
 			}
 		}
 	}

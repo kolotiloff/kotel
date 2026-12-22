@@ -295,8 +295,17 @@ func (r *reviewTracker) NeedsVerification() (string, bool) {
 		if hint == "" {
 			hint = "Trace a small boundary case across two transitions. Can one item reach the terminal state? Check tie order. Can you postpone an eligible action? "
 		}
+		const shape = "For code, compare the actual return shape, nesting and each field with the requested output on one tiny input. "
+		checks := shape + hint
+		// A stale outer value can be returned with the correct shape.
+		if strings.HasPrefix(hint, scopeReviewPrefix) {
+			checks = hint + shape
+		}
+		if r.deliveryHint != conditionalReply {
+			prefix += "Do the checks silently. "
+		}
 		return prefix + "If commands are forbidden, do not call run_command. Otherwise, where permitted and available, " + request + ". " +
-			"Check prerequisites from the visible edit. For code, compare the actual return shape, nesting and each field with the requested output on one tiny input. " + hint +
+			"Check prerequisites from the visible edit. " + checks +
 			"Before editing, silently trace a concrete counterexample or failure. Compare expected, current and proposed results. Without a mismatch leave the file alone. Otherwise use the smallest edit_file fix. No review summary. " + r.deliveryHint, true
 	}
 	prefix += hint
