@@ -109,6 +109,9 @@ func TestReadBeforeDesigningEdits(t *testing.T) {
 			if strings.Contains(prompt, "first read the relevant section when permitted, unless you already have it") != tc.want {
 				t.Fatalf("unexpected file guidance: %s", prompt)
 			}
+			if strings.Contains(prompt, "before designing the solution") != tc.want || strings.Contains(prompt, "using the successful edit") != tc.want {
+				t.Fatalf("unexpected evidence guidance: %s", prompt)
+			}
 		})
 	}
 }

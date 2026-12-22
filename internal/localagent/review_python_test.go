@@ -74,3 +74,71 @@ func TestPythonReviewClearsAfterRepair(t *testing.T) {
 		t.Fatal(text)
 	}
 }
+
+func TestGuardedQueueReview(t *testing.T) {
+	const pair = "\n    privatePool.append(job)\nprivatePool.remove(nextJob)"
+	for _, tc := range []struct {
+		guard     string
+		protected bool
+	}{
+		{"if job not in privatePool:", true},
+		{"if available and job not in privatePool:  # admission", true},
+		{"if other not in privatePool:", false},
+		{"if job not in privatePool2:", false},
+		{"if available or job not in privatePool:", false},
+		{"if available: # job not in privatePool:", false},
+	} {
+		hint := editReview("run.py", tc.guard+pair)
+		if !strings.Contains(hint, "lines 2 and 3") || strings.Contains(hint, "privatePool") || strings.Contains(hint, "progress") != tc.protected || strings.Contains(hint, "enter twice") == tc.protected {
+			t.Errorf("%s => %q", tc.guard, hint)
+		}
+	}
+}
+
+func TestReviewCachedChoices(t *testing.T) {
+	const src = "def step(key):\n    value = privateCache.get(key)\n    if value is not None:\n        return value\n    best = step(nextKey)\n    privateCache[key] = best\n    return best"
+	hint := editReview("engine.py", src)
+	if !strings.Contains(hint, "eligibility") || !strings.Contains(hint, "tie") || strings.Contains(hint, "privateCache") {
+		t.Fatal(hint)
+	}
+	for _, bad := range []string{"another[key] = best", "privateCache[other] = best", "privateCache[key] == best", "# privateCache[key] = best", "pass\nprivateCache[key] = best"} {
+		if h := editReview("engine.py", strings.Replace(src, "privateCache[key] = best", bad, 1)); h != "" {
+			t.Errorf("%s => %q", bad, h)
+		}
+	}
+	if h := editReview("engine.py", strings.Replace(src, "best = step(nextKey)", "if invalid:\n        return None", 1)); !strings.Contains(h, "cached None") {
+		t.Fatal(h)
+	}
+}
+
+func TestReviewProtectsCorrectDraft(t *testing.T) {
+	for _, hint := range []string{"", editReview("x.py", "jobs.append(j)\njobs.pop()")} {
+		r := newReviewTracker(RunOptions{OwnerChat: true}, ProfileForEffort(EffortMedium, 0, 0))
+		r.ObserveTool("write_file", `{"path":"x.py"}`, ToolOutcome{reviewHint: hint})
+		r.deliveryHint = r.replyHint("Edit x. Reply exactly DONE.", "DONE")
+		msg, ok := r.NeedsVerification()
+		if !ok || !strings.Contains(msg, "counterexample") || !strings.Contains(msg, "edit_file") || !strings.HasSuffix(msg, r.deliveryHint) {
+			t.Fatal(msg)
+		}
+	}
+}
+
+func TestReviewFlagChangeLocations(t *testing.T) {
+	const src = "hit = memo.get(key)\nif hit is not None:\n    return hit\nold = search(k + 1, hiddenFlag)\nif not hiddenFlag:\n    candidate = search(k + 1, True)\nmemo[key] = candidate"
+	for _, tc := range []struct {
+		call    string
+		changed bool
+	}{
+		{"search(k + 1, True)", true},
+		{"search(k + 1, 1)", true},
+		{"other(k + 1, True)", false},
+		{"search(k + 2, True)", false},
+		{"search(k + 1, flag)", false},
+		{"search(k + 1, hiddenFlag)", false},
+	} {
+		msg := editReview("solver.py", strings.Replace(src, "search(k + 1, True)", tc.call, 1))
+		if strings.Contains(msg, "line 6.") != tc.changed || strings.Contains(msg, "hiddenFlag") {
+			t.Errorf("%s => %q", tc.call, msg)
+		}
+	}
+}

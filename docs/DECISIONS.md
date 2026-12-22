@@ -2586,3 +2586,7 @@ Use the existing single-file reminder for simple Python sequence prefixes and qu
 ## D-585 — Report possible invalid state operations during existing review (T-538)
 
 Prefer a nearby indexed write to a simple Python tuple over a possible cache miss on a stored None. Supply line numbers and a bounded question inside the existing reminder. Keep failed checks, reply constraints and the single-file limit intact. The worker decides whether the path is reachable. These patterns cannot establish correctness or justify executing the file. Drop the pilot queue wording after a [working scheduler regressed](reports/2026-12-22-t538-sequence.md#matched-reviews). Track full task delivery and expanded tie cases separately.
+
+## D-586 — Prefer a demonstrated failure before changing a saved draft (T-538)
+
+Use existing single-file review to check independent alternatives, downstream tuple reads and guarded queue progress. Prefer a small edit when a concrete failing case is known. Reuse visible evidence and repeat explicit delivery constraints after a successful read. Keep permissions, budgets and interrupted-check handling unchanged. The [matched trials](reports/2026-12-22-t538-focus.md#previous-vs-final) preserved working behavior but took longer. These advisory checks do not guarantee repair. Track initial reasoning separately from verification.

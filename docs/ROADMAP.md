@@ -3,7 +3,7 @@
 ## Resume here
 
 - **Current stage** — [2 of 10, improve Kotel Harness](#2-improve-kotel-harness). T-538 on `fix/t-538-harness-review` starts at 1.0.48, build 349, `33509ae1`. Stage 1 is complete. Separate fixes for task labels and token rates are in [#424](https://github.com/kolotiloff/kotel/pull/424).
-- **Next action** — Start from [the repeated Merge comparison](reports/2026-12-22-t538-sequence.md) against `f61e3b61`. Trace changed types through downstream reads. Check whether optional transitions are legal and whether a tie is broken too early. Exercise fresh independent examples with correct controls. Compare focused edits with a full rewrite on the same initial draft, tracking elapsed time and damage. Keep the existing review budget and restrictions.
+- **Next action** — Start from [the focused reviews](reports/2026-12-22-t538-focus.md) against `96f30a9b`. Measure time before the initial read separately. Require evidence for one failing transition on saved eligibility, queue progress and independent choice drafts. Keep correct controls and exact replies intact. Compare cost on the same inputs before changing reasoning settings. Keep the existing review budget and restrictions.
 - **Deferred checks** — Requests lost before response headers, stage 2 speed on difficult drafts, conditional delivery and reliable state correction, supervised Windows edits, paired traffic under load and sustained idle recovery checks remain open. Muse stays at planning. No release or paid API experiments.
 - **Last reconciled** — 22 December 2026 against [1.0.48, build 349](https://github.com/kolotiloff/kotel/releases/tag/v1.0.48).
 
@@ -79,6 +79,7 @@ Open checks | exact next action, required hardware or permission
 - [x] Compare isolated newline feedback with the unchanged worker and trace an unwanted review turn on real file edits. See [T-533](reports/2026-12-19-t533-feedback.md).
 - [x] Reproduce a false self-check, a real defect, an interrupted child hidden by a successful wrapper and an unchanged write. Trace each extra model turn back to its cause.
 - [ ] Reduce repeated commands, redundant context and waiting. Retain evidence of failed or interrupted checks until a meaningful change or a valid result resolves it.
+- [x] Measure [focused reviews](reports/2026-12-22-t538-focus.md#previous-vs-final) on six faults and six working controls. Record extra repeats separately.
 - [x] Test [immutable state and cached failures](reports/2026-12-22-t538-sequence.md#matched-reviews) on fixed drafts and working controls. Track edits and exact replies independently.
 - [x] Recheck [suffix positions and repeated admissions](reports/2026-12-22-t538-transitions.md#matched-drafts) against the previous branch. Compare calls, edits and costs on both correct and faulty inputs.
 - [x] Trace repeated admission and completed entries on [the same saved code](reports/2026-12-21-t538-logic.md#retained-items-and-repeated-admission). Keep the two rounds separate. The filter reminder helped in the pilot and lost two repairs on confirmation.
@@ -107,6 +108,7 @@ Open checks | exact next action, required hardware or permission
 
 **Start here.** Use [Windows controls](reports/2026-12-15-t509-windows-harnesses.md), [adapter checks](reports/2026-12-16-t515-adapters.md) and the [comparison criteria](TASKS.md#t-492-through-t-494-acceptance-criteria). Prepare clean workspaces and independent graders on the Mac. Record the actual installed versions, model, context, tools, permissions and cache state before a trial.
 
+- [x] Compare [five adapters on Stride](reports/2026-12-22-t538-focus.md#follow-up) and measure [time before the first read](reports/2026-12-22-t538-focus.md#where-the-time-went) on the same model.
 - [x] Repeat [Merge and Gates](reports/2026-12-22-t538-sequence.md#repeated-autonomous-comparison) on the same model with all five adapters. Check short sequences with an independent, exhaustive oracle.
 - [x] Give five adapters [new interleaving and gate tasks](reports/2026-12-22-t538-transitions.md#autonomous-runs) with independent grading, fixed tool rules and reversed ordering.
 - [x] Compare five workers on [route reconstruction and scheduling](reports/2026-12-21-t538-logic.md#autonomous-comparison-before-narrowing) with the same model. Keep the final repeat and earlier candidates separate.

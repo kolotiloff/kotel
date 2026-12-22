@@ -132,7 +132,7 @@ func TestPositionReview(t *testing.T) {
 		"def f():\n    return [first] + path, pos",
 	} {
 		hint := editReview("solver.py", code)
-		if !strings.Contains(hint, "line 2") || !strings.Contains(hint, "position") || strings.Contains(hint, "privateTail") {
+		if !strings.Contains(hint, "line 2") || !strings.Contains(hint, "position") || !strings.Contains(hint, "independent alternatives") || strings.Contains(hint, "privateTail") {
 			t.Fatalf("expected a position check without source, got %q", hint)
 		}
 	}

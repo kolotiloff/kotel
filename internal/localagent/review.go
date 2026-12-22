@@ -195,7 +195,7 @@ func editReview(path, content string) string {
 	if strings.Contains(content, "+") {
 		if loc := sequencePrefix.FindStringIndex(content); loc != nil {
 			line := 1 + strings.Count(content[:loc[0]], "\n")
-			return fmt.Sprintf("At line %d, trace a position inside the suffix before and after prepending an item. Is it relative to the suffix or already absolute? ", line)
+			return fmt.Sprintf("At line %d, trace a position inside the suffix before and after prepending an item. Is it relative to the suffix or already absolute? Check independent alternatives separately. Can one be valid when another fails? ", line)
 		}
 	}
 	return ""
@@ -217,6 +217,9 @@ func collectionReview(content string) string {
 		last := first + strings.Count(content[at:m[0]], "\n")
 		if m[6] >= 0 {
 			return fmt.Sprintf("Check the collection at lines %d and %d. Can a completed item that passes the filter run twice? ", first, last)
+		}
+		if guardedAppend(content, at, name) {
+			return fmt.Sprintf("Check the collection at lines %d and %d. Membership is guarded. Trace progress if nothing is ready or all resources are busy. ", first, last)
 		}
 		return fmt.Sprintf("Check the collection at lines %d and %d. Can a waiting item enter twice before removal? ", first, last)
 	}
@@ -279,19 +282,18 @@ func (r *reviewTracker) NeedsVerification() (string, bool) {
 			"Disclose unresolved failures or uncertainty with evidence. Follow the requested failure format and length. " +
 			"If the previous answer already reports the failure correctly in the requested format, repeat it verbatim. Otherwise correct it without a review summary or a success claim.", true
 	}
-	if len(files) == 1 && r.reviewHint != "" {
+	focused := len(files) == 1 && r.reviewHint != ""
+	if focused {
 		prefix += r.reviewHint
-		if r.deliveryHint != "" {
-			return prefix + "Where allowed and available, " + request + ". " +
-				"Check prerequisites and the requested interface silently from the saved edit. If correct, leave it unchanged. " +
-				"For a concrete error, make the smallest fix, preserve unrelated logic and recheck the failing case. " + r.deliveryHint, true
-		}
 	}
 	if r.deliveryHint != "" {
+		trace := ""
+		if !focused {
+			trace = "Trace a small boundary case across two transitions. Check eligibility, tie order, progress and exactly-once handling. "
+		}
 		return prefix + "Where allowed and available, " + request + ". " +
-			"Review silently from visible edits. Read again only for missing or stale evidence. Check prerequisites and the requested interface. " +
-			"Trace a small boundary case across two transitions. Check ties, progress and that each item is handled exactly once. " +
-			"Fix concrete errors and recheck the affected path. " + r.deliveryHint, true
+			"Silently check prerequisites and the requested interface from visible edits. Read only missing evidence. " + trace +
+			"Keep working code unchanged. Only fix a demonstrated failure or concrete counterexample. Prefer edit_file for the smallest correction. Recheck affected uses. " + r.deliveryHint, true
 	}
 	return prefix + "Where allowed and available, " + request + ". " +
 		"If tests or commands are prohibited, silently review the saved edit using available evidence. " +

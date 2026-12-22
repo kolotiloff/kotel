@@ -12,7 +12,7 @@ import (
 var (
 	tupleBinding  = regexp.MustCompile(`^([A-Za-z_]\w*)\s*=\s*\(\s*[-+]?\w+\s*,(?:\s*[-+]?\w+\s*,)*\s*(?:[-+]?\w+)?\s*\)$`)
 	itemWrite     = regexp.MustCompile(`^([A-Za-z_]\w*)\s*\[\w+\]\s*=\s*[^=\s]`)
-	lookupBinding = regexp.MustCompile(`^([A-Za-z_]\w*)\s*=\s*\w+\.get\(\w+\)$`)
+	lookupBinding = regexp.MustCompile(`^([A-Za-z_]\w*)\s*=\s*(\w+)\.get\((\w+)\)$`)
 )
 
 func pythonStateReview(content string) string {
@@ -21,7 +21,7 @@ func pythonStateReview(content string) string {
 	if !checkLookup && !checkTuple {
 		return ""
 	}
-	var lookup string
+	var lookup, choices string
 	const lineLimit = 2048
 	lines := strings.SplitN(content, "\n", lineLimit+1)
 	lines = lines[:min(len(lines), lineLimit)]
@@ -34,15 +34,20 @@ func pythonStateReview(content string) string {
 		if checkTuple && strings.HasSuffix(stmt, ")") {
 			if m := tupleBinding.FindStringSubmatch(stmt); m != nil {
 				if j := nearbyTupleWrite(lines, i, m[1]); j > 0 {
-					return fmt.Sprintf("Check lines %d and %d. A tuple is immutable. An indexed write will fail if reached. Trace the stored values through the return. In a search, verify both taking and declining each optional action before comparing outcomes. ", i+1, j+1)
+					return fmt.Sprintf("Check lines %d and %d. A tuple is immutable. An indexed write will fail if reached. Preserve indexed reads. Trace values and signs to the return. In a search verify eligibility, both taking and declining an option, then tie order. ", i+1, j+1)
 				}
 			}
 		}
 		if checkLookup && lookup == "" && strings.Contains(stmt, ".get(") {
-			if j := nearbyNoneResult(lines, i, stmt); j > 0 {
+			if j, saved := nearbyCacheResult(lines, i, stmt); j > 0 {
 				lookup = fmt.Sprintf("Check lines %d and %d. Can a cached None be mistaken for a missing entry and trigger repeated work? Verify a repeated infeasible case. ", i+1, j+1)
+			} else if saved > 0 && choices == "" {
+				choices = cachedChoiceReview(lines, i, saved)
 			}
 		}
+	}
+	if lookup == "" {
+		return choices
 	}
 	return lookup
 }
@@ -73,25 +78,97 @@ func nearbyTupleWrite(lines []string, i int, name string) int {
 	return -1
 }
 
-// A .get() followed by a None check is common. Only ask about negative
-// caching when a nearby branch also produces None.
-func nearbyNoneResult(lines []string, i int, stmt string) int {
+// Prefer evidence of a possible cached miss. A write back to the same
+// key in the same block only warrants a question about the computed value.
+func nearbyCacheResult(lines []string, i int, stmt string) (none, saved int) {
 	m := lookupBinding.FindStringSubmatch(stmt)
 	if m == nil || i+1 >= len(lines) || strings.TrimSpace(lines[i+1]) != "if "+m[1]+" is not None:" {
-		return -1
+		return 0, 0
 	}
-	for j := i + 2; j < min(i+14, len(lines)); j++ {
+	indent := pythonIndent(lines[i])
+	target := m[2] + "[" + m[3] + "]"
+	for j := i + 2; j < min(i+97, len(lines)); j++ {
 		raw, _, _ := strings.Cut(lines[j], "#")
 		next := strings.TrimSpace(raw)
 		if next == "" {
 			continue
 		}
-		if pythonIndent(raw) < pythonIndent(lines[i]) || strings.HasPrefix(next, "def ") {
+		depth := pythonIndent(raw)
+		if depth < indent || strings.HasPrefix(next, "def ") {
 			break
 		}
-		if next == "return None" || strings.HasSuffix(next, " else None") {
-			return j
+		if j < i+14 && (next == "return None" || strings.HasSuffix(next, " else None")) {
+			return j, 0
+		}
+		if depth == indent && strings.HasPrefix(next, target) && itemWrite.MatchString(next) {
+			saved = j
+		}
+		if saved != 0 && j >= i+13 {
+			break
 		}
 	}
-	return -1
+	return 0, saved
+}
+
+// Recognize only a simple final membership guard on the exact value
+// appended on the next line. A disjunction can bypass that guard.
+func guardedAppend(content string, start int, name string) bool {
+	if start == 0 {
+		return false
+	}
+	prev := content[:start-1]
+	guard, _, _ := strings.Cut(prev[strings.LastIndexByte(prev, '\n')+1:], "#")
+	line, _, _ := strings.Cut(content[start:], "\n")
+	call, _, _ := strings.Cut(line, "#")
+	args, ok := strings.CutPrefix(strings.TrimSpace(call), name+".append(")
+	if !ok || !strings.HasSuffix(args, ")") || pythonIndent(line) <= pythonIndent(guard) {
+		return false
+	}
+	item := strings.TrimSpace(strings.TrimSuffix(args, ")"))
+	guard = strings.Join(strings.Fields(guard), " ")
+	if !strings.HasPrefix(guard, "if ") || strings.Contains(guard, " or ") {
+		return false
+	}
+	test := item + " not in " + name + ":"
+	return guard == "if "+test || strings.HasSuffix(guard, " and "+test)
+}
+
+// Match two calls that differ only by a final flag argument. Do not copy
+// expressions from the file into a reminder or assume a missing condition.
+var stateCall = regexp.MustCompile(`^[\w, \t]+=[ \t]*([a-zA-Z_]\w*\([^()#]+,)[ \t]*(\w+)\)$`)
+
+func cachedChoiceReview(lines []string, start, end int) string {
+	var location string
+	seen := make(map[string]bool)
+	for i := start + 1; i < end; i++ {
+		raw, _, _ := strings.Cut(lines[i], "#")
+		call := stateCall.FindStringSubmatch(strings.TrimSpace(raw))
+		if call == nil {
+			continue
+		}
+		switch call[2] {
+		case "1", "True", "0", "False":
+			if !seen[call[1]] {
+				continue
+			}
+			if location == "" {
+				location = fmt.Sprintf("line %d", i+1)
+			} else {
+				location = fmt.Sprintf("%s and line %d", location, i+1)
+				return flagReview(location)
+			}
+		default:
+			if call[2][0] < '0' || call[2][0] > '9' {
+				seen[call[1]] = true
+			}
+		}
+	}
+	if location != "" {
+		return flagReview(location)
+	}
+	return fmt.Sprintf("Check the cached result at lines %d and %d. For optional transitions compare eligibility in the search and reconstruction. Try an ineligible move and a tie. Compare complete outcomes in the requested order. ", start+1, end+1)
+}
+
+func flagReview(location string) string {
+	return "Check the alternative calls at " + location + ". Derive every eligibility condition from the request. Can the flag change on a forbidden move? Check the guards at each call, not just the final result. Preserve the tie order. "
 }

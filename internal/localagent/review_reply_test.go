@@ -114,3 +114,31 @@ func TestReviewUsesReadEvidenceForConditionalReply(t *testing.T) {
 		})
 	}
 }
+
+func TestReviewRetainsExactReplyAfterRead(t *testing.T) {
+	for _, path := range []string{"x", "missing"} {
+		t.Run(path, func(t *testing.T) {
+			tool := func(id, name, args string) ChatResult {
+				return ChatResult{ToolCalls: []ToolCall{{ID: id, Type: "function", Function: ToolFunction{Name: name, Arguments: args}}}}
+			}
+			const original = "The model chose to explain."
+			client := &scriptedClient{turns: []ChatResult{
+				tool("1", "write_file", `{"path":"x","content":"new"}`),
+				{Text: "SAVED"},
+				tool("2", "read_file", `{"path":"`+path+`"}`),
+				{Text: original},
+			}}
+			res, err := Run(t.Context(), RunOptions{OwnerChat: true, SessionID: "conditional", InitialUser: "Edit x. Reply exactly SAVED.", Workspace: t.TempDir(), Client: client, Snapshot: TaskSnapshot{
+				Agent: AgentConfig{ID: "a", Model: "m", Effort: EffortMedium}, Endpoint: EndpointConfig{ID: "e", BaseURL: "http://mock", Model: "m"},
+			}})
+			if err != nil || len(client.calls) != 4 || res.ReviewReminders != 1 || res.FinalText != original {
+				t.Fatalf("result %+v, calls %d, err %v", res, len(client.calls), err)
+			}
+			last := client.calls[3].Messages
+			feedback := last[len(last)-1].Content
+			if strings.Contains(feedback, "SAVED") != (path == "x") {
+				t.Fatalf("misleading outcome hint: %s", feedback)
+			}
+		})
+	}
+}
