@@ -184,6 +184,9 @@ func editReview(path, content string) string {
 	if len(content) > 64<<10 || !strings.HasSuffix(path, ".py") {
 		return ""
 	}
+	if hint := pythonStateReview(content); hint != "" {
+		return hint
+	}
 	if strings.Contains(content, ".append(") {
 		if hint := collectionReview(content); hint != "" {
 			return hint

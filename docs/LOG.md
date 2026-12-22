@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-22 — T-538 — Review Python state and repeat sequence tests (in progress)
+
+Codex checked [five adapters, 54,120 short inputs and matched reviews](reports/2026-12-22-t538-sequence.md) against an identical remote model. The revised Kotel worker passed Gates and missed six original Merge cases. Keep eligibility, tie ordering and review cost open. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
 ## 2026-12-22 — T-538 — Review relative positions and preserve working code (in progress)
 
 Codex checked [matched corrections and two new tasks](reports/2026-12-22-t538-transitions.md) with five adapters and one remote model. Previous and new workers kept all four correct controls. The focused review missed a shift once and damaged progress once. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
