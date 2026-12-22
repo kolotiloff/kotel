@@ -291,3 +291,30 @@ func TestReviewRecursiveZeroCase(t *testing.T) {
 		}
 	}
 }
+
+func TestReviewZeroCaseWithCompetingOrders(t *testing.T) {
+	const prefix = "def search(i, left):\n    if left == 0:\n        return (0, [])\n    best = search(i+1, left)\n"
+	const choose = "    privateChoice = (value, positions)\n    if best is None or privateChoice > best:\n        best = privateChoice\n    return best"
+	for _, tc := range []struct {
+		src  string
+		both bool
+	}{
+		{prefix + choose, true},
+		{strings.Replace(prefix, "i+1, left", "i+1, left-1", 1) + choose, false},
+		{strings.Replace(prefix, "best =", "other =", 1) + choose, false},
+		{strings.Replace(prefix, "i+1, left", "i+1, leftover", 1) + choose, false},
+		{prefix + strings.Replace(choose, "privateChoice > best", "privateChoice[0] < best[0]", 1), true},
+		{prefix + "    return best\ndef other():\n" + choose, false},
+		{prefix + "    def other():\n    " + strings.ReplaceAll(choose, "\n", "\n    "), false},
+		{prefix + strings.Replace(choose, "privateChoice >", "other >", 1), false},
+	} {
+		got := editReview("solver.py", tc.src)
+		if tc.both && strings.Contains(tc.src, "privateChoice >") && !strings.Contains(got, "whole tuple") {
+			t.Errorf("missing primary score check %q", got)
+		}
+		if !strings.Contains(got, "unprocessed") || strings.Contains(got, "private") ||
+			strings.Contains(got, "equal scores") != tc.both || tc.both && !strings.Contains(got, "line 6") {
+			t.Errorf("unexpected review %q", got)
+		}
+	}
+}

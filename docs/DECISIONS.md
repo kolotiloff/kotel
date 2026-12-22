@@ -2630,3 +2630,7 @@ Ask about the effect of deleting an orphaned Python nonlocal name on the enclosi
 ## D-596 — Trace the value seen by the caller (T-538)
 
 An inner assignment can leave the enclosing result at its initializer even when the code compiles. Point to those lines in a simple nested function when there is no evidence of a declared binding or an intentional local read. Ask whether a zero-budget recursive solution can leave input unfinished. Keep these questions advisory. Measure [unchanged bytes and correct behavior](reports/2026-12-22-t538-bindings.md) separately. A passing result does not justify removing a working fallback. Keep both alternative prompts private.
+
+## D-597 — Separate selection from complete coverage (T-538)
+
+Ask about tie direction alongside early termination only when the compared result comes from a branch that keeps the budget unchanged. Retain the original verification and delivery rules. Keep the abbreviated variants private. [Intermediate grades](reports/2026-12-22-t538-skips.md) show that a model can undo a correct fix in a single review. Neither numerical parity on a subset nor an exact acknowledgement establishes preservation. Check every successful edit in the isolated grader. Never execute workspace code inside the production reminder.

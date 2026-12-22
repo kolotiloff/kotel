@@ -626,20 +626,28 @@ var (
 )
 
 func pairOrderReview(lines []string) string {
+	if line, _ := pairOrderLine(lines, ""); line != 0 {
+		return fmt.Sprintf("Check line %d with equal scores and different second fields. Does each field follow its requested direction? A whole tuple uses one direction for both. ", line)
+	}
+	return ""
+}
+
+// Return the one-based comparison line and whether it compares both fields at once.
+func pairOrderLine(lines []string, incumbent string) (int, bool) {
 	for i, line := range lines {
 		if i == 0 || !strings.Contains(line, " is None or ") {
 			continue
 		}
 		m := pairSelection.FindStringSubmatch(strings.TrimSpace(line))
-		if m == nil || m[1] != m[4] || m[3] != m[5] || pythonIndent(line) != pythonIndent(lines[i-1]) {
+		if m == nil || (incumbent != "" && m[1] != incumbent) || m[1] != m[4] || m[3] != m[5] || pythonIndent(line) != pythonIndent(lines[i-1]) {
 			continue
 		}
 		before, _, _ := strings.Cut(lines[i-1], "#")
 		if a := pairAssignment.FindStringSubmatch(strings.TrimSpace(before)); a != nil && a[1] == m[2] {
-			return fmt.Sprintf("Check line %d with equal scores and different second fields. Does each field follow its requested direction? A whole tuple uses one direction for both. ", i+1)
+			return i + 1, m[3] == ""
 		}
 	}
-	return ""
+	return 0, false
 }
 
 var simpleWrite = regexp.MustCompile(`^([A-Za-z_]\w*)\s*=\s*[^=\s]`)
@@ -693,7 +701,7 @@ func nestedWriteReview(lines []string) string {
 			b.count++
 			names[word] = b
 			if b.write != 0 && b.count == 3 && depth == outer && strings.HasPrefix(stmt, "return ") {
-				return fmt.Sprintf("Check lines %d, %d and %d. The inner assignment is local. Does the outer return still see its initial value? If it must change, check which name belongs in nonlocal. ", b.init, b.write, i+1)
+				return fmt.Sprintf("Check lines %d, %d and %d. The inner assignment is local. If the returned value must change, include the assignment target of line %d in nonlocal. Removing a stale name alone leaves the initial value unchanged. ", b.init, b.write, i+1, b.write)
 			}
 		}
 	}
@@ -730,18 +738,45 @@ func recursiveZeroReview(lines []string) string {
 			pythonIndent(lines[first]) <= pythonIndent(line) || pythonIndent(lines[first+1]) <= pythonIndent(lines[first]) {
 			continue
 		}
-		for _, next := range lines[first+2 : min(i+64, len(lines))] {
-			raw, _, _ := strings.Cut(next, "#")
-			if strings.TrimSpace(raw) == "" {
+		// A branch that spends no budget may intentionally skip items.
+		// Mention ties only when that branch supplies the competing result.
+		end := min(i+64, len(lines))
+		var incumbent string
+		var start int
+		recursive := false
+		for j := first + 2; j < end; j++ {
+			raw, _, _ := strings.Cut(lines[j], "#")
+			stmt := strings.TrimSpace(raw)
+			if stmt == "" {
 				continue
 			}
-			if pythonIndent(raw) <= pythonIndent(line) {
+			if pythonIndent(raw) <= pythonIndent(line) || pythonDef.MatchString(stmt) {
+				end = j
 				break
 			}
-			if strings.Contains(raw, " "+name+"(") {
-				return fmt.Sprintf("Check lines %d and %d. When the second argument reaches zero, can input remain unprocessed? Trace whether a partial solution is allowed before accepting it. ", first+1, first+2)
+			if !strings.Contains(raw, " "+name+"(") {
+				continue
+			}
+			recursive = true
+			if call := resultCall.FindStringSubmatch(stmt); call != nil && call[2] == name {
+				args := strings.Split(call[3], ",")
+				if len(args) >= 2 && strings.TrimSpace(args[1]) == guard[1] {
+					incumbent, start = call[1], j+1
+				}
 			}
 		}
+		if !recursive {
+			continue
+		}
+		if incumbent != "" {
+			if order, whole := pairOrderLine(lines[start:end], incumbent); order > 0 {
+				if whole {
+					return fmt.Sprintf("Check lines %d and %d. May input remain unprocessed at zero? Check line %d, which compares the whole tuple. Reversing it also reverses the score. Check the primary direction first, then compare second fields on equal scores. ", first+1, first+2, start+order)
+				}
+				return fmt.Sprintf("Check lines %d and %d. May input remain unprocessed at zero? If skipping is allowed, compare two sequences with equal scores at line %d. Does the smaller or larger one win, and which does the request require? ", first+1, first+2, start+order)
+			}
+		}
+		return fmt.Sprintf("Check lines %d and %d. When the second argument reaches zero, can input remain unprocessed? Trace whether a partial solution is allowed before accepting it. ", first+1, first+2)
 	}
 	return ""
 }
