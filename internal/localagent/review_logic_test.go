@@ -187,3 +187,25 @@ func TestReviewChecksActualReturnBeforeAlternatives(t *testing.T) {
 		}
 	}
 }
+
+func TestReviewStackRestoration(t *testing.T) {
+	const src = "privatePath.append(x)\nvisit(child)\nprivatePath."
+	for _, tc := range []struct {
+		pop   string
+		stack bool
+	}{
+		{"pop()", true}, {"pop( ) # restore", true}, {"pop(0)", false}, {"popleft()", false}, {"remove(x)", false},
+	} {
+		hint := editReview("path.py", src+tc.pop)
+		if !strings.Contains(hint, "lines 1 and 3") || strings.Contains(hint, "privatePath") || strings.Contains(hint, "nested") != tc.stack || strings.Contains(hint, "waiting item") == tc.stack {
+			t.Errorf("%s: %s", tc.pop, hint)
+		}
+	}
+}
+
+func TestReviewBothReadinessOrders(t *testing.T) {
+	hint := editReview("queue.py", "now = min(min(available), min(releases))\nif key not in pool:\n    pool.append(key)\npool.remove(x)")
+	if !strings.Contains(hint, "swap") || !strings.Contains(hint, "both") || strings.Contains(hint, "available") {
+		t.Fatal(hint)
+	}
+}

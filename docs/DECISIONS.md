@@ -2618,3 +2618,7 @@ Prioritize an immediate index into a potentially missing recursive result. When 
 ## D-593 — Separate the first tool request from the first token (T-538)
 
 Time the first tool request independently of response start. Compare the first action and reported reasoning counts on the same tasks. Front-load permitted reads of existing files without forcing a tool or changing reasoning settings. For simple Python drafts use the position of a possibly missing recursive result before unpacking or one apparently unused argument as a review question. Check return fields on a tiny input. Reinforce targeted corrections after a matching reread. Check whether both prerequisites are needed before changing a working clock. Keep the existing review budget and protections on replacement. Record [both regressions and recoveries](reports/2026-12-22-t538-read.md) including intermediate versions.
+
+## D-594 — Preserve the question after a matching reread (T-538)
+
+An identical read verifies the saved bytes. Retain the single-file check before a fixed acknowledgement. Distinguish a possible stack restoration from queue removal. Check both orders of delayed prerequisites before changing a clock. Keep all questions advisory and the normal review budget intact. Distinguish a timeout before response headers from an idle response stream without retrying the operation. Physical attribution for the earlier stall remains open. Grade [new repairs and working controls](reports/2026-12-22-t538-dual.md) separately from acknowledgement, timing and intermediate changes.

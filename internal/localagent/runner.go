@@ -842,7 +842,13 @@ stepLoop:
 			outcome := toolbox.Execute(ctx, tc)
 			if tc.Function.Name == "read_file" && reviewer.remindersSent > 0 && !outcome.IsError && visibleWriteMatches(history, tc.Function.Arguments, outcome.fullRead) {
 				header, _, _ := strings.Cut(outcome.Output, "\n")
-				outcome.Output = header + "\nThe entire file matches write_file above byte for byte. Use that content. Preserve working code. If you verified a mismatch, use edit_file on just the failing lines. Otherwise finish without rewriting."
+				outcome.Output = header + "\nThe entire file matches write_file above byte for byte. Use that content. "
+				// Matching bytes confirm the write, not correctness. Retain the
+				// concrete check before repeating the requested acknowledgement.
+				if reviewer.deliveryHint != "" && reviewer.deliveryHint != conditionalReply && len(reviewer.editedFiles) == 1 {
+					outcome.Output += reviewer.reviewHint
+				}
+				outcome.Output += "Preserve working code. If you verified a mismatch, use edit_file on just the failing lines. Otherwise finish without rewriting."
 			} else if tc.Function.Name == "read_file" && counts[callSig] == 2 && !outcome.IsError {
 				// The real read still runs: shell commands and other editors
 				// can change a file without a harness edit event.

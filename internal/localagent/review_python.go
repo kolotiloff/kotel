@@ -395,7 +395,7 @@ func queueProgress(content string, at int) string {
 			if m[1] == "max" {
 				return "Check progress. If both prerequisites must hold, the later time is necessary. Verify with either one delayed before changing the clock. "
 			}
-			return fmt.Sprintf("Check progress at line %d. With one prerequisite ready at 0 and another at 5, when can both hold? Trace two iterations. If stuck, correct only the time selection. ", i+1)
+			return fmt.Sprintf("Check progress at line %d. Trace two iterations with prerequisites ready at 0 and 5, then swap their times. If both must hold, verify that each case advances to 5. If stuck, correct only the time selection. ", i+1)
 		}
 	}
 	return "Trace progress if nothing is ready or all resources are busy. "

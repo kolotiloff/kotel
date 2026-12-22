@@ -9,7 +9,7 @@ import (
 )
 
 func TestVisibleWriteReadback(t *testing.T) {
-	body := strings.Repeat("x=12345678\n", 90)
+	body := strings.Repeat("x=12345678\n", 90) + "path.append(x)\npath.pop()\n"
 	write, _ := json.Marshal(map[string]string{"path": "file.py", "content": body})
 	tool := func(id, name, args string) ChatResult {
 		return ChatResult{ToolCalls: []ToolCall{{ID: id, Type: "function", Function: ToolFunction{Name: name, Arguments: args}}}}
@@ -47,6 +47,9 @@ func TestVisibleWriteReadback(t *testing.T) {
 			}
 			h := c.calls[3].Messages
 			last := h[len(h)-1]
+			if strings.Contains(last.Content, "lines 91 and 92") != tc.short {
+				t.Fatalf("unexpected review evidence on readback: %.220s", last.Content)
+			}
 			if strings.Contains(last.Content, "Preserve working code") != tc.short {
 				t.Fatal(last.Content)
 			}

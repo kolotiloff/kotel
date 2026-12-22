@@ -182,10 +182,14 @@ func (c *OpenAIClient) ListModels(ctx context.Context) ([]string, error) {
 // Keep a silent model connection distinct from a cancelled task or a
 // benchmark that exhausted its overall budget. Do not retain endpoint URLs.
 type modelIdleError struct {
-	timeout time.Duration
+	timeout       time.Duration
+	beforeHeaders bool
 }
 
 func (e modelIdleError) Error() string {
+	if e.beforeHeaders {
+		return fmt.Sprintf("Не получено начало ответа модели за %g с", e.timeout.Seconds())
+	}
 	return fmt.Sprintf("Нет данных от модели в течение %g с", e.timeout.Seconds())
 }
 
@@ -200,15 +204,18 @@ func (c *OpenAIClient) StreamChat(ctx context.Context, req ChatRequest, cb Strea
 	// Bound stalled connections while allowing a healthy stream to run
 	// longer than a single inactivity interval.
 	var idle *time.Timer
+	var gotHeaders bool
 	if c.IdleTimeout > 0 {
 		streamCtx, cancel := context.WithCancelCause(ctx)
 		defer cancel(nil)
 		ctx = streamCtx
-		idleErr := modelIdleError{c.IdleTimeout}
+		idleErr := modelIdleError{timeout: c.IdleTimeout}
 		idle = time.AfterFunc(c.IdleTimeout, func() { cancel(idleErr) })
 		defer func() {
 			if err != nil && context.Cause(streamCtx) == idleErr {
-				err = idleErr
+				// Only the request goroutine observes the response. Leave
+				// the timer's cancellation cause immutable.
+				err = modelIdleError{timeout: idleErr.timeout, beforeHeaders: !gotHeaders}
 			}
 		}()
 		defer idle.Stop()
@@ -234,6 +241,7 @@ func (c *OpenAIClient) StreamChat(ctx context.Context, req ChatRequest, cb Strea
 	if err != nil {
 		return ChatResult{}, err
 	}
+	gotHeaders = true
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {

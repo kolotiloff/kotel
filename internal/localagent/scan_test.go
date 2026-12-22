@@ -233,6 +233,9 @@ func TestModelIdleBeforeHeadersAndParentCancellation(t *testing.T) {
 	if !errors.As(err, &idle) || strings.Contains(err.Error(), srv.URL) || ctx.Err() != nil {
 		t.Fatalf("unclassified idle request: %v", err)
 	}
+	if !errors.Is(err, context.DeadlineExceeded) || err.Error() != "Не получено начало ответа модели за 0.1 с" {
+		t.Fatalf("idle before response headers: %v", err)
+	}
 	cancel()
 	_, err = client.StreamChat(ctx, ChatRequest{}, StreamCallbacks{})
 	if !errors.Is(err, context.Canceled) || errors.As(err, &idle) {
