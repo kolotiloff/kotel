@@ -2598,3 +2598,7 @@ Ask for necessary and permitted file evidence before planning. During review, do
 ## D-588 — Trace the first transition and matching score branches (T-538)
 
 Ask a bounded question in the existing Python review when a forward loop reads its current row after skipping the initial row, a returned prefix may include the starting position or several branches can commit on the same score. Keep higher-priority checks, the review budget and the model's authority to leave the file alone. The [matched reviews](reports/2026-12-22-t538-boundary.md#same-saved-drafts) include a required prefix control. Pattern matches supply locations only and cannot establish correctness.
+
+## D-589 — Ask about ties before committing a flag (T-538)
+
+Limit the experimental question to competing score checks with opposite assignments to the same flag and a nearby break in a candidate loop. Reuse the review turn, preserve failed-check evidence and require a concrete counterexample before editing. The [matched reviews](reports/2026-12-22-t538-ties.md#matched-reviews) show that the broader question can exhaust the deadline and the narrower one still misses a real error. Do not treat either pattern as proof or automatically rewrite a working file.

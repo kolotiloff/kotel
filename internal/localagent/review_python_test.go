@@ -228,3 +228,41 @@ func TestReviewReconstructedSequence(t *testing.T) {
 		}
 	}
 }
+
+func TestReviewScoreTieBeforeBreak(t *testing.T) {
+	const code = `while active:
+    for move in moves:
+        if eligible:
+            if cost + value[row][1] == privateGoal:
+                take = True
+        if not take:
+            if cost + fee + value[row][0] == privateGoal:
+                take = False
+            else:
+                continue
+        break`
+	for _, tc := range []struct {
+		name, src string
+		want      bool
+	}{
+		{"same score", code, true},
+		{"early bounds check", strings.Replace(code, "        if eligible:", "        if outside:\n            break\n        if eligible:", 1), true},
+		{"distinct goals", strings.Replace(code, "privateGoal", "other", 1), false},
+		{"distinct flags", strings.Replace(code, "take = True", "other = True", 1), false},
+		{"same state", strings.Replace(code, "True", "False", 1), false},
+		{"no early exit", strings.Replace(code, "break", "pass", 1), false},
+		{"comment", strings.Replace(code, "break", "# break", 1), false},
+		{"other loop", strings.Replace(code, "        break", "    for alt in choices:\n        break", 1), false},
+		{"other scope", strings.Replace(code, "        if not take", "if not take", 1), false},
+		{"later", strings.Replace(code, "        break", strings.Repeat("        pass\n", 24)+"        break", 1), false},
+	} {
+		hint := editReview("run.py", tc.src)
+		lines := "lines 4 and 7"
+		if tc.name == "early bounds check" {
+			lines = "lines 6 and 9"
+		}
+		if strings.Contains(hint, "tie") != tc.want || strings.Contains(hint, "privateGoal") || tc.want && !strings.Contains(hint, lines) {
+			t.Errorf("%s: %q", tc.name, hint)
+		}
+	}
+}

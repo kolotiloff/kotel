@@ -227,7 +227,7 @@ func queueProgress(content string, at int) string {
 	lines := strings.Split(content[:at], "\n")
 	for i := len(lines) - 2; i >= max(0, len(lines)-9); i-- {
 		if pairedMin.MatchString(strings.TrimSpace(lines[i])) {
-			return fmt.Sprintf("Check progress at line %d. If both prerequisites are needed, trace earliest times 0 and 5. Does choosing the earlier time leave the loop unchanged? ", i+1)
+			return fmt.Sprintf("Check progress at line %d. With one prerequisite ready at 0 and another at 5, when can both hold? Trace two iterations. If stuck, correct only the time selection. ", i+1)
 		}
 	}
 	return "Trace progress if nothing is ready or all resources are busy. "
@@ -287,7 +287,7 @@ func pythonTransitionReview(lines []string) string {
 					continue
 				}
 				if p := returnPrefix.FindStringSubmatch(next); p != nil && p[1] == m[1] {
-					return fmt.Sprintf("Check the prefix at line %d. Trace the smallest valid case from the initial state through the returned list. Does the requested sequence include the starting position or only subsequent events? ", j+1)
+					return fmt.Sprintf("Check the prefix at line %d. Derive the first output item for one legal move. Is the starting point an output item under this contract? ", j+1)
 				}
 				break
 			}
@@ -302,7 +302,10 @@ var branchAppend = regexp.MustCompile(`^(\w+)\.append\([^#]+\)$`)
 
 func reconstructionReview(lines []string, start int) string {
 	m := tableRead.FindStringSubmatch(strings.TrimSpace(lines[start+1]))
-	if m == nil || pythonIndent(lines[start+1]) <= pythonIndent(lines[start]) {
+	if m == nil {
+		return flaggedScoreReview(lines, start)
+	}
+	if pythonIndent(lines[start+1]) <= pythonIndent(lines[start]) {
 		return ""
 	}
 	first := 0
@@ -331,9 +334,69 @@ func reconstructionReview(lines []string, start int) string {
 			if first == 0 {
 				first, sequence = i+1, app[1]
 			} else if sequence == app[1] {
-				return fmt.Sprintf("Check lines %d and %d. Multiple branches commit on the same score. For a tie, compare the complete reconstructed sequences before applying any lower-priority rule. Can equal next items lead to different suffixes? ", first, i+1)
+				return scoreTieHint(first, i+1)
 			}
 			break
+		}
+	}
+	return ""
+}
+
+func scoreTieHint(first, second int) string {
+	return fmt.Sprintf("Check lines %d and %d. For a tie at the same next item, try opposite states with different suffixes. Compare complete sequences before secondary criteria. Reuse computed states. ", first, second)
+}
+
+var (
+	scoreGuard     = regexp.MustCompile(`^if [^#]+ == ([a-zA-Z_]\w*):$`)
+	flagAssignment = regexp.MustCompile(`^(\w+)\s*=\s*(True|False)$`)
+)
+
+// A reconstruction loop can commit by setting a flag and breaking out of
+// the candidate scan. Only consider opposite assignments to the same flag
+// under matching score guards within one nearby loop.
+func flaggedScoreReview(lines []string, start int) string {
+	var goal, flag, value string
+	first, second, depth := 0, 0, 0
+	for i := start + 1; i < min(start+33, len(lines)); i++ {
+		raw, _, _ := strings.Cut(lines[i], "#")
+		stmt := strings.TrimSpace(raw)
+		if stmt == "" {
+			continue
+		}
+		indent := pythonIndent(raw)
+		if indent <= pythonIndent(lines[start]) || strings.HasPrefix(stmt, "def ") || strings.HasPrefix(stmt, "while ") {
+			break
+		}
+		if depth == 0 {
+			if strings.HasPrefix(stmt, "for ") && strings.HasSuffix(stmt, ":") {
+				depth = indent
+			}
+			continue
+		}
+		if indent <= depth || strings.HasPrefix(stmt, "for ") {
+			break
+		}
+		if stmt == "break" && first != 0 {
+			if second != 0 && i-second <= 8 {
+				return scoreTieHint(first, second)
+			}
+			break
+		}
+		if second != 0 || i+1 >= len(lines) || pythonIndent(lines[i+1]) <= indent {
+			continue
+		}
+		guard := scoreGuard.FindStringSubmatch(stmt)
+		if guard == nil {
+			continue
+		}
+		assign := flagAssignment.FindStringSubmatch(strings.TrimSpace(lines[i+1]))
+		if assign == nil {
+			continue
+		}
+		if first == 0 {
+			first, goal, flag, value = i+1, guard[1], assign[1], assign[2]
+		} else if guard[1] == goal && assign[1] == flag && assign[2] != value {
+			second = i + 1
 		}
 	}
 	return ""

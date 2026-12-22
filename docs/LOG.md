@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-22 — T-538 — Compare tied choices and guarded clocks (in progress)
+
+Codex ran [five harnesses and three review variants](reports/2026-12-22-t538-ties.md). Kotel, Pi and OpenCode each delivered one of two independent tasks. Qwen Code delivered both. Codex CLI left both starter files unchanged. Kotel preserved all three working files but missed one exact reply and delivered no complete repair out of four. One rewrite corrected 32 failing cases and broke 232 previously passing ones. Keep stage 2 open. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
 ## 2026-12-22 — T-538 — Trace boundaries and reconstruction (in progress)
 
 Codex compared [five harnesses and matched reviews](reports/2026-12-22-t538-boundary.md). Kotel corrected a tie error in a saved file and preserved all five working controls. Both builds delivered one of five primary repairs. On the independent tasks Kotel passed both sets of 120. It missed 48 additional Stops cases and took longer on intact drafts. Stage 2 stays open. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
