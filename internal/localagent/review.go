@@ -195,7 +195,7 @@ func editReview(path, content string) string {
 	if strings.Contains(content, "+") {
 		if loc := sequencePrefix.FindStringIndex(content); loc != nil {
 			line := 1 + strings.Count(content[:loc[0]], "\n")
-			return fmt.Sprintf("At line %d, trace a position inside the suffix before and after prepending an item. Is it relative to the suffix or already absolute? Check independent alternatives separately. Can one be valid when another fails? ", line)
+			return fmt.Sprintf("Check terminal validity first. Is the action required or optional? Test skipping it and saving it for later as independent alternatives. At line %d, is the position relative or absolute after prepending? ", line)
 		}
 	}
 	return ""
@@ -292,8 +292,8 @@ func (r *reviewTracker) NeedsVerification() (string, bool) {
 			trace = "Trace a small boundary case across two transitions. Check eligibility, tie order, progress and exactly-once handling. "
 		}
 		return prefix + "If commands are forbidden, do not call run_command. Otherwise, where permitted and available, " + request + ". " +
-			"Check prerequisites and interface from the visible edit. " + trace +
-			"Keep working code. Only fix a concrete counterexample or failure. Prefer the smallest edit_file change. Recheck silently. " + r.deliveryHint, true
+			"Use the visible edit. Check the contract once. " + trace +
+			"Only edit for a concrete counterexample or failure. Check the smallest fix on both passing and failing cases before edit_file. No summary. " + r.deliveryHint, true
 	}
 	return prefix + "Where allowed and available, " + request + ". " +
 		"If tests or commands are prohibited, silently review the saved edit using available evidence. " +

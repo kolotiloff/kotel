@@ -2602,3 +2602,7 @@ Ask a bounded question in the existing Python review when a forward loop reads i
 ## D-589 — Ask about ties before committing a flag (T-538)
 
 Limit the experimental question to competing score checks with opposite assignments to the same flag and a nearby break in a candidate loop. Reuse the review turn, preserve failed-check evidence and require a concrete counterexample before editing. The [matched reviews](reports/2026-12-22-t538-ties.md#matched-reviews) show that the broader question can exhaust the deadline and the narrower one still misses a real error. Do not treat either pattern as proof or automatically rewrite a working file.
+
+## D-590 — Review terminal validity before positions (T-538)
+
+A correct position can belong to an invalid path. Check required and optional actions before discussing suffix positions. Cover both equal and different tails when checking order. Preserve existing permission checks and the bounded review. Compare [fixed and newly failing inputs](reports/2026-12-22-t538-terminal.md#changes-on-the-extended-cases) separately. A net score alone can hide a regression.

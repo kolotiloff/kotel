@@ -257,6 +257,9 @@ func TestReviewScoreTieBeforeBreak(t *testing.T) {
 		{"later", strings.Replace(code, "        break", strings.Repeat("        pass\n", 24)+"        break", 1), false},
 	} {
 		hint := editReview("run.py", tc.src)
+		if tc.want && (!strings.Contains(hint, "different tails") || !strings.Contains(hint, "identical sequences")) {
+			t.Fatalf("check both levels of tie-breaking: %q", hint)
+		}
 		lines := "lines 4 and 7"
 		if tc.name == "early bounds check" {
 			lines = "lines 6 and 9"

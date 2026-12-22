@@ -227,7 +227,7 @@ func queueProgress(content string, at int) string {
 	lines := strings.Split(content[:at], "\n")
 	for i := len(lines) - 2; i >= max(0, len(lines)-9); i-- {
 		if pairedMin.MatchString(strings.TrimSpace(lines[i])) {
-			return fmt.Sprintf("Check progress at line %d. With one prerequisite ready at 0 and another at 5, when can both hold? Trace two iterations. If stuck, correct only the time selection. ", i+1)
+			return fmt.Sprintf("Check progress at line %d. Do you need either event (earlier time) or both (later time)? Try 0 and 5 in both orders. ", i+1)
 		}
 	}
 	return "Trace progress if nothing is ready or all resources are busy. "
@@ -287,7 +287,7 @@ func pythonTransitionReview(lines []string) string {
 					continue
 				}
 				if p := returnPrefix.FindStringSubmatch(next); p != nil && p[1] == m[1] {
-					return fmt.Sprintf("Check the prefix at line %d. Derive the first output item for one legal move. Is the starting point an output item under this contract? ", j+1)
+					return fmt.Sprintf("Check the prefix at line %d. Compare the first item of a one-move result with the requested first item. Preserve a required prefix. ", j+1)
 				}
 				break
 			}
@@ -343,7 +343,7 @@ func reconstructionReview(lines []string, start int) string {
 }
 
 func scoreTieHint(first, second int) string {
-	return fmt.Sprintf("Check lines %d and %d. For a tie at the same next item, try opposite states with different suffixes. Compare complete sequences before secondary criteria. Reuse computed states. ", first, second)
+	return fmt.Sprintf("Check lines %d and %d. For a tie, test equal prefixes with different tails, then identical sequences. Does each tie use every criterion in order? ", first, second)
 }
 
 var (

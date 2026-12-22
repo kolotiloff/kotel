@@ -324,7 +324,7 @@ func buildSystemPrompt(opts RunOptions, profile EffortProfile, skillsBlock strin
 		b.WriteString("\nUnless the user requests only the result, for multi-step work briefly tell the user what you are checking and share concrete findings as you go, in their language. Do not expose private reasoning. Prefer narrow searches. If a scan stops early, change the scope or method. A later user message can redirect the task.")
 	}
 	if !opts.Benchmark && !opts.Snapshot.Agent.ReadOnly && !(opts.splitWorkspace() && !opts.FullAccess) {
-		b.WriteString("\nFor a requested change to an existing file, first read the relevant section when permitted, unless you already have it. If the path is known and a read is needed, your next action is read_file. Stop there and wait for its result before designing the solution. Make the smallest complete edit. Verify using the successful edit, without repeating a read unless evidence is missing.")
+		b.WriteString("\nWhen editing an existing file, first read the relevant section when permitted, unless you already have it. Known path? Call read_file now if needed and wait for its result before designing the solution. Make the smallest complete change. Verify using the successful edit. Reread only for missing evidence.")
 		b.WriteString("\nFor calculations, bound loops and cross-check the result on a small case or by a different method. If checks disagree, isolate the first difference. When using a calculation tool for exact answers, have it print a single final line in the requested format after verification. Check it against the request and copy it exactly. Keep scratch work out of the answer.")
 	}
 	if opts.Snapshot.Agent.ReadOnly {

@@ -3,7 +3,7 @@
 ## Resume here
 
 - **Current stage** — [2 of 10, improve Kotel Harness](#2-improve-kotel-harness). T-538 on `fix/t-538-harness-review` starts at 1.0.48, build 349, `33509ae1`. Stage 1 is complete. Separate fixes for task labels and token rates are in [#424](https://github.com/kolotiloff/kotel/pull/424).
-- **Next action** — Start from [tied choices and working controls](reports/2026-12-22-t538-ties.md) against `60775095`. Compare the shorter experimental review on independent tasks. Measure a minimal change against a full rewrite on a new set of tied paths. Grade repaired and newly broken cases separately, including equal suffixes. Pair a correct queue with a stalled one. Test whether a shorter first turn reduces time before the initial file read. Preserve exact replies, permissions, failure handling and existing limits. Use the two independent Stops drafts as a faulty and working pair. Check whether a terminal state is valid before inspecting how positions shift. Include an optional action and a required one.
+- **Next action** — Start from [terminal states and tie order](reports/2026-12-22-t538-terminal.md) against `ec363b68`. Separate first-read timing from repair quality. Pair the shorter opening with the review from `ec363b68` on unseen files. Include forward choices where taking an available action immediately prevents a better later outcome. Inspect the returned shape and required terminal condition first. Repeat the one-line final tie repair and the clock repair, including intermediate versions, and score regressions separately. Keep every working control and all permission and failure rules.
 - **Deferred checks** — Requests lost before response headers, stage 2 speed on difficult drafts, conditional delivery and reliable state correction, supervised Windows edits, paired traffic under load and sustained idle recovery checks remain open. Muse stays at planning. No release or paid API experiments.
 - **Last reconciled** — 22 December 2026 against [1.0.48, build 349](https://github.com/kolotiloff/kotel/releases/tag/v1.0.48).
 
@@ -79,6 +79,7 @@ Open checks | exact next action, required hardware or permission
 - [x] Compare isolated newline feedback with the unchanged worker and trace an unwanted review turn on real file edits. See [T-533](reports/2026-12-19-t533-feedback.md).
 - [x] Reproduce a false self-check, a real defect, an interrupted child hidden by a successful wrapper and an unchanged write. Trace each extra model turn back to its cause.
 - [ ] Reduce repeated commands, redundant context and waiting. Retain evidence of failed or interrupted checks until a meaningful change or a valid result resolves it.
+- [x] Check [terminal states and tie order](reports/2026-12-22-t538-terminal.md#matched-reviews) with required and optional actions, three correct files and per-input regression counts.
 - [x] Compare [flag choices and guarded clocks](reports/2026-12-22-t538-ties.md#matched-reviews) on four errors and three working controls with the previous and experimental reviews. Separate time spent on repeated reads from actual repairs.
 - [x] Trace [initial rows, returned sequences and equal-score branches](reports/2026-12-22-t538-boundary.md#same-saved-drafts) against correct files, including one identical file with a different required result.
 - [x] Compare [eight faults and six correct files](reports/2026-12-22-t538-readback.md#matched-reviews) and test reuse of visible edits after a complete read.
@@ -111,6 +112,7 @@ Open checks | exact next action, required hardware or permission
 
 **Start here.** Use [Windows controls](reports/2026-12-15-t509-windows-harnesses.md), [adapter checks](reports/2026-12-16-t515-adapters.md) and the [comparison criteria](TASKS.md#t-492-through-t-494-acceptance-criteria). Prepare clean workspaces and independent graders on the Mac. Record the actual installed versions, model, context, tools, permissions and cache state before a trial.
 
+- [x] Compare [five adapters and the shorter review](reports/2026-12-22-t538-terminal.md#independent-runs) on a required and an optional action. Record time before reading and during review separately.
 - [x] Run [five adapters on Groups and Stops](reports/2026-12-22-t538-ties.md#independent-runs) and count the extended cases in the result.
 - [x] Run [five adapters on Jump and Stops](reports/2026-12-22-t538-boundary.md#independent-runs) and grade small binary inputs separately.
 - [x] Run [five adapters on Gates, Jump, Stride and Weave](reports/2026-12-22-t538-readback.md#same-model-comparison) on one model. Keep discovery failures and incomplete attempts visible.
