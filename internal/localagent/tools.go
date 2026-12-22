@@ -41,6 +41,7 @@ type ToolOutcome struct {
 	IsError    bool
 	Terminal   bool   // true after report, ask or ask_owner
 	unchanged  bool   // A successful write found the requested bytes already on disk.
+	fullRead   string // Complete local read for exact comparison with a visible write.
 	reviewHint string // Local review guidance for the latest saved code.
 	reportText string // Set only after the sink accepts a report.
 	Summary    string
@@ -482,7 +483,8 @@ func (t *Toolbox) execReadFile(raw string) ToolOutcome {
 	if err != nil {
 		return ToolOutcome{Output: err.Error(), IsError: true}
 	}
-	lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+	content := string(data)
+	lines := strings.Split(strings.TrimSuffix(content, "\n"), "\n")
 	total := len(lines)
 	start := in.StartLine
 	if start < 1 {
@@ -503,7 +505,7 @@ func (t *Toolbox) execReadFile(raw string) ToolOutcome {
 	}
 	t.readFiles[target] = true
 	if len(t.requestedCalls) > 0 {
-		t.rememberDeclarations(target, string(data))
+		t.rememberDeclarations(target, content)
 	}
 
 	var b strings.Builder
@@ -512,12 +514,15 @@ func (t *Toolbox) execReadFile(raw string) ToolOutcome {
 		fmt.Fprintf(&b, "%d: %s\n", i, lines[i-1])
 	}
 	n := total
+	var fullRead string
 	if len(data) == 0 {
 		n = 0
 	} else if start > 1 || end < n {
 		b.WriteString("Partial read. Check the remaining lines before concluding that text is missing.\n")
+	} else if len(content) > 512 && len(content) <= 64<<10 {
+		fullRead = content
 	}
-	return ToolOutcome{Output: b.String(), Summary: fmt.Sprintf("read_file %s (%d-%d)", in.Path, start, end),
+	return ToolOutcome{fullRead: fullRead, Output: b.String(), Summary: fmt.Sprintf("read_file %s (%d-%d)", in.Path, start, end),
 		Detail: fmt.Sprintf("local:read:%d:%d:%d", min(start, n), min(end, n), n)}
 }
 

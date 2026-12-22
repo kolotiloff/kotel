@@ -18,7 +18,8 @@ var (
 func pythonStateReview(content string) string {
 	checkLookup := strings.Contains(content, ".get(") && strings.Contains(content, " is not None:")
 	checkTuple := strings.Contains(content, "]") && strings.Contains(content, ",")
-	if !checkLookup && !checkTuple {
+	checkTable := strings.Contains(content, "][") && strings.Contains(content, " is not None:")
+	if !checkLookup && !checkTuple && !checkTable {
 		return ""
 	}
 	var lookup, choices string
@@ -34,7 +35,7 @@ func pythonStateReview(content string) string {
 		if checkTuple && strings.HasSuffix(stmt, ")") {
 			if m := tupleBinding.FindStringSubmatch(stmt); m != nil {
 				if j := nearbyTupleWrite(lines, i, m[1]); j > 0 {
-					return fmt.Sprintf("Check lines %d and %d. A tuple is immutable. An indexed write will fail if reached. Preserve indexed reads. Trace values and signs to the return. In a search verify eligibility, both taking and declining an option, then tie order. ", i+1, j+1)
+					return fmt.Sprintf("Check lines %d and %d. A tuple is immutable. An indexed write will fail if reached. Preserve indexed reads. After fixing that, check sign changes on return against stored values. For optional updates trace whether the unchanged candidate is still considered. ", i+1, j+1)
 				}
 			}
 		}
@@ -46,10 +47,13 @@ func pythonStateReview(content string) string {
 			}
 		}
 	}
-	if lookup == "" {
-		return choices
+	if lookup != "" {
+		return lookup
 	}
-	return lookup
+	if choices == "" && checkTable {
+		return nestedAlternative(lines)
+	}
+	return choices
 }
 
 func pythonIndent(line string) int {
@@ -170,5 +174,55 @@ func cachedChoiceReview(lines []string, start, end int) string {
 }
 
 func flagReview(location string) string {
-	return "Check the alternative calls at " + location + ". Derive every eligibility condition from the request. Can the flag change on a forbidden move? Check the guards at each call, not just the final result. Preserve the tie order. "
+	return "Check the alternative calls at " + location + ". An unused flag alone need not make a move legal. Compare prior and next state, including an unchanged state. Trace one forbidden move through the guard before scoring it. Check reconstruction uses the same rule. "
+}
+
+// A second lookup under the first lookup's success guard may skip a valid
+// alternative. Only compare simple reads of the same table and row.
+var tableRead = regexp.MustCompile(`^(\w+)\s*=\s*(\w+\[\w+\])\[(\w+)\]$`)
+
+func nestedAlternative(lines []string) string {
+	for i, line := range lines {
+		if i+1 >= len(lines) || !strings.Contains(line, "][") {
+			continue
+		}
+		raw, _, _ := strings.Cut(line, "#")
+		first := tableRead.FindStringSubmatch(strings.TrimSpace(raw))
+		if first == nil {
+			continue
+		}
+		guard, _, _ := strings.Cut(lines[i+1], "#")
+		indent := pythonIndent(guard)
+		if indent != pythonIndent(line) || strings.TrimSpace(guard) != "if "+first[1]+" is not None:" {
+			continue
+		}
+		for j := i + 2; j < min(i+14, len(lines)); j++ {
+			raw, _, _ := strings.Cut(lines[j], "#")
+			stmt := strings.TrimSpace(raw)
+			if stmt == "" {
+				continue
+			}
+			if pythonIndent(raw) <= indent || strings.HasPrefix(stmt, "def ") {
+				break
+			}
+			next := tableRead.FindStringSubmatch(stmt)
+			if next != nil && next[2] == first[2] && next[3] != first[3] {
+				return fmt.Sprintf("Check lines %d and %d. The second state is only tried if the first exists. Trace a terminal row where only the second exists. Should these alternatives be independent? ", i+2, j+1)
+			}
+		}
+	}
+	return ""
+}
+
+// Point out a possible stale clock only near a guarded queue insertion.
+var pairedMin = regexp.MustCompile(`^\w+\s*=\s*min\(\s*min\([^()#]+\)\s*,\s*min\(`)
+
+func queueProgress(content string, at int) string {
+	lines := strings.Split(content[:at], "\n")
+	for i := len(lines) - 2; i >= max(0, len(lines)-9); i-- {
+		if pairedMin.MatchString(strings.TrimSpace(lines[i])) {
+			return fmt.Sprintf("Check progress at line %d. If both prerequisites are needed, trace earliest times 0 and 5. Does choosing the earlier time leave the loop unchanged? ", i+1)
+		}
+	}
+	return "Trace progress if nothing is ready or all resources are busy. "
 }

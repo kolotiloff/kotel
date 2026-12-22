@@ -2590,3 +2590,7 @@ Prefer a nearby indexed write to a simple Python tuple over a possible cache mis
 ## D-586 — Prefer a demonstrated failure before changing a saved draft (T-538)
 
 Use existing single-file review to check independent alternatives, downstream tuple reads and guarded queue progress. Prefer a small edit when a concrete failing case is known. Reuse visible evidence and repeat explicit delivery constraints after a successful read. Keep permissions, budgets and interrupted-check handling unchanged. The [matched trials](reports/2026-12-22-t538-focus.md#previous-vs-final) preserved working behavior but took longer. These advisory checks do not guarantee repair. Track initial reasoning separately from verification.
+
+## D-587 — Reuse a visible write only after a complete matching read (T-538)
+
+Ask for necessary and permitted file evidence before planning. During review, do the actual local read. A recent visible successful single write with the same path and exact bytes can stand in for repeated content above 512 bytes through 64 KiB. Preserve normal handling for other reads. Ask about dependent alternatives and stalled clocks within the existing verification budget. Require a concrete reason for a correction. The [matched reviews](reports/2026-12-22-t538-readback.md#matched-reviews) cannot establish a general speed gain or guarantee detection. Continue checking both successful code and exact replies.

@@ -117,7 +117,7 @@ func TestReviewProtectsCorrectDraft(t *testing.T) {
 		r.ObserveTool("write_file", `{"path":"x.py"}`, ToolOutcome{reviewHint: hint})
 		r.deliveryHint = r.replyHint("Edit x. Reply exactly DONE.", "DONE")
 		msg, ok := r.NeedsVerification()
-		if !ok || !strings.Contains(msg, "counterexample") || !strings.Contains(msg, "edit_file") || !strings.HasSuffix(msg, r.deliveryHint) {
+		if !ok || !strings.Contains(msg, "If commands are forbidden, do not call run_command") || !strings.Contains(msg, "counterexample") || !strings.Contains(msg, "edit_file") || !strings.HasSuffix(msg, r.deliveryHint) {
 			t.Fatal(msg)
 		}
 	}
@@ -139,6 +139,46 @@ func TestReviewFlagChangeLocations(t *testing.T) {
 		msg := editReview("solver.py", strings.Replace(src, "search(k + 1, True)", tc.call, 1))
 		if strings.Contains(msg, "line 6.") != tc.changed || strings.Contains(msg, "hiddenFlag") {
 			t.Errorf("%s => %q", tc.call, msg)
+		}
+	}
+}
+
+func TestReviewNestedAlternative(t *testing.T) {
+	const code = "    a = privateTable[index][state]\n    if a is not None:\n        keep(a)\n        if condition:\n            b = privateTable[index][True]\n            use(b)\n"
+	for _, tc := range []struct {
+		name, body string
+		match      bool
+	}{
+		{"nested", code, true},
+		{"comments", strings.Replace(code, "None:", "None: # ok", 1), true},
+		{"sibling", strings.Replace(code, "        if", "    if", 1), false},
+		{"different key", strings.Replace(code, "[index][True]", "[other][True]", 1), false},
+		{"same state", strings.Replace(code, "[True]", "[state]", 1), false},
+		{"unrelated guard", strings.Replace(code, "if a", "if other", 1), false},
+		{"comment only", strings.Replace(code, "b =", "# b =", 1), false},
+		{"far", strings.Replace(code, "keep(a)", strings.Repeat("pass\n        ", 30), 1), false},
+	} {
+		hint := editReview("solver.py", tc.body)
+		if strings.Contains(hint, "lines 2 and 5") != tc.match || strings.Contains(hint, "privateTable") {
+			t.Errorf("%s: %q", tc.name, hint)
+		}
+	}
+}
+
+func TestReviewQueueProgressEvidence(t *testing.T) {
+	const body = "while left:\n    clock = min(min(privateSlots), min(pending))\n    if j not in waiting:\n        waiting.append(j)\n    waiting.remove(j)"
+	for _, tc := range []struct {
+		expr string
+		hit  bool
+	}{
+		{"min(min(privateSlots), min(pending))", true},
+		{"max(min(privateSlots), min(pending))", false},
+		{"min(min(privateSlots), now)", false},
+		{"now # min(min(privateSlots), min(pending))", false},
+	} {
+		hint := editReview("run.py", strings.Replace(body, "min(min(privateSlots), min(pending))", tc.expr, 1))
+		if !strings.Contains(hint, "progress") || strings.Contains(hint, "line 2") != tc.hit || strings.Contains(hint, "privateSlots") {
+			t.Errorf("%s: %q", tc.expr, hint)
 		}
 	}
 }

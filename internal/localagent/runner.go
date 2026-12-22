@@ -26,6 +26,38 @@ func previousReadVisible(history []Message, output string) bool {
 	return false
 }
 
+// A review can refer to an immediately preceding write instead of sending
+// the whole file twice. Require the exact bytes from a fresh local read and
+// an intact call/result pair in the active context, even after compaction.
+func visibleWriteMatches(history []Message, readArgs, content string) bool {
+	if content == "" {
+		return false
+	}
+	var read struct {
+		Path string `json:"path"`
+	}
+	if json.Unmarshal([]byte(readArgs), &read) != nil || read.Path == "" {
+		return false
+	}
+	for i := len(history) - 1; i >= max(1, len(history)-8); i-- {
+		result := history[i]
+		if result.Role != "tool" {
+			continue
+		}
+		prev := history[i-1]
+		if result.Name != "write_file" || !strings.HasPrefix(result.Content, "wrote ") || prev.Role != "assistant" || len(prev.ToolCalls) != 1 {
+			return false
+		}
+		call := prev.ToolCalls[0]
+		if call.ID == "" || call.ID != result.ToolCallID || call.Function.Name != "write_file" {
+			return false
+		}
+		var in writeFileInput
+		return json.Unmarshal([]byte(call.Function.Arguments), &in) == nil && in.Path == read.Path && in.Content != nil && *in.Content == content
+	}
+	return false
+}
+
 func callSignature(tc ToolCall) string {
 	// A different wait or an ignored argument does not change the work.
 	if tc.Function.Name == "run_command" {
@@ -292,8 +324,8 @@ func buildSystemPrompt(opts RunOptions, profile EffortProfile, skillsBlock strin
 		b.WriteString("\nUnless the user requests only the result, for multi-step work briefly tell the user what you are checking and share concrete findings as you go, in their language. Do not expose private reasoning. Prefer narrow searches. If a scan stops early, change the scope or method. A later user message can redirect the task.")
 	}
 	if !opts.Benchmark && !opts.Snapshot.Agent.ReadOnly && !(opts.splitWorkspace() && !opts.FullAccess) {
-		b.WriteString("\nFor a requested change to an existing file, first read the relevant section when permitted, unless you already have it. If a read is needed, call the tool immediately before designing the solution. Make the smallest complete edit. Check the saved result against the request using the successful edit itself unless more evidence is needed.")
-		b.WriteString("\nFor computations, bound loops, check invariants and verify the result by a different method or a small hand-checkable case. If checks disagree, isolate the first difference. When using a calculation tool for exact answers, have it print a single final line in the requested format after verification. Check it against the request and copy it exactly. Keep scratch work out of the answer.")
+		b.WriteString("\nFor a requested change to an existing file, first read the relevant section when permitted, unless you already have it. If the path is known and a read is needed, your next action is read_file. Stop there and wait for its result before designing the solution. Make the smallest complete edit. Verify using the successful edit, without repeating a read unless evidence is missing.")
+		b.WriteString("\nFor calculations, bound loops and cross-check the result on a small case or by a different method. If checks disagree, isolate the first difference. When using a calculation tool for exact answers, have it print a single final line in the requested format after verification. Check it against the request and copy it exactly. Keep scratch work out of the answer.")
 	}
 	if opts.Snapshot.Agent.ReadOnly {
 		b.WriteString("\nYou are running in strict read-only mode: do not attempt to modify files or run shell commands.")
@@ -798,7 +830,10 @@ stepLoop:
 				needsDisposition = false
 			}
 			outcome := toolbox.Execute(ctx, tc)
-			if tc.Function.Name == "read_file" && counts[callSig] == 2 && !outcome.IsError {
+			if tc.Function.Name == "read_file" && reviewer.remindersSent > 0 && !outcome.IsError && visibleWriteMatches(history, tc.Function.Arguments, outcome.fullRead) {
+				header, _, _ := strings.Cut(outcome.Output, "\n")
+				outcome.Output = header + "\nThe entire file matches write_file above byte for byte. Use that content."
+			} else if tc.Function.Name == "read_file" && counts[callSig] == 2 && !outcome.IsError {
 				// The real read still runs: shell commands and other editors
 				// can change a file without a harness edit event.
 				if previousReadVisible(history, outcome.Output) {

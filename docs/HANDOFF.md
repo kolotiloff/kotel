@@ -8,7 +8,9 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-**T-538 in progress** — [#425](https://github.com/kolotiloff/kotel/pull/425) is a draft. [T-538 focused reviews](reports/2026-12-22-t538-focus.md) compare against `96f30a9b`. D-586 adds bounded state checks and prefers small edits. Three fresh correct drafts survived review. Six working controls stayed correct, one missed its reply. Only two of six faulty files were repaired. Matched reviews took longer. Follow [stage 2](ROADMAP.md#resume-here). No release.
+**T-538 in progress** — [#425](https://github.com/kolotiloff/kotel/pull/425) is a draft. [T-538 saved-edit trials](reports/2026-12-22-t538-readback.md) compare D-587 against `8f4547ec`. Kotel preserved six working files and their replies in 34.1 seconds versus 41.4. Three of eight faulty files became correct, two with full delivery versus one previously. The independent Jump run regressed. Discovery and response timeouts remain open. Follow [stage 2](ROADMAP.md#resume-here). No release.
+
+**Earlier T-538 focused reviews** — [#425](https://github.com/kolotiloff/kotel/pull/425) is a draft. [T-538 focused reviews](reports/2026-12-22-t538-focus.md) compare against `96f30a9b`. D-586 adds bounded state checks and prefers small edits. Three fresh correct drafts survived review. Six working controls stayed correct, one missed its reply. Only two of six faulty files were repaired. Matched reviews took longer. Follow [stage 2](ROADMAP.md#resume-here). No release.
 
 **Earlier T-538 sequence work** — [#425](https://github.com/kolotiloff/kotel/pull/425) is a draft. [T-538 sequence review](reports/2026-12-22-t538-sequence.md) compares against `f61e3b61`. D-585 adds advisory tuple and cache checks. A general review improved Merge from 49/120 to 114/120 in 97.82 s. It missed the eligibility condition. Restoring that condition in a diagnostic copy passed all 54,120 additional cases. Matched reviews repaired both cache submissions but damaged a correct scheduler and lost two exact replies. Follow [stage 2](ROADMAP.md#resume-here). No release.
 

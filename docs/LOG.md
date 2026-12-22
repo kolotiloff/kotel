@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-22 — T-538 — Reuse visible edits and check state transitions (in progress)
+
+Codex compared [five harnesses and matched reviews](reports/2026-12-22-t538-readback.md). Kotel preserved six working files and their replies in 34.1 seconds versus 41.4. Three of eight faulty files became correct, two with full delivery versus one previously. The independent Jump run regressed. Discovery and response timeouts remain open. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
 ## 2026-12-22 — T-538 — Check independent choices and separate review time (in progress)
 
 Codex compared [five adapters, fixed drafts and first-read latency](reports/2026-12-22-t538-focus.md). The final worker passed fresh Merge, Gates and Stride on one model. Keep the earlier failed Jump run, four unresolved faults, review cost and reply delivery open. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.

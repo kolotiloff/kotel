@@ -219,7 +219,7 @@ func collectionReview(content string) string {
 			return fmt.Sprintf("Check the collection at lines %d and %d. Can a completed item that passes the filter run twice? ", first, last)
 		}
 		if guardedAppend(content, at, name) {
-			return fmt.Sprintf("Check the collection at lines %d and %d. Membership is guarded. Trace progress if nothing is ready or all resources are busy. ", first, last)
+			return fmt.Sprintf("Check the collection at lines %d and %d. Membership is guarded. ", first, last) + queueProgress(content, at)
 		}
 		return fmt.Sprintf("Check the collection at lines %d and %d. Can a waiting item enter twice before removal? ", first, last)
 	}
@@ -291,9 +291,9 @@ func (r *reviewTracker) NeedsVerification() (string, bool) {
 		if !focused {
 			trace = "Trace a small boundary case across two transitions. Check eligibility, tie order, progress and exactly-once handling. "
 		}
-		return prefix + "Where allowed and available, " + request + ". " +
-			"Silently check prerequisites and the requested interface from visible edits. Read only missing evidence. " + trace +
-			"Keep working code unchanged. Only fix a demonstrated failure or concrete counterexample. Prefer edit_file for the smallest correction. Recheck affected uses. " + r.deliveryHint, true
+		return prefix + "If commands are forbidden, do not call run_command. Otherwise, where permitted and available, " + request + ". " +
+			"Use the visible edit. Silently verify prerequisites and interface. " + trace +
+			"Without a concrete counterexample or failure, leave the file alone. Otherwise prefer edit_file on the smallest faulty expression and recheck it. No review summary. " + r.deliveryHint, true
 	}
 	return prefix + "Where allowed and available, " + request + ". " +
 		"If tests or commands are prohibited, silently review the saved edit using available evidence. " +
