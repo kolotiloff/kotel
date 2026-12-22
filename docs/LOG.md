@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-22 — T-538 — Separate opening and review effects (in progress)
+
+Codex ran [five adapters and three native builds](reports/2026-12-22-t538-opening.md). Kotel passed both fresh tasks in 81.503 s versus Pi in 61.839 s. It repaired one of six faulty drafts, preserved all five working controls byte for byte and delivered three of their five exact replies. On one of the two fresh tasks, three edits temporarily broke a correct draft before a fourth restored it. Keep the candidate experimental. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
 ## 2026-12-22 — T-538 — Check terminal validity and count regressions (in progress)
 
 Codex compared [five harnesses and matched reviews](reports/2026-12-22-t538-terminal.md). Kotel read the file in under a second on both tasks and was fastest on Optional. Kotel, Qwen Code and OpenCode each delivered one of two full contracts. Pi and Codex CLI delivered neither. Previous and Kotel preserved all three working files. The combined experiment repaired none of four faulty files versus three with the previous build in the same trial. Reject the combined change for release. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.

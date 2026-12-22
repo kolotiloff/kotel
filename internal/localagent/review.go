@@ -282,19 +282,19 @@ func (r *reviewTracker) NeedsVerification() (string, bool) {
 			"Disclose unresolved failures or uncertainty with evidence. Follow the requested failure format and length. " +
 			"If the previous answer already reports the failure correctly in the requested format, repeat it verbatim. Otherwise correct it without a review summary or a success claim.", true
 	}
-	focused := len(files) == 1 && r.reviewHint != ""
-	if focused {
-		prefix += r.reviewHint
+	hint := ""
+	if len(files) == 1 {
+		hint = r.reviewHint
 	}
 	if r.deliveryHint != "" {
-		trace := ""
-		if !focused {
-			trace = "Trace a small boundary case across two transitions. Check eligibility, tie order, progress and exactly-once handling. "
+		if hint == "" {
+			hint = "Trace a small boundary case across two transitions. Check terminal validity, eligibility and tie order. Can you postpone an eligible action? "
 		}
 		return prefix + "If commands are forbidden, do not call run_command. Otherwise, where permitted and available, " + request + ". " +
-			"Use the visible edit. Check the contract once. " + trace +
-			"Only edit for a concrete counterexample or failure. Check the smallest fix on both passing and failing cases before edit_file. No summary. " + r.deliveryHint, true
+			"Check prerequisites from the visible edit. For code, compare the actual return shape and nesting to the request. " + hint +
+			"Keep working code. Without a concrete counterexample or failure, leave the file alone. Otherwise prefer the smallest edit_file change. Recheck silently. " + r.deliveryHint, true
 	}
+	prefix += hint
 	return prefix + "Where allowed and available, " + request + ". " +
 		"If tests or commands are prohibited, silently review the saved edit using available evidence. " +
 		"For code, check the exact public names, argument order and return shape against the request. " +

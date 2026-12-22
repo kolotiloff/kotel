@@ -167,3 +167,23 @@ func TestFocusedReviewDoesNotStackTraces(t *testing.T) {
 		}
 	}
 }
+
+func TestReviewChecksActualReturnBeforeAlternatives(t *testing.T) {
+	for _, hint := range []string{"", editReview("route.py", "return cost, [step] + tail, index")} {
+		r := newReviewTracker(RunOptions{OwnerChat: true}, ProfileForEffort(EffortMedium, 0, 0))
+		r.ObserveTool("write_file", `{"path":"route.py"}`, ToolOutcome{reviewHint: hint})
+		r.deliveryHint = r.replyHint("Edit route.py. Reply exactly SAVED.", "SAVED")
+		msg, ok := r.NeedsVerification()
+		result := strings.Index(msg, "return shape")
+		if !ok || result < 0 || !strings.Contains(msg, "nesting") || !strings.Contains(msg, "leave the file alone") {
+			t.Fatal(msg)
+		}
+		if hint == "" {
+			if !strings.Contains(msg, "postpone") || !strings.Contains(msg, "terminal") {
+				t.Fatal(msg)
+			}
+		} else if strings.Index(msg, hint) < result || strings.Contains(msg, "postpone") {
+			t.Fatalf("focused review lost its order or added a second trace: %q", msg)
+		}
+	}
+}

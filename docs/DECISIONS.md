@@ -2606,3 +2606,7 @@ Limit the experimental question to competing score checks with opposite assignme
 ## D-590 — Review terminal validity before positions (T-538)
 
 A correct position can belong to an invalid path. Check required and optional actions before discussing suffix positions. Cover both equal and different tails when checking order. Preserve existing permission checks and the bounded review. Compare [fixed and newly failing inputs](reports/2026-12-22-t538-terminal.md#changes-on-the-extended-cases) separately. A net score alone can hide a regression.
+
+## D-591 — Separate the opening from the review (T-538)
+
+Use the same review with both opening instructions to measure first reads. In a separate build, check the return shape before tracing a focused issue and preserve the ability to defer an action. Keep failed-check handling first and the existing verification budget. Compare [intermediate and final edits](reports/2026-12-22-t538-opening.md#matched-reviews) with independent grading. A shorter first read does not by itself establish faster correct delivery.
