@@ -287,6 +287,10 @@ func buildSystemPrompt(opts RunOptions, profile EffortProfile, skillsBlock strin
 	if opts.Benchmark && opts.BenchmarkAnswerFile && !opts.Snapshot.Agent.ReadOnly {
 		return `Solve the supplied exercise in this isolated workspace. Submit your answer by calling write_file with path "answer.json" and content containing the JSON object requested in the exercise. A text reply alone is not a submission. Use only the supplied data and files. There is no project to explore or test. Your first successful write ends this exercise. Submit the complete file in one call.`
 	}
+	editing := !opts.Benchmark && !opts.Snapshot.Agent.ReadOnly && !(opts.splitWorkspace() && !opts.FullAccess)
+	if editing {
+		b.WriteString("When editing an existing file, first read the relevant section when permitted, unless you already have it. If you need a known file, call read_file immediately and wait for its result before designing the solution. Make the smallest complete change. Verify using the successful edit. Reread only for missing evidence.\n")
+	}
 	if opts.OwnerChat {
 		b.WriteString("You are a local coding agent replying directly to the owner inside Kotel. ")
 		if opts.Sink != nil {
@@ -323,8 +327,7 @@ func buildSystemPrompt(opts RunOptions, profile EffortProfile, skillsBlock strin
 	if !opts.Benchmark {
 		b.WriteString("\nUnless the user requests only the result, for multi-step work briefly tell the user what you are checking and share concrete findings as you go, in their language. Do not expose private reasoning. Prefer narrow searches. If a scan stops early, change the scope or method. A later user message can redirect the task.")
 	}
-	if !opts.Benchmark && !opts.Snapshot.Agent.ReadOnly && !(opts.splitWorkspace() && !opts.FullAccess) {
-		b.WriteString("\nWhen editing an existing file, first read the relevant section when permitted, unless you already have it. Known path? Call read_file now if needed and wait for its result before designing the solution. Make the smallest complete change. Verify using the successful edit. Reread only for missing evidence.")
+	if editing {
 		b.WriteString("\nFor calculations, bound loops and cross-check the result on a small case or by a different method. If checks disagree, isolate the first difference. When using a calculation tool for exact answers, have it print a single final line in the requested format after verification. Check it against the request and copy it exactly. Keep scratch work out of the answer.")
 	}
 	if opts.Snapshot.Agent.ReadOnly {
@@ -839,7 +842,7 @@ stepLoop:
 			outcome := toolbox.Execute(ctx, tc)
 			if tc.Function.Name == "read_file" && reviewer.remindersSent > 0 && !outcome.IsError && visibleWriteMatches(history, tc.Function.Arguments, outcome.fullRead) {
 				header, _, _ := strings.Cut(outcome.Output, "\n")
-				outcome.Output = header + "\nThe entire file matches write_file above byte for byte. Use that content."
+				outcome.Output = header + "\nThe entire file matches write_file above byte for byte. Use that content. Preserve working code. If you verified a mismatch, use edit_file on just the failing lines. Otherwise finish without rewriting."
 			} else if tc.Function.Name == "read_file" && counts[callSig] == 2 && !outcome.IsError {
 				// The real read still runs: shell commands and other editors
 				// can change a file without a harness edit event.

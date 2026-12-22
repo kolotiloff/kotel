@@ -16,17 +16,20 @@ var (
 )
 
 func pythonStateReview(content string) string {
+	checkInputs := strings.HasPrefix(content, "def ") && strings.Contains(content, ",")
+	checkUnpack := strings.Contains(content, "None") && strings.Contains(content, "def ") && strings.Contains(content, ",")
 	checkResult := strings.Contains(content, " else None") && strings.Contains(content, "def ")
 	checkLookup := strings.Contains(content, ".get(") && strings.Contains(content, " is not None:")
 	checkTuple := strings.Contains(content, "]") && strings.Contains(content, ",")
 	checkTable := strings.Contains(content, "][") && strings.Contains(content, " is not None:")
 	checkTransitions := strings.Contains(content, "][") && (strings.Contains(content, "[0][") || strings.Contains(content, "while "))
-	if !checkResult && !checkLookup && !checkTuple && !checkTable && !checkTransitions {
+	if !checkInputs && !checkUnpack && !checkResult && !checkLookup && !checkTuple && !checkTable && !checkTransitions {
 		return ""
 	}
 	var lookup, choices string
 	const lineLimit = 2048
 	lines := strings.SplitN(content, "\n", lineLimit+1)
+	complete := len(lines) <= lineLimit
 	lines = lines[:min(len(lines), lineLimit)]
 	for i, line := range lines {
 		raw, _, _ := strings.Cut(line, "#")
@@ -47,6 +50,16 @@ func pythonStateReview(content string) string {
 			} else if saved > 0 && choices == "" {
 				choices = cachedChoiceReview(lines, i, saved)
 			}
+		}
+	}
+	if checkUnpack {
+		if hint := recursiveUnpackReview(lines); hint != "" {
+			return hint
+		}
+	}
+	if checkInputs && complete {
+		if hint := requiredInputReview(lines); hint != "" {
+			return hint
 		}
 	}
 	if lookup != "" {
@@ -73,6 +86,88 @@ var (
 	resultCall  = regexp.MustCompile(`^([a-zA-Z_]\w*)\s*=\s*([a-zA-Z_]\w*)\(([^()#]*)\)$`)
 	resultIndex = regexp.MustCompile(`^(?:return\s+|\w+\s*=\s*)\(?\s*([a-zA-Z_]\w*)\s*\[\d+\]`)
 )
+
+var (
+	noneBinding     = regexp.MustCompile(`^([a-zA-Z_]\w*)\s*=\s*None$`)
+	unpackCall      = regexp.MustCompile(`^(?:[a-zA-Z_]\w*\s*,\s*)+[a-zA-Z_]\w*\s*=\s*([a-zA-Z_]\w*)\([^()]*\)$`)
+	simpleSignature = regexp.MustCompile(`^def [a-zA-Z_]\w*\(([a-zA-Z]\w*(?:,\s*[a-zA-Z]\w*){1,7})\):$`)
+	inputName       = regexp.MustCompile(`\b[a-zA-Z_]\w*\b`)
+)
+
+// A loop can run out of legal choices. Only flag direct unpacking inside
+// the same function that initializes and returns the nullable accumulator.
+func recursiveUnpackReview(lines []string) string {
+	var function, name string
+	var depth, initLine, callLine int
+	for i, line := range lines {
+		raw, _, _ := strings.Cut(line, "#")
+		stmt := strings.TrimSpace(raw)
+		if stmt == "" {
+			continue
+		}
+		if strings.Contains(raw, `"""`) || strings.Contains(raw, "'''") {
+			return ""
+		}
+		if pythonIndent(raw) <= depth || strings.HasPrefix(stmt, "def ") {
+			function, name, callLine = "", "", 0
+			if m := pythonDef.FindStringSubmatch(stmt); m != nil {
+				function, depth = m[1], pythonIndent(raw)
+			}
+			continue
+		}
+		if function == "" {
+			continue
+		}
+		if m := noneBinding.FindStringSubmatch(stmt); m != nil {
+			name, initLine, callLine = m[1], i+1, 0
+		} else if name != "" && callLine == 0 {
+			if m := unpackCall.FindStringSubmatch(stmt); m != nil && m[1] == function {
+				callLine = i + 1
+			}
+		} else if callLine != 0 && stmt == "return "+name {
+			return fmt.Sprintf("Check lines %d, %d and %d. Can all choices fail, leaving None? Trace that continuation before unpacking each recursive result. Preserve feasible alternatives. ", initLine, callLine, i+1)
+		}
+	}
+	return ""
+}
+
+// Only inspect a complete, simple top-level function. Count even ambiguous
+// references as uses. Keep identifiers out of the model-facing reminder.
+func requiredInputReview(lines []string) string {
+	m := simpleSignature.FindStringSubmatch(strings.TrimSpace(lines[0]))
+	if m == nil {
+		return ""
+	}
+	args := strings.Split(m[1], ",")
+	if args[0] == "self" || args[0] == "cls" {
+		return ""
+	}
+	unused := make(map[string]int, len(args))
+	for i, arg := range args {
+		unused[strings.TrimSpace(arg)] = i + 1
+	}
+	for _, line := range lines[1:] {
+		raw, _, _ := strings.Cut(line, "#")
+		if strings.TrimSpace(raw) == "" {
+			continue
+		}
+		if pythonIndent(line) == 0 || strings.ContainsAny(raw, "'\"") {
+			return ""
+		}
+		for _, word := range inputName.FindAllString(raw, -1) {
+			delete(unused, word)
+		}
+		if len(unused) == 0 {
+			return ""
+		}
+	}
+	if len(unused) == 1 {
+		for _, position := range unused {
+			return fmt.Sprintf("Check argument %d on line 1. It appears unused. Can changing only this input change the required answer? Compare two such cases before editing. ", position)
+		}
+	}
+	return ""
+}
 
 // Only question a simple recursive call in the same function as a nullable
 // return. An immediate index is stronger evidence than alternative branches.
@@ -291,12 +386,15 @@ func nestedAlternative(lines []string) string {
 }
 
 // Point out a possible stale clock only near a guarded queue insertion.
-var pairedMin = regexp.MustCompile(`^\w+\s*=\s*min\(\s*min\([^()#]+\)\s*,\s*min\(`)
+var pairedTimes = regexp.MustCompile(`^\w+\s*=\s*(min|max)\(\s*min\([^()#]+\)\s*,\s*min\(`)
 
 func queueProgress(content string, at int) string {
 	lines := strings.Split(content[:at], "\n")
 	for i := len(lines) - 2; i >= max(0, len(lines)-9); i-- {
-		if pairedMin.MatchString(strings.TrimSpace(lines[i])) {
+		if m := pairedTimes.FindStringSubmatch(strings.TrimSpace(lines[i])); m != nil {
+			if m[1] == "max" {
+				return "Check progress. If both prerequisites must hold, the later time is necessary. Verify with either one delayed before changing the clock. "
+			}
 			return fmt.Sprintf("Check progress at line %d. With one prerequisite ready at 0 and another at 5, when can both hold? Trace two iterations. If stuck, correct only the time selection. ", i+1)
 		}
 	}

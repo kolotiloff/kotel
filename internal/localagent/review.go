@@ -291,7 +291,7 @@ func (r *reviewTracker) NeedsVerification() (string, bool) {
 			hint = "Trace a small boundary case across two transitions. Can one item reach the terminal state? Check tie order. Can you postpone an eligible action? "
 		}
 		return prefix + "If commands are forbidden, do not call run_command. Otherwise, where permitted and available, " + request + ". " +
-			"Check prerequisites from the visible edit. For code, compare the actual return shape and nesting to the request. " + hint +
+			"Check prerequisites from the visible edit. For code, compare the actual return shape, nesting and each field with the requested output on one tiny input. " + hint +
 			"Before editing, silently trace a concrete counterexample or failure. Compare expected, current and proposed results. Without a mismatch leave the file alone. Otherwise use the smallest edit_file fix. No review summary. " + r.deliveryHint, true
 	}
 	prefix += hint

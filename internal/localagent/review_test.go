@@ -106,6 +106,9 @@ func TestReadBeforeDesigningEdits(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			prompt := buildSystemPrompt(tc.opts, ProfileForEffort(EffortMedium, 0, 0), "")
+			if tc.want && !strings.HasPrefix(prompt, "When editing an existing file,") {
+				t.Fatalf("missing opening read guidance: %s", prompt)
+			}
 			if strings.Contains(prompt, "first read the relevant section when permitted, unless you already have it") != tc.want {
 				t.Fatalf("unexpected file guidance: %s", prompt)
 			}

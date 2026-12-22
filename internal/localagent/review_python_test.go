@@ -302,3 +302,62 @@ func TestReviewOptionalRecursiveResult(t *testing.T) {
 		})
 	}
 }
+
+func TestReviewUnpackRecursiveAccumulator(t *testing.T) {
+	const src = "def search(k):\n    privateBest = None\n    for i in range(k):\n        a, b = search(i)\n        privateBest = (a,b)\n    return privateBest"
+	hint := editReview("module.py", src)
+	if !strings.Contains(hint, "lines 2, 4 and 6") || !strings.Contains(hint, "unpacking") || strings.Contains(hint, "privateBest") {
+		t.Fatal(hint)
+	}
+	for _, test := range []string{
+		strings.Replace(src, "search(i)", "other(i)", 1),
+		strings.Replace(src, "return privateBest", "return (0,0)", 1),
+		strings.Replace(src, "a, b = search(i)", "result = search(i)\n        if result is None: continue\n        a,b = result", 1),
+		strings.Replace(src, "= None", "= (0,0)", 1),
+		strings.Replace(src, "return privateBest", "return privateBest or (0,0)", 1),
+		strings.Replace(src, "    for", "def other():\n    for", 1),
+		strings.Replace(src, "a, b = search(i)", "# a, b = search(i)", 1),
+	} {
+		if h := editReview("module.py", test); strings.Contains(h, "unpacking") {
+			t.Error(h)
+		}
+	}
+}
+
+func TestReviewUnusedRequiredInput(t *testing.T) {
+	const src = "def calculate(items, privateFlag):\n    # privateFlag\n    return len(items)"
+	hint := editReview("module.py", src)
+	if !strings.Contains(hint, "argument 2") || strings.Contains(hint, "privateFlag") {
+		t.Fatal(hint)
+	}
+	for _, s := range []string{
+		src + " if privateFlag else 0",
+		strings.Replace(src, "privateFlag", "_ignore", 1),
+		strings.Replace(src, "privateFlag", "privateFlag=True", 1),
+		strings.Replace(src, "items, privateFlag", "self, items", 1),
+		src + strings.Repeat("\n", 2048) + "    print(privateFlag)",
+		"def outer(a,b):\n    return a+b\n" + src,
+	} {
+		if h := editReview("module.py", s); strings.Contains(h, "argument 2") {
+			t.Error(h)
+		}
+	}
+}
+
+func TestReviewQueueTwoPrerequisites(t *testing.T) {
+	const src = "clock = max(min(privateSlots), min(pending))\nif task not in waiting:\n    waiting.append(task)\nwaiting.remove(task)"
+	for _, tc := range []struct {
+		s    string
+		want bool
+	}{
+		{src, true},
+		{strings.Replace(src, "max(", "min(", 1), false},
+		{strings.Replace(src, "max(", "# max(", 1), false},
+		{strings.Replace(src, "min(pending)", "deadline", 1), false},
+	} {
+		hint := editReview("run.py", tc.s)
+		if strings.Contains(hint, "later time") != tc.want || strings.Contains(hint, "privateSlots") {
+			t.Error(hint)
+		}
+	}
+}

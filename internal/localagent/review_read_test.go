@@ -47,6 +47,9 @@ func TestVisibleWriteReadback(t *testing.T) {
 			}
 			h := c.calls[3].Messages
 			last := h[len(h)-1]
+			if strings.Contains(last.Content, "Preserve working code") != tc.short {
+				t.Fatal(last.Content)
+			}
 			if last.ToolCallID != "2" || !strings.Contains(last.Content, "DONE") || strings.Contains(last.Content, "matches write_file") != tc.short || strings.Contains(last.Content, "1: x=") == tc.short || tc.change == "changed" && !strings.Contains(last.Content, "changed") {
 				t.Fatalf("unexpected read result: %.220s", last.Content)
 			}
