@@ -3,7 +3,7 @@
 ## Resume here
 
 - **Current stage** — [2 of 10, improve Kotel Harness](#2-improve-kotel-harness). T-538 on `fix/t-538-harness-review` starts at 1.0.48, build 349, `33509ae1`. Stage 1 is complete. Separate fixes for task labels and token rates are in [#424](https://github.com/kolotiloff/kotel/pull/424).
-- **Next action** — Start from [corrections and repeated runs](reports/2026-12-22-t538-corrections.md) against `ccca86e6`. Keep stage 2 open. Replay the paid-end tie, partial coverage at a target count and empty selection with a mandatory transition against their working counterparts. Test whether a concrete check of one required transition can replace part of the generic reminder. Track changes to already passing files and verify exact replies without hiding failures. Repeat all five adapters on fresh tasks and separate first-edit request time from time after the write. Keep cold starts and native editing separate.
+- **Next action** — Start from [backtracking and long corrections](reports/2026-12-22-t538-backtracking.md) against `f5981c50`. Keep stage 2 open. Replay the two prefix lengths, initial choice, free change and sibling branch state against corrected copies. Test whether a concrete transition trace can reduce needless rewrites without losing the stack copy check. Record the first correct edit and every subsequent reversal. Compare all five adapters on fresh tasks. Check the revised compaction paths in a long session, separating transport stalls, dropped instructions and final delivery.
 - **Deferred checks** — Physical timeouts, preservation of working fallback branches, stage 2 speed on difficult drafts, conditional delivery and reliable state correction, supervised Windows edits, paired traffic under load and sustained idle recovery checks remain open. Muse stays at planning. No release or paid API experiments.
 - **Last reconciled** — 22 December 2026 against [1.0.48, build 349](https://github.com/kolotiloff/kotel/releases/tag/v1.0.48).
 
@@ -79,6 +79,7 @@ Open checks | exact next action, required hardware or permission
 - [x] Compare isolated newline feedback with the unchanged worker and trace an unwanted review turn on real file edits. See [T-533](reports/2026-12-19-t533-feedback.md).
 - [x] Reproduce a false self-check, a real defect, an interrupted child hidden by a successful wrapper and an unchanged write. Trace each extra model turn back to its cause.
 - [ ] Reduce repeated commands, redundant context and waiting. Retain evidence of failed or interrupted checks until a meaningful change or a valid result resolves it.
+- [x] Compare [backtracking checks](reports/2026-12-22-t538-backtracking.md) against faulty and working drafts. Replay long review messages through both compaction paths and repeat all five adapters.
 - [x] Check [corrections and repeated runs](reports/2026-12-22-t538-corrections.md) on the same model. Separate improvements to the first write from later corrections and exact delivery.
 - [x] Check [optional steps and review reversals](reports/2026-12-22-t538-skips.md) using opposite tie rules. Grade the file between edits and separate the initial choice from later choices.
 - [x] Check [nested writes, incomplete results and first edit cost](reports/2026-12-22-t538-bindings.md) against working controls with an intentional local assignment.

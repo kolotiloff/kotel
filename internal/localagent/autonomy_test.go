@@ -100,3 +100,20 @@ func TestCompactCommandKeepsDiagnosticTail(t *testing.T) {
 		}
 	}
 }
+
+func TestLongCorrectionKeepsFinalConstraint(t *testing.T) {
+	const end = "Ответь только ГОТОВО"
+	note := "Amend the task. " + strings.Repeat("履歴📝\n", 300) + end
+	h := []Message{{Role: "user", Content: note}}
+	for name, text := range map[string]string{
+		"transcript": buildCompactionTranscript(h, 12000),
+		"fallback":   deterministicCompactSummary(h),
+	} {
+		if !utf8.ValidString(text) || len(text) > 610 || !strings.Contains(text, "Amend the task.") || !strings.Contains(text, end) {
+			t.Errorf("%s lost a correction or exceeded budget (%d bytes)", name, len(text))
+		}
+		if name == "fallback" && len(text) > 150 {
+			t.Errorf("oversized fallback note (%d bytes)", len(text))
+		}
+	}
+}

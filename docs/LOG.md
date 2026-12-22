@@ -6,6 +6,10 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 Codex ran [five adapters and three native builds](reports/2026-12-22-t538-read.md). Kotel completed one of two repeat tasks in 84.483 s total. Previous completed neither in 113.913 s. Pi completed neither in 59.654 s and Qwen Code passed both in 198.105 s. Kotel repaired three of six faulty drafts and kept all six working controls unchanged. The opening still varies and the new review missed a reconstruction error. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
 
+## 2026-12-22 — T-538 — Check backtracking and long corrections (in progress)
+
+Codex ran [same-model experiments](reports/2026-12-22-t538-backtracking.md), checked the messages after shortening and repeated independent grading. Kotel preserved all six working controls and fixed three of six faulty drafts in the backtracking experiment. Previous fixed two and was faster overall. Across two independent tasks run twice, Kotel and Previous passed 3/4 in 63.198 and 62.765 seconds respectively. Qwen Code passed 4/4 in 88.538, OpenCode 3/4 in 96.975, Pi 1/4 in 28.220 and Codex CLI 0/4 in 123.560. The stack question was never triggered by the four new Kotel drafts. The results do not establish a speedup. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
 ## 2026-12-22 — T-538 — Check corrections and repeat all five adapters (in progress)
 
 Codex ran [independent repairs and identical draft comparisons](reports/2026-12-22-t538-corrections.md). Kotel corrected four of eight faulty drafts, up from three, and preserved all eight working files at completion. One control included extra commentary. Over two new tasks run twice, Kotel met 2/4 contracts in 62.170 seconds versus 3/4 in 70.093 for the previous build. Pi was fastest at 48.979 with 1/4. OpenCode passed 3/4 in 87.732. No consistent speed or accuracy gain is established. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.

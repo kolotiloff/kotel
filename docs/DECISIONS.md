@@ -2638,3 +2638,7 @@ Ask about tie direction alongside early termination only when the compared resul
 ## D-598 — Check a binding before suggesting a shape change (T-538)
 
 An outer result can have the correct shape and the wrong value. When a nested write may be local, check the binding first. For a single requested acknowledgement ask for silent verification. After the first successful single-file correction, ask once for evidence before reversing it. Allow subsequent changes and preserve the model's actual reply and failure handling. [Repeated trials](reports/2026-12-22-t538-corrections.md) distinguish a byte-identical result from one that was never edited. Keep both exploratory prompts private until further tests show a repeatable gain.
+
+## D-599 — Preserve the end of long corrections (T-538)
+
+A final constraint can be lost before a model sees the history to summarize. Keep both ends of a long user or review message within the existing transcript and fallback budgets. Preserve the separate handling of command diagnostics and prior recaps. Keep the generic review question unchanged. For backtracking, check saved references and completion at the base case within the existing single reminder. Treat this as a candidate. The two rounds found one more repair but also missed one alias and took longer overall. See [backtracking and long corrections](reports/2026-12-22-t538-backtracking.md).

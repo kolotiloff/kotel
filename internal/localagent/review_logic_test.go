@@ -197,6 +197,9 @@ func TestReviewStackRestoration(t *testing.T) {
 		{"pop()", true}, {"pop( ) # restore", true}, {"pop(0)", false}, {"popleft()", false}, {"remove(x)", false},
 	} {
 		hint := editReview("path.py", src+tc.pop)
+		if strings.Contains(hint, "required input or steps") != tc.stack || strings.Contains(hint, "saved result") != tc.stack {
+			t.Errorf("unexpected backtracking checks for %s: %s", tc.pop, hint)
+		}
 		if !strings.Contains(hint, "lines 1 and 3") || strings.Contains(hint, "privatePath") || strings.Contains(hint, "nested") != tc.stack || strings.Contains(hint, "waiting item") == tc.stack {
 			t.Errorf("%s: %s", tc.pop, hint)
 		}

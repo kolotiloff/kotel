@@ -227,6 +227,9 @@ func writeCompactEntry(out *strings.Builder, m Message) {
 	if c := strings.TrimSpace(m.Content); c != "" {
 		if m.Role == "user" && strings.HasPrefix(c, "<compacted_history>\n") {
 			c = compactSummaryText(c, 600)
+		} else if m.Role == "user" {
+			// A correction or review reminder may end with the delivery constraint.
+			c = compactEnds(c, 600, "\n... [note shortened]\n")
 		} else if m.Role == "tool" && m.Name == "run_command" {
 			// The exit or timeout is at the start, the diagnostic often at the end.
 			c = compactEnds(c, 600, "\n... [output omitted]\n")
@@ -285,10 +288,7 @@ func deterministicCompactSummary(middle []Message) string {
 			}
 			lines = append(lines, fmt.Sprintf("- Result (%s): %s", m.Name, c))
 		case "user":
-			c := strings.TrimSpace(m.Content)
-			if len(c) > 140 {
-				c = compactPrefix(c, 140) + "..."
-			}
+			c := compactEnds(strings.TrimSpace(m.Content), 140, " ... ")
 			lines = append(lines, "- Note: "+c)
 		}
 	}

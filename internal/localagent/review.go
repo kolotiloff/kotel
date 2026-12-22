@@ -224,7 +224,7 @@ func collectionReview(content string) string {
 		// A no-argument pop removes the last item. It can restore a
 		// branch rather than dequeue work.
 		if content[m[4]:m[5]] == "pop" && strings.HasPrefix(strings.TrimLeft(content[m[1]:], " \t"), ")") {
-			return fmt.Sprintf("Check lines %d and %d. If the pop restores a branch, is the saved result independent of that stack? Compare the outer return type and final element with the request. Flat or nested? ", first, last)
+			return fmt.Sprintf("Check lines %d and %d. Does pop mutate a saved result? Flat or nested? At zero choices or the target count, can required input or steps remain? ", first, last)
 		}
 		return fmt.Sprintf("Check the collection at lines %d and %d. Can a waiting item enter twice before removal? ", first, last)
 	}
