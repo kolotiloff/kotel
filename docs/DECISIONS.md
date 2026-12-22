@@ -2622,3 +2622,7 @@ Time the first tool request independently of response start. Compare the first a
 ## D-594 — Preserve the question after a matching reread (T-538)
 
 An identical read verifies the saved bytes. Retain the single-file check before a fixed acknowledgement. Distinguish a possible stack restoration from queue removal. Check both orders of delayed prerequisites before changing a clock. Keep all questions advisory and the normal review budget intact. Distinguish a timeout before response headers from an idle response stream without retrying the operation. Physical attribution for the earlier stall remains open. Grade [new repairs and working controls](reports/2026-12-22-t538-dual.md) separately from acknowledgement, timing and intermediate changes.
+
+## D-595 — Check the binding and both ordering directions (T-538)
+
+Ask about the effect of deleting an orphaned Python nonlocal name on the enclosing return. When a newly constructed pair competes with the current best, ask which direction applies to each field on a tie. Do not prescribe an ordering or require another inference. Flush event stream headers before waiting for a body and keep the existing inactivity checks. Do not resend a failed request. The [paired experiments](reports/2026-12-22-t538-scope.md) separate delivery failures from file quality. Keep the shorter review experimental.

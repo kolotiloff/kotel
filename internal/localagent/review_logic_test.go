@@ -209,3 +209,45 @@ func TestReviewBothReadinessOrders(t *testing.T) {
 		t.Fatal(hint)
 	}
 }
+
+func TestReviewOrphanedNonlocal(t *testing.T) {
+	const src = "def outer(privateParam):\n    other = None\n    def inner():\n        nonlocal other, privateOld # privateOld\n        other = 1\n"
+	var box Toolbox
+	for _, tc := range []struct {
+		name, code string
+		want       bool
+	}{
+		{"a.py", src, true},
+		{"a.py", strings.Replace(src, "privateOld", "privateParam", 1), false},
+		{"a.py", strings.Replace(src, "other = None", "other, privateOld = None, 1", 1), false},
+		{"a.py", strings.Replace(src, "nonlocal", "# nonlocal", 1), false},
+		{"a.py", "\"\"\"\n" + src + "\n\"\"\"", false},
+		{"a.py", src + strings.Repeat("x", 64<<10), false},
+		{"a.txt", src, false},
+	} {
+		got := box.reviewDeclarations(tc.name, tc.code)
+		if (got != "") != tc.want || tc.want && (!strings.Contains(got, "line 4") || !strings.Contains(got, "name 2") || !strings.Contains(got, "assignment local") || strings.Contains(got, "private")) {
+			t.Errorf("%s unexpected diagnostic %q", tc.name, got)
+		}
+	}
+}
+
+func TestReviewChecksOrderPerField(t *testing.T) {
+	const prefix = "def pick():\n    privateCandidate = (score, seq)\n    if best is None or "
+	for _, tc := range []struct {
+		expr string
+		want bool
+	}{
+		{"privateCandidate > best:", true},
+		{"privateCandidate < best:", true},
+		{"privateCandidate[0] > best[0]:", true},
+		{"another > best:", false},
+		{"privateCandidate > unrelated:", false},
+		{"privateCandidate == best:", false},
+	} {
+		hint := editReview("solver.py", prefix+tc.expr+"\n        best = privateCandidate\n")
+		if strings.Contains(hint, "equal") != tc.want || strings.Contains(hint, "private") || tc.want && (!strings.Contains(hint, "line 3") || !strings.Contains(hint, "direction")) {
+			t.Errorf("%s: %q", tc.expr, hint)
+		}
+	}
+}

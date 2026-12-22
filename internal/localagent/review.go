@@ -504,5 +504,8 @@ func (t *Toolbox) reviewDeclarations(path, content string) string {
 			return fmt.Sprintf("\nThe request mentions %s(). Its previous declaration is no longer visible in this file. Check whether the change was intended before finishing.", name)
 		}
 	}
+	if strings.HasSuffix(path, ".py") && len(content) <= 64<<10 && strings.Contains(content, "nonlocal") {
+		return nonlocalReview(content)
+	}
 	return ""
 }

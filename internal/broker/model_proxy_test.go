@@ -61,6 +61,7 @@ func TestModelProxyStreamingAndCancellation(t *testing.T) {
 	defer stopHost()
 	hostDone := make(chan struct{})
 	firstPoll := make(chan struct{})
+	headersReceived := make(chan struct{})
 	go func() {
 		defer close(hostDone)
 		for {
@@ -89,6 +90,12 @@ func TestModelProxyStreamingAndCancellation(t *testing.T) {
 			reader, writer := io.Pipe()
 			go func() {
 				defer writer.Close()
+				// Do not send a token until the caller has the status.
+				select {
+				case <-headersReceived:
+				case <-hostCtx.Done():
+					return
+				}
 				_, _ = io.WriteString(writer, sse[:6])
 				time.Sleep(450 * time.Millisecond)
 				_, _ = io.WriteString(writer, sse[6:])
@@ -116,8 +123,12 @@ func TestModelProxyStreamingAndCancellation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("proxy request failed: %v", err)
 	}
-	body, _ := io.ReadAll(cResp.Body)
+	close(headersReceived)
+	body, readErr := io.ReadAll(cResp.Body)
 	cResp.Body.Close()
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
 	if cResp.StatusCode != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", cResp.StatusCode, string(body))
 	}

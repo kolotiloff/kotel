@@ -345,6 +345,14 @@ func (h *modelProxyHub) serveRequest(w http.ResponseWriter, r *http.Request, tar
 // into a successful HTTP EOF on the next hop. Abort without exposing details.
 func ForwardModelBody(w http.ResponseWriter, src io.Reader) {
 	rc := http.NewResponseController(w)
+	// A streaming host may send its status long before the first token.
+	// Let callers distinguish this wait from a request still in the queue.
+	media, _, _ := strings.Cut(w.Header().Get("Content-Type"), ";")
+	if strings.EqualFold(strings.TrimSpace(media), "text/event-stream") {
+		if err := rc.Flush(); err != nil && !errors.Is(err, http.ErrNotSupported) {
+			return
+		}
+	}
 	buf := make([]byte, 16*1024)
 	for {
 		n, err := src.Read(buf)

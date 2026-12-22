@@ -16,6 +16,7 @@ var (
 )
 
 func pythonStateReview(content string) string {
+	checkPair := strings.Contains(content, " is None or ") && strings.Contains(content, ",")
 	checkInputs := strings.HasPrefix(content, "def ") && strings.Contains(content, ",")
 	checkUnpack := strings.Contains(content, "None") && strings.Contains(content, "def ") && strings.Contains(content, ",")
 	checkResult := strings.Contains(content, " else None") && strings.Contains(content, "def ")
@@ -23,7 +24,7 @@ func pythonStateReview(content string) string {
 	checkTuple := strings.Contains(content, "]") && strings.Contains(content, ",")
 	checkTable := strings.Contains(content, "][") && strings.Contains(content, " is not None:")
 	checkTransitions := strings.Contains(content, "][") && (strings.Contains(content, "[0][") || strings.Contains(content, "while "))
-	if !checkInputs && !checkUnpack && !checkResult && !checkLookup && !checkTuple && !checkTable && !checkTransitions {
+	if !checkPair && !checkInputs && !checkUnpack && !checkResult && !checkLookup && !checkTuple && !checkTable && !checkTransitions {
 		return ""
 	}
 	var lookup, choices string
@@ -67,6 +68,11 @@ func pythonStateReview(content string) string {
 	}
 	if checkResult {
 		if hint := optionalResultReview(lines); hint != "" {
+			return hint
+		}
+	}
+	if checkPair {
+		if hint := pairOrderReview(lines); hint != "" {
 			return hint
 		}
 	}
@@ -565,6 +571,60 @@ func flaggedScoreReview(lines []string, start int) string {
 			first, goal, flag, value = i+1, guard[1], assign[1], assign[2]
 		} else if guard[1] == goal && assign[1] == flag && assign[2] != value {
 			second = i + 1
+		}
+	}
+	return ""
+}
+
+// A name that occurs only in a nonlocal declaration cannot have a
+// corresponding outer binding. This is a conservative rename diagnostic,
+// not a scope parser. Never echo identifiers in the reminder.
+var nonlocalNames = regexp.MustCompile(`^nonlocal\s+([a-zA-Z_]\w*(?:\s*,\s*[a-zA-Z_]\w*)*)$`)
+
+func nonlocalReview(content string) string {
+	if strings.Contains(content, `"""`) || strings.Contains(content, "'''") {
+		return ""
+	}
+	lines := strings.Split(content, "\n")
+	counts := make(map[string]int)
+	for i, line := range lines {
+		raw, _, _ := strings.Cut(line, "#")
+		lines[i] = strings.TrimSpace(raw)
+		for _, word := range inputName.FindAllString(raw, -1) {
+			counts[word]++
+		}
+	}
+	for i, line := range lines {
+		if m := nonlocalNames.FindStringSubmatch(line); m != nil {
+			for j, name := range strings.Split(m[1], ",") {
+				if counts[strings.TrimSpace(name)] == 1 {
+					return fmt.Sprintf("\nCheck line %d, nonlocal name %d. No other occurrence found. If an inner assignment must update an outer result, use its current name in nonlocal. Deleting the stale name alone makes the assignment local. Trace what the outer function returns.", i+1, j+1)
+				}
+			}
+		}
+	}
+	return ""
+}
+
+// Ask about order only when the comparison uses a pair constructed on
+// the preceding line. The task determines which direction each field takes.
+var (
+	pairAssignment = regexp.MustCompile(`^([a-zA-Z_]\w*)\s*=\s*\([^,#]+,[^,#]+\)$`)
+	pairSelection  = regexp.MustCompile(`^if\s+(\w+)\s+is\s+None\s+or\s+(\w+)(\[0\])?\s*[<>]\s*(\w+)(\[0\])?\s*(:| or\b)`)
+)
+
+func pairOrderReview(lines []string) string {
+	for i, line := range lines {
+		if i == 0 || !strings.Contains(line, " is None or ") {
+			continue
+		}
+		m := pairSelection.FindStringSubmatch(strings.TrimSpace(line))
+		if m == nil || m[1] != m[4] || m[3] != m[5] || pythonIndent(line) != pythonIndent(lines[i-1]) {
+			continue
+		}
+		before, _, _ := strings.Cut(lines[i-1], "#")
+		if a := pairAssignment.FindStringSubmatch(strings.TrimSpace(before)); a != nil && a[1] == m[2] {
+			return fmt.Sprintf("Check line %d with equal scores and different second fields. Does each field follow its requested direction? A whole tuple uses one direction for both. ", i+1)
 		}
 	}
 	return ""
