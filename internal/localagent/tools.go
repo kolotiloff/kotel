@@ -720,6 +720,14 @@ func (t *Toolbox) execWriteFile(raw string) ToolOutcome {
 		return ToolOutcome{Output: err.Error(), IsError: true}
 	}
 	t.rememberDraft(target, saved)
+	// The next turn can already discard a working draft before the first
+	// proposed answer. Require the same evidence as during final review.
+	if t.savedDrafts != nil {
+		if t.reviewFiles == nil {
+			t.reviewFiles = make(map[string]*reviewRead)
+		}
+		t.reviewFiles[target] = t.savedDrafts[target]
+	}
 	t.readFiles[target] = true
 	return ToolOutcome{Output: fmt.Sprintf("wrote %d bytes to %s", len(*in.Content), filepath.ToSlash(in.Path)) + t.reviewDeclarations(target, *in.Content), reviewHint: editReview(in.Path, *in.Content), Summary: "write_file " + in.Path, Detail: fmt.Sprintf("local:write:%d", len(*in.Content))}
 }

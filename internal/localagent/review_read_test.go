@@ -309,3 +309,45 @@ func TestReviewChangedDraftScope(t *testing.T) {
 		t.Fatal("unbounded review scan")
 	}
 }
+
+func TestReviewProtectsFirstWriteBeforeProposedAnswer(t *testing.T) {
+	for _, tc := range []struct{ name, read, want string }{
+		{"blind", "", "new\nsaved"},
+		{"other", `{"path":"b"}`, "new\nsaved"},
+		{"partial", `{"path":"a","end_line":1}`, "new\nsaved"},
+		{"fresh", `{"path":"a"}`, "fixed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ws := t.TempDir()
+			for _, name := range []string{"a", "b"} {
+				if err := os.WriteFile(filepath.Join(ws, name), []byte("starter"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			tool := func(id, name, args string) ChatResult {
+				return ChatResult{ToolCalls: []ToolCall{{ID: id, Type: "function", Function: ToolFunction{Name: name, Arguments: args}}}}
+			}
+			c := &scriptedClient{turns: []ChatResult{
+				tool("before", "read_file", `{"path":"a"}`),
+				tool("first", "write_file", `{"path":"a","content":"new\nsaved"}`),
+				tool("noop", "write_file", `{"path":"./a","content":"new\nsaved"}`),
+			}}
+			if tc.read != "" {
+				c.turns = append(c.turns, tool("refresh", "read_file", tc.read))
+			}
+			c.turns = append(c.turns, tool("second", "write_file", `{"path":"./a","content":"fixed"}`), ChatResult{Text: "proposal"}, ChatResult{Text: "checked"})
+			res, err := Run(t.Context(), RunOptions{OwnerChat: true, Workspace: ws, SkillRoots: []string{ws}, Client: c, InitialUser: "Update the file.", Snapshot: NewTaskSnapshot(AgentConfig{Effort: EffortMedium}, EndpointConfig{Model: "mock-model"})})
+			if err != nil || !res.Completed || res.ReviewReminders != 1 || len(c.calls) != len(c.turns) {
+				t.Fatalf("%+v %v", res, err)
+			}
+			if got, err := os.ReadFile(filepath.Join(ws, "a")); err != nil || string(got) != tc.want {
+				t.Fatalf("got %q, want %q (%v)", got, tc.want, err)
+			}
+			history := c.calls[len(c.calls)-2].Messages
+			last := history[len(history)-1]
+			if last.ToolCallID != "second" || strings.Contains(last.Content, "read_file") != (tc.want != "fixed") {
+				t.Fatal(last)
+			}
+		})
+	}
+}

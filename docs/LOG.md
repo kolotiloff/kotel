@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-22 — T-538 — Check early replacements and measure first edits (in progress)
+
+Codex ran [same-model experiments](reports/2026-12-22-t538-early-write-guard.md), checked changing files and repeated independent grading. Kotel, OpenCode and Qwen Code met the full contract in 3/4 sessions each, Pi in 2/4 and Codex CLI in 0/4. Kotel's median was 18.52 seconds versus 7.93 for Pi. Review kept three correct drafts but missed arithmetic on a missing value. The early guard blocked blind overwrites, yet later targeted edits still damaged two correct replays temporarily. No general speedup is established. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
 ## 2026-12-22 — T-538 — Keep confirmed edits and protect targeted corrections (in progress)
 
 Codex ran [same-model experiments](reports/2026-12-22-t538-file-evidence.md), checked changing files and repeated independent grading. On one model Kotel and Qwen Code passed 4/4 independent runs. Kotel's median was 23.25 seconds, Qwen Code's 35.47. Pi was fastest at 9.031 but passed none. OpenCode passed one full contract and both selection code checks. Codex CLI passed none. Review preserved four working drafts. One earlier rewrite briefly broke a correct solution. In separate multi-file tests Kotel fixed one observed outside change. Two runs timed out before review. No general speedup is established. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.

@@ -380,6 +380,8 @@ func buildSystemPrompt(opts RunOptions, profile EffortProfile, skillsBlock strin
 	return b.String()
 }
 
+const skippedToolResult = "Skipped because the current plan was interrupted."
+
 // Run executes the local agent loop until completion, cancellation, unresolved
 // crash intent, loop limit, or step limit.
 func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
@@ -805,7 +807,7 @@ stepLoop:
 			if redirect() || loopBreakReason != "" {
 				// Keep the provider history paired even when a correction supersedes
 				// the remaining calls, including writes and terminal reports.
-				msg := Message{Role: "tool", ToolCallID: tc.ID, Name: tc.Function.Name, Content: "Skipped because the current plan was interrupted."}
+				msg := Message{Role: "tool", ToolCallID: tc.ID, Name: tc.Function.Name, Content: skippedToolResult}
 				if err := journal.AppendMessage(msg); err != nil {
 					return journalFailure(step, err)
 				}

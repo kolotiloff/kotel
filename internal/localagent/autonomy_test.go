@@ -1,6 +1,7 @@
 package localagent
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -200,5 +201,49 @@ func TestCompactConfirmedFileEdits(t *testing.T) {
 	fallback, _, _, _ := compactHistory(t.Context(), client, "mock", history, 2, update)
 	if len(client.calls) != 1 || !strings.Contains(fallback[2].Content, "ordinary recap") {
 		t.Fatal("did not preserve normal fallback")
+	}
+}
+
+func TestCompactMixedWritesAndPreserveReview(t *testing.T) {
+	const update = "Check the result again."
+	history := []Message{{Role: "system", Content: "system"}, {Role: "user", Content: "task"}}
+	for i := 0; i < 8; i++ {
+		id := string(rune('a' + i))
+		fn := ToolFunction{Name: "write_file", Arguments: `{"path":"file","content":"да"}`}
+		output := "wrote 4 bytes to file"
+		if i == 1 {
+			fn = ToolFunction{Name: "read_file", Arguments: `{"path":"file"}`}
+			output = skippedToolResult
+		}
+		history = append(history, Message{Role: "assistant", ToolCalls: []ToolCall{{ID: id, Function: fn}}}, Message{Role: "tool", ToolCallID: id, Name: fn.Name, Content: output})
+	}
+	// A read in the last write batch must stay with that batch.
+	history[len(history)-2].ToolCalls = append(history[len(history)-2].ToolCalls, ToolCall{ID: "read", Function: ToolFunction{Name: "read_file", Arguments: `{"path":"file"}`}})
+	history = append(history, Message{Role: "tool", ToolCallID: "read", Name: "read_file", Content: "Showing lines 1-1 of 1 (file):\n1: да\n"})
+	tail := []Message{
+		{Role: "user", Content: update},
+		{Role: "assistant", ToolCalls: []ToolCall{{ID: "report", Function: ToolFunction{Name: "report"}}}},
+		{Role: "tool", ToolCallID: "report", Name: "report", Content: "Delivery failed"},
+		{Role: "assistant", Content: "proposal"}, {Role: "user", Content: "review"},
+	}
+	history = append(history, tail...)
+	client := &scriptedClient{}
+	got, notice, ok, usage := compactHistory(t.Context(), client, "mock", history, 2, update)
+	if !ok || usage != nil || len(client.calls) != 0 || len(got) != 3+len(tail) || !reflect.DeepEqual(got[3:], tail) || strings.Count(got[2].Content, `Wrote "file" "да"`) != 7 || !strings.Contains(got[2].Content, "Skipped read") || !strings.Contains(got[2].Content, "Read file: да") || strings.Contains(notice, "да") {
+		t.Fatalf("unexpected compaction %+v, event %q", got, notice)
+	}
+	for _, tc := range []struct {
+		index   int
+		content string
+	}{
+		{3, "wrote 2 bytes to file"}, {3, "wrote 4 bytes to other"}, {3, skippedToolResult}, {5, "read failed"}, {len(history) - 3, strings.Repeat("x", 6000)},
+	} {
+		bad := append([]Message(nil), history...)
+		bad[tc.index].Content = tc.content
+		client := &scriptedClient{turns: []ChatResult{{Text: "ordinary recap"}}}
+		got, _, _, _ := compactHistory(t.Context(), client, "mock", bad, 2, update)
+		if len(client.calls) != 1 || !strings.Contains(got[2].Content, "ordinary recap") {
+			t.Fatalf("expected fallback at %d", tc.index)
+		}
 	}
 }

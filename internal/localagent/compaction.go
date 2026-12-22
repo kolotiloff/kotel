@@ -96,6 +96,17 @@ func compactHistory(ctx context.Context, client LLMClient, model string, history
 	middle := history[prefixLen:tailStart]
 	var usage *UsageMetrics
 	summary := fileEditSummary(middle, ownerUpdate)
+	if summary == "" {
+		if end := lastMutationEnd(middle); end > 0 && EstimateMessageTokens(middle[end:]) <= 1024 {
+			if log := fileEditSummary(middle[:end], ownerUpdate); log != "" {
+				recap := []Message{{Role: "user", Content: compactStart + log + compactEnd}, {Role: "user", Content: ownerUpdate}}
+				if EstimateMessageTokens(middle[:end])-EstimateMessageTokens(recap) >= EstimateMessageTokens(history)/4 {
+					summary = log
+					tailStart = prefixLen + end
+				}
+			}
+		}
+	}
 	local := summary != ""
 	if !local {
 		summary, usage = summarizeMiddle(ctx, client, model, middle)
@@ -133,6 +144,25 @@ func compactHistory(ctx context.Context, client LLMClient, model string, history
 	return compacted, summary, true, usage
 }
 
+// Recent readbacks, review requests and delivery failures may follow a
+// compactable sequence. Keep them verbatim, including whole tool batches.
+// Try at most one extra split and never look past the last mutation batch.
+func lastMutationEnd(middle []Message) int {
+	end := len(middle)
+	for i := len(middle) - 1; i >= 0 && len(middle)-i <= 24; i-- {
+		m := middle[i]
+		if m.Role != "tool" {
+			end = i
+		} else if m.Name == "write_file" || m.Name == "edit_file" {
+			if end < len(middle) {
+				return end
+			}
+			break
+		}
+	}
+	return 0
+}
+
 // A short sequence of reads and confirmed edits can be recorded directly.
 // Avoid a model round trip and keep exact replacements in order. Never turn
 // attempts into evidence or displace conversation, failures or earlier recaps.
@@ -165,7 +195,19 @@ func fileEditSummary(middle []Message, ownerUpdate string) string {
 			switch result.Name {
 			case "list_files":
 				fmt.Fprintf(&b, "List %s: %s\n", tc.Function.Arguments, result.Content)
+			case "write_file":
+				var write writeFileInput
+				if json.Unmarshal([]byte(tc.Function.Arguments), &write) != nil || write.Path == "" || write.Content == nil ||
+					result.Content != fmt.Sprintf("wrote %d bytes to %s", len(*write.Content), filepath.ToSlash(write.Path)) {
+					return ""
+				}
+				fmt.Fprintf(&b, "Wrote %q %q\n", write.Path, *write.Content)
+				edits++
 			case "read_file":
+				if result.Content == skippedToolResult {
+					fmt.Fprintf(&b, "Skipped read %s (interrupted).\n", tc.Function.Arguments)
+					break
+				}
 				info, body, ok := strings.Cut(result.Content, "\n")
 				if !ok || !strings.HasPrefix(info, "Showing lines ") {
 					return ""
