@@ -2660,3 +2660,11 @@ In owner chat, track each file from a multi-file draft separately during self-re
 Reuse a visible batch of successful writes only after a fresh full read matches the exact path and bytes. Check IDs, order and intact results within a bounded history and decoding budget. Preserve the file contents when evidence is missing, mismatched or no longer visible. Reuse changes the model's readback, never the underlying file read.
 
 Record slow or interrupted inference stages with a short per-request tag shared by the broker and local model host. Omit payloads, endpoints, raw request identifiers, keys and error text. Missing boundaries use -1. Keep the same transport, retry policy and deadlines. See [draft protection and timing](reports/2026-12-22-t538-review-progress.md).
+
+## D-603 — Keep confirmed file evidence and protect targeted edits (T-538)
+
+Keep fingerprints of successful file writes for protected owner reviews. Compare targeted edits to the exact bytes used for replacement, even when the matched substring is unchanged. A range read refreshes the comparison for a targeted edit. It cannot grant whole-file replacement. Refresh the fingerprint after each successful correction. No automatic retry or rollback. The comparison does not make the final operating system write atomic against a simultaneous writer.
+
+At a multi-file review, check up to 64 drafts of at most 16 KiB each under the workspace root. Skip the scan above the file-count limit. Only identify observed changes, never infer correctness or grant write access. Keep the bounded owner correction with that evidence and preserve failure instructions. A missing file, unavailable read or larger draft gives no positive evidence.
+
+When a stretch of file operations fits in a 3,000-byte history summary, preserve ordered reads and confirmed targeted replacements directly. Require matched tool IDs and intact edit receipts. Preserve the current bounded owner update separately and leave the recent tail intact. Fall back to the existing summary path for other conversation, unconfirmed edits, commands, prior summaries or overflow. Keep file data out of the compaction event. No new model call, threshold change or retry. See [file evidence and corrections](reports/2026-12-22-t538-file-evidence.md).

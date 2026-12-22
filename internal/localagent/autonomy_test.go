@@ -147,3 +147,58 @@ func TestCompactionDoesNotRepeatRecentOwnerUpdate(t *testing.T) {
 		t.Fatal("recent update or evidence duplicated or lost")
 	}
 }
+
+func TestCompactConfirmedFileEdits(t *testing.T) {
+	const update = "Check the last change. On success reply OK."
+	var mid []Message
+	for i := 0; i < 8; i++ {
+		id := string(rune('a' + i))
+		fn := ToolFunction{Name: "read_file", Arguments: `{"path":"data"}`}
+		output := "Showing lines 1-1 of 1 (data):\n1: старое\n"
+		if i%2 != 0 {
+			fn = ToolFunction{Name: "edit_file", Arguments: `{"path":"data","target":"старое","replacement":"новое"}`}
+			output = "updated data"
+		}
+		mid = append(mid, Message{Role: "assistant", ToolCalls: []ToolCall{{ID: id, Function: fn}}}, Message{Role: "tool", ToolCallID: id, Name: fn.Name, Content: output})
+		if i == 1 {
+			mid = append(mid, Message{Role: "user", Content: update})
+		}
+	}
+	history := append([]Message{{Role: "system", Content: "system"}, {Role: "user", Content: "start"}}, mid...)
+	history = append(history, Message{Role: "assistant", Content: "proposal"}, Message{Role: "user", Content: "review"})
+	client := &scriptedClient{turns: []ChatResult{{Text: "ordinary recap"}}}
+	got, notice, ok, usage := compactHistory(t.Context(), client, "mock", history, 2, update)
+	if !ok || usage != nil || len(client.calls) != 0 || len(got) != 6 || got[3].Content != update || got[5].Content != "review" || strings.Count(got[2].Content, `"старое" -> "новое"`) != 4 || strings.Contains(notice, "новое") {
+		t.Fatalf("unexpected compacted history: %+v, event %q", got, notice)
+	}
+	for _, tc := range []struct {
+		name   string
+		index  int
+		change func(*Message)
+	}{
+		{"failed edit", 3, func(m *Message) { m.Content = "target not found" }},
+		{"other file", 3, func(m *Message) { m.Content = "updated other" }},
+		{"truncated read", 1, func(m *Message) { m.Content = "read error" }},
+		{"other note", 4, func(m *Message) { m.Content = "stop" }},
+		{"mismatched id", 3, func(m *Message) { m.ToolCallID = "a" }},
+		{"assistant note", 0, func(m *Message) { m.Content = "warning" }},
+		{"command", 0, func(m *Message) { m.ToolCalls = []ToolCall{{ID: "a", Function: ToolFunction{Name: "run_command"}}} }},
+		{"over budget", 1, func(m *Message) { m.Content += strings.Repeat("x", 2800) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := append([]Message(nil), mid...)
+			tc.change(&v[tc.index])
+			if s := fileEditSummary(v, update); s != "" {
+				t.Fatal(s)
+			}
+		})
+	}
+	if fileEditSummary(mid[:len(mid)-1], update) != "" || fileEditSummary(mid, "") != "" {
+		t.Fatal("lost result or owner note")
+	}
+	history[5].Content = "target not found"
+	fallback, _, _, _ := compactHistory(t.Context(), client, "mock", history, 2, update)
+	if len(client.calls) != 1 || !strings.Contains(fallback[2].Content, "ordinary recap") {
+		t.Fatal("did not preserve normal fallback")
+	}
+}

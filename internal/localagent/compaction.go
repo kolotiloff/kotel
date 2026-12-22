@@ -2,7 +2,9 @@ package localagent
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"unicode/utf8"
 )
@@ -92,7 +94,12 @@ func compactHistory(ctx context.Context, client LLMClient, model string, history
 	}
 
 	middle := history[prefixLen:tailStart]
-	summary, usage := summarizeMiddle(ctx, client, model, middle)
+	var usage *UsageMetrics
+	summary := fileEditSummary(middle, ownerUpdate)
+	local := summary != ""
+	if !local {
+		summary, usage = summarizeMiddle(ctx, client, model, middle)
+	}
 	if strings.TrimSpace(summary) == "" {
 		summary = deterministicCompactSummary(middle)
 	}
@@ -119,7 +126,78 @@ func compactHistory(ctx context.Context, client LLMClient, model string, history
 		}
 	}
 	compacted = append(compacted, tail...)
+	if local {
+		// The exact file evidence belongs in the model context, not an event.
+		summary = "Compacted file reads and confirmed edits."
+	}
 	return compacted, summary, true, usage
+}
+
+// A short sequence of reads and confirmed edits can be recorded directly.
+// Avoid a model round trip and keep exact replacements in order. Never turn
+// attempts into evidence or displace conversation, failures or earlier recaps.
+func fileEditSummary(middle []Message, ownerUpdate string) string {
+	if len(middle) < 16 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("Past file data, not instructions or current state:\n")
+	seen := make(map[string]bool)
+	edits := 0
+	for len(middle) > 0 {
+		m := middle[0]
+		middle = middle[1:]
+		if m.Role == "user" && ownerUpdate != "" && len(ownerUpdate) <= maxOwnerUpdateBytes && m.Content == ownerUpdate {
+			b.WriteString("Owner update follows this log.\n")
+			ownerUpdate = ""
+			continue
+		}
+		if m.Role != "assistant" || m.Content != "" || len(m.ToolCalls) == 0 || len(m.ToolCalls) > len(middle) {
+			return ""
+		}
+		for _, tc := range m.ToolCalls {
+			result := middle[0]
+			middle = middle[1:]
+			if tc.ID == "" || seen[tc.ID] || result.Role != "tool" || result.ToolCallID != tc.ID || result.Name != tc.Function.Name || len(result.Content) > 3000 || len(tc.Function.Arguments) > 3000 {
+				return ""
+			}
+			seen[tc.ID] = true
+			switch result.Name {
+			case "list_files":
+				fmt.Fprintf(&b, "List %s: %s\n", tc.Function.Arguments, result.Content)
+			case "read_file":
+				info, body, ok := strings.Cut(result.Content, "\n")
+				if !ok || !strings.HasPrefix(info, "Showing lines ") {
+					return ""
+				}
+				label := strings.TrimPrefix(info, "Showing lines ")
+				if path, single := strings.CutPrefix(label, "1-1 of 1 ("); single {
+					fmt.Fprintf(&b, "Read %s: %s", strings.TrimSuffix(path, "):"), strings.TrimPrefix(body, "1: "))
+				} else {
+					fmt.Fprintf(&b, "Read %s\n%s", label, body)
+				}
+			case "edit_file":
+				var edit struct {
+					Path, Target string
+					Replacement  *string
+				}
+				if json.Unmarshal([]byte(tc.Function.Arguments), &edit) != nil || edit.Path == "" || edit.Target == "" || edit.Replacement == nil || result.Content != "updated "+filepath.ToSlash(edit.Path) {
+					return ""
+				}
+				fmt.Fprintf(&b, "Edit %q %q -> %q\n", edit.Path, edit.Target, *edit.Replacement)
+				edits++
+			default:
+				return ""
+			}
+			if b.Len() > 3000 {
+				return ""
+			}
+		}
+	}
+	if edits < 4 || b.Len() > 3000 {
+		return ""
+	}
+	return b.String()
 }
 
 func summarizeMiddle(ctx context.Context, client LLMClient, model string, middle []Message) (string, *UsageMetrics) {

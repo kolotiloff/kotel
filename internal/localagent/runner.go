@@ -543,6 +543,10 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	compactions := 0
 	stepsUsed := 0
 	reviewer := newReviewTracker(opts, profile)
+	protectDrafts := reviewer.enabled && opts.OwnerChat && !opts.Benchmark && !opts.Messenger
+	if protectDrafts {
+		toolbox.savedDrafts = make(map[string]*reviewRead)
+	}
 	correctionHintSent := false
 	replyRequest := initialUser
 	if reviewer.enabled && !reviewer.answerFile {
@@ -740,11 +744,11 @@ stepLoop:
 			if review {
 				// A read of one edited file cannot authorize replacing the
 				// others. Keep targeted edits available during review.
-				if opts.OwnerChat && !opts.Benchmark && !opts.Messenger && (len(reviewer.editedFiles) > 1 || reviewer.deliveryHint != "" && reviewer.deliveryHint != conditionalReply) {
+				if protectDrafts && (len(reviewer.editedFiles) > 1 || reviewer.deliveryHint != "" && reviewer.deliveryHint != conditionalReply) {
 					toolbox.reviewFiles = make(map[string]*reviewRead, len(reviewer.editedFiles))
 					for path := range reviewer.editedFiles {
 						if target, err := toolbox.resolvePath(path); err == nil {
-							toolbox.reviewFiles[target] = nil
+							toolbox.reviewFiles[target] = toolbox.savedDrafts[target]
 						}
 					}
 				}
@@ -752,8 +756,14 @@ stepLoop:
 				// A stale draft can outweigh a correction in a long multi-file
 				// review. Keep all conditions together, out of the public event.
 				// Failure instructions must retain the last word.
-				if updateCompacted && len(reviewer.editedFiles) > 1 && !reviewer.timedOutCheck && !reviewer.unknownExit && len(reviewer.failedChecks) == 0 {
-					reminder += "\n\nLatest owner update (apply its conditions; do not infer success):\n" + ownerUpdate
+				if len(reviewer.editedFiles) > 1 && !reviewer.timedOutCheck && !reviewer.unknownExit && len(reviewer.failedChecks) == 0 {
+					changed := toolbox.changedDrafts()
+					if len(changed) > 0 {
+						reminder += "\n\nChanged since your last write: " + strings.Join(changed, ", ") + ". Where permitted, re-read these files first and check their dependencies. Preserve valid changes. Correct only verified errors."
+					}
+					if updateCompacted || len(changed) > 0 && ownerUpdate != "" && len(ownerUpdate) <= maxOwnerUpdateBytes {
+						reminder += "\n\nLatest owner update (apply its conditions; do not infer success):\n" + ownerUpdate
+					}
 				}
 				remMsg := Message{Role: "user", Content: reminder}
 				if err := journal.AppendMessage(remMsg); err != nil {

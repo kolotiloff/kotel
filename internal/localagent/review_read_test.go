@@ -203,3 +203,109 @@ func TestReviewBatchReadback(t *testing.T) {
 		t.Fatal("unpaired or stale batch")
 	}
 }
+
+func TestReviewTargetedEditsRequireCurrentDraft(t *testing.T) {
+	for _, tc := range []struct{ name, when string }{
+		{"after write", "self_review"}, {"after full read", "full"}, {"after partial read", "partial"}, {"after targeted edit", "edit"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			tool := func(id, name, args string) ChatResult {
+				return ChatResult{ToolCalls: []ToolCall{{ID: id, Type: "function", Function: ToolFunction{Name: name, Arguments: args}}}}
+			}
+			c := &scriptedClient{turns: []ChatResult{
+				tool("1", "write_file", `{"path":"a","content":"rate=1\nsum=1"}`),
+				tool("2", "write_file", `{"path":"b","content":"ok"}`),
+				{Text: "ready"},
+			}}
+			switch tc.when {
+			case "full":
+				c.turns = append(c.turns, tool("full", "read_file", `{"path":"./a"}`))
+			case "partial":
+				c.turns = append(c.turns, tool("partial", "read_file", `{"path":"a","start_line":2}`))
+			case "edit":
+				c.turns = append(c.turns, tool("edit", "edit_file", `{"path":"a","target":"rate=1","replacement":"rate=2"}`))
+			}
+			c.turns = append(c.turns,
+				tool("stale", "edit_file", `{"path":"./a","target":"sum=1","replacement":"sum=2"}`),
+				tool("refresh", "read_file", `{"path":"a","end_line":1}`),
+				tool("replace", "write_file", `{"path":"a","content":"sum=3"}`),
+				tool("fix", "edit_file", `{"path":"a","target":"sum=1","replacement":"sum=3"}`),
+				tool("again", "edit_file", `{"path":"a","target":"sum=3","replacement":"sum=4"}`),
+				ChatResult{Text: "done"})
+			path := filepath.Join(root, "a")
+			res, err := Run(t.Context(), RunOptions{
+				OwnerChat: true, Workspace: root, SkillRoots: []string{root}, Client: c, InitialUser: "Update both files.",
+				Snapshot: NewTaskSnapshot(AgentConfig{Effort: EffortMedium}, EndpointConfig{Model: "mock-model"}),
+				Emit: func(e Event) {
+					if e.Type == "self_review" && tc.when == e.Type || e.Type == "command_end" && tc.when == e.Title {
+						if err := os.WriteFile(path, []byte("rate=3\nsum=1"), 0600); err != nil {
+							t.Fatal(err)
+						}
+					}
+				}})
+			if err != nil || !res.Completed || res.ReviewReminders != 1 || len(c.calls) != len(c.turns) {
+				t.Fatalf("%+v %v", res, err)
+			}
+			msgs := c.calls[len(c.calls)-1].Messages
+			matched := false
+			review := c.calls[3].Messages
+			if strings.Contains(review[len(review)-1].Content, `Changed since your last write: "a".`) != (tc.when == "self_review") {
+				t.Fatal("unexpected draft change notice")
+			}
+			for _, m := range msgs {
+				if m.ToolCallID == "stale" && strings.Contains(m.Content, "read_file") {
+					matched = true
+				}
+			}
+			if !matched {
+				t.Error("did not request fresh evidence for a stale targeted edit")
+			}
+			if got, err := os.ReadFile(path); err != nil || string(got) != "rate=3\nsum=4" {
+				t.Fatalf("got %q (%v)", got, err)
+			}
+		})
+	}
+}
+
+func TestReviewChangedDraftScope(t *testing.T) {
+	root := t.TempDir()
+	outside := filepath.Join(t.TempDir(), "outside")
+	tb := &Toolbox{Workspace: root, FullAccess: true, reviewFiles: map[string]*reviewRead{}}
+	for _, name := range []string{"a", "b", "same", "large", "missing", outside} {
+		path := name
+		if name != outside {
+			path = filepath.Join(root, name)
+		}
+		initial := "old"
+		if name == "large" {
+			initial = strings.Repeat("a", 16<<10+1)
+		}
+		tb.reviewFiles[path] = fingerprint([]byte(initial))
+		if name != "missing" {
+			content := "new"
+			if name == "b" {
+				content = "extra"
+			}
+			if name == "same" {
+				content = initial
+			}
+			if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	link := filepath.Join(root, "link")
+	if os.Symlink(outside, link) == nil {
+		tb.reviewFiles[link] = fingerprint([]byte("old"))
+	}
+	if got := strings.Join(tb.changedDrafts(), ","); got != `"a","b"` {
+		t.Fatal(got)
+	}
+	for i := 0; i < 65; i++ {
+		tb.reviewFiles[filepath.Join(root, strings.Repeat("x", i+1))] = nil
+	}
+	if len(tb.changedDrafts()) != 0 {
+		t.Fatal("unbounded review scan")
+	}
+}
