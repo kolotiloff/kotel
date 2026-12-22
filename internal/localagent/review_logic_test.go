@@ -251,3 +251,43 @@ func TestReviewChecksOrderPerField(t *testing.T) {
 		}
 	}
 }
+
+func TestReviewNestedAssignmentAndReturn(t *testing.T) {
+	src := "def outer(a):\n    hidden = 0\n    key = 0\n    def visit(x):\n        nonlocal key, old\n        key = x\n        hidden = x\n    visit(a)\n    return [hidden]"
+	for _, tc := range []struct {
+		code string
+		want bool
+	}{
+		{src, true},
+		{strings.Replace(src, ", old", "", 1), true},
+		{strings.Replace(src, ", old", ", hidden", 1), false},
+		{strings.Replace(src, "key = x", "key = hidden", 1), false},
+		{strings.Replace(src, "visit(x)", "visit(x, hidden)", 1), false},
+		{strings.Replace(src, "[hidden]", "[key]", 1), false},
+		{strings.Replace(src, "visit(a)", "hidden = visit(a)", 1), false},
+		{strings.Replace(src, "hidden = x", "# hidden = x", 1), false},
+	} {
+		hint := editReview("a.py", tc.code)
+		if strings.Contains(hint, "lines 2, 7 and 9") != tc.want || strings.Contains(hint, "hidden") {
+			t.Errorf("%s unexpected hint %q", tc.code, hint)
+		}
+	}
+}
+
+func TestReviewRecursiveZeroCase(t *testing.T) {
+	src := "def solve(i, count):\n    if count == 0:\n        return (0, [])\n    return solve(i+1, count-1)"
+	for _, tc := range []struct {
+		code string
+		want bool
+	}{
+		{src, true},
+		{"def solve(i, count, last):\n    # state\n\n    if count == 0:\n        return (0, ())\n    return solve(i+1, count-1, i)", true},
+		{strings.Replace(src, "(0, [])", "(0, []) if i == n else None", 1), false},
+		{strings.Replace(src, "return solve(", "return other(", 1), false},
+		{strings.Replace(src, "count ==", "i ==", 1), false},
+	} {
+		if hint := editReview("a.py", tc.code); strings.Contains(hint, "unprocessed") != tc.want {
+			t.Errorf("%s unexpected hint %q", tc.code, hint)
+		}
+	}
+}

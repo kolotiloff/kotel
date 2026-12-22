@@ -24,7 +24,9 @@ func pythonStateReview(content string) string {
 	checkTuple := strings.Contains(content, "]") && strings.Contains(content, ",")
 	checkTable := strings.Contains(content, "][") && strings.Contains(content, " is not None:")
 	checkTransitions := strings.Contains(content, "][") && (strings.Contains(content, "[0][") || strings.Contains(content, "while "))
-	if !checkPair && !checkInputs && !checkUnpack && !checkResult && !checkLookup && !checkTuple && !checkTable && !checkTransitions {
+	checkNested := strings.Contains(content, "nonlocal ")
+	checkZero := strings.Contains(content, "def ") && strings.Contains(content, "==") && strings.Contains(content, "return")
+	if !checkNested && !checkZero && !checkPair && !checkInputs && !checkUnpack && !checkResult && !checkLookup && !checkTuple && !checkTable && !checkTransitions {
 		return ""
 	}
 	var lookup, choices string
@@ -51,6 +53,16 @@ func pythonStateReview(content string) string {
 			} else if saved > 0 && choices == "" {
 				choices = cachedChoiceReview(lines, i, saved)
 			}
+		}
+	}
+	if complete && checkNested {
+		if hint := nestedWriteReview(lines); hint != "" {
+			return hint
+		}
+	}
+	if checkZero {
+		if hint := recursiveZeroReview(lines); hint != "" {
+			return hint
 		}
 	}
 	if checkUnpack {
@@ -625,6 +637,110 @@ func pairOrderReview(lines []string) string {
 		before, _, _ := strings.Cut(lines[i-1], "#")
 		if a := pairAssignment.FindStringSubmatch(strings.TrimSpace(before)); a != nil && a[1] == m[2] {
 			return fmt.Sprintf("Check line %d with equal scores and different second fields. Does each field follow its requested direction? A whole tuple uses one direction for both. ", i+1)
+		}
+	}
+	return ""
+}
+
+var simpleWrite = regexp.MustCompile(`^([A-Za-z_]\w*)\s*=\s*[^=\s]`)
+
+// Look for one outer initializer, a write in a nested function and a
+// reference in the outer return. Any extra mention (parameter, nonlocal,
+// local read, later overwrite) makes the evidence too weak.
+func nestedWriteReview(lines []string) string {
+	type binding struct{ init, write, count int }
+	names := make(map[string]binding)
+	outer, inner := 0, false
+	for i, line := range lines {
+		raw, _, _ := strings.Cut(line, "#")
+		stmt := strings.TrimSpace(raw)
+		if stmt == "" {
+			continue
+		}
+		if strings.ContainsAny(raw, "'\";") {
+			return ""
+		}
+		depth := pythonIndent(raw)
+		if i == 0 {
+			if depth != 0 || !pythonDef.MatchString(stmt) {
+				return ""
+			}
+			continue
+		}
+		if outer == 0 {
+			outer = depth
+		}
+		if depth < outer || depth == 0 {
+			return ""
+		}
+		if depth == outer {
+			inner = pythonDef.MatchString(stmt)
+		}
+		if m := simpleWrite.FindStringSubmatch(stmt); m != nil {
+			b := names[m[1]]
+			if depth == outer && b.init == 0 {
+				b.init = i + 1
+			} else if inner && b.init > 0 {
+				b.write = i + 1
+			}
+			names[m[1]] = b
+		}
+		for _, word := range inputName.FindAllString(stmt, -1) {
+			b, ok := names[word]
+			if !ok {
+				continue
+			}
+			b.count++
+			names[word] = b
+			if b.write != 0 && b.count == 3 && depth == outer && strings.HasPrefix(stmt, "return ") {
+				return fmt.Sprintf("Check lines %d, %d and %d. The inner assignment is local. Does the outer return still see its initial value? If it must change, check which name belongs in nonlocal. ", b.init, b.write, i+1)
+			}
+		}
+	}
+	return ""
+}
+
+var (
+	zeroGuard = regexp.MustCompile(`^if (\w+)\s*==\s*0:$`)
+	emptyPair = regexp.MustCompile(`^return\s*\(\s*0\s*,\s*(?:\[\]|\(\))\s*\)$`)
+)
+
+// A zero budget can mean success or failure depending on what remains.
+// Leave conditional returns and nonrecursive helpers alone.
+func recursiveZeroReview(lines []string) string {
+	for i, line := range lines {
+		if i+3 >= len(lines) || !strings.HasPrefix(strings.TrimSpace(line), "def ") {
+			continue
+		}
+		sig := strings.TrimSpace(line)
+		fn := simpleSignature.FindStringSubmatch(sig)
+		if fn == nil {
+			continue
+		}
+		name, _, _ := strings.Cut(strings.TrimPrefix(sig, "def "), "(")
+		first := i + 1
+		for first < len(lines) && first < i+8 && (strings.TrimSpace(lines[first]) == "" || strings.HasPrefix(strings.TrimSpace(lines[first]), "#")) {
+			first++
+		}
+		if first+2 >= len(lines) {
+			continue
+		}
+		guard := zeroGuard.FindStringSubmatch(strings.TrimSpace(lines[first]))
+		if guard == nil || guard[1] != strings.TrimSpace(strings.Split(fn[1], ",")[1]) || !emptyPair.MatchString(strings.TrimSpace(lines[first+1])) ||
+			pythonIndent(lines[first]) <= pythonIndent(line) || pythonIndent(lines[first+1]) <= pythonIndent(lines[first]) {
+			continue
+		}
+		for _, next := range lines[first+2 : min(i+64, len(lines))] {
+			raw, _, _ := strings.Cut(next, "#")
+			if strings.TrimSpace(raw) == "" {
+				continue
+			}
+			if pythonIndent(raw) <= pythonIndent(line) {
+				break
+			}
+			if strings.Contains(raw, " "+name+"(") {
+				return fmt.Sprintf("Check lines %d and %d. When the second argument reaches zero, can input remain unprocessed? Trace whether a partial solution is allowed before accepting it. ", first+1, first+2)
+			}
 		}
 	}
 	return ""

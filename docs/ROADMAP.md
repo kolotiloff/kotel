@@ -3,8 +3,8 @@
 ## Resume here
 
 - **Current stage** — [2 of 10, improve Kotel Harness](#2-improve-kotel-harness). T-538 on `fix/t-538-harness-review` starts at 1.0.48, build 349, `33509ae1`. Stage 1 is complete. Separate fixes for task labels and token rates are in [#424](https://github.com/kolotiloff/kotel/pull/424).
-- **Next action** — Start from [scope and ordering](reports/2026-12-22-t538-scope.md) against `73169b25`. Keep stage 2 open. Trace inner writes against the actual outer return after a rename, including intentional local assignments. Recheck full coverage, cost and competing score directions on held-out drafts. Compare the shorter review with the normal review while holding the first draft fixed. Separately measure reasoning before the first write. Rotate launch order and repeat all five adapters on new work with one model. Keep working files, exact conditional delivery, cold starts and network failures separate. Investigate stale host status and discovery timeouts without retrying uncertain sends.
-- **Deferred checks** — Physical timeouts and lost responses, stage 2 speed on difficult drafts, conditional delivery and reliable state correction, supervised Windows edits, paired traffic under load and sustained idle recovery checks remain open. Muse stays at planning. No release or paid API experiments.
+- **Next action** — Start from [nested writes and incomplete results](reports/2026-12-22-t538-bindings.md) against `73b33071`. Keep stage 2 open. Separate complete partitioning from optional suffixes. Preserve the ordering question when stopping early is legal. Compare an actual inner assignment with an equivalent edit on the wrong line. Test the fallback-preservation instruction on unseen controls and measure first-write reasoning separately from the review budget. Repeat the five adapters on one model. Time connection setup and idle gaps separately without logging content or replaying failed sends.
+- **Deferred checks** — Physical timeouts, preservation of working fallback branches, stage 2 speed on difficult drafts, conditional delivery and reliable state correction, supervised Windows edits, paired traffic under load and sustained idle recovery checks remain open. Muse stays at planning. No release or paid API experiments.
 - **Last reconciled** — 22 December 2026 against [1.0.48, build 349](https://github.com/kolotiloff/kotel/releases/tag/v1.0.48).
 
 ## Start any stage
@@ -79,6 +79,7 @@ Open checks | exact next action, required hardware or permission
 - [x] Compare isolated newline feedback with the unchanged worker and trace an unwanted review turn on real file edits. See [T-533](reports/2026-12-19-t533-feedback.md).
 - [x] Reproduce a false self-check, a real defect, an interrupted child hidden by a successful wrapper and an unchanged write. Trace each extra model turn back to its cause.
 - [ ] Reduce repeated commands, redundant context and waiting. Retain evidence of failed or interrupted checks until a meaningful change or a valid result resolves it.
+- [x] Check [nested writes, incomplete results and first edit cost](reports/2026-12-22-t538-bindings.md) against working controls with an intentional local assignment.
 - [x] Compare [scope, opposite ordering rules and stream headers](reports/2026-12-22-t538-scope.md) with independent repairs, matched controls and conditional replies.
 - [x] Check [two new repairs and six matched controls](reports/2026-12-22-t538-dual.md) with delayed prerequisites, stack restoration, nested returns and identical rereads.
 - [x] Compare [time to the first tool and matched repairs](reports/2026-12-22-t538-read.md) with controls and intermediate edits.

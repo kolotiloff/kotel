@@ -2626,3 +2626,7 @@ An identical read verifies the saved bytes. Retain the single-file check before 
 ## D-595 — Check the binding and both ordering directions (T-538)
 
 Ask about the effect of deleting an orphaned Python nonlocal name on the enclosing return. When a newly constructed pair competes with the current best, ask which direction applies to each field on a tie. Do not prescribe an ordering or require another inference. Flush event stream headers before waiting for a body and keep the existing inactivity checks. Do not resend a failed request. The [paired experiments](reports/2026-12-22-t538-scope.md) separate delivery failures from file quality. Keep the shorter review experimental.
+
+## D-596 — Trace the value seen by the caller (T-538)
+
+An inner assignment can leave the enclosing result at its initializer even when the code compiles. Point to those lines in a simple nested function when there is no evidence of a declared binding or an intentional local read. Ask whether a zero-budget recursive solution can leave input unfinished. Keep these questions advisory. Measure [unchanged bytes and correct behavior](reports/2026-12-22-t538-bindings.md) separately. A passing result does not justify removing a working fallback. Keep both alternative prompts private.

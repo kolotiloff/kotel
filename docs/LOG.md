@@ -6,6 +6,10 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 Codex ran [five adapters and three native builds](reports/2026-12-22-t538-read.md). Kotel completed one of two repeat tasks in 84.483 s total. Previous completed neither in 113.913 s. Pi completed neither in 59.654 s and Qwen Code passed both in 198.105 s. Kotel repaired three of six faulty drafts and kept all six working controls unchanged. The opening still varies and the new review missed a reconstruction error. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
 
+## 2026-12-22 — T-538 — Trace nested writes and unfinished input (in progress)
+
+Codex ran [five adapters, fixed drafts and delivery checks](reports/2026-12-22-t538-bindings.md). Kotel, Pi, OpenCode and Qwen Code passed both independent tasks. Pi took 15.051 seconds and Kotel 31.492. Kotel fixed four of six matched faults, preserved all six working files and met four conditional contracts. It also fixed the incomplete partition on a separate replay. A working control took almost two minutes. No general speed gain is established. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
 ## 2026-12-22 — T-538 — Check scope, pair ordering and stream headers (in progress)
 
 Codex ran [five adapters, matched reviews and conditional deliveries](reports/2026-12-22-t538-scope.md). Kotel, Qwen Code and OpenCode passed both new tasks. Pi was fastest but passed neither. Kotel fixed three of five matched faults, preserved all five working controls and passed all four conditional deliveries. Previous fixed one fault. Kotel still missed an enclosing assignment and full coverage. Most of the speed gap to Pi arose before review. No general speed gain is established. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
