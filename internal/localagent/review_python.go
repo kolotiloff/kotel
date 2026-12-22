@@ -88,6 +88,11 @@ func pythonStateReview(content string) string {
 			return hint
 		}
 	}
+	if complete && strings.Contains(content, "*") && strings.Contains(content, "-") {
+		if hint := alternatingFactorReview(lines); hint != "" {
+			return hint
+		}
+	}
 	if checkPair {
 		if hint := pairOrderReview(lines); hint != "" {
 			return hint
@@ -866,6 +871,24 @@ func entryCaseReview(lines []string) string {
 					}
 				}
 			}
+		}
+	}
+	return ""
+}
+
+// Trace a sign factor used to accumulate a value and negated for the next
+// iteration. Either sign can be correct, depending on the initial state.
+var toggledFactor = regexp.MustCompile(`[+-]\s*([a-zA-Z_]\w*)\s*\*\s*\w+\[\w+\]\s*,\s*-([a-zA-Z_]\w*)\s*[,\])]`)
+
+func alternatingFactorReview(lines []string) string {
+	for i, line := range lines {
+		stmt, _, _ := strings.Cut(line, "#")
+		if strings.ContainsAny(stmt, "'\";") {
+			continue
+		}
+		m := toggledFactor.FindStringSubmatch(stmt)
+		if m != nil && m[1] == m[2] {
+			return entryReviewPrefix + fmt.Sprintf("At line %d a multiplier is used and then negated. Substitute the actual initial values. If the total already includes a term, what sign does the next term get? Compare the first three contributions with the task. Recheck all three after any fix. ", i+1)
 		}
 	}
 	return ""

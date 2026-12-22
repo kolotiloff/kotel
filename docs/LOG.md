@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-22 — T-538 — Check changing signs and owner requests (in progress)
+
+Codex ran [same-model experiments](reports/2026-12-22-t538-signed-terms.md), checked changing files and repeated independent grading. On paired single-file drafts a check for a changing multiplier repaired 5/6 faults versus 1/6 and kept all six working controls unchanged. Median continuation time fell from 6.23 to 3.08 seconds. In the independent series Qwen Code passed 4/4, Kotel 3/4, OpenCode 1/4, Pi and Codex CLI 0/4. One Kotel attempt failed during model discovery. A separate follow-up missed the empty-selection case. Median wall time for Kotel was 23.38 seconds versus 9.95 for Pi. The new check did not trigger in the independent series. General speed and correctness remain open. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
 ## 2026-12-22 — T-538 — Review initial arguments and zero choices (in progress)
 
 Codex ran [same-model experiments](reports/2026-12-22-t538-entry-cases.md), checked changing files and repeated independent grading. On the saved drafts, entry checks repaired 8/8 faults versus 2/8, kept all six working controls unchanged and reduced median review time from 5.39 to 3.75 seconds. None of four fresh Kotel sessions triggered these checks. Qwen Code passed 4/4, OpenCode 2/4, Kotel and Pi 1/4 each and Codex CLI 0/4. Kotel's median was 20.02 seconds versus Pi's 10.01. No general speedup is established. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.

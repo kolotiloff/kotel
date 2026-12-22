@@ -428,3 +428,28 @@ func TestEntryReviewRespectsDeliveryConditions(t *testing.T) {
 		})
 	}
 }
+
+func TestReviewAlternatingFactor(t *testing.T) {
+	for _, tc := range []struct {
+		name, stmt string
+		match      bool
+	}{
+		{"plus", "follow(i + 1, total + weight * x[i], -weight, count)", true},
+		{"minus", "stack.append((new,a-m*x[j], -m))", true},
+		{"unused input wins", "stack.append((new,a-m*v[j], -m))", false},
+		{"different", "next(i, total + weight * x[i], -weight2)", false},
+		{"comment", "call(x) # follow(total + weight * x[i], -weight)", false},
+		{"text", "log('total + weight * x[i], -weight')", false},
+		{"expression", "call(total - factor*x[i], -factor + 2)", false},
+		{"attribute", "call(total - factor*x[i], -factor.next)", false},
+		{"unchanged", "call(total - factor*x[i], factor)", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source := "def walk(x, i):\n    if i == 0:\n        return None\n    " + tc.stmt + "\n"
+			msg := editReview("module.py", source)
+			if strings.Contains(msg, "multiplier") != tc.match || strings.Contains(msg, "weight") || tc.match && (!strings.Contains(msg, "line 4") || !strings.HasPrefix(msg, entryReviewPrefix)) {
+				t.Fatal(msg)
+			}
+		})
+	}
+}
