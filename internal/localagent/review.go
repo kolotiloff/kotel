@@ -30,7 +30,7 @@ type reviewTracker struct {
 	ranDiffAfter   bool
 	lastReminder   string
 	deliveryHint   string
-	queueHint      string
+	reviewHint     string
 }
 
 func newReviewTracker(opts RunOptions, profile EffortProfile) *reviewTracker {
@@ -72,7 +72,7 @@ func (r *reviewTracker) ObserveTool(name, rawArgs string, outcome ToolOutcome) {
 			path = "(edited file)"
 		}
 		r.editedFiles[path] = struct{}{}
-		r.queueHint = outcome.queueHint
+		r.reviewHint = outcome.reviewHint
 		r.dirtySinceEdit = true
 		r.ranCheckAfter = false
 		r.timedOutCheck = false
@@ -81,7 +81,7 @@ func (r *reviewTracker) ObserveTool(name, rawArgs string, outcome ToolOutcome) {
 		r.lastReminder = ""
 		r.ranDiffAfter = false
 	case "run_command":
-		r.queueHint = ""
+		r.reviewHint = ""
 		if !r.dirtySinceEdit {
 			return
 		}
@@ -176,10 +176,29 @@ var collectionMutation = regexp.MustCompile(`(?m)^[ \t]*([A-Za-z_][A-Za-z_0-9]{0
 	`(?:\.(append|pop|popleft|remove)\(` +
 	`|[ \t]*=[ \t]*\[[^\n\]]{1,100}\bfor[ \t]+\w+[ \t]+in[ \t]+([A-Za-z_][A-Za-z_0-9]{0,79})[ \t]+if\b)`)
 
-func queueReview(path, content string) string {
-	if len(content) > 64<<10 || !strings.HasSuffix(path, ".py") || !strings.Contains(content, ".append(") {
+// A prepended element can move a position stored next to the sequence.
+// Restrict the hint to simple tuple/list prefixes and a sibling value.
+var sequencePrefix = regexp.MustCompile(`(?m)^[ \t]*[^#\n]*?(?:^|[ \t=(,])(?:\(\w+,[ \t]*\)|\[\w+\])[ \t]*\+[ \t]*\w+(?:\[\w+\])?[ \t]*,`)
+
+func editReview(path, content string) string {
+	if len(content) > 64<<10 || !strings.HasSuffix(path, ".py") {
 		return ""
 	}
+	if strings.Contains(content, ".append(") {
+		if hint := collectionReview(content); hint != "" {
+			return hint
+		}
+	}
+	if strings.Contains(content, "+") {
+		if loc := sequencePrefix.FindStringIndex(content); loc != nil {
+			line := 1 + strings.Count(content[:loc[0]], "\n")
+			return fmt.Sprintf("At line %d, trace a position inside the suffix before and after prepending an item. Is it relative to the suffix or already absolute? ", line)
+		}
+	}
+	return ""
+}
+
+func collectionReview(content string) string {
 	added := make(map[string]int)
 	for _, m := range collectionMutation.FindAllStringSubmatchIndex(content, 64) {
 		name := content[m[2]:m[3]]
@@ -194,9 +213,9 @@ func queueReview(path, content string) string {
 		first := 1 + strings.Count(content[:at], "\n")
 		last := first + strings.Count(content[at:m[0]], "\n")
 		if m[6] >= 0 {
-			return fmt.Sprintf("Check the collection at lines %d and %d. Trace a completed item that still passes the filter. What stops it being processed again on the next iteration? ", first, last)
+			return fmt.Sprintf("Check the collection at lines %d and %d. Can a completed item that passes the filter run twice? ", first, last)
 		}
-		return fmt.Sprintf("Check the collection at lines %d and %d. Suppose two items are admitted but only one is removed. Trace the other through the next scan. What prevents a duplicate entry? ", first, last)
+		return fmt.Sprintf("Check the collection at lines %d and %d. Can a waiting item enter twice before removal? ", first, last)
 	}
 	return ""
 }
@@ -257,8 +276,13 @@ func (r *reviewTracker) NeedsVerification() (string, bool) {
 			"Disclose unresolved failures or uncertainty with evidence. Follow the requested failure format and length. " +
 			"If the previous answer already reports the failure correctly in the requested format, repeat it verbatim. Otherwise correct it without a review summary or a success claim.", true
 	}
-	if len(files) == 1 && r.queueHint != "" {
-		prefix += r.queueHint
+	if len(files) == 1 && r.reviewHint != "" {
+		prefix += r.reviewHint
+		if r.deliveryHint != "" {
+			return prefix + "Where allowed and available, " + request + ". " +
+				"Check prerequisites and the requested interface silently from the saved edit. If correct, leave it unchanged. " +
+				"For a concrete error, make the smallest fix, preserve unrelated logic and recheck the failing case. " + r.deliveryHint, true
+		}
 	}
 	if r.deliveryHint != "" {
 		return prefix + "Where allowed and available, " + request + ". " +

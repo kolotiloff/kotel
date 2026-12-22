@@ -2578,3 +2578,7 @@ On 2026-12-21, limit format reminders to explicit short owner requests matching 
 ## D-583 — Check collection membership within the existing review (T-538)
 
 On 2026-12-21, keep the general instructions after broader wording lost exact replies on correct files. For a single Python file up to 64 KiB, examine at most 64 candidate operations. When an append precedes removal or a filter of the same list, ask the model to trace the item across iterations. Pass only line numbers. Clear the hint on a command or replacement edit. Keep the check advisory because names can repeat across scopes. Preserve verification failures, reply conditions and the step limit. The [paired controls](reports/2026-12-21-t538-logic.md#retained-items-and-repeated-admission) justify further testing. They do not establish an overall speed gain.
+
+## D-584 — Focus the existing review on one state transition (T-538)
+
+Use the existing single-file reminder for simple Python sequence prefixes and queue operations. Ask whether a position is relative or absolute. With an explicit acknowledgement, ask for a minimal correction only on evidence, in place of another generic trace. Preserve test and diff obligations, failed-check precedence, conditional replies and the model's authority over its edits. A pattern match never proves a defect. The [matched comparison](reports/2026-12-22-t538-transitions.md#matched-drafts) showed intermittent misses, and requiring evidence per expression lost an exact reply on a correct file.

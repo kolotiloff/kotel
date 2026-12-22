@@ -46,7 +46,7 @@ func TestStateReviewDefersToEvidence(t *testing.T) {
 		{ToolOutcome{IsError: true, Detail: "local:command_timeout:30"}, "timed out"},
 	} {
 		r := newReviewTracker(RunOptions{OwnerChat: true}, ProfileForEffort(EffortMedium, 0, 0))
-		r.ObserveTool("edit_file", `{"path":"worker.py"}`, ToolOutcome{queueHint: "Check the collection"})
+		r.ObserveTool("edit_file", `{"path":"worker.py"}`, ToolOutcome{reviewHint: "Check the collection"})
 		r.ObserveTool("run_command", `{"command":"go test ./..."}`, tc.outcome)
 		msg, review := r.NeedsVerification()
 		if review != (tc.want != "") || !strings.Contains(msg, tc.want) || strings.Contains(msg, "Check the collection") {
@@ -57,7 +57,7 @@ func TestStateReviewDefersToEvidence(t *testing.T) {
 
 func TestQueueReviewOnlyUsesLocations(t *testing.T) {
 	const pair = "privateName.append(x)\r\n# skip\r\nprivateName.remove(x)"
-	msg := queueReview("demo.py", pair)
+	msg := editReview("demo.py", pair)
 	if !strings.Contains(msg, "lines 1 and 3") || strings.Contains(msg, "privateName") {
 		t.Fatalf("bad location hint %q", msg)
 	}
@@ -66,7 +66,7 @@ func TestQueueReviewOnlyUsesLocations(t *testing.T) {
 		{"a.py", "a.pop()\na.append(x)"}, {"a.py", pair + strings.Repeat(" ", 64<<10)},
 		{"a.py", strings.Repeat("q.append(1)\n", 64) + "q.pop()"},
 	} {
-		if hint := queueReview(tc.path, tc.body); hint != "" {
+		if hint := editReview(tc.path, tc.body); hint != "" {
 			t.Fatalf("unexpected queue hint %q", hint)
 		}
 	}
@@ -115,13 +115,51 @@ func TestQueueReviewFollowsLatestSavedFile(t *testing.T) {
 
 func TestQueueReviewChecksSelfFilter(t *testing.T) {
 	const prefix = "pool.append(item)\n\n"
-	hint := queueReview("demo.py", prefix+"pool = [x for x in pool if x.active]")
+	hint := editReview("demo.py", prefix+"pool = [x for x in pool if x.active]")
 	if !strings.Contains(hint, "lines 1 and 3") || !strings.Contains(hint, "passes the filter") || strings.Contains(hint, "pool") {
 		t.Fatalf("invalid filter hint: %q", hint)
 	}
 	for _, line := range []string{"pool = [x for x in other if x.active]", "other = [x for x in pool if x.active]", "pool = [x in pool if take else False]"} {
-		if hint := queueReview("demo.py", prefix+line); hint != "" {
+		if hint := editReview("demo.py", prefix+line); hint != "" {
 			t.Fatalf("unrelated filter: %q", hint)
+		}
+	}
+}
+
+func TestPositionReview(t *testing.T) {
+	for _, code := range []string{
+		"def f():\n    return cost, (edge,) + privateTail[1], privateTail[2]",
+		"def f():\n    return [first] + path, pos",
+	} {
+		hint := editReview("solver.py", code)
+		if !strings.Contains(hint, "line 2") || !strings.Contains(hint, "position") || strings.Contains(hint, "privateTail") {
+			t.Fatalf("expected a position check without source, got %q", hint)
+		}
+	}
+	for _, code := range []string{
+		"# return (i,) + tail, pos", "return (i,) + tail", "return items[i] + total, pos",
+		"return (x) + y, z", "return (i,) + tail, pos" + strings.Repeat(" ", 64<<10),
+	} {
+		if hint := editReview("solver.py", code); hint != "" {
+			t.Fatalf("unexpected hint %q", hint)
+		}
+	}
+	if hint := editReview("notes.md", "return [i] + tail, pos"); hint != "" {
+		t.Fatal(hint)
+	}
+}
+
+func TestFocusedReviewDoesNotStackTraces(t *testing.T) {
+	for _, code := range []string{"pending.append(i)\npending.remove(j)", "return (i,) + path, pos"} {
+		r := newReviewTracker(RunOptions{OwnerChat: true}, ProfileForEffort(EffortMedium, 0, 0))
+		r.ObserveTool("write_file", `{"path":"solver.py"}`, ToolOutcome{reviewHint: editReview("solver.py", code)})
+		r.deliveryHint = r.replyHint("Edit the file. Reply only SAVED.", "SAVED")
+		msg, ok := r.NeedsVerification()
+		if !ok || !strings.Contains(msg, "SAVED") || !strings.Contains(msg, "smallest") || !strings.Contains(msg, "project tests") || strings.Contains(msg, "Trace a small boundary case") {
+			t.Fatal(msg)
+		}
+		if _, ok := r.NeedsVerification(); ok {
+			t.Fatal("unnecessary second review")
 		}
 	}
 }
