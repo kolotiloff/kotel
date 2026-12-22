@@ -117,3 +117,21 @@ func TestLongCorrectionKeepsFinalConstraint(t *testing.T) {
 		}
 	}
 }
+
+func TestFallbackKeepsPriorEndingAlongsideRecentResults(t *testing.T) {
+	previous := "original constraint\n" + strings.Repeat("earlier work\n", 30) +
+		"updated reply format\nlast failed check\nremaining work"
+	for _, count := range []int{1, 14, 15, 16, 40} {
+		h := []Message{{Role: "user", Content: compactStart + previous + compactEnd}}
+		for range count {
+			h = append(h, Message{Role: "tool", Name: "read_file", Content: "ok"})
+		}
+		h = append(h, Message{Role: "user", Content: "new instruction"})
+		summary := deterministicCompactSummary(h)
+		if len(strings.Split(summary, "\n")) > 24 || !strings.HasPrefix(summary, "original constraint") ||
+			!strings.Contains(summary, "updated reply format\nlast failed check\nremaining work") ||
+			!strings.HasSuffix(summary, "new instruction") {
+			t.Errorf("%d recent results lost recap boundaries: %q", count, summary)
+		}
+	}
+}

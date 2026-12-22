@@ -6,6 +6,10 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 Codex ran [five adapters and three native builds](reports/2026-12-22-t538-read.md). Kotel completed one of two repeat tasks in 84.483 s total. Previous completed neither in 113.913 s. Pi completed neither in 59.654 s and Qwen Code passed both in 198.105 s. Kotel repaired three of six faulty drafts and kept all six working controls unchanged. The opening still varies and the new review missed a reconstruction error. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
 
+## 2026-12-22 — T-538 — Compare first writes and transition checks (in progress)
+
+Codex ran [same-model experiments](reports/2026-12-22-t538-first-write.md), checked the messages after shortening and repeated independent grading. On one model across two tasks run twice, the retained Kotel behavior passed 3/4 in 55.349 seconds, Pi 1/4 in 41.610, OpenCode 3/4 in 98.153, Qwen Code 4/4 in 67.283 and Codex CLI 0/4 in 279.490. No reliable speedup. The shorter large review fixed the stale record but damaged four correct records in a separate clean copy. It was withdrawn. The retained fallback change preserved the correction in nine of nine recorded compactions, up from four. Long-session delivery remains open. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
 ## 2026-12-22 — T-538 — Check backtracking and long corrections (in progress)
 
 Codex ran [same-model experiments](reports/2026-12-22-t538-backtracking.md), checked the messages after shortening and repeated independent grading. Kotel preserved all six working controls and fixed three of six faulty drafts in the backtracking experiment. Previous fixed two and was faster overall. Across two independent tasks run twice, Kotel and Previous passed 3/4 in 63.198 and 62.765 seconds respectively. Qwen Code passed 4/4 in 88.538, OpenCode 3/4 in 96.975, Pi 1/4 in 28.220 and Codex CLI 0/4 in 123.560. The stack question was never triggered by the four new Kotel drafts. The results do not establish a speedup. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.

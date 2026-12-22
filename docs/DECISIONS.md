@@ -2642,3 +2642,7 @@ An outer result can have the correct shape and the wrong value. When a nested wr
 ## D-599 — Preserve the end of long corrections (T-538)
 
 A final constraint can be lost before a model sees the history to summarize. Keep both ends of a long user or review message within the existing transcript and fallback budgets. Preserve the separate handling of command diagnostics and prior recaps. Keep the generic review question unchanged. For backtracking, check saved references and completion at the base case within the existing single reminder. Treat this as a candidate. The two rounds found one more repair but also missed one alias and took longer overall. See [backtracking and long corrections](reports/2026-12-22-t538-backtracking.md).
+
+## D-600 — Preserve earlier constraints during fallback (T-538)
+
+Shorten the preceding recap before a long series of new results can displace its ending in the local fallback. Keep the existing 24-line budget and preserve at least four closing lines of a long recap. This keeps more of the prior conclusions at the cost of details from the middle. Do not retain the transition prompt, first-write hint or short large-file review. The early hint required more calls and missed a repair. In the clean replay the short review damaged four records. Keep grading for regressions and explicit delivery separately. See [first writes and transition checks](reports/2026-12-22-t538-first-write.md).

@@ -259,6 +259,7 @@ func deterministicCompactSummary(middle []Message) string {
 			middle = middle[1:]
 		}
 	}
+	priorLines := len(lines)
 	for _, m := range middle {
 		switch m.Role {
 		case "assistant":
@@ -291,6 +292,16 @@ func deterministicCompactSummary(middle []Message) string {
 			c := compactEnds(strings.TrimSpace(m.Content), 140, " ... ")
 			lines = append(lines, "- Note: "+c)
 		}
+	}
+	// A long block of recent results can push the end of the prior recap
+	// out of both retained ranges. Shorten the recap first, keeping its
+	// opening three and closing four lines even in the eight-line head.
+	if len(lines) > 24 && priorLines > 8 {
+		recent := len(lines) - priorLines
+		budget := max(8, 24-recent)
+		opening := min(8, budget-5) // reserve the marker and at least four closing lines
+		ending := budget - opening - 1
+		lines = append(append(lines[:opening:opening], "- ... (earlier summary shortened)"), lines[priorLines-ending:]...)
 	}
 	if len(lines) > 24 {
 		lines = append(append(lines[:8:8], "- ... (intermediate steps omitted)"), lines[len(lines)-15:]...)
