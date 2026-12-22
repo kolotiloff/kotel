@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-21 — T-538 — Review delivery and timing (in progress)
+
+Codex compared five workers on [two new tasks](reports/2026-12-21-t538-replies.md) and replayed fixed drafts in [#425](https://github.com/kolotiloff/kotel/pull/425). D-582 reinforces explicit acknowledgements during owner review. The ring repair kept its one-word answer. Complex review time and missed algorithm errors remain open. No release.
+
 ## 2026-12-21 — T-538 — Isolated review comparison (in progress)
 
 Codex ran two new tasks on five harnesses plus the separate 1.0.48 control in [#425](https://github.com/kolotiloff/kotel/pull/425). [Ring and leases](reports/2026-12-20-t538-review.md#ring-and-leases) document a real repair from 88 to 120 cases and an extra explanation that cost the exact reply. D-581 excludes additional discovery flags from verification credit. Next check delivery after corrections. No release.

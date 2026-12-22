@@ -482,6 +482,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	compactions := 0
 	stepsUsed := 0
 	reviewer := newReviewTracker(opts, profile)
+	replyRequest := initialUser
 	if reviewer.enabled && !reviewer.answerFile {
 		toolbox.requestedCalls = requestedCalls(initialUser)
 	}
@@ -546,6 +547,7 @@ stepLoop:
 				steering = append(steering, id)
 			}
 			if len(steering) > 0 {
+				replyRequest, reviewer.deliveryHint = "", ""
 				clear(callCounts)
 				clear(workspaceReads)
 				progress = initialProgress
@@ -646,6 +648,9 @@ stepLoop:
 				continue
 			}
 			repeatRejects = 0
+			if reviewer.enabled && opts.OwnerChat && !opts.Benchmark && !opts.Messenger {
+				reviewer.deliveryHint = reviewer.replyHint(replyRequest, parsed.Text)
+			}
 			reminder, review := reviewer.needsAnotherStep(step, profile.MaxSteps)
 			if needsSubmission && (profile.MaxSteps == 0 || step < profile.MaxSteps) && strings.TrimSpace(parsed.Text) != "" {
 				// A completed text turn is a known outcome. Remind once, within
@@ -843,6 +848,15 @@ stepLoop:
 				ToolCallID: tc.ID,
 				Name:       tc.Function.Name,
 				Content:    outcome.Output,
+			}
+			if tc.Function.Name == "read_task" {
+				replyRequest, reviewer.deliveryHint = "", ""
+			} else if outcome.IsError || tc.Function.Name == "run_command" {
+				reviewer.deliveryHint = ""
+			} else if reviewer.deliveryHint == conditionalReply && tc.Function.Name == "read_file" {
+				toolMsg.Content += "\n\n[Kotel: File read succeeded. Check its contents against the task. When done, copy only the exact reply for the actual outcome from the user's request. No review notes.]"
+			} else if reviewer.deliveryHint != "" && (tc.Function.Name == "edit_file" || tc.Function.Name == "write_file") && !outcome.unchanged {
+				toolMsg.Content += "\n\n[Kotel: " + reviewer.deliveryHint + "]"
 			}
 			if !isTerminalCall && !outcome.Terminal && counts[callSig] == 2 {
 				toolMsg.Content += "\n\n[Note: You already ran this exact tool call. Do not repeat it again; use the information you already have or finish your answer.]"

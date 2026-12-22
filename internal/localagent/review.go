@@ -29,6 +29,7 @@ type reviewTracker struct {
 	failedChecks   map[[32]byte]struct{}
 	ranDiffAfter   bool
 	lastReminder   string
+	deliveryHint   string
 }
 
 func newReviewTracker(opts RunOptions, profile EffortProfile) *reviewTracker {
@@ -133,6 +134,30 @@ func (r *reviewTracker) ObserveTool(name, rawArgs string, outcome ToolOutcome) {
 	}
 }
 
+// Only reinforce a short, explicit final acknowledgement that the owner
+// requested and the model already proposed. Never generate the reply here.
+var acknowledgement = regexp.MustCompile(`(?i)(?:^|[.!?\n])\s*(?:(?:after saving,|после сохранения)\s+)?(?:reply (?:exactly|only)|ответь (?:только|ровно))\s+([\pL\pN_-]{1,48})[.!]?$`)
+
+// A separate reply for a blocked or unsuccessful task takes precedence.
+// With competing instructions leave all alternatives in the user's words.
+var replyDirective = regexp.MustCompile(`(?i)(?:^|[^\pL\pN_])(?:reply|respond|answer|ответь|(?:верни|напиши)\s+(?:только|ровно))\s+`)
+
+const conditionalReply = "Verify each prerequisite for success against tool results now. Inspect any required input you have not checked, if permitted. If a prerequisite is missing or unverified, do not claim success. Follow the user's exact reply for the actual outcome."
+
+func (r *reviewTracker) replyHint(request, draft string) string {
+	if r.timedOutCheck || r.unknownExit || len(r.failedChecks) != 0 {
+		return ""
+	}
+	m := acknowledgement.FindStringSubmatch(request)
+	if m == nil || m[1] != strings.TrimSpace(draft) {
+		return ""
+	}
+	if len(replyDirective.FindAllStringIndex(request, 2)) > 1 {
+		return conditionalReply
+	}
+	return fmt.Sprintf("If blocked, report the problem. Once complete, even after edits, reply only with %q without quotes or commentary.", m[1])
+}
+
 func (r *reviewTracker) needsAnotherStep(step, limit int) (string, bool) {
 	if limit > 0 && step >= limit {
 		return "", false
@@ -195,6 +220,12 @@ func (r *reviewTracker) NeedsVerification() (string, bool) {
 			"Otherwise, use only allowed tools to " + request + ". " +
 			"Disclose unresolved failures or uncertainty with evidence. Follow the requested failure format and length. " +
 			"If the previous answer already reports the failure correctly in the requested format, repeat it verbatim. Otherwise correct it without a review summary or a success claim.", true
+	}
+	if r.deliveryHint != "" {
+		return prefix + "Where allowed and available, " + request + ". " +
+			"Review silently from visible edits. Read again only for missing or stale evidence. Check prerequisites and the requested interface. " +
+			"Trace a small boundary case across two transitions. Check ties, progress and that each item is handled exactly once. " +
+			"Fix concrete errors and recheck the affected path. " + r.deliveryHint, true
 	}
 	return prefix + "Where allowed and available, " + request + ". " +
 		"If tests or commands are prohibited, silently review the saved edit using available evidence. " +
