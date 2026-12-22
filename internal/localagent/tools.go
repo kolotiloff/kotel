@@ -2,6 +2,7 @@ package localagent
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -83,7 +84,7 @@ type Toolbox struct {
 	allowReportAnswer bool // Also offer a text-only report to coordinator workers.
 	dataset           bool
 	readFiles         map[string]bool
-	reviewTarget      string // A completed draft needs a fresh read before wholesale replacement.
+	reviewFiles       map[string]*reviewRead // nil entry until a full read of this draft.
 	requestedCalls    map[string]bool
 	declarations      map[string][]string
 	onProgress        func(string)
@@ -505,8 +506,8 @@ func (t *Toolbox) execReadFile(raw string) ToolOutcome {
 		end = total
 	}
 	t.readFiles[target] = true
-	if t.reviewTarget == target && start == 1 && end == total {
-		t.reviewTarget = ""
+	if _, draft := t.reviewFiles[target]; draft && start == 1 && end == total {
+		t.reviewFiles[target] = &reviewRead{size: int64(len(data)), digest: sha256.Sum256(data)}
 	}
 	if len(t.requestedCalls) > 0 {
 		t.rememberDeclarations(target, content)
@@ -582,20 +583,36 @@ type writeFileInput struct {
 	Content *string `json:"content"`
 }
 
-// Check the current file rather than trusting a previous tool call. A command
-// or another editor may have changed it. Bound the read even if the file grows.
-func sameFileContent(path, content string) bool {
+type reviewRead struct {
+	size   int64
+	digest [sha256.Size]byte
+}
+
+// Check both the proposed content and the last full review read in one
+// bounded pass. File size and modification time alone cannot detect an
+// intervening edit. A no-op needs no permission to overwrite the draft.
+func checkWrite(path, content string, prior *reviewRead) (unchanged, current bool) {
 	info, err := os.Stat(path)
-	if err != nil || !info.Mode().IsRegular() || info.Size() != int64(len(content)) {
-		return false
+	if err != nil || !info.Mode().IsRegular() {
+		return false, false
+	}
+	size := info.Size()
+	if size != int64(len(content)) && (prior == nil || size != prior.size) {
+		return false, false
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		return false
+		return false, false
 	}
 	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, info.Size()+1))
-	return err == nil && string(data) == content
+	data, err := io.ReadAll(io.LimitReader(f, size+1))
+	if err != nil || int64(len(data)) != size {
+		return false, false
+	}
+	if string(data) == content {
+		return true, false
+	}
+	return false, prior != nil && size == prior.size && sha256.Sum256(data) == prior.digest
 }
 
 func (t *Toolbox) execWriteFile(raw string) ToolOutcome {
@@ -607,13 +624,20 @@ func (t *Toolbox) execWriteFile(raw string) ToolOutcome {
 	if err != nil {
 		return ToolOutcome{Output: err.Error(), IsError: true}
 	}
-	if !t.dataset && sameFileContent(target, *in.Content) {
-		t.readFiles[target] = true
-		t.rememberDeclarations(target, *in.Content)
-		return ToolOutcome{unchanged: true, Output: fmt.Sprintf("%s is unchanged. The requested content is already present. Use the previous checks or address any failures.", filepath.ToSlash(in.Path)), Summary: "write_file " + in.Path}
-	}
-	if target == t.reviewTarget {
-		return ToolOutcome{IsError: true, Output: "No change made. Keep the saved draft unless you found a concrete error. Use edit_file for the smallest correction. Before replacing the whole file, read it in full with read_file."}
+	if !t.dataset {
+		prior, draft := t.reviewFiles[target]
+		unchanged, current := checkWrite(target, *in.Content, prior)
+		if unchanged {
+			t.readFiles[target] = true
+			t.rememberDeclarations(target, *in.Content)
+			return ToolOutcome{unchanged: true, Output: fmt.Sprintf("%s is unchanged. The requested content is already present. Use the previous checks or address any failures.", filepath.ToSlash(in.Path)), Summary: "write_file " + in.Path}
+		}
+		if draft && !current {
+			if prior != nil {
+				return ToolOutcome{IsError: true, Output: "No change made. The draft changed or is unavailable. Re-read it with read_file before replacing it and preserve other edits."}
+			}
+			return ToolOutcome{IsError: true, Output: "No change made. Keep the saved draft unless you found a concrete error. Use edit_file for the smallest correction. Before replacing the whole file, read it in full with read_file."}
+		}
 	}
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		return ToolOutcome{Output: err.Error(), IsError: true}

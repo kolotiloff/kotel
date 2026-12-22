@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-22 — T-538 — Guard multi-file drafts and trace inference delays (in progress)
+
+Codex ran [same-model experiments](reports/2026-12-22-t538-review-progress.md), checked changing files and repeated independent grading. On the same model Kotel, Pi, OpenCode and Qwen Code each passed 3/4. Codex CLI passed 0/4. Pi had the fastest median at 7.969 seconds. Kotel took 12.659 seconds and spent more time after the first edit. Kotel fixed one faulty draft and preserved two correct drafts. Separate 16-record checks exposed two remaining problems. Review broke two previously correct records in one run and missed a concurrent edit in the other. The 55-record runs failed before review. No general speedup is established. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
 ## 2026-12-22 — T-538 — Preserve owner updates through compaction (in progress)
 
 Codex ran [same-model experiments](reports/2026-12-22-t538-owner-update.md), checked competing instructions and repeated independent grading. On one model across two tasks run twice, Kotel, Qwen Code and OpenCode each passed 3/4. Pi and Codex CLI passed 0/4. Kotel fixed an empty-selection bug and preserved two correct drafts. One attempt timed out before editing. On a saved checkpoint the updated reply and correct records coincided in three of four runs with the repeated owner instruction, up from zero of four. One damaged copy still timed out. No reliable speedup. A full-length control got all 55 records and the draft reply right, then stalled after 113 review reads. No final reply was delivered. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.

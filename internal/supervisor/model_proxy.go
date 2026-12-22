@@ -194,6 +194,10 @@ func (s *Supervisor) serveInference(ctx context.Context, n broker.Network, job b
 		_ = s.replyInference(ctx, n, "", job.RequestID, 200, resp.Header.Get("Content-Type"), resp.Body)
 		return
 	}
+	started := time.Now()
+	var sent, headers time.Time
+	interrupted := true
+	defer func() { job.LogModelHostTiming(started, sent, headers, interrupted) }()
 	ep, ok, err := s.store.LocalEndpoint(job.EndpointID)
 	if err != nil || !ok {
 		sendErr(http.StatusNotFound, "локальная модель не найдена на этом компьютере")
@@ -274,6 +278,7 @@ func (s *Supervisor) serveInference(ctx context.Context, n broker.Network, job b
 	if team != "" {
 		client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	}
+	sent = time.Now()
 	resp, err := client.Do(req)
 	if err != nil {
 		if team != "" {
@@ -283,6 +288,7 @@ func (s *Supervisor) serveInference(ctx context.Context, n broker.Network, job b
 		sendErr(http.StatusBadGateway, "Не удалось подключиться к локальному движку")
 		return
 	}
+	headers = time.Now()
 	defer resp.Body.Close()
 
 	if team != "" && resp.StatusCode != 200 {
@@ -290,9 +296,7 @@ func (s *Supervisor) serveInference(ctx context.Context, n broker.Network, job b
 		return
 	}
 	ct := resp.Header.Get("Content-Type")
-	if err := s.replyInference(ctx, n, team, job.RequestID, resp.StatusCode, ct, resp.Body); err != nil {
-		journal.Printf("model proxy reply for %s/%s failed: %v", job.FromPeer, job.EndpointID, err)
-	}
+	interrupted = s.replyInference(ctx, n, team, job.RequestID, resp.StatusCode, ct, resp.Body) != nil
 }
 
 // EnsureModelProxyLoopback starts (once) a local loopback HTTP proxy so

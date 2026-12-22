@@ -121,3 +121,85 @@ func TestReviewKeepsDraftOnBlindReplacement(t *testing.T) {
 		})
 	}
 }
+
+func TestReviewProtectsEachDraftAndRechecksBytes(t *testing.T) {
+	tool := func(id, name, args string) ChatResult {
+		return ChatResult{ToolCalls: []ToolCall{{ID: id, Type: "function", Function: ToolFunction{Name: name, Arguments: args}}}}
+	}
+	for _, tc := range []struct{ name, external, want string }{
+		{"fresh", "", "fixed"},
+		{"changed size", "preserved", "preserved"},
+		{"same size", "owner", "owner"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			c := &scriptedClient{turns: []ChatResult{
+				tool("1", "write_file", `{"path":"a","content":"draft"}`),
+				tool("2", "write_file", `{"path":"b","content":"left=1"}`),
+				{Text: "ready for review"},
+				tool("3", "read_file", `{"path":"./a"}`),
+				tool("4", "write_file", `{"path":"a","content":"fixed"}`),
+				tool("5", "write_file", `{"path":"./b","content":"discarded"}`),
+				tool("6", "edit_file", `{"path":"b","target":"1","replacement":"2"}`),
+				{Text: "check result"},
+			}}
+			modified := false
+			res, err := Run(t.Context(), RunOptions{
+				OwnerChat: true, Workspace: root, SkillRoots: []string{root}, Client: c, InitialUser: "Update both files.",
+				Snapshot: NewTaskSnapshot(AgentConfig{Effort: EffortMedium}, EndpointConfig{Model: "mock-model"}),
+				Emit: func(e Event) {
+					if tc.external != "" && e.Type == "command_end" && e.Title == "3" {
+						if err := os.WriteFile(filepath.Join(root, "a"), []byte(tc.external), 0600); err != nil {
+							t.Fatal(err)
+						}
+						modified = true
+					}
+				}})
+			if err != nil || !res.Completed || res.ReviewReminders != 1 || len(c.calls) != len(c.turns) || modified != (tc.external != "") {
+				t.Fatalf("%+v %v, external edit: %t", res, err, modified)
+			}
+			for name, want := range map[string]string{"a": tc.want, "b": "left=2"} {
+				if got, err := os.ReadFile(filepath.Join(root, name)); err != nil || string(got) != want {
+					t.Errorf("%s = %q, want %q (%v)", name, got, want, err)
+				}
+			}
+		})
+	}
+}
+
+func TestReviewBatchReadback(t *testing.T) {
+	a := strings.Repeat("a", 1536)
+	b := strings.Repeat("b", 1536)
+	call := func(id, name, path, body string) ToolCall {
+		args := map[string]string{"path": path}
+		if body != "" {
+			args["content"] = body
+		}
+		raw, _ := json.Marshal(args)
+		return ToolCall{ID: id, Type: "function", Function: ToolFunction{Name: name, Arguments: string(raw)}}
+	}
+	root := t.TempDir()
+	c := &scriptedClient{turns: []ChatResult{
+		{ToolCalls: []ToolCall{call("1", "write_file", "a", a), call("2", "write_file", "b", b)}},
+		{Text: "done"},
+		{ToolCalls: []ToolCall{call("3", "read_file", "a", ""), call("4", "read_file", "b", "")}},
+		{Text: "done"},
+	}}
+	res, err := Run(t.Context(), RunOptions{OwnerChat: true, Workspace: root, SkillRoots: []string{root}, Client: c, InitialUser: "Update both files.", Snapshot: NewTaskSnapshot(AgentConfig{Effort: EffortMedium}, EndpointConfig{Model: "mock-model"})})
+	if err != nil || !res.Completed || res.ReviewReminders != 1 || len(c.calls) != 4 {
+		t.Fatalf("%+v %v", res, err)
+	}
+	h := c.calls[3].Messages
+	for _, m := range h[len(h)-2:] {
+		if m.Name != "read_file" || len(m.Content) >= 512 || !strings.Contains(m.Content, "matches write_file") {
+			t.Fatalf("missing compact read: %.120s", m.Content)
+		}
+	}
+	batch := Message{Role: "assistant", ToolCalls: c.turns[0].ToolCalls}
+	ok1 := Message{Role: "tool", Name: "write_file", ToolCallID: "1", Content: "wrote 1536 bytes to a"}
+	ok2 := Message{Role: "tool", Name: "write_file", ToolCallID: "2", Content: "wrote 1536 bytes to b"}
+	const args = `{"path":"a"}`
+	if visibleWriteMatches([]Message{batch, ok1, ok2}, args, b) || visibleWriteMatches([]Message{batch, ok1}, args, a) || visibleWriteMatches([]Message{batch, ok2, ok1}, args, a) {
+		t.Fatal("unpaired or stale batch")
+	}
+}

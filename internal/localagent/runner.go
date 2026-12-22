@@ -39,21 +39,47 @@ func visibleWriteMatches(history []Message, readArgs, content string) bool {
 	if json.Unmarshal([]byte(readArgs), &read) != nil || read.Path == "" {
 		return false
 	}
-	for i := len(history) - 1; i >= max(1, len(history)-8); i-- {
-		result := history[i]
-		if result.Role != "tool" {
+	// A batch of file reads can follow a batch of writes. Only refer back
+	// to the nearest complete write batch. Never cross a different mutation.
+	lower := max(0, len(history)-24)
+	for end := len(history) - 1; end > lower; end-- {
+		result := history[end]
+		if result.Role != "tool" || result.Name == "read_file" {
 			continue
 		}
-		prev := history[i-1]
-		if result.Name != "write_file" || !strings.HasPrefix(result.Content, "wrote ") || prev.Role != "assistant" || len(prev.ToolCalls) != 1 {
+		if result.Name != "write_file" {
 			return false
 		}
-		call := prev.ToolCalls[0]
-		if call.ID == "" || call.ID != result.ToolCallID || call.Function.Name != "write_file" {
+		start := end - 1
+		for start > lower && history[start].Role == "tool" {
+			start--
+		}
+		prev := history[start]
+		if prev.Role != "assistant" || len(prev.ToolCalls) != end-start {
 			return false
 		}
-		var in writeFileInput
-		return json.Unmarshal([]byte(call.Function.Arguments), &in) == nil && in.Path == read.Path && in.Content != nil && *in.Content == content
+		matched := false
+		seen := make(map[string]bool, len(prev.ToolCalls))
+		budget := 128 << 10 // Bound JSON decoding when the model writes large files together.
+		for n, call := range prev.ToolCalls {
+			m := history[start+n+1]
+			budget -= len(call.Function.Arguments)
+			if budget < 0 || call.ID == "" || seen[call.ID] || call.ID != m.ToolCallID {
+				return false
+			}
+			seen[call.ID] = true
+			if call.Function.Name != "write_file" || m.Name != "write_file" || !strings.HasPrefix(m.Content, "wrote ") {
+				return false
+			}
+			var in writeFileInput
+			if json.Unmarshal([]byte(call.Function.Arguments), &in) != nil || in.Content == nil {
+				return false
+			}
+			if in.Path == read.Path {
+				matched = *in.Content == content
+			}
+		}
+		return matched
 	}
 	return false
 }
@@ -590,7 +616,7 @@ stepLoop:
 				}
 			}
 			if len(steering) > 0 {
-				replyRequest, reviewer.deliveryHint, toolbox.reviewTarget = "", "", ""
+				replyRequest, reviewer.deliveryHint, toolbox.reviewFiles = "", "", nil
 				clear(callCounts)
 				clear(workspaceReads)
 				progress = initialProgress
@@ -712,11 +738,14 @@ stepLoop:
 				review = true
 			}
 			if review {
-				// The owner requested a short acknowledgement and the model
-				// already proposed it. A review can still make targeted fixes.
-				if reviewer.deliveryHint != "" && reviewer.deliveryHint != conditionalReply && len(reviewer.editedFiles) == 1 {
+				// A read of one edited file cannot authorize replacing the
+				// others. Keep targeted edits available during review.
+				if opts.OwnerChat && !opts.Benchmark && !opts.Messenger && (len(reviewer.editedFiles) > 1 || reviewer.deliveryHint != "" && reviewer.deliveryHint != conditionalReply) {
+					toolbox.reviewFiles = make(map[string]*reviewRead, len(reviewer.editedFiles))
 					for path := range reviewer.editedFiles {
-						toolbox.reviewTarget, _ = toolbox.resolvePath(path)
+						if target, err := toolbox.resolvePath(path); err == nil {
+							toolbox.reviewFiles[target] = nil
+						}
 					}
 				}
 				emit(Event{Type: "self_review", Model: model, Text: reminder})
@@ -917,7 +946,7 @@ stepLoop:
 			if tc.Function.Name == "read_task" {
 				ownerUpdate = ""
 				updateCompacted = false
-				replyRequest, reviewer.deliveryHint, toolbox.reviewTarget = "", "", ""
+				replyRequest, reviewer.deliveryHint, toolbox.reviewFiles = "", "", nil
 			} else if outcome.IsError || tc.Function.Name == "run_command" {
 				reviewer.deliveryHint = ""
 			} else if reviewer.deliveryHint == conditionalReply && tc.Function.Name == "read_file" {

@@ -48,11 +48,12 @@ type ModelProxyJob struct {
 }
 
 type modelProxyPending struct {
-	host        string
-	job         ModelProxyJob
-	ctx         context.Context
-	streamReady chan *modelStreamPipe
-	cancelled   bool
+	queuedAt, dispatchedAt time.Time // protected by the hub lock
+	host                   string
+	job                    ModelProxyJob
+	ctx                    context.Context
+	streamReady            chan *modelStreamPipe
+	cancelled              bool
 }
 
 type modelStreamPipe struct {
@@ -122,6 +123,7 @@ func (h *modelProxyHub) enqueue(hostPeer string, job ModelProxyJob, ctx context.
 		return nil, false
 	}
 	p := &modelProxyPending{
+		queuedAt:    time.Now(),
 		host:        hostPeer,
 		job:         job,
 		ctx:         ctx,
@@ -182,6 +184,7 @@ func (h *modelProxyHub) dequeue(ctx context.Context, hostPeer string) (*modelPro
 		} else {
 			h.queues[hostPeer] = q
 		}
+		p.dispatchedAt = time.Now()
 		return p, true
 	}
 	delete(h.queues, hostPeer)
@@ -234,9 +237,11 @@ func (h *modelProxyHub) attachStream(host, requestID string, pipe *modelStreamPi
 	delete(h.active, requestID)
 	key := modelStreamKey{host, p.job.EndpointID}
 	h.streaming[key]++
-	h.mu.Unlock()
 	// Do not retain request bodies while a long response is in flight.
-	pipe.release = func() {
+	timing := ModelProxyJob{Method: p.job.Method, Subpath: p.job.Subpath, RequestID: requestID}
+	queued, dispatched, attached := p.queuedAt, p.dispatchedAt, time.Now()
+	h.mu.Unlock()
+	release := func() {
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		h.streaming[key]--
@@ -244,11 +249,17 @@ func (h *modelProxyHub) attachStream(host, requestID string, pipe *modelStreamPi
 			delete(h.streaming, key)
 		}
 	}
+	// The host releases the slot after forwarding, for both local and
+	// remote callers. The caller handles cancellation before attachment.
+	pipe.release = func() {
+		release()
+		timing.logBrokerTiming(queued, dispatched, attached, false)
+	}
 	select {
 	case p.streamReady <- pipe:
 		return true
 	case <-p.ctx.Done():
-		pipe.release()
+		release()
 		return false
 	}
 }
@@ -311,10 +322,9 @@ func (h *modelProxyHub) serveRequest(w http.ResponseWriter, r *http.Request, tar
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "очередь модели переполнена"})
 		return
 	}
-	defer h.cancelPending(targetPeer, job.RequestID)
-
 	select {
 	case pipe, ok := <-pending.streamReady:
+		defer h.cancelPending(targetPeer, job.RequestID)
 		if !ok {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Доступ команды прекращён"})
 			return
@@ -336,6 +346,8 @@ func (h *modelProxyHub) serveRequest(w http.ResponseWriter, r *http.Request, tar
 		w.WriteHeader(status)
 		ForwardModelBody(w, pipe.reader)
 	case <-ctx.Done():
+		h.cancelPending(targetPeer, job.RequestID)
+		job.logBrokerTiming(pending.queuedAt, pending.dispatchedAt, time.Time{}, true)
 		return
 	}
 }
@@ -670,6 +682,7 @@ func (s *Service) DoModelProxy(ctx context.Context, n Network, peer, endpointID,
 			}, nil
 		case <-ctx.Done():
 			b.modelProxy.cancelPending(peer, job.RequestID)
+			job.logBrokerTiming(pending.queuedAt, pending.dispatchedAt, time.Time{}, true)
 			return nil, ctx.Err()
 		}
 	}
