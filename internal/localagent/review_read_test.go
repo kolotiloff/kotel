@@ -74,3 +74,44 @@ func TestVisibleWriteRequiresIntactContext(t *testing.T) {
 		}
 	}
 }
+
+func TestReviewKeepsDraftOnBlindReplacement(t *testing.T) {
+	tool := func(id, name, args string) ChatResult {
+		return ChatResult{ToolCalls: []ToolCall{{ID: id, Type: "function", Function: ToolFunction{Name: name, Arguments: args}}}}
+	}
+	for _, tc := range []struct {
+		name, read, want string
+	}{
+		{"blind", "", "x=1\ny=2"},
+		{"partial", `{"path":"file.py","end_line":1}`, "x=1\ny=2"},
+		{"other", `{"path":"other.py"}`, "x=1\ny=2"},
+		{"checked", `{"path":"file.py"}`, "x=3"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			c := &scriptedClient{turns: []ChatResult{
+				tool("1", "write_file", `{"path":"file.py","content":"x=1\ny=2"}`),
+				{Text: "DONE"},
+				tool("2", "write_file", `{"path":"other.py","content":"ok"}`),
+			}}
+			if tc.read != "" {
+				c.turns = append(c.turns, tool("3", "read_file", tc.read))
+			}
+			c.turns = append(c.turns, tool("4", "write_file", `{"path":"./file.py","content":"x=3"}`), ChatResult{Text: "check result"})
+			res, err := Run(t.Context(), RunOptions{OwnerChat: true, Workspace: root, SkillRoots: []string{root}, Client: c, InitialUser: "Update the file. Reply exactly DONE.", Snapshot: NewTaskSnapshot(AgentConfig{Effort: EffortMedium}, EndpointConfig{Model: "mock-model"})})
+			if err != nil || !res.Completed || res.ReviewReminders != 1 || len(c.calls) != len(c.turns) {
+				t.Fatalf("%+v %v", res, err)
+			}
+			for name, want := range map[string]string{"file.py": tc.want, "other.py": "ok"} {
+				if got, err := os.ReadFile(filepath.Join(root, name)); err != nil || string(got) != want {
+					t.Fatalf("%s = %q, want %q (%v)", name, got, want, err)
+				}
+			}
+			msgs := c.calls[len(c.calls)-1].Messages
+			last := msgs[len(msgs)-1]
+			if last.ToolCallID != "4" || strings.Contains(last.Content, "edit_file") != (tc.want != "x=3") {
+				t.Fatal(last.Content)
+			}
+		})
+	}
+}

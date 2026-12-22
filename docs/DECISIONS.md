@@ -2610,3 +2610,7 @@ A correct position can belong to an invalid path. Check required and optional ac
 ## D-591 — Separate the opening from the review (T-538)
 
 Use the same review with both opening instructions to measure first reads. In a separate build, check the return shape before tracing a focused issue and preserve the ability to defer an action. Keep failed-check handling first and the existing verification budget. Compare [intermediate and final edits](reports/2026-12-22-t538-opening.md#matched-reviews) with independent grading. A shorter first read does not by itself establish faster correct delivery.
+
+## D-592 — Check consumers of optional results (T-538)
+
+Prioritize an immediate index into a potentially missing recursive result. When alternative calls differ in the last flag, check whether acting immediately is mandatory before narrowing a guard. Keep these questions advisory and omit source expressions. After a blind rewrite broke a working clock, require a complete reread before a whole-file replacement of a single reviewed draft with an exact owner acknowledgement. Keep targeted edits available. Keep failed-check handling first and the existing verification budget. Compare [intermediate and final edits](reports/2026-12-22-t538-guards.md#matched-reviews) with independent grading. A correct final file alone cannot prove that the edits were safe.

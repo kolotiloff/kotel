@@ -579,7 +579,7 @@ stepLoop:
 				steering = append(steering, id)
 			}
 			if len(steering) > 0 {
-				replyRequest, reviewer.deliveryHint = "", ""
+				replyRequest, reviewer.deliveryHint, toolbox.reviewTarget = "", "", ""
 				clear(callCounts)
 				clear(workspaceReads)
 				progress = initialProgress
@@ -701,6 +701,13 @@ stepLoop:
 				review = true
 			}
 			if review {
+				// The owner requested a short acknowledgement and the model
+				// already proposed it. A review can still make targeted fixes.
+				if reviewer.deliveryHint != "" && reviewer.deliveryHint != conditionalReply && len(reviewer.editedFiles) == 1 {
+					for path := range reviewer.editedFiles {
+						toolbox.reviewTarget, _ = toolbox.resolvePath(path)
+					}
+				}
 				emit(Event{Type: "self_review", Model: model, Text: reminder})
 				remMsg := Message{Role: "user", Content: reminder}
 				if err := journal.AppendMessage(remMsg); err != nil {
@@ -885,7 +892,7 @@ stepLoop:
 				Content:    outcome.Output,
 			}
 			if tc.Function.Name == "read_task" {
-				replyRequest, reviewer.deliveryHint = "", ""
+				replyRequest, reviewer.deliveryHint, toolbox.reviewTarget = "", "", ""
 			} else if outcome.IsError || tc.Function.Name == "run_command" {
 				reviewer.deliveryHint = ""
 			} else if reviewer.deliveryHint == conditionalReply && tc.Function.Name == "read_file" {

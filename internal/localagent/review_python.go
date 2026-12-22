@@ -16,11 +16,12 @@ var (
 )
 
 func pythonStateReview(content string) string {
+	checkResult := strings.Contains(content, " else None") && strings.Contains(content, "def ")
 	checkLookup := strings.Contains(content, ".get(") && strings.Contains(content, " is not None:")
 	checkTuple := strings.Contains(content, "]") && strings.Contains(content, ",")
 	checkTable := strings.Contains(content, "][") && strings.Contains(content, " is not None:")
 	checkTransitions := strings.Contains(content, "][") && (strings.Contains(content, "[0][") || strings.Contains(content, "while "))
-	if !checkLookup && !checkTuple && !checkTable && !checkTransitions {
+	if !checkResult && !checkLookup && !checkTuple && !checkTable && !checkTransitions {
 		return ""
 	}
 	var lookup, choices string
@@ -51,6 +52,11 @@ func pythonStateReview(content string) string {
 	if lookup != "" {
 		return lookup
 	}
+	if checkResult {
+		if hint := optionalResultReview(lines); hint != "" {
+			return hint
+		}
+	}
 	if choices == "" && checkTable {
 		if hint := nestedAlternative(lines); hint != "" {
 			return hint
@@ -60,6 +66,70 @@ func pythonStateReview(content string) string {
 		return pythonTransitionReview(lines)
 	}
 	return choices
+}
+
+var (
+	pythonDef   = regexp.MustCompile(`^def[ \t]+([a-zA-Z_]\w*)\(`)
+	resultCall  = regexp.MustCompile(`^([a-zA-Z_]\w*)\s*=\s*([a-zA-Z_]\w*)\(([^()#]*)\)$`)
+	resultIndex = regexp.MustCompile(`^(?:return\s+|\w+\s*=\s*)\(?\s*([a-zA-Z_]\w*)\s*\[\d+\]`)
+)
+
+// Only question a simple recursive call in the same function as a nullable
+// return. An immediate index is stronger evidence than alternative branches.
+// Leave intervening guards and reassignments alone.
+func optionalResultReview(lines []string) string {
+	var function, prior string
+	var depth, terminal, alternative int
+	for i, line := range lines {
+		raw, _, _ := strings.Cut(line, "#")
+		stmt := strings.TrimSpace(raw)
+		if stmt == "" {
+			continue
+		}
+		if pythonIndent(raw) <= depth || strings.HasPrefix(stmt, "def ") {
+			function, prior, terminal = "", "", 0
+			if m := pythonDef.FindStringSubmatch(stmt); m != nil {
+				function, depth = m[1], pythonIndent(raw)
+			}
+			continue
+		}
+		if function == "" {
+			continue
+		}
+		if strings.HasPrefix(stmt, "return ") && strings.HasSuffix(stmt, " else None") {
+			terminal = i + 1
+			continue
+		}
+		if terminal == 0 {
+			continue
+		}
+		call := resultCall.FindStringSubmatch(stmt)
+		if call == nil || call[2] != function {
+			continue
+		}
+		next := ""
+		if i+1 < len(lines) && pythonIndent(lines[i+1]) == pythonIndent(raw) {
+			next, _, _ = strings.Cut(lines[i+1], "#")
+			next = strings.TrimSpace(next)
+		}
+		if index := resultIndex.FindStringSubmatch(next); index != nil && index[1] == call[1] && !strings.Contains(next, " if ") {
+			return fmt.Sprintf("Check lines %d and %d. Can this call return None before indexing? Trace an infeasible continuation. Keep other valid alternatives available. ", terminal, i+2)
+		}
+		if comma := strings.LastIndexByte(call[3], ','); comma > 0 {
+			args, flag := call[3][:comma], strings.TrimSpace(call[3][comma+1:])
+			if flag == "True" || flag == "False" {
+				if args == prior {
+					alternative = i + 1
+				}
+			} else if strings.HasPrefix(next, "if "+call[1]+" is not None") {
+				prior = args
+			}
+		}
+	}
+	if alternative > 0 {
+		return fmt.Sprintf("Check alternatives near line %d. Compare acting now with saving the action for a better later opportunity. Does the contract require the first opportunity or only one overall? Test both before narrowing any guard. ", alternative)
+	}
+	return ""
 }
 
 func pythonIndent(line string) int {

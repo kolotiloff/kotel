@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-22 — T-538 — Check recursive results before editing (in progress)
+
+Codex ran [five adapters and three native builds](reports/2026-12-22-t538-guards.md). Kotel preserved all six working controls and fixed the stalled Clock, its only repair in six faulty drafts. The new write check stopped a recorded blind replacement in a controlled replay. Kotel passed Passes but missed Freight, taking 176.172 s overall. Pi passed both in 36.640 s. Keep the candidate experimental. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
 ## 2026-12-22 — T-538 — Separate opening and review effects (in progress)
 
 Codex ran [five adapters and three native builds](reports/2026-12-22-t538-opening.md). Kotel passed both fresh tasks in 81.503 s versus Pi in 61.839 s. It repaired one of six faulty drafts, preserved all five working controls byte for byte and delivered three of their five exact replies. On one of the two fresh tasks, three edits temporarily broke a correct draft before a fourth restored it. Keep the candidate experimental. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.

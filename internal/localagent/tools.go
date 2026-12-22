@@ -83,6 +83,7 @@ type Toolbox struct {
 	allowReportAnswer bool // Also offer a text-only report to coordinator workers.
 	dataset           bool
 	readFiles         map[string]bool
+	reviewTarget      string // A completed draft needs a fresh read before wholesale replacement.
 	requestedCalls    map[string]bool
 	declarations      map[string][]string
 	onProgress        func(string)
@@ -504,6 +505,9 @@ func (t *Toolbox) execReadFile(raw string) ToolOutcome {
 		end = total
 	}
 	t.readFiles[target] = true
+	if t.reviewTarget == target && start == 1 && end == total {
+		t.reviewTarget = ""
+	}
 	if len(t.requestedCalls) > 0 {
 		t.rememberDeclarations(target, content)
 	}
@@ -607,6 +611,9 @@ func (t *Toolbox) execWriteFile(raw string) ToolOutcome {
 		t.readFiles[target] = true
 		t.rememberDeclarations(target, *in.Content)
 		return ToolOutcome{unchanged: true, Output: fmt.Sprintf("%s is unchanged. The requested content is already present. Use the previous checks or address any failures.", filepath.ToSlash(in.Path)), Summary: "write_file " + in.Path}
+	}
+	if target == t.reviewTarget {
+		return ToolOutcome{IsError: true, Output: "No change made. Keep the saved draft unless you found a concrete error. Use edit_file for the smallest correction. Before replacing the whole file, read it in full with read_file."}
 	}
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		return ToolOutcome{Output: err.Error(), IsError: true}

@@ -288,11 +288,11 @@ func (r *reviewTracker) NeedsVerification() (string, bool) {
 	}
 	if r.deliveryHint != "" {
 		if hint == "" {
-			hint = "Trace a small boundary case across two transitions. Check terminal validity, eligibility and tie order. Can you postpone an eligible action? "
+			hint = "Trace a small boundary case across two transitions. Can one item reach the terminal state? Check tie order. Can you postpone an eligible action? "
 		}
 		return prefix + "If commands are forbidden, do not call run_command. Otherwise, where permitted and available, " + request + ". " +
 			"Check prerequisites from the visible edit. For code, compare the actual return shape and nesting to the request. " + hint +
-			"Keep working code. Without a concrete counterexample or failure, leave the file alone. Otherwise prefer the smallest edit_file change. Recheck silently. " + r.deliveryHint, true
+			"Before editing, silently trace a concrete counterexample or failure. Compare expected, current and proposed results. Without a mismatch leave the file alone. Otherwise use the smallest edit_file fix. No review summary. " + r.deliveryHint, true
 	}
 	prefix += hint
 	return prefix + "Where allowed and available, " + request + ". " +

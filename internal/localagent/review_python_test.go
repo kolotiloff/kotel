@@ -269,3 +269,36 @@ func TestReviewScoreTieBeforeBreak(t *testing.T) {
 		}
 	}
 }
+
+func TestReviewOptionalRecursiveResult(t *testing.T) {
+	const head = "def privateSolve(i, used):\n    if done:\n        return (0, []) if used else None\n"
+	const call = "    part = privateSolve(i + 1, used)\n"
+	const access = "    cost = part[0]\n"
+	const guarded = "    if part is not None:\n        cost = part[0]\n"
+	const choice = "    if eligible:\n        free = privateSolve(i + 1, True)\n"
+	for _, tc := range []struct{ name, src, want string }{
+		{"indexed", head + call + access, "lines 3 and 5"},
+		{"guarded", head + call + guarded, ""},
+		{"skip", head + call + "    if part is None:\n        continue\n" + access, ""},
+		{"other", head + strings.Replace(call, "privateSolve", "other", 1) + access, ""},
+		{"different result", head + call + "    x = otherpart[0]", ""},
+		{"scope", head + "def other(i):\n" + call + access, ""},
+		{"reassigned", head + call + "    part = other()\n" + access, ""},
+		{"non-null", strings.Replace(head, "else None", "else (0, [])", 1) + call + access, ""},
+		{"comment", head + call + "    pass # part[0]", ""},
+		{"states", head + call + guarded + choice, "saving"},
+		{"additional state", strings.ReplaceAll(head+call+guarded+choice, "i + 1,", "i + 1, False,"), "saving"},
+		{"same statement guard", head + call + "    return part[0] if part else 0", ""},
+		{"unrelated access", head + call + "    x = \"part[0]\"", ""},
+		{"other state", head + call + guarded + strings.Replace(choice, "i + 1", "i + 2", 1), ""},
+		{"restricted", head + call + strings.Replace(guarded, "None:", "None and used:", 1) + choice, "saving"},
+		{"unsafe first", head + call + guarded + choice + call + access, "lines 3 and 10"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			hint := editReview("route.py", tc.src)
+			if (tc.want == "") != (hint == "") || !strings.Contains(hint, tc.want) || strings.Contains(hint, "privateSolve") || strings.Contains(hint, "part[") {
+				t.Fatalf("got %q, want %q", hint, tc.want)
+			}
+		})
+	}
+}
