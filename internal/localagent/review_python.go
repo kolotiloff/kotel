@@ -19,7 +19,8 @@ func pythonStateReview(content string) string {
 	checkLookup := strings.Contains(content, ".get(") && strings.Contains(content, " is not None:")
 	checkTuple := strings.Contains(content, "]") && strings.Contains(content, ",")
 	checkTable := strings.Contains(content, "][") && strings.Contains(content, " is not None:")
-	if !checkLookup && !checkTuple && !checkTable {
+	checkTransitions := strings.Contains(content, "][") && (strings.Contains(content, "[0][") || strings.Contains(content, "while "))
+	if !checkLookup && !checkTuple && !checkTable && !checkTransitions {
 		return ""
 	}
 	var lookup, choices string
@@ -51,7 +52,12 @@ func pythonStateReview(content string) string {
 		return lookup
 	}
 	if choices == "" && checkTable {
-		return nestedAlternative(lines)
+		if hint := nestedAlternative(lines); hint != "" {
+			return hint
+		}
+	}
+	if choices == "" && checkTransitions {
+		return pythonTransitionReview(lines)
 	}
 	return choices
 }
@@ -225,4 +231,110 @@ func queueProgress(content string, at int) string {
 		}
 	}
 	return "Trace progress if nothing is ready or all resources are busy. "
+}
+
+// Restrict these questions to simple two-dimensional state tables. A
+// recurrence reading a predecessor can legitimately start at the next row.
+var (
+	initialRow    = regexp.MustCompile(`^(\w+)\[0\]\[\w+\]\s*=\s*[^=\s]`)
+	nextRowLoop   = regexp.MustCompile(`^for (\w+) in range\(1,\s*\w+\):$`)
+	currentRow    = regexp.MustCompile(`^[\w, \t]+\s*=\s*(\w+)\[(\w+)\]\[\w+\]$`)
+	initialResult = regexp.MustCompile(`^(\w+)\s*=\s*\w+\[0\]\[\w+\]$`)
+	returnPrefix  = regexp.MustCompile(`^return \[0\]\s*\+\s*(\w+)\[\w+\]`)
+)
+
+func pythonTransitionReview(lines []string) string {
+	for i, line := range lines {
+		raw, _, _ := strings.Cut(line, "#")
+		stmt := strings.TrimSpace(raw)
+		if strings.HasPrefix(stmt, "while ") && i+1 < len(lines) {
+			if hint := reconstructionReview(lines, i); hint != "" {
+				return hint
+			}
+		}
+		if !strings.Contains(stmt, "[0][") {
+			continue
+		}
+		if m := initialRow.FindStringSubmatch(stmt); m != nil && i+1 < len(lines) && pythonIndent(line) == pythonIndent(lines[i+1]) {
+			loop := nextRowLoop.FindStringSubmatch(strings.TrimSpace(lines[i+1]))
+			if loop == nil {
+				continue
+			}
+			for j := i + 2; j < min(i+5, len(lines)); j++ {
+				if pythonIndent(lines[j]) <= pythonIndent(line) {
+					break
+				}
+				next := strings.TrimSpace(lines[j])
+				if strings.HasPrefix(next, "for ") && strings.HasSuffix(next, ":") {
+					continue
+				}
+				if read := currentRow.FindStringSubmatch(next); read != nil && read[1] == m[1] && read[2] == loop[1] {
+					return fmt.Sprintf("Check lines %d and %d. Row zero is initialized but iteration starts at one and reads the current row. Trace the first reachable transition. Can the seed propagate? ", i+1, i+2)
+				}
+				break
+			}
+		}
+		if m := initialResult.FindStringSubmatch(stmt); m != nil {
+			for j := i + 1; j < min(i+6, len(lines)); j++ {
+				if pythonIndent(lines[j]) < pythonIndent(line) {
+					break
+				}
+				if pythonIndent(lines[j]) != pythonIndent(line) {
+					continue
+				}
+				next := strings.TrimSpace(lines[j])
+				if strings.HasPrefix(next, "if ") || next == "" {
+					continue
+				}
+				if p := returnPrefix.FindStringSubmatch(next); p != nil && p[1] == m[1] {
+					return fmt.Sprintf("Check the prefix at line %d. Trace the smallest valid case from the initial state through the returned list. Does the requested sequence include the starting position or only subsequent events? ", j+1)
+				}
+				break
+			}
+		}
+	}
+	return ""
+}
+
+// Two branches may match the same optimum. Continuing immediately can
+// discard a better suffix even if both branches append the same next item.
+var branchAppend = regexp.MustCompile(`^(\w+)\.append\([^#]+\)$`)
+
+func reconstructionReview(lines []string, start int) string {
+	m := tableRead.FindStringSubmatch(strings.TrimSpace(lines[start+1]))
+	if m == nil || pythonIndent(lines[start+1]) <= pythonIndent(lines[start]) {
+		return ""
+	}
+	first := 0
+	var sequence string
+	end := min(len(lines), start+33)
+	for i := start + 2; i+1 < end; i++ {
+		s := strings.TrimSpace(lines[i])
+		if s == "" || strings.HasPrefix(s, "#") {
+			continue
+		}
+		indent := pythonIndent(lines[i])
+		if indent <= pythonIndent(lines[start]) {
+			break
+		}
+		if !strings.HasPrefix(s, "if ") || !strings.HasSuffix(s, " == "+m[1]+":") {
+			continue
+		}
+		app := branchAppend.FindStringSubmatch(strings.TrimSpace(lines[i+1]))
+		if app == nil || pythonIndent(lines[i+1]) <= indent {
+			continue
+		}
+		for j := i + 2; j < min(i+7, end) && pythonIndent(lines[j]) > indent; j++ {
+			if strings.TrimSpace(lines[j]) != "continue" || pythonIndent(lines[j]) != pythonIndent(lines[i+1]) {
+				continue
+			}
+			if first == 0 {
+				first, sequence = i+1, app[1]
+			} else if sequence == app[1] {
+				return fmt.Sprintf("Check lines %d and %d. Multiple branches commit on the same score. For a tie, compare the complete reconstructed sequences before applying any lower-priority rule. Can equal next items lead to different suffixes? ", first, i+1)
+			}
+			break
+		}
+	}
+	return ""
 }

@@ -182,3 +182,49 @@ func TestReviewQueueProgressEvidence(t *testing.T) {
 		}
 	}
 }
+
+func TestReviewFirstTransition(t *testing.T) {
+	const code = "    privateTable[0][0] = seed\n    for i in range(1, count):\n        for state in states:\n            cost, path = privateTable[i][state]"
+	for _, tc := range []struct {
+		name, src string
+		want      bool
+	}{
+		{"skips initialized row", code, true},
+		{"includes row", strings.Replace(code, "range(1,", "range(0,", 1), false},
+		{"reads predecessor", strings.Replace(code, "[i]", "[i - 1]", 1), false},
+		{"unrelated", strings.Replace(code, "privateTable[i]", "other[i]", 1), false},
+		{"different subscript", strings.Replace(code, "[i]", "[j]", 1), false},
+		{"guard only", strings.Replace(code, "cost, path =", "if", 1), false},
+		{"different scope", strings.Replace(code, "    for i", "for i", 1), false},
+		{"intervening write", strings.Replace(code, "    for i", "    privateTable[1] = nextRow\n    for i", 1), false},
+		{"comment", "#" + code, false},
+	} {
+		hint := editReview("solver.py", tc.src)
+		if strings.Contains(hint, "lines 1 and 2") != tc.want || strings.Contains(hint, "privateTable") {
+			t.Errorf("%s: %q", tc.name, hint)
+		}
+	}
+}
+
+func TestReviewReconstructedSequence(t *testing.T) {
+	const build = "while pos < n:\n    target = table[pos][state]\n    if score == target:\n        privatePath.append(pos + 1)\n        continue\n    if other == target:\n        privatePath.append(pos + 2)\n        continue"
+	const prefix = "best = table[0][flag]\nif best is None:\n    return None\nreturn [0] + best[1] + [best[2]]"
+	for _, tc := range []struct {
+		name, src, detail string
+		want              bool
+	}{
+		{"prefix", prefix, "line 4", true},
+		{"no prefix", strings.Replace(prefix, "[0] + ", "", 1), "line 4", false},
+		{"unrelated prefix", strings.Replace(prefix, "best[1]", "other[1]", 1), "line 4", false},
+		{"match score", build, "tie", true},
+		{"other targets", strings.Replace(build, "other == target", "other == limit", 1), "tie", false},
+		{"different sequences", strings.Replace(build, "privatePath", "second", 1), "tie", false},
+		{"different scopes", strings.Replace(build, "    if other", "if other", 1), "tie", false},
+		{"no commitment", strings.ReplaceAll(build, "continue", "pass"), "tie", false},
+	} {
+		hint := editReview("solver.py", tc.src)
+		if strings.Contains(hint, tc.detail) != tc.want || strings.Contains(hint, "privatePath") {
+			t.Errorf("%s: %q", tc.name, hint)
+		}
+	}
+}

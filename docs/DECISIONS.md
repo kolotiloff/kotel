@@ -2594,3 +2594,7 @@ Use existing single-file review to check independent alternatives, downstream tu
 ## D-587 — Reuse a visible write only after a complete matching read (T-538)
 
 Ask for necessary and permitted file evidence before planning. During review, do the actual local read. A recent visible successful single write with the same path and exact bytes can stand in for repeated content above 512 bytes through 64 KiB. Preserve normal handling for other reads. Ask about dependent alternatives and stalled clocks within the existing verification budget. Require a concrete reason for a correction. The [matched reviews](reports/2026-12-22-t538-readback.md#matched-reviews) cannot establish a general speed gain or guarantee detection. Continue checking both successful code and exact replies.
+
+## D-588 — Trace the first transition and matching score branches (T-538)
+
+Ask a bounded question in the existing Python review when a forward loop reads its current row after skipping the initial row, a returned prefix may include the starting position or several branches can commit on the same score. Keep higher-priority checks, the review budget and the model's authority to leave the file alone. The [matched reviews](reports/2026-12-22-t538-boundary.md#same-saved-drafts) include a required prefix control. Pattern matches supply locations only and cannot establish correctness.

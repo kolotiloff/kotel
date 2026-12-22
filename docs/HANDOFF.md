@@ -8,7 +8,9 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-**T-538 in progress** — [#425](https://github.com/kolotiloff/kotel/pull/425) is a draft. [T-538 saved-edit trials](reports/2026-12-22-t538-readback.md) compare D-587 against `8f4547ec`. Kotel preserved six working files and their replies in 34.1 seconds versus 41.4. Three of eight faulty files became correct, two with full delivery versus one previously. The independent Jump run regressed. Discovery and response timeouts remain open. Follow [stage 2](ROADMAP.md#resume-here). No release.
+**T-538 in progress** — [#425](https://github.com/kolotiloff/kotel/pull/425) is a draft. [T-538 boundary checks](reports/2026-12-22-t538-boundary.md) compare D-588 against `b99cba57`. Kotel corrected a tie error in a saved file and preserved all five working controls. Both builds delivered one of five primary repairs. On the independent tasks Kotel passed both sets of 120. It missed 48 additional Stops cases and took longer on intact drafts. Stage 2 stays open. Continue [stage 2](ROADMAP.md#resume-here). No release.
+
+**Earlier T-538 saved-edit trials** — [#425](https://github.com/kolotiloff/kotel/pull/425) is a draft. [T-538 saved-edit trials](reports/2026-12-22-t538-readback.md) compare D-587 against `8f4547ec`. Kotel preserved six working files and their replies in 34.1 seconds versus 41.4. Three of eight faulty files became correct, two with full delivery versus one previously. The independent Jump run regressed. Discovery and response timeouts remain open. Follow [stage 2](ROADMAP.md#resume-here). No release.
 
 **Earlier T-538 focused reviews** — [#425](https://github.com/kolotiloff/kotel/pull/425) is a draft. [T-538 focused reviews](reports/2026-12-22-t538-focus.md) compare against `96f30a9b`. D-586 adds bounded state checks and prefers small edits. Three fresh correct drafts survived review. Six working controls stayed correct, one missed its reply. Only two of six faulty files were repaired. Matched reviews took longer. Follow [stage 2](ROADMAP.md#resume-here). No release.
 
