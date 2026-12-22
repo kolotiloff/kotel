@@ -361,3 +361,70 @@ func TestReviewQueueTwoPrerequisites(t *testing.T) {
 		}
 	}
 }
+
+func TestReviewEntryArguments(t *testing.T) {
+	const src = `def walk(items, limit):
+    def visit(step, privatePrevious, flag):
+        if flag:
+            return step
+        if step == privatePrevious - 2:
+            return None
+        return visit(step + 1, step, True)
+    visit(0, None, False)`
+	for _, tc := range []struct{ name, source, detail string }{
+		{"entry", src, "Line 8 passes None as argument 2"},
+		{"zero", "def pick(items, count):\n    if count == 0:\n        return [0]\n    return None", "does zero satisfy"},
+		{"other position", strings.Replace(src, "0, None, False", "0, 0, None", 1), ""},
+		{"unrelated call", strings.Replace(src, "visit(0", "other(0", 1), ""},
+		{"comment", strings.Replace(src, "if step == privatePrevious - 2:", "if flag: # privatePrevious - 2", 1), ""},
+		{"keyword", strings.Replace(src, "0, None", "0, privatePrevious=None", 1), ""},
+		{"wrong arity", strings.Replace(src, "0, None", "0, None, 1", 1), ""},
+		{"nested comma", strings.Replace(src, "0, None, False", "[0, None], False", 1), ""},
+		{"shadow", strings.Replace(src, "    visit(0", "    visit = other\n    visit(0", 1), ""},
+		{"too far", strings.Replace(src, "    visit(0", strings.Repeat("\n", 65)+"    visit(0", 1), ""},
+		{"nonparameter", "def pick(items, count):\n    if quota == 0:\n        return [0]\n    return None", ""},
+		{"infeasible", "def pick(items, count):\n    if count == 0:\n        return None\n    return [0]", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := editReview("module.py", tc.source)
+			if strings.HasPrefix(got, entryReviewPrefix) != (tc.detail != "") || !strings.Contains(got, tc.detail) || strings.Contains(got, "privatePrevious") {
+				t.Fatal(got)
+			}
+		})
+	}
+}
+
+func TestEntryReviewRespectsDeliveryConditions(t *testing.T) {
+	for _, tc := range []struct {
+		name, request string
+		failed        bool
+	}{
+		{"single", "Reply exactly SAVED.", false},
+		{"conditional", "If incomplete reply only BLOCKED. Reply exactly SAVED.", false},
+		{"failed", "Reply exactly SAVED.", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newReviewTracker(RunOptions{OwnerChat: true}, ProfileForEffort(EffortMedium, 0, 0))
+			r.ObserveTool("write_file", `{"path":"solver.py"}`, ToolOutcome{reviewHint: entryReviewPrefix + "Check initial state. "})
+			if tc.failed {
+				r.timedOutCheck = true
+			}
+			r.deliveryHint = r.replyHint(tc.request, "SAVED")
+			msg, ok := r.NeedsVerification()
+			if !ok || !strings.Contains(msg, "Respect the task restrictions") {
+				t.Fatal(msg)
+			}
+			if tc.failed {
+				if strings.Contains(msg, entryReviewPrefix) || strings.Contains(msg, "SAVED") || !strings.Contains(msg, "timed out") {
+					t.Fatal(msg)
+				}
+			} else if tc.name == "conditional" {
+				if !strings.Contains(msg, conditionalReply) || strings.Contains(msg, "SAVED") {
+					t.Fatal(msg)
+				}
+			} else if !strings.Contains(msg, entryReviewPrefix) || !strings.Contains(msg, "SAVED") || !strings.Contains(msg, "only if permitted") || !strings.Contains(msg, "leave the code alone") {
+				t.Fatal(msg)
+			}
+		})
+	}
+}

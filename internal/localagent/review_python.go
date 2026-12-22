@@ -60,6 +60,11 @@ func pythonStateReview(content string) string {
 			return hint
 		}
 	}
+	if complete && checkUnpack {
+		if hint := entryCaseReview(lines); hint != "" {
+			return hint
+		}
+	}
 	if checkZero {
 		if hint := recursiveZeroReview(lines); hint != "" {
 			return hint
@@ -779,6 +784,89 @@ func recursiveZeroReview(lines []string) string {
 			}
 		}
 		return fmt.Sprintf("Check lines %d and %d. When the second argument reaches zero, can input remain unprocessed? Trace whether a partial solution is allowed before accepting it. ", first+1, first+2)
+	}
+	return ""
+}
+
+const entryReviewPrefix = "Trace the entry case first. "
+
+// A positional argument may be a simple name, number, singleton list or
+// subscript. A comma inside a collection would shift the argument index.
+var (
+	directEntry = regexp.MustCompile(`^([A-Za-z_]\w*)\(([^()#]*)\)$`)
+	entryArg    = regexp.MustCompile(`^(?:-?\w+|\w*\[\w*\])$`)
+	numericUse  = regexp.MustCompile(`\b([A-Za-z_]\w*)\s*[-+*/%]\s*\d+\b`)
+)
+
+// Follow a plain positional call immediately after a local definition. The
+// use may be guarded or unreachable. Do not select a branch for the worker.
+func missingArgumentReview(body []string, name string, params []string, stmt string, line int) string {
+	call := directEntry.FindStringSubmatch(stmt)
+	if call == nil || call[1] != name {
+		return ""
+	}
+	args := strings.Split(call[2], ",")
+	if len(args) != len(params) {
+		return ""
+	}
+	for _, arg := range args {
+		if !entryArg.MatchString(strings.TrimSpace(arg)) {
+			return ""
+		}
+	}
+	for k, arg := range args {
+		if strings.TrimSpace(arg) != "None" {
+			continue
+		}
+		param := strings.TrimSpace(params[k])
+		for _, raw := range body {
+			text, _, _ := strings.Cut(raw, "#")
+			if use := numericUse.FindStringSubmatch(text); use != nil && use[1] == param {
+				return entryReviewPrefix + fmt.Sprintf("Line %d passes None as argument %d. Follow the initial flags into the branch actually taken. Can arithmetic use None before the next call? Check every occurrence, including alternate branches. Preserve guarded paths. ", line, k+1)
+			}
+		}
+	}
+	return ""
+}
+
+// Prefer checking an unconditional score at zero or a missing initial
+// argument over tie ordering. Only emit line and argument numbers.
+func entryCaseReview(lines []string) string {
+	for i, line := range lines {
+		raw, _, _ := strings.Cut(line, "#")
+		sig := simpleSignature.FindStringSubmatch(strings.TrimSpace(raw))
+		if sig == nil {
+			continue
+		}
+		name, _, _ := strings.Cut(strings.TrimPrefix(sig[0], "def "), "(")
+		params := strings.Split(sig[1], ",")
+		depth := pythonIndent(raw)
+		for j := i + 1; j < min(i+65, len(lines)); j++ {
+			body, _, _ := strings.Cut(lines[j], "#")
+			stmt := strings.TrimSpace(body)
+			if stmt == "" {
+				continue
+			}
+			if strings.ContainsAny(body, "'\";") || strings.HasPrefix(stmt, "def ") || pythonIndent(body) < depth {
+				break
+			}
+			if pythonIndent(body) == depth {
+				if hint := missingArgumentReview(lines[i+1:j], name, params, stmt, j+1); hint != "" {
+					return hint
+				}
+				break
+			}
+			if depth != 0 || j > i+8 || j+1 >= len(lines) || strings.TrimSpace(lines[j+1]) != "return [0]" || pythonIndent(lines[j+1]) <= pythonIndent(body) {
+				continue
+			}
+			if z := zeroGuard.FindStringSubmatch(stmt); z != nil {
+				for _, p := range params {
+					if strings.TrimSpace(p) == z[1] {
+						return entryReviewPrefix + fmt.Sprintf("At lines %d–%d, does zero satisfy every required condition, or is a score returned for an impossible result? Check against the request. ", j+1, j+2)
+					}
+				}
+			}
+		}
 	}
 	return ""
 }
