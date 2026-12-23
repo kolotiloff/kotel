@@ -323,6 +323,16 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     try{await apiRow.waitFor({state:'attached'});}catch(error){
       throw new Error('Sidebar labels: '+JSON.stringify(await page.locator('.am-sidebar-task-meta').allTextContents()),{cause:error});
     }
+    const identityOrder=row=>row.evaluate(node=>Array.from(node.children,child=>
+      child.classList.contains('am-provider-icon')?'icon':child.textContent.trim()));
+    assert.deepEqual((await identityOrder(apiRow)).slice(0,2),['Fixture Mac,','icon']);
+    chatFeed.task={...task,agent:'antigravity',agent_computer:'local',state:'running',finished_at:undefined,
+      model:'gemini-helium-high',ran_model:'gemini-helium-high',updated_at:at(19)};
+    await page.evaluate(()=>window.messengerRefresh());
+    const cloudRow=page.locator('.am-sidebar-task-meta').filter({has:page.locator('[data-provider=antigravity]')});
+    const [host,icon,agent]=await identityOrder(cloudRow);
+    assert.deepEqual([host,icon],['Fixture Mac,','icon']);
+    assert.match(agent,/^Google Antigravity/);
     const fileQuery='/fixture/repository/'+ 'feature/worker-events/'.repeat(8)+'Handler.cs';
     const command='node scripts/check.js --project '+fileQuery;
     chatFeed={task:{...task,remote:undefined,state:'running',finished_at:undefined,updated_at:at(20)},items:[

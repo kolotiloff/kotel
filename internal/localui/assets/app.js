@@ -3229,10 +3229,9 @@ window.kotelWindowReady=(async () => {
       const details=el('span');
       const model=sidebarTaskModel(peer?{...t,shared:true}:t,t.model);
       const source=t.agent==='local'?t.model_source:null;
-      const host=t.openai_computer?agentComputerName(t.openai_computer):t.agent_computer?agentComputerName(t.agent_computer):source&&(computerName(source.peer)||source.name);
       const runner=source?.harness&&source.harness!=='kotel'?' ('+harnessLabel(source.harness)+')':'';
       const caption=source?.model||model;
-      const identity=(host?host+', ':'')+(t.openai_api?taskProviderLabel(t):shortNames[t.agent]||t.agent)+(caption?' '+caption:'')+runner;
+      const identity=(t.openai_api?taskProviderLabel(t):shortNames[t.agent]||t.agent)+(caption?' '+caption:'')+runner;
       const [status,color,detail,timer]=peer?sharedStatus(t,peer):taskStatus(t);
       if(color==='am-status-run'){
         details.append(el('span',identity,color));
@@ -3242,7 +3241,7 @@ window.kotelWindowReady=(async () => {
         if(detail)label.title=detail;
         details.append(identity+', ',label);
       }
-      meta.append(providerIcon(t.agent),details);
+      appendTaskIdentity(meta,t,details,color==='am-status-run'?color:undefined);
       if(isCoordinatorChat(t)){
         const coordinating=online&&color==='am-status-run'&&!taskUnreachable(t)&&!t.quiet?.final_at&&
           !!(t.started_at||t.worker_observed||t.remote?.worker==='running'||peer&&sharedWorkerRunning(t,peer));
@@ -3950,6 +3949,13 @@ window.kotelWindowReady=(async () => {
   function taskProviderLabel(t){
     return t.openai_api?'OpenAI API':names[t.agent]||t.agent;
   }
+  function appendTaskIdentity(meta,t,details,hostColor){
+    const computer=t.openai_computer||t.agent_computer;
+    const source=t.agent==='local'?t.model_source:null;
+    const host=computer?agentComputerName(computer):source&&(computerName(source.peer)||source.name);
+    if(host)meta.append(el('span',host+', ',hostColor));
+    meta.append(providerIcon(t.agent),details);
+  }
   function taskModelLabel(t){
     const model=effectiveTaskModel(t);
     return model?modelName(model):tr('по умолчанию');
@@ -3972,7 +3978,7 @@ window.kotelWindowReady=(async () => {
     title.append(t.title);
     const model=peer?(t.model?modelName(t.model):''):taskModelLabel(t);
     const author=t.openai_api?
-      (t.openai_computer?agentComputerName(t.openai_computer)+', ':'')+taskProviderLabel(t)+' '+model:
+      taskProviderLabel(t)+' '+model:
       (shortNames[t.agent]||t.agent)+(model?' '+model:'');
     const tokens=peer?t.tokens:t.usage&&t.usage.input_tokens+t.usage.output_tokens;
     const [text,color]=status;
@@ -3986,7 +3992,7 @@ window.kotelWindowReady=(async () => {
     if(tokens!=null){
       details.append(', ',el('span',tokensText(tokens)+tr(' т.'),'am-task-usage'));
     }
-    meta.append(providerIcon(t.agent),details);
+    appendTaskIdentity(meta,t,details);
     row.classList.add('am-archive-task');
     row.append(title,meta);
   }
