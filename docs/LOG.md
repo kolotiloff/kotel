@@ -174,6 +174,10 @@ Codex started the private Mac trials with Windows inference on [#425](https://gi
 
 Codex prepared the [five-harness comparison](reports/2026-12-20-t538-review.md) and added focused edit feedback. Parallel checks recovered 12/12 synthetic control frames under load and verified 14 benchmark records after reopening. The full project check, four cross-compile targets, all 52 browser scenarios and three isolated Mac guard trials passed. Keep release work paused.
 
+## 2026-12-20 — T-537 — OpenAI API task identity and speed
+
+Codex added the saved API host and selected model to task list labels. The rate now uses the full request because Luna can deliver a tool call on response completion. Saved rates are derived from recorded request timings when available. No live provider request.
+
 ## 2026-12-20 — T-535 — Scheduler and review controls
 
 Codex and three parallel reviewers reproduced two scheduler defects, checked the saved files for [15 fresh trials](reports/2026-12-20-t535-harness-boundaries.md) and isolated the wording of the review on fixed drafts. D-570 keeps the review within the existing limits. No release.

@@ -569,7 +569,7 @@ window.createTaskTelemetry=function({$,el,positionPopover,taskModelLabel,tokensT
     const cachePct=usageIn>0?(usageCache/usageIn).toLocaleString(amLocale,{style:'percent',maximumFractionDigits:1}):'';
     const unavailable=task.agent==='local'&&hasRich?tr('нет данных'):'';
     const kpis=$('answer-telemetry-kpis');
-    $('answer-speed-label').textContent=cloud?tr('Скорость за ход'):tr('Генерация');
+    $('answer-speed-label').textContent=task.openai_api?tr('Скорость за запрос'):cloud?tr('Скорость за ход'):tr('Генерация');
     $('answer-latency-label').textContent=cloud?tr('Завершено ходов'):tr('Первый токен');
     const rate=value=>value>0?value.toLocaleString(amLocale,{minimumFractionDigits:value<100?1:0,maximumFractionDigits:1}):'';
     tokenKpi('answer-kpi-speed',rate(tel?.tokens_per_sec)||unavailable,tel?.tokens_per_sec>0?tr('ток/с'):'');

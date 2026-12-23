@@ -233,6 +233,14 @@ func (t Task) OpenAIHost() string {
 	}
 	return ""
 }
+func (t Task) openAIComputer() string {
+	host := t.OpenAIHost()
+	if host == localagent.OpenAISelf {
+		return "local"
+	}
+	return host
+}
+
 func bindOpenAI(tx *sql.Tx, r StartTaskRequest, cfg *localTaskConfig, fromNetwork bool) error {
 	route, err := openAIRoute(tx, r, fromNetwork)
 	if err != nil || route.Host == "" {

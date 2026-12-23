@@ -57,3 +57,16 @@ func TestRequestMetricsResume(t *testing.T) {
 		t.Fatal(u)
 	}
 }
+
+func TestAPIRequestSpeedCorrectsBufferedAndSavedMeasurements(t *testing.T) {
+	telemetry := TaskTelemetry{TokensPerSec: 131289, AvgTokensPerSec: 131289, Steps: []StepTelemetry{
+		{OutputTokens: 200, RequestMs: 2000, TokensPerSec: 131289},
+		{OutputTokens: 150, RequestMs: 3000, TokensPerSec: 150000},
+		{OutputTokens: 20, TokensPerSec: 20000},
+	}}
+	telemetry.UseAPIRequestSpeed()
+	if telemetry.Steps[0].TokensPerSec != 100 || telemetry.Steps[1].TokensPerSec != 50 ||
+		telemetry.Steps[2].TokensPerSec != 0 || telemetry.TokensPerSec != 0 || telemetry.AvgTokensPerSec != 75 {
+		t.Fatalf("wrong API request speeds: %+v", telemetry)
+	}
+}

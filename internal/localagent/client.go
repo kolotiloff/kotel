@@ -62,6 +62,7 @@ type OpenAIClient struct {
 	HTTPClient  *http.Client
 	IdleTimeout time.Duration
 	paired      bool
+	apiRoute    bool
 }
 
 func (ep EndpointConfig) usesNInferRuntime() bool {
@@ -76,9 +77,10 @@ func NewOpenAIClient(endpoint EndpointConfig) *OpenAIClient {
 		baseURL += "/v1"
 	}
 	return &OpenAIClient{
-		BaseURL: baseURL,
-		paired:  endpoint.Mode == EndpointModeNetworkProxy,
-		APIKey:  strings.TrimSpace(endpoint.APIKey),
+		BaseURL:  baseURL,
+		paired:   endpoint.Mode == EndpointModeNetworkProxy,
+		apiRoute: endpoint.isOpenAIRoute(),
+		APIKey:   strings.TrimSpace(endpoint.APIKey),
 		HTTPClient: &http.Client{
 			// No total client timeout so long streaming responses are controlled
 			// strictly by ctx cancellation and step deadlines.
@@ -252,7 +254,12 @@ func (c *OpenAIClient) StreamChat(ctx context.Context, req ChatRequest, cb Strea
 		return ChatResult{}, fmt.Errorf("chat completions returned %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
 	}
 
-	defer func() { result.Usage.RequestMs = time.Since(started).Milliseconds() }()
+	defer func() {
+		result.Usage.RequestMs = time.Since(started).Milliseconds()
+		if c.apiRoute {
+			result.Usage.TokensPerSec = apiRequestSpeed(result.Usage.CompletionTokens, result.Usage.RequestMs)
+		}
+	}()
 	var body io.Reader = resp.Body
 	if idle != nil {
 		idle.Reset(c.IdleTimeout)

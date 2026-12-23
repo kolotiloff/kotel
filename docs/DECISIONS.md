@@ -2535,6 +2535,10 @@ When allowed and necessary, read the relevant existing code first. In the existi
 
 Distinguish a finished reasoning-only response from an explicit token limit, empty response and interrupted stream. Keep the reported usage, discard partial output and never infer permission to retry. The private output-limit experiment does not set a product default.
 
+## D-571 — Show the key host and request speed for OpenAI API tasks (T-537)
+
+Use the saved API assignment to name the computer and the selected API model on the task row. Keep the project computer as the task's executor. For OpenAI API, divide the reported output count by the full request duration. Hidden reasoning and terminal tool arguments can arrive as part of the final usage report. Recalculate saved steps from their counts and recorded durations. Leave the rate unavailable when no request duration was recorded.
+
 ## D-572 — Report lost requested declarations as evidence (T-538)
 
 When review is enabled, remember simple function declarations observed in a file whose names the user mentioned as calls. After a successful edit or overwrite, tell the worker if a matching declaration disappeared. The message is advisory because moving or renaming a function may be intentional. Keep the existing turn budget, tool restrictions and independent grading.
