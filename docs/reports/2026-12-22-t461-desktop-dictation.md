@@ -25,3 +25,11 @@ Select the ClangCL toolset only on Windows ARM64. Keep the existing architecture
 ## Native acceptance still required
 
 The host for these checks was macOS. No physical Windows or Linux microphone was accessed. Verify the four native CPU builds and the packaged executables. On each desktop test permission denial, a missing input, download cancellation, installation, model selection, test playback and Russian dictation in both a new draft and a reply. Repeat offline. Check cancellation while recording and during inference, then switch tasks mid-recording. Verify no draft was sent and the device is available to other applications. On Linux check WebKitGTK media support and GStreamer capture plugins. No release was made.
+
+## Follow-up acceptance
+
+[Checks on bc5a93bb](https://github.com/kolotiloff/kotel/actions/runs/51103661951) built and started all four recognizers. The Windows and Linux package checks and both signed upgrade fixtures passed, as did macOS stable. The macOS Go 1.25 job was cancelled before setup, including on an isolated rerun.
+
+For a dedicated acceptance run include `[x] Run desktop dictation acceptance` in the same-repository pull request description before pushing. The job stages the native recognizer from that run, embeds it with the package build tag and uses an isolated profile. It downloads the Denis voice and Whisper Tiny through the existing managers. It synthesizes one Russian sentence locally and uses a file-backed virtual microphone in Edge on Windows and Chromium on Linux. It checks recognition after reopening the model, draft selection replacement, cancellation, track release, cleanup and absence of task writes. This is separate from tests of physical capture and the desktop shells.
+
+On macOS a local test sent a previously synthesized Russian recording through Chromium's file-backed input and the actual local recognizer. The first run recognized the sentence but counted empty metadata polls as writes. The test now handles that read-only poll separately. The repeated test passed with editable text around the selection preserved, no task submission and both tracks released.

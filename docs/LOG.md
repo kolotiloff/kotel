@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-22 — T-461 and T-519 — Desktop acceptance and audit (in progress)
+
+Codex checked an uncaptioned photograph through Dust and the direct route, added an opt-in file-backed Russian dictation test to [#427](https://github.com/kolotiloff/kotel/pull/427) and audited the pending product changes together in an isolated worktree. See the [candidate audit](reports/2026-12-22-t461-candidate-audit.md). No publication or installation.
+
 ## 2026-12-22 — T-461 — Windows ARM64 recognizer build (in progress)
 
 Codex traced the Windows ARM64 configuration failure in [#427](https://github.com/kolotiloff/kotel/pull/427) to the pinned ggml compiler check and selected ClangCL on that target. Shell syntax and simulated argument and staging checks passed for all four targets. Check native builds and packages before device acceptance. See the [dictation report](reports/2026-12-22-t461-desktop-dictation.md#native-build-checks).

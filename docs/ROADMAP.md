@@ -3,7 +3,7 @@
 ## Resume here
 
 - **Current stage** — [9. Desktop dictation](#9-desktop-dictation) and [7. Dust photo generation](#7-dust-photo-generation). Stage 1 is complete. Stage 2 is paused on `fix/t-538-harness-review` at 1.0.48 plus draft [#425](https://github.com/kolotiloff/kotel/pull/425). Keep [#424](https://github.com/kolotiloff/kotel/pull/424) separate until integration.
-- **Next action** — `feat/t-461-t-519-desktop-dust` follows the [stage 2 checkpoint](reports/2026-12-22-t538-exact-count.md) at `a413593d`. Check packaged native recognition with real Windows and Linux microphones, including denial, offline operation and cancellation. Confirm the projector file on the model host when available. Keep Harness and the remaining roadmap paused until after the next update. No release authorized.
+- **Next action** — Review the [candidate audit](reports/2026-12-22-t461-candidate-audit.md) and reconcile #424 and #426 before integration. Check the opt-in Russian dictation jobs in [#427](https://github.com/kolotiloff/kotel/pull/427). Physical microphones, real permission prompts, the exact Dust projector file and a signed combined upgrade remain open. No release authorized.
 - **Deferred checks** — Physical timeouts, preservation of working fallback branches, stage 2 speed on difficult drafts, conditional delivery and reliable state correction, supervised Windows edits, paired traffic under load and sustained idle recovery checks remain open. Muse stays at planning. No release or paid API experiments.
 - **Last reconciled** — 22 December 2026 against [1.0.48, build 349](https://github.com/kolotiloff/kotel/releases/tag/v1.0.48).
 
@@ -206,7 +206,7 @@ Open checks | exact next action, required hardware or permission
 
 > Run stage 7 of docs/ROADMAP.md only (T-519). Verify Dust v1 9B with text and with one to four views of a single object. Confirm the projector on the model host, compare direct and Kotel requests and report Sand3D validation. Leave a busy host running.
 
-**T-538.** [Photo input checks](reports/2026-12-20-t538-fixtures.md#stage-7) cover the scripted path. Live [Dust photo input](reports/2026-12-22-t519-dust-photos.md) passed. Exact host projector file identity remains open.
+**T-538.** [Photo input checks](reports/2026-12-20-t538-fixtures.md#stage-7) cover the scripted path. Live [Dust photo input](reports/2026-12-22-t519-dust-photos.md) passed. A [real photograph](reports/2026-12-22-t519-dust-photos.md#real-photograph) gave matching programs, with material errors. Exact host projector file identity remains open.
 
 **Start here.** Text generation passed a paired check in the [1.0.44 integration](https://github.com/kolotiloff/kotel/pull/410). Photos were simulated. Read D-542, D-543 and D-553 in [DECISIONS.md](DECISIONS.md). Inspect `internal/localagent/dust.go`, `internal/localagent/dust_images.go` and `internal/supervisor/sand3d_compat_test.go`.
 
@@ -244,7 +244,8 @@ Open checks | exact next action, required hardware or permission
 - [x] Reuse the model settings for download, progress, cancel, removal and offline readiness. Cover a missing model, no microphone, blocked permission and recognition failure.
 - [x] Insert recognized text once at the cursor without submitting the draft. Check existing text, selection, repeated start, cancel, switching tasks and release of the audio device.
 - [x] Run the browser dictation and speech race checks.
-- [ ] Check the Windows ARM64 ClangCL build and the desktop packages in [#427](https://github.com/kolotiloff/kotel/pull/427). On Windows and Linux, dictate a short Russian phrase into a test draft, repeat offline after installation and verify cancellation. Recheck Mac behavior.
+- [x] Check the Windows ARM64 ClangCL build and the desktop packages in [#427](https://github.com/kolotiloff/kotel/pull/427).
+- [ ] On Windows and Linux, dictate a short Russian phrase into a test draft, repeat offline after installation and verify cancellation. Recheck Mac behavior.
 
 **Done when** a native recording on each target produces editable text, cancellation leaves the draft intact, recording resources are released and Mac regression checks pass. A browser simulation alone leaves native acceptance open.
 
@@ -254,7 +255,7 @@ Open checks | exact next action, required hardware or permission
 
 **Start here.** Use the [previous audit](reports/2026-12-17-t518-release-audit.md), [update procedure](UPDATES.md) and [published baseline](https://github.com/kolotiloff/kotel/releases/tag/v1.0.44). If launched independently, audit the chosen revision and name exactly which stage results are included, missing or deferred.
 
-**T-538.** [Candidate review through 6647dc64](reports/2026-12-21-t538-audit.md) records the release boundary and scores. Reconcile the final revision and pending checks before closing this stage.
+**T-538.** [Candidate review through 6647dc64](reports/2026-12-21-t538-audit.md) records the release boundary and scores. The [candidate audit](reports/2026-12-22-t461-candidate-audit.md) covers the later desktop and standalone changes. Reconcile the final revision and pending checks before closing this stage.
 
 - [x] Compare the candidate with the latest published tag. Review adapter boundaries, duplication, task and process ownership, permissions, network recovery and idle resource use. Score each area out of ten with evidence and the remaining risk.
 - [ ] Check visible Kotel and NInfer names on new and upgraded profiles. Preserve existing registrations, shortcuts, configuration and migration compatibility. Verify light and dark themes, narrow windows, history and progress.
