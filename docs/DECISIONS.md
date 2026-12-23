@@ -2688,3 +2688,7 @@ When a small Python edit accumulates an indexed term with a multiplier and passe
 ## D-607 — Shorten single-file review without dropping focused checks (T-538)
 
 When exactly one file changed, the reply is an unconditional exact acknowledgement and there is no more specific diagnostic, prompt for one bounded review of a boundary case. Keep the two transitions, return shape, nesting, decisive constraint, terminal state and tie question together. Require a concrete counterexample before editing. Preserve command restrictions, verification requests, failure and conditional replies, and the existing step budget. Retain the targeted checks for initial state, zero choices and sign changes. See [compact review](reports/2026-12-22-t538-compact-review.md).
+
+## D-608 — Check whether a required occurrence can be missing (T-538)
+
+Retain D-607 unchanged. A broad question about zero occurrences can repair a missing minimum at the expense of an independent requirement. Reject the new prompt. In future comparisons require the working controls to remain correct, including intermediate edits, and report reply compliance separately from code correctness. See [exact count](reports/2026-12-22-t538-exact-count.md).

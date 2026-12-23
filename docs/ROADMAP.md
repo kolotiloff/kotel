@@ -2,8 +2,8 @@
 
 ## Resume here
 
-- **Current stage** — [2 of 10, improve Kotel Harness](#2-improve-kotel-harness). T-538 on `fix/t-538-harness-review` starts at 1.0.48, build 349, `33509ae1`. Stage 1 is complete. Separate fixes for task labels and token rates are in [#424](https://github.com/kolotiloff/kotel/pull/424).
-- **Next action** — Start from [compact review](reports/2026-12-22-t538-compact-review.md) on the current branch. Keep stage 2 open. Check whether a required event can be absent at completion even if the code blocks a second occurrence. Compare against valid solutions that enforce the minimum earlier and preserve the signed contribution check. Use faulty and correct drafts, including constraints on adjacent items, before comparing all five adapters. For linked files, verify the input to the requested pair when two consecutive values can share one error. Bound rereads and preserve owner conditions. Collect physical timings only when both ends have instrumentation. Never retry uncertain requests.
+- **Current stage** — [9. Desktop dictation](#9-desktop-dictation) and [7. Dust photo generation](#7-dust-photo-generation). Stage 1 is complete. Stage 2 is paused on `fix/t-538-harness-review` at 1.0.48 plus draft [#425](https://github.com/kolotiloff/kotel/pull/425). Keep [#424](https://github.com/kolotiloff/kotel/pull/424) separate until integration.
+- **Next action** — See the [stage 2 checkpoint](reports/2026-12-22-t538-exact-count.md). The owner prioritized Windows and Linux dictation (T-461) and Dust photo input (T-519) before the next update. Resume the rest of the roadmap only after that update. For T-538, target evidence of a missing lower bound without distracting from correct signs or a second constraint. Repeat the linked-input and five-adapter comparisons then.
 - **Deferred checks** — Physical timeouts, preservation of working fallback branches, stage 2 speed on difficult drafts, conditional delivery and reliable state correction, supervised Windows edits, paired traffic under load and sustained idle recovery checks remain open. Muse stays at planning. No release or paid API experiments.
 - **Last reconciled** — 22 December 2026 against [1.0.48, build 349](https://github.com/kolotiloff/kotel/releases/tag/v1.0.48).
 
@@ -79,6 +79,7 @@ Open checks | exact next action, required hardware or permission
 - [x] Compare isolated newline feedback with the unchanged worker and trace an unwanted review turn on real file edits. See [T-533](reports/2026-12-19-t533-feedback.md).
 - [x] Reproduce a false self-check, a real defect, an interrupted child hidden by a successful wrapper and an unchanged write. Trace each extra model turn back to its cause.
 - [ ] Reduce repeated commands, redundant context and waiting. Retain evidence of failed or interrupted checks until a meaningful change or a valid result resolves it.
+- [x] Compare [exact count](reports/2026-12-22-t538-exact-count.md) on 32 fixed review drafts and freeze the current implementation.
 - [x] Compare [compact review](reports/2026-12-22-t538-compact-review.md) on fixed review drafts, linked records and fresh tasks with all five adapters.
 - [x] Compare [signed terms](reports/2026-12-22-t538-signed-terms.md) on fixed review drafts, linked records and fresh tasks with all five adapters.
 - [x] Compare [entry cases](reports/2026-12-22-t538-entry-cases.md) on fixed review drafts, linked records and fresh tasks with all five adapters.

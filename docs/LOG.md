@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-22 — T-538 — Check the lower bound on exact counts (in progress)
+
+Codex ran [same-model experiments](reports/2026-12-22-t538-exact-count.md), checked saved files and repeated grading. Freeze the current Harness behavior. The exact-count experiment repaired four previously missed lower bounds but broke a valid solution and slowed review of valid drafts. Discard the experiment. Stage 2 stays open. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
 ## 2026-12-22 — T-538 — Time review after a correct edit (in progress)
 
 Codex ran [same-model experiments](reports/2026-12-22-t538-compact-review.md), checked changing files and repeated independent grading. On matched working drafts Compact reduced median review from 7.35 to 4.96 seconds, preserved all six runs and matched one of four repairs. Keep the existing zero-choice check. In independent runs on two new requests Qwen Code passed 4/4, Kotel, Pi and OpenCode 3/4 each, Codex CLI 0/4. Pi produced correct code in all four but missed one exact acknowledgement. Median wall time was 13.97 seconds for Kotel and 13.28 for Pi. All four Kotel runs used existing focused checks. The independent results cannot establish an effect from Compact. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
