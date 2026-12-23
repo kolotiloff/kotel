@@ -1147,6 +1147,18 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-archive-task > .am-task-when { align-self:flex-start; margin-inline-start:0; padding-inline-start:0; color:var(--am-muted); }
 #am-concept .am-archive-task .am-task-title { white-space:normal; font-weight:400; }
 #am-concept.am-task-sidebar-preview :is(.am-sidebar-task-title,.am-sidebar-task-meta,.am-archive-task .am-task-title,.am-archive-task-meta) { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#am-concept.am-task-sidebar-preview .am-sidebar-task > .am-sidebar-task-meta { display:flex; align-items:center; gap:0; }
+#am-concept .am-sidebar-task-meta > [data-elapsed-from] { flex:none; }
+#am-concept .am-sidebar-status { flex:none; max-width:50%; }
+#am-concept .am-sidebar-status:has(.am-sidebar-duration) { display:flex; white-space:pre; flex-shrink:1; min-width:min-content; }
+#am-concept .am-sidebar-task-meta > :first-child:not(.am-provider-icon) { flex:none; max-width:40%; white-space:pre; }
+#am-concept .am-sidebar-task-meta > :first-child:not(.am-provider-icon),
+#am-concept .am-sidebar-status,
+#am-concept .am-sidebar-identity > span { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+/* Keep the model on the visible line. When both names do not fit, the
+   provider wraps below the clipped line and its icon stays beside the model. */
+#am-concept :is(.am-sidebar-identity,.am-sidebar-duration) { display:flex; flex-wrap:wrap-reverse; align-content:flex-end; min-width:0; block-size:1lh; overflow:clip; }
+#am-concept .am-sidebar-identity > :first-child { white-space:pre; }
 
 /* Cards share the same surface; compact cards use the content inset. */
 #am-concept .am-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:var(--am-gap-content); align-items:stretch; }

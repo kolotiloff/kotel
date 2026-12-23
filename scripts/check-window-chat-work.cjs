@@ -326,13 +326,52 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const identityOrder=row=>row.evaluate(node=>Array.from(node.children,child=>
       child.classList.contains('am-provider-icon')?'icon':child.textContent.trim()));
     assert.deepEqual((await identityOrder(apiRow)).slice(0,2),['Fixture Mac,','icon']);
-    chatFeed.task={...task,agent:'antigravity',agent_computer:'local',state:'running',finished_at:undefined,
+    chatFeed.task={...task,agent:'antigravity',agent_computer:'local',state:'running',finished_at:undefined,active_started_at:at(-615),
       model:'gemini-helium-high',ran_model:'gemini-helium-high',updated_at:at(19)};
     await page.evaluate(()=>window.messengerRefresh());
     const cloudRow=page.locator('.am-sidebar-task-meta').filter({has:page.locator('[data-provider=antigravity]')});
     const [host,icon,agent]=await identityOrder(cloudRow);
     assert.deepEqual([host,icon],['Fixture Mac,','icon']);
     assert.match(agent,/^Google Antigravity/);
+    // Measure real glyphs so the same boundaries work with different system fonts.
+    const fitIdentity=width=>cloudRow.evaluate((node,width)=>{
+      node.style.width=width+'px';
+      const rect=el=>el.getBoundingClientRect();
+      const identity=node.querySelector('.am-sidebar-identity');
+      const [provider,model]=identity.children;
+      const time=node.querySelector('[data-elapsed-from]');
+      const end=rect(node).right;
+      return {
+        fullWidth:Math.ceil(rect(time).right-rect(node).left),
+        providerWidth:Math.floor(rect(provider).width),
+        providerVisible:rect(provider).top<rect(identity).bottom-1,
+        modelVisible:rect(model).top===rect(identity).top&&rect(model).width>0,
+        modelClipped:model.scrollWidth>model.clientWidth,
+        timeVisible:rect(time).right<=end+1&&rect(time).left>=rect(identity).right-1&&time.scrollWidth<=time.clientWidth,
+      };
+    },width);
+    const wide=await fitIdentity(600);
+    assert(wide.providerVisible&&wide.modelVisible&&wide.timeVisible);
+    const compact=await fitIdentity(wide.fullWidth-wide.providerWidth+5);
+    assert(!compact.providerVisible&&compact.modelVisible&&!compact.modelClipped&&compact.timeVisible);
+    const tiny=await fitIdentity(wide.fullWidth-wide.providerWidth-30);
+    assert(!tiny.providerVisible&&tiny.modelVisible&&tiny.modelClipped&&tiny.timeVisible);
+    await cloudRow.hover();
+    await page.locator('.am-button-tooltip:popover-open').filter({hasText:'Google Antigravity Gemini'}).waitFor();
+    await page.mouse.move(1,1);
+    assert((await fitIdentity(600)).providerVisible);
+    await cloudRow.evaluate(node=>node.style.removeProperty('width'));
+    chatFeed.task={...chatFeed.task,state:'done',keep_open:true,active_started_at:undefined,active_duration_ms:4260000,finished_at:at(20)};
+    await page.evaluate(()=>window.messengerRefresh());
+    const finishedTime=cloudRow.locator('.am-sidebar-duration > :last-child');
+    await finishedTime.waitFor();
+    assert.equal(await finishedTime.textContent(),'1 ч 11 мин');
+    assert(await finishedTime.evaluate(time=>{
+      const row=time.closest('.am-sidebar-task-meta');
+      row.style.width='210px';
+      const r=time.getBoundingClientRect(),box=row.getBoundingClientRect();
+      return r.right<=box.right+1&&r.top>=box.top-1&&r.bottom<=box.bottom+1;
+    }));
     const fileQuery='/fixture/repository/'+ 'feature/worker-events/'.repeat(8)+'Handler.cs';
     const command='node scripts/check.js --project '+fileQuery;
     chatFeed={task:{...task,remote:undefined,state:'running',finished_at:undefined,updated_at:at(20)},items:[

@@ -4,6 +4,8 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-12-23 — T-542 — Transfer diagnostics and task labels
 
+Codex updated [PR #432](https://github.com/kolotiloff/kotel/pull/432) to reserve time in the sidebar. Narrow rows show the provider icon and model. Wider rows automatically restore the provider name. Chromium and WebKit verified both widths, a clipped model, hover text and a completed task lasting over an hour.
+
 Codex added per-stage timing, transfer-specific deadlines, terminal status and tests for stalled or truncated replies and lost failure reports in [PR #432](https://github.com/kolotiloff/kotel/pull/432). Four isolated services on one machine used two public relay endpoints. Normal and delayed transfers preserved queued messages. A blocked response and a disconnect before the snapshot kept the original server active. The task list and archive place the source name before the provider icon. No production network changes.
 
 The Internet fixture completed a snapshot after an injected 11-second preparation delay and a separate handoff with a 9.9-second reverse check. A reverse check beyond 15 seconds left the result uncertain, blocked resubmission and kept peers on the original address. Chromium and WebKit passed the chat, sidebar, archive and roster checks.

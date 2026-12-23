@@ -28,6 +28,14 @@ window.kotelWindowReady=(async () => {
   }
   function tooltipContent(anchor,caption){
     const title=anchor?.dataset.tooltip??anchor?.getAttribute('title');
+    if(anchor?.matches('.am-sidebar-task')){
+      const label=anchor.querySelector('.am-sidebar-identity');
+      const state=anchor.querySelector('.am-sidebar-status');
+      const duration=state?.querySelector('.am-sidebar-duration');
+      if(label&&(label.scrollHeight>label.clientHeight||label.lastElementChild.scrollWidth>label.lastElementChild.clientWidth||
+          state?.scrollWidth>state?.clientWidth||duration?.scrollHeight>duration?.clientHeight))
+        return title+'\n'+label.textContent+(state?.textContent||'');
+    }
     if(caption&&caption.scrollWidth>caption.clientWidth)
       return title?caption.textContent+'\n'+title:caption.textContent;
     return title;
@@ -3226,22 +3234,32 @@ window.kotelWindowReady=(async () => {
       }else if(groupSelect.value==='computer'&&!sidebarProject)title.append(el('span',projectTitle(name)+', ','am-muted'));
       title.append(t.title);
       const meta=el('span',undefined,'am-small am-muted am-sidebar-task-meta am-task-model-line');
-      const details=el('span');
       const model=sidebarTaskModel(peer?{...t,shared:true}:t,t.model);
       const source=t.agent==='local'?t.model_source:null;
       const runner=source?.harness&&source.harness!=='kotel'?' ('+harnessLabel(source.harness)+')':'';
       const caption=source?.model||model;
-      const identity=(t.openai_api?taskProviderLabel(t):shortNames[t.agent]||t.agent)+(caption?' '+caption:'')+runner;
+      const provider=t.openai_api?taskProviderLabel(t):shortNames[t.agent]||t.agent;
       const [status,color,detail,timer]=peer?sharedStatus(t,peer):taskStatus(t);
-      if(color==='am-status-run'){
-        details.append(el('span',identity,color));
-        if(timer)details.append(elapsedLabel(timer,', '));
+      const running=color==='am-status-run';
+      const identity=el('span',undefined,'am-sidebar-identity');
+      if(running)identity.classList.add(color);
+      identity.append(el('span',provider+(caption?' ':runner)));
+      if(caption)identity.append(el('span',caption+runner));
+      appendTaskIdentity(meta,t,identity,running?color:undefined);
+      if(running){
+        if(timer)meta.append(elapsedLabel(timer,', '));
       }else{
+        const worked=workedMinutes(t);
         const label=el('span',status,color);
+        if(worked&&status.endsWith(' '+worked)){
+          label.classList.add('am-sidebar-duration');
+          label.replaceChildren(el('span',status.slice(0,-worked.length)),el('span',worked));
+        }
         if(detail)label.title=detail;
-        details.append(identity+', ',label);
+        const suffix=el('span',', ','am-sidebar-status');
+        suffix.append(label);
+        meta.append(suffix);
       }
-      appendTaskIdentity(meta,t,details,color==='am-status-run'?color:undefined);
       if(isCoordinatorChat(t)){
         const coordinating=online&&color==='am-status-run'&&!taskUnreachable(t)&&!t.quiet?.final_at&&
           !!(t.started_at||t.worker_observed||t.remote?.worker==='running'||peer&&sharedWorkerRunning(t,peer));

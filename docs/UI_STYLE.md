@@ -4,6 +4,8 @@ The window's stylesheet is `internal/localui/assets/app.css`. Its tokens are def
 
 ## Spacing
 
+In sidebar task rows, keep the source computer before the provider icon. Reserve room for elapsed time. Hide the provider name when the full identity does not fit, then truncate the model if necessary. Show the full identity in the task tooltip.
+
 Scale: 4, 8, 12, 16, 24 (`--am-space-1/2/3/4/6`). Pick the gap by meaning:
 
 | Token | Size | Where |
