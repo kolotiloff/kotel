@@ -11,6 +11,8 @@ How to use it:
 
 ## Release hotfix
 
+- T-542 — Fix transfer status and controls on paired devices and avoid the successor loopback default. Live VPS acceptance remains open.
+
 - T-541 — Restore paired Antigravity 1.6.3 on personal computers. Real account acceptance remains open.
 
 ## T-332 interface checklist

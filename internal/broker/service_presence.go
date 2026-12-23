@@ -77,6 +77,7 @@ func (s *Service) ReportPresence(ctx context.Context) {
 	if s.broker != nil {
 		_ = s.broker.Report(s.broker.HostPeerID(), p)
 	}
+	transferRevision := s.transferRevision
 	var c *Connection
 	if s.member != nil {
 		copied := *s.member
@@ -451,13 +452,22 @@ func (s *Service) ReportPresence(ctx context.Context) {
 	assignedFn := s.assignedName
 	transfer := resp.Transfer
 	redirect := resp.Redirect
+	if transfer != nil && s.transferRevision == transferRevision {
+		s.transferStatus = transfer
+	}
+	acceptTransfer := transfer != nil && transfer.State == transferStatePreparing &&
+		transfer.Target == s.member.DeviceID && s.transferAttempt != transfer.ID &&
+		s.transferRevision == transferRevision
+	if acceptTransfer {
+		s.transferAttempt = transfer.ID
+	}
 	memberCopy := *s.member
 	s.mu.Unlock()
 	if assignedName != "" && assignedFn != nil && validDeviceName(assignedName) {
 		_ = assignedFn(assignedName)
 		s.NotifyPresence()
 	}
-	if transfer != nil && transfer.State == transferStatePreparing && transfer.Target == memberCopy.DeviceID {
+	if acceptTransfer {
 		s.acceptServerTransfer(ctx, memberCopy, *transfer)
 	} else if redirect != nil {
 		s.followServerRedirect(ctx, memberCopy, *redirect)

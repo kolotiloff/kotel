@@ -2714,3 +2714,7 @@ Accept the full Dust family with the projector marker before or after it, indepe
 ## D-611 — Admit Antigravity 1.6.3 for paired tasks (T-541)
 
 Use the same embedded server flag as in 1.6.1 so the task-specific MCP configuration stays isolated. Retain the explicit version gate for this route and preserve earlier tested launch contracts.
+
+## D-612 — Report server transfer to paired computers (T-542)
+
+Report the current transfer through the authenticated roster. Offer the local paired device as a successor. Switch a loopback-only successor to LAN when the source connection is non-loopback. Keep the existing reachability confirmation before redirecting. Allow cancellation before copying and require intervention after an uncertain result.

@@ -1632,6 +1632,7 @@ window.kotelSettingsReady=(async()=>{
   'Нажмите правой кнопкой на компьютер в списке, чтобы переименовать, перенести сервер или удалить его из сети.':'Right-click a computer in the list to rename it, transfer the server, or remove it from the network.',
   'Отменить перенос':'Cancel transfer',
   'Перенос сервера отменён.':'Server transfer cancelled.',
+  'Запускаем перенос сервера…':'Starting server transfer…',
   'Название компьютера':'Computer name',
   'Переименовать компьютер':'Rename computer',
   'Идентификатор компьютера и его задачи сохранятся.':'The computer ID and its tasks are preserved.',

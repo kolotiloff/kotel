@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+**T-542 — My Network server transfer.** The computer that starts a transfer now receives the broker outcome. The local roster row offers transfer to this computer when it is a reachable member. Preparation and failures appear above the roster. A non-loopback source makes a default loopback-only successor listen on LAN. The source must still be able to reach the advertised successor. Broker and browser tests cover synthetic networks. The owner VPS was not modified.
+
 **T-541 — Antigravity 1.6.3 compatibility.** The 1.0.49 release blocked this CLI on the paired native agent route. The hotfix admits 1.6.3 using an embedded server for the private task MCP configuration. The paired fixture uses 1.6.3. Live provider acceptance remains open. The rest of the roadmap is paused by the owner.
 
 **Integration — T-461, T-519 and T-537–539.** Work on `integration/t-461-t-519-t-537-t-538-t-539` from 1.0.48. The [combined verification](reports/2026-12-22-t461-candidate-audit.md#integrated-candidate) covers #424, #425, #426 and #427 together at `935b9ef7`. All four source heads are ancestors. The owner will test physical microphones. Keep Harness experiments paused. No release, installation over the existing app or change to main. Check the integration PR for hosted results. A cancelled Mac job without a runner requires checking the GitHub annotation before attributing a failure to the application.

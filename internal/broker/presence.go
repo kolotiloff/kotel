@@ -841,9 +841,7 @@ func (b *Broker) handlePresence(w http.ResponseWriter, r *http.Request) {
 	}
 	resp := rosterResponse{BrokerID: b.id, DeviceID: d.ID, Peers: peers, AssignedName: assignedName}
 	if tr, err := b.ServerTransferStatus(); err == nil && tr != nil {
-		if tr.State == transferStatePreparing && tr.Target == d.ID {
-			resp.Transfer = tr
-		}
+		resp.Transfer = tr
 		if tr.State == transferStateRedirecting && tr.Address != "" && tr.Fingerprint != "" {
 			resp.Redirect = &ServerRedirect{
 				BrokerID:    b.id,

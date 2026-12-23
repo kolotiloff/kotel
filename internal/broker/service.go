@@ -150,6 +150,9 @@ type Service struct {
 	hostErr      string
 	discoveryErr string
 
+	transferStatus   *ServerTransfer
+	transferAttempt  string
+	transferRevision uint64
 	member           *Connection
 	modelClient      *http.Client
 	batchSkipNetwork Network
@@ -712,7 +715,7 @@ func (s *Service) Status() Status {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	h := HostStatus{Enabled: s.settings.Enabled, Running: s.broker != nil, Scope: s.settings.Scope, Port: s.settings.Port, PublicAddress: s.settings.PublicAddress, Devices: []Device{}, OpenInvitations: []string{}, Error: s.hostErr, DiscoveryError: s.discoveryErr}
-	var transfer *ServerTransfer
+	transfer := s.transferStatus
 	if s.broker != nil {
 		h.Addresses = s.addressesLocked()
 		h.BrokerID, h.Fingerprint, h.HostPeer = s.broker.ID(), s.broker.Fingerprint(), s.broker.HostPeerID()
@@ -724,7 +727,7 @@ func (s *Service) Status() Status {
 		if open, err := s.broker.OpenInvitations(); err == nil {
 			h.OpenInvitations = open
 		}
-		if tr, err := s.broker.ServerTransferStatus(); err == nil {
+		if tr, err := s.broker.ServerTransferStatus(); err == nil && tr != nil {
 			transfer = tr
 		}
 	}

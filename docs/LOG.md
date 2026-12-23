@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-23 — T-542 — My Network server transfer
+
+Codex wired transfer state into paired computer status, added transfer to the local roster row, placed status above the roster and guarded duplicate submissions. A successor paired to a network address listens on LAN if previously loopback-only. Existing verification of successor reachability remains required.
+
 ## 2026-12-23 — T-541 — Antigravity 1.6.3
 
 Codex added the installed CLI version to the personal paired route and carried forward embedded server isolation. The installed binary advertises the required flag. The paired fixture checks it and exercises project tools and final delivery.

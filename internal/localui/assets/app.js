@@ -2263,6 +2263,8 @@ window.kotelWindowReady=(async () => {
     for(const it of entries){
       if(it.separator){items.push(el('hr',undefined,'am-context-divider'));continue;}
       const item=contextMenuItem(menu,it.text,it.pick);
+      item.disabled=!!it.disabled;
+      if(it.transfer)item.dataset.networkTransfer='';
       if(it.detail){
         const detail=el('span',it.detail,'am-small am-muted am-menu-option-detail');
         detail.id='device-menu-detail-'+items.length;
@@ -2339,10 +2341,14 @@ window.kotelWindowReady=(async () => {
       await serverAction({action:'revoke',device:peer.id},networkActionSection(),tr('Компьютер удалён из сети.'));
     });
   }
+  function transferLocked(){
+    return serverBusy||['preparing','copying','redirecting','uncertain'].includes(server?.transfer?.state);
+  }
   function confirmTransferServer(peer){
+    if(transferLocked())return;
     const label=peer.name||peer.id;
     askConfirm(tr('Перенести сервер моей сети?'),tr('Сервер сети перейдёт на компьютер «')+label+tr('». Состав сети, задачи и ожидающие сообщения сохранятся; подключённые компьютеры переподключатся к новому серверу, а устройства не в сети подключатся, когда снова появятся. При сбое или неопределённом результате автоматического повтора не будет — перенос остановится безопасно.'),tr('Перенести сервер'),async()=>{
-      await serverAction({action:'server-transfer',device:peer.id},networkActionSection(),'');
+      if(!transferLocked())await serverAction({action:'server-transfer',device:peer.id},networkActionSection(),'');
     });
   }
   // Management actions belong to My Network only. Both views use the same update footer.
@@ -2352,12 +2358,16 @@ window.kotelWindowReady=(async () => {
       if(!peer&&device!=='local')return;
       const scope=target.dataset.archiveScope;
       const items=scope?archiveGroupMenu(scope):[];
+      if(!peer&&device==='local'&&target.closest('#team-local-roster')&&server?.member?.connected&&server.member.reachable&&server.member.device_id&&!server.host?.running){
+        const local={id:server.member.device_id,name:computerName('local')};
+        items.push({text:tr('Перенести сервер сюда'),pick:()=>confirmTransferServer(local),disabled:transferLocked(),transfer:true});
+      }
       if(peer&&target.closest('#team-local-roster')){
         const add=(text,pick)=>items.push({text,pick});
         const manage=canManageNetwork();
         if(manage)add(tr('Переименовать компьютер'),()=>renamePeerComputer(peer));
         if(!peer.host){
-          if(manage&&peerConnected(peer))add(tr('Перенести сервер сюда'),()=>confirmTransferServer(peer));
+          if(manage&&peerConnected(peer))items.push({text:tr('Перенести сервер сюда'),pick:()=>confirmTransferServer(peer),disabled:transferLocked(),transfer:true});
           if(manage||server?.host?.devices?.some(d=>d.id===device&&!d.revoked_at))
             add(tr('Удалить из сети'),()=>confirmRemovePeer(peer));
         }
@@ -10385,6 +10395,7 @@ window.kotelWindowReady=(async () => {
       preferredNetworkMode=mode;showNetworkMode(mode);
     });
   }
+  let transferActionError=null,transferRequest='';
   function renderServer(){
     renderPermissions();renderAutoUpdate();watchUpdateBoard();
     if(!server)return;renderTeamSettings();const h=server.host,m=server.member;
@@ -10406,22 +10417,28 @@ window.kotelWindowReady=(async () => {
     // A used or expired invitation is spent: the server no longer lists it.
     if(invitation&&!invitation.paired&&(!h.running||!(h.open_invitations||[]).includes(invitation.id)))hideInvitation();
     const transfer=server.transfer||null;
+    if(transferActionError&&(transferActionError.id!==transfer?.id||transferActionError.state!==transfer?.state))transferActionError=null;
+    const transferSending=serverBusy&&transferRequest==='server-transfer';
+    $('device-menu')?.querySelectorAll('[data-network-transfer]').forEach(item=>item.disabled=transferLocked());
     const transferBox=$('network-transfer-box'),transferText=$('network-transfer-text'),transferCancel=$('network-transfer-cancel');
     if(transferBox&&transferText&&transferCancel){
       const activeTransfer=Boolean(transfer&&transfer.state);
-      transferBox.hidden=!activeTransfer;
-      if(activeTransfer){
-        const target=transfer.target_name||transfer.target_device_id||tr('выбранный компьютер');
+      transferBox.hidden=!activeTransfer&&!transferSending&&!transferActionError;
+      transferCancel.hidden=transfer?.state!=='preparing';
+      if(transferActionError)inlineNotice(transferText,transferActionError.text,'bad');
+      else if(transferSending)inlineNotice(transferText,tr('Запускаем перенос сервера…'),'updating');
+      else if(activeTransfer){
+        const target=transfer.target_name||transfer.target||tr('выбранный компьютер');
         let msg='';
         if(transfer.state==='preparing')msg=tr('Подготовка переноса сервера на «')+target+'»…';
         else if(transfer.state==='copying')msg=tr('Передача данных сети на «')+target+'»…';
         else if(transfer.state==='redirecting')msg=tr('Сервер сети перенесён на «')+target+tr('». Компьютеры переподключаются.');
-        else if(transfer.state==='uncertain')msg=tr('Результат переноса сервера на «')+target+tr('» не подтверждён. Автоматического повтора нет — проверьте состояние обоих компьютеров.');
+        else if(transfer.state==='uncertain')msg=tr('Результат переноса сервера на «')+target+tr('» не подтверждён. Автоматического повтора нет — проверьте состояние обоих компьютеров.')+(transfer.error?' '+transfer.error:'');
+        else if(transfer.state==='completed')msg=tr('Сервер сети перенесён на «')+target+'».';
+        else if(transfer.state==='cancelled')msg=tr('Перенос сервера отменён.');
         else if(transfer.state==='failed')msg=tr('Не удалось перенести сервер на «')+target+'».'+(transfer.error?' '+transfer.error:'');
         else msg=transfer.error||transfer.state;
-        inlineNotice(transferText,msg,({failed:'bad',uncertain:'warning',redirecting:'good',preparing:'updating',copying:'updating'})[transfer.state]||'info');
-        transferText.classList.toggle('am-bad',transfer.state==='failed'||transfer.state==='uncertain');
-        transferCancel.hidden=!(transfer.state==='preparing'||transfer.state==='copying');
+        inlineNotice(transferText,msg,({failed:'bad',uncertain:'warning',redirecting:'good',completed:'good',preparing:'updating',copying:'updating'})[transfer.state]||'info');
       }
     }
     // Devices that joined this server are listed in the sidebar.
@@ -10466,6 +10483,8 @@ window.kotelWindowReady=(async () => {
   }
   async function serverAction(body,section,done){
     if(serverBusy)return null;
+    const transferAction=body.action==='server-transfer'||body.action==='server-transfer-cancel';
+    if(transferAction){transferRequest=body.action;transferActionError=null;}
     serverBusy=true;serverGen++;
     let focused=document.activeElement;
     // Starting and stopping show their result in the status dot only, so the
@@ -10478,10 +10497,12 @@ window.kotelWindowReady=(async () => {
       result=answer.result;
       if(body.action!=='invite')server=result;
       if(body.action==='check'){const m=server.member;note(section,m.reachable?tr('Связь есть, устройство на сервере.'):(m.error||tr('Связи нет.')),!m.reachable,m.reachable);}
-      else note(section,done,false,true);
-    }catch(error){note(section,error.message,true);}
-    finally{
-      serverBusy=false;serverGen++;renderServer();
+      else if(!transferAction)note(section,done,false,true);
+    }catch(error){
+      if(transferAction)transferActionError={text:error.message,id:server?.transfer?.id,state:server?.transfer?.state};
+      else note(section,error.message,true);
+    }finally{
+      transferRequest='';serverBusy=false;serverGen++;renderServer();
       // Start and stop swap places: keep focus on the one now shown.
       if(focused?.getAttribute('aria-hidden')==='true')focused=focused.parentElement.querySelector('[aria-hidden=false]')||focused;
       if(focused?.isConnected&&!focused.hidden&&focused.offsetParent&&focused.getAttribute('aria-hidden')!=='true')focused.focus();
