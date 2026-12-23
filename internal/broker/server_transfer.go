@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"strings"
@@ -33,6 +34,7 @@ const (
 	transferStateCompleted   = "completed"
 	transferStateUncertain   = "uncertain"
 	transferStateFailed      = "failed"
+	transferStateCancelled   = "cancelled"
 )
 
 // ServerTransfer tracks an active or completed My Network server transfer.
@@ -136,9 +138,14 @@ func (b *Broker) StartServerTransfer(targetID string) (ServerTransfer, error) {
 	if targetID == "" || targetID == b.HostPeerID() {
 		return ServerTransfer{}, errors.New("выберите другой компьютер сети для переноса сервера")
 	}
-	if cur, err := b.ServerTransferStatus(); err == nil && cur != nil {
+	if cur, err := b.ServerTransferStatus(); err != nil {
+		return ServerTransfer{}, err
+	} else if cur != nil {
 		if cur.State == transferStatePreparing || cur.State == transferStateCopying || cur.State == transferStateRedirecting {
 			return *cur, errors.New("перенос сервера уже выполняется")
+		}
+		if cur.State == transferStateUncertain {
+			return *cur, errors.New("сначала проверьте результат предыдущего переноса на обоих компьютерах")
 		}
 	}
 	var targetName string
@@ -183,12 +190,13 @@ func (b *Broker) CancelServerTransfer() error {
 	if cur == nil {
 		return nil
 	}
-	if cur.State == transferStateRedirecting {
-		return errors.New("новый сервер уже активирован; отмена переноса невозможна")
+	if cur.State != transferStatePreparing {
+		return errors.New("отмена возможна только до начала передачи данных")
 	}
+	cur.State = transferStateCancelled
+	cur.UpdatedAt = b.now().UTC().Format(time.RFC3339)
 	b.transferHostKey = ""
-	_, err = b.db.Exec(`DELETE FROM meta WHERE key='server_transfer'`)
-	return err
+	return b.saveTransfer(*cur)
 }
 
 // ExportTransferSnapshot builds a consistent snapshot of the broker's
@@ -323,6 +331,7 @@ func (b *Broker) ImportTransferSnapshot(snap TransferSnapshot) error {
 }
 
 func (b *Broker) handleNetworkTransfer(w http.ResponseWriter, r *http.Request) {
+	started := time.Now()
 	if r.Method != http.MethodPost {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
@@ -338,6 +347,9 @@ func (b *Broker) handleNetworkTransfer(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
+	// The usual ten-second write deadline includes time spent preparing
+	// the snapshot or checking the new host. Extend only this paired call.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(transferWriteTimeout))
 	b.transferMu.Lock()
 	defer b.transferMu.Unlock()
 	tr, err := b.ServerTransferStatus()
@@ -358,6 +370,11 @@ func (b *Broker) handleNetworkTransfer(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
+		if tr.State != transferStatePreparing {
+			resp.Problem = "перенос сервера уже обработан"
+			writeJSON(w, http.StatusOK, resp)
+			return
+		}
 		if validAddress(in.Address) != nil || !hexKey.MatchString(in.Fingerprint) {
 			resp.Problem = "новый сервер передал некорректный адрес или сертификат"
 			writeJSON(w, http.StatusOK, resp)
@@ -371,7 +388,10 @@ func (b *Broker) handleNetworkTransfer(w http.ResponseWriter, r *http.Request) {
 			}
 			b.transferHostKey = key
 		}
+		logTransfer(tr.ID, "snapshot_received", started, nil)
+		exportStart := time.Now()
 		snap, serr := b.ExportTransferSnapshot(tr.Target, hash(b.transferHostKey), b.currentHostName())
+		logTransfer(tr.ID, "export", exportStart, serr)
 		if serr != nil {
 			resp.Problem = serr.Error()
 			writeJSON(w, http.StatusOK, resp)
@@ -388,7 +408,7 @@ func (b *Broker) handleNetworkTransfer(w http.ResponseWriter, r *http.Request) {
 		resp.Transfer = tr
 		resp.Snapshot = &snap
 	case "installed":
-		if device.ID != tr.Target || tr.Address == "" || tr.Fingerprint == "" || b.transferHostKey == "" {
+		if device.ID != tr.Target || tr.State != transferStateCopying || tr.Address == "" || tr.Fingerprint == "" || b.transferHostKey == "" {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
@@ -403,10 +423,7 @@ func (b *Broker) handleNetworkTransfer(w http.ResponseWriter, r *http.Request) {
 			DeviceName:  b.currentHostName(),
 			ConnectedAt: now,
 		}
-		vctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
-		_, perr := Check(vctx, verifyConn)
-		cancel()
-		if perr != nil {
+		if perr := checkTransfer(r.Context(), tr.ID, "verify_successor", verifyConn); perr != nil {
 			tr.State = transferStateUncertain
 			tr.Error = "новый сервер подтвердил установку, но проверка связи не удалась: " + perr.Error()
 			tr.UpdatedAt = now
@@ -447,7 +464,7 @@ func (b *Broker) handleNetworkTransfer(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
-		if tr.State != transferStateRedirecting {
+		if tr.State == transferStatePreparing || tr.State == transferStateCopying {
 			tr.State = transferStateFailed
 			tr.Error = strings.TrimSpace(in.Error)
 			if tr.Error == "" {
@@ -462,25 +479,34 @@ func (b *Broker) handleNetworkTransfer(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
-	writeJSON(w, http.StatusOK, resp)
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	err = json.NewEncoder(w).Encode(resp)
+	if err == nil {
+		err = http.NewResponseController(w).Flush()
+	}
+	logTransfer(tr.ID, "reply_"+in.Action, started, err)
 }
 
 func callTransfer(ctx context.Context, c Connection, req transferRequest) (transferResponse, error) {
 	var out transferResponse
-	code, err := call(ctx, pinnedClient(c.Fingerprint), http.MethodPost, c.Address, networkTransferPath, c.DeviceKey, req, &out)
+	ctx, finish := traceTransfer(ctx, req.TransferID, req.Action)
+	code, err := call(ctx, transferClient(c.Fingerprint), http.MethodPost, c.Address, networkTransferPath, c.DeviceKey, req, &out)
 	if err != nil {
-		return transferResponse{}, err
+		return transferResponse{}, finish(err)
 	}
 	if code == http.StatusUnauthorized {
-		return transferResponse{}, ErrRevoked
+		return transferResponse{}, finish(ErrRevoked)
 	}
 	if code != http.StatusOK || out.BrokerID != c.BrokerID || out.DeviceID != c.DeviceID {
-		return transferResponse{}, fmt.Errorf("сервер не выполнил шаг переноса (код %d)", code)
+		return transferResponse{}, finish(fmt.Errorf("сервер не выполнил шаг переноса (код %d)", code))
 	}
 	if out.Problem != "" {
-		return out, errors.New(out.Problem)
+		err = errors.New(out.Problem)
+		finish(err)
+		return out, err
 	}
-	return out, nil
+	return out, finish(nil)
 }
 
 func (s *Service) enableForTransfer(want Settings) error {
@@ -528,15 +554,33 @@ func (s *Service) acceptServerTransfer(ctx context.Context, c Connection, tr Ser
 		if rollback {
 			s.rollbackTransferBroker(previous)
 		}
-		_, _ = callTransfer(ctx, c, transferRequest{Action: "failed", TransferID: tr.ID, Error: msg})
+		reply, err := callTransfer(ctx, c, transferRequest{Action: "failed", TransferID: tr.ID, Error: msg})
+		tr.State, tr.Error = transferStateFailed, msg
+		if err != nil {
+			tr.State = transferStateUncertain
+			tr.Error += ". Не удалось сообщить об ошибке прежнему серверу: " + err.Error()
+		} else if reply.Transfer != nil {
+			tr = *reply.Transfer
+		}
+		s.mu.Lock()
+		if s.member != nil && *s.member == c && s.transferAttempt == tr.ID {
+			s.transferStatus = &tr
+			s.transferRevision++
+		}
+		s.mu.Unlock()
 	}
 	// Start the local broker temporarily while still keeping the member
 	// connection intact until the old host confirms installation.
 	want := previous
-	if want.Scope == "" {
+	sourceHost, _, _ := net.SplitHostPort(c.Address)
+	sourceIP := net.ParseIP(sourceHost)
+	if want.Scope == "" || (want.Scope == ScopeLocal && sourceHost != "localhost" && !sourceIP.IsLoopback()) {
 		want.Scope = ScopeLAN
 	}
-	if err := s.enableForTransfer(want); err != nil {
+	started := time.Now()
+	err := s.enableForTransfer(want)
+	logTransfer(tr.ID, "start_successor", started, err)
+	if err != nil {
 		fail("не удалось запустить локальный сервер: "+err.Error(), false)
 		return
 	}
@@ -557,31 +601,43 @@ func (s *Service) acceptServerTransfer(ctx context.Context, c Connection, tr Ser
 	})
 	if err != nil || snapResp.Snapshot == nil {
 		if err != nil {
-			fail(err.Error(), true)
+			fail("не удалось получить данные сети от прежнего сервера: "+err.Error(), true)
 		} else {
 			fail("пустой снимок переноса", true)
 		}
 		return
 	}
-	if err := b.ImportTransferSnapshot(*snapResp.Snapshot); err != nil {
+	started = time.Now()
+	err = b.ImportTransferSnapshot(*snapResp.Snapshot)
+	logTransfer(tr.ID, "import", started, err)
+	if err != nil {
 		fail("не удалось импортировать состояние сервера: "+err.Error(), true)
 		return
 	}
 	// Confirm installation to the old host; once confirmed, persist settings
 	// and drop our old member connection because this computer is now host.
-	if _, err := callTransfer(ctx, c, transferRequest{
+	confirmation, err := callTransfer(ctx, c, transferRequest{
 		Action:      "installed",
 		TransferID:  tr.ID,
 		Address:     addr,
 		Fingerprint: fp,
-	}); err != nil {
-		// Uncertain result: keep local broker running with imported state, do not
-		// delete anything automatically.
+	})
+	if err != nil {
+		// Keep the imported state when the source's decision is unknown.
+		s.mu.Lock()
+		tr.State, tr.Error = transferStateUncertain, "не получено подтверждение от прежнего сервера: "+err.Error()
+		if confirmation.Transfer != nil && confirmation.Transfer.State == transferStateUncertain {
+			tr = *confirmation.Transfer
+		}
+		s.transferStatus = &tr
+		s.mu.Unlock()
 		return
 	}
 	s.mu.Lock()
 	_ = s.saveSettingsLocked()
 	s.setMemberLocked(nil)
+	tr.State, tr.Error = transferStateCompleted, ""
+	s.transferStatus = &tr
 	s.reachable = false
 	s.memberErr = ""
 	_ = os.Remove(s.connectionPath())
@@ -601,7 +657,15 @@ func (s *Service) followServerRedirect(ctx context.Context, c Connection, redir 
 	next := c
 	next.Address = redir.Address
 	next.Fingerprint = redir.Fingerprint
-	if _, err := Check(ctx, next); err != nil {
+	if err := checkTransfer(ctx, redir.TransferID, "follow_redirect", next); err != nil {
+		s.mu.Lock()
+		if s.member != nil && *s.member == c && s.transferStatus != nil && s.transferStatus.ID == redir.TransferID {
+			failed := *s.transferStatus
+			failed.State = transferStateUncertain
+			failed.Error = "этот компьютер не смог подключиться к новому серверу: " + err.Error()
+			s.transferStatus = &failed
+		}
+		s.mu.Unlock()
 		return
 	}
 	raw, err := json.Marshal(next)
@@ -610,13 +674,19 @@ func (s *Service) followServerRedirect(ctx context.Context, c Connection, redir 
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.member == nil || s.member.BrokerID != c.BrokerID || s.member.DeviceID != c.DeviceID {
+	if s.member == nil || *s.member != c {
 		return
 	}
 	if err := writeFile(s.connectionPath(), raw); err != nil {
 		return
 	}
+	result := s.transferStatus
 	s.setMemberLocked(&next)
+	if result != nil && result.ID == redir.TransferID {
+		completed := *result
+		completed.State, completed.Error = transferStateCompleted, ""
+		s.transferStatus = &completed
+	}
 	s.reachable = true
 	s.memberErr = ""
 }

@@ -169,6 +169,26 @@ func (s *Supervisor) ConfigureOpenAI(ctx context.Context, raw json.RawMessage) (
 	return s.openAIView(), nil
 }
 
+// Preserve the HTTP status without passing provider bodies or headers to peers.
+type openAIError struct {
+	status  int
+	message string
+}
+
+func (e *openAIError) Error() string { return e.message }
+
+func openAIStatus(err error) int {
+	var upstream *openAIError
+	if errors.As(err, &upstream) {
+		return upstream.status
+	}
+	if errors.Is(err, errResponseFormat) {
+		return http.StatusBadRequest
+	}
+	// Local route, assignment and tool policy checks deny by default.
+	return http.StatusForbidden
+}
+
 func (a *openAIService) request(ctx context.Context, key, path string, body []byte) (*http.Response, error) {
 	method := http.MethodGet
 	if body != nil {
@@ -183,19 +203,26 @@ func (a *openAIService) request(ctx context.Context, key, path string, body []by
 	c := http.Client{Transport: a.transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := c.Do(req)
 	if err != nil {
-		return nil, errors.New("Не удалось подключиться к OpenAI")
+		return nil, &openAIError{http.StatusBadGateway, "Не удалось подключиться к OpenAI"}
 	}
 	if resp.StatusCode != http.StatusOK {
 		resp.Body.Close()
-		switch resp.StatusCode {
+		code := resp.StatusCode
+		message := "Сервис OpenAI недоступен"
+		switch code {
 		case 401, 403:
-			return nil, errors.New("OpenAI отклонил ключ или доступ к модели")
+			message = "OpenAI отклонил ключ или доступ к модели"
 		case 429:
-			return nil, errors.New("Превышен лимит OpenAI API. Проверьте квоту и баланс")
-		case 400, 404:
-			return nil, errors.New("OpenAI отклонил модель или параметры запроса")
+			message = "Превышен лимит OpenAI API. Проверьте квоту и баланс"
+		case 400:
+			message = "OpenAI отклонил параметры запроса к модели"
+		case 404:
+			message = "OpenAI не нашёл модель или адрес запроса"
 		}
-		return nil, errors.New("Сервис OpenAI недоступен")
+		if code < 400 || code > 599 {
+			code = http.StatusBadGateway
+		}
+		return nil, &openAIError{code, message}
 	}
 	return resp, nil
 }
@@ -307,10 +334,13 @@ func (s *Supervisor) openAIChat(ctx context.Context, n broker.Network, peer, end
 	}
 	key, e := keyring.Get(keyService, v.KeyRef)
 	if e != nil || key == "" {
-		return nil, errors.New("Ключ OpenAI недоступен в системном хранилище")
+		return nil, &openAIError{http.StatusServiceUnavailable, "Ключ OpenAI недоступен в системном хранилище"}
 	}
-	if path == "/chat/completions" && model == "gpt-6-luna" && len(tools) > 0 && len(args["reasoning_effort"]) > 0 {
-		return s.openAI.lunaChat(ctx, key, args)
+	if path == "/chat/completions" && len(tools) > 0 && len(args["reasoning_effort"]) > 0 {
+		switch model {
+		case "gpt-6-luna", "gpt-6.3-astra":
+			return s.openAI.responsesChat(ctx, key, model, args)
+		}
 	}
 	return s.openAI.request(ctx, key, path[1:], payload)
 }

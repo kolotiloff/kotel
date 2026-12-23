@@ -37,6 +37,7 @@ type harnessMonitor struct {
 	correctReply        func(string) string
 	pendingTools        []harnessTool
 	earlyTools          []harnessTool
+	scriptStep          int
 	modelReady          chan struct{}
 	lastTool, lastReply bool
 	interruptedStream   bool
@@ -102,6 +103,12 @@ func (m *harnessMonitor) progress(step int, action string, elapsed time.Duration
 	}
 	if step == 0 {
 		step = m.calls
+	}
+	if step > 0 && step == m.scriptStep {
+		// Code mode can run several commands per call. Each CLI result
+		// is independent, not a confirmation of the wrapping script.
+		m.complete(step, 0, action, elapsed)
+		return
 	}
 	// The CLI may receive the final frame before the proxy processes it.
 	// Wait for that frame before assigning a request number and tool slot.
@@ -188,6 +195,24 @@ func (m *harnessMonitor) observe(step int, result ChatResult, elapsed time.Durat
 			}
 			if i == 0 {
 				action = kind
+			}
+			if kind == "script" {
+				m.send(step, fmt.Sprintf("script:%d", elapsed.Milliseconds()))
+				if step > m.scriptStep {
+					m.scriptStep = step
+				}
+				// stdout can beat the proxy's final frame. Drain only this
+				// step, leaving ordinary tool matching intact.
+				keep := m.earlyTools[:0]
+				for _, early := range m.earlyTools {
+					if early.step == step {
+						m.complete(step, 0, early.action, early.elapsed)
+					} else {
+						keep = append(keep, early)
+					}
+				}
+				m.earlyTools = keep
+				continue
 			}
 			slot := slots[kind]
 			slots[kind]++

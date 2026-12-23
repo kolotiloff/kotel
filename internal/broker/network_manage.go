@@ -343,6 +343,14 @@ func (s *Service) ManageNetwork(ctx context.Context, req NetworkManageRequest) (
 		return NetworkManageReply{}, errors.New("компьютер не подключён к сети")
 	}
 	reply, err := ManageNetwork(ctx, *member, req)
+	if err == nil && (req.Action == "server-transfer" || req.Action == "server-transfer-cancel") {
+		s.mu.Lock()
+		if s.member != nil && *s.member == *member {
+			s.transferStatus = reply.Transfer
+			s.transferRevision++
+		}
+		s.mu.Unlock()
+	}
 	if err == nil && (req.Action == "device-rename" || req.Action == "device-remove" || req.Action == "server-transfer") {
 		s.NotifyPresence()
 	}

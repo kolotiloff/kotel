@@ -163,6 +163,9 @@ func (d *codexDecoder) consume(line []byte, out *harnessOutputState) error {
 // A write_stdin request polls an existing command. The CLI emits only
 // one command completion, even if the model polls multiple times.
 func codexToolDetails(f ToolFunction) (string, string) {
+	if f.Name == "functions.exec" || f.Name == "functions.wait" {
+		return "script", ""
+	}
 	if f.Name == "write_stdin" {
 		return "stdin", ""
 	}

@@ -2,6 +2,32 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-23 — T-544 — Combined candidate, transfer window and live steps
+
+Codex integrated #432 (`4191447c`) and #433 (`76592f04`), resolving four documentation conflicts. Added a paired Astra Medium tool-call regression. The transfer dialog shows the stage and elapsed time. Minimizing and reopening it does not submit another request. The failure summary excludes free text, addresses, certificates, names and credentials.
+
+Codex CLI code mode wraps independent operations in a script. The monitor used to retain unmatched command results until process exit. It now emits these results during the run, including errors, and handles results received before the model stream finishes. An isolated run of CLI 0.177.4 with a loopback response fixture confirmed a successful command, a failed command and a file edit before the final reply. No live provider request was needed.
+
+The integration passed `scripts/check.sh` and both full browser suites. After the last changes, repeated vet, race tests for localagent and localui, paired model and harness tests, and chat and transfer scenarios in Chromium and WebKit. Built the ad hoc macOS arm64 candidate 1.0.51 (352) from `4cee2040`. Desktop lifecycle, window guard and preview install/update with queue preservation passed. The local package test used a shorter disposable profile path to fit macOS socket limits. Cross-compiled binaries and tests for both Macs, Linux and Windows. The cancelled macOS job on #433 had no retrievable log. Its cause is unknown. A handoff between independent VPS hosts remains unverified. No update was published.
+
+## 2026-12-23 — T-543 — Astra 6.3 Medium
+
+Codex reproduced the provider's 400 for reasoning plus function tools, preserved provider status codes in both proxy paths, and reused the Responses adapter without changing model, effort or harness. The corrected live API probe completed with HTTP 200. Focused race tests passed for model identity, tool calls, interrupted streams, masked errors and paired status propagation. The full macOS check passed. A two-client fixture verified tool execution and a second model turn with synthetic responses. A separate live task from the patched key host to a paired executor returned the expected test marker without any tool calls. Archived the task immediately and verified the archive again after restoring 1.0.50. No changes to the executor installation or network settings.
+
+## 2026-12-23 — T-542 — Transfer diagnostics and task labels
+
+Codex updated [PR #432](https://github.com/kolotiloff/kotel/pull/432) to reserve time in the sidebar. Narrow rows show the provider icon and model. Wider rows automatically restore the provider name. Chromium and WebKit verified both widths, a clipped model, hover text and a completed task lasting over an hour.
+
+Codex added per-stage timing, transfer-specific deadlines, terminal status and tests for stalled or truncated replies and lost failure reports in [PR #432](https://github.com/kolotiloff/kotel/pull/432). Four isolated services on one machine used two public relay endpoints. Normal and delayed transfers preserved queued messages. A blocked response and a disconnect before the snapshot kept the original server active. The task list and archive place the source name before the provider icon. No production network changes.
+
+The Internet fixture completed a snapshot after an injected 11-second preparation delay and a separate handoff with a 9.9-second reverse check. A reverse check beyond 15 seconds left the result uncertain, blocked resubmission and kept peers on the original address. Chromium and WebKit passed the chat, sidebar, archive and roster checks.
+
+`bash scripts/check.sh` passed on macOS. After refining the pre-response disconnect message and adding CLI and lost-report tests, reran formatting, vet and the broker and messenger race suites using a short temporary path for Unix sockets. All passed.
+
+## 2026-12-23 — T-542 — My Network server transfer
+
+Codex wired transfer state into paired computer status, added transfer to the local roster row, placed status above the roster and guarded duplicate submissions. A successor paired to a network address listens on LAN if previously loopback-only. Existing verification of successor reachability remains required.
+
 ## 2026-12-23 — T-541 — Antigravity 1.6.3
 
 Codex added the installed CLI version to the personal paired route and carried forward embedded server isolation. The installed binary advertises the required flag. The paired fixture checks it and exercises project tools and final delivery.

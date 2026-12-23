@@ -323,6 +323,55 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     try{await apiRow.waitFor({state:'attached'});}catch(error){
       throw new Error('Sidebar labels: '+JSON.stringify(await page.locator('.am-sidebar-task-meta').allTextContents()),{cause:error});
     }
+    const identityOrder=row=>row.evaluate(node=>Array.from(node.children,child=>
+      child.classList.contains('am-provider-icon')?'icon':child.textContent.trim()));
+    assert.deepEqual((await identityOrder(apiRow)).slice(0,2),['Fixture Mac,','icon']);
+    chatFeed.task={...task,agent:'antigravity',agent_computer:'local',state:'running',finished_at:undefined,active_started_at:at(-615),
+      model:'gemini-helium-high',ran_model:'gemini-helium-high',updated_at:at(19)};
+    await page.evaluate(()=>window.messengerRefresh());
+    const cloudRow=page.locator('.am-sidebar-task-meta').filter({has:page.locator('[data-provider=antigravity]')});
+    const [host,icon,agent]=await identityOrder(cloudRow);
+    assert.deepEqual([host,icon],['Fixture Mac,','icon']);
+    assert.match(agent,/^Google Antigravity/);
+    // Measure real glyphs so the same boundaries work with different system fonts.
+    const fitIdentity=width=>cloudRow.evaluate((node,width)=>{
+      node.style.width=width+'px';
+      const rect=el=>el.getBoundingClientRect();
+      const identity=node.querySelector('.am-sidebar-identity');
+      const [provider,model]=identity.children;
+      const time=node.querySelector('[data-elapsed-from]');
+      const end=rect(node).right;
+      return {
+        fullWidth:Math.ceil(rect(time).right-rect(node).left),
+        providerWidth:Math.floor(rect(provider).width),
+        providerVisible:rect(provider).top<rect(identity).bottom-1,
+        modelVisible:rect(model).top===rect(identity).top&&rect(model).width>0,
+        modelClipped:model.scrollWidth>model.clientWidth,
+        timeVisible:rect(time).right<=end+1&&rect(time).left>=rect(identity).right-1&&time.scrollWidth<=time.clientWidth,
+      };
+    },width);
+    const wide=await fitIdentity(600);
+    assert(wide.providerVisible&&wide.modelVisible&&wide.timeVisible);
+    const compact=await fitIdentity(wide.fullWidth-wide.providerWidth+5);
+    assert(!compact.providerVisible&&compact.modelVisible&&!compact.modelClipped&&compact.timeVisible);
+    const tiny=await fitIdentity(wide.fullWidth-wide.providerWidth-30);
+    assert(!tiny.providerVisible&&tiny.modelVisible&&tiny.modelClipped&&tiny.timeVisible);
+    await cloudRow.hover();
+    await page.locator('.am-button-tooltip:popover-open').filter({hasText:'Google Antigravity Gemini'}).waitFor();
+    await page.mouse.move(1,1);
+    assert((await fitIdentity(600)).providerVisible);
+    await cloudRow.evaluate(node=>node.style.removeProperty('width'));
+    chatFeed.task={...chatFeed.task,state:'done',keep_open:true,active_started_at:undefined,active_duration_ms:4260000,finished_at:at(20)};
+    await page.evaluate(()=>window.messengerRefresh());
+    const finishedTime=cloudRow.locator('.am-sidebar-duration > :last-child');
+    await finishedTime.waitFor();
+    assert.equal(await finishedTime.textContent(),'1 ч 11 мин');
+    assert(await finishedTime.evaluate(time=>{
+      const row=time.closest('.am-sidebar-task-meta');
+      row.style.width='210px';
+      const r=time.getBoundingClientRect(),box=row.getBoundingClientRect();
+      return r.right<=box.right+1&&r.top>=box.top-1&&r.bottom<=box.bottom+1;
+    }));
     const fileQuery='/fixture/repository/'+ 'feature/worker-events/'.repeat(8)+'Handler.cs';
     const command='node scripts/check.js --project '+fileQuery;
     chatFeed={task:{...task,remote:undefined,state:'running',finished_at:undefined,updated_at:at(20)},items:[
@@ -658,6 +707,27 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await labels.filter({hasText:/Результат не подтверждён.*answer.json/}).waitFor({state:'attached'});
     assert.equal(await labels.filter({hasText:'answer.json'}).count(),1);
 
+    // Code mode reports the wrapping call separately from its commands.
+    chatFeed={task:{...localTask,state:'running',updated_at:at(28.31)},items:[
+      items[0],openCommand('runner','Codex CLI 0.177.4',''),
+      harnessStep('local:harness:1:tool_pending:500:'),harnessStep('local:harness:2:start'),
+      harnessStep('local:harness:1:bash:123'),harnessStep('local:harness:2:script:720')]};
+    await page.evaluate(()=>window.messengerRefresh());
+    await currentPhase.filter({hasText:'Шаг 2 · Выполнение кода'}).waitFor();
+    await labels.filter({hasText:'Шаг 1 · Команда выполнена'}).waitFor({state:'attached'});
+    chatFeed.items.push(harnessStep('local:harness:2:bash_error:23'),
+      harnessStep('local:harness:2:edit:31'),harnessStep('local:harness:3:start'));
+    chatFeed.task.updated_at=at(28.32);
+    await page.evaluate(()=>window.messengerRefresh());
+    await currentPhase.filter({hasText:'Шаг 3 · Запрос к модели'}).waitFor();
+    await labels.filter({hasText:'Шаг 2 · Файлы изменены'}).waitFor({state:'attached'});
+    assert.equal(await labels.filter({hasText:/Результат не подтверждён|Ожидание инструмента/}).count(),0);
+    assert.equal(await thread.locator('.am-tool .am-bad-text').filter({hasText:'Ошибка'}).count(),1);
+    if(process.env.SCREENSHOT_DIR){
+      await requestGroup.locator('summary').click();
+      await requestGroup.screenshot({path:path.join(process.env.SCREENSHOT_DIR,process.env.BROWSER_ENGINE+'-codex-steps.png')});
+    }
+
     // Parallel reads can complete in reverse order. Charge model time once.
     chatFeed={task:{...localTask,state:'done',updated_at:at(28.4),finished_at:at(28.4)},items:[
       items[0],openCommand('runner','Qwen Code',''),harnessStep('local:harness:160:read_pending:2400:a.txt'),
@@ -835,12 +905,14 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.ok(await phase.isHidden());
 
     chatFeed={task:{...task,agent:'codex',agent_computer:'pc1',state:'done',updated_at:at(28.9),finished_at:at(28.9),
-      telemetry:{steps:[{step:1,action:'run_command',agent_ms:700,round_trip_ms:879}]}},items:[items[0],report]};
+      telemetry:{steps:[{step:1,action:'run_command',agent_ms:700,round_trip_ms:879},
+        {step:2,action:'script',agent_ms:500,round_trip_ms:650}]}},items:[items[0],report]};
     await page.evaluate(()=>window.messengerRefresh());
     await page.locator('#answer-tokens').click();
     await page.locator('[data-telemetry-tab=steps]').click();
     await page.locator('#answer-steps-body td').filter({hasText:'879 мс'}).waitFor();
-    assert.deepEqual(await page.locator('#answer-steps-body td').allTextContents(),['1','Выполнение команды','700 мс','879 мс']);
+    assert.deepEqual(await page.locator('#answer-steps-body td').allTextContents(),['1','Выполнение команды','700 мс','879 мс',
+      '2','Выполнение кода','500 мс','650 мс']);
     await page.keyboard.press('Escape');
 
     chatFeed={task:{...localTask,updated_at:at(29)},items:[items[0],

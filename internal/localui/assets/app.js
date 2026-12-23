@@ -28,6 +28,14 @@ window.kotelWindowReady=(async () => {
   }
   function tooltipContent(anchor,caption){
     const title=anchor?.dataset.tooltip??anchor?.getAttribute('title');
+    if(anchor?.matches('.am-sidebar-task')){
+      const label=anchor.querySelector('.am-sidebar-identity');
+      const state=anchor.querySelector('.am-sidebar-status');
+      const duration=state?.querySelector('.am-sidebar-duration');
+      if(label&&(label.scrollHeight>label.clientHeight||label.lastElementChild.scrollWidth>label.lastElementChild.clientWidth||
+          state?.scrollWidth>state?.clientWidth||duration?.scrollHeight>duration?.clientHeight))
+        return title+'\n'+label.textContent+(state?.textContent||'');
+    }
     if(caption&&caption.scrollWidth>caption.clientWidth)
       return title?caption.textContent+'\n'+title:caption.textContent;
     return title;
@@ -2263,6 +2271,8 @@ window.kotelWindowReady=(async () => {
     for(const it of entries){
       if(it.separator){items.push(el('hr',undefined,'am-context-divider'));continue;}
       const item=contextMenuItem(menu,it.text,it.pick);
+      item.disabled=!!it.disabled;
+      if(it.transfer)item.dataset.networkTransfer='';
       if(it.detail){
         const detail=el('span',it.detail,'am-small am-muted am-menu-option-detail');
         detail.id='device-menu-detail-'+items.length;
@@ -2339,10 +2349,17 @@ window.kotelWindowReady=(async () => {
       await serverAction({action:'revoke',device:peer.id},networkActionSection(),tr('Компьютер удалён из сети.'));
     });
   }
+  function transferLocked(){
+    return serverBusy||['preparing','copying','redirecting','uncertain'].includes(server?.transfer?.state);
+  }
   function confirmTransferServer(peer){
+    if(transferLocked())return;
     const label=peer.name||peer.id;
     askConfirm(tr('Перенести сервер моей сети?'),tr('Сервер сети перейдёт на компьютер «')+label+tr('». Состав сети, задачи и ожидающие сообщения сохранятся; подключённые компьютеры переподключатся к новому серверу, а устройства не в сети подключатся, когда снова появятся. При сбое или неопределённом результате автоматического повтора не будет — перенос остановится безопасно.'),tr('Перенести сервер'),async()=>{
-      await serverAction({action:'server-transfer',device:peer.id},networkActionSection(),'');
+      if(transferLocked())return;
+      $('confirm-dialog').close();
+      void serverAction({action:'server-transfer',device:peer.id},networkActionSection(),'');
+      transferDialog.showModal();
     });
   }
   // Management actions belong to My Network only. Both views use the same update footer.
@@ -2352,12 +2369,16 @@ window.kotelWindowReady=(async () => {
       if(!peer&&device!=='local')return;
       const scope=target.dataset.archiveScope;
       const items=scope?archiveGroupMenu(scope):[];
+      if(!peer&&device==='local'&&target.closest('#team-local-roster')&&server?.member?.connected&&server.member.reachable&&server.member.device_id&&!server.host?.running){
+        const local={id:server.member.device_id,name:computerName('local')};
+        items.push({text:tr('Перенести сервер сюда'),pick:()=>confirmTransferServer(local),disabled:transferLocked(),transfer:true});
+      }
       if(peer&&target.closest('#team-local-roster')){
         const add=(text,pick)=>items.push({text,pick});
         const manage=canManageNetwork();
         if(manage)add(tr('Переименовать компьютер'),()=>renamePeerComputer(peer));
         if(!peer.host){
-          if(manage&&peerConnected(peer))add(tr('Перенести сервер сюда'),()=>confirmTransferServer(peer));
+          if(manage&&peerConnected(peer))items.push({text:tr('Перенести сервер сюда'),pick:()=>confirmTransferServer(peer),disabled:transferLocked(),transfer:true});
           if(manage||server?.host?.devices?.some(d=>d.id===device&&!d.revoked_at))
             add(tr('Удалить из сети'),()=>confirmRemovePeer(peer));
         }
@@ -3216,23 +3237,32 @@ window.kotelWindowReady=(async () => {
       }else if(groupSelect.value==='computer'&&!sidebarProject)title.append(el('span',projectTitle(name)+', ','am-muted'));
       title.append(t.title);
       const meta=el('span',undefined,'am-small am-muted am-sidebar-task-meta am-task-model-line');
-      const details=el('span');
       const model=sidebarTaskModel(peer?{...t,shared:true}:t,t.model);
       const source=t.agent==='local'?t.model_source:null;
-      const host=t.openai_computer?agentComputerName(t.openai_computer):t.agent_computer?agentComputerName(t.agent_computer):source&&(computerName(source.peer)||source.name);
       const runner=source?.harness&&source.harness!=='kotel'?' ('+harnessLabel(source.harness)+')':'';
       const caption=source?.model||model;
-      const identity=(host?host+', ':'')+(t.openai_api?taskProviderLabel(t):shortNames[t.agent]||t.agent)+(caption?' '+caption:'')+runner;
+      const provider=t.openai_api?taskProviderLabel(t):shortNames[t.agent]||t.agent;
       const [status,color,detail,timer]=peer?sharedStatus(t,peer):taskStatus(t);
-      if(color==='am-status-run'){
-        details.append(el('span',identity,color));
-        if(timer)details.append(elapsedLabel(timer,', '));
+      const running=color==='am-status-run';
+      const identity=el('span',undefined,'am-sidebar-identity');
+      if(running)identity.classList.add(color);
+      identity.append(el('span',provider+(caption?' ':runner)));
+      if(caption)identity.append(el('span',caption+runner));
+      appendTaskIdentity(meta,t,identity,running?color:undefined);
+      if(running){
+        if(timer)meta.append(elapsedLabel(timer,', '));
       }else{
+        const worked=workedMinutes(t);
         const label=el('span',status,color);
+        if(worked&&status.endsWith(' '+worked)){
+          label.classList.add('am-sidebar-duration');
+          label.replaceChildren(el('span',status.slice(0,-worked.length)),el('span',worked));
+        }
         if(detail)label.title=detail;
-        details.append(identity+', ',label);
+        const suffix=el('span',', ','am-sidebar-status');
+        suffix.append(label);
+        meta.append(suffix);
       }
-      meta.append(providerIcon(t.agent),details);
       if(isCoordinatorChat(t)){
         const coordinating=online&&color==='am-status-run'&&!taskUnreachable(t)&&!t.quiet?.final_at&&
           !!(t.started_at||t.worker_observed||t.remote?.worker==='running'||peer&&sharedWorkerRunning(t,peer));
@@ -3940,6 +3970,13 @@ window.kotelWindowReady=(async () => {
   function taskProviderLabel(t){
     return t.openai_api?'OpenAI API':names[t.agent]||t.agent;
   }
+  function appendTaskIdentity(meta,t,details,hostColor){
+    const computer=t.openai_computer||t.agent_computer;
+    const source=t.agent==='local'?t.model_source:null;
+    const host=computer?agentComputerName(computer):source&&(computerName(source.peer)||source.name);
+    if(host)meta.append(el('span',host+', ',hostColor));
+    meta.append(providerIcon(t.agent),details);
+  }
   function taskModelLabel(t){
     const model=effectiveTaskModel(t);
     return model?modelName(model):tr('по умолчанию');
@@ -3962,7 +3999,7 @@ window.kotelWindowReady=(async () => {
     title.append(t.title);
     const model=peer?(t.model?modelName(t.model):''):taskModelLabel(t);
     const author=t.openai_api?
-      (t.openai_computer?agentComputerName(t.openai_computer)+', ':'')+taskProviderLabel(t)+' '+model:
+      taskProviderLabel(t)+' '+model:
       (shortNames[t.agent]||t.agent)+(model?' '+model:'');
     const tokens=peer?t.tokens:t.usage&&t.usage.input_tokens+t.usage.output_tokens;
     const [text,color]=status;
@@ -3976,7 +4013,7 @@ window.kotelWindowReady=(async () => {
     if(tokens!=null){
       details.append(', ',el('span',tokensText(tokens)+tr(' т.'),'am-task-usage'));
     }
-    meta.append(providerIcon(t.agent),details);
+    appendTaskIdentity(meta,t,details);
     row.classList.add('am-archive-task');
     row.append(title,meta);
   }
@@ -6511,6 +6548,7 @@ window.kotelWindowReady=(async () => {
       const text=label.dataset.elapsedPrefix+elapsedMinutes(label.dataset.elapsedFrom,Number(label.dataset.elapsedBase),now);
       if(text!==label.textContent)label.textContent=text;
     }
+    if(transferDialog.open)updateTransferTime(now);
     const thread=$('thread');
     for(const notice of root.querySelectorAll('[data-show-after][hidden]')){
       if(now>=Number(notice.dataset.showAfter))notice.hidden=false;
@@ -10385,6 +10423,71 @@ window.kotelWindowReady=(async () => {
       preferredNetworkMode=mode;showNetworkMode(mode);
     });
   }
+  let transferActionError=null,transferRequest='',transferStarted=0;
+  const transferDialog=$('network-transfer-dialog');
+  $('network-transfer-open').addEventListener('click',()=>{
+    updateTransferTime(Date.now());
+    transferDialog.showModal();
+  });
+  function updateTransferTime(now){
+    const node=$('network-transfer-time');
+    const start=Number(node.dataset.start),end=Number(node.dataset.end)||now;
+    node.hidden=!start||end<start;
+    const value=node.hidden?'':tr('Время переноса')+' — '+commandElapsed(start,end);
+    if(node.textContent!==value)node.textContent=value;
+  }
+  // Only copy fixed descriptions and validated protocol fields. A peer can
+  // include arbitrary data in error text, addresses and display names.
+  function transferDiagnostic(transfer,actionError){
+    if(!actionError&&!['failed','uncertain'].includes(transfer?.state))return '';
+    const message=actionError?.text||transfer?.error||'';
+    const lines=[actionError?tr('Ошибка команды переноса сервера'):
+      transfer.state==='failed'?tr('Перенос сервера не выполнен'):tr('Результат переноса не подтверждён')];
+    if(!actionError&&/^xfr-[0-9a-f]{16}$/.test(transfer.id))lines.push(tr('Попытка')+' — '+transfer.id);
+    const when=actionError?.at||transfer?.created_at||transfer?.updated_at;
+    if(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z$/.test(when))
+      lines.push((actionError||!transfer.created_at?tr('Время события'):tr('Начало переноса'))+' — '+when);
+    const stage=[
+      [/запустить локальный сервер|не смог запустить сервер/i,tr('Запуск нового сервера')],
+      [/получить данные сети/i,tr('Получение данных сети')],
+      [/импортировать состояние/i,tr('Импорт данных сети')],
+      [/проверка связи не удалась/i,tr('Проверка связи с новым сервером')],
+      [/не получено подтверждение/i,tr('Подтверждение переноса')],
+      [/локальное переключение/i,tr('Переключение сервера')],
+      [/подключиться к новому серверу/i,tr('Переподключение к серверу')],
+    ].find(([pattern])=>pattern.test(message));
+    if(stage)lines.push(tr('Этап переноса')+' — '+stage[1]);
+    const phase=message.match(/(поиск сетевого адреса|подключение|установка защищённого соединения|отправка запроса|ожидание ответа|получение ответа) \((\d{1,6}) мс\):/);
+    if(phase)lines.push(tr('Сеть')+' — '+tr(phase[1])+' ('+phase[2]+tr(' мс')+')');
+    const reason=[
+      [/не ответил вовремя|timeout|timed out|deadline exceeded/i,tr('Истекло время ожидания ответа')],
+      [/соединение прервалось|unexpected EOF/i,tr('Соединение прервалось')],
+      [/работает другой сервер|не сервер Kotel/,tr('По адресу отвечает другой сервер')],
+      [/не принимает это устройство/,tr('Сервер отклонил устройство')],
+      [/соединение отклонено|connection refused/i,tr('Сервер отклонил соединение')],
+      [/сертификат|certificate/i,tr('Ошибка проверки сертификата')],
+      [/нет доступного сетевого адреса/,tr('Нет доступного сетевого адреса')],
+      [/такого имени компьютера нет/,tr('Не удалось найти компьютер по имени')],
+      [/недоступен|нет сети|network error|failed to fetch/i,tr('Сервер недоступен')],
+      [/пустой снимок/,tr('Получен пустой снимок сети')],
+      [/уже выполняется/,tr('Перенос уже выполняется')],
+    ].find(([pattern])=>pattern.test(message));
+    if(reason||!stage)lines.push(tr('Причина сбоя')+' — '+(reason?.[1]||tr('Причина не определена')));
+    return lines.join('\n');
+  }
+  const transferCopy=$('network-transfer-copy');
+  let transferReport='',copyReset;
+  transferCopy.addEventListener('click',async()=>{
+    const report=transferReport;
+    if(!report)return;
+    let result;
+    try{await navigator.clipboard.writeText(report);result=tr('Скопировано');}
+    catch(_){result=tr('Не удалось скопировать');}
+    if(report!==transferReport)return;
+    clearTimeout(copyReset);
+    transferCopy.textContent=result;
+    copyReset=setTimeout(()=>transferCopy.textContent=tr('Скопировать диагностику'),2000);
+  });
   function renderServer(){
     renderPermissions();renderAutoUpdate();watchUpdateBoard();
     if(!server)return;renderTeamSettings();const h=server.host,m=server.member;
@@ -10406,22 +10509,51 @@ window.kotelWindowReady=(async () => {
     // A used or expired invitation is spent: the server no longer lists it.
     if(invitation&&!invitation.paired&&(!h.running||!(h.open_invitations||[]).includes(invitation.id)))hideInvitation();
     const transfer=server.transfer||null;
+    if(transferActionError&&(transferActionError.id!==transfer?.id||transferActionError.state!==transfer?.state))transferActionError=null;
+    const transferSending=serverBusy&&transferRequest==='server-transfer';
+    $('device-menu')?.querySelectorAll('[data-network-transfer]').forEach(item=>item.disabled=transferLocked());
     const transferBox=$('network-transfer-box'),transferText=$('network-transfer-text'),transferCancel=$('network-transfer-cancel');
     if(transferBox&&transferText&&transferCancel){
       const activeTransfer=Boolean(transfer&&transfer.state);
-      transferBox.hidden=!activeTransfer;
-      if(activeTransfer){
-        const target=transfer.target_name||transfer.target_device_id||tr('выбранный компьютер');
+      transferBox.hidden=!activeTransfer&&!transferSending&&!transferActionError;
+      transferCancel.hidden=transferSending||transfer?.state!=='preparing';
+      transferCancel.disabled=serverBusy;
+      const state=transfer?.state;
+      const moving=transferSending||['preparing','copying','redirecting'].includes(state);
+      const clockNode=$('network-transfer-time');
+      clockNode.dataset.start=transferSending?transferStarted:transferActionError?0:Date.parse(transfer?.created_at);
+      clockNode.dataset.end=moving?0:Date.parse(transfer?.updated_at);
+      if(!moving&&!Number(clockNode.dataset.end))clockNode.dataset.start=0;
+      updateTransferTime(Date.now());
+      $('network-transfer-close').textContent=moving?tr('Свернуть'):tr('Закрыть');
+      if(transferBox.hidden&&transferDialog.open)transferDialog.close();
+      const report=transferSending?'':transferDiagnostic(transfer,transferActionError);
+      if(report!==transferReport){
+        transferReport=report;
+        clearTimeout(copyReset);
+        transferCopy.textContent=tr('Скопировать диагностику');
+        transferCopy.hidden=!report;
+      }
+      if(transferActionError)inlineNotice(transferText,transferActionError.text,'bad');
+      else if(transferSending)inlineNotice(transferText,tr('Запускаем перенос сервера…'),'updating');
+      else if(activeTransfer){
+        const target=transfer.target_name||transfer.target||tr('выбранный компьютер');
         let msg='';
         if(transfer.state==='preparing')msg=tr('Подготовка переноса сервера на «')+target+'»…';
         else if(transfer.state==='copying')msg=tr('Передача данных сети на «')+target+'»…';
         else if(transfer.state==='redirecting')msg=tr('Сервер сети перенесён на «')+target+tr('». Компьютеры переподключаются.');
-        else if(transfer.state==='uncertain')msg=tr('Результат переноса сервера на «')+target+tr('» не подтверждён. Автоматического повтора нет — проверьте состояние обоих компьютеров.');
+        else if(transfer.state==='uncertain')msg=tr('Результат переноса сервера на «')+target+tr('» не подтверждён. Автоматического повтора нет — проверьте состояние обоих компьютеров.')+(transfer.error?' '+transfer.error:'');
+        else if(transfer.state==='completed')msg=tr('Сервер сети перенесён на «')+target+'».';
+        else if(transfer.state==='cancelled')msg=tr('Перенос сервера отменён.');
         else if(transfer.state==='failed')msg=tr('Не удалось перенести сервер на «')+target+'».'+(transfer.error?' '+transfer.error:'');
         else msg=transfer.error||transfer.state;
-        inlineNotice(transferText,msg,({failed:'bad',uncertain:'warning',redirecting:'good',preparing:'updating',copying:'updating'})[transfer.state]||'info');
-        transferText.classList.toggle('am-bad',transfer.state==='failed'||transfer.state==='uncertain');
-        transferCancel.hidden=!(transfer.state==='preparing'||transfer.state==='copying');
+        inlineNotice(transferText,msg,({failed:'bad',uncertain:'warning',redirecting:'good',completed:'good',preparing:'updating',copying:'updating'})[transfer.state]||'info');
+      }
+      if(!transferBox.hidden){
+        const summary=transferActionError?tr('Ошибка команды переноса сервера'):
+          !transferSending&&state==='failed'?tr('Перенос сервера не выполнен'):
+          !transferSending&&state==='uncertain'?tr('Результат переноса не подтверждён'):transferText.textContent;
+        inlineNotice($('network-transfer-summary'),summary,transferText.dataset.kind);
       }
     }
     // Devices that joined this server are listed in the sidebar.
@@ -10466,6 +10598,9 @@ window.kotelWindowReady=(async () => {
   }
   async function serverAction(body,section,done){
     if(serverBusy)return null;
+    const transferAction=body.action==='server-transfer'||body.action==='server-transfer-cancel';
+    if(transferAction){transferRequest=body.action;transferActionError=null;}
+    if(body.action==='server-transfer')transferStarted=Date.now();
     serverBusy=true;serverGen++;
     let focused=document.activeElement;
     // Starting and stopping show their result in the status dot only, so the
@@ -10478,10 +10613,12 @@ window.kotelWindowReady=(async () => {
       result=answer.result;
       if(body.action!=='invite')server=result;
       if(body.action==='check'){const m=server.member;note(section,m.reachable?tr('Связь есть, устройство на сервере.'):(m.error||tr('Связи нет.')),!m.reachable,m.reachable);}
-      else note(section,done,false,true);
-    }catch(error){note(section,error.message,true);}
-    finally{
-      serverBusy=false;serverGen++;renderServer();
+      else if(!transferAction)note(section,done,false,true);
+    }catch(error){
+      if(transferAction)transferActionError={text:error.message,at:new Date().toISOString(),id:server?.transfer?.id,state:server?.transfer?.state};
+      else note(section,error.message,true);
+    }finally{
+      transferRequest='';serverBusy=false;serverGen++;renderServer();
       // Start and stop swap places: keep focus on the one now shown.
       if(focused?.getAttribute('aria-hidden')==='true')focused=focused.parentElement.querySelector('[aria-hidden=false]')||focused;
       if(focused?.isConnected&&!focused.hidden&&focused.offsetParent&&focused.getAttribute('aria-hidden')!=='true')focused.focus();

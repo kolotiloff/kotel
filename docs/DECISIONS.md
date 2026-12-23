@@ -2714,3 +2714,23 @@ Accept the full Dust family with the projector marker before or after it, indepe
 ## D-611 — Admit Antigravity 1.6.3 for paired tasks (T-541)
 
 Use the same embedded server flag as in 1.6.1 so the task-specific MCP configuration stays isolated. Retain the explicit version gate for this route and preserve earlier tested launch contracts.
+
+## D-612 — Report server transfer to paired computers (T-542)
+
+Report the current transfer through the authenticated roster. Offer the local paired device as a successor. Switch a loopback-only successor to LAN when the source connection is non-loopback. Keep the existing reachability confirmation before redirecting. Allow cancellation before copying and require intervention after an uncertain result.
+
+## D-613 — Give transfer confirmation time to complete (T-542)
+
+The source checks the new server before acknowledging installation. Bound that check at 15 seconds, allow 30 seconds for the authenticated source response and 35 seconds to receive its headers. The total client request budget is 60 seconds. Keep ordinary broker deadlines, certificate pinning and the no-redirect rule. Log the transfer ID, stage, elapsed time and outcome without request contents or credentials. If the failure report cannot be confirmed, retain the local diagnosis through stale progress reports and do not resubmit.
+
+## D-614 — Route Astra 6.3 tool calls with reasoning through Responses (T-543)
+
+The key host selects Responses before sending the request for Astra 6.3 or Luna with reasoning effort and tools. Keep the requested model on every translated event. Preserve native Responses requests and other Chat Completions routes. Never repeat a rejected call on another endpoint. Relay provider HTTP errors with the original status and a fixed safe message. Keep local assignment denials at 403.
+
+## D-615 — Keep transfer progress separate from the operation (T-544)
+
+Opening or dismissing the progress dialog never starts, cancels or retries a transfer. The roster retains a way to reopen it. Copy only recognized stage and cause descriptions, constrained timing fields and a valid attempt ID. Never copy a peer's raw error or attach an earlier attempt ID to a rejected command.
+
+## D-616 — Distinguish code-mode requests from command results (T-544)
+
+A Codex CLI script can run zero or more operations. Track its model step separately and show confirmed command and file results when received. Keep normal tool matching for other calls. A request by itself never establishes that an edit succeeded. Keep script contents and command output out of progress records.

@@ -6,7 +6,24 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/kolotiloff/agent-messenger/internal/broker"
 )
+
+func TestServerTransferStatus(t *testing.T) {
+	var s serverStatus
+	s.Transfer = &broker.ServerTransfer{
+		ID: "xfr-test", State: "failed", UpdatedAt: "2026-12-01T10:00:00Z",
+		Error: "ожидание ответа (35000 мс)\nтест", Fingerprint: "not-for-display",
+	}
+	var out bytes.Buffer
+	printServerStatus(&out, s)
+	text := out.String()
+	if !strings.Contains(text, "Перенос сервера: failed (xfr-test)") ||
+		!strings.Contains(text, `ожидание ответа (35000 мс)\nтест`) || strings.Contains(text, "not-for-display") {
+		t.Fatal(text)
+	}
+}
 
 func TestPublicIP(t *testing.T) {
 	for addr, want := range map[string]bool{

@@ -277,6 +277,12 @@ func printServerStatus(out io.Writer, s serverStatus) {
 	if h.Error != "" {
 		fmt.Fprintln(out, "Ошибка: "+h.Error)
 	}
+	if tr := s.Transfer; tr != nil {
+		fmt.Fprintf(out, "Перенос сервера: %s (%s), %s\n", tr.State, tr.ID, localTime(tr.UpdatedAt))
+		if tr.Error != "" {
+			fmt.Fprintf(out, "Причина: %q\n", tr.Error)
+		}
+	}
 	if h.Running {
 		if len(h.Addresses) > 0 {
 			fmt.Fprintln(out, "Адреса: "+strings.Join(h.Addresses, ", "))

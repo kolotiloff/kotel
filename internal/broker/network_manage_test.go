@@ -189,13 +189,23 @@ func TestServerTransferPreservesMembershipAndMailbox(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Initiate transfer from A to B.
-	trReply, err := hostA.ManageNetwork(ctx, NetworkManageRequest{
+	// Initiate from a paired computer, as in the Settings roster.
+	trReply, err := peerC.ManageNetwork(ctx, NetworkManageRequest{
 		Action: "server-transfer",
 		Device: idB,
 	})
 	if err != nil || trReply.Transfer == nil || trReply.Transfer.State != transferStatePreparing {
 		t.Fatalf("start transfer failed: %+v, %v", trReply, err)
+	}
+	if tr := peerC.Status().Transfer; tr == nil || tr.ID != trReply.Transfer.ID {
+		t.Fatalf("initiator lost transfer status: %+v", tr)
+	}
+	peerD.ReportPresence(ctx)
+	if tr := peerD.Status().Transfer; tr == nil || tr.State != transferStatePreparing {
+		t.Fatalf("paired peer did not get transfer status: %+v", tr)
+	}
+	if _, err := peerC.ManageNetwork(ctx, NetworkManageRequest{Action: "server-transfer", Device: idB}); err == nil {
+		t.Fatal("duplicate transfer was accepted")
 	}
 
 	// B polls presence, sees transfer targeting it, starts local broker, imports snapshot, and confirms installed.
@@ -204,6 +214,9 @@ func TestServerTransferPreservesMembershipAndMailbox(t *testing.T) {
 	stB := peerB.Status()
 	if !stB.Host.Running || stB.Host.BrokerID != origBrokerID || stB.Host.HostPeer != idB {
 		t.Fatalf("expected B to host origBrokerID=%s as %s, got %+v", origBrokerID, idB, stB.Host)
+	}
+	if stB.Transfer == nil || stB.Transfer.State != transferStateCompleted {
+		t.Fatalf("successor lost completion status: %+v", stB.Transfer)
 	}
 	if stB.Member.Connected {
 		t.Fatal("expected B to drop old member connection after promotion")
@@ -225,6 +238,9 @@ func TestServerTransferPreservesMembershipAndMailbox(t *testing.T) {
 	// Peer C polls presence against A, gets Redirect, verifies B, and switches automatically.
 	peerC.ReportPresence(ctx)
 	stC := peerC.Status()
+	if stC.Transfer == nil || stC.Transfer.State != transferStateCompleted {
+		t.Fatalf("initiator lost completion status on reconnect: %+v", stC.Transfer)
+	}
 	if stC.Member.Address != stB.Host.Addresses[0] || stC.Member.DeviceID != idC {
 		t.Fatalf("expected peerC to redirect to B (%s), got %+v", stB.Host.Addresses[0], stC.Member)
 	}
@@ -258,5 +274,47 @@ func TestServerTransferPreservesMembershipAndMailbox(t *testing.T) {
 	}
 	if !foundD {
 		t.Fatalf("expected offline peer D (%s) to remain registered on B: %+v", idD, stB.Host.Devices)
+	}
+}
+
+func TestServerTransferFailureReachesInitiator(t *testing.T) {
+	ctx := context.Background()
+	host := NewService(ctx, t.TempDir())
+	t.Cleanup(host.Close)
+	if err := host.Enable(ScopeLocal, freeTCPPort(t)); err != nil {
+		t.Fatal(err)
+	}
+	pair := func(name string) *Service {
+		t.Helper()
+		inv, err := host.Invite(host.Status().Host.Addresses[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		svc := NewService(ctx, t.TempDir())
+		t.Cleanup(svc.Close)
+		if err := svc.Connect(ctx, inv.Code, name); err != nil {
+			t.Fatal(err)
+		}
+		svc.SetPresence(func() (Presence, error) { return Presence{Name: name}, nil })
+		return svc
+	}
+	target, initiator := pair("Target"), pair("Initiator")
+	// The listening host deliberately occupies the target's configured port.
+	target.mu.Lock()
+	target.settings.Port = host.Status().Host.Port
+	target.mu.Unlock()
+	targetID := target.Status().Member.DeviceID
+	if _, err := initiator.ManageNetwork(ctx, NetworkManageRequest{Action: "server-transfer", Device: targetID}); err != nil {
+		t.Fatal(err)
+	}
+	target.ReportPresence(ctx)
+	initiator.ReportPresence(ctx)
+	st := initiator.Status()
+	if !st.Member.Connected || st.Transfer == nil || st.Transfer.State != transferStateFailed ||
+		!strings.Contains(st.Transfer.Error, "порт") {
+		t.Fatalf("missing failure on initiator: %+v", st.Transfer)
+	}
+	if target.Status().Host.Running {
+		t.Fatal("failed transfer started a second server")
 	}
 }

@@ -44,6 +44,9 @@ func (s *Service) closeModelClientLocked() {
 func (s *Service) setMemberLocked(next *Connection) {
 	s.closeModelClientLocked()
 	s.member = next
+	s.transferStatus = nil
+	s.transferAttempt = ""
+	s.transferRevision++
 }
 
 type modelConnKey struct{}
