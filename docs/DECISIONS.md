@@ -2684,3 +2684,7 @@ Inspect only bounded text and plain positional arguments. Do not execute code or
 ## D-606 — Check how a multiplier changes between contributions (T-538)
 
 When a small Python edit accumulates an indexed term with a multiplier and passes the negated multiplier in the next position, ask which sign the next term actually receives. Check the first three contributions including any prefilled total. Addition and subtraction can each be correct. Prefer this question over a general tuple-order check. Keep stronger evidence about bindings, missing inputs and invalid initial conditions. Inspect bounded text only and omit identifiers from the question. Use the existing review budget and preserve task restrictions, confirmation conditions and failure reporting. See [signed terms](reports/2026-12-22-t538-signed-terms.md).
+
+## D-607 — Shorten single-file review without dropping focused checks (T-538)
+
+When exactly one file changed, the reply is an unconditional exact acknowledgement and there is no more specific diagnostic, prompt for one bounded review of a boundary case. Keep the two transitions, return shape, nesting, decisive constraint, terminal state and tie question together. Require a concrete counterexample before editing. Preserve command restrictions, verification requests, failure and conditional replies, and the existing step budget. Retain the targeted checks for initial state, zero choices and sign changes. See [compact review](reports/2026-12-22-t538-compact-review.md).

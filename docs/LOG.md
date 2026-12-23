@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-22 — T-538 — Time review after a correct edit (in progress)
+
+Codex ran [same-model experiments](reports/2026-12-22-t538-compact-review.md), checked changing files and repeated independent grading. On matched working drafts Compact reduced median review from 7.35 to 4.96 seconds, preserved all six runs and matched one of four repairs. Keep the existing zero-choice check. In independent runs on two new requests Qwen Code passed 4/4, Kotel, Pi and OpenCode 3/4 each, Codex CLI 0/4. Pi produced correct code in all four but missed one exact acknowledgement. Median wall time was 13.97 seconds for Kotel and 13.28 for Pi. All four Kotel runs used existing focused checks. The independent results cannot establish an effect from Compact. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.
+
 ## 2026-12-22 — T-538 — Check changing signs and owner requests (in progress)
 
 Codex ran [same-model experiments](reports/2026-12-22-t538-signed-terms.md), checked changing files and repeated independent grading. On paired single-file drafts a check for a changing multiplier repaired 5/6 faults versus 1/6 and kept all six working controls unchanged. Median continuation time fell from 6.23 to 3.08 seconds. In the independent series Qwen Code passed 4/4, Kotel 3/4, OpenCode 1/4, Pi and Codex CLI 0/4. One Kotel attempt failed during model discovery. A separate follow-up missed the empty-selection case. Median wall time for Kotel was 23.38 seconds versus 9.95 for Pi. The new check did not trigger in the independent series. General speed and correctness remain open. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.

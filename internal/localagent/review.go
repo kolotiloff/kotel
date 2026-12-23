@@ -295,6 +295,11 @@ func (r *reviewTracker) NeedsVerification() (string, bool) {
 		if strings.HasPrefix(hint, entryReviewPrefix) && r.deliveryHint != conditionalReply {
 			return prefix + "Silently " + request + " only if permitted and available. " + hint + "Check the return shape. Without a concrete mismatch leave the code alone. Otherwise use the smallest edit_file fix. No review summary. " + r.deliveryHint, true
 		}
+		if hint == "" && len(files) == 1 && r.deliveryHint != conditionalReply {
+			return prefix + "Do the checks silently. If commands are forbidden, do not call run_command. Otherwise " + request + " only if permitted and available. " +
+				"Trace a small boundary case across two transitions. Check the return shape and nesting, the strictest condition and the terminal state. Can you postpone a choice on a tie? " +
+				"Without a concrete counterexample leave the file alone. Otherwise verify the smallest edit_file fix. No review summary. " + r.deliveryHint, true
+		}
 		if hint == "" {
 			hint = "Trace a small boundary case across two transitions. Can one item reach the terminal state? Check tie order. Can you postpone an eligible action? "
 		}

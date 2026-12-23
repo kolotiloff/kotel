@@ -331,3 +331,48 @@ func TestReviewZeroCaseWithCompetingOrders(t *testing.T) {
 		}
 	}
 }
+
+func TestReviewCompactExactDelivery(t *testing.T) {
+	for _, tc := range []struct {
+		name, hint                               string
+		additional, conditional, failed, compact bool
+	}{
+		{name: "one file", compact: true},
+		{name: "diagnostic", hint: "Check initial bindings. "},
+		{name: "empty selection", hint: entryReviewPrefix + "Check initial state. "},
+		{name: "two files", additional: true},
+		{name: "conditional", conditional: true},
+		{name: "failed verification", failed: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newReviewTracker(RunOptions{OwnerChat: true}, ProfileForEffort(EffortMedium, 0, 0))
+			r.ObserveTool("write_file", `{"path":"solver.py"}`, ToolOutcome{reviewHint: tc.hint})
+			if tc.additional {
+				r.ObserveTool("write_file", `{"path":"other.py"}`, ToolOutcome{})
+			}
+			if tc.failed {
+				r.ObserveTool("run_command", `{"command":"go test ./..."}`, ToolOutcome{IsError: true, Detail: "local:exec:1"})
+			}
+			r.deliveryHint = r.replyHint("Edit the file. Reply exactly SAVED.", "SAVED")
+			if tc.conditional {
+				r.deliveryHint = conditionalReply
+			}
+			msg, ok := r.NeedsVerification()
+			if !ok || strings.Contains(msg, "strictest condition") != tc.compact {
+				t.Fatal(msg)
+			}
+			if tc.compact && (!strings.Contains(msg, "only if permitted") || !strings.Contains(msg, "counterexample") || !strings.HasSuffix(msg, r.deliveryHint)) {
+				t.Fatal(msg)
+			}
+			if tc.failed && (!strings.Contains(msg, "failed verification") || strings.Contains(msg, "SAVED")) {
+				t.Fatal(msg)
+			}
+			if tc.hint != "" && !strings.Contains(msg, tc.hint) {
+				t.Fatal(msg)
+			}
+			if _, again := r.NeedsVerification(); again {
+				t.Fatal("duplicate verification")
+			}
+		})
+	}
+}
