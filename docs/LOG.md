@@ -2,6 +2,14 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-23 — T-542 — Transfer diagnostics and task labels
+
+Codex added per-stage timing, transfer-specific deadlines, terminal status and tests for stalled or truncated replies and lost failure reports in [PR #432](https://github.com/kolotiloff/kotel/pull/432). Four isolated services on one machine used two public relay endpoints. Normal and delayed transfers preserved queued messages. A blocked response and a disconnect before the snapshot kept the original server active. The task list and archive place the source name before the provider icon. No production network changes.
+
+The Internet fixture completed a snapshot after an injected 11-second preparation delay and a separate handoff with a 9.9-second reverse check. A reverse check beyond 15 seconds left the result uncertain, blocked resubmission and kept peers on the original address. Chromium and WebKit passed the chat, sidebar, archive and roster checks.
+
+`bash scripts/check.sh` passed on macOS. After refining the pre-response disconnect message and adding CLI and lost-report tests, reran formatting, vet and the broker and messenger race suites using a short temporary path for Unix sockets. All passed.
+
 ## 2026-12-23 — T-542 — My Network server transfer
 
 Codex wired transfer state into paired computer status, added transfer to the local roster row, placed status above the roster and guarded duplicate submissions. A successor paired to a network address listens on LAN if previously loopback-only. Existing verification of successor reachability remains required.

@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+**T-542 — Transfer diagnostics and task labels, [PR #432](https://github.com/kolotiloff/kotel/pull/432).** A transfer now has its own time budgets. The source and successor log stages under a common transfer ID. On a headless server use `kotel-server status` for the latest outcome and `journalctl -u agent-messenger -g server_transfer` for timing. No database access is needed. A failure before the source records the successor address does not establish a loopback error. A past timeout without stage data cannot be attributed to one network phase. The isolated Internet test used two public TCP relay endpoints on one physical machine with synthetic data. Direct migration between independent VPS hosts remains unverified. Leave the owner's network untouched. Active and archived task rows now put the model computer before the provider mark.
+
 **T-542 — My Network server transfer.** The computer that starts a transfer now receives the broker outcome. The local roster row offers transfer to this computer when it is a reachable member. Preparation and failures appear above the roster. A non-loopback source makes a default loopback-only successor listen on LAN. The source must still be able to reach the advertised successor. Broker and browser tests cover synthetic networks. The owner VPS was not modified.
 
 **T-541 — Antigravity 1.6.3 compatibility.** The 1.0.49 release blocked this CLI on the paired native agent route. The hotfix admits 1.6.3 using an embedded server for the private task MCP configuration. The paired fixture uses 1.6.3. Live provider acceptance remains open. The rest of the roadmap is paused by the owner.

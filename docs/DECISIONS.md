@@ -2718,3 +2718,7 @@ Use the same embedded server flag as in 1.6.1 so the task-specific MCP configura
 ## D-612 — Report server transfer to paired computers (T-542)
 
 Report the current transfer through the authenticated roster. Offer the local paired device as a successor. Switch a loopback-only successor to LAN when the source connection is non-loopback. Keep the existing reachability confirmation before redirecting. Allow cancellation before copying and require intervention after an uncertain result.
+
+## D-613 — Give transfer confirmation time to complete (T-542)
+
+The source checks the new server before acknowledging installation. Bound that check at 15 seconds, allow 30 seconds for the authenticated source response and 35 seconds to receive its headers. The total client request budget is 60 seconds. Keep ordinary broker deadlines, certificate pinning and the no-redirect rule. Log the transfer ID, stage, elapsed time and outcome without request contents or credentials. If the failure report cannot be confirmed, retain the local diagnosis through stale progress reports and do not resubmit.
