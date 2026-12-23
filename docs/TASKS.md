@@ -9,6 +9,10 @@ How to use it:
 - "Owner" means who has to act: `agent` for any coding agent, `owner` for the project owner (Mac runs, accounts, decisions).
 - Questions that block a task go to [QUESTIONS.md](QUESTIONS.md), with the task marked `blocked: Q-NNN`.
 
+## Release hotfix
+
+- T-541 — Restore paired Antigravity 1.6.3 on personal computers. Real account acceptance remains open.
+
 ## T-332 interface checklist
 
 - [x] Composer controls: measure the gap between Stop and Send, the inset from the right edge, and the icon and button sizes. Compare their hover and focus fills with the shared controls.

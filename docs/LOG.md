@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-23 — T-541 — Antigravity 1.6.3
+
+Codex added the installed CLI version to the personal paired route and carried forward embedded server isolation. The installed binary advertises the required flag. The paired fixture checks it and exercises project tools and final delivery.
+
 ## 2026-12-22 — T-461, T-519 and T-537–539 — Integration (in progress)
 
 Codex integrated #424 through #427 on `integration/t-461-t-519-t-537-t-538-t-539`, preserving both sides of the documentation overlaps. GitHub reported unavailable hosted Mac capacity before either check started. See the [combined verification](reports/2026-12-22-t461-candidate-audit.md#integrated-candidate) for build and update tests. The owner will test microphones. No release.
