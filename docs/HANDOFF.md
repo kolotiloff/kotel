@@ -8,6 +8,8 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
+**T-541 — Antigravity 1.6.3 compatibility.** The 1.0.49 release blocked this CLI on the paired native agent route. The hotfix admits 1.6.3 using an embedded server for the private task MCP configuration. The paired fixture uses 1.6.3. Live provider acceptance remains open. The rest of the roadmap is paused by the owner.
+
 **Integration — T-461, T-519 and T-537–539.** Work on `integration/t-461-t-519-t-537-t-538-t-539` from 1.0.48. The [combined verification](reports/2026-12-22-t461-candidate-audit.md#integrated-candidate) covers #424, #425, #426 and #427 together at `935b9ef7`. All four source heads are ancestors. The owner will test physical microphones. Keep Harness experiments paused. No release, installation over the existing app or change to main. Check the integration PR for hosted results. A cancelled Mac job without a runner requires checking the GitHub annotation before attributing a failure to the application.
 
 **Earlier T-461 and T-519 acceptance.** Dust returned matching programs for a real coffee photograph, with material errors. The model was unloaded. The exact projector file is unconfirmed. Whisper Small passed virtual input on Windows and Linux after Tiny missed words. See the [recognition report](reports/2026-12-22-t461-desktop-dictation.md#recognition-quality).

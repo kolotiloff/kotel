@@ -2710,3 +2710,7 @@ Keep macOS on its native bridge. On Windows and Linux use a single recorder in t
 ## D-610 — Dust companion files (T-519)
 
 Accept the full Dust family with the projector marker before or after it, independent of case. Prefer the original BF16 and Q8_0 names. Keep explicit launch options and exclude empty files and symlinks. Interpret the returned program only as data. See [Dust photo input](reports/2026-12-22-t519-dust-photos.md).
+
+## D-611 — Admit Antigravity 1.6.3 for paired tasks (T-541)
+
+Use the same embedded server flag as in 1.6.1 so the task-specific MCP configuration stays isolated. Retain the explicit version gate for this route and preserve earlier tested launch contracts.
