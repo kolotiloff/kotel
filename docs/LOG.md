@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-22 — T-461, T-519 and T-537–539 — Integration (in progress)
+
+Codex integrated #424 through #427 on `integration/t-461-t-519-t-537-t-538-t-539`, preserving both sides of the documentation overlaps. GitHub reported unavailable hosted Mac capacity before either check started. See the [combined verification](reports/2026-12-22-t461-candidate-audit.md#integrated-candidate) for build and update tests. The owner will test microphones. No release.
+
 ## 2026-12-22 — T-461 — Russian voice control (in progress)
 
 Codex reproduced the Tiny recognition error outside the window. Small recognized the same local recording correctly. [#427](https://github.com/kolotiloff/kotel/pull/427) now tests Small with a one-second device lead-in and unchanged word checks. The combined local candidate passed the full macOS race suite on Go 1.25.0 and 1.27.5. No change to user model selection.
