@@ -39,7 +39,7 @@ func TestDesktopDictationAcceptance(t *testing.T) {
 	voice.Action("download", id)
 	manager := dictation.New(ctx, root, bundle.Prepare(root))
 	defer manager.Close()
-	if err := manager.Action("download", "whisper-tiny", ""); err != nil {
+	if err := manager.Action("download", "whisper-small", ""); err != nil {
 		t.Fatal(err)
 	}
 	for {
@@ -72,7 +72,7 @@ func TestDesktopDictationAcceptance(t *testing.T) {
 	// download anything during either recording.
 	offline := dictation.New(ctx, root, bundle.Prepare(root))
 	defer offline.Close()
-	if !offline.State().Ready {
+	if state := offline.State(); !state.Ready || state.Selected != "whisper-small" {
 		t.Fatal("model selection did not persist")
 	}
 	server := httptest.NewUnstartedServer(nil)

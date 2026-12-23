@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-22 — T-461 — Russian voice control (in progress)
+
+Codex reproduced the Tiny recognition error outside the window. Small recognized the same local recording correctly. [#427](https://github.com/kolotiloff/kotel/pull/427) now tests Small with a one-second device lead-in and unchanged word checks. The combined local candidate passed the full macOS race suite on Go 1.25.0 and 1.27.5. No change to user model selection.
+
 ## 2026-12-22 — T-461 and T-519 — Desktop acceptance and audit (in progress)
 
 Codex checked an uncaptioned photograph through Dust and the direct route, added an opt-in file-backed Russian dictation test to [#427](https://github.com/kolotiloff/kotel/pull/427) and audited the pending product changes together in an isolated worktree. See the [candidate audit](reports/2026-12-22-t461-candidate-audit.md). No publication or installation.

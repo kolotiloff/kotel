@@ -9,12 +9,23 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
   const [origin,source]=process.argv.slice(2);
   const wav=fs.readFileSync(source);
   assert.equal(wav.toString('ascii',0,4),'RIFF');
-  const duration=(wav.length-44)/wav.readUInt32LE(28);
+  // The test synthesizer emits mono PCM16 with a 44-byte header. The
+  // virtual device starts before the worklet. Allow time to click and
+  // start speaking, just as a person would after seeing the meter.
+  assert.equal(wav.toString('ascii',36,40),'data');
+  assert.equal(wav.readUInt32LE(40),wav.length-44);
+  const bytesPerSecond=wav.readUInt32LE(28);
+  const duration=(wav.length-44)/bytesPerSecond;
   assert(duration>1&&duration<12);
+  const capture=Buffer.concat([wav.subarray(0,44),Buffer.alloc(bytesPerSecond),wav.subarray(44)]);
+  capture.writeUInt32LE(capture.length-8,4);
+  capture.writeUInt32LE(capture.length-44,40);
+  const inputPath=source+'.capture.wav';
+  fs.writeFileSync(inputPath,capture,{flag:'wx',mode:0o600});
   const browser=await chromium.launch({
     channel:process.platform==='win32'?'msedge':undefined,
     args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream',
-      '--use-file-for-fake-audio-capture='+source+'%noloop']
+      '--use-file-for-fake-audio-capture='+inputPath+'%noloop']
   });
   try {
     const page=await browser.newPage({locale:'ru-RU',viewport:{width:1200,height:800}});
@@ -51,7 +62,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
     await mic.click();
     await recording.waitFor();
     // Give the file-backed device time to play the sentence.
-    await page.waitForTimeout(Math.ceil(duration*1000)+400);
+    await page.waitForTimeout(Math.ceil((duration+1)*1000)+400);
     if(await recording.isVisible())await mic.click();
     const response=await result;
     assert.equal(response.status(),200);

@@ -3,7 +3,7 @@
 ## Resume here
 
 - **Current stage** — [9. Desktop dictation](#9-desktop-dictation) and [7. Dust photo generation](#7-dust-photo-generation). Stage 1 is complete. Stage 2 is paused on `fix/t-538-harness-review` at 1.0.48 plus draft [#425](https://github.com/kolotiloff/kotel/pull/425). Keep [#424](https://github.com/kolotiloff/kotel/pull/424) separate until integration.
-- **Next action** — Review the [candidate audit](reports/2026-12-22-t461-candidate-audit.md) and reconcile #424 and #426 before integration. Check the opt-in Russian dictation jobs in [#427](https://github.com/kolotiloff/kotel/pull/427). Physical microphones, real permission prompts, the exact Dust projector file and a signed combined upgrade remain open. No release authorized.
+- **Next action** — Review the [candidate audit](reports/2026-12-22-t461-candidate-audit.md) and reconcile #424 and #426 before integration. Whisper Tiny missed a required word on both native runners. Check the subsequent Small results in [#427](https://github.com/kolotiloff/kotel/pull/427) against the [same criteria](reports/2026-12-22-t461-desktop-dictation.md#recognition-quality). Physical microphones, real permission prompts, the exact Dust projector file and a signed combined upgrade remain open. No release authorized.
 - **Deferred checks** — Physical timeouts, preservation of working fallback branches, stage 2 speed on difficult drafts, conditional delivery and reliable state correction, supervised Windows edits, paired traffic under load and sustained idle recovery checks remain open. Muse stays at planning. No release or paid API experiments.
 - **Last reconciled** — 22 December 2026 against [1.0.48, build 349](https://github.com/kolotiloff/kotel/releases/tag/v1.0.48).
 
