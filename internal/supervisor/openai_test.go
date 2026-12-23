@@ -123,7 +123,7 @@ func TestOpenAIService(t *testing.T) {
 }
 
 func TestOpenAIRejectsRedirectsAndMasksErrorBodies(t *testing.T) {
-	for _, code := range []int{307, 401, 429, 500} {
+	for _, code := range []int{307, 400, 401, 403, 404, 429, 500} {
 		calls := 0
 		api := openAIService{transport: openAITransport(func(r *http.Request) (*http.Response, error) {
 			calls++
@@ -133,7 +133,11 @@ func TestOpenAIRejectsRedirectsAndMasksErrorBodies(t *testing.T) {
 			return &http.Response{StatusCode: code, Header: http.Header{"Location": []string{"https://example.invalid/redirect"}}, Body: io.NopCloser(strings.NewReader("private error body"))}, nil
 		})}
 		_, err := api.models(t.Context(), "sk-fiction")
-		if err == nil || calls != 1 || strings.Contains(err.Error(), "private") {
+		want := code
+		if code == 307 {
+			want = http.StatusBadGateway
+		}
+		if err == nil || openAIStatus(err) != want || calls != 1 || strings.Contains(err.Error(), "private") {
 			t.Fatal(code, calls, err)
 		}
 	}
@@ -170,6 +174,9 @@ func TestOpenAIPairedHarness(t *testing.T) {
 				return nil, io.ErrUnexpectedEOF
 			}
 			last := req.Messages[len(req.Messages)-1]
+			if last.Content == "reject-test" {
+				return &http.Response{StatusCode: http.StatusBadRequest, Body: io.NopCloser(strings.NewReader("private error body"))}, nil
+			}
 			mime = "text/event-stream"
 			switch last.Role {
 			case "user":
@@ -249,6 +256,16 @@ func TestOpenAIPairedHarness(t *testing.T) {
 	must(err)
 	if !result.Completed || result.FinalText != "paired answer" {
 		t.Fatal(result.Failure, result.FinalText)
+	}
+	// The payer must not turn a provider's request error into a permission denial.
+	client := localagent.NewOpenAIClient(snap.Endpoint)
+	_, reject := client.StreamChat(ctx, localagent.ChatRequest{
+		Model: "gpt-6.2-sol", ReasoningEffort: "medium",
+		Messages: []localagent.Message{{Role: "user", Content: "reject-test"}},
+		Tools:    []localagent.ToolDef{{Type: "function", Function: localagent.ToolFunctionDef{Name: "read_file", Parameters: json.RawMessage(`{"type":"object"}`)}}},
+	}, localagent.StreamCallbacks{})
+	if reject == nil || !strings.Contains(reject.Error(), "returned 400") || strings.Contains(reject.Error(), "private") {
+		t.Fatal("paired status or error masking", reject)
 	}
 	// Select the host's key from the project end of the network.
 	// The host must verify the actual running project before every turn.
