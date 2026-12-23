@@ -453,7 +453,14 @@ func (s *Service) ReportPresence(ctx context.Context) {
 	transfer := resp.Transfer
 	redirect := resp.Redirect
 	if transfer != nil && s.transferRevision == transferRevision {
-		s.transferStatus = transfer
+		// If the failure report was lost, an older stage on the source
+		// cannot establish the outcome of the local attempt.
+		keepFailure := s.transferStatus != nil && s.transferStatus.ID == transfer.ID &&
+			s.transferStatus.State == transferStateUncertain &&
+			(transfer.State == transferStatePreparing || transfer.State == transferStateCopying)
+		if !keepFailure {
+			s.transferStatus = transfer
+		}
 	}
 	acceptTransfer := transfer != nil && transfer.State == transferStatePreparing &&
 		transfer.Target == s.member.DeviceID && s.transferAttempt != transfer.ID &&

@@ -14,6 +14,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"regexp"
 	"runtime"
 	"strings"
@@ -153,6 +154,9 @@ func call(ctx context.Context, client *http.Client, method, address, path, key s
 		if errors.Is(err, ErrUntrusted) {
 			return 0, ErrUntrusted
 		}
+		if path == networkTransferPath && (errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)) {
+			return 0, errors.New("соединение с сервером прервалось до начала ответа")
+		}
 		return 0, fmt.Errorf("сервер %s недоступен: %w", address, unwrapNet(err))
 	}
 	defer resp.Body.Close()
@@ -162,6 +166,17 @@ func call(ctx context.Context, client *http.Client, method, address, path, key s
 	if out != nil && resp.StatusCode == http.StatusOK {
 		body := &io.LimitedReader{R: resp.Body, N: maxResponse}
 		if err := json.NewDecoder(body).Decode(out); err != nil {
+			if path == networkTransferPath {
+				if body.N == 0 {
+					return resp.StatusCode, errors.New("данные переноса превышают допустимый размер ответа")
+				}
+				if errors.Is(err, context.DeadlineExceeded) || os.IsTimeout(err) {
+					return resp.StatusCode, errors.New("время получения данных переноса истекло")
+				}
+				if errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) {
+					return resp.StatusCode, errors.New("соединение прервалось до получения всех данных переноса")
+				}
+			}
 			// Only a lost presence reply permits a separate read-only check.
 			// Invalid JSON and reaching our own size limit remain protocol errors.
 			if path == "/v1/presence" && body.N > 0 && lostPresenceReply(err) {
@@ -257,7 +272,10 @@ func Register(ctx context.Context, inv Invitation, name string) (Connection, err
 
 // Check asks the broker whether this device is still a member.
 func Check(ctx context.Context, c Connection) (PingResult, error) {
-	client := pinnedClient(c.Fingerprint)
+	return checkWithClient(ctx, c, pinnedClient(c.Fingerprint))
+}
+
+func checkWithClient(ctx context.Context, c Connection, client *http.Client) (PingResult, error) {
 	if err := identify(ctx, client, c.Address, c.BrokerID); err != nil {
 		return PingResult{}, err
 	}
