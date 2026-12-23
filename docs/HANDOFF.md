@@ -8,7 +8,7 @@ The owner asked the agent to finish the program without them ("доделай б
 
 ## Current state
 
-**Integration — T-461, T-519 and T-537–539.** Work on `integration/t-461-t-519-t-537-t-538-t-539` from 1.0.48. The [combined verification](reports/2026-12-22-t461-candidate-audit.md#integrated-candidate) covers #424, #425, #426 and #427 together at `935b9ef7`. All four source heads are ancestors. The owner will test physical microphones. Keep Harness experiments paused. No release, installation over the existing app or change to main. Check the integration PR for hosted results. A cancelled Mac job without a runner requires checking the GitHub annotation before attributing a failure to the application.
+**T-540 — Published [1.0.49, build 350](https://github.com/kolotiloff/kotel/releases/tag/v1.0.49).** [#428](https://github.com/kolotiloff/kotel/pull/428) integrated T-461, T-519 and T-537–539. See the [release record](reports/2026-12-23-t540-release.md) for the exact revision, workflow, hashes and upgrade checks. The owner will update the Mac and Windows installations and test the Windows microphone. Physical Linux microphone acceptance also remains open. Await the owner's feedback before resuming the roadmap.
 
 **Earlier T-461 and T-519 acceptance.** Dust returned matching programs for a real coffee photograph, with material errors. The model was unloaded. The exact projector file is unconfirmed. Whisper Small passed virtual input on Windows and Linux after Tiny missed words. See the [recognition report](reports/2026-12-22-t461-desktop-dictation.md#recognition-quality).
 

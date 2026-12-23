@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-23 — T-540 — Kotel 1.0.49
+
+Codex merged #428 on owner approval and released build 350 from `0bb95cc8b0273a2cf3884364c0c106862bd462d6`. [Release Kotel](https://github.com/kolotiloff/kotel/actions/runs/51157921839) tested upgrades from 1.0.48 on all five targets. See the [release record](reports/2026-12-23-t540-release.md) for the public channel, hashes and remaining device checks.
+
 ## 2026-12-22 — T-461, T-519 and T-537–539 — Integration (in progress)
 
 Codex integrated #424 through #427 on `integration/t-461-t-519-t-537-t-538-t-539`, preserving both sides of the documentation overlaps. GitHub reported unavailable hosted Mac capacity before either check started. See the [combined verification](reports/2026-12-22-t461-candidate-audit.md#integrated-candidate) for build and update tests. The owner will test microphones. No release.

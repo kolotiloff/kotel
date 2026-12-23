@@ -45,7 +45,7 @@ These checks cover the browser preview. Acceptance in the installed window remai
 
 ## Now
 
-Integrated test branch for T-461, T-519 and T-537–539 — `integration/t-461-t-519-t-537-t-538-t-539`. See [combined verification](reports/2026-12-22-t461-candidate-audit.md#integrated-candidate). No release authorized.
+T-540 published T-461, T-519 and T-537–539 together in [1.0.49, build 350](https://github.com/kolotiloff/kotel/releases/tag/v1.0.49). See the [release record](reports/2026-12-23-t540-release.md). Device checks and the paused research tasks remain separate.
 
 Order set by the owner (2026-11-08): design first (T-061 agent cards and settings, T-062 Windows window without the title bar), then T-068 token statistics, T-069 Linux window, T-059 language, T-047 shared task list, T-052 short invitation, T-053 Windows installation, T-057 remote log, T-049 coordinator wishlist.
 
@@ -542,6 +542,8 @@ Order of the task model (D-021), following the review's first slice ([RETHINK_RE
 | T-036 | Standalone broker for a VPS and its setup wizard. Optional (D-040): only for computers in different networks. | agent + owner | Released in 0.77 (D-138): one-command installer `install-server.sh` (systemd service, internet scope, invitation printed), `messenger server run/enable/invite/status/disable/revoke`; the server computer is labelled «сервер» in the window and `server: true` in `list_agents`. Checked in a Linux container with a stand-in systemd; on 2026-11-15 the owner installed it on a new Debian VPS and joined all 5 computers over the internet. |
 
 ## Done
+- T-540 — [1.0.49, build 350](https://github.com/kolotiloff/kotel/releases/tag/v1.0.49). All five signed upgrade paths checked. See the [release record](reports/2026-12-23-t540-release.md).
+
 - T-523 — Documented the [ten-stage roadmap](ROADMAP.md) in `docs/t-523-roadmap`. Each stage includes a standalone assignment, evidence, checks and an exit condition.
 
 - T-517 — Isolated task fixture preparation. Both hosted Linux core suites finished within budget on e8f4743. All ten checks passed. [339](reports/2026-12-16-t510-streams.md#private-339-acceptance).

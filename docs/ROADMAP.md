@@ -2,10 +2,10 @@
 
 ## Resume here
 
-- **Current stage** — [combined verification](reports/2026-12-22-t461-candidate-audit.md#integrated-candidate) on `integration/t-461-t-519-t-537-t-538-t-539`. The [dictation](#9-desktop-dictation), [Dust](#7-dust-photo-generation), frozen Harness, API telemetry and archive changes are together at `935b9ef7`.
-- **Next action** — Check hosted results on the integration PR. The owner handles physical microphone acceptance. Keep the remaining roadmap paused. No release authorized.
+- **Current stage** — Stage 10, [1.0.49, build 350](https://github.com/kolotiloff/kotel/releases/tag/v1.0.49) published. See the [release record](reports/2026-12-23-t540-release.md) for signed upgrade and channel verification.
+- **Next action** — The owner will install the update and try the Windows microphone. Await feedback. Physical Linux recording, desktop checks and the final VCS follow-up remain open.
 - **Deferred checks** — Physical timeouts, preservation of working fallback branches, stage 2 speed on difficult drafts, conditional delivery and reliable state correction, supervised Windows edits, paired traffic under load and sustained idle recovery checks remain open. Muse stays at planning. No release or paid API experiments.
-- **Last reconciled** — 22 December 2026 against [1.0.48, build 349](https://github.com/kolotiloff/kotel/releases/tag/v1.0.48).
+- **Last reconciled** — 23 December 2026 against [1.0.49, build 350](https://github.com/kolotiloff/kotel/releases/tag/v1.0.49).
 
 ## Start any stage
 
@@ -260,8 +260,8 @@ Open checks | exact next action, required hardware or permission
 
 - [x] Compare the candidate with the latest published tag. Review adapter boundaries, duplication, task and process ownership, permissions, network recovery and idle resource use. Score each area out of ten with evidence and the remaining risk.
 - [ ] Check visible Kotel and NInfer names on new and upgraded profiles. Preserve existing registrations, shortcuts, configuration and migration compatibility. Verify light and dark themes, narrow windows, history and progress.
-- [ ] Run `bash scripts/check.sh`, `bash scripts/check-builds.sh` and `bash scripts/check-window.sh`. Check the hosted results for the exact candidate. Verify profile preservation, recovery and the signed upgrade paths on disposable targets.
-- [ ] With release approval, verify the exact revision, version and build, review the signed draft, publish the tested assets and check all five public manifests. Record the tag, build, workflow and remaining live acceptance. Without approval, stop at a reviewable candidate.
+- [x] Run `bash scripts/check.sh`, `bash scripts/check-builds.sh` and `bash scripts/check-window.sh`. Check the hosted results for the exact candidate. Verify profile preservation, recovery and the signed upgrade paths on disposable targets.
+- [x] With release approval, verify the exact revision, version and build, review the signed draft, publish the tested assets and check all five public manifests. Record the tag, build, workflow and remaining live acceptance. Without approval, stop at a reviewable candidate.
 - [ ] Last, revisit [Plastic VCS discovery](reports/2026-12-14-t493-multistep.md#plastic-vcs-follow-up-t-495) on Mac and Windows. Compare a read-only direct query with the same request through the harnesses, using matching working directories and profiles. Record any remaining issue separately.
 
 **Done when** the audit identifies every included change and verified target, release status is explicit and the final VCS check has a recorded result. Mark publication complete only after the public update channel identifies the tested candidate.
