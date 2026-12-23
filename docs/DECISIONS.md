@@ -2571,6 +2571,12 @@ Keep the existing evidence for failed and interrupted commands. On success, list
 
 An upstream read error after response headers must terminate the stream as incomplete. Use the same behavior on the broker, team relay and loopback route. Stop reading an idle HTTP upload after its only caller disconnects and release the stream slot. A closed connection gives no permission to replay the request. See [stream interruption tests](reports/2026-12-20-t538-queues.md#stream-interruption-after-dispatch).
 
+## D-580 — Keep open owner conversations available across paired computers (T-539)
+
+Revise D-397 so the seven-day cutoff excludes open owner conversations from its scope. Keep the 50-card publication limit and give live work first priority. Continue to require the originating computer's published edit revision, matching completion time and confirmed result. A saved transcript alone grants no edit permission.
+
+An authenticated retained status includes the archive and open flags at the task revision. Older senders can omit them. For those senders, an archived history entry can clear a stale open flag only for the same project, task, creation time, terminal state and finish time. A revisioned archive status takes precedence over history pages and transcript replays.
+
 ## D-581 — Keep Go test discovery out of review credit (T-538)
 
 Extend D-578 to quoted flags, double dashes and the generated test binary's list flag. A forwarded argument after `-args` can still list tests. A literal `--` ends option parsing. An empty list filter and a disabled print-only flag allow execution. Keep this a bounded hint and preserve failure tracking. [Control module and comparison](reports/2026-12-20-t538-review.md#forwarded-test-flags).

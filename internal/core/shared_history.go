@@ -265,6 +265,21 @@ func (s *Store) RecordSharedHistory(broker, self, peer string, q SharedHistoryQu
  WHERE checked<0 AND project=excluded.project`, broker, peer, t.ID, q.Project, p.Name, string(raw)); err != nil {
 				return err
 			}
+			// Legacy access checks report the finish but omit archive state.
+			// Repair only the same finished turn, without replacing a richer
+			// saved card or overriding a revisioned archive status.
+			if t.Archived && t.FinishedAt != "" {
+				saved, err := retainedChat(tx, broker, peer, t.ID)
+				if err != nil {
+					return err
+				}
+				if !saved.ArchiveKnown && saved.KeepOpen && saved.Project == q.Project && saved.State == t.State && saved.FinishedAt == t.FinishedAt && saved.CreatedAt == t.CreatedAt {
+					saved.KeepOpen, saved.Archived = false, true
+					if err := saveRetainedStatus(tx, broker, peer, saved, true); err != nil {
+						return err
+					}
+				}
+			}
 			out.Tasks = append(out.Tasks, t)
 		}
 		return nil

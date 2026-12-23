@@ -170,6 +170,10 @@ Codex reproduced four missed reminders across initial and repeated writes, retai
 
 Codex started the private Mac trials with Windows inference on [#425](https://github.com/kolotiloff/kotel/pull/425) after the owner finished. All ten hosted checks passed on `416dfec4`. [The first file diagnostics](reports/2026-12-20-t538-review.md) reproduced two review misses. The first 68 trials are graded. All eight delivered meshes re-imported, but every second level had local folds. Kotel delivered 3/5. The 60-step run completed. The reduced-context run repaired the files but timed out. Five focused race runs covered discovery, summary truncation and lost review counters. Preserve the running queue and all failed slots.
 
+## 2026-12-21 — T-539 — Archive old personal network tasks
+
+Codex removed the age cutoff for open owner conversations and propagated archive state through retained checks. Matched six stale entries to their archived source records and reconciled just those summaries through the new history reader. Verified zero open duplicates and six readable archive cards. The full race suite and cross-builds passed. Focused race tests covered paired edits and executor mirrors. Chromium and WebKit passed the bulk action, metadata, shared chat and archive checks. No release.
+
 ## 2026-12-20 — T-538 — Review and night trials (in progress)
 
 Codex prepared the [five-harness comparison](reports/2026-12-20-t538-review.md) and added focused edit feedback. Parallel checks recovered 12/12 synthetic control frames under load and verified 14 benchmark records after reopening. The full project check, four cross-compile targets, all 52 browser scenarios and three isolated Mac guard trials passed. Keep release work paused.
