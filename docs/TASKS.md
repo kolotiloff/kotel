@@ -11,7 +11,7 @@ How to use it:
 
 ## Release hotfix
 
-- T-541 — Restore paired Antigravity 1.6.3 on personal computers. Real account acceptance remains open.
+- T-541 — Published paired Antigravity 1.6.3 compatibility in [1.0.50, build 351](https://github.com/kolotiloff/kotel/releases/tag/v1.0.50). Real account acceptance remains open.
 
 ## T-332 interface checklist
 

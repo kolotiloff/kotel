@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-23 — T-541 — Publication
+
+Codex published [1.0.50, build 351](https://github.com/kolotiloff/kotel/releases/tag/v1.0.50) from `51f80c3b159331ef40bd59fde24aa290bd70d73d`. GitHub cancelled the signing job before allocation three times. [Release Kotel](https://github.com/kolotiloff/kotel/actions/runs/51283754904/attempts/4) signed and verified upgrades on all five platforms. Public manifest signatures and asset digests matched the draft. An isolated Mac update preserved the queue and settings. The owner will run the live provider check.
+
 ## 2026-12-23 — T-541 — Antigravity 1.6.3
 
 Codex added the installed CLI version to the personal paired route and carried forward embedded server isolation. The installed binary advertises the required flag. The paired fixture checks it and exercises project tools and final delivery.
