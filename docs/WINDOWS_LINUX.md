@@ -22,7 +22,7 @@ On Windows, starting the program without arguments (a double click) runs `messen
 
 In a packaged build open Dictation and download a Whisper model. Use the microphone or Ctrl+Shift+D with the cursor in a message. Stop to insert text, or press Escape to discard the recording. Recognition works offline after setup. Linux needs WebKitGTK with MediaStream support and GStreamer audio capture. See [desktop dictation](reports/2026-12-22-t461-desktop-dictation.md).
 
-The distribution builds a native whisper-cli on each target with `scripts/build-whisper-desktop.sh TARGET FRESH_DIRECTORY`. The output contains the executable and license. The package job collects each output under `$KOTEL_RECOGNIZERS/whisper-TARGET` for `scripts/package-others.sh`. With this variable set a missing payload fails packaging. A plain Go development build without bundled weights or a recognizer reports dictation unavailable.
+The distribution builds a native whisper-cli on each target with `scripts/build-whisper-desktop.sh TARGET FRESH_DIRECTORY`. Windows ARM64 needs the ClangCL toolset for the pinned ggml CPU backend. Windows x64 uses the default compiler. The output contains the executable and license. The package job collects each output under `$KOTEL_RECOGNIZERS/whisper-TARGET` for `scripts/package-others.sh`. With this variable set a missing payload fails packaging. A plain Go development build without bundled weights or a recognizer reports dictation unavailable.
 
 ## Process control on Windows (D-043)
 

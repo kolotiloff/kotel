@@ -12,9 +12,13 @@ git -C "$work/source" checkout --quiet --detach "$revision"
 options=()
 case "$target" in
   windows-amd64|windows-arm64)
-    arch=x64
-    [[ "$target" != windows-arm64 ]] || arch=ARM64
-    options=(-A "$arch" -DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded)
+    # The pinned ggml CPU backend rejects the MSVC compiler on ARM.
+    if [[ "$target" == windows-arm64 ]]; then
+      options=(-A ARM64 -T ClangCL)
+    else
+      options=(-A x64)
+    fi
+    options+=(-DCMAKE_POLICY_DEFAULT_CMP0091=NEW -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded)
     program=bin/Release/whisper-cli.exe ;;
   linux-amd64|linux-arm64)
     options=(-DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc")

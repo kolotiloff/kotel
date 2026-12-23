@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-22 — T-461 — Windows ARM64 recognizer build (in progress)
+
+Codex traced the Windows ARM64 configuration failure in [#427](https://github.com/kolotiloff/kotel/pull/427) to the pinned ggml compiler check and selected ClangCL on that target. Shell syntax and simulated argument and staging checks passed for all four targets. Check native builds and packages before device acceptance. See the [dictation report](reports/2026-12-22-t461-desktop-dictation.md#native-build-checks).
+
 ## 2026-12-22 — T-461 and T-519 — Desktop voice input and photo generation (in progress)
 
 Windows and Linux [desktop dictation](reports/2026-12-22-t461-desktop-dictation.md) uses the existing settings and composer with local Whisper. Chromium and WebKit inserted a synthesized Russian sentence through the real local recognizer on macOS. Paired [Dust photo input](reports/2026-12-22-t519-dust-photos.md) passed for one and four rendered views on a Windows model host. Both image sets produced the same Sand3D as direct requests. No generated code was executed. Check packaged native recognition with real Windows and Linux microphones, including denial, offline operation and cancellation. Confirm the projector file on the model host when available. Keep Harness and the remaining roadmap paused until after the next update. No release authorized.

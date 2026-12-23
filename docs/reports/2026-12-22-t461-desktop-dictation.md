@@ -16,6 +16,12 @@ The package embeds a pinned CPU build of whisper-cli and its license in the sing
 - Test packaging with distinct placeholder payloads verified that each of the Windows and Linux x64 and ARM64 update archives contains one program with the matching payload and license. These are packaging tests only.
 - The first full run timed out in the existing five-second coordinator version check under parallel load. That check passed five isolated race runs. The complete macOS race suite passed on repetition with four concurrent packages and unchanged test deadlines. Module verification, vet and compile-only checks of binaries and tests passed for macOS arm64 and amd64, Linux amd64 and Windows amd64. Picture attachments, composer commands and task pane tests passed on Chromium and WebKit.
 
+## Native build checks
+
+[Initial checks](https://github.com/kolotiloff/kotel/actions/runs/51079455397) on `8a8c2296` built and started the recognizer on both Linux architectures and Windows x64. On Windows ARM64 the pinned ggml CPU backend rejected the default MSVC compiler during configuration. This blocked packaging. The macOS Go 1.25 job was cancelled without a recorded step. The other Go jobs and the window checks passed.
+
+Select the ClangCL toolset only on Windows ARM64. Keep the existing architecture and static runtime settings. A local shell syntax check and a simulated CMake invocation for all four targets verified argument selection and executable staging. The full macOS checks passed with four concurrent packages after the toolset change. The Windows ARM64 build and downstream package checks still need the native runners.
+
 ## Native acceptance still required
 
 The host for these checks was macOS. No physical Windows or Linux microphone was accessed. Verify the four native CPU builds and the packaged executables. On each desktop test permission denial, a missing input, download cancellation, installation, model selection, test playback and Russian dictation in both a new draft and a reply. Repeat offline. Check cancellation while recording and during inference, then switch tasks mid-recording. Verify no draft was sent and the device is available to other applications. On Linux check WebKitGTK media support and GStreamer capture plugins. No release was made.

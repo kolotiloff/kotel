@@ -243,7 +243,8 @@ Open checks | exact next action, required hardware or permission
 - [x] Trace microphone capabilities and permissions on both systems. Implement recording, stop and cancel through the desktop integration and local recognition through the backend. Keep audio local.
 - [x] Reuse the model settings for download, progress, cancel, removal and offline readiness. Cover a missing model, no microphone, blocked permission and recognition failure.
 - [x] Insert recognized text once at the cursor without submitting the draft. Check existing text, selection, repeated start, cancel, switching tasks and release of the audio device.
-- [ ] Run the browser dictation and speech race checks. On Windows and Linux, dictate a short Russian phrase into a test draft, repeat offline after installation and verify cancellation. Recheck Mac behavior.
+- [x] Run the browser dictation and speech race checks.
+- [ ] Check the Windows ARM64 ClangCL build and the desktop packages in [#427](https://github.com/kolotiloff/kotel/pull/427). On Windows and Linux, dictate a short Russian phrase into a test draft, repeat offline after installation and verify cancellation. Recheck Mac behavior.
 
 **Done when** a native recording on each target produces editable text, cancellation leaves the draft intact, recording resources are released and Mac regression checks pass. A browser simulation alone leaves native acceptance open.
 
