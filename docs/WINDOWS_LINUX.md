@@ -18,6 +18,12 @@ On Windows, starting the program without arguments (a double click) runs `messen
 - **Codex**: on Windows the npm command is a `.cmd` script. Kotel does not start `.cmd` or `.bat` files (D-044); it finds the `codex.exe` inside the npm package (`%APPDATA%\npm\node_modules\@openai\codex…\vendor\<target>\codex\codex.exe`, or `…\bin\codex.exe` in newer packages). Any other `codex.exe` can be chosen by path.
 - **Cursor**: on Linux `cursor-agent` in `PATH` or `~/.local/bin` (D-049). On Windows the command is a `.cmd` script (D-044), so Kotel finds `%LOCALAPPDATA%\cursor-agent\versions\<newest>\node.exe` and starts it with its `index.js` (D-052).
 
+## Local dictation (T-461)
+
+In a packaged build open Dictation and download a Whisper model. Use the microphone or Ctrl+Shift+D with the cursor in a message. Stop to insert text, or press Escape to discard the recording. Recognition works offline after setup. Linux needs WebKitGTK with MediaStream support and GStreamer audio capture. See [desktop dictation](reports/2026-12-22-t461-desktop-dictation.md).
+
+The distribution builds a native whisper-cli on each target with `scripts/build-whisper-desktop.sh TARGET FRESH_DIRECTORY`. The output contains the executable and license. The package job collects each output under `$KOTEL_RECOGNIZERS/whisper-TARGET` for `scripts/package-others.sh`. With this variable set a missing payload fails packaging. A plain Go development build without bundled weights or a recognizer reports dictation unavailable.
+
 ## Process control on Windows (D-043)
 
 Task runs follow D-021 on every system: a run is finished only after an observed exit, an empty process group after stopping it, and a revoked receipt. Windows has no process groups that a child cannot leave, so a run's group is a **named job object**:

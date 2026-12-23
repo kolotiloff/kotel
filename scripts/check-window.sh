@@ -7,7 +7,7 @@ failures=()
 checks=(
   frame controls composer-commands update-watch switch benchmarks preferences agent-lifecycle api-sources team-status
   message-queue computer-switch project-split chat-work
-  stability pictures task-files dictation
+  stability pictures task-files dictation desktop-dictation
   speech-races task-panes workspace polling task-metadata shared-chat archive-list archive-scroll
 )
 if (( $# == 0 )); then set -- chromium webkit; fi

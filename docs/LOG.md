@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-22 — T-461 and T-519 — Desktop voice input and photo generation (in progress)
+
+Windows and Linux [desktop dictation](reports/2026-12-22-t461-desktop-dictation.md) uses the existing settings and composer with local Whisper. Chromium and WebKit inserted a synthesized Russian sentence through the real local recognizer on macOS. Paired [Dust photo input](reports/2026-12-22-t519-dust-photos.md) passed for one and four rendered views on a Windows model host. Both image sets produced the same Sand3D as direct requests. No generated code was executed. Check packaged native recognition with real Windows and Linux microphones, including denial, offline operation and cancellation. Confirm the projector file on the model host when available. Keep Harness and the remaining roadmap paused until after the next update. No release authorized.
+
 ## 2026-12-22 — T-538 — Check the lower bound on exact counts (in progress)
 
 Codex ran [same-model experiments](reports/2026-12-22-t538-exact-count.md), checked saved files and repeated grading. Freeze the current Harness behavior. The exact-count experiment repaired four previously missed lower bounds but broke a valid solution and slowed review of valid drafts. Discard the experiment. Stage 2 stays open. [#425](https://github.com/kolotiloff/kotel/pull/425) remains a draft. No release.

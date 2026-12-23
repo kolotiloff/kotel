@@ -416,6 +416,7 @@ window.kotelSettingsReady=(async()=>{
   'Отменить диктовку':'Cancel dictation',
   'Идёт диктовка':'Dictating',
   'Распознаём речь…':'Transcribing…',
+  'Разрешите Котлу доступ к микрофону в настройках системы.':'Allow Kotel to access the microphone in system settings.',
   'Разрешите Kotel доступ к микрофону в настройках macOS.':'Allow Kotel to use the microphone in macOS Settings.',
   'Микрофон недоступен.':'The microphone is unavailable.',
   'Не удалось расслышать речь':'No speech was detected',

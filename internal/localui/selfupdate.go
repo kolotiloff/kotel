@@ -37,6 +37,7 @@ type Desktop struct {
 	Restart      Restarter
 	SelfUpdate   *SelfUpdate
 	Speech       *speech.Manager
+	Dictation    desktopDictation
 }
 
 func (d Desktop) updateCheckChannel() *updatefeed.Channel {

@@ -45,7 +45,8 @@ func showWindow(ctx context.Context, cancel context.CancelFunc, home string, pag
 	// draws the window's buttons itself and is dragged by its empty top
 	// (T-062). The system keeps the side and bottom borders, coloured like
 	// the page (D-054).
-	w.Init(`window.amDesktop = "windows"; window.amFrameless = true;`)
+	// Keep WebView2's own permission prompt for microphone requests.
+	w.Init(page.desktopScript(`window.amDesktop = "windows"; window.amFrameless = true;`))
 	hwnd := windows.HWND(uintptr(w.Window()))
 	_ = w.Bind("amTitleBar", func(dark bool) { w.Dispatch(func() { colorTitleBar(hwnd, dark) }) })
 	var closing windowClose

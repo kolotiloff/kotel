@@ -1,0 +1,21 @@
+# T-461 — Local desktop dictation
+
+## Scope
+
+The Windows and Linux window can use the existing composer and voice settings. The window owns the microphone. The Go recognizer handles only signed 16-bit mono samples at 16 kHz, for at most 60 seconds. A separate 10-second check offers local playback. Start and stop with the microphone or Ctrl+Shift+D inside the text field. Escape cancels. Selecting a model and recording do not submit a task.
+
+The top document owns one recorder for all panes. WebView2 keeps its permission prompt. WebKitGTK exposes a microphone confirmation only for an audio-only request with the right page active. A preview has no microphone permission. The [WebKitGTK permission request](https://webkitgtk.org/reference/webkit2gtk/stable/class.UserMediaPermissionRequest.html) provides separate device flags. The window uses Web Audio, releases tracks before inference and ignores cancelled results. No recording goes into the project or the network task protocol. The local worker removes its temporary wave and text files after the recognizer exits.
+
+The package embeds a pinned CPU build of whisper-cli and its license in the single executable. Tiny, Base and Small use the same verified multilingual weights as on macOS, downloaded only on request. The desktop implementation currently offers Whisper only. Existing native macOS recognition and model selection remain separate.
+
+## Verified
+
+- Go race tests with simulated downloads and a test recognizer cover checksum failure, cancellation, fallback to an unavailable model, preference persistence, recognition failures and cleanup. The loopback handler checks window credentials, origin, permitted actions, language, byte count and method.
+- A synthetic tone in Chromium and WebKit exercised the real Web Audio capture path with a substitute media device. Both engines inserted a mocked result at a selection, kept the draft after cancellation and recognition failure, released tracks even after a late permission result, reported denial and a missing device, and made no task submission. The existing macOS bridge fixture and speech race suite also passed on both engines.
+- A separate isolated macOS run used an installed whisper-cli and a verified copy of Whisper Tiny with a synthesized Russian sentence. Two offline recognition calls returned the sentence. Both Chromium and WebKit then passed that audio through the window, the local HTTP handler and the actual recognizer. Each replaced only the selection, left surrounding text in place and released the input track.
+- Test packaging with distinct placeholder payloads verified that each of the Windows and Linux x64 and ARM64 update archives contains one program with the matching payload and license. These are packaging tests only.
+- The first full run timed out in the existing five-second coordinator version check under parallel load. That check passed five isolated race runs. The complete macOS race suite passed on repetition with four concurrent packages and unchanged test deadlines. Module verification, vet and compile-only checks of binaries and tests passed for macOS arm64 and amd64, Linux amd64 and Windows amd64. Picture attachments, composer commands and task pane tests passed on Chromium and WebKit.
+
+## Native acceptance still required
+
+The host for these checks was macOS. No physical Windows or Linux microphone was accessed. Verify the four native CPU builds and the packaged executables. On each desktop test permission denial, a missing input, download cancellation, installation, model selection, test playback and Russian dictation in both a new draft and a reply. Repeat offline. Check cancellation while recording and during inference, then switch tasks mid-recording. Verify no draft was sent and the device is available to other applications. On Linux check WebKitGTK media support and GStreamer capture plugins. No release was made.

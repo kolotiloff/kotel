@@ -99,6 +99,7 @@ type gtkAPI struct {
 	menuAppend    func(shell, child uintptr)
 	menuPopup     func(menu, event uintptr)
 	tray          bool
+	microphone    *gtkMicrophone
 }
 
 // loadGTK opens GTK 3 and WebKitGTK. It reports false when either is
@@ -198,6 +199,7 @@ func loadGTK() (*gtkAPI, bool) {
 	optional(&g.separatorNew, "gtk_separator_menu_item_new")
 	optional(&g.menuAppend, "gtk_menu_shell_append")
 	optional(&g.menuPopup, "gtk_menu_popup_at_pointer")
+	g.microphone = loadGTKMicrophone(gtk, webkit)
 	return g, ok
 }
 
@@ -366,6 +368,9 @@ func showGTKWindow(ctx context.Context, home string, page windowPage) bool {
 		g.webBackground(view, &gdkRGBA{})
 		g.signalConnect(win, "notify::is-maximized", gtkState.windowSize, view, 0, 0)
 	}
+	if g.microphone != nil {
+		g.microphone.enable(g, win, view, page.desktopURL())
+	}
 	manager := g.contentManager(view)
 	g.signalConnect(manager, "script-message-received::amtheme", gtkState.theme, 0, 0, 0)
 	g.registerHandler(manager, "amtheme")
@@ -375,7 +380,7 @@ func showGTKWindow(ctx context.Context, home string, page windowPage) bool {
 	if alpha {
 		pageScript += "\nwindow.amTransparentWindow = true;"
 	}
-	g.addScript(manager, g.userScriptNew(pageScript, webkitTopFrame, webkitDocumentStart, 0, 0))
+	g.addScript(manager, g.userScriptNew(page.desktopScript(pageScript), webkitTopFrame, webkitDocumentStart, 0, 0))
 	g.containerAdd(win, view)
 	g.signalConnect(win, "delete-event", gtkState.deleteEvent, view, 0, 0)
 	g.signalConnect(win, "destroy", gtkState.destroyed, 0, 0, 0)

@@ -3,7 +3,7 @@
 ## Resume here
 
 - **Current stage** — [9. Desktop dictation](#9-desktop-dictation) and [7. Dust photo generation](#7-dust-photo-generation). Stage 1 is complete. Stage 2 is paused on `fix/t-538-harness-review` at 1.0.48 plus draft [#425](https://github.com/kolotiloff/kotel/pull/425). Keep [#424](https://github.com/kolotiloff/kotel/pull/424) separate until integration.
-- **Next action** — See the [stage 2 checkpoint](reports/2026-12-22-t538-exact-count.md). The owner prioritized Windows and Linux dictation (T-461) and Dust photo input (T-519) before the next update. Resume the rest of the roadmap only after that update. For T-538, target evidence of a missing lower bound without distracting from correct signs or a second constraint. Repeat the linked-input and five-adapter comparisons then.
+- **Next action** — `feat/t-461-t-519-desktop-dust` follows the [stage 2 checkpoint](reports/2026-12-22-t538-exact-count.md) at `a413593d`. Check packaged native recognition with real Windows and Linux microphones, including denial, offline operation and cancellation. Confirm the projector file on the model host when available. Keep Harness and the remaining roadmap paused until after the next update. No release authorized.
 - **Deferred checks** — Physical timeouts, preservation of working fallback branches, stage 2 speed on difficult drafts, conditional delivery and reliable state correction, supervised Windows edits, paired traffic under load and sustained idle recovery checks remain open. Muse stays at planning. No release or paid API experiments.
 - **Last reconciled** — 22 December 2026 against [1.0.48, build 349](https://github.com/kolotiloff/kotel/releases/tag/v1.0.48).
 
@@ -15,7 +15,7 @@ Read the project's [working rules](../AGENTS.md), [current handoff](HANDOFF.md),
 
 If the working branch lacks this file, read it from the latest main branch or, before integration, use `git show origin/docs/t-523-roadmap:docs/ROADMAP.md` after fetching the documentation branch. There is no need to switch branches to read the plan. All paths below are relative to the repository root unless they are Markdown links.
 
-**When asked to follow the roadmap without a number**, use this order.
+**Until the next update**, limit work to stages 9 and 7. After that update use this order for requests without a stage number.
 
 1. Check **Resume here** against the latest handoff, task records and actual revisions. Reconcile stale checkboxes with recorded evidence. Continue a partially completed step from its last verified result.
 2. Take the first unfinished step in priority order. If it needs a busy computer, an account or approval, record what would unblock it. Do the remaining independent work in that stage. If the entire stage is waiting, take the next available stage. Revisit deferred checks when the blocker clears.
@@ -31,9 +31,9 @@ A stage can start against the published baseline even when an earlier change is 
 | [4. Network and queues](#4-network-and-queues) | Local stress tests passed | Paired measurements on MacBook and PC-1 |
 | [5. Process safety and recovery](#5-process-safety-and-recovery) | Mac guard tested, recovery designed | Idle observation and disposable recovery targets |
 | [6. Cloud agents and statistics](#6-cloud-agents-and-statistics) | Adapter tests available | Each signed-in provider on its own host |
-| [7. Dust photo generation](#7-dust-photo-generation) | Text checked, photo flow simulated | Host with matching weights and projector |
+| [7. Dust photo generation](#7-dust-photo-generation) | Text, one and four views verified | Host with matching weights and projector |
 | [8. Benchmark accuracy](#8-benchmark-accuracy) | [Eight live cases and 14 fixtures](reports/2026-12-20-t538-benchmark.md) verified | Repeat after relevant changes |
-| [9. Desktop dictation](#9-desktop-dictation) | Native Mac bridge only | Windows and Linux audio devices |
+| [9. Desktop dictation](#9-desktop-dictation) | Desktop bridge checked with synthetic audio | Windows and Linux audio devices |
 | [10. Audit and release](#10-audit-and-release) | Previous audit available | Clean upgrade targets for the release candidate |
 
 **Availability.** The owner cleared the personal computers for testing. Confirm the host is free before each run, preserve working sessions and keep test projects isolated. A missing machine or account leaves the affected check pending. Record the precise next action. Do not infer a pass from a simulation.
@@ -206,14 +206,14 @@ Open checks | exact next action, required hardware or permission
 
 > Run stage 7 of docs/ROADMAP.md only (T-519). Verify Dust v1 9B with text and with one to four views of a single object. Confirm the projector on the model host, compare direct and Kotel requests and report Sand3D validation. Leave a busy host running.
 
-**T-538.** [Photo input checks](reports/2026-12-20-t538-fixtures.md#stage-7) cover the scripted path. Projector loading and live generation remain open.
+**T-538.** [Photo input checks](reports/2026-12-20-t538-fixtures.md#stage-7) cover the scripted path. Live [Dust photo input](reports/2026-12-22-t519-dust-photos.md) passed. Exact host projector file identity remains open.
 
 **Start here.** Text generation passed a paired check in the [1.0.44 integration](https://github.com/kolotiloff/kotel/pull/410). Photos were simulated. Read D-542, D-543 and D-553 in [DECISIONS.md](DECISIONS.md). Inspect `internal/localagent/dust.go`, `internal/localagent/dust_images.go` and `internal/supervisor/sand3d_compat_test.go`.
 
 - [ ] Verify model identification by technical ID and the executor's photo support. Confirm that a matching nonempty mmproj is actually loaded. If the host is busy, use fixture checks and record the pending fresh launch.
-- [ ] Run a text-only baseline and separate photo-only requests with one and four ordered views of one object. Cover two and three views in fixtures. Compare image count, ordering and request format with the direct endpoint.
+- [x] Run a text-only baseline and separate photo-only requests with one and four ordered views of one object. Cover two and three views in fixtures. Compare image count, ordering and request format with the direct endpoint.
 - [x] Verify the fixed system message, isolated turn and absence of agent tools. Test missing projector, fifth image, caption, oversized input, older executor and an interrupted request. Confirm a clear result without silent resubmission.
-- [ ] Validate returned Sand3D as data. Document a possible isolated Blender import and export workflow for later review. Keep generated code execution outside this test.
+- [x] Validate returned Sand3D as data. Document a possible isolated Blender import and export workflow for later review. Keep generated code execution outside this test.
 
 **Done when** text, one-view and four-view live trials produce valid Sand3D through the intended route, invalid inputs fail clearly and the report identifies the engine, model, projector and executor version.
 
@@ -236,13 +236,13 @@ Open checks | exact next action, required hardware or permission
 
 > Run stage 9 of docs/ROADMAP.md only (T-461). Implement local dictation on Windows and Linux from microphone permission to insertion in the composer. Test cancellation, offline recognition and the existing Mac path. List the native devices actually tested.
 
-**Start here.** The reference flow is in `desktop/macos/Dictation.swift` and `internal/localui/assets/app.js` under `composerDictation`. The released desktop bridge is Mac-specific. Inspect [the Windows and Linux notes](WINDOWS_LINUX.md) and `scripts/check-window-dictation.cjs`. Check the current update icon behavior in [#412](https://github.com/kolotiloff/kotel/pull/412) before accepting a test expectation.
+**Start here.** The reference flow is in `desktop/macos/Dictation.swift` and `internal/localui/assets/app.js` under `composerDictation`. The published bridge is Mac-specific. The current branch adds [desktop dictation](reports/2026-12-22-t461-desktop-dictation.md). Inspect [the Windows and Linux notes](WINDOWS_LINUX.md) and `scripts/check-window-dictation.cjs`. Check the current update icon behavior in [#412](https://github.com/kolotiloff/kotel/pull/412) before accepting a test expectation.
 
 **T-538.** [The composer fixture](reports/2026-12-20-t538-fixtures.md#stage-9) covers late recording events, duplicate results and selection replacement on both browser engines. Device acceptance remains open.
 
-- [ ] Trace microphone capabilities and permissions on both systems. Implement recording, stop and cancel through the desktop integration and local recognition through the backend. Keep audio local.
-- [ ] Reuse the model settings for download, progress, cancel, removal and offline readiness. Cover a missing model, no microphone, blocked permission and recognition failure.
-- [ ] Insert recognized text once at the cursor without submitting the draft. Check existing text, selection, repeated start, cancel, switching tasks and release of the audio device.
+- [x] Trace microphone capabilities and permissions on both systems. Implement recording, stop and cancel through the desktop integration and local recognition through the backend. Keep audio local.
+- [x] Reuse the model settings for download, progress, cancel, removal and offline readiness. Cover a missing model, no microphone, blocked permission and recognition failure.
+- [x] Insert recognized text once at the cursor without submitting the draft. Check existing text, selection, repeated start, cancel, switching tasks and release of the audio device.
 - [ ] Run the browser dictation and speech race checks. On Windows and Linux, dictate a short Russian phrase into a test draft, repeat offline after installation and verify cancellation. Recheck Mac behavior.
 
 **Done when** a native recording on each target produces editable text, cancellation leaves the draft intact, recording resources are released and Mac regression checks pass. A browser simulation alone leaves native acceptance open.

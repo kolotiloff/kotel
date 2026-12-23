@@ -2692,3 +2692,11 @@ When exactly one file changed, the reply is an unconditional exact acknowledgeme
 ## D-608 — Check whether a required occurrence can be missing (T-538)
 
 Retain D-607 unchanged. A broad question about zero occurrences can repair a missing minimum at the expense of an independent requirement. Reject the new prompt. In future comparisons require the working controls to remain correct, including intermediate edits, and report reply compliance separately from code correctness. See [exact count](reports/2026-12-22-t538-exact-count.md).
+
+## D-609 — Local speech input for the desktop window (T-461)
+
+Keep macOS on its native bridge. On Windows and Linux use a single recorder in the main window for all chat panes. Ask for microphone access after an explicit action. Bound capture and send only mono samples to the authenticated loopback handler. Embed the pinned native recognizer in the existing single-file update, fetch verified multilingual weights on request, and keep inference offline. See [desktop dictation](reports/2026-12-22-t461-desktop-dictation.md) for acceptance limits.
+
+## D-610 — Dust companion files (T-519)
+
+Accept the full Dust family with the projector marker before or after it, independent of case. Prefer the original BF16 and Q8_0 names. Keep explicit launch options and exclude empty files and symlinks. Interpret the returned program only as data. See [Dust photo input](reports/2026-12-22-t519-dust-photos.md).

@@ -16,6 +16,8 @@ import (
 	"syscall"
 
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
+	"github.com/kolotiloff/agent-messenger/internal/dictation"
+	"github.com/kolotiloff/agent-messenger/internal/dictation/bundle"
 	"github.com/kolotiloff/agent-messenger/internal/localui"
 	"github.com/kolotiloff/agent-messenger/internal/platform"
 	"github.com/kolotiloff/agent-messenger/internal/speech"
@@ -73,6 +75,11 @@ func runOpen(root string, args []string, out io.Writer) error {
 	if runtime.GOOS == "darwin" {
 		desktop.Channel = channel
 	} else {
+		if runtime.GOOS == "windows" || runtime.GOOS == "linux" {
+			voice := dictation.New(ctx, home, bundle.Prepare(home))
+			defer voice.Close()
+			desktop.Dictation = voice
+		}
 		desktop.CheckChannel = channel
 		desktop.SelfUpdate = windowSelfUpdate(ctx, root, home, closeWindow, &next)
 	}

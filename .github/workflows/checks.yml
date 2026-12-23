@@ -186,7 +186,11 @@ jobs:
         run: go test -count=1 -timeout=15m ./... 2>&1 | tail -n 200
 
 
+  recognizers:
+    uses: ./.github/workflows/whisper.yml
+
   packages:
+    needs: recognizers
     name: Windows and Linux downloads
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -198,7 +202,13 @@ jobs:
         with:
           go-version: stable
           cache: false
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          pattern: whisper-*
+          path: ${{ runner.temp }}/recognizers
       - name: Build the downloads (the release builds them the same way)
+        env:
+          KOTEL_RECOGNIZERS: ${{ runner.temp }}/recognizers
         run: |
           bash scripts/package-others.sh 1.0.20 "$GITHUB_SHA" "$RUNNER_TEMP/others" "$RUNNER_TEMP/updates" 249
           bash scripts/package-others.sh 1.0.19-preview.248 "$GITHUB_SHA" "$RUNNER_TEMP/bridge" "$RUNNER_TEMP/bridge-updates" 248
