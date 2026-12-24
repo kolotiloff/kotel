@@ -46,6 +46,13 @@ func (s *Supervisor) wakeModelProxy() {
 }
 
 func (s *Supervisor) hasSharedLocalModels() bool {
+	// Keep polling for existing sessions while a replaced CLI is rechecked.
+	s.modelProxy.mu.Lock()
+	active := len(s.modelProxy.native) > 0
+	s.modelProxy.mu.Unlock()
+	if active {
+		return true
+	}
 	if v, e := s.store.OpenAISettings(); e == nil && v.Enabled {
 		return true
 	}

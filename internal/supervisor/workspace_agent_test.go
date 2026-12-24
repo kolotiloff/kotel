@@ -243,7 +243,7 @@ printf '%s\n' '{"event":"init","conversation_id":"00000000-0000-4000-8000-000000
 	b.launcher = AdapterLauncher{AllowTasks: true}
 	b.launcherMu.Unlock()
 	b.agentAuthentication.Lock()
-	b.agentAuthentication.agents = map[string]agentAuthentication{provider: {cli: cli, version: version, expires: time.Now().Add(time.Minute), launcher: launcher}}
+	b.agentAuthentication.agents = map[string]agentAuthentication{provider: {cli: cli, version: version, embedded: provider == "antigravity", expires: time.Now().Add(time.Minute), launcher: launcher}}
 	b.agentAuthentication.Unlock()
 	return model
 }

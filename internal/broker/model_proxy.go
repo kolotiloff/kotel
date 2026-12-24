@@ -715,52 +715,52 @@ func (s *Service) DoModelProxy(ctx context.Context, n Network, peer, endpointID,
 	}
 	route := strings.TrimPrefix(sub, "v1/")
 	discovery := method == http.MethodGet && route == "models"
-	nativeTurn := method == http.MethodPost && subpath == "/agent/turn"
-	if !inference && !discovery && !nativeTurn {
+	if !inference && !discovery {
 		return client.Do(req)
 	}
 	return s.sendModelRequest(client, c, req)
 }
 
 func modelHandshakeClosed(err error) bool {
-	return errors.Is(err, io.EOF) || isConnectionReset(err)
+	return lostPresenceReply(err)
 }
 
 // Only reconnect after EOF or a reset during the initial TLS handshake.
 // A dropped reply could mean the model already ran. Never replay it.
 func (s *Service) sendModelRequest(client *http.Client, member Connection, req *http.Request) (*http.Response, error) {
-	var handshakeClosed, acquired atomic.Bool
-	trace := &httptrace.ClientTrace{
-		TLSHandshakeDone: func(_ tls.ConnectionState, err error) { handshakeClosed.Store(modelHandshakeClosed(err)) },
-		GotConn:          func(httptrace.GotConnInfo) { acquired.Store(true) },
-	}
 	ctx := req.Context()
-	resp, err := client.Do(req.WithContext(httptrace.WithClientTrace(ctx, trace)))
-	if resp != nil || !modelHandshakeClosed(err) || !handshakeClosed.Load() || acquired.Load() || (req.Body != nil && req.GetBody == nil) {
-		return resp, err
-	}
-
-	// Give a busy listener time to free a slot, within the caller's deadline.
-	timer := time.NewTimer(200 * time.Millisecond)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	case <-timer.C:
-	}
-	s.mu.Lock()
-	same := s.broker == nil && s.member != nil && *s.member == member
-	s.mu.Unlock()
-	if !same {
-		return nil, ErrNetworkChanged
-	}
-	if req.Body != nil {
-		req.Body, err = req.GetBody()
-		if err != nil {
-			return nil, err
+	// Retry only before any HTTP connection was acquired. Each attempt
+	// needs its own trace and body. Never treat a server 502 as non-delivery.
+	for attempt := 0; ; attempt++ {
+		var handshakeClosed, acquired atomic.Bool
+		trace := &httptrace.ClientTrace{
+			TLSHandshakeDone: func(_ tls.ConnectionState, err error) { handshakeClosed.Store(modelHandshakeClosed(err)) },
+			GotConn:          func(httptrace.GotConnInfo) { acquired.Store(true) },
+		}
+		resp, err := client.Do(req.WithContext(httptrace.WithClientTrace(ctx, trace)))
+		if attempt >= 3 || resp != nil || !modelHandshakeClosed(err) || !handshakeClosed.Load() || acquired.Load() || (req.Body != nil && req.GetBody == nil) {
+			return resp, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After((200 * time.Millisecond) << attempt):
+		}
+		s.mu.Lock()
+		same := s.broker == nil && s.member != nil && *s.member == member
+		s.mu.Unlock()
+		if !same {
+			return nil, ErrNetworkChanged
+		}
+		if req.Body != nil {
+			next := req.Clone(ctx)
+			next.Body, err = req.GetBody()
+			if err != nil {
+				return nil, err
+			}
+			req = next
 		}
 	}
-	return client.Do(req)
 }
 
 type pipeDoneReadCloser struct {

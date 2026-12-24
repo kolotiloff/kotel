@@ -38,15 +38,16 @@ type TaskSink interface {
 
 // ToolOutcome is the result of executing one tool call.
 type ToolOutcome struct {
-	Output     string
-	IsError    bool
-	Terminal   bool   // true after report, ask or ask_owner
-	unchanged  bool   // A successful write found the requested bytes already on disk.
-	fullRead   string // Complete local read for exact comparison with a visible write.
-	reviewHint string // Local review guidance for the latest saved code.
-	reportText string // Set only after the sink accepts a report.
-	Summary    string
-	Detail     string // Bounded activity metadata only, never tool output.
+	Output       string
+	IsError      bool
+	Terminal     bool   // true after report, ask or ask_owner
+	unchanged    bool   // A successful write found the requested bytes already on disk.
+	fullRead     string // Complete local read for exact comparison with a visible write.
+	reviewHint   string // Local review guidance for the latest saved code.
+	invalidDraft bool   // Rejected locally before a delivery attempt.
+	reportText   string // Set only after the sink accepts a report.
+	Summary      string
+	Detail       string // Bounded activity metadata only, never tool output.
 }
 
 func (o ToolOutcome) commandTimedOut() bool {
@@ -71,15 +72,15 @@ func (o ToolOutcome) failedCommandExit() bool {
 
 // Toolbox holds workspace state and enforces read-only and path policies.
 type Toolbox struct {
-	allowLongCommands bool
-	Workspace         string
-	ReadOnly          bool
-	FullAccess        bool
-	splitWorkspace    bool
-	MessengerOnly     bool
-	ExtraReadRoots    []string
-	Sink              TaskSink
-	StepTimeout       time.Duration
+	commandLimit   time.Duration // Zero inherits only the parent deadline.
+	Workspace      string
+	ReadOnly       bool
+	FullAccess     bool
+	splitWorkspace bool
+	MessengerOnly  bool
+	ExtraReadRoots []string
+	Sink           TaskSink
+	StepTimeout    time.Duration
 
 	allowReportAnswer bool // Also offer a text-only report to coordinator workers.
 	dataset           bool
@@ -104,6 +105,7 @@ func NewToolbox(workspace string, readOnly, fullAccess, messengerOnly bool, sink
 		MessengerOnly: messengerOnly,
 		Sink:          sink,
 		StepTimeout:   stepTimeout,
+		commandLimit:  stepTimeout,
 		readFiles:     map[string]bool{},
 	}
 }
@@ -155,7 +157,7 @@ func (t *Toolbox) Definitions() []ToolDef {
 				Function: ToolFunctionDef{
 					Name:        "report",
 					Description: reportDescription,
-					Parameters:  json.RawMessage(fmt.Sprintf(`{"type":"object","properties":{"text":{"type":"string","description":"Complete answer in the requested format. For result-only requests, omit optional commentary and check summaries."},"changes":{"type":"string","maxLength":%d,"description":"One line with commit, branch or summary of changed files."},"tests":{"type":"string","maxLength":%d,"description":"Optional one-line verification summary for changes. Omit for answer-only requests."},"files":{"type":"array","maxItems":%d,"items":{"type":"string","maxLength":%d},"description":"Relevant project-relative file paths"},"images":{"type":"array","maxItems":4,"items":{"type":"string"},"description":"Attach requested PNG, JPEG, GIF or WebP images using project-relative paths, up to 5 MB each"}},"required":["text"],"additionalProperties":false}`, reportfields.MaxText, reportfields.MaxText, reportfields.MaxFiles, reportfields.MaxPath)),
+					Parameters:  json.RawMessage(fmt.Sprintf(`{"type":"object","properties":{"text":{"type":"string","description":"Complete answer in the requested format. For result-only requests, omit optional commentary and check summaries."},"changes":{"type":"string","maxLength":%d,"description":"One line with commit, branch or summary of changed files."},"tests":{"type":"string","maxLength":%d,"description":"Optional one-line verification summary for changes. Omit for answer-only requests."},"files":{"type":"array","maxItems":%d,"items":{"type":"string","maxLength":%d},"description":"Only the most relevant project-relative paths. Omit this optional list for large changes."},"images":{"type":"array","maxItems":4,"items":{"type":"string"},"description":"Attach PNG, JPEG, GIF or WebP here using project-relative paths, up to 5 MB each. No separate shell command is needed."}},"required":["text"],"additionalProperties":false}`, reportfields.MaxText, reportfields.MaxText, reportfields.MaxFiles, reportfields.MaxPath)),
 				},
 			},
 			ToolDef{
@@ -228,7 +230,7 @@ func (t *Toolbox) Definitions() []ToolDef {
 				Function: ToolFunctionDef{
 					Name:        "run_command",
 					Description: commandEnvironment(runtime.GOOS),
-					Parameters:  json.RawMessage(`{"type":"object","properties":{"command":{"type":"string","description":"Shell command to execute"},"stdin":{"type":"string","description":"Optional literal text sent to standard input, then EOF. For multiline Python use command python -B - and supply the script here."},"timeout_seconds":{"type":"integer","description":"Optional timeout in seconds. For long builds and tests request up to 600 seconds when supported."}},"required":["command"],"additionalProperties":false}`),
+					Parameters:  json.RawMessage(`{"type":"object","properties":{"command":{"type":"string","description":"Shell command to execute"},"stdin":{"type":"string","description":"Optional literal text sent to standard input, then EOF. For multiline Python use command python -B - and supply the script here."},"timeout_seconds":{"type":"integer","minimum":0,"description":"Optional timeout in seconds. Omit to use the task policy. For long builds and tests allow enough time up front."}},"required":["command"],"additionalProperties":false}`),
 				},
 			},
 		)
@@ -304,7 +306,7 @@ func (t *Toolbox) Execute(ctx context.Context, tc ToolCall) ToolOutcome {
 		// Reject extra fields before delivery. Never silently discard attachments or checks.
 		var fields map[string]json.RawMessage
 		if err := json.Unmarshal([]byte(tc.Function.Arguments), &fields); err != nil || len(fields) != 1 || fields["text"] == nil {
-			return ToolOutcome{IsError: true, Output: "report_answer accepts only text. Use report for files, tests, changes or attachments."}
+			return ToolOutcome{IsError: true, invalidDraft: true, Output: "report_answer accepts only text. Use report for files, tests, changes or attachments."}
 		}
 		fallthrough
 	case "report":
@@ -419,7 +421,7 @@ func (t *Toolbox) execReadTask(raw string) ToolOutcome {
 
 func (t *Toolbox) execReport(raw string) ToolOutcome {
 	if t.Sink == nil {
-		return ToolOutcome{Output: "task sink unavailable", IsError: true}
+		return ToolOutcome{Output: "task sink unavailable", IsError: true, invalidDraft: true}
 	}
 	var in struct {
 		Text    string   `json:"text"`
@@ -429,17 +431,17 @@ func (t *Toolbox) execReport(raw string) ToolOutcome {
 		Images  []string `json:"images"`
 	}
 	if err := json.Unmarshal([]byte(raw), &in); err != nil {
-		return ToolOutcome{Output: "invalid report arguments: " + err.Error(), IsError: true}
+		return ToolOutcome{Output: "invalid report arguments: " + err.Error(), IsError: true, invalidDraft: true}
 	}
 	if strings.TrimSpace(in.Text) == "" {
-		return ToolOutcome{Output: "report text is required", IsError: true}
+		return ToolOutcome{Output: "report text is required", IsError: true, invalidDraft: true}
 	}
 	if t.MessengerOnly && len(in.Images) > 0 {
-		return ToolOutcome{Output: "file attachments are unavailable in messenger-only tasks", IsError: true}
+		return ToolOutcome{Output: "file attachments are unavailable in messenger-only tasks", IsError: true, invalidDraft: true}
 	}
 	// A malformed draft can be corrected without a delivery attempt.
-	if err := reportfields.Validate(in.Changes, in.Tests, in.Files); err != nil {
-		return ToolOutcome{Output: err.Error(), IsError: true}
+	if _, err := reportfields.Compose(in.Text, in.Changes, in.Tests, in.Files); err != nil {
+		return ToolOutcome{Output: err.Error(), IsError: true, invalidDraft: true}
 	}
 	if err := t.Sink.Report(in.Text, in.Changes, in.Tests, in.Files, in.Images); err != nil {
 		return ToolOutcome{Output: err.Error(), IsError: true}
@@ -738,17 +740,20 @@ type commandInput struct {
 	TimeoutSeconds int    `json:"timeout_seconds"`
 }
 
-// Only standard interactive tasks can ask for more time up front. Never
-// replay a timed-out command. Keep explicit limits and parent deadlines.
-func (t *Toolbox) commandTimeout(seconds int) time.Duration {
-	limit := t.StepTimeout
-	if t.allowLongCommands && limit == 120*time.Second {
-		limit = 10 * time.Minute
+// A zero timeout inherits the task policy. Reject an excessive request
+// before starting the process instead of silently running a shorter job.
+func (t *Toolbox) commandTimeout(seconds int) (time.Duration, error) {
+	if seconds == 0 {
+		return t.commandLimit, nil
 	}
-	if seconds > 0 && seconds <= int(limit/time.Second) {
-		return time.Duration(seconds) * time.Second
+	if seconds < 0 || int64(seconds) > int64((1<<63-1)/time.Second) {
+		return 0, errors.New("invalid timeout_seconds")
 	}
-	return t.StepTimeout
+	requested := time.Duration(seconds) * time.Second
+	if t.commandLimit > 0 && requested > t.commandLimit {
+		return 0, fmt.Errorf("timeout_seconds exceeds the configured limit of %g seconds. Command was not started.", t.commandLimit.Seconds())
+	}
+	return requested, nil
 }
 
 func (t *Toolbox) execRunCommand(ctx context.Context, raw string) ToolOutcome {
@@ -756,9 +761,16 @@ func (t *Toolbox) execRunCommand(ctx context.Context, raw string) ToolOutcome {
 	if err := json.Unmarshal([]byte(raw), &in); err != nil || strings.TrimSpace(in.Command) == "" {
 		return ToolOutcome{Output: "command is required", IsError: true}
 	}
-	timeout := t.commandTimeout(in.TimeoutSeconds)
-	cmdCtx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
+	timeout, err := t.commandTimeout(in.TimeoutSeconds)
+	if err != nil {
+		return ToolOutcome{IsError: true, Output: err.Error()}
+	}
+	cmdCtx := ctx
+	if timeout > 0 {
+		var cancel context.CancelFunc
+		cmdCtx, cancel = context.WithTimeout(ctx, timeout)
+		defer cancel()
+	}
 
 	cmd := shellCommand(in.Command)
 	if in.Stdin != "" {

@@ -28,50 +28,58 @@ func (s *Supervisor) workspaceLauncher(agent core.AgentPresence) ([]string, bool
 }
 
 func (s *Supervisor) scopedLauncher(agent core.AgentPresence, team string) ([]string, bool) {
-	if !cloudaccess.Workspace(agent.Agent, team != "") || !core.IsAgentCLI(agent.Agent) {
+	check, ok := s.workspaceAccess(agent, team)
+	if !ok || !adapters.WorkspaceVersion(agent.Agent, check.version) || !check.launcher.Current() {
 		return nil, false
+	}
+	if agent.Agent == "antigravity" && adapters.AntigravityEmbedded(check.version) {
+		if !check.embedded {
+			return nil, false
+		}
+		return append(slices.Clone(check.launcher.Program), "--no-server"), true
+	}
+	return check.launcher.Program, true
+}
+
+// An existing embedded process never executes the replacement binary.
+// Revalidate mutable permissions and login independently of launch flags.
+func (s *Supervisor) workspaceAccess(agent core.AgentPresence, team string) (agentAuthentication, bool) {
+	if !cloudaccess.Workspace(agent.Agent, team != "") || !core.IsAgentCLI(agent.Agent) {
+		return agentAuthentication{}, false
 	}
 	if l := agent.Limit; l != nil && l.State == "exhausted" {
 		reset, err := time.Parse(time.RFC3339, l.ResetsAt)
 		if err != nil || time.Now().Before(reset) {
-			return nil, false
+			return agentAuthentication{}, false
 		}
 	}
 	if len(agent.Models) == 0 {
-		return nil, false
+		return agentAuthentication{}, false
 	}
 	if team != "" {
 		if !s.store.ShareTeamCloud(team) {
-			return nil, false
+			return agentAuthentication{}, false
 		}
 	} else if shared, err := s.store.ShareWorkspaceAgent(agent.Agent); err != nil || !shared {
-		return nil, false
+		return agentAuthentication{}, false
 	}
 	launcher, ok := s.currentLauncher().(TaskLauncher)
 	if !ok || !launcher.TasksEnabled() {
-		return nil, false
+		return agentAuthentication{}, false
 	}
 	if accept, err := s.store.NetAccept(); err != nil || !accept {
-		return nil, false
+		return agentAuthentication{}, false
 	}
 	if paused, err := s.store.Paused(); err != nil || paused {
-		return nil, false
+		return agentAuthentication{}, false
 	}
 	if _, pending, err := s.store.PendingUpdate(); err != nil || pending {
-		return nil, false
+		return agentAuthentication{}, false
 	}
 	s.agentAuthentication.RLock()
 	check := s.agentAuthentication.agents[agent.Agent]
 	s.agentAuthentication.RUnlock()
-	if !adapters.WorkspaceVersion(agent.Agent, check.version) || !time.Now().Before(check.expires) || check.cli != agent.CLI || check.environment != agent.Environment || !check.launcher.Current() {
-		return nil, false
-	}
-	// Keep the task-specific MCP environment out of the shared agy server.
-	// Older verified versions retain their existing launch contract.
-	if agent.Agent == "antigravity" && (check.version == "1.6.1" || check.version == "1.6.3") {
-		return append(slices.Clone(check.launcher.Program), "--no-server"), true
-	}
-	return check.launcher.Program, true
+	return check, time.Now().Before(check.expires) && check.cli == agent.CLI && check.environment == agent.Environment
 }
 
 func (s *Supervisor) handleWorkspaceStep(ctx context.Context, n broker.Network, job broker.ModelProxyJob, fail func(int, string), team, route string) {

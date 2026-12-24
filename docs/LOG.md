@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-24 — T-546 — Worker reliability
+
+Codex investigated the supplied report on `fix/t-546-worker-reliability`. [Evidence, changes and open checks](reports/T-546-worker-reliability.md) cover CLI updates, paired response recovery, command and streaming waits, repeat detection and report delivery. Local checks included 125-second waits, concurrent workers and cross-builds. The owner requested the 1.0.52 update. Confirm publication and keep live provider acceptance separate.
+
 ## 2026-12-24 — T-545 — Resume after 1.0.51
 
 Codex reconciled [the roadmap](ROADMAP.md#resume-here), handoff, tasks and release plan with the published tags and workflows. T-546 starts with the owner's upcoming report on two remote routes. The macOS race suite, module verification, vet and internal link checks passed. No live model run or new release in this documentation change.

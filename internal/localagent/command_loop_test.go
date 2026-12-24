@@ -3,6 +3,7 @@ package localagent
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -138,5 +139,47 @@ func TestDuplicateNotePreservesCommandEvidence(t *testing.T) {
 				t.Fatalf("outcomes=%d feedback=%d", n, feedback)
 			}
 		})
+	}
+}
+
+func TestWorkerProgressBetweenDuplicates(t *testing.T) {
+	dir := t.TempDir()
+	client := &scriptedClient{}
+	sink := &countingReportSink{}
+	call := func(name, arguments string) ToolCall {
+		return ToolCall{ID: fmt.Sprint(len(client.turns), name), Type: "function", Function: ToolFunction{Name: name, Arguments: arguments}}
+	}
+	turn := func(calls ...ToolCall) { client.turns = append(client.turns, ChatResult{ToolCalls: calls}) }
+	for i := range 5 {
+		turn(call("read_task", "{}"))
+		turn(call("run_command", fmt.Sprintf(`{"command":"echo %d"}`, i)))
+	}
+	for range 3 {
+		turn(call("run_command", `{"command":"echo check"}`))
+	}
+	turn(call("run_command", `{"command":"echo progress"}`))
+	turn(call("run_command", `{"command":"echo check"}`))
+	turn(call("run_command", `{"command":"echo check"}`), call("report", `{"text":"verified"}`))
+	res, err := Run(t.Context(), RunOptions{Snapshot: TaskSnapshot{Endpoint: EndpointConfig{Model: "mock-model"}}, FullAccess: true, Workspace: dir, JournalPath: filepath.Join(dir, "journal"), Sink: sink, Client: client, InitialUser: "Check", SkillRoots: []string{dir}})
+	if err != nil || !res.Completed || sink.deliveries != 1 || sink.reported != "verified" {
+		t.Fatalf("result %+v %v", res, err)
+	}
+	for _, m := range client.calls[len(client.calls)-1].Messages {
+		if m.Name == "read_task" && strings.Contains(m.Content, "Duplicate") {
+			t.Fatal("blocked a task refresh after progress")
+		}
+	}
+}
+
+func TestOldCommandLeavesDuplicateWindow(t *testing.T) {
+	var calls recentCalls
+	if calls.add("test") != 1 || calls.add("test") != 2 {
+		t.Fatal("missing duplicates")
+	}
+	for i := range len(calls.keys) {
+		calls.add(fmt.Sprint(i))
+	}
+	if calls.add("test") != 1 {
+		t.Fatal("counted stale test")
 	}
 }

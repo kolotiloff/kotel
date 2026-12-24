@@ -2,19 +2,19 @@
 
 ## Resume here
 
-**24 December 2026 · T-546 first.** On a request to continue the plan, run `git fetch origin main` and read this section, [Current state](HANDOFF.md#current-state) and [Now](TASKS.md#now) from that revision. Keep a working checkout on an older branch intact. Check for newer handoffs and releases. No earlier chat is required.
+**24 December 2026 · T-546 in review, stage 2 next.** On a request to continue the plan, run `git fetch origin main` and read this section, [Current state](HANDOFF.md#current-state) and [Now](TASKS.md#now) from that revision. Keep a working checkout on an older branch intact. Check for newer handoffs and releases. No earlier chat is required.
 
 **Baseline** — [Kotel 1.0.51, build 352](https://github.com/kolotiloff/kotel/releases/tag/v1.0.51), `2ed15c1e`. [Publication and signed upgrades](https://github.com/kolotiloff/kotel/actions/runs/51383589397) passed for Apple Silicon, Windows x64 and ARM64, and Linux x64 and ARM64. Verify the running client on each involved host separately. A published version does not establish what ran overnight.
 
 ### T-546 Overnight coordinator report
 
-The owner reported problems during overnight work using OpenAI and Antigravity from a MacBook on other personal computers. The report will be supplied in the new session. The symptoms and causes are still unknown. This investigation takes priority over stage 2 and uses the checks in stages 4 and 6.
+The [route investigation](reports/T-546-worker-reliability.md) covers the report supplied on 24 December. Keep owner data, logs and device identifiers private.
 
-- [ ] Read the report supplied in the chat. If absent, ask for it once and review the existing routing tests in the meantime. Keep the report, project data, device identifiers, credentials and raw logs out of the public repository.
-- [ ] Confirm which OpenAI route actually ran. Separate **OpenAI API** (key host, requested model, effort and harness) from **Antigravity** (agent host and CLI version). For each affected task distinguish the coordinator, provider host and project executor. Compare the requested route with the recorded launch, including any fallback. A Codex CLI harness alone does not identify the account used.
-- [ ] Trace acceptance, dispatch, provider response, tool results, completion, delivery and the state after reopening. Distinguish an unconfirmed outcome from a failure. Never retry an uncertain task or rerun the owner's work.
-- [ ] Reproduce confirmed issues with synthetic fixtures first. For authorized live checks use fresh isolated tasks on free hosts. Capture the result, immediately archive each finished test task and confirm it disappears from the initiating computer's active list. Preserve working sessions.
-- [ ] Record the evidence, regression checks and any missing verification for each route. Only mark a fix verified on the route actually tested. Then resume stage 2. If a check is blocked, record the missing evidence and continue independent work.
+- [x] Review the report and distinguish the project executor, provider host and initiating computer using the available history.
+- [x] Separate the OpenAI API route with Kotel Harness, the paired native agent and direct CLI tasks. Check the recorded launch before attributing a failure to a provider.
+- [x] Reproduce the version check, command deadline, duplicate calls, report validation and lost replies with fixtures. Preserve uncertain outcomes.
+- [x] Record limits of the evidence by route. Continue with [stage 2](#2-improve-kotel-harness).
+- [ ] Stage 6 follow-up when authorized. Verify on updated peers with fresh isolated tasks, including parallel connections, reporting, delivery and state after reopening. Archive each finished test task immediately and confirm it disappears from the initiating view. Do not retry the owner's work.
 
 ### Default order after T-546
 

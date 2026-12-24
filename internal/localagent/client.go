@@ -57,12 +57,13 @@ type LLMClient interface {
 
 // OpenAIClient talks to any OpenAI-compatible /v1/chat/completions server.
 type OpenAIClient struct {
-	BaseURL     string
-	APIKey      string
-	HTTPClient  *http.Client
-	IdleTimeout time.Duration
-	paired      bool
-	apiRoute    bool
+	BaseURL      string
+	APIKey       string
+	HTTPClient   *http.Client
+	IdleTimeout  time.Duration
+	StartTimeout time.Duration // Optional budget through the first response data.
+	paired       bool
+	apiRoute     bool
 }
 
 func (ep EndpointConfig) usesNInferRuntime() bool {
@@ -206,21 +207,28 @@ func (c *OpenAIClient) StreamChat(ctx context.Context, req ChatRequest, cb Strea
 	// Bound stalled connections while allowing a healthy stream to run
 	// longer than a single inactivity interval.
 	var idle *time.Timer
-	var gotHeaders bool
+	var gotHeaders, gotData bool
 	if c.IdleTimeout > 0 {
 		streamCtx, cancel := context.WithCancelCause(ctx)
 		defer cancel(nil)
 		ctx = streamCtx
-		idleErr := modelIdleError{timeout: c.IdleTimeout}
-		idle = time.AfterFunc(c.IdleTimeout, func() { cancel(idleErr) })
+		start := c.StartTimeout
+		if start <= 0 {
+			start = c.IdleTimeout
+		}
+		idleErr := modelIdleError{timeout: start}
+		idle = time.AfterFunc(start, func() { cancel(idleErr) })
+		defer idle.Stop()
 		defer func() {
 			if err != nil && context.Cause(streamCtx) == idleErr {
-				// Only the request goroutine observes the response. Leave
-				// the timer's cancellation cause immutable.
-				err = modelIdleError{timeout: idleErr.timeout, beforeHeaders: !gotHeaders}
+				// Only this goroutine observes response headers and body reads.
+				budget := start
+				if gotData {
+					budget = c.IdleTimeout
+				}
+				err = modelIdleError{timeout: budget, beforeHeaders: !gotHeaders}
 			}
 		}()
-		defer idle.Stop()
 	}
 	req.Stream = true
 	req.StreamOptions = &struct {
@@ -262,8 +270,10 @@ func (c *OpenAIClient) StreamChat(ctx context.Context, req ChatRequest, cb Strea
 	}()
 	var body io.Reader = resp.Body
 	if idle != nil {
-		idle.Reset(c.IdleTimeout)
-		body = idleReader{resp.Body, idle, c.IdleTimeout}
+		body = idleReader{Reader: resp.Body, reset: func() {
+			gotData = true
+			idle.Reset(c.IdleTimeout)
+		}}
 	}
 	ct := strings.ToLower(resp.Header.Get("Content-Type"))
 	if strings.Contains(ct, "application/json") && !strings.Contains(ct, "event-stream") {
@@ -274,14 +284,13 @@ func (c *OpenAIClient) StreamChat(ctx context.Context, req ChatRequest, cb Strea
 
 type idleReader struct {
 	io.Reader
-	timer   *time.Timer
-	timeout time.Duration
+	reset func()
 }
 
 func (r idleReader) Read(p []byte) (int, error) {
 	n, err := r.Reader.Read(p)
 	if n > 0 {
-		r.timer.Reset(r.timeout)
+		r.reset()
 	}
 	return n, err
 }

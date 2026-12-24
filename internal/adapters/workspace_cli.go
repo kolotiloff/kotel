@@ -8,18 +8,37 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/kolotiloff/agent-messenger/internal/modelcatalog"
 )
 
-// Gate each launch on the CLI contracts checked for tool isolation.
+// Legacy releases predate the embedded server. Later stable releases
+// must also pass the CLI capability check before a new paired launch.
+var stableAntigravity = regexp.MustCompile(`^1\.(?:[6-9]|[1-9][0-9]+)\.(?:0|[1-9][0-9]*)$`)
+
+func AntigravityEmbedded(version string) bool {
+	return version != "1.6.0" && stableAntigravity.MatchString(version)
+}
+
+// Check the option names, not prose mentioning a removed flag.
+func AntigravityWorkspaceFlags(help string) bool {
+	required := map[string]bool{"--no-server": true, "--sandbox": true, "--settings": true, "--disable-slash-commands": true, "--output-format": true, "--model": true, "--effort": true, "-p": true}
+	for line := range strings.SplitSeq(help, "\n") {
+		if f := strings.Fields(line); len(f) > 0 {
+			delete(required, f[0])
+		}
+	}
+	return len(required) == 0
+}
+
 func WorkspaceVersion(provider, version string) bool {
 	switch provider {
 	case "codex":
 		return version == "0.177.3"
 	case "antigravity":
-		return version == "1.5.31" || version == "1.6.0" || version == "1.6.1" || version == "1.6.3"
+		return version == "1.5.31" || version == "1.6.0" || AntigravityEmbedded(version)
 	case "cursor":
 		return version == "2026.12.10-bbb5732"
 	case "claude":

@@ -2495,13 +2495,13 @@ The old remote billing switch predates a separate API entry. Remove it from both
 
 Keep the existing stored provider and request snapshots for running tasks. Pin the key host on each new paid task and compare it on operation retries. The key stays in the host's credential store. Check the sender's active assignment or request confirmation of the executing project's bound task on every remote turn. Reject Team projects and Team sources on this route. The explicit credential copy flow remains separate and requires confirmation. Older background clients cannot safely interpret the new choice.
 
-## D-564 — Choose a default harness and override it per task (T-524)
+## D-564 — Choose a default harness and override it per task (T-524) · command defaults superseded by D-618
 
 Local models and OpenAI API connections use Kotel Harness until the owner chooses a different default. The composer can override the selection for one task. Coordinators use the named local agent or the optional OpenAI `harness` argument to `start_task`. The project computer must support the selected harness. The task records its choice independently of later settings changes. A retry with a conflicting explicit choice is rejected.
 
 Keep the settings focused on the default and use project instructions. Preserve legacy agent settings and existing task snapshots. Standard interactive Kotel commands get 120 seconds unless a longer timeout is requested up front, up to 600 seconds. Explicit caps, parent deadlines, split runs and benchmark limits still apply. A timeout never triggers a replay.
 
-## D-565 — Scope native agent permissions and restore download motion (T-525)
+## D-565 — Scope native agent permissions and restore download motion (T-525) · Antigravity version gate superseded by D-617
 
 Noninteractive Codex can approve tools on the private task server only. Keep host tools disabled and enforce actual permission checks on the project worker. Antigravity 1.6.1 uses its embedded server to isolate per-task MCP settings. Keep earlier tested versions on their existing launch paths. Other versions still require explicit validation. Require a final reply even after progress messages.
 
@@ -2711,7 +2711,7 @@ Keep macOS on its native bridge. On Windows and Linux use a single recorder in t
 
 Accept the full Dust family with the projector marker before or after it, independent of case. Prefer the original BF16 and Q8_0 names. Keep explicit launch options and exclude empty files and symlinks. Interpret the returned program only as data. See [Dust photo input](reports/2026-12-22-t519-dust-photos.md).
 
-## D-611 — Admit Antigravity 1.6.3 for paired tasks (T-541)
+## D-611 — Admit Antigravity 1.6.3 for paired tasks (T-541) · superseded by D-617
 
 Use the same embedded server flag as in 1.6.1 so the task-specific MCP configuration stays isolated. Retain the explicit version gate for this route and preserve earlier tested launch contracts.
 
@@ -2734,3 +2734,15 @@ Opening or dismissing the progress dialog never starts, cancels or retries a tra
 ## D-616 — Distinguish code-mode requests from command results (T-544)
 
 A Codex CLI script can run zero or more operations. Track its model step separately and show confirmed command and file results when received. Keep normal tool matching for other calls. A request by itself never establishes that an edit succeeded. Keep script contents and command output out of progress records.
+
+## D-617 — Check paired CLI capabilities at launch (T-546)
+
+Keep the tested legacy launch paths. Stable Antigravity 1.x releases from 1.6.1 must expose all required options, including embedded operation and sandboxing. Check launcher identity, account and permissions before launch. A running process can outlive a binary replacement at the same path. Continue checking its account, host settings, environment, peer and model grants. Never mix probe results across two installations.
+
+## D-618 — Separate command execution, model silence and repeated calls (T-546)
+
+Ordinary Kotel Harness commands inherit task cancellation and any parent deadline. Honor requested positive durations. Reject invalid or excessive durations before execution. Preserve explicit limits and bounded benchmark and split profiles. Standard OpenAI API requests have at least five minutes to receive first data, then use the profile inactivity timer. Use a sliding window of eight calls. Stop on two consecutive fully blocked turns and keep interrupted commands subject to D-567. Validate the whole report before submission with a shared character budget.
+
+## D-619 — Recover a native response without replaying work (T-546)
+
+A worker and agent host can negotiate numbered turns. After losing a response, the worker may read only the matching most recent reply from the same authorized session. Retain the final reply until confirmation or expiry. Allow one hour per negotiated command and additional time for transport. Legacy peers use the earlier contract. Retry a closed TLS handshake only with evidence that HTTP never acquired a connection. Never resubmit unconfirmed work or provider requests.

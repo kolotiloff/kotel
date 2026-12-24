@@ -55,6 +55,7 @@ func TestModelConnectionScope(t *testing.T) {
 	modelTurn(t, host, b, "/v1/responses", false, true)
 	modelTurn(t, host, a, "/other", false, true)
 	modelTurn(t, host, a, "/chat/completions", true, false)
+	modelTurn(t, host, a, "/agent/turn", true, false)
 }
 
 func TestModelConnectionRechecksAuthorization(t *testing.T) {

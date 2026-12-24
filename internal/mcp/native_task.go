@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"os"
 	"time"
+
+	"github.com/kolotiloff/agent-messenger/internal/localagent"
 )
 
 // A native worker receives a private, short-lived loopback capability instead
@@ -22,7 +24,7 @@ func relayNativeTask(endpoint string, in io.Reader, out io.Writer) error {
 	if err != nil || u.Hostname() != "127.0.0.1" || u.Scheme != "http" || u.User != nil || u.Port() == "" || u.Path == "" || u.RawQuery != "" || u.Fragment != "" {
 		return errors.New("invalid worker address")
 	}
-	client := http.Client{Timeout: 10 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := http.Client{Timeout: localagent.NativeToolWait + time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	scan := bufio.NewScanner(in)
 	scan.Buffer(nil, 4<<20)
 	for scan.Scan() {

@@ -91,3 +91,52 @@ func TestAgentAuthenticationPresenceChanges(t *testing.T) {
 		t.Fatal("expected one sign-out notification")
 	}
 }
+
+func TestAntigravityCapabilityProbe(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell fixture")
+	}
+	cli := filepath.Join(t.TempDir(), "agy")
+	for _, flag := range []string{"--no-server", "--no-server-removed"} {
+		script := `#!/bin/sh
+case "$1" in
+--version) echo 1.6.57;;
+models) printf 'gemini-helium\tHelium\n';;
+--help) printf '%s\n' --model --effort --settings -p --disable-slash-commands --sandbox --output-format ` + flag + ` >&2;;
+*) exit 7;;
+esac
+`
+		if err := os.WriteFile(cli, []byte(script), 0700); err != nil {
+			t.Fatal(err)
+		}
+		check, ok := probeRegisteredAuthentication(t.Context(), core.ComputerAgent{Provider: "antigravity", CLI: cli})
+		if !ok || check.embedded != (flag == "--no-server") {
+			t.Fatalf("flag %s, authenticated %t, embedded %t", flag, ok, check.embedded)
+		}
+	}
+}
+
+func TestAntigravityReplacedDuringProbe(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell fixture")
+	}
+	cli := filepath.Join(t.TempDir(), "agy")
+	if err := os.WriteFile(cli, []byte("#!/bin/sh\nmv \"$0.next\" \"$0\"\necho 1.6.3\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	const replacement = `#!/bin/sh
+case "$1" in
+--version) echo 1.6.5;;
+models) printf 'gemini-helium\tHelium\n';;
+--help) printf '%s\n' --model --effort --settings -p --disable-slash-commands --sandbox --output-format --no-server;;
+*) exit 7;;
+esac
+`
+	if err := os.WriteFile(cli+".next", []byte(replacement), 0700); err != nil {
+		t.Fatal(err)
+	}
+	check, ok := probeRegisteredAuthentication(t.Context(), core.ComputerAgent{Provider: "antigravity", CLI: cli})
+	if !ok || !check.embedded || check.version != "1.6.5" || !check.launcher.Current() {
+		t.Fatalf("checked %q, authenticated %t, embedded %t", check.version, ok, check.embedded)
+	}
+}

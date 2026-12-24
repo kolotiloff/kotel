@@ -16,7 +16,7 @@ const modelReuseHeader = "X-Kotel-Model-Reuse"
 
 func inferenceRequest(method, subpath string) bool {
 	route := strings.TrimPrefix(strings.TrimPrefix(subpath, "/"), "v1/")
-	return method == http.MethodPost && (route == "chat/completions" || route == "responses")
+	return method == http.MethodPost && (route == "chat/completions" || route == "responses" || subpath == "/agent/turn")
 }
 
 // The caller holds s.mu. Inference and mailbox sends share one transport
@@ -99,7 +99,7 @@ func configureModelConnections(server *http.Server) {
 }
 
 // The stream handler is also used by teams. Only successful authenticated
-// inference through the paired model route can opt into reuse.
+// inference and agent exchanges through the paired model route can opt into reuse.
 func allowModelReuse(w http.ResponseWriter, r *http.Request, job ModelProxyJob) {
 	if !strings.HasPrefix(r.URL.Path, modelProxyPrefix) || !inferenceRequest(job.Method, job.Subpath) {
 		return

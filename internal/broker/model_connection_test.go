@@ -58,7 +58,8 @@ func TestModelHandshakeClosure(t *testing.T) {
 		{"responses-lost-reply", 0, 1, 1, 0},
 		{"other-response-route", 1, 1, 0, 0},
 		{"discovery", 1, 2, 1, 200},
-		{"both-closed", 2, 2, 0, 0},
+		{"two-drops", 2, 3, 1, 200},
+		{"all-closed", 4, 4, 0, 0},
 		{"lost-reply", 0, 1, 1, 0},
 		{"rejected", 0, 1, 1, 403},
 		{"gateway", 0, 1, 1, 502},
@@ -135,7 +136,7 @@ func TestModelHandshakeClosure(t *testing.T) {
 			if l.attempts.Load() != tc.attempts || deliveries.Load() != tc.deliveries || status != tc.status || (err == nil) != (tc.status != 0) {
 				t.Fatalf("connections %d, deliveries %d, status %d, error %v", l.attempts.Load(), deliveries.Load(), status, err)
 			}
-			want := map[string]error{"untrusted": ErrUntrusted, "cancelled": context.Canceled, "member-changed": ErrNetworkChanged, "both-closed": io.EOF}[tc.name]
+			want := map[string]error{"untrusted": ErrUntrusted, "cancelled": context.Canceled, "member-changed": ErrNetworkChanged, "all-closed": io.EOF}[tc.name]
 			if want != nil && !errors.Is(err, want) {
 				t.Fatalf("got %v, want %v", err, want)
 			}
@@ -167,7 +168,7 @@ func TestModelResetBeforeHTTPOnly(t *testing.T) {
 		acquired, noReplay bool
 		attempts           int
 	}{
-		{"handshake", false, false, 2},
+		{"handshake", false, false, 4},
 		{"after-acquisition", true, false, 1},
 		{"single-use-body", false, true, 1},
 	} {
@@ -198,7 +199,8 @@ func TestAgentReplyHandshake(t *testing.T) {
 		drops, attempts, deliveries int32
 	}{
 		{"before-send", 1, 2, 1},
-		{"both-closed", 2, 2, 0},
+		{"two-drops", 2, 3, 1},
+		{"all-closed", 4, 4, 0},
 		{"lost-ack", 0, 1, 1},
 		{"stream", 1, 1, 0},
 	} {
@@ -234,7 +236,7 @@ func TestAgentReplyHandshake(t *testing.T) {
 				body = io.LimitReader(body, 1024)
 			}
 			err := svc.StreamModelProxyReply(ctx, n, "turn", 200, "application/json", body)
-			if (err == nil) != (tc.name == "before-send") || l.attempts.Load() != tc.attempts || deliveries.Load() != tc.deliveries {
+			if (err == nil) != (tc.name == "before-send" || tc.name == "two-drops") || l.attempts.Load() != tc.attempts || deliveries.Load() != tc.deliveries {
 				t.Fatalf("connections %d, deliveries %d, error %v", l.attempts.Load(), deliveries.Load(), err)
 			}
 		})
