@@ -11,9 +11,16 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const page = await browser.newPage({locale:'ru', viewport:{width:1100,height:760}});
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
+    await page.addInitScript(()=>{
+      window.copies=[];
+      Object.defineProperty(navigator,'clipboard',{value:{async writeText(text){
+        if(window.blockCopy)throw new Error('clipboard denied');
+        window.copies.push(text);
+      }}});
+    });
     const local = {connected:true, reachable:true, broker_id:'network', device_id:'local-peer'};
     const remote = {id:'other-peer', name:'PC-1', age:0};
-    let transfer, sent, finishStart;
+    let transfer, sent, finishStart, rejectStart=false;
     const pending = new Promise(resolve => { finishStart = resolve; });
     const status = () => ({host:{addresses:[],devices:[]}, member:local, peers:[remote], transfer});
     await page.route('**/*', async route => {
@@ -25,6 +32,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       if (pathname === '/api/server') return route.fulfill({json:status()});
       if (pathname === '/api/server-action') {
         sent = route.request().postDataJSON();
+        if(rejectStart)return route.fulfill({status:400,json:{error:'соединение отклонено: private-message'}});
         await pending;
         return route.fulfill({json:{ok:true,result:status()}});
       }
@@ -46,15 +54,18 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const row = device => page.locator('#team-local-roster [data-device="'+device+'"]');
     const move = page.getByRole('menuitem',{name:'Перенести сервер сюда',exact:true});
     const message = page.locator('#network-transfer-text');
+    const copy = page.locator('#network-transfer-copy');
     await row('local').click({button:'right'});
     assert(await move.isEnabled());
     await move.click();
     await page.click('#confirm-go');
     await message.getByText('Запускаем перенос сервера…').waitFor({state:'attached'});
     assert.deepEqual(sent,{action:'server-transfer',device:'local-peer'});
-    transfer = {id:'transfer', target:'local-peer', target_name:'MacBook', state:'preparing'};
+    transfer = {id:'xfr-0123456789abcdef',target:'local-peer',target_name:'MacBook',state:'preparing',
+      created_at:'2026-12-23T12:15:00Z',address:'192.0.2.1:47100',fingerprint:'private-fingerprint'};
     finishStart();
     await message.getByText(/Подготовка переноса/).waitFor();
+    assert(await copy.isHidden());
     assert(await page.locator('#network-transfer-box + table').isVisible());
     await row('other-peer').click({button:'right'});
     assert(await move.isDisabled());
@@ -63,17 +74,44 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await message.getByText(/Передача данных/).waitFor({timeout:10000});
     assert(await page.locator('#network-transfer-cancel').isHidden());
-    transfer = {...transfer,state:'uncertain',error:'VPS не подтвердил связь с новым сервером'};
+    assert(await copy.isHidden());
+    transfer = {...transfer,state:'uncertain',error:'VPS не подтвердил связь с новым сервером, проверка связи не удалась: ожидание ответа (15001 мс): сервер 192.0.2.1:47100 не ответил вовремя. sk-test-only'};
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await message.getByText(/VPS не подтвердил связь с новым сервером/).waitFor({timeout:10000});
+    assert.equal(await copy.textContent(),'Скопировать диагностику');
+    await copy.click();
+    await copy.getByText('Скопировано',{exact:true}).waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.copies),[
+      'Результат переноса не подтверждён\nПопытка — xfr-0123456789abcdef\nНачало переноса — 2026-12-23T12:15:00Z\nЭтап переноса — Проверка связи с новым сервером\nСеть — ожидание ответа (15001 мс)\nПричина сбоя — Истекло время ожидания ответа'
+    ]);
     await row('other-peer').click({button:'right'});
     assert(await move.isDisabled());
     await page.keyboard.press('Escape');
-    transfer = {...transfer,state:'failed',error:'VPS не видит новый адрес'};
+    transfer = {...transfer,state:'failed',id:'invalid-invite',created_at:'private-data',error:'VPS не видит новый адрес. private-error'};
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await message.getByText(/VPS не видит новый адрес/).waitFor({timeout:10000});
+    await copy.click();
+    assert.equal(await page.evaluate(()=>window.copies[1]),'Перенос сервера не выполнен\nПричина сбоя — Причина не определена');
+    await page.evaluate(()=>{window.blockCopy=true;});
+    await copy.click();
+    await copy.getByText('Не удалось скопировать',{exact:true}).waitFor();
     await row('local').click({button:'right'});
     assert(await move.isEnabled());
+    await page.keyboard.press('Escape');
+    transfer = {...transfer,state:'completed',error:''};
+    await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+    await message.getByText(/Сервер сети перенесён/).waitFor({timeout:10000});
+    assert(await copy.isHidden());
+    assert.equal(await page.evaluate(()=>window.copies.length),2);
+    // A rejected command has no new transfer ID and must not reuse the previous one.
+    rejectStart=true;
+    await page.evaluate(()=>{window.blockCopy=false;});
+    await row('local').click({button:'right'});
+    await move.click();
+    await page.click('#confirm-go');
+    await message.getByText(/соединение отклонено/).waitFor();
+    await copy.click();
+    assert.match(await page.evaluate(()=>window.copies[2]),/^Ошибка команды переноса сервера\nВремя события — [\dT:.-]+Z\nПричина сбоя — Сервер отклонил соединение$/);
     assert.deepEqual(errors,[]);
     console.log(engine+': local transfer action locks while active and shows the failure above the roster');
   } finally { await browser.close(); }

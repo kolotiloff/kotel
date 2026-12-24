@@ -301,7 +301,10 @@
     <h3 id="team-local-roster-title" class="am-access-title am-team-card-title">Компьютеры моей сети</h3>
     <div id="network-transfer-box" class="am-sub" hidden>
       <p id="network-transfer-text" class="am-small am-form-status" role="status" aria-live="polite"></p>
-      <div class="am-actions"><button id="network-transfer-cancel" type="button" hidden>Отменить перенос</button></div>
+      <div class="am-actions">
+        <button id="network-transfer-cancel" type="button" hidden>Отменить перенос</button>
+        <button id="network-transfer-copy" type="button" aria-live="polite" hidden>Скопировать диагностику</button>
+      </div>
     </div>
     <table class="am-network-roster" aria-labelledby="team-local-roster-title">
       <thead class="am-visually-hidden"><tr><th scope="col">Название</th><th scope="col">Версия</th><th scope="col">Статус</th></tr></thead>

@@ -10420,6 +10420,59 @@ window.kotelWindowReady=(async () => {
     });
   }
   let transferActionError=null,transferRequest='';
+  // Only copy fixed descriptions and validated protocol fields. A peer can
+  // include arbitrary data in error text, addresses and display names.
+  function transferDiagnostic(transfer,actionError){
+    if(!actionError&&!['failed','uncertain'].includes(transfer?.state))return '';
+    const message=actionError?.text||transfer?.error||'';
+    const lines=[actionError?tr('Ошибка команды переноса сервера'):
+      transfer.state==='failed'?tr('Перенос сервера не выполнен'):tr('Результат переноса не подтверждён')];
+    if(!actionError&&/^xfr-[0-9a-f]{16}$/.test(transfer.id))lines.push(tr('Попытка')+' — '+transfer.id);
+    const when=actionError?.at||transfer?.created_at||transfer?.updated_at;
+    if(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z$/.test(when))
+      lines.push((actionError||!transfer.created_at?tr('Время события'):tr('Начало переноса'))+' — '+when);
+    const stage=[
+      ['запустить локальный сервер',tr('Запуск нового сервера')],
+      ['не смог запустить сервер',tr('Запуск нового сервера')],
+      ['получить данные сети',tr('Получение данных сети')],
+      ['импортировать состояние',tr('Импорт данных сети')],
+      ['проверка связи не удалась',tr('Проверка связи с новым сервером')],
+      ['не получено подтверждение',tr('Подтверждение переноса')],
+      ['локальное переключение',tr('Переключение сервера')],
+      ['подключиться к новому серверу',tr('Переподключение к серверу')],
+    ].find(([pattern])=>message.includes(pattern));
+    if(stage)lines.push(tr('Этап переноса')+' — '+stage[1]);
+    const phase=message.match(/(поиск сетевого адреса|подключение|установка защищённого соединения|отправка запроса|ожидание ответа|получение ответа) \((\d{1,6}) мс\):/);
+    if(phase)lines.push(tr('Сеть')+' — '+tr(phase[1])+' ('+phase[2]+tr(' мс')+')');
+    const reason=[
+      [/не ответил вовремя|timeout|timed out|deadline exceeded/i,tr('Истекло время ожидания ответа')],
+      [/соединение прервалось|unexpected EOF/i,tr('Соединение прервалось')],
+      [/работает другой сервер|не сервер Kotel/,tr('По адресу отвечает другой сервер')],
+      [/не принимает это устройство/,tr('Сервер отклонил устройство')],
+      [/соединение отклонено|connection refused/i,tr('Сервер отклонил соединение')],
+      [/сертификат|certificate/i,tr('Ошибка проверки сертификата')],
+      [/нет доступного сетевого адреса/,tr('Нет доступного сетевого адреса')],
+      [/такого имени компьютера нет/,tr('Не удалось найти компьютер по имени')],
+      [/недоступен|нет сети|network error|failed to fetch/i,tr('Сервер недоступен')],
+      [/пустой снимок/,tr('Получен пустой снимок сети')],
+      [/уже выполняется/,tr('Перенос уже выполняется')],
+    ].find(([pattern])=>pattern.test(message));
+    if(reason||!stage)lines.push(tr('Причина сбоя')+' — '+(reason?.[1]||tr('Причина не определена')));
+    return lines.join('\n');
+  }
+  const transferCopy=$('network-transfer-copy');
+  let transferReport='',copyReset;
+  transferCopy.addEventListener('click',async()=>{
+    const report=transferReport;
+    if(!report)return;
+    let result;
+    try{await navigator.clipboard.writeText(report);result=tr('Скопировано');}
+    catch(_){result=tr('Не удалось скопировать');}
+    if(report!==transferReport)return;
+    clearTimeout(copyReset);
+    transferCopy.textContent=result;
+    copyReset=setTimeout(()=>transferCopy.textContent=tr('Скопировать диагностику'),2000);
+  });
   function renderServer(){
     renderPermissions();renderAutoUpdate();watchUpdateBoard();
     if(!server)return;renderTeamSettings();const h=server.host,m=server.member;
@@ -10449,6 +10502,13 @@ window.kotelWindowReady=(async () => {
       const activeTransfer=Boolean(transfer&&transfer.state);
       transferBox.hidden=!activeTransfer&&!transferSending&&!transferActionError;
       transferCancel.hidden=transfer?.state!=='preparing';
+      const report=transferSending?'':transferDiagnostic(transfer,transferActionError);
+      if(report!==transferReport){
+        transferReport=report;
+        clearTimeout(copyReset);
+        transferCopy.textContent=tr('Скопировать диагностику');
+        transferCopy.hidden=!report;
+      }
       if(transferActionError)inlineNotice(transferText,transferActionError.text,'bad');
       else if(transferSending)inlineNotice(transferText,tr('Запускаем перенос сервера…'),'updating');
       else if(activeTransfer){
@@ -10523,7 +10583,7 @@ window.kotelWindowReady=(async () => {
       if(body.action==='check'){const m=server.member;note(section,m.reachable?tr('Связь есть, устройство на сервере.'):(m.error||tr('Связи нет.')),!m.reachable,m.reachable);}
       else if(!transferAction)note(section,done,false,true);
     }catch(error){
-      if(transferAction)transferActionError={text:error.message,id:server?.transfer?.id,state:server?.transfer?.state};
+      if(transferAction)transferActionError={text:error.message,at:new Date().toISOString(),id:server?.transfer?.id,state:server?.transfer?.state};
       else note(section,error.message,true);
     }finally{
       transferRequest='';serverBusy=false;serverGen++;renderServer();
