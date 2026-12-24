@@ -4,7 +4,7 @@ The window's stylesheet is `internal/localui/assets/app.css`. Its tokens are def
 
 ## Spacing
 
-In sidebar task rows, keep the source computer before the provider icon. Keep the computer and elapsed time muted. Apply the running color only to the provider and model. Keep the comma and time immediately after the model even when the provider name disappears. Hide the provider name when the full identity does not fit, then truncate the model if necessary. Show the full identity in the task tooltip.
+In sidebar task rows, keep the source computer before the provider icon. Omit the source when it is also the executor. Apply this to API keys, CLI agents and local models in both the sidebar and archive. Compare computer IDs, since names can coincide. Keep the computer and elapsed time muted. Apply the running color only to the provider and model. Keep the comma and time immediately after the model even when the provider name disappears. When space runs out, shorten Google Antigravity to Antigravity, OpenAI API to OpenAI, Claude Code to Claude and Grok Build to Grok. Then keep the provider icon alone. Codex and Kotel skip the short form. Truncate the model only as a last resort. Show the full identity in the task tooltip.
 
 Scale: 4, 8, 12, 16, 24 (`--am-space-1/2/3/4/6`). Pick the gap by meaning:
 

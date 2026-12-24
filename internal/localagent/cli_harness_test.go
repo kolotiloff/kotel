@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -232,11 +233,47 @@ func TestPiAPIWaitAndPrivateErrors(t *testing.T) {
 	}
 }
 
+func TestPiShellBudget(t *testing.T) {
+	home := t.TempDir()
+	args, err := piCommand(home, "http://127.0.0.1/v1", "test", 8192, false, true)
+	i := slices.Index(args, "--extension")
+	if err != nil || !slices.Contains(args, "--no-extensions") || i < 0 || i+1 >= len(args) || args[i+1] != filepath.Join(home, "shell-budget.mjs") {
+		t.Fatal("missing isolated shell hook", args, err)
+	}
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("Node.js is required to exercise the CLI hook")
+	}
+	const check = `import register from "./shell-budget.mjs";
+    import assert from "node:assert/strict";
+    let guard;
+    register({on(name,fn){assert.equal(name,"tool_call");guard=fn;}});
+    assert.equal(guard({toolName:"read",input:{}}),undefined);
+    for(const toolName of ["bash","powershell"]){
+        for(const timeout of [undefined,0,-1,"5",Infinity]){
+            assert.equal(guard({toolName,input:{timeout}}).block,true);
+        }
+        for(const timeout of [1,1440]){
+            const input={timeout};
+            assert.equal(guard({toolName,input}),undefined);
+            assert.equal(input.timeout,timeout);
+        }
+    }`
+	cmd := exec.CommandContext(t.Context(), node, "--input-type=module", "-e", check)
+	cmd.Dir = home
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatal(err, string(b))
+	}
+}
+
 func TestPiSubmissionTools(t *testing.T) {
 	for _, dataset := range []bool{true, false} {
 		flags, err := piCommand(t.TempDir(), "http://127.0.0.1/v1", "test", 8192, dataset, false)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if slices.Contains(flags, "--extension") {
+			t.Fatal("unexpected hook on a non-API route")
 		}
 		i := slices.Index(flags, "--tools")
 		if i < 0 || i+1 >= len(flags) {

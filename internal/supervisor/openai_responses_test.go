@@ -14,7 +14,7 @@ import (
 )
 
 func TestOpenAIResponsesToolAndReply(t *testing.T) {
-	for _, spec := range []struct{ model, effort string }{{"gpt-6-luna", "high"}, {"gpt-6.3-astra", "medium"}} {
+	for _, spec := range []struct{ model, effort string }{{"gpt-6-luna", "high"}, {"gpt-6.1-terra", "medium"}, {"gpt-6.2-sol", "medium"}, {"gpt-6.3-astra", "medium"}} {
 		t.Run(spec.model, func(t *testing.T) { checkResponsesToolAndReply(t, spec.model, spec.effort) })
 	}
 }
@@ -94,7 +94,7 @@ func TestOpenAIResponsesInterruptedStream(t *testing.T) {
 }
 
 // Exercise the real network proxy and harness, substituting only the API.
-func pairedAstraResponse(t *testing.T, r *http.Request) (*http.Response, error) {
+func pairedReasoningResponse(t *testing.T, r *http.Request, model string) (*http.Response, error) {
 	t.Helper()
 	var req struct {
 		Input []struct {
@@ -108,8 +108,8 @@ func pairedAstraResponse(t *testing.T, r *http.Request) (*http.Response, error) 
 		Tools     []struct{ Type, Name string }
 		Store     *bool
 	}
-	if r.URL.Path != "/v1/responses" || json.NewDecoder(r.Body).Decode(&req) != nil || req.Model != "gpt-6.3-astra" || req.Reasoning.Effort != "medium" || len(req.Tools) == 0 || len(req.Input) == 0 || !req.Stream || req.Store == nil || *req.Store {
-		t.Error("expected a streaming Astra Medium request with tools and storage disabled")
+	if r.URL.Path != "/v1/responses" || json.NewDecoder(r.Body).Decode(&req) != nil || req.Model != model || req.Reasoning.Effort != "medium" || len(req.Tools) == 0 || len(req.Input) == 0 || !req.Stream || req.Store == nil || *req.Store {
+		t.Error("expected a streaming Medium request with tools and storage disabled")
 		return nil, io.ErrUnexpectedEOF
 	}
 	last := req.Input[len(req.Input)-1]

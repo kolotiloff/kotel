@@ -61,6 +61,9 @@ window.initAPIKeys=({$,root,savedKeyField,el,tr,providerIcon,iconButton,askConfi
         }catch(error){show(error.message,'bad');}
       },{once:true});
       box.showModal();
+      // Ask the desktop for attention only after validating this prompt.
+      // Keep the approval token, request ID and destination inside the dialog.
+      window.webkit?.messageHandlers?.conversationAudio?.postMessage({action:'approval-attention'});
     };
   }
   const toggle=(label,checked,fn)=>{

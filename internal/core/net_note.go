@@ -38,8 +38,11 @@ func noteRemoteTask(machine, tx *sql.Tx, t Task, remote netLink, opID, text, aut
 	if err != nil {
 		return err
 	}
-	if broker == "" || broker != remote.broker || !found || peer.Age < 0 || peer.Age > PeerFresh {
+	if broker == "" || broker != remote.broker || !found {
 		return fmt.Errorf("%w: no contact with the computer that runs this task; the note was not sent", ErrRejected)
+	}
+	if peer.Reconnecting || peer.Age < 0 || peer.Age > PeerFresh {
+		return ErrNotePeerStale
 	}
 	if !peerBuildAtLeast(peer.Version, netNoteSince) {
 		return fmt.Errorf("%w: %s runs an older version of Kotel that does not take notes for its workers; update it", ErrRejected, peer.Name)

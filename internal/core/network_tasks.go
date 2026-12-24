@@ -41,6 +41,13 @@ type remoteTaskConfig struct {
 	sand3D                            bool
 }
 
+// These two preflight failures occur before writing a task, note or outbox
+// entry. A coordinator may wait for fresh presence before checking again.
+var (
+	ErrNotePeerStale = fmt.Errorf("%w: no contact with the computer that runs this task; the note was not sent", ErrRejected)
+	ErrAPIPeerStale  = fmt.Errorf("%w: устарели данные компьютера проекта о поддержке OpenAI API и выбранного Harness", ErrRejected)
+)
+
 func prepareRemoteTask(tx *sql.Tx, r StartTaskRequest) (remoteTaskConfig, error) {
 	var cfg remoteTaskConfig
 	if strings.HasPrefix(r.Computer, "team-") {
@@ -129,7 +136,10 @@ func prepareRemoteTask(tx *sql.Tx, r StartTaskRequest) (remoteTaskConfig, error)
 				return cfg, ErrRejected
 			}
 		}
-		if peer.Ready == nil || !peer.Ready.Accept || peer.Ready.LauncherDisabled || !slices.Contains(peer.Ready.APIHarnesses, ExplicitBilling) || !slices.Contains(peer.Ready.APIHarnesses, route.Harness) || peer.Age < 0 || peer.Age > PeerFresh || peer.Reconnecting || isChatCoordinatorRequest(r.Text) {
+		if peer.Ready == nil || peer.Age < 0 || peer.Age > PeerFresh || peer.Reconnecting {
+			return cfg, ErrAPIPeerStale
+		}
+		if !peer.Ready.Accept || peer.Ready.LauncherDisabled || !slices.Contains(peer.Ready.APIHarnesses, ExplicitBilling) || !slices.Contains(peer.Ready.APIHarnesses, route.Harness) || isChatCoordinatorRequest(r.Text) {
 			return cfg, fmt.Errorf("%w: компьютер не подтвердил поддержку OpenAI API и выбранного Harness", ErrRejected)
 		}
 		model, _, parseErr := modelcatalog.Resolve("codex", r.Model)

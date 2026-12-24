@@ -337,8 +337,7 @@ func (s *Supervisor) openAIChat(ctx context.Context, n broker.Network, peer, end
 		return nil, &openAIError{http.StatusServiceUnavailable, "Ключ OpenAI недоступен в системном хранилище"}
 	}
 	if path == "/chat/completions" && len(tools) > 0 && len(args["reasoning_effort"]) > 0 {
-		switch model {
-		case "gpt-6-luna", "gpt-6.3-astra":
+		if model == "gpt-6" || strings.HasPrefix(model, "gpt-6-") || strings.HasPrefix(model, "gpt-6.") {
 			return s.openAI.responsesChat(ctx, key, model, args)
 		}
 	}

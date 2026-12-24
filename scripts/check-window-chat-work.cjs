@@ -32,6 +32,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       localStorage.setItem('kotel-chat-work-display','detailed');
       window.webkit = {messageHandlers:{windowPreference:{postMessage:message=>window.saveWorkPreference(message)}}};
     });
+    const remoteWorker={id:'fixture-worker',name:'Fixture Mac'};
     await context.route('**/*', async route => {
       const url = new URL(route.request().url());
       if (['/api/window','/api/project-activity'].includes(url.pathname)) return route.fulfill({json:{
@@ -41,7 +42,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       if (url.pathname==='/api/task') return route.fulfill({json:url.searchParams.get('id')===task.id
         ? chatFeed : {task:other,items:[item('task',0,{author:'owner',text:other.title}),item('tool',1,{title:'Read',text:'README.md'}),report]}});
       if (url.pathname==='/api/client-info') return route.fulfill({json:{client:'running'}});
-      if (url.pathname==='/api/server') return route.fulfill({json:{host:{running:false},member:{connected:false},peers:[],updates:[]}});
+      if (url.pathname==='/api/server') return route.fulfill({json:{host:{running:false},member:{connected:true,device_id:'fixture-self'},peers:[remoteWorker],updates:[]}});
       if (url.pathname.startsWith('/api/')) return route.fulfill({json:{ok:true}});
       const filename = ['/','/task-pane'].includes(url.pathname) ? 'index.html' : url.pathname.slice(1);
       if (!['index.html','window-state.js','model-catalog.js','local-activity.js','app.js','app.css','i18n.js','file-viewer.js','file-viewer.css'].includes(filename))
@@ -317,25 +318,71 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await coordinator.getByText('координатор с ПК-2',{exact:false}).waitFor();
     assert.equal(await coordinator.textContent(),'Codex Sol 6.2 High, координатор с ПК-2');
     chatFeed={...chatFeed,task:{...task,remote:undefined,state:'running',finished_at:undefined,openai_api:true,openai_computer:'local',
-      model:'gpt-6-luna[effort=high]',ran_model:'gpt-6-luna',updated_at:at(18)}};
+      model:'gpt-6-luna[effort=high]',ran_model:'gpt-6-luna',active_started_at:at(-160),updated_at:at(18)}};
     await page.evaluate(()=>window.messengerRefresh());
-    const apiRow=page.locator('.am-sidebar-task-meta').filter({hasText:'Fixture Mac, OpenAI API Luna 6 High'});
+    const apiRow=page.locator('.am-sidebar-task-meta').filter({hasText:'OpenAI API Luna 6 High'});
     try{await apiRow.waitFor({state:'attached'});}catch(error){
       throw new Error('Sidebar labels: '+JSON.stringify(await page.locator('.am-sidebar-task-meta').allTextContents()),{cause:error});
     }
     const identityOrder=row=>row.evaluate(node=>Array.from(node.children,child=>
       child.classList.contains('am-provider-icon')?'icon':child.textContent.trim()));
-    assert.deepEqual((await identityOrder(apiRow)).slice(0,2),['Fixture Mac,','icon']);
-    chatFeed.task={...task,agent:'antigravity',agent_computer:'local',state:'running',finished_at:undefined,active_started_at:at(-615),
+    assert.equal((await identityOrder(apiRow))[0],'icon');
+    // Local key on the remote executor, then a different key host. The
+    // remote machine deliberately has the same display name as this one.
+    chatFeed.task={...chatFeed.task,remote:remoteWorker,openai_computer:remoteWorker.id,
+      model:'gpt-6.3-astra[effort=medium]',updated_at:at(18.1)};
+    await page.evaluate(()=>window.messengerRefresh());
+    const remoteAPI=page.locator('.am-sidebar-task-meta').filter({hasText:'OpenAI API Astra 6.3 Med'});
+    try{await remoteAPI.waitFor({state:'attached'});}catch(error){
+      throw new Error('Sidebar labels: '+JSON.stringify(await page.locator('.am-sidebar-task-meta').allTextContents()),{cause:error});
+    }
+    assert.equal((await identityOrder(remoteAPI))[0],'icon');
+    await remoteAPI.evaluate(async node=>{
+      const paint=()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+      node.style.width='600px';
+      await paint();
+      const elapsed=node.querySelector('[data-elapsed-from]')||node.querySelector('.am-sidebar-model');
+      node.style.width=(elapsed.getBoundingClientRect().right-node.getBoundingClientRect().left-6)+'px';
+      await paint();
+    });
+    const apiLabel=remoteAPI.locator('.am-sidebar-provider');
+    assert.equal(await apiLabel.evaluate(el=>el.hasAttribute('data-compact')&&getComputedStyle(el,'::after').content.includes('OpenAI ')),true);
+    await remoteAPI.evaluate(node=>node.style.removeProperty('width'));
+    chatFeed.task={...chatFeed.task,openai_computer:'local',updated_at:at(18.2)};
+    await page.evaluate(()=>window.messengerRefresh());
+    await remoteAPI.filter({hasText:'Fixture Mac,'}).waitFor({state:'attached'});
+    assert.deepEqual((await identityOrder(remoteAPI)).slice(0,2),['Fixture Mac,','icon']);
+    chatFeed.task={...chatFeed.task,remote:{...remoteWorker,from:true},updated_at:at(18.3)};
+    await page.evaluate(()=>window.messengerRefresh());
+    await remoteAPI.filter({hasText:'Fixture Mac,'}).waitFor({state:'detached'});
+    assert.equal((await identityOrder(remoteAPI))[0],'icon');
+    // A network device ID can also denote this Mac. Compare the source and
+    // executor in the same namespace for local models and CLI agents.
+    chatFeed.task={...task,remote:undefined,agent:'local',model:'la-one',state:'running',finished_at:undefined,
+      model_source:{peer:'fixture-self',name:'Old Mac',model:'Local check'},updated_at:at(18.4)};
+    await page.evaluate(()=>window.messengerRefresh());
+    const localModel=page.locator('.am-sidebar-task-meta').filter({hasText:'Local check'});
+    assert.equal((await identityOrder(localModel))[0],'icon');
+    chatFeed.task={...chatFeed.task,model_source:{peer:remoteWorker.id,model:'Remote check'},updated_at:at(18.5)};
+    await page.evaluate(()=>window.messengerRefresh());
+    const remoteModel=page.locator('.am-sidebar-task-meta').filter({hasText:'Remote check'});
+    assert.deepEqual((await identityOrder(remoteModel)).slice(0,2),['Fixture Mac,','icon']);
+    chatFeed.task={...task,agent:'antigravity',remote:remoteWorker,agent_computer:remoteWorker.id,
+      state:'running',finished_at:undefined,model:'gemini-helium-high',updated_at:at(18.6)};
+    await page.evaluate(()=>window.messengerRefresh());
+    const cliMeta=page.locator('.am-sidebar-task-meta').filter({has:page.locator('[data-provider=antigravity]')});
+    assert.equal((await identityOrder(cliMeta))[0],'icon');
+    chatFeed.task={...task,agent:'antigravity',remote:remoteWorker,agent_computer:'local',state:'running',finished_at:undefined,active_started_at:at(-615),
       model:'gemini-helium-high',ran_model:'gemini-helium-high',updated_at:at(19)};
     await page.evaluate(()=>window.messengerRefresh());
-    const cloudRow=page.locator('.am-sidebar-task-meta').filter({has:page.locator('[data-provider=antigravity]')});
+    const cloudRow=cliMeta.filter({hasText:'Fixture Mac,'});
     const [host,icon,agent]=await identityOrder(cloudRow);
     assert.deepEqual([host,icon],['Fixture Mac,','icon']);
     assert.match(agent,/^Google Antigravity/);
     // Measure real glyphs so the same boundaries work with different system fonts.
-    const fitIdentity=width=>cloudRow.evaluate((node,width)=>{
+    const fitIdentity=width=>cloudRow.evaluate(async(node,width)=>{
       node.style.width=width+'px';
+      await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
       const rect=el=>el.getBoundingClientRect();
       const identity=node.querySelector('.am-sidebar-identity');
       const provider=identity.firstElementChild,model=identity.querySelector('.am-sidebar-model');
@@ -348,6 +395,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       return {
         fullWidth:Math.ceil(rect(time).right-rect(node).left),
         providerWidth:Math.floor(rect(provider).width),
+        short:provider.hasAttribute('data-compact')?getComputedStyle(provider,'::after').content:'',
         mutedSource:color(node.firstElementChild)===color(time)&&color(time)===color(node)&&color(model)!==color(time),
         adjacent:Math.abs(rect(time).left-textEnd)<1.5,
         providerVisible:rect(provider).top<rect(identity).bottom-1,
@@ -359,6 +407,10 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const wide=await fitIdentity(600);
     assert(wide.mutedSource&&wide.adjacent);
     assert(wide.providerVisible&&wide.modelVisible&&wide.timeVisible);
+    assert.equal(wide.short,'');
+    const short=await fitIdentity(wide.fullWidth-8);
+    assert(short.providerVisible&&short.modelVisible&&!short.modelClipped&&short.timeVisible&&short.adjacent);
+    assert.match(short.short,/Antigravity/);
     const compact=await fitIdentity(wide.fullWidth-wide.providerWidth+5);
     assert(compact.mutedSource&&compact.adjacent);
     assert(!compact.providerVisible&&compact.modelVisible&&!compact.modelClipped&&compact.timeVisible);
@@ -368,7 +420,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await cloudRow.hover();
     await page.locator('.am-button-tooltip:popover-open').filter({hasText:'Google Antigravity Gemini'}).waitFor();
     await page.mouse.move(1,1);
-    assert((await fitIdentity(600)).providerVisible);
+    const expanded=await fitIdentity(600);
+    assert(expanded.providerVisible&&!expanded.short);
     await cloudRow.evaluate(node=>node.style.removeProperty('width'));
     chatFeed.task={...chatFeed.task,state:'done',keep_open:true,active_started_at:undefined,active_duration_ms:4260000,finished_at:at(20)};
     await page.evaluate(()=>window.messengerRefresh());

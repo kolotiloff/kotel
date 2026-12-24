@@ -37,6 +37,20 @@ func (piAdapter) configure(l *harnessLaunch) error {
 	return nil
 }
 
+// Only load this per-run hook. Automatic extension discovery stays disabled.
+// Pi itself owns the timer and process tree. Reject missing budgets before
+// spawning a shell, so the model can correct the call without repeating work.
+const piShellBudget = `export default function (pi) {
+  pi.on("tool_call", event => {
+    if (event.toolName !== "bash" && event.toolName !== "powershell") return;
+    const timeout = event.input?.timeout;
+    if (!Number.isFinite(timeout) || timeout <= 0) {
+      return {block: true, reason: "Shell command was not started. Supply a positive timeout in seconds appropriate to the command. Use a finite non-interactive command."};
+    }
+  });
+}
+`
+
 // Each child sees only the short-lived loopback key. Never write the
 // endpoint credential to its config or import the owner's CLI login.
 func piCommand(home, base, model string, window int, dataset, api bool) ([]string, error) {
@@ -78,7 +92,15 @@ func piCommand(home, base, model string, window int, dataset, api bool) ([]strin
 	} else if runtime.GOOS == "windows" {
 		tools = "read,write,edit,grep,find,ls,powershell"
 	}
-	return []string{"--offline", "--print", "--mode", "json", "--no-session", "--no-extensions", "--no-approve", "--no-mcp", "--provider", "kotel", "--model", model, "--tools", tools}, nil
+	flags := []string{"--offline", "--print", "--mode", "json", "--no-session", "--no-extensions", "--no-approve", "--no-mcp", "--provider", "kotel", "--model", model, "--tools", tools}
+	if api && !dataset {
+		hook := filepath.Join(home, "shell-budget.mjs")
+		if err := os.WriteFile(hook, []byte(piShellBudget), 0600); err != nil {
+			return nil, err
+		}
+		flags = append(flags, "--extension", hook, "--append-system-prompt", "For every bash or powershell call supply timeout in seconds. Choose a suitable duration for the work, including long builds and tests. Use non-interactive commands and bounded log reads instead of following a live log indefinitely.")
+	}
+	return flags, nil
 }
 
 func piPathHint(mode, dir string) string {

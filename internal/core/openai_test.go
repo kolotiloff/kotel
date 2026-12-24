@@ -186,12 +186,20 @@ func testOpenAIAssignment(t *testing.T, p *netPair) {
 	req := StartTaskRequest{Project: "Game", Computer: "dev-b", Provider: "openai", AgentComputer: "local", Model: model, Text: "Run", OpID: "from-owner"}
 	// A coordinator explicitly selects a key. An incompatible worker must
 	// never receive a subscription start for an explicitly funded device.
+	stale := worker
+	stale.Age = PeerFresh + 1
+	if err := a.SetNetwork(testBroker, HostPeerID, []NetPeer{stale}); err != nil {
+		t.Fatal(err)
+	}
+	if _, created, err := a.StartTask(req); created || err != ErrAPIPeerStale {
+		t.Fatal("stale API worker", created, err)
+	}
 	legacy := worker
 	legacy.Ready = &NetReady{Accept: true}
 	if err := a.SetNetwork(testBroker, HostPeerID, []NetPeer{legacy}); err != nil {
 		t.Fatal(err)
 	}
-	if _, created, err := a.StartTask(req); err == nil || created || !strings.Contains(err.Error(), "OpenAI API") {
+	if _, created, err := a.StartTask(req); err == nil || err == ErrAPIPeerStale || created || !strings.Contains(err.Error(), "OpenAI API") {
 		t.Fatal("incompatible worker", created, err)
 	}
 	if err := a.SetNetwork(testBroker, HostPeerID, []NetPeer{worker}); err != nil {
