@@ -2,6 +2,14 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-23 — T-544 — Combined candidate, transfer window and live steps
+
+Codex integrated #432 (`4191447c`) and #433 (`76592f04`), resolving four documentation conflicts. Added a paired Astra Medium tool-call regression. The transfer dialog shows the stage and elapsed time. Minimizing and reopening it does not submit another request. The failure summary excludes free text, addresses, certificates, names and credentials.
+
+Codex CLI code mode wraps independent operations in a script. The monitor used to retain unmatched command results until process exit. It now emits these results during the run, including errors, and handles results received before the model stream finishes. An isolated run of CLI 0.177.4 with a loopback response fixture confirmed a successful command, a failed command and a file edit before the final reply. No live provider request was needed.
+
+The integration passed `scripts/check.sh` and both full browser suites. After the last changes, repeated vet, race tests for localagent and localui, paired model and harness tests, and chat and transfer scenarios in Chromium and WebKit. Built the ad hoc macOS arm64 candidate 1.0.51 (352) from `4cee2040`. Desktop lifecycle, window guard and preview install/update with queue preservation passed. The local package test used a shorter disposable profile path to fit macOS socket limits. Cross-compiled binaries and tests for both Macs, Linux and Windows. The cancelled macOS job on #433 had no retrievable log. Its cause is unknown. A handoff between independent VPS hosts remains unverified. No update was published.
+
 ## 2026-12-23 — T-543 — Astra 6.3 Medium
 
 Codex reproduced the provider's 400 for reasoning plus function tools, preserved provider status codes in both proxy paths, and reused the Responses adapter without changing model, effort or harness. The corrected live API probe completed with HTTP 200. Focused race tests passed for model identity, tool calls, interrupted streams, masked errors and paired status propagation. The full macOS check passed. A two-client fixture verified tool execution and a second model turn with synthetic responses. A separate live task from the patched key host to a paired executor returned the expected test marker without any tool calls. Archived the task immediately and verified the archive again after restoring 1.0.50. No changes to the executor installation or network settings.

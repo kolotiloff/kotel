@@ -2726,3 +2726,11 @@ The source checks the new server before acknowledging installation. Bound that c
 ## D-614 — Route Astra 6.3 tool calls with reasoning through Responses (T-543)
 
 The key host selects Responses before sending the request for Astra 6.3 or Luna with reasoning effort and tools. Keep the requested model on every translated event. Preserve native Responses requests and other Chat Completions routes. Never repeat a rejected call on another endpoint. Relay provider HTTP errors with the original status and a fixed safe message. Keep local assignment denials at 403.
+
+## D-615 — Keep transfer progress separate from the operation (T-544)
+
+Opening or dismissing the progress dialog never starts, cancels or retries a transfer. The roster retains a way to reopen it. Copy only recognized stage and cause descriptions, constrained timing fields and a valid attempt ID. Never copy a peer's raw error or attach an earlier attempt ID to a rejected command.
+
+## D-616 — Distinguish code-mode requests from command results (T-544)
+
+A Codex CLI script can run zero or more operations. Track its model step separately and show confirmed command and file results when received. Keep normal tool matching for other calls. A request by itself never establishes that an edit succeeded. Keep script contents and command output out of progress records.
