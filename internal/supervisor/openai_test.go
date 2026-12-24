@@ -144,6 +144,12 @@ func TestOpenAIRejectsRedirectsAndMasksErrorBodies(t *testing.T) {
 }
 
 func TestOpenAIPairedHarness(t *testing.T) {
+	for _, model := range []string{"gpt-6.2-sol", "gpt-6.3-astra"} {
+		t.Run(model, func(t *testing.T) { checkPairedHarness(t, model) })
+	}
+}
+
+func checkPairedHarness(t *testing.T, baseModel string) {
 	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
 	defer cancel()
 	keyring.MockInit()
@@ -166,8 +172,14 @@ func TestOpenAIPairedHarness(t *testing.T) {
 		if r.Header.Get("Authorization") != "Bearer sk-test-only" {
 			t.Error("unexpected auth")
 		}
-		out, mime := `{"data":[{"id":"gpt-6.2-sol"}]}`, "application/json"
+		out, mime := `{"data":[{"id":"`+baseModel+`"}]}`, "application/json"
+		if r.Method == "POST" && baseModel == "gpt-6.3-astra" {
+			return pairedAstraResponse(t, r)
+		}
 		if r.Method == "POST" {
+			if r.URL.Path != "/v1/chat/completions" {
+				t.Error("unexpected Chat Completions route")
+			}
 			var req localagent.ChatRequest
 			if json.NewDecoder(r.Body).Decode(&req) != nil || !req.Stream || len(req.Messages) == 0 || len(req.Tools) == 0 {
 				t.Error("expected streaming request with tools")
@@ -198,7 +210,7 @@ func TestOpenAIPairedHarness(t *testing.T) {
 	must(err)
 	_, err = a.ConfigureOpenAI(ctx, data)
 	must(err)
-	const model = "gpt-6.2-sol[effort=medium]"
+	model := baseModel + "[effort=medium]"
 	must(b.store.SetAgentModels("codex", []string{model}))
 	must(a.store.SetAgentModels("codex", []string{model}))
 	a.server.ReportPresence(ctx)
@@ -260,7 +272,7 @@ func TestOpenAIPairedHarness(t *testing.T) {
 	// The payer must not turn a provider's request error into a permission denial.
 	client := localagent.NewOpenAIClient(snap.Endpoint)
 	_, reject := client.StreamChat(ctx, localagent.ChatRequest{
-		Model: "gpt-6.2-sol", ReasoningEffort: "medium",
+		Model: baseModel, ReasoningEffort: "medium",
 		Messages: []localagent.Message{{Role: "user", Content: "reject-test"}},
 		Tools:    []localagent.ToolDef{{Type: "function", Function: localagent.ToolFunctionDef{Name: "read_file", Parameters: json.RawMessage(`{"type":"object"}`)}}},
 	}, localagent.StreamCallbacks{})
@@ -286,7 +298,7 @@ func TestOpenAIPairedHarness(t *testing.T) {
 	fromWorkspace, e := b.store.LocalTaskLaunchSettings(other)
 	must(e)
 	binding, runner, valid := localagent.ParseAPIEndpoint(endpoint)
-	if !valid || runner != "kotel" || !b.store.ConfirmOpenAI(peer, other, strings.Split(binding, "-")[0], "kotel", "gpt-6.2-sol") {
+	if !valid || runner != "kotel" || !b.store.ConfirmOpenAI(peer, other, strings.Split(binding, "-")[0], "kotel", baseModel) {
 		t.Fatal("missing project proof")
 	}
 	b.modelProxy.verifiers.Add(1)

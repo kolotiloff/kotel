@@ -92,3 +92,39 @@ func TestOpenAIResponsesInterruptedStream(t *testing.T) {
 		}
 	}
 }
+
+// Exercise the real network proxy and harness, substituting only the API.
+func pairedAstraResponse(t *testing.T, r *http.Request) (*http.Response, error) {
+	t.Helper()
+	var req struct {
+		Input []struct {
+			Role, Type, Output string
+			Content            any
+			ID                 string `json:"call_id"`
+		}
+		Stream    bool
+		Model     string
+		Reasoning struct{ Effort string }
+		Tools     []struct{ Type, Name string }
+		Store     *bool
+	}
+	if r.URL.Path != "/v1/responses" || json.NewDecoder(r.Body).Decode(&req) != nil || req.Model != "gpt-6.3-astra" || req.Reasoning.Effort != "medium" || len(req.Tools) == 0 || len(req.Input) == 0 || !req.Stream || req.Store == nil || *req.Store {
+		t.Error("expected a streaming Astra Medium request with tools and storage disabled")
+		return nil, io.ErrUnexpectedEOF
+	}
+	last := req.Input[len(req.Input)-1]
+	var item string
+	switch {
+	case last.Role == "user" && last.Content == "reject-test":
+		return &http.Response{StatusCode: http.StatusBadRequest, Body: io.NopCloser(strings.NewReader("private error body"))}, nil
+	case last.Role == "user":
+		item = `{"type":"function_call","call_id":"read1","name":"read_file","arguments":"{\"path\":\"sample.txt\"}"}`
+	case last.Type == "function_call_output" && last.ID == "read1" && strings.Contains(last.Output, "workspace-confirmed"):
+		item = `{"type":"message","content":[{"type":"output_text","text":"paired answer"}]}`
+	default:
+		t.Error("expected the executor's tool output with the original call ID")
+		return nil, io.ErrUnexpectedEOF
+	}
+	stream := `data: {"type":"response.completed","response":{"status":"completed","output":[` + item + `]}}` + "\n\n"
+	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{"text/event-stream"}}, Body: io.NopCloser(strings.NewReader(stream))}, nil
+}
