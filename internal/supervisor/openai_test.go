@@ -144,7 +144,7 @@ func TestOpenAIRejectsRedirectsAndMasksErrorBodies(t *testing.T) {
 }
 
 func TestOpenAIPairedHarness(t *testing.T) {
-	for _, model := range []string{"gpt-6.2-sol", "gpt-6.3-astra"} {
+	for _, model := range []string{"gpt-5-test", "gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.3-astra"} {
 		t.Run(model, func(t *testing.T) { checkPairedHarness(t, model) })
 	}
 }
@@ -173,8 +173,8 @@ func checkPairedHarness(t *testing.T, baseModel string) {
 			t.Error("unexpected auth")
 		}
 		out, mime := `{"data":[{"id":"`+baseModel+`"}]}`, "application/json"
-		if r.Method == "POST" && baseModel == "gpt-6.3-astra" {
-			return pairedAstraResponse(t, r)
+		if r.Method == "POST" && baseModel != "gpt-5-test" {
+			return pairedReasoningResponse(t, r, baseModel)
 		}
 		if r.Method == "POST" {
 			if r.URL.Path != "/v1/chat/completions" {

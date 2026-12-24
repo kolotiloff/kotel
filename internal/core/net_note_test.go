@@ -27,6 +27,12 @@ func TestCoordinatorNoteReachesAnotherComputer(t *testing.T) {
 		t.Fatalf("old version: %v", err)
 	}
 	agents := []NetAgent{{Agent: "codex"}}
+	if err := p.a.st.SetNetwork(testBroker, HostPeerID, []NetPeer{{ID: "dev-b", Name: "Ноутбук", Age: PeerFresh + 1, Agents: agents, Version: "0.0.0-preview.67"}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.a.st.AddCoordinatorNote("Game", id, "note-1", "Stop and report what is done"); err != ErrNotePeerStale || noteStates(t, p.a.st, id) != "" {
+		t.Fatal("stale peer queued a note", err)
+	}
 	if err := p.a.st.SetNetwork(testBroker, HostPeerID, []NetPeer{{ID: "dev-b", Name: "Ноутбук", Age: 1, Agents: agents, Version: "0.0.0-preview.67"}}); err != nil {
 		t.Fatal(err)
 	}

@@ -15,7 +15,7 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
 )
 
-// Luna and Astra 6.3 require Responses for function calls with reasoning. Keep the adapter
+// Use Responses for GPT-6 family function calls with reasoning. Keep the adapter
 // behind the same route, credential and tool checks as Chat Completions.
 // Do not retry a rejected or interrupted model call on another endpoint.
 var errResponseFormat = errors.New("Неподдерживаемый формат запроса или ответа OpenAI")

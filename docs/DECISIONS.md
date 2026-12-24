@@ -2750,3 +2750,11 @@ A worker and agent host can negotiate numbered turns. After losing a response, t
 ## D-620 — Align external worker HTTP waits and clarify progress (T-546)
 
 For the affected external API adapter, allow the relay to finish before the CLI header or body timeout. Disable automatic provider retries in the isolated worker settings. Preserve safe timeout and proxy diagnostics over a generic failure. D-500 still governs command visibility. With a name or status only, show a non-expandable row and explain the available detail on hover. Keep full commands, protection notices and diagnostics distinct. Keep the computer and time muted and the elapsed suffix next to the model.
+
+## D-621 — Choose the reasoning route by family and require an explicit shell budget (T-547)
+
+Use Responses for GPT-6 family requests with tools and reasoning effort on the personal API route. Preserve the existing grant, tool checks and request count. For ordinary Pi API work, pass a Kotel-owned hook from the isolated home while disabling extension discovery. Before a shell call, require the model to choose a positive timeout in seconds. Return an omitted budget as a correctable tool error before execution. The CLI enforces its own timer. Keep benchmark settings unchanged.
+
+## D-622 — Handle stale presence before sending and signal pending approval (T-547)
+
+A coordinator can briefly wait for the next roster update when an API start or a remote note is rejected for stale presence before anything was recorded. Validate again with the same operation ID. A capability denial, removed peer or ambiguous result ends the attempt. For a pending key copy on macOS, request Dock attention in the background once the desktop validates the prompt. No recipient, token or key leaves the dialog through this signal. The existing explicit decision and expiry still apply.

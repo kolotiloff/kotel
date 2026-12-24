@@ -21,6 +21,12 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     const endpoint={id:'fixture',name:'Fixture',mode:'remote',base_url:'https://example.org/v1',has_api_key:true};
     const settings={revision:'',configured:false,enabled:false,available:{local:['kotel','pi'],pc:['kotel']}};
 
+    await page.addInitScript(()=>{
+      window.approvalSignals=[];
+      window.webkit={messageHandlers:{conversationAudio:{postMessage:message=>{
+        if(message.action==='approval-attention')window.approvalSignals.push(message);
+      }}}};
+    });
     await page.route('**/*',async route=>{
       const req=route.request(),p=new URL(req.url()).pathname;
       const send=json=>route.fulfill({json});
@@ -89,6 +95,9 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await approval.waitFor();
     await Promise.all([decision(),approval.getByRole('button',{name:'Скопировать и включить'}).click()]);
     await approval.waitFor({state:'hidden'});
+    assert.deepEqual(await page.evaluate(()=>window.approvalSignals),[
+      {action:'approval-attention'},{action:'approval-attention'}
+    ]);
     assert.deepEqual(apiCalls.filter(a=>a.action==='copy-decision'),[
       {action:'copy-decision',id:'cancel-copy',token:'one-cancel-copy',approve:false},
       {action:'copy-decision',id:'allow-copy',token:'one-allow-copy',approve:true}

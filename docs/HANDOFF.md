@@ -4,10 +4,10 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
-**24 December 2026 · [T-546](reports/T-546-worker-reliability.md) in review.** Fetch `origin/main` and check the merge state of `fix/t-546-worker-reliability`. The published baseline remains 1.0.51.
+**24 December 2026 · T-547 in review.** Fetch `origin/main` and check `fix/t-547-api-and-worker-feedback`. The user requested a critical update. Check the signed workflow and public channel for the exact revision before reporting availability.
 
-1. The overnight report was supplied. The branch verifies paired CLI capabilities, preserves running sessions during replacement, separates shell and API waits, bounds repeat detection to recent work and adds recovery of lost native replies. Also check the sidebar, activity disclosures and external CLI timeouts in [PR 436](https://github.com/kolotiloff/kotel/pull/436). See D-617 through D-620.
-2. Fixture coverage and outstanding live checks are listed by route in the report. Keep live parallel traffic, Windows process behavior and post-restart delivery on the [stage 6](ROADMAP.md#6-cloud-agents-and-statistics) checklist. The owner requested the critical 1.0.52 update (build 353). Verify the signed release workflow and public channel before treating it as shipped. Do not retry private work.
+1. [T-546](reports/T-546-worker-reliability.md) merged in [PR 436](https://github.com/kolotiloff/kotel/pull/436) as `534ea067`. The [initial release workflow](https://github.com/kolotiloff/kotel/actions/runs/51551117600) could not acquire a Mac for pre-signing tests. No signed draft was created. Include both changes in one 1.0.52 update (build 353). See the T-547 PR for release evidence.
+2. [T-547](reports/T-547-api-feedback.md) covers the second worker report. See D-621 and D-622. Recheck upgraded project and key hosts with isolated sessions only when authorized. Preserve active work. Keep live parallel traffic, Windows process behavior and post-restart delivery on the [stage 6](ROADMAP.md#6-cloud-agents-and-statistics) checklist.
 3. Next is [T-538, stage 2](ROADMAP.md#2-improve-kotel-harness), then [the five-harness comparison](ROADMAP.md#3-compare-five-harnesses) and the remaining stages in order. Retain D-607. The exact-count experiment regressed a valid draft. Physical microphones remain with the owner. Muse is planning only.
 
 ### Shipped baseline

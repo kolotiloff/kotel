@@ -2,9 +2,14 @@
 
 ## Resume here
 
-**24 December 2026 · T-546 in review, stage 2 next.** On a request to continue the plan, run `git fetch origin main` and read this section, [Current state](HANDOFF.md#current-state) and [Now](TASKS.md#now) from that revision. Keep a working checkout on an older branch intact. Check for newer handoffs and releases. No earlier chat is required.
+**24 December 2026 · T-547 in review, stage 2 next.** On a request to continue the plan, run `git fetch origin main` and read this section, [Current state](HANDOFF.md#current-state) and [Now](TASKS.md#now) from that revision. Keep a working checkout on an older branch intact. Check for newer handoffs and releases. No earlier chat is required.
 
 **Baseline** — [Kotel 1.0.51, build 352](https://github.com/kolotiloff/kotel/releases/tag/v1.0.51), `2ed15c1e`. [Publication and signed upgrades](https://github.com/kolotiloff/kotel/actions/runs/51383589397) passed for Apple Silicon, Windows x64 and ARM64, and Linux x64 and ARM64. Verify the running client on each involved host separately. A published version does not establish what ran overnight.
+
+### T-547 API worker feedback
+
+- [x] [Reproduce the model routing split](reports/T-547-api-feedback.md), check explicit shell deadlines and distinguish missing presence from a denied or uncertain operation.
+- [ ] Stage 6 follow-up on updated hosts. Check the reasoning routes, parallel tasks, host approval in the background and live delivery after reconnecting.
 
 ### T-546 Overnight coordinator report
 

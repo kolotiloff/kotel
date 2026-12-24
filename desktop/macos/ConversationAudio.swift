@@ -173,6 +173,8 @@ final class ConversationAudio: NSObject, AVSpeechSynthesizerDelegate, AVAudioPla
             }
             stop()
             speak(id, clean, voiceID: body["voice"] as? String)
+        case "approval-attention":
+            if inBackground?() == true { NSApp.requestUserAttention(.informationalRequest) }
         case "notify": notify(body)
         case "notification-test": sendNotification(
             id: "kotel-notification-test", title: "Kotel",

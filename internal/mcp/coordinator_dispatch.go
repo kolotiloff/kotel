@@ -10,10 +10,35 @@ import (
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
+	"github.com/kolotiloff/agent-messenger/internal/broker"
 	"github.com/kolotiloff/agent-messenger/internal/buildinfo"
 	"github.com/kolotiloff/agent-messenger/internal/control"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 )
+
+// Wait at most one roster interval plus scheduling slack. Each attempt
+// revalidates the original operation outside any previous transaction.
+// Never replay a send, an uncertain commit or a capability denial.
+func withFreshPresence(ctx context.Context, check func() error) error {
+	deadline := time.Now().Add(broker.PresenceInterval + 2*time.Second)
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		err := check()
+		if err != core.ErrNotePeerStale && err != core.ErrAPIPeerStale {
+			return err
+		}
+		if time.Now().Add(time.Second).After(deadline) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
+}
 
 func (c *coordinator) messageSender(model string) core.MessageSender {
 	c.mu.Lock()
@@ -132,12 +157,18 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 			}
 			a.Computer, a.AgentComputer = workspace, host
 		}
-		queuedBehind, err := c.checkMachineDispatch(a.Computer, a.OverrideHold, a.Parallel)
-		if err != nil {
-			return nil, err
-		}
 		sender := c.messageSender(a.SenderModel)
-		id, created, err := c.store.StartTask(core.StartTaskRequest{Project: c.project, Harness: a.Harness, AgentComputer: a.AgentComputer, Access: a.Access, OpID: a.OpID, Computer: a.Computer, Provider: a.Agent, Title: a.Title, Text: a.Text, Model: a.Model, Lock: a.Lock, SenderAgent: sender.Agent, SenderModel: sender.Model})
+		var id, queuedBehind string
+		var created bool
+		err := withFreshPresence(ctx, func() error {
+			var err error
+			queuedBehind, err = c.checkMachineDispatch(a.Computer, a.OverrideHold, a.Parallel)
+			if err != nil {
+				return err
+			}
+			id, created, err = c.store.StartTask(core.StartTaskRequest{Project: c.project, Harness: a.Harness, AgentComputer: a.AgentComputer, Access: a.Access, OpID: a.OpID, Computer: a.Computer, Provider: a.Agent, Title: a.Title, Text: a.Text, Model: a.Model, Lock: a.Lock, SenderAgent: sender.Agent, SenderModel: sender.Model})
+			return err
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -392,7 +423,10 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 		if err := c.ownTask(a.TaskID); err != nil {
 			return nil, err
 		}
-		if err := c.store.AddCoordinatorNote(c.project, a.TaskID, a.OpID, a.Text, c.messageSender(a.SenderModel)); err != nil {
+		sender := c.messageSender(a.SenderModel)
+		if err := withFreshPresence(ctx, func() error {
+			return c.store.AddCoordinatorNote(c.project, a.TaskID, a.OpID, a.Text, sender)
+		}); err != nil {
 			return nil, err
 		}
 		return map[string]any{"noted": true, "next": "The worker reads it only when its current run ends, which can be many minutes; to stop it now, use cancel. Otherwise call wait as usual."}, nil
