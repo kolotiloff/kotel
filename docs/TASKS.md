@@ -9,15 +9,15 @@ How to use it:
 - "Owner" means who has to act: `agent` for any coding agent, `owner` for the project owner (Mac runs, accounts, decisions).
 - Questions that block a task go to [QUESTIONS.md](QUESTIONS.md), with the task marked `blocked: Q-NNN`.
 
-## Release hotfix
+## Now
 
-- T-544 — `integration/t-544-t-542-t-543`. T-542 and T-543 integrated. Reopenable transfer status, limited clipboard diagnostics, live code-mode results and paired Astra regression coverage verified locally. Pending hosted checks and release decision.
+**T-546 — Investigate the overnight coordinator report** · agent · pending the report in the next chat. Start from current `origin/main` and follow the [route checklist](ROADMAP.md#t-546-overnight-coordinator-report). Identify the actual OpenAI API and Antigravity paths, isolate each reported symptom and record verified fixes and remaining checks. Keep owner data private. Use fresh tests and archive finished test tasks immediately.
 
-- T-543 — `fix/t-543-openai-astra`. Route Astra 6.3 reasoning and tool requests through Responses. Preserve provider status codes for local and paired API jobs. Verified on a fresh cross-computer task using Kotel Harness and a real OpenAI response. Archive confirmed after restoring the installed client. Pending release.
+**Next by priority** — T-538, [self-review](ROADMAP.md#2-improve-kotel-harness) then [all five harnesses](ROADMAP.md#3-compare-five-harnesses). Continue in [roadmap order](ROADMAP.md#default-order-after-t-546). The owner handles physical microphone checks. No new release or paid experiments without authorization.
 
-- T-542 — [PR #432](https://github.com/kolotiloff/kotel/pull/432), `fix/t-542-network-transfer`. Transfer status, controls, diagnostics and dedicated timeouts implemented. Isolated Internet handoffs and controlled failures verified. Source computer precedes the provider icon in task lists. Compact sidebar rows keep the model and timer ahead of the provider name in display priority. A direct two-host VPS run remains open.
+## Earlier checklists
 
-- T-541 — Restore paired Antigravity 1.6.3 on personal computers. Real account acceptance remains open.
+The following checklists and task records preserve earlier work. Use [Now](#now) for scheduling and [the shipped baseline](HANDOFF.md#shipped-baseline) for release status.
 
 ## T-332 interface checklist
 
@@ -53,11 +53,9 @@ These checks cover the browser preview. Acceptance in the installed window remai
 - Open product items: context snapshots for providers other than active local Codex workers, per-task access and model changes for a running conversation, portable slash commands and integrations, remote file transfer, and editing sent messages. Task titles supplied by a coordinator have no language rule. The UI style guide documents spacing, and a dedicated component showcase is still absent.
 - Release: build 116 ships the reviewed desktop window.
 
-## Now
+## Task records by ID
 
-Integrated test branch for T-461, T-519 and T-537–539 — `integration/t-461-t-519-t-537-t-538-t-539`. See [combined verification](reports/2026-12-22-t461-candidate-audit.md#integrated-candidate). No release authorized.
-
-Order set by the owner (2026-11-08): design first (T-061 agent cards and settings, T-062 Windows window without the title bar), then T-068 token statistics, T-069 Linux window, T-059 language, T-047 shared task list, T-052 short invitation, T-053 Windows installation, T-057 remote log, T-049 coordinator wishlist.
+T-461, T-519 and T-537–539 shipped in [1.0.49](https://github.com/kolotiloff/kotel/pull/428). See [combined verification](reports/2026-12-22-t461-candidate-audit.md#integrated-candidate). T-538 improvements and device acceptance remain open. Branches listed here identify the original work.
 
 | ID | Task | Owner | Branch / notes |
 |---|---|---|---|
@@ -374,6 +372,8 @@ D-491 supersedes the historical routing criteria below. Test that cloud-only Tea
 
 ## Next
 
+These are additional queued requests. The [roadmap](ROADMAP.md#resume-here) determines the default sequence.
+
 - **T-462 — Update installed agent CLIs across selected computers.** The owner reported Codex 0.166.0 on two PCs while another computer had 0.170.0. The existing `install_agent_cli` returns `already_installed` for an existing binary. Add an opt-in `update: true` or a separate `update_agent_cli`. Let a coordinator request updates on all six selected machines in one call. Each Kotel supervisor should run the official update itself, without launching a model worker or interrupting running agents. Preserve install-only behavior by default. Report before and after versions and per-computer outcomes, including offline and busy machines. Reuse request IDs for status polling. See D-377, `internal/mcp/coordinator.go`, `internal/core/net_agent_install.go` and `internal/supervisor/agent_install.go`.
 
 - Issue #323 paired setup (D-354): create and join from any paired desktop. The server persists one network membership. The initiating desktop shows the confirmed result and the gateway invitation. Verified with two paired clients on loopback, pending release.
@@ -552,6 +552,14 @@ Order of the task model (D-021), following the review's first slice ([RETHINK_RE
 | T-036 | Standalone broker for a VPS and its setup wizard. Optional (D-040): only for computers in different networks. | agent + owner | Released in 0.77 (D-138): one-command installer `install-server.sh` (systemd service, internet scope, invitation printed), `messenger server run/enable/invite/status/disable/revoke`; the server computer is labelled «сервер» in the window and `server: true` in `list_agents`. Checked in a Linux container with a stand-in systemd; on 2026-11-15 the owner installed it on a new Debian VPS and joined all 5 computers over the internet. |
 
 ## Done
+
+- T-545 — Reconciled the roadmap, handoff and release records through 1.0.51 on `docs/t-545-resume-plan`. [Documentation change](https://github.com/kolotiloff/kotel/pulls?q=is%3Apr+head%3Adocs%2Ft-545-resume-plan).
+- T-544 — [1.0.51, build 352](https://github.com/kolotiloff/kotel/pull/434). Integrated T-542 and T-543, the transfer window, safe diagnostic copy and confirmed Codex CLI command results. [Publication checks](https://github.com/kolotiloff/kotel/actions/runs/51383589397) passed.
+- T-543 — [Shipped in #434](https://github.com/kolotiloff/kotel/pull/434). Preserve provider statuses and route Astra 6.3 reasoning with tools through Responses. A live paired reply passed without tools. Paired tool calls passed with simulated responses.
+- T-542 — [Shipped in #434](https://github.com/kolotiloff/kotel/pull/434). Transfer time budgets, progress, failure diagnostics and task labels. Independent VPS acceptance remains in stage 4.
+- T-541 — [1.0.50, build 351](https://github.com/kolotiloff/kotel/pull/430). Paired Antigravity 1.6.3 compatibility. Live route checks continue under T-546.
+- T-540 — [1.0.49, build 350](https://github.com/kolotiloff/kotel/pull/428). Integrated dictation, Dust, API telemetry, archive fixes and the Harness checkpoint.
+- T-536 — [1.0.48, build 349](https://github.com/kolotiloff/kotel/pull/423). Integrated stage 1 and earlier model and Harness changes.
 - T-523 — Documented the [ten-stage roadmap](ROADMAP.md) in `docs/t-523-roadmap`. Each stage includes a standalone assignment, evidence, checks and an exit condition.
 
 - T-517 — Isolated task fixture preparation. Both hosted Linux core suites finished within budget on e8f4743. All ten checks passed. [339](reports/2026-12-16-t510-streams.md#private-339-acceptance).

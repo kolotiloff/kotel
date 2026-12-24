@@ -2,29 +2,48 @@
 
 This file is the shared memory between tools (Claude Code, Grok Build, Codex). Whoever stops working updates the **Current state** section; whoever starts reads it first. Tasks live in [TASKS.md](TASKS.md), decisions in [DECISIONS.md](DECISIONS.md), open questions in [QUESTIONS.md](QUESTIONS.md), the work history in [LOG.md](LOG.md).
 
-## Owner's standing instruction for the night of 2026-11-07
-
-The owner asked the agent to finish the program without them ("доделай бе меня полностью"), update the documentation on GitHub and clean out old code. Same rules as before: fake CLIs only, no real models, `active-runs.json` untouched, nothing retried on an unclear result, questions go to `QUESTIONS.md` with the most cautious option chosen. Removing the persistent paths (T-028) still needs the owner's explicit consent (Q-012).
-
 ## Current state
 
-**T-544 — Combined 1.0.51 candidate (build 352).** Branch `integration/t-544-t-542-t-543` includes [#432](https://github.com/kolotiloff/kotel/pull/432) and [#433](https://github.com/kolotiloff/kotel/pull/433). Use the integration branch for review. The transfer dialog can be minimized and reopened above the computer list. Failure diagnostics use a fixed vocabulary. Codex CLI code mode reports nested command and edit results as they arrive. See the T-544 log for the checks on `4cee2040`. Review the combined hosted checks before a release. No release or production transfer was performed.
+**24 December 2026 · Start with [T-546](ROADMAP.md#t-546-overnight-coordinator-report).** Fetch `origin/main`. For a request to continue the plan, read [Resume here](ROADMAP.md#resume-here) and [Now](TASKS.md#now) on that revision. Start a fresh branch from current main when implementing a change. The old integration branches below have already shipped.
 
-**T-543 — OpenAI API status and Astra 6.3 Medium.** The key host on `fix/t-543-openai-astra` adapts Astra 6.3 tool requests with reasoning to Responses. On a synthetic prompt the live provider returned 400 on Chat Completions and a completed 200 stream through the corrected route. The previous proxy turned the 400 into a 403. A new task with the patched macOS key host and a paired Windows executor returned the expected reply using Kotel Harness. The task was archived immediately. Restored the installed 1.0.50 client and confirmed the archive after reconnection. The fix is pending release.
+1. The owner will supply the overnight coordinator report in the next session. If missing, ask for that report once. Separate OpenAI API tasks from Antigravity tasks routed from a MacBook to other personal computers. Check actual versions, requested and effective routes, command outcomes and return delivery. No specific cause has been established.
+2. Keep private details out of GitHub. Start with fixtures. Use isolated sessions for authorized live checks, archive finished test tasks immediately and verify the initiating view. Do not retry uncertain outcomes, interrupt existing work, migrate the owner's network or publish another release.
+3. Next is [T-538, stage 2](ROADMAP.md#2-improve-kotel-harness), then [the five-harness comparison](ROADMAP.md#3-compare-five-harnesses) and the remaining stages in order. Retain D-607. The exact-count experiment regressed a valid draft. Physical microphones remain with the owner. Muse is planning only.
+
+### Shipped baseline
+
+| Version and build | Evidence | Scope and remaining work |
+| --- | --- | --- |
+| [1.0.51 · 352](https://github.com/kolotiloff/kotel/releases/tag/v1.0.51) | [#434](https://github.com/kolotiloff/kotel/pull/434) · `2ed15c1e` · [release](https://github.com/kolotiloff/kotel/actions/runs/51383589397) | T-542–544. Transfer window, diagnostics, task labels, live Codex CLI command results and Astra 6.3 Medium through Responses. All five signed upgrades and public update routes passed. Direct transfer between independent VPS hosts remains open. |
+| [1.0.50 · 351](https://github.com/kolotiloff/kotel/releases/tag/v1.0.50) | [#430](https://github.com/kolotiloff/kotel/pull/430) · `51f80c3b` · [release](https://github.com/kolotiloff/kotel/actions/runs/51283754904) | T-541. Paired Antigravity 1.6.3 compatibility. Confirm real account behavior under T-546. |
+| [1.0.49 · 350](https://github.com/kolotiloff/kotel/releases/tag/v1.0.49) | [#428](https://github.com/kolotiloff/kotel/pull/428) · `0bb95cc8` · [release](https://github.com/kolotiloff/kotel/actions/runs/51157921839) | T-540. Desktop dictation, Dust photos, Harness checkpoint, API telemetry and archive reconciliation. See [remaining device checks](ROADMAP.md#default-order-after-t-546). |
+| [1.0.48 · 349](https://github.com/kolotiloff/kotel/releases/tag/v1.0.48) | [#423](https://github.com/kolotiloff/kotel/pull/423) · `33509ae1` | T-536. Continuation model, update progress, model catalog and earlier Harness work. |
+
+## Historical notes
+
+Earlier branch names, pending releases, priorities and one-night instructions below describe their original sessions. Use the current state above for the next task.
+
+### Previous session records
+
+On 7 November 2026 the owner asked the agent to finish the program without them ("доделай бе меня полностью"), update the documentation on GitHub and clean out old code. Same rules as before: fake CLIs only, no real models, `active-runs.json` untouched, nothing retried on an unclear result, questions go to `QUESTIONS.md` with the most cautious option chosen. Removing the persistent paths (T-028) still needs the owner's explicit consent (Q-012).
+
+**T-544 — Before publication of 1.0.51 (build 352).** Branch `integration/t-544-t-542-t-543` includes [#432](https://github.com/kolotiloff/kotel/pull/432) and [#433](https://github.com/kolotiloff/kotel/pull/433). The transfer dialog can be minimized and reopened above the computer list. Failure diagnostics use a fixed vocabulary. Codex CLI code mode reports nested command and edit results as they arrive. See the T-544 log for the checks on `4cee2040`. The combined checks passed before publication. No production transfer was performed.
+
+**T-543 — OpenAI API status and Astra 6.3 Medium.** The key host on `fix/t-543-openai-astra` adapts Astra 6.3 tool requests with reasoning to Responses. On a synthetic prompt the live provider returned 400 on Chat Completions and a completed 200 stream through the corrected route. The previous proxy turned the 400 into a 403. A new task with the patched macOS key host and a paired Windows executor returned the expected reply using Kotel Harness. The task was archived immediately. Restored the installed 1.0.50 client and confirmed the archive after reconnection. The fix shipped in 1.0.51.
 
 **T-542 — Transfer diagnostics and task labels, [PR #432](https://github.com/kolotiloff/kotel/pull/432).** A transfer now has its own time budgets. The source and successor log stages under a common transfer ID. On a headless server use `kotel-server status` for the latest outcome and `journalctl -u agent-messenger -g server_transfer` for timing. No database access is needed. A failure before the source records the successor address does not establish a loopback error. A past timeout without stage data cannot be attributed to one network phase. The isolated Internet test used two public TCP relay endpoints on one physical machine with synthetic data. Direct migration between independent VPS hosts remains unverified. Leave the owner's network untouched. Active and archived task rows now put the model computer before the provider mark. Sidebar rows keep the elapsed time visible, hide the provider name when the full identity does not fit, and expose the full identity on hover.
 
 **T-542 — My Network server transfer.** The computer that starts a transfer now receives the broker outcome. The local roster row offers transfer to this computer when it is a reachable member. Preparation and failures appear above the roster. A non-loopback source makes a default loopback-only successor listen on LAN. The source must still be able to reach the advertised successor. Broker and browser tests cover synthetic networks. The owner VPS was not modified.
 
-**T-541 — Antigravity 1.6.3 compatibility.** The 1.0.49 release blocked this CLI on the paired native agent route. The hotfix admits 1.6.3 using an embedded server for the private task MCP configuration. The paired fixture uses 1.6.3. Live provider acceptance remains open. The rest of the roadmap is paused by the owner.
+**T-541 — Antigravity 1.6.3 compatibility.** The 1.0.49 release blocked this CLI on the paired native agent route. The hotfix admits 1.6.3 using an embedded server for the private task MCP configuration. The paired fixture uses 1.6.3. T-546 covers the open live provider check.
 
-**Integration — T-461, T-519 and T-537–539.** Work on `integration/t-461-t-519-t-537-t-538-t-539` from 1.0.48. The [combined verification](reports/2026-12-22-t461-candidate-audit.md#integrated-candidate) covers #424, #425, #426 and #427 together at `935b9ef7`. All four source heads are ancestors. The owner will test physical microphones. Keep Harness experiments paused. No release, installation over the existing app or change to main. Check the integration PR for hosted results. A cancelled Mac job without a runner requires checking the GitHub annotation before attributing a failure to the application.
+**Integration — T-461, T-519 and T-537–539.** The integration branch `integration/t-461-t-519-t-537-t-538-t-539` started from 1.0.48. The [combined verification](reports/2026-12-22-t461-candidate-audit.md#integrated-candidate) covers #424, #425, #426 and #427 together at `935b9ef7`. All four source heads are ancestors. The owner will test physical microphones. This integration shipped in 1.0.49. A cancelled Mac job without a runner requires checking the GitHub annotation before attributing a failure to the application.
 
 **Earlier T-461 and T-519 acceptance.** Dust returned matching programs for a real coffee photograph, with material errors. The model was unloaded. The exact projector file is unconfirmed. Whisper Small passed virtual input on Windows and Linux after Tiny missed words. See the [recognition report](reports/2026-12-22-t461-desktop-dictation.md#recognition-quality).
 
 **Earlier T-461 and T-519** — `feat/t-461-t-519-desktop-dust` builds on `a413593d` from draft #425. Windows and Linux [desktop dictation](reports/2026-12-22-t461-desktop-dictation.md) uses the existing settings and composer with local Whisper. Chromium and WebKit inserted a synthesized Russian sentence through the real local recognizer on macOS. Paired [Dust photo input](reports/2026-12-22-t519-dust-photos.md) passed for one and four rendered views on a Windows model host. Both image sets produced the same Sand3D as direct requests. No generated code was executed. The Windows ARM64 ClangCL build and packaging passed. The macOS Go 1.25 job was cancelled again before setup. Check packaged native recognition with real Windows and Linux microphones, including denial, offline operation and cancellation. Confirm the projector file on the model host when available. Keep Harness and the remaining roadmap paused until after the next update. No release authorized.
 
-**T-538 paused** — [#425](https://github.com/kolotiloff/kotel/pull/425) is a draft. [Exact count](reports/2026-12-22-t538-exact-count.md) covers D-608 against `d6d4213e`. Freeze the current Harness behavior. The exact-count experiment repaired four previously missed lower bounds but broke a valid solution and slowed review of valid drafts. Discard the experiment. Stage 2 stays open. The owner prioritized Windows and Linux dictation (T-461) and Dust photo input (T-519) before the next update. Resume the rest of the roadmap only after that update. For T-538, target evidence of a missing lower bound without distracting from correct signs or a second constraint. Repeat the linked-input and five-adapter comparisons then. No release.
+**T-538 at the 1.0.49 freeze** — [#425](https://github.com/kolotiloff/kotel/pull/425) is a draft. [Exact count](reports/2026-12-22-t538-exact-count.md) covers D-608 against `d6d4213e`. Freeze the current Harness behavior. The exact-count experiment repaired four previously missed lower bounds but broke a valid solution and slowed review of valid drafts. Discard the experiment. Stage 2 stays open. See the [next experiment](ROADMAP.md#2-improve-kotel-harness) before resuming the linked-input and five-adapter comparisons.
 
 **Earlier T-538 compact review** — [#425](https://github.com/kolotiloff/kotel/pull/425) is a draft. [Compact review](reports/2026-12-22-t538-compact-review.md) covers D-607 against `ab3f1f5b`. On matched working drafts Compact reduced median review from 7.35 to 4.96 seconds, preserved all six runs and matched one of four repairs. Keep the existing zero-choice check. In independent runs on two new requests Qwen Code passed 4/4, Kotel, Pi and OpenCode 3/4 each, Codex CLI 0/4. Pi produced correct code in all four but missed one exact acknowledgement. Median wall time was 13.97 seconds for Kotel and 13.28 for Pi. All four Kotel runs used existing focused checks. The independent results cannot establish an effect from Compact. Keep stage 2 open. Check whether a required event can be absent at completion even if the code blocks a second occurrence. Compare against valid solutions that enforce the minimum earlier and preserve the signed contribution check. Use faulty and correct drafts, including constraints on adjacent items, before comparing all five adapters. For linked files, verify the input to the requested pair when two consecutive values can share one error. Bound rereads and preserve owner conditions. Collect physical timings only when both ends have instrumentation. Never retry uncertain requests. No release.
 
@@ -1418,7 +1437,7 @@ Continue with the functional stages. Fold interface feedback into the same relea
 
 Details: [preview.19 report](reports/2026-11-06-window-launch-mac.md), [scoped launch](SCOPED_LAUNCH.md), [updates](UPDATES.md).
 
-## Current stage: persistent Codex
+## Historical stage — persistent Codex
 
 The installed CLI was studied at version 0.155.1. Persistent Codex is **not yet connected to serve or the window**. No real Codex model turns have been run with this new adapter.
 
@@ -1438,7 +1457,7 @@ Confirmed Codex specifics:
 3. `thread/start` issues the ID itself. In the investigation, an empty new conversation had no rollout for `thread/resume` after the process exited. Do not automatically replace a session that was not found with a new conversation.
 4. Dynamic tools are experimental; check the format against the installed CLI and the [official App Server](https://learn.chatgpt.com/docs/app-server).
 
-## Next task
+## Historical next task — persistent Codex
 
 Create and persist a Codex session before the first message, then connect the persistent transport to the client's existing guarantees. No changes for this were made in the last pass: only code reading and design were done.
 

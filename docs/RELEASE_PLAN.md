@@ -1,4 +1,6 @@
-# Plan to the first release
+# Kotel release plan
+
+See [Current status](#current-status) for the published version and [Resume here](ROADMAP.md#resume-here) for the next task. The original delivery plan below records historical milestones.
 
 Written November 6, 2026. The current status below supplements the original [MVP](MVP.md), [architecture](PLAN.md), [window requirements](APP.md) and [broker deployment](DEPLOYMENT.md). Transitions are decided by checks.
 
@@ -48,7 +50,9 @@ Upgrade a stock build 118 installation whose bundle is still named Agent Messeng
 
 ## Current status
 
-Updated 2026-11-25. The details of each release are in [HANDOFF.md](HANDOFF.md) and [TASKS.md).
+[1.0.51, build 352](https://github.com/kolotiloff/kotel/releases/tag/v1.0.51) shipped from `2ed15c1e` on 23 December 2026 UTC. [The release workflow](https://github.com/kolotiloff/kotel/actions/runs/51383589397) verified signed upgrades from 1.0.50 and the public channel for all five targets. See the [release history](HANDOFF.md#shipped-baseline) and [next audit](ROADMAP.md#10-audit-and-release). Future publication requires separate owner approval.
+
+## Historical status on 25 November 2026
 
 The program is a technical preview used on Mac, Windows and Linux. [Messenger 1.0.3, build 106](https://github.com/kolotiloff/kotel/releases/tag/v1.0.3-preview.106) is the version covered by this overview. The desktop displays the short version, while the tag and signed manifest retain the numbered build suffix. See [the latest published release](https://github.com/kolotiloff/kotel/releases/latest).
 
