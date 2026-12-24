@@ -33,7 +33,7 @@ window.kotelWindowReady=(async () => {
       const model=label?.querySelector('.am-sidebar-model');
       const state=anchor.querySelector('.am-sidebar-status');
       const duration=state?.querySelector('.am-sidebar-duration');
-      if(label&&(label.scrollHeight>label.clientHeight||model?.scrollWidth>model?.clientWidth||
+      if(label&&(label.querySelector('[data-compact]')||label.scrollHeight>label.clientHeight||model?.scrollWidth>model?.clientWidth||
           state?.scrollWidth>state?.clientWidth||duration?.scrollHeight>duration?.clientHeight))
         return title+'\n'+label.textContent;
     }
@@ -3211,6 +3211,21 @@ window.kotelWindowReady=(async () => {
       loadProjectActivity();
     }
   }
+  const sidebarShortNames={'OpenAI API':'OpenAI','Google Antigravity':'Antigravity','Claude Code':'Claude','Grok Build':'Grok'};
+  // Preserve the full text for tooltips and accessibility. Measure the actual
+  // text and caption, so longer times and changes of font also update the fit.
+  const sidebarProviderObserver=new ResizeObserver(entries=>{
+    const identities=new Set(entries.map(({target})=>target.closest('.am-sidebar-identity')));
+    const changes=[];
+    for(const identity of identities){
+      if(!identity?.isConnected)continue;
+      const [provider,caption]=identity.children;
+      const width=node=>node.getBoundingClientRect().width;
+      const compact=width(provider.firstElementChild)+width(caption)>width(identity);
+      if(compact!==provider.hasAttribute('data-compact'))changes.push([provider,compact]);
+    }
+    for(const [provider,compact] of changes)provider.toggleAttribute('data-compact',compact);
+  });
   function appendSidebarRows(rows,items,folder='',computer=''){
     const scope=JSON.stringify([computer,folder]);
     rows.dataset.archiveScope=scope;
@@ -3242,17 +3257,26 @@ window.kotelWindowReady=(async () => {
       const source=t.agent==='local'?t.model_source:null;
       const runner=source?.harness&&source.harness!=='kotel'?' ('+harnessLabel(source.harness)+')':'';
       const caption=source?.model||model;
-      const provider=t.openai_api?taskProviderLabel(t):shortNames[t.agent]||t.agent;
+      const provider=taskProviderLabel(t);
       const [status,color,detail,timer]=peer?sharedStatus(t,peer):taskStatus(t);
       const running=color==='am-status-run';
       const identity=el('span',undefined,'am-sidebar-identity');
       const captionLine=el('span',undefined,'am-sidebar-caption');
       const modelLabel=el('span',(caption||provider)+runner,'am-sidebar-model');
       if(running)modelLabel.classList.add(color);
-      if(caption)identity.append(el('span',provider+' ',running?color:undefined));
+      if(caption){
+        const label=el('span',undefined,running?color:undefined);
+        const short=sidebarShortNames[provider];
+        if(short){
+          label.classList.add('am-sidebar-provider');
+          label.dataset.short=short+' ';
+          label.append(el('span',provider+' '));
+        }else label.textContent=provider+' ';
+        identity.append(label);
+      }
       captionLine.append(modelLabel);
       identity.append(captionLine);
-      appendTaskIdentity(meta,t,identity);
+      appendTaskIdentity(meta,t,identity,peer);
       if(running){
         if(timer)captionLine.append(elapsedLabel(timer,', '));
       }else{
@@ -3555,10 +3579,17 @@ window.kotelWindowReady=(async () => {
     for(const id of localParts)copy.querySelector('#'+id)?.remove();
     // The measured layout is local to the live card and is not a data change.
     copy.querySelector('.am-machine-roles')?.removeAttribute('data-form');
+    for(const label of copy.querySelectorAll('.am-sidebar-provider[data-compact]'))label.removeAttribute('data-compact');
     if(copy.innerHTML!==box.innerHTML){
       machineRolesObserver.disconnect();
+      sidebarProviderObserver.disconnect();
       if(!taskSidebarPreview)parkLocalParts();
       replaceTaskRows(live,box,JSON.stringify([scope,sidebarProject,computerFilter,groupSelect.value]));
+      for(const label of live.querySelectorAll('.am-sidebar-provider')){
+        sidebarProviderObserver.observe(label.parentElement);
+        sidebarProviderObserver.observe(label.nextElementSibling);
+        sidebarProviderObserver.observe(label.firstElementChild);
+      }
       if(!taskSidebarPreview&&serverRole&&coordinatorRole){
         machineRolesObserver.observe(head);
         if(!projectActivity.length)machineRolesObserver.observe(localMeta);
@@ -3687,10 +3718,13 @@ window.kotelWindowReady=(async () => {
     if(src)return teamName(src.name);
     return id==='local'?(view?.computer_name||tr('Этот компьютер')):(server?.peers||[]).find(p=>p.id===id)?.name||teamPeers().find(p=>p.id===id)?.name||(view?.tasks||[]).find(t=>taskComputer(t)===id)?.remote?.name||'';
   }
-  function agentComputerName(id){
+  function agentComputerID(id){
     const network=paneHost?paneHost.messengerPaneServer?.():server;
     const self=network?.member?.device_id||(network?.host?.running?'host':'');
-    return computerName(id===self?'local':id)||tr('Нет данных');
+    return id&&id===self?'local':id;
+  }
+  function agentComputerName(id){
+    return computerName(agentComputerID(id))||tr('Нет данных');
   }
   function computerOptions(){
     return [['local',computerName('local')],...(server?.peers||[]).map(peer=>[peer.id,peer.name||peer.id])];
@@ -3974,11 +4008,17 @@ window.kotelWindowReady=(async () => {
   function taskProviderLabel(t){
     return t.openai_api?'OpenAI API':names[t.agent]||t.agent;
   }
-  function appendTaskIdentity(meta,t,details){
-    const computer=t.openai_computer||t.agent_computer;
+  function appendTaskIdentity(meta,t,details,peer){
+    const executor=peer?sharedRunsOn(t,peer):taskComputer(t);
     const source=t.agent==='local'?t.model_source:null;
-    const host=computer?agentComputerName(computer):source&&(computerName(source.peer)||source.name);
-    if(host)meta.append(el('span',host+', '));
+    const computer=t.openai_computer||t.agent_computer||source?.peer;
+    // Compare IDs because distinct devices can have the same display name.
+    // In a shared row, "local" means the computer that supplied the row.
+    const host=computer==='local'&&peer?peer.peer:agentComputerID(computer);
+    if(host&&host!==agentComputerID(executor)){
+      const name=computerName(host)||source?.name||(host===peer?.peer&&peer.name)||tr('Нет данных');
+      meta.append(el('span',name+', '));
+    }
     meta.append(providerIcon(t.agent),details);
   }
   function taskModelLabel(t){
@@ -4017,7 +4057,7 @@ window.kotelWindowReady=(async () => {
     if(tokens!=null){
       details.append(', ',el('span',tokensText(tokens)+tr(' т.'),'am-task-usage'));
     }
-    appendTaskIdentity(meta,t,details);
+    appendTaskIdentity(meta,t,details,peer);
     row.classList.add('am-archive-task');
     row.append(title,meta);
   }

@@ -1160,7 +1160,12 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 /* Keep the model on the visible line. When both names do not fit, the
    provider wraps below the clipped line and its icon stays beside the model. */
 #am-concept :is(.am-sidebar-identity,.am-sidebar-duration) { display:flex; flex-wrap:wrap-reverse; align-content:flex-end; min-width:0; block-size:1lh; overflow:clip; }
-#am-concept .am-sidebar-identity > :first-child:not(.am-sidebar-caption) { white-space:pre; }
+#am-concept .am-sidebar-identity { flex:1; }
+#am-concept .am-sidebar-identity > :first-child:not(.am-sidebar-caption) { flex:none; white-space:pre; }
+#am-concept .am-sidebar-provider { position:relative; }
+#am-concept .am-sidebar-provider > span { display:block; width:max-content; }
+#am-concept .am-sidebar-provider[data-compact] > span { position:absolute; opacity:0; pointer-events:none; }
+#am-concept .am-sidebar-provider[data-compact]::after { content:attr(data-short) / ''; }
 
 /* Cards share the same surface; compact cards use the content inset. */
 #am-concept .am-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:var(--am-gap-content); align-items:stretch; }

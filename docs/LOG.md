@@ -4,7 +4,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-12-24 — T-547 — API worker feedback
 
-Codex followed up on the five-worker run in [T-547](reports/T-547-api-feedback.md). Unified GPT-6 reasoning tool requests, required explicit external shell budgets for the affected API worker, added a macOS Dock signal for pending copy approvals and waited briefly for stale peer data before dispatch. No live model or key transfer. The earlier workflow did not reach signing because a Mac was unavailable. Target both changes in 1.0.52.
+Codex followed up on the five-worker run in [T-547](reports/T-547-api-feedback.md). Unified GPT-6 reasoning tool requests, required explicit external shell budgets for the affected API worker, added a macOS Dock signal for pending copy approvals and waited briefly for stale peer data before dispatch. Sidebar and archive tasks omit redundant host labels for all models and agents. The sidebar shortens long provider names before falling back to the icon. No live model or key transfer. The earlier workflow did not reach signing because a Mac was unavailable. Target both changes in 1.0.52.
 
 ## 2026-12-24 — T-546 — Worker reliability
 
