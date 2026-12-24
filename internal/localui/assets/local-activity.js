@@ -17,6 +17,7 @@ window.createLocalActivity=function({toolAction,actionTitle,actionCount,commandT
     const names={read:'read',edit:'edit',write:'write',grep:'grep',glob:'glob',list:'list',bash:'bash',
       skill:'skill',lookup:'tool_search',stdin:'',tool:''};
     const rows=[],requests=new Map(),pendingRows=[];
+    const codex=/^Codex CLI(?: |$)/.test(raw);
     const millis=ms=>(ms==='0'?'<1':(+ms).toLocaleString(amLocale))+tr(' мс');
     let current;
     for(const {description,at,text} of steps||[]){
@@ -29,7 +30,7 @@ window.createLocalActivity=function({toolAction,actionTitle,actionCount,commandT
         if(tool&&target==='updateRequired')tool.diagnostic=tr('Изолированная среда Codex CLI в Windows требует обновления');
         continue;
       }
-      if(!Object.hasOwn(names,name)&&name!=='start'&&name!=='reply')continue;
+      if(!Object.hasOwn(names,name)&&name!=='start'&&name!=='reply'&&name!=='script')continue;
       let request=requests.get(id);
       if(!request){
         request={step:+id,label:tr('Шаг {n}').replace('{n}',id),tools:[],groups:new Map(),early:new Set(),at};
@@ -38,7 +39,8 @@ window.createLocalActivity=function({toolAction,actionTitle,actionCount,commandT
       // A CLI can confirm a tool after a newer model request has started.
       if(!current||request.step>current.step)current=request;
       if(name==='start'&&ms&&request.step===1)request.launch=tr('До первого запроса')+' '+millis(ms);
-      if(ms&&(name==='reply'||name==='stdin'||state==='pending'))request.duration=tr('Запрос к модели')+' '+(+ms/1000).toLocaleString(amLocale,{maximumFractionDigits:2})+tr(' с');
+      if(ms&&(name==='reply'||name==='stdin'||name==='script'||state==='pending'))request.duration=tr('Запрос к модели')+' '+(+ms/1000).toLocaleString(amLocale,{maximumFractionDigits:2})+tr(' с');
+      if(name==='script'){request.script=true;request.at=at;continue;}
       if(name==='stdin'){
         request.tools.push({name,done:true,at});
         continue;
@@ -75,6 +77,16 @@ window.createLocalActivity=function({toolAction,actionTitle,actionCount,commandT
     for(const request of requests.values()){
       // Truncated history may have confirmations without the original inputs.
       for(const tool of request.early)request.tools.push(tool);
+      // Older Codex feeds used a generic pending item for the outer call
+      // and separate command results. Keep only the actual actions if known.
+      if(codex&&request.tools.some(tool=>tool.name==='tool'&&!tool.done&&!tool.target)){
+        request.wrapper=true;
+        request.tools=request.tools.filter(tool=>tool.name!=='tool'||tool.done||tool.target);
+      }
+      if((request.script||request.wrapper)&&!request.tools.length&&(!active||request!==current)){
+        rows.push({kind:'integration',label:request.label+' · '+tr('Запрошен вызов инструмента'),
+          body:'',source:[request.label,request.launch,request.duration].filter(Boolean).join('\n')});
+      }
       for(const tool of request.tools){
         const target=tool.command||tool.target||'';
         const action=toolAction({title:names[tool.name],text:tool.name==='grep'?'':target});
@@ -88,7 +100,13 @@ window.createLocalActivity=function({toolAction,actionTitle,actionCount,commandT
         const duration=tool.ms?tr('Выполнение инструмента')+' '+millis(tool.ms):'';
         const first=tool===request.tools[0];
         const source=[request.label,first&&request.launch,first&&request.duration,duration].filter(Boolean).join('\n');
-        const summaryOnly=tool.name==='bash'&&!tool.command;
+        const nested=codex&&(request.script||request.wrapper)&&!tool.requested;
+        if(nested){
+          const label=tool.name==='bash'?(tool.failed?tr('Выполнить команду'):tr('Команда выполнена')):
+            tool.name==='edit'?(tool.failed?tr('Изменить файл'):tr('Файлы изменены')):tr('Вызов инструмента');
+          action.label=request.label+' · '+label;
+        }
+        const summaryOnly=tool.name==='bash'&&!tool.command&&!nested;
         const body=[target,tool.diagnostic,summaryOnly&&(tool.hidden?tr('Команда скрыта для защиты данных'):tr('Полная команда недоступна'))].filter(Boolean).join('\n');
         const row={...action,body,reason,source,shell:!!tool.command};
         if(!tool.done){
@@ -112,8 +130,9 @@ window.createLocalActivity=function({toolAction,actionTitle,actionCount,commandT
     const timing=[requests.size&&raw,recent,requests.get('1')?.launch,current?.duration&&current.step>1?current.label:'',current?.duration].filter(Boolean).join(', ');
     if(pendingRows.length)rows.push(...pendingRows);
     else if(active||(failed&&!current?.tools.some(tool=>!tool.done))){
-      const label=current?.reply?tr('Завершение ответа'):current?.tools.length?tr('Ожидание следующего шага'):
+      let label=current?.reply?tr('Завершение ответа'):current?.script?tr('Выполнение кода'):current?.wrapper?tr('Вызов инструмента'):current?.tools.length?tr('Ожидание следующего шага'):
         current?tr('Запрос к модели'):tr('Запуск агента');
+      if(codex&&current&&active)label=current.label+' · '+label;
       // A bare step number belongs on the live heading. Keep the last
       // step visible on failure, when the live heading is gone.
       const measurements=current&&!current.tools.length?[current.launch,current.duration].filter(Boolean):[];

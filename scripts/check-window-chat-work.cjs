@@ -707,6 +707,23 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await labels.filter({hasText:/Результат не подтверждён.*answer.json/}).waitFor({state:'attached'});
     assert.equal(await labels.filter({hasText:'answer.json'}).count(),1);
 
+    // Code mode reports the wrapping call separately from its commands.
+    chatFeed={task:{...localTask,state:'running',updated_at:at(28.31)},items:[
+      items[0],openCommand('runner','Codex CLI 0.177.4',''),
+      harnessStep('local:harness:1:tool_pending:500:'),harnessStep('local:harness:2:start'),
+      harnessStep('local:harness:1:bash:123'),harnessStep('local:harness:2:script:720')]};
+    await page.evaluate(()=>window.messengerRefresh());
+    await currentPhase.filter({hasText:'Шаг 2 · Выполнение кода'}).waitFor();
+    await labels.filter({hasText:'Шаг 1 · Команда выполнена'}).waitFor({state:'attached'});
+    chatFeed.items.push(harnessStep('local:harness:2:bash_error:23'),
+      harnessStep('local:harness:2:edit:31'),harnessStep('local:harness:3:start'));
+    chatFeed.task.updated_at=at(28.32);
+    await page.evaluate(()=>window.messengerRefresh());
+    await currentPhase.filter({hasText:'Шаг 3 · Запрос к модели'}).waitFor();
+    await labels.filter({hasText:'Шаг 2 · Файлы изменены'}).waitFor({state:'attached'});
+    assert.equal(await labels.filter({hasText:/Результат не подтверждён|Ожидание инструмента/}).count(),0);
+    assert.equal(await thread.locator('.am-tool .am-bad-text').filter({hasText:'Ошибка'}).count(),1);
+
     // Parallel reads can complete in reverse order. Charge model time once.
     chatFeed={task:{...localTask,state:'done',updated_at:at(28.4),finished_at:at(28.4)},items:[
       items[0],openCommand('runner','Qwen Code',''),harnessStep('local:harness:160:read_pending:2400:a.txt'),

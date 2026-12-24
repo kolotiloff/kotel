@@ -25,8 +25,8 @@ func decodeHarnessResponses(source io.Reader, started time.Time) (ChatResult, er
 			Response struct {
 				Status string
 				Output []struct {
-					Type, Name, Arguments string
-					CallID                string `json:"call_id"`
+					Type, Namespace, Name, Arguments string
+					CallID                           string `json:"call_id"`
 				}
 				Usage struct {
 					Input         int64           `json:"input_tokens"`
@@ -55,7 +55,13 @@ func decodeHarnessResponses(source io.Reader, started time.Time) (ChatResult, er
 
 			for _, item := range e.Response.Output {
 				if item.Type == "function_call" || item.Type == "custom_tool_call" {
-					r.ToolCalls = append(r.ToolCalls, ToolCall{ID: item.CallID, Function: ToolFunction{Name: item.Name, Arguments: item.Arguments}})
+					// Code mode reports the operations inside a script separately.
+					// Never retain the script itself or infer what it executed.
+					name := item.Name
+					if item.Namespace == "functions" && (name == "exec" || name == "wait") {
+						name = "functions." + name
+					}
+					r.ToolCalls = append(r.ToolCalls, ToolCall{ID: item.CallID, Function: ToolFunction{Name: name, Arguments: item.Arguments}})
 				}
 			}
 			if !first.IsZero() {

@@ -229,3 +229,38 @@ func TestCodexWindowsWorkspace(t *testing.T) {
 		}
 	}
 }
+
+func TestCodexCodeModeLiveResults(t *testing.T) {
+	const stream = `data: {"type":"response.completed","response":{"status":"completed","output":[{"type":"custom_tool_call","namespace":"functions","name":"exec","input":"PRIVATE","call_id":"private-id"}]}}`
+	result, err := decodeHarnessResponses(strings.NewReader(stream), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []string
+	m := harnessMonitor{adapter: HarnessPackages["codex-cli"], calls: 1, emit: func(e Event) {
+		lines = append(lines, e.Description)
+	}}
+	// Feed real CLI event shapes before and after the proxy observation.
+	out := harnessOutputState{progress: m.progress}
+	d := codexDecoder{}
+	consume := func(item string) {
+		t.Helper()
+		if err := d.consume([]byte(`{"type":"item.completed","item":`+item+`}`), &out); err != nil {
+			t.Fatal(err)
+		}
+	}
+	consume(`{"id":"a","type":"command_execution","command":"PRIVATE","exit_code":0,"status":"completed"}`)
+	m.observe(1, result, time.Second, "")
+	consume(`{"id":"b","type":"command_execution","exit_code":1,"status":"failed"}`)
+	consume(`{"id":"c","type":"file_change","status":"completed"}`)
+	want := []string{"local:harness:1:script:1000", "local:harness:1:bash", "local:harness:1:bash_error", "local:harness:1:edit"}
+	if !slices.Equal(lines, want) || len(m.earlyTools)+len(m.pendingTools) != 0 {
+		t.Fatal(lines, m.earlyTools, m.pendingTools)
+	}
+	m.calls++
+	m.progress(0, "bash", time.Second, "")
+	m.observe(2, ChatResult{ToolCalls: []ToolCall{{Function: ToolFunction{Name: "exec_command"}}}}, time.Second, "")
+	if !slices.Equal(lines[len(want):], []string{"local:harness:2:bash_pending:1000:", "local:harness:2:bash:1000"}) {
+		t.Fatal(lines)
+	}
+}

@@ -2356,7 +2356,10 @@ window.kotelWindowReady=(async () => {
     if(transferLocked())return;
     const label=peer.name||peer.id;
     askConfirm(tr('Перенести сервер моей сети?'),tr('Сервер сети перейдёт на компьютер «')+label+tr('». Состав сети, задачи и ожидающие сообщения сохранятся; подключённые компьютеры переподключатся к новому серверу, а устройства не в сети подключатся, когда снова появятся. При сбое или неопределённом результате автоматического повтора не будет — перенос остановится безопасно.'),tr('Перенести сервер'),async()=>{
-      if(!transferLocked())await serverAction({action:'server-transfer',device:peer.id},networkActionSection(),'');
+      if(transferLocked())return;
+      $('confirm-dialog').close();
+      void serverAction({action:'server-transfer',device:peer.id},networkActionSection(),'');
+      transferDialog.showModal();
     });
   }
   // Management actions belong to My Network only. Both views use the same update footer.
@@ -6545,6 +6548,7 @@ window.kotelWindowReady=(async () => {
       const text=label.dataset.elapsedPrefix+elapsedMinutes(label.dataset.elapsedFrom,Number(label.dataset.elapsedBase),now);
       if(text!==label.textContent)label.textContent=text;
     }
+    if(transferDialog.open)updateTransferTime(now);
     const thread=$('thread');
     for(const notice of root.querySelectorAll('[data-show-after][hidden]')){
       if(now>=Number(notice.dataset.showAfter))notice.hidden=false;
@@ -10419,7 +10423,19 @@ window.kotelWindowReady=(async () => {
       preferredNetworkMode=mode;showNetworkMode(mode);
     });
   }
-  let transferActionError=null,transferRequest='';
+  let transferActionError=null,transferRequest='',transferStarted=0;
+  const transferDialog=$('network-transfer-dialog');
+  $('network-transfer-open').addEventListener('click',()=>{
+    updateTransferTime(Date.now());
+    transferDialog.showModal();
+  });
+  function updateTransferTime(now){
+    const node=$('network-transfer-time');
+    const start=Number(node.dataset.start),end=Number(node.dataset.end)||now;
+    node.hidden=!start||end<start;
+    const value=node.hidden?'':tr('Время переноса')+' — '+commandElapsed(start,end);
+    if(node.textContent!==value)node.textContent=value;
+  }
   // Only copy fixed descriptions and validated protocol fields. A peer can
   // include arbitrary data in error text, addresses and display names.
   function transferDiagnostic(transfer,actionError){
@@ -10500,7 +10516,17 @@ window.kotelWindowReady=(async () => {
     if(transferBox&&transferText&&transferCancel){
       const activeTransfer=Boolean(transfer&&transfer.state);
       transferBox.hidden=!activeTransfer&&!transferSending&&!transferActionError;
-      transferCancel.hidden=transfer?.state!=='preparing';
+      transferCancel.hidden=transferSending||transfer?.state!=='preparing';
+      transferCancel.disabled=serverBusy;
+      const state=transfer?.state;
+      const moving=transferSending||['preparing','copying','redirecting'].includes(state);
+      const clockNode=$('network-transfer-time');
+      clockNode.dataset.start=transferSending?transferStarted:transferActionError?0:Date.parse(transfer?.created_at);
+      clockNode.dataset.end=moving?0:Date.parse(transfer?.updated_at);
+      if(!moving&&!Number(clockNode.dataset.end))clockNode.dataset.start=0;
+      updateTransferTime(Date.now());
+      $('network-transfer-close').textContent=moving?tr('Свернуть'):tr('Закрыть');
+      if(transferBox.hidden&&transferDialog.open)transferDialog.close();
       const report=transferSending?'':transferDiagnostic(transfer,transferActionError);
       if(report!==transferReport){
         transferReport=report;
@@ -10522,6 +10548,12 @@ window.kotelWindowReady=(async () => {
         else if(transfer.state==='failed')msg=tr('Не удалось перенести сервер на «')+target+'».'+(transfer.error?' '+transfer.error:'');
         else msg=transfer.error||transfer.state;
         inlineNotice(transferText,msg,({failed:'bad',uncertain:'warning',redirecting:'good',completed:'good',preparing:'updating',copying:'updating'})[transfer.state]||'info');
+      }
+      if(!transferBox.hidden){
+        const summary=transferActionError?tr('Ошибка команды переноса сервера'):
+          !transferSending&&state==='failed'?tr('Перенос сервера не выполнен'):
+          !transferSending&&state==='uncertain'?tr('Результат переноса не подтверждён'):transferText.textContent;
+        inlineNotice($('network-transfer-summary'),summary,transferText.dataset.kind);
       }
     }
     // Devices that joined this server are listed in the sidebar.
@@ -10568,6 +10600,7 @@ window.kotelWindowReady=(async () => {
     if(serverBusy)return null;
     const transferAction=body.action==='server-transfer'||body.action==='server-transfer-cancel';
     if(transferAction){transferRequest=body.action;transferActionError=null;}
+    if(body.action==='server-transfer')transferStarted=Date.now();
     serverBusy=true;serverGen++;
     let focused=document.activeElement;
     // Starting and stopping show their result in the status dot only, so the
