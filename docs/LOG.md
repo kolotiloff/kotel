@@ -2,6 +2,14 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-24 — T-545 — Resume after 1.0.51
+
+Codex reconciled [the roadmap](ROADMAP.md#resume-here), handoff, tasks and release plan with the published tags and workflows. T-546 starts with the owner's upcoming report on two remote routes. The macOS race suite, module verification, vet and internal link checks passed. No live model run or new release in this documentation change.
+
+## 2026-12-23 — T-544 — Publication
+
+[PR #434](https://github.com/kolotiloff/kotel/pull/434) passed [hosted checks](https://github.com/kolotiloff/kotel/actions/runs/51356373957) at `57eccef3`. The merged tree matched. [1.0.51, build 352](https://github.com/kolotiloff/kotel/releases/tag/v1.0.51) shipped from `2ed15c1e`. [Signed upgrades from 1.0.50 and public channel verification](https://github.com/kolotiloff/kotel/actions/runs/51383589397) passed on all five targets. Independent public checks also resolved to 1.0.51.
+
 ## 2026-12-23 — T-544 — Combined candidate, transfer window and live steps
 
 Codex integrated #432 (`4191447c`) and #433 (`76592f04`), resolving four documentation conflicts. Added a paired Astra Medium tool-call regression. The transfer dialog shows the stage and elapsed time. Minimizing and reopening it does not submit another request. The failure summary excludes free text, addresses, certificates, names and credentials.

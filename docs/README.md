@@ -2,6 +2,10 @@
 
 Start here. Rules for coding agents are in [AGENTS.md](../AGENTS.md).
 
+## Continuing the plan
+
+Fetch the latest main branch and start with [Resume here](ROADMAP.md#resume-here). [Current state](HANDOFF.md#current-state) records the release evidence and [Now](TASKS.md#now) identifies the next task. To read the current plan without switching an older checkout, run `git fetch origin main` followed by `git show origin/main:docs/ROADMAP.md`.
+
 ## Working documents
 
 These change all the time. Every tool reads them at the start and updates them at the end. Together they replace a shared memory between Claude Code, Cursor and Codex.
