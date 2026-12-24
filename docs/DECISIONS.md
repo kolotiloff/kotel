@@ -2714,3 +2714,7 @@ Accept the full Dust family with the projector marker before or after it, indepe
 ## D-611 — Admit Antigravity 1.6.3 for paired tasks (T-541)
 
 Use the same embedded server flag as in 1.6.1 so the task-specific MCP configuration stays isolated. Retain the explicit version gate for this route and preserve earlier tested launch contracts.
+
+## D-614 — Route Astra 6.3 tool calls with reasoning through Responses (T-543)
+
+The key host selects Responses before sending the request for Astra 6.3 or Luna with reasoning effort and tools. Keep the requested model on every translated event. Preserve native Responses requests and other Chat Completions routes. Never repeat a rejected call on another endpoint. Relay provider HTTP errors with the original status and a fixed safe message. Keep local assignment denials at 403.

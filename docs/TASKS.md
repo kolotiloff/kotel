@@ -11,6 +11,8 @@ How to use it:
 
 ## Release hotfix
 
+- T-543 — `fix/t-543-openai-astra`. Route Astra 6.3 reasoning and tool requests through Responses. Preserve provider status codes for local and paired API jobs. Verified on a fresh cross-computer task using Kotel Harness and a real OpenAI response. Archive confirmed after restoring the installed client. Pending release.
+
 - T-541 — Restore paired Antigravity 1.6.3 on personal computers. Real account acceptance remains open.
 
 ## T-332 interface checklist
