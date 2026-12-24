@@ -4,7 +4,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-12-24 — T-546 — Worker reliability
 
-Codex investigated the supplied report on `fix/t-546-worker-reliability`. [Evidence, changes and open checks](reports/T-546-worker-reliability.md) cover CLI updates, paired response recovery, command and streaming waits, repeat detection and report delivery. Local checks included 125-second waits, concurrent workers and cross-builds. The owner requested the 1.0.52 update. Confirm publication and keep live provider acceptance separate.
+Codex investigated the supplied report in [PR 436](https://github.com/kolotiloff/kotel/pull/436). [Evidence, changes and open checks](reports/T-546-worker-reliability.md) cover CLI updates, paired response recovery, command and streaming waits, repeat detection and report delivery. Local checks included 125-second waits, concurrent workers, cross-builds and both browser engines. The follow-up covers external HTTP waits, sidebar spacing and command details. The owner requested the 1.0.52 update. Confirm publication and keep live provider acceptance separate.
 
 ## 2026-12-24 — T-545 — Resume after 1.0.51
 

@@ -308,11 +308,14 @@ func (opts RunOptions) standardTimeouts() bool {
 	return true
 }
 
+// Allow the broker's full modelStreamTimeout for a cold API response.
+const apiResponseWait = 10 * time.Minute
+
 func (opts RunOptions) modelClient() *OpenAIClient {
 	c := NewOpenAIClient(opts.Snapshot.Endpoint)
 	c.IdleTimeout = ResolveEffortProfile(opts.Snapshot).StepTimeout
 	if c.apiRoute && opts.standardTimeouts() {
-		c.StartTimeout = max(5*time.Minute, c.IdleTimeout)
+		c.StartTimeout = max(apiResponseWait, c.IdleTimeout)
 	}
 	return c
 }

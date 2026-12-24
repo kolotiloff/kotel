@@ -2741,8 +2741,12 @@ Keep the tested legacy launch paths. Stable Antigravity 1.x releases from 1.6.1 
 
 ## D-618 — Separate command execution, model silence and repeated calls (T-546)
 
-Ordinary Kotel Harness commands inherit task cancellation and any parent deadline. Honor requested positive durations. Reject invalid or excessive durations before execution. Preserve explicit limits and bounded benchmark and split profiles. Standard OpenAI API requests have at least five minutes to receive first data, then use the profile inactivity timer. Use a sliding window of eight calls. Stop on two consecutive fully blocked turns and keep interrupted commands subject to D-567. Validate the whole report before submission with a shared character budget.
+Ordinary Kotel Harness commands inherit task cancellation and any parent deadline. Honor requested positive durations. Reject invalid or excessive durations before execution. Preserve explicit limits and bounded benchmark and split profiles. Standard OpenAI API requests allow the relay's ten-minute window for first data, then use the profile inactivity timer. Use a sliding window of eight calls. Stop on two consecutive fully blocked turns and keep interrupted commands subject to D-567. Validate the whole report before submission with a shared character budget.
 
 ## D-619 — Recover a native response without replaying work (T-546)
 
 A worker and agent host can negotiate numbered turns. After losing a response, the worker may read only the matching most recent reply from the same authorized session. Retain the final reply until confirmation or expiry. Allow one hour per negotiated command and additional time for transport. Legacy peers use the earlier contract. Retry a closed TLS handshake only with evidence that HTTP never acquired a connection. Never resubmit unconfirmed work or provider requests.
+
+## D-620 — Align external worker HTTP waits and clarify progress (T-546)
+
+For the affected external API adapter, allow the relay to finish before the CLI header or body timeout. Disable automatic provider retries in the isolated worker settings. Preserve safe timeout and proxy diagnostics over a generic failure. D-500 still governs command visibility. With a name or status only, show a non-expandable row and explain the available detail on hover. Keep full commands, protection notices and diagnostics distinct. Keep the computer and time muted and the elapsed suffix next to the model.

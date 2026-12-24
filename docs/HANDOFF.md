@@ -6,7 +6,7 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 **24 December 2026 · [T-546](reports/T-546-worker-reliability.md) in review.** Fetch `origin/main` and check the merge state of `fix/t-546-worker-reliability`. The published baseline remains 1.0.51.
 
-1. The overnight report was supplied. The branch verifies paired CLI capabilities, preserves running sessions during replacement, separates shell and API waits, bounds repeat detection to recent work and adds recovery of lost native replies. See D-617 through D-619.
+1. The overnight report was supplied. The branch verifies paired CLI capabilities, preserves running sessions during replacement, separates shell and API waits, bounds repeat detection to recent work and adds recovery of lost native replies. Also check the sidebar, activity disclosures and external CLI timeouts in [PR 436](https://github.com/kolotiloff/kotel/pull/436). See D-617 through D-620.
 2. Fixture coverage and outstanding live checks are listed by route in the report. Keep live parallel traffic, Windows process behavior and post-restart delivery on the [stage 6](ROADMAP.md#6-cloud-agents-and-statistics) checklist. The owner requested the critical 1.0.52 update (build 353). Verify the signed release workflow and public channel before treating it as shipped. Do not retry private work.
 3. Next is [T-538, stage 2](ROADMAP.md#2-improve-kotel-harness), then [the five-harness comparison](ROADMAP.md#3-compare-five-harnesses) and the remaining stages in order. Retain D-607. The exact-count experiment regressed a valid draft. Physical microphones remain with the owner. Muse is planning only.
 

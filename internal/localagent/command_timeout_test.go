@@ -42,7 +42,7 @@ func TestInteractiveCommandTimeout(t *testing.T) {
 
 func TestModelAndExecutionBudgets(t *testing.T) {
 	opts := RunOptions{Snapshot: TaskSnapshot{Endpoint: EndpointConfig{Mode: EndpointModeNetworkProxy, ID: FormatNetworkEndpointID("self", OpenAIEndpoint+"test"), Engine: "openai", EffortPresets: DefaultEffortPresets()}}}
-	if c := opts.modelClient(); !opts.standardTimeouts() || c.StartTimeout != 5*time.Minute || c.IdleTimeout != 2*time.Minute {
+	if c := opts.modelClient(); !opts.standardTimeouts() || c.StartTimeout != 10*time.Minute || c.IdleTimeout != 2*time.Minute {
 		t.Fatal(c)
 	}
 	opts.Snapshot.Agent.StepTimeoutS = 15
