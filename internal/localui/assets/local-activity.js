@@ -102,8 +102,8 @@ window.createLocalActivity=function({toolAction,actionTitle,actionCount,commandT
         const source=[request.label,first&&request.launch,first&&request.duration,duration].filter(Boolean).join('\n');
         const nested=codex&&(request.script||request.wrapper)&&!tool.requested;
         if(nested){
-          const label=tool.name==='bash'?(tool.failed?tr('Выполнить команду'):tr('Команда выполнена')):
-            tool.name==='edit'?(tool.failed?tr('Изменить файл'):tr('Файлы изменены')):tr('Вызов инструмента');
+          const label=tool.name==='bash'?(tool.failed?tr('Команда'):tr('Команда выполнена')):
+            tool.name==='edit'?(tool.failed?tr('Изменение файла'):tr('Файлы изменены')):tr('Вызов инструмента');
           action.label=request.label+' · '+label;
         }
         const summaryOnly=tool.name==='bash'&&!tool.command&&!nested;

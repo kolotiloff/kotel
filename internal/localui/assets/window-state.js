@@ -473,6 +473,7 @@ window.createTaskTelemetry=function({$,el,positionPopover,taskModelLabel,tokensT
       case 'grep': label=tr('Поиск по содержимому');break;
       case 'glob': label=tr('Поиск файлов');break;
       case 'tool': label=tr('Вызов инструмента');break;
+      case 'script': label=tr('Выполнение кода');break;
       case 'lookup': label=tr('Найти инструмент');break;
       case 'skill': label=tr('Загрузить навык');break;
       default: label=tr(name);

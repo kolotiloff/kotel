@@ -723,6 +723,10 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await labels.filter({hasText:'Шаг 2 · Файлы изменены'}).waitFor({state:'attached'});
     assert.equal(await labels.filter({hasText:/Результат не подтверждён|Ожидание инструмента/}).count(),0);
     assert.equal(await thread.locator('.am-tool .am-bad-text').filter({hasText:'Ошибка'}).count(),1);
+    if(process.env.SCREENSHOT_DIR){
+      await requestGroup.locator('summary').click();
+      await requestGroup.screenshot({path:path.join(process.env.SCREENSHOT_DIR,process.env.BROWSER_ENGINE+'-codex-steps.png')});
+    }
 
     // Parallel reads can complete in reverse order. Charge model time once.
     chatFeed={task:{...localTask,state:'done',updated_at:at(28.4),finished_at:at(28.4)},items:[
@@ -901,12 +905,14 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.ok(await phase.isHidden());
 
     chatFeed={task:{...task,agent:'codex',agent_computer:'pc1',state:'done',updated_at:at(28.9),finished_at:at(28.9),
-      telemetry:{steps:[{step:1,action:'run_command',agent_ms:700,round_trip_ms:879}]}},items:[items[0],report]};
+      telemetry:{steps:[{step:1,action:'run_command',agent_ms:700,round_trip_ms:879},
+        {step:2,action:'script',agent_ms:500,round_trip_ms:650}]}},items:[items[0],report]};
     await page.evaluate(()=>window.messengerRefresh());
     await page.locator('#answer-tokens').click();
     await page.locator('[data-telemetry-tab=steps]').click();
     await page.locator('#answer-steps-body td').filter({hasText:'879 мс'}).waitFor();
-    assert.deepEqual(await page.locator('#answer-steps-body td').allTextContents(),['1','Выполнение команды','700 мс','879 мс']);
+    assert.deepEqual(await page.locator('#answer-steps-body td').allTextContents(),['1','Выполнение команды','700 мс','879 мс',
+      '2','Выполнение кода','500 мс','650 мс']);
     await page.keyboard.press('Escape');
 
     chatFeed={task:{...localTask,updated_at:at(29)},items:[items[0],
