@@ -1957,6 +1957,12 @@ body.am-frameless #am-concept .am-pane-header[data-caption-end] { padding-inline
   overflow-wrap:anywhere;
 }
 #am-concept .am-answer-queue-text { flex:1; }
+#am-concept .am-answer-queue-status {
+  max-inline-size:40%;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
 /* Let the text set the row height while keeping the full icon hit area. */
 #am-concept .am-answer-queue-actions { display:flex; flex:none; align-items:center; gap:var(--am-icon-button-gap); max-block-size:1lh; }
 #am-concept .am-answer-queue-flight {

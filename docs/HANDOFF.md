@@ -4,6 +4,8 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
+**T-548 · Remote task messages** · `fix/t-548-remote-task-progress` from `62c252cd`. See D-623. Separate text from tool limits on both computers. The sender now identifies a remote queue receipt and the executor labels pending owner notes. Include both sides in a future update. Old workers cannot forward omitted progress retroactively. Check the browser scenarios and full native suites in CI. No release or live task changes.
+
 **24 December 2026 · T-547 in review.** Fetch `origin/main` and check `fix/t-547-api-and-worker-feedback`. The user requested a critical update. Check the signed workflow and public channel for the exact revision before reporting availability.
 
 1. [T-546](reports/T-546-worker-reliability.md) merged in [PR 436](https://github.com/kolotiloff/kotel/pull/436) as `534ea067`. The [initial release workflow](https://github.com/kolotiloff/kotel/actions/runs/51551117600) could not acquire a Mac for pre-signing tests. No signed draft was created. Include both changes in one 1.0.52 update (build 353). See [PR 437](https://github.com/kolotiloff/kotel/pull/437) for release evidence.

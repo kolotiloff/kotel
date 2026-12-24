@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-24 — T-548 — Remote progress and owner note receipts
+
+Codex reproduced missing messages after tool saturation with simulated peers. The regression dropped both messages before the fix. Both now arrive and the coordinator receives one final report. The live task completed without intervention. Eighteen focused race tests, translation and asset tests, script syntax and isolated queue state checks passed. The full check reached race tests but local socket binding is restricted. Browser launches also failed in this environment. Check both engines in CI. No model calls, retries, database edits or updates.
+
 ## 2026-12-24 — T-547 — API worker feedback
 
 Codex followed up on the five-worker run in [T-547](reports/T-547-api-feedback.md). Unified GPT-6 reasoning tool requests, required explicit external shell budgets for the affected API worker, added a macOS Dock signal for pending copy approvals and waited briefly for stale peer data before dispatch. Sidebar and archive tasks omit redundant host labels for all models and agents. The sidebar shortens long provider names before falling back to the icon. No live model or key transfer. The earlier workflow did not reach signing because a Mac was unavailable. Target both changes in 1.0.52.

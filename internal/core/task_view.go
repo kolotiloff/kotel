@@ -67,18 +67,13 @@ func isRunActivity(kind string) bool {
 	return false
 }
 
-// Give previews and command timing their own allowance so neither can
-// displace complete messages or tool rows.
-func runItemLimit(kind string, seq, visible, deltas, limit int) bool {
-	switch kind {
-	case "text_delta":
-		return deltas >= limit
-	default:
-		if !isRunActivity(kind) {
-			return visible >= limit
-		}
-		return seq-visible-deltas >= 2*limit
+// Complete messages, tools and previews each have their own budget.
+// Command and thinking records share a double allowance for start/end pairs.
+func runItemLimit(kind string, count, limit int) bool {
+	if isRunActivity(kind) {
+		limit *= 2
 	}
+	return count >= limit
 }
 
 // Long CLI tasks produce several progress records per inference. Retain
@@ -87,17 +82,17 @@ func runItemLimit(kind string, seq, visible, deltas, limit int) bool {
 // existing feed cursors, so a reopened and a live window see the same rows.
 const harnessHistory = 320
 
-func itemCounts(tx *sql.Tx, id string, remote bool, kind, description string) (seq, count, visible, deltas int, err error) {
+func itemCounts(tx *sql.Tx, id string, remote bool, kind, description string) (seq, count int, err error) {
 	table, column := "task_run_items", "run_id"
 	if remote {
 		table, column = "remote_task_items", "task_id"
 	}
 	var progress int
 	const harness = "kind='command_progress' AND description GLOB 'local:harness:*'"
-	err = tx.QueryRow(`SELECT COALESCE(MAX(seq),0), COUNT(*),
- COUNT(CASE WHEN kind IN ('text','tool') THEN 1 END),
- COUNT(CASE WHEN kind='text_delta' THEN 1 END),
- COUNT(CASE WHEN `+harness+` THEN 1 END) FROM `+table+` WHERE `+column+`=?`, id).Scan(&seq, &count, &visible, &deltas, &progress)
+	// MAX(seq) is global even when the count is scoped to one budget.
+	err = tx.QueryRow(`SELECT COALESCE(MAX(seq),0),
+ COUNT(*) FILTER (WHERE CASE WHEN ? THEN kind NOT IN ('text','tool','text_delta') ELSE kind=? END),
+ COUNT(CASE WHEN `+harness+` THEN 1 END) FROM `+table+` WHERE `+column+`=?`, isRunActivity(kind), kind, id).Scan(&seq, &count, &progress)
 	if err != nil || progress < harnessHistory || kind != "command_progress" || !strings.HasPrefix(description, "local:harness:") {
 		return
 	}
@@ -139,12 +134,12 @@ func (s *Store) appendRunItems(run, kind, title, description string, texts []str
 	}
 	description = clip(strings.Join(strings.Fields(description), " "), 200)
 	return s.tx(func(tx *sql.Tx) error {
-		seq, count, n, deltas, err := itemCounts(tx, run, false, kind, description)
+		seq, count, err := itemCounts(tx, run, false, kind, description)
 		if err != nil {
 			return err
 		}
 		// Timing records have their own allowance and never displace visible items.
-		if runItemLimit(kind, count, n, deltas, maxRunItems) {
+		if runItemLimit(kind, count, maxRunItems) {
 			return nil
 		}
 		var task, disposition string
@@ -157,7 +152,7 @@ func (s *Store) appendRunItems(run, kind, title, description string, texts []str
 			description = "after_report"
 		}
 		var link taskLinks
-		if !runItemLimit(kind, count, n, deltas, maxForwardedItems) {
+		if !runItemLimit(kind, count, maxForwardedItems) {
 			link, err = taskLink(tx, task)
 			if err != nil {
 				return err
@@ -165,7 +160,7 @@ func (s *Store) appendRunItems(run, kind, title, description string, texts []str
 		}
 		// Only plain text can have multiple entries. Each consumes one visible row.
 		for i, text := range texts {
-			if i > 0 && n+i >= maxRunItems {
+			if i > 0 && count+i >= maxRunItems {
 				break
 			}
 			if _, err := tx.Exec(`INSERT INTO task_run_items(run_id,seq,kind,title,text,description,created_at) VALUES (?,?,?,?,?,?,?)`, run, seq+i+1, kind, clip(title, 200), clip(text, maxRunItemText), description, now()); err != nil {
@@ -176,7 +171,7 @@ func (s *Store) appendRunItems(run, kind, title, description string, texts []str
 			if err := refreshCoordinatorRow(tx, task, kind, title, activity); err != nil {
 				return err
 			}
-			if link.origin == nil || runItemLimit(kind, count+i, n+i, deltas, maxForwardedItems) {
+			if link.origin == nil || runItemLimit(kind, count+i, maxForwardedItems) {
 				continue
 			}
 			// Detailed external commands belong only to the originating owner's
