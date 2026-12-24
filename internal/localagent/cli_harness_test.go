@@ -2,9 +2,12 @@ package localagent
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -199,9 +202,39 @@ func TestShellReadinessDisclosure(t *testing.T) {
 	}
 }
 
+func TestPiAPIWaitAndPrivateErrors(t *testing.T) {
+	home := t.TempDir()
+	if _, err := piCommand(home, "http://127.0.0.1/v1", "test", 8192, false, true); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(home, "settings.json"))
+	var settings struct {
+		HTTPIdleTimeoutMs int
+		Retry             struct {
+			Enabled  bool
+			Provider struct{ MaxRetries *int }
+		}
+	}
+	if err != nil || json.Unmarshal(data, &settings) != nil || settings.HTTPIdleTimeoutMs != 630000 || settings.Retry.Enabled || settings.Retry.Provider.MaxRetries == nil || *settings.Retry.Provider.MaxRetries != 0 {
+		t.Fatalf("unexpected API policy %s %v", data, err)
+	}
+	for message, want := range map[string]string{
+		"UND_ERR_HEADERS_TIMEOUT": "заголовков",
+		"UND_ERR_BODY_TIMEOUT":    "долгой паузы",
+		"Request timed out.":      "время ожидания",
+		"unknown":                 failedEvent.Error(),
+	} {
+		line := `{"type":"message_end","message":{"role":"assistant","stopReason":"error","errorMessage":"PRIVATE ` + message + `"}}`
+		_, err := harnessOutput(strings.NewReader(line), "pi")
+		if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "PRIVATE") {
+			t.Fatalf("unsafe or missing diagnostic %v", err)
+		}
+	}
+}
+
 func TestPiSubmissionTools(t *testing.T) {
 	for _, dataset := range []bool{true, false} {
-		flags, err := piCommand(t.TempDir(), "http://127.0.0.1/v1", "test", 8192, dataset)
+		flags, err := piCommand(t.TempDir(), "http://127.0.0.1/v1", "test", 8192, dataset, false)
 		if err != nil {
 			t.Fatal(err)
 		}

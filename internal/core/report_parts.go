@@ -2,7 +2,6 @@ package core
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/kolotiloff/agent-messenger/internal/reportfields"
 )
@@ -22,26 +21,9 @@ type ReportParts struct {
 
 // Compose checks the parts and joins them.
 func (p ReportParts) Compose() (string, error) {
-	text := strings.TrimSpace(p.Text)
-	if text == "" {
-		return "", fmt.Errorf("%w: report needs text", ErrRejected)
-	}
-	if err := reportfields.Validate(p.Changes, p.Tests, p.Files); err != nil {
+	text, err := reportfields.Compose(p.Text, p.Changes, p.Tests, p.Files)
+	if err != nil {
 		return "", fmt.Errorf("%w: %v", ErrRejected, err)
 	}
-	lines := []string{text}
-	if v := strings.TrimSpace(p.Changes); v != "" {
-		lines = append(lines, "Изменения: "+v)
-	}
-	if v := strings.TrimSpace(p.Tests); v != "" {
-		lines = append(lines, "Тесты: "+v)
-	}
-	files := make([]string, 0, len(p.Files))
-	for _, f := range p.Files {
-		files = append(files, strings.TrimSpace(f))
-	}
-	if len(files) > 0 {
-		lines = append(lines, "Файлы: "+strings.Join(files, ", "))
-	}
-	return strings.Join(lines, "\n"), nil
+	return text, nil
 }

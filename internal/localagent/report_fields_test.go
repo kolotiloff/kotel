@@ -130,3 +130,21 @@ func TestNoDeliveryReminderAfterUncertainReport(t *testing.T) {
 		t.Fatalf("calls=%d reports=%d err=%v", len(client.calls), sink.deliveries, err)
 	}
 }
+
+func TestLargeReportAndRejectedDraftRecovery(t *testing.T) {
+	var files []string
+	for range 35 {
+		files = append(files, "src/path.go")
+	}
+	raw, _ := json.Marshal(map[string]any{"text": "verified", "files": files})
+	sink := &countingReportSink{}
+	report := func(id, args string) ChatResult {
+		return ChatResult{ToolCalls: []ToolCall{{ID: id, Type: "function", Function: ToolFunction{Name: "report", Arguments: args}}}}
+	}
+	client := &scriptedClient{turns: []ChatResult{report("invalid", `{"text":"draft","files":[""]}`), {Text: "rejected"}, report("correct", string(raw))}}
+	dir := t.TempDir()
+	res, err := Run(t.Context(), RunOptions{Snapshot: TaskSnapshot{Endpoint: EndpointConfig{Model: "mock-model"}}, Client: client, Workspace: dir, Sink: sink, InitialUser: "Report", SkillRoots: []string{dir}, JournalPath: dir + "/journal"})
+	if err != nil || !res.Completed || sink.deliveries != 1 || len(sink.files) != len(files) {
+		t.Fatal(res, err, sink.deliveries)
+	}
+}

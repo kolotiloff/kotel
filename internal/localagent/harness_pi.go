@@ -27,7 +27,8 @@ func (piAdapter) exercise(user string) (string, string) {
 }
 
 func (piAdapter) configure(l *harnessLaunch) error {
-	flags, err := piCommand(l.home, l.base, l.model, l.opts.Snapshot.Endpoint.ContextWindow, datasetHarness(l.opts))
+	ep := l.opts.Snapshot.Endpoint
+	flags, err := piCommand(l.home, l.base, l.model, ep.ContextWindow, datasetHarness(l.opts), ep.isOpenAIRoute() && !l.opts.Benchmark)
 	if err != nil {
 		return err
 	}
@@ -38,7 +39,7 @@ func (piAdapter) configure(l *harnessLaunch) error {
 
 // Each child sees only the short-lived loopback key. Never write the
 // endpoint credential to its config or import the owner's CLI login.
-func piCommand(home, base, model string, window int, dataset bool) ([]string, error) {
+func piCommand(home, base, model string, window int, dataset, api bool) ([]string, error) {
 	m := map[string]any{"id": model, "name": model}
 	if window > 0 {
 		m["contextWindow"] = window
@@ -54,7 +55,19 @@ func piCommand(home, base, model string, window int, dataset bool) ([]string, er
 	if err = os.WriteFile(filepath.Join(home, "models.json"), b, 0600); err != nil {
 		return nil, err
 	}
-	if err = os.WriteFile(filepath.Join(home, "settings.json"), []byte(`{"retry":{"enabled":false}}`), 0600); err != nil {
+	// The CLI defaults to five minutes for headers and body inactivity.
+	// Let the relay finish first, including its response delivery. This
+	// settings file lives only in the isolated worker home.
+	settings := map[string]any{"retry": map[string]any{"enabled": false}}
+	if api {
+		settings["httpIdleTimeoutMs"] = (apiResponseWait + 30*time.Second).Milliseconds()
+		settings["retry"] = map[string]any{"enabled": false, "provider": map[string]int{"maxRetries": 0}}
+	}
+	b, err = json.Marshal(settings)
+	if err != nil {
+		return nil, err
+	}
+	if err = os.WriteFile(filepath.Join(home, "settings.json"), b, 0600); err != nil {
 		return nil, err
 	}
 	tools := "read,write,edit,grep,find,ls,bash"
@@ -101,9 +114,9 @@ func (d *piDecoder) consume(line []byte, out *harnessOutputState) error {
 	switch e.Type {
 	case "message_end":
 		var msg struct {
-			Role, StopReason string
-			Content          json.RawMessage
-			Usage            struct{ Input, Output, CacheRead, CacheWrite int64 }
+			Role, StopReason, ErrorMessage string
+			Content                        json.RawMessage
+			Usage                          struct{ Input, Output, CacheRead, CacheWrite int64 }
 		}
 		if json.Unmarshal(e.Message, &msg) != nil {
 			return malformedEvent
@@ -111,7 +124,18 @@ func (d *piDecoder) consume(line []byte, out *harnessOutputState) error {
 		if msg.Role != "assistant" {
 			return nil
 		}
-		if msg.StopReason == "error" || msg.StopReason == "aborted" || msg.StopReason == "length" {
+		switch msg.StopReason {
+		case "length":
+			return harnessProblem("Ответ модели прерван из-за лимита токенов")
+		case "aborted":
+			return harnessProblem("Агент прервал запрос к модели")
+		case "error":
+			// Only recognized diagnostic categories can leave the decoder.
+			var d harnessDiagnostics
+			_, _ = d.Write([]byte(msg.ErrorMessage))
+			if d.problem != "" {
+				return d.problem
+			}
 			return failedEvent
 		}
 		d.stopped = msg.StopReason == "stop"

@@ -16,6 +16,7 @@ const agentAuthInterval = time.Minute
 
 type agentAuthentication struct {
 	version          string
+	embedded         bool
 	launcher         cliprobe.Launcher
 	cli, environment string
 	expires          time.Time
@@ -76,7 +77,7 @@ func (c *agentAuthenticationCache) replace(next map[string]agentAuthentication, 
 	defer c.Unlock()
 	unchanged := maps.EqualFunc(c.agents, next, func(old, fresh agentAuthentication) bool {
 		return old.cli == fresh.cli && old.environment == fresh.environment &&
-			old.version == fresh.version && now.Before(old.expires)
+			old.version == fresh.version && old.embedded == fresh.embedded && now.Before(old.expires)
 	})
 	c.agents = next
 	return !unchanged
@@ -87,10 +88,25 @@ func probeRegisteredAuthentication(ctx context.Context, agent core.ComputerAgent
 	if len(args) == 0 || ctx.Err() != nil {
 		return agentAuthentication{}, false
 	}
-	launcher, ok := cliprobe.InspectLauncher(agent.Provider, agent.CLI)
-	if !ok || !launcher.Executable() {
-		return agentAuthentication{}, false
+	// An update can replace the launcher between read-only probes.
+	// Discard mixed evidence and inspect the new installation once.
+	for attempt := 0; attempt < 2; attempt++ {
+		launcher, ok := cliprobe.InspectLauncher(agent.Provider, agent.CLI)
+		if !ok || !launcher.Executable() || ctx.Err() != nil {
+			break
+		}
+		check, valid := probeLauncherAuthentication(ctx, agent, launcher, args)
+		if launcher.Current() {
+			return check, valid
+		}
+		if agent.Provider != "antigravity" {
+			break
+		}
 	}
+	return agentAuthentication{}, false
+}
+
+func probeLauncherAuthentication(ctx context.Context, agent core.ComputerAgent, launcher cliprobe.Launcher, args []string) (agentAuthentication, bool) {
 	dir, err := os.MkdirTemp("", "messenger-auth-status-")
 	if err != nil {
 		return agentAuthentication{}, false
@@ -109,5 +125,10 @@ func probeRegisteredAuthentication(ctx context.Context, agent core.ComputerAgent
 	if cliprobe.ParseAuthentication(agent.Provider, output).State != "authenticated" || !launcher.Current() {
 		return agentAuthentication{}, false
 	}
-	return agentAuthentication{version: version, cli: agent.CLI, environment: agent.Environment, launcher: launcher, expires: time.Now().Add(2 * agentAuthInterval)}, true
+	embedded := false
+	if agent.Provider == "antigravity" && adapters.AntigravityEmbedded(version) {
+		help := cliprobe.Run(ctx, program[0], dir, env, append(program[1:], "--help"))
+		embedded = help.Exit == 0 && help.Failure == "" && adapters.AntigravityWorkspaceFlags(string(help.Stdout)+"\n"+string(help.Stderr))
+	}
+	return agentAuthentication{version: version, embedded: embedded, cli: agent.CLI, environment: agent.Environment, launcher: launcher, expires: time.Now().Add(2 * agentAuthInterval)}, true
 }

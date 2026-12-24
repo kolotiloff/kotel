@@ -201,6 +201,9 @@ func TestNativeResultBeforeAcknowledgement(t *testing.T) {
 			t.Fatalf("turn status %d, want %d", resp.StatusCode, status)
 		}
 		var reply localagent.NativeReply
+		if status == http.StatusForbidden {
+			return reply
+		}
 		if status == http.StatusConflict {
 			var problem struct{ Error struct{ Message string } }
 			if err := json.NewDecoder(resp.Body).Decode(&problem); err != nil || problem.Error.Message != "Неожиданный ответ инструмента" {
@@ -220,18 +223,108 @@ func TestNativeResultBeforeAcknowledgement(t *testing.T) {
 			defs = append(defs, d)
 		}
 	}
-	first := turn(localagent.NativeExchange{Model: model, Brief: "inspect", Tools: defs}, http.StatusOK)
+	first := turn(localagent.NativeExchange{Sequence: 1, Model: model, Brief: "inspect", Tools: defs}, http.StatusOK)
 	if first.Call == nil || first.Call.Function.Name != "read_file" {
 		t.Fatal("expected read")
 	}
-	result := localagent.NativeExchange{ResultID: first.Call.ID, Output: "original"}
+	// Updating the executable must block new launches until a fresh
+	// capability probe, without revoking an already isolated process.
+	agent, err := host.store.WorkspacePresence(provider)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Rename(agent.CLI, agent.CLI+".old"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := host.workspaceLauncher(agent); ok {
+		t.Fatal("launched an unverified replacement")
+	}
+	result := localagent.NativeExchange{Sequence: 2, ResultID: first.Call.ID, Output: "original"}
 	second := turn(result, http.StatusOK)
 	if second.Call == nil || second.Call.Function.Name != "write_file" {
 		t.Fatal("expected write")
 	}
+	cached := turn(localagent.NativeExchange{Sequence: 2, Recover: true}, http.StatusOK)
+	if cached.Call == nil || cached.Call.ID != second.Call.ID {
+		t.Fatal("lost response was not recovered")
+	}
+	result.Sequence = 3
 	turn(result, http.StatusConflict)
-	final := turn(localagent.NativeExchange{ResultID: second.Call.ID, Output: "done"}, http.StatusOK)
+	final := turn(localagent.NativeExchange{Sequence: 3, ResultID: second.Call.ID, Output: "done"}, http.StatusOK)
+	if turn(localagent.NativeExchange{Sequence: 3, Recover: true}, http.StatusOK).Final != final.Final {
+		t.Fatal("final reply lost")
+	}
+	if err := host.store.SetShareWorkspaceAgent(provider, false); err != nil {
+		t.Fatal(err)
+	}
+	turn(localagent.NativeExchange{Sequence: 3, Recover: true}, http.StatusForbidden)
 	if final.Final != "official agent done" {
 		t.Fatal("missing final answer")
+	}
+}
+
+// Hold all five sessions at a project tool barrier, then complete each
+// through the same broker. These are legacy clients without reply lookup.
+func TestFiveNativeSessions(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX CLI fixture")
+	}
+	t.Setenv("HOME", t.TempDir())
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	defer cancel()
+	host, project := pairedModelComputers(t, ctx)
+	const provider = "antigravity"
+	model := fixtureWorkspaceHost(t, host, provider, strings.ReplaceAll(nativeScript, "PROVIDER", provider))
+	if err := host.store.SetShareWorkspaceAgent(provider, true); err != nil {
+		t.Fatal(err)
+	}
+	host.server.ReportPresence(ctx)
+	project.server.ReportPresence(ctx)
+	n, _ := project.server.Network()
+	hn, _ := host.server.Network()
+	done := make(chan struct{})
+	go func() { defer close(done); host.runModelProxyHost(ctx) }()
+	defer func() { cancel(); <-done; host.bg.Wait() }()
+	turn := func(i int, req localagent.NativeExchange) localagent.NativeReply {
+		t.Helper()
+		req.Session = strings.Repeat(string(rune('a'+i)), 32)
+		raw, err := json.Marshal(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := project.server.DoModelProxy(ctx, n, hn.Self, localagent.NativeEndpoint(provider, n.BrokerID), http.MethodPost, localagent.NativeTurnPath, raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		var reply localagent.NativeReply
+		if resp.StatusCode != 200 || json.NewDecoder(resp.Body).Decode(&reply) != nil || reply.Error != "" || reply.Sequence != 0 {
+			t.Fatalf("session %d: %d %v", i, resp.StatusCode, reply.Error)
+		}
+		return reply
+	}
+	var defs []localagent.ToolDef
+	for _, d := range localagent.NewToolbox("", false, false, false, nil, time.Minute).Definitions() {
+		if d.Function.Name == "read_file" || d.Function.Name == "write_file" {
+			defs = append(defs, d)
+		}
+	}
+	var active [5]string
+	for i := range active {
+		first := turn(i, localagent.NativeExchange{Model: model, Brief: "inspect", Tools: defs})
+		if first.Call == nil || first.Call.Function.Name != "read_file" {
+			t.Fatal("missing initial read", i)
+		}
+		active[i] = first.Call.ID
+	}
+	for i, id := range active {
+		next := turn(i, localagent.NativeExchange{ResultID: id, Output: "original"})
+		if next.Call == nil || next.Call.Function.Name != "write_file" {
+			t.Fatal("missing write", i)
+		}
+		final := turn(i, localagent.NativeExchange{ResultID: next.Call.ID, Output: "done"})
+		if final.Final != "official agent done" {
+			t.Fatal("missing final", i)
+		}
 	}
 }

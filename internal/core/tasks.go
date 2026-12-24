@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/kolotiloff/agent-messenger/internal/platform"
+	"github.com/kolotiloff/agent-messenger/internal/reportfields"
 )
 
 // The task model (D-021, D-025, D-026). A task belongs to a project and runs
@@ -165,7 +166,7 @@ CREATE TABLE IF NOT EXISTS coordinator_chats (
 // responsive; the limit is far above the old 2000-character reply.
 const (
 	MaxTaskText        = 20000
-	MaxDispositionText = 20000
+	MaxDispositionText = reportfields.MaxDispositionText
 	MaxTaskTitle       = 120
 	maxProjectName     = 64
 )

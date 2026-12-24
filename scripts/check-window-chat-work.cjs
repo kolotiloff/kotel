@@ -338,23 +338,32 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       node.style.width=width+'px';
       const rect=el=>el.getBoundingClientRect();
       const identity=node.querySelector('.am-sidebar-identity');
-      const [provider,model]=identity.children;
+      const provider=identity.firstElementChild,model=identity.querySelector('.am-sidebar-model');
       const time=node.querySelector('[data-elapsed-from]');
       const end=rect(node).right;
+      const color=el=>getComputedStyle(el).color;
+      const range=document.createRange();
+      range.selectNodeContents(model);
+      const textEnd=Math.min(rect(model).right,range.getBoundingClientRect().right);
       return {
         fullWidth:Math.ceil(rect(time).right-rect(node).left),
         providerWidth:Math.floor(rect(provider).width),
+        mutedSource:color(node.firstElementChild)===color(time)&&color(time)===color(node)&&color(model)!==color(time),
+        adjacent:Math.abs(rect(time).left-textEnd)<1.5,
         providerVisible:rect(provider).top<rect(identity).bottom-1,
         modelVisible:rect(model).top===rect(identity).top&&rect(model).width>0,
         modelClipped:model.scrollWidth>model.clientWidth,
-        timeVisible:rect(time).right<=end+1&&rect(time).left>=rect(identity).right-1&&time.scrollWidth<=time.clientWidth,
+        timeVisible:rect(time).right<=end+1&&rect(time).left>=rect(model).right-1&&time.scrollWidth<=time.clientWidth,
       };
     },width);
     const wide=await fitIdentity(600);
+    assert(wide.mutedSource&&wide.adjacent);
     assert(wide.providerVisible&&wide.modelVisible&&wide.timeVisible);
     const compact=await fitIdentity(wide.fullWidth-wide.providerWidth+5);
+    assert(compact.mutedSource&&compact.adjacent);
     assert(!compact.providerVisible&&compact.modelVisible&&!compact.modelClipped&&compact.timeVisible);
     const tiny=await fitIdentity(wide.fullWidth-wide.providerWidth-30);
+    assert(tiny.mutedSource&&tiny.adjacent);
     assert(!tiny.providerVisible&&tiny.modelVisible&&tiny.modelClipped&&tiny.timeVisible);
     await cloudRow.hover();
     await page.locator('.am-button-tooltip:popover-open').filter({hasText:'Google Antigravity Gemini'}).waitFor();
@@ -758,6 +767,19 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await thread.locator('.am-tool').filter({hasText:/second\.txt.*Ошибка/s}).count(),1);
     assert.deepEqual(await thread.locator('.am-tool pre').allTextContents(),['first.txt','second.txt']);
 
+    // A coordinator feed carries only a verb or result. Do not invent a
+    // command panel. Keep independent errors and elapsed time on the row.
+    chatFeed={task:{...localTask,state:'done',updated_at:at(28.44),finished_at:at(28.44)},items:[
+      items[0],openCommand('runner','Pi 1.0',''),harnessStep('local:harness:1:bash_pending:500:Get-Command'),
+      harnessStep('local:harness:1:bash:105'),harnessStep('local:harness:2:bash_pending:170:'),
+      harnessStep('local:harness:2:bash_error:710'),finish('runner','',28.44)]};
+    await page.evaluate(()=>window.messengerRefresh());
+    const verb=labels.filter({hasText:'Get-Command'});
+    await verb.waitFor({state:'attached'});
+    assert.match(await verb.getAttribute('data-tooltip'),/105 мс.*только название команды/s);
+    assert.match(await labels.filter({hasText:'КомандаОшибка'}).getAttribute('data-tooltip'),/710 мс.*только статус команды/s);
+    assert.equal(await thread.locator('details.am-tool').count(),0);
+
     // Windows feeds can have three same-kind operations with no displayable
     // target and a rejected shell request. Do not merge them or charge the
     // generation time to every file.
@@ -774,7 +796,8 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       assert.equal((await measured('Выполнение инструмента 30 мс')).filter(t=>t.includes('Шаг 2')).length,3);
       assert.equal((await measured('Запрос к модели 3,45 с')).length,1);
       assert.match((await measured('Шаг 3'))[0],/Выполнение инструмента <1 мс/);
-      assert.equal(await thread.locator('.am-tool').filter({hasText:/Запустить скрипт PythonОшибкаpython.*Полная команда недоступна/s}).count(),1);
+      assert.equal(await thread.locator('div.am-tool').filter({hasText:/Запустить скрипт PythonОшибка/}).count(),1);
+      assert.match(await labels.filter({hasText:'Запустить скрипт Python'}).getAttribute('data-tooltip'),/только название команды/);
       assert.equal(await labels.filter({hasText:/Ожидание инструмента|Результат не подтверждён/}).count(),0);
     }
 
@@ -855,8 +878,10 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.evaluate(()=>window.messengerRefresh());
     for(let replay=0;replay<2;replay++){
       if(replay)await page.reload();
-      await thread.locator('.am-tool pre').filter({hasText:/python.*Полная команда недоступна/s}).waitFor({state:'attached'});
-      assert.equal(await thread.locator('.am-tool').filter({hasText:/Команда отклоненаpython/}).count(),1);
+      const refused=thread.locator('div.am-tool').filter({hasText:/Запустить скрипт PythonКоманда отклонена/});
+      await refused.waitFor({state:'attached'});
+      assert.equal(await refused.count(),1);
+      assert.match(await refused.locator('.am-action-label').getAttribute('data-tooltip'),/только название команды/);
       assert.equal(await thread.locator('.am-tool').filter({hasText:/Ошибкаnode/}).count(),1);
       assert.equal(await thread.locator('.am-tool pre').filter({hasText:/node.*Изолированная среда Codex CLI в Windows не настроена/s}).count(),1);
       assert.equal(await thread.locator('.am-tool pre').filter({hasText:/python.*Изолированная среда/s}).count(),0);

@@ -11,7 +11,7 @@ How to use it:
 
 ## Now
 
-**T-546 — Investigate the overnight coordinator report** · agent · pending the report in the next chat. Start from current `origin/main` and follow the [route checklist](ROADMAP.md#t-546-overnight-coordinator-report). Identify the actual OpenAI API and Antigravity paths, isolate each reported symptom and record verified fixes and remaining checks. Keep owner data private. Use fresh tests and archive finished test tasks immediately.
+**T-546 — Overnight worker reliability** · agent · `fix/t-546-worker-reliability` · [PR 436](https://github.com/kolotiloff/kotel/pull/436). [Investigation and fixture results](reports/T-546-worker-reliability.md). Live checks on upgraded hosts remain under stage 6. The owner requested publication as 1.0.52 (build 353). Verify the release workflow and public update channel.
 
 **Next by priority** — T-538, [self-review](ROADMAP.md#2-improve-kotel-harness) then [all five harnesses](ROADMAP.md#3-compare-five-harnesses). Continue in [roadmap order](ROADMAP.md#default-order-after-t-546). The owner handles physical microphone checks. No new release or paid experiments without authorization.
 

@@ -214,7 +214,7 @@ func runExternalHarness(ctx context.Context, opts RunOptions, j *SessionJournal,
 		if stderr.problem != "" && (readErr == nil || errors.Is(readErr, incompleteAnswer)) {
 			reason = stderr.problem.Error()
 		}
-		if monitor.problem != "" && (readErr == nil || errors.Is(readErr, incompleteAnswer)) {
+		if monitor.problem != "" && (readErr == nil || errors.Is(readErr, incompleteAnswer) || errors.Is(readErr, failedEvent)) {
 			reason = monitor.problem.Error()
 		}
 		// A caller deadline also interrupts the response stream. Preserve the

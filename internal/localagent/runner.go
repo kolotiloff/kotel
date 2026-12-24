@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
 )
@@ -82,6 +83,45 @@ func visibleWriteMatches(history []Message, readArgs, content string) bool {
 		return matched
 	}
 	return false
+}
+
+// Keep the last eight calls, enough to catch short alternating loops.
+// A command from an earlier diagnostic phase cannot accumulate strikes.
+// Interrupted calls remain guarded until an actual edit (D-567).
+type recentCalls struct {
+	keys [8]string
+	next int
+}
+
+func (r *recentCalls) add(key string) int {
+	r.keys[r.next] = key
+	r.next = (r.next + 1) % len(r.keys)
+	n := 0
+	for _, prior := range r.keys {
+		if prior == key {
+			n++
+		}
+	}
+	return n
+}
+
+func (r *recentCalls) forgetTools(names ...string) {
+	for i, key := range r.keys {
+		for _, name := range names {
+			if strings.HasPrefix(key, name+"\x00") {
+				r.keys[i] = ""
+				break
+			}
+		}
+	}
+}
+
+func (r *recentCalls) forget(key string) {
+	for i, prior := range r.keys {
+		if prior == key {
+			r.keys[i] = ""
+		}
+	}
 }
 
 func callSignature(tc ToolCall) string {
@@ -253,6 +293,33 @@ func (opts RunOptions) stepLimit(profile EffortProfile) int {
 	return 0
 }
 
+// Separate inherited execution policy from model inactivity. Honor custom
+// presets and explicit task limits, including frozen benchmarks.
+func (opts RunOptions) standardTimeouts() bool {
+	if opts.Benchmark || opts.Messenger || opts.Snapshot.Agent.StepTimeoutS != 0 || opts.splitWorkspace() {
+		return false
+	}
+	effort := NormalizeEffort(opts.Snapshot.Agent.Effort)
+	for _, p := range opts.Snapshot.Endpoint.EffortPresets {
+		if strings.EqualFold(strings.TrimSpace(p.ID), effort) && p.StepTimeoutS > 0 {
+			return time.Duration(p.StepTimeoutS)*time.Second == ProfileForEffort(effort, 0, 0).StepTimeout
+		}
+	}
+	return true
+}
+
+// Allow the broker's full modelStreamTimeout for a cold API response.
+const apiResponseWait = 10 * time.Minute
+
+func (opts RunOptions) modelClient() *OpenAIClient {
+	c := NewOpenAIClient(opts.Snapshot.Endpoint)
+	c.IdleTimeout = ResolveEffortProfile(opts.Snapshot).StepTimeout
+	if c.apiRoute && opts.standardTimeouts() {
+		c.StartTimeout = max(apiResponseWait, c.IdleTimeout)
+	}
+	return c
+}
+
 // RunResult summarizes the outcome of one harness run.
 type RunResult struct {
 	StreamTimedOut  bool
@@ -331,7 +398,7 @@ func buildSystemPrompt(opts RunOptions, profile EffortProfile, skillsBlock strin
 		b.WriteString("Explore only the files you need and read files before editing. ")
 		if !opts.Benchmark {
 			if opts.Sink != nil {
-				b.WriteString("Finish with exactly one of report_answer, report, ask, or ask_owner, then stop. For a verified exact-format or answer-only request, send only the requested output via report_answer with just the text field, even after editing files. Otherwise use report for a concise summary with relevant changes, checks, files and up to 4 attached images. Disclose unresolved failures.\n")
+				b.WriteString("Finish with exactly one of report_answer, report, ask, or ask_owner, then stop. For a verified exact-format or answer-only request, send only the requested output via report_answer with just the text field, even after editing files. Otherwise use report for a concise summary with relevant changes, checks, files and up to 4 attached images. Put project-relative paths in report.images directly, without a separate attachment command. Disclose unresolved failures.\n")
 				b.WriteString(adapters.WorkerProjectRules)
 			} else {
 				b.WriteString("\n" + adapters.WorkerProtocolRules)
@@ -401,8 +468,7 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 		return RunResult{}, errors.New("недоступен агент для проекта команды")
 	}
 	if client == nil && !team && !opts.nativeWorkspace() && !pairedHarnessLookup(opts) {
-		transport := NewOpenAIClient(opts.Snapshot.Endpoint)
-		transport.IdleTimeout = ResolveEffortProfile(opts.Snapshot).StepTimeout
+		transport := opts.modelClient()
 		client = transport
 		var err error
 		model, err = transport.RuntimeModel(ctx, opts.Snapshot.Endpoint, model)
@@ -455,7 +521,9 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	if steer != nil && !opts.Messenger && !opts.Benchmark {
 		toolbox.steerPending = steer.SteerPending
 	}
-	toolbox.allowLongCommands = !opts.Benchmark && !opts.Messenger && opts.Snapshot.Agent.StepTimeoutS == 0 && !opts.splitWorkspace()
+	if opts.standardTimeouts() {
+		toolbox.commandLimit = 0
+	}
 	toolbox.splitWorkspace = opts.splitWorkspace()
 	toolbox.ExtraReadRoots = opts.skillRoots()
 	skillsBlock := skillPrompt(toolbox.ExtraReadRoots)
@@ -538,10 +606,9 @@ func Run(ctx context.Context, opts RunOptions) (RunResult, error) {
 	var failures toolFailureStreak
 	repeatRejects := 0
 	blockedRepeats := 0
-	callCounts := make(map[string]int)
-	workspaceReads := make(map[string]int)
+	var calls recentCalls
 	replayBlocks := make(map[string]string)
-	loopBreakReason := ""
+	loopBreakReason, blockedTool := "", ""
 	compactions := 0
 	stepsUsed := 0
 	reviewer := newReviewTracker(opts, profile)
@@ -623,8 +690,7 @@ stepLoop:
 			}
 			if len(steering) > 0 {
 				replyRequest, reviewer.deliveryHint, toolbox.reviewFiles = "", "", nil
-				clear(callCounts)
-				clear(workspaceReads)
+				calls = recentCalls{}
 				progress = initialProgress
 				failures = toolFailureStreak{}
 				blockedRepeats, repeatRejects = 0, 0
@@ -705,6 +771,7 @@ stepLoop:
 		}
 
 		if len(parsed.ToolCalls) == 0 {
+			blockedRepeats = 0
 			if redirect() {
 				continue
 			}
@@ -796,7 +863,7 @@ stepLoop:
 		repeatRejects = 0
 		// The model sees all results of one batch together. Count a single
 		// strike until it has actually seen the feedback and can change plans.
-		blockedThisTurn := false
+		blockedThisTurn, executedThisTurn := false, false
 		for _, tc := range parsed.ToolCalls {
 			if ctx.Err() != nil {
 				return failed(step, "cancelled", ctx.Err())
@@ -804,7 +871,7 @@ stepLoop:
 
 			// Guard against identical non-terminal tool calls looping indefinitely
 			// when the workspace has not changed between calls.
-			if redirect() || loopBreakReason != "" {
+			if redirect() {
 				// Keep the provider history paired even when a correction supersedes
 				// the remaining calls, including writes and terminal reports.
 				msg := Message{Role: "tool", ToolCallID: tc.ID, Name: tc.Function.Name, Content: skippedToolResult}
@@ -815,26 +882,27 @@ stepLoop:
 				continue
 			}
 			callSig := callSignature(tc)
-			counts := callCounts
-			switch tc.Function.Name {
-			case "read_file", "list_files", "grep":
-				counts = workspaceReads
-			}
+			count := 0
 			isReport := tc.Function.Name == "report" || tc.Function.Name == "report_answer"
 			isTerminalCall := isReport || tc.Function.Name == "ask" || tc.Function.Name == "ask_owner"
 			if !isTerminalCall {
-				counts[callSig]++
+				count = calls.add(callSig)
 				var blockMsg string
 				if len(replayBlocks) > 0 {
 					blockMsg = replayBlocks[replaySignature(tc, callSig)]
 				}
-				if counts[callSig] >= 3 || blockMsg != "" {
-					if !blockedThisTurn {
-						blockedRepeats++
-						blockedThisTurn = true
+				if count >= 3 || blockMsg != "" {
+					blockedThisTurn = true
+					blockedTool = ""
+					switch tc.Function.Name {
+					case "run_command", "read_task", "list_files", "grep", "read_file", "edit_file", "write_file":
+						blockedTool = tc.Function.Name
 					}
 					if blockMsg == "" {
 						blockMsg = fmt.Sprintf("Duplicate tool call blocked: you already called %s with these arguments. Review the previous results and use a different approach if needed.", tc.Function.Name)
+					}
+					if toolbox.allowReportAnswer {
+						blockMsg += " If blocked, ask for guidance. If verified, deliver your report. Another fully blocked turn may stop the run."
 					}
 					toolMsg := Message{
 						Role:       "tool",
@@ -846,9 +914,6 @@ stepLoop:
 						return journalFailure(step, err)
 					}
 					history = append(history, toolMsg)
-					if blockedRepeats >= 2 {
-						loopBreakReason = "repeated_tool_calls"
-					}
 					continue
 				}
 			}
@@ -856,6 +921,7 @@ stepLoop:
 			// Apply the same review rule to terminal reports and direct answers.
 			if isReport {
 				if reminder, ok := reviewer.needsAnotherStep(step, profile.MaxSteps); ok {
+					executedThisTurn = true
 					if toolbox.allowReportAnswer {
 						reminder += " " + workerDeliveryHint
 					}
@@ -895,6 +961,14 @@ stepLoop:
 				needsDisposition = false
 			}
 			outcome := toolbox.Execute(ctx, tc)
+			executedThisTurn = true
+			if tc.Function.Name != "read_task" && !outcome.IsError && !outcome.unchanged {
+				calls.forgetTools("read_task")
+			}
+			if outcome.invalidDraft && toolbox.allowReportAnswer {
+				needsDisposition = true
+				outcome.Output += " No report was sent. Correct or omit optional fields and call report again."
+			}
 			if tc.Function.Name == "read_file" && reviewer.remindersSent > 0 && !outcome.IsError && visibleWriteMatches(history, tc.Function.Arguments, outcome.fullRead) {
 				header, _, _ := strings.Cut(outcome.Output, "\n")
 				outcome.Output = header + "\nThe entire file matches write_file above byte for byte. Use that content. "
@@ -904,7 +978,7 @@ stepLoop:
 					outcome.Output += reviewer.reviewHint
 				}
 				outcome.Output += "Preserve working code. If you verified a mismatch, use edit_file on just the failing lines. Otherwise finish without rewriting."
-			} else if tc.Function.Name == "read_file" && counts[callSig] == 2 && !outcome.IsError {
+			} else if tc.Function.Name == "read_file" && count == 2 && !outcome.IsError {
 				// The real read still runs: shell commands and other editors
 				// can change a file without a harness edit event.
 				if previousReadVisible(history, outcome.Output) {
@@ -913,7 +987,8 @@ stepLoop:
 						outcome.Output = header + "\nThis range is unchanged. Use the identical read_file result above."
 					}
 				} else {
-					counts[callSig] = 1
+					calls.forget(callSig)
+					count = calls.add(callSig)
 				}
 			}
 			if toolbox.dataset && tc.Function.Name == "write_file" && !outcome.IsError {
@@ -936,13 +1011,12 @@ stepLoop:
 			// Even failed commands can change files. Allow fresh observations
 			// without resetting command limits or retrying a timed-out scan.
 			if tc.Function.Name == "run_command" && (strings.HasPrefix(outcome.Detail, "local:exec:") || outcome.commandTimedOut()) {
-				clear(workspaceReads)
+				calls.forgetTools("read_file", "list_files", "grep")
 			}
 			// Clear duplicate-call history only after an actual file change so
 			// subsequent reads/tests reflect the updated workspace.
 			if mutating && tc.Function.Name != "run_command" && !outcome.IsError && !outcome.unchanged {
-				clear(callCounts)
-				clear(workspaceReads)
+				calls = recentCalls{}
 				clear(replayBlocks)
 				progress = initialProgress
 				blockedRepeats = 0
@@ -972,7 +1046,7 @@ stepLoop:
 				}
 				toolMsg.Content += "\n\n[Kotel: " + hint + "]"
 			}
-			if !isTerminalCall && !outcome.Terminal && counts[callSig] == 2 {
+			if !isTerminalCall && !outcome.Terminal && count == 2 {
 				toolMsg.Content += "\n\n[Note: You already ran this exact tool call. Do not repeat it again; use the information you already have or finish your answer.]"
 			}
 
@@ -1043,8 +1117,16 @@ stepLoop:
 				}, errors.New(msg)
 			}
 		}
-		if loopBreakReason != "" {
-			break
+		// A batch with a usable result is progress. Process every call,
+		// including a report after a duplicate, before deciding to stop.
+		if blockedThisTurn && !executedThisTurn {
+			blockedRepeats++
+			if blockedRepeats >= 2 {
+				loopBreakReason = "repeated_tool_calls"
+				break
+			}
+		} else {
+			blockedRepeats = 0
 		}
 	}
 
@@ -1113,6 +1195,11 @@ stepLoop:
 			limitNote := fmt.Sprintf("Достигнут лимит шагов (%d).", profile.MaxSteps)
 			if loopBreakReason != "" {
 				limitNote = "Остановлено из-за повтора одинаковых вызовов инструментов."
+				if loopBreakReason == "repeated_rejected_tool_calls" {
+					limitNote = "Модель повторила недопустимые вызовы инструментов."
+				} else if blockedTool != "" {
+					limitNote += " Последний заблокированный инструмент — " + blockedTool + "."
+				}
 			}
 			if summary != "" {
 				summary = summary + "\n\n" + limitNote

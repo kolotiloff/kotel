@@ -10,9 +10,10 @@ import (
 )
 
 const (
-	MaxFiles = 20
-	MaxText  = 500
-	MaxPath  = 300
+	MaxFiles           = 200
+	MaxDispositionText = 20000
+	MaxText            = 500
+	MaxPath            = 300
 )
 
 // Validate checks metadata without changing the report or sending anything.
@@ -42,4 +43,35 @@ func Validate(changes, tests string, files []string) error {
 		}
 	}
 	return nil
+}
+
+// Compose validates the complete draft before attempting delivery. Both
+// the worker and the receipt store enforce the same message budget.
+func Compose(text, changes, tests string, paths []string) (string, error) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return "", errors.New("report needs text")
+	}
+	if err := Validate(changes, tests, paths); err != nil {
+		return "", err
+	}
+	lines := []string{text}
+	if v := strings.TrimSpace(changes); v != "" {
+		lines = append(lines, "Изменения: "+v)
+	}
+	if v := strings.TrimSpace(tests); v != "" {
+		lines = append(lines, "Тесты: "+v)
+	}
+	files := make([]string, 0, len(paths))
+	for _, f := range paths {
+		files = append(files, strings.TrimSpace(f))
+	}
+	if len(files) > 0 {
+		lines = append(lines, "Файлы: "+strings.Join(files, ", "))
+	}
+	body := strings.Join(lines, "\n")
+	if utf8.RuneCountInString(body) > MaxDispositionText {
+		return "", fmt.Errorf("report exceeds %d characters including metadata. Shorten text or omit optional paths", MaxDispositionText)
+	}
+	return body, nil
 }

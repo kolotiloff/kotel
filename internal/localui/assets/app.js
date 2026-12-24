@@ -30,11 +30,12 @@ window.kotelWindowReady=(async () => {
     const title=anchor?.dataset.tooltip??anchor?.getAttribute('title');
     if(anchor?.matches('.am-sidebar-task')){
       const label=anchor.querySelector('.am-sidebar-identity');
+      const model=label?.querySelector('.am-sidebar-model');
       const state=anchor.querySelector('.am-sidebar-status');
       const duration=state?.querySelector('.am-sidebar-duration');
-      if(label&&(label.scrollHeight>label.clientHeight||label.lastElementChild.scrollWidth>label.lastElementChild.clientWidth||
+      if(label&&(label.scrollHeight>label.clientHeight||model?.scrollWidth>model?.clientWidth||
           state?.scrollWidth>state?.clientWidth||duration?.scrollHeight>duration?.clientHeight))
-        return title+'\n'+label.textContent+(state?.textContent||'');
+        return title+'\n'+label.textContent;
     }
     if(caption&&caption.scrollWidth>caption.clientWidth)
       return title?caption.textContent+'\n'+title:caption.textContent;
@@ -3245,12 +3246,15 @@ window.kotelWindowReady=(async () => {
       const [status,color,detail,timer]=peer?sharedStatus(t,peer):taskStatus(t);
       const running=color==='am-status-run';
       const identity=el('span',undefined,'am-sidebar-identity');
-      if(running)identity.classList.add(color);
-      identity.append(el('span',provider+(caption?' ':runner)));
-      if(caption)identity.append(el('span',caption+runner));
-      appendTaskIdentity(meta,t,identity,running?color:undefined);
+      const captionLine=el('span',undefined,'am-sidebar-caption');
+      const modelLabel=el('span',(caption||provider)+runner,'am-sidebar-model');
+      if(running)modelLabel.classList.add(color);
+      if(caption)identity.append(el('span',provider+' ',running?color:undefined));
+      captionLine.append(modelLabel);
+      identity.append(captionLine);
+      appendTaskIdentity(meta,t,identity);
       if(running){
-        if(timer)meta.append(elapsedLabel(timer,', '));
+        if(timer)captionLine.append(elapsedLabel(timer,', '));
       }else{
         const worked=workedMinutes(t);
         const label=el('span',status,color);
@@ -3261,7 +3265,7 @@ window.kotelWindowReady=(async () => {
         if(detail)label.title=detail;
         const suffix=el('span',', ','am-sidebar-status');
         suffix.append(label);
-        meta.append(suffix);
+        captionLine.append(suffix);
       }
       if(isCoordinatorChat(t)){
         const coordinating=online&&color==='am-status-run'&&!taskUnreachable(t)&&!t.quiet?.final_at&&
@@ -3970,11 +3974,11 @@ window.kotelWindowReady=(async () => {
   function taskProviderLabel(t){
     return t.openai_api?'OpenAI API':names[t.agent]||t.agent;
   }
-  function appendTaskIdentity(meta,t,details,hostColor){
+  function appendTaskIdentity(meta,t,details){
     const computer=t.openai_computer||t.agent_computer;
     const source=t.agent==='local'?t.model_source:null;
     const host=computer?agentComputerName(computer):source&&(computerName(source.peer)||source.name);
-    if(host)meta.append(el('span',host+', ',hostColor));
+    if(host)meta.append(el('span',host+', '));
     meta.append(providerIcon(t.agent),details);
   }
   function taskModelLabel(t){

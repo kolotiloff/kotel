@@ -107,8 +107,13 @@ window.createLocalActivity=function({toolAction,actionTitle,actionCount,commandT
           action.label=request.label+' · '+label;
         }
         const summaryOnly=tool.name==='bash'&&!tool.command&&!nested;
-        const body=[target,tool.diagnostic,summaryOnly&&(tool.hidden?tr('Команда скрыта для защиты данных'):tr('Полная команда недоступна'))].filter(Boolean).join('\n');
-        const row={...action,body,reason,source,shell:!!tool.command};
+        // A normalized verb is a caption, not an expandable shell command.
+        // Keep real diagnostics, redactions and full owner previews distinct.
+        const summary=summaryOnly&&!tool.hidden;
+        if(summary&&!target&&tool.done)action.label=tool.failed?tr('Команда'):tr('Команда выполнена');
+        const hint=summary&&(target?tr('В истории есть только название команды'):tr('В истории есть только статус команды'));
+        const body=[(!summary||tool.diagnostic)&&target,tool.diagnostic,summaryOnly&&tool.hidden&&tr('Команда скрыта для защиты данных')].filter(Boolean).join('\n');
+        const row={...action,body,reason,source:[source,hint].filter(Boolean).join('\n'),shell:!!tool.command};
         if(!tool.done){
           // A request is not evidence that a file was changed.
           row.kind='integration';

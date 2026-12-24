@@ -212,6 +212,7 @@ func callTaskTool(store *core.Store, run, receipt string, params map[string]any,
 		}
 		delete(args, "images")
 		if text, err = reportText(args, &parts); err != nil {
+			err = fmt.Errorf("Report was not submitted. Correct or omit optional fields and call report again. %w", err)
 			break
 		}
 		if err = store.RecordDispositionImages(run, receipt, name, text, pics); err == nil {

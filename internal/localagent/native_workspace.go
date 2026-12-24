@@ -20,7 +20,14 @@ import (
 // to MCP calls. It never samples the model or asks the CLI for a decision.
 const NativeTurnPath = "/agent/turn"
 
+// The host must outlive a worker timeout and its result upload.
+const NativeExchangeTimeout = 90 * time.Second
+const NativeCommandLimit = time.Hour
+const NativeToolWait = NativeCommandLimit + 2*NativeExchangeTimeout
+
 type NativeExchange struct {
+	Sequence uint64    `json:"sequence,omitempty"`
+	Recover  bool      `json:"recover,omitempty"`
 	Session  string    `json:"session"`
 	Model    string    `json:"model,omitempty"`
 	Brief    string    `json:"brief,omitempty"`
@@ -31,10 +38,11 @@ type NativeExchange struct {
 	Stop     bool      `json:"stop,omitempty"`
 }
 type NativeReply struct {
-	Call  *ToolCall    `json:"call,omitempty"`
-	Final string       `json:"final,omitempty"`
-	Error string       `json:"error,omitempty"`
-	Usage UsageMetrics `json:"usage,omitempty"`
+	Sequence uint64       `json:"sequence,omitempty"`
+	Call     *ToolCall    `json:"call,omitempty"`
+	Final    string       `json:"final,omitempty"`
+	Error    string       `json:"error,omitempty"`
+	Usage    UsageMetrics `json:"usage,omitempty"`
 }
 
 func (opts RunOptions) nativeWorkspace() bool {
@@ -49,7 +57,7 @@ func nativeExchange(ctx context.Context, ep EndpointConfig, exchange NativeExcha
 	if err != nil {
 		return reply, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 35*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, NativeExchangeTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(ep.BaseURL, "/")+NativeTurnPath, bytes.NewReader(raw))
 	if err != nil {
@@ -70,26 +78,75 @@ func nativeExchange(ctx context.Context, ep EndpointConfig, exchange NativeExcha
 		if errors.Is(err, context.DeadlineExceeded) {
 			return reply, fmt.Errorf("Компьютер агента не ответил вовремя: %w", context.DeadlineExceeded)
 		}
-		return reply, errors.New("Соединение с компьютером агента прервано")
+		return reply, nativeTransportError{errors.New("Соединение с компьютером агента прервано")}
 	}
 	defer resp.Body.Close()
 	// Never surface a remote response body, URL or session ID in task history.
 	switch resp.StatusCode {
 	case http.StatusOK:
 	case http.StatusForbidden:
-		return reply, errors.New("Компьютер агента отклонил запрос (HTTP 403). Проверьте доступ к агенту и его вход в аккаунт.")
+		return reply, errors.New("Компьютер агента отклонил запрос (HTTP 403). Проверьте доступ к агенту, вход в аккаунт и совместимость CLI.")
 	case http.StatusConflict:
 		return reply, errors.New("Сессия удалённого агента недоступна или занята (HTTP 409).")
 	case http.StatusBadGateway:
-		return reply, modelHTTPProblem(resp, true)
+		problem := modelHTTPProblem(resp, true)
+		if resp.Header.Get(ModelGatewayHeader) == "transport" {
+			switch resp.Header.Get(ModelGatewayReasonHeader) {
+			case "", "interrupted", "timeout":
+				return reply, nativeTransportError{problem}
+			}
+		}
+		return reply, problem
 	default:
 		return reply, fmt.Errorf("Не удалось связаться с компьютером агента (HTTP %d).", resp.StatusCode)
 	}
-	if json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&reply) != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&reply); err != nil {
+		if errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) {
+			return NativeReply{}, nativeTransportError{errors.New("Ответ агента оборвался")}
+		}
 		return reply, errors.New("не удалось прочитать ответ агента")
 	}
 	if reply.Error != "" {
 		return reply, errors.New(reply.Error)
+	}
+	return reply, nil
+}
+
+type nativeTransportError struct{ error }
+
+// A lost response has an uncertain outcome. Ask only for a cached reply
+// on a negotiated session. Never send the tool output or start request again.
+func nativeTurn(ctx context.Context, ep EndpointConfig, req NativeExchange) (NativeReply, error) {
+	reply, err := nativeExchange(ctx, ep, req)
+	if req.Sequence <= 1 && (err != nil || reply.Sequence == 0) {
+		return reply, err
+	}
+	original := err
+	if err != nil {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+	}
+	for _, delay := range []time.Duration{250 * time.Millisecond, time.Second, 4 * time.Second} {
+		var transport nativeTransportError
+		if ctx.Err() != nil || (!errors.As(err, &transport) && !errors.Is(err, context.DeadlineExceeded)) {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return NativeReply{}, original
+		case <-time.After(delay):
+		}
+		reply, err = nativeExchange(ctx, ep, NativeExchange{Session: req.Session, Sequence: req.Sequence, Recover: true})
+		if err == nil {
+			break
+		}
+	}
+	if err != nil {
+		return NativeReply{}, original
+	}
+	if reply.Sequence != req.Sequence {
+		return NativeReply{}, errors.New("Компьютер агента не подтвердил номер ответа")
 	}
 	return reply, nil
 }
@@ -142,9 +199,9 @@ func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal,
 	var nonce [16]byte
 	rand.Read(nonce[:])
 	id := hex.EncodeToString(nonce[:])
-	exchange := NativeExchange{Session: id, Model: model, Brief: brief, Tools: tools}
+	exchange := NativeExchange{Session: id, Sequence: 1, Model: model, Brief: brief, Tools: tools}
 	defer func() {
-		if !r.Completed && !strings.HasPrefix(opts.Snapshot.Agent.ID, "team-project-") {
+		if (!r.Completed || exchange.Sequence > 1) && !strings.HasPrefix(opts.Snapshot.Agent.ID, "team-project-") {
 			stop, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			defer cancel()
 			_, _ = nativeExchange(stop, ep, NativeExchange{Session: id, Stop: true})
@@ -168,12 +225,18 @@ func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal,
 				return r, errors.New("нет ответа агента")
 			}
 		} else {
-			reply, e = nativeExchange(ctx, ep, exchange)
+			reply, e = nativeTurn(ctx, ep, exchange)
 		}
 		if e != nil {
 			return r, e
 		}
 		exchange = NativeExchange{Session: id}
+		if reply.Sequence != 0 {
+			exchange.Sequence = reply.Sequence + 1
+			if opts.standardTimeouts() {
+				box.commandLimit = NativeCommandLimit
+			}
+		}
 		if reply.Final != "" {
 			if err = j.AppendMessage(Message{Role: "assistant", Content: reply.Final}); err != nil {
 				return r, err
