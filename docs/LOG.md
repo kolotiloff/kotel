@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-23 — T-543 — Astra 6.3 Medium
+
+Codex reproduced the provider's 400 for reasoning plus function tools, preserved provider status codes in both proxy paths, and reused the Responses adapter without changing model, effort or harness. The corrected live API probe completed with HTTP 200. Focused race tests passed for model identity, tool calls, interrupted streams, masked errors and paired status propagation. The full macOS check passed. A two-client fixture verified tool execution and a second model turn with synthetic responses. A separate live task from the patched key host to a paired executor returned the expected test marker without any tool calls. Archived the task immediately and verified the archive again after restoring 1.0.50. No changes to the executor installation or network settings.
+
 ## 2026-12-23 — T-542 — Transfer diagnostics and task labels
 
 Codex updated [PR #432](https://github.com/kolotiloff/kotel/pull/432) to reserve time in the sidebar. Narrow rows show the provider icon and model. Wider rows automatically restore the provider name. Chromium and WebKit verified both widths, a clipped model, hover text and a completed task lasting over an hour.

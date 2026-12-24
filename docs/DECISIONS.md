@@ -2722,3 +2722,7 @@ Report the current transfer through the authenticated roster. Offer the local pa
 ## D-613 — Give transfer confirmation time to complete (T-542)
 
 The source checks the new server before acknowledging installation. Bound that check at 15 seconds, allow 30 seconds for the authenticated source response and 35 seconds to receive its headers. The total client request budget is 60 seconds. Keep ordinary broker deadlines, certificate pinning and the no-redirect rule. Log the transfer ID, stage, elapsed time and outcome without request contents or credentials. If the failure report cannot be confirmed, retain the local diagnosis through stale progress reports and do not resubmit.
+
+## D-614 — Route Astra 6.3 tool calls with reasoning through Responses (T-543)
+
+The key host selects Responses before sending the request for Astra 6.3 or Luna with reasoning effort and tools. Keep the requested model on every translated event. Preserve native Responses requests and other Chat Completions routes. Never repeat a rejected call on another endpoint. Relay provider HTTP errors with the original status and a fixed safe message. Keep local assignment denials at 403.

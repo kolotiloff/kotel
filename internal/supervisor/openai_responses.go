@@ -15,12 +15,12 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
 )
 
-// Luna requires Responses for function calls with reasoning. Keep the adapter
+// Luna and Astra 6.3 require Responses for function calls with reasoning. Keep the adapter
 // behind the same route, credential and tool checks as Chat Completions.
 // Do not retry a rejected or interrupted model call on another endpoint.
 var errResponseFormat = errors.New("Неподдерживаемый формат запроса или ответа OpenAI")
 
-func lunaInput(args map[string]json.RawMessage) ([]byte, error) {
+func responsesInput(args map[string]json.RawMessage) ([]byte, error) {
 	var messages []struct {
 		Role      string
 		Content   json.RawMessage
@@ -36,7 +36,7 @@ func lunaInput(args map[string]json.RawMessage) ([]byte, error) {
 	}
 	var input []map[string]any
 	for _, m := range messages {
-		content, err := lunaContent(m.Content)
+		content, err := responsesContent(m.Content)
 		if err != nil {
 			return nil, err
 		}
@@ -79,7 +79,7 @@ func lunaInput(args map[string]json.RawMessage) ([]byte, error) {
 	return json.Marshal(payload)
 }
 
-func lunaContent(raw json.RawMessage) (any, error) {
+func responsesContent(raw json.RawMessage) (any, error) {
 	var text string
 	if len(raw) == 0 || json.Unmarshal(raw, &text) == nil {
 		return text, nil
@@ -108,8 +108,8 @@ func lunaContent(raw json.RawMessage) (any, error) {
 	return content, nil
 }
 
-func (a *openAIService) lunaChat(ctx context.Context, key string, args map[string]json.RawMessage) (*http.Response, error) {
-	payload, err := lunaInput(args)
+func (a *openAIService) responsesChat(ctx context.Context, key, model string, args map[string]json.RawMessage) (*http.Response, error) {
+	payload, err := responsesInput(args)
 	if err != nil {
 		return nil, err
 	}
@@ -121,7 +121,7 @@ func (a *openAIService) lunaChat(ctx context.Context, key string, args map[strin
 	reader, writer := io.Pipe()
 	go func() {
 		defer src.Close()
-		_ = writer.CloseWithError(lunaStream(src, writer))
+		_ = writer.CloseWithError(responsesStream(src, writer, model))
 	}()
 	resp.Body = reader
 	resp.Header = http.Header{"Content-Type": []string{"text/event-stream"}}
@@ -131,7 +131,7 @@ func (a *openAIService) lunaChat(ctx context.Context, key string, args map[strin
 
 // Forward text immediately. Only a completed response can commit a tool
 // call or close the stream successfully. Never expose private reasoning.
-func lunaStream(src io.Reader, dst io.Writer) error {
+func responsesStream(src io.Reader, dst io.Writer, model string) error {
 	id, created := "chatcmpl-"+apiID(), time.Now().Unix()
 	emit := func(delta map[string]any, finish string, usage map[string]any) error {
 		var choices []any
@@ -144,7 +144,7 @@ func lunaStream(src io.Reader, dst io.Writer) error {
 		} else {
 			choices = []any{}
 		}
-		payload := map[string]any{"id": id, "created": created, "object": "chat.completion.chunk", "model": "gpt-6-luna", "choices": choices}
+		payload := map[string]any{"id": id, "created": created, "object": "chat.completion.chunk", "model": model, "choices": choices}
 		if usage != nil {
 			payload["usage"] = usage
 		}

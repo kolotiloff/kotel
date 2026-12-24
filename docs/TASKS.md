@@ -11,6 +11,8 @@ How to use it:
 
 ## Release hotfix
 
+- T-543 — `fix/t-543-openai-astra`. Route Astra 6.3 reasoning and tool requests through Responses. Preserve provider status codes for local and paired API jobs. Verified on a fresh cross-computer task using Kotel Harness and a real OpenAI response. Archive confirmed after restoring the installed client. Pending release.
+
 - T-542 — [PR #432](https://github.com/kolotiloff/kotel/pull/432), `fix/t-542-network-transfer`. Transfer status, controls, diagnostics and dedicated timeouts implemented. Isolated Internet handoffs and controlled failures verified. Source computer precedes the provider icon in task lists. Compact sidebar rows keep the model and timer ahead of the provider name in display priority. A direct two-host VPS run remains open.
 
 - T-541 — Restore paired Antigravity 1.6.3 on personal computers. Real account acceptance remains open.

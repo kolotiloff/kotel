@@ -187,7 +187,7 @@ func (s *Supervisor) serveInference(ctx context.Context, n broker.Network, job b
 		}
 		resp, e := s.openAIChat(ctx, n, job.FromPeer, job.EndpointID, job.Subpath, job.Body)
 		if e != nil {
-			sendErr(403, e.Error())
+			sendErr(openAIStatus(e), e.Error())
 			return
 		}
 		defer resp.Body.Close()
@@ -376,7 +376,7 @@ func (s *Supervisor) handleLoopbackModelProxy(w http.ResponseWriter, r *http.Req
 		}
 		resp, e := s.openAIChat(r.Context(), broker.Network{}, "local", endpointID, subpath, body)
 		if e != nil {
-			http.Error(w, e.Error(), 403)
+			http.Error(w, e.Error(), openAIStatus(e))
 			return
 		}
 		writeModelProxyResponse(w, resp, nil)
