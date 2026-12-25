@@ -2758,3 +2758,7 @@ Use Responses for GPT-6 family requests with tools and reasoning effort on the p
 ## D-622 — Handle stale presence before sending and signal pending approval (T-547)
 
 A coordinator can briefly wait for the next roster update when an API start or a remote note is rejected for stale presence before anything was recorded. Validate again with the same operation ID. A capability denial, removed peer or ambiguous result ends the attempt. For a pending key copy on macOS, request Dock attention in the background once the desktop validates the prompt. No recipient, token or key leaves the dialog through this signal. The existing explicit decision and expiry still apply.
+
+## D-624 — Let people address their project coordinators directly (T-549)
+
+2026-12-25. The owner requested [team chat and a coordinator room per shared project](TEAM_CHAT.md). People can post in that room, address one coordinator or reach all coordinators of the selected project and track explicit acknowledgments. Bind a coordinator to a member and project so changing providers preserves the conversation. Keep human chat private from agents unless a participant explicitly shares a message. Discussing a commit or confirming a notice grants no execution authority. This is a roadmap decision. Existing Team and task permissions stay in force.

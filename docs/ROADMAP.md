@@ -23,7 +23,7 @@ The [route investigation](reports/T-546-worker-reliability.md) covers the report
 
 ### Default order after T-546
 
-Keep the existing stage numbers so links and earlier reports stay valid. Stage 1 is complete. Resume **2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10**. Reuse earlier results, revisit affected cases and keep open checks visible. Release approval is separate. No new release, paid API experiment or migration of the owner's network is authorized by a request to resume the plan. **Muse Glimmer 1.5 and muse-inference** remain planning only, with no installation or download.
+Keep the existing stage numbers so links and earlier reports stay valid. Stage 1 is complete. Resume **2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → [11](#11-team-chat-and-project-coordinators)**. Stage 11 is planned for the next cycle and can start independently. Repeat the stage 10 audit for any candidate that includes it. Reuse earlier results, revisit affected cases and keep open checks visible. Release approval is separate. No new release, paid API experiment or migration of the owner's network is authorized by a request to resume the plan. **Muse Glimmer 1.5 and muse-inference** remain planning only, with no installation or download.
 
 ## Start any stage
 
@@ -53,6 +53,7 @@ A stage can start against the published baseline even when an earlier change is 
 | [8. Benchmark accuracy](#8-benchmark-accuracy) | 14 fixtures and eight live controls recorded. Investigate the stream timeout and repeat affected controls. | Same grader and model |
 | [9. Desktop dictation](#9-desktop-dictation) | Shipped in 1.0.49. Virtual input passed. Owner to confirm physical recording. | Windows and Linux microphones |
 | [10. Audit and release](#10-audit-and-release) | 1.0.51 published. Audit the next candidate separately and retain the final VCS check. | Clean upgrade targets |
+| [11. Team chat and project coordinators](#11-team-chat-and-project-coordinators) | T-549 planned. Start with member identity and project isolation in the [chat plan](TEAM_CHAT.md). | Two isolated networks, three members, two projects and fake coordinators |
 
 **Availability.** Check that each host is free before use. Preserve working sessions and use isolated projects. Record any missing machine or account and the exact check it blocks. A simulation cannot establish a live result.
 
@@ -299,3 +300,17 @@ Open checks | exact next action, required hardware or permission
 - [ ] Last, revisit [Plastic VCS discovery](reports/2026-12-14-t493-multistep.md#plastic-vcs-follow-up-t-495) on Mac and Windows. Compare a read-only direct query with the same request through the harnesses, using matching working directories and profiles. Record any remaining issue separately.
 
 **Done when** the audit identifies every included change and verified target, release status is explicit and the final VCS check has a recorded result. Mark publication complete only after the public update channel identifies the tested candidate.
+
+## 11. Team chat and project coordinators
+
+> Run stage 11 of docs/ROADMAP.md only (T-549). Read docs/TEAM_CHAT.md and D-624. Begin with the first unchecked increment. Use isolated networks and fake coordinators. Keep team conversations separate from worker tasks and preserve the existing access rules.
+
+**Start here.** Follow the [release pause walkthrough](TEAM_CHAT.md#a-release-pause-from-start-to-finish) and [acceptance matrix](TEAM_CHAT.md#delivery-sequence-and-acceptance). The goal is for a person to reach every coordinator in one project and see individual confirmations while other projects remain unaffected. The plan is recorded. Implementation and acceptance are pending.
+
+- [ ] **11.1** Bind members to devices and shared projects. Prove audience selection and revocation, then build a testable right panel with human team chat, durable history, unread counts and offline delivery.
+- [ ] **11.2** Add project and direct conversations, mentions, project following and pinning, floating and detached windows. Preserve drafts and isolate notifications.
+- [ ] **11.3** Let people and coordinators write in the same project room. Add targeted delivery, important notices, individual receipts, coordinator replacement and a pending inbox for clients without background delivery.
+- [ ] **11.4** Coordinate reviews with revision cards, an optional project lead and overlap warnings. Preserve a visible decision history without granting Git permissions.
+- [ ] **11.5** Record mixed-version, reconnect, revocation, gateway transfer, desktop and authorized provider checks. List any remaining unsupported delivery paths.
+
+**Done when** the walkthrough succeeds across two networks, all five increments have recorded evidence and a second project receives no unrelated content or events. A chat message alone can never execute a merge. Return release candidates to [stage 10](#10-audit-and-release).

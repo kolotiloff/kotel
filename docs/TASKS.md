@@ -376,6 +376,8 @@ D-491 supersedes the historical routing criteria below. Test that cloud-only Tea
 
 These are additional queued requests. The [roadmap](ROADMAP.md#resume-here) determines the default sequence.
 
+- **T-549 — Team chat and project coordinators** · agent · [Stage 11](ROADMAP.md#11-team-chat-and-project-coordinators) · [Plan and acceptance](TEAM_CHAT.md) · D-624. Planning recorded on `docs/t-549-team-chat`. Implementation pending. Start with 11.1, then add project and direct conversations, human broadcasts to project coordinators, explicit acknowledgments, revision discussions and recovery checks.
+
 - **T-462 — Update installed agent CLIs across selected computers.** The owner reported Codex 0.166.0 on two PCs while another computer had 0.170.0. The existing `install_agent_cli` returns `already_installed` for an existing binary. Add an opt-in `update: true` or a separate `update_agent_cli`. Let a coordinator request updates on all six selected machines in one call. Each Kotel supervisor should run the official update itself, without launching a model worker or interrupting running agents. Preserve install-only behavior by default. Report before and after versions and per-computer outcomes, including offline and busy machines. Reuse request IDs for status polling. See D-377, `internal/mcp/coordinator.go`, `internal/core/net_agent_install.go` and `internal/supervisor/agent_install.go`.
 
 - Issue #323 paired setup (D-354): create and join from any paired desktop. The server persists one network membership. The initiating desktop shows the confirmed result and the gateway invitation. Verified with two paired clients on loopback, pending release.
