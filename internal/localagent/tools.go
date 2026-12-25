@@ -759,10 +759,37 @@ func (t *Toolbox) commandTimeout(seconds int) (time.Duration, error) {
 
 // A file/revision diff can launch a GUI and wait for a human even with
 // closed stdin. Bound these calls independently of the long build budget.
-var interactiveDiff = regexp.MustCompile(`(?i)(?:^|[\n;&|(]|\bdo[ \t]+)[ \t]*(?:"[^"\r\n]*[/\\]cm(?:\.exe)?"|'[^'\r\n]*[/\\]cm(?:\.exe)?'|(?:[^\s;&|()]*[/\\])?cm(?:\.exe)?)[\t ]+diff(?:[\s;&|)]|$)`)
+const cmShell = `(?i)(?:^|[\n;&|(]|\bdo[ \t]+)[ \t]*(?:"[^"\r\n]*[/\\]cm(?:\.exe)?"|'[^'\r\n]*[/\\]cm(?:\.exe)?'|(?:[^\s;&|()]*[/\\])?cm(?:\.exe)?)[\t ]+`
+
+// Match argv-style calls in scripts as well as direct shell commands.
+// The command may run an inline script or read it from standard input.
+const cmArgv = `(?i)subprocess\.(?:run|call|check_call|check_output|Popen)\s*\(\s*[\[(]\s*["'](?:[^"'\r\n]*[/\\])?cm(?:\.exe)?["']\s*,\s*["']`
+
+var pythonStdin = regexp.MustCompile(`(?i)(?:^|[\n;&|])\s*(?:[^\s;&|]*/)?(?:python(?:\d+(?:\.\d+)?)?|py)(?:\.exe)?(?:[ \t]+-[A-Za-z]+)*[ \t]+-(?:\s|$)`)
+
+var interactiveDiff = regexp.MustCompile(cmShell + `diff(?:[\s;&|)]|$)|` + cmArgv + `diff["']`)
+
+// Operations seen blocking in unattended project workspaces. Keep the
+// existing long budget for explicit requests and unrelated builds.
+const cmOperation = "(?:log|find|update|undo)"
+
+var unattendedCM = regexp.MustCompile(cmShell + cmOperation + `(?:[\s;&|)]|$)|` + cmArgv + cmOperation + `["']`)
+
+func (in commandInput) workspaceTimeout(timeout time.Duration, paired bool) time.Duration {
+	timeout = in.interactiveTimeout(timeout)
+	if paired && in.TimeoutSeconds == 0 && timeout == NativeCommandLimit &&
+		in.matchesCommand(unattendedCM) {
+		return 5 * time.Minute
+	}
+	return timeout
+}
+
+func (in commandInput) matchesCommand(pattern *regexp.Regexp) bool {
+	return pattern.MatchString(in.Command) || (in.Stdin != "" && pythonStdin.MatchString(in.Command) && pattern.MatchString(in.Stdin))
+}
 
 func (in commandInput) interactiveTimeout(timeout time.Duration) time.Duration {
-	if in.TimeoutSeconds == 0 && (timeout == 0 || timeout > time.Minute) && interactiveDiff.MatchString(in.Command) {
+	if in.TimeoutSeconds == 0 && (timeout == 0 || timeout > time.Minute) && in.matchesCommand(interactiveDiff) {
 		return time.Minute
 	}
 	return timeout
@@ -777,7 +804,7 @@ func (t *Toolbox) execRunCommand(ctx context.Context, raw string) ToolOutcome {
 	if err != nil {
 		return ToolOutcome{IsError: true, Output: err.Error()}
 	}
-	timeout = in.interactiveTimeout(timeout)
+	timeout = in.workspaceTimeout(timeout, t.splitWorkspace)
 	cmdCtx := ctx
 	if timeout > 0 {
 		var cancel context.CancelFunc
@@ -817,7 +844,7 @@ func (t *Toolbox) execRunCommand(ctx context.Context, raw string) ToolOutcome {
 	}
 	out := buf.String()
 	if errors.Is(cmdCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
-		if interactiveDiff.MatchString(in.Command) {
+		if in.matchesCommand(interactiveDiff) {
 			out = "cm diff can open an interactive window. Inspect the base revision with cm cat and compare files with a non-interactive tool. Do not repeat this command.\n" + out
 		}
 		return ToolOutcome{
