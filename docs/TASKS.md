@@ -11,11 +11,13 @@ How to use it:
 
 ## Now
 
-**T-547 — API worker feedback** · agent · `fix/t-547-api-and-worker-feedback` · [PR 437](https://github.com/kolotiloff/kotel/pull/437) · [changes and verification](reports/T-547-api-feedback.md). Include both changes in 1.0.52 (build 353). Keep live checks under stage 6.
+**T-552 — Urgent Antigravity update** · agent · `fix/t-552-antigravity-hotfix` · D-630. Isolate the reliability changes, check recovery after an interrupted exchange and verify the release candidate on CI. Do not deploy to working computers.
 
-**T-546 — Overnight worker reliability** · agent · `fix/t-546-worker-reliability` · [PR 436](https://github.com/kolotiloff/kotel/pull/436). [Investigation and fixture results](reports/T-546-worker-reliability.md). Live checks on upgraded hosts remain under stage 6. The owner requested publication as 1.0.52 (build 353). Verify the release workflow and public update channel.
+**T-550 — Priority 1 · Fix work-blocking bugs** · agent · [Stage 1 checklist](ROADMAP.md#1-fix-work-blocking-bugs) · D-625 · WIP on `fix/t-550-t-551-reliability-and-sign-in`. [Controlled fixes and checks](reports/T-550-reliability.md) in [#441](https://github.com/kolotiloff/kotel/pull/441). Recheck discovery versus the first read, mid-run denials and model selection on resume separately (D-629). Review hosted tests and run the live diff, parallel sessions, reconnect and image delivery checks before closing stage 1.
 
-**Next by priority** — T-538, [self-review](ROADMAP.md#2-improve-kotel-harness) then [all five harnesses](ROADMAP.md#3-compare-five-harnesses). Continue in [roadmap order](ROADMAP.md#default-order-after-t-546). The owner handles physical microphone checks. No new release or paid experiments without authorization.
+**T-551 — [Owner-assisted remote CLI sign-in](ROADMAP.md#remote-sign-in-t-551)** · agent · D-626 · WIP on #441 only after T-550. Two-client fixture and browser controls in place. The owner deferred updates on working computers and live acceptance.
+
+**After T-551** — T-538, [self-review](ROADMAP.md#2-improve-kotel-harness) then [all five harnesses](ROADMAP.md#3-compare-five-harnesses). Continue in [roadmap order](ROADMAP.md#default-order). The owner handles physical microphone checks. No new release or paid experiments without authorization.
 
 ## Earlier checklists
 
@@ -376,7 +378,7 @@ D-491 supersedes the historical routing criteria below. Test that cloud-only Tea
 
 These are additional queued requests. The [roadmap](ROADMAP.md#resume-here) determines the default sequence.
 
-- **T-549 — Team chat and project coordinators** · agent · [Stage 11](ROADMAP.md#11-team-chat-and-project-coordinators) · [Plan and acceptance](TEAM_CHAT.md) · D-624. Planning recorded on `docs/t-549-team-chat`. Implementation pending. Start with 11.1, then add project and direct conversations, human broadcasts to project coordinators, explicit acknowledgments, revision discussions and recovery checks.
+- **T-549 — Team chat and project coordinators** · [independent stage 11 prototype](https://github.com/kolotiloff/kotel/pull/442) in progress. See D-624 and the [chat design](TEAM_CHAT.md).
 
 - **T-462 — Update installed agent CLIs across selected computers.** The owner reported Codex 0.166.0 on two PCs while another computer had 0.170.0. The existing `install_agent_cli` returns `already_installed` for an existing binary. Add an opt-in `update: true` or a separate `update_agent_cli`. Let a coordinator request updates on all six selected machines in one call. Each Kotel supervisor should run the official update itself, without launching a model worker or interrupting running agents. Preserve install-only behavior by default. Report before and after versions and per-computer outcomes, including offline and busy machines. Reuse request IDs for status polling. See D-377, `internal/mcp/coordinator.go`, `internal/core/net_agent_install.go` and `internal/supervisor/agent_install.go`.
 
@@ -559,6 +561,8 @@ Order of the task model (D-021), following the review's first slice ([RETHINK_RE
 ## Done
 
 - T-548 — [Remote progress and owner note receipts](https://github.com/kolotiloff/kotel/pull/438), D-623. Update both peers for independent tool and text limits.
+- T-547 — [API worker feedback](reports/T-547-api-feedback.md) shipped in 1.0.52 ([#437](https://github.com/kolotiloff/kotel/pull/437)). Keep live provider checks in stage 6.
+- T-546 — [Worker reliability](reports/T-546-worker-reliability.md) shipped in 1.0.52 ([#436](https://github.com/kolotiloff/kotel/pull/436)). Track recurring failures in T-550.
 - T-545 — Reconciled the roadmap, handoff and release records through 1.0.51 on `docs/t-545-resume-plan`. [Documentation change](https://github.com/kolotiloff/kotel/pulls?q=is%3Apr+head%3Adocs%2Ft-545-resume-plan).
 - T-544 — [1.0.51, build 352](https://github.com/kolotiloff/kotel/pull/434). Integrated T-542 and T-543, the transfer window, safe diagnostic copy and confirmed Codex CLI command results. [Publication checks](https://github.com/kolotiloff/kotel/actions/runs/51383589397) passed.
 - T-543 — [Shipped in #434](https://github.com/kolotiloff/kotel/pull/434). Preserve provider statuses and route Astra 6.3 reasoning with tools through Responses. A live paired reply passed without tools. Paired tool calls passed with simulated responses.

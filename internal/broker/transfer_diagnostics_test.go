@@ -19,24 +19,30 @@ func TestServerTransferResponseDiagnostics(t *testing.T) {
 		name, phase, reason string
 	}{
 		{"stall", "ожидание ответа", "не ответил вовремя"},
+		{"early-hints", "ожидание ответа", "не ответил вовремя"},
 		{"truncated", "получение ответа", "соединение прервалось"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls atomic.Int32
+			release := make(chan struct{})
 			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				calls.Add(1)
 				_, _ = io.Copy(io.Discard, r.Body)
-				if tc.name == "stall" {
-					select {
-					case <-r.Context().Done():
-					case <-time.After(5 * time.Second):
-					}
-					return
+				if tc.name == "early-hints" {
+					w.WriteHeader(http.StatusEarlyHints)
+				}
+				if tc.name == "stall" || tc.name == "early-hints" {
+					// Returning on request cancellation can race the client deadline
+					// with an implicit empty 200. Withhold the final response until
+					// the client has observed its timeout, then abort the handler.
+					<-release
+					panic(http.ErrAbortHandler)
 				}
 				w.Header().Set("Content-Length", "100")
 				_, _ = io.WriteString(w, "{")
 			}))
 			defer srv.Close()
+			defer close(release)
 			c := Connection{
 				Address:     strings.TrimPrefix(srv.URL, "https://"),
 				Fingerprint: fmt.Sprintf("%x", sha256.Sum256(srv.Certificate().Raw)),

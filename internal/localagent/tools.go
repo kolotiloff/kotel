@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -756,6 +757,17 @@ func (t *Toolbox) commandTimeout(seconds int) (time.Duration, error) {
 	return requested, nil
 }
 
+// A file/revision diff can launch a GUI and wait for a human even with
+// closed stdin. Bound these calls independently of the long build budget.
+var interactiveDiff = regexp.MustCompile(`(?i)(?:^|[\n;&|(]|\bdo[ \t]+)[ \t]*(?:"[^"\r\n]*[/\\]cm(?:\.exe)?"|'[^'\r\n]*[/\\]cm(?:\.exe)?'|(?:[^\s;&|()]*[/\\])?cm(?:\.exe)?)[\t ]+diff(?:[\s;&|)]|$)`)
+
+func (in commandInput) interactiveTimeout(timeout time.Duration) time.Duration {
+	if in.TimeoutSeconds == 0 && (timeout == 0 || timeout > time.Minute) && interactiveDiff.MatchString(in.Command) {
+		return time.Minute
+	}
+	return timeout
+}
+
 func (t *Toolbox) execRunCommand(ctx context.Context, raw string) ToolOutcome {
 	var in commandInput
 	if err := json.Unmarshal([]byte(raw), &in); err != nil || strings.TrimSpace(in.Command) == "" {
@@ -765,6 +777,7 @@ func (t *Toolbox) execRunCommand(ctx context.Context, raw string) ToolOutcome {
 	if err != nil {
 		return ToolOutcome{IsError: true, Output: err.Error()}
 	}
+	timeout = in.interactiveTimeout(timeout)
 	cmdCtx := ctx
 	if timeout > 0 {
 		var cancel context.CancelFunc
@@ -783,9 +796,30 @@ func (t *Toolbox) execRunCommand(ctx context.Context, raw string) ToolOutcome {
 	var buf commandOutput
 	cmd.Stdout = &buf
 	cmd.Stderr = &buf
-	waitErr := platform.RunChildGroup(cmdCtx, cmd)
+	var waitErr error
+	if t.splitWorkspace && t.onProgress != nil {
+		start := time.Now()
+		done := make(chan error, 1)
+		go func() { done <- platform.RunChildGroup(cmdCtx, cmd) }()
+		tick := time.NewTicker(30 * time.Second)
+		defer tick.Stop()
+	wait:
+		for {
+			select {
+			case waitErr = <-done:
+				break wait
+			case <-tick.C:
+				t.onProgress(fmt.Sprintf("local:running:%d", int(time.Since(start).Seconds())))
+			}
+		}
+	} else {
+		waitErr = platform.RunChildGroup(cmdCtx, cmd)
+	}
 	out := buf.String()
 	if errors.Is(cmdCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil {
+		if interactiveDiff.MatchString(in.Command) {
+			out = "cm diff can open an interactive window. Inspect the base revision with cm cat and compare files with a non-interactive tool. Do not repeat this command.\n" + out
+		}
 		return ToolOutcome{
 			Output:  fmt.Sprintf("Command timed out after %s. Check for partial effects first. Inspect loop bounds and actual input size. Reduce the work or change the method, not just the timeout. Output may be partial.\n%s", timeout, out),
 			IsError: true,

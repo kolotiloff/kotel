@@ -64,8 +64,8 @@ func (s *Store) FinishTaskRun(run string, ev RunEvidence) (string, error) {
 		if r.State != "running" && r.State != "launching" {
 			return fmt.Errorf("%w: run is %s", ErrRejected, r.State)
 		}
-		var bound int
-		if err := tx.QueryRow(`SELECT identity_bound FROM task_runs WHERE id=?`, run).Scan(&bound); err != nil {
+		var bound, read int
+		if err := tx.QueryRow(`SELECT identity_bound,read_seen FROM task_runs WHERE id=?`, run).Scan(&bound, &read); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`UPDATE task_runs SET exit_observed=?,exit_code=?,group_empty=?,provider_ok=?,finished_at=? WHERE id=?`,
@@ -118,6 +118,9 @@ func (s *Store) FinishTaskRun(run string, ev RunEvidence) (string, error) {
 		case plainChat:
 			final = "failed"
 			detail = "the agent finished without a final reply"
+		case verified && t.Provider == "antigravity" && read == 0 && ev.Reason == "":
+			final = "failed"
+			detail = "Antigravity exited successfully without a recorded kotel_task.read_task for this run. Check task MCP discovery before requesting another run. No report or question was recorded."
 		case leftover:
 			final = "failed"
 			detail = failedRunWhy(ev, bound == 1, r.Disposition) + fmt.Sprintf(" (exit %d, identity %t, provider %t, disposition %q, %s)", ev.ExitCode, bound == 1, ev.ProviderOK, r.Disposition, group)

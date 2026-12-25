@@ -23,6 +23,8 @@ func reportAttachments(opts RunOptions) bool {
 	return opts.Sink != nil && !opts.OwnerChat && !opts.Benchmark && !opts.Messenger
 }
 
+const reportImageInstruction = "Kotel sends your final reply as the task report. Only when requested, attach up to 4 project images (5 MB each) by adding a final line with KOTEL_IMAGES followed by a JSON array of project-relative paths, e.g. KOTEL_IMAGES [\"out/view.png\"].\n"
+
 const imageMarker = "KOTEL_IMAGES "
 
 func splitHarnessImages(text string) (string, []string, error) {
@@ -58,7 +60,7 @@ func externalPrompt(opts RunOptions, history []Message, user string) (string, er
 		b.WriteString("Include all requested results in the final reply in the requested format. Intermediate messages and tool outputs are not part of the reply.\n")
 	}
 	if reportAttachments(opts) {
-		b.WriteString("Kotel sends your final reply as the task report. Only when requested, attach up to 4 project images (5 MB each) by adding a final line with KOTEL_IMAGES followed by a JSON array of project-relative paths, e.g. KOTEL_IMAGES [\"out/view.png\"].\n")
+		b.WriteString(reportImageInstruction)
 	}
 	if (adapter.includeProjectSkills || opts.OwnerChat) && !opts.Benchmark && !opts.Messenger {
 		// Keep safe mode. Describe project skills as files within the workspace,

@@ -35,7 +35,7 @@ esac
 		t.Fatal(err)
 	}
 	agent := core.ComputerAgent{Provider: "codex", CLI: cli, Environment: profile}
-	check, ok := probeRegisteredAuthentication(context.Background(), agent)
+	check, ok := new(agentAuthenticationCache).probeRegisteredAuthentication(context.Background(), agent)
 	if !ok {
 		t.Fatal("the registered profile should be authenticated")
 	}
@@ -51,7 +51,7 @@ esac
 	}
 	presence.Environment = t.TempDir()
 	agent.Environment = presence.Environment
-	if _, ok := probeRegisteredAuthentication(context.Background(), agent); cache.confirmed(presence, now) || ok {
+	if _, ok := new(agentAuthenticationCache).probeRegisteredAuthentication(context.Background(), agent); cache.confirmed(presence, now) || ok {
 		t.Fatal("a different profile should have its own confirmation")
 	}
 	presence.Environment = profile
@@ -109,7 +109,7 @@ esac
 		if err := os.WriteFile(cli, []byte(script), 0700); err != nil {
 			t.Fatal(err)
 		}
-		check, ok := probeRegisteredAuthentication(t.Context(), core.ComputerAgent{Provider: "antigravity", CLI: cli})
+		check, ok := new(agentAuthenticationCache).probeRegisteredAuthentication(t.Context(), core.ComputerAgent{Provider: "antigravity", CLI: cli})
 		if !ok || check.embedded != (flag == "--no-server") {
 			t.Fatalf("flag %s, authenticated %t, embedded %t", flag, ok, check.embedded)
 		}
@@ -135,7 +135,7 @@ esac
 	if err := os.WriteFile(cli+".next", []byte(replacement), 0700); err != nil {
 		t.Fatal(err)
 	}
-	check, ok := probeRegisteredAuthentication(t.Context(), core.ComputerAgent{Provider: "antigravity", CLI: cli})
+	check, ok := new(agentAuthenticationCache).probeRegisteredAuthentication(t.Context(), core.ComputerAgent{Provider: "antigravity", CLI: cli})
 	if !ok || !check.embedded || check.version != "1.6.5" || !check.launcher.Current() {
 		t.Fatalf("checked %q, authenticated %t, embedded %t", check.version, ok, check.embedded)
 	}

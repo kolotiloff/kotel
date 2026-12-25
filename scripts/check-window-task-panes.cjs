@@ -28,7 +28,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     });
     const output=process.env.SCREENSHOT_DIR;
     if(output)await fs.mkdir(output,{recursive:true});
-    const reads = [], writes = [], errors=[];
+    const writes = [], errors=[];
     let profileReads=0;
     const recordPageError = error => {
       if (engine === 'webkit' && /\/api\/[^ ]* due to access control checks\.$/.test(error.message)) return;
@@ -47,12 +47,22 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const firstFrame=new Promise(resolve=>{showFirstFrame=resolve;});
     await page.addInitScript(macTitlebar => {
       if(window===window.top){
+        window.paneTaskReads=[];
         window.amMacTitlebar=macTitlebar;
         window.dictationCommands=[];
         window.webkit={messageHandlers:{
           composerDictation:{postMessage:message=>window.dictationCommands.push(message)},
           titlebar:{postMessage:message=>{window.titlebarAreas=message;}},
         }};
+      }else{
+        // Count when the pane starts a read. A request started while visible
+        // can reach the asynchronous route handler after the owner hides it.
+        const fetch=window.fetch.bind(window);
+        window.fetch=(resource,options)=>{
+          const url=new URL(resource instanceof Request?resource.url:resource,location.href);
+          if(url.pathname==='/api/task')window.top.paneTaskReads.push(url.searchParams.get('id'));
+          return fetch(resource,options);
+        };
       }
       const every = window.setInterval;
       window.setInterval = (callback, delay, ...args) => delay===2000
@@ -75,7 +85,6 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       if (url.pathname.startsWith('/api/')) {
         if(url.pathname==='/api/client-info'&&!request.frame().parentFrame())
           return route.fulfill({json:{client:'running',restart:true,outdated:updateBlocked}});
-        if (url.pathname==='/api/task') reads.push({id:url.searchParams.get('id'),pane:request.frame().parentFrame()!=null});
         if (request.method()==='POST') {
           writes.push({path:url.pathname, body:request.postDataJSON()});
           if(url.pathname==='/api/restart-client'&&updateBlocked)
@@ -261,7 +270,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const panel = title => page.getByRole('tabpanel',{name:title,exact:true});
     const content = title => title===third?panel(title):panel(title).frameLocator('iframe');
     const replyBox = title => content(title).getByRole('textbox',{name:'Ответ исполнителю'});
-    const count = id => reads.filter(read=>read.id===id&&read.pane).length;
+    const count = (...ids) => page.evaluate(ids=>window.paneTaskReads.filter(id=>ids.includes(id)).length,ids);
     const openStatistic = async title => {
       await page.locator('#stats-open').click();
       await page.locator('#stats-top').getByRole('button',{name:new RegExp(title)}).click();
@@ -553,10 +562,10 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await open(second);
     await content(second).locator('.am-disposition').getByText('Guide',{exact:true}).waitFor();
     assert.equal(await panel(first).count(),0);
-    const hiddenReads=count('game-1'), visibleReads=count('game-2');
+    const hiddenReads=await count('game-1'), visibleReads=await count('game-2');
     await page.waitForTimeout(350);
-    assert.equal(count('game-1'),hiddenReads);
-    assert(count('game-2')>visibleReads);
+    assert.equal(await count('game-1'),hiddenReads);
+    assert(await count('game-2')>visibleReads);
     const ownerReply=replyBox(second);
     await ownerReply.fill('Подтверждаю');
     const ownerRequest=page.waitForRequest(request=>new URL(request.url()).pathname==='/api/task-answer');
@@ -693,7 +702,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await preview.waitFor({state:'hidden'});
     const top=await cell(third).boundingBox(),bottom=await cell(first).boundingBox();
     assert(bottom.y>=top.y+top.height&&bottom.width===top.width);
-    assert.equal(count('game-4'),0,'the originally selected chat retains the primary document');
+    assert.equal(await count('game-4'),0,'the originally selected chat retains the primary document');
     await replyBox(first).fill('Черновик в нижней панели');
     const sidebarTask=page.locator('#machines .am-sidebar-task').filter({hasText:second});
     await page.evaluate(()=>{
@@ -1216,13 +1225,15 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await page.waitForFunction(()=>document.querySelectorAll('.am-pane-header[data-caption]').length===1);
     assert.equal(await archive.evaluate(node=>node.parentElement.classList.contains('am-task-toolbar')),true);
     await page.setViewportSize({width:1450,height:900});
-    await page.evaluate(()=>{
+    const whileHidden=await page.evaluate(()=>{
+      const before=window.paneTaskReads.length;
       Object.defineProperty(document,'hidden',{configurable:true,value:true});
       document.dispatchEvent(new Event('visibilitychange'));
+      return before;
     });
-    const whileHidden=count('game-1');
+    assert(whileHidden>0);
     await page.waitForTimeout(350);
-    assert.equal(count('game-1'),whileHidden);
+    assert.equal(await page.evaluate(()=>window.paneTaskReads.length),whileHidden);
     await page.evaluate(()=>{
       delete document.hidden;
       document.dispatchEvent(new Event('visibilitychange'));
@@ -1233,9 +1244,9 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     await verifySplit();
     assert.equal(await replyBox(first).inputValue(),'Черновик в нижней панели');
     await page.locator('#stats-open').click();
-    const before=count('game-1')+count('game-2')+count('game-3');
+    const before=await count('game-1','game-2','game-3');
     await page.waitForTimeout(350);
-    assert.equal(count('game-1')+count('game-2')+count('game-3'),before);
+    assert.equal(await count('game-1','game-2','game-3'),before);
     assert.deepEqual(errors,[]);
     const clientReady=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/client-info');
     await page.reload();

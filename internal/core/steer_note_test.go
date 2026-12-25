@@ -20,6 +20,11 @@ func TestClaimSteerNoteAfterStoreClose(t *testing.T) {
 }
 
 func TestSteerRemoteOwnerNoteOnce(t *testing.T) {
+	for _, late := range []bool{false, true} {
+		t.Run(map[bool]string{false: "normal", true: "late confirmation"}[late], func(t *testing.T) { checkRemoteSteer(t, late) })
+	}
+}
+func checkRemoteSteer(t *testing.T, late bool) {
 	p := newNetPair(t)
 	if err := p.a.st.SetNetwork(testBroker, HostPeerID, []NetPeer{{ID: "dev-b", Age: 1, Version: "1.0.18-preview.220", Agents: []NetAgent{{Agent: "codex"}}}}); err != nil {
 		t.Fatal(err)
@@ -65,6 +70,11 @@ func TestSteerRemoteOwnerNoteOnce(t *testing.T) {
 	p.carry(t, false)
 	if state := ownerNoteForTest(t, p.a.st, task, text).State; state != "steer_requested" {
 		t.Fatalf("unconfirmed steer: %s", state)
+	}
+	if late {
+		if _, err := p.b.st.db.Exec("UPDATE task_owner_notes SET state='steer_unknown' WHERE id=? AND run_id=?", id, run.ID); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := p.b.st.ConfirmSteerNote(run.ID, id); err != nil {
 		t.Fatal(err)

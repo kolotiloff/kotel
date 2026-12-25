@@ -159,6 +159,7 @@ func call(ctx context.Context, client *http.Client, method, address, path, key s
 		}
 		return 0, fmt.Errorf("сервер %s недоступен: %w", address, unwrapNet(err))
 	}
+	receivedTransferResponse(ctx)
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
 		return resp.StatusCode, fmt.Errorf("сервер %s ответил перенаправлением (код %d); оно не выполняется", address, resp.StatusCode)

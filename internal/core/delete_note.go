@@ -182,7 +182,7 @@ func applyNoteState(tx *sql.Tx, task string, b netBody) error {
 			return nil
 		}
 	case "delivered", "undelivered":
-		if state != "sent" && state != "queued_remote" && state != "steer_requested" && state != "steer_deferred" {
+		if state != "sent" && state != "queued_remote" && state != "steer_requested" && state != "steer_deferred" && state != "steer_unknown" {
 			return nil
 		}
 	case "steer_deferred":

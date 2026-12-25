@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Keep interactive Macs responsive during the SQLite and race suites.
+# CI and explicit parallelism settings keep their usual scheduling.
+if [[ "$OSTYPE" == darwin* && -z "${CI:-}" && -z "${GOMAXPROCS:-}" ]]; then
+  exec env GOMAXPROCS=1 /usr/sbin/taskpolicy -b nice -n 15 bash "$0" "$@"
+fi
+
 go_bin="${GO_BIN:-go}"
 goroot="$("$go_bin" env GOROOT)"
 ci_tmp="$(mktemp -d /tmp/a.XXXXXX)"

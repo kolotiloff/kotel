@@ -2,9 +2,9 @@
 
 ## Resume here
 
-**24 December 2026 · T-547 in review, stage 2 next.** On a request to continue the plan, run `git fetch origin main` and read this section, [Current state](HANDOFF.md#current-state) and [Now](TASKS.md#now) from that revision. Keep a working checkout on an older branch intact. Check for newer handoffs and releases. No earlier chat is required.
+**25 December 2026 · Priority 1 — [Fix work-blocking bugs (T-550)](#1-fix-work-blocking-bugs).** [T-552](reports/T-550-reliability.md) isolates the reliability changes for the urgent update on `fix/t-552-antigravity-hotfix` from `3c11f53a`. Remote sign-in and team chat stay on separate branches. Review CI, then compare the reported diff on an idle, disposable Unity Version Control workspace with both peers updated. Live acceptance remains open across all six groups. Keep T-551 ahead of Harness tuning.
 
-**Baseline** — [Kotel 1.0.51, build 352](https://github.com/kolotiloff/kotel/releases/tag/v1.0.51), `2ed15c1e`. [Publication and signed upgrades](https://github.com/kolotiloff/kotel/actions/runs/51383589397) passed for Apple Silicon, Windows x64 and ARM64, and Linux x64 and ARM64. Verify the running client on each involved host separately. A published version does not establish what ran overnight.
+**Baseline** — [Kotel 1.0.52, build 353](https://github.com/kolotiloff/kotel/releases/tag/v1.0.52), `62c252cd`, includes T-546 and T-547. [T-548](https://github.com/kolotiloff/kotel/pull/438) merged later at `3c11f53a`. Record the actual versions on the initiating computer, project executor and agent host for each reproduction.
 
 ### T-547 API worker feedback
 
@@ -18,12 +18,12 @@ The [route investigation](reports/T-546-worker-reliability.md) covers the report
 - [x] Review the report and distinguish the project executor, provider host and initiating computer using the available history.
 - [x] Separate the OpenAI API route with Kotel Harness, the paired native agent and direct CLI tasks. Check the recorded launch before attributing a failure to a provider.
 - [x] Reproduce the version check, command deadline, duplicate calls, report validation and lost replies with fixtures. Preserve uncertain outcomes.
-- [x] Record limits of the evidence by route. Continue with [stage 2](#2-improve-kotel-harness).
+- [x] Record limits of the evidence by route.
 - [ ] Stage 6 follow-up when authorized. Verify on updated peers with fresh isolated tasks, including parallel connections, reporting, delivery and state after reopening. Archive each finished test task immediately and confirm it disappears from the initiating view. Do not retry the owner's work.
 
-### Default order after T-546
+### Default order
 
-Keep the existing stage numbers so links and earlier reports stay valid. Stage 1 is complete. Resume **2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → [11](#11-team-chat-and-project-coordinators)**. Stage 11 is planned for the next cycle and can start independently. Repeat the stage 10 audit for any candidate that includes it. Reuse earlier results, revisit affected cases and keep open checks visible. Release approval is separate. No new release, paid API experiment or migration of the owner's network is authorized by a request to resume the plan. **Muse Glimmer 1.5 and muse-inference** remain planning only, with no installation or download.
+Resume **1 → [remote sign-in](#remote-sign-in-t-551) → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → [11](#11-team-chat-and-project-coordinators)**. Use the related network, recovery and provider checks in stages 4–6 now for the reported failures. Keep broader performance and feature work in its existing order. Repeat the stage 10 audit for each candidate. Release approval, paid API experiments and migration of the owner's network require separate instructions.
 
 ### Deferred local engine evaluation (T-526)
 
@@ -44,14 +44,14 @@ If the working branch lacks this file, read it from the latest main branch or, b
 For a request without a stage number, follow the order above.
 
 1. Check **Resume here** against the latest handoff, task records and actual revisions. Reconcile stale checkboxes with recorded evidence. Continue a partially completed step from its last verified result.
-2. Take the first unfinished step in priority order. If it needs a busy computer, an account or approval, record what would unblock it. Do the remaining independent work in that stage. If the entire stage is waiting, take the next available stage. Revisit deferred checks when the blocker clears.
+2. Take the first unfinished step in priority order. If it needs a busy computer, an account or approval, record what would unblock it. Do the remaining independent work in that stage. If all remaining priority 1 work is blocked, record the prerequisites and report the blockers before switching priorities. For later stages, take the next available stage when the entire stage is waiting. Revisit deferred checks when the blocker clears.
 3. Before handing off, update **Resume here** with the next actionable step, prerequisites and revision. Keep blocked steps unchecked. If all work is verified or waiting, report that state.
 
 A stage can start against the published baseline even when an earlier change is awaiting review. Record the exact revision used.
 
 | Stage | Status and next check | Environment |
 | --- | --- | --- |
-| [1. Finish pending fixes](#1-finish-pending-fixes) | Shipped in 1.0.48. Keep continuation and progress tests as controls. | Fixtures |
+| [1. Fix work-blocking bugs](#1-fix-work-blocking-bugs) | **Current · T-550.** Command stalls, parallel agents, task access, delivery, screenshots and earlier regressions. | Isolated workspaces and paired clients |
 | [2. Improve Kotel Harness](#2-improve-kotel-harness) | Retain D-607. Catch missing minimum counts, preserve correct drafts and reduce repeated reads. | Matched faulty and valid drafts |
 | [3. Compare five harnesses](#3-compare-five-harnesses) | Pilots complete. Repeat linked records, new hard tasks and supervised Windows edits. | Same Qwen 4 model and NInfer build on an idle host |
 | [4. Network and queues](#4-network-and-queues) | Measure paired load and investigate timeouts. Test transfer between independent hosts. | Disposable projects and an isolated network |
@@ -60,8 +60,8 @@ A stage can start against the published baseline even when an earlier change is 
 | [7. Dust photo generation](#7-dust-photo-generation) | Shipped in 1.0.49. Check projector identity and material errors. | Matching model and projector |
 | [8. Benchmark accuracy](#8-benchmark-accuracy) | 14 fixtures and eight live controls recorded. Investigate the stream timeout and repeat affected controls. | Same grader and model |
 | [9. Desktop dictation](#9-desktop-dictation) | Shipped in 1.0.49. Virtual input passed. Owner to confirm physical recording. | Windows and Linux microphones |
-| [10. Audit and release](#10-audit-and-release) | 1.0.51 published. Audit the next candidate separately and retain the final VCS check. | Clean upgrade targets |
-| [11. Team chat and project coordinators](#11-team-chat-and-project-coordinators) | T-549 planned. Start with member identity and project isolation in the [chat plan](TEAM_CHAT.md). | Two isolated networks, three members, two projects and fake coordinators |
+| [10. Audit and release](#10-audit-and-release) | 1.0.52 published. Audit the next candidate separately and retain the final VCS check. | Clean upgrade targets |
+| [11. Team chat and project coordinators](#11-team-chat-and-project-coordinators) | T-549 WIP in [#442](https://github.com/kolotiloff/kotel/pull/442). See the [chat plan](TEAM_CHAT.md). | Two isolated networks, three members, two projects and fake coordinators |
 
 **Availability.** Check that each host is free before use. Preserve working sessions and use isolated projects. Record any missing machine or account and the exact check it blocks. A simulation cannot establish a live result.
 
@@ -76,9 +76,27 @@ Changes and evidence | checks run, observed results and report path
 Open checks | exact next action, required hardware or permission
 ```
 
-## 1. Finish pending fixes
+## 1. Fix work-blocking bugs
 
-> Stage 1 shipped in [1.0.48](https://github.com/kolotiloff/kotel/pull/423). Recheck T-521 and T-522 only for a regression.
+> Run stage 1 (T-550, D-625). Reproduce each failure in isolation, fix confirmed defects and add regression coverage. Start with a controlled command that stalls. Keep private tasks, identifiers and logs out of the repository. Never replay the owner's work.
+
+The 25 December journal snapshot contains 16 new coordinator reports on 1.0.52 and 28 earlier reports. Numbers below refer to their positions in that snapshot. Several reports cover multiple attempts. Use the earlier [worker investigation](reports/T-546-worker-reliability.md) and [API findings](reports/T-547-api-feedback.md) to distinguish paired native agents from API and direct CLI runs.
+
+- [x] Reconcile the snapshot with the shipped baseline. Exercise controlled cancellation, five active CLI fixtures, long paged instructions, lost initial responses, late note confirmation and a four-path report in isolation. See [local checks and remaining evidence](reports/T-550-reliability.md).
+- [x] Classify seven follow-up Antigravity reports (45–51) and test the difference between tool discovery, a first read and a final report. See the [follow-up](reports/T-550-reliability.md#antigravity-follow-up) and D-629.
+- [x] Reproduce the shared 403 on five sessions after a temporary version probe failure and exercise a real denial in the same fixture (T-552). The reported 502 on an older project peer still needs separate verification.
+- [ ] **1.1 Command stalls and cancellation (42, 44).** All five cancelled tasks had already run commands. Their last commands included `cm diff`. Ten commands containing it went over 20 minutes across Helium and Neon at the initial review. The two then pending were later reported as silent from acceptance. Their histories show five and nine completed commands followed by an unmatched start and a wait of about 47–49 minutes until cancellation. Compare direct and paired execution with a quick diff, a blocked or interactive diff and a slow unrelated command. Trace process exit, open pipes, tool result and delivery. Show the pending step and elapsed time. Verify cancellation and explicit timeouts end the owned work safely, preserve unrelated processes and allow a fresh task. Check the stall now, leaving the general [VCS discovery audit](#10-audit-and-release) for stage 10.
+- [ ] **1.2 Parallel Antigravity failures (31, 32, 34, 36–39, 41, 43, 45, 48, 49).** Reproduce five simultaneous tasks sharing one agent host. Cover three deadline failures, HTTP 403 on four tasks including two almost simultaneous refusals, two reported HTTP 502s, another 502 seen later in history and one HTTP 409. Trace startup, command execution, reply lookup and reconnect separately. Verify session isolation, explicit access denial, actionable errors and continued progress on unaffected tasks. Recover an existing result once. Never resubmit an operation with an uncertain outcome.
+- [ ] **1.3 Missing tools and clipped instructions (29, 35, 40, 47, 50, 51).** Test local and paired Antigravity startup with missing MCP tools and exit before `read_task`. Diagnose each case before work starts. Reproduce a 22,380-byte follow-up with 12,498 bytes omitted by the CLI. Keep the latest note, run and current request readable without access to files on the agent host. Verify a resumed worker can read, ask and report for the correct run.
+- [ ] **1.4 Notes, progress and replies (30, 46).** Check the rejection of the Neon effort on a note following a successful initial run. Preserve the selected model and avoid automatic retries. Reproduce a note received and answered on the executor while the sender still shows it queued. The final report later arrived. Compare 1.0.52, mixed versions and both peers with [T-548](https://github.com/kolotiloff/kotel/pull/438). Interrupt the connection during a tool-heavy run. After reconnect and reopen, reconcile queue acceptance, handoff, visible reply and final report on both sides, with no duplicate note or lost text.
+- [ ] **1.5 Screenshots in remote reports (33).** Check the actual paired Antigravity tool schema and instructions for `report.images`. Attach one and four project-relative screenshots from the executor, reopen the report on the sender and verify the images. Explain missing capability or rejected paths to the worker before submission.
+- [ ] **1.6 Earlier regressions (1–28).** Verify previous fixes against the current build. Cover rejected answers and reopened questions, missing progress or completion, stale running tasks and locks, Unity child processes and readiness handoff, missing outage and recovery events, stuck or misleading update indicators, prior report access, task visibility and cancellation across coordinators, and rejected reports after resume. Preserve project permissions and process ownership. Record which cases pass, recur or still need evidence. Fix each confirmed regression here.
+
+**Done when** each group has a recorded reproduction or passing control, a verified outcome for each confirmed defect and regression checks on the affected routes. Record versions, missing live checks and any blocker. Keep unresolved cases open. Continue with [remote sign-in](#remote-sign-in-t-551) after priority 1.
+
+### Earlier fixes shipped in 1.0.48
+
+The original stage 1 shipped in [1.0.48](https://github.com/kolotiloff/kotel/pull/423). Recheck T-521 and T-522 only for a regression.
 
 **Integration.** [#411](https://github.com/kolotiloff/kotel/pull/411) at `e280c6fe` and [#412](https://github.com/kolotiloff/kotel/pull/412) at `652557ee` predate the API routing changes and the moving arrow shipped in 1.0.46. Use the [combined verification](reports/2026-12-19-t528-roadmap-integration.md) to avoid applying the old patches twice.
 
@@ -87,7 +105,13 @@ Open checks | exact next action, required hardware or permission
 - [x] Exercise coordinator `continue_task` with and without `model`. Verify the same conversation, agent, computer and access. Reject a live switch, a different provider, a pinned local model change and conflicting retries. Confirm a repeated identical request starts one follow-up.
 - [x] Combine the reviewed changes on a test branch. Resolve overlapping task and handoff entries. Run `bash scripts/check-window.sh` and `bash scripts/check.sh`. Recheck hosted jobs including the cancelled Mac job.
 
-**Done when** the combined revision passes both browser engines and the platform checks, and the continuation and update cases above have recorded results.
+Keep the combined browser and platform results as regression controls.
+
+### Remote sign-in (T-551)
+
+The owner requested this immediately after T-550, before stage 2.
+- [x] In [draft #441 only](https://github.com/kolotiloff/kotel/pull/441), add opt-in install and sign in for a personal peer. Exercise a fresh install and an existing CLI with two isolated clients, a fake installer and browser challenge, cancellation and reuse of a signed-in profile. Check the dialog in Chromium and WebKit.
+- [ ] On two updated, idle clients with an owner present, verify fresh installation, browser approval and the actual profile for each CLI. Check unsupported versions, expiry, network loss and permissions separately. Never replay an uncertain login.
 
 ## 2. Improve Kotel Harness
 
@@ -293,7 +317,7 @@ Open checks | exact next action, required hardware or permission
 
 > Run stage 10 of docs/ROADMAP.md only, against an explicitly identified candidate (T-464, T-515, T-502, T-338, T-446, T-495). Audit the change set, fix confirmed regressions and prepare the release report. Check release authorization before publication. Leave Plastic VCS last.
 
-**Start here.** Use the [previous audit](reports/2026-12-17-t518-release-audit.md), [update procedure](UPDATES.md) and [published baseline](https://github.com/kolotiloff/kotel/releases/tag/v1.0.51). If launched independently, audit the chosen revision and name exactly which stage results are included, missing or deferred.
+**Start here.** Use the [previous audit](reports/2026-12-17-t518-release-audit.md), [update procedure](UPDATES.md) and [published baseline](https://github.com/kolotiloff/kotel/releases/tag/v1.0.52). If launched independently, audit the chosen revision and name exactly which stage results are included, missing or deferred.
 
 **T-538.** [Candidate review through 6647dc64](reports/2026-12-21-t538-audit.md) records the release boundary and scores. The [candidate audit](reports/2026-12-22-t461-candidate-audit.md) covers the later desktop and standalone changes. Reconcile the final revision and pending checks before closing this stage.
 
