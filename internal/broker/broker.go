@@ -828,6 +828,7 @@ func (b *Broker) Handler() http.Handler {
 	mux.HandleFunc("/v1/pair/finish", b.handlePairFinish)
 	mux.HandleFunc("/v1/team", b.teamHTTP)
 	mux.HandleFunc(networkTeamPath, b.networkTeamHTTP)
+	mux.HandleFunc(networkChatPath, b.networkChatHTTP)
 	mux.HandleFunc(networkManagePath, b.handleNetworkManage)
 	mux.HandleFunc(networkTransferPath, b.handleNetworkTransfer)
 	mux.HandleFunc("/v1/presence", b.handlePresence)

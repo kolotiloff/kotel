@@ -110,18 +110,21 @@ func (f TeamFrame) Valid() bool {
 }
 
 type TeamCall struct {
-	Host    *teamHost  `json:"host,omitempty"`
-	MoveID  string     `json:"move_id,omitempty"`
-	Version int        `json:"version"`
-	Action  string     `json:"action"`
-	KeyHash string     `json:"key_hash,omitempty"`
-	Offer   TeamOffer  `json:"offer,omitempty"`
-	To      string     `json:"to,omitempty"`
-	OpID    string     `json:"op_id,omitempty"`
-	After   int64      `json:"after,omitempty"`
-	Frame   *TeamFrame `json:"frame,omitempty"`
+	Chat    *ChatRequest `json:"chat,omitempty"`
+	Device  string       `json:"device,omitempty"`
+	Host    *teamHost    `json:"host,omitempty"`
+	MoveID  string       `json:"move_id,omitempty"`
+	Version int          `json:"version"`
+	Action  string       `json:"action"`
+	KeyHash string       `json:"key_hash,omitempty"`
+	Offer   TeamOffer    `json:"offer,omitempty"`
+	To      string       `json:"to,omitempty"`
+	OpID    string       `json:"op_id,omitempty"`
+	After   int64        `json:"after,omitempty"`
+	Frame   *TeamFrame   `json:"frame,omitempty"`
 }
 type TeamReply struct {
+	Chat     *ChatView     `json:"chat,omitempty"`
 	Move     *teamMove     `json:"move,omitempty"`
 	Install  bool          `json:"install,omitempty"`
 	Page     *transferPage `json:"page,omitempty"`
@@ -169,7 +172,11 @@ func parseTeamLink(link string) (TeamConnection, error) {
 	return c, nil
 }
 func (b *Broker) initTeam() error {
-	_, err := b.db.Exec(`CREATE TABLE IF NOT EXISTS team_members(id TEXT PRIMARY KEY,key_hash TEXT UNIQUE NOT NULL,offer TEXT NOT NULL DEFAULT '{}',seen INTEGER NOT NULL DEFAULT 0,revoked INTEGER NOT NULL DEFAULT 0);
+	_, err := b.db.Exec(`CREATE TABLE IF NOT EXISTS chat_posts(seq INTEGER PRIMARY KEY, room TEXT NOT NULL,author TEXT NOT NULL, name TEXT NOT NULL,op TEXT NOT NULL, audience TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, UNIQUE(author,op));
+ CREATE TABLE IF NOT EXISTS chat_refs(seq INTEGER PRIMARY KEY,mention TEXT NOT NULL,label TEXT NOT NULL,reply_to INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS chat_images(seq INTEGER PRIMARY KEY,n INTEGER NOT NULL,data BLOB NOT NULL);
+ CREATE INDEX IF NOT EXISTS chat_history ON chat_posts(room,seq);
+ CREATE TABLE IF NOT EXISTS team_members(id TEXT PRIMARY KEY,key_hash TEXT UNIQUE NOT NULL,offer TEXT NOT NULL DEFAULT '{}',seen INTEGER NOT NULL DEFAULT 0,revoked INTEGER NOT NULL DEFAULT 0);
  CREATE TABLE IF NOT EXISTS team_mail(seq INTEGER PRIMARY KEY,src TEXT NOT NULL,dst TEXT NOT NULL,op TEXT NOT NULL,task TEXT NOT NULL,kind TEXT NOT NULL,digest TEXT NOT NULL,body TEXT,UNIQUE(src,op));
  CREATE TABLE IF NOT EXISTS team_hosts(member TEXT PRIMARY KEY, host TEXT NOT NULL, ready INTEGER NOT NULL DEFAULT 0);
  CREATE TABLE IF NOT EXISTS team_installed(move TEXT PRIMARY KEY, key_hash TEXT NOT NULL);
@@ -247,6 +254,9 @@ func teamExchange(tx *sql.Tx, key string, q TeamCall, now int64) (out TeamReply,
 		return
 	}
 	if q.Action == "leave" {
+		if e := chatLeave(tx, teamID(hash(key))); e != nil {
+			return out, e
+		}
 		result, e := tx.Exec("UPDATE team_members SET revoked=1 WHERE key_hash=?", hash(key))
 		if e != nil {
 			return out, e
@@ -260,6 +270,16 @@ func teamExchange(tx *sql.Tx, key string, q TeamCall, now int64) (out TeamReply,
 	var from string
 	if err = tx.QueryRow("SELECT id FROM team_members WHERE key_hash=? AND revoked=0", hash(key)).Scan(&from); err != nil {
 		return
+	}
+	if q.Action == "chat" {
+		if q.Chat == nil || !hexKey.MatchString(q.Device) || q.Frame != nil {
+			return out, errTeam
+		}
+		out.Chat, err = exchangeChat(tx, from, q.Device, *q.Chat, now)
+		return
+	}
+	if q.Chat != nil || q.Device != "" {
+		return out, errTeam
 	}
 	switch q.Action {
 	case "sync":

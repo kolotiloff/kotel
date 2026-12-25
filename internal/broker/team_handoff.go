@@ -11,13 +11,19 @@ import (
 	"time"
 )
 
-type teamHost struct{ Address, BrokerID, Fingerprint string }
+type teamHost struct {
+	References                     bool `json:"references,omitempty"`
+	Pictures                       bool `json:"pictures,omitempty"`
+	Address, BrokerID, Fingerprint string
+	Chat                           bool `json:"chat,omitempty"`
+}
 
 func (h teamHost) valid() bool {
 	return validAddress(h.Address) == nil && brokerID.MatchString(h.BrokerID) && hexKey.MatchString(h.Fingerprint)
 }
 
 type teamMove struct {
+	Chat                              bool `json:"chat,omitempty"`
 	ID, Owner, Successor, ReceiptHash string
 	Host                              teamHost
 }
@@ -35,8 +41,11 @@ type transferMail struct {
 	Body                             *string
 }
 type transferPage struct {
-	Members []transferMember
-	Mail    []transferMail
+	MoreChat bool           `json:",omitempty"`
+	Book     *chatBook      `json:",omitempty"`
+	Posts    []chatTransfer `json:",omitempty"`
+	Members  []transferMember
+	Mail     []transferMail
 }
 
 func saveTeamValue(tx *sql.Tx, key string, v any) error {
@@ -53,7 +62,7 @@ func initializeGateway(tx *sql.Tx, name, secret string) error {
 	if _, err := tx.Exec("INSERT INTO meta(key,value) VALUES('team_name',?),('team_invite_hash',?)", name, hash(secret)); err != nil {
 		return err
 	}
-	_, err := tx.Exec("DELETE FROM team_hosts; DELETE FROM team_mail; DELETE FROM team_members")
+	_, err := tx.Exec("DELETE FROM chat_refs; DELETE FROM chat_images; DELETE FROM chat_posts; DELETE FROM meta WHERE key='chat_book'; DELETE FROM team_hosts; DELETE FROM team_mail; DELETE FROM team_members")
 	return err
 }
 
@@ -63,7 +72,7 @@ func forgetTeam(tx *sql.Tx) error {
 }
 
 func closeGateway(tx *sql.Tx) error {
-	_, err := tx.Exec(`DELETE FROM team_hosts; DELETE FROM team_members; DELETE FROM team_mail;
+	_, err := tx.Exec(`DELETE FROM chat_refs; DELETE FROM chat_images; DELETE FROM chat_posts; DELETE FROM meta WHERE key='chat_book'; DELETE FROM team_hosts; DELETE FROM team_members; DELETE FROM team_mail;
  DELETE FROM meta WHERE key IN ('team_name','team_invite_hash','team_move')`)
 	if err != nil {
 		return err
@@ -113,6 +122,11 @@ func transferExchange(tx *sql.Tx, key string, q TeamCall) (bool, TeamReply, erro
 			return true, out, errTeam
 		}
 		_, err = tx.Exec("INSERT INTO team_hosts(member,host,ready) VALUES(?,'{}',1) ON CONFLICT(member) DO UPDATE SET ready=1", id)
+	case "chat-page":
+		if !m.Chat || id != m.Successor || !ready || q.After < 0 {
+			return true, out, errTeam
+		}
+		out.Page, err = readChatPage(tx, m.Owner, q.After)
 	case "transfer-page":
 		if id != m.Successor || !ready || q.After < 0 {
 			return true, out, errTeam
@@ -239,7 +253,15 @@ func beginHandoff(ctx context.Context, tx *sql.Tx, c TeamConnection) error {
 		return err
 	}
 	rows.Close()
+	var chat, pictures, refs bool
+	if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM meta WHERE key='chat_book'), EXISTS(SELECT 1 FROM chat_images), EXISTS(SELECT 1 FROM chat_refs)").Scan(&chat, &pictures, &refs); err != nil {
+		return err
+	}
 	for _, m := range choices {
+		if chat && !m.Host.Chat || pictures && !m.Host.Pictures || refs && !m.Host.References {
+			continue
+		}
+		m.Chat = chat
 		if identify(ctx, pinnedClient(m.Host.Fingerprint), m.Host.Address, m.Host.BrokerID) != nil {
 			continue
 		}
@@ -297,7 +319,7 @@ func (s *Service) TeamSync(ctx context.Context, c TeamConnection, q TeamCall) (r
 	s.mu.Lock()
 	b := s.broker
 	if b != nil {
-		q.Host = &teamHost{BrokerID: b.id, Fingerprint: b.fingerprint}
+		q.Host = &teamHost{BrokerID: b.id, Fingerprint: b.fingerprint, Chat: true, Pictures: true, References: true}
 		if addresses := s.addressesLocked(); len(addresses) > 0 {
 			q.Host.Address = addresses[0]
 		}
@@ -329,6 +351,18 @@ func (s *Service) TeamSync(ctx context.Context, c TeamConnection, q TeamCall) (r
 	if errors.Is(err, errTeamFormat) && q.Offer.Version != "" {
 		// Gateways with the earlier offer format reject unknown fields before applying the sync.
 		q.Offer.Version = ""
+		reply, err = c.Call(ctx, q)
+	}
+	if errors.Is(err, errTeamFormat) && q.Host != nil && q.Host.References {
+		q.Host.References = false
+		reply, err = c.Call(ctx, q)
+	}
+	if errors.Is(err, errTeamFormat) && q.Host != nil && q.Host.Pictures {
+		q.Host.Pictures = false
+		reply, err = c.Call(ctx, q)
+	}
+	if errors.Is(err, errTeamFormat) && q.Host != nil && q.Host.Chat {
+		q.Host.Chat = false
 		reply, err = c.Call(ctx, q)
 	}
 	if errors.Is(err, errTeamFormat) && len(q.Offer.Projects) > 0 {
@@ -377,7 +411,7 @@ func applyHandoff(ctx context.Context, tx *sql.Tx, b *Broker, c TeamConnection, 
 		return err
 	}
 	next := c
-	next.Ready = &teamReady{Old: teamHost{c.Address, c.BrokerID, c.Fingerprint}, ID: m.ID}
+	next.Ready = &teamReady{Old: teamHost{Address: c.Address, BrokerID: c.BrokerID, Fingerprint: c.Fingerprint}, ID: m.ID}
 	next.StableRoute = c.Route()
 	next.Address, next.BrokerID, next.Fingerprint = m.Host.Address, m.Host.BrokerID, m.Host.Fingerprint
 	if m.Successor == c.ID() {
@@ -425,6 +459,11 @@ func applyHandoff(ctx context.Context, tx *sql.Tx, b *Broker, c TeamConnection, 
 		}
 		if !enrolled {
 			return errTeam
+		}
+		if m.Chat {
+			if err := importChat(ctx, tx, c, m); err != nil {
+				return err
+			}
 		}
 		next.Owner = true
 		next.Ready = nil

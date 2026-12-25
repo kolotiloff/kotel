@@ -167,3 +167,73 @@ func TestNativeLookupBeforeToolResult(t *testing.T) {
 		})
 	}
 }
+
+func TestNativeUnattendedCommands(t *testing.T) {
+	for _, tc := range []struct {
+		command, stdin string
+		want           time.Duration
+	}{
+		{"cm undo README && cm update", "", 5 * time.Minute},
+		{"export PATH=/bin\ncm log -l 5 || cm find changeset", "", 5 * time.Minute},
+		{"python -c \"subprocess.run(['cm', 'diff', f])\"", "", time.Minute},
+		{"python -", "subprocess.check_output([\n\"cm.exe\",\n\"diff\", name])", time.Minute},
+		{"python -", "subprocess.run(['scm', 'diff', name])", time.Hour},
+		{"echo cm log && build", "", time.Hour},
+		{"build", "cm diff documentation", time.Hour},
+		{"python -B -", "subprocess.run(['cm', 'update'])", 5 * time.Minute},
+		{"cm cat foo", "", time.Hour},
+		{"build", "", time.Hour},
+	} {
+		in := commandInput{Command: tc.command, Stdin: tc.stdin}
+		if got := in.workspaceTimeout(NativeCommandLimit, true); got != tc.want {
+			t.Errorf("%s: got %s want %s", tc.command, got, tc.want)
+		}
+		if got := in.workspaceTimeout(10*time.Second, true); got != 10*time.Second {
+			t.Error("raised a tighter limit")
+		}
+		in.TimeoutSeconds = 3600
+		if got := in.workspaceTimeout(time.Hour, true); got != time.Hour {
+			t.Error("changed an explicit timeout")
+		}
+	}
+	if got := (commandInput{Command: "cm update"}).workspaceTimeout(time.Hour, false); got != time.Hour {
+		t.Error("changed a local command")
+	}
+}
+
+func TestNativeCommandTimeoutThenRefusal(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX fixture")
+	}
+	var launches, uploads atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var q NativeExchange
+		if err := json.NewDecoder(r.Body).Decode(&q); err != nil {
+			t.Error(err)
+			return
+		}
+		switch {
+		case q.Stop:
+			fmt.Fprint(w, "{}")
+		case q.Sequence == 1 && q.Brief != "":
+			launches.Add(1)
+			json.NewEncoder(w).Encode(NativeReply{Sequence: 1, Call: &ToolCall{ID: "first", Type: "function", Function: ToolFunction{Name: "run_command", Arguments: `{"command":"sleep 10","timeout_seconds":1}`}}})
+		case q.Sequence == 2 && q.ResultID == "first" && q.Failed && strings.Contains(q.Output, "timed out"):
+			uploads.Add(1)
+			http.Error(w, "private details", 403)
+		default:
+			t.Error("unexpected request")
+			w.WriteHeader(400)
+		}
+	}))
+	defer srv.Close()
+	j, err := OpenJournal(filepath.Join(t.TempDir(), "test.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := RunOptions{InitialUser: "task", FullAccess: true, Workspace: t.TempDir(), Snapshot: TaskSnapshot{Endpoint: EndpointConfig{BaseURL: srv.URL, APIKey: "private"}}}
+	_, err = runNativeWorkspace(t.Context(), opts, j, nil, "test", "model", func(Event) {})
+	if err == nil || !strings.Contains(err.Error(), "команды (1 с)") || !strings.Contains(err.Error(), "HTTP 403") || strings.Contains(err.Error(), "private") || launches.Load() != 1 || uploads.Load() != 1 {
+		t.Fatal(err, launches.Load(), uploads.Load())
+	}
+}

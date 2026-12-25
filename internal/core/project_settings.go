@@ -137,6 +137,12 @@ func (s *Store) RemoveProject(name string) error {
 		if _, err := tx.Exec(`DELETE FROM project_folders WHERE project=?`, name); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(`DELETE FROM meta WHERE key IN (?,?)`, chatProjectPrefix+name, chatBindingPrefix+name); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`DELETE FROM coordinator_chats WHERE project=?`, name); err != nil {
+			return err
+		}
 		_, err := tx.Exec(`DELETE FROM coordinator_connections WHERE project=?`, name)
 		return err
 	})

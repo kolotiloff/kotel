@@ -1,0 +1,181 @@
+package supervisor
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/kolotiloff/agent-messenger/internal/broker"
+	"github.com/kolotiloff/agent-messenger/internal/core"
+)
+
+// A shared project is selected by its opaque local key. Never infer the
+// mapping from a title, a checkout path or another device's active session.
+func (s *Supervisor) syncChatProjects(ctx context.Context, v *broker.ChatView) (bool, error) {
+	projects, err := s.store.ChatProjects()
+	if err != nil {
+		return false, err
+	}
+	changed := false
+	for _, room := range v.Rooms {
+		if room.Board == nil || room.Invited {
+			continue
+		}
+		call := func(action, key, link string) error {
+			res, e := s.server.TeamChat(ctx, broker.ChatRequest{Scope: v.Scope, Self: v.Self, Room: room.ID, Action: action, Op: key, Link: link})
+			if e != nil {
+				return e
+			}
+			if res.State != "active" {
+				return core.ErrRejected
+			}
+			changed = true
+			return nil
+		}
+		var local *core.ChatProject
+		for i := range projects {
+			p := &projects[i]
+			if room.ProjectKey == p.Key {
+				local = p
+				break
+			}
+			// Upgrade an explicitly bound room from the earlier desktop preview.
+			r := p.Route
+			if room.ProjectKey == "" && room.Board.Bound && r.Scope == v.Scope && r.Self == v.Self && r.Room == room.ID {
+				if err := call("map_project", p.Key, ""); err != nil {
+					return changed, err
+				}
+				local = p
+				break
+			}
+		}
+		if local == nil {
+			var orphan string
+			if !room.Origin {
+				orphan = room.ProjectKey
+			}
+			if room.Board.Bound || orphan != "" {
+				if err := call("unbind", orphan, ""); err != nil {
+					return changed, err
+				}
+			}
+			continue
+		}
+		prior := local.Route
+		if prior.Scope == v.Scope && prior.Self == v.Self && prior.Room == room.ID && prior.Session == local.Session && prior.Verifier != "" && room.Board.Bound == (local.Session != "") {
+			continue
+		}
+		// Keep the address and read cursor on the gateway. Rotate the verifier
+		// on takeover so a previous session cannot continue using its route.
+		var token [32]byte
+		rand.Read(token[:])
+		next := core.ProjectChatRoute{Scope: v.Scope, Self: v.Self, Room: room.ID, Key: local.Key, Session: local.Session, Verifier: hex.EncodeToString(token[:])}
+		if local.Session != "" {
+			if err := call("bind", local.Key, next.Verifier); err != nil {
+				return changed, err
+			}
+		} else if room.Board.Bound {
+			if err := call("unbind", "", ""); err != nil {
+				return changed, err
+			}
+		}
+		if err := s.store.SetProjectChatRoute(local.Local, next); err != nil {
+			return changed, err
+		}
+	}
+	return changed, nil
+}
+
+// ProjectConversation is only exposed by the project coordinator control route.
+// The model cannot select a project, identity, team or device in tool arguments.
+func (s *Supervisor) ProjectConversation(ctx context.Context, project, session string, payload json.RawMessage) (any, error) {
+	var a core.CoordinationRequest
+	route, ok := s.store.ProjectChatRoute(project, session)
+	if !ok || s.server == nil || json.Unmarshal(payload, &a) != nil {
+		return nil, errors.New("This session is not the current coordinator of a mapped team project.")
+	}
+	if route.Session != session {
+		// The first wait or tool call after takeover works even with no window open.
+		if _, e := s.TeamChat(ctx, json.RawMessage(`{"action":"state"}`)); e != nil {
+			return nil, e
+		}
+		route, ok = s.store.ProjectChatRoute(project, session)
+		if !ok || route.Session != session {
+			return nil, core.ErrRejected
+		}
+	}
+	q := broker.ChatRequest{Action: "agent_" + a.Action, Scope: route.Scope, Self: route.Self, Room: "c:" + route.Room, Link: route.Verifier}
+	switch a.Action {
+	case "send":
+		if len(a.Op) > 128 || strings.TrimSpace(a.Op) == "" || strings.TrimSpace(a.Text) == "" || a.Reply < 0 {
+			return nil, core.ErrRejected
+		}
+		digest := sha256.Sum256([]byte(q.Room + "/" + a.Op))
+		q.Op = hex.EncodeToString(digest[:16])
+		q.Audience, q.Text, q.ReplyTo = a.Audience, a.Text, a.Reply
+		if len(q.Text) > 4096 {
+			return nil, core.ErrRejected
+		}
+	case "images":
+		if a.Seq <= 0 {
+			return nil, core.ErrRejected
+		}
+		q.Seq = a.Seq
+	case "inbox", "status":
+	case "history":
+		q.Before = a.Before
+	case "read":
+		if a.Read <= 0 {
+			return nil, core.ErrRejected
+		}
+		q.Read = a.Read
+	default:
+		return nil, core.ErrRejected
+	}
+	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+	defer cancel()
+	v, e := s.server.TeamChat(ctx, q)
+	if e != nil {
+		return nil, errors.New("Coordinator chat unavailable. Check history before resending.")
+	}
+	if v.State != "active" {
+		return nil, errors.New("Coordinator chat rejected. Check the current project, audience and operation ID.")
+	}
+	if current, ok := s.store.ProjectChatRoute(project, session); !ok || current != route {
+		return nil, core.ErrRejected
+	}
+	if a.Action == "images" {
+		return map[string]any{"images": v.Images}, nil
+	}
+	if a.Action == "send" {
+		return map[string]any{"recorded": v.Recorded}, nil
+	}
+	if len(v.Rooms) != 1 || v.Rooms[0].ID != q.Room {
+		return nil, core.ErrRejected
+	}
+	room := v.Rooms[0]
+	if a.Action == "status" {
+		var seq int64
+		if room.Latest != nil {
+			seq = room.Latest.Seq
+		}
+		return map[string]any{"unread": room.Unread, "latest": seq}, nil
+	}
+	// Only the coordinator room uses role labels. They grant no authority.
+	for i, p := range v.People {
+		if !strings.HasPrefix(p.ID, "c:") {
+			v.People[i].Name = "Администратор сети «" + p.Name + "»"
+		}
+	}
+	for i, p := range v.Posts {
+		if !strings.HasPrefix(p.Author, "c:") {
+			v.Posts[i].Name = "Администратор сети «" + p.Name + "»"
+		}
+	}
+	return map[string]any{"self": v.Self, "people": v.People, "audience": room.Audience, "unread": room.Unread, "through": room.Read, "messages": v.Posts, "more": v.More}, nil
+}

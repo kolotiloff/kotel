@@ -1,8 +1,13 @@
 package supervisor
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"image"
+	"image/jpeg"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -42,6 +47,7 @@ assert 'inspect' in call('read_task')['content'][0]['text']
 assert 'run_command' not in [t['name'] for t in rpc('tools/list')['tools']]
 assert call('run_command',command='true')['isError']
 assert 'original' in call('read_file',path='source.txt')['content'][0]['text']
+# paired image checks
 assert not call('write_file',path='answer.txt',content='done')['isError']
 assert not os.path.exists('answer.txt')
 if 'PROVIDER'=='antigravity':
@@ -80,7 +86,26 @@ func testNativePaired(t *testing.T, provider string, reverse bool) {
 			t.Fatal(err)
 		}
 	}
-	model := fixtureWorkspaceHost(t, b, provider, strings.ReplaceAll(nativeScript, "PROVIDER", provider))
+	script := nativeScript
+	steps := 2
+	if provider == "antigravity" {
+		steps += 4
+		script = strings.Replace(script, "# paired image checks", `import base64
+assert 'WebP' in next(t for t in rpc('tools/list')['tools'] if t['name']=='read_file')['description']
+pic = call('read_file',path='icon.PNG')
+assert not pic['isError'] and len(pic['content'])==1
+block, = pic['content']
+assert set(block)=={'type','mimeType','data'} and block['type']=='image' and block['mimeType']=='image/png'
+raw = base64.b64decode(block['data'], validate=True)
+assert raw.startswith(b'\x89PNG\r\n\x1a\n') and raw[-8:-4]==b'IEND'
+for path, mime, magic in [('photo.jpeg','image/jpeg',b'\xff\xd8'),('icon.webp','image/webp',b'RIFF')]:
+    reply = call('read_file',path=path)
+    image, = reply['content']
+    assert not reply['isError'] and image['type']=='image' and image['mimeType']==mime
+    assert base64.b64decode(image['data'], validate=True).startswith(magic)
+assert call('read_file',path='../outside.png')['isError']`, 1)
+	}
+	model := fixtureWorkspaceHost(t, b, provider, strings.ReplaceAll(script, "PROVIDER", provider))
 	must(a.store.RemoveComputerAgent("codex"))
 	must(b.store.SetShareWorkspaceAgent(provider, true))
 	b.server.ReportPresence(ctx)
@@ -108,13 +133,30 @@ func testNativePaired(t *testing.T, provider string, reverse bool) {
 	dir := filepath.Join(a.root, "game")
 	must(os.MkdirAll(dir, 0700))
 	must(os.WriteFile(filepath.Join(dir, "source.txt"), []byte("original"), 0600))
+	if provider == "antigravity" {
+		var pic bytes.Buffer
+		must(png.Encode(&pic, image.NewRGBA(image.Rect(0, 0, 16, 16))))
+		must(os.WriteFile(filepath.Join(dir, "icon.PNG"), pic.Bytes(), 0600))
+		must(os.WriteFile(filepath.Join(dir, "..", "outside.png"), pic.Bytes(), 0600))
+		pic.Reset()
+		must(jpeg.Encode(&pic, image.NewRGBA(image.Rect(0, 0, 40, 30)), nil))
+		must(os.WriteFile(filepath.Join(dir, "photo.jpeg"), pic.Bytes(), 0600))
+		webp, err := base64.StdEncoding.DecodeString("UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA")
+		must(err)
+		must(os.WriteFile(filepath.Join(dir, "icon.webp"), webp, 0600))
+	}
 	opts := localagent.RunOptions{Snapshot: snap, Workspace: dir, OwnerChat: true, InitialUser: "inspect", JournalPath: filepath.Join(a.root, "native.jsonl")}
 	result, err := localagent.Run(ctx, opts)
 	must(err)
 	data, err := os.ReadFile(filepath.Join(dir, "answer.txt"))
 	must(err)
-	if !result.Completed || result.FinalText != "official agent done" || result.Steps != 2 || string(data) != "done" {
+	if !result.Completed || result.FinalText != "official agent done" || result.Steps != steps || string(data) != "done" {
 		t.Fatal(result)
+	}
+	journal, err := os.ReadFile(opts.JournalPath)
+	must(err)
+	if bytes.Contains(journal, []byte("iVBORw0KGgo")) {
+		t.Fatal("image persisted in journal")
 	}
 	must(b.store.SetShareWorkspaceAgent(provider, false))
 	opts.JournalPath = filepath.Join(a.root, "revoked.jsonl")

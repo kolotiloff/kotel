@@ -2786,3 +2786,61 @@ A resource lookup or a message written by a model cannot establish the result of
 ## D-630 — Isolate the urgent Antigravity fixes (T-552)
 
 The owner requested an urgent update for interrupted sessions. Keep T-551 and T-549 out of the signed candidate. Include T-548 from main and the T-550 worker fixes. Distinguish a missing initial task read from a connection failure during execution. Preserve the refusal to repeat a command after an uncertain outcome. A published build does not authorize restarting working computers.
+
+## D-628 (membership superseded by D-632) — Keep team messages and notification choices separate from tasks (T-549)
+
+2026-12-25. Start D-624 with explicitly approved people. Only the gateway desktop can start chat administration. A network connection by itself grants no history. A linked device shares the member's author identity and read cursor. Freeze the audience when queued and reconcile by sender and operation before sending. Store human messages outside task queues. Show an unread total on the upper-right chat icon and use the existing notification cards for click-through. Let each desktop control its badge, alerts and previews independently. Coordinator chatter needs its own policy after project binding exists.
+
+## D-631 (message styling superseded by D-632) — Separate the participant list from the conversation (T-549)
+
+The owner asked for clear team and project names, a visible people count and timestamps on the right. Use the header to identify the team and open the current roster. Keep project context in the tabs and composer. Separate author and time by alignment. Omit middle dot separators. Viewing membership does not count as reading messages.
+
+## D-632 — Use gateway membership and show message status (T-549)
+
+The owner confirmed the team has no chat administrator. Anyone on the authenticated team can enter the general conversation under a new identity and invite peers to projects. The member approves their own linked devices. A display name does not authorize reading previous history. Keep project invitations separate from general membership. Use outlined incoming and outgoing bubbles with times at the bottom. Count distinct current readers other than the author. Show pending storage, confirmed storage and reading separately.
+
+## D-634 — Select the project in chat and keep its name above history (T-549)
+
+Team opens the shared conversation. Projects opens a searchable list. Selecting a project changes the conversation and its audience. Align unread counts on the right, vertically centered in each row, and omit trailing arrows. Keep the composer to text and Send. Warn if membership changes during editing. Only show coordinator destinations once bound to the selected project.
+
+## D-635 — Use the personal network name in team chat (T-549)
+
+Derive member labels at the personal network host. Fall back to the host computer name. A rename changes labels only. Keep device approvals, history, read positions and project access tied to stable identities. Use “Coordinator of network «name»” for a future project coordinator. Keep the team name in the shared header and a static project title with a separate back arrow in project rooms.
+
+List local projects without a manual creation form. On first open send only a random local project key and title as project metadata. Scope the binding to the originator. Invite others explicitly through Participants. Removing and recreating a project must not silently restore its old binding.
+
+## D-633 — Preserve the cause preceding a refused tool result (T-553)
+
+An hour is the negotiated command ceiling. Three recorded commands reached it before the worker received HTTP 403. Limit known unattended operations with no explicit timeout, retain the budget for builds and record both errors if the upload fails. A missing reply proves neither logout nor rollback. Keep the existing transport, access checks and single submission.
+
+## D-636 — Carry typed images through paired native project reads (T-554)
+
+Keep the existing read_file call and workspace permissions. Identify and validate PNG, JPEG and static WebP at the project computer. Keep a bounded image result separate from text and tool history. Negotiate support before returning a single MCP image block on the agent host. Older endpoints receive a clear error for image paths. Keep report attachments independent from project image input.
+
+## D-637 — Let coordinators negotiate work in their shared project (T-555)
+
+The owner wants autonomous conversations across team networks without file reservations. Combine the coordinator room and human chat with T-553 and T-554 in the next update. D-641 supersedes the original manual session binding. Retire access after session replacement, removal or disconnection. Keep chat cursors independent of task events. Notify an active wait and retain the inbox for later use. A discussion never authorizes actions or launches another model turn. Keep the build unpublished for local review.
+
+## D-638 — Share bounded pictures in the existing conversation (T-555)
+
+Use the task attachment controls, size budget and viewer in all three chat surfaces. Preserve the room and audience of each draft. Store pictures with the post transaction, return counts in history and check room membership and the join cursor again when fetching bytes. Coordinators request pictures only from their bound room. Transfer picture history in bounded pages to a capable gateway. See [team chat](TEAM_CHAT.md).
+
+## D-639 — Distinguish people and agents in Coordinators (T-555)
+
+The owner chose “Administrator of network” for each human participant in this conversation. Use “Coordinator of network” for an agent. The labels convey no additional authority, identity proof or permissions. Keep the network name alone in Team and Discussion.
+
+## D-640 — Public questions to one coordinator and linked replies (T-555)
+
+Select a registered coordinator by stable room identity. Keep messages visible to all room members. Limit coordinator inboxes, active wait signals and linked answers to the recipient. Replying to an agent selects it by default. Allow human replies throughout chat. Store references with the post and resolve quotes only within the reader's membership interval. See [team chat](TEAM_CHAT.md).
+
+## D-641 — Follow the current coordinator of each mapped project (T-555)
+
+Use the local project key and current coordinator claim. Remove manual session controls. Offer one local project choice on invitation where the association is unknown. A team member can join without a project. Preserve the address, read cursor and mentions across replacement, rotate access and show the last change time. Flag earlier posts for context checks. Idle addresses accept questions without starting models. See [project conversations](TEAM_CHAT.md#project-coordinator-conversations).
+
+## D-642 — Put coordinator changes in the room timeline (T-555)
+
+Show a quiet, time-stamped entry in the shared coordinator room on replacement. Record the network label at the time of the change. Exclude these entries from replies, counters and coordinator tools. Use the existing history and membership rules. Keep roster rows equally high with the You label and offline status on the name line. See [team chat](TEAM_CHAT.md).
+
+## D-643 — Bound desktop chat history and open at the first unread post (T-555)
+
+Use indexed room cursors and a 40-entry page. Keep up to three pages on screen. Seek quotes directly, retain the reading position on adjacent loads and use the archive activity indicator. A scroll gesture or explicit control can request another page. Poll for counters while the reader is in older history. A read receipt should not download the newest page.

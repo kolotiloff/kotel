@@ -296,6 +296,12 @@ func TestCoordinatorHandshakeAndTools(t *testing.T) {
 	for _, tool := range resp["result"].(map[string]any)["tools"].([]any) {
 		entry := tool.(map[string]any)
 		names = append(names, entry["name"].(string))
+		if entry["name"] == "coordinator_chat" {
+			props := entry["inputSchema"].(map[string]any)["properties"].(map[string]any)
+			if props["seq"] == nil || !slices.Contains(props["action"].(map[string]any)["enum"].([]any), any("images")) || props["project"] != nil || props["room"] != nil {
+				t.Fatal("coordinator pictures require a sequence in the bound room")
+			}
+		}
 		if entry["name"] == "continue_task" {
 			schema := entry["inputSchema"].(map[string]any)
 			props := schema["properties"].(map[string]any)
@@ -304,7 +310,7 @@ func TestCoordinatorHandshakeAndTools(t *testing.T) {
 			}
 		}
 	}
-	if strings.Join(names, ",") != "list_agents,agent_version,start_task,wait,tasks,answer,continue_task,archive_task,shared_task_cards,hide_task,note_task,task_images,task_output,task_messages,cancel,report_feedback,export_feedback,clear_feedback,update_messenger,cancel_messenger_update,rename_computer,network_invite,remove_computer,transfer_network_server,update_agent_cli,install_agent_cli,list_local_models,unload_local_model,load_local_model,set_local_model_access,copy_openai_key,install_harness,list_benchmarks,run_benchmark,benchmark_report,project_brief,save_project_context,search_task_archive,set_machine_state" {
+	if strings.Join(names, ",") != "coordinator_chat,list_agents,agent_version,start_task,wait,tasks,answer,continue_task,archive_task,shared_task_cards,hide_task,note_task,task_images,task_output,task_messages,cancel,report_feedback,export_feedback,clear_feedback,update_messenger,cancel_messenger_update,rename_computer,network_invite,remove_computer,transfer_network_server,update_agent_cli,install_agent_cli,list_local_models,unload_local_model,load_local_model,set_local_model_access,copy_openai_key,install_harness,list_benchmarks,run_benchmark,benchmark_report,project_brief,save_project_context,search_task_archive,set_machine_state" {
 		t.Fatalf("tools %v", names)
 	}
 	if text, ok := c.tool("copy_openai_key", map[string]any{"computer": "Test", "approve": true, "key": "fake-value"}, nil); ok || strings.Contains(text, "fake-value") {

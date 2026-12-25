@@ -838,7 +838,7 @@ window.kotelWindowReady=(async () => {
   }
   const noticePreference='messenger-notice-dismissal';
   let noticeMode=recall(noticePreference)||'automatic';
-  const {addNotice,progressNotice,updateNotice,placeNoticesLayer,protectDialogClose,noticeIcon,renderNotices,
+  const {addNotice,closeNotice,progressNotice,updateNotice,placeNoticesLayer,protectDialogClose,noticeIcon,renderNotices,
     updateNoticeTooltips,setWindowNotice,rescheduleNotices}=window.createWindowNotices({
     $,el,remember,paneHost,activityMark,updateProgressIcon,noticeDuration,
     getTab:()=>tab,getMode:()=>noticeMode,closeIcon:()=>svgIcon(closeIconPaths)
@@ -1571,7 +1571,7 @@ window.kotelWindowReady=(async () => {
       if(tab&&!tab.closest('.am-file-header')&&window.messengerFileContent(tab))return tab;
       const cell=target.closest('.am-pane-header')?.closest('.am-pane-cell');
       if(cell)return taskPanes.get(cell.dataset.taskPane)?.tab;
-      if(target.closest('.am-task-toolbar')&&!target.closest('.am-file-header,#list-toggle'))return window.messengerFileTab();
+      if(target.closest('.am-task-toolbar')&&!target.closest('.am-file-header,#list-toggle,#team-chat-open'))return window.messengerFileTab();
     };
     window.messengerFileSelection=(anchor,fileSelected)=>{
       const pane=[...taskPanes.values()].find(item=>item.tab===anchor);
@@ -1724,7 +1724,7 @@ window.kotelWindowReady=(async () => {
     layout.append(paneDropPreview);
     function dropEdge(event,file){
       if((!paneDragging&&!file)||draftOpen||expandedPane)return;
-      const onToolbar=event.target.closest('.am-task-toolbar')&&!event.target.closest('#list-toggle');
+      const onToolbar=event.target.closest('.am-task-toolbar')&&!event.target.closest('#list-toggle,#team-chat-open');
       const cell=event.target.closest('.am-pane-cell')||(onToolbar&&!paneActive?.cell.hidden?paneActive?.cell:null);
       const chat=cell||event.target.closest('.am-chat')||(onToolbar?layout.querySelector('.am-chat'):null);
       const id=cell?.dataset.taskPane||selectedTask;
@@ -4937,7 +4937,7 @@ window.kotelWindowReady=(async () => {
     for(const card of [...bar.children])if(!cards.has(card))card.remove();
     for(const card of cards)if(card.parentNode!==bar)bar.append(card);
   }
-  function composerAttachmentCard(input,item){
+  function composerAttachmentCard(input,item,onRemove){
     const card=el('div',undefined,'am-attachment');
     card.title=item.text||item.name;
     const file=item.files?.[0];
@@ -4948,6 +4948,7 @@ window.kotelWindowReady=(async () => {
     const info=el('div',undefined,'am-attachment-info');
     info.append(title,meta);
     const remove=iconButton(tr('Убрать вложение {name}').replace('{name}',()=>item.name),closeIconPaths,false,()=>{
+      if(onRemove){onRemove();return;}
       if(input.id==='answer-text'?replySending():draftSending)return;
       updateComposerAttachments(input,composerAttachments.get(input).filter(other=>other!==item));
       input.focus();input.dispatchEvent(new Event('input',{bubbles:true}));
@@ -9604,7 +9605,7 @@ window.kotelWindowReady=(async () => {
     if(tab==='models'&&!$('api-models-section').hidden)window.refreshAPIKeys?.();
     if(tab==='permissions')renderPermissions();
     if(tab==='datasets')window.showBenchmarkPacks?.();
-    $('screen-title').textContent={datasets:tr('Бенчмарки'),tasks:tr('Задачи'),settings:tr('Настройки программы'),agents:tr('Агенты'),models:tr('Модели'),harness:'Harness',voice:tr('Диктовка'),speech:tr('Озвучка'),notifications:tr('Уведомления'),project:tr('Проекты'),server:tr('Компьютеры'),permissions:tr('Разрешения'),stats:tr('Статистика')}[tab];startWindowWatch();
+    $('screen-title').textContent={datasets:tr('Бенчмарки'),tasks:tr('Задачи'),settings:tr('Настройки программы'),agents:tr('Агенты'),models:tr('Модели'),harness:'Harness',voice:tr('Диктовка'),speech:tr('Озвучка'),notifications:tr('Уведомления'),teamchat:tr('Чат'),project:tr('Проекты'),server:tr('Компьютеры'),permissions:tr('Разрешения'),stats:tr('Статистика')}[tab];startWindowWatch();
     if(tab==='settings')pollSleepSetting();
     if(tab==='voice')composerDictation?.refreshModels();
     if(tab==='speech')conversationAudio?.send('state');
@@ -10226,7 +10227,8 @@ window.kotelWindowReady=(async () => {
       };
     }
   }
-  for(const list of root.querySelectorAll('.am-segmented-tabs')){
+  for(const list of root.querySelectorAll('.am-segmented-tabs'))initSegmentedTabs(list);
+  function initSegmentedTabs(list){
     // Measure only on a switch, before the click handler changes selection.
     // The active button then owns the highlight through resizes and font changes.
     list.addEventListener('click',event=>{
@@ -11389,12 +11391,19 @@ window.kotelWindowReady=(async () => {
       // Let WebKit deliver File objects for photos, including large originals.
       const fileDrop=tab==='tasks'&&!dustSelected($(draftOpen?'task-draft-model':'answer-model'))&&!root.querySelector('dialog:modal')?
         [...root.querySelectorAll('.am-chat-body,.am-pane-chat')].filter(node=>node.offsetWidth&&getComputedStyle(node).visibility==='visible').map(node=>node.getBoundingClientRect()):[];
+      // The team drawer overlays task panes. Let WebKit handle files dropped there.
+      const drawer=$('team-chat');
+      if(drawer&&!drawer.hidden){
+        const edge=drawer.getBoundingClientRect().left;
+        for(const rect of fileDrop)rect.width=Math.max(0,Math.min(rect.right,edge)-rect.left);
+      }
       const message={zones:zones.map(box),holes:holes.map(box),fileDrop:fileDrop.map(box),fileDropDraft:draftOpen?draftAttachmentContext:null},text=JSON.stringify(message);
       if(text!==last){last=text;bridge.postMessage(message);}
     };
     const later=()=>{if(!queued){queued=true;requestAnimationFrame(send);}};
     new ResizeObserver(later).observe(document.documentElement);
     if(toolbar)new ResizeObserver(later).observe(toolbar);
+    if($('team-chat'))new ResizeObserver(later).observe($('team-chat'));
     const layout=$('task-layout');
     new MutationObserver(later).observe(layout,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','data-file-active','data-covered-by-file','data-pane-expanded']});
     new MutationObserver(later).observe($('task-draft'),{attributeFilter:['hidden']});
@@ -12014,6 +12023,7 @@ window.kotelWindowReady=(async () => {
       sections.append(button);
       views.append($(section+'-page'));
     }
+    if(!paneHost)window.initTeamChat?.({activityLoader,popMenu,composerAttachmentCard,composerAttachmentBytes,$,root,el,tr,actionCount,sizeComposer,initSegmentedTabs,iconButton,sections,views,show,recall,remember,postAPI,addNotice,closeNotice,askConfirm});
     sections.append(el('hr',undefined,'am-settings-nav-divider'));
     const sectionIcons=[
       ['project',svgIcon(['M4 6h5l2 2h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z'])],

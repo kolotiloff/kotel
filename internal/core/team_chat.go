@@ -1,0 +1,206 @@
+package core
+
+import (
+	"database/sql"
+	"encoding/json"
+	"slices"
+
+	"github.com/kolotiloff/agent-messenger/internal/broker"
+)
+
+// The machine outbox has no worker, project DB or task mailbox credentials.
+type ChatEnvelope struct {
+	Request broker.ChatRequest `json:"request"`
+	Problem string             `json:"problem,omitempty"`
+}
+
+const chatQueueKey = "team_chat_outbox_v1"
+
+func chatQueue(raw string) (items []ChatEnvelope, err error) {
+	if raw != "" {
+		err = json.Unmarshal([]byte(raw), &items)
+	}
+	return
+}
+func (s *Store) ChatOutbox() ([]ChatEnvelope, error) {
+	raw, e := metaValue(s.db, chatQueueKey)
+	if e != nil {
+		return nil, e
+	}
+	return chatQueue(raw)
+}
+func (s *Store) ChangeChatOutbox(q broker.ChatRequest, result string) error {
+	return s.tx(func(tx *sql.Tx) error {
+		raw, e := metaValue(tx, chatQueueKey)
+		if e != nil {
+			return e
+		}
+		items, e := chatQueue(raw)
+		if e != nil {
+			return e
+		}
+		idx := slices.IndexFunc(items, func(x ChatEnvelope) bool {
+			return x.Request.Op == q.Op && x.Request.Scope == q.Scope && x.Request.Self == q.Self
+		})
+		switch result {
+		case "queue":
+			if q.Action != "send" || !q.ValidPost() {
+				return ErrRejected
+			}
+			if idx >= 0 {
+				prev := items[idx].Request
+				if prev.Mention != q.Mention || prev.ReplyTo != q.ReplyTo || prev.Text != q.Text || prev.Audience != q.Audience || prev.Room != q.Room || !broker.EqualChatImages(prev.Images, q.Images) {
+					return ErrRejected
+				}
+				return nil
+			}
+			if len(items) >= 64 {
+				return ErrRejected
+			}
+			items = append(items, ChatEnvelope{Request: broker.ChatRequest{Action: "send", Self: q.Self, Scope: q.Scope, Room: q.Room, Audience: q.Audience, Op: q.Op, Text: q.Text, Images: q.Images, Mention: q.Mention, ReplyTo: q.ReplyTo}})
+		case "sent", "dismiss":
+			if idx < 0 {
+				return nil
+			}
+			if result == "dismiss" && items[idx].Problem == "" {
+				return ErrRejected
+			}
+			items = slices.Delete(items, idx, idx+1)
+		default:
+			if idx < 0 {
+				return nil
+			}
+			items[idx].Problem = result
+		}
+		data, e := json.Marshal(items)
+		if e != nil {
+			return e
+		}
+		return setMeta(tx, chatQueueKey, string(data))
+	})
+}
+
+// ChatProject is a desktop shortcut. The random key survives a title change.
+// Never use a matching name or checkout path as proof of shared membership.
+type ChatProject struct {
+	Local   string           `json:"-"`
+	Session string           `json:"-"`
+	Route   ProjectChatRoute `json:"-"`
+	Key     string           `json:"key"`
+	Name    string           `json:"name"`
+}
+
+const chatProjectPrefix = "team_chat_project:"
+
+func (s *Store) ChatProjects() ([]ChatProject, error) {
+	computer, err := s.ComputerID()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.Query(`SELECT p.name,COALESCE(NULLIF(p.title,''),p.name),COALESCE(m.value,''),COALESCE(c.chat,''),coalesce(b.value,'')
+ FROM projects p JOIN project_folders f ON f.project=p.name AND f.computer=?
+ LEFT JOIN coordinator_chats c ON c.project=p.name
+ LEFT JOIN meta b ON b.key=?||p.name LEFT JOIN meta m ON m.key=?||p.name WHERE p.removed_at IS NULL AND f.folder<>'' ORDER BY p.created_at,p.name`, computer, chatBindingPrefix, chatProjectPrefix)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var projects []ChatProject
+	missing := map[int]string{}
+	for rows.Next() {
+		var name, route string
+		var project ChatProject
+		if err := rows.Scan(&name, &project.Name, &project.Key, &project.Session, &route); err != nil {
+			return nil, err
+		}
+		project.Local = name
+		if route != "" && json.Unmarshal([]byte(route), &project.Route) != nil {
+			return nil, ErrRejected
+		}
+		if project.Route.Key != project.Key {
+			project.Route = ProjectChatRoute{}
+		}
+		if project.Key == "" {
+			missing[len(projects)] = name
+		}
+		projects = append(projects, project)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(missing) == 0 {
+		return projects, nil
+	}
+	err = s.tx(func(tx *sql.Tx) error {
+		for i, name := range missing {
+			id, e := newID()
+			if e != nil {
+				return e
+			}
+			if _, e = tx.Exec(`INSERT OR IGNORE INTO meta(key,value) SELECT ?,? FROM projects WHERE name=? AND removed_at IS NULL`, chatProjectPrefix+name, id, name); e != nil {
+				return e
+			}
+			projects[i].Key, e = metaValue(tx, chatProjectPrefix+name)
+			if e != nil {
+				return e
+			}
+			if projects[i].Key == "" {
+				return ErrRejected
+			}
+		}
+		return nil
+	})
+	return projects, err
+}
+
+const chatBindingPrefix = "team_chat_binding:"
+
+// The route never leaves this computer. Only a random verifier is shared
+// with the gateway. Session identifies the last advertised coordinator.
+// An empty session keeps the project mapping ready for its first coordinator.
+type ProjectChatRoute struct {
+	Scope, Self, Room, Key, Session, Verifier string
+}
+
+func (s *Store) SetProjectChatRoute(project string, r ProjectChatRoute) error {
+	return s.tx(func(tx *sql.Tx) error {
+		if r.Key == "" {
+			_, err := tx.Exec("DELETE FROM meta WHERE key=?", chatBindingPrefix+project)
+			return err
+		}
+		var ok bool
+		if e := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM meta m WHERE m.key=? AND m.value=? AND COALESCE((SELECT chat FROM coordinator_chats WHERE project=?),'')=?)", chatProjectPrefix+project, r.Key, project, r.Session).Scan(&ok); e != nil {
+			return e
+		}
+		if !ok {
+			return ErrRejected
+		}
+		data, e := json.Marshal(r)
+		if e != nil {
+			return e
+		}
+		return setMeta(tx, chatBindingPrefix+project, string(data))
+	})
+}
+func (s *Store) ProjectChatRoute(project, session string) (r ProjectChatRoute, ok bool) {
+	if session == "" {
+		return r, false
+	}
+	var raw, key string
+	e := s.db.QueryRow("SELECT b.value,k.value FROM coordinator_chats c JOIN meta b ON b.key=? JOIN meta k ON k.key=? WHERE c.project=? AND c.chat=?", chatBindingPrefix+project, chatProjectPrefix+project, project, session).Scan(&raw, &key)
+	// Only the current owner can discover a route. The supervisor must
+	// rotate its verifier before serving a different session.
+	ok = e == nil && json.Unmarshal([]byte(raw), &r) == nil && key == r.Key && r.Verifier != ""
+	return
+}
+
+type CoordinationRequest struct {
+	Seq      int64  `json:"seq,omitempty"`
+	Action   string `json:"action"`
+	Op       string `json:"op_id,omitempty"`
+	Text     string `json:"text,omitempty"`
+	Audience string `json:"audience,omitempty"`
+	Before   int64  `json:"before,omitempty"`
+	Read     int64  `json:"through,omitempty"`
+	Reply    int64  `json:"reply_to,omitempty"`
+}

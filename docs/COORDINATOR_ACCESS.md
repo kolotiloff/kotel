@@ -10,7 +10,8 @@ Related tasks: T-449, T-450, T-451, T-452, T-453, T-462.
 - `list_agents` — list this project's computers (local, My Network, eligible Team executors), project folder, agent models, running/waiting counts, usage limits, and Kotel versions.
 - `agent_version` — check the installed CLI version of a registered agent on this computer or another online computer in My Network.
 - `tasks` — list open or historical tasks for this project with cursor and version.
-- `wait` — wait for project task events after a cursor.
+- `wait` — wait for project task events after a cursor. An active linked coordinator can also receive a separate unread conversation signal.
+- `coordinator_chat` — read the shared coordinator room of the explicitly linked project, send a message or reply to the current audience and advance this coordinator’s read position. Project selection, binding and disconnection remain owner actions. No human-only room, ordinary worker or cross-project access.
 - `task_messages`, `task_output`, `task_images`, `shared_task_cards` — read worker progress, full final messages, attached images, and shared cards.
 - `transfer_network_server` (`action: "status"`) — inspect My Network server host/member/transfer state.
 
