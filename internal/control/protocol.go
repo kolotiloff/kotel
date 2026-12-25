@@ -1150,6 +1150,27 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 		"benchmarks-run-delete",
 		"benchmarks-run-report":
 		return dispatchBenchmark(ctx, handler, request)
+	case "cli-sign-in", "cli-sign-in-dialog":
+		h, ok := handler.(interface {
+			InstallAndSignIn(json.RawMessage) (any, error)
+			SignInDialog(json.RawMessage) (any, error)
+		})
+		if !ok {
+			return Response{Error: "unsupported"}
+		}
+		action := h.InstallAndSignIn
+		if request.Cmd == "cli-sign-in-dialog" {
+			action = h.SignInDialog
+		}
+		result, err := action(request.Payload)
+		if err != nil {
+			return Response{Error: err.Error()}
+		}
+		raw, err := json.Marshal(result)
+		if err != nil {
+			return Response{Error: "invalid result"}
+		}
+		return Response{OK: true, Overview: raw}
 	case "openai-copy":
 		h, ok := handler.(interface {
 			RequestOpenAICopy(context.Context, json.RawMessage) (any, error)

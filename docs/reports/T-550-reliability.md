@@ -41,3 +41,17 @@ The initial tests above ran on the source branch. The hosted Chromium task-pane 
 A hosted Linux Go 1.25 run observed an empty final response in the 103 stall fixture. Returning from the handler on request cancellation can generate an implicit HTTP 200. The fixture now withholds the final response until the client has finished and aborts the handler. Keep the same deadline, phase, reason and one-request assertions.
 
 The candidate passed the macOS arm64 checks with Go 1.27.5, GOMAXPROCS=1 and `GOFLAGS='-p=1 -run=Test(Native|Antigravity|RegisteredAuthentication|AgentAuthentication|FiveNativeSessions|WindowTextsTranslated|TaskServerFromEnvOutsideARun|DiffWaitAndCancellation|ServerTransferResponseDiagnostics|ServerTransferLostFailureReport)' bash scripts/check.sh`. This is a focused race run. Full suites run on GitHub Actions. Live multi-computer acceptance remains open. No installed application, real provider account, working task or journal entry was changed.
+
+## Remote installation and approval
+
+Use [the coordinator contract](../COORDINATOR_ACCESS.md) on two updated personal computers. The ordinary install path remains available. A combined request reuses the official installer and registration queue. Only a recent successful result for the same personal peer and provider can start a single login attempt. The initiating side keeps one pending request. It rechecks the peer before login. The destination checks the registered launcher and profile, preserves an existing login and requests a fresh presence check on success.
+
+The desktop shows the destination before the owner opens the browser. The browser challenge and optional return code use the existing sealed personal transfer mechanism with a distinct purpose and request binding. The CLI handles account state on the destination. The coordinator gets a status, never the challenge or return code. Closing the prompt cancels the login attempt. This does not undo an installation or revoke an account already authorized by the provider. A missing reply, unsupported prompt or ambiguous profile cannot confirm sign-in.
+
+The adapters expect a Codex device prompt, an Antigravity browser link with a return code, a Claude Code authorization link with a return code or a Grok Build browser link. CLI versions and account settings can change these flows. Check each with a fresh authorized profile, including refusal, expiry and disconnection, before release. Validate task permissions separately.
+
+## Additional verification on #441
+
+Local macOS arm64, Go 1.27.5. The initial full race run was interrupted to free the workstation. The scoped `scripts/check.sh` run used a Go test name filter and one package at a time. Formatting, module verification, vet and selected race tests passed. The unfiltered suite belongs to the hosted checks for the PR head. Ordinary local macOS checks now run at background priority with one Go scheduler thread unless overridden. This is a scheduling preference. A busy test can still use one free core.
+
+Two loopback clients with a fake installer and CLI exercised a fresh installation, duplicate requests, cancellation, code submission and reuse of a confirmed account. The installer ran once. Focused race checks also covered rejection of a consumed login request, private browser opening from the desktop only, and the URL and device prompt parsers. The agent lifecycle dialog passed in Chromium and WebKit. No live model call, real provider approval, deployment or release.

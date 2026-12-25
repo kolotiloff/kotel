@@ -19,7 +19,7 @@ func isLocalAgentMutation(path string) bool {
 	switch path {
 	case "/api/cli-check-updates", "/api/cli-update", "/api/cli-update-status", "/api/harness-check-updates", "/api/harness-install", "/api/harness-uninstall", "/api/component-cancel",
 		"/api/local-model-order",
-		"/api/openai-settings",
+		"/api/openai-settings", "/api/cli-sign-in",
 		"/api/local-endpoint-save",
 		"/api/local-endpoint-delete",
 		"/api/local-endpoint-probe",
@@ -94,6 +94,9 @@ func serveLocalAgentRoute(w http.ResponseWriter, r *http.Request, call caller) {
 		req = control.Request{Cmd: strings.TrimPrefix(r.URL.Path, "/api/"), Payload: body}
 	case "/api/local-model-order":
 		req = control.Request{Cmd: "local-model-order", Payload: body}
+	case "/api/cli-sign-in":
+		req = control.Request{Cmd: "cli-sign-in-dialog", Payload: body}
+		w.Header().Set("Cache-Control", "no-store")
 	case "/api/openai-settings":
 		deadline = 2 * time.Minute
 		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(deadline + time.Second))
@@ -217,6 +220,22 @@ func serveLocalAgentRoute(w http.ResponseWriter, r *http.Request, call caller) {
 		w.WriteHeader(http.StatusConflict)
 		writeJSON(w, map[string]any{"ok": false, "error": resp.Error, "detail": resp.Error})
 		return
+	}
+	if req.Cmd == "cli-sign-in-dialog" {
+		var action struct{ Action string }
+		if json.Unmarshal(body, &action) != nil {
+			http.Error(w, "invalid action", 400)
+			return
+		}
+		if action.Action == "open" {
+			var link string
+			if json.Unmarshal(resp.Overview, &link) != nil || !strings.HasPrefix(link, "https://") || openURLFunc(link) != nil {
+				http.Error(w, "Не удалось открыть браузер", 500)
+				return
+			}
+			writeJSON(w, map[string]bool{"ok": true})
+			return
+		}
 	}
 	writeJSON(w, map[string]any{"ok": true, "result": resp.Overview})
 }

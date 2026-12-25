@@ -45,6 +45,7 @@ func (s *Supervisor) checkAgentAuthentication(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+		case <-s.authWake:
 		}
 	}
 }

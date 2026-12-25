@@ -794,6 +794,12 @@ func (s *Supervisor) applyInbox(ctx context.Context, n broker.Network, messages 
 		if handled {
 			continue
 		}
+		if handled, err := s.handleSignIn(n, m); handled {
+			if err != nil {
+				return "Не удалось принять сообщение входа"
+			}
+			continue
+		}
 		if handled, err := s.handleKeyCopy(n, m); handled {
 			if err != nil {
 				return "сообщение сети не применено: " + err.Error()

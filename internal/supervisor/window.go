@@ -28,7 +28,8 @@ type windowAgent struct {
 }
 
 type windowView struct {
-	OpenAICopy string `json:"openai_copy,omitempty"`
+	CLIApproval string `json:"cli_approval,omitempty"`
+	OpenAICopy  string `json:"openai_copy,omitempty"`
 	core.WindowView
 	ChangeWatch  bool          `json:"change_watch"`
 	Agents       []windowAgent `json:"agents"`
@@ -91,6 +92,7 @@ func (s *Supervisor) WindowViewFiltered(project, agent, computer, version string
 	if l, ok := s.currentLauncher().(TaskLauncher); ok {
 		out.TasksEnabled = l.TasksEnabled()
 	}
+	out.CLIApproval = s.signInPending()
 	out.OpenAICopy = s.copyPending()
 	out.Paused, _ = s.store.Paused()
 	out.Messenger, _ = workerProgram()
