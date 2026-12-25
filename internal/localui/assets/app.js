@@ -7887,8 +7887,8 @@ window.kotelWindowReady=(async () => {
       }
       if(it.kind==='note'){
         const delivery={
-          pending:null,
-          queued_remote:null,
+          pending:it.author==='owner'&&t.remote?.from?[tr('В очереди до конца текущего хода'),'am-status-wait']:null,
+          queued_remote:[tr('В очереди до конца текущего хода'),'am-status-wait'],
           steer_requested:[tr('Отправляем…'),'am-status-wait',true],
           steer_inflight:[tr('Отправляем…'),'am-status-wait',true],
           steer_deferred:[tr('В очереди'),'am-status-wait'],
@@ -8415,7 +8415,7 @@ window.kotelWindowReady=(async () => {
     for(const [id,owner] of queueActions){
       if(owner===task.id&&!notes.some(note=>note.note_id===id&&note.deletable_note))queueActions.delete(id);
     }
-    const signature=JSON.stringify([task.id,notes,online,document.documentElement.lang,hasRecallPreview(task.id),[...queueActions.keys()]]);
+    const signature=JSON.stringify([task.id,task.remote?.name,notes,online,document.documentElement.lang,hasRecallPreview(task.id),[...queueActions.keys()]]);
     if(signature===queueRenderSignature)return;
     queueRenderSignature=signature;
     if(panel.dataset.task!==task.id){
@@ -8425,7 +8425,8 @@ window.kotelWindowReady=(async () => {
     }
     panel.querySelector('[data-queue-label]').textContent=tr('В очереди');
     panel.querySelector('[data-queue-count]').textContent=notes.length;
-    panel.querySelector('[data-queue-caption]').textContent=tr('уйдут после текущего хода');
+    panel.querySelector('[data-queue-caption]').textContent=notes.every(note=>note.state==='queued_remote')
+      ?tr('для следующего хода'):tr('уйдут после текущего хода');
     list.setAttribute('aria-label',tr('В очереди'));
     const active=document.activeElement?.dataset.queueAction;
     const old=new Set([...list.children].map(row=>row.dataset.note));
@@ -8439,10 +8440,15 @@ window.kotelWindowReady=(async () => {
       text.title=summary;
       row.append(text);
       const status={
+        queued_remote:task.remote?.name?tr('Принято на {computer}').replace('{computer}',()=>task.remote.name):tr('Принято удалённым компьютером'),
         sent:tr('Отправляем…'),steer_requested:tr('Отправляем…'),steer_inflight:tr('Отправляем…'),
         deleting:tr('Отзываем…'),
       }[note.state];
-      if(status)row.append(el('span',status,'am-small am-muted'));
+      if(status){
+        const label=el('span',status,'am-small am-muted am-answer-queue-status');
+        label.title=status;
+        row.append(label);
+      }
       if(note.deletable_note){
         const actions=el('div',undefined,'am-answer-queue-actions');
         const action=(label,paths,run)=>{

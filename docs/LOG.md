@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-25 — T-548 — Verify remote progress and queue receipts
+
+Codex reproduced the missing messages on the base version and verified both messages and one report with [#438](https://github.com/kolotiloff/kotel/pull/438). A mixed run forwarded 200 texts and 200 tools independently. The [first CI run](https://github.com/kolotiloff/kotel/actions/runs/51679492182) exposed an extra caption on legacy notes. Limit the pending owner caption to the receiving computer. The unchanged switch test, message queue, chat work, task panes and shared chat passed locally in Chromium and WebKit. Local Go checks passed except the supervisor suite, stopped to free the workstation. No live task or release.
+
 ## 2026-12-25 — T-526 and T-540 — Restore planning and release evidence
 
 Codex restored the [deferred Muse checklist](ROADMAP.md#deferred-local-engine-evaluation-t-526) and 1.0.46 publication evidence from [#416](https://github.com/kolotiloff/kotel/pull/416) and the [1.0.49 report](reports/2026-12-23-t540-release.md) from [#429](https://github.com/kolotiloff/kotel/pull/429). Both release revisions match their tags. The report matches the original file. All five update ZIP and five direct download digests matched GitHub release metadata. Stage 2 stays next. No installation or release.
@@ -9,6 +13,10 @@ Codex restored the [deferred Muse checklist](ROADMAP.md#deferred-local-engine-ev
 ## 2026-12-25 — T-549 — Team chat and project coordinators
 
 Codex added [stage 11](ROADMAP.md#11-team-chat-and-project-coordinators) and a [walkthrough and acceptance plan](TEAM_CHAT.md) on `docs/t-549-team-chat` from `62c252cd`. The current priority remains stage 2. All 31 added local links, the five matching checklists and `bash scripts/check.sh` on macOS arm64 passed. Chat implementation and live checks are pending. No runtime or release change.
+
+## 2026-12-24 — T-548 — Remote progress and owner note receipts
+
+Codex reproduced missing messages after tool saturation with simulated peers. The regression dropped both messages before the fix. Both now arrive and the coordinator receives one final report. The live task completed without intervention. Eighteen focused race tests, translation and asset tests, script syntax and isolated queue state checks passed. The full check reached race tests but local socket binding is restricted. Browser launches also failed in this environment. Check both engines in CI. No model calls, retries, database edits or updates.
 
 ## 2026-12-24 — T-547 — API worker feedback
 

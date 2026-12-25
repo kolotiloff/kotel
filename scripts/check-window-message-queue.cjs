@@ -274,10 +274,28 @@ async function review(browser, colorScheme, output) {
     await history.getByText(first,{exact:true}).waitFor();
     assert.equal(await rows.getByText(first,{exact:true}).count(),0);
     await pause(800);
+    // A remote queue receipt is distinct from a handoff to the worker.
+    task.updated_at=time(4100);
+    task.remote={name:'Studio',id:'dev-b'};
+    Object.assign(notes.at(-1),{state:'queued_remote'});
+    feedRevision++;
+    wakeFeedWatch?.();
+    await rows.getByText('Принято на Studio',{exact:true}).waitFor();
+    assert.equal(await summary.innerText(),'В очереди 1, для следующего хода');
+    assert.equal(await history.getByText(notes.at(-1).text,{exact:true}).count(),0);
+    // On the executor an incoming owner note has no local queue controls.
+    task.updated_at=time(4200);
+    task.remote={name:'Студия',id:'dev-a',from:true};
+    Object.assign(notes.at(-1),{state:'pending',note_id:'',deletable_note:'',steerable_note:false});
+    feedRevision++;
+    wakeFeedWatch?.();
+    await history.getByText('В очереди до конца текущего хода',{exact:true}).waitFor();
+    await queue.waitFor({state:'hidden'});
     Object.assign(notes.at(-1),{state:'delivered',deletable_note:'',steerable_note:false});
     feedRevision++;
     wakeFeedWatch?.();
     await history.getByText('Проверь фокус после закрытия окна по Escape.',{exact:true}).waitFor();
+    await history.getByText('В очереди до конца текущего хода',{exact:true}).waitFor({state:'detached'});
     await queue.waitFor({state:'hidden'});
     assert.deepEqual(errors,[]);
     await pause(850);

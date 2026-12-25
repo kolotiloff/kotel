@@ -1038,3 +1038,66 @@ func TestRemoteAnswerWithLongWindowOpID(t *testing.T) {
 	assertTaskMessageSender(t, p.a.st, id, "answer", "This one", sender)
 	assertTaskMessageSender(t, p.b.st, m.ID, "answer", "This one", sender)
 }
+
+// A tool-heavy run can exhaust both preview and tool budgets before the
+// next complete message. The origin may also have earlier runs in its feed.
+func TestRemoteTextAfterProgressLimits(t *testing.T) {
+	p := newNetPair(t)
+	if err := p.b.st.SetNetAccept(true); err != nil {
+		t.Fatal(err)
+	}
+	id := p.startRemote(t, "op1", "codex", "Long task")
+	p.carry(t, true)
+	p.carry(t, false)
+	m := p.mirror(t, id)
+	r := p.b.launch(t, m.ID, "019a0000-0000-7000-8000-0000000000b1")
+	p.carry(t, false)
+
+	// Seed both feeds at their storage bounds without hundreds of round trips.
+	for _, target := range []struct {
+		st             *Store
+		table, key, id string
+	}{
+		{p.b.st, "task_run_items", "run_id", r.ID},
+		{p.a.st, "remote_task_items", "task_id", id},
+	} {
+		_, err := target.st.db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<?)
+ INSERT INTO `+target.table+`(`+target.key+`,seq,kind,title,text,created_at)
+ SELECT ?,i,CASE WHEN i<=? THEN 'tool' ELSE 'text_delta' END,'','sample',? FROM n`, 2*maxRunItems, target.id, maxRunItems, now())
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := p.b.st.AppendTaskRunItem(r.ID, "tool", "more", "extra", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.b.st.AppendTaskRunText(r.ID, []string{"still working", "next step"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := len(p.carry(t, false)); got != 2 {
+		t.Fatalf("forwarded %d items, want both messages", got)
+	}
+	feed, err := p.a.st.TaskFeed(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var texts []string
+	for _, item := range feed.Items {
+		if item.Kind == "text" {
+			texts = append(texts, item.Text)
+		}
+	}
+	if strings.Join(texts, "/") != "still working/next step" {
+		t.Fatalf("origin text: %v", texts)
+	}
+
+	p.b.dispose(t, r, DispositionReport, "Finished")
+	if _, err := p.b.st.FinishTaskRun(r.ID, cleanExit); err != nil {
+		t.Fatal(err)
+	}
+	p.carry(t, false)
+	events := p.a.events(t, AudienceCoordinator, 0)
+	if len(events) != 1 || events[0].Kind != "report" || !strings.Contains(events[0].Text, "Finished") {
+		t.Fatalf("coordinator events: %+v", events)
+	}
+}

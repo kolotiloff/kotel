@@ -558,6 +558,7 @@ Order of the task model (D-021), following the review's first slice ([RETHINK_RE
 
 ## Done
 
+- T-548 — [Remote progress and owner note receipts](https://github.com/kolotiloff/kotel/pull/438), D-623. Update both peers for independent tool and text limits.
 - T-545 — Reconciled the roadmap, handoff and release records through 1.0.51 on `docs/t-545-resume-plan`. [Documentation change](https://github.com/kolotiloff/kotel/pulls?q=is%3Apr+head%3Adocs%2Ft-545-resume-plan).
 - T-544 — [1.0.51, build 352](https://github.com/kolotiloff/kotel/pull/434). Integrated T-542 and T-543, the transfer window, safe diagnostic copy and confirmed Codex CLI command results. [Publication checks](https://github.com/kolotiloff/kotel/actions/runs/51383589397) passed.
 - T-543 — [Shipped in #434](https://github.com/kolotiloff/kotel/pull/434). Preserve provider statuses and route Astra 6.3 reasoning with tools through Responses. A live paired reply passed without tools. Paired tool calls passed with simulated responses.
