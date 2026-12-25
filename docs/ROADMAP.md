@@ -2,6 +2,8 @@
 
 ## Resume here
 
+**25 December 2026 · T-549, stage 11.1 in progress.** The urgent T-552 update isolates the work-blocking fixes from [remote sign-in](https://github.com/kolotiloff/kotel/pull/441) and chat. Live sign-in and updates on busy computers are deferred by the owner. During that pause continue [human chat](#11-team-chat-and-project-coordinators) in isolation. Independent browser windows passed the loopback tests. The participant view and searchable project list preserve drafts and unread messages. D-634 and D-635 cover the project header, shortcuts and network labels. Keep chat unpublished until the owner checks the local preview. Next verify native desktops and mixed versions.
+
 **25 December 2026 · Priority 1 — [Fix work-blocking bugs (T-550)](#1-fix-work-blocking-bugs).** [T-552](reports/T-550-reliability.md) isolates the reliability changes for the urgent update on `fix/t-552-antigravity-hotfix` from `3c11f53a`. Remote sign-in and team chat stay on separate branches. Review CI, then compare the reported diff on an idle, disposable Unity Version Control workspace with both peers updated. Live acceptance remains open across all six groups. Keep T-551 ahead of Harness tuning.
 
 **Baseline** — [Kotel 1.0.52, build 353](https://github.com/kolotiloff/kotel/releases/tag/v1.0.52), `62c252cd`, includes T-546 and T-547. [T-548](https://github.com/kolotiloff/kotel/pull/438) merged later at `3c11f53a`. Record the actual versions on the initiating computer, project executor and agent host for each reproduction.
@@ -337,10 +339,13 @@ The owner requested this immediately after T-550, before stage 2.
 
 > Run stage 11 of docs/ROADMAP.md only (T-549). Read docs/TEAM_CHAT.md and D-624. Begin with the first unchecked increment. Use isolated networks and fake coordinators. Keep team conversations separate from worker tasks and preserve the existing access rules.
 
-**Start here.** Follow the [release pause walkthrough](TEAM_CHAT.md#a-release-pause-from-start-to-finish) and [acceptance matrix](TEAM_CHAT.md#delivery-sequence-and-acceptance). The goal is for a person to reach every coordinator in one project and see individual confirmations while other projects remain unaffected. The plan is recorded. Implementation and acceptance are pending.
+**Start here.** Follow the [release pause walkthrough](TEAM_CHAT.md#a-release-pause-from-start-to-finish) and [acceptance matrix](TEAM_CHAT.md#delivery-sequence-and-acceptance). The goal is for a person to reach every coordinator in one project and see individual confirmations while other projects remain unaffected. See [current evidence and remaining checks](reports/T-549-team-chat.md).
 
-- [ ] **11.1** Bind members to devices and shared projects. Prove audience selection and revocation, then build a testable right panel with human team chat, durable history, unread counts and offline delivery.
-- [ ] **11.2** Add project and direct conversations, mentions, project following and pinning, floating and detached windows. Preserve drafts and isolate notifications.
+- [x] **11.1 prototype** Join through team membership and explicitly bind additional devices. Verify sender read receipts. Test audience isolation, revocation, durable history, offline sends, read counts, a resizable panel and clickable notifications.
+- [ ] **11.1 acceptance** Verify the integrated flow in separate desktop windows, including mixed versions, a full queue, device revocation during an outage and continued task operation.
+- [x] **11.2 navigation** Separate the shared team chat from project selection. Show a right-aligned unread count and keep the composer compact.
+- [x] **11.2 prototype** Open a local project chat from Projects. Use personal network names and preserve membership across renames.
+- [ ] **11.2** Add direct conversations, mentions, project following and pinning, floating and detached windows. Preserve drafts and isolate notifications.
 - [ ] **11.3** Let people and coordinators write in the same project room. Add targeted delivery, important notices, individual receipts, coordinator replacement and a pending inbox for clients without background delivery.
 - [ ] **11.4** Coordinate reviews with revision cards, an optional project lead and overlap warnings. Preserve a visible decision history without granting Git permissions.
 - [ ] **11.5** Record mixed-version, reconnect, revocation, gateway transfer, desktop and authorized provider checks. List any remaining unsupported delivery paths.

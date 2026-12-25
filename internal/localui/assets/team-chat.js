@@ -1,0 +1,533 @@
+'use strict';
+
+// The desktop owns this panel. Chat text is never interpreted as task markup.
+window.initTeamChat=function({$,root,el,tr,actionCount,sizeComposer,initSegmentedTabs,iconButton,sections,views,show,recall,remember,postAPI,addNotice,closeNotice,askConfirm}){
+  const paths=['M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-5 3v-3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z','M7 9h10M7 13h6'];
+  const button=(label,fn,cls)=>{
+    const b=el('button',label,cls);
+    b.type='button';b.addEventListener('click',fn);return b;
+  };
+  const hint=text=>el('p',text,'am-small am-muted');
+  const label=tr('Чат');
+  const trigger=iconButton(label,paths,false,()=>{
+    if(!drawer.hidden){close();return;}
+    // A badge may refer to a different project than the last open tab.
+    let newest;
+    for(const r of view?.rooms||[]){
+      if(!r.invited&&r.unread&&r.latest&&r.latest.seq>(newest?.latest.seq||0))newest=r;
+    }
+    open(newest?.id,newest?.latest.seq);
+  });
+  trigger.id='team-chat-open';trigger.classList.add('am-chrome-icon');
+  trigger.setAttribute('aria-controls','team-chat');
+  trigger.setAttribute('aria-expanded','false');
+  $('list-toggle').before(trigger);
+  const badge=el('span',undefined,'am-team-badge');
+  badge.hidden=true;trigger.append(badge);
+  const drawer=el('aside',undefined,'am-team-chat');
+  drawer.id='team-chat';drawer.hidden=true;drawer.setAttribute('aria-label',label);
+  const head=el('header'),title=el('h3',label);
+  const settings=iconButton(tr('Настройки чата'),[],false,()=>show('teamchat'));
+  settings.replaceChildren($('settings-open').querySelector('svg').cloneNode(true));
+  const dismiss=iconButton(tr('Закрыть'),['M6 6l12 12M18 6 6 18'],false,close);
+  const members=iconButton(tr('Участники'),['M15 20v-1a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v1','M12 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0','M16 4a3.5 3.5 0 0 1 0 6.5M18 14a5 5 0 0 1 4 5v1'],false,()=>showMembers(true));
+  members.id='team-chat-members';members.hidden=true;
+  const count=el('span'),requests=el('span',undefined,'am-team-pending');
+  members.append(count,requests);members.setAttribute('aria-controls','team-chat-roster');
+  const back=iconButton(tr('Назад'),['M20 12H4M11 5l-7 7 7 7'],false,()=>roster.hidden?showProjects(true):showMembers(false));
+  back.hidden=true;
+  head.append(back,title,members,settings,dismiss);
+  const status=el('p',undefined,'am-small am-muted');
+  status.setAttribute('role','status');status.hidden=true;
+  const rooms=el('div',undefined,'am-room-tabs am-segmented-tabs');
+  rooms.setAttribute('role','tablist');rooms.setAttribute('aria-label',label);
+  const teamTab=button(tr('Команда','team'),()=>choose('all'));
+  teamTab.dataset.room='all';
+  const projectTab=button(tr('Проекты'),()=>showProjects(true));
+  rooms.append(teamTab,projectTab);
+  const stack=el('div',undefined,'am-team-body');
+  stack.id='team-chat-panel';stack.setAttribute('role','tabpanel');
+  for(const tab of [teamTab,projectTab]){
+    tab.id=tab===teamTab?'team-chat-team':'team-chat-projects';
+    tab.setAttribute('role','tab');tab.setAttribute('aria-controls',stack.id);
+  }
+  initSegmentedTabs(rooms);
+  const thread=el('div',undefined,'am-team-conversation');
+  const picker=el('section',undefined,'am-team-picker');
+  picker.hidden=true;
+  const search=el('input'),list=el('div',undefined,'am-team-projects');
+  search.type='search';search.placeholder=tr('Поиск по названию');search.setAttribute('aria-label',search.placeholder);
+  search.oninput=renderProjects;
+  picker.append(el('h3',tr('Выберите проект')),search,list);
+  const body=el('div',undefined,'am-team-body');
+  const conversation=el('div',undefined,'am-team-conversation');
+  const roster=el('section',undefined,'am-team-roster');
+  roster.id='team-chat-roster';roster.hidden=true;roster.setAttribute('aria-label',tr('Участники'));
+  const feed=el('div',undefined,'am-team-feed');
+  feed.setAttribute('role','region');feed.setAttribute('aria-label',tr('Сообщения команды'));feed.tabIndex=0;
+  const composer=el('form',undefined,'am-team-composer am-compose');
+  const field=el('div',undefined,'am-compose-field');
+  const input=el('textarea');
+  input.rows=1;input.placeholder=tr('Написать сообщение…');input.setAttribute('aria-label',input.placeholder);
+  const send=button('',submit,'am-send-icon');
+  const arrow=$('shared-note-send').querySelector('svg').cloneNode(true);
+  send.append(arrow);
+  const warning=hint(tr('Состав чата изменился. Проверьте участников.'));
+  warning.hidden=true;
+  field.append(input,send);composer.append(field,warning);composer.hidden=true;
+  const handle=el('div',undefined,'am-team-resize');handle.tabIndex=0;
+  handle.setAttribute('role','separator');handle.setAttribute('aria-orientation','vertical');
+  handle.setAttribute('aria-label',tr('Ширина чата'));
+  thread.append(feed,composer);
+  stack.append(thread,picker);
+  conversation.append(rooms,stack);body.append(conversation,roster);
+  drawer.append(handle,head,status,body);
+  root.querySelector('.am-window').append(drawer);
+  const size=width=>{
+    const w=Math.min(540,Math.max(300,width));
+    root.style.setProperty('--am-team-width',w+'px');
+    if(!composer.hidden)updateSend();
+    handle.setAttribute('aria-valuenow',w);
+  };
+  handle.setAttribute('aria-valuemin','300');handle.setAttribute('aria-valuemax','540');
+  size(360);
+  handle.onpointerdown=e=>{handle.setPointerCapture(e.pointerId);e.preventDefault();};
+  handle.onpointermove=e=>{if(handle.hasPointerCapture(e.pointerId))size(drawer.getBoundingClientRect().right-e.clientX);};
+  handle.onkeydown=e=>{
+    if(['ArrowRight','ArrowLeft'].includes(e.key)){e.preventDefault();size(drawer.offsetWidth+(e.key==='ArrowRight'?-16:16));}
+  };
+  const nav=button(label,()=>show('teamchat'),'am-tab');
+  nav.dataset.tab='teamchat';nav.setAttribute('aria-pressed','false');
+  nav.prepend(trigger.querySelector('svg').cloneNode(true));sections.append(nav);
+  const page=el('section',undefined,'am-screen');
+  page.dataset.screen='teamchat';page.hidden=true;
+  const panel=el('div',undefined,'am-settings'),card=el('div',undefined,'am-card');
+  panel.append(el('h2',label),card);page.append(panel);views.append(page);
+  card.append(el('h3',tr('Сообщения команды'),'am-settings-card-title'));
+  const pref=key=>recall('kotel-chat-'+key)!=='off';
+  const noticeKeys=new Map(),seen=new Map(),drafts=new Map();
+  let view=null,room='all',timer,generation=0,signature='',tabsSignature='',scrollSignature='',busy=false,focusSeq=0;
+  let posts=[],more=false,lastRead=0,offline=false;
+  function clearNotice(id){
+    if(noticeKeys.has(id))closeNotice(noticeKeys.get(id));
+    noticeKeys.delete(id);
+  }
+  for(const [key,text] of [['badge',tr('Показывать число непрочитанных')],['alerts',tr('Показывать уведомления вверху окна')],['preview',tr('Показывать текст сообщения')]]){
+    const row=el('div',undefined,'am-setting-row');
+    const toggle=button('',()=>{
+      const next=!pref(key);
+      remember('kotel-chat-'+key,next?'on':'off');
+      toggle.setAttribute('aria-checked',String(next));
+      if(key!=='badge')for(const id of noticeKeys.keys())clearNotice(id);
+      counts();
+    },'am-switch');
+    toggle.id='team-chat-'+key;
+    toggle.setAttribute('role','switch');toggle.setAttribute('aria-label',text);
+    toggle.setAttribute('aria-checked',String(pref(key)));
+    const caption=el('label',text,'am-access-text');caption.htmlFor=toggle.id;
+    row.append(caption,toggle);card.append(row);
+  }
+  function counts(){
+    let total=0;
+    for(const id of noticeKeys.keys())if(!view?.rooms?.some(r=>r.id===id&&r.unread))clearNotice(id);
+    for(const r of view?.rooms||[]){
+      total+=r.unread;
+      const p=r.latest;
+      if(!p||p.seq<=(seen.get(r.id)||0))continue;
+      seen.set(r.id,p.seq);
+      if(!pref('alerts')||(!drawer.hidden&&r.id===room&&visible()&&atBottom()))continue;
+      const key='team-chat-'+view.scope+'-'+p.seq;
+      clearNotice(r.id);noticeKeys.set(r.id,key);
+      const context=view.scope,self=view.self;
+      addNotice(key,'info',(person(p.author)||p.name)+' ('+roomName(r)+')',pref('preview')?p.text.slice(0,160):tr('Новое сообщение'),
+        {label:tr('Открыть'),temporary:true,openBody:true,run:()=>{
+          if(view?.scope===context&&view?.self===self)open(r.id,p.seq);
+        }},'chat-'+r.id);
+    }
+    badge.hidden=!total||!pref('badge');badge.textContent='+'+Math.min(total,99)+(total>99?'…':'');
+    const caption=badge.hidden?label:label+', '+tr('Непрочитанных — {n}').replace('{n}',total);
+    if(trigger.title!==caption){trigger.title=caption;trigger.setAttribute('aria-label',caption);}
+  }
+  function roomName(r){
+    const name=x=>x.id==='all'?tr('Общий'):x.name;
+    return name(r)+(view.rooms.some(x=>x.id!==r.id&&name(x)===name(r))?' ('+r.id.slice(0,6)+')':'');
+  }
+  function visible(){return picker.hidden&&roster.hidden&&!drawer.hidden&&!document.hidden&&document.hasFocus()&&!root.querySelector('dialog[open]');}
+  function atBottom(){return feed.scrollTop+feed.clientHeight>=feed.scrollHeight-8;}
+  const request=async q=>(await postAPI('/api/team-chat',q,10000)).result;
+  const current=()=>view?.rooms?.find(r=>r.id===room&&!r.invited);
+  function message(text=''){status.hidden=!text;status.textContent=text;}
+  function identity(){return {scope:view?.scope,self:view?.self};}
+  function saveDraft(){
+    if(!view?.self||composer.hidden)return;
+    const old=drafts.get(room);
+    drafts.set(room,{text:input.value,audience:old?.text?old.audience:current()?.audience});
+  }
+  function reset(){
+    signature=tabsSignature=scrollSignature='';posts=[];more=false;lastRead=0;
+    feed.replaceChildren();list.replaceChildren();roster.replaceChildren();
+    thread.inert=false;picker.hidden=true;search.value='';
+    showMembers(false,false);back.hidden=members.hidden=rooms.hidden=true;
+    composer.hidden=true;input.value='';
+  }
+  function switchRoom(id){
+    saveDraft();room=id;reset();message();focusSeq=0;
+  }
+  function open(id=room,seq=0){
+    show('tasks');
+    switchRoom(id);focusSeq=seq;drawer.hidden=false;
+    trigger.setAttribute('aria-expanded','true');dismiss.focus();refresh();
+  }
+  function close(){
+    saveDraft();drawer.hidden=true;trigger.setAttribute('aria-expanded','false');trigger.focus();
+    reset();focusSeq=0;refresh();
+  }
+  drawer.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();if(!picker.hidden)showProjects(false);else if(!roster.hidden)showMembers(false);else close();}});
+  function schedule(delay){clearTimeout(timer);timer=setTimeout(refresh,delay);}
+  async function refresh(){
+    if(busy)return;
+    clearTimeout(timer);
+    const token=++generation;
+    try{
+      const history=!drawer.hidden&&view?.state==='active';
+      const next=await request(history?{action:'history',...identity(),room}:{action:'state'});
+      if(token!==generation)return;
+      if(next.state==='rejected'){
+        switchRoom('all');view=null;drafts.clear();seen.clear();counts();message(tr('Состав чата изменился. Проверьте участников.'));schedule(250);return;
+      }
+      if(next.scope!==view?.scope||next.self!==view?.self){
+        reset();drafts.clear();seen.clear();room='all';focusSeq=0;
+        for(const id of noticeKeys.keys())clearNotice(id);
+      }
+      view=next;
+      if(offline){offline=false;message();}
+      counts();
+      if(!drawer.hidden){
+        render();
+        if(next.state==='active'&&!history){schedule(0);return;}
+        if(history)markRead();
+      }
+    }catch{
+      if(token!==generation)return;
+      offline=true;
+      message(tr('Нет связи с чатом. Сообщения будут ждать подключения.'));
+    }
+    if(token===generation)schedule(drawer.hidden?(view?.state==='active'?8000:45000):3000);
+  }
+  async function act(q){
+    if(busy)return;
+    busy=true;generation++;clearTimeout(timer);message();
+    try{
+      const r=await request({...identity(),...q});
+      if(r.problem)message(tr('Состав чата изменился. Проверьте участников.'));
+      else if(q.action==='open_project'&&r.room)switchRoom(r.room);
+      else if(q.action==='accept')switchRoom(q.room);
+    }catch(e){message(e.message);}
+    finally{busy=false;refresh();}
+  }
+  function person(id){
+    const p=view.people.find(v=>v.id===id);
+    return p?p.name+(view.people.some(v=>v.id!==id&&v.name===p.name)?' ('+id.slice(0,6)+')':''):'';
+  }
+  function roomLabel(r){
+    return r.id==='all'?tr('Общий чат'):tr('Проект «{name}»').replace('{name}',roomName(r));
+  }
+  function showMembers(on,focus=true){
+    roster.hidden=!on;
+    const project=!on&&picker.hidden&&room!=='all'&&current();
+    back.hidden=!on&&!project;
+    back.title=project?tr('Все проекты'):tr('Назад');
+    back.setAttribute('aria-label',back.title);
+    conversation.inert=on;
+    members.hidden=on||!picker.hidden||!current();
+    title.textContent=on?tr('Участники'):project?roomLabel(project):view?.team?tr('Команда «{name}»').replace('{name}',view.team):label;
+    title.title=title.textContent;
+    if(focus){
+      (on?back:members).focus();
+      if(on)roster.scrollTop=0;
+      else markRead();
+    }
+  }
+  function avatar(id,name){
+    const a=el('span',Array.from(name.trim())[0]?.toUpperCase()||'?', 'am-team-avatar');
+    a.setAttribute('aria-hidden','true');
+    a.classList.toggle('mine',id===view.self);
+    return a;
+  }
+  function renderRoster(){
+    const r=current();
+    const pending=view.devices?.filter(d=>!d.person).length||0;
+    if(!r){showMembers(false,false);roster.replaceChildren();return;}
+    count.textContent=r.people.length;requests.hidden=!pending;requests.textContent='+'+pending;
+    members.title=tr('Участники')+' ('+r.people.length+')'+(pending?' +'+pending:'');
+    members.setAttribute('aria-label',members.title);
+    roster.replaceChildren(hint(roomLabel(r)));
+    for(const id of r.people){
+      const row=el('div',undefined,'am-team-row');
+      row.classList.add('am-team-person');
+      const name=person(id),info=el('div');
+      info.append(el('span',name));
+      if(id===view.self)info.append(hint(tr('Вы')));
+      row.append(avatar(id,name),info);
+      if(r.invitedByMe?.includes(id))row.append(button(tr('Исключить'),()=>confirmRemove({action:'exclude',room,target:id},person(id))));
+      roster.append(row);
+    }
+    if(view.devices?.length)roster.append(hint(tr('Мои устройства')));
+    for(const d of view.devices||[]){
+      const row=el('div',undefined,'am-team-device');
+      const code=d.id.slice(0,8);
+      const device=el('div');
+      device.append(el('span',d.person?person(d.person):d.name),hint(code));
+      row.append(device);
+      if(!d.person){
+        row.append(button(tr('Принять'),()=>{
+          askConfirm(tr('Подключить устройство?'),d.name+' ('+code+')\n'+tr('Сверьте код на втором устройстве. После подключения ему будет доступна ваша переписка.'),tr('Принять'),()=>act({action:'approve',target:d.id,link:view.self}));
+        }));
+      }
+      if(d.id!==view.device)row.append(button(d.person?tr('Отключить'):tr('Отклонить'),()=>confirmRemove({action:'remove',target:d.id},d.name+' ('+code+')')));
+      roster.append(row);
+    }
+    if(r.id==='all')return;
+    for(const id of r.invitedByMe||[]){
+      if(r.people.includes(id))continue;
+      const row=el('div',undefined,'am-team-row');
+      row.append(el('span',person(id)),button(tr('Отозвать приглашение'),()=>confirmRemove({action:'exclude',room,target:id},person(id))));
+      roster.append(row);
+    }
+    const available=view.people.filter(p=>!r.people.includes(p.id)&&!r.invitedByMe?.includes(p.id));
+    if(!available.length)return;
+    const invite=button(tr('Пригласить участника'),()=>{
+      invite.hidden=true;
+      for(const p of available){
+        const row=el('div',undefined,'am-team-row');
+        row.append(el('span',person(p.id)),button(tr('Пригласить'),()=>act({action:'invite',room,target:p.id})));
+        roster.append(row);
+      }
+    });
+    roster.append(invite);
+  }
+  function confirmRemove(q,name){
+    askConfirm(tr('Закрыть доступ к чату?'),name,tr('Подтвердить'),()=>act(q));
+  }
+  function render(){
+    showMembers(!roster.hidden&&view.state==='active',false);
+    const next=JSON.stringify([view.state,view.networkName,view.device,view.self,view.people,view.devices,view.rooms?.map(r=>[r.id,r.name,r.audience,r.invited,r.invitedByMe]),room]);
+    if(signature!==next){
+      signature=next;
+      if(view.state!=='active'){
+        composer.hidden=roster.hidden=rooms.hidden=picker.hidden=true;thread.inert=false;
+        feed.replaceChildren();
+        if(view.state==='pending')feed.append(hint(tr('Сверьте код и подтвердите подключение в списке участников на своём устройстве.')),el('strong',view.device.slice(0,8)),button(tr('Отменить'),()=>act({action:'cancel_link'})));
+        else if(view.state==='join'){
+          if(view.networkName){
+            feed.append(hint(tr('Имя в чате совпадает с названием вашей сети.')),el('strong',view.networkName),
+              button(tr('Войти в чат'),()=>act({action:'enroll'}),'am-primary'),
+              button(tr('Подключить второе устройство'),()=>act({action:'request_link'})));
+          }else feed.append(hint(tr('Обновите сервер сети и шлюз команды.')));
+        }else feed.append(hint(view.state==='upgrade'?tr('Обновите сервер сети и шлюз команды.'):tr('Подключите команду в настройках компьютеров.')),button(tr('Компьютеры'),()=>show('server')));
+        return;
+      }
+      rooms.hidden=false;
+      renderRoster();
+      if(composer.hidden){input.value=drafts.get(room)?.text||'';composer.hidden=false;}
+      updateSend();
+    }
+    if(view.state!=='active')return;
+    const tabs=JSON.stringify([room,view.projects,view.rooms.map(r=>[r.id,r.name,r.invited,r.unread,r.people?.length])]);
+    if(tabsSignature!==tabs){
+      tabsSignature=tabs;
+      renderTabs();
+    }
+    if(view.room!==room)return;
+    const latest=view.posts||[];
+    if(!posts.length||!latest.length||latest[0].seq>posts.at(-1).seq){
+      posts=latest;more=!!view.more;
+    }else posts=[...posts.filter(p=>p.seq<latest[0].seq),...latest];
+    paint();
+  }
+  function choose(id){
+    if(room===id){showProjects(false);return;}
+    switchRoom(id);refresh();
+  }
+  function showProjects(on){
+    picker.hidden=!on;
+    thread.inert=on;
+    showMembers(false,false);
+    search.value='';
+    renderTabs();
+    if(on){list.scrollTop=0;search.focus();}
+    else{(room==='all'?teamTab:projectTab).focus();markRead();}
+  }
+  function unreadBadge(n){
+    const b=el('span',n>99?'99+':'+'+n,'am-team-unread');
+    b.title=tr('Непрочитанных — {n}').replace('{n}',n);return b;
+  }
+  function renderTabs(){
+    const general=view.rooms.find(r=>r.id==='all');
+    const total=view.rooms.reduce((n,r)=>n+(r.id==='all'?0:r.unread||0),0);
+    teamTab.replaceChildren(tr('Команда','team'));
+    projectTab.replaceChildren(tr('Проекты'));
+    if(general?.unread)teamTab.append(unreadBadge(general.unread));
+    if(total)projectTab.append(unreadBadge(total));
+    const selected=picker.hidden&&room==='all'?teamTab:projectTab;
+    stack.setAttribute('aria-labelledby',selected.id);
+    for(const tab of [teamTab,projectTab]){
+      tab.setAttribute('aria-selected',String(tab===selected));tab.tabIndex=tab===selected?0:-1;
+    }
+    if(!picker.hidden)renderProjects();
+  }
+  function renderProjects(){
+    const query=search.value.trim().toLocaleLowerCase();
+    const focused=list.contains(document.activeElement)?document.activeElement.dataset.room:null;
+    const offset=list.scrollTop;
+    list.replaceChildren();
+    const local=(view.projects||[]).map(p=>({id:p.key,name:p.name,local:true}));
+    for(const r of [...view.rooms,...local]){
+      if(r.id==='all'||!roomName(r).toLocaleLowerCase().includes(query))continue;
+      const name=roomName(r);
+      const row=button('',()=>{
+        if(r.local)act({action:'open_project',op:r.id});
+        else if(r.invited)act({action:'accept',room:r.id});
+        else choose(r.id);
+      },'am-team-project-row');
+      row.dataset.room=r.id;
+      const info=el('span',undefined,'am-team-project-info');
+      info.append(el('strong',name),el('span',r.local?tr('На этом компьютере'):r.invited?tr('Вступить'):actionCount(r.people?.length||0,[tr('участник'),tr('участника'),tr('участников')]),'am-small am-muted'));
+      row.append(avatar(r.id,name),info);
+      if(r.unread)row.append(unreadBadge(r.unread));
+      list.append(row);
+      if(focused===r.id)row.focus({preventScroll:true});
+    }
+    if(!list.childElementCount)list.append(hint(query?tr('Проекты не найдены'):tr('Пока нет чатов проектов')));
+    list.scrollTop=offset;
+  }
+  function receipt(readBy,pending=false){
+    const status=pending?'sending':readBy?'read':'sent';
+    const text=pending?tr('Отправляется'):readBy?tr('Прочитали — {n}').replace('{n}',readBy):tr('Отправлено');
+    const mark=el('span',undefined,'am-team-receipt');
+    mark.dataset.status=status;mark.title=text;
+    mark.setAttribute('role','img');mark.setAttribute('aria-label',text);
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('viewBox','0 0 20 14');svg.setAttribute('aria-hidden','true');
+    const path=document.createElementNS(svg.namespaceURI,'path');
+    path.setAttribute('d',pending?'M16 7a6 6 0 1 1-12 0 6 6 0 0 1 12 0M10 3.5V7l2 1.5':
+      readBy?'M1 7l4 4 9-9M8.5 9.5l1.5 1.5 9-9':'M4 7l4 4 9-9');
+    svg.append(path);mark.append(svg);return mark;
+  }
+  function paint(){
+    const out=(view.outbox||[]).filter(x=>!posts.some(p=>p.op===x.request.op&&p.author===view.self));
+    const key=JSON.stringify([view.people,posts[0]?.seq,posts.at(-1)?.seq,out,more,posts.map(p=>p.readBy||0),new Date().toDateString()]);
+    if(key===scrollSignature&&!focusSeq)return;
+    const bottom=!scrollSignature||atBottom();scrollSignature=key;
+    feed.replaceChildren();
+    if(more)feed.append(button(tr('Ранее'),loadEarlier));
+    if(!posts.length&&!out.length)feed.append(hint(current()?.people?.length===1&&room!=='all'?tr('Пока здесь только вы. Пригласить коллег можно в списке участников.'):tr('Здесь пока нет сообщений')));
+    let day='';
+    for(const p of posts){
+      const time=new Date(p.at*1000),date=time.toDateString(),now=new Date();
+      if(date!==day){
+        day=date;
+        const options={day:'numeric',month:'long'};
+        if(time.getFullYear()!==now.getFullYear())options.year='numeric';
+        const text=date===now.toDateString()?tr('Сегодня'):time.toLocaleDateString(document.documentElement.lang||undefined,options);
+        feed.append(el('div',text,'am-team-day am-small am-muted'));
+      }
+      const mine=p.author===view.self,article=el('article');
+      article.dataset.seq=p.seq;article.classList.toggle('mine',mine);
+      if(!mine)article.append(el('div',person(p.author)||p.name,'am-meta-author'));
+      const stamp=el('time',time.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}));
+      stamp.dateTime=time.toISOString();stamp.title=time.toLocaleString();
+      const status=el('span',undefined,'am-team-stamp am-message-time');
+      status.append(stamp);
+      if(mine)status.append(receipt(p.readBy));
+      const text=el('p',p.text,'am-message-content');
+      text.append(status);article.append(text);feed.append(article);
+    }
+    for(const x of out){
+      const item=el('article',undefined,'mine'),text=el('p',x.request.text,'am-message-content');
+      item.append(text);
+      if(x.problem)item.append(hint(tr('Не отправлено. Проверьте участников.')),button(tr('Убрать'),()=>act({action:'dismiss',op:x.request.op})));
+      else{
+        const status=el('span',undefined,'am-team-stamp am-message-time');
+        status.append(receipt(0,true));text.append(status);
+      }
+      feed.append(item);
+    }
+    if(focusSeq){
+      const target=feed.querySelector('[data-seq="'+focusSeq+'"]');
+      if(target){
+        focusSeq=0;target.scrollIntoView({block:'center'});target.classList.add('highlight');
+        setTimeout(()=>target.classList.remove('highlight'),2400);
+      }else if(more){loadEarlier();return;}
+      else focusSeq=0;
+    }else if(bottom)feed.scrollTop=feed.scrollHeight;
+  }
+  async function loadEarlier(){
+    if(busy||!posts.length)return;
+    const token=generation,before=posts[0].seq;
+    try{
+      const r=await request({...identity(),action:'history',room,before});
+      if(token!==generation||r.room!==room||before!==posts[0]?.seq)return;
+      const height=feed.scrollHeight,scroll=feed.scrollTop,jumping=!!focusSeq;
+      posts=[...(r.posts||[]),...posts];more=!!r.more;paint();
+      if(!jumping)feed.scrollTop=scroll+feed.scrollHeight-height;
+    }catch(e){message(e.message);}
+  }
+  function markRead(){
+    const seq=posts.at(-1)?.seq;
+    if(view?.room!==room||!visible()||!atBottom()||!current()?.unread||focusSeq||!seq||seq<=lastRead||busy)return;
+    lastRead=seq;
+    const id=room,scope=view.scope;
+    request({...identity(),action:'read',room,read:seq}).then(r=>{
+      if(id===room&&scope===view?.scope&&r.state==='active'){
+        if(!current()?.latest||current().latest.seq<=seq)clearNotice(id);
+        schedule(0);
+      }
+    }).catch(()=>{if(id===room)lastRead=0;});
+  }
+  feed.addEventListener('scroll',markRead);
+  window.addEventListener('focus',markRead);
+  document.addEventListener('visibilitychange',markRead);
+  function updateSend(){
+    const r=current();if(!r)return;
+    sizeComposer(input);
+    const stale=input.value&&drafts.get(room)?.audience!==r.audience;
+    warning.hidden=!stale;
+    const label=stale?tr('Проверить'):tr('Отправить');
+    send.title=label;send.setAttribute('aria-label',label);
+    if(!!stale!==send.classList.contains('am-primary')){
+      send.className=stale?'am-primary':'am-send-icon';
+      send.replaceChildren(stale?label:arrow);
+    }
+    send.disabled=busy||!input.value.trim();
+  }
+  input.oninput=()=>{saveDraft();updateSend();};
+  input.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit();}};
+  composer.onsubmit=e=>{e.preventDefault();submit();};
+  async function submit(){
+    const r=current(),text=input.value.trim();
+    if(!r||!text||busy)return;
+    if(new TextEncoder().encode(text).length>4096){message(tr('Сообщение превышает 4096 байт'));return;}
+    if(drafts.get(room)?.audience!==r.audience){
+      showMembers(true);
+      drafts.set(room,{text:input.value,audience:r.audience});updateSend();return;
+    }
+    const op=crypto.randomUUID().replaceAll('-','');
+    const id=room;
+    busy=true;generation++;input.disabled=true;updateSend();
+    try{
+      const answer=await request({...identity(),room,op,text,action:'send',audience:r.audience});
+      if(answer.queued){
+        drafts.delete(id);
+        if(room===id)input.value='';
+        message();
+      }
+    }catch(e){message(e.message);}
+    finally{
+      busy=false;input.disabled=false;updateSend();
+      if(!drawer.hidden&&room===id&&picker.hidden&&roster.hidden)input.focus();
+      refresh();
+    }
+  }
+  refresh();
+};

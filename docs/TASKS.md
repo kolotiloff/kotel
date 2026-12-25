@@ -11,6 +11,8 @@ How to use it:
 
 ## Now
 
+**T-549 — Team chat and project coordinators** · WIP on `feat/t-549-team-chat` · [Stage 11](ROADMAP.md#11-team-chat-and-project-coordinators) · [Prototype](TEAM_CHAT.md) · [Checks](reports/T-549-team-chat.md) · D-624, D-628. Human rooms, desktop notifications, navigation from the unread badge and a separate participant view have isolated coverage (D-631, D-632). The picker and compact composer use D-634. D-635 adds personal network labels and project shortcuts. Await owner review of the local preview before release. Gateway-based joining and read receipts replace the administrator experiment. Isolated browser pairs passed. Verify mixed versions and native desktops next. The owner deferred live T-551 acceptance. Keep working computers unchanged.
+
 **T-552 — Urgent Antigravity update** · agent · `fix/t-552-antigravity-hotfix` · D-630. Isolate the reliability changes, check recovery after an interrupted exchange and verify the release candidate on CI. Do not deploy to working computers.
 
 **T-550 — Priority 1 · Fix work-blocking bugs** · agent · [Stage 1 checklist](ROADMAP.md#1-fix-work-blocking-bugs) · D-625 · WIP on `fix/t-550-t-551-reliability-and-sign-in`. [Controlled fixes and checks](reports/T-550-reliability.md) in [#441](https://github.com/kolotiloff/kotel/pull/441). Recheck discovery versus the first read, mid-run denials and model selection on resume separately (D-629). Review hosted tests and run the live diff, parallel sessions, reconnect and image delivery checks before closing stage 1.
@@ -378,7 +380,6 @@ D-491 supersedes the historical routing criteria below. Test that cloud-only Tea
 
 These are additional queued requests. The [roadmap](ROADMAP.md#resume-here) determines the default sequence.
 
-- **T-549 — Team chat and project coordinators** · [independent stage 11 prototype](https://github.com/kolotiloff/kotel/pull/442) in progress. See D-624 and the [chat design](TEAM_CHAT.md).
 
 - **T-462 — Update installed agent CLIs across selected computers.** The owner reported Codex 0.166.0 on two PCs while another computer had 0.170.0. The existing `install_agent_cli` returns `already_installed` for an existing binary. Add an opt-in `update: true` or a separate `update_agent_cli`. Let a coordinator request updates on all six selected machines in one call. Each Kotel supervisor should run the official update itself, without launching a model worker or interrupting running agents. Preserve install-only behavior by default. Report before and after versions and per-computer outcomes, including offline and busy machines. Reuse request IDs for status polling. See D-377, `internal/mcp/coordinator.go`, `internal/core/net_agent_install.go` and `internal/supervisor/agent_install.go`.
 

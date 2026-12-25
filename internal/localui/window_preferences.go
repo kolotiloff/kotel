@@ -106,6 +106,8 @@ func validWindowSetting(key, value string) bool {
 		return false
 	}
 	switch key {
+	case "kotel-chat-badge", "kotel-chat-alerts", "kotel-chat-preview":
+		return value == "on" || value == "off"
 	case "messenger-theme":
 		return value == "dark" || value == "light" || value == "system"
 	case "messenger-lang":

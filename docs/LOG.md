@@ -2,6 +2,26 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-26 — T-549 — Personal network names and project shortcuts
+
+Codex updated [#442](https://github.com/kolotiloff/kotel/pull/442) for local review. Use the existing personal network name in chat, open a project without a creation form and invite from Participants. Shared tabs, static project title, back arrow and compact send icon. See D-635. Wait for owner review before publishing.
+
+## 2026-12-26 — T-549 — Project selection and compact composer
+
+Codex updated [#442](https://github.com/kolotiloff/kotel/pull/442). Project chats have their own searchable list and a single column of unread counts. The composer no longer repeats the selected room. Verified with two isolated clients. See D-634 and [results](reports/T-549-team-chat.md).
+
+## 2026-12-25 — T-549 — Peer membership and receipts
+
+Codex removed the administrator role and added sender-side receipts on [#442](https://github.com/kolotiloff/kotel/pull/442). See [the two-window checks](reports/T-549-team-chat.md#gateway-membership-and-read-status) and D-632.
+
+## 2026-12-25 — T-549 — Chat participants and message times
+
+Codex updated [#442](https://github.com/kolotiloff/kotel/pull/442) with a separate participant view, an explicit team heading, right-aligned times and message initials. Checked light and dark themes. Messages stay unread while viewing people. Kept T-552 independent and reused its stall fixture correction.
+
+## 2026-12-25 — T-549 — Human team chat prototype
+
+Codex added the first human rooms and desktop notifications on [#442](https://github.com/kolotiloff/kotel/pull/442). The badge opens the latest unread conversation with banners off. After integrated two-window tests, a Linux failure led to a transfer diagnostics fix for provisional responses. [Verification](reports/T-549-team-chat.md) uses isolated networks and browser fixtures. The owner paused live T-551 acceptance and computer updates. Continue stage 11.1 independently.
+
 ## 2026-12-25 — T-552 — Urgent Antigravity update
 
 Codex isolated the worker fixes from [#441](https://github.com/kolotiloff/kotel/pull/441) on `fix/t-552-antigravity-hotfix`. See [the report](reports/T-550-reliability.md). Five parallel sessions reproduced the same 403 after one temporary version check failure. Active sessions now wait for a bounded shared check. The task-pane check counts fetch starts. Transfer diagnostics wait for final HTTP headers. No changes to working computers.

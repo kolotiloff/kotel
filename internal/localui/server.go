@@ -193,6 +193,8 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 				"/fonts/Inter.woff2":     "fonts/Inter.woff2", "/fonts/SourceSans3.woff2": "fonts/SourceSans3.woff2",
 			}
 			if desktop.setupRoot != "" {
+				files["/team-chat.js"] = "team-chat.js"
+				files["/team-chat.css"] = "team-chat.css"
 				files["/api-keys.js"] = "api-keys.js"
 				if apiPreview {
 					files["/api-keys.js"] = "api-sources.js"
@@ -232,7 +234,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 					if apiPreview {
 						script = `<script src="/api-keys.js" data-preview defer></script>`
 					}
-					data = []byte(strings.Replace(string(data), `<script src="/app.js"`, script+`<script src="/app.js"`, 1))
+					data = []byte(strings.Replace(string(data), `<script src="/app.js"`, script+`<link rel="stylesheet" href="/team-chat.css"><script src="/team-chat.js" defer></script><script src="/app.js"`, 1))
 				}
 				if desktop.Dictation != nil && r.URL.Path == "/" {
 					data = []byte(strings.Replace(string(data), `<script src="/app.js"`, `<script src="/desktop-dictation.js" defer></script><script src="/app.js"`, 1))
@@ -354,7 +356,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 		if r.URL.Path == "/api/update-check" {
 			deadline = 20 * time.Second
 		}
-		if r.URL.Path == "/api/server-action" {
+		if r.URL.Path == "/api/server-action" || r.URL.Path == "/api/team-chat" {
 			// Joining or checking a server goes over the network.
 			deadline = 22 * time.Second
 		}
@@ -429,6 +431,25 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			r.Body = http.MaxBytesReader(w, r.Body, limit)
 			decoder := json.NewDecoder(r.Body)
 			decoder.DisallowUnknownFields()
+			if r.URL.Path == "/api/team-chat" {
+				if desktop.setupRoot == "" {
+					http.NotFound(w, r)
+					return
+				}
+				var payload json.RawMessage
+				if decoder.Decode(&payload) != nil || len(payload) > 32<<10 || decoder.Decode(new(any)) != io.EOF {
+					http.Error(w, "invalid chat request", 400)
+					return
+				}
+				w.Header().Set("Cache-Control", "no-store")
+				reply, err := call(ctx, control.Request{Cmd: "team-chat", Payload: payload})
+				if err != nil {
+					http.Error(w, "Чат недоступен", 503)
+					return
+				}
+				writeJSON(w, map[string]any{"ok": reply.OK, "error": reply.Error, "result": reply.Overview})
+				return
+			}
 			if r.URL.Path == preferencesRoute {
 				servePreferences(w, desktop.setupRoot, decoder)
 				return
@@ -926,7 +947,7 @@ var serverActions = map[string]bool{"team-project-policy": true, "team-project-d
 
 func taskMutation(path string) bool {
 	switch path {
-	case "/api/task-note-delete", "/api/task-note-steer", "/api/usage-export", "/api/task-metadata", "/api/task-metadata-status", "/api/task-metadata-submit", "/api/task-metadata-notices", "/api/task-metadata-ack":
+	case "/api/team-chat", "/api/task-note-delete", "/api/task-note-steer", "/api/usage-export", "/api/task-metadata", "/api/task-metadata-status", "/api/task-metadata-submit", "/api/task-metadata-notices", "/api/task-metadata-ack":
 		return true
 	case "/api/codex-composer-commands", "/api/codex-account-limits", "/api/project-create", "/api/project-folder", "/api/task-start", "/api/task-answer", "/api/task-note", "/api/shared-task-note", "/api/agent-set", "/api/agent-models", "/api/agent-access", "/api/agent-pause", "/api/agent-remove", "/api/task-cancel", "/api/task-hide", "/api/task-rename", "/api/task-archive", "/api/task-hide-history", "/api/server-action", "/api/coordinator-connect", "/api/coordinator-remove", "/api/project-rules", "/api/project-title", "/api/project-remove", "/api/feedback", "/api/feedback-export", "/api/feedback-clear":
 		return true

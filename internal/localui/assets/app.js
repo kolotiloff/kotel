@@ -838,7 +838,7 @@ window.kotelWindowReady=(async () => {
   }
   const noticePreference='messenger-notice-dismissal';
   let noticeMode=recall(noticePreference)||'automatic';
-  const {addNotice,progressNotice,updateNotice,placeNoticesLayer,protectDialogClose,noticeIcon,renderNotices,
+  const {addNotice,closeNotice,progressNotice,updateNotice,placeNoticesLayer,protectDialogClose,noticeIcon,renderNotices,
     updateNoticeTooltips,setWindowNotice,rescheduleNotices}=window.createWindowNotices({
     $,el,remember,paneHost,activityMark,updateProgressIcon,noticeDuration,
     getTab:()=>tab,getMode:()=>noticeMode,closeIcon:()=>svgIcon(closeIconPaths)
@@ -1571,7 +1571,7 @@ window.kotelWindowReady=(async () => {
       if(tab&&!tab.closest('.am-file-header')&&window.messengerFileContent(tab))return tab;
       const cell=target.closest('.am-pane-header')?.closest('.am-pane-cell');
       if(cell)return taskPanes.get(cell.dataset.taskPane)?.tab;
-      if(target.closest('.am-task-toolbar')&&!target.closest('.am-file-header,#list-toggle'))return window.messengerFileTab();
+      if(target.closest('.am-task-toolbar')&&!target.closest('.am-file-header,#list-toggle,#team-chat-open'))return window.messengerFileTab();
     };
     window.messengerFileSelection=(anchor,fileSelected)=>{
       const pane=[...taskPanes.values()].find(item=>item.tab===anchor);
@@ -1724,7 +1724,7 @@ window.kotelWindowReady=(async () => {
     layout.append(paneDropPreview);
     function dropEdge(event,file){
       if((!paneDragging&&!file)||draftOpen||expandedPane)return;
-      const onToolbar=event.target.closest('.am-task-toolbar')&&!event.target.closest('#list-toggle');
+      const onToolbar=event.target.closest('.am-task-toolbar')&&!event.target.closest('#list-toggle,#team-chat-open');
       const cell=event.target.closest('.am-pane-cell')||(onToolbar&&!paneActive?.cell.hidden?paneActive?.cell:null);
       const chat=cell||event.target.closest('.am-chat')||(onToolbar?layout.querySelector('.am-chat'):null);
       const id=cell?.dataset.taskPane||selectedTask;
@@ -9604,7 +9604,7 @@ window.kotelWindowReady=(async () => {
     if(tab==='models'&&!$('api-models-section').hidden)window.refreshAPIKeys?.();
     if(tab==='permissions')renderPermissions();
     if(tab==='datasets')window.showBenchmarkPacks?.();
-    $('screen-title').textContent={datasets:tr('Бенчмарки'),tasks:tr('Задачи'),settings:tr('Настройки программы'),agents:tr('Агенты'),models:tr('Модели'),harness:'Harness',voice:tr('Диктовка'),speech:tr('Озвучка'),notifications:tr('Уведомления'),project:tr('Проекты'),server:tr('Компьютеры'),permissions:tr('Разрешения'),stats:tr('Статистика')}[tab];startWindowWatch();
+    $('screen-title').textContent={datasets:tr('Бенчмарки'),tasks:tr('Задачи'),settings:tr('Настройки программы'),agents:tr('Агенты'),models:tr('Модели'),harness:'Harness',voice:tr('Диктовка'),speech:tr('Озвучка'),notifications:tr('Уведомления'),teamchat:tr('Чат'),project:tr('Проекты'),server:tr('Компьютеры'),permissions:tr('Разрешения'),stats:tr('Статистика')}[tab];startWindowWatch();
     if(tab==='settings')pollSleepSetting();
     if(tab==='voice')composerDictation?.refreshModels();
     if(tab==='speech')conversationAudio?.send('state');
@@ -10226,7 +10226,8 @@ window.kotelWindowReady=(async () => {
       };
     }
   }
-  for(const list of root.querySelectorAll('.am-segmented-tabs')){
+  for(const list of root.querySelectorAll('.am-segmented-tabs'))initSegmentedTabs(list);
+  function initSegmentedTabs(list){
     // Measure only on a switch, before the click handler changes selection.
     // The active button then owns the highlight through resizes and font changes.
     list.addEventListener('click',event=>{
@@ -12014,6 +12015,7 @@ window.kotelWindowReady=(async () => {
       sections.append(button);
       views.append($(section+'-page'));
     }
+    if(!paneHost)window.initTeamChat?.({$,root,el,tr,actionCount,sizeComposer,initSegmentedTabs,iconButton,sections,views,show,recall,remember,postAPI,addNotice,closeNotice,askConfirm});
     sections.append(el('hr',undefined,'am-settings-nav-divider'));
     const sectionIcons=[
       ['project',svgIcon(['M4 6h5l2 2h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z'])],

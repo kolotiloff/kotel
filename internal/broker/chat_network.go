@@ -1,0 +1,123 @@
+package broker
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+)
+
+const networkChatPath = "/v1/network/chat"
+
+func (b *Broker) forwardChat(ctx context.Context, peer string, q ChatRequest) (*ChatView, error) {
+	c, err := b.teamConnection()
+	if err != nil {
+		return nil, err
+	}
+	if c.Key == "" || c.Leaving {
+		return &ChatView{State: "disconnected"}, nil
+	}
+	if ok, e := b.member(peer); e != nil || !ok {
+		return nil, ErrRevoked
+	}
+	// Take the display label from the network host, including for paired desktops.
+	// The authenticated device and person IDs remain the access boundary.
+	q.NetworkName = ""
+	if b.teamNetworkName != nil {
+		q.NetworkName = b.teamNetworkName()
+		if !validDeviceName(q.NetworkName) {
+			return nil, errTeam
+		}
+		if q.Action == "enroll" || q.Action == "request_link" {
+			q.Name = q.NetworkName
+		}
+	}
+	reply, err := c.Call(ctx, TeamCall{Action: "chat", Device: hash(peer), Chat: &q})
+	if errors.Is(err, errTeamFormat) {
+		return &ChatView{State: "upgrade"}, nil
+	}
+	if errors.Is(err, errTeam) {
+		return &ChatView{State: "disconnected"}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	current, e := b.teamConnection()
+	if e != nil || current.Key != c.Key || current.Leaving {
+		return nil, ErrNetworkChanged
+	}
+	if ok, e := b.member(peer); e != nil || !ok {
+		return nil, ErrRevoked
+	}
+	if reply.Chat == nil {
+		return &ChatView{State: "upgrade"}, nil
+	}
+	return reply.Chat, nil
+}
+
+func (b *Broker) networkChatHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method != "POST" {
+		w.WriteHeader(405)
+		return
+	}
+	d, ok := b.authorized(w, r)
+	if !ok {
+		return
+	}
+	var q ChatRequest
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10))
+	dec.DisallowUnknownFields()
+	if dec.Decode(&q) != nil || dec.Decode(new(any)) != io.EOF {
+		w.WriteHeader(400)
+		return
+	}
+	v, err := b.forwardChat(r.Context(), d.ID, q)
+	if err != nil {
+		w.WriteHeader(503)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, 200, v)
+}
+
+// TeamChat keeps enrollment keys on the host. A paired desktop never
+// chooses its network or device identity in a request.
+func (s *Service) TeamChat(ctx context.Context, q ChatRequest) (*ChatView, error) {
+	s.mu.Lock()
+	n, ok := s.networkLocked()
+	if !ok {
+		s.mu.Unlock()
+		return &ChatView{State: "disconnected"}, nil
+	}
+	b := s.broker
+	var address, fp, key string
+	if b == nil {
+		address, fp, key = s.member.Address, s.member.Fingerprint, s.member.DeviceKey
+	}
+	s.mu.Unlock()
+	var view *ChatView
+	var err error
+	if b != nil {
+		view, err = b.forwardChat(ctx, n.Self, q)
+	} else {
+		view = new(ChatView)
+		var code int
+		code, err = call(ctx, pinnedClient(fp), http.MethodPost, address, networkChatPath, key, q, view)
+		if err == nil {
+			switch code {
+			case 200:
+			case 404:
+				view = &ChatView{State: "upgrade"}
+			case 401, 403:
+				view = &ChatView{State: "disconnected"}
+			default:
+				return nil, ErrNetworkChanged
+			}
+		}
+	}
+	if current, ok := s.Network(); !ok || current != n {
+		return nil, ErrNetworkChanged
+	}
+	return view, err
+}

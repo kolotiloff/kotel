@@ -1,0 +1,518 @@
+package broker
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strings"
+	"unicode/utf8"
+)
+
+// Chat has its own cursors and identity namespace. A team credential identifies
+// a network. Only its broker supplies Device, derived from the authenticated peer.
+type ChatRequest struct {
+	NetworkName string   `json:"networkName,omitempty"`
+	Action      string   `json:"action"`
+	Scope       string   `json:"scope,omitempty"`
+	Self        string   `json:"self,omitempty"`
+	Name        string   `json:"name,omitempty"`
+	Target      string   `json:"target,omitempty"`
+	Link        string   `json:"link,omitempty"`
+	Room        string   `json:"room,omitempty"`
+	People      []string `json:"people,omitempty"`
+	Audience    string   `json:"audience,omitempty"`
+	Op          string   `json:"op,omitempty"`
+	Text        string   `json:"text,omitempty"`
+	Before      int64    `json:"before,omitempty"`
+	Read        int64    `json:"read,omitempty"`
+}
+
+type ChatPerson struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+type ChatDevice struct {
+	ID      string `json:"id"`
+	Person  string `json:"person,omitempty"`
+	Name    string `json:"name"`
+	Network string `json:"network"`
+}
+type ChatPost struct {
+	ReadBy int    `json:"readBy,omitempty"`
+	Seq    int64  `json:"seq"`
+	Room   string `json:"room"`
+	Author string `json:"author"`
+	Name   string `json:"name"`
+	At     int64  `json:"at"`
+	Text   string `json:"text"`
+	Op     string `json:"op"`
+}
+type ChatRoom struct {
+	ProjectKey string `json:"projectKey,omitempty"`
+
+	InvitedByMe []string  `json:"invitedByMe,omitempty"`
+	ID          string    `json:"id"`
+	Name        string    `json:"name"`
+	People      []string  `json:"people"`
+	Audience    string    `json:"audience"`
+	Unread      int       `json:"unread"`
+	Read        int64     `json:"read"`
+	Latest      *ChatPost `json:"latest,omitempty"`
+	Invited     bool      `json:"invited,omitempty"`
+}
+type ChatView struct {
+	NetworkName string       `json:"networkName,omitempty"`
+	Scope       string       `json:"scope"`
+	Team        string       `json:"team"`
+	State       string       `json:"state"`
+	Device      string       `json:"device,omitempty"`
+	Self        string       `json:"self,omitempty"`
+	People      []ChatPerson `json:"people,omitempty"`
+	Devices     []ChatDevice `json:"devices,omitempty"`
+	Rooms       []ChatRoom   `json:"rooms,omitempty"`
+	Room        string       `json:"room,omitempty"`
+	Posts       []ChatPost   `json:"posts,omitempty"`
+	More        bool         `json:"more,omitempty"`
+	Recorded    bool         `json:"recorded,omitempty"`
+	Problem     string       `json:"problem,omitempty"`
+}
+
+// Only the small, bounded directory is serialized. History is indexed and paged.
+type chatSeat struct {
+	Since, Read int64
+	InvitedBy   string
+}
+type chatGroup struct {
+	ProjectKey, Origin string
+	ID, Name           string
+	Seats              map[string]chatSeat
+}
+type chatBook struct {
+	Devices map[string]ChatDevice
+	People  map[string]string
+	Groups  []chatGroup
+}
+
+func (b *chatBook) remove(device string) {
+	id := b.Devices[device].Person
+	delete(b.Devices, device)
+	for _, d := range b.Devices {
+		if d.Person == id {
+			return
+		}
+	}
+	delete(b.People, id)
+	for _, g := range b.Groups {
+		delete(g.Seats, id)
+	}
+}
+
+func loadChat(tx *sql.Tx) (chatBook, error) {
+	var b chatBook
+	var raw string
+	err := tx.QueryRow("SELECT value FROM meta WHERE key='chat_book'").Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return chatBook{Devices: map[string]ChatDevice{}, People: map[string]string{}, Groups: []chatGroup{{ID: "all", Seats: map[string]chatSeat{}}}}, nil
+	}
+	if err != nil {
+		return b, err
+	}
+	if json.Unmarshal([]byte(raw), &b) != nil || len(b.Groups) == 0 || b.Groups[0].ID != "all" || b.People == nil || b.Devices == nil {
+		return b, errTeam
+	}
+	return b, nil
+}
+func (b *chatBook) withoutNetwork(network string) {
+	for key, d := range b.Devices {
+		if d.Network == network {
+			b.remove(key)
+		}
+	}
+}
+func chatLeave(tx *sql.Tx, network string) error {
+	b, e := loadChat(tx)
+	if e != nil {
+		return e
+	}
+	count := len(b.Devices)
+	b.withoutNetwork(network)
+	if count == len(b.Devices) {
+		return nil
+	}
+	return saveTeamValue(tx, "chat_book", b)
+}
+
+func (q ChatRequest) ValidPost() bool {
+	return (q.Action == "send" || q.Action == "lookup") && len(q.Self) == 32 && hexKey.MatchString(q.Scope) && hexKey.MatchString(q.Audience) && len(q.Op) == 32 && hexKey.MatchString(q.Op+q.Op) && (q.Room == "all" || len(q.Room) == 32) && len(q.Text) <= 4096 && utf8.ValidString(q.Text) && strings.TrimSpace(q.Text) != ""
+}
+func chatAudience(g chatGroup) (ids []string, stamp string) {
+	for id, seat := range g.Seats {
+		if seat.Since >= 0 {
+			ids = append(ids, id)
+		}
+	}
+	slices.Sort(ids)
+	return ids, hash(g.ID + "/" + strings.Join(ids, "/"))
+}
+
+func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) (*ChatView, error) {
+	var conn TeamConnection
+	var raw string
+	if err := tx.QueryRow("SELECT value FROM meta WHERE key='team_connection'").Scan(&raw); err != nil {
+		return nil, err
+	}
+	if json.Unmarshal([]byte(raw), &conn) != nil || !conn.Owner || conn.Leaving || conn.Key == "" {
+		return nil, errTeam
+	}
+	key := hash(network + "/" + device)
+	v := &ChatView{Scope: key, Team: conn.Name, State: "join"}
+	reject := func(reason string) (*ChatView, error) { return &ChatView{State: "rejected", Problem: reason}, nil }
+	if q.Scope != key && (q.Action != "state" || q.Scope != "") {
+		return reject("membership")
+	}
+	book, err := loadChat(tx)
+	if err != nil {
+		return nil, err
+	}
+	if q.NetworkName != "" {
+		if !validDeviceName(q.NetworkName) {
+			return reject("invalid")
+		}
+		v.NetworkName = q.NetworkName
+		// Renaming a network changes labels, never room membership or read cursors.
+		changed := false
+		for k, entry := range book.Devices {
+			if entry.Network != network || entry.Name == q.NetworkName {
+				continue
+			}
+			entry.Name = q.NetworkName
+			book.Devices[k] = entry
+			if entry.Person != "" {
+				book.People[entry.Person] = q.NetworkName
+			}
+			changed = true
+		}
+		if changed {
+			if err = saveTeamValue(tx, "chat_book", book); err != nil {
+				return nil, err
+			}
+		}
+	}
+	d := book.Devices[key]
+	if d.ID != "" {
+		v.Device = d.ID
+		v.State = "pending"
+	}
+	if q.Action != "state" && q.Self != d.Person {
+		return reject("membership")
+	}
+	var last int64
+	if err = tx.QueryRow("SELECT coalesce(max(seq),0) FROM chat_posts").Scan(&last); err != nil {
+		return nil, err
+	}
+	newPerson := func(name string) (string, error) {
+		id, e := randomHex(16)
+		if e != nil {
+			return "", e
+		}
+		book.People[id] = name
+		book.Groups[0].Seats[id] = chatSeat{Since: last, Read: last}
+		return id, nil
+	}
+	// The authenticated team route supplies membership. A new display name
+	// never inherits an existing identity, even within the same network.
+	if q.Action == "enroll" || q.Action == "request_link" {
+		if d.ID != "" || q.Link != "" || len(book.Devices) >= 128 || !validDeviceName(q.Name) || q.Name != strings.TrimSpace(q.Name) {
+			return reject("enrollment")
+		}
+		d = ChatDevice{Network: network, Name: q.Name}
+		if d.ID, err = randomHex(16); err != nil {
+			return nil, err
+		}
+		if q.Action == "enroll" {
+			if d.Person, err = newPerson(d.Name); err != nil {
+				return nil, err
+			}
+		}
+		book.Devices[key] = d
+		v.Device = d.ID
+		v.State = "pending"
+		if err = saveTeamValue(tx, "chat_book", book); err != nil {
+			return nil, err
+		}
+	}
+	if d.Person == "" {
+		if q.Action == "cancel_link" && d.ID != "" {
+			delete(book.Devices, key)
+			v.State, v.Device = "join", ""
+			return v, saveTeamValue(tx, "chat_book", book)
+		}
+		if q.Action != "state" && q.Action != "request_link" {
+			return reject("membership")
+		}
+		return v, nil
+	}
+	v.State = "active"
+	v.Self = d.Person
+	changed := false
+	switch q.Action {
+	case "state", "enroll", "history", "read", "send", "lookup":
+	case "approve", "remove":
+		found := false
+		for k, target := range book.Devices {
+			if target.ID != q.Target {
+				continue
+			}
+			// A member can link only their own profile and only from a device
+			// on that personal network. Never administer a teammate's profile.
+			if target.Network != network || (target.Person != "" && target.Person != d.Person) || (target.Person == "" && target.Name != book.People[d.Person]) {
+				return reject("permission")
+			}
+			if q.Action == "remove" {
+				book.remove(k)
+				if k == key {
+					return &ChatView{Scope: key, Team: conn.Name, State: "join"}, saveTeamValue(tx, "chat_book", book)
+				}
+			} else {
+				if target.Person != "" || q.Link != d.Person {
+					return reject("permission")
+				}
+				target.Person = d.Person
+				book.Devices[k] = target
+			}
+			found = true
+			break
+		}
+		if !found {
+			return reject("membership")
+		}
+		changed = true
+	case "open_project":
+		// Only the originating person can resolve this local project key.
+		// Never reuse a room based on a display name supplied by a peer.
+		if q.Room != "" || len(q.Op) != 32 || !hexKey.MatchString(q.Op+q.Op) || !validDeviceName(q.Name) {
+			return reject("invalid")
+		}
+		for _, g := range book.Groups {
+			if g.Origin == d.Person && g.ProjectKey == q.Op {
+				q.Room = g.ID
+				break
+			}
+		}
+		if q.Room != "" {
+			break
+		}
+		if len(book.Groups) >= 32 {
+			return reject("full")
+		}
+		id, e := randomHex(16)
+		if e != nil {
+			return nil, e
+		}
+		book.Groups = append(book.Groups, chatGroup{ID: id, Name: q.Name, ProjectKey: q.Op, Origin: d.Person, Seats: map[string]chatSeat{d.Person: {Since: last, Read: last}}})
+		q.Room = id
+		changed = true
+	case "invite":
+		if q.Room == "all" || book.People[q.Target] == "" {
+			return reject("permission")
+		}
+		for _, g := range book.Groups {
+			if g.ID != q.Room {
+				continue
+			}
+			seat, member := g.Seats[d.Person]
+			if _, exists := g.Seats[q.Target]; exists || !member || seat.Since < 0 {
+				return reject("permission")
+			}
+			g.Seats[q.Target] = chatSeat{Since: -1, InvitedBy: d.Person}
+			changed = true
+		}
+		if !changed {
+			return reject("membership")
+		}
+	case "project":
+		if len(book.Groups) >= 32 || !validDeviceName(q.Name) || len(q.People) == 0 || len(q.People) > 128 {
+			return reject("permission")
+		}
+		id, e := randomHex(16)
+		if e != nil {
+			return nil, e
+		}
+		g := chatGroup{ID: id, Name: q.Name, Seats: map[string]chatSeat{}}
+		for _, id := range q.People {
+			if book.People[id] == "" {
+				return reject("membership")
+			}
+			g.Seats[id] = chatSeat{Since: -1, InvitedBy: d.Person}
+		}
+		g.Seats[d.Person] = chatSeat{Since: last, Read: last}
+		book.Groups = append(book.Groups, g)
+		changed = true
+		q.Room = id
+	case "accept", "exclude":
+		if q.Room == "all" {
+			return reject("permission")
+		}
+		for _, g := range book.Groups {
+			if q.Room != g.ID {
+				continue
+			}
+			if q.Action == "accept" {
+				seat, ok := g.Seats[d.Person]
+				if !ok || seat.Since != -1 {
+					return reject("permission")
+				}
+				seat.Since, seat.Read = last, last
+				g.Seats[d.Person] = seat
+			} else {
+				if g.Seats[q.Target].InvitedBy != d.Person || q.Target == d.Person {
+					return reject("permission")
+				}
+				delete(g.Seats, q.Target)
+			}
+			changed = true
+		}
+		if !changed {
+			return reject("membership")
+		}
+	default:
+		return reject("action")
+	}
+	if q.Room == "" {
+		q.Room = "all"
+	}
+	var selected chatGroup
+	for _, g := range book.Groups {
+		if g.ID == q.Room {
+			selected = g
+		}
+	}
+	seat, allowed := selected.Seats[d.Person]
+	if !allowed || seat.Since < 0 {
+		return reject("membership")
+	}
+	if q.Action == "send" || q.Action == "lookup" {
+		if !q.ValidPost() {
+			return reject("invalid")
+		}
+		var room, text, audience string
+		err = tx.QueryRow("SELECT room,text,audience FROM chat_posts WHERE author=? AND op=?", d.Person, q.Op).Scan(&room, &text, &audience)
+		if err == nil {
+			if room != q.Room || text != q.Text || audience != q.Audience {
+				return reject("conflict")
+			}
+			v.Recorded = true
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		} else if _, current := chatAudience(selected); current != q.Audience {
+			return reject("audience")
+		} else if q.Action == "send" {
+			if last >= 100000 {
+				return reject("full")
+			}
+			if _, err = tx.Exec("INSERT INTO chat_posts(room,author,name,op,audience,text,at) VALUES(?,?,?,?,?,?,?)", q.Room, d.Person, book.People[d.Person], q.Op, q.Audience, q.Text, now); err != nil {
+				return nil, err
+			}
+			v.Recorded = true
+		}
+		return v, nil
+	}
+	if q.Action == "read" && q.Read > seat.Read {
+		var exists bool
+		if err = tx.QueryRow("SELECT EXISTS(SELECT 1 FROM chat_posts WHERE room=? AND seq=? AND seq>?)", q.Room, q.Read, seat.Since).Scan(&exists); err != nil {
+			return nil, err
+		}
+		if !exists {
+			return reject("cursor")
+		}
+		seat.Read = q.Read
+		selected.Seats[d.Person] = seat
+		changed = true
+	}
+	if changed {
+		if err = saveTeamValue(tx, "chat_book", book); err != nil {
+			return nil, err
+		}
+	}
+	for k, item := range book.Devices {
+		if k == key || item.Network != network || (item.Person != d.Person && !(item.Person == "" && item.Name == book.People[d.Person])) {
+			continue
+		}
+		v.Devices = append(v.Devices, item)
+	}
+	slices.SortFunc(v.Devices, func(a, b ChatDevice) int { return strings.Compare(a.ID, b.ID) })
+	for id, name := range book.People {
+		v.People = append(v.People, ChatPerson{id, name})
+	}
+	slices.SortFunc(v.People, func(a, b ChatPerson) int { return strings.Compare(a.ID, b.ID) })
+	for _, g := range book.Groups {
+		s, ok := g.Seats[d.Person]
+		if !ok {
+			continue
+		}
+		r := ChatRoom{ID: g.ID, Name: g.Name, Read: s.Read, Invited: s.Since < 0}
+		if g.Origin == d.Person {
+			r.ProjectKey = g.ProjectKey
+		}
+		if !r.Invited {
+			r.People, r.Audience = chatAudience(g)
+			for id, seat := range g.Seats {
+				if seat.InvitedBy == d.Person {
+					r.InvitedByMe = append(r.InvitedByMe, id)
+				}
+			}
+			slices.Sort(r.InvitedByMe)
+			if err = tx.QueryRow("SELECT count(*) FROM chat_posts WHERE room=? AND seq>? AND author<>?", g.ID, s.Read, d.Person).Scan(&r.Unread); err != nil {
+				return nil, err
+			}
+			if r.Unread != 0 {
+				p := new(ChatPost)
+				if err = tx.QueryRow("SELECT seq,name,author,text,at FROM chat_posts WHERE room=? AND seq>? AND author<>? ORDER BY seq DESC LIMIT 1", g.ID, s.Read, d.Person).Scan(&p.Seq, &p.Name, &p.Author, &p.Text, &p.At); err != nil {
+					return nil, err
+				}
+				p.Room = g.ID
+				r.Latest = p
+			}
+		}
+		v.Rooms = append(v.Rooms, r)
+	}
+	if q.Action == "open_project" {
+		v.Room = q.Room
+	}
+	if q.Action == "history" || q.Action == "read" {
+		v.Room = q.Room
+		rows, e := tx.Query("SELECT seq,name,author,text,at,op FROM chat_posts WHERE room=? AND seq>? AND (?=0 OR seq<?) ORDER BY seq DESC LIMIT 41", q.Room, seat.Since, q.Before, q.Before)
+		if e != nil {
+			return nil, e
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var p ChatPost
+			p.Room = q.Room
+			if e = rows.Scan(&p.Seq, &p.Name, &p.Author, &p.Text, &p.At, &p.Op); e != nil {
+				return nil, e
+			}
+			if len(v.Posts) == 40 {
+				v.More = true
+				break
+			}
+			// A gateway receipt proves submission only. Count distinct current
+			// readers of the sender's own posts, excluding linked devices and
+			// people whose membership started after this post.
+			if p.Author == d.Person {
+				for id, reader := range selected.Seats {
+					if id != p.Author && reader.Since >= 0 && reader.Since < p.Seq && reader.Read >= p.Seq {
+						p.ReadBy++
+					}
+				}
+			}
+			v.Posts = append(v.Posts, p)
+		}
+		if e = rows.Err(); e != nil {
+			return nil, e
+		}
+		slices.Reverse(v.Posts)
+	}
+	return v, nil
+}

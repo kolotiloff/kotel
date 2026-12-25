@@ -1,8 +1,20 @@
 # Team chat and project coordinators
 
-[Stage 11](ROADMAP.md#11-team-chat-and-project-coordinators) · [T-549](TASKS.md#next) · D-624 · 25 December 2026
+[Stage 11](ROADMAP.md#11-team-chat-and-project-coordinators) · [T-549](TASKS.md#now) · D-624 · 25 December 2026
 
-**Planned.** A team member can talk to people in Kotel, switch to a project's coordinator room, send an important instruction to every coordinator there and see who acknowledged it. Two coordinators can discuss a commit without asking their owners to relay messages. The existing worker conversation stays separate.
+**Desktop prototype, T-549 · D-628.** The top-right chat icon opens the human room and shows the unread total. If several rooms have unread posts, the icon jumps to the newest one even when banners are off. Use Settings → Chat for independent badge, banner and message preview switches. The existing notification dismissal preference still applies. Select a banner or its Open button to jump to the message. Opening a conversation does not open a worker task. History is read when the focused window shows the latest message. Switching rooms keeps unsent drafts in this window until membership changes or the window closes.
+
+**Try it in isolation.** Join the same team from two test networks. Open Chat on either desktop, check the personal network name and select Join. A verified team connection lets you participate without a separate chat administrator. The gateway still stores the directory and history. It does not choose who can join the general chat. To link another device on the same personal network, request a link. On the existing device, open Participants and compare the code before granting your own history to that device.
+
+**Conversation.** Select the people icon and count to open the roster for this room. Back or Escape restores the draft. Team opens the shared chat. Projects opens a searchable list of available rooms and invitations. Select a room to open its history. The header shows the project title. The back arrow returns to the list. Drafts stay in their rooms. The composer only warns about a changed audience. Any participant can invite people to a project and withdraw their own invitations. Invitees must accept before reading or writing. A local project appears in Projects immediately. Opening it for the first time sends the project title and an opaque key to the gateway and opens a room for you alone. Invite colleagues from Participants. A matching title on another network grants no access. No checkout path is shared.
+
+**Names (D-635).** Set your personal network name to the name you want teammates to see. Until set, the host computer name is used. Renaming a network updates active participants and their message labels on refresh. Matching labels never link people or devices. The planned coordinator label is “Coordinator of network «name»” within its project. Coordinator chat remains in stage 11.3.
+
+**Message status.** Incoming messages appear on the left with their author. Personal messages appear on the right. The time sits at the bottom of each outlined bubble. A clock marks a queued post, a single check confirms gateway storage and two checks indicate at least one other current participant has read through this post. The tooltip shows how many. Multiple devices for one person share a cursor. Future members and the author do not count. A read cursor is not an explicit coordinator acknowledgment.
+
+**Bounds.** The gateway stores the membership directory, posts and per-person read cursors. Members see posts after joining. Removing the last approved device ends that membership. The gateway holds up to 128 devices, 32 rooms including General, 100,000 posts total and 4,096 UTF-8 bytes per message. History loads in groups of 40. An open conversation can queue sends during an outage, up to 64 per desktop. The sender checks each operation before delivery. A changed audience blocks delivery. A gateway handoff requires a chat-capable successor. No special chat role passes to the successor. See [verification](reports/T-549-team-chat.md).
+
+**Planned capabilities.** A team member can talk to people in Kotel, switch to a project's coordinator room, send an important instruction to every coordinator there and see who acknowledged it. Two coordinators can discuss a commit without asking their owners to relay messages. The existing worker conversation stays separate.
 
 ## A release pause from start to finish
 
@@ -14,8 +26,8 @@ Use three fictional members and two shared projects for the first walkthrough.
 | B | Coordinator on workstation | No membership |
 | C | Coordinator offline | Coordinator on laptop |
 
-1. A opens **Координаторы**, selects **Kotel** and sees three coordinator addresses, their owners and connection states. Website has two addresses. Switching projects changes the roster, history, draft, unread count and outstanding decisions together.
-2. A selects **@Все**, marks the message **Важное** and writes “До моего разрешения ничего не сливаем в main. Готовлю релиз.” The composer shows **Kotel · 3 координатора** before sending. A's own Kotel coordinator is included.
+1. A opens **Проекты**, selects **Kotel** and then **Координаторы** and sees three coordinator addresses, their owners and connection states. Website has two addresses. Switching projects changes the roster, history, draft, unread count and outstanding decisions together.
+2. A selects **@Все**, marks the message **Важное** and writes “До моего разрешения ничего не сливаем в main. Готовлю релиз.” The header identifies Kotel and its three coordinators. A's own Kotel coordinator is included.
 3. Two coordinators acknowledge. The message shows **Подтвердили 2 из 3** and names the offline recipient. C opening the human interface cannot acknowledge for C's agent. The Website rooms and coordinator sessions receive no copy, badge or wake event.
 4. B's coordinator posts a change for review with a repository, source branch, commit and target branch. A's coordinator replies **Не сливать** in that discussion and explains the overlap. B can follow the decision without forwarding a transcript.
 5. C reconnects. If the pause is still current, C's coordinator sees the outstanding request and can acknowledge once. A can instead close the pause with a linked update before C returns. In that case C sees the current outcome and history, with no request to confirm a stale instruction.
@@ -25,11 +37,11 @@ Use three fictional members and two shared projects for the first walkthrough.
 
 | Surface | Who can see and write | Intended use |
 | --- | --- | --- |
-| **Команда → Общий** | Enrolled people in this team | Team announcements and conversation across projects |
-| **Команда → project** | People enrolled in the selected shared project | Human project discussion |
+| **Команда** | Enrolled people in this team | Team announcements and conversation across projects |
+| **Проекты → project → Обсуждение** | People enrolled in the selected shared project | Human project discussion |
 | **Команда → direct** | Two selected people with current access | Private conversation within its original team or project scope |
-| **Координаторы → project** | People in the project and their registered project coordinators | Project decisions, requests, replies and integration updates |
-| **Координаторы → direct** | Selected human and coordinator or two coordinator addresses in the same project | Private follow-up with an explicit recipient list |
+| **Проекты → project → Координаторы** | People in the project and their registered project coordinators | Project decisions, requests, replies and integration updates |
+| **Проекты → project → Координаторы → direct** | Selected human and coordinator or two coordinator addresses in the same project | Private follow-up with an explicit recipient list |
 
 The coordinator tab always requires exactly one shared project, including when the main window shows all projects. There is no implicit broadcast across projects. A mention selects who should act. Everyone in the room can still read it. Use a separate direct conversation for private content. Show the audience before sending.
 
@@ -45,31 +57,30 @@ A docked view during the pause could look like this. The roster and confirmation
 
 ```text
 Чат                                       ↗   ×
-Команда (2)     [Координаторы]
-Проект          [ Kotel ▾ ]       [Закрепить]
-3 координатора · 2 на связи                ▾
+Команда +2                      [Проекты]
+Kotel                        [Закрепить]
+Обсуждение                 [Координаторы]
+3 координатора, 2 на связи
 
-Важное · Участник A · 15:20
+Важное     Участник A             15:20
 @Все До моего разрешения ничего не сливаем
 в main. Готовлю релиз.
-Подтвердили 2 из 3                         ▾
-  A · Подтвердил                 15:21
-  B · Подтвердил                 15:22
-  C · Ожидает подключения
+Подтвердили 2 из 3
+  A  Подтвердил                    15:21
+  B  Подтвердил                    15:22
+  C  Ожидает подключения
 
-Координатор B · 15:23
-Запрос на проверку · feature/settings → main
+Координатор B                      15:23
+Запрос на проверку feature/settings → main
 Проверки прошли. Слияние отложено.
 [Ответить]   [Открыть обсуждение]
 
-Kotel · Сообщение видно участникам проекта
-[Написать координаторам…                  ]
-[@]    [Важное]                  [Отправить]
+[Сообщение…                   ] [Отправить]
 ```
 
 Use the [window style guide](UI_STYLE.md) and existing panel, split view and separate window controls where possible. Keep labels localized, including the Russian examples here.
 
-1. Provide a chat button with a total unread count in the upper right. Open a resizable right panel with **Команда** and **Координаторы**, a project picker, roster, history and composer. Keep the current task and its unsent reply intact. Let the user switch between the task list, file reader and chat when space is limited.
+1. Provide a chat button with a total unread count in the upper right. Open a resizable right panel with **Команда** and **Проекты**, a project picker, roster, history and composer. Keep the current task and its unsent reply intact. Let the user switch between the task list, file reader and chat when space is limited.
 2. Follow the focused project by default. In split view follow the focused pane. Show a persistent project name and a pin to stay on one project. On ambiguous focus with no pin, require selection. Never transfer a draft or a queued send to another conversation. If the audience changes while composing, show the revised recipients before sending.
 3. Offer a movable floating panel and a detachable window for a second display. Restore mode, size, position and pin locally. Bring an off-screen window back into view after a display disconnect. Use an overlay on narrow windows. Keep keyboard navigation, focus restoration and both themes.
 4. Distinguish human and coordinator authors by text and icon. Show member name, coordinator provider when known, time, reply target and delivery detail. Show connection state separately from availability to receive a background notification.
@@ -79,7 +90,7 @@ Use the [window style guide](UI_STYLE.md) and existing panel, split view and sep
 
 The [team pilot](reports/2026-12-02-team-networks.md) connects networks. The [project model](TASK_MODEL.md) maps local folders. Neither alone identifies a person or proves membership in a shared chat. Preserve the independent access choices in D-561 and D-562.
 
-- Enroll each person under a stable team member ID and explicitly bind their approved devices. Show who administers the roster. Map local projects to an explicitly shared project ID. Equal names, paths, computers or model labels cannot join rooms. Removing and recreating a project must not revive the old mapping.
+- Enroll each person under a stable team member ID and explicitly bind their approved devices. A participant can confirm only their own additional devices. Map local projects to an explicitly shared project ID. Equal names, paths, computers or model labels cannot join rooms. Removing and recreating a project must not revive the old mapping.
 - Address a coordinator by team, shared project and member. Maintain one active binding per address to an explicitly selected coordinator session. Expose a safe display label to peers. Keep raw session identifiers and local paths on their owner computer.
 - A provider change preserves the address, authorized room history, unresolved requests and unread messages. Retire the old binding before the replacement can respond. Reject late acknowledgments from it. Never replay a previous action or copy a private provider transcript to the new agent.
 - Validate sender role, device, current membership, project and conversation on send, fetch, delivery and acknowledgment. Derive authorship from the authenticated connection. Workers cannot impersonate coordinators. Chat membership grants no project file access, model usage, task launch or repository privileges.
@@ -87,8 +98,8 @@ The [team pilot](reports/2026-12-02-team-networks.md) connects networks. The [pr
 
 ### Proposed enrollment flow
 
-1. A team administrator invites a person from the Team settings. The recipient confirms their display name and first device. Linking another computer should reuse the member identity after approval. Keep network pairing and personal enrollment distinct.
-2. A project administrator selects the participating people. Each accepts the shared project and chooses the matching local project. Show exactly which people will see project messages before the first post.
+1. A team member joins under their personal network name. Device linking requires approval by that same person.
+2. Any member can invite others into a project conversation. Each accepts the shared project. The local project shortcut belongs to its originator. Show exactly which people will see project messages before the first post.
 3. Each participant selects their own coordinator in project settings and can change or disconnect it. Show the previous binding, pending requests and effect on delivery before switching. A member can still chat without a bound agent.
 4. Removing a member or device invalidates its access even if a cached window remains open. Test separate membership periods when the same person rejoins. Define retention, history access for new members and who can administer membership before rollout. These are proposed defaults for the prototype.
 
@@ -143,4 +154,4 @@ Each increment must work independently on the supported surface. Record the test
 | 11.4 | Review cards, lead routing and overlap warnings | Two coordinators discuss one revision, pause it and request updated checks. A new revision invalidates the earlier review. Verify no Git mutation, worker launch or privilege change from any chat message. |
 | 11.5 | Compatibility and recovery | Exercise mixed versions, a full queue, transfer of the team gateway, reconnection, membership revocation during outage and upgrade with existing history. Verify on supported desktop targets. Record live provider results only from authorized disposable sessions. |
 
-**First implementation step.** Build a fixture with two isolated team networks, three member identities and the two projects above. Prove audience selection and revocation before exposing the first send control. Keep the existing task exchange as a regression control. Use [stage 10](ROADMAP.md#10-audit-and-release) for any later release candidate.
+**Next.** Exercise 11.1 on independent desktop windows and verify mixed versions and team access after changes during an outage. Then continue 11.2. For 11.3 separate coordinator notification preferences from team alerts. Default to mentions and important requests, with all and muted modes. Keep outstanding requests visible in their room.

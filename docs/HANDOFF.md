@@ -4,6 +4,18 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
+**T-549 WIP, D-635.** [#442](https://github.com/kolotiloff/kotel/pull/442) uses personal network labels for chat. Local projects open from the Projects tab. Other members join by invitation. Keep chat unpublished pending owner review of the isolated desktop preview. No coordinator delivery or working computer updates.
+
+**T-549 WIP, D-634.** [#442](https://github.com/kolotiloff/kotel/pull/442) separates Team and Projects. Search the project list and select a room to switch history. The header carries the project name. The growing composer shows an audience warning only when needed. The picker preserves drafts and unread status. Coordinator delivery remains stage 11.3. See [verification](reports/T-549-team-chat.md).
+
+**T-549 WIP · D-632.** Members join through the gateway without a chat administrator. Personal device linking requires confirmation. Outgoing posts show a clock, one check or two checks. See [the verification report](reports/T-549-team-chat.md). The T-552 release excludes this work.
+
+**T-549 desktop follow-up.** The header distinguishes the team from the project. Its people button opens a separate roster. Do not mark messages read there. Back and Escape restore the conversation. [#443](https://github.com/kolotiloff/kotel/pull/443) remains the urgent release path. See D-631.
+
+**25 December 2026 · [T-549](TEAM_CHAT.md) WIP on `feat/t-549-team-chat` from `3c11f53a`.** The owner paused live sign-in and updates on working computers during [#441](https://github.com/kolotiloff/kotel/pull/441). T-552 isolates the urgent reliability update from this branch. The chat icon opens the newest unread room, including when banners are off. The requested independent stage 11.1 now has human enrollment, invite-only project rooms and a desktop panel with clickable notifications. See [test boundaries](reports/T-549-team-chat.md) and D-628. Two independent browser windows passed the integrated loopback checks in both engines. Check [#442](https://github.com/kolotiloff/kotel/pull/442) after the transfer phase correction, then verify older peers and distinct native desktops when available. Coordinator messages remain in 11.3. Reconcile these working documents with #441 before integration.
+
+**Integrated baseline.** The T-552 fixes merged at `def8a05f`. Check [the release run](https://github.com/kolotiloff/kotel/actions/runs/51824480695) before recording publication.
+
 **T-552 · Urgent Antigravity candidate.** Test `fix/t-552-antigravity-hotfix` from `3c11f53a` with the T-550 reliability changes. See [evidence](reports/T-550-reliability.md) and D-630. Keep #441 sign-in and #442 chat outside the candidate. Verify hosted checks and the signed update channel before declaring a release. The owner deferred installation and live tests on busy computers.
 
 **25 December 2026 · Priority 1 — [T-550, work-blocking bugs](ROADMAP.md#1-fix-work-blocking-bugs).** WIP on `fix/t-550-t-551-reliability-and-sign-in` from `3c11f53a`. [Changes and test boundaries](reports/T-550-reliability.md) cover 16 new and 28 earlier reports plus seven later Antigravity reports, followed by opt-in owner-assisted remote CLI sign-in (T-551). macOS checks default to one background Go worker.
