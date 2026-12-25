@@ -25,6 +25,14 @@ The [route investigation](reports/T-546-worker-reliability.md) covers the report
 
 Keep the existing stage numbers so links and earlier reports stay valid. Stage 1 is complete. Resume **2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → [11](#11-team-chat-and-project-coordinators)**. Stage 11 is planned for the next cycle and can start independently. Repeat the stage 10 audit for any candidate that includes it. Reuse earlier results, revisit affected cases and keep open checks visible. Release approval is separate. No new release, paid API experiment or migration of the owner's network is authorized by a request to resume the plan. **Muse Glimmer 1.5 and muse-inference** remain planning only, with no installation or download.
 
+### Deferred local engine evaluation (T-526)
+
+The owner requested planning only. This is outside the numbered stages and the five-harness comparison. Wait for a separate go-ahead before installing software or downloading weights.
+
+- [ ] Check PC-1's GPU, driver, available memory and disk space against [Meta's requirements](https://github.com/meta-models/muse-inference). The original plan assumed a Linux CUDA package. Recheck supported platforms first. On Windows, verify whether an existing WSL 2 environment can run the server and expose it on loopback. Compatibility is unconfirmed.
+- [ ] If compatible, select the [Muse Glimmer 1.5 30B package](https://github.com/meta-models/muse-inference/blob/main/models.yaml) for the device. The original estimate was about 16.5 GB for CUDA INT4 text weights alone, plus space for the runtime and cache. Check the current size before downloading on PC-1.
+- [ ] Evaluate muse-inference as a local engine with the existing harness selector. Verify discovery, loading on demand, tool calls, cancellation and unloading. Test a fresh read-only task locally and from a paired computer without changing existing model settings.
+
 ## Start any stage
 
 **For a new Kotel session.** Give the session this file and the stage number. No earlier chat is required. For example, "Read docs/ROADMAP.md and complete only stage 4." The block below each heading also works as a standalone prompt. When given a stage number, work only on that stage. An independent stage does not move the default priority past unfinished work.
