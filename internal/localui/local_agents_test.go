@@ -540,3 +540,55 @@ func TestOpenAISettingsDesktopOnly(t *testing.T) {
 		})
 	}
 }
+
+func TestCLIApprovalDesktopOnly(t *testing.T) {
+	const host = "127.0.0.1:1234"
+	const target = "https://accounts.google.com/o/oauth2/v2/auth?state=fixture"
+	prev, preview := openURLFunc, buildinfo.LocalDesktopPreview
+	t.Cleanup(func() { openURLFunc = prev; buildinfo.LocalDesktopPreview = preview })
+	t.Setenv("KOTEL_API_KEYS_PREVIEW", "1")
+	opened := 0
+	openURLFunc = func(url string) error {
+		if url != target {
+			t.Fatal("wrong link")
+		}
+		opened++
+		return nil
+	}
+	for _, mode := range []string{"desktop", "preview", "web"} {
+		d := Desktop{}
+		if mode != "web" {
+			d.setupRoot = t.TempDir()
+		}
+		buildinfo.LocalDesktopPreview = "0"
+		if mode == "preview" {
+			buildinfo.LocalDesktopPreview = "1"
+		}
+		h := newDesktopHandler(host, "fixture", func(_ context.Context, req control.Request) (control.Response, error) {
+			if mode != "desktop" || req.Cmd != "cli-sign-in-dialog" {
+				t.Fatal("unexpected access")
+			}
+			data, _ := json.Marshal(target)
+			return control.Response{OK: true, Overview: data}, nil
+		}, nil, nil, d)
+		for _, token := range []string{"wrong", "fixture"} {
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest("POST", "http://"+host+"/api/cli-sign-in", strings.NewReader(`{"action":"open"}`))
+			req.Header.Set("Authorization", "Bearer "+token)
+			h.ServeHTTP(w, req)
+			want := 401
+			if token == "fixture" {
+				want = 404
+				if mode == "desktop" {
+					want = 200
+				}
+			}
+			if w.Code != want || strings.Contains(w.Body.String(), "https://") || want == 200 && w.Header().Get("Cache-Control") != "no-store" {
+				t.Fatal(mode, w.Code, want)
+			}
+		}
+	}
+	if opened != 1 {
+		t.Fatal("unexpected browser launches", opened)
+	}
+}

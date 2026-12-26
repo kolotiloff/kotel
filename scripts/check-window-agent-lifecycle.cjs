@@ -17,7 +17,8 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     let cli=original,missing=false,reads=0,agent={provider:'codex',action:'install',id:'initial',state:'connected',cli};
     let removal=null;
     const apiCalls=[],endpointSaves=[];
-    let copy='cancel-copy';
+    let copy='cancel-copy',login='';
+    const loginActions=[];
     const endpoint={id:'fixture',name:'Fixture',mode:'remote',base_url:'https://example.org/v1',has_api_key:true};
     const settings={revision:'',configured:false,enabled:false,available:{local:['kotel','pi'],pc:['kotel']}};
 
@@ -36,6 +37,16 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
         endpointSaves.push(payload);
         if(payload.clear_api_key)endpoint.has_api_key=false;
         return send({ok:true,result:{endpoints:[endpoint]}});
+      }
+      if(p==='/api/cli-sign-in'){
+        const data=req.postDataJSON();
+        loginActions.push(data.action);
+        if(data.action==='view')return send({ok:true,result:{computer:'Remote PC',peer:'test',provider:'Antigravity',paste:true,token:'test-only'}});
+        if(data.action==='submit'){
+          assert.equal(data.code,'example-code');
+          login='';
+        }
+        return send({ok:true});
       }
       if(p==='/api/openai-settings'){
         const payload=req.postDataJSON();
@@ -72,7 +83,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
         return send({ok:true,check:{version:{state:'reported',value:old?'1.0.0':'2.0.0'},authentication:{state:old?'authenticated':'not_authenticated'}}});
       }
       if(p.startsWith('/api/'))return send({
-        '/api/window':{openai_copy:copy,project:'',projects:[],agents:[{agent:'codex',cli,cli_missing:missing,paused:true}],tasks:[],shared:[],tasks_enabled:true},
+        '/api/window':{cli_approval:login,openai_copy:copy,project:'',projects:[],agents:[{agent:'codex',cli,cli_missing:missing,paused:true}],tasks:[],shared:[],tasks_enabled:true},
         '/api/discovery':{agents:[missing?{provider:'codex',state:'not_found'}:{provider:'codex',state:'candidate_found',cli}]},
         '/api/server':{host:{addresses:[],devices:[]},member:{},peers:[{id:'pc',name:'Desktop'}]},
         '/api/sleep-mode':{mode:'off'},'/api/task-metadata-notices':{ok:true,result:[]}
@@ -98,6 +109,15 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     assert.deepEqual(await page.evaluate(()=>window.approvalSignals),[
       {action:'approval-attention'},{action:'approval-attention'}
     ]);
+    login='fixture-login';
+    const loginBox=page.locator('#cli-sign-in-dialog');
+    await loginBox.waitFor();
+    assert.match(await loginBox.innerText(),/Remote PC/);
+    await loginBox.getByRole('button',{name:'Открыть браузер'}).click();
+    await loginBox.locator('input').fill('example-code');
+    await loginBox.getByRole('button',{name:'Подтвердить вход'}).click();
+    await loginBox.waitFor({state:'hidden'});
+    assert.deepEqual(loginActions,['view','open','submit']);
     assert.deepEqual(apiCalls.filter(a=>a.action==='copy-decision'),[
       {action:'copy-decision',id:'cancel-copy',token:'one-cancel-copy',approve:false},
       {action:'copy-decision',id:'allow-copy',token:'one-allow-copy',approve:true}

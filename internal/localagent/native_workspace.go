@@ -81,7 +81,26 @@ func nativeExchange(ctx context.Context, ep EndpointConfig, exchange NativeExcha
 		return reply, nativeTransportError{errors.New("Соединение с компьютером агента прервано")}
 	}
 	defer resp.Body.Close()
-	// Never surface a remote response body, URL or session ID in task history.
+	// Only translate known refusal categories into fixed local text.
+	// Never surface a remote body, URL or session ID in task history.
+	if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusConflict {
+		var problem struct{ Error struct{ Message string } }
+		if json.NewDecoder(io.LimitReader(resp.Body, 1024)).Decode(&problem) == nil {
+			switch resp.StatusCode {
+			case http.StatusForbidden:
+				if problem.Error.Message == "Сессия агента недоступна" {
+					return reply, errors.New("Компьютер агента не нашёл сессию (HTTP 403). Проверьте историю задачи и состояние компьютера перед продолжением.")
+				}
+			case http.StatusConflict:
+				switch problem.Error.Message {
+				case "Сессия завершена":
+					return reply, errors.New("Сессия агента уже завершена (HTTP 409). Проверьте последний отчёт.")
+				case "Неверный номер запроса", "Неожиданный ответ инструмента", "Ответ агента недоступен":
+					return reply, errors.New("Компьютер агента не подтвердил порядок сообщений (HTTP 409). Проверьте состояние задачи перед продолжением.")
+				}
+			}
+		}
+	}
 	switch resp.StatusCode {
 	case http.StatusOK:
 	case http.StatusForbidden:
@@ -118,7 +137,9 @@ type nativeTransportError struct{ error }
 // on a negotiated session. Never send the tool output or start request again.
 func nativeTurn(ctx context.Context, ep EndpointConfig, req NativeExchange) (NativeReply, error) {
 	reply, err := nativeExchange(ctx, ep, req)
-	if req.Sequence <= 1 && (err != nil || reply.Sequence == 0) {
+	// An initial launch carries a brief. A read-only recovery query cannot
+	// start work, including on an older host. Legacy replies omit the sequence.
+	if req.Sequence == 0 || (req.Sequence == 1 && (req.Brief == "" || err == nil && reply.Sequence == 0)) {
 		return reply, err
 	}
 	original := err
@@ -149,6 +170,33 @@ func nativeTurn(ctx context.Context, ep EndpointConfig, req NativeExchange) (Nat
 		return NativeReply{}, errors.New("Компьютер агента не подтвердил номер ответа")
 	}
 	return reply, nil
+}
+
+// A resumed brief can have a large task or held report before the latest
+// instruction. Put the live fields first without dropping the rest.
+func currentNativeRequest(user string) string {
+	if len(user) < 5000 {
+		return user
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal([]byte(user), &fields) != nil {
+		return user
+	}
+	var parts []string
+	for _, key := range []string{"run", "owner_notes", "follow_up", "answer", "rules"} {
+		if v, ok := fields[key]; ok {
+			parts = append(parts, fmt.Sprintf("%q:%s", key, v))
+			delete(fields, key)
+		}
+	}
+	if len(parts) == 0 {
+		return user
+	}
+	if len(fields) > 0 {
+		rest, _ := json.Marshal(fields)
+		parts = append(parts, string(rest[1:len(rest)-1]))
+	}
+	return "{" + strings.Join(parts, ",") + "}"
 }
 
 func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal, history []Message, session, model string, emit func(Event)) (r RunResult, err error) {
@@ -190,8 +238,14 @@ func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal,
 		}
 	}
 	brief := user
+	if opts.Sink != nil {
+		brief = currentNativeRequest(user)
+	}
+	if reportAttachments(opts) {
+		brief = reportImageInstruction + "\n" + brief
+	}
 	if prior.Len() > 0 {
-		brief = "Prior conversation:\n" + prior.String() + "\nCurrent request:\n" + user
+		brief = "Current request:\n" + brief + "\nPrior conversation (context only):\n" + prior.String()
 	}
 	if err = j.AppendMessage(Message{Role: "user", Content: user}); err != nil {
 		return r, err
@@ -238,11 +292,18 @@ func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal,
 			}
 		}
 		if reply.Final != "" {
+			var images []string
+			if reportAttachments(opts) {
+				reply.Final, images, err = splitHarnessImages(reply.Final)
+				if err != nil {
+					return r, err
+				}
+			}
 			if err = j.AppendMessage(Message{Role: "assistant", Content: reply.Final}); err != nil {
 				return r, err
 			}
 			if opts.Sink != nil && !opts.OwnerChat {
-				if err = opts.Sink.Report(reply.Final, "", "", nil, nil); err != nil {
+				if err = opts.Sink.Report(reply.Final, "", "", nil, images); err != nil {
 					return r, err
 				}
 			}

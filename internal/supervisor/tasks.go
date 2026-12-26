@@ -304,6 +304,11 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 		profile, err := defaultProfileDir(task.Provider)
 		if err == nil {
 			err = adapters.EnsureAntigravityTaskServer(profile, exe)
+			// A shared CLI server can retain a previous worker's environment.
+			// Use a per-run server when the installed launcher supports it.
+			if err == nil && supportsPrivateServer(ctx, task.CLI) {
+				args = append([]string{args[0], "--no-server"}, args[1:]...)
+			}
 		}
 		if err != nil {
 			s.runNotStarted(runID, task.ID, "Antigravity MCP settings: "+err.Error())

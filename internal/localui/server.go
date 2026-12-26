@@ -285,7 +285,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			writeJSON(w, map[string]any{"ok": true, "result": resp.Overview})
 			return
 		}
-		if r.URL.Path == "/api/openai-settings" && (desktop.setupRoot == "" || apiPreview) {
+		if (r.URL.Path == "/api/openai-settings" || r.URL.Path == "/api/cli-sign-in") && (desktop.setupRoot == "" || apiPreview) {
 			http.NotFound(w, r)
 			return
 		}

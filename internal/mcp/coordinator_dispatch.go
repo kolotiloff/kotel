@@ -671,9 +671,21 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 			Agent     string `json:"agent"`
 			Computer  string `json:"computer"`
 			RequestID string `json:"request_id"`
+			SignIn    bool   `json:"sign_in"`
 		}
 		if err := strict(&a); err != nil {
 			return nil, err
+		}
+		if a.SignIn || strings.HasPrefix(a.RequestID, "signin-") {
+			agent := adapters.ProviderID(a.Agent)
+			if a.RequestID != "" {
+				if len(fields) != 1 {
+					return nil, core.ErrRejected
+				}
+			} else if !core.IsAgentCLI(agent) || a.Computer == "" || a.Computer == "local" {
+				return nil, core.ErrRejected
+			}
+			return c.callLocalModelControl(ctx, "cli-sign-in", "", map[string]string{"Agent": agent, "Computer": a.Computer, "RequestID": a.RequestID}, 10*time.Second)
 		}
 		return c.installAgentCLI(ctx, a.Computer, adapters.ProviderID(a.Agent), a.RequestID)
 	case "project_brief":

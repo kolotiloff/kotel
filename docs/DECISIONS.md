@@ -2766,3 +2766,15 @@ Amend D-055. A tool-heavy turn exhausted its combined allowance with 189 tool re
 ## D-624 — Let people address their project coordinators directly (T-549)
 
 2026-12-25. The owner requested [team chat and a coordinator room per shared project](TEAM_CHAT.md). People can post in that room, address one coordinator or reach all coordinators of the selected project and track explicit acknowledgments. Bind a coordinator to a member and project so changing providers preserves the conversation. Keep human chat private from agents unless a participant explicitly shares a message. Discussing a commit or confirming a notice grants no execution authority. This is a roadmap decision. Existing Team and task permissions stay in force.
+
+## D-625 — Resolve work-blocking failures first (T-550)
+
+2026-12-25. The owner put the accumulated coordinator feedback first in the [roadmap](ROADMAP.md#1-fix-work-blocking-bugs). Reopen stage 1 for the 16 new reports and regression checks covering the 28 earlier reports. Preserve the 1.0.48 results and the numbering of stages 2–11. Investigate the observed command stalls first. Require evidence before attributing failures to a model, access change or transport. Resume Harness tuning after stage 1 closes.
+
+## D-626 — Keep remote CLI sign-in under owner control (T-551)
+
+An explicit combined install and sign-in on one online personal peer can open a private approval in the initiating desktop. The coordinator can initiate and poll. It receives no login link, code or credentials. Bind each exchange to a recent successful installation, peer, provider and request. The target runs its registered CLI and checks the same profile. An existing login is preserved. No automatic replay, account copying, Team login, sharing changes or folder trust.
+
+## D-627 — Run local Mac checks in the background (T-550)
+
+The owner observed concurrent race suites competing with interactive work. On macOS, run the standard script with one Go scheduler thread and background priority by default. Keep the race detector and tests intact. CI and an explicit GOMAXPROCS retain their normal settings.

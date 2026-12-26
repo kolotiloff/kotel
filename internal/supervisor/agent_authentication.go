@@ -43,6 +43,7 @@ func (s *Supervisor) checkAgentAuthentication(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+		case <-s.authWake:
 		}
 	}
 }
@@ -81,6 +82,16 @@ func (c *agentAuthenticationCache) replace(next map[string]agentAuthentication, 
 	})
 	c.agents = next
 	return !unchanged
+}
+
+func supportsPrivateServer(ctx context.Context, cli string) bool {
+	launcher, ok := cliprobe.InspectLauncher("antigravity", cli)
+	if !ok || !launcher.Executable() {
+		return false
+	}
+	program := launcher.Program
+	help := cliprobe.Run(ctx, program[0], "", os.Environ(), append(program[1:], "--help"))
+	return launcher.Current() && help.Exit == 0 && help.Failure == "" && adapters.AntigravityWorkspaceFlags(string(help.Stdout)+"\n"+string(help.Stderr))
 }
 
 func probeRegisteredAuthentication(ctx context.Context, agent core.ComputerAgent) (agentAuthentication, bool) {
@@ -122,6 +133,11 @@ func probeLauncherAuthentication(ctx context.Context, agent core.ComputerAgent, 
 		return agentAuthentication{}, false
 	}
 	output := cliprobe.Run(ctx, program[0], dir, env, append(program[1:], args...))
+	// A transient read-only status failure must not tear down every
+	// concurrent session. Recheck once before publishing the new snapshot.
+	if agent.Provider == "antigravity" && cliprobe.ParseAuthentication(agent.Provider, output).State == "unknown" && launcher.Current() && ctx.Err() == nil {
+		output = cliprobe.Run(ctx, program[0], dir, env, append(program[1:], args...))
+	}
 	if cliprobe.ParseAuthentication(agent.Provider, output).State != "authenticated" || !launcher.Current() {
 		return agentAuthentication{}, false
 	}

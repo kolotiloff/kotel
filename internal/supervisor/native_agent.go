@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/broker"
@@ -159,7 +161,7 @@ func (s *Supervisor) nativeExchange(ctx context.Context, n broker.Network, job b
 	raw, _ := json.Marshal(reply)
 	send, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	if err := s.server.StreamModelProxyReply(send, n, job.RequestID, 200, "application/json", bytes.NewReader(raw)); err != nil && req.Sequence <= 1 {
+	if err := s.server.StreamModelProxyReply(send, n, job.RequestID, 200, "application/json", bytes.NewReader(raw)); err != nil && req.Sequence == 0 {
 		session.cancel()
 	}
 }
@@ -184,15 +186,23 @@ func (s *Supervisor) nativeSessionAllowed(id nativeID, session *nativeSession) b
 // Release the lock before sending. The project can receive the call and
 // return its result while the broker is still acknowledging delivery.
 func (s *Supervisor) nextNativeReply(ctx context.Context, id nativeID, session *nativeSession, req localagent.NativeExchange) (reply localagent.NativeReply, status int, message string) {
-	if req.Recover {
-		// A response lookup may race the original five-second poll.
+	if req.Sequence != 0 {
+		// Serialize negotiated polls. The sequence check below rejects duplicate
+		// submissions even when a cached lookup overlaps the next exchange.
 		session.poll.Lock()
+		if ctx.Err() != nil {
+			session.poll.Unlock()
+			return reply, 0, ""
+		}
 	} else if !session.poll.TryLock() {
 		return reply, 409, "Сессия занята"
 	}
 	defer session.poll.Unlock()
 	if !req.Stop {
-		if session.ctx.Err() != nil || !s.nativeSessionAllowed(id, session) {
+		if session.ctx.Err() != nil {
+			return reply, 409, "Сессия завершена"
+		}
+		if !s.nativeSessionAllowed(id, session) {
 			session.cancel()
 			return reply, 403, "Доступ к агенту закрыт"
 		}
@@ -260,7 +270,10 @@ func (w *nativeSession) serve(path string, rw http.ResponseWriter, r *http.Reque
 	case "ping":
 		out["result"] = map[string]any{}
 	case "tools/list":
-		defs := []map[string]any{{"name": "read_task", "description": "Read the current project task before using any project tool.", "inputSchema": map[string]string{"type": "object"}}}
+		defs := []map[string]any{{
+			"name": "read_task", "description": "Read the current request first. If a next offset is shown, call read_task again with that offset for the remaining context.",
+			"inputSchema": map[string]any{"type": "object", "properties": map[string]any{"offset": map[string]any{"type": "integer", "minimum": 0}}},
+		}}
 		for _, d := range w.tools {
 			fn := d.Function
 			defs = append(defs, map[string]any{"name": fn.Name, "description": fn.Description, "inputSchema": fn.Parameters})
@@ -277,8 +290,24 @@ func (w *nativeSession) serve(path string, rw http.ResponseWriter, r *http.Reque
 
 func (w *nativeSession) call(ctx context.Context, name string, args json.RawMessage) (string, bool) {
 	if name == "read_task" {
-		w.read.Store(true)
-		return w.brief, false
+		var page struct{ Offset int }
+		if len(args) > 0 && json.Unmarshal(args, &page) != nil || page.Offset < 0 || page.Offset > len(w.brief) || page.Offset < len(w.brief) && !utf8.RuneStart(w.brief[page.Offset]) {
+			return "Invalid read_task offset", true
+		}
+		if page.Offset == 0 {
+			w.read.Store(true)
+		} else if !w.read.Load() {
+			return "Read the first page first", true
+		}
+		// Leave room for MCP framing under the CLI's inline result limit.
+		end := page.Offset + 6000
+		if end >= len(w.brief) {
+			return w.brief[page.Offset:], false
+		}
+		for !utf8.RuneStart(w.brief[end]) {
+			end--
+		}
+		return w.brief[page.Offset:end] + fmt.Sprintf("\n[Continue with read_task({\"offset\":%d})]", end), false
 	}
 	if !w.read.Load() || !slices.ContainsFunc(w.tools, func(d localagent.ToolDef) bool { return d.Function.Name == name }) {
 		return "Unavailable project tool", true

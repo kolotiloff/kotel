@@ -9510,6 +9510,7 @@ window.kotelWindowReady=(async () => {
         window.dispatchEvent(new Event('kotel-local-models-changed'));
       }
       window.showOpenAICopy?.(v.openai_copy);
+      window.showAgentSignIn?.(v.cli_approval);
       const signature=JSON.stringify(v);
       if(signature!==viewSignature||(v.history_paged&&previousScope!==windowHistoryScope)){
         syncTaskHistory(v);

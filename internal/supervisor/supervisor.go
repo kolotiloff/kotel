@@ -107,12 +107,14 @@ type Supervisor struct {
 	modelProxy           modelProxyState
 	teamProjects         projectAccess
 	openAI               openAIService
+	signIns              signInService
 	benchMu              sync.Mutex
 	benchStore           *benchmarks.Store
 	benchRunner          *benchmarks.Runner
 	tasks                taskRuns
 	taskWake             chan struct{}
 	cliWake              chan struct{}
+	authWake             chan struct{}
 	versionWake          chan struct{}
 	networkWake          chan struct{}
 	outboxWake           chan struct{}
@@ -248,7 +250,7 @@ func RunWithOptions(parent context.Context, root string, launcher Launcher, opti
 	defer cancel()
 	sup := &Supervisor{
 		store: store, root: root, launcher: launcher, cancel: cancel, ctx: ctx, startUpdate: options.StartUpdate, findUpdate: options.FindUpdate,
-		networkWake: make(chan struct{}, 1), outboxWake: make(chan struct{}, 1), taskWake: make(chan struct{}, 1), cliWake: make(chan struct{}, 1), versionWake: make(chan struct{}, 1), projectStorage: options.ProjectStorage,
+		networkWake: make(chan struct{}, 1), outboxWake: make(chan struct{}, 1), taskWake: make(chan struct{}, 1), cliWake: make(chan struct{}, 1), authWake: make(chan struct{}, 1), versionWake: make(chan struct{}, 1), projectStorage: options.ProjectStorage,
 		awake: initialAwakePolicy(root),
 	}
 	defer sup.bg.Wait()
