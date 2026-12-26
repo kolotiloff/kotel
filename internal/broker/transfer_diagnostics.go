@@ -44,6 +44,16 @@ func logTransfer(id, step string, start time.Time, err error) {
 	log.Printf("server_transfer id=%q step=%s elapsed_ms=%d ok=%t", id, step, time.Since(start).Milliseconds(), err == nil)
 }
 
+type transferPhaseKey struct{}
+
+// The first byte can belong to a provisional response. Only a final HTTP
+// response confirms that the transfer has progressed beyond waiting.
+func receivedTransferResponse(ctx context.Context) {
+	if phase, ok := ctx.Value(transferPhaseKey{}).(*atomic.Value); ok {
+		phase.Store("получение ответа")
+	}
+}
+
 // Trace callbacks can finish on a transport goroutine after cancellation.
 func traceTransfer(ctx context.Context, id, step string) (context.Context, func(error) error) {
 	start := time.Now()
@@ -56,11 +66,11 @@ func traceTransfer(ctx context.Context, id, step string) (context.Context, func(
 		GotConn:           func(httptrace.GotConnInfo) { phase.Store("отправка запроса") },
 		WroteRequest: func(info httptrace.WroteRequestInfo) {
 			if info.Err == nil {
-				phase.Store("ожидание ответа")
+				phase.CompareAndSwap("отправка запроса", "ожидание ответа")
 			}
 		},
-		GotFirstResponseByte: func() { phase.Store("получение ответа") },
 	}
+	ctx = context.WithValue(ctx, transferPhaseKey{}, &phase)
 	return httptrace.WithClientTrace(ctx, trace), func(err error) error {
 		last, elapsed := phase.Load(), time.Since(start)
 		log.Printf("server_transfer id=%q step=%s phase=%q elapsed_ms=%d ok=%t", id, step, last, elapsed.Milliseconds(), err == nil)

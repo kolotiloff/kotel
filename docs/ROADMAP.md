@@ -2,7 +2,7 @@
 
 ## Resume here
 
-**25 December 2026 · T-549, stage 11.1 in progress.** [Work-blocking fixes and remote sign-in](https://github.com/kolotiloff/kotel/pull/441) remain first in the release order. Live sign-in and updates on busy computers are deferred by the owner. During that pause continue [human chat](#11-team-chat-and-project-coordinators) in isolation. Next verify independent desktop windows and mixed versions.
+**25 December 2026 · T-549, stage 11.1 in progress.** [Work-blocking fixes and remote sign-in](https://github.com/kolotiloff/kotel/pull/441) remain first in the release order. Live sign-in and updates on busy computers are deferred by the owner. During that pause continue [human chat](#11-team-chat-and-project-coordinators) in isolation. Independent browser windows passed the loopback tests. Next verify native desktops and mixed versions.
 
 **Earlier baseline.** On a request to continue the plan, run `git fetch origin main` and read this section, [Current state](HANDOFF.md#current-state) and [Now](TASKS.md#now) from that revision. Keep a working checkout on an older branch intact. Check for newer handoffs and releases. No earlier chat is required.
 

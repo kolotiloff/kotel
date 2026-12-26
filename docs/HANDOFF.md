@@ -4,7 +4,7 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
-**25 December 2026 · [T-549](TEAM_CHAT.md) WIP on `feat/t-549-team-chat` from `3c11f53a`.** The owner paused live sign-in and updates on working computers during [#441](https://github.com/kolotiloff/kotel/pull/441). That reliability work remains the release priority. The requested independent stage 11.1 now has human enrollment, invite-only project rooms and a desktop panel with clickable notifications. See [test boundaries](reports/T-549-team-chat.md) and D-628. Check hosted results, then verify separate isolated windows and older peers. Coordinator messages remain in 11.3. Reconcile these working documents with #441 before integration.
+**25 December 2026 · [T-549](TEAM_CHAT.md) WIP on `feat/t-549-team-chat` from `3c11f53a`.** The owner paused live sign-in and updates on working computers during [#441](https://github.com/kolotiloff/kotel/pull/441). That reliability work remains the release priority. The requested independent stage 11.1 now has human enrollment, invite-only project rooms and a desktop panel with clickable notifications. See [test boundaries](reports/T-549-team-chat.md) and D-628. Two independent browser windows passed the integrated loopback checks in both engines. Check [#442](https://github.com/kolotiloff/kotel/pull/442) after the transfer phase correction, then verify older peers and distinct native desktops when available. Coordinator messages remain in 11.3. Reconcile these working documents with #441 before integration.
 
 ### Earlier work
 
