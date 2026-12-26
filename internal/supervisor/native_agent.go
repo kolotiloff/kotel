@@ -166,7 +166,7 @@ func (s *Supervisor) nativeExchange(ctx context.Context, n broker.Network, job b
 	}
 }
 
-func (s *Supervisor) nativeSessionAllowed(id nativeID, session *nativeSession) bool {
+func (s *Supervisor) nativeSessionAllowed(ctx context.Context, id nativeID, session *nativeSession) bool {
 	if id.provider != "antigravity" {
 		_, program := s.nativeGrant(id, session.model)
 		return len(program) > 0
@@ -178,7 +178,18 @@ func (s *Supervisor) nativeSessionAllowed(id nativeID, session *nativeSession) b
 	if err != nil || !slices.Contains(a.Models, session.model) || session.cli != a.CLI || session.environment != a.Environment {
 		return false
 	}
-	_, ok := s.workspaceAccess(a, "")
+	check, ok := s.workspaceAccess(a, "")
+	if check.rechecking != nil {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-session.ctx.Done():
+			return false
+		case <-check.rechecking:
+			// Membership and grants may have changed while waiting.
+			return s.nativeSessionAllowed(ctx, id, session)
+		}
+	}
 	return ok
 }
 
@@ -202,7 +213,7 @@ func (s *Supervisor) nextNativeReply(ctx context.Context, id nativeID, session *
 		if session.ctx.Err() != nil {
 			return reply, 409, "Сессия завершена"
 		}
-		if !s.nativeSessionAllowed(id, session) {
+		if !s.nativeSessionAllowed(ctx, id, session) {
 			session.cancel()
 			return reply, 403, "Доступ к агенту закрыт"
 		}

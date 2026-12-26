@@ -11,9 +11,11 @@ How to use it:
 
 ## Now
 
+**T-552 — Urgent Antigravity update** · agent · `fix/t-552-antigravity-hotfix` · D-630. Isolate the reliability changes, check recovery after an interrupted exchange and verify the release candidate on CI. Do not deploy to working computers.
+
 **T-550 — Priority 1 · Fix work-blocking bugs** · agent · [Stage 1 checklist](ROADMAP.md#1-fix-work-blocking-bugs) · D-625 · WIP on `fix/t-550-t-551-reliability-and-sign-in`. [Controlled fixes and checks](reports/T-550-reliability.md) in [#441](https://github.com/kolotiloff/kotel/pull/441). Recheck discovery versus the first read, mid-run denials and model selection on resume separately (D-629). Review hosted tests and run the live diff, parallel sessions, reconnect and image delivery checks before closing stage 1.
 
-**T-551 — [Owner-assisted remote CLI sign-in](ROADMAP.md#remote-sign-in-t-551)** · agent · D-626 · WIP on the same branch after T-550. Two-client fixture and browser controls in place. The owner deferred updates on working computers and live acceptance.
+**T-551 — [Owner-assisted remote CLI sign-in](ROADMAP.md#remote-sign-in-t-551)** · agent · D-626 · WIP on #441 only after T-550. Two-client fixture and browser controls in place. The owner deferred updates on working computers and live acceptance.
 
 **After T-551** — T-538, [self-review](ROADMAP.md#2-improve-kotel-harness) then [all five harnesses](ROADMAP.md#3-compare-five-harnesses). Continue in [roadmap order](ROADMAP.md#default-order). The owner handles physical microphone checks. No new release or paid experiments without authorization.
 

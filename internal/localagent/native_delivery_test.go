@@ -115,3 +115,55 @@ func TestDiffWaitAndCancellation(t *testing.T) {
 		}
 	}
 }
+
+// A lookup can overtake a submitted tool result after the broker drops
+// its connection. The first cache miss is not proof of non-delivery.
+func TestNativeLookupBeforeToolResult(t *testing.T) {
+	for _, message := range []string{"Ответ агента недоступен", "Сессия завершена", "Доступ к агенту закрыт"} {
+		t.Run(message, func(t *testing.T) {
+			var writes, lookups atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var req NativeExchange
+				if json.NewDecoder(r.Body).Decode(&req) != nil || req.Session != "fixture" || req.Sequence != 3 {
+					t.Error("wrong request")
+					return
+				}
+				if !req.Recover {
+					writes.Add(1)
+					if req.ResultID != "tool" || req.Output != "done" {
+						t.Error("missing tool result")
+					}
+					w.Header().Set(ModelGatewayHeader, "transport")
+					w.Header().Set(ModelGatewayReasonHeader, "interrupted")
+					w.WriteHeader(http.StatusBadGateway)
+					return
+				}
+				if req.ResultID != "" || req.Output != "" || req.Brief != "" || req.Stop {
+					t.Error("lookup repeated work")
+				}
+				if lookups.Add(1) == 1 {
+					status := http.StatusConflict
+					if message == "Доступ к агенту закрыт" {
+						status = http.StatusForbidden
+					}
+					w.WriteHeader(status)
+					fmt.Fprintf(w, `{"error":{"message":%q}}`, message)
+					return
+				}
+				json.NewEncoder(w).Encode(NativeReply{Sequence: 3, Final: "received"})
+			}))
+			defer srv.Close()
+			reply, err := nativeTurn(t.Context(), EndpointConfig{BaseURL: srv.URL, APIKey: "private"}, NativeExchange{Session: "fixture", Sequence: 3, ResultID: "tool", Output: "done"})
+			if writes.Load() != 1 {
+				t.Fatal("resubmitted a tool result")
+			}
+			if message == "Ответ агента недоступен" {
+				if err != nil || reply.Final != "received" || lookups.Load() != 2 {
+					t.Fatal("lost late reply", err)
+				}
+			} else if err == nil || lookups.Load() != 1 {
+				t.Fatal("ignored explicit refusal", err)
+			}
+		})
+	}
+}

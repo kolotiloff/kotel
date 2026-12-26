@@ -20,11 +20,13 @@ type agentAuthentication struct {
 	launcher         cliprobe.Launcher
 	cli, environment string
 	expires          time.Time
+	rechecking       chan struct{} // Only while an inconclusive Antigravity check is being repeated.
 }
 
 type agentAuthenticationCache struct {
 	sync.RWMutex
-	agents map[string]agentAuthentication
+	agents             map[string]agentAuthentication
+	changedDuringCheck bool
 }
 
 func (c *agentAuthenticationCache) confirmed(agent core.AgentPresence, now time.Time) bool {
@@ -61,7 +63,7 @@ func (s *Supervisor) refreshAgentAuthentication(ctx context.Context) {
 		if agent.Paused {
 			continue
 		}
-		if check, ok := probeRegisteredAuthentication(ctx, agent); ok {
+		if check, ok := s.agentAuthentication.probeRegisteredAuthentication(ctx, agent); ok {
 			confirmed[agent.Provider] = check
 		}
 	}
@@ -76,11 +78,12 @@ func (s *Supervisor) refreshAgentAuthentication(ctx context.Context) {
 func (c *agentAuthenticationCache) replace(next map[string]agentAuthentication, now time.Time) bool {
 	c.Lock()
 	defer c.Unlock()
-	unchanged := maps.EqualFunc(c.agents, next, func(old, fresh agentAuthentication) bool {
+	unchanged := !c.changedDuringCheck && maps.EqualFunc(c.agents, next, func(old, fresh agentAuthentication) bool {
 		return old.cli == fresh.cli && old.environment == fresh.environment &&
 			old.version == fresh.version && old.embedded == fresh.embedded && now.Before(old.expires)
 	})
 	c.agents = next
+	c.changedDuringCheck = false
 	return !unchanged
 }
 
@@ -94,10 +97,56 @@ func supportsPrivateServer(ctx context.Context, cli string) bool {
 	return launcher.Current() && help.Exit == 0 && help.Failure == "" && adapters.AntigravityWorkspaceFlags(string(help.Stdout)+"\n"+string(help.Stderr))
 }
 
-func probeRegisteredAuthentication(ctx context.Context, agent core.ComputerAgent) (agentAuthentication, bool) {
+func (c *agentAuthenticationCache) probeRegisteredAuthentication(ctx context.Context, agent core.ComputerAgent) (check agentAuthentication, ok bool) {
 	args := cliprobe.AuthenticationArgs(agent.Provider)
 	if len(args) == 0 || ctx.Err() != nil {
 		return agentAuthentication{}, false
+	}
+	// One status check serves every running worker. Suspend access while a
+	// failed read-only probe is rechecked. Never extend the old confirmation.
+	var waiting chan struct{}
+	if agent.Provider == "antigravity" {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		defer func() {
+			if waiting == nil && ok {
+				return
+			}
+			c.Lock()
+			defer c.Unlock()
+			// Publish a refusal immediately even if other providers are slow.
+			if old, found := c.agents[agent.Provider]; found && old.rechecking == waiting {
+				c.changedDuringCheck = true
+				if ok {
+					c.agents[agent.Provider] = check
+				} else {
+					delete(c.agents, agent.Provider)
+				}
+			}
+			if waiting != nil {
+				close(waiting)
+			}
+		}()
+	}
+	recheck := func(delay time.Duration) bool {
+		if agent.Provider != "antigravity" || ctx.Err() != nil {
+			return false
+		}
+		if waiting == nil {
+			c.Lock()
+			if _, found := c.agents[agent.Provider]; found {
+				waiting = make(chan struct{})
+				c.agents[agent.Provider] = agentAuthentication{rechecking: waiting}
+			}
+			c.Unlock()
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(delay):
+			return true
+		}
 	}
 	// An update can replace the launcher between read-only probes.
 	// Discard mixed evidence and inspect the new installation once.
@@ -106,7 +155,7 @@ func probeRegisteredAuthentication(ctx context.Context, agent core.ComputerAgent
 		if !ok || !launcher.Executable() || ctx.Err() != nil {
 			break
 		}
-		check, valid := probeLauncherAuthentication(ctx, agent, launcher, args)
+		check, valid := probeLauncherAuthentication(ctx, agent, launcher, args, recheck)
 		if launcher.Current() {
 			return check, valid
 		}
@@ -117,7 +166,7 @@ func probeRegisteredAuthentication(ctx context.Context, agent core.ComputerAgent
 	return agentAuthentication{}, false
 }
 
-func probeLauncherAuthentication(ctx context.Context, agent core.ComputerAgent, launcher cliprobe.Launcher, args []string) (agentAuthentication, bool) {
+func probeLauncherAuthentication(ctx context.Context, agent core.ComputerAgent, launcher cliprobe.Launcher, args []string, recheck func(time.Duration) bool) (agentAuthentication, bool) {
 	dir, err := os.MkdirTemp("", "messenger-auth-status-")
 	if err != nil {
 		return agentAuthentication{}, false
@@ -129,13 +178,17 @@ func probeLauncherAuthentication(ctx context.Context, agent core.ComputerAgent, 
 		env = append(env, adapters.CursorProgramEnv(program[0])...)
 	}
 	version, _ := cliprobe.Version(agent.Provider, cliprobe.Run(ctx, program[0], dir, env, append(program[1:], "--version")))
+	if version == "" && launcher.Current() && recheck(250*time.Millisecond) && launcher.Current() {
+		version, _ = cliprobe.Version(agent.Provider, cliprobe.Run(ctx, program[0], dir, env, append(program[1:], "--version")))
+	}
 	if version == "" || !launcher.Current() {
 		return agentAuthentication{}, false
 	}
 	output := cliprobe.Run(ctx, program[0], dir, env, append(program[1:], args...))
-	// A transient read-only status failure must not tear down every
-	// concurrent session. Recheck once before publishing the new snapshot.
-	if agent.Provider == "antigravity" && cliprobe.ParseAuthentication(agent.Provider, output).State == "unknown" && launcher.Current() && ctx.Err() == nil {
+	for _, delay := range []time.Duration{250 * time.Millisecond, time.Second} {
+		if cliprobe.ParseAuthentication(agent.Provider, output).State != "unknown" || !launcher.Current() || !recheck(delay) || !launcher.Current() {
+			break
+		}
 		output = cliprobe.Run(ctx, program[0], dir, env, append(program[1:], args...))
 	}
 	if cliprobe.ParseAuthentication(agent.Provider, output).State != "authenticated" || !launcher.Current() {

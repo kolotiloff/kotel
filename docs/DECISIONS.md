@@ -2782,3 +2782,7 @@ The owner observed concurrent race suites competing with interactive work. On ma
 ## D-629 — Base worker startup errors on observed MCP activity (T-550)
 
 A resource lookup or a message written by a model cannot establish the result of tools/list. For direct Antigravity workers distinguish a clean exit before the first task read from a missing report after reading. For a paired worker track responses to initialize and tools/list on its own endpoint. Neither response proves that the worker read its instructions. Keep existing access checks, cancellation, receipt validation and completion rules.
+
+## D-630 — Isolate the urgent Antigravity fixes (T-552)
+
+The owner requested an urgent update for interrupted sessions. Keep T-551 and T-549 out of the signed candidate. Include T-548 from main and the T-550 worker fixes. Distinguish a missing initial task read from a connection failure during execution. Preserve the refusal to repeat a command after an uncertain outcome. A published build does not authorize restarting working computers.

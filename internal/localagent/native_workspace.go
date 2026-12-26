@@ -96,6 +96,11 @@ func nativeExchange(ctx context.Context, ep EndpointConfig, exchange NativeExcha
 				case "Сессия завершена":
 					return reply, errors.New("Сессия агента уже завершена (HTTP 409). Проверьте последний отчёт.")
 				case "Неверный номер запроса", "Неожиданный ответ инструмента", "Ответ агента недоступен":
+					// A cache lookup can arrive ahead of the original request.
+					// Only the read-only lookup can use the remaining wait budget.
+					if exchange.Recover && problem.Error.Message == "Ответ агента недоступен" {
+						return reply, errNativeCacheMiss
+					}
 					return reply, errors.New("Компьютер агента не подтвердил порядок сообщений (HTTP 409). Проверьте состояние задачи перед продолжением.")
 				}
 			}
@@ -133,6 +138,8 @@ func nativeExchange(ctx context.Context, ep EndpointConfig, exchange NativeExcha
 
 type nativeTransportError struct{ error }
 
+var errNativeCacheMiss = errors.New("ответ агента пока недоступен")
+
 // A lost response has an uncertain outcome. Ask only for a cached reply
 // on a negotiated session. Never send the tool output or start request again.
 func nativeTurn(ctx context.Context, ep EndpointConfig, req NativeExchange) (NativeReply, error) {
@@ -150,7 +157,7 @@ func nativeTurn(ctx context.Context, ep EndpointConfig, req NativeExchange) (Nat
 	}
 	for _, delay := range []time.Duration{250 * time.Millisecond, time.Second, 4 * time.Second} {
 		var transport nativeTransportError
-		if ctx.Err() != nil || (!errors.As(err, &transport) && !errors.Is(err, context.DeadlineExceeded)) {
+		if ctx.Err() != nil || (!errors.As(err, &transport) && !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, errNativeCacheMiss)) {
 			break
 		}
 		select {

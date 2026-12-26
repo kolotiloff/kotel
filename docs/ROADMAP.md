@@ -2,7 +2,7 @@
 
 ## Resume here
 
-**25 December 2026 · Priority 1 — [Fix work-blocking bugs (T-550)](#1-fix-work-blocking-bugs).** Local fixes and controlled tests are in [T-550 and T-551](reports/T-550-reliability.md) on `fix/t-550-t-551-reliability-and-sign-in` from `3c11f53a`. Review CI, then compare the reported diff on an idle, disposable Unity Version Control workspace with both peers updated. Live acceptance remains open across all six groups. Keep T-551 ahead of Harness tuning.
+**25 December 2026 · Priority 1 — [Fix work-blocking bugs (T-550)](#1-fix-work-blocking-bugs).** [T-552](reports/T-550-reliability.md) isolates the reliability changes for the urgent update on `fix/t-552-antigravity-hotfix` from `3c11f53a`. Remote sign-in and team chat stay on separate branches. Review CI, then compare the reported diff on an idle, disposable Unity Version Control workspace with both peers updated. Live acceptance remains open across all six groups. Keep T-551 ahead of Harness tuning.
 
 **Baseline** — [Kotel 1.0.52, build 353](https://github.com/kolotiloff/kotel/releases/tag/v1.0.52), `62c252cd`, includes T-546 and T-547. [T-548](https://github.com/kolotiloff/kotel/pull/438) merged later at `3c11f53a`. Record the actual versions on the initiating computer, project executor and agent host for each reproduction.
 
@@ -84,6 +84,7 @@ The 25 December journal snapshot contains 16 new coordinator reports on 1.0.52 a
 
 - [x] Reconcile the snapshot with the shipped baseline. Exercise controlled cancellation, five active CLI fixtures, long paged instructions, lost initial responses, late note confirmation and a four-path report in isolation. See [local checks and remaining evidence](reports/T-550-reliability.md).
 - [x] Classify seven follow-up Antigravity reports (45–51) and test the difference between tool discovery, a first read and a final report. See the [follow-up](reports/T-550-reliability.md#antigravity-follow-up) and D-629.
+- [x] Reproduce the shared 403 on five sessions after a temporary version probe failure and exercise a real denial in the same fixture (T-552). The reported 502 on an older project peer still needs separate verification.
 - [ ] **1.1 Command stalls and cancellation (42, 44).** All five cancelled tasks had already run commands. Their last commands included `cm diff`. Ten commands containing it went over 20 minutes across Helium and Neon at the initial review. The two then pending were later reported as silent from acceptance. Their histories show five and nine completed commands followed by an unmatched start and a wait of about 47–49 minutes until cancellation. Compare direct and paired execution with a quick diff, a blocked or interactive diff and a slow unrelated command. Trace process exit, open pipes, tool result and delivery. Show the pending step and elapsed time. Verify cancellation and explicit timeouts end the owned work safely, preserve unrelated processes and allow a fresh task. Check the stall now, leaving the general [VCS discovery audit](#10-audit-and-release) for stage 10.
 - [ ] **1.2 Parallel Antigravity failures (31, 32, 34, 36–39, 41, 43, 45, 48, 49).** Reproduce five simultaneous tasks sharing one agent host. Cover three deadline failures, HTTP 403 on four tasks including two almost simultaneous refusals, two reported HTTP 502s, another 502 seen later in history and one HTTP 409. Trace startup, command execution, reply lookup and reconnect separately. Verify session isolation, explicit access denial, actionable errors and continued progress on unaffected tasks. Recover an existing result once. Never resubmit an operation with an uncertain outcome.
 - [ ] **1.3 Missing tools and clipped instructions (29, 35, 40, 47, 50, 51).** Test local and paired Antigravity startup with missing MCP tools and exit before `read_task`. Diagnose each case before work starts. Reproduce a 22,380-byte follow-up with 12,498 bytes omitted by the CLI. Keep the latest note, run and current request readable without access to files on the agent host. Verify a resumed worker can read, ask and report for the correct run.
@@ -109,7 +110,7 @@ Keep the combined browser and platform results as regression controls.
 ### Remote sign-in (T-551)
 
 The owner requested this immediately after T-550, before stage 2.
-- [x] Add opt-in [install and sign in](COORDINATOR_ACCESS.md) for a personal peer. Exercise a fresh install and an existing CLI with two isolated clients, a fake installer and browser challenge, cancellation and reuse of a signed-in profile. Check the dialog in Chromium and WebKit.
+- [x] In [draft #441 only](https://github.com/kolotiloff/kotel/pull/441), add opt-in install and sign in for a personal peer. Exercise a fresh install and an existing CLI with two isolated clients, a fake installer and browser challenge, cancellation and reuse of a signed-in profile. Check the dialog in Chromium and WebKit.
 - [ ] On two updated, idle clients with an owner present, verify fresh installation, browser approval and the actual profile for each CLI. Check unsupported versions, expiry, network loss and permissions separately. Never replay an uncertain login.
 
 ## 2. Improve Kotel Harness

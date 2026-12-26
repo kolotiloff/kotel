@@ -1,6 +1,6 @@
-# T-550 and T-551 · Reliability and owner-assisted CLI sign-in
+# T-550 and T-552 · Reliability and urgent Antigravity update
 
-Work in progress on `fix/t-550-t-551-reliability-and-sign-in` from `3c11f53a`. The [stage 1 checklist](../ROADMAP.md#1-fix-work-blocking-bugs) indexes all 44 items in the 25 December snapshot. The 16 new items came from 1.0.52, before the remote text and queue receipt changes in T-548. The 28 earlier items remain regression inputs. A symptom can have multiple causes.
+Work in progress on `fix/t-552-antigravity-hotfix` from `3c11f53a`. The [stage 1 checklist](../ROADMAP.md#1-fix-work-blocking-bugs) indexes all 44 items in the 25 December snapshot. The 16 new items came from 1.0.52, before the remote text and queue receipt changes in T-548. The 28 earlier items remain regression inputs. A symptom can have multiple causes.
 
 ## Evidence by route
 
@@ -24,6 +24,22 @@ Seven further reports on 1.0.52 bring the journal snapshot to 51. The numbers he
 
 The test CLI advertises a private server, reads the managed worker entry, verifies the four tools and completes a task. A separate clean exit with no read produces a specific failure and one launch. An isolated paired endpoint test distinguishes initialization, resource lookup and tools/list. The first Windows translation check flagged four Russian fragments used for matching errors. The paired route now sends stable diagnostic codes and the window translates the corresponding reason. Chromium and WebKit exercised all three paired codes and the direct failure text. No worker output, connection material or project content was added to diagnostics.
 
+## T-552 · Paired connections
+
+The host checks the registered CLI once per minute for all workers. A single unsuccessful version probe previously cleared the shared confirmation. On the next exchange all five controlled sessions returned 403. The fixture injects one failed version check and two inconclusive status checks, followed by a confirmed status and then a definite logout. This establishes a reproducible failure mechanism. There is no trace of the failing CLI probe on the working computers.
+
+A temporary Antigravity probe failure now suspends new grants and makes active sessions wait for a single bounded recheck. The host checks membership and access again before continuing. A confirmed logout, a failed recheck or an explicit revocation still ends access. No task, tool output or credential is replayed.
+
+An interrupted transfer can let a read-only lookup overtake the original submission. The test lost the later reply after the first cache miss. The client now accepts that specific miss on a recovery query within the existing three-query budget. The test verifies one submission, two lookups, a late reply and prompt termination on explicit refusal or session closure.
+
+Two further reports mention an older 1.0.51 peer and 502 errors during work. Recovery by request number requires support from the computers running the project and the agent. A legacy peer cannot retrieve a lost reply. The reports alone cannot identify the original transport failure. Keep the optional sign-in changes in [#441](https://github.com/kolotiloff/kotel/pull/441) and team chat in [#442](https://github.com/kolotiloff/kotel/pull/442).
+
+## Verification scope
+
+The initial tests above ran on the source branch. The hosted Chromium task-pane check counted one extra read at the asynchronous route handler. This count cannot tell whether a visible pane started the read before the window was hidden. The fixture now checks all pane fetch starts from immediately before the visibility event. Chromium and WebKit passed locally. A provisional HTTP 103 no longer indicates receipt of the final response in transfer diagnostics.
+
+The candidate passed the macOS arm64 checks with Go 1.27.5, GOMAXPROCS=1 and `GOFLAGS='-p=1 -run=Test(Native|Antigravity|RegisteredAuthentication|AgentAuthentication|FiveNativeSessions|WindowTextsTranslated|TaskServerFromEnvOutsideARun|DiffWaitAndCancellation|ServerTransferResponseDiagnostics|ServerTransferLostFailureReport)' bash scripts/check.sh`. This is a focused race run. Full suites run on GitHub Actions. Live multi-computer acceptance remains open. No installed application, real provider account, working task or journal entry was changed.
+
 ## Remote installation and approval
 
 Use [the coordinator contract](../COORDINATOR_ACCESS.md) on two updated personal computers. The ordinary install path remains available. A combined request reuses the official installer and registration queue. Only a recent successful result for the same personal peer and provider can start a single login attempt. The initiating side keeps one pending request. It rechecks the peer before login. The destination checks the registered launcher and profile, preserves an existing login and requests a fresh presence check on success.
@@ -32,7 +48,7 @@ The desktop shows the destination before the owner opens the browser. The browse
 
 The adapters expect a Codex device prompt, an Antigravity browser link with a return code, a Claude Code authorization link with a return code or a Grok Build browser link. CLI versions and account settings can change these flows. Check each with a fresh authorized profile, including refusal, expiry and disconnection, before release. Validate task permissions separately.
 
-## Verification scope
+## Additional verification on #441
 
 Local macOS arm64, Go 1.27.5. The initial full race run was interrupted to free the workstation. The scoped `scripts/check.sh` run used a Go test name filter and one package at a time. Formatting, module verification, vet and selected race tests passed. The unfiltered suite belongs to the hosted checks for the PR head. Ordinary local macOS checks now run at background priority with one Go scheduler thread unless overridden. This is a scheduling preference. A busy test can still use one free core.
 

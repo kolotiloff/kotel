@@ -2,6 +2,14 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-25 — T-551 — Sign-in remains separate
+
+Codex carried the fixes from [#443](https://github.com/kolotiloff/kotel/pull/443) into [#441](https://github.com/kolotiloff/kotel/pull/441). Keep sign-in in draft until separate owner authorization for live verification.
+
+## 2026-12-25 — T-552 — Urgent Antigravity update
+
+Codex isolated the worker fixes from [#441](https://github.com/kolotiloff/kotel/pull/441) on `fix/t-552-antigravity-hotfix`. See [the report](reports/T-550-reliability.md). Five parallel sessions reproduced the same 403 after one temporary version check failure. Active sessions now wait for a bounded shared check. The task-pane check counts fetch starts. Transfer diagnostics wait for final HTTP headers. No changes to working computers.
+
 ## 2026-12-25 — T-550 — Distinguish tool discovery from a missing report
 
 Codex reviewed seven additional reports on 1.0.52 and updated [#441](https://github.com/kolotiloff/kotel/pull/441). [The follow-up](reports/T-550-reliability.md#antigravity-follow-up) separates a failed first read from mid-run refusals and a model rejection. No live retry, restart or upgrade.
