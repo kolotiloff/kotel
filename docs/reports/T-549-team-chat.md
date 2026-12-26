@@ -18,6 +18,10 @@ On `88532dd1` two independent Chromium windows and then two WebKit windows exerc
 
 The first hosted Linux Go 1.25 run reported the wrong transfer phase at a header timeout. A test server sending 103 Early Hints and withholding the final response reproduced the same mismatch locally. A first byte no longer counts as receiving a transfer. The final HTTP response starts that phase. No extra request is sent. The waiting, provisional and truncated response cases passed twice locally. The translation check now includes the chat asset.
 
+## Participant view
+
+Chromium and WebKit verified the number of people, absence of an inline disclosure, right-aligned timestamps, new unread messages during roster viewing and preservation of the draft on Back and Escape. Inspected both light and dark presentations. The WebKit and Chromium desktop pairs also verified membership approval, invitation and exclusion from the separate view. The isolated fixture with a stalled transfer now withholds its final response through the client deadline as in #443.
+
 ## Remaining checks
 
 Exercise independent native desktops, unsupported peers, a full outbox, loss of access during disconnection and concurrent windows for the same identity. Project rooms have their own membership and do not yet map to local checkouts. The gateway holds the history. Separate durable recipient inboxes and delivery receipts, direct messages, floating windows and coordinator rooms remain open. No live accounts, running installations, models or release channels were used.

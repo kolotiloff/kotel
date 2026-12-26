@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-25 — T-549 — Chat participants and message times
+
+Codex updated [#442](https://github.com/kolotiloff/kotel/pull/442) with a separate participant view, an explicit team heading, right-aligned times and message initials. Checked light and dark themes. Messages stay unread while viewing people. Kept T-552 independent and reused its stall fixture correction.
+
 ## 2026-12-25 — T-549 — Human team chat prototype
 
 Codex added the first human rooms and desktop notifications on [#442](https://github.com/kolotiloff/kotel/pull/442). The badge opens the latest unread conversation with banners off. After integrated two-window tests, a Linux failure led to a transfer diagnostics fix for provisional responses. [Verification](reports/T-549-team-chat.md) uses isolated networks and browser fixtures. The owner paused live T-551 acceptance and computer updates. Continue stage 11.1 independently.

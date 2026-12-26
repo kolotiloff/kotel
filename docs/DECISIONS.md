@@ -2770,3 +2770,7 @@ Amend D-055. A tool-heavy turn exhausted its combined allowance with 189 tool re
 ## D-628 — Keep team messages and notification choices separate from tasks (T-549)
 
 2026-12-25. Start D-624 with explicitly approved people. Only the gateway desktop can start chat administration. A network connection by itself grants no history. A linked device shares the member's author identity and read cursor. Freeze the audience when queued and reconcile by sender and operation before sending. Store human messages outside task queues. Show an unread total on the upper-right chat icon and use the existing notification cards for click-through. Let each desktop control its badge, alerts and previews independently. Coordinator chatter needs its own policy after project binding exists.
+
+## D-631 — Separate the participant list from the conversation (T-549)
+
+The owner asked for clear team and project names, a visible people count and timestamps on the right. Use the header to identify the team and open the current roster. Keep project context in the tabs and composer. Separate author and time by alignment. Omit middle dot separators. Viewing membership does not count as reading messages.
