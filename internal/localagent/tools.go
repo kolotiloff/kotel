@@ -39,6 +39,7 @@ type TaskSink interface {
 
 // ToolOutcome is the result of executing one tool call.
 type ToolOutcome struct {
+	image        *NativeImage
 	Output       string
 	IsError      bool
 	Terminal     bool   // true after report, ask or ask_owner
@@ -78,6 +79,7 @@ type Toolbox struct {
 	ReadOnly       bool
 	FullAccess     bool
 	splitWorkspace bool
+	nativeFiles    bool // Only the paired CLI exchanges typed MCP content.
 	MessengerOnly  bool
 	ExtraReadRoots []string
 	Sink           TaskSink
@@ -485,7 +487,16 @@ func (t *Toolbox) execReadFile(raw string) ToolOutcome {
 	if err != nil {
 		return ToolOutcome{Output: err.Error(), IsError: true}
 	}
-	data, err := os.ReadFile(target)
+	var data []byte
+	if t.nativeFiles {
+		var im *NativeImage
+		data, im, err = readNativeFile(target)
+		if im != nil {
+			return ToolOutcome{image: im, Summary: "read_file " + in.Path}
+		}
+	} else {
+		data, err = os.ReadFile(target)
+	}
 	if err != nil {
 		return ToolOutcome{Output: err.Error(), IsError: true}
 	}

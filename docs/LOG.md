@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-26 — T-554 — Paired project image reads
+
+Codex added typed image results to paired `kotel_task.read_file` and bounded previews at the project computer. See [verification](reports/T-554-paired-images.md) and D-636. No live models or deployment.
+
 ## 2026-12-26 — T-553 — Paired command timeouts
 
 Codex correlated three hour-long commands with later refusals, extended the shell and script checks and tested a refused result after a real process timeout. See [verification](reports/T-553-paired-timeouts.md). The cause of the historical refusals remains unconfirmed.

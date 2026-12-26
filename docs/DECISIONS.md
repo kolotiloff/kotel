@@ -2812,3 +2812,7 @@ List local projects without a manual creation form. On first open send only a ra
 ## D-633 — Preserve the cause preceding a refused tool result (T-553)
 
 An hour is the negotiated command ceiling. Three recorded commands reached it before the worker received HTTP 403. Limit known unattended operations with no explicit timeout, retain the budget for builds and record both errors if the upload fails. A missing reply proves neither logout nor rollback. Keep the existing transport, access checks and single submission.
+
+## D-636 — Carry typed images through paired native project reads (T-554)
+
+Keep the existing read_file call and workspace permissions. Identify and validate PNG, JPEG and static WebP at the project computer. Keep a bounded image result separate from text and tool history. Negotiate support before returning a single MCP image block on the agent host. Older endpoints receive a clear error for image paths. Keep report attachments independent from project image input.

@@ -4,6 +4,8 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
+**T-554 WIP, D-636.** The 1.0.53 paired project worker numbered binary image bytes as lines. The agent host also emitted only text. [Paired image reads](reports/T-554-paired-images.md) fixes both ends of `read_file` on `fix/t-554-paired-images` from `def8a05f`. Review CI and confirm visual recognition in a fresh isolated session once physical acceptance is authorized. Keep the working computers untouched. Reconcile the adjacent turn handling with [#444](https://github.com/kolotiloff/kotel/pull/444) at integration.
+
 **T-553 WIP.** Three paired commands timed out before the final HTTP 403. See [the follow-up](reports/T-553-paired-timeouts.md) and D-633. Verify the signed T-552 update independently. T-553 is outside its revision. Check the new limits on CI and leave physical acceptance for idle computers. Do not retry interrupted work.
 
 **T-549 WIP, D-635.** [#442](https://github.com/kolotiloff/kotel/pull/442) uses personal network labels for chat. Local projects open from the Projects tab. Other members join by invitation. Keep chat unpublished pending owner review of the isolated desktop preview. No coordinator delivery or working computer updates.
