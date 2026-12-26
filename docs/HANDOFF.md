@@ -4,6 +4,8 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
+**T-553 WIP.** Three paired commands timed out before the final HTTP 403. See [the follow-up](reports/T-553-paired-timeouts.md) and D-633. Verify the signed T-552 update independently. T-553 is outside its revision. Check the new limits on CI and leave physical acceptance for idle computers. Do not retry interrupted work.
+
 **T-552 · Urgent Antigravity candidate.** Test `fix/t-552-antigravity-hotfix` from `3c11f53a` with the T-550 reliability changes. See [evidence](reports/T-550-reliability.md) and D-630. Keep #441 sign-in and #442 chat outside the candidate. Verify hosted checks and the signed update channel before declaring a release. The owner deferred installation and live tests on busy computers.
 
 **25 December 2026 · Priority 1 — [T-550, work-blocking bugs](ROADMAP.md#1-fix-work-blocking-bugs).** WIP on `fix/t-550-t-551-reliability-and-sign-in` from `3c11f53a`. [Changes and test boundaries](reports/T-550-reliability.md) cover 16 new and 28 earlier reports plus seven later Antigravity reports, followed by opt-in owner-assisted remote CLI sign-in (T-551). macOS checks default to one background Go worker.

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-26 — T-553 — Paired command timeouts
+
+Codex correlated three hour-long commands with later refusals, extended the shell and script checks and tested a refused result after a real process timeout. See [verification](reports/T-553-paired-timeouts.md). The cause of the historical refusals remains unconfirmed.
+
 ## 2026-12-25 — T-552 — Urgent Antigravity update
 
 Codex isolated the worker fixes from [#441](https://github.com/kolotiloff/kotel/pull/441) on `fix/t-552-antigravity-hotfix`. See [the report](reports/T-550-reliability.md). Five parallel sessions reproduced the same 403 after one temporary version check failure. Active sessions now wait for a bounded shared check. The task-pane check counts fetch starts. Transfer diagnostics wait for final HTTP headers. No changes to working computers.

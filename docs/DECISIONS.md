@@ -2786,3 +2786,7 @@ A resource lookup or a message written by a model cannot establish the result of
 ## D-630 — Isolate the urgent Antigravity fixes (T-552)
 
 The owner requested an urgent update for interrupted sessions. Keep T-551 and T-549 out of the signed candidate. Include T-548 from main and the T-550 worker fixes. Distinguish a missing initial task read from a connection failure during execution. Preserve the refusal to repeat a command after an uncertain outcome. A published build does not authorize restarting working computers.
+
+## D-633 — Preserve the cause preceding a refused tool result (T-553)
+
+An hour is the negotiated command ceiling. Three recorded commands reached it before the worker received HTTP 403. Limit known unattended operations with no explicit timeout, retain the budget for builds and record both errors if the upload fails. A missing reply proves neither logout nor rollback. Keep the existing transport, access checks and single submission.
