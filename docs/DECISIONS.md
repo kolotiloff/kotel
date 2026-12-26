@@ -2852,3 +2852,7 @@ Use indexed room cursors and a 40-entry page. Keep up to three pages on screen. 
 ## D-645 — Share personal projects within a network (T-556)
 
 26 December 2026. Supersedes the single-computer restriction in D-644. The owner expects one private conversation history on all paired computers. Use the existing network host and one human identity, with separate read positions per project. Bind each project to its source computer and opaque key. Other paired computers can post as the owner but cannot take over a coordinator. Keep approval for team profiles and reject personal sends after a network or team change. Personal history lives in the host's machine store and stays out of team transfers.
+
+## D-646 — Share Codex context per model in the personal network (T-557)
+
+26 December 2026. A single setting per known model ID covers all efforts on every paired computer. The broker owns the overrides and checks the network and settings revision before saving changes. Standalone preferences become host preferences when starting a network. Keep this policy separate from team sharing and per-computer profiles. Resolve the choice where Codex runs, including paired native launches. Astra defaults to the catalog maximum and the other models default to Auto. Keep reported capacity independent of the requested limit.

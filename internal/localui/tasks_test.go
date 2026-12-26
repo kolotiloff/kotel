@@ -461,6 +461,15 @@ func TestServerRoutes(t *testing.T) {
 	if last := got[len(got)-1]; code != 200 || last.Action != "accept" || last.Text != `{"on":true}` {
 		t.Fatalf("accept %d %+v", code, last)
 	}
+	code, _ = do("POST", "/api/server-action", `{"action":"codex-context","revision":"current","choices":{"gpt-6.3-astra":0}}`)
+	if last := got[len(got)-1]; code != 200 || last.Action != "codex-context" || !strings.Contains(last.Text, `"gpt-6.3-astra":0`) || !strings.Contains(last.Text, `"revision":"current"`) {
+		t.Fatalf("context settings %d %+v", code, last)
+	}
+	for _, bad := range []string{`{"action":"codex-context","choices":{"gpt-6.3-astra":872001}}`, `{"action":"enable","choices":{"gpt-6.3-astra":0}}`} {
+		if code, _ := do("POST", "/api/server-action", bad); code != 400 {
+			t.Fatalf("invalid settings accepted %s", bad)
+		}
+	}
 	// T-078: asking another computer to update itself.
 	code, _ = do("POST", "/api/server-action", `{"action":"update","device":"dev-b"}`)
 	if last := got[len(got)-1]; code != 200 || last.Cmd != "server" || last.Action != "update" || last.Text != `{"device":"dev-b"}` {

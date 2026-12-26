@@ -32,6 +32,7 @@ type nativeID struct {
 	peer, provider, session string
 }
 type nativeSession struct {
+	codexWindow               int
 	ctx                       context.Context
 	cancel                    context.CancelFunc
 	model, brief              string
@@ -110,6 +111,9 @@ func (s *Supervisor) nativeExchange(ctx context.Context, n broker.Network, job b
 		}
 		live, stop := context.WithCancel(s.ctx)
 		session = &nativeSession{ctx: live, cancel: stop, model: req.Model, brief: req.Brief, cli: agent.CLI, environment: agent.Environment, tools: defs, images: req.Images, replies: make(chan localagent.NativeReply), results: make(chan localagent.NativeExchange, 1)}
+		if agent.Agent == "codex" {
+			session.codexWindow = s.server.CodexWindow(ctx, session.model)
+		}
 		pool.mu.Lock()
 		if pool.native == nil {
 			pool.native = make(map[nativeID]*nativeSession)
@@ -409,7 +413,7 @@ func runNativeAgent(w *nativeSession, a core.AgentPresence, program []string) lo
 	if err != nil {
 		return failure
 	}
-	args, err := adapters.NativeInvocation(a.Agent, w.model, dir, exe)
+	args, err := adapters.NativeInvocation(a.Agent, w.model, dir, exe, w.codexWindow)
 	if err != nil {
 		return failure
 	}

@@ -158,7 +158,7 @@ func TestAntigravityNativeInvocation(t *testing.T) {
 		"--model", "gemini-4-hydrogen", "--effort", "medium", "-p", NativeTaskPrompt,
 	}
 	for _, model := range []string{"gemini-4-hydrogen-medium", "gemini-4-hydrogen[effort=medium]"} {
-		args, err := NativeInvocation("antigravity", model, t.TempDir(), "messenger")
+		args, err := NativeInvocation("antigravity", model, t.TempDir(), "messenger", 0)
 		if err != nil || !slices.Equal(args, want) {
 			t.Fatalf("%s: native argv = %q, error = %v", model, args, err)
 		}

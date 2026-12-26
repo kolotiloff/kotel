@@ -14,6 +14,7 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/cloudaccess"
 	"github.com/kolotiloff/agent-messenger/internal/core"
 	"github.com/kolotiloff/agent-messenger/internal/localagent"
+	"github.com/kolotiloff/agent-messenger/internal/modelcatalog"
 )
 
 // serverNetworkTimeout bounds a connection attempt or check from the window.
@@ -28,21 +29,22 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 		return nil, errors.New("сервер недоступен в этом клиенте")
 	}
 	var in struct {
-		PreviousName string `json:"previous_name"`
-		Source       string `json:"source"`
-		Revision     string `json:"revision"`
-		Project      string `json:"project"`
-		Cursor       string `json:"cursor"`
-		RequestID    string `json:"request_id"`
-		Broker       string `json:"broker"`
-		Scope        string `json:"scope"`
-		Port         int    `json:"port"`
-		Address      string `json:"address"`
-		Public       string `json:"public_address"`
-		Device       string `json:"device"`
-		Code         string `json:"code"`
-		Name         string `json:"name"`
-		On           bool   `json:"on"`
+		Choices      modelcatalog.ContextChoices `json:"choices"`
+		PreviousName string                      `json:"previous_name"`
+		Source       string                      `json:"source"`
+		Revision     string                      `json:"revision"`
+		Project      string                      `json:"project"`
+		Cursor       string                      `json:"cursor"`
+		RequestID    string                      `json:"request_id"`
+		Broker       string                      `json:"broker"`
+		Scope        string                      `json:"scope"`
+		Port         int                         `json:"port"`
+		Address      string                      `json:"address"`
+		Public       string                      `json:"public_address"`
+		Device       string                      `json:"device"`
+		Code         string                      `json:"code"`
+		Name         string                      `json:"name"`
+		On           bool                        `json:"on"`
 	}
 	if len(payload) > 0 {
 		if err := json.Unmarshal(payload, &in); err != nil {
@@ -54,6 +56,17 @@ func (s *Supervisor) Server(_ context.Context, action string, payload json.RawMe
 	var paired *broker.NetworkTeam
 	var network broker.Network
 	switch action {
+	case "codex-context":
+		result, err := s.server.CodexContext(ctx, broker.CodexContextRequest{Revision: in.Revision, Choices: in.Choices})
+		if err != nil {
+			return nil, err
+		}
+		limits := modelcatalog.CodexContextLimits()
+		values := modelcatalog.ContextChoices{}
+		for model := range limits {
+			values[model] = result.Choices.Choice(model)
+		}
+		return map[string]any{"revision": result.Revision, "network": result.Broker != "", "limits": limits, "choices": values}, nil
 	case "update-watch":
 		return s.server.WatchUpdates(ctx, in.Cursor)
 	case "cancel-update":

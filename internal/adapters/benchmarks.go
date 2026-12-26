@@ -8,7 +8,7 @@ import (
 
 // BenchmarkArgs creates a fresh, non-resuming invocation without the task
 // receipt or coordinator tools. The caller sets the isolated working directory.
-func BenchmarkArgs(provider, cli, selection, prompt string) ([]string, error) {
+func BenchmarkArgs(provider, cli, selection, prompt string, window int) ([]string, error) {
 	model, effort, err := modelcatalog.Resolve(provider, selection)
 	if err != nil {
 		return nil, err
@@ -17,7 +17,7 @@ func BenchmarkArgs(provider, cli, selection, prompt string) ([]string, error) {
 	switch provider {
 	case "codex":
 		args = []string{cli, "exec", "--json", "--ephemeral", "--skip-git-repo-check", "--ignore-user-config", "--sandbox", "workspace-write"}
-		return append(appendCodexModel(args, model, effort), prompt), nil
+		return append(appendCodexWindow(appendCodexModel(args, model, effort), window), prompt), nil
 	case "claude":
 		args = []string{cli, "-p", "--output-format", "stream-json", "--verbose", "--strict-mcp-config", "--no-session-persistence", "--permission-mode", "acceptEdits"}
 	case "cursor":

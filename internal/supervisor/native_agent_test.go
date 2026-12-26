@@ -87,6 +87,13 @@ func testNativePaired(t *testing.T, provider string, reverse bool) {
 		}
 	}
 	script := nativeScript
+	if provider == "codex" {
+		settings, err := a.server.CodexContext(ctx, broker.CodexContextRequest{})
+		must(err)
+		_, err = a.server.CodexContext(ctx, broker.CodexContextRequest{Revision: settings.Revision, Choices: map[string]int{"gpt-6.2-sol": 400000}})
+		must(err)
+		script = strings.Replace(script, "# paired image checks", `assert sys.argv.count('model_context_window=400000') == 1`, 1)
+	}
 	steps := 2
 	if provider == "antigravity" {
 		steps += 4

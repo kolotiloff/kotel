@@ -285,6 +285,9 @@ func (s *Supervisor) runTask(ctx context.Context, runID string) {
 		// The complete cloud selector is already frozen in the worker snapshot.
 		spec.Model = ""
 	}
+	if spec.Provider == "codex" {
+		spec.CodexWindow = s.server.CodexWindow(ctx, spec.Model)
+	}
 	args, err := adapters.TaskArgs(spec)
 	if err != nil {
 		s.runNotStarted(runID, task.ID, err.Error())

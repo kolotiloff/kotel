@@ -11,6 +11,8 @@ How to use it:
 
 ## Now
 
+**T-557 — Network-wide Codex model context** · `feat/t-557-cloud-context` · D-646. [Agent settings and launch behavior](MODELS.md#codex-context-in-kotel-t-557). Default Astra to Maximum. Verify the effective token meter separately in an authorized live run.
+
 **T-556 — Open the existing chat directly** · `fix/t-556-chat-entry` · D-644 and D-645. [Team entry, device approval and personal network projects](TEAM_CHAT.md) and opt-in Astra 6.3 Ultra are in [#447](https://github.com/kolotiloff/kotel/pull/447). Release 1.0.55 is approved after successful checks. Mixed-version desktop acceptance remains open.
 
 **T-555 — Combine coordinator chat and the paired fixes** · WIP on `integration/t-555-chat-and-fixes` · D-637 through D-643. Open long conversations at the first unread message and keep a bounded scroll window. Show changes in the shared coordinator timeline and align participant rows. Follow the active project session automatically. Keep unread questions across replacement and flag prior messages. A public @ recipient selects a single coordinator. All rooms support replies with quotes. Role labels distinguish people from agents in the coordinator room. Includes chat pictures with on-demand coordinator image results. The owner prioritizes direct coordinator discussions over file reservations. [Integrated checks](reports/T-555-project-coordination.md) cover the project room and coordination skill alongside T-549, T-553 and T-554. Hold publication for local review.

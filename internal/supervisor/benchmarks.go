@@ -470,7 +470,7 @@ func (s *Supervisor) benchmarkParticipants(legacy bool) []benchmarks.Participant
 				reason := ""
 				if cli == "" {
 					reason = "не найден исполняемый файл агента"
-				} else if _, e := adapters.BenchmarkArgs(a.Provider, cli, m, ""); e != nil {
+				} else if _, e := adapters.BenchmarkArgs(a.Provider, cli, m, "", 0); e != nil {
 					reason = e.Error()
 				}
 				modelLabel := m
@@ -688,7 +688,11 @@ func (s *Supervisor) executeCloudBenchmarkTrial(ctx context.Context, in benchmar
 	if cli == "" {
 		return fail(errors.New("агент отключён или не найден его исполняемый файл"))
 	}
-	args, err := adapters.BenchmarkArgs(provider, cli, in.Participant.Model, in.Prompt)
+	window := 0
+	if provider == "codex" {
+		window = s.server.CodexWindow(ctx, in.Participant.Model)
+	}
+	args, err := adapters.BenchmarkArgs(provider, cli, in.Participant.Model, in.Prompt, window)
 	if err != nil {
 		return fail(err)
 	}

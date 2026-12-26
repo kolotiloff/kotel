@@ -11,13 +11,23 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
   try {
     const page=await browser.newPage({viewport:{width:1180,height:850},colorScheme:'dark'});
     page.setDefaultTimeout(7500);
-    const errors=[],apiCalls=[];
+    const errors=[],apiCalls=[],contextWrites=[];
+    const contextSettings={revision:'first',network:true,limits:{'gpt-6.2-sol':872000,'gpt-6.3-astra':872000},choices:{'gpt-6.2-sol':0,'gpt-6.3-astra':-1}};
     const catalogs=JSON.parse(await fs.readFile(path.join(assets,'../../modelcatalog/catalog.json'),'utf8'));
     page.on('pageerror',e=>errors.push(e.message));
     const settings={available:{local:['kotel','pi']}};
     await page.route('**/*',async route=>{
       const req=route.request(),p=new URL(req.url()).pathname;
       const send=json=>route.fulfill({json});
+      if(p==='/api/server-action'&&req.postDataJSON().action==='codex-context'){
+        const data=req.postDataJSON();
+        if(data.choices){
+          contextWrites.push(data);
+          Object.assign(contextSettings.choices,data.choices);
+          contextSettings.revision='second';
+        }
+        return send({ok:true,result:contextSettings});
+      }
       if(p==='/api/api-source-status')return send({ok:true,result:{...settings,configured:true,enabled:true,harness:'kotel'}});
       if(p==='/api/model-catalog'){
         const provider=new URL(req.url()).searchParams.get('provider');
@@ -40,6 +50,51 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await page.goto('http://127.0.0.1:43283/#fixture');
     await page.locator('#boot-cover').waitFor({state:'hidden'});
     const screen=async name=>{if(process.env.SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-'+name+'.png')});};
+    {
+      await page.locator('[data-tab=agents]').click();
+      const codex=page.locator('article[data-provider=codex]');
+      await codex.getByRole('button',{name:'Настройки',exact:true}).click();
+      const openContext=page.getByRole('button',{name:'Изменить контекст моделей'});
+      await openContext.click();
+      const dialog=page.locator('#agent-context-dialog'),save=dialog.locator('#agent-context-save');
+      const model=dialog.locator('#agent-context-model'),mode=dialog.locator('#agent-context-mode'),tokens=dialog.locator('#agent-context-tokens');
+      await dialog.locator('#agent-context-fields').waitFor();
+      assert.equal(await model.inputValue(),'gpt-6.3-astra');
+      assert.equal(await mode.inputValue(),'max');
+      assert.match(await dialog.innerText(),/872.000/);
+      assert.match(await dialog.innerText(),/всех компьютерах сети/);
+      assert.equal(await tokens.isVisible(),false);
+      const capture=async name=>{
+        if(!process.env.SCREENSHOT_DIR)return;
+        await page.mouse.move(2,2);
+        await dialog.screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-context-'+name+'.png')});
+      };
+      await capture('max');
+      await dialog.locator('[popovertarget="agent-context-mode-menu"]').click();
+      await page.locator('#agent-context-mode-menu [data-value="custom"]').click();
+      await tokens.fill('872001');
+      await save.click();
+      assert.equal(contextWrites.length,0);
+      assert.match(await dialog.innerText(),/Проверьте размер/);
+      await tokens.fill('400000');
+      await capture('custom');
+      await model.selectOption('gpt-6.2-sol',{force:true});
+      assert.equal(await mode.inputValue(),'auto');
+      await model.selectOption('gpt-6.3-astra',{force:true});
+      assert.equal(await tokens.inputValue(),'400000');
+      await save.click();
+      await dialog.waitFor({state:'hidden'});
+      assert.deepEqual(contextWrites,[{action:'codex-context',revision:'first',choices:{'gpt-6.3-astra':400000}}]);
+      await openContext.click();
+      await tokens.waitFor();
+      assert.equal(await tokens.inputValue(),'400000');
+      await mode.selectOption('auto',{force:true});
+      await dialog.locator('#agent-context-cancel').click();
+      assert.equal(contextWrites.length,1);
+      await page.click('#agent-setup-close');
+      await page.reload();
+      await page.locator('#boot-cover').waitFor({state:'hidden'});
+    }
     const keys=page.locator('#api-endpoints-roster');
     const openai=keys.getByRole('switch',{name:'OpenAI API'});
     await page.waitForSelector('#api-endpoints-roster [data-source=api-openai] [aria-checked=true]');

@@ -11122,6 +11122,7 @@ window.kotelWindowReady=(async () => {
     const {cli,environment}=agentPaths(provider);
     $('agent-setup-title').textContent=tr('Настройки: ')+agentCLIName(provider);
     $('agent-setup-note').hidden=provider!=='cursor';
+    $('agent-context-row').hidden=provider!=='codex';
     for(const id of ['agent-profile','agent-profile-managed'])$(id).closest('.am-setting-row').hidden=provider==='antigravity';
     $('agent-profile-description').textContent=provider==='cursor'
       ?tr('Новые задачи Kotel получат отдельную историю. Вход в Grok Build остаётся общим.')
@@ -11208,6 +11209,84 @@ window.kotelWindowReady=(async () => {
       viewSignature='';await refresh();if(setupProvider===provider&&$('agent-setup').open)openAgentSetup(provider);checkCard(provider);}
     catch(error){setStatus('agent-save-status',error.message);}
   }
+  const contextDialog=$('agent-context-dialog'),contextModel=$('agent-context-model'),contextMode=$('agent-context-mode');
+  const contextTokens=$('agent-context-tokens'),contextSave=$('agent-context-save'),contextCancel=$('agent-context-cancel');
+  let contextEdit;
+  function showContextChoice(){
+    const id=contextModel.value,limit=contextEdit.limits[id],value=contextEdit.draft[id];
+    contextMode.options[1].textContent=tr('Максимальный')+' ('+limit.toLocaleString(document.documentElement.lang||'ru')+')';
+    contextMode.value=value===-1?'max':value===0?'auto':'custom';
+    contextTokens.max=limit;
+    contextTokens.closest('.am-setting-row').hidden=contextMode.value!=='custom';
+    contextTokens.value=value>0?value:'';
+    syncSelects();
+  }
+  async function openContextSettings(){
+    const edit=contextEdit={};
+    contextSave.disabled=true;
+    $('agent-context-fields').hidden=true;
+    setStatus('agent-context-scope',tr('Загружаем настройки…'));
+    setStatus('agent-context-status','');
+    contextDialog.showModal();
+    try{
+      const {result}=await postAPI('/api/server-action',{action:'codex-context'},28000);
+      if(contextEdit!==edit||!contextDialog.open)return;
+      if(!result?.revision||!result.choices||!Object.keys(result.limits||{}).length)throw Error(tr('Не удалось получить настройки контекста.'));
+      Object.assign(edit,result,{draft:{...result.choices}});
+      const ids=Object.keys(edit.limits).sort((a,b)=>a.split('-').pop().localeCompare(b.split('-').pop())||b.localeCompare(a,undefined,{numeric:true}));
+      contextModel.replaceChildren(...ids.map(id=>new Option(modelName(id,''),id)));
+      setStatus('agent-context-scope',edit.network?tr('Настройка действует на всех компьютерах сети со следующего запуска Codex.'):tr('Настройка действует на этом компьютере со следующего запуска Codex.'));
+      $('agent-context-fields').hidden=false;
+      showContextChoice();
+      contextSave.disabled=false;
+    }catch(error){
+      if(contextEdit!==edit)return;
+      setStatus('agent-context-scope','');
+      setStatus('agent-context-status',tr(error.message));
+    }
+  }
+  async function saveContextSettings(){
+    const edit=contextEdit;
+    if(!edit||contextSave.disabled)return;
+    const choices={};
+    for(const [id,value] of Object.entries(edit.draft)){
+      if(!Number.isInteger(value)||value < -1||value>edit.limits[id]){
+        contextModel.value=id;showContextChoice();contextTokens.focus();
+        setStatus('agent-context-status',tr('Проверьте размер контекста.'));
+        return;
+      }
+      if(value!==edit.choices[id])choices[id]=value;
+    }
+    if(!Object.keys(choices).length){contextDialog.close();return;}
+    contextCancel.disabled=contextSave.disabled=contextModel.disabled=contextMode.disabled=contextTokens.disabled=true;
+    syncSelects();
+    try{
+      await postAPI('/api/server-action',{action:'codex-context',revision:edit.revision,choices},28000);
+      contextDialog.close();
+    }catch(error){setStatus('agent-context-status',tr(error.message));}
+    finally{
+      contextCancel.disabled=contextModel.disabled=contextMode.disabled=contextTokens.disabled=false;
+      syncSelects();
+    }
+  }
+  enhanceSelect(contextModel);enhanceSelect(contextMode);
+  contextModel.addEventListener('change',showContextChoice);
+  contextMode.addEventListener('change',()=>{
+    const id=contextModel.value;
+    contextEdit.draft[id]=contextMode.value==='auto'?0:contextMode.value==='max'?-1:contextEdit.limits[id];
+    setStatus('agent-context-status','');
+    showContextChoice();
+    if(contextMode.value==='custom'){contextTokens.focus();contextTokens.select();}
+  });
+  contextTokens.addEventListener('input',()=>{
+    contextEdit.draft[contextModel.value]=contextTokens.validity.valid?contextTokens.valueAsNumber:null;
+    setStatus('agent-context-status','');
+  });
+  $('agent-context-open').addEventListener('click',openContextSettings);
+  contextDialog.addEventListener('cancel',e=>{if(contextCancel.disabled)e.preventDefault();});
+  contextCancel.addEventListener('click',()=>contextDialog.close());
+  contextSave.addEventListener('click',saveContextSettings);
+
   const modelPicker=$('agent-model-picker');
   const modelSearch=$('agent-model-search');
   let modelEdit=null;
