@@ -1,6 +1,6 @@
 # Worker models and effort
 
-Updated 2026-11-18 for T-195/T-196. These are starting selections, not a live account inventory or a Unity benchmark. Choose by task scope; verify the result with the project's own tests. Availability depends on the account, provider deployment and CLI version. A refusal never causes an automatic model switch or retry.
+Updated 2026-12-26. These examples include starter models and optional selections. Choose by task scope; verify the result with the project's own tests. Availability depends on the account, provider deployment and CLI version. A refusal never causes an automatic model switch or retry.
 
 Pass the exact value from `list_agents.computers[].agents[].models` as `start_task.model`. `model_options` explains recognized selections. Omit `model` to use the CLI's own default. Messenger stores the complete selection with the task and uses it on exact-session continuations too.
 
@@ -10,8 +10,9 @@ Pass the exact value from `list_agents.computers[].agents[].models` as `start_ta
 | Codex | Small, well-scoped coding changes | `gpt-6.2-sol[effort=low]` | `-c 'model="gpt-6.2-sol"' -c 'model_reasoning_effort="low"'` |
 | Codex | Everyday implementation/tests | `gpt-6.2-sol[effort=medium]` | `-c 'model="gpt-6.2-sol"' -c 'model_reasoning_effort="medium"'` |
 | Codex | Multi-step implementation and deeper review | `gpt-6.2-sol[effort=high]` | `-c 'model="gpt-6.2-sol"' -c 'model_reasoning_effort="high"'` |
-| Codex | Complex features/debugging | `gpt-6.2-astra[effort=medium]` | `-c 'model="gpt-6.2-astra"' -c 'model_reasoning_effort="medium"'` |
-| Codex | Hard architecture/investigation | `gpt-6.2-astra[effort=high]` | `-c 'model="gpt-6.2-astra"' -c 'model_reasoning_effort="high"'` |
+| Codex | Complex features/debugging | `gpt-6.3-astra[effort=medium]` | `-c 'model="gpt-6.3-astra"' -c 'model_reasoning_effort="medium"'` |
+| Codex | Hard architecture/investigation | `gpt-6.3-astra[effort=high]` | `-c 'model="gpt-6.3-astra"' -c 'model_reasoning_effort="high"'` |
+| Codex | Opt-in Ultra effort | `gpt-6.3-astra[effort=ultra]` | `-c 'model="gpt-6.3-astra"' -c 'model_reasoning_effort="ultra"'` |
 | Claude | Mechanical edits | `claude-haiku-5-5[effort=low]` | `--model claude-haiku-5-5 --effort low` |
 | Claude | Everyday implementation/tests | `claude-sonnet-5-5[effort=medium]` | `--model claude-sonnet-5-5 --effort medium` |
 | Claude | Complex features/debugging | `claude-opus-5-5[effort=medium]` | `--model claude-opus-5-5 --effort medium` |
@@ -21,7 +22,7 @@ Pass the exact value from `list_agents.computers[].agents[].models` as `start_ta
 | Cursor | Complex features/debugging | `grok-4.7-medium` | `--model grok-4.7-medium` |
 | Cursor | Hard investigations | `grok-4.7-high` | `--model grok-4.7-high` |
 
-The bracketed effort form is Messenger syntax, not a native Codex or Claude model ID. Only `low`, `medium`, `high`, `xhigh` and `max` are accepted; a model must support the requested value. Claude also receives the matching process-local `CLAUDE_CODE_EFFORT_LEVEL` so an inherited value does not override the selection. Organization caps and provider policy still apply. Plain legacy/custom model IDs retain their existing behavior. Upgrade the server, coordinator computer and executing computers to Messenger 0.72 before using bracketed effort selections. Older brokers may omit these model lists through the presence compatibility fallback.
+The bracketed effort form is Messenger syntax, not a native Codex or Claude model ID. The selector accepts `minimal`, `low`, `medium`, `high`, `xhigh`, `max` and `ultra`. Each model must support the requested level. Enable Astra Ultra in the Codex model list to make it available for tasks. Existing choices and defaults stay unchanged. Claude also receives the matching process-local `CLAUDE_CODE_EFFORT_LEVEL` so an inherited value does not override the selection. Organization caps and provider policy still apply. Plain legacy/custom model IDs retain their existing behavior. Upgrade the server, coordinator computer and executing computers to Messenger 0.72 before using bracketed effort selections. Older brokers may omit these model lists through the presence compatibility fallback.
 
 Cursor uses its published IDs directly. The installed CLI's read-only `agent --list-models` confirmed the four IDs above; no inference was run. Composer uses its own default effort. Cursor Plus fixes effort to Medium and Fast off, so High needs a supporting plan. Claude third-party models still exist in Cursor on eligible plans, but are deliberately excluded from the new starter list. Fable likewise needs eligible Claude account access. No account entitlement check is implied by a configured list.
 

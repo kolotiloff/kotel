@@ -159,7 +159,7 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
       const key='team-chat-'+view.scope+'-'+p.seq;
       clearNotice(r.id);noticeKeys.set(r.id,key);
       const context=view.scope,self=view.self;
-      addNotice(key,'info',sender(p.author,r,p.name)+' ('+roomName(r)+(r.parent?', '+tr('Координаторы'):'')+')',pref('preview')?(p.text||tr('Картинка')).slice(0,160):tr('Новое сообщение'),
+      addNotice(key,'info',sender(p.author,r,p.name)+' ('+roomName(r)+(r.parent&&!view.local?', '+tr('Координаторы'):'')+')',pref('preview')?(p.text||tr('Картинка')).slice(0,160):tr('Новое сообщение'),
         {label:tr('Открыть'),temporary:true,openBody:true,run:()=>{
           if(view?.scope===context&&view?.self===self)open(r.id,p.seq);
         }},'chat-'+r.id);
@@ -521,7 +521,7 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
         next.paused=true;
       }
       view=next;renderDevices();
-      if(next.local&&room!=='all'&&!current()?.bound){
+      if(next.local&&room!=='all'&&!current()){
         drafts.delete(room);room='all';reset();focusSeq=0;schedule(0);return;
       }
       if(offline){offline=false;message();}
@@ -596,7 +596,7 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
   }
   let deviceSignature='';
   function renderDevices(){
-    settingsTitle.textContent=view.local?tr('Координаторы проектов'):tr('Сообщения команды');
+    settingsTitle.textContent=view.local?tr('Проекты'):tr('Сообщения команды');
     const key=JSON.stringify([view.scope,view.self,view.state,view.device,view.devices,view.people]);
     if(key===deviceSignature)return;
     deviceSignature=key;
@@ -701,11 +701,11 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
       if(view.local){
         picker.hidden=room!=='all';
         thread.inert=!picker.hidden;
-        if(!picker.hidden)composer.hidden=true;
+        if(!picker.hidden||!current()?.bound)composer.hidden=true;
         topics.hidden=true;
         showMembers(false,false);
       }else renderRoster();
-      if(composer.hidden&&(!view.local||picker.hidden)){
+      if(composer.hidden&&(!view.local||picker.hidden&&current()?.bound)){
         const draft=drafts.get(room);
         input.value=draft?.text||'';showDraft(draft?.pictures||[]);
         mention=draft?.mention||'';reply=draft?.reply||null;composer.hidden=false;
@@ -766,7 +766,7 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
   function renderTabs(){
     pickerTitle.hidden=false;
     picker.classList.toggle('am-personal-projects',!!view.local);
-    pickerTitle.textContent=view.local?tr('Координаторы проектов'):tr('Выберите проект');
+    pickerTitle.textContent=view.local?tr('Проекты'):tr('Выберите проект');
     if(view.local){
       stack.removeAttribute('aria-labelledby');
       if(!picker.hidden)renderProjects();
@@ -815,8 +815,7 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
     const offset=list.scrollTop;
     list.replaceChildren();
     const local=(view.projects||[]).map(p=>({id:p.key,name:p.name,local:true}));
-    const projects=[...view.rooms,...local].filter(r=>!r.parent&&r.id!=='all'&&(!view.local||r.local||r.board?.bound));
-    pickerTitle.hidden=!!view.local&&!projects.length;
+    const projects=[...view.rooms,...local].filter(r=>!r.parent&&r.id!=='all'&&(!view.local||r.local||r.board));
     search.hidden=!!view.local&&projects.length<6;
     if(search.hidden)search.value='';
     for(const r of projects){

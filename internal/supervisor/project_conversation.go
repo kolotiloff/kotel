@@ -22,7 +22,33 @@ func (s *Supervisor) syncChatProjects(ctx context.Context, v *broker.ChatView) (
 		return false, err
 	}
 	changed := false
+	if broker.IsNetworkChat(v.Scope) {
+		// Publish the project's public title and opaque key even when the
+		// drawer on the coordinator's computer has never been opened.
+		known := map[string]string{}
+		for _, r := range v.Rooms {
+			if r.Origin {
+				known[r.ProjectKey] = r.Name
+			}
+		}
+		for _, p := range projects {
+			if p.Session == "" || known[p.Key] == p.Name {
+				continue
+			}
+			opened, e := s.chatExchange(ctx, broker.ChatRequest{Action: "open_project", Scope: v.Scope, Self: v.Self, Op: p.Key, Name: p.Name})
+			if e != nil {
+				return changed, e
+			}
+			if opened.State == "active" {
+				v = opened
+				changed = true
+			}
+		}
+	}
 	for _, room := range v.Rooms {
+		if broker.IsNetworkChat(v.Scope) && !room.Origin {
+			continue
+		}
 		if room.Board == nil || room.Invited {
 			continue
 		}
@@ -67,7 +93,16 @@ func (s *Supervisor) syncChatProjects(ctx context.Context, v *broker.ChatView) (
 			continue
 		}
 		prior := local.Route
-		if prior.Scope == v.Scope && prior.Self == v.Self && prior.Room == room.ID && prior.Session == local.Session && prior.Verifier != "" && room.Board.Bound == (local.Session != "") {
+		sameScope := prior.Scope == v.Scope || (broker.IsPersonalChat(prior.Scope) && broker.IsPersonalChat(v.Scope))
+		if sameScope && prior.Self == v.Self && prior.Room == room.ID && prior.Session == local.Session && prior.Verifier != "" && room.Board.Bound == (local.Session != "") {
+			if prior.Scope != v.Scope {
+				// Starting or stopping the personal network on the same host
+				// changes the address, not the coordinator session.
+				prior.Scope = v.Scope
+				if err := s.store.SetProjectChatRoute(local.Local, prior); err != nil {
+					return changed, err
+				}
+			}
 			continue
 		}
 		// Keep the address and read cursor on the gateway. Rotate the verifier
@@ -167,7 +202,7 @@ func (s *Supervisor) ProjectConversation(ctx context.Context, project, session s
 		return map[string]any{"unread": room.Unread, "latest": seq}, nil
 	}
 	result := map[string]any{"self": v.Self, "people": v.People, "audience": room.Audience, "unread": room.Unread, "through": room.Read, "messages": v.Posts, "more": v.More}
-	if route.Scope == broker.LocalChatScope() {
+	if broker.IsPersonalChat(route.Scope) {
 		result["local"] = true
 		return result, nil
 	}

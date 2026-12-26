@@ -60,12 +60,12 @@ func (s *Supervisor) chatExchange(ctx context.Context, q broker.ChatRequest) (*b
 	if err != nil {
 		return nil, err
 	}
-	if v.State == "standalone" && (local || q.Action == "state") {
+	if v.State == "standalone" && v.Scope == "" && (local || q.Action == "state") {
 		name := v.NetworkName
 		if name == "" {
 			name = s.teamNetworkName()
 		}
-		return s.store.LocalCoordinatorChat(name, q)
+		return s.store.LocalCoordinatorChat(name, "", q)
 	}
 	if local {
 		return &broker.ChatView{State: "rejected", Problem: "membership"}, nil
@@ -114,7 +114,7 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 		q.Name = ""
 		for _, p := range projects {
 			if p.Key == q.Op {
-				if q.Scope == broker.LocalChatScope() && p.Session == "" {
+				if broker.IsPersonalChat(q.Scope) && p.Session == "" {
 					return nil, core.ErrRejected
 				}
 				q.Name = p.Name
@@ -169,7 +169,7 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 			}
 		}
 	}
-	result := chatWindow{ChatView: v, Local: v.Scope == broker.LocalChatScope()}
+	result := chatWindow{ChatView: v, Local: broker.IsPersonalChat(v.Scope)}
 	if v.State == "active" && (q.Action == "history" || q.Action == "read") {
 		if q.Action == "history" {
 			projects, e := s.store.ChatProjects()
@@ -251,7 +251,44 @@ func (s *Supervisor) flushTeamChat(ctx context.Context) bool {
 	}
 	return false
 }
+
+// Keep personal projects discoverable from another paired desktop when
+// the coordinator computer has no window open. Never enroll a team member.
+func (s *Supervisor) publishPersonalProjects(ctx context.Context) {
+	n, ok := s.server.Network()
+	if !ok {
+		return
+	}
+	s.chatSyncMu.Lock()
+	defer s.chatSyncMu.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+	defer cancel()
+	scope := n.PersonalChatScope()
+	v, err := s.chatExchange(ctx, broker.ChatRequest{Action: "state", Scope: scope})
+	if err != nil || v.Scope != scope {
+		return
+	}
+	if v.State == "standalone" {
+		projects, e := s.store.ChatProjects()
+		if e != nil {
+			return
+		}
+		for _, p := range projects {
+			if p.Session != "" {
+				v, err = s.chatExchange(ctx, broker.ChatRequest{Action: "enter", Scope: scope})
+				break
+			}
+		}
+	}
+	if err == nil && v.State == "active" {
+		_, _ = s.syncChatProjects(ctx, v)
+	}
+}
+
 func (s *Supervisor) runTeamChat(ctx context.Context) {
+	tick := time.NewTicker(30 * time.Second)
+	defer tick.Stop()
+	s.publishPersonalProjects(ctx)
 	for ctx.Err() == nil {
 		var retry <-chan time.Time
 		if s.flushTeamChat(ctx) {
@@ -261,6 +298,8 @@ func (s *Supervisor) runTeamChat(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-retry:
+		case <-tick.C:
+			s.publishPersonalProjects(ctx)
 		case <-s.chatWake:
 		}
 	}

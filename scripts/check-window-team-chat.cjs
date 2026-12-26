@@ -24,7 +24,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
         const data=req.postDataJSON();
         if(entry){
           actions.push(data.action);
-          const local=entry==='empty'||entry==='solo',team=local?'':'Студия',scope=entry,networkName='Алексей';
+          const remote=entry==='paired'||entry==='archive',local=entry==='empty'||entry==='solo'||remote,team=local?'':'Студия',scope=entry,networkName='Алексей';
           if(data.action==='open')opened=true;
           if(!opened)return send({ok:true,result:{state:local?'standalone':'join',team,scope,networkName}});
           if(entry==='linked'){
@@ -35,8 +35,8 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
           if(data.action==='open_project')selected=true;
           if(data.action==='send'){sent.push(data);return send({ok:true,result:{queued:true}});}
           const rooms=[{id:'all',people:['a'],unread:0,audience:'general'}];
-          if(selected)rooms.push({id:'work',name:'Котёл',people:['a'],unread:0,projectKey:'key',
-            board:{id:'c:work',name:'Котёл',people:['a','c:a'],bound:true,unread:0,audience:'personal'}});
+          if(selected||remote)rooms.push({id:'work',name:'Котёл',people:['a'],unread:0,projectKey:remote?undefined:'key',
+            board:{id:'c:work',name:'Котёл',people:['a','c:a'],bound:entry!=='archive',unread:0,audience:'personal'}});
           return send({ok:true,result:{state:'active',self:'a',scope,team,networkName,local,device:'a1',rooms,
             people:[{id:'a',name:networkName}],room:data.action==='open_project'?'work':data.room,
             projects:entry==='solo'&&!selected?[{name:'Котёл',key:'key'},{name:'Радио',key:'key2'}]:[],
@@ -415,7 +415,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       if(process.env.CHAT_ENTRY_CAPTURE)await chat.screenshot({path:process.env.CHAT_ENTRY_CAPTURE+'-'+name+'.png'});
       assert(await chat.evaluate(n=>n.scrollWidth===n.clientWidth));
     };
-    for(entry of ['team','empty','solo','linked']){
+    for(entry of ['team','empty','solo','paired','archive','linked']){
       opened=selected=false;actions.length=0;
       await page.reload();
       await page.locator('#boot-cover').waitFor({state:'hidden'});
@@ -452,15 +452,21 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
           await chat.getByText('Пока нет координаторов').waitFor();
           await capture('empty');
         }else{
-          await chat.getByText('Координаторы проектов',{exact:true}).waitFor();
+          await chat.getByRole('heading',{name:'Проекты',exact:true}).waitFor();
           const row=chat.getByRole('button',{name:/Котёл/});
           await row.waitFor();
-          await capture('solo');
+          await capture(entry);
           await row.click();
           await chat.getByText('Сборка готова.').waitFor();
           assert.equal(await chat.locator('header h3').innerText(),'Проект «Котёл»');
           assert.equal(await chat.getByRole('tab').count(),0);
           assert.equal(await chat.locator('.am-meta-author').innerText(),'Координатор');
+          if(entry!=='solo')assert(!actions.includes('open_project'));
+          if(entry==='archive'){
+            assert(await input.isHidden());
+            await capture('archive-thread');
+            continue;
+          }
           await capture('coordinator');
           await input.fill('Спасибо!');
           await input.press('Enter');

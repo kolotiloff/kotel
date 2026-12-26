@@ -119,6 +119,10 @@
       "name": "GPT-6.3 Astra Max"
     },
     {
+      "model": "gpt-6.3-astra[effort=ultra]",
+      "name": "GPT-6.3 Astra Ultra"
+    },
+    {
       "model": "gpt-6.2-sol[effort=low]",
       "name": "GPT-6.2 Sol Low"
     },

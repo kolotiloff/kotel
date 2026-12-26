@@ -11,7 +11,7 @@ In Antigravity, project tools may be loaded on demand. Use `call_mcp_tool` with 
 
 ## Project conversations
 
-When `coordinator_chat` returns `local: true`, the conversation is between the person on this computer and this project's coordinator. Reply directly using the current audience and the original message sequence. Keep messages and attachments in this conversation. Do not copy them into a team room if the computer joins a team. The same limits on authorization, waiting and stale requests apply.
+When `coordinator_chat` returns `local: true`, the conversation is between the owner and this project's coordinator. The owner can read and reply from any paired computer on the same personal network. Reply directly using the current audience and the original message sequence. Keep messages and attachments in this conversation. Do not copy them into a team room if the computer joins a team. The same limits on authorization, waiting and stale requests apply.
 
 ## Coordinate with other networks
 

@@ -104,6 +104,7 @@ type Broker struct {
 
 	teamEnroll      sync.Mutex
 	teamAddress     func() string
+	personalChat    PersonalChatHandler
 	teamNetworkName func() string
 	teamRename      func(string, string) error
 	teamLeave       func(context.Context, string) error
@@ -829,6 +830,7 @@ func (b *Broker) Handler() http.Handler {
 	mux.HandleFunc("/v1/team", b.teamHTTP)
 	mux.HandleFunc(networkTeamPath, b.networkTeamHTTP)
 	mux.HandleFunc(networkChatPath, b.networkChatHTTP)
+	mux.HandleFunc(personalChatPath, b.networkChatHTTP)
 	mux.HandleFunc(networkManagePath, b.handleNetworkManage)
 	mux.HandleFunc(networkTransferPath, b.handleNetworkTransfer)
 	mux.HandleFunc("/v1/presence", b.handlePresence)

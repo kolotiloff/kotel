@@ -167,6 +167,7 @@ type Service struct {
 
 	// presence reports this computer's agents; peers is the member's last
 	// list of computers from its broker.
+	personalChat    PersonalChatHandler
 	teamNetworkName func() string
 	teamRename      func(string, string) error
 	teamLeave       func(context.Context, string) error
@@ -305,6 +306,7 @@ func (s *Service) startLocked() error {
 	b.teamPolicy = s.teamPolicy
 	b.teamLeave = s.teamLeave
 	b.teamNetworkName = s.teamNetworkName
+	b.personalChat = s.personalChat
 	b.teamRename = s.teamRename
 	b.hostRename = s.hostRename
 	b.manageInviteAddr = func() string {

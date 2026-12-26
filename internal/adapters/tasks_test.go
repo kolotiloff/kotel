@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/kolotiloff/agent-messenger/internal/modelcatalog"
 )
 
 const testUUID = "0b6f1d3e-5a1c-4c2e-9f00-1234567890ab"
@@ -475,6 +477,31 @@ func TestClaudeReportsItsModel(t *testing.T) {
 	ParseTaskEvent("claude", []byte(`{"type":"assistant","session_id":"s-1","message":{"content":[]}}`), &r)
 	if r.Model != "claude-sonnet-test" {
 		t.Fatalf("model %q", r.Model)
+	}
+}
+
+func TestAstraUltraCLI(t *testing.T) {
+	var selection string
+	for _, option := range modelcatalog.Selections("codex") {
+		if option.Name == "GPT-6.3 Astra Ultra" {
+			selection = option.Model
+		}
+	}
+	if selection != "gpt-6.3-astra[effort=ultra]" {
+		t.Fatal("missing Astra Ultra selection")
+	}
+	for _, resume := range []bool{false, true} {
+		session := ""
+		if resume {
+			session = testUUID
+		}
+		spec := taskSpec("codex", ProfileWorker, session, resume)
+		spec.Model = selection
+		args, err := TaskArgs(spec)
+		got := joined(args)
+		if err != nil || !strings.Contains(got, `model="gpt-6.3-astra"`) || !strings.Contains(got, `model_reasoning_effort="ultra"`) || strings.Contains(got, "[effort=") || resume && !strings.Contains(got, session) {
+			t.Fatalf("unexpected Astra selection: %q %v", args, err)
+		}
 	}
 }
 

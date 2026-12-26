@@ -10,6 +10,13 @@ import (
 
 const networkChatPath = "/v1/network/chat"
 
+// Older hosts must never forward a private payload to a team gateway.
+const personalChatPath = "/v1/network/project-chat"
+
+// The discovery request has no scope. Signal support in the otherwise
+// unused state operation ID so older peers see an upgrade prompt.
+const personalChatVersion = "project-chat-v1"
+
 func (b *Broker) forwardChat(ctx context.Context, peer string, q ChatRequest) (*ChatView, error) {
 	c, err := b.teamConnection()
 	if err != nil {
@@ -34,7 +41,41 @@ func (b *Broker) forwardChat(ctx context.Context, peer string, q ChatRequest) (*
 		}
 	}
 	if c.Key == "" {
-		return &ChatView{State: "standalone", NetworkName: q.NetworkName}, nil
+		scope := networkChatScope(b.ID())
+		if q.Scope != scope && (q.Action != "state" || q.Scope != "") {
+			return &ChatView{State: "rejected", Problem: "membership"}, nil
+		}
+		if b.personalChat == nil || (q.Scope == "" && q.Op != personalChatVersion) {
+			return &ChatView{State: "upgrade"}, nil
+		}
+		source := peer
+		if peer == b.HostPeerID() {
+			source = ""
+		}
+		if q.NetworkName == "" {
+			q.NetworkName = b.currentHostName()
+		}
+		q.Scope = LocalChatScope()
+		v, e := b.personalChat(q.NetworkName, source, q)
+		if e != nil {
+			return nil, e
+		}
+		if current, e := b.teamConnection(); e != nil || current.Key != "" || current.Leaving {
+			return nil, ErrNetworkChanged
+		}
+		if ok, e := b.member(peer); e != nil || !ok {
+			return nil, ErrRevoked
+		}
+		if v.Scope == LocalChatScope() {
+			v.Scope = scope
+		}
+		return v, nil
+	}
+	if IsPersonalChat(q.Scope) {
+		return &ChatView{State: "rejected", Problem: "membership"}, nil
+	}
+	if q.Action == "state" && q.Op == personalChatVersion {
+		q.Op = ""
 	}
 	reply, err := c.Call(ctx, TeamCall{Action: "chat", Device: hash(peer), Chat: &q})
 	if errors.Is(err, errTeamFormat) {
@@ -92,7 +133,7 @@ func (s *Service) TeamChat(ctx context.Context, q ChatRequest) (*ChatView, error
 	if !ok {
 		enabled := s.settings.Enabled
 		s.mu.Unlock()
-		if enabled {
+		if enabled || IsNetworkChat(q.Scope) {
 			return &ChatView{State: "disconnected"}, nil
 		}
 		return &ChatView{State: "standalone"}, nil
@@ -103,6 +144,17 @@ func (s *Service) TeamChat(ctx context.Context, q ChatRequest) (*ChatView, error
 		address, fp, key = s.member.Address, s.member.Fingerprint, s.member.DeviceKey
 	}
 	s.mu.Unlock()
+	path := networkChatPath
+	if IsNetworkChat(q.Scope) {
+		if q.Scope != networkChatScope(n.BrokerID) {
+			return &ChatView{State: "rejected", Problem: "membership"}, nil
+		}
+		path = personalChatPath
+	} else if q.Scope == LocalChatScope() {
+		return &ChatView{State: "rejected", Problem: "membership"}, nil
+	} else if q.Action == "state" && q.Scope == "" {
+		q.Op = personalChatVersion
+	}
 	var view *ChatView
 	var err error
 	if b != nil {
@@ -110,7 +162,7 @@ func (s *Service) TeamChat(ctx context.Context, q ChatRequest) (*ChatView, error
 	} else {
 		view = new(ChatView)
 		var code int
-		code, err = call(ctx, pinnedClient(fp), http.MethodPost, address, networkChatPath, key, q, view)
+		code, err = call(ctx, pinnedClient(fp), http.MethodPost, address, path, key, q, view)
 		if err == nil {
 			switch code {
 			case 200:
@@ -130,6 +182,9 @@ func (s *Service) TeamChat(ctx context.Context, q ChatRequest) (*ChatView, error
 	}
 	if current, ok := s.Network(); !ok || current != n {
 		return nil, ErrNetworkChanged
+	}
+	if err == nil && view.State == "standalone" && !IsNetworkChat(view.Scope) {
+		return &ChatView{State: "upgrade"}, nil
 	}
 	return view, err
 }

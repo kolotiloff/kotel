@@ -78,7 +78,6 @@ window.kotelSettingsReady=(async()=>{
   'Загрузить картинки':'Load pictures',
   'В чате закончилось место для картинок':'Chat picture storage is full',
   'Сеть «{name}»':'Network “{name}”',
-  'Координаторы проектов':'Project coordinators',
   'Пока нет координаторов':'No coordinators yet',
   'Нет связи с чатом команды':'Team chat is unavailable',
   'Чтобы открыть переписку на этом компьютере, подтвердите доступ на другом.':'To open your messages on this computer, approve access on your other computer.',

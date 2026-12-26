@@ -354,7 +354,7 @@ The owner requested this immediately after T-550, before stage 2.
 
 - [x] **11.1 prototype** Join through team membership and explicitly bind additional devices. Verify sender read receipts. Test audience isolation, revocation, durable history, offline sends, read counts, a resizable panel and clickable notifications.
 - [ ] **11.1 acceptance** Verify the integrated flow in separate desktop windows, including mixed versions, a full queue, device revocation during an outage and continued task operation.
-- [x] **11.1 entry in isolation** Open team chat without a second sign-in. With no team, show the network's name and this computer's project coordinators. Require approval before giving another computer existing history.
+- [x] **11.1 entry in isolation** Open team chat without a second sign-in. With no team, show Projects under the network name. Share history and read positions across paired computers. Keep team history subject to device approval.
 - [x] **11.2 navigation** Separate the shared team chat from project selection. Show a right-aligned unread count and keep the composer compact.
 - [x] **11.2 prototype** Open a local project chat from Projects. Use personal network names and preserve membership across renames.
 - [x] **11.2 isolated** Seek the first unread post and quoted posts directly. Load earlier and later pages on demand and cap the displayed history.
