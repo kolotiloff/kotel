@@ -8,15 +8,12 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
 (async()=>{
   const browser=await playwright[engine].launch({headless:true});
   try {
-    const page=await browser.newPage({viewport:{width:1260,height:770}});
-    page.setDefaultTimeout(13500);
     const errors=[],sent=[],pages=[];
     let cursor=500,releasePage;
     let entry,opened,selected;
     const actions=[];
-    page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
     let accepted,projects=[],extra=[],readers=0,read=0,latest={seq:1,name:'Анна',author:'b',text:'Проверьте сборку перед встречей, пожалуйста.',room:'studio',at:1700000000};
-    await page.route('**/*',async route=>{
+    const fixture=async route=>{
       const req=route.request(),p=new URL(req.url()).pathname;
       if(req.url().startsWith('blob:'))return route.continue();
       const send=json=>route.fulfill({json});
@@ -87,9 +84,17 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       }
       if(!/^\/(fonts\/)?[a-zA-Z0-9_.-]+$/.test(p))return route.abort();
       return route.fulfill({path:path.join(assets,p)});
-    });
-    await page.goto('http://127.0.0.1:43283/#fixture');
-    await page.locator('#boot-cover').waitFor({state:'hidden'});
+    };
+    async function openFixture(){
+      const page=await browser.newPage({viewport:{width:1260,height:770}});
+      page.setDefaultTimeout(13500);
+      page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
+      await page.route('**/*',fixture);
+      await page.goto('http://127.0.0.1:43283/#fixture');
+      await page.locator('#boot-cover').waitFor({state:'hidden'});
+      return page;
+    }
+    const page=await openFixture();
     const badge=page.locator('.am-team-badge'),notice=page.locator('[data-key^="team-chat-"] .am-notice-body');
     await badge.waitFor();
     assert.equal(await badge.innerText(),'+1');
@@ -411,14 +416,17 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await chat.getByRole('button',{name:'К последним сообщениям'}).click();
     await feed.locator('[data-seq="10000"]').waitFor();
     assert.equal(await feed.locator('article').count(),40);
-    const capture=async name=>{
-      if(process.env.CHAT_ENTRY_CAPTURE)await chat.screenshot({path:process.env.CHAT_ENTRY_CAPTURE+'-'+name+'.png'});
-      assert(await chat.evaluate(n=>n.scrollWidth===n.clientWidth));
-    };
+    // A reload can interrupt a pending chat poll in WebKit. Close the old
+    // context before changing the fixture, keeping every page error fatal.
+    await page.close();
     for(entry of ['team','empty','solo','paired','archive','linked']){
       opened=selected=false;actions.length=0;
-      await page.reload();
-      await page.locator('#boot-cover').waitFor({state:'hidden'});
+      const page=await openFixture();
+      const chat=page.locator('#team-chat'),input=chat.locator('textarea');
+      const capture=async name=>{
+        if(process.env.CHAT_ENTRY_CAPTURE)await chat.screenshot({path:process.env.CHAT_ENTRY_CAPTURE+'-'+name+'.png'});
+        assert(await chat.evaluate(n=>n.scrollWidth===n.clientWidth));
+      };
       if(engine==='webkit')await page.evaluate(()=>document.documentElement.dataset.theme='dark');
       assert(!actions.includes('open'));
       await page.locator('#team-chat-open').click();
@@ -435,6 +443,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
         await dialog.getByRole('button',{name:'Отменить запрос'}).click();
         await dialog.getByRole('button',{name:'Запросить доступ'}).waitFor();
         await page.locator('#settings-close').click();
+        await page.close();
         continue;
       }
       if(entry==='team'){
@@ -465,6 +474,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
           if(entry==='archive'){
             assert(await input.isHidden());
             await capture('archive-thread');
+            await page.close();
             continue;
           }
           await capture('coordinator');
@@ -478,6 +488,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       }
       assert.equal(actions.filter(a=>a==='open').length,1);
       assert(!actions.includes('request_link'));
+      await page.close();
     }
     assert.deepEqual(errors,[]);
     console.log(engine,'team chat OK');

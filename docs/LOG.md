@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-26 — T-556 — Release preparation
+
+Codex isolated the chat entry fixtures in separate browser contexts after [WebKit reported an interrupted poll](https://github.com/kolotiloff/kotel/actions/runs/51925979021/job/160544052673). Each page retains the same error checks. Both macOS jobs in that run expired in the hosted queue without starting. Use the new [PR #447](https://github.com/kolotiloff/kotel/pull/447) checks for release eligibility.
+
 ## 2026-12-26 — T-556 — Personal network projects and Astra Ultra
 
 Codex updated [#447](https://github.com/kolotiloff/kotel/pull/447). Three isolated clients shared coordinator messages and read positions, including a client paired after the reply. The project list opens directly. The shared model picker offers Astra 6.3 Ultra. Checked browser fixtures and CLI arguments without model requests or client upgrades.
