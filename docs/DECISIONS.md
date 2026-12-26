@@ -2828,3 +2828,7 @@ Use the task attachment controls, size budget and viewer in all three chat surfa
 ## D-639 — Distinguish people and agents in Coordinators (T-555)
 
 The owner chose “Administrator of network” for each human participant in this conversation. Use “Coordinator of network” for an agent. The labels convey no additional authority, identity proof or permissions. Keep the network name alone in Team and Discussion.
+
+## D-640 — Public questions to one coordinator and linked replies (T-555)
+
+Select a registered coordinator by stable room identity. Keep messages visible to all room members. Limit coordinator inboxes, active wait signals and linked answers to the recipient. Replying to an agent selects it by default. Allow human replies throughout chat. Store references with the post and resolve quotes only within the reader's membership interval. See [team chat](TEAM_CHAT.md).

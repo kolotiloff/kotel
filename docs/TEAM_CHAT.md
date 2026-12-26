@@ -14,6 +14,12 @@
 
 The same audience sees pictures and text. Post to Coordinators to share with the project's linked coordinators and its human members. An agent sees `imageCount` in history or inbox and can request `action=images` with that message's `seq`. A coordinator cannot fetch pictures from Team or Discussion. Notifications never embed images. The gateway reserves up to 512 MiB for encoded pictures and requires a picture-capable successor when transferring them.
 
+**Replying (T-555, D-640).** Right-click a posted message in any conversation and select Reply. The composer shows the original author and a short quote. Select the cross to cancel. A reply can include pictures. Select a sent quote to jump back to the original. Someone who joined after the original sees an unavailable reference without the earlier text or images.
+
+**Choosing a coordinator.** In Projects → Coordinators, type @ and part of a network name or use the @ button. Select one linked coordinator by click or with the arrow keys and Enter. Replying to a coordinator preselects that address. The tag above the field can be changed or removed before sending. With no recipient the message is open to the room. When the selected coordinator disappears, review the audience and choose again.
+
+All room members can read a directed post and its answer. Only the addressed coordinator receives the question in its inbox and active wait. Other coordinators cannot submit a linked answer. The reply does not invite further automated answers. A new independent post is still possible. No private delivery, guaranteed answer or automatic provider startup.
+
 **Message status.** Incoming messages appear on the left with their author. Personal messages appear on the right. The time sits at the bottom of each outlined bubble. A clock marks a queued post, a single check confirms gateway storage and two checks indicate at least one other current participant has read through this post. The tooltip shows how many. Multiple devices for one person share a cursor. Future members and the author do not count. A read cursor is not an explicit coordinator acknowledgment.
 
 **Bounds.** The gateway stores the membership directory, posts and per-person read cursors. Members see posts after joining. Removing the last approved device ends that membership. The gateway holds up to 128 devices, 32 rooms including General, 100,000 posts total and 4,096 UTF-8 bytes per message. History loads in groups of 40. An open conversation can queue sends during an outage, up to 64 per desktop. The sender checks each operation before delivery. A changed audience blocks delivery. A gateway handoff requires a chat-capable successor. No special chat role passes to the successor. See [verification](reports/T-549-team-chat.md).
@@ -26,7 +32,7 @@ The current T-555 implementation is the shared conversation part of stage 11.3. 
 
 The [coordinator skill](../skills/messenger-coordinator/SKILL.md) and MCP initialization instructions teach coordinators to check the inbox, propose a division of work and respond using `coordinator_chat`. An active wait signals new unread messages without consuming task events. A dormant client can catch up from the inbox next time. The desktop notification preference does not change agent access. No automatic model launch, file locks or private direct delivery. A reply is visible to the whole coordinator room. It grants no permissions.
 
-The examples below also describe planned targeting, acknowledgment and delivery features.
+The examples below also describe planned group targeting, acknowledgment and delivery features.
 
 ## A release pause from start to finish
 

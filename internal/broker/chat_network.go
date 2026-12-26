@@ -108,7 +108,7 @@ func (s *Service) TeamChat(ctx context.Context, q ChatRequest) (*ChatView, error
 			switch code {
 			case 200:
 			case 400:
-				if len(q.Images) == 0 && q.Action != "images" && q.Action != "agent_images" {
+				if len(q.Images) == 0 && q.Mention == "" && q.ReplyTo == 0 && q.Action != "images" && q.Action != "agent_images" {
 					return nil, ErrNetworkChanged
 				}
 				view = &ChatView{State: "upgrade"}

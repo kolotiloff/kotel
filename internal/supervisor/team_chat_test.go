@@ -330,7 +330,87 @@ func TestTeamChatProjectCoordinators(t *testing.T) {
 			t.Fatal("coordinator pictures")
 		}
 	}
+	// All members see the request. Only the selected coordinator receives
+	// an inbox item, an active wait signal and permission to answer it.
+	agent(a, core.CoordinationRequest{Action: "read", Read: fetch.Seq}, true)
+	agent(b, core.CoordinationRequest{Action: "read", Read: fetch.Seq}, true)
+	state := human(a, broker.ChatRequest{Action: "history", Room: board})
+	dest := "c:" + south.Self
+	post := broker.ChatRequest{Action: "send_linked", Scope: state.Scope, Self: state.Self, Room: board, Op: strings.Repeat("c", 32), Audience: state.Rooms[1].Board.Audience, Mention: dest, Text: "Check this", Images: images, ReplyTo: seq}
+	queue := func(q broker.ChatRequest) error {
+		raw, _ := json.Marshal(q)
+		_, err := a.TeamChat(ctx, raw)
+		return err
+	}
+	check(queue(post))
+	other := post
+	other.Mention = "c:" + state.Self
+	if queue(other) == nil {
+		t.Fatal("outbox redirected recipient")
+	}
+	if a.flushTeamChat(ctx) {
+		t.Fatal("directed send")
+	}
+	timeline := human(b, broker.ChatRequest{Action: "history", Room: board})
+	request := timeline.Posts[len(timeline.Posts)-1]
+	if request.Mention != dest || request.MentionName != "South" || request.ImageCount != 1 || request.Quote == nil || request.Quote.Author != "c:"+state.Self || request.ReplyTo != seq {
+		t.Fatal("lost recipient, picture or quote")
+	}
+	status := core.CoordinationRequest{Action: "status"}
+	if agent(a, status, true)["latest"] != int64(0) || agent(a, inbox, true)["unread"] != 0 || agent(b, status, true)["latest"] != request.Seq {
+		t.Fatal("incorrect coordinator signal")
+	}
+	all := agent(a, history, true)["messages"].([]broker.ChatPost)
+	if all[len(all)-1].Mention != dest || len(agent(a, inbox, true)["messages"].([]broker.ChatPost)) != 0 {
+		t.Fatal("history is shared, inbox is directed")
+	}
+	messages := agent(b, inbox, true)["messages"].([]broker.ChatPost)
+	if len(messages) != 1 || messages[0].Seq != request.Seq || messages[0].Mention != dest {
+		t.Fatal("missing directed question")
+	}
+	answer := core.CoordinationRequest{Action: "send", Op: "directed-answer", Reply: request.Seq, Text: "Checked", Audience: post.Audience}
+	agent(a, answer, false)
+	agent(b, answer, true)
+	agent(b, answer, true)
+	if agent(a, status, true)["latest"] != int64(0) {
+		t.Fatal("directed response woke peer")
+	}
+	shared := human(a, broker.ChatRequest{Action: "history", Room: board}).Posts
+	response := shared[len(shared)-1]
+	if len(shared) != len(timeline.Posts)+1 || response.ReplyTo != request.Seq || response.Quote == nil || response.Quote.Text != post.Text || response.Author != dest {
+		t.Fatal("missing public answer")
+	}
+	other.Action = "send"
+	if v, e := a.server.TeamChat(ctx, other); e != nil || v.Problem != "conflict" {
+		t.Fatal("accepted changed recipient")
+	}
+	other.Op = strings.Repeat("d", 32)
+	other.Mention = "c:" + strings.Repeat("0", 32)
+	if v, e := a.server.TeamChat(ctx, other); e != nil || v.Problem != "recipient" {
+		t.Fatal("unknown recipient")
+	}
+	other.Mention = dest
+	other.ReplyTo = request.Seq
+	other.Room = id
+	other.Audience = state.Rooms[1].Audience
+	if v, e := a.server.TeamChat(ctx, other); e != nil || v.State != "rejected" {
+		t.Fatal("mention in human room")
+	}
+	other.Mention = ""
+	if v, e := a.server.TeamChat(ctx, other); e != nil || v.Problem != "reply" {
+		t.Fatal("cross-room reference")
+	}
+	post.Op = strings.Repeat("e", 32)
+	check(queue(post))
 	human(b, broker.ChatRequest{Action: "unbind", Room: id})
+	if a.flushTeamChat(ctx) {
+		t.Fatal("unbound recipient retry")
+	}
+	pending, e := a.store.ChatOutbox()
+	check(e)
+	if len(pending) != 1 || pending[0].Problem != "audience" || pending[0].Request.Mention != dest {
+		t.Fatal("expanded a stale directed send")
+	}
 	agent(b, fetch, false)
 	agent(b, inbox, false)
 	send.Op = "stale"

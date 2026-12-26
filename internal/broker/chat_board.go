@@ -34,12 +34,18 @@ func roomSummary(tx *sql.Tx, g chatGroup, who string) (ChatRoom, error) {
 	s := g.Seats[who]
 	r := ChatRoom{ID: g.ID, Name: g.Name, Read: s.Read}
 	r.People, r.Audience = chatAudience(g)
-	if err := tx.QueryRow("SELECT count(*) FROM chat_posts WHERE room=? AND seq>? AND author<>?", g.ID, s.Read, who).Scan(&r.Unread); err != nil {
+	where := " WHERE room=? AND seq>? AND author<>?"
+	args := []any{g.ID, s.Read, who}
+	if boardRoom(who) {
+		where += agentDelivery
+		args = append(args, who)
+	}
+	if err := tx.QueryRow("SELECT count(*) FROM chat_posts"+where, args...).Scan(&r.Unread); err != nil {
 		return r, err
 	}
 	if r.Unread != 0 {
 		p := &ChatPost{Room: g.ID}
-		if err := tx.QueryRow("SELECT seq,name,author,text,at FROM chat_posts WHERE room=? AND seq>? AND author<>? ORDER BY seq DESC LIMIT 1", g.ID, s.Read, who).Scan(&p.Seq, &p.Name, &p.Author, &p.Text, &p.At); err != nil {
+		if err := tx.QueryRow("SELECT seq,name,author,text,at FROM chat_posts"+where+" ORDER BY seq DESC LIMIT 1", args...).Scan(&p.Seq, &p.Name, &p.Author, &p.Text, &p.At); err != nil {
 			return r, err
 		}
 		r.Latest = p

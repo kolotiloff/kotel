@@ -20,13 +20,13 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       if(p==='/api/team-chat'){
         const data=req.postDataJSON();
         if(data.action==='read')read=Math.max(data.read,read);
-        if(data.action==='send'){sent.push(data);return send({ok:true,result:{queued:true}});}
+        if(data.action==='send'||data.action==='send_linked'){sent.push(data);return send({ok:true,result:{queued:true}});}
         const unread=latest.seq>read;
         return send({ok:true,result:{state:'active',self:'a',scope:'team1',team:'Студия',device:'device-a',people:[{id:'a',name:'Алексей'},{id:'b',name:'Анна'}],
           rooms:[{id:'all',unread:0,people:['a','b'],audience:'everyone'},
             {id:'studio',name:'Работа',unread:unread?latest.seq-read:0,latest:unread?latest:null,people:['a','b'],audience:'project',
              board:{id:'c:studio',name:'Работа',bound:true,people:['a','b','c:b'],unread:0,audience:'board'}},...extra],
-          room:data.room,outbox:sent.filter(q=>q.room===data.room).map(request=>({request})),posts:data.room==='c:studio'?[{author:'b',text:'Как идёт сборка?',seq:7,at:1700000000},{author:'c:b',text:'Займусь настройками',seq:8,at:1700000000}]:data.room==='studio'?(latest.seq===2?[{...latest,seq:1,author:'a',text:'Ок',readBy:readers},latest]:[latest]):[]}});
+          room:data.room,outbox:sent.filter(q=>q.room===data.room).map(request=>({request})),posts:data.room==='c:studio'?[{author:'b',text:'Как идёт сборка?',seq:7,at:1700000000},{author:'c:b',text:'Займусь настройками',replyTo:7,quote:{author:'b',name:'Анна',text:'Как идёт сборка?'},seq:8,at:1700000000}]:data.room==='studio'?(latest.seq===2?[{...latest,seq:1,author:'a',text:'Ок',readBy:readers},latest]:[latest]):[]}});
       }
       if(p.startsWith('/api/'))return send({
         '/api/window':{project:'',projects:[],agents:[],tasks:[],shared:[],tasks_enabled:true},
@@ -69,7 +69,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await input.fill('Проверю и напишу сюда.');
     await chat.getByRole('tab',{name:'Координаторы',exact:true}).click();
     await chat.locator('.am-coordinator-post').getByText('Координатор сети «Анна»').waitFor();
-    await chat.locator('.am-team-feed').getByText('Администратор сети «Анна»',{exact:true}).waitFor();
+    await chat.locator('.am-team-feed .am-meta-author').filter({hasText:'Администратор сети «Анна»'}).waitFor();
     await chat.locator('#team-chat-members').click();
     await roster.getByText('Администратор сети «Алексей»',{exact:true}).waitFor();
     await roster.getByText('Координатор сети «Анна»',{exact:true}).waitFor();
@@ -247,6 +247,53 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await page.keyboard.press('Escape');
     await page.locator('#picture-dialog').waitFor({state:'hidden'});
     assert.ok(await chat.evaluate(n=>n.scrollWidth===n.clientWidth));
+    const replyTo=async selector=>{
+      await chat.locator(selector).click({button:'right'});
+      await page.getByRole('menuitem',{name:'Ответить',exact:true}).click();
+      await chat.locator('.am-team-links .am-team-quote').waitFor();
+    };
+    await replyTo('article[data-seq="7"]');
+    await input.fill('Спасибо');await input.press('Enter');
+    await chat.locator('article.mine .am-team-quote').waitFor();
+    assert.equal(sent.at(-1).replyTo,7);
+    assert.equal(sent.at(-1).mention,undefined);
+    await chat.locator('article.mine .am-team-quote').click();
+    await chat.locator('article[data-seq="7"].highlight').waitFor();
+    await chat.getByRole('tab',{name:'Координаторы',exact:true}).click();
+    await chat.locator('.am-coordinator-post').waitFor();
+    await input.fill('@Ан');
+    const choices=chat.locator('#team-chat-mentions');
+    await choices.getByRole('option',{name:'Координатор сети «Анна»'}).waitFor();
+    await input.press('Enter');
+    const recipient=chat.locator('.am-team-links .am-team-tag');
+    assert.equal(await recipient.innerText(),'@Анна');
+    assert.equal(await input.inputValue(),'');
+    await input.fill('Проверьте сборку');
+    await chat.getByRole('tab',{name:'Обсуждение',exact:true}).click();
+    await chat.locator('article[data-seq="7"]').waitFor();
+    assert.equal(await recipient.count(),0);
+    await chat.getByRole('tab',{name:'Координаторы',exact:true}).click();
+    await recipient.waitFor();
+    await input.press('Enter');
+    await chat.locator('article.mine .am-team-tag').waitFor();
+    assert.equal(sent.at(-1).mention,'c:b');
+    assert.equal(sent.at(-1).text,'Проверьте сборку');
+    await input.fill('@');
+    await input.press('Escape');
+    assert.equal(await input.inputValue(),'');
+    await replyTo('article[data-seq="8"]');
+    assert.equal(await recipient.innerText(),'@Анна');
+    await chat.getByRole('button',{name:'Отменить ответ'}).click();
+    assert.equal(await recipient.count(),0);
+    await chat.getByRole('button',{name:'Выберите координатора'}).click();
+    await choices.getByRole('option').first().click();
+    await recipient.waitFor();
+    await chat.getByRole('button',{name:'Убрать адресата'}).click();
+    await replyTo('article[data-seq="8"]');
+    await input.fill('Спасибо за ответ');await input.press('Enter');
+    await chat.locator('article.mine .am-team-quote').waitFor();
+    assert.equal(sent.at(-1).replyTo,8);
+    assert.equal(sent.at(-1).mention,'c:b');
     assert.deepEqual(errors,[]);
     console.log(engine,'team chat OK');
   }finally{await browser.close();}

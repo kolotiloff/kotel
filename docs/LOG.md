@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-26 — T-555 — Directed questions and replies
+
+Codex added the coordinator picker, audience-safe delivery and right-click replies in [#445](https://github.com/kolotiloff/kotel/pull/445). D-640 keeps history shared. See [verification](reports/T-555-project-coordination.md) for what the gateway enforces.
+
 ## 2026-12-26 — T-555 — Pictures in conversations
 
 Codex added picture drafts, room-scoped storage, gateway transfer and coordinator image retrieval to [#445](https://github.com/kolotiloff/kotel/pull/445). D-639 adds a display label for human participants in Coordinators. The coordinator tool contract now checks the new tool and its image action. See D-638 and [checks](reports/T-555-project-coordination.md).

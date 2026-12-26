@@ -1,7 +1,7 @@
 'use strict';
 
 // The desktop owns this panel. Chat text is never interpreted as task markup.
-window.initTeamChat=function({composerAttachmentCard,composerAttachmentBytes,$,root,el,tr,actionCount,sizeComposer,initSegmentedTabs,iconButton,sections,views,show,recall,remember,postAPI,addNotice,closeNotice,askConfirm}){
+window.initTeamChat=function({popMenu,composerAttachmentCard,composerAttachmentBytes,$,root,el,tr,actionCount,sizeComposer,initSegmentedTabs,iconButton,sections,views,show,recall,remember,postAPI,addNotice,closeNotice,askConfirm}){
   const paths=['M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-5 3v-3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z','M7 9h10M7 13h6'];
   const button=(label,fn,cls)=>{
     const b=el('button',label,cls);
@@ -312,10 +312,138 @@ window.initTeamChat=function({composerAttachmentCard,composerAttachmentBytes,$,r
       group.replaceChildren(button(tr('Загрузить картинки'),()=>loadPictures(group)));
     }
   }
+  // One stable coordinator address per draft. Names are display labels only.
+  let mention='',reply=null,options=[],active=0,match=null;
+  const links=el('div',undefined,'am-team-links');
+  const menu=el('div',undefined,'am-select-menu am-team-mentions');
+  menu.id='team-chat-mentions';menu.setAttribute('role','listbox');
+  menu.setAttribute('aria-label',tr('Выберите координатора'));
+  menu.hidden=links.hidden=true;
+  const at=button('@',()=>{
+    input.focus();
+    if(!mentionToken()){
+      const prefix=input.value.slice(0,input.selectionStart);
+      input.setRangeText((prefix&&!/\s$/.test(prefix)?' ':'')+'@',input.selectionStart,input.selectionEnd,'end');
+      saveDraft();
+    }
+    suggest();updateSend();
+  },'am-send-icon am-quiet-button');
+  at.title=tr('Выберите координатора');at.setAttribute('aria-label',at.title);
+  at.hidden=true;input.before(at);composer.prepend(links,menu);
+  input.setAttribute('aria-controls',menu.id);
+  function mentionToken(){
+    if(!current()?.parent||input.selectionStart!==input.selectionEnd)return null;
+    const end=input.selectionStart,part=input.value.slice(0,end).match(/(?:^|\s)@([^\s@]*)$/u);
+    return part?{start:end-part[1].length-1,end,query:part[1].toLowerCase()}:null;
+  }
+  function hideSuggestions(){
+    menu.hidden=true;match=null;options=[];
+    input.removeAttribute('aria-activedescendant');
+    input.setAttribute('aria-expanded','false');
+  }
+  function highlight(index){
+    if(!options.length)return;
+    active=(index+options.length)%options.length;
+    Array.from(menu.children).forEach((item,i)=>item.setAttribute('aria-selected',String(i===active)));
+    const item=menu.children[active];
+    input.setAttribute('aria-activedescendant',item.id);
+    item.scrollIntoView({block:'nearest'});
+  }
+  function suggest(){
+    hideSuggestions();
+    match=mentionToken();
+    if(!match||busy)return;
+    options=current().people.filter(id=>id.startsWith('c:')&&person(id.slice(2)).toLowerCase().includes(match.query));
+    menu.replaceChildren(...options.map((id,i)=>{
+      const item=button(person(id),()=>pickCoordinator(id),'am-select-option');
+      item.id=menu.id+'-'+i;item.setAttribute('role','option');item.tabIndex=-1;
+      item.onmousedown=e=>e.preventDefault();
+      return item;
+    }));
+    if(!options.length)menu.append(hint(tr('Нет подходящих координаторов')));
+    menu.hidden=false;input.setAttribute('aria-expanded','true');highlight(0);
+  }
+  function pickCoordinator(id){
+    if(!match||!current()?.people.includes(id))return;
+    input.setRangeText('',match.start,match.end,'end');
+    mention=id;
+    hideSuggestions();changeLinks();
+  }
+  function changeLinks(){
+    saveDraft();renderLinks();updateSend();input.focus();
+  }
+  function mentionKey(e){
+    if(menu.hidden||e.isComposing)return false;
+    if(e.key==='ArrowDown'||e.key==='ArrowUp')highlight(active+(e.key==='ArrowDown'?1:-1));
+    else if(e.key==='Enter'||(e.key==='Tab'&&options.length)){
+      if(options.length)pickCoordinator(options[active]);
+    }else if(e.key==='Escape'){
+      input.setRangeText('',match.start,match.end,'end');
+      hideSuggestions();saveDraft();updateSend();
+    }
+    else return false;
+    e.preventDefault();e.stopPropagation();return true;
+  }
+  input.addEventListener('blur',hideSuggestions);
+  input.addEventListener('click',suggest);
+  input.addEventListener('keyup',e=>{
+    if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key))suggest();
+  });
+  const network=id=>person(id.slice(2));
+  function quoteButton(p,seq){
+    const quote=button('',()=>{focusSeq=seq;paint();},'am-team-quote');
+    quote.title=tr('Перейти к сообщению');
+    quote.append(el('strong',sender(p.author,current(),p.name)),el('span',p.text||tr('Картинка')));
+    return quote;
+  }
+  function renderLinks(){
+    links.hidden=!mention&&!reply;links.replaceChildren();
+    function row(content,label,remove){
+      const line=el('div',undefined,'am-team-row');
+      line.append(content,iconButton(label,['M6 6l12 12M18 6 6 18'],false,()=>{
+        if(busy)return;
+        remove();changeLinks();
+      }));
+      links.append(line);
+    }
+    if(reply)row(quoteButton(reply,reply.seq),tr('Отменить ответ'),()=>{
+      if(reply.author===mention)mention='';
+      reply=null;
+    });
+    if(mention){
+      const valid=current()?.people.includes(mention);
+      const tag=el('strong',valid?'@'+network(mention):tr('Координатор больше не подключён'),'am-team-tag');
+      tag.title=tr('Видят все, отвечает выбранный координатор');
+      row(tag,tr('Убрать адресата'),()=>{mention='';});
+    }
+  }
+  function postLinks(article,p){
+    if(p.replyTo){
+      const quote=p.quote||posts.find(x=>x.seq===p.replyTo);
+      article.append(quote?quoteButton(quote,p.replyTo):hint(tr('Исходное сообщение недоступно')));
+    }
+    if(p.mention)article.append(el('div','@'+(network(p.mention)||p.mentionName||tr('Координатор больше не подключён')),'am-team-tag'));
+  }
+  function replyMenu(e,p,article){
+    // WebKit can select the word under a secondary click before contextmenu.
+    // Preserve the native copy menu only for an existing selection.
+    const selection=window.getSelection();
+    if(article.keepSelection&&!selection?.isCollapsed)return;
+    if(selection?.containsNode(article,true))selection.removeAllRanges();
+    e.preventDefault();e.stopPropagation();
+    const id=room,box=article.getBoundingClientRect();
+    popMenu(e.clientX||box.left,e.clientY||box.top,[{text:tr('Ответить'),pick:()=>{
+      if(busy||id!==room||!posts.some(x=>x.seq===p.seq)||drawer.hidden)return;
+      reply=p;
+      mention=p.author.startsWith('c:')?p.author:'';
+      changeLinks();
+    }}],null,'',article);
+  }
   function saveDraft(){
     if(!view?.self||composer.hidden)return;
     const old=drafts.get(room);
-    drafts.set(room,{text:input.value,pictures,audience:old?.text||old?.pictures?.length?old.audience:current()?.audience});
+    const hadContent=old?.text||old?.pictures?.length||old?.mention||old?.reply;
+    drafts.set(room,{text:input.value,pictures,mention,reply,audience:hadContent?old.audience:current()?.audience});
   }
   function reset(){
     signature=tabsSignature=scrollSignature='';posts=[];more=false;lastRead=0;
@@ -323,6 +451,7 @@ window.initTeamChat=function({composerAttachmentCard,composerAttachmentBytes,$,r
     thread.inert=false;picker.hidden=true;search.value='';
     showMembers(false,false);topics.hidden=back.hidden=members.hidden=rooms.hidden=true;
     composer.hidden=true;input.value='';
+    mention='';reply=null;hideSuggestions();renderLinks();
     preparation=null;showDraft([]);watch.disconnect();pictureCache.clear();
     composer.querySelector('input[type=file]')?.remove();
   }
@@ -511,7 +640,13 @@ window.initTeamChat=function({composerAttachmentCard,composerAttachmentBytes,$,r
       }
       rooms.hidden=false;
       renderRoster();
-      if(composer.hidden){input.value=drafts.get(room)?.text||'';showDraft(drafts.get(room)?.pictures||[]);composer.hidden=false;}
+      if(composer.hidden){
+        const draft=drafts.get(room);
+        input.value=draft?.text||'';showDraft(draft?.pictures||[]);
+        mention=draft?.mention||'';reply=draft?.reply||null;composer.hidden=false;
+      }
+      renderLinks();
+      if(!menu.hidden)suggest();
       updateSend();
     }
     if(view.state!=='active')return;
@@ -631,6 +766,16 @@ window.initTeamChat=function({composerAttachmentCard,composerAttachmentBytes,$,r
       article.dataset.seq=p.seq;article.classList.toggle('mine',mine);
       if(p.author.startsWith('c:'))article.classList.add('am-coordinator-post');
       if(!mine)article.append(el('div',sender(p.author,current(),p.name),'am-meta-author'));
+      article.tabIndex=0;
+      article.onpointerdown=()=>{
+        const selection=window.getSelection();
+        article.keepSelection=!selection?.isCollapsed&&selection?.containsNode(article,true);
+      };
+      article.oncontextmenu=e=>replyMenu(e,p,article);
+      article.onkeydown=e=>{
+        if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))replyMenu(e,p,article);
+      };
+      postLinks(article,p);
       const stamp=el('time',time.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}));
       stamp.dateTime=time.toISOString();stamp.title=time.toLocaleString();
       const status=el('span',undefined,'am-team-stamp am-message-time');
@@ -642,6 +787,7 @@ window.initTeamChat=function({composerAttachmentCard,composerAttachmentBytes,$,r
     }
     for(const x of out){
       const item=el('article',undefined,'mine'),text=el('p',x.request.text,'am-message-content');
+      postLinks(item,x.request);
       if(x.request.images?.length)appendPictures(item,0,x.request.images);
       item.append(text);
       if(x.problem)item.append(hint(x.problem==='upgrade'?tr('Обновите сервер сети и шлюз команды.'):x.problem==='images_full'?tr('В чате закончилось место для картинок'):tr('Не отправлено. Проверьте участников.')),button(tr('Убрать'),()=>act({action:'dismiss',op:x.request.op})));
@@ -689,7 +835,7 @@ window.initTeamChat=function({composerAttachmentCard,composerAttachmentBytes,$,r
   function updateSend(){
     const r=current();if(!r)return;
     sizeComposer(input);
-    const stale=(input.value||pictures.length)&&drafts.get(room)?.audience!==r.audience;
+    const stale=(input.value||pictures.length||mention||reply)&&drafts.get(room)?.audience!==r.audience;
     warning.hidden=!stale;
     const label=stale?tr('Проверить'):tr('Отправить');
     send.title=label;send.setAttribute('aria-label',label);
@@ -698,28 +844,31 @@ window.initTeamChat=function({composerAttachmentCard,composerAttachmentBytes,$,r
       send.replaceChildren(stale?label:arrow);
     }
     attach.disabled=busy||!!preparation||pictures.length>=4;
-    send.disabled=busy||!!preparation||(!input.value.trim()&&!pictures.length);
+    at.hidden=!r.parent||!!unresolved();at.disabled=busy;
+    send.disabled=busy||!!preparation||(!input.value.trim()&&!pictures.length)||!!(mention&&!r.people.includes(mention))||!!unresolved();
   }
-  input.oninput=()=>{saveDraft();updateSend();};
-  input.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit();}};
+  function unresolved(){return current()?.parent&&/(?:^|\s)@/u.test(input.value);}
+  input.oninput=()=>{saveDraft();suggest();updateSend();};
+  input.onkeydown=e=>{if(mentionKey(e))return;if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit();}};
   composer.onsubmit=e=>{e.preventDefault();submit();};
   async function submit(){
     const r=current(),text=input.value.trim();
-    if(!r||(!text&&!pictures.length)||busy||preparation)return;
+    if(!r||(!text&&!pictures.length)||busy||preparation||unresolved()||(mention&&!r.people.includes(mention)))return;
     if(new TextEncoder().encode(text).length>4096){message(tr('Сообщение превышает 4096 байт'));return;}
     if(drafts.get(room)?.audience!==r.audience){
       showMembers(true);
-      drafts.set(room,{text:input.value,pictures,audience:r.audience});updateSend();return;
+      drafts.set(room,{text:input.value,pictures,mention,reply,audience:r.audience});updateSend();return;
     }
     const op=crypto.randomUUID().replaceAll('-','');
     const id=room;
     busy=true;generation++;input.disabled=true;updateSend();
     try{
       const images=pictures.length?pictures.map(({mimeType,data})=>({mimeType,data})):undefined;
-      const answer=await request({...identity(),room,op,text,images,action:'send',audience:r.audience});
+      const action=mention||reply?'send_linked':'send';
+      const answer=await request({...identity(),room,op,text,images,action,audience:r.audience,mention:mention||undefined,replyTo:reply?.seq});
       if(answer.queued){
         drafts.delete(id);
-        if(room===id){input.value='';showDraft([]);}
+        if(room===id){input.value='';showDraft([]);mention='';reply=null;hideSuggestions();renderLinks();}
         message();
       }
     }catch(e){message(e.message);}

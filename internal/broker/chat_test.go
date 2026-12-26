@@ -276,6 +276,18 @@ func TestTeamChatAudience(t *testing.T) {
 		t.Fatal("revoked computer")
 	}
 
+	reply := ChatRequest{Action: "send", Room: "all", Op: strings.Repeat("c", 32), Text: "Looks good", Audience: call(a, ChatRequest{Action: "state"}).Rooms[0].Audience, ReplyTo: pic.Seq}
+	if !call(a, reply).Recorded {
+		t.Fatal("human reply")
+	}
+	newer := call(c, ChatRequest{Action: "history"})
+	if len(newer.Posts) != 1 || newer.Posts[0].Quote != nil {
+		t.Fatal("older content in new member quote")
+	}
+	reply.ReplyTo = 0
+	if call(a, reply).Problem != "conflict" {
+		t.Fatal("reply changed on retry")
+	}
 	follower, err := b.TeamConnection()
 	if err != nil {
 		t.Fatal(err)
@@ -291,8 +303,11 @@ func TestTeamChatAudience(t *testing.T) {
 		t.Fatal("handoff", moved, err)
 	}
 	after := call(b, ChatRequest{Action: "history"})
-	if after.Self != bv.Self || len(after.Posts) != 1 || after.Rooms[0].Unread != 1 {
+	if after.Self != bv.Self || len(after.Posts) != 2 || after.Rooms[0].Unread != 2 {
 		t.Fatal("lost membership, history or cursor during handoff", after.State)
+	}
+	if after.Posts[1].ReplyTo != pic.Seq || after.Posts[1].Quote == nil || after.Posts[1].Quote.ImageCount != 1 {
+		t.Fatal("lost reply during handoff")
 	}
 	if !EqualChatImages(call(b, pic).Images, q.Images) {
 		t.Fatal("lost pictures during handoff")

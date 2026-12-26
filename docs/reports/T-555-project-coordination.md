@@ -15,6 +15,12 @@ Integration on `integration/t-555-chat-and-fixes` includes [human chat](T-549-te
 - The supervisor checks offline delivery, a human picture in the coordinator inbox, refusal to retrieve a human discussion image by sequence and rejection after disconnect. MCP checks typed image blocks and the tool schema. The local HTTP test covers requests above the former size ceiling and over the new limit.
 - Chromium and WebKit fixtures exercise file selection, synthetic paste and drop, removal, per-room drafts, bounded resizing, a picture-only send and the shared viewer. Two local preview clients exchange a captioned picture, open it in the viewer, switch to Coordinators, check discussion isolation and reload history after restart. Native startup was checked separately. No external provider or live team was used.
 
+## Directed questions and replies (D-640)
+
+- Two bound coordinator routes saw the same post in history. Only the selected route received the question in its inbox and status cursor. The other route could not reply to that sequence. A directed answer remained public without an additional signal to the peer. Unknown recipients, a changed operation, a cross-room reference and a disconnected recipient were rejected.
+- The browser fixtures check typing @, keyboard and pointer selection, room-local drafts, context menus, cancelling a reply, automatic addressing and jumping to a quoted message. The broker tests check quote visibility after joining and preservation after gateway transfer.
+- The gateway enforces linked replies. Unrelated new posts stay available. Guidance tells coordinators never to answer other recipients' questions in a new post. A real model's behavior is outside the isolated tests.
+
 ## Open acceptance
 
-Await owner review and hosted checks before release. Live provider recognition of project images and active coordinator behavior on independent computers need separately authorized idle test sessions. Important notices, directed delivery, explicit acknowledgments and wake from an idle provider are separate follow-ups. No file locking.
+Await owner review and hosted checks before release. Live provider recognition of project images and active coordinator behavior on independent computers need separately authorized idle test sessions. Important notices, explicit acknowledgments and wake from an idle provider are separate follow-ups. No file locking.

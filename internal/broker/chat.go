@@ -12,6 +12,8 @@ import (
 // Chat has its own cursors and identity namespace. A team credential identifies
 // a network. Only its broker supplies Device, derived from the authenticated peer.
 type ChatRequest struct {
+	Mention     string      `json:"mention,omitempty"`
+	ReplyTo     int64       `json:"replyTo,omitempty"`
 	Images      []ChatImage `json:"images,omitempty"`
 	Seq         int64       `json:"seq,omitempty"`
 	NetworkName string      `json:"networkName,omitempty"`
@@ -41,15 +43,19 @@ type ChatDevice struct {
 	Network string `json:"network"`
 }
 type ChatPost struct {
-	ImageCount int    `json:"imageCount,omitempty"`
-	ReadBy     int    `json:"readBy,omitempty"`
-	Seq        int64  `json:"seq"`
-	Room       string `json:"room"`
-	Author     string `json:"author"`
-	Name       string `json:"name"`
-	At         int64  `json:"at"`
-	Text       string `json:"text"`
-	Op         string `json:"op"`
+	Mention     string     `json:"mention,omitempty"`
+	ReplyTo     int64      `json:"replyTo,omitempty"`
+	MentionName string     `json:"mentionName,omitempty"`
+	Quote       *ChatQuote `json:"quote,omitempty"`
+	ImageCount  int        `json:"imageCount,omitempty"`
+	ReadBy      int        `json:"readBy,omitempty"`
+	Seq         int64      `json:"seq"`
+	Room        string     `json:"room"`
+	Author      string     `json:"author"`
+	Name        string     `json:"name"`
+	At          int64      `json:"at"`
+	Text        string     `json:"text"`
+	Op          string     `json:"op"`
 }
 type ChatRoom struct {
 	Board      *ChatRoom `json:"board,omitempty"`
@@ -158,6 +164,9 @@ func chatLeave(tx *sql.Tx, network string) error {
 }
 
 func (q ChatRequest) ValidPost() bool {
+	if q.ReplyTo < 0 || q.Mention != "" && (!boardRoom(q.Room) || !boardRoom(q.Mention)) {
+		return false
+	}
 	return (q.Action == "send" || q.Action == "lookup") && len(q.Self) == 32 && hexKey.MatchString(q.Scope) && hexKey.MatchString(q.Audience) && len(q.Op) == 32 && hexKey.MatchString(q.Op+q.Op) && (q.Room == "all" || len(q.Room) == 32 || boardRoom(q.Room)) && len(q.Text) <= 4096 && utf8.ValidString(q.Text) && (strings.TrimSpace(q.Text) != "" || len(q.Images) > 0) && validChatImages(q.Images)
 }
 func chatAudience(g chatGroup) (ids []string, stamp string) {
@@ -456,27 +465,22 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 		return v, err
 	}
 	if q.Action == "send" || q.Action == "lookup" {
+		if agent && q.Before != 0 {
+			q.ReplyTo = q.Before
+		}
 		if !q.ValidPost() {
 			return reject("invalid")
 		}
-		if agent && q.Before > 0 {
-			var exists bool
-			if err = tx.QueryRow("SELECT EXISTS(SELECT 1 FROM chat_posts WHERE room=? AND seq=? AND seq>?)", q.Room, q.Before, seat.Since).Scan(&exists); err != nil {
-				return nil, err
-			}
-			if !exists {
-				return reject("reply")
-			}
-		}
-		var room, text, audience string
+		var room, text, audience, mention, label string
+		var reply int64
 		var data []byte
-		err = tx.QueryRow("SELECT room,text,audience,(SELECT data FROM chat_images WHERE seq=chat_posts.seq) FROM chat_posts WHERE author=? AND op=?", who, q.Op).Scan(&room, &text, &audience, &data)
+		err = tx.QueryRow("SELECT room,text,audience,(SELECT data FROM chat_images WHERE seq=chat_posts.seq)"+chatReferenceFields+"WHERE author=? AND op=?", who, q.Op).Scan(&room, &text, &audience, &data, &mention, &label, &reply)
 		if err == nil {
 			var old []ChatImage
 			if data != nil && json.Unmarshal(data, &old) != nil {
 				return nil, errTeam
 			}
-			if room != q.Room || text != q.Text || audience != q.Audience || !EqualChatImages(old, q.Images) {
+			if mention != q.Mention || reply != q.ReplyTo || room != q.Room || text != q.Text || audience != q.Audience || !EqualChatImages(old, q.Images) {
 				return reject("conflict")
 			}
 			v.Recorded = true
@@ -484,7 +488,26 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 			return nil, err
 		} else if _, current := chatAudience(selected); current != q.Audience {
 			return reject("audience")
-		} else if q.Action == "send" {
+		} else {
+			if q.Mention != "" {
+				if _, ok := selected.Seats[q.Mention]; !ok || q.Mention == who {
+					return reject("recipient")
+				}
+				label = book.People[q.Mention[2:]]
+			}
+			if q.ReplyTo != 0 {
+				var to string
+				err = tx.QueryRow("SELECT coalesce(r.mention,'') FROM chat_posts LEFT JOIN chat_refs r USING(seq) WHERE room=? AND seq=? AND seq>?", q.Room, q.ReplyTo, seat.Since).Scan(&to)
+				if errors.Is(err, sql.ErrNoRows) || agent && to != "" && to != who {
+					return reject("reply")
+				}
+				if err != nil {
+					return nil, err
+				}
+			}
+			if q.Action == "lookup" {
+				return v, nil
+			}
 			if last >= 100000 {
 				return reject("full")
 			}
@@ -501,9 +524,12 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 			if err != nil {
 				return nil, err
 			}
-			if len(q.Images) > 0 {
+			if len(q.Images) > 0 || q.Mention != "" || q.ReplyTo != 0 {
 				seq, err := res.LastInsertId()
 				if err != nil {
+					return nil, err
+				}
+				if err = storeChatReference(tx, seq, q.Mention, label, q.ReplyTo); err != nil {
 					return nil, err
 				}
 				if err = storeChatImages(tx, seq, q.Images); err != nil {
@@ -603,9 +629,9 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 		var rows *sql.Rows
 		var e error
 		if inbox {
-			rows, e = tx.Query("SELECT seq,name,author,text,at,op,coalesce((SELECT n FROM chat_images WHERE seq=chat_posts.seq),0) FROM chat_posts WHERE room=? AND seq>? AND author<>? ORDER BY seq LIMIT 41", q.Room, max(seat.Since, seat.Read), who)
+			rows, e = tx.Query("SELECT seq,name,author,text,at,op,coalesce((SELECT n FROM chat_images WHERE seq=chat_posts.seq),0)"+chatReferenceFields+"WHERE room=? AND seq>? AND author<>?"+agentDelivery+" ORDER BY seq LIMIT 41", q.Room, max(seat.Since, seat.Read), who, who)
 		} else {
-			rows, e = tx.Query("SELECT seq,name,author,text,at,op,coalesce((SELECT n FROM chat_images WHERE seq=chat_posts.seq),0) FROM chat_posts WHERE room=? AND seq>? AND (?=0 OR seq<?) ORDER BY seq DESC LIMIT 41", q.Room, seat.Since, q.Before, q.Before)
+			rows, e = tx.Query("SELECT seq,name,author,text,at,op,coalesce((SELECT n FROM chat_images WHERE seq=chat_posts.seq),0)"+chatReferenceFields+"WHERE room=? AND seq>? AND (?=0 OR seq<?) ORDER BY seq DESC LIMIT 41", q.Room, seat.Since, q.Before, q.Before)
 		}
 		if e != nil {
 			return nil, e
@@ -614,7 +640,7 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 		for rows.Next() {
 			var p ChatPost
 			p.Room = q.Room
-			if e = rows.Scan(&p.Seq, &p.Name, &p.Author, &p.Text, &p.At, &p.Op, &p.ImageCount); e != nil {
+			if e = rows.Scan(&p.Seq, &p.Name, &p.Author, &p.Text, &p.At, &p.Op, &p.ImageCount, &p.Mention, &p.MentionName, &p.ReplyTo); e != nil {
 				return nil, e
 			}
 			if len(v.Posts) == 40 {
@@ -635,6 +661,17 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 		}
 		if e = rows.Err(); e != nil {
 			return nil, e
+		}
+		if e = rows.Close(); e != nil {
+			return nil, e
+		}
+		for i, p := range v.Posts {
+			if p.ReplyTo != 0 {
+				v.Posts[i].Quote, e = chatQuote(tx, q.Room, seat.Since, p.ReplyTo)
+				if e != nil {
+					return nil, e
+				}
+			}
 		}
 		if !inbox {
 			slices.Reverse(v.Posts)

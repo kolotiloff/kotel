@@ -29,6 +29,14 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 	if q.Action == "bind" || q.Action == "unbind" {
 		return s.bindChat(ctx, q)
 	}
+	// An older desktop backend must reject a linked send instead of silently
+	// dropping the recipient and broadcasting a plain message.
+	if q.Action == "send_linked" {
+		if q.Mention == "" && q.ReplyTo == 0 {
+			return nil, core.ErrRejected
+		}
+		q.Action = "send"
+	}
 	if q.Action == "send" || q.Action == "dismiss" {
 		action := "queue"
 		if q.Action == "dismiss" {
@@ -148,7 +156,7 @@ func (s *Supervisor) flushTeamChat(ctx context.Context) bool {
 		result := v.Problem
 		if v.Recorded {
 			result = "sent"
-		} else if v.State == "upgrade" && len(q.Images) > 0 {
+		} else if v.State == "upgrade" && (len(q.Images) > 0 || q.Mention != "" || q.ReplyTo != 0) {
 			result = "upgrade"
 		} else if v.State != "rejected" || result == "" {
 			return true

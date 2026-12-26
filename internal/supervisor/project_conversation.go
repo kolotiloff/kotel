@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
@@ -88,10 +87,7 @@ func (s *Supervisor) ProjectConversation(ctx context.Context, project, session s
 		}
 		digest := sha256.Sum256([]byte(q.Room + "/" + a.Op))
 		q.Op = hex.EncodeToString(digest[:16])
-		q.Audience, q.Text, q.Before = a.Audience, a.Text, a.Reply
-		if a.Reply != 0 {
-			q.Text = fmt.Sprintf("↩ #%d\n%s", a.Reply, q.Text)
-		}
+		q.Audience, q.Text, q.ReplyTo = a.Audience, a.Text, a.Reply
 		if len(q.Text) > 4096 {
 			return nil, core.ErrRejected
 		}

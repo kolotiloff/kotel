@@ -352,7 +352,8 @@ The owner requested this immediately after T-550, before stage 2.
 - [ ] **11.1 acceptance** Verify the integrated flow in separate desktop windows, including mixed versions, a full queue, device revocation during an outage and continued task operation.
 - [x] **11.2 navigation** Separate the shared team chat from project selection. Show a right-aligned unread count and keep the composer compact.
 - [x] **11.2 prototype** Open a local project chat from Projects. Use personal network names and preserve membership across renames.
-- [ ] **11.2** Add direct conversations, mentions, project following and pinning, floating and detached windows. Preserve drafts and isolate notifications.
+- [x] **11.2 and 11.3 isolated** Select a single project coordinator with @, keep history shared and limit inbox signals and replies to that coordinator. Reply to posted messages in all rooms with a clickable quote.
+- [ ] **11.2** Add direct conversations, human mentions, project following and pinning, floating and detached windows. Preserve drafts and isolate notifications.
 - [x] **11.3 isolated** People and explicitly linked coordinators exchange project messages. Provide history, replies, separate read positions, an inbox, active wait notifications and coordination guidance. Reject superseded sessions.
 - [ ] **11.3 acceptance** Verify active provider clients on idle machines. Exercise replacement and disconnected delivery. Add targeted notices, explicit acknowledgments and supported background delivery separately.
 - [ ] **11.4** Coordinate reviews with revision cards, an optional project lead and overlap warnings. Preserve a visible decision history without granting Git permissions.
