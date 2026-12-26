@@ -37,4 +37,4 @@ Integration on `integration/t-555-chat-and-fixes` includes [human chat](T-549-te
 
 ## Open acceptance
 
-Await owner review and hosted checks before release. Live provider recognition of project images and active coordinator behavior on independent computers need separately authorized idle test sessions. Important notices, explicit acknowledgments and wake from an idle provider are separate follow-ups. No file locking.
+[Kotel 1.0.54, build 355](https://github.com/kolotiloff/kotel/releases/tag/v1.0.54) shipped with owner approval after hosted checks. See [main checks](https://github.com/kolotiloff/kotel/actions/runs/51858679582), [signed updates](https://github.com/kolotiloff/kotel/actions/runs/51858726258) and [public channel](https://github.com/kolotiloff/kotel/actions/runs/51870332648). Live provider recognition of project images and active coordinator behavior on independent computers need separately authorized idle test sessions. Important notices, explicit acknowledgments and wake from an idle provider are separate follow-ups. No file locking.

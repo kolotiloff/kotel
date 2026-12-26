@@ -2,15 +2,9 @@
 
 ## Resume here
 
-**26 December 2026 · T-555 · Stage 11.3 and priority 1.** Chat opens at unread messages and pages in both directions. Project rooms now follow coordinator replacements and record each change in the coordinator timeline. The next update combines project coordinator conversations, human chat, picture attachments, paired command fixes and image reads. See [verification](reports/T-555-project-coordination.md). Baseline 1.0.53 at `def8a05f`. Await the owner's local review before release. Leave working computers and the deferred sign-in trial alone.
+**26 December 2026 · T-555.** [Kotel 1.0.54, build 355](https://github.com/kolotiloff/kotel/releases/tag/v1.0.54) at `050e7855` includes [chat and paired fixes](reports/T-555-project-coordination.md). Signed upgrades from 1.0.53 passed on five targets.
 
-**26 December 2026 · Priority 1 · T-554.** [Paired project image reads](reports/T-554-paired-images.md) follow the 1.0.53 release. Verify both updated endpoints in isolation, then check actual model recognition on an approved idle pair. Keep live work uninterrupted.
-
-**25 December 2026 · T-549, stage 11.1 in progress.** The urgent T-552 update isolates the work-blocking fixes from [remote sign-in](https://github.com/kolotiloff/kotel/pull/441) and chat. Live sign-in and updates on busy computers are deferred by the owner. During that pause continue [human chat](#11-team-chat-and-project-coordinators) in isolation. Independent browser windows passed the loopback tests. The participant view and searchable project list preserve drafts and unread messages. D-634 and D-635 cover the project header, shortcuts and network labels. Keep chat unpublished until the owner checks the local preview. Next verify native desktops and mixed versions.
-
-**25 December 2026 · Priority 1 — [Fix work-blocking bugs (T-550)](#1-fix-work-blocking-bugs).** [T-552](reports/T-550-reliability.md) isolates the reliability changes for the urgent update on `fix/t-552-antigravity-hotfix` from `3c11f53a`. Remote sign-in and team chat stay on separate branches. Review CI, then compare the reported diff on an idle, disposable Unity Version Control workspace with both peers updated. Live acceptance remains open across all six groups. Keep T-551 ahead of Harness tuning.
-
-**Baseline** — [Kotel 1.0.52, build 353](https://github.com/kolotiloff/kotel/releases/tag/v1.0.52), `62c252cd`, includes T-546 and T-547. [T-548](https://github.com/kolotiloff/kotel/pull/438) merged later at `3c11f53a`. Record the actual versions on the initiating computer, project executor and agent host for each reproduction.
+**Priority 1 · [Work-blocking bugs](#1-fix-work-blocking-bugs).** Resume with the isolated paired command checks. Record versions on the initiating computer, project executor and agent host. Live image recognition, native desktop chat and coordinator acceptance remain open. Leave working computers unchanged. The owner deferred live [remote sign-in](https://github.com/kolotiloff/kotel/pull/441).
 
 ### T-547 API worker feedback
 
@@ -67,7 +61,7 @@ A stage can start against the published baseline even when an earlier change is 
 | [8. Benchmark accuracy](#8-benchmark-accuracy) | 14 fixtures and eight live controls recorded. Investigate the stream timeout and repeat affected controls. | Same grader and model |
 | [9. Desktop dictation](#9-desktop-dictation) | Shipped in 1.0.49. Virtual input passed. Owner to confirm physical recording. | Windows and Linux microphones |
 | [10. Audit and release](#10-audit-and-release) | 1.0.52 published. Audit the next candidate separately and retain the final VCS check. | Clean upgrade targets |
-| [11. Team chat and project coordinators](#11-team-chat-and-project-coordinators) | T-549 WIP in [#442](https://github.com/kolotiloff/kotel/pull/442). See the [chat plan](TEAM_CHAT.md). | Two isolated networks, three members, two projects and fake coordinators |
+| [11. Team chat and project coordinators](#11-team-chat-and-project-coordinators) | First release in [#445](https://github.com/kolotiloff/kotel/pull/445). T-549 acceptance remains open. See the [chat plan](TEAM_CHAT.md). | Two isolated networks, three members, two projects and fake coordinators |
 
 **Availability.** Check that each host is free before use. Preserve working sessions and use isolated projects. Record any missing machine or account and the exact check it blocks. A simulation cannot establish a live result.
 

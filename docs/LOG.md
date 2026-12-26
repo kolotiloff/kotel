@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-26 — T-555 — Published Kotel 1.0.54
+
+Codex merged [#445](https://github.com/kolotiloff/kotel/pull/445) at `050e7855` and published [Kotel 1.0.54, build 355](https://github.com/kolotiloff/kotel/releases/tag/v1.0.54) with owner approval. Verification passed for [main checks](https://github.com/kolotiloff/kotel/actions/runs/51858679582), [signed updates](https://github.com/kolotiloff/kotel/actions/runs/51858726258) and [public channel](https://github.com/kolotiloff/kotel/actions/runs/51870332648). No manual client updates, restarts or live provider trials.
+
 ## 2026-12-26 — T-555 — Coordinator change notices and participant rows
 
 Codex added a timeline notice on replacement in [#445](https://github.com/kolotiloff/kotel/pull/445). The roster uses a compact inline You label. Chat now opens at unread messages with bounded, bidirectional paging and the archive loader. See [verification](reports/T-555-project-coordination.md). Keep this build local for owner review.
