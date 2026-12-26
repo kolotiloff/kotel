@@ -79,3 +79,65 @@ func (s *Store) ChangeChatOutbox(q broker.ChatRequest, result string) error {
 		return setMeta(tx, chatQueueKey, string(data))
 	})
 }
+
+// ChatProject is a desktop shortcut. The random key survives a title change.
+// Never use a matching name or checkout path as proof of shared membership.
+type ChatProject struct {
+	Key  string `json:"key"`
+	Name string `json:"name"`
+}
+
+const chatProjectPrefix = "team_chat_project:"
+
+func (s *Store) ChatProjects() ([]ChatProject, error) {
+	computer, err := s.ComputerID()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.Query(`SELECT p.name,COALESCE(NULLIF(p.title,''),p.name),COALESCE(m.value,'')
+ FROM projects p JOIN project_folders f ON f.project=p.name AND f.computer=?
+ LEFT JOIN meta m ON m.key=?||p.name WHERE p.removed_at IS NULL AND f.folder<>'' ORDER BY p.created_at,p.name`, computer, chatProjectPrefix)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var projects []ChatProject
+	missing := map[int]string{}
+	for rows.Next() {
+		var name string
+		var project ChatProject
+		if err := rows.Scan(&name, &project.Name, &project.Key); err != nil {
+			return nil, err
+		}
+		if project.Key == "" {
+			missing[len(projects)] = name
+		}
+		projects = append(projects, project)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(missing) == 0 {
+		return projects, nil
+	}
+	err = s.tx(func(tx *sql.Tx) error {
+		for i, name := range missing {
+			id, e := newID()
+			if e != nil {
+				return e
+			}
+			if _, e = tx.Exec(`INSERT OR IGNORE INTO meta(key,value) SELECT ?,? FROM projects WHERE name=? AND removed_at IS NULL`, chatProjectPrefix+name, id, name); e != nil {
+				return e
+			}
+			projects[i].Key, e = metaValue(tx, chatProjectPrefix+name)
+			if e != nil {
+				return e
+			}
+			if projects[i].Key == "" {
+				return ErrRejected
+			}
+		}
+		return nil
+	})
+	return projects, err
+}

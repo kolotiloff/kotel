@@ -22,8 +22,8 @@
 #am-concept .am-team-body{position:relative;min-height:0;flex:1}
 #am-concept .am-team-conversation{display:flex;flex-direction:column;gap:var(--am-gap-content);height:100%}
 #am-concept .am-team-conversation[inert]{visibility:hidden}
-#am-concept .am-room-tabs{display:flex;flex:none;gap:var(--am-space-1);overflow-x:auto}
-#am-concept .am-room-tabs button{min-height:var(--am-control-compact);white-space:nowrap;flex:1;background:transparent;gap:var(--am-gap-control)}
+#am-concept .am-room-tabs.am-segmented-tabs{inline-size:100%;flex-wrap:nowrap;flex:none}
+#am-concept .am-room-tabs.am-segmented-tabs > button{flex:1;white-space:nowrap;gap:var(--am-gap-control);padding-inline:var(--am-space-2)}
 #am-concept .am-team-picker{position:absolute;inset:0;display:flex;flex-direction:column;gap:var(--am-gap-content)}
 #am-concept .am-team-projects{flex:1;min-height:0;overflow:auto}
 #am-concept .am-team-chat .am-team-project-row{
@@ -41,13 +41,10 @@
   background:color-mix(in srgb,var(--am-check) 22%,var(--am-panel));color:var(--am-text)
 }
 #am-concept .am-team-project-row .am-team-unread{margin-inline-start:auto}
-#am-concept .am-team-chat .am-team-title{align-self:start;max-width:100%;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;background:transparent}
-#am-concept .am-team-chat :is(.am-team-project-row,.am-team-title):hover{background:var(--am-soft)}
-#am-concept .am-room-tabs button:hover{background:var(--am-soft)}
-#am-concept .am-room-tabs button[aria-pressed=true]{background:var(--am-selected)}
+#am-concept .am-team-chat .am-team-project-row:hover{background:var(--am-soft)}
 #am-concept .am-team-roster{position:absolute;inset:0;overflow:auto;overflow-wrap:anywhere}
 #am-concept .am-team-roster > *+*{margin-block-start:var(--am-gap-content)}
-#am-concept .am-team-roster > :is(p:not(:first-child),form){border-top:1px solid var(--am-line);padding-block-start:var(--am-gap-section)}
+#am-concept .am-team-roster > p:not(:first-child){border-top:1px solid var(--am-line);padding-block-start:var(--am-gap-section)}
 #am-concept .am-team-person{min-height:var(--am-control-compact);gap:var(--am-gap-content)}
 #am-concept .am-team-roster .am-team-avatar{
   flex:none;display:grid;place-items:center;align-self:start;width:var(--am-control-compact);height:var(--am-control-compact);
@@ -56,8 +53,6 @@
 #am-concept .am-team-roster .am-team-avatar.mine{
   background:color-mix(in srgb,var(--am-check) 15%,var(--am-panel));color:var(--am-check)
 }
-#am-concept .am-team-project{display:grid;gap:var(--am-gap-control)}
-#am-concept .am-team-project label{display:flex;gap:var(--am-gap-control);align-items:center}
 #am-concept .am-team-feed{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;border-top:1px solid var(--am-line);padding-block:var(--am-gap-content)}
 #am-concept .am-team-feed > *+*{margin-block-start:var(--am-gap-content)}
 #am-concept .am-team-feed article{
@@ -71,21 +66,26 @@
   border-color:color-mix(in srgb,var(--am-check) 24%,var(--am-line))
 }
 #am-concept .am-team-day{text-align:center;font-size:var(--am-text-xs)}
-#am-concept .am-team-meta{margin-block-end:var(--am-space-1);font-size:var(--am-text-s);font-weight:600}
-#am-concept .am-team-feed article p{display:flow-root}
+#am-concept .am-team-feed .am-meta-author{margin-block-end:var(--am-space-1);color:var(--am-muted)}
+#am-concept .am-team-feed .am-message-content{position:relative}
+/* Reserve the last line's time and receipt width, including in fit-content bubbles. */
+#am-concept .am-team-feed p:has(> .am-team-stamp)::after{
+  content:"";display:inline-block;font-size:var(--am-text-xs);font-variant-numeric:tabular-nums;
+  width:calc(5ch + var(--am-gap-control) + var(--receipt-width,0px))
+}
+#am-concept .am-team-feed .mine p:has(time){--receipt-width:calc(var(--am-space-4) + var(--am-space-1))}
 #am-concept .am-team-stamp{
-  display:inline-flex;align-items:center;gap:var(--am-space-1);float:inline-end;margin-inline-start:var(--am-gap-control);
-  font-size:var(--am-text-xs);line-height:calc(var(--am-text-m) * 1.5);white-space:nowrap;font-variant-numeric:tabular-nums
+  position:absolute;inset-inline-end:0;inset-block-end:var(--am-gap-line);
+  display:inline-flex;align-items:center;gap:var(--am-space-1);font-variant-numeric:tabular-nums
 }
 #am-concept .am-team-receipt{display:inline-flex}
 #am-concept .mine .am-team-stamp{color:light-dark(var(--am-muted),color-mix(in srgb,white 84%,var(--am-check)))}
 #am-concept .am-team-receipt[data-status=read]{color:light-dark(var(--am-check),color-mix(in srgb,white 58%,var(--am-check)))}
 #am-concept .am-team-receipt svg{width:var(--am-space-4);height:var(--am-text-s);stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 #am-concept .am-team-feed article.highlight{border-color:var(--am-check);background:color-mix(in srgb,var(--am-check) 12%,var(--am-panel))}
-#am-concept .am-team-composer{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:var(--am-gap-control);padding:var(--am-space-2);background:var(--am-composer);border:1px solid var(--am-line);border-radius:var(--am-radius-l)}
-#am-concept .am-team-chat :is(input:not([type=checkbox]),textarea,select){min-width:0;max-width:100%;border-radius:var(--am-radius-s);font:inherit;color:inherit;background:var(--am-field);border:none;padding:var(--am-space-2)}
-#am-concept .am-team-chat .am-team-composer textarea{width:100%;max-height:7lh;resize:none;background:transparent;box-sizing:border-box}
-#am-concept .am-team-composer .am-small{grid-column:1/-1;padding-inline-start:var(--am-space-2)}
+#am-concept .am-team-composer.am-compose{padding-top:0}
+#am-concept .am-team-chat :is(input:not([type=checkbox]),select){min-width:0;max-width:100%;border-radius:var(--am-radius-s);font:inherit;color:inherit;background:var(--am-field);border:none;padding:var(--am-space-2)}
+#am-concept .am-team-composer .am-small{margin-block-start:var(--am-gap-control)}
 #am-concept .am-notice-body[role=button]{cursor:pointer}
 #am-concept .am-team-resize{position:absolute;inset-block:0;inset-inline-start:0;width:var(--am-space-1);cursor:col-resize;touch-action:none}
 #am-concept .am-team-resize:is(:hover,:focus-visible){background:var(--am-line)}

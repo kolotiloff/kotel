@@ -6,6 +6,8 @@ Branch `feat/t-549-team-chat` from `3c11f53a`. See the [review for this branch](
 
 ## Isolated verification
 
+D-635 adds TestTeamChatProjectShortcut for host-supplied names, membership after a rename, idempotent project opening, same-title isolation, invitation acceptance and removal/recreation. The desktop fixture covers shared tabs, the project header, roster, compact composer and unread counts. The local review uses fictional networks and separate storage. Coordinator delivery and acceptance on distinct working computers remain open.
+
 - Broker test on two loopback networks with three people, a second device for one person, an unenrolled worker and two identically named project rooms. Verified explicit approval, project acceptance, correct author, history boundaries, a stale audience, operation replay and conflict, restart with an offline reader, revocation and re-enrollment. Transferred the gateway and checked history, unread state, former host exclusion and explicit successor administration.
 - Supervisor test with a stopped local server. Duplicate enqueue and reconnect produced one post. Simulated a lost response after a gateway commit and confirmed one copy by lookup. A stale audience stayed blocked until dismissed. Existing team assignment and departure fixtures passed.
 - Desktop HTTP fixture verified the authenticated desktop route, embedded assets, origin rejection, web exclusion and setting values.

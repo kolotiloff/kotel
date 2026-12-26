@@ -11,6 +11,7 @@ import (
 )
 
 type chatWindow struct {
+	Projects []core.ChatProject `json:"projects,omitempty"`
 	*broker.ChatView
 	Outbox []core.ChatEnvelope `json:"outbox,omitempty"`
 }
@@ -34,7 +35,23 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 		}
 		return map[string]bool{"queued": action == "queue"}, nil
 	}
-	if q.Action == "lookup" {
+	if q.Action == "open_project" {
+		projects, err := s.store.ChatProjects()
+		if err != nil {
+			return nil, err
+		}
+		q.Name = ""
+		for _, p := range projects {
+			if p.Key == q.Op {
+				q.Name = p.Name
+				break
+			}
+		}
+		if q.Name == "" {
+			return nil, core.ErrRejected
+		}
+	}
+	if q.Action == "lookup" || q.Action == "project" {
 		return nil, core.ErrRejected
 	}
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
@@ -45,6 +62,25 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 	}
 	result := chatWindow{ChatView: v}
 	if v.State == "active" {
+		if q.Action == "history" {
+			projects, e := s.store.ChatProjects()
+			if e != nil {
+				return nil, e
+			}
+			linked := map[string]*broker.ChatRoom{}
+			for i := range v.Rooms {
+				if k := v.Rooms[i].ProjectKey; k != "" {
+					linked[k] = &v.Rooms[i]
+				}
+			}
+			for _, p := range projects {
+				if r := linked[p.Key]; r != nil {
+					r.Name = p.Name
+				} else {
+					result.Projects = append(result.Projects, p)
+				}
+			}
+		}
 		pending, e := s.store.ChatOutbox()
 		if e != nil {
 			return nil, e

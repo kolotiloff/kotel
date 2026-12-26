@@ -12,19 +12,20 @@ import (
 // Chat has its own cursors and identity namespace. A team credential identifies
 // a network. Only its broker supplies Device, derived from the authenticated peer.
 type ChatRequest struct {
-	Action   string   `json:"action"`
-	Scope    string   `json:"scope,omitempty"`
-	Self     string   `json:"self,omitempty"`
-	Name     string   `json:"name,omitempty"`
-	Target   string   `json:"target,omitempty"`
-	Link     string   `json:"link,omitempty"`
-	Room     string   `json:"room,omitempty"`
-	People   []string `json:"people,omitempty"`
-	Audience string   `json:"audience,omitempty"`
-	Op       string   `json:"op,omitempty"`
-	Text     string   `json:"text,omitempty"`
-	Before   int64    `json:"before,omitempty"`
-	Read     int64    `json:"read,omitempty"`
+	NetworkName string   `json:"networkName,omitempty"`
+	Action      string   `json:"action"`
+	Scope       string   `json:"scope,omitempty"`
+	Self        string   `json:"self,omitempty"`
+	Name        string   `json:"name,omitempty"`
+	Target      string   `json:"target,omitempty"`
+	Link        string   `json:"link,omitempty"`
+	Room        string   `json:"room,omitempty"`
+	People      []string `json:"people,omitempty"`
+	Audience    string   `json:"audience,omitempty"`
+	Op          string   `json:"op,omitempty"`
+	Text        string   `json:"text,omitempty"`
+	Before      int64    `json:"before,omitempty"`
+	Read        int64    `json:"read,omitempty"`
 }
 
 type ChatPerson struct {
@@ -48,6 +49,8 @@ type ChatPost struct {
 	Op     string `json:"op"`
 }
 type ChatRoom struct {
+	ProjectKey string `json:"projectKey,omitempty"`
+
 	InvitedByMe []string  `json:"invitedByMe,omitempty"`
 	ID          string    `json:"id"`
 	Name        string    `json:"name"`
@@ -59,19 +62,20 @@ type ChatRoom struct {
 	Invited     bool      `json:"invited,omitempty"`
 }
 type ChatView struct {
-	Scope    string       `json:"scope"`
-	Team     string       `json:"team"`
-	State    string       `json:"state"`
-	Device   string       `json:"device,omitempty"`
-	Self     string       `json:"self,omitempty"`
-	People   []ChatPerson `json:"people,omitempty"`
-	Devices  []ChatDevice `json:"devices,omitempty"`
-	Rooms    []ChatRoom   `json:"rooms,omitempty"`
-	Room     string       `json:"room,omitempty"`
-	Posts    []ChatPost   `json:"posts,omitempty"`
-	More     bool         `json:"more,omitempty"`
-	Recorded bool         `json:"recorded,omitempty"`
-	Problem  string       `json:"problem,omitempty"`
+	NetworkName string       `json:"networkName,omitempty"`
+	Scope       string       `json:"scope"`
+	Team        string       `json:"team"`
+	State       string       `json:"state"`
+	Device      string       `json:"device,omitempty"`
+	Self        string       `json:"self,omitempty"`
+	People      []ChatPerson `json:"people,omitempty"`
+	Devices     []ChatDevice `json:"devices,omitempty"`
+	Rooms       []ChatRoom   `json:"rooms,omitempty"`
+	Room        string       `json:"room,omitempty"`
+	Posts       []ChatPost   `json:"posts,omitempty"`
+	More        bool         `json:"more,omitempty"`
+	Recorded    bool         `json:"recorded,omitempty"`
+	Problem     string       `json:"problem,omitempty"`
 }
 
 // Only the small, bounded directory is serialized. History is indexed and paged.
@@ -80,8 +84,9 @@ type chatSeat struct {
 	InvitedBy   string
 }
 type chatGroup struct {
-	ID, Name string
-	Seats    map[string]chatSeat
+	ProjectKey, Origin string
+	ID, Name           string
+	Seats              map[string]chatSeat
 }
 type chatBook struct {
 	Devices map[string]ChatDevice
@@ -169,6 +174,30 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 	book, err := loadChat(tx)
 	if err != nil {
 		return nil, err
+	}
+	if q.NetworkName != "" {
+		if !validDeviceName(q.NetworkName) {
+			return reject("invalid")
+		}
+		v.NetworkName = q.NetworkName
+		// Renaming a network changes labels, never room membership or read cursors.
+		changed := false
+		for k, entry := range book.Devices {
+			if entry.Network != network || entry.Name == q.NetworkName {
+				continue
+			}
+			entry.Name = q.NetworkName
+			book.Devices[k] = entry
+			if entry.Person != "" {
+				book.People[entry.Person] = q.NetworkName
+			}
+			changed = true
+		}
+		if changed {
+			if err = saveTeamValue(tx, "chat_book", book); err != nil {
+				return nil, err
+			}
+		}
 	}
 	d := book.Devices[key]
 	if d.ID != "" {
@@ -259,6 +288,49 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 			return reject("membership")
 		}
 		changed = true
+	case "open_project":
+		// Only the originating person can resolve this local project key.
+		// Never reuse a room based on a display name supplied by a peer.
+		if q.Room != "" || len(q.Op) != 32 || !hexKey.MatchString(q.Op+q.Op) || !validDeviceName(q.Name) {
+			return reject("invalid")
+		}
+		for _, g := range book.Groups {
+			if g.Origin == d.Person && g.ProjectKey == q.Op {
+				q.Room = g.ID
+				break
+			}
+		}
+		if q.Room != "" {
+			break
+		}
+		if len(book.Groups) >= 32 {
+			return reject("full")
+		}
+		id, e := randomHex(16)
+		if e != nil {
+			return nil, e
+		}
+		book.Groups = append(book.Groups, chatGroup{ID: id, Name: q.Name, ProjectKey: q.Op, Origin: d.Person, Seats: map[string]chatSeat{d.Person: {Since: last, Read: last}}})
+		q.Room = id
+		changed = true
+	case "invite":
+		if q.Room == "all" || book.People[q.Target] == "" {
+			return reject("permission")
+		}
+		for _, g := range book.Groups {
+			if g.ID != q.Room {
+				continue
+			}
+			seat, member := g.Seats[d.Person]
+			if _, exists := g.Seats[q.Target]; exists || !member || seat.Since < 0 {
+				return reject("permission")
+			}
+			g.Seats[q.Target] = chatSeat{Since: -1, InvitedBy: d.Person}
+			changed = true
+		}
+		if !changed {
+			return reject("membership")
+		}
 	case "project":
 		if len(book.Groups) >= 32 || !validDeviceName(q.Name) || len(q.People) == 0 || len(q.People) > 128 {
 			return reject("permission")
@@ -380,13 +452,17 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 			continue
 		}
 		r := ChatRoom{ID: g.ID, Name: g.Name, Read: s.Read, Invited: s.Since < 0}
+		if g.Origin == d.Person {
+			r.ProjectKey = g.ProjectKey
+		}
 		if !r.Invited {
 			r.People, r.Audience = chatAudience(g)
-			for _, id := range r.People {
-				if g.Seats[id].InvitedBy == d.Person {
+			for id, seat := range g.Seats {
+				if seat.InvitedBy == d.Person {
 					r.InvitedByMe = append(r.InvitedByMe, id)
 				}
 			}
+			slices.Sort(r.InvitedByMe)
 			if err = tx.QueryRow("SELECT count(*) FROM chat_posts WHERE room=? AND seq>? AND author<>?", g.ID, s.Read, d.Person).Scan(&r.Unread); err != nil {
 				return nil, err
 			}
@@ -400,6 +476,9 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 			}
 		}
 		v.Rooms = append(v.Rooms, r)
+	}
+	if q.Action == "open_project" {
+		v.Room = q.Room
 	}
 	if q.Action == "history" || q.Action == "read" {
 		v.Room = q.Room

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-26 — T-549 — Personal network names and project shortcuts
+
+Codex updated [#442](https://github.com/kolotiloff/kotel/pull/442) for local review. Use the existing personal network name in chat, open a project without a creation form and invite from Participants. Shared tabs, static project title, back arrow and compact send icon. See D-635. Wait for owner review before publishing.
+
 ## 2026-12-26 — T-549 — Project selection and compact composer
 
 Codex updated [#442](https://github.com/kolotiloff/kotel/pull/442). Project chats have their own searchable list and a single column of unread counts. The composer no longer repeats the selected room. Verified with two isolated clients. See D-634 and [results](reports/T-549-team-chat.md).

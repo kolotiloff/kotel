@@ -21,6 +21,18 @@ func (b *Broker) forwardChat(ctx context.Context, peer string, q ChatRequest) (*
 	if ok, e := b.member(peer); e != nil || !ok {
 		return nil, ErrRevoked
 	}
+	// Take the display label from the network host, including for paired desktops.
+	// The authenticated device and person IDs remain the access boundary.
+	q.NetworkName = ""
+	if b.teamNetworkName != nil {
+		q.NetworkName = b.teamNetworkName()
+		if !validDeviceName(q.NetworkName) {
+			return nil, errTeam
+		}
+		if q.Action == "enroll" || q.Action == "request_link" {
+			q.Name = q.NetworkName
+		}
+	}
 	reply, err := c.Call(ctx, TeamCall{Action: "chat", Device: hash(peer), Chat: &q})
 	if errors.Is(err, errTeamFormat) {
 		return &ChatView{State: "upgrade"}, nil

@@ -10226,7 +10226,8 @@ window.kotelWindowReady=(async () => {
       };
     }
   }
-  for(const list of root.querySelectorAll('.am-segmented-tabs')){
+  for(const list of root.querySelectorAll('.am-segmented-tabs'))initSegmentedTabs(list);
+  function initSegmentedTabs(list){
     // Measure only on a switch, before the click handler changes selection.
     // The active button then owns the highlight through resizes and font changes.
     list.addEventListener('click',event=>{
@@ -12014,7 +12015,7 @@ window.kotelWindowReady=(async () => {
       sections.append(button);
       views.append($(section+'-page'));
     }
-    if(!paneHost)window.initTeamChat?.({$,root,el,tr,actionCount,iconButton,sections,views,show,recall,remember,postAPI,addNotice,closeNotice,askConfirm});
+    if(!paneHost)window.initTeamChat?.({$,root,el,tr,actionCount,sizeComposer,initSegmentedTabs,iconButton,sections,views,show,recall,remember,postAPI,addNotice,closeNotice,askConfirm});
     sections.append(el('hr',undefined,'am-settings-nav-divider'));
     const sectionIcons=[
       ['project',svgIcon(['M4 6h5l2 2h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z'])],
