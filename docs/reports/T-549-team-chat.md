@@ -26,6 +26,10 @@ Chromium and WebKit verified the number of people, absence of an inline disclosu
 
 D-632 supersedes the earlier administrator experiment. The non-gateway member joined first. A second member with the same name received a different identity. Only the matching member could explicitly link a device. Tested access before and after project acceptance, withdrawal of an invitation, handoff, sender-only read counts and rejection of profile changes by another network. The browser fixtures check a pending outbox, a single check on a saved post, two after read confirmation, the sender on the right and every timestamp inside the bottom of its bubble. Two WebKit windows and then two Chromium windows used the real gateway and desktop handlers to observe a sent post before the recipient opened the chat and the read receipt afterwards. These are isolated fixtures with fictional conversations.
 
+## Project selection and compact composer
+
+Test the embedded panel with different project name lengths, aligned count badges, a search, an unread arrival behind the picker and Escape. Check that the input grows and shrinks, with no repeated destination. The paired loopback fixture in Chromium and WebKit verified joining from the project list, isolated history, revocation and an audience change while editing. No coordinator enrollment or live project was used.
+
 ## Remaining checks
 
 Exercise independent native desktops, unsupported peers, a full outbox, loss of access during disconnection and concurrent windows for the same identity. Project rooms have their own membership and do not yet map to local checkouts. The gateway holds the history. Separate durable recipient inboxes and device delivery receipts, direct messages, floating windows and coordinator rooms remain open. No live accounts, running installations, models or release channels were used.

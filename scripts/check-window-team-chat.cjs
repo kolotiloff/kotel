@@ -12,7 +12,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     page.setDefaultTimeout(13500);
     const errors=[],sent=[];
     page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
-    let readers=0,read=0,latest={seq:1,name:'Анна',author:'b',text:'Проверьте сборку перед встречей, пожалуйста.',room:'studio',at:1700000000};
+    let extra=[],readers=0,read=0,latest={seq:1,name:'Анна',author:'b',text:'Проверьте сборку перед встречей, пожалуйста.',room:'studio',at:1700000000};
     await page.route('**/*',async route=>{
       const req=route.request(),p=new URL(req.url()).pathname;
       const send=json=>route.fulfill({json});
@@ -23,7 +23,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
         const unread=latest.seq>read;
         return send({ok:true,result:{state:'active',self:'a',scope:'team1',team:'Студия',device:'device-a',people:[{id:'a',name:'Алексей'},{id:'b',name:'Анна'}],
           rooms:[{id:'all',unread:0,people:['a','b'],audience:'everyone'},
-            {id:'studio',name:'Работа',unread:unread?latest.seq-read:0,latest:unread?latest:null,people:['a','b'],audience:'project'}],
+            {id:'studio',name:'Работа',unread:unread?latest.seq-read:0,latest:unread?latest:null,people:['a','b'],audience:'project'},...extra],
           room:data.room,outbox:sent.filter(q=>q.room===data.room).map(request=>({request})),posts:data.room==='studio'?(latest.seq===2?[{...latest,seq:1,author:'a',text:'Ок',readBy:readers},latest]:[latest]):[]}});
       }
       if(p.startsWith('/api/'))return send({
@@ -90,15 +90,23 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await members.click();
     await chat.getByRole('button',{name:'Назад'}).click();
     assert.equal(await input.inputValue(),'Проверю и напишу сюда.');
-    await chat.getByRole('button',{name:'Общий'}).click();
+    await chat.getByRole('button',{name:'Команда',exact:true}).click();
     await page.waitForFunction(()=>document.querySelector('#team-chat textarea').value==='');
+    const line=await input.evaluate(n=>n.clientHeight);
+    await input.fill('Первая строка\nВторая строка\nТретья строка');
+    assert(await input.evaluate(n=>n.clientHeight)>line);
     await input.fill('Обсудим сборку');
+    assert.equal(await input.evaluate(n=>n.clientHeight),line);
     await input.press('Enter');
     await page.waitForFunction(()=>document.querySelector('#team-chat textarea').value==='');
     await chat.locator('.mine [data-status="sending"]').waitFor();
     assert.equal(sent.length,1);assert.equal(sent[0].room,'all');assert.equal(sent[0].audience,'everyone');
-    await chat.getByRole('button',{name:'Работа'}).click();
+    assert.equal(await chat.locator('.am-team-composer .am-small').isVisible(),false);
+    await chat.getByRole('button',{name:'Проекты'}).click();
+    await chat.getByRole('button',{name:/Работа/}).click();
     await page.waitForFunction(()=>document.querySelector('#team-chat textarea').value==='Проверю и напишу сюда.');
+    await chat.locator('.am-team-title',{hasText:'Работа'}).waitFor();
+    assert.doesNotMatch(await chat.locator('.am-team-composer').innerText(),/Работа|Общий чат/);
     if(process.env.CHAT_CAPTURE)await page.screenshot({path:process.env.CHAT_CAPTURE});
     await chat.getByRole('button',{name:'Настройки чата'}).click();
     assert.equal(await page.locator('#team-chat-preview').getAttribute('aria-checked'),'true');
@@ -119,7 +127,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await chat.getByRole('button',{name:'Настройки чата'}).click();
     await page.locator('#team-chat-alerts').click();
     await page.locator('#settings-close').click();
-    await chat.getByRole('button',{name:'Общий'}).click();
+    await chat.getByRole('button',{name:'Команда',exact:true}).click();
     await chat.locator('[data-room="all"][aria-pressed="true"]').waitFor();
     await chat.getByRole('button',{name:'Закрыть',exact:true}).click();
     latest={...latest,seq:5};
@@ -137,6 +145,31 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await page.waitForFunction(()=>document.querySelector('.am-team-badge').textContent==='+1');
     assert.equal(await badge.isVisible(),false);
     assert.equal(await notice.count(),0);
+    await page.locator('#team-chat-open').click();
+    await chat.locator('[data-seq="6"]').waitFor();
+    await chat.locator('.am-team-title').click();
+    extra=[{id:'one',name:'Котёл',people:['a','b'],unread:2},
+      {id:'two',name:'Радио с очень длинным названием для проверки переноса',people:['a','b'],unread:4}];
+    latest={...latest,seq:7};
+    const picker=chat.locator('.am-team-picker');
+    await picker.getByText('+4',{exact:true}).waitFor();
+    assert.equal(read,6);
+    assert.equal(await input.isVisible(),false);
+    const icons=await picker.locator('.am-team-avatar').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().left));
+    assert(icons.every(x=>x===icons[0]));
+    const rects=await picker.locator('.am-team-unread').evaluateAll(nodes=>nodes.map(el=>{
+      const r=el.getBoundingClientRect(),row=el.parentElement.getBoundingClientRect();
+      return {right:r.right,offset:Math.abs(r.top+r.bottom-row.top-row.bottom)/2};
+    }));
+    assert.equal(rects.length,3);
+    assert(rects.every(r=>r.right===rects[0].right&&r.offset<1));
+    assert.equal(await picker.locator('svg').count(),0);
+    await picker.locator('input').fill('радио');
+    assert.equal(await picker.locator('button').count(),1);
+    await page.keyboard.press('Escape');
+    await input.waitFor();
+    await page.waitForFunction(()=>document.querySelector('.am-team-badge').textContent==='+6');
+    assert.equal(read,7);
     assert.deepEqual(errors,[]);
     console.log(engine,'team chat OK');
   }finally{await browser.close();}

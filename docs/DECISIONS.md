@@ -2798,3 +2798,7 @@ The owner asked for clear team and project names, a visible people count and tim
 ## D-632 — Use gateway membership and show message status (T-549)
 
 The owner confirmed the team has no chat administrator. Anyone on the authenticated team can enter the general conversation under a new identity and invite peers to projects. The member approves their own linked devices. A display name does not authorize reading previous history. Keep project invitations separate from general membership. Use outlined incoming and outgoing bubbles with times at the bottom. Count distinct current readers other than the author. Show pending storage, confirmed storage and reading separately.
+
+## D-634 — Select the project in chat and keep its name above history (T-549)
+
+Team opens the shared conversation. Projects opens a searchable list. Selecting a project changes the conversation and its audience. Align unread counts on the right, vertically centered in each row, and omit trailing arrows. Keep the composer to text and Send. Warn if membership changes during editing. Only show coordinator destinations once bound to the selected project.

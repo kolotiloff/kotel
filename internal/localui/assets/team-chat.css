@@ -23,7 +23,26 @@
 #am-concept .am-team-conversation{display:flex;flex-direction:column;gap:var(--am-gap-content);height:100%}
 #am-concept .am-team-conversation[inert]{visibility:hidden}
 #am-concept .am-room-tabs{display:flex;flex:none;gap:var(--am-space-1);overflow-x:auto}
-#am-concept .am-room-tabs button{min-height:var(--am-control-compact);white-space:nowrap;flex:none;background:transparent}
+#am-concept .am-room-tabs button{min-height:var(--am-control-compact);white-space:nowrap;flex:1;background:transparent;gap:var(--am-gap-control)}
+#am-concept .am-team-picker{position:absolute;inset:0;display:flex;flex-direction:column;gap:var(--am-gap-content)}
+#am-concept .am-team-projects{flex:1;min-height:0;overflow:auto}
+#am-concept .am-team-chat .am-team-project-row{
+  width:100%;height:auto;display:flex;align-items:center;justify-content:flex-start;text-align:start;white-space:normal;
+  gap:var(--am-gap-content);padding:var(--am-space-3) var(--am-space-2);background:transparent
+}
+#am-concept .am-team-project-info{display:grid;min-width:0;gap:var(--am-gap-line);overflow-wrap:anywhere}
+#am-concept .am-team-project-row .am-team-avatar{
+  flex:none;display:grid;place-items:center;width:var(--am-control);height:var(--am-control);
+  border-radius:var(--am-radius-m);background:color-mix(in srgb,var(--am-check) 18%,var(--am-panel));color:var(--am-check)
+}
+#am-concept .am-team-unread{
+  flex:none;min-width:var(--am-control-compact);border-radius:var(--am-radius-l);padding-inline:var(--am-space-1);
+  line-height:1.55;text-align:center;font-size:var(--am-text-xs);font-variant-numeric:tabular-nums;
+  background:color-mix(in srgb,var(--am-check) 22%,var(--am-panel));color:var(--am-text)
+}
+#am-concept .am-team-project-row .am-team-unread{margin-inline-start:auto}
+#am-concept .am-team-chat .am-team-title{align-self:start;max-width:100%;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;background:transparent}
+#am-concept .am-team-chat :is(.am-team-project-row,.am-team-title):hover{background:var(--am-soft)}
 #am-concept .am-room-tabs button:hover{background:var(--am-soft)}
 #am-concept .am-room-tabs button[aria-pressed=true]{background:var(--am-selected)}
 #am-concept .am-team-roster{position:absolute;inset:0;overflow:auto;overflow-wrap:anywhere}
@@ -63,10 +82,10 @@
 #am-concept .am-team-receipt[data-status=read]{color:light-dark(var(--am-check),color-mix(in srgb,white 58%,var(--am-check)))}
 #am-concept .am-team-receipt svg{width:var(--am-space-4);height:var(--am-text-s);stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 #am-concept .am-team-feed article.highlight{border-color:var(--am-check);background:color-mix(in srgb,var(--am-check) 12%,var(--am-panel))}
-#am-concept .am-team-composer{display:grid;gap:var(--am-gap-control);padding:var(--am-space-2);background:var(--am-composer);border:1px solid var(--am-line);border-radius:var(--am-radius-l)}
+#am-concept .am-team-composer{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:var(--am-gap-control);padding:var(--am-space-2);background:var(--am-composer);border:1px solid var(--am-line);border-radius:var(--am-radius-l)}
 #am-concept .am-team-chat :is(input:not([type=checkbox]),textarea,select){min-width:0;max-width:100%;border-radius:var(--am-radius-s);font:inherit;color:inherit;background:var(--am-field);border:none;padding:var(--am-space-2)}
-#am-concept .am-team-composer textarea{width:100%;resize:none;background:transparent}
-#am-concept .am-team-composer .am-small{padding-inline-start:var(--am-space-2)}
+#am-concept .am-team-chat .am-team-composer textarea{width:100%;max-height:7lh;resize:none;background:transparent;box-sizing:border-box}
+#am-concept .am-team-composer .am-small{grid-column:1/-1;padding-inline-start:var(--am-space-2)}
 #am-concept .am-notice-body[role=button]{cursor:pointer}
 #am-concept .am-team-resize{position:absolute;inset-block:0;inset-inline-start:0;width:var(--am-space-1);cursor:col-resize;touch-action:none}
 #am-concept .am-team-resize:is(:hover,:focus-visible){background:var(--am-line)}

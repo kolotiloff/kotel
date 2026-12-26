@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-26 — T-549 — Project selection and compact composer
+
+Codex updated [#442](https://github.com/kolotiloff/kotel/pull/442). Project chats have their own searchable list and a single column of unread counts. The composer no longer repeats the selected room. Verified with two isolated clients. See D-634 and [results](reports/T-549-team-chat.md).
+
 ## 2026-12-25 — T-549 — Peer membership and receipts
 
 Codex removed the administrator role and added sender-side receipts on [#442](https://github.com/kolotiloff/kotel/pull/442). See [the two-window checks](reports/T-549-team-chat.md#gateway-membership-and-read-status) and D-632.

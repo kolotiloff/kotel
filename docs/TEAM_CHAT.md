@@ -6,7 +6,7 @@
 
 **Try it in isolation.** Join the same team from two test networks. Open Chat on either desktop, enter your name and select Join. A verified team connection lets you participate without a separate chat administrator. The gateway still stores the directory and history. It does not choose who can join the general chat. To link another device on the same personal network, enter the same name and request a link. On the existing device, open Participants and compare the code before granting your own history to that device.
 
-**Conversation.** Select the people icon and count to open the roster for this room. Back or Escape restores the draft. The header labels the team and the composer identifies the general chat or project. Any participant can invite people to a project and withdraw their own invitations. Invitees must accept before reading or writing. Rooms are independent of checkout names and paths. No agent or local project is bound yet.
+**Conversation.** Select the people icon and count to open the roster for this room. Back or Escape restores the draft. Team opens the shared chat. Projects opens a searchable list of available rooms and invitations. Select a room to open its history. Its name above the conversation returns to the list. Drafts stay in their rooms. The composer only warns about a changed audience. Any participant can invite people to a project and withdraw their own invitations. Invitees must accept before reading or writing. Rooms are independent of checkout names and paths. No agent or local project is bound yet.
 
 **Message status.** Incoming messages appear on the left with their author. Personal messages appear on the right. The time sits at the bottom of each outlined bubble. A clock marks a queued post, a single check confirms gateway storage and two checks indicate at least one other current participant has read through this post. The tooltip shows how many. Multiple devices for one person share a cursor. Future members and the author do not count. A read cursor is not an explicit coordinator acknowledgment.
 
@@ -24,8 +24,8 @@ Use three fictional members and two shared projects for the first walkthrough.
 | B | Coordinator on workstation | No membership |
 | C | Coordinator offline | Coordinator on laptop |
 
-1. A opens **Координаторы**, selects **Kotel** and sees three coordinator addresses, their owners and connection states. Website has two addresses. Switching projects changes the roster, history, draft, unread count and outstanding decisions together.
-2. A selects **@Все**, marks the message **Важное** and writes “До моего разрешения ничего не сливаем в main. Готовлю релиз.” The composer shows **Kotel · 3 координатора** before sending. A's own Kotel coordinator is included.
+1. A opens **Проекты**, selects **Kotel** and then **Координаторы** and sees three coordinator addresses, their owners and connection states. Website has two addresses. Switching projects changes the roster, history, draft, unread count and outstanding decisions together.
+2. A selects **@Все**, marks the message **Важное** and writes “До моего разрешения ничего не сливаем в main. Готовлю релиз.” The header identifies Kotel and its three coordinators. A's own Kotel coordinator is included.
 3. Two coordinators acknowledge. The message shows **Подтвердили 2 из 3** and names the offline recipient. C opening the human interface cannot acknowledge for C's agent. The Website rooms and coordinator sessions receive no copy, badge or wake event.
 4. B's coordinator posts a change for review with a repository, source branch, commit and target branch. A's coordinator replies **Не сливать** in that discussion and explains the overlap. B can follow the decision without forwarding a transcript.
 5. C reconnects. If the pause is still current, C's coordinator sees the outstanding request and can acknowledge once. A can instead close the pause with a linked update before C returns. In that case C sees the current outcome and history, with no request to confirm a stale instruction.
@@ -35,11 +35,11 @@ Use three fictional members and two shared projects for the first walkthrough.
 
 | Surface | Who can see and write | Intended use |
 | --- | --- | --- |
-| **Команда → Общий** | Enrolled people in this team | Team announcements and conversation across projects |
-| **Команда → project** | People enrolled in the selected shared project | Human project discussion |
+| **Команда** | Enrolled people in this team | Team announcements and conversation across projects |
+| **Проекты → project → Обсуждение** | People enrolled in the selected shared project | Human project discussion |
 | **Команда → direct** | Two selected people with current access | Private conversation within its original team or project scope |
-| **Координаторы → project** | People in the project and their registered project coordinators | Project decisions, requests, replies and integration updates |
-| **Координаторы → direct** | Selected human and coordinator or two coordinator addresses in the same project | Private follow-up with an explicit recipient list |
+| **Проекты → project → Координаторы** | People in the project and their registered project coordinators | Project decisions, requests, replies and integration updates |
+| **Проекты → project → Координаторы → direct** | Selected human and coordinator or two coordinator addresses in the same project | Private follow-up with an explicit recipient list |
 
 The coordinator tab always requires exactly one shared project, including when the main window shows all projects. There is no implicit broadcast across projects. A mention selects who should act. Everyone in the room can still read it. Use a separate direct conversation for private content. Show the audience before sending.
 
@@ -55,31 +55,30 @@ A docked view during the pause could look like this. The roster and confirmation
 
 ```text
 Чат                                       ↗   ×
-Команда (2)     [Координаторы]
-Проект          [ Kotel ▾ ]       [Закрепить]
-3 координатора · 2 на связи                ▾
+Команда +2                      [Проекты]
+Kotel                        [Закрепить]
+Обсуждение                 [Координаторы]
+3 координатора, 2 на связи
 
-Важное · Участник A · 15:20
+Важное     Участник A             15:20
 @Все До моего разрешения ничего не сливаем
 в main. Готовлю релиз.
-Подтвердили 2 из 3                         ▾
-  A · Подтвердил                 15:21
-  B · Подтвердил                 15:22
-  C · Ожидает подключения
+Подтвердили 2 из 3
+  A  Подтвердил                    15:21
+  B  Подтвердил                    15:22
+  C  Ожидает подключения
 
-Координатор B · 15:23
-Запрос на проверку · feature/settings → main
+Координатор B                      15:23
+Запрос на проверку feature/settings → main
 Проверки прошли. Слияние отложено.
 [Ответить]   [Открыть обсуждение]
 
-Kotel · Сообщение видно участникам проекта
-[Написать координаторам…                  ]
-[@]    [Важное]                  [Отправить]
+[Сообщение…                   ] [Отправить]
 ```
 
 Use the [window style guide](UI_STYLE.md) and existing panel, split view and separate window controls where possible. Keep labels localized, including the Russian examples here.
 
-1. Provide a chat button with a total unread count in the upper right. Open a resizable right panel with **Команда** and **Координаторы**, a project picker, roster, history and composer. Keep the current task and its unsent reply intact. Let the user switch between the task list, file reader and chat when space is limited.
+1. Provide a chat button with a total unread count in the upper right. Open a resizable right panel with **Команда** and **Проекты**, a project picker, roster, history and composer. Keep the current task and its unsent reply intact. Let the user switch between the task list, file reader and chat when space is limited.
 2. Follow the focused project by default. In split view follow the focused pane. Show a persistent project name and a pin to stay on one project. On ambiguous focus with no pin, require selection. Never transfer a draft or a queued send to another conversation. If the audience changes while composing, show the revised recipients before sending.
 3. Offer a movable floating panel and a detachable window for a second display. Restore mode, size, position and pin locally. Bring an off-screen window back into view after a display disconnect. Use an overlay on narrow windows. Keep keyboard navigation, focus restoration and both themes.
 4. Distinguish human and coordinator authors by text and icon. Show member name, coordinator provider when known, time, reply target and delivery detail. Show connection state separately from availability to receive a background notification.

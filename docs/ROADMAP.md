@@ -2,7 +2,7 @@
 
 ## Resume here
 
-**25 December 2026 · T-549, stage 11.1 in progress.** The urgent T-552 update isolates the work-blocking fixes from [remote sign-in](https://github.com/kolotiloff/kotel/pull/441) and chat. Live sign-in and updates on busy computers are deferred by the owner. During that pause continue [human chat](#11-team-chat-and-project-coordinators) in isolation. Independent browser windows passed the loopback tests. The participant view preserves drafts and unread messages. Next verify native desktops and mixed versions.
+**25 December 2026 · T-549, stage 11.1 in progress.** The urgent T-552 update isolates the work-blocking fixes from [remote sign-in](https://github.com/kolotiloff/kotel/pull/441) and chat. Live sign-in and updates on busy computers are deferred by the owner. During that pause continue [human chat](#11-team-chat-and-project-coordinators) in isolation. Independent browser windows passed the loopback tests. The participant view and searchable project list preserve drafts and unread messages. D-634 keeps the project name above history. Next verify native desktops and mixed versions.
 
 **25 December 2026 · Priority 1 — [Fix work-blocking bugs (T-550)](#1-fix-work-blocking-bugs).** [T-552](reports/T-550-reliability.md) isolates the reliability changes for the urgent update on `fix/t-552-antigravity-hotfix` from `3c11f53a`. Remote sign-in and team chat stay on separate branches. Review CI, then compare the reported diff on an idle, disposable Unity Version Control workspace with both peers updated. Live acceptance remains open across all six groups. Keep T-551 ahead of Harness tuning.
 
@@ -343,7 +343,8 @@ The owner requested this immediately after T-550, before stage 2.
 
 - [x] **11.1 prototype** Join through team membership and explicitly bind additional devices. Verify sender read receipts. Test audience isolation, revocation, durable history, offline sends, read counts, a resizable panel and clickable notifications.
 - [ ] **11.1 acceptance** Verify the integrated flow in separate desktop windows, including mixed versions, a full queue, device revocation during an outage and continued task operation.
-- [ ] **11.2** Add project and direct conversations, mentions, project following and pinning, floating and detached windows. Preserve drafts and isolate notifications.
+- [x] **11.2 navigation** Separate the shared team chat from project selection. Show a right-aligned unread count and keep the composer compact.
+- [ ] **11.2** Add direct conversations, mentions, project following and pinning, floating and detached windows. Preserve drafts and isolate notifications.
 - [ ] **11.3** Let people and coordinators write in the same project room. Add targeted delivery, important notices, individual receipts, coordinator replacement and a pending inbox for clients without background delivery.
 - [ ] **11.4** Coordinate reviews with revision cards, an optional project lead and overlap warnings. Preserve a visible decision history without granting Git permissions.
 - [ ] **11.5** Record mixed-version, reconnect, revocation, gateway transfer, desktop and authorized provider checks. List any remaining unsupported delivery paths.
