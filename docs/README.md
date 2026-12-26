@@ -38,6 +38,7 @@ These change all the time. Every tool reads them at the start and updates them a
 | File | About |
 |---|---|
 | [RELEASE_PLAN.md](RELEASE_PLAN.md) | Current status and the stages to the first release |
+| [TEAM_CHAT.md](TEAM_CHAT.md) | Stage 11 plan for team conversations, project coordinators, announcements, acknowledgments and change reviews |
 | [UI_STYLE.md](UI_STYLE.md) | Window style rules: spacing, radii, sizes, components |
 
 ## Building and checks

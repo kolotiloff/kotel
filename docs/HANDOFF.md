@@ -10,6 +10,8 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 2. [T-547](reports/T-547-api-feedback.md) covers the second worker report. See D-621 and D-622. Recheck upgraded project and key hosts with isolated sessions only when authorized. Preserve active work. Keep live parallel traffic, Windows process behavior and post-restart delivery on the [stage 6](ROADMAP.md#6-cloud-agents-and-statistics) checklist.
 3. Next is [T-538, stage 2](ROADMAP.md#2-improve-kotel-harness), then [the five-harness comparison](ROADMAP.md#3-compare-five-harnesses) and the remaining stages in order. Retain D-607. The exact-count experiment regressed a valid draft. Physical microphones remain with the owner. Muse is planning only.
 
+**25 December 2026 · T-549 planned.** [Stage 11](ROADMAP.md#11-team-chat-and-project-coordinators) adds [team chat and per-project coordinator rooms](TEAM_CHAT.md) after the existing sequence. Stage 2 stays next. If asked to start stage 11, first test audience isolation and revocation with two networks, three members and two projects. No chat implementation or acceptance yet.
+
 ### Shipped baseline
 
 | Version and build | Evidence | Scope and remaining work |
