@@ -28,6 +28,8 @@ type ChatRequest struct {
 	Audience    string      `json:"audience,omitempty"`
 	Op          string      `json:"op,omitempty"`
 	Text        string      `json:"text,omitempty"`
+	After       int64       `json:"after,omitempty"`
+	FromUnread  bool        `json:"fromUnread,omitempty"`
 	Before      int64       `json:"before,omitempty"`
 	Read        int64       `json:"read,omitempty"`
 }
@@ -90,6 +92,8 @@ type ChatView struct {
 	Rooms       []ChatRoom   `json:"rooms,omitempty"`
 	Room        string       `json:"room,omitempty"`
 	Posts       []ChatPost   `json:"posts,omitempty"`
+	FirstUnread int64        `json:"firstUnread,omitempty"`
+	Newer       bool         `json:"newer,omitempty"`
 	More        bool         `json:"more,omitempty"`
 	Recorded    bool         `json:"recorded,omitempty"`
 	Problem     string       `json:"problem,omitempty"`
@@ -460,12 +464,24 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 			if !hexKey.MatchString(q.Link) || q.Op == "" || !(selected.Origin == d.Person && selected.ProjectKey == q.Op || seat.LocalKey == q.Op && seat.LocalDevice == d.ID) {
 				return reject("invalid")
 			}
-			next := &chatBinding{Device: d.ID, Verifier: q.Link, Read: seat.Since}
-			if seat.Agent != nil {
-				next.Read = seat.Agent.Read
-				next.ChangedAt, next.InheritedThrough = now, last
+			switch {
+			case seat.Agent == nil:
+				seat.Agent = &chatBinding{Device: d.ID, Verifier: q.Link, Read: seat.Since}
+			case seat.Agent.Verifier != q.Link:
+				// Record the switch in the same transaction as the new binding.
+				// The initial claim and a repeated binding are silent.
+				if last < 100000 {
+					op, e := randomHex(16)
+					if e != nil {
+						return nil, e
+					}
+					_, audience := chatAudience(boardGroup(selected))
+					if _, e = tx.Exec("INSERT INTO chat_posts(room,author,name,op,audience,text,at) VALUES(?,?,?,?,?,'',?)", "c:"+selected.ID, coordinatorChange, book.People[d.Person], op, audience, now); e != nil {
+						return nil, e
+					}
+				}
+				seat.Agent = &chatBinding{Device: d.ID, Verifier: q.Link, Read: seat.Agent.Read, ChangedAt: now, InheritedThrough: last}
 			}
-			seat.Agent = next
 		} else {
 			if q.Op != "" {
 				if seat.LocalKey != q.Op || seat.LocalDevice != d.ID {
@@ -544,7 +560,7 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 			}
 			if q.ReplyTo != 0 {
 				var to string
-				err = tx.QueryRow("SELECT coalesce(r.mention,'') FROM chat_posts LEFT JOIN chat_refs r USING(seq) WHERE room=? AND seq=? AND seq>?", q.Room, q.ReplyTo, seat.Since).Scan(&to)
+				err = tx.QueryRow("SELECT coalesce(r.mention,'') FROM chat_posts LEFT JOIN chat_refs r USING(seq) WHERE room=? AND seq=? AND seq>?"+ordinaryPost, q.Room, q.ReplyTo, seat.Since).Scan(&to)
 				if errors.Is(err, sql.ErrNoRows) || agent && to != "" && to != who {
 					return reject("reply")
 				}
@@ -691,14 +707,53 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 	if q.Action == "open_project" {
 		v.Room = q.Room
 	}
+	// A desktop read acknowledgment only needs updated counters. Sending
+	// the latest page here would fetch unrelated posts during scrollback.
+	if q.Action == "read" && !agent {
+		v.Room = q.Room
+		return v, nil
+	}
 	if q.Action == "history" || q.Action == "read" {
 		v.Room = q.Room
 		var rows *sql.Rows
 		var e error
+		// Timeline notices are for people only. They must never wake a
+		// coordinator or look like an incoming question.
+		filter := ""
+		if agent {
+			filter = ordinaryPost
+		}
+		// Desktop jumps and unread opens seek within the current membership.
+		// Fetch eight rows of context at most, regardless of distance.
+		forward := false
+		if !agent && q.Action == "history" && q.Before == 0 {
+			anchor := q.Seq
+			if q.FromUnread && anchor == 0 {
+				e = tx.QueryRow("SELECT seq FROM chat_posts WHERE room=? AND seq>? AND author<>?"+ordinaryPost+" ORDER BY seq LIMIT 1", q.Room, max(seat.Since, seat.Read), who).Scan(&v.FirstUnread)
+				if e != nil && !errors.Is(e, sql.ErrNoRows) {
+					return nil, e
+				}
+				anchor = v.FirstUnread
+			}
+			if anchor > 0 {
+				e = tx.QueryRow("SELECT seq FROM chat_posts WHERE room=? AND seq>? AND seq<? ORDER BY seq DESC LIMIT 1 OFFSET 8", q.Room, seat.Since, anchor).Scan(&q.After)
+				if e != nil && !errors.Is(e, sql.ErrNoRows) {
+					return nil, e
+				}
+			}
+			forward = q.After > 0 || anchor > 0
+		}
 		if inbox {
-			rows, e = tx.Query("SELECT seq,name,author,text,at,op,coalesce((SELECT n FROM chat_images WHERE seq=chat_posts.seq),0)"+chatReferenceFields+"WHERE room=? AND seq>? AND author<>?"+agentDelivery+" ORDER BY seq LIMIT 41", q.Room, max(seat.Since, seat.Read), who, who)
+			rows, e = tx.Query("SELECT seq,name,author,text,at,op,coalesce((SELECT n FROM chat_images WHERE seq=chat_posts.seq),0)"+chatReferenceFields+"WHERE room=? AND seq>? AND author<>?"+filter+agentDelivery+" ORDER BY seq LIMIT 41", q.Room, max(seat.Since, seat.Read), who, who)
+		} else if forward {
+			v.More = q.After > seat.Since
+			rows, e = tx.Query("SELECT seq,name,author,text,at,op,coalesce((SELECT n FROM chat_images WHERE seq=chat_posts.seq),0)"+chatReferenceFields+"WHERE room=? AND seq>? ORDER BY seq LIMIT 41", q.Room, max(seat.Since, q.After))
 		} else {
-			rows, e = tx.Query("SELECT seq,name,author,text,at,op,coalesce((SELECT n FROM chat_images WHERE seq=chat_posts.seq),0)"+chatReferenceFields+"WHERE room=? AND seq>? AND (?=0 OR seq<?) ORDER BY seq DESC LIMIT 41", q.Room, seat.Since, q.Before, q.Before)
+			before := q.Before
+			if before == 0 {
+				before = last + 1
+			}
+			rows, e = tx.Query("SELECT seq,name,author,text,at,op,coalesce((SELECT n FROM chat_images WHERE seq=chat_posts.seq),0)"+chatReferenceFields+"WHERE room=? AND seq>? AND seq<?"+filter+" ORDER BY seq DESC LIMIT 41", q.Room, seat.Since, before)
 		}
 		if e != nil {
 			return nil, e
@@ -714,7 +769,11 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 				p.BeforeTakeover = p.Seq <= parent.Seats[d.Person].Agent.InheritedThrough
 			}
 			if len(v.Posts) == 40 {
-				v.More = true
+				if forward {
+					v.Newer = true
+				} else {
+					v.More = true
+				}
 				break
 			}
 			// A gateway receipt proves submission only. Count distinct current
@@ -743,7 +802,7 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 				}
 			}
 		}
-		if !inbox {
+		if !inbox && !forward {
 			slices.Reverse(v.Posts)
 		}
 	}

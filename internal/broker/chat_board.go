@@ -5,6 +5,11 @@ import (
 	"strings"
 )
 
+// These entries use the same timeline, membership boundary and transfer
+// path as posts. Only the gateway can use this reserved author.
+const coordinatorChange = "system:coordinator_changed"
+const ordinaryPost = " AND author<>'" + coordinatorChange + "'"
+
 // A binding is specific to one approved device, local project and active
 // coordinator. Its opaque verifier never appears in history or the roster.
 type chatBinding struct {
@@ -37,7 +42,7 @@ func roomSummary(tx *sql.Tx, g chatGroup, who string) (ChatRoom, error) {
 	s := g.Seats[who]
 	r := ChatRoom{ID: g.ID, Name: g.Name, Read: s.Read}
 	r.People, r.Audience = chatAudience(g)
-	where := " WHERE room=? AND seq>? AND author<>?"
+	where := " WHERE room=? AND seq>? AND author<>?" + ordinaryPost
 	args := []any{g.ID, s.Read, who}
 	if boardRoom(who) {
 		where += agentDelivery

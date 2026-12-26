@@ -10,7 +10,8 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
   try {
     const page=await browser.newPage({viewport:{width:1260,height:770}});
     page.setDefaultTimeout(13500);
-    const errors=[],sent=[];
+    const errors=[],sent=[],pages=[];
+    let cursor=500,releasePage;
     page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
     let accepted,projects=[],extra=[],readers=0,read=0,latest={seq:1,name:'Анна',author:'b',text:'Проверьте сборку перед встречей, пожалуйста.',room:'studio',at:1700000000};
     await page.route('**/*',async route=>{
@@ -24,6 +25,26 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
           Object.assign(extra.at(-1),{invited:false,people:['a','b'],mapped:true,audience:'joined'});
           projects=[];
         }
+        if(accepted&&(data.room==='invite'||data.action==='state')){
+          if(data.action==='read')cursor=Math.max(cursor,data.read);
+          let batch=[],start=0,firstUnread=0;
+          if(data.action==='history'){
+            pages.push(data);
+            firstUnread=data.fromUnread&&cursor<10000?cursor+1:0;
+            start=data.before?Math.max(1,data.before-40):data.after?data.after+1:
+              data.seq||firstUnread?Math.max(1,(data.seq||firstUnread)-8):9961;
+            batch=Array.from({length:Math.min(40,10001-start)},(_,i)=>({
+              seq:start+i,author:'b',name:'Анна',text:'Сообщение '+(start+i),at:1700000000,
+              ...(start+i===501?{replyTo:10,quote:{author:'b',name:'Анна',text:'Цитата'}}:{})
+            }));
+            if(data.before&&pages.length===2)await new Promise(resolve=>{releasePage=resolve;});
+          }
+          return send({ok:true,result:{state:'active',self:'a',scope:'team1',team:'Студия',device:'device-a',
+            people:[{id:'a',name:'Алексей'},{id:'b',name:'Анна'}],room:data.room,
+            rooms:[{id:'all',people:['a','b'],audience:'everyone',unread:0},
+              {...extra.at(-1),read:cursor,unread:10000-cursor}],
+            posts:batch,firstUnread,more:start>1,newer:start+39<10000}});
+        }
         if(data.action==='read')read=Math.max(data.read,read);
         if(data.action==='send'||data.action==='send_linked'){sent.push(data);return send({ok:true,result:{queued:true}});}
         const unread=latest.seq>read;
@@ -31,7 +52,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
           projects,rooms:[{id:'all',unread:0,people:['a','b'],audience:'everyone'},
             {id:'studio',name:'Работа',unread:unread?latest.seq-read:0,latest:unread?latest:null,people:['a','b'],audience:'project',
              board:{id:'c:studio',name:'Работа',offline:['c:b'],changedAt:{'c:b':1700000000},people:['a','b','c:b'],unread:0,audience:'board'}},...extra],
-          room:data.room,outbox:sent.filter(q=>q.room===data.room).map(request=>({request})),posts:data.room==='c:studio'?[{author:'b',text:'Как идёт сборка?',seq:7,at:1700000000},{author:'c:b',text:'Займусь настройками',replyTo:7,quote:{author:'b',name:'Анна',text:'Как идёт сборка?'},seq:8,at:1700000000}]:data.room==='studio'?(latest.seq===2?[{...latest,seq:1,author:'a',text:'Ок',readBy:readers},latest]:[latest]):[]}});
+          room:data.room,outbox:sent.filter(q=>q.room===data.room).map(request=>({request})),posts:data.room==='c:studio'?[{author:'b',text:'Как идёт сборка?',seq:7,at:1700000000},{author:'c:b',text:'Займусь настройками',replyTo:7,quote:{author:'b',name:'Анна',text:'Как идёт сборка?'},seq:8,at:1700000000},{author:'system:coordinator_changed',name:'Анна',seq:9,at:1700000001}]:data.room==='studio'?(latest.seq===2?[{...latest,seq:1,author:'a',text:'Ок',readBy:readers},latest]:[latest]):[]}});
       }
       if(p.startsWith('/api/'))return send({
         '/api/window':{project:'',projects:[],agents:[],tasks:[],shared:[],tasks_enabled:true},
@@ -76,10 +97,30 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await chat.locator('.am-coordinator-post').getByText('Координатор сети «Анна»').waitFor();
     assert.equal(await chat.getByText('Подключить координатора').count(),0);
     await chat.locator('.am-team-feed .am-meta-author').filter({hasText:'Администратор сети «Анна»'}).waitFor();
+    const noticeChange=chat.getByRole('note').filter({hasText:'У сети «Анна» сменился координатор'});
+    await noticeChange.locator('time').waitFor();
+    assert.equal(await noticeChange.count(),1);
+    assert.equal(await noticeChange.locator('button,.am-team-receipt').count(),0);
+    assert.equal(await noticeChange.evaluate(n=>n.previousElementSibling.dataset.seq),'8');
     await chat.locator('#team-chat-members').click();
     await roster.getByText('Администратор сети «Алексей»',{exact:true}).waitFor();
     await roster.getByText('Координатор сети «Анна»',{exact:true}).waitFor();
-    await roster.getByText(/Смена координатора/).waitFor();
+    assert.match(await roster.getByText('Координатор сети «Анна»',{exact:true}).getAttribute('title'),/Смена координатора/);
+    const checkRows=async()=>{
+      const rows=await roster.locator('.am-team-person').evaluateAll(nodes=>nodes.map(row=>{
+        const rect=row.getBoundingClientRect(),label=row.querySelector('.am-team-person-name').getBoundingClientRect();
+        const badge=row.querySelector('.am-team-self')?.getBoundingClientRect();
+        return {height:rect.height,fits:row.scrollWidth<=row.clientWidth&&row.scrollHeight<=row.clientHeight,
+          sameLine:!badge||badge.left>=label.right&&Math.abs(badge.top+badge.bottom-label.top-label.bottom)<2};
+      }));
+      assert.ok(rows.length>=2&&rows.every(r=>r.height===rows[0].height&&r.fits&&r.sameLine),JSON.stringify(rows));
+      assert.equal(await roster.locator('.am-team-self').innerText(),'Вы');
+    };
+    await checkRows();
+    const selfName=roster.locator('.am-team-person:has(.am-team-self) .am-team-person-name');
+    await selfName.evaluate(node=>{node.textContent+=' очень длинное название сети'.repeat(8);});
+    await checkRows();
+    await selfName.evaluate(node=>{node.textContent=node.title;});
     await roster.getByText('Не в сети',{exact:true}).waitFor();
     assert.equal(await roster.getByRole('button',{name:/ключить координатора/}).count(),0);
     await page.keyboard.press('Escape');
@@ -92,6 +133,8 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await members.click();
     await roster.getByText('Проект «Работа»').waitFor();
     assert.equal(await roster.locator('.am-team-person').count(),2);
+    await checkRows();
+    assert.equal(await chat.locator('.am-team-change').count(),0);
     assert.doesNotMatch(await roster.innerText(),/Администратор/);
     assert.equal(await roster.locator('form,input').count(),0);
     assert.doesNotMatch(await roster.innerText(),/Создать чат проекта/);
@@ -313,6 +356,39 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await joining;
     assert.equal(accepted?.op,'local');
     assert.equal(accepted?.room,'invite');
+    const feed=chat.locator('.am-team-feed');
+    await feed.getByText('Новые сообщения',{exact:true}).waitFor();
+    await feed.locator('[data-seq="501"]').waitFor();
+    assert.equal(pages.length,1);
+    assert.equal(pages[0].fromUnread,true);
+    assert.equal(await feed.locator('article').count(),40);
+    assert.ok(cursor<532);
+    const edge=async down=>feed.evaluate((n,down)=>{
+      n.scrollTop=down?n.scrollHeight:0;
+      n.dispatchEvent(new WheelEvent('wheel',{deltaY:down?80:-80}));
+    },down);
+    await edge(false);
+    await feed.locator('.am-archive-loading .am-activity-mark').waitFor();
+    assert.equal(pages.length,2);
+    const anchor=feed.locator('[data-seq="493"]');
+    const before=(await anchor.boundingBox()).y;
+    releasePage();
+    await feed.locator('[data-seq="453"]').waitFor();
+    assert.ok(Math.abs((await anchor.boundingBox()).y-before)<2);
+    for(const seq of [572,612,652]){
+      await edge(true);
+      await feed.locator('[data-seq="'+seq+'"]').waitFor();
+      assert.ok(await feed.locator('article').count()<=120);
+    }
+    assert.equal(pages.length,5);
+    assert.ok(cursor<653);
+    await edge(false);
+    await feed.locator('[data-seq="501"] .am-team-quote').click();
+    await feed.locator('[data-seq="10"].highlight').waitFor();
+    assert.equal(pages.at(-1).seq,10);
+    await chat.getByRole('button',{name:'К последним сообщениям'}).click();
+    await feed.locator('[data-seq="10000"]').waitFor();
+    assert.equal(await feed.locator('article').count(),40);
     assert.deepEqual(errors,[]);
     console.log(engine,'team chat OK');
   }finally{await browser.close();}

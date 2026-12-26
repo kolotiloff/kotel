@@ -330,3 +330,58 @@ func TestTeamChatAudience(t *testing.T) {
 		t.Fatal("old host retained chat")
 	}
 }
+
+func TestTeamChatHistoryWindow(t *testing.T) {
+	s := newService(t, t.TempDir())
+	if err := s.Enable(ScopeLocal, freePort(t)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.EnrollTeam(ctx(t), "", "Studio", ""); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := s.broker.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	var self, scope string
+	call := func(q ChatRequest) *ChatView {
+		t.Helper()
+		q.Scope, q.Self, q.Room = scope, self, "all"
+		v, err := exchangeChat(tx, "network", "device", q, 1000)
+		if err != nil || v.State == "rejected" || len(v.Posts) > 40 {
+			t.Fatal(q.Action, err)
+		}
+		return v
+	}
+	scope = call(ChatRequest{Action: "state"}).Scope
+	self = call(ChatRequest{Action: "enroll", Name: "Me"}).Self
+	// Interleave rooms so page boundaries cannot rely on consecutive IDs.
+	_, err = tx.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<4000)
+	INSERT INTO chat_posts(seq,room,author,name,op,audience,text,at)
+	SELECT i,CASE i%2 WHEN 0 THEN 'all' ELSE 'other' END,CASE WHEN i=2002 THEN ? ELSE 'peer' END,'Peer',i,'all','Post',i FROM n`, self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ack := call(ChatRequest{Action: "read", Read: 2000}); len(ack.Posts) != 0 || ack.Rooms[0].Read != 2000 {
+		t.Fatal("read acknowledgment fetched a page or lost its cursor")
+	}
+	open := call(ChatRequest{Action: "history", FromUnread: true})
+	if open.FirstUnread != 2004 || !open.More || !open.Newer || len(open.Posts) != 40 || open.Posts[8].Seq != 2004 {
+		t.Fatal("wrong unread window")
+	}
+	earlier := call(ChatRequest{Action: "history", Before: open.Posts[0].Seq})
+	later := call(ChatRequest{Action: "history", After: open.Posts[39].Seq})
+	if earlier.Posts[39].Seq != open.Posts[0].Seq-2 || later.Posts[0].Seq != open.Posts[39].Seq+2 || !later.Newer {
+		t.Fatal("gap at page edge")
+	}
+	jump := call(ChatRequest{Action: "history", Seq: 6})
+	if jump.More || !jump.Newer || jump.Posts[2].Seq != 6 {
+		t.Fatal("jump to quote")
+	}
+	call(ChatRequest{Action: "read", Read: 4000})
+	tail := call(ChatRequest{Action: "history", FromUnread: true})
+	if tail.FirstUnread != 0 || !tail.More || tail.Newer || tail.Posts[39].Seq != 4000 {
+		t.Fatal("missing latest page")
+	}
+}

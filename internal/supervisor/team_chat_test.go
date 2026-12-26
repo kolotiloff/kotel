@@ -421,6 +421,8 @@ func TestTeamChatProjectCoordinators(t *testing.T) {
 	if v, e := a.server.TeamChat(ctx, other); e != nil || v.Problem != "reply" {
 		t.Fatal("cross-room reference")
 	}
+	beforeSwitch := human(a, general).Rooms[1].Board.Unread
+	discussionSize := len(human(a, broker.ChatRequest{Action: "history", Room: id}).Posts)
 	post.Op = strings.Repeat("e", 32)
 	check(queue(post))
 	// Switch sessions without opening either window. Preserve the address,
@@ -441,6 +443,26 @@ func TestTeamChatProjectCoordinators(t *testing.T) {
 	check(e)
 	if stale.State != "rejected" {
 		t.Fatal("old verifier retained access")
+	}
+	changeView := human(a, broker.ChatRequest{Action: "history", Room: board})
+	if len(changeView.Posts) != len(shared)+1 || changeView.Rooms[1].Board.Unread != beforeSwitch {
+		t.Fatal("missing or counted coordinator change")
+	}
+	change := changeView.Posts[len(shared)]
+	if change.Author != "system:coordinator_changed" || change.Name != "South" || change.At != changeView.Rooms[1].Board.ChangedAt[dest] {
+		t.Fatal("incorrect coordinator change")
+	}
+	again := human(b, broker.ChatRequest{Action: "history", Room: board})
+	if len(again.Posts) != len(changeView.Posts) || again.Posts[len(shared)].Seq != change.Seq || len(human(a, broker.ChatRequest{Action: "history", Room: id}).Posts) != discussionSize {
+		t.Fatal("change duplicated or visible in another room")
+	}
+	if len(agent(a, history, true)["messages"].([]broker.ChatPost)) != len(shared) || agent(a, status, true)["latest"] != int64(0) {
+		t.Fatal("coordinator received a system notice")
+	}
+	replyNotice := post
+	replyNotice.Action, replyNotice.ReplyTo = "send", change.Seq
+	if v, err := a.server.TeamChat(ctx, replyNotice); err != nil || v.Problem != "reply" {
+		t.Fatal("accepted a reply to a system notice")
 	}
 	if a.flushTeamChat(ctx) {
 		t.Fatal("delivery delayed")
@@ -478,7 +500,7 @@ func TestTeamChatProjectCoordinators(t *testing.T) {
 	human(b, broker.ChatRequest{Action: "accept", Room: id})
 	agent(b, inbox, false)
 	mapped := human(b, broker.ChatRequest{Action: "map_project", Room: id, Op: southKey})
-	if !mapped.Rooms[1].Board.Bound || agent(b, inbox, true)["unread"] != 0 {
+	if !mapped.Rooms[1].Board.Bound || agent(b, inbox, true)["unread"] != 0 || len(human(b, broker.ChatRequest{Action: "history", Room: board}).Posts) != 0 {
 		t.Fatal("rejoin exposed an earlier membership")
 	}
 	check(b.store.RemoveProject("Game"))

@@ -2836,3 +2836,11 @@ Select a registered coordinator by stable room identity. Keep messages visible t
 ## D-641 — Follow the current coordinator of each mapped project (T-555)
 
 Use the local project key and current coordinator claim. Remove manual session controls. Offer one local project choice on invitation where the association is unknown. A team member can join without a project. Preserve the address, read cursor and mentions across replacement, rotate access and show the last change time. Flag earlier posts for context checks. Idle addresses accept questions without starting models. See [project conversations](TEAM_CHAT.md#project-coordinator-conversations).
+
+## D-642 — Put coordinator changes in the room timeline (T-555)
+
+Show a quiet, time-stamped entry in the shared coordinator room on replacement. Record the network label at the time of the change. Exclude these entries from replies, counters and coordinator tools. Use the existing history and membership rules. Keep roster rows equally high with the You label and offline status on the name line. See [team chat](TEAM_CHAT.md).
+
+## D-643 — Bound desktop chat history and open at the first unread post (T-555)
+
+Use indexed room cursors and a 40-entry page. Keep up to three pages on screen. Seek quotes directly, retain the reading position on adjacent loads and use the archive activity indicator. A scroll gesture or explicit control can request another page. Poll for counters while the reader is in older history. A read receipt should not download the newest page.

@@ -45,7 +45,14 @@
 #am-concept .am-team-roster{position:absolute;inset:0;overflow:auto;overflow-wrap:anywhere}
 #am-concept .am-team-roster > *+*{margin-block-start:var(--am-gap-content)}
 #am-concept .am-team-roster > p:not(:first-child){border-top:1px solid var(--am-line);padding-block-start:var(--am-gap-section)}
-#am-concept .am-team-person{min-height:var(--am-control-compact);gap:var(--am-gap-content)}
+#am-concept .am-team-person{height:var(--am-control-compact);gap:var(--am-gap-content);white-space:nowrap}
+#am-concept .am-team-person > div{display:flex;align-items:center;gap:var(--am-gap-control)}
+#am-concept .am-team-person-name{overflow:hidden;text-overflow:ellipsis}
+#am-concept .am-team-person > button,#am-concept .am-team-person .am-small{flex:none}
+#am-concept .am-team-self{
+  flex:none;padding-inline:var(--am-space-2);border-radius:var(--am-radius-m);font-size:var(--am-text-xs);line-height:1.55;
+  font-weight:600;background:color-mix(in srgb,var(--am-check) 15%,var(--am-panel));color:var(--am-check)
+}
 #am-concept .am-team-roster .am-team-avatar{
   flex:none;display:grid;place-items:center;align-self:start;width:var(--am-control-compact);height:var(--am-control-compact);
   border-radius:50%;font-weight:500;font-size:var(--am-text-s);background:color-mix(in srgb,var(--am-good) 14%,var(--am-panel));color:var(--am-good)
@@ -55,6 +62,10 @@
 }
 #am-concept .am-team-feed{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;border-top:1px solid var(--am-line);padding-block:var(--am-gap-content)}
 #am-concept .am-team-feed > *+*{margin-block-start:var(--am-gap-content)}
+#am-concept .am-team-page{display:grid;place-items:center}
+#am-concept .am-team-page > *{grid-area:1/1}
+#am-concept .am-team-page button:disabled{visibility:hidden}
+#am-concept .am-team-jump{align-self:center;flex:none}
 #am-concept .am-team-feed article{
   overflow-wrap:anywhere;white-space:pre-wrap;border:1px solid var(--am-line);border-radius:var(--am-radius-l);
   width:fit-content;max-width:90%;padding:var(--am-space-3);background:var(--am-panel)
@@ -65,7 +76,9 @@
   color:light-dark(var(--am-text),white);
   border-color:color-mix(in srgb,var(--am-check) 24%,var(--am-line))
 }
-#am-concept .am-team-day{text-align:center;font-size:var(--am-text-xs)}
+#am-concept .am-team-day,#am-concept .am-team-change{text-align:center;font-size:var(--am-text-xs)}
+#am-concept .am-team-change{overflow-wrap:anywhere;text-wrap:balance}
+#am-concept .am-team-change time{margin-inline-start:var(--am-gap-control);font-variant-numeric:tabular-nums;white-space:nowrap}
 #am-concept .am-team-feed .am-meta-author{margin-block-end:var(--am-space-1);color:var(--am-muted)}
 #am-concept .am-team-feed .am-message-content{position:relative}
 /* Reserve the last line's time and receipt width, including in fit-content bubbles. */

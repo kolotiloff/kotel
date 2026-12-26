@@ -29,6 +29,12 @@ Integration on `integration/t-555-chat-and-fixes` includes [human chat](T-549-te
 
 - Chromium and WebKit fixtures passed the invitation project choice, offline mention selection and roster checks. The sixth isolated macOS preview passed native WebKit startup. Its two test networks exercised a scripted change, the roster timestamp, public directed pictures, linked quotes and history after restart.
 
+## Room notices and large histories (D-642, D-643)
+
+- The two test networks saw one time-stamped replacement in Coordinators. The notice survived restart. Verified independent unread counts, no agent signal, no replies to notices, and no earlier notice on rejoining. The four preview roster rows measured 28 CSS pixels each with an inline You label.
+- An indexed test interleaves 4,000 records in two rooms. It checks the unread boundary, earlier and later pages, a direct quote jump, a read acknowledgment without posts and opening a fully read room.
+- Browser fixtures exercise a 10,000-entry conversation, the archive loading indicator, reading position after prepending, eviction past 120 entries, a distant quote and the jump to the last 40 posts. The seventh preview opened the Site conversation at post 9,881 of 10,000, loaded 40 earlier posts and jumped to the last 40. The preview uses fictional data only.
+
 ## Open acceptance
 
 Await owner review and hosted checks before release. Live provider recognition of project images and active coordinator behavior on independent computers need separately authorized idle test sessions. Important notices, explicit acknowledgments and wake from an idle provider are separate follow-ups. No file locking.
