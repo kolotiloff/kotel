@@ -4,7 +4,7 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
-**T-551 WIP · [#441](https://github.com/kolotiloff/kotel/pull/441).** Includes the changes in [#443](https://github.com/kolotiloff/kotel/pull/443) plus owner-assisted sign-in. Release only #443 for T-552. Do not deploy sign-in to working computers. The [T-551 report](reports/T-550-reliability.md#remote-installation-and-approval) covers the verification still needed.
+**T-551 WIP · [#441](https://github.com/kolotiloff/kotel/pull/441).** Includes the changes in [#443](https://github.com/kolotiloff/kotel/pull/443) plus owner-assisted sign-in. T-552 merged at `def8a05f`. The [release workflow](https://github.com/kolotiloff/kotel/actions/runs/51824480695) excludes T-551 and T-549. Do not deploy sign-in to working computers. The [T-551 report](reports/T-550-reliability.md#remote-installation-and-approval) covers the verification still needed.
 
 **T-552 · Urgent Antigravity candidate.** Test `fix/t-552-antigravity-hotfix` from `3c11f53a` with the T-550 reliability changes. See [evidence](reports/T-550-reliability.md) and D-630. Keep #441 sign-in and #442 chat outside the candidate. Verify hosted checks and the signed update channel before declaring a release. The owner deferred installation and live tests on busy computers.
 

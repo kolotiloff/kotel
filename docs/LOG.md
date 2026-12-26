@@ -4,7 +4,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-12-25 — T-551 — Sign-in remains separate
 
-Codex carried the fixes from [#443](https://github.com/kolotiloff/kotel/pull/443) into [#441](https://github.com/kolotiloff/kotel/pull/441). Keep sign-in in draft until separate owner authorization for live verification.
+Codex carried the fixes from [#443](https://github.com/kolotiloff/kotel/pull/443) into [#441](https://github.com/kolotiloff/kotel/pull/441). Merged the T-552 baseline into this draft, including the final transfer fixture. Keep sign-in in draft until separate owner authorization for live verification.
 
 ## 2026-12-25 — T-552 — Urgent Antigravity update
 
