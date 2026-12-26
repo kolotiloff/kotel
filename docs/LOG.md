@@ -4,7 +4,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-12-26 — T-555 — Pictures in conversations
 
-Codex added picture drafts, room-scoped storage, gateway transfer and coordinator image retrieval to [#445](https://github.com/kolotiloff/kotel/pull/445). The coordinator tool contract now checks the new tool and its image action. See D-638 and [checks](reports/T-555-project-coordination.md).
+Codex added picture drafts, room-scoped storage, gateway transfer and coordinator image retrieval to [#445](https://github.com/kolotiloff/kotel/pull/445). D-639 adds a display label for human participants in Coordinators. The coordinator tool contract now checks the new tool and its image action. See D-638 and [checks](reports/T-555-project-coordination.md).
 
 ## 2026-12-26 — T-555 — Coordinate across networks
 

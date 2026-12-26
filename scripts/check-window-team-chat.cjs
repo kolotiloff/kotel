@@ -26,7 +26,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
           rooms:[{id:'all',unread:0,people:['a','b'],audience:'everyone'},
             {id:'studio',name:'Работа',unread:unread?latest.seq-read:0,latest:unread?latest:null,people:['a','b'],audience:'project',
              board:{id:'c:studio',name:'Работа',bound:true,people:['a','b','c:b'],unread:0,audience:'board'}},...extra],
-          room:data.room,outbox:sent.filter(q=>q.room===data.room).map(request=>({request})),posts:data.room==='c:studio'?[{author:'c:b',text:'Займусь настройками',seq:8,at:1700000000}]:data.room==='studio'?(latest.seq===2?[{...latest,seq:1,author:'a',text:'Ок',readBy:readers},latest]:[latest]):[]}});
+          room:data.room,outbox:sent.filter(q=>q.room===data.room).map(request=>({request})),posts:data.room==='c:studio'?[{author:'b',text:'Как идёт сборка?',seq:7,at:1700000000},{author:'c:b',text:'Займусь настройками',seq:8,at:1700000000}]:data.room==='studio'?(latest.seq===2?[{...latest,seq:1,author:'a',text:'Ок',readBy:readers},latest]:[latest]):[]}});
       }
       if(p.startsWith('/api/'))return send({
         '/api/window':{project:'',projects:[],agents:[],tasks:[],shared:[],tasks_enabled:true},
@@ -69,6 +69,11 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await input.fill('Проверю и напишу сюда.');
     await chat.getByRole('tab',{name:'Координаторы',exact:true}).click();
     await chat.locator('.am-coordinator-post').getByText('Координатор сети «Анна»').waitFor();
+    await chat.locator('.am-team-feed').getByText('Администратор сети «Анна»',{exact:true}).waitFor();
+    await chat.locator('#team-chat-members').click();
+    await roster.getByText('Администратор сети «Алексей»',{exact:true}).waitFor();
+    await roster.getByText('Координатор сети «Анна»',{exact:true}).waitFor();
+    await page.keyboard.press('Escape');
     assert.equal(await input.inputValue(),'');
     await input.fill('Кто берёт меню?');
     await chat.getByRole('tab',{name:'Обсуждение',exact:true}).click();

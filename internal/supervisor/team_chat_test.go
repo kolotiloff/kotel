@@ -320,6 +320,12 @@ func TestTeamChatProjectCoordinators(t *testing.T) {
 		latest := human(b, broker.ChatRequest{Action: "history", Room: room}).Posts
 		fetch = core.CoordinationRequest{Action: "images", Seq: latest[len(latest)-1].Seq}
 		out := agent(b, fetch, room == board)
+		if room == board {
+			received := agent(b, inbox, true)["messages"].([]broker.ChatPost)
+			if len(received) != 1 || received[0].Name != "Администратор сети «North»" || received[0].ImageCount != 1 {
+				t.Fatal("missing human network label or picture count")
+			}
+		}
 		if room == board && !broker.EqualChatImages(out["images"].([]broker.ChatImage), images) {
 			t.Fatal("coordinator pictures")
 		}

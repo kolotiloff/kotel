@@ -56,6 +56,7 @@ window.kotelSettingsReady=(async()=>{
   'Чаты проекта':'Project chats',
   'Обсуждение':'Discussion',
   'Координаторы':'Coordinators',
+  'Администратор сети «{name}»':'Administrator of network “{name}”',
   'Координатор сети «{name}»':'Coordinator of network “{name}”',
   'Отключить координатора':'Disconnect coordinator',
   'Мой координатор':'My coordinator',

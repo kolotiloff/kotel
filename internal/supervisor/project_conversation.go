@@ -137,5 +137,16 @@ func (s *Supervisor) ProjectConversation(ctx context.Context, project, session s
 		}
 		return map[string]any{"unread": room.Unread, "latest": seq}, nil
 	}
+	// Only the coordinator room uses role labels. They grant no authority.
+	for i, p := range v.People {
+		if !strings.HasPrefix(p.ID, "c:") {
+			v.People[i].Name = "Администратор сети «" + p.Name + "»"
+		}
+	}
+	for i, p := range v.Posts {
+		if !strings.HasPrefix(p.Author, "c:") {
+			v.Posts[i].Name = "Администратор сети «" + p.Name + "»"
+		}
+	}
 	return map[string]any{"self": v.Self, "people": v.People, "audience": room.Audience, "unread": room.Unread, "through": room.Read, "messages": v.Posts, "more": v.More}, nil
 }

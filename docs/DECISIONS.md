@@ -2824,3 +2824,7 @@ The owner wants autonomous conversations across team networks without file reser
 ## D-638 — Share bounded pictures in the existing conversation (T-555)
 
 Use the task attachment controls, size budget and viewer in all three chat surfaces. Preserve the room and audience of each draft. Store pictures with the post transaction, return counts in history and check room membership and the join cursor again when fetching bytes. Coordinators request pictures only from their bound room. Transfer picture history in bounded pages to a capable gateway. See [team chat](TEAM_CHAT.md).
+
+## D-639 — Distinguish people and agents in Coordinators (T-555)
+
+The owner chose “Administrator of network” for each human participant in this conversation. Use “Coordinator of network” for an agent. The labels convey no additional authority, identity proof or permissions. Keep the network name alone in Team and Discussion.

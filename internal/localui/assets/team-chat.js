@@ -152,7 +152,7 @@ window.initTeamChat=function({composerAttachmentCard,composerAttachmentBytes,$,r
       const key='team-chat-'+view.scope+'-'+p.seq;
       clearNotice(r.id);noticeKeys.set(r.id,key);
       const context=view.scope,self=view.self;
-      addNotice(key,'info',(person(p.author)||p.name)+' ('+roomName(r)+(r.parent?', '+tr('Координаторы'):'')+')',pref('preview')?(p.text||tr('Картинка')).slice(0,160):tr('Новое сообщение'),
+      addNotice(key,'info',sender(p.author,r,p.name)+' ('+roomName(r)+(r.parent?', '+tr('Координаторы'):'')+')',pref('preview')?(p.text||tr('Картинка')).slice(0,160):tr('Новое сообщение'),
         {label:tr('Открыть'),temporary:true,openBody:true,run:()=>{
           if(view?.scope===context&&view?.self===self)open(r.id,p.seq);
         }},'chat-'+r.id);
@@ -389,10 +389,15 @@ window.initTeamChat=function({composerAttachmentCard,composerAttachmentBytes,$,r
   function person(id){
     if(id.startsWith('c:')){
       const name=person(id.slice(2));
-      return name?tr('Координатор сети «{name}»').replace('{name}',name):'';
+      return name?tr('Координатор сети «{name}»').replace('{name}',()=>name):'';
     }
     const p=view.people.find(v=>v.id===id);
     return p?p.name+(view.people.some(v=>v.id!==id&&v.name===p.name)?' ('+id.slice(0,6)+')':''):'';
+  }
+  function sender(id,r,fallback){
+    const name=person(id)||fallback;
+    if(!r?.parent||id.startsWith('c:'))return name;
+    return tr('Администратор сети «{name}»').replace('{name}',()=>name);
   }
   function roomLabel(r){
     return r.id==='all'?tr('Общий чат'):tr('Проект «{name}»').replace('{name}',roomName(r));
@@ -430,10 +435,10 @@ window.initTeamChat=function({composerAttachmentCard,composerAttachmentBytes,$,r
     for(const id of r.people){
       const row=el('div',undefined,'am-team-row');
       row.classList.add('am-team-person');
-      const name=person(id),info=el('div');
+      const name=sender(id,r),info=el('div');
       info.append(el('span',name));
       if(id===view.self)info.append(hint(tr('Вы')));
-      row.append(avatar(id,name),info);
+      row.append(avatar(id,person(id)),info);
       if(r.invitedByMe?.includes(id))row.append(button(tr('Исключить'),()=>confirmRemove({action:'exclude',room,target:id},person(id))));
       roster.append(row);
     }
@@ -625,7 +630,7 @@ window.initTeamChat=function({composerAttachmentCard,composerAttachmentBytes,$,r
       const mine=p.author===view.self,article=el('article');
       article.dataset.seq=p.seq;article.classList.toggle('mine',mine);
       if(p.author.startsWith('c:'))article.classList.add('am-coordinator-post');
-      if(!mine)article.append(el('div',person(p.author)||p.name,'am-meta-author'));
+      if(!mine)article.append(el('div',sender(p.author,current(),p.name),'am-meta-author'));
       const stamp=el('time',time.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}));
       stamp.dateTime=time.toISOString();stamp.title=time.toLocaleString();
       const status=el('span',undefined,'am-team-stamp am-message-time');
