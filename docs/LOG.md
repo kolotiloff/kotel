@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-25 — T-526 and T-540 — Restore planning and release evidence
+
+Codex restored the [deferred Muse checklist](ROADMAP.md#deferred-local-engine-evaluation-t-526) and 1.0.46 publication evidence from [#416](https://github.com/kolotiloff/kotel/pull/416) and the [1.0.49 report](reports/2026-12-23-t540-release.md) from [#429](https://github.com/kolotiloff/kotel/pull/429). Both release revisions match their tags. The report matches the original file. All five update ZIP and five direct download digests matched GitHub release metadata. Stage 2 stays next. No installation or release.
+
 ## 2026-12-25 — T-549 — Team chat and project coordinators
 
 Codex added [stage 11](ROADMAP.md#11-team-chat-and-project-coordinators) and a [walkthrough and acceptance plan](TEAM_CHAT.md) on `docs/t-549-team-chat` from `62c252cd`. The current priority remains stage 2. All 31 added local links, the five matching checklists and `bash scripts/check.sh` on macOS arm64 passed. Chat implementation and live checks are pending. No runtime or release change.
@@ -51,6 +55,10 @@ Codex wired transfer state into paired computer status, added transfer to the lo
 ## 2026-12-23 — T-541 — Antigravity 1.6.3
 
 Codex added the installed CLI version to the personal paired route and carried forward embedded server isolation. The installed binary advertises the required flag. The paired fixture checks it and exercises project tools and final delivery.
+
+## 2026-12-23 — T-540 — Kotel 1.0.49
+
+Codex merged #428 on owner approval and released build 350 from `0bb95cc8b0273a2cf3884364c0c106862bd462d6`. [Release Kotel](https://github.com/kolotiloff/kotel/actions/runs/51157921839) tested upgrades from 1.0.48 on all five targets. See the [release record](reports/2026-12-23-t540-release.md) for the public channel, hashes and remaining device checks.
 
 ## 2026-12-22 — T-461, T-519 and T-537–539 — Integration (in progress)
 
@@ -271,6 +279,10 @@ Codex published [#417](https://github.com/kolotiloff/kotel/pull/417) after all t
 ## 2026-12-19 — T-527 — Paired Codex delivery
 
 Codex reproduced a pre-delivery disconnect in a local transport test and extended the existing single reconnect to native turns and buffered replies. The Mac candidate passed both physical directions and a two-read task with a Windows peer on 1.0.46. During release preparation Codex reproduced and fixed the early-result conflict in [#417](https://github.com/kolotiloff/kotel/pull/417). See [verification and limits](reports/2026-12-19-t527-native-response.md).
+
+## 2026-12-19 — T-525 — Kotel 1.0.46, build 347
+
+Codex merged [#415](https://github.com/kolotiloff/kotel/pull/415) at `7fa3c830` after the WebKit checks passed locally and on the hosted rerun. The [release workflow](https://github.com/kolotiloff/kotel/actions/runs/50493364065) verified signed upgrades on all five targets and published [1.0.46](https://github.com/kolotiloff/kotel/releases/tag/v1.0.46). See [T-527](reports/2026-12-19-t527-native-response.md) for subsequent physical Codex results.
 
 ## 2026-12-19 — T-525 — Paired agent audit and download feedback
 
