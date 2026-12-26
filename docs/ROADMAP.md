@@ -317,7 +317,7 @@ Open checks | exact next action, required hardware or permission
 
 **Start here.** Follow the [release pause walkthrough](TEAM_CHAT.md#a-release-pause-from-start-to-finish) and [acceptance matrix](TEAM_CHAT.md#delivery-sequence-and-acceptance). The goal is for a person to reach every coordinator in one project and see individual confirmations while other projects remain unaffected. See [current evidence and remaining checks](reports/T-549-team-chat.md).
 
-- [x] **11.1 prototype** Bind approved devices to people. Test audience isolation, revocation, durable history, offline sends, read counts, a resizable panel and clickable notifications.
+- [x] **11.1 prototype** Join through team membership and explicitly bind additional devices. Verify sender read receipts. Test audience isolation, revocation, durable history, offline sends, read counts, a resizable panel and clickable notifications.
 - [ ] **11.1 acceptance** Verify the integrated flow in separate desktop windows, including mixed versions, a full queue, device revocation during an outage and continued task operation.
 - [ ] **11.2** Add project and direct conversations, mentions, project following and pinning, floating and detached windows. Preserve drafts and isolate notifications.
 - [ ] **11.3** Let people and coordinators write in the same project room. Add targeted delivery, important notices, individual receipts, coordinator replacement and a pending inbox for clients without background delivery.

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-25 — T-549 — Peer membership and receipts
+
+Codex removed the administrator role and added sender-side receipts on [#442](https://github.com/kolotiloff/kotel/pull/442). See [the two-window checks](reports/T-549-team-chat.md#gateway-membership-and-read-status) and D-632.
+
 ## 2026-12-25 — T-549 — Chat participants and message times
 
 Codex updated [#442](https://github.com/kolotiloff/kotel/pull/442) with a separate participant view, an explicit team heading, right-aligned times and message initials. Checked light and dark themes. Messages stay unread while viewing people. Kept T-552 independent and reused its stall fixture correction.

@@ -4,6 +4,8 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
+**T-549 WIP · D-632.** Members join through the gateway without a chat administrator. Personal device linking requires confirmation. Outgoing posts show a clock, one check or two checks. See [the verification report](reports/T-549-team-chat.md). The T-552 release excludes this work.
+
 **T-549 desktop follow-up.** The header distinguishes the team from the project. Its people button opens a separate roster. Do not mark messages read there. Back and Escape restore the conversation. [#443](https://github.com/kolotiloff/kotel/pull/443) remains the urgent release path. See D-631.
 
 **25 December 2026 · [T-549](TEAM_CHAT.md) WIP on `feat/t-549-team-chat` from `3c11f53a`.** The owner paused live sign-in and updates on working computers during [#441](https://github.com/kolotiloff/kotel/pull/441). T-552 isolates the urgent reliability update from this branch. The chat icon opens the newest unread room, including when banners are off. The requested independent stage 11.1 now has human enrollment, invite-only project rooms and a desktop panel with clickable notifications. See [test boundaries](reports/T-549-team-chat.md) and D-628. Two independent browser windows passed the integrated loopback checks in both engines. Check [#442](https://github.com/kolotiloff/kotel/pull/442) after the transfer phase correction, then verify older peers and distinct native desktops when available. Coordinator messages remain in 11.3. Reconcile these working documents with #441 before integration.

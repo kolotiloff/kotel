@@ -27,7 +27,8 @@ window.initTeamChat=function({$,root,el,tr,iconButton,sections,views,show,recall
   const drawer=el('aside',undefined,'am-team-chat');
   drawer.id='team-chat';drawer.hidden=true;drawer.setAttribute('aria-label',label);
   const head=el('header'),title=el('h3',label);
-  const settings=iconButton(tr('Настройки чата'),['M4 7h6m4 0h6M4 17h10m4 0h2M10 4v6M16 14v6'],false,()=>show('teamchat'));
+  const settings=iconButton(tr('Настройки чата'),[],false,()=>show('teamchat'));
+  settings.replaceChildren($('settings-open').querySelector('svg').cloneNode(true));
   const dismiss=iconButton(tr('Закрыть'),['M6 6l12 12M18 6 6 18'],false,close);
   const members=iconButton(tr('Участники'),['M15 20v-1a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v1','M12 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0','M16 4a3.5 3.5 0 0 1 0 6.5M18 14a5 5 0 0 1 4 5v1'],false,()=>showMembers(true));
   members.id='team-chat-members';members.hidden=true;
@@ -220,10 +221,8 @@ window.initTeamChat=function({$,root,el,tr,iconButton,sections,views,show,recall
     a.classList.toggle('mine',id===view.self);
     return a;
   }
-  const claim=()=>button(tr('Стать администратором чата'),()=>act({action:'claim'}));
   function renderRoster(){
     const r=current();
-    const isAdmin=view.self===view.admin;
     const pending=view.devices?.filter(d=>!d.person).length||0;
     if(!r){showMembers(false,false);roster.replaceChildren();return;}
     count.textContent=r.people.length;requests.hidden=!pending;requests.textContent='+'+pending;
@@ -235,15 +234,12 @@ window.initTeamChat=function({$,root,el,tr,iconButton,sections,views,show,recall
       row.classList.add('am-team-person');
       const name=person(id),info=el('div');
       info.append(el('span',name));
-      if(id===view.admin)info.append(hint(tr('Администратор')));
-      else if(id===view.self)info.append(hint(tr('Вы')));
+      if(id===view.self)info.append(hint(tr('Вы')));
       row.append(avatar(id,name),info);
-      if(isAdmin&&room!=='all'&&id!==view.self)row.append(button(tr('Исключить'),()=>confirmRemove({action:'exclude',room,target:id},person(id))));
+      if(r.invitedByMe?.includes(id))row.append(button(tr('Исключить'),()=>confirmRemove({action:'exclude',room,target:id},person(id))));
       roster.append(row);
     }
-    if(view.canClaim)roster.append(claim());
-    if(!isAdmin)return;
-    roster.append(hint(tr('Устройства команды')));
+    if(view.devices?.length)roster.append(hint(tr('Мои устройства')));
     for(const d of view.devices||[]){
       const row=el('div',undefined,'am-team-device');
       const code=d.id.slice(0,8);
@@ -251,18 +247,18 @@ window.initTeamChat=function({$,root,el,tr,iconButton,sections,views,show,recall
       device.append(el('span',d.person?person(d.person):d.name),hint(code));
       row.append(device);
       if(!d.person){
-        const select=el('select');select.setAttribute('aria-label',tr('Владелец устройства'));
-        select.add(new Option(tr('Новый участник'),''));
-        for(const p of view.people)select.add(new Option(person(p.id),p.id));
-        row.append(select,button(tr('Принять'),()=>{
-          const name=select.value?person(select.value):d.name,link=select.value;
-          askConfirm(tr('Подключить устройство?'),name+' ('+code+')'+'\n'+tr('Сверьте код с владельцем. Связанное устройство получит историю этого участника.'),tr('Принять'),()=>act({action:'approve',target:d.id,link}));
+        row.append(button(tr('Принять'),()=>{
+          askConfirm(tr('Подключить устройство?'),d.name+' ('+code+')\n'+tr('Сверьте код на втором устройстве. После подключения ему будет доступна ваша переписка.'),tr('Принять'),()=>act({action:'approve',target:d.id,link:view.self}));
         }));
       }
       if(d.id!==view.device)row.append(button(d.person?tr('Отключить'):tr('Отклонить'),()=>confirmRemove({action:'remove',target:d.id},d.name+' ('+code+')')));
       roster.append(row);
     }
-    const form=el('form',undefined,'am-team-project');
+    if(view.people.length<2)return;
+    const start=button(tr('Создать чат проекта'),()=>{
+      start.hidden=true;form.hidden=false;name.focus();
+    });
+    const form=el('form',undefined,'am-team-project');form.hidden=true;
     const name=el('input');name.placeholder=tr('Название проекта');name.required=true;
     name.setAttribute('aria-label',name.placeholder);form.append(name);
     for(const p of view.people.filter(p=>p.id!==view.self)){
@@ -276,26 +272,26 @@ window.initTeamChat=function({$,root,el,tr,iconButton,sections,views,show,recall
       if(!people.length){message(tr('Выберите участников'));return;}
       act({action:'project',name:name.value.trim(),people});
     };
-    roster.append(form);
+    roster.append(start,form);
   }
   function confirmRemove(q,name){
     askConfirm(tr('Закрыть доступ к чату?'),name,tr('Подтвердить'),()=>act(q));
   }
   function render(){
     showMembers(!roster.hidden&&view.state==='active',false);
-    const next=JSON.stringify([view.state,view.device,view.self,view.admin,view.canClaim,view.people,view.devices,view.rooms?.map(r=>[r.id,r.name,r.audience,r.invited]),room]);
+    const next=JSON.stringify([view.state,view.device,view.self,view.people,view.devices,view.rooms?.map(r=>[r.id,r.name,r.audience,r.invited]),room]);
     if(signature!==next){
       signature=next;
       if(view.state!=='active'){
         composer.hidden=roster.hidden=rooms.hidden=true;
         feed.replaceChildren();
-        if(view.canClaim)feed.append(claim());
-        else if(view.state==='pending')feed.append(hint(tr('Заявка отправлена. Передайте администратору код устройства.')),el('strong',view.device.slice(0,8)));
-        else if(['join','start'].includes(view.state)){
+        if(view.state==='pending')feed.append(hint(tr('Сверьте код и подтвердите подключение в списке участников на своём устройстве.')),el('strong',view.device.slice(0,8)),button(tr('Отменить'),()=>act({action:'cancel_link'})));
+        else if(view.state==='join'){
           const name=el('input');name.placeholder=tr('Ваше имя');name.setAttribute('aria-label',name.placeholder);
-          const go=button(view.state==='start'?tr('Создать чат команды'):tr('Запросить доступ'),()=>act({action:'enroll',name:name.value.trim()}),'am-primary');
-          go.disabled=true;name.oninput=()=>{go.disabled=!name.value.trim();};
-          feed.append(hint(view.state==='start'?tr('Вы станете администратором чата.'):tr('Администратор должен подтвердить это устройство.')),name,go);
+          const go=button(tr('Войти в чат'),()=>act({action:'enroll',name:name.value.trim()}),'am-primary');
+          const link=button(tr('Подключить второе устройство'),()=>act({action:'request_link',name:name.value.trim()}));
+          go.disabled=link.disabled=true;name.oninput=()=>{go.disabled=link.disabled=!name.value.trim();};
+          feed.append(hint(tr('Как вас называть в команде?')),name,go,link);
         }else feed.append(hint(view.state==='upgrade'?tr('Обновите сервер сети и шлюз команды.'):tr('Подключите команду в настройках компьютеров.')),button(tr('Компьютеры'),()=>show('server')));
         return;
       }
@@ -334,29 +330,56 @@ window.initTeamChat=function({$,root,el,tr,iconButton,sections,views,show,recall
     rooms.scrollLeft=offset;
     rooms.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
   }
+  function receipt(readBy,pending=false){
+    const status=pending?'sending':readBy?'read':'sent';
+    const text=pending?tr('Отправляется'):readBy?tr('Прочитали — {n}').replace('{n}',readBy):tr('Отправлено');
+    const mark=el('span',undefined,'am-team-receipt');
+    mark.dataset.status=status;mark.title=text;
+    mark.setAttribute('role','img');mark.setAttribute('aria-label',text);
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('viewBox','0 0 20 14');svg.setAttribute('aria-hidden','true');
+    const path=document.createElementNS(svg.namespaceURI,'path');
+    path.setAttribute('d',pending?'M16 7a6 6 0 1 1-12 0 6 6 0 0 1 12 0M10 3.5V7l2 1.5':
+      readBy?'M1 7l4 4 9-9M8.5 9.5l1.5 1.5 9-9':'M4 7l4 4 9-9');
+    svg.append(path);mark.append(svg);return mark;
+  }
   function paint(){
     const out=(view.outbox||[]).filter(x=>!posts.some(p=>p.op===x.request.op&&p.author===view.self));
-    const key=JSON.stringify([posts[0]?.seq,posts.at(-1)?.seq,out,more]);
+    const key=JSON.stringify([posts[0]?.seq,posts.at(-1)?.seq,out,more,posts.map(p=>p.readBy||0),new Date().toDateString()]);
     if(key===scrollSignature&&!focusSeq)return;
     const bottom=!scrollSignature||atBottom();scrollSignature=key;
     feed.replaceChildren();
     if(more)feed.append(button(tr('Ранее'),loadEarlier));
     if(!posts.length&&!out.length)feed.append(hint(tr('Здесь пока нет сообщений')));
+    let day='';
     for(const p of posts){
-      const article=el('article');
-      article.dataset.seq=p.seq;article.classList.toggle('mine',p.author===view.self);
-      const time=new Date(p.at*1000);
-      const author=person(p.author)||p.name;
-      const meta=el('div',undefined,'am-team-meta'),name=el('span',author);
-      const stamp=el('time',time.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false}),'am-small am-muted');
+      const time=new Date(p.at*1000),date=time.toDateString(),now=new Date();
+      if(date!==day){
+        day=date;
+        const options={day:'numeric',month:'long'};
+        if(time.getFullYear()!==now.getFullYear())options.year='numeric';
+        const text=date===now.toDateString()?tr('Сегодня'):time.toLocaleDateString(document.documentElement.lang||undefined,options);
+        feed.append(el('div',text,'am-team-day am-small am-muted'));
+      }
+      const mine=p.author===view.self,article=el('article');
+      article.dataset.seq=p.seq;article.classList.toggle('mine',mine);
+      if(!mine)article.append(el('div',person(p.author)||p.name,'am-team-meta'));
+      const stamp=el('time',time.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}));
       stamp.dateTime=time.toISOString();stamp.title=time.toLocaleString();
-      name.title=author;meta.append(name,stamp);
-      article.append(avatar(p.author,author),meta,el('p',p.text));feed.append(article);
+      const tail=el('span',undefined,'am-team-stamp am-muted');
+      tail.append(stamp);
+      if(mine)tail.append(receipt(p.readBy));
+      const text=el('p',p.text);
+      text.append(tail);article.append(text);feed.append(article);
     }
     for(const x of out){
-      const item=el('article',undefined,'mine');
-      item.append(hint(x.problem?tr('Не отправлено. Проверьте участников.'):tr('В очереди')),el('p',x.request.text));
-      if(x.problem)item.append(button(tr('Убрать'),()=>act({action:'dismiss',op:x.request.op})));
+      const item=el('article',undefined,'mine'),text=el('p',x.request.text);
+      item.append(text);
+      if(x.problem)item.append(hint(tr('Не отправлено. Проверьте участников.')),button(tr('Убрать'),()=>act({action:'dismiss',op:x.request.op})));
+      else{
+        const tail=el('span',undefined,'am-team-stamp am-muted');
+        tail.append(receipt(0,true));text.append(tail);
+      }
       feed.append(item);
     }
     if(focusSeq){

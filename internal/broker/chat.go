@@ -38,6 +38,7 @@ type ChatDevice struct {
 	Network string `json:"network"`
 }
 type ChatPost struct {
+	ReadBy int    `json:"readBy,omitempty"`
 	Seq    int64  `json:"seq"`
 	Room   string `json:"room"`
 	Author string `json:"author"`
@@ -47,14 +48,15 @@ type ChatPost struct {
 	Op     string `json:"op"`
 }
 type ChatRoom struct {
-	ID       string    `json:"id"`
-	Name     string    `json:"name"`
-	People   []string  `json:"people"`
-	Audience string    `json:"audience"`
-	Unread   int       `json:"unread"`
-	Read     int64     `json:"read"`
-	Latest   *ChatPost `json:"latest,omitempty"`
-	Invited  bool      `json:"invited,omitempty"`
+	InvitedByMe []string  `json:"invitedByMe,omitempty"`
+	ID          string    `json:"id"`
+	Name        string    `json:"name"`
+	People      []string  `json:"people"`
+	Audience    string    `json:"audience"`
+	Unread      int       `json:"unread"`
+	Read        int64     `json:"read"`
+	Latest      *ChatPost `json:"latest,omitempty"`
+	Invited     bool      `json:"invited,omitempty"`
 }
 type ChatView struct {
 	Scope    string       `json:"scope"`
@@ -62,8 +64,6 @@ type ChatView struct {
 	State    string       `json:"state"`
 	Device   string       `json:"device,omitempty"`
 	Self     string       `json:"self,omitempty"`
-	Admin    string       `json:"admin,omitempty"`
-	CanClaim bool         `json:"canClaim,omitempty"`
 	People   []ChatPerson `json:"people,omitempty"`
 	Devices  []ChatDevice `json:"devices,omitempty"`
 	Rooms    []ChatRoom   `json:"rooms,omitempty"`
@@ -75,13 +75,15 @@ type ChatView struct {
 }
 
 // Only the small, bounded directory is serialized. History is indexed and paged.
-type chatSeat struct{ Since, Read int64 }
+type chatSeat struct {
+	Since, Read int64
+	InvitedBy   string
+}
 type chatGroup struct {
 	ID, Name string
 	Seats    map[string]chatSeat
 }
 type chatBook struct {
-	Admin   string
 	Devices map[string]ChatDevice
 	People  map[string]string
 	Groups  []chatGroup
@@ -98,9 +100,6 @@ func (b *chatBook) remove(device string) {
 	delete(b.People, id)
 	for _, g := range b.Groups {
 		delete(g.Seats, id)
-	}
-	if b.Admin == id {
-		b.Admin = ""
 	}
 }
 
@@ -172,16 +171,6 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 		return nil, err
 	}
 	d := book.Devices[key]
-	// Only the desktop hosting the gateway can bootstrap administration.
-	var host string
-	if err = tx.QueryRow("SELECT COALESCE((SELECT value FROM meta WHERE key='host_peer_id'),?)", HostPeer).Scan(&host); err != nil {
-		return nil, err
-	}
-	bootstrap := network == conn.ID() && device == hash(host) && book.Admin == ""
-	if bootstrap {
-		v.State = "start"
-		v.CanClaim = d.ID != ""
-	}
 	if d.ID != "" {
 		v.Device = d.ID
 		v.State = "pending"
@@ -202,19 +191,20 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 		book.Groups[0].Seats[id] = chatSeat{Since: last, Read: last}
 		return id, nil
 	}
-	if q.Action == "enroll" {
-		if d.ID != "" || len(book.Devices) >= 128 || !validDeviceName(q.Name) || q.Name != strings.TrimSpace(q.Name) {
+	// The authenticated team route supplies membership. A new display name
+	// never inherits an existing identity, even within the same network.
+	if q.Action == "enroll" || q.Action == "request_link" {
+		if d.ID != "" || q.Link != "" || len(book.Devices) >= 128 || !validDeviceName(q.Name) || q.Name != strings.TrimSpace(q.Name) {
 			return reject("enrollment")
 		}
 		d = ChatDevice{Network: network, Name: q.Name}
 		if d.ID, err = randomHex(16); err != nil {
 			return nil, err
 		}
-		if bootstrap {
+		if q.Action == "enroll" {
 			if d.Person, err = newPerson(d.Name); err != nil {
 				return nil, err
 			}
-			book.Admin = d.Person
 		}
 		book.Devices[key] = d
 		v.Device = d.ID
@@ -223,58 +213,43 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 			return nil, err
 		}
 	}
-	if q.Action == "claim" {
-		if !v.CanClaim {
-			return reject("permission")
-		}
-		if d.Person == "" {
-			if d.Person, err = newPerson(d.Name); err != nil {
-				return nil, err
-			}
-			book.Devices[key] = d
-		}
-		book.Admin = d.Person
-		v.CanClaim = false
-	}
 	if d.Person == "" {
-		if q.Action != "state" && q.Action != "enroll" {
+		if q.Action == "cancel_link" && d.ID != "" {
+			delete(book.Devices, key)
+			v.State, v.Device = "join", ""
+			return v, saveTeamValue(tx, "chat_book", book)
+		}
+		if q.Action != "state" && q.Action != "request_link" {
 			return reject("membership")
 		}
 		return v, nil
 	}
 	v.State = "active"
 	v.Self = d.Person
-	v.Admin = book.Admin
-	admin := d.Person == book.Admin
-	changed := q.Action == "claim"
+	changed := false
 	switch q.Action {
-	case "state", "enroll", "claim", "history", "read", "send", "lookup":
+	case "state", "enroll", "history", "read", "send", "lookup":
 	case "approve", "remove":
-		if !admin {
-			return reject("permission")
-		}
 		found := false
 		for k, target := range book.Devices {
 			if target.ID != q.Target {
 				continue
 			}
+			// A member can link only their own profile and only from a device
+			// on that personal network. Never administer a teammate's profile.
+			if target.Network != network || (target.Person != "" && target.Person != d.Person) || (target.Person == "" && target.Name != book.People[d.Person]) {
+				return reject("permission")
+			}
 			if q.Action == "remove" {
+				book.remove(k)
 				if k == key {
+					return &ChatView{Scope: key, Team: conn.Name, State: "join"}, saveTeamValue(tx, "chat_book", book)
+				}
+			} else {
+				if target.Person != "" || q.Link != d.Person {
 					return reject("permission")
 				}
-				book.remove(k)
-			} else {
-				if target.Person != "" {
-					return reject("membership")
-				}
-				if q.Link != "" {
-					if book.People[q.Link] == "" {
-						return reject("membership")
-					}
-					target.Person = q.Link
-				} else if target.Person, err = newPerson(target.Name); err != nil {
-					return nil, err
-				}
+				target.Person = d.Person
 				book.Devices[k] = target
 			}
 			found = true
@@ -285,7 +260,7 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 		}
 		changed = true
 	case "project":
-		if !admin || len(book.Groups) >= 32 || !validDeviceName(q.Name) || len(q.People) == 0 || len(q.People) > 128 {
+		if len(book.Groups) >= 32 || !validDeviceName(q.Name) || len(q.People) == 0 || len(q.People) > 128 {
 			return reject("permission")
 		}
 		id, e := randomHex(16)
@@ -297,7 +272,7 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 			if book.People[id] == "" {
 				return reject("membership")
 			}
-			g.Seats[id] = chatSeat{Since: -1}
+			g.Seats[id] = chatSeat{Since: -1, InvitedBy: d.Person}
 		}
 		g.Seats[d.Person] = chatSeat{Since: last, Read: last}
 		book.Groups = append(book.Groups, g)
@@ -312,12 +287,14 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 				continue
 			}
 			if q.Action == "accept" {
-				if seat, ok := g.Seats[d.Person]; !ok || seat.Since != -1 {
+				seat, ok := g.Seats[d.Person]
+				if !ok || seat.Since != -1 {
 					return reject("permission")
 				}
-				g.Seats[d.Person] = chatSeat{Since: last, Read: last}
+				seat.Since, seat.Read = last, last
+				g.Seats[d.Person] = seat
 			} else {
-				if !admin || q.Target == d.Person {
+				if g.Seats[q.Target].InvitedBy != d.Person || q.Target == d.Person {
 					return reject("permission")
 				}
 				delete(g.Seats, q.Target)
@@ -386,12 +363,13 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 			return nil, err
 		}
 	}
-	if admin {
-		for _, item := range book.Devices {
-			v.Devices = append(v.Devices, item)
+	for k, item := range book.Devices {
+		if k == key || item.Network != network || (item.Person != d.Person && !(item.Person == "" && item.Name == book.People[d.Person])) {
+			continue
 		}
-		slices.SortFunc(v.Devices, func(a, b ChatDevice) int { return strings.Compare(a.ID, b.ID) })
+		v.Devices = append(v.Devices, item)
 	}
+	slices.SortFunc(v.Devices, func(a, b ChatDevice) int { return strings.Compare(a.ID, b.ID) })
 	for id, name := range book.People {
 		v.People = append(v.People, ChatPerson{id, name})
 	}
@@ -404,6 +382,11 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 		r := ChatRoom{ID: g.ID, Name: g.Name, Read: s.Read, Invited: s.Since < 0}
 		if !r.Invited {
 			r.People, r.Audience = chatAudience(g)
+			for _, id := range r.People {
+				if g.Seats[id].InvitedBy == d.Person {
+					r.InvitedByMe = append(r.InvitedByMe, id)
+				}
+			}
 			if err = tx.QueryRow("SELECT count(*) FROM chat_posts WHERE room=? AND seq>? AND author<>?", g.ID, s.Read, d.Person).Scan(&r.Unread); err != nil {
 				return nil, err
 			}
@@ -434,6 +417,16 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 			if len(v.Posts) == 40 {
 				v.More = true
 				break
+			}
+			// A gateway receipt proves submission only. Count distinct current
+			// readers of the sender's own posts, excluding linked devices and
+			// people whose membership started after this post.
+			if p.Author == d.Person {
+				for id, reader := range selected.Seats {
+					if id != p.Author && reader.Since >= 0 && reader.Since < p.Seq && reader.Read >= p.Seq {
+						p.ReadBy++
+					}
+				}
 			}
 			v.Posts = append(v.Posts, p)
 		}

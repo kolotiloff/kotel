@@ -16,7 +16,7 @@
 #am-concept .am-team-chat > header h3,#am-concept .am-team-row > :first-child,#am-concept .am-team-device select{flex:1;min-width:0;overflow-wrap:anywhere}
 #am-concept .am-team-device{flex-wrap:wrap}
 #am-concept .am-team-device > div,#am-concept .am-team-person > div{flex:1;min-width:0}
-#am-concept .am-team-chat > header h3,#am-concept .am-team-meta > span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#am-concept .am-team-chat > header h3{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #am-concept #team-chat-members{width:auto;display:flex;gap:var(--am-space-1);padding-inline:var(--am-space-2);font-size:var(--am-text-s)}
 #am-concept .am-team-pending{color:var(--am-check)}
 #am-concept .am-team-body{position:relative;min-height:0;flex:1}
@@ -30,23 +30,39 @@
 #am-concept .am-team-roster > *+*{margin-block-start:var(--am-gap-content)}
 #am-concept .am-team-roster > :is(p:not(:first-child),form){border-top:1px solid var(--am-line);padding-block-start:var(--am-gap-section)}
 #am-concept .am-team-person{min-height:var(--am-control-compact);gap:var(--am-gap-content)}
-#am-concept .am-team-roster .am-team-avatar,#am-concept .am-team-feed .am-team-avatar{
+#am-concept .am-team-roster .am-team-avatar{
   flex:none;display:grid;place-items:center;align-self:start;width:var(--am-control-compact);height:var(--am-control-compact);
   border-radius:50%;font-weight:500;font-size:var(--am-text-s);background:color-mix(in srgb,var(--am-good) 14%,var(--am-panel));color:var(--am-good)
 }
-#am-concept .am-team-roster .am-team-avatar.mine,#am-concept .am-team-feed .am-team-avatar.mine{
+#am-concept .am-team-roster .am-team-avatar.mine{
   background:color-mix(in srgb,var(--am-check) 15%,var(--am-panel));color:var(--am-check)
 }
 #am-concept .am-team-project{display:grid;gap:var(--am-gap-control)}
 #am-concept .am-team-project label{display:flex;gap:var(--am-gap-control);align-items:center}
 #am-concept .am-team-feed{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;border-top:1px solid var(--am-line);padding-block:var(--am-gap-content)}
-#am-concept .am-team-feed > *+*{margin-block-start:var(--am-gap-section)}
-#am-concept .am-team-feed article{overflow-wrap:anywhere;white-space:pre-wrap;border-radius:var(--am-radius-m)}
-#am-concept .am-team-feed article[data-seq]{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--am-gap-line) var(--am-gap-control)}
-#am-concept .am-team-feed .am-team-avatar{grid-row:span 2}
-#am-concept .am-team-meta{display:flex;align-items:baseline;justify-content:space-between;gap:var(--am-gap-control);font-size:var(--am-text-s);font-weight:600}
-#am-concept .am-team-meta time{font-weight:400;font-variant-numeric:tabular-nums;white-space:nowrap}
-#am-concept .am-team-feed article.highlight{background:color-mix(in srgb,var(--am-check) 14%,var(--am-panel))}
+#am-concept .am-team-feed > *+*{margin-block-start:var(--am-gap-content)}
+#am-concept .am-team-feed article{
+  overflow-wrap:anywhere;white-space:pre-wrap;border:1px solid var(--am-line);border-radius:var(--am-radius-l);
+  width:fit-content;max-width:90%;padding:var(--am-space-3);background:var(--am-panel)
+}
+#am-concept .am-team-feed article.mine{
+  margin-inline-start:auto;
+  background:light-dark(color-mix(in srgb,var(--am-check) 12%,var(--am-panel)),color-mix(in srgb,var(--am-check) 49%,var(--am-panel)));
+  color:light-dark(var(--am-text),white);
+  border-color:color-mix(in srgb,var(--am-check) 24%,var(--am-line))
+}
+#am-concept .am-team-day{text-align:center;font-size:var(--am-text-xs)}
+#am-concept .am-team-meta{margin-block-end:var(--am-space-1);font-size:var(--am-text-s);font-weight:600}
+#am-concept .am-team-feed article p{display:flow-root}
+#am-concept .am-team-stamp{
+  display:inline-flex;align-items:center;gap:var(--am-space-1);float:inline-end;margin-inline-start:var(--am-gap-control);
+  font-size:var(--am-text-xs);line-height:calc(var(--am-text-m) * 1.5);white-space:nowrap;font-variant-numeric:tabular-nums
+}
+#am-concept .am-team-receipt{display:inline-flex}
+#am-concept .mine .am-team-stamp{color:light-dark(var(--am-muted),color-mix(in srgb,white 84%,var(--am-check)))}
+#am-concept .am-team-receipt[data-status=read]{color:light-dark(var(--am-check),color-mix(in srgb,white 58%,var(--am-check)))}
+#am-concept .am-team-receipt svg{width:var(--am-space-4);height:var(--am-text-s);stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+#am-concept .am-team-feed article.highlight{border-color:var(--am-check);background:color-mix(in srgb,var(--am-check) 12%,var(--am-panel))}
 #am-concept .am-team-composer{display:grid;gap:var(--am-gap-control);padding:var(--am-space-2);background:var(--am-composer);border:1px solid var(--am-line);border-radius:var(--am-radius-l)}
 #am-concept .am-team-chat :is(input:not([type=checkbox]),textarea,select){min-width:0;max-width:100%;border-radius:var(--am-radius-s);font:inherit;color:inherit;background:var(--am-field);border:none;padding:var(--am-space-2)}
 #am-concept .am-team-composer textarea{width:100%;resize:none;background:transparent}

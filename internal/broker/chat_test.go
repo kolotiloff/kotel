@@ -46,32 +46,40 @@ func TestTeamChatAudience(t *testing.T) {
 		}
 		return v
 	}
-	enroll := func(s *Service, name, link string) *ChatView {
+	enroll := func(s *Service, name string) *ChatView {
 		t.Helper()
 		v := call(s, ChatRequest{Action: "enroll", Name: name})
-		if s != a {
-			if v.State != "pending" || len(v.Rooms) != 0 {
-				t.Fatal("unapproved access")
-			}
-			call(a, ChatRequest{Action: "approve", Target: v.Device, Link: link})
-			v = call(s, ChatRequest{Action: "state"})
-		}
-		if v.State != "active" {
-			t.Fatal(v.State)
+		if v.State != "active" || v.Self == "" || len(v.Rooms) != 1 || v.Rooms[0].ID != "all" {
+			t.Fatal("team enrollment", v.State)
 		}
 		return v
 	}
-	if call(second, ChatRequest{Action: "state"}).State != "join" {
-		t.Fatal("paired computer can create administrator")
+	// The first member does not need to be on the gateway.
+	bv := enroll(b, "Alex")
+	cv := enroll(c, "Alex")
+	av := enroll(a, "A")
+	if bv.Self == cv.Self {
+		t.Fatal("display name linked two people")
 	}
-	av := enroll(a, "A", "")
-	bv := enroll(b, "Alex", "")
-	cv := enroll(c, "Alex", "")
-	if enroll(second, "A", av.Self).Self != av.Self {
+	if call(second, ChatRequest{Action: "enroll", Name: "A", Link: av.Self}).State != "rejected" {
+		t.Fatal("implicit profile link")
+	}
+	request := call(second, ChatRequest{Action: "request_link", Name: "A"})
+	if request.State != "pending" || len(request.Rooms) != 0 || call(second, ChatRequest{Action: "history"}).State != "rejected" {
+		t.Fatal("unconfirmed access")
+	}
+	if call(b, ChatRequest{Action: "approve", Target: request.Device, Link: av.Self}).Problem != "permission" || call(a, ChatRequest{Action: "approve", Target: request.Device, Link: bv.Self}).Problem != "permission" {
+		t.Fatal("linked foreign profile")
+	}
+	call(a, ChatRequest{Action: "approve", Target: request.Device, Link: av.Self})
+	if call(second, ChatRequest{Action: "state"}).Self != av.Self {
 		t.Fatal("linked device has another identity")
 	}
-	if call(b, ChatRequest{Action: "remove", Target: av.Device}).Problem != "permission" {
-		t.Fatal("non-admin management")
+	if call(b, ChatRequest{Action: "remove", Target: av.Device}).Problem != "permission" || len(call(b, ChatRequest{Action: "state"}).Devices) != 0 {
+		t.Fatal("foreign device management")
+	}
+	if call(a, ChatRequest{Action: "claim"}).State != "rejected" {
+		t.Fatal("unexpected administrator privilege")
 	}
 	project := func(person string) ChatRoom {
 		v := call(a, ChatRequest{Action: "project", Name: "Same", People: []string{person}})
@@ -121,8 +129,22 @@ func TestTeamChatAudience(t *testing.T) {
 	if len(x.Posts) != 1 || x.Posts[0].Author != av.Self || x.Rooms[1].Unread != 1 {
 		t.Fatal("incorrect delivery")
 	}
+	if call(a, hist).Posts[0].ReadBy != 0 {
+		t.Fatal("delivery or own device counted as a read")
+	}
 	if call(b, ChatRequest{Action: "read", Read: x.Posts[0].Seq, Room: g.ID}).Rooms[1].Unread != 0 {
 		t.Fatal("read cursor")
+	}
+	for _, client := range []*Service{a, second} {
+		if call(client, hist).Posts[0].ReadBy != 1 {
+			t.Fatal("missing participant receipt")
+		}
+	}
+	if call(b, hist).Posts[0].ReadBy != 0 {
+		t.Fatal("reader count exposed to another member")
+	}
+	if call(b, ChatRequest{Action: "exclude", Room: g.ID, Target: av.Self}).Problem != "permission" {
+		t.Fatal("removed another person's invitation")
 	}
 	call(a, ChatRequest{Action: "exclude", Room: g.ID, Target: bv.Self})
 	if call(b, hist).State != "rejected" {
@@ -140,14 +162,20 @@ func TestTeamChatAudience(t *testing.T) {
 	if len(x.Posts) != 1 || x.Rooms[0].Unread != 1 {
 		t.Fatal("missing durable post")
 	}
-	call(a, ChatRequest{Action: "remove", Target: cv.Device})
+	if call(a, ChatRequest{Action: "remove", Target: cv.Device}).Problem != "permission" {
+		t.Fatal("gateway controls a peer")
+	}
+	call(c, ChatRequest{Action: "remove", Target: cv.Device})
 	if call(c, ChatRequest{Action: "history"}).State != "rejected" {
 		t.Fatal("revoked access")
 	}
-	if cv2 := enroll(c, "Alex", ""); cv2.Self == cv.Self || cv2.Rooms[0].Unread != 0 || len(call(c, ChatRequest{Action: "history"}).Posts) != 0 {
+	if cv2 := enroll(c, "Alex"); cv2.Self == cv.Self || cv2.Rooms[0].Unread != 0 || len(call(c, ChatRequest{Action: "history"}).Posts) != 0 {
 		t.Fatal("membership period revived")
 	}
 	n, _ := second.Network()
+	if call(a, ChatRequest{Action: "history"}).Posts[0].ReadBy != 0 {
+		t.Fatal("later membership received an old receipt")
+	}
 	if err := a.Revoke(n.Self); err != nil {
 		t.Fatal(err)
 	}
@@ -170,14 +198,11 @@ func TestTeamChatAudience(t *testing.T) {
 		t.Fatal("handoff", moved, err)
 	}
 	after := call(b, ChatRequest{Action: "history"})
-	if after.Admin != "" || !after.CanClaim || after.Self != bv.Self || len(after.Posts) != 1 || after.Rooms[0].Unread != 1 {
+	if after.Self != bv.Self || len(after.Posts) != 1 || after.Rooms[0].Unread != 1 {
 		t.Fatal("lost membership, history or cursor during handoff", after.State)
 	}
-	if call(c, ChatRequest{Action: "claim"}).Problem != "permission" {
-		t.Fatal("paired computer claimed chat")
-	}
-	if call(b, ChatRequest{Action: "claim"}).Admin != bv.Self {
-		t.Fatal("successor could not claim chat")
+	if v := call(c, ChatRequest{Action: "project", Name: "New", People: []string{bv.Self}}); v.State != "active" || len(v.Rooms) != 2 {
+		t.Fatal("a member cannot invite after handoff")
 	}
 	if call(a, ChatRequest{Action: "state"}).State == "active" {
 		t.Fatal("old host retained chat")
