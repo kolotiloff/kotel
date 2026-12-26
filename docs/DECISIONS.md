@@ -2778,3 +2778,7 @@ An explicit combined install and sign-in on one online personal peer can open a 
 ## D-627 — Run local Mac checks in the background (T-550)
 
 The owner observed concurrent race suites competing with interactive work. On macOS, run the standard script with one Go scheduler thread and background priority by default. Keep the race detector and tests intact. CI and an explicit GOMAXPROCS retain their normal settings.
+
+## D-629 — Base worker startup errors on observed MCP activity (T-550)
+
+A resource lookup or a message written by a model cannot establish the result of tools/list. For direct Antigravity workers distinguish a clean exit before the first task read from a missing report after reading. For a paired worker track responses to initialize and tools/list on its own endpoint. Neither response proves that the worker read its instructions. Keep existing access checks, cancellation, receipt validation and completion rules.

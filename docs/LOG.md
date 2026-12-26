@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-25 — T-550 — Distinguish tool discovery from a missing report
+
+Codex reviewed seven additional reports on 1.0.52 and updated [#441](https://github.com/kolotiloff/kotel/pull/441). [The follow-up](reports/T-550-reliability.md#antigravity-follow-up) separates a failed first read from mid-run refusals and a model rejection. No live retry, restart or upgrade.
+
 ## 2026-12-25 — T-550 and T-551 — Worker reliability and owner-assisted sign-in
 
 Codex reconciled 16 new reports and 28 earlier reports, moved them to [priority 1](ROADMAP.md#1-fix-work-blocking-bugs), made [worker fixes and added the private desktop sign-in flow](reports/T-550-reliability.md). [WIP branch](https://github.com/kolotiloff/kotel/pulls?q=is%3Apr+head%3Afix%2Ft-550-t-551-reliability-and-sign-in) from `3c11f53a`. Local Mac checks now run at background priority. Full hosted and live acceptance remain open. No journal, working task, account or release changes.

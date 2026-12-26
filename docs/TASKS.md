@@ -11,9 +11,9 @@ How to use it:
 
 ## Now
 
-**T-550 — Priority 1 · Fix work-blocking bugs** · agent · [Stage 1 checklist](ROADMAP.md#1-fix-work-blocking-bugs) · D-625 · WIP on `fix/t-550-t-551-reliability-and-sign-in`. [Controlled fixes and checks](reports/T-550-reliability.md) in place. Review hosted tests and run the live diff, parallel sessions, reconnect and image delivery checks before closing stage 1.
+**T-550 — Priority 1 · Fix work-blocking bugs** · agent · [Stage 1 checklist](ROADMAP.md#1-fix-work-blocking-bugs) · D-625 · WIP on `fix/t-550-t-551-reliability-and-sign-in`. [Controlled fixes and checks](reports/T-550-reliability.md) in [#441](https://github.com/kolotiloff/kotel/pull/441). Recheck discovery versus the first read, mid-run denials and model selection on resume separately (D-629). Review hosted tests and run the live diff, parallel sessions, reconnect and image delivery checks before closing stage 1.
 
-**T-551 — [Owner-assisted remote CLI sign-in](ROADMAP.md#remote-sign-in-t-551)** · agent · D-626 · WIP on the same branch after T-550. Two-client fixture and browser controls in place. Fresh installs and live provider acceptance remain open.
+**T-551 — [Owner-assisted remote CLI sign-in](ROADMAP.md#remote-sign-in-t-551)** · agent · D-626 · WIP on the same branch after T-550. Two-client fixture and browser controls in place. The owner deferred updates on working computers and live acceptance.
 
 **After T-551** — T-538, [self-review](ROADMAP.md#2-improve-kotel-harness) then [all five harnesses](ROADMAP.md#3-compare-five-harnesses). Continue in [roadmap order](ROADMAP.md#default-order). The owner handles physical microphone checks. No new release or paid experiments without authorization.
 
@@ -376,7 +376,7 @@ D-491 supersedes the historical routing criteria below. Test that cloud-only Tea
 
 These are additional queued requests. The [roadmap](ROADMAP.md#resume-here) determines the default sequence.
 
-- **T-549 — Team chat and project coordinators** · agent · [Stage 11](ROADMAP.md#11-team-chat-and-project-coordinators) · [Plan and acceptance](TEAM_CHAT.md) · D-624. Planning recorded on `docs/t-549-team-chat`. Implementation pending. Start with 11.1, then add project and direct conversations, human broadcasts to project coordinators, explicit acknowledgments, revision discussions and recovery checks.
+- **T-549 — Team chat and project coordinators** · [independent stage 11 prototype](https://github.com/kolotiloff/kotel/pull/442) in progress. See D-624 and the [chat design](TEAM_CHAT.md).
 
 - **T-462 — Update installed agent CLIs across selected computers.** The owner reported Codex 0.166.0 on two PCs while another computer had 0.170.0. The existing `install_agent_cli` returns `already_installed` for an existing binary. Add an opt-in `update: true` or a separate `update_agent_cli`. Let a coordinator request updates on all six selected machines in one call. Each Kotel supervisor should run the official update itself, without launching a model worker or interrupting running agents. Preserve install-only behavior by default. Report before and after versions and per-computer outcomes, including offline and busy machines. Reuse request IDs for status polling. See D-377, `internal/mcp/coordinator.go`, `internal/core/net_agent_install.go` and `internal/supervisor/agent_install.go`.
 

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -1162,6 +1163,26 @@ func TestCursorTaskDoesNotStartOverABrokenMCPConfig(t *testing.T) {
 		t.Fatal("Cursor started")
 	}
 	h.stop()
+}
+
+func TestAntigravityTaskWithoutMCPRead(t *testing.T) {
+	h := newTaskHarness(t, "antigravity-missing-mcp", AdapterLauncher{AllowTasks: true})
+	defer h.stop()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = h.st.SetComputerAgent("antigravity", self, "", "worker"); err != nil {
+		t.Fatal(err)
+	}
+	id := h.startTask("missing-mcp", "antigravity", "Measure")
+	task := h.waitState(id, "failed")
+	if !strings.Contains(task.Detail, "without a recorded kotel_task.read_task") || strings.Contains(task.Detail, "continue_task") {
+		t.Fatalf("incorrect diagnosis %s", task.Detail)
+	}
+	if runs := h.runs(); len(runs) != 1 || !slices.Contains(runs[0].Args, "--no-server") {
+		t.Fatalf("expected one private CLI launch, got %d", len(runs))
+	}
 }
 
 func TestAntigravityTaskRecordsSpeedWithoutInventingContext(t *testing.T) {

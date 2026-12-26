@@ -13,6 +13,17 @@ Work in progress on `fix/t-550-t-551-reliability-and-sign-in` from `3c11f53a`. T
 | Screenshots | A paired CLI returns a final reply. Its project toolbox lacks a separate report call. Include the existing `KOTEL_IMAGES` convention and pass the parsed paths to the project report sink. Test four paths and the existing worker picture publication control. | Check real image rendering after reconnect and reopening on the initiating computer. |
 | Earlier regressions | Focused controls include peer visibility during reconnect, update completion, question and answer routing, delayed exit, leftover child processes and holding replies until exit verification. | Check the actual Unity handoff and earlier environment-dependent cases in 1.6. Keep live reservations untouched. |
 
+## Antigravity follow-up
+
+Seven further reports on 1.0.52 bring the journal snapshot to 51. The numbers here extend the original sequence. Keep the routes separate.
+
+- 45, 48 and 49 describe denial during ongoing tasks, one gateway error and a new assignment refused before launch. A worker already running for several minutes has different evidence from a worker that never read its instructions.
+- 46 records a successful first run followed by an invalid model and effort combination on resuming with a note. Verify the same conversation and selector with an authorized disposable account before changing the model contract.
+- 47 and 50 describe paired workers ending before the first read. The new host distinguishes a missing handshake, initialization without a recorded list response and a list containing read_task without a successful read.
+- 51 describes a direct worker exiting successfully with no recorded read. The worker described an unavailable server during a resource lookup. This is not a trace of a tools/list response. The managed entry contained all four eager tools and the installed CLI 1.6.4 advertised private operation. A fresh worker on the affected provider still needs verification.
+
+The test CLI advertises a private server, reads the managed worker entry, verifies the four tools and completes a task. A separate clean exit with no read produces a specific failure and one launch. An isolated paired endpoint test distinguishes initialization, resource lookup and tools/list. Both Chromium and WebKit exercised the new failure text. No worker output, connection material or project content was added to diagnostics.
+
 ## Remote installation and approval
 
 Use [the coordinator contract](../COORDINATOR_ACCESS.md) on two updated personal computers. The ordinary install path remains available. A combined request reuses the official installer and registration queue. Only a recent successful result for the same personal peer and provider can start a single login attempt. The initiating side keeps one pending request. It rechecks the peer before login. The destination checks the registered launcher and profile, preserves an existing login and requests a fresh presence check on success.

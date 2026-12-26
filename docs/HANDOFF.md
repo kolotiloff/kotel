@@ -4,15 +4,15 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
-**25 December 2026 · Priority 1 — [T-550, work-blocking bugs](ROADMAP.md#1-fix-work-blocking-bugs).** WIP on `fix/t-550-t-551-reliability-and-sign-in` from `3c11f53a`. [Changes and test boundaries](reports/T-550-reliability.md) cover 15 new and 28 earlier reports, followed by opt-in owner-assisted remote CLI sign-in (T-551). macOS checks default to one background Go worker.
+**25 December 2026 · Priority 1 — [T-550, work-blocking bugs](ROADMAP.md#1-fix-work-blocking-bugs).** WIP on `fix/t-550-t-551-reliability-and-sign-in` from `3c11f53a`. [Changes and test boundaries](reports/T-550-reliability.md) cover 16 new and 28 earlier reports plus seven later Antigravity reports, followed by opt-in owner-assisted remote CLI sign-in (T-551). macOS checks default to one background Go worker.
 
-**Next action** — Review the full hosted checks for the PR head. Compare a real quick and an interactive diff in an isolated workspace with updated peers, then verify five concurrent agents, MCP startup, reconnect, late notes and image delivery against [stage 1](ROADMAP.md#1-fix-work-blocking-bugs). Use fresh authorized test accounts for live provider checks. Never replay the owner's tasks. No release or account changes.
+**Next action** — Review [#441](https://github.com/kolotiloff/kotel/pull/441) checks for the latest head. The previous macOS Go 1.25 job twice failed to acquire a hosted runner. The owner paused live sign-in and updates on busy computers. Keep [team chat](https://github.com/kolotiloff/kotel/pull/442) independent. See D-629 for missing task reads. When authorized, compare a real quick and an interactive diff in an isolated workspace with updated peers, then verify five concurrent agents, MCP startup, reconnect, late notes and image delivery against [stage 1](ROADMAP.md#1-fix-work-blocking-bugs). Use fresh authorized test accounts for live provider checks. Never replay the owner's tasks. No release or account changes.
 
 **T-548 · Remote task messages** · [PR 438](https://github.com/kolotiloff/kotel/pull/438). See D-623. Separate text from tool limits on both computers. The sender now identifies a remote queue receipt and the executor labels pending owner notes. Include both sides in a future update. Old workers cannot forward omitted progress retroactively. Both browser engines passed five focused scenarios after correcting the legacy note caption. Check the full hosted suite for the final revision. No release or live task changes.
 
 **After stage 1** — Complete [T-551](ROADMAP.md#remote-sign-in-t-551), then resume [T-538, stage 2](ROADMAP.md#2-improve-kotel-harness) with D-607, then the five-harness comparison. The exact-count experiment regressed a valid draft. The owner handles physical microphone checks. [Muse evaluation](ROADMAP.md#deferred-local-engine-evaluation-t-526) remains planning only.
 
-**25 December 2026 · T-549 planned.** [Stage 11](ROADMAP.md#11-team-chat-and-project-coordinators) adds [team chat and per-project coordinator rooms](TEAM_CHAT.md) after the existing sequence. If asked to start stage 11, first test audience isolation and revocation with two networks, three members and two projects. No chat implementation or acceptance yet.
+**25 December 2026 · T-549 WIP.** The owner started stage 11 independently in [#442](https://github.com/kolotiloff/kotel/pull/442). Check that branch for the desktop prototype, isolated tests and remaining acceptance.
 
 ### Shipped baseline
 

@@ -32,12 +32,12 @@ type nativeID struct {
 	peer, provider, session string
 }
 type nativeSession struct {
-	ctx              context.Context
-	cancel           context.CancelFunc
-	model, brief     string
-	cli, environment string
-	tools            []localagent.ToolDef
-	read             atomic.Bool
+	ctx                       context.Context
+	cancel                    context.CancelFunc
+	model, brief              string
+	cli, environment          string
+	tools                     []localagent.ToolDef
+	initialized, listed, read atomic.Bool
 	// MCP clients may submit parallel tool calls. Serialize delivery and require
 	// exactly one matching result before issuing the next project action.
 	lease    *time.Timer
@@ -285,7 +285,28 @@ func (w *nativeSession) serve(path string, rw http.ResponseWriter, r *http.Reque
 	default:
 		out["error"] = map[string]any{"code": -32601, "message": "unknown method"}
 	}
-	_ = json.NewEncoder(rw).Encode(out)
+	if err := json.NewEncoder(rw).Encode(out); err == nil {
+		switch msg.Method {
+		case "initialize":
+			w.initialized.Store(true)
+		case "tools/list":
+			w.listed.Store(true)
+		}
+	}
+}
+
+// Record only responses from this worker's own MCP endpoint. A model's
+// description of the tools it saw is not evidence of discovery or delivery.
+func (w *nativeSession) unreadReason() string {
+	const base = "Задание не получено через kotel_task.read_task. "
+	switch {
+	case w.listed.Load():
+		return base + "Котёл отправил список инструментов с read_task. Успешного чтения нет."
+	case w.initialized.Load():
+		return base + "Есть подключение MCP, но Котёл не зафиксировал отправку списка инструментов."
+	default:
+		return base + "Котёл не зафиксировал подключение к MCP этой задачи."
+	}
 }
 
 func (w *nativeSession) call(ctx context.Context, name string, args json.RawMessage) (string, bool) {
@@ -402,7 +423,7 @@ func runNativeAgent(w *nativeSession, a core.AgentPresence, program []string) lo
 		return failure
 	}
 	if !w.read.Load() {
-		failure.Error = "Агент завершился без вызова kotel_task.read_task. Задание не получено. Проверьте подключение MCP и доступность модели на компьютере агента."
+		failure.Error = w.unreadReason()
 		return failure
 	}
 	var result adapters.TaskEventResult

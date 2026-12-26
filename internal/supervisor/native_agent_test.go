@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -325,6 +326,29 @@ func TestFiveNativeSessions(t *testing.T) {
 		final := turn(i, localagent.NativeExchange{ResultID: next.Call.ID, Output: "done"})
 		if final.Final != "official agent done" {
 			t.Fatal("missing final", i)
+		}
+	}
+}
+
+func TestNativeDiscoveryEvidence(t *testing.T) {
+	w := &nativeSession{ctx: context.Background(), brief: "fixture"}
+	if !strings.Contains(w.unreadReason(), "не зафиксировал подключение") {
+		t.Fatal(w.unreadReason())
+	}
+	for _, tc := range []struct{ path, method, want string }{
+		{"/other", "tools/list", "не зафиксировал подключение"},
+		{"/fixture", "initialize", "Есть подключение MCP"},
+		{"/fixture", "resources/list", "Есть подключение MCP"},
+		{"/fixture", "tools/list", "отправил список инструментов"},
+	} {
+		r := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(`{"id":1,"method":"`+tc.method+`"}`))
+		resp := httptest.NewRecorder()
+		w.serve("/fixture", resp, r)
+		if !strings.Contains(w.unreadReason(), tc.want) || w.read.Load() {
+			t.Fatal(tc.method, w.unreadReason())
+		}
+		if w.listed.Load() && !strings.Contains(resp.Body.String(), `"name":"read_task"`) {
+			t.Fatal("missing tool")
 		}
 	}
 }
