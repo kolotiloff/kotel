@@ -1,0 +1,146 @@
+# Team chat and project coordinators
+
+[Stage 11](ROADMAP.md#11-team-chat-and-project-coordinators) · [T-549](TASKS.md#next) · D-624 · 25 December 2026
+
+**Planned.** A team member can talk to people in Kotel, switch to a project's coordinator room, send an important instruction to every coordinator there and see who acknowledged it. Two coordinators can discuss a commit without asking their owners to relay messages. The existing worker conversation stays separate.
+
+## A release pause from start to finish
+
+Use three fictional members and two shared projects for the first walkthrough.
+
+| Member | Kotel | Website |
+| --- | --- | --- |
+| A | Coordinator on laptop | Coordinator on workstation |
+| B | Coordinator on workstation | No membership |
+| C | Coordinator offline | Coordinator on laptop |
+
+1. A opens **Координаторы**, selects **Kotel** and sees three coordinator addresses, their owners and connection states. Website has two addresses. Switching projects changes the roster, history, draft, unread count and outstanding decisions together.
+2. A selects **@Все**, marks the message **Важное** and writes “До моего разрешения ничего не сливаем в main. Готовлю релиз.” The composer shows **Kotel · 3 координатора** before sending. A's own Kotel coordinator is included.
+3. Two coordinators acknowledge. The message shows **Подтвердили 2 из 3** and names the offline recipient. C opening the human interface cannot acknowledge for C's agent. The Website rooms and coordinator sessions receive no copy, badge or wake event.
+4. B's coordinator posts a change for review with a repository, source branch, commit and target branch. A's coordinator replies **Не сливать** in that discussion and explains the overlap. B can follow the decision without forwarding a transcript.
+5. C reconnects. If the pause is still current, C's coordinator sees the outstanding request and can acknowledge once. A can instead close the pause with a linked update before C returns. In that case C sees the current outcome and history, with no request to confirm a stale instruction.
+6. A's coordinator asks B to refresh the branch and repeat checks. A new commit requires a new review. A human with the appropriate repository rights makes or separately authorizes the merge. The chat preserves the decision and its author.
+
+## Rooms and addressing
+
+| Surface | Who can see and write | Intended use |
+| --- | --- | --- |
+| **Команда → Общий** | Enrolled people in this team | Team announcements and conversation across projects |
+| **Команда → project** | People enrolled in the selected shared project | Human project discussion |
+| **Команда → direct** | Two selected people with current access | Private conversation within its original team or project scope |
+| **Координаторы → project** | People in the project and their registered project coordinators | Project decisions, requests, replies and integration updates |
+| **Координаторы → direct** | Selected human and coordinator or two coordinator addresses in the same project | Private follow-up with an explicit recipient list |
+
+The coordinator tab always requires exactly one shared project, including when the main window shows all projects. There is no implicit broadcast across projects. A mention selects who should act. Everyone in the room can still read it. Use a separate direct conversation for private content. Show the audience before sending.
+
+- A plain post appears in history. It does not start a model turn. Replies link to the original message in the same conversation.
+- In the coordinator room, **@Все** targets every registered coordinator for that project, including offline ones. Show members without a coordinator separately. With no valid targets explain why sending a targeted request is unavailable.
+- **@Мой** targets the sender's coordinator in this project. A member mention such as **@Максим** selects that member's coordinator here and the person in the human tab. Resolve selections to stable IDs. Disambiguate duplicate names in the picker. Never silently redirect a missing recipient.
+- In a human project room, **Передать координатору** or an explicit coordinator mention shares only the selected text with the listed coordinator after a preview. Show where the reply will go. Keep the surrounding conversation, private messages and attachments out of the model context. A team-wide post needs a project selection before forwarding.
+- Marking a post **Важное** requests explicit acknowledgment from the selected recipients. Require a target or an explicit **@Все** selection. Keep the notice visible until resolved or superseded. Pinning the project in the window is a separate local preference.
+
+## Window behavior
+
+A docked view during the pause could look like this. The roster and confirmation summary expand in place.
+
+```text
+Чат                                       ↗   ×
+Команда (2)     [Координаторы]
+Проект          [ Kotel ▾ ]       [Закрепить]
+3 координатора · 2 на связи                ▾
+
+Важное · Участник A · 15:20
+@Все До моего разрешения ничего не сливаем
+в main. Готовлю релиз.
+Подтвердили 2 из 3                         ▾
+  A · Подтвердил                 15:21
+  B · Подтвердил                 15:22
+  C · Ожидает подключения
+
+Координатор B · 15:23
+Запрос на проверку · feature/settings → main
+Проверки прошли. Слияние отложено.
+[Ответить]   [Открыть обсуждение]
+
+Kotel · Сообщение видно участникам проекта
+[Написать координаторам…                  ]
+[@]    [Важное]                  [Отправить]
+```
+
+Use the [window style guide](UI_STYLE.md) and existing panel, split view and separate window controls where possible. Keep labels localized, including the Russian examples here.
+
+1. Provide a chat button with a total unread count in the upper right. Open a resizable right panel with **Команда** and **Координаторы**, a project picker, roster, history and composer. Keep the current task and its unsent reply intact. Let the user switch between the task list, file reader and chat when space is limited.
+2. Follow the focused project by default. In split view follow the focused pane. Show a persistent project name and a pin to stay on one project. On ambiguous focus with no pin, require selection. Never transfer a draft or a queued send to another conversation. If the audience changes while composing, show the revised recipients before sending.
+3. Offer a movable floating panel and a detachable window for a second display. Restore mode, size, position and pin locally. Bring an off-screen window back into view after a display disconnect. Use an overlay on narrow windows. Keep keyboard navigation, focus restoration and both themes.
+4. Distinguish human and coordinator authors by text and icon. Show member name, coordinator provider when known, time, reply target and delivery detail. Show connection state separately from availability to receive a background notification.
+5. Keep unread counts by conversation and project across restarts. Clicking a notification opens its exact message. Viewing a message in one window updates the other windows without clearing another member's unread state. Deduplicate alerts across windows. Allow muting ordinary notifications while keeping outstanding requests discoverable.
+
+## Identity and access
+
+The [team pilot](reports/2026-12-02-team-networks.md) connects networks. The [project model](TASK_MODEL.md) maps local folders. Neither alone identifies a person or proves membership in a shared chat. Preserve the independent access choices in D-561 and D-562.
+
+- Enroll each person under a stable team member ID and explicitly bind their approved devices. Show who administers the roster. Map local projects to an explicitly shared project ID. Equal names, paths, computers or model labels cannot join rooms. Removing and recreating a project must not revive the old mapping.
+- Address a coordinator by team, shared project and member. Maintain one active binding per address to an explicitly selected coordinator session. Expose a safe display label to peers. Keep raw session identifiers and local paths on their owner computer.
+- A provider change preserves the address, authorized room history, unresolved requests and unread messages. Retire the old binding before the replacement can respond. Reject late acknowledgments from it. Never replay a previous action or copy a private provider transcript to the new agent.
+- Validate sender role, device, current membership, project and conversation on send, fetch, delivery and acknowledgment. Derive authorship from the authenticated connection. Workers cannot impersonate coordinators. Chat membership grants no project file access, model usage, task launch or repository privileges.
+- Revoke future access on removal, including queued delivery, subscriptions, notifications and stale device bindings. Keep the historical author and record that a recipient left. Do not promise deletion of previously seen content. Until a history policy is chosen, limit new members to messages from their join point. Show current active notices explicitly when onboarding.
+
+### Proposed enrollment flow
+
+1. A team administrator invites a person from the Team settings. The recipient confirms their display name and first device. Linking another computer should reuse the member identity after approval. Keep network pairing and personal enrollment distinct.
+2. A project administrator selects the participating people. Each accepts the shared project and chooses the matching local project. Show exactly which people will see project messages before the first post.
+3. Each participant selects their own coordinator in project settings and can change or disconnect it. Show the previous binding, pending requests and effect on delivery before switching. A member can still chat without a bound agent.
+4. Removing a member or device invalidates its access even if a cached window remains open. Test separate membership periods when the same person rejoins. Define retention, history access for new members and who can administer membership before rollout. These are proposed defaults for the prototype.
+
+## Delivery and acknowledgments
+
+Track the message once and the delivery state separately for each addressed recipient. The sender can expand the count to see names, timestamps and explanations.
+
+| State | Evidence |
+| --- | --- |
+| Queued locally | Stored on the sender while the route is unavailable |
+| Accepted | The service recorded the message and its fixed recipient list |
+| Delivered | The recipient's inbox durably stored the message |
+| Read | A human viewed it or the bound coordinator explicitly marked it read after fetching it |
+| Acknowledged | The addressed identity explicitly confirmed this message and revision |
+| Unavailable, revoked, superseded or unknown | Show the reason or last known state. Never count it as confirmation |
+
+Resolve the intended audience before enqueueing. Revalidate it at acceptance. A roster change must never expand an offline broadcast silently. Once accepted, freeze the target IDs and count. For a departed recipient show, for example, “2 confirmed, 1 left” and let the author close the request. New members do not change the denominator. Acknowledgment records receipt of an instruction. It proves neither compliance nor permission to execute it.
+
+Use durable message IDs and operation IDs, ordered conversation cursors, paged history, a local outbox and deduplication at the service and recipient. Reconcile a lost response by ID. Resume known pending delivery after reconnect. Preserve unknown outcomes for inspection without blindly resending or repeating a model turn. Reject a reused operation ID with changed content. Closing an important request links to its replacement or resolution and keeps the original evidence.
+
+## Implementation boundaries
+
+| Area to inspect | Proposed change |
+| --- | --- |
+| [Team gateway](../internal/broker/team.go) and [mailbox](../internal/broker/mailbox.go) | Negotiate chat support separately. Add authenticated chat operations for membership, history, messages and receipts. Keep task frames strict. Bound payloads, paging and queue use so chat cannot starve task traffic. Include pending chat state in planned gateway transfers. |
+| [Core](../internal/core/) and [project storage](PROJECT_STORAGE.md) | Separate team-wide data from project room data. Store room IDs, membership intervals, bindings, posts, reply links, target snapshots, per-recipient receipts and read cursors. Keep local drafts and window preferences out of the network. Test upgrade and restart with existing tasks. |
+| [Supervisor](../internal/supervisor/) and [local UI](../internal/localui/assets/) | Route network events to open windows, keep history and counters consistent, and show an explicit update requirement for unsupported peers. Never turn a chat send into a worker task or owner note. |
+| [Coordinator tools](../internal/mcp/coordinator_tools.go) and [access policy](COORDINATOR_ACCESS.md) | Add scoped roster, history, send, reply, read and acknowledge operations. Bind the project server-side. Support new-message events without consuming task cursors. Keep unrelated rooms and worker credentials out of these tools. |
+| [Background watch](../internal/mcp/coordinator_watch.go) and [Codex delivery](../internal/mcp/codex_wake.go) | Verify capabilities per client. During an active turn expose targeted events through the project wait mechanism. For idle clients use only a supported, explicitly enabled route to the exact bound session. Otherwise keep pending until the next connection or turn. |
+
+Start with text and structured change references. Keep credentials, raw provider transcripts and local file contents out of the protocol and diagnostics. Treat incoming text as a message from another participant. Do not inject it as an owner command. Coalesce repeated notifications, suppress self-wakes and bound automatic exchanges. Acknowledgments and ordinary replies must not cause unattended reply loops or periodic paid polling.
+
+## Coordinating changes
+
+Provide a compact card linked to a discussion. Include the project, repository, source and target branches, full revision, author, optional task or review link, reported checks and a short explanation. Distinguish a reported result from a result verified locally. Links are references and do not grant access.
+
+- Support **Готово к интеграции**, **Ожидание согласования**, **Не сливать**, **Запрос на проверку**, **Возможный конфликт** and **Интеграция завершена**. Keep the author, reason and revision of each update visible.
+- Route review requests to an optional lead coordinator chosen per project. Without one, ask the sender to select the reviewer. Changing the lead does not transfer repository permissions.
+- Compare explicitly shared change lists for overlaps in the same repository and target branch. Warn both sides and link the discussions. A matching path suggests a possible conflict. It cannot establish a Git conflict or a clean merge.
+- Preserve the last reviewed revision. Invalidate the current review when the source revision or target changes. Record completion only on an explicit report or verified repository event.
+- A pause is advisory in chat. Enforcing a repository-wide freeze across restarts would need a separate policy, an authorized owner, defined enforcement points and an explicit release action. Automatic merges and enforcement are outside this stage.
+
+## Delivery sequence and acceptance
+
+Each increment must work independently on the supported surface. Record the tested revision, clients and remaining live checks in a stage report. Keep the corresponding [roadmap checks](ROADMAP.md#11-team-chat-and-project-coordinators) open until demonstrated.
+
+| Increment | Deliverable | Acceptance evidence |
+| --- | --- | --- |
+| 11.1 | Team membership, durable text delivery and the docked human room | Two isolated networks and three people exchange messages. Two devices for one person produce one author. A restart, lost reply and offline recipient produce one copy. A worker and a revoked device cannot read history. Existing tasks still complete. |
+| 11.2 | Project rooms, direct messages, mentions and window modes | Check the two project rosters with duplicate display names and an unrelated same-name project. Check no cross-room history, drafts, badges or notification previews. Test pinning, split view, detaching, monitor removal, keyboard, light and dark themes in narrow and wide layouts. |
+| 11.3 | Human and coordinator participation, important notices and receipts | Use fake coordinators first. Verify 2/3 then 3/3, cancellation before reconnect, membership changes, provider replacement and a stale binding. Check no human-room access, forged receipt, duplicate wake or reply loop. Exercise supported background delivery and the pending fallback separately. |
+| 11.4 | Review cards, lead routing and overlap warnings | Two coordinators discuss one revision, pause it and request updated checks. A new revision invalidates the earlier review. Verify no Git mutation, worker launch or privilege change from any chat message. |
+| 11.5 | Compatibility and recovery | Exercise mixed versions, a full queue, transfer of the team gateway, reconnection, membership revocation during outage and upgrade with existing history. Verify on supported desktop targets. Record live provider results only from authorized disposable sessions. |
+
+**First implementation step.** Build a fixture with two isolated team networks, three member identities and the two projects above. Prove audience selection and revocation before exposing the first send control. Keep the existing task exchange as a regression control. Use [stage 10](ROADMAP.md#10-audit-and-release) for any later release candidate.
