@@ -204,3 +204,24 @@ type CoordinationRequest struct {
 	Read     int64  `json:"through,omitempty"`
 	Reply    int64  `json:"reply_to,omitempty"`
 }
+
+// LocalCoordinatorChat uses the same durable machine storage as the outbox.
+// Leave a never-opened desktop untouched during notification polling.
+func (s *Store) LocalCoordinatorChat(name, source string, q broker.ChatRequest) (*broker.ChatView, error) {
+	if q.Action == "state" {
+		raw, err := metaValue(s.db, "chat_book")
+		if err != nil {
+			return nil, err
+		}
+		if raw == "" {
+			return &broker.ChatView{State: "standalone", Scope: broker.LocalChatScope(), NetworkName: name}, nil
+		}
+	}
+	var v *broker.ChatView
+	err := s.tx(func(tx *sql.Tx) error {
+		var err error
+		v, err = broker.LocalCoordinatorChat(tx, name, source, q)
+		return err
+	})
+	return v, err
+}

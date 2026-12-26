@@ -25,6 +25,7 @@
 #am-concept .am-room-tabs.am-segmented-tabs{inline-size:100%;flex-wrap:nowrap;flex:none}
 #am-concept .am-room-tabs.am-segmented-tabs > button{flex:1;white-space:nowrap;gap:var(--am-gap-control);padding-inline:var(--am-space-2)}
 #am-concept .am-team-picker{position:absolute;inset:0;display:flex;flex-direction:column;gap:var(--am-gap-content)}
+#am-concept .am-personal-projects{border-top:1px solid var(--am-line);padding-block-start:var(--am-gap-content)}
 #am-concept .am-team-projects{flex:1;min-height:0;overflow:auto}
 #am-concept .am-team-chat .am-team-project-row{
   width:100%;height:auto;display:flex;align-items:center;justify-content:flex-start;text-align:start;white-space:normal;

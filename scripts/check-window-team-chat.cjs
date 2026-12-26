@@ -8,18 +8,37 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
 (async()=>{
   const browser=await playwright[engine].launch({headless:true});
   try {
-    const page=await browser.newPage({viewport:{width:1260,height:770}});
-    page.setDefaultTimeout(13500);
     const errors=[],sent=[],pages=[];
     let cursor=500,releasePage;
-    page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
+    let entry,opened,selected;
+    const actions=[];
     let accepted,projects=[],extra=[],readers=0,read=0,latest={seq:1,name:'Анна',author:'b',text:'Проверьте сборку перед встречей, пожалуйста.',room:'studio',at:1700000000};
-    await page.route('**/*',async route=>{
+    const fixture=async route=>{
       const req=route.request(),p=new URL(req.url()).pathname;
       if(req.url().startsWith('blob:'))return route.continue();
       const send=json=>route.fulfill({json});
       if(p==='/api/team-chat'){
         const data=req.postDataJSON();
+        if(entry){
+          actions.push(data.action);
+          const remote=entry==='paired'||entry==='archive',local=entry==='empty'||entry==='solo'||remote,team=local?'':'Студия',scope=entry,networkName='Алексей';
+          if(data.action==='open')opened=true;
+          if(!opened)return send({ok:true,result:{state:local?'standalone':'join',team,scope,networkName}});
+          if(entry==='linked'){
+            if(data.action==='request_link')selected=true;
+            if(data.action==='cancel_link')selected=false;
+            return send({ok:true,result:{scope,networkName,team,device:selected?'1234567890':undefined,state:selected?'pending':data.action==='open'?'link':'join'}});
+          }
+          if(data.action==='open_project')selected=true;
+          if(data.action==='send'){sent.push(data);return send({ok:true,result:{queued:true}});}
+          const rooms=[{id:'all',people:['a'],unread:0,audience:'general'}];
+          if(selected||remote)rooms.push({id:'work',name:'Котёл',people:['a'],unread:0,projectKey:remote?undefined:'key',
+            board:{id:'c:work',name:'Котёл',people:['a','c:a'],bound:entry!=='archive',unread:0,audience:'personal'}});
+          return send({ok:true,result:{state:'active',self:'a',scope,team,networkName,local,device:'a1',rooms,
+            people:[{id:'a',name:networkName}],room:data.action==='open_project'?'work':data.room,
+            projects:entry==='solo'&&!selected?[{name:'Котёл',key:'key'},{name:'Радио',key:'key2'}]:[],
+            posts:data.room==='c:work'?[{author:'c:a',text:'Сборка готова.',seq:1,at:1700000000}]:[]}});
+        }
         if(data.action==='accept'){
           accepted=data;
           Object.assign(extra.at(-1),{invited:false,people:['a','b'],mapped:true,audience:'joined'});
@@ -65,9 +84,17 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
       }
       if(!/^\/(fonts\/)?[a-zA-Z0-9_.-]+$/.test(p))return route.abort();
       return route.fulfill({path:path.join(assets,p)});
-    });
-    await page.goto('http://127.0.0.1:43283/#fixture');
-    await page.locator('#boot-cover').waitFor({state:'hidden'});
+    };
+    async function openFixture(){
+      const page=await browser.newPage({viewport:{width:1260,height:770}});
+      page.setDefaultTimeout(13500);
+      page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
+      await page.route('**/*',fixture);
+      await page.goto('http://127.0.0.1:43283/#fixture');
+      await page.locator('#boot-cover').waitFor({state:'hidden'});
+      return page;
+    }
+    const page=await openFixture();
     const badge=page.locator('.am-team-badge'),notice=page.locator('[data-key^="team-chat-"] .am-notice-body');
     await badge.waitFor();
     assert.equal(await badge.innerText(),'+1');
@@ -389,6 +416,80 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await chat.getByRole('button',{name:'К последним сообщениям'}).click();
     await feed.locator('[data-seq="10000"]').waitFor();
     assert.equal(await feed.locator('article').count(),40);
+    // A reload can interrupt a pending chat poll in WebKit. Close the old
+    // context before changing the fixture, keeping every page error fatal.
+    await page.close();
+    for(entry of ['team','empty','solo','paired','archive','linked']){
+      opened=selected=false;actions.length=0;
+      const page=await openFixture();
+      const chat=page.locator('#team-chat'),input=chat.locator('textarea');
+      const capture=async name=>{
+        if(process.env.CHAT_ENTRY_CAPTURE)await chat.screenshot({path:process.env.CHAT_ENTRY_CAPTURE+'-'+name+'.png'});
+        assert(await chat.evaluate(n=>n.scrollWidth===n.clientWidth));
+      };
+      if(engine==='webkit')await page.evaluate(()=>document.documentElement.dataset.theme='dark');
+      assert(!actions.includes('open'));
+      await page.locator('#team-chat-open').click();
+      await page.mouse.move(10,300);
+      if(entry==='linked'){
+        await chat.getByText('Переписка уже есть на другом компьютере.').waitFor();
+        assert(!actions.includes('request_link'));
+        await chat.locator('header').getByRole('button',{name:'Настройки чата'}).click();
+        const dialog=page.locator('#settings-dialog');
+        await dialog.getByRole('button',{name:'Запросить доступ'}).click();
+        await dialog.getByText('12345678',{exact:true}).waitFor();
+        assert.equal(actions.filter(a=>a==='request_link').length,1);
+        if(process.env.CHAT_ENTRY_CAPTURE)await dialog.screenshot({path:process.env.CHAT_ENTRY_CAPTURE+'-devices.png'});
+        await dialog.getByRole('button',{name:'Отменить запрос'}).click();
+        await dialog.getByRole('button',{name:'Запросить доступ'}).waitFor();
+        await page.locator('#settings-close').click();
+        await page.close();
+        continue;
+      }
+      if(entry==='team'){
+        await input.waitFor();
+        assert.equal(await chat.locator('header h3').innerText(),'Команда «Студия»');
+        assert.equal(await chat.getByRole('tab').count(),2);
+        assert.doesNotMatch(await chat.innerText(),/Войти в чат|устройство|названием вашей сети/);
+        await capture('team');
+      }else{
+        await chat.getByText('Сеть «Алексей»',{exact:true}).waitFor();
+        assert.equal(await chat.locator('header h3').innerText(),'Сеть «Алексей»');
+        assert.equal(await chat.getByRole('tab').count(),0);
+        assert(await input.isHidden());
+        if(entry==='empty'){
+          await chat.getByText('Пока нет координаторов').waitFor();
+          await capture('empty');
+        }else{
+          await chat.getByRole('heading',{name:'Проекты',exact:true}).waitFor();
+          const row=chat.getByRole('button',{name:/Котёл/});
+          await row.waitFor();
+          await capture(entry);
+          await row.click();
+          await chat.getByText('Сборка готова.').waitFor();
+          assert.equal(await chat.locator('header h3').innerText(),'Проект «Котёл»');
+          assert.equal(await chat.getByRole('tab').count(),0);
+          assert.equal(await chat.locator('.am-meta-author').innerText(),'Координатор');
+          if(entry!=='solo')assert(!actions.includes('open_project'));
+          if(entry==='archive'){
+            assert(await input.isHidden());
+            await capture('archive-thread');
+            await page.close();
+            continue;
+          }
+          await capture('coordinator');
+          await input.fill('Спасибо!');
+          await input.press('Enter');
+          await page.waitForFunction(()=>document.querySelector('#team-chat textarea').value==='');
+          assert.equal(sent.at(-1).room,'c:work');
+          await chat.getByRole('button',{name:'Все проекты'}).click();
+          await row.waitFor();
+        }
+      }
+      assert.equal(actions.filter(a=>a==='open').length,1);
+      assert(!actions.includes('request_link'));
+      await page.close();
+    }
     assert.deepEqual(errors,[]);
     console.log(engine,'team chat OK');
   }finally{await browser.close();}

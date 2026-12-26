@@ -58,7 +58,8 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
   const search=el('input'),list=el('div',undefined,'am-team-projects');
   search.type='search';search.placeholder=tr('Поиск по названию');search.setAttribute('aria-label',search.placeholder);
   search.oninput=renderProjects;
-  picker.append(el('h3',tr('Выберите проект')),search,list);
+  const pickerTitle=el('h3',tr('Выберите проект'));
+  picker.append(pickerTitle,search,list);
   const body=el('div',undefined,'am-team-body');
   const conversation=el('div',undefined,'am-team-conversation');
   const roster=el('section',undefined,'am-team-roster');
@@ -117,8 +118,10 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
   const page=el('section',undefined,'am-screen');
   page.dataset.screen='teamchat';page.hidden=true;
   const panel=el('div',undefined,'am-settings'),card=el('div',undefined,'am-card');
-  panel.append(el('h2',label),card);page.append(panel);views.append(page);
-  card.append(el('h3',tr('Сообщения команды'),'am-settings-card-title'));
+  const devices=el('div',undefined,'am-card');devices.hidden=true;
+  panel.append(el('h2',label),card,devices);page.append(panel);views.append(page);
+  const settingsTitle=el('h3',tr('Сообщения команды'),'am-settings-card-title');
+  card.append(settingsTitle);
   const pref=key=>recall('kotel-chat-'+key)!=='off';
   const noticeKeys=new Map(),seen=new Map(),drafts=new Map();
   let view=null,room='all',timer,generation=0,signature='',tabsSignature='',scrollSignature='',busy=false,focusSeq=0;
@@ -156,7 +159,7 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
       const key='team-chat-'+view.scope+'-'+p.seq;
       clearNotice(r.id);noticeKeys.set(r.id,key);
       const context=view.scope,self=view.self;
-      addNotice(key,'info',sender(p.author,r,p.name)+' ('+roomName(r)+(r.parent?', '+tr('Координаторы'):'')+')',pref('preview')?(p.text||tr('Картинка')).slice(0,160):tr('Новое сообщение'),
+      addNotice(key,'info',sender(p.author,r,p.name)+' ('+roomName(r)+(r.parent&&!view.local?', '+tr('Координаторы'):'')+')',pref('preview')?(p.text||tr('Картинка')).slice(0,160):tr('Новое сообщение'),
         {label:tr('Открыть'),temporary:true,openBody:true,run:()=>{
           if(view?.scope===context&&view?.self===self)open(r.id,p.seq);
         }},'chat-'+r.id);
@@ -356,7 +359,7 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
   function suggest(){
     hideSuggestions();
     match=mentionToken();
-    if(!match||busy)return;
+    if(!match||busy||view.local)return;
     options=current().people.filter(id=>id.startsWith('c:')&&person(id.slice(2)).toLowerCase().includes(match.query));
     menu.replaceChildren(...options.map((id,i)=>{
       const item=button(person(id),()=>pickCoordinator(id),'am-select-option');
@@ -443,7 +446,7 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
     popMenu(e.clientX||box.left,e.clientY||box.top,[{text:tr('Ответить'),pick:()=>{
       if(busy||id!==room||!posts.some(x=>x.seq===p.seq)||drawer.hidden)return;
       reply=p;
-      mention=p.author.startsWith('c:')?p.author:'';
+      mention=!view.local&&p.author.startsWith('c:')?p.author:'';
       changeLinks();
     }}],null,'',article);
   }
@@ -470,7 +473,7 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
   function open(id=room,seq=0){
     show('tasks');
     switchRoom(id);focusSeq=seq;drawer.hidden=false;
-    trigger.setAttribute('aria-expanded','true');dismiss.focus();refresh();
+    trigger.setAttribute('aria-expanded','true');dismiss.focus();refresh(true);
   }
   function close(){
     saveDraft();drawer.hidden=true;trigger.setAttribute('aria-expanded','false');trigger.focus();
@@ -478,7 +481,7 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
   }
   drawer.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();if(!picker.hidden)showProjects(false);else if(!roster.hidden)showMembers(false);else close();}});
   function schedule(delay){clearTimeout(timer);timer=setTimeout(refresh,delay);}
-  async function refresh(){
+  async function refresh(enter=false){
     if(busy||paging)return;
     clearTimeout(timer);
     const token=++generation;
@@ -491,8 +494,14 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
       // A paused history window only needs counters and membership updates.
       const paused=history&&newer;
       const next=await request(history&&!paused?{action:'history',...identity(),room,
-        seq:focusSeq||undefined,fromUnread:!showLatest&&!posts.length&&!focusSeq||undefined}:{action:'state'});
+        seq:focusSeq||undefined,fromUnread:!showLatest&&!posts.length&&!focusSeq||undefined}:{action:enter&&!drawer.hidden?'open':'state'});
+      if(next.state==='join'&&view?.state==='link'&&next.scope===view.scope)next.state='link';
       if(token!==generation)return;
+      if(enter&&!history&&['rejected','standalone','join'].includes(next.state))next.state='upgrade';
+      if(!enter&&!drawer.hidden&&['join','standalone'].includes(next.state)){
+        if(view?.state==='upgrade')next.state='upgrade';
+        else{view=null;reset();drafts.clear();seen.clear();counts();refresh(true);return;}
+      }
       if(next.state==='rejected'){
         switchRoom('all');view=null;drafts.clear();seen.clear();counts();message(tr('Состав чата изменился. Проверьте участников.'));schedule(250);return;
       }
@@ -511,10 +520,14 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
         next.room=room;
         next.paused=true;
       }
-      view=next;
+      view=next;renderDevices();
+      if(next.local&&room!=='all'&&!current()){
+        drafts.delete(room);room='all';reset();focusSeq=0;schedule(0);return;
+      }
       if(offline){offline=false;message();}
       counts();
       if(!drawer.hidden){
+        if(next.local&&next.state==='active'&&room==='all'&&!history){schedule(0);return;}
         render();
         if(next.state==='active'&&!history){schedule(0);return;}
         if(history)markRead();
@@ -535,13 +548,14 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
     try{
       const r=await request({...identity(),...q});
       if(r.problem)message(tr('Состав чата изменился. Проверьте участников.'));
-      else if(q.action==='open_project'&&r.room)switchRoom(r.room);
+      else if(q.action==='open_project'&&r.room)switchRoom(r.local?'c:'+r.room:r.room);
       else if(q.action==='accept')switchRoom(q.room);
     }catch(e){message(e.message);}
-    finally{busy=false;refresh();}
+    finally{busy=false;refresh(q.action==='cancel_link');}
   }
   function person(id){
     if(id.startsWith('c:')){
+      if(view.local)return tr('Координатор');
       const name=person(id.slice(2));
       return name?tr('Координатор сети «{name}»').replace('{name}',()=>name):'';
     }
@@ -550,7 +564,7 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
   }
   function sender(id,r,fallback){
     const name=person(id)||fallback;
-    if(!r?.parent||id.startsWith('c:'))return name;
+    if(view.local||!r?.parent||id.startsWith('c:'))return name;
     return tr('Администратор сети «{name}»').replace('{name}',()=>name);
   }
   function roomLabel(r){
@@ -563,8 +577,10 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
     back.title=project?tr('Все проекты'):tr('Назад');
     back.setAttribute('aria-label',back.title);
     conversation.inert=on;
-    members.hidden=on||!picker.hidden||!current();
-    title.textContent=on?tr('Участники'):project?roomLabel(project):view?.team?tr('Команда «{name}»').replace('{name}',view.team):label;
+    members.hidden=on||!picker.hidden||!current()||!!view?.local;
+    const home=view?.local?tr('Сеть «{name}»').replace('{name}',()=>view.networkName):
+      view?.team?tr('Команда «{name}»').replace('{name}',()=>view.team):label;
+    title.textContent=on?tr('Участники'):project?roomLabel(project):home;
     title.title=title.textContent;
     if(focus){
       (on?back:members).focus();
@@ -577,6 +593,41 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
     a.setAttribute('aria-hidden','true');
     a.classList.toggle('mine',id===view.self);
     return a;
+  }
+  let deviceSignature='';
+  function renderDevices(){
+    settingsTitle.textContent=view.local?tr('Проекты'):tr('Сообщения команды');
+    const key=JSON.stringify([view.scope,view.self,view.state,view.device,view.devices,view.people]);
+    if(key===deviceSignature)return;
+    deviceSignature=key;
+    devices.hidden=true;devices.replaceChildren();
+    if(view.local||(!view.devices?.length&&!['link','pending'].includes(view.state)))return;
+    devices.hidden=false;
+    // Keep an outstanding request above the notification preferences on short screens.
+    if(view.state!=='active'||view.devices?.some(d=>!d.person))card.before(devices);
+    else card.after(devices);
+    devices.append(el('h3',tr('Мои устройства'),'am-settings-card-title'));
+    if(view.state==='link'){
+      devices.append(hint(tr('Чтобы открыть переписку на этом компьютере, подтвердите доступ на другом.')),
+        button(tr('Запросить доступ'),()=>act({action:'request_link'})));
+    }else if(view.state==='pending'){
+      devices.append(hint(tr('Сверьте код в настройках чата на другом компьютере.')),
+        el('strong',view.device.slice(0,8)),button(tr('Отменить запрос'),()=>act({action:'cancel_link'})));
+    }
+    for(const d of view.devices||[]){
+      const row=el('div',undefined,'am-team-device');
+      const code=d.id.slice(0,8);
+      const device=el('div');
+      device.append(el('span',d.person?person(d.person):d.name),hint(code));
+      row.append(device);
+      if(!d.person){
+        row.append(button(tr('Принять'),()=>{
+          askConfirm(tr('Подключить устройство?'),d.name+' ('+code+')\n'+tr('Сверьте код на втором устройстве. После подключения ему будет доступна ваша переписка.'),tr('Принять'),()=>act({action:'approve',target:d.id,link:view.self}));
+        }));
+      }
+      if(d.id!==view.device)row.append(button(d.person?tr('Отключить'):tr('Отклонить'),()=>confirmRemove({action:'remove',target:d.id},d.name+' ('+code+')')));
+      devices.append(row);
+    }
   }
   function renderRoster(){
     const r=current();
@@ -608,23 +659,8 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
       const select=button(tr('Выбрать локальный проект'),()=>chooseLocalProject(project,select));
       roster.append(select);
     }
-    if(r.parent)return;
-    if(view.devices?.length)roster.append(hint(tr('Мои устройства')));
-    for(const d of view.devices||[]){
-      const row=el('div',undefined,'am-team-device');
-      const code=d.id.slice(0,8);
-      const device=el('div');
-      device.append(el('span',d.person?person(d.person):d.name),hint(code));
-      row.append(device);
-      if(!d.person){
-        row.append(button(tr('Принять'),()=>{
-          askConfirm(tr('Подключить устройство?'),d.name+' ('+code+')\n'+tr('Сверьте код на втором устройстве. После подключения ему будет доступна ваша переписка.'),tr('Принять'),()=>act({action:'approve',target:d.id,link:view.self}));
-        }));
-      }
-      if(d.id!==view.device)row.append(button(d.person?tr('Отключить'):tr('Отклонить'),()=>confirmRemove({action:'remove',target:d.id},d.name+' ('+code+')')));
-      roster.append(row);
-    }
-    if(r.id==='all')return;
+    if(pending)roster.append(button(tr('Мои устройства'),()=>show('teamchat')));
+    if(r.parent||r.id==='all')return;
     for(const id of r.invitedByMe||[]){
       if(r.people.includes(id))continue;
       const row=el('div',undefined,'am-team-row');
@@ -648,25 +684,28 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
   }
   function render(){
     showMembers(!roster.hidden&&view.state==='active',false);
-    const next=JSON.stringify([view.state,view.networkName,view.device,view.self,view.people,view.devices,view.projects,view.rooms?.map(r=>[r.id,r.name,r.audience,r.invited,r.invitedByMe,r.mapped,r.projectKey,r.offline,r.changedAt]),room]);
+    const next=JSON.stringify([view.state,view.networkName,view.device,view.self,view.people,view.devices,view.projects,view.rooms?.map(r=>[r.id,r.name,r.audience,r.invited,r.invitedByMe,r.mapped,r.projectKey,r.bound,r.offline,r.changedAt]),room]);
     if(signature!==next){
       signature=next;
       if(view.state!=='active'){
         composer.hidden=roster.hidden=rooms.hidden=picker.hidden=true;thread.inert=false;
         feed.replaceChildren();
-        if(view.state==='pending')feed.append(hint(tr('Сверьте код и подтвердите подключение в списке участников на своём устройстве.')),el('strong',view.device.slice(0,8)),button(tr('Отменить'),()=>act({action:'cancel_link'})));
-        else if(view.state==='join'){
-          if(view.networkName){
-            feed.append(hint(tr('Имя в чате совпадает с названием вашей сети.')),el('strong',view.networkName),
-              button(tr('Войти в чат'),()=>act({action:'enroll'}),'am-primary'),
-              button(tr('Подключить второе устройство'),()=>act({action:'request_link'})));
-          }else feed.append(hint(tr('Обновите сервер сети и шлюз команды.')));
-        }else feed.append(hint(view.state==='upgrade'?tr('Обновите сервер сети и шлюз команды.'):tr('Подключите команду в настройках компьютеров.')),button(tr('Компьютеры'),()=>show('server')));
+        if(view.state==='pending'||view.state==='link'){
+          feed.append(hint(view.state==='pending'?tr('Ожидаем подтверждения на другом компьютере.'):tr('Переписка уже есть на другом компьютере.')),
+            button(tr('Настройки чата'),()=>show('teamchat')));
+        }else if(view.state==='upgrade')feed.append(hint(tr('Обновите сервер сети и шлюз команды.')));
+        else feed.append(hint(tr('Нет связи с чатом команды')));
         return;
       }
-      rooms.hidden=false;
-      renderRoster();
-      if(composer.hidden){
+      rooms.hidden=!!view.local;
+      if(view.local){
+        picker.hidden=room!=='all';
+        thread.inert=!picker.hidden;
+        if(!picker.hidden||!current()?.bound)composer.hidden=true;
+        topics.hidden=true;
+        showMembers(false,false);
+      }else renderRoster();
+      if(composer.hidden&&(!view.local||picker.hidden&&current()?.bound)){
         const draft=drafts.get(room);
         input.value=draft?.text||'';showDraft(draft?.pictures||[]);
         mention=draft?.mention||'';reply=draft?.reply||null;composer.hidden=false;
@@ -676,12 +715,12 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
       updateSend();
     }
     if(view.state!=='active')return;
-    const tabs=JSON.stringify([room,view.projects,view.rooms.map(r=>[r.id,r.name,r.invited,r.unread,r.people?.length])]);
+    const tabs=JSON.stringify([room,view.projects,view.rooms.map(r=>[r.id,r.name,r.invited,r.unread,r.bound,r.people?.length])]);
     if(tabsSignature!==tabs){
       tabsSignature=tabs;
       renderTabs();
     }
-    if(view.room!==room)return;
+    if(view.room!==room||(view.local&&room==='all'))return;
     if(!view.paused){
       const latest=view.posts||[];
       if(!posts.length||!latest.length||latest[0].seq>posts.at(-1).seq){
@@ -708,6 +747,10 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
     switchRoom(id);refresh();
   }
   function showProjects(on){
+    if(view.local){
+      if(!on){close();return;}
+      switchRoom('all');refresh();return;
+    }
     picker.hidden=!on;
     thread.inert=on;
     showMembers(false,false);
@@ -721,6 +764,15 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
     b.title=tr('Непрочитанных — {n}').replace('{n}',n);return b;
   }
   function renderTabs(){
+    pickerTitle.hidden=false;
+    picker.classList.toggle('am-personal-projects',!!view.local);
+    pickerTitle.textContent=view.local?tr('Проекты'):tr('Выберите проект');
+    if(view.local){
+      stack.removeAttribute('aria-labelledby');
+      if(!picker.hidden)renderProjects();
+      return;
+    }
+    search.hidden=false;
     const general=view.rooms.find(r=>r.id==='all');
     const total=view.rooms.reduce((n,r)=>n+(r.id==='all'?0:r.unread||0),0);
     teamTab.replaceChildren(tr('Команда','team'));
@@ -763,24 +815,28 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
     const offset=list.scrollTop;
     list.replaceChildren();
     const local=(view.projects||[]).map(p=>({id:p.key,name:p.name,local:true}));
-    for(const r of [...view.rooms,...local]){
-      if(r.parent||r.id==='all'||!roomName(r).toLocaleLowerCase().includes(query))continue;
+    const projects=[...view.rooms,...local].filter(r=>!r.parent&&r.id!=='all'&&(!view.local||r.local||r.board));
+    search.hidden=!!view.local&&projects.length<6;
+    if(search.hidden)search.value='';
+    for(const r of projects){
+      if(!search.hidden&&!roomName(r).toLocaleLowerCase().includes(query))continue;
       const name=roomName(r);
       const row=button('',()=>{
         if(r.local)act({action:'open_project',op:r.id});
         else if(r.invited)chooseLocalProject(r,row);
-        else choose(r.id);
+        else choose(view.local?r.board.id:r.id);
       },'am-team-project-row');
       row.dataset.room=r.id;
       const info=el('span',undefined,'am-team-project-info');
-      info.append(el('strong',name),el('span',r.local?tr('На этом компьютере'):r.invited?tr('Вступить'):actionCount(r.people?.length||0,[tr('участник'),tr('участника'),tr('участников')]),'am-small am-muted'));
+      info.append(el('strong',name));
+      if(!view.local)info.append(el('span',r.local?tr('На этом компьютере'):r.invited?tr('Вступить'):actionCount(r.people?.length||0,[tr('участник'),tr('участника'),tr('участников')]),'am-small am-muted'));
       row.append(avatar(r.id,name),info);
       const unread=(r.unread||0)+(r.board?.unread||0);
       if(unread)row.append(unreadBadge(unread));
       list.append(row);
       if(focused===r.id)row.focus({preventScroll:true});
     }
-    if(!list.childElementCount)list.append(hint(query?tr('Проекты не найдены'):tr('Пока нет чатов проектов')));
+    if(!list.childElementCount)list.append(hint(query&&!search.hidden?tr('Проекты не найдены'):view.local?tr('Пока нет координаторов'):tr('Пока нет чатов проектов')));
     list.scrollTop=offset;
   }
   function receipt(readBy,pending=false){
@@ -804,7 +860,7 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
     watch.disconnect();feed.replaceChildren();
     jump.hidden=!newer;
     if(more)feed.append(pageButton('older',tr('Ранее')));
-    if(!posts.length&&!out.length)feed.append(hint(current()?.people?.length===1&&room!=='all'?tr('Пока здесь только вы. Пригласить коллег можно в списке участников.'):tr('Здесь пока нет сообщений')));
+    if(!posts.length&&!out.length)feed.append(hint(!view.local&&current()?.people?.length===1&&room!=='all'?tr('Пока здесь только вы. Пригласить коллег можно в списке участников.'):tr('Здесь пока нет сообщений')));
     let day='';
     for(const p of posts){
       const time=new Date(p.at*1000),date=time.toDateString(),now=new Date();
@@ -981,10 +1037,10 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
       send.replaceChildren(stale?label:arrow);
     }
     attach.disabled=busy||!!preparation||pictures.length>=4;
-    at.hidden=!r.parent||!!unresolved();at.disabled=busy;
-    send.disabled=busy||!!preparation||(!input.value.trim()&&!pictures.length)||!!(mention&&!r.people.includes(mention))||!!unresolved();
+    at.hidden=!!view.local||!r.parent||!!unresolved();at.disabled=busy;
+    send.disabled=(!!view.local&&!r.bound)||busy||!!preparation||(!input.value.trim()&&!pictures.length)||!!(mention&&!r.people.includes(mention))||!!unresolved();
   }
-  function unresolved(){return current()?.parent&&/(?:^|\s)@/u.test(input.value);}
+  function unresolved(){return !view.local&&current()?.parent&&/(?:^|\s)@/u.test(input.value);}
   input.oninput=()=>{saveDraft();suggest();updateSend();};
   input.onkeydown=e=>{if(mentionKey(e))return;if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit();}};
   composer.onsubmit=e=>{e.preventDefault();submit();};
@@ -992,8 +1048,9 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
     const r=current(),text=input.value.trim();
     if(!r||(!text&&!pictures.length)||busy||preparation||unresolved()||(mention&&!r.people.includes(mention)))return;
     if(new TextEncoder().encode(text).length>4096){message(tr('Сообщение превышает 4096 байт'));return;}
+    if(view.local&&!r.bound)return;
     if(drafts.get(room)?.audience!==r.audience){
-      showMembers(true);
+      if(!view.local)showMembers(true);
       drafts.set(room,{text:input.value,pictures,mention,reply,audience:r.audience});updateSend();return;
     }
     const op=crypto.randomUUID().replaceAll('-','');

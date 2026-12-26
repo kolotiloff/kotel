@@ -109,6 +109,7 @@ type chatSeat struct {
 	InvitedBy   string
 }
 type chatGroup struct {
+	Source             string `json:",omitempty"`
 	ProjectKey, Origin string
 	ID, Name           string
 	Seats              map[string]chatSeat
@@ -183,7 +184,7 @@ func (q ChatRequest) ValidPost() bool {
 	if q.ReplyTo < 0 || q.Mention != "" && (!boardRoom(q.Room) || !boardRoom(q.Mention)) {
 		return false
 	}
-	return (q.Action == "send" || q.Action == "lookup") && len(q.Self) == 32 && hexKey.MatchString(q.Scope) && hexKey.MatchString(q.Audience) && len(q.Op) == 32 && hexKey.MatchString(q.Op+q.Op) && (q.Room == "all" || len(q.Room) == 32 || boardRoom(q.Room)) && len(q.Text) <= 4096 && utf8.ValidString(q.Text) && (strings.TrimSpace(q.Text) != "" || len(q.Images) > 0) && validChatImages(q.Images)
+	return (q.Action == "send" || q.Action == "lookup") && len(q.Self) == 32 && (hexKey.MatchString(q.Scope) || IsNetworkChat(q.Scope)) && hexKey.MatchString(q.Audience) && len(q.Op) == 32 && hexKey.MatchString(q.Op+q.Op) && (q.Room == "all" || len(q.Room) == 32 || boardRoom(q.Room)) && len(q.Text) <= 4096 && utf8.ValidString(q.Text) && (strings.TrimSpace(q.Text) != "" || len(q.Images) > 0) && validChatImages(q.Images)
 }
 func chatAudience(g chatGroup) (ids []string, stamp string) {
 	for id, seat := range g.Seats {
@@ -204,8 +205,11 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 	if json.Unmarshal([]byte(raw), &conn) != nil || !conn.Owner || conn.Leaving || conn.Key == "" {
 		return nil, errTeam
 	}
-	key := hash(network + "/" + device)
-	v := &ChatView{Scope: key, Team: conn.Name, State: "join"}
+	return chatDirectory(tx, conn.Name, network, hash(network+"/"+device), "", q, now)
+}
+
+func chatDirectory(tx *sql.Tx, team, network, key, source string, q ChatRequest, now int64) (*ChatView, error) {
+	v := &ChatView{Scope: key, Team: team, State: "join"}
 	reject := func(reason string) (*ChatView, error) { return &ChatView{State: "rejected", Problem: reason}, nil }
 	if q.Scope != key && (q.Action != "state" || q.Scope != "") {
 		return reject("membership")
@@ -242,6 +246,32 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 	if d.ID != "" {
 		v.Device = d.ID
 		v.State = "pending"
+	}
+	// Opening the drawer can start a fresh membership, but never transfer
+	// history from another device. Check and insert in the same transaction.
+	if q.Action == "enter" {
+		if q.NetworkName == "" || q.Link != "" {
+			return reject("enrollment")
+		}
+		if d.Person != "" {
+			q.Action = "state"
+		} else {
+			for _, other := range book.Devices {
+				if other.Network == network && other.Person != "" {
+					if d.ID == "" {
+						v.State = "link"
+					}
+					return v, nil
+				}
+			}
+			// In 1.0.54 even the very first device could request a link.
+			// With nobody to approve it, replace only this orphaned request.
+			if d.ID != "" {
+				delete(book.Devices, key)
+				d = ChatDevice{}
+			}
+			q.Action, q.Name = "enroll", q.NetworkName
+		}
 	}
 	if q.Action != "state" && q.Self != d.Person {
 		return reject("membership")
@@ -311,7 +341,7 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 			if q.Action == "remove" {
 				book.remove(k)
 				if k == key {
-					return &ChatView{Scope: key, Team: conn.Name, State: "join"}, saveTeamValue(tx, "chat_book", book)
+					return &ChatView{Scope: key, Team: team, State: "join"}, saveTeamValue(tx, "chat_book", book)
 				}
 			} else {
 				if target.Person != "" || q.Link != d.Person {
@@ -333,8 +363,15 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 		if q.Room != "" || len(q.Op) != 32 || !hexKey.MatchString(q.Op+q.Op) || !validDeviceName(q.Name) {
 			return reject("invalid")
 		}
-		for _, g := range book.Groups {
+		for i, g := range book.Groups {
+			if g.Source != source {
+				continue
+			}
 			if g.Origin == d.Person && g.ProjectKey == q.Op || g.Seats[d.Person].LocalDevice == d.ID && g.Seats[d.Person].LocalKey == q.Op {
+				if team == "" && g.Name != q.Name {
+					book.Groups[i].Name = q.Name
+					changed = true
+				}
 				q.Room = g.ID
 				break
 			}
@@ -349,7 +386,7 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 		if e != nil {
 			return nil, e
 		}
-		book.Groups = append(book.Groups, chatGroup{ID: id, Name: q.Name, ProjectKey: q.Op, Origin: d.Person, Seats: map[string]chatSeat{d.Person: {Since: last, Read: last}}})
+		book.Groups = append(book.Groups, chatGroup{ID: id, Name: q.Name, Source: source, ProjectKey: q.Op, Origin: d.Person, Seats: map[string]chatSeat{d.Person: {Since: last, Read: last}}})
 		q.Room = id
 		changed = true
 	case "invite":
@@ -457,7 +494,7 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 		changed = true
 	}
 	if q.Action == "bind" || q.Action == "unbind" {
-		if selected.ID == "all" || board || (seat.Agent != nil && seat.Agent.Device != d.ID) || (seat.LocalDevice != "" && seat.LocalDevice != d.ID) {
+		if selected.Source != source || selected.ID == "all" || board || (seat.Agent != nil && seat.Agent.Device != d.ID) || (seat.LocalDevice != "" && seat.LocalDevice != d.ID) {
 			return reject("permission")
 		}
 		if q.Action == "bind" {
@@ -495,7 +532,7 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 		changed = true
 	}
 	if agent {
-		if !board || seat.Agent == nil || seat.Agent.Device != d.ID || seat.Agent.Verifier != q.Link {
+		if selected.Source != source || !board || seat.Agent == nil || seat.Agent.Device != d.ID || seat.Agent.Verifier != q.Link {
 			return reject("permission")
 		}
 		// Presence comes from this coordinator's authenticated activity,
@@ -549,7 +586,7 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 			v.Recorded = true
 		} else if !errors.Is(err, sql.ErrNoRows) {
 			return nil, err
-		} else if _, current := chatAudience(selected); current != q.Audience {
+		} else if _, current := chatAudience(selected); current != q.Audience || (team == "" && len(selected.Seats) < 2) {
 			return reject("audience")
 		} else {
 			if q.Mention != "" {
@@ -656,7 +693,7 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 				continue
 			}
 			r := ChatRoom{ID: g.ID, Name: g.Name, Read: s.Read, Invited: s.Since < 0}
-			if g.Origin == d.Person {
+			if g.Origin == d.Person && g.Source == source {
 				r.ProjectKey = g.ProjectKey
 				r.Origin = true
 			}

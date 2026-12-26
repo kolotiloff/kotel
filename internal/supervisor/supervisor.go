@@ -260,6 +260,7 @@ func RunWithOptions(parent context.Context, root string, launcher Launcher, opti
 	server.SetTeamPolicyHandler(sup.pairedTeamPolicy)
 	server.SetTeamLeaveHandler(sup.leaveTeam)
 	server.SetTeamNetworkName(sup.teamNetworkName, sup.renameTeamNetwork)
+	server.SetPersonalChatHandler(store.LocalCoordinatorChat)
 	server.SetHostRenameHandler(func(name string) error {
 		if err := store.SetComputerName(name); err != nil {
 			return err

@@ -508,3 +508,260 @@ func TestTeamChatProjectCoordinators(t *testing.T) {
 		t.Fatal("removed invited project retained its mapping")
 	}
 }
+
+func TestTeamChatFirstOpen(t *testing.T) {
+	isolateUser(t)
+	ctx := t.Context()
+	a, _ := netComputer(t, ctx, "Host")
+	b, _ := netComputer(t, ctx, "Laptop")
+	check := func(e error) {
+		t.Helper()
+		if e != nil {
+			t.Fatal(e)
+		}
+	}
+	a.server.SetTeamNetworkName(func() string { return "North" }, nil)
+	check(a.server.Enable(broker.ScopeLocal, freeLocalPort(t)))
+	invite, err := a.server.Invite(a.server.Status().Host.Addresses[0])
+	check(err)
+	check(b.server.Connect(ctx, invite.Code, "Laptop"))
+	check(a.server.EnrollTeam(ctx, "", "Studio", ""))
+	call := func(s *Supervisor, q broker.ChatRequest) chatWindow {
+		t.Helper()
+		data, _ := json.Marshal(q)
+		res, err := s.TeamChat(ctx, data)
+		check(err)
+		return res.(chatWindow)
+	}
+	open := broker.ChatRequest{Action: "open"}
+	state := broker.ChatRequest{Action: "state"}
+	v := call(a, state)
+	if v.State != "join" || v.Self != "" {
+		t.Fatal("poll created a membership")
+	}
+	// Upgrade the orphaned request made from the old first-run screen.
+	if call(a, broker.ChatRequest{Action: "request_link", Scope: v.Scope}).State != "pending" {
+		t.Fatal("fixture link")
+	}
+	a1 := call(a, open)
+	if a1.State != "active" || a1.Team != "Studio" || a1.Self == "" || len(a1.People) != 1 || a1.People[0].Name != "North" || call(a, open).Self != a1.Self {
+		t.Fatal("first open", a1.State)
+	}
+	b1 := call(b, open)
+	if b1.State != "link" || b1.Self != "" || len(b1.Rooms) > 0 || len(call(a, state).Devices) != 0 {
+		t.Fatal("unexpected access or unsolicited request", b1.State)
+	}
+	req := call(b, broker.ChatRequest{Action: "request_link", Scope: b1.Scope})
+	if req.State != "pending" || call(b, open).Device != req.Device || call(b, open).State != "pending" {
+		t.Fatal("lost approval request")
+	}
+	call(a, broker.ChatRequest{Action: "approve", Scope: a1.Scope, Self: a1.Self, Link: a1.Self, Target: req.Device})
+	if seen := call(b, open); seen.Self != a1.Self || len(seen.People) != 1 {
+		t.Fatal("duplicate profile")
+	}
+	call(a, broker.ChatRequest{Action: "remove", Scope: a1.Scope, Self: a1.Self, Target: req.Device})
+	if call(b, open).State != "link" {
+		t.Fatal("restored removed device")
+	}
+}
+
+func TestTeamChatLocalCoordinator(t *testing.T) {
+	isolateUser(t)
+	ctx := t.Context()
+	a, _ := netComputer(t, ctx, "A")
+	check := func(e error) {
+		t.Helper()
+		if e != nil {
+			t.Fatal(e)
+		}
+	}
+	call := func(q broker.ChatRequest) chatWindow {
+		t.Helper()
+		data, _ := json.Marshal(q)
+		res, err := a.TeamChat(ctx, data)
+		check(err)
+		return res.(chatWindow)
+	}
+	open := broker.ChatRequest{Action: "open"}
+	if v := call(broker.ChatRequest{Action: "state"}); v.State != "standalone" || v.Self != "" {
+		t.Fatal("provisioned on background poll")
+	}
+	v := call(open)
+	if !v.Local || v.Team != "" || v.State != "active" {
+		t.Fatal("missing standalone chat", v.State)
+	}
+	history := broker.ChatRequest{Action: "history", Scope: v.Scope, Self: v.Self, Room: "all"}
+	if len(call(history).Projects) != 0 {
+		t.Fatal("offered project with no coordinator")
+	}
+	_, _, err := a.store.ClaimCoordinator("Game", "one", platform.Observation{})
+	check(err)
+	projects := call(history).Projects
+	if len(projects) != 1 {
+		t.Fatal("missing project")
+	}
+	room := call(broker.ChatRequest{Action: "open_project", Scope: v.Scope, Self: v.Self, Op: projects[0].Key})
+	if len(room.Rooms) != 2 || !room.Rooms[1].Board.Bound {
+		t.Fatal("missing personal board")
+	}
+	history.Room = "c:" + room.Room
+	q := broker.ChatRequest{Action: "send", Scope: v.Scope, Self: v.Self, Room: history.Room, Text: "private", Audience: room.Rooms[1].Board.Audience, Op: strings.Repeat("3", 32)}
+	data, _ := json.Marshal(q)
+	_, err = a.TeamChat(ctx, data)
+	check(err)
+	if a.flushTeamChat(ctx) {
+		t.Fatal("queue blocked")
+	}
+	inbox, err := a.ProjectConversation(ctx, "Game", "one", []byte(`{"action":"inbox"}`))
+	check(err)
+	if inbox.(map[string]any)["local"] != true {
+		t.Fatal("missing local audience")
+	}
+	messages := inbox.(map[string]any)["messages"].([]broker.ChatPost)
+	if len(messages) != 1 || messages[0].Text != "private" {
+		t.Fatal("private message not delivered")
+	}
+	answer, _ := json.Marshal(core.CoordinationRequest{Action: "send", Text: "reply", Op: "answer", Audience: q.Audience, Reply: messages[0].Seq})
+	_, err = a.ProjectConversation(ctx, "Game", "one", answer)
+	check(err)
+	if posts := call(history).Posts; len(posts) != 2 || posts[1].Text != "reply" {
+		t.Fatal("missing reply")
+	}
+	a.server.SetTeamNetworkName(func() string { return "North" }, nil)
+	a.server.SetPersonalChatHandler(a.store.LocalCoordinatorChat)
+	check(a.server.Enable(broker.ScopeLocal, freeLocalPort(t)))
+	history.Scope = call(open).Scope
+	if h := call(history); h.NetworkName != "North" || len(h.Posts) != 2 {
+		t.Fatal("network without a team", h.State, h.Problem, h.NetworkName, len(h.Posts))
+	}
+	check(a.server.EnrollTeam(ctx, "", "Studio", ""))
+	if h := call(history); h.State != "rejected" || len(h.Posts) != 0 {
+		t.Fatal("private route persisted after team join")
+	}
+	if _, err = a.ProjectConversation(ctx, "Game", "one", answer); err == nil {
+		t.Fatal("local coordinator crossed scopes")
+	}
+	next := call(open)
+	if next.Local || next.Team != "Studio" || len(next.Rooms) != 1 || next.Self == v.Self {
+		t.Fatal("private history shared with team")
+	}
+}
+
+func TestTeamChatNetworkProjects(t *testing.T) {
+	isolateUser(t)
+	ctx := t.Context()
+	host, _ := netComputer(t, ctx, "Host")
+	source, _ := netComputer(t, ctx, "Source")
+	reader, _ := netComputer(t, ctx, "Reader")
+	check := func(e error) {
+		t.Helper()
+		if e != nil {
+			t.Fatal(e)
+		}
+	}
+	host.server.SetTeamNetworkName(func() string { return "North" }, nil)
+	host.server.SetPersonalChatHandler(host.store.LocalCoordinatorChat)
+	check(host.server.Enable(broker.ScopeLocal, freeLocalPort(t)))
+	pair := func(s *Supervisor, name string) {
+		t.Helper()
+		invite, e := host.server.Invite(host.server.Status().Host.Addresses[0])
+		check(e)
+		check(s.server.Connect(ctx, invite.Code, name))
+	}
+	call := func(s *Supervisor, q broker.ChatRequest) chatWindow {
+		t.Helper()
+		data, _ := json.Marshal(q)
+		res, e := s.TeamChat(ctx, data)
+		check(e)
+		return res.(chatWindow)
+	}
+	pair(source, "Source")
+	_, _, err := source.store.ClaimCoordinator("Game", "one", platform.Observation{})
+	check(err)
+	source.publishPersonalProjects(ctx)
+	open := broker.ChatRequest{Action: "open"}
+	v := call(host, open)
+	if !v.Local || !broker.IsNetworkChat(v.Scope) || v.NetworkName != "North" || len(v.Rooms) != 2 {
+		t.Fatalf("missing published project: %s (%d rooms)", v.State, len(v.Rooms))
+	}
+	room := v.Rooms[1]
+	if room.ProjectKey != "" || room.Origin || room.Board == nil || !room.Board.Bound {
+		t.Fatal("unexpected remote board")
+	}
+	history := broker.ChatRequest{Action: "history", Scope: v.Scope, Self: v.Self, Room: room.Board.ID}
+	post := func(s *Supervisor, op, text string) {
+		t.Helper()
+		q := history
+		q.Action, q.Audience, q.Text, q.Op = "send", room.Board.Audience, text, strings.Repeat(op, 32)
+		data, _ := json.Marshal(q)
+		_, e := s.TeamChat(ctx, data)
+		check(e)
+		if s.flushTeamChat(ctx) {
+			t.Fatal("queue blocked")
+		}
+	}
+	post(host, "1", "question")
+	inbox, err := source.ProjectConversation(ctx, "Game", "one", []byte(`{"action":"inbox"}`))
+	check(err)
+	messages := inbox.(map[string]any)["messages"].([]broker.ChatPost)
+	if len(messages) != 1 || messages[0].Text != "question" || inbox.(map[string]any)["local"] != true {
+		t.Fatal("missing question")
+	}
+	answer, _ := json.Marshal(core.CoordinationRequest{Action: "send", Text: "reply", Op: "answer", Audience: room.Board.Audience, Reply: messages[0].Seq})
+	_, err = source.ProjectConversation(ctx, "Game", "one", answer)
+	check(err)
+	// A newly paired computer can open existing history without local setup.
+	pair(reader, "Reader")
+	if r := call(reader, open); !r.Local || r.Self != v.Self || r.Scope != v.Scope || r.NetworkName != "North" {
+		t.Fatal("different identity")
+	}
+	h := call(reader, history)
+	if len(h.Posts) != 2 || h.Posts[1].Text != "reply" || h.Rooms[1].Board.Unread != 1 {
+		t.Fatal("missing earlier history or unread")
+	}
+	read := history
+	read.Action, read.Read = "read", h.Posts[1].Seq
+	call(reader, read)
+	post(reader, "2", "follow-up")
+	for _, s := range []*Supervisor{host, source, reader} {
+		h := call(s, history)
+		if len(h.Posts) != 3 || h.Posts[2].Text != "follow-up" || h.Rooms[1].Board.Unread != 0 || h.Rooms[1].Board.Read != read.Read {
+			t.Fatal("divergent history or read state")
+		}
+	}
+	route, ok := source.store.ProjectChatRoute("Game", "one")
+	if !ok {
+		t.Fatal("missing source binding")
+	}
+	for _, q := range []broker.ChatRequest{
+		{Action: "unbind", Scope: v.Scope, Self: v.Self, Room: room.ID},
+		{Action: "agent_inbox", Scope: v.Scope, Self: v.Self, Room: room.Board.ID, Link: route.Verifier},
+		{Action: "history", Scope: "network:brk-0000000000000000", Self: v.Self, Room: room.Board.ID},
+	} {
+		r, e := reader.server.TeamChat(ctx, q)
+		check(e)
+		if r.State != "rejected" {
+			t.Fatal("unauthorized", q.Action)
+		}
+	}
+	// A separate checkout with the same title must not seize the first route.
+	_, _, err = reader.store.ClaimCoordinator("Game", "other", platform.Observation{})
+	check(err)
+	reader.publishPersonalProjects(ctx)
+	if h := call(host, history); len(h.Rooms) != 3 || h.Rooms[1].Name != h.Rooms[2].Name || len(h.Posts) != 3 {
+		t.Fatal("merged projects by name")
+	}
+	if current, ok := source.store.ProjectChatRoute("Game", "one"); !ok || current != route {
+		t.Fatal("changed prior coordinator")
+	}
+	other, err := reader.ProjectConversation(ctx, "Game", "other", []byte(`{"action":"inbox"}`))
+	check(err)
+	if len(other.(map[string]any)["messages"].([]broker.ChatPost)) != 0 {
+		t.Fatal("shared messages with another project")
+	}
+	n, _ := reader.server.Network()
+	check(host.server.Revoke(n.Self))
+	if r, e := reader.server.TeamChat(ctx, history); e == nil && (r.State == "active" || len(r.Posts) > 0) {
+		t.Fatal("revoked reader")
+	}
+}

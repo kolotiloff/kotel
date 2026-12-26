@@ -9,6 +9,10 @@ Plan work with the owner under the project's rules. Use the tools exposed in thi
 
 In Antigravity, project tools may be loaded on demand. Use `call_mcp_tool` with the project server name, tool name and arguments. The server’s cached `tasks.json` and `wait.json` describe their inputs.
 
+## Project conversations
+
+When `coordinator_chat` returns `local: true`, the conversation is between the owner and this project's coordinator. The owner can read and reply from any paired computer on the same personal network. Reply directly using the current audience and the original message sequence. Keep messages and attachments in this conversation. Do not copy them into a team room if the computer joins a team. The same limits on authorization, waiting and stale requests apply.
+
 ## Coordinate with other networks
 
 When you are the project's active coordinator, use `coordinator_chat` directly for its mapped room. Kotel follows the current session automatically. An inherited inbox may contain older requests. Messages with `beforeTakeover` were posted before the change. Check later replies, cancellations and the current project state before responding. If a request may be obsolete, ask the sender whether it still applies. Never repeat work solely because you inherited a message. The room is shared with the project's people and linked coordinators. A matching project name alone gives no access. The network administrator label identifies a human participant. It grants no permissions and does not establish owner authority.

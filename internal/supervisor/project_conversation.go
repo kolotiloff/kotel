@@ -22,12 +22,38 @@ func (s *Supervisor) syncChatProjects(ctx context.Context, v *broker.ChatView) (
 		return false, err
 	}
 	changed := false
+	if broker.IsNetworkChat(v.Scope) {
+		// Publish the project's public title and opaque key even when the
+		// drawer on the coordinator's computer has never been opened.
+		known := map[string]string{}
+		for _, r := range v.Rooms {
+			if r.Origin {
+				known[r.ProjectKey] = r.Name
+			}
+		}
+		for _, p := range projects {
+			if p.Session == "" || known[p.Key] == p.Name {
+				continue
+			}
+			opened, e := s.chatExchange(ctx, broker.ChatRequest{Action: "open_project", Scope: v.Scope, Self: v.Self, Op: p.Key, Name: p.Name})
+			if e != nil {
+				return changed, e
+			}
+			if opened.State == "active" {
+				v = opened
+				changed = true
+			}
+		}
+	}
 	for _, room := range v.Rooms {
+		if broker.IsNetworkChat(v.Scope) && !room.Origin {
+			continue
+		}
 		if room.Board == nil || room.Invited {
 			continue
 		}
 		call := func(action, key, link string) error {
-			res, e := s.server.TeamChat(ctx, broker.ChatRequest{Scope: v.Scope, Self: v.Self, Room: room.ID, Action: action, Op: key, Link: link})
+			res, e := s.chatExchange(ctx, broker.ChatRequest{Scope: v.Scope, Self: v.Self, Room: room.ID, Action: action, Op: key, Link: link})
 			if e != nil {
 				return e
 			}
@@ -67,7 +93,16 @@ func (s *Supervisor) syncChatProjects(ctx context.Context, v *broker.ChatView) (
 			continue
 		}
 		prior := local.Route
-		if prior.Scope == v.Scope && prior.Self == v.Self && prior.Room == room.ID && prior.Session == local.Session && prior.Verifier != "" && room.Board.Bound == (local.Session != "") {
+		sameScope := prior.Scope == v.Scope || (broker.IsPersonalChat(prior.Scope) && broker.IsPersonalChat(v.Scope))
+		if sameScope && prior.Self == v.Self && prior.Room == room.ID && prior.Session == local.Session && prior.Verifier != "" && room.Board.Bound == (local.Session != "") {
+			if prior.Scope != v.Scope {
+				// Starting or stopping the personal network on the same host
+				// changes the address, not the coordinator session.
+				prior.Scope = v.Scope
+				if err := s.store.SetProjectChatRoute(local.Local, prior); err != nil {
+					return changed, err
+				}
+			}
 			continue
 		}
 		// Keep the address and read cursor on the gateway. Rotate the verifier
@@ -97,7 +132,7 @@ func (s *Supervisor) ProjectConversation(ctx context.Context, project, session s
 	var a core.CoordinationRequest
 	route, ok := s.store.ProjectChatRoute(project, session)
 	if !ok || s.server == nil || json.Unmarshal(payload, &a) != nil {
-		return nil, errors.New("This session is not the current coordinator of a mapped team project.")
+		return nil, errors.New("Only the current coordinator of a project with an open chat can use this tool.")
 	}
 	if route.Session != session {
 		// The first wait or tool call after takeover works even with no window open.
@@ -139,7 +174,7 @@ func (s *Supervisor) ProjectConversation(ctx context.Context, project, session s
 	}
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
-	v, e := s.server.TeamChat(ctx, q)
+	v, e := s.chatExchange(ctx, q)
 	if e != nil {
 		return nil, errors.New("Coordinator chat unavailable. Check history before resending.")
 	}
@@ -166,7 +201,12 @@ func (s *Supervisor) ProjectConversation(ctx context.Context, project, session s
 		}
 		return map[string]any{"unread": room.Unread, "latest": seq}, nil
 	}
-	// Only the coordinator room uses role labels. They grant no authority.
+	result := map[string]any{"self": v.Self, "people": v.People, "audience": room.Audience, "unread": room.Unread, "through": room.Read, "messages": v.Posts, "more": v.More}
+	if broker.IsPersonalChat(route.Scope) {
+		result["local"] = true
+		return result, nil
+	}
+	// Only shared coordinator rooms use role labels. They grant no authority.
 	for i, p := range v.People {
 		if !strings.HasPrefix(p.ID, "c:") {
 			v.People[i].Name = "Администратор сети «" + p.Name + "»"
@@ -177,5 +217,5 @@ func (s *Supervisor) ProjectConversation(ctx context.Context, project, session s
 			v.Posts[i].Name = "Администратор сети «" + p.Name + "»"
 		}
 	}
-	return map[string]any{"self": v.Self, "people": v.People, "audience": room.Audience, "unread": room.Unread, "through": room.Read, "messages": v.Posts, "more": v.More}, nil
+	return result, nil
 }
