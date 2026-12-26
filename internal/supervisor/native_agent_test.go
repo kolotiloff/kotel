@@ -336,10 +336,10 @@ func TestNativeDiscoveryEvidence(t *testing.T) {
 		t.Fatal(w.unreadReason())
 	}
 	for _, tc := range []struct{ path, method, want string }{
-		{"/other", "tools/list", "не зафиксировал подключение"},
-		{"/fixture", "initialize", "Есть подключение MCP"},
+		{"/other", "tools/list", "[mcp_unconfirmed]"},
+		{"/fixture", "initialize", "[mcp_initialized]"},
 		{"/fixture", "resources/list", "Есть подключение MCP"},
-		{"/fixture", "tools/list", "отправил список инструментов"},
+		{"/fixture", "tools/list", "[mcp_tools_listed]"},
 	} {
 		r := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(`{"id":1,"method":"`+tc.method+`"}`))
 		resp := httptest.NewRecorder()

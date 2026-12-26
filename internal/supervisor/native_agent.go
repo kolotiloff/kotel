@@ -301,11 +301,11 @@ func (w *nativeSession) unreadReason() string {
 	const base = "Задание не получено через kotel_task.read_task. "
 	switch {
 	case w.listed.Load():
-		return base + "Котёл отправил список инструментов с read_task. Успешного чтения нет."
+		return "[mcp_tools_listed] " + base + "Котёл отправил список инструментов с read_task. Успешного чтения нет."
 	case w.initialized.Load():
-		return base + "Есть подключение MCP, но Котёл не зафиксировал отправку списка инструментов."
+		return "[mcp_initialized] " + base + "Есть подключение MCP, но Котёл не зафиксировал отправку списка инструментов."
 	default:
-		return base + "Котёл не зафиксировал подключение к MCP этой задачи."
+		return "[mcp_unconfirmed] " + base + "Котёл не зафиксировал подключение к MCP этой задачи."
 	}
 }
 

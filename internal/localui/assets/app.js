@@ -8172,12 +8172,9 @@ window.kotelWindowReady=(async () => {
     if(text.includes("harness_error: rejected: this run's tools are closed"))return tr('Котёл не смог открыть задание. Проверьте версию Котла на компьютере исполнителя.');
     const evidence=text.split(/; last worker message:|\nUnverified text from the worker:/,1)[0];
     if(evidence.includes('Antigravity exited successfully without a recorded kotel_task.read_task'))return tr('Antigravity завершился без чтения задания. Проверьте подключение kotel_task на компьютере агента.');
-    const unread='agent_error: Задание не получено через kotel_task.read_task. ';
-    if(evidence.includes(unread)){
-      if(evidence.includes(unread+'Котёл отправил список инструментов с read_task.'))return tr('Котёл отправил список инструментов с read_task. Агент не прочитал задание.');
-      if(evidence.includes(unread+'Есть подключение MCP,'))return tr('Агент подключился к MCP. Отправка списка инструментов не подтверждена.');
-      if(evidence.includes(unread+'Котёл не зафиксировал подключение к MCP этой задачи.'))return tr('Задание не прочитано. Котёл не зафиксировал подключение к MCP этой задачи.');
-    }
+    if(evidence.includes('agent_error: [mcp_tools_listed]'))return tr('Котёл отправил список инструментов с read_task. Агент не прочитал задание.');
+    if(evidence.includes('agent_error: [mcp_initialized]'))return tr('Агент подключился к MCP. Отправка списка инструментов не подтверждена.');
+    if(evidence.includes('agent_error: [mcp_unconfirmed]'))return tr('Задание не прочитано. Котёл не зафиксировал подключение к MCP этой задачи.');
     // Only translate known loopback errors. Do not display arbitrary provider output.
     const gateway=/provider_error: (Не удалось получить список моделей\. )?((?:Не удалось получить ответ по сети Котла|Соединение с удалённой моделью прервано|Истекло время ожидания удалённой модели|Запрос к удалённой модели отменён|Сеть Котла изменилась|Не удалось подтвердить подлинность сервера) \(HTTP 502\)|Сервер в сети Котла вернул ошибку HTTP 502|Сервер модели вернул ошибку HTTP 502)(?=;|\n|$)/.exec(text);
     if(gateway)return (gateway[1]?tr('Не удалось получить список моделей.')+' ':'')+tr(gateway[2]);

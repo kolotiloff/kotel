@@ -635,7 +635,9 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
       [19.06,'provider_error: Сеть Котла изменилась (HTTP 502)',/^Сеть Котла изменилась \(HTTP 502\)$/],
       [19.07,'provider_error: Не удалось подтвердить подлинность сервера (HTTP 502)',/^Не удалось подтвердить подлинность сервера \(HTTP 502\)$/],
       [19.08,'Antigravity exited successfully without a recorded kotel_task.read_task for this run. Check task MCP discovery before requesting another run.',/^Antigravity завершился без чтения задания/],
-      [19.09,'stopped with an error (exit code 1); agent_error: Задание не получено через kotel_task.read_task. Котёл отправил список инструментов с read_task. Успешного чтения нет.; private',/^Котёл отправил список инструментов с read_task. Агент не прочитал задание.$/],
+      [19.081,'agent_error: [mcp_initialized] private',/^Агент подключился к MCP. Отправка списка инструментов не подтверждена.$/],
+      [19.082,'agent_error: [mcp_unconfirmed] private',/^Задание не прочитано. Котёл не зафиксировал подключение к MCP этой задачи.$/],
+      [19.09,'stopped with an error (exit code 1); agent_error: [mcp_tools_listed] Задание не получено через kotel_task.read_task. Котёл отправил список инструментов с read_task. Успешного чтения нет.; private',/^Котёл отправил список инструментов с read_task. Агент не прочитал задание.$/],
       [19.1,'the worker stopped after repeated tool calls before submitting a report; loop_detected: stopped after 3 identical tool errors (run_command)',/Инструмент несколько раз вернул одну и ту же ошибку/],
       [19.2,'the worker stopped after repeated tool calls before submitting a report',/Исполнитель повторял одинаковые вызовы/],
       [19.3,'the worker stopped after repeated tool errors before submitting a report',/Инструмент несколько раз вернул одну и ту же ошибку/]
