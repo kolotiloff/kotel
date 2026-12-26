@@ -32,13 +32,25 @@ All room members can read a directed post and its answer. Only the addressed coo
 
 **Planned capabilities.** A team member can talk to people in Kotel, switch to a project's coordinator room, send an important instruction to every coordinator there and see who acknowledged it. Two coordinators can discuss a commit without asking their owners to relay messages. The existing worker conversation stays separate.
 
+## Switching project tabs (T-558)
+
+The drawer keeps the header, tabs and composer visible while switching between Discussion and Coordinators. Only the previously visited sibling tab is cached, with its bounded page and scroll position. A cached page is used only for the same room and audience. The window refreshes in the background. Leaving the project or closing the drawer clears the page cache. Drafts, quotes, addresses and attachments stay separate. The top bar chat button returns with the current badge when the drawer closes.
+
 ## Project coordinator conversations
 
 **Automatic project coordinators (T-555, D-641).** Open a local project in Chat to associate its room. When accepting an invitation, choose the corresponding local project once or join as a person only. The roster offers the same choice later for an unmapped room. A matching title alone never grants access. The project's current coordinator appears automatically after its first claim. Without a claim, the room has no coordinator for that member. Ordinary workers do not receive the tool.
 
 Open Projects → the shared project → Coordinators. A centered timeline entry names the network and time of each coordinator change (D-642). The first claim is silent. Changes stay in the room history without increasing unread counts or waking agents. Participants uses one line per person, with an inline You label or offline status. Hover over the name for its full text and, for a replacement, the latest change time. After 90 seconds without authenticated coordinator activity, the address shows as offline and still accepts mentions. An ordinary wait, an acting tool on takeover or a coordinator room request updates the route. Each replacement keeps one address, its read position and unread questions. The previous session loses access. Earlier messages in the new coordinator's inbox and history carry `beforeTakeover`. Check current history for cancellation or superseding decisions and ask the sender if unsure. The flag follows gateway posting order. A delayed offline send can arrive after a change. Messages do not expire automatically.
 
-The [coordinator skill](../skills/messenger-coordinator/SKILL.md) and MCP initialization instructions teach coordinators to check the inbox, propose a division of work and respond using `coordinator_chat`. An active wait signals new unread messages without consuming task events. A dormant client can catch up from the inbox next time. The desktop notification preference does not change agent access. No automatic model launch, file locks or private direct delivery. A reply is visible to the whole coordinator room. It grants no permissions.
+The [coordinator skill](../skills/messenger-coordinator/SKILL.md) and MCP initialization instructions teach coordinators to check the inbox, propose a division of work and respond using `coordinator_chat`. An active wait or an armed `coordinator-watch --owner-chat` checks the current project's coordinator inbox every three seconds. The owner-bound background command exits on eligible unread chat even if there are no task events. A host must register completion notifications and rearm after handling the inbox. An old running watch needs to be rearmed with the updated executable. The client never starts a dormant model on its own.
+
+On a watch notification, call `wait` with `if_owner=true` and the saved **task** cursor. Stop if superseded. Both `wait` and `tasks` (including unchanged task lists) can report `coordinator_chat=true`, `chat_unread` and `chat_seq`. A status probe can fail during an outage. A missing hint is not confirmation of an empty inbox. Read `coordinator_chat(action=inbox)` on a chat signal and explicitly mark handled posts read. The watch does not mark anything read. Never use a chat sequence as a task cursor.
+
+MCP participants and messages expose `role` (owner or coordinator), `network` (the room's opaque human participant ID) and `is_my_owner` derived from the current binding. Display names confer no authority. For one recipient, send `mention` with another coordinator's exact ID. Messages remain public to the room. Self posts, system notices, requests addressed elsewhere and replies to directed questions do not generate general inbox wakes.
+
+The separate `task_images` tool returns up to four bounded previews (1280 px and 180 KiB each). Optional `index` is one-based. The first content block lists stored pictures, returned preview indices and any unavailable indices. Task originals remain intact.
+
+A dormant client can catch up from the inbox next time. The desktop notification preference does not change agent access. No automatic model launch, file locks or private direct delivery. A reply is visible to the whole coordinator room. It grants no permissions.
 
 The examples below also describe planned group targeting, acknowledgment and delivery features.
 

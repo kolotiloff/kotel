@@ -3,6 +3,7 @@ package mcp
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"image"
 	"image/png"
 	"os"
@@ -18,6 +19,14 @@ import (
 // T-175: the worker names a picture with its report; the coordinator sees
 // it as an image.
 func TestWorkerPictureReachesTheCoordinatorAsAnImage(t *testing.T) {
+	testCoordinatorPictures(t, false)
+}
+
+func TestWorkerPicturesBoundedRPC(t *testing.T) {
+	testCoordinatorPictures(t, true)
+}
+
+func testCoordinatorPictures(t *testing.T, large bool) {
 	st := newCoordinatorStore(t)
 	c := startCoordinator(t, st, "Game")
 	c.send(0, "initialize", map[string]any{"protocolVersion": "2025-06-18"})
@@ -64,7 +73,25 @@ func TestWorkerPictureReachesTheCoordinatorAsAnImage(t *testing.T) {
 	if bad["isError"] != true {
 		t.Fatalf("a text file was taken as a picture: %v", bad)
 	}
-	good := callTaskTool(st, run, r.Receipt, map[string]any{"name": "report", "arguments": map[string]any{"text": "Level drawn", "images": []any{"shots/level.png"}}})
+	paths := []any{"shots/level.png"}
+	if large {
+		buf.Reset()
+		encoder := png.Encoder{CompressionLevel: png.NoCompression}
+		if err := encoder.Encode(&buf, image.NewNRGBA(image.Rect(0, 0, 1536, 768))); err != nil {
+			t.Fatal(err)
+		}
+		if buf.Len() < 4500<<10 || buf.Len() > core.MaxTaskImage {
+			t.Fatal("expected a 4.5 MiB PNG")
+		}
+		paths = nil
+		for _, name := range []string{"a.png", "b.png", "c.png", "d.png"} {
+			if err := os.WriteFile(filepath.Join(tk.Folder, name), buf.Bytes(), 0600); err != nil {
+				t.Fatal(err)
+			}
+			paths = append(paths, name)
+		}
+	}
+	good := callTaskTool(st, run, r.Receipt, map[string]any{"name": "report", "arguments": map[string]any{"text": "Level drawn", "images": paths}})
 	if good["isError"] != false {
 		t.Fatalf("report with a picture refused: %v", good)
 	}
@@ -73,7 +100,7 @@ func TestWorkerPictureReachesTheCoordinatorAsAnImage(t *testing.T) {
 	}
 	c.next++
 	c.send(c.next, "tools/call", map[string]any{"name": "task_images", "arguments": map[string]any{"task_id": started.TaskID}})
-	resp, _ := c.expect(c.next, 5*time.Second)
+	resp, _ := c.expect(c.next, 60*time.Second)
 	content, _ := resp["result"].(map[string]any)["content"].([]any)
 	if len(content) < 2 {
 		t.Fatalf("no image in %v", resp)
@@ -81,6 +108,50 @@ func TestWorkerPictureReachesTheCoordinatorAsAnImage(t *testing.T) {
 	text, _ := content[0].(map[string]any)["text"].(string)
 	img, _ := content[1].(map[string]any)
 	data, _ := base64.StdEncoding.DecodeString(img["data"].(string))
+	if large {
+		raw, _ := json.Marshal(resp)
+		if len(raw) >= 1<<20 {
+			t.Fatalf("oversized MCP response: %d", len(raw))
+		}
+		n := 0
+		for _, part := range content {
+			item := part.(map[string]any)
+			if item["type"] != "image" {
+				continue
+			}
+			n++
+			body, err := base64.StdEncoding.DecodeString(item["data"].(string))
+			if err != nil || len(body) > 180<<10 || item["mimeType"] != "image/jpeg" {
+				t.Fatal("invalid preview")
+			}
+			cfg, _, err := image.DecodeConfig(bytes.NewReader(body))
+			if err != nil || cfg.Width != 1280 || cfg.Height != 640 {
+				t.Fatal("incorrect dimensions")
+			}
+		}
+		if n != 4 {
+			t.Fatalf("received %d previews", n)
+		}
+		t.Logf("4 x %d bytes -> %d byte RPC response", buf.Len(), len(raw))
+		c.next++
+		c.send(c.next, "tools/call", map[string]any{"name": "task_images", "arguments": map[string]any{"task_id": started.TaskID, "index": 3}})
+		single, _ := c.expect(c.next, 30*time.Second)
+		parts := single["result"].(map[string]any)["content"].([]any)
+		if len(parts) < 2 || !strings.Contains(parts[0].(map[string]any)["text"].(string), `"preview_indices":[3]`) || parts[1].(map[string]any)["type"] != "image" {
+			t.Fatal("single preview missing")
+		}
+		if _, ok := c.tool("task_images", map[string]any{"task_id": started.TaskID, "index": 0}, nil); ok {
+			t.Fatal("accepted invalid index")
+		}
+		if _, ok := c.tool("tasks", map[string]any{}, nil); !ok {
+			t.Fatal("MCP connection lost")
+		}
+		originals, err := st.TaskImages(started.TaskID, 4)
+		if err != nil || len(originals) != 4 || originals[0].Size != buf.Len() {
+			t.Fatal("changed stored originals")
+		}
+		return
+	}
 	if img["type"] != "image" || img["mimeType"] != "image/png" || !bytes.Equal(data, buf.Bytes()) || !strings.Contains(text, "level.png") {
 		t.Fatalf("image %v %q", img["mimeType"], text)
 	}

@@ -10,7 +10,6 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
   const hint=text=>el('p',text,'am-small am-muted');
   const label=tr('Чат');
   const trigger=iconButton(label,paths,false,()=>{
-    if(!drawer.hidden){close();return;}
     // A badge may refer to a different project than the last open tab.
     let newest;
     for(const r of view?.rooms||[]){
@@ -120,8 +119,6 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
   const panel=el('div',undefined,'am-settings'),card=el('div',undefined,'am-card');
   const devices=el('div',undefined,'am-card');devices.hidden=true;
   panel.append(el('h2',label),card,devices);page.append(panel);views.append(page);
-  const settingsTitle=el('h3',tr('Сообщения команды'),'am-settings-card-title');
-  card.append(settingsTitle);
   const pref=key=>recall('kotel-chat-'+key)!=='off';
   const noticeKeys=new Map(),seen=new Map(),drafts=new Map();
   let view=null,room='all',timer,generation=0,signature='',tabsSignature='',scrollSignature='',busy=false,focusSeq=0;
@@ -132,7 +129,7 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
     if(noticeKeys.has(id))closeNotice(noticeKeys.get(id));
     noticeKeys.delete(id);
   }
-  for(const [key,text] of [['badge',tr('Показывать число непрочитанных')],['alerts',tr('Показывать уведомления вверху окна')],['coordinators',tr('Уведомления чата координаторов')],['preview',tr('Показывать текст сообщения')]]){
+  for(const [key,text] of [['badge',tr('Показывать число непрочитанных сообщений')],['alerts',tr('Показывать уведомления вверху окна')],['coordinators',tr('Уведомления чата координаторов')],['preview',tr('Показывать текст сообщений')]]){
     const row=el('div',undefined,'am-setting-row');
     const toggle=button('',()=>{
       const next=!pref(key);
@@ -456,15 +453,21 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
     const hadContent=old?.text||old?.pictures?.length||old?.mention||old?.reply;
     drafts.set(room,{text:input.value,pictures,mention,reply,audience:hadContent?old.audience:current()?.audience});
   }
-  function reset(){
+  // Keep only the other tab of the current project. Its bounded page is a
+  // preview until the gateway confirms history for the selected room.
+  let otherTopic=null;
+  function reset(keepProject=false){
     signature=tabsSignature=scrollSignature='';posts=[];more=newer=false;firstUnread=lastRead=intent=0;
     clearTimeout(readTimer);paging?.remove();paging=null;jump.hidden=true;jump.disabled=false;showLatest=false;
     feed.replaceChildren();list.replaceChildren();roster.replaceChildren();
     thread.inert=false;picker.hidden=true;search.value='';
-    showMembers(false,false);topics.hidden=back.hidden=members.hidden=rooms.hidden=true;
+    if(!keepProject){
+      otherTopic=null;pictureCache.clear();
+      showMembers(false,false);topics.hidden=back.hidden=members.hidden=rooms.hidden=true;
+    }
     composer.hidden=true;input.value='';
     mention='';reply=null;hideSuggestions();renderLinks();
-    preparation=null;showDraft([]);watch.disconnect();pictureCache.clear();
+    preparation=null;showDraft([]);watch.disconnect();
     composer.querySelector('input[type=file]')?.remove();
   }
   function switchRoom(id){
@@ -473,10 +476,10 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
   function open(id=room,seq=0){
     show('tasks');
     switchRoom(id);focusSeq=seq;drawer.hidden=false;
-    trigger.setAttribute('aria-expanded','true');dismiss.focus();refresh(true);
+    trigger.hidden=true;trigger.setAttribute('aria-expanded','true');dismiss.focus();refresh(true);
   }
   function close(){
-    saveDraft();drawer.hidden=true;trigger.setAttribute('aria-expanded','false');trigger.focus();
+    saveDraft();drawer.hidden=true;trigger.hidden=false;trigger.setAttribute('aria-expanded','false');trigger.focus();
     reset();focusSeq=0;refresh();
   }
   drawer.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();if(!picker.hidden)showProjects(false);else if(!roster.hidden)showMembers(false);else close();}});
@@ -596,7 +599,6 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
   }
   let deviceSignature='';
   function renderDevices(){
-    settingsTitle.textContent=view.local?tr('Проекты'):tr('Сообщения команды');
     const key=JSON.stringify([view.scope,view.self,view.state,view.device,view.devices,view.people]);
     if(key===deviceSignature)return;
     deviceSignature=key;
@@ -744,7 +746,25 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
   }
   function choose(id){
     if(room===id){showProjects(false);return;}
-    switchRoom(id);refresh();
+    const from=current(),to=view.rooms.find(r=>r.id===id&&!r.invited);
+    if(!to||!from||(from.parent!==id&&to.parent!==room)){
+      switchRoom(id);refresh();return;
+    }
+    const cached=otherTopic?.room===id&&otherTopic.audience===to.audience?otherTopic:null;
+    otherTopic=view.room===room?{room,audience:from.audience,posts,more,newer,firstUnread,
+      outbox:view.outbox,top:atBottom()?null:feed.scrollTop}:null;
+    saveDraft();room=id;focusSeq=0;message();reset(true);
+    // Repaint the header, tabs and correct draft in this same frame. Never
+    // show the previous room's posts or allow a late response to replace it.
+    view={...view,room:undefined,posts:undefined,outbox:cached?.outbox,paused:false};
+    render();
+    if(cached){
+      ({posts,more,newer,firstUnread}=cached);
+      view.room=room;
+      paint();
+      if(cached.top!==null)feed.scrollTop=cached.top;
+    }
+    refresh();
   }
   function showProjects(on){
     if(view.local){

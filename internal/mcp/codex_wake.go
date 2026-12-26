@@ -119,7 +119,7 @@ func (t *codexWakeTarget) checkThread(allowUnloaded bool) error {
 	return nil
 }
 
-func (t *codexWakeTarget) notify(project string, after int64) error {
+func (t *codexWakeTarget) notify(project string, after int64, chat chatStatus) error {
 	// The server may unload an idle thread during a long watch. Its identity
 	// was verified on this very endpoint when the watch was armed.
 	if err := t.checkThread(true); err != nil {
@@ -128,6 +128,9 @@ func (t *codexWakeTarget) notify(project string, after int64) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	msg := fmt.Sprintf("Kotel: a coordinator event is ready. Read wait on the MCP connection for project %q with if_owner=true, after=%d and timeout_seconds=1.", project, after)
+	if chat.pending() {
+		msg = chatWatchNotice(project, after, chat)
+	}
 	cmd := exec.CommandContext(ctx, t.cli, "queue", "--remote", "unix://"+t.socket, "--thread", t.thread, "--message", msg, "--resume")
 	output, err := cmd.CombinedOutput()
 	if err != nil {

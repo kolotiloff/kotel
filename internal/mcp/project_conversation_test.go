@@ -55,11 +55,21 @@ func TestTeamChatCoordinatorTool(t *testing.T) {
 		if q.Cmd != "coordinator-chat" || q.Project != "Game" || q.ConversationID != "active" {
 			return control.Response{Error: "wrong route"}, true
 		}
+		if strings.Contains(string(q.Payload), `"mention"`) {
+			var msg core.CoordinationRequest
+			if json.Unmarshal(q.Payload, &msg) != nil || msg.Action != "send_directed" || msg.Mention != "c:other" {
+				return control.Response{Error: "lost address"}, true
+			}
+			return control.Response{OK: true, Overview: json.RawMessage(`{"recorded":true}`)}, true
+		}
 		if strings.Contains(string(q.Payload), `"seq":12`) {
 			return control.Response{OK: true, Overview: json.RawMessage(`{"images":[{"mimeType":"image/png","data":"YWJj"}]}`)}, true
 		}
 		return control.Response{OK: true, Overview: json.RawMessage(`{"unread":1,"latest":12}`)}, true
 	})
+	if _, err := invoke(`{"action":"send","text":"check","mention":"c:other","op_id":"test"}`); err != nil {
+		t.Fatal(err)
+	}
 	out, err := invoke(`{"action":"status"}`)
 	if err != nil || !strings.Contains(string(out.(json.RawMessage)), "latest") {
 		t.Fatal(err)
@@ -78,8 +88,33 @@ func TestTeamChatCoordinatorTool(t *testing.T) {
 		t.Fatal(err)
 	}
 	reply := v.(map[string]any)
-	if reply["coordinator_chat"] != true || reply["cursor"] != int64(0) {
+	if reply["coordinator_chat"] != true || reply["chat_unread"] != 1 || reply["chat_seq"] != int64(12) || reply["cursor"] != int64(0) {
 		t.Fatal(reply)
+	}
+	version := ""
+	for i := 0; i < 2; i++ {
+		out, err := c.tasks(ctx, "", 0, version)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res := out.(map[string]any)
+		if res["chat_unread"] != 1 || res["chat_seq"] != int64(12) || (i == 1 && res["unchanged"] != true) {
+			t.Fatal(res)
+		}
+		version = res["version"].(string)
+	}
+	task, _, err := st.StartTask(core.StartTaskRequest{Project: "Game", OpID: "status", Provider: "claude", Text: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	finishRun(t, st, task, core.DispositionAsk, "question")
+	both, err := c.wait(ctx, 0, time.Second, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	batch := both.(map[string]any)
+	if batch["chat_unread"] != 1 || len(batch["events"].([]core.TaskEvent)) == 0 || batch["cursor"] == int64(12) {
+		t.Fatal(batch)
 	}
 	if _, _, err := st.ClaimCoordinator("Game", "new", platform.Observation{}); err != nil {
 		t.Fatal(err)

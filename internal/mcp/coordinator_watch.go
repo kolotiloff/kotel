@@ -22,7 +22,8 @@ import (
 // Background watch for the coordinator (T-120). A chat that blocks in wait
 // does not see the owner's messages until its turn ends, so the coordinator
 // runs this command in the background with its shell tool and ends its
-// turn. The command exits when an event of the project's tasks arrives after
+// turn. An owner-bound watch also wakes for its coordinator inbox.
+// The command exits when an event of the project's tasks arrives after
 // the cursor; the chat is then woken with its output and reads the events
 // with wait. The watch leaves the cursor and chat ownership alone.
 
@@ -103,9 +104,17 @@ func CoordinatorWatchMain(dbPath string, args []string, out io.Writer) error {
 		}
 		defer lock.Release()
 	}
+	root := filepath.Dir(dbPath)
+	chatReady := conversationSignal(ctx, root, *project, *owner)
+	var pendingChat chatStatus
 	read := func(ctx context.Context, project, audience string, after int64, limit int) ([]core.TaskEvent, int64, error) {
 		if err := checkOwner(); err != nil {
 			return nil, after, err
+		}
+		select {
+		case pendingChat = <-chatReady:
+			return nil, after, errWatchProjectNotice
+		default:
 		}
 		events, cursor, err := reader.TaskEvents(ctx, project, audience, after, limit)
 		if err != nil || len(events) > 0 {
@@ -135,7 +144,7 @@ func CoordinatorWatchMain(dbPath string, args []string, out io.Writer) error {
 		}
 	}
 	var notice bytes.Buffer
-	err = watchCoordinator(ctx, read, *project, *after, &notice, coordinatorEventSignal(ctx, filepath.Dir(dbPath), *project, *after))
+	err = watchCoordinator(ctx, read, *project, *after, &notice, coordinatorEventSignal(ctx, root, *project, *after))
 	if err != nil {
 		return err
 	}
@@ -143,7 +152,11 @@ func CoordinatorWatchMain(dbPath string, args []string, out io.Writer) error {
 		return err
 	}
 	if target != nil {
-		return target.notify(*project, *after)
+		return target.notify(*project, *after, pendingChat)
+	}
+	if pendingChat.pending() {
+		_, err = fmt.Fprintln(out, chatWatchNotice(*project, *after, pendingChat))
+		return err
 	}
 	if *owner != "" {
 		_, err = fmt.Fprintf(out, "Kotel: an event or notice is ready for project %q. Call wait with if_owner=true, after=%d and timeout_seconds=1.\n", *project, *after)
@@ -151,6 +164,10 @@ func CoordinatorWatchMain(dbPath string, args []string, out io.Writer) error {
 	}
 	_, err = io.Copy(out, &notice)
 	return err
+}
+
+func chatWatchNotice(project string, after int64, state chatStatus) string {
+	return fmt.Sprintf("Kotel: coordinator_chat for project %q (chat_unread=%d, chat_seq=%d). Call wait with if_owner=true, after=%d and timeout_seconds=1. If still owner, read coordinator_chat(action=inbox) now and mark handled messages read. Keep the task cursor separate.", project, state.Unread, state.Latest, after)
 }
 
 func waitingEvents(store *core.Store, project string, after int64) ([]core.TaskEvent, error) {

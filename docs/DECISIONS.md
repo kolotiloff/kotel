@@ -2856,3 +2856,7 @@ Use indexed room cursors and a 40-entry page. Keep up to three pages on screen. 
 ## D-646 — Share Codex context per model in the personal network (T-557)
 
 26 December 2026. A single setting per known model ID covers all efforts on every paired computer. The broker owns the overrides and checks the network and settings revision before saving changes. Standalone preferences become host preferences when starting a network. Keep this policy separate from team sharing and per-computer profiles. Resolve the choice where Codex runs, including paired native launches. Astra defaults to the catalog maximum and the other models default to Auto. Keep reported capacity independent of the requested limit.
+
+## D-647 — Wake owner watches on the project coordinator inbox (T-558)
+
+26 December 2026. Reuse the gateway's existing inbox delivery rules and authenticated coordinator status. Keep task and chat cursors independent. Only an explicit read advances the inbox. Address one coordinator with the existing singular mention field and identify the human owner from the binding. Keep a single bounded sibling tab in memory and refresh it against the current audience. Limit task image previews before base64 encoding and preserve stored originals.

@@ -4,6 +4,10 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
+**26 December 2026, T-558, D-647.** The owner requested one release combining T-557 ([#449](https://github.com/kolotiloff/kotel/pull/449)) with [the chat and image fixes](TEAM_CHAT.md#switching-project-tabs-t-558). The T-557-only workflow was cancelled before signing. Branch `fix/t-558-coordinator-chat` starts from `9511eff0`. Verify PR checks and the combined main build, then publish 1.0.56 (357). No manual changes to working computers. Real client notification delivery and live context capacity remain separate acceptance checks.
+
+### Earlier state
+
 **26 December 2026, T-557, D-646.** On `feat/t-557-cloud-context` from 1.0.55. [Codex model context](MODELS.md#codex-context-in-kotel-t-557) applies across the personal network on each worker launch. Astra defaults to 872,000 requested tokens. Other models inherit the CLI setting. Local settings checks include paired computers, broker transfer, window controls and isolated Codex configuration reads. Review hosted checks before integration. Actual capacity on a live model and mixed-version deployment remain unverified. No release or device update for this change.
 
 ### Previous state
