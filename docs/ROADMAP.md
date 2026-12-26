@@ -2,6 +2,10 @@
 
 ## Resume here
 
+**26 December 2026 · T-556 · Stage 11.** [1.0.54](https://github.com/kolotiloff/kotel/releases/tag/v1.0.54) shipped. Verify [first open and personal coordinator conversations](TEAM_CHAT.md) on mixed versions. Keep live trials deferred. Priority 1 remains open.
+
+### Earlier plans
+
 **26 December 2026 · T-555 · Stage 11.3 and priority 1.** Chat opens at unread messages and pages in both directions. Project rooms now follow coordinator replacements and record each change in the coordinator timeline. The next update combines project coordinator conversations, human chat, picture attachments, paired command fixes and image reads. See [verification](reports/T-555-project-coordination.md). Baseline 1.0.53 at `def8a05f`. Await the owner's local review before release. Leave working computers and the deferred sign-in trial alone.
 
 **26 December 2026 · Priority 1 · T-554.** [Paired project image reads](reports/T-554-paired-images.md) follow the 1.0.53 release. Verify both updated endpoints in isolation, then check actual model recognition on an approved idle pair. Keep live work uninterrupted.
@@ -350,6 +354,7 @@ The owner requested this immediately after T-550, before stage 2.
 
 - [x] **11.1 prototype** Join through team membership and explicitly bind additional devices. Verify sender read receipts. Test audience isolation, revocation, durable history, offline sends, read counts, a resizable panel and clickable notifications.
 - [ ] **11.1 acceptance** Verify the integrated flow in separate desktop windows, including mixed versions, a full queue, device revocation during an outage and continued task operation.
+- [x] **11.1 entry in isolation** Open team chat without a second sign-in. With no team, show the network's name and this computer's project coordinators. Require approval before giving another computer existing history.
 - [x] **11.2 navigation** Separate the shared team chat from project selection. Show a right-aligned unread count and keep the composer compact.
 - [x] **11.2 prototype** Open a local project chat from Projects. Use personal network names and preserve membership across renames.
 - [x] **11.2 isolated** Seek the first unread post and quoted posts directly. Load earlier and later pages on demand and cap the displayed history.

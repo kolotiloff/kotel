@@ -171,11 +171,14 @@ func parseTeamLink(link string) (TeamConnection, error) {
 	c.Name = parts[3]
 	return c, nil
 }
-func (b *Broker) initTeam() error {
-	_, err := b.db.Exec(`CREATE TABLE IF NOT EXISTS chat_posts(seq INTEGER PRIMARY KEY, room TEXT NOT NULL,author TEXT NOT NULL, name TEXT NOT NULL,op TEXT NOT NULL, audience TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, UNIQUE(author,op));
+
+const chatSchema = `CREATE TABLE IF NOT EXISTS chat_posts(seq INTEGER PRIMARY KEY, room TEXT NOT NULL,author TEXT NOT NULL, name TEXT NOT NULL,op TEXT NOT NULL, audience TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, UNIQUE(author,op));
  CREATE TABLE IF NOT EXISTS chat_refs(seq INTEGER PRIMARY KEY,mention TEXT NOT NULL,label TEXT NOT NULL,reply_to INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS chat_images(seq INTEGER PRIMARY KEY,n INTEGER NOT NULL,data BLOB NOT NULL);
- CREATE INDEX IF NOT EXISTS chat_history ON chat_posts(room,seq);
+ CREATE INDEX IF NOT EXISTS chat_history ON chat_posts(room,seq);`
+
+func (b *Broker) initTeam() error {
+	_, err := b.db.Exec(chatSchema + `
  CREATE TABLE IF NOT EXISTS team_members(id TEXT PRIMARY KEY,key_hash TEXT UNIQUE NOT NULL,offer TEXT NOT NULL DEFAULT '{}',seen INTEGER NOT NULL DEFAULT 0,revoked INTEGER NOT NULL DEFAULT 0);
  CREATE TABLE IF NOT EXISTS team_mail(seq INTEGER PRIMARY KEY,src TEXT NOT NULL,dst TEXT NOT NULL,op TEXT NOT NULL,task TEXT NOT NULL,kind TEXT NOT NULL,digest TEXT NOT NULL,body TEXT,UNIQUE(src,op));
  CREATE TABLE IF NOT EXISTS team_hosts(member TEXT PRIMARY KEY, host TEXT NOT NULL, ready INTEGER NOT NULL DEFAULT 0);

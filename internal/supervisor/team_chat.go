@@ -12,9 +12,65 @@ import (
 )
 
 type chatWindow struct {
+	Local    bool               `json:"local,omitempty"`
 	Projects []core.ChatProject `json:"projects,omitempty"`
 	*broker.ChatView
 	Outbox []core.ChatEnvelope `json:"outbox,omitempty"`
+}
+
+// Only an explicit drawer open can enroll the first device. State polling
+// for badges must not create a participant or an extra link request.
+func (s *Supervisor) openChat(ctx context.Context) (*broker.ChatView, error) {
+	v, err := s.chatExchange(ctx, broker.ChatRequest{Action: "state"})
+	if err != nil {
+		return nil, err
+	}
+	switch v.State {
+	case "join", "pending":
+		if v.NetworkName == "" {
+			return &broker.ChatView{State: "upgrade"}, nil
+		}
+	case "standalone":
+	default:
+		return v, nil
+	}
+	q := broker.ChatRequest{Action: "enter", Scope: v.Scope}
+	entered, err := s.chatExchange(ctx, q)
+	if err != nil || entered.State != "rejected" || entered.Problem != "membership" {
+		return entered, err
+	}
+	// A 1.0.54 gateway rejects unknown operations before membership.
+	// Recheck the scope before using its existing fresh-enrollment path.
+	current, err := s.chatExchange(ctx, broker.ChatRequest{Action: "state"})
+	if err != nil || current.Scope != v.Scope || current.State != "join" {
+		return current, err
+	}
+	return s.chatExchange(ctx, broker.ChatRequest{Action: "enroll", Scope: v.Scope})
+}
+
+func (s *Supervisor) chatExchange(ctx context.Context, q broker.ChatRequest) (*broker.ChatView, error) {
+	local := q.Scope == broker.LocalChatScope()
+	probe := q
+	if local {
+		// If a team was joined in the meantime, no part of the private
+		// message, operation ID or coordinator route goes to its gateway.
+		probe = broker.ChatRequest{Action: "state"}
+	}
+	v, err := s.server.TeamChat(ctx, probe)
+	if err != nil {
+		return nil, err
+	}
+	if v.State == "standalone" && (local || q.Action == "state") {
+		name := v.NetworkName
+		if name == "" {
+			name = s.teamNetworkName()
+		}
+		return s.store.LocalCoordinatorChat(name, q)
+	}
+	if local {
+		return &broker.ChatView{State: "rejected", Problem: "membership"}, nil
+	}
+	return v, nil
 }
 
 func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any, error) {
@@ -25,7 +81,7 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 	if strings.HasPrefix(q.Action, "agent_") {
 		return nil, core.ErrRejected
 	}
-	if q.Action == "bind" || q.Action == "unbind" {
+	if q.Action == "bind" || q.Action == "unbind" || q.Action == "enter" {
 		return nil, core.ErrRejected
 	}
 	// An older desktop backend must reject a linked send instead of silently
@@ -58,6 +114,9 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 		q.Name = ""
 		for _, p := range projects {
 			if p.Key == q.Op {
+				if q.Scope == broker.LocalChatScope() && p.Session == "" {
+					return nil, core.ErrRejected
+				}
 				q.Name = p.Name
 				break
 			}
@@ -74,12 +133,18 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 	}
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
-	syncProjects := q.Action == "state" || q.Action == "history" || q.Action == "accept" || q.Action == "open_project" || q.Action == "map_project"
+	syncProjects := q.Action == "open" || q.Action == "state" || q.Action == "history" || q.Action == "accept" || q.Action == "open_project" || q.Action == "map_project"
 	if syncProjects {
 		s.chatSyncMu.Lock()
 		defer s.chatSyncMu.Unlock()
 	}
-	v, err := s.server.TeamChat(ctx, q)
+	var v *broker.ChatView
+	var err error
+	if q.Action == "open" {
+		v, err = s.openChat(ctx)
+	} else {
+		v, err = s.chatExchange(ctx, q)
+	}
 	if err != nil {
 		return nil, errors.New("Нет связи с чатом команды")
 	}
@@ -95,7 +160,7 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 				read = q
 			}
 			opened := v.Room
-			v, err = s.server.TeamChat(ctx, read)
+			v, err = s.chatExchange(ctx, read)
 			if err != nil {
 				return nil, err
 			}
@@ -104,7 +169,7 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 			}
 		}
 	}
-	result := chatWindow{ChatView: v}
+	result := chatWindow{ChatView: v, Local: v.Scope == broker.LocalChatScope()}
 	if v.State == "active" && (q.Action == "history" || q.Action == "read") {
 		if q.Action == "history" {
 			projects, e := s.store.ChatProjects()
@@ -118,6 +183,9 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 				}
 			}
 			for _, p := range projects {
+				if result.Local && p.Session == "" {
+					continue
+				}
 				if r := linked[p.Key]; r != nil {
 					if !r.Origin {
 						continue
@@ -158,13 +226,13 @@ func (s *Supervisor) flushTeamChat(ctx context.Context) bool {
 		}
 		q := item.Request
 		q.Action = "lookup"
-		v, e := s.server.TeamChat(ctx, q)
+		v, e := s.chatExchange(ctx, q)
 		if e != nil {
 			return true
 		}
 		if v.State == "active" && !v.Recorded {
 			q.Action = "send"
-			v, e = s.server.TeamChat(ctx, q)
+			v, e = s.chatExchange(ctx, q)
 			if e != nil {
 				return true
 			}

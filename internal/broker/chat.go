@@ -204,8 +204,11 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 	if json.Unmarshal([]byte(raw), &conn) != nil || !conn.Owner || conn.Leaving || conn.Key == "" {
 		return nil, errTeam
 	}
-	key := hash(network + "/" + device)
-	v := &ChatView{Scope: key, Team: conn.Name, State: "join"}
+	return chatDirectory(tx, conn.Name, network, hash(network+"/"+device), q, now)
+}
+
+func chatDirectory(tx *sql.Tx, team, network, key string, q ChatRequest, now int64) (*ChatView, error) {
+	v := &ChatView{Scope: key, Team: team, State: "join"}
 	reject := func(reason string) (*ChatView, error) { return &ChatView{State: "rejected", Problem: reason}, nil }
 	if q.Scope != key && (q.Action != "state" || q.Scope != "") {
 		return reject("membership")
@@ -242,6 +245,32 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 	if d.ID != "" {
 		v.Device = d.ID
 		v.State = "pending"
+	}
+	// Opening the drawer can start a fresh membership, but never transfer
+	// history from another device. Check and insert in the same transaction.
+	if q.Action == "enter" {
+		if q.NetworkName == "" || q.Link != "" {
+			return reject("enrollment")
+		}
+		if d.Person != "" {
+			q.Action = "state"
+		} else {
+			for _, other := range book.Devices {
+				if other.Network == network && other.Person != "" {
+					if d.ID == "" {
+						v.State = "link"
+					}
+					return v, nil
+				}
+			}
+			// In 1.0.54 even the very first device could request a link.
+			// With nobody to approve it, replace only this orphaned request.
+			if d.ID != "" {
+				delete(book.Devices, key)
+				d = ChatDevice{}
+			}
+			q.Action, q.Name = "enroll", q.NetworkName
+		}
 	}
 	if q.Action != "state" && q.Self != d.Person {
 		return reject("membership")
@@ -311,7 +340,7 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 			if q.Action == "remove" {
 				book.remove(k)
 				if k == key {
-					return &ChatView{Scope: key, Team: conn.Name, State: "join"}, saveTeamValue(tx, "chat_book", book)
+					return &ChatView{Scope: key, Team: team, State: "join"}, saveTeamValue(tx, "chat_book", book)
 				}
 			} else {
 				if target.Person != "" || q.Link != d.Person {

@@ -508,3 +508,139 @@ func TestTeamChatProjectCoordinators(t *testing.T) {
 		t.Fatal("removed invited project retained its mapping")
 	}
 }
+
+func TestTeamChatFirstOpen(t *testing.T) {
+	isolateUser(t)
+	ctx := t.Context()
+	a, _ := netComputer(t, ctx, "Host")
+	b, _ := netComputer(t, ctx, "Laptop")
+	check := func(e error) {
+		t.Helper()
+		if e != nil {
+			t.Fatal(e)
+		}
+	}
+	a.server.SetTeamNetworkName(func() string { return "North" }, nil)
+	check(a.server.Enable(broker.ScopeLocal, freeLocalPort(t)))
+	invite, err := a.server.Invite(a.server.Status().Host.Addresses[0])
+	check(err)
+	check(b.server.Connect(ctx, invite.Code, "Laptop"))
+	check(a.server.EnrollTeam(ctx, "", "Studio", ""))
+	call := func(s *Supervisor, q broker.ChatRequest) chatWindow {
+		t.Helper()
+		data, _ := json.Marshal(q)
+		res, err := s.TeamChat(ctx, data)
+		check(err)
+		return res.(chatWindow)
+	}
+	open := broker.ChatRequest{Action: "open"}
+	state := broker.ChatRequest{Action: "state"}
+	v := call(a, state)
+	if v.State != "join" || v.Self != "" {
+		t.Fatal("poll created a membership")
+	}
+	// Upgrade the orphaned request made from the old first-run screen.
+	if call(a, broker.ChatRequest{Action: "request_link", Scope: v.Scope}).State != "pending" {
+		t.Fatal("fixture link")
+	}
+	a1 := call(a, open)
+	if a1.State != "active" || a1.Team != "Studio" || a1.Self == "" || len(a1.People) != 1 || a1.People[0].Name != "North" || call(a, open).Self != a1.Self {
+		t.Fatal("first open", a1.State)
+	}
+	b1 := call(b, open)
+	if b1.State != "link" || b1.Self != "" || len(b1.Rooms) > 0 || len(call(a, state).Devices) != 0 {
+		t.Fatal("unexpected access or unsolicited request", b1.State)
+	}
+	req := call(b, broker.ChatRequest{Action: "request_link", Scope: b1.Scope})
+	if req.State != "pending" || call(b, open).Device != req.Device || call(b, open).State != "pending" {
+		t.Fatal("lost approval request")
+	}
+	call(a, broker.ChatRequest{Action: "approve", Scope: a1.Scope, Self: a1.Self, Link: a1.Self, Target: req.Device})
+	if seen := call(b, open); seen.Self != a1.Self || len(seen.People) != 1 {
+		t.Fatal("duplicate profile")
+	}
+	call(a, broker.ChatRequest{Action: "remove", Scope: a1.Scope, Self: a1.Self, Target: req.Device})
+	if call(b, open).State != "link" {
+		t.Fatal("restored removed device")
+	}
+}
+
+func TestTeamChatLocalCoordinator(t *testing.T) {
+	isolateUser(t)
+	ctx := t.Context()
+	a, _ := netComputer(t, ctx, "A")
+	check := func(e error) {
+		t.Helper()
+		if e != nil {
+			t.Fatal(e)
+		}
+	}
+	call := func(q broker.ChatRequest) chatWindow {
+		t.Helper()
+		data, _ := json.Marshal(q)
+		res, err := a.TeamChat(ctx, data)
+		check(err)
+		return res.(chatWindow)
+	}
+	open := broker.ChatRequest{Action: "open"}
+	if v := call(broker.ChatRequest{Action: "state"}); v.State != "standalone" || v.Self != "" {
+		t.Fatal("provisioned on background poll")
+	}
+	v := call(open)
+	if !v.Local || v.Team != "" || v.State != "active" {
+		t.Fatal("missing standalone chat", v.State)
+	}
+	history := broker.ChatRequest{Action: "history", Scope: v.Scope, Self: v.Self, Room: "all"}
+	if len(call(history).Projects) != 0 {
+		t.Fatal("offered project with no coordinator")
+	}
+	_, _, err := a.store.ClaimCoordinator("Game", "one", platform.Observation{})
+	check(err)
+	projects := call(history).Projects
+	if len(projects) != 1 {
+		t.Fatal("missing project")
+	}
+	room := call(broker.ChatRequest{Action: "open_project", Scope: v.Scope, Self: v.Self, Op: projects[0].Key})
+	if len(room.Rooms) != 2 || !room.Rooms[1].Board.Bound {
+		t.Fatal("missing personal board")
+	}
+	history.Room = "c:" + room.Room
+	q := broker.ChatRequest{Action: "send", Scope: v.Scope, Self: v.Self, Room: history.Room, Text: "private", Audience: room.Rooms[1].Board.Audience, Op: strings.Repeat("3", 32)}
+	data, _ := json.Marshal(q)
+	_, err = a.TeamChat(ctx, data)
+	check(err)
+	if a.flushTeamChat(ctx) {
+		t.Fatal("queue blocked")
+	}
+	inbox, err := a.ProjectConversation(ctx, "Game", "one", []byte(`{"action":"inbox"}`))
+	check(err)
+	if inbox.(map[string]any)["local"] != true {
+		t.Fatal("missing local audience")
+	}
+	messages := inbox.(map[string]any)["messages"].([]broker.ChatPost)
+	if len(messages) != 1 || messages[0].Text != "private" {
+		t.Fatal("private message not delivered")
+	}
+	answer, _ := json.Marshal(core.CoordinationRequest{Action: "send", Text: "reply", Op: "answer", Audience: q.Audience, Reply: messages[0].Seq})
+	_, err = a.ProjectConversation(ctx, "Game", "one", answer)
+	check(err)
+	if posts := call(history).Posts; len(posts) != 2 || posts[1].Text != "reply" {
+		t.Fatal("missing reply")
+	}
+	a.server.SetTeamNetworkName(func() string { return "North" }, nil)
+	check(a.server.Enable(broker.ScopeLocal, freeLocalPort(t)))
+	if h := call(history); h.NetworkName != "North" || len(h.Posts) != 2 {
+		t.Fatal("network without a team")
+	}
+	check(a.server.EnrollTeam(ctx, "", "Studio", ""))
+	if h := call(history); h.State != "rejected" || len(h.Posts) != 0 {
+		t.Fatal("private route persisted after team join")
+	}
+	if _, err = a.ProjectConversation(ctx, "Game", "one", answer); err == nil {
+		t.Fatal("local coordinator crossed scopes")
+	}
+	next := call(open)
+	if next.Local || next.Team != "Studio" || len(next.Rooms) != 1 || next.Self == v.Self {
+		t.Fatal("private history shared with team")
+	}
+}

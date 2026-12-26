@@ -4,6 +4,10 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
+**26 December 2026 · T-556, D-644.** On `fix/t-556-chat-entry` from [1.0.54](https://github.com/kolotiloff/kotel/releases/tag/v1.0.54), the first chat click uses existing team membership. Without a team it lists local project coordinators under the network name. See [entry and device behavior](TEAM_CHAT.md). Check hosted results and mixed versions before a future release. Working clients and live models remain untouched.
+
+### Previous handoff
+
 **T-555 WIP, D-637 through D-643. Test bounded history in the Site fixture with 10,000 posts. The seventh isolated preview shows each replacement in its coordinator conversation. Check the timeline entry and the single-line participant rows. Public mentions and linked replies retain their destination. The coordinator room distinguishes network administrators from their coordinators by display label only.** Picture attachments now work in team, project and coordinator conversations. See [#445](https://github.com/kolotiloff/kotel/pull/445). The owner wants coordinator communication and work-blocking fixes in the same next update. Use `integration/t-555-chat-and-fixes`. It includes T-549 from [#442](https://github.com/kolotiloff/kotel/pull/442), T-553 from [#444](https://github.com/kolotiloff/kotel/pull/444) and [T-554](reports/T-554-paired-images.md) on the 1.0.53 baseline. Keep [#441](https://github.com/kolotiloff/kotel/pull/441) separate. See [the integrated checks](reports/T-555-project-coordination.md) and [coordinator setup](TEAM_CHAT.md#project-coordinator-conversations).
 
 **Next for this build.** Verify hosted checks and await owner review of the local preview before any release. No working computer updates or live sessions. Test an authorized idle pair before claiming live acceptance. File locking is outside scope. An idle model does not wake automatically.

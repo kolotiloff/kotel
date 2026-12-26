@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-26 — T-556 — Chat entry after 1.0.54
+
+Codex removed the first-run form, moved device approval into chat settings and added local project conversations for desktops without a team. [Review](https://github.com/kolotiloff/kotel/pulls?q=is%3Apr+head%3Afix%2Ft-556-chat-entry). Isolated supervisor tests cover approval, delivery and team transitions. Browser fixtures cover first entry, the empty state, project selection and settings. No rollout.
+
 ## 2026-12-26 — T-555 — Coordinator change notices and participant rows
 
 Codex added a timeline notice on replacement in [#445](https://github.com/kolotiloff/kotel/pull/445). The roster uses a compact inline You label. Chat now opens at unread messages with bounded, bidirectional paging and the archive loader. See [verification](reports/T-555-project-coordination.md). Keep this build local for owner review.

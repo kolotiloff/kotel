@@ -15,7 +15,7 @@ func (b *Broker) forwardChat(ctx context.Context, peer string, q ChatRequest) (*
 	if err != nil {
 		return nil, err
 	}
-	if c.Key == "" || c.Leaving {
+	if c.Leaving {
 		return &ChatView{State: "disconnected"}, nil
 	}
 	if ok, e := b.member(peer); e != nil || !ok {
@@ -32,6 +32,9 @@ func (b *Broker) forwardChat(ctx context.Context, peer string, q ChatRequest) (*
 		if q.Action == "enroll" || q.Action == "request_link" {
 			q.Name = q.NetworkName
 		}
+	}
+	if c.Key == "" {
+		return &ChatView{State: "standalone", NetworkName: q.NetworkName}, nil
 	}
 	reply, err := c.Call(ctx, TeamCall{Action: "chat", Device: hash(peer), Chat: &q})
 	if errors.Is(err, errTeamFormat) {
@@ -87,8 +90,12 @@ func (s *Service) TeamChat(ctx context.Context, q ChatRequest) (*ChatView, error
 	s.mu.Lock()
 	n, ok := s.networkLocked()
 	if !ok {
+		enabled := s.settings.Enabled
 		s.mu.Unlock()
-		return &ChatView{State: "disconnected"}, nil
+		if enabled {
+			return &ChatView{State: "disconnected"}, nil
+		}
+		return &ChatView{State: "standalone"}, nil
 	}
 	b := s.broker
 	var address, fp, key string

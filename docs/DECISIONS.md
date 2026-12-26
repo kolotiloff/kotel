@@ -2844,3 +2844,7 @@ Show a quiet, time-stamped entry in the shared coordinator room on replacement. 
 ## D-643 — Bound desktop chat history and open at the first unread post (T-555)
 
 Use indexed room cursors and a 40-entry page. Keep up to three pages on screen. Seek quotes directly, retain the reading position on adjacent loads and use the archive activity indicator. A scroll gesture or explicit control can request another page. Poll for counters while the reader is in older history. A read receipt should not download the newest page.
+
+## D-644 — Open chat in the existing network context (T-556)
+
+26 December 2026. The owner wants the first chat click to open the existing team conversation without another sign-in. Keep D-632 device approval for access to an existing identity. Put those controls in chat settings. A personal network without a team lists this computer's project coordinators. Keep local conversations in the machine database with a separate scope. Never forward a local payload to a team on a membership change.
