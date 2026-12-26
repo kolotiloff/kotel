@@ -4,7 +4,7 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
-**26 December 2026 · T-556, D-644 and D-645.** On `fix/t-556-chat-entry` from [1.0.54](https://github.com/kolotiloff/kotel/releases/tag/v1.0.54), the first chat click uses existing team membership. Without a team, Projects opens personal conversations across paired computers. [PR #447](https://github.com/kolotiloff/kotel/pull/447) also adds the optional Astra 6.3 Ultra selection without changing configured models. See [entry and device behavior](TEAM_CHAT.md). The owner approved 1.0.55 after successful checks. Check the latest PR run, confirm the merged revision and verify all five signed updates. Mixed-version desktop acceptance is still open. Working clients and live models remain untouched.
+**26 December 2026 · T-556, D-644 and D-645.** [Kotel 1.0.55, build 356](https://github.com/kolotiloff/kotel/releases/tag/v1.0.55) shipped from `eafc4fb4` via [#447](https://github.com/kolotiloff/kotel/pull/447). See the [chat behavior](TEAM_CHAT.md) and [release evidence](LOG.md#2026-12-26--t-556--published-1055). Keep live provider and mixed-version desktop acceptance deferred until the owner schedules idle machines. Continue [priority 1](ROADMAP.md#1-fix-work-blocking-bugs) from the published baseline.
 
 ### Previous handoff
 
@@ -26,6 +26,7 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 | Version and build | Evidence | Scope and remaining work |
 | --- | --- | --- |
+| [Kotel 1.0.55, build 356](https://github.com/kolotiloff/kotel/releases/tag/v1.0.55) | [#447](https://github.com/kolotiloff/kotel/pull/447) · `eafc4fb4` · [publication](https://github.com/kolotiloff/kotel/actions/runs/51942892035) | Direct team entry, personal network project chats and optional Astra Ultra. All five update routes verified. |
 | [1.0.52 · 353](https://github.com/kolotiloff/kotel/releases/tag/v1.0.52) | [#436](https://github.com/kolotiloff/kotel/pull/436) and [#437](https://github.com/kolotiloff/kotel/pull/437) · `62c252cd` | [T-546](reports/T-546-worker-reliability.md) and [T-547](reports/T-547-api-feedback.md) shipped. Investigate recurring symptoms under T-550. Broader provider coverage remains in stage 6. |
 | [1.0.51 · 352](https://github.com/kolotiloff/kotel/releases/tag/v1.0.51) | [#434](https://github.com/kolotiloff/kotel/pull/434) · `2ed15c1e` · [release](https://github.com/kolotiloff/kotel/actions/runs/51383589397) | T-542–544. Transfer window, diagnostics, task labels, live Codex CLI command results and Astra 6.3 Medium through Responses. All five signed upgrades and public update routes passed. Direct transfer between independent VPS hosts remains open. |
 | [1.0.50 · 351](https://github.com/kolotiloff/kotel/releases/tag/v1.0.50) | [#430](https://github.com/kolotiloff/kotel/pull/430) · `51f80c3b` · [release](https://github.com/kolotiloff/kotel/actions/runs/51283754904) | T-541. Paired Antigravity 1.6.3 compatibility. Confirm real account behavior under T-546. |

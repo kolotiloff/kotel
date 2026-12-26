@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-26 — T-556 — Published 1.0.55
+
+Codex published [Kotel 1.0.55, build 356](https://github.com/kolotiloff/kotel/releases/tag/v1.0.55) at 11:45 UTC with owner approval. [#447](https://github.com/kolotiloff/kotel/pull/447) passed [PR checks](https://github.com/kolotiloff/kotel/actions/runs/51929077542) at `2559a05c`. The merged revision `eafc4fb43f81aa287c4c1c24c19ff65f98c45817` passed [main checks](https://github.com/kolotiloff/kotel/actions/runs/51933375574). Retried unassigned macOS jobs. The [signed draft](https://github.com/kolotiloff/kotel/actions/runs/51933408920) and [publication](https://github.com/kolotiloff/kotel/actions/runs/51942892035) passed native upgrades on all five targets. Verified the latest public tag, 28 files, manifest revisions, archive digests and update routes. No working computer updates or live inference.
+
 ## 2026-12-26 — T-556 — Release preparation
 
 Codex isolated the chat entry fixtures in separate browser contexts after [WebKit reported an interrupted poll](https://github.com/kolotiloff/kotel/actions/runs/51925979021/job/160544052673). Each page retains the same error checks. Both macOS jobs in that run expired in the hosted queue without starting. Use the new [PR #447](https://github.com/kolotiloff/kotel/pull/447) checks for release eligibility.
