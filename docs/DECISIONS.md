@@ -2808,3 +2808,7 @@ Team opens the shared conversation. Projects opens a searchable list. Selecting 
 Derive member labels at the personal network host. Fall back to the host computer name. A rename changes labels only. Keep device approvals, history, read positions and project access tied to stable identities. Use “Coordinator of network «name»” for a future project coordinator. Keep the team name in the shared header and a static project title with a separate back arrow in project rooms.
 
 List local projects without a manual creation form. On first open send only a random local project key and title as project metadata. Scope the binding to the originator. Invite others explicitly through Participants. Removing and recreating a project must not silently restore its old binding.
+
+## D-633 — Preserve the cause preceding a refused tool result (T-553)
+
+An hour is the negotiated command ceiling. Three recorded commands reached it before the worker received HTTP 403. Limit known unattended operations with no explicit timeout, retain the budget for builds and record both errors if the upload fails. A missing reply proves neither logout nor rollback. Keep the existing transport, access checks and single submission.

@@ -11,6 +11,8 @@ How to use it:
 
 ## Now
 
+**T-553 — Bound unattended paired commands** · agent · `fix/t-553-paired-command-timeouts` · D-633. Preserve timeout evidence on a refused result upload. Verify [the command cases](reports/T-553-paired-timeouts.md) separately from T-552.
+
 **T-549 — Team chat and project coordinators** · WIP on `feat/t-549-team-chat` · [Stage 11](ROADMAP.md#11-team-chat-and-project-coordinators) · [Prototype](TEAM_CHAT.md) · [Checks](reports/T-549-team-chat.md) · D-624, D-628. Human rooms, desktop notifications, navigation from the unread badge and a separate participant view have isolated coverage (D-631, D-632). The picker and compact composer use D-634. D-635 adds personal network labels and project shortcuts. Await owner review of the local preview before release. Gateway-based joining and read receipts replace the administrator experiment. Isolated browser pairs passed. Verify mixed versions and native desktops next. The owner deferred live T-551 acceptance. Keep working computers unchanged.
 
 **T-552 — Urgent Antigravity update** · agent · `fix/t-552-antigravity-hotfix` · D-630. Isolate the reliability changes, check recovery after an interrupted exchange and verify the release candidate on CI. Do not deploy to working computers.

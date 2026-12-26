@@ -269,6 +269,7 @@ func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal,
 		}
 	}()
 	seen := map[string]bool{}
+	var timedOutSeconds string
 	for {
 		var reply NativeReply
 		var e error
@@ -289,8 +290,12 @@ func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal,
 			reply, e = nativeTurn(ctx, ep, exchange)
 		}
 		if e != nil {
+			if timedOutSeconds != "" && ctx.Err() == nil {
+				return r, fmt.Errorf("Истекло время выполнения команды (%s с). Возможны частичные изменения. Перед повтором проверьте состояние проекта. Передача результата не подтверждена: %w", timedOutSeconds, e)
+			}
 			return r, e
 		}
+		timedOutSeconds = ""
 		exchange = NativeExchange{Session: id}
 		if reply.Sequence != 0 {
 			exchange.Sequence = reply.Sequence + 1
@@ -352,6 +357,9 @@ func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal,
 			}
 		}
 		emit(Event{Type: "command_end", Title: call.ID, Text: command, Description: result.Detail, Failure: failure})
+		if seconds, ok := strings.CutPrefix(result.Detail, "local:command_timeout:"); ok {
+			timedOutSeconds = seconds
+		}
 		exchange.ResultID, exchange.Output, exchange.Failed = call.ID, result.Output, result.IsError
 	}
 }

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-26 — T-553 — Paired command timeouts
+
+Codex correlated three hour-long commands with later refusals, extended the shell and script checks and tested a refused result after a real process timeout. See [verification](reports/T-553-paired-timeouts.md). The cause of the historical refusals remains unconfirmed.
+
 ## 2026-12-26 — T-549 — Personal network names and project shortcuts
 
 Codex updated [#442](https://github.com/kolotiloff/kotel/pull/442) for local review. Use the existing personal network name in chat, open a project without a creation form and invite from Participants. Shared tabs, static project title, back arrow and compact send icon. See D-635. Wait for owner review before publishing.

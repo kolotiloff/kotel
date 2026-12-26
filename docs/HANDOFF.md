@@ -4,6 +4,8 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
+**T-553 WIP.** Three paired commands timed out before the final HTTP 403. See [the follow-up](reports/T-553-paired-timeouts.md) and D-633. Verify the signed T-552 update independently. T-553 is outside its revision. Check the new limits on CI and leave physical acceptance for idle computers. Do not retry interrupted work.
+
 **T-549 WIP, D-635.** [#442](https://github.com/kolotiloff/kotel/pull/442) uses personal network labels for chat. Local projects open from the Projects tab. Other members join by invitation. Keep chat unpublished pending owner review of the isolated desktop preview. No coordinator delivery or working computer updates.
 
 **T-549 WIP, D-634.** [#442](https://github.com/kolotiloff/kotel/pull/442) separates Team and Projects. Search the project list and select a room to switch history. The header carries the project name. The growing composer shows an audience warning only when needed. The picker preserves drafts and unread status. Coordinator delivery remains stage 11.3. See [verification](reports/T-549-team-chat.md).

@@ -11,7 +11,7 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/modelcatalog"
 )
 
-const NativeTaskPrompt = "Before answering, call kotel_task.read_task with {} to receive the task. This is the only source of the assignment. You are the sole agent for a remote project. Its files and commands are available only through kotel_task MCP tools. Read all pages indicated by read_task. Use project-relative paths. Avoid interactive cm diff on files. Use cm cat and a non-interactive comparison instead. Set timeout_seconds for commands. Do not use host files, other tools, shell or subagents. Return your final answer directly. If the project tools are unavailable, stop."
+const NativeTaskPrompt = "Before answering, call kotel_task.read_task with {} to receive the task. This is the only source of the assignment. You are the sole agent for a remote project. Its files and commands are available only through kotel_task MCP tools. Read all pages indicated by read_task. Use project-relative paths. Avoid interactive cm diff even from scripts. Use cm cat and a non-interactive comparison instead. Run cm operations individually with short timeouts. Set timeout_seconds for commands, including long builds. After a timeout check for partial effects before proceeding. Do not use host files, other tools, shell or subagents. Return your final answer directly. If the project tools are unavailable, stop."
 
 // The agent owns the full interaction. Its only project is on the paired
 // worker. Never inherit the project computer's CLI flags or local permissions.
