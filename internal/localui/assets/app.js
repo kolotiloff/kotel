@@ -7887,7 +7887,7 @@ window.kotelWindowReady=(async () => {
       }
       if(it.kind==='note'){
         const delivery={
-          pending:it.author==='owner'?[tr('В очереди до конца текущего хода'),'am-status-wait']:null,
+          pending:it.author==='owner'&&t.remote?.from?[tr('В очереди до конца текущего хода'),'am-status-wait']:null,
           queued_remote:[tr('В очереди до конца текущего хода'),'am-status-wait'],
           steer_requested:[tr('Отправляем…'),'am-status-wait',true],
           steer_inflight:[tr('Отправляем…'),'am-status-wait',true],
