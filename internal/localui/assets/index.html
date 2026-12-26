@@ -563,6 +563,7 @@
 <div class="am-setting-row"><label class="am-access-text" for="agent-profile">Каталог профиля</label><div class="am-folder-pick"><input id="agent-profile" type="text" autocomplete="off" spellcheck="false" placeholder="Стандартный профиль агента"><button id="agent-profile-pick" type="button">Выбрать</button></div></div>
 <div class="am-setting-row"><div class="am-access-text"><span id="agent-profile-title">Отдельный профиль</span><p id="agent-profile-description" class="am-access-note"></p></div><div class="am-actions"><button id="agent-profile-managed" type="button" aria-labelledby="agent-profile-managed agent-profile-title" aria-describedby="agent-profile-description">Создать</button></div></div>
 <div class="am-setting-row"><span class="am-access-text">Модели</span><div class="am-actions"><button id="agent-models-open" type="button" aria-haspopup="dialog" aria-label="Изменить модели">Изменить</button></div></div>
+<div id="agent-context-row" class="am-setting-row" hidden><span class="am-access-text">Контекст моделей</span><div class="am-actions"><button id="agent-context-open" type="button" aria-haspopup="dialog" aria-label="Изменить контекст моделей">Изменить</button></div></div>
 </div>
 <p id="agent-cli-status" class="am-small am-form-status am-muted" role="status"></p>
 <p id="agent-save-status" class="am-small am-form-status am-bad" role="status" aria-live="polite"></p>
@@ -579,6 +580,19 @@
 <p id="agent-model-status" class="am-small am-muted" role="status"></p>
 <div class="am-actions am-model-picker-actions"><button id="agent-model-cancel" type="button">Отмена</button><button id="agent-model-save" class="am-primary" type="button">Сохранить</button></div>
 </div></dialog>
+<dialog id="agent-context-dialog" class="am-session-dialog" aria-labelledby="agent-context-title">
+  <div class="am-dialog-header"><h3 id="agent-context-title" tabindex="-1" autofocus>Контекст моделей</h3></div>
+  <div class="am-dialog-body am-setup-body">
+    <p id="agent-context-scope" class="am-small am-muted"></p>
+    <div id="agent-context-fields" class="am-agent-settings-rows am-local-settings-rows" hidden>
+      <div class="am-setting-row"><label class="am-access-text" for="agent-context-model">Модель</label><select id="agent-context-model"></select></div>
+      <div class="am-setting-row"><label class="am-access-text" for="agent-context-mode">Контекст</label><select id="agent-context-mode"><option value="auto">Авто</option><option value="max">Максимальный</option><option value="custom">Свой</option></select></div>
+      <div class="am-setting-row" hidden><label class="am-access-text" for="agent-context-tokens">Токены</label><input id="agent-context-tokens" type="number" inputmode="numeric" min="1" step="1" required></div>
+    </div>
+    <p id="agent-context-status" class="am-small am-form-status am-bad" role="status"></p>
+    <div class="am-actions am-model-picker-actions"><button id="agent-context-cancel" type="button">Отмена</button><button id="agent-context-save" class="am-primary" type="button" disabled>Сохранить</button></div>
+  </div>
+</dialog>
 <dialog id="local-endpoint-dialog" class="am-session-dialog" aria-labelledby="local-endpoint-title">
   <div class="am-dialog-header">
     <h3 id="local-endpoint-title" tabindex="-1" autofocus>Добавить модель</h3>

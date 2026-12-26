@@ -946,7 +946,7 @@ func writeJSON(w http.ResponseWriter, value any) {
 }
 
 // serverActions are the window's server settings actions.
-var serverActions = map[string]bool{"team-project-policy": true, "team-project-decide": true, "team-create": true, "team-join": true, "team-policy": true, "team-paired-policy": true, "team-decide": true, "team-rename-network": true, "team-paired-leave": true, "team-leave": true, "enable": true, "disable": true, "invite": true, "revoke": true, "rename-device": true, "server-transfer": true, "server-transfer-cancel": true, "connect": true, "check": true, "disconnect": true, "accept": true, "log_share": true, "auto_update": true, "share_team_models": true, "share_team_api": true, "share_team_agents": true, "share_workspace_agents": true, "share_workspace_agent": true, "share_codex": true, "net_full_access": true, "rename": true, "update": true, "send-update": true, "update-watch": true, "cancel-update": true}
+var serverActions = map[string]bool{"codex-context": true, "team-project-policy": true, "team-project-decide": true, "team-create": true, "team-join": true, "team-policy": true, "team-paired-policy": true, "team-decide": true, "team-rename-network": true, "team-paired-leave": true, "team-leave": true, "enable": true, "disable": true, "invite": true, "revoke": true, "rename-device": true, "server-transfer": true, "server-transfer-cancel": true, "connect": true, "check": true, "disconnect": true, "accept": true, "log_share": true, "auto_update": true, "share_team_models": true, "share_team_api": true, "share_team_agents": true, "share_workspace_agents": true, "share_workspace_agent": true, "share_codex": true, "net_full_access": true, "rename": true, "update": true, "send-update": true, "update-watch": true, "cancel-update": true}
 
 func taskMutation(path string) bool {
 	switch path {
@@ -1147,24 +1147,25 @@ func decodeTaskMutation(path string, decoder *json.Decoder) (control.Request, bo
 		return control.Request{Cmd: cmd, Model: in.Model, Access: in.Access, MessageID: in.Task, ConversationID: in.Question, Confirmation: in.OpID, Text: in.Text, Attachments: in.Attachments}, true
 	case "/api/server-action":
 		var in struct {
-			PreviousName string `json:"previous_name,omitempty"`
-			Source       string `json:"source,omitempty"`
-			Revision     string `json:"revision,omitempty"`
-			Project      string `json:"project,omitempty"`
-			Action       string `json:"action,omitempty"`
-			Cursor       string `json:"cursor,omitempty"`
-			RequestID    string `json:"request_id,omitempty"`
-			Broker       string `json:"broker,omitempty"`
-			Scope        string `json:"scope,omitempty"`
-			Port         int    `json:"port,omitempty"`
-			Address      string `json:"address,omitempty"`
-			Public       string `json:"public_address,omitempty"`
-			Device       string `json:"device,omitempty"`
-			Code         string `json:"code,omitempty"`
-			Name         string `json:"name,omitempty"`
-			On           bool   `json:"on,omitempty"`
+			Choices      modelcatalog.ContextChoices `json:"choices,omitempty"`
+			PreviousName string                      `json:"previous_name,omitempty"`
+			Source       string                      `json:"source,omitempty"`
+			Revision     string                      `json:"revision,omitempty"`
+			Project      string                      `json:"project,omitempty"`
+			Action       string                      `json:"action,omitempty"`
+			Cursor       string                      `json:"cursor,omitempty"`
+			RequestID    string                      `json:"request_id,omitempty"`
+			Broker       string                      `json:"broker,omitempty"`
+			Scope        string                      `json:"scope,omitempty"`
+			Port         int                         `json:"port,omitempty"`
+			Address      string                      `json:"address,omitempty"`
+			Public       string                      `json:"public_address,omitempty"`
+			Device       string                      `json:"device,omitempty"`
+			Code         string                      `json:"code,omitempty"`
+			Name         string                      `json:"name,omitempty"`
+			On           bool                        `json:"on,omitempty"`
 		}
-		if decoder.Decode(&in) != nil || !serverActions[in.Action] || len(in.PreviousName) > 256 || len(in.Source) > 64 || len(in.Revision) > 128 || len(in.Project) > 256 || len(in.Cursor) > 64 || len(in.RequestID) > 80 || len(in.Broker) > 80 || len(in.Scope) > 16 || in.Port < 0 || in.Port > 65535 || len(in.Address) > 255 || len(in.Public) > 255 || len(in.Device) > 64 || len(in.Code) > 2048 || len(in.Name) > 256 {
+		if decoder.Decode(&in) != nil || !serverActions[in.Action] || (in.Choices != nil && (in.Action != "codex-context" || !in.Choices.Valid())) || len(in.PreviousName) > 256 || len(in.Source) > 64 || len(in.Revision) > 128 || len(in.Project) > 256 || len(in.Cursor) > 64 || len(in.RequestID) > 80 || len(in.Broker) > 80 || len(in.Scope) > 16 || in.Port < 0 || in.Port > 65535 || len(in.Address) > 255 || len(in.Public) > 255 || len(in.Device) > 64 || len(in.Code) > 2048 || len(in.Name) > 256 {
 			return control.Request{}, false
 		}
 		action := in.Action

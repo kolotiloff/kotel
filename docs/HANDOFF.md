@@ -4,6 +4,10 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
+**26 December 2026, T-557, D-646.** On `feat/t-557-cloud-context` from 1.0.55. [Codex model context](MODELS.md#codex-context-in-kotel-t-557) applies across the personal network on each worker launch. Astra defaults to 872,000 requested tokens. Other models inherit the CLI setting. Local settings checks include paired computers, broker transfer, window controls and isolated Codex configuration reads. Review hosted checks before integration. Actual capacity on a live model and mixed-version deployment remain unverified. No release or device update for this change.
+
+### Previous state
+
 **26 December 2026 · T-556, D-644 and D-645.** On `fix/t-556-chat-entry` from [1.0.54](https://github.com/kolotiloff/kotel/releases/tag/v1.0.54), the first chat click uses existing team membership. Without a team, Projects opens personal conversations across paired computers. [PR #447](https://github.com/kolotiloff/kotel/pull/447) also adds the optional Astra 6.3 Ultra selection without changing configured models. See [entry and device behavior](TEAM_CHAT.md). The owner approved 1.0.55 after successful checks. Check the latest PR run, confirm the merged revision and verify all five signed updates. Mixed-version desktop acceptance is still open. Working clients and live models remain untouched.
 
 ### Previous handoff

@@ -15,7 +15,7 @@ const NativeTaskPrompt = "Before answering, call kotel_task.read_task with {} to
 
 // The agent owns the full interaction. Its only project is on the paired
 // worker. Never inherit the project computer's CLI flags or local permissions.
-func NativeInvocation(provider, selector, dir, exe string) ([]string, error) {
+func NativeInvocation(provider, selector, dir, exe string, window int) ([]string, error) {
 	model, effort, err := modelcatalog.Resolve(provider, selector)
 	if err != nil || model == "" || strings.HasPrefix(model, "-") {
 		return nil, errors.New("missing agent model")
@@ -44,7 +44,7 @@ func NativeInvocation(provider, selector, dir, exe string) ([]string, error) {
 		if effort != "" {
 			args = append(args, "-c", "model_reasoning_effort="+strconv.Quote(effort))
 		}
-		return append(args, NativeTaskPrompt), nil
+		return append(appendCodexWindow(args, window), NativeTaskPrompt), nil
 	case "cursor":
 		cfg := filepath.Join(dir, ".cursor")
 		if err := os.Mkdir(cfg, 0700); err != nil {

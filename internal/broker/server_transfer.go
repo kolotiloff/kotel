@@ -81,11 +81,12 @@ type transferMailboxRow struct {
 // TransferSnapshot is the full authoritative broker state copied to the
 // elected successor during a server transfer.
 type TransferSnapshot struct {
-	BrokerID string               `json:"broker_id"`
-	HostPeer string               `json:"host_peer"`
-	Devices  []transferDevice     `json:"devices"`
-	Mailbox  []transferMailboxRow `json:"mailbox"`
-	Renames  map[string]string    `json:"renames,omitempty"`
+	CodexContexts map[string]int       `json:"codex_contexts,omitempty"`
+	BrokerID      string               `json:"broker_id"`
+	HostPeer      string               `json:"host_peer"`
+	Devices       []transferDevice     `json:"devices"`
+	Mailbox       []transferMailboxRow `json:"mailbox"`
+	Renames       map[string]string    `json:"renames,omitempty"`
 }
 
 type transferRequest struct {
@@ -213,6 +214,10 @@ func (b *Broker) ExportTransferSnapshot(targetID, oldHostKeyHash, oldHostName st
 		HostPeer: targetID,
 		Renames:  map[string]string{},
 	}
+	snap.CodexContexts, err = loadCodexContexts(tx)
+	if err != nil {
+		return TransferSnapshot{}, err
+	}
 	rows, err := tx.Query(`SELECT id,name,key_hash,created_at,COALESCE(last_seen,''),COALESCE(revoked_at,'') FROM devices WHERE id<>? ORDER BY created_at, id`, targetID)
 	if err != nil {
 		return TransferSnapshot{}, err
@@ -294,6 +299,9 @@ func (b *Broker) ImportTransferSnapshot(snap TransferSnapshot) error {
 		return err
 	}
 	if _, err := tx.Exec(`DELETE FROM devices; DELETE FROM messages; DELETE FROM device_renames; DELETE FROM meta WHERE key='server_transfer'`); err != nil {
+		return err
+	}
+	if err := saveCodexContexts(tx, snap.CodexContexts); err != nil {
 		return err
 	}
 	for _, d := range snap.Devices {

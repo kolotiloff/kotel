@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-26 — T-557 — Shared Codex context settings
+
+Codex added per-model Auto, Maximum and Custom choices to agent settings, shared through the personal broker. Tested local and paired settings, transfer, stale edits, launch arguments and the UI in WebKit and Chromium. An isolated Codex CLI 0.177.3 configuration read confirmed 872,000, 400,000 and no override for Astra Ultra without starting a thread or model turn. Live capacity and rollout are pending.
+
 ## 2026-12-26 — T-556 — Release preparation
 
 Codex isolated the chat entry fixtures in separate browser contexts after [WebKit reported an interrupted poll](https://github.com/kolotiloff/kotel/actions/runs/51925979021/job/160544052673). Each page retains the same error checks. Both macOS jobs in that run expired in the hosted queue without starting. Use the new [PR #447](https://github.com/kolotiloff/kotel/pull/447) checks for release eligibility.

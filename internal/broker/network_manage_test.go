@@ -140,6 +140,13 @@ func TestServerTransferPreservesMembershipAndMailbox(t *testing.T) {
 
 	addrA := hostA.Status().Host.Addresses[0]
 	origBrokerID := hostA.Status().Host.BrokerID
+	policy, err := hostA.CodexContext(ctx, CodexContextRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := hostA.CodexContext(ctx, CodexContextRequest{Revision: policy.Revision, Choices: map[string]int{"gpt-6.3-astra": 500000}}); err != nil {
+		t.Fatal(err)
+	}
 
 	// Pair B (successor), C (online peer), and D (offline peer).
 	pair := func(name string) *Service {
@@ -212,6 +219,9 @@ func TestServerTransferPreservesMembershipAndMailbox(t *testing.T) {
 	peerB.ReportPresence(ctx)
 
 	stB := peerB.Status()
+	if peerB.CodexWindow(ctx, "gpt-6.3-astra") != 500000 {
+		t.Fatal("context setting lost during transfer")
+	}
 	if !stB.Host.Running || stB.Host.BrokerID != origBrokerID || stB.Host.HostPeer != idB {
 		t.Fatalf("expected B to host origBrokerID=%s as %s, got %+v", origBrokerID, idB, stB.Host)
 	}
@@ -229,6 +239,16 @@ func TestServerTransferPreservesMembershipAndMailbox(t *testing.T) {
 	}
 	if !stA.Member.Connected || stA.Member.DeviceID != HostPeer || stA.Member.Address != stB.Host.Addresses[0] {
 		t.Fatalf("expected hostA paired to B as host, got %+v", stA.Member)
+	}
+	policy, err = hostA.CodexContext(ctx, CodexContextRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := hostA.CodexContext(ctx, CodexContextRequest{Revision: policy.Revision, Choices: map[string]int{"gpt-6.3-astra": 350000}}); err != nil {
+		t.Fatal(err)
+	}
+	if peerB.CodexWindow(ctx, "gpt-6.3-astra") != 350000 {
+		t.Fatal("former host wrote to stale snapshot")
 	}
 	// Cancel is refused once redirecting.
 	if _, err := hostA.ManageNetwork(ctx, NetworkManageRequest{Action: "server-transfer-cancel"}); err == nil {

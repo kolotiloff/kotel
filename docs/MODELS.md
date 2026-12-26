@@ -32,6 +32,16 @@ Existing exact starter lists from 0.71 are upgraded once. Custom lists and inten
 
 From 0.82, edit the list on the coordinator computer under Agents → the provider's settings → Models for the coordinator. A CLI can be installed only on the executors. For each updated executor, `list_agents` shows the choices configured on the coordinator computer. `start_task` sends the chosen model and effort with that task, and the executor checks the selection's syntax and passes it to its own CLI. Each executor's account still needs access to the selected model. Older executors keep their existing local-list checks until updated; their reported lists are shown separately during the transition.
 
+## Codex context in Kotel (T-557)
+
+Open Agents → Codex settings → Model context. Select a base model and save once for all computers on the personal network. All effort levels share that model's choice. A standalone computer uses local settings and keeps them when it starts hosting its own network.
+
+- **Maximum** uses the bundled catalog limit. This is the default for Astra 6.3, 6.2 and 6. The current snapshot lists 872,000 tokens.
+- **Auto** leaves the window to Codex. This is the default for the other models. Unknown or unspecified model IDs also leave the CLI unchanged.
+- **Custom** accepts a positive integer up to the listed limit. Installed CLI versions and account availability can affect the usable capacity. The task meter continues to use the capacity reported by the running CLI.
+
+Update both the personal network server and the computers launching Codex. Each new task process, continuation, paired native worker and benchmark reads the choice on the CLI host. It passes a per-process `-c model_context_window=N` when requested. Existing processes, profile files, API endpoints and local models stay untouched. During an outage an executor uses its last confirmed choices for that connection in memory, then the built-in defaults if none are available. Editing network settings requires the server to be reachable.
+
 ## Sources
 
 - [OpenAI models and effort guidance](https://learn.chatgpt.com/docs/models), [Codex configuration reference](https://learn.chatgpt.com/docs/config-file/config-reference): current model IDs, intended work and separate `model_reasoning_effort` configuration.

@@ -167,6 +167,7 @@ type Service struct {
 
 	// presence reports this computer's agents; peers is the member's last
 	// list of computers from its broker.
+	contextCache    CodexContextSettings
 	personalChat    PersonalChatHandler
 	teamNetworkName func() string
 	teamRename      func(string, string) error

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -137,7 +138,8 @@ type TaskRunSpec struct {
 	Resume  bool
 	Profile string
 	// Model is the worker's model; empty keeps the CLI's own default.
-	Model string
+	Model       string
+	CodexWindow int
 	// FullAccess lifts the agent's own permission checks and sandbox
 	// (T-054, D-065). Ignored in the messenger-only test profile.
 	FullAccess bool
@@ -285,7 +287,14 @@ func appendCodexTaskConfig(args []string, s TaskRunSpec) []string {
 		args = append(args, "-c", "mcp_servers."+TaskServerName+"."+key+"="+string(encoded))
 	}
 	model, effort, _ := modelcatalog.Resolve(s.Provider, s.Model)
-	return appendCodexModel(args, model, effort)
+	return appendCodexWindow(appendCodexModel(args, model, effort), s.CodexWindow)
+}
+
+func appendCodexWindow(args []string, tokens int) []string {
+	if tokens > 0 {
+		return append(args, "-c", "model_context_window="+strconv.Itoa(tokens))
+	}
+	return args
 }
 
 func appendCodexModel(args []string, model, effort string) []string {

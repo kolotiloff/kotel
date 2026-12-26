@@ -137,8 +137,7 @@ type Device struct {
 	RevokedAt string `json:"revoked_at,omitempty"`
 }
 
-// Open opens or creates a broker data directory.
-func Open(dir string) (*Broker, error) {
+func openBrokerDB(dir string) (*sql.DB, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
@@ -152,7 +151,12 @@ func Open(dir string) (*Broker, error) {
 	// Send reads mailbox limits before inserting. Acquire the writer lock
 	// before those reads so the busy timeout applies to concurrent sends.
 	q.Set("_txlock", "immediate")
-	db, err := sql.Open("sqlite", "file:"+filepath.ToSlash(filepath.Join(dir, "broker.sqlite"))+"?"+q.Encode())
+	return sql.Open("sqlite", "file:"+filepath.ToSlash(filepath.Join(dir, "broker.sqlite"))+"?"+q.Encode())
+}
+
+// Open opens or creates a broker data directory.
+func Open(dir string) (*Broker, error) {
+	db, err := openBrokerDB(dir)
 	if err != nil {
 		return nil, err
 	}
@@ -829,6 +833,7 @@ func (b *Broker) Handler() http.Handler {
 	mux.HandleFunc("/v1/pair/finish", b.handlePairFinish)
 	mux.HandleFunc("/v1/team", b.teamHTTP)
 	mux.HandleFunc(networkTeamPath, b.networkTeamHTTP)
+	mux.HandleFunc(codexContextPath, b.handleCodexContext)
 	mux.HandleFunc(networkChatPath, b.networkChatHTTP)
 	mux.HandleFunc(personalChatPath, b.networkChatHTTP)
 	mux.HandleFunc(networkManagePath, b.handleNetworkManage)
