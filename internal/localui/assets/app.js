@@ -4937,7 +4937,7 @@ window.kotelWindowReady=(async () => {
     for(const card of [...bar.children])if(!cards.has(card))card.remove();
     for(const card of cards)if(card.parentNode!==bar)bar.append(card);
   }
-  function composerAttachmentCard(input,item){
+  function composerAttachmentCard(input,item,onRemove){
     const card=el('div',undefined,'am-attachment');
     card.title=item.text||item.name;
     const file=item.files?.[0];
@@ -4948,6 +4948,7 @@ window.kotelWindowReady=(async () => {
     const info=el('div',undefined,'am-attachment-info');
     info.append(title,meta);
     const remove=iconButton(tr('Убрать вложение {name}').replace('{name}',()=>item.name),closeIconPaths,false,()=>{
+      if(onRemove){onRemove();return;}
       if(input.id==='answer-text'?replySending():draftSending)return;
       updateComposerAttachments(input,composerAttachments.get(input).filter(other=>other!==item));
       input.focus();input.dispatchEvent(new Event('input',{bubbles:true}));
@@ -11390,12 +11391,19 @@ window.kotelWindowReady=(async () => {
       // Let WebKit deliver File objects for photos, including large originals.
       const fileDrop=tab==='tasks'&&!dustSelected($(draftOpen?'task-draft-model':'answer-model'))&&!root.querySelector('dialog:modal')?
         [...root.querySelectorAll('.am-chat-body,.am-pane-chat')].filter(node=>node.offsetWidth&&getComputedStyle(node).visibility==='visible').map(node=>node.getBoundingClientRect()):[];
+      // The team drawer overlays task panes. Let WebKit handle files dropped there.
+      const drawer=$('team-chat');
+      if(drawer&&!drawer.hidden){
+        const edge=drawer.getBoundingClientRect().left;
+        for(const rect of fileDrop)rect.width=Math.max(0,Math.min(rect.right,edge)-rect.left);
+      }
       const message={zones:zones.map(box),holes:holes.map(box),fileDrop:fileDrop.map(box),fileDropDraft:draftOpen?draftAttachmentContext:null},text=JSON.stringify(message);
       if(text!==last){last=text;bridge.postMessage(message);}
     };
     const later=()=>{if(!queued){queued=true;requestAnimationFrame(send);}};
     new ResizeObserver(later).observe(document.documentElement);
     if(toolbar)new ResizeObserver(later).observe(toolbar);
+    if($('team-chat'))new ResizeObserver(later).observe($('team-chat'));
     const layout=$('task-layout');
     new MutationObserver(later).observe(layout,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','data-file-active','data-covered-by-file','data-pane-expanded']});
     new MutationObserver(later).observe($('task-draft'),{attributeFilter:['hidden']});
@@ -12015,7 +12023,7 @@ window.kotelWindowReady=(async () => {
       sections.append(button);
       views.append($(section+'-page'));
     }
-    if(!paneHost)window.initTeamChat?.({$,root,el,tr,actionCount,sizeComposer,initSegmentedTabs,iconButton,sections,views,show,recall,remember,postAPI,addNotice,closeNotice,askConfirm});
+    if(!paneHost)window.initTeamChat?.({composerAttachmentCard,composerAttachmentBytes,$,root,el,tr,actionCount,sizeComposer,initSegmentedTabs,iconButton,sections,views,show,recall,remember,postAPI,addNotice,closeNotice,askConfirm});
     sections.append(el('hr',undefined,'am-settings-nav-divider'));
     const sectionIcons=[
       ['project',svgIcon(['M4 6h5l2 2h9a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z'])],

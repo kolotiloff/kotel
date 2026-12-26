@@ -109,7 +109,11 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 		if err := strict(&a); err != nil {
 			return nil, err
 		}
-		return c.conversation(ctx, a)
+		data, err := c.conversation(ctx, a)
+		if err != nil || a.Action != "images" {
+			return data, err
+		}
+		return conversationImages(data, a.Seq)
 	case "review_task":
 		return nil, errors.New("review_task was retired; continue with the normal task workflow")
 	case "list_agents":

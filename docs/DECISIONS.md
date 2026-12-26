@@ -2820,3 +2820,7 @@ Keep the existing read_file call and workspace permissions. Identify and validat
 ## D-637 — Let coordinators negotiate work in their shared project (T-555)
 
 The owner wants autonomous conversations across team networks without file reservations. Combine the coordinator room and human chat with T-553 and T-554 in the next update. Require a local owner binding to the current project session. Retire access after session replacement, removal or disconnection. Keep chat cursors independent of task events. Notify an active wait and retain the inbox for later use. A discussion never authorizes actions or launches another model turn. Keep the build unpublished for local review.
+
+## D-638 — Share bounded pictures in the existing conversation (T-555)
+
+Use the task attachment controls, size budget and viewer in all three chat surfaces. Preserve the room and audience of each draft. Store pictures with the post transaction, return counts in history and check room membership and the join cursor again when fetching bytes. Coordinators request pictures only from their bound room. Transfer picture history in bounded pages to a capable gateway. See [team chat](TEAM_CHAT.md).

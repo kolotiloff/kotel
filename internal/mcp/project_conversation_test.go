@@ -55,11 +55,23 @@ func TestTeamChatCoordinatorTool(t *testing.T) {
 		if q.Cmd != "coordinator-chat" || q.Project != "Game" || q.ConversationID != "active" {
 			return control.Response{Error: "wrong route"}, true
 		}
+		if strings.Contains(string(q.Payload), `"seq":12`) {
+			return control.Response{OK: true, Overview: json.RawMessage(`{"images":[{"mimeType":"image/png","data":"YWJj"}]}`)}, true
+		}
 		return control.Response{OK: true, Overview: json.RawMessage(`{"unread":1,"latest":12}`)}, true
 	})
 	out, err := invoke(`{"action":"status"}`)
 	if err != nil || !strings.Contains(string(out.(json.RawMessage)), "latest") {
 		t.Fatal(err)
+	}
+	pic, err := invoke(`{"action":"images","seq":12}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts := pic.(imagesResult).reply()["content"].([]map[string]any)
+	raw, _ := json.Marshal(parts[1])
+	if len(parts) != 2 || parts[1]["type"] != "image" || !strings.Contains(string(raw), `"data":"YWJj"`) {
+		t.Fatal("missing image content")
 	}
 	v, err := c.wait(ctx, 0, 3*time.Second, nil)
 	if err != nil {

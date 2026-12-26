@@ -12,6 +12,7 @@ import (
 )
 
 type teamHost struct {
+	Pictures                       bool `json:"pictures,omitempty"`
 	Address, BrokerID, Fingerprint string
 	Chat                           bool `json:"chat,omitempty"`
 }
@@ -39,10 +40,11 @@ type transferMail struct {
 	Body                             *string
 }
 type transferPage struct {
-	Book    *chatBook      `json:",omitempty"`
-	Posts   []chatTransfer `json:",omitempty"`
-	Members []transferMember
-	Mail    []transferMail
+	MoreChat bool           `json:",omitempty"`
+	Book     *chatBook      `json:",omitempty"`
+	Posts    []chatTransfer `json:",omitempty"`
+	Members  []transferMember
+	Mail     []transferMail
 }
 
 func saveTeamValue(tx *sql.Tx, key string, v any) error {
@@ -59,7 +61,7 @@ func initializeGateway(tx *sql.Tx, name, secret string) error {
 	if _, err := tx.Exec("INSERT INTO meta(key,value) VALUES('team_name',?),('team_invite_hash',?)", name, hash(secret)); err != nil {
 		return err
 	}
-	_, err := tx.Exec("DELETE FROM chat_posts; DELETE FROM meta WHERE key='chat_book'; DELETE FROM team_hosts; DELETE FROM team_mail; DELETE FROM team_members")
+	_, err := tx.Exec("DELETE FROM chat_images; DELETE FROM chat_posts; DELETE FROM meta WHERE key='chat_book'; DELETE FROM team_hosts; DELETE FROM team_mail; DELETE FROM team_members")
 	return err
 }
 
@@ -69,7 +71,7 @@ func forgetTeam(tx *sql.Tx) error {
 }
 
 func closeGateway(tx *sql.Tx) error {
-	_, err := tx.Exec(`DELETE FROM chat_posts; DELETE FROM meta WHERE key='chat_book'; DELETE FROM team_hosts; DELETE FROM team_members; DELETE FROM team_mail;
+	_, err := tx.Exec(`DELETE FROM chat_images; DELETE FROM chat_posts; DELETE FROM meta WHERE key='chat_book'; DELETE FROM team_hosts; DELETE FROM team_members; DELETE FROM team_mail;
  DELETE FROM meta WHERE key IN ('team_name','team_invite_hash','team_move')`)
 	if err != nil {
 		return err
@@ -250,12 +252,12 @@ func beginHandoff(ctx context.Context, tx *sql.Tx, c TeamConnection) error {
 		return err
 	}
 	rows.Close()
-	var chat bool
-	if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM meta WHERE key='chat_book')").Scan(&chat); err != nil {
+	var chat, pictures bool
+	if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM meta WHERE key='chat_book'), EXISTS(SELECT 1 FROM chat_images)").Scan(&chat, &pictures); err != nil {
 		return err
 	}
 	for _, m := range choices {
-		if chat && !m.Host.Chat {
+		if chat && !m.Host.Chat || pictures && !m.Host.Pictures {
 			continue
 		}
 		m.Chat = chat
@@ -316,7 +318,7 @@ func (s *Service) TeamSync(ctx context.Context, c TeamConnection, q TeamCall) (r
 	s.mu.Lock()
 	b := s.broker
 	if b != nil {
-		q.Host = &teamHost{BrokerID: b.id, Fingerprint: b.fingerprint, Chat: true}
+		q.Host = &teamHost{BrokerID: b.id, Fingerprint: b.fingerprint, Chat: true, Pictures: true}
 		if addresses := s.addressesLocked(); len(addresses) > 0 {
 			q.Host.Address = addresses[0]
 		}
@@ -348,6 +350,10 @@ func (s *Service) TeamSync(ctx context.Context, c TeamConnection, q TeamCall) (r
 	if errors.Is(err, errTeamFormat) && q.Offer.Version != "" {
 		// Gateways with the earlier offer format reject unknown fields before applying the sync.
 		q.Offer.Version = ""
+		reply, err = c.Call(ctx, q)
+	}
+	if errors.Is(err, errTeamFormat) && q.Host != nil && q.Host.Pictures {
+		q.Host.Pictures = false
 		reply, err = c.Call(ctx, q)
 	}
 	if errors.Is(err, errTeamFormat) && q.Host != nil && q.Host.Chat {

@@ -69,7 +69,7 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 		return nil, errors.New("Нет связи с чатом команды")
 	}
 	result := chatWindow{ChatView: v}
-	if v.State == "active" {
+	if v.State == "active" && (q.Action == "history" || q.Action == "read") {
 		if q.Action == "history" {
 			projects, e := s.store.ChatProjects()
 			if e != nil {
@@ -148,6 +148,8 @@ func (s *Supervisor) flushTeamChat(ctx context.Context) bool {
 		result := v.Problem
 		if v.Recorded {
 			result = "sent"
+		} else if v.State == "upgrade" && len(q.Images) > 0 {
+			result = "upgrade"
 		} else if v.State != "rejected" || result == "" {
 			return true
 		}

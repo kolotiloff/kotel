@@ -95,6 +95,11 @@ func (s *Supervisor) ProjectConversation(ctx context.Context, project, session s
 		if len(q.Text) > 4096 {
 			return nil, core.ErrRejected
 		}
+	case "images":
+		if a.Seq <= 0 {
+			return nil, core.ErrRejected
+		}
+		q.Seq = a.Seq
 	case "inbox", "status":
 	case "history":
 		q.Before = a.Before
@@ -114,6 +119,9 @@ func (s *Supervisor) ProjectConversation(ctx context.Context, project, session s
 	}
 	if v.State != "active" {
 		return nil, errors.New("Coordinator chat rejected. Check the owner binding, current audience and operation ID.")
+	}
+	if a.Action == "images" {
+		return map[string]any{"images": v.Images}, nil
 	}
 	if a.Action == "send" {
 		return map[string]any{"recorded": v.Recorded}, nil

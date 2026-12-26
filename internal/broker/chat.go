@@ -12,20 +12,22 @@ import (
 // Chat has its own cursors and identity namespace. A team credential identifies
 // a network. Only its broker supplies Device, derived from the authenticated peer.
 type ChatRequest struct {
-	NetworkName string   `json:"networkName,omitempty"`
-	Action      string   `json:"action"`
-	Scope       string   `json:"scope,omitempty"`
-	Self        string   `json:"self,omitempty"`
-	Name        string   `json:"name,omitempty"`
-	Target      string   `json:"target,omitempty"`
-	Link        string   `json:"link,omitempty"`
-	Room        string   `json:"room,omitempty"`
-	People      []string `json:"people,omitempty"`
-	Audience    string   `json:"audience,omitempty"`
-	Op          string   `json:"op,omitempty"`
-	Text        string   `json:"text,omitempty"`
-	Before      int64    `json:"before,omitempty"`
-	Read        int64    `json:"read,omitempty"`
+	Images      []ChatImage `json:"images,omitempty"`
+	Seq         int64       `json:"seq,omitempty"`
+	NetworkName string      `json:"networkName,omitempty"`
+	Action      string      `json:"action"`
+	Scope       string      `json:"scope,omitempty"`
+	Self        string      `json:"self,omitempty"`
+	Name        string      `json:"name,omitempty"`
+	Target      string      `json:"target,omitempty"`
+	Link        string      `json:"link,omitempty"`
+	Room        string      `json:"room,omitempty"`
+	People      []string    `json:"people,omitempty"`
+	Audience    string      `json:"audience,omitempty"`
+	Op          string      `json:"op,omitempty"`
+	Text        string      `json:"text,omitempty"`
+	Before      int64       `json:"before,omitempty"`
+	Read        int64       `json:"read,omitempty"`
 }
 
 type ChatPerson struct {
@@ -39,14 +41,15 @@ type ChatDevice struct {
 	Network string `json:"network"`
 }
 type ChatPost struct {
-	ReadBy int    `json:"readBy,omitempty"`
-	Seq    int64  `json:"seq"`
-	Room   string `json:"room"`
-	Author string `json:"author"`
-	Name   string `json:"name"`
-	At     int64  `json:"at"`
-	Text   string `json:"text"`
-	Op     string `json:"op"`
+	ImageCount int    `json:"imageCount,omitempty"`
+	ReadBy     int    `json:"readBy,omitempty"`
+	Seq        int64  `json:"seq"`
+	Room       string `json:"room"`
+	Author     string `json:"author"`
+	Name       string `json:"name"`
+	At         int64  `json:"at"`
+	Text       string `json:"text"`
+	Op         string `json:"op"`
 }
 type ChatRoom struct {
 	Board      *ChatRoom `json:"board,omitempty"`
@@ -64,6 +67,7 @@ type ChatRoom struct {
 	Invited     bool      `json:"invited,omitempty"`
 }
 type ChatView struct {
+	Images      []ChatImage  `json:"images,omitempty"`
 	NetworkName string       `json:"networkName,omitempty"`
 	Scope       string       `json:"scope"`
 	Team        string       `json:"team"`
@@ -154,7 +158,7 @@ func chatLeave(tx *sql.Tx, network string) error {
 }
 
 func (q ChatRequest) ValidPost() bool {
-	return (q.Action == "send" || q.Action == "lookup") && len(q.Self) == 32 && hexKey.MatchString(q.Scope) && hexKey.MatchString(q.Audience) && len(q.Op) == 32 && hexKey.MatchString(q.Op+q.Op) && (q.Room == "all" || len(q.Room) == 32 || boardRoom(q.Room)) && len(q.Text) <= 4096 && utf8.ValidString(q.Text) && strings.TrimSpace(q.Text) != ""
+	return (q.Action == "send" || q.Action == "lookup") && len(q.Self) == 32 && hexKey.MatchString(q.Scope) && hexKey.MatchString(q.Audience) && len(q.Op) == 32 && hexKey.MatchString(q.Op+q.Op) && (q.Room == "all" || len(q.Room) == 32 || boardRoom(q.Room)) && len(q.Text) <= 4096 && utf8.ValidString(q.Text) && (strings.TrimSpace(q.Text) != "" || len(q.Images) > 0) && validChatImages(q.Images)
 }
 func chatAudience(g chatGroup) (ids []string, stamp string) {
 	for id, seat := range g.Seats {
@@ -267,7 +271,7 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 	v.Self = d.Person
 	changed := false
 	switch q.Action {
-	case "state", "enroll", "history", "read", "send", "lookup", "bind", "unbind", "agent_history", "agent_read", "agent_send", "agent_status", "agent_inbox":
+	case "state", "enroll", "history", "read", "send", "lookup", "bind", "unbind", "agent_history", "agent_read", "agent_send", "agent_status", "agent_inbox", "images", "agent_images":
 	case "approve", "remove":
 		found := false
 		for k, target := range book.Devices {
@@ -444,6 +448,13 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 		selected = boardGroup(selected)
 		seat = selected.Seats[who]
 	}
+	if q.Action == "images" {
+		v.Images, err = readChatImages(tx, q.Room, seat.Since, q.Seq)
+		if errors.Is(err, sql.ErrNoRows) {
+			return reject("unavailable")
+		}
+		return v, err
+	}
 	if q.Action == "send" || q.Action == "lookup" {
 		if !q.ValidPost() {
 			return reject("invalid")
@@ -458,9 +469,14 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 			}
 		}
 		var room, text, audience string
-		err = tx.QueryRow("SELECT room,text,audience FROM chat_posts WHERE author=? AND op=?", who, q.Op).Scan(&room, &text, &audience)
+		var data []byte
+		err = tx.QueryRow("SELECT room,text,audience,(SELECT data FROM chat_images WHERE seq=chat_posts.seq) FROM chat_posts WHERE author=? AND op=?", who, q.Op).Scan(&room, &text, &audience, &data)
 		if err == nil {
-			if room != q.Room || text != q.Text || audience != q.Audience {
+			var old []ChatImage
+			if data != nil && json.Unmarshal(data, &old) != nil {
+				return nil, errTeam
+			}
+			if room != q.Room || text != q.Text || audience != q.Audience || !EqualChatImages(old, q.Images) {
 				return reject("conflict")
 			}
 			v.Recorded = true
@@ -472,8 +488,27 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 			if last >= 100000 {
 				return reject("full")
 			}
-			if _, err = tx.Exec("INSERT INTO chat_posts(room,author,name,op,audience,text,at) VALUES(?,?,?,?,?,?,?)", q.Room, who, boardName(book, who), q.Op, q.Audience, q.Text, now); err != nil {
+			if len(q.Images) > 0 {
+				var used int64
+				if err = tx.QueryRow("SELECT COALESCE(SUM(length(data)),0) FROM chat_images").Scan(&used); err != nil {
+					return nil, err
+				}
+				if used+MaxMessageBody > 512<<20 {
+					return reject("images_full")
+				}
+			}
+			res, err := tx.Exec("INSERT INTO chat_posts(room,author,name,op,audience,text,at) VALUES(?,?,?,?,?,?,?)", q.Room, who, boardName(book, who), q.Op, q.Audience, q.Text, now)
+			if err != nil {
 				return nil, err
+			}
+			if len(q.Images) > 0 {
+				seq, err := res.LastInsertId()
+				if err != nil {
+					return nil, err
+				}
+				if err = storeChatImages(tx, seq, q.Images); err != nil {
+					return nil, err
+				}
 			}
 			v.Recorded = true
 		}
@@ -568,9 +603,9 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 		var rows *sql.Rows
 		var e error
 		if inbox {
-			rows, e = tx.Query("SELECT seq,name,author,text,at,op FROM chat_posts WHERE room=? AND seq>? AND author<>? ORDER BY seq LIMIT 41", q.Room, max(seat.Since, seat.Read), who)
+			rows, e = tx.Query("SELECT seq,name,author,text,at,op,coalesce((SELECT n FROM chat_images WHERE seq=chat_posts.seq),0) FROM chat_posts WHERE room=? AND seq>? AND author<>? ORDER BY seq LIMIT 41", q.Room, max(seat.Since, seat.Read), who)
 		} else {
-			rows, e = tx.Query("SELECT seq,name,author,text,at,op FROM chat_posts WHERE room=? AND seq>? AND (?=0 OR seq<?) ORDER BY seq DESC LIMIT 41", q.Room, seat.Since, q.Before, q.Before)
+			rows, e = tx.Query("SELECT seq,name,author,text,at,op,coalesce((SELECT n FROM chat_images WHERE seq=chat_posts.seq),0) FROM chat_posts WHERE room=? AND seq>? AND (?=0 OR seq<?) ORDER BY seq DESC LIMIT 41", q.Room, seat.Since, q.Before, q.Before)
 		}
 		if e != nil {
 			return nil, e
@@ -579,7 +614,7 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 		for rows.Next() {
 			var p ChatPost
 			p.Room = q.Room
-			if e = rows.Scan(&p.Seq, &p.Name, &p.Author, &p.Text, &p.At, &p.Op); e != nil {
+			if e = rows.Scan(&p.Seq, &p.Name, &p.Author, &p.Text, &p.At, &p.Op, &p.ImageCount); e != nil {
 				return nil, e
 			}
 			if len(v.Posts) == 40 {

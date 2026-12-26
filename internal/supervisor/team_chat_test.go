@@ -1,8 +1,11 @@
 package supervisor
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"image"
+	"image/png"
 	"strings"
 	"testing"
 
@@ -36,9 +39,17 @@ func TestTeamChatOutbox(t *testing.T) {
 		_, e = a.TeamChat(ctx, payload)
 		check(e)
 	}
+	var imageData bytes.Buffer
+	check(png.Encode(&imageData, image.NewRGBA(image.Rect(0, 0, 2, 2))))
+	q.Images = []broker.ChatImage{{MIME: "image/png", Data: imageData.Bytes()}}
 	a.server.Close()
 	enqueue()
 	enqueue()
+	other := q
+	other.Images = nil
+	if err := a.store.ChangeChatOutbox(other, "queue"); err == nil {
+		t.Fatal("outbox reused operation without picture")
+	}
 	if !a.flushTeamChat(ctx) {
 		t.Fatal("offline item dropped")
 	}
@@ -69,7 +80,7 @@ func TestTeamChatOutbox(t *testing.T) {
 	result, err := a.TeamChat(ctx, read)
 	check(err)
 	history := result.(chatWindow)
-	if len(history.Posts) != 2 || history.Posts[0].Text != "offline" || history.Posts[1].Text != "lost response" || len(history.Outbox) != 1 || history.Outbox[0].Problem != "audience" {
+	if len(history.Posts) != 2 || history.Posts[0].ImageCount != 1 || history.Posts[0].Text != "offline" || history.Posts[1].Text != "lost response" || len(history.Outbox) != 1 || history.Outbox[0].Problem != "audience" {
 		t.Fatal("delivery evidence")
 	}
 	q.Action = "dismiss"
@@ -286,7 +297,35 @@ func TestTeamChatProjectCoordinators(t *testing.T) {
 	if _, err := a.ProjectConversation(ctx, "Other", "North", []byte(`{"action":"history"}`)); err == nil {
 		t.Fatal("cross-project read")
 	}
+	var buf bytes.Buffer
+	check(png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 2, 2))))
+	images := []broker.ChatImage{{MIME: "image/png", Data: buf.Bytes()}}
+	var fetch core.CoordinationRequest
+	for _, room := range []string{id, board} {
+		v := human(a, broker.ChatRequest{Action: "history", Room: room})
+		audience := v.Rooms[1].Audience
+		if room == board {
+			audience = v.Rooms[1].Board.Audience
+		}
+		post := broker.ChatRequest{Action: "send", Self: v.Self, Scope: v.Scope, Room: room, Audience: audience, Op: strings.Repeat("a", 32), Images: images}
+		if room == board {
+			post.Op = strings.Repeat("b", 32)
+		}
+		raw, _ := json.Marshal(post)
+		_, err := a.TeamChat(ctx, raw)
+		check(err)
+		if a.flushTeamChat(ctx) {
+			t.Fatal("picture send")
+		}
+		latest := human(b, broker.ChatRequest{Action: "history", Room: room}).Posts
+		fetch = core.CoordinationRequest{Action: "images", Seq: latest[len(latest)-1].Seq}
+		out := agent(b, fetch, room == board)
+		if room == board && !broker.EqualChatImages(out["images"].([]broker.ChatImage), images) {
+			t.Fatal("coordinator pictures")
+		}
+	}
 	human(b, broker.ChatRequest{Action: "unbind", Room: id})
+	agent(b, fetch, false)
 	agent(b, inbox, false)
 	send.Op = "stale"
 	agent(a, send, false)

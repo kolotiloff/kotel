@@ -1,9 +1,81 @@
 package broker
 
 import (
+	"bytes"
+	"image"
+	"image/jpeg"
+	"image/png"
+	"math/rand"
 	"strings"
 	"testing"
 )
+
+func chatPNG(t *testing.T, width int) ChatImage {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, width, 1))); err != nil {
+		t.Fatal(err)
+	}
+	return ChatImage{"image/png", buf.Bytes()}
+}
+func TestTeamChatImages(t *testing.T) {
+	good := chatPNG(t, 2)
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 1, 1)), nil); err != nil {
+		t.Fatal(err)
+	}
+	if !validChatImages([]ChatImage{good, {"image/jpeg", buf.Bytes()}}) {
+		t.Fatal("valid picture rejected")
+	}
+	for _, bad := range [][]ChatImage{{good, good, good, good, good}, {chatPNG(t, 2049)}, {{"image/png", good.Data[:34]}}, {{"image/webp", good.Data}}, {{"image/png", append(good.Data, make([]byte, 112<<10)...)}}, {{"image/svg+xml", []byte("<svg/>")}}} {
+		if validChatImages(bad) {
+			t.Fatal("accepted invalid picture")
+		}
+	}
+}
+
+func TestTeamChatImagePages(t *testing.T) {
+	s := newService(t, t.TempDir())
+	if err := s.Enable(ScopeLocal, freePort(t)); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := s.broker.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	// Fill a byte-limited page with valid 96 KiB previews.
+	bitmap := image.NewRGBA(image.Rect(0, 0, 180, 180))
+	rng := rand.New(rand.NewSource(42))
+	for i := 0; i < len(bitmap.Pix); i += 4 {
+		bitmap.Pix[i], bitmap.Pix[i+1], bitmap.Pix[i+2], bitmap.Pix[i+3] = byte(rng.Uint32()), byte(rng.Uint32()), byte(rng.Uint32()), 255
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, bitmap); err != nil {
+		t.Fatal(err)
+	}
+	images := []ChatImage{{"image/png", buf.Bytes()}}
+	if !validChatImages(images) {
+		t.Fatal("bad fixture")
+	}
+	for i := int64(1); i <= 12; i++ {
+		if _, err := tx.Exec("INSERT INTO chat_posts(seq,room,author,name,op,audience,text,at) VALUES (?,'all','a','A',?,'all','',1)", i, i); err != nil {
+			t.Fatal(err)
+		}
+		if err := storeChatImages(tx, i, images); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first, err := readChatPage(tx, "", 0)
+	if err != nil || !first.MoreChat || len(first.Posts) == 0 {
+		t.Fatal("missing continuation", err)
+	}
+	last := first.Posts[len(first.Posts)-1].Seq
+	rest, err := readChatPage(tx, "", last)
+	if err != nil || rest.MoreChat || len(rest.Posts) == 0 || len(first.Posts)+len(rest.Posts) != 12 || rest.Posts[0].Seq != last+1 || !EqualChatImages(rest.Posts[0].Images, images) {
+		t.Fatal("lost pictures between pages", err)
+	}
+}
 
 func TestTeamChatAudience(t *testing.T) {
 	host := func() *Service {
@@ -95,7 +167,7 @@ func TestTeamChatAudience(t *testing.T) {
 	call(b, ChatRequest{Action: "accept", Room: g.ID})
 	call(c, ChatRequest{Action: "accept", Room: h.ID})
 	v := call(a, ChatRequest{Action: "state"})
-	q := ChatRequest{Action: "send", Room: g.ID, Text: "review", Audience: g.Audience, Op: strings.Repeat("a", 32)}
+	q := ChatRequest{Action: "send", Room: g.ID, Text: "review", Images: []ChatImage{chatPNG(t, 2)}, Audience: g.Audience, Op: strings.Repeat("a", 32)}
 	if call(a, q).Problem != "audience" {
 		t.Fatal("expanded a stale audience")
 	}
@@ -111,6 +183,11 @@ func TestTeamChatAudience(t *testing.T) {
 	if !call(a, q).Recorded {
 		t.Fatal("duplicate not reconciled")
 	}
+	q.Images[0] = chatPNG(t, 3)
+	if call(a, q).Problem != "conflict" {
+		t.Fatal("changed image accepted")
+	}
+	q.Images[0] = chatPNG(t, 2)
 	q.Text = "other"
 	if call(a, q).Problem != "conflict" {
 		t.Fatal("changed operation accepted")
@@ -128,6 +205,13 @@ func TestTeamChatAudience(t *testing.T) {
 	x := call(b, hist)
 	if len(x.Posts) != 1 || x.Posts[0].Author != av.Self || x.Rooms[1].Unread != 1 {
 		t.Fatal("incorrect delivery")
+	}
+	pic := ChatRequest{Action: "images", Room: g.ID, Seq: x.Posts[0].Seq}
+	if len(x.Images) != 0 || x.Posts[0].ImageCount != 1 || !EqualChatImages(call(b, pic).Images, q.Images) {
+		t.Fatal("picture delivery")
+	}
+	if call(c, pic).State != "rejected" || call(b, ChatRequest{Action: "images", Room: "all", Seq: pic.Seq}).State != "rejected" {
+		t.Fatal("cross-room image")
 	}
 	if call(a, hist).Posts[0].ReadBy != 0 {
 		t.Fatal("delivery or own device counted as a read")
@@ -150,6 +234,10 @@ func TestTeamChatAudience(t *testing.T) {
 	if call(b, hist).State != "rejected" {
 		t.Fatal("excluded user retained access")
 	}
+	if call(b, pic).State != "rejected" {
+		t.Fatal("excluded image access")
+	}
+	q.Text = ""
 	q.Room = "all"
 	q.Op = strings.Repeat("b", 32)
 	q.Audience = v.Rooms[0].Audience
@@ -171,6 +259,11 @@ func TestTeamChatAudience(t *testing.T) {
 	}
 	if cv2 := enroll(c, "Alex"); cv2.Self == cv.Self || cv2.Rooms[0].Unread != 0 || len(call(c, ChatRequest{Action: "history"}).Posts) != 0 {
 		t.Fatal("membership period revived")
+	}
+	pic.Room = "all"
+	pic.Seq = x.Posts[0].Seq
+	if call(c, pic).State != "rejected" {
+		t.Fatal("old image access")
 	}
 	n, _ := second.Network()
 	if call(a, ChatRequest{Action: "history"}).Posts[0].ReadBy != 0 {
@@ -200,6 +293,9 @@ func TestTeamChatAudience(t *testing.T) {
 	after := call(b, ChatRequest{Action: "history"})
 	if after.Self != bv.Self || len(after.Posts) != 1 || after.Rooms[0].Unread != 1 {
 		t.Fatal("lost membership, history or cursor during handoff", after.State)
+	}
+	if !EqualChatImages(call(b, pic).Images, q.Images) {
+		t.Fatal("lost pictures during handoff")
 	}
 	if v := call(c, ChatRequest{Action: "project", Name: "New", People: []string{bv.Self}}); v.State != "active" || len(v.Rooms) != 2 {
 		t.Fatal("a member cannot invite after handoff")

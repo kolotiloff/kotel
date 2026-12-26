@@ -1,7 +1,7 @@
 'use strict';
 
 // The desktop owns this panel. Chat text is never interpreted as task markup.
-window.initTeamChat=function({$,root,el,tr,actionCount,sizeComposer,initSegmentedTabs,iconButton,sections,views,show,recall,remember,postAPI,addNotice,closeNotice,askConfirm}){
+window.initTeamChat=function({composerAttachmentCard,composerAttachmentBytes,$,root,el,tr,actionCount,sizeComposer,initSegmentedTabs,iconButton,sections,views,show,recall,remember,postAPI,addNotice,closeNotice,askConfirm}){
   const paths=['M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-5 3v-3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z','M7 9h10M7 13h6'];
   const button=(label,fn,cls)=>{
     const b=el('button',label,cls);
@@ -74,7 +74,12 @@ window.initTeamChat=function({$,root,el,tr,actionCount,sizeComposer,initSegmente
   send.append(arrow);
   const warning=hint(tr('Состав чата изменился. Проверьте участников.'));
   warning.hidden=true;
-  field.append(input,send);composer.append(field,warning);composer.hidden=true;
+  const attach=button('',choosePictures,'am-send-icon am-quiet-button');
+  attach.title=tr('Прикрепить картинки');attach.setAttribute('aria-label',attach.title);
+  attach.append($('task-draft-add').querySelector('svg').cloneNode(true));
+  const bar=el('div',undefined,'am-composer-attachments');
+  bar.hidden=true;bar.setAttribute('role','group');bar.setAttribute('aria-label',tr('Вложения'));
+  field.append(bar,attach,input,send);composer.append(field,warning);composer.hidden=true;
   const handle=el('div',undefined,'am-team-resize');handle.tabIndex=0;
   handle.setAttribute('role','separator');handle.setAttribute('aria-orientation','vertical');
   handle.setAttribute('aria-label',tr('Ширина чата'));
@@ -147,7 +152,7 @@ window.initTeamChat=function({$,root,el,tr,actionCount,sizeComposer,initSegmente
       const key='team-chat-'+view.scope+'-'+p.seq;
       clearNotice(r.id);noticeKeys.set(r.id,key);
       const context=view.scope,self=view.self;
-      addNotice(key,'info',(person(p.author)||p.name)+' ('+roomName(r)+(r.parent?', '+tr('Координаторы'):'')+')',pref('preview')?p.text.slice(0,160):tr('Новое сообщение'),
+      addNotice(key,'info',(person(p.author)||p.name)+' ('+roomName(r)+(r.parent?', '+tr('Координаторы'):'')+')',pref('preview')?(p.text||tr('Картинка')).slice(0,160):tr('Новое сообщение'),
         {label:tr('Открыть'),temporary:true,openBody:true,run:()=>{
           if(view?.scope===context&&view?.self===self)open(r.id,p.seq);
         }},'chat-'+r.id);
@@ -167,10 +172,150 @@ window.initTeamChat=function({$,root,el,tr,actionCount,sizeComposer,initSegmente
   const current=()=>view?.rooms?.find(r=>r.id===room&&!r.invited);
   function message(text=''){status.hidden=!text;status.textContent=text;}
   function identity(){return {scope:view?.scope,self:view?.self};}
+  // Re-encode a bounded copy. No paths, original names or camera metadata travel.
+  const formats=['image/png','image/jpeg','image/webp'];
+  const pictureError=tr('Выберите PNG, JPEG или WebP до 16 МБ и 32 мегапикселей');
+  let pictures=[],preparation=null;
+  function pictureBlob(p){
+    if(!formats.includes(p.mimeType))throw Error(pictureError);
+    return new Blob([Uint8Array.from(atob(p.data),c=>c.charCodeAt(0))],{type:p.mimeType});
+  }
+  async function preparePicture(file,budget){
+    if(!formats.includes(file.type)||file.size>16*1024*1024)throw Error(pictureError);
+    const img=new Image(),url=URL.createObjectURL(file);
+    try{img.src=url;await img.decode();}
+    finally{URL.revokeObjectURL(url);}
+    const w=img.naturalWidth,h=img.naturalHeight;
+    if(!w||!h||w*h>32000000)throw Error(pictureError);
+    const canvas=el('canvas'),ctx=canvas.getContext('2d');
+    const encode=(type,quality)=>new Promise(resolve=>canvas.toBlob(resolve,type,quality));
+    for(let scale=Math.min(1,2048/Math.max(w,h));;scale*=0.75){
+      canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));
+      ctx.imageSmoothingQuality='high';
+      ctx.drawImage(img,0,0,canvas.width,canvas.height);
+      let blob=file.type==='image/jpeg'?null:await encode('image/png');
+      if(!blob||blob.size>budget){
+        ctx.globalCompositeOperation='destination-over';
+        ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+        blob=await encode('image/jpeg',0.9);
+        if(blob?.size>budget)blob=await encode('image/jpeg',0.72);
+      }
+      if(blob?.size&&blob.size<=budget){
+        const data=await new Promise((resolve,reject)=>{
+          const reader=new FileReader();
+          reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;
+          reader.readAsDataURL(blob);
+        });
+        return {mimeType:blob.type,data};
+      }
+      if(Math.max(canvas.width,canvas.height)<=32)throw Error(pictureError);
+    }
+  }
+  function showDraft(list){
+    pictures=list;
+    bar.hidden=!list.length;
+    bar.replaceChildren(...list.map((p,i)=>{
+      const name=tr('Картинка')+' '+(i+1)+(p.mimeType==='image/png'?'.png':'.jpg');
+      const card=composerAttachmentCard(input,{name,files:[{data:p.data}]},()=>{
+        if(busy)return;
+        preparation=null;
+        showDraft(list.filter((_,index)=>index!==i));
+        saveDraft();updateSend();input.focus();
+      });
+      const preview=card.querySelector('img');
+      preview.onclick=()=>window.messengerOpenPicture(list.map(p=>({blob:pictureBlob(p)})),i);
+      return card;
+    }));
+  }
+  async function addPictures(files){
+    if(!files.length||preparation||busy||composer.hidden||drawer.hidden||!current())return;
+    const count=pictures.length+files.length;
+    if(count>4){message(tr('До четырёх картинок в сообщении'));return;}
+    const token=preparation={},audience=current().audience;
+    updateSend();message();
+    try{
+      const budget=Math.floor(composerAttachmentBytes/count),list=[];
+      for(const p of pictures){
+        const blob=pictureBlob(p);
+        list.push(blob.size<=budget?p:await preparePicture(blob,budget));
+      }
+      for(const file of files){
+        if(token!==preparation)return;
+        list.push(await preparePicture(file,budget));
+      }
+      if(token!==preparation)return;
+      const bottom=atBottom(),hadDraft=pictures.length||input.value;
+      showDraft(list);saveDraft();
+      if(!hadDraft)drafts.get(room).audience=audience;
+      if(bottom)feed.scrollTop=feed.scrollHeight;
+      if(picker.hidden&&roster.hidden)input.focus();
+    }catch{if(token===preparation)message(pictureError);}
+    finally{if(token===preparation){preparation=null;updateSend();}}
+  }
+  function choosePictures(){
+    const file=el('input'),context=pictures;
+    file.type='file';file.multiple=true;file.accept=formats.join(',');file.hidden=true;
+    composer.querySelector('input[type=file]')?.remove();
+    composer.append(file);file.oncancel=()=>file.remove();
+    file.onchange=()=>{if(context===pictures)addPictures([...file.files]);file.remove();};
+    file.click();
+  }
+  input.addEventListener('paste',e=>{
+    if(!e.clipboardData?.files.length)return;
+    e.preventDefault();addPictures([...e.clipboardData.files]);
+  });
+  for(const event of ['dragover','drop'])drawer.addEventListener(event,e=>{
+    if(!e.dataTransfer?.types.includes('Files'))return;
+    e.preventDefault();e.stopPropagation();
+    if(event==='drop'&&picker.hidden&&roster.hidden)addPictures([...e.dataTransfer.files]);
+  });
+  // History and notifications carry only counts. Fetch media near the viewport.
+  const pictureCache=new Map();
+  const watch=new IntersectionObserver(entries=>{
+    for(const entry of entries){
+      if(!entry.isIntersecting||!entry.target.isConnected)continue;
+      watch.unobserve(entry.target);
+      loadPictures(entry.target);
+    }
+  },{root:feed,rootMargin:'180px'});
+  function appendPictures(article,seq,images){
+    const group=el('div',undefined,'am-pictures');
+    group.dataset.pictureSeq=seq;article.append(group);
+    if(images)loadPictures(group,images);
+    else watch.observe(group);
+  }
+  async function loadPictures(group,images){
+    const seq=Number(group.dataset.pictureSeq);
+    try{
+      if(!images){
+        if(!pictureCache.has(seq)){
+          if(pictureCache.size>=64)pictureCache.delete(pictureCache.keys().next().value);
+          pictureCache.set(seq,request({...identity(),action:'images',room,seq}).then(r=>r.images));
+        }
+        images=await pictureCache.get(seq);
+        if(!group.isConnected)return;
+      }
+      if(!images?.length)throw Error();
+      const list=images.map(p=>({blob:pictureBlob(p)}));
+      const bottom=atBottom();
+      group.replaceChildren(...list.map((p,i)=>{
+        const thumb=button('',()=>window.messengerOpenPicture(list,i),'am-quiet-button');
+        const img=el('img',undefined,'am-picture'),url=URL.createObjectURL(p.blob);
+        img.alt=tr('Картинка')+' '+(i+1);
+        img.onload=img.onerror=()=>URL.revokeObjectURL(url);
+        img.src=url;thumb.append(img);return thumb;
+      }));
+      if(bottom)feed.scrollTop=feed.scrollHeight;
+    }catch{
+      if(!group.isConnected)return;
+      pictureCache.delete(seq);
+      group.replaceChildren(button(tr('Загрузить картинки'),()=>loadPictures(group)));
+    }
+  }
   function saveDraft(){
     if(!view?.self||composer.hidden)return;
     const old=drafts.get(room);
-    drafts.set(room,{text:input.value,audience:old?.text?old.audience:current()?.audience});
+    drafts.set(room,{text:input.value,pictures,audience:old?.text||old?.pictures?.length?old.audience:current()?.audience});
   }
   function reset(){
     signature=tabsSignature=scrollSignature='';posts=[];more=false;lastRead=0;
@@ -178,6 +323,8 @@ window.initTeamChat=function({$,root,el,tr,actionCount,sizeComposer,initSegmente
     thread.inert=false;picker.hidden=true;search.value='';
     showMembers(false,false);topics.hidden=back.hidden=members.hidden=rooms.hidden=true;
     composer.hidden=true;input.value='';
+    preparation=null;showDraft([]);watch.disconnect();pictureCache.clear();
+    composer.querySelector('input[type=file]')?.remove();
   }
   function switchRoom(id){
     saveDraft();room=id;reset();message();focusSeq=0;
@@ -359,7 +506,7 @@ window.initTeamChat=function({$,root,el,tr,actionCount,sizeComposer,initSegmente
       }
       rooms.hidden=false;
       renderRoster();
-      if(composer.hidden){input.value=drafts.get(room)?.text||'';composer.hidden=false;}
+      if(composer.hidden){input.value=drafts.get(room)?.text||'';showDraft(drafts.get(room)?.pictures||[]);composer.hidden=false;}
       updateSend();
     }
     if(view.state!=='active')return;
@@ -459,7 +606,7 @@ window.initTeamChat=function({$,root,el,tr,actionCount,sizeComposer,initSegmente
     const key=JSON.stringify([current()?.bound,view.people,posts[0]?.seq,posts.at(-1)?.seq,out,more,posts.map(p=>p.readBy||0),new Date().toDateString()]);
     if(key===scrollSignature&&!focusSeq)return;
     const bottom=!scrollSignature||atBottom();scrollSignature=key;
-    feed.replaceChildren();
+    watch.disconnect();feed.replaceChildren();
     if(more)feed.append(button(tr('Ранее'),loadEarlier));
     if(current()?.parent&&!current().bound){
       feed.append(button(tr('Подключить координатора'),()=>showMembers(true)));
@@ -484,13 +631,15 @@ window.initTeamChat=function({$,root,el,tr,actionCount,sizeComposer,initSegmente
       const status=el('span',undefined,'am-team-stamp am-message-time');
       status.append(stamp);
       if(mine)status.append(receipt(p.readBy));
+      if(p.imageCount)appendPictures(article,p.seq);
       const text=el('p',p.text,'am-message-content');
       text.append(status);article.append(text);feed.append(article);
     }
     for(const x of out){
       const item=el('article',undefined,'mine'),text=el('p',x.request.text,'am-message-content');
+      if(x.request.images?.length)appendPictures(item,0,x.request.images);
       item.append(text);
-      if(x.problem)item.append(hint(tr('Не отправлено. Проверьте участников.')),button(tr('Убрать'),()=>act({action:'dismiss',op:x.request.op})));
+      if(x.problem)item.append(hint(x.problem==='upgrade'?tr('Обновите сервер сети и шлюз команды.'):x.problem==='images_full'?tr('В чате закончилось место для картинок'):tr('Не отправлено. Проверьте участников.')),button(tr('Убрать'),()=>act({action:'dismiss',op:x.request.op})));
       else{
         const status=el('span',undefined,'am-team-stamp am-message-time');
         status.append(receipt(0,true));text.append(status);
@@ -535,7 +684,7 @@ window.initTeamChat=function({$,root,el,tr,actionCount,sizeComposer,initSegmente
   function updateSend(){
     const r=current();if(!r)return;
     sizeComposer(input);
-    const stale=input.value&&drafts.get(room)?.audience!==r.audience;
+    const stale=(input.value||pictures.length)&&drafts.get(room)?.audience!==r.audience;
     warning.hidden=!stale;
     const label=stale?tr('Проверить'):tr('Отправить');
     send.title=label;send.setAttribute('aria-label',label);
@@ -543,27 +692,29 @@ window.initTeamChat=function({$,root,el,tr,actionCount,sizeComposer,initSegmente
       send.className=stale?'am-primary':'am-send-icon';
       send.replaceChildren(stale?label:arrow);
     }
-    send.disabled=busy||!input.value.trim();
+    attach.disabled=busy||!!preparation||pictures.length>=4;
+    send.disabled=busy||!!preparation||(!input.value.trim()&&!pictures.length);
   }
   input.oninput=()=>{saveDraft();updateSend();};
   input.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submit();}};
   composer.onsubmit=e=>{e.preventDefault();submit();};
   async function submit(){
     const r=current(),text=input.value.trim();
-    if(!r||!text||busy)return;
+    if(!r||(!text&&!pictures.length)||busy||preparation)return;
     if(new TextEncoder().encode(text).length>4096){message(tr('Сообщение превышает 4096 байт'));return;}
     if(drafts.get(room)?.audience!==r.audience){
       showMembers(true);
-      drafts.set(room,{text:input.value,audience:r.audience});updateSend();return;
+      drafts.set(room,{text:input.value,pictures,audience:r.audience});updateSend();return;
     }
     const op=crypto.randomUUID().replaceAll('-','');
     const id=room;
     busy=true;generation++;input.disabled=true;updateSend();
     try{
-      const answer=await request({...identity(),room,op,text,action:'send',audience:r.audience});
+      const images=pictures.length?pictures.map(({mimeType,data})=>({mimeType,data})):undefined;
+      const answer=await request({...identity(),room,op,text,images,action:'send',audience:r.audience});
       if(answer.queued){
         drafts.delete(id);
-        if(room===id)input.value='';
+        if(room===id){input.value='';showDraft([]);}
         message();
       }
     }catch(e){message(e.message);}

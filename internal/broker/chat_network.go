@@ -66,7 +66,7 @@ func (b *Broker) networkChatHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var q ChatRequest
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10))
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, MaxMessageBody))
 	dec.DisallowUnknownFields()
 	if dec.Decode(&q) != nil || dec.Decode(new(any)) != io.EOF {
 		w.WriteHeader(400)
@@ -107,6 +107,11 @@ func (s *Service) TeamChat(ctx context.Context, q ChatRequest) (*ChatView, error
 		if err == nil {
 			switch code {
 			case 200:
+			case 400:
+				if len(q.Images) == 0 && q.Action != "images" && q.Action != "agent_images" {
+					return nil, ErrNetworkChanged
+				}
+				view = &ChatView{State: "upgrade"}
 			case 404:
 				view = &ChatView{State: "upgrade"}
 			case 401, 403:

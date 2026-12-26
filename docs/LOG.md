@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-26 — T-555 — Pictures in conversations
+
+Codex added picture drafts, room-scoped storage, gateway transfer and coordinator image retrieval to [#445](https://github.com/kolotiloff/kotel/pull/445). The coordinator tool contract now checks the new tool and its image action. See D-638 and [checks](reports/T-555-project-coordination.md).
+
 ## 2026-12-26 — T-555 — Coordinate across networks
 
 Codex integrated T-549, T-553 and T-554, added project coordinator rooms, independent inboxes and the coordination skill. See D-637 and [checks](reports/T-555-project-coordination.md). Local review precedes publication.

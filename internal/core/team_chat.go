@@ -49,7 +49,7 @@ func (s *Store) ChangeChatOutbox(q broker.ChatRequest, result string) error {
 			}
 			if idx >= 0 {
 				prev := items[idx].Request
-				if prev.Text != q.Text || prev.Audience != q.Audience || prev.Room != q.Room {
+				if prev.Text != q.Text || prev.Audience != q.Audience || prev.Room != q.Room || !broker.EqualChatImages(prev.Images, q.Images) {
 					return ErrRejected
 				}
 				return nil
@@ -57,7 +57,7 @@ func (s *Store) ChangeChatOutbox(q broker.ChatRequest, result string) error {
 			if len(items) >= 64 {
 				return ErrRejected
 			}
-			items = append(items, ChatEnvelope{Request: broker.ChatRequest{Action: "send", Self: q.Self, Scope: q.Scope, Room: q.Room, Audience: q.Audience, Op: q.Op, Text: q.Text}})
+			items = append(items, ChatEnvelope{Request: broker.ChatRequest{Action: "send", Self: q.Self, Scope: q.Scope, Room: q.Room, Audience: q.Audience, Op: q.Op, Text: q.Text, Images: q.Images}})
 		case "sent", "dismiss":
 			if idx < 0 {
 				return nil
@@ -184,6 +184,7 @@ func (s *Store) ProjectChatRoute(project, session string) (r ProjectChatRoute, o
 }
 
 type CoordinationRequest struct {
+	Seq      int64  `json:"seq,omitempty"`
 	Action   string `json:"action"`
 	Op       string `json:"op_id,omitempty"`
 	Text     string `json:"text,omitempty"`

@@ -10,6 +10,28 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/control"
 )
 
+func TestTeamChatPictureSize(t *testing.T) {
+	const host = "127.0.0.1:1234"
+	h := newDesktopHandler(host, "fixture", func(_ context.Context, req control.Request) (control.Response, error) {
+		if req.Cmd != "team-chat" || len(req.Payload) < 150000 {
+			t.Fatal("truncated chat request")
+		}
+		return control.Response{OK: true}, nil
+	}, nil, nil, Desktop{setupRoot: t.TempDir()})
+	for size, want := range map[int]int{154000: 200, 256 << 10: 400} {
+		body := `{"action":"send","images":[{"mimeType":"image/png","data":"` + strings.Repeat("A", size) + `"}]}`
+		req := httptest.NewRequest("POST", "http://"+host+"/api/team-chat", strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer fixture")
+		req.Header.Set("Origin", "http://"+host)
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != want {
+			t.Fatalf("size %d: status %d want %d", size, w.Code, want)
+		}
+	}
+}
+
 func TestTeamChatDesktopOnly(t *testing.T) {
 	const host = "127.0.0.1:1234"
 	for _, desktop := range []bool{false, true} {

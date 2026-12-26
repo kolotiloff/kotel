@@ -100,3 +100,11 @@ body.am-mac-titlebar #am-concept .am-team-chat > header{min-height:var(--am-capt
 
 #am-concept .am-team-feed .am-coordinator-post .am-meta-author{color:var(--am-check)}
 #am-concept .am-team-chat .am-room-tabs[hidden]{display:none}
+#am-concept .am-team-composer .am-attachment-preview{cursor:zoom-in}
+#am-concept .am-team-feed .am-pictures{
+  margin:0 0 var(--am-space-1);display:grid;grid-template-columns:minmax(0,1fr);
+  width:calc(7 * var(--am-control));max-width:100%;min-height:calc(4 * var(--am-control))
+}
+#am-concept .am-team-feed .am-pictures:has(> :nth-child(2)){grid-template-columns:repeat(2,minmax(0,1fr))}
+#am-concept .am-team-feed .am-pictures button:has(.am-picture){width:100%;height:auto;padding:0;cursor:zoom-in}
+#am-concept .am-team-feed .am-picture{display:block;width:100%;max-width:100%;height:calc(4 * var(--am-control))}

@@ -2,7 +2,7 @@
 
 ## Resume here
 
-**26 December 2026 · T-555 · Stage 11.3 and priority 1.** The next update combines project coordinator conversations, human chat, paired command fixes and image reads. See [verification](reports/T-555-project-coordination.md). Baseline 1.0.53 at `def8a05f`. Await the owner's local review before release. Leave working computers and the deferred sign-in trial alone.
+**26 December 2026 · T-555 · Stage 11.3 and priority 1.** The next update combines project coordinator conversations, human chat, picture attachments, paired command fixes and image reads. See [verification](reports/T-555-project-coordination.md). Baseline 1.0.53 at `def8a05f`. Await the owner's local review before release. Leave working computers and the deferred sign-in trial alone.
 
 **26 December 2026 · Priority 1 · T-554.** [Paired project image reads](reports/T-554-paired-images.md) follow the 1.0.53 release. Verify both updated endpoints in isolation, then check actual model recognition on an approved idle pair. Keep live work uninterrupted.
 

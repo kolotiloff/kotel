@@ -417,6 +417,9 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 				return
 			}
 			limit := int64(64 << 10)
+			if r.URL.Path == "/api/team-chat" {
+				limit = 256 << 10
+			}
 			if r.URL.Path == preferencesRoute {
 				limit = 1 << 20
 			}
@@ -437,7 +440,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 					return
 				}
 				var payload json.RawMessage
-				if decoder.Decode(&payload) != nil || len(payload) > 32<<10 || decoder.Decode(new(any)) != io.EOF {
+				if decoder.Decode(&payload) != nil || decoder.Decode(new(any)) != io.EOF {
 					http.Error(w, "invalid chat request", 400)
 					return
 				}

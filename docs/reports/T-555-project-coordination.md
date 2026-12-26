@@ -9,6 +9,12 @@ Integration on `integration/t-555-chat-and-fixes` includes [human chat](T-549-te
 - The MCP control test checks the bound project, refusal of caller-selected projects and an active wait signal with the original task cursor. Desktop checks cover switching the two conversations while preserving separate drafts.
 - The isolated preview uses two local network services and scripted coordinator clients. It has no provider accounts, production task execution or live workspaces.
 
+## Pictures (D-638)
+
+- The broker tests cover supported content, invalid payloads, operation conflicts, membership changes, post-only history, a byte-limited transfer page and recovery after a gateway handoff.
+- The supervisor checks offline delivery, a human picture in the coordinator inbox, refusal to retrieve a human discussion image by sequence and rejection after disconnect. MCP checks typed image blocks and the tool schema. The local HTTP test covers requests above the former size ceiling and over the new limit.
+- Chromium and WebKit fixtures exercise file selection, synthetic paste and drop, removal, per-room drafts, bounded resizing, a picture-only send and the shared viewer. Two local preview clients exchange a captioned picture, open it in the viewer, switch to Coordinators, check discussion isolation and reload history after restart. Native startup was checked separately. No external provider or live team was used.
+
 ## Open acceptance
 
 Await owner review and hosted checks before release. Live provider recognition of project images and active coordinator behavior on independent computers need separately authorized idle test sessions. Important notices, directed delivery, explicit acknowledgments and wake from an idle provider are separate follow-ups. No file locking.

@@ -15,6 +15,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     let extra=[],readers=0,read=0,latest={seq:1,name:'Анна',author:'b',text:'Проверьте сборку перед встречей, пожалуйста.',room:'studio',at:1700000000};
     await page.route('**/*',async route=>{
       const req=route.request(),p=new URL(req.url()).pathname;
+      if(req.url().startsWith('blob:'))return route.continue();
       const send=json=>route.fulfill({json});
       if(p==='/api/team-chat'){
         const data=req.postDataJSON();
@@ -195,6 +196,52 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await input.waitFor();
     await page.waitForFunction(()=>document.querySelector('.am-team-badge').textContent==='+6');
     assert.equal(read,7);
+    // A picture stays in the room where it was selected. File-only messages
+    // use the same keyboard shortcut, pending bubble and viewer as captions.
+    const picture=await page.evaluate(()=>{
+      const c=document.createElement('canvas');c.width=2400;c.height=1200;
+      const ctx=c.getContext('2d');ctx.fillStyle='#267';ctx.fillRect(0,0,c.width,c.height);
+      return c.toDataURL('image/png').split(',')[1];
+    });
+    const data={name:'fixture.png',mimeType:'image/png',buffer:Buffer.from(picture,'base64')};
+    const pick=page.waitForEvent('filechooser');
+    await chat.getByRole('button',{name:'Прикрепить картинки'}).click();
+    await (await pick).setFiles(data);
+    const previews=chat.locator('.am-attachment-preview');
+    await previews.first().waitFor();
+    assert.ok(await chat.locator('.am-compose-field').evaluate(n=>n.scrollWidth===n.clientWidth));
+    await chat.getByRole('tab',{name:'Координаторы',exact:true}).click();
+    await chat.locator('.am-coordinator-post').waitFor();
+    assert.equal(await previews.count(),0);
+    await chat.getByRole('tab',{name:'Обсуждение',exact:true}).click();
+    await previews.first().waitFor();
+    await input.fill('');
+    for(const type of ['paste','drop']){
+      await input.evaluate((node,{type,picture})=>{
+        const dt=new DataTransfer();
+        dt.items.add(new File([Uint8Array.from(atob(picture),c=>c.charCodeAt(0))],'shot.png',{type:'image/png'}));
+        const e=new Event(type,{bubbles:true,cancelable:true});
+        Object.defineProperty(e,type==='drop'?'dataTransfer':'clipboardData',{value:dt});
+        node.dispatchEvent(e);
+        if(!e.defaultPrevented)throw Error('Unhandled '+type);
+      },{type,picture});
+      await previews.nth(type==='paste'?1:2).waitFor();
+    }
+    await chat.locator('.am-attachment-remove').first().click();
+    assert.equal(await previews.count(),2);
+    await input.press('Enter');
+    const thumbs=chat.locator('.mine .am-picture');
+    await thumbs.nth(1).waitFor();
+    assert.equal(sent.at(-1).images.length,2);
+    assert.equal(sent.at(-1).text,'');
+    assert.equal(sent.at(-1).room,'studio');
+    assert.ok(sent.at(-1).images.reduce((n,p)=>n+Buffer.from(p.data,'base64').length,0)<=112*1024);
+    await thumbs.first().click();
+    await page.locator('#picture-dialog').waitFor();
+    await page.waitForFunction(()=>document.querySelector('#picture-image').naturalWidth===2048);
+    await page.keyboard.press('Escape');
+    await page.locator('#picture-dialog').waitFor({state:'hidden'});
+    assert.ok(await chat.evaluate(n=>n.scrollWidth===n.clientWidth));
     assert.deepEqual(errors,[]);
     console.log(engine,'team chat OK');
   }finally{await browser.close();}
