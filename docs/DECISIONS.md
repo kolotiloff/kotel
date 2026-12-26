@@ -2767,6 +2767,26 @@ Amend D-055. A tool-heavy turn exhausted its combined allowance with 189 tool re
 
 2026-12-25. The owner requested [team chat and a coordinator room per shared project](TEAM_CHAT.md). People can post in that room, address one coordinator or reach all coordinators of the selected project and track explicit acknowledgments. Bind a coordinator to a member and project so changing providers preserves the conversation. Keep human chat private from agents unless a participant explicitly shares a message. Discussing a commit or confirming a notice grants no execution authority. This is a roadmap decision. Existing Team and task permissions stay in force.
 
+## D-625 — Resolve work-blocking failures first (T-550)
+
+2026-12-25. The owner put the accumulated coordinator feedback first in the [roadmap](ROADMAP.md#1-fix-work-blocking-bugs). Reopen stage 1 for the 16 new reports and regression checks covering the 28 earlier reports. Preserve the 1.0.48 results and the numbering of stages 2–11. Investigate the observed command stalls first. Require evidence before attributing failures to a model, access change or transport. Resume Harness tuning after stage 1 closes.
+
+## D-626 — Keep remote CLI sign-in under owner control (T-551)
+
+An explicit combined install and sign-in on one online personal peer can open a private approval in the initiating desktop. The coordinator can initiate and poll. It receives no login link, code or credentials. Bind each exchange to a recent successful installation, peer, provider and request. The target runs its registered CLI and checks the same profile. An existing login is preserved. No automatic replay, account copying, Team login, sharing changes or folder trust.
+
+## D-627 — Run local Mac checks in the background (T-550)
+
+The owner observed concurrent race suites competing with interactive work. On macOS, run the standard script with one Go scheduler thread and background priority by default. Keep the race detector and tests intact. CI and an explicit GOMAXPROCS retain their normal settings.
+
+## D-629 — Base worker startup errors on observed MCP activity (T-550)
+
+A resource lookup or a message written by a model cannot establish the result of tools/list. For direct Antigravity workers distinguish a clean exit before the first task read from a missing report after reading. For a paired worker track responses to initialize and tools/list on its own endpoint. Neither response proves that the worker read its instructions. Keep existing access checks, cancellation, receipt validation and completion rules.
+
+## D-630 — Isolate the urgent Antigravity fixes (T-552)
+
+The owner requested an urgent update for interrupted sessions. Keep T-551 and T-549 out of the signed candidate. Include T-548 from main and the T-550 worker fixes. Distinguish a missing initial task read from a connection failure during execution. Preserve the refusal to repeat a command after an uncertain outcome. A published build does not authorize restarting working computers.
+
 ## D-628 (membership superseded by D-632) — Keep team messages and notification choices separate from tasks (T-549)
 
 2026-12-25. Start D-624 with explicitly approved people. Only the gateway desktop can start chat administration. A network connection by itself grants no history. A linked device shares the member's author identity and read cursor. Freeze the audience when queued and reconcile by sender and operation before sending. Store human messages outside task queues. Show an unread total on the upper-right chat icon and use the existing notification cards for click-through. Let each desktop control its badge, alerts and previews independently. Coordinator chatter needs its own policy after project binding exists.

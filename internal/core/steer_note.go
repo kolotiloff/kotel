@@ -150,7 +150,7 @@ func (s *Store) ConfirmSteerNote(run, id string) error {
 	}
 	return project.tx(func(tx *sql.Tx) error {
 		var task, op string
-		err := tx.QueryRow(`UPDATE task_owner_notes SET state='steered' WHERE id=? AND run_id=? AND state='steer_inflight'
+		err := tx.QueryRow(`UPDATE task_owner_notes SET state='steered' WHERE id=? AND run_id=? AND state IN ('steer_inflight','steer_unknown')
  RETURNING task_id,op_id`, id, run).Scan(&task, &op)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil

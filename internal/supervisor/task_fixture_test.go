@@ -21,6 +21,10 @@ import (
 // $MESSENGER_TASK_LOG.
 func taskWorkerFixture(mode string) int {
 	args := os.Args[1:]
+	if strings.HasPrefix(mode, "antigravity-") && len(args) == 1 && args[0] == "--help" {
+		fmt.Println("--model\n--effort\n--settings\n-p\n--disable-slash-commands\n--sandbox\n--output-format\n--no-server")
+		return 0
+	}
 	appServer := len(args) > 0 && args[0] == "app-server"
 	codex := appServer || len(args) > 0 && args[0] == "exec"
 	cursor := false
@@ -115,7 +119,7 @@ func taskWorkerFixture(mode string) int {
 			session = fmt.Sprintf("cursor-chat-%d", time.Now().UnixNano())
 		}
 	}
-	if mode == "antigravity-usage" {
+	if mode == "antigravity-usage" || mode == "antigravity-missing-mcp" {
 		home, _ := os.UserHomeDir()
 		raw, err := os.ReadFile(filepath.Join(home, ".gemini", "config", "mcp_config.json"))
 		var cfg struct {
@@ -224,8 +228,12 @@ func taskWorkerFixture(mode string) int {
 				return 7
 			}
 		}
-	} else if mode == "antigravity-usage" {
+	} else if mode == "antigravity-usage" || mode == "antigravity-missing-mcp" {
 		emit(map[string]any{"event": "init", "conversation_id": session})
+		if mode == "antigravity-missing-mcp" {
+			emit(map[string]any{"event": "result", "result": map[string]any{"conversation_id": session, "status": "SUCCESS", "response": "Cannot access the task tools."}})
+			return 0
+		}
 	} else {
 		emit(map[string]any{"type": "system", "subtype": "init", "session_id": session})
 	}
@@ -277,6 +285,19 @@ func taskWorkerFixture(mode string) int {
 	}()
 	if _, err := call("initialize", map[string]any{"protocolVersion": "2025-06-18"}); err != nil {
 		return 4
+	}
+	if mode == "antigravity-usage" {
+		result, err := call("tools/list", map[string]any{})
+		tools, _ := result["tools"].([]any)
+		if err != nil || len(tools) != len(adapters.TaskToolNames) {
+			return 9
+		}
+		for i, tool := range tools {
+			item, _ := tool.(map[string]any)
+			if item["name"] != adapters.TaskToolNames[i] {
+				return 9
+			}
+		}
 	}
 	var raw string
 	var ok bool

@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/kolotiloff/agent-messenger/internal/adapters"
 	"github.com/kolotiloff/agent-messenger/internal/broker"
@@ -30,12 +32,12 @@ type nativeID struct {
 	peer, provider, session string
 }
 type nativeSession struct {
-	ctx              context.Context
-	cancel           context.CancelFunc
-	model, brief     string
-	cli, environment string
-	tools            []localagent.ToolDef
-	read             atomic.Bool
+	ctx                       context.Context
+	cancel                    context.CancelFunc
+	model, brief              string
+	cli, environment          string
+	tools                     []localagent.ToolDef
+	initialized, listed, read atomic.Bool
 	// MCP clients may submit parallel tool calls. Serialize delivery and require
 	// exactly one matching result before issuing the next project action.
 	lease    *time.Timer
@@ -159,12 +161,12 @@ func (s *Supervisor) nativeExchange(ctx context.Context, n broker.Network, job b
 	raw, _ := json.Marshal(reply)
 	send, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	if err := s.server.StreamModelProxyReply(send, n, job.RequestID, 200, "application/json", bytes.NewReader(raw)); err != nil && req.Sequence <= 1 {
+	if err := s.server.StreamModelProxyReply(send, n, job.RequestID, 200, "application/json", bytes.NewReader(raw)); err != nil && req.Sequence == 0 {
 		session.cancel()
 	}
 }
 
-func (s *Supervisor) nativeSessionAllowed(id nativeID, session *nativeSession) bool {
+func (s *Supervisor) nativeSessionAllowed(ctx context.Context, id nativeID, session *nativeSession) bool {
 	if id.provider != "antigravity" {
 		_, program := s.nativeGrant(id, session.model)
 		return len(program) > 0
@@ -176,7 +178,18 @@ func (s *Supervisor) nativeSessionAllowed(id nativeID, session *nativeSession) b
 	if err != nil || !slices.Contains(a.Models, session.model) || session.cli != a.CLI || session.environment != a.Environment {
 		return false
 	}
-	_, ok := s.workspaceAccess(a, "")
+	check, ok := s.workspaceAccess(a, "")
+	if check.rechecking != nil {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-session.ctx.Done():
+			return false
+		case <-check.rechecking:
+			// Membership and grants may have changed while waiting.
+			return s.nativeSessionAllowed(ctx, id, session)
+		}
+	}
 	return ok
 }
 
@@ -184,15 +197,23 @@ func (s *Supervisor) nativeSessionAllowed(id nativeID, session *nativeSession) b
 // Release the lock before sending. The project can receive the call and
 // return its result while the broker is still acknowledging delivery.
 func (s *Supervisor) nextNativeReply(ctx context.Context, id nativeID, session *nativeSession, req localagent.NativeExchange) (reply localagent.NativeReply, status int, message string) {
-	if req.Recover {
-		// A response lookup may race the original five-second poll.
+	if req.Sequence != 0 {
+		// Serialize negotiated polls. The sequence check below rejects duplicate
+		// submissions even when a cached lookup overlaps the next exchange.
 		session.poll.Lock()
+		if ctx.Err() != nil {
+			session.poll.Unlock()
+			return reply, 0, ""
+		}
 	} else if !session.poll.TryLock() {
 		return reply, 409, "Сессия занята"
 	}
 	defer session.poll.Unlock()
 	if !req.Stop {
-		if session.ctx.Err() != nil || !s.nativeSessionAllowed(id, session) {
+		if session.ctx.Err() != nil {
+			return reply, 409, "Сессия завершена"
+		}
+		if !s.nativeSessionAllowed(ctx, id, session) {
 			session.cancel()
 			return reply, 403, "Доступ к агенту закрыт"
 		}
@@ -260,7 +281,10 @@ func (w *nativeSession) serve(path string, rw http.ResponseWriter, r *http.Reque
 	case "ping":
 		out["result"] = map[string]any{}
 	case "tools/list":
-		defs := []map[string]any{{"name": "read_task", "description": "Read the current project task before using any project tool.", "inputSchema": map[string]string{"type": "object"}}}
+		defs := []map[string]any{{
+			"name": "read_task", "description": "Read the current request first. If a next offset is shown, call read_task again with that offset for the remaining context.",
+			"inputSchema": map[string]any{"type": "object", "properties": map[string]any{"offset": map[string]any{"type": "integer", "minimum": 0}}},
+		}}
 		for _, d := range w.tools {
 			fn := d.Function
 			defs = append(defs, map[string]any{"name": fn.Name, "description": fn.Description, "inputSchema": fn.Parameters})
@@ -272,13 +296,50 @@ func (w *nativeSession) serve(path string, rw http.ResponseWriter, r *http.Reque
 	default:
 		out["error"] = map[string]any{"code": -32601, "message": "unknown method"}
 	}
-	_ = json.NewEncoder(rw).Encode(out)
+	if err := json.NewEncoder(rw).Encode(out); err == nil {
+		switch msg.Method {
+		case "initialize":
+			w.initialized.Store(true)
+		case "tools/list":
+			w.listed.Store(true)
+		}
+	}
+}
+
+// Record only responses from this worker's own MCP endpoint. A model's
+// description of the tools it saw is not evidence of discovery or delivery.
+func (w *nativeSession) unreadReason() string {
+	const base = "Задание не получено через kotel_task.read_task. "
+	switch {
+	case w.listed.Load():
+		return "[mcp_tools_listed] " + base + "Котёл отправил список инструментов с read_task. Успешного чтения нет."
+	case w.initialized.Load():
+		return "[mcp_initialized] " + base + "Есть подключение MCP, но Котёл не зафиксировал отправку списка инструментов."
+	default:
+		return "[mcp_unconfirmed] " + base + "Котёл не зафиксировал подключение к MCP этой задачи."
+	}
 }
 
 func (w *nativeSession) call(ctx context.Context, name string, args json.RawMessage) (string, bool) {
 	if name == "read_task" {
-		w.read.Store(true)
-		return w.brief, false
+		var page struct{ Offset int }
+		if len(args) > 0 && json.Unmarshal(args, &page) != nil || page.Offset < 0 || page.Offset > len(w.brief) || page.Offset < len(w.brief) && !utf8.RuneStart(w.brief[page.Offset]) {
+			return "Invalid read_task offset", true
+		}
+		if page.Offset == 0 {
+			w.read.Store(true)
+		} else if !w.read.Load() {
+			return "Read the first page first", true
+		}
+		// Leave room for MCP framing under the CLI's inline result limit.
+		end := page.Offset + 6000
+		if end >= len(w.brief) {
+			return w.brief[page.Offset:], false
+		}
+		for !utf8.RuneStart(w.brief[end]) {
+			end--
+		}
+		return w.brief[page.Offset:end] + fmt.Sprintf("\n[Continue with read_task({\"offset\":%d})]", end), false
 	}
 	if !w.read.Load() || !slices.ContainsFunc(w.tools, func(d localagent.ToolDef) bool { return d.Function.Name == name }) {
 		return "Unavailable project tool", true
@@ -373,7 +434,7 @@ func runNativeAgent(w *nativeSession, a core.AgentPresence, program []string) lo
 		return failure
 	}
 	if !w.read.Load() {
-		failure.Error = "Агент завершился без вызова kotel_task.read_task. Задание не получено. Проверьте подключение MCP и доступность модели на компьютере агента."
+		failure.Error = w.unreadReason()
 		return failure
 	}
 	var result adapters.TaskEventResult
