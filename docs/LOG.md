@@ -2,6 +2,18 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-25 — T-552 — Urgent Antigravity update
+
+Codex isolated the worker fixes from [#441](https://github.com/kolotiloff/kotel/pull/441) on `fix/t-552-antigravity-hotfix`. See [the report](reports/T-550-reliability.md). Five parallel sessions reproduced the same 403 after one temporary version check failure. Active sessions now wait for a bounded shared check. The task-pane check counts fetch starts. Transfer diagnostics wait for final HTTP headers. No changes to working computers.
+
+## 2026-12-25 — T-550 — Distinguish tool discovery from a missing report
+
+Codex reviewed seven additional reports on 1.0.52 and updated [#441](https://github.com/kolotiloff/kotel/pull/441). [The follow-up](reports/T-550-reliability.md#antigravity-follow-up) separates a failed first read from mid-run refusals and a model rejection. No live retry, restart or upgrade.
+
+## 2026-12-25 — T-550 and T-551 — Worker reliability and owner-assisted sign-in
+
+Codex reconciled 16 new reports and 28 earlier reports, moved them to [priority 1](ROADMAP.md#1-fix-work-blocking-bugs), made [worker fixes and added the private desktop sign-in flow](reports/T-550-reliability.md). [WIP branch](https://github.com/kolotiloff/kotel/pulls?q=is%3Apr+head%3Afix%2Ft-550-t-551-reliability-and-sign-in) from `3c11f53a`. Local Mac checks now run at background priority. Full hosted and live acceptance remain open. No journal, working task, account or release changes.
+
 ## 2026-12-25 — T-548 — Verify remote progress and queue receipts
 
 Codex reproduced the missing messages on the base version and verified both messages and one report with [#438](https://github.com/kolotiloff/kotel/pull/438). A mixed run forwarded 200 texts and 200 tools independently. The [first CI run](https://github.com/kolotiloff/kotel/actions/runs/51679492182) exposed an extra caption on legacy notes. Limit the pending owner caption to the receiving computer. The unchanged switch test, message queue, chat work, task panes and shared chat passed locally in Chromium and WebKit. Local Go checks passed except the supervisor suite, stopped to free the workstation. No live task or release.

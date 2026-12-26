@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -326,5 +327,112 @@ func TestFiveNativeSessions(t *testing.T) {
 		if final.Final != "official agent done" {
 			t.Fatal("missing final", i)
 		}
+	}
+}
+
+func TestNativeDiscoveryEvidence(t *testing.T) {
+	w := &nativeSession{ctx: context.Background(), brief: "fixture"}
+	if !strings.Contains(w.unreadReason(), "не зафиксировал подключение") {
+		t.Fatal(w.unreadReason())
+	}
+	for _, tc := range []struct{ path, method, want string }{
+		{"/other", "tools/list", "[mcp_unconfirmed]"},
+		{"/fixture", "initialize", "[mcp_initialized]"},
+		{"/fixture", "resources/list", "Есть подключение MCP"},
+		{"/fixture", "tools/list", "[mcp_tools_listed]"},
+	} {
+		r := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(`{"id":1,"method":"`+tc.method+`"}`))
+		resp := httptest.NewRecorder()
+		w.serve("/fixture", resp, r)
+		if !strings.Contains(w.unreadReason(), tc.want) || w.read.Load() {
+			t.Fatal(tc.method, w.unreadReason())
+		}
+		if w.listed.Load() && !strings.Contains(resp.Body.String(), `"name":"read_task"`) {
+			t.Fatal("missing tool")
+		}
+	}
+}
+
+// A single periodic check is shared by all sessions. Model listing can fail
+// briefly without a logout. A definite logout must still stop every session.
+func TestNativeSharedStatusDuringParallelWork(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX CLI fixture")
+	}
+	t.Setenv("HOME", t.TempDir())
+	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
+	defer cancel()
+	host, project := pairedModelComputers(t, ctx)
+	const provider = "antigravity"
+	const script = `#!/bin/sh
+case "$1" in
+--version)
+  if [ ! -f "$0.checked" ]; then touch "$0.checked"; exit 1; fi
+  echo 1.6.4;;
+models)
+  echo probe >> "$0.probes"
+  case $(wc -l < "$0.probes" | tr -d ' ') in
+  1|2) exit 1;;
+  3) printf 'gemini-helium\tHelium\n';;
+  *) echo 'Error: Please sign in to view available models. Launch the CLI without arguments to sign in.' >&2; exit 1;;
+  esac;;
+--help) printf '%s\n' --model --effort --settings -p --disable-slash-commands --sandbox --output-format --no-server;;
+*) exit 7;;
+esac
+`
+	model := fixtureWorkspaceHost(t, host, provider, script)
+	if err := host.store.SetShareWorkspaceAgent(provider, true); err != nil {
+		t.Fatal(err)
+	}
+	host.server.ReportPresence(ctx)
+	project.server.ReportPresence(ctx)
+	hn, _ := host.server.Network()
+	pn, _ := project.server.Network()
+	id := nativeID{network: hn, peer: pn.Self, provider: provider}
+	agent, program := host.nativeGrant(id, model)
+	if len(program) == 0 {
+		t.Fatal("missing initial grant")
+	}
+	var sessions [5]*nativeSession
+	for i := range sessions {
+		live, stop := context.WithCancel(ctx)
+		defer stop()
+		s := &nativeSession{ctx: live, cancel: stop, model: model, cli: agent.CLI, environment: agent.Environment, replies: make(chan localagent.NativeReply, 1), lease: time.AfterFunc(time.Minute, stop)}
+		defer s.lease.Stop()
+		s.replies <- localagent.NativeReply{}
+		sessions[i] = s
+	}
+	done := make(chan struct{})
+	go func() { host.refreshAgentAuthentication(ctx); close(done) }()
+	for {
+		host.agentAuthentication.RLock()
+		waiting := host.agentAuthentication.agents[provider].rechecking
+		host.agentAuthentication.RUnlock()
+		if waiting != nil {
+			break
+		}
+		select {
+		case <-done:
+			t.Fatal("no shared check")
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+	if _, program := host.nativeGrant(id, model); len(program) != 0 {
+		t.Error("new launch allowed before confirmation")
+	}
+	for i, s := range sessions {
+		if _, status, _ := host.nextNativeReply(ctx, id, s, localagent.NativeExchange{Sequence: 1}); status != http.StatusOK {
+			t.Errorf("session %d interrupted after temporary status failure: HTTP %d", i, status)
+		}
+	}
+	<-done
+	host.refreshAgentAuthentication(ctx)
+	for i, s := range sessions {
+		if _, status, _ := host.nextNativeReply(ctx, id, s, localagent.NativeExchange{Sequence: 2}); status != http.StatusForbidden || s.ctx.Err() == nil {
+			t.Errorf("session %d survived logout: HTTP %d", i, status)
+		}
+	}
+	if raw, err := os.ReadFile(agent.CLI + ".probes"); err != nil || strings.Count(string(raw), "probe") != 4 {
+		t.Fatal("unexpected number of status checks", err, string(raw))
 	}
 }

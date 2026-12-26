@@ -181,6 +181,7 @@ window.createLocalActivity=function({toolAction,actionTitle,actionCount,commandT
         body+='\n'+tr('Проверено файлов — {n}').replace('{n}',c);
       }
     }else if(name==='run_command'){
+      if(kind==='running'&&active)stats=tr('Команда выполняется {n} с').replace('{n}',a);
       if(kind==='exec'&&+a>=0)stats=tr('Код выхода — {n}').replace('{n}',a);
       if(kind==='command_timeout')reason=tr('Истекло время выполнения команды ({n} с)').replace('{n}',a);
     }else{

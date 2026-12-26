@@ -19,6 +19,7 @@ func TestServerTransferResponseDiagnostics(t *testing.T) {
 		name, phase, reason string
 	}{
 		{"stall", "ожидание ответа", "не ответил вовремя"},
+		{"early-hints", "ожидание ответа", "не ответил вовремя"},
 		{"truncated", "получение ответа", "соединение прервалось"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -26,7 +27,10 @@ func TestServerTransferResponseDiagnostics(t *testing.T) {
 			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				calls.Add(1)
 				_, _ = io.Copy(io.Discard, r.Body)
-				if tc.name == "stall" {
+				if tc.name == "early-hints" {
+					w.WriteHeader(http.StatusEarlyHints)
+				}
+				if tc.name == "stall" || tc.name == "early-hints" {
 					select {
 					case <-r.Context().Done():
 					case <-time.After(5 * time.Second):
