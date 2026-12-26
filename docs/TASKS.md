@@ -11,13 +11,11 @@ How to use it:
 
 ## Now
 
-**T-555 — Combine coordinator chat and the paired fixes** · WIP on `integration/t-555-chat-and-fixes` · D-637 through D-643. Open long conversations at the first unread message and keep a bounded scroll window. Show changes in the shared coordinator timeline and align participant rows. Follow the active project session automatically. Keep unread questions across replacement and flag prior messages. A public @ recipient selects a single coordinator. All rooms support replies with quotes. Role labels distinguish people from agents in the coordinator room. Includes chat pictures with on-demand coordinator image results. The owner prioritizes direct coordinator discussions over file reservations. [Integrated checks](reports/T-555-project-coordination.md) cover the project room and coordination skill alongside T-549, T-553 and T-554. Hold publication for local review.
+**T-554 — Read paired project images through MCP** · D-636. Shipped in [#445](https://github.com/kolotiloff/kotel/pull/445). [Live recognition](reports/T-554-paired-images.md) needs an authorized idle pair with both endpoints updated.
 
-**T-554 — Read paired project images through MCP** · agent · WIP on `fix/t-554-paired-images` · D-636. [Controls and remaining acceptance](reports/T-554-paired-images.md). Check PNG, JPEG and static WebP on the paired path. Keep live clients unchanged.
+**T-553 — Bound unattended paired commands** · D-633. Shipped in [#445](https://github.com/kolotiloff/kotel/pull/445). Verify [the command cases](reports/T-553-paired-timeouts.md) in isolated workspaces. Record any remaining refusal separately.
 
-**T-553 — Bound unattended paired commands** · agent · `fix/t-553-paired-command-timeouts` · D-633. Preserve timeout evidence on a refused result upload. Verify [the command cases](reports/T-553-paired-timeouts.md) separately from T-552.
-
-**T-549 — Team chat and project coordinators** · WIP on `feat/t-549-team-chat` · [Stage 11](ROADMAP.md#11-team-chat-and-project-coordinators) · [Prototype](TEAM_CHAT.md) · [Checks](reports/T-549-team-chat.md) · D-624, D-628. Human rooms, desktop notifications, navigation from the unread badge and a separate participant view have isolated coverage (D-631, D-632). The picker and compact composer use D-634. D-635 adds personal network labels and project shortcuts. Await owner review of the local preview before release. Gateway-based joining and read receipts replace the administrator experiment. Isolated browser pairs passed. Verify mixed versions and native desktops next. The owner deferred live T-551 acceptance. Keep working computers unchanged.
+**T-549 — Team chat and project coordinators** · [Stage 11](ROADMAP.md#11-team-chat-and-project-coordinators) · [Prototype](TEAM_CHAT.md) · [Checks](reports/T-549-team-chat.md). The first release shipped in [#445](https://github.com/kolotiloff/kotel/pull/445). Verify mixed desktop versions and coordinator changes on authorized idle computers. Keep working computers unchanged.
 
 **T-552 — Urgent Antigravity update** · agent · `fix/t-552-antigravity-hotfix` · D-630. Isolate the reliability changes, check recovery after an interrupted exchange and verify the release candidate on CI. Do not deploy to working computers.
 
@@ -566,6 +564,8 @@ Order of the task model (D-021), following the review's first slice ([RETHINK_RE
 | T-036 | Standalone broker for a VPS and its setup wizard. Optional (D-040): only for computers in different networks. | agent + owner | Released in 0.77 (D-138): one-command installer `install-server.sh` (systemd service, internet scope, invitation printed), `messenger server run/enable/invite/status/disable/revoke`; the server computer is labelled «сервер» in the window and `server: true` in `list_agents`. Checked in a Linux container with a stand-in systemd; on 2026-11-15 the owner installed it on a new Debian VPS and joined all 5 computers over the internet. |
 
 ## Done
+
+**T-555 — Combine coordinator chat and the paired fixes** · D-637 through D-643 · [#445](https://github.com/kolotiloff/kotel/pull/445) · [Kotel 1.0.54, build 355](https://github.com/kolotiloff/kotel/releases/tag/v1.0.54). See [integrated checks](reports/T-555-project-coordination.md) and [publication](https://github.com/kolotiloff/kotel/actions/runs/51870332648).
 
 - T-548 — [Remote progress and owner note receipts](https://github.com/kolotiloff/kotel/pull/438), D-623. Update both peers for independent tool and text limits.
 - T-547 — [API worker feedback](reports/T-547-api-feedback.md) shipped in 1.0.52 ([#437](https://github.com/kolotiloff/kotel/pull/437)). Keep live provider checks in stage 6.

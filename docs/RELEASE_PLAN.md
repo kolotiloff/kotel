@@ -50,7 +50,7 @@ Upgrade a stock build 118 installation whose bundle is still named Agent Messeng
 
 ## Current status
 
-[1.0.52, build 353](https://github.com/kolotiloff/kotel/releases/tag/v1.0.52) shipped from `62c252cd` on 24 December 2026 UTC. [Work-blocking bugs](ROADMAP.md#1-fix-work-blocking-bugs) are the first priority for the next candidate. See the [release history](HANDOFF.md#shipped-baseline) and [next audit](ROADMAP.md#10-audit-and-release). Future publication requires separate owner approval.
+[Kotel 1.0.54, build 355](https://github.com/kolotiloff/kotel/releases/tag/v1.0.54) shipped from `050e7855` on 26 December 2026 UTC. [Publication checks](https://github.com/kolotiloff/kotel/actions/runs/51870332648) passed on all five targets. [Work-blocking bugs](ROADMAP.md#1-fix-work-blocking-bugs) remain the first priority. Future publication requires separate owner approval.
 
 ## Historical status on 25 November 2026
 
