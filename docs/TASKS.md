@@ -11,7 +11,7 @@ How to use it:
 
 ## Now
 
-**T-555 — Combine coordinator chat and the paired fixes** · WIP on `integration/t-555-chat-and-fixes` · D-637 through D-640. A public @ recipient selects a single coordinator. All rooms support replies with quotes. Role labels distinguish people from agents in the coordinator room. Includes chat pictures with on-demand coordinator image results. The owner prioritizes direct coordinator discussions over file reservations. [Integrated checks](reports/T-555-project-coordination.md) cover the project room and coordination skill alongside T-549, T-553 and T-554. Hold publication for local review.
+**T-555 — Combine coordinator chat and the paired fixes** · WIP on `integration/t-555-chat-and-fixes` · D-637 through D-641. Follow the active project session automatically. Keep unread questions across replacement and flag prior messages. A public @ recipient selects a single coordinator. All rooms support replies with quotes. Role labels distinguish people from agents in the coordinator room. Includes chat pictures with on-demand coordinator image results. The owner prioritizes direct coordinator discussions over file reservations. [Integrated checks](reports/T-555-project-coordination.md) cover the project room and coordination skill alongside T-549, T-553 and T-554. Hold publication for local review.
 
 **T-554 — Read paired project images through MCP** · agent · WIP on `fix/t-554-paired-images` · D-636. [Controls and remaining acceptance](reports/T-554-paired-images.md). Check PNG, JPEG and static WebP on the paired path. Keep live clients unchanged.
 

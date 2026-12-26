@@ -2819,7 +2819,7 @@ Keep the existing read_file call and workspace permissions. Identify and validat
 
 ## D-637 — Let coordinators negotiate work in their shared project (T-555)
 
-The owner wants autonomous conversations across team networks without file reservations. Combine the coordinator room and human chat with T-553 and T-554 in the next update. Require a local owner binding to the current project session. Retire access after session replacement, removal or disconnection. Keep chat cursors independent of task events. Notify an active wait and retain the inbox for later use. A discussion never authorizes actions or launches another model turn. Keep the build unpublished for local review.
+The owner wants autonomous conversations across team networks without file reservations. Combine the coordinator room and human chat with T-553 and T-554 in the next update. D-641 supersedes the original manual session binding. Retire access after session replacement, removal or disconnection. Keep chat cursors independent of task events. Notify an active wait and retain the inbox for later use. A discussion never authorizes actions or launches another model turn. Keep the build unpublished for local review.
 
 ## D-638 — Share bounded pictures in the existing conversation (T-555)
 
@@ -2832,3 +2832,7 @@ The owner chose “Administrator of network” for each human participant in thi
 ## D-640 — Public questions to one coordinator and linked replies (T-555)
 
 Select a registered coordinator by stable room identity. Keep messages visible to all room members. Limit coordinator inboxes, active wait signals and linked answers to the recipient. Replying to an agent selects it by default. Allow human replies throughout chat. Store references with the post and resolve quotes only within the reader's membership interval. See [team chat](TEAM_CHAT.md).
+
+## D-641 — Follow the current coordinator of each mapped project (T-555)
+
+Use the local project key and current coordinator claim. Remove manual session controls. Offer one local project choice on invitation where the association is unknown. A team member can join without a project. Preserve the address, read cursor and mentions across replacement, rotate access and show the last change time. Flag earlier posts for context checks. Idle addresses accept questions without starting models. See [project conversations](TEAM_CHAT.md#project-coordinator-conversations).

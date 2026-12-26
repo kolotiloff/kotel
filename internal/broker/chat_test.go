@@ -166,6 +166,17 @@ func TestTeamChatAudience(t *testing.T) {
 	}
 	call(b, ChatRequest{Action: "accept", Room: g.ID})
 	call(c, ChatRequest{Action: "accept", Room: h.ID})
+	// Once selected, another device cannot silently replace the local
+	// project, even in a room with an identical title.
+	localKey := strings.Repeat("9", 32)
+	if call(a, ChatRequest{Action: "map_project", Room: g.ID, Op: localKey}).State != "active" ||
+		call(a, ChatRequest{Action: "map_project", Room: h.ID, Op: localKey}).State != "rejected" ||
+		call(second, ChatRequest{Action: "map_project", Room: g.ID, Op: strings.Repeat("8", 32)}).State != "rejected" {
+		t.Fatal("local project collision")
+	}
+	if remote := call(second, ChatRequest{Action: "state"}).Rooms[1]; !remote.Mapped || remote.ProjectKey != "" {
+		t.Fatal("device-private project association")
+	}
 	v := call(a, ChatRequest{Action: "state"})
 	q := ChatRequest{Action: "send", Room: g.ID, Text: "review", Images: []ChatImage{chatPNG(t, 2)}, Audience: g.Audience, Op: strings.Repeat("a", 32)}
 	if call(a, q).Problem != "audience" {

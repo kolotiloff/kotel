@@ -14,61 +14,81 @@ import (
 	"github.com/kolotiloff/agent-messenger/internal/core"
 )
 
-func (s *Supervisor) bindChat(ctx context.Context, q broker.ChatRequest) (any, error) {
-	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
-	defer cancel()
-	projects, e := s.store.ChatProjects()
-	if e != nil {
-		return nil, e
+// A shared project is selected by its opaque local key. Never infer the
+// mapping from a title, a checkout path or another device's active session.
+func (s *Supervisor) syncChatProjects(ctx context.Context, v *broker.ChatView) (bool, error) {
+	projects, err := s.store.ChatProjects()
+	if err != nil {
+		return false, err
 	}
-	var project string
-	var route core.ProjectChatRoute
-	q.Link = ""
-	for _, p := range projects {
-		if q.Action == "bind" && p.Key == q.Op {
-			chat, err := s.store.CoordinatorChat(p.Local)
-			if err != nil || chat == "" {
-				return nil, core.ErrRejected
-			}
-			prior, exists := s.store.ProjectChatRoute(p.Local, chat)
-			if exists && prior.Scope == q.Scope && prior.Self == q.Self && prior.Room != q.Room {
-				state, e := s.server.TeamChat(ctx, broker.ChatRequest{Action: "state"})
-				if e != nil || state.State != "active" || state.Self != q.Self || state.Scope != q.Scope {
-					return nil, core.ErrRejected
-				}
-				for _, room := range state.Rooms {
-					if room.ID == prior.Room && room.Board != nil && room.Board.Bound {
-						return nil, errors.New("Сначала отключите координатора от другого чата проекта")
-					}
-				}
-			}
-			project = p.Local
-			var token [32]byte
-			rand.Read(token[:])
-			q.Link = hex.EncodeToString(token[:])
-			route = core.ProjectChatRoute{Scope: q.Scope, Self: q.Self, Room: q.Room, Session: chat, Key: p.Key, Verifier: q.Link}
-			break
+	changed := false
+	for _, room := range v.Rooms {
+		if room.Board == nil || room.Invited {
+			continue
 		}
-		if q.Action == "unbind" {
-			chat, _ := s.store.CoordinatorChat(p.Local)
-			if prior, ok := s.store.ProjectChatRoute(p.Local, chat); ok && prior.Room == q.Room && prior.Scope == q.Scope && prior.Self == q.Self {
-				project = p.Local
+		call := func(action, key, link string) error {
+			res, e := s.server.TeamChat(ctx, broker.ChatRequest{Scope: v.Scope, Self: v.Self, Room: room.ID, Action: action, Op: key, Link: link})
+			if e != nil {
+				return e
+			}
+			if res.State != "active" {
+				return core.ErrRejected
+			}
+			changed = true
+			return nil
+		}
+		var local *core.ChatProject
+		for i := range projects {
+			p := &projects[i]
+			if room.ProjectKey == p.Key {
+				local = p
+				break
+			}
+			// Upgrade an explicitly bound room from the earlier desktop preview.
+			r := p.Route
+			if room.ProjectKey == "" && room.Board.Bound && r.Scope == v.Scope && r.Self == v.Self && r.Room == room.ID {
+				if err := call("map_project", p.Key, ""); err != nil {
+					return changed, err
+				}
+				local = p
 				break
 			}
 		}
+		if local == nil {
+			var orphan string
+			if !room.Origin {
+				orphan = room.ProjectKey
+			}
+			if room.Board.Bound || orphan != "" {
+				if err := call("unbind", orphan, ""); err != nil {
+					return changed, err
+				}
+			}
+			continue
+		}
+		prior := local.Route
+		if prior.Scope == v.Scope && prior.Self == v.Self && prior.Room == room.ID && prior.Session == local.Session && prior.Verifier != "" && room.Board.Bound == (local.Session != "") {
+			continue
+		}
+		// Keep the address and read cursor on the gateway. Rotate the verifier
+		// on takeover so a previous session cannot continue using its route.
+		var token [32]byte
+		rand.Read(token[:])
+		next := core.ProjectChatRoute{Scope: v.Scope, Self: v.Self, Room: room.ID, Key: local.Key, Session: local.Session, Verifier: hex.EncodeToString(token[:])}
+		if local.Session != "" {
+			if err := call("bind", local.Key, next.Verifier); err != nil {
+				return changed, err
+			}
+		} else if room.Board.Bound {
+			if err := call("unbind", "", ""); err != nil {
+				return changed, err
+			}
+		}
+		if err := s.store.SetProjectChatRoute(local.Local, next); err != nil {
+			return changed, err
+		}
 	}
-	if q.Action == "bind" && project == "" {
-		return nil, core.ErrRejected
-	}
-	q.Op = ""
-	v, e := s.server.TeamChat(ctx, q)
-	if e != nil {
-		return nil, e
-	}
-	if v.State == "active" && project != "" {
-		e = s.store.SetProjectChatRoute(project, route)
-	}
-	return chatWindow{ChatView: v}, e
+	return changed, nil
 }
 
 // ProjectConversation is only exposed by the project coordinator control route.
@@ -77,7 +97,17 @@ func (s *Supervisor) ProjectConversation(ctx context.Context, project, session s
 	var a core.CoordinationRequest
 	route, ok := s.store.ProjectChatRoute(project, session)
 	if !ok || s.server == nil || json.Unmarshal(payload, &a) != nil {
-		return nil, errors.New("No active coordinator binding for this project. Ask the owner to connect it in the project coordinator tab.")
+		return nil, errors.New("This session is not the current coordinator of a mapped team project.")
+	}
+	if route.Session != session {
+		// The first wait or tool call after takeover works even with no window open.
+		if _, e := s.TeamChat(ctx, json.RawMessage(`{"action":"state"}`)); e != nil {
+			return nil, e
+		}
+		route, ok = s.store.ProjectChatRoute(project, session)
+		if !ok || route.Session != session {
+			return nil, core.ErrRejected
+		}
 	}
 	q := broker.ChatRequest{Action: "agent_" + a.Action, Scope: route.Scope, Self: route.Self, Room: "c:" + route.Room, Link: route.Verifier}
 	switch a.Action {
@@ -114,7 +144,10 @@ func (s *Supervisor) ProjectConversation(ctx context.Context, project, session s
 		return nil, errors.New("Coordinator chat unavailable. Check history before resending.")
 	}
 	if v.State != "active" {
-		return nil, errors.New("Coordinator chat rejected. Check the owner binding, current audience and operation ID.")
+		return nil, errors.New("Coordinator chat rejected. Check the current project, audience and operation ID.")
+	}
+	if current, ok := s.store.ProjectChatRoute(project, session); !ok || current != route {
+		return nil, core.ErrRejected
 	}
 	if a.Action == "images" {
 		return map[string]any{"images": v.Images}, nil

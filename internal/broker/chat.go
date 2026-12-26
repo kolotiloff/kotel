@@ -43,24 +43,29 @@ type ChatDevice struct {
 	Network string `json:"network"`
 }
 type ChatPost struct {
-	Mention     string     `json:"mention,omitempty"`
-	ReplyTo     int64      `json:"replyTo,omitempty"`
-	MentionName string     `json:"mentionName,omitempty"`
-	Quote       *ChatQuote `json:"quote,omitempty"`
-	ImageCount  int        `json:"imageCount,omitempty"`
-	ReadBy      int        `json:"readBy,omitempty"`
-	Seq         int64      `json:"seq"`
-	Room        string     `json:"room"`
-	Author      string     `json:"author"`
-	Name        string     `json:"name"`
-	At          int64      `json:"at"`
-	Text        string     `json:"text"`
-	Op          string     `json:"op"`
+	BeforeTakeover bool       `json:"beforeTakeover,omitempty"`
+	Mention        string     `json:"mention,omitempty"`
+	ReplyTo        int64      `json:"replyTo,omitempty"`
+	MentionName    string     `json:"mentionName,omitempty"`
+	Quote          *ChatQuote `json:"quote,omitempty"`
+	ImageCount     int        `json:"imageCount,omitempty"`
+	ReadBy         int        `json:"readBy,omitempty"`
+	Seq            int64      `json:"seq"`
+	Room           string     `json:"room"`
+	Author         string     `json:"author"`
+	Name           string     `json:"name"`
+	At             int64      `json:"at"`
+	Text           string     `json:"text"`
+	Op             string     `json:"op"`
 }
 type ChatRoom struct {
-	Board      *ChatRoom `json:"board,omitempty"`
-	Bound      bool      `json:"bound,omitempty"`
-	ProjectKey string    `json:"projectKey,omitempty"`
+	ChangedAt  map[string]int64 `json:"changedAt,omitempty"`
+	Origin     bool             `json:"origin,omitempty"`
+	Offline    []string         `json:"offline,omitempty"`
+	Mapped     bool             `json:"mapped,omitempty"`
+	Board      *ChatRoom        `json:"board,omitempty"`
+	Bound      bool             `json:"bound,omitempty"`
+	ProjectKey string           `json:"projectKey,omitempty"`
 
 	InvitedByMe []string  `json:"invitedByMe,omitempty"`
 	ID          string    `json:"id"`
@@ -92,6 +97,8 @@ type ChatView struct {
 
 // Only the small, bounded directory is serialized. History is indexed and paged.
 type chatSeat struct {
+	LocalKey    string `json:",omitempty"`
+	LocalDevice string `json:",omitempty"`
 	Since, Read int64
 	BoardRead   int64        `json:",omitempty"`
 	Agent       *chatBinding `json:",omitempty"`
@@ -111,8 +118,13 @@ type chatBook struct {
 func (b *chatBook) remove(device string) {
 	id := b.Devices[device].Person
 	for _, g := range b.Groups {
-		if seat, ok := g.Seats[id]; ok && seat.Agent != nil && seat.Agent.Device == b.Devices[device].ID {
-			seat.Agent = nil
+		if seat, ok := g.Seats[id]; ok {
+			if seat.Agent != nil && seat.Agent.Device == b.Devices[device].ID {
+				seat.Agent = nil
+			}
+			if seat.LocalDevice == b.Devices[device].ID {
+				seat.LocalDevice, seat.LocalKey = "", ""
+			}
 			g.Seats[id] = seat
 		}
 	}
@@ -280,7 +292,7 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 	v.Self = d.Person
 	changed := false
 	switch q.Action {
-	case "state", "enroll", "history", "read", "send", "lookup", "bind", "unbind", "agent_history", "agent_read", "agent_send", "agent_status", "agent_inbox", "images", "agent_images":
+	case "state", "enroll", "history", "read", "send", "lookup", "bind", "unbind", "map_project", "agent_history", "agent_read", "agent_send", "agent_status", "agent_inbox", "images", "agent_images":
 	case "approve", "remove":
 		found := false
 		for k, target := range book.Devices {
@@ -318,7 +330,7 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 			return reject("invalid")
 		}
 		for _, g := range book.Groups {
-			if g.Origin == d.Person && g.ProjectKey == q.Op {
+			if g.Origin == d.Person && g.ProjectKey == q.Op || g.Seats[d.Person].LocalDevice == d.ID && g.Seats[d.Person].LocalKey == q.Op {
 				q.Room = g.ID
 				break
 			}
@@ -420,20 +432,47 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 	agent := strings.HasPrefix(q.Action, "agent_")
 	board := boardRoom(q.Room)
 	inbox := q.Action == "agent_inbox"
+	if q.Action == "map_project" || (q.Action == "accept" && q.Op != "") {
+		if board || selected.ID == "all" || len(q.Op) != 32 || !hexKey.MatchString(q.Op+q.Op) || (selected.Origin == d.Person && selected.ProjectKey != "") || (seat.LocalDevice != "" && seat.LocalDevice != d.ID) || (seat.Agent != nil && seat.Agent.Device != d.ID) {
+			return reject("project")
+		}
+		if seat.LocalKey != "" && seat.LocalKey != q.Op {
+			return reject("project")
+		}
+		for _, g := range book.Groups {
+			if g.ID == q.Room {
+				continue
+			}
+			other := g.Seats[d.Person]
+			if (g.Origin == d.Person && g.ProjectKey == q.Op) || (other.LocalDevice == d.ID && other.LocalKey == q.Op) {
+				return reject("project")
+			}
+		}
+		seat.LocalKey, seat.LocalDevice = q.Op, d.ID
+		selected.Seats[d.Person] = seat
+		changed = true
+	}
 	if q.Action == "bind" || q.Action == "unbind" {
-		if selected.ID == "all" || board {
+		if selected.ID == "all" || board || (seat.Agent != nil && seat.Agent.Device != d.ID) || (seat.LocalDevice != "" && seat.LocalDevice != d.ID) {
 			return reject("permission")
 		}
 		if q.Action == "bind" {
-			if !hexKey.MatchString(q.Link) {
+			if !hexKey.MatchString(q.Link) || q.Op == "" || !(selected.Origin == d.Person && selected.ProjectKey == q.Op || seat.LocalKey == q.Op && seat.LocalDevice == d.ID) {
 				return reject("invalid")
 			}
-			cursor := seat.Since
+			next := &chatBinding{Device: d.ID, Verifier: q.Link, Read: seat.Since}
 			if seat.Agent != nil {
-				cursor = seat.Agent.Read
+				next.Read = seat.Agent.Read
+				next.ChangedAt, next.InheritedThrough = now, last
 			}
-			seat.Agent = &chatBinding{Device: d.ID, Verifier: q.Link, Read: cursor}
+			seat.Agent = next
 		} else {
+			if q.Op != "" {
+				if seat.LocalKey != q.Op || seat.LocalDevice != d.ID {
+					return reject("project")
+				}
+				seat.LocalDevice, seat.LocalKey = "", ""
+			}
 			seat.Agent = nil
 		}
 		selected.Seats[d.Person] = seat
@@ -442,6 +481,14 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 	if agent {
 		if !board || seat.Agent == nil || seat.Agent.Device != d.ID || seat.Agent.Verifier != q.Link {
 			return reject("permission")
+		}
+		// Presence comes from this coordinator's authenticated activity,
+		// never from a human opening the drawer.
+		if seat.Agent.Seen == 0 || now-seat.Agent.Seen >= 20 {
+			seat.Agent.Seen = now
+			if err = saveTeamValue(tx, "chat_book", book); err != nil {
+				return nil, err
+			}
 		}
 		who = "c:" + d.Person
 		v.Self = who
@@ -595,7 +642,12 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 			r := ChatRoom{ID: g.ID, Name: g.Name, Read: s.Read, Invited: s.Since < 0}
 			if g.Origin == d.Person {
 				r.ProjectKey = g.ProjectKey
+				r.Origin = true
 			}
+			if s.LocalDevice == d.ID {
+				r.ProjectKey = s.LocalKey
+			}
+			r.Mapped = r.ProjectKey != "" || s.LocalKey != "" || s.Agent != nil
 			if !r.Invited {
 				r.People, r.Audience = chatAudience(g)
 				for id, seat := range g.Seats {
@@ -615,6 +667,21 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 						return nil, e
 					}
 					board.Bound = s.Agent != nil && s.Agent.Device == d.ID
+					for _, id := range board.People {
+						if !boardRoom(id) {
+							continue
+						}
+						binding := g.Seats[id[2:]].Agent
+						if binding.Seen == 0 || now-binding.Seen > 90 {
+							board.Offline = append(board.Offline, id)
+						}
+						if binding.ChangedAt > 0 {
+							if board.ChangedAt == nil {
+								board.ChangedAt = make(map[string]int64)
+							}
+							board.ChangedAt[id] = binding.ChangedAt
+						}
+					}
 					r.Board = &board
 				}
 			}
@@ -642,6 +709,9 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 			p.Room = q.Room
 			if e = rows.Scan(&p.Seq, &p.Name, &p.Author, &p.Text, &p.At, &p.Op, &p.ImageCount, &p.Mention, &p.MentionName, &p.ReplyTo); e != nil {
 				return nil, e
+			}
+			if agent {
+				p.BeforeTakeover = p.Seq <= parent.Seats[d.Person].Agent.InheritedThrough
 			}
 			if len(v.Posts) == 40 {
 				v.More = true

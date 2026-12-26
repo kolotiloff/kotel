@@ -2,7 +2,7 @@
 
 ## Resume here
 
-**26 December 2026 · T-555 · Stage 11.3 and priority 1.** The next update combines project coordinator conversations, human chat, picture attachments, paired command fixes and image reads. See [verification](reports/T-555-project-coordination.md). Baseline 1.0.53 at `def8a05f`. Await the owner's local review before release. Leave working computers and the deferred sign-in trial alone.
+**26 December 2026 · T-555 · Stage 11.3 and priority 1.** Project rooms now follow coordinator replacements. The next update combines project coordinator conversations, human chat, picture attachments, paired command fixes and image reads. See [verification](reports/T-555-project-coordination.md). Baseline 1.0.53 at `def8a05f`. Await the owner's local review before release. Leave working computers and the deferred sign-in trial alone.
 
 **26 December 2026 · Priority 1 · T-554.** [Paired project image reads](reports/T-554-paired-images.md) follow the 1.0.53 release. Verify both updated endpoints in isolation, then check actual model recognition on an approved idle pair. Keep live work uninterrupted.
 
@@ -354,7 +354,7 @@ The owner requested this immediately after T-550, before stage 2.
 - [x] **11.2 prototype** Open a local project chat from Projects. Use personal network names and preserve membership across renames.
 - [x] **11.2 and 11.3 isolated** Select a single project coordinator with @, keep history shared and limit inbox signals and replies to that coordinator. Reply to posted messages in all rooms with a clickable quote.
 - [ ] **11.2** Add direct conversations, human mentions, project following and pinning, floating and detached windows. Preserve drafts and isolate notifications.
-- [x] **11.3 isolated** People and explicitly linked coordinators exchange project messages. Provide history, replies, separate read positions, an inbox, active wait notifications and coordination guidance. Reject superseded sessions.
+- [x] **11.3 isolated** People and current coordinators exchange messages in mapped projects. Keep mentions and unread positions across automatic session changes. Provide history, replies, separate read positions, an inbox, active wait notifications and coordination guidance. Reject superseded sessions.
 - [ ] **11.3 acceptance** Verify active provider clients on idle machines. Exercise replacement and disconnected delivery. Add targeted notices, explicit acknowledgments and supported background delivery separately.
 - [ ] **11.4** Coordinate reviews with revision cards, an optional project lead and overlap warnings. Preserve a visible decision history without granting Git permissions.
 - [ ] **11.5** Record mixed-version, reconnect, revocation, gateway transfer, desktop and authorized provider checks. List any remaining unsupported delivery paths.

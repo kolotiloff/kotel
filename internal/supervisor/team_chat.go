@@ -12,7 +12,6 @@ import (
 )
 
 type chatWindow struct {
-	Bindings []core.ChatProject `json:"bindings,omitempty"`
 	Projects []core.ChatProject `json:"projects,omitempty"`
 	*broker.ChatView
 	Outbox []core.ChatEnvelope `json:"outbox,omitempty"`
@@ -27,7 +26,7 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 		return nil, core.ErrRejected
 	}
 	if q.Action == "bind" || q.Action == "unbind" {
-		return s.bindChat(ctx, q)
+		return nil, core.ErrRejected
 	}
 	// An older desktop backend must reject a linked send instead of silently
 	// dropping the recipient and broadcasting a plain message.
@@ -51,7 +50,7 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 		}
 		return map[string]bool{"queued": action == "queue"}, nil
 	}
-	if q.Action == "open_project" {
+	if q.Action == "open_project" || q.Action == "map_project" || (q.Action == "accept" && q.Op != "") {
 		projects, err := s.store.ChatProjects()
 		if err != nil {
 			return nil, err
@@ -67,14 +66,43 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 			return nil, core.ErrRejected
 		}
 	}
+	if q.Action == "map_project" || q.Action == "accept" {
+		q.Name = ""
+	}
 	if q.Action == "lookup" || q.Action == "project" {
 		return nil, core.ErrRejected
 	}
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
+	syncProjects := q.Action == "state" || q.Action == "history" || q.Action == "accept" || q.Action == "open_project" || q.Action == "map_project"
+	if syncProjects {
+		s.chatSyncMu.Lock()
+		defer s.chatSyncMu.Unlock()
+	}
 	v, err := s.server.TeamChat(ctx, q)
 	if err != nil {
 		return nil, errors.New("Нет связи с чатом команды")
+	}
+	if syncProjects && v.State == "active" {
+		changed, e := s.syncChatProjects(ctx, v)
+		if e != nil {
+			return nil, e
+		}
+		if changed {
+			// Only refresh the read model. Never repeat an invitation or mutation.
+			read := broker.ChatRequest{Action: "state"}
+			if q.Action == "history" {
+				read = q
+			}
+			opened := v.Room
+			v, err = s.server.TeamChat(ctx, read)
+			if err != nil {
+				return nil, err
+			}
+			if q.Action == "open_project" {
+				v.Room = opened
+			}
+		}
 	}
 	result := chatWindow{ChatView: v}
 	if v.State == "active" && (q.Action == "history" || q.Action == "read") {
@@ -83,7 +111,6 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 			if e != nil {
 				return nil, e
 			}
-			result.Bindings = projects
 			linked := map[string]*broker.ChatRoom{}
 			for i := range v.Rooms {
 				if k := v.Rooms[i].ProjectKey; k != "" {
@@ -91,19 +118,8 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 				}
 			}
 			for _, p := range projects {
-				if p.Active && linked[p.Key] == nil {
-					session, _ := s.store.CoordinatorChat(p.Local)
-					if route, ok := s.store.ProjectChatRoute(p.Local, session); ok && route.Scope == v.Scope && route.Self == v.Self {
-						for i := range v.Rooms {
-							r := &v.Rooms[i]
-							if r.ID == route.Room && r.Board != nil && r.Board.Bound {
-								linked[p.Key] = r
-							}
-						}
-					}
-				}
 				if r := linked[p.Key]; r != nil {
-					if r.ProjectKey == "" {
+					if !r.Origin {
 						continue
 					}
 					r.Name = p.Name

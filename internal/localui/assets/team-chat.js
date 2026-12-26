@@ -356,6 +356,7 @@ window.initTeamChat=function({popMenu,composerAttachmentCard,composerAttachmentB
     options=current().people.filter(id=>id.startsWith('c:')&&person(id.slice(2)).toLowerCase().includes(match.query));
     menu.replaceChildren(...options.map((id,i)=>{
       const item=button(person(id),()=>pickCoordinator(id),'am-select-option');
+      if(current().offline?.includes(id))item.append(el('span',tr('Не в сети'),'am-small am-muted'));
       item.id=menu.id+'-'+i;item.setAttribute('role','option');item.tabIndex=-1;
       item.onmousedown=e=>e.preventDefault();
       return item;
@@ -566,23 +567,22 @@ window.initTeamChat=function({popMenu,composerAttachmentCard,composerAttachmentB
       row.classList.add('am-team-person');
       const name=sender(id,r),info=el('div');
       info.append(el('span',name));
+      if(r.changedAt?.[id]){
+        const when=new Date(r.changedAt[id]*1000).toLocaleString(document.documentElement.lang||undefined,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+        info.append(hint(tr('Смена координатора {time}').replace('{time}',when)));
+      }
+      if(r.offline?.includes(id))info.append(hint(tr('Не в сети')));
       if(id===view.self)info.append(hint(tr('Вы')));
       row.append(avatar(id,person(id)),info);
       if(r.invitedByMe?.includes(id))row.append(button(tr('Исключить'),()=>confirmRemove({action:'exclude',room,target:id},person(id))));
       roster.append(row);
     }
-    if(r.parent){
-      if(r.bound)roster.append(button(tr('Отключить координатора'),()=>confirmRemove({action:'unbind',room:r.parent},tr('Мой координатор'))));
-      else{
-        const choices=(view.bindings||[]).filter(p=>p.active);
-        roster.append(hint(choices.length?tr('Выберите проект активного координатора на этом компьютере.'):tr('Сначала откройте координатора проекта и вызовите wait.')));
-        for(const p of choices){
-          const label=tr('Подключить к чату «{name}»').replace('{name}',roomName(r));
-          roster.append(button(p.name,()=>askConfirm(label,tr('Координатор проекта «{name}» сможет читать этот чат и отвечать от имени своей сети.').replace('{name}',p.name),tr('Подключить'),()=>act({action:'bind',room:r.parent,op:p.key}))));
-        }
-      }
-      return;
+    const project=r.parent?view.rooms.find(p=>p.id===r.parent):r;
+    if(project&&project.id!=='all'&&!project.mapped&&!project.projectKey&&view.projects?.length){
+      const select=button(tr('Выбрать локальный проект'),()=>chooseLocalProject(project,select));
+      roster.append(select);
     }
+    if(r.parent)return;
     if(view.devices?.length)roster.append(hint(tr('Мои устройства')));
     for(const d of view.devices||[]){
       const row=el('div',undefined,'am-team-device');
@@ -622,7 +622,7 @@ window.initTeamChat=function({popMenu,composerAttachmentCard,composerAttachmentB
   }
   function render(){
     showMembers(!roster.hidden&&view.state==='active',false);
-    const next=JSON.stringify([view.state,view.networkName,view.device,view.self,view.people,view.devices,view.bindings,view.rooms?.map(r=>[r.id,r.name,r.audience,r.invited,r.invitedByMe,r.bound]),room]);
+    const next=JSON.stringify([view.state,view.networkName,view.device,view.self,view.people,view.devices,view.projects,view.rooms?.map(r=>[r.id,r.name,r.audience,r.invited,r.invitedByMe,r.mapped,r.projectKey,r.offline,r.changedAt]),room]);
     if(signature!==next){
       signature=next;
       if(view.state!=='active'){
@@ -702,6 +702,20 @@ window.initTeamChat=function({popMenu,composerAttachmentCard,composerAttachmentB
     }
     if(!picker.hidden)renderProjects();
   }
+  function chooseLocalProject(r,trigger){
+    const projects=view.projects||[];
+    const action=r.invited?'accept':'map_project';
+    const join=()=>act({action,room:r.id});
+    if(!projects.length){if(r.invited)join();return;}
+    const entries=projects.map(p=>({
+      text:projects.some(other=>other.key!==p.key&&other.name===p.name)?p.name+' ('+p.key.slice(0,6)+')':p.name,
+      detail:tr('Координатор этого проекта появится в чате автоматически.'),
+      pick:()=>act({action,room:r.id,op:p.key})
+    }));
+    if(r.invited)entries.push({separator:true},{text:tr('Вступить без проекта'),pick:join});
+    const box=trigger.getBoundingClientRect();
+    popMenu(box.left,box.top,entries,null,'',trigger);
+  }
   function renderProjects(){
     const query=search.value.trim().toLocaleLowerCase();
     const focused=list.contains(document.activeElement)?document.activeElement.dataset.room:null;
@@ -713,7 +727,7 @@ window.initTeamChat=function({popMenu,composerAttachmentCard,composerAttachmentB
       const name=roomName(r);
       const row=button('',()=>{
         if(r.local)act({action:'open_project',op:r.id});
-        else if(r.invited)act({action:'accept',room:r.id});
+        else if(r.invited)chooseLocalProject(r,row);
         else choose(r.id);
       },'am-team-project-row');
       row.dataset.room=r.id;
@@ -743,14 +757,11 @@ window.initTeamChat=function({popMenu,composerAttachmentCard,composerAttachmentB
   }
   function paint(){
     const out=(view.outbox||[]).filter(x=>!posts.some(p=>p.op===x.request.op&&p.author===view.self));
-    const key=JSON.stringify([current()?.bound,view.people,posts[0]?.seq,posts.at(-1)?.seq,out,more,posts.map(p=>p.readBy||0),new Date().toDateString()]);
+    const key=JSON.stringify([current()?.people,view.people,posts[0]?.seq,posts.at(-1)?.seq,out,more,posts.map(p=>p.readBy||0),new Date().toDateString()]);
     if(key===scrollSignature&&!focusSeq)return;
     const bottom=!scrollSignature||atBottom();scrollSignature=key;
     watch.disconnect();feed.replaceChildren();
     if(more)feed.append(button(tr('Ранее'),loadEarlier));
-    if(current()?.parent&&!current().bound){
-      feed.append(button(tr('Подключить координатора'),()=>showMembers(true)));
-    }
     if(!posts.length&&!out.length)feed.append(hint(current()?.people?.length===1&&room!=='all'?tr('Пока здесь только вы. Пригласить коллег можно в списке участников.'):tr('Здесь пока нет сообщений')));
     let day='';
     for(const p of posts){

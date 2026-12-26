@@ -12,20 +12,25 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     page.setDefaultTimeout(13500);
     const errors=[],sent=[];
     page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
-    let extra=[],readers=0,read=0,latest={seq:1,name:'Анна',author:'b',text:'Проверьте сборку перед встречей, пожалуйста.',room:'studio',at:1700000000};
+    let accepted,projects=[],extra=[],readers=0,read=0,latest={seq:1,name:'Анна',author:'b',text:'Проверьте сборку перед встречей, пожалуйста.',room:'studio',at:1700000000};
     await page.route('**/*',async route=>{
       const req=route.request(),p=new URL(req.url()).pathname;
       if(req.url().startsWith('blob:'))return route.continue();
       const send=json=>route.fulfill({json});
       if(p==='/api/team-chat'){
         const data=req.postDataJSON();
+        if(data.action==='accept'){
+          accepted=data;
+          Object.assign(extra.at(-1),{invited:false,people:['a','b'],mapped:true,audience:'joined'});
+          projects=[];
+        }
         if(data.action==='read')read=Math.max(data.read,read);
         if(data.action==='send'||data.action==='send_linked'){sent.push(data);return send({ok:true,result:{queued:true}});}
         const unread=latest.seq>read;
         return send({ok:true,result:{state:'active',self:'a',scope:'team1',team:'Студия',device:'device-a',people:[{id:'a',name:'Алексей'},{id:'b',name:'Анна'}],
-          rooms:[{id:'all',unread:0,people:['a','b'],audience:'everyone'},
+          projects,rooms:[{id:'all',unread:0,people:['a','b'],audience:'everyone'},
             {id:'studio',name:'Работа',unread:unread?latest.seq-read:0,latest:unread?latest:null,people:['a','b'],audience:'project',
-             board:{id:'c:studio',name:'Работа',bound:true,people:['a','b','c:b'],unread:0,audience:'board'}},...extra],
+             board:{id:'c:studio',name:'Работа',offline:['c:b'],changedAt:{'c:b':1700000000},people:['a','b','c:b'],unread:0,audience:'board'}},...extra],
           room:data.room,outbox:sent.filter(q=>q.room===data.room).map(request=>({request})),posts:data.room==='c:studio'?[{author:'b',text:'Как идёт сборка?',seq:7,at:1700000000},{author:'c:b',text:'Займусь настройками',replyTo:7,quote:{author:'b',name:'Анна',text:'Как идёт сборка?'},seq:8,at:1700000000}]:data.room==='studio'?(latest.seq===2?[{...latest,seq:1,author:'a',text:'Ок',readBy:readers},latest]:[latest]):[]}});
       }
       if(p.startsWith('/api/'))return send({
@@ -69,10 +74,14 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await input.fill('Проверю и напишу сюда.');
     await chat.getByRole('tab',{name:'Координаторы',exact:true}).click();
     await chat.locator('.am-coordinator-post').getByText('Координатор сети «Анна»').waitFor();
+    assert.equal(await chat.getByText('Подключить координатора').count(),0);
     await chat.locator('.am-team-feed .am-meta-author').filter({hasText:'Администратор сети «Анна»'}).waitFor();
     await chat.locator('#team-chat-members').click();
     await roster.getByText('Администратор сети «Алексей»',{exact:true}).waitFor();
     await roster.getByText('Координатор сети «Анна»',{exact:true}).waitFor();
+    await roster.getByText(/Смена координатора/).waitFor();
+    await roster.getByText('Не в сети',{exact:true}).waitFor();
+    assert.equal(await roster.getByRole('button',{name:/ключить координатора/}).count(),0);
     await page.keyboard.press('Escape');
     assert.equal(await input.inputValue(),'');
     await input.fill('Кто берёт меню?');
@@ -263,7 +272,7 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await chat.locator('.am-coordinator-post').waitFor();
     await input.fill('@Ан');
     const choices=chat.locator('#team-chat-mentions');
-    await choices.getByRole('option',{name:'Координатор сети «Анна»'}).waitFor();
+    await choices.getByRole('option',{name:/Координатор сети «Анна».*Не в сети/}).waitFor();
     await input.press('Enter');
     const recipient=chat.locator('.am-team-links .am-team-tag');
     assert.equal(await recipient.innerText(),'@Анна');
@@ -294,6 +303,16 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     await chat.locator('article.mine .am-team-quote').waitFor();
     assert.equal(sent.at(-1).replyTo,8);
     assert.equal(sent.at(-1).mention,'c:b');
+    projects=[{name:'Локальная копия',key:'local'}];
+    extra.push({id:'invite',name:'Игра',invited:true});
+    await chat.getByRole('button',{name:'Все проекты'}).click();
+    await picker.getByText('Игра',{exact:true}).click();
+    await page.getByRole('menuitem',{name:'Вступить без проекта'}).waitFor();
+    const joining=page.waitForResponse(resp=>resp.url().endsWith('/api/team-chat')&&resp.request().postDataJSON()?.action==='accept');
+    await page.getByRole('menuitem',{name:'Локальная копия'}).click();
+    await joining;
+    assert.equal(accepted?.op,'local');
+    assert.equal(accepted?.room,'invite');
     assert.deepEqual(errors,[]);
     console.log(engine,'team chat OK');
   }finally{await browser.close();}

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-26 — T-555 — Automatic project coordinators
+
+Codex replaced manual session selection with a stable project association in [#445](https://github.com/kolotiloff/kotel/pull/445). The roster shows a change time and inactive addresses. The incoming coordinator receives inherited context with guidance to check relevance. See the [isolated checks](reports/T-555-project-coordination.md). Keep live computers unchanged pending review.
+
 ## 2026-12-26 — T-555 — Directed questions and replies
 
 Codex added the coordinator picker, audience-safe delivery and right-click replies in [#445](https://github.com/kolotiloff/kotel/pull/445). D-640 keeps history shared. See [verification](reports/T-555-project-coordination.md) for what the gateway enforces.

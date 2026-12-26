@@ -113,6 +113,7 @@ type Supervisor struct {
 	tasks                taskRuns
 	taskWake             chan struct{}
 	chatWake             chan struct{}
+	chatSyncMu           sync.Mutex
 	cliWake              chan struct{}
 	versionWake          chan struct{}
 	networkWake          chan struct{}

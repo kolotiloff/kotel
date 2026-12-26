@@ -161,6 +161,19 @@ func TestTeamChatProjectShortcut(t *testing.T) {
 	if v := call(b, broker.ChatRequest{Action: "accept", Room: room}); len(v.Rooms[1].People) != 2 || v.Rooms[1].ProjectKey != "" {
 		t.Fatal("membership")
 	}
+	// No coordinator yet. A first claim should discover the existing room
+	// without any manual connection or an open desktop.
+	if humanRoom := call(a, history).Rooms[1]; humanRoom.Board.Bound || len(humanRoom.Board.People) != 2 {
+		t.Fatal("phantom coordinator")
+	}
+	_, _, err := a.store.ClaimCoordinator("Game", "later", platform.Observation{})
+	check(err)
+	if _, err := a.ProjectConversation(ctx, "Game", "later", []byte(`{"action":"status"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if board := call(b, history).Rooms[1].Board; len(board.People) != 3 || len(board.Offline) != 0 {
+		t.Fatal("first coordinator did not appear")
+	}
 	networkName = "New network"
 	renamed := call(a, broker.ChatRequest{Action: "history", Room: room})
 	if renamed.Self != owner.Self || renamed.Room != room || renamed.NetworkName != networkName {
@@ -183,6 +196,12 @@ func TestTeamChatProjectShortcut(t *testing.T) {
 	check(a.store.CreateProject("Game", folder))
 	if v := call(a, history); len(v.Projects) != 1 || v.Projects[0].Key == key {
 		t.Fatal("reused old project binding")
+	}
+	if board := call(b, history).Rooms[1].Board; len(board.People) != 2 {
+		t.Fatal("removed project left a coordinator")
+	}
+	if chat, e := a.store.CoordinatorChat("Game"); e != nil || chat != "" {
+		t.Fatal("new project inherited the retired session")
 	}
 }
 
@@ -229,7 +248,11 @@ func TestTeamChatProjectCoordinators(t *testing.T) {
 	key := human(a, general).Projects[0].Key
 	id := human(a, broker.ChatRequest{Action: "open_project", Op: key}).Room
 	human(a, broker.ChatRequest{Action: "invite", Room: id, Target: south.Self})
-	human(b, broker.ChatRequest{Action: "accept", Room: id})
+	southKey := human(b, general).Projects[0].Key
+	joined := human(b, broker.ChatRequest{Action: "accept", Room: id, Op: southKey})
+	if !joined.Rooms[1].Board.Bound || joined.Rooms[1].ProjectKey != southKey || len(human(b, general).Projects) != 0 {
+		t.Fatal("invited project did not follow its coordinator")
+	}
 	board := "c:" + id
 	agent := func(s *Supervisor, q core.CoordinationRequest, accept bool) map[string]any {
 		t.Helper()
@@ -245,13 +268,11 @@ func TestTeamChatProjectCoordinators(t *testing.T) {
 		return out.(map[string]any)
 	}
 	inbox := core.CoordinationRequest{Action: "inbox"}
-	agent(b, inbox, false)
-	for _, s := range []*Supervisor{a, b} {
-		p := human(s, general).Bindings[0]
-		if !p.Active {
-			t.Fatal("missing active coordinator")
-		}
-		human(s, broker.ChatRequest{Action: "bind", Room: id, Op: p.Key})
+	if !human(a, general).Rooms[1].Board.Bound {
+		t.Fatal("origin missing automatic coordinator")
+	}
+	if _, err := a.TeamChat(ctx, []byte(`{"action":"bind"}`)); err == nil {
+		t.Fatal("manual binding still exposed")
 	}
 	history := core.CoordinationRequest{Action: "history"}
 	info := agent(a, history, true)
@@ -402,7 +423,39 @@ func TestTeamChatProjectCoordinators(t *testing.T) {
 	}
 	post.Op = strings.Repeat("e", 32)
 	check(queue(post))
-	human(b, broker.ChatRequest{Action: "unbind", Room: id})
+	// Switch sessions without opening either window. Preserve the address,
+	// the unread question, the read cursor and an already queued mention.
+	previous, ok := b.store.ProjectChatRoute("Game", sessions[b])
+	if !ok {
+		t.Fatal("missing route")
+	}
+	_, _, err = b.store.ClaimCoordinator("Game", "next", platform.Observation{})
+	check(err)
+	agent(b, inbox, false)
+	sessions[b] = "next"
+	received := agent(b, inbox, true)
+	if !received["messages"].([]broker.ChatPost)[0].BeforeTakeover || received["self"] != dest || received["audience"] != post.Audience || received["through"] != fetch.Seq || received["unread"] != 1 || received["messages"].([]broker.ChatPost)[0].Seq != request.Seq {
+		t.Fatal("takeover lost identity or cursor")
+	}
+	stale, e := b.server.TeamChat(ctx, broker.ChatRequest{Action: "agent_inbox", Room: board, Self: previous.Self, Scope: previous.Scope, Link: previous.Verifier})
+	check(e)
+	if stale.State != "rejected" {
+		t.Fatal("old verifier retained access")
+	}
+	if a.flushTeamChat(ctx) {
+		t.Fatal("delivery delayed")
+	}
+	catchup := agent(b, inbox, true)
+	if catchup["unread"] != 2 || catchup["messages"].([]broker.ChatPost)[1].BeforeTakeover {
+		t.Fatal("queued mention lost on takeover")
+	}
+	after := human(a, general).Rooms[1].Board
+	if len(after.People) != 4 || len(after.Offline) != 0 || len(after.ChangedAt) != 1 || after.ChangedAt[dest] == 0 {
+		t.Fatal("duplicate or stale coordinator")
+	}
+	post.Op = strings.Repeat("f", 32)
+	check(queue(post))
+	human(a, broker.ChatRequest{Action: "exclude", Room: id, Target: south.Self})
 	if a.flushTeamChat(ctx) {
 		t.Fatal("unbound recipient retry")
 	}
@@ -415,12 +468,21 @@ func TestTeamChatProjectCoordinators(t *testing.T) {
 	agent(b, inbox, false)
 	send.Op = "stale"
 	agent(a, send, false)
-	human(b, broker.ChatRequest{Action: "bind", Room: id, Op: human(b, general).Bindings[0].Key})
-	human(a, broker.ChatRequest{Action: "exclude", Room: id, Target: south.Self})
-	agent(b, inbox, false)
 	_, _, err = a.store.ClaimCoordinator("Game", "replacement", platform.Observation{})
 	check(err)
 	agent(a, inbox, false)
 	sessions[a] = "replacement"
-	agent(a, inbox, false)
+	agent(a, inbox, true)
+	// Rejoining as a human alone must not resurrect the removed route.
+	human(a, broker.ChatRequest{Action: "invite", Room: id, Target: south.Self})
+	human(b, broker.ChatRequest{Action: "accept", Room: id})
+	agent(b, inbox, false)
+	mapped := human(b, broker.ChatRequest{Action: "map_project", Room: id, Op: southKey})
+	if !mapped.Rooms[1].Board.Bound || agent(b, inbox, true)["unread"] != 0 {
+		t.Fatal("rejoin exposed an earlier membership")
+	}
+	check(b.store.RemoveProject("Game"))
+	if room := human(b, general).Rooms[1]; room.Mapped || room.Board.Bound || room.ProjectKey != "" {
+		t.Fatal("removed invited project retained its mapping")
+	}
 }

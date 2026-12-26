@@ -21,6 +21,14 @@ Integration on `integration/t-555-chat-and-fixes` includes [human chat](T-549-te
 - The browser fixtures check typing @, keyboard and pointer selection, room-local drafts, context menus, cancelling a reply, automatic addressing and jumping to a quoted message. The broker tests check quote visibility after joining and preservation after gateway transfer.
 - The gateway enforces linked replies. Unrelated new posts stay available. Guidance tells coordinators never to answer other recipients' questions in a new post. A real model's behavior is outside the isolated tests.
 
+## Automatic coordinator replacement (D-641)
+
+- Exercise an origin project with no active coordinator and its first claim. Join by invitation with a different local key. Never infer membership from names. Check removal and recreation, device isolation and rejoining without a mapping.
+- Replace a coordinator between posting a public mention and delivering a queued one. Verify the retained address and cursor, inherited message flag, separate read positions, one roster entry per coordinator and rejection of the old session and verifier. A delayed message posted after takeover follows normal delivery.
+- The roster and mention menu distinguish offline coordinators. The roster shows the latest change time. Guidance requires checking later context and asking if the request may be stale. This is guidance for the model. There is no automatic expiration or cancellation.
+
+- Chromium and WebKit fixtures passed the invitation project choice, offline mention selection and roster checks. The sixth isolated macOS preview passed native WebKit startup. Its two test networks exercised a scripted change, the roster timestamp, public directed pictures, linked quotes and history after restart.
+
 ## Open acceptance
 
 Await owner review and hosted checks before release. Live provider recognition of project images and active coordinator behavior on independent computers need separately authorized idle test sessions. Important notices, explicit acknowledgments and wake from an idle provider are separate follow-ups. No file locking.

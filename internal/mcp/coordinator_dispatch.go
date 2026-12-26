@@ -94,6 +94,13 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 	}
 	if actingTools[p.Name] {
 		c.claim()
+		// A coordinator may start work before its first wait. Advertise a
+		// newly claimed route without holding up the task on the network.
+		if route, ok := c.store.ProjectChatRoute(c.project, c.chat); ok && route.Session != c.chat {
+			go func() {
+				_, _ = c.conversation(context.WithoutCancel(ctx), core.CoordinationRequest{Action: "status"})
+			}()
+		}
 	}
 	switch p.Name {
 	case "start_task", "answer", "continue_task", "note_task", "cancel":

@@ -83,10 +83,11 @@ func (s *Store) ChangeChatOutbox(q broker.ChatRequest, result string) error {
 // ChatProject is a desktop shortcut. The random key survives a title change.
 // Never use a matching name or checkout path as proof of shared membership.
 type ChatProject struct {
-	Local  string `json:"-"`
-	Active bool   `json:"active,omitempty"`
-	Key    string `json:"key"`
-	Name   string `json:"name"`
+	Local   string           `json:"-"`
+	Session string           `json:"-"`
+	Route   ProjectChatRoute `json:"-"`
+	Key     string           `json:"key"`
+	Name    string           `json:"name"`
 }
 
 const chatProjectPrefix = "team_chat_project:"
@@ -96,9 +97,10 @@ func (s *Store) ChatProjects() ([]ChatProject, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.Query(`SELECT p.name,COALESCE(NULLIF(p.title,''),p.name),COALESCE(m.value,''),EXISTS(SELECT 1 FROM coordinator_chats c WHERE c.project=p.name AND c.chat<>'')
+	rows, err := s.db.Query(`SELECT p.name,COALESCE(NULLIF(p.title,''),p.name),COALESCE(m.value,''),COALESCE(c.chat,''),coalesce(b.value,'')
  FROM projects p JOIN project_folders f ON f.project=p.name AND f.computer=?
- LEFT JOIN meta m ON m.key=?||p.name WHERE p.removed_at IS NULL AND f.folder<>'' ORDER BY p.created_at,p.name`, computer, chatProjectPrefix)
+ LEFT JOIN coordinator_chats c ON c.project=p.name
+ LEFT JOIN meta b ON b.key=?||p.name LEFT JOIN meta m ON m.key=?||p.name WHERE p.removed_at IS NULL AND f.folder<>'' ORDER BY p.created_at,p.name`, computer, chatBindingPrefix, chatProjectPrefix)
 	if err != nil {
 		return nil, err
 	}
@@ -106,12 +108,18 @@ func (s *Store) ChatProjects() ([]ChatProject, error) {
 	var projects []ChatProject
 	missing := map[int]string{}
 	for rows.Next() {
-		var name string
+		var name, route string
 		var project ChatProject
-		if err := rows.Scan(&name, &project.Name, &project.Key, &project.Active); err != nil {
+		if err := rows.Scan(&name, &project.Name, &project.Key, &project.Session, &route); err != nil {
 			return nil, err
 		}
 		project.Local = name
+		if route != "" && json.Unmarshal([]byte(route), &project.Route) != nil {
+			return nil, ErrRejected
+		}
+		if project.Route.Key != project.Key {
+			project.Route = ProjectChatRoute{}
+		}
 		if project.Key == "" {
 			missing[len(projects)] = name
 		}
@@ -148,19 +156,20 @@ func (s *Store) ChatProjects() ([]ChatProject, error) {
 const chatBindingPrefix = "team_chat_binding:"
 
 // The route never leaves this computer. Only a random verifier is shared
-// with the gateway. Replacing the project or the active chat retires it.
+// with the gateway. Session identifies the last advertised coordinator.
+// An empty session keeps the project mapping ready for its first coordinator.
 type ProjectChatRoute struct {
 	Scope, Self, Room, Key, Session, Verifier string
 }
 
 func (s *Store) SetProjectChatRoute(project string, r ProjectChatRoute) error {
 	return s.tx(func(tx *sql.Tx) error {
-		if r.Session == "" {
+		if r.Key == "" {
 			_, err := tx.Exec("DELETE FROM meta WHERE key=?", chatBindingPrefix+project)
 			return err
 		}
 		var ok bool
-		if e := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM coordinator_chats c JOIN meta m ON m.key=? WHERE c.project=? AND c.chat=? AND m.value=?)", chatProjectPrefix+project, project, r.Session, r.Key).Scan(&ok); e != nil {
+		if e := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM meta m WHERE m.key=? AND m.value=? AND COALESCE((SELECT chat FROM coordinator_chats WHERE project=?),'')=?)", chatProjectPrefix+project, r.Key, project, r.Session).Scan(&ok); e != nil {
 			return e
 		}
 		if !ok {
@@ -179,7 +188,9 @@ func (s *Store) ProjectChatRoute(project, session string) (r ProjectChatRoute, o
 	}
 	var raw, key string
 	e := s.db.QueryRow("SELECT b.value,k.value FROM coordinator_chats c JOIN meta b ON b.key=? JOIN meta k ON k.key=? WHERE c.project=? AND c.chat=?", chatBindingPrefix+project, chatProjectPrefix+project, project, session).Scan(&raw, &key)
-	ok = e == nil && json.Unmarshal([]byte(raw), &r) == nil && r.Session == session && key == r.Key && r.Verifier != ""
+	// Only the current owner can discover a route. The supervisor must
+	// rotate its verifier before serving a different session.
+	ok = e == nil && json.Unmarshal([]byte(raw), &r) == nil && key == r.Key && r.Verifier != ""
 	return
 }
 
