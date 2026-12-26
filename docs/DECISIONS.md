@@ -2860,3 +2860,41 @@ Use indexed room cursors and a 40-entry page. Keep up to three pages on screen. 
 ## D-647 — Wake owner watches on the project coordinator inbox (T-558)
 
 26 December 2026. Reuse the gateway's existing inbox delivery rules and authenticated coordinator status. Keep task and chat cursors independent. Only an explicit read advances the inbox. Address one coordinator with the existing singular mention field and identify the human owner from the binding. Keep a single bounded sibling tab in memory and refresh it against the current audience. Limit task image previews before base64 encoding and preserve stored originals.
+
+## D-648 — Keep live task captions static (T-559)
+
+A WebKit sample on a long running command spent 99 of 147 main-thread samples painting. In a separate synthetic window with one long label, the moving text gradient consumed 20–21% of a core in WebContent and 15% in the graphics process. Replacing it with a small rotating indicator brought both below 1% in that isolated example. This comparison does not measure total application CPU.
+
+Use the existing transform-only activity mark inside a fixed-size glyph slot. Keep command text, ellipsis, timer, disclosure and completion icons stable. Honor reduced motion. A hidden main window watches the project for notifications without subscribing to transcript changes. Resume from the last cursor when shown, including when a task finished in the background. Embedded panes keep their parent-managed suspension.
+
+## D-649 — Keep the live highlight and share repeated window work (T-559)
+
+This supersedes the spinner-only caption in D-648. Keep one readable text label and clip its decorative highlight in a separate layer. Opposite transforms move the mask while the glyphs stay aligned. Hide the decoration for reduced motion and forced colors. In a short isolated 2× WebKit comparison on the same long command, the previous gradient used around 10% of one core in WebContent and 7% in the graphics process. Both rounded to zero in two runs with the new highlight. Whole-window load remains a separate measurement.
+
+Use the versioned feed cursor when present, with the original content comparison for unversioned responses. A meter-only change updates the composer. Closed agent settings can rebuild their cards on entry. A hidden task window retains project notifications, and a hidden team chat polls membership and counters. Resume task history from its cursor and refresh the chat before marking new messages read.
+
+Share only overlapping board reads with an identical query and revision. Give each pane its own data and its own task watch. Cache the model roster fingerprint for one watch interval per supervisor and invalidate on local notices. Project-only watches check independent writes once per second and continue to wake on local notices.
+
+## D-650 — Responsive chat list and ephemeral team typing (T-559)
+
+Use a single list for the general conversation and each project's Discussion and Coordinators rooms. Back opens this list in the compact drawer. A team drawer at least 560 pixels wide shows the list beside the conversation. Start team drawers at 584 pixels in windows at least 1440 pixels wide and at 360 pixels elsewhere. A manual resize takes priority. Show the project and topic when the list is hidden. In the split layout, group rooms by team and project and use the header for the participant count. A rounded reply card clips a straight contrast rule along its leading edge. Retain the bounded team page and at most one project's topics while the drawer stays open. Discard previews on identity, scope or audience change. Require a current response before marking posts read.
+
+An active human composer may set the optional `typing-v1` operation marker on a normal history read with its current audience. No extra polling, draft payload or persistent record is needed. The team gateway limits hints to the authenticated device and room, checks the audience and expires hints in six seconds. Older gateways ignore the marker and omit online counts. Use recent human history activity (15 seconds, once per person) and existing coordinator presence (90 seconds) to count active room members. Only human typing is signaled. Coordinator presence and read receipts cannot establish that a reply is being written.
+
+Drive the macOS status item from the primary window's existing unread total, including the badge preference. Pass only the count across the native bridge. Use the existing background notification tick to recover delayed timers without an additional poller.
+
+Keep the floating panel in the main window. Reposition the existing drawer and exclude its rectangle from native task file drops. Do not start a second chat client. Use a short original notification sound with a separate switch and preview. The first unread snapshot stays silent, and a batch of new messages plays at most one cue.
+
+Use the task field spacing and dictation controller for chat. Reuse the same button position for attachments when idle and cancellation during dictation. Bind a recording to the active chat scope, identity, room and audience. Recognition edits the draft and requires a separate send action. Keep coordinator selection on typed `@`.
+
+## D-651 — Timed sidebar placement after success (T-560)
+
+This supersedes D-274 for new successful completions. Record a deadline at completion for each local task or received remote report. Owner and coordinator preferences on the computer default to 60 seconds each. Allow immediate placement, 5, 10, 30 or 60 seconds, and manual archiving. Preference changes apply to future completions. Zero in storage preserves previous placement for old rows and explicit restores. A negative value represents manual mode. Continuing the task clears its previous deadline.
+
+Expiry moves a task into history without issuing an archive command. An explicit archive has different continuation rules. Share the deadline with compatible clients. Older gateways receive the existing placement flag. Preserve the open conversation and update visible clocks on the existing timer. Running time counts seconds up to the first minute. A muted success label follows the model and counts seconds from completion while the task awaits automatic placement.
+
+## D-652 — Time the open question in the sidebar (T-561)
+
+Use the persisted creation time of the current open question. For remote assignments the originating computer records this when it receives the question. A task edit or window restart leaves this timestamp alone. Answering or cancelling ends the wait. Keep waiting separate from worker activity and archive placement.
+
+Send only the optional timestamp alongside the existing state in shared summaries. Omit the timer when the timestamp is unavailable. Reuse the visible window's existing clock. Show elapsed whole seconds, then minutes and hours. Keep the owner and coordinator distinct with icons in a narrow sidebar and preserve the full text in the tooltip.

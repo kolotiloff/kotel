@@ -53,6 +53,7 @@ automatic_checks=true
 xcrun swiftc -swift-version 5 desktop/macos/icon.swift -o "$out/icon-generator"
 "$out/icon-generator" scripts/gen-icon/kotel.png "$out/AppIcon.iconset"
 iconutil -c icns "$out/AppIcon.iconset" -o "$app/Contents/Resources/KotelIcon.icns"
+cp internal/localui/assets/chat-notice.wav "$app/Contents/Resources/chat-notice.wav"
 cp internal/localui/assets/activity-mark.png "$app/Contents/Resources/KotelStatusTemplate.png"
 codesign --force --sign - "$app/Contents/Resources/kotel"
 codesign --force --sign - "$app/Contents/MacOS/kotel-window-guard"

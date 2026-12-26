@@ -130,6 +130,20 @@ func TestTeamChatAudience(t *testing.T) {
 	bv := enroll(b, "Alex")
 	cv := enroll(c, "Alex")
 	av := enroll(a, "A")
+	history := ChatRequest{Action: "history", Room: "all"}
+	signal := history
+	signal.Op, signal.Audience = "typing-v1", av.Rooms[0].Audience
+	if call(a, signal).Typing != "" {
+		t.Fatal("own typing was echoed")
+	}
+	if v := call(b, history); v.Typing != av.Self || v.Rooms[0].Online != 2 || len(v.Posts) != 0 || v.Rooms[0].Unread != 0 {
+		t.Fatal("missing typing or typing changed history")
+	}
+	signal.Audience = "stale"
+	call(a, signal)
+	if call(b, history).Typing != "" {
+		t.Fatal("stale audience advertised typing")
+	}
 	if bv.Self == cv.Self {
 		t.Fatal("display name linked two people")
 	}
@@ -383,5 +397,63 @@ func TestTeamChatHistoryWindow(t *testing.T) {
 	tail := call(ChatRequest{Action: "history", FromUnread: true})
 	if tail.FirstUnread != 0 || !tail.More || tail.Newer || tail.Posts[39].Seq != 4000 {
 		t.Fatal("missing latest page")
+	}
+}
+
+func TestTeamChatTypingLifetime(t *testing.T) {
+	var hints chatActivity
+	history := ChatRequest{Action: "history"}
+	write := ChatRequest{Action: "history", Op: "typing-v1", Audience: "board"}
+	view := func(id, room string) *ChatView {
+		return &ChatView{State: "active", Scope: id, Self: id, Room: room, Rooms: []ChatRoom{
+			{ID: "p", People: []string{"a", "b"}, Audience: "members", Board: &ChatRoom{ID: "c:p", People: []string{"a", "b"}, Audience: "board"}},
+		}}
+	}
+	hints.observe(write, view("a", "c:p"), 100)
+	for _, test := range []struct {
+		room string
+		now  int64
+		want string
+	}{{"p", 101, ""}, {"c:p", 105, "a"}, {"c:p", 106, ""}} {
+		v := view("b", test.room)
+		hints.observe(history, v, test.now)
+		if v.Typing != test.want {
+			t.Errorf("room %s at %d: %q", test.room, test.now, v.Typing)
+		}
+	}
+	hints.observe(write, view("a", "c:p"), 110)
+	hints.observe(ChatRequest{Action: "send"}, view("a", "c:p"), 111)
+	v := view("b", "c:p")
+	hints.observe(history, v, 112)
+	if v.Typing != "" {
+		t.Fatal("send left a typing hint")
+	}
+}
+
+func TestTeamChatOnlineCounts(t *testing.T) {
+	var hints chatActivity
+	history := ChatRequest{Action: "history"}
+	agent := "c:" + strings.Repeat("a", 32)
+	offline := "c:" + strings.Repeat("b", 32)
+	view := func(person, device string) *ChatView {
+		return &ChatView{State: "active", Self: person, Scope: device, Room: "all", Rooms: []ChatRoom{
+			{ID: "all", People: []string{"a", "b", "c"}, Audience: "everyone"},
+			{ID: "p", People: []string{"a", "c"}, Audience: "project", Board: &ChatRoom{
+				ID: "c:p", People: []string{"a", "c", agent, offline}, Offline: []string{offline}, Audience: "board",
+			}},
+		}}
+	}
+	hints.observe(history, view("a", "one"), 100)
+	hints.observe(history, view("a", "two"), 102)
+	hints.observe(ChatRequest{Action: "state"}, view("c", "four"), 103)
+	v := view("b", "three")
+	hints.observe(history, v, 116)
+	if v.Rooms[0].Online != 2 || v.Rooms[1].Online != 1 || v.Rooms[1].Board.Online != 2 {
+		t.Fatal("presence must respect room membership, linked identities and active coordinators")
+	}
+	v = view("b", "three")
+	hints.observe(history, v, 117)
+	if v.Rooms[0].Online != 1 || v.Rooms[1].Online != 0 || v.Rooms[1].Board.Online != 1 {
+		t.Fatal("stale person counted as online")
 	}
 }

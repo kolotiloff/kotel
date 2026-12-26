@@ -19,11 +19,17 @@ const taskActiveStartSQL = `CASE WHEN t.state<>'running' THEN NULL
  WHEN t.remote_peer IS NOT NULL THEN t.remote_active_started_at
  ELSE (SELECT launched_at FROM task_runs WHERE task_id=t.id AND state='running' ORDER BY ordinal DESC LIMIT 1) END`
 
-func taskActiveTiming(db taskLaunchQuery, task string) (*int64, string, error) {
+// A rename or other task update must not restart the wait for an answer.
+// Use the open question on this computer, including a delivered remote one.
+const taskWaitingSinceSQL = `COALESCE(CASE WHEN t.state IN ('waiting_owner','waiting_coordinator')
+ THEN (SELECT created_at FROM task_questions WHERE task_id=t.id AND state='open' ORDER BY rowid DESC LIMIT 1) END,'')`
+
+func taskTiming(db taskLaunchQuery, task string) (*int64, string, string, error) {
 	var duration sql.NullInt64
 	var started sql.NullString
-	err := db.QueryRow(`SELECT `+taskActiveDurationSQL+`,`+taskActiveStartSQL+` FROM tasks t WHERE t.id=?`, task).Scan(&duration, &started)
-	return knownTaskDuration(duration), started.String, err
+	var waiting string
+	err := db.QueryRow(`SELECT `+taskActiveDurationSQL+`,`+taskActiveStartSQL+`,`+taskWaitingSinceSQL+` FROM tasks t WHERE t.id=?`, task).Scan(&duration, &started, &waiting)
+	return knownTaskDuration(duration), started.String, waiting, err
 }
 
 func knownTaskDuration(duration sql.NullInt64) *int64 {

@@ -102,7 +102,7 @@ func reportTaskTiming(tx *sql.Tx, run, event string) error {
 	if err != nil {
 		return err
 	}
-	duration, _, err := taskActiveTiming(tx, task)
+	duration, _, _, err := taskTiming(tx, task)
 	if err != nil {
 		return err
 	}

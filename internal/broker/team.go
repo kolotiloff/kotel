@@ -227,6 +227,9 @@ func (b *Broker) teamHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(503)
 		return
 	}
+	if q.Action == "chat" && q.Chat != nil && reply.Chat != nil {
+		b.chatActivity.observe(*q.Chat, reply.Chat, b.now().Unix())
+	}
 	writeJSON(w, 200, reply)
 }
 func teamExchange(tx *sql.Tx, key string, q TeamCall, now int64) (out TeamReply, err error) {

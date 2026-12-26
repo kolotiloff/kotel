@@ -29,14 +29,14 @@ func isProjectRequest(kind string) bool {
 	}
 }
 
-func applyProjectResponseTx(tx *sql.Tx, from netLink, body netBody, peer string) error {
+func applyProjectResponseTx(machine, tx *sql.Tx, from netLink, body netBody, peer string) error {
 	switch body.Kind {
 	case "output":
 		return applyOutput(tx, from, body)
 	case "image":
 		return applyImage(tx, from, body)
 	default:
-		return applyReport(tx, from, body, peer)
+		return applyReport(machine, tx, from, body, peer)
 	}
 }
 
@@ -171,7 +171,7 @@ func commitProjectDelivery(ctx context.Context, common *sql.Tx, db *sql.DB, task
 		if isProjectRequest(body.Kind) {
 			err = applyProjectRequestTx(common, tx, from, m, body, gone)
 		} else {
-			err = applyProjectResponseTx(tx, from, body, peer)
+			err = applyProjectResponseTx(common, tx, from, body, peer)
 		}
 		if err != nil {
 			return err

@@ -71,6 +71,7 @@ type ChatPost struct {
 	Op             string     `json:"op"`
 }
 type ChatRoom struct {
+	Online     int              `json:"online,omitempty"`
 	ChangedAt  map[string]int64 `json:"changedAt,omitempty"`
 	Origin     bool             `json:"origin,omitempty"`
 	Offline    []string         `json:"offline,omitempty"`
@@ -90,6 +91,7 @@ type ChatRoom struct {
 	Invited     bool      `json:"invited,omitempty"`
 }
 type ChatView struct {
+	Typing      string       `json:"typing,omitempty"`
 	Images      []ChatImage  `json:"images,omitempty"`
 	NetworkName string       `json:"networkName,omitempty"`
 	Scope       string       `json:"scope"`

@@ -195,6 +195,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			if desktop.setupRoot != "" {
 				files["/team-chat.js"] = "team-chat.js"
 				files["/team-chat.css"] = "team-chat.css"
+				files["/chat-notice.wav"] = "chat-notice.wav"
 				files["/api-keys.js"] = "api-keys.js"
 				if apiPreview {
 					files["/api-keys.js"] = "api-sources.js"
@@ -219,6 +220,8 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 				w.Header().Set("Content-Type", "image/svg+xml")
 			case strings.HasSuffix(name, ".png"):
 				w.Header().Set("Content-Type", "image/png")
+			case strings.HasSuffix(name, ".wav"):
+				w.Header().Set("Content-Type", "audio/wav")
 			case strings.HasSuffix(name, ".woff2"):
 				w.Header().Set("Content-Type", "font/woff2")
 			default:
@@ -952,7 +955,7 @@ func taskMutation(path string) bool {
 	switch path {
 	case "/api/team-chat", "/api/task-note-delete", "/api/task-note-steer", "/api/usage-export", "/api/task-metadata", "/api/task-metadata-status", "/api/task-metadata-submit", "/api/task-metadata-notices", "/api/task-metadata-ack":
 		return true
-	case "/api/codex-composer-commands", "/api/codex-account-limits", "/api/project-create", "/api/project-folder", "/api/task-start", "/api/task-answer", "/api/task-note", "/api/shared-task-note", "/api/agent-set", "/api/agent-models", "/api/agent-access", "/api/agent-pause", "/api/agent-remove", "/api/task-cancel", "/api/task-hide", "/api/task-rename", "/api/task-archive", "/api/task-hide-history", "/api/server-action", "/api/coordinator-connect", "/api/coordinator-remove", "/api/project-rules", "/api/project-title", "/api/project-remove", "/api/feedback", "/api/feedback-export", "/api/feedback-clear":
+	case "/api/codex-composer-commands", "/api/codex-account-limits", "/api/project-create", "/api/project-folder", "/api/task-start", "/api/task-answer", "/api/task-note", "/api/shared-task-note", "/api/agent-set", "/api/agent-models", "/api/agent-access", "/api/agent-pause", "/api/agent-remove", "/api/task-cancel", "/api/task-hide", "/api/task-rename", "/api/task-archive-delays", "/api/task-archive", "/api/task-hide-history", "/api/server-action", "/api/coordinator-connect", "/api/coordinator-remove", "/api/project-rules", "/api/project-title", "/api/project-remove", "/api/feedback", "/api/feedback-export", "/api/feedback-clear":
 		return true
 	}
 	return false
@@ -1244,6 +1247,12 @@ func decodeTaskMutation(path string, decoder *json.Decoder) (control.Request, bo
 			return control.Request{}, false
 		}
 		return control.Request{Cmd: "task-rename", MessageID: in.Task, Alias: in.Previous, Text: in.Title}, true
+	case "/api/task-archive-delays":
+		var in struct{ Owner, Coordinator string }
+		if decoder.Decode(&in) != nil || in.Owner == "" || in.Coordinator == "" {
+			return control.Request{}, false
+		}
+		return control.Request{Cmd: "task-archive-delays", Action: in.Owner, Text: in.Coordinator}, true
 	case "/api/task-archive":
 		var in struct {
 			Task, Action string

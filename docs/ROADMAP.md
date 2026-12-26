@@ -2,6 +2,14 @@
 
 ## Resume here
 
+**27 December 2026 · T-559 through T-561.** Keep [T-559 through T-561](https://github.com/kolotiloff/kotel/pull/451) together for one update. The owner approved 1.0.57 (358) after the combined checks. Verify the signed draft and the five update targets. After this batch, resume [priority 1](#1-fix-work-blocking-bugs) with the isolated paired timeout and command cancellation cases. Keep live trials deferred.
+
+### Previous baseline
+
+**26 December 2026 · T-557 and T-558.** [1.0.56, build 357](https://github.com/kolotiloff/kotel/releases/tag/v1.0.56) shipped from `be8bafdb` on 26 December 2026 UTC. Keep [work-blocking issues](#1-fix-work-blocking-bugs) first. Check task status animation cost on long commands. Live trials of [coordinator wakes](TEAM_CHAT.md#switching-project-tabs-t-558) and [model context](MODELS.md#codex-context-in-kotel-t-557) remain deferred.
+
+### Previous release plan
+
 **26 December 2026 · T-556 · Stage 11.** [1.0.54](https://github.com/kolotiloff/kotel/releases/tag/v1.0.54) shipped. Verify [first open and personal coordinator conversations](TEAM_CHAT.md) on mixed versions. Keep live trials deferred. Priority 1 remains open.
 
 ### Earlier plans
@@ -92,6 +100,14 @@ Open checks | exact next action, required hardware or permission
 
 The 25 December journal snapshot contains 16 new coordinator reports on 1.0.52 and 28 earlier reports. Numbers below refer to their positions in that snapshot. Several reports cover multiple attempts. Use the earlier [worker investigation](reports/T-546-worker-reliability.md) and [API findings](reports/T-547-api-feedback.md) to distinguish paired native agents from API and direct CLI runs.
 
+- [x] T-561. Show elapsed wait time for owner and coordinator questions on the existing sidebar clock.
+- [x] T-560. Keep newly successful tasks visible for one minute by default, show elapsed seconds inline and verify the transition to history locally.
+- [x] T-559. Compare the moving highlight in isolated WebKit, test meter updates on an unchanged transcript, shared reads across panes, and hidden task and chat recovery.
+- [x] Align the chat header, show the chat list on demand or in a left column with active room counts, restore the team page on return and show temporary human typing hints in a shared room. Keep [live acceptance](TEAM_CHAT.md#switching-project-tabs-t-558) separate.
+- [x] Mirror the unread badge setting and count in the macOS menu bar. Verify changes in isolation with native controls.
+- [x] Float and dock chat inside the window. Preview or disable a local notification sound.
+- [x] Share the task microphone and input spacing with chat. Check insertion, in-place cancellation and restoration of the attachment button with simulated dictation.
+- [ ] Measure whole-window CPU on an updated idle client during a long command, multiple visible panes and a hidden window when a live trial is appropriate.
 - [x] Reconcile the snapshot with the shipped baseline. Exercise controlled cancellation, five active CLI fixtures, long paged instructions, lost initial responses, late note confirmation and a four-path report in isolation. See [local checks and remaining evidence](reports/T-550-reliability.md).
 - [x] Classify seven follow-up Antigravity reports (45–51) and test the difference between tool discovery, a first read and a final report. See the [follow-up](reports/T-550-reliability.md#antigravity-follow-up) and D-629.
 - [ ] Verify the [paired command timeout follow-up](reports/T-553-paired-timeouts.md) on isolated workspaces after CI. Capture the host refusal category if a result upload fails. Keep this investigation separate from the version check.

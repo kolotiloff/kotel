@@ -1,8 +1,10 @@
 package core
 
 import (
+	"errors"
 	"fmt"
 	"testing"
+	"time"
 )
 
 func TestWindowPagesCompletedHistoryAndKeepsOlderActiveTasks(t *testing.T) {
@@ -134,5 +136,119 @@ func TestStoppedPersonalConversationStaysWithActiveTasks(t *testing.T) {
 	archive, err = f.st.WindowTaskHistory("Game", "", "", "")
 	if err != nil || len(archive.Tasks) != 2 {
 		t.Fatalf("archive after manual action: %+v, %v", archive, err)
+	}
+}
+
+func TestArchiveDelaysForSuccessfulTasks(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		owner       bool
+		mine, other string
+		want        int64
+	}{
+		{"default owner", true, "", "", 60},
+		{"default coordinator", false, "", "", 60},
+		{"manual owner", true, "manual", "10", -1},
+		{"manual coordinator", false, "5", "manual", -1},
+		{"immediate owner", true, "0", "30", 0},
+		{"immediate coordinator", false, "manual", "0", 0},
+		{"short owner", true, "5", "manual", 5},
+		{"short coordinator", false, "manual", "30", 30},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newTaskFixture(t)
+			if tc.mine != "" {
+				if err := f.st.SetArchiveDelays(tc.mine, tc.other); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := f.st.SetArchiveDelays("12", "manual"); !errors.Is(err, ErrRejected) {
+				t.Fatalf("invalid delay: %v", err)
+			}
+			id, _, err := f.st.StartTask(StartTaskRequest{Project: "Game", OpID: "delay", Provider: "codex", Text: "Review changes", ByOwner: tc.owner})
+			if err != nil {
+				t.Fatal(err)
+			}
+			run := f.launch(t, id, "019a0000-0000-7000-8000-000000000001")
+			f.dispose(t, run, DispositionReport, "Reviewed")
+			if _, err = f.st.FinishTaskRun(run.ID, cleanExit); err != nil {
+				t.Fatal(err)
+			}
+			v, err := f.st.WindowView("Game", "")
+			if err != nil || len(v.Tasks) != 1 {
+				t.Fatalf("window: %d %v", len(v.Tasks), err)
+			}
+			row := v.Tasks[0]
+			finish, err := time.Parse(time.RFC3339Nano, row.FinishedAt)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := tc.want
+			if want >= 0 {
+				want = finish.UnixMilli() + 1000*want
+			}
+			if row.ArchiveAt != want || row.KeepOpen != (tc.want != 0) || row.Archived {
+				t.Fatalf("placement: %v, %v, %v", row.ArchiveAt, row.KeepOpen, want)
+			}
+			if err = f.st.SetArchiveDelays("0", "0"); err != nil {
+				t.Fatal(err)
+			}
+			page, err := f.st.WindowTaskHistory("Game", "", "", "")
+			if err != nil || (len(page.Tasks) == 1) != (tc.want == 0) {
+				t.Fatalf("archive: %v %v", len(page.Tasks), err)
+			}
+			if tc.want > 0 {
+				// Simulate time passing without sleeping or editing the archive state.
+				if _, err = f.st.db.Exec("UPDATE tasks SET sidebar_until=1 WHERE id=?", id); err != nil {
+					t.Fatal(err)
+				}
+				next, err := f.st.WindowViewFiltered("Game", "", "", "", v.HistoryVersion)
+				if err != nil || next.HistoryUnchanged || len(next.Tasks) != 1 || next.Tasks[0].KeepOpen {
+					t.Fatalf("expired row: %+v %v", next.Tasks, err)
+				}
+				page, err = f.st.WindowTaskHistory("Game", "", "", "")
+				if err != nil || len(page.Tasks) != 1 || page.Tasks[0].Archived {
+					t.Fatalf("implicit placement: %+v %v", page, err)
+				}
+				if !tc.owner {
+					if err = f.st.ContinueTask(id, "follow-up", "Next step", AudienceCoordinator); err != nil {
+						t.Fatal(err)
+					}
+					feed, err := f.st.TaskFeed(id)
+					if err != nil || feed.Task.State != "running" || feed.Task.ArchiveAt != 0 {
+						t.Fatalf("continue: %+v %v", feed.Task, err)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestArchiveDelayOnRemoteReport(t *testing.T) {
+	pair := newNetPair(t)
+	if err := pair.a.st.SetArchiveDelays("manual", "10"); err != nil {
+		t.Fatal(err)
+	}
+	origin := pair.startRemote(t, "remote-deadline", "claude", "Review")
+	pair.carry(t, true)
+	pair.carry(t, false)
+	mirror := pair.mirror(t, origin)
+	run := pair.b.launch(t, mirror.ID, mirror.SessionID)
+	pair.b.dispose(t, run, DispositionReport, "Done")
+	if _, err := pair.b.st.FinishTaskRun(run.ID, cleanExit); err != nil {
+		t.Fatal(err)
+	}
+	pair.carry(t, false)
+	feed, err := pair.a.st.TaskFeed(origin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done, err := time.Parse(time.RFC3339Nano, feed.Task.FinishedAt)
+	if err != nil || feed.Task.ArchiveAt != done.UnixMilli()+10000 || !feed.Task.KeepOpen {
+		t.Fatalf("origin: %+v %v", feed.Task, err)
+	}
+	cards, err := pair.a.st.SharedTasks(time.Now().Add(-time.Hour))
+	if err != nil || len(cards) != 1 || cards[0].ArchiveAt != feed.Task.ArchiveAt || !cards[0].KeepOpen {
+		t.Fatalf("shared: %+v %v", cards, err)
 	}
 }
