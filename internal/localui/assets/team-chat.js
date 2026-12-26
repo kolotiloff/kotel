@@ -9,7 +9,15 @@ window.initTeamChat=function({$,root,el,tr,iconButton,sections,views,show,recall
   };
   const hint=text=>el('p',text,'am-small am-muted');
   const label=tr('Чат');
-  const trigger=iconButton(label,paths,false,()=>drawer.hidden?open():close());
+  const trigger=iconButton(label,paths,false,()=>{
+    if(!drawer.hidden){close();return;}
+    // A badge may refer to a different project than the last open tab.
+    let newest;
+    for(const r of view?.rooms||[]){
+      if(!r.invited&&r.unread&&r.latest&&r.latest.seq>(newest?.latest.seq||0))newest=r;
+    }
+    open(newest?.id,newest?.latest.seq);
+  });
   trigger.id='team-chat-open';trigger.classList.add('am-chrome-icon');
   trigger.setAttribute('aria-controls','team-chat');
   trigger.setAttribute('aria-expanded','false');

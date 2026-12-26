@@ -4,7 +4,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-12-25 — T-549 — Human team chat prototype
 
-Codex added the first human rooms and desktop notifications on [#442](https://github.com/kolotiloff/kotel/pull/442). After integrated two-window tests, a Linux failure led to a transfer diagnostics fix for provisional responses. [Verification](reports/T-549-team-chat.md) uses isolated networks and browser fixtures. The owner paused live T-551 acceptance and computer updates. Continue stage 11.1 independently.
+Codex added the first human rooms and desktop notifications on [#442](https://github.com/kolotiloff/kotel/pull/442). The badge opens the latest unread conversation with banners off. After integrated two-window tests, a Linux failure led to a transfer diagnostics fix for provisional responses. [Verification](reports/T-549-team-chat.md) uses isolated networks and browser fixtures. The owner paused live T-551 acceptance and computer updates. Continue stage 11.1 independently.
 
 ## 2026-12-25 — T-548 — Verify remote progress and queue receipts
 

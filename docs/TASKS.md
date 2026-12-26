@@ -11,7 +11,7 @@ How to use it:
 
 ## Now
 
-**T-549 — Team chat and project coordinators** · WIP on `feat/t-549-team-chat` · [Stage 11](ROADMAP.md#11-team-chat-and-project-coordinators) · [Prototype](TEAM_CHAT.md) · [Checks](reports/T-549-team-chat.md) · D-624, D-628. Human rooms and desktop notifications have isolated coverage. Isolated browser pairs passed. Verify mixed versions and native desktops next. The owner deferred live T-551 acceptance. Keep working computers unchanged.
+**T-549 — Team chat and project coordinators** · WIP on `feat/t-549-team-chat` · [Stage 11](ROADMAP.md#11-team-chat-and-project-coordinators) · [Prototype](TEAM_CHAT.md) · [Checks](reports/T-549-team-chat.md) · D-624, D-628. Human rooms, desktop notifications and navigation from the unread badge have isolated coverage. Isolated browser pairs passed. Verify mixed versions and native desktops next. The owner deferred live T-551 acceptance. Keep working computers unchanged.
 
 **T-547 — API worker feedback** · agent · `fix/t-547-api-and-worker-feedback` · [PR 437](https://github.com/kolotiloff/kotel/pull/437) · [changes and verification](reports/T-547-api-feedback.md). Include both changes in 1.0.52 (build 353). Keep live checks under stage 6.
 
