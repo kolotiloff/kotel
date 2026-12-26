@@ -2,7 +2,9 @@
 
 ## Resume here
 
-**24 December 2026 · T-547 in review, stage 2 next.** On a request to continue the plan, run `git fetch origin main` and read this section, [Current state](HANDOFF.md#current-state) and [Now](TASKS.md#now) from that revision. Keep a working checkout on an older branch intact. Check for newer handoffs and releases. No earlier chat is required.
+**25 December 2026 · T-549, stage 11.1 in progress.** [Work-blocking fixes and remote sign-in](https://github.com/kolotiloff/kotel/pull/441) remain first in the release order. Live sign-in and updates on busy computers are deferred by the owner. During that pause continue [human chat](#11-team-chat-and-project-coordinators) in isolation. Next verify independent desktop windows and mixed versions.
+
+**Earlier baseline.** On a request to continue the plan, run `git fetch origin main` and read this section, [Current state](HANDOFF.md#current-state) and [Now](TASKS.md#now) from that revision. Keep a working checkout on an older branch intact. Check for newer handoffs and releases. No earlier chat is required.
 
 **Baseline** — [Kotel 1.0.51, build 352](https://github.com/kolotiloff/kotel/releases/tag/v1.0.51), `2ed15c1e`. [Publication and signed upgrades](https://github.com/kolotiloff/kotel/actions/runs/51383589397) passed for Apple Silicon, Windows x64 and ARM64, and Linux x64 and ARM64. Verify the running client on each involved host separately. A published version does not establish what ran overnight.
 
@@ -23,7 +25,7 @@ The [route investigation](reports/T-546-worker-reliability.md) covers the report
 
 ### Default order after T-546
 
-Keep the existing stage numbers so links and earlier reports stay valid. Stage 1 is complete. Resume **2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → [11](#11-team-chat-and-project-coordinators)**. Stage 11 is planned for the next cycle and can start independently. Repeat the stage 10 audit for any candidate that includes it. Reuse earlier results, revisit affected cases and keep open checks visible. Release approval is separate. No new release, paid API experiment or migration of the owner's network is authorized by a request to resume the plan. **Muse Glimmer 1.5 and muse-inference** remain planning only, with no installation or download.
+Keep the existing stage numbers so links and earlier reports stay valid. Stage 1 is complete. Resume **2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → [11](#11-team-chat-and-project-coordinators)**. Stage 11 has started independently at the owner’s request. Repeat the stage 10 audit for any candidate that includes it. Reuse earlier results, revisit affected cases and keep open checks visible. Release approval is separate. No new release, paid API experiment or migration of the owner's network is authorized by a request to resume the plan. **Muse Glimmer 1.5 and muse-inference** remain planning only, with no installation or download.
 
 ### Deferred local engine evaluation (T-526)
 
@@ -61,7 +63,7 @@ A stage can start against the published baseline even when an earlier change is 
 | [8. Benchmark accuracy](#8-benchmark-accuracy) | 14 fixtures and eight live controls recorded. Investigate the stream timeout and repeat affected controls. | Same grader and model |
 | [9. Desktop dictation](#9-desktop-dictation) | Shipped in 1.0.49. Virtual input passed. Owner to confirm physical recording. | Windows and Linux microphones |
 | [10. Audit and release](#10-audit-and-release) | 1.0.51 published. Audit the next candidate separately and retain the final VCS check. | Clean upgrade targets |
-| [11. Team chat and project coordinators](#11-team-chat-and-project-coordinators) | T-549 planned. Start with member identity and project isolation in the [chat plan](TEAM_CHAT.md). | Two isolated networks, three members, two projects and fake coordinators |
+| [11. Team chat and project coordinators](#11-team-chat-and-project-coordinators) | T-549 WIP. [Human rooms and notifications](TEAM_CHAT.md) in isolated checks. | Two isolated networks, three members, two projects and fake coordinators |
 
 **Availability.** Check that each host is free before use. Preserve working sessions and use isolated projects. Record any missing machine or account and the exact check it blocks. A simulation cannot establish a live result.
 
@@ -313,9 +315,10 @@ Open checks | exact next action, required hardware or permission
 
 > Run stage 11 of docs/ROADMAP.md only (T-549). Read docs/TEAM_CHAT.md and D-624. Begin with the first unchecked increment. Use isolated networks and fake coordinators. Keep team conversations separate from worker tasks and preserve the existing access rules.
 
-**Start here.** Follow the [release pause walkthrough](TEAM_CHAT.md#a-release-pause-from-start-to-finish) and [acceptance matrix](TEAM_CHAT.md#delivery-sequence-and-acceptance). The goal is for a person to reach every coordinator in one project and see individual confirmations while other projects remain unaffected. The plan is recorded. Implementation and acceptance are pending.
+**Start here.** Follow the [release pause walkthrough](TEAM_CHAT.md#a-release-pause-from-start-to-finish) and [acceptance matrix](TEAM_CHAT.md#delivery-sequence-and-acceptance). The goal is for a person to reach every coordinator in one project and see individual confirmations while other projects remain unaffected. See [current evidence and remaining checks](reports/T-549-team-chat.md).
 
-- [ ] **11.1** Bind members to devices and shared projects. Prove audience selection and revocation, then build a testable right panel with human team chat, durable history, unread counts and offline delivery.
+- [x] **11.1 prototype** Bind approved devices to people. Test audience isolation, revocation, durable history, offline sends, read counts, a resizable panel and clickable notifications.
+- [ ] **11.1 acceptance** Verify the integrated flow in separate desktop windows, including mixed versions, a full queue, device revocation during an outage and continued task operation.
 - [ ] **11.2** Add project and direct conversations, mentions, project following and pinning, floating and detached windows. Preserve drafts and isolate notifications.
 - [ ] **11.3** Let people and coordinators write in the same project room. Add targeted delivery, important notices, individual receipts, coordinator replacement and a pending inbox for clients without background delivery.
 - [ ] **11.4** Coordinate reviews with revision cards, an optional project lead and overlap warnings. Preserve a visible decision history without granting Git permissions.

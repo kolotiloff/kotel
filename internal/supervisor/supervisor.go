@@ -112,6 +112,7 @@ type Supervisor struct {
 	benchRunner          *benchmarks.Runner
 	tasks                taskRuns
 	taskWake             chan struct{}
+	chatWake             chan struct{}
 	cliWake              chan struct{}
 	versionWake          chan struct{}
 	networkWake          chan struct{}
@@ -248,7 +249,7 @@ func RunWithOptions(parent context.Context, root string, launcher Launcher, opti
 	defer cancel()
 	sup := &Supervisor{
 		store: store, root: root, launcher: launcher, cancel: cancel, ctx: ctx, startUpdate: options.StartUpdate, findUpdate: options.FindUpdate,
-		networkWake: make(chan struct{}, 1), outboxWake: make(chan struct{}, 1), taskWake: make(chan struct{}, 1), cliWake: make(chan struct{}, 1), versionWake: make(chan struct{}, 1), projectStorage: options.ProjectStorage,
+		networkWake: make(chan struct{}, 1), outboxWake: make(chan struct{}, 1), taskWake: make(chan struct{}, 1), chatWake: make(chan struct{}, 1), cliWake: make(chan struct{}, 1), versionWake: make(chan struct{}, 1), projectStorage: options.ProjectStorage,
 		awake: initialAwakePolicy(root),
 	}
 	defer sup.bg.Wait()
@@ -391,6 +392,8 @@ func RunWithOptions(parent context.Context, root string, launcher Launcher, opti
 	}()
 	wg.Add(1)
 	go func() { defer wg.Done(); sup.runTeam(ctx) }()
+	wg.Add(1)
+	go func() { defer wg.Done(); sup.runTeamChat(ctx) }()
 	if _, disabled := launcher.(DisabledLauncher); !disabled {
 		wg.Add(1)
 		go func() {

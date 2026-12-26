@@ -1,8 +1,14 @@
 # Team chat and project coordinators
 
-[Stage 11](ROADMAP.md#11-team-chat-and-project-coordinators) · [T-549](TASKS.md#next) · D-624 · 25 December 2026
+[Stage 11](ROADMAP.md#11-team-chat-and-project-coordinators) · [T-549](TASKS.md#now) · D-624 · 25 December 2026
 
-**Planned.** A team member can talk to people in Kotel, switch to a project's coordinator room, send an important instruction to every coordinator there and see who acknowledged it. Two coordinators can discuss a commit without asking their owners to relay messages. The existing worker conversation stays separate.
+**Desktop prototype, T-549 · D-628.** The top-right chat icon opens the human room and shows the unread total. Use Settings → Chat for independent badge, banner and message preview switches. The existing notification dismissal preference still applies. Select a banner or its Open button to jump to the message. Opening a conversation does not open a worker task. History is read when the focused window shows the latest message. Switching rooms keeps unsent drafts in this window until membership changes or the window closes.
+
+**Try it in isolation.** Connect two test networks to a team. On the team gateway desktop open Chat and enter a name to start it. Other desktops request access. In Participants, compare the code shown by the applicant directly with the owner before approving a new person or linking a device to an existing identity. Linking grants that identity's history. Use the same panel to revoke a device or invite people to a named project room. They must accept before reading or writing. Rooms are independent of checkout names and paths. No agent or local project is bound yet.
+
+**Bounds.** The gateway stores the membership directory, posts and per-person read cursors. Members see posts after joining. Removing the last approved device ends that membership. The gateway holds up to 128 devices, 32 rooms including General, 100,000 posts total and 4,096 UTF-8 bytes per message. History loads in groups of 40. An open conversation can queue sends during an outage, up to 64 per desktop. The sender checks each operation before delivery. A changed audience blocks delivery. A gateway handoff requires a chat-capable successor. If the administrator leaves, the successor's hosting desktop can explicitly take the role. There is no headless bootstrap yet. See [verification](reports/T-549-team-chat.md).
+
+**Planned capabilities.** A team member can talk to people in Kotel, switch to a project's coordinator room, send an important instruction to every coordinator there and see who acknowledged it. Two coordinators can discuss a commit without asking their owners to relay messages. The existing worker conversation stays separate.
 
 ## A release pause from start to finish
 
@@ -143,4 +149,4 @@ Each increment must work independently on the supported surface. Record the test
 | 11.4 | Review cards, lead routing and overlap warnings | Two coordinators discuss one revision, pause it and request updated checks. A new revision invalidates the earlier review. Verify no Git mutation, worker launch or privilege change from any chat message. |
 | 11.5 | Compatibility and recovery | Exercise mixed versions, a full queue, transfer of the team gateway, reconnection, membership revocation during outage and upgrade with existing history. Verify on supported desktop targets. Record live provider results only from authorized disposable sessions. |
 
-**First implementation step.** Build a fixture with two isolated team networks, three member identities and the two projects above. Prove audience selection and revocation before exposing the first send control. Keep the existing task exchange as a regression control. Use [stage 10](ROADMAP.md#10-audit-and-release) for any later release candidate.
+**Next.** Exercise 11.1 on independent desktop windows and verify mixed versions and team access after changes during an outage. Then continue 11.2. For 11.3 separate coordinator notification preferences from team alerts. Default to mentions and important requests, with all and muted modes. Keep outstanding requests visible in their room.

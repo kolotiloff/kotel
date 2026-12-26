@@ -2766,3 +2766,7 @@ Amend D-055. A tool-heavy turn exhausted its combined allowance with 189 tool re
 ## D-624 — Let people address their project coordinators directly (T-549)
 
 2026-12-25. The owner requested [team chat and a coordinator room per shared project](TEAM_CHAT.md). People can post in that room, address one coordinator or reach all coordinators of the selected project and track explicit acknowledgments. Bind a coordinator to a member and project so changing providers preserves the conversation. Keep human chat private from agents unless a participant explicitly shares a message. Discussing a commit or confirming a notice grants no execution authority. This is a roadmap decision. Existing Team and task permissions stay in force.
+
+## D-628 — Keep team messages and notification choices separate from tasks (T-549)
+
+2026-12-25. Start D-624 with explicitly approved people. Only the gateway desktop can start chat administration. A network connection by itself grants no history. A linked device shares the member's author identity and read cursor. Freeze the audience when queued and reconcile by sender and operation before sending. Store human messages outside task queues. Show an unread total on the upper-right chat icon and use the existing notification cards for click-through. Let each desktop control its badge, alerts and previews independently. Coordinator chatter needs its own policy after project binding exists.

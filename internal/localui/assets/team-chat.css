@@ -1,0 +1,49 @@
+#am-concept #team-chat-open{position:relative;overflow:visible;margin-inline-start:auto;margin-inline-end:var(--am-space-2);flex:none}
+#am-concept .am-team-badge{
+  position:absolute;inset-block-start:calc(-1 * var(--am-space-1));inset-inline-end:calc(-1 * var(--am-space-2));
+  min-width:var(--am-space-4);padding-inline:var(--am-space-1);border-radius:var(--am-radius-m);
+  background:var(--am-check);color:white;font-size:var(--am-text-xs);line-height:1.35;font-weight:600;pointer-events:none
+}
+#am-concept .am-team-chat{
+  position:absolute;z-index:5;inset-block:0;inset-inline-end:0;width:min(100%,var(--am-team-width));min-height:0;
+  display:flex;flex-direction:column;gap:var(--am-gap-content);padding:var(--am-pane-inset);
+  border-inline-start:1px solid var(--am-line);background:var(--am-panel);overflow:hidden;
+}
+#am-concept .am-team-chat > header,#am-concept .am-team-row,#am-concept .am-team-device{
+  display:flex;align-items:center;gap:var(--am-gap-control);min-width:0;overflow-wrap:anywhere
+}
+#am-concept .am-team-chat > header{min-height:var(--am-control-compact);gap:var(--am-icon-button-gap)}
+#am-concept .am-team-chat > header h3,#am-concept .am-team-row > :first-child,#am-concept .am-team-device select{flex:1;min-width:0;overflow-wrap:anywhere}
+#am-concept .am-team-device{flex-wrap:wrap}
+#am-concept .am-team-device > p{width:100%}
+#am-concept .am-room-tabs{display:flex;flex:none;gap:var(--am-space-1);overflow-x:auto}
+#am-concept .am-room-tabs button{min-height:var(--am-control-compact);white-space:nowrap;flex:none;background:transparent}
+#am-concept .am-room-tabs button:hover{background:var(--am-soft)}
+#am-concept .am-room-tabs button[aria-pressed=true]{background:var(--am-selected)}
+#am-concept .am-team-roster{max-height:42%;overflow:auto;overflow-wrap:anywhere}
+#am-concept .am-team-roster summary{cursor:pointer;color:var(--am-muted);font-size:var(--am-text-s)}
+#am-concept .am-team-roster > :not(summary){margin-block-start:var(--am-gap-control)}
+#am-concept .am-team-project{display:grid;gap:var(--am-gap-control)}
+#am-concept .am-team-project label{display:flex;gap:var(--am-gap-control);align-items:center}
+#am-concept .am-team-feed{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;border-top:1px solid var(--am-line);padding-block:var(--am-gap-content)}
+#am-concept .am-team-feed > *+*{margin-block-start:var(--am-gap-content)}
+#am-concept .am-team-feed article{overflow-wrap:anywhere;white-space:pre-wrap;max-width:92%;width:fit-content;padding:var(--am-space-2) var(--am-space-3);border-radius:var(--am-radius-m)}
+#am-concept .am-team-feed article:not(.mine){padding-inline-start:0}
+#am-concept .am-team-feed article.mine{margin-inline-start:auto;background:var(--am-bubble)}
+#am-concept .am-team-feed article.highlight{background:color-mix(in srgb,var(--am-check) 18%,var(--am-panel))}
+#am-concept .am-team-feed article .am-small{font-size:var(--am-text-xs);margin-block-end:var(--am-gap-line);white-space:normal}
+#am-concept .am-team-composer{display:grid;gap:var(--am-gap-control);padding:var(--am-space-2);background:var(--am-composer);border:1px solid var(--am-line);border-radius:var(--am-radius-l)}
+#am-concept .am-team-chat :is(input:not([type=checkbox]),textarea,select){min-width:0;max-width:100%;border-radius:var(--am-radius-s);font:inherit;color:inherit;background:var(--am-field);border:none;padding:var(--am-space-2)}
+#am-concept .am-team-composer textarea{width:100%;resize:none;background:transparent}
+#am-concept .am-team-composer .am-small{padding-inline-start:var(--am-space-2)}
+#am-concept .am-notice-body[role=button]{cursor:pointer}
+#am-concept .am-team-resize{position:absolute;inset-block:0;inset-inline-start:0;width:var(--am-space-1);cursor:col-resize;touch-action:none}
+#am-concept .am-team-resize:is(:hover,:focus-visible){background:var(--am-line)}
+@media(min-width:1040px){
+  #am-concept .am-window:has(> .am-team-chat:not([hidden])) > .am-shell{margin-inline-end:var(--am-team-width)}
+}
+@media(max-width:1039px){
+  #am-concept .am-team-chat{box-shadow:0 0 var(--am-space-6) #0002}
+  #am-concept .am-team-resize{display:none}
+}
+body.am-mac-titlebar #am-concept .am-team-chat > header{min-height:var(--am-caption-height)}

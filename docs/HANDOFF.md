@@ -4,6 +4,10 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
+**25 December 2026 · [T-549](TEAM_CHAT.md) WIP on `feat/t-549-team-chat` from `3c11f53a`.** The owner paused live sign-in and updates on working computers during [#441](https://github.com/kolotiloff/kotel/pull/441). That reliability work remains the release priority. The requested independent stage 11.1 now has human enrollment, invite-only project rooms and a desktop panel with clickable notifications. See [test boundaries](reports/T-549-team-chat.md) and D-628. Check hosted results, then verify separate isolated windows and older peers. Coordinator messages remain in 11.3. Reconcile these working documents with #441 before integration.
+
+### Earlier work
+
 **T-548 · Remote task messages** · [PR 438](https://github.com/kolotiloff/kotel/pull/438). See D-623. Separate text from tool limits on both computers. The sender now identifies a remote queue receipt and the executor labels pending owner notes. Include both sides in a future update. Old workers cannot forward omitted progress retroactively. Both browser engines passed five focused scenarios after correcting the legacy note caption. Check the full hosted suite for the final revision. No release or live task changes.
 
 **24 December 2026 · T-547 in review.** Fetch `origin/main` and check `fix/t-547-api-and-worker-feedback`. The user requested a critical update. Check the signed workflow and public channel for the exact revision before reporting availability.
@@ -12,7 +16,6 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 2. [T-547](reports/T-547-api-feedback.md) covers the second worker report. See D-621 and D-622. Recheck upgraded project and key hosts with isolated sessions only when authorized. Preserve active work. Keep live parallel traffic, Windows process behavior and post-restart delivery on the [stage 6](ROADMAP.md#6-cloud-agents-and-statistics) checklist.
 3. Next is [T-538, stage 2](ROADMAP.md#2-improve-kotel-harness), then [the five-harness comparison](ROADMAP.md#3-compare-five-harnesses) and the remaining stages in order. Retain D-607. The exact-count experiment regressed a valid draft. Physical microphones remain with the owner. The [Muse evaluation](ROADMAP.md#deferred-local-engine-evaluation-t-526) remains planning only.
 
-**25 December 2026 · T-549 planned.** [Stage 11](ROADMAP.md#11-team-chat-and-project-coordinators) adds [team chat and per-project coordinator rooms](TEAM_CHAT.md) after the existing sequence. Stage 2 stays next. If asked to start stage 11, first test audience isolation and revocation with two networks, three members and two projects. No chat implementation or acceptance yet.
 
 ### Shipped baseline
 

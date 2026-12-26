@@ -989,6 +989,22 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 			return Response{Error: "не удалось прочитать режим сна"}
 		}
 		return Response{OK: true, Overview: raw}
+	case "team-chat":
+		h, ok := handler.(interface {
+			TeamChat(context.Context, json.RawMessage) (any, error)
+		})
+		if !ok {
+			return Response{Error: "Обновите фоновый клиент Котла"}
+		}
+		value, err := h.TeamChat(ctx, request.Payload)
+		if err != nil {
+			return Response{Error: err.Error()}
+		}
+		raw, err := json.Marshal(value)
+		if err != nil {
+			return Response{Error: "Не удалось прочитать чат"}
+		}
+		return Response{OK: true, Overview: raw}
 	case "server":
 		h, ok := handler.(interface {
 			Server(context.Context, string, json.RawMessage) (any, error)

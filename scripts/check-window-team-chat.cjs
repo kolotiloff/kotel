@@ -1,0 +1,95 @@
+// Embedded desktop assets with an isolated HTTP fixture and fictional messages.
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const playwright=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const assets=path.resolve(__dirname,'../internal/localui/assets');
+const engine=process.env.BROWSER_ENGINE||'chromium';
+(async()=>{
+  const browser=await playwright[engine].launch({headless:true});
+  try {
+    const page=await browser.newPage({viewport:{width:1260,height:770}});
+    page.setDefaultTimeout(13500);
+    const errors=[],sent=[];
+    page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
+    let read=0,latest={seq:1,name:'Анна',author:'b',text:'Проверьте сборку перед встречей, пожалуйста.',room:'studio',at:1700000000};
+    await page.route('**/*',async route=>{
+      const req=route.request(),p=new URL(req.url()).pathname;
+      const send=json=>route.fulfill({json});
+      if(p==='/api/team-chat'){
+        const data=req.postDataJSON();
+        if(data.action==='read')read=Math.max(data.read,read);
+        if(data.action==='send'){sent.push(data);return send({ok:true,result:{queued:true}});}
+        const unread=latest.seq>read;
+        return send({ok:true,result:{state:'active',self:'a',scope:'team1',team:'Студия',device:'device-a',admin:'b',people:[{id:'a',name:'Алексей'},{id:'b',name:'Анна'}],
+          rooms:[{id:'all',unread:0,people:['a','b'],audience:'everyone'},
+            {id:'studio',name:'Работа',unread:unread?latest.seq-read:0,latest:unread?latest:null,people:['a','b'],audience:'project'}],
+          room:data.room,posts:data.room==='studio'?[latest]:[]}});
+      }
+      if(p.startsWith('/api/'))return send({
+        '/api/window':{project:'',projects:[],agents:[],tasks:[],shared:[],tasks_enabled:true},
+        '/api/discovery':{agents:[]},'/api/server':{host:{addresses:[],devices:[]},member:{},peers:[]},
+        '/api/sleep-mode':{mode:'off'},'/api/task-metadata-notices':{ok:true,result:[]}
+      }[p]||{ok:true});
+      if(p==='/'){
+        const html=(await fs.readFile(path.join(assets,'index.html'),'utf8')).replace('id="am-concept"','id="am-concept" class="am-task-sidebar-preview"');
+        return route.fulfill({contentType:'text/html; charset=utf-8',body:html.replace('<script src="/app.js"','<link rel="stylesheet" href="/team-chat.css"><script src="/team-chat.js" defer></script><script src="/app.js"')});
+      }
+      if(!/^\/(fonts\/)?[a-zA-Z0-9_.-]+$/.test(p))return route.abort();
+      return route.fulfill({path:path.join(assets,p)});
+    });
+    await page.goto('http://127.0.0.1:43283/#fixture');
+    await page.locator('#boot-cover').waitFor({state:'hidden'});
+    const badge=page.locator('.am-team-badge'),notice=page.locator('[data-key^="team-chat-"] .am-notice-body');
+    await badge.waitFor();
+    assert.equal(await badge.innerText(),'+1');
+    assert.match(await notice.innerText(),/Проверьте сборку/);
+    if(process.env.CHAT_CAPTURE)await page.screenshot({path:process.env.CHAT_CAPTURE.replace('.png','-notice.png')});
+    latest={...latest,text:'<img src=x>'};
+    await notice.click();
+    const chat=page.locator('#team-chat'),input=chat.locator('textarea');
+    await chat.locator('[data-seq="1"].highlight').waitFor();
+    assert.equal(await chat.locator('img').count(),0);
+    assert.match(await chat.locator('[data-seq="1"]').innerText(),/<img src=x>/);
+    await badge.waitFor({state:'hidden'});
+    assert.equal(read,1);
+    latest={...latest,text:'Проверьте сборку перед встречей, пожалуйста.'};
+    await input.fill('Проверю и напишу сюда.');
+    await chat.getByRole('button',{name:'Общий'}).click();
+    await page.waitForFunction(()=>document.querySelector('#team-chat textarea').value==='');
+    await input.fill('Обсудим сборку');
+    await input.press('Enter');
+    await page.waitForFunction(()=>document.querySelector('#team-chat textarea').value==='');
+    assert.equal(sent.length,1);assert.equal(sent[0].room,'all');assert.equal(sent[0].audience,'everyone');
+    await chat.getByRole('button',{name:'Работа'}).click();
+    await page.waitForFunction(()=>document.querySelector('#team-chat textarea').value==='Проверю и напишу сюда.');
+    if(process.env.CHAT_CAPTURE)await page.screenshot({path:process.env.CHAT_CAPTURE});
+    await chat.getByRole('button',{name:'Настройки чата'}).click();
+    assert.equal(await page.locator('#team-chat-preview').getAttribute('aria-checked'),'true');
+    if(process.env.CHAT_CAPTURE)await page.screenshot({path:process.env.CHAT_CAPTURE.replace('.png','-settings.png')});
+    await page.locator('#team-chat-preview').click();
+    assert.equal(await page.locator('#team-chat-preview').getAttribute('aria-checked'),'false');
+    await page.locator('#settings-close').click();
+    await chat.getByRole('button',{name:'Закрыть',exact:true}).click();
+    latest={...latest,seq:3,text:'Скрытый текст'};
+    await page.waitForFunction(()=>document.querySelector('.am-team-badge').textContent==='+2');
+    assert.doesNotMatch(await notice.innerText(),/Скрытый/);
+    await page.setViewportSize({width:700,height:600});
+    await page.evaluate(()=>document.documentElement.dataset.theme='dark');
+    await notice.click();
+    await chat.locator('[data-seq="3"]').waitFor();
+    assert.ok(await chat.evaluate(n=>n.scrollWidth===n.clientWidth));
+    await badge.waitFor({state:'hidden'});
+    await chat.getByRole('button',{name:'Настройки чата'}).click();
+    await page.locator('#team-chat-alerts').click();
+    await page.locator('#team-chat-badge').click();
+    await page.locator('#settings-close').click();
+    await chat.getByRole('button',{name:'Закрыть',exact:true}).click();
+    latest={...latest,seq:4};
+    await page.waitForFunction(()=>document.querySelector('.am-team-badge').textContent==='+1');
+    assert.equal(await badge.isVisible(),false);
+    assert.equal(await notice.count(),0);
+    assert.deepEqual(errors,[]);
+    console.log(engine,'team chat OK');
+  }finally{await browser.close();}
+})().catch(err=>{console.error(err);process.exitCode=1;});

@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-25 — T-549 — Human team chat prototype
+
+Codex added the first human rooms and desktop notifications on [the T-549 branch](https://github.com/kolotiloff/kotel/tree/feat/t-549-team-chat). [Verification](reports/T-549-team-chat.md) uses isolated networks and browser fixtures. The owner paused live T-551 acceptance and computer updates. Continue stage 11.1 independently.
+
 ## 2026-12-25 — T-548 — Verify remote progress and queue receipts
 
 Codex reproduced the missing messages on the base version and verified both messages and one report with [#438](https://github.com/kolotiloff/kotel/pull/438). A mixed run forwarded 200 texts and 200 tools independently. The [first CI run](https://github.com/kolotiloff/kotel/actions/runs/51679492182) exposed an extra caption on legacy notes. Limit the pending owner caption to the receiving computer. The unchanged switch test, message queue, chat work, task panes and shared chat passed locally in Chromium and WebKit. Local Go checks passed except the supervisor suite, stopped to free the workstation. No live task or release.
