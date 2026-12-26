@@ -11,8 +11,6 @@ How to use it:
 
 ## Now
 
-**T-556 — Open the existing chat directly** · `fix/t-556-chat-entry` · D-644 and D-645. [Team entry, device approval and personal network projects](TEAM_CHAT.md) and opt-in Astra 6.3 Ultra are in [#447](https://github.com/kolotiloff/kotel/pull/447). Release 1.0.55 is approved after successful checks. Mixed-version desktop acceptance remains open.
-
 **T-555 — Combine coordinator chat and the paired fixes** · WIP on `integration/t-555-chat-and-fixes` · D-637 through D-643. Open long conversations at the first unread message and keep a bounded scroll window. Show changes in the shared coordinator timeline and align participant rows. Follow the active project session automatically. Keep unread questions across replacement and flag prior messages. A public @ recipient selects a single coordinator. All rooms support replies with quotes. Role labels distinguish people from agents in the coordinator room. Includes chat pictures with on-demand coordinator image results. The owner prioritizes direct coordinator discussions over file reservations. [Integrated checks](reports/T-555-project-coordination.md) cover the project room and coordination skill alongside T-549, T-553 and T-554. Hold publication for local review.
 
 **T-554 — Read paired project images through MCP** · agent · WIP on `fix/t-554-paired-images` · D-636. [Controls and remaining acceptance](reports/T-554-paired-images.md). Check PNG, JPEG and static WebP on the paired path. Keep live clients unchanged.
@@ -569,6 +567,7 @@ Order of the task model (D-021), following the review's first slice ([RETHINK_RE
 
 ## Done
 
+- T-556 — [Kotel 1.0.55, build 356](https://github.com/kolotiloff/kotel/releases/tag/v1.0.55) shipped via [#447](https://github.com/kolotiloff/kotel/pull/447). [Direct team entry and personal network projects](TEAM_CHAT.md), optional Astra Ultra. Track physical desktop acceptance in stage 11.
 - T-548 — [Remote progress and owner note receipts](https://github.com/kolotiloff/kotel/pull/438), D-623. Update both peers for independent tool and text limits.
 - T-547 — [API worker feedback](reports/T-547-api-feedback.md) shipped in 1.0.52 ([#437](https://github.com/kolotiloff/kotel/pull/437)). Keep live provider checks in stage 6.
 - T-546 — [Worker reliability](reports/T-546-worker-reliability.md) shipped in 1.0.52 ([#436](https://github.com/kolotiloff/kotel/pull/436)). Track recurring failures in T-550.

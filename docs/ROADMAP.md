@@ -2,7 +2,7 @@
 
 ## Resume here
 
-**26 December 2026 · T-556 · Stage 11.** [1.0.54](https://github.com/kolotiloff/kotel/releases/tag/v1.0.54) shipped. Verify [first open and personal coordinator conversations](TEAM_CHAT.md) on mixed versions. Keep live trials deferred. Priority 1 remains open.
+**26 December 2026 · T-556 · Stage 11.** [Kotel 1.0.55, build 356](https://github.com/kolotiloff/kotel/releases/tag/v1.0.55) shipped. [Personal network chat](TEAM_CHAT.md) passed isolated checks. Keep live provider and mixed-version desktop acceptance deferred until the owner schedules idle machines. Continue [priority 1](#1-fix-work-blocking-bugs) from the published baseline.
 
 ### Earlier plans
 
