@@ -26,18 +26,21 @@ const NativeCommandLimit = time.Hour
 const NativeToolWait = NativeCommandLimit + 2*NativeExchangeTimeout
 
 type NativeExchange struct {
-	Sequence uint64    `json:"sequence,omitempty"`
-	Recover  bool      `json:"recover,omitempty"`
-	Session  string    `json:"session"`
-	Model    string    `json:"model,omitempty"`
-	Brief    string    `json:"brief,omitempty"`
-	Tools    []ToolDef `json:"tools,omitempty"`
-	ResultID string    `json:"result_id,omitempty"`
-	Output   string    `json:"output,omitempty"`
-	Failed   bool      `json:"failed,omitempty"`
-	Stop     bool      `json:"stop,omitempty"`
+	Images   bool         `json:"images,omitempty"`
+	Image    *NativeImage `json:"image,omitempty"`
+	Sequence uint64       `json:"sequence,omitempty"`
+	Recover  bool         `json:"recover,omitempty"`
+	Session  string       `json:"session"`
+	Model    string       `json:"model,omitempty"`
+	Brief    string       `json:"brief,omitempty"`
+	Tools    []ToolDef    `json:"tools,omitempty"`
+	ResultID string       `json:"result_id,omitempty"`
+	Output   string       `json:"output,omitempty"`
+	Failed   bool         `json:"failed,omitempty"`
+	Stop     bool         `json:"stop,omitempty"`
 }
 type NativeReply struct {
+	Images   bool         `json:"images,omitempty"`
 	Sequence uint64       `json:"sequence,omitempty"`
 	Call     *ToolCall    `json:"call,omitempty"`
 	Final    string       `json:"final,omitempty"`
@@ -227,6 +230,7 @@ func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal,
 	ep := opts.Snapshot.Endpoint
 	box := NewToolbox(opts.Workspace, opts.Snapshot.Agent.ReadOnly, opts.FullAccess, false, opts.Sink, ResolveEffortProfile(opts.Snapshot).StepTimeout)
 	box.splitWorkspace = true
+	box.nativeFiles = true
 	var tools []ToolDef
 	allowed := map[string]bool{}
 	for _, d := range box.Definitions() {
@@ -260,7 +264,7 @@ func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal,
 	var nonce [16]byte
 	rand.Read(nonce[:])
 	id := hex.EncodeToString(nonce[:])
-	exchange := NativeExchange{Session: id, Sequence: 1, Model: model, Brief: brief, Tools: tools}
+	exchange := NativeExchange{Session: id, Sequence: 1, Model: model, Brief: brief, Tools: tools, Images: true}
 	defer func() {
 		if (!r.Completed || exchange.Sequence > 1) && !strings.HasPrefix(opts.Snapshot.Agent.ID, "team-project-") {
 			stop, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -342,6 +346,10 @@ func runNativeWorkspace(ctx context.Context, opts RunOptions, j *SessionJournal,
 		}
 		emit(Event{Type: "command_start", Title: call.ID, Text: command})
 		result := box.Execute(ctx, call)
+		if result.image != nil && !reply.Images {
+			result = ToolOutcome{IsError: true, Output: "Update Kotel on the agent computer to read images."}
+		}
+		exchange.Image = result.image
 		failure := ""
 		if result.IsError {
 			failure = "tool_error"

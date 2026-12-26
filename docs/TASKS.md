@@ -11,6 +11,8 @@ How to use it:
 
 ## Now
 
+**T-554 — Read paired project images through MCP** · agent · WIP on `fix/t-554-paired-images` · D-636. [Controls and remaining acceptance](reports/T-554-paired-images.md). Check PNG, JPEG and static WebP on the paired path. Keep live clients unchanged.
+
 **T-552 — Urgent Antigravity update** · agent · `fix/t-552-antigravity-hotfix` · D-630. Isolate the reliability changes, check recovery after an interrupted exchange and verify the release candidate on CI. Do not deploy to working computers.
 
 **T-550 — Priority 1 · Fix work-blocking bugs** · agent · [Stage 1 checklist](ROADMAP.md#1-fix-work-blocking-bugs) · D-625 · WIP on `fix/t-550-t-551-reliability-and-sign-in`. [Controlled fixes and checks](reports/T-550-reliability.md) in [#441](https://github.com/kolotiloff/kotel/pull/441). Recheck discovery versus the first read, mid-run denials and model selection on resume separately (D-629). Review hosted tests and run the live diff, parallel sessions, reconnect and image delivery checks before closing stage 1.

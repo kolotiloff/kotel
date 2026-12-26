@@ -2786,3 +2786,7 @@ A resource lookup or a message written by a model cannot establish the result of
 ## D-630 — Isolate the urgent Antigravity fixes (T-552)
 
 The owner requested an urgent update for interrupted sessions. Keep T-551 and T-549 out of the signed candidate. Include T-548 from main and the T-550 worker fixes. Distinguish a missing initial task read from a connection failure during execution. Preserve the refusal to repeat a command after an uncertain outcome. A published build does not authorize restarting working computers.
+
+## D-636 — Carry typed images through paired native project reads (T-554)
+
+Keep the existing read_file call and workspace permissions. Identify and validate PNG, JPEG and static WebP at the project computer. Keep a bounded image result separate from text and tool history. Negotiate support before returning a single MCP image block on the agent host. Older endpoints receive a clear error for image paths. Keep report attachments independent from project image input.

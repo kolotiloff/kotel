@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-26 — T-554 — Paired project image reads
+
+Codex added typed image results to paired `kotel_task.read_file` and bounded previews at the project computer. See [verification](reports/T-554-paired-images.md) and D-636. No live models or deployment.
+
 ## 2026-12-25 — T-552 — Urgent Antigravity update
 
 Codex isolated the worker fixes from [#441](https://github.com/kolotiloff/kotel/pull/441) on `fix/t-552-antigravity-hotfix`. See [the report](reports/T-550-reliability.md). Five parallel sessions reproduced the same 403 after one temporary version check failure. Active sessions now wait for a bounded shared check. The task-pane check counts fetch starts. Transfer diagnostics wait for final HTTP headers. No changes to working computers.

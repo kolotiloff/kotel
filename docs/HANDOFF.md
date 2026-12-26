@@ -4,6 +4,8 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
+**T-554 WIP, D-636.** The 1.0.53 paired project worker numbered binary image bytes as lines. The agent host also emitted only text. [Paired image reads](reports/T-554-paired-images.md) fixes both ends of `read_file` on `fix/t-554-paired-images` from `def8a05f`. Review CI and confirm visual recognition in a fresh isolated session once physical acceptance is authorized. Keep the working computers untouched. Reconcile the adjacent turn handling with [#444](https://github.com/kolotiloff/kotel/pull/444) at integration.
+
 **T-552 · Urgent Antigravity candidate.** Test `fix/t-552-antigravity-hotfix` from `3c11f53a` with the T-550 reliability changes. See [evidence](reports/T-550-reliability.md) and D-630. Keep #441 sign-in and #442 chat outside the candidate. Verify hosted checks and the signed update channel before declaring a release. The owner deferred installation and live tests on busy computers.
 
 **25 December 2026 · Priority 1 — [T-550, work-blocking bugs](ROADMAP.md#1-fix-work-blocking-bugs).** WIP on `fix/t-550-t-551-reliability-and-sign-in` from `3c11f53a`. [Changes and test boundaries](reports/T-550-reliability.md) cover 16 new and 28 earlier reports plus seven later Antigravity reports, followed by opt-in owner-assisted remote CLI sign-in (T-551). macOS checks default to one background Go worker.
