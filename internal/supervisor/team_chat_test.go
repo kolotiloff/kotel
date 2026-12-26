@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/kolotiloff/agent-messenger/internal/broker"
+	"github.com/kolotiloff/agent-messenger/internal/core"
+	"github.com/kolotiloff/agent-messenger/internal/platform"
 )
 
 func TestTeamChatOutbox(t *testing.T) {
@@ -171,4 +173,129 @@ func TestTeamChatProjectShortcut(t *testing.T) {
 	if v := call(a, history); len(v.Projects) != 1 || v.Projects[0].Key == key {
 		t.Fatal("reused old project binding")
 	}
+}
+
+func TestTeamChatProjectCoordinators(t *testing.T) {
+	isolateUser(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	a, _ := netComputer(t, ctx, "A")
+	b, _ := netComputer(t, ctx, "B")
+	check := func(e error) {
+		t.Helper()
+		if e != nil {
+			t.Fatal(e)
+		}
+	}
+	sessions := map[*Supervisor]string{a: "North", b: "South"}
+	for s, name := range sessions {
+		s.server.SetTeamNetworkName(func() string { return name }, nil)
+		check(s.server.Enable(broker.ScopeLocal, freeLocalPort(t)))
+		_, _, err := s.store.ClaimCoordinator("Game", name, platform.Observation{})
+		check(err)
+	}
+	check(a.server.EnrollTeam(ctx, "", "Studio", ""))
+	conn, err := a.server.TeamConnection()
+	check(err)
+	check(b.server.EnrollTeam(ctx, "", "", conn.Link()))
+	human := func(s *Supervisor, q broker.ChatRequest) chatWindow {
+		t.Helper()
+		state, e := s.server.TeamChat(ctx, broker.ChatRequest{Action: "state"})
+		check(e)
+		q.Self, q.Scope = state.Self, state.Scope
+		data, _ := json.Marshal(q)
+		v, e := s.TeamChat(ctx, data)
+		check(e)
+		out := v.(chatWindow)
+		if out.State != "active" {
+			t.Fatal(q.Action, out.State, out.Problem)
+		}
+		return out
+	}
+	human(a, broker.ChatRequest{Action: "enroll"})
+	south := human(b, broker.ChatRequest{Action: "enroll"})
+	general := broker.ChatRequest{Action: "history", Room: "all"}
+	key := human(a, general).Projects[0].Key
+	id := human(a, broker.ChatRequest{Action: "open_project", Op: key}).Room
+	human(a, broker.ChatRequest{Action: "invite", Room: id, Target: south.Self})
+	human(b, broker.ChatRequest{Action: "accept", Room: id})
+	board := "c:" + id
+	agent := func(s *Supervisor, q core.CoordinationRequest, accept bool) map[string]any {
+		t.Helper()
+		data, _ := json.Marshal(q)
+		out, e := s.ProjectConversation(ctx, "Game", sessions[s], data)
+		if !accept {
+			if e == nil {
+				t.Fatal("unexpected access", q.Action)
+			}
+			return nil
+		}
+		check(e)
+		return out.(map[string]any)
+	}
+	inbox := core.CoordinationRequest{Action: "inbox"}
+	agent(b, inbox, false)
+	for _, s := range []*Supervisor{a, b} {
+		p := human(s, general).Bindings[0]
+		if !p.Active {
+			t.Fatal("missing active coordinator")
+		}
+		human(s, broker.ChatRequest{Action: "bind", Room: id, Op: p.Key})
+	}
+	history := core.CoordinationRequest{Action: "history"}
+	info := agent(a, history, true)
+	if len(info["people"].([]broker.ChatPerson)) != 4 {
+		t.Fatal("missing coordinator address")
+	}
+	send := core.CoordinationRequest{Action: "send", Audience: info["audience"].(string), Text: "I can take the layout. Who handles logic?", Op: "proposal"}
+	agent(a, send, true)
+	agent(a, send, true)
+	send.Text = "changed"
+	agent(a, send, false)
+	if agent(a, inbox, true)["unread"] != 0 {
+		t.Fatal("self wake")
+	}
+	if len(human(b, broker.ChatRequest{Action: "history", Room: id}).Posts) != 0 {
+		t.Fatal("leaked into human room")
+	}
+	view := human(b, broker.ChatRequest{Action: "history", Room: board})
+	if len(view.Posts) != 1 || !strings.Contains(view.Posts[0].Name, "North") {
+		t.Fatal("wrong human view", view.Posts)
+	}
+	seq := view.Posts[0].Seq
+	human(b, broker.ChatRequest{Action: "read", Room: board, Read: seq})
+	posts := agent(b, inbox, true)["messages"].([]broker.ChatPost)
+	if len(posts) != 1 || posts[0].Seq != seq {
+		t.Fatal("human consumed coordinator message")
+	}
+	send.Op = "reply"
+	send.Reply = seq
+	send.Text = "I will handle logic."
+	agent(b, send, true)
+	agent(b, core.CoordinationRequest{Action: "read", Read: seq}, true)
+	if agent(b, inbox, true)["unread"] != 0 {
+		t.Fatal("agent cursor")
+	}
+	replies := agent(a, inbox, true)["messages"].([]broker.ChatPost)
+	if len(replies) != 1 || !strings.Contains(replies[0].Name, "South") || !strings.Contains(replies[0].Text, send.Text) {
+		t.Fatal("no reply")
+	}
+	if _, err := a.TeamChat(ctx, []byte(`{"action":"agent_send"}`)); err == nil {
+		t.Fatal("desktop agent impersonation")
+	}
+	if _, err := a.ProjectConversation(ctx, "Other", "North", []byte(`{"action":"history"}`)); err == nil {
+		t.Fatal("cross-project read")
+	}
+	human(b, broker.ChatRequest{Action: "unbind", Room: id})
+	agent(b, inbox, false)
+	send.Op = "stale"
+	agent(a, send, false)
+	human(b, broker.ChatRequest{Action: "bind", Room: id, Op: human(b, general).Bindings[0].Key})
+	human(a, broker.ChatRequest{Action: "exclude", Room: id, Target: south.Self})
+	agent(b, inbox, false)
+	_, _, err = a.store.ClaimCoordinator("Game", "replacement", platform.Observation{})
+	check(err)
+	agent(a, inbox, false)
+	sessions[a] = "replacement"
+	agent(a, inbox, false)
 }

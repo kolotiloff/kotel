@@ -104,6 +104,12 @@ func (c *coordinator) call(ctx context.Context, params json.RawMessage) (_ any, 
 		}()
 	}
 	switch p.Name {
+	case "coordinator_chat":
+		var a core.CoordinationRequest
+		if err := strict(&a); err != nil {
+			return nil, err
+		}
+		return c.conversation(ctx, a)
 	case "review_task":
 		return nil, errors.New("review_task was retired; continue with the normal task workflow")
 	case "list_agents":

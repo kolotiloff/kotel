@@ -144,6 +144,7 @@ type coordinator struct {
 	// wait; seenKnown is false until its first wait (T-074).
 	seen      int64
 	seenKnown bool
+	boardSeen int64
 	// chat names this coordinator chat; tookOver is a one-time note that it
 	// replaced another chat of the project (T-090).
 	chat     string
@@ -338,7 +339,7 @@ func (c *coordinator) serve(in io.Reader) error {
 				"protocolVersion": p.ProtocolVersion,
 				"capabilities":    map[string]any{"tools": map[string]any{"listChanged": true}},
 				"serverInfo":      map[string]any{"name": name, "version": "0.2.0"},
-				"instructions":    instructions,
+				"instructions":    instructions + conversationGuide,
 			}, nil)
 		case req.Method == "ping":
 			c.respond(req.ID, map[string]any{}, nil)
@@ -524,6 +525,7 @@ func (c *coordinator) wait(ctx context.Context, after int64, timeout time.Durati
 	defer tick.Stop()
 	watchCtx, stopWatch := context.WithCancel(ctx)
 	defer stopWatch()
+	board := c.conversationSignal(watchCtx)
 	signal := coordinatorEventSignal(watchCtx, c.dataRoot, c.project, after)
 	for {
 		if c.task != nil {
@@ -575,6 +577,26 @@ func (c *coordinator) wait(ctx context.Context, after int64, timeout time.Durati
 				res["budget_warnings"] = bw
 			}
 			return c.withWatch(res, after), nil
+		case seq := <-board:
+			if c.superseded() {
+				continue
+			}
+			if c.task != nil {
+				if err := c.task.active(); err != nil {
+					return nil, err
+				}
+			}
+			c.mu.Lock()
+			fresh := seq > c.boardSeen
+			if fresh {
+				c.boardSeen = seq
+			}
+			c.mu.Unlock()
+			if !fresh {
+				board = nil
+				continue
+			}
+			return c.withWatch(map[string]any{"events": []core.TaskEvent{}, "cursor": after, "timed_out": false, "coordinator_chat": true, "next": "Read coordinator_chat inbox and coordinate if relevant. Keep the task cursor unchanged."}, after), nil
 		case <-signal:
 			signal = nil
 		case <-tick.C:
@@ -680,6 +702,11 @@ func (c *coordinator) waitingInstructions() string {
 }
 
 func (c *coordinator) withWatch(result map[string]any, cursor int64) map[string]any {
+	if _, hasVersion := result["version"]; hasVersion && c.store != nil {
+		if _, ok := c.store.ProjectChatRoute(c.project, c.chat); ok {
+			result["coordination"] = "This session is linked to a project coordinator room. Read coordinator_chat inbox before planning overlapping changes."
+		}
+	}
 	command, guidance := c.watchMode()
 	if command != "" {
 		i := strings.LastIndex(command, "CURSOR")

@@ -23,8 +23,9 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
         const unread=latest.seq>read;
         return send({ok:true,result:{state:'active',self:'a',scope:'team1',team:'Студия',device:'device-a',people:[{id:'a',name:'Алексей'},{id:'b',name:'Анна'}],
           rooms:[{id:'all',unread:0,people:['a','b'],audience:'everyone'},
-            {id:'studio',name:'Работа',unread:unread?latest.seq-read:0,latest:unread?latest:null,people:['a','b'],audience:'project'},...extra],
-          room:data.room,outbox:sent.filter(q=>q.room===data.room).map(request=>({request})),posts:data.room==='studio'?(latest.seq===2?[{...latest,seq:1,author:'a',text:'Ок',readBy:readers},latest]:[latest]):[]}});
+            {id:'studio',name:'Работа',unread:unread?latest.seq-read:0,latest:unread?latest:null,people:['a','b'],audience:'project',
+             board:{id:'c:studio',name:'Работа',bound:true,people:['a','b','c:b'],unread:0,audience:'board'}},...extra],
+          room:data.room,outbox:sent.filter(q=>q.room===data.room).map(request=>({request})),posts:data.room==='c:studio'?[{author:'c:b',text:'Займусь настройками',seq:8,at:1700000000}]:data.room==='studio'?(latest.seq===2?[{...latest,seq:1,author:'a',text:'Ок',readBy:readers},latest]:[latest]):[]}});
       }
       if(p.startsWith('/api/'))return send({
         '/api/window':{project:'',projects:[],agents:[],tasks:[],shared:[],tasks_enabled:true},
@@ -65,6 +66,14 @@ const engine=process.env.BROWSER_ENGINE||'chromium';
     const members=chat.getByRole('button',{name:'Участники (2)'});
     const roster=chat.locator('#team-chat-roster');
     await input.fill('Проверю и напишу сюда.');
+    await chat.getByRole('tab',{name:'Координаторы',exact:true}).click();
+    await chat.locator('.am-coordinator-post').getByText('Координатор сети «Анна»').waitFor();
+    assert.equal(await input.inputValue(),'');
+    await input.fill('Кто берёт меню?');
+    await chat.getByRole('tab',{name:'Обсуждение',exact:true}).click();
+    await chat.locator('[data-seq="1"]').waitFor();
+    assert.equal(await input.inputValue(),'Проверю и напишу сюда.');
+    assert.equal(await chat.locator('.am-coordinator-post').count(),0);
     await members.click();
     await roster.getByText('Проект «Работа»').waitFor();
     assert.equal(await roster.locator('.am-team-person').count(),2);

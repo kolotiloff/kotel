@@ -62,7 +62,7 @@ func TestTeamChatDesktopOnly(t *testing.T) {
 			}
 		}
 	}
-	for _, key := range []string{"kotel-chat-alerts", "kotel-chat-preview", "kotel-chat-badge"} {
+	for _, key := range []string{"kotel-chat-alerts", "kotel-chat-coordinators", "kotel-chat-preview", "kotel-chat-badge"} {
 		if !validWindowSetting(key, "off") || !validWindowSetting(key, "on") || validWindowSetting(key, "no") {
 			t.Fatal(key)
 		}

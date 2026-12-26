@@ -83,8 +83,10 @@ func (s *Store) ChangeChatOutbox(q broker.ChatRequest, result string) error {
 // ChatProject is a desktop shortcut. The random key survives a title change.
 // Never use a matching name or checkout path as proof of shared membership.
 type ChatProject struct {
-	Key  string `json:"key"`
-	Name string `json:"name"`
+	Local  string `json:"-"`
+	Active bool   `json:"active,omitempty"`
+	Key    string `json:"key"`
+	Name   string `json:"name"`
 }
 
 const chatProjectPrefix = "team_chat_project:"
@@ -94,7 +96,7 @@ func (s *Store) ChatProjects() ([]ChatProject, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.Query(`SELECT p.name,COALESCE(NULLIF(p.title,''),p.name),COALESCE(m.value,'')
+	rows, err := s.db.Query(`SELECT p.name,COALESCE(NULLIF(p.title,''),p.name),COALESCE(m.value,''),EXISTS(SELECT 1 FROM coordinator_chats c WHERE c.project=p.name AND c.chat<>'')
  FROM projects p JOIN project_folders f ON f.project=p.name AND f.computer=?
  LEFT JOIN meta m ON m.key=?||p.name WHERE p.removed_at IS NULL AND f.folder<>'' ORDER BY p.created_at,p.name`, computer, chatProjectPrefix)
 	if err != nil {
@@ -106,9 +108,10 @@ func (s *Store) ChatProjects() ([]ChatProject, error) {
 	for rows.Next() {
 		var name string
 		var project ChatProject
-		if err := rows.Scan(&name, &project.Name, &project.Key); err != nil {
+		if err := rows.Scan(&name, &project.Name, &project.Key, &project.Active); err != nil {
 			return nil, err
 		}
+		project.Local = name
 		if project.Key == "" {
 			missing[len(projects)] = name
 		}
@@ -140,4 +143,52 @@ func (s *Store) ChatProjects() ([]ChatProject, error) {
 		return nil
 	})
 	return projects, err
+}
+
+const chatBindingPrefix = "team_chat_binding:"
+
+// The route never leaves this computer. Only a random verifier is shared
+// with the gateway. Replacing the project or the active chat retires it.
+type ProjectChatRoute struct {
+	Scope, Self, Room, Key, Session, Verifier string
+}
+
+func (s *Store) SetProjectChatRoute(project string, r ProjectChatRoute) error {
+	return s.tx(func(tx *sql.Tx) error {
+		if r.Session == "" {
+			_, err := tx.Exec("DELETE FROM meta WHERE key=?", chatBindingPrefix+project)
+			return err
+		}
+		var ok bool
+		if e := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM coordinator_chats c JOIN meta m ON m.key=? WHERE c.project=? AND c.chat=? AND m.value=?)", chatProjectPrefix+project, project, r.Session, r.Key).Scan(&ok); e != nil {
+			return e
+		}
+		if !ok {
+			return ErrRejected
+		}
+		data, e := json.Marshal(r)
+		if e != nil {
+			return e
+		}
+		return setMeta(tx, chatBindingPrefix+project, string(data))
+	})
+}
+func (s *Store) ProjectChatRoute(project, session string) (r ProjectChatRoute, ok bool) {
+	if session == "" {
+		return r, false
+	}
+	var raw, key string
+	e := s.db.QueryRow("SELECT b.value,k.value FROM coordinator_chats c JOIN meta b ON b.key=? JOIN meta k ON k.key=? WHERE c.project=? AND c.chat=?", chatBindingPrefix+project, chatProjectPrefix+project, project, session).Scan(&raw, &key)
+	ok = e == nil && json.Unmarshal([]byte(raw), &r) == nil && r.Session == session && key == r.Key && r.Verifier != ""
+	return
+}
+
+type CoordinationRequest struct {
+	Action   string `json:"action"`
+	Op       string `json:"op_id,omitempty"`
+	Text     string `json:"text,omitempty"`
+	Audience string `json:"audience,omitempty"`
+	Before   int64  `json:"before,omitempty"`
+	Read     int64  `json:"through,omitempty"`
+	Reply    int64  `json:"reply_to,omitempty"`
 }

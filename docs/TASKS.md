@@ -11,6 +11,8 @@ How to use it:
 
 ## Now
 
+**T-555 — Combine coordinator chat and the paired fixes** · WIP on `integration/t-555-chat-and-fixes` · D-637. The owner prioritizes direct coordinator discussions over file reservations. [Integrated checks](reports/T-555-project-coordination.md) cover the project room and coordination skill alongside T-549, T-553 and T-554. Hold publication for local review.
+
 **T-554 — Read paired project images through MCP** · agent · WIP on `fix/t-554-paired-images` · D-636. [Controls and remaining acceptance](reports/T-554-paired-images.md). Check PNG, JPEG and static WebP on the paired path. Keep live clients unchanged.
 
 **T-553 — Bound unattended paired commands** · agent · `fix/t-553-paired-command-timeouts` · D-633. Preserve timeout evidence on a refused result upload. Verify [the command cases](reports/T-553-paired-timeouts.md) separately from T-552.

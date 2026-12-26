@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/kolotiloff/agent-messenger/internal/broker"
@@ -11,6 +12,7 @@ import (
 )
 
 type chatWindow struct {
+	Bindings []core.ChatProject `json:"bindings,omitempty"`
 	Projects []core.ChatProject `json:"projects,omitempty"`
 	*broker.ChatView
 	Outbox []core.ChatEnvelope `json:"outbox,omitempty"`
@@ -20,6 +22,12 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 	var q broker.ChatRequest
 	if s.server == nil || json.Unmarshal(payload, &q) != nil {
 		return nil, core.ErrRejected
+	}
+	if strings.HasPrefix(q.Action, "agent_") {
+		return nil, core.ErrRejected
+	}
+	if q.Action == "bind" || q.Action == "unbind" {
+		return s.bindChat(ctx, q)
 	}
 	if q.Action == "send" || q.Action == "dismiss" {
 		action := "queue"
@@ -67,6 +75,7 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 			if e != nil {
 				return nil, e
 			}
+			result.Bindings = projects
 			linked := map[string]*broker.ChatRoom{}
 			for i := range v.Rooms {
 				if k := v.Rooms[i].ProjectKey; k != "" {
@@ -74,8 +83,25 @@ func (s *Supervisor) TeamChat(ctx context.Context, payload json.RawMessage) (any
 				}
 			}
 			for _, p := range projects {
+				if p.Active && linked[p.Key] == nil {
+					session, _ := s.store.CoordinatorChat(p.Local)
+					if route, ok := s.store.ProjectChatRoute(p.Local, session); ok && route.Scope == v.Scope && route.Self == v.Self {
+						for i := range v.Rooms {
+							r := &v.Rooms[i]
+							if r.ID == route.Room && r.Board != nil && r.Board.Bound {
+								linked[p.Key] = r
+							}
+						}
+					}
+				}
 				if r := linked[p.Key]; r != nil {
+					if r.ProjectKey == "" {
+						continue
+					}
 					r.Name = p.Name
+					if r.Board != nil {
+						r.Board.Name = p.Name
+					}
 				} else {
 					result.Projects = append(result.Projects, p)
 				}

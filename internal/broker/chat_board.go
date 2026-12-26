@@ -1,0 +1,55 @@
+package broker
+
+import (
+	"database/sql"
+	"strings"
+)
+
+// A binding is specific to one approved device, local project and active
+// coordinator. Its opaque verifier never appears in history or the roster.
+type chatBinding struct {
+	Device, Verifier string
+	Read             int64
+}
+
+func boardRoom(id string) bool { return len(id) == 34 && strings.HasPrefix(id, "c:") }
+
+// The two conversations share membership intervals but never read cursors.
+// Human participants and their coordinators have distinct author addresses.
+func boardGroup(g chatGroup) chatGroup {
+	b := chatGroup{ID: "c:" + g.ID, Name: g.Name, Seats: map[string]chatSeat{}}
+	for id, s := range g.Seats {
+		if s.Since < 0 {
+			continue
+		}
+		b.Seats[id] = chatSeat{Since: s.Since, Read: max(s.BoardRead, s.Since)}
+		if s.Agent != nil {
+			b.Seats["c:"+id] = chatSeat{Since: s.Since, Read: s.Agent.Read}
+		}
+	}
+	return b
+}
+
+func roomSummary(tx *sql.Tx, g chatGroup, who string) (ChatRoom, error) {
+	s := g.Seats[who]
+	r := ChatRoom{ID: g.ID, Name: g.Name, Read: s.Read}
+	r.People, r.Audience = chatAudience(g)
+	if err := tx.QueryRow("SELECT count(*) FROM chat_posts WHERE room=? AND seq>? AND author<>?", g.ID, s.Read, who).Scan(&r.Unread); err != nil {
+		return r, err
+	}
+	if r.Unread != 0 {
+		p := &ChatPost{Room: g.ID}
+		if err := tx.QueryRow("SELECT seq,name,author,text,at FROM chat_posts WHERE room=? AND seq>? AND author<>? ORDER BY seq DESC LIMIT 1", g.ID, s.Read, who).Scan(&p.Seq, &p.Name, &p.Author, &p.Text, &p.At); err != nil {
+			return r, err
+		}
+		r.Latest = p
+	}
+	return r, nil
+}
+
+func boardName(book chatBook, id string) string {
+	if boardRoom(id) {
+		return "Координатор сети «" + book.People[id[2:]] + "»"
+	}
+	return book.People[id]
+}

@@ -80,7 +80,15 @@ window.initTeamChat=function({$,root,el,tr,actionCount,sizeComposer,initSegmente
   handle.setAttribute('aria-label',tr('Ширина чата'));
   thread.append(feed,composer);
   stack.append(thread,picker);
-  conversation.append(rooms,stack);body.append(conversation,roster);
+  const topics=el('div',undefined,'am-room-tabs am-segmented-tabs');
+  topics.setAttribute('role','tablist');topics.setAttribute('aria-label',tr('Чаты проекта'));topics.hidden=true;
+  const discussion=button(tr('Обсуждение'),()=>choose(current().parent||room));
+  const coordinators=button(tr('Координаторы'),()=>choose(current().board?.id||room));
+  for(const tab of [discussion,coordinators]){
+    tab.setAttribute('role','tab');tab.setAttribute('aria-controls',stack.id);topics.append(tab);
+  }
+  initSegmentedTabs(topics);
+  conversation.append(rooms,topics,stack);body.append(conversation,roster);
   drawer.append(handle,head,status,body);
   root.querySelector('.am-window').append(drawer);
   const size=width=>{
@@ -112,7 +120,7 @@ window.initTeamChat=function({$,root,el,tr,actionCount,sizeComposer,initSegmente
     if(noticeKeys.has(id))closeNotice(noticeKeys.get(id));
     noticeKeys.delete(id);
   }
-  for(const [key,text] of [['badge',tr('Показывать число непрочитанных')],['alerts',tr('Показывать уведомления вверху окна')],['preview',tr('Показывать текст сообщения')]]){
+  for(const [key,text] of [['badge',tr('Показывать число непрочитанных')],['alerts',tr('Показывать уведомления вверху окна')],['coordinators',tr('Уведомления чата координаторов')],['preview',tr('Показывать текст сообщения')]]){
     const row=el('div',undefined,'am-setting-row');
     const toggle=button('',()=>{
       const next=!pref(key);
@@ -135,11 +143,11 @@ window.initTeamChat=function({$,root,el,tr,actionCount,sizeComposer,initSegmente
       const p=r.latest;
       if(!p||p.seq<=(seen.get(r.id)||0))continue;
       seen.set(r.id,p.seq);
-      if(!pref('alerts')||(!drawer.hidden&&r.id===room&&visible()&&atBottom()))continue;
+      if((r.parent&&!pref('coordinators'))||!pref('alerts')||(!drawer.hidden&&r.id===room&&visible()&&atBottom()))continue;
       const key='team-chat-'+view.scope+'-'+p.seq;
       clearNotice(r.id);noticeKeys.set(r.id,key);
       const context=view.scope,self=view.self;
-      addNotice(key,'info',(person(p.author)||p.name)+' ('+roomName(r)+')',pref('preview')?p.text.slice(0,160):tr('Новое сообщение'),
+      addNotice(key,'info',(person(p.author)||p.name)+' ('+roomName(r)+(r.parent?', '+tr('Координаторы'):'')+')',pref('preview')?p.text.slice(0,160):tr('Новое сообщение'),
         {label:tr('Открыть'),temporary:true,openBody:true,run:()=>{
           if(view?.scope===context&&view?.self===self)open(r.id,p.seq);
         }},'chat-'+r.id);
@@ -150,7 +158,8 @@ window.initTeamChat=function({$,root,el,tr,actionCount,sizeComposer,initSegmente
   }
   function roomName(r){
     const name=x=>x.id==='all'?tr('Общий'):x.name;
-    return name(r)+(view.rooms.some(x=>x.id!==r.id&&name(x)===name(r))?' ('+r.id.slice(0,6)+')':'');
+    if(r.parent)return roomName(view.rooms.find(x=>x.id===r.parent));
+    return name(r)+(view.rooms.some(x=>!x.parent&&x.id!==r.id&&name(x)===name(r))?' ('+r.id.slice(0,6)+')':'');
   }
   function visible(){return picker.hidden&&roster.hidden&&!drawer.hidden&&!document.hidden&&document.hasFocus()&&!root.querySelector('dialog[open]');}
   function atBottom(){return feed.scrollTop+feed.clientHeight>=feed.scrollHeight-8;}
@@ -167,7 +176,7 @@ window.initTeamChat=function({$,root,el,tr,actionCount,sizeComposer,initSegmente
     signature=tabsSignature=scrollSignature='';posts=[];more=false;lastRead=0;
     feed.replaceChildren();list.replaceChildren();roster.replaceChildren();
     thread.inert=false;picker.hidden=true;search.value='';
-    showMembers(false,false);back.hidden=members.hidden=rooms.hidden=true;
+    showMembers(false,false);topics.hidden=back.hidden=members.hidden=rooms.hidden=true;
     composer.hidden=true;input.value='';
   }
   function switchRoom(id){
@@ -199,6 +208,11 @@ window.initTeamChat=function({$,root,el,tr,actionCount,sizeComposer,initSegmente
         reset();drafts.clear();seen.clear();room='all';focusSeq=0;
         for(const id of noticeKeys.keys())clearNotice(id);
       }
+      if(next.rooms)next.rooms=next.rooms.flatMap(r=>{
+        if(!r.board)return [r];
+        r.board.parent=r.id;
+        return [r,r.board];
+      });
       view=next;
       if(offline){offline=false;message();}
       counts();
@@ -226,6 +240,10 @@ window.initTeamChat=function({$,root,el,tr,actionCount,sizeComposer,initSegmente
     finally{busy=false;refresh();}
   }
   function person(id){
+    if(id.startsWith('c:')){
+      const name=person(id.slice(2));
+      return name?tr('Координатор сети «{name}»').replace('{name}',name):'';
+    }
     const p=view.people.find(v=>v.id===id);
     return p?p.name+(view.people.some(v=>v.id!==id&&v.name===p.name)?' ('+id.slice(0,6)+')':''):'';
   }
@@ -272,6 +290,18 @@ window.initTeamChat=function({$,root,el,tr,actionCount,sizeComposer,initSegmente
       if(r.invitedByMe?.includes(id))row.append(button(tr('Исключить'),()=>confirmRemove({action:'exclude',room,target:id},person(id))));
       roster.append(row);
     }
+    if(r.parent){
+      if(r.bound)roster.append(button(tr('Отключить координатора'),()=>confirmRemove({action:'unbind',room:r.parent},tr('Мой координатор'))));
+      else{
+        const choices=(view.bindings||[]).filter(p=>p.active);
+        roster.append(hint(choices.length?tr('Выберите проект активного координатора на этом компьютере.'):tr('Сначала откройте координатора проекта и вызовите wait.')));
+        for(const p of choices){
+          const label=tr('Подключить к чату «{name}»').replace('{name}',roomName(r));
+          roster.append(button(p.name,()=>askConfirm(label,tr('Координатор проекта «{name}» сможет читать этот чат и отвечать от имени своей сети.').replace('{name}',p.name),tr('Подключить'),()=>act({action:'bind',room:r.parent,op:p.key}))));
+        }
+      }
+      return;
+    }
     if(view.devices?.length)roster.append(hint(tr('Мои устройства')));
     for(const d of view.devices||[]){
       const row=el('div',undefined,'am-team-device');
@@ -311,7 +341,7 @@ window.initTeamChat=function({$,root,el,tr,actionCount,sizeComposer,initSegmente
   }
   function render(){
     showMembers(!roster.hidden&&view.state==='active',false);
-    const next=JSON.stringify([view.state,view.networkName,view.device,view.self,view.people,view.devices,view.rooms?.map(r=>[r.id,r.name,r.audience,r.invited,r.invitedByMe]),room]);
+    const next=JSON.stringify([view.state,view.networkName,view.device,view.self,view.people,view.devices,view.bindings,view.rooms?.map(r=>[r.id,r.name,r.audience,r.invited,r.invitedByMe,r.bound]),room]);
     if(signature!==next){
       signature=next;
       if(view.state!=='active'){
@@ -374,6 +404,15 @@ window.initTeamChat=function({$,root,el,tr,actionCount,sizeComposer,initSegmente
     for(const tab of [teamTab,projectTab]){
       tab.setAttribute('aria-selected',String(tab===selected));tab.tabIndex=tab===selected?0:-1;
     }
+    const r=current(),project=r?.parent?view.rooms.find(p=>p.id===r.parent):r;
+    topics.hidden=!picker.hidden||!project?.board;
+    if(!topics.hidden){
+      for(const [tab,target,label] of [[discussion,project,tr('Обсуждение')],[coordinators,project.board,tr('Координаторы')]]){
+        tab.replaceChildren(label);
+        if(target.unread)tab.append(unreadBadge(target.unread));
+        tab.setAttribute('aria-selected',String(target.id===room));tab.tabIndex=target.id===room?0:-1;
+      }
+    }
     if(!picker.hidden)renderProjects();
   }
   function renderProjects(){
@@ -383,7 +422,7 @@ window.initTeamChat=function({$,root,el,tr,actionCount,sizeComposer,initSegmente
     list.replaceChildren();
     const local=(view.projects||[]).map(p=>({id:p.key,name:p.name,local:true}));
     for(const r of [...view.rooms,...local]){
-      if(r.id==='all'||!roomName(r).toLocaleLowerCase().includes(query))continue;
+      if(r.parent||r.id==='all'||!roomName(r).toLocaleLowerCase().includes(query))continue;
       const name=roomName(r);
       const row=button('',()=>{
         if(r.local)act({action:'open_project',op:r.id});
@@ -394,7 +433,8 @@ window.initTeamChat=function({$,root,el,tr,actionCount,sizeComposer,initSegmente
       const info=el('span',undefined,'am-team-project-info');
       info.append(el('strong',name),el('span',r.local?tr('На этом компьютере'):r.invited?tr('Вступить'):actionCount(r.people?.length||0,[tr('участник'),tr('участника'),tr('участников')]),'am-small am-muted'));
       row.append(avatar(r.id,name),info);
-      if(r.unread)row.append(unreadBadge(r.unread));
+      const unread=(r.unread||0)+(r.board?.unread||0);
+      if(unread)row.append(unreadBadge(unread));
       list.append(row);
       if(focused===r.id)row.focus({preventScroll:true});
     }
@@ -416,11 +456,14 @@ window.initTeamChat=function({$,root,el,tr,actionCount,sizeComposer,initSegmente
   }
   function paint(){
     const out=(view.outbox||[]).filter(x=>!posts.some(p=>p.op===x.request.op&&p.author===view.self));
-    const key=JSON.stringify([view.people,posts[0]?.seq,posts.at(-1)?.seq,out,more,posts.map(p=>p.readBy||0),new Date().toDateString()]);
+    const key=JSON.stringify([current()?.bound,view.people,posts[0]?.seq,posts.at(-1)?.seq,out,more,posts.map(p=>p.readBy||0),new Date().toDateString()]);
     if(key===scrollSignature&&!focusSeq)return;
     const bottom=!scrollSignature||atBottom();scrollSignature=key;
     feed.replaceChildren();
     if(more)feed.append(button(tr('Ранее'),loadEarlier));
+    if(current()?.parent&&!current().bound){
+      feed.append(button(tr('Подключить координатора'),()=>showMembers(true)));
+    }
     if(!posts.length&&!out.length)feed.append(hint(current()?.people?.length===1&&room!=='all'?tr('Пока здесь только вы. Пригласить коллег можно в списке участников.'):tr('Здесь пока нет сообщений')));
     let day='';
     for(const p of posts){
@@ -434,6 +477,7 @@ window.initTeamChat=function({$,root,el,tr,actionCount,sizeComposer,initSegmente
       }
       const mine=p.author===view.self,article=el('article');
       article.dataset.seq=p.seq;article.classList.toggle('mine',mine);
+      if(p.author.startsWith('c:'))article.classList.add('am-coordinator-post');
       if(!mine)article.append(el('div',person(p.author)||p.name,'am-meta-author'));
       const stamp=el('time',time.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}));
       stamp.dateTime=time.toISOString();stamp.title=time.toLocaleString();

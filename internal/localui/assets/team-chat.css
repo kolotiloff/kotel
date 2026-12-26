@@ -97,3 +97,6 @@
   #am-concept .am-team-resize{display:none}
 }
 body.am-mac-titlebar #am-concept .am-team-chat > header{min-height:var(--am-caption-height)}
+
+#am-concept .am-team-feed .am-coordinator-post .am-meta-author{color:var(--am-check)}
+#am-concept .am-team-chat .am-room-tabs[hidden]{display:none}

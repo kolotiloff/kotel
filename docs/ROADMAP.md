@@ -2,6 +2,8 @@
 
 ## Resume here
 
+**26 December 2026 · T-555 · Stage 11.3 and priority 1.** The next update combines project coordinator conversations, human chat, paired command fixes and image reads. See [verification](reports/T-555-project-coordination.md). Baseline 1.0.53 at `def8a05f`. Await the owner's local review before release. Leave working computers and the deferred sign-in trial alone.
+
 **26 December 2026 · Priority 1 · T-554.** [Paired project image reads](reports/T-554-paired-images.md) follow the 1.0.53 release. Verify both updated endpoints in isolation, then check actual model recognition on an approved idle pair. Keep live work uninterrupted.
 
 **25 December 2026 · T-549, stage 11.1 in progress.** The urgent T-552 update isolates the work-blocking fixes from [remote sign-in](https://github.com/kolotiloff/kotel/pull/441) and chat. Live sign-in and updates on busy computers are deferred by the owner. During that pause continue [human chat](#11-team-chat-and-project-coordinators) in isolation. Independent browser windows passed the loopback tests. The participant view and searchable project list preserve drafts and unread messages. D-634 and D-635 cover the project header, shortcuts and network labels. Keep chat unpublished until the owner checks the local preview. Next verify native desktops and mixed versions.
@@ -351,7 +353,8 @@ The owner requested this immediately after T-550, before stage 2.
 - [x] **11.2 navigation** Separate the shared team chat from project selection. Show a right-aligned unread count and keep the composer compact.
 - [x] **11.2 prototype** Open a local project chat from Projects. Use personal network names and preserve membership across renames.
 - [ ] **11.2** Add direct conversations, mentions, project following and pinning, floating and detached windows. Preserve drafts and isolate notifications.
-- [ ] **11.3** Let people and coordinators write in the same project room. Add targeted delivery, important notices, individual receipts, coordinator replacement and a pending inbox for clients without background delivery.
+- [x] **11.3 isolated** People and explicitly linked coordinators exchange project messages. Provide history, replies, separate read positions, an inbox, active wait notifications and coordination guidance. Reject superseded sessions.
+- [ ] **11.3 acceptance** Verify active provider clients on idle machines. Exercise replacement and disconnected delivery. Add targeted notices, explicit acknowledgments and supported background delivery separately.
 - [ ] **11.4** Coordinate reviews with revision cards, an optional project lead and overlap warnings. Preserve a visible decision history without granting Git permissions.
 - [ ] **11.5** Record mixed-version, reconnect, revocation, gateway transfer, desktop and authorized provider checks. List any remaining unsupported delivery paths.
 

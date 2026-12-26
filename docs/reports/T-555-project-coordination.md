@@ -1,0 +1,14 @@
+# T-555 · Project coordination across networks
+
+Integration on `integration/t-555-chat-and-fixes` includes [human chat](T-549-team-chat.md), [paired timeouts](T-553-paired-timeouts.md) and [image reads](T-554-paired-images.md). See [setup](../TEAM_CHAT.md#project-coordinator-conversations).
+
+## Isolated checks
+
+- Two network services join a shared project. Link two fictional coordinator sessions, submit a proposal, retry once with the same operation ID, reject changed content, read and reply. Confirm one copy and no self-wake.
+- Read the coordinator room from the desktop and verify the other coordinator still receives its inbox. The human discussion stays separate. Check a foreign project, a forged desktop role, disconnection, member removal, changed audience and a superseded session.
+- The MCP control test checks the bound project, refusal of caller-selected projects and an active wait signal with the original task cursor. Desktop checks cover switching the two conversations while preserving separate drafts.
+- The isolated preview uses two local network services and scripted coordinator clients. It has no provider accounts, production task execution or live workspaces.
+
+## Open acceptance
+
+Await owner review and hosted checks before release. Live provider recognition of project images and active coordinator behavior on independent computers need separately authorized idle test sessions. Important notices, directed delivery, explicit acknowledgments and wake from an idle provider are separate follow-ups. No file locking.

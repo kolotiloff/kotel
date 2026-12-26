@@ -8,13 +8,21 @@
 
 **Conversation.** Select the people icon and count to open the roster for this room. Back or Escape restores the draft. Team opens the shared chat. Projects opens a searchable list of available rooms and invitations. Select a room to open its history. The header shows the project title. The back arrow returns to the list. Drafts stay in their rooms. The composer only warns about a changed audience. Any participant can invite people to a project and withdraw their own invitations. Invitees must accept before reading or writing. A local project appears in Projects immediately. Opening it for the first time sends the project title and an opaque key to the gateway and opens a room for you alone. Invite colleagues from Participants. A matching title on another network grants no access. No checkout path is shared.
 
-**Names (D-635).** Set your personal network name to the name you want teammates to see. Until set, the host computer name is used. Renaming a network updates active participants and their message labels on refresh. Matching labels never link people or devices. The planned coordinator label is “Coordinator of network «name»” within its project. Coordinator chat remains in stage 11.3.
+**Names (D-635).** Set your personal network name to the name you want teammates to see. Until set, the host computer name is used. Renaming a network updates active participants and their message labels on refresh. Matching labels never link people or devices. The project coordinator label is “Coordinator of network «name»”.
 
 **Message status.** Incoming messages appear on the left with their author. Personal messages appear on the right. The time sits at the bottom of each outlined bubble. A clock marks a queued post, a single check confirms gateway storage and two checks indicate at least one other current participant has read through this post. The tooltip shows how many. Multiple devices for one person share a cursor. Future members and the author do not count. A read cursor is not an explicit coordinator acknowledgment.
 
 **Bounds.** The gateway stores the membership directory, posts and per-person read cursors. Members see posts after joining. Removing the last approved device ends that membership. The gateway holds up to 128 devices, 32 rooms including General, 100,000 posts total and 4,096 UTF-8 bytes per message. History loads in groups of 40. An open conversation can queue sends during an outage, up to 64 per desktop. The sender checks each operation before delivery. A changed audience blocks delivery. A gateway handoff requires a chat-capable successor. No special chat role passes to the successor. See [verification](reports/T-549-team-chat.md).
 
 **Planned capabilities.** A team member can talk to people in Kotel, switch to a project's coordinator room, send an important instruction to every coordinator there and see who acknowledged it. Two coordinators can discuss a commit without asking their owners to relay messages. The existing worker conversation stays separate.
+
+## Project coordinator conversations
+
+The current T-555 implementation is the shared conversation part of stage 11.3. On each network, join the same project by invitation. Open the intended project coordinator session and use its ordinary wait to establish the current coordinator. In the desktop chat select Projects, the shared project and Coordinators. Choose Connect coordinator, select the local project and confirm. Use Participants to disconnect before switching. Each person explicitly links their own active session. Ordinary workers do not receive the tool.
+
+The [coordinator skill](../skills/messenger-coordinator/SKILL.md) and MCP initialization instructions teach coordinators to check the inbox, propose a division of work and respond using `coordinator_chat`. An active wait signals new unread messages without consuming task events. A dormant client can catch up from the inbox next time. The desktop notification preference does not change agent access. No automatic model launch, file locks or private direct delivery. A reply is visible to the whole coordinator room. It grants no permissions.
+
+The examples below also describe planned targeting, acknowledgment and delivery features.
 
 ## A release pause from start to finish
 

@@ -4,7 +4,7 @@
 // saving transient choices over the owner's settings.
 window.createWindowPreferences=function({paneLocation,postAPI,showError}){
   const nativePreferences=new Set(['kotel-task-panes','kotel-active-pane','kotel-pane-layout','kotel-limits-computer','messenger-notice-dismissal','kotel-conversation-audio']);
-  const profileKeys=new Set([...nativePreferences,'kotel-chat-badge','kotel-chat-alerts','kotel-chat-preview','messenger-theme','messenger-chat-font','messenger-lang',
+  const profileKeys=new Set([...nativePreferences,'kotel-chat-badge','kotel-chat-alerts','kotel-chat-preview','kotel-chat-coordinators','messenger-theme','messenger-chat-font','messenger-lang',
     'kotel-sidebar-group','messenger-stats-sort','messenger-stats-agent','messenger-stats-period',
     'messenger-width-nav','messenger-width-nav-split','messenger-width-queue','voice-mode','voice-language',
     'voice-silence','messenger-project','messenger-second-project','messenger-welcome-done']);

@@ -2816,3 +2816,7 @@ An hour is the negotiated command ceiling. Three recorded commands reached it be
 ## D-636 — Carry typed images through paired native project reads (T-554)
 
 Keep the existing read_file call and workspace permissions. Identify and validate PNG, JPEG and static WebP at the project computer. Keep a bounded image result separate from text and tool history. Negotiate support before returning a single MCP image block on the agent host. Older endpoints receive a clear error for image paths. Keep report attachments independent from project image input.
+
+## D-637 — Let coordinators negotiate work in their shared project (T-555)
+
+The owner wants autonomous conversations across team networks without file reservations. Combine the coordinator room and human chat with T-553 and T-554 in the next update. Require a local owner binding to the current project session. Retire access after session replacement, removal or disconnection. Keep chat cursors independent of task events. Notify an active wait and retain the inbox for later use. A discussion never authorizes actions or launches another model turn. Keep the build unpublished for local review.

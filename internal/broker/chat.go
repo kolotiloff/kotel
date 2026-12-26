@@ -49,7 +49,9 @@ type ChatPost struct {
 	Op     string `json:"op"`
 }
 type ChatRoom struct {
-	ProjectKey string `json:"projectKey,omitempty"`
+	Board      *ChatRoom `json:"board,omitempty"`
+	Bound      bool      `json:"bound,omitempty"`
+	ProjectKey string    `json:"projectKey,omitempty"`
 
 	InvitedByMe []string  `json:"invitedByMe,omitempty"`
 	ID          string    `json:"id"`
@@ -81,6 +83,8 @@ type ChatView struct {
 // Only the small, bounded directory is serialized. History is indexed and paged.
 type chatSeat struct {
 	Since, Read int64
+	BoardRead   int64        `json:",omitempty"`
+	Agent       *chatBinding `json:",omitempty"`
 	InvitedBy   string
 }
 type chatGroup struct {
@@ -96,6 +100,12 @@ type chatBook struct {
 
 func (b *chatBook) remove(device string) {
 	id := b.Devices[device].Person
+	for _, g := range b.Groups {
+		if seat, ok := g.Seats[id]; ok && seat.Agent != nil && seat.Agent.Device == b.Devices[device].ID {
+			seat.Agent = nil
+			g.Seats[id] = seat
+		}
+	}
 	delete(b.Devices, device)
 	for _, d := range b.Devices {
 		if d.Person == id {
@@ -144,7 +154,7 @@ func chatLeave(tx *sql.Tx, network string) error {
 }
 
 func (q ChatRequest) ValidPost() bool {
-	return (q.Action == "send" || q.Action == "lookup") && len(q.Self) == 32 && hexKey.MatchString(q.Scope) && hexKey.MatchString(q.Audience) && len(q.Op) == 32 && hexKey.MatchString(q.Op+q.Op) && (q.Room == "all" || len(q.Room) == 32) && len(q.Text) <= 4096 && utf8.ValidString(q.Text) && strings.TrimSpace(q.Text) != ""
+	return (q.Action == "send" || q.Action == "lookup") && len(q.Self) == 32 && hexKey.MatchString(q.Scope) && hexKey.MatchString(q.Audience) && len(q.Op) == 32 && hexKey.MatchString(q.Op+q.Op) && (q.Room == "all" || len(q.Room) == 32 || boardRoom(q.Room)) && len(q.Text) <= 4096 && utf8.ValidString(q.Text) && strings.TrimSpace(q.Text) != ""
 }
 func chatAudience(g chatGroup) (ids []string, stamp string) {
 	for id, seat := range g.Seats {
@@ -257,7 +267,7 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 	v.Self = d.Person
 	changed := false
 	switch q.Action {
-	case "state", "enroll", "history", "read", "send", "lookup":
+	case "state", "enroll", "history", "read", "send", "lookup", "bind", "unbind", "agent_history", "agent_read", "agent_send", "agent_status", "agent_inbox":
 	case "approve", "remove":
 		found := false
 		for k, target := range book.Devices {
@@ -384,7 +394,7 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 	}
 	var selected chatGroup
 	for _, g := range book.Groups {
-		if g.ID == q.Room {
+		if g.ID == q.Room || (boardRoom(q.Room) && g.ID == q.Room[2:]) {
 			selected = g
 		}
 	}
@@ -392,12 +402,63 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 	if !allowed || seat.Since < 0 {
 		return reject("membership")
 	}
+	parent := selected
+	who := d.Person
+	agent := strings.HasPrefix(q.Action, "agent_")
+	board := boardRoom(q.Room)
+	inbox := q.Action == "agent_inbox"
+	if q.Action == "bind" || q.Action == "unbind" {
+		if selected.ID == "all" || board {
+			return reject("permission")
+		}
+		if q.Action == "bind" {
+			if !hexKey.MatchString(q.Link) {
+				return reject("invalid")
+			}
+			cursor := seat.Since
+			if seat.Agent != nil {
+				cursor = seat.Agent.Read
+			}
+			seat.Agent = &chatBinding{Device: d.ID, Verifier: q.Link, Read: cursor}
+		} else {
+			seat.Agent = nil
+		}
+		selected.Seats[d.Person] = seat
+		changed = true
+	}
+	if agent {
+		if !board || seat.Agent == nil || seat.Agent.Device != d.ID || seat.Agent.Verifier != q.Link {
+			return reject("permission")
+		}
+		who = "c:" + d.Person
+		v.Self = who
+		q.Action = strings.TrimPrefix(q.Action, "agent_")
+		if inbox {
+			q.Action = "history"
+		}
+	}
+	if board {
+		if selected.ID == "all" {
+			return reject("permission")
+		}
+		selected = boardGroup(selected)
+		seat = selected.Seats[who]
+	}
 	if q.Action == "send" || q.Action == "lookup" {
 		if !q.ValidPost() {
 			return reject("invalid")
 		}
+		if agent && q.Before > 0 {
+			var exists bool
+			if err = tx.QueryRow("SELECT EXISTS(SELECT 1 FROM chat_posts WHERE room=? AND seq=? AND seq>?)", q.Room, q.Before, seat.Since).Scan(&exists); err != nil {
+				return nil, err
+			}
+			if !exists {
+				return reject("reply")
+			}
+		}
 		var room, text, audience string
-		err = tx.QueryRow("SELECT room,text,audience FROM chat_posts WHERE author=? AND op=?", d.Person, q.Op).Scan(&room, &text, &audience)
+		err = tx.QueryRow("SELECT room,text,audience FROM chat_posts WHERE author=? AND op=?", who, q.Op).Scan(&room, &text, &audience)
 		if err == nil {
 			if room != q.Room || text != q.Text || audience != q.Audience {
 				return reject("conflict")
@@ -411,7 +472,7 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 			if last >= 100000 {
 				return reject("full")
 			}
-			if _, err = tx.Exec("INSERT INTO chat_posts(room,author,name,op,audience,text,at) VALUES(?,?,?,?,?,?,?)", q.Room, d.Person, book.People[d.Person], q.Op, q.Audience, q.Text, now); err != nil {
+			if _, err = tx.Exec("INSERT INTO chat_posts(room,author,name,op,audience,text,at) VALUES(?,?,?,?,?,?,?)", q.Room, who, boardName(book, who), q.Op, q.Audience, q.Text, now); err != nil {
 				return nil, err
 			}
 			v.Recorded = true
@@ -427,7 +488,16 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 			return reject("cursor")
 		}
 		seat.Read = q.Read
-		selected.Seats[d.Person] = seat
+		selected.Seats[who] = seat
+		if board {
+			member := parent.Seats[d.Person]
+			if agent {
+				member.Agent.Read = q.Read
+			} else {
+				member.BoardRead = q.Read
+			}
+			parent.Seats[d.Person] = member
+		}
 		changed = true
 	}
 	if changed {
@@ -435,54 +505,73 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 			return nil, err
 		}
 	}
-	for k, item := range book.Devices {
-		if k == key || item.Network != network || (item.Person != d.Person && !(item.Person == "" && item.Name == book.People[d.Person])) {
-			continue
+	if agent {
+		r, e := roomSummary(tx, selected, who)
+		if e != nil {
+			return nil, e
 		}
-		v.Devices = append(v.Devices, item)
-	}
-	slices.SortFunc(v.Devices, func(a, b ChatDevice) int { return strings.Compare(a.ID, b.ID) })
-	for id, name := range book.People {
-		v.People = append(v.People, ChatPerson{id, name})
-	}
-	slices.SortFunc(v.People, func(a, b ChatPerson) int { return strings.Compare(a.ID, b.ID) })
-	for _, g := range book.Groups {
-		s, ok := g.Seats[d.Person]
-		if !ok {
-			continue
+		v.Rooms = []ChatRoom{r}
+		for _, id := range r.People {
+			v.People = append(v.People, ChatPerson{id, boardName(book, id)})
 		}
-		r := ChatRoom{ID: g.ID, Name: g.Name, Read: s.Read, Invited: s.Since < 0}
-		if g.Origin == d.Person {
-			r.ProjectKey = g.ProjectKey
+	} else {
+		for k, item := range book.Devices {
+			if k == key || item.Network != network || (item.Person != d.Person && !(item.Person == "" && item.Name == book.People[d.Person])) {
+				continue
+			}
+			v.Devices = append(v.Devices, item)
 		}
-		if !r.Invited {
-			r.People, r.Audience = chatAudience(g)
-			for id, seat := range g.Seats {
-				if seat.InvitedBy == d.Person {
-					r.InvitedByMe = append(r.InvitedByMe, id)
+		slices.SortFunc(v.Devices, func(a, b ChatDevice) int { return strings.Compare(a.ID, b.ID) })
+		for id, name := range book.People {
+			v.People = append(v.People, ChatPerson{id, name})
+		}
+		slices.SortFunc(v.People, func(a, b ChatPerson) int { return strings.Compare(a.ID, b.ID) })
+		for _, g := range book.Groups {
+			s, ok := g.Seats[d.Person]
+			if !ok {
+				continue
+			}
+			r := ChatRoom{ID: g.ID, Name: g.Name, Read: s.Read, Invited: s.Since < 0}
+			if g.Origin == d.Person {
+				r.ProjectKey = g.ProjectKey
+			}
+			if !r.Invited {
+				r.People, r.Audience = chatAudience(g)
+				for id, seat := range g.Seats {
+					if seat.InvitedBy == d.Person {
+						r.InvitedByMe = append(r.InvitedByMe, id)
+					}
+				}
+				slices.Sort(r.InvitedByMe)
+				summary, e := roomSummary(tx, g, d.Person)
+				if e != nil {
+					return nil, e
+				}
+				r.Unread, r.Latest = summary.Unread, summary.Latest
+				if g.ID != "all" {
+					board, e := roomSummary(tx, boardGroup(g), d.Person)
+					if e != nil {
+						return nil, e
+					}
+					board.Bound = s.Agent != nil && s.Agent.Device == d.ID
+					r.Board = &board
 				}
 			}
-			slices.Sort(r.InvitedByMe)
-			if err = tx.QueryRow("SELECT count(*) FROM chat_posts WHERE room=? AND seq>? AND author<>?", g.ID, s.Read, d.Person).Scan(&r.Unread); err != nil {
-				return nil, err
-			}
-			if r.Unread != 0 {
-				p := new(ChatPost)
-				if err = tx.QueryRow("SELECT seq,name,author,text,at FROM chat_posts WHERE room=? AND seq>? AND author<>? ORDER BY seq DESC LIMIT 1", g.ID, s.Read, d.Person).Scan(&p.Seq, &p.Name, &p.Author, &p.Text, &p.At); err != nil {
-					return nil, err
-				}
-				p.Room = g.ID
-				r.Latest = p
-			}
+			v.Rooms = append(v.Rooms, r)
 		}
-		v.Rooms = append(v.Rooms, r)
 	}
 	if q.Action == "open_project" {
 		v.Room = q.Room
 	}
 	if q.Action == "history" || q.Action == "read" {
 		v.Room = q.Room
-		rows, e := tx.Query("SELECT seq,name,author,text,at,op FROM chat_posts WHERE room=? AND seq>? AND (?=0 OR seq<?) ORDER BY seq DESC LIMIT 41", q.Room, seat.Since, q.Before, q.Before)
+		var rows *sql.Rows
+		var e error
+		if inbox {
+			rows, e = tx.Query("SELECT seq,name,author,text,at,op FROM chat_posts WHERE room=? AND seq>? AND author<>? ORDER BY seq LIMIT 41", q.Room, max(seat.Since, seat.Read), who)
+		} else {
+			rows, e = tx.Query("SELECT seq,name,author,text,at,op FROM chat_posts WHERE room=? AND seq>? AND (?=0 OR seq<?) ORDER BY seq DESC LIMIT 41", q.Room, seat.Since, q.Before, q.Before)
+		}
 		if e != nil {
 			return nil, e
 		}
@@ -500,7 +589,7 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 			// A gateway receipt proves submission only. Count distinct current
 			// readers of the sender's own posts, excluding linked devices and
 			// people whose membership started after this post.
-			if p.Author == d.Person {
+			if p.Author == who {
 				for id, reader := range selected.Seats {
 					if id != p.Author && reader.Since >= 0 && reader.Since < p.Seq && reader.Read >= p.Seq {
 						p.ReadBy++
@@ -512,7 +601,9 @@ func exchangeChat(tx *sql.Tx, network, device string, q ChatRequest, now int64) 
 		if e = rows.Err(); e != nil {
 			return nil, e
 		}
-		slices.Reverse(v.Posts)
+		if !inbox {
+			slices.Reverse(v.Posts)
+		}
 	}
 	return v, nil
 }
