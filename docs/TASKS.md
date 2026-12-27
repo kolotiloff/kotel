@@ -575,6 +575,8 @@ Order of the task model (D-021), following the review's first slice ([RETHINK_RE
 
 ## Done
 
+- T-564 — [Legacy 502 comparison and paired four-image report](reports/T-564-paired-antigravity.md), D-655. Isolated checks complete. Live visual assessment and delivery to a separate physical sender remain under stage 1.5.
+
 - T-558 — [Project coordinator chat delivery, tab switching and bounded image previews](https://github.com/kolotiloff/kotel/pull/450), D-647. Shipped in [1.0.56, build 357](https://github.com/kolotiloff/kotel/releases/tag/v1.0.56).
 - T-557 — [Network-wide Codex model context](https://github.com/kolotiloff/kotel/pull/449), D-646. Astra requests 872,000 tokens by default in 1.0.56. Verify provider behavior separately.
 
