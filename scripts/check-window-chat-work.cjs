@@ -105,7 +105,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const failedPublication = thread.getByText('Не опубликовано: запуск не прошёл проверку',{exact:true});
     assert.equal(await failedPublication.count(),0,'a recorded question may still be verified on normal exit');
     questionItems[questionItems.length-1]={...questionItems.at(-1),verified:true,state:'finished'};
-    chatFeed.task = {...chatFeed.task,state:'waiting_owner',updated_at:at(12),
+    chatFeed.task = {...chatFeed.task,state:'waiting_owner',updated_at:at(12),waiting_since:at(12),
       owner_question:{id:'fixture-question',text:questionText}};
     const verifyQuestion = async () => {
       await thread.getByText('Ожидает ответа',{exact:true}).waitFor();
@@ -126,7 +126,11 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     const color = locator => locator.evaluate(node=>getComputedStyle(node).color);
     for (const colorScheme of ['light','dark']) {
       await page.emulateMedia({colorScheme});
-      const waitingColor = await color(page.getByText('Ждёт вашего ответа',{exact:true}).first());
+      const sidebarWait = page.locator('#machines .am-sidebar-task').filter({hasText:task.title});
+      const waitingColor = await color(sidebarWait.getByText('Ждёт вас',{exact:true}));
+      const waitTime = sidebarWait.locator('[data-elapsed-from]');
+      assert.equal(await waitTime.getAttribute('data-elapsed-from'),at(12));
+      assert.equal(await color(waitTime),waitingColor);
       assert.equal(await color(waitingCaption),waitingColor);
       assert.notEqual(await color(questionCaption.first()),waitingColor);
     }
@@ -138,7 +142,7 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(answer.question,'fixture-question');
     assert.equal(answer.text,'Update config.json.');
     questionItems.push(item('answer',13,{run:4,author:'owner',text:answer.text}));
-    chatFeed.task = {...chatFeed.task,state:'running',updated_at:at(13),owner_question:undefined};
+    chatFeed.task = {...chatFeed.task,state:'running',updated_at:at(13),waiting_since:undefined,owner_question:undefined};
     await page.evaluate(()=>window.messengerRefresh());
     await thread.getByText(answer.text,{exact:true}).waitFor();
     assert.equal(await waitingCaption.count(),0);

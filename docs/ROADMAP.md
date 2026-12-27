@@ -2,7 +2,7 @@
 
 ## Resume here
 
-**27 December 2026 · T-559 through T-561.** Keep [T-559 through T-561](https://github.com/kolotiloff/kotel/pull/451) together for one update. The owner paused publication. Review combined checks and wait for the owner to resume release work. After this batch, resume [priority 1](#1-fix-work-blocking-bugs) with the isolated paired timeout and command cancellation cases. Keep live trials deferred.
+**27 December 2026 · T-559 through T-561.** Keep [T-559 through T-561](https://github.com/kolotiloff/kotel/pull/451) together for one update. The owner approved 1.0.57 (358) after the combined checks. Verify the signed draft and the five update targets. After this batch, resume [priority 1](#1-fix-work-blocking-bugs) with the isolated paired timeout and command cancellation cases. Keep live trials deferred.
 
 ### Previous baseline
 

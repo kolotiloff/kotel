@@ -50,7 +50,7 @@ Upgrade a stock build 118 installation whose bundle is still named Agent Messeng
 
 ## Current status
 
-The owner paused publication on 27 December 2026. Keep [T-559 through T-561](https://github.com/kolotiloff/kotel/pull/451) together for the proposed 1.0.57 (358). Wait for the owner to resume release work. Verify the combined checks, revision, signed draft and five update targets before publication. Leave running clients alone.
+The owner approved publication after successful checks on 27 December 2026. Keep [T-559 through T-561](https://github.com/kolotiloff/kotel/pull/451) together for 1.0.57 (358). Verify the combined checks, revision, signed draft and five update targets before publication. Leave running clients alone.
 
 ### Prior release
 
