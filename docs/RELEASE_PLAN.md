@@ -50,7 +50,7 @@ Upgrade a stock build 118 installation whose bundle is still named Agent Messeng
 
 ## Current status
 
-The owner approved publication after successful checks on 27 December 2026. Keep [T-559 through T-561](https://github.com/kolotiloff/kotel/pull/451) together for 1.0.57 (358). Verify the combined checks, revision, signed draft and five update targets before publication. Leave running clients alone.
+[1.0.57, build 358](https://github.com/kolotiloff/kotel/releases/tag/v1.0.57) shipped from `67bb0f93b08bfdee1b25fa37eaa52d181a04fa7b` with [T-559 through T-561](https://github.com/kolotiloff/kotel/pull/451). [Main checks](https://github.com/kolotiloff/kotel/actions/runs/52033132201), [signed draft](https://github.com/kolotiloff/kotel/actions/runs/52033158217) and [publication](https://github.com/kolotiloff/kotel/actions/runs/52044683680) passed. All five update targets were verified. T-562 keeps chat just left of the archive and uses the same four-pixel gap as the project toolbar. Include it with the next functional update.
 
 ### Prior release
 

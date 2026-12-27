@@ -2898,3 +2898,7 @@ Expiry moves a task into history without issuing an archive command. An explicit
 Use the persisted creation time of the current open question. For remote assignments the originating computer records this when it receives the question. A task edit or window restart leaves this timestamp alone. Answering or cancelling ends the wait. Keep waiting separate from worker activity and archive placement.
 
 Send only the optional timestamp alongside the existing state in shared summaries. Omit the timer when the timestamp is unavailable. Reuse the visible window's existing clock. Show elapsed whole seconds, then minutes and hours. Keep the owner and coordinator distinct with icons in a narrow sidebar and preserve the full text in the tooltip.
+
+## D-653 — Match adjacent toolbar icons (T-562)
+
+Keep chat immediately before archive. Use the shared icon button gap once and limit the unread badge overhang to that gap. Keep both hit areas and the theme switch color.
