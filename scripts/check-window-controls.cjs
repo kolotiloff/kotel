@@ -1521,17 +1521,21 @@ const iconSize = icon => icon.evaluate(node => {
       const animation=locator=>locator.evaluate(node=>getComputedStyle(node).animationName);
       assert.equal(await fontSize(timer),await fontSize(label));
       await page.emulateMedia({reducedMotion:'no-preference'});
-      assert.equal(await animation(label),'am-activity-sweep');
+      const activityIcon=actionGroup.locator(':scope > summary > .am-activity-glyph > .am-activity-mark');
+      assert.equal(await animation(activityIcon),'am-spin');
+      assert.equal(await animation(label),'none');
       assert.equal(await page.locator('#thread .am-turn-progress').count(),0);
       assert.equal(await animation(timer),'none');
       await page.emulateMedia({reducedMotion:'reduce'});
       assert.equal(await animation(label),'none');
+      assert.equal(await animation(activityIcon),'none');
       assert.equal(await color(timer),await color(label));
       const startText=await timer.innerText();
       await page.waitForFunction(text=>document.querySelector('.am-tool-timer')?.textContent!==text,startText);
       laterActivity=true;
       await toolGroups.nth(1).locator('.am-tool-timer').waitFor();
       assert.equal(await timer.count(),0,'the latest command group owns the live status');
+      assert.equal(await activityIcon.count(),0);
       assert.equal(await page.locator('#thread .am-tool-timer').count(),1);
       commandFinished=true;
       const finishedLabel=actionGroup.getByText('Поиск, чтение файлов, просмотр папок, 1 команда',{exact:true});
@@ -1981,6 +1985,30 @@ const iconSize = icon => icon.evaluate(node => {
         assert.equal(cursors.at(-1),'first');
         assert.equal(windows,counts[0],'feed-only change reloaded the task board');
         assert.equal(await thread.getByText('Initial message',{exact:true}).count(),1);
+
+        const watchFor=task=>page.waitForRequest(request=>{
+          const u=new URL(request.url());
+          return u.pathname==='/api/window-changes'&&u.searchParams.get('task')===task&&u.searchParams.has('window');
+        });
+        const visibility=hidden=>page.evaluate(hidden=>{
+          Object.defineProperty(document,'hidden',{value:hidden,configurable:true});
+          document.dispatchEvent(new Event('visibilitychange'));
+        },hidden);
+        const background=watchFor('');
+        const before=cursors.length;
+        await visibility(true);
+        await background;
+        Object.assign(task,{state:'done',finished_at:at});
+        const refreshed=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/window');
+        await page.evaluate(()=>window.messengerRefresh());
+        await (await refreshed).finished();
+        await page.waitForTimeout(600);
+        assert.equal(cursors.length,before,'hidden window fetched the task transcript');
+        const foreground=watchFor('active');
+        await visibility(false);
+        await foreground;
+        assert.equal(cursors.at(-1),'second','resume from the last visible cursor');
+        assert.equal(cursors.length,before+1);
       } finally {
         waiting.forEach(done=>done());await context.close();
       }

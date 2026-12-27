@@ -182,22 +182,21 @@ const assets = path.resolve(__dirname, '../internal/localui/assets');
     assert.equal(await thread.locator('.am-message:not(.am-outgoing) .am-meta').count(),0);
     assert.equal(await thread.locator('.am-message:not(.am-outgoing) .am-message-body').evaluateAll(
       bodies=>bodies.every(body=>body.firstElementChild.matches('.am-message-content'))),true);
-    assert.equal(await thread.locator('[role=status].am-activity-sweep').count(),1);
-    const sweep=thread.locator('[role=status].am-activity-sweep');
-    assert.deepEqual(await sweep.evaluate(label=>{
-      const animation=label.getAnimations()[0];
-      animation.pause();
-      animation.currentTime=0;
-      const start=getComputedStyle(label).backgroundPosition;
-      animation.currentTime=animation.effect.getTiming().duration/2;
+    const activeCaption=thread.locator('.am-activity-caption[role=status]');
+    const commandMark=thread.locator('.am-tool-group-label > .am-activity-glyph > .am-activity-mark');
+    assert.equal(await activeCaption.count(),1);
+    assert.equal(await commandMark.count(),1);
+    assert.deepEqual(await activeCaption.evaluate(label=>{
       const style=getComputedStyle(label);
-      const result=[start,style.backgroundPosition,style.backgroundClip,style.color];
-      animation.play();
-      return result;
-    }),['100% 0px','50% 0px','text','rgba(0, 0, 0, 0)']);
+      return [style.animationName,style.backgroundImage,style.color===getComputedStyle(label.parentNode).color];
+    }),['none','none',true]);
+    assert.deepEqual(await commandMark.evaluate(mark=>{
+      const style=getComputedStyle(mark);
+      return [style.animationName,style.width,mark.getAttribute('aria-hidden')];
+    }),['am-spin','16px','true']);
     assert.equal(await thread.getByText('Проверить два шага',{exact:true}).count(),0);
     await page.emulateMedia({reducedMotion:'reduce'});
-    assert.equal(await sweep.evaluate(label=>getComputedStyle(label).animationName),'none');
+    assert.equal(await commandMark.evaluate(mark=>getComputedStyle(mark).animationName),'none');
     await page.emulateMedia({reducedMotion:'no-preference'});
     items.push(item('tool',9,{title:'kotel.wait'}),item('tool',9,{title:'kotel.wait'}));
     const waitHeading=thread.locator('.am-tool-group > summary').filter({hasText:/^Ожидание события$/});

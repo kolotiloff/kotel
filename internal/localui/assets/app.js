@@ -1460,7 +1460,7 @@ window.kotelWindowReady=(async () => {
     syncPaneExpansion();
     if(wasHidden!==primary.hidden){
       startWindowWatch();
-      if(!primary.hidden&&selectedTask&&!draftOpen&&!windowWatch)loadFeed();
+      if(!document.hidden&&!primary.hidden&&selectedTask&&!draftOpen&&!windowWatch)loadFeed();
     }
   }
   function activatePane(pane){
@@ -7388,7 +7388,7 @@ window.kotelWindowReady=(async () => {
     return false;
   }
   function streamMotion(){
-    return matchMedia('(prefers-reduced-motion:no-preference) and (forced-colors:none)').matches;
+    return !document.hidden&&matchMedia('(prefers-reduced-motion:no-preference) and (forced-colors:none)').matches;
   }
   const streamGraphemes=typeof Intl.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'grapheme'}):null;
   let streamTypingFrame=0,streamTyping=[];
@@ -7630,11 +7630,12 @@ window.kotelWindowReady=(async () => {
             label=actionSummary(tools.counts)||label;
           }
           const heading=el('span',undefined,'am-tool-group-title');
-          const caption=el('span',label,'am-activity-caption'+(liveCommand&&tools.current?' am-activity-sweep':''));
-          if(liveCommand&&tools.current)caption.setAttribute('role','status');
+          const currentCommand=liveCommand&&tools.current;
+          const caption=el('span',label,'am-activity-caption');
+          if(currentCommand)caption.setAttribute('role','status');
           if(tools.issues)box.dataset.commandIssue='';
           heading.append(caption);
-          if(start&&liveCommand&&tools.current){
+          if(start&&currentCommand){
             const timer=el('span',undefined,'am-tool-timer');
             timer.dataset.commandStart=start;
             updateCommandTimer(timer,Date.now());
@@ -7644,7 +7645,10 @@ window.kotelWindowReady=(async () => {
           const notable=['edit','read','search','webSearch','webPage','folder','test','subtask','plan'].find(kind=>tools.counts.has(kind));
           const usesIntegration=['integration','kotel','wait'].some(kind=>tools.counts.has(kind));
           const iconKind=currentKind||latest?.kind||tools.icon||notable||(usesIntegration?'integration':commandsOnly?'command':'group');
-          const icon=actionIcon(iconKind);
+          // Keep text on a static layer. Moving a gradient across an entire
+          // command makes WebKit repaint the surrounding conversation.
+          const icon=currentCommand?el('span',undefined,'am-activity-glyph'):actionIcon(iconKind);
+          if(currentCommand)icon.append(activityMark());
           summary.className='am-tool-group-label';
           summary.dataset.tooltip=liveCommand&&phase?.runner?phase.source||'':'';
           summary.append(icon,heading);
@@ -8110,7 +8114,7 @@ window.kotelWindowReady=(async () => {
   }
   function turnProgress(t,lastKind,commandVisible,hasOutput,quiet,waitingQuestion){
     if(!activeStates.includes(t.state)||taskUnreachable(t)||(waitingQuestion&&!stopProgress(t)))return null;
-    let text,working=false,thinking=false;
+    let text,working=false;
     if(!online)text=tr('Клиент недоступен');
     else if(stopProgress(t)||t.state!=='running'||t.remote?.unaccepted||t.pending_launch){
       const [status,style]=taskStatus(t);
@@ -8124,18 +8128,16 @@ window.kotelWindowReady=(async () => {
     }else{
       working=true;
       if(commandVisible||lastKind==='text_delta'||quiet&&!quiet.hidden)return null;
-      if(lastKind==='thinking_start'){
-        text=tr('Размышляю');
-        thinking=true;
-      }else if(lastKind==='report'||lastKind==='question'||lastKind==='outcome')return null;
+      if(lastKind==='thinking_start')text=tr('Размышляю');
+      else if(lastKind==='report'||lastKind==='question'||lastKind==='outcome')return null;
       else if(t.agent==='local'&&lastKind==='command_end')text=tr('Ожидаем ответ');
       else if(hasOutput)return null;
       else text=tr('Ожидаем ответ');
     }
     const progress=chatStatus(undefined,'am-turn-progress');
     progress.dataset.feedKey='phase';
-    if(thinking)progress.append(activityMark());
-    const phase=el('span',text,'am-turn-phase'+(working?' am-activity-sweep':''));
+    if(working)progress.append(activityMark());
+    const phase=el('span',text,'am-turn-phase');
     phase.dataset.tooltip='';
     progress.append(phase);
     progress.setAttribute('role','status');
@@ -9413,10 +9415,19 @@ window.kotelWindowReady=(async () => {
     if(windowWatch?.scope===windowWatchScope())return;
     if(feed?.task.id===selectedTask&&(feed.task.state==='running'||selectedTaskRow()?.state==='running'))loadFeed();
   }
+  // Keep project events for background notifications, but leave the
+  // transcript at its last cursor until the window is visible again.
   function windowWatchScope(){return new URLSearchParams({project,task:visibleFeedTask()}).toString();}
+  function activeWatchScope(){return document.hidden?new URLSearchParams({project,task:''}).toString():windowWatchScope();}
+  document.addEventListener('visibilitychange',()=>{
+    if(paneHost)return; // The parent already suspends embedded panes.
+    if(document.hidden)finishStreamTyping();
+    startWindowWatch();
+    if(!document.hidden&&!windowWatch&&visibleFeedTask())refresh();
+  });
   function startWindowWatch(){
     if(!view?.change_watch||Date.now()<watchRetryAt||(paneHost&&!embeddedChatVisible))return;
-    const scope=windowWatchScope();
+    const scope=activeWatchScope();
     if(windowWatch?.scope===scope)return;
     windowWatch?.controller.abort();
     const watch={scope,controller:new AbortController()};
@@ -9426,23 +9437,24 @@ window.kotelWindowReady=(async () => {
   async function watchWindow(watch){
     let current=null;
     try{
-      while(windowWatch===watch&&windowWatchScope()===watch.scope){
+      while(windowWatch===watch&&activeWatchScope()===watch.scope){
         const q=new URLSearchParams(watch.scope);
         if(current){q.set('window',current.window);q.set('feed',current.feed);}
         const requestTimer=setTimeout(()=>watch.controller.abort(),16000);
         let next;
         try{next=await api('/api/window-changes?'+q,16000,watch.controller.signal);}
         finally{clearTimeout(requestTimer);}
-        if(windowWatch!==watch||windowWatchScope()!==watch.scope)break;
+        if(windowWatch!==watch||activeWatchScope()!==watch.scope)break;
         if(typeof next.window!=='string'||typeof next.feed!=='string')throw Error('invalid window revision');
         const task=selectedTaskRow();
-        const changedFeed=q.get('task')&&(current?next.feed!==current.feed:task&&!finishedStates.includes(task.state));
+        const catchingUp=feed?.task&&feed.task.id===selectedTask&&!finishedStates.includes(feed.task.state);
+        const changedFeed=q.get('task')&&(current?next.feed!==current.feed:catchingUp||task&&!finishedStates.includes(task.state));
         const changedWindow=!current||next.window!==current.window;
         if(changedFeed&&view?.project===project){
           const loaded=await loadFeed();
-          if(loaded===false&&windowWatch===watch&&windowWatchScope()===watch.scope)throw Error('feed unavailable');
+          if(loaded===false&&windowWatch===watch&&activeWatchScope()===watch.scope)throw Error('feed unavailable');
         }
-        if(windowWatch!==watch||windowWatchScope()!==watch.scope)break;
+        if(windowWatch!==watch||activeWatchScope()!==watch.scope)break;
         if(changedWindow&&await refresh(false)===false)throw Error('window unavailable');
         current=next;
       }
@@ -9540,7 +9552,7 @@ window.kotelWindowReady=(async () => {
       // Nothing chosen yet (the first start, or the chosen task went away):
       // show the top task instead of an empty conversation.
       if(!selectedTask&&!selectedShared&&tab==='tasks'&&view?.project)openTopTask(true);
-      if(visibleFeedTask()){
+      if(!document.hidden&&visibleFeedTask()){
         const row=view?.tasks?.find(t=>t.id===selectedTask),current=feed?.task;
         const reading=feedInFlight?.request===feedRequest&&feedInFlight.project===project&&feedInFlight.id===selectedTask;
         const rejected=chatOpenFailure?.rejected&&chatOpenFailure.scope===windowWatchScope();

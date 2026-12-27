@@ -11,9 +11,7 @@ How to use it:
 
 ## Now
 
-**T-558 — Coordinator chat delivery and bounded task images** · `fix/t-558-coordinator-chat` · D-647. [Project tab behavior, owner watches and coordination](TEAM_CHAT.md#switching-project-tabs-t-558). Combine with T-557 once checks pass.
-
-**T-557 — Network-wide Codex model context** · `feat/t-557-cloud-context` · D-646. [Agent settings and launch behavior](MODELS.md#codex-context-in-kotel-t-557). Default Astra to Maximum. Verify the effective token meter separately in an authorized live run.
+**T-559 — Reduce task window repaint and background work** · `perf/t-559-task-rendering` · D-648. Confirm fixed command geometry, reduced motion and cursor recovery in Chromium and WebKit. Measure whole-window CPU separately on a future build.
 
 **T-556 — Open the existing chat directly** · `fix/t-556-chat-entry` · D-644 and D-645. [Team entry, device approval and personal network projects](TEAM_CHAT.md) and opt-in Astra 6.3 Ultra are in [#447](https://github.com/kolotiloff/kotel/pull/447). Release 1.0.55 is approved after successful checks. Mixed-version desktop acceptance remains open.
 
@@ -572,6 +570,9 @@ Order of the task model (D-021), following the review's first slice ([RETHINK_RE
 | T-036 | Standalone broker for a VPS and its setup wizard. Optional (D-040): only for computers in different networks. | agent + owner | Released in 0.77 (D-138): one-command installer `install-server.sh` (systemd service, internet scope, invitation printed), `messenger server run/enable/invite/status/disable/revoke`; the server computer is labelled «сервер» in the window and `server: true` in `list_agents`. Checked in a Linux container with a stand-in systemd; on 2026-11-15 the owner installed it on a new Debian VPS and joined all 5 computers over the internet. |
 
 ## Done
+
+- T-558 — [Project coordinator chat delivery, tab switching and bounded image previews](https://github.com/kolotiloff/kotel/pull/450), D-647. Shipped in [1.0.56, build 357](https://github.com/kolotiloff/kotel/releases/tag/v1.0.56).
+- T-557 — [Network-wide Codex model context](https://github.com/kolotiloff/kotel/pull/449), D-646. Astra requests 872,000 tokens by default in 1.0.56. Verify provider behavior separately.
 
 - T-548 — [Remote progress and owner note receipts](https://github.com/kolotiloff/kotel/pull/438), D-623. Update both peers for independent tool and text limits.
 - T-547 — [API worker feedback](reports/T-547-api-feedback.md) shipped in 1.0.52 ([#437](https://github.com/kolotiloff/kotel/pull/437)). Keep live provider checks in stage 6.

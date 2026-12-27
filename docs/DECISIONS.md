@@ -2860,3 +2860,9 @@ Use indexed room cursors and a 40-entry page. Keep up to three pages on screen. 
 ## D-647 — Wake owner watches on the project coordinator inbox (T-558)
 
 26 December 2026. Reuse the gateway's existing inbox delivery rules and authenticated coordinator status. Keep task and chat cursors independent. Only an explicit read advances the inbox. Address one coordinator with the existing singular mention field and identify the human owner from the binding. Keep a single bounded sibling tab in memory and refresh it against the current audience. Limit task image previews before base64 encoding and preserve stored originals.
+
+## D-648 — Keep live task captions static (T-559)
+
+A WebKit sample on a long running command spent 99 of 147 main-thread samples painting. In a separate synthetic window with one long label, the moving text gradient consumed 20–21% of a core in WebContent and 15% in the graphics process. Replacing it with a small rotating indicator brought both below 1% in that isolated example. This comparison does not measure total application CPU.
+
+Use the existing transform-only activity mark inside a fixed-size glyph slot. Keep command text, ellipsis, timer, disclosure and completion icons stable. Honor reduced motion. A hidden main window watches the project for notifications without subscribing to transcript changes. Resume from the last cursor when shown, including when a task finished in the background. Embedded panes keep their parent-managed suspension.

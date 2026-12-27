@@ -2,6 +2,14 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-26 — T-559 — Task rendering
+
+Codex profiled WebKit and isolated the moving text gradient with a synthetic long caption. Reused the activity mark and retained only project watches for hidden windows. The local browser run exposed a rotating icon geometry issue, fixed with a stable wrapper. Stopped the local browser suite to release resources on the working Mac. Use GitHub for the complete browser checks.
+
+## 2026-12-26 — T-558 — Public release
+
+Codex published [1.0.56, build 357](https://github.com/kolotiloff/kotel/releases/tag/v1.0.56) with [T-557](https://github.com/kolotiloff/kotel/pull/449) and [T-558](https://github.com/kolotiloff/kotel/pull/450) after [PR checks](https://github.com/kolotiloff/kotel/actions/runs/51965616436), [main checks](https://github.com/kolotiloff/kotel/actions/runs/51977031140), [signed draft](https://github.com/kolotiloff/kotel/actions/runs/51977063284) and [publication](https://github.com/kolotiloff/kotel/actions/runs/51987896585). Retried macOS jobs cancelled before runner allocation. The signed draft and public manifests match on five platforms. No live model or fleet test.
+
 ## 2026-12-26 — T-558 — Owner watch and project tabs
 
 Codex stopped the [T-557-only run](https://github.com/kolotiloff/kotel/actions/runs/51963098009) before signing at the owner's request. Added owner-bound chat wakes, task list hints, participant roles, directed coordinator sends, bounded image results and instant sibling tab restoration. Simplified Chat settings to four toggles and checked both themes. Verified a message-only wake with a temporary supervisor, directed network delivery, four 4.5 MiB PNGs followed by another MCP call, and delayed history responses in Chromium and WebKit. No live model or fleet test.

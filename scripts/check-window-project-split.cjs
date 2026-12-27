@@ -686,7 +686,7 @@ if (require.main === module) (async()=>{
     await liveCommand.getByRole('status').getByText('Выполняется go test ./...',{exact:true}).waitFor();
     await status.waitFor({state:'hidden'});
     assert.match(await liveCommand.locator('.am-tool-timer').textContent(),/\d/);
-    assert.equal(await personalThread.locator('.am-activity-sweep[role="status"], .am-turn-progress').count(),1);
+    assert.equal(await personalThread.locator('.am-activity-caption[role="status"], .am-turn-progress').count(),1);
     await liveCommand.locator(':scope > summary').click();
     await liveCommand.locator('.am-tool summary').last().click();
     await liveCommand.getByText('go test ./...',{exact:true}).waitFor();
@@ -960,9 +960,10 @@ if (require.main === module) (async()=>{
       if(output)await cursorPage.locator('.am-chat').screenshot({path:path.join(output,name+'.png'),animations:'disabled'});
     };
     await cursorPhase.getByText('Ожидаем ответ',{exact:true}).waitFor();
-    const indicator=cursorPhase.locator('.am-activity-sweep');
+    const indicator=cursorPhase.locator('.am-turn-phase');
     await indicator.waitFor();
-    assert.equal(await indicator.evaluate(node=>getComputedStyle(node).animationName),'am-activity-sweep');
+    assert.equal(await indicator.evaluate(node=>getComputedStyle(node).animationName),'none');
+    assert.equal(await cursorPhase.locator('.am-activity-mark').evaluate(node=>getComputedStyle(node).animationName),'am-spin');
     await capture('cursor-01-waiting');
     cursorEvent('text',{text:'Сверю текущую ревизию и состояние рабочей копии.'});
     cursorEvent('command_start',{title:'revision'});
@@ -975,7 +976,7 @@ if (require.main === module) (async()=>{
     await commands.getByText('Сверить последнюю ревизию',{exact:true}).waitFor();
     await commands.getByRole('status').waitFor();
     await cursorPhase.waitFor({state:'hidden'});
-    assert.equal(await cursorThread.locator('.am-activity-sweep[role="status"], .am-turn-progress').count(),1,'one status for the active turn');
+    assert.equal(await cursorThread.locator('.am-activity-caption[role="status"], .am-turn-progress').count(),1,'one status for the active turn');
     await cursorPage.evaluate(()=>{
       window.fixtureGroup=document.querySelector('.am-tool-group');
     });

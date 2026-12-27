@@ -820,24 +820,14 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-work-history-steps { margin-block-start:var(--am-gap-content); color:var(--am-text); }
 #am-concept .am-work-history-steps > :is(.am-rich,.am-chat-status):not(:first-child) { margin-block-start:var(--am-gap-content); }
 #am-concept .am-turn-progress { display:flex; align-items:center; gap:var(--am-gap-control); min-block-size:1lh; }
-@media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
-  #am-concept .am-activity-sweep {
-    --am-activity-highlight:color-mix(in srgb,var(--am-text) 45%,var(--am-muted));
-    color:transparent;
-    background:linear-gradient(100deg,var(--am-muted) 34%,var(--am-activity-highlight) 44%,var(--am-text) 48% 52%,var(--am-activity-highlight) 56%,var(--am-muted) 66%) 100% 0 / 300% 100% no-repeat;
-    background-clip:text;
-    -webkit-background-clip:text;
-    animation:am-activity-sweep 2.2s linear infinite;
-  }
-}
-@keyframes am-activity-sweep { to { background-position:0 0; } }
 #am-concept :is(.am-action-label,.am-tool-group-label,.am-work-history > summary) { display:flex; align-items:center; min-width:0; }
 #am-concept .am-tool-timer { margin-inline-start:var(--am-space-1); color:var(--am-muted); }
 #am-concept :is(.am-activity-chevron,.am-action-label > .am-bad-text) { margin-inline-start:var(--am-space-1); }
 #am-concept :is(.am-activity-caption,.am-turn-phase,.am-action-label > .am-bad-text) { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #am-concept .am-tool-group-title > .am-tool-timer { flex:none; white-space:nowrap; }
 #am-concept .am-action-icon { flex:none; fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:round; }
-#am-concept .am-activity-glyph { width:var(--am-chat-activity-icon-size); height:var(--am-chat-activity-icon-size); margin-inline-end:var(--am-chat-activity-icon-gap); stroke-width:var(--am-action-icon-stroke); }
+#am-concept .am-activity-glyph { flex:none; width:var(--am-chat-activity-icon-size); height:var(--am-chat-activity-icon-size); margin-inline-end:var(--am-chat-activity-icon-gap); stroke-width:var(--am-action-icon-stroke); }
+#am-concept .am-activity-glyph > .am-activity-mark { display:block; }
 #am-concept .am-tool pre { margin:var(--am-space-1) 0 0; padding:var(--am-pad-compact); border-radius:var(--am-radius-s); background:var(--am-soft); white-space:pre-wrap; overflow-wrap:anywhere; font:var(--am-text-s)/1.5 var(--am-mono); color:var(--am-text); }
 #am-concept.am-task-sidebar-preview .am-tool > pre { margin-block-start:var(--am-gap-control); }
 #am-concept .am-syntax-name { color:var(--am-command-name); }

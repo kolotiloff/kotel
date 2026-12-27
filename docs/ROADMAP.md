@@ -2,6 +2,10 @@
 
 ## Resume here
 
+**26 December 2026 · T-557 and T-558.** [1.0.56, build 357](https://github.com/kolotiloff/kotel/releases/tag/v1.0.56) shipped from `be8bafdb` on 26 December 2026 UTC. Keep [work-blocking issues](#1-fix-work-blocking-bugs) first. Check task status animation cost on long commands. Live trials of [coordinator wakes](TEAM_CHAT.md#switching-project-tabs-t-558) and [model context](MODELS.md#codex-context-in-kotel-t-557) remain deferred.
+
+### Previous release plan
+
 **26 December 2026 · T-556 · Stage 11.** [1.0.54](https://github.com/kolotiloff/kotel/releases/tag/v1.0.54) shipped. Verify [first open and personal coordinator conversations](TEAM_CHAT.md) on mixed versions. Keep live trials deferred. Priority 1 remains open.
 
 ### Earlier plans

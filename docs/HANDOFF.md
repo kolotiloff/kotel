@@ -4,6 +4,14 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
+**26 December 2026, T-559, D-648.** On `perf/t-559-task-rendering`, separate from 1.0.56. Use the existing small activity indicator for live commands and waiting phases. Suspend hidden transcript watches while retaining project notifications. Check the browser matrix on GitHub. No manual rollout. Validate whole-window CPU on an updated client only when the owner is ready.
+
+### Release baseline
+
+**26 December 2026, T-557 and T-558.** [1.0.56, build 357](https://github.com/kolotiloff/kotel/releases/tag/v1.0.56) shipped from `be8bafdb` on 26 December 2026 UTC. See [PR checks](https://github.com/kolotiloff/kotel/actions/runs/51965616436), [main checks](https://github.com/kolotiloff/kotel/actions/runs/51977031140), [signed draft](https://github.com/kolotiloff/kotel/actions/runs/51977063284) and [publication](https://github.com/kolotiloff/kotel/actions/runs/51987896585). All five signed update targets passed. No manual rollout or restarts. An existing coordinator session needs to rearm its owner-bound watch with the updated executable. Live Antigravity wake and the effective Astra token meter still need an authorized trial. The task status text animation is unchanged in this build. Investigate repaint cost separately.
+
+### Earlier release preparation
+
 **26 December 2026, T-558, D-647.** The owner requested one release combining T-557 ([#449](https://github.com/kolotiloff/kotel/pull/449)) with [the chat and image fixes](TEAM_CHAT.md#switching-project-tabs-t-558). The T-557-only workflow was cancelled before signing. Branch `fix/t-558-coordinator-chat` starts from `9511eff0`. Verify PR checks and the combined main build, then publish 1.0.56 (357). No manual changes to working computers. Real client notification delivery and live context capacity remain separate acceptance checks.
 
 ### Earlier state
