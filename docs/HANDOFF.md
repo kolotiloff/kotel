@@ -4,6 +4,8 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
+**27 December 2026 · T-567.** [The shared gateway test](reports/T-567-gateway-reconnect.md) kept one run per task in three batches of five on 1.0.57. All five ready reports returned after a brief cut. An earlier cut prevented the tool results from reaching the host. An 8-second cut exhausted automatic lookups while all five reports remained readable on the host. Continue [stage 1.2](ROADMAP.md#1-fix-work-blocking-bugs) with recovery of cached replies after reconnect, then verify the unaccepted upload case. Live acceptance remains deferred.
+
 **27 December 2026, T-561, D-652.** The owner resumed release work and approved 1.0.57 (358) after successful checks. Keep [T-559 through T-561](https://github.com/kolotiloff/kotel/pull/451) in a single update. The prior release was 1.0.56 (357). Verify the signed draft and all five update targets against the merged revision. Check the [release page](https://github.com/kolotiloff/kotel/releases/tag/v1.0.57) before starting a build.
 
 The task sidebar shows who owes a reply and the age of the open question. The origin times a remote question from delivery. Older gateways can omit the time. Reopening the queue and answering then asking again were tested on fixtures. WebKit and Chromium checked waiting and archive rows. WebKit also checked the full tooltip on a shared row. No live machines were touched.

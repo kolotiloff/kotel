@@ -2,6 +2,10 @@
 
 One entry per work session, newest first. Write what was done, which tool did it, the PR, and anything the next session must know. Keep entries to a few lines; details belong in PRs and reports.
 
+## 2026-12-27 — T-567 — Shared gateway loss and reconnect
+
+Codex exercised [three batches of five tasks](reports/T-567-gateway-reconnect.md) through one shared gateway. All five ready reports returned after the short outage. Disconnecting before result acceptance yielded five errors without reports. After an 8-second outage, the five ready replies could still be read from the host, while the project had exhausted its automatic lookups. Each task ran once. Recovery remains open.
+
 ## 2026-12-27 — T-561 — Release checks
 
 The owner resumed publication of T-559 through T-561 after successful checks. The [first run](https://github.com/kolotiloff/kotel/actions/runs/52022637598) still used the old question caption in both browser engines. Codex scoped the theme assertion to the matching sidebar task and checked the new timer against the question timestamp and color. The product code is unchanged in this follow-up.

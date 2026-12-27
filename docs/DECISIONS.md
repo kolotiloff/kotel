@@ -2898,3 +2898,7 @@ Expiry moves a task into history without issuing an archive command. An explicit
 Use the persisted creation time of the current open question. For remote assignments the originating computer records this when it receives the question. A task edit or window restart leaves this timestamp alone. Answering or cancelling ends the wait. Keep waiting separate from worker activity and archive placement.
 
 Send only the optional timestamp alongside the existing state in shared summaries. Omit the timer when the timestamp is unavailable. Reuse the visible window's existing clock. Show elapsed whole seconds, then minutes and hours. Keep the owner and coordinator distinct with icons in a narrow sidebar and preserve the full text in the tooltip.
+
+## D-658 — Check gateway recovery at both ends of a tool exchange (T-567)
+
+Verify recovery separately for a reply the agent host has prepared and for a command result the gateway has yet to accept. Preserve one launch and one command execution while recovering the original run. Keep both cases open until the project task recovers after connectivity returns. See [T-567](reports/T-567-gateway-reconnect.md).

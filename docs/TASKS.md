@@ -11,6 +11,8 @@ How to use it:
 
 ## Now
 
+**T-567 — Complete paired task recovery after a shared gateway cut** · agent · [Reproduction and passing control](reports/T-567-gateway-reconnect.md) · D-658. Verification is complete on two isolated 1.0.57 peers. Keep cached replies recoverable after the short lookup loop ends. Handle a completed command whose result the gateway never accepted. Verify both gaps while preserving one run per task.
+
 **T-561 — Show how long a task has waited for a reply** · `perf/t-559-task-rendering` · [#451](https://github.com/kolotiloff/kotel/pull/451) · D-652. Use the current question timestamp. Keep the two recipients distinct even in the narrow sidebar. Local queue, remote delivery and browser fixtures exercised the change. The hosted question test checks the new sidebar label and the timer in both themes. Ship with T-559 and T-560 after successful checks.
 
 **T-560 — Keep successful tasks visible before archiving** · `perf/t-559-task-rendering` · [#451](https://github.com/kolotiloff/kotel/pull/451) · D-651. Separate owner and coordinator preferences default to one minute. Count up inline after the model. Focused local storage, network and browser checks passed. Include with T-559 in 1.0.57.
