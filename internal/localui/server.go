@@ -188,6 +188,9 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 				"/": "index.html", "/task-pane": "index.html", "/window-state.js": "window-state.js", "/model-catalog.js": "model-catalog.js", "/local-activity.js": "local-activity.js", "/app.js": "app.js", "/i18n.js": "i18n.js", "/app.css": "app.css", "/design-v1.css": "design-v1.css", "/icon.svg": "icon.svg",
 				"/desktop-dictation.js": "desktop-dictation.js", "/dictation-processor.js": "dictation-processor.js", "/conversation-speech.js": "conversation-speech.js", "/file-viewer.js": "file-viewer.js", "/file-viewer.css": "file-viewer.css", "/local-agents.js": "local-agents.js", "/benchmarks.js": "benchmarks.js",
 				"/benchmark-messages.js": "benchmark-messages.js",
+				"/task-success.wav":      "task-success.wav",
+				"/task-error.wav":        "task-error.wav",
+				"/task-question.wav":     "task-question.wav",
 				"/html-preview":          "html-preview.html",
 				"/activity-mark.png":     "activity-mark.png",
 				"/fonts/Inter.woff2":     "fonts/Inter.woff2", "/fonts/SourceSans3.woff2": "fonts/SourceSans3.woff2",
@@ -696,6 +699,12 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 			if r.URL.Query().Get("team") == "1" {
 				req.Action = "team-status"
 			}
+		case "/api/task-sounds":
+			req.Cmd, req.Text = "task-sounds", r.URL.Query().Get("after")
+			if len(req.Text) > 16<<10 {
+				http.Error(w, "invalid task sound cursor", http.StatusBadRequest)
+				return
+			}
 		case "/api/project-activity":
 			req.Cmd, req.Project = "project-activity", r.URL.Query().Get("project")
 			req.Action, req.Provider = r.URL.Query().Get("history"), r.URL.Query().Get("agent")
@@ -866,7 +875,7 @@ func newDesktopHandler(host, token string, call caller, discover func(context.Co
 				raw = previewAttachmentFeed(ctx, desktop.setupRoot, req.MessageID, raw)
 			}
 			writeRaw(w, raw)
-		case "overview", "window-view", "project-activity", "shared-task-history", "shared-task-chat-cache", "shared-task-chat", "task-history", "window-changes", "server", "usage-stats":
+		case "overview", "window-view", "project-activity", "task-sounds", "shared-task-history", "shared-task-chat-cache", "shared-task-chat", "task-history", "window-changes", "server", "usage-stats":
 			writeRaw(w, response.Overview)
 		case "timeline":
 			writeRaw(w, response.Timeline)

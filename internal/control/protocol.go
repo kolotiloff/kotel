@@ -397,6 +397,26 @@ func dispatchContext(ctx context.Context, handler Handler, request Request) Resp
 			return Response{Error: "picture unavailable"}
 		}
 		return Response{OK: true, Overview: raw}
+	case "task-sounds":
+		h, ok := handler.(interface {
+			TaskSounds(map[string]int64) (map[string]core.ProjectTaskSounds, error)
+		})
+		if !ok {
+			return Response{Error: "task sounds unsupported; update the background client"}
+		}
+		var after map[string]int64
+		if request.Text != "" && json.Unmarshal([]byte(request.Text), &after) != nil {
+			return Response{Error: "invalid task sound cursor"}
+		}
+		value, err := h.TaskSounds(after)
+		if err != nil {
+			return Response{Error: err.Error()}
+		}
+		raw, err := json.Marshal(value)
+		if err != nil {
+			return Response{Error: "task sounds unavailable"}
+		}
+		return Response{OK: true, Overview: raw}
 	case "project-activity":
 		h, ok := handler.(interface{ ProjectActivity(string) (any, error) })
 		if !ok {

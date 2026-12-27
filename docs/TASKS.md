@@ -11,6 +11,10 @@ How to use it:
 
 ## Now
 
+**T-573 — Fix ghosted task activity text** · `fix/t-573-activity-caption` · D-670. Use a single clipped text layer and pause the highlight between passes. Check command captions, elapsed timers, thinking, truncation and reduced motion in both browser engines. Include with the next functional update.
+
+**T-574 — Play distinct sounds for task outcomes and owner questions** · D-671. Offer a switch under Notifications. Check local and remote outcomes, questions, cancellation, history skipping and duplicate prevention. Verify together with T-573.
+
 **T-561 — Show how long a task has waited for a reply** · `perf/t-559-task-rendering` · [#451](https://github.com/kolotiloff/kotel/pull/451) · D-652. Use the current question timestamp. Keep the two recipients distinct even in the narrow sidebar. Local queue, remote delivery and browser fixtures exercised the change. The hosted question test checks the new sidebar label and the timer in both themes. Ship with T-559 and T-560 after successful checks.
 
 **T-560 — Keep successful tasks visible before archiving** · `perf/t-559-task-rendering` · [#451](https://github.com/kolotiloff/kotel/pull/451) · D-651. Separate owner and coordinator preferences default to one minute. Count up inline after the model. Focused local storage, network and browser checks passed. Include with T-559 in 1.0.57.

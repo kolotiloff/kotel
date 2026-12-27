@@ -7357,18 +7357,7 @@ window.kotelWindowReady=(async () => {
     }
   }
   function activityCaption(text,cls,active){
-    const label=el('span',text,cls);
-    if(active){
-      // Keep exactly one readable, selectable label. Clip the moving layer
-      // separately so it never changes the label's measured overflow.
-      const light=el('span',undefined,'am-activity-light');
-      light.setAttribute('aria-hidden','true');
-      const mask=el('span');
-      mask.dataset.caption=text;
-      light.append(mask);
-      label.append(light);
-    }
-    return label;
+    return el('span',text,active?cls+' am-activity-sweep':cls);
   }
   function keepFeedContent(previous,next){
     if(previous.tagName!==next.tagName)return false;
@@ -9570,6 +9559,7 @@ window.kotelWindowReady=(async () => {
   // The recovery poll can be shared across visible chats. Keep watcher
   // events, task feeds and explicit refreshes independent of this one tick.
   function pollWindowViews(){
+    void taskSounds?.poll();
     const due=Date.now()-15000;
     const reads=new Map();
     function snapshot(query){
@@ -13027,6 +13017,91 @@ window.kotelWindowReady=(async () => {
     return {cancel,sync,finishFor,submissionState,refreshModels};
   }
   composerDictation=setupComposerDictation();
+  function setupTaskSounds(){
+    if(paneLocation)return null;
+    const macSound=nativeHandlers?.taskSound,winSound=window.amTaskSound;
+    const key='kotel-task-sounds',toggle=$('task-sounds');
+    const kinds={report:'success',failed:'error',question:'question'};
+    const clips=new Map();
+    let enabled=recall(key)!=='off',after=null,pending=false,requestedAt=0,generation=0;
+    let leadership,requestingLeadership=false,queue=Promise.resolve();
+    function setEnabled(value){
+      if(enabled!==value){
+        enabled=value;
+        generation++;
+        after=null;
+        requestedAt=0;
+        leadership?.();
+      }
+      toggle.setAttribute('aria-checked',String(enabled));
+      if(enabled)void poll();
+    }
+    toggle.setAttribute('aria-checked',String(enabled));
+    toggle.addEventListener('click',()=>{
+      setEnabled(!enabled);
+      remember(key,enabled?'on':'off');
+    });
+    window.addEventListener('storage',event=>{
+      if(event.key===key)setEnabled(event.newValue!=='off');
+    });
+    async function playCues(events,session){
+      for(const event of events){
+        if(!enabled||session!==generation)return;
+        const kind=kinds[event.kind];
+        if(!kind)continue;
+        try{
+          if(macSound)macSound.postMessage(kind);
+          else if(winSound)await winSound(kind);
+          else{
+            if(!clips.has(kind)){
+              clips.set(kind,fetch('/task-'+kind+'.wav').then(async response=>{
+                if(!response.ok)throw Error();
+                return new Audio(URL.createObjectURL(await response.blob()));
+              }).catch(()=>{clips.delete(kind);}));
+            }
+            const audio=await clips.get(kind);
+            if(!enabled||session!==generation)return;
+            if(audio?.paused){audio.currentTime=0;await audio.play();}
+          }
+        }catch{ /* Playback availability varies by desktop and browser. */ }
+        await new Promise(resolve=>setTimeout(resolve,750));
+      }
+    }
+    async function poll(){
+      if(!enabled||!online||!view?.task_sounds||!view.projects?.length||pending||Date.now()-requestedAt<4000)return;
+      if(!macSound&&!winSound&&navigator.locks&&!leadership){
+        // Keep one sound player per browser origin even when the owner opens
+        // a second main tab. A new player takes its own silent baseline.
+        if(!requestingLeadership){
+          requestingLeadership=true;
+          const session=generation;
+          void navigator.locks.request(key,{ifAvailable:true},async lock=>{
+            if(!lock||!enabled||session!==generation)return;
+            await new Promise(resolve=>{leadership=resolve;void poll();});
+            leadership=undefined;
+          }).catch(()=>{}).finally(()=>{requestingLeadership=false;});
+        }
+        return;
+      }
+      const session=generation,prior=after;
+      const query=prior?'?'+new URLSearchParams({after:JSON.stringify(prior)}):'';
+      requestedAt=Date.now();
+      pending=true;
+      try{
+        const result=await api('/api/task-sounds'+query);
+        if(session!==generation)return;
+        after=Object.create(null);
+        const cues=[];
+        for(const [name,value] of Object.entries(result)){
+          after[name]=value.through;
+          if(prior?.[name]!=null)cues.push(...(value.events||[]));
+        }
+        if(cues.length)queue=queue.catch(()=>{}).then(()=>playCues(cues,session));
+      }catch{ /* Keep the last successful cursor for the next local read. */ }
+      finally{pending=false;}
+    }
+    return {poll,get enabled(){return enabled&&!!view?.task_sounds;}};
+  }
   function setupConversationAudio(){
     const nativeAudio=nativeHandlers?.conversationAudio;
     if(!paneHost&&hasDesktopSpeech)window.kotelDesktopSpeech=window.createDesktopSpeech(token,
@@ -13261,7 +13336,7 @@ window.kotelWindowReady=(async () => {
         const match=scope=>scope==='all'||scope==='coordinator'&&isCoordinatorChat(t);
         if(match(preferences[kind])){
           send('notify',{id:fingerprint,project:snapshot.project,task:t.id,title:t.title,
-            caption,background:preferences.when!=='always'});
+            caption,background:preferences.when!=='always',silent:!!(taskSounds?.enabled&&(kind==='questions'?!t.remote?.from:t.coordinator_task))});
         }
         if(!match(preferences.auto))return;
         if(text)play(fingerprint,text,true);
@@ -13285,7 +13360,15 @@ window.kotelWindowReady=(async () => {
       return button;
     }};
   }
+  const taskSounds=setupTaskSounds();
   conversationAudio=setupConversationAudio();
+  if(taskSounds){
+    const checkSystemNotifications=window.kotelCheckBackgroundNotifications;
+    window.kotelCheckBackgroundNotifications=()=>{
+      checkSystemNotifications?.();
+      void taskSounds.poll();
+    };
+  }
   if(!paneHost){
     for(const callback of ['messengerDictationEvent','messengerDictationModels','messengerCancelDictation','kotelConversationAudio']){
       const own=window[callback];

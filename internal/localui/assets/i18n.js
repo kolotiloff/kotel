@@ -556,6 +556,8 @@ window.kotelSettingsReady=(async()=>{
   'Контрастный':'High contrast',
   'Системный контрастный':'System high contrast',
   'Всплывающие уведомления':'Pop-up notifications',
+  'Звуки задач':'Task sounds',
+  'Отчёты и ошибки задач координатора, вопросы к вам.':'Coordinator task reports and errors, and questions for you.',
   'Уведомления о работе программы над чатом.':'App notifications above the conversation.',
   'Закрывать вручную':'Dismiss manually',
   'Закрывать автоматически':'Dismiss automatically',

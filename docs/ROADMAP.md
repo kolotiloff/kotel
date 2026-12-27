@@ -103,6 +103,8 @@ The 25 December journal snapshot contains 16 new coordinator reports on 1.0.52 a
 - [x] T-561. Show elapsed wait time for owner and coordinator questions on the existing sidebar clock.
 - [x] T-560. Keep newly successful tasks visible for one minute by default, show elapsed seconds inline and verify the transition to history locally.
 - [x] T-559. Compare the moving highlight in isolated WebKit, test meter updates on an unchanged transcript, shared reads across panes, and hidden task and chat recovery.
+- [ ] T-573. Restore the task highlight on a single text layer. Verify the isolated repair and include it with the next functional update.
+- [ ] T-574. Play distinct, optional sounds for coordinator assignment reports and failures and questions addressed to the owner.
 - [x] Align the chat header, show the chat list on demand or in a left column with active room counts, restore the team page on return and show temporary human typing hints in a shared room. Keep [live acceptance](TEAM_CHAT.md#switching-project-tabs-t-558) separate.
 - [x] Mirror the unread badge setting and count in the macOS menu bar. Verify changes in isolation with native controls.
 - [x] Float and dock chat inside the window. Preview or disable a local notification sound.

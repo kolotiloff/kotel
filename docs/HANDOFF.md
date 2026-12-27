@@ -4,6 +4,8 @@ This file is the shared memory between tools (Claude Code, Grok Build, Codex). W
 
 ## Current state
 
+**27 December 2026, T-573 and T-574.** [The combined branch](https://github.com/kolotiloff/kotel/pulls?q=is%3Apr+head%3Afix%2Ft-573-activity-caption) restores the task activity highlight on one text layer after a 1.0.57 report of overlapping letters. D-670 records the isolated WebKit 2× comparison. D-671 adds a Notifications switch and distinct sounds for coordinator reports, errors and questions to the owner. The sound event and cursor fixtures passed in WebKit and Chromium. Swift type checking and Windows x64 and ARM64 builds passed. Physical Windows audio and Linux autoplay remain open. Review hosted checks before integrating with the next update.
+
 **27 December 2026, T-571.** GitHub's About section and the README link to [kotel.dev](https://kotel.dev/) and the user guides. Both languages were checked over HTTPS. This documentation change needs no app release.
 
 **27 December 2026, T-561, D-652.** The owner resumed release work and approved 1.0.57 (358) after successful checks. Keep [T-559 through T-561](https://github.com/kolotiloff/kotel/pull/451) in a single update. The prior release was 1.0.56 (357). Verify the signed draft and all five update targets against the merged revision. Check the [release page](https://github.com/kolotiloff/kotel/releases/tag/v1.0.57) before starting a build.

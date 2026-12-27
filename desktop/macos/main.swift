@@ -163,6 +163,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private var hasStatusImage = false
     private lazy var chatSound = Bundle.main.url(forResource: "chat-notice", withExtension: "wav")
         .flatMap { NSSound(contentsOf: $0, byReference: false) }
+    private lazy var taskSounds: [String: NSSound] = {
+        var sounds: [String: NSSound] = [:]
+        for kind in ["success", "error", "question"] {
+            if let url = Bundle.main.url(forResource: "task-"+kind, withExtension: "wav"),
+               let sound = NSSound(contentsOf: url, byReference: false) {
+                sounds[kind] = sound
+            }
+        }
+        return sounds
+    }()
     private var reportWindows: [NSWindow] = []
     private var taskWindows: [String: (window: NSWindow, web: WKWebView, url: URL)] = [:]
     private weak var dictationView: WKWebView?
@@ -243,6 +253,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         config.userContentController.add(self, name: "chatFont")
         config.userContentController.add(self, name: "chatUnread")
         config.userContentController.add(self, name: "chatSound")
+        config.userContentController.add(self, name: "taskSound")
         config.userContentController.add(self, name: "windowPreference")
         config.userContentController.add(self, name: "folder")
         config.userContentController.add(self, name: "app")
@@ -845,6 +856,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         if message.name == "conversationAudio", let body = message.body as? [String: Any] { conversationAudio.handle(body) }
         guard primary else { return }
         if message.name == "chatSound", message.body as? String == "play", let sound = chatSound, !sound.isPlaying {
+            sound.play()
+        }
+        if message.name == "taskSound", let kind = message.body as? String, let sound = taskSounds[kind], !sound.isPlaying {
             sound.play()
         }
         if message.name == "chatUnread", let count = message.body as? Int, count >= 0 { showChatUnread(count) }

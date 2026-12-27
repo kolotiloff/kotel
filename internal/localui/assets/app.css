@@ -820,26 +820,21 @@ body { margin:0; padding:12px; box-sizing:border-box; background:light-dark(#fff
 #am-concept .am-work-history-steps { margin-block-start:var(--am-gap-content); color:var(--am-text); }
 #am-concept .am-work-history-steps > :is(.am-rich,.am-chat-status):not(:first-child) { margin-block-start:var(--am-gap-content); }
 #am-concept .am-turn-progress { display:flex; align-items:center; gap:var(--am-gap-control); min-block-size:1lh; }
-/* Move a narrow mask across a second, stationary copy of the label.
-   Opposite transforms cancel on the text, including the ellipsis. */
-#am-concept :is(.am-activity-caption,.am-turn-phase) { position:relative; }
-#am-concept .am-activity-light { display:none; }
-@media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
-  #am-concept .am-activity-light {
-    display:block; position:absolute; inset:0; overflow:hidden; pointer-events:none; user-select:none;
-  }
-  #am-concept .am-activity-light > span {
-    display:block;
-    mask-image:linear-gradient(100deg, transparent 4%, black 44% 56%, transparent 96%);
-    animation:am-light-pass 2.2s linear infinite;
-  }
-  #am-concept .am-activity-light > span::before {
-    content:attr(data-caption); display:block; color:var(--am-text);
-    overflow:hidden; text-overflow:ellipsis;
-    animation:am-light-pass 2.2s linear infinite reverse;
+/* Keep the glyphs in one place and limit repaints to the visible pass. */
+@supports (background-clip:text) or (-webkit-background-clip:text) {
+  @media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+    #am-concept .am-activity-sweep {
+      --am-activity-highlight:color-mix(in srgb,var(--am-text) 45%,currentColor);
+      contain:paint;
+      background:linear-gradient(100deg,currentColor 34%,var(--am-activity-highlight) 44%,var(--am-text) 48% 52%,var(--am-activity-highlight) 56%,currentColor 66%) 100% 0 / 300% 100% no-repeat;
+      -webkit-background-clip:text;
+      background-clip:text;
+      -webkit-text-fill-color:transparent;
+      animation:am-activity-sweep 4s steps(60,end) infinite;
+    }
   }
 }
-@keyframes am-light-pass { from { transform:translateX(-100%); } to { transform:translateX(100%); } }
+@keyframes am-activity-sweep { 55%, to { background-position:0 0; } }
 #am-concept :is(.am-action-label,.am-tool-group-label,.am-work-history > summary) { display:flex; align-items:center; min-width:0; }
 #am-concept .am-tool-timer { margin-inline-start:var(--am-space-1); color:var(--am-muted); }
 #am-concept :is(.am-activity-chevron,.am-action-label > .am-bad-text) { margin-inline-start:var(--am-space-1); }
