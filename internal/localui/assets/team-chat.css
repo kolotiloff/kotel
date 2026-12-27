@@ -137,7 +137,7 @@
 #am-concept .am-team-feed article.highlight{border-color:var(--am-check);background:color-mix(in srgb,var(--am-check) 12%,var(--am-panel))}
 #am-concept .am-team-composer.am-compose{padding-top:0}
 #am-concept .am-team-chat :is(input:not([type=checkbox]),select){min-width:0;max-width:100%;border-radius:var(--am-radius-s);font:inherit;color:inherit;background:var(--am-field);border:none;padding:var(--am-space-2)}
-#am-concept .am-team-composer .am-small{margin-block-start:var(--am-gap-control)}
+#am-concept .am-team-composer > .am-small{margin-block-start:var(--am-gap-control)}
 #am-concept .am-notice-body[role=button]{cursor:pointer}
 #am-concept .am-team-resize{position:absolute;inset-block:0;inset-inline-start:0;width:var(--am-space-1);cursor:col-resize;touch-action:none}
 #am-concept .am-team-resize:is(:hover,:focus-visible){background:var(--am-line)}

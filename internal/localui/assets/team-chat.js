@@ -40,8 +40,11 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
   back.hidden=true;
   const otherUnread=el('span',undefined,'am-team-unread');
   otherUnread.hidden=true;
-  const undock=iconButton(tr('Открепить чат'),['M10 5H5v14h14v-5','M14 4h6v6M20 4l-9 9'],false,()=>floatChat(true));
-  const dock=iconButton(tr('Закрепить чат справа'),['M3 5h18v14H3zM15 5v14','M6 12h6m-3-3 3 3-3 3'],false,()=>floatChat(false));
+  const pin=['M7 3h10v2l-1.6 1.6.7 5.3L19 15v1H5v-1l2.9-3.1.7-5.3L7 5Z M12 16v5'];
+  const undock=iconButton(tr('Открепить чат'),pin,false,()=>floatChat(true));
+  const dock=iconButton(tr('Закрепить чат справа'),pin,false,()=>floatChat(false));
+  undock.querySelector('path').setAttribute('fill','currentColor');
+  dock.querySelector('path').setAttribute('transform','rotate(38 12 12)');
   dock.hidden=true;
   head.append(railTitle,back,otherUnread,caption,members,undock,dock,settings,dismiss);
   title.addEventListener('pointerenter',()=>{
@@ -415,18 +418,9 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
   menu.id='team-chat-mentions';menu.setAttribute('role','listbox');
   menu.setAttribute('aria-label',tr('Выберите координатора'));
   menu.hidden=links.hidden=true;
-  const at=button('@',()=>{
-    input.focus();
-    if(!mentionToken()){
-      const prefix=input.value.slice(0,input.selectionStart);
-      input.setRangeText((prefix&&!/\s$/.test(prefix)?' ':'')+'@',input.selectionStart,input.selectionEnd,'end');
-      saveDraft();
-    }
-    suggest();updateSend();
-  },'am-send-icon am-quiet-button');
-  at.title=tr('Выберите координатора');at.setAttribute('aria-label',at.title);
-  at.hidden=true;input.before(at);composer.prepend(links,menu);
+  composer.prepend(links,menu);
   input.setAttribute('aria-controls',menu.id);
+  input.setAttribute('aria-autocomplete','list');
   function mentionToken(){
     if(!current()?.parent||input.selectionStart!==input.selectionEnd)return null;
     const end=input.selectionStart,part=input.value.slice(0,end).match(/(?:^|\s)@([^\s@]*)$/u);
@@ -1210,7 +1204,6 @@ window.initTeamChat=function({activityLoader,popMenu,composerAttachmentCard,comp
       send.replaceChildren(stale?label:arrow);
     }
     attach.disabled=busy||!!preparation||pictures.length>=4;
-    at.hidden=!!view.local||!r.parent||!!unresolved();at.disabled=busy;
     send.disabled=(!!view.local&&!r.bound)||busy||!!preparation||(!input.value.trim()&&!pictures.length)||!!(mention&&!r.people.includes(mention))||!!unresolved();
   }
   function unresolved(){return !view.local&&current()?.parent&&/(?:^|\s)@/u.test(input.value);}

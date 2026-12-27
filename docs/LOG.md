@@ -4,7 +4,7 @@ One entry per work session, newest first. Write what was done, which tool did it
 
 ## 2026-12-27 — T-559 — Chat navigation and typing
 
-Codex updated [#451](https://github.com/kolotiloff/kotel/pull/451) after the owner reviewed the chat. The title now aligns with the archive control. A responsive conversation list and bounded room previews keep navigation stable. Quoted replies use a straight rule clipped by the rounded card. The gateway uses normal history reads for temporary typing hints and online counts. Linked devices count once per person. In-app dragging keeps the same draft. Chat settings preview a new optional sound. Focused race tests, WebKit, Swift type checking and the macOS status button probe passed. The earlier hosted run lacked Mac capacity. Check the latest head before publishing.
+Codex updated [#451](https://github.com/kolotiloff/kotel/pull/451) after the owner reviewed the chat. The title now aligns with the archive control. A responsive conversation list and bounded room previews keep navigation stable. Quoted replies use a straight rule clipped by the rounded card. The gateway uses normal history reads for temporary typing hints and online counts. Linked devices count once per person. A pin switches between docked and floating chat without losing the draft. Typing @ opens the recipient list directly. Chat settings preview a new optional sound. Focused race tests, WebKit, Swift type checking and the macOS status button probe passed. The earlier hosted run lacked Mac capacity. Check the latest head before publishing.
 
 ## 2026-12-26 — T-559 — Window performance
 
